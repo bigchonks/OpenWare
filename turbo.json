@@ -1,0 +1,20 @@
+{
+	"$schema": "https://turborepo.com/schema.json",
+	"tasks": {
+		"build:wasm": {
+			"inputs": ["crates/**", "!crates/*/pkg/**", "$TURBO_ROOT$/Cargo.lock"],
+			"outputs": ["crates/*/pkg/**"]
+		},
+		"build": {
+			"dependsOn": ["^build", "build:wasm"],
+			"outputs": ["dist/**"],
+			"env": ["SUITE_TEST_TOOLS", "VITE_TOOLS_ORIGIN"]
+		},
+		"typecheck": {
+			"dependsOn": ["^build", "build:wasm"]
+		},
+		"test": {
+			"dependsOn": ["^build", "build:wasm"]
+		}
+	}
+}

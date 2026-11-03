@@ -1,0 +1,16 @@
+{
+	"name": "@suite/platform-tests",
+	"version": "0.0.0",
+	"private": true,
+	"type": "module",
+	"license": "AGPL-3.0-only",
+	"scripts": {
+		"typecheck": "tsc"
+	},
+	"devDependencies": {
+		"@playwright/test": "catalog:",
+		"@suite/e2e": "catalog:",
+		"@types/node": "catalog:",
+		"typescript": "catalog:"
+	}
+}

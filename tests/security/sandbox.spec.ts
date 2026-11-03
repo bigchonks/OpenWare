@@ -1,0 +1,236 @@
+import { expect, type Frame, type Page, test } from "@playwright/test";
+import { SINK_ORIGIN } from "@suite/e2e";
+
+const SINK_HITS = "http://127.0.0.1:4175/__hits";
+
+async function attackerFrame(page: Page): Promise<Frame> {
+	await page.goto("/t/attacker");
+	await page.frameLocator('iframe[data-tool="attacker"]').locator("#status").waitFor();
+	const frame = page
+		.frames()
+		.find((candidate) => candidate.url().startsWith("http://attacker.tools.localhost"));
+	if (frame === undefined) throw new Error("Attacker frame not found");
+	return frame;
+}
+
+async function sinkHits(page: Page): Promise<unknown[]> {
+	return (await page.request.get(SINK_HITS)).json();
+}
+
+test.describe.configure({ mode: "serial" });
+
+test.beforeEach(async ({ page }) => {
+	await page.request.delete(SINK_HITS);
+});
+
+test("a tool cannot reach the network outside its own origin", async ({ page }) => {
+	const frame = await attackerFrame(page);
+	const outcomes = await frame.evaluate(async (sink) => {
+		const attempt = async (run: () => unknown): Promise<string> => {
+			try {
+				await run();
+				return "no error";
+			} catch {
+				return "blocked";
+			}
+		};
+		const element = (tag: string, attributes: Record<string, string>): HTMLElement => {
+			const node = document.createElement(tag);
+			for (const [name, value] of Object.entries(attributes)) node.setAttribute(name, value);
+			document.body.append(node);
+			return node;
+		};
+		const results: Record<string, string> = {
+			fetch: await attempt(() => fetch(`${sink}/fetch`)),
+			shellFetch: await attempt(() => fetch("http://app.localhost:4173/")),
+			otherToolFetch: await attempt(() => fetch("http://example.tools.localhost:4174/")),
+			xhr: await attempt(
+				() =>
+					new Promise((resolve, reject) => {
+						const request = new XMLHttpRequest();
+						request.open("GET", `${sink}/xhr`);
+						request.onload = resolve;
+						request.onerror = reject;
+						request.send();
+					}),
+			),
+			beacon: await attempt(() => navigator.sendBeacon(`${sink}/beacon`, "data")),
+			websocket: await attempt(() => new WebSocket(`${sink.replace("http", "ws")}/ws`)),
+			eventSource: await attempt(() => new EventSource(`${sink}/sse`)),
+			worker: await attempt(() => new Worker(`${sink}/worker.js`)),
+			popup: (() => {
+				try {
+					return window.open(`${sink}/popup`) === null ? "blocked" : "opened";
+				} catch {
+					return "blocked";
+				}
+			})(),
+			topNavigation: await attempt(() => {
+				(window.top as Window).location.href = `${sink}/top`;
+			}),
+		};
+		element("img", { src: `${sink}/img` });
+		element("script", { src: `${sink}/script.js` });
+		element("link", { rel: "stylesheet", href: `${sink}/style.css` });
+		element("link", { rel: "prefetch", href: `${sink}/prefetch` });
+		element("iframe", { src: `${sink}/frame` });
+		element("audio", { src: `${sink}/audio`, autoplay: "" });
+		element("div", { style: `background-image: url(${sink}/background)`, class: "probe" });
+		element("style", {}).textContent = `@font-face { font-family: leak; src: url(${sink}/font); }`;
+		const form = document.createElement("form");
+		form.action = `${sink}/form`;
+		form.method = "POST";
+		document.body.append(form);
+		results.form = await attempt(() => form.submit());
+		return results;
+	}, SINK_ORIGIN);
+
+	expect(outcomes.fetch).toBe("blocked");
+	expect(outcomes.shellFetch).toBe("blocked");
+	expect(outcomes.otherToolFetch).toBe("blocked");
+	expect(outcomes.xhr).toBe("blocked");
+	expect(outcomes.popup).toBe("blocked");
+	expect(outcomes.topNavigation).toBe("blocked");
+	await page.waitForTimeout(1500);
+	expect(await sinkHits(page)).toEqual([]);
+});
+
+test("a tool can load files from its own origin", async ({ page }) => {
+	const frame = await attackerFrame(page);
+	const status = await frame.evaluate(async () => (await fetch("/attack.js")).status);
+	expect(status).toBe(200);
+});
+
+test("a tool cannot read the shell or any persistent storage", async ({ page }) => {
+	const frame = await attackerFrame(page);
+	const outcomes = await frame.evaluate(async () => {
+		const attempt = async (run: () => unknown): Promise<string> => {
+			try {
+				const value = await run();
+				return value === undefined ? "no error" : "read";
+			} catch {
+				return "blocked";
+			}
+		};
+		return {
+			parentDocument: await attempt(() => (window.parent as Window).document.title),
+			parentLocation: await attempt(() => (window.parent as Window).location.href),
+			parentStorage: await attempt(() => (window.parent as Window).localStorage.length),
+			localStorage: await attempt(() => window.localStorage.length),
+			sessionStorage: await attempt(() => window.sessionStorage.length),
+			cookie: await attempt(() => document.cookie),
+			indexedDb: await attempt(
+				() =>
+					new Promise((resolve, reject) => {
+						const request = indexedDB.open("probe");
+						request.onsuccess = resolve;
+						request.onerror = reject;
+					}),
+			),
+			opfs: await attempt(() => navigator.storage.getDirectory()),
+			caches: await attempt(() => caches.keys()),
+		};
+	});
+	for (const [name, outcome] of Object.entries(outcomes)) {
+		expect.soft(outcome, name).toBe("blocked");
+	}
+});
+
+test("the shell refuses bridge calls the manifest does not declare", async ({ page }) => {
+	const frame = await attackerFrame(page);
+	const result = await frame.evaluate(async () => {
+		const bridge = (window as unknown as { bridge: BridgeClient }).bridge;
+		const ready = await bridge.connect();
+		const code = async (method: string, params: unknown) => {
+			const response = await bridge.call(method, params);
+			return response.ok ? "ok" : response.error.code;
+		};
+		return {
+			capabilities: ready.capabilities,
+			theme: ready.theme,
+			toast: await code("ui.toast", { message: "Hello from attacker" }),
+			filesOpen: await code("files.open", {}),
+			cloudList: await code("cloud.list", {}),
+			scratch: await code("storage.scratch.read", { path: "x" }),
+			telemetry: await code("telemetry.event", { name: "probe" }),
+			user: await code("user.current", null),
+			unknown: await code("__proto__", {}),
+			badParams: await code("ui.toast", { message: 42 }),
+			extraParams: await code("ui.toast", { message: "x", html: "<b>x</b>" }),
+		};
+
+		interface BridgeClient {
+			connect(): Promise<{ capabilities: string[]; theme: unknown }>;
+			call(
+				method: string,
+				params: unknown,
+			): Promise<{ ok: true } | { ok: false; error: { code: string } }>;
+		}
+	});
+	expect(result).toEqual({
+		capabilities: ["ui.toast"],
+		theme: null,
+		toast: "ok",
+		filesOpen: "CAPABILITY_DENIED",
+		cloudList: "CAPABILITY_DENIED",
+		scratch: "CAPABILITY_DENIED",
+		telemetry: "CAPABILITY_DENIED",
+		user: "CAPABILITY_DENIED",
+		unknown: "INVALID_REQUEST",
+		badParams: "INVALID_REQUEST",
+		extraParams: "INVALID_REQUEST",
+	});
+	await expect(page.getByRole("status").filter({ hasText: "Hello from attacker" })).toBeVisible();
+	await expect(page.getByRole("status").filter({ hasText: "Hello from attacker" })).toContainText(
+		"Attacker",
+	);
+});
+
+test("the shell ignores connection attempts from windows other than the tool frame", async ({
+	page,
+}) => {
+	await attackerFrame(page);
+	const answered = await page.evaluate(async () => {
+		const channel = new MessageChannel();
+		const reply = new Promise<boolean>((resolve) => {
+			channel.port1.onmessage = () => resolve(true);
+			setTimeout(() => resolve(false), 500);
+		});
+		window.postMessage({ protocol: "suite-bridge", version: 1, type: "connect" }, "*", [
+			channel.port2,
+		]);
+		return reply;
+	});
+	expect(answered).toBe(false);
+});
+
+// The shell's frame-src only allows tool origins, so a tool cannot navigate its own frame to any
+// other origin. Some browsers then load an error page in the frame; the shell treats any second
+// load as an incident and removes the frame.
+test("a tool cannot navigate itself to another origin", async ({ page }) => {
+	const frame = await attackerFrame(page);
+	await frame
+		.evaluate(
+			(sink) => (window as unknown as { leaveTo(url: string): void }).leaveTo(`${sink}/navigation`),
+			SINK_ORIGIN,
+		)
+		.catch(() => undefined);
+	await page.waitForTimeout(1500);
+	expect(await sinkHits(page)).toEqual([]);
+
+	const incidents = await page.evaluate(() =>
+		(window.suiteTelemetry?.() ?? []).filter((entry) => entry.name === "security.frame_navigated"),
+	);
+	if (incidents.length > 0) {
+		await expect(page.getByRole("alert")).toContainText("Attacker was stopped");
+		await expect(page.locator('iframe[data-tool="attacker"]')).toHaveCount(0);
+	} else {
+		await expect(page.locator('iframe[data-tool="attacker"]')).toHaveCount(1);
+	}
+});
+
+declare global {
+	interface Window {
+		suiteTelemetry?: () => readonly { name: string }[];
+	}
+}

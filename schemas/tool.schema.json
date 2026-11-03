@@ -1,0 +1,30 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "https://schemas.saas-subnet.dev/tool.schema.json",
+	"title": "Tool manifest (tools/<tool-id>/tool.yaml)",
+	"type": "object",
+	"additionalProperties": false,
+	"required": ["id", "name", "capabilities"],
+	"properties": {
+		"id": {
+			"description": "Must equal the tool's directory name. Used as the tool's subdomain.",
+			"type": "string",
+			"pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$",
+			"maxLength": 40
+		},
+		"name": { "type": "string", "minLength": 1, "maxLength": 60 },
+		"description": { "type": "string", "maxLength": 300 },
+		"capabilities": {
+			"description": "Bridge capabilities the tool calls. Each must be in the project's allowed_capabilities.",
+			"type": "array",
+			"uniqueItems": true,
+			"items": { "$ref": "capability.schema.json" }
+		},
+		"telemetry_events": {
+			"description": "Event names the tool may send through telemetry.event.",
+			"type": "array",
+			"uniqueItems": true,
+			"items": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$", "maxLength": 60 }
+		}
+	}
+}

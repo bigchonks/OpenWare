@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# Builds a clean copy of the repository with the network disabled, using only the pnpm store
+# and the crates vendored in vendor/. Fails if any step needs the network.
+set -euo pipefail
+
+root="$(git rev-parse --show-toplevel)"
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+
+echo "Copying the repository to $work"
+(cd "$root" && git ls-files -z --cached --others --exclude-standard | xargs -0 cp --parents -t "$work")
+
+echo "Filling the pnpm store from the lockfile (online)"
+pnpm --dir "$root" fetch --frozen-lockfile >/dev/null
+
+# A network namespace needs root; CI runners restrict unprivileged user namespaces.
+if [ "$(id -u)" -eq 0 ]; then isolate=(unshare --net); else isolate=(sudo unshare --net); fi
+
+echo "Installing and building with the network disabled"
+"${isolate[@]}" env TURBO_TELEMETRY_DISABLED=1 PATH="$PATH" HOME="$HOME" bash -euo pipefail -c "
+	cd '$work'
+	pnpm install --offline --frozen-lockfile
+	pnpm turbo run build --output-logs=errors-only
+	test -f tools/example/dist/index.html
+	test -f apps/shell/dist/index.html
+	ls tools/example/dist/assets/*.wasm >/dev/null
+"
+echo "Offline build succeeded"

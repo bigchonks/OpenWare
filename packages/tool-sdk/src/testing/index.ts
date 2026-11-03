@@ -1,0 +1,18 @@
+export type { Suite } from "../client.ts";
+export type { Handler, Handlers } from "../dispatch.ts";
+export type { CAPABILITIES, Capability, Method, MethodMap, Params, Result } from "../protocol.ts";
+export type * from "../types.ts";
+export {
+	createFakePlatform,
+	type FakePlatform,
+	type FakePlatformOptions,
+	fakeFile,
+	type SavedFile,
+} from "./platform.ts";
+export {
+	createServiceHandlers,
+	createServiceState,
+	type ServiceMethods,
+	type ServiceState,
+	TEST_USER,
+} from "./services.ts";

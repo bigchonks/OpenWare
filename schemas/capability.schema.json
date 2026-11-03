@@ -1,0 +1,21 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "https://schemas.saas-subnet.dev/capability.schema.json",
+	"title": "Bridge capability",
+	"type": "string",
+	"enum": [
+		"files.open",
+		"files.save",
+		"storage.scratch",
+		"render.submit",
+		"ui.theme",
+		"ui.toast",
+		"ui.dialog",
+		"telemetry.event",
+		"user.current",
+		"entitlements.check",
+		"cloud.list",
+		"cloud.open",
+		"cloud.save"
+	]
+}

@@ -1,0 +1,18 @@
+.inspect-panel__actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--suite-space-2);
+	margin-block-end: var(--suite-space-4);
+}
+
+.inspect-panel table {
+	width: 100%;
+	border-collapse: collapse;
+}
+
+.inspect-panel th,
+.inspect-panel td {
+	text-align: start;
+	padding: var(--suite-space-2);
+	border-block-end: 1px solid var(--suite-border);
+}

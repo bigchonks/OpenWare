@@ -1,17 +1,17 @@
 # Roadmap
 
-This roadmap delivers [PLAN.md](PLAN.md) in phases, ordered by dependency: each phase builds only on what earlier phases produce. A phase ends when its exit criteria are met, not on a date. Durations are estimates for an owner team of 2 to 3 engineers.
+This roadmap delivers [PLAN.md](PLAN.md) in phases, ordered by dependency: each phase builds only on what earlier phases produce. A phase ends when its exit criteria are met.
 
-| Phase | Name | Estimate | Depends on | Outcome |
-|---|---|---|---|---|
-| 1 | Tool platform | 5 weeks | Nothing | Tools run in the shell through the SDK, inside the enforced structure |
-| 2 | Harness | 5 weeks | Phase 1 | A change to a tool is evaluated and scored end to end, without a chain |
-| 3 | Subnet loop | 5 weeks | Phase 2 | Full multi-project round loop on a local chain |
-| 4 | Testnet and private round | 6 weeks | Phase 3 | External miners merge real code on testnet |
-| 5 | User services and public launch | 8 weeks | Phase 4 | Accounts and storage live, subnet on mainnet, free tier public |
-| 6 | Paid plan | 12 weeks | Phase 5 | Paying users, first buyback |
-| 7 | Media | 16 weeks | Phase 6 | Server services, rendering, GPU validation |
-| 8 | Expansion | Ongoing | Phase 7 | User-driven spec, desktop app |
+| Phase | Name | Depends on | Outcome |
+|---|---|---|---|
+| 1 | Tool platform | Nothing | Tools run in the shell through the SDK, inside the enforced structure |
+| 2 | Harness | Phase 1 | A change to a tool is evaluated and scored end to end, without a chain |
+| 3 | Subnet loop | Phase 2 | Full multi-project round loop on a local chain |
+| 4 | Testnet and private round | Phase 3 | External miners merge real code on testnet |
+| 5 | User services and public launch | Phase 4 | Accounts and storage live, subnet on mainnet, free tier public |
+| 6 | Paid plan | Phase 5 | Paying users, first buyback |
+| 7 | Media | Phase 6 | Server services, rendering, GPU validation |
+| 8 | Expansion | Phase 7 | User-driven spec, desktop app |
 
 ## Phase 1: Tool platform
 
@@ -19,17 +19,17 @@ This roadmap delivers [PLAN.md](PLAN.md) in phases, ordered by dependency: each 
 
 Deliverables:
 
-- [ ] `suite` monorepo skeleton: pnpm, Turborepo, Vite, Solid, Biome, Vitest, a Cargo workspace for WebAssembly crates, Playwright, CI
-- [ ] JSON Schemas for `tool.yaml` and `projects.yaml`
-- [ ] `tool-sdk` v1: the bridge client for every capability in `PLAN.md` section 10, theme tokens that match the shell, a test double, and an API Extractor report
-- [ ] Shell: hosts each tool in a sandboxed cross-origin iframe with the CSP from `PLAN.md` section 10, and enforces each tool's declared capabilities
-- [ ] Bridge, real implementations: `files.*`, `storage.scratch`, `ui.*`, `telemetry.event`. User, cloud and entitlement calls answer from the test double until Phase 5
-- [ ] `structure.yaml` v1, the structure checker (ts-morph), generated `dependency-cruiser` rules, knip, Clippy and `#![forbid(unsafe_code)]` checks, and `docs/structure.md`
-- [ ] Scaffolding commands: `suite new feature`, `suite new logic`, `suite new component`, `suite new crate`
-- [ ] Build pipeline: `build:wasm` (Cargo and wasm-bindgen) before `vite build`, ordered by Turborepo
-- [ ] Dependency control: approved pnpm catalog, local registry mirror, Cargo workspace dependencies with vendored crates and `cargo-deny`, per-project `allowed_packages` and `bundle_budget_kb`, Renovate configuration
-- [ ] Example tool: a minimal template with one TypeScript feature and one Rust crate, used by the scaffolding commands and the checker tests (not a product)
-- [ ] The decisions in `PLAN.md` section 17 recorded in `docs/decisions/`
+- [x] Monorepo skeleton: pnpm, Turborepo, Vite, Solid, Biome, Vitest, a Cargo workspace for WebAssembly crates, Playwright, CI
+- [x] JSON Schemas for `tool.yaml` and `projects.yaml`
+- [x] `tool-sdk` v1: the bridge client for every capability in `PLAN.md` section 10, theme tokens that match the shell, a test double, and an API Extractor report
+- [x] Shell: hosts each tool in a sandboxed cross-origin iframe with the CSP from `PLAN.md` section 10, and enforces each tool's declared capabilities
+- [x] Bridge, real implementations: `files.*`, `storage.scratch`, `ui.*`, `telemetry.event`. User, cloud and entitlement calls answer from the test double until Phase 5
+- [x] `structure.yaml` v1, the structure checker (ts-morph), generated `dependency-cruiser` rules, knip, Clippy and `#![forbid(unsafe_code)]` checks, and `docs/structure.md`
+- [x] Scaffolding commands: `suite new feature`, `suite new logic`, `suite new component`, `suite new crate`
+- [x] Build pipeline: `build:wasm` (Cargo and wasm-bindgen) before `vite build`, ordered by Turborepo
+- [x] Dependency control: approved pnpm catalog, local registry mirror, Cargo workspace dependencies with vendored crates and `cargo-deny`, per-project `allowed_packages` and `bundle_budget_kb`, Renovate configuration
+- [x] Example tool: a minimal template with one TypeScript feature and one Rust crate, used by the scaffolding commands and the checker tests (not a product)
+- [x] The decisions in `PLAN.md` section 17 recorded in `docs/decisions/`
 
 Exit criteria:
 
@@ -158,7 +158,7 @@ Deliverables:
 
 - [ ] Server tool services written in Rust, running in gVisor or Firecracker containers, with an external security audit of the container sandbox
 - [ ] GPU render workers that start per job, with render allowance and top-ups through `render.submit`
-- [ ] VMAF and SSIM correctness gates; GPU validator requirement announced a month ahead
+- [ ] VMAF and SSIM correctness gates; GPU validator requirement announced before it applies
 - [ ] Spec projects opened to miners: audio editor, screen recorder, video editor, motion graphics
 
 Exit criteria:
@@ -175,10 +175,11 @@ Deliverables, in order of user demand:
 - [ ] User feature requests and votes adjusting spec ranks through a published formula
 - [ ] Tauri desktop wrapper
 
-## Next two weeks
+## Next steps
 
-1. Scaffold the `suite` monorepo with CI.
-2. Write the `tool.yaml` and `projects.yaml` schemas with fixtures.
-3. Write the `tool-sdk` v1 interface and its test double.
-4. Build the shell's sandboxed iframe host with the CSP and capability enforcement.
-5. Draft `structure.yaml` v1 and start the structure checker.
+Phase 1 is complete. Phase 2 starts with:
+
+1. JSON Schemas for the product spec, `scoring.yaml`, contribution manifests, benchmark files and score reports.
+2. The product spec for the PDF toolkit.
+3. The Docker sandbox with no network and a separate verifier container.
+4. The gates, starting with rebase, scope and protected files, which reuse the structure checker and dependency policy from Phase 1.

@@ -1,0 +1,8 @@
+# Test fixture projects, loaded only when SUITE_TEST_TOOLS=1. Not part of the product.
+projects:
+  - id: attacker
+    paths: [tools/attacker/**]
+    emission_share: 0
+    allowed_capabilities: [ui.toast]
+    allowed_packages: []
+    bundle_budget_kb: 10

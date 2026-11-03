@@ -1,0 +1,56 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "https://schemas.saas-subnet.dev/projects.schema.json",
+	"title": "Projects (product/projects.yaml)",
+	"type": "object",
+	"additionalProperties": false,
+	"required": ["projects"],
+	"properties": {
+		"projects": {
+			"type": "array",
+			"minItems": 1,
+			"items": { "$ref": "#/$defs/project" }
+		}
+	},
+	"$defs": {
+		"project": {
+			"type": "object",
+			"additionalProperties": false,
+			"required": [
+				"id",
+				"paths",
+				"emission_share",
+				"allowed_capabilities",
+				"allowed_packages",
+				"bundle_budget_kb"
+			],
+			"properties": {
+				"id": { "type": "string", "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$", "maxLength": 40 },
+				"paths": {
+					"description": "Globs owned by the project. Each starts with tools/<tool-id>/.",
+					"type": "array",
+					"minItems": 1,
+					"uniqueItems": true,
+					"items": { "type": "string", "pattern": "^tools/[a-z][a-z0-9-]*/\\*\\*$" }
+				},
+				"emission_share": { "type": "number", "minimum": 0, "maximum": 1 },
+				"allowed_capabilities": {
+					"type": "array",
+					"uniqueItems": true,
+					"items": { "$ref": "capability.schema.json" }
+				},
+				"allowed_packages": {
+					"description": "Catalog packages and workspace crates the project may import.",
+					"type": "array",
+					"uniqueItems": true,
+					"items": { "type": "string", "minLength": 1 }
+				},
+				"bundle_budget_kb": {
+					"description": "Maximum gzip size of the tool's production bundle, in kilobytes.",
+					"type": "integer",
+					"minimum": 1
+				}
+			}
+		}
+	}
+}

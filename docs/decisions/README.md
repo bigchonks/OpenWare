@@ -1,0 +1,25 @@
+# Decisions
+
+Each record states the context, the decision and its consequences. The table in [PLAN.md section 17](../../PLAN.md#17-decisions) summarises them.
+
+| Record | Decision |
+|---|---|
+| [D1](0001-where-code-runs.md) | Where code runs |
+| [D2](0002-sealing-submissions.md) | Sealing submissions |
+| [D3](0003-consensus.md) | Consensus |
+| [D4](0004-human-review.md) | Human review |
+| [D5](0005-licence.md) | Licence |
+| [D6](0006-stack.md) | Stack |
+| [D7](0007-how-work-is-chosen.md) | How work is chosen |
+| [D8](0008-comparing-contributions.md) | Comparing contributions |
+| [D9](0009-verifying-features.md) | Verifying features |
+| [D10](0010-merges-per-round.md) | Merges per round |
+| [D11](0011-rewards-and-merging.md) | Rewards and merging |
+| [D12](0012-copies.md) | Copies |
+| [D13](0013-bugs.md) | Bugs |
+| [D14](0014-code-structure-and-platform.md) | Code structure and platform |
+| [D15](0015-dependencies.md) | Dependencies |
+| [D16](0016-repositories.md) | Repositories |
+| [D17](0017-tool-network-access.md) | Tool network access |
+| [D18](0018-scratch-storage-backend.md) | Scratch storage backend |
+| [D19](0019-dependency-references.md) | Dependency references |

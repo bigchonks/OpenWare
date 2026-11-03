@@ -1,0 +1,80 @@
+# Every allowed file under tools/, with its naming, export, import and size rules.
+# The structure checker, the generated dependency-cruiser rules and the scaffolding templates read this file.
+# Roles are matched in order and the first match wins, so unit-test comes before the roles whose globs also match tests.
+version: 1
+
+roles:
+  manifest: { path: "tools/*/tool.yaml" }
+  package: { path: "tools/*/package.json" }
+  tsconfig: { path: "tools/*/tsconfig.json" }
+  html: { path: "tools/*/index.html" }
+  vite-config: { path: "tools/*/vite.config.ts" }
+  entry: { path: "tools/*/src/main.tsx", max_lines: 60 }
+  entry-style: { path: "tools/*/src/main.css", max_lines: 200 }
+  unit-test: { path: "tools/*/src/**/*.test.{ts,tsx}", requires_sibling: true }
+  feature-api: { path: "tools/*/src/features/*/index.ts", exports: reexport-only }
+  component:
+    { path: "tools/*/src/features/*/ui/*.tsx", exports: one, name: PascalCase, max_lines: 250 }
+  component-style: { path: "tools/*/src/features/*/ui/*.css", requires_sibling: true, max_lines: 200 }
+  logic:
+    { path: "tools/*/src/features/*/logic/*.ts", exports: one, name: camelCase, pure: true, max_lines: 200 }
+  state: { path: "tools/*/src/features/*/state.ts", max_lines: 200 }
+  tool-shared:
+    { path: "tools/*/src/shared/*.ts", exports: one, name: camelCase, min_importing_features: 2, max_lines: 200 }
+  e2e-test: { path: "tools/*/tests/e2e/*/*.spec.ts" }
+  bench: { path: "tools/*/bench/*.yaml" }
+  crate-manifest: { path: "tools/*/crates/*/Cargo.toml" }
+  crate-api: { path: "tools/*/crates/*/src/lib.rs", exports: reexport-only }
+  crate-module: { path: "tools/*/crates/*/src/*.rs", max_lines: 300 }
+  crate-bench: { path: "tools/*/crates/*/benches/*.rs", max_lines: 300 }
+
+imports:
+  entry: [feature-api, entry-style, "@suite/tool-sdk", solid-js]
+  feature-api: [component, logic, state]
+  component:
+    [component, component-style, logic, state, tool-shared, "@suite/tool-sdk", solid-js, allowed_packages]
+  state: [logic, tool-shared, "@suite/tool-sdk", solid-js, allowed_packages]
+  logic: [logic, tool-shared, crate-api, allowed_packages]
+  tool-shared: [tool-shared, allowed_packages]
+  unit-test:
+    [component, logic, state, tool-shared, "@suite/tool-sdk", "@suite/tool-sdk/testing", solid-js,
+     "@solidjs/testing-library", vitest]
+  e2e-test: ["@playwright/test", "@suite/e2e"]
+  vite-config: ["@suite/tool-build"]
+# Entries are role names, package names (subpaths included, so solid-js covers solid-js/web) or
+# allowed_packages, which stands for the project's allowed_packages in product/projects.yaml.
+# A crate is imported from TypeScript as @crates/<crate>, which resolves to the crate-api role.
+# Platform packages need no allowed_packages entry, but each role still lists where they may be used.
+platform_packages: [solid-js, "@suite/tool-sdk"]
+
+cross_feature_imports: deny
+
+limits:
+  function_lines: 60
+  complexity: 15
+  params: 4
+
+# Globals that logic files may not use, because logic must be pure.
+impure_globals:
+  [window, document, globalThis, self, navigator, location, localStorage, sessionStorage, indexedDB,
+   fetch, XMLHttpRequest, WebSocket, setTimeout, setInterval, requestAnimationFrame, crypto, performance]
+impure_members: [Math.random, Date.now]
+
+# Comments that switch checks off are never allowed.
+forbidden_comments: ["biome-ignore", "@ts-ignore", "@ts-expect-error", "@ts-nocheck", "eslint-disable"]
+
+rust:
+  # Every crate's lib.rs must start with #![forbid(unsafe_code)].
+  forbid_unsafe: true
+  # Lint attributes that switch checks off.
+  forbidden_attributes: [allow, expect]
+
+# Dependency policy, checked by `suite check:policy`. Versions live in the pnpm catalog and in
+# [workspace.dependencies] of Cargo.toml; tools reference them, never pin their own.
+dependencies:
+  # Build and test tooling a tool may list in devDependencies.
+  tool_dev_packages:
+    [vite, vitest, typescript, jsdom, "@solidjs/testing-library", "@suite/tool-build", "@suite/e2e"]
+  # Crates every tool crate may use without an allowed_packages entry.
+  platform_crates: [wasm-bindgen]
+

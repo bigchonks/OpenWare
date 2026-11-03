@@ -1,0 +1,33 @@
+{
+	"name": "@suite/structure",
+	"version": "1.0.0",
+	"private": true,
+	"type": "module",
+	"license": "AGPL-3.0-only",
+	"bin": {
+		"suite": "./src/cli.ts"
+	},
+	"exports": {
+		"./manifests": "./src/manifests.ts"
+	},
+	"scripts": {
+		"typecheck": "tsc",
+		"test": "vitest run"
+	},
+	"dependencies": {
+		"@babel/core": "catalog:",
+		"ajv": "catalog:",
+		"dependency-cruiser": "catalog:",
+		"knip": "catalog:",
+		"picomatch": "catalog:",
+		"smol-toml": "catalog:",
+		"ts-morph": "catalog:",
+		"yaml": "catalog:"
+	},
+	"devDependencies": {
+		"@types/node": "catalog:",
+		"@types/picomatch": "catalog:",
+		"typescript": "catalog:",
+		"vitest": "catalog:"
+	}
+}

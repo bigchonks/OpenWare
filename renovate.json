@@ -1,0 +1,40 @@
+{
+	"$schema": "https://docs.renovatebot.com/renovate-schema.json",
+	"extends": ["config:recommended", ":disableDependencyDashboard"],
+	"schedule": ["before 6am on the first day of the month"],
+	"timezone": "Europe/London",
+	"prConcurrentLimit": 5,
+	"rangeStrategy": "pin",
+	"minimumReleaseAge": "7 days",
+	"vulnerabilityAlerts": {
+		"enabled": true,
+		"schedule": ["at any time"],
+		"minimumReleaseAge": null
+	},
+	"postUpgradeTasks": {
+		"commands": ["cargo vendor --locked vendor"],
+		"fileFilters": ["vendor/**"],
+		"executionMode": "branch"
+	},
+	"packageRules": [
+		{
+			"matchManagers": ["cargo"],
+			"groupName": "Rust crates"
+		},
+		{
+			"matchPackageNames": ["wasm-bindgen"],
+			"matchManagers": ["cargo"],
+			"groupName": "wasm-bindgen",
+			"prBodyNotes": ["CI installs wasm-bindgen-cli at the version in Cargo.lock."]
+		},
+		{
+			"matchManagers": ["npm"],
+			"matchDepTypes": ["pnpm.catalog.default"],
+			"groupName": "npm catalog"
+		},
+		{
+			"matchManagers": ["github-actions"],
+			"groupName": "GitHub Actions"
+		}
+	]
+}

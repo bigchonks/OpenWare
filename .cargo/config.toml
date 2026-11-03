@@ -1,0 +1,9 @@
+# Builds use only the crates vendored in vendor/. Update them with `cargo vendor --locked vendor`.
+[source.crates-io]
+replace-with = "vendored-sources"
+
+[source.vendored-sources]
+directory = "vendor"
+
+[net]
+offline = true

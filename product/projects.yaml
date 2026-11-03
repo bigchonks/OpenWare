@@ -1,0 +1,19 @@
+# Projects: their paths, emission shares, bridge capabilities, packages and bundle budgets.
+# Validated against schemas/projects.schema.json. Shares sum to 1.
+projects:
+  - id: pdf-toolkit
+    paths: [tools/pdf-toolkit/**]
+    emission_share: 1.0
+    allowed_capabilities: [files.open, files.save, storage.scratch, ui.theme, ui.toast, ui.dialog, telemetry.event]
+    allowed_packages: [pdf-lib, fflate]
+    bundle_budget_kb: 400
+
+  # Template used by the scaffolding commands and platform tests. Not a product, earns no emission.
+  - id: example
+    paths: [tools/example/**]
+    emission_share: 0
+    allowed_capabilities:
+      [files.open, files.save, storage.scratch, render.submit, ui.theme, ui.toast, ui.dialog,
+       telemetry.event, user.current, entitlements.check, cloud.list, cloud.open, cloud.save]
+    allowed_packages: []
+    bundle_budget_kb: 150

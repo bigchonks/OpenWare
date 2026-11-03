@@ -1,0 +1,19 @@
+# Local npm mirror for validators and CI. Serves only packages already in its storage, so installs
+# never reach the public registry. Fill it once with `pnpm install` through the uplink, then remove
+# the uplink (or run with --offline) for evaluation.
+storage: ./storage
+uplinks:
+  npmjs:
+    url: https://registry.npmjs.org/
+    cache: true
+packages:
+  "@suite/*":
+    access: $all
+    publish: $authenticated
+  "**":
+    access: $all
+    publish: $authenticated
+    proxy: npmjs
+server:
+  keepAliveTimeout: 60
+log: { type: stdout, format: pretty, level: warn }

@@ -1,0 +1,4 @@
+id: attacker
+name: Attacker
+description: Security test fixture. Tries to escape the sandbox. Loaded only in test builds.
+capabilities: [ui.toast]

@@ -7,7 +7,7 @@ Chain facts come from the local `subtensor` checkout (spec version 487, `bittens
 ## Contents
 
 1. [System overview](#1-system-overview)
-2. [Repositories](#2-repositories)
+2. [Repository](#2-repository)
 3. [Chain configuration](#3-chain-configuration)
 4. [Product spec](#4-product-spec)
 5. [Rounds and commit-reveal](#5-rounds-and-commit-reveal)
@@ -40,43 +40,41 @@ Chain facts come from the local `subtensor` checkout (spec version 487, `bittens
                              └──────┬──────────┘
                                     │ merge winner, run full suite
                              ┌──────▼──────────┐  deploy   ┌──────────────┐
-                             │ Product monorepo├──────────►│ Live service │
+                             │ Monorepo        ├──────────►│ Live service │
                              │ (public)        │  staged   │ shell + tools│
                              └─────────────────┘           └──────────────┘
 ```
 
 The coordinator is centrally operated by the owner, as in Ridges. Its job is limited to scheduling rounds, holding encrypted blobs, tracking spec state and applying merges. Validators recompute everything that affects rewards, and the chain timelock prevents the coordinator from reading submissions before a round closes. The coordinator publishes every decision to a public, signed ledger.
 
-## 2. Repositories
+## 2. Repository
 
-Two repositories, both public:
-
-**`saas-subnet` (this repository): incentive infrastructure, Python 3.12, uv.**
-
-```
-coordinator/   FastAPI service: round clock, upload, spec state, ledger, per-project merge queues (Postgres, S3)
-validator/     evaluation loop, score reports, weight setting
-miner/         CLI: read spec state, run local checks, seal, commit, upload
-harness/       gates and benchmark runner (Docker, Hyperfine, Playwright)
-indexer/       chain watcher for commitments, reveals and registrations
-shared/        spec, manifest and ledger schemas, btauth signing helpers
-docs/          miner guide, validator guide, incentive mechanism, spec format
-```
-
-**`suite` (product monorepo): TypeScript and Rust, pnpm workspaces, a Cargo workspace, Turborepo.**
+One public monorepo holds the product, the platform and the incentive infrastructure. Changes that span the SDK, the schemas and the harness land in one commit, and the harness reads `product/` directly.
 
 ```
 product/spec/          owner-ranked features and acceptance criteria, one file per project
+product/projects.yaml  projects, their paths, capabilities, packages and budgets
 product/scoring.yaml   owner-tunable scoring settings: value rates, miner score, similarity
 apps/shell/            owner-maintained: routing, auth UI, file browser, billing UI
 packages/tool-sdk/     owner-built: bridge client, theme tokens and test double
+packages/structure/    owner-built: structure checker and scaffolding commands
 services/              accounts, storage, billing, render workers (owner-maintained)
+tools/<tool-id>/       one directory per tool, with a fixed layout (section 11); the only paths miners change
+subnet/                incentive infrastructure, Python 3.12, uv workspace
+  coordinator/         FastAPI service: round clock, upload, spec state, ledger, per-project merge queues (Postgres, S3)
+  validator/           evaluation loop, score reports, weight setting
+  miner/               CLI: read spec state, run local checks, seal, commit, upload
+  harness/             gates and benchmark runner (Docker, Hyperfine, Playwright)
+  indexer/             chain watcher for commitments, reveals and registrations
+  shared/              spec, manifest and ledger schemas, btauth signing helpers
+docs/                  miner guide, validator guide, incentive mechanism, spec format, decisions
 pnpm-workspace.yaml    owner-pinned catalog of every npm package and version
 Cargo.toml             owner-pinned workspace dependencies for every Rust crate
 vendor/                vendored Rust crates, so builds run offline
 structure.yaml         every allowed file role, naming rule, import rule and size limit
-tools/<tool-id>/       one directory per tool, with a fixed layout (section 11)
 ```
+
+Merged miner code and the code that scores miners share one repository, so two independent checks keep them apart: the scope gate only accepts changes under `tools/<project>/**`, and the merge step refuses any merge that touches a file outside `tools/**`.
 
 The layout and its enforcement are described in [section 11](#11-code-structure). The stack is strict TypeScript with Solid for UI, Rust compiled to WebAssembly for heavy processing in the browser, and Rust for server services (Phase 7), with front ends built by Vite. TypeScript uses Biome for lint and format and Vitest for unit tests; Rust uses rustfmt, Clippy and `cargo test`; browser tests use Playwright with axe-core.
 
@@ -99,7 +97,7 @@ Owner hyperparameter changes are rate limited (once per 2 tempos per parameter) 
 
 ## 4. Product spec
 
-The owner keeps a ranked product spec in the `suite` repository under `product/`. Miners decide what to work on: a spec feature, a bug fix, a performance gain or a maintenance change. Validators verify what each contribution claims and turn it into value using the published rules below.
+The owner keeps a ranked product spec under `product/`. Miners decide what to work on: a spec feature, a bug fix, a performance gain or a maintenance change. Validators verify what each contribution claims and turn it into value using the published rules below.
 
 ### Projects
 
@@ -276,7 +274,7 @@ reveal ─► screener (owner) ─► validators (every permit holder) ─► sc
 
 **Sandbox:** follow the Ridges model. Tests run in a separate verifier container, never next to the submitted code, and egress is denied by default. Only the pinned model endpoint is reachable, through a proxy with a per-round budget.
 
-**Validator hardware (initial):** 16 vCPU, 64 GB RAM, 1 TB NVMe, no GPU, plus an API budget for the pinned agent model. A GPU requirement arrives with media tools in Phase 7 and will be announced a month ahead.
+**Validator hardware (initial):** 16 vCPU, 64 GB RAM, 1 TB NVMe, no GPU, plus an API budget for the pinned agent model. A GPU requirement arrives with media tools in Phase 7 and is announced to validators before it applies.
 
 **Auto-update:** validators run a watchtower that pulls only image digests signed by the owner (the lium-io pattern). Bumping `weights_version` forces the update.
 
@@ -359,7 +357,7 @@ The constants in this section are starting values, to be tuned during the privat
 
 1. Each project's merge queue takes that project's round winner, rebased onto current `main`. Projects own disjoint paths, so their queues run in parallel.
 2. It runs the full test suite, all benchmarks and the security scan on the merged result. If any fail, the project's next-highest submission is tried.
-3. If every gate passes, the winner merges automatically. No step waits for a person.
+3. The merge step checks again that every changed file is under `tools/**`, independently of the scope gate. If that and every other gate pass, the winner merges automatically. No step waits for a person.
 4. On merge, the spec state marks the met criteria and closed bugs as done, and the winner's ledger entry is flagged `merged`. The winner boost goes to the submission that actually merges, so a winner that fails the merge checks gets none.
 5. Releases ship as a train every 6 hours: all merges since the last release go out behind feature flags to 5% of users, then 25%, then 100% over 48 hours, with automatic rollback on error-rate alerts.
 
@@ -404,7 +402,7 @@ Scores are recorded against the hotkey that committed. If that hotkey is deregis
 Weighting owner hotkeys is penalised: the chain records the withheld share as `MinerBurned` and scales down the subnet's TAO emission (`run_coinbase.rs`). Rules:
 
 - Never place miner weight on the owner hotkey or owner-immune UIDs.
-- Keep every project's spec ahead of the miners: open criteria should always be worth more than a week of merges.
+- Keep every project's spec ahead of the miners: there should always be more open criteria than miners are working on.
 
 ### Concentration
 
@@ -415,13 +413,13 @@ Once at least 8 miners hold score, a single miner's weight is capped at 25%, and
 ### Shell and tools
 
 - **Shell** (`app.<domain>`): owner-maintained. Holds the session, file browser, billing and settings.
-- **Tools** (`<tool-id>.<tools-domain>`): each loaded in a sandboxed iframe on its own origin (`sandbox="allow-scripts allow-downloads"`, strict CSP with `connect-src 'none'` and `script-src 'self' 'wasm-unsafe-eval'`, which allows WebAssembly but no other dynamic code).
+- **Tools** (`<tool-id>.<tools-domain>`): each loaded in a sandboxed iframe on its own origin (`sandbox="allow-scripts allow-downloads"`, strict CSP with `default-src 'none'`, `connect-src 'self'` and `script-src 'self' 'wasm-unsafe-eval'`). A tool can fetch only its own static files, such as its `.wasm` assets, and can compile WebAssembly but run no other dynamic code.
 - **Bridge** (`packages/tool-sdk`, built on `postMessage`): the only way a tool reaches anything outside its frame.
 
 | Bridge capability | Purpose |
 |---|---|
 | `files.open`, `files.save` | User-selected files only, delivered as `ArrayBuffer` or streams |
-| `storage.scratch` | Per-tool Origin Private File System quota |
+| `storage.scratch` | Per-tool files with a quota, stored by the shell (sandboxed frames have no storage of their own) |
 | `render.submit` | Queue a server render job (Phase 7), billed against the allowance |
 | `ui.theme`, `ui.toast`, `ui.dialog` | Consistent shell UI |
 | `telemetry.event` | Allowlisted usage events for product analytics and project emission shares |
@@ -539,6 +537,8 @@ cross_feature_imports: deny
 limits: {function_lines: 60, complexity: 15, params: 4}
 ```
 
+This is an excerpt. The full file is [structure.yaml](structure.yaml), and [docs/structure.md](docs/structure.md) explains each rule for miners.
+
 ### Rules and enforcement
 
 | Rule | Enforced by |
@@ -553,7 +553,7 @@ limits: {function_lines: 60, complexity: 15, params: 4}
 | Size limits on files and functions, and on complexity and parameter count | Biome and the structure checker |
 | No suppression comments (`biome-ignore`, `@ts-ignore`, `@ts-expect-error`, `#[allow(...)]`) and no `any` | Structure checker |
 | No `unsafe` Rust: every crate starts with `#![forbid(unsafe_code)]`; Clippy runs with warnings as errors and bans `unwrap` and `expect` outside tests | Structure checker and Clippy |
-| Protected files never change: `structure.yaml`, lint, TypeScript, Clippy and CI configs, `apps/shell`, `services`, `packages/*`, every `package.json` and `Cargo.toml`, both lockfiles, `pnpm-workspace.yaml` and the vendored crates | Scope gate |
+| Protected files never change: `structure.yaml`, lint, TypeScript, Clippy and CI configs, `apps/shell`, `services`, `packages/*`, `subnet/`, `product/`, every `package.json` and `Cargo.toml`, both lockfiles, `pnpm-workspace.yaml` and the vendored crates | Scope gate |
 | External packages and crates only from the project's `allowed_packages` | Generated `dependency-cruiser` rules for npm; `cargo-deny` bans for crates |
 | A submission may only change what its claims name: a feature claim its feature directory, e2e tests and `shared/`; a bug or performance claim the feature that the issue or benchmark names | Scope gate, derived from the manifest claims |
 
@@ -595,7 +595,7 @@ This policy works best with three habits:
 
 ### Making the right shape easy
 
-- `suite new feature <tool> <feature>`, `suite new logic <feature> <name>`, `suite new component <feature> <Name>` and `suite new crate <tool> <name>` generate files in the right place from templates.
+- `suite new feature <tool> <feature>`, `suite new logic <tool> <feature> <name>`, `suite new component <tool> <feature> <Name>` and `suite new crate <tool> <name>` generate files in the right place from templates.
 - `miner check` runs the structure checker, the ratchet and every other gate locally before a miner submits.
 - `docs/structure.md` and `llms.txt` explain the layout with examples. The LLM quality review also scores naming clarity and layer choice against `structure.yaml`, as a soft signal on top of the hard gates.
 
@@ -603,7 +603,7 @@ This policy works best with three habits:
 
 | Threat | Control |
 |---|---|
-| Malicious tool code steals user data | Cross-origin sandboxed iframe, `connect-src 'none'`, bridge capabilities, user-selected files only |
+| Malicious tool code steals user data | Cross-origin sandboxed iframe, network limited to the tool's own static origin, the shell's `frame-src` blocks a tool from navigating its frame to another origin, bridge capabilities, user-selected files only |
 | Malicious server service (Phase 7) | Services written in Rust with `unsafe` banned, gVisor or Firecracker containers, no egress, no secrets, per-job scratch storage, signed job inputs |
 | Supply-chain attack through a dependency | Owner-pinned approved set, frozen lockfile, local mirror, install scripts blocked, `pnpm audit` alerts |
 | Code hidden behind obfuscation | Gate rejects minified or encoded sources, large binary blobs and `eval`-like constructs |
@@ -640,7 +640,7 @@ The key metric is the share of monthly net revenue used for buybacks, published 
 
 ## 14. Legal and licensing
 
-- **Code licence:** AGPL-3.0 for `suite`. Forks that offer a hosted copy must publish their changes, which protects the moat while keeping the code open. `saas-subnet` uses MIT so validators and miners can reuse it freely.
+- **Code licence:** AGPL-3.0 for the repository, set by the root `LICENSE`. Forks that offer a hosted copy must publish their changes, which protects the moat while keeping the code open. `subnet/` carries its own MIT `LICENSE` so validators and miners can reuse it freely.
 - **Contributor terms:** a signed commitment is a licence grant under the project licence plus a Developer Certificate of Origin. The miner CLI shows the terms and stores acceptance, signed by the hotkey.
 - **Names:** original names for the suite and every tool, with a trademark search in the UK, EU and US before launch.
 - **Data protection:** UK GDPR and EU GDPR. Local-first processing reduces the personal data held. A data processing agreement is needed with each processor.
@@ -657,7 +657,7 @@ The difference here is an owned product, spec-driven competition on one codebase
 
 | Risk | Impact | Mitigation |
 |---|---|---|
-| Spec runs dry or is vague | Miners idle or build the wrong thing | Paid proposals, weekly spec review, testable Given, When, Then criteria |
+| Spec runs dry or is vague | Miners idle or build the wrong thing | Paid proposals, a spec review whenever open criteria run low, testable Given, When, Then criteria |
 | Contributions pass checks but are poor | Low-quality product | Quality factor, browser agent plus tests, staged rollouts; later fixes are paid work |
 | No human in the merge path | A harmful change ships | Gates, sandboxed tools, staged rollout and automatic rollback, continuous audit, emergency controls |
 | LLM review or agent is not reproducible | Validators disagree | Pinned model, prompt and seed; majority of 3 runs; stake-weighted median across validators |
@@ -667,13 +667,13 @@ The difference here is an owned product, spec-driven competition on one codebase
 | Rounds too short for evaluation | Rounds overrun | Pipelined rounds; `R` extends automatically when evaluation runs late |
 | Seen as centralised | Staker distrust | Public ledger, validators verify independently, timelock prevents owner peeking |
 | Render costs (Phase 7) | Margin erosion | Render allowances, workers that start per job, GPU job pricing set above cost |
-| Browser limits | Heavy media is hard | Hybrid rendering; desktop wrapper later |
+| Browser limits | Heavy media is hard | Hybrid rendering; desktop wrapper (Phase 8) |
 | Platform becomes a bottleneck | Miners wait on the owner for interfaces or packages | Small, stable interfaces designed up front; generous approved package set; requests filed as proposals and ranked on the dashboard |
 | Architecture drift | Code scattered across random files | `structure.yaml` gates, reimplementation check, ratchet, paid maintenance ([section 11](#11-code-structure)) |
 
 ## 17. Decisions
 
-Every decision so far, with its outcome.
+Every decision so far, with its outcome. Full records live in [docs/decisions](docs/decisions/README.md).
 
 | ID | Decision | Outcome |
 |---|---|---|
@@ -681,7 +681,7 @@ Every decision so far, with its outcome.
 | D2 | Sealing submissions | Chain timelock commitments that unlock when the round closes |
 | D3 | Consensus | Yuma3 |
 | D4 | Human review | None in the pipeline; a ranked owner dashboard, continuous audit and emergency controls, none of which block merges |
-| D5 | Licence | AGPL-3.0 for the suite; MIT for the subnet code |
+| D5 | Licence | AGPL-3.0 for the repository; MIT for `subnet/` |
 | D6 | Stack | Chosen for performance and security: strict TypeScript with Solid for UI (no virtual DOM, about 7 KB runtime); Rust compiled to WebAssembly for heavy processing in the browser, with `unsafe` banned; Rust for server services; Vite builds |
 | D7 | How work is chosen | Owner keeps a ranked product spec; miners choose features, bug fixes, speedups or maintenance |
 | D8 | Comparing contributions | Value from the spec and published conversion rates |
@@ -692,3 +692,7 @@ Every decision so far, with its outcome.
 | D13 | Bugs | No penalties for causing bugs; fixing them is paid work |
 | D14 | Code structure and platform | Owner-maintained `structure.yaml` enforced as gates; the owner provides only the platform (shell, services, SDK) with stable, additive-only interfaces; miners write all tool code, and projects keep their own helpers |
 | D15 | Dependencies | The owner pins every external package and version; miners cannot change them; per-project allowlists and bundle budgets |
+| D16 | Repositories | One monorepo for product, platform and subnet code; miners change only `tools/**`, enforced by the scope gate and again at merge |
+| D17 | Tool network access | `connect-src 'self'` on tool origins, with the tool's origin also named explicitly because WebKit does not match `'self'` in sandboxed frames |
+| D18 | Scratch storage backend | The shell keeps each tool's scratch files in its own IndexedDB with a per-tool quota, which works in private windows |
+| D19 | Dependency references | Every `package.json` dependency, internal or external, uses `catalog:`; the catalog holds exact versions and `workspace:` entries |

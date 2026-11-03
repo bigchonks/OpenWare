@@ -1,0 +1,21 @@
+{
+	"$schema": "https://unpkg.com/knip@6/schema.json",
+	"workspaces": {
+		"tools/*": {
+			"entry": ["src/main.tsx", "src/**/*.test.{ts,tsx}", "tests/e2e/*/*.spec.ts"],
+			"project": ["src/**/*.{ts,tsx}", "tests/**/*.ts"],
+			"ignoreUnresolved": ["^@crates/"]
+		}
+	},
+	"include": [
+		"files",
+		"exports",
+		"types",
+		"nsExports",
+		"nsTypes",
+		"duplicates",
+		"dependencies",
+		"unlisted",
+		"unresolved"
+	]
+}

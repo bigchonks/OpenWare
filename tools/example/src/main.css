@@ -1,0 +1,43 @@
+:root {
+	font-family: var(--suite-font-sans);
+	background: var(--suite-bg);
+	color: var(--suite-text);
+}
+
+body {
+	margin: 0;
+}
+
+main {
+	display: grid;
+	gap: var(--suite-space-6);
+	padding: var(--suite-space-6);
+	max-inline-size: 960px;
+}
+
+section {
+	background: var(--suite-surface);
+	border: 1px solid var(--suite-border);
+	border-radius: var(--suite-radius);
+	padding: var(--suite-space-4);
+}
+
+button {
+	font: inherit;
+	padding: var(--suite-space-2) var(--suite-space-3);
+	border-radius: var(--suite-radius-small);
+	border: 1px solid var(--suite-border);
+	background: var(--suite-surface-raised);
+	color: var(--suite-text);
+	cursor: pointer;
+}
+
+button:focus-visible {
+	outline: 2px solid var(--suite-focus);
+	outline-offset: 2px;
+}
+
+button:disabled {
+	opacity: 0.5;
+	cursor: not-allowed;
+}

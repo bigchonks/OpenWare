@@ -1,0 +1,110 @@
+import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { loadRegistry, ManifestError } from "../src/manifests.ts";
+
+const REPO = join(import.meta.dirname, "../../..");
+const roots: string[] = [];
+
+const PROJECT = `
+  - id: alpha
+    paths: [tools/alpha/**]
+    emission_share: 1
+    allowed_capabilities: [files.open, ui.toast]
+    allowed_packages: []
+    bundle_budget_kb: 100
+`;
+
+function repo(projects: string, tools: Record<string, string>): string {
+	const root = mkdtempSync(join(tmpdir(), "manifests-"));
+	roots.push(root);
+	cpSync(join(REPO, "schemas"), join(root, "schemas"), { recursive: true });
+	mkdirSync(join(root, "product"));
+	writeFileSync(join(root, "product/projects.yaml"), `projects:${projects}`);
+	for (const [dir, manifest] of Object.entries(tools)) {
+		mkdirSync(join(root, "tools", dir), { recursive: true });
+		writeFileSync(join(root, "tools", dir, "tool.yaml"), manifest);
+	}
+	return root;
+}
+
+function problemsOf(root: string): string[] {
+	try {
+		loadRegistry(root);
+		return [];
+	} catch (error) {
+		if (error instanceof ManifestError) return error.problems;
+		throw error;
+	}
+}
+
+afterEach(() => {
+	for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
+});
+
+describe("loadRegistry", () => {
+	it("loads the repository's own manifests", () => {
+		const registry = loadRegistry(REPO);
+		expect(registry.projects.map((project) => project.id)).toContain("pdf-toolkit");
+	});
+
+	it("registers a valid tool with its project", () => {
+		const root = repo(PROJECT, {
+			alpha: "id: alpha\nname: Alpha\ncapabilities: [files.open]\ntelemetry_events: [opened]\n",
+		});
+		expect(loadRegistry(root).tools).toEqual([
+			{
+				id: "alpha",
+				name: "Alpha",
+				description: "",
+				project: "alpha",
+				capabilities: ["files.open"],
+				telemetryEvents: ["opened"],
+				dir: "tools/alpha",
+			},
+		]);
+	});
+
+	it("rejects a capability the project does not allow", () => {
+		const root = repo(PROJECT, { alpha: "id: alpha\nname: Alpha\ncapabilities: [cloud.save]\n" });
+		expect(problemsOf(root)).toEqual([
+			"tools/alpha/tool.yaml: cloud.save is not in allowed_capabilities of project alpha",
+		]);
+	});
+
+	it("rejects unknown capabilities and fields", () => {
+		const root = repo(PROJECT, {
+			alpha: "id: alpha\nname: Alpha\ncapabilities: [net.fetch]\nextra: 1\n",
+		});
+		const problems = problemsOf(root);
+		expect(problems.some((problem) => problem.includes("/capabilities/0"))).toBe(true);
+		expect(problems.some((problem) => problem.includes("additional properties"))).toBe(true);
+	});
+
+	it("rejects an id that differs from the directory", () => {
+		const root = repo(PROJECT, { alpha: "id: beta\nname: Alpha\ncapabilities: []\n" });
+		expect(problemsOf(root)[0]).toMatch(/must equal the directory name/);
+	});
+
+	it("rejects a tool no project owns", () => {
+		const root = repo(PROJECT, { orphan: "id: orphan\nname: Orphan\ncapabilities: []\n" });
+		expect(problemsOf(root)[0]).toMatch(/no project in projects.yaml owns tools\/orphan/);
+	});
+
+	it("rejects shares that do not sum to 1, duplicate ids and shared paths", () => {
+		const root = repo(
+			`${PROJECT}${PROJECT.replace("emission_share: 1", "emission_share: 0.5")}`,
+			{},
+		);
+		const problems = problemsOf(root);
+		expect(problems).toContain('projects.yaml: duplicate project id "alpha"');
+		expect(problems).toContain("projects.yaml: tools/alpha/** is owned by both alpha and alpha");
+		expect(problems).toContain("projects.yaml: emission shares sum to 1.5, expected 1");
+	});
+
+	it("rejects project paths outside tools/", () => {
+		const root = repo(PROJECT.replace("tools/alpha/**", "apps/shell/**"), {});
+		expect(problemsOf(root)[0]).toMatch(/paths\/0/);
+	});
+});

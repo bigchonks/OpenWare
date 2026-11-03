@@ -1,0 +1,27 @@
+{
+	"name": "@suite/tool-build",
+	"version": "1.0.0",
+	"private": true,
+	"type": "module",
+	"license": "AGPL-3.0-only",
+	"bin": {
+		"suite-tool": "./src/cli.ts"
+	},
+	"exports": {
+		".": "./src/index.ts",
+		"./vitest-setup": "./src/vitest-setup.ts",
+		"./headers": "./src/headers.ts"
+	},
+	"scripts": {
+		"typecheck": "tsc",
+		"test": "vitest run"
+	},
+	"dependencies": {
+		"@suite/structure": "catalog:",
+		"jsdom": "catalog:",
+		"solid-js": "catalog:",
+		"vite": "catalog:",
+		"vite-plugin-solid": "catalog:",
+		"vitest": "catalog:"
+	}
+}

@@ -1,0 +1,18 @@
+id: example
+name: Example
+description: Template tool that exercises every bridge capability. Used by the scaffolding commands and platform tests.
+capabilities:
+  - files.open
+  - files.save
+  - storage.scratch
+  - render.submit
+  - ui.theme
+  - ui.toast
+  - ui.dialog
+  - telemetry.event
+  - user.current
+  - entitlements.check
+  - cloud.list
+  - cloud.open
+  - cloud.save
+telemetry_events: [file_inspected, report_saved]
