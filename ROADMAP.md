@@ -1,78 +1,92 @@
 # Roadmap
 
-This roadmap delivers [PLAN.md](PLAN.md) in phases. A phase ends when its exit criteria are met, not on a date. Durations are estimates for an owner team of 2 to 3 engineers.
+This roadmap delivers [PLAN.md](PLAN.md) in phases, ordered by dependency: each phase builds only on what earlier phases produce. A phase ends when its exit criteria are met, not on a date. Durations are estimates for an owner team of 2 to 3 engineers.
 
-| Phase | Name | Estimate | Outcome |
-|---|---|---|---|
-| 0 | Specification and simulation | 4 weeks | Formats frozen, scoring simulated offline |
-| 1 | Local loop | 6 weeks | Full multi-project round loop on a local chain |
-| 2 | Testnet and private round | 6 weeks | External miners merge real code on testnet |
-| 3 | Mainnet and free launch | 8 weeks | Subnet live, free utilities public |
-| 4 | Creative core and paid plan | 12 weeks | Paying users, first buyback |
-| 5 | Media | 16 weeks | Server rendering, GPU validators |
-| 6 | Business tools and expansion | Ongoing | User-driven spec, desktop app |
+| Phase | Name | Estimate | Depends on | Outcome |
+|---|---|---|---|---|
+| 1 | Tool platform | 5 weeks | Nothing | Tools run in the shell through the SDK, inside the enforced structure |
+| 2 | Harness | 5 weeks | Phase 1 | A change to a tool is evaluated and scored end to end, without a chain |
+| 3 | Subnet loop | 5 weeks | Phase 2 | Full multi-project round loop on a local chain |
+| 4 | Testnet and private round | 6 weeks | Phase 3 | External miners merge real code on testnet |
+| 5 | User services and public launch | 8 weeks | Phase 4 | Accounts and storage live, subnet on mainnet, free tier public |
+| 6 | Paid plan | 12 weeks | Phase 5 | Paying users, first buyback |
+| 7 | Media | 16 weeks | Phase 6 | Server services, rendering, GPU validation |
+| 8 | Expansion | Ongoing | Phase 7 | User-driven spec, desktop app |
 
-## Phase 0: Specification and simulation
+## Phase 1: Tool platform
 
-**Goal:** lock every interface miners and validators depend on before writing services.
+**Goal:** the contract every tool is built against. A tool can be scaffolded, run in the shell, call the platform through the SDK, and pass the structure gates.
 
 Deliverables:
 
-- [ ] The decisions in `PLAN.md` section 17 recorded in `docs/decisions/` as short decision records
-- [ ] JSON Schemas for `projects.yaml`, the product spec, `scoring.yaml`, contribution manifests, `tool.yaml`, benchmark files, score reports and ledger entries, in `shared/schemas/`
-- [ ] Product spec v1: every planned project for Phases 2 to 4, with emission shares, ranked features and Given, When, Then criteria
-- [ ] Commitment plaintext format and the AES-GCM blob format, with test vectors
-- [ ] Scoring rubric v0, published as `docs/scoring.md`
-- [ ] Incentive mechanism document `docs/incentives.md`: a plain summary first, then formulas, anti-gaming rules and code links
-- [ ] Offline simulator: replays synthetic miners (honest, consistent runner-up, frequent winner, blatant copier, near-copier, same-round duplicator across coldkeys, stale resubmitter, spammer, claim inflater, colluding pair) through the scoring and moving-average code and reports the weight distribution
-- [ ] `suite` monorepo skeleton: pnpm, Turborepo, Vite, Solid, Biome, Vitest, a Cargo workspace for WebAssembly crates, Playwright, `dependency-cruiser` rules, CI
-- [ ] Theme tokens in `packages/tool-sdk` that match the shell
-- [ ] `structure.yaml` v1, the structure checker (ts-morph), generated `dependency-cruiser` rules, knip, and `docs/structure.md`
-- [ ] Scaffolding commands: `suite new feature`, `suite new logic`, `suite new component`
-- [ ] `tool-sdk` v1 interface spec (files, cloud storage, user, entitlements, UI, telemetry) with a test double
-- [ ] Approved package catalog, local registry mirror, Cargo workspace dependencies with vendored crates and `cargo-deny`, per-project `allowed_packages` and `bundle_budget_kb`, Renovate configuration
-- [ ] Spike: drand timelock commitment round trip on a local subtensor (`docker-compose.localnet.yml`)
-- [ ] Spike: similarity detection. Tune normalisation and winnowing on pairs of independent agent-written solutions against copied and lightly edited ones, and confirm that independent solutions to the same criterion score below 0.5
-- [ ] Spike: browser agent reproducibility. Run the pinned agent 20 times on 30 criteria against good and deliberately broken builds, and measure verdict agreement and time per criterion
+- [ ] `suite` monorepo skeleton: pnpm, Turborepo, Vite, Solid, Biome, Vitest, a Cargo workspace for WebAssembly crates, Playwright, CI
+- [ ] JSON Schemas for `tool.yaml` and `projects.yaml`
+- [ ] `tool-sdk` v1: the bridge client for every capability in `PLAN.md` section 10, theme tokens that match the shell, a test double, and an API Extractor report
+- [ ] Shell: hosts each tool in a sandboxed cross-origin iframe with the CSP from `PLAN.md` section 10, and enforces each tool's declared capabilities
+- [ ] Bridge, real implementations: `files.*`, `storage.scratch`, `ui.*`, `telemetry.event`. User, cloud and entitlement calls answer from the test double until Phase 5
+- [ ] `structure.yaml` v1, the structure checker (ts-morph), generated `dependency-cruiser` rules, knip, Clippy and `#![forbid(unsafe_code)]` checks, and `docs/structure.md`
+- [ ] Scaffolding commands: `suite new feature`, `suite new logic`, `suite new component`, `suite new crate`
+- [ ] Build pipeline: `build:wasm` (Cargo and wasm-bindgen) before `vite build`, ordered by Turborepo
+- [ ] Dependency control: approved pnpm catalog, local registry mirror, Cargo workspace dependencies with vendored crates and `cargo-deny`, per-project `allowed_packages` and `bundle_budget_kb`, Renovate configuration
+- [ ] Example tool: a minimal template with one TypeScript feature and one Rust crate, used by the scaffolding commands and the checker tests (not a product)
+- [ ] The decisions in `PLAN.md` section 17 recorded in `docs/decisions/`
 
 Exit criteria:
 
-- Simulator shows that copiers, duplicators, spammers and claim inflaters together earn under 5% of emission, near-copiers earn less than the miners they copy, stale resubmitters decay once their criteria merge, colluding pairs earn no more than one honest miner of equal skill, and a consistent runner-up keeps a score close to its submission quality
-- Browser agent verdicts agree with a human on at least 95% of criterion runs, with a median under 60 seconds per criterion
-- Timelock commitment written, auto-revealed and read back on the local chain
-- All schemas pass validation tests with valid and invalid fixtures
-- The structure checker rejects every case in a corpus of at least 30 deliberately misplaced changes (helpers in the wrong file, cross-feature imports, impure logic, single-use `shared/` exports, suppression comments), and accepts the example tool
+- The example tool runs in the shell and uses every bridge capability, against the real bridge or the test double
+- A malicious test tool cannot read shell storage, other tools or the network, or call a capability it did not declare (Playwright security tests)
+- The structure checker rejects every case in a corpus of at least 30 deliberately misplaced changes (helpers in the wrong file, cross-feature imports, impure logic, single-use `shared/` exports, suppression comments, `unsafe` Rust), and accepts the example tool
+- A clean build from the vendored dependencies works with the network disabled
 
-## Phase 1: Local loop
+## Phase 2: Harness
 
-**Goal:** one complete round cycle, from submission through merge to weights, on a local chain.
+**Goal:** given a base commit and a submission, produce a score that any validator would reproduce. No chain is involved yet.
 
 Deliverables:
 
-- [ ] `coordinator`: shared round clock with automatic `R` extension, per-project merge queues, btauth-signed upload, blob store, spec state, ledger, merge queue (FastAPI, Postgres, S3-compatible store, alembic)
+- [ ] JSON Schemas for the product spec, `scoring.yaml`, contribution manifests, benchmark files and score reports
+- [ ] Product spec for the PDF toolkit, the test project for the harness, with ranked features and Given, When, Then criteria
+- [ ] Sandbox: Docker isolation with no network, a separate verifier container, and a budgeted proxy for the pinned model
+- [ ] Gates: rebase, scope derived from claims, protected files, structure checker, ratchet, dependencies and bundle budget, security scan, full test suite, accessibility, no regressions
+- [ ] Claim verification: miner tests that fail on the base and pass on the candidate, and the pinned browser agent checking each criterion
+- [ ] Benchmarks: Hyperfine, Criterion and Playwright timing, with the statistics from `PLAN.md` section 7
+- [ ] Similarity detection with the score threshold and configurable window
+- [ ] Reimplementation check within each project
+- [ ] Quality review and the submission score from `scoring.yaml`
+- [ ] Error taxonomy (`MINER_*`, `VALIDATOR_*`)
+- [ ] `miner check`: runs the whole harness locally
+
+Exit criteria:
+
+- Browser agent verdicts agree with a human on at least 95% of criterion runs, with a median under 60 seconds per criterion
+- Independent agent-written solutions to the same criterion score below 0.5 similarity; copied and lightly edited ones score above 0.9
+- Two harness runs on different machines give the same verdicts, and scores within 10% of each other, on a corpus of good and bad submissions
+- Patch-size, timeout and disk limits hold against oversized and hanging submissions
+
+## Phase 3: Subnet loop
+
+**Goal:** one complete round cycle, from commitment through merge to weights, on a local chain.
+
+Deliverables:
+
+- [ ] Commitment plaintext and AES-GCM blob formats, with test vectors
 - [ ] `indexer`: commitments, reveals, registrations, `AlphaBurned` events
-- [ ] `harness`: gates, Docker isolation with no network, Playwright, Hyperfine, statistics, the pinned browser agent behind a budgeted model proxy
-- [ ] `validator`: full evaluation of screened submissions, claim verification, score reports, ledger verification, per-project moving-average scores, `SetWeights`
-- [ ] `miner` CLI: `spec` (open criteria and their value per project), `check` (runs gates, tests and the browser agent locally), `submit` (seal every project's submission into one commitment, upload, commit), `status` (scores, round results and carry-over)
+- [ ] `coordinator`: shared round clock with automatic `R` extension, btauth-signed upload, blob store, spec state, ledger, per-project merge queues (FastAPI, Postgres, S3-compatible store, alembic)
+- [ ] `validator`: runs the harness on revealed submissions, posts score reports, verifies the ledger, keeps per-project moving-average scores, calls `SetWeights`
+- [ ] `miner` CLI: `spec`, `submit` (seal every project's submission into one commitment, upload, commit) and `status`
 - [ ] Screener mode for the owner
-- [ ] Error taxonomy (`MINER_*`, `VALIDATOR_*`) with retry handling
-- [ ] Similarity scoring with the score threshold and configurable window, with penalty entries in the ledger
-- [ ] Owner dashboard v0: merges ranked by risk and impact, round results, rollout health
-- [ ] Emergency controls: revert a merge, pause a project, turn off a tool, ban a coldkey
-- [ ] Shell app: iframe tool host, bridge v0 (`files.open`, `files.save`, `ui.theme`), CSP
-- [ ] Example tool: a minimal template that passes every structure gate, used by the scaffolding commands and the checker tests (not a product)
-- [ ] Reimplementation check: an index of every exported function, with function-level clone matching
-- [ ] Architecture ratchet with metrics on `main` and a baseline file for rule changes
-- [ ] API Extractor reports for every platform package, with the scope gate rejecting any change to `packages/`
+- [ ] Owner dashboard v0 (merges ranked by risk and impact, round results, rollout health) and emergency controls (revert a merge, pause a project, turn off a tool, ban a coldkey)
+- [ ] `docs/scoring.md` and `docs/incentives.md`: a plain summary first, then formulas, anti-gaming rules and code links
+- [ ] Offline simulator: replays synthetic miners (honest, consistent runner-up, frequent winner, blatant copier, near-copier, same-round duplicator across coldkeys, stale resubmitter, spammer, claim inflater, colluding pair) through the real scoring and moving-average code
 - [ ] End-to-end test in CI: docker-compose with local chain, coordinator, 2 validators and 3 scripted miners
 
 Exit criteria:
 
-- The e2e test runs 20 consecutive rounds across 2 projects, with parallel merges, carry-over, a resubmission and a conflict, and validators set matching weights
-- Patch-size, timeout and disk limits tested with oversized and hanging submissions
-- A malicious test tool cannot read shell storage, other tools or the network (Playwright security tests)
+- A timelock commitment is written, auto-revealed and read back on the local chain
+- The e2e test runs 20 consecutive rounds on the PDF toolkit and the example tool, with parallel merges, carry-over, a resubmission and a conflict, and validators set matching weights
+- The simulator shows that copiers, duplicators, spammers and claim inflaters together earn under 5% of emission, near-copiers earn less than the miners they copy, stale resubmitters decay once their criteria merge, colluding pairs earn no more than one honest miner of equal skill, and a consistent runner-up keeps a score close to its submission quality
 
-## Phase 2: Testnet and private round
+## Phase 4: Testnet and private round
 
 **Goal:** real external miners produce merged code under real conditions.
 
@@ -82,8 +96,8 @@ Deliverables:
 - [ ] Watchtower auto-update with signed digests
 - [ ] Public ledger page, per-round results page and spec state page
 - [ ] Miner and validator guides, plus `llms.txt` for coding-agent miners
-- [ ] Spec items for the PDF toolkit, image compressor and file converter opened to miners
-- [ ] Issue tracker with severity triage open to miners and testers
+- [ ] The PDF toolkit spec opened to miners
+- [ ] Issue tracker with automated severity triage, open to miners and testers
 - [ ] 5 to 10 invited miners and 2 external validators
 - [ ] Red-team exercise: invite miners to attack scope rules, sandbox and scoring for bounties
 
@@ -95,18 +109,19 @@ Exit criteria:
 - No unresolved critical or high findings from the red-team exercise
 - Median time from round close to merge under 15 minutes
 
-## Phase 3: Mainnet and free launch
+## Phase 5: User services and public launch
 
-**Goal:** a live subnet and a public product that attracts users through search traffic.
+**Goal:** real users on a live product, with the subnet on mainnet.
 
 Deliverables:
 
-- [ ] Mainnet subnet registration, identity and owner multisig
-- [ ] Public free tier with the first miner-built projects: PDF toolkit, image compressor, file converter, QR codes, colour tools
-- [ ] One landing page per common conversion and PDF action, for search traffic
-- [ ] Accounts with passkeys, 1 GB cloud storage, and the `user.current` and `cloud.*` bridge calls
+- [ ] Accounts with passkeys and 1 GB cloud storage, replacing the test double behind `user.current` and `cloud.*`
+- [ ] Hosting that scales to zero, per `PLAN.md` section 13
 - [ ] Staged rollouts with feature flags and automatic rollback
 - [ ] Privacy-respecting analytics feeding `telemetry.event`
+- [ ] Mainnet subnet registration, identity and owner multisig
+- [ ] Public free tier
+- [ ] Landing pages for search traffic
 - [ ] Trademark search done, original names chosen, terms of service and privacy policy published
 
 Exit criteria:
@@ -116,18 +131,18 @@ Exit criteria:
 - Lighthouse performance and accessibility scores of 90 or more on every tool page
 - No security incident affecting user data
 
-## Phase 4: Creative core and paid plan
+## Phase 6: Paid plan
 
 **Goal:** a suite worth paying for, and the first buyback.
 
 Deliverables:
 
-- [ ] Spec projects opened to miners: photo editor, vector illustration, graphic design with templates, whiteboard and diagrams, document editor
+- [ ] Payments through a merchant of record, the Suite plan and one-click cancellation, replacing the test double behind `entitlements.check`
 - [ ] Cross-tool file handoff in the shell, so a file saved by one tool opens in another
-- [ ] Payments through a merchant of record, the Suite plan, one-click cancellation, and the `entitlements.check` bridge call
+- [ ] Spec projects opened to miners: photo editor, vector illustration, graphic design with templates, whiteboard and diagrams, document editor
 - [ ] Project emission shares adjusted by usage and revenue
-- [ ] Monthly public accounts and the first `add_stake_burn` buyback
 - [ ] Continuous post-merge security audit filing security bugs automatically
+- [ ] Monthly public accounts and the first `add_stake_burn` buyback
 
 Exit criteria:
 
@@ -135,23 +150,23 @@ Exit criteria:
 - Monthly revenue covers infrastructure costs
 - First buyback executed and published
 
-## Phase 5: Media
+## Phase 7: Media
 
-**Goal:** platform support for heavy media tools: server rendering and GPU validation.
+**Goal:** platform support for heavy media tools: server services, rendering and GPU validation.
 
 Deliverables:
 
 - [ ] Server tool services written in Rust, running in gVisor or Firecracker containers, with an external security audit of the container sandbox
-- [ ] GPU render workers, render allowance and top-ups
-- [ ] Spec projects opened to miners: audio editor, screen recorder, video editor, motion graphics
+- [ ] GPU render workers that start per job, with render allowance and top-ups through `render.submit`
 - [ ] VMAF and SSIM correctness gates; GPU validator requirement announced a month ahead
+- [ ] Spec projects opened to miners: audio editor, screen recorder, video editor, motion graphics
 
 Exit criteria:
 
 - Render cost per paid user stays below 30% of plan revenue
 - 1080p export within 2 times real time on the reference worker
 
-## Phase 6: Business tools and expansion
+## Phase 8: Expansion
 
 Deliverables, in order of user demand:
 
@@ -162,8 +177,8 @@ Deliverables, in order of user demand:
 
 ## Next two weeks
 
-1. Write the product spec, contribution manifest, `tool.yaml` and commitment schemas with fixtures.
-2. Draft product spec v1 for the PDF toolkit, image compressor and file converter.
-3. Run the timelock commitment spike on a local subtensor, and start the browser agent spike.
-4. Scaffold both repositories with CI.
-5. Draft `docs/scoring.md` and `docs/incentives.md`, and start the offline simulator.
+1. Scaffold the `suite` monorepo with CI.
+2. Write the `tool.yaml` and `projects.yaml` schemas with fixtures.
+3. Write the `tool-sdk` v1 interface and its test double.
+4. Build the shell's sandboxed iframe host with the CSP and capability enforcement.
+5. Draft `structure.yaml` v1 and start the structure checker.

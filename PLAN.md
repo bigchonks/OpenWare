@@ -1,6 +1,6 @@
 # Browser Software Suite Subnet: Technical Plan
 
-This is the technical plan for the subnet and its platform. The owner builds the platform that hosts the software, the integration tooling miners use (accounts, storage, billing, the bridge) and the incentive system. Miners build all of the software. The plan covers the chain mechanics, the product spec, the miner and validator loop, the platform, and the decisions still open. The delivery schedule lives in [ROADMAP.md](ROADMAP.md).
+This is the technical plan for the subnet and its platform. The owner builds the platform that hosts the software, the integration tooling miners use (accounts, storage, billing, the bridge) and the incentive system. Miners build all of the software. The plan covers the chain mechanics, the product spec, the miner and validator loop, the platform, and the decisions made so far. The delivery schedule lives in [ROADMAP.md](ROADMAP.md).
 
 Chain facts come from the local `subtensor` checkout (spec version 487, `bittensor` SDK 11.x). Read live values from the chain before launch, because mainnet storage can differ from runtime defaults.
 
@@ -63,7 +63,7 @@ shared/        spec, manifest and ledger schemas, btauth signing helpers
 docs/          miner guide, validator guide, incentive mechanism, spec format
 ```
 
-**`suite` (product monorepo): TypeScript, pnpm workspaces, Turborepo.**
+**`suite` (product monorepo): TypeScript and Rust, pnpm workspaces, a Cargo workspace, Turborepo.**
 
 ```
 product/spec/          owner-ranked features and acceptance criteria, one file per project
@@ -71,12 +71,14 @@ product/scoring.yaml   owner-tunable scoring settings: value rates, miner score,
 apps/shell/            owner-maintained: routing, auth UI, file browser, billing UI
 packages/tool-sdk/     owner-built: bridge client, theme tokens and test double
 services/              accounts, storage, billing, render workers (owner-maintained)
-pnpm-workspace.yaml    owner-pinned catalog of every external package and version
+pnpm-workspace.yaml    owner-pinned catalog of every npm package and version
+Cargo.toml             owner-pinned workspace dependencies for every Rust crate
+vendor/                vendored Rust crates, so builds run offline
 structure.yaml         every allowed file role, naming rule, import rule and size limit
 tools/<tool-id>/       one directory per tool, with a fixed layout (section 11)
 ```
 
-The layout and its enforcement are described in [section 11](#11-code-structure). The stack is strict TypeScript with Solid for UI, Rust compiled to WebAssembly for heavy processing in the browser, and Rust for server services (Phase 5), with front ends built by Vite. TypeScript uses Biome for lint and format and Vitest for unit tests; Rust uses rustfmt, Clippy and `cargo test`; browser tests use Playwright with axe-core.
+The layout and its enforcement are described in [section 11](#11-code-structure). The stack is strict TypeScript with Solid for UI, Rust compiled to WebAssembly for heavy processing in the browser, and Rust for server services (Phase 7), with front ends built by Vite. TypeScript uses Biome for lint and format and Vitest for unit tests; Rust uses rustfmt, Clippy and `cargo test`; browser tests use Playwright with axe-core.
 
 ## 3. Chain configuration
 
@@ -108,16 +110,13 @@ A project is a unit of the suite with its own spec file, its own paths in the re
 projects:
   - id: pdf-toolkit
     paths: [tools/pdf-toolkit/**]
-    emission_share: 0.15
+    emission_share: 1.0
     allowed_capabilities: [files.open, files.save, storage.scratch, ui.theme, ui.toast, ui.dialog, telemetry.event]
     allowed_packages: [pdf-lib, fflate]
     bundle_budget_kb: 400
-  - id: image-compressor
-    paths: [tools/image-compressor/**]
-    emission_share: 0.10
 ```
 
-The owner sets emission shares from roadmap priority and, from Phase 4, usage and revenue. Shares sum to 1.
+The owner sets emission shares from roadmap priority and, from Phase 6, usage and revenue. Shares sum to 1.
 
 ### Spec format
 
@@ -277,7 +276,7 @@ reveal ─► screener (owner) ─► validators (every permit holder) ─► sc
 
 **Sandbox:** follow the Ridges model. Tests run in a separate verifier container, never next to the submitted code, and egress is denied by default. Only the pinned model endpoint is reachable, through a proxy with a per-round budget.
 
-**Validator hardware (initial):** 16 vCPU, 64 GB RAM, 1 TB NVMe, no GPU, plus an API budget for the pinned agent model. A GPU requirement arrives with media tools in Phase 5 and will be announced a month ahead.
+**Validator hardware (initial):** 16 vCPU, 64 GB RAM, 1 TB NVMe, no GPU, plus an API budget for the pinned agent model. A GPU requirement arrives with media tools in Phase 7 and will be announced a month ahead.
 
 **Auto-update:** validators run a watchtower that pulls only image digests signed by the owner (the lium-io pattern). Bumping `weights_version` forces the update.
 
@@ -290,8 +289,8 @@ reveal ─► screener (owner) ─► validators (every permit holder) ─► sc
 | Applies cleanly | Rebases onto current `main` without conflicts |
 | Scope | Changes stay inside the paths the claims name ([section 11](#11-code-structure)); protected files never change; diff under 1,500 lines |
 | Structure | The structure checker, import rules, knip, the reimplementation check and the ratchet all pass ([section 11](#11-code-structure)) |
-| Build and static checks | Typecheck and Biome |
-| Dependencies | No change to any `package.json`, the lockfile or `pnpm-workspace.yaml`; imports only from the project's `allowed_packages`; production bundle within `bundle_budget_kb` |
+| Build and static checks | Typecheck, Biome, rustfmt and Clippy |
+| Dependencies | No change to any `package.json` or `Cargo.toml`, either lockfile, `pnpm-workspace.yaml` or `vendor/`; imports only from the project's `allowed_packages`; production bundle within `bundle_budget_kb` |
 | Security scan | No network calls outside the bridge, no `eval`, no dynamic script loading, CSP-safe |
 | Full test suite | All existing tests pass, including tests for criteria already met |
 | Correctness | Byte-identical output for documents and data; SSIM or VMAF thresholds for media |
@@ -423,7 +422,7 @@ Once at least 8 miners hold score, a single miner's weight is capped at 25%, and
 |---|---|
 | `files.open`, `files.save` | User-selected files only, delivered as `ArrayBuffer` or streams |
 | `storage.scratch` | Per-tool Origin Private File System quota |
-| `render.submit` | Queue a server render job (Phase 5), billed against the allowance |
+| `render.submit` | Queue a server render job (Phase 7), billed against the allowance |
 | `ui.theme`, `ui.toast`, `ui.dialog` | Consistent shell UI |
 | `telemetry.event` | Allowlisted usage events for product analytics and project emission shares |
 | `user.current` | The signed-in user's id, display name and plan; never tokens or credentials |
@@ -436,8 +435,8 @@ A tool declares the capabilities it needs in `tool.yaml`. The shell refuses call
 
 ### Platform services for heavy work
 
-- Server render workers (Phase 5) run heavy jobs that a browser cannot, such as full-quality video export, billed against the user's render allowance through `render.submit`.
-- A desktop wrapper (Phase 6) can package the same web build for users who want an installed app.
+- Server render workers (Phase 7) run heavy jobs that a browser cannot, such as full-quality video export, billed against the user's render allowance through `render.submit`.
+- A desktop wrapper (Phase 8) can package the same web build for users who want an installed app.
 
 How each tool is built inside these rules is up to its miners. The platform judges the result through tests, the browser agent and benchmarks (section 7).
 
@@ -486,7 +485,7 @@ tools/<tool-id>/
     benches/                  Criterion benchmarks
   tests/e2e/<feature>/        browser tests for each feature
   bench/
-  service/                    optional Rust server service in a container (Phase 5 onward)
+  service/                    optional Rust server service in a container (Phase 7 onward)
 ```
 
 Unit tests sit next to the file they test (`merge-pages.ts` and `merge-pages.test.ts`). Rust unit tests sit in the module they test.
@@ -596,7 +595,7 @@ This policy works best with three habits:
 
 ### Making the right shape easy
 
-- `suite new feature <tool> <feature>`, `suite new logic <feature> <name>` and `suite new component <feature> <Name>` generate files in the right place from templates.
+- `suite new feature <tool> <feature>`, `suite new logic <feature> <name>`, `suite new component <feature> <Name>` and `suite new crate <tool> <name>` generate files in the right place from templates.
 - `miner check` runs the structure checker, the ratchet and every other gate locally before a miner submits.
 - `docs/structure.md` and `llms.txt` explain the layout with examples. The LLM quality review also scores naming clarity and layer choice against `structure.yaml`, as a soft signal on top of the hard gates.
 
@@ -605,7 +604,7 @@ This policy works best with three habits:
 | Threat | Control |
 |---|---|
 | Malicious tool code steals user data | Cross-origin sandboxed iframe, `connect-src 'none'`, bridge capabilities, user-selected files only |
-| Malicious server service (Phase 5) | Services written in Rust with `unsafe` banned, gVisor or Firecracker containers, no egress, no secrets, per-job scratch storage, signed job inputs |
+| Malicious server service (Phase 7) | Services written in Rust with `unsafe` banned, gVisor or Firecracker containers, no egress, no secrets, per-job scratch storage, signed job inputs |
 | Supply-chain attack through a dependency | Owner-pinned approved set, frozen lockfile, local mirror, install scripts blocked, `pnpm audit` alerts |
 | Code hidden behind obfuscation | Gate rejects minified or encoded sources, large binary blobs and `eval`-like constructs |
 | Copying between miners | Timelocked commits; in the same round, only the earliest of near-identical submissions keeps its score |
@@ -627,7 +626,7 @@ Costs stay as low as possible and scale with user demand:
 - **Tools** are static files on a CDN. Work runs in the user's browser, so serving a user costs almost nothing.
 - **API and services** run on a platform that scales to zero and bills per request, so quiet periods cost nothing.
 - **Storage** is billed per gigabyte stored, with no egress fees.
-- **Render workers** (Phase 5) start per job and stop when done, billed against the user's render allowance. None sit idle.
+- **Render workers** (Phase 7) start per job and stop when done, billed against the user's render allowance. None sit idle.
 - **Subnet infrastructure** (coordinator, screener) scales with submissions, not with users.
 
 ### Buybacks
@@ -667,7 +666,7 @@ The difference here is an owned product, spec-driven competition on one codebase
 | Low early emission | Weak miner interest | Publish value per TAO so miners can price their effort; keep many small, high-ranked criteria open |
 | Rounds too short for evaluation | Rounds overrun | Pipelined rounds; `R` extends automatically when evaluation runs late |
 | Seen as centralised | Staker distrust | Public ledger, validators verify independently, timelock prevents owner peeking |
-| Render costs (Phase 5) | Margin erosion | Allowances, proxies, GPU job pricing set above cost |
+| Render costs (Phase 7) | Margin erosion | Render allowances, workers that start per job, GPU job pricing set above cost |
 | Browser limits | Heavy media is hard | Hybrid rendering; desktop wrapper later |
 | Platform becomes a bottleneck | Miners wait on the owner for interfaces or packages | Small, stable interfaces designed up front; generous approved package set; requests filed as proposals and ranked on the dashboard |
 | Architecture drift | Code scattered across random files | `structure.yaml` gates, reimplementation check, ratchet, paid maintenance ([section 11](#11-code-structure)) |
