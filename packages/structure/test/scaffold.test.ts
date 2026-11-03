@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { cpSync } from "node:fs";
+import { cpSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { cargoBinary } from "../src/external.ts";
@@ -153,9 +153,16 @@ const hasCargo = spawnSync(cargo, ["--version"]).status === 0;
 describe.skipIf(!hasCargo)("a scaffolded crate", () => {
 	it("compiles in the Cargo workspace", { timeout: 600_000 }, () => {
 		const repo = exampleRepo();
-		for (const file of ["Cargo.toml", "Cargo.lock", "rust-toolchain.toml", "clippy.toml"]) {
+		for (const file of [
+			"Cargo.toml",
+			"Cargo.lock",
+			"rust-toolchain.toml",
+			"clippy.toml",
+			".cargo/config.toml",
+		]) {
 			cpSync(join(REPO, file), join(repo.root, file));
 		}
+		symlinkSync(join(REPO, "vendor"), join(repo.root, "vendor"));
 		newCrate(repo.root, "example", "pdf-core");
 		const result = spawnSync(
 			cargo,
