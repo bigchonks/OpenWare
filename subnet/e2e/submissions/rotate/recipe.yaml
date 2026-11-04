@@ -1,0 +1,7 @@
+project: pdf-toolkit
+panel: {feature: rotate, component: RotatePanel}
+capabilities: [files.open, files.save]
+claims:
+  - type: feature
+    criteria: [pdf.rotate.all, pdf.rotate.one]
+    tests: [tools/pdf-toolkit/tests/e2e/rotate/rotate.spec.ts]

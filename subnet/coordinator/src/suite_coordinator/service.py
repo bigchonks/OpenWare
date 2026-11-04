@@ -13,8 +13,8 @@ from suite_chain.keys import Keys
 from suite_coordinator.blobs import BlobStore
 from suite_coordinator.repo import main_commit
 from suite_coordinator.settings import Settings
+from suite_harness.cli import model_from_env
 from suite_harness.config import HarnessConfig
-from suite_harness.model.config import ModelConfig
 from suite_harness.sandbox.base import ensure_clone
 from suite_shared.projects import Project, load_projects
 from suite_shared.rounds import RoundSettings, load_rounds
@@ -63,16 +63,20 @@ class Coordinator:
     def projects(self, commit: str | None = None) -> dict[str, Project]:
         return self._loaded("projects", commit, load_projects)
 
-    def harness(self, name: str, main: str, screen_only: bool = False) -> HarnessConfig:
+    def harness(
+        self, name: str, main: str, screen_only: bool = False, merge_check: bool = False
+    ) -> HarnessConfig:
         return HarnessConfig(
             repo=self.settings.repo,
             work=self.settings.work / name,
             cache=self.settings.cache,
             main_ref=main,
-            model=ModelConfig(fake=self.settings.model_fake),
+            model=model_from_env(self.settings.model_fake),
+            bench_inputs=self.settings.bench_inputs,
             run_benchmarks=self.settings.run_benchmarks,
             evidence_script=self.settings.evidence_script,
             screen_only=screen_only,
+            merge_check=merge_check,
         )
 
     def validators(self) -> list[dict[str, float | str]]:

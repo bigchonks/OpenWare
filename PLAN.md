@@ -71,7 +71,7 @@ subnet/                incentive infrastructure, Python 3.12, uv workspace
   shared/              spec, manifest, sealing and ledger formats, consensus and miner score code
   chain/               chain calls, signing keys, btauth requests, local chain setup
   simulator/           synthetic miners replayed through the real scoring code
-  e2e/                 docker-compose stack and the 20-round end-to-end test
+  e2e/                 docker-compose stack, the 20-round scripted end-to-end test and the full-harness loop test
 docs/                  miner guide, validator guide, incentive mechanism, spec format, decisions
 pnpm-workspace.yaml    owner-pinned catalog of every npm package and version
 Cargo.toml             owner-pinned workspace dependencies for every Rust crate
@@ -707,3 +707,4 @@ Every decision so far, with its outcome. Full records live in [docs/decisions](d
 | D26 | Coordinator storage | One Postgres database for the coordinator and indexer, blobs in an S3-compatible bucket, main in a bare git repository only the coordinator pushes to |
 | D27 | Loop tests | A scripted harness mode reads test outcomes and agent verdicts from a file, so the round loop is tested in seconds; reports record their mode |
 | D28 | Hosting and releases | Cloudflare: tool builds in R2 under content hashes, one Worker serving every tool origin, a release manifest per environment that the shell reads at runtime; promotion and rollback swap manifests |
+| D29 | Harness in service containers | Service containers start sandbox containers through the host's Docker socket, with harness directories mounted at the same path; the merge queue runs a `merge` mode without claims or scoring |

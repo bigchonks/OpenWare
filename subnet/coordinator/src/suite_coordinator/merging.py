@@ -29,7 +29,8 @@ class MergeOutcome:
 def _check(
     coordinator: Coordinator, submission: Submission, met: frozenset[str], name: str
 ) -> dict[str, Any]:
-    """The full harness on the winner rebased onto main as it is now."""
+    """The merge check on the winner rebased onto main as it is now: every gate, the merged result's
+    whole test suite and every benchmark (PLAN section 8)."""
     bundle = bundle_of(coordinator.blobs, submission)
     context = EvaluationContext(
         submission_id=submission.id,
@@ -37,7 +38,7 @@ def _check(
         committed_at=submission.committed_at,
         met_criteria=met,
     )
-    config = coordinator.harness(name, coordinator.main())
+    config = coordinator.harness(name, coordinator.main(), merge_check=True)
     return evaluate(config, HarnessSubmission(bundle.patch, bundle.manifest, context))
 
 

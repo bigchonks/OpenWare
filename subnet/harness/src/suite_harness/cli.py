@@ -27,6 +27,7 @@ def model_from_env(fake: Path | None) -> ModelConfig:
         api_key=os.environ.get("SUITE_MODEL_API_KEY", ""),
         settings=json.loads(os.environ.get("SUITE_MODEL_SETTINGS", "{}")),
         fake=fake,
+        network=os.environ.get("SUITE_MODEL_NETWORK", "bridge"),
     )
 
 

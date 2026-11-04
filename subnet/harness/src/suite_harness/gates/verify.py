@@ -17,10 +17,18 @@ ACCESSIBILITY_SPEC = "tests/harness/accessibility.spec.ts"
 
 
 def serving_tree(
-    base: BaseWorkspace, target: Path, artifacts: Path | None, files: dict[str, Path]
+    base: BaseWorkspace,
+    target: Path,
+    artifacts: Path | None,
+    files: dict[str, Path],
+    cargo: bool = False,
 ) -> Path:
-    """Main's tree with a candidate's build output and extra test files laid over it."""
-    tree = copy_tree(base.repo, target)
+    """Main's tree with a candidate's build output and extra test files laid over it.
+
+    Serving built tools needs no Rust, so the vendored crates stay out unless `cargo` asks for them;
+    every container holds its tree in memory.
+    """
+    tree = copy_tree(base.repo, target, frozenset() if cargo else frozenset({"vendor"}))
     if artifacts is not None:
         for built in [*artifacts.glob("tools/*/dist"), artifacts / "apps/shell/dist"]:
             destination = tree / built.relative_to(artifacts)
@@ -96,6 +104,19 @@ def check_regressions(base: BrowserRun, candidate: BrowserRun, timeout: int) -> 
         raise HarnessError(
             ErrorCode.MINER_TESTS,
             f"Tests that pass on main fail with this change: {', '.join(broken)}",
+        )
+
+
+def check_merged_suite(base: BrowserRun, candidate: BrowserRun) -> None:
+    """Before a merge, every browser test of the merged result passes, unless it already fails on main."""
+    failing = [
+        f
+        for f, outcome in candidate.outcomes.items()
+        if outcome == "failed" and base.outcomes.get(f) != "failed"
+    ]
+    if failing:
+        raise HarnessError(
+            ErrorCode.MINER_TESTS, f"Tests fail on the merged result: {', '.join(failing)}"
         )
 
 

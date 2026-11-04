@@ -31,6 +31,7 @@ class Settings:
     evidence_script: Path | None = None
     model_fake: Path | None = None
     run_benchmarks: bool = True
+    bench_inputs: Path | None = None
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -55,4 +56,5 @@ class Settings:
             evidence_script=_path("SUITE_EVIDENCE_SCRIPT"),
             model_fake=_path("SUITE_MODEL_FAKE"),
             run_benchmarks=env.get("SUITE_BENCHMARKS", "true") == "true",
+            bench_inputs=_path("SUITE_BENCH_INPUTS"),
         )

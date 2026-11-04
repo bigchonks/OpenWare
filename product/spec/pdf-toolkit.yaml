@@ -96,6 +96,103 @@ features:
         given: the PDF toolkit is open
         when: the user adds photo.png and converts it
         then: a PDF downloads with one page whose width and height have the same ratio as the image, 4 to 3
+  - id: pdf.reverse
+    rank: 8
+    directory: reverse
+    summary: Reverse the page order
+    criteria:
+      - id: pdf.reverse.all
+        given: alpha.pdf is open for reversing
+        when: the user reverses the page order and saves
+        then: the downloaded PDF has pages in the order Alpha 3, Alpha 2, Alpha 1
+  - id: pdf.watermark
+    rank: 9
+    directory: watermark
+    summary: Stamp text across every page
+    criteria:
+      - id: pdf.watermark.text
+        given: alpha.pdf is open for watermarking
+        when: the user enters the text DRAFT and saves
+        then: every page of the downloaded PDF shows the text DRAFT and keeps its original text
+      - id: pdf.watermark.empty
+        given: alpha.pdf is open for watermarking
+        when: the user saves without entering any text
+        then: a message asks for watermark text, and nothing downloads
+  - id: pdf.blank
+    rank: 10
+    directory: blank
+    summary: Insert blank pages
+    criteria:
+      - id: pdf.blank.insert
+        given: alpha.pdf is open for inserting pages
+        when: the user inserts a blank page after page 1 and saves
+        then: the downloaded PDF has 4 pages, and page 2 is blank and the same size as page 1
+  - id: pdf.text
+    rank: 11
+    directory: text
+    summary: Turn plain text files into a PDF
+    criteria:
+      - id: pdf.text.convert
+        given: the PDF toolkit is open
+        when: the user adds notes.txt and converts it
+        then: a PDF downloads with one page that shows the text of notes.txt
+      - id: pdf.text.invalid
+        given: the PDF toolkit is open
+        when: the user adds photo.png for text conversion
+        then: a message names photo.png as not a text file, and nothing downloads
+  - id: pdf.resize
+    rank: 12
+    directory: resize
+    summary: Change the page size
+    criteria:
+      - id: pdf.resize.a4
+        given: alpha.pdf is open for resizing
+        when: the user chooses A4 and saves
+        then: every page of the downloaded PDF is 595 by 842 points and keeps its text
+      - id: pdf.resize.a5
+        given: alpha.pdf is open for resizing
+        when: the user chooses A5 and saves
+        then: every page of the downloaded PDF is 420 by 595 points and keeps its text
+  - id: pdf.n-up
+    rank: 13
+    directory: n-up
+    summary: Print several pages on one sheet
+    criteria:
+      - id: pdf.n-up.two
+        given: alpha.pdf is open for combining pages
+        when: the user chooses 2 pages per sheet and saves
+        then: the downloaded PDF has 2 landscape pages, the first showing Alpha pages 1 and 2, the second Alpha page 3
+  - id: pdf.interleave
+    rank: 14
+    directory: interleave
+    summary: Interleave the pages of two PDFs
+    criteria:
+      - id: pdf.interleave.alternate
+        given: the PDF toolkit is open
+        when: the user picks alpha.pdf as the first file and beta.pdf as the second, then interleaves them
+        then: the downloaded PDF has pages in the order Alpha 1, Beta 1, Alpha 2, Beta 2, Alpha 3
+  - id: pdf.duplicate
+    rank: 15
+    directory: duplicate
+    summary: Duplicate pages
+    criteria:
+      - id: pdf.duplicate.page
+        given: alpha.pdf is open for duplicating pages
+        when: the user duplicates page 2 and saves
+        then: the downloaded PDF has 4 pages in the order Alpha 1, Alpha 2, Alpha 2, Alpha 3
+  - id: pdf.bookmarks
+    rank: 16
+    directory: bookmarks
+    summary: View and add bookmarks
+    criteria:
+      - id: pdf.bookmarks.view
+        given: the PDF toolkit is open
+        when: the user opens alpha.pdf to view its bookmarks
+        then: the bookmarks of alpha.pdf are listed with their page numbers
+      - id: pdf.bookmarks.per-page
+        given: alpha.pdf is open for bookmarking
+        when: the user adds one bookmark per page and saves
+        then: the downloaded PDF has 3 top-level bookmarks named Page 1, Page 2 and Page 3, each pointing to its page
   - id: pdf.page-numbers
     rank: 7
     directory: page-numbers

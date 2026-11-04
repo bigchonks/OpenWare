@@ -67,7 +67,13 @@ def _round_json(row: Round) -> dict[str, Any]:
         "main_commit": row.main_commit,
         "main_commit_after": row.main_commit_after,
         "validators": row.validators,
+        "evaluation_started_at": _iso(row.evaluation_started_at),
+        "finalized_at": _iso(row.finalized_at),
     }
+
+
+def _iso(moment: datetime | None) -> str | None:
+    return moment.isoformat() if moment else None
 
 
 def _submission_json(row: Submission) -> dict[str, Any]:

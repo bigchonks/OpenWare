@@ -54,19 +54,37 @@ class RoundWorker:
         self.stopping = threading.Event()
 
     def run(self, poll_seconds: float = 1.0) -> None:
+        """The clock runs on its own thread, so rounds open and close on time while a screen, an
+        evaluation wait or a merge check takes minutes."""
+        clock = threading.Thread(
+            target=self._repeat,
+            args=(self.tick_clock, poll_seconds),
+            name="round-clock",
+            daemon=True,
+        )
+        clock.start()
+        self._repeat(self.advance, poll_seconds)
+
+    def _repeat(self, step: Callable[[], None], poll_seconds: float) -> None:
         while not self.stopping.is_set():
             try:
-                self.tick()
+                step()
             except Exception:
                 log.exception("round loop step failed; retrying")
             self.stopping.wait(poll_seconds)
 
     def tick(self) -> None:
-        now = self.clock()
+        """One pass of the clock, then every evaluation step that is due."""
+        self.tick_clock()
+        self.advance()
+
+    def tick_clock(self) -> None:
         settings = self.coordinator.rounds()
         with self.coordinator.sessions.begin() as session:
-            self._clock(session, now, settings.length_seconds)
-        while self._advance(now):
+            self._clock(session, self.clock(), settings.length_seconds)
+
+    def advance(self) -> None:
+        while self._advance(self.clock()):
             pass
 
     def _clock(self, session: Session, now: datetime, base_length: int) -> None:

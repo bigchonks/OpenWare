@@ -46,6 +46,7 @@ def main(argv: list[str] | None = None) -> int:
         state=args.state,
         cache=args.cache,
         repo_url=args.repo_url,
+        work=_optional_path("SUITE_VALIDATOR_WORK"),
         model=model_from_env(_optional_path("SUITE_MODEL_FAKE")),
         evidence_script=_optional_path("SUITE_EVIDENCE_SCRIPT"),
         run_benchmarks=os.environ.get("SUITE_BENCHMARKS", "true") == "true",

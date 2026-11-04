@@ -1,8 +1,9 @@
-"""Test repositories and generated miner changes for exercising the round loop quickly.
+"""Test repositories and generated miner changes for the end-to-end tests.
 
-The repository is a trimmed copy of the working tree: the owner's product and schema files and the
-two tools. Its product files give the example tool a spec and half the emission, so rounds have
-two projects. The harness runs with scripted evidence, so no builds or browsers are needed.
+The scripted loop uses a trimmed copy of the working tree: the owner's product and schema files and
+the two tools. Its product files give the example tool a spec and half the emission, so rounds have
+two projects, and the harness runs with scripted evidence, so no builds or browsers are needed.
+The full loop uses the whole working tree, with real changes from `e2e/miners.py`.
 """
 
 import hashlib
@@ -69,25 +70,64 @@ FAST_ROUNDS = {
 }
 
 
+FULL_ROUNDS = {
+    "round": {
+        "length_seconds": 60,
+        "max_length_seconds": 480,
+        "reveal_grace_seconds": 30,
+        "report_seconds": 3600,
+    },
+    "carry_over": FAST_ROUNDS["carry_over"],
+    "uploads": FAST_ROUNDS["uploads"],
+}
+
+
 def git(repo: Path, *args: str) -> str:
     return subprocess.run(
         [*GIT, *args], cwd=repo, capture_output=True, text=True, check=True
     ).stdout
 
 
-def _tracked() -> list[str]:
+def working_tree() -> list[str]:
     output = subprocess.run(
         ["git", "ls-files", "--cached", "--others", "--exclude-standard", "-z"],
         cwd=ROOT, capture_output=True, text=True, check=True,
     ).stdout  # fmt: skip
+    return [p for p in output.split("\0") if p and (ROOT / p).is_file()]
+
+
+def _tracked() -> list[str]:
     return [
         p
-        for p in output.split("\0")
-        if p
-        and (p.startswith(KEEP) or p in KEEP_FILES)
-        and not SKIP_PARTS & set(p.split("/"))
-        and (ROOT / p).is_file()
+        for p in working_tree()
+        if (p.startswith(KEEP) or p in KEEP_FILES) and not SKIP_PARTS & set(p.split("/"))
     ]
+
+
+def _bare_from(work: Path, target: Path) -> tuple[Path, str]:
+    git(work, "init", "-q", "-b", "main")
+    git(work, "add", "-A")
+    git(work, "commit", "-q", "-m", "scenario base")
+    bare = target / "main.git"
+    git(target, "clone", "-q", "--bare", str(work), str(bare))
+    shutil.rmtree(work)
+    return bare, git(bare, "rev-parse", "main").strip()
+
+
+def build_full_repo(target: Path) -> tuple[Path, str]:
+    """A bare repository with main holding the whole working tree, for the full harness.
+
+    Only the round clock differs from the working tree: full evaluations take minutes.
+    """
+    if target.exists():
+        shutil.rmtree(target)
+    work = target / "work"
+    for path in working_tree():
+        destination = work / path
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(ROOT / path, destination)
+    (work / "product/rounds.yaml").write_text(yaml.safe_dump(FULL_ROUNDS, sort_keys=False))
+    return _bare_from(work, target)
 
 
 def build_repo(target: Path) -> tuple[Path, str]:
@@ -106,13 +146,7 @@ def build_repo(target: Path) -> tuple[Path, str]:
     (work / "product/projects.yaml").write_text(yaml.safe_dump(projects, sort_keys=False))
     (work / "product/spec/example.yaml").write_text(yaml.safe_dump(EXAMPLE_SPEC, sort_keys=False))
     (work / "product/rounds.yaml").write_text(yaml.safe_dump(FAST_ROUNDS, sort_keys=False))
-    git(work, "init", "-q", "-b", "main")
-    git(work, "add", "-A")
-    git(work, "commit", "-q", "-m", "scenario base")
-    bare = target / "main.git"
-    git(target, "clone", "-q", "--bare", str(work), str(bare))
-    shutil.rmtree(work)
-    return bare, git(bare, "rev-parse", "main").strip()
+    return _bare_from(work, target)
 
 
 def write_evidence(path: Path) -> Path:

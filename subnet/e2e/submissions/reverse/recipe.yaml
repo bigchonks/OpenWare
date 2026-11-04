@@ -1,0 +1,7 @@
+project: pdf-toolkit
+panel: {feature: reverse, component: ReversePanel}
+capabilities: [files.open, files.save]
+claims:
+  - type: feature
+    criteria: [pdf.reverse.all]
+    tests: [tools/pdf-toolkit/tests/e2e/reverse/reverse.spec.ts]

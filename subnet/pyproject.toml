@@ -52,10 +52,11 @@ markers = [
     "model: needs a live model endpoint",
     "chain: needs Docker to run a local subtensor chain",
     "e2e: the full round loop on a local chain",
+    "full: the round loop with the full harness on a local chain; slow, runs on this machine only",
     "loop: the coordinator round loop with the scripted harness; runs locally, not on CI runners",
 ]
 pythonpath = ["."]
-addopts = "-m 'not docker and not model and not chain and not e2e'"
+addopts = "-m 'not docker and not model and not chain and not e2e and not full'"
 
 [dependency-groups]
 dev = [

@@ -1,0 +1,7 @@
+project: pdf-toolkit
+panel: {feature: split, component: SplitPanel}
+capabilities: [files.open, files.save]
+claims:
+  - type: feature
+    criteria: [pdf.split.ranges]
+    tests: [tools/pdf-toolkit/tests/e2e/split/ranges.spec.ts]

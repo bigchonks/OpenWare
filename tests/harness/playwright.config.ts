@@ -41,7 +41,9 @@ export default defineConfig({
 	retries: 0,
 	timeout: 60_000,
 	reporter: [["json", { outputFile: process.env.SUITE_REPORT ?? "/w/report.json" }]],
-	use: { trace: "off", screenshot: "off", video: "off" },
+	// A click or fill that cannot find its element fails after 10 seconds instead of waiting out the
+	// test timeout, so tests run against a build without the feature fail quickly.
+	use: { trace: "off", screenshot: "off", video: "off", actionTimeout: 10_000 },
 	projects:
 		origins.length > 1
 			? alternating()

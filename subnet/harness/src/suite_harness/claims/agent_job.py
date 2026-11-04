@@ -1,4 +1,6 @@
+import hashlib
 import json
+import shutil
 import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -14,11 +16,43 @@ from suite_shared.scoring import Scoring
 from suite_shared.spec import Criterion
 
 PROXY_PORT = 8080
-HARNESS_SOURCE = Path(__file__).resolve().parents[4]
+SUBNET_SOURCE = Path(__file__).resolve().parents[4]
+PACKAGES = ("shared/src", "harness/src")
+
+
+def harness_source(cache: Path) -> Path:
+    """The harness's Python packages, copied under the cache so the Docker daemon can mount them.
+
+    Inside a validator container the installed code is not on the host, but the cache is.
+    """
+    files = sorted(
+        path
+        for package in PACKAGES
+        for path in (SUBNET_SOURCE / package).rglob("*.py")
+        if "__pycache__" not in path.parts
+    )
+    digest = hashlib.sha256()
+    for path in files:
+        digest.update(str(path.relative_to(SUBNET_SOURCE)).encode() + b"\0" + path.read_bytes())
+    target = cache / "harness-source" / digest.hexdigest()[:16]
+    if not (target / "ready").is_file():
+        staging = target.with_name(f"{target.name}.{uuid.uuid4().hex[:8]}")
+        for path in files:
+            destination = staging / path.relative_to(SUBNET_SOURCE)
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(path, destination)
+        (staging / "ready").write_text("")
+        try:
+            staging.rename(target)
+        except OSError:
+            shutil.rmtree(staging)
+    return target
 
 
 @contextmanager
-def model_network(image: str, model: ModelConfig, max_requests: int) -> Iterator[tuple[str, str]]:
+def model_network(
+    image: str, model: ModelConfig, max_requests: int, source: Path, work: Path
+) -> Iterator[tuple[str, str]]:
     """An internal network whose only reachable host is the model proxy. Yields its URL and the network."""
     network = f"suite-net-{uuid.uuid4().hex[:10]}"
     proxy = f"suite-proxy-{uuid.uuid4().hex[:10]}"
@@ -29,18 +63,21 @@ def model_network(image: str, model: ModelConfig, max_requests: int) -> Iterator
         "SUITE_MODEL_SETTINGS": json.dumps(model.settings),
         "PYTHONPATH": "/harness/shared/src:/harness/harness/src",
     }
-    mounts = [Mount(HARNESS_SOURCE, "/harness")]
+    mounts = [Mount(source, "/harness")]
     if model.fake is not None:
+        script = work / "model-script.json"
+        script.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(model.fake, script)
         env["SUITE_MODEL_FAKE"] = "/fake/script.json"
-        mounts.append(Mount(model.fake.resolve(), "/fake/script.json"))
-    docker("network", "create", "--internal", network)
+        mounts.append(Mount(script, "/fake/script.json"))
+    docker("network", "create", "--internal", "--label", "suite-harness=1", network)
     container = Container(
         image, Limits(512, 64, 1, 128), mounts=mounts, network=network, env=env, name=proxy
     )
     try:
         container.start()
         if model.fake is None:
-            docker("network", "connect", "bridge", proxy)
+            docker("network", "connect", model.network, proxy)
         command = (
             f"python -m suite_harness.model.proxy --port {PROXY_PORT} --max-requests {max_requests}"
         )
@@ -52,13 +89,19 @@ def model_network(image: str, model: ModelConfig, max_requests: int) -> Iterator
 
 
 def run_agent(
-    image: str, tree: Tree, scoring: Scoring, job: dict[str, Any], network: str, out: Path
+    image: str,
+    tree: Tree,
+    scoring: Scoring,
+    job: dict[str, Any],
+    network: str,
+    out: Path,
+    source: Path,
 ) -> dict[str, list[dict[str, Any]]]:
     """Runs every criterion `runs` times against the served candidate. Returns results by criterion id."""
     container = Container(
         image,
         sandbox_limits(scoring.limits),
-        mounts=[*tree.mounts(), Mount(HARNESS_SOURCE, "/harness")],
+        mounts=[*tree.mounts(), Mount(source, "/harness")],
         tmpfs=[tree.tmpfs()],
         network=network,
         env={"PYTHONPATH": "/harness/shared/src:/harness/harness/src"},

@@ -49,8 +49,8 @@
 				"image": { "type": "string" },
 				"model": { "type": ["string", "null"] },
 				"mode": {
-					"enum": ["full", "screen", "scripted"],
-					"description": "full: every stage. screen: the screener's cheap gates only. scripted: test outcomes and agent verdicts from a script, for loop tests."
+					"enum": ["full", "screen", "merge", "scripted"],
+					"description": "full: every stage. screen: the screener's cheap gates only. merge: the merge queue's check of a winner on current main, every gate and the merged result's whole test suite, without claims or scoring. scripted: test outcomes and agent verdicts from a script, for loop tests."
 				}
 			}
 		},

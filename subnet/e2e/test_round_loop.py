@@ -1,10 +1,11 @@
 """Phase 3 exit criteria on a local chain: 20 consecutive rounds with parallel merges, carry-over,
 a resubmission and a conflict, and both validators setting matching weights.
 
-Run with `uv run pytest -m e2e e2e`. It builds the subnet image, starts the stack in Docker,
-and takes several minutes.
+Run with `uv run pytest -m e2e e2e/test_round_loop.py`. It builds the subnet image, starts the
+stack in Docker, and takes about 15 minutes. `SUITE_E2E_ROUNDS=5` runs a shorter loop.
 """
 
+import os
 import time
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
@@ -31,7 +32,9 @@ from suite_shared.sealing import (
 )
 
 pytestmark = pytest.mark.e2e
-ROUNDS = 20
+# 20 for the Phase 3 exit criteria; fewer for a quick check, at least 5 so the conflict (third
+# round) and the resubmission (fifth round) still happen.
+ROUNDS = max(5, int(os.environ.get("SUITE_E2E_ROUNDS", "20")))
 MARGIN = 5.0
 
 

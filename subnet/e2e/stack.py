@@ -2,6 +2,7 @@
 
 import json
 import os
+import shutil
 import subprocess
 import time
 from collections.abc import Iterator
@@ -11,19 +12,15 @@ from pathlib import Path
 
 import httpx
 
-from e2e.scenario import build_repo, write_evidence
+from e2e.scenario import ROOT, build_full_repo, build_repo, write_evidence
 from suite_chain.chain import Chain
 from suite_chain.localnet import LocalSubnet, bootstrap, wait_for_permits
+from suite_harness.sandbox.image import ensure_image
 
 HERE = Path(__file__).resolve().parent
-COMPOSE = [
-    "docker",
-    "compose",
-    "-f",
-    str(HERE / "docker-compose.yml"),
-    "--env-file",
-    str(HERE / ".env"),
-]
+COMPOSE = ["docker", "compose", "-f", str(HERE / "docker-compose.yml")]
+FULL = ["-f", str(HERE / "docker-compose.full.yml")]
+ENV = ["--env-file", str(HERE / ".env")]
 CHAIN_URL = "ws://127.0.0.1:9944"
 COORDINATOR_URL = "http://127.0.0.1:8000"
 VALIDATORS = ["//V1", "//V2"]
@@ -41,14 +38,36 @@ class Stack:
         return Chain(CHAIN_URL, self.subnet.netuid)
 
 
-def compose(*args: str) -> None:
-    subprocess.run([*COMPOSE, *args], check=True, cwd=HERE)
+def _command(full: bool) -> list[str]:
+    return [*COMPOSE, *(FULL if full else []), *ENV]
 
 
 def _write_env(scenario: Path, netuid: int, start_block: int) -> None:
     (HERE / ".env").write_text(
         f"SCENARIO_DIR={scenario}\nNETUID={netuid}\nSTART_BLOCK={start_block}\n"
+        f"HARNESS_DIR={scenario / 'harness'}\n"
     )
+
+
+def _remove_sandboxes(harness: Path) -> None:
+    """Sandbox containers and networks that services stopped mid-evaluation left behind."""
+    listed = subprocess.run(
+        ["docker", "ps", "-aq", "--filter", "label=suite-harness=1"],
+        capture_output=True, text=True, check=False,
+    ).stdout.split()  # fmt: skip
+    for container in listed:
+        mounts = subprocess.run(
+            ["docker", "inspect", "--format", "{{range .Mounts}}{{.Source}} {{end}}", container],
+            capture_output=True, text=True, check=False,
+        ).stdout  # fmt: skip
+        if str(harness) in mounts:
+            subprocess.run(["docker", "rm", "--force", container], capture_output=True, check=False)
+    networks = subprocess.run(
+        ["docker", "network", "ls", "-q", "--filter", "label=suite-harness=1"],
+        capture_output=True, text=True, check=False,
+    ).stdout.split()  # fmt: skip
+    for network in networks:
+        subprocess.run(["docker", "network", "rm", network], capture_output=True, check=False)
 
 
 def _wait(check: object, timeout: float, what: str) -> None:
@@ -69,10 +88,24 @@ def _rpc_ready() -> bool:
 
 
 @contextmanager
-def running(scenario: Path) -> Iterator[Stack]:
-    """The whole stack on a fresh chain. Set SUITE_E2E_KEEP=1 to leave it running afterwards."""
-    _bare, base = build_repo(scenario / "repo")
-    write_evidence(scenario / "evidence.json")
+def running(scenario: Path, full: bool = False) -> Iterator[Stack]:
+    """The whole stack on a fresh chain. Set SUITE_E2E_KEEP=1 to leave it running afterwards.
+
+    `full` runs the real harness, with simulated miners' real changes, instead of scripted evidence.
+    """
+    command = _command(full)
+
+    def compose(*args: str) -> None:
+        subprocess.run([*command, *args], check=True, cwd=HERE)
+
+    if full:
+        _bare, base = build_full_repo(scenario / "repo")
+        shutil.copyfile(HERE / "model-script.json", scenario / "model-script.json")
+        (scenario / "harness").mkdir()
+        ensure_image(ROOT)
+    else:
+        _bare, base = build_repo(scenario / "repo")
+        write_evidence(scenario / "evidence.json")
     _write_env(scenario, 0, 0)
     compose("down", "-v", "--remove-orphans")
     compose("build", "coordinator")
@@ -85,7 +118,9 @@ def running(scenario: Path) -> Iterator[Stack]:
         compose("up", "-d", "indexer")
         wait_for_permits(Chain(CHAIN_URL, subnet.netuid), subnet.validators)
         (scenario / "subnet.json").write_text(json.dumps(subnet.to_json()))
-        compose("up", "-d", "coordinator", "validator-1", "validator-2")
+        compose(
+            "up", "-d", *(["model"] if full else []), "coordinator", "validator-1", "validator-2"
+        )
         _wait(
             lambda: httpx.get(f"{COORDINATOR_URL}/v1/rounds/current", timeout=2).status_code == 200,
             120,
@@ -94,6 +129,8 @@ def running(scenario: Path) -> Iterator[Stack]:
         yield Stack(subnet, scenario, base)
     finally:
         if os.environ.get("SUITE_E2E_KEEP") != "1":
-            subprocess.run([*COMPOSE, "logs", "--no-color"], cwd=HERE,
+            subprocess.run([*command, "logs", "--no-color"], cwd=HERE,
                            stdout=(scenario / "services.log").open("w"), stderr=subprocess.STDOUT, check=False)  # fmt: skip
             compose("down", "-v", "--remove-orphans")
+            if full:
+                _remove_sandboxes(scenario / "harness")

@@ -12,6 +12,8 @@ class ModelConfig:
     api_key: str = ""
     settings: dict[str, Any] = field(default_factory=dict)
     fake: Path | None = None
+    network: str = "bridge"
+    """The Docker network the sandbox's model proxy joins to reach `url`."""
 
     @property
     def label(self) -> str:

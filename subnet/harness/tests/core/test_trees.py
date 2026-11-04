@@ -21,6 +21,8 @@ def test_copy_skips_build_output_only_at_the_root(tmp_path: Path) -> None:
     assert (copy / "tools/t/node_modules/b").is_file()
     assert not (copy / "target").exists() and not (copy / "node_modules").exists()
     assert not (copy / ".git").exists() and not (copy / "tools/t/test-results").exists()
+    served = copy_tree(base, tmp_path / "served", frozenset({"vendor"}))
+    assert not (served / "vendor").exists() and (served / "structure.yaml").is_file()
 
 
 def test_overlay_copies_changed_files_and_deletes_removed_ones(tmp_path: Path) -> None:

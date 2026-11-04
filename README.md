@@ -73,7 +73,9 @@ To rebuild a tool on every change, run `pnpm --filter @tools/<tool-id> exec vite
 | `scripts/offline-build.sh` | Builds a clean copy with the network disabled. |
 | `cd subnet && uv run miner check --manifest manifest.yaml` | Runs the whole evaluation harness on your working tree. See [docs/harness.md](docs/harness.md). |
 | `cd subnet && uv run pytest` | Subnet unit and loop tests. `-m docker` adds sandbox and corpus tests. |
-| `cd subnet && uv run pytest -m e2e e2e` | The 20-round end-to-end test on a local chain in Docker. See [docs/subnet.md](docs/subnet.md). |
+| `cd subnet && uv run pytest -m docker e2e/test_recipes.py -k split` | One simulated miner's change through the full harness, without a chain. A few minutes. See [docs/subnet.md](docs/subnet.md#which-test-to-run) for which test fits a change. |
+| `cd subnet && uv run pytest -m e2e e2e/test_round_loop.py` | The 20-round end-to-end test on a local chain in Docker, with scripted evidence. See [docs/subnet.md](docs/subnet.md). |
+| `cd subnet && uv run pytest -m full e2e/test_full_loop.py -s` | The round loop with the full harness and real PDF toolkit changes from simulated miners, for phase sign-off. About 40 minutes. See [docs/subnet.md](docs/subnet.md#full-mode). |
 | `cd subnet && uv run suite-simulator` | Replays synthetic miners through the scoring code. See [docs/incentives.md](docs/incentives.md). |
 | `cd subnet && uv run miner submit --manifest manifest.yaml` | Seals, uploads and commits a submission. `miner spec` and `miner status` show the spec and your results. |
 

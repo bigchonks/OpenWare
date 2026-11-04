@@ -39,6 +39,8 @@ class ValidatorSettings:
     state: Path
     cache: Path
     repo_url: str
+    work: Path | None = None
+    """Scratch space for evaluations. Default: under the cache. Validators sharing a cache need their own."""
     model: ModelConfig = field(default_factory=ModelConfig)
     evidence_script: Path | None = None
     run_benchmarks: bool = True
@@ -88,7 +90,7 @@ class Validator:
         self.client = client
         self.settings = settings
         self.state = State(settings.state)
-        self.mirror = settings.cache / "validator-mirror.git"
+        self.mirror = settings.state / "mirror.git"
         self.stopping = threading.Event()
         self.last_weights: dict[int, float] = {}
         self.published: dict[int, list[dict[str, Any]]] = {}
@@ -188,7 +190,7 @@ class Validator:
         context = parse_context(task.context)
         config = HarnessConfig(
             repo=self.mirror,
-            work=self.settings.cache / "validator-work",
+            work=self.settings.work or self.settings.cache / "validator-work",
             cache=self.settings.cache,
             main_ref=main,
             model=self.settings.model,

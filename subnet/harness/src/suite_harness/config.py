@@ -17,9 +17,12 @@ class HarnessConfig:
     scoring_override: Path | None = None
     evidence_script: Path | None = None
     screen_only: bool = False
+    merge_check: bool = False
 
     @property
     def mode(self) -> str:
         if self.screen_only:
             return "screen"
-        return "scripted" if self.evidence_script else "full"
+        if self.evidence_script:
+            return "scripted"
+        return "merge" if self.merge_check else "full"

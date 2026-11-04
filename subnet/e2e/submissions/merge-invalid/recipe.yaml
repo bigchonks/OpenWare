@@ -1,0 +1,7 @@
+project: pdf-toolkit
+panel: {feature: merge, component: MergePanel}
+capabilities: [files.open, files.save, ui.toast]
+claims:
+  - type: feature
+    criteria: [pdf.merge.invalid]
+    tests: [tools/pdf-toolkit/tests/e2e/merge/invalid.spec.ts]

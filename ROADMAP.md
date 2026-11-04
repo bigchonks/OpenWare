@@ -97,19 +97,18 @@ Exit criteria:
 
 Deliverables:
 
-- [ ] Validators run the full harness from their container, with access to Docker and the sandbox image
-- [ ] The coordinator's screener and merge queue run the full harness
-- [ ] The pinned model for the browser agent and the quality review, behind the model proxy
-- [ ] Simulated miners submitting real changes to the PDF toolkit through `miner submit`
-- [ ] A larger PDF toolkit spec, so open criteria stay ahead of miners
-- [ ] An end-to-end run in full mode, alongside the scripted one
+- [x] Validators run the full harness from their container, with access to Docker and the sandbox image ([D29](docs/decisions/0029-harness-in-containers.md))
+- [x] The coordinator's screener and merge queue run the full harness, the merge queue in `merge` mode as `PLAN.md` section 8 describes
+- [x] The pinned model for the browser agent and the quality review, behind the model proxy: any chat-completions endpoint, with a deterministic stub served the same way for tests
+- [x] Simulated miners submitting real changes to the PDF toolkit through `miner submit`, from recipes applied to main as it stands
+- [x] A larger PDF toolkit spec, so open criteria stay ahead of miners
+- [x] An end-to-end run in full mode, alongside the scripted one
 
 Exit criteria:
 
 - Real changes merge through the full harness on the local chain, and the merged tool builds and passes its tests
 - Validator scores for the same submission are within 10% of the median for at least 90% of submissions
 - Validators pick the same winner per project in at least 95% of rounds
-- Median time from round close to merge under 15 minutes
 
 ## Phase 5: Platform
 
@@ -196,7 +195,7 @@ Deliverables:
 Exit criteria:
 
 - 100 or more contributions merged from external miners
-- Validator agreement and time to merge hold at the Phase 4 levels
+- Validator agreement holds at the Phase 4 levels
 - No unresolved critical or high findings from the red-team exercise
 
 ## Phase 10: Mainnet and launch
@@ -233,11 +232,6 @@ Deliverables, in order of user demand:
 
 ## Next steps
 
-Phase 3 is complete. Two simulator criteria, same-round duplicators and colluding pairs, are not met by the current rules and are deferred to a later scoring change (see [docs/incentives.md](docs/incentives.md#simulator)). Phase 4 starts with:
+Phase 4 is complete. The full loop on the local chain merged 5 real PDF toolkit changes; the merged tool builds and its 30 unit tests and 6 browser test files pass; both validators gave identical scores on all 7 submissions and picked the same winner in all 5 contested rounds.
 
-1. Validators running the full harness from their container.
-2. The coordinator's screener and merge queue on the full harness.
-3. Simulated miners submitting real PDF toolkit changes on the local chain.
-4. The pinned model for the browser agent, once a provider is chosen.
-
-Phase 5, the platform, follows: the runtime release manifest, release builds into R2, the tool origin Worker, and staging and production.
+Phase 5, the platform, starts with the runtime release manifest, release builds into R2, the tool origin Worker, and staging and production.

@@ -111,7 +111,7 @@ Protected files never change: every `package.json`, `Cargo.toml` and lockfile, `
 | perf | The benchmark is significantly faster on the candidate: speedup of at least 1.05 and Mann-Whitney p of at most 0.01, on every input |
 | maintenance | `suite metrics` shows duplicated lines removed or baseline entries cleared |
 
-Linked browser tests run in a fresh container, separately from main's tests. A test that also passes on the base build proves nothing, so the claim is rejected.
+Linked browser tests run in fresh containers, separately from main's tests: one against the base build, then one against the candidate build. A test that also passes on the base build proves nothing, so the claim is rejected. In every browser test run, a click or fill that cannot find its element fails after 10 seconds, so a test run against a build without the feature fails quickly instead of waiting out the 60-second test limit.
 
 ### Browser agent
 
@@ -194,9 +194,10 @@ Every evaluation produces one report, validated against [`schemas/score-report.s
 
 - **Image.** One image per set of lockfiles, built from pinned base images. It holds Node, pnpm with a prefetched package store, Rust with the WebAssembly target and the wasm-bindgen CLI, Chromium, Hyperfine and the harness's Python runtime.
 - **Base build.** Main is installed and built once per commit, and the result is cached. Every container mounts its dependencies read-only.
-- **Containers.** Each stage runs in a fresh container: one builds and checks the candidate, one runs main's browser tests, two run the linked tests against the base and candidate builds, one runs the browser agent, one runs benchmarks. Main's tests never run in the same process as submitted test code.
+- **Containers.** Each stage runs in a fresh container: one builds and checks the candidate, one runs main's browser tests, two run the linked tests against the base and candidate builds, one runs the browser agent, one runs benchmarks. Main's tests never run in the same process as submitted test code. Containers that only serve built tools leave out the vendored Rust crates, which only Cargo builds and Criterion benchmarks need.
 - **Isolation.** No network, read-only root file system, all Linux capabilities dropped, no privilege escalation, a non-root user, and limits on memory, CPU, processes and time. Each workspace lives in a size-limited in-memory file system, so the disk limit is exact.
 - **Model access.** The agent's container joins an internal network whose only other member is a proxy. The proxy holds the API key, forces the pinned model and its settings, and stops after a request budget per evaluation. Nothing else is reachable.
+- **Harness source.** The agent and the proxy run the harness's own Python code. It is copied under the cache first, so the Docker daemon can mount it even when the harness itself runs in a container ([subnet.md](subnet.md#running-in-a-container)).
 
 Limits are in the `limits` block of `product/scoring.yaml`.
 
@@ -210,6 +211,7 @@ The harness speaks the chat-completions format that most model providers offer. 
 | `SUITE_MODEL` | Model name |
 | `SUITE_MODEL_API_KEY` | API key. Inside the sandbox, only the proxy sees it. |
 | `SUITE_MODEL_SETTINGS` | Optional JSON merged into every request, such as `{"temperature": 0}` for providers that accept it |
+| `SUITE_MODEL_NETWORK` | Docker network the sandbox's model proxy joins to reach `SUITE_MODEL_URL`. Default `bridge`. Set it when the endpoint runs in another Docker network, as in the full end-to-end test. |
 
 There is no seed, so model verdicts can differ between runs. Agreement comes from the majority of 3 agent runs, the median of 3 reviews, and the stake-weighted median across validators.
 
@@ -221,8 +223,9 @@ Each report records its mode in `harness.mode`.
 
 | Mode | Used by | Runs |
 |---|---|---|
-| `full` | Validators, the merge queue, `miner check` | Every stage |
+| `full` | Validators, `miner check` | Every stage |
 | `screen` | The coordinator's screener | Intake, rebase, scope, and the candidate build with its static checks and unit tests. No browser tests, claims or scoring. |
+| `merge` | The coordinator's merge queue | Every gate, on the winner rebased onto current main. The browser test stage runs the merged result's whole suite, the submission's own tests included, and fails on any test that does not also fail on main. No claims, agent runs, review or scoring, which validators have already done. |
 | `scripted` | Loop tests and the end-to-end test | Intake, rebase, scope, claims, similarity and scoring as usual, but test outcomes and agent verdicts come from a JSON file, and no sandbox stage runs |
 
 A scripted evidence file looks like this. Tests not listed take `default_test`, and criteria not listed take `default_agent`:
@@ -255,6 +258,8 @@ From `subnet/`:
 | `uv run pytest -m docker harness/tests/sandbox` | Sandbox limits against real containers |
 | `uv run pytest -m docker harness/tests/corpus` | The Phase 2 exit criteria against the corpus in `harness/tests/corpus`: every gate failing for its intended reason, copies, conflicts, oversized patches and two independent runs agreeing |
 | `uv run pytest -m model harness/tests/corpus` | Browser agent agreement with expected verdicts. Needs a model (see [Model](#model)). |
+| `uv run pytest -m docker e2e/test_recipes.py` | Each simulated miner's recipe through the full harness: every claimed criterion verified by the stub agent through the real UI. Use `-k <recipe>` for one. |
+| `uv run pytest -m full e2e/test_full_loop.py -s` | The round loop on a local chain with the full harness and real PDF toolkit changes ([subnet.md](subnet.md#full-mode)) |
 
 The corpus in `harness/tests/corpus/submissions/` is a set of submissions, each built to pass or to fail one specific check. `base.patch` adds a merge feature and a merge benchmark to the PDF toolkit, and every submission applies on top of it. Each submission has a `change.patch`, a `manifest.yaml` and an `expected.yaml` with the expected status, error code and verified criteria. The tests run them against a throwaway repository made from the working tree, with the scripted model in `model-script.json` in place of a real one and the faster settings in `scoring-fast.yaml`.
 

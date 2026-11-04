@@ -39,21 +39,22 @@ class Tree:
         )
 
 
-def _ignore_from(root: Path) -> Callable[[str, list[str]], set[str]]:
+def _ignore_from(root: Path, extra: frozenset[str]) -> Callable[[str, list[str]], set[str]]:
     def ignore(directory: str, names: list[str]) -> set[str]:
         skipped = {name for name in names if name in _SKIPPED_ANYWHERE}
         if Path(directory) == root:
-            skipped |= {name for name in names if name in _SKIPPED_AT_ROOT}
+            skipped |= {name for name in names if name in _SKIPPED_AT_ROOT | extra}
         return skipped
 
     return ignore
 
 
-def copy_tree(base: Path, target: Path) -> Path:
-    """Copies a base workspace without .git, build caches or the root node_modules."""
+def copy_tree(base: Path, target: Path, without: frozenset[str] = frozenset()) -> Path:
+    """Copies a base workspace without .git, build caches, the root node_modules, or the top-level
+    directories named in `without`."""
     if target.exists():
         shutil.rmtree(target)
-    shutil.copytree(base, target, symlinks=True, ignore=_ignore_from(base))
+    shutil.copytree(base, target, symlinks=True, ignore=_ignore_from(base, without))
     return target
 
 

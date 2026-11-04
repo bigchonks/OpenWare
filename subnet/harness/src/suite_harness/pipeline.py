@@ -8,7 +8,7 @@ from typing import Any, cast
 from suite_harness.bench.inputs import choose_inputs
 from suite_harness.bench.runner import BenchmarkError
 from suite_harness.bench.session import bench_session
-from suite_harness.claims.agent_job import agent_job, model_network, run_agent
+from suite_harness.claims.agent_job import agent_job, harness_source, model_network, run_agent
 from suite_harness.claims.evaluate import ClaimResult, Evidence, evaluate_claims, tests_prove_change
 from suite_harness.claims.scripted import ScriptedEvidence
 from suite_harness.config import HarnessConfig
@@ -27,6 +27,7 @@ from suite_harness.gates.verify import (
     ACCESSIBILITY_SPEC,
     BrowserRun,
     check_accessibility,
+    check_merged_suite,
     check_regressions,
     run_browser_tests,
     serving_tree,
@@ -132,7 +133,7 @@ def evaluate(config: HarnessConfig, submission: Submission) -> dict[str, Any]:
         else:
             for name in SANDBOX_GATES:
                 run.gates.skip(name, "Scripted evidence")
-        if not config.screen_only:
+        if not (config.screen_only or config.merge_check):
             _claims(run)
             _value(run)
     except HarnessError as failure:
@@ -241,9 +242,9 @@ def _sandbox_gates(run: Evaluation) -> None:
     _benchmarks(run)
 
 
-def _regression_files(base: BaseWorkspace, project: Project) -> list[str]:
-    specs = sorted((base.repo / project.tool_dir / "tests/e2e").glob("*/*.spec.ts"))
-    return [str(p.relative_to(base.repo)) for p in specs] + [ACCESSIBILITY_SPEC]
+def _regression_files(root: Path, project: Project) -> list[str]:
+    specs = sorted((root / project.tool_dir / "tests/e2e").glob("*/*.spec.ts"))
+    return [str(p.relative_to(root)) for p in specs] + [ACCESSIBILITY_SPEC]
 
 
 def _base_browser_run(run: Evaluation, files: list[str]) -> BrowserRun:
@@ -263,18 +264,24 @@ def _base_browser_run(run: Evaluation, files: list[str]) -> BrowserRun:
 
 
 def _browser_gates(run: Evaluation) -> None:
-    _, project, scoring, _, base, _, _ = run.need()
+    """Main's browser tests against the candidate. A merge check runs the merged result's whole suite."""
+    _, project, scoring, _, base, candidate, _ = run.need()
     assert run.build is not None
-    files = _regression_files(base, project)
+    files = _regression_files(base.repo, project)
     timeout = scoring.limits.step_seconds["e2e"]
     artifacts = run.build.artifacts
+    merge = run.config.merge_check
+    suite = _regression_files(candidate.repo, project) if merge else files
+    overlay = {f: candidate.repo / f for f in suite if f != ACCESSIBILITY_SPEC} if merge else {}
 
     def tests() -> tuple[BrowserRun, BrowserRun]:
         base_run = _base_browser_run(run, files)
-        source = serving_tree(base, run.config.work / "trees/candidate-serve", artifacts, {})
+        source = serving_tree(base, run.config.work / "trees/candidate-serve", artifacts, overlay)
         tree = _tree(run, "repo", source)
-        candidate_run = run_browser_tests(tree, run.image, scoring.limits, files, run.tool, timeout)
+        candidate_run = run_browser_tests(tree, run.image, scoring.limits, suite, run.tool, timeout)
         check_regressions(base_run, candidate_run, timeout)
+        if merge:
+            check_merged_suite(base_run, candidate_run)
         return base_run, candidate_run
 
     base_run, candidate_run = run.gates.run("tests", tests)
@@ -312,7 +319,7 @@ def _benchmarks(run: Evaluation) -> None:
     )
     shutil.copytree(run.build.artifacts, candidate_source, dirs_exist_ok=True)
     base_tree = _tree(
-        run, "base", serving_tree(base, run.config.work / "trees/bench-base", None, {})
+        run, "base", serving_tree(base, run.config.work / "trees/bench-base", None, {}, cargo=True)
     )
     cand_tree = _tree(run, "cand", candidate_source)
     claimed = {c.benchmark for c in manifest.claims if isinstance(c, PerfClaim)}
@@ -438,13 +445,14 @@ def _browser_agent(run: Evaluation) -> None:
     max_requests = len(criteria) * scoring.claims.agent_runs * (scoring.claims.agent_steps + 5)
 
     def agent() -> None:
-        with model_network(run.image, run.config.model, max_requests) as (model_url, network):
+        source = harness_source(run.config.cache)
+        work = run.config.work / "agent"
+        model = run.config.model
+        with model_network(run.image, model, max_requests, source, work) as (model_url, network):
             job = agent_job(
                 criteria, run.tool, model_url, scoring, f"{tree.path}/product/fixtures/{project.id}"
             )
-            run.evidence.agent = run_agent(
-                run.image, tree, scoring, job, network, run.config.work / "agent"
-            )
+            run.evidence.agent = run_agent(run.image, tree, scoring, job, network, work, source)
         if all(r["verdict"] == "error" for runs in run.evidence.agent.values() for r in runs):
             raise HarnessError(
                 ErrorCode.VALIDATOR_MODEL, "Every browser agent run failed to reach the model"

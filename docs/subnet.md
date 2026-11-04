@@ -18,7 +18,7 @@ How submissions are sealed is in [formats.md](formats.md). How they are scored i
 3. At the close, the chain decrypts each commitment. The indexer records the reveal.
 4. Once every commitment has revealed, or after `reveal_grace_seconds`, the coordinator checks every seal ([formats.md](formats.md#checks-after-reveal)). Valid submissions and still-eligible carry-overs go through the screener.
 5. The coordinator fixes main for the round and publishes the evaluation tasks. Each validator checks every task against the chain's reveal, evaluates it with the harness, and posts a signed report.
-6. Once every validator that reported in one of the last 10 rounds has reported, or after `report_seconds`, the coordinator writes the stake-weighted consensus to the ledger. Each project's merge queue merges the best submission that still passes on current main.
+6. Once every validator that reported in one of the last 10 rounds has reported, or after `report_seconds`, the coordinator writes the stake-weighted consensus to the ledger. Each project's merge queue runs the merge check on its best submission rebased onto current main: every gate, the merged result's whole browser test suite and every benchmark ([harness.md](harness.md#modes)). The first submission that passes merges.
 7. The coordinator writes the round record. Validators verify the new records, recompute each miner's score and set weights.
 
 Round N+1 collects submissions while round N is evaluated. A round is evaluated only after every earlier round is finalized, so each round's main includes every earlier merge.
@@ -43,6 +43,8 @@ uv run suite-coordinator migrate   # migrations only
 | `SUITE_MIN_VALIDATOR_STAKE` | Stake a permit holder needs to be expected to report. Default 1000. |
 | `SUITE_ROUNDS` | Round settings to use instead of main's `product/rounds.yaml` |
 | `SUITE_HARNESS_CACHE`, `SUITE_COORDINATOR_WORK` | Harness cache and scratch space |
+| `SUITE_MODEL_URL`, `SUITE_MODEL`, `SUITE_MODEL_API_KEY`, `SUITE_MODEL_SETTINGS`, `SUITE_MODEL_NETWORK` | The pinned model ([harness.md](harness.md#model)). The screener and merge check do not call it, but the harness reads it the same way everywhere. |
+| `SUITE_BENCHMARKS`, `SUITE_BENCH_INPUTS` | `false` turns benchmarks off; a directory of hidden benchmark inputs ([harness.md](harness.md#commands)) |
 | `SUITE_EVIDENCE_SCRIPT` | Scripted evidence for loop tests ([harness.md](harness.md#modes)). Never set in production. |
 
 ### API
@@ -53,7 +55,7 @@ Reads are public. Uploads and reports are signed with the sender's hotkey (btaut
 |---|---|
 | `GET /v1/info` | Version, netuid, coordinator hotkey, main commit |
 | `GET /v1/rounds/current` | The open round, its closing drand round and the upload price |
-| `GET /v1/rounds`, `GET /v1/rounds/{n}` | Round summaries; one round with its evaluations and ledger records |
+| `GET /v1/rounds`, `GET /v1/rounds/{n}` | Round summaries, with when evaluation started and when the round was finalized; one round with its evaluations and ledger records |
 | `GET /v1/rounds/{n}/evaluations` | What validators evaluate: keys, digests and evaluation context per submission |
 | `GET /v1/rounds/{n}/reports` | Every signed score report, once the round is finalized |
 | `POST /v1/reports` | A validator's signed report (signed request) |
@@ -89,6 +91,22 @@ uv run suite-validator   # SUITE_COORDINATOR_URL, SUITE_CHAIN_URL, SUITE_NETUID,
 
 The validator keeps a mirror of the repository, its verified copy of the ledger, and the submissions it has reported, in `SUITE_VALIDATOR_STATE`. It refuses to evaluate any task whose keys or digests differ from the chain's reveal. The harness needs Docker and the model settings described in [harness.md](harness.md).
 
+| Variable | Holds |
+|---|---|
+| `SUITE_HARNESS_CACHE` | Base builds and the staged harness source. Default `~/.cache/suite-harness`. |
+| `SUITE_VALIDATOR_WORK` | Scratch space for evaluations. Default: `validator-work` in the cache. Set it when several validators share one cache. |
+| `SUITE_BENCHMARKS`, `SUITE_BENCH_INPUTS` | As for the coordinator |
+
+### Running in a container
+
+The coordinator and validator image ([`subnet/Dockerfile`](../subnet/Dockerfile)) includes the Docker CLI. The harness starts its sandbox containers through the host's Docker daemon:
+
+- Mount the host's `/var/run/docker.sock`.
+- Mount the harness cache and work directories at the same path inside the container as on the host. The daemon resolves sandbox bind mounts on the host, so the paths must match.
+- Set `SUITE_MODEL_NETWORK` to a Docker network from which the model endpoint is reachable, if it is not reachable from the default `bridge` network. The sandbox's model proxy joins that network.
+
+Access to the Docker socket gives the container control of the host's Docker daemon. The coordinator and validator images run owner code only; submitted code runs in the sandbox containers, without that access.
+
 ## Miner
 
 ```sh
@@ -100,15 +118,42 @@ uv run miner status
 
 `submit` builds one patch per manifest from the project's tool directory, seals it, burns alpha if the coldkey's credit is short, uploads every blob, and makes one commitment. A second `submit` in the same round replaces the first commitment, so it needs `--replace` and every project again. Network options: `--coordinator`, `--chain`, `--netuid`, and either `--wallet-name` with `--wallet-hotkey`, or `--dev-uri` on a local chain.
 
+## Which test to run
+
+Run the cheapest test that exercises a change. The full loop is for phase sign-off.
+
+| Change | Test, from `subnet/` | Time |
+|---|---|---|
+| Coordinator, validator or round logic | `uv run pytest -m loop`, then `uv run pytest` | Seconds to a minute |
+| Harness stages, sandbox, recipes or the stub model script | `uv run pytest -m docker e2e/test_recipes.py -k <recipe>` | A few minutes per recipe |
+| Chain, commitments, services wiring | `SUITE_E2E_ROUNDS=5 uv run pytest -m e2e e2e/test_round_loop.py` | About 5 minutes |
+| Services running the real harness together | `SUITE_FULL_STEPS=1 uv run pytest -m full e2e/test_full_loop.py -s` | About 15 minutes |
+| Phase sign-off | The scripted loop and the full loop at their defaults | About 15 and 40 minutes |
+
 ## Local chain and end-to-end test
 
 `suite_chain.localnet.bootstrap` creates a subnet on a local development chain with fast settings: weights in plain text, no weight rate limit, tempo 20. It then funds, registers and stakes the given validator and miner keys.
 
 ```sh
 cd subnet
-uv run pytest -m e2e e2e
+uv run pytest -m e2e e2e/test_round_loop.py
 ```
 
-The test starts [`e2e/docker-compose.yml`](../subnet/e2e/docker-compose.yml): the local chain (pinned by digest), Postgres, the coordinator, the indexer and two validators, built from [`subnet/Dockerfile`](../subnet/Dockerfile). Three scripted miners run 20 consecutive rounds on the PDF toolkit and the example tool, with parallel merges, carry-over, a resubmission and a conflict. The test checks the ledger and that both validators set matching weights. The harness runs with scripted evidence, so no builds or browsers run and no model is needed. Blobs are kept in a shared directory. Set `SUITE_E2E_KEEP=1` to leave the stack running.
+The test starts [`e2e/docker-compose.yml`](../subnet/e2e/docker-compose.yml): the local chain (pinned by digest), Postgres, the coordinator, the indexer and two validators, built from [`subnet/Dockerfile`](../subnet/Dockerfile). Three scripted miners run 20 consecutive rounds (`SUITE_E2E_ROUNDS` sets fewer, at least 5) on the PDF toolkit and the example tool, with parallel merges, carry-over, a resubmission and a conflict. The test checks the ledger and that both validators set matching weights. The harness runs with scripted evidence, so no builds or browsers run and no model is needed. Blobs are kept in a shared directory. Set `SUITE_E2E_KEEP=1` to leave the stack running.
 
 The chain fetches drand pulses from public drand endpoints, so the chain container needs outbound internet access.
+
+### Full mode
+
+```sh
+cd subnet
+uv run pytest -m full e2e/test_full_loop.py -s
+```
+
+The same stack with [`e2e/docker-compose.full.yml`](../subnet/e2e/docker-compose.full.yml) layered over it: the coordinator and validators run the real harness through the host's Docker daemon, and a model service serves the deterministic stub script [`e2e/model-script.json`](../subnet/e2e/model-script.json) as the pinned model, behind the sandbox's model proxy. The repository is the whole working tree with a slower round clock.
+
+Three simulated miners submit real PDF toolkit changes through `submit`. Each change comes from a recipe in [`e2e/submissions/`](../subnet/e2e/submissions): the files a miner writes, applied to main as it is at that moment and diffed into a patch ([`e2e/miners.py`](../subnet/e2e/miners.py)). The steps cover competing implementations of the same criteria, a submission the screener stops, carry-over, a replaced commitment, a carry-over that conflicts with a merge and one that merges cleanly.
+
+The test checks the Phase 4 exit criteria: real changes merge, the merged tool builds and passes its unit and browser tests, validator scores agree within 10% of the median, and validators pick the same winner. It writes the measurements to `summary.json` in the test's scenario directory. By default it runs the first two steps, which cover every event above, in about 40 minutes; `SUITE_FULL_STEPS=1` runs one step, and `SUITE_FULL_STEPS=4` adds rounds that only merge more features. It runs on this machine only, never on CI runners.
+
+[`e2e/test_recipes.py`](../subnet/e2e/test_recipes.py) runs each recipe through the full harness without the chain or services, and checks that every claimed criterion is verified, or that the recipe built to fail fails with its intended code.
