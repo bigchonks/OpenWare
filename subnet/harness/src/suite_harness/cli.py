@@ -52,6 +52,12 @@ def add_common(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--scoring", type=Path, default=None, help="Scoring settings instead of main's"
     )
+    parser.add_argument(
+        "--evidence-script",
+        type=Path,
+        default=None,
+        help="Scripted test outcomes and agent verdicts instead of the sandbox, for loop tests",
+    )
 
 
 def config_from(args: argparse.Namespace, name: str) -> HarnessConfig:
@@ -66,6 +72,7 @@ def config_from(args: argparse.Namespace, name: str) -> HarnessConfig:
         run_agent=not args.no_agent,
         run_benchmarks=not args.no_benchmarks,
         scoring_override=args.scoring,
+        evidence_script=args.evidence_script,
     )
 
 

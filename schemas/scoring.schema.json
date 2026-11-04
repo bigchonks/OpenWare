@@ -39,11 +39,19 @@
 		"score": {
 			"type": "object",
 			"additionalProperties": false,
-			"required": ["half_value", "winner_boost", "half_life_hours"],
+			"required": [
+				"half_value",
+				"winner_boost",
+				"half_life_hours",
+				"concentration_cap",
+				"cap_min_miners"
+			],
 			"properties": {
 				"half_value": { "$ref": "#/$defs/positive" },
 				"winner_boost": { "type": "number", "minimum": 0 },
-				"half_life_hours": { "$ref": "#/$defs/positive" }
+				"half_life_hours": { "$ref": "#/$defs/positive" },
+				"concentration_cap": { "type": "number", "exclusiveMinimum": 0, "maximum": 1 },
+				"cap_min_miners": { "type": "integer", "minimum": 1 }
 			}
 		},
 		"similarity": {

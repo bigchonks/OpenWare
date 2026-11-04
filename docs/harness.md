@@ -33,6 +33,7 @@ Common options:
 | `--no-agent`, `--no-benchmarks` | Skip the browser agent or the benchmarks, for a quicker local check. Claims that need them stay unverified. |
 | `--bench-inputs <dir>` | Hidden benchmark inputs, laid out as `<dir>/<project>/<set>/`. Without it, inputs come from `product/fixtures/<project>/`. |
 | `--cache <dir>` | Where base builds are kept. Default: `~/.cache/suite-harness`, or `SUITE_HARNESS_CACHE`. |
+| `--evidence-script <file>` | Scripted test outcomes and agent verdicts instead of the sandbox, for loop tests (see [Modes](#modes)). |
 
 ## The manifest
 
@@ -213,6 +214,29 @@ The harness speaks the chat-completions format that most model providers offer. 
 There is no seed, so model verdicts can differ between runs. Agreement comes from the majority of 3 agent runs, the median of 3 reviews, and the stake-weighted median across validators.
 
 Without a model, `miner check` still runs every gate and every test, reports feature criteria as unverified, and counts the review component of quality as 1.
+
+## Modes
+
+Each report records its mode in `harness.mode`.
+
+| Mode | Used by | Runs |
+|---|---|---|
+| `full` | Validators, the merge queue, `miner check` | Every stage |
+| `screen` | The coordinator's screener | Intake, rebase, scope, and the candidate build with its static checks and unit tests. No browser tests, claims or scoring. |
+| `scripted` | Loop tests and the end-to-end test | Intake, rebase, scope, claims, similarity and scoring as usual, but test outcomes and agent verdicts come from a JSON file, and no sandbox stage runs |
+
+A scripted evidence file looks like this. Tests not listed take `default_test`, and criteria not listed take `default_agent`:
+
+```json
+{
+  "default_test": {"base": "failed", "candidate": "passed"},
+  "tests": {"tools/pdf-toolkit/tests/e2e/merge/weak.spec.ts": {"base": "passed", "candidate": "passed"}},
+  "default_agent": ["pass", "pass", "pass"],
+  "agent": {"pdf.merge.reorder": ["fail", "pass", "fail"]}
+}
+```
+
+Scripted mode exists so the round loop can be tested in seconds. Never use it in production.
 
 ## Known limits
 

@@ -1,0 +1,99 @@
+"""Starts and stops the docker-compose stack for the end-to-end tests."""
+
+import json
+import os
+import subprocess
+import time
+from collections.abc import Iterator
+from contextlib import contextmanager
+from dataclasses import dataclass
+from pathlib import Path
+
+import httpx
+
+from e2e.scenario import build_repo, write_evidence
+from suite_chain.chain import Chain
+from suite_chain.localnet import LocalSubnet, bootstrap, wait_for_permits
+
+HERE = Path(__file__).resolve().parent
+COMPOSE = [
+    "docker",
+    "compose",
+    "-f",
+    str(HERE / "docker-compose.yml"),
+    "--env-file",
+    str(HERE / ".env"),
+]
+CHAIN_URL = "ws://127.0.0.1:9944"
+COORDINATOR_URL = "http://127.0.0.1:8000"
+VALIDATORS = ["//V1", "//V2"]
+MINERS = ["//M1", "//M2", "//M3"]
+
+
+@dataclass(frozen=True)
+class Stack:
+    subnet: LocalSubnet
+    scenario: Path
+    base: str
+
+    @property
+    def chain(self) -> Chain:
+        return Chain(CHAIN_URL, self.subnet.netuid)
+
+
+def compose(*args: str) -> None:
+    subprocess.run([*COMPOSE, *args], check=True, cwd=HERE)
+
+
+def _write_env(scenario: Path, netuid: int, start_block: int) -> None:
+    (HERE / ".env").write_text(
+        f"SCENARIO_DIR={scenario}\nNETUID={netuid}\nSTART_BLOCK={start_block}\n"
+    )
+
+
+def _wait(check: object, timeout: float, what: str) -> None:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        try:
+            if check():  # type: ignore[operator]
+                return
+        except Exception:  # noqa: S110 - the service is still starting
+            pass
+        time.sleep(1)
+    raise TimeoutError(f"{what} did not become ready")
+
+
+def _rpc_ready() -> bool:
+    body = {"id": 1, "jsonrpc": "2.0", "method": "system_health"}
+    return httpx.post(CHAIN_URL.replace("ws", "http"), json=body, timeout=2).status_code == 200
+
+
+@contextmanager
+def running(scenario: Path) -> Iterator[Stack]:
+    """The whole stack on a fresh chain. Set SUITE_E2E_KEEP=1 to leave it running afterwards."""
+    _bare, base = build_repo(scenario / "repo")
+    write_evidence(scenario / "evidence.json")
+    _write_env(scenario, 0, 0)
+    compose("down", "-v", "--remove-orphans")
+    compose("build", "coordinator")
+    compose("up", "-d", "chain", "postgres")
+    try:
+        _wait(_rpc_ready, 180, "The local chain")
+        start = Chain(CHAIN_URL, 0).finalized_block()
+        subnet = bootstrap(CHAIN_URL, "//Owner", VALIDATORS, MINERS)
+        _write_env(scenario, subnet.netuid, start)
+        compose("up", "-d", "indexer")
+        wait_for_permits(Chain(CHAIN_URL, subnet.netuid), subnet.validators)
+        (scenario / "subnet.json").write_text(json.dumps(subnet.to_json()))
+        compose("up", "-d", "coordinator", "validator-1", "validator-2")
+        _wait(
+            lambda: httpx.get(f"{COORDINATOR_URL}/v1/rounds/current", timeout=2).status_code == 200,
+            120,
+            "The coordinator",
+        )
+        yield Stack(subnet, scenario, base)
+    finally:
+        if os.environ.get("SUITE_E2E_KEEP") != "1":
+            subprocess.run([*COMPOSE, "logs", "--no-color"], cwd=HERE,
+                           stdout=(scenario / "services.log").open("w"), stderr=subprocess.STDOUT, check=False)  # fmt: skip
+            compose("down", "-v", "--remove-orphans")

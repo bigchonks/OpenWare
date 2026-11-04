@@ -1,14 +1,22 @@
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
+from typing import Any
 
+from suite_chain.chain import Chain
+from suite_chain.coordinator_client import CoordinatorClient, CoordinatorError
+from suite_chain.keys import Keys, dev_keys, keys_from_env, wallet_keys
 from suite_harness.cli import add_common, config_from, local_context
 from suite_harness.local_env import load_local_env
 from suite_harness.pipeline import Submission, evaluate
 from suite_miner.patch import merge_base, working_tree_patch
+from suite_miner.submit import SubmitError, submit
 from suite_miner.summary import summarise
+from suite_shared.projects import load_project
 from suite_shared.repo import find_root, read_yaml
+from suite_shared.sealing import Bundle
 
 
 def check(args: argparse.Namespace) -> int:
@@ -26,6 +34,99 @@ def check(args: argparse.Namespace) -> int:
     return 0 if report["status"] == "scored" else 1
 
 
+def _keys(args: argparse.Namespace) -> Keys:
+    if args.dev_uri:
+        return dev_keys(args.dev_uri)
+    if args.wallet_name:
+        return wallet_keys(args.wallet_name, args.wallet_hotkey, args.wallet_path)
+    return keys_from_env("SUITE_MINER")
+
+
+def _client(args: argparse.Namespace, keys: Keys | None = None) -> CoordinatorClient:
+    if not args.coordinator:
+        raise SystemExit("Set --coordinator or SUITE_COORDINATOR_URL")
+    return CoordinatorClient(args.coordinator, keys)
+
+
+def spec(args: argparse.Namespace) -> int:
+    data = _client(args).get("/v1/spec")
+    current = _client(args).get("/v1/rounds/current")
+    print(
+        f"Round {current['number']} closes at {current['closes_at']}; upload price {current['upload_price_rao']} rao"
+    )
+    for project_id, project in data["projects"].items():
+        if args.project and project_id != args.project:
+            continue
+        state = " (paused)" if project["paused"] else ""
+        print(f"\n{project_id}: emission share {project['emission_share']}{state}")
+        for feature in sorted(project["features"], key=lambda f: f["rank"]):
+            open_criteria = [c["id"] for c in feature["criteria"] if not c["met"]]
+            if open_criteria or args.all:
+                print(f"  rank {feature['rank']:>3} {feature['id']}: {feature['summary']}")
+                for criterion in feature["criteria"]:
+                    print(f"      {'met ' if criterion['met'] else 'open'} {criterion['id']}")
+    return 0
+
+
+def _bundle(repo: Path, main: str, manifest_path: Path) -> Bundle:
+    manifest: dict[str, Any] = read_yaml(manifest_path)
+    base = manifest.get("base_commit") or merge_base(repo, main)
+    manifest["base_commit"] = base
+    project = load_project(repo, manifest["project"])
+    patch = working_tree_patch(repo, base, (project.tool_dir,))
+    if not patch.strip():
+        raise SubmitError(f"No changes under {project.tool_dir}")
+    return Bundle(manifest["project"], manifest, patch)
+
+
+def submit_command(args: argparse.Namespace) -> int:
+    repo = (args.repo or find_root()).resolve()
+    keys = _keys(args)
+    chain_url, netuid = args.chain or os.environ.get("SUITE_CHAIN_URL"), args.netuid
+    if not chain_url or not netuid:
+        raise SystemExit("Set --chain and --netuid, or SUITE_CHAIN_URL and SUITE_NETUID")
+    try:
+        bundles = [_bundle(repo, args.main, m) for m in args.manifest]
+        result = submit(
+            _client(args, keys), Chain(chain_url, netuid), keys, bundles, replace=args.replace
+        )
+    except (SubmitError, CoordinatorError) as error:
+        print(f"Not submitted: {error}", file=sys.stderr)
+        return 1
+    print(json.dumps(result, indent=2))
+    return 0
+
+
+def status(args: argparse.Namespace) -> int:
+    keys = _keys(args)
+    client = _client(args)
+    current = client.get("/v1/rounds/current")
+    print(f"Round {current['number']} closes at {current['closes_at']}")
+    for row in client.get("/v1/submissions", hotkey=keys.hotkey_ss58, limit=args.limit):
+        detail = f" {row['code']}" if row["code"] else ""
+        print(
+            f"  round {row['round']:>4} {row['project']:<14} {row['status']:<12} score {row['score']:.3f}{detail}"
+        )
+    scores = client.get("/v1/scores")
+    mine = [s for s in scores["scores"] if s["hotkey"] == keys.hotkey_ss58]
+    for item in mine:
+        print(f"  moving score {item['project']}: {item['score']:.4f}")
+    print(f"  weight share: {scores['weights'].get(keys.hotkey_ss58, 0):.4f}")
+    return 0
+
+
+def _network_options(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--coordinator", default=os.environ.get("SUITE_COORDINATOR_URL"))
+    parser.add_argument("--chain", default=os.environ.get("SUITE_CHAIN_URL"))
+    parser.add_argument("--netuid", type=int, default=int(os.environ.get("SUITE_NETUID", "0")))
+    parser.add_argument("--wallet-name", default=None)
+    parser.add_argument("--wallet-hotkey", default="default")
+    parser.add_argument("--wallet-path", type=Path, default=None)
+    parser.add_argument(
+        "--dev-uri", default=None, help="Development key such as //Bob, for local chains"
+    )
+
+
 def main(argv: list[str] | None = None) -> int:
     load_local_env()
     parser = argparse.ArgumentParser(prog="miner", description="Miner tools")
@@ -41,8 +142,30 @@ def main(argv: list[str] | None = None) -> int:
         "--save-patch", type=Path, default=None, help="Also write the patch that was checked"
     )
     add_common(run)
+    show = commands.add_parser("spec", help="Show open criteria and the current round")
+    show.add_argument("--project", default=None)
+    show.add_argument(
+        "--all", action="store_true", help="Also list features whose criteria are all met"
+    )
+    _network_options(show)
+    send = commands.add_parser("submit", help="Seal, upload and commit one submission per manifest")
+    send.add_argument(
+        "--manifest", type=Path, action="append", required=True, help="Repeat for each project"
+    )
+    send.add_argument(
+        "--replace", action="store_true", help="Replace this round's earlier commitment"
+    )
+    send.add_argument("--repo", type=Path, default=None)
+    send.add_argument(
+        "--main", default="origin/main", help="Ref that counts as main for base commits"
+    )
+    _network_options(send)
+    state = commands.add_parser("status", help="Your submissions, scores and weight share")
+    state.add_argument("--limit", type=int, default=20)
+    _network_options(state)
     args = parser.parse_args(argv)
-    return check(args)
+    handlers = {"check": check, "spec": spec, "submit": submit_command, "status": status}
+    return handlers[args.command](args)
 
 
 if __name__ == "__main__":

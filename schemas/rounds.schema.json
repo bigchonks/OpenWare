@@ -1,0 +1,49 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "https://schemas.saas-subnet.dev/rounds.schema.json",
+	"title": "Round settings",
+	"description": "product/rounds.yaml: the round clock, carry-over, upload fee and evaluation deadlines.",
+	"type": "object",
+	"additionalProperties": false,
+	"required": ["round", "carry_over", "uploads"],
+	"$defs": {
+		"seconds": { "type": "integer", "minimum": 1 }
+	},
+	"properties": {
+		"round": {
+			"type": "object",
+			"additionalProperties": false,
+			"required": [
+				"length_seconds",
+				"max_length_seconds",
+				"reveal_grace_seconds",
+				"report_seconds"
+			],
+			"properties": {
+				"length_seconds": { "$ref": "#/$defs/seconds", "minimum": 6 },
+				"max_length_seconds": { "$ref": "#/$defs/seconds" },
+				"reveal_grace_seconds": { "$ref": "#/$defs/seconds" },
+				"report_seconds": { "$ref": "#/$defs/seconds" }
+			}
+		},
+		"carry_over": {
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["rounds"],
+			"properties": {
+				"rounds": { "type": "integer", "minimum": 0 }
+			}
+		},
+		"uploads": {
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["base_price_alpha", "increase", "half_life_minutes", "max_blob_kb"],
+			"properties": {
+				"base_price_alpha": { "type": "number", "minimum": 0 },
+				"increase": { "type": "number", "minimum": 0 },
+				"half_life_minutes": { "type": "number", "exclusiveMinimum": 0 },
+				"max_blob_kb": { "type": "integer", "minimum": 1 }
+			}
+		}
+	}
+}

@@ -13,6 +13,9 @@ def find_root(start: Path | None = None) -> Path:
     raise FileNotFoundError(f"No structure.yaml found at or above {path}")
 
 
+_LOADER = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
+
+
 def read_yaml(path: Path) -> Any:
     with path.open(encoding="utf-8") as handle:
-        return yaml.safe_load(handle)
+        return yaml.load(handle, Loader=_LOADER)  # noqa: S506 - a safe loader, in C when available

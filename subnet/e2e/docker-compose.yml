@@ -1,0 +1,78 @@
+# The full round loop on a local chain: chain, Postgres, the coordinator (blobs in a shared directory),
+# the indexer and two validators. Scripted miners run from the test (e2e/test_round_loop.py).
+# Values in ${...} come from the .env file the test writes next to this file.
+name: suite-e2e
+
+x-subnet: &subnet
+  image: suite-subnet:e2e
+  build:
+    context: ..
+  volumes:
+    - ${SCENARIO_DIR}:/scenario
+  depends_on:
+    postgres:
+      condition: service_healthy
+  restart: on-failure
+
+services:
+  chain:
+    image: ghcr.io/raofoundation/subtensor-localnet@sha256:64f56c4b5485c2bf1f299ce792423517217acd7e763549dab311c74e784bee2b
+    command: ["True"]
+    ports: ["${CHAIN_PORT:-9944}:9944"]
+
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: suite
+      POSTGRES_PASSWORD: suite
+      POSTGRES_DB: suite
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "suite"]
+      interval: 1s
+      retries: 30
+    tmpfs: [/var/lib/postgresql/data]
+
+  coordinator:
+    <<: *subnet
+    command: ["suite-coordinator", "serve"]
+    ports: ["${COORDINATOR_PORT:-8000}:8000"]
+    environment: &common
+      SUITE_DATABASE_URL: postgresql+psycopg://suite:suite@postgres/suite
+      SUITE_CHAIN_URL: ws://chain:9944
+      SUITE_NETUID: ${NETUID}
+      SUITE_REPO: /scenario/repo/main.git
+      SUITE_BLOB_DIR: /scenario/blobs
+      SUITE_COORDINATOR_DEV_URI: //Owner
+      SUITE_ADMIN_TOKEN: e2e-admin
+      SUITE_MIN_VALIDATOR_STAKE: "100"
+      SUITE_EVIDENCE_SCRIPT: /scenario/evidence.json
+      SUITE_INDEXER_START_BLOCK: ${START_BLOCK}
+
+  indexer:
+    <<: *subnet
+    command: ["sh", "-c", "suite-coordinator migrate && exec suite-indexer"]
+    environment: *common
+
+  validator-1:
+    <<: *subnet
+    command: ["suite-validator"]
+    environment:
+      SUITE_COORDINATOR_URL: http://coordinator:8000
+      SUITE_CHAIN_URL: ws://chain:9944
+      SUITE_NETUID: ${NETUID}
+      SUITE_REPO_URL: /scenario/repo/main.git
+      SUITE_VALIDATOR_DEV_URI: //V1
+      SUITE_VALIDATOR_STATE: /state
+      SUITE_EVIDENCE_SCRIPT: /scenario/evidence.json
+
+  validator-2:
+    <<: *subnet
+    command: ["suite-validator"]
+    environment:
+      SUITE_COORDINATOR_URL: http://coordinator:8000
+      SUITE_CHAIN_URL: ws://chain:9944
+      SUITE_NETUID: ${NETUID}
+      SUITE_REPO_URL: /scenario/repo/main.git
+      SUITE_VALIDATOR_DEV_URI: //V2
+      SUITE_VALIDATOR_STATE: /state
+      SUITE_EVIDENCE_SCRIPT: /scenario/evidence.json

@@ -1,0 +1,24 @@
+[project]
+name = "suite-indexer"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+license = "MIT"
+dependencies = [
+    "sqlalchemy>=2.1.8",
+    "suite-chain",
+    "suite-shared",
+]
+
+[project.scripts]
+suite-indexer = "suite_indexer.cli:main"
+
+[build-system]
+requires = ["uv_build>=0.9,<0.14"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "suite_indexer"
+
+[tool.uv.sources]
+suite-shared = { workspace = true }
+suite-chain = { workspace = true }

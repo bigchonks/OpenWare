@@ -47,7 +47,11 @@
 			"properties": {
 				"version": { "type": "string" },
 				"image": { "type": "string" },
-				"model": { "type": ["string", "null"] }
+				"model": { "type": ["string", "null"] },
+				"mode": {
+					"enum": ["full", "screen", "scripted"],
+					"description": "full: every stage. screen: the screener's cheap gates only. scripted: test outcomes and agent verdicts from a script, for loop tests."
+				}
 			}
 		},
 		"status": {

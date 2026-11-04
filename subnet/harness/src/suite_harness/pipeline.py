@@ -10,6 +10,7 @@ from suite_harness.bench.runner import BenchmarkError
 from suite_harness.bench.session import bench_session
 from suite_harness.claims.agent_job import agent_job, model_network, run_agent
 from suite_harness.claims.evaluate import ClaimResult, Evidence, evaluate_claims, tests_prove_change
+from suite_harness.claims.scripted import ScriptedEvidence
 from suite_harness.config import HarnessConfig
 from suite_harness.gates.build import (
     VITEST_FLAGS,
@@ -56,6 +57,7 @@ from suite_shared.schemas import load_validated
 from suite_shared.scoring import Scoring, load_scoring, parse_scoring
 from suite_shared.spec import Criterion, Spec, load_spec
 
+SANDBOX_GATES = ("image", "base", "build", "ratchet", "tests", "accessibility", "benchmarks")
 VITEST_BASE = "pnpm --filter @tools/{tool} exec vitest run {files} " + VITEST_FLAGS
 
 
@@ -125,9 +127,14 @@ def evaluate(config: HarnessConfig, submission: Submission) -> dict[str, Any]:
     try:
         _intake(run)
         _static_gates(run)
-        _sandbox_gates(run)
-        _claims(run)
-        _value(run)
+        if config.evidence_script is None:
+            _sandbox_gates(run)
+        else:
+            for name in SANDBOX_GATES:
+                run.gates.skip(name, "Scripted evidence")
+        if not config.screen_only:
+            _claims(run)
+            _value(run)
     except HarnessError as failure:
         error = failure
     except Exception as failure:
@@ -220,6 +227,8 @@ def _sandbox_gates(run: Evaluation) -> None:
     run.build = build_candidate_tree(
         tree, run.image, scoring.limits, steps, run.gates, run.config.work / "artifacts"
     )
+    if run.config.screen_only:
+        return
     run.evidence.base_metrics = tool_metrics(base.metrics(), run.tool)
     run.evidence.candidate_metrics = tool_metrics(run.build.metrics, run.tool)
     run.gates.run(
@@ -444,10 +453,29 @@ def _browser_agent(run: Evaluation) -> None:
     run.gates.run("browser-agent", agent)
 
 
+def _scripted_claims(run: Evaluation, script: ScriptedEvidence) -> None:
+    manifest = run.need()[0]
+    run.gates.run(
+        "claim-tests",
+        lambda: run.evidence.tests.update({t: script.test(t) for t in manifest.tests}),
+    )
+    criteria = _agent_criteria(run)
+    if not criteria:
+        run.gates.skip("browser-agent", "No open criterion has linked tests that prove the change")
+        return
+    run.gates.run(
+        "browser-agent",
+        lambda: run.evidence.agent.update({c.id: script.agent_runs(c.id) for c in criteria}),
+    )
+
+
 def _claims(run: Evaluation) -> None:
     manifest, _, scoring, spec, _, _, _ = run.need()
-    run.gates.run("claim-tests", lambda: _claim_test_runs(run))
-    _browser_agent(run)
+    if run.config.evidence_script is not None:
+        _scripted_claims(run, ScriptedEvidence.load(run.config.evidence_script))
+    else:
+        run.gates.run("claim-tests", lambda: _claim_test_runs(run))
+        _browser_agent(run)
     run.claims = evaluate_claims(manifest, spec, run.submission.context, scoring, run.evidence)
 
 
@@ -545,6 +573,7 @@ def _finish(run: Evaluation, error: HarnessError | None, started: str) -> dict[s
             "version": HARNESS_VERSION,
             "image": run.image or "none",
             "model": run.config.model.label or None,
+            "mode": run.config.mode,
         },
         "status": status_of(error),
         "error": error_block(error),

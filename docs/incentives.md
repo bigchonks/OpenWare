@@ -1,0 +1,111 @@
+# Incentives
+
+## Summary
+
+Miners are paid by weight, and weight follows each miner's moving-average score in each project. Every round a miner submits good work, their score moves toward that work's submission score. The merged winner of a project gets a boosted input, so a miner who wins consistently earns the largest share. A miner who stops submitting decays toward zero.
+
+Each project has a fixed share of emission, split among its miners in proportion to their scores. More good miners in a project split the same budget.
+
+Validators compute every score from the coordinator's public ledger, after checking it against the chain and the validators' signed reports. No owner decision changes a score.
+
+How a single submission is scored is in [scoring.md](scoring.md).
+
+## Rounds
+
+| Setting | Default | In |
+|---|---|---|
+| Round length `R` | 3,600 seconds | [`product/rounds.yaml`](../product/rounds.yaml) |
+| Longest `R` | 21,600 seconds | `product/rounds.yaml` |
+| Carry-over | 6 rounds | `product/rounds.yaml` |
+| Upload price | 0.1 alpha minimum, +15% per upload, halving every 30 minutes | `product/rounds.yaml` |
+
+All projects share one round clock. A round closes exactly when a drand round is published, so a miner's commitment seals to it and the chain reveals it on its own. Round N is evaluated while round N+1 collects submissions. If round N is still being evaluated when round N+1 closes, the next round is twice as long, up to the longest `R`. It returns to `R` once evaluation keeps up.
+
+Each upload is paid from alpha the miner's coldkey burned on chain (`burn_alpha`). The coordinator counts every `AlphaBurned` event on the subnet as credit for that coldkey and charges the current price per upload.
+
+## Miner score
+
+For each miner `i` and project `p`, after each round:
+
+```
+x    = best submission_score of miner i in project p this round, or 0 if none
+x    = x * (1 + winner_boost)          if that submission merged this round
+a    = 1 - 0.5 ^ (round_length / half_life)
+S_ip = max(0, a * x + (1 - a) * S_ip)
+```
+
+`round_length` is the actual length of that round, recorded in the ledger, so `a` stays correct when rounds lengthen. `winner_boost` and `half_life_hours` are in [`product/scoring.yaml`](../product/scoring.yaml), and each round record stores the values it used. Code: [`incentives.py`](../subnet/shared/src/suite_shared/incentives.py) (`update_scores`), [`ledger.py`](../subnet/shared/src/suite_shared/ledger.py) (`round_results`, `replay_scores`).
+
+## Weights
+
+```
+w_i = sum over projects of share_p * S_ip / sum_j S_jp
+```
+
+- `share_p` is the project's `emission_share` in [`product/projects.yaml`](../product/projects.yaml).
+- A project where every eligible miner scores 0 passes its share to the other projects in proportion to their shares.
+- Once at least `cap_min_miners` (8) miners hold weight, no miner holds more than `concentration_cap` (25%). The excess goes to the others in proportion to their weight.
+- The owner hotkey and banned coldkeys get no weight.
+- If a hotkey is deregistered, its scores move to another registered hotkey of the same coldkey, which keeps the higher score in each project. Otherwise they are dropped.
+
+Validators set weights after every finalized round, with `version_key` set to `WEIGHTS_VERSION`, which changes with every change to the scoring code. Code: [`incentives.py`](../subnet/shared/src/suite_shared/incentives.py) (`miner_weights`, `follow_coldkeys`), [`validator/weights.py`](../subnet/validator/src/suite_validator/weights.py).
+
+## The ledger
+
+The coordinator writes one signed, hash-chained record for each:
+
+| Kind | When | Holds |
+|---|---|---|
+| `submission` | A submission is rejected at intake, fails the screener, or is scored in a round | Submission id, project, hotkey, coldkey, status, error code, value, submission score, similarity, verified criteria and bugs, the hashes of every validator report |
+| `merge` | A winner merges | Project, submission id, commit, criteria and bugs it closed |
+| `round` | A round is finalized | Times, length, validators and stakes, main before and after, winners, merges, refused merges, the next round's length, `half_life_hours`, `winner_boost` |
+| `control` | The owner uses an emergency control | Action, target, reason |
+
+Each record's hash covers its sequence number, kind, round, body and the previous record's hash, and the coordinator's hotkey signs it. Validators check the whole chain, recompute each round's consensus from the signed reports, and use their own result wherever it differs. Code: [`ledger.py`](../subnet/shared/src/suite_shared/ledger.py), [`validator/loop.py`](../subnet/validator/src/suite_validator/loop.py).
+
+## Anti-gaming rules
+
+| Behaviour | What happens |
+|---|---|
+| Copying a revealed submission | Value falls in proportion to similarity above `reduce_from`, to 0 for an exact copy. Most copied work also claims criteria that merged, which are worth nothing. |
+| Claiming more than was built | Verified value under half the claimed value scores 0. |
+| Resubmitting the same work forever | Criteria close when any submission meeting them merges, so the resubmitted work loses its value. |
+| Spamming uploads | Every upload costs burned alpha, and the price rises 15% per upload. Junk submissions fail gates and score 0. |
+| Holding back a weak submission | Not possible: the chain reveals every commitment at the round's close. |
+| Reading others' work before the close | Not possible, including for the owner: commitments are timelocked. |
+| A coordinator that misreports | Validators verify every record against the chain and the signed reports. |
+
+## Simulator
+
+The simulator replays synthetic miners through the production code: the harness's value, similarity and inflation functions, consensus, ranking, ledger records, moving averages and weights. Only the harness's measurements are simulated: a criterion counts as verified when the work implements it.
+
+```sh
+cd subnet && uv run suite-simulator --rounds 240
+```
+
+Results over 240 one-hour rounds, two projects with equal shares, seed 1 ([`population.py`](../subnet/simulator/src/suite_simulator/population.py)):
+
+| Agent | Behaviour | Share of emission | Rounds won |
+|---|---|---|---|
+| duplicator | Honest-level work, submitted from 3 coldkeys in the same round | 23.5% | 36 |
+| pair | Two coldkeys sharing one miner's output in the same round | 15.8% | 36 |
+| frequent-winner | Twice the output at higher quality | 12.1% | 240 |
+| twin and honest-0 to honest-3 | Honest work | 8.0% to 8.4% each | 28 to 39 |
+| runner-up | Honest work at lower quality | 7.2% | 0 |
+| stale | Resubmits its first work every round | 0.3% | 0 |
+| copier, near-copier, spammer, inflater | Copy, copy with 25% changed, junk from 5 hotkeys, claim 4 criteria and build 1 | 0% | 0 |
+
+What the results show, checked by [`test_simulator_criteria.py`](../subnet/simulator/tests/test_simulator_criteria.py):
+
+- Copiers, spammers and claim inflaters together earn under 5%.
+- Near-copiers earn less than the miners they copy.
+- Stale resubmitters decay to 0 once their criteria merge.
+- A consistent runner-up keeps a score close to its submission scores.
+- The frequent winner earns more than any honest miner.
+
+Two Phase 3 criteria are not met by the current rules, and the tests record them as expected failures:
+
+- **Same-round duplicators across coldkeys earn more than an honest miner of equal skill.** Submissions in the same round are not compared, so each duplicate keeps a full submission score (0.145 per key against 0.148 for the honest twin), and the duplicator collects it on every key. Only one copy can win, so winning is no more likely, but the non-winning copies still score every round.
+- **A colluding pair sharing one output earns more than one honest miner.** This is the same effect with two coldkeys.
+
+Registration burn and upload fees are not modelled, so these shares are before costs.

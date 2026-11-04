@@ -1,0 +1,14 @@
+# Round clock, carry-over, upload fee and evaluation deadlines. Changes apply from the next round.
+# Validated against schemas/rounds.schema.json.
+round:
+  length_seconds: 3600         # R: how long each round collects submissions
+  max_length_seconds: 21600    # R doubles each round that evaluation runs late, up to this
+  reveal_grace_seconds: 120    # after a round closes, how long to wait for the chain to reveal every commitment
+  report_seconds: 3600         # after evaluation starts, how long validators have to post score reports
+carry_over:
+  rounds: 6                    # a valid submission that does not win stays eligible this many rounds
+uploads:
+  base_price_alpha: 0.1        # the lowest upload price
+  increase: 0.15               # each upload raises the price by 15%
+  half_life_minutes: 30        # without uploads, the price halves every 30 minutes, down to the base price
+  max_blob_kb: 1024

@@ -1,0 +1,230 @@
+"""A coordinator, two validators and scripted miners on SQLite, with the chain replaced by a fake.
+
+The chain fake records commitments and reveals straight into the indexer tables, so everything above
+the chain runs as in production: uploads, intake, screening, the API, validator evaluation, consensus,
+merges and weights.
+"""
+
+from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+
+from fastapi.testclient import TestClient
+from sqlalchemy import select
+
+from e2e.scenario import build_repo, change, write_evidence
+from suite_chain.chain import Neuron
+from suite_chain.coordinator_client import CoordinatorClient
+from suite_chain.keys import Keys, dev_keys
+from suite_coordinator.api import create_app
+from suite_coordinator.blobs import DirectoryBlobs
+from suite_coordinator.db import migrate, session_factory
+from suite_coordinator.models import Round
+from suite_coordinator.service import Coordinator
+from suite_coordinator.settings import Settings
+from suite_coordinator.uploads import accept_upload
+from suite_coordinator.worker import RoundWorker
+from suite_indexer.models import BurnRow, CommitmentRow, RegistrationRow, RevealRow
+from suite_miner.submit import seal_bundle
+from suite_shared.sealing import Bundle, encode_commitment
+from suite_validator.loop import Validator, ValidatorSettings
+
+
+@dataclass
+class FakeChain:
+    neurons_list: list[Neuron]
+    owner: str
+    reveals: dict[tuple[str, int], list[bytes]] = field(default_factory=dict)
+    weights: dict[str, dict[int, float]] = field(default_factory=dict)
+    block_number: int = 100
+
+    def neurons(self) -> list[Neuron]:
+        return self.neurons_list
+
+    def owner_hotkey(self) -> str:
+        return self.owner
+
+    def revealed(self, hotkey: str, block: int | None = None) -> list[tuple[bytes, int]]:
+        return [
+            (data, at)
+            for (who, at), fields in sorted(self.reveals.items())
+            if who == hotkey and (block is None or at <= block)
+            for data in fields
+        ]
+
+    def set_weights(self, keys: Keys, weights: dict[int, float], version_key: int) -> str:
+        self.weights[keys.hotkey_ss58] = dict(weights)
+        return "0-0"
+
+
+class Clock:
+    def __init__(self) -> None:
+        self.now = datetime(2026, 11, 4, 12, 0, 0, tzinfo=UTC)
+
+    def __call__(self) -> datetime:
+        return self.now
+
+    def advance(self, seconds: float) -> None:
+        self.now += timedelta(seconds=seconds)
+
+
+class Loop:
+    def __init__(self, tmp: Path, miners: list[str]) -> None:
+        self.tmp = tmp
+        self.bare, self.base = build_repo(tmp / "repo")
+        evidence = write_evidence(tmp / "evidence.json")
+        url = f"sqlite:///{tmp / 'coordinator.db'}"
+        migrate(url)
+        self.validator_keys = [dev_keys("//V1"), dev_keys("//V2")]
+        self.miner_keys = {name: dev_keys(f"//{name}") for name in miners}
+        owner = dev_keys("//Owner")
+        neurons = [Neuron(0, owner.hotkey_ss58, owner.coldkey_ss58, 10.0, True)]
+        neurons += [
+            Neuron(i + 1, k.hotkey_ss58, k.coldkey_ss58, 2000.0, True)
+            for i, k in enumerate(self.validator_keys)
+        ]
+        neurons += [
+            Neuron(i + 3, k.hotkey_ss58, k.coldkey_ss58, 5.0, True)
+            for i, k in enumerate(self.miner_keys.values())
+        ]
+        self.chain = FakeChain(neurons, owner.hotkey_ss58)
+        settings = Settings(
+            database_url=url,
+            chain_url="",
+            netuid=1,
+            repo=self.bare,
+            work=tmp / "coordinator-work",
+            cache=tmp / "cache",
+            blob_dir=tmp / "blobs",
+            evidence_script=evidence,
+            admin_token="secret",
+        )
+        self.coordinator = Coordinator(
+            settings=settings,
+            sessions=session_factory(url),
+            keys=dev_keys("//Coordinator"),
+            chain=self.chain,
+            blobs=DirectoryBlobs(tmp / "blobs"),
+        )
+        self.clock = Clock()
+        self.worker = RoundWorker(self.coordinator, self.clock)
+        self.http = TestClient(create_app(self.coordinator))
+        self.validators = []
+        for keys in self.validator_keys:
+            client = CoordinatorClient("http://testserver", keys)
+            client.http = self.http
+            name = keys.hotkey_ss58[:8]
+            self.validators.append(
+                Validator(
+                    keys,
+                    self.chain,
+                    client,
+                    ValidatorSettings(
+                        state=tmp / f"validator-{name}",
+                        cache=tmp / f"cache-{name}",
+                        repo_url=str(self.bare),
+                        evidence_script=evidence,
+                    ),
+                )
+            )
+        with self.coordinator.sessions.begin() as session:
+            for neuron in neurons:
+                session.add(
+                    RegistrationRow(
+                        block=1,
+                        event_index=neuron.uid,
+                        uid=neuron.uid,
+                        hotkey=neuron.hotkey,
+                        coldkey=neuron.coldkey,
+                    )
+                )
+            for i, keys in enumerate(self.miner_keys.values()):
+                session.add(
+                    BurnRow(
+                        block=2,
+                        event_index=i,
+                        coldkey=keys.coldkey_ss58,
+                        hotkey=keys.hotkey_ss58,
+                        amount_rao=10**12,
+                    )
+                )
+
+    def current_round(self) -> Round:
+        with self.coordinator.sessions() as session:
+            row = session.scalars(select(Round).where(Round.status == "open")).one()
+            session.expunge(row)
+            return row
+
+    def main(self) -> str:
+        return self.coordinator.main()
+
+    def submit(self, miner: str, bundles: list[Bundle]) -> None:
+        """Uploads every bundle and records one commitment, as `miner submit` does on a real chain."""
+        keys = self.miner_keys[miner]
+        row = self.current_round()
+        sealed = [seal_bundle(b) for b in bundles]
+        settings = self.coordinator.rounds().uploads
+        projects = set(self.coordinator.projects())
+        with self.coordinator.sessions.begin() as session:
+            for item in sealed:
+                accept_upload(
+                    session, self.coordinator.blobs, keys.hotkey_ss58, item.bundle.project,
+                    item.entry.bundle_sha256.hex(), row.number, item.blob, self.clock.now, settings, projects,
+                )  # fmt: skip
+            self.chain.block_number += 1
+            session.add(
+                CommitmentRow(
+                    block=self.chain.block_number,
+                    event_index=0,
+                    hotkey=keys.hotkey_ss58,
+                    reveal_round=row.close_drand_round,
+                    timestamp=self.clock.now,
+                )
+            )
+        self.pending = getattr(self, "pending", [])
+        self.pending.append(
+            (keys.hotkey_ss58, encode_commitment(row.number, [s.entry for s in sealed]))
+        )
+
+    def bundle(
+        self,
+        miner: str,
+        project: str,
+        directory: str,
+        criteria: list[str],
+        seed: str | None = None,
+        name: str | None = None,
+        base: str | None = None,
+    ) -> Bundle:
+        patch, manifest = change(
+            project, directory, criteria, seed or miner, base or self.main(), name=name
+        )
+        return Bundle(project, manifest, patch)
+
+    def close_round(self) -> int:
+        """Closes the open round, reveals its commitments and runs it through evaluation and merging."""
+        row = self.current_round()
+        self.clock.now = row.closes_at + timedelta(seconds=1)
+        self.chain.block_number += 5
+        reveal_block = self.chain.block_number
+        with self.coordinator.sessions.begin() as session:
+            for hotkey, fields in getattr(self, "pending", []):
+                self.chain.reveals[(hotkey, reveal_block)] = fields
+                for i, data in enumerate(fields):
+                    session.add(
+                        RevealRow(
+                            block=reveal_block,
+                            hotkey=hotkey,
+                            field_index=i,
+                            data=data,
+                            timestamp=self.clock.now,
+                        )
+                    )
+        self.pending = []
+        self.worker.tick()
+        for validator in self.validators:
+            validator.step()
+        self.worker.tick()
+        for validator in self.validators:
+            validator.step()
+        return row.number

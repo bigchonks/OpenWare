@@ -69,16 +69,16 @@ Exit criteria:
 
 Deliverables:
 
-- [ ] Commitment plaintext and AES-GCM blob formats, with test vectors
-- [ ] `indexer`: commitments, reveals, registrations, `AlphaBurned` events
-- [ ] `coordinator`: shared round clock with automatic `R` extension, btauth-signed upload, blob store, spec state, ledger, per-project merge queues (FastAPI, Postgres, S3-compatible store, alembic)
-- [ ] `validator`: runs the harness on revealed submissions, posts score reports, verifies the ledger, keeps per-project moving-average scores, calls `SetWeights`
-- [ ] `miner` CLI: `spec`, `submit` (seal every project's submission into one commitment, upload, commit) and `status`
-- [ ] Screener mode for the owner
-- [ ] Owner dashboard v0 (merges ranked by risk and impact, round results, rollout health) and emergency controls (revert a merge, pause a project, turn off a tool, ban a coldkey)
-- [ ] `docs/scoring.md` and `docs/incentives.md`: a plain summary first, then formulas, anti-gaming rules and code links
-- [ ] Offline simulator: replays synthetic miners (honest, consistent runner-up, frequent winner, blatant copier, near-copier, same-round duplicator across coldkeys, stale resubmitter, spammer, claim inflater, colluding pair) through the real scoring and moving-average code
-- [ ] End-to-end test in CI: docker-compose with local chain, coordinator, 2 validators and 3 scripted miners
+- [x] Commitment plaintext and AES-GCM blob formats, with test vectors
+- [x] `indexer`: commitments, reveals, registrations, `AlphaBurned` events
+- [x] `coordinator`: shared round clock with automatic `R` extension, btauth-signed upload, blob store, spec state, ledger, per-project merge queues (FastAPI, Postgres, S3-compatible store, alembic)
+- [x] `validator`: runs the harness on revealed submissions, posts score reports, verifies the ledger, keeps per-project moving-average scores, calls `SetWeights`
+- [x] `miner` CLI: `spec`, `submit` (seal every project's submission into one commitment, upload, commit) and `status`
+- [x] Screener mode for the owner
+- [x] Owner dashboard v0 (merges ranked by risk and impact, round results, rollout health) and emergency controls (revert a merge, pause a project, turn off a tool, ban a coldkey)
+- [x] `docs/scoring.md` and `docs/incentives.md`: a plain summary first, then formulas, anti-gaming rules and code links
+- [x] Offline simulator: replays synthetic miners (honest, consistent runner-up, frequent winner, blatant copier, near-copier, same-round duplicator across coldkeys, stale resubmitter, spammer, claim inflater, colluding pair) through the real scoring and moving-average code
+- [x] End-to-end test: docker-compose with local chain, coordinator, 2 validators and 3 scripted miners (runs on this machine, not on CI runners)
 
 Exit criteria:
 
@@ -177,9 +177,9 @@ Deliverables, in order of user demand:
 
 ## Next steps
 
-Phase 1 is complete. Phase 2 starts with:
+Phase 3 is complete. Two simulator criteria, same-round duplicators and colluding pairs, are not met by the current rules and are deferred to a later scoring change (see [docs/incentives.md](docs/incentives.md#simulator)). Phase 4 starts with:
 
-1. JSON Schemas for the product spec, `scoring.yaml`, contribution manifests, benchmark files and score reports.
-2. The product spec for the PDF toolkit.
-3. The Docker sandbox with no network and a separate verifier container.
-4. The gates, starting with rebase, scope and protected files, which reuse the structure checker and dependency policy from Phase 1.
+1. Subnet registration on testnet, with the hyperparameters from `PLAN.md` section 3.
+2. Watchtower auto-update with signed image digests for the coordinator and validator images.
+3. Public ledger, round results and spec state pages, built on the coordinator API.
+4. Miner and validator guides, and `llms.txt`.

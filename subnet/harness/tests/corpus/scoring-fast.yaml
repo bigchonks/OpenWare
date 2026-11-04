@@ -10,6 +10,8 @@ score:
   half_value: 20             # value that maps to a submission score of 0.5
   winner_boost: 0.5          # extra input for the merged winner of a project round
   half_life_hours: 24        # how fast miner scores follow new results
+  concentration_cap: 0.25    # most weight one miner can hold, once cap_min_miners hold score
+  cap_min_miners: 8
 similarity:
   window_hours: 24           # how far back submissions are compared
   min_score: 0.5             # only submissions scoring at least this are checked or compared against

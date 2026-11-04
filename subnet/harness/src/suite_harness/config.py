@@ -15,3 +15,11 @@ class HarnessConfig:
     run_agent: bool = True
     run_benchmarks: bool = True
     scoring_override: Path | None = None
+    evidence_script: Path | None = None
+    screen_only: bool = False
+
+    @property
+    def mode(self) -> str:
+        if self.screen_only:
+            return "screen"
+        return "scripted" if self.evidence_script else "full"

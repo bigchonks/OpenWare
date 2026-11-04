@@ -4,18 +4,23 @@ version = "0.1.0"
 description = "Incentive infrastructure for the browser software suite subnet"
 requires-python = ">=3.12,<3.13"
 license = "MIT"
-dependencies = ["suite-shared", "suite-harness", "suite-miner"]
+dependencies = ["suite-shared", "suite-harness", "suite-miner", "suite-chain", "suite-indexer", "suite-coordinator", "suite-validator", "suite-simulator"]
 
 [tool.uv]
 package = false
 
 [tool.uv.workspace]
-members = ["shared", "harness", "miner"]
+members = ["shared", "harness", "miner", "chain", "indexer", "coordinator", "validator", "simulator"]
 
 [tool.uv.sources]
 suite-shared = { workspace = true }
 suite-harness = { workspace = true }
 suite-miner = { workspace = true }
+suite-chain = { workspace = true }
+suite-indexer = { workspace = true }
+suite-coordinator = { workspace = true }
+suite-validator = { workspace = true }
+suite-simulator = { workspace = true }
 
 [tool.ruff]
 line-length = 100
@@ -26,21 +31,31 @@ select = ["E", "F", "W", "I", "N", "UP", "B", "A", "C4", "SIM", "RET", "PTH", "P
 ignore = ["PLR2004", "S603", "S607", "S101", "PLR0913", "PLR0917", "S108", "E501"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["suite_shared", "suite_harness", "suite_miner"]
+known-first-party = ["suite_shared", "suite_harness", "suite_miner", "suite_chain", "suite_indexer", "suite_coordinator", "suite_validator", "suite_simulator"]
 
 [tool.ruff.lint.per-file-ignores]
 "**/tests/**" = ["PLR2004", "S"]
+"coordinator/src/suite_coordinator/api.py" = ["PLR0915"]
+"**/migrations/**" = ["N999", "E501", "I001"]
+"simulator/**" = ["S311"]
 
 [tool.mypy]
 strict = true
 python_version = "3.12"
-mypy_path = ["shared/src", "harness/src", "miner/src"]
-packages = ["suite_shared", "suite_harness", "suite_miner"]
+mypy_path = ["shared/src", "harness/src", "miner/src", "chain/src", "indexer/src", "coordinator/src", "validator/src", "simulator/src"]
+packages = ["suite_shared", "suite_harness", "suite_miner", "suite_chain", "suite_indexer", "suite_coordinator", "suite_validator", "suite_simulator"]
 
 [tool.pytest.ini_options]
-testpaths = ["shared/tests", "harness/tests", "miner/tests"]
-markers = ["docker: needs Docker and the harness image", "model: needs a live model endpoint"]
-addopts = "-m 'not docker and not model'"
+testpaths = ["shared/tests", "harness/tests", "miner/tests", "chain/tests", "indexer/tests", "coordinator/tests", "validator/tests", "simulator/tests", "e2e"]
+markers = [
+    "docker: needs Docker and the harness image",
+    "model: needs a live model endpoint",
+    "chain: needs Docker to run a local subtensor chain",
+    "e2e: the full round loop on a local chain",
+    "loop: the coordinator round loop with the scripted harness; runs locally, not on CI runners",
+]
+pythonpath = ["."]
+addopts = "-m 'not docker and not model and not chain and not e2e'"
 
 [dependency-groups]
 dev = [
@@ -50,3 +65,8 @@ dev = [
     "types-jsonschema==4.26.0.20261006",
     "types-pyyaml==6.0.12.20261103",
 ]
+
+[[tool.mypy.overrides]]
+# The SDK's blocking client is untyped; suite_chain is the only module that calls it.
+module = ["suite_chain.*"]
+disallow_untyped_calls = false

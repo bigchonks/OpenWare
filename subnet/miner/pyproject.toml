@@ -4,6 +4,8 @@ version = "0.1.0"
 requires-python = ">=3.12,<3.13"
 license = "MIT"
 dependencies = [
+    "httpx>=0.28.1",
+    "suite-chain",
     "suite-harness",
     "suite-shared",
 ]
@@ -21,3 +23,4 @@ module-name = "suite_miner"
 [tool.uv.sources]
 suite-shared = { workspace = true }
 suite-harness = { workspace = true }
+suite-chain = { workspace = true }

@@ -20,6 +20,8 @@ class ScoreSettings:
     half_value: float
     winner_boost: float
     half_life_hours: float
+    concentration_cap: float
+    cap_min_miners: int
 
 
 @dataclass(frozen=True, slots=True)

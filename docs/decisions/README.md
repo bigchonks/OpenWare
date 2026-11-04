@@ -28,3 +28,6 @@ Each record states the context, the decision and its consequences. The table in 
 | [D22](0022-model-interface.md) | Model interface |
 | [D23](0023-ratchet-metrics.md) | Ratchet metrics |
 | [D24](0024-shared-fixtures.md) | Shared fixtures |
+| [D25](0025-commitment-format.md) | Commitment format |
+| [D26](0026-coordinator-storage.md) | Coordinator storage |
+| [D27](0027-loop-tests.md) | Loop tests with scripted evidence |

@@ -7,14 +7,15 @@ A Bittensor subnet where miners build a suite of browser tools and the owner run
 | Path | Contents | Changed by |
 |---|---|---|
 | `apps/shell/` | The shell: routing, tool hosting, the bridge, dialogs, toasts | Owner |
+| `apps/dashboard/` | Owner dashboard: merges ranked by risk and impact, round results, emergency controls ([guide](apps/dashboard/README.md)) | Owner |
 | `packages/tool-sdk/` | Bridge client, theme tokens and test double for tools ([guide](packages/tool-sdk/README.md)) | Owner |
 | `packages/tool-build/` | Vite configuration, WebAssembly build, bundle budgets, tool response headers | Owner |
 | `packages/structure/` | Manifest validation, structure checker and `suite new` scaffolding | Owner |
 | `packages/e2e/` | Playwright helpers for tool browser tests | Owner |
 | `tools/<tool-id>/` | One directory per tool, with a fixed layout ([docs/structure.md](docs/structure.md)) | Miners |
 | `tools/example/` | Template tool that uses every bridge capability. Not a product. | Owner |
-| `product/` | `projects.yaml` (projects, capabilities, packages, budgets), `spec/` (ranked features and criteria), `scoring.yaml` (scoring settings and limits), `rubric.md` (quality review rubric), `fixtures/` (shared input files) | Owner |
-| `subnet/` | The evaluation harness and `miner check`, Python ([guide](docs/harness.md)). MIT licence. | Owner |
+| `product/` | `projects.yaml` (projects, capabilities, packages, budgets), `spec/` (ranked features and criteria), `scoring.yaml` (scoring settings and limits), `rounds.yaml` (round clock, carry-over, upload price), `rubric.md` (quality review rubric), `fixtures/` (shared input files) | Owner |
+| `subnet/` | Incentive infrastructure, Python: the harness ([guide](docs/harness.md)), coordinator, indexer, validator, miner CLI and simulator ([guide](docs/subnet.md)). MIT licence. | Owner |
 | `schemas/` | JSON Schemas for every owner and harness file format | Owner |
 | `tests/security/` | Sandbox and bridge security tests, with a hostile test tool | Owner |
 | `tests/harness/` | Playwright config, accessibility scan and server script the harness runs in its sandbox | Owner |
@@ -27,7 +28,7 @@ A Bittensor subnet where miners build a suite of browser tools and the owner run
 - Node.js LTS (24 or newer) with pnpm. The exact pnpm version is in `package.json` under `packageManager`.
 - Rust stable. `rust-toolchain.toml` adds the `wasm32-unknown-unknown` target, rustfmt and Clippy.
 - The wasm-bindgen CLI at the version in `Cargo.lock`: run `scripts/install-wasm-bindgen.sh`.
-- For the harness: Docker and uv. See [docs/harness.md](docs/harness.md).
+- For the harness and subnet services: Docker with Compose, and uv. See [docs/harness.md](docs/harness.md) and [docs/subnet.md](docs/subnet.md).
 
 ## Set up
 
@@ -71,7 +72,10 @@ To rebuild a tool on every change, run `pnpm --filter @tools/<tool-id> exec vite
 | `cargo deny check` | Rust licences, advisories, bans and sources. |
 | `scripts/offline-build.sh` | Builds a clean copy with the network disabled. |
 | `cd subnet && uv run miner check --manifest manifest.yaml` | Runs the whole evaluation harness on your working tree. See [docs/harness.md](docs/harness.md). |
-| `cd subnet && uv run pytest` | Harness unit tests. `-m docker` adds sandbox and corpus tests. |
+| `cd subnet && uv run pytest` | Subnet unit and loop tests. `-m docker` adds sandbox and corpus tests. |
+| `cd subnet && uv run pytest -m e2e e2e` | The 20-round end-to-end test on a local chain in Docker. See [docs/subnet.md](docs/subnet.md). |
+| `cd subnet && uv run suite-simulator` | Replays synthetic miners through the scoring code. See [docs/incentives.md](docs/incentives.md). |
+| `cd subnet && uv run miner submit --manifest manifest.yaml` | Seals, uploads and commits a submission. `miner spec` and `miner status` show the spec and your results. |
 
 ## Dependencies
 

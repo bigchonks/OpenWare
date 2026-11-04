@@ -1,3 +1,4 @@
+import fcntl
 import json
 from dataclasses import dataclass
 from pathlib import Path
@@ -39,10 +40,17 @@ class BaseWorkspace:
 
 
 def ensure_clone(source: Path, commit: str, cache: Path) -> BaseWorkspace:
+    """Main at `commit`, cloned once. Safe when several threads or processes share the cache."""
     workspace = BaseWorkspace(commit, cache / "bases" / commit / "repo")
-    if not (workspace.directory / "cloned").is_file():
-        clone(source, workspace.repo, commit)
-        (workspace.directory / "cloned").write_text(commit)
+    marker = workspace.directory / "cloned"
+    if marker.is_file():
+        return workspace
+    workspace.directory.mkdir(parents=True, exist_ok=True)
+    with (workspace.directory / "clone.lock").open("w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if not marker.is_file():
+            clone(source, workspace.repo, commit)
+            marker.write_text(commit)
     return workspace
 
 
@@ -50,6 +58,14 @@ def ensure_built(workspace: BaseWorkspace, image: str, limits: Limits) -> BaseWo
     marker = workspace.directory / "ready.json"
     if marker.is_file() and json.loads(marker.read_text()).get("image") == image:
         return workspace
+    with (workspace.directory / "build.lock").open("w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if marker.is_file() and json.loads(marker.read_text()).get("image") == image:
+            return workspace
+        return _build(workspace, image, limits, marker)
+
+
+def _build(workspace: BaseWorkspace, image: str, limits: Limits, marker: Path) -> BaseWorkspace:
     give_to_sandbox(workspace.repo)
     mounts = [Mount(workspace.repo, "/w/repo", read_only=False)]
     container = Container(image, limits, mounts=mounts, read_only=False)

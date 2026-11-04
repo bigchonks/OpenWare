@@ -55,7 +55,9 @@ One public monorepo holds the product, the platform and the incentive infrastruc
 product/spec/          owner-ranked features and acceptance criteria, one file per project
 product/projects.yaml  projects, their paths, capabilities, packages and budgets
 product/scoring.yaml   owner-tunable scoring settings: value rates, miner score, similarity
+product/rounds.yaml    round length, carry-over, upload price and evaluation deadlines
 apps/shell/            owner-maintained: routing, auth UI, file browser, billing UI
+apps/dashboard/        owner dashboard: merges ranked by risk and impact, round results, emergency controls
 packages/tool-sdk/     owner-built: bridge client, theme tokens and test double
 packages/structure/    owner-built: structure checker and scaffolding commands
 services/              accounts, storage, billing, render workers (owner-maintained)
@@ -66,7 +68,10 @@ subnet/                incentive infrastructure, Python 3.12, uv workspace
   miner/               CLI: read spec state, run local checks, seal, commit, upload
   harness/             gates and benchmark runner (Docker, Hyperfine, Playwright)
   indexer/             chain watcher for commitments, reveals and registrations
-  shared/              spec, manifest and ledger schemas, btauth signing helpers
+  shared/              spec, manifest, sealing and ledger formats, consensus and miner score code
+  chain/               chain calls, signing keys, btauth requests, local chain setup
+  simulator/           synthetic miners replayed through the real scoring code
+  e2e/                 docker-compose stack and the 20-round end-to-end test
 docs/                  miner guide, validator guide, incentive mechanism, spec format, decisions
 pnpm-workspace.yaml    owner-pinned catalog of every npm package and version
 Cargo.toml             owner-pinned workspace dependencies for every Rust crate
@@ -196,7 +201,7 @@ A criterion is open until a merged contribution meets it. Until then, every vali
 
 ### Rounds
 
-- A round is a submission window of length `R`, set by the owner, closing at a drand round. `R` is arbitrary: 10 minutes or several hours both work. It only controls how often winners merge.
+- A round is a submission window of length `R`, set by the owner in `product/rounds.yaml`, closing at a drand round. `R` is arbitrary: 10 minutes or several hours both work. It only controls how often winners merge.
 - All projects share one round clock. Each `set_commitment` call replaces the hotkey's whole record, so a sealed submission for one project would be lost if the miner committed for another project before it revealed. With one shared close, a single commitment per round covers every project a miner submits to.
 - Miners work continuously and submit whenever ready. A submission joins the round that is open when it is committed. Each hotkey can submit once per project per round.
 - The base commit can be any of the last 50 commits on `main`. Validators rebase each submission onto current `main` before evaluating it.
@@ -237,7 +242,7 @@ claims:
 - Nobody can read a submission before its round closes, including the owner.
 - A miner cannot hold back a weak submission, because the chain reveals it on its own.
 - The signed upload covers `bundle_sha256`. This closes a gap in the Ridges upload flow, where the signed hash was never compared with the uploaded bytes.
-- Each entry is about 100 bytes, so one 1,024-byte field covers submissions to about 8 projects. The budget of 3,100 bytes per tempo (72 minutes) allows several commitments per tempo. With very short rounds and many projects, `R` has a floor set by this budget; raising `MaxSpace` needs root.
+- Each entry is about 100 bytes. Timelock encryption adds 244 bytes, so one 1,024-byte field covers submissions to about 7 projects, and a commitment uses up to 3 fields. The formats are in [docs/formats.md](docs/formats.md). The budget of 3,100 bytes per tempo (72 minutes) allows several commitments per tempo. With very short rounds and many projects, `R` has a floor set by this budget; raising `MaxSpace` needs root.
 - Each new commitment overwrites the previous record, so the indexer reads history from block events, not storage.
 - The chain decrypts at most 32 commitments per block. With 256 UIDs, a full round of reveals clears within about 8 blocks (96 seconds), which adds to the round's evaluation time.
 
@@ -698,3 +703,6 @@ Every decision so far, with its outcome. Full records live in [docs/decisions](d
 | D22 | Model interface | A provider-neutral chat-completions client configured by environment variables; no seed; agreement from majorities and medians |
 | D23 | Ratchet metrics | Only duplication, import cycles and baseline entries gate by default; the other metrics feed quality |
 | D24 | Shared fixtures | Owner-maintained input files in `product/fixtures/<project>/`, used by miner tests, the browser agent and benchmarks |
+| D25 | Commitment format | A compact binary plaintext per timelocked field: round number, then each project's blob digest, bundle digest and AES key; AES-256-GCM blobs over a canonical JSON bundle |
+| D26 | Coordinator storage | One Postgres database for the coordinator and indexer, blobs in an S3-compatible bucket, main in a bare git repository only the coordinator pushes to |
+| D27 | Loop tests | A scripted harness mode reads test outcomes and agent verdicts from a file, so the round loop is tested in seconds; reports record their mode |
