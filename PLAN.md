@@ -81,7 +81,7 @@ structure.yaml         every allowed file role, naming rule, import rule and siz
 
 Merged miner code and the code that scores miners share one repository, so two independent checks keep them apart: the scope gate only accepts changes under `tools/<project>/**`, and the merge step refuses any merge that touches a file outside `tools/**`.
 
-The layout and its enforcement are described in [section 11](#11-code-structure). The stack is strict TypeScript with Solid for UI, Rust compiled to WebAssembly for heavy processing in the browser, and Rust for server services (Phase 7), with front ends built by Vite. TypeScript uses Biome for lint and format and Vitest for unit tests; Rust uses rustfmt, Clippy and `cargo test`; browser tests use Playwright with axe-core.
+The layout and its enforcement are described in [section 11](#11-code-structure). The stack is strict TypeScript with Solid for UI, Rust compiled to WebAssembly for heavy processing in the browser, and Rust for server services (Phase 8), with front ends built by Vite. TypeScript uses Biome for lint and format and Vitest for unit tests; Rust uses rustfmt, Clippy and `cargo test`; browser tests use Playwright with axe-core.
 
 ## 3. Chain configuration
 
@@ -119,7 +119,7 @@ projects:
     bundle_budget_kb: 400
 ```
 
-The owner sets emission shares from roadmap priority and, from Phase 6, usage and revenue. Shares sum to 1.
+The owner sets emission shares from roadmap priority and, from Phase 10, usage and revenue. Shares sum to 1.
 
 ### Spec format
 
@@ -277,7 +277,7 @@ reveal ─► screener (owner) ─► validators (every permit holder) ─► sc
 
 **Sandbox:** follow the Ridges model. Tests run in a separate verifier container, never next to the submitted code, and egress is denied by default. Only the pinned model endpoint is reachable, through a proxy with a per-round budget.
 
-**Validator hardware (initial):** 16 vCPU, 64 GB RAM, 1 TB NVMe, no GPU, plus an API budget for the pinned agent model. A GPU requirement arrives with media tools in Phase 7 and is announced to validators before it applies.
+**Validator hardware (initial):** 16 vCPU, 64 GB RAM, 1 TB NVMe, no GPU, plus an API budget for the pinned agent model. A GPU requirement arrives when media projects open to miners in Phase 11 and is announced to validators before it applies.
 
 **Auto-update:** validators run a watchtower that pulls only image digests signed by the owner (the lium-io pattern). Bumping `weights_version` forces the update.
 
@@ -362,7 +362,7 @@ The constants in this section are starting values, to be tuned during the privat
 2. It runs the full test suite, all benchmarks and the security scan on the merged result. If any fail, the project's next-highest submission is tried.
 3. The merge step checks again that every changed file is under `tools/**`, independently of the scope gate. If that and every other gate pass, the winner merges automatically. No step waits for a person.
 4. On merge, the spec state marks the met criteria and closed bugs as done, and the winner's ledger entry is flagged `merged`. The winner boost goes to the submission that actually merges, so a winner that fails the merge checks gets none.
-5. Releases ship as a train every 6 hours: all merges since the last release go out behind feature flags to 5% of users, then 25%, then 100% over 48 hours, with automatic rollback on error-rate alerts.
+5. Every merge deploys to staging straight away: the changed tool is built from source in the offline sandbox image, published to content-addressed storage, and the staging release manifest points to the new build. Production is promoted from staging on an owner-set schedule, such as once a day, by copying the staging manifest. Rollback restores an earlier manifest, automatically on error-rate alerts.
 
 ### Owner oversight (never blocking)
 
@@ -422,7 +422,7 @@ Once at least 8 miners hold score, a single miner's weight is capped at 25%, and
 |---|---|
 | `files.open`, `files.save` | User-selected files only, delivered as `ArrayBuffer` or streams |
 | `storage.scratch` | Per-tool files with a quota, stored by the shell (sandboxed frames have no storage of their own) |
-| `render.submit` | Queue a server render job (Phase 7), billed against the allowance |
+| `render.submit` | Queue a server render job (Phase 8), billed against the allowance |
 | `ui.theme`, `ui.toast`, `ui.dialog` | Consistent shell UI |
 | `telemetry.event` | Allowlisted usage events for product analytics and project emission shares |
 | `user.current` | The signed-in user's id, display name and plan; never tokens or credentials |
@@ -435,8 +435,8 @@ A tool declares the capabilities it needs in `tool.yaml`. The shell refuses call
 
 ### Platform services for heavy work
 
-- Server render workers (Phase 7) run heavy jobs that a browser cannot, such as full-quality video export, billed against the user's render allowance through `render.submit`.
-- A desktop wrapper (Phase 8) can package the same web build for users who want an installed app.
+- Server render workers (Phase 8) run heavy jobs that a browser cannot, such as full-quality video export, billed against the user's render allowance through `render.submit`.
+- A desktop wrapper (Phase 11) can package the same web build for users who want an installed app.
 
 How each tool is built inside these rules is up to its miners. The platform judges the result through tests, the browser agent and benchmarks (section 7).
 
@@ -444,9 +444,9 @@ How each tool is built inside these rules is up to its miners. The platform judg
 
 | Service | Recommendation |
 |---|---|
-| Hosting | Static shell and tools on a CDN; API on a platform that scales to zero and bills per request |
-| Database | Postgres |
-| File storage | S3-compatible with no egress fees (for example Cloudflare R2) |
+| Hosting | Cloudflare: the shell as a static site, tool builds in R2 served by one tool-origin Worker, APIs as Workers ([D28](docs/decisions/0028-hosting-and-releases.md)) |
+| Database | Postgres on a serverless provider that scales to zero |
+| File storage | Cloudflare R2: no egress fees |
 | Accounts | Email and passkeys; no account needed for the free utilities |
 | Payments | A merchant of record (for example Paddle) to handle UK VAT and EU OSS |
 | Analytics | Privacy-respecting, cookie-free |
@@ -485,7 +485,7 @@ tools/<tool-id>/
     benches/                  Criterion benchmarks
   tests/e2e/<feature>/        browser tests for each feature
   bench/
-  service/                    optional Rust server service in a container (Phase 7 onward)
+  service/                    optional Rust server service in a container (Phase 8 onward)
 ```
 
 Unit tests sit next to the file they test (`merge-pages.ts` and `merge-pages.test.ts`). Rust unit tests sit in the module they test.
@@ -606,12 +606,12 @@ This policy works best with three habits:
 | Threat | Control |
 |---|---|
 | Malicious tool code steals user data | Cross-origin sandboxed iframe, network limited to the tool's own static origin, the shell's `frame-src` blocks a tool from navigating its frame to another origin, bridge capabilities, user-selected files only |
-| Malicious server service (Phase 7) | Services written in Rust with `unsafe` banned, gVisor or Firecracker containers, no egress, no secrets, per-job scratch storage, signed job inputs |
+| Malicious server service (Phase 8) | Services written in Rust with `unsafe` banned, gVisor or Firecracker containers, no egress, no secrets, per-job scratch storage, signed job inputs |
 | Supply-chain attack through a dependency | Owner-pinned approved set, frozen lockfile, local mirror, install scripts blocked, `pnpm audit` alerts |
 | Code hidden behind obfuscation | Gate rejects minified or encoded sources, large binary blobs and `eval`-like constructs |
 | Copying between miners | Timelocked commits, so nobody can read a submission before its round closes |
 | Copying revealed submissions | Value falls in proportion to similarity with recent high-scoring work, to 0 for an exact copy |
-| Malicious merge reaches users | Automated gates, iframe sandbox, staged rollout with automatic rollback, continuous audit, emergency controls |
+| Malicious merge reaches users | Automated gates, iframe sandbox, staging before production, automatic rollback, continuous audit, emergency controls |
 | Fooling the browser agent | 3 runs per criterion, traces stored in the ledger, miner tests must also pass, unusual traces flagged on the dashboard |
 | Validator collusion | Yuma clipping; the ledger publishes every report so outliers can be seen |
 | Coordinator misbehaviour | Validators verify every ledger entry against the chain and their own reports |
@@ -628,7 +628,7 @@ Costs stay as low as possible and scale with user demand:
 - **Tools** are static files on a CDN. Work runs in the user's browser, so serving a user costs almost nothing.
 - **API and services** run on a platform that scales to zero and bills per request, so quiet periods cost nothing.
 - **Storage** is billed per gigabyte stored, with no egress fees.
-- **Render workers** (Phase 7) start per job and stop when done, billed against the user's render allowance. None sit idle.
+- **Render workers** (Phase 8) start per job and stop when done, billed against the user's render allowance. None sit idle.
 - **Subnet infrastructure** (coordinator, screener) scales with submissions, not with users.
 
 ### Buybacks
@@ -660,16 +660,16 @@ The difference here is an owned product, spec-driven competition on one codebase
 | Risk | Impact | Mitigation |
 |---|---|---|
 | Spec runs dry or is vague | Miners idle or build the wrong thing | Paid proposals, a spec review whenever open criteria run low, testable Given, When, Then criteria |
-| Contributions pass checks but are poor | Low-quality product | Quality factor, browser agent plus tests, staged rollouts; later fixes are paid work |
-| No human in the merge path | A harmful change ships | Gates, sandboxed tools, staged rollout and automatic rollback, continuous audit, emergency controls |
+| Contributions pass checks but are poor | Low-quality product | Quality factor, browser agent plus tests, staging before production; later fixes are paid work |
+| No human in the merge path | A harmful change ships | Gates, sandboxed tools, staging before production, automatic rollback, continuous audit, emergency controls |
 | LLM review or agent is not reproducible | Validators disagree | Pinned model and prompt; majority of 3 runs; stake-weighted median across validators |
 | Validator compute and model cost | Few validators | Every valid submission must be scored: upload fee, one submission per hotkey per project per round, screener, per-criterion time limits |
 | Paying for code that never ships | Emission spent without product gain | Winner boost, criteria close on merge so stale work loses value, fixed project budgets |
 | Low early emission | Weak miner interest | Publish value per TAO so miners can price their effort; keep many small, high-ranked criteria open |
 | Rounds too short for evaluation | Rounds overrun | Pipelined rounds; `R` extends automatically when evaluation runs late |
 | Seen as centralised | Staker distrust | Public ledger, validators verify independently, timelock prevents owner peeking |
-| Render costs (Phase 7) | Margin erosion | Render allowances, workers that start per job, GPU job pricing set above cost |
-| Browser limits | Heavy media is hard | Hybrid rendering; desktop wrapper (Phase 8) |
+| Render costs (Phase 8) | Margin erosion | Render allowances, workers that start per job, GPU job pricing set above cost |
+| Browser limits | Heavy media is hard | Hybrid rendering; desktop wrapper (Phase 11) |
 | Platform becomes a bottleneck | Miners wait on the owner for interfaces or packages | Small, stable interfaces designed up front; generous approved package set; requests filed as proposals and ranked on the dashboard |
 | Architecture drift | Code scattered across random files | `structure.yaml` gates, reimplementation check, ratchet, paid maintenance ([section 11](#11-code-structure)) |
 
@@ -706,3 +706,4 @@ Every decision so far, with its outcome. Full records live in [docs/decisions](d
 | D25 | Commitment format | A compact binary plaintext per timelocked field: round number, then each project's blob digest, bundle digest and AES key; AES-256-GCM blobs over a canonical JSON bundle |
 | D26 | Coordinator storage | One Postgres database for the coordinator and indexer, blobs in an S3-compatible bucket, main in a bare git repository only the coordinator pushes to |
 | D27 | Loop tests | A scripted harness mode reads test outcomes and agent verdicts from a file, so the round loop is tested in seconds; reports record their mode |
+| D28 | Hosting and releases | Cloudflare: tool builds in R2 under content hashes, one Worker serving every tool origin, a release manifest per environment that the shell reads at runtime; promotion and rollback swap manifests |
