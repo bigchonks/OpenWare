@@ -1,0 +1,28 @@
+{
+	"name": "@tools/pdf-toolkit",
+	"version": "0.0.0",
+	"private": true,
+	"type": "module",
+	"license": "AGPL-3.0-only",
+	"scripts": {
+		"build:wasm": "suite-tool wasm",
+		"build": "vite build",
+		"typecheck": "tsc",
+		"test": "vitest run --passWithNoTests"
+	},
+	"dependencies": {
+		"@suite/tool-sdk": "catalog:",
+		"fflate": "catalog:",
+		"pdf-lib": "catalog:",
+		"solid-js": "catalog:"
+	},
+	"devDependencies": {
+		"@solidjs/testing-library": "catalog:",
+		"@suite/e2e": "catalog:",
+		"@suite/tool-build": "catalog:",
+		"jsdom": "catalog:",
+		"typescript": "catalog:",
+		"vite": "catalog:",
+		"vitest": "catalog:"
+	}
+}

@@ -11,5 +11,13 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 wasm-bindgen = { workspace = true }
 
+[dev-dependencies]
+criterion = { workspace = true }
+
+[[bench]]
+name = "adler32"
+path = "../../bench/adler32.rs"
+harness = false
+
 [lints]
 workspace = true

@@ -31,8 +31,13 @@ tools/<tool-id>/
     src/<module>.rs
     benches/
   tests/e2e/<feature>/        browser tests
-  bench/                      benchmark files
+  bench/                      benchmarks, written by the owner
+    <name>.yaml               benchmark definition
+    <name>.spec.ts            Playwright timing flow
+    <name>.rs                 Criterion benchmark source
 ```
+
+Submissions never change `bench/`.
 
 A unit test sits next to the file it tests: `merge-pages.ts` and `merge-pages.test.ts`.
 
@@ -139,8 +144,9 @@ Each role may import only these:
 | `state.ts` | logic, shared, `@suite/tool-sdk`, `solid-js`, allowed packages |
 | `logic/*.ts` | logic, shared, crates, allowed packages |
 | `shared/*.ts` | shared, allowed packages |
-| `*.test.ts(x)` | components, logic, state, shared, `@suite/tool-sdk`, `@suite/tool-sdk/testing`, `solid-js`, `@solidjs/testing-library`, `vitest` |
+| `*.test.ts(x)` | components, logic, state, shared, `@suite/tool-sdk`, `@suite/tool-sdk/testing`, `solid-js`, `@solidjs/testing-library`, `vitest`, allowed packages |
 | `tests/e2e/**` | `@playwright/test`, `@suite/e2e` |
+| `bench/*.spec.ts` | `@playwright/test`, `@suite/e2e` |
 | `vite.config.ts` | `@suite/tool-build` |
 
 "Allowed packages" are the project's `allowed_packages` in `product/projects.yaml`. A package name also covers its subpaths, so `solid-js` covers `solid-js/web`. An `import type` of a platform package or an allowed package works in any file.
@@ -186,6 +192,19 @@ import { connect } from "@suite/tool-sdk";
 ### Shared code is shared `[shared-min-features]`
 
 Every file in `shared/` must be imported by at least two features. Tests do not count. If only one feature uses it, move it into that feature's `logic/`, together with its test.
+
+### No reimplementation `[reimplementation]`
+
+A function may not repeat another function of the same tool. The checker compares the body of every function with at least 40 tokens, after it replaces names and literals with placeholders. Two bodies match when they are equal, or when 90% of their five-token sequences are the same. Tests are not compared, and tools are never compared with each other.
+
+The error names the function that already exists. Shared files count as existing first, then files in path order.
+
+```
+tools/pdf-toolkit/src/features/split/logic/total-bytes.ts:3  [reimplementation]
+  `totalBytes` repeats `sumSizes` in tools/pdf-toolkit/src/features/merge/logic/sum-sizes.ts:3. Import `sumSizes` instead; if two features need it, keep it in src/shared/.
+```
+
+Here both features need the function, so move `sumSizes` to `src/shared/sum-sizes.ts`, import it in both features and delete `totalBytes`.
 
 ### Tests and styles sit next to their file `[requires-sibling]`
 
@@ -238,20 +257,91 @@ pub fn low_byte(value: u32) -> u8 {
 
 ### No unused code
 
-knip reports unused files, exports and dependencies. Delete what nothing uses, or remove its `export`.
+knip reports unused files and exports, and imports of packages that `package.json` does not list. Delete what nothing uses, or remove its `export`. Tool `package.json` files belong to the owner and list every allowed package up front, so a listed package that is not used is fine.
+
+## Security rules
+
+`pnpm structure check:security` scans every TypeScript file and every `index.html` under `tools/`. It parses the files and never runs them. Like the rules above, every finding is a hard gate. A local variable or property that only shares a name, such as a parameter called `fetch` or `options.window`, is fine.
+
+### No code from strings `[security:eval]` `[security:function-constructor]` `[security:string-timer]` `[security:dynamic-import]`
+
+`eval`, the `Function` constructor, calls to `.constructor(...)`, string arguments to `setTimeout` and `setInterval`, and `import()` are not allowed.
+
+```ts
+// Bad
+setTimeout("refresh()", 100);
+const { parsePdf } = await import("./parse-pdf.ts");
+
+// Good
+setTimeout(() => refresh(), 100);
+import { parsePdf } from "./parse-pdf.ts";
+```
+
+### No network outside the bridge `[security:network]`
+
+Tools have no network access. `fetch`, `XMLHttpRequest`, `WebSocket`, `EventSource`, `navigator.sendBeacon`, `importScripts`, `RTCPeerConnection` and `WebTransport` are not allowed, also through `window.`, `globalThis.` or `self.`. Load and save data through the bridge: `suite.files.open`, `suite.files.save`, `suite.scratch` and `suite.cloud`.
+
+### No HTML or script injection `[security:html-injection]` `[security:script-element]`
+
+Do not assign `innerHTML`, `outerHTML` or `srcdoc`, in code or as a JSX attribute. Do not call `insertAdjacentHTML`, `document.write` or `createElement("script")`. Render with Solid JSX, or set `textContent` for plain text. `createElement` takes a literal tag name.
+
+### No hidden global access `[security:global-access]`
+
+Computed access such as `window[name]`, `globalThis[...]` or `self[...]`, `Reflect.get` on these objects, and using `window`, `globalThis` or `self` as a value can reach any global. Use fixed property names, like `window.innerWidth`.
+
+### Workers from the tool's own files `[security:worker]`
+
+Create a worker only from a relative path in the tool:
+
+```ts
+const worker = new Worker(new URL("./render-worker.ts", import.meta.url), { type: "module" });
+```
+
+### Readable source `[security:long-line]` `[security:encoded-string]` `[security:escapes]` `[security:decode]`
+
+Source must stay readable. These are not allowed: lines over 400 characters, string or template literals over 256 characters that look like base64 or hex, more than 20 `\x` or `\u` escapes in one file, `String.fromCharCode`, `String.fromCodePoint` and `atob`. To decode bytes, use `new TextDecoder().decode(bytes)`.
+
+### index.html `[security:inline-script]` `[security:external-source]` `[security:event-attribute]` `[security:javascript-url]`
+
+A tool's `index.html` loads its code with `<script type="module" src="/src/main.tsx"></script>`. Inline `<script>` code, `src` or `href` values that point to another origin (`http:`, `https:`, `//`), `on*` event attributes and `javascript:` URLs are not allowed.
+
+## Ratchet
+
+The harness compares architecture metrics of a submission with `main`. A submission that makes any metric worse fails. `pnpm structure metrics --json` prints them per tool:
+
+| Metric | Meaning |
+|---|---|
+| `duplicated_lines` | Lines that jscpd finds duplicated in `src/` and `crates/*/src/`, tests excluded |
+| `largest_file_lines` | Lines of the largest source file, tests excluded |
+| `deepest_import_chain` | Imports in the longest chain of relative imports between the tool's files, ignoring the back edges of cycles |
+| `import_cycles` | Groups of files that import each other, and files that import themselves |
+| `shared_exports` | Runtime exports in `src/shared/*.ts` |
+| `average_complexity` | Mean cyclomatic complexity per function in TypeScript source, rounded to two decimals |
+| `functions` | Functions counted for that mean |
+| `baseline_entries` | Baseline entries for the tool's files |
+
+### Baseline
+
+When the owner tightens `structure.yaml`, existing code that breaks the new rule goes into [`structure-baseline.yaml`](../structure-baseline.yaml) instead of failing every submission. Each entry accepts up to `count` findings of `rule` in `file`. `pnpm structure check` applies the baseline. The harness passes the files a submission changes with `--changed`, so those files must follow every rule. Clearing a baseline entry earns maintenance value.
 
 ## Commands
 
 | Command | What it does |
 |---|---|
-| `pnpm structure check [paths...]` | Runs every rule above on `tools/`, or only reports the given paths. Add `--json` for machine output. |
+| `pnpm structure check [paths...]` | Runs the structure rules on `tools/`, or only reports the given paths. Add `--json` for machine output. |
+| `pnpm structure check --changed <file>` | Applies the baseline, except to the paths listed in `<file>`, one repository-relative path per line. |
+| `pnpm structure check --no-baseline` | Reports every finding, including those the baseline accepts. |
 | `pnpm structure check:deps` | Runs the import rules through dependency-cruiser. The rules are generated from `structure.yaml` and `projects.yaml`. |
 | `pnpm structure check:policy` | Checks that every dependency uses `catalog:`, that versions are pinned, and that each tool uses only its project's `allowed_packages`. |
-| `pnpm structure check:knip` | Finds unused files, exports and dependencies. |
+| `pnpm structure check:knip` | Finds unused files and exports, and imports of unlisted packages. |
+| `pnpm structure check:security` | Runs the security rules on `tools/`. Add `--json` for machine output. |
 | `pnpm structure check:rust` | Runs `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check`. |
 | `pnpm structure new feature <tool> <feature>` | Creates `features/<feature>/` with `index.ts` and a panel component with its test. |
 | `pnpm structure new logic <tool> <feature> <name>` | Creates `logic/<name>.ts` and its test. |
 | `pnpm structure new component <tool> <feature> <Name>` | Creates `ui/<name>.tsx` and its test. |
 | `pnpm structure new crate <tool> <name>` | Creates `crates/<name>/` with `Cargo.toml` and `src/lib.rs`. |
+| `pnpm structure metrics [tools...]` | Prints the ratchet metrics per tool as a table. Add `--json` for machine output. |
+| `pnpm structure baseline write` | Owner command: records the current findings of `check` in `structure-baseline.yaml`. |
+| `pnpm structure new tool <tool> "<Name>"` | Owner command: creates `tools/<tool>/` with `tool.yaml`, `package.json`, `tsconfig.json`, `vite.config.ts`, `index.html`, `src/main.tsx` and `src/main.css`. The owner then adds the project to `product/projects.yaml`. |
 
 Commands exit with 0 when everything passes, 1 when there are findings and 2 on a usage error. Scaffolded files pass the checker as they are. A new feature still has to be mounted in `src/main.tsx`.

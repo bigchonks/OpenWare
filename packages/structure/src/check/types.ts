@@ -31,6 +31,13 @@ export function finding(rule: string, file: string, message: string, line?: numb
 	return line === undefined ? { rule, file, message } : { rule, file, line, message };
 }
 
+/** Orders findings by file, then line, then rule. */
+export function compareFindings(a: Finding, b: Finding): number {
+	return (
+		a.file.localeCompare(b.file) || (a.line ?? 0) - (b.line ?? 0) || a.rule.localeCompare(b.rule)
+	);
+}
+
 export function hasRole(file: ToolFile, ...ids: string[]): boolean {
 	return file.role !== undefined && ids.includes(file.role.id);
 }

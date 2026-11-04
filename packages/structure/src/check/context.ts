@@ -22,7 +22,8 @@ function projectsByTool(root: string, files: ToolFile[]): Map<string, Project> {
 	return byTool;
 }
 
-function parseSources(root: string, files: ToolFile[]): TsProject {
+/** Parses TypeScript files without type information or module resolution. Paths are relative to `root`. */
+export function parseTypeScript(root: string, paths: string[]): TsProject {
 	const project = new TsProject({
 		skipAddingFilesFromTsConfig: true,
 		skipFileDependencyResolution: true,
@@ -34,9 +35,7 @@ function parseSources(root: string, files: ToolFile[]): TsProject {
 			allowJs: false,
 		},
 	});
-	for (const file of files) {
-		if (TS_FILE.test(file.path)) project.addSourceFileAtPath(join(root, file.path));
-	}
+	for (const path of paths) project.addSourceFileAtPath(join(root, path));
 	return project;
 }
 
@@ -46,14 +45,13 @@ export function buildContext(root: string, structure: Structure): Context {
 		tool: toolOf(path),
 		role: matchRole(structure, path),
 	}));
-	const project = parseSources(root, files);
+	const paths = files.map((file) => file.path).filter((path) => TS_FILE.test(path));
+	const project = parseTypeScript(root, paths);
 	const sources = new Map(
-		files
-			.filter((file) => TS_FILE.test(file.path))
-			.flatMap((file) => {
-				const source = project.getSourceFile(join(root, file.path));
-				return source === undefined ? [] : [[file.path, source] as const];
-			}),
+		paths.flatMap((path) => {
+			const source = project.getSourceFile(join(root, path));
+			return source === undefined ? [] : [[path, source] as const];
+		}),
 	);
 	const cache = new Map<string, string>();
 	return {

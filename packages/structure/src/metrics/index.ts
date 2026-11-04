@@ -1,0 +1,96 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import type { SourceFile } from "ts-morph";
+import { type BaselineEntry, loadBaseline } from "../baseline.ts";
+import { parseTypeScript } from "../check/context.ts";
+import { runtimeExports } from "../check/exports.ts";
+import { functionsWithBody } from "../check/functions.ts";
+import { lineCount } from "../check/limits.ts";
+import { listToolFiles } from "../repo.ts";
+import { cyclomaticComplexity } from "./cyclomatic.ts";
+import { duplicatedLines } from "./duplication.ts";
+import { deepestChain, importCycles, importGraph } from "./import-graph.ts";
+
+export interface ToolMetrics {
+	duplicated_lines: number;
+	largest_file_lines: number;
+	deepest_import_chain: number;
+	import_cycles: number;
+	shared_exports: number;
+	average_complexity: number;
+	functions: number;
+	baseline_entries: number;
+}
+
+export interface MetricsResult {
+	tools: Record<string, ToolMetrics>;
+}
+
+const TEST_FILE = /\.(test|spec)\.tsx?$/;
+const TS_FILE = /\.tsx?$/;
+const SHARED_FILE = /^src\/shared\/[^/]+\.ts$/;
+
+/** Tool ids under tools/ that hold at least one file. */
+export function toolIds(root: string): string[] {
+	const ids = listToolFiles(root).flatMap((path) => /^tools\/([^/]+)\//.exec(path)?.[1] ?? []);
+	return [...new Set(ids)].sort();
+}
+
+/** Non-test files under the tool's src/ and crates/<crate>/src/. */
+function sourceFiles(files: string[], tool: string): string[] {
+	const prefix = `tools/${tool}/`;
+	return files.filter((path) => {
+		const local = path.slice(prefix.length);
+		const isSource = local.startsWith("src/") || /^crates\/[^/]+\/src\//.test(local);
+		return path.startsWith(prefix) && isSource && !TEST_FILE.test(path);
+	});
+}
+
+function complexity(sources: SourceFile[]): { average: number; functions: number } {
+	const scores = sources.flatMap((source) =>
+		functionsWithBody(source.compilerNode).map(cyclomaticComplexity),
+	);
+	const total = scores.reduce((sum, score) => sum + score, 0);
+	const average = scores.length === 0 ? 0 : Math.round((total / scores.length) * 100) / 100;
+	return { average, functions: scores.length };
+}
+
+interface Inputs {
+	root: string;
+	files: string[];
+	baseline: BaselineEntry[];
+}
+
+async function toolMetrics({ root, files, baseline }: Inputs, tool: string): Promise<ToolMetrics> {
+	const prefix = `tools/${tool}/`;
+	const sources = sourceFiles(files, tool);
+	const typescript = sources.filter((path) => TS_FILE.test(path));
+	const project = parseTypeScript(root, typescript);
+	const parsed = new Map(
+		typescript.map((path) => [path, project.getSourceFileOrThrow(join(root, path))] as const),
+	);
+	const graph = importGraph(parsed);
+	const shared = [...parsed].filter(([path]) => SHARED_FILE.test(path.slice(prefix.length)));
+	const { average, functions } = complexity([...parsed.values()]);
+	const lines = sources.map((path) => lineCount(readFileSync(join(root, path), "utf8")));
+	return {
+		duplicated_lines: await duplicatedLines(root, sources),
+		largest_file_lines: Math.max(0, ...lines),
+		deepest_import_chain: deepestChain(graph),
+		import_cycles: importCycles(graph),
+		shared_exports: shared.reduce((sum, [, source]) => sum + runtimeExports(source).length, 0),
+		average_complexity: average,
+		functions,
+		baseline_entries: baseline.filter((entry) => entry.file.startsWith(prefix)).length,
+	};
+}
+
+/** Architecture metrics for the ratchet, per tool. All tools when `tools` is empty. */
+export async function collectMetrics(root: string, tools: string[] = []): Promise<MetricsResult> {
+	const inputs = { root, files: listToolFiles(root), baseline: loadBaseline(root) };
+	const result: MetricsResult = { tools: {} };
+	for (const tool of tools.length > 0 ? tools : toolIds(root)) {
+		result.tools[tool] = await toolMetrics(inputs, tool);
+	}
+	return result;
+}

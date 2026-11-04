@@ -309,11 +309,111 @@ const RUST: MisplacedChange[] = [
 			repo.write(`${CRATE}/src/table.rs`, `${lines(301, (i) => `pub const T${i}: u32 = ${i};`)}\n`),
 	},
 	{
+		name: "unsafe in a bench source",
+		rule: "rust-unsafe",
+		file: tool("bench/checksum_bench.rs"),
+		apply: (repo) =>
+			repo.write(
+				tool("bench/checksum_bench.rs"),
+				"pub fn first(data: &[u8]) -> u8 {\n    unsafe { *data.get_unchecked(0) }\n}\n",
+			),
+	},
+	{
 		name: "a Rust module that is not snake_case",
 		rule: "naming",
 		file: `${CRATE}/src/AdlerExtra.rs`,
 		message: /adler_extra\.rs/,
 		apply: (repo) => repo.write(`${CRATE}/src/AdlerExtra.rs`, "pub const EXTRA: u32 = 1;\n"),
+	},
+];
+
+const SUM_SIZES = `export function sumSizes(files: { size: number; name: string }[]): number {
+	let total = 0;
+	for (const file of files) {
+		if (file.name.endsWith(".tmp")) continue;
+		total += file.size;
+	}
+	return Math.max(total, 0);
+}
+`;
+
+function summary(name: string, compare: string): string {
+	return `interface Entry {
+	name: string;
+	size: number;
+}
+
+export function ${name}(files: Entry[]): string {
+	let total = 0;
+	let largest = 0;
+	let skipped = 0;
+	for (const file of files) {
+		if (file.name.endsWith(".tmp")) {
+			skipped += 1;
+			continue;
+		}
+		total += file.size;
+		largest = Math.max(largest, file.size);
+	}
+	const named = files.filter((file) => file.name.length > 0).map((file) => file.name.trim());
+	const average = files.length ${compare} 0 ? 0 : total / files.length;
+	return \`\${named.join(", ")}: \${total} bytes, largest \${largest}, average \${average}, skipped \${skipped}\`;
+}
+`;
+}
+
+const REIMPLEMENTATION: MisplacedChange[] = [
+	{
+		name: "a renamed copy of another feature's function",
+		rule: "reimplementation",
+		file: `${INSPECT}/logic/total-bytes.ts`,
+		message:
+			/^`totalBytes` repeats `sumSizes` in tools\/example\/src\/features\/account\/logic\/sum-sizes\.ts:1\. Import `sumSizes` instead; if two features need it, keep it in src\/shared\/\.$/,
+		apply: (repo) => {
+			repo.write(`${ACCOUNT}/logic/sum-sizes.ts`, SUM_SIZES);
+			repo.write(
+				`${INSPECT}/logic/total-bytes.ts`,
+				SUM_SIZES.replace("sumSizes", "totalBytes")
+					.replaceAll("files", "items")
+					.replaceAll("file", "item")
+					.replace('".tmp"', '".bak"'),
+			);
+		},
+	},
+	{
+		name: "a copy of a shared function in a feature",
+		rule: "reimplementation",
+		file: `${INSPECT}/logic/human-size.ts`,
+		message: /`humanSize` repeats `formatBytes` in tools\/example\/src\/shared\/format-bytes\.ts:3/,
+		apply: (repo) =>
+			repo.write(
+				`${INSPECT}/logic/human-size.ts`,
+				repo
+					.read(tool("src/shared/format-bytes.ts"))
+					.replace("formatBytes(bytes", "humanSize(size")
+					.replaceAll("bytes", "size"),
+			),
+	},
+	{
+		name: "a near copy with one operator changed",
+		rule: "reimplementation",
+		file: `${INSPECT}/logic/describe-files.ts`,
+		message: /`describeFiles` repeats `summarizeFiles`/,
+		apply: (repo) => {
+			repo.write(`${ACCOUNT}/logic/summarize-files.ts`, summary("summarizeFiles", "==="));
+			repo.write(`${INSPECT}/logic/describe-files.ts`, summary("describeFiles", "<="));
+		},
+	},
+	{
+		name: "a copy inside the same file",
+		rule: "reimplementation",
+		file: `${INSPECT}/logic/page-total.ts`,
+		message: /`pageTotal` repeats `addUp` in .*page-total\.ts:1\. Call `addUp` instead\./,
+		apply: (repo) =>
+			repo.write(
+				`${INSPECT}/logic/page-total.ts`,
+				`${SUM_SIZES.replace("export function sumSizes", "function addUp")}\n${SUM_SIZES.replace("sumSizes", "pageTotal")}`,
+			),
 	},
 ];
 
@@ -324,6 +424,7 @@ describe.each([
 	["suppressions", SUPPRESSIONS],
 	["sizes", SIZES],
 	["rust", RUST],
+	["reimplementation", REIMPLEMENTATION],
 ])("rejects misplaced changes: %s", (_group, changes) => {
 	it.each(changes.map((change) => [change.name, change] as const))("%s", (_name, change) => {
 		expect(findingsAfter(change)).toContainEqual(expected(change));

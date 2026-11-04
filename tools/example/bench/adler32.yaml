@@ -1,0 +1,4 @@
+runner: criterion
+summary: Adler-32 over 1 MB, per iteration
+crate: example-core
+bench: adler32

@@ -1,0 +1,213 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "https://schemas.saas-subnet.dev/score-report.schema.json",
+	"title": "Score report for one evaluated submission",
+	"type": "object",
+	"additionalProperties": false,
+	"required": [
+		"schema_version",
+		"submission",
+		"harness",
+		"status",
+		"error",
+		"gates",
+		"claims",
+		"value",
+		"submission_score",
+		"started_at",
+		"finished_at"
+	],
+	"properties": {
+		"schema_version": { "const": 1 },
+		"submission": {
+			"type": "object",
+			"additionalProperties": false,
+			"required": [
+				"id",
+				"project",
+				"base_commit",
+				"main_commit",
+				"patch_sha256",
+				"manifest_sha256"
+			],
+			"properties": {
+				"id": { "type": "string", "minLength": 1 },
+				"project": { "type": "string" },
+				"base_commit": { "$ref": "#/$defs/commit" },
+				"main_commit": { "$ref": "#/$defs/commit" },
+				"candidate_commit": { "$ref": "#/$defs/commit" },
+				"patch_sha256": { "$ref": "#/$defs/sha256" },
+				"manifest_sha256": { "$ref": "#/$defs/sha256" }
+			}
+		},
+		"harness": {
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["version", "image", "model"],
+			"properties": {
+				"version": { "type": "string" },
+				"image": { "type": "string" },
+				"model": { "type": ["string", "null"] }
+			}
+		},
+		"status": {
+			"description": "scored: every gate passed. failed: a MINER_* error, score 0. error: a VALIDATOR_* error, retry without penalty.",
+			"enum": ["scored", "failed", "error"]
+		},
+		"error": {
+			"oneOf": [
+				{ "type": "null" },
+				{
+					"type": "object",
+					"additionalProperties": false,
+					"required": ["code", "message"],
+					"properties": {
+						"code": { "$ref": "#/$defs/errorCode" },
+						"gate": { "type": "string" },
+						"message": { "type": "string" }
+					}
+				}
+			]
+		},
+		"gates": { "type": "array", "items": { "$ref": "#/$defs/gate" } },
+		"claims": { "type": "array", "items": { "$ref": "#/$defs/claim" } },
+		"benchmarks": { "type": "array", "items": { "$ref": "#/$defs/benchmark" } },
+		"similarity": {
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["score", "multiplier", "match", "copy"],
+			"properties": {
+				"score": { "$ref": "#/$defs/unit" },
+				"multiplier": { "$ref": "#/$defs/unit" },
+				"match": { "type": ["string", "null"] },
+				"copy": { "type": "boolean" }
+			}
+		},
+		"quality": {
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["factor", "components"],
+			"properties": {
+				"factor": { "type": "number", "minimum": 0, "maximum": 1 },
+				"components": {
+					"type": "object",
+					"additionalProperties": { "$ref": "#/$defs/unit" }
+				},
+				"review": { "type": "object" }
+			}
+		},
+		"metrics": { "type": "object" },
+		"claimed_value": { "type": "number", "minimum": 0 },
+		"verified_value": { "type": "number", "minimum": 0 },
+		"value": { "type": "number", "minimum": 0 },
+		"submission_score": { "$ref": "#/$defs/unit" },
+		"fingerprints": { "type": "array", "items": { "type": "integer" } },
+		"artifacts": {
+			"type": "array",
+			"items": {
+				"type": "object",
+				"additionalProperties": false,
+				"required": ["path", "sha256"],
+				"properties": { "path": { "type": "string" }, "sha256": { "$ref": "#/$defs/sha256" } }
+			}
+		},
+		"started_at": { "type": "string", "format": "date-time" },
+		"finished_at": { "type": "string", "format": "date-time" }
+	},
+	"$defs": {
+		"commit": { "type": "string", "pattern": "^[0-9a-f]{7,40}$" },
+		"sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+		"unit": { "type": "number", "minimum": 0, "maximum": 1 },
+		"errorCode": { "type": "string", "pattern": "^(MINER|VALIDATOR)_[A-Z_]+$" },
+		"gate": {
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["name", "status"],
+			"properties": {
+				"name": { "type": "string" },
+				"status": { "enum": ["passed", "failed", "skipped"] },
+				"code": { "$ref": "#/$defs/errorCode" },
+				"message": { "type": "string" },
+				"seconds": { "type": "number", "minimum": 0 }
+			}
+		},
+		"claim": {
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["type", "status", "claimed_value", "value"],
+			"properties": {
+				"type": { "enum": ["feature", "bug", "perf", "maintenance"] },
+				"status": { "enum": ["verified", "partly_verified", "rejected"] },
+				"claimed_value": { "type": "number", "minimum": 0 },
+				"value": { "type": "number", "minimum": 0 },
+				"reason": { "type": "string" },
+				"tests": { "type": "array", "items": { "$ref": "#/$defs/claimTest" } },
+				"criteria": { "type": "array", "items": { "$ref": "#/$defs/criterion" } },
+				"details": { "type": "object" }
+			}
+		},
+		"claimTest": {
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["path", "base", "candidate"],
+			"properties": {
+				"path": { "type": "string" },
+				"base": { "enum": ["passed", "failed"] },
+				"candidate": { "enum": ["passed", "failed"] }
+			}
+		},
+		"criterion": {
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["id", "verified", "value", "runs"],
+			"properties": {
+				"id": { "type": "string" },
+				"verified": { "type": "boolean" },
+				"value": { "type": "number", "minimum": 0 },
+				"reason": { "type": "string" },
+				"runs": {
+					"type": "array",
+					"items": {
+						"type": "object",
+						"additionalProperties": false,
+						"required": ["verdict", "reason", "seconds", "steps"],
+						"properties": {
+							"verdict": { "enum": ["pass", "fail", "error"] },
+							"reason": { "type": "string" },
+							"seconds": { "type": "number", "minimum": 0 },
+							"steps": { "type": "integer", "minimum": 0 },
+							"trace": { "type": "string" },
+							"screenshot": { "type": "string" }
+						}
+					}
+				}
+			}
+		},
+		"benchmark": {
+			"type": "object",
+			"additionalProperties": false,
+			"required": [
+				"benchmark",
+				"metric",
+				"base_median",
+				"candidate_median",
+				"ratio",
+				"p_value",
+				"significant"
+			],
+			"properties": {
+				"benchmark": { "type": "string" },
+				"input": { "type": "string" },
+				"metric": { "type": "string" },
+				"base_median": { "type": "number" },
+				"candidate_median": { "type": "number" },
+				"ratio": {
+					"description": "base_median / candidate_median. Above 1 means the candidate is faster or smaller.",
+					"type": "number"
+				},
+				"p_value": { "$ref": "#/$defs/unit" },
+				"significant": { "type": "boolean" }
+			}
+		}
+	}
+}

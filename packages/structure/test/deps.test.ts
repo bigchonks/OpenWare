@@ -21,6 +21,7 @@ describe("generated dependency-cruiser rules", () => {
 			expect.arrayContaining([
 				"entry-imports",
 				"feature-api-imports",
+				"bench-flow-imports",
 				"logic-imports-example",
 				"logic-imports-pdf-toolkit",
 				"cross-feature-imports",

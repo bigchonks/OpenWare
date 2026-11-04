@@ -268,7 +268,7 @@ reveal ─► screener (owner) ─► validators (every permit holder) ─► sc
 | Performance | The benchmark protocol in [section 7](#7-scoring) shows a significant speedup |
 | Maintenance | jscpd reports the duplication removed, and the full suite passes |
 
-**Browser agent:** a pinned model with a fixed prompt and seed. It drives headless Chromium through Playwright, inside the sandbox, against the candidate build. For each criterion it performs the Given and When steps, checks the Then outcome, and returns a structured verdict with a trace and screenshots, which go into the score report. Each submission is limited to 10 claimed criteria, with 90 seconds of agent time per criterion run. Validators run submissions in parallel, and the round length adapts if evaluation runs late.
+**Browser agent:** a pinned model with a fixed prompt and the least random sampling settings the provider offers. The model provider is not chosen yet. It drives headless Chromium through Playwright, inside the sandbox, against the candidate build. For each criterion it performs the Given and When steps, checks the Then outcome, and returns a structured verdict with a trace and screenshots, which go into the score report. Each submission is limited to 10 claimed criteria, with 90 seconds of agent time per criterion run. Validators run submissions in parallel, and the round length adapts if evaluation runs late.
 
 **Score reports:** each validator posts a signed report per evaluated submission (verified claims, quality factor, value, agent traces) to the coordinator. Errors are classified as `MINER_*` or `VALIDATOR_*`, so infrastructure faults can be retried without penalising miners.
 
@@ -293,7 +293,7 @@ reveal ─► screener (owner) ─► validators (every permit holder) ─► sc
 | Full test suite | All existing tests pass, including tests for criteria already met |
 | Correctness | Byte-identical output for documents and data; SSIM or VMAF thresholds for media |
 | Accessibility | No new axe-core violations at serious or critical level |
-| No regressions | No benchmark in the touched tools more than 5% slower, and no memory or output size more than 5% larger |
+| No regressions | No benchmark in the touched tools more than 5% slower, and no output more than 5% larger |
 | Not a blatant copy | Similarity under `copy_at` to recent high-scoring submissions from other coldkeys (see [Copies and similar work](#copies-and-similar-work)) |
 
 ### Value
@@ -306,7 +306,7 @@ value = similarity_multiplier x quality x Σ verified_claim_value
 
 ### Copies and similar work
 
-Similarity `s` is the share of a submission's added lines whose fingerprints match another submission. Lines are normalised first (whitespace, formatting and identifier names removed), then fingerprinted by winnowing, the method used by MOSS.
+Similarity `s` is the share of a submission's added source lines whose fingerprints match another submission. Test files and stylesheets are left out, because their shape is mostly shared boilerplate. Lines are normalised first (whitespace, formatting and identifier names removed), then fingerprinted by winnowing, the method used by MOSS.
 
 Checks stay cheap because both sides are filtered by score:
 
@@ -553,7 +553,7 @@ This is an excerpt. The full file is [structure.yaml](structure.yaml), and [docs
 | Size limits on files and functions, and on complexity and parameter count | Biome and the structure checker |
 | No suppression comments (`biome-ignore`, `@ts-ignore`, `@ts-expect-error`, `#[allow(...)]`) and no `any` | Structure checker |
 | No `unsafe` Rust: every crate starts with `#![forbid(unsafe_code)]`; Clippy runs with warnings as errors and bans `unwrap` and `expect` outside tests | Structure checker and Clippy |
-| Protected files never change: `structure.yaml`, lint, TypeScript, Clippy and CI configs, `apps/shell`, `services`, `packages/*`, `subnet/`, `product/`, every `package.json` and `Cargo.toml`, both lockfiles, `pnpm-workspace.yaml` and the vendored crates | Scope gate |
+| Protected files never change: `structure.yaml`, `structure-baseline.yaml`, lint, TypeScript, Vite, Clippy and CI configs, `apps/shell`, `services`, `packages/*`, `subnet/`, `product/`, `schemas/`, `tests/`, benchmark definitions in `tools/*/bench/`, every `package.json` and `Cargo.toml`, both lockfiles, `pnpm-workspace.yaml` and the vendored crates | Scope gate |
 | External packages and crates only from the project's `allowed_packages` | Generated `dependency-cruiser` rules for npm; `cargo-deny` bans for crates |
 | A submission may only change what its claims name: a feature claim its feature directory, e2e tests and `shared/`; a bug or performance claim the feature that the issue or benchmark names | Scope gate, derived from the manifest claims |
 
@@ -561,7 +561,7 @@ Checker errors say exactly what to do, for example: "`parseRange` is imported by
 
 ### Ratchet
 
-The harness tracks architecture metrics on `main`: duplication, largest file, deepest import chain, import cycles, exports in `shared/` and average complexity. A submission that makes any of them worse fails, even if every other gate passes. A submission that makes them better earns maintenance value.
+The harness tracks architecture metrics on `main`: duplication, largest file, deepest import chain, import cycles, exports in `shared/` and average complexity. A submission that makes a gated metric worse fails, even if every other gate passes. The gated metrics are listed in `product/scoring.yaml`; by default they are duplication, import cycles and baseline entries, because the others grow with almost any new feature and feed the quality factor instead. A submission that removes duplication or clears baseline entries earns maintenance value.
 
 When the owner tightens `structure.yaml`, existing code that breaks the new rule is recorded in a baseline file instead of failing every submission. New and changed files must follow the new rule. Each baseline entry cleared earns maintenance value, so miners are paid to migrate old code.
 
@@ -660,7 +660,7 @@ The difference here is an owned product, spec-driven competition on one codebase
 | Spec runs dry or is vague | Miners idle or build the wrong thing | Paid proposals, a spec review whenever open criteria run low, testable Given, When, Then criteria |
 | Contributions pass checks but are poor | Low-quality product | Quality factor, browser agent plus tests, staged rollouts; later fixes are paid work |
 | No human in the merge path | A harmful change ships | Gates, sandboxed tools, staged rollout and automatic rollback, continuous audit, emergency controls |
-| LLM review or agent is not reproducible | Validators disagree | Pinned model, prompt and seed; majority of 3 runs; stake-weighted median across validators |
+| LLM review or agent is not reproducible | Validators disagree | Pinned model and prompt; majority of 3 runs; stake-weighted median across validators |
 | Validator compute and model cost | Few validators | Every valid submission must be scored: upload fee, one submission per hotkey per project per round, screener, per-criterion time limits |
 | Paying for code that never ships | Emission spent without product gain | Winner boost, criteria close on merge so stale work loses value, fixed project budgets |
 | Low early emission | Weak miner interest | Publish value per TAO so miners can price their effort; keep many small, high-ranked criteria open |
@@ -696,3 +696,8 @@ Every decision so far, with its outcome. Full records live in [docs/decisions](d
 | D17 | Tool network access | `connect-src 'self'` on tool origins, with the tool's origin also named explicitly because WebKit does not match `'self'` in sandboxed frames |
 | D18 | Scratch storage backend | The shell keeps each tool's scratch files in its own IndexedDB with a per-tool quota, which works in private windows |
 | D19 | Dependency references | Every `package.json` dependency, internal or external, uses `catalog:`; the catalog holds exact versions and `workspace:` entries |
+| D20 | Harness sandbox | One Docker image per set of lockfiles; main built once per commit; a fresh container per stage with no network, a read-only root, no capabilities and exact limits; the model reachable only through a budgeted proxy |
+| D21 | Benchmark definitions | Owner-defined files in `tools/<tool>/bench/`, protected from submissions; each names the feature it measures; Playwright, Criterion and Hyperfine runners |
+| D22 | Model interface | A provider-neutral chat-completions client configured by environment variables; no seed; agreement from majorities and medians |
+| D23 | Ratchet metrics | Only duplication, import cycles and baseline entries gate by default; the other metrics feed quality |
+| D24 | Shared fixtures | Owner-maintained input files in `product/fixtures/<project>/`, used by miner tests, the browser agent and benchmarks |

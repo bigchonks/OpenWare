@@ -1,7 +1,7 @@
 node_modules/
 dist/
 pkg/
-target/
+/target/
 .turbo/
 coverage/
 test-results/

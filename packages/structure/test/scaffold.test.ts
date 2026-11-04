@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { cpSync, symlinkSync } from "node:fs";
+import { cpSync, readFileSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { cargoBinary } from "../src/external.ts";
@@ -8,9 +8,11 @@ import {
 	newCrate,
 	newFeature,
 	newLogic,
+	newTool,
 	ScaffoldError,
 } from "../src/scaffold/scaffold.ts";
-import { cleanupRepos, exampleRepo, REPO, tool } from "./helpers.ts";
+import { checkSecurity } from "../src/security/index.ts";
+import { cleanupRepos, exampleRepo, REPO, type Repo, tool } from "./helpers.ts";
 
 const CLI = join(import.meta.dirname, "../src/cli.ts");
 const FEATURE = tool("src/features/merge-pages");
@@ -104,6 +106,61 @@ describe("scaffolding", () => {
 	});
 });
 
+function addProject(repo: Repo, id: string): void {
+	repo.edit(
+		"product/projects.yaml",
+		(text) =>
+			`${text}\n  - id: ${id}\n    paths: [tools/${id}/**]\n    emission_share: 0\n    allowed_capabilities: [ui.theme]\n    allowed_packages: []\n    bundle_budget_kb: 100\n`,
+	);
+}
+
+describe("scaffolding a tool", () => {
+	it("creates the owner files of a tool that pass every check", () => {
+		const repo = exampleRepo();
+		expect(newTool(repo.root, "image-kit", "Image Kit")).toEqual(
+			[
+				"tool.yaml",
+				"package.json",
+				"tsconfig.json",
+				"vite.config.ts",
+				"index.html",
+				"src/main.tsx",
+				"src/main.css",
+			].map((file) => `tools/image-kit/${file}`),
+		);
+		addProject(repo, "image-kit");
+		expect(repo.findings()).toEqual([]);
+		expect(checkSecurity(repo.root).findings).toEqual([]);
+		expect(repo.read("tools/image-kit/tool.yaml")).toBe(
+			"id: image-kit\nname: Image Kit\ncapabilities: [ui.theme]\n",
+		);
+		expect(JSON.parse(repo.read("tools/image-kit/package.json")).name).toBe("@tools/image-kit");
+		expect(repo.read("tools/image-kit/index.html")).toContain("<title>Image Kit</title>");
+		expect(repo.read("tools/image-kit/src/main.tsx")).toContain("<h1>Image Kit</h1>");
+	});
+
+	it("keeps the shape of the example tool's package.json and tsconfig.json", () => {
+		const repo = exampleRepo();
+		newTool(repo.root, "image-kit", "Image Kit");
+		const shape = (path: string) => {
+			const { name: _name, scripts, ...rest } = JSON.parse(repo.read(path));
+			return { ...rest, scripts: Object.keys(scripts) };
+		};
+		expect(shape("tools/image-kit/package.json")).toEqual(shape(tool("package.json")));
+		expect(repo.read("tools/image-kit/tsconfig.json")).toBe(repo.read(tool("tsconfig.json")));
+	});
+
+	it.each([
+		["an existing directory", "example", "Example", /tools\/example already exists/],
+		["an id that is not kebab-case", "ImageKit", "Image Kit", /kebab-case/],
+		["a name with markup", "image-kit", "<b>Kit</b>", /tool name/],
+		["an empty name", "image-kit", "", /tool name/],
+	])("refuses %s", (_name, id, name, message) => {
+		const repo = exampleRepo();
+		expect(() => newTool(repo.root, id, name)).toThrow(message);
+	});
+});
+
 describe("the suite CLI", { timeout: 60_000 }, () => {
 	const suite = (cwd: string, ...args: string[]) =>
 		spawnSync(process.execPath, [CLI, ...args], { cwd, encoding: "utf8" });
@@ -137,6 +194,17 @@ describe("the suite CLI", { timeout: 60_000 }, () => {
 		repo.write(tool("src/utils/helpers.ts"), "export function helper() {}\n");
 		expect(suite(repo.root, "check", "tools/example/src/features").status).toBe(0);
 		expect(suite(repo.root, "check", "tools/example/src/utils").status).toBe(1);
+	});
+
+	it("scaffolds a tool without touching projects.yaml", () => {
+		const repo = exampleRepo();
+		const projects = readFileSync(join(repo.root, "product/projects.yaml"), "utf8");
+		const result = suite(repo.root, "new", "tool", "image-kit", "Image Kit");
+		expect(result.status).toBe(0);
+		expect(result.stdout).toContain("tools/image-kit/tool.yaml");
+		expect(result.stdout).toMatch(/Next: add the project .* to product\/projects\.yaml/);
+		expect(repo.read("product/projects.yaml")).toBe(projects);
+		expect(suite(repo.root, "new", "tool", "image-kit", "Image Kit").status).toBe(2);
 	});
 
 	it("exits 2 on usage errors", () => {

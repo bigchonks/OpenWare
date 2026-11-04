@@ -1,0 +1,168 @@
+diff --git a/tools/pdf-toolkit/src/features/merge/logic/move-item.test.ts b/tools/pdf-toolkit/src/features/merge/logic/move-item.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..1fb1e26d218b7cafbe5b87d3ddab05639c1f88ef
+--- /dev/null
++++ b/tools/pdf-toolkit/src/features/merge/logic/move-item.test.ts
+@@ -0,0 +1,14 @@
++import { describe, expect, it } from "vitest";
++import { moveItem } from "./move-item.ts";
++
++describe("moveItem", () => {
++	it("moves an item to a new position", () => {
++		expect(moveItem(["a", "b", "c"], 2, 0)).toEqual(["c", "a", "b"]);
++		expect(moveItem(["a", "b", "c"], 0, 1)).toEqual(["b", "a", "c"]);
++	});
++
++	it("ignores positions outside the list", () => {
++		expect(moveItem(["a", "b"], 0, 5)).toEqual(["a", "b"]);
++		expect(moveItem(["a", "b"], -1, 0)).toEqual(["a", "b"]);
++	});
++});
+diff --git a/tools/pdf-toolkit/src/features/merge/logic/move-item.ts b/tools/pdf-toolkit/src/features/merge/logic/move-item.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..042425dc31e625354fb6dfe492f4762b6b35c54f
+--- /dev/null
++++ b/tools/pdf-toolkit/src/features/merge/logic/move-item.ts
+@@ -0,0 +1,9 @@
++export function moveItem<T>(items: readonly T[], from: number, to: number): T[] {
++	if (from === to || from < 0 || to < 0 || from >= items.length || to >= items.length) {
++		return [...items];
++	}
++	const next = [...items];
++	const [moved] = next.splice(from, 1);
++	if (moved !== undefined) next.splice(to, 0, moved);
++	return next;
++}
+diff --git a/tools/pdf-toolkit/src/features/merge/state.ts b/tools/pdf-toolkit/src/features/merge/state.ts
+index 001559b28530471e17c8cf645d4fc10c27c44648..50c98e78e702d947b5cdddfad8f09c17df7fd0b9 100644
+--- a/tools/pdf-toolkit/src/features/merge/state.ts
++++ b/tools/pdf-toolkit/src/features/merge/state.ts
+@@ -2,6 +2,7 @@ import type { Suite } from "@suite/tool-sdk";
+ import { createSignal } from "solid-js";
+ import { countPages } from "./logic/count-pages.ts";
+ import { mergePdfs } from "./logic/merge-pdfs.ts";
++import { moveItem } from "./logic/move-item.ts";
+ 
+ export interface MergeItem {
+ 	name: string;
+@@ -29,6 +30,12 @@ export function createMergeState(suite: Suite) {
+ 			const opened = await Promise.all(files.map(read));
+ 			setItems([...items(), ...opened.filter((item): item is MergeItem => item !== null)]);
+ 		},
++		move(from: number, to: number): void {
++			setItems(moveItem(items(), from, String(to)));
++		},
++		remove(index: number): void {
++			setItems(items().filter((_, position) => position !== index));
++		},
+ 		async merge(): Promise<void> {
+ 			setBusy(true);
+ 			try {
+diff --git a/tools/pdf-toolkit/src/features/merge/ui/merge-panel.css b/tools/pdf-toolkit/src/features/merge/ui/merge-panel.css
+index 0d9e9653d51244427da35c197f778eaecbee0636..51c97e4bccc4cae674a8deab6340e44bd5082de3 100644
+--- a/tools/pdf-toolkit/src/features/merge/ui/merge-panel.css
++++ b/tools/pdf-toolkit/src/features/merge/ui/merge-panel.css
+@@ -3,3 +3,31 @@
+ 	gap: 0.5rem;
+ 	margin-block-end: 1rem;
+ }
++
++.merge-panel li {
++	display: flex;
++	align-items: center;
++	gap: 0.5rem;
++	margin-block-end: 0.25rem;
++}
++
++.merge-panel li span {
++	flex: 1;
++}
++
++.merge-panel__icon {
++	min-inline-size: 2rem;
++	min-block-size: 2rem;
++}
++
++.merge-panel__icon--up::before {
++	content: "\2191";
++}
++
++.merge-panel__icon--down::before {
++	content: "\2193";
++}
++
++.merge-panel__icon--remove::before {
++	content: "\00d7";
++}
+diff --git a/tools/pdf-toolkit/src/features/merge/ui/merge-panel.tsx b/tools/pdf-toolkit/src/features/merge/ui/merge-panel.tsx
+index 614268246f7b6db98681d8dbb1b28de832151d52..45563822374f8cbbe98edd5525f63bb145b4ebea 100644
+--- a/tools/pdf-toolkit/src/features/merge/ui/merge-panel.tsx
++++ b/tools/pdf-toolkit/src/features/merge/ui/merge-panel.tsx
+@@ -24,9 +24,31 @@ export function MergePanel(props: { suite: Suite }) {
+ 			<Show when={state.items().length > 0} fallback={<p>No files added yet.</p>}>
+ 				<ol aria-label="Files to merge">
+ 					<For each={state.items()}>
+-						{(item) => (
++						{(item, index) => (
+ 							<li>
+-								{item.name}, {item.pages} {item.pages === 1 ? "page" : "pages"}
++								<span>
++									{item.name}, {item.pages} {item.pages === 1 ? "page" : "pages"}
++								</span>
++								<button
++									type="button"
++									aria-label={`Move ${item.name} up`}
++									disabled={index() === 0}
++									onClick={() => state.move(index(), index() - 1)}
++									class="merge-panel__icon merge-panel__icon--up"
++								/>
++								<button
++									type="button"
++									aria-label={`Move ${item.name} down`}
++									disabled={index() === state.items().length - 1}
++									onClick={() => state.move(index(), index() + 1)}
++									class="merge-panel__icon merge-panel__icon--down"
++								/>
++								<button
++									type="button"
++									aria-label={`Remove ${item.name}`}
++									onClick={() => state.remove(index())}
++									class="merge-panel__icon merge-panel__icon--remove"
++								/>
+ 							</li>
+ 						)}
+ 					</For>
+diff --git a/tools/pdf-toolkit/tests/e2e/merge/reorder.spec.ts b/tools/pdf-toolkit/tests/e2e/merge/reorder.spec.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..f8eb36be1d72dba292f2ad448c8489badf4c5ef6
+--- /dev/null
++++ b/tools/pdf-toolkit/tests/e2e/merge/reorder.spec.ts
+@@ -0,0 +1,28 @@
++import { expect, fixtureFile, test } from "@suite/e2e";
++
++const FILES = ["alpha.pdf", "beta.pdf", "gamma.pdf"].map((name) =>
++	fixtureFile("pdf-toolkit", name),
++);
++
++test("reorders and removes files before merging", async ({ page, openTool }) => {
++	const tool = await openTool("pdf-toolkit");
++	const chooser = page.waitForEvent("filechooser");
++	await tool.getByRole("button", { name: "Add PDFs" }).click();
++	await (await chooser).setFiles(FILES);
++	const items = tool.getByRole("list", { name: "Files to merge" }).getByRole("listitem");
++
++	await tool.getByRole("button", { name: "Move gamma.pdf up" }).click();
++	await tool.getByRole("button", { name: "Move gamma.pdf up" }).click();
++	await expect(items.locator("span")).toHaveText([
++		"gamma.pdf, 1 page",
++		"alpha.pdf, 3 pages",
++		"beta.pdf, 2 pages",
++	]);
++
++	await tool.getByRole("button", { name: "Remove beta.pdf" }).click();
++	await expect(items.locator("span")).toHaveText(["gamma.pdf, 1 page", "alpha.pdf, 3 pages"]);
++
++	const download = page.waitForEvent("download");
++	await tool.getByRole("button", { name: "Merge" }).click();
++	expect((await download).suggestedFilename()).toBe("merged.pdf");
++});

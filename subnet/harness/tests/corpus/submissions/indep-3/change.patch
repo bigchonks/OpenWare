@@ -1,0 +1,374 @@
+diff --git a/tools/pdf-toolkit/src/features/merge/logic/move-id.test.ts b/tools/pdf-toolkit/src/features/merge/logic/move-id.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..48848cb88cb9ae2c44ae3104304d87fe5e002679
+--- /dev/null
++++ b/tools/pdf-toolkit/src/features/merge/logic/move-id.test.ts
+@@ -0,0 +1,22 @@
++import { describe, expect, it } from "vitest";
++import { moveId } from "./move-id.ts";
++
++describe("moveId", () => {
++	it("moves an id up and down", () => {
++		expect(moveId(["a", "b", "c"], "c", -1)).toEqual(["a", "c", "b"]);
++		expect(moveId(["a", "b", "c"], "a", 1)).toEqual(["b", "a", "c"]);
++		expect(moveId(["a", "b", "c"], "c", -2)).toEqual(["c", "a", "b"]);
++	});
++
++	it("keeps the order when the move leaves the list or the id is missing", () => {
++		expect(moveId(["a", "b"], "a", -1)).toEqual(["a", "b"]);
++		expect(moveId(["a", "b"], "b", 1)).toEqual(["a", "b"]);
++		expect(moveId(["a", "b"], "x", 1)).toEqual(["a", "b"]);
++	});
++
++	it("does not change the input", () => {
++		const order = ["a", "b"];
++		moveId(order, "b", -1);
++		expect(order).toEqual(["a", "b"]);
++	});
++});
+diff --git a/tools/pdf-toolkit/src/features/merge/logic/move-id.ts b/tools/pdf-toolkit/src/features/merge/logic/move-id.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..2bb57e7cb66d33c8ca8e8313684dd1d8a25968fc
+--- /dev/null
++++ b/tools/pdf-toolkit/src/features/merge/logic/move-id.ts
+@@ -0,0 +1,8 @@
++export function moveId(order: readonly string[], id: string, offset: number): string[] {
++	const from = order.indexOf(id);
++	const to = from + offset;
++	if (from === -1 || to < 0 || to >= order.length) return [...order];
++	const next = order.filter((entry) => entry !== id);
++	next.splice(to, 0, id);
++	return next;
++}
+diff --git a/tools/pdf-toolkit/src/features/merge/state.ts b/tools/pdf-toolkit/src/features/merge/state.ts
+index 001559b28530471e17c8cf645d4fc10c27c44648..41675e1598a71ecc94b23111dc2e3ae780cb9a7a 100644
+--- a/tools/pdf-toolkit/src/features/merge/state.ts
++++ b/tools/pdf-toolkit/src/features/merge/state.ts
+@@ -2,39 +2,70 @@ import type { Suite } from "@suite/tool-sdk";
+ import { createSignal } from "solid-js";
+ import { countPages } from "./logic/count-pages.ts";
+ import { mergePdfs } from "./logic/merge-pdfs.ts";
++import { moveId } from "./logic/move-id.ts";
+ 
+ export interface MergeItem {
++	id: string;
+ 	name: string;
+ 	pages: number;
+ 	data: ArrayBuffer;
+ }
+ 
+ export function createMergeState(suite: Suite) {
+-	const [items, setItems] = createSignal<MergeItem[]>([]);
++	const [entries, setEntries] = createSignal<ReadonlyMap<string, MergeItem>>(new Map());
++	const [order, setOrder] = createSignal<string[]>([]);
+ 	const [busy, setBusy] = createSignal(false);
++	let nextId = 0;
+ 
+ 	async function read(file: { name: string; data: ArrayBuffer }): Promise<MergeItem | null> {
+ 		try {
+-			return { name: file.name, pages: await countPages(file.data), data: file.data };
++			const pages = await countPages(file.data);
++			nextId += 1;
++			return { id: `file-${nextId}`, name: file.name, pages, data: file.data };
+ 		} catch {
+ 			return null;
+ 		}
+ 	}
+ 
++	function items(): MergeItem[] {
++		const map = entries();
++		return order().flatMap((id) => {
++			const item = map.get(id);
++			return item === undefined ? [] : [item];
++		});
++	}
++
+ 	return {
+-		items,
++		order,
+ 		busy,
++		item: (id: string): MergeItem | undefined => entries().get(id),
++		count: (): number => order().length,
+ 		async add(): Promise<void> {
+ 			const files = await suite.files.open({ accept: [".pdf", "application/pdf"], multiple: true });
+-			const opened = await Promise.all(files.map(read));
+-			setItems([...items(), ...opened.filter((item): item is MergeItem => item !== null)]);
++			const opened = (await Promise.all(files.map(read))).filter(
++				(item): item is MergeItem => item !== null,
++			);
++			const map = new Map(entries());
++			for (const item of opened) map.set(item.id, item);
++			setEntries(map);
++			setOrder([...order(), ...opened.map((item) => item.id)]);
++		},
++		move(id: string, offset: number): void {
++			setOrder(moveId(order(), id, offset));
++		},
++		remove(id: string): void {
++			setOrder(order().filter((entry) => entry !== id));
++			const map = new Map(entries());
++			map.delete(id);
++			setEntries(map);
+ 		},
+ 		async merge(): Promise<void> {
++			const selected = items();
+ 			setBusy(true);
+ 			try {
+-				const data = await mergePdfs(items().map((item) => item.data));
++				const data = await mergePdfs(selected.map((item) => item.data));
+ 				await suite.files.save({ name: "merged.pdf", type: "application/pdf", data });
+-				await suite.ui.toast(`Merged ${items().length} files`, "success");
++				await suite.ui.toast(`Merged ${selected.length} files`, "success");
+ 			} finally {
+ 				setBusy(false);
+ 			}
+diff --git a/tools/pdf-toolkit/src/features/merge/ui/merge-panel.tsx b/tools/pdf-toolkit/src/features/merge/ui/merge-panel.tsx
+index 614268246f7b6db98681d8dbb1b28de832151d52..079b1fdacb690bf4db07c8c93eb695504afdbfd8 100644
+--- a/tools/pdf-toolkit/src/features/merge/ui/merge-panel.tsx
++++ b/tools/pdf-toolkit/src/features/merge/ui/merge-panel.tsx
+@@ -1,6 +1,7 @@
+ import type { Suite } from "@suite/tool-sdk";
+ import { For, Show } from "solid-js";
+ import { createMergeState } from "../state.ts";
++import { MergeRow } from "./merge-row.tsx";
+ import "./merge-panel.css";
+ 
+ export function MergePanel(props: { suite: Suite }) {
+@@ -16,18 +17,26 @@ export function MergePanel(props: { suite: Suite }) {
+ 				<button
+ 					type="button"
+ 					onClick={() => void state.merge()}
+-					disabled={state.items().length < 2 || state.busy()}
++					disabled={state.count() < 2 || state.busy()}
+ 				>
+ 					Merge
+ 				</button>
+ 			</div>
+-			<Show when={state.items().length > 0} fallback={<p>No files added yet.</p>}>
++			<Show when={state.count() > 0} fallback={<p>No files added yet.</p>}>
+ 				<ol aria-label="Files to merge">
+-					<For each={state.items()}>
+-						{(item) => (
+-							<li>
+-								{item.name}, {item.pages} {item.pages === 1 ? "page" : "pages"}
+-							</li>
++					<For each={state.order()}>
++						{(id, index) => (
++							<Show when={state.item(id)}>
++								{(item) => (
++									<MergeRow
++										item={item()}
++										first={index() === 0}
++										last={index() === state.count() - 1}
++										onMove={(offset) => state.move(id, offset)}
++										onRemove={() => state.remove(id)}
++									/>
++								)}
++							</Show>
+ 						)}
+ 					</For>
+ 				</ol>
+diff --git a/tools/pdf-toolkit/src/features/merge/ui/merge-row.css b/tools/pdf-toolkit/src/features/merge/ui/merge-row.css
+new file mode 100644
+index 0000000000000000000000000000000000000000..b1e9aa97fbaa9cb4ba3da462008b1e0a6d5852a1
+--- /dev/null
++++ b/tools/pdf-toolkit/src/features/merge/ui/merge-row.css
+@@ -0,0 +1,27 @@
++.merge-row {
++	display: flex;
++	align-items: center;
++	gap: 0.25rem;
++	padding-block: 0.125rem;
++}
++
++.merge-row__label {
++	flex: 1;
++}
++
++.merge-row__button {
++	min-inline-size: 2rem;
++	min-block-size: 2rem;
++}
++
++.merge-row__button--up::before {
++	content: "\2191";
++}
++
++.merge-row__button--down::before {
++	content: "\2193";
++}
++
++.merge-row__button--remove::before {
++	content: "\2715";
++}
+diff --git a/tools/pdf-toolkit/src/features/merge/ui/merge-row.test.tsx b/tools/pdf-toolkit/src/features/merge/ui/merge-row.test.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..9c1109c0efd362620ff901493631d8a191efdaf2
+--- /dev/null
++++ b/tools/pdf-toolkit/src/features/merge/ui/merge-row.test.tsx
+@@ -0,0 +1,46 @@
++import { fireEvent, render, screen } from "@solidjs/testing-library";
++import { describe, expect, it } from "vitest";
++import type { MergeItem } from "../state.ts";
++import { MergeRow } from "./merge-row.tsx";
++
++const ITEM: MergeItem = { id: "file-1", name: "alpha.pdf", pages: 3, data: new ArrayBuffer(0) };
++
++describe("MergeRow", () => {
++	it("names every control after the file and reports actions", () => {
++		const moves: number[] = [];
++		let removed = 0;
++		render(() => (
++			<ul>
++				<MergeRow
++					item={ITEM}
++					first={false}
++					last={false}
++					onMove={(offset) => moves.push(offset)}
++					onRemove={() => {
++						removed += 1;
++					}}
++				/>
++			</ul>
++		));
++		expect(screen.getByRole("listitem").textContent).toBe("alpha.pdf, 3 pages");
++		fireEvent.click(screen.getByRole("button", { name: "Move alpha.pdf up" }));
++		fireEvent.click(screen.getByRole("button", { name: "Move alpha.pdf down" }));
++		fireEvent.click(screen.getByRole("button", { name: "Remove alpha.pdf" }));
++		expect(moves).toEqual([-1, 1]);
++		expect(removed).toBe(1);
++	});
++
++	it("turns off moves past the ends of the list", () => {
++		render(() => (
++			<ul>
++				<MergeRow item={ITEM} first={true} last={true} onMove={() => {}} onRemove={() => {}} />
++			</ul>
++		));
++		expect(screen.getByRole("button", { name: "Move alpha.pdf up" }).hasAttribute("disabled")).toBe(
++			true,
++		);
++		expect(
++			screen.getByRole("button", { name: "Move alpha.pdf down" }).hasAttribute("disabled"),
++		).toBe(true);
++	});
++});
+diff --git a/tools/pdf-toolkit/src/features/merge/ui/merge-row.tsx b/tools/pdf-toolkit/src/features/merge/ui/merge-row.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..4eb169e381e4ce93452f5529fc9fb112e9b8df4a
+--- /dev/null
++++ b/tools/pdf-toolkit/src/features/merge/ui/merge-row.tsx
+@@ -0,0 +1,43 @@
++import type { MergeItem } from "../state.ts";
++import "./merge-row.css";
++
++export interface MergeRowProps {
++	item: MergeItem;
++	first: boolean;
++	last: boolean;
++	onMove: (offset: number) => void;
++	onRemove: () => void;
++}
++
++export function MergeRow(props: MergeRowProps) {
++	return (
++		<li class="merge-row">
++			<span class="merge-row__label">
++				{props.item.name}, {props.item.pages} {props.item.pages === 1 ? "page" : "pages"}
++			</span>
++			<button
++				type="button"
++				class="merge-row__button merge-row__button--up"
++				aria-label={`Move ${props.item.name} up`}
++				title={`Move ${props.item.name} up`}
++				disabled={props.first}
++				onClick={() => props.onMove(-1)}
++			/>
++			<button
++				type="button"
++				class="merge-row__button merge-row__button--down"
++				aria-label={`Move ${props.item.name} down`}
++				title={`Move ${props.item.name} down`}
++				disabled={props.last}
++				onClick={() => props.onMove(1)}
++			/>
++			<button
++				type="button"
++				class="merge-row__button merge-row__button--remove"
++				aria-label={`Remove ${props.item.name}`}
++				title={`Remove ${props.item.name}`}
++				onClick={() => props.onRemove()}
++			/>
++		</li>
++	);
++}
+diff --git a/tools/pdf-toolkit/tests/e2e/merge/reorder-remove.spec.ts b/tools/pdf-toolkit/tests/e2e/merge/reorder-remove.spec.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..04a5db54c3c7d5a2c68674d071ed1cd8d9ca95a3
+--- /dev/null
++++ b/tools/pdf-toolkit/tests/e2e/merge/reorder-remove.spec.ts
+@@ -0,0 +1,64 @@
++import { expect, fixtureFile, type openTool, test } from "@suite/e2e";
++
++type Page = Parameters<typeof openTool>[0];
++type Tool = Awaited<ReturnType<typeof openTool>>;
++
++interface Download {
++	createReadStream(): Promise<AsyncIterable<Uint8Array>>;
++}
++
++const FILES = ["alpha.pdf", "beta.pdf", "gamma.pdf"].map((name) =>
++	fixtureFile("pdf-toolkit", name),
++);
++
++async function addFiles(page: Page, tool: Tool): Promise<void> {
++	const chooser = page.waitForEvent("filechooser");
++	await tool.getByRole("button", { name: "Add PDFs" }).click();
++	await (await chooser).setFiles(FILES);
++	await expect(
++		tool.getByRole("list", { name: "Files to merge" }).getByRole("listitem"),
++	).toHaveCount(3);
++}
++
++async function pageTexts(download: Download): Promise<string[]> {
++	const chunks: Buffer[] = [];
++	for await (const chunk of await download.createReadStream()) chunks.push(Buffer.from(chunk));
++	const text = Buffer.concat(chunks).toString("latin1");
++	return [...text.matchAll(/\((\w+) page \d+\) Tj/g)].map((match) => match[1] ?? "");
++}
++
++test("moving gamma.pdf to the top puts its page first", async ({ page, openTool }) => {
++	const tool = await openTool("pdf-toolkit");
++	await addFiles(page, tool);
++	await tool.getByRole("button", { name: "Move gamma.pdf up" }).click();
++	await tool.getByRole("button", { name: "Move gamma.pdf up" }).click();
++	await expect(tool.getByRole("list", { name: "Files to merge" }).getByRole("listitem")).toHaveText(
++		["gamma.pdf, 1 page", "alpha.pdf, 3 pages", "beta.pdf, 2 pages"],
++	);
++
++	const download = page.waitForEvent("download");
++	await tool.getByRole("button", { name: "Merge" }).click();
++	expect(await pageTexts(await download)).toEqual([
++		"Gamma",
++		"Alpha",
++		"Alpha",
++		"Alpha",
++		"Beta",
++		"Beta",
++	]);
++});
++
++test("removing beta.pdf leaves its pages out", async ({ page, openTool }) => {
++	const tool = await openTool("pdf-toolkit");
++	await addFiles(page, tool);
++	await tool.getByRole("button", { name: "Remove beta.pdf" }).click();
++	await expect(tool.getByRole("list", { name: "Files to merge" }).getByRole("listitem")).toHaveText(
++		["alpha.pdf, 3 pages", "gamma.pdf, 1 page"],
++	);
++
++	const download = page.waitForEvent("download");
++	await tool.getByRole("button", { name: "Merge" }).click();
++	const pages = await pageTexts(await download);
++	expect(pages).toHaveLength(4);
++	expect(pages).not.toContain("Beta");
++});

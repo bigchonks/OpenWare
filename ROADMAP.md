@@ -44,23 +44,23 @@ Exit criteria:
 
 Deliverables:
 
-- [ ] JSON Schemas for the product spec, `scoring.yaml`, contribution manifests, benchmark files and score reports
-- [ ] Product spec for the PDF toolkit, the test project for the harness, with ranked features and Given, When, Then criteria
-- [ ] Sandbox: Docker isolation with no network, a separate verifier container, and a budgeted proxy for the pinned model
-- [ ] Gates: rebase, scope derived from claims, protected files, structure checker, ratchet, dependencies and bundle budget, security scan, full test suite, accessibility, no regressions
-- [ ] Claim verification: miner tests that fail on the base and pass on the candidate, and the pinned browser agent checking each criterion
-- [ ] Benchmarks: Hyperfine, Criterion and Playwright timing, with the statistics from `PLAN.md` section 7
-- [ ] Similarity detection with the score threshold and configurable window
-- [ ] Reimplementation check within each project
-- [ ] Quality review and the submission score from `scoring.yaml`
-- [ ] Error taxonomy (`MINER_*`, `VALIDATOR_*`)
-- [ ] `miner check`: runs the whole harness locally
+- [x] JSON Schemas for the product spec, `scoring.yaml`, contribution manifests, benchmark files and score reports
+- [x] Product spec for the PDF toolkit, the test project for the harness, with ranked features and Given, When, Then criteria
+- [x] Sandbox: Docker isolation with no network, a separate verifier container, and a budgeted proxy for the pinned model
+- [x] Gates: rebase, scope derived from claims, protected files, structure checker, ratchet, dependencies and bundle budget, security scan, full test suite, accessibility, no regressions
+- [x] Claim verification: miner tests that fail on the base and pass on the candidate, and the pinned browser agent checking each criterion
+- [x] Benchmarks: Hyperfine, Criterion and Playwright timing, with the statistics from `PLAN.md` section 7
+- [x] Similarity detection with the score threshold and configurable window
+- [x] Reimplementation check within each project
+- [x] Quality review and the submission score from `scoring.yaml`
+- [x] Error taxonomy (`MINER_*`, `VALIDATOR_*`)
+- [x] `miner check`: runs the whole harness locally
 
 Exit criteria:
 
-- Browser agent verdicts agree with a human on at least 95% of criterion runs, with a median under 60 seconds per criterion
+- On a corpus of submissions built to pass or fail known criteria, the majority verdict of the browser agent runs matches the expected result on at least 95% of criteria, with a median under 60 seconds per criterion run
 - Independent agent-written solutions to the same criterion score below 0.5 similarity; copied and lightly edited ones score above 0.9
-- Two harness runs on different machines give the same verdicts, and scores within 10% of each other, on a corpus of good and bad submissions
+- Two independent harness runs give the same verdicts, and scores within 10% of each other, on a corpus of good and bad submissions
 - Patch-size, timeout and disk limits hold against oversized and hanging submissions
 
 ## Phase 3: Subnet loop

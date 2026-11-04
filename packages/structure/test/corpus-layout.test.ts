@@ -68,6 +68,12 @@ const LAYOUT: MisplacedChange[] = [
 		apply: (repo) => repo.write(`${INSPECT}/ui/stray.css`, ".stray {}\n"),
 	},
 	{
+		name: "a TypeScript helper in bench/",
+		rule: "unknown-file",
+		file: tool("bench/helpers.ts"),
+		apply: (repo) => repo.write(tool("bench/helpers.ts"), "export const RUNS = 3;\n"),
+	},
+	{
 		name: "a tool directory without tool.yaml",
 		rule: "manifest",
 		file: "tools/orphan",
@@ -276,6 +282,17 @@ const IMPORTS: MisplacedChange[] = [
 		file: `${INSPECT}/logic/build-report.ts`,
 		apply: (repo) =>
 			repo.edit(`${INSPECT}/logic/build-report.ts`, prepend('import { pad } from "./pad.ts";')),
+	},
+	{
+		name: "a bench flow importing solid-js",
+		rule: "import-not-allowed",
+		file: tool("bench/inspect.spec.ts"),
+		message: /bench-flow files may not import `solid-js`/,
+		apply: (repo) =>
+			repo.write(
+				tool("bench/inspect.spec.ts"),
+				'import { createSignal } from "solid-js";\nimport { test } from "@suite/e2e";\n\ntest("x", () => {\n\tcreateSignal(0);\n});\n',
+			),
 	},
 ];
 

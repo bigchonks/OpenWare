@@ -1,0 +1,97 @@
+import { stringify } from "yaml";
+import type { Files } from "./templates.ts";
+
+function packageJson(id: string): string {
+	return `{
+	"name": "@tools/${id}",
+	"version": "0.0.0",
+	"private": true,
+	"type": "module",
+	"license": "AGPL-3.0-only",
+	"scripts": {
+		"build:wasm": "suite-tool wasm",
+		"build": "vite build",
+		"typecheck": "tsc",
+		"test": "vitest run --passWithNoTests"
+	},
+	"dependencies": {
+		"@suite/tool-sdk": "catalog:",
+		"solid-js": "catalog:"
+	},
+	"devDependencies": {
+		"@solidjs/testing-library": "catalog:",
+		"@suite/e2e": "catalog:",
+		"@suite/tool-build": "catalog:",
+		"jsdom": "catalog:",
+		"typescript": "catalog:",
+		"vite": "catalog:",
+		"vitest": "catalog:"
+	}
+}
+`;
+}
+
+const TSCONFIG = `{
+	"extends": "../../tsconfig.base.json",
+	"compilerOptions": {
+		"types": ["vite/client"],
+		"paths": { "@crates/*": ["./crates/*/pkg/index.d.ts"] }
+	},
+	"include": ["src", "tests", "vite.config.ts"]
+}
+`;
+
+const VITE_CONFIG = `import { toolConfig } from "@suite/tool-build";
+
+export default toolConfig(import.meta.dirname);
+`;
+
+function indexHtml(name: string): string {
+	return `<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>${name}</title>
+	</head>
+	<body>
+		<div id="root"></div>
+		<script type="module" src="/src/main.tsx"></script>
+	</body>
+</html>
+`;
+}
+
+function mainTsx(name: string): string {
+	return `import { connect } from "@suite/tool-sdk";
+import { render } from "solid-js/web";
+import "./main.css";
+
+await connect();
+const root = document.getElementById("root");
+
+if (root !== null) {
+	render(
+		() => (
+			<main>
+				<h1>${name}</h1>
+			</main>
+		),
+		root,
+	);
+}
+`;
+}
+
+/** Owner-managed files for `suite new tool`, relative to the tool directory. */
+export function toolFiles(id: string, name: string): Files {
+	return {
+		"tool.yaml": `id: ${id}\nname: ${stringify(name).trim()}\ncapabilities: [ui.theme]\n`,
+		"package.json": packageJson(id),
+		"tsconfig.json": TSCONFIG,
+		"vite.config.ts": VITE_CONFIG,
+		"index.html": indexHtml(name),
+		"src/main.tsx": mainTsx(name),
+		"src/main.css": "",
+	};
+}

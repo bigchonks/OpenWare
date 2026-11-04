@@ -1,17 +1,19 @@
 import { resolve } from "node:path";
+import { applyBaseline, loadBaseline } from "../baseline.ts";
 import { loadStructure } from "../config.ts";
 import { relativePath } from "../repo.ts";
 import { buildContext } from "./context.ts";
 import { checkExports } from "./exports.ts";
 import { checkImports } from "./imports.ts";
 import { checkPurity } from "./purity.ts";
+import { checkReimplementation } from "./reimplementation.ts";
 import { checkRoles } from "./roles.ts";
 import { checkRust } from "./rust.ts";
 import { checkShared } from "./shared.ts";
 import { checkSiblings } from "./siblings.ts";
 import { checkSize } from "./size.ts";
 import { checkSuppressions } from "./suppressions.ts";
-import type { Finding, Rule } from "./types.ts";
+import { compareFindings, type Finding, type Rule } from "./types.ts";
 
 export type { Finding } from "./types.ts";
 
@@ -25,12 +27,17 @@ const RULES: Rule[] = [
 	checkSize,
 	checkSuppressions,
 	checkRust,
+	checkReimplementation,
 ];
 
 export interface CheckOptions {
 	/** Only report findings for files under these paths (absolute, or relative to `cwd`). */
 	paths?: string[];
 	cwd?: string;
+	/** Accept the findings listed in structure-baseline.yaml. On by default. */
+	baseline?: boolean;
+	/** Repository-relative paths whose baseline entries are ignored, so their findings always count. */
+	changed?: string[];
 }
 
 function inScope(root: string, options: CheckOptions): (finding: Finding) => boolean {
@@ -42,23 +49,21 @@ function inScope(root: string, options: CheckOptions): (finding: Finding) => boo
 		prefixes.some((prefix) => item.file === prefix || item.file.startsWith(`${prefix}/`));
 }
 
-function compare(a: Finding, b: Finding): number {
-	return (
-		a.file.localeCompare(b.file) || (a.line ?? 0) - (b.line ?? 0) || a.rule.localeCompare(b.rule)
-	);
-}
-
 export interface CheckResult {
 	findings: Finding[];
 	filesChecked: number;
+	/** Findings accepted by structure-baseline.yaml. */
+	baselined: number;
 }
 
 /** Runs every structure rule from structure.yaml against the tools/ directory under `root`. */
 export function checkStructure(root: string, options: CheckOptions = {}): CheckResult {
 	const context = buildContext(root, loadStructure(root));
 	const keep = inScope(root, options);
-	const findings = RULES.flatMap((rule) => rule(context))
+	const all = RULES.flatMap((rule) => rule(context))
 		.filter(keep)
-		.sort(compare);
-	return { findings, filesChecked: context.files.length };
+		.sort(compareFindings);
+	const entries = options.baseline === false ? [] : loadBaseline(root);
+	const { findings, baselined } = applyBaseline(all, entries, options.changed);
+	return { findings, filesChecked: context.files.length, baselined };
 }

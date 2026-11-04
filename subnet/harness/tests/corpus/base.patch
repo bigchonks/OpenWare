@@ -1,0 +1,315 @@
+diff --git a/product/spec/pdf-toolkit.yaml b/product/spec/pdf-toolkit.yaml
+index fe594e42a7db6db90780afaf20becd63e7ffde9c..b00f3594b41531a94a00922493928f857de28f5a 100644
+--- a/product/spec/pdf-toolkit.yaml
++++ b/product/spec/pdf-toolkit.yaml
+@@ -105,3 +105,6 @@ features:
+         given: alpha.pdf is open for numbering
+         when: the user adds page numbers and saves
+         then: each page of the downloaded PDF shows the text Page N of 3, where N is its page number
++perf_targets:
++  - benchmark: tools/pdf-toolkit/bench/merge.yaml
++    usage_weight: 0.3
+diff --git a/tools/pdf-toolkit/bench/merge.spec.ts b/tools/pdf-toolkit/bench/merge.spec.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..b8d0cc6a6e41615f73265049be61c5dfaf60552d
+--- /dev/null
++++ b/tools/pdf-toolkit/bench/merge.spec.ts
+@@ -0,0 +1,18 @@
++import { benchInputs, downloadSize, expect, measure, openTool, recordSize, test } from "@suite/e2e";
++
++test("merge", async ({ page }) => {
++	test.setTimeout(120_000);
++	const files = benchInputs();
++	const tool = await openTool(page, "pdf-toolkit");
++	const chooser = page.waitForEvent("filechooser");
++	await tool.getByRole("button", { name: "Add PDFs" }).click();
++	await (await chooser).setFiles(files);
++	await expect(tool.getByRole("listitem")).toHaveCount(files.length);
++
++	const download = await measure("merge", async () => {
++		const pending = page.waitForEvent("download", { timeout: 100_000 });
++		await tool.getByRole("button", { name: "Merge" }).click();
++		return pending;
++	});
++	recordSize("merged", await downloadSize(download));
++});
+diff --git a/tools/pdf-toolkit/bench/merge.yaml b/tools/pdf-toolkit/bench/merge.yaml
+new file mode 100644
+index 0000000000000000000000000000000000000000..6358ceacc8952549de93820e71076c4182e4fb31
+--- /dev/null
++++ b/tools/pdf-toolkit/bench/merge.yaml
+@@ -0,0 +1,5 @@
++runner: playwright
++summary: Merge two large PDFs, from clicking Merge until the download starts
++feature: pdf.merge
++flow: merge.spec.ts
++inputs: {set: merge, per_run: 2}
+diff --git a/tools/pdf-toolkit/src/features/merge/index.ts b/tools/pdf-toolkit/src/features/merge/index.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..9f30a02454217a59fe70ffbcffb302ed4961fe12
+--- /dev/null
++++ b/tools/pdf-toolkit/src/features/merge/index.ts
+@@ -0,0 +1 @@
++export { MergePanel } from "./ui/merge-panel.tsx";
+diff --git a/tools/pdf-toolkit/src/features/merge/logic/count-pages.test.ts b/tools/pdf-toolkit/src/features/merge/logic/count-pages.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..475119faceea4d4b003639adb5c6a30f6a6307d6
+--- /dev/null
++++ b/tools/pdf-toolkit/src/features/merge/logic/count-pages.test.ts
+@@ -0,0 +1,20 @@
++import { PDFDocument } from "pdf-lib";
++import { describe, expect, it } from "vitest";
++import { countPages } from "./count-pages.ts";
++
++async function pdfWith(pages: number): Promise<ArrayBuffer> {
++	const document = await PDFDocument.create();
++	for (let index = 0; index < pages; index++) document.addPage();
++	const bytes = await document.save();
++	return bytes.slice().buffer;
++}
++
++describe("countPages", () => {
++	it("counts the pages of a PDF", async () => {
++		expect(await countPages(await pdfWith(3))).toBe(3);
++	});
++
++	it("rejects data that is not a PDF", async () => {
++		await expect(countPages(new TextEncoder().encode("notes").buffer)).rejects.toThrow();
++	});
++});
+diff --git a/tools/pdf-toolkit/src/features/merge/logic/count-pages.ts b/tools/pdf-toolkit/src/features/merge/logic/count-pages.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..1b5f28b42ada4e72e8c986440b2d81aebc79bbb7
+--- /dev/null
++++ b/tools/pdf-toolkit/src/features/merge/logic/count-pages.ts
+@@ -0,0 +1,6 @@
++import { PDFDocument } from "pdf-lib";
++
++export async function countPages(data: ArrayBuffer): Promise<number> {
++	const document = await PDFDocument.load(data);
++	return document.getPageCount();
++}
+diff --git a/tools/pdf-toolkit/src/features/merge/logic/merge-pdfs.test.ts b/tools/pdf-toolkit/src/features/merge/logic/merge-pdfs.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..5fa09df460f52374e9fd1b3a16f2a138726ce4be
+--- /dev/null
++++ b/tools/pdf-toolkit/src/features/merge/logic/merge-pdfs.test.ts
+@@ -0,0 +1,19 @@
++import { PDFDocument } from "pdf-lib";
++import { describe, expect, it } from "vitest";
++import { mergePdfs } from "./merge-pdfs.ts";
++
++async function pdfSized(widths: number[]): Promise<ArrayBuffer> {
++	const document = await PDFDocument.create();
++	for (const width of widths) document.addPage([width, 100]);
++	const bytes = await document.save();
++	return bytes.slice().buffer;
++}
++
++describe("mergePdfs", () => {
++	it("keeps every page in source order", async () => {
++		const merged = await PDFDocument.load(
++			await mergePdfs([await pdfSized([100, 200]), await pdfSized([300])]),
++		);
++		expect(merged.getPages().map((page) => page.getWidth())).toEqual([100, 200, 300]);
++	});
++});
+diff --git a/tools/pdf-toolkit/src/features/merge/logic/merge-pdfs.ts b/tools/pdf-toolkit/src/features/merge/logic/merge-pdfs.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..9dec4b4c783170494f1431f519d0d94e39d2b23d
+--- /dev/null
++++ b/tools/pdf-toolkit/src/features/merge/logic/merge-pdfs.ts
+@@ -0,0 +1,14 @@
++import { PDFDocument } from "pdf-lib";
++
++export async function mergePdfs(sources: ArrayBuffer[]): Promise<Uint8Array> {
++	let merged = await PDFDocument.create();
++	for (const source of sources) {
++		const document = await PDFDocument.load(source);
++		for (const index of document.getPageIndices()) {
++			const [page] = await merged.copyPages(document, [index]);
++			if (page !== undefined) merged.addPage(page);
++			merged = await PDFDocument.load(await merged.save());
++		}
++	}
++	return merged.save();
++}
+diff --git a/tools/pdf-toolkit/src/features/merge/state.ts b/tools/pdf-toolkit/src/features/merge/state.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..001559b28530471e17c8cf645d4fc10c27c44648
+--- /dev/null
++++ b/tools/pdf-toolkit/src/features/merge/state.ts
+@@ -0,0 +1,43 @@
++import type { Suite } from "@suite/tool-sdk";
++import { createSignal } from "solid-js";
++import { countPages } from "./logic/count-pages.ts";
++import { mergePdfs } from "./logic/merge-pdfs.ts";
++
++export interface MergeItem {
++	name: string;
++	pages: number;
++	data: ArrayBuffer;
++}
++
++export function createMergeState(suite: Suite) {
++	const [items, setItems] = createSignal<MergeItem[]>([]);
++	const [busy, setBusy] = createSignal(false);
++
++	async function read(file: { name: string; data: ArrayBuffer }): Promise<MergeItem | null> {
++		try {
++			return { name: file.name, pages: await countPages(file.data), data: file.data };
++		} catch {
++			return null;
++		}
++	}
++
++	return {
++		items,
++		busy,
++		async add(): Promise<void> {
++			const files = await suite.files.open({ accept: [".pdf", "application/pdf"], multiple: true });
++			const opened = await Promise.all(files.map(read));
++			setItems([...items(), ...opened.filter((item): item is MergeItem => item !== null)]);
++		},
++		async merge(): Promise<void> {
++			setBusy(true);
++			try {
++				const data = await mergePdfs(items().map((item) => item.data));
++				await suite.files.save({ name: "merged.pdf", type: "application/pdf", data });
++				await suite.ui.toast(`Merged ${items().length} files`, "success");
++			} finally {
++				setBusy(false);
++			}
++		},
++	};
++}
+diff --git a/tools/pdf-toolkit/src/features/merge/ui/merge-panel.css b/tools/pdf-toolkit/src/features/merge/ui/merge-panel.css
+new file mode 100644
+index 0000000000000000000000000000000000000000..0d9e9653d51244427da35c197f778eaecbee0636
+--- /dev/null
++++ b/tools/pdf-toolkit/src/features/merge/ui/merge-panel.css
+@@ -0,0 +1,5 @@
++.merge-panel__actions {
++	display: flex;
++	gap: 0.5rem;
++	margin-block-end: 1rem;
++}
+diff --git a/tools/pdf-toolkit/src/features/merge/ui/merge-panel.test.tsx b/tools/pdf-toolkit/src/features/merge/ui/merge-panel.test.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..df8d81cd452e8d4c4d83375844b7bfda36b7ed3b
+--- /dev/null
++++ b/tools/pdf-toolkit/src/features/merge/ui/merge-panel.test.tsx
+@@ -0,0 +1,13 @@
++import { render, screen } from "@solidjs/testing-library";
++import { createFakePlatform } from "@suite/tool-sdk/testing";
++import { describe, expect, it } from "vitest";
++import { MergePanel } from "./merge-panel.tsx";
++
++describe("MergePanel", () => {
++	it("starts empty with merging turned off", () => {
++		const platform = createFakePlatform();
++		render(() => <MergePanel suite={platform.suite} />);
++		expect(screen.getByText("No files added yet.")).toBeTruthy();
++		expect(screen.getByRole("button", { name: "Merge" }).hasAttribute("disabled")).toBe(true);
++	});
++});
+diff --git a/tools/pdf-toolkit/src/features/merge/ui/merge-panel.tsx b/tools/pdf-toolkit/src/features/merge/ui/merge-panel.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..614268246f7b6db98681d8dbb1b28de832151d52
+--- /dev/null
++++ b/tools/pdf-toolkit/src/features/merge/ui/merge-panel.tsx
+@@ -0,0 +1,37 @@
++import type { Suite } from "@suite/tool-sdk";
++import { For, Show } from "solid-js";
++import { createMergeState } from "../state.ts";
++import "./merge-panel.css";
++
++export function MergePanel(props: { suite: Suite }) {
++	const state = createMergeState(props.suite);
++
++	return (
++		<section class="merge-panel" aria-labelledby="merge-heading">
++			<h2 id="merge-heading">Merge PDFs</h2>
++			<div class="merge-panel__actions">
++				<button type="button" onClick={() => void state.add()}>
++					Add PDFs
++				</button>
++				<button
++					type="button"
++					onClick={() => void state.merge()}
++					disabled={state.items().length < 2 || state.busy()}
++				>
++					Merge
++				</button>
++			</div>
++			<Show when={state.items().length > 0} fallback={<p>No files added yet.</p>}>
++				<ol aria-label="Files to merge">
++					<For each={state.items()}>
++						{(item) => (
++							<li>
++								{item.name}, {item.pages} {item.pages === 1 ? "page" : "pages"}
++							</li>
++						)}
++					</For>
++				</ol>
++			</Show>
++		</section>
++	);
++}
+diff --git a/tools/pdf-toolkit/src/main.tsx b/tools/pdf-toolkit/src/main.tsx
+index 381142f0ba3309b1d434dc540fa7401c051e973b..99d28bac41300cb964297655a60db859de850bb7 100644
+--- a/tools/pdf-toolkit/src/main.tsx
++++ b/tools/pdf-toolkit/src/main.tsx
+@@ -1,8 +1,9 @@
+ import { connect } from "@suite/tool-sdk";
+ import { render } from "solid-js/web";
++import { MergePanel } from "./features/merge/index.ts";
+ import "./main.css";
+ 
+-await connect();
++const suite = await connect();
+ const root = document.getElementById("root");
+ 
+ if (root !== null) {
+@@ -10,6 +11,7 @@ if (root !== null) {
+ 		() => (
+ 			<main>
+ 				<h1>PDF toolkit</h1>
++				<MergePanel suite={suite} />
+ 			</main>
+ 		),
+ 		root,
+diff --git a/tools/pdf-toolkit/tests/e2e/merge/merge.spec.ts b/tools/pdf-toolkit/tests/e2e/merge/merge.spec.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..da23834acbf581757a8f825b5bffe9e1d1e5163e
+--- /dev/null
++++ b/tools/pdf-toolkit/tests/e2e/merge/merge.spec.ts
+@@ -0,0 +1,19 @@
++import { expect, fixtureFile, test } from "@suite/e2e";
++
++const FILES = ["alpha.pdf", "beta.pdf", "gamma.pdf"].map((name) =>
++	fixtureFile("pdf-toolkit", name),
++);
++
++test("lists added files with page counts and merges them", async ({ page, openTool }) => {
++	const tool = await openTool("pdf-toolkit");
++	const chooser = page.waitForEvent("filechooser");
++	await tool.getByRole("button", { name: "Add PDFs" }).click();
++	await (await chooser).setFiles(FILES);
++
++	const items = tool.getByRole("list", { name: "Files to merge" }).getByRole("listitem");
++	await expect(items).toHaveText(["alpha.pdf, 3 pages", "beta.pdf, 2 pages", "gamma.pdf, 1 page"]);
++
++	const download = page.waitForEvent("download");
++	await tool.getByRole("button", { name: "Merge" }).click();
++	expect((await download).suggestedFilename()).toBe("merged.pdf");
++});
+diff --git a/tools/pdf-toolkit/tool.yaml b/tools/pdf-toolkit/tool.yaml
+index de6fea3ce1f15118270553bce2bd1d3622a0df82..5fce670043409488188b5b0625fd99dcaf2b9a62 100644
+--- a/tools/pdf-toolkit/tool.yaml
++++ b/tools/pdf-toolkit/tool.yaml
+@@ -1,3 +1,3 @@
+ id: pdf-toolkit
+ name: PDF toolkit
+-capabilities: [ui.theme]
++capabilities: [files.open, files.save, ui.theme, ui.toast]

@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { isCamel, isKebab, isPascal, toCamel, toPascal } from "../names.ts";
 import { componentFiles, crateFiles, type Files, featureFiles, logicFiles } from "./templates.ts";
+import { toolFiles } from "./tool-templates.ts";
 
 export class ScaffoldError extends Error {
 	constructor(message: string) {
@@ -84,4 +85,20 @@ export function newCrate(root: string, tool: string, name: string): string[] {
 		throw new ScaffoldError(`Crate ${name} already exists in ${dir}.`);
 	}
 	return writeAll(root, dir, crateFiles(name));
+}
+
+const TOOL_NAME = /^[^<>{}&"\\\p{Cc}]{1,60}$/u;
+
+/** Owner scaffolding for a new project's tool. The owner adds the project to product/projects.yaml. */
+export function newTool(root: string, id: string, name: string): string[] {
+	requireKebab("tool", id);
+	if (id.length > 40) throw new ScaffoldError(`A tool id has at most 40 characters. Got "${id}".`);
+	if (!TOOL_NAME.test(name) || name.trim() !== name) {
+		throw new ScaffoldError(
+			`A tool name has 1 to 60 characters, without surrounding spaces or any of < > { } & " \\. Got "${name}".`,
+		);
+	}
+	const dir = `tools/${id}`;
+	if (existsSync(join(root, dir))) throw new ScaffoldError(`${dir} already exists.`);
+	return writeAll(root, dir, toolFiles(id, name));
 }

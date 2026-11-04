@@ -1,0 +1,64 @@
+%PDF-1.3
+%‚„œ”
+1 0 obj
+<<
+/Producer (Suite Fixtures)
+/Title (Alpha)
+/Author (Suite Fixtures)
+>>
+endobj
+2 0 obj
+<<
+/Type /Pages
+/Count 3
+/Kids [ 4 0 R 9 0 R 13 0 R ]
+>>
+endobj
+3 0 obj
+<<
+/Type /Catalog
+/Pages 2 0 R
+/Outlines 8 0 R
+>>
+endobj
+4 0 obj
+<<
+/Type /Page
+/Resources <<
+/Font <<
+/F1 <<
+/Type /Font
+/Subtype /Type1
+/BaseFont /Helvetica
+>>
+>>
+>>
+/MediaBox [ 0.0 0.0 612 792 ]
+/Parent 2 0 R
+/Contents 5 0 R
+>>
+endobj
+5 0 obj
+<<
+/Length 43
+>>
+stream
+BT /F1 36 Tf 72 680 Td (Alpha page 1) Tj ET
+endstream
+endobj
+6 0 obj
+<<
+/D [ 4 0 R /Fit ]
+/S /GoTo
+>>
+endobj
+7 0 obj
+<<
+/A 6 0 R
+/Title (Alpha 1)
+/Parent 8 0 R
+/Count 0
+/Next 12 0 R
+>>
+endobj
+8 0 ob

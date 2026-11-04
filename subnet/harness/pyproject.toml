@@ -1,0 +1,24 @@
+[project]
+name = "suite-harness"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+license = "MIT"
+dependencies = [
+    "httpx==0.28.1",
+    "playwright==1.64.1",
+    "pypdf==6.21.4",
+    "suite-shared",
+]
+
+[project.scripts]
+suite-harness = "suite_harness.cli:main"
+
+[build-system]
+requires = ["uv_build>=0.9,<0.14"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "suite_harness"
+
+[tool.uv.sources]
+suite-shared = { workspace = true }

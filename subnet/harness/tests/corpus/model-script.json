@@ -1,0 +1,164 @@
+{
+	"criteria": {
+		"pdf.merge.reorder": {
+			"steps": [
+				{
+					"name": "choose_files",
+					"arguments": {
+						"target": {
+							"frame": "tool",
+							"role": "button",
+							"name": "Add PDFs"
+						},
+						"files": ["alpha.pdf", "beta.pdf", "gamma.pdf"]
+					}
+				},
+				{
+					"name": "click",
+					"arguments": {
+						"target": {
+							"frame": "tool",
+							"role": "button",
+							"name": "Move gamma.pdf up"
+						}
+					}
+				},
+				{
+					"name": "click",
+					"arguments": {
+						"target": {
+							"frame": "tool",
+							"role": "button",
+							"name": "Move gamma.pdf up"
+						}
+					}
+				},
+				{
+					"name": "click",
+					"arguments": {
+						"target": {
+							"frame": "tool",
+							"role": "button",
+							"name": "Merge"
+						}
+					}
+				},
+				{
+					"name": "wait",
+					"arguments": {
+						"seconds": 1
+					}
+				},
+				{
+					"name": "inspect_download",
+					"arguments": {
+						"name": "1-merged.pdf"
+					}
+				}
+			],
+			"pass_if": [
+				"{\"number\": 1, \"text\": \"Gamma page 1\"",
+				"{\"number\": 2, \"text\": \"Alpha page 1\""
+			]
+		},
+		"pdf.merge.remove": {
+			"steps": [
+				{
+					"name": "choose_files",
+					"arguments": {
+						"target": {
+							"frame": "tool",
+							"role": "button",
+							"name": "Add PDFs"
+						},
+						"files": ["alpha.pdf", "beta.pdf", "gamma.pdf"]
+					}
+				},
+				{
+					"name": "click",
+					"arguments": {
+						"target": {
+							"frame": "tool",
+							"role": "button",
+							"name": "Remove beta.pdf"
+						}
+					}
+				},
+				{
+					"name": "click",
+					"arguments": {
+						"target": {
+							"frame": "tool",
+							"role": "button",
+							"name": "Merge"
+						}
+					}
+				},
+				{
+					"name": "wait",
+					"arguments": {
+						"seconds": 1
+					}
+				},
+				{
+					"name": "inspect_download",
+					"arguments": {
+						"name": "1-merged.pdf"
+					}
+				}
+			],
+			"pass_if": ["\"page_count\": 4", "{\"number\": 4, \"text\": \"Gamma page 1\""]
+		},
+		"pdf.merge.bookmarks": {
+			"steps": [
+				{
+					"name": "choose_files",
+					"arguments": {
+						"target": {
+							"frame": "tool",
+							"role": "button",
+							"name": "Add PDFs"
+						},
+						"files": ["alpha.pdf", "beta.pdf"]
+					}
+				},
+				{
+					"name": "click",
+					"arguments": {
+						"target": {
+							"frame": "tool",
+							"role": "button",
+							"name": "Merge"
+						}
+					}
+				},
+				{
+					"name": "wait",
+					"arguments": {
+						"seconds": 1
+					}
+				},
+				{
+					"name": "inspect_download",
+					"arguments": {
+						"name": "1-merged.pdf"
+					}
+				}
+			],
+			"pass_if": ["\"title\": \"alpha.pdf\"", "\"title\": \"beta.pdf\""]
+		}
+	},
+	"review": {
+		"scores": {
+			"fit": 0.8,
+			"correctness": 0.8,
+			"clarity": 0.8,
+			"layers": 0.8,
+			"focus": 0.8,
+			"tests": 0.8,
+			"accessibility": 0.8
+		},
+		"unrelated_hunks": [],
+		"notes": "Scripted review"
+	}
+}

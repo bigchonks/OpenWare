@@ -20,7 +20,7 @@ function toolDirs(root: string): string[] {
 		.map((entry) => `tools/${entry.name}`);
 }
 
-/** Runs knip over every tool for unused files, exports and dependencies. Returns the exit code. */
+/** Runs knip over every tool for unused files and exports and unlisted packages. Returns the exit code. */
 export function runKnip(root: string, json: boolean): number {
 	const bin = join(dirname(fileURLToPath(import.meta.resolve("knip"))), "../bin/knip.js");
 	const workspaces = toolDirs(root).flatMap((dir) => ["--workspace", dir]);

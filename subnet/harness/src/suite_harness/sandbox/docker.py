@@ -1,0 +1,206 @@
+import io
+import os
+import subprocess
+import tarfile
+import time
+import uuid
+from collections.abc import Sequence
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from suite_shared.errors import ErrorCode, HarnessError
+
+OUTPUT_LIMIT = 64_000
+
+
+def docker(*args: str, timeout: float = 300, stdin: bytes | None = None) -> str:
+    try:
+        result = subprocess.run(
+            ["docker", *args], input=stdin, capture_output=True, timeout=timeout, check=False
+        )
+    except (OSError, subprocess.TimeoutExpired) as error:
+        raise HarnessError(ErrorCode.VALIDATOR_DOCKER, f"docker {args[0]}: {error}") from error
+    if result.returncode != 0:
+        message = result.stderr.decode(errors="replace").strip()[-2000:]
+        raise HarnessError(ErrorCode.VALIDATOR_DOCKER, f"docker {args[0]} failed: {message}")
+    return result.stdout.decode(errors="replace")
+
+
+def sandbox_user() -> tuple[int, int]:
+    """The host user, so files written to bind mounts belong to it. Never root inside the sandbox."""
+    uid, gid = os.getuid(), os.getgid()
+    return (uid, gid) if uid != 0 else (1000, 1000)
+
+
+def give_to_sandbox(path: Path) -> None:
+    uid, gid = sandbox_user()
+    if os.getuid() == 0:
+        for item in (path, *path.rglob("*")):
+            os.chown(item, uid, gid, follow_symlinks=False)
+
+
+def image_exists(tag: str) -> bool:
+    result = subprocess.run(["docker", "image", "inspect", tag], capture_output=True, check=False)
+    return result.returncode == 0
+
+
+@dataclass(frozen=True, slots=True)
+class Mount:
+    source: Path
+    target: str
+    read_only: bool = True
+
+    def arg(self) -> str:
+        suffix = ",readonly" if self.read_only else ""
+        return f"type=bind,source={self.source},target={self.target}{suffix}"
+
+
+@dataclass(frozen=True, slots=True)
+class Limits:
+    memory_mb: int
+    disk_mb: int
+    cpus: float
+    pids: int
+
+
+@dataclass(frozen=True, slots=True)
+class StepResult:
+    exit_code: int
+    output: str
+    timed_out: bool = False
+    seconds: float = 0.0
+    oom_killed: bool = False
+
+    @property
+    def ok(self) -> bool:
+        return self.exit_code == 0 and not self.timed_out
+
+    @property
+    def out_of_memory(self) -> bool:
+        return self.oom_killed or (self.exit_code == 137 and not self.timed_out)
+
+
+@dataclass
+class Container:
+    """A long-lived sandbox container. Steps run with `docker exec`; the container is the boundary."""
+
+    image: str
+    limits: Limits
+    mounts: Sequence[Mount] = ()
+    tmpfs: Sequence[tuple[str, int]] = ()
+    network: str = "none"
+    env: dict[str, str] = field(default_factory=dict)
+    read_only: bool = True
+    name: str = field(default_factory=lambda: f"suite-{uuid.uuid4().hex[:12]}")
+    started: bool = False
+
+    def start(self) -> "Container":
+        args = [
+            "run", "--detach", "--rm", "--name", self.name,
+            "--user", "{}:{}".format(*sandbox_user()),
+            "--network", self.network,
+            "--memory", f"{self.limits.memory_mb}m", "--memory-swap", f"{self.limits.memory_mb}m",
+            "--cpus", str(self.limits.cpus), "--pids-limit", str(self.limits.pids),
+            "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
+            "--ipc", "private", "--shm-size", "512m",
+            "--env", "HOME=/tmp/home", "--env", "CARGO_HOME=/tmp/cargo-home",
+            "--env", "pnpm_config_update_notifier=false",
+            "--env", "pnpm_config_verify_deps_before_run=false",
+            "--env", "pnpm_config_offline=true",
+            "--env", "pnpm_config_trust_lockfile=true",
+            "--env", "pnpm_config_package_import_method=copy",
+            "--label", "suite-harness=1",
+        ]  # fmt: skip
+        if self.read_only:
+            args.append("--read-only")
+        for target, size_mb in [("/w", 512), ("/tmp", 512), *self.tmpfs]:
+            args += ["--tmpfs", f"{target}:rw,exec,nosuid,nodev,size={size_mb}m,mode=1777"]
+        for key, value in self.env.items():
+            args += ["--env", f"{key}={value}"]
+        for mount in self.mounts:
+            args += ["--mount", mount.arg()]
+        docker(*args, self.image, "sleep", "infinity")
+        self.started = True
+        return self
+
+    def run(self, script: str, timeout: float, env: dict[str, str] | None = None) -> StepResult:
+        """Runs a bash script in the container. On timeout the whole container is killed."""
+
+        args = ["exec", "--workdir", "/w"]
+        for key, value in (env or {}).items():
+            args += ["--env", f"{key}={value}"]
+        kills_before = self.oom_kills()
+        started = time.monotonic()
+        try:
+            result = subprocess.run(
+                ["docker", *args, self.name, "bash", "-o", "pipefail", "-ec", script],
+                capture_output=True,
+                timeout=timeout,
+                check=False,
+            )
+        except subprocess.TimeoutExpired:
+            self.stop()
+            return StepResult(124, f"Stopped after {timeout:.0f} seconds", True, timeout)
+        output = (result.stdout + result.stderr).decode(errors="replace")
+        killed = result.returncode != 0 and self.oom_kills() > kills_before
+        return StepResult(
+            result.returncode, _tail(output), False, time.monotonic() - started, killed
+        )
+
+    def oom_kills(self) -> int:
+        """Processes the kernel has killed in this container for exceeding its memory limit."""
+        result = subprocess.run(
+            ["docker", "exec", self.name, "cat", "/sys/fs/cgroup/memory.events"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        counts = dict(line.split() for line in result.stdout.splitlines() if len(line.split()) == 2)
+        return int(counts.get("oom_kill", 0))
+
+    def read_file(self, path: str, limit: int = 32_000_000) -> bytes:
+        """Reads a file out of the container, refusing anything over `limit` bytes."""
+        tar = self.read_tree([path], limit)
+        with tarfile.open(fileobj=io.BytesIO(tar)) as archive:
+            member = archive.next()
+            handle = archive.extractfile(member) if member else None
+            if handle is None:
+                raise HarnessError(ErrorCode.VALIDATOR_INTERNAL, f"{path} is not a file")
+            return handle.read()
+
+    def read_tree(self, paths: Sequence[str], limit: int) -> bytes:
+        command = ["docker", "exec", "--workdir", "/w", self.name, "tar", "-c", "--", *paths]
+        with subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as process:
+            assert process.stdout is not None
+            data = process.stdout.read(limit + 1)
+            if len(data) > limit:
+                process.kill()
+                raise HarnessError(ErrorCode.MINER_RESOURCE_LIMIT, f"Output over {limit} bytes")
+            stderr = process.stderr.read().decode(errors="replace") if process.stderr else ""
+        if process.returncode != 0:
+            raise HarnessError(
+                ErrorCode.VALIDATOR_INTERNAL, f"Cannot read {paths}: {stderr[-500:]}"
+            )
+        return data
+
+    def stop(self) -> None:
+        if self.started:
+            subprocess.run(["docker", "rm", "--force", self.name], capture_output=True, check=False)
+            self.started = False
+
+    def __enter__(self) -> "Container":
+        return self.start()
+
+    def __exit__(self, *_: object) -> None:
+        self.stop()
+
+
+def _tail(text: str) -> str:
+    return text if len(text) <= OUTPUT_LIMIT else "...\n" + text[-OUTPUT_LIMIT:]
+
+
+def extract(tar: bytes, target: Path) -> None:
+    """Unpacks a tar from a container, refusing links and paths that escape `target`."""
+    target.mkdir(parents=True, exist_ok=True)
+    with tarfile.open(fileobj=io.BytesIO(tar)) as archive:
+        archive.extractall(target, filter="data")

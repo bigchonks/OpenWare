@@ -1,0 +1,205 @@
+from dataclasses import dataclass, field
+from typing import Any
+
+from suite_harness.bench.stats import geometric_mean
+from suite_harness.claims.agent_job import majority
+from suite_harness.scoring import maintenance_value, perf_value
+from suite_shared.context import EvaluationContext
+from suite_shared.manifest import (
+    BugClaim,
+    Claim,
+    FeatureClaim,
+    MaintenanceClaim,
+    Manifest,
+    PerfClaim,
+)
+from suite_shared.scoring import Scoring
+from suite_shared.spec import Spec
+
+
+@dataclass
+class Evidence:
+    """What the harness measured, gathered before claims are valued."""
+
+    tests: dict[str, dict[str, str]] = field(default_factory=dict)
+    agent: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
+    benchmarks: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
+    base_metrics: dict[str, float] = field(default_factory=dict)
+    candidate_metrics: dict[str, float] = field(default_factory=dict)
+
+
+@dataclass(frozen=True, slots=True)
+class ClaimResult:
+    report: dict[str, Any]
+
+    @property
+    def claimed(self) -> float:
+        return float(self.report["claimed_value"])
+
+    @property
+    def value(self) -> float:
+        return float(self.report["value"])
+
+
+def tests_prove_change(paths: tuple[str, ...], evidence: Evidence) -> bool:
+    """Every linked test fails on the base commit and passes on the candidate."""
+    outcomes = [evidence.tests.get(p, {}) for p in paths]
+    return bool(outcomes) and all(
+        o.get("base") == "failed" and o.get("candidate") == "passed" for o in outcomes
+    )
+
+
+def _status(verified: int, total: int) -> str:
+    if verified == total and total > 0:
+        return "verified"
+    return "partly_verified" if verified else "rejected"
+
+
+def _test_rows(paths: tuple[str, ...], evidence: Evidence) -> list[dict[str, str]]:
+    return [
+        {"path": p, **evidence.tests.get(p, {"base": "failed", "candidate": "failed"})}
+        for p in paths
+    ]
+
+
+def _criterion_reason(runs: list[dict[str, Any]], tests_ok: bool, met: bool) -> str:
+    if met:
+        return "Already met by a merged contribution"
+    if not tests_ok:
+        return "The linked tests do not fail on the base commit and pass on the candidate"
+    return f"Browser agent majority: {majority(runs)}" if runs else "The browser agent did not run"
+
+
+def _feature(
+    claim: FeatureClaim,
+    spec: Spec,
+    context: EvaluationContext,
+    scoring: Scoring,
+    evidence: Evidence,
+) -> ClaimResult:
+    tests_ok = tests_prove_change(claim.tests, evidence)
+    rows, claimed, value = [], 0.0, 0.0
+    for criterion_id in claim.criteria:
+        feature = spec.feature_of(criterion_id)
+        worth = feature.criterion_value(scoring.value.feature_base) if feature else 0.0
+        met = criterion_id in context.met_criteria
+        runs = evidence.agent.get(criterion_id, [])
+        verified = tests_ok and not met and bool(runs) and majority(runs) == "pass"
+        claimed += 0.0 if met else worth
+        value += worth if verified else 0.0
+        rows.append(
+            {
+                "id": criterion_id,
+                "verified": verified,
+                "value": round(worth if verified else 0.0, 4),
+                "reason": _criterion_reason(runs, tests_ok, met),
+                "runs": [
+                    {
+                        k: r[k]
+                        for k in ("verdict", "reason", "seconds", "steps", "trace", "screenshot")
+                        if k in r
+                    }
+                    for r in runs
+                ],
+            }
+        )
+    report = {
+        "type": "feature",
+        "status": _status(sum(1 for r in rows if r["verified"]), len(rows)),
+        "claimed_value": round(claimed, 4),
+        "value": round(value, 4),
+        "tests": _test_rows(claim.tests, evidence),
+        "criteria": rows,
+    }
+    return ClaimResult(report)
+
+
+def _bug(
+    claim: BugClaim, context: EvaluationContext, scoring: Scoring, evidence: Evidence
+) -> ClaimResult:
+    issue = context.issue(claim.issue)
+    worth = scoring.value.bug_severity.get(issue.severity, 0.0) if issue else 0.0
+    ok = tests_prove_change(claim.tests, evidence)
+    reason = (
+        "The regression test fails on the base commit and passes with the fix"
+        if ok
+        else ("The regression test does not fail on the base commit and pass on the candidate")
+    )
+    report = {
+        "type": "bug",
+        "status": "verified" if ok else "rejected",
+        "claimed_value": worth,
+        "value": worth if ok else 0.0,
+        "reason": reason,
+        "tests": _test_rows(claim.tests, evidence),
+        "details": {"issue": claim.issue},
+    }
+    return ClaimResult(report)
+
+
+def _timing(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    timing = ("seconds", "ns per iteration")
+    return [r for r in rows if r["metric"] in timing or r["metric"].endswith(" ms")]
+
+
+def _perf(claim: PerfClaim, spec: Spec, scoring: Scoring, evidence: Evidence) -> ClaimResult:
+    target = spec.perf_target(claim.benchmark)
+    weight = target.usage_weight if target else 0.0
+    timing = _timing(evidence.benchmarks.get(claim.benchmark, []))
+    speedup = geometric_mean([r["ratio"] for r in timing]) if timing else 1.0
+    significant = bool(timing) and all(r["significant"] for r in timing)
+    ok = significant and speedup >= scoring.perf.min_speedup
+    report = {
+        "type": "perf",
+        "status": "verified" if ok else "rejected",
+        "claimed_value": round(perf_value(claim.claimed_speedup, weight, scoring), 4),
+        "value": round(perf_value(speedup, weight, scoring), 4) if ok else 0.0,
+        "reason": f"Measured speedup {speedup:.3f}" + ("" if significant else ", not significant"),
+        "details": {
+            "benchmark": claim.benchmark,
+            "speedup": round(speedup, 4),
+            "claimed_speedup": claim.claimed_speedup,
+        },
+    }
+    return ClaimResult(report)
+
+
+def _maintenance(claim: MaintenanceClaim, scoring: Scoring, evidence: Evidence) -> ClaimResult:
+    base, cand = evidence.base_metrics, evidence.candidate_metrics
+    removed = base.get("duplicated_lines", 0) - cand.get("duplicated_lines", 0)
+    cleared = base.get("baseline_entries", 0) - cand.get("baseline_entries", 0)
+    value = maintenance_value(removed, cleared, scoring)
+    report = {
+        "type": "maintenance",
+        "status": "verified" if value > 0 else "rejected",
+        "claimed_value": round(
+            maintenance_value(
+                claim.duplicated_lines_removed, claim.baseline_entries_cleared, scoring
+            ),
+            4,
+        ),
+        "value": round(value, 4),
+        "details": {
+            "duplicated_lines_removed": max(0, removed),
+            "baseline_entries_cleared": max(0, cleared),
+        },
+    }
+    return ClaimResult(report)
+
+
+def evaluate_claim(
+    claim: Claim, spec: Spec, context: EvaluationContext, scoring: Scoring, evidence: Evidence
+) -> ClaimResult:
+    if isinstance(claim, FeatureClaim):
+        return _feature(claim, spec, context, scoring, evidence)
+    if isinstance(claim, BugClaim):
+        return _bug(claim, context, scoring, evidence)
+    if isinstance(claim, PerfClaim):
+        return _perf(claim, spec, scoring, evidence)
+    return _maintenance(claim, scoring, evidence)
+
+
+def evaluate_claims(
+    manifest: Manifest, spec: Spec, context: EvaluationContext, scoring: Scoring, evidence: Evidence
+) -> list[ClaimResult]:
+    return [evaluate_claim(claim, spec, context, scoring, evidence) for claim in manifest.claims]

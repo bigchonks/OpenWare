@@ -1,0 +1,4 @@
+project: example
+base_commit: "0000000"
+claims:
+  - type: maintenance

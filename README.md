@@ -13,9 +13,11 @@ A Bittensor subnet where miners build a suite of browser tools and the owner run
 | `packages/e2e/` | Playwright helpers for tool browser tests | Owner |
 | `tools/<tool-id>/` | One directory per tool, with a fixed layout ([docs/structure.md](docs/structure.md)) | Miners |
 | `tools/example/` | Template tool that uses every bridge capability. Not a product. | Owner |
-| `product/` | `projects.yaml`: projects, capabilities, packages and budgets | Owner |
-| `schemas/` | JSON Schemas for `tool.yaml` and `projects.yaml` | Owner |
+| `product/` | `projects.yaml` (projects, capabilities, packages, budgets), `spec/` (ranked features and criteria), `scoring.yaml` (scoring settings and limits), `rubric.md` (quality review rubric), `fixtures/` (shared input files) | Owner |
+| `subnet/` | The evaluation harness and `miner check`, Python ([guide](docs/harness.md)). MIT licence. | Owner |
+| `schemas/` | JSON Schemas for every owner and harness file format | Owner |
 | `tests/security/` | Sandbox and bridge security tests, with a hostile test tool | Owner |
+| `tests/harness/` | Playwright config, accessibility scan and server script the harness runs in its sandbox | Owner |
 | `structure.yaml` | Every allowed file role, naming rule, import rule and size limit | Owner |
 | `vendor/` | Vendored Rust crates, so builds run offline | Owner |
 | `docs/decisions/` | Decision records | Owner |
@@ -25,6 +27,7 @@ A Bittensor subnet where miners build a suite of browser tools and the owner run
 - Node.js LTS (24 or newer) with pnpm. The exact pnpm version is in `package.json` under `packageManager`.
 - Rust stable. `rust-toolchain.toml` adds the `wasm32-unknown-unknown` target, rustfmt and Clippy.
 - The wasm-bindgen CLI at the version in `Cargo.lock`: run `scripts/install-wasm-bindgen.sh`.
+- For the harness: Docker and uv. See [docs/harness.md](docs/harness.md).
 
 ## Set up
 
@@ -57,12 +60,18 @@ To rebuild a tool on every change, run `pnpm --filter @tools/<tool-id> exec vite
 | `pnpm test` | Runs every unit test. |
 | `pnpm structure check` | Runs the structure checker on `tools/`. See [docs/structure.md](docs/structure.md). |
 | `pnpm structure check:deps`, `check:policy`, `check:knip`, `check:rust` | Import rules, dependency policy, unused code, Rust lints. |
+| `pnpm structure check:security` | Static security scan of `tools/`: no code from strings, no network outside the bridge, no injected HTML or hidden code. |
+| `pnpm structure metrics` | Architecture metrics per tool for the ratchet. Add `--json` for machine output. |
+| `pnpm structure baseline write` | Records current structure findings in `structure-baseline.yaml` after `structure.yaml` is tightened. |
+| `pnpm structure new tool <tool> "<Name>"` | Scaffolds the owner files of a new tool. The project entry in `product/projects.yaml` is added by hand. |
 | `pnpm structure new feature <tool> <feature>` | Scaffolds files in the right place. `new logic`, `new component` and `new crate` also exist. |
 | `pnpm e2e` | Builds with the security fixtures, then runs browser tests in Chromium, Firefox and WebKit. |
-| `pnpm check` | Lint, types, unit tests, structure, import rules, dependency policy and unused code. |
+| `pnpm check` | Lint, types, unit tests, structure, import rules, dependency policy, unused code and the security scan. |
 | `cargo test`, `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check` | Rust tests and lints. |
 | `cargo deny check` | Rust licences, advisories, bans and sources. |
 | `scripts/offline-build.sh` | Builds a clean copy with the network disabled. |
+| `cd subnet && uv run miner check --manifest manifest.yaml` | Runs the whole evaluation harness on your working tree. See [docs/harness.md](docs/harness.md). |
+| `cd subnet && uv run pytest` | Harness unit tests. `-m docker` adds sandbox and corpus tests. |
 
 ## Dependencies
 
@@ -72,4 +81,4 @@ To update Rust crates, change `Cargo.toml`, run `cargo update`, then `cargo vend
 
 ## Licence
 
-AGPL-3.0, see [LICENSE](LICENSE). `subnet/`, added in Phase 2, will carry its own MIT licence.
+AGPL-3.0, see [LICENSE](LICENSE). `subnet/` has its own MIT licence, see [subnet/LICENSE](subnet/LICENSE).

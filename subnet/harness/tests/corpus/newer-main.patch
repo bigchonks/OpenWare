@@ -1,0 +1,13 @@
+diff --git a/tools/pdf-toolkit/src/main.tsx b/tools/pdf-toolkit/src/main.tsx
+index 99d28bac41300cb964297655a60db859de850bb7..1df98c08240667eae759b40f223215c3a928e2de 100644
+--- a/tools/pdf-toolkit/src/main.tsx
++++ b/tools/pdf-toolkit/src/main.tsx
+@@ -10,7 +10,7 @@ if (root !== null) {
+ 	render(
+ 		() => (
+ 			<main>
+-				<h1>PDF toolkit</h1>
++				<h1>PDF toolkit 2</h1>
+ 				<MergePanel suite={suite} />
+ 			</main>
+ 		),

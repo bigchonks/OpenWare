@@ -1,30 +1,6 @@
-import { type Identifier, Node, type SourceFile, SyntaxKind, ts } from "ts-morph";
+import { type Identifier, Node, type SourceFile, SyntaxKind } from "ts-morph";
+import { isGlobalReference } from "./globals.ts";
 import { type Context, code, type Finding, finding } from "./types.ts";
-
-function isNameOnly(node: ts.Identifier): boolean {
-	const parent = node.parent;
-	if (ts.isShorthandPropertyAssignment(parent)) return false;
-	if (ts.isQualifiedName(parent)) return parent.right === node;
-	if ("name" in parent && parent.name === node) return true;
-	return "propertyName" in parent && parent.propertyName === node;
-}
-
-function inTypePosition(node: ts.Node): boolean {
-	for (let current = node.parent; current !== undefined; current = current.parent) {
-		if (ts.isTypeNode(current) && !ts.isExpressionWithTypeArguments(current)) return true;
-		if (ts.isStatement(current)) return false;
-	}
-	return false;
-}
-
-/** True when the identifier refers to a global rather than to something declared in the file. */
-function isGlobalReference(identifier: Identifier): boolean {
-	const node = identifier.compilerNode;
-	if (isNameOnly(node) || inTypePosition(node)) return false;
-	const source = identifier.getSourceFile();
-	const declarations = identifier.getSymbol()?.getDeclarations() ?? [];
-	return !declarations.some((declaration) => declaration.getSourceFile() === source);
-}
 
 function memberName(node: Node): string | undefined {
 	if (Node.isPropertyAccessExpression(node)) return node.getName();

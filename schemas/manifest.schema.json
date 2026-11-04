@@ -1,0 +1,87 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "https://schemas.saas-subnet.dev/manifest.schema.json",
+	"title": "Contribution manifest (manifest.yaml inside a submission bundle)",
+	"type": "object",
+	"additionalProperties": false,
+	"required": ["project", "base_commit", "claims"],
+	"properties": {
+		"project": { "type": "string", "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$", "maxLength": 40 },
+		"base_commit": { "type": "string", "pattern": "^[0-9a-f]{7,40}$" },
+		"claims": {
+			"type": "array",
+			"minItems": 1,
+			"maxItems": 20,
+			"items": {
+				"oneOf": [
+					{ "$ref": "#/$defs/feature" },
+					{ "$ref": "#/$defs/bug" },
+					{ "$ref": "#/$defs/perf" },
+					{ "$ref": "#/$defs/maintenance" }
+				]
+			}
+		}
+	},
+	"$defs": {
+		"testPath": {
+			"description": "A Playwright spec under tests/e2e/ or a Vitest file under src/.",
+			"type": "string",
+			"pattern": "^tools/[a-z][a-z0-9-]*/(tests/e2e/[a-z0-9-]+/[a-z0-9-]+\\.spec\\.ts|src/[a-z0-9/._-]+\\.test\\.tsx?)$"
+		},
+		"tests": {
+			"type": "array",
+			"minItems": 1,
+			"maxItems": 20,
+			"uniqueItems": true,
+			"items": { "$ref": "#/$defs/testPath" }
+		},
+		"feature": {
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["type", "criteria", "tests"],
+			"properties": {
+				"type": { "const": "feature" },
+				"criteria": {
+					"type": "array",
+					"minItems": 1,
+					"uniqueItems": true,
+					"items": { "type": "string", "pattern": "^[a-z][a-z0-9-]*(\\.[a-z][a-z0-9-]*)+$" }
+				},
+				"tests": { "$ref": "#/$defs/tests" }
+			}
+		},
+		"bug": {
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["type", "issue", "tests"],
+			"properties": {
+				"type": { "const": "bug" },
+				"issue": { "type": "integer", "minimum": 1 },
+				"tests": { "$ref": "#/$defs/tests" }
+			}
+		},
+		"perf": {
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["type", "benchmark", "claimed_speedup"],
+			"properties": {
+				"type": { "const": "perf" },
+				"benchmark": {
+					"type": "string",
+					"pattern": "^tools/[a-z][a-z0-9-]*/bench/[a-z0-9-]+\\.yaml$"
+				},
+				"claimed_speedup": { "type": "number", "exclusiveMinimum": 1, "maximum": 1000 }
+			}
+		},
+		"maintenance": {
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["type"],
+			"properties": {
+				"type": { "const": "maintenance" },
+				"duplicated_lines_removed": { "type": "integer", "minimum": 0 },
+				"baseline_entries_cleared": { "type": "integer", "minimum": 0 }
+			}
+		}
+	}
+}

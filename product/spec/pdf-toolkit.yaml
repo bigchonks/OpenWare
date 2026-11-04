@@ -1,0 +1,107 @@
+# Product spec for the PDF toolkit, the development test project for the harness.
+# Validated against schemas/spec.schema.json. Input files named in criteria are in product/fixtures/pdf-toolkit/.
+project: pdf-toolkit
+features:
+  - id: pdf.merge
+    rank: 1
+    directory: merge
+    summary: Merge several PDFs into one file
+    criteria:
+      - id: pdf.merge.open-many
+        given: the PDF toolkit is open
+        when: the user adds alpha.pdf, beta.pdf and gamma.pdf to the merge list
+        then: all three files are listed in that order, with page counts of 3, 2 and 1
+      - id: pdf.merge.output
+        given: alpha.pdf, beta.pdf and gamma.pdf are in the merge list
+        when: the user merges them
+        then: one PDF downloads with 6 pages, Alpha pages 1 to 3, then Beta pages 1 and 2, then Gamma page 1
+      - id: pdf.merge.reorder
+        given: alpha.pdf, beta.pdf and gamma.pdf are in the merge list
+        when: the user moves gamma.pdf to the top of the list and merges
+        then: the downloaded PDF starts with the Gamma page, followed by the Alpha and Beta pages
+      - id: pdf.merge.remove
+        given: alpha.pdf, beta.pdf and gamma.pdf are in the merge list
+        when: the user removes beta.pdf from the list and merges
+        then: the downloaded PDF has 4 pages and none of them is a Beta page
+      - id: pdf.merge.bookmarks
+        given: alpha.pdf and beta.pdf, which both contain bookmarks, are in the merge list
+        when: the user merges them
+        then: the downloaded PDF has one top-level bookmark per source file, named after the file, holding that file's bookmarks
+      - id: pdf.merge.invalid
+        given: alpha.pdf is in the merge list
+        when: the user adds notes.txt
+        then: a message names notes.txt as unreadable, and alpha.pdf stays in the list
+  - id: pdf.split
+    rank: 2
+    directory: split
+    summary: Extract pages from a PDF into new files
+    criteria:
+      - id: pdf.split.ranges
+        given: alpha.pdf is open for splitting
+        when: the user enters the page range 1,3 and extracts
+        then: one PDF downloads with 2 pages, Alpha page 1 then Alpha page 3
+      - id: pdf.split.every-page
+        given: alpha.pdf is open for splitting
+        when: the user chooses to split every page into its own file
+        then: a ZIP file downloads holding alpha-1.pdf, alpha-2.pdf and alpha-3.pdf, each with one page
+      - id: pdf.split.invalid-range
+        given: alpha.pdf is open for splitting
+        when: the user enters the page range 5
+        then: a message says the range is outside pages 1 to 3, and nothing downloads
+  - id: pdf.rotate
+    rank: 3
+    directory: rotate
+    summary: Rotate pages
+    criteria:
+      - id: pdf.rotate.all
+        given: alpha.pdf is open for rotating
+        when: the user rotates all pages 90 degrees clockwise and saves
+        then: the downloaded PDF has 3 pages, each rotated 90 degrees
+      - id: pdf.rotate.one
+        given: alpha.pdf is open for rotating
+        when: the user rotates only page 2 by 90 degrees clockwise and saves
+        then: in the downloaded PDF only page 2 is rotated 90 degrees, and pages 1 and 3 are not rotated
+  - id: pdf.pages
+    rank: 4
+    directory: pages
+    summary: Delete and reorder pages in one PDF
+    criteria:
+      - id: pdf.pages.delete
+        given: alpha.pdf is open for page editing
+        when: the user deletes page 2 and saves
+        then: the downloaded PDF has 2 pages, Alpha page 1 then Alpha page 3
+      - id: pdf.pages.move
+        given: alpha.pdf is open for page editing
+        when: the user moves page 3 to the first position and saves
+        then: the downloaded PDF has pages in the order Alpha 3, Alpha 1, Alpha 2
+  - id: pdf.metadata
+    rank: 5
+    directory: metadata
+    summary: View and edit document properties
+    criteria:
+      - id: pdf.metadata.view
+        given: the PDF toolkit is open
+        when: the user opens alpha.pdf to view its properties
+        then: the title Alpha, the author Suite Fixtures and the page count 3 are shown
+      - id: pdf.metadata.edit
+        given: alpha.pdf is open for viewing its properties
+        when: the user changes the title to Quarterly report and saves
+        then: the downloaded PDF has the title Quarterly report and still has 3 pages
+  - id: pdf.images
+    rank: 6
+    directory: images
+    summary: Turn images into a PDF
+    criteria:
+      - id: pdf.images.png
+        given: the PDF toolkit is open
+        when: the user adds photo.png and converts it
+        then: a PDF downloads with one page whose width and height have the same ratio as the image, 4 to 3
+  - id: pdf.page-numbers
+    rank: 7
+    directory: page-numbers
+    summary: Add page numbers
+    criteria:
+      - id: pdf.page-numbers.add
+        given: alpha.pdf is open for numbering
+        when: the user adds page numbers and saves
+        then: each page of the downloaded PDF shows the text Page N of 3, where N is its page number

@@ -1,0 +1,118 @@
+import math
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from suite_shared.errors import ErrorCode, HarnessError
+from suite_shared.schemas import load_validated
+
+
+@dataclass(frozen=True, slots=True)
+class Criterion:
+    id: str
+    given: str
+    when: str
+    then: str
+
+
+@dataclass(frozen=True, slots=True)
+class Feature:
+    id: str
+    rank: int
+    directory: str
+    summary: str
+    criteria: tuple[Criterion, ...]
+    weight: float | None = None
+
+    def value_weight(self, feature_base: float) -> float:
+        return self.weight if self.weight is not None else feature_base / math.sqrt(self.rank)
+
+    def criterion_value(self, feature_base: float) -> float:
+        return self.value_weight(feature_base) / len(self.criteria)
+
+
+@dataclass(frozen=True, slots=True)
+class PerfTarget:
+    benchmark: str
+    usage_weight: float
+
+
+@dataclass(frozen=True, slots=True)
+class Spec:
+    project: str
+    features: tuple[Feature, ...]
+    perf_targets: tuple[PerfTarget, ...]
+
+    def feature_of(self, criterion_id: str) -> Feature | None:
+        return next(
+            (f for f in self.features if any(c.id == criterion_id for c in f.criteria)), None
+        )
+
+    def criterion(self, criterion_id: str) -> Criterion | None:
+        feature = self.feature_of(criterion_id)
+        return (
+            next((c for c in feature.criteria if c.id == criterion_id), None) if feature else None
+        )
+
+    def feature(self, feature_id: str) -> Feature | None:
+        return next((f for f in self.features if f.id == feature_id), None)
+
+    def perf_target(self, benchmark: str) -> PerfTarget | None:
+        return next((t for t in self.perf_targets if t.benchmark == benchmark), None)
+
+
+def _check(spec: Spec) -> list[str]:
+    problems: list[str] = []
+    seen: set[str] = set()
+    for feature in spec.features:
+        for item in (feature.id, *(c.id for c in feature.criteria)):
+            if item in seen:
+                problems.append(f"duplicate id {item}")
+            seen.add(item)
+        problems += [
+            f"criterion {c.id} must start with {feature.id}."
+            for c in feature.criteria
+            if not c.id.startswith(feature.id + ".")
+        ]
+    ranks = [f.rank for f in spec.features]
+    if len(ranks) != len(set(ranks)):
+        problems.append("feature ranks must be unique")
+    directories = [f.directory for f in spec.features]
+    if len(directories) != len(set(directories)):
+        problems.append("feature directories must be unique")
+    return problems
+
+
+def parse_spec(data: Any) -> Spec:
+    features = tuple(
+        Feature(
+            id=f["id"],
+            rank=f["rank"],
+            directory=f["directory"],
+            summary=f["summary"],
+            weight=f.get("weight"),
+            criteria=tuple(
+                Criterion(id=c["id"], given=c["given"], when=c["when"], then=c["then"])
+                for c in f["criteria"]
+            ),
+        )
+        for f in data["features"]
+    )
+    targets = tuple(
+        PerfTarget(benchmark=t["benchmark"], usage_weight=t["usage_weight"])
+        for t in data.get("perf_targets", [])
+    )
+    return Spec(project=str(data["project"]), features=features, perf_targets=targets)
+
+
+def load_spec(root: Path, project: str) -> Spec:
+    path = root / "product/spec" / f"{project}.yaml"
+    if not path.is_file():
+        return Spec(project=project, features=(), perf_targets=())
+    spec = parse_spec(load_validated(path, root / "schemas", "spec.schema.json"))
+    problems = _check(spec)
+    if spec.project != project:
+        problems.append(f"project is {spec.project}, expected {project}")
+    if problems:
+        raise HarnessError(ErrorCode.VALIDATOR_CONFIG, f"{path.name}: " + "; ".join(problems))
+    return spec

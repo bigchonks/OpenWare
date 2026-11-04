@@ -1,0 +1,193 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "https://schemas.saas-subnet.dev/scoring.schema.json",
+	"title": "Scoring settings (product/scoring.yaml)",
+	"type": "object",
+	"additionalProperties": false,
+	"required": ["value", "score", "similarity", "claims", "quality", "perf", "ratchet", "limits"],
+	"properties": {
+		"value": {
+			"type": "object",
+			"additionalProperties": false,
+			"required": [
+				"feature_base",
+				"bug_severity",
+				"perf_rate",
+				"maintenance_per_line",
+				"maintenance_per_baseline_fix",
+				"maintenance_cap"
+			],
+			"properties": {
+				"feature_base": { "$ref": "#/$defs/positive" },
+				"bug_severity": {
+					"type": "object",
+					"additionalProperties": false,
+					"required": ["critical", "high", "medium", "low"],
+					"properties": {
+						"critical": { "$ref": "#/$defs/positive" },
+						"high": { "$ref": "#/$defs/positive" },
+						"medium": { "$ref": "#/$defs/positive" },
+						"low": { "$ref": "#/$defs/positive" }
+					}
+				},
+				"perf_rate": { "$ref": "#/$defs/positive" },
+				"maintenance_per_line": { "$ref": "#/$defs/positive" },
+				"maintenance_per_baseline_fix": { "$ref": "#/$defs/positive" },
+				"maintenance_cap": { "$ref": "#/$defs/positive" }
+			}
+		},
+		"score": {
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["half_value", "winner_boost", "half_life_hours", "copy_penalty"],
+			"properties": {
+				"half_value": { "$ref": "#/$defs/positive" },
+				"winner_boost": { "type": "number", "minimum": 0 },
+				"half_life_hours": { "$ref": "#/$defs/positive" },
+				"copy_penalty": { "type": "number", "minimum": 0 }
+			}
+		},
+		"similarity": {
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["window_hours", "min_score", "reduce_from", "copy_at", "floor"],
+			"properties": {
+				"window_hours": { "$ref": "#/$defs/positive" },
+				"min_score": { "$ref": "#/$defs/unit" },
+				"reduce_from": { "$ref": "#/$defs/unit" },
+				"copy_at": { "$ref": "#/$defs/unit" },
+				"floor": { "description": "Multiplier just below copy_at.", "$ref": "#/$defs/unit" }
+			}
+		},
+		"claims": {
+			"type": "object",
+			"additionalProperties": false,
+			"required": [
+				"max_criteria",
+				"min_verified_ratio",
+				"agent_runs",
+				"agent_seconds",
+				"agent_steps"
+			],
+			"properties": {
+				"max_criteria": { "type": "integer", "minimum": 1 },
+				"min_verified_ratio": {
+					"description": "Verified value below this share of claimed value scores zero.",
+					"$ref": "#/$defs/unit"
+				},
+				"agent_runs": { "type": "integer", "minimum": 1 },
+				"agent_seconds": { "type": "integer", "minimum": 1 },
+				"agent_steps": { "type": "integer", "minimum": 1 }
+			}
+		},
+		"quality": {
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["min", "review_runs", "weights"],
+			"properties": {
+				"min": { "$ref": "#/$defs/unit" },
+				"review_runs": { "type": "integer", "minimum": 1 },
+				"weights": {
+					"description": "Weights of the quality components. They are normalised to sum to 1.",
+					"type": "object",
+					"additionalProperties": false,
+					"required": ["review", "hunks", "complexity", "duplication"],
+					"properties": {
+						"review": { "type": "number", "minimum": 0 },
+						"hunks": { "type": "number", "minimum": 0 },
+						"complexity": { "type": "number", "minimum": 0 },
+						"duplication": { "type": "number", "minimum": 0 }
+					}
+				}
+			}
+		},
+		"perf": {
+			"type": "object",
+			"additionalProperties": false,
+			"required": [
+				"min_speedup",
+				"max_p_value",
+				"warmup_runs",
+				"measured_runs",
+				"regression_tolerance",
+				"inputs_per_benchmark"
+			],
+			"properties": {
+				"min_speedup": { "type": "number", "minimum": 1 },
+				"max_p_value": { "$ref": "#/$defs/unit" },
+				"warmup_runs": { "type": "integer", "minimum": 0 },
+				"measured_runs": { "type": "integer", "minimum": 5 },
+				"regression_tolerance": {
+					"description": "Largest allowed slowdown or size increase, as a fraction.",
+					"$ref": "#/$defs/unit"
+				},
+				"inputs_per_benchmark": { "type": "integer", "minimum": 1 }
+			}
+		},
+		"ratchet": {
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["gated"],
+			"properties": {
+				"gated": {
+					"description": "Architecture metrics that must not get worse. The others only feed quality.",
+					"type": "array",
+					"uniqueItems": true,
+					"items": {
+						"enum": [
+							"duplicated_lines",
+							"largest_file_lines",
+							"deepest_import_chain",
+							"import_cycles",
+							"shared_exports",
+							"average_complexity",
+							"baseline_entries"
+						]
+					}
+				}
+			}
+		},
+		"limits": {
+			"type": "object",
+			"additionalProperties": false,
+			"required": [
+				"patch_kb",
+				"diff_lines",
+				"memory_mb",
+				"disk_mb",
+				"cpus",
+				"pids",
+				"step_seconds"
+			],
+			"properties": {
+				"patch_kb": { "type": "integer", "minimum": 1 },
+				"diff_lines": { "type": "integer", "minimum": 1 },
+				"memory_mb": { "type": "integer", "minimum": 256 },
+				"disk_mb": {
+					"description": "Writable space for a submission's workspace.",
+					"type": "integer",
+					"minimum": 64
+				},
+				"cpus": { "type": "number", "exclusiveMinimum": 0 },
+				"pids": { "type": "integer", "minimum": 16 },
+				"step_seconds": {
+					"type": "object",
+					"additionalProperties": false,
+					"required": ["checks", "unit_tests", "build", "e2e", "claim_test", "benchmark"],
+					"properties": {
+						"checks": { "type": "integer", "minimum": 1 },
+						"unit_tests": { "type": "integer", "minimum": 1 },
+						"build": { "type": "integer", "minimum": 1 },
+						"e2e": { "type": "integer", "minimum": 1 },
+						"claim_test": { "type": "integer", "minimum": 1 },
+						"benchmark": { "type": "integer", "minimum": 1 }
+					}
+				}
+			}
+		}
+	},
+	"$defs": {
+		"positive": { "type": "number", "exclusiveMinimum": 0 },
+		"unit": { "type": "number", "minimum": 0, "maximum": 1 }
+	}
+}

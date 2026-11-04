@@ -1,0 +1,31 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "https://schemas.saas-subnet.dev/structure-baseline.schema.json",
+	"title": "Structure baseline (structure-baseline.yaml)",
+	"type": "object",
+	"additionalProperties": false,
+	"required": ["entries"],
+	"properties": {
+		"entries": {
+			"type": "array",
+			"items": { "$ref": "#/$defs/entry" }
+		}
+	},
+	"$defs": {
+		"entry": {
+			"description": "Up to count findings of rule in file are accepted until the file changes.",
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["rule", "file", "count"],
+			"properties": {
+				"rule": { "description": "A rule id of suite check.", "type": "string", "minLength": 1 },
+				"file": {
+					"description": "Repository-relative path, as it appears in checker findings.",
+					"type": "string",
+					"minLength": 1
+				},
+				"count": { "type": "integer", "minimum": 1 }
+			}
+		}
+	}
+}

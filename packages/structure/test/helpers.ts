@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { expect } from "vitest";
 import { checkStructure, type Finding } from "../src/check/index.ts";
+import { checkSecurity } from "../src/security/index.ts";
 
 export const REPO = join(import.meta.dirname, "../../..");
 export const TOOL = "tools/example";
@@ -17,6 +18,7 @@ export interface Repo {
 	edit(path: string, change: (text: string) => string): void;
 	remove(path: string): void;
 	findings(): Finding[];
+	security(): Finding[];
 }
 
 const roots: string[] = [];
@@ -42,6 +44,7 @@ export function exampleRepo(): Repo {
 		edit: (path, change) => repo.write(path, change(repo.read(path))),
 		remove: (path) => rmSync(at(path), { recursive: true }),
 		findings: () => checkStructure(root).findings,
+		security: () => checkSecurity(root).findings,
 	};
 	return repo;
 }

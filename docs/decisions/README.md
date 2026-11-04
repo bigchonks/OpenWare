@@ -23,3 +23,8 @@ Each record states the context, the decision and its consequences. The table in 
 | [D17](0017-tool-network-access.md) | Tool network access |
 | [D18](0018-scratch-storage-backend.md) | Scratch storage backend |
 | [D19](0019-dependency-references.md) | Dependency references |
+| [D20](0020-harness-sandbox.md) | Harness sandbox |
+| [D21](0021-benchmark-definitions.md) | Benchmark definitions |
+| [D22](0022-model-interface.md) | Model interface |
+| [D23](0023-ratchet-metrics.md) | Ratchet metrics |
+| [D24](0024-shared-fixtures.md) | Shared fixtures |

@@ -1,6 +1,11 @@
 import AxeBuilder from "@axe-core/playwright";
 import { test as base, expect, type FrameLocator, type Page } from "@playwright/test";
+import { auditAfterTest, WCAG_TAGS } from "./audit.ts";
 
+import type { FilePayload } from "./fixtures.ts";
+
+export { benchInputs, type FilePayload, fixtureFile } from "./fixtures.ts";
+export { downloadSize, measure, recordSize } from "./measure.ts";
 export { expect };
 
 export const SINK_ORIGIN = "http://evil.localhost:4175";
@@ -17,17 +22,18 @@ export async function openTool(page: Page, id: string): Promise<FrameLocator> {
 	return frame;
 }
 
-export const test = base.extend<ToolFixtures>({
+export const test = base.extend<ToolFixtures & { audit: undefined }>({
 	openTool: async ({ page }, use) => {
 		await use((id) => openTool(page, id));
 	},
+	audit: [
+		async ({ page }, use, testInfo) => {
+			await use(undefined);
+			await auditAfterTest(page, testInfo);
+		},
+		{ auto: true },
+	],
 });
-
-export interface FilePayload {
-	name: string;
-	mimeType: string;
-	buffer: Buffer;
-}
 
 /** A file for Playwright's file chooser, built from text or bytes. */
 export function testFile(
@@ -38,8 +44,6 @@ export function testFile(
 	const buffer = typeof content === "string" ? Buffer.from(content) : Buffer.from(content);
 	return { name, mimeType, buffer };
 }
-
-const WCAG_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 
 /** Fails on serious or critical axe-core violations on the page, including tool frames. */
 export async function expectAccessible(page: Page): Promise<void> {

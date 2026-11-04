@@ -22,7 +22,10 @@ roles:
   tool-shared:
     { path: "tools/*/src/shared/*.ts", exports: one, name: camelCase, min_importing_features: 2, max_lines: 200 }
   e2e-test: { path: "tools/*/tests/e2e/*/*.spec.ts" }
+  # Owner-defined benchmark files. The harness protects bench/ from submissions.
   bench: { path: "tools/*/bench/*.yaml" }
+  bench-flow: { path: "tools/*/bench/*.spec.ts" }
+  bench-source: { path: "tools/*/bench/*.rs", max_lines: 300 }
   crate-manifest: { path: "tools/*/crates/*/Cargo.toml" }
   crate-api: { path: "tools/*/crates/*/src/lib.rs", exports: reexport-only }
   crate-module: { path: "tools/*/crates/*/src/*.rs", max_lines: 300 }
@@ -38,8 +41,9 @@ imports:
   tool-shared: [tool-shared, allowed_packages]
   unit-test:
     [component, logic, state, tool-shared, "@suite/tool-sdk", "@suite/tool-sdk/testing", solid-js,
-     "@solidjs/testing-library", vitest]
+     "@solidjs/testing-library", vitest, allowed_packages]
   e2e-test: ["@playwright/test", "@suite/e2e"]
+  bench-flow: ["@playwright/test", "@suite/e2e"]
   vite-config: ["@suite/tool-build"]
 # Entries are role names, package names (subpaths included, so solid-js covers solid-js/web) or
 # allowed_packages, which stands for the project's allowed_packages in product/projects.yaml.
@@ -76,5 +80,6 @@ dependencies:
   tool_dev_packages:
     [vite, vitest, typescript, jsdom, "@solidjs/testing-library", "@suite/tool-build", "@suite/e2e"]
   # Crates every tool crate may use without an allowed_packages entry.
-  platform_crates: [wasm-bindgen]
+  # criterion is only a dev-dependency, for owner-defined benchmarks in tools/*/bench/.
+  platform_crates: [wasm-bindgen, criterion]
 

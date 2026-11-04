@@ -1,10 +1,19 @@
 #!/usr/bin/env node
 import { parseArgs } from "node:util";
+import {
+	BASELINE_FILE,
+	BaselineError,
+	baselineFrom,
+	readChangedPaths,
+	writeBaseline,
+} from "./baseline.ts";
 import { checkStructure } from "./check/index.ts";
 import { loadStructure, StructureConfigError } from "./config.ts";
 import { checkDependencyPolicy } from "./dependency-policy.ts";
 import { runDepcruise } from "./deps/run-depcruise.ts";
 import { runKnip, runRustChecks } from "./external.ts";
+import { formatMetrics } from "./metrics/format.ts";
+import { collectMetrics, toolIds } from "./metrics/index.ts";
 import { findRoot, relativePath } from "./repo.ts";
 import { formatFindings } from "./report.ts";
 import {
@@ -12,23 +21,33 @@ import {
 	newCrate,
 	newFeature,
 	newLogic,
+	newTool,
 	ScaffoldError,
 } from "./scaffold/scaffold.ts";
+import { checkSecurity } from "./security/index.ts";
 
 const USAGE = `Usage: suite <command> [options]
 
 Checks:
   suite check [paths...] [--json]   Structure checker for tools/ (or only the given paths)
+        [--changed <file>]          Findings in the paths listed in <file> ignore the baseline
+        [--no-baseline]             Report findings that structure-baseline.yaml accepts
   suite check:deps [--json]         Generated dependency-cruiser import rules
   suite check:policy [--json]       Pinned versions, catalog references and per-project allowlists
-  suite check:knip [--json]         Unused files, exports and dependencies (knip)
+  suite check:knip [--json]         Unused files and exports, unlisted packages (knip)
+  suite check:security [--json]     Static security scan of tools/ (parsed, never run)
   suite check:rust                  cargo clippy (warnings are errors) and cargo fmt --check
+
+Ratchet:
+  suite metrics [tools...] [--json] Architecture metrics per tool
+  suite baseline write              Record the current findings of suite check in structure-baseline.yaml
 
 Scaffolding:
   suite new feature <tool> <feature>
   suite new logic <tool> <feature> <name>
   suite new component <tool> <feature> <Name>
-  suite new crate <tool> <name>`;
+  suite new crate <tool> <name>
+  suite new tool <tool> "<Name>"    Owner files for a new tool`;
 
 class UsageError extends Error {}
 
@@ -36,17 +55,62 @@ interface Options {
 	root: string;
 	args: string[];
 	json: boolean;
+	baseline: boolean;
+	changed: string | undefined;
+}
+
+function plural(count: number, word: string, many = `${word}s`): string {
+	return `${count} ${count === 1 ? word : many}`;
 }
 
 function print(json: boolean, data: unknown, text: string): void {
 	console.log(json ? JSON.stringify(data, null, 2) : text);
 }
 
-function check({ root, args, json }: Options): number {
-	const result = checkStructure(root, { paths: args, cwd: process.cwd() });
+function check({ root, args, json, baseline, changed }: Options): number {
+	const cwd = process.cwd();
+	const result = checkStructure(root, {
+		paths: args,
+		cwd,
+		baseline,
+		changed: changed === undefined ? [] : readChangedPaths(cwd, changed),
+	});
 	const passed = `Structure check passed: ${result.filesChecked} files, no problems.`;
+	const accepted =
+		result.baselined === 0
+			? ""
+			: `\n${plural(result.baselined, "finding")} accepted by ${BASELINE_FILE}.`;
+	print(json, result, `${formatFindings(result.findings, passed)}${accepted}`);
+	return result.findings.length === 0 ? 0 : 1;
+}
+
+function checkSecurityCommand({ root, json }: Options): number {
+	const result = checkSecurity(root);
+	const passed = `Security check passed: ${result.filesChecked} files, no problems.`;
 	print(json, result, formatFindings(result.findings, passed));
 	return result.findings.length === 0 ? 0 : 1;
+}
+
+async function metrics({ root, args, json }: Options): Promise<number> {
+	const unknown = args.filter((tool) => !toolIds(root).includes(tool));
+	if (unknown.length > 0) {
+		console.error(`No such tool: ${unknown.join(", ")}. Tools: ${toolIds(root).join(", ")}.`);
+		return 2;
+	}
+	const result = await collectMetrics(root, args);
+	print(json, result, formatMetrics(result));
+	return 0;
+}
+
+function baseline({ root, args }: Options): number {
+	if (args.length !== 1 || args[0] !== "write") throw new UsageError();
+	const findings = checkStructure(root, { baseline: false }).findings;
+	const entries = baselineFrom(findings);
+	const path = writeBaseline(root, entries);
+	console.log(
+		`Wrote ${plural(entries.length, "entry", "entries")} (${plural(findings.length, "finding")}) to ${relativePath(root, path)}.`,
+	);
+	return 0;
 }
 
 async function checkDeps({ root, json }: Options): Promise<number> {
@@ -82,6 +146,12 @@ const SCAFFOLDS: Record<
 		run: (root, [tool = "", feature = "", name = ""]) => newComponent(root, tool, feature, name),
 	},
 	crate: { arity: 2, run: (root, [tool = "", name = ""]) => newCrate(root, tool, name) },
+	tool: { arity: 2, run: (root, [tool = "", name = ""]) => newTool(root, tool, name) },
+};
+
+const NEXT: Record<string, string> = {
+	feature: "Next: mount the feature's panel in src/main.tsx.",
+	tool: "Next: add the project that owns the tool to product/projects.yaml, then run pnpm install.",
 };
 
 function scaffold({ root, args }: Options): number {
@@ -90,7 +160,7 @@ function scaffold({ root, args }: Options): number {
 	if (command === undefined || rest.length !== command.arity) throw new UsageError();
 	const created = command.run(root, rest);
 	console.log(`Created:\n${created.map((path) => `  ${path}`).join("\n")}`);
-	if (kind === "feature") console.log("Next: mount the feature's panel in src/main.tsx.");
+	if (NEXT[kind] !== undefined) console.log(NEXT[kind]);
 	return 0;
 }
 
@@ -99,7 +169,10 @@ const COMMANDS: Record<string, (options: Options) => number | Promise<number>> =
 	"check:deps": checkDeps,
 	"check:policy": checkPolicy,
 	"check:knip": ({ root, json }) => runKnip(root, json),
+	"check:security": checkSecurityCommand,
 	"check:rust": ({ root }) => runRustChecks(root),
+	metrics,
+	baseline,
 	new: scaffold,
 };
 
@@ -109,6 +182,8 @@ async function main(argv: string[]): Promise<number> {
 		allowPositionals: true,
 		options: {
 			json: { type: "boolean", default: false },
+			changed: { type: "string" },
+			"no-baseline": { type: "boolean", default: false },
 			help: { type: "boolean", short: "h", default: false },
 		},
 	});
@@ -118,7 +193,13 @@ async function main(argv: string[]): Promise<number> {
 		console.log(USAGE);
 		return values.help ? 0 : 2;
 	}
-	return command({ root: findRoot(process.cwd()), args, json: values.json });
+	return command({
+		root: findRoot(process.cwd()),
+		args,
+		json: values.json,
+		baseline: !values["no-baseline"],
+		changed: values.changed,
+	});
 }
 
 function isArgumentError(error: unknown): error is Error {
@@ -132,7 +213,11 @@ try {
 } catch (error) {
 	if (error instanceof UsageError) console.error(USAGE);
 	else if (isArgumentError(error)) console.error(`${error.message}\n\n${USAGE}`);
-	else if (error instanceof ScaffoldError || error instanceof StructureConfigError)
+	else if (
+		error instanceof ScaffoldError ||
+		error instanceof StructureConfigError ||
+		error instanceof BaselineError
+	)
 		console.error(error.message);
 	else throw error;
 	process.exitCode = 2;

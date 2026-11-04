@@ -1,0 +1,40 @@
+import { readFileSync } from "node:fs";
+import { basename, join, resolve } from "node:path";
+
+export interface FilePayload {
+	name: string;
+	mimeType: string;
+	buffer: Buffer;
+}
+
+const REPO_ROOT = resolve(import.meta.dirname, "../../..");
+
+const TYPES: Record<string, string> = {
+	pdf: "application/pdf",
+	png: "image/png",
+	jpg: "image/jpeg",
+	txt: "text/plain",
+	zip: "application/zip",
+};
+
+function payload(path: string): FilePayload {
+	const name = basename(path);
+	const extension = name.split(".").pop() ?? "";
+	return {
+		name,
+		mimeType: TYPES[extension] ?? "application/octet-stream",
+		buffer: readFileSync(path),
+	};
+}
+
+/** A shared input file from product/fixtures/<project>/, for tests and the browser agent alike. */
+export function fixtureFile(project: string, name: string): FilePayload {
+	return payload(join(REPO_ROOT, "product/fixtures", project, name));
+}
+
+/** The input files the harness chose for this benchmark run, from SUITE_BENCH_INPUTS. */
+export function benchInputs(): FilePayload[] {
+	const paths = JSON.parse(process.env.SUITE_BENCH_INPUTS ?? "[]") as string[];
+	if (paths.length === 0) throw new Error("SUITE_BENCH_INPUTS is not set; run through the harness");
+	return paths.map(payload);
+}

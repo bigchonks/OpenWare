@@ -47,7 +47,7 @@ function exportDeclarationNames(statement: Statement, types: Set<string>): strin
 }
 
 /** Exports that exist at runtime. Interfaces, type aliases and `export type` are left out. */
-function runtimeExports(source: SourceFile): Exported[] {
+export function runtimeExports(source: SourceFile): Exported[] {
 	const types = typeNames(source);
 	return source
 		.getStatements()

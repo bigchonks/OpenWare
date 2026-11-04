@@ -3,7 +3,29 @@ import { checkStructure } from "../src/check/index.ts";
 import { cleanupRepos, exampleRepo, REPO, type Repo, tool } from "./helpers.ts";
 
 const INSPECT = tool("src/features/inspect");
+const ACCOUNT = tool("src/features/account");
 const CRATE = tool("crates/example-core");
+
+const SUM_SIZES = `export function sumSizes(files: { size: number; name: string }[]): number {
+	let total = 0;
+	for (const file of files) {
+		if (file.name.endsWith(".tmp")) continue;
+		total += file.size;
+	}
+	return Math.max(total, 0);
+}
+`;
+
+function smallTwins(repo: Repo): void {
+	const isEmpty = (name: string) =>
+		`export function ${name}(items: unknown[]): boolean {\n\treturn items.length === 0;\n}\n`;
+	const note = (name: string) =>
+		`export function ${name}() {\n\treturn <p class="note">Nothing here yet.</p>;\n}\n`;
+	repo.write(`${INSPECT}/logic/is-empty.ts`, isEmpty("isEmpty"));
+	repo.write(`${ACCOUNT}/logic/has-none.ts`, isEmpty("hasNone"));
+	repo.write(`${INSPECT}/ui/empty-note.tsx`, note("EmptyNote"));
+	repo.write(`${ACCOUNT}/ui/blank-note.tsx`, note("BlankNote"));
+}
 
 afterAll(cleanupRepos);
 
@@ -58,12 +80,62 @@ export function describeRequest(fetch: (url: string) => string, options: Options
 					"#![forbid(unsafe_code)]\n//! Checksums.\n\nmod adler32;\n\npub use adler32::{adler32};\n",
 				),
 		],
+		["small functions and component shells that look alike", smallTwins],
+		[
+			"a test that repeats the function it tests",
+			(repo) => {
+				repo.write(`${ACCOUNT}/logic/sum-sizes.ts`, SUM_SIZES);
+				repo.write(
+					`${ACCOUNT}/logic/sum-sizes.test.ts`,
+					`import { expect, it } from "vitest";\nimport { sumSizes } from "./sum-sizes.ts";\n\n${SUM_SIZES.replace("export function sumSizes", "function expectedSum")}\nit("sums", () => {\n\texpect(sumSizes([])).toBe(expectedSum([]));\n});\n`,
+				);
+			},
+		],
+		[
+			"functions of the same size with a different shape",
+			(repo) => {
+				repo.write(`${ACCOUNT}/logic/sum-sizes.ts`, SUM_SIZES);
+				repo.write(
+					`${INSPECT}/logic/longest-name.ts`,
+					`export function longestName(files: { size: number; name: string }[]): string {
+	let best = "";
+	files.forEach((file) => {
+		best = file.name.length > best.length && file.size > 0 ? file.name : best;
+	});
+	return best.trim().toLowerCase();
+}
+`,
+				);
+			},
+		],
+		[
+			"owner benchmark files in bench/",
+			(repo) => {
+				repo.write(tool("bench/inspect.yaml"), "name: inspect\n");
+				repo.write(
+					tool("bench/inspect.spec.ts"),
+					'import { expect, test } from "@suite/e2e";\n\ntest("opens", async ({ openTool }) => {\n\tconst page = await openTool("example");\n\tawait expect(page.getByRole("heading", { name: "Example" })).toBeVisible();\n});\n',
+				);
+				repo.write(
+					tool("bench/checksum_bench.rs"),
+					"pub fn checksum_bench(data: &[u8]) -> u32 {\n    data.iter().map(|byte| u32::from(*byte)).sum()\n}\n",
+				);
+			},
+		],
 	];
 
 	it.each(HARMLESS)("accepts %s", (_name, apply) => {
 		const repo = exampleRepo();
 		apply(repo);
 		expect(repo.findings()).toEqual([]);
+	});
+
+	it("never compares functions across tools", () => {
+		const repo = exampleRepo();
+		repo.write(`${ACCOUNT}/logic/sum-sizes.ts`, SUM_SIZES);
+		repo.write("tools/other/src/shared/sum-sizes.ts", SUM_SIZES);
+		const rules = repo.findings().map((item) => item.rule);
+		expect(rules).not.toContain("reimplementation");
 	});
 
 	it("limits findings to the requested paths", () => {

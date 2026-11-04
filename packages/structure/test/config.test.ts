@@ -24,6 +24,10 @@ describe("structure.yaml", () => {
 		["tools/example/src/shared/format-bytes.test.ts", "unit-test"],
 		["tools/example/src/features/inspect/ui/inspect-panel.tsx", "component"],
 		["tools/example/src/features/inspect/index.ts", "feature-api"],
+		["tools/example/bench/inspect.yaml", "bench"],
+		["tools/example/bench/inspect.spec.ts", "bench-flow"],
+		["tools/example/bench/checksum_bench.rs", "bench-source"],
+		["tools/example/tests/e2e/inspect/inspect.spec.ts", "e2e-test"],
 		["tools/example/src/helpers.ts", undefined],
 	])("matches %s to %s", (path, role) => {
 		expect(roleOf(path)).toBe(role);

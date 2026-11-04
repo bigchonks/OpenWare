@@ -1,0 +1,127 @@
+import re
+from dataclasses import dataclass, field
+
+from suite_shared.errors import ErrorCode, HarnessError
+
+_HUNK = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@")
+_UNSAFE_MODES = {"120000": "a symlink", "160000": "a submodule"}
+
+
+@dataclass
+class FileChange:
+    path: str
+    old_path: str | None
+    status: str
+    added: list[tuple[int, str]] = field(default_factory=list)
+    deleted: int = 0
+    mode: str | None = None
+    binary: bool = False
+
+    @property
+    def paths(self) -> list[str]:
+        return [p for p in (self.old_path, self.path) if p is not None and p != "/dev/null"]
+
+
+@dataclass
+class Patch:
+    files: list[FileChange]
+
+    @property
+    def added_lines(self) -> int:
+        return sum(len(f.added) for f in self.files)
+
+    @property
+    def deleted_lines(self) -> int:
+        return sum(f.deleted for f in self.files)
+
+    @property
+    def changed_lines(self) -> int:
+        return self.added_lines + self.deleted_lines
+
+    @property
+    def touched_paths(self) -> list[str]:
+        return sorted({p for f in self.files for p in f.paths})
+
+    def file(self, path: str) -> FileChange | None:
+        return next((f for f in self.files if f.path == path), None)
+
+    def added_by_file(self) -> dict[str, list[tuple[int, str]]]:
+        return {f.path: f.added for f in self.files if f.added}
+
+
+def _strip_prefix(path: str) -> str:
+    path = path.strip()
+    if path.startswith('"'):
+        raise HarnessError(ErrorCode.MINER_PATCH_UNSAFE, f"Quoted path {path} is not allowed")
+    return path[2:] if path[:2] in ("a/", "b/") else path
+
+
+def _start(line: str) -> FileChange:
+    parts = line.removeprefix("diff --git ").split(" b/", 1)
+    if len(parts) != 2:
+        raise HarnessError(ErrorCode.MINER_PATCH_INVALID, f"Cannot read file header: {line}")
+    old, new = _strip_prefix(parts[0]), parts[1].strip()
+    return FileChange(path=new, old_path=old if old != new else None, status="modified")
+
+
+def _header(change: FileChange, line: str) -> None:
+    for prefix, status in (("new file mode ", "added"), ("deleted file mode ", "deleted")):
+        if line.startswith(prefix):
+            change.status = status
+            change.mode = line.removeprefix(prefix).strip()
+    if line.startswith(("new mode ", "old mode ")):
+        change.mode = line.rsplit(maxsplit=1)[-1]
+    if line.startswith("rename from "):
+        change.status = "renamed"
+        change.old_path = line.removeprefix("rename from ").strip()
+    if line.startswith(("GIT binary patch", "Binary files ")):
+        change.binary = True
+
+
+def parse_patch(text: str) -> Patch:
+    """Reads a `git diff` patch: the files it touches and the lines it adds."""
+    files: list[FileChange] = []
+    current: FileChange | None = None
+    next_line = 0
+    in_hunk = False
+    for line in text.splitlines():
+        if line.startswith("diff --git "):
+            current = _start(line)
+            files.append(current)
+            in_hunk = False
+            continue
+        if current is None:
+            continue
+        hunk = _HUNK.match(line)
+        if hunk:
+            next_line, in_hunk = int(hunk.group(1)), True
+        elif not in_hunk:
+            _header(current, line)
+        elif line.startswith("+"):
+            current.added.append((next_line, line[1:]))
+            next_line += 1
+        elif line.startswith("-"):
+            current.deleted += 1
+        elif line.startswith(" ") or line == "":
+            next_line += 1
+    if not files and text.strip():
+        raise HarnessError(ErrorCode.MINER_PATCH_INVALID, "The patch has no `diff --git` headers")
+    return Patch(files=files)
+
+
+def check_safety(patch: Patch) -> None:
+    """Rejects symlinks, submodules, executable bits and binary files, which tool code never needs."""
+    for change in patch.files:
+        if change.binary:
+            raise HarnessError(
+                ErrorCode.MINER_PATCH_UNSAFE,
+                f"{change.path} is a binary change. Use the fixtures in product/fixtures/.",
+            )
+        if change.mode in _UNSAFE_MODES:
+            raise HarnessError(
+                ErrorCode.MINER_PATCH_UNSAFE, f"{change.path} is {_UNSAFE_MODES[change.mode]}"
+            )
+        if change.mode not in (None, "100644"):
+            raise HarnessError(
+                ErrorCode.MINER_PATCH_UNSAFE, f"{change.path} has mode {change.mode}; use 100644"
+            )

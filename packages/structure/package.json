@@ -16,6 +16,8 @@
 	},
 	"dependencies": {
 		"@babel/core": "catalog:",
+		"@jscpd/core": "catalog:",
+		"@jscpd/tokenizer": "catalog:",
 		"ajv": "catalog:",
 		"dependency-cruiser": "catalog:",
 		"knip": "catalog:",

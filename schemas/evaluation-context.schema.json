@@ -1,0 +1,63 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "https://schemas.saas-subnet.dev/evaluation-context.schema.json",
+	"title": "Evaluation context: what the harness needs to know beyond the repository",
+	"description": "From Phase 3 the validator builds this from the ledger and the chain.",
+	"type": "object",
+	"additionalProperties": false,
+	"required": ["submission"],
+	"properties": {
+		"submission": {
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["id", "coldkey", "committed_at"],
+			"properties": {
+				"id": { "type": "string", "minLength": 1 },
+				"coldkey": { "type": "string", "minLength": 1 },
+				"committed_at": { "type": "string", "format": "date-time" },
+				"round": { "type": "integer", "minimum": 0 }
+			}
+		},
+		"met_criteria": {
+			"description": "Criteria already met by merged contributions. Claims on them are worth nothing.",
+			"type": "array",
+			"uniqueItems": true,
+			"items": { "type": "string" }
+		},
+		"issues": {
+			"type": "array",
+			"items": {
+				"type": "object",
+				"additionalProperties": false,
+				"required": ["id", "project", "feature", "severity", "status"],
+				"properties": {
+					"id": { "type": "integer", "minimum": 1 },
+					"project": { "type": "string" },
+					"feature": {
+						"description": "Feature id from the spec. Bug claims may change only this feature.",
+						"type": "string"
+					},
+					"severity": { "enum": ["critical", "high", "medium", "low"] },
+					"status": { "enum": ["open", "triaged", "closed"] }
+				}
+			}
+		},
+		"comparisons": {
+			"description": "Earlier submissions to compare against for similarity.",
+			"type": "array",
+			"items": {
+				"type": "object",
+				"additionalProperties": false,
+				"required": ["id", "coldkey", "score", "revealed_at", "fingerprints"],
+				"properties": {
+					"id": { "type": "string" },
+					"coldkey": { "type": "string" },
+					"score": { "type": "number", "minimum": 0, "maximum": 1 },
+					"revealed_at": { "type": "string", "format": "date-time" },
+					"carry_over": { "type": "boolean" },
+					"fingerprints": { "type": "array", "items": { "type": "integer" } }
+				}
+			}
+		}
+	}
+}
