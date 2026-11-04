@@ -20,7 +20,6 @@ class ScoreSettings:
     half_value: float
     winner_boost: float
     half_life_hours: float
-    copy_penalty: float
 
 
 @dataclass(frozen=True, slots=True)
@@ -28,8 +27,6 @@ class SimilaritySettings:
     window_hours: float
     min_score: float
     reduce_from: float
-    copy_at: float
-    floor: float
 
 
 @dataclass(frozen=True, slots=True)

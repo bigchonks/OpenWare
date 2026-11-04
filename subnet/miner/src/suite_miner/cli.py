@@ -4,6 +4,7 @@ import sys
 from pathlib import Path
 
 from suite_harness.cli import add_common, config_from, local_context
+from suite_harness.local_env import load_local_env
 from suite_harness.pipeline import Submission, evaluate
 from suite_miner.patch import merge_base, working_tree_patch
 from suite_miner.summary import summarise
@@ -26,6 +27,7 @@ def check(args: argparse.Namespace) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
+    load_local_env()
     parser = argparse.ArgumentParser(prog="miner", description="Miner tools")
     commands = parser.add_subparsers(dest="command", required=True)
     run = commands.add_parser(

@@ -162,12 +162,10 @@ score:
   half_value: 20             # value that maps to a submission score of 0.5
   winner_boost: 0.5          # extra input for the merged winner of a project round
   half_life_hours: 24        # how fast miner scores follow new results
-  copy_penalty: 1.0          # negative input for a blatant copy
 similarity:
   window_hours: 24           # how far back submissions are compared
   min_score: 0.5             # only submissions scoring at least this are checked or compared against
-  reduce_from: 0.5
-  copy_at: 0.9
+  reduce_from: 0.5          # above this, value falls in proportion to similarity, to 0 at 1.0
 ```
 
 | Contribution | Value |
@@ -294,7 +292,6 @@ reveal ─► screener (owner) ─► validators (every permit holder) ─► sc
 | Correctness | Byte-identical output for documents and data; SSIM or VMAF thresholds for media |
 | Accessibility | No new axe-core violations at serious or critical level |
 | No regressions | No benchmark in the touched tools more than 5% slower, and no output more than 5% larger |
-| Not a blatant copy | Similarity under `copy_at` to recent high-scoring submissions from other coldkeys (see [Copies and similar work](#copies-and-similar-work)) |
 
 ### Value
 
@@ -316,13 +313,14 @@ Checks stay cheap because both sides are filtered by score:
 
 The window is short because the code base moves fast, and day-old submissions rarely still rebase cleanly. A miner whose work is still good resubmits it, which puts it back in the comparison set.
 
-| Similarity | Effect |
-|---|---|
-| `s < reduce_from` (0.5) | No reduction |
-| `reduce_from <= s < copy_at` | `similarity_multiplier` falls linearly from 1.0 to 0.2 |
-| `s >= copy_at` (0.9) | Blatant copy: the round input to the miner's score is `-copy_penalty`, which pulls their average down |
+```
+similarity_multiplier = 1                                   if s < reduce_from (0.5)
+                      = (1 - s) / (1 - reduce_from)         otherwise
+```
 
-Submissions in the same round are sealed until the round closes, so similarity between them is independent work and is not reduced. One exception stops one miner from collecting the same work several times through several coldkeys: when same-round submissions from different coldkeys reach `s >= copy_at`, only the earliest commitment keeps its score. The others score 0, with no penalty.
+Value falls in proportion to similarity: a submission with half its source matching scores at full value, one matching 75% keeps half its value, and an exact copy is worth nothing. No submission is set to 0 or penalised for similarity alone.
+
+Submissions in the same round are sealed until the round closes, so miners who reach the same solution in one round are all its original authors and are not compared with each other. Only a later submission that matches earlier high-scoring work is reduced.
 
 ### Performance protocol
 
@@ -371,7 +369,7 @@ The constants in this section are starting values, to be tuned during the privat
 
 ### Ledger
 
-The ledger is append-only, public and signed by the coordinator. It holds one entry per evaluated submission: `(block, round, project, hotkey, coldkey, claims, value, submission_score, merged, copy, report_hashes)`. Miner scores are derived from it, so any validator can recompute them. Each validator verifies entries against chain reveals and its own score reports before using them.
+The ledger is append-only, public and signed by the coordinator. It holds one entry per evaluated submission: `(block, round, project, hotkey, coldkey, claims, value, similarity, submission_score, merged, report_hashes)`. Miner scores are derived from it, so any validator can recompute them. Each validator verifies entries against chain reveals and its own score reports before using them.
 
 ### Miner score
 
@@ -380,7 +378,6 @@ Each miner has a score per project: a moving average of their submission scores,
 ```
 x    = best submission_score of miner i in project p this round, or 0 if none
 x    = x * (1 + winner_boost)      if that submission merged this round
-x    = -copy_penalty               if it was a blatant copy
 S_ip = max(0, a * x + (1 - a) * S_ip)
 a    = 1 - 0.5 ^ (round_length / half_life)
 w_i  = Σ_p share_p * S_ip / Σ_j S_jp          # share_p = project emission share
@@ -607,8 +604,8 @@ This policy works best with three habits:
 | Malicious server service (Phase 7) | Services written in Rust with `unsafe` banned, gVisor or Firecracker containers, no egress, no secrets, per-job scratch storage, signed job inputs |
 | Supply-chain attack through a dependency | Owner-pinned approved set, frozen lockfile, local mirror, install scripts blocked, `pnpm audit` alerts |
 | Code hidden behind obfuscation | Gate rejects minified or encoded sources, large binary blobs and `eval`-like constructs |
-| Copying between miners | Timelocked commits; in the same round, only the earliest of near-identical submissions keeps its score |
-| Copying revealed submissions | Blatant copies score 0 and are penalised; very similar work is scored down on a sliding scale |
+| Copying between miners | Timelocked commits, so nobody can read a submission before its round closes |
+| Copying revealed submissions | Value falls in proportion to similarity with recent high-scoring work, to 0 for an exact copy |
 | Malicious merge reaches users | Automated gates, iframe sandbox, staged rollout with automatic rollback, continuous audit, emergency controls |
 | Fooling the browser agent | 3 runs per criterion, traces stored in the ledger, miner tests must also pass, unusual traces flagged on the dashboard |
 | Validator collusion | Yuma clipping; the ledger publishes every report so outliers can be seen |
@@ -688,7 +685,7 @@ Every decision so far, with its outcome. Full records live in [docs/decisions](d
 | D9 | Verifying features | Miner tests that fail on the base and pass on the candidate, plus a pinned browser agent checking acceptance criteria |
 | D10 | Merges per round | One winner per project per round; one round clock for all projects with an owner-set length that lengthens automatically when evaluation runs late |
 | D11 | Rewards and merging | Separate: each miner's weight follows a moving average of their submission scores, with a boost for the merged winner; merging decides which code ships |
-| D12 | Copies | Checked only for submissions above a score threshold, against high-scoring submissions from the last 24 hours (configurable); blatant copies score 0 with a penalty; similar work is scaled down from 1.0 to 0.2; same-round duplicates keep only the earliest |
+| D12 | Copies | Checked only for submissions above a score threshold, against high-scoring submissions from other coldkeys in the last 24 hours (configurable); value falls in proportion to similarity, to 0 for an exact copy, with no other penalty; submissions in the same round are not compared |
 | D13 | Bugs | No penalties for causing bugs; fixing them is paid work |
 | D14 | Code structure and platform | Owner-maintained `structure.yaml` enforced as gates; the owner provides only the platform (shell, services, SDK) with stable, additive-only interfaces; miners write all tool code, and projects keep their own helpers |
 | D15 | Dependencies | The owner pins every external package and version; miners cannot change them; per-project allowlists and bundle budgets |

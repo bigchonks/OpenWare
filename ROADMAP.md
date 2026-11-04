@@ -59,7 +59,7 @@ Deliverables:
 Exit criteria:
 
 - On a corpus of submissions built to pass or fail known criteria, the majority verdict of the browser agent runs matches the expected result on at least 95% of criteria, with a median under 60 seconds per criterion run
-- Independent agent-written solutions to the same criterion score below 0.5 similarity; copied and lightly edited ones score above 0.9
+- Copied and lightly edited solutions score above 0.9 similarity to the original; independently designed solutions to the same criterion score below 0.5
 - Two independent harness runs give the same verdicts, and scores within 10% of each other, on a corpus of good and bad submissions
 - Patch-size, timeout and disk limits hold against oversized and hanging submissions
 
@@ -84,7 +84,7 @@ Exit criteria:
 
 - A timelock commitment is written, auto-revealed and read back on the local chain
 - The e2e test runs 20 consecutive rounds on the PDF toolkit and the example tool, with parallel merges, carry-over, a resubmission and a conflict, and validators set matching weights
-- The simulator shows that copiers, duplicators, spammers and claim inflaters together earn under 5% of emission, near-copiers earn less than the miners they copy, stale resubmitters decay once their criteria merge, colluding pairs earn no more than one honest miner of equal skill, and a consistent runner-up keeps a score close to its submission quality
+- The simulator shows that copiers, spammers and claim inflaters together earn under 5% of emission, same-round duplicators across coldkeys earn less than an honest miner of equal skill who wins, near-copiers earn less than the miners they copy, stale resubmitters decay once their criteria merge, colluding pairs earn no more than one honest miner of equal skill, and a consistent runner-up keeps a score close to its submission quality
 
 ## Phase 4: Testnet and private round
 

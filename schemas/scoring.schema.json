@@ -39,24 +39,24 @@
 		"score": {
 			"type": "object",
 			"additionalProperties": false,
-			"required": ["half_value", "winner_boost", "half_life_hours", "copy_penalty"],
+			"required": ["half_value", "winner_boost", "half_life_hours"],
 			"properties": {
 				"half_value": { "$ref": "#/$defs/positive" },
 				"winner_boost": { "type": "number", "minimum": 0 },
-				"half_life_hours": { "$ref": "#/$defs/positive" },
-				"copy_penalty": { "type": "number", "minimum": 0 }
+				"half_life_hours": { "$ref": "#/$defs/positive" }
 			}
 		},
 		"similarity": {
 			"type": "object",
 			"additionalProperties": false,
-			"required": ["window_hours", "min_score", "reduce_from", "copy_at", "floor"],
+			"required": ["window_hours", "min_score", "reduce_from"],
 			"properties": {
 				"window_hours": { "$ref": "#/$defs/positive" },
 				"min_score": { "$ref": "#/$defs/unit" },
-				"reduce_from": { "$ref": "#/$defs/unit" },
-				"copy_at": { "$ref": "#/$defs/unit" },
-				"floor": { "description": "Multiplier just below copy_at.", "$ref": "#/$defs/unit" }
+				"reduce_from": {
+					"description": "Similarity above which value falls in proportion, reaching 0 at an exact match.",
+					"$ref": "#/$defs/unit"
+				}
 			}
 		},
 		"claims": {

@@ -48,7 +48,7 @@ def test_corpus_verdicts(corpus: Corpus, name: str) -> None:
 
 
 @pytest.mark.docker
-def test_copies_of_recent_high_scoring_work_are_caught(corpus: Corpus) -> None:
+def test_copies_of_recent_high_scoring_work_are_scored_down(corpus: Corpus) -> None:
     original = corpus.evaluate("good-reorder", "a")
     assert original["submission_score"] >= 0.5
     earlier = Comparison(
@@ -60,7 +60,10 @@ def test_copies_of_recent_high_scoring_work_are_caught(corpus: Corpus) -> None:
     )
     report = corpus.evaluate("copy-reorder", "a", comparisons=(earlier,))
     check(report, expected("copy-reorder"))
-    assert report["similarity"]["score"] >= 0.9
+    similar = report["similarity"]
+    assert similar["score"] >= 0.9 and similar["match"] == "good-reorder"
+    assert similar["multiplier"] == pytest.approx((1 - similar["score"]) / 0.5, abs=1e-3)
+    assert report["submission_score"] < original["submission_score"] / 2
 
 
 @pytest.mark.docker
@@ -138,8 +141,8 @@ def test_copies_score_above_0_9_and_independent_work_below_0_5() -> None:
     assert all(score(a, b) < 0.5 for a, b in independent), {
         f"{a}/{b}": round(score(a, b), 2) for a, b in independent
     }
-    # indep-1 and indep-3 were written separately by the same model and converged on the same row
-    # component, so the detector treats them as near copies. See docs/harness.md, Known limits.
+    # indep-1 and indep-3 were written separately by the same model and converged on the same
+    # design. In one round both are original; in a later round the second counts as reuse.
     assert score("indep-1", "indep-3") > 0.5
 
 

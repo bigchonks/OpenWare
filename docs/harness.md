@@ -145,7 +145,19 @@ A benchmark that fails on main is skipped. A benchmark that runs on main but fai
 
 The harness fingerprints the source lines a submission adds, using winnowing over a normalised token stream: formatting, comments and identifier names are removed first. Test files and stylesheets are left out, because their shape is mostly shared boilerplate. Code already on main is excluded.
 
-Only submissions scoring at least 0.5 are checked, and only against submissions from other coldkeys that scored at least 0.5 within the last 24 hours, or are still in carry-over. Similarity reduces value from 0.5 and marks a blatant copy at 0.9 (`MINER_COPY`). The thresholds are in `product/scoring.yaml`.
+Only submissions scoring at least 0.5 are checked, and only against submissions from other coldkeys that scored at least 0.5 in an earlier round within the last 24 hours, or are still in carry-over. Submissions in the same round are never compared: miners who reach the same solution in one round are all its original authors.
+
+Above a similarity of 0.5, value falls in proportion to similarity:
+
+| Similarity | Value kept |
+|---|---|
+| under 0.5 | all of it |
+| 0.6 | 80% |
+| 0.75 | 50% |
+| 0.9 | 20% |
+| 1.0, an exact copy | none |
+
+Similarity never fails a submission or adds a penalty on its own. The thresholds are in `product/scoring.yaml`.
 
 ## Value and score
 
@@ -189,13 +201,13 @@ Limits are in the `limits` block of `product/scoring.yaml`.
 
 ## Model
 
-The harness speaks the chat-completions format that most model providers offer. The provider is not chosen yet. Configure it with environment variables:
+The harness speaks the chat-completions format that most model providers offer. The provider is not chosen yet. Put the settings in `subnet/.env.local`, which git ignores: copy [`subnet/.env.example`](../subnet/.env.example) and fill it in. `suite-harness`, `miner check` and the model tests read it on start. Variables already set in the shell take precedence.
 
 | Variable | Holds |
 |---|---|
 | `SUITE_MODEL_URL` | Base URL of the endpoint, ending before `/chat/completions` |
 | `SUITE_MODEL` | Model name |
-| `SUITE_MODEL_API_KEY` | API key. Only the proxy sees it. |
+| `SUITE_MODEL_API_KEY` | API key. Inside the sandbox, only the proxy sees it. |
 | `SUITE_MODEL_SETTINGS` | Optional JSON merged into every request, such as `{"temperature": 0}` for providers that accept it |
 
 There is no seed, so model verdicts can differ between runs. Agreement comes from the majority of 3 agent runs, the median of 3 reviews, and the stake-weighted median across validators.
@@ -204,7 +216,7 @@ Without a model, `miner check` still runs every gate and every test, reports fea
 
 ## Known limits
 
-- **Agents converge.** Two coding agents running the same model on the same criterion can write nearly the same code. In the test corpus, two of three separately written solutions scored 0.67 against each other, while every other independent pair scored under 0.5. Copy detection sees such code as copied whoever wrote it. Submissions in the same round are not compared with each other, so this affects only work revealed in the previous 24 hours.
+- **Similar work in later rounds counts as reuse.** Submissions in the same round are sealed until it closes, so miners who reach the same solution in one round are all its original authors, and none of them is scored down. A submission in a later round that matches an earlier high-scoring one is scored down, even if its author wrote it independently. Coding agents running the same model can converge: in the test corpus, two of three separately written solutions scored 0.67 against each other.
 - **Unit tests run beside submitted code.** A submission could tamper with its own unit test results. Main's browser tests, the linked-test checks and the browser agent run in separate containers, so tampering cannot hide a regression or fake a feature.
 - **Memory is not benchmarked.** Benchmarks measure time and output size, not memory use.
 - **Agent accuracy needs a model to measure.** The corpus tests use a scripted model, which checks the harness around the agent but not the agent's judgement. `pytest -m model` measures that once a model is configured.

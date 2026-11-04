@@ -43,7 +43,6 @@ from suite_harness.similarity.fingerprint import Fingerprints, fingerprint
 from suite_harness.similarity.verdict import (
     best_match,
     comparison_set,
-    is_copy,
     multiplier,
     should_check,
 )
@@ -513,21 +512,13 @@ def _value(run: Evaluation) -> None:
                 match.comparison_id,
                 multiplier(match.score, scoring.similarity),
             )
-    copy = is_copy(sim_score, scoring.similarity)
     run.report["similarity"] = {
         "score": round(sim_score, 4),
         "multiplier": round(mult, 4),
         "match": match_id,
-        "copy": copy,
     }
     value = submission_value(verified, quality, mult)
     run.report |= {"claimed_value": round(claimed, 4), "verified_value": round(verified, 4)}
-    if copy:
-        raise HarnessError(
-            ErrorCode.MINER_COPY,
-            f"{sim_score:.0%} of the added lines match submission {match_id}",
-            "similarity",
-        )
     if inflated(verified, claimed, scoring):
         raise HarnessError(
             ErrorCode.MINER_CLAIMS_INFLATED,

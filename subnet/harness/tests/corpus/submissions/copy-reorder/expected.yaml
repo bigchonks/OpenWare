@@ -1,3 +1,2 @@
-status: failed
-code: MINER_COPY
+status: scored
 compare_with: good-reorder

@@ -75,12 +75,11 @@
 		"similarity": {
 			"type": "object",
 			"additionalProperties": false,
-			"required": ["score", "multiplier", "match", "copy"],
+			"required": ["score", "multiplier", "match"],
 			"properties": {
 				"score": { "$ref": "#/$defs/unit" },
 				"multiplier": { "$ref": "#/$defs/unit" },
-				"match": { "type": ["string", "null"] },
-				"copy": { "type": "boolean" }
+				"match": { "type": ["string", "null"] }
 			}
 		},
 		"quality": {

@@ -6,17 +6,21 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from suite_harness.config import HarnessConfig
+from suite_harness.local_env import load_local_env
 from suite_harness.model.config import ModelConfig
 from suite_harness.pipeline import Submission, evaluate
 from suite_harness.sandbox.image import ensure_image
 from suite_shared.context import EvaluationContext, load_context
 from suite_shared.repo import find_root, read_yaml
 
-CACHE = Path(os.environ.get("SUITE_HARNESS_CACHE", Path.home() / ".cache/suite-harness"))
+
+def default_cache() -> Path:
+    return Path(os.environ.get("SUITE_HARNESS_CACHE", Path.home() / ".cache/suite-harness"))
 
 
 def model_from_env(fake: Path | None) -> ModelConfig:
     """The pinned model from SUITE_MODEL_URL, SUITE_MODEL, SUITE_MODEL_API_KEY and SUITE_MODEL_SETTINGS."""
+    load_local_env()
     return ModelConfig(
         url=os.environ.get("SUITE_MODEL_URL", ""),
         name=os.environ.get("SUITE_MODEL", ""),
@@ -40,7 +44,7 @@ def add_common(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--work", type=Path, default=None, help="Scratch directory for this evaluation"
     )
-    parser.add_argument("--cache", type=Path, default=CACHE)
+    parser.add_argument("--cache", type=Path, default=default_cache())
     parser.add_argument("--model-fake", type=Path, default=None, help="Scripted model, for tests")
     parser.add_argument("--no-agent", action="store_true", help="Skip the browser agent")
     parser.add_argument("--no-benchmarks", action="store_true", help="Skip benchmarks")
@@ -66,6 +70,7 @@ def config_from(args: argparse.Namespace, name: str) -> HarnessConfig:
 
 
 def main(argv: list[str] | None = None) -> int:
+    load_local_env()
     parser = argparse.ArgumentParser(prog="suite-harness", description="Evaluate submissions")
     commands = parser.add_subparsers(dest="command", required=True)
     run = commands.add_parser("evaluate", help="Evaluate one submission and print its score report")

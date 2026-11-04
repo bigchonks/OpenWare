@@ -1,11 +1,10 @@
+import itertools
 from datetime import UTC, datetime, timedelta
 
 import pytest
 from similarity_samples import (
     GRID_ORIGINAL,
     LABEL_LOOP,
-    LABEL_REDUCE,
-    PAGES_EDITED,
     PAGES_ORIGINAL,
     PAGES_RENAMED,
     prints,
@@ -13,20 +12,15 @@ from similarity_samples import (
 
 from suite_harness.similarity.verdict import (
     Match,
-    RoundEntry,
     best_match,
     comparison_set,
-    is_copy,
     multiplier,
-    same_round_losers,
     should_check,
 )
 from suite_shared.context import Comparison, EvaluationContext
 from suite_shared.scoring import SimilaritySettings
 
-SETTINGS = SimilaritySettings(
-    window_hours=24, min_score=0.5, reduce_from=0.5, copy_at=0.9, floor=0.2
-)
+SETTINGS = SimilaritySettings(window_hours=24, min_score=0.5, reduce_from=0.5)
 COMMITTED = datetime(2026, 11, 3, 12, tzinfo=UTC)
 
 
@@ -49,16 +43,24 @@ def context(*comparisons: Comparison) -> EvaluationContext:
 
 @pytest.mark.parametrize(
     ("s", "expected"),
-    [(0.0, 1.0), (0.49, 1.0), (0.5, 1.0), (0.7, 0.6), (0.8999, 0.2002), (0.9, 0.0), (1.0, 0.0)],
+    [
+        (0.0, 1.0),
+        (0.49, 1.0),
+        (0.5, 1.0),
+        (0.6, 0.8),
+        (0.75, 0.5),
+        (0.9, 0.2),
+        (0.97, 0.06),
+        (1.0, 0.0),
+    ],
 )
-def test_multiplier(s: float, expected: float) -> None:
+def test_multiplier_falls_in_proportion_to_similarity(s: float, expected: float) -> None:
     assert multiplier(s, SETTINGS) == pytest.approx(expected)
 
 
-def test_copy_verdict() -> None:
-    assert not is_copy(0.8999, SETTINGS)
-    assert is_copy(0.9, SETTINGS)
-    assert is_copy(1.0, SETTINGS)
+def test_multiplier_never_jumps() -> None:
+    steps = [multiplier(i / 1000, SETTINGS) for i in range(1001)]
+    assert all(0 <= a - b <= 0.0021 for a, b in itertools.pairwise(steps))
 
 
 def test_should_check() -> None:
@@ -119,56 +121,3 @@ def test_best_match_ties() -> None:
         comparison("a", hours_before=5, fingerprints=hashes),
     ]
     assert best_match(submission, candidates) == Match("a", 1.0)
-
-
-def entry(eid: str, coldkey: str, block: int, text: str) -> RoundEntry:
-    return RoundEntry(eid, coldkey, block, prints("src/pages.ts", text))
-
-
-def test_same_round_earliest_keeps_score() -> None:
-    entries = [
-        entry("late", "bob", 120, PAGES_RENAMED),
-        entry("early", "alice", 100, PAGES_ORIGINAL),
-        entry("independent", "carol", 90, LABEL_REDUCE),
-    ]
-    assert same_round_losers(entries, SETTINGS) == {"late"}
-
-
-def test_same_round_needs_different_coldkeys() -> None:
-    entries = [entry("a", "alice", 100, PAGES_ORIGINAL), entry("b", "alice", 101, PAGES_RENAMED)]
-    assert same_round_losers(entries, SETTINGS) == set()
-
-
-def test_same_round_block_tie_goes_to_lower_id() -> None:
-    entries = [entry("y", "bob", 100, PAGES_RENAMED), entry("x", "alice", 100, PAGES_ORIGINAL)]
-    assert same_round_losers(entries, SETTINGS) == {"y"}
-
-
-def test_same_round_similar_work_below_copy_at_is_kept() -> None:
-    entries = [entry("a", "alice", 1, LABEL_LOOP), entry("b", "bob", 2, LABEL_REDUCE)]
-    assert same_round_losers(entries, SETTINGS) == set()
-
-
-def test_same_round_transitive() -> None:
-    first = PAGES_ORIGINAL
-    middle = PAGES_ORIGINAL + LABEL_LOOP
-    last = LABEL_LOOP
-    a, c = prints("src/pages.ts", first), prints("src/pages.ts", last)
-    assert a.hashes.isdisjoint(c.hashes)
-
-    entries = [
-        entry("c", "carol", 30, last),
-        entry("a", "alice", 10, first),
-        entry("b", "bob", 20, middle),
-    ]
-    assert same_round_losers(entries, SETTINGS) == {"b", "c"}
-    assert same_round_losers(list(reversed(entries)), SETTINGS) == {"b", "c"}
-
-
-def test_same_round_three_way_copies() -> None:
-    entries = [
-        entry("a", "alice", 10, PAGES_ORIGINAL),
-        entry("b", "bob", 11, PAGES_RENAMED),
-        entry("c", "carol", 12, PAGES_EDITED),
-    ]
-    assert same_round_losers(entries, SETTINGS) == {"b", "c"}
