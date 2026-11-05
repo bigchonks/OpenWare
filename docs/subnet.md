@@ -7,6 +7,7 @@ The round loop runs as four programs, all in [`subnet/`](../subnet):
 | `suite-coordinator` | Owner | Round clock, signed uploads, blob store, screener, spec state, ledger, merge queues, emergency controls, HTTP API |
 | `suite-indexer` | Owner | Records commitments, reveals, registrations and `AlphaBurned` events from finalized blocks into the coordinator database |
 | `suite-validator` | Each validator | Checks each revealed submission against the chain, runs the harness, posts signed score reports, verifies the ledger, sets weights |
+| `suite-releaser` | Owner | Builds every new commit on main in the sandbox image and publishes changed tools to staging ([platform.md](platform.md)) |
 | `miner` | Each miner | `check`, `spec`, `submit`, `status` |
 
 How submissions are sealed is in [formats.md](formats.md). How they are scored is in [scoring.md](scoring.md), and how scores become weights is in [incentives.md](incentives.md).
@@ -67,7 +68,8 @@ Reads are public. Uploads and reports are signed with the sender's hotkey (btaut
 | `GET /v1/submissions?hotkey=&round=` | Submissions and their status |
 | `GET /v1/scores` | Miner scores and weights replayed from the ledger |
 | `GET /v1/controls` | Paused projects, disabled tools, banned coldkeys |
-| `GET /v1/dashboard` | Admin: merges ranked by risk and impact, round results, rollout health |
+| `GET /v1/dashboard` | Admin: merges ranked by risk and impact, round results, release state |
+| `POST /v1/admin/releases/promote`, `/rollback`, `/schedule` | Admin: release controls, forwarded to the platform and recorded in the ledger ([docs/platform.md](platform.md)) |
 | `POST /v1/admin/revert` | Admin: revert a merged submission and reopen what it closed |
 | `POST /v1/admin/controls/{pause,disable_tool,ban}` | Admin: `{target, on, reason}` |
 | `POST /v1/admin/issues` | Admin: add a triaged bug that fixes can claim |
@@ -99,13 +101,22 @@ The validator keeps a mirror of the repository, its verified copy of the ledger,
 
 ### Running in a container
 
-The coordinator and validator image ([`subnet/Dockerfile`](../subnet/Dockerfile)) includes the Docker CLI. The harness starts its sandbox containers through the host's Docker daemon:
+The coordinator, validator and releaser image ([`subnet/Dockerfile`](../subnet/Dockerfile)) includes the Docker CLI. The harness starts its sandbox containers through the host's Docker daemon:
 
 - Mount the host's `/var/run/docker.sock`.
 - Mount the harness cache and work directories at the same path inside the container as on the host. The daemon resolves sandbox bind mounts on the host, so the paths must match.
 - Set `SUITE_MODEL_NETWORK` to a Docker network from which the model endpoint is reachable, if it is not reachable from the default `bridge` network. The sandbox's model proxy joins that network.
 
 Access to the Docker socket gives the container control of the host's Docker daemon. The coordinator and validator images run owner code only; submitted code runs in the sandbox containers, without that access.
+
+## Releaser
+
+```sh
+uv run suite-releaser   # SUITE_REPO_URL, SUITE_RELEASE_API, SUITE_RELEASE_TOKEN,
+                        # SUITE_COORDINATOR_URL, SUITE_RELEASER_STATE
+```
+
+The releaser keeps a mirror of the repository in `SUITE_RELEASER_STATE` and polls main every `SUITE_RELEASER_INTERVAL` seconds (default 15). For each new commit, it builds main as the harness builds its base, uploads the tool builds that changed to the site Worker's admin API at `SUITE_RELEASE_API`, and publishes the staging release. With `SUITE_COORDINATOR_URL` set, it also copies the coordinator's turned-off tools to the platform. It runs in the same image as the coordinator and needs the same Docker access. `--once` releases main once and exits. See [platform.md](platform.md).
 
 ## Miner
 
@@ -128,7 +139,8 @@ Run the cheapest test that exercises a change. The full loop is for phase sign-o
 | Harness stages, sandbox, recipes or the stub model script | `uv run pytest -m docker e2e/test_recipes.py -k <recipe>` | A few minutes per recipe |
 | Chain, commitments, services wiring | `SUITE_E2E_ROUNDS=5 uv run pytest -m e2e e2e/test_round_loop.py` | About 5 minutes |
 | Services running the real harness together | `SUITE_FULL_STEPS=1 uv run pytest -m full e2e/test_full_loop.py -s` | About 15 minutes |
-| Phase sign-off | The scripted loop and the full loop at their defaults | About 15 and 40 minutes |
+| Releaser, platform Workers or release controls | `uv run pytest releaser/tests coordinator/tests/test_releases.py`, then `uv run pytest -m full e2e/test_platform.py -s` | Seconds, then about 20 minutes |
+| Phase sign-off | The scripted loop, the full loop at its defaults, and the platform test | About 15, 40 and 20 minutes |
 
 ## Local chain and end-to-end test
 
@@ -155,5 +167,7 @@ The same stack with [`e2e/docker-compose.full.yml`](../subnet/e2e/docker-compose
 Three simulated miners submit real PDF toolkit changes through `submit`. Each change comes from a recipe in [`e2e/submissions/`](../subnet/e2e/submissions): the files a miner writes, applied to main as it is at that moment and diffed into a patch ([`e2e/miners.py`](../subnet/e2e/miners.py)). The steps cover competing implementations of the same criteria, a submission the screener stops, carry-over, a replaced commitment, a carry-over that conflicts with a merge and one that merges cleanly.
 
 The test checks the Phase 4 exit criteria: real changes merge, the merged tool builds and passes its unit and browser tests, validator scores agree within 10% of the median, and validators pick the same winner. It writes the measurements to `summary.json` in the test's scenario directory. By default it runs the first two steps, which cover every event above, in about 40 minutes; `SUITE_FULL_STEPS=1` runs one step, and `SUITE_FULL_STEPS=4` adds rounds that only merge more features. It runs on this machine only, never on CI runners.
+
+[`e2e/test_platform.py`](../subnet/e2e/test_platform.py) adds [`e2e/docker-compose.platform.yml`](../subnet/e2e/docker-compose.platform.yml): the site and tools Workers under Cloudflare's local runtime, on host ports 4173 and 4174, and the releaser. One simulated miner's change merges; the test checks the Phase 5 exit criteria: the merge reaches staging with no manual step and the updated tool loads in the shell, a scheduled promotion moves it to production, and a rollback restores the previous production in one step. It needs Node, the repository's `node_modules` and Playwright's Chromium on this machine.
 
 [`e2e/test_recipes.py`](../subnet/e2e/test_recipes.py) runs each recipe through the full harness without the chain or services, and checks that every claimed criterion is verified, or that the recipe built to fail fails with its intended code.

@@ -32,6 +32,9 @@ class Settings:
     model_fake: Path | None = None
     run_benchmarks: bool = True
     bench_inputs: Path | None = None
+    release_api: str = ""
+    """Site Worker URL whose admin API the dashboard's release controls use."""
+    release_token: str = ""
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -57,4 +60,6 @@ class Settings:
             model_fake=_path("SUITE_MODEL_FAKE"),
             run_benchmarks=env.get("SUITE_BENCHMARKS", "true") == "true",
             bench_inputs=_path("SUITE_BENCH_INPUTS"),
+            release_api=env.get("SUITE_RELEASE_API", ""),
+            release_token=env.get("SUITE_RELEASE_TOKEN", ""),
         )

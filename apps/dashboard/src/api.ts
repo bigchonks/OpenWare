@@ -42,15 +42,35 @@ export interface RoundSummary {
 	submissions: Record<string, number>;
 }
 
-export interface Rollout {
-	status: string;
+export type Environment = "staging" | "production";
+
+export interface ReleaseSummary {
+	id: string;
+	created_at: string;
+	commit: string;
+	origin: "build" | "promotion";
+	from: string | null;
+	tools: { id: string; name: string; build: string; commit: string }[];
+}
+
+export interface Schedule {
+	enabled: boolean;
+	hours_utc: number[];
+}
+
+export interface Releases {
+	status: "connected" | "not_connected" | "unreachable";
 	message: string;
+	environments?: Record<Environment, { current: ReleaseSummary | null; history: string[] }>;
+	schedule?: Schedule;
+	last_promoted?: string | null;
+	disabled_tools?: string[];
 }
 
 export interface Dashboard {
 	merges: Merge[];
 	rounds: RoundSummary[];
-	rollout: Rollout;
+	releases: Releases;
 }
 
 export interface MinerScore {
@@ -140,4 +160,34 @@ export function setControl(
 	change: ControlChange,
 ): Promise<{ status: string }> {
 	return request(connection, `/v1/admin/controls/${action}`, { admin: true, body: change });
+}
+
+export function promoteStaging(
+	connection: Connection,
+	reason: string,
+): Promise<{ promoted: boolean; release: ReleaseSummary | null }> {
+	return request(connection, "/v1/admin/releases/promote", { admin: true, body: { reason } });
+}
+
+export function rollBack(
+	connection: Connection,
+	environment: Environment,
+	release: string | null,
+	reason: string,
+): Promise<{ release: ReleaseSummary }> {
+	return request(connection, "/v1/admin/releases/rollback", {
+		admin: true,
+		body: { environment, release, reason },
+	});
+}
+
+export function setSchedule(
+	connection: Connection,
+	schedule: Schedule,
+	reason: string,
+): Promise<{ schedule: Schedule }> {
+	return request(connection, "/v1/admin/releases/schedule", {
+		admin: true,
+		body: { ...schedule, reason },
+	});
 }

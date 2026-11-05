@@ -98,3 +98,26 @@ export function createScratch(tool: string, quota = SCRATCH_QUOTA_BYTES) {
 			transaction("readonly", async (tx) => ({ used: sum(await entriesOf(tx, tool)), quota })),
 	};
 }
+
+export interface StoredFile {
+	tool: string;
+	path: string;
+	size: number;
+}
+
+/** Every tool's scratch files, for the shell's file browser and storage settings. */
+export function listAllScratch(): Promise<StoredFile[]> {
+	return transaction("readonly", async (tx) => {
+		const entries = await request<EntryRecord[]>(tx.objectStore(ENTRIES).getAll());
+		return entries.map(({ tool, path, size }) => ({ tool, path, size }));
+	});
+}
+
+export function clearScratch(tool: string): Promise<void> {
+	return transaction("readwrite", async (tx) => {
+		for (const { path } of await entriesOf(tx, tool)) {
+			tx.objectStore(FILES).delete([tool, path]);
+			tx.objectStore(ENTRIES).delete([tool, path]);
+		}
+	});
+}

@@ -33,3 +33,4 @@ Each record states the context, the decision and its consequences. The table in 
 | [D27](0027-loop-tests.md) | Loop tests with scripted evidence |
 | [D28](0028-hosting-and-releases.md) | Hosting and releases |
 | [D29](0029-harness-in-containers.md) | The harness inside service containers |
+| [D30](0030-release-uploads.md) | Release uploads |

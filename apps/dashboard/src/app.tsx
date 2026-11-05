@@ -4,7 +4,7 @@ import { settings } from "./settings.ts";
 import { createSnapshot } from "./snapshot.ts";
 import { ControlsSection } from "./ui/controls-section.tsx";
 import { MergesTable } from "./ui/merges-table.tsx";
-import { RolloutPanel } from "./ui/rollout-panel.tsx";
+import { ReleasesPanel } from "./ui/releases-panel.tsx";
 import { RoundsTable } from "./ui/rounds-table.tsx";
 import { ScoresSection } from "./ui/scores-section.tsx";
 import { SettingsForm } from "./ui/settings-form.tsx";
@@ -81,9 +81,9 @@ export function App() {
 						{(dashboard) => <RoundsTable rounds={dashboard().rounds} />}
 					</AdminData>
 				</Section>
-				<Section id="rollout" title="Rollout health">
+				<Section id="releases" title="Releases">
 					<AdminData dashboard={admin()} error={null}>
-						{(dashboard) => <RolloutPanel rollout={dashboard().rollout} />}
+						{(dashboard) => <ReleasesPanel releases={dashboard().releases} onDone={onDone} />}
 					</AdminData>
 				</Section>
 				<Section id="scores" title="Miner scores and weights">

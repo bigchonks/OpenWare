@@ -9,8 +9,6 @@ from suite_shared.errors import ErrorCode, HarnessError
 from suite_shared.scoring import Scoring
 
 PREPARE = """
-cd /w/cand
-VITE_TOOLS_ORIGIN='http://{tool}.tools.localhost:5174' pnpm --filter @suite/shell build > /w/cand-shell.log 2>&1
 (cd /w/base && tests/harness/serve.sh 4173 4174)
 (cd /w/cand && tests/harness/serve.sh 5173 5174)
 """

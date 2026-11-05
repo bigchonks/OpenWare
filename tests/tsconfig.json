@@ -1,5 +1,5 @@
 {
 	"extends": "../tsconfig.base.json",
 	"compilerOptions": { "types": ["node"] },
-	"include": ["security/*.ts", "accessibility/*.ts", "harness/*.ts"]
+	"include": ["security/*.ts", "accessibility/*.ts", "harness/*.ts", "platform/*.ts"]
 }

@@ -1,10 +1,10 @@
-import { createEffect, createSignal, onCleanup, Show } from "solid-js";
+import { createEffect, createSignal, onCleanup, Show, untrack } from "solid-js";
 import { hostTool, type ToolHost } from "../bridge/host.ts";
-import { type RegisteredTool, toolOrigin } from "../registry.ts";
+import { releases, type ShellTool } from "../releases.ts";
 import { record } from "../services/telemetry.ts";
 import { themeState } from "../services/theme.ts";
 
-export function ToolPage(props: { tool: RegisteredTool }) {
+function ToolFrame(props: { tool: ShellTool }) {
 	const [stopped, setStopped] = createSignal(false);
 	let host: ToolHost | undefined;
 	let loads = 0;
@@ -27,26 +27,65 @@ export function ToolPage(props: { tool: RegisteredTool }) {
 	onCleanup(() => host?.dispose());
 
 	return (
-		<section class="tool-page" aria-label={props.tool.name}>
+		<Show
+			when={!stopped()}
+			fallback={
+				<div role="alert" class="tool-page__stopped">
+					{props.tool.name} was stopped because it tried to leave its page.
+				</div>
+			}
+		>
+			<iframe
+				ref={attach}
+				class="tool-page__frame"
+				title={props.tool.name}
+				src={props.tool.frameSrc}
+				sandbox="allow-scripts allow-downloads"
+				allow=""
+				referrerpolicy="no-referrer"
+				data-tool={props.tool.id}
+				data-build={props.tool.build}
+				onLoad={onLoad}
+			/>
+		</Show>
+	);
+}
+
+/**
+ * Runs the build that was current when the tool was opened. A newer release does not replace an
+ * open session; the next open loads it, or the user loads it now from the notice.
+ */
+export function ToolPage(props: { tool: ShellTool }) {
+	const [opened, setOpened] = createSignal(untrack(() => props.tool));
+	const latest = () => releases.find(opened().id);
+	const updated = () => {
+		const current = latest();
+		return current !== undefined && current.build !== opened().build ? current : undefined;
+	};
+
+	return (
+		<section class="tool-page" aria-label={opened().name}>
 			<Show
-				when={!stopped()}
+				when={latest() !== undefined}
 				fallback={
 					<div role="alert" class="tool-page__stopped">
-						{props.tool.name} was stopped because it tried to leave its page.
+						{opened().name} has been turned off.
 					</div>
 				}
 			>
-				<iframe
-					ref={attach}
-					class="tool-page__frame"
-					title={props.tool.name}
-					src={`${toolOrigin(props.tool.id)}/`}
-					sandbox="allow-scripts allow-downloads"
-					allow=""
-					referrerpolicy="no-referrer"
-					data-tool={props.tool.id}
-					onLoad={onLoad}
-				/>
+				<Show when={updated()}>
+					{(next) => (
+						<div class="tool-page__update" role="status">
+							<span>A new version of {opened().name} is available.</span>
+							<button type="button" onClick={() => setOpened(next())}>
+								Load new version
+							</button>
+						</div>
+					)}
+				</Show>
+				<Show when={opened()} keyed>
+					{(tool) => <ToolFrame tool={tool} />}
+				</Show>
 			</Show>
 		</section>
 	);

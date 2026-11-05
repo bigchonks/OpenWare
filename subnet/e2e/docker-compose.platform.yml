@@ -1,0 +1,45 @@
+# The platform, layered over docker-compose.yml and docker-compose.full.yml: the site and tools
+# Workers under Cloudflare's local runtime, and the releaser, which builds every new commit on main
+# in the sandbox image and publishes changed tools to staging. Ports 4173 and 4174 are published on
+# the host, so http://app.localhost:4173 and http://staging.app.localhost:4173 open in a browser.
+
+services:
+  platform:
+    # The harness sandbox image: Node and CA certificates, which the Workers runtime needs.
+    image: ${SANDBOX_IMAGE}
+    user: "0:0"
+    working_dir: ${REPO_ROOT}
+    command: ["node", "services/platform/src/local/stack.ts", "--ip", "0.0.0.0", "--state", "/state"]
+    environment:
+      HOME: /tmp
+      SUITE_RELEASE_TOKEN: e2e-release
+      WRANGLER_SEND_METRICS: "false"
+    volumes:
+      - ${REPO_ROOT}:${REPO_ROOT}
+    tmpfs: [/state]
+    ports: ["127.0.0.1:4173:4173", "127.0.0.1:4174:4174"]
+
+  releaser:
+    image: suite-subnet:e2e
+    command: ["suite-releaser", "--interval", "5"]
+    volumes:
+      - ${SCENARIO_DIR}:/scenario
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ${HARNESS_DIR}:${HARNESS_DIR}
+    environment:
+      SUITE_REPO_URL: /scenario/repo/main.git
+      SUITE_RELEASE_API: http://platform:4173
+      SUITE_RELEASE_TOKEN: e2e-release
+      SUITE_COORDINATOR_URL: http://coordinator:8000
+      SUITE_HARNESS_CACHE: ${HARNESS_DIR}/cache
+      SUITE_RELEASER_STATE: /state
+    tmpfs: [/state]
+    depends_on:
+      platform:
+        condition: service_started
+    restart: on-failure
+
+  coordinator:
+    environment:
+      SUITE_RELEASE_API: http://platform:4173
+      SUITE_RELEASE_TOKEN: e2e-release

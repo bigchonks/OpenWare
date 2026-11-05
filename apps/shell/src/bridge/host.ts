@@ -10,7 +10,7 @@ import {
 	type ReadyMessage,
 	type ResponseMessage,
 } from "@suite/tool-sdk/protocol";
-import type { RegisteredTool } from "../registry.ts";
+import type { ShellTool } from "../releases.ts";
 import { createHandlers } from "./handlers.ts";
 
 const MAX_PENDING = 32;
@@ -58,11 +58,7 @@ function serve(port: MessagePort, dispatch: Dispatcher): void {
  * Accepts bridge connections from one tool frame. The frame has an opaque origin, so it is
  * identified by its window object, never by event.origin.
  */
-export function hostTool(
-	tool: RegisteredTool,
-	frame: HTMLIFrameElement,
-	theme: () => Theme,
-): ToolHost {
+export function hostTool(tool: ShellTool, frame: HTMLIFrameElement, theme: () => Theme): ToolHost {
 	const dispatch = createDispatcher({
 		capabilities: tool.capabilities,
 		telemetryEvents: tool.telemetryEvents,

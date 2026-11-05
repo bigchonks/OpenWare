@@ -13,6 +13,7 @@ dependencies = [
     "suite-chain",
     "suite-harness",
     "suite-indexer",
+    "suite-releaser",
     "suite-shared",
     "uvicorn>=0.54.0",
 ]
@@ -28,6 +29,7 @@ build-backend = "uv_build"
 module-name = "suite_coordinator"
 
 [tool.uv.sources]
+suite-releaser = { workspace = true }
 suite-shared = { workspace = true }
 suite-chain = { workspace = true }
 suite-harness = { workspace = true }

@@ -1,6 +1,7 @@
 """The coordinator's HTTP API. Reads are public; uploads and reports are hotkey-signed (btauth/1)."""
 
 import hmac
+from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
 
@@ -16,6 +17,7 @@ from suite_coordinator.controls import revert_merge, set_control
 from suite_coordinator.dashboard import merge_risks, round_summaries
 from suite_coordinator.ledger_store import records
 from suite_coordinator.models import Evaluation, Issue, Report, Round, Submission
+from suite_coordinator.releases import record_release_action, release_api, release_state
 from suite_coordinator.service import Coordinator
 from suite_coordinator.uploads import (
     UploadRefusedError,
@@ -23,6 +25,7 @@ from suite_coordinator.uploads import (
     credit_rao,
     current_price_rao,
 )
+from suite_releaser.client import ReleaseApi, ReleaseApiError
 from suite_shared.incentives import miner_weights
 from suite_shared.ledger import banned_coldkeys, digest, replay_scores
 from suite_shared.spec import load_spec
@@ -38,6 +41,22 @@ class ControlRequest(BaseModel):
 
 class RevertRequest(BaseModel):
     submission_id: str
+    reason: str
+
+
+class PromoteRequest(BaseModel):
+    reason: str
+
+
+class RollbackRequest(BaseModel):
+    environment: str
+    release: str | None = None
+    reason: str
+
+
+class ScheduleRequest(BaseModel):
+    enabled: bool
+    hours_utc: list[int]
     reason: str
 
 
@@ -390,10 +409,7 @@ def create_app(coordinator: Coordinator) -> FastAPI:
         return {
             "merges": merges,
             "rounds": summaries,
-            "rollout": {
-                "status": "not_connected",
-                "message": "Staged rollouts start with public hosting",
-            },
+            "releases": release_state(coordinator),
         }
 
     @app.post("/v1/admin/controls/{action}")
@@ -412,6 +428,54 @@ def create_app(coordinator: Coordinator) -> FastAPI:
         except ValueError as error:
             raise HTTPException(409, str(error)) from error
         return {"commit": commit}
+
+    def releases_or_fail() -> ReleaseApi:
+        api = release_api(coordinator)
+        if api is None:
+            raise HTTPException(503, "SUITE_RELEASE_API is not set")
+        return api
+
+    def release_call(run: Callable[[ReleaseApi], dict[str, Any]]) -> dict[str, Any]:
+        try:
+            return run(releases_or_fail())
+        except ReleaseApiError as error:
+            raise HTTPException(
+                error.status if 400 <= error.status < 500 else 502, str(error)
+            ) from error
+
+    @app.post("/v1/admin/releases/promote")
+    def promote(posted: PromoteRequest, request: Request) -> dict[str, Any]:
+        admin(request)
+        outcome = release_call(lambda api: api.promote())
+        release = outcome["release"]
+        record_release_action(
+            coordinator,
+            {"action": "promote", "target": "production", "reason": posted.reason,
+             "release": release["id"] if release else None, "promoted": outcome["promoted"]},
+        )  # fmt: skip
+        return outcome
+
+    @app.post("/v1/admin/releases/rollback")
+    def rollback(posted: RollbackRequest, request: Request) -> dict[str, Any]:
+        admin(request)
+        outcome = release_call(lambda api: api.rollback(posted.environment, posted.release))
+        record_release_action(
+            coordinator,
+            {"action": "rollback", "target": posted.environment, "reason": posted.reason,
+             "release": outcome["release"]["id"]},
+        )  # fmt: skip
+        return outcome
+
+    @app.post("/v1/admin/releases/schedule")
+    def schedule(posted: ScheduleRequest, request: Request) -> dict[str, Any]:
+        admin(request)
+        outcome = release_call(lambda api: api.set_schedule(posted.enabled, posted.hours_utc))
+        record_release_action(
+            coordinator,
+            {"action": "schedule", "target": "production", "reason": posted.reason,
+             "schedule": outcome["schedule"]},
+        )  # fmt: skip
+        return outcome
 
     @app.post("/v1/admin/issues")
     def add_issue(posted: IssueRequest, request: Request) -> dict[str, str]:

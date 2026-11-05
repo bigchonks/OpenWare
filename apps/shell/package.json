@@ -7,8 +7,6 @@
 	"scripts": {
 		"dev": "vite",
 		"build": "vite build",
-		"preview": "vite preview",
-		"serve:tools": "node server/tools-server.ts",
 		"typecheck": "tsc",
 		"test": "vitest run"
 	},
@@ -17,9 +15,7 @@
 		"solid-js": "catalog:"
 	},
 	"devDependencies": {
-		"@suite/structure": "catalog:",
-		"@suite/tool-build": "catalog:",
-		"@types/node": "catalog:",
+		"@suite/platform": "catalog:",
 		"fake-indexeddb": "catalog:",
 		"jsdom": "catalog:",
 		"typescript": "catalog:",

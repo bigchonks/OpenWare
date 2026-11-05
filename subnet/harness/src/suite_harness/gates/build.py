@@ -122,7 +122,8 @@ def build_candidate_tree(
             )
         run_steps(container, tree, steps, limits.step_seconds, gates)
         listing = container.run(
-            f"cd {tree.path} && ls -d tools/*/dist tools/*/crates/*/pkg 2>/dev/null || true", 60
+            f"cd {tree.path} && ls -d tools/*/dist tools/*/tool.yaml tools/*/crates/*/pkg 2>/dev/null || true",
+            60,
         )
         paths = [f"{tree.name}/{p}" for p in [*tool_outputs, *listing.output.split()]]
         extract(container.read_tree(paths, ARTIFACT_LIMIT), artifacts)

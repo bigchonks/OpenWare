@@ -1,0 +1,76 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "https://schemas.saas-subnet.dev/release.schema.json",
+	"title": "Release manifest: which tools an environment serves, and which build of each",
+	"type": "object",
+	"additionalProperties": false,
+	"required": ["id", "environment", "created_at", "commit", "origin", "from", "tools"],
+	"properties": {
+		"id": {
+			"description": "Creation time in UTC, then a hash of the tool list. Sorts in creation order.",
+			"type": "string",
+			"pattern": "^[0-9]{8}T[0-9]{6}Z-[0-9a-f]{8}$"
+		},
+		"environment": { "enum": ["staging", "production"] },
+		"created_at": { "type": "string", "format": "date-time" },
+		"commit": {
+			"description": "The main commit the release was built from.",
+			"type": "string",
+			"pattern": "^[0-9a-f]{40}$"
+		},
+		"origin": {
+			"description": "build: published after a merge. promotion: copied from staging.",
+			"enum": ["build", "promotion"]
+		},
+		"from": {
+			"description": "For a promotion, the id of the staging release it copies; otherwise null.",
+			"type": ["string", "null"]
+		},
+		"tools": {
+			"type": "array",
+			"items": { "$ref": "#/$defs/tool" }
+		}
+	},
+	"$defs": {
+		"tool": {
+			"type": "object",
+			"additionalProperties": false,
+			"required": [
+				"id",
+				"name",
+				"description",
+				"project",
+				"capabilities",
+				"telemetry_events",
+				"build",
+				"commit"
+			],
+			"properties": {
+				"id": { "type": "string", "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$", "maxLength": 40 },
+				"name": { "type": "string", "minLength": 1, "maxLength": 60 },
+				"description": { "type": "string", "maxLength": 300 },
+				"project": { "type": "string", "minLength": 1 },
+				"capabilities": {
+					"type": "array",
+					"uniqueItems": true,
+					"items": { "$ref": "capability.schema.json" }
+				},
+				"telemetry_events": {
+					"type": "array",
+					"uniqueItems": true,
+					"items": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$", "maxLength": 60 }
+				},
+				"build": {
+					"description": "Content hash of the tool's build output. See docs/platform.md.",
+					"type": "string",
+					"pattern": "^[0-9a-f]{32}$"
+				},
+				"commit": {
+					"description": "The main commit this build was first made from.",
+					"type": "string",
+					"pattern": "^[0-9a-f]{40}$"
+				}
+			}
+		}
+	}
+}

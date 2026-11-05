@@ -366,7 +366,7 @@ The constants in this section are starting values, to be tuned during the privat
 
 ### Owner oversight (never blocking)
 
-- **Dashboard:** every merge, ranked by risk and impact. Risk signals include new dependencies, capability changes, diff size, changes to frequently used code, LLM security flags and unusual browser agent traces. Impact is the merged score and the project's emission share. The dashboard also shows per-project scores, round results, rollout health and spend on the validator model.
+- **Dashboard:** every merge, ranked by risk and impact. Risk signals include new dependencies, capability changes, diff size, changes to frequently used code, LLM security flags and unusual browser agent traces. Impact is the merged score and the project's emission share. The dashboard also shows per-project scores, round results, each environment's release with promotion and rollback controls, and spend on the validator model.
 - **Continuous audit:** a pinned LLM security review runs over every merged diff after the merge. Findings are filed as security bugs automatically, so miners are paid to fix them.
 - **Emergency controls:** revert a merge, turn off a tool or feature flag, pause a project's merges, or ban a coldkey. Each action is published to the ledger with its reason.
 
@@ -444,7 +444,7 @@ How each tool is built inside these rules is up to its miners. The platform judg
 
 | Service | Recommendation |
 |---|---|
-| Hosting | Cloudflare: the shell as a static site, tool builds in R2 served by one tool-origin Worker, APIs as Workers ([D28](docs/decisions/0028-hosting-and-releases.md)) |
+| Hosting | Cloudflare: the shell as a static site, tool builds in R2 served by one tool-origin Worker, APIs as Workers ([D28](docs/decisions/0028-hosting-and-releases.md), [docs/platform.md](docs/platform.md)) |
 | Database | Postgres on a serverless provider that scales to zero |
 | File storage | Cloudflare R2: no egress fees |
 | Accounts | Email and passkeys; no account needed for the free utilities |
@@ -708,3 +708,4 @@ Every decision so far, with its outcome. Full records live in [docs/decisions](d
 | D27 | Loop tests | A scripted harness mode reads test outcomes and agent verdicts from a file, so the round loop is tested in seconds; reports record their mode |
 | D28 | Hosting and releases | Cloudflare: tool builds in R2 under content hashes, one Worker serving every tool origin, a release manifest per environment that the shell reads at runtime; promotion and rollback swap manifests |
 | D29 | Harness in service containers | Service containers start sandbox containers through the host's Docker socket, with harness directories mounted at the same path; the merge queue runs a `merge` mode without claims or scoring |
+| D30 | Release uploads | The releaser uploads builds through the site Worker's admin API, which checks each build's content hash and never overwrites a stored build |

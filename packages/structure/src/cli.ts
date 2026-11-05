@@ -12,6 +12,7 @@ import { loadStructure, StructureConfigError } from "./config.ts";
 import { checkDependencyPolicy } from "./dependency-policy.ts";
 import { runDepcruise } from "./deps/run-depcruise.ts";
 import { runKnip, runRustChecks } from "./external.ts";
+import { loadRegistry } from "./manifests.ts";
 import { formatMetrics } from "./metrics/format.ts";
 import { collectMetrics, toolIds } from "./metrics/index.ts";
 import { findRoot, relativePath } from "./repo.ts";
@@ -41,6 +42,9 @@ Checks:
 Ratchet:
   suite metrics [tools...] [--json] Architecture metrics per tool
   suite baseline write              Record the current findings of suite check in structure-baseline.yaml
+
+Releases:
+  suite registry                    Every tool's manifest entry, as JSON, for release builds
 
 Scaffolding:
   suite new feature <tool> <feature>
@@ -164,6 +168,20 @@ function scaffold({ root, args }: Options): number {
 	return 0;
 }
 
+function registry({ root }: Options): number {
+	const tools = loadRegistry(root).tools.map((tool) => ({
+		id: tool.id,
+		name: tool.name,
+		description: tool.description,
+		project: tool.project,
+		capabilities: tool.capabilities,
+		telemetry_events: tool.telemetryEvents,
+		dir: tool.dir,
+	}));
+	console.log(JSON.stringify({ tools }));
+	return 0;
+}
+
 const COMMANDS: Record<string, (options: Options) => number | Promise<number>> = {
 	check,
 	"check:deps": checkDeps,
@@ -174,6 +192,7 @@ const COMMANDS: Record<string, (options: Options) => number | Promise<number>> =
 	metrics,
 	baseline,
 	new: scaffold,
+	registry,
 };
 
 async function main(argv: string[]): Promise<number> {

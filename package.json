@@ -10,9 +10,10 @@
 		"test": "turbo run test",
 		"lint": "biome check .",
 		"format": "biome format --write .",
-		"e2e": "SUITE_TEST_TOOLS=1 turbo run build && SUITE_TEST_TOOLS=1 playwright test",
+		"e2e": "turbo run build && playwright test",
 		"check": "pnpm lint && pnpm typecheck && pnpm test && pnpm structure check && pnpm structure check:deps && pnpm structure check:policy && pnpm structure check:knip && pnpm structure check:security",
-		"structure": "node packages/structure/src/cli.ts"
+		"structure": "node packages/structure/src/cli.ts",
+		"stack": "node services/platform/src/local/stack.ts --publish"
 	},
 	"devDependencies": {
 		"@biomejs/biome": "catalog:",

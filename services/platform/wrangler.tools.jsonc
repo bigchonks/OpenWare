@@ -1,0 +1,23 @@
+// Every tool origin, for every environment, served from stored builds. Values here are for the
+// local stack; hosted environments override ENVIRONMENTS to match the site Worker.
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "suite-tools",
+	"main": "src/workers/tools.ts",
+	"compatibility_date": "2026-11-01",
+	"r2_buckets": [{ "binding": "RELEASES", "bucket_name": "suite-releases" }],
+	"vars": {
+		"ENVIRONMENTS": [
+			{
+				"name": "production",
+				"shell_origin": "http://app.localhost:4173",
+				"tools_origin": "http://{tool}.tools.localhost:4174"
+			},
+			{
+				"name": "staging",
+				"shell_origin": "http://staging.app.localhost:4173",
+				"tools_origin": "http://{tool}.staging-tools.localhost:4174"
+			}
+		]
+	}
+}

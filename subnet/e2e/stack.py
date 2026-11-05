@@ -15,14 +15,16 @@ import httpx
 from e2e.scenario import ROOT, build_full_repo, build_repo, write_evidence
 from suite_chain.chain import Chain
 from suite_chain.localnet import LocalSubnet, bootstrap, wait_for_permits
-from suite_harness.sandbox.image import ensure_image
+from suite_harness.sandbox.image import ensure_image, image_tag
 
 HERE = Path(__file__).resolve().parent
 COMPOSE = ["docker", "compose", "-f", str(HERE / "docker-compose.yml")]
 FULL = ["-f", str(HERE / "docker-compose.full.yml")]
+PLATFORM = ["-f", str(HERE / "docker-compose.platform.yml")]
 ENV = ["--env-file", str(HERE / ".env")]
 CHAIN_URL = "ws://127.0.0.1:9944"
 COORDINATOR_URL = "http://127.0.0.1:8000"
+PLATFORM_URL = "http://127.0.0.1:4173"
 VALIDATORS = ["//V1", "//V2"]
 MINERS = ["//M1", "//M2", "//M3"]
 
@@ -38,14 +40,14 @@ class Stack:
         return Chain(CHAIN_URL, self.subnet.netuid)
 
 
-def _command(full: bool) -> list[str]:
-    return [*COMPOSE, *(FULL if full else []), *ENV]
+def _command(full: bool, platform: bool) -> list[str]:
+    return [*COMPOSE, *(FULL if full else []), *(PLATFORM if platform else []), *ENV]
 
 
 def _write_env(scenario: Path, netuid: int, start_block: int) -> None:
     (HERE / ".env").write_text(
         f"SCENARIO_DIR={scenario}\nNETUID={netuid}\nSTART_BLOCK={start_block}\n"
-        f"HARNESS_DIR={scenario / 'harness'}\n"
+        f"HARNESS_DIR={scenario / 'harness'}\nREPO_ROOT={ROOT}\nSANDBOX_IMAGE={image_tag(ROOT)}\n"
     )
 
 
@@ -88,12 +90,13 @@ def _rpc_ready() -> bool:
 
 
 @contextmanager
-def running(scenario: Path, full: bool = False) -> Iterator[Stack]:
+def running(scenario: Path, full: bool = False, platform: bool = False) -> Iterator[Stack]:
     """The whole stack on a fresh chain. Set SUITE_E2E_KEEP=1 to leave it running afterwards.
 
     `full` runs the real harness, with simulated miners' real changes, instead of scripted evidence.
+    `platform` adds the site and tools Workers and the releaser; it needs `full` and a built shell.
     """
-    command = _command(full)
+    command = _command(full, platform)
 
     def compose(*args: str) -> None:
         subprocess.run([*command, *args], check=True, cwd=HERE)
@@ -115,7 +118,7 @@ def running(scenario: Path, full: bool = False) -> Iterator[Stack]:
         start = Chain(CHAIN_URL, 0).finalized_block()
         subnet = bootstrap(CHAIN_URL, "//Owner", VALIDATORS, MINERS)
         _write_env(scenario, subnet.netuid, start)
-        compose("up", "-d", "indexer")
+        compose("up", "-d", "indexer", *(["platform"] if platform else []))
         wait_for_permits(Chain(CHAIN_URL, subnet.netuid), subnet.validators)
         (scenario / "subnet.json").write_text(json.dumps(subnet.to_json()))
         compose(
@@ -126,6 +129,13 @@ def running(scenario: Path, full: bool = False) -> Iterator[Stack]:
             120,
             "The coordinator",
         )
+        if platform:
+            _wait(
+                lambda: httpx.get("http://127.0.0.1:4174/health", timeout=2).is_success,
+                180,
+                "The platform",
+            )
+            compose("up", "-d", "releaser")
         yield Stack(subnet, scenario, base)
     finally:
         if os.environ.get("SUITE_E2E_KEEP") != "1":

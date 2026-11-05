@@ -1,5 +1,13 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { getDashboard, getScores, revertMerge, setControl } from "./api.ts";
+import {
+	getDashboard,
+	getScores,
+	promoteStaging,
+	revertMerge,
+	rollBack,
+	setControl,
+	setSchedule,
+} from "./api.ts";
 import { ApiError, UNREACHABLE } from "./errors.ts";
 
 const connection = { baseUrl: "http://coordinator.test/", token: "secret" };
@@ -19,6 +27,24 @@ afterEach(() => {
 });
 
 describe("api client", () => {
+	it("posts release controls with their reason", async () => {
+		const fetchMock = respond(200, { promoted: true, release: null });
+		await promoteStaging(connection, "daily");
+		expect(lastCall(fetchMock)[0]).toBe("http://coordinator.test/v1/admin/releases/promote");
+		expect(JSON.parse(String(lastCall(fetchMock)[1].body))).toEqual({ reason: "daily" });
+
+		await rollBack(connection, "production", null, "broken");
+		expect(JSON.parse(String(lastCall(fetchMock)[1].body))).toEqual({
+			environment: "production",
+			release: null,
+			reason: "broken",
+		});
+
+		await setSchedule(connection, { enabled: true, hours_utc: [9] }, "daily");
+		expect(lastCall(fetchMock)[0]).toBe("http://coordinator.test/v1/admin/releases/schedule");
+		expect(lastCall(fetchMock)[1].headers).toMatchObject({ Authorization: "Bearer secret" });
+	});
+
 	it("sends the admin token only to admin endpoints", async () => {
 		const fetchMock = respond(200, { scores: [], weights: {} });
 		await getScores(connection);

@@ -25,8 +25,9 @@ def serving_tree(
 ) -> Path:
     """Main's tree with a candidate's build output and extra test files laid over it.
 
-    Serving built tools needs no Rust, so the vendored crates stay out unless `cargo` asks for them;
-    every container holds its tree in memory.
+    Each tool's tool.yaml comes with its build, because the platform serves a tool's capabilities
+    from it at runtime. Serving built tools needs no Rust, so the vendored crates stay out unless
+    `cargo` asks for them; every container holds its tree in memory.
     """
     tree = copy_tree(base.repo, target, frozenset() if cargo else frozenset({"vendor"}))
     if artifacts is not None:
@@ -34,6 +35,8 @@ def serving_tree(
             destination = tree / built.relative_to(artifacts)
             shutil.rmtree(destination, ignore_errors=True)
             shutil.copytree(built, destination, symlinks=False)
+        for manifest in artifacts.glob("tools/*/tool.yaml"):
+            shutil.copyfile(manifest, tree / manifest.relative_to(artifacts))
     for path, source in files.items():
         (tree / path).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(source, tree / path)

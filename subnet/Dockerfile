@@ -1,4 +1,4 @@
-# Coordinator, indexer and validator image. Build from the subnet/ directory.
+# Coordinator, indexer, validator and releaser image. Build from the subnet/ directory.
 FROM python:3.12-slim
 COPY --from=ghcr.io/astral-sh/uv:0.13.7 /uv /usr/local/bin/uv
 # The harness starts its sandbox containers through the host's Docker socket.
@@ -15,6 +15,7 @@ COPY indexer indexer
 COPY coordinator coordinator
 COPY validator validator
 COPY simulator simulator
+COPY releaser releaser
 RUN uv sync --frozen --no-dev
 ENV PATH=/app/.venv/bin:$PATH \
     PYTHONUNBUFFERED=1 \

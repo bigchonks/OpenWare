@@ -97,7 +97,7 @@ test("a tool cannot reach the network outside its own origin", async ({ page }) 
 
 test("a tool can load files from its own origin", async ({ page }) => {
 	const frame = await attackerFrame(page);
-	const status = await frame.evaluate(async () => (await fetch("/attack.js")).status);
+	const status = await frame.evaluate(async () => (await fetch("attack.js")).status);
 	expect(status).toBe(200);
 });
 

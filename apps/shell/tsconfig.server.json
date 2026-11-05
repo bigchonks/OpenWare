@@ -1,5 +1,0 @@
-{
-	"extends": "../../tsconfig.base.json",
-	"compilerOptions": { "types": ["node"], "lib": ["es2024"] },
-	"include": ["server"]
-}

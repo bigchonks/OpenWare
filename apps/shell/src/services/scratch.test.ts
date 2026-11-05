@@ -1,6 +1,6 @@
 import "fake-indexeddb/auto";
 import { describe, expect, it } from "vitest";
-import { createScratch } from "./scratch.ts";
+import { clearScratch, createScratch, listAllScratch } from "./scratch.ts";
 
 const bytes = (...values: number[]) => new Uint8Array(values);
 
@@ -46,5 +46,18 @@ describe("createScratch", () => {
 		);
 		expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(3);
 		expect((await scratch.usage()).used).toBe(3);
+	});
+
+	it("lists every tool's files and clears one tool", async () => {
+		await createScratch("browse-a").write("x.pdf", bytes(1, 2));
+		await createScratch("browse-b").write("y.pdf", bytes(1));
+		const listed = (await listAllScratch()).filter((file) => file.tool.startsWith("browse-"));
+		expect(listed).toEqual([
+			{ tool: "browse-a", path: "x.pdf", size: 2 },
+			{ tool: "browse-b", path: "y.pdf", size: 1 },
+		]);
+		await clearScratch("browse-a");
+		expect(await createScratch("browse-a").list()).toEqual([]);
+		expect(await createScratch("browse-b").list()).toHaveLength(1);
 	});
 });

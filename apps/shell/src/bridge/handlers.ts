@@ -1,17 +1,17 @@
 import type { Handlers } from "@suite/tool-sdk/protocol";
 import { createServiceHandlers, createServiceState } from "@suite/tool-sdk/testing";
-import type { RegisteredTool } from "../registry.ts";
+import type { ShellTool } from "../releases.ts";
 import { openFiles, saveFile } from "../services/files.ts";
 import { modalState } from "../services/modal.ts";
 import { createScratch } from "../services/scratch.ts";
 import { record } from "../services/telemetry.ts";
 import { toastState } from "../services/toasts.ts";
 
-// Accounts, cloud storage, entitlements and rendering answer from the SDK test double until Phase 5.
+// Accounts, cloud storage, entitlements and rendering answer from the SDK test double until Phases 7 and 8.
 const services = createServiceState({ pickCloudFile: () => null });
 const serviceHandlers = createServiceHandlers(services);
 
-export function createHandlers(tool: RegisteredTool): Handlers {
+export function createHandlers(tool: ShellTool): Handlers {
 	const scratch = createScratch(tool.id);
 	return {
 		"files.open": (options) => openFiles(tool.name, options),

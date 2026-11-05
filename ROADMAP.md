@@ -116,13 +116,13 @@ Exit criteria:
 
 Deliverables:
 
-- [ ] Release manifest: the shell reads which tools exist, and which build of each, at runtime instead of compiling the list in
-- [ ] Release builds: after each merge, the changed tool is built from source in the offline sandbox image and published to content-addressed storage (R2)
-- [ ] Tool origin Worker: one Worker serves every tool origin from storage, with the CSP and headers from `packages/tool-build`
-- [ ] Environments: a staging manifest updated on every merge, a production manifest promoted from staging on an owner-set schedule, and rollback to any earlier manifest
-- [ ] Update handling: open tool sessions keep their version, and the next open loads the new one
-- [ ] Public site in the shell: tool catalog, a page per tool, settings and a file browser
-- [ ] The full stack running locally under Cloudflare's local runtime, with the local chain
+- [x] Release manifest: the shell reads which tools exist, and which build of each, at runtime instead of compiling the list in
+- [x] Release builds: after each merge, the changed tool is built from source in the offline sandbox image and published to content-addressed storage (R2)
+- [x] Tool origin Worker: one Worker serves every tool origin from storage, with the CSP and headers from `packages/tool-build`
+- [x] Environments: a staging manifest updated on every merge, a production manifest promoted from staging on an owner-set schedule, and rollback to any earlier manifest
+- [x] Update handling: open tool sessions keep their version, and the next open loads the new one
+- [x] Public site in the shell: tool catalog, a page per tool, settings and a file browser
+- [x] The full stack running locally under Cloudflare's local runtime, with the local chain
 
 Exit criteria:
 
@@ -232,6 +232,6 @@ Deliverables, in order of user demand:
 
 ## Next steps
 
-Phase 4 is complete. The full loop on the local chain merged 5 real PDF toolkit changes; the merged tool builds and its 30 unit tests and 6 browser test files pass; both validators gave identical scores on all 7 submissions and picked the same winner in all 5 contested rounds.
+Phase 5 is complete. On the local chain, a real PDF toolkit merge reached staging with no manual step: the releaser built it in the sandbox image and published it through the site Worker, and the shell loaded the new build. A scheduled promotion moved it to production, and one rollback restored the previous production release. Release builds of both tools, including a WebAssembly rebuild, are byte-identical to harness builds of the same commit. The Phase 1 security tests pass against the Worker-served tool origins in Chromium, Firefox and WebKit. See [docs/platform.md](docs/platform.md).
 
-Phase 5, the platform, starts with the runtime release manifest, release builds into R2, the tool origin Worker, and staging and production.
+Phase 6, operations, starts with the coordinator and indexer deployment and signed image updates through the watchtower.

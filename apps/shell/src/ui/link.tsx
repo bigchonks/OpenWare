@@ -1,7 +1,12 @@
 import type { JSX } from "solid-js";
 import { router } from "../router.ts";
 
-export function Link(props: { href: string; class?: string; children: JSX.Element }) {
+export function Link(props: {
+	href: string;
+	class?: string;
+	current?: boolean;
+	children: JSX.Element;
+}) {
 	function follow(event: MouseEvent): void {
 		if (
 			event.defaultPrevented ||
@@ -15,7 +20,12 @@ export function Link(props: { href: string; class?: string; children: JSX.Elemen
 		router.navigate(props.href);
 	}
 	return (
-		<a href={props.href} class={props.class} onClick={follow}>
+		<a
+			href={props.href}
+			class={props.class}
+			aria-current={props.current === true ? "page" : undefined}
+			onClick={follow}
+		>
 			{props.children}
 		</a>
 	);

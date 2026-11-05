@@ -337,6 +337,7 @@ table.compact {
 }
 
 .badge--reverted,
+.badge--unreachable,
 .badge--open {
 	color: var(--danger);
 	border-color: var(--danger);
@@ -436,4 +437,16 @@ table.compact {
 	display: inline-flex;
 	align-items: center;
 	gap: 0.25rem;
+}
+
+.release-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+	gap: 1rem;
+}
+
+.field--inline {
+	flex-direction: row;
+	align-items: center;
+	gap: 0.5rem;
 }

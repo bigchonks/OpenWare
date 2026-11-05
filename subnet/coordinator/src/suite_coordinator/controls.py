@@ -13,7 +13,7 @@ from suite_coordinator.service import Coordinator
 KINDS = {"pause": "project_paused", "disable_tool": "tool_disabled", "ban": "coldkey_banned"}
 
 
-def _round(session: Session) -> int:
+def current_round(session: Session) -> int:
     latest = session.scalars(select(Round.number).order_by(Round.number.desc()).limit(1)).first()
     return latest or 0
 
@@ -33,7 +33,7 @@ def set_control(coordinator: Coordinator, action: str, target: str, on: bool, re
             session,
             coordinator.keys,
             "control",
-            _round(session),
+            current_round(session),
             {"action": action if on else f"un{action}", "target": target, "reason": reason},
         )
 
@@ -67,7 +67,7 @@ def revert_merge(coordinator: Coordinator, submission_id: str, reason: str) -> s
             session,
             coordinator.keys,
             "control",
-            _round(session),
+            current_round(session),
             {
                 "action": "revert",
                 "target": submission_id,

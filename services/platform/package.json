@@ -1,0 +1,29 @@
+{
+	"name": "@suite/platform",
+	"version": "0.0.0",
+	"private": true,
+	"type": "module",
+	"license": "AGPL-3.0-only",
+	"scripts": {
+		"typecheck": "tsc",
+		"test": "vitest run",
+		"stack": "node src/local/stack.ts",
+		"publish:local": "node src/local/publish.ts",
+		"serve:local": "node src/local/server.ts"
+	},
+	"dependencies": {
+		"@suite/structure": "catalog:",
+		"@suite/tool-build": "catalog:",
+		"@suite/tool-sdk": "catalog:"
+	},
+	"devDependencies": {
+		"@types/node": "catalog:",
+		"ajv": "catalog:",
+		"typescript": "catalog:",
+		"vitest": "catalog:",
+		"wrangler": "catalog:"
+	},
+	"exports": {
+		"./manifest": "./src/manifest.ts"
+	}
+}

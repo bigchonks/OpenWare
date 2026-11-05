@@ -4,7 +4,7 @@ A small web app for the subnet owner. It reads the coordinator API and shows:
 
 - merges ranked by risk and impact, with risk signals and changed files
 - round results
-- rollout health
+- releases: each environment's current release and history, promotion now, rollback and the promotion schedule
 - miner scores per project and weight shares
 - emergency controls: revert a merge, pause a project, turn off a tool, ban a coldkey
 

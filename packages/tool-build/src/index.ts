@@ -41,6 +41,8 @@ export function toolConfig(toolDir: string): ViteUserConfig {
 	const outDir = join(toolDir, "dist");
 	return {
 		root: toolDir,
+		// Builds are served under /<build-id>/, so every asset URL is relative.
+		base: "./",
 		plugins: [solid(), budgetPlugin(toolId, outDir)],
 		resolve: { alias: crateAliases(toolDir) },
 		build: {

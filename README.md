@@ -6,8 +6,9 @@ A Bittensor subnet where miners build a suite of browser tools and the owner run
 
 | Path | Contents | Changed by |
 |---|---|---|
-| `apps/shell/` | The shell: routing, tool hosting, the bridge, dialogs, toasts | Owner |
-| `apps/dashboard/` | Owner dashboard: merges ranked by risk and impact, round results, emergency controls ([guide](apps/dashboard/README.md)) | Owner |
+| `apps/shell/` | The shell: tool catalog, tool pages, file browser, settings, tool hosting, the bridge, dialogs, toasts | Owner |
+| `apps/dashboard/` | Owner dashboard: merges ranked by risk and impact, round results, releases, emergency controls ([guide](apps/dashboard/README.md)) | Owner |
+| `services/platform/` | Site and tools Workers: release manifests, tool origins, staging and production ([guide](docs/platform.md)) | Owner |
 | `packages/tool-sdk/` | Bridge client, theme tokens and test double for tools ([guide](packages/tool-sdk/README.md)) | Owner |
 | `packages/tool-build/` | Vite configuration, WebAssembly build, bundle budgets, tool response headers | Owner |
 | `packages/structure/` | Manifest validation, structure checker and `suite new` scaffolding | Owner |
@@ -15,9 +16,10 @@ A Bittensor subnet where miners build a suite of browser tools and the owner run
 | `tools/<tool-id>/` | One directory per tool, with a fixed layout ([docs/structure.md](docs/structure.md)) | Miners |
 | `tools/example/` | Template tool that uses every bridge capability. Not a product. | Owner |
 | `product/` | `projects.yaml` (projects, capabilities, packages, budgets), `spec/` (ranked features and criteria), `scoring.yaml` (scoring settings and limits), `rounds.yaml` (round clock, carry-over, upload price), `rubric.md` (quality review rubric), `fixtures/` (shared input files) | Owner |
-| `subnet/` | Incentive infrastructure, Python: the harness ([guide](docs/harness.md)), coordinator, indexer, validator, miner CLI and simulator ([guide](docs/subnet.md)). MIT licence. | Owner |
+| `subnet/` | Incentive infrastructure, Python: the harness ([guide](docs/harness.md)), coordinator, indexer, validator, releaser, miner CLI and simulator ([guide](docs/subnet.md)). MIT licence. | Owner |
 | `schemas/` | JSON Schemas for every owner and harness file format | Owner |
 | `tests/security/` | Sandbox and bridge security tests, with a hostile test tool | Owner |
+| `tests/platform/` | Browser tests for releases and update handling | Owner |
 | `tests/harness/` | Playwright config, accessibility scan and server script the harness runs in its sandbox | Owner |
 | `structure.yaml` | Every allowed file role, naming rule, import rule and size limit | Owner |
 | `vendor/` | Vendored Rust crates, so builds run offline | Owner |
@@ -40,16 +42,15 @@ pnpm build
 
 ## Run locally
 
-Tools run on their own origins, so the shell and the tools are served separately:
+The shell and the tools are served by the platform's Workers under Cloudflare's local runtime, each tool on its own origin:
 
 ```sh
-pnpm --filter @suite/shell preview        # shell at http://app.localhost:4173
-pnpm --filter @suite/shell serve:tools    # each tool at http://<tool-id>.tools.localhost:4174
+pnpm stack    # publishes the working tree's builds, then serves them
 ```
 
-Open http://app.localhost:4173. Browsers resolve `*.localhost` to your own machine.
+Open http://app.localhost:4173 for production or http://staging.app.localhost:4173 for staging. Browsers resolve `*.localhost` to your own machine. See [docs/platform.md](docs/platform.md).
 
-To rebuild a tool on every change, run `pnpm --filter @tools/<tool-id> exec vite build --watch` and reload the page.
+After rebuilding a tool, run `pnpm --filter @suite/platform publish:local --promote` and reload the page.
 
 ## Commands
 
@@ -66,7 +67,8 @@ To rebuild a tool on every change, run `pnpm --filter @tools/<tool-id> exec vite
 | `pnpm structure baseline write` | Records current structure findings in `structure-baseline.yaml` after `structure.yaml` is tightened. |
 | `pnpm structure new tool <tool> "<Name>"` | Scaffolds the owner files of a new tool. The project entry in `product/projects.yaml` is added by hand. |
 | `pnpm structure new feature <tool> <feature>` | Scaffolds files in the right place. `new logic`, `new component` and `new crate` also exist. |
-| `pnpm e2e` | Builds with the security fixtures, then runs browser tests in Chromium, Firefox and WebKit. |
+| `pnpm stack` | Runs the site and tools Workers locally with the working tree's builds published. |
+| `pnpm e2e` | Builds everything, starts the Worker stack with the security fixtures published, then runs browser tests in Chromium, Firefox and WebKit. |
 | `pnpm check` | Lint, types, unit tests, structure, import rules, dependency policy, unused code and the security scan. |
 | `cargo test`, `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check` | Rust tests and lints. |
 | `cargo deny check` | Rust licences, advisories, bans and sources. |

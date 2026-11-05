@@ -9,6 +9,7 @@ members = [
     "suite-harness",
     "suite-indexer",
     "suite-miner",
+    "suite-releaser",
     "suite-shared",
     "suite-simulator",
     "suite-subnet",
@@ -1170,6 +1171,7 @@ dependencies = [
     { name = "suite-chain" },
     { name = "suite-harness" },
     { name = "suite-indexer" },
+    { name = "suite-releaser" },
     { name = "suite-shared" },
     { name = "uvicorn" },
 ]
@@ -1185,6 +1187,7 @@ requires-dist = [
     { name = "suite-chain", editable = "chain" },
     { name = "suite-harness", editable = "harness" },
     { name = "suite-indexer", editable = "indexer" },
+    { name = "suite-releaser", editable = "releaser" },
     { name = "suite-shared", editable = "shared" },
     { name = "uvicorn", specifier = ">=0.54.0" },
 ]
@@ -1245,6 +1248,23 @@ requires-dist = [
 ]
 
 [[package]]
+name = "suite-releaser"
+version = "0.1.0"
+source = { editable = "releaser" }
+dependencies = [
+    { name = "httpx" },
+    { name = "suite-harness" },
+    { name = "suite-shared" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "httpx", specifier = ">=0.28.1" },
+    { name = "suite-harness", editable = "harness" },
+    { name = "suite-shared", editable = "shared" },
+]
+
+[[package]]
 name = "suite-shared"
 version = "0.1.0"
 source = { editable = "shared" }
@@ -1286,6 +1306,7 @@ dependencies = [
     { name = "suite-harness" },
     { name = "suite-indexer" },
     { name = "suite-miner" },
+    { name = "suite-releaser" },
     { name = "suite-shared" },
     { name = "suite-simulator" },
     { name = "suite-validator" },
@@ -1307,6 +1328,7 @@ requires-dist = [
     { name = "suite-harness", editable = "harness" },
     { name = "suite-indexer", editable = "indexer" },
     { name = "suite-miner", editable = "miner" },
+    { name = "suite-releaser", editable = "releaser" },
     { name = "suite-shared", editable = "shared" },
     { name = "suite-simulator", editable = "simulator" },
     { name = "suite-validator", editable = "validator" },
