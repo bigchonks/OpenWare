@@ -1,6 +1,6 @@
 # Browser Software Suite Subnet
 
-A Bittensor subnet where miners build a suite of browser tools and the owner runs the platform that hosts them. [PLAN.md](PLAN.md) is the technical plan. [ROADMAP.md](ROADMAP.md) is the delivery schedule.
+A Bittensor subnet where miners build a suite of browser tools and the owner runs the platform that hosts them. [PLAN.md](PLAN.md) is the technical plan. [ROADMAP.md](ROADMAP.md) is the delivery schedule. [docs/architecture.md](docs/architecture.md) shows how the systems fit together and who runs each one.
 
 ## Layout
 
