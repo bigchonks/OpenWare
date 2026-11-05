@@ -1,0 +1,23 @@
+{
+	"name": "@suite/releases",
+	"version": "0.0.0",
+	"private": true,
+	"type": "module",
+	"license": "AGPL-3.0-only",
+	"scripts": {
+		"typecheck": "tsc",
+		"test": "vitest run",
+		"stack": "node src/local/stack.ts",
+		"publish:local": "node src/local/publish.ts"
+	},
+	"dependencies": {
+		"@suite/platform": "catalog:"
+	},
+	"devDependencies": {
+		"@types/node": "catalog:",
+		"ajv": "catalog:",
+		"typescript": "catalog:",
+		"vitest": "catalog:",
+		"wrangler": "catalog:"
+	}
+}

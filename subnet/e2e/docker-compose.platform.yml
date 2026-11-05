@@ -1,7 +1,8 @@
-# The platform, layered over docker-compose.yml and docker-compose.full.yml: the site and tools
-# Workers under Cloudflare's local runtime, and the releaser, which builds every new commit on main
-# in the sandbox image and publishes changed tools to staging. Ports 4173 and 4174 are published on
-# the host, so http://app.localhost:4173 and http://staging.app.localhost:4173 open in a browser.
+# The platform and its releases, layered over docker-compose.yml and docker-compose.full.yml: the
+# platform's site and tools Workers and the release service under Cloudflare's local runtime, and the
+# releaser, which builds every new commit on main in the sandbox image and publishes changed tools to
+# staging through the release service. Ports 4173, 4174 and 4176 are published on the host, so
+# http://app.localhost:4173 and http://staging.app.localhost:4173 open in a browser.
 
 services:
   platform:
@@ -9,7 +10,7 @@ services:
     image: ${SANDBOX_IMAGE}
     user: "0:0"
     working_dir: ${REPO_ROOT}
-    command: ["node", "services/platform/src/local/stack.ts", "--ip", "0.0.0.0", "--state", "/state"]
+    command: ["node", "services/releases/src/local/stack.ts", "--ip", "0.0.0.0", "--state", "/state"]
     environment:
       HOME: /tmp
       SUITE_RELEASE_TOKEN: e2e-release
@@ -17,7 +18,7 @@ services:
     volumes:
       - ${REPO_ROOT}:${REPO_ROOT}
     tmpfs: [/state]
-    ports: ["127.0.0.1:4173:4173", "127.0.0.1:4174:4174"]
+    ports: ["127.0.0.1:4173:4173", "127.0.0.1:4174:4174", "127.0.0.1:4176:4176"]
 
   releaser:
     image: suite-subnet:e2e
@@ -28,9 +29,8 @@ services:
       - ${HARNESS_DIR}:${HARNESS_DIR}
     environment:
       SUITE_REPO_URL: /scenario/repo/main.git
-      SUITE_RELEASE_API: http://platform:4173
+      SUITE_RELEASE_API: http://platform:4176
       SUITE_RELEASE_TOKEN: e2e-release
-      SUITE_COORDINATOR_URL: http://coordinator:8000
       SUITE_HARNESS_CACHE: ${HARNESS_DIR}/cache
       SUITE_RELEASER_STATE: /state
     tmpfs: [/state]
@@ -38,8 +38,3 @@ services:
       platform:
         condition: service_started
     restart: on-failure
-
-  coordinator:
-    environment:
-      SUITE_RELEASE_API: http://platform:4173
-      SUITE_RELEASE_TOKEN: e2e-release

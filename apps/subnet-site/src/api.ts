@@ -1,0 +1,200 @@
+import { type Connection, request } from "./errors.ts";
+
+export interface Info {
+	version: string;
+	netuid: number;
+	coordinator_hotkey: string;
+	main_commit: string;
+}
+
+export type RoundStatus = "open" | "closed" | "evaluating" | "finalized";
+
+export interface RoundSummary {
+	number: number;
+	status: RoundStatus;
+	opens_at: string;
+	closes_at: string;
+	length_seconds: number;
+	late: boolean;
+	main_commit: string | null;
+	main_commit_after: string | null;
+	validators: number;
+	submissions: Record<string, number>;
+}
+
+export interface CurrentRound {
+	number: number;
+	status: RoundStatus;
+	opens_at: string;
+	closes_at: string;
+	length_seconds: number;
+	upload_price_rao: number;
+}
+
+export interface LedgerRecord {
+	seq: number;
+	kind: "submission" | "merge" | "round" | "control";
+	round: number;
+	body: Record<string, unknown>;
+	prev_hash: string;
+	hash: string;
+	signature: string;
+	signer: string;
+}
+
+export interface RoundDetail {
+	number: number;
+	status: RoundStatus;
+	opens_at: string;
+	closes_at: string;
+	length_seconds: number;
+	late: boolean;
+	main_commit: string | null;
+	main_commit_after: string | null;
+	validators: { hotkey: string; stake: number }[];
+	finalized_at: string | null;
+	ledger: LedgerRecord[];
+}
+
+export interface SpecCriterion {
+	id: string;
+	met: boolean;
+}
+
+export interface SpecFeature {
+	id: string;
+	rank: number;
+	summary: string;
+	criteria: SpecCriterion[];
+}
+
+export interface SpecBug {
+	id: string;
+	feature: string;
+	severity: "critical" | "high" | "medium" | "low";
+	summary: string;
+	fixed: boolean;
+}
+
+export interface SpecProject {
+	emission_share: number;
+	paused: boolean;
+	features: SpecFeature[];
+	bugs: SpecBug[];
+}
+
+export interface Spec {
+	main_commit: string;
+	projects: Record<string, SpecProject>;
+}
+
+export interface MinerScore {
+	hotkey: string;
+	project: string;
+	score: number;
+}
+
+export interface Scores {
+	scores: MinerScore[];
+	weights: Record<string, number>;
+}
+
+export interface Controls {
+	paused_projects: string[];
+	banned_coldkeys: string[];
+}
+
+export interface Signals {
+	size: number;
+	manifest: number;
+	hot_files: number;
+	agent_split: number;
+	disagreement: number;
+	security: number;
+}
+
+export interface Merge {
+	submission_id: string;
+	round: number;
+	project: string;
+	hotkey: string;
+	commit: string | null;
+	status: "merged" | "reverted";
+	score: number;
+	risk: number;
+	impact: number;
+	signals: Signals;
+	files: string[];
+}
+
+export type AuditSeverity = "none" | "low" | "medium" | "high" | "critical";
+
+export interface Audit {
+	submission_id: string;
+	project: string;
+	commit: string;
+	round: number;
+	status: "done" | "error";
+	severity: AuditSeverity;
+	findings: { severity: AuditSeverity; file: string; summary: string }[];
+	message: string;
+	created_at: string;
+}
+
+export interface Dashboard {
+	merges: Merge[];
+	rounds: RoundSummary[];
+	audits: Audit[];
+}
+
+export type ControlAction = "pause" | "ban";
+
+export interface ControlChange {
+	target: string;
+	on: boolean;
+	reason: string;
+}
+
+export const getInfo = (connection: Connection) => request<Info>(connection, "/v1/info");
+
+export const getCurrentRound = (connection: Connection) =>
+	request<CurrentRound>(connection, "/v1/rounds/current");
+
+export const getRounds = (connection: Connection, limit = 50) =>
+	request<RoundSummary[]>(connection, `/v1/rounds?limit=${limit}`);
+
+export const getRound = (connection: Connection, number: number) =>
+	request<RoundDetail>(connection, `/v1/rounds/${number}`);
+
+/** Ledger records after `after` (exclusive), oldest first. */
+export const getLedger = (connection: Connection, after: number, limit: number) =>
+	request<LedgerRecord[]>(connection, `/v1/ledger?after=${after}&limit=${limit}`);
+
+export const getSpec = (connection: Connection) => request<Spec>(connection, "/v1/spec");
+
+export const getScores = (connection: Connection) => request<Scores>(connection, "/v1/scores");
+
+export const getControls = (connection: Connection) =>
+	request<Controls>(connection, "/v1/controls");
+
+export const getDashboard = (connection: Connection) =>
+	request<Dashboard>(connection, "/v1/dashboard", { admin: true });
+
+export function revertMerge(
+	connection: Connection,
+	submissionId: string,
+	reason: string,
+): Promise<{ commit: string }> {
+	return request(connection, "/v1/admin/revert", {
+		admin: true,
+		body: { submission_id: submissionId, reason },
+	});
+}
+
+export function setControl(
+	connection: Connection,
+	action: ControlAction,
+	change: ControlChange,
+): Promise<{ status: string }> {
+	return request(connection, `/v1/admin/controls/${action}`, { admin: true, body: change });
+}

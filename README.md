@@ -7,22 +7,25 @@ A Bittensor subnet where miners build a suite of browser tools and the owner run
 | Path | Contents | Changed by |
 |---|---|---|
 | `apps/shell/` | The shell: tool catalog, tool pages, file browser, settings, tool hosting, the bridge, dialogs, toasts | Owner |
-| `apps/dashboard/` | Owner dashboard: merges ranked by risk and impact, round results, releases, emergency controls ([guide](apps/dashboard/README.md)) | Owner |
-| `services/platform/` | Site and tools Workers: release manifests, tool origins, staging and production ([guide](docs/platform.md)) | Owner |
+| `apps/subnet-site/` | The subnet site: ledger, rounds, spec state, scores, guides, and the owner page with emergency and release controls ([guide](apps/subnet-site/README.md)) | Owner |
+| `services/platform/` | The platform's site and tools Workers: they read releases and serve the shell and every tool origin ([guide](docs/platform.md)) | Owner |
+| `services/releases/` | The release service: the only writer of releases; staging, scheduled promotion, rollback, turned-off tools ([guide](docs/platform.md)) | Owner |
 | `packages/tool-sdk/` | Bridge client, theme tokens and test double for tools ([guide](packages/tool-sdk/README.md)) | Owner |
 | `packages/tool-build/` | Vite configuration, WebAssembly build, bundle budgets, tool response headers | Owner |
 | `packages/structure/` | Manifest validation, structure checker and `suite new` scaffolding | Owner |
 | `packages/e2e/` | Playwright helpers for tool browser tests | Owner |
 | `tools/<tool-id>/` | One directory per tool, with a fixed layout ([docs/structure.md](docs/structure.md)) | Miners |
 | `tools/example/` | Template tool that uses every bridge capability. Not a product. | Owner |
-| `product/` | `projects.yaml` (projects, capabilities, packages, budgets), `spec/` (ranked features and criteria), `scoring.yaml` (scoring settings and limits), `rounds.yaml` (round clock, carry-over, upload price), `rubric.md` (quality review rubric), `fixtures/` (shared input files) | Owner |
-| `subnet/` | Incentive infrastructure, Python: the harness ([guide](docs/harness.md)), coordinator, indexer, validator, releaser, miner CLI and simulator ([guide](docs/subnet.md)). MIT licence. | Owner |
+| `product/` | `projects.yaml` (projects, capabilities, packages, budgets), `spec/` (ranked features and criteria), `scoring.yaml` (scoring settings and limits), `rounds.yaml` (round clock, carry-over, upload price), `rubric.md` (quality review rubric), `audit-rubric.md` (post-merge security audit rubric), `fixtures/` (shared input files) | Owner |
+| `subnet/` | Incentive infrastructure, Python: the harness ([guide](docs/harness.md)), coordinator, indexer, validator, updater, releaser, miner CLI, simulator ([guide](docs/subnet.md)) and the Docker Compose deployments in `subnet/deploy/`. MIT licence. | Owner |
 | `schemas/` | JSON Schemas for every owner and harness file format | Owner |
 | `tests/security/` | Sandbox and bridge security tests, with a hostile test tool | Owner |
 | `tests/platform/` | Browser tests for releases and update handling | Owner |
 | `tests/harness/` | Playwright config, accessibility scan and server script the harness runs in its sandbox | Owner |
 | `structure.yaml` | Every allowed file role, naming rule, import rule and size limit | Owner |
 | `vendor/` | Vendored Rust crates, so builds run offline | Owner |
+| `docs/guides/` | [Miner](docs/guides/miner.md), [validator](docs/guides/validator.md) and [operations](docs/guides/operations.md) guides | Owner |
+| `llms.txt` | The repository explained for coding agents working for miners | Owner |
 | `docs/decisions/` | Decision records | Owner |
 
 ## Requirements
@@ -42,7 +45,7 @@ pnpm build
 
 ## Run locally
 
-The shell and the tools are served by the platform's Workers under Cloudflare's local runtime, each tool on its own origin:
+The shell and the tools are served by the platform's Workers under Cloudflare's local runtime, each tool on its own origin, beside the release service that publishes to them:
 
 ```sh
 pnpm stack    # publishes the working tree's builds, then serves them
@@ -50,7 +53,7 @@ pnpm stack    # publishes the working tree's builds, then serves them
 
 Open http://app.localhost:4173 for production or http://staging.app.localhost:4173 for staging. Browsers resolve `*.localhost` to your own machine. See [docs/platform.md](docs/platform.md).
 
-After rebuilding a tool, run `pnpm --filter @suite/platform publish:local --promote` and reload the page.
+After rebuilding a tool, run `pnpm --filter @suite/releases publish:local --promote` and reload the page. For the subnet site, run `pnpm --filter @suite/subnet-site dev` and open http://localhost:5175.
 
 ## Commands
 
@@ -67,7 +70,7 @@ After rebuilding a tool, run `pnpm --filter @suite/platform publish:local --prom
 | `pnpm structure baseline write` | Records current structure findings in `structure-baseline.yaml` after `structure.yaml` is tightened. |
 | `pnpm structure new tool <tool> "<Name>"` | Scaffolds the owner files of a new tool. The project entry in `product/projects.yaml` is added by hand. |
 | `pnpm structure new feature <tool> <feature>` | Scaffolds files in the right place. `new logic`, `new component` and `new crate` also exist. |
-| `pnpm stack` | Runs the site and tools Workers locally with the working tree's builds published. |
+| `pnpm stack` | Runs the platform's Workers and the release service locally with the working tree's builds published. |
 | `pnpm e2e` | Builds everything, starts the Worker stack with the security fixtures published, then runs browser tests in Chromium, Firefox and WebKit. |
 | `pnpm check` | Lint, types, unit tests, structure, import rules, dependency policy, unused code and the security scan. |
 | `cargo test`, `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check` | Rust tests and lints. |
@@ -78,6 +81,7 @@ After rebuilding a tool, run `pnpm --filter @suite/platform publish:local --prom
 | `cd subnet && uv run pytest -m docker e2e/test_recipes.py -k split` | One simulated miner's change through the full harness, without a chain. A few minutes. See [docs/subnet.md](docs/subnet.md#which-test-to-run) for which test fits a change. |
 | `cd subnet && uv run pytest -m e2e e2e/test_round_loop.py` | The 20-round end-to-end test on a local chain in Docker, with scripted evidence. See [docs/subnet.md](docs/subnet.md). |
 | `cd subnet && uv run pytest -m full e2e/test_full_loop.py -s` | The round loop with the full harness and real PDF toolkit changes from simulated miners, for phase sign-off. About 40 minutes. See [docs/subnet.md](docs/subnet.md#full-mode). |
+| `cd subnet && uv run pytest -m e2e e2e/test_operations.py -s` | The deployments and guides on a local chain: owner stack, a validator, a miner's bug fix and a signed image update. See [docs/subnet.md](docs/subnet.md#operations). |
 | `cd subnet && uv run suite-simulator` | Replays synthetic miners through the scoring code. See [docs/incentives.md](docs/incentives.md). |
 | `cd subnet && uv run miner submit --manifest manifest.yaml` | Seals, uploads and commits a submission. `miner spec` and `miner status` show the spec and your results. |
 

@@ -7,27 +7,25 @@ import pytest
 from suite_harness.claims.agent_job import majority
 from suite_harness.claims.evaluate import Evidence, evaluate_claims
 from suite_harness.scoring import inflated, perf_value, submission_score, submission_value
-from suite_shared.context import EvaluationContext, Issue
+from suite_shared.context import EvaluationContext
 from suite_shared.manifest import BugClaim, FeatureClaim, MaintenanceClaim, Manifest, PerfClaim
 from suite_shared.repo import find_root
 from suite_shared.scoring import load_scoring
-from suite_shared.spec import PerfTarget, Spec, load_spec
+from suite_shared.spec import Bug, PerfTarget, Spec, load_spec
 
 ROOT = find_root(Path(__file__))
 SCORING = load_scoring(ROOT)
 LOADED = load_spec(ROOT, "pdf-toolkit")
 BENCH = "tools/pdf-toolkit/bench/merge.yaml"
-SPEC = Spec(LOADED.project, LOADED.features, (PerfTarget(BENCH, 0.5),))
+BUG = Bug("pdf.split.bug-a", "pdf.split", "high", "Pages go missing", "a", "b", "c")
+SPEC = Spec(LOADED.project, LOADED.features, (PerfTarget(BENCH, 0.5),), (BUG,))
 TEST = "tools/pdf-toolkit/tests/e2e/merge/merge.spec.ts"
 PASS = [{"verdict": "pass", "reason": "", "seconds": 1, "steps": 3}]
 FAIL = [{"verdict": "fail", "reason": "", "seconds": 1, "steps": 3}]
 
 
 def context(met: frozenset[str] = frozenset()) -> EvaluationContext:
-    issue = Issue(
-        id=7, project="pdf-toolkit", feature="pdf.split", severity="high", status="triaged"
-    )
-    return EvaluationContext("s", "c", datetime.now(UTC), met_criteria=met, issues=(issue,))
+    return EvaluationContext("s", "c", datetime.now(UTC), met_criteria=met)
 
 
 def run(claim: object, evidence: Evidence, met: frozenset[str] = frozenset()) -> dict[str, object]:
@@ -70,7 +68,7 @@ def test_met_criteria_are_worth_nothing_and_not_claimed() -> None:
 
 
 def test_bug_value_follows_severity() -> None:
-    report = run(BugClaim(7, (TEST,)), Evidence(tests=proven()))
+    report = run(BugClaim(BUG.id, (TEST,)), Evidence(tests=proven()))
     assert (report["status"], report["value"]) == ("verified", 15)
 
 

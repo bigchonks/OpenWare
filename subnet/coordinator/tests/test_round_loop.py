@@ -138,7 +138,6 @@ def test_emergency_controls(loop: Loop) -> None:
     for action, target in [
         ("pause", "example"),
         ("ban", loop.miner_keys["Bob"].coldkey_ss58),
-        ("disable_tool", "example"),
     ]:
         assert (
             loop.http.post(
@@ -149,9 +148,9 @@ def test_emergency_controls(loop: Loop) -> None:
             == 200
         )
     state = loop.http.get("/v1/controls").json()
-    assert state["paused_projects"] == ["example"] and state["disabled_tools"] == ["example"]
+    assert state["paused_projects"] == ["example"] and "disabled_tools" not in state
     actions = [r.body["action"] for r in ledger(loop) if r.kind == "control"]
-    assert actions == ["revert", "pause", "ban", "disable_tool"]
+    assert actions == ["revert", "pause", "ban"]
     dashboard = loop.http.get("/v1/dashboard", headers=headers).json()
     assert dashboard["merges"][0]["status"] == "reverted"
 
@@ -168,3 +167,34 @@ def test_permit_holders_that_never_report_do_not_stall_rounds(loop: Loop) -> Non
     round_record = next(r for r in ledger(loop) if r.kind == "round" and r.round == number)
     assert grown in {v["hotkey"] for v in round_record.body["validators"]}
     assert "pdf-toolkit" in round_record.body["merged"]
+
+
+def test_a_spec_bug_is_fixed_by_a_merge_and_reopened_by_its_revert(loop: Loop) -> None:
+    bug = "example.convert.bug-empty-input"
+
+    def bug_state() -> bool:
+        bugs = loop.http.get("/v1/spec").json()["projects"]["example"]["bugs"]
+        found: bool = next(b for b in bugs if b["id"] == bug)["fixed"]
+        return found
+
+    assert bug_state() is False
+    loop.submit("Alice", [loop.bundle("Alice", "example", "convert", [], bug=bug)])
+    number = loop.close_round()
+    merge = next(r for r in ledger(loop) if r.kind == "merge" and r.round == number)
+    assert merge.body["bugs"] == [bug]
+    assert bug_state() is True
+
+    again = loop.bundle("Bob", "example", "convert", [], bug=bug)
+    loop.submit("Bob", [again])
+    second = loop.close_round()
+    refused = next(r for r in ledger(loop) if r.kind == "submission" and r.round == second).body
+    assert (refused["status"], refused["code"]) == ("failed", "MINER_CLAIM_INVALID")
+
+    headers = {"authorization": "Bearer secret"}
+    response = loop.http.post(
+        "/v1/admin/revert",
+        json={"submission_id": merge.body["submission_id"], "reason": "test"},
+        headers=headers,
+    )
+    assert response.status_code == 200, response.text
+    assert bug_state() is False

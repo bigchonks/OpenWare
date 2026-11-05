@@ -195,9 +195,10 @@ class Loop:
         seed: str | None = None,
         name: str | None = None,
         base: str | None = None,
+        bug: str | None = None,
     ) -> Bundle:
         patch, manifest = change(
-            project, directory, criteria, seed or miner, base or self.main(), name=name
+            project, directory, criteria, seed or miner, base or self.main(), name=name, bug=bug
         )
         return Bundle(project, manifest, patch)
 

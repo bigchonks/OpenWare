@@ -1,13 +1,14 @@
 # Subnet services
 
-The round loop runs as four programs, all in [`subnet/`](../subnet):
+The subnet runs as these programs, all in [`subnet/`](../subnet). The guides for running them in public are in [docs/guides](guides): [miners](guides/miner.md), [validators](guides/validator.md) and [operations](guides/operations.md).
 
 | Program | Run by | Does |
 |---|---|---|
-| `suite-coordinator` | Owner | Round clock, signed uploads, blob store, screener, spec state, ledger, merge queues, emergency controls, HTTP API |
+| `suite-coordinator` | Owner | Round clock, signed uploads, blob store, screener, spec state, ledger, merge queues, post-merge security audit, mirroring main to the public repository, signed image releases, emergency controls, HTTP API |
 | `suite-indexer` | Owner | Records commitments, reveals, registrations and `AlphaBurned` events from finalized blocks into the coordinator database |
 | `suite-validator` | Each validator | Checks each revealed submission against the chain, runs the harness, posts signed score reports, verifies the ledger, sets weights |
 | `suite-releaser` | Owner | Builds every new commit on main in the sandbox image and publishes changed tools to staging ([platform.md](platform.md)) |
+| `suite-updater` | Each validator; the owner signs | `run` keeps a validator on the newest image the subnet owner signed; `sign` and `publish` make and publish a signed release |
 | `miner` | Each miner | `check`, `spec`, `submit`, `status` |
 
 How submissions are sealed is in [formats.md](formats.md). How they are scored is in [scoring.md](scoring.md), and how scores become weights is in [incentives.md](incentives.md).
@@ -38,13 +39,14 @@ uv run suite-coordinator migrate   # migrations only
 | `SUITE_CHAIN_URL`, `SUITE_NETUID` | Chain endpoint and subnet |
 | `SUITE_REPO` | Bare git repository holding `main`. Merges and reverts are pushed here. |
 | `SUITE_COORDINATOR_DEV_URI` or `SUITE_COORDINATOR_WALLET_NAME`, `_WALLET_HOTKEY`, `_WALLET_PATH` | The hotkey that signs the ledger and receives signed requests |
-| `SUITE_S3_ENDPOINT`, `SUITE_S3_BUCKET`, `SUITE_S3_ACCESS_KEY`, `SUITE_S3_SECRET_KEY`, `SUITE_S3_SECURE` | S3-compatible blob store, such as Cloudflare R2 |
+| `SUITE_S3_ENDPOINT`, `SUITE_S3_BUCKET`, `SUITE_S3_ACCESS_KEY`, `SUITE_S3_SECRET_KEY`, `SUITE_S3_SECURE`, `SUITE_S3_REGION` | S3-compatible blob store, such as Cloudflare R2 (region `auto`) |
+| `SUITE_PUBLIC_REMOTE` | Git URL of the public repository; main is pushed there after each change, fast-forward only |
 | `SUITE_BLOB_DIR` | A directory for blobs instead of S3, for development |
-| `SUITE_ADMIN_TOKEN` | Bearer token for the dashboard and emergency controls |
+| `SUITE_ADMIN_TOKEN` | Bearer token for the subnet site's owner page and emergency controls |
 | `SUITE_MIN_VALIDATOR_STAKE` | Stake a permit holder needs to be expected to report. Default 1000. |
 | `SUITE_ROUNDS` | Round settings to use instead of main's `product/rounds.yaml` |
 | `SUITE_HARNESS_CACHE`, `SUITE_COORDINATOR_WORK` | Harness cache and scratch space |
-| `SUITE_MODEL_URL`, `SUITE_MODEL`, `SUITE_MODEL_API_KEY`, `SUITE_MODEL_SETTINGS`, `SUITE_MODEL_NETWORK` | The pinned model ([harness.md](harness.md#model)). The screener and merge check do not call it, but the harness reads it the same way everywhere. |
+| `SUITE_MODEL_URL`, `SUITE_MODEL`, `SUITE_MODEL_API_KEY`, `SUITE_MODEL_SETTINGS`, `SUITE_MODEL_NETWORK` | The pinned model ([harness.md](harness.md#model)), for the post-merge audit. The screener and merge check do not call it. |
 | `SUITE_BENCHMARKS`, `SUITE_BENCH_INPUTS` | `false` turns benchmarks off; a directory of hidden benchmark inputs ([harness.md](harness.md#commands)) |
 | `SUITE_EVIDENCE_SCRIPT` | Scripted evidence for loop tests ([harness.md](harness.md#modes)). Never set in production. |
 
@@ -63,18 +65,23 @@ Reads are public. Uploads and reports are signed with the sender's hotkey (btaut
 | `POST /v1/uploads?project=&bundle_sha256=&round=` | A sealed blob (signed request) |
 | `GET /v1/credit/{coldkey}` | Burned credit left and the upload price |
 | `GET /v1/blobs/{sha256}` | A stored blob |
-| `GET /v1/spec` | Every project's features and which criteria are met |
+| `GET /v1/spec` | Every project's features and bugs, and which criteria are met and bugs fixed |
 | `GET /v1/ledger?after=&limit=` | Ledger records in order |
+| `GET /v1/ledger/head` | The newest record's sequence number and hash |
 | `GET /v1/submissions?hotkey=&round=` | Submissions and their status |
 | `GET /v1/scores` | Miner scores and weights replayed from the ledger |
-| `GET /v1/controls` | Paused projects, disabled tools, banned coldkeys |
-| `GET /v1/dashboard` | Admin: merges ranked by risk and impact, round results, release state |
-| `POST /v1/admin/releases/promote`, `/rollback`, `/schedule` | Admin: release controls, forwarded to the platform and recorded in the ledger ([docs/platform.md](platform.md)) |
-| `POST /v1/admin/revert` | Admin: revert a merged submission and reopen what it closed |
-| `POST /v1/admin/controls/{pause,disable_tool,ban}` | Admin: `{target, on, reason}` |
-| `POST /v1/admin/issues` | Admin: add a triaged bug that fixes can claim |
+| `GET /v1/controls` | Paused projects and banned coldkeys |
+| `GET /v1/image`, `GET /v1/images` | The newest owner-signed image release, which validators' updaters run; every release |
+| `GET /v1/dashboard` | Admin: merges ranked by risk and impact, the post-merge audits, round results |
+| `POST /v1/admin/revert` | Admin: revert a merged submission and reopen the criteria and bugs it closed |
+| `POST /v1/admin/controls/{pause,ban}` | Admin: `{target, on, reason}` |
+| `POST /v1/admin/image` | Admin: publish a signed image release. Refused unless the subnet owner hotkey signed it and it is newer than the last one |
 
-The owner dashboard in [`apps/dashboard`](../apps/dashboard) uses these endpoints.
+The [subnet site](../apps/subnet-site) uses these endpoints. Releases of the tools are managed by the release service, not the coordinator ([platform.md](platform.md)).
+
+### Post-merge security audit
+
+After each merge, a thread in the coordinator sends the merged diff to the pinned model 3 times with [`product/audit-rubric.md`](../product/audit-rubric.md). The audit's severity is the median of each run's highest finding; its findings are those of a run at that severity. Audits never block a merge, and findings never become tasks: they appear on the owner page, and each finding's severity raises the merge's risk. The owner decides whether to list a bug, revert or turn off the tool. Code: [`audit.py`](../subnet/coordinator/src/suite_coordinator/audit.py).
 
 ## Indexer
 
@@ -82,7 +89,7 @@ The owner dashboard in [`apps/dashboard`](../apps/dashboard) uses these endpoint
 uv run suite-indexer   # reads SUITE_DATABASE_URL, SUITE_CHAIN_URL, SUITE_NETUID, SUITE_INDEXER_START_BLOCK
 ```
 
-It follows finalized blocks and needs the state of each block it reads, so it must run close to the head. A node prunes old state, so after downtime longer than the node's pruning window, point it at an archive node.
+It follows finalized blocks and needs the state of each block it reads, so it must run close to the head. On an empty database it starts at `SUITE_INDEXER_START_BLOCK` (`-1`, the default, is the current block) and first records the neurons that hold a UID at the block before, so miners and validators registered earlier are known without replaying the chain. A node prunes old state, so a start block more than a few minutes old, or downtime longer than the node's pruning window, needs an archive node.
 
 ## Validator
 
@@ -116,7 +123,18 @@ uv run suite-releaser   # SUITE_REPO_URL, SUITE_RELEASE_API, SUITE_RELEASE_TOKEN
                         # SUITE_COORDINATOR_URL, SUITE_RELEASER_STATE
 ```
 
-The releaser keeps a mirror of the repository in `SUITE_RELEASER_STATE` and polls main every `SUITE_RELEASER_INTERVAL` seconds (default 15). For each new commit, it builds main as the harness builds its base, uploads the tool builds that changed to the site Worker's admin API at `SUITE_RELEASE_API`, and publishes the staging release. With `SUITE_COORDINATOR_URL` set, it also copies the coordinator's turned-off tools to the platform. It runs in the same image as the coordinator and needs the same Docker access. `--once` releases main once and exits. See [platform.md](platform.md).
+The releaser keeps a mirror of the repository in `SUITE_RELEASER_STATE` and polls main every `SUITE_RELEASER_INTERVAL` seconds (default 15). For each new commit, it builds main as the harness builds its base, uploads the tool builds that changed to the release service at `SUITE_RELEASE_API`, and publishes the staging release. It runs in the same image as the coordinator and needs the same Docker access. `--once` releases main once and exits. See [platform.md](platform.md).
+
+## Updater
+
+```sh
+uv run suite-updater run                   # validators: SUITE_COORDINATOR_URL, SUITE_CHAIN_URL, SUITE_NETUID,
+                                           # SUITE_UPDATER_COMPOSE_DIR, SUITE_UPDATER_STATE
+uv run suite-updater sign <image@digest>   # owner: SUITE_OWNER_WALLET_* or SUITE_OWNER_DEV_URI
+uv run suite-updater publish release.json  # owner: SUITE_COORDINATOR_URL, SUITE_ADMIN_TOKEN
+```
+
+An image release is `{image, weights_version, created_at}`, signed by the subnet owner hotkey over the SHA-256 of its canonical JSON ([`images.py`](../subnet/shared/src/suite_shared/images.py)). The image must be pinned by digest. `run` reads the owner hotkey from the chain, checks the newest release at `GET /v1/image`, refuses one older than the release it applied, pulls the image and recreates the `validator` service of the Compose project in `SUITE_UPDATER_COMPOSE_DIR` with `SUITE_IMAGE` set to it. It restores the applied image if the service runs anything else. See the [validator guide](guides/validator.md#updates).
 
 ## Miner
 
@@ -139,8 +157,9 @@ Run the cheapest test that exercises a change. The full loop is for phase sign-o
 | Harness stages, sandbox, recipes or the stub model script | `uv run pytest -m docker e2e/test_recipes.py -k <recipe>` | A few minutes per recipe |
 | Chain, commitments, services wiring | `SUITE_E2E_ROUNDS=5 uv run pytest -m e2e e2e/test_round_loop.py` | About 5 minutes |
 | Services running the real harness together | `SUITE_FULL_STEPS=1 uv run pytest -m full e2e/test_full_loop.py -s` | About 15 minutes |
-| Releaser, platform Workers or release controls | `uv run pytest releaser/tests coordinator/tests/test_releases.py`, then `uv run pytest -m full e2e/test_platform.py -s` | Seconds, then about 20 minutes |
-| Phase sign-off | The scripted loop, the full loop at its defaults, and the platform test | About 15, 40 and 20 minutes |
+| Releaser, platform Workers or the release service | `uv run pytest releaser/tests` and `pnpm --filter @suite/releases test`, then `uv run pytest -m full e2e/test_platform.py -s` | Seconds, then about 20 minutes |
+| Deployment files, guides, the updater or image releases | `uv run pytest updater/tests chain/tests && uv run pytest -m loop coordinator/tests/test_publishing.py`, then `uv run pytest -m e2e e2e/test_operations.py -s` | Seconds, then about 20 minutes |
+| Phase sign-off | The scripted loop, the full loop at its defaults, the platform test and the operations test | About 15, 40, 20 and 20 minutes |
 
 ## Local chain and end-to-end test
 
@@ -169,5 +188,14 @@ Three simulated miners submit real PDF toolkit changes through `submit`. Each ch
 The test checks the Phase 4 exit criteria: real changes merge, the merged tool builds and passes its unit and browser tests, validator scores agree within 10% of the median, and validators pick the same winner. It writes the measurements to `summary.json` in the test's scenario directory. By default it runs the first two steps, which cover every event above, in about 40 minutes; `SUITE_FULL_STEPS=1` runs one step, and `SUITE_FULL_STEPS=4` adds rounds that only merge more features. It runs on this machine only, never on CI runners.
 
 [`e2e/test_platform.py`](../subnet/e2e/test_platform.py) adds [`e2e/docker-compose.platform.yml`](../subnet/e2e/docker-compose.platform.yml): the site and tools Workers under Cloudflare's local runtime, on host ports 4173 and 4174, and the releaser. One simulated miner's change merges; the test checks the Phase 5 exit criteria: the merge reaches staging with no manual step and the updated tool loads in the shell, a scheduled promotion moves it to production, and a rollback restores the previous production in one step. It needs Node, the repository's `node_modules` and Playwright's Chromium on this machine.
+
+### Operations
+
+```sh
+cd subnet
+uv run pytest -m e2e e2e/test_operations.py -s
+```
+
+The Phase 6 exit criteria, following the guides as written. [`e2e/docker-compose.operations.yml`](../subnet/e2e/docker-compose.operations.yml) starts the local chain, an S3-compatible store (RustFS, standing in for R2) and a container registry. The owner then builds and pushes the image and starts [`subnet/deploy/owner`](../subnet/deploy/owner); a validator sets up [`subnet/deploy/validator`](../subnet/deploy/validator); a miner clones the public repository and fixes a bug listed in the spec. The command blocks the guides mark with `<!-- test: name -->` run unchanged, and the test fills each `.env` with a value for every key its `.env.example` lists. It checks that the bug fix merges and closes the bug, that the validator reports and sets weights, and that a second owner-signed image rolls out through the updater and the updated validator keeps setting weights. The harness runs with scripted evidence and a scripted model, and every guide block has a time limit, so a stuck step fails with its output. It builds the image twice and runs on this machine only.
 
 [`e2e/test_recipes.py`](../subnet/e2e/test_recipes.py) runs each recipe through the full harness without the chain or services, and checks that every claimed criterion is verified, or that the recipe built to fail fails with its intended code.

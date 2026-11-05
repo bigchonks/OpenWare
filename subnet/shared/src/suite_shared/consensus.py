@@ -25,7 +25,7 @@ class Consensus:
     similarity: float = 0.0
     code: str | None = None
     criteria: list[str] = field(default_factory=list)
-    issues: list[int] = field(default_factory=list)
+    bugs: list[str] = field(default_factory=list)
     fingerprints: list[int] = field(default_factory=list)
     report_hashes: list[dict[str, Any]] = field(default_factory=list)
 
@@ -37,7 +37,7 @@ class Consensus:
             "similarity": round(self.similarity, 4),
             "code": self.code,
             "criteria": self.criteria,
-            "issues": self.issues,
+            "bugs": self.bugs,
             "report_hashes": self.report_hashes,
         }
 
@@ -46,14 +46,15 @@ def _majority(stakes: dict[Any, float], total: float) -> list[Any]:
     return sorted(k for k, s in stakes.items() if s * 2 > total)
 
 
-def _verified(report: dict[str, Any]) -> tuple[set[str], set[int]]:
-    criteria, issues = set(), set()
+def _verified(report: dict[str, Any]) -> tuple[set[str], set[str]]:
+    criteria: set[str] = set()
+    bugs: set[str] = set()
     for claim in report.get("claims", []):
         if claim.get("type") == "feature":
             criteria |= {c["id"] for c in claim.get("criteria", []) if c.get("verified")}
         elif claim.get("type") == "bug" and claim.get("status") == "verified":
-            issues.add(int(claim["details"]["issue"]))
-    return criteria, issues
+            bugs.add(str(claim["details"]["bug"]))
+    return criteria, bugs
 
 
 def combine(reports: list[SignedReport]) -> Consensus:
@@ -73,16 +74,16 @@ def combine(reports: list[SignedReport]) -> Consensus:
     )
     codes: dict[str, float] = defaultdict(float)
     criteria: dict[str, float] = defaultdict(float)
-    issues: dict[int, float] = defaultdict(float)
+    bugs: dict[str, float] = defaultdict(float)
     prints: dict[tuple[int, ...], float] = defaultdict(float)
     for w, r in pairs:
         if r.report["status"] == "failed" and r.report.get("error"):
             codes[r.report["error"]["code"]] += w
-        found_criteria, found_issues = _verified(r.report)
+        found_criteria, found_bugs = _verified(r.report)
         for c in found_criteria:
             criteria[c] += w
-        for i in found_issues:
-            issues[i] += w
+        for b in found_bugs:
+            bugs[b] += w
         prints[tuple(r.report.get("fingerprints", []))] += w
     if status == "failed":
         return Consensus(
@@ -98,7 +99,7 @@ def combine(reports: list[SignedReport]) -> Consensus:
         submission_score=score,
         similarity=similarity,
         criteria=_majority(criteria, total),
-        issues=_majority(issues, total),
+        bugs=_majority(bugs, total),
         fingerprints=list(best_prints),
         report_hashes=hashes,
     )

@@ -7,15 +7,6 @@ from suite_shared.schemas import load_validated
 
 
 @dataclass(frozen=True, slots=True)
-class Issue:
-    id: int
-    project: str
-    feature: str
-    severity: str
-    status: str
-
-
-@dataclass(frozen=True, slots=True)
 class Comparison:
     id: str
     coldkey: str
@@ -31,11 +22,8 @@ class EvaluationContext:
     coldkey: str
     committed_at: datetime
     met_criteria: frozenset[str] = frozenset()
-    issues: tuple[Issue, ...] = ()
+    fixed_bugs: frozenset[str] = frozenset()
     comparisons: tuple[Comparison, ...] = field(default_factory=tuple)
-
-    def issue(self, issue_id: int) -> Issue | None:
-        return next((i for i in self.issues if i.id == issue_id), None)
 
 
 def parse_context(data: Any) -> EvaluationContext:
@@ -45,7 +33,7 @@ def parse_context(data: Any) -> EvaluationContext:
         coldkey=submission["coldkey"],
         committed_at=datetime.fromisoformat(submission["committed_at"]),
         met_criteria=frozenset(data.get("met_criteria", [])),
-        issues=tuple(Issue(**item) for item in data.get("issues", [])),
+        fixed_bugs=frozenset(data.get("fixed_bugs", [])),
         comparisons=tuple(
             Comparison(
                 id=item["id"],

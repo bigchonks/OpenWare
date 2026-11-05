@@ -1,0 +1,15 @@
+// The release service: the only writer of the releases bucket. It stores tool builds, publishes
+// staging, promotes staging to production on the owner's schedule (hourly cron), rolls back, and
+// turns tools off. Values here are for the local stack; the hosted service sets the ADMIN_TOKEN
+// secret and lists the subnet site's origin in ALLOWED_ORIGINS.
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "suite-releases",
+	"main": "src/worker.ts",
+	"compatibility_date": "2026-11-01",
+	"r2_buckets": [{ "binding": "RELEASES", "bucket_name": "suite-releases" }],
+	"triggers": { "crons": ["0 * * * *"] },
+	"vars": {
+		"ALLOWED_ORIGINS": ["http://localhost:5175", "http://127.0.0.1:4177"]
+	}
+}

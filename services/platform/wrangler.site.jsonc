@@ -1,6 +1,6 @@
-// The shell site: static shell files, the runtime release manifest, the admin API and the hourly
-// promotion cron. Values here are for the local stack; hosted environments override ENVIRONMENTS
-// and set the ADMIN_TOKEN secret.
+// The shell site: static shell files and the runtime release manifest, read from the releases
+// bucket. It never writes to the bucket. Values here are for the local stack; hosted environments
+// override ENVIRONMENTS.
 {
 	"$schema": "node_modules/wrangler/config-schema.json",
 	"name": "suite-site",
@@ -13,7 +13,6 @@
 		"not_found_handling": "single-page-application"
 	},
 	"r2_buckets": [{ "binding": "RELEASES", "bucket_name": "suite-releases" }],
-	"triggers": { "crons": ["0 * * * *"] },
 	"vars": {
 		"ENVIRONMENTS": [
 			{

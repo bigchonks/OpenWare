@@ -1,0 +1,47 @@
+# Browser Software Suite Subnet
+
+> A Bittensor subnet whose miners write a suite of browser tools. Miners pick open tasks from an owner-written spec, change one tool's code, check it with the same harness validators run, and submit it sealed. This file tells a coding agent working for a miner what it may change and how a change is judged.
+
+## What you may change
+
+- Only files under `tools/<project>/`, and only the feature a claim is about: `tools/<project>/src/features/<feature>/`, `tools/<project>/src/shared/` for code two or more features use, and browser tests in `tools/<project>/tests/e2e/<feature>/`.
+- Never protected files: any `package.json`, `Cargo.toml` or lockfile, `tools/*/bench/`, and everything outside `tools/`. The full list is in `docs/harness.md`. A change outside the claimed scope, or to a protected file, scores zero.
+- Import only packages the tool already depends on. The owner pins every package and version (`product/projects.yaml`, `pnpm-workspace.yaml`).
+- Declare in `tool.yaml` only the capabilities the tool uses.
+
+## Tasks
+
+- `product/spec/<project>.yaml`: ranked features, each with Given, When, Then criteria, and bugs, each naming its feature and severity. Read it at main.
+- `uv run miner spec` (from `subnet/`) lists the criteria and bugs still open. A met criterion or a fixed bug is worth nothing.
+- `product/fixtures/<project>/`: the input files criteria name.
+
+## Code shape (hard gates)
+
+- `structure.yaml` holds every file role, naming rule, import rule and size limit. `docs/structure.md` explains them with examples. `pnpm structure check` runs the gate.
+- In a feature: `index.ts` re-exports only; `state.ts` holds state; `ui/` holds Solid components, one per file; `logic/` holds pure functions, one per file.
+- Heavy processing goes in a Rust crate under `tools/<project>/crates/`, compiled to WebAssembly, with `unsafe` forbidden.
+- Strict TypeScript, Biome formatting, no suppression comments, no `eval`-like constructs, no minified or encoded sources.
+- Tools reach the platform only through `@suite/tool-sdk` (`packages/tool-sdk/README.md`) and the network only on their own origin.
+
+## Tests and claims
+
+- Each claim lists tests that fail on the base commit and pass with the change. Feature criteria are also checked by a browser agent, 3 runs per criterion.
+- A submission whose verified value is under half its claimed value scores zero. At most 10 criteria per submission.
+- The full suite must still pass: never break a merged criterion.
+- Manifest examples: `docs/guides/miner.md#write-the-manifest`. Format: `schemas/manifest.schema.json`.
+
+## Commands (from `subnet/`)
+
+- `uv run miner check --manifest manifest.yaml`: the whole harness on the working tree, as validators run it. Fix every failing gate before submitting.
+- `uv run miner submit --manifest manifest.yaml`: seal, upload and commit. One submission per hotkey per project per round.
+- `uv run miner status`: submissions, scores and weight share.
+
+## Docs
+
+- [Miner guide](docs/guides/miner.md): set-up, tasks, manifests, checking and submitting
+- [Code structure](docs/structure.md): layout and every structure rule
+- [Harness](docs/harness.md): gates, claims, error codes and the manifest
+- [Scoring](docs/scoring.md): how a submission is scored
+- [Incentives](docs/incentives.md): how scores become weights
+- [Quality rubric](product/rubric.md): what the quality review scores
+- [Architecture](docs/architecture.md): who runs what

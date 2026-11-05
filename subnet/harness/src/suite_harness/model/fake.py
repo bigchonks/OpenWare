@@ -45,9 +45,13 @@ class FakeModel:
     def reply(self, request: dict[str, Any]) -> dict[str, Any]:
         messages = request.get("messages", [])
         if not request.get("tools"):
-            return _reply(
-                {"role": "assistant", "content": json.dumps(self.script.get("review", {}))}
+            audit = any(str(m.get("content", "")).startswith("SECURITY AUDIT") for m in messages)
+            content = (
+                self.script.get("audit", {"findings": []})
+                if audit
+                else self.script.get("review", {})
             )
+            return _reply({"role": "assistant", "content": json.dumps(content)})
         prompt = " ".join(str(m.get("content")) for m in messages if m.get("role") == "user")
         found = CRITERION.search(prompt)
         plan = self.script.get("criteria", {}).get(found.group(1) if found else "", {})

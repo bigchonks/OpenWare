@@ -165,6 +165,14 @@ class Validator:
                 report["status"],
                 report["submission_score"],
             )
+            if report.get("error"):
+                log.warning(
+                    "round %s: %s %s: %s",
+                    number,
+                    task.submission_id,
+                    report["error"]["code"],
+                    report["error"]["message"],
+                )
 
     def _verified_bundle(self, task: Task, blob: bytes) -> Bundle:
         """Checks a submission against the chain once. A carry-over must match what was verified."""

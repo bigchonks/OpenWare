@@ -34,3 +34,7 @@ Each record states the context, the decision and its consequences. The table in 
 | [D28](0028-hosting-and-releases.md) | Hosting and releases |
 | [D29](0029-harness-in-containers.md) | The harness inside service containers |
 | [D30](0030-release-uploads.md) | Release uploads |
+| [D31](0031-platform-and-development.md) | Platform and development side |
+| [D32](0032-bugs-in-the-spec.md) | Bugs in the spec |
+| [D33](0033-signed-image-updates.md) | Signed image updates |
+| [D34](0034-audit-reports-to-the-owner.md) | Audit findings go to the owner |

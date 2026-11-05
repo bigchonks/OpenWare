@@ -6,12 +6,35 @@
 	"additionalProperties": false,
 	"required": ["project", "features"],
 	"properties": {
-		"project": { "$ref": "#/$defs/slug" },
-		"features": { "type": "array", "items": { "$ref": "#/$defs/feature" } },
-		"perf_targets": { "type": "array", "items": { "$ref": "#/$defs/perfTarget" } }
+		"project": {
+			"$ref": "#/$defs/slug"
+		},
+		"features": {
+			"type": "array",
+			"items": {
+				"$ref": "#/$defs/feature"
+			}
+		},
+		"perf_targets": {
+			"type": "array",
+			"items": {
+				"$ref": "#/$defs/perfTarget"
+			}
+		},
+		"bugs": {
+			"description": "Bugs the owner lists for miners to fix, each a task like a criterion.",
+			"type": "array",
+			"items": {
+				"$ref": "#/$defs/bug"
+			}
+		}
 	},
 	"$defs": {
-		"slug": { "type": "string", "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$", "maxLength": 40 },
+		"slug": {
+			"type": "string",
+			"pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$",
+			"maxLength": 40
+		},
 		"dottedId": {
 			"type": "string",
 			"pattern": "^[a-z][a-z0-9-]*(\\.[a-z][a-z0-9-]*)+$",
@@ -22,7 +45,9 @@
 			"additionalProperties": false,
 			"required": ["id", "rank", "directory", "summary", "criteria"],
 			"properties": {
-				"id": { "$ref": "#/$defs/dottedId" },
+				"id": {
+					"$ref": "#/$defs/dottedId"
+				},
 				"rank": {
 					"description": "Rank within the project, 1 is the most important.",
 					"type": "integer",
@@ -32,7 +57,11 @@
 					"description": "Feature directory under tools/<project>/src/features/. Feature claims may change only this feature.",
 					"$ref": "#/$defs/slug"
 				},
-				"summary": { "type": "string", "minLength": 1, "maxLength": 200 },
+				"summary": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 200
+				},
 				"weight": {
 					"description": "Overrides feature_base / sqrt(rank).",
 					"type": "number",
@@ -43,7 +72,13 @@
 					"type": "string",
 					"minLength": 1
 				},
-				"criteria": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/criterion" } }
+				"criteria": {
+					"type": "array",
+					"minItems": 1,
+					"items": {
+						"$ref": "#/$defs/criterion"
+					}
+				}
 			}
 		},
 		"criterion": {
@@ -51,10 +86,24 @@
 			"additionalProperties": false,
 			"required": ["id", "given", "when", "then"],
 			"properties": {
-				"id": { "$ref": "#/$defs/dottedId" },
-				"given": { "type": "string", "minLength": 1, "maxLength": 300 },
-				"when": { "type": "string", "minLength": 1, "maxLength": 300 },
-				"then": { "type": "string", "minLength": 1, "maxLength": 300 }
+				"id": {
+					"$ref": "#/$defs/dottedId"
+				},
+				"given": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 300
+				},
+				"when": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 300
+				},
+				"then": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 300
+				}
 			}
 		},
 		"perfTarget": {
@@ -66,7 +115,50 @@
 					"type": "string",
 					"pattern": "^tools/[a-z][a-z0-9-]*/bench/[a-z0-9-]+\\.yaml$"
 				},
-				"usage_weight": { "type": "number", "exclusiveMinimum": 0, "maximum": 1 }
+				"usage_weight": {
+					"type": "number",
+					"exclusiveMinimum": 0,
+					"maximum": 1
+				}
+			}
+		},
+		"bug": {
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["id", "feature", "severity", "summary", "given", "when", "then"],
+			"properties": {
+				"id": {
+					"$ref": "#/$defs/dottedId"
+				},
+				"feature": {
+					"description": "The feature the bug is in. A fix may change only this feature.",
+					"$ref": "#/$defs/dottedId"
+				},
+				"severity": {
+					"description": "Sets the fix's value through bug_severity in product/scoring.yaml.",
+					"enum": ["critical", "high", "medium", "low"]
+				},
+				"summary": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"given": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 300
+				},
+				"when": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 300
+				},
+				"then": {
+					"description": "The correct behaviour, which the fix restores.",
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 300
+				}
 			}
 		}
 	}

@@ -8,7 +8,7 @@
 		"build": {
 			"dependsOn": ["^build", "build:wasm"],
 			"outputs": ["dist/**"],
-			"env": ["VITE_COORDINATOR_URL"]
+			"env": ["VITE_COORDINATOR_URL", "VITE_RELEASE_URL", "VITE_REPOSITORY_URL"]
 		},
 		"typecheck": {
 			"dependsOn": ["^build", "build:wasm"]

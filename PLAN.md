@@ -57,10 +57,10 @@ product/projects.yaml  projects, their paths, capabilities, packages and budgets
 product/scoring.yaml   owner-tunable scoring settings: value rates, miner score, similarity
 product/rounds.yaml    round length, carry-over, upload price and evaluation deadlines
 apps/shell/            owner-maintained: routing, auth UI, file browser, billing UI
-apps/dashboard/        owner dashboard: merges ranked by risk and impact, round results, emergency controls
+apps/subnet-site/      the subnet site: ledger, rounds, spec state, scores, guides, and the owner page
 packages/tool-sdk/     owner-built: bridge client, theme tokens and test double
 packages/structure/    owner-built: structure checker and scaffolding commands
-services/              accounts, storage, billing, render workers (owner-maintained)
+services/              platform Workers, accounts, storage, billing, render workers; the release service (owner-maintained)
 tools/<tool-id>/       one directory per tool, with a fixed layout (section 11); the only paths miners change
 subnet/                incentive infrastructure, Python 3.12, uv workspace
   coordinator/         FastAPI service: round clock, upload, spec state, ledger, per-project merge queues (Postgres, S3)
@@ -71,8 +71,12 @@ subnet/                incentive infrastructure, Python 3.12, uv workspace
   shared/              spec, manifest, sealing and ledger formats, consensus and miner score code
   chain/               chain calls, signing keys, btauth requests, local chain setup
   simulator/           synthetic miners replayed through the real scoring code
-  e2e/                 docker-compose stack, the 20-round scripted end-to-end test and the full-harness loop test
-docs/                  miner guide, validator guide, incentive mechanism, spec format, decisions
+  releaser/            builds each merge and publishes changed tools to staging through the release service
+  updater/             signs image releases (owner) and keeps validators on the newest signed image
+  deploy/              Docker Compose deployments for the owner's services and for validators
+  e2e/                 docker-compose stacks and the end-to-end tests on a local chain
+docs/                  guides for miners, validators and operations, incentive mechanism, spec format, decisions
+llms.txt               the repository explained for coding agents working for miners
 pnpm-workspace.yaml    owner-pinned catalog of every npm package and version
 Cargo.toml             owner-pinned workspace dependencies for every Rust crate
 vendor/                vendored Rust crates, so builds run offline
@@ -193,7 +197,7 @@ A criterion is open until a merged contribution meets it. Until then, every vali
 
 ### Bugs
 
-- Anyone can file a bug in the issue tracker. A pinned LLM triage step sets the severity against a published rubric. The owner can override it from the dashboard but does not have to.
+- The owner lists bugs in `product/spec/<project>.yaml`, next to features: each names its feature and severity, with Given, When and Then for the correct behaviour ([D32](docs/decisions/0032-bugs-in-the-spec.md)). A bug is open until a merged submission fixes it.
 - A fix must include a regression test that fails on the base commit and passes with the fix.
 - Nobody is penalised for causing a bug. Bugs are expected in a code base that changes this fast, and fixing them is paid work.
 
@@ -230,8 +234,8 @@ claims:
     criteria: [pdf.merge.reorder, pdf.merge.bookmarks]
     tests: [tools/pdf-toolkit/tests/merge-reorder.spec.ts]
   - type: bug
-    issue: 412
-    tests: [tools/pdf-toolkit/tests/issue-412.spec.ts]
+    bug: pdf.merge.bug-lost-bookmarks
+    tests: [tools/pdf-toolkit/tests/lost-bookmarks.spec.ts]
   - type: perf
     benchmark: tools/pdf-toolkit/bench/merge.yaml
     claimed_speedup: 1.4
@@ -267,7 +271,7 @@ reveal ─► screener (owner) ─► validators (every permit holder) ─► sc
 | Claim | Verified when |
 |---|---|
 | Feature criterion | The miner's linked tests fail on the base and pass on the candidate, **and** the browser agent confirms the criterion on the candidate in at least 2 of 3 runs, **and** the criterion was still open |
-| Bug | The issue is open and triaged, and the regression test fails on the base and passes on the candidate |
+| Bug | The bug is listed in the spec and not yet fixed, and the regression test fails on the base and passes on the candidate |
 | Performance | The benchmark protocol in [section 7](#7-scoring) shows a significant speedup |
 | Maintenance | jscpd reports the duplication removed, and the full suite passes |
 
@@ -279,7 +283,7 @@ reveal ─► screener (owner) ─► validators (every permit holder) ─► sc
 
 **Validator hardware (initial):** 16 vCPU, 64 GB RAM, 1 TB NVMe, no GPU, plus an API budget for the pinned agent model. A GPU requirement arrives when media projects open to miners in Phase 11 and is announced to validators before it applies.
 
-**Auto-update:** validators run a watchtower that pulls only image digests signed by the owner (the lium-io pattern). Bumping `weights_version` forces the update.
+**Auto-update:** each validator runs an updater beside the validator. It installs only image digests signed by the subnet owner hotkey recorded on the chain, never older than the one it runs ([D33](docs/decisions/0033-signed-image-updates.md)). Bumping `weights_version` forces the update.
 
 ## 7. Scoring
 
@@ -366,9 +370,9 @@ The constants in this section are starting values, to be tuned during the privat
 
 ### Owner oversight (never blocking)
 
-- **Dashboard:** every merge, ranked by risk and impact. Risk signals include new dependencies, capability changes, diff size, changes to frequently used code, LLM security flags and unusual browser agent traces. Impact is the merged score and the project's emission share. The dashboard also shows per-project scores, round results, each environment's release with promotion and rollback controls, and spend on the validator model.
-- **Continuous audit:** a pinned LLM security review runs over every merged diff after the merge. Findings are filed as security bugs automatically, so miners are paid to fix them.
-- **Emergency controls:** revert a merge, turn off a tool or feature flag, pause a project's merges, or ban a coldkey. Each action is published to the ledger with its reason.
+- **Owner page on the subnet site:** every merge, ranked by risk and impact. Risk signals include new dependencies, capability changes, diff size, changes to frequently used code, LLM security flags and unusual browser agent traces. Impact is the merged score and the project's emission share. The page also shows per-project scores, round results, each environment's release with promotion and rollback controls, and spend on the validator model.
+- **Continuous audit:** a pinned LLM security review runs over every merged diff after the merge. Findings go to the owner page and raise the merge's risk; the owner decides whether to list a security bug, revert or turn off the tool ([D34](docs/decisions/0034-audit-reports-to-the-owner.md)).
+- **Emergency controls:** revert a merge, pause a project's merges, or ban a coldkey, each published to the ledger with its reason; turn off a tool through the release service, which changes no release.
 
 ## 9. Weights and rewards
 
@@ -617,7 +621,7 @@ This policy works best with three habits:
 | Coordinator misbehaviour | Validators verify every ledger entry against the chain and their own reports |
 | Account takeover | Passkeys, session binding, the shell origin holds no tool code |
 
-Security vulnerabilities are filed and fixed as bugs with higher severity values, whether reported by users, miners or the continuous audit.
+Security vulnerabilities are fixed as bugs with higher severity values. The owner lists them in the spec, whether users, miners or the continuous audit found them.
 
 ## 13. Infrastructure costs and buybacks
 
@@ -708,4 +712,8 @@ Every decision so far, with its outcome. Full records live in [docs/decisions](d
 | D27 | Loop tests | A scripted harness mode reads test outcomes and agent verdicts from a file, so the round loop is tested in seconds; reports record their mode |
 | D28 | Hosting and releases | Cloudflare: tool builds in R2 under content hashes, one Worker serving every tool origin, a release manifest per environment that the shell reads at runtime; promotion and rollback swap manifests |
 | D29 | Harness in service containers | Service containers start sandbox containers through the host's Docker socket, with harness directories mounted at the same path; the merge queue runs a `merge` mode without claims or scoring |
-| D30 | Release uploads | The releaser uploads builds through the site Worker's admin API, which checks each build's content hash and never overwrites a stored build |
+| D30 | Release uploads | The releaser uploads builds through the release service's API, which checks each build's content hash and never overwrites a stored build |
+| D31 | Platform and development side | The platform only reads releases and serves them; a separate release service writes them; one subnet site holds every subnet page and the owner controls |
+| D32 | Bugs in the spec | The owner lists bugs in the spec with a feature and severity; no issue tracker or triage |
+| D33 | Signed image updates | Images pinned by digest and signed with the subnet owner hotkey; each validator's updater installs only newer signed releases |
+| D34 | Audit findings | The post-merge audit reports to the owner page and never creates tasks |

@@ -25,6 +25,10 @@ class Settings:
     s3_access_key: str = ""
     s3_secret_key: str = ""
     s3_secure: bool = True
+    public_remote: str = ""
+    """Git URL of the public repository that main is mirrored to; empty to keep main private."""
+    s3_region: str | None = None
+    """Cloudflare R2 needs "auto"; other stores find their region themselves."""
     admin_token: str = ""
     min_validator_stake: float = 1000.0
     rounds_override: Path | None = None
@@ -32,9 +36,6 @@ class Settings:
     model_fake: Path | None = None
     run_benchmarks: bool = True
     bench_inputs: Path | None = None
-    release_api: str = ""
-    """Site Worker URL whose admin API the dashboard's release controls use."""
-    release_token: str = ""
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -53,6 +54,8 @@ class Settings:
             s3_access_key=env.get("SUITE_S3_ACCESS_KEY", ""),
             s3_secret_key=env.get("SUITE_S3_SECRET_KEY", ""),
             s3_secure=env.get("SUITE_S3_SECURE", "true") == "true",
+            s3_region=env.get("SUITE_S3_REGION") or None,
+            public_remote=env.get("SUITE_PUBLIC_REMOTE", ""),
             admin_token=env.get("SUITE_ADMIN_TOKEN", ""),
             min_validator_stake=float(env.get("SUITE_MIN_VALIDATOR_STAKE", "1000")),
             rounds_override=_path("SUITE_ROUNDS"),
@@ -60,6 +63,4 @@ class Settings:
             model_fake=_path("SUITE_MODEL_FAKE"),
             run_benchmarks=env.get("SUITE_BENCHMARKS", "true") == "true",
             bench_inputs=_path("SUITE_BENCH_INPUTS"),
-            release_api=env.get("SUITE_RELEASE_API", ""),
-            release_token=env.get("SUITE_RELEASE_TOKEN", ""),
         )

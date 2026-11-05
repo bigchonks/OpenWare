@@ -1,13 +1,13 @@
 import { parseEnvironments } from "../environments.ts";
 import type { Environment, Release } from "../release.ts";
-import { type ReleaseSource, ReleaseStore } from "../store.ts";
+import { ReleaseReader, type ReleaseSource } from "../store.ts";
 import { serveTool } from "../tools-handler.ts";
 import type { WorkerEnv } from "./env.ts";
 
 const CACHE_MS = 5000;
 
 /** Keeps each environment's release and the turned-off tools for a few seconds per isolate. */
-function cached(store: ReleaseStore): ReleaseSource {
+function cached(store: ReleaseReader): ReleaseSource {
 	const releases = new Map<Environment, { at: number; value: Promise<Release | null> }>();
 	let disabled: { at: number; value: Promise<string[]> } | undefined;
 	const fresh = (entry: { at: number } | undefined) =>
@@ -33,7 +33,7 @@ let source: ReleaseSource | undefined;
 
 export default {
 	fetch(request: Request, env: WorkerEnv): Promise<Response> {
-		source ??= cached(new ReleaseStore(env.RELEASES));
+		source ??= cached(new ReleaseReader(env.RELEASES));
 		return serveTool(request, source, parseEnvironments(env.ENVIRONMENTS));
 	},
 };

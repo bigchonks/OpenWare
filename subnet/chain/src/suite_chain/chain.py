@@ -141,10 +141,10 @@ class Chain:
         call = bt.calls.Commitments.set_commitment(netuid=self.netuid, info={"fields": [fields]})
         return self._submit(call, keys, "set_commitment", signer="hotkey")
 
-    def metagraph(self) -> Any:
-        return self.client.subnets.metagraph(self.netuid)
+    def metagraph(self, block: int | None = None) -> Any:
+        return self.client.subnets.metagraph(self.netuid, block)
 
-    def neurons(self) -> list[Neuron]:
+    def neurons(self, block: int | None = None) -> list[Neuron]:
         return [
             Neuron(
                 uid=int(n.uid),
@@ -153,7 +153,7 @@ class Chain:
                 stake=float(n.alpha_stake.rao) / RAO_PER_ALPHA,
                 validator_permit=bool(n.validator_permit),
             )
-            for n in self.metagraph().neurons
+            for n in self.metagraph(block).neurons
         ]
 
     def owner_hotkey(self) -> str:

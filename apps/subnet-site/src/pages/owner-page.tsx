@@ -1,0 +1,80 @@
+import { Show } from "solid-js";
+import { getControls, getDashboard } from "../api.ts";
+import { createPolled } from "../polled.ts";
+import { getReleaseState } from "../release-api.ts";
+import { settings } from "../settings.ts";
+import { AuditsTable } from "../ui/audits-table.tsx";
+import { ControlsSection } from "../ui/controls-section.tsx";
+import { Loaded, Section, Updated } from "../ui/loaded.tsx";
+import { MergesTable } from "../ui/merges-table.tsx";
+import { ReleasesPanel } from "../ui/releases-panel.tsx";
+import { RoundsTable } from "../ui/rounds-table.tsx";
+import { SettingsForm } from "../ui/settings-form.tsx";
+
+function NeedsToken(props: {
+	token: string;
+	service: string;
+	children: import("solid-js").JSX.Element;
+}) {
+	return (
+		<Show
+			when={props.token !== ""}
+			fallback={<p class="message">Enter the {props.service} token to see this section.</p>}
+		>
+			{props.children}
+		</Show>
+	);
+}
+
+export function OwnerPage() {
+	const dashboard = createPolled(settings.coordinator, getDashboard);
+	const controls = createPolled(settings.coordinator, getControls);
+	const releases = createPolled(settings.releases, getReleaseState);
+	const refresh = () => {
+		void dashboard.refresh();
+		void controls.refresh();
+		void releases.refresh();
+	};
+	return (
+		<>
+			<h1>Owner</h1>
+			<SettingsForm />
+			<Updated polled={dashboard} />
+			<Section id="merges" title="Merges">
+				<NeedsToken token={settings.coordinator().token} service="coordinator admin">
+					<Loaded polled={dashboard}>
+						{(loaded) => <MergesTable merges={loaded().merges} onDone={refresh} />}
+					</Loaded>
+				</NeedsToken>
+			</Section>
+			<Section id="audits" title="Security audit">
+				<NeedsToken token={settings.coordinator().token} service="coordinator admin">
+					<Loaded polled={dashboard}>{(loaded) => <AuditsTable audits={loaded().audits} />}</Loaded>
+				</NeedsToken>
+			</Section>
+			<Section id="owner-rounds" title="Round results">
+				<NeedsToken token={settings.coordinator().token} service="coordinator admin">
+					<Loaded polled={dashboard}>{(loaded) => <RoundsTable rounds={loaded().rounds} />}</Loaded>
+				</NeedsToken>
+			</Section>
+			<Section id="controls" title="Emergency controls">
+				<Loaded polled={controls}>
+					{(loaded) => (
+						<ControlsSection
+							controls={loaded()}
+							canEdit={settings.coordinator().token !== ""}
+							onDone={refresh}
+						/>
+					)}
+				</Loaded>
+			</Section>
+			<Section id="releases" title="Releases">
+				<NeedsToken token={settings.releases().token} service="release service">
+					<Loaded polled={releases}>
+						{(state) => <ReleasesPanel state={state()} onDone={refresh} />}
+					</Loaded>
+				</NeedsToken>
+			</Section>
+		</>
+	);
+}

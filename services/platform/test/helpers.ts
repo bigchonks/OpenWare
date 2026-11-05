@@ -1,10 +1,7 @@
-import { type BuildFile, buildId, digestFiles } from "../src/build-id.ts";
 import type { EnvironmentConfig } from "../src/environments.ts";
-import type { ToolRelease } from "../src/release.ts";
-
-export const TOKEN = "test-token";
-export const COMMIT_A = "a".repeat(40);
-export const COMMIT_B = "b".repeat(40);
+import type { Environment, Release, ToolRelease } from "../src/release.ts";
+import { releaseKeys } from "../src/store.ts";
+import { COMMIT_A, files, type MemoryBucket } from "../src/testing.ts";
 
 export const CONFIGS: EnvironmentConfig[] = [
 	{
@@ -19,37 +16,29 @@ export const CONFIGS: EnvironmentConfig[] = [
 	},
 ];
 
-const encode = (text: string) => new TextEncoder().encode(text);
-
-export function files(version: string): BuildFile[] {
-	return [
-		{
-			path: "index.html",
-			data: encode(`<script src="assets/app.js"></script><!-- ${version} -->`),
-		},
-		{ path: "assets/app.js", data: encode(`console.log("${version}")`) },
-	];
-}
-
-export async function idOf(buildFiles: BuildFile[]): Promise<string> {
-	return buildId(await digestFiles(buildFiles));
-}
-
-export function toolEntry(id: string, build: string, commit = COMMIT_A): ToolRelease {
-	return {
-		id,
-		name: `Tool ${id}`,
-		description: "A test tool",
-		project: id,
-		capabilities: ["ui.toast"],
-		telemetry_events: [],
-		build,
-		commit,
+/** Writes a tool's build and makes a release of it current, as the release service would. */
+export async function seedRelease(
+	bucket: MemoryBucket,
+	environment: Environment,
+	tool: ToolRelease,
+	version: string,
+): Promise<Release> {
+	for (const file of files(version))
+		await bucket.put(releaseKeys.buildFile(tool.id, tool.build, file.path), file.data);
+	const release: Release = {
+		id: "20261105T080000Z-00000000",
+		environment,
+		created_at: "2026-11-05T08:00:00.000Z",
+		commit: COMMIT_A,
+		origin: "build",
+		from: null,
+		tools: [tool],
 	};
+	await bucket.put(releaseKeys.release(environment, release.id), JSON.stringify(release));
+	await bucket.put(releaseKeys.current(environment), release.id);
+	return release;
 }
 
-export function uploadForm(buildFiles: BuildFile[]): FormData {
-	const form = new FormData();
-	for (const file of buildFiles) form.append(file.path, new Blob([file.data]), file.path);
-	return form;
+export async function setDisabled(bucket: MemoryBucket, tools: string[]): Promise<void> {
+	await bucket.put(releaseKeys.disabled, JSON.stringify({ tools }));
 }

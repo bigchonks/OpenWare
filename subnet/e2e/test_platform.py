@@ -3,7 +3,8 @@ updated tool loads in the shell; a scheduled promotion moves staging to producti
 restores the previous production in one step.
 
 Run with `uv run pytest -m full e2e/test_platform.py -s`. It runs the full harness for one merge,
-beside the site and tools Workers under Cloudflare's local runtime and the releaser; it is for phase
+beside the platform's site and tools Workers and the release service under Cloudflare's local
+runtime, and the releaser; it is for phase
 sign-off. It needs Node, the repository's node_modules and Playwright's Chromium on this machine.
 """
 
@@ -17,14 +18,14 @@ import httpx
 import pytest
 
 from e2e.scenario import ROOT
-from e2e.stack import COORDINATOR_URL, PLATFORM_URL, Stack, running
+from e2e.stack import COORDINATOR_URL, PLATFORM_URL, RELEASE_URL, Stack, running
 from e2e.test_full_loop import open_criteria, settled_round, submit_step, wait_for
 from suite_chain.coordinator_client import CoordinatorClient
 from suite_chain.keys import dev_keys
 
 pytestmark = pytest.mark.full
 TOOL = "pdf-toolkit"
-ADMIN = {"authorization": "Bearer e2e-admin"}
+RELEASE_ADMIN = {"authorization": "Bearer e2e-release"}
 HOSTS = {"staging": "staging.app.localhost:4173", "production": "app.localhost:4173"}
 
 
@@ -49,8 +50,10 @@ def build_of(current: dict[str, Any] | None, tool: str) -> str | None:
     return next((t["build"] for t in (current or {}).get("tools", []) if t["id"] == tool), None)
 
 
-def admin(path: str, body: dict[str, Any]) -> dict[str, Any]:
-    response = httpx.post(f"{COORDINATOR_URL}{path}", json=body, headers=ADMIN, timeout=60)
+def release_admin(path: str, body: dict[str, Any] | None = None) -> dict[str, Any]:
+    response = httpx.post(
+        f"{RELEASE_URL}/admin{path}", json=body, headers=RELEASE_ADMIN, timeout=60
+    )
     assert response.status_code == 200, response.text
     result: dict[str, Any] = response.json()
     return result
@@ -105,7 +108,7 @@ def scheduled_time() -> int:
 
 def test_merges_reach_staging_promote_and_roll_back(stack: Stack) -> None:
     first = wait_for(lambda: staging_at(stack.base), 1800, "the base release on staging", every=5)
-    admin("/v1/admin/releases/promote", {"reason": "first production release"})
+    release_admin("/promote")
     before = release("production")
     assert before is not None and before["from"] == first["id"]
 
@@ -117,18 +120,14 @@ def test_merges_reach_staging_promote_and_roll_back(stack: Stack) -> None:
     shell_loads("staging", new_build)
 
     scheduled = httpx.get(
-        f"{PLATFORM_URL}/cdn-cgi/local/scheduled", params={"time": scheduled_time()}, timeout=30
+        f"{RELEASE_URL}/cdn-cgi/local/scheduled", params={"time": scheduled_time()}, timeout=30
     )
     assert scheduled.status_code == 200
     promoted = release("production")
     assert promoted is not None and promoted["from"] == staged["id"]
     shell_loads("production", new_build)
 
-    admin("/v1/admin/releases/rollback", {"environment": "production", "reason": "e2e rollback"})
+    release_admin("/environments/production/rollback", {})
     restored = release("production")
     assert restored is not None and restored["id"] == before["id"]
     assert build_of(restored, TOOL) == build_of(first, TOOL)
-
-    ledger = CoordinatorClient(COORDINATOR_URL).get("/v1/ledger", limit=10_000)
-    actions = [r["body"]["action"] for r in ledger if r["kind"] == "control"]
-    assert actions == ["promote", "rollback"]

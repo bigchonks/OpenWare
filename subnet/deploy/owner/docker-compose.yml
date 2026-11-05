@@ -1,0 +1,72 @@
+# The owner's subnet services: the coordinator (round clock, uploads, ledger, merge queues and the
+# post-merge audit), the indexer, the releaser and Postgres. Blobs go to an S3-compatible bucket such
+# as Cloudflare R2. Every value comes from .env next to this file; see docs/guides/operations.md.
+#
+# SUITE_DATA_DIR is mounted at the same path inside the containers: the harness starts sandbox
+# containers through the host's Docker daemon, which resolves bind mounts on the host.
+name: suite-owner
+
+x-service: &service
+  image: ${SUITE_IMAGE:?set SUITE_IMAGE to the signed image digest}
+  env_file: .env
+  restart: unless-stopped
+  depends_on:
+    postgres:
+      condition: service_healthy
+
+x-harness-volumes: &harness-volumes
+  - /var/run/docker.sock:/var/run/docker.sock
+  - ${SUITE_DATA_DIR:?set SUITE_DATA_DIR}:${SUITE_DATA_DIR}
+  - ${SUITE_WALLET_DIR:?set SUITE_WALLET_DIR}:/wallets:ro
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: suite
+      POSTGRES_PASSWORD: ${SUITE_POSTGRES_PASSWORD:?set SUITE_POSTGRES_PASSWORD}
+      POSTGRES_DB: suite
+    volumes:
+      - postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "suite"]
+      interval: 2s
+      retries: 30
+    restart: unless-stopped
+
+  coordinator:
+    <<: *service
+    command: ["suite-coordinator", "serve"]
+    ports: ["${SUITE_COORDINATOR_PORT:-8000}:8000"]
+    volumes: *harness-volumes
+    environment: &paths
+      SUITE_DATABASE_URL: postgresql+psycopg://suite:${SUITE_POSTGRES_PASSWORD}@postgres/suite
+      SUITE_REPO: ${SUITE_DATA_DIR}/main.git
+      SUITE_HARNESS_CACHE: ${SUITE_DATA_DIR}/cache
+      SUITE_COORDINATOR_WORK: ${SUITE_DATA_DIR}/coordinator
+      SUITE_COORDINATOR_WALLET_PATH: /wallets
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/v1/info')"]
+      interval: 5s
+      retries: 60
+
+  indexer:
+    <<: *service
+    command: ["suite-indexer"]
+    environment: *paths
+    depends_on:
+      coordinator:
+        condition: service_healthy
+
+  releaser:
+    <<: *service
+    command: ["suite-releaser"]
+    volumes: *harness-volumes
+    environment:
+      SUITE_REPO_URL: ${SUITE_DATA_DIR}/main.git
+      SUITE_HARNESS_CACHE: ${SUITE_DATA_DIR}/cache
+      SUITE_RELEASER_STATE: ${SUITE_DATA_DIR}/releaser
+    profiles: [releases]
+
+volumes:
+  postgres:

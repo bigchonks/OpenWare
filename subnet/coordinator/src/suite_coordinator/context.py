@@ -6,7 +6,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from suite_coordinator.models import Control, Issue, MetCriterion, Submission
+from suite_coordinator.models import Control, FixedBug, MetCriterion, Submission
 from suite_shared.scoring import Scoring
 
 
@@ -17,18 +17,8 @@ def met_criteria(session: Session, project: str | None = None) -> list[str]:
     return sorted(session.scalars(query))
 
 
-def open_issues(session: Session) -> list[dict[str, Any]]:
-    rows = session.scalars(select(Issue).where(Issue.status == "triaged").order_by(Issue.id))
-    return [
-        {
-            "id": i.id,
-            "project": i.project,
-            "feature": i.feature,
-            "severity": i.severity,
-            "status": i.status,
-        }
-        for i in rows
-    ]
+def fixed_bugs(session: Session) -> list[str]:
+    return sorted(session.scalars(select(FixedBug.bug)))
 
 
 def controls(session: Session, kind: str) -> set[str]:
@@ -72,6 +62,6 @@ def evaluation_context(
             "round": round_number,
         },
         "met_criteria": met_criteria(session),
-        "issues": open_issues(session),
+        "fixed_bugs": fixed_bugs(session),
         "comparisons": comparisons(session, submission, scoring),
     }

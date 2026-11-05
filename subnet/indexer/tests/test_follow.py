@@ -3,9 +3,9 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from sqlalchemy import create_engine, select
-from sqlalchemy.orm import sessionmaker
+from sqlalchemy.orm import Session, sessionmaker
 
-from suite_chain.chain import ChainEvent, as_bytes
+from suite_chain.chain import ChainEvent, Neuron, as_bytes
 from suite_indexer.follow import catch_up, registered
 from suite_indexer.models import BurnRow, ChainBase, CommitmentRow, RegistrationRow, RevealRow
 
@@ -15,6 +15,7 @@ class FakeChain:
     netuid: int = 7
     head: int = 3
     blocks: dict[int, list[ChainEvent]] = field(default_factory=dict)
+    holders: dict[int, list[Neuron]] = field(default_factory=dict)
 
     def finalized_block(self) -> int:
         return self.head
@@ -31,11 +32,19 @@ class FakeChain:
     def coldkey_of(self, hotkey: str, block: int | None = None) -> str:
         return f"cold-{hotkey}"
 
+    def neurons(self, block: int | None = None) -> list[Neuron]:
+        assert block is not None
+        return self.holders.get(block, [])
 
-def test_records_subnet_events_once_and_resumes(tmp_path: Path) -> None:
+
+def memory_sessions(tmp_path: Path) -> sessionmaker[Session]:
     engine = create_engine(f"sqlite:///{tmp_path / 'chain.db'}")
     ChainBase.metadata.create_all(engine)
-    sessions = sessionmaker(engine)
+    return sessionmaker(engine)
+
+
+def test_records_subnet_events_once_and_resumes(tmp_path: Path) -> None:
+    sessions = memory_sessions(tmp_path)
     chain = FakeChain()
     chain.blocks = {
         1: [
@@ -69,6 +78,20 @@ def test_records_subnet_events_once_and_resumes(tmp_path: Path) -> None:
         assert [r.amount_rao for r in session.scalars(select(BurnRow))] == [500]
         assert len(session.scalars(select(RegistrationRow)).all()) == 2
         assert registered(session) == {"hot-b": (3, "cold-hot-b")}
+
+
+def test_an_empty_database_starts_with_the_neurons_registered_before_it(tmp_path: Path) -> None:
+    sessions = memory_sessions(tmp_path)
+    chain = FakeChain(head=6)
+    chain.holders = {
+        4: [Neuron(0, "hot-v", "cold-v", 1000.0, True), Neuron(1, "hot-m", "cold-m", 0.0, False)],
+    }
+    chain.blocks = {5: [ChainEvent(5, 0, "SubtensorModule", "NeuronRegistered", (7, 1, "hot-n"))]}
+    assert catch_up(sessions, chain, start=5) == 6
+    chain.holders = {}
+    assert catch_up(sessions, chain, start=5) == 6
+    with sessions() as session:
+        assert registered(session) == {"hot-v": (0, "cold-v"), "hot-n": (1, "cold-hot-n")}
 
 
 def test_revealed_data_decodes_every_form() -> None:

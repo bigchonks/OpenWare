@@ -4,7 +4,7 @@ import { defineConfig, devices } from "@playwright/test";
 // tools Workers under Cloudflare's local runtime, from a fresh store seeded with the working tree's
 // builds and the security fixtures.
 const env = { SUITE_TEST_TOOLS: "1" };
-const STACK = "node services/platform/src/local/stack.ts --publish --fresh";
+const STACK = "node services/releases/src/local/stack.ts --publish --fresh";
 
 export default defineConfig({
 	testMatch: [
@@ -12,6 +12,7 @@ export default defineConfig({
 		"tests/security/**/*.spec.ts",
 		"tests/accessibility/**/*.spec.ts",
 		"tests/platform/**/*.spec.ts",
+		"tests/subnet-site/**/*.spec.ts",
 	],
 	fullyParallel: true,
 	forbidOnly: Boolean(process.env.CI),
@@ -28,11 +29,16 @@ export default defineConfig({
 	],
 	webServer: [
 		{
-			command: `${STACK} --state services/platform/.wrangler/e2e-state`,
+			command: `${STACK} --state services/releases/.wrangler/e2e-state`,
 			url: "http://127.0.0.1:4174/health",
 			env,
 			reuseExistingServer: !process.env.CI,
 			timeout: 120_000,
+		},
+		{
+			command: "pnpm --filter @suite/subnet-site preview",
+			url: "http://127.0.0.1:4177",
+			reuseExistingServer: !process.env.CI,
 		},
 		{
 			command: "node tests/security/sink-server.ts",

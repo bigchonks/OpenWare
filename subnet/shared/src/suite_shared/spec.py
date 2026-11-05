@@ -32,6 +32,17 @@ class Feature:
 
 
 @dataclass(frozen=True, slots=True)
+class Bug:
+    id: str
+    feature: str
+    severity: str
+    summary: str
+    given: str
+    when: str
+    then: str
+
+
+@dataclass(frozen=True, slots=True)
 class PerfTarget:
     benchmark: str
     usage_weight: float
@@ -42,6 +53,7 @@ class Spec:
     project: str
     features: tuple[Feature, ...]
     perf_targets: tuple[PerfTarget, ...]
+    bugs: tuple[Bug, ...] = ()
 
     def feature_of(self, criterion_id: str) -> Feature | None:
         return next(
@@ -56,6 +68,9 @@ class Spec:
 
     def feature(self, feature_id: str) -> Feature | None:
         return next((f for f in self.features if f.id == feature_id), None)
+
+    def bug(self, bug_id: str) -> Bug | None:
+        return next((b for b in self.bugs if b.id == bug_id), None)
 
     def perf_target(self, benchmark: str) -> PerfTarget | None:
         return next((t for t in self.perf_targets if t.benchmark == benchmark), None)
@@ -74,6 +89,12 @@ def _check(spec: Spec) -> list[str]:
             for c in feature.criteria
             if not c.id.startswith(feature.id + ".")
         ]
+    for bug in spec.bugs:
+        if bug.id in seen:
+            problems.append(f"duplicate id {bug.id}")
+        seen.add(bug.id)
+        if spec.feature(bug.feature) is None:
+            problems.append(f"bug {bug.id} names unknown feature {bug.feature}")
     ranks = [f.rank for f in spec.features]
     if len(ranks) != len(set(ranks)):
         problems.append("feature ranks must be unique")
@@ -102,7 +123,19 @@ def parse_spec(data: Any) -> Spec:
         PerfTarget(benchmark=t["benchmark"], usage_weight=t["usage_weight"])
         for t in data.get("perf_targets", [])
     )
-    return Spec(project=str(data["project"]), features=features, perf_targets=targets)
+    bugs = tuple(
+        Bug(
+            id=b["id"],
+            feature=b["feature"],
+            severity=b["severity"],
+            summary=b["summary"],
+            given=b["given"],
+            when=b["when"],
+            then=b["then"],
+        )
+        for b in data.get("bugs", [])
+    )
+    return Spec(project=str(data["project"]), features=features, perf_targets=targets, bugs=bugs)
 
 
 def load_spec(root: Path, project: str) -> Spec:

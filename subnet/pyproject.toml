@@ -4,13 +4,13 @@ version = "0.1.0"
 description = "Incentive infrastructure for the browser software suite subnet"
 requires-python = ">=3.12,<3.13"
 license = "MIT"
-dependencies = ["suite-shared", "suite-harness", "suite-miner", "suite-chain", "suite-indexer", "suite-coordinator", "suite-validator", "suite-simulator", "suite-releaser"]
+dependencies = ["suite-shared", "suite-harness", "suite-miner", "suite-chain", "suite-indexer", "suite-coordinator", "suite-validator", "suite-simulator", "suite-releaser", "suite-updater"]
 
 [tool.uv]
 package = false
 
 [tool.uv.workspace]
-members = ["shared", "harness", "miner", "chain", "indexer", "coordinator", "validator", "simulator", "releaser"]
+members = ["shared", "harness", "miner", "chain", "indexer", "coordinator", "validator", "simulator", "releaser", "updater"]
 
 [tool.uv.sources]
 suite-shared = { workspace = true }
@@ -22,6 +22,7 @@ suite-coordinator = { workspace = true }
 suite-validator = { workspace = true }
 suite-simulator = { workspace = true }
 suite-releaser = { workspace = true }
+suite-updater = { workspace = true }
 
 [tool.ruff]
 line-length = 100
@@ -32,7 +33,7 @@ select = ["E", "F", "W", "I", "N", "UP", "B", "A", "C4", "SIM", "RET", "PTH", "P
 ignore = ["PLR2004", "S603", "S607", "S101", "PLR0913", "PLR0917", "S108", "E501"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["suite_shared", "suite_harness", "suite_miner", "suite_chain", "suite_indexer", "suite_coordinator", "suite_validator", "suite_simulator", "suite_releaser"]
+known-first-party = ["suite_shared", "suite_harness", "suite_miner", "suite_chain", "suite_indexer", "suite_coordinator", "suite_validator", "suite_simulator", "suite_releaser", "suite_updater"]
 
 [tool.ruff.lint.per-file-ignores]
 "**/tests/**" = ["PLR2004", "S"]
@@ -43,11 +44,11 @@ known-first-party = ["suite_shared", "suite_harness", "suite_miner", "suite_chai
 [tool.mypy]
 strict = true
 python_version = "3.12"
-mypy_path = ["shared/src", "harness/src", "miner/src", "chain/src", "indexer/src", "coordinator/src", "validator/src", "simulator/src", "releaser/src"]
-packages = ["suite_shared", "suite_harness", "suite_miner", "suite_chain", "suite_indexer", "suite_coordinator", "suite_validator", "suite_simulator", "suite_releaser"]
+mypy_path = ["shared/src", "harness/src", "miner/src", "chain/src", "indexer/src", "coordinator/src", "validator/src", "simulator/src", "releaser/src", "updater/src"]
+packages = ["suite_shared", "suite_harness", "suite_miner", "suite_chain", "suite_indexer", "suite_coordinator", "suite_validator", "suite_simulator", "suite_releaser", "suite_updater"]
 
 [tool.pytest.ini_options]
-testpaths = ["shared/tests", "harness/tests", "miner/tests", "chain/tests", "indexer/tests", "coordinator/tests", "validator/tests", "simulator/tests", "releaser/tests", "e2e"]
+testpaths = ["shared/tests", "harness/tests", "miner/tests", "chain/tests", "indexer/tests", "coordinator/tests", "validator/tests", "simulator/tests", "releaser/tests", "updater/tests", "e2e"]
 markers = [
     "docker: needs Docker and the harness image",
     "model: needs a live model endpoint",

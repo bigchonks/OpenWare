@@ -65,6 +65,14 @@ def spec(args: argparse.Namespace) -> int:
                 print(f"  rank {feature['rank']:>3} {feature['id']}: {feature['summary']}")
                 for criterion in feature["criteria"]:
                     print(f"      {'met ' if criterion['met'] else 'open'} {criterion['id']}")
+        bugs = [b for b in project.get("bugs", []) if args.all or not b["fixed"]]
+        if bugs:
+            print("  bugs:")
+        for bug in bugs:
+            state = "fixed" if bug["fixed"] else "open "
+            print(
+                f"      {state} {bug['id']} ({bug['severity']}, {bug['feature']}): {bug['summary']}"
+            )
     return 0
 
 
@@ -142,11 +150,9 @@ def main(argv: list[str] | None = None) -> int:
         "--save-patch", type=Path, default=None, help="Also write the patch that was checked"
     )
     add_common(run)
-    show = commands.add_parser("spec", help="Show open criteria and the current round")
+    show = commands.add_parser("spec", help="Show open criteria and bugs, and the current round")
     show.add_argument("--project", default=None)
-    show.add_argument(
-        "--all", action="store_true", help="Also list features whose criteria are all met"
-    )
+    show.add_argument("--all", action="store_true", help="Also list met criteria and fixed bugs")
     _network_options(show)
     send = commands.add_parser("submit", help="Seal, upload and commit one submission per manifest")
     send.add_argument(

@@ -25,6 +25,7 @@ ENV = ["--env-file", str(HERE / ".env")]
 CHAIN_URL = "ws://127.0.0.1:9944"
 COORDINATOR_URL = "http://127.0.0.1:8000"
 PLATFORM_URL = "http://127.0.0.1:4173"
+RELEASE_URL = "http://127.0.0.1:4176"
 VALIDATORS = ["//V1", "//V2"]
 MINERS = ["//M1", "//M2", "//M3"]
 

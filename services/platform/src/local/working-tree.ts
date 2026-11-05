@@ -5,6 +5,8 @@ import { buildId, digestFiles } from "../build-id.ts";
 import type { Release, ToolRelease } from "../release.ts";
 import { readTree } from "./files.ts";
 
+export { readTree };
+
 export const FIXTURE_ROOTS = {
 	extraToolRoots: ["tests/security/tools"],
 	extraProjectsFile: "tests/security/projects.yaml",

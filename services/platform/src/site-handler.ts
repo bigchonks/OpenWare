@@ -1,5 +1,4 @@
 import { shellHeaders } from "@suite/tool-build/headers";
-import { type AdminContext, handleAdmin, json } from "./admin.ts";
 import {
 	type EnvironmentConfig,
 	environmentForShell,
@@ -22,7 +21,13 @@ export interface SiteContext {
 	source: ReleaseSource;
 	configs: EnvironmentConfig[];
 	assets: (request: Request) => Promise<Response>;
-	admin?: AdminContext;
+}
+
+function json(status: number, body: unknown): Response {
+	return new Response(JSON.stringify(body), {
+		status,
+		headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
+	});
 }
 
 async function manifest(source: ReleaseSource, config: EnvironmentConfig): Promise<Response> {
@@ -57,12 +62,10 @@ async function withShellHeaders(response: Response, frames: string): Promise<Res
 	return new Response(response.body, { status: response.status, headers });
 }
 
-/** The shell site: static files, the runtime manifest, and the admin API. */
+/** The shell site: static files and the runtime release manifest. */
 export async function serveSite(request: Request, context: SiteContext): Promise<Response> {
 	const url = new URL(request.url);
 	if (url.pathname === "/health") return new Response("ok");
-	if (url.pathname.startsWith("/admin/") && context.admin !== undefined)
-		return handleAdmin(context.admin, request);
 	const config = environmentForShell(context.configs, url);
 	if (config === undefined) return new Response("Unknown site", { status: 404 });
 	if (url.pathname === MANIFEST_PATH) return manifest(context.source, config);

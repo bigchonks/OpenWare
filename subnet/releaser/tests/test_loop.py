@@ -19,7 +19,6 @@ class FakeApi(ReleaseApi):
         self.builds: dict[tuple[str, str], list[str]] = {}
         self.staging: dict[str, Any] | None = None
         self.uploads: list[str] = []
-        self.disabled: list[str] = []
 
     def state(self) -> dict[str, Any]:
         return {"environments": {"staging": {"current": self.staging}}}
@@ -38,9 +37,6 @@ class FakeApi(ReleaseApi):
         if created:
             self.staging = {"id": f"release-{commit[:7]}", "commit": commit, "tools": tools}
         return {"release": self.staging, "created": created}
-
-    def set_disabled(self, tools: list[str]) -> None:
-        self.disabled = tools
 
 
 def git(repo: Path, *args: str) -> str:
@@ -120,22 +116,3 @@ def test_a_commit_that_changes_no_build_keeps_the_release(tmp_path: Path, origin
     assert loop.run_once() is True
     assert api.staging is release
     assert api.uploads == ["alpha"]
-
-
-def test_copies_turned_off_tools_from_the_coordinator(
-    tmp_path: Path, origin: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    api = FakeApi()
-    loop = releaser(tmp_path, origin, api, {"alpha": "1"})
-    object.__setattr__(loop.settings, "coordinator_url", "http://coordinator")
-
-    class Response:
-        def raise_for_status(self) -> "Response":
-            return self
-
-        def json(self) -> dict[str, list[str]]:
-            return {"disabled_tools": ["alpha"]}
-
-    monkeypatch.setattr("suite_releaser.loop.httpx.get", lambda *_a, **_k: Response())
-    loop.run_once()
-    assert api.disabled == ["alpha"]

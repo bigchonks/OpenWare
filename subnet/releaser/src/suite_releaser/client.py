@@ -1,4 +1,4 @@
-"""Client for the site Worker's admin API (services/platform/src/admin.ts)."""
+"""Client for the release service API (services/releases/src/admin.ts)."""
 
 from pathlib import Path
 from typing import Any
@@ -62,25 +62,5 @@ class ReleaseApi:
     def publish(self, commit: str, tools: list[dict[str, Any]]) -> dict[str, Any]:
         result: dict[str, Any] = self._call(
             "POST", "/releases", json={"commit": commit, "tools": tools}
-        )
-        return result
-
-    def set_disabled(self, tools: list[str]) -> None:
-        self._call("PUT", "/disabled", json={"tools": tools})
-
-    def promote(self) -> dict[str, Any]:
-        result: dict[str, Any] = self._call("POST", "/promote")
-        return result
-
-    def rollback(self, environment: str, release: str | None = None) -> dict[str, Any]:
-        body = {} if release is None else {"release": release}
-        result: dict[str, Any] = self._call(
-            "POST", f"/environments/{environment}/rollback", json=body
-        )
-        return result
-
-    def set_schedule(self, enabled: bool, hours_utc: list[int]) -> dict[str, Any]:
-        result: dict[str, Any] = self._call(
-            "PUT", "/schedule", json={"enabled": enabled, "hours_utc": hours_utc}
         )
         return result

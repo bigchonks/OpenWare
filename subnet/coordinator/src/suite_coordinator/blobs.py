@@ -32,8 +32,18 @@ class DirectoryBlobs:
 
 
 class S3Blobs:
-    def __init__(self, endpoint: str, bucket: str, access: str, secret: str, secure: bool) -> None:
-        self.client = Minio(endpoint, access_key=access, secret_key=secret, secure=secure)
+    def __init__(
+        self,
+        endpoint: str,
+        bucket: str,
+        access: str,
+        secret: str,
+        secure: bool,
+        region: str | None = None,
+    ) -> None:
+        self.client = Minio(
+            endpoint, access_key=access, secret_key=secret, secure=secure, region=region
+        )
         self.bucket = bucket
         if not self.client.bucket_exists(bucket_name=bucket):
             self.client.make_bucket(bucket_name=bucket)

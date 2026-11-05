@@ -8,8 +8,6 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-import httpx
-
 from suite_harness.git import run_git
 from suite_releaser.build_id import build_id, digest_tree
 from suite_releaser.builder import BuiltMain, build_main
@@ -25,7 +23,6 @@ class ReleaserSettings:
     repo_url: str
     state: Path
     cache: Path
-    coordinator_url: str | None = None
     interval_seconds: float = 15
 
 
@@ -41,7 +38,6 @@ class Releaser:
         self.build = build
         self.mirror = settings.state / "mirror.git"
         self.state_file = settings.state / "releaser.json"
-        self.disabled: list[str] | None = None
 
     def _saved(self) -> dict[str, Any]:
         if not self.state_file.is_file():
@@ -62,16 +58,6 @@ class Releaser:
             )
         run_git(self.mirror, "fetch", "--quiet", "--prune", "origin", "+refs/heads/*:refs/heads/*")
         return run_git(self.mirror, "rev-parse", "refs/heads/main").strip()
-
-    def sync_disabled(self) -> None:
-        """Copies the coordinator's turned-off tools to the platform, which stops serving them."""
-        if self.settings.coordinator_url is None:
-            return
-        url = f"{self.settings.coordinator_url.rstrip('/')}/v1/controls"
-        disabled = sorted(httpx.get(url, timeout=30).raise_for_status().json()["disabled_tools"])
-        if disabled != self.disabled:
-            self.api.set_disabled(disabled)
-            self.disabled = disabled
 
     def release(self, built: BuiltMain) -> dict[str, Any]:
         """Uploads builds that changed and makes the staging release for `built`."""
@@ -96,7 +82,6 @@ class Releaser:
 
     def run_once(self) -> bool:
         """Returns True when a new commit on main was released."""
-        self.sync_disabled()
         main = self.fetch_main()
         if self._saved().get("commit") == main:
             return False

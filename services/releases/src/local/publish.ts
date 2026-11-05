@@ -1,0 +1,21 @@
+#!/usr/bin/env node
+import { resolve } from "node:path";
+import { parseArgs } from "node:util";
+import { publishWorkingTree } from "./publisher.ts";
+
+// Publishes the working tree's builds to a running release service. See publisher.ts.
+
+const { values: options } = parseArgs({
+	options: {
+		api: { type: "string", default: process.env.SUITE_RELEASE_API ?? "http://127.0.0.1:4176" },
+		token: { type: "string", default: process.env.SUITE_RELEASE_TOKEN ?? "local-admin" },
+		fixtures: { type: "boolean", default: process.env.SUITE_TEST_TOOLS === "1" },
+		promote: { type: "boolean", default: false },
+	},
+});
+
+const published = await publishWorkingTree({
+	root: resolve(import.meta.dirname, "../../../.."),
+	...options,
+});
+console.log(`Published ${published.join(", ")}`);

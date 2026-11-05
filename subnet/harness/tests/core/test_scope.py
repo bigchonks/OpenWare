@@ -6,13 +6,13 @@ import pytest
 from suite_harness.gates.scope import ClaimInputs, check_claims, check_scope, claim_scope
 from suite_harness.patch import parse_patch
 from suite_shared.benchmark import Benchmark
-from suite_shared.context import EvaluationContext, Issue
+from suite_shared.context import EvaluationContext
 from suite_shared.errors import ErrorCode, HarnessError
 from suite_shared.manifest import BugClaim, FeatureClaim, MaintenanceClaim, Manifest, PerfClaim
 from suite_shared.projects import load_project
 from suite_shared.repo import find_root
 from suite_shared.scoring import load_scoring
-from suite_shared.spec import PerfTarget, Spec, load_spec
+from suite_shared.spec import Bug, PerfTarget, Spec, load_spec
 
 ROOT = find_root(Path(__file__))
 PROJECT = load_project(ROOT, "pdf-toolkit")
@@ -26,12 +26,7 @@ def inputs() -> ClaimInputs:
         submission_id="s",
         coldkey="c",
         committed_at=datetime.now(UTC),
-        issues=(
-            Issue(
-                id=1, project="pdf-toolkit", feature="pdf.split", severity="high", status="triaged"
-            ),
-            Issue(id=2, project="pdf-toolkit", feature="pdf.split", severity="low", status="open"),
-        ),
+        fixed_bugs=frozenset({"pdf.split.bug-fixed"}),
     )
     benchmarks = {
         BENCH: Benchmark(
@@ -44,7 +39,19 @@ def inputs() -> ClaimInputs:
         )
     }
     loaded = load_spec(ROOT, "pdf-toolkit")
-    spec = Spec(loaded.project, loaded.features, (PerfTarget(BENCH, 0.3),))
+    bugs = tuple(
+        Bug(
+            bug_id,
+            "pdf.split",
+            "high",
+            "Pages go missing",
+            "a PDF",
+            "the user splits",
+            "pages stay",
+        )
+        for bug_id in ("pdf.split.bug-open", "pdf.split.bug-fixed")
+    )
+    spec = Spec(loaded.project, loaded.features, (PerfTarget(BENCH, 0.3),), bugs)
     return ClaimInputs(spec=spec, context=context, benchmarks=benchmarks)
 
 
@@ -102,17 +109,17 @@ def test_rejects_paths_outside_the_claims(path: str, code: ErrorCode) -> None:
     assert error.value.code is code
 
 
-def test_bug_claim_covers_the_issue_feature() -> None:
-    claim = BugClaim(issue=1, tests=(f"{TOOL}/tests/e2e/split/issue-1.spec.ts",))
+def test_bug_claim_covers_the_bug_feature() -> None:
+    claim = BugClaim(bug="pdf.split.bug-open", tests=(f"{TOOL}/tests/e2e/split/bug.spec.ts",))
     gate(
         manifest(claim),
-        patch_for(f"{TOOL}/tests/e2e/split/issue-1.spec.ts", f"{TOOL}/src/features/split/ui/x.tsx"),
+        patch_for(f"{TOOL}/tests/e2e/split/bug.spec.ts", f"{TOOL}/src/features/split/ui/x.tsx"),
     )
 
 
-@pytest.mark.parametrize("issue", [2, 99])
-def test_bug_claim_needs_a_triaged_issue(issue: int) -> None:
-    claim = BugClaim(issue=issue, tests=(f"{TOOL}/tests/e2e/split/a.spec.ts",))
+@pytest.mark.parametrize("bug", ["pdf.split.bug-fixed", "pdf.split.bug-unknown"])
+def test_bug_claim_needs_an_open_spec_bug(bug: str) -> None:
+    claim = BugClaim(bug=bug, tests=(f"{TOOL}/tests/e2e/split/a.spec.ts",))
     with pytest.raises(HarnessError) as error:
         gate(manifest(claim), patch_for(f"{TOOL}/tests/e2e/split/a.spec.ts"))
     assert error.value.code is ErrorCode.MINER_CLAIM_INVALID

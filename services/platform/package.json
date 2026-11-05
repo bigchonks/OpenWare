@@ -7,8 +7,6 @@
 	"scripts": {
 		"typecheck": "tsc",
 		"test": "vitest run",
-		"stack": "node src/local/stack.ts",
-		"publish:local": "node src/local/publish.ts",
 		"serve:local": "node src/local/server.ts"
 	},
 	"dependencies": {
@@ -18,12 +16,16 @@
 	},
 	"devDependencies": {
 		"@types/node": "catalog:",
-		"ajv": "catalog:",
 		"typescript": "catalog:",
 		"vitest": "catalog:",
 		"wrangler": "catalog:"
 	},
 	"exports": {
-		"./manifest": "./src/manifest.ts"
+		"./manifest": "./src/manifest.ts",
+		"./build-id": "./src/build-id.ts",
+		"./release": "./src/release.ts",
+		"./store": "./src/store.ts",
+		"./testing": "./src/testing.ts",
+		"./working-tree": "./src/local/working-tree.ts"
 	}
 }

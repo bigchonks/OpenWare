@@ -18,7 +18,6 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--repo-url", default=os.environ.get("SUITE_REPO_URL"))
     parser.add_argument("--api", default=os.environ.get("SUITE_RELEASE_API"))
-    parser.add_argument("--coordinator", default=os.environ.get("SUITE_COORDINATOR_URL"))
     parser.add_argument(
         "--state",
         type=Path,
@@ -38,7 +37,6 @@ def main(argv: list[str] | None = None) -> int:
         repo_url=args.repo_url,
         state=args.state,
         cache=args.cache,
-        coordinator_url=args.coordinator,
         interval_seconds=args.interval,
     )
     releaser = Releaser(settings, ReleaseApi(args.api, token))

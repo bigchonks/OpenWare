@@ -1,0 +1,83 @@
+import { For, Show } from "solid-js";
+import type { Audit } from "../api.ts";
+import { formatUtc, shortCommit } from "../format.ts";
+
+const SEVERITY_ORDER = ["critical", "high", "medium", "low", "none"];
+
+/** Most severe first, then newest; failed audits sit with the most severe, as they need a look. */
+export function sortAudits(audits: Audit[]): Audit[] {
+	const rank = (audit: Audit) =>
+		audit.status === "error" ? -1 : SEVERITY_ORDER.indexOf(audit.severity);
+	return [...audits].sort((a, b) => rank(a) - rank(b) || b.created_at.localeCompare(a.created_at));
+}
+
+function Findings(props: { audit: Audit }) {
+	return (
+		<Show
+			when={props.audit.status === "done"}
+			fallback={<p>The audit failed: {props.audit.message}</p>}
+		>
+			<Show when={props.audit.findings.length > 0} fallback={<p>No findings.</p>}>
+				<ul class="plain-list">
+					<For each={props.audit.findings}>
+						{(finding) => (
+							<li>
+								<strong>{finding.severity}</strong> <code>{finding.file}</code>: {finding.summary}
+							</li>
+						)}
+					</For>
+				</ul>
+			</Show>
+		</Show>
+	);
+}
+
+export function AuditsTable(props: { audits: Audit[] }) {
+	return (
+		<Show when={props.audits.length > 0} fallback={<p>No merge has been audited yet.</p>}>
+			<p>
+				The pinned model reviews every merged diff against <code>product/audit-rubric.md</code>.
+				Findings never block a merge or become tasks; act on them with a spec bug, a revert or by
+				turning off the tool.
+			</p>
+			<div class="table-scroll">
+				<table>
+					<caption>Audits, most severe first</caption>
+					<thead>
+						<tr>
+							<th scope="col">Severity</th>
+							<th scope="col">Merge</th>
+							<th scope="col">Findings</th>
+							<th scope="col">Audited</th>
+						</tr>
+					</thead>
+					<tbody>
+						<For each={sortAudits(props.audits)}>
+							{(audit) => (
+								<tr>
+									<td>
+										<span
+											class={`badge badge--severity-${audit.status === "error" ? "error" : audit.severity}`}
+										>
+											{audit.status === "error" ? "failed" : audit.severity}
+										</span>
+									</td>
+									<td>
+										{audit.project}, round {audit.round}
+										<div>
+											<code>{shortCommit(audit.commit)}</code>
+										</div>
+									</td>
+									<td>
+										<Findings audit={audit} />
+									</td>
+									<td>{formatUtc(audit.created_at)}</td>
+								</tr>
+							)}
+						</For>
+					</tbody>
+				</table>
+			</div>
+		</Show>
+	);
+}

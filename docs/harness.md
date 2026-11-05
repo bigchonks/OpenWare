@@ -29,7 +29,7 @@ Common options:
 |---|---|
 | `--repo <path>` | Repository to evaluate against. Default: this one. |
 | `--main <ref>` | Branch or commit that counts as main. Default: `main`. |
-| `--context <file>` | Evaluation context: met criteria, triaged issues and earlier submissions to compare against. Format: [`schemas/evaluation-context.schema.json`](../schemas/evaluation-context.schema.json). |
+| `--context <file>` | Evaluation context: met criteria, fixed bugs and earlier submissions to compare against. Format: [`schemas/evaluation-context.schema.json`](../schemas/evaluation-context.schema.json). |
 | `--no-agent`, `--no-benchmarks` | Skip the browser agent or the benchmarks, for a quicker local check. Claims that need them stay unverified. |
 | `--bench-inputs <dir>` | Hidden benchmark inputs, laid out as `<dir>/<project>/<set>/`. Without it, inputs come from `product/fixtures/<project>/`. |
 | `--cache <dir>` | Where base builds are kept. Default: `~/.cache/suite-harness`, or `SUITE_HARNESS_CACHE`. |
@@ -47,8 +47,8 @@ claims:
     criteria: [pdf.merge.reorder, pdf.merge.remove]
     tests: [tools/pdf-toolkit/tests/e2e/merge/reorder.spec.ts]
   - type: bug
-    issue: 412
-    tests: [tools/pdf-toolkit/tests/e2e/merge/issue-412.spec.ts]
+    bug: pdf.merge.bug-lost-bookmarks
+    tests: [tools/pdf-toolkit/tests/e2e/merge/lost-bookmarks.spec.ts]
   - type: perf
     benchmark: tools/pdf-toolkit/bench/merge.yaml
     claimed_speedup: 1.4
@@ -92,7 +92,7 @@ A submission may change only what its claims name:
 | Claim | May change |
 |---|---|
 | feature | Each claimed criterion's feature directory (`directory` in the spec), its browser tests, `src/shared/`, `src/main.tsx`, `src/main.css`, `tool.yaml` and crate sources |
-| bug | The same, for the feature the issue names |
+| bug | The same, for the feature the bug names in the spec |
 | perf | The same, for the feature the benchmark names, or only the shared parts when it names none |
 | maintenance | Anything in the project's tool directory |
 
@@ -107,7 +107,7 @@ Protected files never change: every `package.json`, `Cargo.toml` and lockfile, `
 | Claim | Verified when |
 |---|---|
 | feature | Every linked test fails on the base build and passes on the candidate build, **and** the browser agent passes the criterion in most of its 3 runs, **and** the criterion is still open |
-| bug | The issue is triaged for this project, and every linked test fails on the base and passes on the candidate |
+| bug | The bug is listed in the project's spec and not yet fixed, and every linked test fails on the base and passes on the candidate. A fix may change only the bug's feature |
 | perf | The benchmark is significantly faster on the candidate: speedup of at least 1.05 and Mann-Whitney p of at most 0.01, on every input |
 | maintenance | `suite metrics` shows duplicated lines removed or baseline entries cleared |
 

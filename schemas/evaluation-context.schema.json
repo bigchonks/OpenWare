@@ -24,23 +24,11 @@
 			"uniqueItems": true,
 			"items": { "type": "string" }
 		},
-		"issues": {
+		"fixed_bugs": {
+			"description": "Spec bugs already fixed by merged contributions. Claims on them are refused.",
 			"type": "array",
-			"items": {
-				"type": "object",
-				"additionalProperties": false,
-				"required": ["id", "project", "feature", "severity", "status"],
-				"properties": {
-					"id": { "type": "integer", "minimum": 1 },
-					"project": { "type": "string" },
-					"feature": {
-						"description": "Feature id from the spec. Bug claims may change only this feature.",
-						"type": "string"
-					},
-					"severity": { "enum": ["critical", "high", "medium", "low"] },
-					"status": { "enum": ["open", "triaged", "closed"] }
-				}
-			}
+			"uniqueItems": true,
+			"items": { "type": "string" }
 		},
 		"comparisons": {
 			"description": "Earlier submissions to compare against for similarity.",

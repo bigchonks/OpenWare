@@ -21,7 +21,7 @@ value = similarity_multiplier x quality x sum of verified claim values
 | Claim | Value when verified | Verified when |
 |---|---|---|
 | Spec criterion | `feature_weight / number_of_criteria`, where `feature_weight = feature_base / sqrt(rank)` | The linked tests fail on the base and pass on the candidate, the browser agent confirms it in a majority of runs, and the criterion is still open |
-| Bug | `bug_severity[severity]` | The issue is triaged and open, and the regression test fails on the base and passes on the candidate |
+| Bug | `bug_severity[severity]` | The bug is listed in the spec with that severity and not yet fixed, and the regression test fails on the base and passes on the candidate |
 | Performance | `perf_rate x log2(speedup) x usage_weight` | The speedup is at least `min_speedup` and significant (Mann-Whitney, `max_p_value`) |
 | Maintenance | `maintenance_per_line x duplicated lines removed + maintenance_per_baseline_fix x baseline entries cleared`, at most `maintenance_cap` | The metrics show it and the full suite passes |
 

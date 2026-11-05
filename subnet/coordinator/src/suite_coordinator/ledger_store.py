@@ -17,12 +17,16 @@ def to_record(row: LedgerRow) -> Record:
     )
 
 
+def latest(session: Session) -> LedgerRow | None:
+    return session.scalars(select(LedgerRow).order_by(LedgerRow.seq.desc()).limit(1)).first()
+
+
 def append(
     session: Session, keys: Keys, kind: str, round_number: int, body: dict[str, Any]
 ) -> Record:
     """Appends one signed record. The caller commits; one coordinator process writes the ledger."""
     with _append_lock:
-        last = session.scalars(select(LedgerRow).order_by(LedgerRow.seq.desc()).limit(1)).first()
+        last = latest(session)
         seq, prev = (last.seq + 1, last.hash) if last else (0, GENESIS)
         record = make_record(seq, kind, round_number, body, prev, keys.sign, keys.hotkey_ss58)
         session.add(

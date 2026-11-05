@@ -53,10 +53,14 @@
 		"bug": {
 			"type": "object",
 			"additionalProperties": false,
-			"required": ["type", "issue", "tests"],
+			"required": ["type", "bug", "tests"],
 			"properties": {
 				"type": { "const": "bug" },
-				"issue": { "type": "integer", "minimum": 1 },
+				"bug": {
+					"description": "Id of a bug in the project's spec.",
+					"type": "string",
+					"pattern": "^[a-z][a-z0-9-]*(\\.[a-z][a-z0-9-]*)+$"
+				},
 				"tests": { "$ref": "#/$defs/tests" }
 			}
 		},

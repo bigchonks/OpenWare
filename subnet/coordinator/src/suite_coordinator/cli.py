@@ -8,8 +8,10 @@ import uvicorn
 from suite_chain.chain import Chain
 from suite_chain.keys import keys_from_env
 from suite_coordinator.api import create_app
+from suite_coordinator.audit import AuditWorker
 from suite_coordinator.blobs import BlobStore, DirectoryBlobs, S3Blobs
 from suite_coordinator.db import migrate, session_factory
+from suite_coordinator.mirror import MirrorWorker
 from suite_coordinator.service import Coordinator
 from suite_coordinator.settings import Settings
 from suite_coordinator.worker import RoundWorker
@@ -23,6 +25,7 @@ def blob_store(settings: Settings) -> BlobStore:
             settings.s3_access_key,
             settings.s3_secret_key,
             settings.s3_secure,
+            settings.s3_region,
         )
     if settings.blob_dir is None:
         raise SystemExit("Set SUITE_S3_ENDPOINT or SUITE_BLOB_DIR")
@@ -59,6 +62,10 @@ def main(argv: list[str] | None = None) -> int:
     coordinator = build(settings)
     worker = RoundWorker(coordinator)
     threading.Thread(target=worker.run, name="rounds", daemon=True).start()
+    threading.Thread(target=AuditWorker(coordinator).run, name="audit", daemon=True).start()
+    if settings.public_remote:
+        mirror = MirrorWorker(coordinator, settings.public_remote)
+        threading.Thread(target=mirror.run, name="mirror", daemon=True).start()
     uvicorn.run(create_app(coordinator), host=args.host, port=args.port, log_level="warning")
     return 0
 

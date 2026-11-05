@@ -137,18 +137,19 @@ Exit criteria:
 
 Deliverables:
 
-- [ ] Coordinator and indexer deployment: Postgres and an S3-compatible bucket such as Cloudflare R2
-- [ ] Watchtower auto-update with signed image digests for the coordinator and validator images
-- [ ] Public ledger page, per-round results page and spec state page
-- [ ] Issue tracker with automated severity triage, feeding bug claims
-- [ ] Miner and validator guides, plus `llms.txt` for coding-agent miners
-- [ ] Continuous post-merge security audit filing security bugs automatically
+- [x] Platform and development side kept apart ([D31](docs/decisions/0031-platform-and-development.md)): the platform's Workers only read releases; a separate release service writes them and holds promotion, rollback, the schedule and turned-off tools
+- [x] Coordinator and indexer deployment (`subnet/deploy/owner`): Postgres, blobs in an S3-compatible bucket such as Cloudflare R2, main mirrored to the public repository
+- [x] Signed image updates for validators ([D33](docs/decisions/0033-signed-image-updates.md)): images pinned by digest and signed with the subnet owner hotkey, and an updater beside each validator (`subnet/deploy/validator`) that installs only newer signed releases
+- [x] The subnet site (`apps/subnet-site`): public ledger, per-round results, spec state, scores and guides pages, and the owner page with merges, audits, emergency and release controls
+- [x] Bugs as owner-written spec tasks, with a severity and a regression test per fix ([D32](docs/decisions/0032-bugs-in-the-spec.md))
+- [x] Miner, validator and operations guides, plus `llms.txt` for coding-agent miners
+- [x] Continuous post-merge security audit, reporting findings to the owner page and the merge risk ranking ([D34](docs/decisions/0034-audit-reports-to-the-owner.md))
 
 Exit criteria:
 
 - A validator and a miner set up from the guides alone and complete rounds on the local chain
-- A validator image update rolls out through the watchtower with a signed digest
-- A filed bug is triaged, fixed by a submission and closed by its merge
+- A validator image update rolls out through the updater with a signed digest
+- A bug listed in the spec is fixed by a submission and closed by its merge
 
 ## Phase 7: User services
 
@@ -232,6 +233,6 @@ Deliverables, in order of user demand:
 
 ## Next steps
 
-Phase 5 is complete. On the local chain, a real PDF toolkit merge reached staging with no manual step: the releaser built it in the sandbox image and published it through the site Worker, and the shell loaded the new build. A scheduled promotion moved it to production, and one rollback restored the previous production release. Release builds of both tools, including a WebAssembly rebuild, are byte-identical to harness builds of the same commit. The Phase 1 security tests pass against the Worker-served tool origins in Chromium, Firefox and WebKit. See [docs/platform.md](docs/platform.md).
+Phase 6 is complete. On the local chain, `subnet/e2e/test_operations.py` follows the guides as written: the owner builds and pushes the subnet image, signs it with the subnet owner hotkey and starts `subnet/deploy/owner` with its blobs in an S3-compatible store; a validator sets up `subnet/deploy/validator`; a miner clones the public repository and fixes a bug listed in the spec. The fix merges and closes the bug, the validator reports and sets weights, and a second signed image rolls out through the updater, after which the updated validator keeps setting weights. The platform's Workers now only read releases; the release service and the subnet site hold every operating control. See [docs/architecture.md](docs/architecture.md) and [docs/subnet.md](docs/subnet.md#operations).
 
-Phase 6, operations, starts with the coordinator and indexer deployment and signed image updates through the watchtower.
+Phase 7, user services, starts with accounts and cloud storage replacing the test double behind `user.current` and `cloud.*`.

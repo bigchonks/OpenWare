@@ -51,6 +51,17 @@ EXAMPLE_SPEC = {
             ["inspect", "account", "convert", "export", "history", "search"], 1
         )
     ],
+    "bugs": [
+        {
+            "id": "example.convert.bug-empty-input",
+            "feature": "example.convert",
+            "severity": "high",
+            "summary": "Converting an empty input shows no result",
+            "given": "the example tool is open with an empty input",
+            "when": "the user runs convert",
+            "then": "an empty result is shown",
+        }
+    ],
 }
 
 FAST_ROUNDS = {
@@ -76,6 +87,17 @@ FULL_ROUNDS = {
         "max_length_seconds": 480,
         "reveal_grace_seconds": 30,
         "report_seconds": 3600,
+    },
+    "carry_over": FAST_ROUNDS["carry_over"],
+    "uploads": FAST_ROUNDS["uploads"],
+}
+
+OPERATIONS_ROUNDS = {
+    "round": {
+        "length_seconds": 45,
+        "max_length_seconds": 180,
+        "reveal_grace_seconds": 30,
+        "report_seconds": 60,
     },
     "carry_over": FAST_ROUNDS["carry_over"],
     "uploads": FAST_ROUNDS["uploads"],
@@ -130,22 +152,46 @@ def build_full_repo(target: Path) -> tuple[Path, str]:
     return _bare_from(work, target)
 
 
-def build_repo(target: Path) -> tuple[Path, str]:
-    """A bare repository with main holding the trimmed tree. Returns (bare path, main commit)."""
-    if target.exists():
-        shutil.rmtree(target)
-    work = target / "work"
-    work.mkdir(parents=True)
-    for path in _tracked():
-        destination = work / path
-        destination.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(ROOT / path, destination)
+def _owner_files(work: Path) -> None:
+    """The loop tests' product settings: half the emission and a spec for the example tool, which
+    lists one bug, and a fast round clock."""
     projects = yaml.safe_load((work / "product/projects.yaml").read_text())
     for project in projects["projects"]:
         project["emission_share"] = 0.5
     (work / "product/projects.yaml").write_text(yaml.safe_dump(projects, sort_keys=False))
     (work / "product/spec/example.yaml").write_text(yaml.safe_dump(EXAMPLE_SPEC, sort_keys=False))
     (work / "product/rounds.yaml").write_text(yaml.safe_dump(FAST_ROUNDS, sort_keys=False))
+
+
+def _copy(paths: list[str], work: Path) -> None:
+    for path in paths:
+        destination = work / path
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(ROOT / path, destination)
+
+
+def build_repo(target: Path) -> tuple[Path, str]:
+    """A bare repository with main holding the trimmed tree. Returns (bare path, main commit)."""
+    if target.exists():
+        shutil.rmtree(target)
+    work = target / "work"
+    work.mkdir(parents=True)
+    _copy(_tracked(), work)
+    _owner_files(work)
+    return _bare_from(work, target)
+
+
+def build_operations_repo(target: Path) -> tuple[Path, str]:
+    """A bare repository with main holding the whole working tree, as the public repository the
+    guides clone, with the loop tests' product settings and rounds that outlast `miner submit`'s
+    default margin."""
+    if target.exists():
+        shutil.rmtree(target)
+    work = target / "work"
+    work.mkdir(parents=True)
+    _copy([p for p in working_tree() if not SKIP_PARTS & set(p.split("/"))], work)
+    _owner_files(work)
+    (work / "product/rounds.yaml").write_text(yaml.safe_dump(OPERATIONS_ROUNDS, sort_keys=False))
     return _bare_from(work, target)
 
 
@@ -165,7 +211,7 @@ def _body(seed: str, lines: int) -> list[str]:
     ] + [f"\treturn {' + '.join(names[:6])};"]
 
 
-def change(
+def change_files(
     project: str,
     directory: str,
     criteria: list[str],
@@ -173,8 +219,10 @@ def change(
     base: str,
     name: str | None = None,
     lines: int = 24,
-) -> tuple[str, dict[str, Any]]:
-    """A patch adding one logic file and its browser test, and the manifest claiming `criteria`."""
+    bug: str | None = None,
+) -> tuple[dict[str, list[str]], dict[str, Any]]:
+    """One logic file and its browser test, and the manifest claiming `criteria`, or fixing the
+    spec bug `bug` with that test as its regression test. Returns (lines per path, manifest)."""
     stem = name or f"step{hashlib.sha256(seed.encode()).hexdigest()[:6]}"
     function = "compute" + "".join(part.capitalize() for part in stem.split("-"))
     logic = f"tools/{project}/src/features/{directory}/logic/{stem}.ts"
@@ -189,13 +237,31 @@ def change(
         "});",
         "",
     ]
-    patch = "".join(_new_file(path, body) for path, body in ((logic, code), (test, spec)))
     manifest = {
         "project": project,
         "base_commit": base,
-        "claims": [{"type": "feature", "criteria": criteria, "tests": [test]}],
+        "claims": [
+            {"type": "bug", "bug": bug, "tests": [test]}
+            if bug
+            else {"type": "feature", "criteria": criteria, "tests": [test]}
+        ],
     }
-    return patch, manifest
+    return {logic: code, test: spec}, manifest
+
+
+def change(
+    project: str,
+    directory: str,
+    criteria: list[str],
+    seed: str,
+    base: str,
+    name: str | None = None,
+    lines: int = 24,
+    bug: str | None = None,
+) -> tuple[str, dict[str, Any]]:
+    """`change_files` as a patch."""
+    files, manifest = change_files(project, directory, criteria, seed, base, name, lines, bug)
+    return "".join(_new_file(path, body) for path, body in files.items()), manifest
 
 
 def _new_file(path: str, lines: list[str]) -> str:

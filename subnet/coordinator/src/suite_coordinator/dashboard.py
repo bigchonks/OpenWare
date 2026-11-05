@@ -7,19 +7,21 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from suite_coordinator.intake import bundle_of
-from suite_coordinator.models import Evaluation, Report, Round, Submission
+from suite_coordinator.models import Audit, Evaluation, Report, Round, Submission
 from suite_coordinator.service import Coordinator
 from suite_harness.patch import parse_patch
 from suite_shared.errors import HarnessError
 from suite_shared.sealing import SealError
 
 RISK_WEIGHTS = {
-    "size": 0.3,
-    "manifest": 0.2,
-    "hot_files": 0.2,
-    "agent_split": 0.15,
-    "disagreement": 0.15,
+    "size": 0.2,
+    "manifest": 0.15,
+    "hot_files": 0.15,
+    "agent_split": 0.1,
+    "disagreement": 0.1,
+    "security": 0.3,
 }
+SECURITY_SIGNAL = {"none": 0.0, "low": 0.25, "medium": 0.5, "high": 0.75, "critical": 1.0}
 
 
 def _agent_split(reports: list[Report]) -> float:
@@ -39,6 +41,29 @@ def _disagreement(reports: list[Report]) -> float:
     if len(values) < 2 or max(values) <= 0:
         return 0.0
     return (max(values) - min(values)) / max(values)
+
+
+def _security(audit: Audit | None) -> float:
+    return SECURITY_SIGNAL.get(audit.severity, 0.0) if audit and audit.status == "done" else 0.0
+
+
+def audits(session: Session, limit: int = 50) -> list[dict[str, Any]]:
+    """The newest audits, so the owner sees findings and audits that failed."""
+    rows = session.scalars(select(Audit).order_by(Audit.created_at.desc()).limit(limit))
+    return [
+        {
+            "submission_id": a.submission_id,
+            "project": a.project,
+            "commit": a.commit,
+            "round": a.round,
+            "status": a.status,
+            "severity": a.severity,
+            "findings": a.findings,
+            "message": a.message,
+            "created_at": a.created_at.isoformat(),
+        }
+        for a in rows
+    ]
 
 
 def merge_risks(
@@ -86,6 +111,7 @@ def merge_risks(
             "hot_files": min(1.0, sum(touched[f] - 1 for f in files) / 10),
             "agent_split": _agent_split(reports),
             "disagreement": _disagreement(reports),
+            "security": _security(session.get(Audit, submission.id)),
         }
         risk = sum(RISK_WEIGHTS[k] * v for k, v in signals.items())
         impact = submission.score * shares.get(submission.project, 0.0)

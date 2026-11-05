@@ -90,18 +90,15 @@ class ClaimInputs:
 
 
 def _bug_feature(claim: BugClaim, project: Project, inputs: ClaimInputs) -> Feature:
-    issue = inputs.context.issue(claim.issue)
-    if issue is None or issue.project != project.id:
-        raise HarnessError(ErrorCode.MINER_CLAIM_INVALID, f"Issue {claim.issue} is not known here")
-    if issue.status != "triaged":
+    bug = inputs.spec.bug(claim.bug)
+    if bug is None:
         raise HarnessError(
-            ErrorCode.MINER_CLAIM_INVALID, f"Issue {claim.issue} is {issue.status}, not triaged"
+            ErrorCode.MINER_CLAIM_INVALID, f"Bug {claim.bug} is not in the {project.id} spec"
         )
-    feature = inputs.spec.feature(issue.feature)
-    if feature is None:
-        raise HarnessError(
-            ErrorCode.VALIDATOR_CONFIG, f"Issue {claim.issue} names unknown feature {issue.feature}"
-        )
+    if bug.id in inputs.context.fixed_bugs:
+        raise HarnessError(ErrorCode.MINER_CLAIM_INVALID, f"Bug {claim.bug} is already fixed")
+    feature = inputs.spec.feature(bug.feature)
+    assert feature is not None, "load_spec checks every bug names a feature"
     return feature
 
 

@@ -1,7 +1,6 @@
 """The coordinator's HTTP API. Reads are public; uploads and reports are hotkey-signed (btauth/1)."""
 
 import hmac
-from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
 
@@ -9,15 +8,15 @@ from fastapi import FastAPI, HTTPException, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from sqlalchemy import select
+from sqlalchemy.orm import Session
 
 from suite_chain.auth import AuthError, RequestVerifier
 from suite_chain.keys import verify
-from suite_coordinator.context import controls, met_criteria
+from suite_coordinator.context import controls, fixed_bugs, met_criteria
 from suite_coordinator.controls import revert_merge, set_control
-from suite_coordinator.dashboard import merge_risks, round_summaries
-from suite_coordinator.ledger_store import records
-from suite_coordinator.models import Evaluation, Issue, Report, Round, Submission
-from suite_coordinator.releases import record_release_action, release_api, release_state
+from suite_coordinator.dashboard import audits, merge_risks, round_summaries
+from suite_coordinator.ledger_store import latest, records
+from suite_coordinator.models import Evaluation, ImageRelease, Report, Round, Submission
 from suite_coordinator.service import Coordinator
 from suite_coordinator.uploads import (
     UploadRefusedError,
@@ -25,7 +24,8 @@ from suite_coordinator.uploads import (
     credit_rao,
     current_price_rao,
 )
-from suite_releaser.client import ReleaseApi, ReleaseApiError
+from suite_shared.images import ImageRelease as SignedImage
+from suite_shared.images import check_release
 from suite_shared.incentives import miner_weights
 from suite_shared.ledger import banned_coldkeys, digest, replay_scores
 from suite_shared.spec import load_spec
@@ -44,27 +44,12 @@ class RevertRequest(BaseModel):
     reason: str
 
 
-class PromoteRequest(BaseModel):
-    reason: str
-
-
-class RollbackRequest(BaseModel):
-    environment: str
-    release: str | None = None
-    reason: str
-
-
-class ScheduleRequest(BaseModel):
-    enabled: bool
-    hours_utc: list[int]
-    reason: str
-
-
-class IssueRequest(BaseModel):
-    id: int
-    project: str
-    feature: str
-    severity: str
+class ImageRequest(BaseModel):
+    image: str
+    weights_version: int
+    created_at: str
+    signer: str
+    signature: str
 
 
 class ReportRequest(BaseModel):
@@ -322,6 +307,7 @@ def create_app(coordinator: Coordinator) -> FastAPI:
         root = coordinator.checkout()
         with coordinator.sessions() as session:
             met = set(met_criteria(session))
+            fixed = set(fixed_bugs(session))
             paused = controls(session, "project_paused")
         projects = {}
         for project in coordinator.projects().values():
@@ -340,8 +326,28 @@ def create_app(coordinator: Coordinator) -> FastAPI:
                     }
                     for f in loaded.features
                 ],
+                "bugs": [
+                    {
+                        "id": b.id,
+                        "feature": b.feature,
+                        "severity": b.severity,
+                        "summary": b.summary,
+                        "given": b.given,
+                        "when": b.when,
+                        "then": b.then,
+                        "fixed": b.id in fixed,
+                    }
+                    for b in loaded.bugs
+                ],
             }
         return {"main_commit": coordinator.main(), "projects": projects}
+
+    @app.get("/v1/ledger/head")
+    def ledger_head() -> dict[str, Any]:
+        """The newest record's sequence number and hash; seq is -1 while the ledger is empty."""
+        with coordinator.sessions() as session:
+            newest = latest(session)
+            return {"seq": newest.seq, "hash": newest.hash} if newest else {"seq": -1, "hash": None}
 
     @app.get("/v1/ledger")
     def ledger(after: int = -1, limit: int = Query(1000, le=10_000)) -> list[dict[str, Any]]:
@@ -396,7 +402,6 @@ def create_app(coordinator: Coordinator) -> FastAPI:
         with coordinator.sessions() as session:
             return {
                 "paused_projects": sorted(controls(session, "project_paused")),
-                "disabled_tools": sorted(controls(session, "tool_disabled")),
                 "banned_coldkeys": sorted(controls(session, "coldkey_banned")),
             }
 
@@ -406,16 +411,13 @@ def create_app(coordinator: Coordinator) -> FastAPI:
         with coordinator.sessions() as session:
             merges = merge_risks(coordinator, session)
             summaries = round_summaries(session, 20)
-        return {
-            "merges": merges,
-            "rounds": summaries,
-            "releases": release_state(coordinator),
-        }
+            audit_rows = audits(session)
+        return {"merges": merges, "rounds": summaries, "audits": audit_rows}
 
     @app.post("/v1/admin/controls/{action}")
     def control(action: str, posted: ControlRequest, request: Request) -> dict[str, str]:
         admin(request)
-        if action not in ("pause", "disable_tool", "ban"):
+        if action not in ("pause", "ban"):
             raise HTTPException(404, "Unknown control")
         set_control(coordinator, action, posted.target, posted.on, posted.reason)
         return {"status": "ok"}
@@ -429,69 +431,50 @@ def create_app(coordinator: Coordinator) -> FastAPI:
             raise HTTPException(409, str(error)) from error
         return {"commit": commit}
 
-    def releases_or_fail() -> ReleaseApi:
-        api = release_api(coordinator)
-        if api is None:
-            raise HTTPException(503, "SUITE_RELEASE_API is not set")
-        return api
+    def newest_image(session: Session) -> ImageRelease | None:
+        query = select(ImageRelease).order_by(ImageRelease.id.desc()).limit(1)
+        return session.scalars(query).first()
 
-    def release_call(run: Callable[[ReleaseApi], dict[str, Any]]) -> dict[str, Any]:
+    def image_json(row: ImageRelease) -> dict[str, Any]:
+        return {
+            "image": row.image,
+            "weights_version": row.weights_version,
+            "created_at": row.created_at,
+            "signer": row.signer,
+            "signature": row.signature,
+        }
+
+    @app.get("/v1/image")
+    def image() -> dict[str, Any]:
+        """The newest owner-signed image release, which validators' updaters run."""
+        with coordinator.sessions() as session:
+            row = newest_image(session)
+            if row is None:
+                raise HTTPException(404, "No image release is published")
+            return image_json(row)
+
+    @app.get("/v1/images")
+    def images() -> list[dict[str, Any]]:
+        with coordinator.sessions() as session:
+            rows = session.scalars(select(ImageRelease).order_by(ImageRelease.id.desc()))
+            return [
+                image_json(row) | {"published_at": row.published_at.isoformat()} for row in rows
+            ]
+
+    @app.post("/v1/admin/image")
+    def publish_image(posted: ImageRequest, request: Request) -> dict[str, str]:
+        admin(request)
+        release = SignedImage(**posted.model_dump())
         try:
-            return run(releases_or_fail())
-        except ReleaseApiError as error:
-            raise HTTPException(
-                error.status if 400 <= error.status < 500 else 502, str(error)
-            ) from error
-
-    @app.post("/v1/admin/releases/promote")
-    def promote(posted: PromoteRequest, request: Request) -> dict[str, Any]:
-        admin(request)
-        outcome = release_call(lambda api: api.promote())
-        release = outcome["release"]
-        record_release_action(
-            coordinator,
-            {"action": "promote", "target": "production", "reason": posted.reason,
-             "release": release["id"] if release else None, "promoted": outcome["promoted"]},
-        )  # fmt: skip
-        return outcome
-
-    @app.post("/v1/admin/releases/rollback")
-    def rollback(posted: RollbackRequest, request: Request) -> dict[str, Any]:
-        admin(request)
-        outcome = release_call(lambda api: api.rollback(posted.environment, posted.release))
-        record_release_action(
-            coordinator,
-            {"action": "rollback", "target": posted.environment, "reason": posted.reason,
-             "release": outcome["release"]["id"]},
-        )  # fmt: skip
-        return outcome
-
-    @app.post("/v1/admin/releases/schedule")
-    def schedule(posted: ScheduleRequest, request: Request) -> dict[str, Any]:
-        admin(request)
-        outcome = release_call(lambda api: api.set_schedule(posted.enabled, posted.hours_utc))
-        record_release_action(
-            coordinator,
-            {"action": "schedule", "target": "production", "reason": posted.reason,
-             "schedule": outcome["schedule"]},
-        )  # fmt: skip
-        return outcome
-
-    @app.post("/v1/admin/issues")
-    def add_issue(posted: IssueRequest, request: Request) -> dict[str, str]:
-        admin(request)
-        if posted.severity not in ("critical", "high", "medium", "low"):
-            raise HTTPException(400, "Unknown severity")
+            check_release(release, coordinator.chain.owner_hotkey(), verify)
+            created = datetime.fromisoformat(release.created_at)
+        except ValueError as error:
+            raise HTTPException(400, str(error)) from error
         with coordinator.sessions.begin() as session:
-            session.merge(
-                Issue(
-                    id=posted.id,
-                    project=posted.project,
-                    feature=posted.feature,
-                    severity=posted.severity,
-                    status="triaged",
-                )
-            )
-        return {"status": "ok"}
+            newest = newest_image(session)
+            if newest is not None and created <= datetime.fromisoformat(newest.created_at):
+                raise HTTPException(409, "A newer or equal release is already published")
+            session.add(ImageRelease(**posted.model_dump(), published_at=datetime.now(UTC)))
+        return {"image": release.image}
 
     return app

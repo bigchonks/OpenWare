@@ -114,11 +114,9 @@ def _feature(
     return ClaimResult(report)
 
 
-def _bug(
-    claim: BugClaim, context: EvaluationContext, scoring: Scoring, evidence: Evidence
-) -> ClaimResult:
-    issue = context.issue(claim.issue)
-    worth = scoring.value.bug_severity.get(issue.severity, 0.0) if issue else 0.0
+def _bug(claim: BugClaim, spec: Spec, scoring: Scoring, evidence: Evidence) -> ClaimResult:
+    bug = spec.bug(claim.bug)
+    worth = scoring.value.bug_severity.get(bug.severity, 0.0) if bug else 0.0
     ok = tests_prove_change(claim.tests, evidence)
     reason = (
         "The regression test fails on the base commit and passes with the fix"
@@ -132,7 +130,7 @@ def _bug(
         "value": worth if ok else 0.0,
         "reason": reason,
         "tests": _test_rows(claim.tests, evidence),
-        "details": {"issue": claim.issue},
+        "details": {"bug": claim.bug},
     }
     return ClaimResult(report)
 
@@ -193,7 +191,7 @@ def evaluate_claim(
     if isinstance(claim, FeatureClaim):
         return _feature(claim, spec, context, scoring, evidence)
     if isinstance(claim, BugClaim):
-        return _bug(claim, context, scoring, evidence)
+        return _bug(claim, spec, scoring, evidence)
     if isinstance(claim, PerfClaim):
         return _perf(claim, spec, scoring, evidence)
     return _maintenance(claim, scoring, evidence)

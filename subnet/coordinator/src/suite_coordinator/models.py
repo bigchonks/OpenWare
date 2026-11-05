@@ -135,20 +135,47 @@ class MetCriterion(Base):
     round: Mapped[int] = mapped_column(Integer)
 
 
-class Issue(Base):
-    """Triaged bugs that fixes can claim. Status: triaged, closed."""
+class FixedBug(Base):
+    """A spec bug fixed by a merged submission. A revert deletes the row, reopening the bug."""
 
-    __tablename__ = "issues"
-    id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    project: Mapped[str] = mapped_column(String(64))
-    feature: Mapped[str] = mapped_column(String(160))
-    severity: Mapped[str] = mapped_column(String(16))
-    status: Mapped[str] = mapped_column(String(16), default="triaged")
-    closed_by: Mapped[str | None] = mapped_column(String(160))
+    __tablename__ = "fixed_bugs"
+    bug: Mapped[str] = mapped_column(String(160), primary_key=True)
+    project: Mapped[str] = mapped_column(String(64), index=True)
+    submission_id: Mapped[str] = mapped_column(String(160))
+    round: Mapped[int] = mapped_column(Integer)
+
+
+class Audit(Base):
+    """The post-merge security audit of one merged submission. Status: done or error."""
+
+    __tablename__ = "audits"
+    submission_id: Mapped[str] = mapped_column(String(160), primary_key=True)
+    project: Mapped[str] = mapped_column(String(64), index=True)
+    commit: Mapped[str] = mapped_column(String(64))
+    round: Mapped[int] = mapped_column(Integer)
+    status: Mapped[str] = mapped_column(String(16), default="done")
+    severity: Mapped[str] = mapped_column(String(16), default="none")
+    findings: Mapped[list[dict[str, str]]] = mapped_column(JSON, default=list)
+    runs: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list)
+    message: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime)
+
+
+class ImageRelease(Base):
+    """Owner-signed image releases, newest last. Validators' updaters run the newest one."""
+
+    __tablename__ = "image_releases"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    image: Mapped[str] = mapped_column(String(300))
+    weights_version: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[str] = mapped_column(String(64))
+    signer: Mapped[str] = mapped_column(String(64))
+    signature: Mapped[str] = mapped_column(String(256))
+    published_at: Mapped[datetime] = mapped_column(UtcDateTime)
 
 
 class Control(Base):
-    """Emergency control state: kind is project_paused, tool_disabled or coldkey_banned."""
+    """Emergency control state: kind is project_paused or coldkey_banned."""
 
     __tablename__ = "controls"
     kind: Mapped[str] = mapped_column(String(32), primary_key=True)

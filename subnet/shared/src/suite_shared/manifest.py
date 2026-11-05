@@ -14,7 +14,7 @@ class FeatureClaim:
 
 @dataclass(frozen=True, slots=True)
 class BugClaim:
-    issue: int
+    bug: str
     tests: tuple[str, ...]
     type: str = "bug"
 
@@ -63,7 +63,7 @@ def _claim(item: dict[str, Any]) -> Claim:
     if kind == "feature":
         return FeatureClaim(criteria=tuple(item["criteria"]), tests=tuple(item["tests"]))
     if kind == "bug":
-        return BugClaim(issue=item["issue"], tests=tuple(item["tests"]))
+        return BugClaim(bug=item["bug"], tests=tuple(item["tests"]))
     if kind == "perf":
         return PerfClaim(benchmark=item["benchmark"], claimed_speedup=item["claimed_speedup"])
     return MaintenanceClaim(

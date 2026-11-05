@@ -13,6 +13,7 @@ members = [
     "suite-shared",
     "suite-simulator",
     "suite-subnet",
+    "suite-updater",
     "suite-validator",
 ]
 
@@ -1309,6 +1310,7 @@ dependencies = [
     { name = "suite-releaser" },
     { name = "suite-shared" },
     { name = "suite-simulator" },
+    { name = "suite-updater" },
     { name = "suite-validator" },
 ]
 
@@ -1331,6 +1333,7 @@ requires-dist = [
     { name = "suite-releaser", editable = "releaser" },
     { name = "suite-shared", editable = "shared" },
     { name = "suite-simulator", editable = "simulator" },
+    { name = "suite-updater", editable = "updater" },
     { name = "suite-validator", editable = "validator" },
 ]
 
@@ -1341,6 +1344,23 @@ dev = [
     { name = "ruff", specifier = "==0.17.3" },
     { name = "types-jsonschema", specifier = "==4.26.0.20261006" },
     { name = "types-pyyaml", specifier = "==6.0.12.20261103" },
+]
+
+[[package]]
+name = "suite-updater"
+version = "0.1.0"
+source = { editable = "updater" }
+dependencies = [
+    { name = "httpx" },
+    { name = "suite-chain" },
+    { name = "suite-shared" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "httpx", specifier = ">=0.28.1" },
+    { name = "suite-chain", editable = "chain" },
+    { name = "suite-shared", editable = "shared" },
 ]
 
 [[package]]

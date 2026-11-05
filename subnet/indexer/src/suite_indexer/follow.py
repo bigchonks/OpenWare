@@ -8,7 +8,7 @@ from typing import Any, Protocol
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
-from suite_chain.chain import ChainEvent
+from suite_chain.chain import ChainEvent, Neuron
 from suite_indexer.models import BurnRow, CommitmentRow, Cursor, RegistrationRow, RevealRow
 
 log = logging.getLogger("suite.indexer")
@@ -22,6 +22,7 @@ class ChainReader(Protocol):
     def timestamp(self, block: int) -> datetime: ...
     def revealed(self, hotkey: str, block: int | None = None) -> list[tuple[bytes, int]]: ...
     def coldkey_of(self, hotkey: str, block: int | None = None) -> str: ...
+    def neurons(self, block: int | None = None) -> list[Neuron]: ...
 
 
 def _attr(attributes: Any, name: str, position: int) -> Any:
@@ -91,12 +92,32 @@ def last_block(session: Session) -> int | None:
     return cursor.block if cursor else None
 
 
+def seed_registrations(session: Session, chain: ChainReader, block: int) -> int:
+    """Records the UID holders at `block`, so neurons registered before the first recorded block
+    are known without replaying the chain from the subnet's start."""
+    rows = [
+        RegistrationRow(
+            block=block, event_index=n.uid, uid=n.uid, hotkey=n.hotkey, coldkey=n.coldkey
+        )
+        for n in chain.neurons(block)
+    ]
+    session.add_all(rows)
+    return len(rows)
+
+
 def catch_up(sessions: sessionmaker[Session], chain: ChainReader, start: int) -> int:
-    """Records every finalized block after the cursor, one transaction per block."""
+    """Records every finalized block after the cursor, one transaction per block. An empty database
+    starts with the UID holders just before `start`."""
     with sessions() as session:
         done = last_block(session)
+    if done is None:
+        done = start - 1
+        with sessions.begin() as session:
+            seeded = seed_registrations(session, chain, done) if done >= 0 else 0
+            session.add(Cursor(id=1, block=done))
+        log.info("block %s: %s registered neurons", done, seeded)
     head = chain.finalized_block()
-    block = start if done is None else done + 1
+    block = done + 1
     while block <= head:
         with sessions.begin() as session:
             count = record_block(session, chain, block)

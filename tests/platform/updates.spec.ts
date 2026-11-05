@@ -4,8 +4,8 @@ import { join } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
 
 // Runs against the local Worker stack from playwright.config.ts, which publishes the working tree
-// with the admin token below.
-const API = "http://127.0.0.1:4173/admin";
+// through the release service, with the admin token below.
+const API = "http://127.0.0.1:4176/admin";
 const AUTH = { Authorization: "Bearer local-admin" };
 const FIXTURE = join(import.meta.dirname, "../security/tools/attacker");
 

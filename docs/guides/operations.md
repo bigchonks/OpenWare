@@ -1,0 +1,119 @@
+# Operations guide
+
+How the owner runs the subnet in public: the coordinator and indexer, signed images for validators, the release service and the subnet site. [docs/architecture.md](../architecture.md) shows who runs what.
+
+## What the owner runs
+
+| Part | Where | From |
+|---|---|---|
+| Coordinator, indexer, Postgres | One server with Docker | [`subnet/deploy/owner`](../../subnet/deploy/owner) |
+| Submission blobs | An S3-compatible bucket, such as Cloudflare R2 | |
+| Images | A public container registry | [`subnet/Dockerfile`](../../subnet/Dockerfile) |
+| Releaser | The same server, with the `releases` profile | [`subnet/deploy/owner`](../../subnet/deploy/owner) |
+| Release service | A Cloudflare Worker with the releases R2 bucket | [`services/releases`](../../services/releases) |
+| Subnet site | Any static host | [`apps/subnet-site`](../../apps/subnet-site) |
+
+The coordinator needs Docker access: its screener and merge queue run the harness. Give the server the validator hardware in [validator.md](validator.md#requirements).
+
+## Keys
+
+- **Subnet owner hotkey.** Signs image releases. Validators read it from the chain, so nothing else needs to be published. Keep it off the server; signing happens on the owner's machine.
+- **Coordinator hotkey.** Signs the ledger and receives signed uploads and reports. It lives on the server, in `SUITE_WALLET_DIR`. It can be the owner hotkey, but a separate hotkey limits what a compromised server can sign.
+- **Admin token.** A long random string in `SUITE_ADMIN_TOKEN`, for the subnet site's owner page.
+- **Release token.** The release service's `ADMIN_TOKEN` secret, used by the releaser and the subnet site's release controls.
+
+## 1. Blob bucket
+
+Create a bucket for submission blobs, and an access key that can read and write it. For Cloudflare R2, create the bucket in the Cloudflare dashboard, then an R2 API token with Object Read and Write on that bucket. The endpoint is `<account id>.r2.cloudflarestorage.com` and the region is `auto`.
+
+## 2. Image
+
+Build the image, push it, and read its digest:
+
+<!-- test: owner-image -->
+```sh
+docker build --tag "$SUITE_REGISTRY/suite-subnet:$SUITE_VERSION" subnet
+docker push "$SUITE_REGISTRY/suite-subnet:$SUITE_VERSION"
+docker inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$SUITE_REGISTRY/suite-subnet:$SUITE_VERSION" | grep "^$SUITE_REGISTRY/suite-subnet@" > image.txt
+```
+
+`image.txt` now holds the image pinned by digest, such as `ghcr.io/owner/suite-subnet@sha256:...`. Everything runs that exact image.
+
+## 3. Coordinator and indexer
+
+On the server, copy `subnet/deploy/owner` to a directory, export its path as `SUITE_OWNER_DIR`, copy `.env.example` to `.env` there, and fill in every value. Set `SUITE_IMAGE` to the digest in `image.txt`. Then create the repository the coordinator merges into, and start the services:
+
+<!-- test: owner-start -->
+```sh
+mkdir -p "$SUITE_DATA_DIR"
+git clone --bare "$SUITE_REPOSITORY" "$SUITE_DATA_DIR/main.git"
+cd "$SUITE_OWNER_DIR"
+docker compose up --detach
+```
+
+The coordinator migrates the database on start. Check it:
+
+```sh
+curl "http://127.0.0.1:${SUITE_COORDINATOR_PORT:-8000}/v1/info"
+```
+
+Put the coordinator behind HTTPS, for example a Cloudflare Tunnel or a reverse proxy, and publish its URL to miners and validators.
+
+`main.git` is the only place main changes: the coordinator merges and reverts there, and the owner pushes spec changes there, for example `git push <server>:<SUITE_DATA_DIR>/main.git main`. With `SUITE_PUBLIC_REMOTE` set to the public repository's git URL, including credentials that may push, the coordinator pushes main there within seconds of each change. It only fast-forwards, so a public main that moved on its own is logged, never overwritten. Validators and miners read the public repository.
+
+Postgres keeps its data in the `postgres` Docker volume. Back it up with `docker compose exec postgres pg_dump -U suite suite`.
+
+## 4. Sign and publish the image
+
+On the owner's machine, with the owner wallet, sign the digest and publish the signed release to the coordinator:
+
+<!-- test: owner-sign -->
+```sh
+cd subnet
+uv run suite-updater sign "$(cat ../image.txt)" > ../release.json
+uv run suite-updater publish ../release.json
+```
+
+`sign` reads the owner wallet from `SUITE_OWNER_WALLET_NAME`, `SUITE_OWNER_WALLET_HOTKEY` and `SUITE_OWNER_WALLET_PATH` (or `SUITE_OWNER_DEV_URI` on a local chain), and `publish` reads `SUITE_COORDINATOR_URL` and `SUITE_ADMIN_TOKEN`. The coordinator refuses a release that the subnet owner hotkey did not sign, or that is not newer than the last one.
+
+Every validator's updater moves to the new digest within a minute. Point the owner services at the same digest by changing `SUITE_IMAGE` in the server's `.env` and running `docker compose up --detach` again.
+
+When scoring code changes, bump `WEIGHTS_VERSION` in `subnet/shared/src/suite_shared/incentives.py`, sign the new image with that version (`--weights-version`), and once validators have updated, raise the subnet's `weights_version` hyperparameter on the chain. The chain then refuses weights from older validators.
+
+## 5. Release service and releaser
+
+The release service is the only writer of the releases bucket. The platform's Workers only read it.
+
+```sh
+cd services/releases
+npx wrangler r2 bucket create suite-releases
+npx wrangler secret put ADMIN_TOKEN
+npx wrangler deploy --var ALLOWED_ORIGINS:'["https://subnet.example"]'
+```
+
+Set `SUITE_RELEASE_API` to the service's URL and `SUITE_RELEASE_TOKEN` to its `ADMIN_TOKEN` in the server's `.env`, then start the releaser:
+
+```sh
+docker compose --profile releases up --detach
+```
+
+The releaser builds every new commit on main and publishes changed tools to staging. Promotion, rollback, the schedule and turned-off tools are on the subnet site's owner page. See [docs/platform.md](../platform.md).
+
+## 6. Subnet site
+
+Build the site with the public URLs, then upload `apps/subnet-site/dist` to any static host:
+
+```sh
+VITE_COORDINATOR_URL=https://coordinator.example \
+VITE_RELEASE_URL=https://releases.example \
+VITE_REPOSITORY_URL=https://github.com/owner/repository \
+pnpm --filter @suite/subnet-site build
+```
+
+The site's public pages read the coordinator's public API. The owner page asks for the admin and release tokens and keeps them only in the browser tab.
+
+## Day to day
+
+- **Spec.** Edit `product/spec/<project>.yaml` and merge it to main. Features and bugs are tasks; each bug names its feature and severity. Changes apply from the next round.
+- **Audit findings.** The owner page lists the post-merge security audit's findings, most severe first. They never block a merge or become tasks; list a bug in the spec, revert the merge or turn off the tool.
+- **Emergency controls.** Revert a merge, pause a project or ban a coldkey from the owner page. Each action is published to the ledger with its reason.

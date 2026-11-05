@@ -6,11 +6,11 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from suite_coordinator.ledger_store import append
-from suite_coordinator.models import Control, Issue, MetCriterion, Round, Submission
+from suite_coordinator.models import Control, FixedBug, MetCriterion, Round, Submission
 from suite_coordinator.repo import revert
 from suite_coordinator.service import Coordinator
 
-KINDS = {"pause": "project_paused", "disable_tool": "tool_disabled", "ban": "coldkey_banned"}
+KINDS = {"pause": "project_paused", "ban": "coldkey_banned"}
 
 
 def current_round(session: Session) -> int:
@@ -19,7 +19,7 @@ def current_round(session: Session) -> int:
 
 
 def set_control(coordinator: Coordinator, action: str, target: str, on: bool, reason: str) -> None:
-    """`pause` a project, `disable_tool` a tool, or `ban` a coldkey; `on=False` lifts it."""
+    """`pause` a project or `ban` a coldkey; `on=False` lifts it."""
     kind = KINDS[action]
     with coordinator.sessions.begin() as session:
         existing = session.get(Control, (kind, target))
@@ -39,7 +39,7 @@ def set_control(coordinator: Coordinator, action: str, target: str, on: bool, re
 
 
 def revert_merge(coordinator: Coordinator, submission_id: str, reason: str) -> str:
-    """Reverts a merged submission on main and reopens the criteria and issues it closed."""
+    """Reverts a merged submission on main and reopens the criteria and bugs it closed."""
     with coordinator.sessions() as session:
         submission = session.get(Submission, submission_id)
         if submission is None or submission.status != "merged" or not submission.merged_commit:
@@ -59,10 +59,11 @@ def revert_merge(coordinator: Coordinator, submission_id: str, reason: str) -> s
         reopened = session.scalars(
             select(MetCriterion).where(MetCriterion.submission_id == submission_id)
         ).all()
-        for row in reopened:
+        unfixed = session.scalars(
+            select(FixedBug).where(FixedBug.submission_id == submission_id)
+        ).all()
+        for row in [*reopened, *unfixed]:
             session.delete(row)
-        for issue in session.scalars(select(Issue).where(Issue.closed_by == submission_id)):
-            issue.status, issue.closed_by = "triaged", None
         append(
             session,
             coordinator.keys,
@@ -75,6 +76,7 @@ def revert_merge(coordinator: Coordinator, submission_id: str, reason: str) -> s
                 "commit": commit,
                 "reverted_commit": merged_commit,
                 "reopened_criteria": sorted(r.criterion for r in reopened),
+                "reopened_bugs": sorted(r.bug for r in unfixed),
             },
         )
     return commit

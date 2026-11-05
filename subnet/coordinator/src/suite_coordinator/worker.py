@@ -15,7 +15,14 @@ from suite_coordinator.context import controls, evaluation_context, met_criteria
 from suite_coordinator.intake import Rejected, all_revealed, bundle_of, take_in
 from suite_coordinator.ledger_store import append
 from suite_coordinator.merging import MergeOutcome, merge_project
-from suite_coordinator.models import Evaluation, Issue, MetCriterion, Report, Round, Submission
+from suite_coordinator.models import (
+    Evaluation,
+    FixedBug,
+    MetCriterion,
+    Report,
+    Round,
+    Submission,
+)
 from suite_coordinator.service import Coordinator
 from suite_harness.pipeline import Submission as HarnessSubmission
 from suite_harness.pipeline import evaluate
@@ -390,10 +397,16 @@ class RoundWorker:
                                 round=number,
                             )
                         )
-                for issue_id in result.issues:
-                    issue = session.get(Issue, issue_id)
-                    if issue is not None:
-                        issue.status, issue.closed_by = "closed", submission.id
+                for bug in result.bugs:
+                    if session.get(FixedBug, bug) is None:
+                        session.add(
+                            FixedBug(
+                                bug=bug,
+                                project=outcome.project,
+                                submission_id=submission.id,
+                                round=number,
+                            )
+                        )
                 append(
                     session,
                     coordinator.keys,
@@ -406,7 +419,7 @@ class RoundWorker:
                         "coldkey": submission.coldkey,
                         "commit": outcome.commit,
                         "criteria": result.criteria,
-                        "issues": result.issues,
+                        "bugs": result.bugs,
                     },
                 )
             for submission_id, (evaluation, result) in results.items():

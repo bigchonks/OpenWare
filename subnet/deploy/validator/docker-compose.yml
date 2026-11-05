@@ -1,0 +1,36 @@
+# A validator and its updater. The updater checks the coordinator for image releases signed by the
+# subnet owner hotkey on the chain, and recreates the validator on each newer signed digest.
+# Every value comes from .env next to this file; see docs/guides/validator.md.
+#
+# SUITE_DATA_DIR and SUITE_DEPLOY_DIR are mounted at the same path inside the containers: the harness
+# and the updater drive the host's Docker daemon, which resolves bind mounts on the host.
+name: suite-validator
+
+services:
+  validator:
+    image: ${SUITE_IMAGE:?set SUITE_IMAGE to the image digest the owner signed}
+    command: ["suite-validator"]
+    env_file: .env
+    restart: unless-stopped
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ${SUITE_DATA_DIR:?set SUITE_DATA_DIR}:${SUITE_DATA_DIR}
+      - ${SUITE_WALLET_DIR:?set SUITE_WALLET_DIR}:/wallets:ro
+    environment:
+      SUITE_VALIDATOR_STATE: ${SUITE_DATA_DIR}/state
+      SUITE_HARNESS_CACHE: ${SUITE_DATA_DIR}/cache
+      SUITE_VALIDATOR_WORK: ${SUITE_DATA_DIR}/work
+      SUITE_VALIDATOR_WALLET_PATH: /wallets
+
+  updater:
+    image: ${SUITE_IMAGE}
+    command: ["suite-updater", "run"]
+    env_file: .env
+    restart: unless-stopped
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ${SUITE_DEPLOY_DIR:?set SUITE_DEPLOY_DIR}:${SUITE_DEPLOY_DIR}
+      - ${SUITE_DATA_DIR}:${SUITE_DATA_DIR}
+    environment:
+      SUITE_UPDATER_COMPOSE_DIR: ${SUITE_DEPLOY_DIR}
+      SUITE_UPDATER_STATE: ${SUITE_DATA_DIR}/updater
