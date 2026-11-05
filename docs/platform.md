@@ -20,6 +20,7 @@ The platform hosts the shell and every tool. Each merge is built from source, pu
 | Shell | `apps/shell` | Reads the release, hosts tool frames, catalog, tool pages, files, settings |
 | Local server | `services/platform/src/local/server.ts` | The same request handlers on Node, for the harness sandbox |
 | Dashboard | `apps/dashboard` | Release state, promotion, rollback and schedule, through the coordinator |
+| Release console | `apps/shell/public/console` | The same controls at `/console/` on the site, straight through the admin API, for deployments without the coordinator |
 
 Both Workers and the local server share one set of request handlers (`site-handler.ts`, `tools-handler.ts`), so the harness tests tools with the routing and headers production uses.
 
@@ -32,7 +33,9 @@ Each environment has a shell origin and a tool origin pattern, set in `ENVIRONME
 | production | `http://app.localhost:4173` | `http://<tool>.tools.localhost:4174` |
 | staging | `http://staging.app.localhost:4173` | `http://<tool>.staging-tools.localhost:4174` |
 
-The site Worker picks the environment from the request's origin. A tool frame loads `<tool origin>/<build id>/`, and the tool's `frame-ancestors` allows only its own environment's shell.
+The site Worker picks the environment from the request's host. Hosts are compared without the scheme, because a tunnel or proxy that ends TLS hands the runtime plain HTTP; response headers always use the configured origins. A tool frame loads `<tool origin>/<build id>/`, and the tool's `frame-ancestors` allows only its own environment's shell. Opening a bare tool origin redirects to the tool's page in the shell.
+
+The shell's `frame-src` uses a wildcard when `{tool}` is a whole leftmost label, as in `https://{tool}.tools.example`. A pattern such as `https://tool-{tool}.example` has no valid CSP wildcard, so `frame-src` lists each tool in the current release instead; a newly added tool then opens after the shell page reloads.
 
 ## Build ids
 
@@ -105,6 +108,10 @@ This starts both Workers under Cloudflare's local runtime, publishes the working
 To publish again after rebuilding a tool, run `pnpm --filter @suite/platform publish:local` (add `--promote` to update production too).
 
 To trigger the cron by hand: `curl "http://127.0.0.1:4173/cdn-cgi/local/scheduled?time=<epoch ms>"`.
+
+The release console is at http://app.localhost:4173/console/ (token `local-admin`).
+
+`stack.ts` also takes `--environments <file>` (a JSON list replacing the local environments), `--site-port` and `--tools-port`, to serve other hostnames, for example behind a Cloudflare Tunnel.
 
 ## Tests
 

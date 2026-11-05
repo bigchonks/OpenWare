@@ -28,11 +28,15 @@ export function parseEnvironments(setting: unknown): EnvironmentConfig[] {
 	return parsed.map(parseOne);
 }
 
+// Environments are matched on host, not scheme: behind a tunnel or proxy that ends TLS, the
+// runtime sees http while browsers use https. Headers always use the configured origins.
+const hostOf = (origin: string): string => origin.slice(origin.indexOf("://") + 3);
+
 export function environmentForShell(
 	configs: EnvironmentConfig[],
 	url: URL,
 ): EnvironmentConfig | undefined {
-	return configs.find((config) => config.shell_origin === url.origin);
+	return configs.find((config) => hostOf(config.shell_origin) === url.host);
 }
 
 export function toolForOrigin(
@@ -40,10 +44,10 @@ export function toolForOrigin(
 	url: URL,
 ): { config: EnvironmentConfig; tool: string } | undefined {
 	for (const config of configs) {
-		const [prefix = "", suffix = ""] = config.tools_origin.split(PLACEHOLDER);
-		const origin = url.origin;
-		if (!origin.startsWith(prefix) || !origin.endsWith(suffix)) continue;
-		const tool = origin.slice(prefix.length, origin.length - suffix.length);
+		const [prefix = "", suffix = ""] = hostOf(config.tools_origin).split(PLACEHOLDER);
+		const host = url.host;
+		if (!host.startsWith(prefix) || !host.endsWith(suffix)) continue;
+		const tool = host.slice(prefix.length, host.length - suffix.length);
 		if (TOOL_ID.test(tool)) return { config, tool };
 	}
 	return undefined;
@@ -53,7 +57,11 @@ export function toolOrigin(config: EnvironmentConfig, tool: string): string {
 	return config.tools_origin.replace(PLACEHOLDER, tool);
 }
 
-/** The tool origin pattern as a CSP source, such as https://*.tools.example. */
-export function toolsSource(config: EnvironmentConfig): string {
-	return config.tools_origin.replace(PLACEHOLDER, "*");
+/**
+ * The tool origin pattern as one CSP source, such as https://*.tools.example. CSP wildcards only
+ * replace a whole leftmost label, so a pattern like https://tool-{tool}.example has none (null).
+ */
+export function toolsWildcard(config: EnvironmentConfig): string | null {
+	const wildcard = config.tools_origin.replace(PLACEHOLDER, "*");
+	return /^[a-z]+:\/\/\*\./.test(wildcard) ? wildcard : null;
 }

@@ -48,15 +48,18 @@ export function toolHeaders(toolOrigin: string, shellOrigin: string): Headers {
 	};
 }
 
-/** Response headers for the shell. `toolsOrigin` may hold a wildcard, such as https://*.tools.example. */
-export function shellHeaders(toolsOrigin: string): Headers {
+/**
+ * Response headers for the shell. `toolSources` are the CSP sources of the tool origins it may frame,
+ * such as https://*.tools.example, or several origins separated by spaces.
+ */
+export function shellHeaders(toolSources: string): Headers {
 	const csp = [
 		"default-src 'self'",
 		"script-src 'self'",
 		"style-src 'self'",
 		"img-src 'self' data: blob:",
 		"connect-src 'self'",
-		`frame-src ${toolsOrigin}`,
+		`frame-src ${toolSources}`,
 		"object-src 'none'",
 		"form-action 'none'",
 		"base-uri 'none'",

@@ -2,18 +2,34 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import { join, resolve, sep } from "node:path";
 import { contentType } from "../content-types.ts";
 
-/** Serves a built single-page app: a file when one matches, otherwise index.html. */
+const isFile = (path: string) => existsSync(path) && statSync(path).isFile();
+const isDirectory = (path: string) => existsSync(path) && statSync(path).isDirectory();
+
+/**
+ * Serves a built single-page app as Workers static assets do: a file when one matches, a
+ * directory's index.html (adding the trailing slash first), otherwise the app's index.html.
+ */
 export function staticAssets(dir: string): (request: Request) => Promise<Response> {
 	return async (request) => {
-		const pathname = decodeURIComponent(new URL(request.url).pathname);
+		const url = new URL(request.url);
+		const pathname = decodeURIComponent(url.pathname);
 		const candidate = resolve(dir, `.${pathname}`);
-		const inside = candidate.startsWith(dir + sep);
-		const file =
-			inside && existsSync(candidate) && statSync(candidate).isFile()
-				? candidate
-				: join(dir, "index.html");
-		return new Response(readFileSync(file), {
-			headers: { "Content-Type": contentType(file), "Cache-Control": "no-cache" },
-		});
+		const inside = candidate === dir || candidate.startsWith(dir + sep);
+		if (
+			inside &&
+			candidate !== dir &&
+			isDirectory(candidate) &&
+			isFile(join(candidate, "index.html"))
+		) {
+			if (!pathname.endsWith("/")) return Response.redirect(new URL(`${url.pathname}/`, url), 307);
+			return file(join(candidate, "index.html"));
+		}
+		return file(inside && isFile(candidate) ? candidate : join(dir, "index.html"));
 	};
+}
+
+function file(path: string): Response {
+	return new Response(readFileSync(path), {
+		headers: { "Content-Type": contentType(path), "Cache-Control": "no-cache" },
+	});
 }

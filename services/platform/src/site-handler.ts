@@ -1,6 +1,11 @@
 import { shellHeaders } from "@suite/tool-build/headers";
 import { type AdminContext, handleAdmin, json } from "./admin.ts";
-import { type EnvironmentConfig, environmentForShell, toolsSource } from "./environments.ts";
+import {
+	type EnvironmentConfig,
+	environmentForShell,
+	toolOrigin,
+	toolsWildcard,
+} from "./environments.ts";
 import type { Release } from "./release.ts";
 import type { ReleaseSource } from "./store.ts";
 
@@ -36,9 +41,17 @@ async function manifest(source: ReleaseSource, config: EnvironmentConfig): Promi
 	return json(200, body);
 }
 
-async function withShellHeaders(response: Response, config: EnvironmentConfig): Promise<Response> {
+/** Tool origins the shell may frame: the wildcard, or each tool in the current release. */
+async function frameSources(source: ReleaseSource, config: EnvironmentConfig): Promise<string> {
+	const wildcard = toolsWildcard(config);
+	if (wildcard !== null) return wildcard;
+	const tools = (await source.current(config.name))?.tools ?? [];
+	return tools.map((tool) => toolOrigin(config, tool.id)).join(" ") || "'none'";
+}
+
+async function withShellHeaders(response: Response, frames: string): Promise<Response> {
 	const headers = new Headers(response.headers);
-	for (const [name, value] of Object.entries(shellHeaders(toolsSource(config)))) {
+	for (const [name, value] of Object.entries(shellHeaders(frames))) {
 		headers.set(name, value);
 	}
 	return new Response(response.body, { status: response.status, headers });
@@ -53,5 +66,6 @@ export async function serveSite(request: Request, context: SiteContext): Promise
 	const config = environmentForShell(context.configs, url);
 	if (config === undefined) return new Response("Unknown site", { status: 404 });
 	if (url.pathname === MANIFEST_PATH) return manifest(context.source, config);
-	return withShellHeaders(await context.assets(request), config);
+	const frames = await frameSources(context.source, config);
+	return withShellHeaders(await context.assets(request), frames);
 }

@@ -53,10 +53,16 @@ describe("tool origins", () => {
 		expect((await tool(`${staging}/${build}/`)).status).toBe(404);
 	});
 
+	it("sends the bare tool origin to the tool's page in the shell", async () => {
+		const response = await tool(`${staging}/`);
+		expect(response.status).toBe(302);
+		expect(response.headers.get("Location")).toBe("http://staging.app.localhost:4173/t/demo");
+		expect((await tool("http://other.staging-tools.localhost:4174/")).status).toBe(404);
+	});
+
 	it("refuses unknown builds, unsafe paths and unknown hosts", async () => {
 		expect((await tool(`${staging}/${"0".repeat(32)}/`)).status).toBe(404);
 		expect((await tool(`${staging}/${build}/%2e%2e/%2e%2e/build.json`)).status).toBe(404);
-		expect((await tool(`${staging}/`)).status).toBe(404);
 		expect((await tool(`http://demo.example.com/${build}/`)).status).toBe(404);
 	});
 });
@@ -86,5 +92,38 @@ describe("shell site", () => {
 			"frame-src http://*.tools.localhost:4174",
 		);
 		expect((await site("http://unknown.localhost:4173/")).status).toBe(404);
+	});
+});
+
+describe("behind a tunnel that ends TLS", () => {
+	const configs = [
+		{
+			name: "staging" as const,
+			shell_origin: "https://suite-staging.example.com",
+			tools_origin: "https://suite-staging-tool-{tool}.example.com",
+		},
+	];
+
+	it("matches plain-http requests on host and answers with the configured https origins", async () => {
+		const response = await serveTool(
+			new Request(`http://suite-staging-tool-demo.example.com/${build}/`),
+			store,
+			configs,
+		);
+		expect(response.status).toBe(200);
+		const csp = response.headers.get("Content-Security-Policy") ?? "";
+		expect(csp).toContain("script-src 'self' https://suite-staging-tool-demo.example.com");
+		expect(csp).toContain("frame-ancestors https://suite-staging.example.com");
+	});
+
+	it("lists each released tool in frame-src when the pattern has no CSP wildcard", async () => {
+		const response = await serveSite(new Request("http://suite-staging.example.com/"), {
+			source: store,
+			configs,
+			assets: async () => new Response("<!doctype html>"),
+		});
+		expect(response.headers.get("Content-Security-Policy")).toContain(
+			"frame-src https://suite-staging-tool-demo.example.com;",
+		);
 	});
 });

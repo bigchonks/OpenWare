@@ -1,15 +1,16 @@
 #!/usr/bin/env node
 import { type ChildProcess, spawn } from "node:child_process";
-import { existsSync, readdirSync, rmSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { publishWorkingTree } from "./publisher.ts";
 
-// The platform under Cloudflare's local runtime: the site Worker on 4173 and the tools Worker on
-// 4174, sharing one local R2 store. Local dev never runs cron triggers, so this process fires the
+// The platform under Cloudflare's local runtime: the site Worker on --site-port (4173) and the
+// tools Worker on --tools-port (4174), sharing one local R2 store. Local dev never runs cron triggers, so this process fires the
 // site Worker's scheduled handler at the top of every hour, as Cloudflare does.
 //   --publish   publish the working tree's builds to staging and production before serving tools
 //   --fresh     start from an empty store
+//   --environments <file>   a JSON list of environments, replacing the local ones in wrangler.*.jsonc
 
 const PACKAGE = resolve(import.meta.dirname, "../..");
 const ROOT = resolve(PACKAGE, "../..");
@@ -23,14 +24,28 @@ const { values: options } = parseArgs({
 		publish: { type: "boolean", default: false },
 		fresh: { type: "boolean", default: false },
 		fixtures: { type: "boolean", default: process.env.SUITE_TEST_TOOLS === "1" },
+		environments: { type: "string" },
+		"site-port": { type: "string", default: "4173" },
+		"tools-port": { type: "string", default: "4174" },
 	},
 });
 
 const children: ChildProcess[] = [];
+const sitePort = Number(options["site-port"]);
+const toolsPort = Number(options["tools-port"]);
+const siteUrl = `http://127.0.0.1:${sitePort}`;
+const environments =
+	options.environments === undefined
+		? []
+		: [
+				"--var",
+				`ENVIRONMENTS:${JSON.stringify(JSON.parse(readFileSync(options.environments, "utf8")))}`,
+			];
 
 function worker(config: string, port: number, inspector: number, extra: string[] = []): void {
 	const args = ["dev", "-c", config, "--port", String(port), "--ip", options.ip];
-	args.push("--inspector-port", String(inspector), "--persist-to", options.state, ...extra);
+	args.push("--inspector-port", String(inspector), "--persist-to", options.state, ...environments);
+	args.push(...extra);
 	const child = spawn(WRANGLER, args, {
 		cwd: PACKAGE,
 		stdio: "inherit",
@@ -56,9 +71,7 @@ function scheduleNextTick(): void {
 	const hour = 3_600_000;
 	const next = Math.ceil((Date.now() + 1) / hour) * hour;
 	setTimeout(async () => {
-		await fetch(`http://127.0.0.1:4173/cdn-cgi/local/scheduled?time=${next}`).catch(
-			() => undefined,
-		);
+		await fetch(`${siteUrl}/cdn-cgi/local/scheduled?time=${next}`).catch(() => undefined);
 		scheduleNextTick();
 	}, next - Date.now());
 }
@@ -76,13 +89,13 @@ if (options.fresh && existsSync(options.state)) {
 		rmSync(resolve(options.state, entry), { recursive: true, force: true });
 	}
 }
-worker("wrangler.site.jsonc", 4173, 9331, ["--var", `ADMIN_TOKEN:${options.token}`]);
-await ready(4173);
+worker("wrangler.site.jsonc", sitePort, sitePort + 5000, ["--var", `ADMIN_TOKEN:${options.token}`]);
+await ready(sitePort);
 if (options.publish) {
-	const api = "http://127.0.0.1:4173";
+	const api = siteUrl;
 	const published = await publishWorkingTree({ ...options, root: ROOT, api, promote: true });
 	console.log(`Published ${published.join(", ")}`);
 }
 // The runtimes share one SQLite-backed store, so the second starts once the first has created it.
-worker("wrangler.tools.jsonc", 4174, 9332);
+worker("wrangler.tools.jsonc", toolsPort, toolsPort + 5000);
 scheduleNextTick();

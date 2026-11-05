@@ -1,7 +1,7 @@
 import { toolHeaders } from "@suite/tool-build/headers";
 import { isBuildPath } from "./build-id.ts";
 import { contentType } from "./content-types.ts";
-import { type EnvironmentConfig, toolForOrigin } from "./environments.ts";
+import { type EnvironmentConfig, toolForOrigin, toolOrigin } from "./environments.ts";
 import { BUILD_ID } from "./release.ts";
 import type { ReleaseSource } from "./store.ts";
 
@@ -43,13 +43,17 @@ export async function serveTool(
 	if (url.pathname === "/health") return new Response("ok");
 	const target = toolForOrigin(configs, url);
 	const parts = splitPath(url);
-	if (target === undefined || parts === null || !isBuildPath(parts.path)) return notFound();
+	if (target === undefined) return notFound();
+	// A tool runs inside the shell, so its bare origin sends people to the tool's page there.
+	if (url.pathname === "/" && (await serves(source, target.config, target.tool)))
+		return Response.redirect(`${target.config.shell_origin}/t/${target.tool}`, 302);
+	if (parts === null || !isBuildPath(parts.path)) return notFound();
 	if (request.method !== "GET" && request.method !== "HEAD") return notFound();
 	if (!(await serves(source, target.config, target.tool))) return notFound();
 	const file = await source.buildFile(target.tool, parts.build, parts.path);
 	if (file === null) return notFound();
 	const headers = {
-		...toolHeaders(url.origin, target.config.shell_origin),
+		...toolHeaders(toolOrigin(target.config, target.tool), target.config.shell_origin),
 		"Content-Type": contentType(parts.path),
 		"Content-Length": String(file.size),
 		"Cache-Control": "public, max-age=31536000, immutable",
