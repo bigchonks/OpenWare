@@ -2,6 +2,9 @@
 # post-merge audit), the indexer, the releaser and Postgres. Blobs go to an S3-compatible bucket such
 # as Cloudflare R2. Every value comes from .env next to this file; see docs/guides/operations.md.
 #
+# The coordinator listens on 127.0.0.1 only: publish it through HTTPS, such as a Cloudflare Tunnel or
+# a reverse proxy on this host.
+#
 # SUITE_DATA_DIR is mounted at the same path inside the containers: the harness starts sandbox
 # containers through the host's Docker daemon, which resolves bind mounts on the host.
 name: suite-owner
@@ -37,7 +40,7 @@ services:
   coordinator:
     <<: *service
     command: ["suite-coordinator", "serve"]
-    ports: ["${SUITE_COORDINATOR_PORT:-8000}:8000"]
+    ports: ["127.0.0.1:${SUITE_COORDINATOR_PORT:-8000}:8000"]
     volumes: *harness-volumes
     environment: &paths
       SUITE_DATABASE_URL: postgresql+psycopg://suite:${SUITE_POSTGRES_PASSWORD}@postgres/suite

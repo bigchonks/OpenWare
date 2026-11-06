@@ -2,9 +2,11 @@ import { defineConfig, devices } from "@playwright/test";
 
 // Run with `pnpm e2e`, which builds everything first. The shell and tools are served by the site and
 // tools Workers under Cloudflare's local runtime, from a fresh store seeded with the working tree's
-// builds and the security fixtures.
+// builds and the security fixtures. Accounts start empty, in a database only these tests use.
 const env = { SUITE_TEST_TOOLS: "1" };
-const STACK = "node services/releases/src/local/stack.ts --publish --fresh";
+const STACK = "node services/releases/src/local/stack.ts --publish --fresh --fresh-accounts";
+const ACCOUNTS =
+	"--accounts-state services/accounts/.wrangler/e2e-state --database postgres://suite:suite@127.0.0.1:5433/accounts_e2e";
 
 export default defineConfig({
 	testMatch: [
@@ -13,6 +15,8 @@ export default defineConfig({
 		"tests/accessibility/**/*.spec.ts",
 		"tests/platform/**/*.spec.ts",
 		"tests/subnet-site/**/*.spec.ts",
+		"tests/accounts/**/*.spec.ts",
+		"tests/shell/**/*.spec.ts",
 	],
 	fullyParallel: true,
 	forbidOnly: Boolean(process.env.CI),
@@ -29,7 +33,7 @@ export default defineConfig({
 	],
 	webServer: [
 		{
-			command: `${STACK} --state services/releases/.wrangler/e2e-state`,
+			command: `${STACK} --state services/releases/.wrangler/e2e-state ${ACCOUNTS}`,
 			url: "http://127.0.0.1:4174/health",
 			env,
 			reuseExistingServer: !process.env.CI,

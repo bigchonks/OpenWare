@@ -1,0 +1,167 @@
+/*
+ * Buttons. `.button` is the neutral default; unclassed <button> elements share it until pages
+ * give them a variant. Links styled as buttons use the same classes.
+ */
+.button,
+button:not([class]) {
+	--button-bg: var(--suite-surface-hover);
+	--button-bg-hover: var(--suite-surface-active);
+	--button-bg-active: color-mix(in srgb, var(--suite-surface-active), var(--suite-text) 10%);
+	--button-fg: var(--suite-text);
+	--button-border: transparent;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: var(--suite-space-2);
+	min-block-size: var(--suite-control-height);
+	padding: 0 var(--suite-space-4);
+	border: 1px solid var(--button-border);
+	border-radius: var(--suite-radius-full);
+	background: var(--button-bg);
+	color: var(--button-fg);
+	font: inherit;
+	font-size: var(--suite-font-size-md);
+	font-weight: var(--suite-font-weight-medium);
+	line-height: var(--suite-line-height-tight);
+	text-align: center;
+	text-decoration: none;
+	white-space: nowrap;
+	cursor: pointer;
+	user-select: none;
+	transition:
+		background-color var(--motion-fast) var(--suite-easing),
+		border-color var(--motion-fast) var(--suite-easing),
+		color var(--motion-fast) var(--suite-easing);
+}
+
+.button:hover,
+button:not([class]):hover {
+	background: var(--button-bg-hover);
+	color: var(--button-fg);
+}
+
+.button:active,
+button:not([class]):active {
+	background: var(--button-bg-active);
+}
+
+.button--primary {
+	--button-bg: var(--suite-accent-fill);
+	--button-bg-hover: var(--suite-accent-fill-hover);
+	--button-bg-active: var(--suite-accent-fill-active);
+	--button-fg: var(--suite-accent-fill-text);
+}
+
+.button--secondary {
+	--button-bg: transparent;
+	--button-bg-hover: var(--suite-surface-hover);
+	--button-bg-active: var(--suite-surface-active);
+	--button-border: var(--suite-border-strong);
+}
+
+.button--quiet {
+	--button-bg: transparent;
+	--button-bg-hover: var(--suite-surface-hover);
+	--button-bg-active: var(--suite-surface-active);
+}
+
+.button--danger {
+	--button-bg: var(--suite-danger-fill);
+	--button-bg-hover: var(--suite-danger-fill-hover);
+	--button-bg-active: var(--suite-danger-fill-active);
+	--button-fg: var(--suite-danger-fill-text);
+}
+
+.button--small {
+	min-block-size: var(--suite-control-height-small);
+	padding: 0 var(--suite-space-3);
+	gap: var(--suite-space-1);
+	font-size: var(--suite-font-size-sm);
+}
+
+.button--large {
+	min-block-size: var(--suite-control-height-large);
+	padding: 0 var(--suite-space-5);
+	font-size: var(--suite-font-size-lg);
+}
+
+.button--icon {
+	inline-size: var(--suite-control-height);
+	padding: 0;
+}
+
+.button--icon.button--small {
+	inline-size: var(--suite-control-height-small);
+}
+
+.button--icon.button--large {
+	inline-size: var(--suite-control-height-large);
+}
+
+.button--small .icon {
+	inline-size: 16px;
+	block-size: 16px;
+}
+
+.button--block {
+	display: flex;
+	inline-size: 100%;
+}
+
+.button[aria-pressed="true"],
+.button[aria-expanded="true"].button--quiet {
+	--button-bg: var(--suite-accent-subtle);
+	--button-bg-hover: var(--suite-accent-subtle);
+	--button-fg: var(--suite-accent);
+}
+
+.button:disabled,
+.button[aria-disabled="true"],
+button:not([class]):disabled {
+	--button-bg: var(--suite-surface-hover);
+	--button-bg-hover: var(--suite-surface-hover);
+	--button-bg-active: var(--suite-surface-hover);
+	--button-fg: var(--suite-text-subtle);
+	--button-border: transparent;
+	cursor: not-allowed;
+}
+
+.button--quiet:disabled,
+.button--quiet[aria-disabled="true"] {
+	--button-bg: transparent;
+	--button-bg-hover: transparent;
+	--button-bg-active: transparent;
+}
+
+.quiet-link {
+	color: var(--suite-text-muted);
+	text-decoration: none;
+	font-weight: var(--suite-font-weight-medium);
+}
+
+.quiet-link:hover {
+	color: var(--suite-text);
+	text-decoration: underline;
+}
+
+.arrow-link {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--suite-space-1);
+	font-weight: var(--suite-font-weight-medium);
+	text-decoration: none;
+}
+
+.arrow-link:hover {
+	text-decoration: underline;
+}
+
+.arrow-link .icon {
+	inline-size: 16px;
+	block-size: 16px;
+	transition: transform var(--motion-fast) var(--suite-easing);
+}
+
+.arrow-link:hover .icon {
+	transform: translateX(2px);
+}

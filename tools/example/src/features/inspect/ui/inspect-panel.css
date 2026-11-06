@@ -1,18 +1,143 @@
+.inspect-panel .panel-header {
+	position: relative;
+}
+
 .inspect-panel__actions {
 	display: flex;
 	flex-wrap: wrap;
 	gap: var(--suite-space-2);
-	margin-block-end: var(--suite-space-4);
 }
 
-.inspect-panel table {
-	width: 100%;
+.inspect-panel__actions svg {
+	inline-size: 16px;
+	block-size: 16px;
+}
+
+/* On a phone, compact padding keeps the three actions on one line, and below 368px the icon goes. */
+@media (max-width: 26rem) {
+	.inspect-panel__actions button {
+		padding-inline: var(--suite-space-3);
+	}
+}
+
+@media (max-width: 23rem) {
+	.inspect-panel__actions svg {
+		display: none;
+	}
+}
+
+/* A thin bar on the header's bottom edge while the checksums are computed. It sweeps across,
+   or stands still in the middle when the person asks for less motion. */
+.inspect-panel__progress {
+	position: absolute;
+	inset-inline: 0;
+	inset-block-end: 0;
+	inline-size: 100%;
+	block-size: 2px;
+	border: 0;
+	background:
+		linear-gradient(90deg, transparent, var(--suite-accent), transparent) 50% / 40% 100% no-repeat;
+	appearance: none;
+}
+
+.inspect-panel__progress::-webkit-progress-bar {
+	background: transparent;
+}
+
+.inspect-panel__progress::-moz-progress-bar {
+	background: transparent;
+}
+
+/* The table runs edge to edge, and the first column takes the spare width. */
+.inspect-panel > table {
+	inline-size: calc(100% + 2 * var(--suite-space-4));
+	margin-inline: calc(-1 * var(--suite-space-4));
 	border-collapse: collapse;
+	font-variant-numeric: tabular-nums;
+}
+
+.inspect-panel > .panel-header + table {
+	margin-block-start: calc(-1 * var(--suite-space-4));
 }
 
 .inspect-panel th,
 .inspect-panel td {
-	text-align: start;
-	padding: var(--suite-space-2);
+	padding: var(--suite-space-2) var(--suite-space-4);
 	border-block-end: 1px solid var(--suite-border);
+	text-align: start;
+}
+
+.inspect-panel th {
+	font-size: var(--suite-font-size-sm);
+	font-weight: var(--suite-font-weight-medium);
+	color: var(--suite-text-muted);
+	white-space: nowrap;
+}
+
+.inspect-panel th:first-child {
+	inline-size: 100%;
+}
+
+.inspect-panel td:first-child {
+	overflow-wrap: anywhere;
+}
+
+.inspect-panel tbody tr:last-child td {
+	border-block-end: 0;
+}
+
+.inspect-panel .inspect-panel__number {
+	text-align: end;
+	white-space: nowrap;
+}
+
+.inspect-panel code {
+	font-family: var(--suite-font-mono);
+	font-size: var(--suite-font-size-sm);
+	color: var(--suite-text-muted);
+}
+
+/* Before the first file: an icon, one sentence, and a hint that names the first action. */
+.inspect-panel__empty {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: var(--suite-space-1);
+	padding: var(--suite-space-10) var(--suite-space-6);
+	text-align: center;
+	color: var(--suite-text-muted);
+}
+
+.inspect-panel__empty p {
+	margin: 0;
+}
+
+.inspect-panel__empty svg {
+	inline-size: 40px;
+	block-size: 40px;
+	margin-block-end: var(--suite-space-2);
+}
+
+.inspect-panel__empty-title {
+	font-size: var(--suite-font-size-lg);
+	font-weight: var(--suite-font-weight-medium);
+	color: var(--suite-text);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	.inspect-panel__progress {
+		animation: inspect-panel-progress 1.2s var(--suite-easing) infinite;
+	}
+}
+
+@keyframes inspect-panel-progress {
+	from {
+		background-position: -70% 0;
+	}
+
+	to {
+		background-position: 170% 0;
+	}
 }

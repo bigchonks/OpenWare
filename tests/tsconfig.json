@@ -6,6 +6,9 @@
 		"accessibility/*.ts",
 		"harness/*.ts",
 		"platform/*.ts",
-		"subnet-site/*.ts"
+		"subnet-site/*.ts",
+		"accounts/*.ts",
+		"shell/*.ts",
+		"lighthouse/*.ts"
 	]
 }

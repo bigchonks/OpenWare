@@ -1,0 +1,71 @@
+/* The global footer: product line, links and the release id. */
+.site-footer {
+	margin-block-start: auto;
+	border-block-start: 1px solid var(--suite-border);
+	background: var(--suite-surface);
+	color: var(--suite-text-muted);
+}
+
+.site-footer__main {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: var(--suite-space-6) var(--suite-space-12);
+	padding-block: var(--suite-space-10) var(--suite-space-8);
+}
+
+.site-footer__about {
+	display: flex;
+	flex-direction: column;
+	gap: var(--suite-space-3);
+	max-inline-size: 26rem;
+}
+
+.site-footer__about > p {
+	margin: 0;
+}
+
+.site-footer__links {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--suite-space-2) var(--suite-space-6);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.site-footer__links > li {
+	margin: 0;
+}
+
+.site-footer__links a {
+	display: inline-flex;
+	align-items: center;
+	min-block-size: var(--suite-control-height-small);
+	color: var(--suite-text-muted);
+	font-weight: var(--suite-font-weight-medium);
+	text-decoration: none;
+}
+
+.site-footer__links a:hover {
+	color: var(--suite-text);
+	text-decoration: underline;
+}
+
+.site-footer__meta {
+	padding-block: var(--suite-space-4);
+	border-block-start: 1px solid var(--suite-border);
+	font-size: var(--suite-font-size-sm);
+}
+
+.site-footer__meta > p {
+	margin: 0;
+}
+
+.site-footer__meta code {
+	padding: 0;
+	border: 0;
+	background: none;
+	color: inherit;
+}

@@ -39,6 +39,9 @@ describe("structure.yaml", () => {
 		expect(() =>
 			parseStructure(text.replace("  entry: [feature-api", "  entri: [feature-api")),
 		).toThrow(/unknown role "entri"/);
+		expect(() =>
+			parseStructure(text.replace("roles: [entry-style,", "roles: [entry-styles,")),
+		).toThrow(/style\.roles: unknown role "entry-styles"/);
 	});
 });
 

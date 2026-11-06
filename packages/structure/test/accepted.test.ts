@@ -34,6 +34,15 @@ describe("accepted code", () => {
 		expect(exampleRepo().findings()).toEqual([]);
 	});
 
+	it("holds the example tool's stylesheets to the style rules", () => {
+		const repo = exampleRepo();
+		const uses = repo.read(tool("src/main.css")).split("var(--suite-").length - 1;
+		repo.edit(tool("src/main.css"), (text) => text.replaceAll("var(--suite-", "var(--suite-x-"));
+		const unknown = repo.findings().filter((item) => item.rule === "style-unknown-token");
+		expect(uses).toBeGreaterThan(0);
+		expect(unknown).toHaveLength(uses);
+	});
+
 	it("accepts the repository's own tools", () => {
 		expect(checkStructure(REPO).findings).toEqual([]);
 	});

@@ -14,7 +14,97 @@ import { connect } from "@suite/tool-sdk";
 const suite = await connect();
 ```
 
-`connect()` applies the shell's theme tokens to the page and keeps them in sync. It fails with `UNAVAILABLE` when the page is not inside the shell.
+`connect()` applies the shell's theme tokens to the page and keeps them in sync. It fails with `UNAVAILABLE` when the page is not inside the shell. The shell covers the tool with a loading screen until `connect()` reaches it, and offers a reload when that takes more than 15 seconds.
+
+## Theme tokens
+
+With the `ui.theme` capability, every token is set on the page as a `--suite-<name>` CSS custom property, for example `var(--suite-surface)`. The shell opens in the dark theme; people can switch to light or follow their system. Style a tool only with these tokens so it matches the shell in both themes.
+
+Token names are additive only: a name is never renamed or removed, and new names may be added. Values can change in any release, so do not copy them into a tool.
+
+Both themes pass WCAG 2.2 AA, checked by `src/theme.test.ts`. `text` and `text-muted` reach 4.5:1 on every surface, including `surface-hover` and `surface-active`. `accent` reaches 4.5:1 as link text on `bg`, `surface`, `surface-raised` and `surface-hover`, `accent-text` on `accent`, `accent-hover` and `accent-active`, and `accent-fill-text` on every `accent-fill` state, and `danger-fill-text` on every `danger-fill` state. Primary buttons use the `accent-fill` family, destructive buttons the `danger-fill` family. Each status colour reaches 4.5:1 on `bg`, `surface`, `surface-raised`, `surface-hover` and its own `-subtle` background. `border-strong` and `focus` reach 3:1 against `bg`, `surface`, `surface-raised`, `surface-sunken` and `surface-hover`. Use `surface-active` only as a fill behind `text` or `text-muted`: accent, status and outline colours are not checked on it.
+
+### Colours and shadows
+
+| Name | Purpose | Dark | Light |
+|---|---|---|---|
+| `bg` | Page background. | `#1b1b1b` | `#f4f4f4` |
+| `surface` | Panels and toolbars. | `#232323` | `#ffffff` |
+| `surface-raised` | Cards, popovers and menus. | `#2c2c2c` | `#ffffff` |
+| `surface-sunken` | Inputs and wells. | `#161616` | `#f0f0f0` |
+| `surface-hover` | Background of a hovered row or control. | `#333333` | `#ebebeb` |
+| `surface-active` | Background of a pressed row or control. | `#3a3a3a` | `#e1e1e1` |
+| `overlay` | Backdrop behind a modal. | `rgb(0 0 0 / 0.6)` | `rgb(0 0 0 / 0.4)` |
+| `text` | Main text. | `#ebebeb` | `#1f1f1f` |
+| `text-muted` | Secondary text, readable on every surface. | `#b0b0b0` | `#5c5c5c` |
+| `text-subtle` | Placeholders and disabled text. Readable on `bg`, `surface` and `surface-sunken`. | `#949494` | `#6b6b6b` |
+| `text-inverse` | Text on a `text` coloured or status coloured fill. | `#121212` | `#ffffff` |
+| `border` | Dividers. Decorative only. | `#383838` | `#dadada` |
+| `border-strong` | Outlines of inputs and controls. | `#808080` | `#828282` |
+| `accent` | Links, selected items and focus. | `#5ba0f8` | `#0b5ecb` |
+| `accent-text` | Text on an `accent` fill. | `#121212` | `#ffffff` |
+| `accent-hover` | Accent fill on hover. | `#76aff9` | `#0951ae` |
+| `accent-active` | Accent fill while pressed. | `#93c0fb` | `#084391` |
+| `accent-subtle` | Background of a selected row. | `#142843` | `#e7f1fe` |
+| `accent-fill` | Primary button background. | `#1a6ae0` | `#0b5ecb` |
+| `accent-fill-hover` | Primary button on hover. | `#155dc7` | `#0951ae` |
+| `accent-fill-active` | Primary button while pressed. | `#1250ad` | `#084391` |
+| `accent-fill-text` | Text on a primary button. | `#ffffff` | `#ffffff` |
+| `focus` | Focus outline. | `#5ba0f8` | `#0b5ecb` |
+| `danger` | Error text and destructive actions. | `#f4766c` | `#c12115` |
+| `danger-subtle` | Background of an error message. | `#371715` | `#fde9e7` |
+| `danger-fill` | Destructive button background. | `#d32f2f` | `#c12115` |
+| `danger-fill-hover` | Destructive button on hover. | `#bf2a2a` | `#a81c12` |
+| `danger-fill-active` | Destructive button while pressed. | `#a82525` | `#8f180f` |
+| `danger-fill-text` | Text on a destructive button. | `#ffffff` | `#ffffff` |
+| `success` | Success text. | `#4dcb82` | `#0a7637` |
+| `success-subtle` | Background of a success message. | `#153221` | `#e2f8eb` |
+| `warning` | Warning text. | `#eaab3e` | `#84580b` |
+| `warning-subtle` | Background of a warning message. | `#362812` | `#fdf1dd` |
+| `info` | Information text. | `#51abec` | `#0e59af` |
+| `info-subtle` | Background of an information message. | `#152937` | `#e7f2fd` |
+| `shadow-small` | Shadow of buttons and small cards. | `0 1px 2px rgb(0 0 0 / 0.4)` | `0 1px 2px rgb(0 0 0 / 0.08)` |
+| `shadow` | Shadow of popovers and toasts. | `0 4px 16px rgb(0 0 0 / 0.5)` | `0 4px 16px rgb(0 0 0 / 0.12)` |
+| `shadow-large` | Shadow of dialogs. | `0 12px 32px rgb(0 0 0 / 0.6)` | `0 12px 32px rgb(0 0 0 / 0.16)` |
+
+### Type, space, shape, motion and layers
+
+These are the same in both themes.
+
+| Name | Purpose | Dark and light |
+|---|---|---|
+| `font-sans` | Interface text. | `system-ui, -apple-system, "Segoe UI", Roboto, sans-serif` |
+| `font-mono` | Code and numbers in columns. | `ui-monospace, "SF Mono", Menlo, Consolas, monospace` |
+| `font-size-xs` | Badges and fine print. | `11px` |
+| `font-size-sm` | Secondary text and labels. | `12px` |
+| `font-size-md` | Default interface text. | `14px` |
+| `font-size-lg` | Lead text. | `16px` |
+| `font-size-xl` | Small headings. | `20px` |
+| `font-size-2xl` | Section headings. | `24px` |
+| `font-size-3xl` | Page headings. | `32px` |
+| `font-size-4xl` | Hero headings. | `44px` |
+| `font-weight-regular` | Body text. | `400` |
+| `font-weight-medium` | Labels and buttons. | `500` |
+| `font-weight-bold` | Headings. | `700` |
+| `line-height-tight` | Headings and controls. | `1.2` |
+| `line-height` | Body text. | `1.5` |
+| `space-1`, `space-2`, `space-3`, `space-4`, `space-5`, `space-6` | Gaps and padding on a 4px scale. | `4px`, `8px`, `12px`, `16px`, `20px`, `24px` |
+| `space-8`, `space-10`, `space-12`, `space-16` | Larger gaps between sections. | `32px`, `40px`, `48px`, `64px` |
+| `radius-small` | Buttons, inputs and badges. | `4px` |
+| `radius` | Cards and panels. | `8px` |
+| `radius-large` | Dialogs and large cards. | `12px` |
+| `radius-full` | Pills and round buttons. | `999px` |
+| `control-height-small` | Compact buttons and inputs. | `24px` |
+| `control-height` | Default buttons and inputs. | `32px` |
+| `control-height-large` | Prominent buttons. | `40px` |
+| `duration-fast` | Hover and focus changes. | `120ms` |
+| `duration` | Panels and toasts moving in or out. | `200ms` |
+| `easing` | Timing function for transitions. | `cubic-bezier(0, 0, 0.2, 1)` |
+| `z-header` | Sticky headers. | `100` |
+| `z-modal` | Modal layers. | `200` |
+| `z-toast` | Toasts, above everything else. | `300` |
+
+Turn transitions off under `@media (prefers-reduced-motion: reduce)`.
 
 ## Capabilities
 
@@ -22,23 +112,25 @@ Declare each capability in `tool.yaml`. The project must allow it in `product/pr
 
 | Capability | Calls | Notes |
 |---|---|---|
-| `files.open` | `suite.files.open({ accept, multiple })` | Shows the file picker. Returns `[]` when the user cancels. |
+| `files.open` | `suite.files.open({ accept, multiple })` | Shows the file picker. Returns `[]` when the user cancels. A file the user handed to the tool from the Files page or another app comes back at once, without the picker, when it matches `accept`. |
 | `files.save` | `suite.files.save({ name, data, type })` | Downloads the file to the user's device. |
 | `storage.scratch` | `suite.scratch.read`, `write`, `delete`, `list`, `usage` | Private files for this tool, 50 MB by default. Paths use letters, digits, `.`, `_`, `-` and `/`. |
 | `ui.theme` | `suite.ui.theme()`, `suite.ui.onThemeChange(listener)` | Tokens are also set as `--suite-<name>` CSS custom properties. |
-| `ui.toast` | `suite.ui.toast(message, kind)` | `kind` is `info`, `success` or `error`. |
+| `ui.toast` | `suite.ui.toast(message, kind)` | `kind` is `info`, `success` or `error`. Errors stay until the user dismisses them; the others close after 5 seconds. |
 | `ui.dialog` | `suite.ui.dialog({ title, message, confirmLabel, cancelLabel, tone })` | Resolves to `true` when the user confirms. |
 | `telemetry.event` | `suite.telemetry.event(name, props)` | `name` must be listed in `telemetry_events` in `tool.yaml`. |
-| `user.current` | `suite.user.current()` | `{ id, displayName, plan }` or `null`. Never tokens. |
+| `user.current` | `suite.user.current()` | The signed-in account as `{ id, displayName, plan }`, or `null` when nobody is signed in. `plan` is `free` or `suite`. Never tokens. |
 | `entitlements.check` | `suite.entitlements.check(feature)` | Whether the user's plan includes a feature. |
-| `cloud.list` | `suite.cloud.list({ accept })` | The user's cloud files. |
+| `cloud.list` | `suite.cloud.list({ accept })` | The signed-in user's cloud files, most recently changed first. |
 | `cloud.open` | `suite.cloud.open(id?)` | Without an id, the shell shows its own picker. Returns `null` when cancelled. |
-| `cloud.save` | `suite.cloud.save({ name, data, type, id })` | Returns the file id. Pass `id` to overwrite. |
+| `cloud.save` | `suite.cloud.save({ name, data, type, id })` | Returns the file id. Pass `id` to overwrite. Each account has 1 GB, and a file can be at most 100 MB. |
 | `render.submit` | `suite.render.submit(kind, input, options)` | Queues a server render job. Returns the job id. |
 
 Binary data can be an `ArrayBuffer`, a `Uint8Array` or a `Blob`. The shell copies it, so later changes in the tool do not affect what was sent.
 
 Check whether a capability was granted with `suite.has("cloud.save")`.
+
+The shell answers `user.current` and `cloud.*` from real accounts: people sign in to the shell with a passkey, and cloud files are stored in their account. A tool never sees how they signed in. When nobody is signed in, `user.current` returns `null` and `cloud.*` calls fail with `UNAVAILABLE`. A full account fails `cloud.save` with `QUOTA_EXCEEDED`. In the harness, nobody is signed in unless a browser test signs in with `signIn` from `@suite/e2e`. The shell answers `entitlements.check` with `false` for every feature, and accepts `render.submit` jobs without running them.
 
 ## Errors
 
@@ -50,7 +142,7 @@ Failed calls reject with a `SuiteError`. Its `code` is one of:
 | `INVALID_REQUEST` | A parameter is missing, has the wrong type or breaks a limit. The message names it. |
 | `CANCELLED` | The user cancelled. |
 | `NOT_FOUND` | The requested file does not exist. |
-| `QUOTA_EXCEEDED` | Scratch storage is full. |
+| `QUOTA_EXCEEDED` | Scratch or cloud storage is full, or a cloud file is too large. |
 | `UNAVAILABLE` | The shell cannot serve the call right now. |
 | `TIMEOUT` | The shell did not answer within 60 seconds. Calls that wait for the user never time out. |
 | `INTERNAL` | The shell failed. Details are not passed to the tool. |
@@ -84,7 +176,7 @@ expect(platform.toasts).toEqual([{ message: "Opened" }]);
 
 Options set the starting state: `capabilities` (default: all), `telemetryEvents` (default: any name), `user`, `entitlements`, `cloud`, `theme`, `scratchQuota` and `answerDialog`. The platform records `saved`, `toasts`, `dialogs`, `events`, `renderJobs` and every call in `calls`, and holds `scratch` and `cloud` as maps you can inspect or fill.
 
-Browser tests run against the real shell. See `tools/example/tests/e2e` and `@suite/e2e`.
+Browser tests run against the real shell. See `tools/example/tests/e2e` and `@suite/e2e`, whose helpers are listed in the [miner guide](../../docs/guides/miner.md#browser-test-helpers). Its `signIn` and `addCloudFile` helpers work against the local stack and in the harness that runs a claim's tests.
 
 ## Commands
 

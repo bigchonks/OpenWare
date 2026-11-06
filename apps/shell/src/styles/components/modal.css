@@ -1,0 +1,304 @@
+/*
+ * The shell's native dialog for app requests. The dialog box itself stays plain: the panel draws
+ * the card and moves, so the dialog never becomes the containing block of the fixed toasts that
+ * sit inside it while it is open.
+ */
+.modal {
+	inline-size: min(440px, calc(100vw - 2 * var(--suite-space-4)));
+	max-block-size: calc(100dvh - 2 * var(--suite-space-4));
+	padding: 0;
+	border: 0;
+	background: transparent;
+	color: var(--suite-text);
+	overflow: visible;
+}
+
+.modal:is([data-kind="choose-cloud"], [data-kind="choose-app"]) {
+	inline-size: min(520px, calc(100vw - 2 * var(--suite-space-4)));
+}
+
+.modal::backdrop {
+	background: var(--suite-overlay);
+}
+
+.modal[open]::backdrop {
+	animation: modal-backdrop-in var(--motion) var(--suite-easing);
+}
+
+@keyframes modal-in {
+	from {
+		opacity: 0;
+		transform: translateY(8px) scale(0.98);
+	}
+}
+
+@keyframes modal-backdrop-in {
+	from {
+		opacity: 0;
+	}
+}
+
+.modal__panel {
+	display: flex;
+	flex-direction: column;
+	max-block-size: inherit;
+	padding: var(--suite-space-6);
+	border: 1px solid var(--suite-border);
+	border-radius: var(--suite-radius-large);
+	background: var(--suite-surface-raised);
+	box-shadow: var(--suite-shadow-large);
+}
+
+.modal[open] .modal__panel {
+	animation: modal-in var(--motion) var(--suite-easing);
+}
+
+.modal__header {
+	display: flex;
+	align-items: flex-start;
+	gap: var(--suite-space-3);
+	margin-block-end: var(--suite-space-4);
+}
+
+.modal__heading {
+	flex: 1;
+	min-inline-size: 0;
+}
+
+.modal h2 {
+	margin: 0;
+	font-size: var(--suite-font-size-xl);
+	overflow-wrap: anywhere;
+}
+
+.modal__source {
+	margin: var(--suite-space-1) 0 0;
+	font-size: var(--suite-font-size-sm);
+	color: var(--suite-text-muted);
+}
+
+.modal__close {
+	margin: calc(-1 * var(--suite-space-1)) calc(-1 * var(--suite-space-2)) 0 0;
+	color: var(--suite-text-muted);
+}
+
+.modal__body {
+	min-block-size: 0;
+	overflow: auto;
+	overflow-wrap: anywhere;
+}
+
+.modal__actions {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: flex-end;
+	gap: var(--suite-space-2);
+	margin-block-start: var(--suite-space-6);
+}
+
+.modal__empty {
+	padding: var(--suite-space-6) var(--suite-space-4);
+	border: 1px dashed var(--suite-border-strong);
+	border-radius: var(--suite-radius);
+	color: var(--suite-text-muted);
+	text-align: center;
+}
+
+/* The cloud picker: one row per file, the whole row opens it. */
+.cloud-files {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	border: 1px solid var(--suite-border);
+	border-radius: var(--suite-radius);
+	background: var(--suite-surface-sunken);
+}
+
+.cloud-file {
+	position: relative;
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr) auto;
+	align-items: center;
+	gap: var(--suite-space-3);
+	margin: 0;
+	padding: var(--suite-space-2) var(--suite-space-3);
+	transition: background-color var(--motion-fast) var(--suite-easing);
+}
+
+.cloud-file + .cloud-file {
+	border-block-start: 1px solid var(--suite-border);
+}
+
+.cloud-file:first-child {
+	border-start-start-radius: inherit;
+	border-start-end-radius: inherit;
+}
+
+.cloud-file:last-child {
+	border-end-start-radius: inherit;
+	border-end-end-radius: inherit;
+}
+
+.cloud-file:hover {
+	background: var(--suite-surface-hover);
+}
+
+.cloud-file:has(:focus-visible) {
+	outline: 2px solid var(--suite-focus);
+	outline-offset: -2px;
+}
+
+.cloud-file__icon {
+	color: var(--suite-text-muted);
+}
+
+/* Long names wrap to a second line before they are cut; the full name is in the tooltip. */
+.cloud-file__open {
+	display: -webkit-box;
+	margin-block: var(--suite-space-2);
+	padding: 0;
+	border: 0;
+	background: none;
+	color: var(--suite-text);
+	font: inherit;
+	font-weight: var(--suite-font-weight-medium);
+	line-height: var(--suite-line-height-tight);
+	text-align: start;
+	overflow: hidden;
+	overflow-wrap: anywhere;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+	line-clamp: 2;
+	cursor: pointer;
+}
+
+.cloud-file__open::after {
+	content: "";
+	position: absolute;
+	inset: 0;
+}
+
+.cloud-file__open:focus-visible {
+	outline: none;
+}
+
+/* Fixed column widths keep sizes and dates aligned from row to row. */
+.cloud-file__details {
+	display: flex;
+	gap: var(--suite-space-4);
+	color: var(--suite-text-muted);
+	font-size: var(--suite-font-size-sm);
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+}
+
+.cloud-file__details > :first-child {
+	min-inline-size: 7ch;
+	text-align: end;
+}
+
+.cloud-file__details > :last-child {
+	min-inline-size: 11ch;
+	text-align: end;
+}
+
+/* The Open with picker: one row per app, the whole row chooses it. */
+.app-choices {
+	display: grid;
+	gap: var(--suite-space-2);
+	margin: var(--suite-space-4) 0 0;
+	padding: 0;
+	list-style: none;
+}
+
+.app-choice {
+	position: relative;
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr) auto;
+	align-items: center;
+	gap: var(--suite-space-3);
+	margin: 0;
+	padding: var(--suite-space-3);
+	border: 1px solid var(--suite-border);
+	border-radius: var(--suite-radius);
+	background: var(--suite-surface);
+	transition:
+		background-color var(--motion-fast) var(--suite-easing),
+		border-color var(--motion-fast) var(--suite-easing);
+}
+
+.app-choice:hover {
+	border-color: var(--suite-border-strong);
+	background: var(--suite-surface-hover);
+}
+
+.app-choice:has(:focus-visible) {
+	outline: 2px solid var(--suite-focus);
+	outline-offset: 2px;
+}
+
+.app-choice__text {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	min-inline-size: 0;
+}
+
+.app-choice__open {
+	padding: 0;
+	border: 0;
+	background: none;
+	color: var(--suite-text);
+	font: inherit;
+	font-weight: var(--suite-font-weight-bold);
+	text-align: start;
+	cursor: pointer;
+	overflow-wrap: anywhere;
+}
+
+.app-choice__open::after {
+	content: "";
+	position: absolute;
+	inset: 0;
+	border-radius: inherit;
+}
+
+.app-choice__open:focus-visible {
+	outline: none;
+}
+
+.app-choice__description {
+	display: -webkit-box;
+	overflow: hidden;
+	color: var(--suite-text-muted);
+	font-size: var(--suite-font-size-sm);
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+	line-clamp: 2;
+}
+
+.app-choice__arrow {
+	color: var(--suite-text-muted);
+	transition: transform var(--motion-fast) var(--suite-easing);
+}
+
+.app-choice:hover .app-choice__arrow {
+	transform: translateX(2px);
+	color: var(--suite-text);
+}
+
+@media (max-width: 479.98px) {
+	.modal__panel {
+		padding: var(--suite-space-5);
+	}
+
+	.modal__actions > .button {
+		flex: 1;
+	}
+
+	.cloud-file__details {
+		flex-direction: column;
+		align-items: flex-end;
+		gap: 0;
+	}
+}

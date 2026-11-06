@@ -54,11 +54,25 @@ function serve(port: MessagePort, dispatch: Dispatcher): void {
 	};
 }
 
+export interface HostEvents {
+	/** The app's page connected. */
+	connected?: () => void;
+	/** A second page connected from the frame, so the frame left the app's page. */
+	navigated?: () => void;
+}
+
 /**
- * Accepts bridge connections from one tool frame. The frame has an opaque origin, so it is
- * identified by its window object, never by event.origin.
+ * Accepts the bridge connection of one tool frame. The frame has an opaque origin, so it is
+ * identified by its window object, never by event.origin. That window stays the same when the frame
+ * navigates, so only the first connection is served: a later one comes from another page, which
+ * must not get this app's capabilities, files or handoff.
  */
-export function hostTool(tool: ShellTool, frame: HTMLIFrameElement, theme: () => Theme): ToolHost {
+export function hostTool(
+	tool: ShellTool,
+	frame: HTMLIFrameElement,
+	theme: () => Theme,
+	events: HostEvents = {},
+): ToolHost {
 	const dispatch = createDispatcher({
 		capabilities: tool.capabilities,
 		telemetryEvents: tool.telemetryEvents,
@@ -71,7 +85,12 @@ export function hostTool(tool: ShellTool, frame: HTMLIFrameElement, theme: () =>
 		if (event.source === null || event.source !== frame.contentWindow) return;
 		const offered = event.ports[0];
 		if (!isConnectMessage(event.data) || offered === undefined) return;
-		port?.close();
+		if (port !== undefined) {
+			offered.close();
+			dispose();
+			events.navigated?.();
+			return;
+		}
 		port = offered;
 		serve(port, dispatch);
 		const ready: ReadyMessage = {
@@ -82,6 +101,12 @@ export function hostTool(tool: ShellTool, frame: HTMLIFrameElement, theme: () =>
 			theme: themed ? theme() : null,
 		};
 		port.postMessage(ready);
+		events.connected?.();
+	}
+
+	function dispose(): void {
+		window.removeEventListener("message", onMessage);
+		port?.close();
 	}
 
 	window.addEventListener("message", onMessage);
@@ -91,10 +116,6 @@ export function hostTool(tool: ShellTool, frame: HTMLIFrameElement, theme: () =>
 			const message: EventMessage = { type: "event", name: "ui.theme.changed", data: next };
 			port.postMessage(message);
 		},
-		dispose() {
-			window.removeEventListener("message", onMessage);
-			port?.close();
-			port = undefined;
-		},
+		dispose,
 	};
 }

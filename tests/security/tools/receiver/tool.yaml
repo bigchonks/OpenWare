@@ -1,0 +1,4 @@
+id: receiver
+name: Receiver
+description: Handoff test fixture. Keeps a sample file and opens files handed to it. Loaded only in test builds.
+capabilities: [files.open, storage.scratch]

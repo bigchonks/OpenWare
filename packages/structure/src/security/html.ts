@@ -16,7 +16,21 @@ function blankComments(text: string): string {
 	return text.replace(/<!--[\s\S]*?-->/g, (comment) => comment.replace(/[^\n]/g, " "));
 }
 
-const NAMED_ENTITIES: Record<string, string> = { colon: ":", tab: "\t", newline: "\n" };
+const NAMED_ENTITIES: Record<string, string> = {
+	colon: ":",
+	tab: "\t",
+	newline: "\n",
+	num: "#",
+	excl: "!",
+	lpar: "(",
+	rpar: ")",
+	comma: ",",
+	percnt: "%",
+	semi: ";",
+	quot: '"',
+	apos: "'",
+	amp: "&",
+};
 
 function decodeEntity(entity: string, body: string): string {
 	const lower = body.toLowerCase();
@@ -28,7 +42,7 @@ function decodeEntity(entity: string, body: string): string {
 	return number <= 0x10ffff ? String.fromCodePoint(number) : entity;
 }
 
-function decodeEntities(value: string): string {
+export function decodeEntities(value: string): string {
 	return value.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);?/gi, decodeEntity);
 }
 

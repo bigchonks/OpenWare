@@ -1,0 +1,25 @@
+/* Shell styles in cascade order. tokens.css is imported first, from main.tsx. */
+@import "./base.css";
+@import "./layout.css";
+@import "./components/button.css";
+@import "./components/form.css";
+@import "./components/card.css";
+@import "./components/badge.css";
+@import "./components/tabs.css";
+@import "./components/feedback.css";
+@import "./components/table.css";
+@import "./components/storage-meter.css";
+@import "./components/app-tile.css";
+@import "./components/app-card.css";
+@import "./components/theme-switch.css";
+@import "./components/toast.css";
+@import "./components/modal.css";
+@import "./frame/site-header.css";
+@import "./frame/site-footer.css";
+@import "./pages/landing.css";
+@import "./pages/catalog.css";
+@import "./pages/app-details.css";
+@import "./pages/workspace.css";
+@import "./pages/files.css";
+@import "./pages/settings.css";
+@import "./pages/account.css";

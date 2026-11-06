@@ -136,7 +136,30 @@ describe("scaffolding a tool", () => {
 		);
 		expect(JSON.parse(repo.read("tools/image-kit/package.json")).name).toBe("@tools/image-kit");
 		expect(repo.read("tools/image-kit/index.html")).toContain("<title>Image Kit</title>");
+		expect(repo.read("tools/image-kit/index.html")).toContain(
+			'<meta name="color-scheme" content="dark light" />',
+		);
 		expect(repo.read("tools/image-kit/src/main.tsx")).toContain("<h1>Image Kit</h1>");
+	});
+
+	it("starts the tool with a short stylesheet built from theme tokens", () => {
+		const repo = exampleRepo();
+		newTool(repo.root, "image-kit", "Image Kit");
+		addProject(repo, "image-kit");
+		const css = repo.read("tools/image-kit/src/main.css");
+		expect(css.split("\n").length).toBeLessThan(200);
+		for (const part of ["var(--suite-bg)", "var(--suite-text)", "var(--suite-font-sans)"]) {
+			expect(css).toContain(part);
+		}
+		expect(css).toContain("main > h1 {");
+		expect(css).toContain("main > section {");
+		repo.edit("tools/image-kit/src/main.css", (text) => text.replace("var(--suite-bg)", "#1b1b1b"));
+		expect(repo.findings()).toEqual([
+			expect.objectContaining({
+				rule: "style-color-literal",
+				file: "tools/image-kit/src/main.css",
+			}),
+		]);
 	});
 
 	it("keeps the shape of the example tool's package.json and tsconfig.json", () => {

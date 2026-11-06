@@ -47,6 +47,19 @@ export function featureOf(path: string): string | undefined {
 	return /^tools\/[^/]+\/src\/features\/([^/]+)\//.exec(path)?.[1];
 }
 
+/** The 1-based line of `position` in `text`. */
+export function lineAt(text: string, position: number): number {
+	let line = 1;
+	for (
+		let index = text.indexOf("\n");
+		index !== -1 && index < position;
+		index = text.indexOf("\n", index + 1)
+	) {
+		line += 1;
+	}
+	return line;
+}
+
 export function code(text: string): string {
 	return `\`${text}\``;
 }

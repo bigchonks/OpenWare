@@ -9,6 +9,7 @@ The subnet runs as these programs, all in [`subnet/`](../subnet). The guides for
 | `suite-validator` | Each validator | Checks each revealed submission against the chain, runs the harness, posts signed score reports, verifies the ledger, sets weights |
 | `suite-releaser` | Owner | Builds every new commit on main in the sandbox image and publishes changed tools to staging ([platform.md](platform.md)) |
 | `suite-updater` | Each validator; the owner signs | `run` keeps a validator on the newest image the subnet owner signed; `sign` and `publish` make and publish a signed release |
+| `suite-subnet` | Owner | `setup` registers and activates the subnet and applies `product/chain.yaml`; `status` shows the balance, the registration price and any setting that differs ([operations guide](guides/operations.md#1-subnet)) |
 | `miner` | Each miner | `check`, `spec`, `submit`, `status` |
 
 How submissions are sealed is in [formats.md](formats.md). How they are scored is in [scoring.md](scoring.md), and how scores become weights is in [incentives.md](incentives.md).
@@ -158,8 +159,9 @@ Run the cheapest test that exercises a change. The full loop is for phase sign-o
 | Chain, commitments, services wiring | `SUITE_E2E_ROUNDS=5 uv run pytest -m e2e e2e/test_round_loop.py` | About 5 minutes |
 | Services running the real harness together | `SUITE_FULL_STEPS=1 uv run pytest -m full e2e/test_full_loop.py -s` | About 15 minutes |
 | Releaser, platform Workers or the release service | `uv run pytest releaser/tests` and `pnpm --filter @suite/releases test`, then `uv run pytest -m full e2e/test_platform.py -s` | Seconds, then about 20 minutes |
-| Deployment files, guides, the updater or image releases | `uv run pytest updater/tests chain/tests && uv run pytest -m loop coordinator/tests/test_publishing.py`, then `uv run pytest -m e2e e2e/test_operations.py -s` | Seconds, then about 20 minutes |
-| Phase sign-off | The scripted loop, the full loop at its defaults, the platform test and the operations test | About 15, 40, 20 and 20 minutes |
+| Deployment files, guides, the updater or image releases | `uv run pytest updater/tests chain/tests && uv run pytest -m loop coordinator/tests/test_publishing.py`, then `uv run pytest -m e2e e2e/test_operations.py -s` | Seconds, then about 5 minutes |
+| `suite-subnet` or `product/chain.yaml` | `uv run pytest chain/tests`, then `uv run pytest -m chain chain/tests` on its own local chain | Seconds, then about 2 minutes |
+| Phase sign-off | The scripted loop, the full loop at its defaults, the platform test and the operations test | About 15, 40, 20 and 5 minutes |
 
 ## Local chain and end-to-end test
 

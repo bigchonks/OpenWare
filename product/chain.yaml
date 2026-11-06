@@ -1,0 +1,12 @@
+# Subnet hyperparameters the owner sets, from PLAN.md section 3. `suite-subnet setup` applies them
+# and `suite-subnet status` reports any difference from the chain (docs/guides/operations.md).
+# weights_version is not listed: it is WEIGHTS_VERSION in subnet/shared/src/suite_shared/incentives.py,
+# bumped with every scoring code change. Validated against schemas/chain.schema.json.
+hyperparameters:
+  tempo: 360                              # blocks per epoch, about 72 minutes
+  yuma3_enabled: true
+  commit_reveal_weights_enabled: true     # timelocked weight commit-reveal
+  commit_reveal_period: 1                 # weights are revealed one tempo after they are committed
+  immunity_period: 28800                  # about 4 days before a new miner can be pruned
+  registration_allowed: true              # burned registration
+  network_pow_registration_allowed: false

@@ -11,6 +11,8 @@
 		"@playwright/test": "catalog:",
 		"@suite/e2e": "catalog:",
 		"@types/node": "catalog:",
+		"chrome-launcher": "catalog:",
+		"lighthouse": "catalog:",
 		"typescript": "catalog:"
 	}
 }

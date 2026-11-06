@@ -11,6 +11,7 @@
 		"lint": "biome check .",
 		"format": "biome format --write .",
 		"e2e": "turbo run build && playwright test",
+		"lighthouse": "node tests/lighthouse/run.ts",
 		"check": "pnpm lint && pnpm typecheck && pnpm test && pnpm structure check && pnpm structure check:deps && pnpm structure check:policy && pnpm structure check:knip && pnpm structure check:security",
 		"structure": "node packages/structure/src/cli.ts",
 		"stack": "node services/releases/src/local/stack.ts --publish"

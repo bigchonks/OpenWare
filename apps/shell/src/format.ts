@@ -7,9 +7,15 @@ export function formatBytes(bytes: number): string {
 		value /= 1024;
 		unit += 1;
 	}
-	return `${value.toFixed(value < 10 ? 1 : 0)} ${units[unit]}`;
+	const text = value.toFixed(value < 10 ? 1 : 0).replace(/\.0$/, "");
+	return `${text} ${units[unit]}`;
 }
 
 export function formatDate(iso: string): string {
 	return new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+}
+
+/** A calendar date without the time, from a timestamp in milliseconds or an ISO string. */
+export function formatDay(value: number | string): string {
+	return new Date(value).toLocaleDateString(undefined, { dateStyle: "medium" });
 }

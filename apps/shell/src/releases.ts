@@ -2,7 +2,7 @@ import type { ShellManifest, ToolRelease } from "@suite/platform/manifest";
 import type { Capability } from "@suite/tool-sdk";
 import { createMemo, createRoot, createSignal } from "solid-js";
 
-export const MANIFEST_PATH = "/releases/current.json";
+const MANIFEST_PATH = "/releases/current.json";
 const STALE_AFTER_MS = 10_000;
 
 /** A tool as the shell hosts it: its manifest entry and the build to load. */
@@ -41,7 +41,8 @@ export const releases = createRoot(() => {
 
 	async function fetchManifest(): Promise<void> {
 		try {
-			const response = await fetch(MANIFEST_PATH, { cache: "no-store" });
+			// The first read takes the copy index.html preloads; later reads skip every cache.
+			const response = await fetch(MANIFEST_PATH, loadedAt === 0 ? {} : { cache: "no-store" });
 			if (!response.ok) throw new Error(`HTTP ${response.status}`);
 			setManifest((await response.json()) as ShellManifest);
 			setStatus("ready");

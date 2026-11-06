@@ -9,9 +9,9 @@ const STORAGE_KEY = "suite.theme";
 function readPreference(): ThemePreference {
 	try {
 		const stored = localStorage.getItem(STORAGE_KEY);
-		return stored === "light" || stored === "dark" ? stored : "system";
+		return stored === "system" || stored === "light" ? stored : "dark";
 	} catch {
-		return "system";
+		return "dark";
 	}
 }
 
@@ -27,7 +27,13 @@ export const themeState = createRoot(() => {
 		return themeFor(choice === "system" ? (systemDark() ? "dark" : "light") : choice);
 	};
 
-	createEffect(() => applyTheme(theme(), document.documentElement));
+	createEffect(() => {
+		const current = theme();
+		applyTheme(current, document.documentElement);
+		document
+			.querySelector('meta[name="theme-color"]')
+			?.setAttribute("content", current.tokens.bg ?? "");
+	});
 
 	return {
 		preference,

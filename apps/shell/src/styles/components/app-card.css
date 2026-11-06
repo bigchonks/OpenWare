@@ -1,0 +1,67 @@
+/* App cards in the catalog and on the landing page. */
+.app-card {
+	position: relative;
+	gap: var(--suite-space-3);
+	min-block-size: 100%;
+}
+
+.app-card__head {
+	display: flex;
+	align-items: center;
+	gap: var(--suite-space-3);
+	min-inline-size: 0;
+}
+
+.app-card__name {
+	margin: 0;
+	font-size: var(--suite-font-size-lg);
+	line-height: var(--suite-line-height-tight);
+	overflow-wrap: anywhere;
+}
+
+.app-card__name a {
+	color: var(--suite-text);
+	text-decoration: none;
+}
+
+.app-card__name a:hover {
+	color: var(--suite-text);
+	text-decoration: underline;
+}
+
+.app-card__description {
+	margin: 0;
+	color: var(--suite-text-muted);
+	display: -webkit-box;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 4;
+	line-clamp: 4;
+	overflow: hidden;
+}
+
+.app-card__description--empty {
+	font-style: italic;
+}
+
+.app-card__footer {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--suite-space-2);
+	margin-block-start: auto;
+	padding-block-start: var(--suite-space-1);
+}
+
+.app-card__badges {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--suite-space-1);
+}
+
+.app-card__details {
+	display: inline-flex;
+	align-items: center;
+	min-block-size: var(--suite-control-height-small);
+	font-size: var(--suite-font-size-sm);
+}

@@ -38,3 +38,10 @@ Each record states the context, the decision and its consequences. The table in 
 | [D32](0032-bugs-in-the-spec.md) | Bugs in the spec |
 | [D33](0033-signed-image-updates.md) | Signed image updates |
 | [D34](0034-audit-reports-to-the-owner.md) | Audit findings go to the owner |
+| [D35](0035-passkey-accounts.md) | Passkey accounts in our own Worker |
+| [D36](0036-serverless-postgres.md) | Neon Postgres through Hyperdrive |
+| [D37](0037-recovery-codes.md) | Recovery codes, no email |
+| [D38](0038-analytics-engine.md) | Analytics in Workers Analytics Engine |
+| [D39](0039-tool-styling-guidelines.md) | Tool styling guidelines enforced by checks |
+| [D40](0040-landing-catalog-and-app-tiles.md) | Landing page, app catalog and generated app tiles |
+| [D41](0041-accounts-in-the-harness.md) | Accounts in the harness, on PostgreSQL in the sandbox image |

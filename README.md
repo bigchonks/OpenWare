@@ -6,21 +6,23 @@ A Bittensor subnet where miners build a suite of browser tools and the owner run
 
 | Path | Contents | Changed by |
 |---|---|---|
-| `apps/shell/` | The shell: tool catalog, tool pages, file browser, settings, tool hosting, the bridge, dialogs, toasts | Owner |
+| `apps/shell/` | The shell: landing page, app catalog and details pages, the app workspace that hosts tools, files on the device and in the cloud, settings, account, the bridge, dialogs, toasts | Owner |
 | `apps/subnet-site/` | The subnet site: ledger, rounds, spec state, scores, guides, and the owner page with emergency and release controls ([guide](apps/subnet-site/README.md)) | Owner |
 | `services/platform/` | The platform's site and tools Workers: they read releases and serve the shell and every tool origin ([guide](docs/platform.md)) | Owner |
+| `services/accounts/` | The accounts Worker: passkey sign-in, sessions, recovery codes, cloud files and usage events. The site Worker forwards `/api/` to it ([guide](docs/platform.md#accounts)) | Owner |
 | `services/releases/` | The release service: the only writer of releases; staging, scheduled promotion, rollback, turned-off tools ([guide](docs/platform.md)) | Owner |
 | `packages/tool-sdk/` | Bridge client, theme tokens and test double for tools ([guide](packages/tool-sdk/README.md)) | Owner |
 | `packages/tool-build/` | Vite configuration, WebAssembly build, bundle budgets, tool response headers | Owner |
 | `packages/structure/` | Manifest validation, structure checker and `suite new` scaffolding | Owner |
-| `packages/e2e/` | Playwright helpers for tool browser tests | Owner |
+| `packages/e2e/` | Playwright helpers for tool browser tests, including `signIn`, which creates an account with a software passkey | Owner |
 | `tools/<tool-id>/` | One directory per tool, with a fixed layout ([docs/structure.md](docs/structure.md)) | Miners |
 | `tools/example/` | Template tool that uses every bridge capability. Not a product. | Owner |
-| `product/` | `projects.yaml` (projects, capabilities, packages, budgets), `spec/` (ranked features and criteria), `scoring.yaml` (scoring settings and limits), `rounds.yaml` (round clock, carry-over, upload price), `rubric.md` (quality review rubric), `audit-rubric.md` (post-merge security audit rubric), `fixtures/` (shared input files) | Owner |
+| `product/` | `projects.yaml` (projects, capabilities, packages, budgets), `spec/` (ranked features and criteria), `scoring.yaml` (scoring settings and limits), `rounds.yaml` (round clock, carry-over, upload price), `chain.yaml` (subnet hyperparameters), `rubric.md` (quality review rubric), `audit-rubric.md` (post-merge security audit rubric), `fixtures/` (shared input files) | Owner |
 | `subnet/` | Incentive infrastructure, Python: the harness ([guide](docs/harness.md)), coordinator, indexer, validator, updater, releaser, miner CLI, simulator ([guide](docs/subnet.md)) and the Docker Compose deployments in `subnet/deploy/`. MIT licence. | Owner |
 | `schemas/` | JSON Schemas for every owner and harness file format | Owner |
 | `tests/security/` | Sandbox and bridge security tests, with a hostile test tool | Owner |
 | `tests/platform/` | Browser tests for releases and update handling | Owner |
+| `tests/shell/`, `tests/accounts/`, `tests/accessibility/` | Browser tests for the shell's pages, files and handoffs between apps, for passkey accounts, and an accessibility scan of the shell | Owner |
 | `tests/harness/` | Playwright config, accessibility scan and server script the harness runs in its sandbox | Owner |
 | `structure.yaml` | Every allowed file role, naming rule, import rule and size limit | Owner |
 | `vendor/` | Vendored Rust crates, so builds run offline | Owner |
@@ -33,6 +35,7 @@ A Bittensor subnet where miners build a suite of browser tools and the owner run
 - Node.js LTS (24 or newer) with pnpm. The exact pnpm version is in `package.json` under `packageManager`.
 - Rust stable. `rust-toolchain.toml` adds the `wasm32-unknown-unknown` target, rustfmt and Clippy.
 - The wasm-bindgen CLI at the version in `Cargo.lock`: run `scripts/install-wasm-bindgen.sh`.
+- Docker, for the local stack, the browser tests and the accounts tests. They run the accounts service's Postgres in a container.
 - For the harness and subnet services: Docker with Compose, and uv. See [docs/harness.md](docs/harness.md) and [docs/subnet.md](docs/subnet.md).
 
 ## Set up
@@ -45,13 +48,15 @@ pnpm build
 
 ## Run locally
 
-The shell and the tools are served by the platform's Workers under Cloudflare's local runtime, each tool on its own origin, beside the release service that publishes to them:
+The shell and the tools are served by the platform's Workers under Cloudflare's local runtime, each tool on its own origin, beside the accounts service and the release service that publishes to them:
 
 ```sh
 pnpm stack    # publishes the working tree's builds, then serves them
 ```
 
-Open http://app.localhost:4173 for production or http://staging.app.localhost:4173 for staging. Browsers resolve `*.localhost` to your own machine. See [docs/platform.md](docs/platform.md).
+Open http://app.localhost:4173 for production or http://staging.app.localhost:4173 for staging. Browsers resolve `*.localhost` to your own machine. See [docs/platform.md](docs/platform.md#run-locally).
+
+The stack starts a Postgres container for accounts, `suite-accounts-db` on port 5433, and applies the migrations. Docker must be running. Pass `--database <url>` to use another Postgres, `--accounts-port` to move the accounts service from port 4178, or `--without-accounts` to run without Docker and without accounts, for example `pnpm stack --without-accounts`.
 
 After rebuilding a tool, run `pnpm --filter @suite/releases publish:local --promote` and reload the page. For the subnet site, run `pnpm --filter @suite/subnet-site dev` and open http://localhost:5175.
 
@@ -62,7 +67,7 @@ After rebuilding a tool, run `pnpm --filter @suite/releases publish:local --prom
 | `pnpm build` | Builds WebAssembly crates, then every tool and the shell. |
 | `pnpm lint` | Runs Biome on the whole repository. |
 | `pnpm typecheck` | Type-checks every package. |
-| `pnpm test` | Runs every unit test. |
+| `pnpm test` | Runs every unit test. The accounts tests start a throwaway Postgres container, so Docker must be running. |
 | `pnpm structure check` | Runs the structure checker on `tools/`. See [docs/structure.md](docs/structure.md). |
 | `pnpm structure check:deps`, `check:policy`, `check:knip`, `check:rust` | Import rules, dependency policy, unused code, Rust lints. |
 | `pnpm structure check:security` | Static security scan of `tools/`: no code from strings, no network outside the bridge, no injected HTML or hidden code. |
@@ -70,8 +75,9 @@ After rebuilding a tool, run `pnpm --filter @suite/releases publish:local --prom
 | `pnpm structure baseline write` | Records current structure findings in `structure-baseline.yaml` after `structure.yaml` is tightened. |
 | `pnpm structure new tool <tool> "<Name>"` | Scaffolds the owner files of a new tool. The project entry in `product/projects.yaml` is added by hand. |
 | `pnpm structure new feature <tool> <feature>` | Scaffolds files in the right place. `new logic`, `new component` and `new crate` also exist. |
-| `pnpm stack` | Runs the platform's Workers and the release service locally with the working tree's builds published. |
-| `pnpm e2e` | Builds everything, starts the Worker stack with the security fixtures published, then runs browser tests in Chromium, Firefox and WebKit. |
+| `pnpm stack` | Runs the platform's Workers, the accounts service with its Postgres container, and the release service locally, with the working tree's builds published. |
+| `pnpm e2e` | Builds everything, starts the Worker stack with the security fixtures published and an empty accounts database of its own, then runs browser tests in Chromium, Firefox and WebKit. Needs Docker. |
+| `pnpm lighthouse` | Audits the landing page, the catalog and every app's workspace with Lighthouse, with the mobile and desktop presets, against a running stack. Fails when performance or accessibility is below 90 on any page. Saves the reports in `lighthouse-report/`. |
 | `pnpm check` | Lint, types, unit tests, structure, import rules, dependency policy, unused code and the security scan. |
 | `cargo test`, `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check` | Rust tests and lints. |
 | `cargo deny check` | Rust licences, advisories, bans and sources. |
@@ -83,6 +89,7 @@ After rebuilding a tool, run `pnpm --filter @suite/releases publish:local --prom
 | `cd subnet && uv run pytest -m full e2e/test_full_loop.py -s` | The round loop with the full harness and real PDF toolkit changes from simulated miners, for phase sign-off. About 40 minutes. See [docs/subnet.md](docs/subnet.md#full-mode). |
 | `cd subnet && uv run pytest -m e2e e2e/test_operations.py -s` | The deployments and guides on a local chain: owner stack, a validator, a miner's bug fix and a signed image update. See [docs/subnet.md](docs/subnet.md#operations). |
 | `cd subnet && uv run suite-simulator` | Replays synthetic miners through the scoring code. See [docs/incentives.md](docs/incentives.md). |
+| `cd subnet && uv run suite-subnet status --network test --wallet-name <wallet>` | Shows the owner's balance, the subnet registration price and any hyperparameter that differs from `product/chain.yaml`. `setup` registers and configures the subnet. See [docs/guides/operations.md](docs/guides/operations.md#1-subnet). |
 | `cd subnet && uv run miner submit --manifest manifest.yaml` | Seals, uploads and commits a submission. `miner spec` and `miner status` show the spec and your results. |
 
 ## Dependencies

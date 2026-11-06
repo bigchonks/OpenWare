@@ -1,6 +1,6 @@
 # Platform
 
-The platform is the product: the shell and every tool, served to users. It only reads releases and serves them. Releases are made on the development side: each merge is built from source by the releaser, published to staging by the release service with no manual step, and promoted to production on a schedule the owner sets. Rolling back is one step. Everything runs locally on Cloudflare's local runtime, the same stack production will use ([D28](decisions/0028-hosting-and-releases.md), [D31](decisions/0031-platform-and-development.md)).
+The platform is the product: the shell, every tool and the accounts behind them, served to users. It only reads releases and serves them. Releases are made on the development side: each merge is built from source by the releaser, published to staging by the release service with no manual step, and promoted to production on a schedule the owner sets. Rolling back is one step. Everything runs locally on Cloudflare's local runtime, the same stack production will use ([D28](decisions/0028-hosting-and-releases.md), [D31](decisions/0031-platform-and-development.md)).
 
 ## Summary
 
@@ -8,7 +8,8 @@ The platform is the product: the shell and every tool, served to users. It only 
 - **Releases.** A release lists every tool and the build to load. Staging gets a new release after each merge. Production gets a copy of staging when promoted.
 - **Serving.** The site Worker serves the shell and the current release. The tools Worker serves each tool on its own origin, from storage, with the strict headers from `packages/tool-build`.
 - **Updates.** The shell reads the release at runtime. An open tool keeps its build. Opening the tool again loads the newest build.
-- **Control.** Releases are managed outside the platform, by the release service, the only writer of the releases bucket. The owner promotes, rolls back, sets the schedule and turns tools off from the subnet site's owner page. The platform's Workers only read the bucket and serve what it holds, so the platform keeps serving its current releases whatever happens to the subnet.
+- **Accounts.** The accounts Worker signs users in with passkeys and keeps their cloud files and usage events. The site Worker forwards `/api/` on every shell origin to it, so tools never reach it directly.
+- **Control.** Releases are managed outside the platform, by the release service, the only writer of the releases bucket. The owner promotes, rolls back, sets the schedule and turns tools off from the subnet site's owner page. The platform's Workers only read the releases bucket and serve what it holds, so the platform keeps serving its current releases whatever happens to the subnet.
 
 ## Parts
 
@@ -16,8 +17,9 @@ The platform is the product: the shell and every tool, served to users. It only 
 |---|---|---|
 | Site Worker (platform) | `services/platform/src/workers/site.ts` | Shell files and `/releases/current.json`, read from the bucket |
 | Tools Worker (platform) | `services/platform/src/workers/tools.ts` | Every tool origin in every environment, read from the bucket |
-| Shell (platform) | `apps/shell` | Reads the release, hosts tool frames, catalog, tool pages, files, settings |
-| Local server (platform) | `services/platform/src/local/server.ts` | The same request handlers on Node, for the harness sandbox |
+| Accounts Worker (platform) | `services/accounts/src/worker.ts` | `/api/` on every shell origin: passkeys, sessions, recovery codes, cloud files and usage events |
+| Shell (platform) | `apps/shell` | Reads the release and hosts tool frames; landing page, app catalog, app details, files, settings and account |
+| Local server (platform) | `services/platform/src/local/server.ts` | The same request handlers on Node, for the harness sandbox. With `--accounts <postgres url>` it also serves `/api/` through the accounts handler, from that database |
 | Release service | `services/releases/src/worker.ts` | The release API and the hourly promotion cron; the only writer of the bucket |
 | Releaser | `subnet/releaser` | Watches main, builds it, uploads changed builds, publishes staging |
 | Subnet site | `apps/subnet-site` | Release state, promotion, rollback, the schedule and turned-off tools, on the owner page |
@@ -33,7 +35,7 @@ Each environment has a shell origin and a tool origin pattern, set in `ENVIRONME
 | production | `http://app.localhost:4173` | `http://<tool>.tools.localhost:4174` |
 | staging | `http://staging.app.localhost:4173` | `http://<tool>.staging-tools.localhost:4174` |
 
-The site Worker picks the environment from the request's host. Hosts are compared without the scheme, because a tunnel or proxy that ends TLS hands the runtime plain HTTP; response headers always use the configured origins. A tool frame loads `<tool origin>/<build id>/`, and the tool's `frame-ancestors` allows only its own environment's shell. Opening a bare tool origin redirects to the tool's page in the shell.
+The site Worker picks the environment from the request's host. Hosts are compared without the scheme, because a tunnel or proxy that ends TLS hands the runtime plain HTTP; response headers always use the configured origins. A tool frame loads `<tool origin>/<build id>/`, and the tool's `frame-ancestors` allows only its own environment's shell. Opening a bare tool origin, or any tool page in a tab of its own (the browser sends `Sec-Fetch-Dest: document`), redirects to the tool's workspace in the shell, `/t/<tool>`, so tool code never runs on its own origin outside the shell's frame. The shell's files under `/assets/` have a hash of their content in their names, so the site Worker lets browsers keep them for a year; the shell's page and `/releases/current.json` are checked on every visit. `/robots.txt` lets crawlers in on production only; every other environment answers with `Disallow: /`.
 
 The shell's `frame-src` uses a wildcard when `{tool}` is a whole leftmost label, as in `https://{tool}.tools.example`. A pattern such as `https://tool-{tool}.example` has no valid CSP wildcard, so `frame-src` lists each tool in the current release instead; a newly added tool then opens after the shell page reloads.
 
@@ -76,9 +78,63 @@ Release manifests follow [`schemas/release.schema.json`](../schemas/release.sche
 
 A tool the owner turns off disappears from the shell and its origin answers 404, in every environment, without changing any release.
 
+## The shell
+
+The shell (`apps/shell`) is a single-page app that the site Worker serves on every shell origin. Its pages:
+
+| Address | Page |
+|---|---|
+| `/` | Landing page: what Suite is, featured apps from the current release, and links to the catalog and to an account |
+| `/apps` | The app catalog, with a search, one filter per project and **Recently used**. The search and filter stay in the address as `?q=` and `?category=` |
+| `/apps/<id>` | An app's details: what it can do, a privacy note, its build, source commit and release date, and a button that opens it |
+| `/t/<id>` | The app workspace: a compact app bar above the app's frame. Tool origins redirect here and the harness opens it, so this address does not change |
+| `/files` | Files in two tabs: **On this device**, each app's scratch files in this browser, and **Cloud**, the signed-in account's cloud files |
+| `/settings` | The colour theme, the storage each app uses in this browser, and the environment and release the site serves |
+| `/account` | Sign up or sign in with a passkey, or sign in with a recovery code. Signed in, it shows the profile, cloud storage use, passkeys, recovery codes and **Sign out** |
+
+`/tools/<id>`, the old address of an app's page, redirects to `/apps/<id>`. Any other address shows **Page not found**. Each page sets the document title and, after a navigation, moves focus to its heading, or to the app area in the workspace. Every page except the workspace has the same header, with links to Apps and Files, the account link and the Theme select, and a footer with the release id. On a staging site the header says **Staging**.
+
+- **App tiles.** Each app appears as a two-letter tile made from its name, in a colour chosen by a hash of its project id ([D40](decisions/0040-landing-catalog-and-app-tiles.md)).
+- **Recently used.** Opening an app records it in this browser. The catalog shows the last 6 opened, newest first, that are still in the release.
+- **Workspace.** The app bar holds the app's tile and name, a **Details** link, **Focus mode**, the Theme select and the account link. Focus mode shrinks the bar to a slim strip with the app's name and the way out, so the app gets almost the whole window. A loading screen covers the app until its `connect()` reaches the shell. After 15 seconds it says the app did not start and offers **Reload**.
+- **Files.** Every file has **Download**, **Delete** and **Open with** (see [Files between apps](#files-between-apps)). Deleting asks first. The Cloud tab asks a signed-out visitor to sign in.
+- **Toasts.** Notices from the shell and from apps appear at the bottom right with the name of the app that sent them. Errors and notices with an action stay until dismissed. The others close after 5 seconds, and the countdown stops while the pointer or keyboard focus is on them.
+- **Dialogs.** Confirmations use a native `<dialog>` that names the app asking ("Request from <app>"), with **Cancel** and the confirm button. `cloud.open` without an id shows the **Open from cloud** picker, with one button per file.
+- **Theme.** The shell opens in the dark theme. The Theme select on every page offers System, Light and Dark, and the choice reaches every open app through `ui.theme`. The shell and the tools use the same SDK tokens ([SDK README](../packages/tool-sdk/README.md#theme-tokens)), and tools follow [docs/styling.md](styling.md).
+
 ## Updates in the shell
 
-The shell fetches `/releases/current.json` on load, and again on focus or navigation when the last fetch is more than 10 seconds old. An open tool frame stays on the build it opened with, because every stored build of a served tool remains reachable. When a newer build exists, the tool page offers **Load new version**. Opening the tool again loads the newest build. A tool that is turned off is removed from the page.
+The shell fetches `/releases/current.json` on load, and again on focus or navigation when the last fetch is more than 10 seconds old. An open tool frame stays on the build it opened with, because every stored build of a served tool remains reachable. When a newer build exists, the workspace offers **Load new version**. Opening the tool again loads the newest build. A tool that is turned off is removed from the page.
+
+## Files between apps
+
+A file can move from one app to another without leaving the browser. On the Files page, every file has **Open with**; after an app saves a file with `files.save`, the shell's "Saved" notice offers **Open in another app** when another app can open files, and stays until the user closes it. Both list the apps whose release entry declares `files.open`, except the app the file came from. Choosing one keeps the file in the shell's memory for this page session and opens that app, which shows a banner with **Discard**. The app's next `files.open` call returns the file at once, without the picker, if it matches the call's `accept` list. Otherwise the banner says the app does not open that type and the picker runs as usual. Nothing is uploaded.
+
+## Accounts
+
+The accounts Worker (`services/accounts`) holds user accounts. Users sign in with passkeys only, through the SimpleWebAuthn library, and accounts hold no email address ([D35](decisions/0035-passkey-accounts.md), [D37](decisions/0037-recovery-codes.md)).
+
+- **How requests reach it.** The site Worker forwards every request whose path starts with `/api/` to the accounts Worker, through its `ACCOUNTS` service binding. The shell calls `/api/` on its own origin, so the session is a first-party cookie there. Tool origins never see it: tools reach accounts only through the bridge, and the shell answers `user.current` and `cloud.*` from this service. Without the binding, `/api/` answers 404, the shell shows accounts as unavailable and `user.current` returns `null`. The local server the harness uses has no binding: with `--accounts <postgres url>` it runs the same accounts handler in its own process, from that database, which it migrates first ([D41](decisions/0041-accounts-in-the-harness.md)).
+- **Sessions.** Signing up, signing in with a passkey and signing in with a recovery code each start a 30-day session. Its token is the HTTP-only cookie `__Host-suite_session` on the path `/`, with `SameSite=Lax` and `Secure`. The `__Host-` prefix means a page on another subdomain of the same site, such as a tool origin, cannot set a session cookie the shell would send. When `SECURE_COOKIES` is `false`, as on the local stack's plain HTTP, the cookie is `suite_session` on the path `/api`, without the prefix. A request that carries more than one session cookie counts as signed out. Only a hash of the token is stored. A request that changes something (POST, PUT or DELETE) is refused unless its `Origin` is one of the shell origins in `ENVIRONMENTS`.
+- **Recovery codes.** Each account gets 10 one-time recovery codes at sign-up, shown once and stored as hashes. The Account page can make a new set, which replaces the old one. The last passkey of an account cannot be removed.
+- **Data.** Postgres, reached through the `HYPERDRIVE` binding, holds users, passkeys, sign-in challenges, sessions, recovery code hashes and the details of each cloud file ([D36](decisions/0036-serverless-postgres.md)). The schema is in `services/accounts/migrations`. `pnpm --filter @suite/accounts migrate` applies new migrations to the database in `DATABASE_URL`. File contents go to the R2 bucket `suite-user-files`, under `users/<user id>/<file id>`. Each account has 1 GB of cloud storage, and a file can be at most 100 MB. Files are sent back as downloads with a sandbox CSP, so a browser never renders them on the shell's origin.
+- **Usage events.** The shell sends each `telemetry.event` call to `POST /api/telemetry` without cookies. The Worker asks the site Worker, through its `SITE` binding, for the environment's current release, checks that the tool declares the event in `telemetry_events`, and limits the properties to 20 short values. It then writes the environment, tool, event name and properties to the Analytics Engine dataset `suite_usage`, with no user id, cookie or IP address ([D38](decisions/0038-analytics-engine.md)).
+
+| Request | Does |
+|---|---|
+| `GET /api/me` | The signed-in user (`id`, `displayName`, `plan`), cloud storage use and unused recovery codes, or `{ user: null }` |
+| `POST /api/auth/register/options`, `POST /api/auth/register/verify` | Creates an account with a passkey. The answer holds the recovery codes and starts a session |
+| `POST /api/auth/login/options`, `POST /api/auth/login/verify` | Signs in with a passkey |
+| `POST /api/auth/recover` | `{code}`: signs in once with a recovery code |
+| `POST /api/auth/logout` | Ends the session |
+| `GET /api/passkeys`, `POST /api/passkeys/options`, `POST /api/passkeys/verify`, `DELETE /api/passkeys/<id>` | Lists, adds and removes passkeys |
+| `POST /api/recovery-codes` | Replaces the recovery codes with 10 new ones |
+| `GET /api/files?accept=<list>` | The user's cloud files, most recently changed first, optionally only those matching the types or extensions in `accept` |
+| `POST /api/files`, `PUT /api/files/<id>` | Saves a new file or replaces one. The body is the content, `Content-Type` its type and `X-File-Name` its name |
+| `GET /api/files/<id>`, `DELETE /api/files/<id>` | Downloads or deletes a file |
+| `POST /api/telemetry` | `{tool, name, props}`: one usage event |
+
+Errors answer `{ "error": { "code", "message" } }`. `SIGNED_OUT` (401) means nobody is signed in.
 
 ## Release API
 
@@ -103,7 +159,7 @@ Build first (`pnpm build`), then:
 pnpm stack
 ```
 
-This starts the release service and both platform Workers under Cloudflare's local runtime, sharing one local bucket, publishes the working tree's builds to staging and production, and fires the promotion cron at the top of every hour, which local development does not do on its own. Open http://app.localhost:4173 or http://staging.app.localhost:4173. The release service listens on http://127.0.0.1:4176 with the token `local-admin`; the subnet site's owner page uses both by default. State persists in `services/releases/.wrangler/state`; pass `--fresh` to start empty.
+This starts the release service, both platform Workers and the accounts Worker under Cloudflare's local runtime, the first three sharing one local bucket, publishes the working tree's builds to staging and production, and fires the promotion cron at the top of every hour, which local development does not do on its own. Open http://app.localhost:4173 or http://staging.app.localhost:4173. The release service listens on http://127.0.0.1:4176 with the token `local-admin`; the subnet site's owner page uses both by default. State persists in `services/releases/.wrangler/state`; pass `--fresh` to start empty.
 
 To publish again after rebuilding a tool, run `pnpm --filter @suite/releases publish:local` (add `--promote` to update production too).
 
@@ -111,17 +167,51 @@ To trigger the cron by hand: `curl "http://127.0.0.1:4176/cdn-cgi/local/schedule
 
 `stack.ts` (`services/releases/src/local/stack.ts`) also takes `--environments <file>` (a JSON list replacing the local environments), `--allowed-origins` (subnet site origins, comma separated), `--site-port`, `--tools-port` and `--release-port`, to serve other hostnames, for example behind a Cloudflare Tunnel.
 
+The accounts Worker listens on http://127.0.0.1:4178 and keeps its local state in `services/accounts/.wrangler/state`, which `--fresh` leaves alone. Its database is Postgres in the Docker container `suite-accounts-db`, on port 5433 with the volume `suite-accounts-db`. The stack starts the container, creates the database when it is new and applies the migrations, so Docker must be running. These options change that:
+
+| Option | Does |
+|---|---|
+| `--database <url>` | Uses another Postgres, which the stack only migrates. `SUITE_ACCOUNTS_DATABASE` sets the same. |
+| `--accounts-port`, `--accounts-state` | Another port or state folder for the accounts Worker. |
+| `--fresh-accounts` | Empties the accounts state and drops and recreates the database, for throwaway test stacks. It only works on databases in `suite-accounts-db`. |
+| `--rp-id <domain>`, `--secure-cookies` | The passkey domain and a `Secure` session cookie, for `--environments` on other origins or HTTPS. |
+| `--without-accounts` | Runs without the accounts Worker and without Docker. `/api/` answers 404 and the shell shows accounts as unavailable. |
+
+Each stack keeps its own list of running Workers in `<state>/registry`, so two stacks on one machine never reach each other's Workers. `pnpm e2e` gives accounts their own database, `accounts_e2e`, which `--fresh-accounts` recreates each time that stack starts.
+
 ## Tests
 
 | Test | Covers | Run |
 |---|---|---|
 | `services/platform/test` | Serving rules, environments, build id vector | `pnpm --filter @suite/platform test` |
 | `services/releases/test` | Release API, promotion, rollback, schedule, history, schema | `pnpm --filter @suite/releases test` |
+| `services/accounts/test` | Sign-up, sign-in, sessions, recovery codes, origin checks, cloud files, storage limits and usage events, against a throwaway Postgres container | `pnpm --filter @suite/accounts test` (needs Docker) |
+| Tests in `apps/shell/src` | Routes, app tiles and their colour contrast, the first-paint token fallbacks, catalog filters, Recently used, toasts, scratch storage, handoffs and cloud calls | `pnpm --filter @suite/shell test` |
 | `subnet/releaser/tests` | Build ids, the release loop | `uv run pytest releaser/tests` |
 | `subnet/releaser/tests/test_reproducible.py` | Release builds are byte-identical to harness builds of the same commit | `uv run pytest -m docker releaser/tests/test_reproducible.py` |
 | `tests/security`, `tests/accessibility`, `tests/platform` | Phase 1 security tests and update handling, against the Workers | `pnpm e2e` |
+| `tests/shell` | Shell pages, navigation, the workspace, files and handoffs between apps, against the Workers | `pnpm e2e` |
+| `tests/accounts/accounts.spec.ts` | Signing up with a passkey, signing out and back in, and a recovery code that works once, through the Account page. Chromium only, because it uses Chromium's virtual authenticator | `pnpm e2e` |
+| `tests/lighthouse/run.ts` | Lighthouse scores for `/`, `/apps` and the workspace of every app in the current release, with the mobile and desktop presets. Performance and accessibility must be 90 or more | `pnpm lighthouse`, against a running stack |
 | `subnet/e2e/test_platform.py` | A merge on the local chain reaches staging and loads in the shell; scheduled promotion; rollback | `uv run pytest -m full e2e/test_platform.py -s` |
+
+`pnpm lighthouse` needs a stack that is already running: `pnpm stack` after `pnpm build`, or the stack `pnpm e2e` starts. It reads the release the shell reads, audits each page three times in Playwright's Chromium and keeps the run with the median performance score, because scores move with the load on the machine. It prints the performance, accessibility, best practices and SEO scores of every page and saves the HTML reports in `lighthouse-report/`, which git ignores. `--runs 1` gives a quicker, noisier answer, and `--base <url>` audits another shell origin than http://app.localhost:4173. The mobile preset slows the CPU four times, which Lighthouse tunes for fast machines; when it rates the machine's CPU below 1000, the command says so, because mobile performance scores then come out lower.
+
+Browser tests that need an account use `signIn` from `@suite/e2e` (`packages/e2e/src/accounts.ts`). It creates a new account through the accounts API with a software passkey made in the test process, so it works in every browser, and signs the page's browser context in. `addCloudFile` puts a file in that account's cloud storage. Both need the accounts service. They work against the local stack and in the harness, whose sandbox image runs PostgreSQL and gives each served shell its own empty database ([harness](harness.md#sandbox), [miner guide](guides/miner.md#browser-test-helpers)).
 
 ## Hosting
 
-Nothing is hosted before mainnet ([ROADMAP.md](../ROADMAP.md)). To host, each platform Worker needs its `ENVIRONMENTS` set to the real origins and the `suite-releases` bucket, and the tool origin pattern needs a wildcard route to the tools Worker. The release service needs the same bucket, the `ADMIN_TOKEN` secret and the subnet site's origin in `ALLOWED_ORIGINS` ([operations guide](guides/operations.md#5-release-service-and-releaser)).
+Nothing is hosted before mainnet ([ROADMAP.md](../ROADMAP.md)). To host, each platform Worker needs its `ENVIRONMENTS` set to the real origins and the `suite-releases` bucket, and the tool origin pattern needs a wildcard route to the tools Worker. The release service needs the same bucket, the `ADMIN_TOKEN` secret and the subnet site's origin in `ALLOWED_ORIGINS` ([operations guide](guides/operations.md#6-release-service-and-releaser)).
+
+The accounts Worker, `suite-accounts`, needs these, set in `services/accounts/wrangler.jsonc` or for each hosted environment:
+
+| Setting | What it needs |
+|---|---|
+| `hyperdrive` | A Hyperdrive configuration for the production Postgres, Neon ([D36](decisions/0036-serverless-postgres.md)), in place of the `local` id. Apply the migrations first with `DATABASE_URL=<url> pnpm --filter @suite/accounts migrate`. |
+| `r2_buckets` | The `suite-user-files` bucket, bound as `FILES`, for cloud file contents. |
+| `analytics_engine_datasets` | The `suite_usage` dataset, bound as `ANALYTICS`, for usage events. |
+| `services` | `SITE`, bound to the site Worker. The site Worker binds back to `suite-accounts` as `ACCOUNTS`, which forwards `/api/`. |
+| `RP_ID` | The passkey domain: a domain every shell origin is on, such as `example.com`. Every request fails when a shell origin is not on it. Passkeys belong to this domain, so changing it later makes existing passkeys stop working. Put tool origins on a different registrable domain from the shell, such as `example-tools.com`, so tool pages are never on the shell's site. |
+| `RP_NAME` | The name passkey prompts show. |
+| `SECURE_COOKIES` | `true`, or left out, so the session cookie is only sent over HTTPS. Only the local stack sets `false`. |
+| `ENVIRONMENTS` | The same shell and tool origins as the platform Workers. Requests that change something must come from one of these shell origins. |

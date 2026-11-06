@@ -11,6 +11,7 @@
 		"test": "vitest run"
 	},
 	"dependencies": {
+		"@simplewebauthn/browser": "catalog:",
 		"@suite/tool-sdk": "catalog:",
 		"solid-js": "catalog:"
 	},

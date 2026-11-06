@@ -1,0 +1,52 @@
+/* Cards: panels on the surface colour with a quiet border. */
+.card {
+	display: flex;
+	flex-direction: column;
+	gap: var(--suite-space-3);
+	padding: var(--suite-space-5);
+	border: 1px solid var(--suite-border);
+	border-radius: var(--suite-radius);
+	background: var(--suite-surface);
+}
+
+.card > * {
+	margin: 0;
+}
+
+.card--flush {
+	padding: 0;
+	gap: 0;
+}
+
+.card[aria-selected="true"],
+.card[aria-current="true"] {
+	border-color: var(--suite-accent);
+	background: var(--suite-accent-subtle);
+}
+
+.empty-state {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: var(--suite-space-2);
+	padding: var(--suite-space-12) var(--suite-space-6);
+	border: 1px dashed var(--suite-border-strong);
+	border-radius: var(--suite-radius);
+	text-align: center;
+	color: var(--suite-text-muted);
+}
+
+.empty-state > * {
+	margin: 0;
+}
+
+.empty-state > .icon {
+	inline-size: 32px;
+	block-size: 32px;
+}
+
+.empty-state__title {
+	font-size: var(--suite-font-size-lg);
+	font-weight: var(--suite-font-weight-bold);
+	color: var(--suite-text);
+}

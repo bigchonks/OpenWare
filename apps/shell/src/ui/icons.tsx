@@ -1,0 +1,167 @@
+import type { JSX } from "solid-js";
+
+/** Icons are decorative; the control or text next to them carries the name. */
+export interface IconProps {
+	/** Rendered size in pixels; the drawing grid is always 20. */
+	size?: number;
+	class?: string;
+}
+
+function icon(shape: () => JSX.Element) {
+	return (props: IconProps) => (
+		<svg
+			class={props.class === undefined ? "icon" : `icon ${props.class}`}
+			width={props.size ?? 20}
+			height={props.size ?? 20}
+			viewBox="0 0 20 20"
+			fill="none"
+			stroke="currentColor"
+			stroke-width="1.5"
+			stroke-linecap="round"
+			stroke-linejoin="round"
+			aria-hidden="true"
+		>
+			{shape()}
+		</svg>
+	);
+}
+
+export const AppsIcon = icon(() => (
+	<>
+		<rect x="3" y="3" width="5.5" height="5.5" rx="1.5" />
+		<rect x="11.5" y="3" width="5.5" height="5.5" rx="1.5" />
+		<rect x="3" y="11.5" width="5.5" height="5.5" rx="1.5" />
+		<rect x="11.5" y="11.5" width="5.5" height="5.5" rx="1.5" />
+	</>
+));
+
+export const FileIcon = icon(() => (
+	<>
+		<path d="M11.25 2.75H5.5a1 1 0 0 0-1 1v12.5a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1V7z" />
+		<path d="M11.25 2.75V7h4.25" />
+	</>
+));
+
+export const CloudIcon = icon(() => (
+	<path d="M5.75 15.75h8.5a3.5 3.5 0 0 0 .55-6.96 4.75 4.75 0 0 0-9.17-.79A3.9 3.9 0 0 0 5.75 15.75z" />
+));
+
+export const UserIcon = icon(() => (
+	<>
+		<circle cx="10" cy="6.75" r="3.25" />
+		<path d="M3.75 16.75c.75-3 3.2-4.75 6.25-4.75s5.5 1.75 6.25 4.75" />
+	</>
+));
+
+export const SearchIcon = icon(() => (
+	<>
+		<circle cx="8.75" cy="8.75" r="5.25" />
+		<path d="m12.75 12.75 3.75 3.75" />
+	</>
+));
+
+export const ArrowRightIcon = icon(() => <path d="M3.75 10h12.5M11.5 5.25 16.25 10l-4.75 4.75" />);
+
+export const CheckIcon = icon(() => <path d="m4.25 10.5 3.75 3.75 7.75-8.5" />);
+
+export const AlertIcon = icon(() => (
+	<>
+		<path d="M8.7 3.5a1.5 1.5 0 0 1 2.6 0l6.1 10.75a1.5 1.5 0 0 1-1.3 2.25H3.9a1.5 1.5 0 0 1-1.3-2.25z" />
+		<path d="M10 8v3.25M10 13.9v.1" />
+	</>
+));
+
+export const InfoIcon = icon(() => (
+	<>
+		<circle cx="10" cy="10" r="7.25" />
+		<path d="M10 9.25v4.5M10 6.4v.1" />
+	</>
+));
+
+export const CloseIcon = icon(() => <path d="m5.25 5.25 9.5 9.5M14.75 5.25l-9.5 9.5" />);
+
+export const MenuIcon = icon(() => <path d="M3.25 5.5h13.5M3.25 10h13.5M3.25 14.5h13.5" />);
+
+export const ShieldIcon = icon(() => (
+	<>
+		<path d="M10 2.75 16 5v4.75c0 3.6-2.5 6.4-6 7.5-3.5-1.1-6-3.9-6-7.5V5z" />
+		<path d="m7.25 10 2 2 3.5-3.75" />
+	</>
+));
+
+export const BoltIcon = icon(() => <path d="M11 2.75 4.75 11h5l-1 6.25L15.25 9h-5z" />);
+
+export const ShareIcon = icon(() => (
+	<>
+		<circle cx="14.5" cy="5" r="2.25" />
+		<circle cx="5.5" cy="10" r="2.25" />
+		<circle cx="14.5" cy="15" r="2.25" />
+		<path d="m7.5 8.9 5-2.8M7.5 11.1l5 2.8" />
+	</>
+));
+
+export const DownloadIcon = icon(() => (
+	<path d="M10 3.75v8.75M6.25 8.75 10 12.5l3.75-3.75M3.75 12.75v2.5a1 1 0 0 0 1 1h10.5a1 1 0 0 0 1-1v-2.5" />
+));
+
+export const TrashIcon = icon(() => (
+	<path d="M3.75 5.5h12.5M8 5.5V4a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v1.5M5.25 5.5l.7 10.1a1 1 0 0 0 1 .9h6.1a1 1 0 0 0 1-.9l.7-10.1M8.5 8.75v4.5M11.5 8.75v4.5" />
+));
+
+export const MaximizeIcon = icon(() => (
+	<path d="M3.75 7.75v-4h4M12.25 3.75h4v4M16.25 12.25v4h-4M7.75 16.25h-4v-4" />
+));
+
+export const MinimizeIcon = icon(() => (
+	<path d="M7.75 3.75v4h-4M16.25 7.75h-4v-4M12.25 16.25v-4h4M3.75 12.25h4v4" />
+));
+
+export const RefreshIcon = icon(() => (
+	<path d="M16.25 10a6.25 6.25 0 1 1-1.83-4.42M16.25 3.5v3.75H12.5" />
+));
+
+export const ChevronDownIcon = icon(() => <path d="m5.5 7.75 4.5 4.5 4.5-4.5" />);
+
+export const ChevronRightIcon = icon(() => <path d="m7.75 5.5 4.5 4.5-4.5 4.5" />);
+
+export const PlusIcon = icon(() => <path d="M10 4.25v11.5M4.25 10h11.5" />);
+
+export const DeviceIcon = icon(() => (
+	<>
+		<rect x="3.75" y="4.25" width="12.5" height="8.75" rx="1" />
+		<path d="M2.25 16h15.5" />
+	</>
+));
+
+export const ThemeIcon = icon(() => (
+	<>
+		<circle cx="10" cy="10" r="6.75" />
+		<path d="M10 3.25a6.75 6.75 0 0 1 0 13.5z" fill="currentColor" />
+	</>
+));
+
+export const BrowserIcon = icon(() => (
+	<>
+		<rect x="2.75" y="3.75" width="14.5" height="12.5" rx="1.5" />
+		<path d="M2.75 7.25h14.5M5.5 5.5h.1M7.5 5.5h.1" />
+	</>
+));
+
+export const HandoffIcon = icon(() => (
+	<path d="M3.75 7h11.5M12 3.75 15.25 7 12 10.25M16.25 13H4.75M8 9.75 4.75 13 8 16.25" />
+));
+
+export const KeyIcon = icon(() => (
+	<>
+		<circle cx="6.75" cy="13.25" r="3.5" />
+		<path d="m9.25 10.75 7-7M13.5 6.5l2 2M11.75 8.25l1.5 1.5" />
+	</>
+));
+
+export const LifebuoyIcon = icon(() => (
+	<>
+		<circle cx="10" cy="10" r="7.25" />
+		<circle cx="10" cy="10" r="3" />
+		<path d="m7.9 7.9-3.03-3.03M12.1 7.9l3.03-3.03M7.9 12.1l-3.03 3.03M12.1 12.1l3.03 3.03" />
+	</>
+));

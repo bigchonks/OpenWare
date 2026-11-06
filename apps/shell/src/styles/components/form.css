@@ -1,0 +1,145 @@
+/* Form controls. Bare inputs, selects and textareas get the control look; `.input` and `.select` are aliases. */
+:where(
+	input:not(
+		[type="checkbox"],
+		[type="radio"],
+		[type="range"],
+		[type="file"],
+		[type="color"],
+		[type="hidden"],
+		[type="submit"],
+		[type="button"],
+		[type="reset"]
+	),
+	select,
+	textarea,
+	.input,
+	.select
+) {
+	--control-border: var(--suite-border-strong);
+	min-block-size: var(--suite-control-height);
+	inline-size: 100%;
+	max-inline-size: 28rem;
+	padding: 0 var(--suite-space-3);
+	border: 1px solid var(--control-border);
+	border-radius: var(--suite-radius);
+	background-color: var(--suite-surface-sunken);
+	color: var(--suite-text);
+	font: inherit;
+	font-size: var(--suite-font-size-md);
+	transition:
+		border-color var(--motion-fast) var(--suite-easing),
+		background-color var(--motion-fast) var(--suite-easing);
+}
+
+:where(textarea) {
+	min-block-size: calc(var(--suite-control-height) * 3);
+	padding-block: var(--suite-space-2);
+	line-height: var(--suite-line-height);
+	resize: vertical;
+}
+
+:where(select, .select) {
+	--chevron: var(--suite-text-muted);
+	inline-size: auto;
+	padding-inline-end: var(--suite-space-8);
+	appearance: none;
+	background-image:
+		linear-gradient(45deg, transparent 50%, var(--chevron) 50%),
+		linear-gradient(135deg, var(--chevron) 50%, transparent 50%);
+	background-position:
+		calc(100% - 17px) 55%,
+		calc(100% - 12px) 55%;
+	background-size: 5px 5px;
+	background-repeat: no-repeat;
+	cursor: pointer;
+}
+
+:where(select, .select) option {
+	background: var(--suite-surface-raised);
+	color: var(--suite-text);
+}
+
+:where(input, select, textarea, .input, .select):hover:not(:disabled) {
+	--control-border: var(--suite-text-muted);
+	--chevron: var(--suite-text);
+}
+
+:where(input, select, textarea, .input, .select):focus-visible {
+	--control-border: var(--suite-focus);
+}
+
+::placeholder {
+	color: var(--suite-text-subtle);
+	opacity: 1;
+}
+
+:where(input, select, textarea, .input, .select):disabled {
+	--control-border: var(--suite-border);
+	color: var(--suite-text-subtle);
+	cursor: not-allowed;
+}
+
+:where(input, select, textarea, .input, .select)[aria-invalid="true"] {
+	--control-border: var(--suite-danger);
+}
+
+input[type="search"]::-webkit-search-cancel-button {
+	cursor: pointer;
+}
+
+input[type="checkbox"],
+input[type="radio"] {
+	inline-size: 16px;
+	block-size: 16px;
+	margin: 0;
+	accent-color: var(--suite-accent-fill);
+	cursor: pointer;
+	flex: none;
+}
+
+label {
+	font-weight: var(--suite-font-weight-medium);
+}
+
+.label {
+	font-size: var(--suite-font-size-sm);
+	font-weight: var(--suite-font-weight-medium);
+	color: var(--suite-text-muted);
+}
+
+.hint {
+	margin: 0;
+	font-size: var(--suite-font-size-sm);
+	color: var(--suite-text-muted);
+}
+
+.check {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--suite-space-2);
+	font-weight: var(--suite-font-weight-regular);
+	cursor: pointer;
+}
+
+.input-icon {
+	position: relative;
+	display: flex;
+	align-items: center;
+	inline-size: 100%;
+	max-inline-size: 28rem;
+}
+
+.input-icon > .icon {
+	position: absolute;
+	inset-inline-start: var(--suite-space-3);
+	inline-size: 16px;
+	block-size: 16px;
+	color: var(--suite-text-muted);
+	pointer-events: none;
+}
+
+.input-icon > input {
+	max-inline-size: none;
+	padding-inline-start: calc(var(--suite-space-3) + 16px + var(--suite-space-2));
+}

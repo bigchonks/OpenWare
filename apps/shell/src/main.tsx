@@ -1,7 +1,8 @@
+import "./styles/tokens.css";
+import "./styles/index.css";
 import { render } from "solid-js/web";
 import { App } from "./app.tsx";
 import { watchReleases } from "./releases.ts";
-import "./styles.css";
 
 watchReleases();
 const root = document.getElementById("root");

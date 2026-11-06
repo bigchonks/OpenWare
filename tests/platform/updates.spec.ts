@@ -17,6 +17,9 @@ interface ToolEntry {
 
 const sha256 = (data: Buffer | string) => createHash("sha256").update(data).digest("hex");
 
+// The first test promotes a release to production and rolls it back, so these run one at a time.
+test.describe.configure({ mode: "default" });
+
 /** Uploads a variant of the attacker fixture and releases it to staging and production. */
 async function releaseVariant(page: Page, marker: string): Promise<string> {
 	const files = readdirSync(FIXTURE).map((name) => {
@@ -73,8 +76,10 @@ test("an open tool keeps its build after a release, and the next open loads the 
 	await expect(page.getByText("A new version of Attacker is available.")).toBeVisible();
 	await expect(frame).toHaveAttribute("data-build", before ?? "");
 
-	await page.getByRole("link", { name: "Tools", exact: true }).click();
-	await page.getByRole("link", { name: "Attacker", exact: true }).click();
+	// Back to the catalog without a page load: the workspace links home, the header links to Apps.
+	await page.getByRole("link", { name: "Suite home" }).click();
+	await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Apps" }).click();
+	await page.getByRole("link", { name: "Attacker", exact: true }).first().click();
 	await expect(frame).toHaveAttribute("data-build", after);
 	await page.frameLocator('iframe[data-tool="attacker"]').locator("#status").waitFor();
 

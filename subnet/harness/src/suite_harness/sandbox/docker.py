@@ -99,6 +99,9 @@ class Container:
             "run", "--detach", "--rm", "--name", self.name,
             "--user", "{}:{}".format(*sandbox_user()),
             "--network", self.network,
+            # Browsers resolve *.localhost themselves, but Node, which sends the requests of
+            # Playwright's request API, asks the system resolver for the shell's host.
+            "--add-host", "app.localhost:127.0.0.1",
             "--memory", f"{self.limits.memory_mb}m", "--memory-swap", f"{self.limits.memory_mb}m",
             "--cpus", str(self.limits.cpus), "--pids-limit", str(self.limits.pids),
             "--cap-drop", "ALL", "--security-opt", "no-new-privileges",

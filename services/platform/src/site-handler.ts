@@ -21,6 +21,8 @@ export interface SiteContext {
 	source: ReleaseSource;
 	configs: EnvironmentConfig[];
 	assets: (request: Request) => Promise<Response>;
+	/** The accounts service, which answers /api/* on every shell origin. */
+	api?: (request: Request) => Promise<Response>;
 }
 
 function json(status: number, body: unknown): Response {
@@ -54,11 +56,22 @@ async function frameSources(source: ReleaseSource, config: EnvironmentConfig): P
 	return tools.map((tool) => toolOrigin(config, tool.id)).join(" ") || "'none'";
 }
 
-async function withShellHeaders(response: Response, frames: string): Promise<Response> {
+/**
+ * Vite names every file under /assets/ after a hash of its content, so browsers may keep them for
+ * good. A missing asset falls back to the shell's HTML, which must not be kept.
+ */
+function isBuildAsset(url: URL, response: Response): boolean {
+	const type = response.headers.get("Content-Type") ?? "";
+	return url.pathname.startsWith("/assets/") && response.ok && !type.startsWith("text/html");
+}
+
+function withShellHeaders(url: URL, response: Response, frames: string): Response {
 	const headers = new Headers(response.headers);
 	for (const [name, value] of Object.entries(shellHeaders(frames))) {
 		headers.set(name, value);
 	}
+	if (isBuildAsset(url, response))
+		headers.set("Cache-Control", "public, max-age=31536000, immutable");
 	return new Response(response.body, { status: response.status, headers });
 }
 
@@ -68,7 +81,15 @@ export async function serveSite(request: Request, context: SiteContext): Promise
 	if (url.pathname === "/health") return new Response("ok");
 	const config = environmentForShell(context.configs, url);
 	if (config === undefined) return new Response("Unknown site", { status: 404 });
+	if (url.pathname.startsWith("/api/"))
+		return context.api === undefined
+			? json(404, { error: { code: "UNAVAILABLE", message: "Accounts are not available" } })
+			: context.api(request);
 	if (url.pathname === MANIFEST_PATH) return manifest(context.source, config);
+	if (url.pathname === "/robots.txt" && config.name !== "production")
+		return new Response("User-agent: *\nDisallow: /\n", {
+			headers: { "Content-Type": "text/plain; charset=utf-8" },
+		});
 	const frames = await frameSources(context.source, config);
-	return withShellHeaders(await context.assets(request), frames);
+	return withShellHeaders(url, await context.assets(request), frames);
 }

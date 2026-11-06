@@ -1,0 +1,33 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "https://schemas.saas-subnet.dev/chain.schema.json",
+	"title": "Chain settings",
+	"description": "product/chain.yaml: the subnet hyperparameters the owner sets.",
+	"type": "object",
+	"additionalProperties": false,
+	"required": ["hyperparameters"],
+	"properties": {
+		"hyperparameters": {
+			"type": "object",
+			"additionalProperties": false,
+			"required": [
+				"tempo",
+				"yuma3_enabled",
+				"commit_reveal_weights_enabled",
+				"commit_reveal_period",
+				"immunity_period",
+				"registration_allowed",
+				"network_pow_registration_allowed"
+			],
+			"properties": {
+				"tempo": { "type": "integer", "minimum": 1, "maximum": 65535 },
+				"yuma3_enabled": { "type": "boolean" },
+				"commit_reveal_weights_enabled": { "type": "boolean" },
+				"commit_reveal_period": { "type": "integer", "minimum": 1 },
+				"immunity_period": { "type": "integer", "minimum": 0, "maximum": 65535 },
+				"registration_allowed": { "type": "boolean" },
+				"network_pow_registration_allowed": { "type": "boolean" }
+			}
+		}
+	}
+}

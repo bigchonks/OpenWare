@@ -13,6 +13,6 @@ export const CAPABILITY_TEXT: Record<Capability, string> = {
 	"user.current": "Reads your display name and plan",
 	"entitlements.check": "Checks which features your plan includes",
 	"cloud.list": "Lists files in your cloud storage",
-	"cloud.open": "Opens files you choose from your cloud storage",
-	"cloud.save": "Saves files to your cloud storage",
+	"cloud.open": "Opens files from your cloud storage",
+	"cloud.save": "Saves files to your cloud storage and can replace files already there",
 };

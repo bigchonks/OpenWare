@@ -238,6 +238,10 @@ export function parse(data: unknown) {}
 
 Fix the code the check reports instead of switching the check off.
 
+### Styles use the theme `[style-color-literal]` `[style-font]` `[style-unknown-token]` `[style-important]` `[style-theme]`
+
+Colours, fonts and font sizes in stylesheets and `style` attributes come from the SDK's theme tokens, every `var(--suite-*)` names a real token, `!important` is not allowed, and `tool.yaml` declares `ui.theme`. [docs/styling.md](styling.md) explains each rule with examples, lists the token families and describes the recommended layout patterns.
+
 ### Safe Rust `[rust-forbid-unsafe]` `[rust-unsafe]` `[rust-forbidden-attribute]`
 
 Every crate's `lib.rs` starts with `#![forbid(unsafe_code)]`. The `unsafe` keyword is not allowed. Attributes that switch lints off, `#[allow(...)]` and `#[expect(...)]`, are not allowed either. Clippy runs with warnings as errors and bans `unwrap` and `expect` outside tests.

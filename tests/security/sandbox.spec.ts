@@ -229,6 +229,41 @@ test("a tool cannot navigate itself to another origin", async ({ page }) => {
 	}
 });
 
+test("a tool page opened in a tab of its own goes to the app's workspace", async ({ page }) => {
+	const frame = await attackerFrame(page);
+	await page.goto(frame.url());
+	await expect(page).toHaveURL(/\/t\/attacker$/);
+	await expect(page.locator('iframe[data-tool="attacker"]')).toHaveCount(1);
+});
+
+// The frame keeps its window object when it navigates, so a page that connects after the app's own
+// would otherwise be served with the app's identity, files and handoff.
+test("the shell serves only the first bridge connection of a tool frame", async ({ page }) => {
+	const frame = await attackerFrame(page);
+	await frame.evaluate(() =>
+		(window as unknown as { bridge: { connect(): unknown } }).bridge.connect(),
+	);
+	// The shell removes the frame at once, which can end the evaluation before the timeout.
+	const answered = await frame
+		.evaluate(async () => {
+			const channel = new MessageChannel();
+			const reply = new Promise<boolean>((resolve) => {
+				channel.port1.onmessage = () => resolve(true);
+				setTimeout(() => resolve(false), 500);
+			});
+			window.parent.postMessage({ protocol: "suite-bridge", version: 1, type: "connect" }, "*", [
+				channel.port2,
+			]);
+			return reply;
+		})
+		.catch(() => false);
+	expect(answered).toBe(false);
+	await expect(page.getByRole("alert")).toHaveText(
+		"Attacker was stopped because it tried to leave its page.",
+	);
+	await expect(page.locator('iframe[data-tool="attacker"]')).toHaveCount(0);
+});
+
 declare global {
 	interface Window {
 		suiteTelemetry?: () => readonly { name: string }[];

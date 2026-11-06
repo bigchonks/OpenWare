@@ -1,0 +1,311 @@
+/* Files page: device files grouped by app, cloud files, and the actions on each file. */
+.files-page .page-header {
+	margin-block-end: var(--suite-space-6);
+}
+
+.files-page .page-header .lead {
+	margin: 0;
+}
+
+.files-tabs {
+	margin-block-end: var(--suite-space-6);
+}
+
+.files-panel__intro {
+	margin: 0 0 var(--suite-space-4);
+	color: var(--suite-text-muted);
+}
+
+.file-groups {
+	display: grid;
+	gap: var(--suite-space-5);
+}
+
+.file-group__header {
+	display: flex;
+	align-items: center;
+	gap: var(--suite-space-3);
+	padding: var(--suite-space-4) var(--suite-space-4) var(--suite-space-4) var(--suite-space-5);
+	border-block-end: 1px solid var(--suite-border);
+}
+
+.file-group__heading {
+	flex: 1;
+	min-inline-size: 0;
+}
+
+.file-group__title {
+	margin: 0;
+	font-size: var(--suite-font-size-lg);
+	overflow-wrap: anywhere;
+}
+
+.file-group__meta {
+	margin: 0;
+	color: var(--suite-text-muted);
+	font-size: var(--suite-font-size-sm);
+}
+
+.file-table td {
+	padding-block: var(--suite-space-2);
+}
+
+/* Tables inside cards line up with the card's padding and drop the last divider. */
+:is(.file-group, .files-cloud) .file-table {
+	margin: 0;
+}
+
+:is(.file-group, .files-cloud) .file-table :is(th, td):first-child {
+	padding-inline-start: var(--suite-space-5);
+}
+
+:is(.file-group, .files-cloud) .file-table :is(th, td):last-child {
+	padding-inline-end: var(--suite-space-4);
+}
+
+:is(.file-group, .files-cloud) .file-table thead th {
+	padding-block: var(--suite-space-2);
+}
+
+:is(.file-group, .files-cloud) .file-table tbody tr:last-child td {
+	border-block-end: 0;
+}
+
+:is(.file-group, .files-cloud) .file-table tbody tr:last-child td:first-child {
+	border-end-start-radius: var(--suite-radius);
+}
+
+:is(.file-group, .files-cloud) .file-table tbody tr:last-child td:last-child {
+	border-end-end-radius: var(--suite-radius);
+}
+
+.file-table__date {
+	color: var(--suite-text-muted);
+	white-space: nowrap;
+}
+
+.file-table .table__number {
+	color: var(--suite-text-muted);
+	text-align: end;
+	white-space: nowrap;
+}
+
+.file-table__actions {
+	inline-size: 1%;
+	text-align: end;
+	white-space: nowrap;
+}
+
+.file-name {
+	display: flex;
+	align-items: center;
+	gap: var(--suite-space-3);
+	min-inline-size: 0;
+}
+
+.file-name__icon {
+	color: var(--suite-text-muted);
+}
+
+.file-name__text {
+	display: flex;
+	flex-direction: column;
+	min-inline-size: 0;
+}
+
+.file-name__label {
+	font-weight: var(--suite-font-weight-medium);
+	overflow-wrap: anywhere;
+}
+
+.file-name__meta {
+	display: none;
+	color: var(--suite-text-muted);
+	font-size: var(--suite-font-size-sm);
+	font-variant-numeric: tabular-nums;
+}
+
+.file-actions {
+	display: inline-flex;
+	align-items: center;
+	justify-content: flex-end;
+	gap: var(--suite-space-1);
+}
+
+.file-actions .icon {
+	color: var(--suite-text-muted);
+}
+
+.file-actions .button:hover .icon {
+	color: currentColor;
+}
+
+.file-actions__delete:hover {
+	color: var(--suite-danger);
+}
+
+.files-cloud__header {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: flex-end;
+	justify-content: space-between;
+	gap: var(--suite-space-3) var(--suite-space-6);
+	padding: var(--suite-space-4) var(--suite-space-5);
+	border-block-end: 1px solid var(--suite-border);
+}
+
+.files-cloud__header .storage-meter {
+	flex: 0 1 22rem;
+}
+
+.files-cloud__count {
+	margin: 0 0 0 auto;
+	color: var(--suite-text-muted);
+	font-size: var(--suite-font-size-sm);
+}
+
+.files-cloud > .loading,
+.files-cloud__error {
+	padding: var(--suite-space-6) var(--suite-space-5);
+}
+
+.files-cloud__error {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: var(--suite-space-3);
+}
+
+.files-cloud__error > p {
+	margin: 0;
+}
+
+.files-panel .empty-state > .button {
+	margin-block-start: var(--suite-space-2);
+}
+
+.files-cloud__empty {
+	margin: var(--suite-space-5);
+}
+
+/* After a delete removes the last row, focus lands on the panel; the move is announced, not drawn. */
+.files-panel:focus {
+	outline: none;
+}
+
+/* The prompt shown to signed-out visitors on the Cloud tab. */
+.cloud-prompt {
+	align-items: center;
+	gap: var(--suite-space-3);
+	padding: var(--suite-space-12) var(--suite-space-6);
+	text-align: center;
+}
+
+.cloud-prompt__icon {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	inline-size: 56px;
+	block-size: 56px;
+	margin-block-end: var(--suite-space-2);
+	border-radius: var(--suite-radius-full);
+	background: var(--suite-accent-subtle);
+	color: var(--suite-accent);
+}
+
+.cloud-prompt__title {
+	font-size: var(--suite-font-size-xl);
+}
+
+.cloud-prompt__text {
+	max-inline-size: 34rem;
+	color: var(--suite-text-muted);
+}
+
+.cloud-prompt__note {
+	display: inline-flex;
+	padding: var(--suite-space-1) var(--suite-space-3);
+	border-radius: var(--suite-radius-full);
+	background: var(--suite-warning-subtle);
+	color: var(--suite-text);
+	font-size: var(--suite-font-size-sm);
+}
+
+.card > .cloud-prompt__actions {
+	justify-content: center;
+	margin-block-start: var(--suite-space-3);
+}
+
+/* Narrower screens: Download and Delete become icon buttons, so the file name keeps its room. */
+@media (max-width: 1023.98px) {
+	.file-actions .button--quiet {
+		inline-size: var(--suite-control-height);
+		min-block-size: var(--suite-control-height);
+		padding: 0;
+	}
+
+	.file-actions .button--quiet .file-actions__label {
+		position: absolute;
+		inline-size: 1px;
+		block-size: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
+	}
+}
+
+/* Phones: size and date move under the name, and Open with drops its icon. */
+@media (max-width: 719.98px) {
+	.file-table .file-table__detail {
+		display: none;
+	}
+
+	.file-name__meta {
+		display: block;
+	}
+
+	.file-name__icon {
+		display: none;
+	}
+
+	:is(.file-group, .files-cloud) .file-table :is(th, td):first-child {
+		padding-inline-start: var(--suite-space-4);
+	}
+
+	:is(.file-group, .files-cloud) .file-table :is(th, td):last-child {
+		padding-inline-end: var(--suite-space-2);
+	}
+
+	.file-group__header,
+	.files-cloud__header {
+		padding-inline: var(--suite-space-4);
+	}
+
+	.files-cloud__header {
+		flex-wrap: nowrap;
+	}
+
+	.files-cloud__header .storage-meter {
+		flex: 1 1 auto;
+	}
+
+	.files-cloud__count {
+		flex: none;
+	}
+
+	.file-group__header .arrow-link {
+		display: none;
+	}
+
+	.file-actions {
+		gap: 0;
+	}
+
+	.file-actions .button--secondary .icon {
+		display: none;
+	}
+
+	.cloud-prompt {
+		padding: var(--suite-space-10) var(--suite-space-5);
+	}
+}

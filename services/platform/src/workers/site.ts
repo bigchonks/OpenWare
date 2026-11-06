@@ -6,6 +6,7 @@ import type { WorkerEnv } from "./env.ts";
 export default {
 	fetch(request: Request, env: WorkerEnv): Promise<Response> {
 		const assets = env.ASSETS;
+		const accounts = env.ACCOUNTS;
 		return serveSite(request, {
 			source: new ReleaseReader(env.RELEASES),
 			configs: parseEnvironments(env.ENVIRONMENTS),
@@ -13,6 +14,7 @@ export default {
 				assets === undefined
 					? Promise.resolve(new Response("No assets", { status: 404 }))
 					: assets.fetch(asset),
+			...(accounts === undefined ? {} : { api: (api: Request) => accounts.fetch(api) }),
 		});
 	},
 };

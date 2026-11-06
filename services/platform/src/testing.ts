@@ -28,6 +28,10 @@ export class MemoryBucket implements Bucket {
 		this.objects.set(key, data);
 	}
 
+	async delete(key: string) {
+		this.objects.delete(key);
+	}
+
 	async list({ prefix, cursor }: { prefix: string; cursor?: string }) {
 		const keys = [...this.objects.keys()].filter((key) => key.startsWith(prefix)).sort();
 		const start = cursor === undefined ? 0 : Number(cursor);

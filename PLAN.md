@@ -102,7 +102,7 @@ The layout and its enforcement are described in [section 11](#11-code-structure)
 | Owner hotkey | Never receives miner weight | See [section 9](#9-weights-and-rewards) |
 | Owner keys | Proxy and multisig per `docs/guides/proxies.mdx` | The owner coldkey also holds buyback funds |
 
-Owner hyperparameter changes are rate limited (once per 2 tempos per parameter) and blocked in the last 10 blocks of each tempo, so changes need scheduling.
+The owner-set values live in `product/chain.yaml`; `suite-subnet setup` applies them and `suite-subnet status` reports drift. Owner hyperparameter changes are rate limited (once per 2 tempos per parameter) and blocked in the last 10 blocks of each tempo, so changes need scheduling.
 
 ## 4. Product spec
 
@@ -573,7 +573,7 @@ When the owner tightens `structure.yaml`, existing code that breaks the new rule
 
 ### Platform SDK
 
-The only code the owner gives miners is the platform SDK (`packages/tool-sdk`): the bridge client, theme tokens that match the shell, and a test double. Everything inside a tool, including its helpers and UI, belongs to its project and is written by miners.
+The only code the owner gives miners is the platform SDK (`packages/tool-sdk`): the bridge client, theme tokens that match the shell, and a test double. Tools follow the styling guidelines in [docs/styling.md](docs/styling.md), which `suite check` enforces like the structure rules. Everything inside a tool, including its helpers and UI, belongs to its project and is written by miners.
 
 - Miners use the SDK but never change it. All of `packages/` is protected by the scope gate.
 - Interfaces are small and stable. A tool gets the signed-in user, checks the user's plan, or opens a cloud file with one call (see the bridge table in [section 10](#10-platform)).

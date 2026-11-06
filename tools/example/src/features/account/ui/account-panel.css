@@ -1,0 +1,99 @@
+.account-panel p,
+.account-panel h3 {
+	margin: 0;
+}
+
+.account-panel__profile {
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr);
+	column-gap: var(--suite-space-3);
+	align-items: center;
+}
+
+.account-panel__profile svg {
+	grid-row: span 2;
+	inline-size: var(--suite-control-height-large);
+	block-size: var(--suite-control-height-large);
+	padding: var(--suite-space-2);
+	border-radius: var(--suite-radius-full);
+	background: var(--suite-accent-subtle);
+	color: var(--suite-accent);
+}
+
+.account-panel__plan {
+	font-weight: var(--suite-font-weight-medium);
+}
+
+.account-panel__theme {
+	font-size: var(--suite-font-size-sm);
+	color: var(--suite-text-muted);
+}
+
+.account-panel__actions {
+	display: grid;
+	gap: var(--suite-space-2);
+}
+
+.account-panel__group {
+	display: grid;
+	gap: var(--suite-space-2);
+}
+
+.account-panel h3 {
+	font-size: var(--suite-font-size-sm);
+	font-weight: var(--suite-font-weight-medium);
+	color: var(--suite-text-muted);
+}
+
+.account-panel__hint {
+	color: var(--suite-text-muted);
+}
+
+/* Wells and lists of results sit on surface-sunken. */
+.account-panel__well,
+.account-panel__files {
+	margin: 0;
+	padding: var(--suite-space-3);
+	background: var(--suite-surface-sunken);
+	border: 1px solid var(--suite-border);
+	border-radius: var(--suite-radius);
+}
+
+.account-panel__opened {
+	font-family: var(--suite-font-mono);
+	font-size: var(--suite-font-size-sm);
+	overflow-wrap: anywhere;
+}
+
+.account-panel__files {
+	padding: 0;
+	list-style: none;
+}
+
+.account-panel__files li {
+	display: flex;
+	justify-content: space-between;
+	gap: var(--suite-space-3);
+	padding: var(--suite-space-2) var(--suite-space-3);
+}
+
+/* Safari only reads a list as a list when its items show a marker, so each item gets an invisible one. */
+.account-panel__files li::before {
+	content: "\200B";
+	position: absolute;
+}
+
+.account-panel__files li + li {
+	border-block-start: 1px solid var(--suite-border);
+}
+
+.account-panel__file-name {
+	min-inline-size: 0;
+	overflow-wrap: anywhere;
+}
+
+.account-panel__file-size {
+	color: var(--suite-text-muted);
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+}

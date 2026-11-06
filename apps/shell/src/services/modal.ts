@@ -1,10 +1,12 @@
 import type { CloudFile, DialogRequest } from "@suite/tool-sdk";
 import { createRoot, createSignal } from "solid-js";
+import type { ShellTool } from "../releases.ts";
 
 export type ModalRequest =
 	| { kind: "confirm"; source: string; request: DialogRequest }
 	| { kind: "choose-files"; source: string; choose: () => Promise<File[]> }
-	| { kind: "choose-cloud"; source: string; files: CloudFile[] };
+	| { kind: "choose-cloud"; source: string; files: CloudFile[] }
+	| { kind: "choose-app"; source: string; file: string; apps: ShellTool[] };
 
 export type ModalAnswer<R extends ModalRequest> = R["kind"] extends "confirm"
 	? boolean

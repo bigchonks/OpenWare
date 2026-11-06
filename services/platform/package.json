@@ -23,6 +23,7 @@
 	"exports": {
 		"./manifest": "./src/manifest.ts",
 		"./build-id": "./src/build-id.ts",
+		"./environments": "./src/environments.ts",
 		"./release": "./src/release.ts",
 		"./store": "./src/store.ts",
 		"./testing": "./src/testing.ts",

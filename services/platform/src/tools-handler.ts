@@ -44,19 +44,24 @@ export async function serveTool(
 	const target = toolForOrigin(configs, url);
 	const parts = splitPath(url);
 	if (target === undefined) return notFound();
-	// A tool runs inside the shell, so its bare origin sends people to the tool's page there.
-	if (url.pathname === "/" && (await serves(source, target.config, target.tool)))
+	// A tool runs inside the shell, so its bare origin, or any page of it opened in a tab, sends
+	// people to the tool's page there. Tool code then never runs with its origin at the top level.
+	const opened = url.pathname === "/" || request.headers.get("Sec-Fetch-Dest") === "document";
+	if (opened && (await serves(source, target.config, target.tool)))
 		return Response.redirect(`${target.config.shell_origin}/t/${target.tool}`, 302);
 	if (parts === null || !isBuildPath(parts.path)) return notFound();
 	if (request.method !== "GET" && request.method !== "HEAD") return notFound();
 	if (!(await serves(source, target.config, target.tool))) return notFound();
 	const file = await source.buildFile(target.tool, parts.build, parts.path);
 	if (file === null) return notFound();
+	const type = contentType(parts.path);
 	const headers = {
 		...toolHeaders(toolOrigin(target.config, target.tool), target.config.shell_origin),
-		"Content-Type": contentType(parts.path),
+		"Content-Type": type,
 		"Content-Length": String(file.size),
 		"Cache-Control": "public, max-age=31536000, immutable",
+		// The page the frame loaded must not answer a later visit in a tab, which is redirected.
+		...(type.startsWith("text/html") ? { Vary: "Sec-Fetch-Dest" } : {}),
 	};
 	return new Response(request.method === "HEAD" ? null : file.body, { headers });
 }

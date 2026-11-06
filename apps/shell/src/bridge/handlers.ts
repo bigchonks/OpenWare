@@ -1,21 +1,23 @@
 import type { Handlers } from "@suite/tool-sdk/protocol";
 import { createServiceHandlers, createServiceState } from "@suite/tool-sdk/testing";
 import type { ShellTool } from "../releases.ts";
-import { openFiles, saveFile } from "../services/files.ts";
+import { account } from "../services/account.ts";
+import { listCloudFiles, openCloudFile, saveCloudFile } from "../services/cloud.ts";
+import { openFilesFor, saveFileFor } from "../services/files.ts";
 import { modalState } from "../services/modal.ts";
 import { createScratch } from "../services/scratch.ts";
-import { record } from "../services/telemetry.ts";
+import { record, send } from "../services/telemetry.ts";
 import { toastState } from "../services/toasts.ts";
 
-// Accounts, cloud storage, entitlements and rendering answer from the SDK test double until Phases 7 and 8.
+// Entitlements and rendering answer from the SDK test double until Phase 8.
 const services = createServiceState({ pickCloudFile: () => null });
 const serviceHandlers = createServiceHandlers(services);
 
 export function createHandlers(tool: ShellTool): Handlers {
 	const scratch = createScratch(tool.id);
 	return {
-		"files.open": (options) => openFiles(tool.name, options),
-		"files.save": async (request) => ({ saved: await saveFile(request) }),
+		"files.open": (options) => openFilesFor(tool, options),
+		"files.save": async (request) => ({ saved: await saveFileFor(tool, request) }),
 		"storage.scratch.read": ({ path }) => scratch.read(path),
 		"storage.scratch.write": async ({ path, data }) => {
 			await scratch.write(path, data);
@@ -36,14 +38,19 @@ export function createHandlers(tool: ShellTool): Handlers {
 		}),
 		"telemetry.event": ({ name, props }) => {
 			record(tool.id, name, props);
+			send(tool.id, name, props);
 			return null;
 		},
-		...serviceHandlers,
+		"entitlements.check": serviceHandlers["entitlements.check"],
+		"render.submit": serviceHandlers["render.submit"],
+		"user.current": () => account.currentUser(),
+		"cloud.list": ({ accept }) => listCloudFiles(accept),
+		"cloud.save": (request) => saveCloudFile(request),
 		"cloud.open": async ({ id }) => {
-			if (id !== undefined) return serviceHandlers["cloud.open"]({ id });
-			const files = await serviceHandlers["cloud.list"]({});
+			if (id !== undefined) return openCloudFile(id);
+			const files = await listCloudFiles();
 			const chosen = await modalState.open({ kind: "choose-cloud", source: tool.name, files });
-			return chosen === null ? null : serviceHandlers["cloud.open"]({ id: chosen });
+			return chosen === null ? null : openCloudFile(chosen);
 		},
 	};
 }

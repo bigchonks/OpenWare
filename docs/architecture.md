@@ -4,7 +4,7 @@ How the systems fit together, who runs each one, and what happens to a contribut
 
 ## Two separate systems
 
-- **The platform** is the product: the shell and the tools users open. It reads the current release from storage and serves it. It has no controls and knows nothing about how the tools are made.
+- **The platform** is the product: the shell, the tools users open and the accounts behind them. It reads the current release from storage and serves it. It has no controls and knows nothing about how the tools are made.
 - **The development side** is the subnet and the owner's tooling: miners, validators, the coordinator, the releaser, the release service and the subnet site. It decides what changes, merges it, builds it and publishes releases.
 
 The only thing they share is the releases bucket: the development side writes releases into it, and the platform reads them. If the development side stopped, the platform would keep serving its current releases unchanged ([D31](decisions/0031-platform-and-development.md)).
@@ -15,7 +15,7 @@ Three groups run software. Nobody runs software on another group's machines.
 
 | Group | Runs | Where |
 |---|---|---|
-| **Owner** | Coordinator, indexer, releaser, Postgres; the release service and the platform's Workers; the subnet site | One server with Docker, plus Cloudflare for the Workers, R2 storage and static hosting |
+| **Owner** | Coordinator, indexer, releaser, Postgres; the release service and the platform's Workers, including accounts; the subnet site | One server with Docker, plus Cloudflare for the Workers, R2 storage, Hyperdrive, Analytics Engine and static hosting, and Neon for the accounts database |
 | **Validators** | Validator, harness sandbox containers, updater | Each validator's own server (16 vCPU, 64 GB RAM) |
 | **Miners** | `miner` CLI and their own coding tools | Each miner's own machine |
 
@@ -56,6 +56,7 @@ flowchart TB
     subgraph platform["Platform (the product)"]
         shell_worker["Site Worker<br/>shell, current release"]
         tools_worker["Tools Worker<br/>one origin per tool"]
+        accounts_worker["Accounts Worker<br/>passkeys, cloud files, usage events"]
     end
 
     users(["Users' browsers"])
@@ -84,6 +85,7 @@ flowchart TB
     releases_service -- "writes" --> bucket
     shell_worker -- "reads" --> bucket
     tools_worker -- "reads" --> bucket
+    shell_worker -- "/api/" --> accounts_worker
     users --> shell_worker
     users --> tools_worker
 ```
@@ -106,7 +108,9 @@ flowchart TB
 
 **Subnet site** (owner, static hosting). Public pages for the ledger, rounds, spec state, scores and guides, and the owner page: merges ranked by risk, audit findings, emergency controls and release controls.
 
-**Site and tools Workers** (owner, on Cloudflare). The platform. The site Worker serves the shell and the current release; the tools Worker serves each tool on its own origin, so tool code cannot touch the shell or other tools. Both only read the releases bucket.
+**Site and tools Workers** (owner, on Cloudflare). The platform. The site Worker serves the shell and the current release; the tools Worker serves each tool on its own origin, so tool code cannot touch the shell or other tools. Both only read the releases bucket. The site Worker also forwards `/api/` to the accounts Worker.
+
+**Accounts Worker** (owner, on Cloudflare). Part of the platform. It signs users in with passkeys and holds their sessions, recovery codes and cloud files, and records usage events. See [Inside the platform](#inside-the-platform).
 
 ## A round
 
@@ -148,6 +152,44 @@ flowchart LR
     prod -. "read by" .-> platform["Platform serves it"]
 ```
 
+## Inside the platform
+
+```mermaid
+flowchart LR
+    browser(["User's browser"])
+
+    subgraph shell_origin["Shell origin"]
+        site["Site Worker<br/>shell, current release"]
+        accounts["Accounts Worker<br/>/api/: passkeys, sessions,<br/>cloud files, usage events"]
+    end
+
+    subgraph tool_origins["Tool origins"]
+        tools["Tools Worker<br/>one origin per tool"]
+    end
+
+    releases[("Releases bucket (R2)")]
+    postgres[("Postgres (Neon)<br/>through Hyperdrive")]
+    user_files[("User files bucket (R2)")]
+    analytics[("Analytics Engine")]
+
+    browser -- "pages, /api/" --> site
+    browser -- "tool frames" --> tools
+    site -- "/api/, service binding" --> accounts
+    accounts -. "current release" .-> site
+    site -- "reads" --> releases
+    tools -- "reads" --> releases
+    accounts --> postgres
+    accounts --> user_files
+    accounts -- "usage events" --> analytics
+```
+
+- **Two kinds of origin.** The site Worker serves the shell origin. The tools Worker serves every tool origin. A tool frame can reach only its own origin, and talks to the shell through the bridge.
+- **Accounts behind the shell.** Browsers never call the accounts Worker directly. The site Worker forwards `/api/` on the shell origin to it through a service binding, so the session cookie belongs to the shell's origin and tools never see it. Tools get the signed-in user and cloud files only through the bridge, which the shell answers by calling `/api/` ([D35](decisions/0035-passkey-accounts.md)).
+- **Postgres through Hyperdrive.** Accounts, passkeys, sessions, recovery code hashes and the details of each cloud file live in serverless Postgres, Neon, which the Worker reaches through Cloudflare Hyperdrive. Local development and tests use Postgres in Docker through the same binding ([D36](decisions/0036-serverless-postgres.md)).
+- **User files in R2.** Cloud file contents live in their own R2 bucket, `suite-user-files`, apart from the releases bucket.
+- **Usage events in Analytics Engine.** Events from `telemetry.event` go to Workers Analytics Engine, without cookies, IP addresses or user ids ([D38](decisions/0038-analytics-engine.md)).
+- **Releases stay read-only.** The accounts Worker asks the site Worker for the current release, to check that a tool declares an event. It never touches the releases bucket, so the release service stays its only writer.
+
 ## Tasks
 
 The owner writes every task in `product/spec/<project>.yaml`: features with acceptance criteria, and bugs, each naming its feature and severity ([D32](decisions/0032-bugs-in-the-spec.md)). Miners choose which open tasks to work on. Validators never choose tasks; they only check submissions against them. The post-merge security audit reports findings to the owner and never adds tasks itself ([D34](decisions/0034-audit-reports-to-the-owner.md)).
@@ -175,6 +217,7 @@ A validator's updater only installs images the owner signed, so a compromised re
 | Release service | Development | `services/releases/` | [platform.md](platform.md) |
 | Subnet site | Development | `apps/subnet-site/` | [README](../apps/subnet-site/README.md) |
 | Site and tools Workers | Platform | `services/platform/` | [platform.md](platform.md) |
+| Accounts Worker | Platform | `services/accounts/` | [platform.md](platform.md#accounts) |
 | Shell | Platform | `apps/shell/` | [platform.md](platform.md) |
 | Tools | Platform, written by miners | `tools/` | [miner guide](guides/miner.md) |
 | Scoring and weights | Development | `subnet/shared/`, `product/scoring.yaml` | [scoring.md](scoring.md), [incentives.md](incentives.md) |

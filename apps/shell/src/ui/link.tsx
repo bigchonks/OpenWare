@@ -1,32 +1,32 @@
-import type { JSX } from "solid-js";
+import { type JSX, splitProps } from "solid-js";
 import { router } from "../router.ts";
 
-export function Link(props: {
-	href: string;
-	class?: string;
-	current?: boolean;
-	children: JSX.Element;
-}) {
+type AnchorProps = Omit<JSX.AnchorHTMLAttributes<HTMLAnchorElement>, "href" | "onClick">;
+
+/** An in-app link: plain left clicks navigate without a page load; other clicks behave as usual. */
+export function Link(props: AnchorProps & { href: string; current?: boolean }) {
+	const [own, rest] = splitProps(props, ["href", "current", "children"]);
 	function follow(event: MouseEvent): void {
 		if (
 			event.defaultPrevented ||
 			event.button !== 0 ||
 			event.metaKey ||
 			event.ctrlKey ||
-			event.shiftKey
+			event.shiftKey ||
+			event.altKey
 		)
 			return;
 		event.preventDefault();
-		router.navigate(props.href);
+		router.navigate(own.href);
 	}
 	return (
 		<a
-			href={props.href}
-			class={props.class}
-			aria-current={props.current === true ? "page" : undefined}
+			{...rest}
+			href={own.href}
+			aria-current={own.current === true ? "page" : rest["aria-current"]}
 			onClick={follow}
 		>
-			{props.children}
+			{own.children}
 		</a>
 	);
 }

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { type ChildProcess, spawn } from "node:child_process";
+import { type ChildProcess, spawn, spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
@@ -13,9 +13,18 @@ import { publishWorkingTree } from "./publisher.ts";
 //   --fresh     start from an empty store
 //   --environments <file>   a JSON list of environments, replacing the local ones in wrangler.*.jsonc
 //   --allowed-origins <list>   comma-separated subnet site origins allowed to call the release API
+// The accounts service runs on --accounts-port (4178) with its own store, which --fresh keeps, and a
+// Postgres in the Docker container suite-accounts-db (volume suite-accounts-db), started and
+// migrated here unless --database names another. --without-accounts leaves both out.
+//   --fresh-accounts   empty the accounts store and recreate the database, for throwaway test stacks
+//   --rp-id <domain>   the passkey domain when --environments uses other origins
+//   --secure-cookies   mark the session cookie Secure, for HTTPS origins
 
 const PACKAGE = resolve(import.meta.dirname, "../..");
 const PLATFORM = resolve(PACKAGE, "../platform");
+const ACCOUNTS = resolve(PACKAGE, "../accounts");
+const LOCAL_DATABASE = "postgres://suite:suite@127.0.0.1:5433/accounts";
+const LOCAL_SERVER = "postgres://suite:suite@127.0.0.1:5433/";
 const ROOT = resolve(PACKAGE, "../..");
 const WRANGLER = resolve(PACKAGE, "node_modules/.bin/wrangler");
 
@@ -32,10 +41,20 @@ const { values: options } = parseArgs({
 		"site-port": { type: "string", default: "4173" },
 		"tools-port": { type: "string", default: "4174" },
 		"release-port": { type: "string", default: "4176" },
+		"accounts-port": { type: "string", default: "4178" },
+		"accounts-state": { type: "string", default: resolve(ACCOUNTS, ".wrangler/state") },
+		"without-accounts": { type: "boolean", default: false },
+		"fresh-accounts": { type: "boolean", default: false },
+		database: { type: "string", default: process.env.SUITE_ACCOUNTS_DATABASE ?? LOCAL_DATABASE },
+		"rp-id": { type: "string" },
+		"secure-cookies": { type: "boolean", default: false },
 	},
 });
 
 const children: ChildProcess[] = [];
+// Each stack keeps its own registry of running Workers, so service bindings never reach a Worker of
+// another stack on this machine through wrangler's shared one.
+const registry = resolve(options.state, "registry");
 const sitePort = Number(options["site-port"]);
 const toolsPort = Number(options["tools-port"]);
 const releasePort = Number(options["release-port"]);
@@ -52,13 +71,25 @@ const allowedOrigins =
 		? []
 		: ["--var", `ALLOWED_ORIGINS:${JSON.stringify(options["allowed-origins"].split(","))}`];
 
-function worker(config: string, port: number, extra: string[]): void {
+function worker(
+	config: string,
+	port: number,
+	extra: string[],
+	setup: { state?: string; env?: Record<string, string> } = {},
+): void {
 	const args = ["dev", "-c", config, "--port", String(port), "--ip", options.ip];
-	args.push("--inspector-port", String(port + 5000), "--persist-to", options.state, ...extra);
+	args.push("--inspector-port", String(port + 5000));
+	args.push("--persist-to", setup.state ?? options.state, ...extra);
 	const child = spawn(WRANGLER, args, {
 		cwd: PACKAGE,
 		stdio: "inherit",
-		env: { ...process.env, WRANGLER_SEND_METRICS: "false" },
+		env: {
+			...process.env,
+			WRANGLER_SEND_METRICS: "false",
+			WRANGLER_REGISTRY_PATH: registry,
+			CLOUDFLARE_DEV_REGISTRY_PATH: registry,
+			...setup.env,
+		},
 	});
 	child.on("exit", stop);
 	children.push(child);
@@ -74,6 +105,74 @@ async function ready(port: number): Promise<void> {
 		await new Promise((resolve) => setTimeout(resolve, 100));
 	}
 	throw new Error(`The Worker on port ${port} did not start`);
+}
+
+function run(command: string, args: string[], env: Record<string, string> = {}): boolean {
+	const result = spawnSync(command, args, { stdio: "pipe", env: { ...process.env, ...env } });
+	return result.status === 0;
+}
+
+async function retry(step: () => boolean): Promise<boolean> {
+	for (let attempt = 0; attempt < 120; attempt++) {
+		if (step()) return true;
+		await new Promise((resolve) => setTimeout(resolve, 500));
+	}
+	return false;
+}
+
+function startLocalServer(): void {
+	if (run("docker", ["start", "suite-accounts-db"])) return;
+	const created = run("docker", [
+		"run",
+		"--detach",
+		"--name",
+		"suite-accounts-db",
+		"--restart",
+		"unless-stopped",
+		"--publish",
+		"127.0.0.1:5433:5432",
+		"--volume",
+		"suite-accounts-db:/var/lib/postgresql/data",
+		"--env",
+		"POSTGRES_USER=suite",
+		"--env",
+		"POSTGRES_PASSWORD=suite",
+		"--env",
+		"POSTGRES_DB=accounts",
+		"postgres:17-alpine",
+	]);
+	if (!created) throw new Error("Could not start the suite-accounts-db container");
+}
+
+/**
+ * Starts the local Postgres container if needed and creates the database when it is new, then
+ * applies migrations. Databases on another server are only migrated. With --fresh-accounts, a
+ * database in the local container is dropped first.
+ */
+async function prepareDatabase(): Promise<void> {
+	const local = options.database.startsWith(LOCAL_SERVER);
+	const name = options.database.slice(LOCAL_SERVER.length);
+	if (local) startLocalServer();
+	if (options["fresh-accounts"]) {
+		if (!local) throw new Error("--fresh-accounts only recreates databases in suite-accounts-db");
+		const drop = ["exec", "suite-accounts-db", "dropdb", "-U", "suite", "--if-exists", "--force"];
+		if (!(await retry(() => run("docker", [...drop, name])))) {
+			throw new Error(`Could not drop ${options.database}`);
+		}
+	}
+	const migrate = resolve(ACCOUNTS, "src/local/run-migrations.ts");
+	const migrated = await retry(() => {
+		if (local) run("docker", ["exec", "suite-accounts-db", "createdb", "-U", "suite", name]);
+		return run("node", [migrate], { DATABASE_URL: options.database });
+	});
+	if (!migrated) throw new Error(`Could not migrate ${options.database}`);
+}
+
+function accountsVars(): string[] {
+	const vars = [...environments];
+	if (options["rp-id"] !== undefined) vars.push("--var", `RP_ID:${options["rp-id"]}`);
+	vars.push("--var", `SECURE_COOKIES:${options["secure-cookies"]}`);
+	return vars;
 }
 
 function scheduleNextTick(): void {
@@ -93,11 +192,17 @@ process.on("SIGINT", stop);
 process.on("SIGTERM", stop);
 
 // Empties the directory rather than removing it, so it can be a mount point.
-if (options.fresh && existsSync(options.state)) {
-	for (const entry of readdirSync(options.state)) {
-		rmSync(resolve(options.state, entry), { recursive: true, force: true });
+function empty(directory: string): void {
+	if (!existsSync(directory)) return;
+	for (const entry of readdirSync(directory)) {
+		rmSync(resolve(directory, entry), { recursive: true, force: true });
 	}
 }
+
+if (options.fresh) empty(options.state);
+if (options["fresh-accounts"]) empty(options["accounts-state"]);
+// Entries left by a stack that did not shut down cleanly point at ports nothing listens on.
+rmSync(registry, { recursive: true, force: true });
 // The runtimes share one SQLite-backed store, so the others start once the first has created it.
 worker("wrangler.jsonc", releasePort, ["--var", `ADMIN_TOKEN:${options.token}`, ...allowedOrigins]);
 await ready(releasePort);
@@ -109,6 +214,15 @@ if (options.publish) {
 		promote: true,
 	});
 	console.log(`Published ${published.join(", ")}`);
+}
+if (!options["without-accounts"]) {
+	await prepareDatabase();
+	const accountsPort = Number(options["accounts-port"]);
+	worker(resolve(ACCOUNTS, "wrangler.jsonc"), accountsPort, accountsVars(), {
+		state: options["accounts-state"],
+		env: { CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE: options.database },
+	});
+	await ready(accountsPort);
 }
 worker(resolve(PLATFORM, "wrangler.site.jsonc"), sitePort, environments);
 await ready(sitePort);

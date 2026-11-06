@@ -25,6 +25,15 @@ export interface Limits {
 	params: number;
 }
 
+export interface StyleRules {
+	roles: string[];
+	colorKeywords: string[];
+	fontFamilyTokens: string[];
+	fontSizeTokens: string[];
+	fontSizeUnits: string[];
+	themeCapability: string;
+}
+
 export interface Structure {
 	roles: Role[];
 	imports: Map<string, string[]>;
@@ -36,6 +45,8 @@ export interface Structure {
 	forbiddenComments: string[];
 	rust: { forbidUnsafe: boolean; forbiddenAttributes: string[] };
 	dependencies: { toolDevPackages: string[]; platformCrates: string[] };
+	/** Absent when structure.yaml has no style section, which switches the style rules off. */
+	style: StyleRules | undefined;
 }
 
 export const ALLOWED_PACKAGES_TOKEN = "allowed_packages";
@@ -91,6 +102,26 @@ const SCHEMA = {
 			additionalProperties: false,
 			properties: { tool_dev_packages: STRING_LIST, platform_crates: STRING_LIST },
 		},
+		style: {
+			type: "object",
+			additionalProperties: false,
+			required: [
+				"roles",
+				"color_keywords",
+				"font_family_tokens",
+				"font_size_tokens",
+				"font_size_units",
+				"theme_capability",
+			],
+			properties: {
+				roles: STRING_LIST,
+				color_keywords: STRING_LIST,
+				font_family_tokens: STRING_LIST,
+				font_size_tokens: STRING_LIST,
+				font_size_units: STRING_LIST,
+				theme_capability: { type: "string" },
+			},
+		},
 	},
 } as const;
 
@@ -115,6 +146,16 @@ interface RawStructure {
 	forbidden_comments?: string[];
 	rust?: { forbid_unsafe?: boolean; forbidden_attributes?: string[] };
 	dependencies?: { tool_dev_packages?: string[]; platform_crates?: string[] };
+	style?: RawStyle;
+}
+
+interface RawStyle {
+	roles: string[];
+	color_keywords: string[];
+	font_family_tokens: string[];
+	font_size_tokens: string[];
+	font_size_units: string[];
+	theme_capability: string;
 }
 
 export class StructureConfigError extends Error {
@@ -147,11 +188,28 @@ function validate(data: unknown): RawStructure {
 		throw new StructureConfigError(errors.map((e) => `${e.instancePath || "/"}: ${e.message}`));
 	}
 	const raw = data as RawStructure;
-	const unknown = Object.keys(raw.imports).filter((role) => !(role in raw.roles));
+	const named = (key: string, roles: string[]) => roles.map((role) => ({ key, role }));
+	const unknown = [
+		...named("imports", Object.keys(raw.imports)),
+		...named("style.roles", raw.style?.roles ?? []),
+	].filter(({ role }) => !(role in raw.roles));
 	if (unknown.length > 0) {
-		throw new StructureConfigError(unknown.map((role) => `imports: unknown role "${role}"`));
+		throw new StructureConfigError(
+			unknown.map(({ key, role }) => `${key}: unknown role "${role}"`),
+		);
 	}
 	return raw;
+}
+
+function toStyle(raw: RawStyle): StyleRules {
+	return {
+		roles: raw.roles,
+		colorKeywords: raw.color_keywords,
+		fontFamilyTokens: raw.font_family_tokens,
+		fontSizeTokens: raw.font_size_tokens,
+		fontSizeUnits: raw.font_size_units,
+		themeCapability: raw.theme_capability,
+	};
 }
 
 /** Parses structure.yaml. Roles keep their declared order, because the first matching role wins. */
@@ -178,6 +236,7 @@ export function parseStructure(text: string): Structure {
 			toolDevPackages: raw.dependencies?.tool_dev_packages ?? [],
 			platformCrates: raw.dependencies?.platform_crates ?? [],
 		},
+		style: raw.style === undefined ? undefined : toStyle(raw.style),
 	};
 }
 

@@ -5,4 +5,5 @@ export interface WorkerEnv {
 	RELEASES: Bucket;
 	ENVIRONMENTS: unknown;
 	ASSETS?: { fetch(request: Request): Promise<Response> };
+	ACCOUNTS?: { fetch(request: Request): Promise<Response> };
 }

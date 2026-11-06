@@ -1,6 +1,6 @@
 export type Headers = Record<string, string>;
 
-const PERMISSIONS_POLICY = [
+const DENIED = [
 	"accelerometer",
 	"camera",
 	"display-capture",
@@ -11,12 +11,25 @@ const PERMISSIONS_POLICY = [
 	"microphone",
 	"midi",
 	"payment",
-	"publickey-credentials-get",
 	"serial",
 	"usb",
-]
-	.map((feature) => `${feature}=()`)
-	.join(", ");
+];
+
+const deny = (features: string[]) => features.map((feature) => `${feature}=()`);
+
+/** Tools never use passkeys: accounts live in the shell (D35). */
+const TOOL_PERMISSIONS = deny([
+	...DENIED,
+	"publickey-credentials-create",
+	"publickey-credentials-get",
+]).join(", ");
+
+/** The shell signs users in with passkeys, on its own origin only. */
+const SHELL_PERMISSIONS = [
+	...deny(DENIED),
+	"publickey-credentials-create=(self)",
+	"publickey-credentials-get=(self)",
+].join(", ");
 
 /**
  * Response headers for every file served from a tool origin. The tool's origin is named next to
@@ -44,7 +57,7 @@ export function toolHeaders(toolOrigin: string, shellOrigin: string): Headers {
 		"Cross-Origin-Resource-Policy": "cross-origin",
 		"X-Content-Type-Options": "nosniff",
 		"Referrer-Policy": "no-referrer",
-		"Permissions-Policy": PERMISSIONS_POLICY,
+		"Permissions-Policy": TOOL_PERMISSIONS,
 	};
 }
 
@@ -69,6 +82,6 @@ export function shellHeaders(toolSources: string): Headers {
 		"Content-Security-Policy": csp,
 		"X-Content-Type-Options": "nosniff",
 		"Referrer-Policy": "strict-origin-when-cross-origin",
-		"Permissions-Policy": PERMISSIONS_POLICY,
+		"Permissions-Policy": SHELL_PERMISSIONS,
 	};
 }

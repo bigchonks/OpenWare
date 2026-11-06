@@ -55,6 +55,21 @@ describe("tool origins", () => {
 		expect((await tool("http://other.staging-tools.localhost:4174/")).status).toBe(404);
 	});
 
+	it("sends a tool page opened in a tab to the shell, and serves it to the shell's frame", async () => {
+		const opened = (dest: string) =>
+			serveTool(
+				new Request(`${staging}/${build}/`, { headers: { "Sec-Fetch-Dest": dest } }),
+				store,
+				CONFIGS,
+			);
+		const tab = await opened("document");
+		expect(tab.status).toBe(302);
+		expect(tab.headers.get("Location")).toBe("http://staging.app.localhost:4173/t/demo");
+		const framed = await opened("iframe");
+		expect(framed.status).toBe(200);
+		expect(framed.headers.get("Vary")).toBe("Sec-Fetch-Dest");
+	});
+
 	it("refuses unknown builds, unsafe paths and unknown hosts", async () => {
 		expect((await tool(`${staging}/${"0".repeat(32)}/`)).status).toBe(404);
 		expect((await tool(`${staging}/${build}/%2e%2e/%2e%2e/build.json`)).status).toBe(404);
@@ -87,6 +102,47 @@ describe("shell site", () => {
 			"frame-src http://*.tools.localhost:4174",
 		);
 		expect((await site("http://unknown.localhost:4173/")).status).toBe(404);
+	});
+
+	it("lets browsers keep hashed build files, but not the page or a missing file", async () => {
+		const assets = async (request: Request) =>
+			request.url.endsWith(".js")
+				? new Response("", { headers: { "Content-Type": "text/javascript" } })
+				: new Response("<!doctype html>", { headers: { "Content-Type": "text/html" } });
+		const get = (url: string) =>
+			serveSite(new Request(url), { source: store, configs: CONFIGS, assets });
+		const script = await get("http://app.localhost:4173/assets/index-abc123.js");
+		expect(script.headers.get("Cache-Control")).toBe("public, max-age=31536000, immutable");
+		expect(script.headers.get("Content-Security-Policy")).toContain("script-src 'self'");
+		const missing = await get("http://app.localhost:4173/assets/index-gone.css");
+		expect(missing.headers.get("Cache-Control")).toBeNull();
+		expect((await get("http://app.localhost:4173/")).headers.get("Cache-Control")).toBeNull();
+	});
+
+	it("keeps crawlers off every environment except production", async () => {
+		const staging = await site("http://staging.app.localhost:4173/robots.txt");
+		expect(await staging.text()).toBe("User-agent: *\nDisallow: /\n");
+		expect(await (await site("http://app.localhost:4173/robots.txt")).text()).toBe(
+			"<!doctype html>",
+		);
+	});
+
+	it("forwards /api to the accounts service, and says so when there is none", async () => {
+		const forwarded: string[] = [];
+		const response = await serveSite(new Request("http://app.localhost:4173/api/me"), {
+			source: store,
+			configs: CONFIGS,
+			assets: async () => new Response("shell"),
+			api: async (request) => {
+				forwarded.push(request.url);
+				return new Response('{"user":null}');
+			},
+		});
+		expect(await response.text()).toBe('{"user":null}');
+		expect(forwarded).toEqual(["http://app.localhost:4173/api/me"]);
+		const missing = await site("http://app.localhost:4173/api/me");
+		expect(missing.status).toBe(404);
+		expect((await missing.json()).error.code).toBe("UNAVAILABLE");
 	});
 });
 

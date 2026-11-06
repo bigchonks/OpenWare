@@ -5,6 +5,8 @@ import { listAllScratch, type StoredFile } from "./services/scratch.ts";
 export interface ToolFiles {
 	tool: string;
 	name: string;
+	/** The app's project, which picks its tile colour. */
+	project: string;
 	files: StoredFile[];
 	used: number;
 }
@@ -16,6 +18,7 @@ function group(files: StoredFile[]): ToolFiles[] {
 		.map(([tool, entries]) => ({
 			tool,
 			name: releases.find(tool)?.name ?? tool,
+			project: releases.find(tool)?.project ?? tool,
 			files: entries.sort((a, b) => a.path.localeCompare(b.path)),
 			used: entries.reduce((total, file) => total + file.size, 0),
 		}))

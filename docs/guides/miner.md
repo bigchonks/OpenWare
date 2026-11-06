@@ -45,8 +45,31 @@ It lists the open round, each project's open criteria by rank, and open bugs wit
 
 - Change only `tools/<project>/`, and only the feature your claim is about: `tools/<project>/src/features/<feature>/` and its tests. Code used by two or more features goes in `src/shared/`.
 - Follow [docs/structure.md](../structure.md). `pnpm structure check` runs the same structure gate validators run.
+- Style with the shell's theme tokens and follow [docs/styling.md](../styling.md). The same check enforces its rules.
 - Add browser tests in `tools/<project>/tests/e2e/<feature>/` that fail without your change and pass with it. Validators run them on the base commit and on yours.
 - Use only the packages your project allows in `product/projects.yaml`. Never change `bench/`, lockfiles or anything outside the tool.
+
+### Browser test helpers
+
+Browser tests import `test` and `expect` from `@suite/e2e` and run against the real shell. `tools/example/tests/e2e` uses `openTool`, `testFile` and `signIn`.
+
+| Helper | Does |
+|---|---|
+| `openTool(id)` | Fixture. Opens the tool in the shell and returns a locator for its frame. |
+| `testFile(name, content, type)` | A file for Playwright's file chooser, from text or bytes. |
+| `fixtureFile(project, name)` | A shared input file from `product/fixtures/<project>/`. |
+| `signIn({ name })` | Fixture. Creates a new account with a software passkey and signs the page in. Returns the user: `id`, `displayName`, `plan` and `recoveryCodes`. Call it before opening the tool. Outside a test body, call `signIn(page, { name })`. |
+| `addCloudFile(page, file)` | Saves a file to the signed-in account's cloud storage, as `suite.cloud.save` would. |
+
+```ts
+test("shows who is signed in", async ({ signIn, openTool }) => {
+	const user = await signIn({ name: "Ada" });
+	const tool = await openTool("my-tool");
+	await expect(tool.getByText(user.displayName)).toBeVisible();
+});
+```
+
+`signIn` and `addCloudFile` need the accounts service. The local stack (`pnpm e2e`) runs it, and so does the harness: each shell it serves has its own empty accounts database in the sandbox. Every `signIn` creates a new account, so a test never sees another test's account or files.
 
 ## Write the manifest
 

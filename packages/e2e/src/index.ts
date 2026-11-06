@@ -1,9 +1,17 @@
 import AxeBuilder from "@axe-core/playwright";
 import { test as base, expect, type FrameLocator, type Page } from "@playwright/test";
+import { type SignedInUser, type SignInOptions, signIn } from "./accounts.ts";
 import { auditAfterTest, WCAG_TAGS } from "./audit.ts";
 
 import type { FilePayload } from "./fixtures.ts";
 
+export {
+	addCloudFile,
+	type CloudFileInfo,
+	type SignedInUser,
+	type SignInOptions,
+	signIn,
+} from "./accounts.ts";
 export { benchInputs, type FilePayload, fixtureFile } from "./fixtures.ts";
 export { downloadSize, measure, recordSize } from "./measure.ts";
 export { expect };
@@ -13,6 +21,8 @@ export const SINK_ORIGIN = "http://evil.localhost:4175";
 export interface ToolFixtures {
 	/** Opens a tool in the shell and returns a locator for its frame. */
 	openTool: (id: string) => Promise<FrameLocator>;
+	/** Creates a new account and signs the page in to it. See `signIn`. */
+	signIn: (options?: SignInOptions) => Promise<SignedInUser>;
 }
 
 export async function openTool(page: Page, id: string): Promise<FrameLocator> {
@@ -25,6 +35,9 @@ export async function openTool(page: Page, id: string): Promise<FrameLocator> {
 export const test = base.extend<ToolFixtures & { audit: undefined }>({
 	openTool: async ({ page }, use) => {
 		await use((id) => openTool(page, id));
+	},
+	signIn: async ({ page }, use) => {
+		await use((options) => signIn(page, options));
 	},
 	audit: [
 		async ({ page }, use, testInfo) => {

@@ -11,7 +11,10 @@ if (root !== null) {
 	render(
 		() => (
 			<main>
-				<h1>Example</h1>
+				<header class="toolbar">
+					<h1>Example</h1>
+					<p>Shows every SDK capability.</p>
+				</header>
 				<InspectPanel suite={suite} />
 				<AccountPanel suite={suite} />
 			</main>

@@ -22,11 +22,25 @@ The coordinator needs Docker access: its screener and merge queue run the harnes
 - **Admin token.** A long random string in `SUITE_ADMIN_TOKEN`, for the subnet site's owner page.
 - **Release token.** The release service's `ADMIN_TOKEN` secret, used by the releaser and the subnet site's release controls.
 
-## 1. Blob bucket
+## 1. Subnet
+
+Register the subnet with the owner coldkey, activate it and set the hyperparameters in [`product/chain.yaml`](../../product/chain.yaml). Check the balance and the registration price first:
+
+```sh
+cd subnet
+uv run suite-subnet status --network finney --wallet-name owner --wallet-hotkey owner
+uv run suite-subnet setup --network finney --wallet-name owner --wallet-hotkey owner --max-cost <TAO>
+```
+
+The `--wallet-hotkey` becomes the subnet owner hotkey. `setup` refuses to register when the price is above `--max-cost` or the coldkey cannot pay it, and it registers only when the coldkey owns no subnet yet, so running it again is safe. It prints `SUITE_NETUID` for the `.env` files. Owner changes to a hyperparameter are limited to one per two tempos and refused near the end of each tempo; when the chain refuses one, `setup` says so, and running it again later finishes the job. `--validator-hotkey <hotkey>` also registers a hotkey from the same wallet and stakes `--validator-stake` TAO to it, which helps on testnet. Use `--network test` for testnet.
+
+To change a hyperparameter later, edit `product/chain.yaml` and run `setup` again. `status` lists every value on the chain that differs from the file.
+
+## 2. Blob bucket
 
 Create a bucket for submission blobs, and an access key that can read and write it. For Cloudflare R2, create the bucket in the Cloudflare dashboard, then an R2 API token with Object Read and Write on that bucket. The endpoint is `<account id>.r2.cloudflarestorage.com` and the region is `auto`.
 
-## 2. Image
+## 3. Image
 
 Build the image, push it, and read its digest:
 
@@ -39,7 +53,7 @@ docker inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$SUITE_REG
 
 `image.txt` now holds the image pinned by digest, such as `ghcr.io/owner/suite-subnet@sha256:...`. Everything runs that exact image.
 
-## 3. Coordinator and indexer
+## 4. Coordinator and indexer
 
 On the server, copy `subnet/deploy/owner` to a directory, export its path as `SUITE_OWNER_DIR`, copy `.env.example` to `.env` there, and fill in every value. Set `SUITE_IMAGE` to the digest in `image.txt`. Then create the repository the coordinator merges into, and start the services:
 
@@ -57,13 +71,13 @@ The coordinator migrates the database on start. Check it:
 curl "http://127.0.0.1:${SUITE_COORDINATOR_PORT:-8000}/v1/info"
 ```
 
-Put the coordinator behind HTTPS, for example a Cloudflare Tunnel or a reverse proxy, and publish its URL to miners and validators.
+The coordinator listens on 127.0.0.1 only. Put it behind HTTPS, for example a Cloudflare Tunnel or a reverse proxy on the same host, and publish its URL to miners and validators.
 
 `main.git` is the only place main changes: the coordinator merges and reverts there, and the owner pushes spec changes there, for example `git push <server>:<SUITE_DATA_DIR>/main.git main`. With `SUITE_PUBLIC_REMOTE` set to the public repository's git URL, including credentials that may push, the coordinator pushes main there within seconds of each change. It only fast-forwards, so a public main that moved on its own is logged, never overwritten. Validators and miners read the public repository.
 
 Postgres keeps its data in the `postgres` Docker volume. Back it up with `docker compose exec postgres pg_dump -U suite suite`.
 
-## 4. Sign and publish the image
+## 5. Sign and publish the image
 
 On the owner's machine, with the owner wallet, sign the digest and publish the signed release to the coordinator:
 
@@ -80,7 +94,7 @@ Every validator's updater moves to the new digest within a minute. Point the own
 
 When scoring code changes, bump `WEIGHTS_VERSION` in `subnet/shared/src/suite_shared/incentives.py`, sign the new image with that version (`--weights-version`), and once validators have updated, raise the subnet's `weights_version` hyperparameter on the chain. The chain then refuses weights from older validators.
 
-## 5. Release service and releaser
+## 6. Release service and releaser
 
 The release service is the only writer of the releases bucket. The platform's Workers only read it.
 
@@ -99,7 +113,7 @@ docker compose --profile releases up --detach
 
 The releaser builds every new commit on main and publishes changed tools to staging. Promotion, rollback, the schedule and turned-off tools are on the subnet site's owner page. See [docs/platform.md](../platform.md).
 
-## 6. Subnet site
+## 7. Subnet site
 
 Build the site with the public URLs, then upload `apps/subnet-site/dist` to any static host:
 

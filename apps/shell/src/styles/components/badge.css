@@ -1,0 +1,98 @@
+/* Badges label facts; chips are toggle buttons for filters. */
+.badge {
+	--badge-bg: var(--suite-surface-hover);
+	--badge-fg: var(--suite-text-muted);
+	display: inline-flex;
+	align-items: center;
+	gap: var(--suite-space-1);
+	min-block-size: 20px;
+	padding: 0 var(--suite-space-2);
+	border-radius: var(--suite-radius-small);
+	background: var(--badge-bg);
+	color: var(--badge-fg);
+	font-size: var(--suite-font-size-sm);
+	font-weight: var(--suite-font-weight-medium);
+	line-height: var(--suite-line-height-tight);
+	white-space: nowrap;
+}
+
+.badge .icon {
+	inline-size: 14px;
+	block-size: 14px;
+}
+
+.badge--accent {
+	--badge-bg: var(--suite-accent-subtle);
+	--badge-fg: var(--suite-accent);
+}
+
+.badge--success {
+	--badge-bg: var(--suite-success-subtle);
+	--badge-fg: var(--suite-success);
+}
+
+.badge--warning {
+	--badge-bg: var(--suite-warning-subtle);
+	--badge-fg: var(--suite-warning);
+}
+
+.badge--info {
+	--badge-bg: var(--suite-info-subtle);
+	--badge-fg: var(--suite-info);
+}
+
+.chip {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--suite-space-1);
+	min-block-size: var(--suite-control-height);
+	padding: 0 var(--suite-space-3);
+	border: 1px solid var(--suite-border-strong);
+	border-radius: var(--suite-radius-full);
+	background: transparent;
+	color: var(--suite-text);
+	font: inherit;
+	font-size: var(--suite-font-size-md);
+	font-weight: var(--suite-font-weight-medium);
+	white-space: nowrap;
+	cursor: pointer;
+	transition:
+		background-color var(--motion-fast) var(--suite-easing),
+		border-color var(--motion-fast) var(--suite-easing),
+		color var(--motion-fast) var(--suite-easing);
+}
+
+.chip:hover {
+	background: var(--suite-surface-hover);
+}
+
+.chip:active {
+	background: var(--suite-surface-active);
+}
+
+.chip[aria-pressed="true"],
+.chip[aria-checked="true"],
+.chip[aria-current="true"] {
+	border-color: var(--suite-text);
+	background: var(--suite-text);
+	color: var(--suite-text-inverse);
+}
+
+.chip:disabled {
+	border-color: var(--suite-border);
+	color: var(--suite-text-subtle);
+	cursor: not-allowed;
+}
+
+.chip-list {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--suite-space-2);
+	margin: 0 0 var(--suite-space-4);
+	padding: 0;
+	list-style: none;
+}
+
+.chip-list > li {
+	margin: 0;
+}

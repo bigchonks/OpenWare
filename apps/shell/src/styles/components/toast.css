@@ -1,0 +1,94 @@
+/* Notifications from the shell and from apps, above everything at the bottom right. */
+.toasts {
+	position: fixed;
+	inset-block-end: var(--suite-space-4);
+	inset-inline-end: var(--suite-space-4);
+	z-index: var(--suite-z-toast);
+	display: flex;
+	flex-direction: column;
+	align-items: stretch;
+	gap: var(--suite-space-2);
+	inline-size: min(380px, calc(100vw - 2 * var(--suite-space-4)));
+}
+
+.toast {
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr) auto;
+	align-items: start;
+	gap: var(--suite-space-1) var(--suite-space-3);
+	padding: var(--suite-space-3) var(--suite-space-2) var(--suite-space-3) var(--suite-space-4);
+	border: 1px solid var(--suite-border);
+	border-radius: var(--suite-radius);
+	background: var(--suite-surface-raised);
+	box-shadow: var(--suite-shadow-large);
+	animation: toast-in var(--motion) var(--suite-easing);
+}
+
+.toast[data-leaving] {
+	animation: toast-out var(--motion) var(--suite-easing) forwards;
+}
+
+/* Toasts already on screen when the list moves into or out of a dialog do not enter again. */
+.toast[data-settled]:not([data-leaving]) {
+	animation: none;
+}
+
+@keyframes toast-in {
+	from {
+		opacity: 0;
+		transform: translateY(8px);
+	}
+}
+
+@keyframes toast-out {
+	to {
+		opacity: 0;
+		transform: translateX(16px);
+	}
+}
+
+.toast__icon {
+	grid-row: 1;
+	margin-block-start: 1px;
+	color: var(--suite-info);
+}
+
+.toast[data-kind="success"] .toast__icon {
+	color: var(--suite-success);
+}
+
+.toast[data-kind="error"] .toast__icon {
+	color: var(--suite-danger);
+}
+
+.toast__body {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	min-inline-size: 0;
+	overflow-wrap: anywhere;
+}
+
+.toast__source {
+	font-size: var(--suite-font-size-sm);
+	font-weight: var(--suite-font-weight-medium);
+	color: var(--suite-text-muted);
+	line-height: var(--suite-line-height-tight);
+}
+
+.toast__message {
+	color: var(--suite-text);
+}
+
+.toast__action {
+	grid-column: 2;
+	justify-self: start;
+	margin-block-start: var(--suite-space-1);
+}
+
+.toast__close {
+	grid-column: 3;
+	grid-row: 1;
+	margin-block-start: -2px;
+	color: var(--suite-text-muted);
+}

@@ -192,7 +192,8 @@ Every evaluation produces one report, validated against [`schemas/score-report.s
 
 ## Sandbox
 
-- **Image.** One image per set of lockfiles, built from pinned base images. It holds Node, pnpm with a prefetched package store, Rust with the WebAssembly target and the wasm-bindgen CLI, Chromium, Hyperfine and the harness's Python runtime.
+- **Image.** One image per set of lockfiles, built from pinned base images. It holds Node, pnpm with a prefetched package store, Rust with the WebAssembly target and the wasm-bindgen CLI, Chromium, Hyperfine, PostgreSQL and the harness's Python runtime.
+- **Serving a build.** `tests/harness/serve.sh` serves the shell and the tools through the platform's local server (`services/platform/src/local/server.ts`), with real accounts. The first call in a container starts PostgreSQL from a cluster made when the image was built, copied to `/tmp` and listening only on a socket there. Each served shell gets its own empty database, which the server migrates, so browser tests can sign in with `signIn` from `@suite/e2e` ([D41](decisions/0041-accounts-in-the-harness.md)). Cloud file contents stay in memory and usage events are dropped. Containers map `app.localhost` to 127.0.0.1, so requests that Playwright sends from Node, as `signIn` does, reach the shell too.
 - **Base build.** Main is installed and built once per commit, and the result is cached. Every container mounts its dependencies read-only.
 - **Containers.** Each stage runs in a fresh container: one builds and checks the candidate, one runs main's browser tests, two run the linked tests against the base and candidate builds, one runs the browser agent, one runs benchmarks. Main's tests never run in the same process as submitted test code. Containers that only serve built tools leave out the vendored Rust crates, which only Cargo builds and Criterion benchmarks need.
 - **Isolation.** No network, read-only root file system, all Linux capabilities dropped, no privilege escalation, a non-root user, and limits on memory, CPU, processes and time. Each workspace lives in a size-limited in-memory file system, so the disk limit is exact.
@@ -255,7 +256,7 @@ From `subnet/`:
 | Command | Runs |
 |---|---|
 | `uv run pytest` | Unit tests. No Docker needed. |
-| `uv run pytest -m docker harness/tests/sandbox` | Sandbox limits against real containers |
+| `uv run pytest -m docker harness/tests/sandbox` | Sandbox limits, benchmark runners and `serve.sh` with PostgreSQL, against real containers |
 | `uv run pytest -m docker harness/tests/corpus` | The Phase 2 exit criteria against the corpus in `harness/tests/corpus`: every gate failing for its intended reason, copies, conflicts, oversized patches and two independent runs agreeing |
 | `uv run pytest -m model harness/tests/corpus` | Browser agent agreement with expected verdicts. Needs a model (see [Model](#model)). |
 | `uv run pytest -m docker e2e/test_recipes.py` | Each simulated miner's recipe through the full harness: every claimed criterion verified by the stub agent through the real UI. Use `-k <recipe>` for one. |

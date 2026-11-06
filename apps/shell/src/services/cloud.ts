@@ -1,0 +1,63 @@
+import type { CloudSaveRequest } from "@suite/tool-sdk";
+import { type CloudFile, type OpenedCloudFile, SuiteError } from "@suite/tool-sdk";
+import { ApiError, api, apiJson } from "./api.ts";
+
+/** Turns an accounts service failure into the error a tool sees through the bridge. */
+function toSuiteError(error: unknown): SuiteError {
+	if (!(error instanceof ApiError)) return new SuiteError("INTERNAL", "Cloud storage failed");
+	if (error.code === "SIGNED_OUT")
+		return new SuiteError("UNAVAILABLE", "Sign in to use cloud storage");
+	if (error.code === "NOT_FOUND") return new SuiteError("NOT_FOUND", error.message);
+	if (error.code === "QUOTA_EXCEEDED") return new SuiteError("QUOTA_EXCEEDED", error.message);
+	if (error.code === "INVALID_REQUEST") return new SuiteError("INVALID_REQUEST", error.message);
+	return new SuiteError("UNAVAILABLE", "Cloud storage is not available");
+}
+
+async function guarded<T>(call: () => Promise<T>): Promise<T> {
+	try {
+		return await call();
+	} catch (error) {
+		throw toSuiteError(error);
+	}
+}
+
+export function listCloudFiles(accept: string[] = []): Promise<CloudFile[]> {
+	const query = accept.length === 0 ? "" : `?accept=${encodeURIComponent(accept.join(","))}`;
+	return guarded(() => apiJson<CloudFile[]>("GET", `/files${query}`));
+}
+
+export function openCloudFile(id: string): Promise<OpenedCloudFile> {
+	return guarded(async () => {
+		const response = await api("GET", `/files/${encodeURIComponent(id)}`);
+		return {
+			id,
+			name: decodeURIComponent(response.headers.get("X-File-Name") ?? ""),
+			type: response.headers.get("X-File-Type") ?? "application/octet-stream",
+			modifiedAt: Number(response.headers.get("X-File-Modified") ?? 0),
+			data: await response.arrayBuffer(),
+			size: Number(response.headers.get("Content-Length") ?? 0),
+		};
+	}).then((file) => ({ ...file, size: file.data.byteLength }));
+}
+
+export function saveCloudFile(request: CloudSaveRequest): Promise<{ id: string }> {
+	return guarded(async () => {
+		const body = request.data instanceof Blob ? request.data : new Blob([request.data as BlobPart]);
+		const path = request.id === undefined ? "/files" : `/files/${encodeURIComponent(request.id)}`;
+		const response = await api(request.id === undefined ? "POST" : "PUT", path, {
+			body,
+			headers: {
+				"Content-Type": request.type ?? "application/octet-stream",
+				"X-File-Name": encodeURIComponent(request.name),
+			},
+		});
+		const saved = (await response.json()) as CloudFile;
+		return { id: saved.id };
+	});
+}
+
+export function deleteCloudFile(id: string): Promise<void> {
+	return guarded(async () => {
+		await api("DELETE", `/files/${encodeURIComponent(id)}`);
+	});
+}

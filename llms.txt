@@ -22,6 +22,7 @@
 - Heavy processing goes in a Rust crate under `tools/<project>/crates/`, compiled to WebAssembly, with `unsafe` forbidden.
 - Strict TypeScript, Biome formatting, no suppression comments, no `eval`-like constructs, no minified or encoded sources.
 - Tools reach the platform only through `@suite/tool-sdk` (`packages/tool-sdk/README.md`) and the network only on their own origin.
+- Styles use only the SDK theme tokens, `var(--suite-<name>)`: no colour literals, fonts or font sizes of their own, no unknown tokens, no `!important`, and `tool.yaml` declares `ui.theme`. `docs/styling.md` explains the rules and the recommended layout patterns.
 
 ## Tests and claims
 
@@ -40,6 +41,7 @@
 
 - [Miner guide](docs/guides/miner.md): set-up, tasks, manifests, checking and submitting
 - [Code structure](docs/structure.md): layout and every structure rule
+- [Tool styling](docs/styling.md): theme tokens, style rules and layout patterns
 - [Harness](docs/harness.md): gates, claims, error codes and the manifest
 - [Scoring](docs/scoring.md): how a submission is scored
 - [Incentives](docs/incentives.md): how scores become weights

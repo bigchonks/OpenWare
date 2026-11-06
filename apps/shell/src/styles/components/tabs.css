@@ -1,0 +1,61 @@
+/* Tabs (role=tablist). */
+.tabs {
+	display: flex;
+	gap: var(--suite-space-1);
+	margin-block-end: var(--suite-space-6);
+	border-block-end: 1px solid var(--suite-border);
+	overflow-x: auto;
+	scrollbar-width: none;
+}
+
+.tab {
+	position: relative;
+	display: inline-flex;
+	align-items: center;
+	gap: var(--suite-space-2);
+	min-block-size: var(--suite-control-height-large);
+	padding: 0 var(--suite-space-3);
+	border: 0;
+	background: none;
+	color: var(--suite-text-muted);
+	font: inherit;
+	font-weight: var(--suite-font-weight-medium);
+	text-decoration: none;
+	white-space: nowrap;
+	cursor: pointer;
+	transition: color var(--motion-fast) var(--suite-easing);
+}
+
+.tab::after {
+	content: "";
+	position: absolute;
+	inset-inline: var(--suite-space-2);
+	inset-block-end: -1px;
+	block-size: 2px;
+	border-radius: var(--suite-radius-full);
+	background: transparent;
+	transition: background-color var(--motion-fast) var(--suite-easing);
+}
+
+.tab:hover {
+	color: var(--suite-text);
+}
+
+.tab:hover::after {
+	background: var(--suite-border-strong);
+}
+
+.tab[aria-selected="true"],
+.tab[aria-current="page"] {
+	color: var(--suite-text);
+}
+
+.tab[aria-selected="true"]::after,
+.tab[aria-current="page"]::after {
+	background: var(--suite-accent);
+}
+
+.tab:focus-visible {
+	outline-offset: -2px;
+	border-radius: var(--suite-radius-small);
+}

@@ -12,6 +12,7 @@ import { checkRust } from "./rust.ts";
 import { checkShared } from "./shared.ts";
 import { checkSiblings } from "./siblings.ts";
 import { checkSize } from "./size.ts";
+import { checkStyle } from "./style.ts";
 import { checkSuppressions } from "./suppressions.ts";
 import { compareFindings, type Finding, type Rule } from "./types.ts";
 
@@ -28,6 +29,7 @@ const RULES: Rule[] = [
 	checkSuppressions,
 	checkRust,
 	checkReimplementation,
+	checkStyle,
 ];
 
 export interface CheckOptions {

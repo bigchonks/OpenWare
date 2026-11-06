@@ -1,0 +1,24 @@
+{
+	"name": "@suite/accounts",
+	"version": "0.0.0",
+	"private": true,
+	"type": "module",
+	"license": "AGPL-3.0-only",
+	"scripts": {
+		"typecheck": "tsc",
+		"test": "vitest run",
+		"migrate": "node src/local/run-migrations.ts"
+	},
+	"dependencies": {
+		"@simplewebauthn/server": "catalog:",
+		"@suite/platform": "catalog:",
+		"postgres": "catalog:"
+	},
+	"devDependencies": {
+		"@suite/e2e": "catalog:",
+		"@types/node": "catalog:",
+		"typescript": "catalog:",
+		"vitest": "catalog:",
+		"wrangler": "catalog:"
+	}
+}

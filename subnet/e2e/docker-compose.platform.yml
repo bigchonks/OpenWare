@@ -10,7 +10,7 @@ services:
     image: ${SANDBOX_IMAGE}
     user: "0:0"
     working_dir: ${REPO_ROOT}
-    command: ["node", "services/releases/src/local/stack.ts", "--ip", "0.0.0.0", "--state", "/state"]
+    command: ["node", "services/releases/src/local/stack.ts", "--ip", "0.0.0.0", "--state", "/state", "--without-accounts"]
     environment:
       HOME: /tmp
       SUITE_RELEASE_TOKEN: e2e-release

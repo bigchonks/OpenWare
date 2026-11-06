@@ -1,21 +1,9 @@
 import { SyntaxKind, ts } from "ts-morph";
-import { type Context, code, type Finding, finding } from "./types.ts";
+import { type Context, code, type Finding, finding, lineAt } from "./types.ts";
 
 interface Comment {
 	text: string;
 	line: number;
-}
-
-function lineAt(text: string, position: number): number {
-	let line = 1;
-	for (
-		let index = text.indexOf("\n");
-		index !== -1 && index < position;
-		index = text.indexOf("\n", index + 1)
-	) {
-		line += 1;
-	}
-	return line;
 }
 
 function tsComments(source: ts.SourceFile): Comment[] {

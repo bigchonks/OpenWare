@@ -73,6 +73,21 @@ rust:
   # Lint attributes that switch checks off.
   forbidden_attributes: [allow, expect]
 
+# Tool styling rules, explained in docs/styling.md. Token names are read from @suite/tool-sdk/theme,
+# so a token the SDK adds is valid at once.
+style:
+  # Roles whose stylesheets, JSX style attributes, or HTML <style> elements and style attributes
+  # are checked.
+  roles: [entry-style, component-style, entry, component, html]
+  # Values allowed where a colour goes, besides var(--suite-*) and color-mix() of tokens.
+  color_keywords: [transparent, currentColor, inherit, initial, unset]
+  # Tokens font-family may use, and the tokens and units font-size may use (inherit always works).
+  font_family_tokens: [font-sans, font-mono]
+  font_size_tokens: ["font-size-*"]
+  font_size_units: [em, "%"]
+  # Every tool.yaml declares this capability, so the shell's tokens reach the tool.
+  theme_capability: ui.theme
+
 # Dependency policy, checked by `suite check:policy`. Versions live in the pnpm catalog and in
 # [workspace.dependencies] of Cargo.toml; tools reference them, never pin their own.
 dependencies:

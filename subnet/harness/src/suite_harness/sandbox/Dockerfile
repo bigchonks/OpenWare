@@ -36,6 +36,28 @@ RUN cd /opt/build && pnpm fetch --frozen-lockfile --store-dir "$PNPM_STORE" && c
 
 RUN npx -y "playwright@$PLAYWRIGHT_VERSION" install --with-deps chromium && npm cache clean --force
 
+# PostgreSQL for the accounts API that tests/harness/serve.sh serves, in the version the local stack
+# and the accounts unit tests run. It comes from the PostgreSQL project's repository for bookworm,
+# signed by the key that Debian's postgresql-common ships. The cluster is created here
+# and each container copies it to /tmp, so any uid can run it on the read-only root.
+RUN mkdir -p /etc/postgresql-common/createcluster.d \
+    && echo "create_main_cluster = false" > /etc/postgresql-common/createcluster.d/harness.conf \
+    && apt-get update \
+    && apt-get install -y --no-install-recommends postgresql-common \
+    && echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt bookworm-pgdg main" \
+        > /etc/apt/sources.list.d/pgdg.list \
+    && apt-get update \
+    && apt-get install -y --no-install-recommends postgresql-17 \
+    && rm -rf /var/lib/apt/lists/* \
+    && install -d -o postgres -g postgres /opt/postgres \
+    && ln -s /usr/lib/postgresql/17/bin /opt/postgres/bin \
+    && runuser -u postgres -- /opt/postgres/bin/initdb --pgdata /opt/postgres/template \
+        --username postgres --auth trust --encoding UTF8 --locale C.UTF-8 --no-sync --wal-segsize 1 \
+    && printf "%s\n" "listen_addresses = ''" "unix_socket_directories = '/tmp/postgres'" \
+        "fsync = off" "synchronous_commit = off" "full_page_writes = off" \
+        >> /opt/postgres/template/postgresql.conf \
+    && chmod -R a+rX /opt/postgres
+
 COPY --from=uv /uv /usr/local/bin/uv
 COPY python/ /opt/build/python/
 RUN cd /opt/build/python && uv sync --frozen --no-install-workspace --no-dev --python 3.12 \

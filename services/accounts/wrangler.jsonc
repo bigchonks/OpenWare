@@ -1,0 +1,38 @@
+// The accounts service: passkey sign-in, sessions, recovery codes, cloud files and usage events
+// (D35 to D38). The site Worker forwards /api/* on each shell origin here through a service
+// binding. Values here are for the local stack; hosted environments set the Hyperdrive id,
+// RP_ID and ENVIRONMENTS for their origins, and SECURE_COOKIES stays true.
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "suite-accounts",
+	"main": "src/worker.ts",
+	"compatibility_date": "2026-11-01",
+	"compatibility_flags": ["nodejs_compat"],
+	"hyperdrive": [
+		{
+			"binding": "HYPERDRIVE",
+			"id": "local",
+			"localConnectionString": "postgres://suite:suite@127.0.0.1:5433/accounts"
+		}
+	],
+	"r2_buckets": [{ "binding": "FILES", "bucket_name": "suite-user-files" }],
+	"services": [{ "binding": "SITE", "service": "suite-site" }],
+	"analytics_engine_datasets": [{ "binding": "ANALYTICS", "dataset": "suite_usage" }],
+	"vars": {
+		"RP_ID": "app.localhost",
+		"RP_NAME": "Suite",
+		"SECURE_COOKIES": "false",
+		"ENVIRONMENTS": [
+			{
+				"name": "production",
+				"shell_origin": "http://app.localhost:4173",
+				"tools_origin": "http://{tool}.tools.localhost:4174"
+			},
+			{
+				"name": "staging",
+				"shell_origin": "http://staging.app.localhost:4173",
+				"tools_origin": "http://{tool}.staging-tools.localhost:4174"
+			}
+		]
+	}
+}

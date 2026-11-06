@@ -1,0 +1,245 @@
+import { createResource, createSignal, For, Index, type JSX, Show } from "solid-js";
+import { formatDay } from "../../format.ts";
+import { account, type PasskeyInfo } from "../../services/account.ts";
+import { modalState } from "../../services/modal.ts";
+import { ArrowRightIcon, CloudIcon, KeyIcon, LifebuoyIcon, PlusIcon } from "../icons.tsx";
+import { Link } from "../link.tsx";
+import { Loading } from "../loading.tsx";
+import { StorageMeter } from "../storage-meter.tsx";
+import { FormError, failureMessage } from "./sign-in.tsx";
+
+const RECOVERY_CODES = 10;
+
+type Run = (action: () => Promise<void>) => void;
+
+function confirm(title: string, message: string, label: string): Promise<boolean> {
+	return modalState.open({
+		kind: "confirm",
+		source: "Suite",
+		request: { title, message, confirmLabel: label, tone: "danger" },
+	});
+}
+
+/** Up to two initials for the avatar: "Grace Hopper" gives "GH". */
+function initials(name: string): string {
+	const words = name.trim().split(/\s+/).filter(Boolean);
+	return words
+		.slice(0, 2)
+		.map((word) => word.charAt(0).toUpperCase())
+		.join("");
+}
+
+function AccountCard(props: {
+	id: string;
+	title: string;
+	icon: JSX.Element;
+	action?: JSX.Element;
+	class?: string;
+	children: JSX.Element;
+}) {
+	return (
+		<section class={`card account-card ${props.class ?? ""}`} aria-labelledby={props.id}>
+			<header class="account-card__header">
+				<h2 id={props.id} class="account-card__title">
+					{props.icon}
+					{props.title}
+				</h2>
+				{props.action}
+			</header>
+			{props.children}
+		</section>
+	);
+}
+
+function ProfileCard(props: { run: Run }) {
+	const user = () => account.state().user;
+	return (
+		<section class="card profile-card" aria-labelledby="account-heading">
+			<span class="avatar" aria-hidden="true">
+				{initials(user()?.displayName ?? "")}
+			</span>
+			<div class="profile-card__text">
+				<h2 id="account-heading">{user()?.displayName}</h2>
+				<p class="profile-card__plan">
+					<span class="badge badge--accent">
+						{user()?.plan === "suite" ? "Suite plan" : "Free plan"}
+					</span>
+				</p>
+			</div>
+			<button
+				type="button"
+				class="button button--secondary"
+				onClick={() => props.run(account.signOut)}
+			>
+				Sign out
+			</button>
+		</section>
+	);
+}
+
+function CloudStorageCard() {
+	return (
+		<AccountCard id="cloud-storage-heading" title="Cloud storage" icon={<CloudIcon />}>
+			<Show
+				when={account.state().storage}
+				fallback={<p class="muted">Storage use is not available right now.</p>}
+			>
+				{(storage) => (
+					<StorageMeter used={storage().used} limit={storage().limit} label="Cloud storage used" />
+				)}
+			</Show>
+			<Link href="/files?tab=cloud" class="arrow-link account-card__link">
+				See your cloud files
+				<ArrowRightIcon />
+			</Link>
+		</AccountCard>
+	);
+}
+
+function RecoveryCodesCard(props: { run: Run; onNewCodes: (codes: string[]) => void }) {
+	const left = () => account.state().recoveryCodesLeft;
+	const replace = () =>
+		props.run(async () => {
+			const confirmed = await confirm(
+				"New recovery codes",
+				"Make 10 new codes? Your current codes will stop working.",
+				"Make new codes",
+			);
+			if (confirmed) props.onNewCodes(await account.newRecoveryCodes());
+		});
+	return (
+		<AccountCard id="codes-left-heading" title="Recovery codes" icon={<LifebuoyIcon />}>
+			<p class="account-card__text">Each code signs you in once if you lose every passkey.</p>
+			<div class="codes-left">
+				<span class="codes-left__dots" aria-hidden="true">
+					<Index each={Array.from({ length: RECOVERY_CODES })}>
+						{(_, index) => <span data-used={index >= left() ? "" : undefined} />}
+					</Index>
+				</span>
+				<span class="codes-left__count">
+					{left()} of {RECOVERY_CODES} unused.
+				</span>
+			</div>
+			<Show when={left() <= 3}>
+				<p class="account-card__warning">Running low. Make new codes and keep them safe.</p>
+			</Show>
+			<button type="button" class="button button--secondary account-card__action" onClick={replace}>
+				Make new codes
+			</button>
+		</AccountCard>
+	);
+}
+
+function PasskeyRow(props: {
+	passkey: PasskeyInfo;
+	number: number;
+	removable: boolean;
+	onRemove: () => void;
+}) {
+	const lastUsed = () => {
+		const at = props.passkey.lastUsedAt;
+		return at === null ? "" : ` · Last used ${formatDay(at)}`;
+	};
+	return (
+		<li class="key-row">
+			<span class="key-row__icon">
+				<KeyIcon size={18} />
+			</span>
+			<span class="key-row__text">
+				<span class="key-row__name">Passkey {props.number}</span>
+				<span class="key-row__meta">
+					Added {formatDay(props.passkey.createdAt)}
+					{lastUsed()}
+				</span>
+			</span>
+			<Show when={props.removable}>
+				<button
+					type="button"
+					class="button button--small button--quiet"
+					onClick={() => props.onRemove()}
+				>
+					Remove<span class="visually-hidden"> passkey {props.number}</span>
+				</button>
+			</Show>
+		</li>
+	);
+}
+
+function PasskeysCard(props: { run: Run }) {
+	const [keys, { refetch }] = createResource(() => account.passkeys().catch(() => null));
+	const list = () => keys() ?? [];
+	const add = () =>
+		props.run(async () => {
+			await account.addPasskey();
+			await refetch();
+		});
+	const remove = (id: string) =>
+		props.run(async () => {
+			if (!(await confirm("Remove passkey", "Remove this passkey?", "Remove"))) return;
+			await account.removePasskey(id);
+			await refetch();
+		});
+	return (
+		<AccountCard
+			id="passkeys-heading"
+			title="Passkeys"
+			icon={<KeyIcon />}
+			class="account-card--wide"
+			action={
+				<button type="button" class="button button--small button--secondary" onClick={add}>
+					<PlusIcon />
+					Add a passkey
+				</button>
+			}
+		>
+			<p class="account-card__text">
+				A passkey signs you in with your fingerprint, face or screen lock. Add one on each device
+				you use.
+			</p>
+			<Show
+				when={keys.state === "ready" || keys.state === "refreshing"}
+				fallback={<Loading label="Loading passkeys..." />}
+			>
+				<Show
+					when={keys() !== null}
+					fallback={<p class="muted">Your passkeys could not be loaded.</p>}
+				>
+					<ul class="key-list">
+						<For each={list()}>
+							{(passkey, index) => (
+								<PasskeyRow
+									passkey={passkey}
+									number={index() + 1}
+									removable={list().length > 1}
+									onRemove={() => remove(passkey.id)}
+								/>
+							)}
+						</For>
+					</ul>
+				</Show>
+			</Show>
+		</AccountCard>
+	);
+}
+
+/** Signed in: profile, cloud storage, recovery codes and passkeys. */
+export function AccountDetails(props: { onNewCodes: (codes: string[]) => void }) {
+	const [error, setError] = createSignal<string | null>(null);
+	const run: Run = async (action) => {
+		setError(null);
+		try {
+			await action();
+		} catch (failure) {
+			setError(failureMessage(failure));
+		}
+	};
+	return (
+		<div class="account-layout">
+			<FormError message={error()} />
+			<ProfileCard run={run} />
+			<CloudStorageCard />
+			<RecoveryCodesCard run={run} onNewCodes={props.onNewCodes} />
+			<PasskeysCard run={run} />
+		</div>
+	);
+}
