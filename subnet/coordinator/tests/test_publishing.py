@@ -45,7 +45,17 @@ def test_main_is_mirrored_to_the_public_repository_after_each_merge(tmp_path: Pa
     assert mirror.step() is True
     assert mirror.step() is False
     loop.worker.tick()
-    loop.submit("Alice", [loop.bundle("Alice", "pdf-toolkit", "split", ["pdf.split.ranges"])])
+    loop.submit(
+        "Alice",
+        [
+            loop.bundle(
+                "Alice",
+                "pdf-toolkit",
+                "split",
+                ["pdf.split.ranges", "pdf.split.every-page", "pdf.split.invalid-range"],
+            )
+        ],
+    )
     loop.close_round()
     assert mirror.step() is True
     assert run_git(public, "rev-parse", "refs/heads/main").strip() == loop.main()

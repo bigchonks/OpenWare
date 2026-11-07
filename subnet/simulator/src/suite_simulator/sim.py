@@ -1,6 +1,6 @@
 """Runs synthetic miners through the real scoring, similarity, consensus, ledger and weight code.
 
-Only the harness's measurements are simulated: a criterion counts as verified when the work
+Only the harness's measurements are simulated: a feature counts as verified when the work
 implements it. Everything after that is the production code path.
 """
 

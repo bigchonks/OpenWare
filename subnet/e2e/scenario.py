@@ -15,6 +15,8 @@ from typing import Any
 
 import yaml
 
+from suite_shared.repo import working_tree_files
+
 ROOT = Path(__file__).resolve().parents[2]
 KEEP = ("product/", "schemas/", "tools/pdf-toolkit/", "tools/example/")
 KEEP_FILES = ("structure.yaml", "structure-baseline.yaml")
@@ -47,8 +49,11 @@ EXAMPLE_SPEC = {
                 for step in ("one", "two", "three")
             ],
         }
+        # Enough features for every miner to complete one each round through a 20-round loop.
         for rank, name in enumerate(
-            ["inspect", "account", "convert", "export", "history", "search"], 1
+            ["inspect", "account", "convert", "export", "history", "search"]
+            + [f"area{n}" for n in range(7, 61)],
+            1,
         )
     ],
     "bugs": [
@@ -111,11 +116,7 @@ def git(repo: Path, *args: str) -> str:
 
 
 def working_tree() -> list[str]:
-    output = subprocess.run(
-        ["git", "ls-files", "--cached", "--others", "--exclude-standard", "-z"],
-        cwd=ROOT, capture_output=True, text=True, check=True,
-    ).stdout  # fmt: skip
-    return [p for p in output.split("\0") if p and (ROOT / p).is_file()]
+    return working_tree_files(ROOT)
 
 
 def _tracked() -> list[str]:
@@ -201,14 +202,33 @@ def write_evidence(path: Path) -> Path:
     return path
 
 
+# Each lexes as one token for copy detection, and each operand form has a different shape.
+OPERATORS = ("+", "-", "*", "/", "%", "^", "|", "&", "**")
+OPERANDS = ("{k}", "input.length", "({k})")
+
+
 def _body(seed: str, lines: int) -> list[str]:
-    """Distinct code per seed, so independent miners are not mistaken for copies of each other."""
+    """Distinct code per seed, so independent miners are not mistaken for copies of each other.
+    Copy detection ignores names and numbers and compares 12-token windows, so each line chains
+    operators and operand shapes chosen from the seed."""
     words = hashlib.sha256(seed.encode()).hexdigest()
-    names = [f"{words[i % 60 : i % 60 + 4]}{i}" for i in range(lines)]
-    return [
-        f"\tconst {n} = input.length * {int(words[i % 64], 16) + i} + {i * 7 % 13};"
-        for i, n in enumerate(names)
-    ] + [f"\treturn {' + '.join(names[:6])};"]
+    digest = hashlib.sha256(seed.encode()).digest()
+    while len(digest) < 8 * lines:
+        digest += hashlib.sha256(digest).digest()
+    names = [f"v{words[i % 60 : i % 60 + 4]}{i}" for i in range(lines)]
+    body = []
+    for i, n in enumerate(names):
+        picks = digest[8 * i : 8 * i + 8]
+        operands = [
+            OPERANDS[b // len(OPERATORS) % len(OPERANDS)].format(k=(i + j) % 9 + 1)
+            for j, b in enumerate(picks)
+        ]
+        chain = operands[0] + "".join(
+            f" {OPERATORS[b % len(OPERATORS)]} {operand}"
+            for b, operand in zip(picks[1:], operands[1:], strict=True)
+        )
+        body.append(f"\tconst {n} = {chain};")
+    return [*body, f"\treturn input.length + {' + '.join(names[:6])};"]
 
 
 def change_files(

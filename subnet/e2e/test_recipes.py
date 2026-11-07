@@ -29,6 +29,9 @@ pytestmark = pytest.mark.docker
 MODEL_SCRIPT = LIBRARY.parent / "model-script.json"
 BUILDS_ON = {"merge-invalid": ["merge-arrange"]}
 FAILS_WITH = {"merge-bad-types": "MINER_TYPECHECK"}
+# Recipes that complete a feature. The others meet some of a feature's criteria, which is worth
+# nothing, so the browser agent does not check them.
+COMPLETES = {"reverse", "rotate"}
 RECIPES = sorted(p.parent.name for p in LIBRARY.glob("*/recipe.yaml"))
 
 
@@ -101,4 +104,10 @@ def test_recipe_through_the_full_harness(workspace: Workspace, name: str) -> Non
     verified = {
         c["id"] for claim in report["claims"] for c in claim.get("criteria", []) if c["verified"]
     }
-    assert verified == set(recipe(name).criteria), gates
+    features = [f for claim in report["claims"] for f in claim.get("features", [])]
+    if name in COMPLETES:
+        assert verified == set(recipe(name).criteria), gates
+        assert features and all(f["complete"] for f in features), features
+    else:
+        assert (verified, report["verified_value"]) == (set(), 0), gates
+        assert features and not any(f["complete"] for f in features), features

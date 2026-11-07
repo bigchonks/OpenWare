@@ -39,7 +39,7 @@ Pass your wallet with `--wallet-name` and `--wallet-hotkey` on `submit` and `sta
 uv run miner spec
 ```
 
-It lists the open round, each project's open criteria by rank, and open bugs with their severity. A criterion is open until a merged submission meets it; a bug is open until a merged submission fixes it. The owner writes every task in `product/spec/<project>.yaml`, with Given, When and Then for each.
+It lists the open round, each project's open criteria by rank, and open bugs with their severity. A criterion is open until a merged submission meets it; a bug is open until a merged submission fixes it. A feature counts only once all its criteria are met, so claim every open criterion of each feature you deliver. The owner writes every task in `product/spec/<project>.yaml`, with Given, When and Then for each.
 
 ## Make the change
 
@@ -73,14 +73,14 @@ test("shows who is signed in", async ({ signIn, openTool }) => {
 
 ## Write the manifest
 
-Each submission carries a manifest naming what it claims. A feature claim:
+Each submission carries a manifest naming what it claims. A feature claim lists every open criterion of the feature, because a feature counts only once all its criteria are met:
 
 ```yaml
 project: pdf-toolkit
 claims:
   - type: feature
-    criteria: [pdf.split.ranges]
-    tests: [tools/pdf-toolkit/tests/e2e/split/ranges.spec.ts]
+    criteria: [pdf.rotate.all, pdf.rotate.one]
+    tests: [tools/pdf-toolkit/tests/e2e/rotate/rotate.spec.ts]
 ```
 
 A bug fix names the bug's id from the spec and a regression test that fails before the fix and passes after it:

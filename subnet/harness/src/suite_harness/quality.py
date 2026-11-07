@@ -94,17 +94,24 @@ def review(
     return Review(score=score, unrelated=unrelated, hunks=hunks, runs=runs)
 
 
+def metric_components(base: dict[str, float], candidate: dict[str, float]) -> dict[str, float]:
+    """Complexity and duplication, each 1 when not worse than the base."""
+    complexity = candidate.get("average_complexity", 0) - base.get("average_complexity", 0)
+    duplication = candidate.get("duplicated_lines", 0) - base.get("duplicated_lines", 0)
+    return {
+        "complexity": round(1.0 if complexity <= 0 else max(0.0, 1 - complexity / 2), 4),
+        "duplication": round(1.0 if duplication <= 0 else max(0.0, 1 - duplication / 50), 4),
+    }
+
+
 def components(
     review_result: Review, base: dict[str, float], candidate: dict[str, float]
 ) -> dict[str, float]:
-    complexity = candidate.get("average_complexity", 0) - base.get("average_complexity", 0)
-    duplication = candidate.get("duplicated_lines", 0) - base.get("duplicated_lines", 0)
     hunks = 1 - review_result.unrelated / review_result.hunks if review_result.hunks else 1.0
     return {
         "review": round(review_result.score, 4),
         "hunks": round(max(0.0, hunks), 4),
-        "complexity": round(1.0 if complexity <= 0 else max(0.0, 1 - complexity / 2), 4),
-        "duplication": round(1.0 if duplication <= 0 else max(0.0, 1 - duplication / 50), 4),
+        **metric_components(base, candidate),
     }
 
 

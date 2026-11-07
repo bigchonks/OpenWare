@@ -1,0 +1,137 @@
+"""The development sim's bare repository: staging, production and one ref per miner and project."""
+
+import io
+import re
+import subprocess
+import sys
+import tarfile
+from dataclasses import dataclass
+from pathlib import Path
+
+from suite_harness.git import run_git
+
+MINER_REF = re.compile(r"^refs/heads/miners/([a-z0-9][a-z0-9_-]{0,39})/([a-z][a-z0-9-]{0,39})$")
+HOOK = """#!{python}
+from suite_devsim.githook import main
+
+raise SystemExit(main())
+"""
+
+
+@dataclass(frozen=True, slots=True)
+class MinerRef:
+    miner: str
+    project: str
+    commit: str
+
+
+def create(repo: Path, work: Path, max_input_kb: int) -> str:
+    """A bare repository with staging and production at the work tree's single commit."""
+    repo.parent.mkdir(parents=True, exist_ok=True)
+    run_git(repo.parent, "init", "--quiet", "--bare", "--initial-branch=staging", repo.name)
+    commit = run_git(work, "rev-parse", "HEAD").strip()
+    run_git(
+        work,
+        "push",
+        "--quiet",
+        str(repo),
+        f"{commit}:refs/heads/staging",
+        f"{commit}:refs/heads/production",
+    )
+    configure(repo, max_input_kb)
+    install_hook(repo)
+    return commit
+
+
+def configure(repo: Path, max_input_kb: int) -> None:
+    settings = [
+        ("http.receivepack", "true"),
+        ("receive.fsckObjects", "true"),
+        ("receive.denyNonFastForwards", "false"),
+        ("receive.maxInputSize", str(max_input_kb * 1024)),
+        ("uploadpack.allowFilter", "true"),
+    ]
+    for key, value in settings:
+        run_git(repo, "config", key, value)
+    run_git(repo, "config", "--unset-all", "uploadpack.hideRefs", check=False)
+    for hidden in ("refs/heads/miners", "refs/devsim"):
+        run_git(repo, "config", "--add", "uploadpack.hideRefs", hidden)
+
+
+def install_hook(repo: Path) -> None:
+    hook = repo / "hooks/pre-receive"
+    hook.parent.mkdir(exist_ok=True)
+    hook.write_text(HOOK.format(python=sys.executable))
+    hook.chmod(0o755)
+
+
+def head(repo: Path, branch: str) -> str:
+    return run_git(repo, "rev-parse", f"refs/heads/{branch}").strip()
+
+
+def miner_refs(repo: Path) -> list[MinerRef]:
+    output = run_git(
+        repo, "for-each-ref", "--format=%(refname) %(objectname)", "refs/heads/miners/"
+    )
+    found = []
+    for line in output.splitlines():
+        name, commit = line.split()
+        match = MINER_REF.match(name)
+        if match:
+            found.append(MinerRef(match[1], match[2], commit))
+    return found
+
+
+def freeze(repo: Path, number: int) -> list[MinerRef]:
+    """Moves every miner ref to refs/devsim/rounds/<number>/ in one transaction, so the round's
+    submissions are fixed and the next round starts with no miner refs."""
+    refs = miner_refs(repo)
+    if not refs:
+        return []
+    lines = []
+    for ref in refs:
+        lines.append(f"create refs/devsim/rounds/{number}/{ref.miner}/{ref.project} {ref.commit}\n")
+        lines.append(f"delete refs/heads/miners/{ref.miner}/{ref.project} {ref.commit}\n")
+    run_git(repo, "update-ref", "--stdin", stdin="start\n" + "".join(lines) + "commit\n")
+    return refs
+
+
+def tree_of(repo: Path, commit: str) -> str:
+    return run_git(repo, "rev-parse", f"{commit}^{{tree}}").strip()
+
+
+def merge_base(repo: Path, a: str, b: str) -> str | None:
+    found = run_git(repo, "merge-base", a, b, check=False).strip()
+    return found or None
+
+
+def diff(repo: Path, start: str, end: str) -> str:
+    return run_git(repo, "diff", "--full-index", "--no-renames", start, end)
+
+
+def author(repo: Path, commit: str) -> str:
+    return run_git(repo, "log", "-1", "--format=%an <%ae>", commit).strip()
+
+
+def subject(repo: Path, commit: str) -> str:
+    return run_git(repo, "log", "-1", "--format=%s", commit).strip()
+
+
+def move_ref(repo: Path, ref: str, new: str, old: str) -> None:
+    run_git(repo, "update-ref", ref, new, old)
+
+
+def config_tree(repo: Path, commit: str, target: Path) -> Path:
+    """The owner's product files and schemas at `commit`, unpacked once into `target`."""
+    marker = target / ".complete"
+    if marker.is_file():
+        return target
+    archive = subprocess.run(
+        ["git", "archive", "--format=tar", commit, "product", "schemas"],
+        cwd=repo, capture_output=True, check=True,
+    ).stdout  # fmt: skip
+    target.mkdir(parents=True, exist_ok=True)
+    with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
+        tar.extractall(target, filter="data")
+    marker.write_text(commit)
+    return target

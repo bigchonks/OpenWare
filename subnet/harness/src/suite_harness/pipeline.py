@@ -13,6 +13,7 @@ from suite_harness.claims.evaluate import ClaimResult, Evidence, evaluate_claims
 from suite_harness.claims.scripted import ScriptedEvidence
 from suite_harness.config import HarnessConfig
 from suite_harness.gates.build import (
+    DOCKER_PATHS,
     VITEST_FLAGS,
     BuildOutput,
     build_candidate_tree,
@@ -223,7 +224,8 @@ def _sandbox_gates(run: Evaluation) -> None:
     (source / ".harness").mkdir(exist_ok=True)
     (source / ".harness/changed.txt").write_text("\n".join(patch.touched_paths) + "\n")
     crates_changed = any("/crates/" in path for path in patch.touched_paths)
-    steps = candidate_steps(run.tool, crate_names(source / project.tool_dir), crates_changed)
+    crates = crate_names(source / project.tool_dir)
+    steps = candidate_steps(run.tool, crates, crates_changed, DOCKER_PATHS)
     tree = _tree(run, "repo", source)
     run.build = build_candidate_tree(
         tree, run.image, scoring.limits, steps, run.gates, run.config.work / "artifacts"
@@ -418,14 +420,23 @@ def _unit_tests_on_base(
 
 
 def _agent_criteria(run: Evaluation) -> list[Criterion]:
+    """Open criteria of the features each claim would complete. A feature the claim cannot complete
+    is worth nothing, so its criteria are not worth the browser agent's time."""
     manifest, _, _, spec, _, _, _ = run.need()
+    met = set(run.submission.context.met_criteria)
     chosen: list[Criterion] = []
     for claim in manifest.claims:
         if not isinstance(claim, FeatureClaim) or not tests_prove_change(claim.tests, run.evidence):
             continue
+        covered = set(claim.criteria) | met
         for criterion_id in claim.criteria:
-            criterion = spec.criterion(criterion_id)
-            if criterion and criterion_id not in run.submission.context.met_criteria:
+            criterion, feature = spec.criterion(criterion_id), spec.feature_of(criterion_id)
+            if (
+                criterion
+                and feature
+                and criterion_id not in met
+                and feature.completed(covered, met)
+            ):
                 chosen.append(criterion)
     return chosen
 
@@ -435,7 +446,9 @@ def _browser_agent(run: Evaluation) -> None:
     assert run.build is not None
     criteria = _agent_criteria(run)
     if not criteria:
-        run.gates.skip("browser-agent", "No open criterion has linked tests that prove the change")
+        run.gates.skip(
+            "browser-agent", "No claim completes a feature with linked tests that prove the change"
+        )
         return
     if not (run.config.run_agent and run.config.model.configured):
         run.gates.skip("browser-agent", "No model is configured, so no criterion can be verified")
@@ -469,7 +482,9 @@ def _scripted_claims(run: Evaluation, script: ScriptedEvidence) -> None:
     )
     criteria = _agent_criteria(run)
     if not criteria:
-        run.gates.skip("browser-agent", "No open criterion has linked tests that prove the change")
+        run.gates.skip(
+            "browser-agent", "No claim completes a feature with linked tests that prove the change"
+        )
         return
     run.gates.run(
         "browser-agent",

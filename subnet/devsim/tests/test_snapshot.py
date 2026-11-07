@@ -1,0 +1,120 @@
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from devsim.tests.sim_fixture import GIT, git
+from suite_devsim import gitrepo
+from suite_devsim.settings import Settings
+from suite_devsim.snapshot import PENDING, owner_update, retirable, secret_name, snapshot
+from suite_devsim.store import Store
+from suite_devsim.worker import Operations
+from suite_shared.errors import ErrorCode, HarnessError
+
+
+def source_tree(root: Path) -> Path:
+    root.mkdir()
+    files = {
+        ".gitignore": ".env\nnode_modules/\n",
+        ".env": "SECRET=1\n",
+        ".env.local": "LOCAL=1\n",
+        ".env.example": "SECRET=\n",
+        "README.md": "readme\n",
+        "docs/old.md": "old\n",
+        "tools/demo/main.ts": "owner version\n",
+        "node_modules/x/index.js": "dependency\n",
+    }
+    for path, text in files.items():
+        (root / path).parent.mkdir(parents=True, exist_ok=True)
+        (root / path).write_text(text)
+    git(root, "init", "-q")
+    git(root, "add", ".gitignore", "README.md", "docs/old.md", "tools/demo/main.ts")
+    git(root, "commit", "-qm", "source")
+    return root
+
+
+def committed(repo: Path, ref: str) -> set[str]:
+    return set(git(repo, "ls-tree", "-r", "--name-only", ref).splitlines())
+
+
+def test_ignored_files_and_env_names_never_leave(tmp_path: Path) -> None:
+    source = source_tree(tmp_path / "source")
+    refused = snapshot(source, tmp_path / "work")
+    assert refused == [".env.local"]
+    assert committed(tmp_path / "work", "HEAD") == {
+        ".gitignore",
+        ".env.example",
+        "README.md",
+        "docs/old.md",
+        "tools/demo/main.ts",
+    }
+    assert (
+        secret_name("a/.env.production")
+        and not secret_name(".env.example")
+        and not secret_name("env.ts")
+    )
+
+
+def test_owner_updates_leave_project_tool_directories_alone(tmp_path: Path) -> None:
+    source = source_tree(tmp_path / "source")
+    snapshot(source, tmp_path / "work")
+    repo = tmp_path / "repo.git"
+    gitrepo.create(repo, tmp_path / "work", 1024)
+    miner = tmp_path / "miner"
+    subprocess.run([*GIT, "clone", "-q", "--branch", "staging", str(repo), str(miner)], check=True)
+    (miner / "tools/demo/main.ts").write_text("merged miner version\n")
+    git(miner, "commit", "-qam", "merged")
+    git(miner, "push", "-q", "origin", "HEAD:staging")
+    (source / "README.md").write_text("new readme\n")
+    (source / "docs/old.md").unlink()
+    (source / "tools/demo/main.ts").write_text("owner edit that must not land\n")
+    staging = gitrepo.head(repo, "staging")
+    commit = owner_update(source, repo, tmp_path / "scratch", ("tools/demo",))
+    assert commit == git(repo, "rev-parse", PENDING)
+    assert gitrepo.head(repo, "staging") == staging
+    assert git(repo, "show", f"{commit}:README.md") == "new readme"
+    assert git(repo, "show", f"{commit}:tools/demo/main.ts") == "merged miner version"
+    assert "docs/old.md" not in committed(repo, commit)
+    gitrepo.move_ref(repo, "refs/heads/staging", commit, staging)
+    assert owner_update(source, repo, tmp_path / "scratch", ("tools/demo",)) is None
+
+
+def test_owner_updates_retire_only_browser_tests_in_tool_directories(tmp_path: Path) -> None:
+    source = source_tree(tmp_path / "source")
+    test_file = "tools/demo/tests/e2e/merge/old.spec.ts"
+    (source / test_file).parent.mkdir(parents=True)
+    (source / test_file).write_text("test\n")
+    git(source, "add", test_file)
+    git(source, "commit", "-qm", "test")
+    snapshot(source, tmp_path / "work")
+    repo = tmp_path / "repo.git"
+    gitrepo.create(repo, tmp_path / "work", 1024)
+    retire = (test_file, "tools/demo/main.ts")
+    commit = owner_update(source, repo, tmp_path / "scratch", ("tools/demo",), retire)
+    assert commit is not None
+    assert committed(repo, commit) == committed(repo, "staging") - {test_file}
+    assert "Retired tests" in git(repo, "log", "-1", "--format=%B", commit)
+    assert retirable(test_file, ("tools/demo",))
+    assert not retirable("tools/demo/main.ts", ("tools/demo",))
+    assert not retirable("tools/demo/tests/e2e/../../main.spec.ts", ("tools/demo",))
+
+
+def test_a_refused_owner_update_leaves_staging_where_it_was(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ops = Operations(settings, Store(settings.db))
+    staging = ops.staging_head()
+    (settings.source / "README.md").write_text("owner edit\n")
+
+    def broken(commit: str) -> None:
+        raise HarnessError(ErrorCode.VALIDATOR_BASE_BROKEN, "knip found unused code")
+
+    monkeypatch.setattr(ops, "prepare", broken)
+    ops.owner_update()
+    assert ops.staging_head() == staging
+    assert "refused: knip found unused code" in ops.update_problem
+    assert not git(settings.repo, "for-each-ref", PENDING)
+    monkeypatch.setattr(ops, "prepare", lambda commit: None)
+    ops.owner_update()
+    assert ops.staging_head() != staging and ops.update_problem == ""
+    assert git(settings.repo, "show", "staging:README.md") == "owner edit"

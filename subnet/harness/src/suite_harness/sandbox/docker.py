@@ -1,6 +1,7 @@
 import io
 import os
 import subprocess
+import sys
 import tarfile
 import time
 import uuid
@@ -28,13 +29,15 @@ def docker(*args: str, timeout: float = 300, stdin: bytes | None = None) -> str:
 
 def sandbox_user() -> tuple[int, int]:
     """The host user, so files written to bind mounts belong to it. Never root inside the sandbox."""
+    if sys.platform == "win32":
+        raise HarnessError(ErrorCode.VALIDATOR_DOCKER, "The Docker sandbox runs on Linux only")
     uid, gid = os.getuid(), os.getgid()
     return (uid, gid) if uid != 0 else (1000, 1000)
 
 
 def give_to_sandbox(path: Path) -> None:
     uid, gid = sandbox_user()
-    if os.getuid() == 0:
+    if sys.platform != "win32" and os.getuid() == 0:
         for item in (path, *path.rglob("*")):
             os.chown(item, uid, gid, follow_symlinks=False)
 

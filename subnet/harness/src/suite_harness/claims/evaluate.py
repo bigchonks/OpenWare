@@ -77,22 +77,21 @@ def _feature(
     scoring: Scoring,
     evidence: Evidence,
 ) -> ClaimResult:
+    """A feature is worth its value once all its criteria are verified or already met; a feature
+    with only some of them is worth nothing."""
     tests_ok = tests_prove_change(claim.tests, evidence)
-    rows, claimed, value = [], 0.0, 0.0
+    met = set(context.met_criteria)
+    rows, verified_ids = [], set()
     for criterion_id in claim.criteria:
-        feature = spec.feature_of(criterion_id)
-        worth = feature.criterion_value(scoring.value.feature_base) if feature else 0.0
-        met = criterion_id in context.met_criteria
         runs = evidence.agent.get(criterion_id, [])
-        verified = tests_ok and not met and bool(runs) and majority(runs) == "pass"
-        claimed += 0.0 if met else worth
-        value += worth if verified else 0.0
+        verified = tests_ok and criterion_id not in met and bool(runs) and majority(runs) == "pass"
+        if verified:
+            verified_ids.add(criterion_id)
         rows.append(
             {
                 "id": criterion_id,
                 "verified": verified,
-                "value": round(worth if verified else 0.0, 4),
-                "reason": _criterion_reason(runs, tests_ok, met),
+                "reason": _criterion_reason(runs, tests_ok, criterion_id in met),
                 "runs": [
                     {
                         k: r[k]
@@ -103,13 +102,28 @@ def _feature(
                 ],
             }
         )
+    features, claimed, value = [], 0.0, 0.0
+    for feature in dict.fromkeys(f for c in claim.criteria if (f := spec.feature_of(c))):
+        worth = feature.value(scoring.value.feature_base)
+        complete = feature.completed(verified_ids | met, met)
+        claimed += worth if feature.completed(set(claim.criteria) | met, met) else 0.0
+        value += worth if complete else 0.0
+        features.append(
+            {
+                "id": feature.id,
+                "complete": complete,
+                "value": round(worth if complete else 0.0, 4),
+                "missing": [c.id for c in feature.criteria if c.id not in verified_ids | met],
+            }
+        )
     report = {
         "type": "feature",
-        "status": _status(sum(1 for r in rows if r["verified"]), len(rows)),
+        "status": _status(len(verified_ids), len(rows)),
         "claimed_value": round(claimed, 4),
         "value": round(value, 4),
         "tests": _test_rows(claim.tests, evidence),
         "criteria": rows,
+        "features": features,
     }
     return ClaimResult(report)
 

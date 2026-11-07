@@ -37,15 +37,37 @@ def proven() -> dict[str, dict[str, str]]:
     return {TEST: {"base": "failed", "candidate": "passed"}}
 
 
-def test_feature_criteria_need_tests_and_the_agent() -> None:
-    claim = FeatureClaim(("pdf.merge.output", "pdf.merge.reorder"), (TEST,))
-    worth = 100 / math.sqrt(1) / 6
-    report = run(
-        claim, Evidence(tests=proven(), agent={"pdf.merge.output": PASS, "pdf.merge.reorder": FAIL})
-    )
+MERGE = tuple(c.id for c in LOADED.feature("pdf.merge").criteria)  # type: ignore[union-attr]
+
+
+def test_a_feature_counts_only_when_every_criterion_is_verified() -> None:
+    claim = FeatureClaim(MERGE, (TEST,))
+    report = run(claim, Evidence(tests=proven(), agent=dict.fromkeys(MERGE, PASS)))
+    assert report["status"] == "verified"
+    assert report["value"] == pytest.approx(100 / math.sqrt(1))
+    agent = dict.fromkeys(MERGE, PASS) | {"pdf.merge.reorder": FAIL}
+    report = run(claim, Evidence(tests=proven(), agent=agent))
     assert report["status"] == "partly_verified"
-    assert report["value"] == pytest.approx(worth, abs=1e-3)
-    assert report["claimed_value"] == pytest.approx(2 * worth, abs=1e-3)
+    assert (report["value"], report["claimed_value"]) == (0.0, pytest.approx(100))
+    assert report["features"] == [
+        {"id": "pdf.merge", "complete": False, "value": 0.0, "missing": ["pdf.merge.reorder"]}
+    ]
+
+
+def test_some_criteria_of_a_feature_are_worth_nothing() -> None:
+    claim = FeatureClaim(("pdf.merge.output", "pdf.merge.reorder"), (TEST,))
+    agent = {"pdf.merge.output": PASS, "pdf.merge.reorder": PASS}
+    report = run(claim, Evidence(tests=proven(), agent=agent))
+    assert report["status"] == "verified"
+    assert (report["value"], report["claimed_value"]) == (0.0, 0.0)
+
+
+def test_criteria_met_earlier_count_towards_completing_a_feature() -> None:
+    rest = ("pdf.merge.bookmarks", "pdf.merge.invalid")
+    claim = FeatureClaim(rest, (TEST,))
+    met = frozenset(c for c in MERGE if c not in rest)
+    report = run(claim, Evidence(tests=proven(), agent=dict.fromkeys(rest, PASS)), met)
+    assert report["value"] == pytest.approx(100)
 
 
 def test_tests_that_pass_on_the_base_prove_nothing() -> None:

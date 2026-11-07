@@ -44,8 +44,8 @@ project: pdf-toolkit
 base_commit: 9f2c1e7
 claims:
   - type: feature
-    criteria: [pdf.merge.reorder, pdf.merge.remove]
-    tests: [tools/pdf-toolkit/tests/e2e/merge/reorder.spec.ts]
+    criteria: [pdf.rotate.all, pdf.rotate.one]
+    tests: [tools/pdf-toolkit/tests/e2e/rotate/rotate.spec.ts]
   - type: bug
     bug: pdf.merge.bug-lost-bookmarks
     tests: [tools/pdf-toolkit/tests/e2e/merge/lost-bookmarks.spec.ts]
@@ -106,7 +106,7 @@ Protected files never change: every `package.json`, `Cargo.toml` and lockfile, `
 
 | Claim | Verified when |
 |---|---|
-| feature | Every linked test fails on the base build and passes on the candidate build, **and** the browser agent passes the criterion in most of its 3 runs, **and** the criterion is still open |
+| feature | Every linked test fails on the base build and passes on the candidate build, **and** the browser agent passes each open criterion in most of its 3 runs. The feature counts only when every criterion is verified or already met; the agent skips criteria of a feature the claim cannot complete, since meeting some of them is worth nothing |
 | bug | The bug is listed in the project's spec and not yet fixed, and every linked test fails on the base and passes on the candidate. A fix may change only the bug's feature |
 | perf | The benchmark is significantly faster on the candidate: speedup of at least 1.05 and Mann-Whitney p of at most 0.01, on every input |
 | maintenance | `suite metrics` shows duplicated lines removed or baseline entries cleared |
@@ -241,6 +241,10 @@ A scripted evidence file looks like this. Tests not listed take `default_test`, 
 ```
 
 Scripted mode exists so the round loop can be tested in seconds. Never use it in production.
+
+## Without Docker
+
+`suite_harness.local` runs the harness's gates without Docker, for the [development sim](devsim.md). Its validator and its miners call the same `run_check` with the same commands. The steps come from `candidate_steps` in `gates/build.py`, which holds each step as argument lists: the Docker path renders them as one bash script, and the local runner runs them without a shell, so they also run on Windows. The local check leaves out the shell build, copy detection, claims, the browser agent, the LLM review and benchmarks; the sim's promotion test adds the shell build back.
 
 ## Known limits
 

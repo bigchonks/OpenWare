@@ -1,0 +1,58 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "https://schemas.saas-subnet.dev/devsim.schema.json",
+	"title": "Development sim settings (product/devsim.yaml)",
+	"type": "object",
+	"additionalProperties": false,
+	"required": ["projects", "round", "quality"],
+	"properties": {
+		"projects": {
+			"description": "Projects in product/projects.yaml that the development sim runs rounds for.",
+			"type": "array",
+			"minItems": 1,
+			"uniqueItems": true,
+			"items": {
+				"type": "string",
+				"pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$"
+			}
+		},
+		"round": {
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["length_minutes"],
+			"properties": {
+				"length_minutes": {
+					"type": "number",
+					"exclusiveMinimum": 0
+				}
+			}
+		},
+		"quality": {
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["weights", "accessibility_scale", "complexity_limit"],
+			"properties": {
+				"weights": {
+					"type": "object",
+					"additionalProperties": false,
+					"required": ["complexity", "accessibility", "tests"],
+					"properties": {
+						"complexity": { "type": "number", "minimum": 0 },
+						"accessibility": { "type": "number", "minimum": 0 },
+						"tests": { "type": "number", "minimum": 0 }
+					}
+				},
+				"accessibility_scale": {
+					"description": "New serious or critical axe-core violations that bring the accessibility component to 0.",
+					"type": "number",
+					"exclusiveMinimum": 0
+				},
+				"complexity_limit": {
+					"description": "Functions a change adds or modifies whose cognitive complexity is above this count against the complexity component.",
+					"type": "number",
+					"minimum": 0
+				}
+			}
+		}
+	}
+}

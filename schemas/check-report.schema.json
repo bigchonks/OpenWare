@@ -1,0 +1,149 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "https://schemas.saas-subnet.dev/check-report.schema.json",
+	"title": "Development sim check report (suite_harness.local.check)",
+	"type": "object",
+	"additionalProperties": false,
+	"required": [
+		"schema_version",
+		"mode",
+		"project",
+		"base_commit",
+		"status",
+		"error",
+		"gates",
+		"tests",
+		"axe",
+		"metrics",
+		"score",
+		"patch",
+		"durations",
+		"started_at",
+		"finished_at"
+	],
+	"properties": {
+		"schema_version": { "const": 1 },
+		"mode": { "enum": ["check", "promotion"] },
+		"project": { "type": "string", "minLength": 1 },
+		"base_commit": { "type": "string", "pattern": "^[0-9a-f]{7,40}$" },
+		"status": { "enum": ["passed", "failed", "error"] },
+		"error": {
+			"oneOf": [
+				{ "type": "null" },
+				{
+					"type": "object",
+					"additionalProperties": false,
+					"required": ["code", "message"],
+					"properties": {
+						"code": { "type": "string", "pattern": "^(MINER|VALIDATOR)_[A-Z_]+$" },
+						"message": { "type": "string" },
+						"gate": { "type": "string" }
+					}
+				}
+			]
+		},
+		"gates": {
+			"type": "array",
+			"items": {
+				"type": "object",
+				"required": ["name", "status"],
+				"properties": {
+					"name": { "type": "string" },
+					"status": { "enum": ["passed", "failed", "skipped"] },
+					"code": { "type": "string" },
+					"message": { "type": "string" },
+					"seconds": { "type": "number", "minimum": 0 }
+				}
+			}
+		},
+		"tests": {
+			"type": "array",
+			"items": {
+				"type": "object",
+				"additionalProperties": false,
+				"required": ["file", "title", "project", "spec_id", "base", "candidate"],
+				"properties": {
+					"file": { "type": "string" },
+					"title": { "type": "string" },
+					"project": { "type": "string" },
+					"spec_id": { "type": ["string", "null"] },
+					"base": { "$ref": "#/$defs/outcome" },
+					"candidate": { "$ref": "#/$defs/outcome" },
+					"error": { "type": "string" },
+					"flaky": {
+						"description": "The test failed once and passed when run again.",
+						"type": "boolean"
+					}
+				}
+			}
+		},
+		"axe": {
+			"description": "New serious or critical axe-core violations as [rule id, target] pairs.",
+			"type": "array",
+			"items": {
+				"type": "array",
+				"prefixItems": [{ "type": "string" }, { "type": "string" }],
+				"minItems": 2,
+				"maxItems": 2
+			}
+		},
+		"metrics": {
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["base", "candidate"],
+			"properties": {
+				"base": { "type": "object" },
+				"candidate": { "type": "object" }
+			}
+		},
+		"score": {
+			"oneOf": [
+				{ "type": "null" },
+				{
+					"type": "object",
+					"additionalProperties": false,
+					"required": [
+						"features",
+						"bugs",
+						"raw_value",
+						"components",
+						"details",
+						"quality",
+						"value",
+						"score",
+						"changed_lines"
+					],
+					"properties": {
+						"features": { "type": "array" },
+						"bugs": { "type": "array" },
+						"raw_value": { "type": "number", "minimum": 0 },
+						"components": {
+							"type": "object",
+							"additionalProperties": { "type": "number", "minimum": 0, "maximum": 1 }
+						},
+						"details": { "type": "object" },
+						"quality": { "type": "number", "minimum": 0, "maximum": 1 },
+						"value": { "type": "number", "minimum": 0 },
+						"score": { "type": "number", "minimum": 0, "maximum": 1 },
+						"changed_lines": { "type": "integer", "minimum": 0 }
+					}
+				}
+			]
+		},
+		"patch": {
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["changed_lines", "touched"],
+			"properties": {
+				"changed_lines": { "type": "integer", "minimum": 0 },
+				"touched": { "type": "array", "items": { "type": "string" } }
+			}
+		},
+		"durations": { "type": "object", "additionalProperties": { "type": "number", "minimum": 0 } },
+		"started_at": { "type": "string" },
+		"finished_at": { "type": "string" }
+	},
+	"$defs": {
+		"outcome": { "enum": ["passed", "failed", "skipped", "missing"] }
+	}
+}

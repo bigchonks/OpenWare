@@ -18,7 +18,7 @@ A Bittensor subnet where miners build a suite of browser tools and the owner run
 | `tools/<tool-id>/` | One directory per tool, with a fixed layout ([docs/structure.md](docs/structure.md)) | Miners |
 | `tools/example/` | Template tool that uses every bridge capability. Not a product. | Owner |
 | `product/` | `projects.yaml` (projects, capabilities, packages, budgets), `spec/` (ranked features and criteria), `scoring.yaml` (scoring settings and limits), `rounds.yaml` (round clock, carry-over, upload price), `chain.yaml` (subnet hyperparameters), `rubric.md` (quality review rubric), `audit-rubric.md` (post-merge security audit rubric), `fixtures/` (shared input files) | Owner |
-| `subnet/` | Incentive infrastructure, Python: the harness ([guide](docs/harness.md)), coordinator, indexer, validator, updater, releaser, miner CLI, simulator ([guide](docs/subnet.md)) and the Docker Compose deployments in `subnet/deploy/`. MIT licence. | Owner |
+| `subnet/` | Incentive infrastructure, Python: the harness ([guide](docs/harness.md)), coordinator, indexer, validator, updater, releaser, miner CLI, simulator ([guide](docs/subnet.md)), the development sim ([guide](docs/devsim.md)) and the Docker Compose deployments in `subnet/deploy/`. MIT licence. | Owner |
 | `schemas/` | JSON Schemas for every owner and harness file format | Owner |
 | `tests/security/` | Sandbox and bridge security tests, with a hostile test tool | Owner |
 | `tests/platform/` | Browser tests for releases and update handling | Owner |
@@ -26,7 +26,7 @@ A Bittensor subnet where miners build a suite of browser tools and the owner run
 | `tests/harness/` | Playwright config, accessibility scan and server script the harness runs in its sandbox | Owner |
 | `structure.yaml` | Every allowed file role, naming rule, import rule and size limit | Owner |
 | `vendor/` | Vendored Rust crates, so builds run offline | Owner |
-| `docs/guides/` | [Miner](docs/guides/miner.md), [validator](docs/guides/validator.md) and [operations](docs/guides/operations.md) guides | Owner |
+| `docs/guides/` | [Miner](docs/guides/miner.md), [development sim miner](docs/guides/devsim-miner.md), [validator](docs/guides/validator.md) and [operations](docs/guides/operations.md) guides | Owner |
 | `llms.txt` | The repository explained for coding agents working for miners | Owner |
 | `docs/decisions/` | Decision records | Owner |
 
@@ -79,6 +79,8 @@ After rebuilding a tool, run `pnpm --filter @suite/releases publish:local --prom
 | `pnpm e2e` | Builds everything, starts the Worker stack with the security fixtures published and an empty accounts database of its own, then runs browser tests in Chromium, Firefox and WebKit. Needs Docker. |
 | `pnpm lighthouse` | Audits the landing page, the catalog and every app's workspace with Lighthouse, with the mobile and desktop presets, against a running stack. Fails when performance or accessibility is below 90 on any page. Saves the reports in `lighthouse-report/`. |
 | `pnpm check` | Lint, types, unit tests, structure, import rules, dependency policy, unused code and the security scan. |
+| `cd subnet && uv run suite-devsim <command>` | The development sim: rounds, git submissions, deterministic checks, staging and promotion on one server. See [docs/devsim.md](docs/devsim.md). |
+| `cd subnet && uv run --package suite-agent-miner agent-miner <command>` | The development sim's default miner: a coding agent (an API model or a command-line agent such as Claude Code), the sim's check and git push, on Windows, macOS or Linux. See [docs/guides/devsim-miner.md](docs/guides/devsim-miner.md). |
 | `cargo test`, `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check` | Rust tests and lints. |
 | `cargo deny check` | Rust licences, advisories, bans and sources. |
 | `scripts/offline-build.sh` | Builds a clean copy with the network disabled. |

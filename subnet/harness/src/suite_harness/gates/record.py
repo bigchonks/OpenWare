@@ -19,21 +19,26 @@ class GateLog:
         try:
             result = check()
         except HarnessError as error:
-            error.gate = error.gate or name
-            self.entries.append(
-                {
-                    "name": name,
-                    "status": "failed",
-                    "code": error.code.value,
-                    "message": error.message,
-                    "seconds": round(time.monotonic() - started, 2),
-                }
-            )
+            self.add(name, time.monotonic() - started, error)
             raise
-        self.entries.append(
-            {"name": name, "status": "passed", "seconds": round(time.monotonic() - started, 2)}
-        )
+        self.add(name, time.monotonic() - started)
         return result
+
+    def add(self, name: str, seconds: float, error: HarnessError | None = None) -> None:
+        """Records a gate that ran elsewhere, such as in a pool of parallel steps."""
+        if error is None:
+            self.entries.append({"name": name, "status": "passed", "seconds": round(seconds, 2)})
+            return
+        error.gate = error.gate or name
+        self.entries.append(
+            {
+                "name": name,
+                "status": "failed",
+                "code": error.code.value,
+                "message": error.message,
+                "seconds": round(seconds, 2),
+            }
+        )
 
     def skip(self, name: str, reason: str) -> None:
         self.entries.append({"name": name, "status": "skipped", "message": reason})

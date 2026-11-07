@@ -146,7 +146,19 @@
 				"reason": { "type": "string" },
 				"tests": { "type": "array", "items": { "$ref": "#/$defs/claimTest" } },
 				"criteria": { "type": "array", "items": { "$ref": "#/$defs/criterion" } },
+				"features": { "type": "array", "items": { "$ref": "#/$defs/featureResult" } },
 				"details": { "type": "object" }
+			}
+		},
+		"featureResult": {
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["id", "complete", "value", "missing"],
+			"properties": {
+				"id": { "type": "string" },
+				"complete": { "type": "boolean" },
+				"value": { "type": "number", "minimum": 0 },
+				"missing": { "type": "array", "items": { "type": "string" } }
 			}
 		},
 		"claimTest": {
@@ -162,11 +174,10 @@
 		"criterion": {
 			"type": "object",
 			"additionalProperties": false,
-			"required": ["id", "verified", "value", "runs"],
+			"required": ["id", "verified", "runs"],
 			"properties": {
 				"id": { "type": "string" },
 				"verified": { "type": "boolean" },
-				"value": { "type": "number", "minimum": 0 },
 				"reason": { "type": "string" },
 				"runs": {
 					"type": "array",

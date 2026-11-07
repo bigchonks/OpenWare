@@ -1,0 +1,11 @@
+# Development sim settings: which projects run rounds, how long a round lasts and how measurable
+# quality weighs into a submission's value. Validated against schemas/devsim.schema.json.
+projects: [pdf-toolkit]
+round:
+  length_minutes: 60
+quality:
+  # Each component runs from 0 to 1; quality = scoring.quality.min + the weighted mean of the rest.
+  # Duplicated code is not a component: the ratchet (scoring.yaml) already refuses any increase.
+  weights: {complexity: 1, accessibility: 1, tests: 1}
+  accessibility_scale: 5
+  complexity_limit: 8

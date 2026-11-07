@@ -4,8 +4,9 @@ tool builds and passes its tests.
 
 Run with `uv run pytest -m full e2e/test_full_loop.py -s`. It builds the subnet image and, once per
 set of lockfiles, the sandbox image, then runs for about 40 minutes; it is for phase sign-off.
-The first two steps run by default and cover every event the loop checks. `SUITE_FULL_STEPS=1`
-runs one step, about 15 minutes; `SUITE_FULL_STEPS=4` adds steps that only merge more features.
+Both steps run by default and cover every event the loop checks; `SUITE_FULL_STEPS=1` runs one
+step, about 15 minutes. Only `rotate` and `reverse` complete a feature; the other recordings meet
+some of a feature's criteria, which is worth nothing, so they never merge.
 The model is the deterministic stub in `e2e/model-script.json`, served as a chat-completions
 endpoint behind the model proxy. For harness or recipe changes, `e2e/test_recipes.py` is faster.
 """
@@ -40,13 +41,14 @@ from suite_shared.sealing import Bundle
 pytestmark = pytest.mark.full
 MARGIN = 5.0
 TOOL = "pdf-toolkit"
-# What each miner submits at each step, best first. A recipe whose criteria are all met is skipped.
-# Two recipes for one miner: the second replaces the first commitment in the same round.
+# What each miner submits at each step. A recipe whose criteria are all met is skipped. Two recipes
+# for one miner: the second replaces the first commitment in the same round.
+# Step 1: rotate (rank 3) beats reverse (rank 8) and merges; reverse carries over; bad types fail
+# the screener. Step 2: the carried reverse conflicts with the merged rotate in main.tsx, a fresh
+# reverse on the new main merges, and split, which meets one of its feature's criteria, scores 0.
 STEPS: list[dict[str, list[str]]] = [
-    {"//M1": ["merge-core"], "//M2": ["merge-arrange"], "//M3": ["merge-bad-types"]},
-    {"//M1": ["split"], "//M2": ["merge-invalid"], "//M3": ["rotate", "reverse"]},
-    {"//M2": ["rotate"]},
-    {"//M1": ["split"], "//M3": ["reverse"]},
+    {"//M1": ["reverse"], "//M2": ["rotate"], "//M3": ["merge-bad-types"]},
+    {"//M2": ["split"], "//M3": ["merge-core", "reverse"]},
 ]
 STEPS = STEPS[: max(1, int(os.environ.get("SUITE_FULL_STEPS", "2")))]
 
@@ -223,7 +225,8 @@ def test_full_loop_on_a_local_chain(stack: Stack) -> None:
         item["report"]["harness"]["mode"] for reports in published.values() for item in reports
     }
     assert modes == {"full"}, modes
-    assert len(merges) >= min(3, len(STEPS)), "real changes merge through the full harness"
+    assert len(merges) >= len(STEPS), "real changes merge through the full harness"
+    assert not any("pdf.split.ranges" in m["criteria"] for m in merges), "partial work never merges"
     assert outcomes and set(outcomes.values()) == {"passed"}, "the merged tool passes its tests"
     assert any(s.get("screened") and s.get("code") == "MINER_TYPECHECK" for s in submissions)
     assert any(s.get("carry_over") for s in submissions), "non-winning submissions carry over"
@@ -236,7 +239,7 @@ def test_full_loop_on_a_local_chain(stack: Stack) -> None:
             if s["hotkey"] == third and s["round_submitted"] == submitted[1]
         }
         assert len(replacing) == 1, "only the replacing commitment counts"
-        assert not any("pdf.rotate.all" in s.get("criteria", []) for s in replacing.values())
+        assert not any("pdf.merge.output" in s.get("criteria", []) for s in replacing.values())
 
     assert close >= 0.9 * total, summary
     assert agreeing >= 0.95 * contested, summary

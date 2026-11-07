@@ -1,0 +1,86 @@
+from pathlib import Path
+
+import pytest
+from agent_fixture import git
+
+import suite_agent_miner.repo as repo_module
+from suite_agent_miner.repo import (
+    REMOTE,
+    GitError,
+    changed_paths,
+    commit,
+    configure,
+    remote,
+    start_round,
+    undo_outside,
+)
+
+
+def test_changes_outside_the_tool_directory_are_undone(clone: Path) -> None:
+    (clone / "docs/guide.md").write_text("changed\n")
+    (clone / "docs/new.md").write_text("new\n")
+    (clone / "stray.txt").write_text("x\n")
+    (clone / "docs/staged.md").write_text("s\n")
+    git(clone, "add", "docs/staged.md")
+    (clone / "tools/pdf-toolkit/src/feature.ts").write_text("export {};\n")
+    (clone / ".agent-miner").mkdir()
+    (clone / ".git/info/exclude").write_text(".agent-miner/\n")
+    (clone / ".agent-miner/prompt.md").write_text("p")
+    undone = undo_outside(clone, "tools/pdf-toolkit")
+    assert undone == ["docs/guide.md", "docs/new.md", "docs/staged.md", "stray.txt"]
+    assert changed_paths(clone) == ["tools/pdf-toolkit/src/feature.ts"]
+    assert (clone / "docs/guide.md").read_text().startswith("# Guide")
+    assert (clone / ".agent-miner/prompt.md").is_file() and (clone / ".env").is_file()
+
+
+def test_commit_takes_only_the_tool_directory(clone: Path) -> None:
+    assert commit(clone, "tools/pdf-toolkit", "nothing", "pc") is None
+    (clone / "tools/pdf-toolkit/src/feature.ts").write_text("export {};\n")
+    (clone / "docs/guide.md").write_text("changed\n")
+    made = commit(clone, "tools/pdf-toolkit", "Round 1", "pc")
+    assert made is not None
+    assert git(clone, "show", "--name-only", "--format=", made).split() == [
+        "tools/pdf-toolkit/src/feature.ts"
+    ]
+    assert changed_paths(clone) == ["docs/guide.md"]
+
+
+def test_configure_and_start_a_round(clone: Path, tmp_path: Path) -> None:
+    server = tmp_path / "server.git"
+    git(tmp_path, "clone", "-q", "--bare", str(clone), str(server))
+    git(server, "branch", "staging", "main")
+    configure(clone, str(server), "secret")
+    assert git(clone, "remote", "get-url", REMOTE).strip() == str(server)
+    assert (
+        git(clone, "config", f"http.{server}.extraHeader").strip() == "Authorization: Bearer secret"
+    )
+    assert git(clone, "config", "core.autocrlf").strip() == "false"
+    configure(clone, str(server), "secret")
+    assert (clone / ".git/info/exclude").read_text().count(".agent-miner/") == 1
+    base = git(clone, "rev-parse", "HEAD").strip()
+    (clone / "tools/pdf-toolkit/src/left.ts").write_text("left over\n")
+    assert start_round(clone, base, "devsim/pdf-toolkit", "round 2") is True
+    assert git(clone, "branch", "--show-current").strip() == "devsim/pdf-toolkit"
+    assert changed_paths(clone) == []
+    assert "agent-miner: before round 2" in git(clone, "stash", "list")
+    assert start_round(clone, base, "devsim/pdf-toolkit", "round 3") is False
+
+
+def test_a_dropped_connection_is_retried_but_a_refusal_is_not(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls: list[str] = []
+    errors = iter(["curl 56 Recv failure: Connection reset by peer", "(pre-receive hook declined)"])
+
+    def flaky(_repo: Path, *args: str, check: bool = True) -> str:
+        calls.append(args[0])
+        if len(calls) in (1, 3):
+            raise GitError(f"git {args[0]} failed: {next(errors)}")
+        return "ok"
+
+    monkeypatch.setattr(repo_module, "git", flaky)
+    monkeypatch.setattr(repo_module, "RETRY_SECONDS", 0)
+    assert remote(tmp_path, "fetch") == "ok"
+    with pytest.raises(GitError, match="declined"):
+        remote(tmp_path, "push")
+    assert calls == ["fetch", "fetch", "push"]

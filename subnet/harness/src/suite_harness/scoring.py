@@ -3,10 +3,6 @@ import math
 from suite_shared.scoring import Scoring
 
 
-def criterion_value(spec_value: float, met: bool) -> float:
-    return 0.0 if met else spec_value
-
-
 def perf_value(speedup: float, usage_weight: float, scoring: Scoring) -> float:
     return scoring.value.perf_rate * math.log2(speedup) * usage_weight if speedup > 1 else 0.0
 

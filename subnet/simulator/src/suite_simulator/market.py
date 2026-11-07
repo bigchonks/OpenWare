@@ -1,4 +1,6 @@
-"""The simulated product spec: projects with ranked features whose criteria close when merged."""
+"""The simulated product spec: projects with ranked features that close when a merge completes them.
+
+A feature counts only when all its criteria are met, so miners deliver whole features."""
 
 import math
 import random
@@ -12,7 +14,6 @@ class Market:
     shares: dict[str, float]
     rng: random.Random
     feature_base: float = 100.0
-    criteria_per_feature: int = 3
     min_open: int = 30
     values: dict[str, dict[str, float]] = field(default_factory=dict)
     met: set[str] = field(default_factory=set)
@@ -28,18 +29,16 @@ class Market:
         while len(self.open(project)) < self.min_open:
             rank = self.next_rank[project]
             self.next_rank[project] += 1
-            worth = self.feature_base / math.sqrt(rank) / self.criteria_per_feature
-            for step in range(self.criteria_per_feature):
-                self.values[project][f"{project}.f{rank}.c{step}"] = worth
+            self.values[project][f"{project}.f{rank}"] = self.feature_base / math.sqrt(rank)
 
     def open(self, project: str) -> list[str]:
         return [c for c in self.values[project] if c not in self.met]
 
-    def value(self, project: str, criterion: str) -> float:
-        return 0.0 if criterion in self.met else self.values[project].get(criterion, 0.0)
+    def value(self, project: str, feature: str) -> float:
+        return 0.0 if feature in self.met else self.values[project].get(feature, 0.0)
 
     def pick(self, project: str, count: int, top: int) -> tuple[str, ...]:
-        """`count` open criteria from the `top` highest-ranked open ones."""
+        """`count` open features from the `top` highest-ranked open ones."""
         pool = self.open(project)[:top]
         return tuple(self.rng.sample(pool, min(count, len(pool))))
 
@@ -47,6 +46,6 @@ class Market:
         names = sorted(self.shares)
         return self.rng.choices(names, weights=[self.shares[n] for n in names])[0]
 
-    def close(self, project: str, criteria: set[str]) -> None:
-        self.met |= criteria
+    def close(self, project: str, features: set[str]) -> None:
+        self.met |= features
         self.replenish(project)

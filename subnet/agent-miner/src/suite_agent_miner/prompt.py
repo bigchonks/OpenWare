@@ -1,0 +1,185 @@
+"""The agent's prompt: rules, docs, the spec with met and open criteria, commands, the task, then
+the round's facts. Stable parts come first, so providers can cache them."""
+
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Any
+
+from suite_harness.local.summary import summary
+from suite_shared.devsim import DevsimSettings
+from suite_shared.scoring import Scoring
+from suite_shared.spec import Feature, Spec
+
+DOCS = (
+    ("llms.txt", "what a miner may change and how a change is judged"),
+    ("docs/structure.md", "the file layout and every structure rule, with examples"),
+    ("docs/styling.md", "theme tokens, style rules and layout patterns"),
+    ("packages/tool-sdk/README.md", "the only way a tool reaches the platform"),
+    ("tools/example/", "a reference tool that follows every rule"),
+)
+
+
+@dataclass(frozen=True, slots=True)
+class PromptFacts:
+    project: str
+    tool_dir: str
+    spec: Spec
+    met: frozenset[str]
+    """Criterion and bug ids whose acceptance test passes on the base."""
+    acceptance_dir: str
+    round: int
+    base_commit: str
+    deadline: datetime
+    check: str
+    """How to run the check: a tool call in API mode, a command in CLI mode."""
+    scoring: Scoring
+    devsim: DevsimSettings
+    files: str = ""
+    """How to run a few test files quickly."""
+    check_minutes: int = 10
+    """How long the last full check took, rounded up."""
+
+
+def _rules(f: PromptFacts) -> str:
+    return f"""You are a coding agent working for a miner in a development sim. You improve the
+{f.project} tool in this repository so that more of its spec is met, with professional,
+maintainable code.
+
+## Rules
+
+- Change only files under `{f.tool_dir}/`. Everything else is submitted unchanged.
+- Keep the change within {f.scoring.limits.diff_lines} changed lines and a {f.scoring.limits.patch_kb} KB
+  patch, with no binary files.
+- Existing files in `{f.tool_dir}/tests/e2e/` record merged behaviour. Do not change or delete
+  them, except in a feature directory where your change makes one of that feature's acceptance
+  tests newly pass and an old test contradicts it. Otherwise add new test files.
+- Import only packages the tool already depends on. Do not change any package.json or lockfile.
+- Declare in `{f.tool_dir}/tool.yaml` only the capabilities the tool uses.
+- Follow the structure and style rules exactly: they are hard gates.
+
+## How a change is judged
+
+No person and no AI judges the change: fixed checks do. A change scores zero if any of these
+fail: the scope rules above, lint (Biome), the structure and style rules, import rules, unused
+code, the static security scan, type checks, unit tests, the build within the bundle budget, the
+architecture ratchet, and the browser tests. Every browser test that passed before must still pass, and every test
+in a file you add or rewrite must pass. Duplicated code that was not there before fails the
+architecture ratchet.
+
+The score counts the features your change completes and the bugs it fixes. The acceptance tests
+in `{f.acceptance_dir}/` are titled with a spec criterion or bug id. A feature is complete when
+the acceptance test of every one of its criteria passes; only then does it count, with the worth
+shown below, which is higher for higher-ranked features. A feature with only some of its criteria
+met counts for nothing, so finish each feature you start. A bug counts when its acceptance test
+passes. The value is then scaled by quality: few of the functions you add or change above
+cognitive complexity {f.devsim.complexity_limit:g}, no new serious accessibility violations, and,
+for every feature you complete or bug you fix, a new browser test file of your own in
+`{f.tool_dir}/tests/e2e/<feature directory>/` (for a bug, its feature's directory) that fails
+without your change and passes with it. Among equal values,
+the smaller change wins. The acceptance tests are fixed; meet each criterion as written, not
+just its test."""
+
+
+def _docs() -> str:
+    lines = [f"- `{path}`: {why}" for path, why in DOCS]
+    return "## Read these first\n\n" + "\n".join(lines)
+
+
+def _feature(feature: Feature, f: PromptFacts) -> list[str]:
+    met = f.met
+    done = all(c.id in met for c in feature.criteria)
+    head = f"### Rank {feature.rank}: {feature.id} ({feature.summary})"
+    if done:
+        return [f"{head}: complete"]
+    worth = feature.value(f.scoring.value.feature_base)
+    lines = [f"{head}: OPEN, worth {worth:.2f} once every criterion below is met", f"Code in `{f.tool_dir}/src/features/{feature.directory}/`, your browser tests "
+             f"in `{f.tool_dir}/tests/e2e/{feature.directory}/`, acceptance tests in "
+             f"`{f.acceptance_dir}/{feature.directory}.spec.ts`."]  # fmt: skip
+    if feature.controls:
+        lines.append("Controls the tests drive, by ARIA role and accessible name:")
+        for control in feature.controls:
+            note = f" ({control.note})" if control.note else ""
+            lines.append(f'- {control.role} "{control.name}"{note}')
+    for criterion in feature.criteria:
+        state = "met" if criterion.id in met else "open"
+        lines.append(
+            f"- [{state}] {criterion.id}: given {criterion.given}, when {criterion.when}, "
+            f"then {criterion.then}"
+        )
+    return lines
+
+
+def _spec(f: PromptFacts) -> str:
+    lines = [f"## The spec (product/spec/{f.project}.yaml)", ""]
+    for feature in sorted(f.spec.features, key=lambda item: item.rank):
+        lines += [*_feature(feature, f), ""]
+    bugs = [b for b in f.spec.bugs if b.id not in f.met]
+    if bugs:
+        lines.append(f"### Open bugs (acceptance tests in `{f.acceptance_dir}/bugs.spec.ts`)")
+        lines += [
+            f"- [OPEN, worth {f.scoring.value.bug_severity[b.severity]:.2f}] {b.id} ({b.severity}, "
+            f"{b.feature}): {b.summary}. Given {b.given}, when {b.when}, then {b.then}"
+            for b in bugs
+        ]
+    return "\n".join(lines).rstrip()
+
+
+def _commands(f: PromptFacts) -> str:
+    tool = f.tool_dir.removeprefix("tools/")
+    quick = (
+        f"\n- To see a few browser tests quickly, such as one acceptance test file: {f.files}. "
+        "It builds the tool and runs only those tests; the full check still decides."
+        if f.files
+        else ""
+    )
+    return f"""## Commands
+
+- The full check, exactly as the validator runs it: {f.check}. It lists failing gates with
+  their output, newly passing acceptance tests and the score. The last one took about
+  {f.check_minutes} minutes. If you run it as a shell command, allow it at least
+  {max(30, 3 * f.check_minutes)} minutes, or run it in the background and wait for its result.{quick}
+- Quicker while you work: `pnpm --filter @tools/{tool} typecheck`, `pnpm --filter @tools/{tool}
+  test`, `pnpm exec biome check {f.tool_dir}`, `pnpm structure check {f.tool_dir}`."""
+
+
+def _task(f: PromptFacts) -> str:
+    return f"""## Your task
+
+Complete the OPEN features and fix the bugs worth the most that you can finish well before the
+deadline; a feature counts only when all its criteria are met. Read the acceptance tests of each
+one you take on, so your controls and behaviour match them. For every feature you complete or bug
+you fix, add a new browser test file in `{f.tool_dir}/tests/e2e/<feature directory>/`. Run the full check before you finish and
+fix everything it reports. A smaller complete change is worth more than a larger broken one."""
+
+
+def task_prompt(f: PromptFacts, now: datetime) -> str:
+    minutes = max(0, int((f.deadline - now).total_seconds() // 60))
+    facts = (
+        f"## This round\n\nRound {f.round}, base commit {f.base_commit}. Stop work by "
+        f"{f.deadline.strftime('%Y-%m-%d %H:%M')} UTC, {minutes} minutes from now."
+    )
+    return "\n\n".join([_rules(f), _docs(), _spec(f), _commands(f), _task(f), facts]) + "\n"
+
+
+def fix_prompt(report: dict[str, Any] | None, undone: list[str], minutes_left: int) -> str:
+    """The follow-up after a check: what failed, what was undone, and the time left."""
+    lines = ["## Check result", ""]
+    if report is None:
+        lines.append("The working tree has no changes under the tool directory yet.")
+    elif report["status"] == "passed" and not (report.get("score") or {}).get("value"):
+        lines += [summary(report, short=True), "",
+                  "The check passes, but the change completes no feature and fixes no bug, so it "
+                  "is worth nothing yet. Make every criterion of an OPEN feature pass, or fix an "
+                  "OPEN bug."]  # fmt: skip
+    else:
+        lines += [summary(report, short=True), "", "Fix what the check reports and keep what "
+                  "already passes."]  # fmt: skip
+    if undone:
+        lines += ["", "These changes outside the tool directory were undone, because only the "
+                  "tool directory is submitted: " + ", ".join(undone[:20])]  # fmt: skip
+    lines += ["", f"About {minutes_left} minutes are left. Run the full check again, then finish."]
+    return "\n".join(lines) + "\n"
+
+
+def acceptance_ids(results: dict[str, str]) -> frozenset[str]:
+    return frozenset(title for title, outcome in results.items() if outcome == "passed")

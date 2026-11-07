@@ -5,8 +5,10 @@ Run with `uv run pytest -m e2e e2e/test_round_loop.py`. It builds the subnet ima
 stack in Docker, and takes about 15 minutes. `SUITE_E2E_ROUNDS=5` runs a shorter loop.
 """
 
+import json
 import os
 import time
+from collections import deque
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
@@ -16,7 +18,7 @@ from typing import Any
 import pytest
 from bittensor import timelock
 
-from e2e.scenario import change
+from e2e.scenario import FAST_ROUNDS, change
 from e2e.stack import COORDINATOR_URL, MINERS, Stack, running
 from suite_chain.coordinator_client import CoordinatorClient
 from suite_chain.keys import dev_keys
@@ -44,16 +46,18 @@ def stack(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Stack]:
         yield started
 
 
-def open_criteria(
+def open_features(
     spec: dict[str, Any], project: str, taken: set[str]
 ) -> list[tuple[str, list[str]]]:
-    """(feature directory, open criteria not yet claimed this round), best rank first."""
+    """(feature directory, its open criteria), best rank first, for features none of whose open
+    criteria is claimed yet this round. A feature counts only when all its criteria are met, so a
+    claim takes all of them."""
     features = sorted(spec["projects"][project]["features"], key=lambda f: f["rank"])
     found = []
     for feature in features:
-        free = [c["id"] for c in feature["criteria"] if not c["met"] and c["id"] not in taken]
-        if free:
-            found.append((feature["id"].split(".", 1)[1], free))
+        open_ids = [c["id"] for c in feature["criteria"] if not c["met"]]
+        if open_ids and not taken & set(open_ids):
+            found.append((feature["id"].split(".", 1)[1], open_ids))
     return found
 
 
@@ -62,41 +66,38 @@ def plan(
 ) -> dict[str, list[tuple[str, str, list[str], str | None]]]:
     """What each miner submits: (project, feature directory, criteria, file name).
 
-    Criteria claimed last round are skipped: that round may still merge them.
+    Features claimed in recent rounds are skipped: a submission that did not merge carries over
+    and may still merge them, which would leave a new claim on them worth nothing.
     """
     taken: set[str] = set(recent)
     work: dict[str, list[tuple[str, str, list[str], str | None]]] = {m: [] for m in MINERS}
 
-    def claim(miner: str, project: str, count: int, skip: int = 0, name: str | None = None) -> None:
-        options = open_criteria(spec, project, taken)
+    def claim(miner: str, project: str, skip: int = 0, name: str | None = None) -> None:
+        options = open_features(spec, project, taken)
         if len(options) <= skip:
             return
-        directory, free = options[skip]
-        chosen = free[:count]
+        directory, chosen = options[skip]
         taken.update(chosen)
         work[miner].append((project, directory, chosen, name))
 
-    pdf_open = bool(open_criteria(spec, "pdf-toolkit", taken))
+    pdf_open = bool(open_features(spec, "pdf-toolkit", taken))
     claim(
         "//M1",
         "pdf-toolkit" if pdf_open else "example",
-        2 if not pdf_open else 1,
         name="clash" if round_index == 2 else None,
     )
-    claim("//M2", "example", 2)
+    claim("//M2", "example")
     if round_index == 2 and work["//M1"] and work["//M1"][0][0] == "pdf-toolkit":
-        project, directory, _, _ = work["//M1"][0]
-        free = [c for d, cs in open_criteria(spec, project, taken) if d == directory for c in cs]
-        if free:
-            taken.add(free[0])
-            work["//M3"].append((project, directory, [free[0]], "clash"))
+        # The same feature and file as M1: one merges and the other conflicts when carried over.
+        project, directory, criteria, _ = work["//M1"][0]
+        work["//M3"].append((project, directory, criteria, "clash"))
     else:
-        claim("//M3", "example", 1, skip=1)
+        claim("//M3", "example", skip=1)
     return work
 
 
 def submit_all(
-    stack: Stack, round_index: int, base: str, spec: dict[str, Any], recent: set[str]
+    stack: Stack, round_index: int, base: str, spec: dict[str, Any], recent: deque[set[str]]
 ) -> dict[str, Any]:
     results: dict[str, Any] = {}
 
@@ -114,12 +115,10 @@ def submit_all(
             return
         if miner == "//M2" and round_index == 4:
             results["first"] = submit(client, chain, keys, bundles[:1], margin_seconds=MARGIN)
-            options = open_criteria(spec, "pdf-toolkit", set())
+            options = open_features(spec, "pdf-toolkit", set())
             if options:
                 directory, free = options[-1]
-                patch, manifest = change(
-                    "pdf-toolkit", directory, free[-1:], f"{miner}-resubmit", base
-                )
+                patch, manifest = change("pdf-toolkit", directory, free, f"{miner}-resubmit", base)
                 bundles.append(Bundle("pdf-toolkit", manifest, patch))
             results["resubmit"] = submit(
                 client, chain, keys, bundles, replace=True, margin_seconds=MARGIN
@@ -127,9 +126,8 @@ def submit_all(
             return
         results[miner] = submit(client, chain, keys, bundles, margin_seconds=MARGIN)
 
-    work = plan(round_index, spec, recent)
-    recent.clear()
-    recent.update(c for items in work.values() for _, _, criteria, _ in items for c in criteria)
+    work = plan(round_index, spec, set().union(*recent))
+    recent.append({c for items in work.values() for _, _, criteria, _ in items for c in criteria})
     with ThreadPoolExecutor(len(MINERS)) as pool:
         for future in [pool.submit(run, m, items) for m, items in work.items()]:
             future.result()
@@ -152,7 +150,8 @@ def test_twenty_rounds_on_a_local_chain(stack: Stack) -> None:
         stack.chain.burn_alpha(keys, 2_000_000_000)
     rounds: list[int] = []
     resubmission: dict[str, Any] = {}
-    recent: set[str] = set()
+    # A losing submission carries over for this many rounds after the one it was submitted in.
+    recent: deque[set[str]] = deque(maxlen=FAST_ROUNDS["carry_over"]["rounds"] + 1)
     for index in range(ROUNDS):
         current = wait_for(
             lambda: (
@@ -177,6 +176,7 @@ def test_twenty_rounds_on_a_local_chain(stack: Stack) -> None:
         f"round {last} to finalize",
     )
     ledger = client.get("/v1/ledger", limit=10_000)
+    (stack.scenario / "ledger.json").write_text(json.dumps(ledger, indent=1))
     round_records = {r["round"]: r["body"] for r in ledger if r["kind"] == "round"}
     assert set(rounds) <= set(round_records), "every submitted round is finalized"
     assert rounds == list(range(rounds[0], rounds[0] + ROUNDS)), "the rounds are consecutive"

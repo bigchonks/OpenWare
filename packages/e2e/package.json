@@ -6,6 +6,7 @@
 	"license": "AGPL-3.0-only",
 	"exports": {
 		".": "./src/index.ts",
+		"./documents": "./src/documents.ts",
 		"./passkeys": "./src/soft-authenticator.ts"
 	},
 	"scripts": {
@@ -13,6 +14,8 @@
 	},
 	"dependencies": {
 		"@axe-core/playwright": "catalog:",
-		"@playwright/test": "catalog:"
+		"@playwright/test": "catalog:",
+		"fflate": "catalog:",
+		"pdf-lib": "catalog:"
 	}
 }

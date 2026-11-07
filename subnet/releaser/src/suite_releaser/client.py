@@ -64,3 +64,8 @@ class ReleaseApi:
             "POST", "/releases", json={"commit": commit, "tools": tools}
         )
         return result
+
+    def promote(self) -> dict[str, Any]:
+        """Copies the current staging release to production."""
+        result: dict[str, Any] = self._call("POST", "/promote")
+        return result

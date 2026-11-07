@@ -1,0 +1,295 @@
+"""`suite-devsim`: owner commands for the development sim."""
+
+import argparse
+import json
+import logging
+import shutil
+import sys
+import time
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+import httpx
+
+from suite_devsim import gitrepo, theme
+from suite_devsim.auth import issue_miner_token, read_owner_token, write_owner_token
+from suite_devsim.settings import DEFAULT_DATA, DEFAULT_SOURCE, Settings, ports
+from suite_devsim.snapshot import snapshot
+from suite_devsim.store import Store
+from suite_harness.local.base import prepare_base
+from suite_harness.local.browser import acceptance_dir, coverage_problems, list_titles
+from suite_shared.devsim import load_devsim
+from suite_shared.scoring import load_scoring
+from suite_shared.spec import load_spec
+
+
+def settings_from(args: argparse.Namespace) -> Settings:
+    values: dict[str, Any] = {"data": Path(args.data), "source": Path(args.source)}
+    for name in (
+        "host",
+        "port",
+        "public_url",
+        "round_minutes",
+        "reconcile_seconds",
+        "jobs",
+        "release_api",
+    ):
+        if getattr(args, name, None) is not None:
+            values[name] = getattr(args, name)
+    if getattr(args, "serve_ports", None):
+        values["serve_ports"] = ports(args.serve_ports)
+    if getattr(args, "release_token_file", None):
+        values["release_token_file"] = Path(args.release_token_file)
+    if getattr(args, "no_publish", False):
+        values["release_api"] = None
+    return Settings(**values)
+
+
+def init(settings: Settings) -> int:
+    if settings.repo.exists():
+        print(f"{settings.repo} already exists; choose another --data folder", file=sys.stderr)
+        return 1
+    settings.data.mkdir(parents=True, exist_ok=True)
+    work = settings.data / "snapshot"
+    refused = snapshot(settings.source, work)
+    commit = gitrepo.create(settings.repo, work, load_scoring(work).limits.patch_kb * 16)
+    shutil.rmtree(work)
+    Store(settings.db)
+    write_owner_token(settings.owner_token_file)
+    for path in refused:
+        print(f"Left out {path}")
+    print(f"Created {settings.repo} with staging and production at {commit[:12]}")
+    print(f"Owner token: {settings.owner_token_file}")
+    return 0
+
+
+def serve(settings: Settings) -> int:
+    import uvicorn  # noqa: PLC0415
+
+    from suite_devsim.api import AppContext, create_app  # noqa: PLC0415
+    from suite_devsim.auth import Auth  # noqa: PLC0415
+    from suite_devsim.worker import Operations, Worker  # noqa: PLC0415
+
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
+    logging.getLogger("httpx").setLevel(logging.WARNING)
+    store = Store(settings.db)
+    ops = Operations(settings, store)
+    context = AppContext(
+        settings, store, Auth(store, settings.owner_token_file), ops, Worker(settings, store, ops)
+    )
+    uvicorn.run(
+        create_app(context),
+        host=settings.host,
+        port=settings.port,
+        log_level="info",
+        proxy_headers=True,
+    )
+    return 0
+
+
+def miner(settings: Settings, args: argparse.Namespace) -> int:
+    store = Store(settings.db)
+    if args.miner_command == "add":
+        try:
+            token = issue_miner_token(store, args.name)
+        except ValueError as error:
+            print(error, file=sys.stderr)
+            return 1
+        print(f"Token for {args.name} (shown once):\n{token}")
+    elif args.miner_command == "revoke":
+        print("Revoked" if store.revoke_miner(args.name) else f"No active miner named {args.name}")
+    else:
+        for row in store.miners():
+            print(
+                f"{row['name']:24} added {row['created_at']}{'  revoked ' + row['revoked_at'] if row['revoked_at'] else ''}"
+            )
+    return 0
+
+
+def owner_token(settings: Settings, rotate: bool) -> int:
+    if rotate or not settings.owner_token_file.is_file():
+        write_owner_token(settings.owner_token_file)
+    print(read_owner_token(settings.owner_token_file))
+    return 0
+
+
+def _client(settings: Settings, server: str | None) -> httpx.Client:
+    token = read_owner_token(settings.owner_token_file)
+    url = server or f"http://{settings.host}:{settings.port}"
+    return httpx.Client(base_url=url, headers={"Authorization": f"Bearer {token}"}, timeout=60)
+
+
+def _call(
+    settings: Settings,
+    server: str | None,
+    method: str,
+    path: str,
+    body: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    try:
+        with _client(settings, server) as client:
+            response = client.request(method, path, json=body)
+    except httpx.HTTPError as error:
+        url = server or f"http://{settings.host}:{settings.port}"
+        raise SystemExit(
+            f"Cannot reach the sim server at {url} ({error}); start it or pass --server"
+        ) from error
+    if response.status_code >= 400:
+        raise SystemExit(f"{method} {path}: {response.status_code} {response.text}")
+    data: dict[str, Any] = response.json()
+    return data
+
+
+def promote(settings: Settings, server: str | None, wait: bool) -> int:
+    promotion = _call(settings, server, "POST", "/api/owner/promote")["id"]
+    print(f"Promotion {promotion} queued")
+    while wait:
+        status = _call(settings, server, "GET", f"/api/owner/promotions/{promotion}")
+        if status["status"] not in ("queued", "running"):
+            print(f"{status['status']}: {status.get('message') or ''}")
+            return 0 if status["status"] == "passed" else 1
+        time.sleep(10)
+    return 0
+
+
+def round_command(settings: Settings, server: str | None, command: str) -> int:
+    if command == "close":
+        print(json.dumps(_call(settings, server, "POST", "/api/owner/rounds/close")))
+        return 0
+    current = Store(settings.db).current_round()
+    print(json.dumps(current, indent=1) if current else "No round yet")
+    return 0
+
+
+def acceptance(settings: Settings, args: argparse.Namespace) -> int:
+    if args.commit is None:
+        root = settings.source
+        spec = load_spec(root, args.project)
+        files = sorted(
+            str(p.relative_to(root))
+            for p in (root / acceptance_dir(root, args.project)).rglob("*.spec.ts")
+        )
+        titles = list_titles(root, files, settings.cache / "acceptance-list")
+        ids = [c.id for f in spec.features for c in f.criteria] + [b.id for b in spec.bugs]
+        problems = coverage_problems(ids, titles)
+        print(
+            "\n".join(problems)
+            or f"{len(titles)} acceptance tests cover the {args.project} spec exactly"
+        )
+        return 1 if problems else 0
+    commit = gitrepo.head(settings.repo, args.commit) if len(args.commit) != 40 else args.commit
+    devsim = load_devsim(settings.source)
+    base = prepare_base(
+        settings.repo, commit, settings.cache, settings.serve_ports, devsim.projects
+    )
+    outcomes = base.results.projects[args.project].acceptance(args.project)
+    for title, outcome in sorted(outcomes.items()):
+        print(f"{outcome:8} {title}")
+    if args.acceptance_command == "check":
+        spec = load_spec(base.repo, args.project)
+        passing_bugs = [b.id for b in spec.bugs if outcomes.get(b.id) == "passed"]
+        for bug in passing_bugs:
+            print(f"{bug} passes on {commit[:9]}, so its test does not reproduce the bug")
+        return 1 if passing_bugs else 0
+    return 0
+
+
+def parser() -> argparse.ArgumentParser:
+    root = argparse.ArgumentParser(prog="suite-devsim", description=__doc__)
+    root.add_argument("--data", default=str(DEFAULT_DATA), help="data folder (SUITE_DEVSIM_DATA)")
+    root.add_argument("--source", default=str(DEFAULT_SOURCE), help="the owner's working tree")
+    root.add_argument("--server", help="a running server's URL, for commands that queue work")
+    commands = root.add_subparsers(dest="command", required=True)
+    commands.add_parser("init", help="create the repository, database and owner token")
+    serve_args = commands.add_parser(
+        "serve", help="run the API, git, pages, round clock and worker"
+    )
+    serve_args.add_argument("--host")
+    serve_args.add_argument("--port", type=int)
+    serve_args.add_argument("--public-url")
+    serve_args.add_argument(
+        "--serve-ports", help="shell and tools ports for browser runs, such as 8181,8182"
+    )
+    serve_args.add_argument("--release-api")
+    serve_args.add_argument("--release-token-file")
+    serve_args.add_argument(
+        "--no-publish", action="store_true", help="do not publish to a release service"
+    )
+    serve_args.add_argument("--round-minutes", type=float)
+    serve_args.add_argument("--reconcile-seconds", type=float)
+    serve_args.add_argument("--jobs", type=int)
+    miners = commands.add_parser("miner", help="miner tokens").add_subparsers(
+        dest="miner_command", required=True
+    )
+    miners.add_parser("add").add_argument("name")
+    miners.add_parser("revoke").add_argument("name")
+    miners.add_parser("list")
+    commands.add_parser("owner-token", help="print or replace the owner token").add_argument(
+        "--rotate", action="store_true"
+    )
+    rounds = commands.add_parser("round").add_subparsers(dest="round_command", required=True)
+    rounds.add_parser("status")
+    rounds.add_parser("close")
+    commands.add_parser(
+        "update", help="put owner file changes onto staging at the next round boundary"
+    ).add_argument(
+        "--retire",
+        nargs="+",
+        default=[],
+        metavar="PATH",
+        help="browser tests under tools/<tool>/tests/e2e/ to delete with the update",
+    )
+    commands.add_parser("promote", help="the bigger test, then production").add_argument(
+        "--no-wait", action="store_true"
+    )
+    commands.add_parser("publish", help="restore the sim's builds on the platform now")
+    tests = commands.add_parser("acceptance").add_subparsers(
+        dest="acceptance_command", required=True
+    )
+    for name in ("check", "run"):
+        item = tests.add_parser(name)
+        item.add_argument("--project", required=True)
+        item.add_argument("--commit", required=name == "run")
+    commands.add_parser("theme", help="regenerate theme.json from the tool SDK")
+    return root
+
+
+def _queue(settings: Settings, args: argparse.Namespace, path: str) -> int:
+    print(_call(settings, args.server, "POST", path)["status"])
+    return 0
+
+
+def _update(settings: Settings, args: argparse.Namespace) -> int:
+    found = _call(settings, args.server, "POST", "/api/owner/update", {"retire": args.retire})
+    retired = f"; tests to retire: {', '.join(found['retire'])}" if found["retire"] else ""
+    print(f"{found['status']}{retired}")
+    return 0
+
+
+def _theme(settings: Settings) -> int:
+    print(f"Wrote {theme.write(settings.source)}")
+    return 0
+
+
+COMMANDS: dict[str, Callable[[Settings, argparse.Namespace], int]] = {
+    "init": lambda settings, _: init(settings),
+    "serve": lambda settings, _: serve(settings),
+    "miner": miner,
+    "owner-token": lambda settings, args: owner_token(settings, args.rotate),
+    "round": lambda settings, args: round_command(settings, args.server, args.round_command),
+    "update": _update,
+    "promote": lambda settings, args: promote(settings, args.server, not args.no_wait),
+    "publish": lambda settings, args: _queue(settings, args, "/api/owner/republish"),
+    "acceptance": acceptance,
+    "theme": lambda settings, _: _theme(settings),
+}
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = parser().parse_args(argv)
+    return COMMANDS[args.command](settings_from(args), args)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

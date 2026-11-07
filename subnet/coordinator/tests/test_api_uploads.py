@@ -42,7 +42,12 @@ def upload(
 
 
 def test_signed_upload_is_paid_from_burned_credit(loop: Loop) -> None:
-    bundle = loop.bundle("Alice", "pdf-toolkit", "split", ["pdf.split.ranges"])
+    bundle = loop.bundle(
+        "Alice",
+        "pdf-toolkit",
+        "split",
+        ["pdf.split.ranges", "pdf.split.every-page", "pdf.split.invalid-range"],
+    )
     status, body = upload(loop, "//Alice", bundle)
     assert status == 200, body
     assert body["price_rao"] == 10_000_000
@@ -53,7 +58,12 @@ def test_signed_upload_is_paid_from_burned_credit(loop: Loop) -> None:
 
 
 def test_uploads_are_refused_without_registration_credit_or_valid_blob(loop: Loop) -> None:
-    bundle = loop.bundle("Alice", "pdf-toolkit", "split", ["pdf.split.ranges"])
+    bundle = loop.bundle(
+        "Alice",
+        "pdf-toolkit",
+        "split",
+        ["pdf.split.ranges", "pdf.split.every-page", "pdf.split.invalid-range"],
+    )
     assert upload(loop, "//Stranger", bundle)[0] == 403
     assert upload(loop, "//Alice", bundle, blob=b"not a sealed bundle")[0] == 413
     with loop.coordinator.sessions.begin() as session:

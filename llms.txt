@@ -12,7 +12,7 @@
 ## Tasks
 
 - `product/spec/<project>.yaml`: ranked features, each with Given, When, Then criteria, and bugs, each naming its feature and severity. Read it at main.
-- `uv run miner spec` (from `subnet/`) lists the criteria and bugs still open. A met criterion or a fixed bug is worth nothing.
+- `uv run miner spec` (from `subnet/`) lists the criteria and bugs still open. A feature counts only when all its criteria are met; a completed feature or a fixed bug is worth nothing to later submissions.
 - `product/fixtures/<project>/`: the input files criteria name.
 
 ## Code shape (hard gates)
@@ -36,6 +36,10 @@
 - `uv run miner check --manifest manifest.yaml`: the whole harness on the working tree, as validators run it. Fix every failing gate before submitting.
 - `uv run miner submit --manifest manifest.yaml`: seal, upload and commit. One submission per hotkey per project per round.
 - `uv run miner status`: submissions, scores and weight share.
+
+## In the development sim
+
+The development sim has no manifests, claims, sealing or browser agent. Owner-written acceptance tests in `tests/acceptance/<project>/`, one per criterion or bug and titled with its id, decide which criteria a change meets, and a feature counts only when all its criteria pass; read them, but never change them. Existing files in `tools/<project>/tests/e2e/` must keep passing and cannot change, except in a feature directory where the same change makes one of that feature's acceptance tests newly pass; otherwise add new test files. `uv run --directory subnet --package suite-agent-miner agent-miner check` runs the sim validator's check on the working tree: gates, newly passing acceptance tests and the score; `--files <paths>` quickly runs only those browser test files. Only `tools/<project>/` is submitted. Guide: [docs/guides/devsim-miner.md](docs/guides/devsim-miner.md).
 
 ## Docs
 

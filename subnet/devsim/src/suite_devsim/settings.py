@@ -1,0 +1,62 @@
+import os
+from dataclasses import dataclass
+from pathlib import Path
+
+DEFAULT_DATA = Path(os.environ.get("SUITE_DEVSIM_DATA", "/root/.suite-dev/sim"))
+DEFAULT_SOURCE = Path("/root/saas-subnet")
+
+
+@dataclass(frozen=True, slots=True)
+class Settings:
+    data: Path = DEFAULT_DATA
+    source: Path = DEFAULT_SOURCE
+    host: str = "127.0.0.1"
+    port: int = 8180
+    public_url: str | None = None
+    serve_ports: tuple[int, int] = (8181, 8182)
+    release_api: str | None = "http://127.0.0.1:8176"
+    release_token_file: Path = Path("/root/.suite-dev/admin-token")
+    round_minutes: float | None = None
+    reconcile_seconds: float = 60
+    jobs: int = 3
+
+    @property
+    def repo(self) -> Path:
+        return self.data / "repo.git"
+
+    @property
+    def db(self) -> Path:
+        return self.data / "devsim.db"
+
+    @property
+    def cache(self) -> Path:
+        return self.data / "cache"
+
+    @property
+    def reports(self) -> Path:
+        return self.data / "reports"
+
+    @property
+    def promotions(self) -> Path:
+        return self.data / "promotions"
+
+    @property
+    def owner_token_file(self) -> Path:
+        return self.data / "owner-token"
+
+    @property
+    def base_url(self) -> str:
+        return (self.public_url or f"http://{self.host}:{self.port}").rstrip("/")
+
+    @property
+    def git_url(self) -> str:
+        return f"{self.base_url}/git/repo.git"
+
+    @property
+    def secure_cookies(self) -> bool:
+        return (self.public_url or "").startswith("https://")
+
+
+def ports(text: str) -> tuple[int, int]:
+    first, second = (int(part) for part in text.split(","))
+    return first, second

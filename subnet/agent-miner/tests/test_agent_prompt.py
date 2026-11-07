@@ -1,0 +1,84 @@
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+
+from suite_agent_miner.prompt import PromptFacts, fix_prompt, task_prompt
+from suite_shared.devsim import DevsimSettings
+from suite_shared.repo import find_root
+from suite_shared.scoring import load_scoring
+from suite_shared.spec import parse_spec
+
+SCORING = load_scoring(find_root(Path(__file__)))
+DEVSIM = DevsimSettings(("pdf-toolkit",), 60, {"complexity": 1}, 5, 8)
+
+SPEC = parse_spec({
+    "project": "pdf-toolkit",
+    "features": [
+        {"id": "pdf.split", "rank": 2, "directory": "split", "summary": "Split", "criteria": [
+            {"id": "pdf.split.ranges", "given": "a PDF", "when": "the user splits", "then": "pages download"},
+        ]},
+        {"id": "pdf.merge", "rank": 1, "directory": "merge", "summary": "Merge",
+         "controls": [{"role": "button", "name": "Merge", "note": "downloads merged.pdf"}],
+         "criteria": [
+            {"id": "pdf.merge.output", "given": "g1", "when": "w1", "then": "t1"},
+            {"id": "pdf.merge.remove", "given": "g2", "when": "w2", "then": "t2"},
+        ]},
+    ],
+    "bugs": [
+        {"id": "pdf.merge.bug-empty", "feature": "pdf.merge", "severity": "high", "summary": "Empty merge",
+         "given": "g", "when": "w", "then": "t"},
+    ],
+})  # fmt: skip
+NOW = datetime(2026, 11, 6, 12, 0, tzinfo=UTC)
+
+
+def facts(met: frozenset[str]) -> PromptFacts:
+    return PromptFacts(
+        project="pdf-toolkit", tool_dir="tools/pdf-toolkit", spec=SPEC, met=met,
+        acceptance_dir="tests/acceptance/pdf-toolkit", round=3, base_commit="abc123",
+        deadline=NOW + timedelta(minutes=45), check="call the run_checks tool",
+        scoring=SCORING, devsim=DEVSIM, files="call the run_tests tool", check_minutes=4,
+    )  # fmt: skip
+
+
+def test_task_prompt_lists_open_work_by_rank_with_rules_and_facts() -> None:
+    text = task_prompt(facts(frozenset({"pdf.split.ranges"})), NOW)
+    assert text.index("Rank 1: pdf.merge") < text.index("Rank 2: pdf.split")
+    assert "Rank 2: pdf.split (Split): complete" in text
+    assert "Rank 1: pdf.merge (Merge): OPEN, worth 100.00 once every criterion below is met" in text
+    assert "- [open] pdf.merge.output: given g1, when w1, then t1" in text
+    assert '- button "Merge" (downloads merged.pdf)' in text
+    assert "`tests/acceptance/pdf-toolkit/merge.spec.ts`" in text
+    assert "Code in `tools/pdf-toolkit/src/features/merge/`" in text
+    assert "[OPEN, worth 15.00] pdf.merge.bug-empty (high, pdf.merge): Empty merge" in text
+    assert "call the run_checks tool" in text and "docs/styling.md" in text
+    flat = " ".join(text.split())
+    assert "call the run_tests tool" in flat and "allow it at least 30 minutes" in flat
+    assert "Do not change or delete" in flat and "1500 changed lines and a 512 KB" in flat
+    assert "counts for nothing, so finish each feature you start" in flat
+    assert "for every feature you complete or bug you fix" in flat
+    assert text.rstrip().endswith("Stop work by 2026-11-06 12:45 UTC, 45 minutes from now.")
+
+
+def test_met_items_are_marked() -> None:
+    text = task_prompt(facts(frozenset({"pdf.merge.output", "pdf.merge.bug-empty"})), NOW)
+    assert "- [met] pdf.merge.output" in text and "- [open] pdf.merge.remove" in text
+    assert "Open bugs" not in text
+
+
+def report(status: str, value: float) -> dict[str, object]:
+    return {
+        "status": status, "project": "pdf-toolkit", "base_commit": "abc123456789",
+        "gates": [{"name": "lint", "status": "failed" if status == "failed" else "passed",
+                   "seconds": 2.0, "message": "lint failed:\nformat"}],
+        "error": {"code": "MINER_LINT", "message": "lint failed:\nformat"} if status == "failed" else None,
+        "tests": [], "score": {"raw_value": value, "components": {}, "quality": 1.0, "value": value,
+                               "score": 0.5, "changed_lines": 10} if status == "passed" else None,
+    }  # fmt: skip
+
+
+def test_fix_prompt_carries_the_check_summary_and_undone_paths() -> None:
+    text = fix_prompt(report("failed", 0.0), ["pnpm-lock.yaml"], 12)
+    assert "Error MINER_LINT" in text and "lint: failed" in text
+    assert "undone" in text and "pnpm-lock.yaml" in text and "About 12 minutes" in text
+    assert "worth nothing" in fix_prompt(report("passed", 0.0), [], 5)
+    assert "no changes under the tool directory" in fix_prompt(None, [], 5)

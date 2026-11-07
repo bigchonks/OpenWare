@@ -7,9 +7,9 @@ from typing import Any
 
 from suite_coordinator.intake import bundle_of
 from suite_coordinator.models import Submission
-from suite_coordinator.repo import MergeRefusedError, push_merge
 from suite_coordinator.service import Coordinator
 from suite_harness.git import GitError, run_git
+from suite_harness.merge import MergeRefusedError, push_merge
 from suite_harness.pipeline import Submission as HarnessSubmission
 from suite_harness.pipeline import evaluate
 from suite_shared.context import EvaluationContext

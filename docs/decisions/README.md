@@ -45,3 +45,5 @@ Each record states the context, the decision and its consequences. The table in 
 | [D39](0039-tool-styling-guidelines.md) | Tool styling guidelines enforced by checks |
 | [D40](0040-landing-catalog-and-app-tiles.md) | Landing page, app catalog and generated app tiles |
 | [D41](0041-accounts-in-the-harness.md) | Accounts in the harness, on PostgreSQL in the sandbox image |
+| [D42](0042-development-sim.md) | A deterministic development sim beside the subnet |
+| [D43](0043-features-count-when-complete.md) | A feature counts only when all its criteria are met |

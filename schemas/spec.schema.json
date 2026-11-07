@@ -30,6 +30,39 @@
 		}
 	},
 	"$defs": {
+		"control": {
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["role", "name"],
+			"properties": {
+				"role": {
+					"enum": [
+						"region",
+						"button",
+						"link",
+						"checkbox",
+						"radio",
+						"textbox",
+						"spinbutton",
+						"combobox",
+						"list",
+						"listitem",
+						"status",
+						"alert",
+						"dialog"
+					]
+				},
+				"name": {
+					"description": "The accessible name. <file> and <n> stand for values.",
+					"type": "string",
+					"maxLength": 120
+				},
+				"note": {
+					"type": "string",
+					"maxLength": 300
+				}
+			}
+		},
 		"slug": {
 			"type": "string",
 			"pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$",
@@ -71,6 +104,13 @@
 					"description": "Coldkey of the accepted proposal's author.",
 					"type": "string",
 					"minLength": 1
+				},
+				"controls": {
+					"description": "The controls the acceptance tests drive, located by role and accessible name inside the feature's region.",
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/control"
+					}
 				},
 				"criteria": {
 					"type": "array",

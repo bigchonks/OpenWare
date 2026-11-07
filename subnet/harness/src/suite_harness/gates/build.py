@@ -1,4 +1,5 @@
 import json
+import shlex
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path
@@ -10,18 +11,40 @@ from suite_harness.sandbox.trees import Tree
 from suite_shared.errors import ErrorCode, HarnessError
 from suite_shared.scoring import Limits as ScoringLimits
 
-SUITE = "node packages/structure/src/cli.ts"
+SUITE = ("node", "packages/structure/src/cli.ts")
 ARTIFACT_LIMIT = 256 * 1024 * 1024
 # Dependencies are mounted read-only, so Vitest keeps its module cache in /tmp.
 VITEST_FLAGS = "--fsModuleCachePath=/tmp/vitest-cache"
 
+Command = tuple[str, ...]
+
 
 @dataclass(frozen=True, slots=True)
 class Step:
+    """Commands that run in order until one fails. `stdout` receives the last command's output."""
+
     name: str
-    script: str
+    commands: tuple[Command, ...]
     code: ErrorCode
     timeout: str
+    stdout: str | None = None
+
+    @property
+    def script(self) -> str:
+        script = " && ".join(shlex.join(command) for command in self.commands)
+        return f"{script} > {shlex.quote(self.stdout)}" if self.stdout else script
+
+
+@dataclass(frozen=True, slots=True)
+class StepPaths:
+    """Where steps write: the changed-path list, the metrics JSON and Vitest's module cache."""
+
+    changed: str
+    metrics: str
+    vitest_cache: str
+
+
+DOCKER_PATHS = StepPaths(".harness/changed.txt", ".harness/metrics.json", "/tmp/vitest-cache")
 
 
 def sandbox_limits(limits: ScoringLimits) -> Limits:
@@ -48,39 +71,57 @@ def step_failure(step: Step, result: StepResult) -> HarnessError:
     return HarnessError(code, f"{step.name} failed:\n{result.output[-8000:]}", step.name)
 
 
-def candidate_steps(tool: str, crates: list[str], crates_changed: bool) -> list[Step]:
-    packages = " ".join(f"-p {crate}" for crate in crates)
+def candidate_steps(
+    tool: str,
+    crates: list[str],
+    crates_changed: bool,
+    paths: StepPaths,
+    *,
+    security: bool = True,
+    shell: bool = True,
+) -> list[Step]:
+    packages = tuple(arg for crate in crates for arg in ("-p", crate))
     rust = bool(crates) and crates_changed
+    pnpm = ("pnpm", "--filter", f"@tools/{tool}")
     steps = [
-        Step("lint", f"node_modules/.bin/biome check --vcs-enabled=false tools/{tool}", ErrorCode.MINER_LINT, "checks"),
-        Step("structure", f"{SUITE} check --changed .harness/changed.txt tools/{tool}", ErrorCode.MINER_STRUCTURE, "checks"),
-        Step("imports", f"{SUITE} check:deps && {SUITE} check:policy", ErrorCode.MINER_IMPORTS, "checks"),
-        Step("unused-code", f"{SUITE} check:knip", ErrorCode.MINER_UNUSED_CODE, "checks"),
-        Step("security", f"{SUITE} check:security", ErrorCode.MINER_SECURITY, "checks"),
-        Step("metrics", f"{SUITE} metrics --json {tool} > .harness/metrics.json", ErrorCode.MINER_STRUCTURE, "checks"),
+        Step("lint", (("pnpm", "exec", "biome", "check", "--vcs-enabled=false", f"tools/{tool}"),), ErrorCode.MINER_LINT, "checks"),
+        Step("structure", ((*SUITE, "check", "--changed", paths.changed, f"tools/{tool}"),), ErrorCode.MINER_STRUCTURE, "checks"),
+        Step("imports", ((*SUITE, "check:deps"), (*SUITE, "check:policy")), ErrorCode.MINER_IMPORTS, "checks"),
+        Step("unused-code", ((*SUITE, "check:knip"),), ErrorCode.MINER_UNUSED_CODE, "checks"),
     ]  # fmt: skip
-    if rust:
+    if security:
         steps.append(
-            Step("wasm", f"pnpm --filter @tools/{tool} build:wasm", ErrorCode.MINER_BUILD, "build")
+            Step("security", ((*SUITE, "check:security"),), ErrorCode.MINER_SECURITY, "checks")
         )
     steps.append(
-        Step(
-            "typecheck",
-            f"pnpm --filter @tools/{tool} typecheck",
-            ErrorCode.MINER_TYPECHECK,
-            "checks",
-        )
-    )
+        Step("metrics", ((*SUITE, "metrics", "--json", tool),), ErrorCode.MINER_STRUCTURE, "checks", paths.metrics)
+    )  # fmt: skip
     if rust:
-        rust_lint = f"cargo clippy --offline {packages} --all-targets -- -D warnings && cargo fmt --check {packages}"
-        steps.append(Step("rust-lint", rust_lint, ErrorCode.MINER_RUST_LINT, "checks"))
-    unit = f"pnpm --filter @tools/{tool} test {VITEST_FLAGS}" + (
-        f" && cargo test --offline {packages}" if rust else ""
-    )
+        steps.append(Step("wasm", ((*pnpm, "build:wasm"),), ErrorCode.MINER_BUILD, "build"))
+    steps.append(Step("typecheck", ((*pnpm, "typecheck"),), ErrorCode.MINER_TYPECHECK, "checks"))
+    if rust:
+        clippy = (
+            "cargo",
+            "clippy",
+            "--offline",
+            *packages,
+            "--all-targets",
+            "--",
+            "-D",
+            "warnings",
+        )
+        rustfmt = ("cargo", "fmt", "--check", *packages)
+        steps.append(Step("rust-lint", (clippy, rustfmt), ErrorCode.MINER_RUST_LINT, "checks"))
+    unit: tuple[Command, ...] = ((*pnpm, "test", f"--fsModuleCachePath={paths.vitest_cache}"),)
+    if rust:
+        unit += (("cargo", "test", "--offline", *packages),)
+    build: tuple[Command, ...] = ((*pnpm, "build"),)
+    if shell:
+        build += (("pnpm", "--filter", "@suite/shell", "build"),)
     steps += [
         Step("unit-tests", unit, ErrorCode.MINER_UNIT_TESTS, "unit_tests"),
-        Step("build", f"pnpm --filter @tools/{tool} build && pnpm --filter @suite/shell build", ErrorCode.MINER_BUILD, "build"),
-    ]  # fmt: skip
+        Step("build", build, ErrorCode.MINER_BUILD, "build"),
+    ]
     return steps
 
 

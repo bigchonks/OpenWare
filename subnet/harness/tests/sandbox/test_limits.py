@@ -12,7 +12,7 @@ from suite_shared.repo import find_root
 
 pytestmark = pytest.mark.docker
 ROOT = find_root(Path(__file__))
-STEP = Step("unit-tests", "", ErrorCode.MINER_UNIT_TESTS, "unit_tests")
+STEP = Step("unit-tests", (), ErrorCode.MINER_UNIT_TESTS, "unit_tests")
 
 
 @pytest.fixture(scope="module")

@@ -1,8 +1,13 @@
 import json
+import re
 from collections import defaultdict
 from typing import Any
 
 PASSING = {"expected", "skipped"}
+ANSI = re.compile(r"\x1b\[[0-9;]*m")
+
+TestKey = tuple[str, str, str]
+"""(spec file relative to the repository, test title, browser project)."""
 
 
 def _specs(suite: dict[str, Any]) -> list[dict[str, Any]]:
@@ -30,6 +35,28 @@ def file_outcomes(report_text: str | None, files: list[str]) -> dict[str, str]:
         results = [s for name, found in statuses.items() if file.endswith(name) for s in found]
         if "expected" in results and all(s in PASSING for s in results):
             outcomes[file] = "passed"
+    return outcomes
+
+
+def test_outcomes(report_text: str | None) -> dict[TestKey, str]:
+    """passed, failed or skipped per test, keyed by (file, title, project). The harness config's
+    test directory is the repository root, so files are repository paths."""
+    if not report_text:
+        return {}
+    try:
+        report = json.loads(report_text)
+    except ValueError:
+        return {}
+    outcomes: dict[TestKey, str] = {}
+    for suite in report.get("suites", []):
+        for spec in _specs(suite):
+            file = str(spec.get("file", ""))
+            for test in spec.get("tests", []):
+                status = test.get("status", "unexpected")
+                outcome = {"expected": "passed", "skipped": "skipped"}.get(status, "failed")
+                outcomes[(file, str(spec.get("title", "")), str(test.get("projectName", "")))] = (
+                    outcome
+                )
     return outcomes
 
 
@@ -64,3 +91,25 @@ def failure_messages(report_text: str | None, limit: int = 4000) -> str:
                 message = (errors[0].get("message", "") if errors else "failed").strip()
                 lines.append(f"{spec.get('file')} > {spec.get('title')}:\n{message[:1500]}")
     return "\n\n".join(lines)[:limit]
+
+
+def test_errors(report_text: str | None) -> dict[TestKey, str]:
+    """The first error message of each test that did not pass, keyed like `test_outcomes`."""
+    if not report_text:
+        return {}
+    found: dict[TestKey, str] = {}
+    for suite in json.loads(report_text).get("suites", []):
+        for spec in _specs(suite):
+            for test in spec.get("tests", []):
+                if test.get("status") in PASSING:
+                    continue
+                errors = [e for r in test.get("results", []) for e in r.get("errors", [])]
+                message = (errors[0].get("message", "") if errors else "did not pass").strip()
+                message = ANSI.sub("", message)
+                key = (
+                    str(spec.get("file", "")),
+                    str(spec.get("title", "")),
+                    str(test.get("projectName", "")),
+                )
+                found[key] = message[:1500]
+    return found

@@ -52,10 +52,10 @@ def keys(name: str, count: int = 1) -> list[Key]:
 
 @dataclass
 class Honest:
-    """Implements `criteria` open criteria per round among the top `reach`, at `quality`."""
+    """Implements `features` open features per round among the top `reach`, at `quality`."""
 
     name: str
-    criteria: int
+    features: int
     quality: float
     rng: random.Random
     reach: int = 12
@@ -66,7 +66,7 @@ class Honest:
 
     def work(self, market: Market) -> Work:
         project = market.project()
-        claimed = market.pick(project, self.criteria, self.reach)
+        claimed = market.pick(project, self.features, self.reach)
         return Work(project, claimed, frozenset(claimed), self.quality, fresh_prints(self.rng))
 
     def submit(
@@ -142,7 +142,7 @@ class Stale(Honest):
 
 @dataclass
 class Spammer:
-    """Many hotkeys, each submitting work that claims a criterion but implements nothing."""
+    """Many hotkeys, each submitting work that claims a feature but implements nothing."""
 
     name: str
     rng: random.Random
@@ -165,7 +165,7 @@ class Spammer:
 
 @dataclass
 class Inflater(Honest):
-    """Claims `claims` criteria but implements only `criteria` of them."""
+    """Claims `claims` features but implements only `features` of them."""
 
     claims: int = 6
 
@@ -175,7 +175,7 @@ class Inflater(Honest):
         return Work(
             project,
             claimed,
-            frozenset(claimed[: self.criteria]),
+            frozenset(claimed[: self.features]),
             self.quality,
             fresh_prints(self.rng),
         )

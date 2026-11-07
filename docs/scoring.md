@@ -2,7 +2,7 @@
 
 ## Summary
 
-Every valid submission gets a score between 0 and 1. The score grows with the value of what the submission verifiably adds: spec criteria met, bugs fixed, speedups and maintenance. It shrinks when the work is low quality or copies recent high-scoring work. A submission that fails any gate scores 0.
+Every valid submission gets a score between 0 and 1. The score grows with the value of what the submission verifiably adds: spec features completed, bugs fixed, speedups and maintenance. It shrinks when the work is low quality or copies recent high-scoring work. A submission that fails any gate scores 0.
 
 Each validator scores every submission with the same harness. The coordinator takes the stake-weighted median of their reports. The highest score in each project is that round's winner, and the winner merges if it still passes every gate on current main.
 
@@ -20,7 +20,7 @@ value = similarity_multiplier x quality x sum of verified claim values
 
 | Claim | Value when verified | Verified when |
 |---|---|---|
-| Spec criterion | `feature_weight / number_of_criteria`, where `feature_weight = feature_base / sqrt(rank)` | The linked tests fail on the base and pass on the candidate, the browser agent confirms it in a majority of runs, and the criterion is still open |
+| Spec feature | `feature_weight = feature_base / sqrt(rank)` (or the spec's `weight`) | Every criterion of the feature is either already met or verified in the claim: the linked tests fail on the base and pass on the candidate, and the browser agent confirms the criterion in a majority of runs. Meeting only some of a feature's criteria is worth nothing ([D43](decisions/0043-features-count-when-complete.md)) |
 | Bug | `bug_severity[severity]` | The bug is listed in the spec with that severity and not yet fixed, and the regression test fails on the base and passes on the candidate |
 | Performance | `perf_rate x log2(speedup) x usage_weight` | The speedup is at least `min_speedup` and significant (Mann-Whitney, `max_p_value`) |
 | Maintenance | `maintenance_per_line x duplicated lines removed + maintenance_per_baseline_fix x baseline entries cleared`, at most `maintenance_cap` | The metrics show it and the full suite passes |

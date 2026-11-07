@@ -70,7 +70,7 @@ def merge_one_change(stack: Stack) -> str:
     stack.chain.burn_alpha(dev_keys("//M1"), 2_000_000_000)
     wait_for(lambda: settled_round(client, 0), 3600, "a settled round", every=5)
     base = client.get("/v1/info")["main_commit"]
-    submit_step(stack, {"//M1": ["merge-core"]}, base, open_criteria(client))
+    submit_step(stack, {"//M1": ["rotate"]}, base, open_criteria(client))
     return str(
         wait_for(
             lambda: (main := client.get("/v1/info")["main_commit"]) != base and main,

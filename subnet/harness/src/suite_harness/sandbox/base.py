@@ -1,9 +1,9 @@
-import fcntl
 import json
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from suite_harness.locking import exclusive
 from suite_harness.sandbox.docker import Container, Limits, Mount, give_to_sandbox
 from suite_harness.workspace import clone
 from suite_shared.errors import ErrorCode, HarnessError
@@ -45,9 +45,7 @@ def ensure_clone(source: Path, commit: str, cache: Path) -> BaseWorkspace:
     marker = workspace.directory / "cloned"
     if marker.is_file():
         return workspace
-    workspace.directory.mkdir(parents=True, exist_ok=True)
-    with (workspace.directory / "clone.lock").open("w") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
+    with exclusive(workspace.directory / "clone.lock"):
         if not marker.is_file():
             clone(source, workspace.repo, commit)
             marker.write_text(commit)
@@ -58,8 +56,7 @@ def ensure_built(workspace: BaseWorkspace, image: str, limits: Limits) -> BaseWo
     marker = workspace.directory / "ready.json"
     if marker.is_file() and json.loads(marker.read_text()).get("image") == image:
         return workspace
-    with (workspace.directory / "build.lock").open("w") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
+    with exclusive(workspace.directory / "build.lock"):
         if marker.is_file() and json.loads(marker.read_text()).get("image") == image:
             return workspace
         return _build(workspace, image, limits, marker)

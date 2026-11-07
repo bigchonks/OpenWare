@@ -30,6 +30,10 @@ def statuses(loop: Loop) -> dict[str, tuple[str, float, int]]:
         }
 
 
+# Each example feature has three criteria; a feature counts only when all of them are met.
+STEPS = ("one", "two", "three")
+
+
 def ledger(loop: Loop) -> list[Record]:
     return [Record.from_json(r) for r in loop.http.get("/v1/ledger").json()]
 
@@ -42,16 +46,23 @@ def test_rounds_merge_winners_carry_over_and_set_matching_weights(loop: Loop) ->
         "Alice",
         [
             loop.bundle(
-                "Alice", "pdf-toolkit", "split", ["pdf.split.ranges", "pdf.split.every-page"]
+                "Alice",
+                "pdf-toolkit",
+                "split",
+                ["pdf.split.ranges", "pdf.split.every-page", "pdf.split.invalid-range"],
             )
         ],
     )
-    loop.submit("Bob", [loop.bundle("Bob", "example", "convert", ["example.convert.one"])])
+    loop.submit(
+        "Bob", [loop.bundle("Bob", "example", "export", [f"example.export.{s}" for s in STEPS])]
+    )
     loop.submit("Carol", [
-        loop.bundle("Carol", "pdf-toolkit", "rotate", ["pdf.rotate.all"]),
-        loop.bundle("Carol", "example", "export", ["example.export.one", "example.export.two"]),
+        loop.bundle("Carol", "pdf-toolkit", "rotate", ["pdf.rotate.all", "pdf.rotate.one"]),
+        loop.bundle("Carol", "example", "convert", [f"example.convert.{s}" for s in STEPS]),
     ])  # fmt: skip
-    clash = loop.bundle("Dave", "pdf-toolkit", "rotate", ["pdf.rotate.one"], name="turn")
+    clash = loop.bundle(
+        "Dave", "pdf-toolkit", "rotate", ["pdf.rotate.all", "pdf.rotate.one"], name="turn"
+    )
     loop.submit("Dave", [clash])
     first = loop.close_round()
 
@@ -79,7 +90,12 @@ def test_rounds_merge_winners_carry_over_and_set_matching_weights(loop: Loop) ->
         "Alice",
         [
             loop.bundle(
-                "Alice", "pdf-toolkit", "rotate", ["pdf.rotate.one"], seed="dave-like", name="turn"
+                "Alice",
+                "pdf-toolkit",
+                "rotate",
+                ["pdf.rotate.all", "pdf.rotate.one"],
+                seed="dave-like",
+                name="turn",
             )
         ],
     )
@@ -97,7 +113,12 @@ def test_rounds_merge_winners_carry_over_and_set_matching_weights(loop: Loop) ->
 
 
 def test_invalid_commitments_are_recorded_not_evaluated(loop: Loop) -> None:
-    bundle = loop.bundle("Alice", "pdf-toolkit", "split", ["pdf.split.ranges"])
+    bundle = loop.bundle(
+        "Alice",
+        "pdf-toolkit",
+        "split",
+        ["pdf.split.ranges", "pdf.split.every-page", "pdf.split.invalid-range"],
+    )
     loop.submit("Alice", [bundle])
     hotkey, fields = loop.pending[0]
     tampered = bytearray(fields[0])
@@ -111,7 +132,17 @@ def test_invalid_commitments_are_recorded_not_evaluated(loop: Loop) -> None:
 
 def test_emergency_controls(loop: Loop) -> None:
     headers = {"authorization": "Bearer secret"}
-    loop.submit("Alice", [loop.bundle("Alice", "pdf-toolkit", "split", ["pdf.split.ranges"])])
+    loop.submit(
+        "Alice",
+        [
+            loop.bundle(
+                "Alice",
+                "pdf-toolkit",
+                "split",
+                ["pdf.split.ranges", "pdf.split.every-page", "pdf.split.invalid-range"],
+            )
+        ],
+    )
     loop.close_round()
     merged = next(r for r in ledger(loop) if r.kind == "merge")
     before = loop.main()
@@ -156,13 +187,26 @@ def test_emergency_controls(loop: Loop) -> None:
 
 
 def test_permit_holders_that_never_report_do_not_stall_rounds(loop: Loop) -> None:
-    loop.submit("Alice", [loop.bundle("Alice", "pdf-toolkit", "split", ["pdf.split.ranges"])])
+    loop.submit(
+        "Alice",
+        [
+            loop.bundle(
+                "Alice",
+                "pdf-toolkit",
+                "split",
+                ["pdf.split.ranges", "pdf.split.every-page", "pdf.split.invalid-range"],
+            )
+        ],
+    )
     loop.close_round()
     grown = loop.miner_keys["Bob"].hotkey_ss58
     loop.chain.neurons_list = [
         replace(n, stake=5000.0) if n.hotkey == grown else n for n in loop.chain.neurons_list
     ]
-    loop.submit("Alice", [loop.bundle("Alice", "pdf-toolkit", "rotate", ["pdf.rotate.all"])])
+    loop.submit(
+        "Alice",
+        [loop.bundle("Alice", "pdf-toolkit", "rotate", ["pdf.rotate.all", "pdf.rotate.one"])],
+    )
     number = loop.close_round()
     round_record = next(r for r in ledger(loop) if r.kind == "round" and r.round == number)
     assert grown in {v["hotkey"] for v in round_record.body["validators"]}

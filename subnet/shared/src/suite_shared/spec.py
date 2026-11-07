@@ -1,4 +1,5 @@
 import math
+from collections.abc import Collection
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -16,6 +17,15 @@ class Criterion:
 
 
 @dataclass(frozen=True, slots=True)
+class Control:
+    """A control the acceptance tests drive: an ARIA role and an accessible name."""
+
+    role: str
+    name: str
+    note: str = ""
+
+
+@dataclass(frozen=True, slots=True)
 class Feature:
     id: str
     rank: int
@@ -23,12 +33,17 @@ class Feature:
     summary: str
     criteria: tuple[Criterion, ...]
     weight: float | None = None
+    controls: tuple[Control, ...] = ()
 
-    def value_weight(self, feature_base: float) -> float:
+    def value(self, feature_base: float) -> float:
+        """What completing the feature is worth. Its criteria only say when it is complete, so
+        meeting some of them is worth nothing."""
         return self.weight if self.weight is not None else feature_base / math.sqrt(self.rank)
 
-    def criterion_value(self, feature_base: float) -> float:
-        return self.value_weight(feature_base) / len(self.criteria)
+    def completed(self, met: Collection[str], before: Collection[str]) -> bool:
+        """Every criterion is in `met`, and not every one was in `before`."""
+        ids = [c.id for c in self.criteria]
+        return all(i in met for i in ids) and not all(i in before for i in ids)
 
 
 @dataclass(frozen=True, slots=True)
@@ -112,6 +127,10 @@ def parse_spec(data: Any) -> Spec:
             directory=f["directory"],
             summary=f["summary"],
             weight=f.get("weight"),
+            controls=tuple(
+                Control(role=c["role"], name=c["name"], note=c.get("note", ""))
+                for c in f.get("controls", [])
+            ),
             criteria=tuple(
                 Criterion(id=c["id"], given=c["given"], when=c["when"], then=c["then"])
                 for c in f["criteria"]

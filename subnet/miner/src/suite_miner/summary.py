@@ -16,6 +16,13 @@ def summarise(report: dict[str, Any]) -> str:
             lines.append(
                 f"    {criterion['id']}: {'verified' if criterion['verified'] else criterion.get('reason', '')}"
             )
+        for feature in claim.get("features", []):
+            state = (
+                "complete"
+                if feature["complete"]
+                else f"not complete, missing {', '.join(feature['missing'])}"
+            )
+            lines.append(f"    feature {feature['id']}: {state}, value {feature['value']}")
     error = report.get("error")
     if error:
         lines += ["", f"{error['code']}: {error['message']}"]

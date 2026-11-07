@@ -2,9 +2,10 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { SourceFile } from "ts-morph";
 import { type BaselineEntry, loadBaseline } from "../baseline.ts";
+import { cognitiveComplexity } from "../check/complexity.ts";
 import { parseTypeScript } from "../check/context.ts";
 import { runtimeExports } from "../check/exports.ts";
-import { functionsWithBody } from "../check/functions.ts";
+import { functionName, functionsWithBody } from "../check/functions.ts";
 import { lineCount } from "../check/limits.ts";
 import { listToolFiles } from "../repo.ts";
 import { cyclomaticComplexity } from "./cyclomatic.ts";
@@ -22,8 +23,19 @@ export interface ToolMetrics {
 	baseline_entries: number;
 }
 
+/** One function's cognitive complexity, the measure of the structure rule's complexity limit. */
+export interface FunctionComplexity {
+	file: string;
+	name: string;
+	line: number;
+	end_line: number;
+	complexity: number;
+}
+
 export interface MetricsResult {
 	tools: Record<string, ToolMetrics>;
+	/** Per tool, every TypeScript source function with a body. */
+	function_complexity: Record<string, FunctionComplexity[]>;
 }
 
 const TEST_FILE = /\.(test|spec)\.tsx?$/;
@@ -55,13 +67,32 @@ function complexity(sources: SourceFile[]): { average: number; functions: number
 	return { average, functions: scores.length };
 }
 
+function functionComplexity(parsed: Map<string, SourceFile>): FunctionComplexity[] {
+	return [...parsed].flatMap(([file, source]) => {
+		const node = source.compilerNode;
+		const lineOf = (position: number) => node.getLineAndCharacterOfPosition(position).line + 1;
+		return functionsWithBody(node).map((fn) => ({
+			file,
+			name: functionName(fn),
+			line: lineOf(fn.getStart(node)),
+			end_line: lineOf(fn.getEnd()),
+			complexity: cognitiveComplexity(fn),
+		}));
+	});
+}
+
 interface Inputs {
 	root: string;
 	files: string[];
 	baseline: BaselineEntry[];
 }
 
-async function toolMetrics({ root, files, baseline }: Inputs, tool: string): Promise<ToolMetrics> {
+interface Measured {
+	metrics: ToolMetrics;
+	functions: FunctionComplexity[];
+}
+
+async function toolMetrics({ root, files, baseline }: Inputs, tool: string): Promise<Measured> {
 	const prefix = `tools/${tool}/`;
 	const sources = sourceFiles(files, tool);
 	const typescript = sources.filter((path) => TS_FILE.test(path));
@@ -73,7 +104,7 @@ async function toolMetrics({ root, files, baseline }: Inputs, tool: string): Pro
 	const shared = [...parsed].filter(([path]) => SHARED_FILE.test(path.slice(prefix.length)));
 	const { average, functions } = complexity([...parsed.values()]);
 	const lines = sources.map((path) => lineCount(readFileSync(join(root, path), "utf8")));
-	return {
+	const metrics: ToolMetrics = {
 		duplicated_lines: await duplicatedLines(root, sources),
 		largest_file_lines: Math.max(0, ...lines),
 		deepest_import_chain: deepestChain(graph),
@@ -83,14 +114,17 @@ async function toolMetrics({ root, files, baseline }: Inputs, tool: string): Pro
 		functions,
 		baseline_entries: baseline.filter((entry) => entry.file.startsWith(prefix)).length,
 	};
+	return { metrics, functions: functionComplexity(parsed) };
 }
 
 /** Architecture metrics for the ratchet, per tool. All tools when `tools` is empty. */
 export async function collectMetrics(root: string, tools: string[] = []): Promise<MetricsResult> {
 	const inputs = { root, files: listToolFiles(root), baseline: loadBaseline(root) };
-	const result: MetricsResult = { tools: {} };
+	const result: MetricsResult = { tools: {}, function_complexity: {} };
 	for (const tool of tools.length > 0 ? tools : toolIds(root)) {
-		result.tools[tool] = await toolMetrics(inputs, tool);
+		const { metrics, functions } = await toolMetrics(inputs, tool);
+		result.tools[tool] = metrics;
+		result.function_complexity[tool] = functions;
 	}
 	return result;
 }

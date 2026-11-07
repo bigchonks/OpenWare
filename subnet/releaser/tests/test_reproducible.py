@@ -7,7 +7,12 @@ from pathlib import Path
 import pytest
 
 from e2e.scenario import build_full_repo
-from suite_harness.gates.build import build_candidate_tree, candidate_steps, crate_names
+from suite_harness.gates.build import (
+    DOCKER_PATHS,
+    build_candidate_tree,
+    candidate_steps,
+    crate_names,
+)
 from suite_harness.gates.record import GateLog
 from suite_harness.sandbox.image import ensure_image
 from suite_harness.sandbox.trees import Tree, copy_tree
@@ -27,7 +32,7 @@ def harness_build(root: Path, tool: dict[str, str], work: Path) -> Path:
         shutil.rmtree(package)
     steps = [
         step
-        for step in candidate_steps(tool["id"], crate_names(tool_dir), crates_changed=True)
+        for step in candidate_steps(tool["id"], crate_names(tool_dir), True, DOCKER_PATHS)
         if step.name in ("metrics", "wasm", "build")
     ]
     limits = load_scoring(root).limits

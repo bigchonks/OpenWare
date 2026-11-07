@@ -324,6 +324,8 @@ The harness compares architecture metrics of a submission with `main`. A submiss
 | `functions` | Functions counted for that mean |
 | `baseline_entries` | Baseline entries for the tool's files |
 
+With `--json`, the output also lists `function_complexity` per tool: each TypeScript source function's file, name, first and last line and cognitive complexity, the measure of the `complexity` limit.
+
 ### Baseline
 
 When the owner tightens `structure.yaml`, existing code that breaks the new rule goes into [`structure-baseline.yaml`](../structure-baseline.yaml) instead of failing every submission. Each entry accepts up to `count` findings of `rule` in `file`. `pnpm structure check` applies the baseline. The harness passes the files a submission changes with `--changed`, so those files must follow every rule. Clearing a baseline entry earns maintenance value.

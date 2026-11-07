@@ -6,13 +6,31 @@ import { defineConfig, devices, type Project } from "@playwright/test";
 //                 them, chained so they execute in order
 // SUITE_RUNS      runs per origin when alternating
 // SUITE_FILES     comma-separated spec files to run; command-line filters do not reach chained projects
+// SUITE_WORKERS   parallel workers (default 1)
+// SUITE_BROWSERS  comma-separated browsers for a single origin: chromium, firefox, webkit (default chromium)
 
 const origins = JSON.parse(
 	process.env.SUITE_ORIGINS ?? '["http://app.localhost:4173"]',
 ) as string[];
 const runs = Number(process.env.SUITE_RUNS ?? "1");
 const files = (process.env.SUITE_FILES ?? "").split(",").filter((file) => file !== "");
+const workers = Number(process.env.SUITE_WORKERS ?? "1");
+const browsers = (process.env.SUITE_BROWSERS ?? "chromium")
+	.split(",")
+	.filter((name) => name !== "");
 const chromium = devices["Desktop Chrome"];
+const DEVICES: Record<string, (typeof devices)[string]> = {
+	chromium,
+	firefox: devices["Desktop Firefox"],
+	webkit: devices["Desktop Safari"],
+};
+
+function perBrowser(origin: string): Project[] {
+	return browsers.map((name) => ({
+		name,
+		use: { ...(DEVICES[name] ?? chromium), baseURL: origin },
+	}));
+}
 
 function alternating(): Project[] {
 	const projects: Project[] = [];
@@ -37,15 +55,12 @@ export default defineConfig({
 			? files
 			: ["tools/*/tests/e2e/**/*.spec.ts", "tools/*/bench/*.spec.ts", "tests/harness/*.spec.ts"],
 	fullyParallel: false,
-	workers: 1,
+	workers,
 	retries: 0,
 	timeout: 60_000,
 	reporter: [["json", { outputFile: process.env.SUITE_REPORT ?? "/w/report.json" }]],
 	// A click or fill that cannot find its element fails after 10 seconds instead of waiting out the
 	// test timeout, so tests run against a build without the feature fail quickly.
 	use: { trace: "off", screenshot: "off", video: "off", actionTimeout: 10_000 },
-	projects:
-		origins.length > 1
-			? alternating()
-			: [{ name: "chromium", use: { ...chromium, baseURL: origins[0] ?? "" } }],
+	projects: origins.length > 1 ? alternating() : perBrowser(origins[0] ?? ""),
 });

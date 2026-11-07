@@ -43,7 +43,17 @@ def test_an_audit_with_no_valid_reply_fails() -> None:
 def test_merges_are_audited_after_merging_and_reported_to_the_owner(tmp_path: Path) -> None:
     loop = Loop(tmp_path, ["Alice", "Bob"])
     loop.worker.tick()
-    loop.submit("Alice", [loop.bundle("Alice", "pdf-toolkit", "split", ["pdf.split.ranges"])])
+    loop.submit(
+        "Alice",
+        [
+            loop.bundle(
+                "Alice",
+                "pdf-toolkit",
+                "split",
+                ["pdf.split.ranges", "pdf.split.every-page", "pdf.split.invalid-range"],
+            )
+        ],
+    )
     loop.close_round()
 
     worker = AuditWorker(loop.coordinator)

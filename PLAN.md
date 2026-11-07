@@ -179,7 +179,7 @@ similarity:
 
 | Contribution | Value |
 |---|---|
-| Feature criterion met | `feature_weight / number_of_criteria`, where `feature_weight = feature_base / sqrt(rank)` unless the spec sets `weight` explicitly |
+| Feature completed | `feature_weight`, where `feature_weight = feature_base / sqrt(rank)` unless the spec sets `weight` explicitly. A feature counts once every one of its criteria is met, by the submission or by earlier merges; meeting only some of them is worth nothing ([D43](docs/decisions/0043-features-count-when-complete.md)) |
 | Bug fixed | Severity points: critical 30, high 15, medium 5, low 2 |
 | Performance gain | `100 x log2(speedup) x usage_weight` |
 | Maintenance | `0.05` per duplicated line removed (jscpd), `1` per structure baseline entry cleared, capped at 10 per contribution |
@@ -188,12 +188,12 @@ The square-root curve keeps lower-ranked features worth doing: rank 1 is worth 1
 
 ### Spec state
 
-A criterion is open until a merged contribution meets it. Until then, every valid submission that meets it counts toward the miner's score (see [Submission score](#submission-score)). Once merged, it is worth nothing to later submissions, and the tests merged with it join the regression suite, so a later change that breaks it fails the full-suite gate. The state is derived from the ledger and published with the spec.
+A criterion is open until a merged contribution meets it, and a feature is open until all its criteria are met. Until then, every valid submission that completes the feature counts toward the miner's score (see [Submission score](#submission-score)). Once complete, it is worth nothing to later submissions, and the tests merged with it join the regression suite, so a later change that breaks it fails the full-suite gate. The state is derived from the ledger and published with the spec.
 
 ### Spec changes and proposals
 
 - The owner can edit the spec at any time. Changes apply from the next round.
-- Anyone can propose a feature as a pull request to `product/spec/`. If the owner accepts it, the proposer's coldkey earns 10% of the value of each criterion when it is met, on top of the implementer's reward.
+- Anyone can propose a feature as a pull request to `product/spec/`. If the owner accepts it, the proposer's coldkey earns 10% of the feature's value when it is completed, on top of the implementer's reward.
 
 ### Bugs
 
@@ -231,8 +231,8 @@ project: pdf-toolkit
 base_commit: 9f2c1e7
 claims:
   - type: feature
-    criteria: [pdf.merge.reorder, pdf.merge.bookmarks]
-    tests: [tools/pdf-toolkit/tests/merge-reorder.spec.ts]
+    criteria: [pdf.rotate.all, pdf.rotate.one]
+    tests: [tools/pdf-toolkit/tests/e2e/rotate/rotate.spec.ts]
   - type: bug
     bug: pdf.merge.bug-lost-bookmarks
     tests: [tools/pdf-toolkit/tests/lost-bookmarks.spec.ts]

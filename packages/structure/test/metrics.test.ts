@@ -77,7 +77,7 @@ describe("architecture metrics", { timeout: 60_000 }, () => {
 	it("measures a tool with known cycles, chains and duplicates", async () => {
 		const repo = exampleRepo();
 		writeDemo(repo);
-		const result = await collectMetrics(repo.root, ["demo"]);
+		const { function_complexity: functions, ...result } = await collectMetrics(repo.root, ["demo"]);
 		expect(result).toEqual({
 			tools: {
 				demo: {
@@ -91,6 +91,14 @@ describe("architecture metrics", { timeout: 60_000 }, () => {
 					baseline_entries: 2,
 				},
 			},
+		});
+		expect(functions.demo).toHaveLength(7);
+		expect(functions.demo).toContainEqual({
+			file: `${DEMO}/src/shared/clamp.ts`,
+			name: "clamp",
+			line: 3,
+			end_line: 6,
+			complexity: 2,
 		});
 	});
 
