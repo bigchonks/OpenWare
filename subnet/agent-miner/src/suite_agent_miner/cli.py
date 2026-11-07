@@ -10,6 +10,7 @@ import signal
 import sys
 import time
 from dataclasses import replace
+from datetime import datetime
 from pathlib import Path
 
 from suite_agent_miner import repo as git_repo
@@ -18,6 +19,7 @@ from suite_agent_miner.checking import LocalChecker, prepared_at, run_files
 from suite_agent_miner.client import SimClient, SimError
 from suite_agent_miner.config import (
     ENV_FILE,
+    SERVER_ENV,
     TOKEN_ENV,
     Config,
     ConfigError,
@@ -45,17 +47,20 @@ def _client(config: Config) -> SimClient:
 
 def init(args: argparse.Namespace) -> int:
     repo = (args.repo or find_root()).resolve()
+    path: Path = args.config
+    old = load_config(path) if path.is_file() else None
+    server = args.server or env_value(repo, SERVER_ENV) or (old.server if old else "")
+    if not server:
+        raise ConfigError(f"Put {SERVER_ENV}=<sim address> in {repo / ENV_FILE}, or pass --server")
     token = args.token or env_value(repo, TOKEN_ENV)
     if not token:
         raise ConfigError(f"Put {TOKEN_ENV}=<token> in {repo / ENV_FILE}")
-    client = SimClient(args.server, token)
+    client = SimClient(server, token)
     name = str(client.me()["name"])
-    path: Path = args.config
-    old = load_config(path) if path.is_file() else None
     config = (
-        replace(old, server=args.server, name=name, repo=repo)
+        replace(old, server=server, name=name, repo=repo)
         if old
-        else Config(server=args.server, name=name, repo=repo)
+        else Config(server=server, name=name, repo=repo)
     )
     config = replace(config, token=token if args.token else "")
     if args.agent:
@@ -170,10 +175,23 @@ def run(args: argparse.Namespace) -> int:
             )
 
 
+def _clock(stamp: object) -> str:
+    return f"{datetime.fromisoformat(str(stamp)):%H:%M} UTC" if stamp else "unknown time"
+
+
 def status(args: argparse.Namespace) -> int:
     config = load_config(args.config)
-    me = _client(config).me()
+    client = _client(config)
+    me = client.me()
     print(f"Miner {me['name']} on {config.server}")
+    pushes = me.get("pushes", [])
+    if pushes:
+        closes = _clock(client.current_round().get("closes_at"))
+        print(f"  Pushed this round; checked and ranked when it closes at {closes}:")
+        for push in pushes:
+            print(f"    {push['project']:<14} {push['commit'][:9]} at {_clock(push['pushed_at'])}")
+    if not me["submissions"]:
+        print("  No checked submissions yet")
     for row in me["submissions"]:
         code = f" {row['code']}" if row.get("code") else ""
         merged = ", merged" if row.get("merged") else ""
@@ -190,7 +208,9 @@ def _parser() -> argparse.ArgumentParser:
     commands = parser.add_subparsers(dest="command", required=True)
     setup = commands.add_parser("init", help="Connect this clone to a sim server and install")
     setup.add_argument(
-        "--server", required=True, help="Sim server, such as https://suite-sim.example.com"
+        "--server",
+        default=None,
+        help="Sim server, such as https://suite-sim.example.com; or SUITE_DEVSIM_SERVER in .env",
     )
     setup.add_argument(
         "--token", default=None, help="Miner token; or SUITE_DEVSIM_TOKEN in the clone's .env"

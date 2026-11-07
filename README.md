@@ -80,7 +80,7 @@ After rebuilding a tool, run `pnpm --filter @suite/releases publish:local --prom
 | `pnpm lighthouse` | Audits the landing page, the catalog and every app's workspace with Lighthouse, with the mobile and desktop presets, against a running stack. Fails when performance or accessibility is below 90 on any page. Saves the reports in `lighthouse-report/`. |
 | `pnpm check` | Lint, types, unit tests, structure, import rules, dependency policy, unused code and the security scan. |
 | `cd subnet && uv run suite-devsim <command>` | The development sim: rounds, git submissions, deterministic checks, staging and promotion on one server. See [docs/devsim.md](docs/devsim.md). |
-| `cd subnet && uv run --package suite-agent-miner agent-miner <command>` | The development sim's default miner: a coding agent (an API model or a command-line agent such as Claude Code), the sim's check and git push, on Windows, macOS or Linux. See [docs/guides/devsim-miner.md](docs/guides/devsim-miner.md). |
+| `cd subnet && uv run --package suite-agent-miner agent-miner <command>` | The development sim's default miner: a coding agent (an API model or a command-line agent such as Claude Code), the sim's check and git push, on Windows, macOS or Linux, or in Docker. See [docs/guides/devsim-miner.md](docs/guides/devsim-miner.md). |
 | `cargo test`, `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check` | Rust tests and lints. |
 | `cargo deny check` | Rust licences, advisories, bans and sources. |
 | `scripts/offline-build.sh` | Builds a clean copy with the network disabled. |

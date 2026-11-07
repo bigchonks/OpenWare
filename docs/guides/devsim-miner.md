@@ -13,6 +13,8 @@ It runs on Windows, macOS and Linux. It calls git, pnpm and node directly and ne
 - An agent: an API key for Anthropic or for an OpenAI-compatible endpoint, or a command-line agent such as Claude Code, installed and signed in.
 - About 10 GB of free disk for dependencies and cached builds.
 
+To keep the agent, the builds and Playwright's browsers off your PC, run the miner in Docker instead: then you need only git, Docker and the token. See [Run it in Docker](#run-it-in-docker).
+
 ## Clone the sim's repository
 
 The miner code is in the repository you mine, so clone it first. Clone in full: no `--depth` or `--filter`, because the check makes local copies of the base.
@@ -25,10 +27,11 @@ git asks for a username and password: any username works, and the password is yo
 
 ## Put your secrets in .env
 
-Create a file named `.env` in the clone's root folder (`suite/.env`) with your token and, for API mode, your key:
+Create a file named `.env` in the clone's root folder (`suite/.env`) with your token, the sim's address and, for API mode, your key:
 
 ```sh
 SUITE_DEVSIM_TOKEN=<your token>
+SUITE_DEVSIM_SERVER=https://suite-sim.example.com
 ANTHROPIC_API_KEY=<key, for API mode with Anthropic>
 OPENAI_API_KEY=<key, for API mode with an OpenAI-compatible endpoint>
 ```
@@ -38,16 +41,40 @@ OPENAI_API_KEY=<key, for API mode with an OpenAI-compatible endpoint>
 - The values are not passed on to a command-line agent. Claude Code therefore uses its own sign-in, not an API key from the file.
 - The API agent's file tools refuse to open `.env`.
 
+## Run it in Docker
+
+The container holds Node.js, pnpm, uv, Claude Code and its own clone of the repository, so nothing the agent or the browsers run touches your PC. It works with Docker Desktop on Windows and macOS and with Docker Engine on Linux. After the two steps above:
+
+```sh
+cd suite/subnet/agent-miner/docker
+docker compose build
+docker compose run --rm miner claude
+docker compose up -d
+docker compose logs -f
+```
+
+1. `build` makes the image.
+2. `run --rm miner claude` signs Claude Code in, once. Choose how to sign in, open the link it shows in your browser, paste the code back, then leave with `/exit`. Skip this step in API mode.
+3. `up -d` starts mining in the background. The miner starts again by itself after a crash or when Docker restarts.
+4. `logs -f` shows the miner's output. Press Ctrl+C to stop watching; the miner keeps running.
+
+Each time it starts, the container fetches the latest `staging` into its own clone, runs `init`, and then mines every round. After an owner update to the miner, `docker compose restart` starts it on the new code at once. `docker compose stop` stops it.
+
+- Your `.env` is mounted read-only, and the container copies it into its own clone each time it starts, so after you edit it, run `docker compose restart`. Its values are not passed on as environment variables, so, as on a PC, Claude Code does not get them.
+- The container's clone, the cache and Claude Code's sign-in are kept in the Docker volume `suite-miner_home`, not in your folder. `docker compose down -v` deletes the container and the volume.
+- Only two setup steps run as root inside the container: installing pnpm and the browsers' system libraries, in the versions the clone asks for. The miner, the agent and the browsers run as an unprivileged user, and the container cannot regain root.
+- While the miner runs, `docker compose exec miner agent-miner status` shows your results. When it is stopped, use `docker compose run --rm miner agent-miner <command>` instead. For API mode, run `docker compose run --rm miner agent-miner init --agent anthropic` once before `up`; later starts keep that choice.
+
 ## Set up
 
 ```sh
 cd suite/subnet
-uv run --package suite-agent-miner agent-miner init --server https://suite-sim.example.com --agent cli
+uv run --package suite-agent-miner agent-miner init --agent cli
 ```
 
 `init`:
 
-1. Checks the token and reads your miner name from the server.
+1. Checks the token and reads your miner name from the server at `SUITE_DEVSIM_SERVER`, or at `--server` if you give it.
 2. Adds the sim as the git remote `devsim`, with the token header, and keeps `.agent-miner/` out of git.
 3. Saves the settings in `~/.suite-agent-miner/config.yaml` (on Windows, `%USERPROFILE%\.suite-agent-miner\config.yaml`). The token stays in `.env` and is not copied there.
 4. Installs the dependencies and Playwright's Chromium, Firefox and WebKit, and builds the shell and the project's tool. The first time takes a while. Every check runs in Chromium; Firefox and WebKit run only acceptance tests that fail in one of them on the base. On Linux they may need system libraries: `pnpm exec playwright install-deps` installs them, as root.
@@ -150,7 +177,7 @@ The last commit pushed before the round closes is your submission. The miner rem
 
 ## Results
 
-`agent-miner status` lists your submissions with their status, value, rank and error code. The results page at the server's address shows each submission's gates, tests, score breakdown, logs and diff; sign in with your token.
+`agent-miner status` lists your pushes in the open round and your submissions with their status, value, rank and error code. A push becomes a submission when the round closes; the sim then checks and ranks it. The results page at the server's address shows each submission's gates, tests, score breakdown, logs and diff; sign in with your token.
 
 ## Files
 
@@ -169,3 +196,4 @@ The last commit pushed before the round closes is your submission. The miner rem
 - **pnpm reports an unexpected store location**: the clone was installed with another store. Delete the clone's `node_modules` and run `init` again.
 - **The push is refused**: the round has closed, or the token is not a miner token.
 - **A fetch or push fails on a dropped connection**: the miner tries twice more on its own. A refusal from the server is not retried.
+- **Docker says a bind source path does not exist**: `.env` is missing from the clone's root folder. Create it as described in [Put your secrets in .env](#put-your-secrets-in-env).

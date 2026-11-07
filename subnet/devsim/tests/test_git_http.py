@@ -77,6 +77,8 @@ def test_miners_clone_and_push_to_their_own_ref_only(
     commit = git(clone, token, "rev-parse", "HEAD").stdout.strip()
     assert [r.commit for r in miner_refs(settings.repo)] == [commit]
     assert store.push_time("pc", "pdf-toolkit", commit) is not None
+    me = httpx.get(f"http://127.0.0.1:{PORT}/api/me", headers={"Authorization": f"Bearer {token}"})
+    assert [(p["project"], p["commit"]) for p in me.json()["pushes"]] == [("pdf-toolkit", commit)]
     assert (
         git(clone, token, "push", "origin", "HEAD:refs/heads/miners/other/pdf-toolkit").returncode
         != 0

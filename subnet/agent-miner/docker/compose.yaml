@@ -1,0 +1,21 @@
+# The agent miner in a container. See docs/guides/devsim-miner.md.
+name: suite-miner
+services:
+  miner:
+    build: .
+    image: suite-agent-miner
+    init: true
+    restart: unless-stopped
+    shm_size: 2gb
+    security_opt:
+      - no-new-privileges:true
+    volumes:
+      - home:/home/node
+      - type: bind
+        source: ../../../.env
+        target: /run/miner.env
+        read_only: true
+        bind:
+          create_host_path: false
+volumes:
+  home:

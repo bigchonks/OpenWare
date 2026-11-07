@@ -51,7 +51,7 @@ Files under `tools/<project>/tests/e2e/` that exist on the base record merged be
 
 ## Mining
 
-The default miner is `agent-miner` in `subnet/agent-miner`. It runs a coding agent, either a model API (Anthropic, or any OpenAI-compatible endpoint, with its own tool loop) or a command-line agent such as Claude Code, then the check above, gives failures back to the agent, and pushes the best passing state to the miner's ref while the round is open. [The miner guide](guides/devsim-miner.md) covers setting it up on a PC.
+The default miner is `agent-miner` in `subnet/agent-miner`. It runs a coding agent, either a model API (Anthropic, or any OpenAI-compatible endpoint, with its own tool loop) or a command-line agent such as Claude Code, then the check above, gives failures back to the agent, and pushes the best passing state to the miner's ref while the round is open. [The miner guide](guides/devsim-miner.md) covers setting it up on a PC or in Docker.
 
 ## Score
 

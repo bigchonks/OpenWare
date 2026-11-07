@@ -14,6 +14,7 @@ CONFIG_ENV = "SUITE_AGENT_MINER_CONFIG"
 DEFAULT_KEYS = {"anthropic": "ANTHROPIC_API_KEY", "openai": "OPENAI_API_KEY"}
 ENV_FILE = ".env"
 TOKEN_ENV = "SUITE_DEVSIM_TOKEN"  # noqa: S105 - the variable name, not a token
+SERVER_ENV = "SUITE_DEVSIM_SERVER"
 
 
 class ConfigError(Exception):

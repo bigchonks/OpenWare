@@ -87,6 +87,18 @@ class AppContext:
             raise HTTPException(404, "Unknown submission")
         return row
 
+    def pushes(self, miner: str) -> list[dict[str, Any]]:
+        """The miner's pushes in the open round. They become submissions when it closes."""
+        return [
+            {
+                "project": ref.project,
+                "commit": ref.commit,
+                "pushed_at": self.store.push_time(ref.miner, ref.project, ref.commit),
+            }
+            for ref in gitrepo.miner_refs(self.settings.repo)
+            if ref.miner == miner
+        ]
+
     def record_pushes(self, miner: str) -> None:
         for ref in gitrepo.miner_refs(self.settings.repo):
             if ref.miner == miner:
@@ -262,7 +274,7 @@ def _api_routes(app: FastAPI, ctx: AppContext) -> None:
 
     @app.get("/api/me")
     def me(who: Miner) -> dict[str, Any]:
-        return {"name": who.name, "submissions": [
+        return {"name": who.name, "pushes": ctx.pushes(who.name), "submissions": [
             {k: v for k, v in s.items() if k not in ("report_path", "work_path")} for s in ctx.store.miner_submissions(who.name)
         ]}  # fmt: skip
 
