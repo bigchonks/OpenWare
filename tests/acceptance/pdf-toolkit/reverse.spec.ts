@@ -1,9 +1,9 @@
 import { expect, test } from "@suite/e2e";
-import { alpha, chooseFile, openFeature, savedPdf, texts } from "./support.ts";
+import { alpha, alphaTiles, choose, expectPages, openPdf, savePdf, texts } from "./support.ts";
 
 test("pdf.reverse.all", async ({ page }) => {
-	const panel = await openFeature(page, "Reverse page order");
-	await chooseFile(page, panel, "Choose PDF to reverse", "alpha.pdf");
-	const saved = await savedPdf(page, panel, "Reverse alpha.pdf and save");
-	expect(texts(saved)).toEqual(alpha(3, 2, 1));
+	const tool = await openPdf(page);
+	await choose(tool, "Document", "Reverse page order");
+	await expectPages(tool, alphaTiles(3, 2, 1));
+	expect(texts(await savePdf(page, tool))).toEqual(alpha(3, 2, 1));
 });

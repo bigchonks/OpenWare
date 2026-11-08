@@ -1,1 +1,1 @@
-export { RotatePanel } from "./ui/rotate-panel.tsx";
+export { RotateButtons } from "./ui/rotate-buttons.tsx";

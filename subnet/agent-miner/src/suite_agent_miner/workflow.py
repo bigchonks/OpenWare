@@ -1,6 +1,7 @@
 """One round: start from the base, prompt the agent, check, feed failures back, and push the best
 passing state to the miner's ref as soon as it exists, so a submission is in place before the
-round closes."""
+round closes. After each push the agent goes on to the next feature while time is left; if that
+work does not pass in time, the last push stands."""
 
 import hashlib
 import json
@@ -18,7 +19,13 @@ from suite_agent_miner.checking import Prepared, prepared_at
 from suite_agent_miner.client import SimError
 from suite_agent_miner.config import ConfigError
 from suite_agent_miner.loop import AgentRun
-from suite_agent_miner.prompt import PromptFacts, acceptance_ids, fix_prompt, task_prompt
+from suite_agent_miner.prompt import (
+    PromptFacts,
+    acceptance_ids,
+    fix_prompt,
+    next_prompt,
+    task_prompt,
+)
 from suite_agent_miner.repo import (
     WORK_DIR,
     GitError,
@@ -35,6 +42,8 @@ from suite_harness.local.summary import summary
 from suite_shared.errors import HarnessError
 
 MIN_AGENT_SECONDS = 60
+MIN_NEXT_SECONDS = 5 * 60
+"""Agent time a push must leave before the agent starts on the next feature."""
 CHECK_SLACK_SECONDS = 30
 ROUND_FILE = f"{WORK_DIR}/round.json"
 PUSHED_FILE = f"{WORK_DIR}/pushed.json"
@@ -186,6 +195,7 @@ class Attempt:
         self.ref = f"refs/heads/miners/{miner.name}/{prepared.project.id}"
         self.best = pushed.value if pushed else 0.0
         self.pushed: str | None = pushed.commit if pushed else None
+        self.pushed_key: str | None = None
         self.last: tuple[str, CheckReport] | None = None
         self.undone: list[str] = []
         started = miner.clock()
@@ -198,7 +208,7 @@ class Attempt:
         reserve = self.m.push_margin + self.m.checker.check_seconds
         return min(self.info.deadline - reserve, self.budget_end)
 
-    def _push(self, report: CheckReport) -> None:
+    def _push(self, report: CheckReport, key: str) -> None:
         project = self.prepared.project.id
         message = f"Round {self.info.number}: {project}, value {report.value:.2f}"
         try:
@@ -207,19 +217,33 @@ class Attempt:
         except GitError as error:
             self.m.say(f"Push failed: {error}")
             return
-        self.best, self.pushed = report.value, made or self.pushed
+        self.best, self.pushed, self.pushed_key = report.value, made or self.pushed, key
         if self.pushed:
             Pushed(self.pushed, self.best).write(self.m.repo, self.info, project)
         self.m.say(f"Pushed value {report.value:.2f} to {self.ref}")
+
+    def patch(self) -> tuple[str, str]:
+        patch = working_tree_patch(self.m.repo, self.info.base)
+        return patch, hashlib.sha256(patch.encode()).hexdigest()
+
+    def resumed(self) -> CheckReport | None:
+        """For a miner restarted in a round: the saved check of the work it pushed, if any."""
+        if not self.pushed:
+            return None
+        patch, self.pushed_key = self.patch()
+        report = self.m.checker.cached(self.prepared, patch)
+        if report is None or report.status != "passed":
+            return None
+        self.last = (self.pushed_key, report)
+        return report
 
     def check(self) -> CheckReport | None:
         """Checks the working tree exactly as it would be submitted, and pushes it if it is the
         best passing state so far. None when nothing under the tool directory changed."""
         self.undone += [p for p in undo_outside(self.m.repo, self.tool_dir) if p not in self.undone]
-        patch = working_tree_patch(self.m.repo, self.info.base)
+        patch, key = self.patch()
         if not patch.strip():
             return None
-        key = hashlib.sha256(patch.encode()).hexdigest()
         if self.last is not None and self.last[0] == key:
             return self.last[1]
         report = self.m.checker.cached(self.prepared, patch)
@@ -233,7 +257,7 @@ class Attempt:
             self.last = (key, report)
         self.m.say(f"Check {report.status}: value {report.value:.2f} {report.code or ''}".rstrip())
         if report.status == "passed" and report.value > self.best:
-            self._push(report)
+            self._push(report, key)
         return report
 
     def run_checks(self) -> str:
@@ -251,38 +275,71 @@ class Attempt:
         )
         return summary(report.data, short=True) + undone
 
-    def facts(self) -> PromptFacts:
+    def met(self, report: CheckReport | None) -> frozenset[str]:
+        """Ids whose acceptance test passes on the base, or with the checked change if given."""
+        met = acceptance_ids(self.prepared.acceptance)
+        if report is None:
+            return met
+        rows = [r for r in report.data["tests"] if r.get("spec_id")]
+        failing = {r["spec_id"] for r in rows if r["candidate"] != "passed"}
+        return met | {r["spec_id"] for r in rows if r["spec_id"] not in failing}
+
+    def facts(self, report: CheckReport | None = None) -> PromptFacts:
         p = self.prepared
         return PromptFacts(
             project=p.project.id, tool_dir=self.tool_dir, spec=p.spec,
-            met=acceptance_ids(p.acceptance), acceptance_dir=p.acceptance_dir,
+            met=self.met(report), acceptance_dir=p.acceptance_dir,
             round=self.info.number, base_commit=self.info.base,
             deadline=self.info.at(self.agent_deadline()), check=self.m.check_hint,
             scoring=p.scoring, devsim=p.devsim, files=self.m.files_hint,
             check_minutes=math.ceil(self.m.checker.check_seconds / 60),
         )  # fmt: skip
 
+    def minutes_left(self) -> int:
+        return max(0, int((self.agent_deadline() - self.m.clock()) // 60))
+
     def run(self) -> Outcome:
+        """Works until time runs out: each push is followed by the next feature, and each piece of
+        work that does not pass gets up to `max_fix_rounds` more runs with the check's findings."""
         agent = self.m.make_agent(self.tool_dir, self.run_checks)
-        task = task_prompt(self.facts(), self.info.at(self.m.clock()))
-        fix: str | None = None
-        note = "No time is left for the agent"
-        for _ in range(1 + self.m.max_fix_rounds):
+        done = self.resumed()
+        task = task_prompt(self.facts(done), self.info.at(self.m.clock()))
+        follow_up = next_prompt(done.data, self.minutes_left()) if done else None
+        note, fixes = "No time is left for the agent", 0
+        while True:
             deadline = self.agent_deadline()
             if deadline - self.m.clock() < MIN_AGENT_SECONDS:
-                note = "No time is left for the agent"
                 break
+            best = self.best
             self.m.say(f"Agent working until {self.info.at(deadline):%H:%M:%S} UTC")
-            self.m.say(f"Agent: {agent.work(task, fix, deadline).note}")
+            self.m.say(f"Agent: {agent.work(task, follow_up, deadline).note}")
             if self.remaining() < self.m.checker.check_seconds + CHECK_SLACK_SECONDS:
                 note = "No time is left for a check"
                 break
             self.undone = []
             report = self.check()
-            if report is not None and report.status == "passed" and report.value > 0:
-                note = "The check passed"
+            if report is not None and self.best > best:
+                note, fixes = "The check passed", 0
+                if self.agent_deadline() - self.m.clock() < MIN_NEXT_SECONDS:
+                    break
+                self.m.say("Going on to the next feature")
+                task = task_prompt(self.facts(report), self.info.at(self.m.clock()))
+                follow_up = next_prompt(report.data, self.minutes_left())
+                continue
+            if self.pushed_key is not None and self.patch()[1] == self.pushed_key:
+                note = "The agent added nothing after its last push"
                 break
-            note = "The check did not pass" if report else "The agent changed nothing"
-            minutes = max(0, int((self.agent_deadline() - self.m.clock()) // 60))
-            fix = fix_prompt(report.data if report else None, self.undone, minutes)
+            if report is None:
+                note = "The agent changed nothing"
+            elif report.status == "passed":
+                note = "The check passed, but the change added no value"
+            else:
+                note = "The check did not pass"
+            fixes += 1
+            if fixes > self.m.max_fix_rounds:
+                break
+            data = report.data if report else None
+            follow_up = fix_prompt(data, self.undone, self.minutes_left(), self.best)
+        if self.pushed and note != "The check passed":
+            note += "; the last push stands"
         return Outcome(self.prepared.project.id, self.pushed, self.best, note)

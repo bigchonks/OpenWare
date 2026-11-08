@@ -215,10 +215,11 @@ def nothing_without_a_key() -> None:
 
 
 def round_one(owner: Owner, miners: dict[str, Miner]) -> str:
-    """reverse completes its feature and wins; merge-core meets 2 of merge's 6 criteria, which is
-    worth nothing; merge-bad-types fails a gate."""
+    """On the starter, every recipe brings the workspace. reverse completes it and reverse, and
+    wins; merge-core completes it but meets only 1 of merge's 3 criteria, which adds nothing;
+    merge-bad-types fails a gate."""
     base = open_round(owner, 1)
-    assert "pdf.merge.output" in base["projects"]["pdf-toolkit"]["open_criteria"]
+    assert "pdf.merge.add" in base["projects"]["pdf-toolkit"]["open_criteria"]
     miners["a"].submit("reverse", base["base_commit"])
     miners["b"].submit("merge-core", base["base_commit"])
     miners["bad"].submit("merge-bad-types", base["base_commit"])
@@ -226,14 +227,15 @@ def round_one(owner: Owner, miners: dict[str, Miner]) -> str:
     rows = submissions(owner, 1)
     assert rows["bad"]["code"] == "MINER_TYPECHECK"
     assert (rows["a"]["merged"], rows["a"]["rank"]) == (1, 1)
-    assert (rows["b"]["status"], rows["b"]["value"], rows["b"]["merged"]) == ("scored", 0, 0)
     winner = owner.get(f"/api/submissions/{rows['a']['id']}")["report"]["score"]
-    assert [f["id"] for f in winner["features"]] == ["pdf.reverse"]
+    assert [f["id"] for f in winner["features"]] == ["pdf.workspace", "pdf.reverse"]
     partial = owner.get(f"/api/submissions/{rows['b']['id']}")["report"]["score"]
-    assert partial["features"] == []
+    assert (rows["b"]["status"], rows["b"]["merged"]) == ("scored", 0)
+    assert [f["id"] for f in partial["features"]] == ["pdf.workspace"]
+    assert partial["raw_value"] == 100
     assert [
         (f["id"], f["passing"], f["total"]) for f in partial["details"]["incomplete_features"]
-    ] == [("pdf.merge", 2, 6)]
+    ] == [("pdf.merge", 1, 3)]
     return staging
 
 

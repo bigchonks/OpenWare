@@ -50,7 +50,7 @@ def test_merges_are_audited_after_merging_and_reported_to_the_owner(tmp_path: Pa
                 "Alice",
                 "pdf-toolkit",
                 "split",
-                ["pdf.split.ranges", "pdf.split.every-page", "pdf.split.invalid-range"],
+                ["pdf.split.extract", "pdf.split.every-page"],
             )
         ],
     )

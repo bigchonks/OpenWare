@@ -139,7 +139,7 @@ For an OpenAI-compatible endpoint: `init --agent openai --model <model> --base-u
 | `serve_ports` | `[4173, 4174]` | Two free local ports the check serves the platform on |
 | `jobs` | `3` | Check steps that run at the same time |
 | `push_margin_seconds` | `120` | Time kept free before the round closes, for the last push |
-| `max_fix_rounds` | `3` | How often the agent gets the check's findings back in a round |
+| `max_fix_rounds` | `3` | How often the agent gets the check's findings back for one piece of work |
 | `cache` | `~/.suite-agent-miner/cache` | Dependencies, builds, logs and reports |
 
 ## Check your work
@@ -169,11 +169,12 @@ In a round, for each project, the miner:
 2. Fetches `staging` and checks out the branch `devsim/<project>` at the round's base. Uncommitted changes from earlier are stashed, not deleted: `git stash list` shows them.
 3. Installs dependencies if the lockfile changed, and builds (cached).
 4. Gets the base's results and builds a copy of the base in the cache, in the background.
-5. Runs the agent until its deadline: the closing time less `push_margin_seconds` and the time the last check took.
+5. Runs the agent, which takes one feature or bug at a time, until it finishes or reaches its deadline: the closing time less `push_margin_seconds` and the time the last check took.
 6. Undoes changes outside `tools/<project>/`, because only that folder is submitted, and runs the check. If the agent already checked exactly this change, its report is used instead of running the check again. When the check passes with a higher value than before, it commits the folder and pushes with `git push --force devsim HEAD:refs/heads/miners/<name>/<project>`.
-7. If the check fails or nothing newly passes, gives the agent the check's summary and runs it again, while time and `max_fix_rounds` allow.
+7. After a push, if at least 5 minutes of agent time are left, starts the agent again on top of the pushed work, with the features it completed marked complete, so it takes the next one. Each push adds to the value, because the check scores everything since the base.
+8. If the check fails or the change adds no value, gives the agent the check's summary and runs it again, up to `max_fix_rounds` times for each piece of work. It stops when those runs are used up, when the agent adds nothing after a push, or when no time is left.
 
-The last commit pushed before the round closes is your submission. The miner remembers its best push of the round in `.agent-miner/pushed.json`, so if you restart it in the same round, it continues from that commit and pushes again only with a higher value.
+The last commit pushed before the round closes is your submission, so work that is not finished or does not pass in time leaves the previous push in place. The miner remembers its best push of the round in `.agent-miner/pushed.json`, so if you restart it in the same round, it continues from that commit and pushes again only with a higher value.
 
 ## Results
 

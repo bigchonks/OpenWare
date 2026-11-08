@@ -111,62 +111,23 @@ h3 {
 	line-height: var(--suite-line-height-tight);
 }
 
-/* The page: the h1 as a toolbar, then the feature panels side by side where they fit. */
+/* The page: the tool's name across the top. The first feature replaces it with the frame in src/app/:
+   a toolbar, the workspace and a side panel (docs/styling.md). */
 main {
-	display: flex;
-	flex-wrap: wrap;
-	align-content: flex-start;
-	gap: var(--suite-space-4);
 	min-block-size: 100dvh;
-	padding: 0 var(--suite-space-4) var(--suite-space-4);
-}
-
-main > h1,
-.panel-header {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: var(--suite-space-2) var(--suite-space-4);
-	min-block-size: var(--suite-space-12);
-	padding: var(--suite-space-2) var(--suite-space-4);
-	box-shadow: inset 0 -1px 0 var(--suite-border);
 }
 
 main > h1 {
 	position: sticky;
 	inset-block-start: 0;
 	z-index: var(--suite-z-header);
-	flex: 1 1 100%;
-	min-block-size: var(--suite-control-height-large);
-	margin-inline: calc(-1 * var(--suite-space-4));
-	padding-block: var(--suite-space-1);
-	background: var(--suite-surface);
-	font-size: var(--suite-font-size-lg);
-}
-
-/* Each feature is a panel on surface that starts with a .panel-header: its h2, then its actions. */
-main > section {
 	display: flex;
-	flex: 1 1 26rem;
-	flex-direction: column;
-	gap: var(--suite-space-4);
-	min-inline-size: 0;
-	padding: var(--suite-space-4);
+	align-items: center;
+	min-block-size: var(--suite-control-height-large);
+	padding: var(--suite-space-1) var(--suite-space-4);
 	background: var(--suite-surface);
-	border: 1px solid var(--suite-border);
-	border-radius: var(--suite-radius);
-}
-
-main > section > * {
-	margin: 0;
-}
-
-main > section > .panel-header {
-	margin: calc(-1 * var(--suite-space-4)) calc(-1 * var(--suite-space-4)) 0;
-}
-
-.panel-header h2 {
-	margin-inline-end: auto;
+	box-shadow: inset 0 -1px 0 var(--suite-border);
+	font-size: var(--suite-font-size-lg);
 }
 
 :where(input:not([type="checkbox"], [type="radio"], [type="range"])),

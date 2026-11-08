@@ -44,7 +44,7 @@ project: pdf-toolkit
 base_commit: 9f2c1e7
 claims:
   - type: feature
-    criteria: [pdf.rotate.all, pdf.rotate.one]
+    criteria: [pdf.rotate.selected, pdf.rotate.all]
     tests: [tools/pdf-toolkit/tests/e2e/rotate/rotate.spec.ts]
   - type: bug
     bug: pdf.merge.bug-lost-bookmarks
@@ -91,7 +91,7 @@ A submission may change only what its claims name:
 
 | Claim | May change |
 |---|---|
-| feature | Each claimed criterion's feature directory (`directory` in the spec), its browser tests, `src/shared/`, `src/main.tsx`, `src/main.css`, `tool.yaml` and crate sources |
+| feature | Each claimed criterion's feature directory (`directory` in the spec), its browser tests, the tool-wide `src/app/`, `src/model/` and `src/shared/`, `src/main.tsx`, `src/main.css`, `tool.yaml` and crate sources |
 | bug | The same, for the feature the bug names in the spec |
 | perf | The same, for the feature the benchmark names, or only the shared parts when it names none |
 | maintenance | Anything in the project's tool directory |
@@ -117,7 +117,7 @@ Linked browser tests run in fresh containers, separately from main's tests: one 
 
 The agent is a pinned model driving headless Chromium inside the sandbox, against the candidate build in the real shell. For each criterion it sets up the Given state, performs the When steps, checks the Then outcome and returns `pass` or `fail` with a reason. It has 90 seconds and 40 actions per run.
 
-It acts through accessible roles and names (click, fill, press, check, select, drag, choose files), the same way a screen reader user would. File pickers offer the files in `product/fixtures/<project>/`. It reads downloaded files through a summary of their content: page count, text, rotation and size per page, bookmarks and metadata for PDFs, and entries for ZIP files.
+It acts through accessible roles and names (click, also with Shift, Control or other keys held, fill, press, check, select, drag onto an element's centre or its left or right half, choose files), the same way a screen reader user would. File pickers offer the files in `product/fixtures/<project>/`. It reads downloaded files through a summary of their content: page count, text, rotation and size per page, bookmarks and metadata for PDFs, and entries for ZIP files.
 
 Each run's trace and final screenshot go into the score report.
 
@@ -236,7 +236,7 @@ A scripted evidence file looks like this. Tests not listed take `default_test`, 
   "default_test": {"base": "failed", "candidate": "passed"},
   "tests": {"tools/pdf-toolkit/tests/e2e/merge/weak.spec.ts": {"base": "passed", "candidate": "passed"}},
   "default_agent": ["pass", "pass", "pass"],
-  "agent": {"pdf.merge.reorder": ["fail", "pass", "fail"]}
+  "agent": {"pdf.merge.invalid": ["fail", "pass", "fail"]}
 }
 ```
 

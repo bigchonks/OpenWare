@@ -451,10 +451,16 @@ def spec_page(info: dict[str, Any], spec: Spec, current: SpecState, viewer: View
             + "</section>"
         )
     bug_rows = [[e(b.id), state(b.id), e(b.severity), e(b.summary)] for b in spec.bugs]
+    interface = "".join(f"<li>{e(line)}</li>" for line in spec.interface)
     body = (
         f"<h1>{e(spec.project)} spec</h1><p>Met or open on the current base {short(current.base)}. "
-        "A criterion's value is what a change that makes its acceptance test pass earns, before "
-        "quality.</p>"
+        "A feature counts, with its worth, once every one of its criteria is met; the value of a "
+        "submission decides which one wins.</p>"
+        + (
+            f"<section><h2>How the tool fits together</h2><ul>{interface}</ul></section>"
+            if interface
+            else ""
+        )
         + "".join(blocks)
         + "<h2>Bugs</h2>"
         + table(["Bug", "State", "Severity", "Summary"], bug_rows)

@@ -64,6 +64,8 @@ def _feature_scope(tool: str, feature: Feature) -> list[str]:
 
 def _tool_wide(tool: str) -> list[str]:
     return [
+        f"{tool}/src/app/**",
+        f"{tool}/src/model/**",
         f"{tool}/src/shared/**",
         f"{tool}/src/main.tsx",
         f"{tool}/src/main.css",

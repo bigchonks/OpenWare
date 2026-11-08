@@ -1,9 +1,0 @@
-.merge-panel__actions {
-	display: flex;
-	gap: 0.5rem;
-	margin-block-end: 1rem;
-}
-
-.merge-panel__error {
-	color: var(--suite-danger);
-}

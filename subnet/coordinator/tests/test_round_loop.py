@@ -48,8 +48,8 @@ def test_rounds_merge_winners_carry_over_and_set_matching_weights(loop: Loop) ->
             loop.bundle(
                 "Alice",
                 "pdf-toolkit",
-                "split",
-                ["pdf.split.ranges", "pdf.split.every-page", "pdf.split.invalid-range"],
+                "merge",
+                ["pdf.merge.add", "pdf.merge.bookmarks", "pdf.merge.invalid"],
             )
         ],
     )
@@ -57,11 +57,11 @@ def test_rounds_merge_winners_carry_over_and_set_matching_weights(loop: Loop) ->
         "Bob", [loop.bundle("Bob", "example", "export", [f"example.export.{s}" for s in STEPS])]
     )
     loop.submit("Carol", [
-        loop.bundle("Carol", "pdf-toolkit", "rotate", ["pdf.rotate.all", "pdf.rotate.one"]),
+        loop.bundle("Carol", "pdf-toolkit", "rotate", ["pdf.rotate.selected", "pdf.rotate.all"]),
         loop.bundle("Carol", "example", "convert", [f"example.convert.{s}" for s in STEPS]),
     ])  # fmt: skip
     clash = loop.bundle(
-        "Dave", "pdf-toolkit", "rotate", ["pdf.rotate.all", "pdf.rotate.one"], name="turn"
+        "Dave", "pdf-toolkit", "rotate", ["pdf.rotate.selected", "pdf.rotate.all"], name="turn"
     )
     loop.submit("Dave", [clash])
     first = loop.close_round()
@@ -93,7 +93,7 @@ def test_rounds_merge_winners_carry_over_and_set_matching_weights(loop: Loop) ->
                 "Alice",
                 "pdf-toolkit",
                 "rotate",
-                ["pdf.rotate.all", "pdf.rotate.one"],
+                ["pdf.rotate.selected", "pdf.rotate.all"],
                 seed="dave-like",
                 name="turn",
             )
@@ -117,7 +117,7 @@ def test_invalid_commitments_are_recorded_not_evaluated(loop: Loop) -> None:
         "Alice",
         "pdf-toolkit",
         "split",
-        ["pdf.split.ranges", "pdf.split.every-page", "pdf.split.invalid-range"],
+        ["pdf.split.extract", "pdf.split.every-page"],
     )
     loop.submit("Alice", [bundle])
     hotkey, fields = loop.pending[0]
@@ -139,7 +139,7 @@ def test_emergency_controls(loop: Loop) -> None:
                 "Alice",
                 "pdf-toolkit",
                 "split",
-                ["pdf.split.ranges", "pdf.split.every-page", "pdf.split.invalid-range"],
+                ["pdf.split.extract", "pdf.split.every-page"],
             )
         ],
     )
@@ -194,7 +194,7 @@ def test_permit_holders_that_never_report_do_not_stall_rounds(loop: Loop) -> Non
                 "Alice",
                 "pdf-toolkit",
                 "split",
-                ["pdf.split.ranges", "pdf.split.every-page", "pdf.split.invalid-range"],
+                ["pdf.split.extract", "pdf.split.every-page"],
             )
         ],
     )
@@ -205,7 +205,7 @@ def test_permit_holders_that_never_report_do_not_stall_rounds(loop: Loop) -> Non
     ]
     loop.submit(
         "Alice",
-        [loop.bundle("Alice", "pdf-toolkit", "rotate", ["pdf.rotate.all", "pdf.rotate.one"])],
+        [loop.bundle("Alice", "pdf-toolkit", "rotate", ["pdf.rotate.selected", "pdf.rotate.all"])],
     )
     number = loop.close_round()
     round_record = next(r for r in ledger(loop) if r.kind == "round" and r.round == number)

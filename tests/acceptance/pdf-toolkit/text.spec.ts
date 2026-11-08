@@ -1,35 +1,24 @@
-import type { Locator, Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
 import { expect, fixtureFile, test } from "@suite/e2e";
-import {
-	button,
-	chooseFile,
-	chooseFiles,
-	countDownloads,
-	openFeature,
-	savedPdf,
-	texts,
-} from "./support.ts";
+import { addFromMenu, openToolkit, pages, savePdf, type Tool, texts } from "./support.ts";
 
-const REGION = "Text to PDF";
-
-/** Converts notes.txt and checks the PDF holds its text on one page. */
-async function convertNotes(page: Page, panel: Locator): Promise<void> {
-	await chooseFile(page, panel, "Add text file", "notes.txt");
-	const pages = texts(await savedPdf(page, panel, "Convert to PDF"));
+/** Adds notes.txt and checks the saved PDF holds its text on one page. */
+async function addNotes(page: Page, tool: Tool): Promise<void> {
+	await addFromMenu(page, tool, "Add text file", ["notes.txt"]);
+	const saved = texts(await savePdf(page, tool));
 	const notes = fixtureFile("pdf-toolkit", "notes.txt").buffer.toString("utf8");
-	expect(pages).toHaveLength(1);
-	expect(pages[0]).toContain(notes.replace(/\s+/g, " ").trim());
+	expect(saved).toHaveLength(1);
+	expect(saved[0]).toContain(notes.replace(/\s+/g, " ").trim());
 }
 
 test("pdf.text.convert", async ({ page }) => {
-	await convertNotes(page, await openFeature(page, REGION));
+	await addNotes(page, await openToolkit(page));
 });
 
 test("pdf.text.invalid", async ({ page }) => {
-	const panel = await openFeature(page, REGION);
-	const downloads = countDownloads(page);
-	await chooseFiles(page, button(panel, "Add text file"), ["photo.png"]);
-	await expect(panel.getByRole("alert")).toContainText("photo.png");
-	expect(downloads()).toBe(0);
-	await convertNotes(page, panel);
+	const tool = await openToolkit(page);
+	await addFromMenu(page, tool, "Add text file", ["photo.png"]);
+	await expect(tool.getByRole("alert")).toContainText("photo.png");
+	await expect(pages(tool).getByRole("option")).toHaveCount(0);
+	await addNotes(page, tool);
 });

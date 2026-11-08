@@ -29,14 +29,20 @@ TARGET = {
     "additionalProperties": False,
 }
 
+MODIFIERS = {
+    "type": "array",
+    "items": {"type": "string", "enum": ["Alt", "Control", "ControlOrMeta", "Meta", "Shift"]},
+    "description": "Keys held during the click, such as Shift to extend a selection",
+}
+
 TOOLS = [
     function_tool("snapshot", "Accessibility snapshot of the shell and the tool frame.", {}, []),
-    function_tool("click", "Click an element.", {"target": TARGET}, ["target"]),
+    function_tool("click", "Click an element, holding any modifier keys given.", {"target": TARGET, "modifiers": MODIFIERS}, ["target"]),
     function_tool("fill", "Replace the text in an input.", {"target": TARGET, "text": {"type": "string"}}, ["target", "text"]),
     function_tool("press", "Press a key, such as Enter, Tab, ArrowDown or Control+A.", {"key": {"type": "string"}}, ["key"]),
     function_tool("check", "Check or uncheck a checkbox or radio.", {"target": TARGET, "checked": {"type": "boolean"}}, ["target", "checked"]),
     function_tool("select_option", "Choose an option in a select element.", {"target": TARGET, "option": {"type": "string"}}, ["target", "option"]),
-    function_tool("drag", "Drag one element onto another.", {"source": TARGET, "target": TARGET}, ["source", "target"]),
+    function_tool("drag", "Drag one element onto another, onto its centre or its left or right half.", {"source": TARGET, "target": TARGET, "side": {"type": "string", "enum": ["left", "right"]}}, ["source", "target"]),
     function_tool(
         "choose_files",
         "Click an element that opens a file picker and choose files from the provided list.",
@@ -134,7 +140,7 @@ class Browser:
 
     def _act(self, name: str, args: dict[str, Any]) -> None:
         if name == "click":
-            self.locate(args["target"]).click()
+            self.locate(args["target"]).click(modifiers=list(args.get("modifiers", [])))
         elif name == "fill":
             self.locate(args["target"]).fill(str(args["text"]))
         elif name == "press":
@@ -144,11 +150,21 @@ class Browser:
         elif name == "select_option":
             self.locate(args["target"]).select_option(label=str(args["option"]))
         elif name == "drag":
-            self.locate(args["source"]).drag_to(self.locate(args["target"]))
+            self._drag(args["source"], args["target"], args.get("side"))
         elif name == "choose_files":
             self._choose(args["target"], [str(f) for f in args["files"]])
         else:
             raise ValueError(f"Unknown tool {name}")
+
+    def _drag(self, source: dict[str, Any], target: dict[str, Any], side: str | None) -> None:
+        """Drags onto the target's centre, or a point well inside its left or right half."""
+        onto = self.locate(target)
+        box = onto.bounding_box()
+        if side is None or box is None:
+            self.locate(source).drag_to(onto)
+            return
+        x = box["width"] * (0.15 if side == "left" else 0.85)
+        self.locate(source).drag_to(onto, target_position={"x": x, "y": box["height"] / 2})
 
     def _choose(self, target: dict[str, Any], files: list[str]) -> None:
         paths = [self.fixtures / Path(f).name for f in files]

@@ -1,6 +1,7 @@
 project: pdf-toolkit
-panel: {feature: reverse, component: ReversePanel}
-capabilities: [files.open, files.save]
+builds_on: workspace
+parts:
+  - {slot: document-menu, feature: reverse, component: ReverseMenuItem, suite: false}
 claims:
   - type: feature
     criteria: [pdf.reverse.all]

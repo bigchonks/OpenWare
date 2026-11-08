@@ -1,1 +1,1 @@
-export { SplitPanel } from "./ui/split-panel.tsx";
+export { ExtractMenuItem } from "./ui/extract-menu-item.tsx";

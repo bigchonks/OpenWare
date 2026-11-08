@@ -79,7 +79,7 @@ Each submission carries a manifest naming what it claims. A feature claim lists 
 project: pdf-toolkit
 claims:
   - type: feature
-    criteria: [pdf.rotate.all, pdf.rotate.one]
+    criteria: [pdf.rotate.selected, pdf.rotate.all]
     tests: [tools/pdf-toolkit/tests/e2e/rotate/rotate.spec.ts]
 ```
 

@@ -1,32 +1,26 @@
 {
 	"criteria": {
-		"pdf.merge.open-many": {
+		"pdf.merge.add": {
 			"steps": [
 				{
-					"name": "choose_files",
+					"name": "click",
 					"arguments": {
 						"target": {
 							"frame": "tool",
 							"role": "button",
-							"name": "Add PDFs"
-						},
-						"files": ["alpha.pdf", "beta.pdf", "gamma.pdf"]
+							"name": "File"
+						}
 					}
-				}
-			],
-			"pass_if": ["alpha.pdf, 3 pages", "beta.pdf, 2 pages", "gamma.pdf, 1 page"]
-		},
-		"pdf.merge.output": {
-			"steps": [
+				},
 				{
 					"name": "choose_files",
 					"arguments": {
 						"target": {
 							"frame": "tool",
-							"role": "button",
-							"name": "Add PDFs"
+							"role": "menuitem",
+							"name": "Open PDF"
 						},
-						"files": ["alpha.pdf", "beta.pdf", "gamma.pdf"]
+						"files": ["alpha.pdf"]
 					}
 				},
 				{
@@ -35,7 +29,28 @@
 						"target": {
 							"frame": "tool",
 							"role": "button",
-							"name": "Merge"
+							"name": "File"
+						}
+					}
+				},
+				{
+					"name": "choose_files",
+					"arguments": {
+						"target": {
+							"frame": "tool",
+							"role": "menuitem",
+							"name": "Add PDFs"
+						},
+						"files": ["beta.pdf", "gamma.pdf"]
+					}
+				},
+				{
+					"name": "click",
+					"arguments": {
+						"target": {
+							"frame": "tool",
+							"role": "button",
+							"name": "Save PDF"
 						}
 					}
 				},
@@ -48,28 +63,37 @@
 				{
 					"name": "inspect_download",
 					"arguments": {
-						"name": "1-merged.pdf"
+						"name": "1-alpha.pdf"
 					}
 				}
 			],
 			"pass_if": [
 				"\"page_count\": 6",
-				"{\"number\": 1, \"text\": \"Alpha page 1\"",
 				"{\"number\": 4, \"text\": \"Beta page 1\"",
 				"{\"number\": 6, \"text\": \"Gamma page 1\""
 			]
 		},
-		"pdf.merge.reorder": {
+		"pdf.reverse.all": {
 			"steps": [
+				{
+					"name": "click",
+					"arguments": {
+						"target": {
+							"frame": "tool",
+							"role": "button",
+							"name": "File"
+						}
+					}
+				},
 				{
 					"name": "choose_files",
 					"arguments": {
 						"target": {
 							"frame": "tool",
-							"role": "button",
-							"name": "Add PDFs"
+							"role": "menuitem",
+							"name": "Open PDF"
 						},
-						"files": ["alpha.pdf", "beta.pdf", "gamma.pdf"]
+						"files": ["alpha.pdf"]
 					}
 				},
 				{
@@ -78,7 +102,17 @@
 						"target": {
 							"frame": "tool",
 							"role": "button",
-							"name": "Move gamma.pdf up"
+							"name": "Document"
+						}
+					}
+				},
+				{
+					"name": "click",
+					"arguments": {
+						"target": {
+							"frame": "tool",
+							"role": "menuitem",
+							"name": "Reverse page order"
 						}
 					}
 				},
@@ -88,17 +122,7 @@
 						"target": {
 							"frame": "tool",
 							"role": "button",
-							"name": "Move gamma.pdf up"
-						}
-					}
-				},
-				{
-					"name": "click",
-					"arguments": {
-						"target": {
-							"frame": "tool",
-							"role": "button",
-							"name": "Merge"
+							"name": "Save PDF"
 						}
 					}
 				},
@@ -111,27 +135,53 @@
 				{
 					"name": "inspect_download",
 					"arguments": {
-						"name": "1-merged.pdf"
+						"name": "1-alpha.pdf"
 					}
 				}
 			],
 			"pass_if": [
-				"{\"number\": 1, \"text\": \"Gamma page 1\"",
-				"{\"number\": 2, \"text\": \"Alpha page 1\"",
-				"{\"number\": 6, \"text\": \"Beta page 2\""
+				"\"page_count\": 3",
+				"{\"number\": 1, \"text\": \"Alpha page 3\"",
+				"{\"number\": 3, \"text\": \"Alpha page 1\""
 			]
 		},
-		"pdf.merge.remove": {
+		"pdf.rotate.all": {
 			"steps": [
+				{
+					"name": "click",
+					"arguments": {
+						"target": {
+							"frame": "tool",
+							"role": "button",
+							"name": "File"
+						}
+					}
+				},
 				{
 					"name": "choose_files",
 					"arguments": {
 						"target": {
 							"frame": "tool",
-							"role": "button",
-							"name": "Add PDFs"
+							"role": "menuitem",
+							"name": "Open PDF"
 						},
-						"files": ["alpha.pdf", "beta.pdf", "gamma.pdf"]
+						"files": ["alpha.pdf"]
+					}
+				},
+				{
+					"name": "click",
+					"arguments": {
+						"target": {
+							"frame": "tool",
+							"role": "option",
+							"name": "alpha.pdf page 1"
+						}
+					}
+				},
+				{
+					"name": "press",
+					"arguments": {
+						"key": "Control+A"
 					}
 				},
 				{
@@ -140,7 +190,7 @@
 						"target": {
 							"frame": "tool",
 							"role": "button",
-							"name": "Remove beta.pdf"
+							"name": "Rotate left"
 						}
 					}
 				},
@@ -150,7 +200,7 @@
 						"target": {
 							"frame": "tool",
 							"role": "button",
-							"name": "Merge"
+							"name": "Save PDF"
 						}
 					}
 				},
@@ -163,23 +213,26 @@
 				{
 					"name": "inspect_download",
 					"arguments": {
-						"name": "1-merged.pdf"
+						"name": "1-alpha.pdf"
 					}
 				}
 			],
-			"pass_if": ["\"page_count\": 4", "{\"number\": 4, \"text\": \"Gamma page 1\""]
+			"pass_if": [
+				"{\"number\": 1, \"text\": \"Alpha page 1\", \"rotation\": 270",
+				"{\"number\": 2, \"text\": \"Alpha page 2\", \"rotation\": 270",
+				"{\"number\": 3, \"text\": \"Alpha page 3\", \"rotation\": 270"
+			]
 		},
-		"pdf.merge.invalid": {
+		"pdf.rotate.selected": {
 			"steps": [
 				{
-					"name": "choose_files",
+					"name": "click",
 					"arguments": {
 						"target": {
 							"frame": "tool",
 							"role": "button",
-							"name": "Add PDFs"
-						},
-						"files": ["alpha.pdf"]
+							"name": "File"
+						}
 					}
 				},
 				{
@@ -187,37 +240,20 @@
 					"arguments": {
 						"target": {
 							"frame": "tool",
-							"role": "button",
-							"name": "Add PDFs"
-						},
-						"files": ["notes.txt"]
-					}
-				}
-			],
-			"pass_if": ["notes.txt is not a", "alpha.pdf, 3 pages"]
-		},
-		"pdf.split.ranges": {
-			"steps": [
-				{
-					"name": "choose_files",
-					"arguments": {
-						"target": {
-							"frame": "tool",
-							"role": "button",
-							"name": "Choose PDF to split"
+							"role": "menuitem",
+							"name": "Open PDF"
 						},
 						"files": ["alpha.pdf"]
 					}
 				},
 				{
-					"name": "fill",
+					"name": "click",
 					"arguments": {
 						"target": {
 							"frame": "tool",
-							"role": "textbox",
-							"name": "Pages to extract"
-						},
-						"text": "1,3"
+							"role": "option",
+							"name": "alpha.pdf page 2"
+						}
 					}
 				},
 				{
@@ -226,7 +262,95 @@
 						"target": {
 							"frame": "tool",
 							"role": "button",
-							"name": "Extract"
+							"name": "Rotate right"
+						}
+					}
+				},
+				{
+					"name": "click",
+					"arguments": {
+						"target": {
+							"frame": "tool",
+							"role": "button",
+							"name": "Save PDF"
+						}
+					}
+				},
+				{
+					"name": "wait",
+					"arguments": {
+						"seconds": 1
+					}
+				},
+				{
+					"name": "inspect_download",
+					"arguments": {
+						"name": "1-alpha.pdf"
+					}
+				}
+			],
+			"pass_if": [
+				"{\"number\": 1, \"text\": \"Alpha page 1\", \"rotation\": 0",
+				"{\"number\": 2, \"text\": \"Alpha page 2\", \"rotation\": 90",
+				"{\"number\": 3, \"text\": \"Alpha page 3\", \"rotation\": 0"
+			]
+		},
+		"pdf.split.extract": {
+			"steps": [
+				{
+					"name": "click",
+					"arguments": {
+						"target": {
+							"frame": "tool",
+							"role": "button",
+							"name": "File"
+						}
+					}
+				},
+				{
+					"name": "choose_files",
+					"arguments": {
+						"target": {
+							"frame": "tool",
+							"role": "menuitem",
+							"name": "Open PDF"
+						},
+						"files": ["alpha.pdf"]
+					}
+				},
+				{
+					"name": "click",
+					"arguments": {
+						"target": {
+							"frame": "tool",
+							"role": "option",
+							"name": "alpha.pdf page 1"
+						}
+					}
+				},
+				{
+					"name": "press",
+					"arguments": {
+						"key": "Control+A"
+					}
+				},
+				{
+					"name": "click",
+					"arguments": {
+						"target": {
+							"frame": "tool",
+							"role": "button",
+							"name": "File"
+						}
+					}
+				},
+				{
+					"name": "click",
+					"arguments": {
+						"target": {
+							"frame": "tool",
+							"role": "menuitem",
+							"name": "Extract selected pages"
 						}
 					}
 				},
@@ -243,21 +367,27 @@
 					}
 				}
 			],
-			"pass_if": [
-				"\"page_count\": 2",
-				"{\"number\": 1, \"text\": \"Alpha page 1\"",
-				"{\"number\": 2, \"text\": \"Alpha page 3\""
-			]
+			"pass_if": ["\"page_count\": 3", "{\"number\": 1, \"text\": \"Alpha page 1\""]
 		},
-		"pdf.rotate.all": {
+		"pdf.workspace.invalid": {
 			"steps": [
+				{
+					"name": "click",
+					"arguments": {
+						"target": {
+							"frame": "tool",
+							"role": "button",
+							"name": "File"
+						}
+					}
+				},
 				{
 					"name": "choose_files",
 					"arguments": {
 						"target": {
 							"frame": "tool",
-							"role": "button",
-							"name": "Choose PDF to rotate"
+							"role": "menuitem",
+							"name": "Open PDF"
 						},
 						"files": ["alpha.pdf"]
 					}
@@ -268,62 +398,75 @@
 						"target": {
 							"frame": "tool",
 							"role": "button",
-							"name": "Rotate and save"
+							"name": "File"
 						}
 					}
 				},
 				{
-					"name": "wait",
+					"name": "choose_files",
 					"arguments": {
-						"seconds": 1
+						"target": {
+							"frame": "tool",
+							"role": "menuitem",
+							"name": "Open PDF"
+						},
+						"files": ["notes.txt"]
+					}
+				}
+			],
+			"pass_if": ["notes.txt is not a readable PDF", "alpha.pdf, 3 pages"]
+		},
+		"pdf.workspace.open": {
+			"steps": [
+				{
+					"name": "click",
+					"arguments": {
+						"target": {
+							"frame": "tool",
+							"role": "button",
+							"name": "File"
+						}
 					}
 				},
 				{
-					"name": "inspect_download",
+					"name": "choose_files",
 					"arguments": {
-						"name": "1-alpha-rotated.pdf"
+						"target": {
+							"frame": "tool",
+							"role": "menuitem",
+							"name": "Open PDF"
+						},
+						"files": ["alpha.pdf"]
 					}
 				}
 			],
 			"pass_if": [
-				"{\"number\": 1, \"text\": \"Alpha page 1\", \"rotation\": 90",
-				"{\"number\": 2, \"text\": \"Alpha page 2\", \"rotation\": 90",
-				"{\"number\": 3, \"text\": \"Alpha page 3\", \"rotation\": 90"
+				"option \"alpha.pdf page 1\"",
+				"option \"alpha.pdf page 3\"",
+				"alpha.pdf, 3 pages"
 			]
 		},
-		"pdf.rotate.one": {
+		"pdf.workspace.save": {
 			"steps": [
+				{
+					"name": "click",
+					"arguments": {
+						"target": {
+							"frame": "tool",
+							"role": "button",
+							"name": "File"
+						}
+					}
+				},
 				{
 					"name": "choose_files",
 					"arguments": {
 						"target": {
 							"frame": "tool",
-							"role": "button",
-							"name": "Choose PDF to rotate"
+							"role": "menuitem",
+							"name": "Open PDF"
 						},
 						"files": ["alpha.pdf"]
-					}
-				},
-				{
-					"name": "check",
-					"arguments": {
-						"target": {
-							"frame": "tool",
-							"role": "checkbox",
-							"name": "Page 1"
-						},
-						"checked": false
-					}
-				},
-				{
-					"name": "check",
-					"arguments": {
-						"target": {
-							"frame": "tool",
-							"role": "checkbox",
-							"name": "Page 3"
-						},
-						"checked": false
 					}
 				},
 				{
@@ -332,7 +475,7 @@
 						"target": {
 							"frame": "tool",
 							"role": "button",
-							"name": "Rotate and save"
+							"name": "Save PDF"
 						}
 					}
 				},
@@ -345,57 +488,135 @@
 				{
 					"name": "inspect_download",
 					"arguments": {
-						"name": "1-alpha-rotated.pdf"
-					}
-				}
-			],
-			"pass_if": [
-				"{\"number\": 1, \"text\": \"Alpha page 1\", \"rotation\": 0",
-				"{\"number\": 2, \"text\": \"Alpha page 2\", \"rotation\": 90",
-				"{\"number\": 3, \"text\": \"Alpha page 3\", \"rotation\": 0"
-			]
-		},
-		"pdf.reverse.all": {
-			"steps": [
-				{
-					"name": "choose_files",
-					"arguments": {
-						"target": {
-							"frame": "tool",
-							"role": "button",
-							"name": "Choose PDF to reverse"
-						},
-						"files": ["alpha.pdf"]
-					}
-				},
-				{
-					"name": "click",
-					"arguments": {
-						"target": {
-							"frame": "tool",
-							"role": "button",
-							"name": "Reverse alpha.pdf and save"
-						}
-					}
-				},
-				{
-					"name": "wait",
-					"arguments": {
-						"seconds": 1
-					}
-				},
-				{
-					"name": "inspect_download",
-					"arguments": {
-						"name": "1-alpha-reversed.pdf"
+						"name": "1-alpha.pdf"
 					}
 				}
 			],
 			"pass_if": [
 				"\"page_count\": 3",
-				"{\"number\": 1, \"text\": \"Alpha page 3\"",
-				"{\"number\": 3, \"text\": \"Alpha page 1\""
+				"{\"number\": 1, \"text\": \"Alpha page 1\"",
+				"{\"number\": 3, \"text\": \"Alpha page 3\""
 			]
+		},
+		"pdf.workspace.select": {
+			"steps": [
+				{
+					"name": "click",
+					"arguments": {
+						"target": {
+							"frame": "tool",
+							"role": "button",
+							"name": "File"
+						}
+					}
+				},
+				{
+					"name": "choose_files",
+					"arguments": {
+						"target": {
+							"frame": "tool",
+							"role": "menuitem",
+							"name": "Open PDF"
+						},
+						"files": ["alpha.pdf"]
+					}
+				},
+				{
+					"name": "click",
+					"arguments": {
+						"target": {
+							"frame": "tool",
+							"role": "option",
+							"name": "alpha.pdf page 1"
+						}
+					}
+				},
+				{
+					"name": "click",
+					"arguments": {
+						"target": {
+							"frame": "tool",
+							"role": "option",
+							"name": "alpha.pdf page 3"
+						},
+						"modifiers": ["Shift"]
+					}
+				},
+				{
+					"name": "click",
+					"arguments": {
+						"target": {
+							"frame": "tool",
+							"role": "option",
+							"name": "alpha.pdf page 2"
+						},
+						"modifiers": ["ControlOrMeta"]
+					}
+				}
+			],
+			"pass_if": [
+				"option \"alpha.pdf page 1\" [selected]",
+				"option \"alpha.pdf page 3\" [selected]",
+				"3 pages, 2 selected"
+			]
+		},
+		"pdf.workspace.select-all": {
+			"steps": [
+				{
+					"name": "click",
+					"arguments": {
+						"target": {
+							"frame": "tool",
+							"role": "button",
+							"name": "File"
+						}
+					}
+				},
+				{
+					"name": "choose_files",
+					"arguments": {
+						"target": {
+							"frame": "tool",
+							"role": "menuitem",
+							"name": "Open PDF"
+						},
+						"files": ["alpha.pdf"]
+					}
+				},
+				{
+					"name": "click",
+					"arguments": {
+						"target": {
+							"frame": "tool",
+							"role": "option",
+							"name": "alpha.pdf page 1"
+						}
+					}
+				},
+				{
+					"name": "press",
+					"arguments": {
+						"key": "Control+A"
+					}
+				}
+			],
+			"pass_if": ["3 pages, 3 selected"]
+		},
+		"pdf.workspace.start": {
+			"steps": [
+				{
+					"name": "choose_files",
+					"arguments": {
+						"target": {
+							"frame": "tool",
+							"role": "button",
+							"name": "Open PDF"
+						},
+						"files": ["gamma.pdf"]
+					}
+				}
+			],
+			"pass_if": ["option \"gamma.pdf page 1\"", "gamma.pdf, 1 page"]
 		}
 	},
 	"review": {

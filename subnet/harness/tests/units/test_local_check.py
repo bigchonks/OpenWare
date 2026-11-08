@@ -66,11 +66,10 @@ def test_a_test_may_be_replaced_only_where_an_acceptance_test_of_its_feature_new
     split = "tools/pdf-toolkit/tests/e2e/split/split.spec.ts"
     replaced = [EXISTING, split, loose]
     tool = "tools/pdf-toolkit"
-    assert refused_replacements(replaced, ["pdf.merge.reorder"], spec, tool) == [split, loose]
+    assert refused_replacements(replaced, ["pdf.merge.add"], spec, tool) == [split, loose]
     assert refused_replacements(replaced, [], spec, tool) == replaced
     assert (
-        refused_replacements([EXISTING], ["pdf.merge.reorder", "pdf.split.ranges"], spec, tool)
-        == []
+        refused_replacements([EXISTING], ["pdf.merge.add", "pdf.split.extract"], spec, tool) == []
     )
 
 
@@ -137,7 +136,7 @@ def test_a_criterion_broken_only_in_webkit_is_paid_and_a_rewritten_test_replaces
     inputs: CheckInputs, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     merge = "tests/acceptance/pdf-toolkit/merge.spec.ts"
-    one, two = "pdf.merge.reorder", "pdf.merge.output"
+    one, two = "pdf.merge.invalid", "pdf.merge.add"
     base_tests = {
         (merge, one, "chromium"): "passed", (merge, one, "webkit"): "failed",
         (merge, two, "chromium"): "passed", (merge, two, "webkit"): "passed",

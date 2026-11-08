@@ -1,1 +1,1 @@
-export { MergePanel } from "./ui/merge-panel.tsx";
+export { AddPdfsMenuItem } from "./ui/add-pdfs-menu-item.tsx";

@@ -1,7 +1,10 @@
+# Meets one of the split feature's two criteria: extracting the selection, not every page into its
+# own file. A feature with only some criteria met is worth nothing.
 project: pdf-toolkit
-panel: {feature: split, component: SplitPanel}
-capabilities: [files.open, files.save]
+builds_on: workspace
+parts:
+  - {slot: file-menu, feature: split, component: ExtractMenuItem}
 claims:
   - type: feature
-    criteria: [pdf.split.ranges]
-    tests: [tools/pdf-toolkit/tests/e2e/split/ranges.spec.ts]
+    criteria: [pdf.split.extract]
+    tests: [tools/pdf-toolkit/tests/e2e/split/extract.spec.ts]

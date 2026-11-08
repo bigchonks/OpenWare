@@ -5,8 +5,8 @@ Run with `uv run pytest -m devsim agent-miner/tests/test_agent_live.py -s`. Port
 
 In one round, a CLI-mode miner whose fake agent applies the recorded `reverse` submission and an
 API-mode miner whose stub model writes the recorded `rotate` submission through the tools both run
-the check on their side and push. Each completes a feature; the sim evaluates both, and rotate
-(rank 3) beats reverse (rank 8).
+the check on their side and push. Each brings the document workspace and completes it and its own
+feature; the sim evaluates both, and rotate (rank 4) beats reverse (rank 10).
 """
 
 import shutil
@@ -172,6 +172,6 @@ def test_agent_miners_check_push_and_win_in_a_real_round(work: Path) -> None:
         assert (rows["api-miner"]["rank"], rows["api-miner"]["merged"]) == (1, 1)
         assert (rows["cli-miner"]["status"], rows["cli-miner"]["rank"]) == ("scored", 2)
         report = owner.get(f"/api/submissions/{rows['api-miner']['id']}")["report"]
-        assert [f["id"] for f in report["score"]["features"]] == ["pdf.rotate"]
+        assert [f["id"] for f in report["score"]["features"]] == ["pdf.workspace", "pdf.rotate"]
     finally:
         server.stop()

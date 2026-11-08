@@ -44,19 +44,19 @@ def test_a_feature_counts_only_when_every_criterion_is_verified() -> None:
     claim = FeatureClaim(MERGE, (TEST,))
     report = run(claim, Evidence(tests=proven(), agent=dict.fromkeys(MERGE, PASS)))
     assert report["status"] == "verified"
-    assert report["value"] == pytest.approx(100 / math.sqrt(1))
-    agent = dict.fromkeys(MERGE, PASS) | {"pdf.merge.reorder": FAIL}
+    assert report["value"] == pytest.approx(100 / math.sqrt(2))
+    agent = dict.fromkeys(MERGE, PASS) | {"pdf.merge.invalid": FAIL}
     report = run(claim, Evidence(tests=proven(), agent=agent))
     assert report["status"] == "partly_verified"
-    assert (report["value"], report["claimed_value"]) == (0.0, pytest.approx(100))
+    assert (report["value"], report["claimed_value"]) == (0.0, pytest.approx(100 / math.sqrt(2)))
     assert report["features"] == [
-        {"id": "pdf.merge", "complete": False, "value": 0.0, "missing": ["pdf.merge.reorder"]}
+        {"id": "pdf.merge", "complete": False, "value": 0.0, "missing": ["pdf.merge.invalid"]}
     ]
 
 
 def test_some_criteria_of_a_feature_are_worth_nothing() -> None:
-    claim = FeatureClaim(("pdf.merge.output", "pdf.merge.reorder"), (TEST,))
-    agent = {"pdf.merge.output": PASS, "pdf.merge.reorder": PASS}
+    claim = FeatureClaim(("pdf.merge.add", "pdf.merge.invalid"), (TEST,))
+    agent = {"pdf.merge.add": PASS, "pdf.merge.invalid": PASS}
     report = run(claim, Evidence(tests=proven(), agent=agent))
     assert report["status"] == "verified"
     assert (report["value"], report["claimed_value"]) == (0.0, 0.0)
@@ -67,24 +67,24 @@ def test_criteria_met_earlier_count_towards_completing_a_feature() -> None:
     claim = FeatureClaim(rest, (TEST,))
     met = frozenset(c for c in MERGE if c not in rest)
     report = run(claim, Evidence(tests=proven(), agent=dict.fromkeys(rest, PASS)), met)
-    assert report["value"] == pytest.approx(100)
+    assert report["value"] == pytest.approx(100 / math.sqrt(2))
 
 
 def test_tests_that_pass_on_the_base_prove_nothing() -> None:
-    claim = FeatureClaim(("pdf.merge.output",), (TEST,))
+    claim = FeatureClaim(("pdf.merge.add",), (TEST,))
     evidence = Evidence(
-        tests={TEST: {"base": "passed", "candidate": "passed"}}, agent={"pdf.merge.output": PASS}
+        tests={TEST: {"base": "passed", "candidate": "passed"}}, agent={"pdf.merge.add": PASS}
     )
     report = run(claim, evidence)
     assert report["status"] == "rejected" and report["value"] == 0
 
 
 def test_met_criteria_are_worth_nothing_and_not_claimed() -> None:
-    claim = FeatureClaim(("pdf.merge.output",), (TEST,))
+    claim = FeatureClaim(("pdf.merge.add",), (TEST,))
     report = run(
         claim,
-        Evidence(tests=proven(), agent={"pdf.merge.output": PASS}),
-        frozenset({"pdf.merge.output"}),
+        Evidence(tests=proven(), agent={"pdf.merge.add": PASS}),
+        frozenset({"pdf.merge.add"}),
     )
     assert (report["value"], report["claimed_value"]) == (0.0, 0.0)
 

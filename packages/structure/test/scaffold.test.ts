@@ -152,7 +152,7 @@ describe("scaffolding a tool", () => {
 			expect(css).toContain(part);
 		}
 		expect(css).toContain("main > h1 {");
-		expect(css).toContain("main > section {");
+		expect(css).not.toContain("main > section");
 		repo.edit("tools/image-kit/src/main.css", (text) => text.replace("var(--suite-bg)", "#1b1b1b"));
 		expect(repo.findings()).toEqual([
 			expect.objectContaining({

@@ -4,7 +4,7 @@
 
 ## What you may change
 
-- Only files under `tools/<project>/`, and only the feature a claim is about: `tools/<project>/src/features/<feature>/`, `tools/<project>/src/shared/` for code two or more features use, and browser tests in `tools/<project>/tests/e2e/<feature>/`.
+- Only files under `tools/<project>/`, and only the feature a claim is about: `tools/<project>/src/features/<feature>/`, the tool-wide `src/app/` (the frame that places each feature's parts), `src/model/` (state several features share, such as the open document) and `src/shared/` (code two or more features use), and browser tests in `tools/<project>/tests/e2e/<feature>/`. A tool is one piece of software: build each feature into the frame the spec's interface section describes, not as a separate panel.
 - Never protected files: any `package.json`, `Cargo.toml` or lockfile, `tools/*/bench/`, and everything outside `tools/`. The full list is in `docs/harness.md`. A change outside the claimed scope, or to a protected file, scores zero.
 - Import only packages the tool already depends on. The owner pins every package and version (`product/projects.yaml`, `pnpm-workspace.yaml`).
 - Declare in `tool.yaml` only the capabilities the tool uses.

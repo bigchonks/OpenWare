@@ -1,9 +1,11 @@
 """Simulated miners for the full loop: real PDF toolkit changes, built against main as it is now.
 
 Each recipe in `submissions/<name>/` holds the files a miner writes (`tool/`, laid out from the
-tool's directory, so test runners never mistake them for the tool's own tests) and `recipe.yaml`: the claims, the panel to register in the tool's entry file and
-the bridge capabilities the change needs. A change is the diff between main and main with the
-recipe applied, so it stays valid whichever submissions merged before it.
+tool's directory, so test runners never mistake them for the tool's own tests) and `recipe.yaml`:
+the claims, the recipe it builds on, the parts it places in the tool's toolbar and the bridge
+capabilities the change needs. A recipe that builds on another brings that recipe's files where
+they are missing, so it applies to main alone and also on top of what merged before it. A change is
+the diff between main and main with the recipe applied.
 """
 
 import re
@@ -18,9 +20,24 @@ import yaml
 
 LIBRARY = Path(__file__).resolve().parent / "submissions"
 GIT = ["git", "-c", "user.name=miner", "-c", "user.email=miner@localhost"]
-IMPORT = re.compile(r'^import \{ \w+ \} from "\./features/([\w-]+)/index\.ts";$')
-PANEL = re.compile(r"^\t+<\w+Panel suite=\{suite\} />$")
-HEADING = re.compile(r"^\t+<h1>.*</h1>$")
+TOOLBAR = "src/app/toolbar.tsx"
+FRAME_IMPORT = './app/frame.tsx"'
+FEATURE_IMPORT = re.compile(r'^import \{ ([\w, ]+) \} from "\.\./features/([\w-]+)/index\.ts";$')
+# Where each slot of the toolbar starts, and the tag that closes it.
+SLOTS = {
+    "file-menu": ('<Menu label="File"', "Menu"),
+    "document-menu": ('<Menu label="Document"', "Menu"),
+    "page-actions": ('<div class="toolbar__actions"', "div"),
+}
+
+
+@dataclass(frozen=True, slots=True)
+class Part:
+    slot: str
+    feature: str
+    component: str
+    suite: bool = True
+    """Whether the component takes the platform as its `suite` prop."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -28,7 +45,8 @@ class Recipe:
     name: str
     project: str
     claims: list[dict[str, Any]]
-    panel: tuple[str, str] | None
+    builds_on: str | None
+    parts: list[Part]
     capabilities: list[str]
 
     @property
@@ -42,12 +60,12 @@ class Recipe:
 
 def recipe(name: str) -> Recipe:
     data = yaml.safe_load((LIBRARY / name / "recipe.yaml").read_text())
-    panel = data.get("panel")
     return Recipe(
         name=name,
         project=data["project"],
         claims=data["claims"],
-        panel=(panel["feature"], panel["component"]) if panel else None,
+        builds_on=data.get("builds_on"),
+        parts=[Part(**part) for part in data.get("parts", [])],
         capabilities=data.get("capabilities", []),
     )
 
@@ -58,19 +76,55 @@ def _git(repo: Path, *args: str) -> str:
     ).stdout
 
 
-def register_panel(entry: str, feature: str, component: str) -> str:
-    """Adds the feature's panel to a tool's main.tsx: its import, in sorted order, and its element
-    after the last panel, or after the heading when there is none yet."""
-    line = f'import {{ {component} }} from "./features/{feature}/index.ts";'
-    if line in entry:
-        return entry
-    lines = entry.replace("\nawait connect();", "\nconst suite = await connect();").splitlines()
-    later = [i for i, text in enumerate(lines) if (m := IMPORT.match(text)) and m[1] > feature]
-    stylesheet = next(i for i, text in enumerate(lines) if text.startswith('import "./'))
-    lines.insert(later[0] if later else stylesheet, line)
-    anchor = max(i for i, text in enumerate(lines) if PANEL.match(text) or HEADING.match(text))
-    indent = lines[anchor][: len(lines[anchor]) - len(lines[anchor].lstrip("\t"))]
-    lines.insert(anchor + 1, f"{indent}<{component} suite={{suite}} />")
+def _add_import(lines: list[str], part: Part) -> None:
+    """Imports the part's component from its feature, keeping the feature imports sorted."""
+    for index, line in enumerate(lines):
+        match = FEATURE_IMPORT.match(line)
+        if match is None or match[2] != part.feature:
+            continue
+        names = sorted({*match[1].split(", "), part.component})
+        lines[index] = (
+            f'import {{ {", ".join(names)} }} from "../features/{part.feature}/index.ts";'
+        )
+        return
+    later = [
+        i
+        for i, line in enumerate(lines)
+        if (m := FEATURE_IMPORT.match(line)) and m[2] > part.feature
+    ]
+    local = next(i for i, line in enumerate(lines) if line.startswith("import { Menu }"))
+    line = f'import {{ {part.component} }} from "../features/{part.feature}/index.ts";'
+    lines.insert(later[0] if later else local, line)
+
+
+def _add_element(lines: list[str], part: Part) -> None:
+    """Puts the part's element last in its slot, opening the slot's tag if it is empty."""
+    opening, tag = SLOTS[part.slot]
+    start = next(i for i, line in enumerate(lines) if line.strip().startswith(opening))
+    indent = lines[start][: len(lines[start]) - len(lines[start].lstrip("\t"))]
+    attributes = " suite={props.suite}" if part.suite else ""
+    element = f"{indent}\t<{part.component}{attributes} />"
+    line = lines[start]
+    if line.rstrip().endswith(f"></{tag}>"):
+        head = line.rstrip()[: -len(f"</{tag}>")]
+        lines[start : start + 1] = [head, element, f"{indent}</{tag}>"]
+        return
+    if line.rstrip().endswith("/>"):
+        lines[start : start + 1] = [line.rstrip()[:-2].rstrip() + ">", element, f"{indent}</{tag}>"]
+        return
+    end = next(i for i in range(start + 1, len(lines)) if lines[i] == f"{indent}</{tag}>")
+    lines.insert(end, element)
+
+
+def place_parts(toolbar: str, parts: list[Part]) -> str:
+    """Adds each part to the toolbar: its import and its element in its slot. Parts already in the
+    toolbar are left as they are."""
+    lines = toolbar.splitlines()
+    for part in parts:
+        if any(f"<{part.component} " in line or f"<{part.component}/>" in line for line in lines):
+            continue
+        _add_import(lines, part)
+        _add_element(lines, part)
     return "\n".join(lines) + "\n"
 
 
@@ -82,15 +136,45 @@ def add_capabilities(manifest: str, capabilities: list[str]) -> str:
     )
 
 
+def _bring_base(tool: Path, base: Recipe) -> None:
+    """Copies the base recipe's files that the tool does not have yet. The entry file and its
+    stylesheet are replaced while they do not mount the frame yet, as in the starter."""
+    starter = FRAME_IMPORT not in (tool / "src/main.tsx").read_text()
+    for source in base.files.rglob("*"):
+        target = tool / source.relative_to(base.files)
+        entry = target.parent == tool / "src" and target.name in ("main.tsx", "main.css")
+        if source.is_file() and (not target.exists() or (entry and starter)):
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(source, target)
+    _add_capabilities(tool, base.capabilities)
+
+
+def _add_capabilities(tool: Path, capabilities: list[str]) -> None:
+    if capabilities:
+        manifest = tool / "tool.yaml"
+        manifest.write_text(add_capabilities(manifest.read_text(), capabilities))
+
+
 def apply_recipe(tree: Path, item: Recipe) -> None:
     tool = tree / "tools" / item.project
+    if item.builds_on is not None:
+        _bring_base(tool, recipe(item.builds_on))
     shutil.copytree(item.files, tool, dirs_exist_ok=True)
-    if item.panel:
-        entry = tool / "src/main.tsx"
-        entry.write_text(register_panel(entry.read_text(), *item.panel))
-    if item.capabilities:
-        manifest = tool / "tool.yaml"
-        manifest.write_text(add_capabilities(manifest.read_text(), item.capabilities))
+    if item.parts:
+        toolbar = tool / TOOLBAR
+        toolbar.write_text(place_parts(toolbar.read_text(), item.parts))
+    _add_capabilities(tool, item.capabilities)
+
+
+def claims_for(item: Recipe, patch: str) -> list[dict[str, Any]]:
+    """The recipe's claims, after its base's claims when the change brings the base: a change that
+    adds the workspace must claim it, or the scope gate refuses the workspace's files."""
+    if item.builds_on is None:
+        return item.claims
+    base = recipe(item.builds_on)
+    tests = [test for claim in base.claims for test in claim.get("tests", [])]
+    brought = any(f"+++ b/{test}" in patch for test in tests)
+    return [*base.claims, *item.claims] if brought else item.claims
 
 
 def build_change(repo: str | Path, base: str, name: str) -> tuple[str, dict[str, Any]]:
@@ -103,5 +187,5 @@ def build_change(repo: str | Path, base: str, name: str) -> tuple[str, dict[str,
         apply_recipe(tree, item)
         _git(tree, "add", "-A")
         patch = _git(tree, "diff", "--cached", "--no-color", "--no-ext-diff")
-    manifest = {"project": item.project, "base_commit": base, "claims": item.claims}
+    manifest = {"project": item.project, "base_commit": base, "claims": claims_for(item, patch)}
     return patch, manifest

@@ -1,11 +1,17 @@
 import { expect, test } from "@suite/e2e";
-import { chooseFile, openFeature, savedPdf, texts } from "./support.ts";
+import { addFromMenu, expectPages, openPdf, savePdf, texts } from "./support.ts";
 
 test("pdf.interleave.alternate", async ({ page }) => {
-	const panel = await openFeature(page, "Interleave PDFs");
-	await chooseFile(page, panel, "Choose first PDF", "alpha.pdf");
-	await chooseFile(page, panel, "Choose second PDF", "beta.pdf");
-	expect(texts(await savedPdf(page, panel, "Interleave and save"))).toEqual([
+	const tool = await openPdf(page);
+	await addFromMenu(page, tool, "Interleave PDF", ["beta.pdf"]);
+	await expectPages(tool, [
+		"alpha.pdf page 1",
+		"beta.pdf page 1",
+		"alpha.pdf page 2",
+		"beta.pdf page 2",
+		"alpha.pdf page 3",
+	]);
+	expect(texts(await savePdf(page, tool))).toEqual([
 		"Alpha page 1",
 		"Beta page 1",
 		"Alpha page 2",

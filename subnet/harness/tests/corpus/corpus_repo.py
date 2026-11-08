@@ -33,7 +33,8 @@ def working_tree_files() -> list[str]:
 
 
 def build_repo(target: Path) -> tuple[Path, str]:
-    """The working tree as one commit, then the corpus base patch as main. Returns (repo, main)."""
+    """The working tree as one commit, then the corpus base patch and the corpus's frozen PDF spec
+    as main. Returns (repo, main)."""
     if target.exists():
         shutil.rmtree(target)
     target.mkdir(parents=True)
@@ -45,6 +46,8 @@ def build_repo(target: Path) -> tuple[Path, str]:
     git(target, "add", "-A")
     git(target, "commit", "-q", "-m", "working tree")
     git(target, "apply", "--index", str(CORPUS / "base.patch"))
+    shutil.copyfile(CORPUS / "spec.yaml", target / "product/spec/pdf-toolkit.yaml")
+    git(target, "add", "product/spec/pdf-toolkit.yaml")
     git(target, "commit", "-q", "-m", "corpus base")
     return target, git(target, "rev-parse", "HEAD").strip()
 

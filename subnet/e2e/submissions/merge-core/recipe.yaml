@@ -1,7 +1,10 @@
+# Meets one of the merge feature's three criteria: adding pages, without the bookmarks or the
+# alert for unreadable files. A feature with only some criteria met is worth nothing.
 project: pdf-toolkit
-panel: {feature: merge, component: MergePanel}
-capabilities: [files.open, files.save, ui.toast]
+builds_on: workspace
+parts:
+  - {slot: file-menu, feature: merge, component: AddPdfsMenuItem}
 claims:
   - type: feature
-    criteria: [pdf.merge.open-many, pdf.merge.output]
-    tests: [tools/pdf-toolkit/tests/e2e/merge/merge.spec.ts]
+    criteria: [pdf.merge.add]
+    tests: [tools/pdf-toolkit/tests/e2e/merge/add.spec.ts]

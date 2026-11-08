@@ -43,12 +43,14 @@ MARGIN = 5.0
 TOOL = "pdf-toolkit"
 # What each miner submits at each step. A recipe whose criteria are all met is skipped. Two recipes
 # for one miner: the second replaces the first commitment in the same round.
-# Step 1: rotate (rank 3) beats reverse (rank 8) and merges; reverse carries over; bad types fail
-# the screener. Step 2: the carried reverse conflicts with the merged rotate in main.tsx, a fresh
-# reverse on the new main merges, and split, which meets one of its feature's criteria, scores 0.
+# Step 1: rotate (rank 4) beats reverse (rank 10) and merges; reverse carries over; bad types fail
+# the screener. Both bring and claim the workspace. Step 2: the carried reverse conflicts with the
+# merged rotate in the toolbar, M1 resubmits its reverse on the new main and it merges, and split and
+# merge-core, which meet some of their feature's criteria, score 0. A miner resubmits its own work:
+# another miner sending the same code would be a copy.
 STEPS: list[dict[str, list[str]]] = [
     {"//M1": ["reverse"], "//M2": ["rotate"], "//M3": ["merge-bad-types"]},
-    {"//M2": ["split"], "//M3": ["merge-core", "reverse"]},
+    {"//M1": ["reverse"], "//M2": ["split"], "//M3": ["split", "merge-core"]},
 ]
 STEPS = STEPS[: max(1, int(os.environ.get("SUITE_FULL_STEPS", "2")))]
 
@@ -147,11 +149,14 @@ def reports_by_round(client: CoordinatorClient, numbers: list[int]) -> dict[int,
 
 
 def score_agreement(published: dict[int, list[Any]]) -> tuple[int, int]:
-    """(submissions whose every validator score is within 10% of the median, submissions)."""
-    by_submission: dict[str, list[float]] = defaultdict(list)
-    for reports in published.values():
+    """(evaluations whose every validator score is within 10% of the median, evaluations). An
+    evaluation is one submission in one round: a carried-over submission can score in one round
+    and conflict with main in the next."""
+    by_submission: dict[tuple[int, str], list[float]] = defaultdict(list)
+    for number, reports in published.items():
         for item in reports:
-            by_submission[item["submission_id"]].append(item["report"]["submission_score"])
+            key = (number, item["submission_id"])
+            by_submission[key].append(item["report"]["submission_score"])
     close = 0
     for scores in by_submission.values():
         median = statistics.median(scores)
@@ -226,7 +231,9 @@ def test_full_loop_on_a_local_chain(stack: Stack) -> None:
     }
     assert modes == {"full"}, modes
     assert len(merges) >= len(STEPS), "real changes merge through the full harness"
-    assert not any("pdf.split.ranges" in m["criteria"] for m in merges), "partial work never merges"
+    assert not any("pdf.split.extract" in m["criteria"] for m in merges), (
+        "partial work never merges"
+    )
     assert outcomes and set(outcomes.values()) == {"passed"}, "the merged tool passes its tests"
     assert any(s.get("screened") and s.get("code") == "MINER_TYPECHECK" for s in submissions)
     assert any(s.get("carry_over") for s in submissions), "non-winning submissions carry over"
@@ -239,7 +246,7 @@ def test_full_loop_on_a_local_chain(stack: Stack) -> None:
             if s["hotkey"] == third and s["round_submitted"] == submitted[1]
         }
         assert len(replacing) == 1, "only the replacing commitment counts"
-        assert not any("pdf.merge.output" in s.get("criteria", []) for s in replacing.values())
+        assert not any("pdf.split.extract" in s.get("criteria", []) for s in replacing.values())
 
     assert close >= 0.9 * total, summary
     assert agreeing >= 0.95 * contested, summary

@@ -1,50 +1,25 @@
 import type { Suite } from "@suite/tool-sdk";
-import { createSignal } from "solid-js";
-import { countPages } from "./logic/count-pages.ts";
-import { mergePdfs } from "./logic/merge-pdfs.ts";
-import { moveItem } from "./logic/move-item.ts";
+import {
+	addSources,
+	changePages,
+	documentName,
+	newKey,
+	openDocument,
+	pages,
+} from "../../model/document.ts";
+import { readPdf } from "../../model/read-pdf.ts";
 
-export interface MergeItem {
-	name: string;
-	pages: number;
-	data: ArrayBuffer;
-}
+const PDF = [".pdf", "application/pdf"];
 
-export function createMergeState(suite: Suite) {
-	const [items, setItems] = createSignal<MergeItem[]>([]);
-	const [busy, setBusy] = createSignal(false);
-
-	async function read(file: { name: string; data: ArrayBuffer }): Promise<MergeItem | null> {
-		try {
-			return { name: file.name, pages: await countPages(file.data), data: file.data };
-		} catch {
-			return null;
-		}
+/** Adds the pages of the chosen PDFs after the last page; the first starts a document if none is open. */
+export async function addPdfs(suite: Suite): Promise<void> {
+	const files = await suite.files.open({ accept: PDF, multiple: true });
+	for (const file of files) {
+		const data = new Uint8Array(file.data);
+		const source: number = newKey("file");
+		const added = await readPdf(file.name, source, data);
+		if (documentName() === "") openDocument(file.name, added);
+		else changePages([...pages(), ...added]);
+		addSources(new Map([[source, data]]));
 	}
-
-	return {
-		items,
-		busy,
-		async add(): Promise<void> {
-			const files = await suite.files.open({ accept: [".pdf", "application/pdf"], multiple: true });
-			const opened = await Promise.all(files.map(read));
-			setItems([...items(), ...opened.filter((item): item is MergeItem => item !== null)]);
-		},
-		move(from: number, to: number): void {
-			setItems(moveItem(items(), from, String(to)));
-		},
-		remove(index: number): void {
-			setItems(items().filter((_, position) => position !== index));
-		},
-		async merge(): Promise<void> {
-			setBusy(true);
-			try {
-				const data = await mergePdfs(items().map((item) => item.data));
-				await suite.files.save({ name: "merged.pdf", type: "application/pdf", data });
-				await suite.ui.toast(`Merged ${items().length} files`, "success");
-			} finally {
-				setBusy(false);
-			}
-		},
-	};
 }

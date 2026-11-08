@@ -68,7 +68,7 @@ def manifest(*claims: object) -> Manifest:
 
 
 FEATURE = FeatureClaim(
-    criteria=("pdf.merge.output",), tests=(f"{TOOL}/tests/e2e/merge/merge.spec.ts",)
+    criteria=("pdf.merge.add",), tests=(f"{TOOL}/tests/e2e/merge/merge.spec.ts",)
 )
 
 
@@ -78,13 +78,16 @@ def gate(m: Manifest, text: str) -> None:
     check_scope(patch, PROJECT, claim_scope(m, PROJECT, inputs()), SCORING)
 
 
-def test_feature_claim_covers_its_feature_tests_and_shared_code() -> None:
+def test_feature_claim_covers_its_feature_tests_and_tool_wide_code() -> None:
     gate(
         manifest(FEATURE),
         patch_for(
             f"{TOOL}/src/features/merge/logic/merge-pdfs.ts",
             f"{TOOL}/tests/e2e/merge/merge.spec.ts",
             f"{TOOL}/src/shared/read-pdf.ts",
+            f"{TOOL}/src/shared/ui/page-thumbnail.tsx",
+            f"{TOOL}/src/app/toolbar.tsx",
+            f"{TOOL}/src/model/document.ts",
             f"{TOOL}/src/main.tsx",
         ),
     )

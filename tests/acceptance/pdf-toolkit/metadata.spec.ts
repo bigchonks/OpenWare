@@ -1,31 +1,23 @@
-import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "@suite/e2e";
-import { chooseFile, openFeature, savedPdf } from "./support.ts";
+import { openPdf, savePdf, type Tool } from "./support.ts";
 
-const REGION = "Document properties";
-
-function field(panel: Locator, name: string): Locator {
-	return panel.getByRole("textbox", { name, exact: true });
-}
-
-async function openAlpha(page: Page): Promise<Locator> {
-	const panel = await openFeature(page, REGION);
-	await chooseFile(page, panel, "Choose PDF for properties", "alpha.pdf");
-	return panel;
+function field(tool: Tool, name: string) {
+	return tool
+		.getByRole("region", { name: "Properties", exact: true })
+		.getByRole("textbox", { name, exact: true });
 }
 
 test("pdf.metadata.view", async ({ page }) => {
-	const panel = await openAlpha(page);
-	await expect(field(panel, "Title")).toHaveValue("Alpha");
-	await expect(field(panel, "Author")).toHaveValue("Suite Fixtures");
-	await expect(panel).toContainText(/\b3 pages\b/);
+	const tool = await openPdf(page);
+	await expect(field(tool, "Title")).toHaveValue("Alpha");
+	await expect(field(tool, "Author")).toHaveValue("Suite Fixtures");
 });
 
 test("pdf.metadata.edit", async ({ page }) => {
-	const panel = await openAlpha(page);
-	await expect(field(panel, "Title")).toHaveValue("Alpha");
-	await field(panel, "Title").fill("Quarterly report");
-	const saved = await savedPdf(page, panel, "Save properties");
+	const tool = await openPdf(page);
+	await expect(field(tool, "Title")).toHaveValue("Alpha");
+	await field(tool, "Title").fill("Quarterly report");
+	const saved = await savePdf(page, tool);
 	expect(saved.title).toBe("Quarterly report");
 	expect(saved.pages).toHaveLength(3);
 });

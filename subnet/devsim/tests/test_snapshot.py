@@ -79,6 +79,27 @@ def test_owner_updates_leave_project_tool_directories_alone(tmp_path: Path) -> N
     assert owner_update(source, repo, tmp_path / "scratch", ("tools/demo",)) is None
 
 
+def test_an_owner_update_can_put_a_tool_directory_back_to_the_owners_copy(tmp_path: Path) -> None:
+    source = source_tree(tmp_path / "source")
+    snapshot(source, tmp_path / "work")
+    repo = tmp_path / "repo.git"
+    gitrepo.create(repo, tmp_path / "work", 1024)
+    miner = tmp_path / "miner"
+    subprocess.run([*GIT, "clone", "-q", "--branch", "staging", str(repo), str(miner)], check=True)
+    (miner / "tools/demo/main.ts").write_text("merged miner version\n")
+    (miner / "tools/demo/feature.ts").write_text("merged feature\n")
+    git(miner, "add", "-A")
+    git(miner, "commit", "-qm", "merged")
+    git(miner, "push", "-q", "origin", "HEAD:staging")
+    (source / "README.md").write_text("new readme\n")
+    commit = owner_update(source, repo, tmp_path / "scratch", ("tools/demo",), (), ("tools/demo",))
+    assert commit is not None
+    assert git(repo, "show", f"{commit}:tools/demo/main.ts") == "owner version"
+    assert "tools/demo/feature.ts" not in committed(repo, commit)
+    assert git(repo, "show", f"{commit}:README.md") == "new readme"
+    assert "Reset to the owner's copy: tools/demo" in git(repo, "log", "-1", "--format=%B", commit)
+
+
 def test_owner_updates_retire_only_browser_tests_in_tool_directories(tmp_path: Path) -> None:
     source = source_tree(tmp_path / "source")
     test_file = "tools/demo/tests/e2e/merge/old.spec.ts"

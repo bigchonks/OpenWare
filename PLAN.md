@@ -130,29 +130,28 @@ The owner sets emission shares from roadmap priority and, from Phase 10, usage a
 ```yaml
 # product/spec/pdf-toolkit.yaml
 project: pdf-toolkit
+interface:
+  - The PDF toolkit is one editor for one document at a time. The user opens a PDF once, and every feature works on that open document.
+  - A toolbar across the top, the document's pages as a grid of tiles below it, and a side panel with the document's details.
 features:
   - id: pdf.merge
-    rank: 3                 # rank within the project
-    summary: Merge several PDFs into one file
+    rank: 2                 # rank within the project
+    summary: Add the pages of more PDFs to the open document
     criteria:
-      - id: pdf.merge.open-many
-        given: the PDF toolkit is open
-        when: the user adds three PDF files
-        then: all three files are listed with page counts
-      - id: pdf.merge.reorder
-        given: three files are listed
-        when: the user drags the third file to the top
-        then: the merged output starts with the third file's pages
+      - id: pdf.merge.add
+        given: alpha.pdf is open
+        when: the user adds beta.pdf and gamma.pdf and saves the PDF
+        then: the saved PDF has alpha.pdf's pages, then beta.pdf's, then gamma.pdf's
       - id: pdf.merge.bookmarks
-        given: the source files contain bookmarks
-        when: the user merges them
-        then: the output keeps every bookmark, grouped by source file
+        given: alpha.pdf is open, beta.pdf is added, and both contain bookmarks
+        when: the user saves the PDF
+        then: the saved PDF keeps every bookmark, grouped by file
 perf_targets:
   - benchmark: tools/pdf-toolkit/bench/merge.yaml
     usage_weight: 0.3
 ```
 
-Criteria use Given, When, Then so that a test and a browser agent can both check them. Each criterion has one observable outcome.
+The interface describes how the tool fits together as one piece of software: its layout and the rules every feature follows, so features build into one application instead of standing apart as separate panels. Criteria use Given, When, Then so that a test and a browser agent can both check them. Each criterion has one observable outcome.
 
 ### Value rules
 
@@ -231,7 +230,7 @@ project: pdf-toolkit
 base_commit: 9f2c1e7
 claims:
   - type: feature
-    criteria: [pdf.rotate.all, pdf.rotate.one]
+    criteria: [pdf.rotate.selected, pdf.rotate.all]
     tests: [tools/pdf-toolkit/tests/e2e/rotate/rotate.spec.ts]
   - type: bug
     bug: pdf.merge.bug-lost-bookmarks
@@ -477,13 +476,15 @@ Every tool has the same shape, and every spec feature has its own directory name
 tools/<tool-id>/
   tool.yaml
   src/
-    main.tsx                  tool entry: mounts features, nothing else
+    main.tsx                  tool entry: connects and mounts the frame, nothing else
+    app/                      the frame: layout, toolbars and menus that place the features' parts
+    model/                    state the whole tool shares: the open document, the selection, undo
     features/<feature>/       one directory per spec feature (pdf.merge -> features/merge/)
       index.ts                the feature's public surface, re-exports only
       ui/                     Solid components, one per file, file named after the component
       logic/                  pure functions, one exported function per file, file named after it
       state.ts                the feature's state
-    shared/                   code used by two or more features of this tool
+    shared/                   code used by two or more features of this tool; components in shared/ui/
   crates/<crate>/             optional Rust crates compiled to WebAssembly for heavy processing
     src/lib.rs                the crate's exported functions, re-exports only
     benches/                  Criterion benchmarks

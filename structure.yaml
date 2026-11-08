@@ -12,6 +12,11 @@ roles:
   entry: { path: "tools/*/src/main.tsx", max_lines: 60 }
   entry-style: { path: "tools/*/src/main.css", max_lines: 200 }
   unit-test: { path: "tools/*/src/**/*.test.{ts,tsx}", requires_sibling: true }
+  # The tool's frame: the layout, toolbars and menus that place what the features provide.
+  app: { path: "tools/*/src/app/*.tsx", exports: one, name: PascalCase, max_lines: 250 }
+  app-style: { path: "tools/*/src/app/*.css", requires_sibling: true, max_lines: 200 }
+  # State the whole tool shares, such as the open document, the selection and the undo history.
+  model: { path: "tools/*/src/model/*.ts", max_lines: 200 }
   feature-api: { path: "tools/*/src/features/*/index.ts", exports: reexport-only }
   component:
     { path: "tools/*/src/features/*/ui/*.tsx", exports: one, name: PascalCase, max_lines: 250 }
@@ -21,6 +26,9 @@ roles:
   state: { path: "tools/*/src/features/*/state.ts", max_lines: 200 }
   tool-shared:
     { path: "tools/*/src/shared/*.ts", exports: one, name: camelCase, min_importing_features: 2, max_lines: 200 }
+  shared-component:
+    { path: "tools/*/src/shared/ui/*.tsx", exports: one, name: PascalCase, min_importing_features: 2, max_lines: 250 }
+  shared-component-style: { path: "tools/*/src/shared/ui/*.css", requires_sibling: true, max_lines: 200 }
   e2e-test: { path: "tools/*/tests/e2e/*/*.spec.ts" }
   # Owner-defined benchmark files. The harness protects bench/ from submissions.
   bench: { path: "tools/*/bench/*.yaml" }
@@ -32,16 +40,24 @@ roles:
   crate-bench: { path: "tools/*/crates/*/benches/*.rs", max_lines: 300 }
 
 imports:
-  entry: [feature-api, entry-style, "@suite/tool-sdk", solid-js]
+  entry: [app, feature-api, model, entry-style, "@suite/tool-sdk", solid-js]
+  app:
+    [app, app-style, feature-api, model, shared-component, tool-shared, "@suite/tool-sdk", solid-js,
+     allowed_packages]
   feature-api: [component, logic, state]
   component:
-    [component, component-style, logic, state, tool-shared, "@suite/tool-sdk", solid-js, allowed_packages]
-  state: [logic, tool-shared, "@suite/tool-sdk", solid-js, allowed_packages]
+    [component, component-style, logic, state, model, shared-component, tool-shared, "@suite/tool-sdk",
+     solid-js, allowed_packages]
+  state: [logic, model, tool-shared, "@suite/tool-sdk", solid-js, allowed_packages]
+  model: [model, tool-shared, crate-api, "@suite/tool-sdk", solid-js, allowed_packages]
   logic: [logic, tool-shared, crate-api, allowed_packages]
   tool-shared: [tool-shared, allowed_packages]
+  shared-component:
+    [shared-component, shared-component-style, model, tool-shared, "@suite/tool-sdk", solid-js,
+     allowed_packages]
   unit-test:
-    [component, logic, state, tool-shared, "@suite/tool-sdk", "@suite/tool-sdk/testing", solid-js,
-     "@solidjs/testing-library", vitest, allowed_packages]
+    [app, component, logic, state, model, shared-component, tool-shared, "@suite/tool-sdk",
+     "@suite/tool-sdk/testing", solid-js, "@solidjs/testing-library", vitest, allowed_packages]
   e2e-test: ["@playwright/test", "@suite/e2e"]
   bench-flow: ["@playwright/test", "@suite/e2e"]
   vite-config: ["@suite/tool-build"]
@@ -78,7 +94,9 @@ rust:
 style:
   # Roles whose stylesheets, JSX style attributes, or HTML <style> elements and style attributes
   # are checked.
-  roles: [entry-style, component-style, entry, component, html]
+  roles:
+    [entry-style, app-style, component-style, shared-component-style, entry, app, component,
+     shared-component, html]
   # Values allowed where a colour goes, besides var(--suite-*) and color-mix() of tokens.
   color_keywords: [transparent, currentColor, inherit, initial, unset]
   # Tokens font-family may use, and the tokens and units font-size may use (inherit always works).

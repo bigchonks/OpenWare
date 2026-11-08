@@ -24,7 +24,19 @@ function importersByFile(context: Context): Map<string, string[]> {
 	return importers;
 }
 
-/** Features that use a shared file directly or through other shared files. */
+const FRAME = "src/app";
+
+/** What one importer of a shared file is: a feature or the frame using it, or a shared file to follow. */
+function userOf(context: Context, importer: string): { user?: string; follow?: boolean } {
+	const file = context.byPath.get(importer);
+	const feature = featureOf(importer);
+	if (feature !== undefined) return file?.role?.id === "unit-test" ? {} : { user: feature };
+	if (file === undefined) return {};
+	if (hasRole(file, "app", "entry")) return { user: FRAME };
+	return { follow: file.role?.minImportingFeatures !== undefined };
+}
+
+/** Features, and the app frame, that use a shared file directly or through other shared files. */
 function featuresUsing(
 	context: Context,
 	importers: Map<string, string[]>,
@@ -35,11 +47,9 @@ function featuresUsing(
 	const queue = [path];
 	for (let current = queue.shift(); current !== undefined; current = queue.shift()) {
 		for (const importer of importers.get(current) ?? []) {
-			const feature = featureOf(importer);
-			const file = context.byPath.get(importer);
-			if (feature !== undefined && file?.role?.id !== "unit-test") {
-				features.add(feature);
-			} else if (file !== undefined && hasRole(file, "tool-shared") && !visited.has(importer)) {
+			const { user, follow } = userOf(context, importer);
+			if (user !== undefined) features.add(user);
+			if (follow === true && !visited.has(importer)) {
 				visited.add(importer);
 				queue.push(importer);
 			}
@@ -54,8 +64,13 @@ function message(file: ToolFile, features: string[], minimum: number): string {
 	if (only === undefined) {
 		return `${name} in ${code(file.path)} is not imported by any feature. Delete it, or move it into the feature that needs it.`;
 	}
+	if (features.length === 1 && only === FRAME) {
+		return `${name} is only used by ${code(`tools/${file.tool}/src/app/`)}; shared code must be used by at least ${minimum} features. Move it into the app file that uses it.`;
+	}
 	if (features.length === 1) {
-		const target = `tools/${file.tool}/src/features/${only}/logic/${stem(file.path)}.ts`;
+		const place = file.role?.naming === "PascalCase" ? "ui" : "logic";
+		const extension = place === "ui" ? "tsx" : "ts";
+		const target = `tools/${file.tool}/src/features/${only}/${place}/${stem(file.path)}.${extension}`;
 		return `${name} is only imported by feature ${code(only)}; shared code must be used by at least ${minimum} features. Move it to ${code(target)}, together with its test.`;
 	}
 	return `${name} is imported by features ${features.map(code).join(", ")}; shared code must be used by at least ${minimum} features. Move it into the feature that uses it most.`;

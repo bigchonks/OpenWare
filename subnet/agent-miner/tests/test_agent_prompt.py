@@ -1,7 +1,8 @@
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from suite_agent_miner.prompt import PromptFacts, fix_prompt, task_prompt
+from suite_agent_miner.prompt import PromptFacts, fix_prompt, next_prompt, task_prompt
 from suite_shared.devsim import DevsimSettings
 from suite_shared.repo import find_root
 from suite_shared.scoring import load_scoring
@@ -82,3 +83,27 @@ def test_fix_prompt_carries_the_check_summary_and_undone_paths() -> None:
     assert "undone" in text and "pnpm-lock.yaml" in text and "About 12 minutes" in text
     assert "worth nothing" in fix_prompt(report("passed", 0.0), [], 5)
     assert "no changes under the tool directory" in fix_prompt(None, [], 5)
+
+
+def test_after_a_push_the_agent_goes_on_to_the_next_feature() -> None:
+    pushed = report("passed", 57.74)
+    score = pushed["score"]
+    assert isinstance(score, dict)
+    score["features"] = [{"id": "pdf.rotate", "value": 57.74}]
+    text = next_prompt(pushed, 14)
+    assert "## Next" in text and "worth 57.74" in text and "pdf.rotate" in text
+    assert "About 14 minutes" in text and "pushed work still counts" in text
+    same = fix_prompt(report("passed", 57.74), [], 9, pushed=57.74)
+    assert "no more than the 57.74 already pushed" in same and "Finish the feature" in same
+
+
+def test_the_specs_interface_comes_before_the_features() -> None:
+    lines = ("One editor for one document at a time.", "A toolbar across the top.")
+    shaped = replace(facts(frozenset()), spec=replace(SPEC, interface=lines))
+    text = task_prompt(shaped, NOW)
+    assert "### How the tool fits together" in text
+    assert "- One editor for one document at a time.\n- A toolbar across the top." in text
+    assert text.index("How the tool fits together") < text.index("Rank 1: pdf.merge")
+    flat = " ".join(text.split())
+    assert "never stop early to save time" in flat
+    assert "How the tool fits together" not in task_prompt(facts(frozenset()), NOW)

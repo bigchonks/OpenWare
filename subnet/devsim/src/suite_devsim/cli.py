@@ -231,14 +231,22 @@ def parser() -> argparse.ArgumentParser:
     rounds = commands.add_parser("round").add_subparsers(dest="round_command", required=True)
     rounds.add_parser("status")
     rounds.add_parser("close")
-    commands.add_parser(
+    update = commands.add_parser(
         "update", help="put owner file changes onto staging at the next round boundary"
-    ).add_argument(
+    )
+    update.add_argument(
         "--retire",
         nargs="+",
         default=[],
         metavar="PATH",
         help="browser tests under tools/<tool>/tests/e2e/ to delete with the update",
+    )
+    update.add_argument(
+        "--reset",
+        nargs="+",
+        default=[],
+        metavar="PROJECT",
+        help="sim projects whose tool directory goes back to the owner's copy, dropping merged work",
     )
     commands.add_parser("promote", help="the bigger test, then production").add_argument(
         "--no-wait", action="store_true"
@@ -261,9 +269,11 @@ def _queue(settings: Settings, args: argparse.Namespace, path: str) -> int:
 
 
 def _update(settings: Settings, args: argparse.Namespace) -> int:
-    found = _call(settings, args.server, "POST", "/api/owner/update", {"retire": args.retire})
+    body = {"retire": args.retire, "reset": args.reset}
+    found = _call(settings, args.server, "POST", "/api/owner/update", body)
     retired = f"; tests to retire: {', '.join(found['retire'])}" if found["retire"] else ""
-    print(f"{found['status']}{retired}")
+    reset = f"; tools to reset: {', '.join(found['reset'])}" if found.get("reset") else ""
+    print(f"{found['status']}{retired}{reset}")
     return 0
 
 

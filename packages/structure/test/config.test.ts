@@ -36,11 +36,11 @@ describe("structure.yaml", () => {
 	it("rejects unknown keys and unknown roles in imports", () => {
 		const text = readFileSync(join(REPO, "structure.yaml"), "utf8");
 		expect(() => parseStructure(`${text}\nextra: 1\n`)).toThrow(StructureConfigError);
+		expect(() => parseStructure(text.replace("  entry: [app,", "  entri: [app,"))).toThrow(
+			/unknown role "entri"/,
+		);
 		expect(() =>
-			parseStructure(text.replace("  entry: [feature-api", "  entri: [feature-api")),
-		).toThrow(/unknown role "entri"/);
-		expect(() =>
-			parseStructure(text.replace("roles: [entry-style,", "roles: [entry-styles,")),
+			parseStructure(text.replace("[entry-style, app-style,", "[entry-styles, app-style,")),
 		).toThrow(/style\.roles: unknown role "entry-styles"/);
 	});
 });

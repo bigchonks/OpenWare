@@ -1,22 +1,24 @@
 import { expect, test } from "@suite/e2e";
-import { button, chooseFile, openFeature, savedPdf } from "./support.ts";
+import { button, openPdf, savePdf, type Tool } from "./support.ts";
 
-const REGION = "Bookmarks";
+function region(tool: Tool) {
+	return tool.getByRole("region", { name: "Bookmarks", exact: true });
+}
 
 test("pdf.bookmarks.view", async ({ page }) => {
-	const panel = await openFeature(page, REGION);
-	await chooseFile(page, panel, "Choose PDF for bookmarks", "alpha.pdf");
-	const items = panel.getByRole("list", { name: "Bookmarks", exact: true }).getByRole("listitem");
+	const tool = await openPdf(page);
+	const items = region(tool)
+		.getByRole("list", { name: "Bookmarks", exact: true })
+		.getByRole("listitem");
 	await expect(items).toHaveText(
 		[1, 2, 3].map((n) => new RegExp(`Alpha ${n}\\b.*\\bpage ${n}\\b`, "i")),
 	);
 });
 
 test("pdf.bookmarks.per-page", async ({ page }) => {
-	const panel = await openFeature(page, REGION);
-	await chooseFile(page, panel, "Choose PDF for bookmarks", "alpha.pdf");
-	await button(panel, "Bookmark every page").click();
-	const saved = await savedPdf(page, panel, "Save bookmarks");
+	const tool = await openPdf(page);
+	await button(region(tool), "Bookmark every page").click();
+	const saved = await savePdf(page, tool);
 	expect(saved.bookmarks.map(({ title, page: target }) => ({ title, page: target }))).toEqual([
 		{ title: "Page 1", page: 1 },
 		{ title: "Page 2", page: 2 },

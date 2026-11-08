@@ -1,7 +1,8 @@
 project: pdf-toolkit
-panel: {feature: rotate, component: RotatePanel}
-capabilities: [files.open, files.save]
+builds_on: workspace
+parts:
+  - {slot: page-actions, feature: rotate, component: RotateButtons, suite: false}
 claims:
   - type: feature
-    criteria: [pdf.rotate.all, pdf.rotate.one]
+    criteria: [pdf.rotate.selected, pdf.rotate.all]
     tests: [tools/pdf-toolkit/tests/e2e/rotate/rotate.spec.ts]

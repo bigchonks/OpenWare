@@ -41,6 +41,8 @@ class Operations:
         self.publisher = Publisher(settings.repo, store, self.projects, self.built_tree, api)
         self.retire: set[str] = set()
         """Browser tests the next owner update deletes."""
+        self.reset: set[str] = set()
+        """Tool directories the next owner update puts back to the owner's copy."""
         self.update_problem = ""
         """Why the last owner update was refused, until one is accepted."""
 
@@ -95,6 +97,7 @@ class Operations:
         """Commits the owner's files, then moves staging to that commit only if it builds and
         passes the check's static steps, so a broken update never fails every submission."""
         retire, self.retire = tuple(sorted(self.retire)), set()
+        reset, self.reset = tuple(sorted(self.reset)), set()
         repo, before = self.settings.repo, self.staging_head()
         commit = owner_update(
             self.settings.source,
@@ -102,6 +105,7 @@ class Operations:
             self.settings.cache / "owner-update",
             self.config().tool_dirs,
             retire,
+            reset,
         )
         if commit is None:
             log.info("Owner update: no changes")

@@ -1,10 +1,10 @@
 import { expect, test } from "@suite/e2e";
-import { chooseFile, openFeature, savedPdf, texts } from "./support.ts";
+import { choose, openPdf, savePdf, texts } from "./support.ts";
 
 test("pdf.page-numbers.add", async ({ page }) => {
-	const panel = await openFeature(page, "Page numbers");
-	await chooseFile(page, panel, "Choose PDF to number", "alpha.pdf");
-	const pages = texts(await savedPdf(page, panel, "Number pages and save"));
+	const tool = await openPdf(page);
+	await choose(tool, "Document", "Add page numbers");
+	const pages = texts(await savePdf(page, tool));
 	expect(pages).toHaveLength(3);
 	for (const [index, text] of pages.entries()) expect(text).toContain(`Page ${index + 1} of 3`);
 });

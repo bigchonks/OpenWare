@@ -52,7 +52,7 @@ def test_main_is_mirrored_to_the_public_repository_after_each_merge(tmp_path: Pa
                 "Alice",
                 "pdf-toolkit",
                 "split",
-                ["pdf.split.ranges", "pdf.split.every-page", "pdf.split.invalid-range"],
+                ["pdf.split.extract", "pdf.split.every-page"],
             )
         ],
     )

@@ -9,6 +9,14 @@
 		"project": {
 			"$ref": "#/$defs/slug"
 		},
+		"interface": {
+			"description": "How the tool fits together as one piece of software: its layout and the rules every feature follows.",
+			"type": "array",
+			"items": {
+				"type": "string",
+				"maxLength": 400
+			}
+		},
 		"features": {
 			"type": "array",
 			"items": {
@@ -47,6 +55,15 @@
 						"combobox",
 						"list",
 						"listitem",
+						"listbox",
+						"option",
+						"menu",
+						"menuitem",
+						"toolbar",
+						"tablist",
+						"tab",
+						"tabpanel",
+						"group",
 						"status",
 						"alert",
 						"dialog"

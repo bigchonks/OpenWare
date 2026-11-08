@@ -83,7 +83,7 @@ def test_review_takes_the_median_and_counts_unrelated_hunks() -> None:
         FakeChat(FakeModel(SCRIPT)),
         diff,
         load_spec(ROOT, "pdf-toolkit"),
-        ["pdf.merge.output"],
+        ["pdf.merge.add"],
         SCORING.quality,
         ROOT,
     )

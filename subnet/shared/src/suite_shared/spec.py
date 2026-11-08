@@ -69,6 +69,8 @@ class Spec:
     features: tuple[Feature, ...]
     perf_targets: tuple[PerfTarget, ...]
     bugs: tuple[Bug, ...] = ()
+    interface: tuple[str, ...] = ()
+    """How the tool fits together: its layout and the rules every feature follows."""
 
     def feature_of(self, criterion_id: str) -> Feature | None:
         return next(
@@ -154,7 +156,13 @@ def parse_spec(data: Any) -> Spec:
         )
         for b in data.get("bugs", [])
     )
-    return Spec(project=str(data["project"]), features=features, perf_targets=targets, bugs=bugs)
+    return Spec(
+        project=str(data["project"]),
+        features=features,
+        perf_targets=targets,
+        bugs=bugs,
+        interface=tuple(str(line) for line in data.get("interface", [])),
+    )
 
 
 def load_spec(root: Path, project: str) -> Spec:

@@ -47,3 +47,4 @@ Each record states the context, the decision and its consequences. The table in 
 | [D41](0041-accounts-in-the-harness.md) | Accounts in the harness, on PostgreSQL in the sandbox image |
 | [D42](0042-development-sim.md) | A deterministic development sim beside the subnet |
 | [D43](0043-features-count-when-complete.md) | A feature counts only when all its criteria are met |
+| [D44](0044-tools-are-one-application.md) | A tool is one application: an interface spec, a frame and shared state |

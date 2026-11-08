@@ -157,39 +157,164 @@ capabilities: [ui.theme, files.open, files.save]
 
 ## Recommended patterns
 
-These are not checked. They keep a tool consistent with the shell and the other tools, and the accessibility points are part of the [quality rubric](../product/rubric.md). The snippets come from `tools/example`, `tools/pdf-toolkit` and the starter that `pnpm structure new tool` writes, and use only tokens. The page, toolbar, panel, button, input and notice rules belong in `src/main.css`, where they style every panel. Rules that start with a panel's class, `merge-panel` here, such as the table, empty state and progress rules, belong in the stylesheet of the panel that uses them: rename the class to your panel's. The example uses the same rules under its own panel classes, such as `.inspect-panel`.
+These are not checked. They keep a tool consistent with the shell and the other tools, and the accessibility points are part of the [quality rubric](../product/rubric.md). The snippets come from `tools/example` and the starter that `pnpm structure new tool` writes, and use only tokens. The page, button, input and notice rules belong in `src/main.css`, the frame's layout in `src/app/frame.css`, and the rules of one component in the stylesheet next to it. Snippets for one component start with its class, such as `.merge-panel`; use your component's class instead.
 
-### Page and toolbar
+### The frame
 
-The page is one `<main>`. A toolbar runs across the top, then each feature adds its panel. When the toolbar shows only the tool's name, the `h1` itself is the toolbar, as in the starter and the PDF toolkit:
+A tool is one piece of software, not a page of separate panels. Its frame, in `src/app/`, lays out the whole tool the way a desktop application does: a toolbar across the top, the workspace below it where the user works on the open document, and, when the tool needs one, a side panel with the details and options of what is open or selected. Each feature adds its parts to the frame, such as a toolbar button, a menu item, behaviour in the workspace or a section in the side panel, and reads and changes the open document through `src/model/` ([docs/structure.md](structure.md)). When a product spec has an interface section, it describes the frame for that tool, and every feature follows it.
 
 ```tsx
-<main>
-	<h1>Image kit</h1>
-	<ResizePanel suite={suite} />
-	<CropPanel suite={suite} />
-</main>
+export function Frame(props: { suite: Suite }) {
+	return (
+		<main class="frame">
+			<header class="toolbar">
+				<h1>Example</h1>
+				<p>Shows every SDK capability.</p>
+			</header>
+			<InspectPanel suite={props.suite} />
+			<aside class="side-panel" aria-label="Account">
+				<AccountPanel suite={props.suite} />
+			</aside>
+		</main>
+	);
+}
 ```
 
-The toolbar sits on `surface`, stays in view while the page scrolls and runs edge to edge. The panels share a row when there is room and stack on a phone. The toolbar and the panel headers share one header row rule, which draws the divider with an inset `box-shadow` instead of a border, so a row that holds buttons keeps its height and the dividers of panels side by side line up:
+The frame fills the window. The toolbar spans the top and stays in view while the workspace scrolls; the workspace takes the rest, with the side panel beside it on wide screens and below it on narrow ones:
 
 ```css
-*,
-*::before,
-*::after {
-	box-sizing: border-box;
+.frame {
+	display: grid;
+	grid-template-areas:
+		"toolbar"
+		"workspace"
+		"side";
+	grid-template-columns: minmax(0, 1fr);
+	grid-template-rows: auto 1fr auto;
+	min-block-size: 100dvh;
 }
 
-main {
+@media (min-width: 960px) {
+	.frame {
+		grid-template-areas:
+			"toolbar toolbar"
+			"workspace side";
+		grid-template-columns: minmax(0, 1fr) minmax(18rem, 24rem);
+		grid-template-rows: auto 1fr;
+	}
+}
+```
+
+### Toolbar
+
+The toolbar sits on `surface` and draws its divider with an inset `box-shadow` instead of a border, so a row that holds buttons keeps its height. Menus such as File and Edit come first, then the actions people use most as buttons, grouped by what they act on, and the tool's main action, such as Save, last as a `primary` button; give the element just before it `margin-inline-end: auto` so it sits at the end. An action that does not apply right now, such as Rotate with no page selected, is disabled, not hidden, so the toolbar does not move. When the shell's header already names the tool, a visually hidden `h1` keeps the page's heading for assistive technology.
+
+```css
+.toolbar {
+	position: sticky;
+	inset-block-start: 0;
+	z-index: var(--suite-z-header);
 	display: flex;
 	flex-wrap: wrap;
-	align-content: flex-start;
-	gap: var(--suite-space-4);
-	min-block-size: 100dvh;
-	padding: 0 var(--suite-space-4) var(--suite-space-4);
+	grid-area: toolbar;
+	align-items: center;
+	gap: var(--suite-space-2) var(--suite-space-4);
+	min-block-size: var(--suite-control-height-large);
+	padding: var(--suite-space-1) var(--suite-space-4);
+	background: var(--suite-surface);
+	box-shadow: inset 0 -1px 0 var(--suite-border);
+}
+```
+
+### Menus
+
+A menu opens from a button with `aria-haspopup="menu"` and `aria-expanded`, and holds a `role="menu"` element of `role="menuitem"` buttons. Opening it focuses its first item; Arrow Down and Arrow Up move between the items, Home and End jump to the ends, Escape closes it and returns the focus to its button, and choosing an item or clicking outside closes it. This is the WAI-ARIA menu button pattern.
+
+```tsx
+<div class="menu">
+	<button type="button" class="quiet" aria-haspopup="menu" aria-expanded={open()} aria-controls="file-menu" onClick={toggle}>
+		File
+	</button>
+	<div class="menu__list" role="menu" id="file-menu" hidden={!open()}>
+		<button type="button" role="menuitem" onClick={openPdf}>Open PDF</button>
+		<button type="button" role="menuitem" onClick={addPdfs}>Add PDFs</button>
+	</div>
+</div>
+```
+
+```css
+.menu {
+	position: relative;
 }
 
-main > h1,
+.menu__list {
+	position: absolute;
+	inset-block-start: calc(100% + var(--suite-space-1));
+	inset-inline-start: 0;
+	z-index: var(--suite-z-modal);
+	display: grid;
+	min-inline-size: 14rem;
+	padding: var(--suite-space-1);
+	background: var(--suite-surface-raised);
+	border: 1px solid var(--suite-border);
+	border-radius: var(--suite-radius);
+	box-shadow: var(--suite-shadow);
+}
+
+.menu__list[hidden] {
+	display: none;
+}
+
+.menu__list [role="menuitem"] {
+	--button-bg: transparent;
+	justify-content: flex-start;
+	padding: 0 var(--suite-space-3);
+	border-radius: var(--suite-radius-small);
+	font-weight: var(--suite-font-weight-regular);
+}
+```
+
+### Workspace and selection
+
+The workspace shows the open document itself: its pages, images, rows or canvas. Things the user picks one or several of are a `role="listbox"` with `aria-multiselectable="true"`, each item a `role="option"` with `aria-selected`. Selection works as in desktop applications: a click selects one item, Shift and a click selects every item from the last clicked one, Control and a click (Command on macOS) adds or removes one, Control and A selects all, and Escape clears the selection. Only one item is in the tab order at a time (`tabindex="0"`, the others `-1`), and the arrow keys move the focus between items. A selected item has `accent-subtle` behind it and an inset `accent` outline, and a hovered one `surface-hover`. When nothing is open, the workspace says how to start and offers the main action as a `primary` button. An item's accessible name must hold all of its visible text, as speech users say what they see, so a decorative number such as a page's position is drawn with a CSS counter (`counter-increment` on the item, `content: counter(page)` on a pseudo-element), not written as text.
+
+```css
+.page-tile:hover {
+	background: var(--suite-surface-hover);
+}
+
+.page-tile[aria-selected="true"] {
+	background: var(--suite-accent-subtle);
+	box-shadow: inset 0 0 0 2px var(--suite-accent);
+}
+```
+
+Reordering by dragging uses the HTML drag events (`draggable="true"`, `dragstart`, `dragover` and `drop`), with a keyboard alternative such as Alt and an arrow key.
+
+### Side panel
+
+The side panel sits on `surface` with an inset divider toward the workspace. It holds sections, each a `<section>` labelled by its `h2`, that start with a `.panel-header` row: the `h2`, then the section's actions, primary first. Group the parts of a section with small `h3` labels in `text-muted` and `font-size-sm`, as the example's account section does.
+
+```tsx
+<section class="account-panel" aria-labelledby="account-heading">
+	<div class="panel-header">
+		<h2 id="account-heading">Account and cloud</h2>
+	</div>
+	...
+</section>
+```
+
+```css
+.side-panel {
+	display: flex;
+	flex-direction: column;
+	grid-area: side;
+	gap: var(--suite-space-4);
+	padding: var(--suite-space-4);
+	background: var(--suite-surface);
+	box-shadow: inset 1px 0 0 var(--suite-border);
+}
+
 .panel-header {
 	display: flex;
 	flex-wrap: wrap;
@@ -200,83 +325,33 @@ main > h1,
 	box-shadow: inset 0 -1px 0 var(--suite-border);
 }
 
-main > h1 {
-	position: sticky;
-	inset-block-start: 0;
-	z-index: var(--suite-z-header);
-	flex: 1 1 100%;
-	min-block-size: var(--suite-control-height-large);
-	margin-inline: calc(-1 * var(--suite-space-4));
-	padding-block: var(--suite-space-1);
-	background: var(--suite-surface);
-	font-size: var(--suite-font-size-lg);
-}
-```
-
-When the toolbar holds more than the name, such as a one-line description or actions that work on the whole tool, wrap it in `<header class="toolbar">` and give `.toolbar` the rules of `main > h1`, as the example does. Put actions last, and give the element just before them `margin-inline-end: auto` so they sit at the end.
-
-A tool with one main work area and a side panel, like the example, uses a grid instead. The panels then fill the height of the frame, like a desktop app:
-
-```css
-@media (min-width: 960px) {
-	main {
-		display: grid;
-		grid-template-columns: minmax(0, 1fr) minmax(18rem, 24rem);
-		grid-template-rows: auto 1fr;
-	}
-
-	.toolbar {
-		grid-column: 1 / -1;
-	}
-}
-```
-
-### Panels
-
-Each feature is a `<section>` on `surface`, labelled by its `h2`. Every panel starts with a `.panel-header` that holds the `h2` and then the panel's actions, primary first. A panel without actions still starts with the header, as the example's account panel does, so the tops of all panels match:
-
-```tsx
-<section class="merge-panel" aria-labelledby="merge-heading">
-	<div class="panel-header">
-		<h2 id="merge-heading">Merge PDFs</h2>
-		<button type="button" class="primary">Add PDFs</button>
-		<button type="button" class="quiet">Clear</button>
-	</div>
-	...
-</section>
-```
-
-```css
-main > section {
-	display: flex;
-	flex: 1 1 26rem;
-	flex-direction: column;
-	gap: var(--suite-space-4);
-	min-inline-size: 0;
-	padding: var(--suite-space-4);
-	background: var(--suite-surface);
-	border: 1px solid var(--suite-border);
-	border-radius: var(--suite-radius);
-}
-
-main > section > * {
-	margin: 0;
-}
-
-main > section > .panel-header {
-	margin: calc(-1 * var(--suite-space-4)) calc(-1 * var(--suite-space-4)) 0;
-}
-
 .panel-header h2 {
 	margin-inline-end: auto;
 }
 ```
 
-Group the parts of a panel with small `h3` labels in `text-muted` and `font-size-sm`, as the example's side panel does.
+### Dialogs
+
+An action that needs options before it runs, such as the text of a watermark, opens a dialog: a native `<dialog>` opened with `showModal()` and labelled by its heading, with the options, a `primary` Apply button and a Cancel button. `showModal()` keeps the focus inside the dialog and closes it on Escape. A problem with the options shows as an alert inside the dialog, which stays open.
+
+```css
+dialog {
+	padding: var(--suite-space-6);
+	border: 1px solid var(--suite-border);
+	border-radius: var(--suite-radius-large);
+	background: var(--suite-surface-raised);
+	color: var(--suite-text);
+	box-shadow: var(--suite-shadow-large);
+}
+
+dialog::backdrop {
+	background: var(--suite-overlay);
+}
+```
 
 ### Buttons
 
-There are three kinds, with the height, padding and colours of the shell's buttons. Neutral buttons sit on `surface-hover`. The one main action of a panel is `primary`, on the `accent-fill` tokens with `accent-fill-text`. Minor actions, such as Clear, are `quiet` and have no fill until hovered. Each kind has a hover and a pressed state, and disabled buttons use `text-subtle`.
+There are three kinds, with the height, padding and colours of the shell's buttons. Neutral buttons sit on `surface-hover`. The one main action of a toolbar or section is `primary`, on the `accent-fill` tokens with `accent-fill-text`. Minor actions, such as Clear, are `quiet` and have no fill until hovered. Each kind has a hover and a pressed state, and disabled buttons use `text-subtle`.
 
 ```css
 button {
@@ -434,7 +509,7 @@ Checksums and other codes use `font-mono`. A list without bullets sits in a well
 
 ### Empty states
 
-Before there is anything to show, the panel says so: a decorative icon, one short sentence in `text`, and a hint in `text-muted` that names the action that starts the work.
+Before there is anything to show, the workspace or section says so: a decorative icon, one short sentence in `text`, and a hint in `text-muted` that names the action that starts the work.
 
 ```tsx
 <div class="merge-panel__empty">

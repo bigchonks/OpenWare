@@ -99,7 +99,10 @@ def test_the_login_cookie_opens_pages(client: tuple[TestClient, str, str]) -> No
     assert "samesite=strict" in response.headers["set-cookie"].lower()
     page = app.get("/owner")
     assert page.status_code == 200 and "Promote staging to production" in page.text
-    assert app.get("/spec/pdf-toolkit").status_code == 200
+    spec_page = app.get("/spec/pdf-toolkit")
+    assert spec_page.status_code == 200
+    assert "How the tool fits together" in spec_page.text
+    assert "One editor for one document at a time." in spec_page.text
     app.post("/logout")
     assert app.get("/", follow_redirects=False).status_code == 303
 

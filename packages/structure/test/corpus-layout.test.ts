@@ -213,6 +213,16 @@ const IMPORTS: MisplacedChange[] = [
 			repo.edit(`${INSPECT}/ui/inspect-panel.tsx`, prepend('import { chunk } from "lodash";')),
 	},
 	{
+		name: "tool-wide state importing a feature",
+		rule: "import-not-allowed",
+		file: tool("src/model/document.ts"),
+		apply: (repo) =>
+			repo.write(
+				tool("src/model/document.ts"),
+				'import { createInspectState } from "../features/inspect/state.ts";\n\nexport const inspect = createInspectState;\n',
+			),
+	},
+	{
 		name: "production code importing the SDK test double",
 		rule: "import-not-allowed",
 		file: `${INSPECT}/state.ts`,
@@ -311,6 +321,38 @@ const SHARED: MisplacedChange[] = [
 			repo.edit(
 				`${INSPECT}/logic/build-report.ts`,
 				prepend('import { clamp } from "../../../shared/clamp.ts";'),
+			);
+		},
+	},
+	{
+		name: "a shared component used by one feature",
+		rule: "shared-min-features",
+		file: tool("src/shared/ui/file-badge.tsx"),
+		message: /`tools\/example\/src\/features\/inspect\/ui\/file-badge\.tsx`/,
+		apply: (repo) => {
+			repo.write(
+				tool("src/shared/ui/file-badge.tsx"),
+				"export function FileBadge() {\n\treturn <span>file</span>;\n}\n",
+			);
+			repo.edit(
+				`${INSPECT}/ui/inspect-panel.tsx`,
+				prepend('import { FileBadge } from "../../../shared/ui/file-badge.tsx";'),
+			);
+		},
+	},
+	{
+		name: "a shared component only the frame uses",
+		rule: "shared-min-features",
+		file: tool("src/shared/ui/file-badge.tsx"),
+		message: /only used by `tools\/example\/src\/app\/`/,
+		apply: (repo) => {
+			repo.write(
+				tool("src/shared/ui/file-badge.tsx"),
+				"export function FileBadge() {\n\treturn <span>file</span>;\n}\n",
+			);
+			repo.write(
+				tool("src/app/frame.tsx"),
+				'import { FileBadge } from "../shared/ui/file-badge.tsx";\n\nexport function Frame() {\n\treturn <FileBadge />;\n}\n',
 			);
 		},
 	},

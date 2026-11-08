@@ -18,7 +18,7 @@ from typing import Any
 
 import pytest
 
-from e2e.miners import GIT, LIBRARY, apply_recipe, build_change, recipe
+from e2e.miners import GIT, LIBRARY, build_change, recipe
 from e2e.scenario import ROOT, working_tree
 from suite_harness.cli import model_from_env
 from suite_harness.config import HarnessConfig
@@ -27,12 +27,14 @@ from suite_shared.context import EvaluationContext
 
 pytestmark = pytest.mark.docker
 MODEL_SCRIPT = LIBRARY.parent / "model-script.json"
-BUILDS_ON = {"merge-invalid": ["merge-arrange"]}
 FAILS_WITH = {"merge-bad-types": "MINER_TYPECHECK"}
 # Recipes that complete a feature. The others meet some of a feature's criteria, which is worth
-# nothing, so the browser agent does not check them.
+# nothing, so the browser agent does not check them. Every recipe runs on the starter, so it also
+# brings and claims the workspace, the base the others build on.
 COMPLETES = {"reverse", "rotate"}
-RECIPES = sorted(p.parent.name for p in LIBRARY.glob("*/recipe.yaml"))
+RECIPES = sorted(
+    p.parent.name for p in LIBRARY.glob("*/recipe.yaml") if p.parent.name != "workspace"
+)
 
 
 def git(repo: Path, *args: str) -> str:
@@ -47,22 +49,8 @@ class Workspace:
     repo: Path
     base: str
 
-    def main_with(self, names: list[str]) -> str:
-        """A commit holding `names` applied in order on top of the working tree."""
-        if not names:
-            return self.base
-        branch = "pre/" + "+".join(names)
-        if git(self.repo, "branch", "--list", branch):
-            return git(self.repo, "rev-parse", branch)
-        git(self.repo, "checkout", "-q", "-B", branch, self.base)
-        for name in names:
-            apply_recipe(self.repo, recipe(name))
-        git(self.repo, "add", "-A")
-        git(self.repo, "commit", "-q", "-m", branch)
-        return git(self.repo, "rev-parse", "HEAD")
-
     def evaluate(self, name: str) -> dict[str, Any]:
-        main = self.main_with(BUILDS_ON.get(name, []))
+        main = self.base
         patch, manifest = build_change(self.repo, main, name)
         context = EvaluationContext(name, f"coldkey-{name}", datetime.now(UTC))
         config = HarnessConfig(
@@ -101,13 +89,16 @@ def test_recipe_through_the_full_harness(workspace: Workspace, name: str) -> Non
         assert report["error"]["code"] == FAILS_WITH[name], report["error"]
         return
     assert report["status"] == "scored", (report.get("error"), gates)
-    verified = {
-        c["id"] for claim in report["claims"] for c in claim.get("criteria", []) if c["verified"]
-    }
-    features = [f for claim in report["claims"] for f in claim.get("features", [])]
+    rows = [c for claim in report["claims"] for c in claim.get("criteria", [])]
+    verified = {c["id"] for c in rows if c["verified"]}
+    features = {f["id"]: f for claim in report["claims"] for f in claim.get("features", [])}
+    own = set(recipe(name).criteria)
+    mine = {f for f in features if any(c.startswith(f"{f}.") for c in own)}
+    base = {f: v for f, v in features.items() if f not in mine}
+    assert base and all(f["complete"] for f in base.values()), "the workspace comes with it"
     if name in COMPLETES:
-        assert verified == set(recipe(name).criteria), gates
-        assert features and all(f["complete"] for f in features), features
+        assert verified == {c["id"] for c in rows}, gates
+        assert all(features[f]["complete"] for f in mine), features
     else:
-        assert (verified, report["verified_value"]) == (set(), 0), gates
-        assert features and not any(f["complete"] for f in features), features
+        assert not verified & own, gates
+        assert not any(features[f]["complete"] for f in mine), features

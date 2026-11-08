@@ -43,6 +43,46 @@ describe("accepted code", () => {
 		expect(unknown).toHaveLength(uses);
 	});
 
+	it("accepts a frame with tool-wide state and a component two parts share", () => {
+		const repo = exampleRepo();
+		repo.write(
+			tool("src/model/document.ts"),
+			'import { createSignal } from "solid-js";\n\nexport const [fileName, setFileName] = createSignal("");\n',
+		);
+		repo.write(
+			tool("src/shared/ui/file-badge.tsx"),
+			'import { fileName } from "../../model/document.ts";\n\nexport function FileBadge() {\n\treturn <span class="file-badge">{fileName()}</span>;\n}\n',
+		);
+		repo.write(tool("src/shared/ui/file-badge.css"), ".file-badge {\n\tfont-weight: 600;\n}\n");
+		repo.write(
+			tool("src/app/frame.tsx"),
+			`import type { Suite } from "@suite/tool-sdk";
+import { AccountPanel } from "../features/account/index.ts";
+import { InspectPanel } from "../features/inspect/index.ts";
+import { FileBadge } from "../shared/ui/file-badge.tsx";
+import "./frame.css";
+
+export function Frame(props: { suite: Suite }) {
+	return (
+		<div class="frame">
+			<FileBadge />
+			<InspectPanel suite={props.suite} />
+			<AccountPanel suite={props.suite} />
+		</div>
+	);
+}
+`,
+		);
+		repo.write(tool("src/app/frame.css"), ".frame {\n\tdisplay: grid;\n}\n");
+		repo.edit(`${INSPECT}/ui/inspect-panel.tsx`, (text) =>
+			text.replace(
+				/^/,
+				'import { setFileName } from "../../../model/document.ts";\nimport { FileBadge } from "../../../shared/ui/file-badge.tsx";\n',
+			),
+		);
+		expect(repo.findings()).toEqual([]);
+	});
+
 	it("accepts the repository's own tools", () => {
 		expect(checkStructure(REPO).findings).toEqual([]);
 	});

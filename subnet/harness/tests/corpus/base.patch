@@ -1,14 +1,3 @@
-diff --git a/product/spec/pdf-toolkit.yaml b/product/spec/pdf-toolkit.yaml
-index fe594e42a7db6db90780afaf20becd63e7ffde9c..b00f3594b41531a94a00922493928f857de28f5a 100644
---- a/product/spec/pdf-toolkit.yaml
-+++ b/product/spec/pdf-toolkit.yaml
-@@ -105,3 +105,6 @@ features:
-         given: alpha.pdf is open for numbering
-         when: the user adds page numbers and saves
-         then: each page of the downloaded PDF shows the text Page N of 3, where N is its page number
-+perf_targets:
-+  - benchmark: tools/pdf-toolkit/bench/merge.yaml
-+    usage_weight: 0.3
 diff --git a/tools/pdf-toolkit/bench/merge.spec.ts b/tools/pdf-toolkit/bench/merge.spec.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..b8d0cc6a6e41615f73265049be61c5dfaf60552d

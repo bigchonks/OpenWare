@@ -70,19 +70,22 @@ def owner_update(
     scratch: Path,
     tool_dirs: tuple[str, ...],
     retire: tuple[str, ...] = (),
+    reset: tuple[str, ...] = (),
 ) -> str | None:
     """Commits the source's owner files on top of staging, leaving the sim projects' tool
     directories as miners left them apart from the browser tests in `retire`, which are deleted.
-    The commit goes to PENDING, not staging. Returns it, or None when nothing changed."""
+    The tool directories in `reset` go back to the source's copy instead, dropping what miners
+    added. The commit goes to PENDING, not staging. Returns it, or None when nothing changed."""
+    kept = tuple(directory for directory in tool_dirs if directory not in reset)
     if scratch.exists():
         shutil.rmtree(scratch)
     scratch.parent.mkdir(parents=True, exist_ok=True)
     run_git(scratch.parent, "clone", "--quiet", "--branch", "staging", str(repo), scratch.name)
-    files, _ = owner_files(source, tool_dirs)
+    files, _ = owner_files(source, kept)
     wanted = set(files)
     current = [p for p in run_git(scratch, "ls-files", "-z").split("\0") if p]
     for path in current:
-        if path not in wanted and not any(path.startswith(f"{d}/") for d in tool_dirs):
+        if path not in wanted and not any(path.startswith(f"{d}/") for d in kept):
             (scratch / path).unlink(missing_ok=True)
     _copy(source, scratch, files)
     for path in retire:
@@ -95,6 +98,8 @@ def owner_update(
     message = f"Owner update from {source} at {_source_head(source)}"
     if retire:
         message += "\n\nRetired tests: " + ", ".join(retire)
+    if reset:
+        message += "\n\nReset to the owner's copy: " + ", ".join(reset)
     run_git(scratch, "commit", "--quiet", f"--author={OWNER}", "-m", message)
     commit = run_git(scratch, "rev-parse", "HEAD").strip()
     run_git(scratch, "push", "--quiet", "--force", "origin", f"{commit}:{PENDING}")

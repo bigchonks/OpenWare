@@ -1,8 +1,9 @@
 # Fails the type check: the screener stops it before validators spend time on it.
 project: pdf-toolkit
-panel: {feature: merge, component: MergePanel}
-capabilities: [files.open, files.save, ui.toast]
+builds_on: workspace
+parts:
+  - {slot: file-menu, feature: merge, component: AddPdfsMenuItem}
 claims:
   - type: feature
-    criteria: [pdf.merge.open-many, pdf.merge.output, pdf.merge.reorder, pdf.merge.remove]
-    tests: [tools/pdf-toolkit/tests/e2e/merge/merge.spec.ts, tools/pdf-toolkit/tests/e2e/merge/reorder.spec.ts]
+    criteria: [pdf.merge.add]
+    tests: [tools/pdf-toolkit/tests/e2e/merge/add.spec.ts]

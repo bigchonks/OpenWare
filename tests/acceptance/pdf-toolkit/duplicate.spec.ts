@@ -1,9 +1,15 @@
 import { expect, test } from "@suite/e2e";
-import { alpha, chooseFile, openFeature, savedPdf, texts } from "./support.ts";
+import { alpha, button, expectPages, openPdf, pageTile, savePdf, texts } from "./support.ts";
 
-test("pdf.duplicate.page", async ({ page }) => {
-	const panel = await openFeature(page, "Duplicate pages");
-	await chooseFile(page, panel, "Choose PDF to duplicate", "alpha.pdf");
-	await panel.getByRole("spinbutton", { name: "Page to duplicate", exact: true }).fill("2");
-	expect(texts(await savedPdf(page, panel, "Duplicate and save"))).toEqual(alpha(1, 2, 2, 3));
+test("pdf.duplicate.selected", async ({ page }) => {
+	const tool = await openPdf(page);
+	await pageTile(tool, "alpha.pdf page 2").click();
+	await button(tool, "Duplicate pages").click();
+	await expectPages(tool, [
+		"alpha.pdf page 1",
+		"alpha.pdf page 2",
+		"alpha.pdf page 2 copy",
+		"alpha.pdf page 3",
+	]);
+	expect(texts(await savePdf(page, tool))).toEqual(alpha(1, 2, 2, 3));
 });

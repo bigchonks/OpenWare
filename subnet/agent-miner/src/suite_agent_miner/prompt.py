@@ -111,6 +111,11 @@ def _feature(feature: Feature, f: PromptFacts) -> list[str]:
 
 def _spec(f: PromptFacts) -> str:
     lines = [f"## The spec (product/spec/{f.project}.yaml)", ""]
+    if f.spec.interface:
+        lines += ["### How the tool fits together", "",
+                  "Every feature is part of one piece of software. Build each one into this "
+                  "interface, not as a separate panel:"]  # fmt: skip
+        lines += [*(f"- {line}" for line in f.spec.interface), ""]
     for feature in sorted(f.spec.features, key=lambda item: item.rank):
         lines += [*_feature(feature, f), ""]
     bugs = [b for b in f.spec.bugs if b.id not in f.met]
@@ -145,11 +150,13 @@ def _commands(f: PromptFacts) -> str:
 def _task(f: PromptFacts) -> str:
     return f"""## Your task
 
-Complete the OPEN features and fix the bugs worth the most that you can finish well before the
-deadline; a feature counts only when all its criteria are met. Read the acceptance tests of each
-one you take on, so your controls and behaviour match them. For every feature you complete or bug
-you fix, add a new browser test file in `{f.tool_dir}/tests/e2e/<feature directory>/`. Run the full check before you finish and
-fix everything it reports. A smaller complete change is worth more than a larger broken one."""
+Take one OPEN feature or bug: the one worth the most that you can finish well before the
+deadline. A feature counts only when all its criteria are met. Read its acceptance tests, so your
+controls and behaviour match them, and add a new browser test file for it in
+`{f.tool_dir}/tests/e2e/<feature directory>/`. Run the full check, fix everything it reports, and
+finish once it passes. The miner then pushes your work and, while time is left, starts you again
+on the next one, so never stop early to save time. A smaller complete change is worth more than a
+larger broken one."""
 
 
 def task_prompt(f: PromptFacts, now: datetime) -> str:
@@ -161,12 +168,35 @@ def task_prompt(f: PromptFacts, now: datetime) -> str:
     return "\n\n".join([_rules(f), _docs(), _spec(f), _commands(f), _task(f), facts]) + "\n"
 
 
-def fix_prompt(report: dict[str, Any] | None, undone: list[str], minutes_left: int) -> str:
-    """The follow-up after a check: what failed, what was undone, and the time left."""
+def next_prompt(report: dict[str, Any], minutes_left: int) -> str:
+    """The follow-up after a push: what the pushed work completes, and to go on to the next item."""
+    score = report.get("score") or {}
+    done = [item["id"] for item in [*score.get("features", []), *score.get("bugs", [])]]
+    return f"""## Next
+
+Your work so far is committed and pushed, worth {score.get("value", 0):.2f}: it completes
+{", ".join(done) or "no feature yet"}. Keep it as it is. About {minutes_left} minutes are left.
+Take the next OPEN feature or bug the same way: complete it, add its browser test, run the full
+check and finish once it passes. The check scores everything since the base, so new work adds to
+the value. If time runs out first, the pushed work still counts.
+"""
+
+
+def fix_prompt(
+    report: dict[str, Any] | None, undone: list[str], minutes_left: int, pushed: float = 0.0
+) -> str:
+    """The follow-up after a check: what failed, what was undone, and the time left. `pushed` is
+    the value already pushed this round."""
     lines = ["## Check result", ""]
+    value = ((report or {}).get("score") or {}).get("value") or 0
     if report is None:
         lines.append("The working tree has no changes under the tool directory yet.")
-    elif report["status"] == "passed" and not (report.get("score") or {}).get("value"):
+    elif report["status"] == "passed" and pushed and value <= pushed:
+        lines += [summary(report, short=True), "",
+                  f"The check passes, but the change is worth {value:.2f}, no more than the "
+                  f"{pushed:.2f} already pushed, so nothing new counts yet. Finish the feature you "
+                  "started: every one of its criteria must pass."]  # fmt: skip
+    elif report["status"] == "passed" and not value:
         lines += [summary(report, short=True), "",
                   "The check passes, but the change completes no feature and fixes no bug, so it "
                   "is worth nothing yet. Make every criterion of an OPEN feature pass, or fix an "

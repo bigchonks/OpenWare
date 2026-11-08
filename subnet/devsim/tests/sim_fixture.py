@@ -18,6 +18,7 @@ GIT = [
 ]
 SPEC = {
     "project": "pdf-toolkit",
+    "interface": ["One editor for one document at a time."],
     "features": [
         {
             "id": "pdf.merge",

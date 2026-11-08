@@ -5,7 +5,7 @@ Nothing is readable without a key.
 
 import json
 import re
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Callable, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -311,11 +311,19 @@ def _owner_api(app: FastAPI, ctx: AppContext) -> None:
     async def update(request: Request, _: Owner) -> dict[str, Any]:
         body = (await request.body()).strip()
         try:
-            retire = [str(path) for path in (json.loads(body) if body else {}).get("retire", [])]
+            data = json.loads(body) if body else {}
+            retire = [str(path) for path in data.get("retire", [])]
+            reset = [str(project) for project in data.get("reset", [])]
         except (ValueError, AttributeError, TypeError) as error:
-            raise HTTPException(422, 'The body is {"retire": [<test paths>]}') from error
-        queue_update(ctx, retire)
-        return {"status": "queued for the next round boundary", "retire": sorted(ctx.ops.retire)}
+            raise HTTPException(
+                422, 'The body is {"retire": [<test paths>], "reset": [<projects>]}'
+            ) from error
+        queue_update(ctx, retire, reset)
+        return {
+            "status": "queued for the next round boundary",
+            "retire": sorted(ctx.ops.retire),
+            "reset": sorted(ctx.ops.reset),
+        }
 
     @app.post("/api/owner/promote")
     def promote(_: Owner) -> dict[str, int]:
@@ -338,19 +346,24 @@ def _owner_api(app: FastAPI, ctx: AppContext) -> None:
         return {"status": "queued"}
 
 
-def queue_update(ctx: AppContext, retire: list[str]) -> None:
-    """Queues an owner update that also deletes the browser tests in `retire`."""
-    tool_dirs = ctx.ops.config().tool_dirs
-    refused = [path for path in retire if not retirable(path, tool_dirs)]
+def queue_update(ctx: AppContext, retire: list[str], reset: Sequence[str] = ()) -> None:
+    """Queues an owner update that also deletes the browser tests in `retire` and puts the tool
+    directories of the projects in `reset` back to the owner's copy."""
+    config = ctx.ops.config()
+    refused = [path for path in retire if not retirable(path, config.tool_dirs)]
     if refused:
         raise HTTPException(
             422,
             "Only browser tests (.spec.ts) under a sim project's tests/e2e/ can be retired: "
             + ", ".join(refused),
         )
+    unknown = [name for name in reset if name not in config.devsim.projects]
+    if unknown:
+        raise HTTPException(422, "Not a sim project: " + ", ".join(unknown))
     if ctx.worker is None:
         raise HTTPException(503, "The worker is not running")
     ctx.ops.retire.update(retire)
+    ctx.ops.reset.update(config.projects[name].tool_dir for name in reset)
     ctx.worker.submit("update")
 
 

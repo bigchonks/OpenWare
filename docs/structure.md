@@ -17,14 +17,17 @@ tools/<tool-id>/
   tool.yaml                   manifest: id, name, capabilities
   package.json, tsconfig.json, index.html, vite.config.ts
   src/
-    main.tsx                  mounts features, nothing else
+    main.tsx                  connects and mounts the frame, nothing else
     main.css
+    app/                      the frame: layout, toolbars and menus, one component per file
+    model/                    state the whole tool shares: the open document, the selection, undo
     features/<feature>/       one directory per spec feature (pdf.merge -> features/merge/)
       index.ts                the feature's public surface, re-exports only
-      state.ts                the feature's state
+      state.ts                the feature's own state
       ui/                     Solid components, one per file
       logic/                  pure functions, one per file
-    shared/                   code used by two or more features of this tool
+    shared/                   functions used by two or more features of this tool
+      ui/                     components used by two or more features, or by the frame and a feature
   crates/<crate>/             optional Rust crates compiled to WebAssembly
     Cargo.toml
     src/lib.rs                re-exports only
@@ -48,9 +51,13 @@ There is one correct place for every piece of code.
 | The code is | It goes in |
 |---|---|
 | Used by one feature | That feature's `logic/` (functions) or `ui/` (components) |
-| Used by two or more features of one tool | The tool's `src/shared/` |
+| Used by two or more features of one tool | The tool's `src/shared/` (functions) or `src/shared/ui/` (components) |
 | A helper used only inside one file | That file, without `export` |
-| Reads or changes state, calls the platform | The feature's `state.ts` or a component |
+| State one feature owns, calls to the platform | The feature's `state.ts` or a component |
+| State several features read or change, such as the open document, the selection or the undo history, and the operations on it, such as moving pages | The tool's `src/model/` |
+| The layout that places the features' parts: the toolbar, menus, workspace and side panel | The tool's `src/app/` |
+
+A tool is one piece of software, not a set of separate panels. The frame in `src/app/` lays out the whole tool, and each feature adds its parts to it: an action in the toolbar or a menu, behaviour in the workspace, a section in the side panel. Features that work on the same document read and change it through `src/model/`, so the user opens a file once and every feature acts on it. [docs/styling.md](styling.md) shows the frame's layout patterns.
 | Heavy processing, where benchmarks justify it | A crate under `crates/`, called from `logic/` |
 
 ## Rules
@@ -79,7 +86,7 @@ export function mergePages() {}
 
 ### One export per file `[exports-one]`
 
-A `logic/` or `shared/` file exports one function. A `ui/` file exports one component. Types and interfaces may be exported next to it. Default exports are not allowed.
+A `logic/` or `shared/` file exports one function. A `ui/`, `shared/ui/` or `app/` file exports one component. A `model/` file may export several values, such as a store and the functions that change it. Types and interfaces may be exported next to it. Default exports are not allowed.
 
 ```ts
 // Bad: logic/build-report.ts
@@ -138,13 +145,16 @@ Each role may import only these:
 
 | File | May import |
 |---|---|
-| `src/main.tsx` | feature `index.ts`, `main.css`, `@suite/tool-sdk`, `solid-js` |
+| `src/main.tsx` | app, feature `index.ts`, model, `main.css`, `@suite/tool-sdk`, `solid-js` |
+| `app/*.tsx` | app components and styles, feature `index.ts`, model, shared components, shared, `@suite/tool-sdk`, `solid-js`, allowed packages |
 | feature `index.ts` | the feature's components, logic and state |
-| `ui/*.tsx` | components, component styles, logic, state, shared, `@suite/tool-sdk`, `solid-js`, allowed packages |
-| `state.ts` | logic, shared, `@suite/tool-sdk`, `solid-js`, allowed packages |
+| `ui/*.tsx` | components, component styles, logic, state, model, shared components, shared, `@suite/tool-sdk`, `solid-js`, allowed packages |
+| `state.ts` | logic, model, shared, `@suite/tool-sdk`, `solid-js`, allowed packages |
+| `model/*.ts` | model, shared, crates, `@suite/tool-sdk`, `solid-js`, allowed packages |
 | `logic/*.ts` | logic, shared, crates, allowed packages |
 | `shared/*.ts` | shared, allowed packages |
-| `*.test.ts(x)` | components, logic, state, shared, `@suite/tool-sdk`, `@suite/tool-sdk/testing`, `solid-js`, `@solidjs/testing-library`, `vitest`, allowed packages |
+| `shared/ui/*.tsx` | shared components and their styles, model, shared, `@suite/tool-sdk`, `solid-js`, allowed packages |
+| `*.test.ts(x)` | app, components, logic, state, model, shared components, shared, `@suite/tool-sdk`, `@suite/tool-sdk/testing`, `solid-js`, `@solidjs/testing-library`, `vitest`, allowed packages |
 | `tests/e2e/**` | `@playwright/test`, `@suite/e2e` |
 | `bench/*.spec.ts` | `@playwright/test`, `@suite/e2e` |
 | `vite.config.ts` | `@suite/tool-build` |
@@ -167,7 +177,7 @@ export function mergeFiles(files: Uint8Array[]): Uint8Array {
 
 ### Features never import each other `[cross-feature-import]`
 
-A feature imports only its own files and `shared/`. When two features need the same function, move it to `shared/`.
+A feature imports only its own files, `model/` and `shared/`. When two features need the same function, move it to `shared/`; when they need the same state, keep it in `model/`. The model never imports a feature, so features stay independent of each other.
 
 ```ts
 // Bad: features/split/logic/split-pages.ts
@@ -191,7 +201,7 @@ import { connect } from "@suite/tool-sdk";
 
 ### Shared code is shared `[shared-min-features]`
 
-Every file in `shared/` must be imported by at least two features. Tests do not count. If only one feature uses it, move it into that feature's `logic/`, together with its test.
+Every file in `shared/` and `shared/ui/` must be used by at least two features; the frame in `app/` counts as one. Tests do not count. If only one feature uses it, move it into that feature's `logic/` or `ui/`, together with its test.
 
 ### No reimplementation `[reimplementation]`
 
@@ -215,8 +225,8 @@ Here both features need the function, so move `sumSizes` to `src/shared/sum-size
 | Limit | Value |
 |---|---|
 | `main.tsx` | 60 lines |
-| A component | 250 lines |
-| A logic, state or shared file, or a stylesheet | 200 lines |
+| A component, in `ui/`, `shared/ui/` or `app/` | 250 lines |
+| A logic, state, model or shared file, or a stylesheet | 200 lines |
 | A Rust module or benchmark | 300 lines |
 | A function | 60 lines, not counting blank lines (tests are exempt) |
 | Parameters per function | 4 |
@@ -311,7 +321,7 @@ A tool's `index.html` loads its code with `<script type="module" src="/src/main.
 
 ## Ratchet
 
-The harness compares architecture metrics of a submission with `main`. A submission that makes any metric worse fails. `pnpm structure metrics --json` prints them per tool:
+The harness compares architecture metrics of a submission with `main`. A submission that makes `duplicated_lines`, `import_cycles` or `baseline_entries` worse fails; the others grow with any new code, so they only feed quality. `pnpm structure metrics --json` prints them per tool:
 
 | Metric | Meaning |
 |---|---|
@@ -350,4 +360,4 @@ When the owner tightens `structure.yaml`, existing code that breaks the new rule
 | `pnpm structure baseline write` | Owner command: records the current findings of `check` in `structure-baseline.yaml`. |
 | `pnpm structure new tool <tool> "<Name>"` | Owner command: creates `tools/<tool>/` with `tool.yaml`, `package.json`, `tsconfig.json`, `vite.config.ts`, `index.html`, `src/main.tsx` and `src/main.css`. The owner then adds the project to `product/projects.yaml`. |
 
-Commands exit with 0 when everything passes, 1 when there are findings and 2 on a usage error. Scaffolded files pass the checker as they are. A new feature still has to be mounted in `src/main.tsx`.
+Commands exit with 0 when everything passes, 1 when there are findings and 2 on a usage error. Scaffolded files pass the checker as they are. A new feature still has to be placed in the frame.

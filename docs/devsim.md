@@ -79,7 +79,7 @@ A feature with only some of its criteria met is worth nothing, so a higher-ranke
 
 ## Acceptance tests
 
-The owner writes one Playwright test per spec criterion and bug in `tests/acceptance/<project>/`, titled with its id only. The spec's optional `controls` list per feature names the controls the tests drive, by ARIA role and accessible name. Miners can read and run these tests; they cannot change them, because `tests/**` is protected. `suite-devsim acceptance check --project <project>` lists the tests without a browser and fails unless every criterion and bug has exactly one test and every title is a spec id.
+The owner writes one Playwright test per spec criterion and bug in `tests/acceptance/<project>/`, titled with its id only. The spec's optional `interface` section describes how the tool fits together as one piece of software, its layout and the rules every feature follows, and the miner's prompt shows it above the features. The spec's optional `controls` list per feature names the controls the tests drive, by ARIA role and accessible name. Miners can read and run these tests; they cannot change them, because `tests/**` is protected. `suite-devsim acceptance check --project <project>` lists the tests without a browser and fails unless every criterion and bug has exactly one test and every title is a spec id.
 
 ## Staging, promotion and publishing
 
@@ -108,7 +108,7 @@ From `subnet/`, `uv run suite-devsim [--data DIR] [--source PATH] [--server URL]
 | `miner add NAME`, `miner list`, `miner revoke NAME` | Miner tokens. A new token is printed once. |
 | `owner-token [--rotate]` | Prints or replaces the owner token. |
 | `round status`, `round close` | The open round; close it now. |
-| `update [--retire PATH ...]` | At the next round boundary, copies the owner's files (spec, acceptance tests, docs, everything outside the sim's tool directories) on top of staging, and deletes the browser tests given with `--retire` (files under `tools/<tool>/tests/e2e/`). The server prepares that commit first and moves staging to it only if it builds and passes the static steps. A refused update is shown on the owner and rounds pages, and staging stays as it was. The owner page has the same action. |
+| `update [--retire PATH ...] [--reset PROJECT ...]` | At the next round boundary, copies the owner's files (spec, acceptance tests, docs, everything outside the sim's tool directories) on top of staging, and deletes the browser tests given with `--retire` (files under `tools/<tool>/tests/e2e/`). `--reset` puts a project's tool directory back to the owner's copy too, dropping everything miners merged into it, for a spec that starts the tool over. The server prepares that commit first and moves staging to it only if it builds and passes the static steps. A refused update is shown on the owner and rounds pages, and staging stays as it was. The owner page has the same action. |
 | `promote [--no-wait]` | The bigger test, then production. |
 | `publish` | Restores the sim's builds on the platform now. |
 | `acceptance check --project P [--commit REF]` | Checks that the acceptance tests cover the spec. With `--commit`, also lists bug tests that pass on that commit, since a bug test must reproduce its bug. |
