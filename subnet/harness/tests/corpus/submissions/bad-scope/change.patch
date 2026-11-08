@@ -132,13 +132,13 @@ index 614268246f7b6db98681d8dbb1b28de832151d52..45563822374f8cbbe98edd5525f63bb1
  							</li>
  						)}
  					</For>
-diff --git a/tools/pdf-toolkit/src/features/split/index.ts b/tools/pdf-toolkit/src/features/split/index.ts
+diff --git a/tools/pdf-toolkit/tests/e2e/split/split.spec.ts b/tools/pdf-toolkit/tests/e2e/split/split.spec.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..bb4f3e0bd9267722d65783464c904e2578412820
+index 0000000000000000000000000000000000000000..66669b862a437faa6c5dd8dc6eba8c0134c836c7
 --- /dev/null
-+++ b/tools/pdf-toolkit/src/features/split/index.ts
++++ b/tools/pdf-toolkit/tests/e2e/split/split.spec.ts
 @@ -0,0 +1 @@
-+export { MergePanel as SplitPanel } from "../merge/index.ts";
++import { expect, test } from "@playwright/test";
 diff --git a/tools/pdf-toolkit/tests/e2e/merge/reorder.spec.ts b/tools/pdf-toolkit/tests/e2e/merge/reorder.spec.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..f8eb36be1d72dba292f2ad448c8489badf4c5ef6

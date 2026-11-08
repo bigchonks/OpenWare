@@ -149,17 +149,17 @@ def _bug(claim: BugClaim, spec: Spec, scoring: Scoring, evidence: Evidence) -> C
     return ClaimResult(report)
 
 
-def _timing(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    timing = ("seconds", "ns per iteration")
-    return [r for r in rows if r["metric"] in timing or r["metric"].endswith(" ms")]
+def _speed(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    speed = ("seconds", "fuel")
+    return [r for r in rows if r["metric"] in speed or r["metric"].endswith(" ms")]
 
 
 def _perf(claim: PerfClaim, spec: Spec, scoring: Scoring, evidence: Evidence) -> ClaimResult:
     target = spec.perf_target(claim.benchmark)
     weight = target.usage_weight if target else 0.0
-    timing = _timing(evidence.benchmarks.get(claim.benchmark, []))
-    speedup = geometric_mean([r["ratio"] for r in timing]) if timing else 1.0
-    significant = bool(timing) and all(r["significant"] for r in timing)
+    speed = _speed(evidence.benchmarks.get(claim.benchmark, []))
+    speedup = geometric_mean([r["ratio"] for r in speed]) if speed else 1.0
+    significant = bool(speed) and all(r["significant"] for r in speed)
     ok = significant and speedup >= scoring.perf.min_speedup
     report = {
         "type": "perf",

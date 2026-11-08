@@ -94,8 +94,9 @@ def test_bug_value_follows_severity() -> None:
     assert (report["status"], report["value"]) == ("verified", 15)
 
 
-def test_perf_counts_only_significant_speedups() -> None:
-    rows = [{"metric": "merge ms", "ratio": 2.0, "significant": True, "input": "a"}]
+@pytest.mark.parametrize("metric", ["merge ms", "fuel"])
+def test_perf_counts_only_significant_speedups(metric: str) -> None:
+    rows = [{"metric": metric, "ratio": 2.0, "significant": True, "input": "a"}]
     report = run(PerfClaim(BENCH, 2.0), Evidence(benchmarks={BENCH: rows}))
     assert report["value"] == pytest.approx(100 * 1 * 0.5)
     rows[0]["significant"] = False

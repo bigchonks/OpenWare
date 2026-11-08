@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from suite_harness.bench.stats import Comparison, compare
+from suite_harness.bench.stats import Comparison, compare, exact
 from suite_harness.gates.playwright_report import annotations
 from suite_harness.sandbox.docker import Container
 from suite_shared.benchmark import Benchmark
@@ -12,11 +12,13 @@ from suite_shared.scoring import PerfSettings
 
 PLAYWRIGHT = "node_modules/.bin/playwright test -c tests/harness/playwright.config.ts"
 BLOCK = 5
+FUEL_TARGET = "wasm32-wasip1"
+WASM_OPT = "/w/base/node_modules/.bin/wasm-opt"
 
 
 class BenchmarkError(Exception):
-    def __init__(self, side: str, output: str) -> None:
-        super().__init__(f"The benchmark did not run on {side}: {output[-2000:]}")
+    def __init__(self, side: str, output: str, problem: str = "The benchmark did not run") -> None:
+        super().__init__(f"{problem} on {side}: {output[-2000:]}")
         self.side = side
 
 
@@ -65,26 +67,25 @@ class BenchSession:
         found: list[Measurement] = []
         for group in groups:
             label = ",".join(Path(p).name for p in group) or "default"
-            for metric, (base, cand) in self._measure(benchmark, group).items():
-                if len(base) >= 3 and len(cand) >= 3:
-                    found.append(Measurement(benchmark.path, label, metric, compare(base, cand)))
+            for metric, comparison in self._compare(benchmark, group).items():
+                found.append(Measurement(benchmark.path, label, metric, comparison))
         return found
 
-    def _measure(
-        self, benchmark: Benchmark, group: list[str]
-    ) -> dict[str, tuple[list[float], list[float]]]:
+    def _compare(self, benchmark: Benchmark, group: list[str]) -> dict[str, Comparison]:
+        if benchmark.runner == "fuel":
+            return {"fuel": self._fuel(benchmark, group)}
         if benchmark.runner == "playwright":
-            return self._playwright(benchmark, group)
-        if benchmark.runner == "command":
-            return {
+            samples = self._playwright(benchmark, group)
+        else:
+            samples = {
                 "seconds": self._blocks(
                     lambda side, runs, warm: self._hyperfine(benchmark, group, side, runs, warm)
                 )
             }
         return {
-            "ns per iteration": self._blocks(
-                lambda side, runs, warm: self._criterion(benchmark, group, side, runs, warm)
-            )
+            metric: compare(base, cand)
+            for metric, (base, cand) in samples.items()
+            if len(base) >= 3 and len(cand) >= 3
         }
 
     def _blocks(self, measure: Any) -> tuple[list[float], list[float]]:
@@ -109,21 +110,36 @@ class BenchSession:
         data = json.loads(self.container.read_file(out))
         return [float(t) for t in data["results"][0]["times"]]
 
-    def _criterion(
-        self, benchmark: Benchmark, group: list[str], side: str, runs: int, warmup: int
-    ) -> list[float]:
-        env = f"SUITE_BENCH_INPUTS={shlex.quote(json.dumps(group))}"
-        warm = max(1, warmup)
+    def _fuel(self, benchmark: Benchmark, group: list[str]) -> Comparison:
+        base, cand = (self._count(benchmark, group, side) for side in ("base", "cand"))
+        if base["output"] != cand["output"]:
+            printed = f"main printed {base['output'][:300]!r}, it printed {cand['output'][:300]!r}"
+            raise BenchmarkError("candidate", printed, "The output changed")
+        return exact(base["fuel"], cand["fuel"])
+
+    def _count(self, benchmark: Benchmark, group: list[str], side: str) -> dict[str, Any]:
+        """Builds the bench program for WASI, turns bulk memory copies into loops so they cost
+        fuel by size instead of one instruction each, and counts its fuel."""
+        assert benchmark.crate and benchmark.bench, "the schema requires both for fuel"
+        messages, program, counted = (f"/w/fuel-{side}.{e}" for e in ("cargo", "wasm", "json"))
         self._sh(
-            f"cd /w/{side} && rm -rf target/criterion && {env} cargo bench --offline -p {benchmark.crate} "
-            f"--bench {benchmark.bench} -- --noplot --sample-size {max(10, runs)} --warm-up-time {warm}",
+            f"cd /w/{side} && cargo build --offline --release --target {FUEL_TARGET} "
+            f"-p {benchmark.crate} --bench {benchmark.bench} "
+            f"--message-format=json-render-diagnostics > {messages}",
             side,
         )
-        find = f"find /w/{side}/target/criterion -path '*/new/sample.json' -print -quit"
-        sample = self._sh(f'cat "$({find})"', side)
-        data = json.loads(sample)
-        samples = [t / i for t, i in zip(data["times"], data["iters"], strict=True)]
-        return samples[:runs]
+        built = _executable(self.container.read_file(messages), benchmark.bench)
+        if built is None:
+            missing = f"Cargo built no program for bench {benchmark.bench}"
+            raise BenchmarkError("base" if side == "base" else "candidate", missing)
+        inputs = " ".join(shlex.quote(p) for p in group)
+        self._sh(
+            f"{WASM_OPT} --llvm-memory-copy-fill-lowering {built} -o {program} && "
+            f"python -m suite_harness.bench.fuel {counted} {program} {inputs}",
+            side,
+        )
+        counts: dict[str, Any] = json.loads(self.container.read_file(counted))
+        return counts
 
     def _playwright(
         self, benchmark: Benchmark, group: list[str]
@@ -152,6 +168,14 @@ class BenchSession:
                 log = self.container.run("tail -c 3000 /w/bench.log", 60).output
                 raise BenchmarkError(name, log)
         return samples
+
+
+def _executable(messages: bytes, bench: str) -> str | None:
+    for line in messages.decode(errors="replace").splitlines():
+        message = json.loads(line) if line.startswith("{") else {}
+        if message.get("reason") == "compiler-artifact" and message["target"]["name"] == bench:
+            return message.get("executable")
+    return None
 
 
 def _project_position(name: str) -> tuple[int, int]:

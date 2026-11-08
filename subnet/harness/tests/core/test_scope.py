@@ -78,11 +78,14 @@ def gate(m: Manifest, text: str) -> None:
     check_scope(patch, PROJECT, claim_scope(m, PROJECT, inputs()), SCORING)
 
 
-def test_feature_claim_covers_its_feature_tests_and_tool_wide_code() -> None:
+def test_feature_claim_covers_its_tests_and_all_the_tool_source() -> None:
     gate(
         manifest(FEATURE),
         patch_for(
             f"{TOOL}/src/features/merge/logic/merge-pdfs.ts",
+            f"{TOOL}/src/features/split/logic/split.ts",
+            f"{TOOL}/crates/pdf-core/src/lib.rs",
+            f"{TOOL}/tool.yaml",
             f"{TOOL}/tests/e2e/merge/merge.spec.ts",
             f"{TOOL}/src/shared/read-pdf.ts",
             f"{TOOL}/src/shared/ui/page-thumbnail.tsx",
@@ -96,7 +99,8 @@ def test_feature_claim_covers_its_feature_tests_and_tool_wide_code() -> None:
 @pytest.mark.parametrize(
     ("path", "code"),
     [
-        (f"{TOOL}/src/features/split/logic/split.ts", ErrorCode.MINER_SCOPE),
+        (f"{TOOL}/tests/e2e/split/split.spec.ts", ErrorCode.MINER_SCOPE),
+        (f"{TOOL}/index.html", ErrorCode.MINER_SCOPE),
         ("tools/example/src/main.tsx", ErrorCode.MINER_SCOPE),
         ("packages/tool-sdk/src/index.ts", ErrorCode.MINER_PROTECTED_FILE),
         (f"{TOOL}/package.json", ErrorCode.MINER_DEPENDENCY_CHANGE),
@@ -112,12 +116,15 @@ def test_rejects_paths_outside_the_claims(path: str, code: ErrorCode) -> None:
     assert error.value.code is code
 
 
-def test_bug_claim_covers_the_bug_feature() -> None:
+def test_bug_claim_covers_its_feature_tests_and_the_tool_source() -> None:
     claim = BugClaim(bug="pdf.split.bug-open", tests=(f"{TOOL}/tests/e2e/split/bug.spec.ts",))
     gate(
         manifest(claim),
-        patch_for(f"{TOOL}/tests/e2e/split/bug.spec.ts", f"{TOOL}/src/features/split/ui/x.tsx"),
+        patch_for(f"{TOOL}/tests/e2e/split/bug.spec.ts", f"{TOOL}/src/features/merge/ui/x.tsx"),
     )
+    with pytest.raises(HarnessError) as error:
+        gate(manifest(claim), patch_for(*claim.tests, f"{TOOL}/tests/e2e/merge/merge.spec.ts"))
+    assert error.value.code is ErrorCode.MINER_SCOPE
 
 
 @pytest.mark.parametrize("bug", ["pdf.split.bug-fixed", "pdf.split.bug-unknown"])

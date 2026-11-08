@@ -43,7 +43,7 @@ It lists the open round, each project's open criteria by rank, and open bugs wit
 
 ## Make the change
 
-- Change only `tools/<project>/`, and only the feature your claim is about: `tools/<project>/src/features/<feature>/` and its tests. Code used by two or more features goes in `src/shared/`.
+- Change only `tools/<project>/`. Any of the tool's source may change, including code other miners wrote, but only the browser tests of the features you claim. Every browser test on main must still pass. Code used by two or more features goes in `src/shared/`, state they share in `src/model/`.
 - Follow [docs/structure.md](../structure.md). `pnpm structure check` runs the same structure gate validators run.
 - Style with the shell's theme tokens and follow [docs/styling.md](../styling.md). The same check enforces its rules.
 - Add browser tests in `tools/<project>/tests/e2e/<feature>/` that fail without your change and pass with it. Validators run them on the base commit and on yours.

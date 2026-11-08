@@ -8,6 +8,7 @@ dependencies = [
     "playwright==1.64.1",
     "pypdf==6.21.4",
     "suite-shared",
+    "wasmtime==50.0.1",
 ]
 
 [project.scripts]

@@ -1,5 +1,6 @@
 from collections.abc import Iterator
 from contextlib import contextmanager
+from pathlib import Path
 
 from suite_harness.bench.runner import BenchSession
 from suite_harness.gates.build import sandbox_limits
@@ -8,6 +9,7 @@ from suite_harness.sandbox.trees import Tree
 from suite_shared.errors import ErrorCode, HarnessError
 from suite_shared.scoring import Scoring
 
+HARNESS_PATH = "/harness/shared/src:/harness/harness/src"
 PREPARE = """
 (cd /w/base && tests/harness/serve.sh 4173 4174)
 (cd /w/cand && tests/harness/serve.sh 5173 5174)
@@ -16,15 +18,22 @@ PREPARE = """
 
 @contextmanager
 def bench_session(
-    image: str, trees: tuple[Tree, Tree], tool: str, scoring: Scoring, inputs: list[Mount]
+    image: str,
+    trees: tuple[Tree, Tree],
+    tool: str,
+    scoring: Scoring,
+    inputs: list[Mount],
+    harness: Path,
 ) -> Iterator[BenchSession]:
-    """Both builds served side by side: base on ports 4173/4174, the candidate on 5173/5174."""
+    """Both builds served side by side: base on ports 4173/4174, the candidate on 5173/5174.
+    `harness` holds the harness's Python packages, for counting fuel."""
     base, candidate = trees
     container = Container(
         image,
         sandbox_limits(scoring.limits),
-        mounts=[*base.mounts(), *candidate.mounts(), *inputs],
+        mounts=[*base.mounts(), *candidate.mounts(), *inputs, Mount(harness, "/harness")],
         tmpfs=[base.tmpfs(), candidate.tmpfs()],
+        env={"PYTHONPATH": HARNESS_PATH},
     )
     with container:
         for tree in (base, candidate):

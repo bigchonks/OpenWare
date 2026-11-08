@@ -32,7 +32,7 @@ perf:
   max_p_value: 0.01          # Mann-Whitney U, two-sided
   warmup_runs: 5
   measured_runs: 30
-  regression_tolerance: 0.05 # no benchmark more than 5% slower, no output more than 5% larger
+  regression_tolerance: 0.05 # no benchmark more than 5% slower or using more fuel, no output more than 5% larger
   inputs_per_benchmark: 3
 ratchet:
   # Metrics that grow with any new code (largest file, import chain depth, shared exports,

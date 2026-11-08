@@ -113,6 +113,5 @@ dependencies:
   tool_dev_packages:
     [vite, vitest, typescript, jsdom, "@solidjs/testing-library", "@suite/tool-build", "@suite/e2e"]
   # Crates every tool crate may use without an allowed_packages entry.
-  # criterion is only a dev-dependency, for owner-defined benchmarks in tools/*/bench/.
-  platform_crates: [wasm-bindgen, criterion]
+  platform_crates: [wasm-bindgen]
 

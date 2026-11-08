@@ -1,6 +1,6 @@
 # D32: Bugs in the spec
 
-Status: accepted
+Status: accepted. [D45](0045-claims-change-any-tool-code.md) replaces the scope of a fix.
 
 ## Context
 

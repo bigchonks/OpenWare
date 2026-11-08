@@ -1,6 +1,6 @@
 # D21: Benchmark definitions
 
-Status: accepted
+Status: accepted. [D46](0046-rust-benchmarks-count-fuel.md) replaces the Criterion runner with fuel.
 
 ## Context
 

@@ -22,7 +22,7 @@ value = similarity_multiplier x quality x sum of verified claim values
 |---|---|---|
 | Spec feature | `feature_weight = feature_base / sqrt(rank)` (or the spec's `weight`) | Every criterion of the feature is either already met or verified in the claim: the linked tests fail on the base and pass on the candidate, and the browser agent confirms the criterion in a majority of runs. Meeting only some of a feature's criteria is worth nothing ([D43](decisions/0043-features-count-when-complete.md)) |
 | Bug | `bug_severity[severity]` | The bug is listed in the spec with that severity and not yet fixed, and the regression test fails on the base and passes on the candidate |
-| Performance | `perf_rate x log2(speedup) x usage_weight` | The speedup is at least `min_speedup` and significant (Mann-Whitney, `max_p_value`) |
+| Performance | `perf_rate x log2(speedup) x usage_weight` | The speedup is at least `min_speedup` and significant: Mann-Whitney at `max_p_value` for timed benchmarks; any difference for Rust benchmarks, which count fuel ([D46](decisions/0046-rust-benchmarks-count-fuel.md)) |
 | Maintenance | `maintenance_per_line x duplicated lines removed + maintenance_per_baseline_fix x baseline entries cleared`, at most `maintenance_cap` | The metrics show it and the full suite passes |
 
 `quality` runs from `quality.min` to 1. It combines the median of the LLM reviews against [rubric.md](../product/rubric.md), whether each changed hunk serves a claim, and the change in complexity and duplication.

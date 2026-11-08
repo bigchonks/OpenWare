@@ -37,7 +37,7 @@ tools/<tool-id>/
   bench/                      benchmarks, written by the owner
     <name>.yaml               benchmark definition
     <name>.spec.ts            Playwright timing flow
-    <name>.rs                 Criterion benchmark source
+    <name>.rs                 Rust benchmark program, measured in fuel
 ```
 
 Submissions never change `bench/`.

@@ -329,14 +329,16 @@ def _benchmarks(run: Evaluation) -> None:
     def measure() -> None:
         regressions: list[str] = []
         mounts = [m for b in benchmarks.values() for m in _inputs_for(run, b)[1]][:1]
-        with bench_session(run.image, (base_tree, cand_tree), run.tool, scoring, mounts) as session:
+        trees = (base_tree, cand_tree)
+        harness = harness_source(run.config.cache)
+        with bench_session(run.image, trees, run.tool, scoring, mounts, harness) as session:
             for path, benchmark in benchmarks.items():
                 inputs, _ = _inputs_for(run, benchmark)
                 try:
                     rows = [m.report(scoring.perf) for m in session.run(benchmark, inputs)]
                 except BenchmarkError as failure:
                     if failure.side == "candidate":
-                        regressions.append(f"{path} no longer runs: {failure}")
+                        regressions.append(f"{path}: {failure}")
                     continue
                 run.benchmarks += rows
                 run.evidence.benchmarks[path] = rows

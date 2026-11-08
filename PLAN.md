@@ -337,7 +337,7 @@ speedup = median(current) / median(candidate)     # alternating runs on one mach
 counted only if speedup >= 1.05 and the Mann-Whitney p-value <= 0.01
 ```
 
-Use 5 warm-up runs and 30 measured runs, with inputs drawn from a hidden, rotating set.
+Use 5 warm-up runs and 30 measured runs, with inputs drawn from a hidden, rotating set. Rust benchmarks count fuel instead, the WebAssembly instructions a run takes, which is the same on every machine: one run per side, and `speedup = fuel(current) / fuel(candidate)`.
 
 ### Submission score
 
@@ -487,7 +487,6 @@ tools/<tool-id>/
     shared/                   code used by two or more features of this tool; components in shared/ui/
   crates/<crate>/             optional Rust crates compiled to WebAssembly for heavy processing
     src/lib.rs                the crate's exported functions, re-exports only
-    benches/                  Criterion benchmarks
   tests/e2e/<feature>/        browser tests for each feature
   bench/
   service/                    optional Rust server service in a container (Phase 8 onward)
@@ -562,7 +561,7 @@ This is an excerpt. The full file is [structure.yaml](structure.yaml), and [docs
 | No `unsafe` Rust: every crate starts with `#![forbid(unsafe_code)]`; Clippy runs with warnings as errors and bans `unwrap` and `expect` outside tests | Structure checker and Clippy |
 | Protected files never change: `structure.yaml`, `structure-baseline.yaml`, lint, TypeScript, Vite, Clippy and CI configs, `apps/shell`, `services`, `packages/*`, `subnet/`, `product/`, `schemas/`, `tests/`, benchmark definitions in `tools/*/bench/`, every `package.json` and `Cargo.toml`, both lockfiles, `pnpm-workspace.yaml` and the vendored crates | Scope gate |
 | External packages and crates only from the project's `allowed_packages` | Generated `dependency-cruiser` rules for npm; `cargo-deny` bans for crates |
-| A submission may only change what its claims name: a feature claim its feature directory, e2e tests and `shared/`; a bug or performance claim the feature that the issue or benchmark names | Scope gate, derived from the manifest claims |
+| A submission may only change what its claims name: a feature, bug or performance claim any of the tool's source, plus the e2e tests of the feature it names; another feature's tests change only with a claim on that feature | Scope gate, derived from the manifest claims |
 
 Checker errors say exactly what to do, for example: "`parseRange` is imported by `merge` and `split`; move it to `tools/pdf-toolkit/src/shared/parse-range.ts`." Coding agents used by miners can fix that in one step.
 
@@ -704,7 +703,7 @@ Every decision so far, with its outcome. Full records live in [docs/decisions](d
 | D18 | Scratch storage backend | The shell keeps each tool's scratch files in its own IndexedDB with a per-tool quota, which works in private windows |
 | D19 | Dependency references | Every `package.json` dependency, internal or external, uses `catalog:`; the catalog holds exact versions and `workspace:` entries |
 | D20 | Harness sandbox | One Docker image per set of lockfiles; main built once per commit; a fresh container per stage with no network, a read-only root, no capabilities and exact limits; the model reachable only through a budgeted proxy |
-| D21 | Benchmark definitions | Owner-defined files in `tools/<tool>/bench/`, protected from submissions; each names the feature it measures; Playwright, Criterion and Hyperfine runners |
+| D21 | Benchmark definitions | Owner-defined files in `tools/<tool>/bench/`, protected from submissions; each names the feature it measures; Playwright and Hyperfine timing, and fuel for Rust ([D46](docs/decisions/0046-rust-benchmarks-count-fuel.md)) |
 | D22 | Model interface | A provider-neutral chat-completions client configured by environment variables; no seed; agreement from majorities and medians |
 | D23 | Ratchet metrics | Only duplication, import cycles and baseline entries gate by default; the other metrics feed quality |
 | D24 | Shared fixtures | Owner-maintained input files in `product/fixtures/<project>/`, used by miner tests, the browser agent and benchmarks |

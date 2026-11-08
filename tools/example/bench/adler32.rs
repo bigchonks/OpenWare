@@ -1,13 +1,14 @@
-//! Owner-defined Criterion benchmark for the example crate's checksum.
+//! Owner-defined fuel benchmark: the Adler-32 checksum of 1 MB.
 
-use criterion::{Criterion, criterion_group, criterion_main};
 use example_core::adler32;
 use std::hint::black_box;
+use std::io::Write;
 
-fn checksum(c: &mut Criterion) {
+fn main() -> std::io::Result<()> {
     let data: Vec<u8> = (0..1_000_000_u32).map(|i| (i % 251) as u8).collect();
-    c.bench_function("adler32 1 MB", |b| b.iter(|| adler32(black_box(&data))));
+    if std::env::var_os("SUITE_SETUP_ONLY").is_some() {
+        return Ok(());
+    }
+    let checksum = adler32(black_box(&data));
+    writeln!(std::io::stdout(), "{checksum}")
 }
-
-criterion_group!(benches, checksum);
-criterion_main!(benches);

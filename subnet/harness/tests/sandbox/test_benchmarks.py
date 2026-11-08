@@ -5,8 +5,10 @@ from pathlib import Path
 
 import pytest
 
-from suite_harness.bench.runner import BenchmarkError, BenchSession
-from suite_harness.sandbox.docker import Container, Limits
+from suite_harness.bench.runner import BenchmarkError, BenchSession, Measurement
+from suite_harness.bench.session import HARNESS_PATH
+from suite_harness.claims.agent_job import harness_source
+from suite_harness.sandbox.docker import Container, Limits, Mount
 from suite_harness.sandbox.image import ensure_image
 from suite_harness.sandbox.trees import Tree
 from suite_shared.benchmark import Benchmark
@@ -73,9 +75,9 @@ def test_a_command_that_fails_on_the_candidate_is_reported_as_the_candidate(tmp_
     assert error.value.side == "candidate"
 
 
-CRITERION = Benchmark(
+FUEL = Benchmark(
     path="tools/example/bench/adler32.yaml",
-    runner="criterion",
+    runner="fuel",
     inputs_set=None,
     inputs_per_run=1,
     crate="example-core",
@@ -90,9 +92,11 @@ CARGO_FILES = [
     "tools/example/crates",
     "tools/example/bench",
 ]
+ADLER = "tools/example/crates/example-core/src/adler32.rs"
 
 
-def cargo_tree(root: Path, name: str) -> Tree:
+def cargo_tree(root: Path, name: str, change: tuple[str, str] | None = None) -> Tree:
+    """A copy of the example crate and its benchmark, with the root node_modules for wasm-opt."""
     repo = find_root(Path(__file__))
     for item in CARGO_FILES:
         source, target = repo / item, root / name / item
@@ -101,25 +105,41 @@ def cargo_tree(root: Path, name: str) -> Tree:
         else:
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(source, target)
-    (root / "deps").mkdir(exist_ok=True)
-    return Tree(name, root / name, root / "deps", 1536)
+    if change is not None:
+        source = root / name / ADLER
+        source.write_text(source.read_text().replace(*change))
+    return Tree(name, root / name, repo / "node_modules", 1536)
 
 
-def test_criterion_runner_catches_a_slower_crate(tmp_path: Path) -> None:
-    base, cand = cargo_tree(tmp_path, "base"), cargo_tree(tmp_path, "cand")
-    source = tmp_path / "cand/tools/example/crates/example-core/src/adler32.rs"
-    source.write_text(
-        source.read_text().replace(
-            "            b += a;\n", "            b += a;\n            a %= MODULUS;\n"
-        )
-    )
+def fuel_run(tmp_path: Path, change: tuple[str, str] | None) -> list[Measurement]:
+    base, cand = cargo_tree(tmp_path, "base"), cargo_tree(tmp_path, "cand", change)
     mounts = [m for t in (base, cand) for m in t.mounts()]
+    mounts.append(Mount(harness_source(tmp_path / "cache"), "/harness"))
     image = ensure_image(find_root(Path(__file__)))
     with Container(
-        image, Limits(4096, 1536, 2, 1024), mounts=mounts, tmpfs=[base.tmpfs(), cand.tmpfs()]
+        image,
+        Limits(4096, 1536, 2, 1024),
+        mounts=mounts,
+        tmpfs=[base.tmpfs(), cand.tmpfs()],
+        env={"PYTHONPATH": HARNESS_PATH},
     ) as container:
         for t in (base, cand):
             assert container.run(t.copy_script(), 300).ok
-        found = BenchSession(container, "example", PERF, 1800).run(CRITERION, [])
-    result = found[0].comparison
-    assert result.ratio < 0.95 and result.p_value < 0.01, result
+        return BenchSession(container, "example", PERF, 1800).run(FUEL, [])
+
+
+def test_fuel_counts_the_same_on_two_builds_of_the_same_code(tmp_path: Path) -> None:
+    result = fuel_run(tmp_path, None)[0].comparison
+    assert result.ratio == 1.0 and result.p_value == 1.0, result
+
+
+def test_fuel_catches_a_slower_crate(tmp_path: Path) -> None:
+    slower = ("            b += a;\n", "            b += a;\n            a %= MODULUS;\n")
+    result = fuel_run(tmp_path, slower)[0].comparison
+    assert result.ratio < 0.95 and result.p_value == 0.0, result
+
+
+def test_fuel_rejects_a_crate_that_changes_the_result(tmp_path: Path) -> None:
+    with pytest.raises(BenchmarkError, match="The output changed") as error:
+        fuel_run(tmp_path, ("(b << 16) | a", "(b << 16) ^ a ^ 1"))
+    assert error.value.side == "candidate"

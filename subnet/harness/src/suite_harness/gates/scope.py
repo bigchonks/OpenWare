@@ -55,23 +55,13 @@ class Scope:
 
 
 def _feature_scope(tool: str, feature: Feature) -> list[str]:
-    return [
-        f"{tool}/src/features/{feature.directory}/**",
-        f"{tool}/tests/e2e/{feature.directory}/**",
-        *_tool_wide(tool),
-    ]
+    """Any of the tool's source, and the feature's own browser tests. Other features' tests stay
+    as they are: main's tests are how the harness checks that a change loses nothing."""
+    return [f"{tool}/tests/e2e/{feature.directory}/**", *_tool_source(tool)]
 
 
-def _tool_wide(tool: str) -> list[str]:
-    return [
-        f"{tool}/src/app/**",
-        f"{tool}/src/model/**",
-        f"{tool}/src/shared/**",
-        f"{tool}/src/main.tsx",
-        f"{tool}/src/main.css",
-        f"{tool}/tool.yaml",
-        f"{tool}/crates/*/src/**",
-    ]
+def _tool_source(tool: str) -> list[str]:
+    return [f"{tool}/src/**", f"{tool}/tool.yaml", f"{tool}/crates/*/src/**"]
 
 
 def _features_of(claim: FeatureClaim, spec: Spec) -> list[Feature]:
@@ -117,7 +107,7 @@ def _perf_scope(claim: PerfClaim, project: Project, inputs: ClaimInputs) -> list
     if benchmark is None:
         raise HarnessError(ErrorCode.VALIDATOR_CONFIG, f"{claim.benchmark} does not exist on main")
     feature = inputs.spec.feature(benchmark.feature) if benchmark.feature else None
-    return _feature_scope(tool, feature) if feature else _tool_wide(tool)
+    return _feature_scope(tool, feature) if feature else _tool_source(tool)
 
 
 def claim_scope(manifest: Manifest, project: Project, inputs: ClaimInputs) -> Scope:

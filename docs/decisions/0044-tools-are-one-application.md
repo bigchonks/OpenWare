@@ -1,6 +1,6 @@
 # D44: A tool is one application
 
-Status: accepted.
+Status: accepted. [D45](0045-claims-change-any-tool-code.md) replaces the scope rule below.
 
 ## Context
 

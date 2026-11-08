@@ -54,5 +54,11 @@ def compare(base: Sequence[float], candidate: Sequence[float]) -> Comparison:
     return Comparison(base_median, candidate_median, ratio, mann_whitney_p(base, candidate))
 
 
+def exact(base: float, candidate: float) -> Comparison:
+    """A count with no noise, such as fuel: one run per side, and any difference is significant."""
+    ratio = base / candidate if candidate > 0 else math.inf
+    return Comparison(base, candidate, ratio, 1.0 if base == candidate else 0.0)
+
+
 def geometric_mean(values: Sequence[float]) -> float:
     return math.exp(sum(math.log(v) for v in values) / len(values)) if values else 1.0

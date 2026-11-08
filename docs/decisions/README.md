@@ -48,3 +48,5 @@ Each record states the context, the decision and its consequences. The table in 
 | [D42](0042-development-sim.md) | A deterministic development sim beside the subnet |
 | [D43](0043-features-count-when-complete.md) | A feature counts only when all its criteria are met |
 | [D44](0044-tools-are-one-application.md) | A tool is one application: an interface spec, a frame and shared state |
+| [D45](0045-claims-change-any-tool-code.md) | A claim may change any of the tool's code |
+| [D46](0046-rust-benchmarks-count-fuel.md) | Rust benchmarks count fuel |
