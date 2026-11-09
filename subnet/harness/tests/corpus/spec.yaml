@@ -7,7 +7,7 @@
 project: pdf-toolkit
 features:
   - id: pdf.merge
-    rank: 1
+    priority: 1
     directory: merge
     summary: Merge several PDFs into one file
     controls:
@@ -45,7 +45,7 @@ features:
         when: the user adds notes.txt
         then: a message names notes.txt as unreadable, alpha.pdf stays in the list, and Merge still saves alpha.pdf's three pages
   - id: pdf.split
-    rank: 2
+    priority: 2
     directory: split
     summary: Extract pages from a PDF into new files
     controls:
@@ -69,7 +69,7 @@ features:
         when: the user enters the page range 5
         then: a message says the range is outside pages 1 to 3 and nothing downloads; the range 2 then extracts page 2
   - id: pdf.rotate
-    rank: 3
+    priority: 3
     directory: rotate
     summary: Rotate pages
     controls:
@@ -88,7 +88,7 @@ features:
         when: the user rotates only page 2 by 90 degrees clockwise and saves
         then: in the downloaded PDF only page 2 is rotated 90 degrees, and pages 1 and 3 are not rotated
   - id: pdf.pages
-    rank: 4
+    priority: 4
     directory: pages
     summary: Delete and reorder pages in one PDF
     controls:
@@ -108,7 +108,7 @@ features:
         when: the user moves page 3 to the first position and saves
         then: the downloaded PDF has pages in the order Alpha 3, Alpha 1, Alpha 2
   - id: pdf.metadata
-    rank: 5
+    priority: 5
     directory: metadata
     summary: View and edit document properties
     controls:
@@ -127,7 +127,7 @@ features:
         when: the user changes the title to Quarterly report and saves
         then: the downloaded PDF has the title Quarterly report and still has 3 pages
   - id: pdf.images
-    rank: 6
+    priority: 6
     directory: images
     summary: Turn images into a PDF
     controls:
@@ -140,7 +140,7 @@ features:
         when: the user adds photo.png and converts it
         then: a PDF downloads with one page whose width and height have the same ratio as the image, 4 to 3
   - id: pdf.reverse
-    rank: 8
+    priority: 8
     directory: reverse
     summary: Reverse the page order
     controls:
@@ -153,7 +153,7 @@ features:
         when: the user reverses the page order and saves
         then: the downloaded PDF has pages in the order Alpha 3, Alpha 2, Alpha 1
   - id: pdf.watermark
-    rank: 9
+    priority: 9
     directory: watermark
     summary: Stamp text across every page
     controls:
@@ -172,7 +172,7 @@ features:
         when: the user saves without entering any text
         then: a message asks for watermark text and nothing downloads; with the text DRAFT entered, saving then watermarks every page
   - id: pdf.blank
-    rank: 10
+    priority: 10
     directory: blank
     summary: Insert blank pages
     controls:
@@ -186,7 +186,7 @@ features:
         when: the user inserts a blank page after page 1 and saves
         then: the downloaded PDF has 4 pages, and page 2 is blank and the same size as page 1
   - id: pdf.text
-    rank: 11
+    priority: 11
     directory: text
     summary: Turn plain text files into a PDF
     controls:
@@ -204,7 +204,7 @@ features:
         when: the user adds photo.png for text conversion
         then: a message names photo.png as not a text file and nothing downloads; adding notes.txt then converts it to a one-page PDF
   - id: pdf.resize
-    rank: 12
+    priority: 12
     directory: resize
     summary: Change the page size
     controls:
@@ -222,7 +222,7 @@ features:
         when: the user chooses A5 and saves
         then: every page of the downloaded PDF is 420 by 595 points and keeps its text
   - id: pdf.n-up
-    rank: 13
+    priority: 13
     directory: n-up
     summary: Print several pages on one sheet
     controls:
@@ -236,7 +236,7 @@ features:
         when: the user chooses 2 pages per sheet and saves
         then: the downloaded PDF has 2 landscape pages, the first showing Alpha pages 1 and 2, the second Alpha page 3
   - id: pdf.interleave
-    rank: 14
+    priority: 14
     directory: interleave
     summary: Interleave the pages of two PDFs
     controls:
@@ -250,7 +250,7 @@ features:
         when: the user picks alpha.pdf as the first file and beta.pdf as the second, then interleaves them
         then: the downloaded PDF has pages in the order Alpha 1, Beta 1, Alpha 2, Beta 2, Alpha 3
   - id: pdf.duplicate
-    rank: 15
+    priority: 15
     directory: duplicate
     summary: Duplicate pages
     controls:
@@ -264,7 +264,7 @@ features:
         when: the user duplicates page 2 and saves
         then: the downloaded PDF has 4 pages in the order Alpha 1, Alpha 2, Alpha 2, Alpha 3
   - id: pdf.bookmarks
-    rank: 16
+    priority: 16
     directory: bookmarks
     summary: View and add bookmarks
     controls:
@@ -283,7 +283,7 @@ features:
         when: the user replaces its bookmarks with one bookmark per page and saves
         then: the downloaded PDF has 3 top-level bookmarks named Page 1, Page 2 and Page 3, each pointing to its page
   - id: pdf.page-numbers
-    rank: 7
+    priority: 7
     directory: page-numbers
     summary: Add page numbers
     controls:

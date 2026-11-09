@@ -242,9 +242,15 @@ catalogs:
     lighthouse:
       specifier: 13.6.0
       version: 13.6.0
+    lucide-solid:
+      specifier: 1.61.0
+      version: 1.61.0
     pdf-lib:
       specifier: 1.17.1
       version: 1.17.1
+    pdfjs-dist:
+      specifier: 6.4.299
+      version: 6.4.299
     picomatch:
       specifier: 4.0.7
       version: 4.0.7
@@ -590,9 +596,15 @@ importers:
       fflate:
         specifier: 'catalog:'
         version: 0.8.3
+      lucide-solid:
+        specifier: 'catalog:'
+        version: 1.61.0(solid-js@1.9.18)
       pdf-lib:
         specifier: 'catalog:'
         version: 1.17.1
+      pdfjs-dist:
+        specifier: 'catalog:'
+        version: 6.4.299
       solid-js:
         specifier: 'catalog:'
         version: 1.9.18
@@ -2761,6 +2773,11 @@ packages:
   lru-cache@5.1.1:
     resolution: {integrity: sha512-KpNARQA3Iwv+jTA0utUVVbrh+Jlrr1Fv0e56GGzAFOXN7dk/FviaDW8LHmK52DlcH4WP2n6gI8vN1aesBFgo9w==}
 
+  lucide-solid@1.61.0:
+    resolution: {integrity: sha512-2FzBQ7TvH6XS7Lgb5qQQ+oCGOK/FwDF8Y30xC2/zv1MvZR6uO0ijG4vAoF1Cq0qwGOg6LtpMPpzeZHCCFrfYmw==}
+    peerDependencies:
+      solid-js: ^1.4.7
+
   lz-string@1.5.0:
     resolution: {integrity: sha512-h5bgJWpxJNswbU7qCrV0tIKQCaS3blPDrqKWx+QxzuzL1zGUzij9XCWLrSLsJPu5t+eWA/ycetzYAO5IOMcWAQ==}
     hasBin: true
@@ -2861,6 +2878,10 @@ packages:
 
   pdf-lib@1.17.1:
     resolution: {integrity: sha512-V/mpyJAoTsN4cnP31vc0wfNA1+p20evqqnap0KLoRUN0Yk/p3wN52DOEsL4oBFcLdb76hlpKPtzJIgo67j/XLw==}
+
+  pdfjs-dist@6.4.299:
+    resolution: {integrity: sha512-AVl138zALtfaAPvADulE0PZThbYzCBS79nL4pOSL/6Sm/4AH5A21BD9VHt97OlCuzJuCpmeZtAtkinisF4Vb1g==}
+    engines: {node: '>=22.13.0 || >=24'}
 
   picocolors@1.1.1:
     resolution: {integrity: sha512-xceH2snhtb5M9liqDsmEw56le376mTZkEX/jEb/RxNFyegNul7eNslCXP9FDj/Lcu0X8KEyMceP2ntpaHrDEVA==}
@@ -3419,6 +3440,9 @@ packages:
 
   zod@4.6.7:
     resolution: {integrity: sha512-g8W2D2kU6a8untc053fX1uVBKzM7yqAxW/3zwk83+6RyF2+SKOuV+c0wBDhUwzV1PaGapmZH+rmcUzPf+3CGwg==}
+
+ignoredOptionalDependencies:
+  - '@napi-rs/canvas'
 
 snapshots:
 
@@ -5206,6 +5230,10 @@ snapshots:
     dependencies:
       yallist: 3.1.1
 
+  lucide-solid@1.61.0(solid-js@1.9.18):
+    dependencies:
+      solid-js: 1.9.18
+
   lz-string@1.5.0: {}
 
   magic-string@1.4.5:
@@ -5363,6 +5391,8 @@ snapshots:
       '@pdf-lib/upng': 1.0.1
       pako: 1.0.11
       tslib: 1.14.1
+
+  pdfjs-dist@6.4.299: {}
 
   picocolors@1.1.1: {}
 

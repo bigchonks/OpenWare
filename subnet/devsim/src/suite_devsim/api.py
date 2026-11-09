@@ -65,7 +65,7 @@ class AppContext:
     def project_state(self, commit: str, project: str) -> dict[str, Any]:
         spec = self.ops.config(commit).specs[project]
         met = self.acceptance(commit, project)
-        criteria = [c.id for f in sorted(spec.features, key=lambda f: f.rank) for c in f.criteria]
+        criteria = [c.id for f in spec.by_priority() for c in f.criteria]
         bugs = [b.id for b in spec.bugs]
         return {
             "met_criteria": [c for c in criteria if met.get(c) == "passed"],
@@ -113,22 +113,25 @@ def _spec_json(ctx: AppContext, project: str) -> dict[str, Any]:
     spec, met = config.specs[project], ctx.acceptance(commit, project)
     base, severity = config.scoring.value.feature_base, config.scoring.value.bug_severity
 
+    passed = {item for item, outcome in met.items() if outcome == "passed"}
+
     def state(item: str) -> str:
-        return "met" if met.get(item) == "passed" else "open"
+        return "met" if item in passed else "open"
 
     return {
         "project": project,
         "base_commit": commit,
         "features": [
             {
-                "id": f.id, "rank": f.rank, "directory": f.directory, "summary": f.summary,
-                "value": round(f.value(base), 2),
+                "id": f.id, "priority": f.priority, "depends_on": list(f.depends_on),
+                "directory": f.directory, "summary": f.summary, "value": round(f.value(base), 2),
                 "state": "complete" if all(state(c.id) == "met" for c in f.criteria) else "open",
+                "waiting_on": spec.waiting_on(f, passed),
                 "controls": [{"role": c.role, "name": c.name, "note": c.note} for c in f.controls],
                 "criteria": [{"id": c.id, "given": c.given, "when": c.when, "then": c.then,
                               "state": state(c.id)} for c in f.criteria],
             }
-            for f in sorted(spec.features, key=lambda f: f.rank)
+            for f in spec.by_priority()
         ],
         "bugs": [
             {"id": b.id, "feature": b.feature, "severity": b.severity, "summary": b.summary,

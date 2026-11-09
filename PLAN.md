@@ -52,7 +52,7 @@ The coordinator is centrally operated by the owner, as in Ridges. Its job is lim
 One public monorepo holds the product, the platform and the incentive infrastructure. Changes that span the SDK, the schemas and the harness land in one commit, and the harness reads `product/` directly.
 
 ```
-product/spec/          owner-ranked features and acceptance criteria, one file per project
+product/spec/          features in priority groups, their dependencies and acceptance criteria, one file per project
 product/projects.yaml  projects, their paths, capabilities, packages and budgets
 product/scoring.yaml   owner-tunable scoring settings: value rates, miner score, similarity
 product/rounds.yaml    round length, carry-over, upload price and evaluation deadlines
@@ -106,7 +106,7 @@ The owner-set values live in `product/chain.yaml`; `suite-subnet setup` applies 
 
 ## 4. Product spec
 
-The owner keeps a ranked product spec under `product/`. Miners decide what to work on: a spec feature, a bug fix, a performance gain or a maintenance change. Validators verify what each contribution claims and turn it into value using the published rules below.
+The owner keeps a product spec under `product/`, with features in priority groups. Miners decide what to work on: a spec feature, a bug fix, a performance gain or a maintenance change. Validators verify what each contribution claims and turn it into value using the published rules below.
 
 ### Projects
 
@@ -135,7 +135,8 @@ interface:
   - A toolbar across the top, the document's pages as a grid of tiles below it, and a side panel with the document's details.
 features:
   - id: pdf.merge
-    rank: 2                 # rank within the project
+    priority: 1                # priority group, 1 is the most important; groups hold any number
+    depends_on: [pdf.workspace]  # counts only once these are complete, on main or in the same submission
     summary: Add the pages of more PDFs to the open document
     criteria:
       - id: pdf.merge.add
@@ -160,7 +161,7 @@ Every owner-tunable scoring setting lives in one file. Changes apply from the ne
 ```yaml
 # product/scoring.yaml
 value:
-  feature_base: 100          # feature_weight = feature_base / sqrt(rank)
+  feature_base: 100          # feature_weight = feature_base / priority
   bug_severity: {critical: 30, high: 15, medium: 5, low: 2}
   perf_rate: 100
   maintenance_per_line: 0.05
@@ -178,12 +179,12 @@ similarity:
 
 | Contribution | Value |
 |---|---|
-| Feature completed | `feature_weight`, where `feature_weight = feature_base / sqrt(rank)` unless the spec sets `weight` explicitly. A feature counts once every one of its criteria is met, by the submission or by earlier merges; meeting only some of them is worth nothing ([D43](docs/decisions/0043-features-count-when-complete.md)) |
+| Feature completed | `feature_weight`, where `feature_weight = feature_base / priority` unless the spec sets `weight` explicitly. A feature counts once every one of its criteria is met, by the submission or by earlier merges, and every feature it depends on is complete; meeting only some of them is worth nothing ([D43](docs/decisions/0043-features-count-when-complete.md), [D47](docs/decisions/0047-priority-groups-and-dependencies.md)) |
 | Bug fixed | Severity points: critical 30, high 15, medium 5, low 2 |
 | Performance gain | `100 x log2(speedup) x usage_weight` |
 | Maintenance | `0.05` per duplicated line removed (jscpd), `1` per structure baseline entry cleared, capped at 10 per contribution |
 
-The square-root curve keeps lower-ranked features worth doing: rank 1 is worth 100, rank 25 is worth 20, and rank 100 is worth 10.
+Priority groups let several features matter equally: every priority 1 feature is worth 100, priority 2 is worth 50 and priority 3 about 33. Dependencies keep work in order, so a feature that goes in a menu is built after the menu.
 
 ### Spec state
 
@@ -669,7 +670,7 @@ The difference here is an owned product, spec-driven competition on one codebase
 | LLM review or agent is not reproducible | Validators disagree | Pinned model and prompt; majority of 3 runs; stake-weighted median across validators |
 | Validator compute and model cost | Few validators | Every valid submission must be scored: upload fee, one submission per hotkey per project per round, screener, per-criterion time limits |
 | Paying for code that never ships | Emission spent without product gain | Winner boost, criteria close on merge so stale work loses value, fixed project budgets |
-| Low early emission | Weak miner interest | Publish value per TAO so miners can price their effort; keep many small, high-ranked criteria open |
+| Low early emission | Weak miner interest | Publish value per TAO so miners can price their effort; keep many small, high-priority criteria open |
 | Rounds too short for evaluation | Rounds overrun | Pipelined rounds; `R` extends automatically when evaluation runs late |
 | Seen as centralised | Staker distrust | Public ledger, validators verify independently, timelock prevents owner peeking |
 | Render costs (Phase 8) | Margin erosion | Render allowances, workers that start per job, GPU job pricing set above cost |
@@ -689,7 +690,7 @@ Every decision so far, with its outcome. Full records live in [docs/decisions](d
 | D4 | Human review | None in the pipeline; a ranked owner dashboard, continuous audit and emergency controls, none of which block merges |
 | D5 | Licence | AGPL-3.0 for the repository; MIT for `subnet/` |
 | D6 | Stack | Chosen for performance and security: strict TypeScript with Solid for UI (no virtual DOM, about 7 KB runtime); Rust compiled to WebAssembly for heavy processing in the browser, with `unsafe` banned; Rust for server services; Vite builds |
-| D7 | How work is chosen | Owner keeps a ranked product spec; miners choose features, bug fixes, speedups or maintenance |
+| D7 | How work is chosen | Owner keeps a product spec in priority groups with dependencies ([D47](docs/decisions/0047-priority-groups-and-dependencies.md)); miners choose features, bug fixes, speedups or maintenance |
 | D8 | Comparing contributions | Value from the spec and published conversion rates |
 | D9 | Verifying features | Miner tests that fail on the base and pass on the candidate, plus a pinned browser agent checking acceptance criteria |
 | D10 | Merges per round | One winner per project per round; one round clock for all projects with an owner-set length that lengthens automatically when evaluation runs late |

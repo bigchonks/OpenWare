@@ -1,4 +1,3 @@
-import math
 from pathlib import Path
 
 from suite_harness.local.score import (
@@ -28,8 +27,8 @@ SPEC = parse_spec(
     {
         "project": "demo",
         "features": [
-            {"id": "demo.one", "rank": 1, "directory": "one", "summary": "One", "criteria": [criterion("demo.one.a"), criterion("demo.one.b")]},
-            {"id": "demo.two", "rank": 4, "directory": "two", "summary": "Two", "criteria": [criterion("demo.two.a")]},
+            {"id": "demo.one", "priority": 1, "directory": "one", "summary": "One", "criteria": [criterion("demo.one.a"), criterion("demo.one.b")]},
+            {"id": "demo.two", "priority": 2, "depends_on": ["demo.one"], "directory": "two", "summary": "Two", "criteria": [criterion("demo.two.a")]},
         ],
         "bugs": [{"id": "demo.one.bug-crash", "feature": "demo.one", "severity": "high", "summary": "s", "given": "g", "when": "w", "then": "t"}],
     }
@@ -61,7 +60,7 @@ def test_newly_passing_ignores_tests_that_already_passed() -> None:
     ) == ["b", "c"]
 
 
-def test_completed_features_count_by_rank_and_bugs_by_severity() -> None:
+def test_completed_features_count_by_priority_and_bugs_by_severity() -> None:
     result = score(
         SPEC,
         SCORING,
@@ -76,7 +75,7 @@ def test_completed_features_count_by_rank_and_bugs_by_severity() -> None:
         ),
     )
     base = SCORING.value.feature_base
-    expected = base / 1 + base / math.sqrt(4) + SCORING.value.bug_severity["high"]
+    expected = base / 1 + base / 2 + SCORING.value.bug_severity["high"]
     assert [(f["id"], f["criteria"]) for f in result.features] == [
         ("demo.one", ["demo.one.b"]),
         ("demo.two", ["demo.two.a"]),
@@ -139,6 +138,15 @@ def test_a_feature_with_only_some_criteria_met_is_worth_nothing() -> None:
     assert result.details["incomplete_features"] == [
         {"id": "demo.one", "passing": 1, "total": 2, "failing": ["demo.one.b"]}
     ]
+
+
+def test_a_feature_completed_before_what_it_depends_on_is_worth_nothing() -> None:
+    result = score(
+        SPEC, SCORING, DEVSIM,
+        evidence({"demo.one.a": "passed", "demo.one.b": "failed", "demo.two.a": "passed"}),
+    )  # fmt: skip
+    assert (result.features, result.raw_value) == ([], 0)
+    assert result.details["waiting_features"] == [{"id": "demo.two", "waiting_on": ["demo.one"]}]
 
 
 def test_nothing_newly_passing_scores_zero() -> None:

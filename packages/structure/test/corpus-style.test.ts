@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { themeFor } from "@suite/tool-sdk/theme";
 import { afterAll, describe, expect, it } from "vitest";
 import { blankComments, cssDeclarations } from "../src/check/css.ts";
@@ -415,6 +416,13 @@ describe("accepted styles", () => {
 		const repo = exampleRepo();
 		apply(repo);
 		expect(repo.findings()).toEqual([]);
+	});
+
+	it("accepts the suite stylesheet that every tool inherits", () => {
+		const repo = exampleRepo();
+		const suite = readFileSync(new URL("../../tool-sdk/styles/suite.css", import.meta.url), "utf8");
+		repo.write(PANEL_CSS, suite);
+		expect(repo.findings().filter((finding) => finding.rule.startsWith("style-"))).toEqual([]);
 	});
 
 	it("reports the line of each problem", () => {

@@ -22,6 +22,8 @@ With the `ui.theme` capability, every token is set on the page as a `--suite-<na
 
 Token names are additive only: a name is never renamed or removed, and new names may be added. Values can change in any release, so do not copy them into a tool.
 
+Every browser tool also inherits the suite stylesheet, `styles/suite.css` (exported as `@suite/tool-sdk/styles.css`), which `@suite/tool-build` adds to the tool's entry. It styles the shared parts, such as buttons, the toolbar and menus, from these tokens, in the `suite` cascade layer, so a tool's own rules override it. [docs/styling.md](../../docs/styling.md) lists its classes.
+
 Both themes pass WCAG 2.2 AA, checked by `src/theme.test.ts`. `text` and `text-muted` reach 4.5:1 on every surface, including `surface-hover` and `surface-active`. `accent` reaches 4.5:1 as link text on `bg`, `surface`, `surface-raised` and `surface-hover`, `accent-text` on `accent`, `accent-hover` and `accent-active`, and `accent-fill-text` on every `accent-fill` state, and `danger-fill-text` on every `danger-fill` state. Primary buttons use the `accent-fill` family, destructive buttons the `danger-fill` family. Each status colour reaches 4.5:1 on `bg`, `surface`, `surface-raised`, `surface-hover` and its own `-subtle` background. `border-strong` and `focus` reach 3:1 against `bg`, `surface`, `surface-raised`, `surface-sunken` and `surface-hover`. Use `surface-active` only as a fill behind `text` or `text-muted`: accent, status and outline colours are not checked on it.
 
 ### Colours and shadows

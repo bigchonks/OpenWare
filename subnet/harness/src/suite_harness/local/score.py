@@ -1,4 +1,4 @@
-"""Deterministic scoring: newly completed features weighted by rank and newly fixed bugs by
+"""Deterministic scoring: newly completed features weighted by priority and newly fixed bugs by
 severity, times measurable quality."""
 
 from collections.abc import Sequence
@@ -90,18 +90,19 @@ def _passed(outcomes: dict[str, str]) -> set[str]:
 def _values(
     spec: Spec, evidence: Evidence, scoring: Scoring
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-    """Features whose criteria all pass on the candidate but not all on the base, and bugs whose
-    test newly passes. A feature with only some of its criteria met is worth nothing."""
+    """Features whose criteria all pass on the candidate but not all on the base, with every feature
+    they depend on complete, and bugs whose test newly passes. A feature with only some of its
+    criteria met, or completed before a feature it depends on, is worth nothing."""
     met, before = _passed(evidence.candidate_acceptance), _passed(evidence.base_acceptance)
     features = [
         {
             "id": feature.id,
-            "rank": feature.rank,
+            "priority": feature.priority,
             "value": round(feature.value(scoring.value.feature_base), 4),
             "criteria": sorted(c.id for c in feature.criteria if c.id not in before),
         }
         for feature in spec.features
-        if feature.completed(met, before)
+        if spec.counts(feature, met, before)
     ]
     bugs = []
     for item in newly_passing(evidence.base_acceptance, evidence.candidate_acceptance):
@@ -132,6 +133,16 @@ def incomplete_features(spec: Spec, evidence: Evidence) -> list[dict[str, Any]]:
         for feature in spec.features
         if any(c.id in met and c.id not in before for c in feature.criteria)
         and not all(c.id in met for c in feature.criteria)
+    ]
+
+
+def waiting_features(spec: Spec, evidence: Evidence) -> list[dict[str, Any]]:
+    """Features newly complete whose dependencies are not, so worth nothing."""
+    met, before = _passed(evidence.candidate_acceptance), _passed(evidence.base_acceptance)
+    return [
+        {"id": feature.id, "waiting_on": waiting}
+        for feature in spec.features
+        if feature.completed(met, before) and (waiting := spec.waiting_on(feature, met))
     ]
 
 
@@ -187,6 +198,7 @@ def score(
         "new_axe": [list(pair) for pair in evidence.new_axe],
         "proving_tests": proof,
         "incomplete_features": incomplete_features(spec, evidence),
+        "waiting_features": waiting_features(spec, evidence),
     }
     return ScoreBreakdown(
         features, bugs, round(raw, 4), parts, details, quality, round(value, 4),

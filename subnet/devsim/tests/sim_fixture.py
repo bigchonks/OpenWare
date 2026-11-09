@@ -22,7 +22,7 @@ SPEC = {
     "features": [
         {
             "id": "pdf.merge",
-            "rank": 1,
+            "priority": 1,
             "directory": "merge",
             "summary": "Merge PDFs",
             "controls": [{"role": "region", "name": "Merge PDFs"}],

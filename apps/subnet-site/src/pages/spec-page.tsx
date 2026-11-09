@@ -18,10 +18,10 @@ function ProjectSpec(props: { id: string; project: SpecProject }) {
 			</p>
 			<div class="table-scroll">
 				<table>
-					<caption>Features, by rank</caption>
+					<caption>Features, by priority group (1 is the most important)</caption>
 					<thead>
 						<tr>
-							<th scope="col">Rank</th>
+							<th scope="col">Priority</th>
 							<th scope="col">Feature</th>
 							<th scope="col">Criteria</th>
 						</tr>
@@ -30,10 +30,13 @@ function ProjectSpec(props: { id: string; project: SpecProject }) {
 						<For each={props.project.features}>
 							{(feature) => (
 								<tr>
-									<td>{feature.rank}</td>
+									<td>{feature.priority}</td>
 									<th scope="row">
 										<code>{feature.id}</code>
 										<div>{feature.summary}</div>
+										<Show when={feature.depends_on.length > 0}>
+											<div>Depends on {feature.depends_on.join(", ")}</div>
+										</Show>
 									</th>
 									<td>
 										<ul class="plain-list">

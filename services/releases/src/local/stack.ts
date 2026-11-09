@@ -91,7 +91,7 @@ function worker(
 			...setup.env,
 		},
 	});
-	child.on("exit", stop);
+	child.on("exit", () => stop(1));
 	children.push(child);
 }
 
@@ -184,12 +184,12 @@ function scheduleNextTick(): void {
 	}, next - Date.now());
 }
 
-function stop(): void {
+function stop(code = 0): void {
 	for (const child of children) child.kill("SIGTERM");
-	process.exit(0);
+	process.exit(code);
 }
-process.on("SIGINT", stop);
-process.on("SIGTERM", stop);
+process.on("SIGINT", () => stop());
+process.on("SIGTERM", () => stop());
 
 // Empties the directory rather than removing it, so it can be a mount point.
 function empty(directory: string): void {

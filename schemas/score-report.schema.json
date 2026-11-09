@@ -158,7 +158,12 @@
 				"id": { "type": "string" },
 				"complete": { "type": "boolean" },
 				"value": { "type": "number", "minimum": 0 },
-				"missing": { "type": "array", "items": { "type": "string" } }
+				"missing": { "type": "array", "items": { "type": "string" } },
+				"waiting_on": {
+					"description": "Features this one depends on that are not complete, so it is worth nothing yet.",
+					"type": "array",
+					"items": { "type": "string" }
+				}
 			}
 		},
 		"claimTest": {

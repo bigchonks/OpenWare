@@ -1,65 +1,26 @@
-/* The toolbar spans the top. The workspace fills the rest, with the side panel beside it on wide
-   screens and below it on narrow ones. */
-.frame {
-	display: grid;
-	grid-template-areas:
-		"toolbar"
-		"workspace"
-		"side";
-	grid-template-columns: minmax(0, 1fr);
-	grid-template-rows: auto 1fr auto;
-	min-block-size: 100dvh;
-}
-
-@media (min-width: 960px) {
-	.frame {
-		grid-template-areas:
-			"toolbar toolbar"
-			"workspace side";
-		grid-template-columns: minmax(0, 1fr) minmax(18rem, 24rem);
-		grid-template-rows: auto 1fr;
-	}
-}
+/* The suite stylesheet lays out .frame, .toolbar and .side-panel. These rules are the example's
+   own and win over it. */
 
 /* The toolbar holds the tool's h1 and a one-line description; actions would follow them. */
-.toolbar {
-	position: sticky;
-	inset-block-start: 0;
-	z-index: var(--suite-z-header);
-	grid-area: toolbar;
-	min-block-size: var(--suite-control-height-large);
-	padding-block: var(--suite-space-1);
-	background: var(--suite-surface);
-}
-
 .toolbar p {
 	margin: 0;
 	color: var(--suite-text-muted);
 	font-size: var(--suite-font-size-sm);
 }
 
-.frame > section,
-.side-panel {
+.frame > section {
 	display: flex;
 	flex-direction: column;
+	grid-area: workspace;
 	gap: var(--suite-space-4);
 	min-inline-size: 0;
 	padding: var(--suite-space-4);
 }
 
-.frame > section {
-	grid-area: workspace;
-}
-
-.side-panel {
-	grid-area: side;
-	background: var(--suite-surface);
-	box-shadow: inset 0 1px 0 var(--suite-border);
-}
-
-@media (min-width: 960px) {
+/* On a narrow screen the side panel sits below the workspace, so its divider runs along its top. */
+@media (max-width: 959.98px) {
 	.side-panel {
-		box-shadow: inset 1px 0 0 var(--suite-border);
+		box-shadow: inset 0 1px 0 var(--suite-border);
 	}
 }
 

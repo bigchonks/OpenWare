@@ -49,10 +49,10 @@ def stack(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Stack]:
 def open_features(
     spec: dict[str, Any], project: str, taken: set[str]
 ) -> list[tuple[str, list[str]]]:
-    """(feature directory, its open criteria), best rank first, for features none of whose open
+    """(feature directory, its open criteria), most important first, for features none of whose open
     criteria is claimed yet this round. A feature counts only when all its criteria are met, so a
     claim takes all of them."""
-    features = sorted(spec["projects"][project]["features"], key=lambda f: f["rank"])
+    features = sorted(spec["projects"][project]["features"], key=lambda f: f["priority"])
     found = []
     for feature in features:
         open_ids = [c["id"] for c in feature["criteria"] if not c["met"]]

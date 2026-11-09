@@ -69,8 +69,10 @@ architecture ratchet.
 The score counts the features your change completes and the bugs it fixes. The acceptance tests
 in `{f.acceptance_dir}/` are titled with a spec criterion or bug id. A feature is complete when
 the acceptance test of every one of its criteria passes; only then does it count, with the worth
-shown below, which is higher for higher-ranked features. A feature with only some of its criteria
-met counts for nothing, so finish each feature you start. A bug counts when its acceptance test
+shown below, which is higher for a more important priority group (1 is the most important). A
+feature with only some of its criteria met counts for nothing, so finish each feature you start.
+A feature that depends on others counts only once they are complete, already or in the same
+change, so build what it depends on first. A bug counts when its acceptance test
 passes. The value is then scaled by quality: few of the functions you add or change above
 cognitive complexity {f.devsim.complexity_limit:g}, no new serious accessibility violations, and,
 for every feature you complete or bug you fix, a new browser test file of your own in
@@ -88,11 +90,11 @@ def _docs() -> str:
 def _feature(feature: Feature, f: PromptFacts) -> list[str]:
     met = f.met
     done = all(c.id in met for c in feature.criteria)
-    head = f"### Rank {feature.rank}: {feature.id} ({feature.summary})"
+    head = f"### Priority {feature.priority}: {feature.id} ({feature.summary})"
     if done:
         return [f"{head}: complete"]
     worth = feature.value(f.scoring.value.feature_base)
-    lines = [f"{head}: OPEN, worth {worth:.2f} once every criterion below is met", f"Code in `{f.tool_dir}/src/features/{feature.directory}/`, your browser tests "
+    lines = [f"{head}: OPEN, worth {worth:.2f} once every criterion below is met", *_depends(feature, f), f"Code in `{f.tool_dir}/src/features/{feature.directory}/`, your browser tests "
              f"in `{f.tool_dir}/tests/e2e/{feature.directory}/`, acceptance tests in "
              f"`{f.acceptance_dir}/{feature.directory}.spec.ts`."]  # fmt: skip
     if feature.controls:
@@ -109,6 +111,17 @@ def _feature(feature: Feature, f: PromptFacts) -> list[str]:
     return lines
 
 
+def _depends(feature: Feature, f: PromptFacts) -> list[str]:
+    if not feature.depends_on:
+        return []
+    waiting = f.spec.waiting_on(feature, f.met)
+    line = f"Depends on {', '.join(feature.depends_on)}"
+    if not waiting:
+        return [f"{line}, all complete."]
+    return [f"{line}. Not complete yet: {', '.join(waiting)}. Until then this feature is worth "
+            "nothing, so complete those first or in the same change."]  # fmt: skip
+
+
 def _spec(f: PromptFacts) -> str:
     lines = [f"## The spec (product/spec/{f.project}.yaml)", ""]
     if f.spec.interface:
@@ -116,7 +129,7 @@ def _spec(f: PromptFacts) -> str:
                   "Every feature is part of one piece of software. Build each one into this "
                   "interface, not as a separate panel:"]  # fmt: skip
         lines += [*(f"- {line}" for line in f.spec.interface), ""]
-    for feature in sorted(f.spec.features, key=lambda item: item.rank):
+    for feature in f.spec.by_priority():
         lines += [*_feature(feature, f), ""]
     bugs = [b for b in f.spec.bugs if b.id not in f.met]
     if bugs:

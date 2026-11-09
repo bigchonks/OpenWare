@@ -6,8 +6,10 @@ project: pdf-toolkit
 interface:
   - The PDF toolkit is one editor for one document at a time, like the page tools of a desktop PDF editor. The user opens a PDF once, and every feature works on that open document.
   - "The frame has three parts: a toolbar across the top, the workspace with the document's pages, and a side panel with the document's details. On a narrow screen the side panel moves below the workspace."
-  - "The toolbar holds, in order: the File and Document menus, Undo and Redo, the page actions as buttons, and Save PDF last. A menu opens from its button, holds menu items, moves between them with the arrow keys and closes on Escape or after an item is chosen."
-  - The workspace shows the pages as a grid of tiles in document order, in a listbox named Pages that allows selecting several pages. Each tile shows its page's position in the document and the file it came from, has the page's shape and turns when the page is rotated. With no document open, the workspace says how to start and offers an Open PDF button.
+  - "The toolbar holds, in order: the File and Document menus, Undo and Redo, the page actions, and Save PDF last, with a thin divider between these groups. A menu opens from its button, holds menu items, moves between them with the arrow keys and closes on Escape or after an item is chosen."
+  - "Undo, Redo and the page actions are icon buttons: square, with an icon and no text. Pointing at one, or focusing it with the keyboard, shows a tooltip with its name and its shortcut when it has one, such as Undo (Ctrl+Z). Its accessible name is the name alone. The menus and Save PDF show their names as text."
+  - The workspace shows the pages as a grid of tiles in document order, in a listbox named Pages that allows selecting several pages. With no document open, it says how to start and offers an Open PDF button.
+  - Each tile shows a picture of its page's content, with the page's shape and turned with its rotation, and below it the page's position in the document and the file it came from. A Thumbnail size slider above the grid makes the tiles smaller or larger.
   - Opening a document selects no page. A click selects one page, Shift and a click selects every page from the last clicked one, and Control and a click (Command on macOS) adds or removes one page.
   - Page actions work on the selected pages and are disabled while no page is selected. Document actions work on every page.
   - Actions that need options, such as a watermark's text, open a dialog with the options, an Apply button and a Cancel button; Escape cancels.
@@ -15,7 +17,7 @@ interface:
   - A problem, such as a file that cannot be read, shows as an alert in the workspace and leaves the open document as it was.
 features:
   - id: pdf.workspace
-    rank: 1
+    priority: 1
     directory: workspace
     summary: Open a PDF, see and select its pages, and save it
     controls:
@@ -52,8 +54,30 @@ features:
         given: alpha.pdf is open
         when: the user opens notes.txt
         then: an alert names notes.txt as unreadable, and alpha.pdf's three pages stay open
+  - id: pdf.previews
+    priority: 1
+    depends_on: [pdf.workspace, pdf.rotate]
+    directory: previews
+    summary: See a picture of every page, at the size you choose
+    controls:
+      - {role: option, name: "<file> page <n>", note: "each tile shows a picture of its page's content on white, drawn as an img or canvas element with an empty alt so the tile's name stays the same. The picture has the page's shape, turns with its rotation and is at least 120 pixels wide at the default size"}
+      - {role: slider, name: Thumbnail size, note: "in the workspace above the pages; the arrow keys, Home and End change it, and the tiles grow or shrink with it"}
+    criteria:
+      - id: pdf.previews.pages
+        given: the PDF toolkit is open with no document
+        when: the user opens alpha.pdf
+        then: each tile shows a picture of its page at least 120 pixels wide, a white page with its line of text near the top, and the pictures of page 1 and page 2 differ
+      - id: pdf.previews.rotate
+        given: alpha.pdf is open
+        when: the user selects page 1 and rotates it right
+        then: page 1's picture shows the page turned, with its line of text running down the right side
+      - id: pdf.previews.size
+        given: alpha.pdf is open
+        when: the user moves the Thumbnail size slider to its largest size
+        then: page 1's picture is wider than it was
   - id: pdf.merge
-    rank: 2
+    priority: 1
+    depends_on: [pdf.workspace]
     directory: merge
     summary: Add the pages of more PDFs to the open document
     controls:
@@ -73,7 +97,8 @@ features:
         when: the user adds notes.txt and beta.pdf together
         then: an alert names notes.txt as unreadable, beta.pdf's pages are added after alpha.pdf's, and the saved PDF has 5 pages
   - id: pdf.arrange
-    rank: 3
+    priority: 1
+    depends_on: [pdf.workspace]
     directory: arrange
     summary: Reorder pages by dragging them or with the keyboard
     controls:
@@ -92,12 +117,13 @@ features:
         when: the user focuses page 1, presses Alt and Right Arrow twice and saves the PDF
         then: the Pages list and the downloaded PDF have the pages in the order Alpha 2, Alpha 3, Alpha 1, and page 1 still has the focus
   - id: pdf.rotate
-    rank: 4
+    priority: 1
+    depends_on: [pdf.workspace]
     directory: rotate
     summary: Rotate pages
     controls:
-      - {role: button, name: Rotate left, note: "in the toolbar; turns the selected pages 90 degrees counterclockwise"}
-      - {role: button, name: Rotate right, note: "in the toolbar; turns the selected pages 90 degrees clockwise"}
+      - {role: button, name: Rotate left, note: "an icon button in the toolbar; turns the selected pages 90 degrees counterclockwise"}
+      - {role: button, name: Rotate right, note: "an icon button in the toolbar; turns the selected pages 90 degrees clockwise"}
     criteria:
       - id: pdf.rotate.selected
         given: alpha.pdf is open
@@ -108,11 +134,12 @@ features:
         when: the user rotates left and saves the PDF
         then: every page of the downloaded PDF is rotated by 270 degrees
   - id: pdf.delete
-    rank: 5
+    priority: 1
+    depends_on: [pdf.workspace]
     directory: delete
     summary: Delete pages
     controls:
-      - {role: button, name: Delete pages, note: "in the toolbar; removes the selected pages. The Delete key in the Pages list does the same"}
+      - {role: button, name: Delete pages, note: "an icon button in the toolbar; removes the selected pages. The Delete key in the Pages list does the same"}
     criteria:
       - id: pdf.delete.selected
         given: alpha.pdf is open
@@ -123,12 +150,13 @@ features:
         when: the user presses the Delete key and saves the PDF
         then: the downloaded PDF has only Alpha page 2
   - id: pdf.history
-    rank: 6
+    priority: 1
+    depends_on: [pdf.workspace, pdf.delete]
     directory: history
     summary: Undo and redo changes
     controls:
-      - {role: button, name: Undo, note: "in the toolbar; takes back the last change to the pages. Control and Z (Command and Z on macOS) does the same; disabled when there is nothing to undo"}
-      - {role: button, name: Redo, note: "in the toolbar; makes the last undone change again. Control, Shift and Z (Command, Shift and Z on macOS) does the same; disabled when there is nothing to redo"}
+      - {role: button, name: Undo, note: "an icon button in the toolbar; takes back the last change to the pages. Control and Z (Command and Z on macOS) does the same; disabled when there is nothing to undo"}
+      - {role: button, name: Redo, note: "an icon button in the toolbar; makes the last undone change again. Control, Shift and Z (Command, Shift and Z on macOS) does the same; disabled when there is nothing to redo"}
     criteria:
       - id: pdf.history.undo
         given: alpha.pdf is open and page 2 has been deleted
@@ -143,7 +171,8 @@ features:
         when: the user presses Control and Z (Command and Z on macOS) in the Pages list
         then: the Pages list shows alpha.pdf page 1, page 2 and page 3 again
   - id: pdf.split
-    rank: 7
+    priority: 1
+    depends_on: [pdf.workspace]
     directory: split
     summary: Save selected pages as a new PDF, or every page as its own file
     controls:
@@ -159,11 +188,12 @@ features:
         when: the user splits it into single pages
         then: a ZIP file downloads holding alpha-1.pdf, alpha-2.pdf and alpha-3.pdf, each holding only that page of alpha.pdf
   - id: pdf.duplicate
-    rank: 8
+    priority: 2
+    depends_on: [pdf.workspace]
     directory: duplicate
     summary: Duplicate pages
     controls:
-      - {role: button, name: Duplicate pages, note: "in the toolbar; puts a copy of each selected page right after it"}
+      - {role: button, name: Duplicate pages, note: "an icon button in the toolbar; puts a copy of each selected page right after it"}
       - {role: option, name: "<page> copy", note: "a copy is named after its original with copy added, for example alpha.pdf page 2 copy"}
     criteria:
       - id: pdf.duplicate.selected
@@ -171,11 +201,12 @@ features:
         when: the user selects page 2, duplicates it and saves the PDF
         then: the Pages list shows alpha.pdf page 1, alpha.pdf page 2, alpha.pdf page 2 copy and alpha.pdf page 3, and the downloaded PDF has Alpha pages 1, 2, 2 and 3
   - id: pdf.blank
-    rank: 9
+    priority: 2
+    depends_on: [pdf.workspace]
     directory: blank
     summary: Insert blank pages
     controls:
-      - {role: button, name: Insert blank page, note: "in the toolbar; puts a blank page the size of the last selected page right after it"}
+      - {role: button, name: Insert blank page, note: "an icon button in the toolbar; puts a blank page the size of the last selected page right after it"}
       - {role: option, name: "Blank page <n>", note: "<n> counts the blank pages inserted into the document, starting at 1"}
     criteria:
       - id: pdf.blank.insert
@@ -183,7 +214,8 @@ features:
         when: the user selects page 1, inserts a blank page and saves the PDF
         then: the Pages list shows alpha.pdf page 1, Blank page 1, alpha.pdf page 2 and alpha.pdf page 3, and in the downloaded PDF page 2 is blank and the same size as page 1
   - id: pdf.reverse
-    rank: 10
+    priority: 2
+    depends_on: [pdf.workspace]
     directory: reverse
     summary: Reverse the page order
     controls:
@@ -195,7 +227,8 @@ features:
         when: the user reverses the page order and saves the PDF
         then: the Pages list and the downloaded PDF have the pages in the order Alpha 3, Alpha 2, Alpha 1
   - id: pdf.metadata
-    rank: 11
+    priority: 2
+    depends_on: [pdf.workspace]
     directory: metadata
     summary: View and edit the document's properties
     controls:
@@ -212,24 +245,41 @@ features:
         when: the user changes the title to Quarterly report and saves the PDF
         then: the downloaded PDF has the title Quarterly report and still has 3 pages
   - id: pdf.bookmarks
-    rank: 12
+    priority: 2
+    depends_on: [pdf.workspace]
     directory: bookmarks
-    summary: View and add bookmarks
+    summary: Go to, add, rename and delete bookmarks
     controls:
       - {role: region, name: Bookmarks, note: in the side panel}
-      - {role: list, name: Bookmarks, note: "one item per bookmark, naming it and its page, for example Alpha 1, page 1"}
-      - {role: button, name: Bookmark every page, note: "replaces the bookmarks with one per page, named Page 1 to Page <n>; Save PDF saves them"}
+      - {role: listbox, name: Bookmarks, note: "one option per bookmark, in page order; choosing one selects its page in the Pages list and scrolls that page into view"}
+      - {role: option, name: "<title>", note: "a bookmark, its name starting with its title, for example Alpha 1. F2 or a double-click renames it"}
+      - {role: button, name: Add bookmark, note: "an icon button in the Bookmarks region; adds a bookmark to the first selected page, after the others on that page, and shows its name in the Bookmark name textbox to type over; disabled while no page is selected"}
+      - {role: textbox, name: Bookmark name, note: "in the bookmark's place in the list while it is added or renamed; Enter keeps the name and Escape cancels"}
+      - {role: button, name: Delete bookmark, note: "an icon button in the Bookmarks region; deletes the selected bookmark, as the Delete key does in the list; disabled while no bookmark is selected"}
     criteria:
       - id: pdf.bookmarks.view
         given: the PDF toolkit is open with no document
         when: the user opens alpha.pdf
-        then: the Bookmarks list shows the bookmarks of alpha.pdf with their page numbers
-      - id: pdf.bookmarks.per-page
+        then: the Bookmarks list shows Alpha 1, Alpha 2 and Alpha 3 in that order
+      - id: pdf.bookmarks.go-to
         given: alpha.pdf is open
-        when: the user bookmarks every page and saves the PDF
-        then: the downloaded PDF has 3 top-level bookmarks named Page 1, Page 2 and Page 3, each pointing to its page
+        when: the user chooses Alpha 3 in the Bookmarks list
+        then: alpha.pdf page 3 is the only selected page
+      - id: pdf.bookmarks.add
+        given: alpha.pdf is open and page 2 is selected
+        when: the user adds a bookmark, types Summary over its name, presses Enter and saves the PDF
+        then: the downloaded PDF has the bookmarks Alpha 1 on page 1, Alpha 2 on page 2, Summary on page 2 and Alpha 3 on page 3, in that order
+      - id: pdf.bookmarks.rename
+        given: alpha.pdf is open
+        when: the user selects Alpha 2 in the Bookmarks list, presses F2, types Overview, presses Enter and saves the PDF
+        then: the downloaded PDF has the bookmarks Alpha 1, Overview and Alpha 3, on pages 1, 2 and 3
+      - id: pdf.bookmarks.delete
+        given: alpha.pdf is open
+        when: the user selects Alpha 2 in the Bookmarks list and presses Delete
+        then: the Bookmarks list shows Alpha 1 and Alpha 3, and the downloaded PDF has only those two bookmarks
   - id: pdf.watermark
-    rank: 13
+    priority: 2
+    depends_on: [pdf.workspace, pdf.reverse]
     directory: watermark
     summary: Stamp text across every page
     controls:
@@ -249,7 +299,8 @@ features:
         when: the user applies without entering any text
         then: an alert in the dialog asks for watermark text and the dialog stays open; with the text DRAFT entered, applying and saving then watermarks every page
   - id: pdf.page-numbers
-    rank: 14
+    priority: 2
+    depends_on: [pdf.workspace, pdf.reverse]
     directory: page-numbers
     summary: Add page numbers
     controls:
@@ -260,7 +311,8 @@ features:
         when: the user adds page numbers and saves the PDF
         then: each page of the downloaded PDF shows the text Page N of 3, where N is its page number
   - id: pdf.resize
-    rank: 15
+    priority: 3
+    depends_on: [pdf.workspace, pdf.reverse]
     directory: resize
     summary: Change the page size
     controls:
@@ -278,7 +330,8 @@ features:
         when: the user resizes the pages to A5 and saves the PDF
         then: every page of the downloaded PDF is 420 by 595 points and keeps its text
   - id: pdf.n-up
-    rank: 16
+    priority: 3
+    depends_on: [pdf.workspace]
     directory: n-up
     summary: Save several pages on each sheet
     controls:
@@ -292,7 +345,8 @@ features:
         when: the user saves it with 2 pages per sheet
         then: the downloaded PDF has 2 landscape pages, the first showing Alpha pages 1 and 2, the second Alpha page 3
   - id: pdf.interleave
-    rank: 17
+    priority: 3
+    depends_on: [pdf.workspace]
     directory: interleave
     summary: Interleave the pages of another PDF
     controls:
@@ -303,7 +357,8 @@ features:
         when: the user interleaves beta.pdf and saves the PDF
         then: the Pages list and the downloaded PDF have the pages in the order Alpha 1, Beta 1, Alpha 2, Beta 2, Alpha 3
   - id: pdf.images
-    rank: 18
+    priority: 3
+    depends_on: [pdf.workspace]
     directory: images
     summary: Add images as pages
     controls:
@@ -314,7 +369,8 @@ features:
         when: the user adds photo.png and saves the PDF
         then: the Pages list shows photo.png page 1, and the downloaded PDF has one page whose width and height have the same ratio as the image, 4 to 3
   - id: pdf.text
-    rank: 19
+    priority: 3
+    depends_on: [pdf.workspace]
     directory: text
     summary: Add plain text files as pages
     controls:
@@ -329,3 +385,11 @@ features:
         given: the PDF toolkit is open with no document
         when: the user adds photo.png as a text file
         then: an alert names photo.png as not a text file and no page is added; adding notes.txt then gives a one-page PDF with its text
+bugs:
+  - id: pdf.workspace.bug-text-buttons
+    feature: pdf.workspace
+    severity: high
+    summary: Toolbar actions are text buttons, not icon buttons with tooltips
+    given: alpha.pdf is open, page 1 has been rotated right twice and one rotation undone, and page 1 is selected
+    when: the user points at each of Undo, Redo, Rotate left, Rotate right, Delete pages, Duplicate pages and Insert blank page
+    then: each shows an icon and no text, and a tooltip with its name appears

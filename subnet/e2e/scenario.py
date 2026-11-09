@@ -36,7 +36,7 @@ EXAMPLE_SPEC = {
     "features": [
         {
             "id": f"example.{name}",
-            "rank": rank,
+            "priority": 1 + (number - 1) // 3,
             "directory": name,
             "summary": f"Example feature {name}",
             "criteria": [
@@ -50,7 +50,7 @@ EXAMPLE_SPEC = {
             ],
         }
         # Enough features for every miner to complete one each round through a 20-round loop.
-        for rank, name in enumerate(
+        for number, name in enumerate(
             ["inspect", "account", "convert", "export", "history", "search"]
             + [f"area{n}" for n in range(7, 61)],
             1,
@@ -154,12 +154,18 @@ def build_full_repo(target: Path) -> tuple[Path, str]:
 
 
 def _owner_files(work: Path) -> None:
-    """The loop tests' product settings: half the emission and a spec for the example tool, which
-    lists one bug, and a fast round clock."""
+    """The loop tests' product settings: half the emission, a spec for the example tool, which
+    lists one bug, the PDF toolkit's spec without dependencies, since scripted miners deliver one
+    feature at a time, and a fast round clock."""
     projects = yaml.safe_load((work / "product/projects.yaml").read_text())
     for project in projects["projects"]:
         project["emission_share"] = 0.5
     (work / "product/projects.yaml").write_text(yaml.safe_dump(projects, sort_keys=False))
+    pdf = work / "product/spec/pdf-toolkit.yaml"
+    spec = yaml.safe_load(pdf.read_text())
+    for feature in spec["features"]:
+        feature.pop("depends_on", None)
+    pdf.write_text(yaml.safe_dump(spec, sort_keys=False))
     (work / "product/spec/example.yaml").write_text(yaml.safe_dump(EXAMPLE_SPEC, sort_keys=False))
     (work / "product/rounds.yaml").write_text(yaml.safe_dump(FAST_ROUNDS, sort_keys=False))
 

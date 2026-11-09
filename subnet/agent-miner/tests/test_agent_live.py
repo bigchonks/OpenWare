@@ -6,7 +6,7 @@ Run with `uv run pytest -m devsim agent-miner/tests/test_agent_live.py -s`. Port
 In one round, a CLI-mode miner whose fake agent applies the recorded `reverse` submission and an
 API-mode miner whose stub model writes the recorded `rotate` submission through the tools both run
 the check on their side and push. Each brings the document workspace and completes it and its own
-feature; the sim evaluates both, and rotate (rank 4) beats reverse (rank 10).
+feature; the sim evaluates both, and rotate (priority 1) beats reverse (priority 2).
 """
 
 import shutil

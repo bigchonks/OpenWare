@@ -1,4 +1,3 @@
-import math
 from collections.abc import Collection
 from dataclasses import dataclass
 from pathlib import Path
@@ -28,22 +27,25 @@ class Control:
 @dataclass(frozen=True, slots=True)
 class Feature:
     id: str
-    rank: int
+    priority: int
     directory: str
     summary: str
     criteria: tuple[Criterion, ...]
     weight: float | None = None
     controls: tuple[Control, ...] = ()
+    depends_on: tuple[str, ...] = ()
 
     def value(self, feature_base: float) -> float:
         """What completing the feature is worth. Its criteria only say when it is complete, so
         meeting some of them is worth nothing."""
-        return self.weight if self.weight is not None else feature_base / math.sqrt(self.rank)
+        return self.weight if self.weight is not None else feature_base / self.priority
+
+    def complete(self, met: Collection[str]) -> bool:
+        return all(c.id in met for c in self.criteria)
 
     def completed(self, met: Collection[str], before: Collection[str]) -> bool:
         """Every criterion is in `met`, and not every one was in `before`."""
-        ids = [c.id for c in self.criteria]
-        return all(i in met for i in ids) and not all(i in before for i in ids)
+        return self.complete(met) and not self.complete(before)
 
 
 @dataclass(frozen=True, slots=True)
@@ -86,6 +88,21 @@ class Spec:
     def feature(self, feature_id: str) -> Feature | None:
         return next((f for f in self.features if f.id == feature_id), None)
 
+    def by_priority(self) -> list[Feature]:
+        """The features by priority group, in spec order within a group."""
+        return sorted(self.features, key=lambda f: f.priority)
+
+    def waiting_on(self, feature: Feature, met: Collection[str]) -> list[str]:
+        """The features `feature` depends on that are not complete with the criteria in `met`."""
+        return [
+            d for d in feature.depends_on if not ((dep := self.feature(d)) and dep.complete(met))
+        ]
+
+    def counts(self, feature: Feature, met: Collection[str], before: Collection[str]) -> bool:
+        """The feature is newly complete and everything it depends on is complete, so it is worth
+        its value. A feature completed before its dependencies is worth nothing."""
+        return feature.completed(met, before) and not self.waiting_on(feature, met)
+
     def bug(self, bug_id: str) -> Bug | None:
         return next((b for b in self.bugs if b.id == bug_id), None)
 
@@ -112,12 +129,38 @@ def _check(spec: Spec) -> list[str]:
         seen.add(bug.id)
         if spec.feature(bug.feature) is None:
             problems.append(f"bug {bug.id} names unknown feature {bug.feature}")
-    ranks = [f.rank for f in spec.features]
-    if len(ranks) != len(set(ranks)):
-        problems.append("feature ranks must be unique")
+    problems += _dependency_problems(spec)
     directories = [f.directory for f in spec.features]
     if len(directories) != len(set(directories)):
         problems.append("feature directories must be unique")
+    return problems
+
+
+def _dependency_problems(spec: Spec) -> list[str]:
+    known = {f.id for f in spec.features}
+    problems = [
+        f"feature {f.id} depends on unknown feature {d}"
+        for f in spec.features
+        for d in f.depends_on
+        if d not in known
+    ]
+    graph = {f.id: [d for d in f.depends_on if d in known] for f in spec.features}
+    done: set[str] = set()
+
+    def visit(node: str, path: list[str]) -> str | None:
+        if node in path:
+            return " -> ".join([*path[path.index(node) :], node])
+        if node in done:
+            return None
+        for dep in graph[node]:
+            if loop := visit(dep, [*path, node]):
+                return loop
+        done.add(node)
+        return None
+
+    for feature in spec.features:
+        if loop := visit(feature.id, []):
+            return [*problems, f"features depend on each other in a loop: {loop}"]
     return problems
 
 
@@ -125,7 +168,8 @@ def parse_spec(data: Any) -> Spec:
     features = tuple(
         Feature(
             id=f["id"],
-            rank=f["rank"],
+            priority=f["priority"],
+            depends_on=tuple(f.get("depends_on", [])),
             directory=f["directory"],
             summary=f["summary"],
             weight=f.get("weight"),

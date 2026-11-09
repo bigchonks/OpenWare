@@ -59,10 +59,12 @@ def spec(args: argparse.Namespace) -> int:
             continue
         state = " (paused)" if project["paused"] else ""
         print(f"\n{project_id}: emission share {project['emission_share']}{state}")
-        for feature in sorted(project["features"], key=lambda f: f["rank"]):
+        for feature in sorted(project["features"], key=lambda f: f["priority"]):
             open_criteria = [c["id"] for c in feature["criteria"] if not c["met"]]
             if open_criteria or args.all:
-                print(f"  rank {feature['rank']:>3} {feature['id']}: {feature['summary']}")
+                print(f"  priority {feature['priority']:>2} {feature['id']}: {feature['summary']}")
+                if feature["depends_on"]:
+                    print(f"      depends on {', '.join(feature['depends_on'])}")
                 for criterion in feature["criteria"]:
                     print(f"      {'met ' if criterion['met'] else 'open'} {criterion['id']}")
         bugs = [b for b in project.get("bugs", []) if args.all or not b["fixed"]]

@@ -55,10 +55,10 @@ The default miner is `agent-miner` in `subnet/agent-miner`. It runs a coding age
 
 ## Score
 
-A feature is complete when the acceptance test of every one of its criteria passes. A change counts the features it completes, those complete on the candidate but not on the base, and the bugs whose acceptance test newly passes:
+A feature is complete when the acceptance test of every one of its criteria passes. A change counts the features it completes, those complete on the candidate but not on the base whose dependencies are all complete on the candidate, and the bugs whose acceptance test newly passes ([D47](decisions/0047-priority-groups-and-dependencies.md)):
 
 ```
-V       = feature_base / sqrt(rank) for each newly completed feature (or the spec's weight)
+V       = feature_base / priority for each newly completed feature (or the spec's weight)
         + bug_severity of each newly passing bug
 quality = scoring.quality.min + (1 - min) x the weighted mean of the quality components
 value   = V x quality
@@ -75,7 +75,7 @@ The quality components each run from 0 to 1, where 1 means no problem:
 
 Duplicated code is not a quality component: the ratchet already fails any increase in duplicated lines. The weights, `accessibility_scale` and `complexity_limit` are in `product/devsim.yaml`. Any gate failure scores 0.
 
-A feature with only some of its criteria met is worth nothing, so a higher-ranked feature is always worth more than a lower-ranked one ([D43](decisions/0043-features-count-when-complete.md)). The spec page, the spec API and the miner's prompt show each feature's value, and the check lists features that a change started but did not complete. The winner per project is the highest value above 0; ties, to 4 decimals, go to the smaller change, then the earlier push, then the miner name.
+A feature with only some of its criteria met is worth nothing, so a feature in a more important priority group is always worth more than one in a less important group ([D43](decisions/0043-features-count-when-complete.md)). A feature completed before the features it depends on is worth nothing too ([D47](decisions/0047-priority-groups-and-dependencies.md)). The spec page, the spec API and the miner's prompt show each feature's group, value and dependencies, and the check lists features that a change started but did not complete, and complete features still waiting on a dependency. The winner per project is the highest value above 0; ties, to 4 decimals, go to the smaller change, then the earlier push, then the miner name.
 
 ## Acceptance tests
 
@@ -108,7 +108,7 @@ From `subnet/`, `uv run suite-devsim [--data DIR] [--source PATH] [--server URL]
 | `miner add NAME`, `miner list`, `miner revoke NAME` | Miner tokens. A new token is printed once. |
 | `owner-token [--rotate]` | Prints or replaces the owner token. |
 | `round status`, `round close` | The open round; close it now. |
-| `update [--retire PATH ...] [--reset PROJECT ...]` | At the next round boundary, copies the owner's files (spec, acceptance tests, docs, everything outside the sim's tool directories) on top of staging, and deletes the browser tests given with `--retire` (files under `tools/<tool>/tests/e2e/`). `--reset` puts a project's tool directory back to the owner's copy too, dropping everything miners merged into it, for a spec that starts the tool over. The server prepares that commit first and moves staging to it only if it builds and passes the static steps. A refused update is shown on the owner and rounds pages, and staging stays as it was. The owner page has the same action. |
+| `update [--retire PATH ...] [--reset PROJECT ...]` | At the next round boundary, copies the owner's files (spec, acceptance tests, docs, everything outside the sim's tool directories, and the files miners may not change inside them, such as `package.json` and `bench/`) on top of staging, and deletes the browser tests given with `--retire` (files under `tools/<tool>/tests/e2e/`). `--reset` puts a project's tool directory back to the owner's copy too, dropping everything miners merged into it, for a spec that starts the tool over. The server prepares that commit first and moves staging to it only if it builds and passes the static steps. A refused update is shown on the owner and rounds pages, and staging stays as it was. The owner page has the same action. |
 | `promote [--no-wait]` | The bigger test, then production. |
 | `publish` | Restores the sim's builds on the platform now. |
 | `acceptance check --project P [--commit REF]` | Checks that the acceptance tests cover the spec. With `--commit`, also lists bug tests that pass on that commit, since a bug test must reproduce its bug. |

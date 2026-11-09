@@ -1,6 +1,6 @@
 # Faster settings for the harness corpus tests. Same rules, fewer benchmark runs.
 value:
-  feature_base: 100          # feature_weight = feature_base / sqrt(rank)
+  feature_base: 100          # feature_weight = feature_base / priority
   bug_severity: {critical: 30, high: 15, medium: 5, low: 2}
   perf_rate: 100             # perf value = perf_rate x log2(speedup) x usage_weight
   maintenance_per_line: 0.05

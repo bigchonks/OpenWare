@@ -142,18 +142,18 @@ describe("scaffolding a tool", () => {
 		expect(repo.read("tools/image-kit/src/main.tsx")).toContain("<h1>Image Kit</h1>");
 	});
 
-	it("starts the tool with a short stylesheet built from theme tokens", () => {
+	it("starts the tool with a short stylesheet that adds to the suite stylesheet", () => {
 		const repo = exampleRepo();
 		newTool(repo.root, "image-kit", "Image Kit");
 		addProject(repo, "image-kit");
 		const css = repo.read("tools/image-kit/src/main.css");
-		expect(css.split("\n").length).toBeLessThan(200);
-		for (const part of ["var(--suite-bg)", "var(--suite-text)", "var(--suite-font-sans)"]) {
-			expect(css).toContain(part);
-		}
+		expect(css.split("\n").length).toBeLessThan(40);
 		expect(css).toContain("main > h1 {");
-		expect(css).not.toContain("main > section");
-		repo.edit("tools/image-kit/src/main.css", (text) => text.replace("var(--suite-bg)", "#1b1b1b"));
+		expect(css).toContain("var(--suite-surface)");
+		expect(css).not.toContain("button {");
+		repo.edit("tools/image-kit/src/main.css", (text) =>
+			text.replace("var(--suite-surface)", "#1b1b1b"),
+		);
 		expect(repo.findings()).toEqual([
 			expect.objectContaining({
 				rule: "style-color-literal",

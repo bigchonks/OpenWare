@@ -50,3 +50,5 @@ Each record states the context, the decision and its consequences. The table in 
 | [D44](0044-tools-are-one-application.md) | A tool is one application: an interface spec, a frame and shared state |
 | [D45](0045-claims-change-any-tool-code.md) | A claim may change any of the tool's code |
 | [D46](0046-rust-benchmarks-count-fuel.md) | Rust benchmarks count fuel |
+| [D47](0047-priority-groups-and-dependencies.md) | Features in priority groups, with dependencies |
+| [D48](0048-suite-stylesheet.md) | A suite stylesheet that tools inherit and override |

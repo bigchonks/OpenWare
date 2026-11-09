@@ -320,11 +320,12 @@ def create_app(coordinator: Coordinator) -> FastAPI:
                 "features": [
                     {
                         "id": f.id,
-                        "rank": f.rank,
+                        "priority": f.priority,
+                        "depends_on": list(f.depends_on),
                         "summary": f.summary,
                         "criteria": [{"id": c.id, "met": c.id in met} for c in f.criteria],
                     }
-                    for f in loaded.features
+                    for f in loaded.by_priority()
                 ],
                 "bugs": [
                     {

@@ -13,7 +13,9 @@
 	"dependencies": {
 		"@suite/tool-sdk": "catalog:",
 		"fflate": "catalog:",
+		"lucide-solid": "catalog:",
 		"pdf-lib": "catalog:",
+		"pdfjs-dist": "catalog:",
 		"solid-js": "catalog:"
 	},
 	"devDependencies": {

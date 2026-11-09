@@ -11,7 +11,7 @@
 
 ## Tasks
 
-- `product/spec/<project>.yaml`: ranked features, each with Given, When, Then criteria, and bugs, each naming its feature and severity. Read it at main.
+- `product/spec/<project>.yaml`: features in priority groups (1 is the most important), each with Given, When, Then criteria and the features it depends on, and bugs, each naming its feature and severity. Read it at main.
 - `uv run miner spec` (from `subnet/`) lists the criteria and bugs still open. A feature counts only when all its criteria are met; a completed feature or a fixed bug is worth nothing to later submissions.
 - `product/fixtures/<project>/`: the input files criteria name.
 

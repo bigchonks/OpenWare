@@ -22,13 +22,15 @@ def source_tree(root: Path) -> Path:
         "README.md": "readme\n",
         "docs/old.md": "old\n",
         "tools/demo/main.ts": "owner version\n",
+        "tools/demo/package.json": '{"dependencies": {}}\n',
+        "tools/demo/bench/old.yaml": "runner: command\n",
         "node_modules/x/index.js": "dependency\n",
     }
     for path, text in files.items():
         (root / path).parent.mkdir(parents=True, exist_ok=True)
         (root / path).write_text(text)
     git(root, "init", "-q")
-    git(root, "add", ".gitignore", "README.md", "docs/old.md", "tools/demo/main.ts")
+    git(root, "add", ".gitignore", "README.md", "docs/old.md", "tools/demo")
     git(root, "commit", "-qm", "source")
     return root
 
@@ -47,6 +49,8 @@ def test_ignored_files_and_env_names_never_leave(tmp_path: Path) -> None:
         "README.md",
         "docs/old.md",
         "tools/demo/main.ts",
+        "tools/demo/package.json",
+        "tools/demo/bench/old.yaml",
     }
     assert (
         secret_name("a/.env.production")
@@ -77,6 +81,21 @@ def test_owner_updates_leave_project_tool_directories_alone(tmp_path: Path) -> N
     assert "docs/old.md" not in committed(repo, commit)
     gitrepo.move_ref(repo, "refs/heads/staging", commit, staging)
     assert owner_update(source, repo, tmp_path / "scratch", ("tools/demo",)) is None
+
+
+def test_owner_updates_bring_the_files_miners_may_not_change_in_a_tool(tmp_path: Path) -> None:
+    source = source_tree(tmp_path / "source")
+    snapshot(source, tmp_path / "work")
+    repo = tmp_path / "repo.git"
+    gitrepo.create(repo, tmp_path / "work", 1024)
+    (source / "tools/demo/package.json").write_text('{"dependencies": {"pdfjs-dist": "1"}}\n')
+    (source / "tools/demo/bench/old.yaml").unlink()
+    (source / "tools/demo/main.ts").write_text("owner edit that must not land\n")
+    commit = owner_update(source, repo, tmp_path / "scratch", ("tools/demo",))
+    assert commit is not None
+    assert "pdfjs-dist" in git(repo, "show", f"{commit}:tools/demo/package.json")
+    assert "tools/demo/bench/old.yaml" not in committed(repo, commit)
+    assert git(repo, "show", f"{commit}:tools/demo/main.ts") == "owner version"
 
 
 def test_an_owner_update_can_put_a_tool_directory_back_to_the_owners_copy(tmp_path: Path) -> None:

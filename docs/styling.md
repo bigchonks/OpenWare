@@ -1,6 +1,6 @@
 # Tool styling
 
-Every tool should look like part of one product and follow the shell's light and dark themes. The shell owns the look: every colour, font, size and space comes from the theme tokens that `@suite/tool-sdk` sets on the tool's page. A tool's CSS uses those tokens and never brings colours or fonts of its own.
+Every tool should look like part of one product and follow the shell's light and dark themes. The shell owns the look: every colour, font, size and space comes from the theme tokens that `@suite/tool-sdk` sets on the tool's page, and every browser tool inherits the suite stylesheet, which styles the parts all tools share. A tool's own rules override it. A tool's CSS uses those tokens and never brings colours or fonts of its own.
 
 The rules with a rule id are hard gates, like the rules in [docs/structure.md](structure.md): a submission that breaks one scores zero. They live in the `style:` section of [`structure.yaml`](../structure.yaml), and the structure checker reports them:
 
@@ -36,6 +36,25 @@ The token names are defined in `packages/tool-sdk/src/theme.ts`. The [SDK README
 | Layers | `z-header`, `z-modal`, `z-toast` | Stacking order |
 
 The `*` families are scales, such as `font-size-sm` and `space-4`. The SDK README lists every step.
+
+## The suite stylesheet
+
+Every browser tool inherits one stylesheet, [`packages/tool-sdk/styles/suite.css`](../packages/tool-sdk/styles/suite.css). `@suite/tool-build` imports it at the start of the tool's entry, so a tool gets it without doing anything. It styles the page and the parts every tool shares:
+
+| Part | Elements and classes |
+|---|---|
+| Page | `body`, headings, links, `code`, focus rings, `.visually-hidden` |
+| Frame | `.frame`, `.toolbar`, `.toolbar__divider`, `.toolbar__end`, `.workspace`, `.side-panel`, `.panel-header` |
+| Buttons | `button`, `.primary`, `.quiet`, `.danger` |
+| Icon buttons | `.icon-button`, `.icon-button__control`, `.icon-button__tooltip` |
+| Menus | `.menu`, `.menu__list`, `role="menuitem"` |
+| Selection | each `role="option"` in a `role="listbox"`, hovered and `aria-selected` |
+| Inputs | `input`, `select`, `textarea`, `.field`, `.well` |
+| Dialogs | `dialog` |
+| Tables | `.table` |
+| States | `.empty-state`, `.empty-state__title`, `progress`, `.notice`, `.notice--success`, `.notice--warning`, `.notice--danger` |
+
+Its rules sit in the `suite` cascade layer and a tool's rules sit outside any layer, so a tool's rule always wins over the suite's, whatever its selector. To change a part for one tool, write the rule in the tool's stylesheet: `.toolbar { gap: var(--suite-space-4); }` widens that tool's toolbar gaps and leaves the rest of the toolbar as it is. The rules below apply to a tool's own CSS as they do everywhere. Class names are only ever added, never renamed or removed. Native tools do not use the stylesheet; they take the same tokens.
 
 ## Rules
 
@@ -157,7 +176,7 @@ capabilities: [ui.theme, files.open, files.save]
 
 ## Recommended patterns
 
-These are not checked. They keep a tool consistent with the shell and the other tools, and the accessibility points are part of the [quality rubric](../product/rubric.md). The snippets come from `tools/example` and the starter that `pnpm structure new tool` writes, and use only tokens. The page, button, input and notice rules belong in `src/main.css`, the frame's layout in `src/app/frame.css`, and the rules of one component in the stylesheet next to it. Snippets for one component start with its class, such as `.merge-panel`; use your component's class instead.
+The suite stylesheet already styles these patterns, so each part below names its classes and shows the markup that uses them. They are not checked, but a tool that follows them looks and works like the rest of the suite, and the accessibility points are part of the [quality rubric](../product/rubric.md). A tool's own rules go in `src/main.css`, the frame's in `src/app/frame.css`, and a component's in the stylesheet next to it. Snippets for one component start with its class, such as `.merge-panel`; use your component's class instead.
 
 ### The frame
 
@@ -180,51 +199,41 @@ export function Frame(props: { suite: Suite }) {
 }
 ```
 
-The frame fills the window. The toolbar spans the top and stays in view while the workspace scrolls; the workspace takes the rest, with the side panel beside it on wide screens and below it on narrow ones:
-
-```css
-.frame {
-	display: grid;
-	grid-template-areas:
-		"toolbar"
-		"workspace"
-		"side";
-	grid-template-columns: minmax(0, 1fr);
-	grid-template-rows: auto 1fr auto;
-	min-block-size: 100dvh;
-}
-
-@media (min-width: 960px) {
-	.frame {
-		grid-template-areas:
-			"toolbar toolbar"
-			"workspace side";
-		grid-template-columns: minmax(0, 1fr) minmax(18rem, 24rem);
-		grid-template-rows: auto 1fr;
-	}
-}
-```
+The frame fills the window. The toolbar spans the top and stays in view while the workspace scrolls; the workspace takes the rest, with the side panel beside it on wide screens and below it on narrow ones. The suite stylesheet lays out `.frame` this way, with the grid areas `toolbar`, `workspace` and `side`; give the workspace the `.workspace` class.
 
 ### Toolbar
 
-The toolbar sits on `surface` and draws its divider with an inset `box-shadow` instead of a border, so a row that holds buttons keeps its height. Menus such as File and Edit come first, then the actions people use most as buttons, grouped by what they act on, and the tool's main action, such as Save, last as a `primary` button; give the element just before it `margin-inline-end: auto` so it sits at the end. An action that does not apply right now, such as Rotate with no page selected, is disabled, not hidden, so the toolbar does not move. When the shell's header already names the tool, a visually hidden `h1` keeps the page's heading for assistive technology.
+The toolbar sits on `surface` and draws its divider with an inset `box-shadow` instead of a border, so a row that holds buttons keeps its height. Menus such as File and Edit come first, then the actions people use most as icon buttons, grouped by what they act on with a thin divider between groups, and the tool's main action, such as Save, last as a `primary` button; give it `.toolbar__end` so it sits at the end. An action that does not apply right now, such as Rotate with no page selected, is disabled, not hidden, so the toolbar does not move. When the shell's header already names the tool, a visually hidden `h1` keeps the page's heading for assistive technology.
 
-```css
-.toolbar {
-	position: sticky;
-	inset-block-start: 0;
-	z-index: var(--suite-z-header);
-	display: flex;
-	flex-wrap: wrap;
-	grid-area: toolbar;
-	align-items: center;
-	gap: var(--suite-space-2) var(--suite-space-4);
-	min-block-size: var(--suite-control-height-large);
-	padding: var(--suite-space-1) var(--suite-space-4);
-	background: var(--suite-surface);
-	box-shadow: inset 0 -1px 0 var(--suite-border);
-}
+The divider is a `<span class="toolbar__divider" role="separator" aria-orientation="vertical">`. The suite stylesheet styles `.toolbar` and `.toolbar__divider`.
+
+### Icon buttons and tooltips
+
+Frequent actions in a toolbar or a panel's header are icon buttons: square, `control-height` on each side, with an icon and no text. The button's accessible name is the action's name alone, in `aria-label`. A tooltip shows that name, with the shortcut when there is one, such as Undo (Ctrl+Z), while the pointer rests on the button or the keyboard focuses it, and hides on Escape. The tooltip is a `role="tooltip"` element that the button names in `aria-describedby`. Put the pointer listeners on a wrapper, because browsers send no pointer events to a disabled button. Menus, a toolbar's main action such as Save, and the buttons of dialogs and forms keep their names as text.
+
+Icons come from `lucide-solid`, at `size={20}` and `strokeWidth={1.5}` so they match the shell's, with `aria-hidden="true"`. Use the icon people expect: `RotateCcw` and `RotateCw` to rotate, `Undo2` and `Redo2`, `Trash2` to delete, `CopyPlus` to duplicate.
+
+```tsx
+<span class="icon-button" onPointerEnter={show} onPointerLeave={hide}>
+	<button
+		type="button"
+		class="icon-button__control"
+		aria-label="Rotate right"
+		aria-describedby="rotate-right-tip"
+		disabled={none()}
+		onClick={rotateRight}
+		onFocus={show}
+		onBlur={hide}
+	>
+		<RotateCw size={20} strokeWidth={1.5} aria-hidden="true" />
+	</button>
+	<span id="rotate-right-tip" role="tooltip" class="icon-button__tooltip" hidden={!shown()}>
+		Rotate right
+	</span>
+</span>
 ```
+
+The suite stylesheet styles `.icon-button`, `.icon-button__control` and `.icon-button__tooltip`.
 
 ### Menus
 
@@ -242,52 +251,13 @@ A menu opens from a button with `aria-haspopup="menu"` and `aria-expanded`, and 
 </div>
 ```
 
-```css
-.menu {
-	position: relative;
-}
-
-.menu__list {
-	position: absolute;
-	inset-block-start: calc(100% + var(--suite-space-1));
-	inset-inline-start: 0;
-	z-index: var(--suite-z-modal);
-	display: grid;
-	min-inline-size: 14rem;
-	padding: var(--suite-space-1);
-	background: var(--suite-surface-raised);
-	border: 1px solid var(--suite-border);
-	border-radius: var(--suite-radius);
-	box-shadow: var(--suite-shadow);
-}
-
-.menu__list[hidden] {
-	display: none;
-}
-
-.menu__list [role="menuitem"] {
-	--button-bg: transparent;
-	justify-content: flex-start;
-	padding: 0 var(--suite-space-3);
-	border-radius: var(--suite-radius-small);
-	font-weight: var(--suite-font-weight-regular);
-}
-```
+The suite stylesheet styles `.menu`, `.menu__list` and its menu items.
 
 ### Workspace and selection
 
-The workspace shows the open document itself: its pages, images, rows or canvas. Things the user picks one or several of are a `role="listbox"` with `aria-multiselectable="true"`, each item a `role="option"` with `aria-selected`. Selection works as in desktop applications: a click selects one item, Shift and a click selects every item from the last clicked one, Control and a click (Command on macOS) adds or removes one, Control and A selects all, and Escape clears the selection. Only one item is in the tab order at a time (`tabindex="0"`, the others `-1`), and the arrow keys move the focus between items. A selected item has `accent-subtle` behind it and an inset `accent` outline, and a hovered one `surface-hover`. When nothing is open, the workspace says how to start and offers the main action as a `primary` button. An item's accessible name must hold all of its visible text, as speech users say what they see, so a decorative number such as a page's position is drawn with a CSS counter (`counter-increment` on the item, `content: counter(page)` on a pseudo-element), not written as text.
+The workspace shows the open document itself: its pages, images, rows or canvas. Things the user picks one or several of are a `role="listbox"` with `aria-multiselectable="true"`, each item a `role="option"` with `aria-selected`. Selection works as in desktop applications: a click selects one item, Shift and a click selects every item from the last clicked one, Control and a click (Command on macOS) adds or removes one, Control and A selects all, and Escape clears the selection. Only one item is in the tab order at a time (`tabindex="0"`, the others `-1`), and the arrow keys move the focus between items. A selected item has `accent-subtle` behind it and an inset `accent` outline, and a hovered one `surface-hover`. When nothing is open, the workspace says how to start and offers the main action as a `primary` button. Items show their content, not a placeholder: a page tile shows a picture of the page as it prints, drawn with the project's renderer, such as pdf.js, and a slider lets the user make the tiles larger. The picture's colours are the document's own, painted inside its canvas, so it needs no colour tokens; keep its image decorative, with an empty `alt` or `aria-hidden="true"`, so the tile's name stays its text. An item's accessible name must hold all of its visible text, as speech users say what they see, so a decorative number such as a page's position is drawn with a CSS counter (`counter-increment` on the item, `content: counter(page)` on a pseudo-element), not written as text.
 
-```css
-.page-tile:hover {
-	background: var(--suite-surface-hover);
-}
-
-.page-tile[aria-selected="true"] {
-	background: var(--suite-accent-subtle);
-	box-shadow: inset 0 0 0 2px var(--suite-accent);
-}
-```
+The suite stylesheet gives every `role="option"` in a `role="listbox"` its hovered and selected look.
 
 Reordering by dragging uses the HTML drag events (`draggable="true"`, `dragstart`, `dragover` and `drop`), with a keyboard alternative such as Alt and an arrow key.
 
@@ -304,108 +274,21 @@ The side panel sits on `surface` with an inset divider toward the workspace. It 
 </section>
 ```
 
-```css
-.side-panel {
-	display: flex;
-	flex-direction: column;
-	grid-area: side;
-	gap: var(--suite-space-4);
-	padding: var(--suite-space-4);
-	background: var(--suite-surface);
-	box-shadow: inset 1px 0 0 var(--suite-border);
-}
-
-.panel-header {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: var(--suite-space-2) var(--suite-space-4);
-	min-block-size: var(--suite-space-12);
-	padding: var(--suite-space-2) var(--suite-space-4);
-	box-shadow: inset 0 -1px 0 var(--suite-border);
-}
-
-.panel-header h2 {
-	margin-inline-end: auto;
-}
-```
+The suite stylesheet styles `.side-panel` and `.panel-header`.
 
 ### Dialogs
 
 An action that needs options before it runs, such as the text of a watermark, opens a dialog: a native `<dialog>` opened with `showModal()` and labelled by its heading, with the options, a `primary` Apply button and a Cancel button. `showModal()` keeps the focus inside the dialog and closes it on Escape. A problem with the options shows as an alert inside the dialog, which stays open.
 
-```css
-dialog {
-	padding: var(--suite-space-6);
-	border: 1px solid var(--suite-border);
-	border-radius: var(--suite-radius-large);
-	background: var(--suite-surface-raised);
-	color: var(--suite-text);
-	box-shadow: var(--suite-shadow-large);
-}
-
-dialog::backdrop {
-	background: var(--suite-overlay);
-}
-```
+The suite stylesheet styles `dialog` and its backdrop.
 
 ### Buttons
 
 There are three kinds, with the height, padding and colours of the shell's buttons. Neutral buttons sit on `surface-hover`. The one main action of a toolbar or section is `primary`, on the `accent-fill` tokens with `accent-fill-text`. Minor actions, such as Clear, are `quiet` and have no fill until hovered. Each kind has a hover and a pressed state, and disabled buttons use `text-subtle`.
 
-```css
-button {
-	--button-bg: var(--suite-surface-hover);
-	--button-bg-hover: var(--suite-surface-active);
-	--button-bg-active: color-mix(in srgb, var(--suite-surface-active), var(--suite-text) 10%);
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	gap: var(--suite-space-2);
-	min-block-size: var(--suite-control-height);
-	padding: 0 var(--suite-space-4);
-	border: 0;
-	border-radius: var(--suite-radius-full);
-	background: var(--button-bg);
-	color: var(--suite-text);
-	font: inherit;
-	font-weight: var(--suite-font-weight-medium);
-	white-space: nowrap;
-	cursor: pointer;
-}
+The suite stylesheet styles `button`, `.primary`, `.quiet` and `.danger`.
 
-button:hover:enabled {
-	background: var(--button-bg-hover);
-}
-
-button:active:enabled {
-	background: var(--button-bg-active);
-}
-
-button.primary {
-	--button-bg: var(--suite-accent-fill);
-	--button-bg-hover: var(--suite-accent-fill-hover);
-	--button-bg-active: var(--suite-accent-fill-active);
-	color: var(--suite-accent-fill-text);
-}
-
-button.quiet {
-	--button-bg: transparent;
-	--button-bg-hover: var(--suite-surface-hover);
-	--button-bg-active: var(--suite-surface-active);
-}
-
-button:disabled {
-	color: var(--suite-text-subtle);
-	cursor: not-allowed;
-}
-
-button.primary:disabled {
-	background: var(--suite-surface-hover);
-}
-```
-
-Ask before destroying work with `suite.ui.dialog({ tone: "danger" })`: the shell shows the red confirm button. A destructive button of the tool's own uses the `danger-fill` tokens with `danger-fill-text`.
+Ask before destroying work with `suite.ui.dialog({ tone: "danger" })`: the shell shows the red confirm button. A destructive button of the tool's own is `.danger`, on the `danger-fill` tokens with `danger-fill-text`.
 
 ### Inputs, labels and wells
 
@@ -418,85 +301,15 @@ Inputs, selects and text areas sit on `surface-sunken` with a `border-strong` ou
 </label>
 ```
 
-Read-only results, such as a preview of an opened file, sit in a well on `surface-sunken` with a `border` outline.
+Read-only results, such as a preview of an opened file, sit in a `.well` on `surface-sunken` with a `border` outline.
 
-```css
-:where(input:not([type="checkbox"], [type="radio"], [type="range"])),
-select,
-textarea {
-	min-block-size: var(--suite-control-height);
-	padding: 0 var(--suite-space-3);
-	border: 1px solid var(--suite-border-strong);
-	border-radius: var(--suite-radius);
-	background: var(--suite-surface-sunken);
-	color: var(--suite-text);
-	font: inherit;
-}
-
-::placeholder {
-	color: var(--suite-text-subtle);
-}
-
-.field {
-	display: grid;
-	gap: var(--suite-space-1);
-}
-
-.merge-panel__well {
-	padding: var(--suite-space-3);
-	background: var(--suite-surface-sunken);
-	border: 1px solid var(--suite-border);
-	border-radius: var(--suite-radius);
-}
-```
+The suite stylesheet styles inputs, `.field` and `.well`.
 
 ### Tables and lists
 
 Show results in a real `<table>` with `<th scope="col">` headers, or a `<ul>` with a label. A table that follows the panel header runs edge to edge, so its text lines up with the `h2`. Headers are small, muted and stay on one line, rows are divided by `border`, the first column takes the spare width so the columns after it stay against the end edge, numbers line up at the end with tabular figures, and long names wrap instead of widening the page.
 
-```css
-.merge-panel > table {
-	inline-size: calc(100% + 2 * var(--suite-space-4));
-	margin-inline: calc(-1 * var(--suite-space-4));
-	border-collapse: collapse;
-	font-variant-numeric: tabular-nums;
-}
-
-.merge-panel > .panel-header + table {
-	margin-block-start: calc(-1 * var(--suite-space-4));
-}
-
-.merge-panel th,
-.merge-panel td {
-	padding: var(--suite-space-2) var(--suite-space-4);
-	border-block-end: 1px solid var(--suite-border);
-	text-align: start;
-}
-
-.merge-panel th {
-	font-size: var(--suite-font-size-sm);
-	font-weight: var(--suite-font-weight-medium);
-	color: var(--suite-text-muted);
-	white-space: nowrap;
-}
-
-.merge-panel th:first-child {
-	inline-size: 100%;
-}
-
-.merge-panel td:first-child {
-	overflow-wrap: anywhere;
-}
-
-.merge-panel tbody tr:last-child td {
-	border-block-end: 0;
-}
-
-.merge-panel .merge-panel__number {
-	text-align: end;
-	white-space: nowrap;
-}
-```
+A `.table` gets these from the suite stylesheet. A table that runs edge to edge under a panel header adds negative inline margins of its panel's padding in the tool's own CSS.
 
 Checksums and other codes use `font-mono`. A list without bullets sits in a well like the one above. Safari only reads a list as a list when its items show a marker, so give each item an invisible one:
 
@@ -512,100 +325,22 @@ Checksums and other codes use `font-mono`. A list without bullets sits in a well
 Before there is anything to show, the workspace or section says so: a decorative icon, one short sentence in `text`, and a hint in `text-muted` that names the action that starts the work.
 
 ```tsx
-<div class="merge-panel__empty">
+<div class="empty-state">
 	<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">...</svg>
-	<p class="merge-panel__empty-title">No PDFs added yet.</p>
+	<p class="empty-state__title">No PDFs added yet.</p>
 	<p>Add PDFs to merge them into one file.</p>
 </div>
 ```
 
-```css
-.merge-panel__empty {
-	display: flex;
-	flex: 1;
-	flex-direction: column;
-	align-items: center;
-	justify-content: center;
-	gap: var(--suite-space-1);
-	padding: var(--suite-space-10) var(--suite-space-6);
-	text-align: center;
-	color: var(--suite-text-muted);
-}
-
-.merge-panel__empty p {
-	margin: 0;
-}
-
-.merge-panel__empty svg {
-	inline-size: 40px;
-	block-size: 40px;
-	margin-block-end: var(--suite-space-2);
-}
-
-.merge-panel__empty-title {
-	font-size: var(--suite-font-size-lg);
-	font-weight: var(--suite-font-weight-medium);
-	color: var(--suite-text);
-}
-```
+The suite stylesheet styles `.empty-state` and `.empty-state__title`.
 
 ### Slow work
 
-Anything that takes more than a moment shows a `<progress>` element with an accessible name, and disables the button that started it. With a `value` the bar fills up to it. Without one the bar is indeterminate: a segment sweeps across it, and stands still in the middle when the person asks for less motion. The example draws a thin bar of this kind on the bottom edge of its panel header. A plain bar looks like this:
-
-```css
-.merge-panel progress {
-	inline-size: 100%;
-	block-size: 6px;
-	border: 0;
-	border-radius: var(--suite-radius-full);
-	background: var(--suite-surface-active);
-	appearance: none;
-	overflow: hidden;
-}
-
-.merge-panel progress::-webkit-progress-bar {
-	background: transparent;
-}
-
-.merge-panel progress::-webkit-progress-value {
-	background: var(--suite-accent-fill);
-}
-
-.merge-panel progress::-moz-progress-bar {
-	background: var(--suite-accent-fill);
-}
-
-.merge-panel progress:indeterminate {
-	background:
-		linear-gradient(var(--suite-accent-fill) 0 0) 50% / 30% 100% no-repeat
-		var(--suite-surface-active);
-}
-
-.merge-panel progress:indeterminate::-moz-progress-bar {
-	background: transparent;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-	.merge-panel progress:indeterminate {
-		animation: merge-panel-progress 1.2s var(--suite-easing) infinite;
-	}
-}
-
-@keyframes merge-panel-progress {
-	from {
-		background-position: -50% 0;
-	}
-
-	to {
-		background-position: 150% 0;
-	}
-}
-```
+Anything that takes more than a moment shows a `<progress>` element with an accessible name, and disables the button that started it. With a `value` the bar fills up to it. Without one the bar is indeterminate: a segment sweeps across it, and stands still in the middle when the person asks for less motion. The suite stylesheet draws every `progress` as a thin bar of this kind; the example puts one on the bottom edge of its panel header.
 
 ### Results and errors
 
-Announce a result in an element with `role="status"` that is on the page before the result arrives, and an error in an element with `role="alert"` that appears when the error happens. A short message box is a `.notice`: `info` colours by default, `.notice--success` and `.notice--danger` for the other outcomes. A toast from `suite.ui.toast` is announced by the shell, so do not announce the same result twice.
+Announce a result in an element with `role="status"` that is on the page before the result arrives, and an error in an element with `role="alert"` that appears when the error happens. A short message box is a `.notice`: `info` colours by default, `.notice--success`, `.notice--warning` and `.notice--danger` for the other outcomes. The suite stylesheet styles all four. A toast from `suite.ui.toast` is announced by the shell, so do not announce the same result twice.
 
 ```tsx
 <Show when={state.error()}>
@@ -613,31 +348,12 @@ Announce a result in an element with `role="status"` that is on the page before 
 </Show>
 ```
 
-```css
-.notice {
-	padding: var(--suite-space-2) var(--suite-space-3);
-	border-radius: var(--suite-radius);
-	background: var(--suite-info-subtle);
-	color: var(--suite-info);
-}
-
-.notice--success {
-	background: var(--suite-success-subtle);
-	color: var(--suite-success);
-}
-
-.notice--danger {
-	background: var(--suite-danger-subtle);
-	color: var(--suite-danger);
-}
-```
-
 Other panels in the same tool have their own status elements, so a test finds the status inside its own panel: `tool.getByRole("region", { name: "Merge PDFs" }).getByRole("status")`.
 
 ### Everything else
 
 - **Spacing and corners.** Take padding, gaps and margins from `space-*`, corners from `radius-*`, and control heights from `control-height-*`.
-- **Focus.** Every control shows a focus ring: `outline: 2px solid var(--suite-focus)` with `outline-offset: 2px` on `:focus-visible`.
+- **Focus.** Every control shows a focus ring: the suite stylesheet draws `outline: 2px solid var(--suite-focus)` with `outline-offset: 2px` on `:focus-visible`, so keep it.
 - **Both themes.** The shell starts in dark. Check every screen in dark and light with the shell's Theme menu, and never assume a dark or a light background.
 - **Phone width.** Every screen works from 360px wide without scrolling sideways: toolbars and panel headers wrap, panels stack, and long names wrap with `overflow-wrap: anywhere`.
 - **Icons.** Inline SVG icons use `fill="currentColor"` or `stroke="currentColor"` so they take the text colour, and `aria-hidden="true"` when text says the same. A button that shows only an icon needs an accessible name, such as `aria-label="Remove page"`.

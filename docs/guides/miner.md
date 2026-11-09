@@ -39,7 +39,7 @@ Pass your wallet with `--wallet-name` and `--wallet-hotkey` on `submit` and `sta
 uv run miner spec
 ```
 
-It lists the open round, each project's open criteria by rank, and open bugs with their severity. A criterion is open until a merged submission meets it; a bug is open until a merged submission fixes it. A feature counts only once all its criteria are met, so claim every open criterion of each feature you deliver. The owner writes every task in `product/spec/<project>.yaml`, with Given, When and Then for each.
+It lists the open round, each project's open criteria by priority group (1 is the most important) with what each feature depends on, and open bugs with their severity. A criterion is open until a merged submission meets it; a bug is open until a merged submission fixes it. A feature counts only once all its criteria are met, so claim every open criterion of each feature you deliver. A feature that depends on others counts only once they are complete, already or in the same submission, so build what it depends on first. The owner writes every task in `product/spec/<project>.yaml`, with Given, When and Then for each.
 
 ## Make the change
 

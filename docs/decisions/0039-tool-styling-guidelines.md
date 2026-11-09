@@ -1,6 +1,6 @@
 # D39: Tool styling guidelines enforced by checks
 
-Status: accepted.
+Status: accepted. [D48](0048-suite-stylesheet.md) adds a suite stylesheet that every browser tool inherits and can override, replacing the choice below not to ship one.
 
 ## Context
 

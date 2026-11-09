@@ -63,6 +63,11 @@ def _score(report: dict[str, Any]) -> list[str]:
             f"Not complete, so worth nothing yet: {feature['id']} ({feature['passing']} of "
             f"{feature['total']} pass; failing: {', '.join(feature['failing'])})"
         )
+    for feature in (score.get("details") or {}).get("waiting_features", []):
+        lines.append(
+            f"Complete, but worth nothing until what it depends on is complete: {feature['id']} "
+            f"(waiting on {', '.join(feature['waiting_on'])})"
+        )
     lines += [
         f"Value of completed features and fixed bugs: {score['raw_value']:.2f}",
         f"Quality {score['quality']:.2f} ({parts})",

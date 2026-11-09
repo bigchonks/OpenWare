@@ -3,7 +3,9 @@
 import shutil
 from pathlib import Path
 
+from suite_harness.gates.scope import DEPENDENCY_FILES, PROTECTED_FILES
 from suite_harness.git import run_git
+from suite_harness.globs import matches
 from suite_shared.repo import working_tree_files
 
 OWNER = "Owner <owner@devsim.localhost>"
@@ -17,12 +19,20 @@ def secret_name(path: str) -> bool:
     return (name == ".env" or name.startswith(".env.")) and name != ".env.example"
 
 
+def _miners(path: str, tool_dirs: tuple[str, ...]) -> bool:
+    """A file in a tool directory that miners may change. The rest of a tool directory, such as its
+    package.json and bench/, is the owner's, like everything outside it."""
+    in_tool = any(path.startswith(f"{directory}/") for directory in tool_dirs)
+    return in_tool and not matches(path, (*DEPENDENCY_FILES, *PROTECTED_FILES))
+
+
 def owner_files(source: Path, skipped_dirs: tuple[str, ...] = ()) -> tuple[list[str], list[str]]:
-    """(files to copy, files refused) from the source working tree."""
+    """(files to copy, files refused) from the source working tree, leaving out the files miners
+    may change in `skipped_dirs`."""
     files: list[str] = []
     refused: list[str] = []
     for path in working_tree_files(source):
-        if any(path.startswith(f"{directory}/") for directory in skipped_dirs):
+        if _miners(path, skipped_dirs):
             continue
         (refused if secret_name(path) else files).append(path)
     return files, refused
@@ -72,8 +82,10 @@ def owner_update(
     retire: tuple[str, ...] = (),
     reset: tuple[str, ...] = (),
 ) -> str | None:
-    """Commits the source's owner files on top of staging, leaving the sim projects' tool
-    directories as miners left them apart from the browser tests in `retire`, which are deleted.
+    """Commits the source's owner files on top of staging, leaving the files miners may change in
+    the sim projects' tool directories as miners left them, apart from the browser tests in
+    `retire`, which are deleted. Files miners may not change there, such as package.json, take the
+    source's copy.
     The tool directories in `reset` go back to the source's copy instead, dropping what miners
     added. The commit goes to PENDING, not staging. Returns it, or None when nothing changed."""
     kept = tuple(directory for directory in tool_dirs if directory not in reset)
@@ -85,7 +97,7 @@ def owner_update(
     wanted = set(files)
     current = [p for p in run_git(scratch, "ls-files", "-z").split("\0") if p]
     for path in current:
-        if path not in wanted and not any(path.startswith(f"{d}/") for d in kept):
+        if path not in wanted and not _miners(path, kept):
             (scratch / path).unlink(missing_ok=True)
     _copy(source, scratch, files)
     for path in retire:

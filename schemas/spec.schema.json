@@ -52,6 +52,7 @@
 						"radio",
 						"textbox",
 						"spinbutton",
+						"slider",
 						"combobox",
 						"list",
 						"listitem",
@@ -93,15 +94,23 @@
 		"feature": {
 			"type": "object",
 			"additionalProperties": false,
-			"required": ["id", "rank", "directory", "summary", "criteria"],
+			"required": ["id", "priority", "directory", "summary", "criteria"],
 			"properties": {
 				"id": {
 					"$ref": "#/$defs/dottedId"
 				},
-				"rank": {
-					"description": "Rank within the project, 1 is the most important.",
+				"priority": {
+					"description": "Priority group, 1 is the most important. Any number of features can share a group.",
 					"type": "integer",
 					"minimum": 1
+				},
+				"depends_on": {
+					"description": "Features this one builds on. It counts only once each of them is complete: on main, or in the same submission.",
+					"type": "array",
+					"uniqueItems": true,
+					"items": {
+						"$ref": "#/$defs/dottedId"
+					}
 				},
 				"directory": {
 					"description": "Feature directory under tools/<project>/src/features/. Feature claims may change only this feature.",
@@ -113,7 +122,7 @@
 					"maxLength": 200
 				},
 				"weight": {
-					"description": "Overrides feature_base / sqrt(rank).",
+					"description": "Overrides feature_base / priority.",
 					"type": "number",
 					"exclusiveMinimum": 0
 				},

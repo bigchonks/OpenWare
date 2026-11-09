@@ -70,17 +70,19 @@ def _criterion_reason(runs: list[dict[str, Any]], tests_ok: bool, met: bool) -> 
     return f"Browser agent majority: {majority(runs)}" if runs else "The browser agent did not run"
 
 
-def _feature(
-    claim: FeatureClaim,
-    spec: Spec,
-    context: EvaluationContext,
-    scoring: Scoring,
-    evidence: Evidence,
-) -> ClaimResult:
-    """A feature is worth its value once all its criteria are verified or already met; a feature
-    with only some of them is worth nothing."""
+@dataclass(frozen=True, slots=True)
+class _Submission:
+    """Criteria met on main or by any feature claim of the submission, which a claimed feature's
+    dependencies can rely on."""
+
+    claimed: set[str]
+    verified: set[str]
+
+
+def _criteria(
+    claim: FeatureClaim, met: set[str], evidence: Evidence
+) -> tuple[list[dict[str, Any]], set[str]]:
     tests_ok = tests_prove_change(claim.tests, evidence)
-    met = set(context.met_criteria)
     rows, verified_ids = [], set()
     for criterion_id in claim.criteria:
         runs = evidence.agent.get(criterion_id, [])
@@ -102,18 +104,36 @@ def _feature(
                 ],
             }
         )
+    return rows, verified_ids
+
+
+def _feature(
+    claim: FeatureClaim,
+    spec: Spec,
+    met: set[str],
+    submission: _Submission,
+    scoring: Scoring,
+    evidence: Evidence,
+) -> ClaimResult:
+    """A feature is worth its value once all its criteria are verified or already met, and every
+    feature it depends on is complete; otherwise it is worth nothing."""
+    rows, verified_ids = _criteria(claim, met, evidence)
     features, claimed, value = [], 0.0, 0.0
     for feature in dict.fromkeys(f for c in claim.criteria if (f := spec.feature_of(c))):
         worth = feature.value(scoring.value.feature_base)
         complete = feature.completed(verified_ids | met, met)
-        claimed += worth if feature.completed(set(claim.criteria) | met, met) else 0.0
-        value += worth if complete else 0.0
+        waiting = spec.waiting_on(feature, submission.verified)
+        counts = complete and not waiting
+        if feature.completed(set(claim.criteria) | met, met):
+            claimed += 0.0 if spec.waiting_on(feature, submission.claimed) else worth
+        value += worth if counts else 0.0
         features.append(
             {
                 "id": feature.id,
                 "complete": complete,
-                "value": round(worth if complete else 0.0, 4),
+                "value": round(worth if counts else 0.0, 4),
                 "missing": [c.id for c in feature.criteria if c.id not in verified_ids | met],
+                "waiting_on": waiting,
             }
         )
     report = {
@@ -200,10 +220,15 @@ def _maintenance(claim: MaintenanceClaim, scoring: Scoring, evidence: Evidence) 
 
 
 def evaluate_claim(
-    claim: Claim, spec: Spec, context: EvaluationContext, scoring: Scoring, evidence: Evidence
+    claim: Claim,
+    spec: Spec,
+    context: EvaluationContext,
+    scoring: Scoring,
+    evidence: Evidence,
+    submission: _Submission,
 ) -> ClaimResult:
     if isinstance(claim, FeatureClaim):
-        return _feature(claim, spec, context, scoring, evidence)
+        return _feature(claim, spec, set(context.met_criteria), submission, scoring, evidence)
     if isinstance(claim, BugClaim):
         return _bug(claim, spec, scoring, evidence)
     if isinstance(claim, PerfClaim):
@@ -214,4 +239,13 @@ def evaluate_claim(
 def evaluate_claims(
     manifest: Manifest, spec: Spec, context: EvaluationContext, scoring: Scoring, evidence: Evidence
 ) -> list[ClaimResult]:
-    return [evaluate_claim(claim, spec, context, scoring, evidence) for claim in manifest.claims]
+    met = set(context.met_criteria)
+    features = [c for c in manifest.claims if isinstance(c, FeatureClaim)]
+    submission = _Submission(
+        claimed=met.union(*(c.criteria for c in features)),
+        verified=met.union(*(_criteria(c, met, evidence)[1] for c in features)),
+    )
+    return [
+        evaluate_claim(claim, spec, context, scoring, evidence, submission)
+        for claim in manifest.claims
+    ]

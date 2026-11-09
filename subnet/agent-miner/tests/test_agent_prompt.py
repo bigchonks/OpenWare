@@ -14,10 +14,12 @@ DEVSIM = DevsimSettings(("pdf-toolkit",), 60, {"complexity": 1}, 5, 8)
 SPEC = parse_spec({
     "project": "pdf-toolkit",
     "features": [
-        {"id": "pdf.split", "rank": 2, "directory": "split", "summary": "Split", "criteria": [
+        {"id": "pdf.split", "priority": 2, "directory": "split", "summary": "Split", "criteria": [
             {"id": "pdf.split.ranges", "given": "a PDF", "when": "the user splits", "then": "pages download"},
         ]},
-        {"id": "pdf.merge", "rank": 1, "directory": "merge", "summary": "Merge",
+        {"id": "pdf.rotate", "priority": 2, "depends_on": ["pdf.merge"], "directory": "rotate",
+         "summary": "Rotate", "criteria": [{"id": "pdf.rotate.left", "given": "g", "when": "w", "then": "t"}]},
+        {"id": "pdf.merge", "priority": 1, "directory": "merge", "summary": "Merge",
          "controls": [{"role": "button", "name": "Merge", "note": "downloads merged.pdf"}],
          "criteria": [
             {"id": "pdf.merge.output", "given": "g1", "when": "w1", "then": "t1"},
@@ -41,11 +43,22 @@ def facts(met: frozenset[str]) -> PromptFacts:
     )  # fmt: skip
 
 
-def test_task_prompt_lists_open_work_by_rank_with_rules_and_facts() -> None:
+def test_a_dependency_that_is_complete_is_shown_as_complete() -> None:
+    text = task_prompt(facts(frozenset({"pdf.merge.output", "pdf.merge.remove"})), NOW)
+    assert "Depends on pdf.merge, all complete." in text
+
+
+def test_task_prompt_lists_open_work_by_priority_with_rules_and_facts() -> None:
     text = task_prompt(facts(frozenset({"pdf.split.ranges"})), NOW)
-    assert text.index("Rank 1: pdf.merge") < text.index("Rank 2: pdf.split")
-    assert "Rank 2: pdf.split (Split): complete" in text
-    assert "Rank 1: pdf.merge (Merge): OPEN, worth 100.00 once every criterion below is met" in text
+    assert text.index("Priority 1: pdf.merge") < text.index("Priority 2: pdf.split")
+    assert text.index("Priority 2: pdf.split") < text.index("Priority 2: pdf.rotate")
+    assert "Priority 2: pdf.split (Split): complete" in text
+    assert (
+        "Priority 1: pdf.merge (Merge): OPEN, worth 100.00 once every criterion below is met"
+        in text
+    )
+    assert "Priority 2: pdf.rotate (Rotate): OPEN, worth 50.00" in text
+    assert "Depends on pdf.merge. Not complete yet: pdf.merge. Until then this feature" in text
     assert "- [open] pdf.merge.output: given g1, when w1, then t1" in text
     assert '- button "Merge" (downloads merged.pdf)' in text
     assert "`tests/acceptance/pdf-toolkit/merge.spec.ts`" in text
@@ -103,7 +116,7 @@ def test_the_specs_interface_comes_before_the_features() -> None:
     text = task_prompt(shaped, NOW)
     assert "### How the tool fits together" in text
     assert "- One editor for one document at a time.\n- A toolbar across the top." in text
-    assert text.index("How the tool fits together") < text.index("Rank 1: pdf.merge")
+    assert text.index("How the tool fits together") < text.index("Priority 1: pdf.merge")
     flat = " ".join(text.split())
     assert "never stop early to save time" in flat
     assert "How the tool fits together" not in task_prompt(facts(frozenset()), NOW)

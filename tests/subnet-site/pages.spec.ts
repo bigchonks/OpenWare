@@ -67,7 +67,8 @@ const COORDINATOR: Record<string, unknown> = {
 				features: [
 					{
 						id: "pdf.split",
-						rank: 1,
+						priority: 1,
+						depends_on: ["pdf.workspace"],
 						summary: "Extract pages",
 						criteria: [{ id: "pdf.split.ranges", met: true }],
 					},
@@ -150,6 +151,7 @@ test("public pages show the round, spec state, ledger and scores", async ({ page
 
 	await page.getByRole("link", { name: "Spec" }).click();
 	await expect(page.getByText("An empty range downloads nothing")).toBeVisible();
+	await expect(page.getByText("Depends on pdf.workspace")).toBeVisible();
 	await expect(page.getByRole("link", { name: "Spec" })).toHaveAttribute("aria-current", "page");
 	await expectAccessible(page);
 

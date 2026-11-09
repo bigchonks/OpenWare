@@ -5,8 +5,8 @@ projects:
     paths: [tools/pdf-toolkit/**]
     emission_share: 1.0
     allowed_capabilities: [files.open, files.save, storage.scratch, ui.theme, ui.toast, ui.dialog, telemetry.event]
-    allowed_packages: [pdf-lib, fflate]
-    bundle_budget_kb: 400
+    allowed_packages: [pdf-lib, fflate, pdfjs-dist, lucide-solid]
+    bundle_budget_kb: 1000      # pdf.js and its worker are about 520 KB gzip
 
   # Template used by the scaffolding commands and platform tests. Not a product, earns no emission.
   - id: example
@@ -15,5 +15,5 @@ projects:
     allowed_capabilities:
       [files.open, files.save, storage.scratch, render.submit, ui.theme, ui.toast, ui.dialog,
        telemetry.event, user.current, entitlements.check, cloud.list, cloud.open, cloud.save]
-    allowed_packages: []
+    allowed_packages: [lucide-solid]
     bundle_budget_kb: 150

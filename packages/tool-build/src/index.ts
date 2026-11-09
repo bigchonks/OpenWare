@@ -1,7 +1,7 @@
 import { existsSync, readdirSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { loadRegistry } from "@suite/structure/manifests";
-import type { Plugin } from "vite";
+import { normalizePath, type Plugin } from "vite";
 import solid from "vite-plugin-solid";
 import type { ViteUserConfig } from "vitest/config";
 import { checkBudget } from "./budget.ts";
@@ -35,6 +35,23 @@ function budgetPlugin(toolId: string, outDir: string): Plugin {
 	};
 }
 
+export const SUITE_STYLES = "@suite/tool-sdk/styles.css";
+
+/** Imports the suite stylesheet at the start of the tool's entry, before the tool's own styles,
+ * so every tool inherits it. Its rules sit in a cascade layer, so the tool's rules win. */
+export function suiteStylesPlugin(toolDir: string): Plugin {
+	const entry = normalizePath(join(toolDir, "src/main.tsx"));
+	return {
+		name: "suite-styles",
+		enforce: "pre",
+		transform(code, id) {
+			if (normalizePath(id) !== entry) return null;
+			// On the first line, so the entry's line numbers stay the same.
+			return { code: `import "${SUITE_STYLES}";${code}`, map: null };
+		},
+	};
+}
+
 /** The Vite and Vitest configuration every tool uses. */
 export function toolConfig(toolDir: string): ViteUserConfig {
 	const toolId = basename(toolDir);
@@ -43,7 +60,7 @@ export function toolConfig(toolDir: string): ViteUserConfig {
 		root: toolDir,
 		// Builds are served under /<build-id>/, so every asset URL is relative.
 		base: "./",
-		plugins: [solid(), budgetPlugin(toolId, outDir)],
+		plugins: [suiteStylesPlugin(toolDir), solid(), budgetPlugin(toolId, outDir)],
 		resolve: { alias: crateAliases(toolDir) },
 		build: {
 			outDir,

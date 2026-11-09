@@ -1,6 +1,6 @@
 # D43: Features count only when complete
 
-Status: accepted.
+Status: accepted. [D47](0047-priority-groups-and-dependencies.md) replaces the rank with priority groups, so a feature is worth `feature_base / priority`, and adds dependencies.
 
 ## Context
 

@@ -63,7 +63,8 @@ export interface SpecCriterion {
 
 export interface SpecFeature {
 	id: string;
-	rank: number;
+	priority: number;
+	depends_on: string[];
 	summary: string;
 	criteria: SpecCriterion[];
 }

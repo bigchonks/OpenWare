@@ -279,12 +279,12 @@ def _criteria_row(test: dict[str, Any], spec: Spec | None) -> list[str]:
     )
     flaky = ' <span class="badge warn">passed on a second run</span>' if test.get("flaky") else ""
     return [
-        e(spec_id or ""), e(feature.rank if feature else ""), f"<code>{e(test['file'])}</code><br>{e(test['title'])}{flaky}{error}",
+        e(spec_id or ""), e(feature.priority if feature else ""), f"<code>{e(test['file'])}</code><br>{e(test['title'])}{flaky}{error}",
         badge(test["base"]), badge(test["candidate"]), "yes" if _change(test) == 0 and spec_id else "",
     ]  # fmt: skip
 
 
-CRITERIA_HEADERS = ["Spec id", "Rank", "Test", "Base", "Candidate", "Newly passing"]
+CRITERIA_HEADERS = ["Spec id", "Priority", "Test", "Base", "Candidate", "Newly passing"]
 
 
 def _criteria_tables(report: dict[str, Any], spec: Spec | None) -> str:
@@ -326,10 +326,15 @@ def _score_block(report: dict[str, Any], submission: dict[str, Any]) -> str:
         f"{e(', '.join(f['failing']))}</li>"
         for f in details.get("incomplete_features", [])
     )
+    waiting = "".join(
+        f"<li>{e(f['id'])}: waiting on {e(', '.join(f['waiting_on']))}</li>"
+        for f in details.get("waiting_features", [])
+    )
     return "<section>" + facts([
         ("Completed features", completed or "none"),
         ("Fixed bugs", fixed or "none"),
         *([("Not complete, worth nothing yet", f"<ul>{incomplete}</ul>")] if incomplete else []),
+        *([("Complete, but worth nothing until what it depends on is complete", f"<ul>{waiting}</ul>")] if waiting else []),
         ("Value of completed features and fixed bugs (V)", number(score["raw_value"])),
         ("Complexity", f"{number(parts.get('complexity'))} ({len(complexity.get('over_limit', []))} of {e(complexity.get('changed_functions', 0))} changed functions over cognitive complexity {e(complexity.get('limit', ''))})" + (f"<ul>{over}</ul>" if over else "")),
         ("Duplicated lines", f"{e(duplicated[0])} to {e(duplicated[1])} (the ratchet refuses any increase)"),
@@ -428,20 +433,34 @@ def spec_page(info: dict[str, Any], spec: Spec, current: SpecState, viewer: View
         return badge("met", "good") if outcome == "passed" else badge("open", "")
 
     blocks = []
-    for feature in sorted(spec.features, key=lambda f: f.rank):
+    passed = {item for item, outcome in met.items() if outcome == "passed"}
+    for feature in spec.by_priority():
         controls = "".join(
             f"<li><code>{e(c.role)}</code> {e(c.name)}"
             + (f' <span class="muted">({e(c.note)})</span>' if c.note else "")
             + "</li>"
             for c in feature.controls
         )
-        complete = all(met.get(c.id) == "passed" for c in feature.criteria)
+        complete = feature.complete(passed)
         value = number(feature.value(current.feature_base))
+        waiting = spec.waiting_on(feature, passed)
+        depends = (
+            f"<p>Depends on {e(', '.join(feature.depends_on))}"
+            + (
+                f"; waiting on {e(', '.join(waiting))}, so worth nothing until then."
+                if waiting
+                else ", all complete."
+            )
+            + "</p>"
+            if feature.depends_on
+            else ""
+        )
         rows = [[e(c.id), state(c.id), e(c.given), e(c.when), e(c.then)] for c in feature.criteria]
         blocks.append(
-            f"<section><h2>{feature.rank}. {e(feature.summary)} <code>{e(feature.id)}</code></h2>"
+            f"<section><h2>Priority {feature.priority}: {e(feature.summary)} <code>{e(feature.id)}</code></h2>"
             + f"<p>{badge('complete', 'good') if complete else badge('open', '')} Worth {value} "
             + "once every criterion is met.</p>"
+            + depends
             + (
                 f"<details><summary>Controls</summary><ul>{controls}</ul></details>"
                 if controls
@@ -454,8 +473,9 @@ def spec_page(info: dict[str, Any], spec: Spec, current: SpecState, viewer: View
     interface = "".join(f"<li>{e(line)}</li>" for line in spec.interface)
     body = (
         f"<h1>{e(spec.project)} spec</h1><p>Met or open on the current base {short(current.base)}. "
-        "A feature counts, with its worth, once every one of its criteria is met; the value of a "
-        "submission decides which one wins.</p>"
+        "Features are in priority groups, 1 the most important. A feature counts, with its worth, "
+        "once every one of its criteria is met and every feature it depends on is complete; the "
+        "value of a submission decides which one wins.</p>"
         + (
             f"<section><h2>How the tool fits together</h2><ul>{interface}</ul></section>"
             if interface

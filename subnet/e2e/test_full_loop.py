@@ -43,7 +43,7 @@ MARGIN = 5.0
 TOOL = "pdf-toolkit"
 # What each miner submits at each step. A recipe whose criteria are all met is skipped. Two recipes
 # for one miner: the second replaces the first commitment in the same round.
-# Step 1: rotate (rank 4) beats reverse (rank 10) and merges; reverse carries over; bad types fail
+# Step 1: rotate (priority 1) beats reverse (priority 2) and merges; reverse carries over; bad types fail
 # the screener. Both bring and claim the workspace. Step 2: the carried reverse conflicts with the
 # merged rotate in the toolbar, M1 resubmits its reverse on the new main and it merges, and split and
 # merge-core, which meet some of their feature's criteria, score 0. A miner resubmits its own work:

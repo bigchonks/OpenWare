@@ -84,35 +84,12 @@ if (root !== null) {
 `;
 }
 
-/** A starter that follows docs/styling.md: every colour, font and size comes from a theme token. */
-const MAIN_CSS = `*,
-*::before,
-*::after {
-	box-sizing: border-box;
-}
-
-:root {
-	font-family: var(--suite-font-sans);
-	font-size: var(--suite-font-size-md);
-	line-height: var(--suite-line-height);
-	background: var(--suite-bg);
-	color: var(--suite-text);
-}
-
-body {
-	margin: 0;
-}
-
-h1,
-h2,
-h3 {
-	margin: 0;
-	font-size: var(--suite-font-size-md);
-	line-height: var(--suite-line-height-tight);
-}
+/** A starter that adds to the suite stylesheet, which every tool inherits (docs/styling.md). */
+const MAIN_CSS = `/* The suite stylesheet gives the page, headings, buttons, inputs, notices and focus rings
+   (docs/styling.md). Rules here are the tool's own and win over it. */
 
 /* The page: the tool's name across the top. The first feature replaces it with the frame in src/app/:
-   a toolbar, the workspace and a side panel (docs/styling.md). */
+   a .toolbar, the .workspace and a .side-panel. */
 main {
 	min-block-size: 100dvh;
 }
@@ -128,107 +105,6 @@ main > h1 {
 	background: var(--suite-surface);
 	box-shadow: inset 0 -1px 0 var(--suite-border);
 	font-size: var(--suite-font-size-lg);
-}
-
-:where(input:not([type="checkbox"], [type="radio"], [type="range"])),
-select,
-textarea {
-	min-block-size: var(--suite-control-height);
-	padding: 0 var(--suite-space-3);
-	border: 1px solid var(--suite-border-strong);
-	border-radius: var(--suite-radius);
-	background: var(--suite-surface-sunken);
-	color: var(--suite-text);
-	font: inherit;
-}
-
-::placeholder {
-	color: var(--suite-text-subtle);
-}
-
-.field {
-	display: grid;
-	gap: var(--suite-space-1);
-}
-
-/* Buttons, like the shell's: neutral by default, .primary for the main action, .quiet for minor ones. */
-button {
-	--button-bg: var(--suite-surface-hover);
-	--button-bg-hover: var(--suite-surface-active);
-	--button-bg-active: color-mix(in srgb, var(--suite-surface-active), var(--suite-text) 10%);
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	gap: var(--suite-space-2);
-	min-block-size: var(--suite-control-height);
-	padding: 0 var(--suite-space-4);
-	border: 0;
-	border-radius: var(--suite-radius-full);
-	background: var(--button-bg);
-	color: var(--suite-text);
-	font: inherit;
-	font-weight: var(--suite-font-weight-medium);
-	white-space: nowrap;
-	cursor: pointer;
-}
-
-button:hover:enabled {
-	background: var(--button-bg-hover);
-}
-
-button:active:enabled {
-	background: var(--button-bg-active);
-}
-
-button.primary {
-	--button-bg: var(--suite-accent-fill);
-	--button-bg-hover: var(--suite-accent-fill-hover);
-	--button-bg-active: var(--suite-accent-fill-active);
-	color: var(--suite-accent-fill-text);
-}
-
-button.quiet {
-	--button-bg: transparent;
-	--button-bg-hover: var(--suite-surface-hover);
-	--button-bg-active: var(--suite-surface-active);
-}
-
-button:disabled {
-	color: var(--suite-text-subtle);
-	cursor: not-allowed;
-}
-
-button.primary:disabled {
-	background: var(--suite-surface-hover);
-}
-
-/* A short message on a status colour's subtle background. */
-.notice {
-	padding: var(--suite-space-2) var(--suite-space-3);
-	border-radius: var(--suite-radius);
-	background: var(--suite-info-subtle);
-	color: var(--suite-info);
-}
-
-.notice--success {
-	background: var(--suite-success-subtle);
-	color: var(--suite-success);
-}
-
-.notice--danger {
-	background: var(--suite-danger-subtle);
-	color: var(--suite-danger);
-}
-
-:focus-visible {
-	outline: 2px solid var(--suite-focus);
-	outline-offset: 2px;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-	button {
-		transition: background-color var(--suite-duration-fast) var(--suite-easing);
-	}
 }
 `;
 
