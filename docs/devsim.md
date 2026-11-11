@@ -77,6 +77,10 @@ Duplicated code is not a quality component: the ratchet already fails any increa
 
 A feature with only some of its criteria met is worth nothing, so a feature in a more important priority group is always worth more than one in a less important group ([D43](decisions/0043-features-count-when-complete.md)). A feature completed before the features it depends on is worth nothing too ([D47](decisions/0047-priority-groups-and-dependencies.md)). The spec page, the spec API and the miner's prompt show each feature's group, value and dependencies, and the check lists features that a change started but did not complete, and complete features still waiting on a dependency. The winner per project is the highest value above 0; ties, to 4 decimals, go to the smaller change, then the earlier push, then the miner name.
 
+### Native projects
+
+A native project ([D49](decisions/0049-native-tools.md)) builds with Cargo and runs its acceptance tests in desktop sessions on the sim's server, one per worker, so the server needs the session's packages: `xvfb`, `x11-utils`, `openbox`, `dbus-x11`, `at-spi2-core`, `xdotool`, `imagemagick`, `pulseaudio`, `pulseaudio-utils` and `libasound2-plugins`, and for building `pkg-config`, `cmake`, `libasound2-dev`, `libgtk-3-dev`, `libwayland-dev`, `libxkbcommon-dev`, `libopus-dev` and `liblilv-dev`. The first build of a base fetches the native crates into `target/native-vendor`.
+
 ## Acceptance tests
 
 The owner writes one Playwright test per spec criterion and bug in `tests/acceptance/<project>/`, titled with its id only. The spec's optional `interface` section describes how the tool fits together as one piece of software, its layout and the rules every feature follows, and the miner's prompt shows it above the features. The spec's optional `controls` list per feature names the controls the tests drive, by ARIA role and accessible name. Miners can read and run these tests; they cannot change them, because `tests/**` is protected. `suite-devsim acceptance check --project <project>` lists the tests without a browser and fails unless every criterion and bug has exactly one test and every title is a spec id.

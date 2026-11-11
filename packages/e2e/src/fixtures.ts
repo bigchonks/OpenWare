@@ -15,6 +15,13 @@ const TYPES: Record<string, string> = {
 	jpg: "image/jpeg",
 	txt: "text/plain",
 	zip: "application/zip",
+	wav: "audio/wav",
+	aiff: "audio/aiff",
+	flac: "audio/flac",
+	mp3: "audio/mpeg",
+	ogg: "audio/ogg",
+	opus: "audio/ogg",
+	mid: "audio/midi",
 };
 
 function payload(path: string): FilePayload {

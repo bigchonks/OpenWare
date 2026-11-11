@@ -30,6 +30,31 @@ RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --pr
     && rm -rf /opt/cargo/registry /opt/cargo/git \
     && chmod -R a+rX /opt/rustup /opt/cargo
 
+# Native tools: a desktop session for their tests (a virtual display, a window manager, the
+# accessibility bus, PulseAudio with ALSA routed to it, xdotool and a screen grabber), and the
+# libraries their crates build against. tests/harness/native-session.sh starts the session.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends xvfb x11-utils openbox dbus-x11 at-spi2-core xdotool \
+        imagemagick pulseaudio pulseaudio-utils libasound2-plugins libgl1-mesa-dri libegl1 \
+        pkg-config cmake libasound2-dev libgtk-3-dev libwayland-dev libxkbcommon-dev libopus-dev \
+        liblilv-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+# Native tools' crates, vendored from their lockfiles, so native builds run offline.
+# scripts/native-vendor.sh links this folder as target/native-vendor when SUITE_NATIVE_VENDOR is set.
+COPY native/ /opt/build/native/
+RUN set -e; manifests=""; \
+    for manifest in /opt/build/native/tools/*/Cargo.toml; do \
+        [ -f "$manifest" ] || continue; \
+        mkdir -p "$(dirname "$manifest")/src" && echo 'fn main() {}' > "$(dirname "$manifest")/src/main.rs"; \
+        if [ -z "$manifests" ]; then manifests="--manifest-path $manifest"; else manifests="$manifests --sync $manifest"; fi; \
+    done; \
+    if [ -n "$manifests" ]; then \
+        CARGO_HOME=/tmp/vendor-home cargo vendor --quiet --locked $manifests /opt/native-vendor > /dev/null; \
+        rm -rf /tmp/vendor-home; chmod -R a+rX /opt/native-vendor; \
+    fi
+ENV SUITE_NATIVE_VENDOR=/opt/native-vendor
+
 RUN npm install -g "pnpm@$PNPM_VERSION" && npm cache clean --force
 COPY pnpm-lock.yaml pnpm-workspace.yaml /opt/build/
 RUN cd /opt/build && pnpm fetch --frozen-lockfile --store-dir "$PNPM_STORE" && chmod -R a+rwX "$PNPM_STORE"

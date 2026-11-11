@@ -8,6 +8,25 @@ projects:
     allowed_packages: [pdf-lib, fflate, pdfjs-dist, lucide-solid]
     bundle_budget_kb: 1000      # pdf.js and its worker are about 520 KB gzip
 
+  - id: audio-editor
+    paths: [tools/audio-editor/**]
+    emission_share: 0
+    allowed_capabilities:
+      [files.open, files.save, storage.scratch, cloud.list, cloud.open, cloud.save, user.current,
+       ui.theme, ui.toast, ui.dialog, telemetry.event]
+    allowed_packages: [wasm-media-encoders, fflate, lucide-solid]
+    bundle_budget_kb: 1000      # the MP3 and Vorbis encoders are WebAssembly loaded on first export
+
+  - id: audio-editor-native
+    kind: native
+    paths: [tools/audio-editor-native/**]
+    emission_share: 0
+    allowed_capabilities: [ui.theme]
+    allowed_packages:
+      [eframe, cpal, rfd, hound, claxon, lewton, minimp3, ogg, opus, flacenc, mp3lame-encoder, vorbis_rs,
+       rubato, realfft, midly, livi]
+    bundle_budget_kb: 30000     # the stripped release binary, with egui and the codecs
+
   # Template used by the scaffolding commands and platform tests. Not a product, earns no emission.
   - id: example
     paths: [tools/example/**]

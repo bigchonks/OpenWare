@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { Project as TsProject, ts } from "ts-morph";
-import { matchRole, type Structure } from "../config.ts";
+import { matchRole, type Structure, type ToolKind } from "../config.ts";
 import type { Project } from "../manifests.ts";
 import { listToolFiles, readProjects } from "../repo.ts";
 import type { Context, ToolFile } from "./types.ts";
@@ -39,12 +39,24 @@ export function parseTypeScript(root: string, paths: string[]): TsProject {
 	return project;
 }
 
+/** Each tool's kind, from the project that owns it; browser when none does. */
+function kindsByTool(root: string): Map<string, ToolKind> {
+	const kinds = new Map<string, ToolKind>();
+	for (const project of readProjects(root)) {
+		for (const path of project.paths ?? []) {
+			const tool = toolOf(path);
+			if (tool !== "") kinds.set(tool, project.kind ?? "browser");
+		}
+	}
+	return kinds;
+}
+
 export function buildContext(root: string, structure: Structure): Context {
-	const files = listToolFiles(root).map((path) => ({
-		path,
-		tool: toolOf(path),
-		role: matchRole(structure, path),
-	}));
+	const kinds = kindsByTool(root);
+	const files = listToolFiles(root).map((path) => {
+		const tool = toolOf(path);
+		return { path, tool, role: matchRole(structure, path, kinds.get(tool)) };
+	});
 	const paths = files.map((file) => file.path).filter((path) => TS_FILE.test(path));
 	const project = parseTypeScript(root, paths);
 	const sources = new Map(

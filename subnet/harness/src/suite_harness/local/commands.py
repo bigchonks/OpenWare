@@ -2,7 +2,15 @@
 
 from pathlib import Path
 
-from suite_harness.gates.build import SUITE, Command, Step, StepPaths, candidate_steps
+from suite_harness.gates.build import (
+    SUITE,
+    Command,
+    Step,
+    StepPaths,
+    candidate_steps,
+    native_build,
+    native_steps,
+)
 from suite_shared.devsim import load_devsim
 from suite_shared.errors import ErrorCode
 from suite_shared.projects import load_projects
@@ -50,11 +58,20 @@ def step_paths(work: Path) -> StepPaths:
 
 
 def local_steps(
-    tool: str, crates: list[str], crates_changed: bool, paths: StepPaths, *, promotion: bool = False
+    tool: str,
+    crates: list[str],
+    crates_changed: bool,
+    paths: StepPaths,
+    *,
+    promotion: bool = False,
+    native: bool = False,
 ) -> list[Step]:
     """The harness's candidate steps. The shell build is left out, except in the promotion test:
     the shell is protected, so a candidate carries the base's build. The security scan runs in
-    every check, so nothing that fails it reaches staging and then blocks promotion."""
+    every check, so nothing that fails it reaches staging and then blocks promotion. A native tool
+    has its own steps, with no shell to build."""
+    if native:
+        return native_steps(tool, paths)
     return candidate_steps(tool, crates, crates_changed, paths, security=True, shell=promotion)
 
 
@@ -67,7 +84,11 @@ def build_command(repo: Path, turbo_cache: Path | None, *, force: bool = False) 
     """Builds what the check serves: the shell and the sim's tools. Other tools are left out, so a
     miner needs no Rust toolchain for a project that has no crates."""
     projects = load_projects(repo)
-    tools = (f"--filter=./{projects[name].tool_dir}" for name in load_devsim(repo).projects)
+    tools = (
+        f"--filter=./{projects[name].tool_dir}"
+        for name in load_devsim(repo).projects
+        if not projects[name].native
+    )
     cache_args = (f"--cache-dir={turbo_cache}",) if turbo_cache else ()
     force_args = ("--force",) if force else ()
     return (
@@ -82,6 +103,13 @@ def build_command(repo: Path, turbo_cache: Path | None, *, force: bool = False) 
         *cache_args,
         *force_args,
     )
+
+
+def native_build_commands(repo: Path) -> list[Command]:
+    """Builds the sim's native tools, which the turbo build leaves out."""
+    projects = load_projects(repo)
+    natives = [projects[name] for name in load_devsim(repo).projects if projects[name].native]
+    return [command for p in natives for command in native_build(p.tool_dir.removeprefix("tools/"))]
 
 
 def serve_command(ports: tuple[int, int]) -> Command:

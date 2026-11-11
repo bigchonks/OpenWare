@@ -11,7 +11,10 @@ yanked = "deny"
 version = 2
 confidence-threshold = 0.9
 unused-allowed-license = "allow"
-allow = ["MIT", "Apache-2.0", "Apache-2.0 WITH LLVM-exception", "BSD-2-Clause", "BSD-3-Clause", "ISC", "Unicode-3.0", "Zlib"]
+# BSL-1.0, OFL-1.1 and Ubuntu-font-1.0 come with egui and its bundled fonts, LGPL-3.0 with the LAME MP3
+# encoder and Unlicense with the MIDI parser, all used by native tools.
+allow = ["MIT", "Apache-2.0", "Apache-2.0 WITH LLVM-exception", "BSD-2-Clause", "BSD-3-Clause", "ISC", "Unicode-3.0", "Zlib",
+	"BSL-1.0", "OFL-1.1", "Ubuntu-font-1.0", "LGPL-3.0", "Unlicense"]
 
 [licenses.private]
 ignore = true

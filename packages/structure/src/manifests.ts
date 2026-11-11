@@ -10,6 +10,7 @@ export interface Project {
 	allowed_capabilities: string[];
 	allowed_packages: string[];
 	bundle_budget_kb: number;
+	kind?: "browser" | "native";
 }
 
 export interface ToolManifest {

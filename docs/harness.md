@@ -265,6 +265,10 @@ Scripted mode exists so the round loop can be tested in seconds. Never use it in
 
 `suite_harness.local` runs the harness's gates without Docker, for the [development sim](devsim.md). Its validator and its miners call the same `run_check` with the same commands. The steps come from `candidate_steps` in `gates/build.py`, which holds each step as argument lists: the Docker path renders them as one bash script, and the local runner runs them without a shell, so they also run on Windows. The local check leaves out the shell build, copy detection, claims, the browser agent, the LLM review and benchmarks; the sim's promotion test adds the shell build back.
 
+## Native tools
+
+A native project ([D49](decisions/0049-native-tools.md)) has its own steps in `native_steps`: vendoring its crates into `target/native-vendor`, the structure check, metrics, clippy and rustfmt, `cargo test` and the release build, all offline. Lockfiles are owner files, so a candidate's tree links the base's vendored crates rather than filling its own. Its acceptance tests run in the Playwright project `native`, without a browser and without serving the shell: `tests/harness/native-session.sh` starts one desktop session per worker, with a virtual display, a window manager, the accessibility bus and the test audio devices, and the harness splits the tests between sessions with `--shard`. `SUITE_NATIVE_APP` names the binary the tests launch. The sandbox image holds the session's packages, the libraries the crates build against and the vendored crates. The Docker pipeline in `pipeline.py` does not evaluate native projects yet; the local check does.
+
 ## Known limits
 
 - **Similar work in later rounds counts as reuse.** Submissions in the same round are sealed until it closes, so miners who reach the same solution in one round are all its original authors, and none of them is scored down. A submission in a later round that matches an earlier high-scoring one is scored down, even if its author wrote it independently. Coding agents running the same model can converge: in the test corpus, two of three separately written solutions scored 0.67 against each other.

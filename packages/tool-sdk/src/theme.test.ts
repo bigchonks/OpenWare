@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import { themeFor } from "./theme.ts";
 
@@ -138,4 +139,9 @@ test("both themes define the same token names", () => {
 	expect(Object.keys(themeFor("light").tokens).sort()).toEqual(
 		Object.keys(themeFor("dark").tokens).sort(),
 	);
+});
+
+test("styles/theme.json holds both themes' tokens, which native tools read at build time", () => {
+	const file = JSON.parse(readFileSync(new URL("../styles/theme.json", import.meta.url), "utf8"));
+	expect(file).toEqual({ light: themeFor("light").tokens, dark: themeFor("dark").tokens });
 });

@@ -1,0 +1,21 @@
+/* The suite stylesheet gives the page, headings, buttons, inputs, notices and focus rings
+   (docs/styling.md). Rules here are the tool's own and win over it. */
+
+/* The page: the tool's name across the top. The first feature replaces it with the frame in src/app/:
+   a .toolbar, the .workspace and a .side-panel. */
+main {
+	min-block-size: 100dvh;
+}
+
+main > h1 {
+	position: sticky;
+	inset-block-start: 0;
+	z-index: var(--suite-z-header);
+	display: flex;
+	align-items: center;
+	min-block-size: var(--suite-control-height-large);
+	padding: var(--suite-space-1) var(--suite-space-4);
+	background: var(--suite-surface);
+	box-shadow: inset 0 -1px 0 var(--suite-border);
+	font-size: var(--suite-font-size-lg);
+}

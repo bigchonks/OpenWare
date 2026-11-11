@@ -1,6 +1,8 @@
 import json
 import re
+import tomllib
 from collections.abc import Collection
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
@@ -10,12 +12,43 @@ from suite_harness.gates.verify import ACCESSIBILITY_SPEC
 from suite_harness.local.commands import PLAYWRIGHT
 from suite_harness.local.run import command_env, run_command
 from suite_harness.local.serve import served
+from suite_harness.sandbox.docker import StepResult
 from suite_shared.errors import ErrorCode, HarnessError
+from suite_shared.projects import Project
 
 ACCEPTANCE_ROOTS = ("tests/acceptance", "product/acceptance")
 CHROMIUM = ("chromium",)
 OTHER_BROWSERS = ("firefox", "webkit")
 ALL_BROWSERS = (*CHROMIUM, *OTHER_BROWSERS)
+# Native tools' tests run in one Playwright project without a browser, against the built binary.
+NATIVE = ("native",)
+FIRST_RUN = (*CHROMIUM, *NATIVE)
+NATIVE_SESSION = ("bash", "tests/harness/native-session.sh")
+
+
+@dataclass(frozen=True, slots=True)
+class NativeRun:
+    """How a native tool's tests run: the binary they launch, and the file Test Input plays."""
+
+    binary: Path
+    test_input: Path | None
+
+
+def native_run(tree: Path, project: Project) -> NativeRun | None:
+    """The NativeRun for a native project built in `tree`; None for a browser project."""
+    if not project.native:
+        return None
+    manifest = tomllib.loads((tree / project.tool_dir / "Cargo.toml").read_text(encoding="utf-8"))
+    test_input = tree / "product/fixtures" / project.id / "test-input.wav"
+    return NativeRun(
+        tree / "target/native/release" / manifest["package"]["name"],
+        test_input if test_input.is_file() else None,
+    )
+
+
+def first_browsers(native: NativeRun | None) -> tuple[str, ...]:
+    """Where every test runs first: Chromium, or the native project."""
+    return NATIVE if native is not None else CHROMIUM
 
 
 @dataclass(frozen=True, slots=True)
@@ -49,11 +82,12 @@ def _specs_under(tree: Path, directory: str) -> list[str]:
     )
 
 
-def suite_files(tree: Path, project: str, tool_dir: str) -> list[str]:
-    """Acceptance tests, the tool's browser tests and the accessibility spec, as repository paths."""
+def suite_files(tree: Path, project: str, tool_dir: str, *, native: bool = False) -> list[str]:
+    """Acceptance tests, the tool's own tests and, for a browser tool, the accessibility spec, as
+    repository paths."""
     files = _specs_under(tree, acceptance_dir(tree, project))
     files += _specs_under(tree, f"{tool_dir}/tests/e2e")
-    if (tree / ACCESSIBILITY_SPEC).is_file():
+    if not native and (tree / ACCESSIBILITY_SPEC).is_file():
         files.append(ACCESSIBILITY_SPEC)
     return files
 
@@ -108,14 +142,20 @@ def run_suite(
     browsers: tuple[str, ...] = CHROMIUM,
     workers: int = 1,
     titles: Collection[str] | None = None,
+    native: NativeRun | None = None,
 ) -> SuiteResult:
     """Serves `serve_tree` and runs the Playwright files of `test_tree` against it, or only the
-    tests titled with one of `titles`.
+    tests titled with one of `titles`. With `native`, nothing is served: the tests launch the
+    native binary in desktop sessions instead.
 
     The trees differ only when a miner's new tests run against the base build.
     """
     if not files or (titles is not None and not titles):
         return SuiteResult({}, [], {}, ran=False)
+    if native is not None:
+        return _native_suite(
+            test_tree, files, out, native, _NativeOptions(tool, timeout, workers, titles)
+        )
     out.mkdir(parents=True, exist_ok=True)
     report, axe = out / "playwright.json", out / "axe.jsonl"
     for path in (report, axe):
@@ -140,6 +180,59 @@ def run_suite(
 
 
 @dataclass(frozen=True, slots=True)
+class _NativeOptions:
+    tool: str
+    timeout: int
+    workers: int
+    titles: Collection[str] | None
+
+
+def _native_suite(
+    test_tree: Path, files: list[str], out: Path, native: NativeRun, options: _NativeOptions
+) -> SuiteResult:
+    """Runs the files in desktop sessions, one per worker, each with its own display, buses and
+    audio devices, splitting the tests between them with Playwright's --shard. A session has one
+    keyboard and pointer, so the tests within it run one at a time."""
+    out.mkdir(parents=True, exist_ok=True)
+    shards = max(1, options.workers)
+    session = (
+        *NATIVE_SESSION,
+        *(("--input", str(native.test_input)) if native.test_input else ()),
+        "--",
+    )
+    argv = PLAYWRIGHT if options.titles is None else (*PLAYWRIGHT, *title_filter(options.titles))
+
+    def shard(index: int) -> tuple[str | None, StepResult]:
+        report = out / f"playwright-{index}.json"
+        report.unlink(missing_ok=True)
+        env = _suite_env(files, out, options.tool, (0, 0), NATIVE, 1)
+        env |= {"SUITE_REPORT": str(report), "SUITE_NATIVE_APP": str(native.binary)}
+        split = ("--shard", f"{index + 1}/{shards}") if shards > 1 else ()
+        step = run_command(
+            (*session, *argv, *split),
+            test_tree,
+            env,
+            options.timeout,
+            out / f"playwright-{index}.log",
+        )
+        text = report.read_text(encoding="utf-8", errors="replace") if report.is_file() else None
+        return text, step
+
+    with ThreadPoolExecutor(max_workers=shards) as pool:
+        runs = list(pool.map(shard, range(shards)))
+    log = "\n".join(step.output[-4000 // shards :] for _, step in runs)
+    timed_out = any(step.timed_out for _, step in runs)
+    if all(text is None for text, _ in runs) and not timed_out:
+        return SuiteResult({}, [], {}, ran=False, log=log, files=files)
+    outcomes: dict[TestKey, str] = {}
+    errors: dict[TestKey, str] = {}
+    for text, _ in runs:
+        outcomes |= test_outcomes(text)
+        errors |= test_errors(text)
+    return SuiteResult(outcomes, [], errors, timed_out, True, log, files)
+
+
+@dataclass(frozen=True, slots=True)
 class Rerun:
     """Where and how `confirm_failures` runs tests again."""
 
@@ -150,6 +243,7 @@ class Rerun:
     tool: str
     timeout: int
     workers: int = 1
+    native: NativeRun | None = None
 
 
 def confirm_failures(first: SuiteResult, keys: Collection[TestKey], again: Rerun) -> SuiteResult:
@@ -161,8 +255,8 @@ def confirm_failures(first: SuiteResult, keys: Collection[TestKey], again: Rerun
     second = run_suite(
         again.serve_tree, again.test_tree, sorted({key[0] for key in failed}), again.ports,
         again.out, tool=again.tool, timeout=again.timeout,
-        browsers=tuple(b for b in ALL_BROWSERS if any(key[2] == b for key in failed)),
-        workers=again.workers, titles={key[1] for key in failed},
+        browsers=tuple(sorted({key[2] for key in failed})),
+        workers=again.workers, titles={key[1] for key in failed}, native=again.native,
     )  # fmt: skip
     passed = frozenset(key for key in failed if second.outcomes.get(key) == "passed")
     if not passed:

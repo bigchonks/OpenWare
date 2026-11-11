@@ -1,5 +1,6 @@
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Literal
 
 from suite_shared.errors import ErrorCode, HarnessError
 from suite_shared.schemas import load_validated
@@ -13,11 +14,16 @@ class Project:
     allowed_capabilities: tuple[str, ...]
     allowed_packages: tuple[str, ...]
     bundle_budget_kb: int
+    kind: Literal["browser", "native"] = "browser"
 
     @property
     def tool_dir(self) -> str:
         """`tools/pdf-toolkit/**` -> `tools/pdf-toolkit`."""
         return self.paths[0].removesuffix("/**")
+
+    @property
+    def native(self) -> bool:
+        return self.kind == "native"
 
 
 def load_projects(root: Path) -> dict[str, Project]:
@@ -30,6 +36,7 @@ def load_projects(root: Path) -> dict[str, Project]:
             allowed_capabilities=tuple(item["allowed_capabilities"]),
             allowed_packages=tuple(item["allowed_packages"]),
             bundle_budget_kb=item["bundle_budget_kb"],
+            kind=item.get("kind", "browser"),
         )
         for item in data["projects"]
     }

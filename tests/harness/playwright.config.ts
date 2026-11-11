@@ -7,7 +7,8 @@ import { defineConfig, devices, type Project } from "@playwright/test";
 // SUITE_RUNS      runs per origin when alternating
 // SUITE_FILES     comma-separated spec files to run; command-line filters do not reach chained projects
 // SUITE_WORKERS   parallel workers (default 1)
-// SUITE_BROWSERS  comma-separated browsers for a single origin: chromium, firefox, webkit (default chromium)
+// SUITE_BROWSERS  comma-separated browsers for a single origin: chromium, firefox, webkit (default chromium),
+//                 or native for a native tool's tests, which launch SUITE_NATIVE_APP instead of a browser
 
 const origins = JSON.parse(
 	process.env.SUITE_ORIGINS ?? '["http://app.localhost:4173"]',
@@ -25,11 +26,15 @@ const DEVICES: Record<string, (typeof devices)[string]> = {
 	webkit: devices["Desktop Safari"],
 };
 
+// A native tool's tests read its accessibility tree over D-Bus, so polls and whole tests get longer.
+const NATIVE_TIMEOUTS = { timeout: 120_000, expect: { timeout: 15_000 } };
+
 function perBrowser(origin: string): Project[] {
-	return browsers.map((name) => ({
-		name,
-		use: { ...(DEVICES[name] ?? chromium), baseURL: origin },
-	}));
+	return browsers.map((name) =>
+		name === "native"
+			? { name, ...NATIVE_TIMEOUTS }
+			: { name, use: { ...(DEVICES[name] ?? chromium), baseURL: origin } },
+	);
 }
 
 function alternating(): Project[] {

@@ -17,6 +17,15 @@ DOCS = (
     ("packages/tool-sdk/README.md", "the only way a tool reaches the platform"),
     ("tools/example/", "a reference tool that follows every rule"),
 )
+NATIVE_DOCS = (
+    ("llms.txt", "what a miner may change and how a change is judged"),
+    ("docs/structure.md", "the file layout and every structure rule; see Native tools"),
+    (
+        "docs/styling.md",
+        "theme tokens and layout patterns; see Native tools for egui and accessibility",
+    ),
+    ("packages/e2e/src/native/", "how the acceptance tests find controls and drive the app"),
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -38,6 +47,8 @@ class PromptFacts:
     """How to run a few test files quickly."""
     check_minutes: int = 10
     """How long the last full check took, rounded up."""
+    native: bool = False
+    """A native desktop tool in Rust and egui, rather than a browser tool."""
 
 
 def _rules(f: PromptFacts) -> str:
@@ -53,16 +64,13 @@ maintainable code.
 - Existing files in `{f.tool_dir}/tests/e2e/` record merged behaviour. Do not change or delete
   them, except in a feature directory where your change makes one of that feature's acceptance
   tests newly pass and an old test contradicts it. Otherwise add new test files.
-- Import only packages the tool already depends on. Do not change any package.json or lockfile.
-- Declare in `{f.tool_dir}/tool.yaml` only the capabilities the tool uses.
+{_dependency_rule(f)}
 - Follow the structure and style rules exactly: they are hard gates.
 
 ## How a change is judged
 
 No person and no AI judges the change: fixed checks do. A change scores zero if any of these
-fail: the scope rules above, lint (Biome), the structure and style rules, import rules, unused
-code, the static security scan, type checks, unit tests, the build within the bundle budget, the
-architecture ratchet, and the browser tests. Every browser test that passed before must still pass, and every test
+fail: {_gates(f)}. Every test that passed before must still pass, and every test
 in a file you add or rewrite must pass. Duplicated code that was not there before fails the
 architecture ratchet.
 
@@ -75,15 +83,47 @@ A feature that depends on others counts only once they are complete, already or 
 change, so build what it depends on first. A bug counts when its acceptance test
 passes. The value is then scaled by quality: few of the functions you add or change above
 cognitive complexity {f.devsim.complexity_limit:g}, no new serious accessibility violations, and,
-for every feature you complete or bug you fix, a new browser test file of your own in
+for every feature you complete or bug you fix, a new {_kind(f)} test file of your own in
 `{f.tool_dir}/tests/e2e/<feature directory>/` (for a bug, its feature's directory) that fails
 without your change and passes with it. Among equal values,
 the smaller change wins. The acceptance tests are fixed; meet each criterion as written, not
 just its test."""
 
 
-def _docs() -> str:
-    lines = [f"- `{path}`: {why}" for path, why in DOCS]
+def _kind(f: PromptFacts) -> str:
+    """What the miner's own tests drive: a browser, or the native app through its accessibility tree."""
+    return "native" if f.native else "browser"
+
+
+def _dependency_rule(f: PromptFacts) -> str:
+    if f.native:
+        return (
+            "- Use only crates the tool's Cargo.toml already lists. Do not change Cargo.toml,\n"
+            "  Cargo.lock or .cargo/config.toml."
+        )
+    return (
+        "- Import only packages the tool already depends on. Do not change any package.json or lockfile.\n"
+        f"- Declare in `{f.tool_dir}/tool.yaml` only the capabilities the tool uses."
+    )
+
+
+def _gates(f: PromptFacts) -> str:
+    if f.native:
+        return (
+            "the scope rules above, the structure rules, Rust lints (clippy with warnings as errors,\n"
+            "and rustfmt), unit tests (cargo test), the offline release build, the architecture ratchet,\n"
+            "and the acceptance tests, which drive the app through the operating system's accessibility\n"
+            "interface in a Linux desktop session"
+        )
+    return (
+        "the scope rules above, lint (Biome), the structure and style rules, import rules, unused\n"
+        "code, the static security scan, type checks, unit tests, the build within the bundle budget, the\n"
+        "architecture ratchet, and the browser tests"
+    )
+
+
+def _docs(native: bool = False) -> str:
+    lines = [f"- `{path}`: {why}" for path, why in (NATIVE_DOCS if native else DOCS)]
     return "## Read these first\n\n" + "\n".join(lines)
 
 
@@ -94,7 +134,7 @@ def _feature(feature: Feature, f: PromptFacts) -> list[str]:
     if done:
         return [f"{head}: complete"]
     worth = feature.value(f.scoring.value.feature_base)
-    lines = [f"{head}: OPEN, worth {worth:.2f} once every criterion below is met", *_depends(feature, f), f"Code in `{f.tool_dir}/src/features/{feature.directory}/`, your browser tests "
+    lines = [f"{head}: OPEN, worth {worth:.2f} once every criterion below is met", *_depends(feature, f), f"Code in `{f.tool_dir}/src/features/{feature.directory}/`, your {_kind(f)} tests "
              f"in `{f.tool_dir}/tests/e2e/{feature.directory}/`, acceptance tests in "
              f"`{f.acceptance_dir}/{feature.directory}.spec.ts`."]  # fmt: skip
     if feature.controls:
@@ -150,14 +190,21 @@ def _commands(f: PromptFacts) -> str:
         if f.files
         else ""
     )
+    quicker = (
+        f"`cargo clippy --config {f.tool_dir}/.cargo/config.toml --offline --manifest-path\n"
+        f"  {f.tool_dir}/Cargo.toml`, the same with `test`, `cargo fmt --manifest-path {f.tool_dir}/Cargo.toml`,\n"
+        f"  `pnpm structure check {f.tool_dir}`"
+        if f.native
+        else f"`pnpm --filter @tools/{tool} typecheck`, `pnpm --filter @tools/{tool}\n"
+        f"  test`, `pnpm exec biome check {f.tool_dir}`, `pnpm structure check {f.tool_dir}`"
+    )
     return f"""## Commands
 
 - The full check, exactly as the validator runs it: {f.check}. It lists failing gates with
   their output, newly passing acceptance tests and the score. The last one took about
   {f.check_minutes} minutes. If you run it as a shell command, allow it at least
   {max(30, 3 * f.check_minutes)} minutes, or run it in the background and wait for its result.{quick}
-- Quicker while you work: `pnpm --filter @tools/{tool} typecheck`, `pnpm --filter @tools/{tool}
-  test`, `pnpm exec biome check {f.tool_dir}`, `pnpm structure check {f.tool_dir}`."""
+- Quicker while you work: {quicker}."""
 
 
 def _task(f: PromptFacts) -> str:
@@ -165,7 +212,7 @@ def _task(f: PromptFacts) -> str:
 
 Take one OPEN feature or bug: the one worth the most that you can finish well before the
 deadline. A feature counts only when all its criteria are met. Read its acceptance tests, so your
-controls and behaviour match them, and add a new browser test file for it in
+controls and behaviour match them, and add a new {_kind(f)} test file for it in
 `{f.tool_dir}/tests/e2e/<feature directory>/`. Run the full check, fix everything it reports, and
 finish once it passes. The miner then pushes your work and, while time is left, starts you again
 on the next one, so never stop early to save time. A smaller complete change is worth more than a
@@ -178,7 +225,7 @@ def task_prompt(f: PromptFacts, now: datetime) -> str:
         f"## This round\n\nRound {f.round}, base commit {f.base_commit}. Stop work by "
         f"{f.deadline.strftime('%Y-%m-%d %H:%M')} UTC, {minutes} minutes from now."
     )
-    return "\n\n".join([_rules(f), _docs(), _spec(f), _commands(f), _task(f), facts]) + "\n"
+    return "\n\n".join([_rules(f), _docs(f.native), _spec(f), _commands(f), _task(f), facts]) + "\n"
 
 
 def next_prompt(report: dict[str, Any], minutes_left: int) -> str:
@@ -189,7 +236,7 @@ def next_prompt(report: dict[str, Any], minutes_left: int) -> str:
 
 Your work so far is committed and pushed, worth {score.get("value", 0):.2f}: it completes
 {", ".join(done) or "no feature yet"}. Keep it as it is. About {minutes_left} minutes are left.
-Take the next OPEN feature or bug the same way: complete it, add its browser test, run the full
+Take the next OPEN feature or bug the same way: complete it, add its test file, run the full
 check and finish once it passes. The check scores everything since the base, so new work adds to
 the value. If time runs out first, the pushed work still counts.
 """

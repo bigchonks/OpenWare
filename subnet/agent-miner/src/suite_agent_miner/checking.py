@@ -8,6 +8,7 @@ import hashlib
 import json
 import os
 import shutil
+import sys
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -15,11 +16,14 @@ from typing import Any
 
 from suite_agent_miner.client import SimClient
 from suite_agent_miner.config import Config
+from suite_harness.gates.build import native_build
 from suite_harness.local.base import BaseResults, built_tree, load_base, prepare_base
 from suite_harness.local.browser import (
     ALL_BROWSERS,
     acceptance_dir,
+    first_browsers,
     is_acceptance,
+    native_run,
     run_suite,
     suite_files,
 )
@@ -107,6 +111,23 @@ class LocalChecker:
             self._run(install_command(self.cache / "pnpm-store"), "install", 1800)
             write_state(self.cache, lock=lock)
         self._run(build_command(self.repo, self.cache / "turbo"), "build", 3600)
+        for project in self._native_projects():
+            for command in native_build(project.tool_dir.removeprefix("tools/")):
+                self._run(command, "native-build", 3600)
+
+    def _native_projects(self) -> list[Project]:
+        """The configured projects that are native tools, which build with Cargo and run their
+        tests in a Linux desktop session."""
+        known = load_projects(self.repo)
+        natives = [known[n] for n in self.config.projects if n in known and known[n].native]
+        if natives and sys.platform == "win32":
+            raise HarnessError(
+                ErrorCode.VALIDATOR_CONFIG,
+                f"{', '.join(p.id for p in natives)}: native tools are checked in a Linux desktop "
+                "session, so they need Linux or WSL 2. Take them out of projects in the miner "
+                "config on Windows.",
+            )
+        return natives
 
     def install_browser(self) -> None:
         """Chromium runs every check; Firefox and WebKit run acceptance tests that fail only there."""
@@ -210,7 +231,7 @@ def run_files(config: Config, tool_dir: str, files: list[str]) -> str:
     """Builds the tool in the clone and runs only `files` against it: a quick look at a few tests
     while working. It decides nothing; the full check does."""
     project = next(p for p in load_projects(config.repo).values() if p.tool_dir == tool_dir)
-    known = set(suite_files(config.repo, project.id, tool_dir))
+    known = set(suite_files(config.repo, project.id, tool_dir, native=project.native))
     unknown = [f for f in files if f not in known]
     if unknown:
         raise HarnessError(
@@ -221,18 +242,23 @@ def run_files(config: Config, tool_dir: str, files: list[str]) -> str:
     scoring = load_scoring(config.repo)
     work = config.cache / "work" / f"{project.id}-files"
     tool = tool_dir.removeprefix("tools/")
-    build = ("pnpm", "--filter", f"@tools/{tool}", "build")
+    builds = (
+        native_build(tool) if project.native else (("pnpm", "--filter", f"@tools/{tool}", "build"),)
+    )
     log = work / "build.log"
     log.parent.mkdir(parents=True, exist_ok=True)
     log.write_bytes(b"")
-    built = run_command(
-        build, config.repo, command_env(), scoring.limits.step_seconds["build"], log
-    )
-    if not built.ok:
-        return f"The build failed:\n{built.output[-6000:]}"
+    for build in builds:
+        built = run_command(
+            build, config.repo, command_env(), scoring.limits.step_seconds["build"], log
+        )
+        if not built.ok:
+            return f"The build failed:\n{built.output[-6000:]}"
+    native = native_run(config.repo, project)
     result = run_suite(
         config.repo, config.repo, files, config.serve_ports, work, tool=tool,
         timeout=scoring.limits.step_seconds["e2e"], workers=config.jobs,
+        browsers=first_browsers(native), native=native,
     )  # fmt: skip
     if not result.ran:
         return f"The tests did not run:\n{result.log}"

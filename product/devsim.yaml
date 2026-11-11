@@ -1,6 +1,6 @@
 # Development sim settings: which projects run rounds, how long a round lasts and how measurable
 # quality weighs into a submission's value. Validated against schemas/devsim.schema.json.
-projects: [pdf-toolkit]
+projects: [pdf-toolkit, audio-editor, audio-editor-native]
 round:
   length_minutes: 60
 quality:

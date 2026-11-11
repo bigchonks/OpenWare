@@ -18,14 +18,25 @@ def link_dependencies(base: Path, tree: Path) -> None:
             (target / entry.name).symlink_to(entry, target_is_directory=entry.is_dir())
 
 
+def link_native_vendor(base: Path, tree: Path) -> None:
+    """Links the base's vendored native crates, which candidates cannot change, as the lockfiles
+    are owner files. Without it, scripts/native-vendor.sh would fill a copy for every candidate."""
+    vendor = base / "target" / "native-vendor"
+    if vendor.is_dir():
+        (tree / "target").mkdir(exist_ok=True)
+        (tree / "target" / "native-vendor").symlink_to(vendor.resolve(), target_is_directory=True)
+
+
 def candidate_tree(base: Path, candidate_repo: Path, touched: list[str], target: Path) -> Path:
     """A copy of the built base with the touched paths taken from the candidate.
 
     The root node_modules links to the base's entries, as the Docker harness mounts the base's,
-    so unchanged tools stay built. Vendored crates come along only when crates change.
+    so unchanged tools stay built, and the native tools' vendored crates link the same way.
+    Vendored WebAssembly crates come along only when crates change.
     """
     crates = any("/crates/" in path for path in touched)
     tree = copy_tree(base, target, frozenset() if crates else frozenset({"vendor"}))
     overlay(tree, candidate_repo, touched)
     link_dependencies(base, tree)
+    link_native_vendor(base, tree)
     return tree

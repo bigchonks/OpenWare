@@ -1,0 +1,7 @@
+# Native tools build offline from target/native-vendor, which scripts/native-vendor.sh fills from this
+# tool's Cargo.lock, and build into target/native, outside the tool's folder.
+[source.vendored-sources]
+directory = "../../target/native-vendor"
+
+[build]
+target-dir = "../../target/native"

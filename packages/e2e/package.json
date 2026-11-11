@@ -7,15 +7,26 @@
 	"exports": {
 		".": "./src/index.ts",
 		"./documents": "./src/documents.ts",
-		"./passkeys": "./src/soft-authenticator.ts"
+		"./passkeys": "./src/soft-authenticator.ts",
+		"./audio": "./src/audio/index.ts",
+		"./native": "./src/native/index.ts"
 	},
 	"scripts": {
-		"typecheck": "tsc"
+		"typecheck": "tsc",
+		"test": "vitest run"
 	},
 	"dependencies": {
 		"@axe-core/playwright": "catalog:",
+		"@particle/dbus-next": "catalog:",
 		"@playwright/test": "catalog:",
+		"@wasm-audio-decoders/flac": "catalog:",
+		"@wasm-audio-decoders/ogg-vorbis": "catalog:",
 		"fflate": "catalog:",
+		"mpg123-decoder": "catalog:",
+		"ogg-opus-decoder": "catalog:",
 		"pdf-lib": "catalog:"
+	},
+	"devDependencies": {
+		"vitest": "catalog:"
 	}
 }

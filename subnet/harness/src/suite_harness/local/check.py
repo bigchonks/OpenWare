@@ -16,13 +16,17 @@ from suite_harness.local.base import BaseResults, acceptance_outcomes, chromium_
 from suite_harness.local.browser import (
     ALL_BROWSERS,
     CHROMIUM,
+    FIRST_RUN,
     OTHER_BROWSERS,
+    NativeRun,
     Rerun,
     SuiteResult,
     axe_pairs,
     confirm_failures,
+    first_browsers,
     is_acceptance,
     merged,
+    native_run,
     run_suite,
     suite_files,
 )
@@ -108,6 +112,10 @@ class _Run:
         return self.tool_dir.removeprefix("tools/")
 
     @property
+    def native(self) -> NativeRun | None:
+        return native_run(self.inputs.tree, self.inputs.project)
+
+    @property
     def base_tests(self) -> dict[TestKey, str]:
         run = self.inputs.base.projects.get(self.inputs.project.id)
         return run.tests if run else {}
@@ -174,8 +182,9 @@ def _steps(run: _Run) -> tuple[list[Step], list[Step], list[Step]]:
         any("/crates/" in p for p in touched),
         step_paths(inputs.work),
         promotion=inputs.mode == "promotion",
+        native=inputs.project.native,
     )
-    first = [s for s in steps if s.name == "wasm"]
+    first = [s for s in steps if s.name in ("wasm", "vendor")]
     build = [s for s in steps if s.name == "build"]
     static = [s for s in steps if s not in first and s not in build]
     return first, static, build
@@ -238,7 +247,7 @@ def _own_files(run: _Run) -> list[str]:
 
 
 def _ran_on_candidate(run: _Run, key: TestKey) -> bool:
-    return key[2] in CHROMIUM or (key[0], key[1]) in run.other_tests
+    return key[2] in FIRST_RUN or (key[0], key[1]) in run.other_tests
 
 
 def _promotion_required(run: _Run, outcomes: dict[TestKey, str]) -> list[TestKey]:
@@ -278,13 +287,18 @@ def _failing(run: _Run, suite: SuiteResult) -> list[str]:
 def _rerun(run: _Run, folder: str) -> Rerun:
     inputs = run.inputs
     timeout = inputs.scoring.limits.step_seconds["e2e"]
-    return Rerun(inputs.tree, inputs.tree, inputs.ports, inputs.work / folder, run.tool, timeout)
+    return Rerun(
+        inputs.tree, inputs.tree, inputs.ports, inputs.work / folder, run.tool, timeout,
+        inputs.jobs, run.native,
+    )  # fmt: skip
 
 
 def _other_browsers(run: _Run, suite: SuiteResult) -> SuiteResult:
     """Acceptance tests that pass on the base in Chromium but fail there in Firefox or WebKit also
     run in those browsers, so the change that fixes them is paid."""
     inputs, project = run.inputs, run.inputs.project.id
+    if run.native is not None:
+        return suite
     met = chromium_passed(run.base_tests, project)
     broken = {
         k[1]
@@ -306,16 +320,19 @@ def _other_browsers(run: _Run, suite: SuiteResult) -> SuiteResult:
 
 def _tests(run: _Run) -> None:
     inputs = run.inputs
-    files = suite_files(inputs.tree, inputs.project.id, run.tool_dir)
+    native = run.native
+    files = suite_files(inputs.tree, inputs.project.id, run.tool_dir, native=native is not None)
     timeout = inputs.scoring.limits.step_seconds["e2e"]
-    browsers = ALL_BROWSERS if inputs.mode == "promotion" else CHROMIUM
+    browsers: tuple[str, ...] = ALL_BROWSERS if inputs.mode == "promotion" else CHROMIUM
+    if native is not None:
+        browsers = first_browsers(native)
     if inputs.mode == "promotion":
         files = [
             f for f in files if not is_acceptance(f, inputs.project.id) or f in _met_files(run)
         ]
     suite = run_suite(
         inputs.tree, inputs.tree, files, inputs.ports, inputs.work / "browser",
-        tool=run.tool, timeout=timeout, browsers=browsers, workers=inputs.jobs,
+        tool=run.tool, timeout=timeout, browsers=browsers, workers=inputs.jobs, native=native,
     )  # fmt: skip
     run.suite = suite
     if files and not suite.ran:
@@ -366,9 +383,11 @@ def _proving_tests(run: _Run, rewarded: bool) -> list[str]:
 
     def against_base() -> list[str]:
         assert run.suite is not None
+        native = native_run(inputs.base_tree, inputs.project)
         on_base = run_suite(
             inputs.base_tree, inputs.tree, added, inputs.ports, inputs.work / "added-tests",
             tool=run.tool, timeout=inputs.scoring.limits.step_seconds["e2e"],
+            browsers=first_browsers(native), native=native,
         )  # fmt: skip
         return [
             f

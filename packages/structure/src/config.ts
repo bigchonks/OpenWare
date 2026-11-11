@@ -5,6 +5,8 @@ import picomatch from "picomatch";
 import { parse } from "yaml";
 
 export type ExportsRule = "one" | "reexport-only";
+/** A project's kind in product/projects.yaml: a browser tool, or a native desktop tool in Rust. */
+export type ToolKind = "browser" | "native";
 export type NameStyle = "camelCase" | "PascalCase";
 
 export interface Role {
@@ -16,6 +18,8 @@ export interface Role {
 	maxLines: number | undefined;
 	requiresSibling: boolean;
 	minImportingFeatures: number | undefined;
+	/** The kind of tool the role belongs to; undefined for roles every tool may use. */
+	kind: ToolKind | undefined;
 	matches: (path: string) => boolean;
 }
 
@@ -73,6 +77,7 @@ const SCHEMA = {
 					max_lines: { type: "integer", minimum: 1 },
 					requires_sibling: { type: "boolean" },
 					min_importing_features: { type: "integer", minimum: 1 },
+					kind: { enum: ["browser", "native"] },
 				},
 			},
 		},
@@ -133,6 +138,7 @@ interface RawRole {
 	max_lines?: number;
 	requires_sibling?: boolean;
 	min_importing_features?: number;
+	kind?: ToolKind;
 }
 
 interface RawStructure {
@@ -176,6 +182,7 @@ function toRole(id: string, raw: RawRole): Role {
 		maxLines: raw.max_lines,
 		requiresSibling: raw.requires_sibling ?? false,
 		minImportingFeatures: raw.min_importing_features,
+		kind: raw.kind,
 		matches: (path) => isMatch(path),
 	};
 }
@@ -245,8 +252,14 @@ export function loadStructure(root: string): Structure {
 }
 
 /** The first role whose glob matches the repository-relative path. */
-export function matchRole(structure: Structure, path: string): Role | undefined {
-	return structure.roles.find((role) => role.matches(path));
+export function matchRole(
+	structure: Structure,
+	path: string,
+	kind: ToolKind = "browser",
+): Role | undefined {
+	return structure.roles.find(
+		(role) => (role.kind === undefined || role.kind === kind) && role.matches(path),
+	);
 }
 
 export function roleById(structure: Structure, id: string): Role | undefined {

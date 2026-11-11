@@ -60,6 +60,22 @@ There is one correct place for every piece of code.
 A tool is one piece of software, not a set of separate panels. The frame in `src/app/` lays out the whole tool, and each feature adds its parts to it: an action in the toolbar or a menu, behaviour in the workspace, a section in the side panel. Features that work on the same document read and change it through `src/model/`, so the user opens a file once and every feature acts on it. [docs/styling.md](styling.md) shows the frame's layout patterns.
 | Heavy processing, where benchmarks justify it | A crate under `crates/`, called from `logic/` |
 
+## Native tools
+
+A project with `kind: native` in `product/projects.yaml` is a desktop tool: one Rust binary crate in `tools/<tool>/`, its own Cargo workspace, with its user interface in egui ([D49](decisions/0049-native-tools.md)). Its layout follows the same ideas as a browser tool's:
+
+| File | Holds | Limit |
+|---|---|---|
+| `Cargo.toml`, `Cargo.lock`, `.cargo/config.toml` | The crates the tool may use, pinned, and where they and the build output live. Owner files. | |
+| `src/main.rs` | Starts the app and nothing else | 60 lines |
+| `src/app/*.rs` | The frame: the menu bar, toolbars, workspace and side panel that place what features provide | 250 lines |
+| `src/model/*.rs` | State several features share, such as the open project, and the operations on it | 200 lines |
+| `src/features/mod.rs` | One `mod` line per feature | 60 lines |
+| `src/features/<feature>/*.rs` | One feature's code | 250 lines |
+| `src/shared/*.rs` | Code two or more features use | 200 lines |
+
+Rust files are named in snake_case. The crate denies unsafe code, `unwrap`, `expect`, `panic` and printing to standard output, and clippy runs with warnings as errors. The tool builds offline from `target/native-vendor`, which `scripts/native-vendor.sh` fills from the lockfile, and builds into `target/native`, so run Cargo as the check does: `cargo build --config tools/<tool>/.cargo/config.toml --offline --manifest-path tools/<tool>/Cargo.toml`. A native tool's own tests sit in `tools/<tool>/tests/e2e/<feature>/*.spec.ts`, written with `@suite/e2e/native`.
+
 ## Rules
 
 The name in brackets is the rule id that appears in checker errors.

@@ -7,12 +7,16 @@ from suite_harness.gates.playwright_report import TestKey
 from suite_harness.gates.record import GateLog
 from suite_harness.local.browser import (
     CHROMIUM,
+    FIRST_RUN,
     OTHER_BROWSERS,
+    NativeRun,
     Rerun,
     SuiteResult,
     confirm_failures,
+    first_browsers,
     is_acceptance,
     merged,
+    native_run,
     run_suite,
     suite_files,
 )
@@ -21,6 +25,7 @@ from suite_harness.local.commands import (
     build_command,
     install_command,
     local_steps,
+    native_build_commands,
     step_paths,
 )
 from suite_harness.local.run import command_env, run_command, run_static
@@ -45,11 +50,12 @@ def acceptance_outcomes(tests: dict[TestKey, str], project: str) -> dict[str, st
 
 
 def chromium_passed(tests: dict[TestKey, str], project: str) -> set[TestKey]:
-    """Acceptance tests that pass in Chromium: the ones a base also runs in Firefox and WebKit."""
+    """Acceptance tests that pass in Chromium, the ones a base also runs in Firefox and WebKit, or
+    for a native tool in its one native run."""
     return {
         key
         for key, outcome in tests.items()
-        if is_acceptance(key[0], project) and key[2] in CHROMIUM and outcome == "passed"
+        if is_acceptance(key[0], project) and key[2] in FIRST_RUN and outcome == "passed"
     }
 
 
@@ -133,6 +139,8 @@ def build_tree(repo: Path, cache: Path, log_dir: Path, commit: str, *, force: bo
     _run_or_fail(install, repo, INSTALL_SECONDS, log_dir / "install.log", commit)
     build = build_command(repo, None if force else cache / "turbo", force=force)
     _run_or_fail(build, repo, BUILD_SECONDS, log_dir / "build.log", commit)
+    for native in native_build_commands(repo):
+        _run_or_fail(native, repo, BUILD_SECONDS, log_dir / "native-build.log", commit)
 
 
 def measure(repo: Path, log_dir: Path, commit: str) -> dict[str, Any]:
@@ -161,7 +169,7 @@ def check_static(
         (work / "changed.txt").write_text("")
         steps = [
             step
-            for step in local_steps(tool, [], False, step_paths(work))
+            for step in local_steps(tool, [], False, step_paths(work), native=known[name].native)
             if step.name not in ("build", "metrics")
         ]
         try:
@@ -185,6 +193,7 @@ class _Suite:
     timeout: int
     workers: int
     commit: str
+    native: NativeRun | None = None
 
     def run(
         self,
@@ -198,6 +207,7 @@ class _Suite:
         result = run_suite(
             self.repo, self.repo, files, self.ports, self.out / folder, tool=self.tool,
             timeout=self.timeout, browsers=browsers, workers=self.workers, titles=titles,
+            native=self.native,
         )  # fmt: skip
         if not result.ran:
             raise HarnessError(
@@ -207,7 +217,10 @@ class _Suite:
         return result
 
     def confirm(self, folder: str, result: SuiteResult, keys: set[TestKey]) -> SuiteResult:
-        again = Rerun(self.repo, self.repo, self.ports, self.out / folder, self.tool, self.timeout)
+        again = Rerun(
+            self.repo, self.repo, self.ports, self.out / folder, self.tool, self.timeout,
+            self.workers, self.native,
+        )  # fmt: skip
         return confirm_failures(result, keys, again)
 
 
@@ -219,6 +232,8 @@ def _project_run(suite: _Suite, previous: ProjectRun | None) -> ProjectRun:
     accessibility spec, a test met on the previous base, or any test in Firefox and WebKit.
     """
     project = suite.project
+    if suite.native is not None:
+        return _native_project_run(suite, previous)
     chromium = suite.run("chromium", suite.files)
     expected = {
         key
@@ -239,6 +254,19 @@ def _project_run(suite: _Suite, previous: ProjectRun | None) -> ProjectRun:
     return ProjectRun(merged(chromium, others).outcomes, chromium.axe)
 
 
+def _native_project_run(suite: _Suite, previous: ProjectRun | None) -> ProjectRun:
+    """A native tool's tests run once, in the native project, with the same confirmation of
+    failures that a Chromium run has."""
+    first = suite.run("native", suite.files, browsers=first_browsers(suite.native))
+    expected = {
+        key
+        for key in first.outcomes
+        if not is_acceptance(key[0], suite.project)
+        or (previous is not None and previous.tests.get(key) == "passed")
+    }
+    return ProjectRun(suite.confirm("native-again", first, expected).outcomes, [])
+
+
 def browser_runs(
     repo: Path,
     projects: tuple[str, ...],
@@ -254,8 +282,8 @@ def browser_runs(
     for name in projects:
         tool_dir = known[name].tool_dir
         suite = _Suite(
-            repo, name, suite_files(repo, name, tool_dir), ports, out / name,
-            tool_dir.removeprefix("tools/"), timeout, workers, commit,
+            repo, name, suite_files(repo, name, tool_dir, native=known[name].native), ports, out / name,
+            tool_dir.removeprefix("tools/"), timeout, workers, commit, native_run(repo, known[name]),
         )  # fmt: skip
         runs[name] = _project_run(suite, previous.projects.get(name) if previous else None)
     return runs

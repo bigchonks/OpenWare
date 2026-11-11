@@ -12,18 +12,19 @@ function run(command: string, args: string[], cwd: string, env = process.env): n
 	return result.status ?? 1;
 }
 
-function toolDirs(root: string): string[] {
+/** The tools with a package.json. Native tools have none, so knip has nothing to check there. */
+function packageToolDirs(root: string): string[] {
 	const tools = join(root, "tools");
 	if (!existsSync(tools)) return [];
 	return readdirSync(tools, { withFileTypes: true })
-		.filter((entry) => entry.isDirectory())
+		.filter((entry) => entry.isDirectory() && existsSync(join(tools, entry.name, "package.json")))
 		.map((entry) => `tools/${entry.name}`);
 }
 
 /** Runs knip over every tool for unused files and exports and unlisted packages. Returns the exit code. */
 export function runKnip(root: string, json: boolean): number {
 	const bin = join(dirname(fileURLToPath(import.meta.resolve("knip"))), "../bin/knip.js");
-	const workspaces = toolDirs(root).flatMap((dir) => ["--workspace", dir]);
+	const workspaces = packageToolDirs(root).flatMap((dir) => ["--workspace", dir]);
 	if (workspaces.length === 0) return 0;
 	const reporter = json ? ["--reporter", "json"] : [];
 	const args = [

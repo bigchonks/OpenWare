@@ -1,6 +1,6 @@
 # Browser Software Suite Subnet
 
-> A Bittensor subnet whose miners write a suite of browser tools. Miners pick open tasks from an owner-written spec, change one tool's code, check it with the same harness validators run, and submit it sealed. This file tells a coding agent working for a miner what it may change and how a change is judged.
+> A Bittensor subnet whose miners write a suite of tools: browser tools, and native desktop tools in Rust. Miners pick open tasks from an owner-written spec, change one tool's code, check it with the same harness validators run, and submit it sealed. This file tells a coding agent working for a miner what it may change and how a change is judged.
 
 ## What you may change
 
@@ -20,6 +20,7 @@
 - `structure.yaml` holds every file role, naming rule, import rule and size limit. `docs/structure.md` explains them with examples. `pnpm structure check` runs the gate.
 - In a feature: `index.ts` re-exports only; `state.ts` holds state; `ui/` holds Solid components, one per file; `logic/` holds pure functions, one per file.
 - Heavy processing goes in a Rust crate under `tools/<project>/crates/`, compiled to WebAssembly, with `unsafe` forbidden.
+- A native project (`kind: native` in `product/projects.yaml`) is one Rust crate built with egui in `tools/<project>/`. Its controls need the roles and names the spec gives, through AccessKit, because its tests find them through the accessibility interface. See Native tools in `docs/structure.md` and `docs/styling.md`.
 - Strict TypeScript, Biome formatting, no suppression comments, no `eval`-like constructs, no minified or encoded sources.
 - Tools reach the platform only through `@suite/tool-sdk` (`packages/tool-sdk/README.md`) and the network only on their own origin.
 - Styles use only the SDK theme tokens, `var(--suite-<name>)`: no colour literals, fonts or font sizes of their own, no unknown tokens, no `!important`, and `tool.yaml` declares `ui.theme`. `docs/styling.md` explains the rules and the recommended layout patterns.

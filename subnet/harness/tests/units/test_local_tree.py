@@ -25,3 +25,20 @@ def test_candidate_trees_take_touched_paths_and_link_the_base_dependencies(tmp_p
     assert modules.is_dir() and not modules.is_symlink()
     assert (modules / ".pnpm").resolve() == (base / "node_modules/.pnpm").resolve()
     assert sorted(p.name for p in modules.iterdir()) == [".modules.yaml", ".pnpm"]
+    assert not (tree / "target").exists()
+
+
+def test_candidate_trees_link_the_base_native_vendor(tmp_path: Path) -> None:
+    base, candidate = tmp_path / "base", tmp_path / "candidate"
+    for root in (base, candidate):
+        (root / "tools/t/src").mkdir(parents=True)
+        (root / "tools/t/src/main.rs").write_text("fn main() {}")
+    (base / "node_modules").mkdir()
+    (base / "target/native-vendor/egui").mkdir(parents=True)
+    (base / "target/native/release").mkdir(parents=True)
+
+    tree = candidate_tree(base, candidate, ["tools/t/src/main.rs"], tmp_path / "tree")
+
+    vendor = tree / "target/native-vendor"
+    assert vendor.is_symlink() and vendor.resolve() == (base / "target/native-vendor").resolve()
+    assert sorted(p.name for p in (tree / "target").iterdir()) == ["native-vendor"]

@@ -38,6 +38,17 @@ roles:
   crate-api: { path: "tools/*/crates/*/src/lib.rs", exports: reexport-only }
   crate-module: { path: "tools/*/crates/*/src/*.rs", max_lines: 300 }
   crate-bench: { path: "tools/*/crates/*/benches/*.rs", max_lines: 300 }
+  # Native tools: one Rust binary crate built with egui, its own Cargo workspace. The manifest, the
+  # lockfile and the Cargo config are owner files, as package.json is for a browser tool.
+  native-manifest: { path: "tools/*/Cargo.toml", kind: native }
+  native-lockfile: { path: "tools/*/Cargo.lock", kind: native }
+  native-cargo-config: { path: "tools/*/.cargo/config.toml", kind: native }
+  native-entry: { path: "tools/*/src/main.rs", kind: native, max_lines: 60 }
+  native-app: { path: "tools/*/src/app/*.rs", kind: native, max_lines: 250 }
+  native-model: { path: "tools/*/src/model/*.rs", kind: native, max_lines: 200 }
+  native-features: { path: "tools/*/src/features/mod.rs", kind: native, max_lines: 60 }
+  native-feature: { path: "tools/*/src/features/*/*.rs", kind: native, max_lines: 250 }
+  native-shared: { path: "tools/*/src/shared/*.rs", kind: native, max_lines: 200 }
 
 imports:
   entry: [app, feature-api, model, entry-style, "@suite/tool-sdk", solid-js]

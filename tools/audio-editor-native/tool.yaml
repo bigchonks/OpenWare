@@ -1,0 +1,3 @@
+id: audio-editor-native
+name: Audio editor (desktop)
+capabilities: [ui.theme]

@@ -293,6 +293,7 @@ class Attempt:
             deadline=self.info.at(self.agent_deadline()), check=self.m.check_hint,
             scoring=p.scoring, devsim=p.devsim, files=self.m.files_hint,
             check_minutes=math.ceil(self.m.checker.check_seconds / 60),
+            native=p.project.native,
         )  # fmt: skip
 
     def minutes_left(self) -> int:

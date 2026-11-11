@@ -37,6 +37,10 @@ def _context_files(root: Path) -> dict[str, Path]:
         for name in ("pnpm-lock.yaml", "pnpm-workspace.yaml", "rust-toolchain.toml")
     }
     files |= {f"python/{name}": root / "subnet" / name for name in _PYTHON_FILES}
+    # Native tools' manifests and lockfiles, whose crates the image vendors for offline builds.
+    for manifest in sorted(root.glob("tools/*/Cargo.toml")):
+        for path in (manifest, manifest.with_name("Cargo.lock")):
+            files[f"native/{path.relative_to(root).as_posix()}"] = path
     files["Dockerfile"] = DOCKERFILE
     return files
 

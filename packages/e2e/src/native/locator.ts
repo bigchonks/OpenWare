@@ -1,0 +1,248 @@
+import type { Atspi, Box, NodeRef, State } from "./atspi.ts";
+import { input, type Modifier, type MouseButton } from "./input.ts";
+
+/** The roles a spec's controls use. */
+export type Role =
+	| "region" | "button" | "link" | "checkbox" | "radio" | "textbox" | "spinbutton" | "slider"
+	| "combobox" | "list" | "listitem" | "listbox" | "option" | "menu" | "menuitem" | "menuitemcheckbox"
+	| "menuitemradio" | "toolbar" | "tablist" | "tab" | "tabpanel" | "group" | "status" | "alert" | "dialog"
+	| "application" | "filechooser" | "cell"; // biome-ignore format: one list
+
+/** The AT-SPI role names that each spec role reaches the accessibility bus as, through AccessKit or GTK. */
+export const ATSPI_ROLES: Record<Role, string[]> = {
+	region: ["landmark", "section"],
+	button: ["push button", "toggle button", "button"],
+	link: ["link"],
+	checkbox: ["check box"],
+	radio: ["radio button"],
+	textbox: ["entry", "text", "password text"],
+	spinbutton: ["spin button"],
+	slider: ["slider"],
+	combobox: ["combo box"],
+	list: ["list"],
+	listitem: ["list item"],
+	listbox: ["list box"],
+	option: ["list item"],
+	menu: ["menu"],
+	menuitem: ["menu item"],
+	menuitemcheckbox: ["check menu item"],
+	menuitemradio: ["radio menu item"],
+	toolbar: ["tool bar"],
+	tablist: ["page tab list"],
+	tab: ["page tab"],
+	tabpanel: ["scroll pane", "panel"],
+	group: ["panel", "grouping"],
+	status: ["status bar"],
+	alert: ["notification", "alert"],
+	dialog: ["dialog", "file chooser", "alert"],
+	application: ["application"],
+	// The system's file dialogs and the cells of their file lists, which no spec control names.
+	filechooser: ["file chooser"],
+	cell: ["table cell"],
+};
+
+export interface Query {
+	/** One role, or several of which any matches, such as a menu item of any kind. */
+	role?: Role | Role[];
+	name?: string | RegExp;
+	/** Matches the whole name, case and all; otherwise a case-insensitive part of it. Default true. */
+	exact?: boolean;
+}
+
+const WAIT = { timeout: 10_000, interval: 100 };
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** Finds accessible objects in a native app the way Playwright's locators find elements. */
+export class NativeLocator {
+	private readonly atspi: Atspi;
+	private readonly scopes: () => Promise<NodeRef[]>;
+	private readonly query: Query;
+	private readonly index: number | undefined;
+
+	constructor(atspi: Atspi, scopes: () => Promise<NodeRef[]>, query: Query = {}, index?: number) {
+		this.atspi = atspi;
+		this.scopes = scopes;
+		this.query = query;
+		this.index = index;
+	}
+
+	getByRole(role: Role | Role[], options: Omit<Query, "role"> = {}): NativeLocator {
+		return new NativeLocator(this.atspi, () => this.all(), { role, exact: true, ...options });
+	}
+
+	nth(index: number): NativeLocator {
+		return new NativeLocator(this.atspi, this.scopes, this.query, index);
+	}
+
+	first(): NativeLocator {
+		return this.nth(0);
+	}
+
+	last(): NativeLocator {
+		return this.nth(-1);
+	}
+
+	private async matches(ref: NodeRef): Promise<boolean> {
+		const { role, name, exact = true } = this.query;
+		if (role !== undefined) {
+			const actual = await this.atspi.role(ref);
+			const roles = Array.isArray(role) ? role : [role];
+			if (!roles.some((each) => ATSPI_ROLES[each].includes(actual))) return false;
+		}
+		if (name === undefined) return true;
+		const actual = await this.atspi.name(ref);
+		if (name instanceof RegExp) return name.test(actual);
+		return exact ? actual === name : actual.toLowerCase().includes(name.toLowerCase());
+	}
+
+	/** Every match under the scopes, in tree order; with no query, the scopes themselves. */
+	async all(): Promise<NodeRef[]> {
+		const scopes = await this.scopes();
+		if (this.query.role === undefined && this.query.name === undefined) return this.pick(scopes);
+		const found: NodeRef[] = [];
+		const visit = async (ref: NodeRef) => {
+			for (const child of await this.atspi.children(ref).catch(() => [])) {
+				if (await this.matches(child).catch(() => false)) found.push(child);
+				await visit(child);
+			}
+		};
+		for (const scope of scopes) await visit(scope);
+		return this.pick(found);
+	}
+
+	private pick(found: NodeRef[]): NodeRef[] {
+		if (this.index === undefined) return found;
+		const one = found.at(this.index);
+		return one === undefined ? [] : [one];
+	}
+
+	async count(): Promise<number> {
+		return (await this.all()).length;
+	}
+
+	/** The names of every match, in tree order. */
+	async names(): Promise<string[]> {
+		return Promise.all((await this.all()).map((ref) => this.atspi.name(ref)));
+	}
+
+	/** The one match, waiting for it; more than one is an error unless nth picked one. */
+	async resolve(timeout = WAIT.timeout): Promise<NodeRef> {
+		const deadline = Date.now() + timeout;
+		for (;;) {
+			const found = await this.all();
+			if (found.length === 1) return found[0] as NodeRef;
+			if (found.length > 1)
+				throw new Error(`${this.describe()} matches ${found.length} objects; use nth()`);
+			if (Date.now() > deadline)
+				throw new Error(`${this.describe()} was not found within ${timeout} ms`);
+			await sleep(WAIT.interval);
+		}
+	}
+
+	describe(): string {
+		const { role, name } = this.query;
+		return `${role ?? "object"}${name === undefined ? "" : ` named ${String(name)}`}${this.index === undefined ? "" : ` [${this.index}]`}`;
+	}
+
+	async name(): Promise<string> {
+		return this.atspi.name(await this.resolve());
+	}
+
+	async states(): Promise<Set<State>> {
+		return this.atspi.states(await this.resolve());
+	}
+
+	async boundingBox(): Promise<Box> {
+		return this.atspi.extents(await this.resolve());
+	}
+
+	/** The text an object shows: a text field's contents, or a status or readout's description. */
+	async text(): Promise<string> {
+		const ref = await this.resolve();
+		if ((await this.atspi.interfaces(ref)).includes("org.a11y.atspi.Text")) {
+			return this.atspi.text(ref);
+		}
+		return this.atspi.description(ref);
+	}
+
+	/** The current value of a slider, spin button or progress bar. */
+	async value(): Promise<number> {
+		return this.atspi.value(await this.resolve());
+	}
+
+	async isChecked(): Promise<boolean> {
+		return (await this.states()).has("checked");
+	}
+
+	async isPressed(): Promise<boolean> {
+		const states = await this.states();
+		return states.has("pressed") || states.has("checked");
+	}
+
+	async isEnabled(): Promise<boolean> {
+		const states = await this.states();
+		return states.has("enabled") || states.has("sensitive");
+	}
+
+	async isVisible(): Promise<boolean> {
+		return (await this.count()) > 0 && (await this.states()).has("showing");
+	}
+
+	async click(
+		options: {
+			button?: MouseButton;
+			clickCount?: number;
+			modifiers?: Modifier[];
+			position?: { x: number; y: number };
+		} = {},
+	): Promise<void> {
+		const box = await this.boundingBox();
+		const point = options.position ?? { x: box.width / 2, y: box.height / 2 };
+		await input.click({ x: box.x + point.x, y: box.y + point.y }, options);
+	}
+
+	async dblclick(options: { modifiers?: Modifier[] } = {}): Promise<void> {
+		await this.click({ ...options, clickCount: 2 });
+	}
+
+	/** Gives the object the keyboard focus. */
+	async focus(): Promise<void> {
+		const ref = await this.resolve();
+		const [grabbed] = await this.atspi.call(ref, "org.a11y.atspi.Component", "GrabFocus");
+		if (grabbed !== true) await this.click();
+	}
+
+	async press(key: string): Promise<void> {
+		await this.focus();
+		await input.press(key);
+	}
+
+	/** Replaces the text of a text field or spin button as a person does: a click, select all,
+	 * typing, then `commit`, Enter by default. */
+	async fill(value: string, commit = "Enter"): Promise<void> {
+		await this.click();
+		await input.press("ControlOrMeta+A");
+		await input.type(value);
+		if (commit !== "") await input.press(commit);
+	}
+
+	async setChecked(checked: boolean): Promise<void> {
+		if ((await this.isChecked()) !== checked) await this.click();
+	}
+
+	async waitFor(
+		state: "attached" | "detached" | "visible" | "hidden" = "visible",
+		timeout = WAIT.timeout,
+	): Promise<void> {
+		const deadline = Date.now() + timeout;
+		for (;;) {
+			const present = (await this.count()) > 0;
+			const visible = present && (await this.states().catch(() => new Set<State>())).has("showing");
+			const done = { attached: present, detached: !present, visible, hidden: !visible }[state];
+			if (done) return;
+			if (Date.now() > deadline)
+				throw new Error(`${this.describe()} did not become ${state} within ${timeout} ms`);
+			await sleep(WAIT.interval);
+		}
+	}
+}

@@ -12,6 +12,7 @@ It runs on Windows, macOS and Linux. It calls git, pnpm and node directly and ne
 - A miner token from the owner, made with `suite-devsim miner add <name>`.
 - An agent: an API key for Anthropic or for an OpenAI-compatible endpoint, or a command-line agent such as Claude Code, installed and signed in.
 - About 10 GB of free disk for dependencies and cached builds.
+- For a native project, such as `audio-editor-native`: Linux, or WSL 2 on Windows, with Rust and the packages listed under Native projects in [docs/devsim.md](../devsim.md). Native tools are checked in a Linux desktop session, so the miner refuses them on Windows itself.
 
 To keep the agent, the builds and Playwright's browsers off your PC, run the miner in Docker instead: then you need only git, Docker and the token. See [Run it in Docker](#run-it-in-docker).
 
@@ -135,7 +136,7 @@ For an OpenAI-compatible endpoint: `init --agent openai --model <model> --base-u
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `projects` | `[pdf-toolkit]` | The projects to work on, one after another in a round |
+| `projects` | `[pdf-toolkit]` | The projects to work on, one after another in a round, such as `[pdf-toolkit, audio-editor]` |
 | `serve_ports` | `[4173, 4174]` | Two free local ports the check serves the platform on |
 | `jobs` | `3` | Check steps that run at the same time |
 | `push_margin_seconds` | `120` | Time kept free before the round closes, for the last push |

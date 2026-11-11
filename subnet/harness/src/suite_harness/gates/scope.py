@@ -15,9 +15,11 @@ DEPENDENCY_FILES = (
     "**/Cargo.toml",
     "pnpm-lock.yaml",
     "Cargo.lock",
+    "**/Cargo.lock",
     "pnpm-workspace.yaml",
     "vendor/**",
     ".cargo/**",
+    "**/.cargo/**",
 )
 
 PROTECTED_FILES = (

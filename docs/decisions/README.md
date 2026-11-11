@@ -52,3 +52,4 @@ Each record states the context, the decision and its consequences. The table in 
 | [D46](0046-rust-benchmarks-count-fuel.md) | Rust benchmarks count fuel |
 | [D47](0047-priority-groups-and-dependencies.md) | Features in priority groups, with dependencies |
 | [D48](0048-suite-stylesheet.md) | A suite stylesheet that tools inherit and override |
+| [D49](0049-native-tools.md) | Native tools in Rust and egui, tested through the accessibility tree |

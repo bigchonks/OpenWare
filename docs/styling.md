@@ -369,6 +369,30 @@ Other panels in the same tool have their own status elements, so a test finds th
 
 - **Classes, not inline styles.** Keep styles in `main.css` and in the stylesheet next to each component. A `style` attribute is only for values computed at runtime, such as a width in pixels.
 
+## Native tools
+
+A native tool draws its own window with egui, so it takes no stylesheet: it reads the suite's tokens from `packages/tool-sdk/styles/theme.json` at build time, for example with `include_str!("../../../packages/tool-sdk/styles/theme.json")`, and uses the same token for the same purpose as a browser tool, in the theme the person chose. The frame is the same: a menu bar, toolbars, the workspace and, when needed, a side panel.
+
+The acceptance tests find a native tool's controls through the operating system's accessibility interface, by role and name, so every control a spec names needs both. egui gives its standard widgets a role and takes the name from their label; for anything else, set the AccessKit node yourself:
+
+```rust
+let response = ui.button("Import");
+ui.ctx().accesskit_node_builder(response.id, |node| node.set_role(Role::MenuItem));
+```
+
+| Spec role | AccessKit role | Notes |
+|---|---|---|
+| button | `Button` | A toggle button sets `toggled`, which tests read as pressed |
+| menuitem, menuitemcheckbox, menuitemradio | `MenuItem`, `MenuItemCheckBox`, `MenuItemRadio` | Menus are `Menu` |
+| textbox, spinbutton, slider | `TextInput`, `SpinButton`, `Slider` | egui's text edit, drag value and slider give these |
+| combobox, listbox, option | `ComboBox`, `ListBox`, `ListBoxOption` | |
+| checkbox, radio | `CheckBox`, `RadioButton` | |
+| group, region | `Group`, `Region` | Clips, labels and tracks are groups named as the spec shows |
+| status, alert, dialog | `Status`, `Alert`, `Dialog` | |
+| toolbar, tablist, tab, tabpanel | `Toolbar`, `TabList`, `Tab`, `TabPanel` | |
+
+A status, readout, message dialog or alert keeps its spec name and carries the text it shows as its description (`node.set_description(...)`), such as Status with the description Stopped. File dialogs come from the system, through `rfd`, and audio devices through `cpal`, by the names the system gives them.
+
 ## Where to start
 
 `tools/example` is the reference implementation and passes every rule. Its `main.css` holds the page, toolbar, panel, button, notice and focus patterns, and each panel's stylesheet holds the rest, such as the inspect panel's table, progress bar and empty state. `pnpm structure new tool` writes a `src/main.tsx` with the `h1` directly in `<main>`, a `src/main.css` starter with the page, toolbar, panel, input, button, notice, focus and motion patterns above (the same as the PDF toolkit's), and an `index.html` that declares `<meta name="color-scheme" content="dark light">` so the page matches the shell before the theme arrives. `src/main.css` and each component stylesheet are limited to 200 lines, so put a feature's styles in the stylesheet next to its component.

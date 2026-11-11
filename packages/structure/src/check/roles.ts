@@ -2,7 +2,15 @@ import { loadRegistry, ManifestError } from "../manifests.ts";
 import { dirOf, isKebab, isSnake, toKebab, toSnake } from "../names.ts";
 import { type Context, code, type Finding, finding, type ToolFile } from "./types.ts";
 
-const FIXED_NAME_ROLES = new Set(["manifest", "package", "tsconfig", "html", "crate-manifest"]);
+const FIXED_NAME_ROLES = new Set([
+	"manifest",
+	"package",
+	"tsconfig",
+	"html",
+	"crate-manifest",
+	"native-manifest",
+	"native-lockfile",
+]);
 const NAMED_DIRS = /^(tools\/[^/]+)(?:\/(src\/features|crates|tests\/e2e)\/([^/]+))?/;
 
 function placementHint(file: ToolFile): string {

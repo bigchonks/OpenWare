@@ -71,6 +71,41 @@ def step_failure(step: Step, result: StepResult) -> HarnessError:
     return HarnessError(code, f"{step.name} failed:\n{result.output[-8000:]}", step.name)
 
 
+def _cargo(tool: str, subcommand: str) -> Command:
+    """A Cargo subcommand for a native tool, run from the repository root. Cargo reads its
+    configuration from the working directory, so the tool's own .cargo/config.toml, with its crate
+    folder, is passed explicitly, after the subcommand so that clippy hands it on too."""
+    return (
+        "cargo",
+        subcommand,
+        "--config",
+        f"tools/{tool}/.cargo/config.toml",
+        "--offline",
+        "--manifest-path",
+        f"tools/{tool}/Cargo.toml",
+    )
+
+
+def native_steps(tool: str, paths: StepPaths) -> list[Step]:
+    """A native tool's steps: its crates linked or fetched into target/native-vendor, then the
+    structure check, metrics, Rust lints, unit tests and the release build, all offline."""
+    clippy = (*_cargo(tool, "clippy"), "--all-targets", "--", "-D", "warnings")
+    rustfmt = ("cargo", "fmt", "--check", "--manifest-path", f"tools/{tool}/Cargo.toml")
+    return [
+        Step("vendor", (("bash", "scripts/native-vendor.sh"),), ErrorCode.MINER_BUILD, "build"),
+        Step("structure", ((*SUITE, "check", "--changed", paths.changed, f"tools/{tool}"),), ErrorCode.MINER_STRUCTURE, "checks"),
+        Step("metrics", ((*SUITE, "metrics", "--json", tool),), ErrorCode.MINER_STRUCTURE, "checks", paths.metrics),
+        Step("rust-lint", (clippy, rustfmt), ErrorCode.MINER_RUST_LINT, "checks"),
+        Step("unit-tests", (_cargo(tool, "test"),), ErrorCode.MINER_UNIT_TESTS, "unit_tests"),
+        Step("build", native_build(tool)[1:], ErrorCode.MINER_BUILD, "build"),
+    ]  # fmt: skip
+
+
+def native_build(tool: str) -> tuple[Command, ...]:
+    """What builds a native tool for serving its tests: its crates, then the release binary."""
+    return (("bash", "scripts/native-vendor.sh"), (*_cargo(tool, "build"), "--release"))
+
+
 def candidate_steps(
     tool: str,
     crates: list[str],
