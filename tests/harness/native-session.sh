@@ -39,11 +39,11 @@ wait_for() {
 	return 1
 }
 
-display=99
-while [ -e "/tmp/.X11-unix/X$display" ] || [ -e "/tmp/.X$display-lock" ]; do display=$((display + 1)); done
-Xvfb ":$display" -screen 0 1600x1000x24 -nolisten tcp >"$session/xvfb.log" 2>&1 &
+# Xvfb picks a free display and writes its number, so sessions started together never share one.
+Xvfb -displayfd 3 -screen 0 1600x1000x24 -nolisten tcp 3>"$session/display" >"$session/xvfb.log" 2>&1 &
 pids+=($!)
-export DISPLAY=":$display"
+wait_for test -s "$session/display"
+export DISPLAY=":$(tr -d '[:space:]' <"$session/display")"
 wait_for xdpyinfo
 # A window manager, so windows and dialogs take the keyboard focus when clicked, as on a desktop.
 openbox >"$session/openbox.log" 2>&1 &

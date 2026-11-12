@@ -8,7 +8,7 @@ from typing import Any
 from suite_harness.local.summary import summary
 from suite_shared.devsim import DevsimSettings
 from suite_shared.scoring import Scoring
-from suite_shared.spec import Feature, Spec
+from suite_shared.spec import Bug, Feature, Spec
 
 DOCS = (
     ("llms.txt", "what a miner may change and how a change is judged"),
@@ -219,13 +219,70 @@ on the next one, so never stop early to save time. A smaller complete change is 
 larger broken one."""
 
 
-def task_prompt(f: PromptFacts, now: datetime) -> str:
+def _picked_feature(f: PromptFacts, feature: Feature) -> str:
+    still = ", ".join(c.id for c in feature.criteria if c.id not in f.met)
+    waiting = f.spec.waiting_on(feature, f.met)
+    depends = (
+        f" It depends on {', '.join(waiting)}, which are not complete yet, and counts only once\n"
+        "they are, so complete them in the same change."
+        if waiting
+        else ""
+    )
+    return f"""## Your task
+
+Complete {feature.id} ({feature.summary}): make every one of its criteria pass. Still open:
+{still}.{depends} Read its acceptance tests in `{f.acceptance_dir}/{feature.directory}.spec.ts`, so
+your controls and behaviour match them, and add a new {_kind(f)} test file for it in
+`{f.tool_dir}/tests/e2e/{feature.directory}/`. Work on this task only. Run the full check, fix
+everything it reports, and finish once it passes. A smaller complete change is worth more than a
+larger broken one."""
+
+
+def _picked_bug(f: PromptFacts, bug: Bug) -> str:
+    feature = next((x for x in f.spec.features if x.id == bug.feature), None)
+    folder = feature.directory if feature else "<feature directory>"
+    return f"""## Your task
+
+Fix {bug.id} ({bug.summary}) in {bug.feature}: given {bug.given}, when {bug.when}, then
+{bug.then}. Its acceptance test is in `{f.acceptance_dir}/bugs.spec.ts`. Add a new {_kind(f)} test
+file for it in `{f.tool_dir}/tests/e2e/{folder}/` that fails without your change. Work on this task
+only. Run the full check, fix everything it reports, and finish once it passes."""
+
+
+def picked_task(f: PromptFacts, task: str) -> str:
+    """The task section for a feature or bug picked on the miner's page."""
+    feature = next((x for x in f.spec.features if x.id == task), None)
+    if feature is not None:
+        return _picked_feature(f, feature)
+    return _picked_bug(f, next(b for b in f.spec.bugs if b.id == task))
+
+
+def _already_pushed(report: dict[str, Any]) -> str:
+    score = report.get("score") or {}
+    done = [item["id"] for item in [*score.get("features", []), *score.get("bugs", [])]]
+    return f"""## Already pushed
+
+Work pushed earlier this round is committed, worth {score.get("value", 0):.2f}: it completes
+{", ".join(done) or "no feature yet"}. Keep it as it is. The check scores everything since the base,
+so new work adds to the value."""
+
+
+def task_prompt(
+    f: PromptFacts, now: datetime, task: str | None = None, pushed: dict[str, Any] | None = None
+) -> str:
+    """The whole prompt. `task` is a feature or bug picked on the miner's page, which the agent
+    works on alone; without one the agent chooses. `pushed` is the report of the work already
+    pushed in the round."""
     minutes = max(0, int((f.deadline - now).total_seconds() // 60))
     facts = (
         f"## This round\n\nRound {f.round}, base commit {f.base_commit}. Stop work by "
         f"{f.deadline.strftime('%Y-%m-%d %H:%M')} UTC, {minutes} minutes from now."
     )
-    return "\n\n".join([_rules(f), _docs(f.native), _spec(f), _commands(f), _task(f), facts]) + "\n"
+    parts = [_rules(f), _docs(f.native), _spec(f), _commands(f)]
+    parts.append(picked_task(f, task) if task else _task(f))
+    if pushed is not None:
+        parts.append(_already_pushed(pushed))
+    return "\n\n".join([*parts, facts]) + "\n"
 
 
 def next_prompt(report: dict[str, Any], minutes_left: int) -> str:

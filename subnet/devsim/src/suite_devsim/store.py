@@ -17,7 +17,7 @@ CREATE TABLE IF NOT EXISTS sessions (
 );
 CREATE TABLE IF NOT EXISTS rounds (
     number INTEGER PRIMARY KEY, base_commit TEXT NOT NULL, opens_at TEXT NOT NULL,
-    closes_at TEXT NOT NULL, status TEXT NOT NULL, finished_at TEXT
+    closes_at TEXT NOT NULL, status TEXT NOT NULL, finished_at TEXT, project TEXT
 );
 CREATE TABLE IF NOT EXISTS pushes (
     miner TEXT NOT NULL, project TEXT NOT NULL, commit_sha TEXT NOT NULL, at TEXT NOT NULL,
@@ -64,6 +64,12 @@ class Store:
         self._db.execute("PRAGMA journal_mode=WAL")
         self._db.execute("PRAGMA busy_timeout=5000")
         self._db.executescript(SCHEMA)
+        columns = {row["name"] for row in self._db.execute("PRAGMA table_info(rounds)")}
+        if "project" not in columns:
+            # Rounds were shared by every project before each project had its own; those keep
+            # project NULL.
+            self._db.execute("ALTER TABLE rounds ADD COLUMN project TEXT")
+        self._db.execute("CREATE INDEX IF NOT EXISTS rounds_project ON rounds (project, number)")
 
     @contextmanager
     def transaction(self) -> Iterator[sqlite3.Connection]:
@@ -147,20 +153,44 @@ class Store:
 
     # Rounds
 
-    def current_round(self) -> dict[str, Any] | None:
-        return self._one("SELECT * FROM rounds ORDER BY number DESC LIMIT 1")
+    def current_round(self, project: str) -> dict[str, Any] | None:
+        """The project's latest round."""
+        return self._one(
+            "SELECT * FROM rounds WHERE project = ? ORDER BY number DESC LIMIT 1", project
+        )
+
+    def last_base(self, project: str) -> str | None:
+        """The base of the project's latest round, or of the latest round every project shared."""
+        row = self._one(
+            "SELECT base_commit FROM rounds WHERE project = ? OR project IS NULL ORDER BY number DESC LIMIT 1",
+            project,
+        )  # fmt: skip
+        return str(row["base_commit"]) if row else None
+
+    def unfinished_rounds(self) -> list[dict[str, Any]]:
+        """Every round still open or being evaluated, oldest first."""
+        return self._all("SELECT * FROM rounds WHERE status != 'done' ORDER BY number")
 
     def round(self, number: int) -> dict[str, Any] | None:
         return self._one("SELECT * FROM rounds WHERE number = ?", number)
 
-    def rounds(self, limit: int = 50) -> list[dict[str, Any]]:
-        return self._all("SELECT * FROM rounds ORDER BY number DESC LIMIT ?", limit)
+    def rounds(self, limit: int = 50, project: str | None = None) -> list[dict[str, Any]]:
+        if project is None:
+            return self._all("SELECT * FROM rounds ORDER BY number DESC LIMIT ?", limit)
+        return self._all(
+            "SELECT * FROM rounds WHERE project = ? ORDER BY number DESC LIMIT ?", project, limit
+        )
 
-    def open_round(self, number: int, base_commit: str, opens_at: str, closes_at: str) -> None:
-        self._run(
-            "INSERT INTO rounds (number, base_commit, opens_at, closes_at, status) VALUES (?, ?, ?, ?, 'open')",
-            number, base_commit, opens_at, closes_at,
-        )  # fmt: skip
+    def open_round(self, project: str, base_commit: str, opens_at: str, closes_at: str) -> int:
+        """A new round for the project; round numbers count up across every project."""
+        with self.transaction() as db:
+            row = db.execute("SELECT COALESCE(MAX(number), 0) + 1 FROM rounds").fetchone()
+            number = int(row[0])
+            db.execute(
+                "INSERT INTO rounds (number, project, base_commit, opens_at, closes_at, status) VALUES (?, ?, ?, ?, ?, 'open')",
+                (number, project, base_commit, opens_at, closes_at),
+            )  # fmt: skip
+        return number
 
     def set_round(self, number: int, status: str, closes_at: str | None = None) -> None:
         finished = now() if status == "done" else None

@@ -68,9 +68,12 @@ def test_miners_clone_and_push_to_their_own_ref_only(
     git(clone, token, "add", "-A")
     git(clone, token, "commit", "-qm", "change")
     refused = git(clone, token, "push", "origin", "HEAD:refs/heads/miners/pc/pdf-toolkit")
-    assert refused.returncode != 0 and "No round is open" in refused.stderr
+    assert refused.returncode != 0 and "pdf-toolkit has no open round" in refused.stderr
     store.open_round(
-        1, head(settings.repo, "staging"), "2026-01-01T00:00:00+00:00", "2999-01-01T00:00:00+00:00"
+        "pdf-toolkit",
+        head(settings.repo, "staging"),
+        "2026-01-01T00:00:00+00:00",
+        "2999-01-01T00:00:00+00:00",
     )
     pushed = git(clone, token, "push", "origin", "HEAD:refs/heads/miners/pc/pdf-toolkit")
     assert pushed.returncode == 0, pushed.stderr

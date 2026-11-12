@@ -153,12 +153,16 @@ def promote(settings: Settings, server: str | None, wait: bool) -> int:
     return 0
 
 
-def round_command(settings: Settings, server: str | None, command: str) -> int:
-    if command == "close":
-        print(json.dumps(_call(settings, server, "POST", "/api/owner/rounds/close")))
+def round_command(settings: Settings, args: argparse.Namespace) -> int:
+    """`status` shows each project's latest round; `close` closes every open round, or one
+    project's."""
+    if args.round_command == "close":
+        path = "/api/owner/rounds/close" + (f"?project={args.project}" if args.project else "")
+        print(json.dumps(_call(settings, args.server, "POST", path)))
         return 0
-    current = Store(settings.db).current_round()
-    print(json.dumps(current, indent=1) if current else "No round yet")
+    store = Store(settings.db)
+    projects = load_devsim(settings.source).projects
+    print(json.dumps({project: store.current_round(project) for project in projects}, indent=1))
     return 0
 
 
@@ -229,10 +233,12 @@ def parser() -> argparse.ArgumentParser:
         "--rotate", action="store_true"
     )
     rounds = commands.add_parser("round").add_subparsers(dest="round_command", required=True)
-    rounds.add_parser("status")
-    rounds.add_parser("close")
+    rounds.add_parser("status", help="each project's latest round")
+    rounds.add_parser("close", help="close the open rounds now").add_argument(
+        "--project", help="close only this project's round"
+    )
     update = commands.add_parser(
-        "update", help="put owner file changes onto staging at the next round boundary"
+        "update", help="put owner file changes onto staging once the worker is free"
     )
     update.add_argument(
         "--retire",
@@ -287,7 +293,7 @@ COMMANDS: dict[str, Callable[[Settings, argparse.Namespace], int]] = {
     "serve": lambda settings, _: serve(settings),
     "miner": miner,
     "owner-token": lambda settings, args: owner_token(settings, args.rotate),
-    "round": lambda settings, args: round_command(settings, args.server, args.round_command),
+    "round": round_command,
     "update": _update,
     "promote": lambda settings, args: promote(settings, args.server, not args.no_wait),
     "publish": lambda settings, args: _queue(settings, args, "/api/owner/republish"),

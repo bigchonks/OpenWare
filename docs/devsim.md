@@ -6,27 +6,36 @@ The code is in `subnet/devsim` (the server, validator and owner commands) and `s
 
 ## Rounds
 
-Rounds run one after another:
+Each project has its own rounds, on its own clock, so a project never waits for another project's evaluation or tests. A project's rounds run one after another:
 
-1. **Open.** The base is the head of `staging`. Before a round opens, the server prepares the base (see below), so miners see which criteria are met and which are open from the start.
-2. **Close.** At the closing time, or when the owner closes the round, every miner's ref is moved to `refs/devsim/rounds/<n>/` in one transaction. Each ref whose commit is not the base itself is one submission. Pushes after this are refused.
+1. **Open.** The base is the head of `staging`. A project's round opens once its results on that base are ready (see below), so miners see which criteria are met and which are open from the start.
+2. **Close.** At the closing time, or when the owner closes it, the project's miner refs are moved to `refs/devsim/rounds/<n>/` in one transaction. Each ref whose commit is not the base itself is one submission. Pushes for the project are refused until its next round opens.
 3. **Evaluate.** Submissions are checked one at a time. Submissions with the same tree are checked once and share the report.
-4. **Merge.** The best submission per project merges into `staging`, the new base is built, and staging is published. Then the next round opens.
+4. **Merge.** The best submission merges into `staging`, and staging is published. The project's next round opens once its results on the new staging head are ready.
 
-A round with no submissions ends at once, and the next opens on the same base. The round length is `round.length_minutes` in `product/devsim.yaml`, or `--round-minutes`.
+A round with no submissions ends at once, and the project's next round opens on the staging head. Round numbers count up across every project. The round length is `round.length_minutes` in `product/devsim.yaml`, or `--round-minutes`, the same for every project.
+
+Opening and closing rounds runs on its own thread. Evaluations and base preparations run one at a time on the worker thread, so builds and browser runs never compete for the server's CPUs or ports. One project's evaluation can wait behind another project's preparation, but no round opens or closes late because of it.
+
+A winner was checked on the staging head of its evaluation. If staging moved since, it is checked again on the new head, unless staging moved only in other projects' files. Then its commit is moved onto the new head as it is.
+
+Rounds from before each project had its own were shared by every project. Their `project` is empty. When the server first starts with per-project rounds, an open shared round closes at once, and the projects' own rounds open after it is evaluated.
 
 ### Preparing a base
 
-The server prepares each base once:
+The server prepares each project's results on a base once, and keeps them in `cache/bases/<commit>/projects/<project>.json`:
 
-1. It installs dependencies and builds the shell and the sim's tools. Other tools are not served, so they are not built, and a miner needs no Rust toolchain unless a sim project has crates.
-2. It runs the check's static steps (lint, structure, imports, unused code, security, types and unit tests) for each project. If one fails, every submission would fail it with a miner's error code, so the base counts as broken (`VALIDATOR_BASE_BROKEN`) instead.
-3. It runs each project's browser suite in Chromium. Then it runs the tool's browser tests, the accessibility spec and the acceptance tests that pass in Chromium in Firefox and WebKit too. A criterion passes only if its test passes in every browser it ran in, so a criterion that works in Chromium but not in WebKit stays open, and the change that fixes it is paid.
-4. A test that is expected to pass and fails is run once more, and counts as failed only if it fails again: a tool test, the accessibility spec, an acceptance test met on the previous base, or any test in Firefox and WebKit.
+1. **Reuse.** If an earlier staging commit back to the project's last base has its results, and nothing since changed the project's tool, acceptance tests or spec, or anything shared, those results stand. Other projects' files, `subnet/` and `docs/` are not read by any check, so changing them leaves the results as they were. This takes no build and no browser run, so a project's next round opens at once after another project's merge or an owner update to the miner.
+2. **Build.** Otherwise it installs dependencies and builds the shell and the sim's tools. A native tool is built only for its own project, so a miner needs no Rust toolchain to check a browser project.
+3. **Static steps.** It runs the check's static steps for the project: lint, structure, imports, unused code, security, types and unit tests. If one fails, every submission would fail it with a miner's error code, so the base counts as broken (`VALIDATOR_BASE_BROKEN`). The project's next round does not open, and it is not tried again until staging moves. The reason is in `cache/bases/<commit>/failed-<project>.txt` and on the rounds page.
+4. **Browser suite.** It runs the project's browser suite in Chromium. Then it runs the tool's browser tests, the accessibility spec and the acceptance tests that pass in Chromium in Firefox and WebKit too. A criterion passes only if its test passes in every browser it ran in, so a criterion that works in Chromium but not in WebKit stays open, and the change that fixes it is paid.
+5. **Confirm failures.** A test that is expected to pass and fails is run once more, and counts as failed only if it fails again: a tool test, the accessibility spec, an acceptance test met on the previous base, or any test in Firefox and WebKit.
+
+After a merge, the winning check's Chromium run (or native run) is kept in `cache/bases/<commit>/seeds/<project>.json`. The merged commit's base takes it in place of running the same tests on the same code again, and adds only the Firefox and WebKit runs and the second runs of failures.
 
 ## Submitting
 
-Miners push a commit to `refs/heads/miners/<miner>/<project>` over git smart HTTP. The last commit there at closing time is the submission; `git push --force` replaces it during the round. A miner can push only to its own refs, only for a project of the sim, and only while a round is open. Miners cannot fetch each other's refs.
+Miners push a commit to `refs/heads/miners/<miner>/<project>` over git smart HTTP. The last commit there at closing time is the submission; `git push --force` replaces it during the round. A miner can push only to its own refs, only for a project of the sim, and only while that project's round is open. Miners cannot fetch each other's refs.
 
 Every request needs a key: JSON routes take `Authorization: Bearer <token>`, git takes the same header or HTTP Basic with the token as the password, and the results pages take a session cookie from the sign-in page.
 
@@ -51,7 +60,7 @@ Files under `tools/<project>/tests/e2e/` that exist on the base record merged be
 
 ## Mining
 
-The default miner is `agent-miner` in `subnet/agent-miner`. It runs a coding agent, either a model API (Anthropic, or any OpenAI-compatible endpoint, with its own tool loop) or a command-line agent such as Claude Code, then the check above, gives failures back to the agent, and pushes the best passing state to the miner's ref while the round is open. [The miner guide](guides/devsim-miner.md) covers setting it up on a PC or in Docker.
+The default miner is `agent-miner` in `subnet/agent-miner`. It runs a coding agent, either a model API (Anthropic, or any OpenAI-compatible endpoint, with its own tool loop) or a command-line agent such as Claude Code, then the check above, gives failures back to the agent, and pushes the best passing state to the miner's ref while the project's round is open. It follows each project's rounds separately. [The miner guide](guides/devsim-miner.md) covers setting it up on a PC or in Docker.
 
 ## Score
 
@@ -79,7 +88,7 @@ A feature with only some of its criteria met is worth nothing, so a feature in a
 
 ### Native projects
 
-A native project ([D49](decisions/0049-native-tools.md)) builds with Cargo and runs its acceptance tests in desktop sessions on the sim's server, one per worker, so the server needs the session's packages: `xvfb`, `x11-utils`, `openbox`, `dbus-x11`, `at-spi2-core`, `xdotool`, `imagemagick`, `pulseaudio`, `pulseaudio-utils` and `libasound2-plugins`, and for building `pkg-config`, `cmake`, `libasound2-dev`, `libgtk-3-dev`, `libwayland-dev`, `libxkbcommon-dev`, `libopus-dev` and `liblilv-dev`. The first build of a base fetches the native crates into `target/native-vendor`.
+A native project ([D49](decisions/0049-native-tools.md)) builds with Cargo and runs its acceptance tests in desktop sessions on the sim's server, one per worker, so the server needs the session's packages: `xvfb`, `x11-utils`, `openbox`, `dbus-x11`, `at-spi2-core`, `xdotool`, `imagemagick`, `pulseaudio`, `pulseaudio-utils` and `libasound2-plugins`, and for building `pkg-config`, `cmake`, `libasound2-dev`, `libgtk-3-dev`, `libwayland-dev`, `libxkbcommon-dev`, `libopus-dev` and `liblilv-dev`. The first build of a base for the native project fetches the native crates into `target/native-vendor`.
 
 ## Acceptance tests
 
@@ -87,7 +96,7 @@ The owner writes one Playwright test per spec criterion and bug in `tests/accept
 
 ## Staging, promotion and publishing
 
-The winning commit fast-forwards `staging`. As soon as it is built, the sim publishes staging's builds to the platform's release service, replacing only its own projects' tool entries, and then prepares it as the next base.
+The winning commit fast-forwards `staging`. As soon as it is built, the sim publishes staging's builds to the platform's release service, replacing only its own projects' tool entries. The merged project's results on it are prepared next, from the winning check's run, and other projects' results stand unless the merge changed something shared.
 
 `suite-devsim promote`, or the promote button on the owner page, runs the bigger test on a fresh clone of the staging head built without cache:
 
@@ -111,8 +120,8 @@ From `subnet/`, `uv run suite-devsim [--data DIR] [--source PATH] [--server URL]
 | `serve [--port 8180] [--public-url URL] [--serve-ports 8181,8182] [--release-api URL] [--release-token-file PATH] [--no-publish] [--round-minutes N]` | Runs the API, git, the results pages, the round clock and the worker. |
 | `miner add NAME`, `miner list`, `miner revoke NAME` | Miner tokens. A new token is printed once. |
 | `owner-token [--rotate]` | Prints or replaces the owner token. |
-| `round status`, `round close` | The open round; close it now. |
-| `update [--retire PATH ...] [--reset PROJECT ...]` | At the next round boundary, copies the owner's files (spec, acceptance tests, docs, everything outside the sim's tool directories, and the files miners may not change inside them, such as `package.json` and `bench/`) on top of staging, and deletes the browser tests given with `--retire` (files under `tools/<tool>/tests/e2e/`). `--reset` puts a project's tool directory back to the owner's copy too, dropping everything miners merged into it, for a spec that starts the tool over. The server prepares that commit first and moves staging to it only if it builds and passes the static steps. A refused update is shown on the owner and rounds pages, and staging stays as it was. The owner page has the same action. |
+| `round status`, `round close [--project PROJECT]` | Each project's latest round; close every open round now, or one project's. |
+| `update [--retire PATH ...] [--reset PROJECT ...]` | As soon as the worker is free, copies the owner's files (spec, acceptance tests, docs, everything outside the sim's tool directories, and the files miners may not change inside them, such as `package.json` and `bench/`) on top of staging, and deletes the browser tests given with `--retire` (files under `tools/<tool>/tests/e2e/`). `--reset` puts a project's tool directory back to the owner's copy too, dropping everything miners merged into it, for a spec that starts the tool over. The server prepares that commit for every project first, and moves staging to it only if it builds and passes the static steps. Open rounds keep their base; each project's next round opens on the update. A refused update is shown on the owner and rounds pages, and staging stays as it was. The owner page has the same action. |
 | `promote [--no-wait]` | The bigger test, then production. |
 | `publish` | Restores the sim's builds on the platform now. |
 | `acceptance check --project P [--commit REF]` | Checks that the acceptance tests cover the spec. With `--commit`, also lists bug tests that pass on that commit, since a bug test must reproduce its bug. |
@@ -122,7 +131,7 @@ The data folder defaults to `/root/.suite-dev/sim` (`--data` or `SUITE_DEVSIM_DA
 
 ## Pages
 
-The pages need an owner or miner key: the current round and history, each round's ranked submissions and winners, each submission's gates, tests (newly passing ones first, unchanged ones folded away), score breakdown, logs and diff, each project's spec with met and open criteria and what each criterion is worth, and for the owner the miners, promotions, refused owner updates and the platform's current releases.
+The pages need an owner or miner key: each project's latest round and every round's history, each round's ranked submissions and winners, each submission's gates, tests (newly passing ones first, unchanged ones folded away), score breakdown, logs and diff, each project's spec with met and open criteria and what each criterion is worth, and for the owner the miners, promotions, refused owner updates and the platform's current releases.
 
 ## Tests
 

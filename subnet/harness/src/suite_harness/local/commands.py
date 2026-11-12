@@ -105,11 +105,21 @@ def build_command(repo: Path, turbo_cache: Path | None, *, force: bool = False) 
     )
 
 
-def native_build_commands(repo: Path) -> list[Command]:
-    """Builds the sim's native tools, which the turbo build leaves out."""
-    projects = load_projects(repo)
-    natives = [projects[name] for name in load_devsim(repo).projects if projects[name].native]
-    return [command for p in natives for command in native_build(p.tool_dir.removeprefix("tools/"))]
+def native_projects(repo: Path, projects: tuple[str, ...] | None = None) -> list[str]:
+    """The native tools among `projects`, by default the sim's. The turbo build leaves them out."""
+    known = load_projects(repo)
+    names = load_devsim(repo).projects if projects is None else projects
+    return [name for name in names if name in known and known[name].native]
+
+
+def native_build_commands(repo: Path, projects: tuple[str, ...] | None = None) -> list[Command]:
+    """Builds the native tools among `projects`, by default the sim's."""
+    known = load_projects(repo)
+    return [
+        command
+        for name in native_projects(repo, projects)
+        for command in native_build(known[name].tool_dir.removeprefix("tools/"))
+    ]
 
 
 def serve_command(ports: tuple[int, int]) -> Command:

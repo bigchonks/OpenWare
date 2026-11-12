@@ -171,18 +171,20 @@ def submissions(owner: Owner, number: int) -> dict[str, dict[str, Any]]:
     return {s["miner"]: s for s in owner.get(f"/api/rounds/{number}")["submissions"]}
 
 
-def open_round(owner: Owner, number: int) -> dict[str, Any]:
-    def ready() -> dict[str, Any] | None:
-        current: dict[str, Any] = owner.get("/api/rounds/current")
-        return current if current["number"] == number and current["status"] == "open" else None
+def open_round(owner: Owner, after: int = 0) -> dict[str, Any]:
+    """pdf-toolkit's next round, numbered above `after`. Each project has rounds of its own."""
 
-    found: dict[str, Any] = wait_for(ready, 3600, f"round {number} to open")
+    def ready() -> dict[str, Any] | None:
+        found: dict[str, Any] = owner.get("/api/rounds/current")["projects"]["pdf-toolkit"]
+        return found if found["status"] == "open" and (found["number"] or 0) > after else None
+
+    found: dict[str, Any] = wait_for(ready, 3600, "pdf-toolkit's round to open")
     return found
 
 
 def finish_round(owner: Owner, number: int) -> str:
-    """Closes the round, waits for it, and returns the staging commit its merge made."""
-    owner.post("/api/owner/rounds/close")
+    """Closes pdf-toolkit's round, waits for it, and returns the staging commit its merge made."""
+    owner.post("/api/owner/rounds/close?project=pdf-toolkit")
     wait_for(lambda: owner.round_done(number), 7200, f"round {number} to finish")
     staging: str = owner.get(f"/api/rounds/{number}")["merges"][0]["staging_after"]
     wait_for(lambda: pdf_build("staging")[1] == staging, 300, f"staging to show round {number}")
@@ -214,17 +216,18 @@ def nothing_without_a_key() -> None:
     assert git.returncode != 0
 
 
-def round_one(owner: Owner, miners: dict[str, Miner]) -> str:
+def round_one(owner: Owner, miners: dict[str, Miner]) -> tuple[int, str]:
     """On the starter, every recipe brings the workspace. reverse completes it and reverse, and
     wins; merge-core completes it but meets only 1 of merge's 3 criteria, which adds nothing;
     merge-bad-types fails a gate."""
-    base = open_round(owner, 1)
-    assert "pdf.merge.add" in base["projects"]["pdf-toolkit"]["open_criteria"]
+    base = open_round(owner)
+    number = base["number"]
+    assert "pdf.merge.add" in base["open_criteria"]
     miners["a"].submit("reverse", base["base_commit"])
     miners["b"].submit("merge-core", base["base_commit"])
     miners["bad"].submit("merge-bad-types", base["base_commit"])
-    staging = finish_round(owner, 1)
-    rows = submissions(owner, 1)
+    staging = finish_round(owner, number)
+    rows = submissions(owner, number)
     assert rows["bad"]["code"] == "MINER_TYPECHECK"
     assert (rows["a"]["merged"], rows["a"]["rank"]) == (1, 1)
     winner = owner.get(f"/api/submissions/{rows['a']['id']}")["report"]["score"]
@@ -236,16 +239,17 @@ def round_one(owner: Owner, miners: dict[str, Miner]) -> str:
     assert [
         (f["id"], f["passing"], f["total"]) for f in partial["details"]["incomplete_features"]
     ] == [("pdf.merge", 1, 3)]
-    return staging
+    return number, staging
 
 
-def round_two(owner: Owner, miners: dict[str, Miner], staging: str) -> str:
-    base = open_round(owner, 2)
+def round_two(owner: Owner, miners: dict[str, Miner], first: tuple[int, str]) -> str:
+    number, staging = first
+    base = open_round(owner, number)
     assert base["base_commit"] == staging
-    assert "pdf.reverse.all" in base["projects"]["pdf-toolkit"]["met_criteria"]
+    assert "pdf.reverse.all" in base["met_criteria"]
     miners["b"].submit("rotate", staging)
-    staging = finish_round(owner, 2)
-    assert submissions(owner, 2)["b"]["merged"] == 1
+    staging = finish_round(owner, base["number"])
+    assert submissions(owner, base["number"])["b"]["merged"] == 1
     return staging
 
 

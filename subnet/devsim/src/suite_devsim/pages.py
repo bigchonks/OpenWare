@@ -159,6 +159,7 @@ def login_page(error: str = "") -> str:
 def _round_row(row: dict[str, Any], merges: dict[int, int]) -> list[str]:
     return [
         f'<a href="/rounds/{row["number"]}">Round {row["number"]}</a>',
+        e(row["project"] or "Every project"),
         badge(row["status"]),
         short(row["base_commit"]),
         when(row["opens_at"]),
@@ -171,31 +172,44 @@ def alerts(messages: Sequence[str]) -> str:
     return "".join(f'<p class="notice error" role="alert">{e(m)}</p>' for m in messages)
 
 
+def _current_row(project: str, row: dict[str, Any] | None) -> list[str]:
+    if row is None:
+        return [e(project), '<span class="muted">Opens once its base is tested</span>', "", "", ""]
+    closes = when(row["closes_at"]) if row["status"] == "open" else ""
+    return [
+        e(project),
+        f'<a href="/rounds/{row["number"]}">Round {row["number"]}</a>',
+        badge(row["status"]),
+        short(row["base_commit"]),
+        closes,
+    ]
+
+
 def index_page(
     info: dict[str, Any],
-    current: dict[str, Any] | None,
+    current: dict[str, dict[str, Any] | None],
     rounds: list[dict[str, Any]],
     merges: dict[int, int],
     viewer: Viewer,
     messages: Sequence[str],
 ) -> str:
+    """Each project has its own rounds: its latest round first, then every project's history."""
     alert = alerts(messages)
-    if current is None:
-        now_block = (
-            "<section><p>The first round opens once the base is built and tested.</p></section>"
-        )
-    else:
-        now_block = "<section>" + facts([
-            ("Round", f'<a href="/rounds/{current["number"]}">{current["number"]}</a>'),
-            ("Status", badge(current["status"])),
-            ("Base", short(current["base_commit"])),
-            ("Closes", when(current["closes_at"])),
+    now_block = (
+        "<section>"
+        + facts([
             ("Git", f"<code>{e(info['git_url'])}</code>"),
-            ("Push to", "<code>refs/heads/miners/&lt;miner&gt;/&lt;project&gt;</code>"),
-        ]) + "</section>"  # fmt: skip
+            ("Push to", "<code>refs/heads/miners/&lt;miner&gt;/&lt;project&gt;</code>, while that project's round is open"),
+        ])
+        + "</section>"
+        + table(
+            ["Project", "Latest round", "Status", "Base", "Closes"],
+            [_current_row(project, row) for project, row in current.items()],
+        )
+    )  # fmt: skip
     rows = [_round_row(row, merges) for row in rounds]
     body = f"<h1>Rounds</h1>{alert}{now_block}<h2>History</h2>" + table(
-        ["Round", "Status", "Base", "Opened", "Closes", "Merges"], rows, frozenset({5})
+        ["Round", "Project", "Status", "Base", "Opened", "Closes", "Merges"], rows, frozenset({6})
     )
     return layout("Rounds", body, viewer, info["projects"])
 
@@ -231,7 +245,7 @@ def round_page(
     ]
     body = (
         f"<h1>Round {row['number']}</h1><section>"
-        + facts([("Status", badge(row["status"])), ("Base", short(row["base_commit"])), ("Opened", when(row["opens_at"])), ("Closed", when(row["closes_at"])), ("Finished", when(row["finished_at"]))])
+        + facts([("Project", e(row["project"] or "Every project")), ("Status", badge(row["status"])), ("Base", short(row["base_commit"])), ("Opened", when(row["opens_at"])), ("Closed", when(row["closes_at"])), ("Finished", when(row["finished_at"]))])
         + "</section><h2>Submissions</h2>"
         + table(["Rank", "Submission", "Miner", "Project", "Status", "Code", "Features and bugs", "Value", "Score", "Changed lines", "Pushed"], lines, frozenset({6, 7, 8, 9}))
         + "<h2>Winners</h2>"
@@ -528,7 +542,7 @@ def owner_page(
         "<section><h2>Actions</h2>"
         '<form class="inline" method="post" action="/owner/promote"><button type="submit">Promote staging to production</button></form>'
         '<form class="inline" method="post" action="/owner/republish"><button class="secondary" type="submit">Republish releases</button></form>'
-        '<form class="inline" method="post" action="/owner/close"><button class="secondary" type="submit">Close the open round</button></form>'
+        '<form class="inline" method="post" action="/owner/close"><button class="secondary" type="submit">Close the open rounds</button></form>'
         '<form class="inline" method="post" action="/owner/update"><label for="retire">Tests to retire</label>'
         '<input id="retire" name="retire" placeholder="tools/&lt;tool&gt;/tests/e2e/...spec.ts">'
         '<button class="secondary" type="submit">Queue an owner update</button></form>'

@@ -79,7 +79,7 @@ run)
     agent_miner init
     browser_libraries
     cd "$REPO/subnet"
-    exec setpriv --reuid=node --regid=node --init-groups env HOME=/home/node .venv/bin/agent-miner run
+    exec setpriv --reuid=node --regid=node --init-groups env HOME=/home/node .venv/bin/agent-miner run --interface-host 0.0.0.0
     ;;
 agent-miner)
     shift

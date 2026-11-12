@@ -1,3 +1,4 @@
+import sqlite3
 from pathlib import Path
 
 import pytest
@@ -16,9 +17,42 @@ def test_sessions_end_when_a_miner_is_revoked(tmp_path: Path) -> None:
     assert not store.revoke_miner("pc")
 
 
+def test_rounds_belong_to_projects_and_count_up_across_them(tmp_path: Path) -> None:
+    store = Store(tmp_path / "db.sqlite")
+    times = ("2026-01-01T00:00:00+00:00", "2026-01-01T01:00:00+00:00")
+    assert store.open_round("pdf-toolkit", "b" * 40, *times) == 1
+    assert store.open_round("audio-editor", "c" * 40, *times) == 2
+    assert store.open_round("pdf-toolkit", "d" * 40, *times) == 3
+    assert store.current_round("pdf-toolkit")["number"] == 3
+    assert store.current_round("audio-editor")["base_commit"] == "c" * 40
+    assert store.current_round("audio-editor-native") is None
+    assert [r["number"] for r in store.rounds(project="pdf-toolkit")] == [3, 1]
+    assert store.last_base("audio-editor-native") is None
+
+
+def test_a_database_from_before_project_rounds_gains_the_column_and_keeps_its_rounds(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "db.sqlite"
+    old = sqlite3.connect(path)
+    old.execute(
+        "CREATE TABLE rounds (number INTEGER PRIMARY KEY, base_commit TEXT NOT NULL, opens_at TEXT NOT NULL, closes_at TEXT NOT NULL, status TEXT NOT NULL, finished_at TEXT)"
+    )
+    old.execute("INSERT INTO rounds VALUES (7, 'shared', 'a', 'b', 'done', 'c')")
+    old.commit()
+    old.close()
+    store = Store(path)
+    assert store.round(7)["project"] is None
+    assert store.last_base("pdf-toolkit") == "shared"
+    assert store.open_round("pdf-toolkit", "new", "a", "b") == 8
+    assert store.last_base("pdf-toolkit") == "new"
+
+
 def test_submissions_rank_and_twins(tmp_path: Path) -> None:
     store = Store(tmp_path / "db.sqlite")
-    store.open_round(1, "b" * 40, "2026-01-01T00:00:00+00:00", "2026-01-01T01:00:00+00:00")
+    store.open_round(
+        "pdf-toolkit", "b" * 40, "2026-01-01T00:00:00+00:00", "2026-01-01T01:00:00+00:00"
+    )
     first = store.add_submission(1, "a", "pdf-toolkit", "c1", "tree", "2026-01-01T00:10:00+00:00")
     second = store.add_submission(1, "b", "pdf-toolkit", "c2", "tree", "2026-01-01T00:20:00+00:00")
     assert store.next_queued(1)["id"] == first

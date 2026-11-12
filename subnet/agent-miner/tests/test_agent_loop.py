@@ -8,7 +8,7 @@ from agent_fixture import Step, StubModel
 
 from suite_agent_miner.agents import provider
 from suite_agent_miner.config import ApiSettings
-from suite_agent_miner.loop import ApiAgent
+from suite_agent_miner.loop import STOPPED, ApiAgent
 from suite_agent_miner.providers.anthropic import FALLBACK_BETA
 from suite_agent_miner.tools import RepoTools
 
@@ -146,3 +146,12 @@ def test_turn_limit_and_deadline(stub: StubModel, clone: Path) -> None:
         agent(stub, clone, settings).work("t", None, time.monotonic() - 1).note
         == "Stopped at the deadline"
     )
+
+
+def test_a_stopped_api_agent_ends_its_run_and_goes_on_later(stub: StubModel, clone: Path) -> None:
+    settings = ApiSettings(provider="openai", model="m", base_url=f"{stub.url}/v1")
+    stub.script = [Step(text="done")]
+    runner = agent(stub, clone, settings)
+    runner.stop()
+    assert runner.work("t", None, time.monotonic() + 60).note == STOPPED and not stub.seen
+    assert runner.work("t", None, time.monotonic() + 60).note == "The agent ended its turn"

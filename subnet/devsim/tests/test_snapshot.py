@@ -146,7 +146,7 @@ def test_a_refused_owner_update_leaves_staging_where_it_was(
     staging = ops.staging_head()
     (settings.source / "README.md").write_text("owner edit\n")
 
-    def broken(commit: str) -> None:
+    def broken(commit: str, build: bool = True) -> None:
         raise HarnessError(ErrorCode.VALIDATOR_BASE_BROKEN, "knip found unused code")
 
     monkeypatch.setattr(ops, "prepare", broken)
@@ -154,7 +154,7 @@ def test_a_refused_owner_update_leaves_staging_where_it_was(
     assert ops.staging_head() == staging
     assert "refused: knip found unused code" in ops.update_problem
     assert not git(settings.repo, "for-each-ref", PENDING)
-    monkeypatch.setattr(ops, "prepare", lambda commit: None)
+    monkeypatch.setattr(ops, "prepare", lambda commit, build=True: None)
     ops.owner_update()
     assert ops.staging_head() != staging and ops.update_problem == ""
     assert git(settings.repo, "show", "staging:README.md") == "owner edit"

@@ -5,6 +5,9 @@ from typing import Any
 from suite_devsim.gitrepo import MinerRef
 from suite_devsim.rounds import Outcome, RoundMachine
 from suite_devsim.store import Store
+from suite_shared.errors import ErrorCode, HarnessError
+
+PDF, AUDIO = "pdf-toolkit", "audio-editor"
 
 
 class Clock:
@@ -18,7 +21,11 @@ class Clock:
 class FakeOps:
     def __init__(self) -> None:
         self.head = "base1"
-        self.prepared: list[str] = []
+        self.ready: set[tuple[str, str]] = {("base1", PDF), ("base1", AUDIO)}
+        self.reusable: set[str] = set()
+        """Projects whose results stand on any commit, as when staging moves only elsewhere."""
+        self.prepared: list[tuple[str, str]] = []
+        self.broken: set[str] = set()
         self.refs: list[MinerRef] = []
         self.values: dict[str, float] = {}
         self.evaluated: list[str] = []
@@ -26,22 +33,32 @@ class FakeOps:
         self.errors_left = 0
         self.updates = 0
 
+    def projects(self) -> tuple[str, ...]:
+        return (PDF, AUDIO)
+
     def staging_head(self) -> str:
         return self.head
 
     def tree_of(self, commit: str) -> str:
         return "same-tree" if commit.startswith("twin") else f"tree-{commit}"
 
-    def prepare(self, commit: str) -> None:
-        self.prepared.append(commit)
+    def base_ready(self, commit: str, project: str) -> bool:
+        return (commit, project) in self.ready or project in self.reusable
+
+    def prepare(self, commit: str, project: str) -> None:
+        self.prepared.append((commit, project))
+        if project in self.broken:
+            raise HarnessError(ErrorCode.VALIDATOR_BASE_BROKEN, "the build failed")
+        self.ready.add((commit, project))
 
     def owner_update(self) -> None:
         self.updates += 1
         self.head = "owner-commit"
 
-    def freeze(self, number: int) -> list[MinerRef]:
-        refs, self.refs = self.refs, []
-        return refs
+    def freeze(self, number: int, project: str | None) -> list[MinerRef]:
+        frozen = [ref for ref in self.refs if project is None or ref.project == project]
+        self.refs = [ref for ref in self.refs if ref not in frozen]
+        return frozen
 
     def evaluate(self, submission: dict[str, Any]) -> Outcome:
         self.evaluated.append(submission["commit_sha"])
@@ -67,89 +84,171 @@ class FakeOps:
         return int(winner["id"])
 
     def after_round(self, number: int, merged: bool) -> None:
-        if merged:
-            self.prepare(self.head)
+        pass
 
 
 def machine(tmp_path: Path) -> tuple[RoundMachine, FakeOps, Clock, Store]:
     store, ops, clock = Store(tmp_path / "db.sqlite"), FakeOps(), Clock()
-    return RoundMachine(store, ops, ("pdf-toolkit",), lambda: 60, clock), ops, clock, store
+    return RoundMachine(store, ops, lambda: 60, clock), ops, clock, store
 
 
-def run_until_idle(rounds: RoundMachine) -> None:
-    while rounds.step():
+def settle(rounds: RoundMachine) -> None:
+    """Runs both threads' steps until neither has anything left to do."""
+    while rounds.tick() or rounds.work():
         pass
 
 
-def test_a_round_opens_on_the_prepared_base_and_waits_for_its_close(tmp_path: Path) -> None:
+def test_each_project_opens_its_own_round_once_its_base_is_ready(tmp_path: Path) -> None:
     rounds, ops, clock, store = machine(tmp_path)
-    assert rounds.step()
-    current = store.current_round()
-    assert (current["number"], current["status"], current["base_commit"]) == (1, "open", "base1")
-    assert ops.prepared == ["base1"]
-    assert not rounds.step()
+    ops.ready.discard(("base1", AUDIO))
+    assert rounds.tick()
+    pdf = store.current_round(PDF)
+    assert (pdf["number"], pdf["project"], pdf["status"], pdf["base_commit"]) == (
+        1, PDF, "open", "base1",
+    )  # fmt: skip
+    assert store.current_round(AUDIO) is None
+    assert rounds.work()
+    assert ops.prepared == [("base1", AUDIO)]
+    assert rounds.tick()
+    assert store.current_round(AUDIO)["number"] == 2
+    assert not rounds.tick() and not rounds.work()
     clock.now += timedelta(minutes=61)
-    assert rounds.step()
+    assert rounds.tick()
 
 
-def test_an_empty_round_is_done_at_once_and_the_next_opens_on_the_same_base(tmp_path: Path) -> None:
+def test_an_empty_round_is_done_at_once_and_the_next_opens_on_the_same_base(
+    tmp_path: Path,
+) -> None:
     rounds, _ops, clock, store = machine(tmp_path)
-    rounds.step()
+    settle(rounds)
     clock.now += timedelta(minutes=61)
-    rounds.step()
+    rounds.tick()
     assert store.round(1)["status"] == "done"
-    rounds.step()
-    assert store.current_round()["number"] == 2
-    assert store.current_round()["base_commit"] == "base1"
+    rounds.tick()
+    assert store.current_round(PDF)["number"] == 3
+    assert store.current_round(PDF)["base_commit"] == "base1"
+
+
+def test_one_projects_evaluation_does_not_hold_up_another_projects_rounds(
+    tmp_path: Path,
+) -> None:
+    rounds, ops, clock, store = machine(tmp_path)
+    settle(rounds)
+    ops.refs = [MinerRef("a", PDF, "pdf-change")]
+    ops.values = {"pdf-change": 5.0}
+    clock.now += timedelta(minutes=61)
+    rounds.tick()
+    assert store.round(1)["status"] == "evaluating"
+    assert store.round(2)["status"] == "done"
+    rounds.tick()
+    audio = store.current_round(AUDIO)
+    assert (audio["number"], audio["status"]) == (3, "open"), "audio goes on while pdf evaluates"
+    ops.reusable.add(AUDIO)
+    settle(rounds)
+    assert ops.merged == [("pdf-change", 1)]
+    pdf = store.current_round(PDF)
+    assert (pdf["number"], pdf["base_commit"]) == (4, "merged-pdf-change")
+    assert ops.prepared == [("merged-pdf-change", PDF)], "only the merged project is tested again"
+    assert store.current_round(AUDIO)["number"] == 3, "audio's open round keeps its own clock"
 
 
 def test_the_best_submission_merges_and_twins_are_evaluated_once(tmp_path: Path) -> None:
     rounds, ops, _clock, store = machine(tmp_path)
-    rounds.step()
+    settle(rounds)
     ops.refs = [
-        MinerRef("a", "pdf-toolkit", "twin-a"),
-        MinerRef("b", "pdf-toolkit", "twin-b"),
-        MinerRef("c", "pdf-toolkit", "best"),
-        MinerRef("d", "pdf-toolkit", "base1"),
-        MinerRef("e", "other-project", "x"),
+        MinerRef("a", PDF, "twin-a"),
+        MinerRef("b", PDF, "twin-b"),
+        MinerRef("c", PDF, "best"),
+        MinerRef("d", PDF, "base1"),
+        MinerRef("e", AUDIO, "audio-work"),
     ]
     ops.values = {"twin-a": 5.0, "twin-b": 5.0, "best": 9.0}
-    store.record_push("b", "pdf-toolkit", "twin-b", "2026-01-01T00:01:00+00:00")
-    store.record_push("a", "pdf-toolkit", "twin-a", "2026-01-01T00:02:00+00:00")
-    assert rounds.close_now()
-    while store.current_round()["status"] != "done":
-        rounds.step()
+    store.record_push("b", PDF, "twin-b", "2026-01-01T00:01:00+00:00")
+    store.record_push("a", PDF, "twin-a", "2026-01-01T00:02:00+00:00")
+    assert rounds.close_now(PDF) == [PDF]
+    rounds.tick()
+    while store.round(1)["status"] != "done":
+        rounds.work()
     rows = {row["commit_sha"]: row for row in store.submissions(1)}
     assert set(rows) == {"twin-a", "twin-b", "best"}
     assert sorted(ops.evaluated) == ["best", "twin-a"]
     assert ops.merged == [("best", 1)]
     assert [rows[c]["rank"] for c in ("best", "twin-b", "twin-a")] == [1, 2, 3]
-    assert ops.prepared[-1] == "merged-best"
-    rounds.step()
-    assert store.current_round()["base_commit"] == "merged-best"
+    assert [ref.commit for ref in ops.refs] == ["audio-work"], "audio's push waits for its close"
+    settle(rounds)
+    assert store.current_round(PDF)["base_commit"] == "merged-best"
 
 
 def test_validator_errors_are_retried_once_then_left_out(tmp_path: Path) -> None:
     rounds, ops, _clock, store = machine(tmp_path)
-    rounds.step()
-    ops.refs = [MinerRef("a", "pdf-toolkit", "flaky")]
+    settle(rounds)
+    ops.refs = [MinerRef("a", PDF, "flaky")]
     ops.values = {"flaky": 4.0}
     ops.errors_left = 2
-    rounds.close_now()
-    while store.current_round()["status"] != "done":
-        rounds.step()
+    rounds.close_now(PDF)
+    rounds.tick()
+    while store.round(1)["status"] != "done":
+        rounds.work()
     row = store.submissions(1)[0]
     assert (row["status"], row["attempts"]) == ("error", 2)
     assert ops.merged == []
 
 
-def test_owner_updates_apply_at_the_next_round_boundary(tmp_path: Path) -> None:
+def test_owner_updates_apply_at_once_and_open_rounds_keep_their_base(tmp_path: Path) -> None:
     rounds, ops, clock, store = machine(tmp_path)
-    rounds.step()
+    settle(rounds)
     rounds.update_pending = True
-    clock.now += timedelta(minutes=61)
-    rounds.step()
-    assert ops.updates == 0
-    rounds.step()
+    assert rounds.work()
     assert ops.updates == 1
-    assert store.current_round()["base_commit"] == "owner-commit"
+    assert store.current_round(PDF)["base_commit"] == "base1"
+    clock.now += timedelta(minutes=61)
+    settle(rounds)
+    assert {store.current_round(p)["base_commit"] for p in (PDF, AUDIO)} == {"owner-commit"}
+    assert sorted(ops.prepared) == [("owner-commit", AUDIO), ("owner-commit", PDF)]
+
+
+def test_a_project_whose_base_fails_waits_for_staging_to_move(tmp_path: Path) -> None:
+    rounds, ops, clock, store = machine(tmp_path)
+    settle(rounds)
+    ops.head, ops.broken = "next", {AUDIO}
+    clock.now += timedelta(minutes=61)
+    settle(rounds)
+    assert ops.prepared == [("next", PDF), ("next", AUDIO)]
+    assert store.current_round(PDF)["base_commit"] == "next"
+    assert store.current_round(AUDIO)["status"] == "done"
+    assert "audio-editor: its next round cannot open" in rounds.problems[AUDIO]
+    ops.head, ops.broken = "fixed", set()
+    settle(rounds)
+    assert store.current_round(AUDIO)["base_commit"] == "fixed"
+    assert AUDIO not in rounds.problems
+
+
+def test_a_round_every_project_shared_closes_at_once_before_project_rounds_open(
+    tmp_path: Path,
+) -> None:
+    rounds, ops, _clock, store = machine(tmp_path)
+    store._run(
+        "INSERT INTO rounds (number, base_commit, opens_at, closes_at, status) VALUES (9, 'base1', ?, ?, 'open')",
+        "2026-01-01T00:00:00+00:00", "2026-01-01T09:00:00+00:00",
+    )  # fmt: skip
+    ops.refs = [MinerRef("a", PDF, "pdf-change"), MinerRef("b", AUDIO, "audio-change")]
+    ops.values = {"pdf-change": 3.0, "audio-change": 4.0}
+    assert rounds.tick()
+    assert store.round(9)["status"] == "evaluating"
+    assert store.current_round(PDF) is None and store.current_round(AUDIO) is None
+    while store.round(9)["status"] != "done":
+        rounds.work()
+    assert sorted(ops.merged) == [("audio-change", 9), ("pdf-change", 9)]
+    settle(rounds)
+    assert store.current_round(PDF)["number"] == 10
+    assert store.current_round(AUDIO)["number"] == 11
+
+
+def test_closing_now_closes_one_project_or_every_project(tmp_path: Path) -> None:
+    rounds, _ops, _clock, store = machine(tmp_path)
+    settle(rounds)
+    assert rounds.close_now(AUDIO) == [AUDIO]
+    rounds.tick()
+    assert (store.round(1)["status"], store.round(2)["status"]) == ("open", "done")
+    rounds.tick()
+    assert rounds.close_now() == [PDF, AUDIO]

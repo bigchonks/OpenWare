@@ -5,6 +5,7 @@ import os
 import re
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -17,6 +18,8 @@ NETWORK_TRIES = 3
 RETRY_SECONDS = 5
 # The server refused (closed round, another miner's ref, bad token) or git timed out: retrying won't help.
 FINAL = re.compile(r"rejected|declined|denied|returned error: 4\d\d|took over")
+# Copies of the clone share its refs and stash, so fetches, stashes and new copies take turns.
+_SHARED = threading.Lock()
 
 
 class GitError(Exception):
@@ -88,17 +91,37 @@ def remote(repo: Path, *args: str) -> str:
     return git(repo, *args)
 
 
-def start_round(repo: Path, base: str, branch: str, label: str, start: str | None = None) -> bool:
-    """Fetches staging and checks out `branch` at `start`, or at the round's base. Leftover changes
-    from an earlier run are stashed, not deleted. Returns whether a stash was made."""
-    remote(repo, "fetch", "-q", REMOTE, "staging")
-    stashed = bool(changed_paths(repo))
-    if stashed:
-        git(
-            repo, "stash", "push", "-q", "--include-untracked", "-m", f"agent-miner: before {label}"
-        )
-    git(repo, "checkout", "-q", "-B", branch, start or base)
+def start_round(
+    repo: Path, base: str, branch: str | None, label: str, start: str | None = None
+) -> bool:
+    """Fetches staging and checks out `branch` at `start`, or at the round's base; with no branch,
+    as in a project's copy, the commit itself. Leftover changes from an earlier run are stashed,
+    not deleted. Returns whether a stash was made."""
+    with _SHARED:
+        remote(repo, "fetch", "-q", REMOTE, "staging")
+        stashed = bool(changed_paths(repo))
+        if stashed:
+            message = f"agent-miner: before {label}"
+            git(repo, "stash", "push", "-q", "--include-untracked", "-m", message)
+        target = ("-B", branch) if branch else ("--detach",)
+        git(repo, "checkout", "-q", *target, start or base)
     return stashed
+
+
+def work_copy(repo: Path, path: Path) -> None:
+    """A git worktree of the clone at `path`, for a project worked on beside others. It shares the
+    clone's history and settings, and is made once and kept between rounds; start_round checks out
+    the round's commit in it."""
+    with _SHARED:
+        git(repo, "worktree", "prune")
+        if (path / ".git").is_file():
+            return
+        if path.exists() and any(path.iterdir()):
+            raise GitError(
+                f"{path} is not a copy of the clone; delete it and the miner makes it again"
+            )
+        path.parent.mkdir(parents=True, exist_ok=True)
+        git(repo, "worktree", "add", "-q", "--detach", str(path))
 
 
 def undo_outside(repo: Path, keep: str) -> list[str]:
@@ -112,6 +135,13 @@ def undo_outside(repo: Path, keep: str) -> list[str]:
         git(repo, "restore", "--source=HEAD", "--staged", "--worktree", *spec)
         git(repo, "clean", "-fdq", *spec)
     return outside
+
+
+def discard(repo: Path, folder: str) -> None:
+    """Puts `folder` back as it was at HEAD, the last commit pushed or the round's start: changes
+    are thrown away and new files removed."""
+    git(repo, "restore", "--source=HEAD", "--staged", "--worktree", "--", folder)
+    git(repo, "clean", "-fdq", "--", folder)
 
 
 def commit(repo: Path, keep: str, message: str, name: str) -> str | None:

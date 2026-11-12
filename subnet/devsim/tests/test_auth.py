@@ -8,6 +8,7 @@ from suite_devsim.auth import Auth, issue_miner_token, new_token, read_owner_tok
 from suite_devsim.settings import Settings
 from suite_devsim.store import Store
 from suite_devsim.worker import Operations
+from suite_shared.devsim import load_devsim
 
 JSON_ROUTES = [
     ("GET", "/api/info"),
@@ -67,9 +68,12 @@ def test_owner_routes_refuse_miner_keys(client: tuple[TestClient, str, str]) -> 
     assert app.get("/api/me", headers=bearer(miner)).json()["name"] == "pc"
 
 
-def test_keys_read_the_api_and_owners_issue_tokens(client: tuple[TestClient, str, str]) -> None:
+def test_keys_read_the_api_and_owners_issue_tokens(
+    client: tuple[TestClient, str, str], settings: Settings
+) -> None:
     app, owner, miner = client
-    assert app.get("/api/info", headers=bearer(miner)).json()["projects"] == ["pdf-toolkit"]
+    projects = list(load_devsim(settings.source).projects)
+    assert app.get("/api/info", headers=bearer(miner)).json()["projects"] == projects
     spec = app.get("/api/spec/pdf-toolkit", headers=bearer(owner)).json()
     assert spec["features"][0]["controls"] == [{"role": "region", "name": "Merge PDFs", "note": ""}]
     assert [c["state"] for c in spec["features"][0]["criteria"]] == ["open", "open"]

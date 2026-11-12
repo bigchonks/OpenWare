@@ -9,13 +9,16 @@ import json
 import signal
 import sys
 import time
+from collections.abc import Callable
 from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
+from typing import Any
 
 from suite_agent_miner import repo as git_repo
-from suite_agent_miner.agents import agent_factory, check_hint, files_hint
-from suite_agent_miner.checking import LocalChecker, prepared_at, run_files
+from suite_agent_miner.activity import Activity
+from suite_agent_miner.agents import agent_factory, check_hint, defaults, files_hint
+from suite_agent_miner.checking import LocalChecker, WorkTree, prepared_at, run_files
 from suite_agent_miner.client import SimClient, SimError
 from suite_agent_miner.config import (
     ENV_FILE,
@@ -29,6 +32,8 @@ from suite_agent_miner.config import (
     save_config,
     with_agent,
 )
+from suite_agent_miner.controls import MinerControls
+from suite_agent_miner.interface import Interface
 from suite_agent_miner.workflow import ROUND_FILE, Miner, Outcome
 from suite_harness.local.changes import working_tree_patch
 from suite_harness.local.run import stop_running
@@ -37,7 +42,6 @@ from suite_shared.errors import HarnessError
 from suite_shared.projects import load_project
 from suite_shared.repo import find_root
 
-POLL_SECONDS = 15
 RETRY_SECONDS = 60
 
 
@@ -75,35 +79,49 @@ def init(args: argparse.Namespace) -> int:
             "Installing dependencies, Playwright's Chromium and building (this takes a while)",
             flush=True,
         )
-        checker.sync()
+        checker.sync(config.repo, config.projects)
         checker.install_browser()
     print("Ready. Run agent-miner round for one round, or agent-miner run to keep mining.")
     return 0
 
 
-def _round_state(repo: Path) -> dict[str, str]:
+def _round_state(repo: Path) -> dict[str, Any]:
     path = repo / ROUND_FILE
-    state: dict[str, str] = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
+    state: dict[str, Any] = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
     return state
+
+
+def _here(config: Config) -> Path:
+    """The clone or project copy this command runs in, as an agent in a copy runs the check
+    there; the configured clone when run from elsewhere."""
+    try:
+        return find_root()
+    except FileNotFoundError:
+        return config.repo
 
 
 def check(args: argparse.Namespace) -> int:
     config = load_config(args.config)
-    state = _round_state(config.repo)
+    repo = _here(config)
+    state = _round_state(repo)
     project = args.project or state.get("project") or config.projects[0]
+    ours = state.get("project") == project
+    ports = state.get("ports") if ours else None
+    tree = WorkTree(repo, (int(ports[0]), int(ports[1])) if ports else config.serve_ports)
     if args.files:
-        tool_dir = load_project(config.repo, project).tool_dir
-        print(run_files(config, tool_dir, [f.replace("\\", "/") for f in args.files]))
+        tool_dir = load_project(repo, project).tool_dir
+        print(run_files(config, tree, tool_dir, [f.replace("\\", "/") for f in args.files]))
         return 0
     client = _client(config)
-    base = args.base or (state.get("base") if state.get("project") == project else None)
-    base = base or str(client.current_round()["base_commit"])
+    base = args.base or (state.get("base") if ours else None)
+    base = base or str(client.current_round()["projects"][project]["base_commit"])
     checker = LocalChecker(config, client)
-    results = checker.results(project, base)
-    tree = checker.base_tree(base, results)
+    results = checker.results(project, base, tree.ports)
+    built = checker.base_tree(base, project, results)
     report = checker.check(
-        prepared_at(tree, project, results), tree, working_tree_patch(config.repo, base)
-    )
+        prepared_at(built, project, results), built, working_tree_patch(repo, base), tree,
+        lambda: print("Waiting for another project's check to finish", flush=True),
+    )  # fmt: skip
     print(json.dumps(report.data, indent=1) if args.json else summary(report.data))
     return 0 if report.status == "passed" else 1
 
@@ -112,67 +130,81 @@ def _say(message: str) -> None:
     print(message, flush=True)
 
 
-def _miner(config: Config, path: Path) -> Miner:
+def _miner(config: Config, path: Path, activity: Activity) -> Miner:
     agent = config.agent
+    model, effort = defaults(config)
     return Miner(
         repo=config.repo, name=config.name, projects=config.projects,
         push_margin=config.push_margin_seconds, max_fix_rounds=config.max_fix_rounds,
         time_budget=agent.time_budget_minutes, checker=LocalChecker(config, _client(config)),
         make_agent=agent_factory(config, path), check_hint=check_hint(config),
-        files_hint=files_hint(config), say=_say,
+        files_hint=files_hint(config), say=activity.say, activity=activity,
+        parallel=config.parallel, serve_ports=config.serve_ports, copies=config.cache / "copies",
+        default_model=model, default_effort=effort, settings=dict(config.project_settings),
+        records=config.cache / "runs",
     )  # fmt: skip
 
 
-def _wait_for_round(client: SimClient, after: int | None) -> dict[str, object]:
-    announced = False
-    while True:
-        try:
-            current = client.current_round()
-        except SimError as error:
-            print(f"{error}; trying again in {RETRY_SECONDS} seconds", file=sys.stderr)
-            time.sleep(RETRY_SECONDS)
-            continue
-        if current.get("status") == "open" and current.get("number") != after:
-            return current
-        if not announced:
-            print("Waiting for the next round to open", flush=True)
-            announced = True
-        time.sleep(POLL_SECONDS)
+def _page(config: Config, path: Path, miner: Miner, host: str | None) -> Interface | None:
+    """Starts the miner's page, unless interface_port is 0. A taken port leaves the miner mining."""
+    if config.interface_port == 0:
+        return None
+    controls = MinerControls(config, path, miner, _client(config))
+    interface = Interface(controls, title=f"{config.name} on {config.server}", repo=config.repo)
+    try:
+        url = interface.start(host or config.interface_host, config.interface_port)
+    except OSError as error:
+        print(
+            f"The miner's page could not start on port {config.interface_port}: {error}. "
+            f"Set interface_port in {path} to a free port, or to 0 for no page.",
+            file=sys.stderr,
+        )
+        return None
+    print(f"The miner's page: {url}", flush=True)
+    return interface
 
 
-def _report(outcomes: list[Outcome]) -> None:
+def _report(outcomes: list[Outcome], say: Callable[[str], None]) -> None:
     for outcome in outcomes:
         pushed = (
             f"pushed {outcome.pushed[:9]}, value {outcome.value:.2f}"
             if outcome.pushed
             else "nothing pushed"
         )
-        print(f"{outcome.project}: {pushed}. {outcome.note}")
+        say(f"{outcome.project}: {pushed}. {outcome.note}")
 
 
 def round_command(args: argparse.Namespace) -> int:
     config = load_config(args.config)
-    data = _wait_for_round(_client(config), None)
-    outcomes = _miner(config, args.config).run_round(data)
-    _report(outcomes)
+    activity = Activity(echo=_say)
+    miner = _miner(config, args.config, activity)
+    page = _page(config, args.config, miner, args.interface_host)
+    try:
+        outcomes = miner.mine(_client(config).current_round, once=True)
+        _report(outcomes, activity.say)
+    finally:
+        if page is not None:
+            page.stop()
     return 0 if any(o.pushed for o in outcomes) else 1
 
 
 def run(args: argparse.Namespace) -> int:
     config = load_config(args.config)
-    client, miner, last = _client(config), _miner(config, args.config), None
-    while True:
-        data = _wait_for_round(client, last)
-        last = int(str(data["number"]))
-        try:
-            _report(miner.run_round(data))
-        except Exception as error:
-            # One bad round must not stop the miner; the next round starts afresh.
-            print(
-                f"Round {last} stopped: {type(error).__name__}: {error}",
-                file=sys.stderr,
-                flush=True,
-            )
+    activity = Activity(echo=_say)
+    client, miner = _client(config), _miner(config, args.config, activity)
+    page = _page(config, args.config, miner, args.interface_host)
+    miner.on_outcome = lambda outcome: _report([outcome], activity.say)
+    try:
+        while True:
+            try:
+                miner.mine(client.current_round)
+            except Exception as error:
+                # A fault must not stop the miner; it looks at the rounds afresh.
+                activity.say(f"The miner stopped: {type(error).__name__}: {error}; starting again")
+                time.sleep(RETRY_SECONDS)
+    finally:
+        if page is not None:
+            page.stop()
 
 
 def _clock(stamp: object) -> str:
@@ -186,10 +218,14 @@ def status(args: argparse.Namespace) -> int:
     print(f"Miner {me['name']} on {config.server}")
     pushes = me.get("pushes", [])
     if pushes:
-        closes = _clock(client.current_round().get("closes_at"))
-        print(f"  Pushed this round; checked and ranked when it closes at {closes}:")
+        rounds = client.current_round().get("projects", {})
+        print("  Pushed in open rounds; checked and ranked when each project's round closes:")
         for push in pushes:
-            print(f"    {push['project']:<14} {push['commit'][:9]} at {_clock(push['pushed_at'])}")
+            closes = _clock(rounds.get(push["project"], {}).get("closes_at"))
+            print(
+                f"    {push['project']:<14} {push['commit'][:9]} at {_clock(push['pushed_at'])}, "
+                f"closes at {closes}"
+            )
     if not me["submissions"]:
         print("  No checked submissions yet")
     for row in me["submissions"]:
@@ -232,8 +268,16 @@ def _parser() -> argparse.ArgumentParser:
         metavar="PATH",
         help="Only build the tool and run these browser test files; quicker, and decides nothing",
     )
-    commands.add_parser("round", help="Work on the open round, or wait for the next one")
-    commands.add_parser("run", help="Work on every round until stopped")
+    for name, text in (
+        ("round", "Work on one round of each ticked project, waiting for it to open"),
+        ("run", "Work on every project's rounds until stopped"),
+    ):
+        mine = commands.add_parser(name, help=text)
+        mine.add_argument(
+            "--interface-host",
+            default=None,
+            help="Address the miner's page listens on (default: interface_host, 127.0.0.1)",
+        )
     commands.add_parser("status", help="Your submissions and their results")
     return parser
 

@@ -10,9 +10,11 @@ from suite_agent_miner.repo import (
     changed_paths,
     commit,
     configure,
+    push,
     remote,
     start_round,
     undo_outside,
+    work_copy,
 )
 
 
@@ -64,6 +66,25 @@ def test_configure_and_start_a_round(clone: Path, tmp_path: Path) -> None:
     assert changed_paths(clone) == []
     assert "agent-miner: before round 2" in git(clone, "stash", "list")
     assert start_round(clone, base, "devsim/pdf-toolkit", "round 3") is False
+
+    copy = tmp_path / "copies" / "pdf-toolkit"
+    work_copy(clone, copy)
+    work_copy(clone, copy)
+    assert start_round(copy, base, None, "round 4") is False
+    assert git(copy, "rev-parse", "HEAD").strip() == base
+    assert git(copy, "branch", "--show-current").strip() == ""
+    (copy / ".agent-miner").mkdir()
+    (copy / ".agent-miner/round.json").write_text("{}")
+    (copy / "tools/pdf-toolkit/src/copy.ts").write_text("export {};\n")
+    assert changed_paths(copy) == ["tools/pdf-toolkit/src/copy.ts"]
+    made = commit(copy, "tools/pdf-toolkit", "Round 4", "pc")
+    push(copy, "refs/heads/miners/pc/pdf-toolkit")
+    assert git(server, "rev-parse", "miners/pc/pdf-toolkit").strip() == made
+    assert git(clone, "branch", "--show-current").strip() == "devsim/pdf-toolkit"
+    (tmp_path / "copies" / "other").mkdir()
+    (tmp_path / "copies" / "other" / "file").write_text("x")
+    with pytest.raises(GitError, match="is not a copy of the clone"):
+        work_copy(clone, tmp_path / "copies" / "other")
 
 
 def test_a_dropped_connection_is_retried_but_a_refusal_is_not(

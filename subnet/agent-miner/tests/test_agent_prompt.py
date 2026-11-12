@@ -120,3 +120,17 @@ def test_the_specs_interface_comes_before_the_features() -> None:
     flat = " ".join(text.split())
     assert "never stop early to save time" in flat
     assert "How the tool fits together" not in task_prompt(facts(frozenset()), NOW)
+
+
+def test_a_picked_task_is_the_agents_only_task_and_pushed_work_is_kept() -> None:
+    pushed = {"score": {"value": 2.5, "features": [{"id": "pdf.split"}], "bugs": []}}
+    text = task_prompt(facts(frozenset({"pdf.merge.output"})), NOW, "pdf.rotate", pushed)
+    task = text.split("## Your task")[1]
+    assert task.startswith("\n\nComplete pdf.rotate (Rotate): make every one of its criteria pass.")
+    assert "Still open:\npdf.rotate.left." in task and "Work on this task only." in task
+    assert "It depends on pdf.merge, which are not complete yet" in task
+    assert "Take one OPEN feature" not in text
+    assert "worth 2.50: it completes\npdf.split. Keep it as it is." in text
+    bug = task_prompt(facts(frozenset()), NOW, "pdf.merge.bug-empty")
+    assert "Fix pdf.merge.bug-empty (Empty merge) in pdf.merge" in bug
+    assert "`tools/pdf-toolkit/tests/e2e/merge/`" in bug and "## Already pushed" not in bug

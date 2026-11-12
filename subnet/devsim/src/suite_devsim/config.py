@@ -16,6 +16,8 @@ class OwnerConfig:
     projects: dict[str, Project]
     scoring: Scoring
     specs: dict[str, Spec]
+    known: dict[str, Project]
+    """Every project in projects.yaml, the sim's and the rest."""
 
     @property
     def tool_dirs(self) -> tuple[str, ...]:
@@ -33,6 +35,7 @@ def owner_config(root: Path) -> OwnerConfig:
         projects={name: projects[name] for name in devsim.projects},
         scoring=load_scoring(root),
         specs={name: load_spec(root, name) for name in devsim.projects},
+        known=projects,
     )
 
 

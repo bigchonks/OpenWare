@@ -15,6 +15,12 @@ DEFAULT_KEYS = {"anthropic": "ANTHROPIC_API_KEY", "openai": "OPENAI_API_KEY"}
 ENV_FILE = ".env"
 TOKEN_ENV = "SUITE_DEVSIM_TOKEN"  # noqa: S105 - the variable name, not a token
 SERVER_ENV = "SUITE_DEVSIM_SERVER"
+EARLIER_CLAUDE = ("claude", "-p", "--dangerously-skip-permissions")
+CLAUDE = (*EARLIER_CLAUDE, "--output-format", "stream-json", "--verbose")
+"""Claude Code reports each step as it happens, so the miner's page shows what it is doing."""
+EFFORTS = ("low", "medium", "high", "xhigh", "max")
+"""Effort levels Claude Code and the Anthropic API accept."""
+AFTER_TASKS = ("stop", "choose")
 
 
 class ConfigError(Exception):
@@ -46,8 +52,12 @@ class ApiSettings:
 
 @dataclass(frozen=True, slots=True)
 class CliSettings:
-    command: tuple[str, ...] = ("claude", "-p", "--dangerously-skip-permissions")
+    command: tuple[str, ...] = CLAUDE
     """The prompt goes to standard input, unless an argument contains {prompt_file}."""
+    model: str | None = None
+    """Claude Code's --model; None leaves Claude Code's own choice."""
+    effort: str | None = None
+    """Claude Code's --effort; None leaves Claude Code's own choice."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -60,6 +70,33 @@ class AgentSettings:
 
 
 @dataclass(frozen=True, slots=True)
+class TaskSettings:
+    """Overrides for one task, a spec feature or bug; None keeps the project's setting."""
+
+    model: str | None = None
+    effort: str | None = None
+    time_limit_minutes: float | None = None
+    """Agent time for the task; when it runs out, the work is checked and the next task starts."""
+    max_fix_rounds: int | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class ProjectSettings:
+    """How the miner works on one project; None keeps the miner's setting."""
+
+    tasks: tuple[str, ...] = ()
+    """Spec features and bugs to work on, in order. Empty lets the agent choose."""
+    after_tasks: str = "stop"
+    """When the picked tasks are done: stop the project for the round, or let the agent choose."""
+    model: str | None = None
+    effort: str | None = None
+    time_limit_minutes: float | None = None
+    """Agent time for the project in one round; None uses agent.time_budget_minutes."""
+    max_fix_rounds: int | None = None
+    task_settings: dict[str, TaskSettings] = field(default_factory=dict)
+
+
+@dataclass(frozen=True, slots=True)
 class Config:
     server: str
     name: str
@@ -67,16 +104,26 @@ class Config:
     token: str = ""
     token_env: str = TOKEN_ENV
     projects: tuple[str, ...] = ("pdf-toolkit",)
+    parallel: int = 1
+    """How many projects the miner works on at once. Above 1, each works in its own copy of the
+    clone under cache/copies."""
     serve_ports: tuple[int, int] = (4173, 4174)
     jobs: int = 3
     push_margin_seconds: int = 120
     max_fix_rounds: int = 3
     cache: Path = HOME / "cache"
+    interface_host: str = "127.0.0.1"
+    interface_port: int = 8190
+    """The miner's page while it mines; 0 turns it off."""
     agent: AgentSettings = field(default_factory=AgentSettings)
+    project_settings: dict[str, ProjectSettings] = field(default_factory=dict)
 
     @property
     def git_url(self) -> str:
         return f"{self.server.rstrip('/')}/git/repo.git"
+
+    def agent_log(self, project: str) -> Path:
+        return self.cache / "logs" / f"agent-{project}.log"
 
     def secret(self) -> str:
         token = self.token or env_value(self.repo, self.token_env)
@@ -98,10 +145,18 @@ def _build(cls: Any, data: Any, where: str) -> Any:
     if unknown:
         raise ConfigError(f"Unknown setting in {where}: {', '.join(unknown)}")
     nested = {"agent": AgentSettings, "api": ApiSettings, "cli": CliSettings}
+    keyed = {"project_settings": ProjectSettings, "task_settings": TaskSettings}
     values: dict[str, Any] = {}
     for name, value in data.items():
         if name in nested:
             values[name] = _build(nested[name], value, f"{where}.{name}")
+        elif name in keyed:
+            if not isinstance(value, dict):
+                raise ConfigError(f"{where}.{name} must be a mapping")
+            values[name] = {
+                str(key): _build(keyed[name], entry or {}, f"{where}.{name}.{key}")
+                for key, entry in value.items()
+            }
         elif name in ("repo", "cache"):
             values[name] = Path(str(value)).expanduser()
         elif isinstance(value, list):
@@ -114,6 +169,32 @@ def _build(cls: Any, data: Any, where: str) -> Any:
         raise ConfigError(f"{where}: {error}") from error
 
 
+def _whole(value: object, low: int) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool) and value >= low
+
+
+def check_overrides(where: str, settings: ProjectSettings | TaskSettings) -> None:
+    """Raises ConfigError when a project's or task's setting has the wrong kind of value."""
+    if settings.model is not None and (not isinstance(settings.model, str) or not settings.model):
+        raise ConfigError(f"{where}: model must be a model name")
+    if settings.effort is not None and settings.effort not in EFFORTS:
+        raise ConfigError(f"{where}: effort must be one of {', '.join(EFFORTS)}")
+    limit = settings.time_limit_minutes
+    if limit is not None and (
+        isinstance(limit, bool) or not isinstance(limit, int | float) or limit <= 0
+    ):
+        raise ConfigError(f"{where}: time_limit_minutes must be a number of minutes above 0")
+    if settings.max_fix_rounds is not None and not _whole(settings.max_fix_rounds, 0):
+        raise ConfigError(f"{where}: max_fix_rounds must be a whole number, 0 or more")
+    if isinstance(settings, ProjectSettings):
+        if settings.after_tasks not in AFTER_TASKS:
+            raise ConfigError(f"{where}: after_tasks must be stop or choose")
+        if not all(isinstance(task, str) and task for task in settings.tasks):
+            raise ConfigError(f"{where}: tasks must be feature or bug ids")
+        for task, overrides in settings.task_settings.items():
+            check_overrides(f"{where}, task {task}", overrides)
+
+
 def _check(config: Config) -> Config:
     agent = config.agent
     if agent.mode not in ("api", "cli") or agent.api.provider not in DEFAULT_KEYS:
@@ -123,6 +204,20 @@ def _check(config: Config) -> Config:
     numbers = [*config.serve_ports, config.jobs, config.push_margin_seconds, config.max_fix_rounds]
     if len(config.serve_ports) != 2 or not all(isinstance(n, int) for n in numbers):
         raise ConfigError("serve_ports needs two port numbers; jobs and the margins are integers")
+    parallel = config.parallel
+    if isinstance(parallel, bool) or not isinstance(parallel, int) or parallel < 1:
+        raise ConfigError("parallel must be a whole number of projects, 1 or more")
+    port = config.interface_port
+    if isinstance(port, bool) or not isinstance(port, int) or not 0 <= port <= 65535:
+        raise ConfigError("interface_port must be a port number, or 0 for no page")
+    for name, settings in config.project_settings.items():
+        check_overrides(f"project_settings.{name}", settings)
+    cli = agent.cli
+    for where, effort in (("agent.cli", cli.effort), ("agent.api", agent.api.effort)):
+        if effort is not None and effort not in EFFORTS:
+            raise ConfigError(f"{where}.effort must be one of {', '.join(EFFORTS)}")
+    if cli.command == EARLIER_CLAUDE:
+        config = replace(config, agent=replace(agent, cli=replace(cli, command=CLAUDE)))
     if not config.projects or not agent.cli.command or not config.server:
         raise ConfigError("server, projects and agent.cli.command must not be empty")
     return config
@@ -144,9 +239,18 @@ def _plain(value: Any) -> Any:
     return value.as_posix() if isinstance(value, Path) else value
 
 
+def _set_only(values: dict[str, Any]) -> dict[str, Any]:
+    return {key: value for key, value in values.items() if value is not None}
+
+
 def save_config(config: Config, path: Path) -> None:
+    """Writes every setting, but leaves out project and task settings that are not set."""
+    data = _plain(asdict(config))
+    for name, project in data["project_settings"].items():
+        tasks = {t: _set_only(v) for t, v in project["task_settings"].items() if _set_only(v)}
+        data["project_settings"][name] = _set_only(project) | {"task_settings": tasks}
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(yaml.safe_dump(_plain(asdict(config)), sort_keys=False), encoding="utf-8")
+    path.write_text(yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
     if sys.platform != "win32":
         path.chmod(0o600)
 

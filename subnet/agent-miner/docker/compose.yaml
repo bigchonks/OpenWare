@@ -9,6 +9,9 @@ services:
     shm_size: 2gb
     security_opt:
       - no-new-privileges:true
+    ports:
+      # The miner's page, at http://localhost:8190 on this computer only.
+      - "127.0.0.1:8190:8190"
     volumes:
       - home:/home/node
       - type: bind

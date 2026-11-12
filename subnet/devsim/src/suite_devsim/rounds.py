@@ -1,9 +1,14 @@
-"""The round state machine: open on the staging head, close, evaluate one by one, merge, repeat.
+"""The round state machine. Each project has its own rounds: one opens on the staging head as soon
+as the project's results there are ready, closes on its clock, then has its submissions evaluated one
+by one and its best merged, while other projects' rounds go on.
 
-Heavy work goes through `Operations`, so the machine runs with fakes in tests.
+`tick` does the light steps, opening and closing rounds, and `work` the heavy ones, evaluating,
+merging and preparing bases, so that a round never waits behind another project's heavy work. Heavy
+work goes through `Operations`, so the machine runs with fakes in tests.
 """
 
 import logging
+import threading
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -12,6 +17,7 @@ from typing import Any, Protocol
 from suite_devsim.gitrepo import MinerRef
 from suite_devsim.store import Store
 from suite_harness.local.score import RankEntry, rank
+from suite_shared.errors import HarnessError
 
 log = logging.getLogger("suite_devsim.rounds")
 
@@ -33,15 +39,22 @@ class Outcome:
 
 
 class Operations(Protocol):
+    def projects(self) -> tuple[str, ...]: ...
+
     def staging_head(self) -> str: ...
 
     def tree_of(self, commit: str) -> str: ...
 
-    def prepare(self, commit: str) -> object: ...
+    def base_ready(self, commit: str, project: str) -> bool:
+        """Whether the project's results on `commit` are there, reusing earlier ones when the
+        change since leaves them as they were. Light work only."""
+        ...
+
+    def prepare(self, commit: str, project: str) -> object: ...
 
     def owner_update(self) -> None: ...
 
-    def freeze(self, number: int) -> list[MinerRef]: ...
+    def freeze(self, number: int, project: str) -> list[MinerRef]: ...
 
     def evaluate(self, submission: dict[str, Any]) -> Outcome: ...
 
@@ -63,53 +76,92 @@ class RoundMachine:
         self,
         store: Store,
         ops: Operations,
-        projects: tuple[str, ...],
         minutes: Callable[[], float],
         clock: Callable[[], datetime] = utcnow,
     ) -> None:
         self.store = store
         self.ops = ops
-        self.projects = projects
         self.minutes = minutes
         self.clock = clock
         self.update_pending = False
+        self.problems: dict[str, str] = {}
+        """Why a project's next round cannot open, by project."""
+        self._blocked: dict[str, str] = {}
+        """The staging commit each project's base failed on; it is not prepared again."""
+        self._lock = threading.Lock()
 
-    def step(self) -> bool:
-        """Advances one step. Returns False when there was nothing to do yet."""
-        current = self.store.current_round()
-        if current is None or current["status"] == "done":
-            self._open(current)
-            return True
-        if current["status"] == "open":
-            return self._close_if_due(current)
-        return self._evaluate_or_finish(current)
+    # The light steps
 
-    def close_now(self) -> bool:
-        current = self.store.current_round()
-        if current is None or current["status"] != "open":
-            return False
-        self.store.set_round(current["number"], "open", closes_at=stamp(self.clock()))
-        return True
+    def tick(self) -> bool:
+        """Closes the rounds that are due and opens the next round of every project whose base is
+        ready. Returns False when there was nothing to do."""
+        with self._lock:
+            busy = False
+            projects = self.ops.projects()
+            for row in self.store.unfinished_rounds():
+                if row["status"] != "open":
+                    continue
+                if row["project"] is None:
+                    # A round every project shared, from before each had its own: it closes at
+                    # once, and no project's own round opens until it is finished.
+                    self.store.set_round(row["number"], "open", closes_at=stamp(self.clock()))
+                    busy = self._close_if_due(self.store.round(row["number"]) or row) or busy
+                elif row["project"] not in projects:
+                    self.store.set_round(row["number"], "done")
+                    busy = True
+            if any(row["project"] is None for row in self.store.unfinished_rounds()):
+                return busy
+            for project in projects:
+                current = self.store.current_round(project)
+                if current is not None and current["status"] == "open":
+                    busy = self._close_if_due(current) or busy
+                elif current is None or current["status"] == "done":
+                    busy = self._open_if_ready(project) or busy
+            return busy
 
-    def _open(self, previous: dict[str, Any] | None) -> None:
-        if self.update_pending:
-            self.ops.owner_update()
-            self.update_pending = False
+    def close_now(self, project: str | None = None) -> list[str]:
+        """Brings the close of the open rounds forward to now: one project's, or every project's.
+        Returns the projects whose round was open."""
+        with self._lock:
+            closed = []
+            for name in (project,) if project else self.ops.projects():
+                current = self.store.current_round(name)
+                if current is not None and current["status"] == "open":
+                    self.store.set_round(current["number"], "open", closes_at=stamp(self.clock()))
+                    closed.append(name)
+            return closed
+
+    def _open_if_ready(self, project: str) -> bool:
         base = self.ops.staging_head()
-        self.ops.prepare(base)
+        if self._blocked.get(project) == base:
+            return False
+        try:
+            ready = self.ops.base_ready(base, project)
+        except (HarnessError, OSError, ValueError) as error:
+            problem = f"{project}: its base on {base[:9]} cannot be read: {error}"[:2000]
+            if self.problems.get(project) != problem:
+                log.warning(problem)
+            self.problems[project] = problem
+            return False
+        if not ready:
+            return False
         opens = self.clock()
-        number = (previous["number"] if previous else 0) + 1
         closes = opens + timedelta(minutes=self.minutes())
-        self.store.open_round(number, base, stamp(opens), stamp(closes))
-        log.info("Round %s opened on %s, closing at %s", number, base[:9], stamp(closes))
+        number = self.store.open_round(project, base, stamp(opens), stamp(closes))
+        self.problems.pop(project, None)
+        log.info(
+            "Round %s of %s opened on %s, closing at %s", number, project, base[:9], stamp(closes)
+        )
+        return True
 
     def _close_if_due(self, current: dict[str, Any]) -> bool:
         if datetime.fromisoformat(current["closes_at"]) > self.clock():
             return False
-        number = current["number"]
+        number, project = current["number"], current["project"]
+        projects = self.ops.projects()
         recorded = 0
-        for ref in self.ops.freeze(number):
-            if ref.commit == current["base_commit"] or ref.project not in self.projects:
+        for ref in self.ops.freeze(number, project):
+            if ref.commit == current["base_commit"] or ref.project not in projects:
                 continue
             pushed = (
                 self.store.push_time(ref.miner, ref.project, ref.commit) or current["closes_at"]
@@ -122,8 +174,65 @@ class RoundMachine:
         else:
             self.store.set_round(number, "done")
             self.ops.after_round(number, merged=False)
-        log.info("Round %s closed with %s submissions", number, recorded)
+        log.info(
+            "Round %s of %s closed with %s submissions",
+            number,
+            project or "every project",
+            recorded,
+        )
         return True
+
+    # The heavy steps
+
+    def work(self) -> bool:
+        """Does one piece of heavy work: an owner update, one evaluation, one round's merge or one
+        project's base. Returns False when there was nothing to do."""
+        if self.update_pending:
+            self.update_pending = False
+            self.ops.owner_update()
+            return True
+        evaluating = [r for r in self.store.unfinished_rounds() if r["status"] == "evaluating"]
+        for row in evaluating:
+            queued = self.store.next_queued(row["number"])
+            if queued is not None:
+                self._evaluate(queued)
+                return True
+        for row in evaluating:
+            self._finish(row)
+            return True
+        return self._prepare_next()
+
+    def _prepare_next(self) -> bool:
+        base = self.ops.staging_head()
+        for project in self.ops.projects():
+            current = self.store.current_round(project)
+            if current is not None and current["status"] != "done":
+                continue
+            if self._blocked.get(project) == base or self.ops.base_ready(base, project):
+                continue
+            try:
+                self.ops.prepare(base, project)
+            except HarnessError as error:
+                self._blocked[project] = base
+                self.problems[project] = (
+                    f"{project}: its next round cannot open, because staging {base[:9]} does not "
+                    f"pass its base checks: {error.message[-1500:]}"
+                )
+                log.warning(self.problems[project])
+            return True
+        return False
+
+    def _finish(self, row: dict[str, Any]) -> None:
+        number = row["number"]
+        projects = [row["project"]] if row["project"] else self.ops.projects()
+        merged = False
+        for project in projects:
+            ranked = self.ranked(number, project)
+            if ranked and self.ops.merge(number, project, ranked) is not None:
+                merged = True
+        with self._lock:
+            self.store.set_round(number, "done")
+        self.ops.after_round(number, merged)
 
     def _evaluate(self, submission: dict[str, Any]) -> None:
         twin = self.store.evaluated_twin(
@@ -158,21 +267,6 @@ class RoundMachine:
             changed_lines=outcome.changed_lines, report_path=outcome.report_path,
             work_path=outcome.work_path, rebased_onto=outcome.rebased_onto,
         )  # fmt: skip
-
-    def _evaluate_or_finish(self, current: dict[str, Any]) -> bool:
-        number = current["number"]
-        queued = self.store.next_queued(number)
-        if queued is not None:
-            self._evaluate(queued)
-            return True
-        merged = False
-        for project in self.projects:
-            ranked = self.ranked(number, project)
-            if ranked and self.ops.merge(number, project, ranked) is not None:
-                merged = True
-        self.store.set_round(number, "done")
-        self.ops.after_round(number, merged)
-        return True
 
     def ranked(self, number: int, project: str) -> list[dict[str, Any]]:
         """Scored submissions with value above 0, best first; their rank is stored."""

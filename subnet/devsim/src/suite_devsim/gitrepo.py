@@ -1,10 +1,13 @@
 """The development sim's bare repository: staging, production and one ref per miner and project."""
 
 import io
+import os
 import re
+import shutil
 import subprocess
 import sys
 import tarfile
+import threading
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -82,10 +85,10 @@ def miner_refs(repo: Path) -> list[MinerRef]:
     return found
 
 
-def freeze(repo: Path, number: int) -> list[MinerRef]:
-    """Moves every miner ref to refs/devsim/rounds/<number>/ in one transaction, so the round's
-    submissions are fixed and the next round starts with no miner refs."""
-    refs = miner_refs(repo)
+def freeze(repo: Path, number: int, project: str | None = None) -> list[MinerRef]:
+    """Moves the project's miner refs, or every miner ref, to refs/devsim/rounds/<number>/ in one
+    transaction, so the round's submissions are fixed and its next round starts with none."""
+    refs = [ref for ref in miner_refs(repo) if project is None or ref.project == project]
     if not refs:
         return []
     lines = []
@@ -130,8 +133,35 @@ def config_tree(repo: Path, commit: str, target: Path) -> Path:
         ["git", "archive", "--format=tar", commit, "product", "schemas"],
         cwd=repo, capture_output=True, check=True,
     ).stdout  # fmt: skip
-    target.mkdir(parents=True, exist_ok=True)
+    # Unpacked aside and moved into place, as the round clock and the worker can ask at once.
+    scratch = target.with_name(f".{target.name}.{os.getpid()}.{threading.get_ident()}")
+    shutil.rmtree(scratch, ignore_errors=True)
+    scratch.mkdir(parents=True)
     with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
-        tar.extractall(target, filter="data")
-    marker.write_text(commit)
+        tar.extractall(scratch, filter="data")
+    (scratch / ".complete").write_text(commit)
+    if target.is_dir() and not marker.is_file():
+        shutil.rmtree(target, ignore_errors=True)
+    try:
+        scratch.rename(target)
+    except OSError:
+        shutil.rmtree(scratch, ignore_errors=True)
     return target
+
+
+def history(repo: Path, head: str, back_to: str | None, limit: int = 200) -> list[str]:
+    """`head` and the commits before it on its first-parent line, newest first, down to and with
+    `back_to`. Just `head` when `back_to` is not before it."""
+    if back_to is None or back_to == head:
+        return [head]
+    if merge_base(repo, back_to, head) != back_to:
+        return [head]
+    found = run_git(
+        repo, "rev-list", "--first-parent", f"--max-count={limit}", f"{back_to}..{head}"
+    ).split()
+    return [*found, back_to]
+
+
+def changed_paths(repo: Path, old: str, new: str) -> list[str]:
+    output = run_git(repo, "diff", "--name-only", "--no-renames", old, new)
+    return [line for line in output.splitlines() if line]

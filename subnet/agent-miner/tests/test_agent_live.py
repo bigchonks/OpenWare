@@ -3,9 +3,9 @@
 Run with `uv run pytest -m devsim agent-miner/tests/test_agent_live.py -s`. Ports: the sim on
 4179, the stub model on 4180, browser runs on 4177 and 4178, shared by the sim and the miners.
 
-In one round, a CLI-mode miner whose fake agent applies the recorded `reverse` submission and an
-API-mode miner whose stub model writes the recorded `rotate` submission through the tools both run
-the check on their side and push. Each brings the document workspace and completes it and its own
+In one pdf-toolkit round, a CLI-mode miner whose fake agent applies the recorded `reverse`
+submission and an API-mode miner whose stub model writes the recorded `rotate` submission through
+the tools both run the check on their side and push. Each brings the document workspace and completes it and its own
 feature; the sim evaluates both, and rotate (priority 1) beats reverse (priority 2).
 """
 
@@ -157,7 +157,7 @@ def test_agent_miners_check_push_and_win_in_a_real_round(work: Path) -> None:
         }
         set_up_miner(work, "cli-miner", tokens["cli-miner"], cli_agent)
         api_clone = set_up_miner(work, "api-miner", tokens["api-miner"], api_agent)
-        open_round(owner, 1)
+        number = open_round(owner)["number"]
         assert "pushed" in agent_miner(work, "cli-miner", "round")
         with serving(4180) as stub:
             stub.script = recording_steps(api_clone, work / "recipe", "rotate")
@@ -166,9 +166,9 @@ def test_agent_miners_check_push_and_win_in_a_real_round(work: Path) -> None:
             m["content"] for s in stub.seen for m in s.body["messages"] if m["role"] == "tool"
         ]
         assert any(c.startswith("Check passed") for c in checked), checked
-        owner.post("/api/owner/rounds/close")
-        wait_for(lambda: owner.round_done(1), 7200, "round 1 to finish")
-        rows = submissions(owner, 1)
+        owner.post("/api/owner/rounds/close?project=pdf-toolkit")
+        wait_for(lambda: owner.round_done(number), 7200, f"round {number} to finish")
+        rows = submissions(owner, number)
         assert (rows["api-miner"]["rank"], rows["api-miner"]["merged"]) == (1, 1)
         assert (rows["cli-miner"]["status"], rows["cli-miner"]["rank"]) == ("scored", 2)
         report = owner.get(f"/api/submissions/{rows['api-miner']['id']}")["report"]

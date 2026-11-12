@@ -23,6 +23,7 @@ from fastapi.responses import (
 
 from suite_devsim import VERSION, gitrepo, pages
 from suite_devsim.auth import SESSION_COOKIE, Auth, Identity, issue_miner_token, require
+from suite_devsim.githook import rounds_text
 from suite_devsim.gitserve import serve_git
 from suite_devsim.settings import Settings
 from suite_devsim.snapshot import retirable
@@ -46,21 +47,36 @@ class AppContext:
         return {
             "version": VERSION,
             "projects": list(self.ops.projects()),
+            "rounds": "per project",
             "round_minutes": self.ops.round_minutes(),
             "git_url": self.settings.git_url,
         }
 
-    def base_commit(self) -> str:
-        """The open round's base, or the staging head between rounds."""
-        current = self.store.current_round()
-        if current and current["status"] != "done":
-            return str(current["base_commit"])
-        return self.ops.staging_head()
+    def base_commit(self, project: str) -> str:
+        """The base of the project's latest round, or the staging head before its first."""
+        current = self.store.current_round(project)
+        return str(current["base_commit"]) if current else self.ops.staging_head()
+
+    def has_results(self, commit: str, project: str) -> bool:
+        base = load_base(self.settings.cache, commit)
+        return base is not None and project in base.results.projects
 
     def acceptance(self, commit: str, project: str) -> dict[str, str]:
         base = load_base(self.settings.cache, commit)
         run = base.results.projects.get(project) if base else None
         return run.acceptance(project) if run else {}
+
+    def open_rounds(self) -> dict[str, str]:
+        """When each project's open round closes."""
+        found = {}
+        for project in self.ops.projects():
+            current = self.store.current_round(project)
+            if current and current["status"] == "open":
+                found[project] = str(current["closes_at"])
+        return found
+
+    def problems(self) -> dict[str, str]:
+        return dict(self.worker.machine.problems) if self.worker else {}
 
     def project_state(self, commit: str, project: str) -> dict[str, Any]:
         spec = self.ops.config(commit).specs[project]
@@ -106,7 +122,7 @@ class AppContext:
 
 
 def _spec_json(ctx: AppContext, project: str) -> dict[str, Any]:
-    commit = ctx.base_commit()
+    commit = ctx.base_commit(project)
     config = ctx.ops.config(commit)
     if project not in config.specs:
         raise HTTPException(404, "Unknown project")
@@ -153,24 +169,27 @@ def _round_json(ctx: AppContext, number: int) -> dict[str, Any]:
     return {**row, "submissions": submissions, "merges": ctx.store.merges(number)}
 
 
+def _project_round(ctx: AppContext, who: Identity, project: str) -> dict[str, Any]:
+    """The project's latest round, with what its base meets and where to push for it."""
+    current = ctx.store.current_round(project)
+    commit = current["base_commit"] if current else ctx.ops.staging_head()
+    found: dict[str, Any] = dict(current) if current else {"number": None, "status": "none"}
+    found |= {"project": project, "base_commit": commit}
+    found |= ctx.project_state(commit, project)
+    found["base_results"] = (
+        f"/api/bases/{commit}/results" if current and ctx.has_results(commit, project) else None
+    )
+    found["ref"] = f"refs/heads/miners/{who.name}/{project}" if who.kind == "miner" else None
+    found["waiting"] = ctx.problems().get(project)
+    return found
+
+
 def _current_json(ctx: AppContext, who: Identity) -> dict[str, Any]:
-    current = ctx.store.current_round()
-    if current is None:
-        return {"number": None, "status": "none", "git_url": ctx.settings.git_url}
-    commit = current["base_commit"]
-    projects = {}
-    for project in ctx.ops.projects():
-        state = ctx.project_state(commit, project)
-        state["ref"] = f"refs/heads/miners/{who.name}/{project}" if who.kind == "miner" else None
-        projects[project] = state
+    """Each project's round. Projects have rounds of their own, each on its own clock."""
     return {
-        **current,
         "now": now(),
         "git_url": ctx.settings.git_url,
-        "base_results": f"/api/bases/{commit}/results"
-        if load_base(ctx.settings.cache, commit)
-        else None,
-        "projects": projects,
+        "projects": {project: _project_round(ctx, who, project) for project in ctx.ops.projects()},
     }
 
 
@@ -304,11 +323,12 @@ def _owner_api(app: FastAPI, ctx: AppContext) -> None:
         return {"revoked": ctx.store.revoke_miner(name)}
 
     @app.post("/api/owner/rounds/close")
-    def close(_: Owner) -> dict[str, bool]:
-        closed = ctx.worker.machine.close_now() if ctx.worker else False
-        if ctx.worker:
-            ctx.worker.wake.set()
-        return {"closing": closed}
+    def close(_: Owner, project: str | None = None) -> dict[str, Any]:
+        """Closes every project's open round now, or only `?project=<project>`'s."""
+        if project is not None and project not in ctx.ops.projects():
+            raise HTTPException(404, "Unknown project")
+        closed = ctx.worker.close_now(project) if ctx.worker else []
+        return {"closing": bool(closed), "projects": closed}
 
     @app.post("/api/owner/update")
     async def update(request: Request, _: Owner) -> dict[str, Any]:
@@ -323,7 +343,7 @@ def _owner_api(app: FastAPI, ctx: AppContext) -> None:
             ) from error
         queue_update(ctx, retire, reset)
         return {
-            "status": "queued for the next round boundary",
+            "status": "queued; staging takes it once the worker is free and its checks pass",
             "retire": sorted(ctx.ops.retire),
             "reset": sorted(ctx.ops.reset),
         }
@@ -386,13 +406,11 @@ def _git_routes(app: FastAPI, ctx: AppContext) -> None:
         )
         if pushing and who.kind != "miner":
             raise HTTPException(403, "Only miner tokens can push")
-        current = ctx.store.current_round()
-        closes = current["closes_at"] if current and current["status"] == "open" else ""
         extra = {
             "REMOTE_USER": who.name,
             "SUITE_DEVSIM_HTTP": "1",
             "SUITE_DEVSIM_MINER": who.name if who.kind == "miner" else "",
-            "SUITE_DEVSIM_CLOSES_AT": closes,
+            "SUITE_DEVSIM_ROUNDS": rounds_text(ctx.open_rounds()),
             "SUITE_DEVSIM_PROJECTS": ",".join(ctx.ops.projects()),
         }
         after = (
@@ -402,8 +420,12 @@ def _git_routes(app: FastAPI, ctx: AppContext) -> None:
 
 
 def notices(ctx: AppContext) -> list[str]:
-    error = ctx.worker.last_error if ctx.worker else ""
-    found = [f"The worker reported: {error}"] if error else []
+    found = []
+    if ctx.worker and ctx.worker.last_error:
+        found.append(f"The worker reported: {ctx.worker.last_error}")
+    if ctx.worker and ctx.worker.clock_error:
+        found.append(f"The round clock reported: {ctx.worker.clock_error}")
+    found += list(ctx.problems().values())
     return found + ([ctx.ops.update_problem] if ctx.ops.update_problem else [])
 
 
@@ -454,12 +476,10 @@ def _page_routes(app: FastAPI, ctx: AppContext) -> None:
             return to_login()
         rounds = ctx.store.rounds()
         merges = {r["number"]: len(ctx.store.merges(r["number"])) for r in rounds}
+        current = {p: ctx.store.current_round(p) for p in ctx.ops.projects()}
         return HTMLResponse(
-            pages.index_page(
-                ctx.info(), ctx.store.current_round(), rounds, merges, viewer(identity),
-                notices(ctx),
-            )
-        )  # fmt: skip
+            pages.index_page(ctx.info(), current, rounds, merges, viewer(identity), notices(ctx))
+        )
 
     @app.get("/rounds/{number}", response_class=HTMLResponse)
     def round_page(number: int, request: Request) -> Response:
@@ -485,7 +505,7 @@ def _page_routes(app: FastAPI, ctx: AppContext) -> None:
         path = row.get("report_path")
         patch = Path(path).parent / "diff.patch" if path else None
         diff = patch.read_text() if patch and patch.is_file() else ""
-        spec = ctx.ops.config(ctx.base_commit()).specs.get(row["project"])
+        spec = ctx.ops.config(ctx.base_commit(row["project"])).specs.get(row["project"])
         page = pages.submission_page(
             ctx.info(), row, ctx.report(row), diff, _logs(ctx, row), spec, viewer(identity)
         )
@@ -496,7 +516,7 @@ def _page_routes(app: FastAPI, ctx: AppContext) -> None:
         identity = who(request)
         if identity is None:
             return to_login()
-        commit = ctx.base_commit()
+        commit = ctx.base_commit(project)
         config = ctx.ops.config(commit)
         spec = config.specs.get(project)
         if spec is None:
@@ -570,8 +590,7 @@ def _owner_pages(
         if action == "promote":
             ctx.worker.submit("promote", ctx.store.add_promotion())
         elif action == "close":
-            ctx.worker.machine.close_now()
-            ctx.worker.wake.set()
+            ctx.worker.close_now()
         else:
             ctx.worker.submit(action)
         return RedirectResponse("/owner" if action != "close" else "/", 303)

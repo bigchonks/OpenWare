@@ -12,7 +12,7 @@ from suite_harness.gates.playwright_report import TestKey
 from suite_harness.gates.ratchet import check_ratchet, tool_metrics
 from suite_harness.gates.record import GateLog
 from suite_harness.gates.scope import Scope, check_scope
-from suite_harness.local.base import BaseResults, acceptance_outcomes, chromium_passed
+from suite_harness.local.base import BaseResults, acceptance_outcomes, chromium_passed, save_seed
 from suite_harness.local.browser import (
     ALL_BROWSERS,
     CHROMIUM,
@@ -53,6 +53,10 @@ REPLACED_TESTS = (
     "feature directory where it also makes an acceptance test newly pass; otherwise add a new test "
     "file"
 )
+
+
+SEED = "seed.json"
+"""The passing check's first run, in its work folder, for the base of the commit that merges it."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -527,6 +531,7 @@ def run_check(inputs: CheckInputs) -> CheckReport:
         "vitest-cache",
     ):
         shutil.rmtree(inputs.work / name, ignore_errors=True)
+    (inputs.work / SEED).unlink(missing_ok=True)
     (inputs.work / "logs").mkdir(parents=True, exist_ok=True)
     run = _Run(inputs)
     started, started_at = time.monotonic(), now()
@@ -537,6 +542,8 @@ def run_check(inputs: CheckInputs) -> CheckReport:
         error = failure
     except Exception as failure:
         error = HarnessError(ErrorCode.VALIDATOR_INTERNAL, f"{type(failure).__name__}: {failure}")
+    if error is None and run.suite is not None and inputs.mode == "check":
+        save_seed(inputs.work / SEED, run.suite)
     return _report(run, error, started_at, time.monotonic() - started)
 
 

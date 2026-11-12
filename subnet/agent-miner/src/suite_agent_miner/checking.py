@@ -9,15 +9,24 @@ import json
 import os
 import shutil
 import sys
+import threading
 import time
+from collections.abc import Callable, Collection
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 from suite_agent_miner.client import SimClient
 from suite_agent_miner.config import Config
+from suite_agent_miner.repo import WORK_DIR
 from suite_harness.gates.build import native_build
-from suite_harness.local.base import BaseResults, built_tree, load_base, prepare_base
+from suite_harness.local.base import (
+    BaseResults,
+    built_tree,
+    load_base,
+    prepare_base,
+    save_results,
+)
 from suite_harness.local.browser import (
     ALL_BROWSERS,
     acceptance_dir,
@@ -40,6 +49,17 @@ from suite_shared.spec import Spec, load_spec
 DEFAULT_CHECK_SECONDS = 600
 KEEP_BASES = 2
 REPORT_KEY = "report.key"
+INSTALLED = f"{WORK_DIR}/installed"
+"""The lockfile's hash when the copy last installed its dependencies."""
+
+
+@dataclass(frozen=True, slots=True)
+class WorkTree:
+    """Where a project is worked on: the clone, or the project's own copy when the miner works on
+    several at once, with the two ports its browser tests serve on."""
+
+    path: Path
+    ports: tuple[int, int]
 
 
 @dataclass(frozen=True, slots=True)
@@ -88,38 +108,44 @@ class LocalChecker:
     def __init__(self, config: Config, client: SimClient) -> None:
         self.config, self.client = config, client
         self.repo, self.cache = config.repo, config.cache
+        self._syncing = threading.Lock()
 
     @property
     def check_seconds(self) -> float:
         return float(read_state(self.cache).get("check_seconds", DEFAULT_CHECK_SECONDS))
 
-    def _run(self, argv: tuple[str, ...], name: str, timeout: int) -> None:
+    def _run(self, argv: tuple[str, ...], name: str, timeout: int, tree: Path) -> None:
         log = self.cache / "logs" / f"{name}.log"
         log.parent.mkdir(parents=True, exist_ok=True)
         log.write_bytes(b"")
-        result = run_command(argv, self.repo, command_env(), timeout, log)
+        result = run_command(argv, tree, command_env(), timeout, log)
         if not result.ok:
             raise HarnessError(
                 ErrorCode.VALIDATOR_CONFIG, f"{' '.join(argv[:3])} failed (log: {log}):\n"
                 f"{result.output[-3000:]}"
             )  # fmt: skip
 
-    def sync(self) -> None:
-        """Installs dependencies when the lockfile changed and builds what the check serves (cached)."""
-        lock = hashlib.sha256((self.repo / "pnpm-lock.yaml").read_bytes()).hexdigest()
-        if read_state(self.cache).get("lock") != lock or not (self.repo / "node_modules").is_dir():
-            self._run(install_command(self.cache / "pnpm-store"), "install", 1800)
-            write_state(self.cache, lock=lock)
-        self._run(build_command(self.repo, self.cache / "turbo"), "build", 3600)
-        for project in self._native_projects():
-            for command in native_build(project.tool_dir.removeprefix("tools/")):
-                self._run(command, "native-build", 3600)
+    def sync(self, tree: Path, projects: tuple[str, ...]) -> None:
+        """Installs dependencies in the clone or a copy when its lockfile changed, and builds what
+        the check serves (cached). One sync at a time, as each keeps the CPU busy."""
+        with self._syncing:
+            lock = hashlib.sha256((tree / "pnpm-lock.yaml").read_bytes()).hexdigest()
+            marker = tree / INSTALLED
+            installed = marker.read_text(encoding="utf-8") if marker.is_file() else ""
+            if installed != lock or not (tree / "node_modules").is_dir():
+                self._run(install_command(self.cache / "pnpm-store"), "install", 1800, tree)
+                marker.parent.mkdir(exist_ok=True)
+                marker.write_text(lock, encoding="utf-8")
+            self._run(build_command(tree, self.cache / "turbo"), "build", 3600, tree)
+            for project in self._native_projects(tree, projects):
+                for command in native_build(project.tool_dir.removeprefix("tools/")):
+                    self._run(command, "native-build", 3600, tree)
 
-    def _native_projects(self) -> list[Project]:
-        """The configured projects that are native tools, which build with Cargo and run their
-        tests in a Linux desktop session."""
-        known = load_projects(self.repo)
-        natives = [known[n] for n in self.config.projects if n in known and known[n].native]
+    def _native_projects(self, tree: Path, projects: tuple[str, ...]) -> list[Project]:
+        """The projects that are native tools, which build with Cargo and run their tests in a
+        Linux desktop session."""
+        known = load_projects(tree)
+        natives = [known[n] for n in projects if n in known and known[n].native]
         if natives and sys.platform == "win32":
             raise HarnessError(
                 ErrorCode.VALIDATOR_CONFIG,
@@ -131,25 +157,28 @@ class LocalChecker:
 
     def install_browser(self) -> None:
         """Chromium runs every check; Firefox and WebKit run acceptance tests that fail only there."""
-        self._run(("pnpm", "exec", "playwright", "install", *ALL_BROWSERS), "playwright", 1800)
+        argv = ("pnpm", "exec", "playwright", "install", *ALL_BROWSERS)
+        self._run(argv, "playwright", 1800, self.repo)
 
-    def results(self, project: str, commit: str) -> BaseResults:
+    def results(self, project: str, commit: str, ports: tuple[int, int]) -> BaseResults:
         """The server's results for the base, or the validator's preparation run here."""
         ready = load_base(self.cache, commit)
-        if ready is not None:
+        if ready is not None and project in ready.results.projects:
             return ready.results
         data = self.client.base_results(commit)
-        if data is None:
-            ports = self.config.serve_ports
+        found = BaseResults.from_dict(data) if data else None
+        if found is None or project not in found.projects:
             return prepare_base(self.repo, commit, self.cache, ports, (project,)).results
-        return BaseResults.from_dict(data)
+        return found
 
-    def base_tree(self, commit: str, results: BaseResults) -> Path:
-        """The built base; its results are saved beside it so a later call finds both."""
-        tree = built_tree(self.repo, commit, self.cache)
-        saved = self.cache / "bases" / commit / "results.json"
-        if not saved.is_file():
-            saved.write_text(json.dumps(results.to_dict(), indent=1), encoding="utf-8")
+    def base_tree(self, commit: str, project: str, results: BaseResults) -> Path:
+        """The built base, with the project's native tool if it is one; the project's results are
+        saved beside it so a later call finds both."""
+        tree = built_tree(self.repo, commit, self.cache, (project,))
+        ready = load_base(self.cache, commit)
+        if ready is None or project not in ready.results.projects:
+            mine = BaseResults(commit, results.metrics, {project: results.projects[project]})
+            save_results(self.cache, mine, load_projects(tree))
         return tree
 
     def cached(self, prepared: Prepared, patch: str) -> CheckReport | None:
@@ -165,22 +194,36 @@ class LocalChecker:
             return None
         return CheckReport(data)
 
-    def check(self, prepared: Prepared, base_tree: Path, patch: str) -> CheckReport:
+    def check(
+        self,
+        prepared: Prepared,
+        base_tree: Path,
+        patch: str,
+        tree: WorkTree,
+        waiting: Callable[[], None] | None = None,
+        abandon: Callable[[], bool] | None = None,
+    ) -> CheckReport:
+        """Checks `patch` in `tree`. Checks take turns across projects, so none is slowed by
+        another; `waiting` is called when this one has to wait for its turn, and the wait raises
+        AbandonedError as soon as `abandon` returns true."""
         work = self.cache / "work" / prepared.project.id
         work.mkdir(parents=True, exist_ok=True)
         stop_earlier_check(work / "check.pid")
         with exclusive(work / "check.lock"):
             (work / "check.pid").write_text(str(os.getpid()))
             try:
-                return self._check(prepared, base_tree, patch, work)
+                with exclusive(self.cache / "checks.lock", waiting, abandon):
+                    return self._check(prepared, base_tree, patch, work, tree)
             finally:
                 (work / "check.pid").unlink(missing_ok=True)
 
-    def _check(self, prepared: Prepared, base_tree: Path, patch: str, work: Path) -> CheckReport:
+    def _check(
+        self, prepared: Prepared, base_tree: Path, patch: str, work: Path, tree: WorkTree
+    ) -> CheckReport:
         inputs = CheckInputs(
-            tree=self.repo, patch=patch, base=prepared.results, base_tree=base_tree,
+            tree=tree.path, patch=patch, base=prepared.results, base_tree=base_tree,
             project=prepared.project, spec=prepared.spec, scoring=prepared.scoring,
-            devsim=prepared.devsim, ports=self.config.serve_ports, work=work, jobs=self.config.jobs,
+            devsim=prepared.devsim, ports=tree.ports, work=work, jobs=self.config.jobs,
         )  # fmt: skip
         started = time.monotonic()
         (work / REPORT_KEY).unlink(missing_ok=True)
@@ -192,13 +235,14 @@ class LocalChecker:
             write_state(self.cache, check_seconds=round(time.monotonic() - started))
         return report
 
-    def prune(self, keep: str) -> None:
-        """Keeps the newest built bases and the current one; each takes hundreds of megabytes."""
+    def prune(self, keep: Collection[str]) -> None:
+        """Keeps the newest built bases and the ones projects work on now; each takes hundreds of
+        megabytes."""
         bases = self.cache / "bases"
         if not bases.is_dir():
             return
         found = sorted(bases.iterdir(), key=lambda p: p.stat().st_mtime, reverse=True)
-        for old in [p for p in found if p.name != keep][KEEP_BASES:]:
+        for old in [p for p in found if p.name not in keep][KEEP_BASES:]:
             shutil.rmtree(old, ignore_errors=True)
 
 
@@ -227,11 +271,12 @@ def _outcome_lines(outcomes: dict[tuple[str, str, str], str], errors: dict[Any, 
     return lines
 
 
-def run_files(config: Config, tool_dir: str, files: list[str]) -> str:
-    """Builds the tool in the clone and runs only `files` against it: a quick look at a few tests
-    while working. It decides nothing; the full check does."""
-    project = next(p for p in load_projects(config.repo).values() if p.tool_dir == tool_dir)
-    known = set(suite_files(config.repo, project.id, tool_dir, native=project.native))
+def run_files(config: Config, tree: WorkTree, tool_dir: str, files: list[str]) -> str:
+    """Builds the tool in the clone or copy and runs only `files` against it: a quick look at a few
+    tests while working. It decides nothing; the full check does."""
+    repo = tree.path
+    project = next(p for p in load_projects(repo).values() if p.tool_dir == tool_dir)
+    known = set(suite_files(repo, project.id, tool_dir, native=project.native))
     unknown = [f for f in files if f not in known]
     if unknown:
         raise HarnessError(
@@ -239,7 +284,7 @@ def run_files(config: Config, tool_dir: str, files: list[str]) -> str:
             f"Not a browser test of {project.id}: {', '.join(unknown)}. Give acceptance test files "
             f"or files under {tool_dir}/tests/e2e/ as repository paths.",
         )
-    scoring = load_scoring(config.repo)
+    scoring = load_scoring(repo)
     work = config.cache / "work" / f"{project.id}-files"
     tool = tool_dir.removeprefix("tools/")
     builds = (
@@ -249,14 +294,12 @@ def run_files(config: Config, tool_dir: str, files: list[str]) -> str:
     log.parent.mkdir(parents=True, exist_ok=True)
     log.write_bytes(b"")
     for build in builds:
-        built = run_command(
-            build, config.repo, command_env(), scoring.limits.step_seconds["build"], log
-        )
+        built = run_command(build, repo, command_env(), scoring.limits.step_seconds["build"], log)
         if not built.ok:
             return f"The build failed:\n{built.output[-6000:]}"
-    native = native_run(config.repo, project)
+    native = native_run(repo, project)
     result = run_suite(
-        config.repo, config.repo, files, config.serve_ports, work, tool=tool,
+        repo, repo, files, tree.ports, work, tool=tool,
         timeout=scoring.limits.step_seconds["e2e"], workers=config.jobs,
         browsers=first_browsers(native), native=native,
     )  # fmt: skip

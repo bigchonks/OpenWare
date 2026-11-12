@@ -1,6 +1,6 @@
 # Mining in the development sim
 
-The agent miner runs a coding agent on your own computer for the [development sim](../devsim.md). Each round it starts from the round's base, gives the agent a prompt built from the spec and the docs, runs the same check the sim's validator runs, gives any failures back to the agent, and pushes the best passing state to your ref before the round closes.
+The agent miner runs a coding agent on your own computer for the [development sim](../devsim.md). Each project has rounds of its own, on its own clock. In a project's round, the miner starts from the round's base, gives the agent a prompt built from the spec and the docs, runs the same check the sim's validator runs, gives any failures back to the agent, and pushes the best passing state to your ref before the round closes.
 
 It runs on Windows, macOS and Linux. It calls git, pnpm and node directly and never needs bash.
 
@@ -59,7 +59,9 @@ docker compose logs -f
 3. `up -d` starts mining in the background. The miner starts again by itself after a crash or when Docker restarts.
 4. `logs -f` shows the miner's output. Press Ctrl+C to stop watching; the miner keeps running.
 
-Each time it starts, the container fetches the latest `staging` into its own clone, runs `init`, and then mines every round. After an owner update to the miner, `docker compose restart` starts it on the new code at once. `docker compose stop` stops it.
+While it runs, the miner's page is at http://localhost:8190 on your computer. See [The miner's page](#the-miners-page).
+
+Each time it starts, the container fetches the latest `staging` into its own clone, runs `init`, and then mines every project's rounds. After an owner update to the miner, `docker compose restart` starts it on the new code at once. `docker compose stop` stops it.
 
 - Your `.env` is mounted read-only, and the container copies it into its own clone each time it starts, so after you edit it, run `docker compose restart`. Its values are not passed on as environment variables, so, as on a PC, Claude Code does not get them.
 - The container's clone, the cache and Claude Code's sign-in are kept in the Docker volume `suite-miner_home`, not in your folder. `docker compose down -v` deletes the container and the volume.
@@ -92,8 +94,12 @@ The default. The miner writes the prompt to `.agent-miner/prompt.md` in the clon
 agent:
   mode: cli
   cli:
-    command: [claude, -p, --dangerously-skip-permissions]
+    command: [claude, -p, --dangerously-skip-permissions, --output-format, stream-json, --verbose]
 ```
+
+To choose Claude Code's model and effort level, set `model` and `effort` under `cli`, or use the miner's page. The miner then adds `--model` and `--effort` to the command, in place of any already there. A project or task can choose its own; see [Model, effort and limits](#model-effort-and-limits). Other commands get neither.
+
+`--output-format stream-json --verbose` makes Claude Code report each step as it happens. The miner turns those reports into readable lines, such as `> Bash: pnpm test`, for its log and its page. A config saved with the earlier default command, without those two options, gets them when the miner loads it.
 
 Another agent that takes the file's path instead:
 
@@ -101,7 +107,7 @@ Another agent that takes the file's path instead:
     command: [my-agent, --instructions, "{prompt_file}"]
 ```
 
-The prompt tells the agent to run the check itself with `uv run --directory subnet --package suite-agent-miner agent-miner check`, and to run single test files with `--files`. The check takes several minutes, longer than Claude Code's usual two-minute limit for a shell command, so the miner sets `BASH_DEFAULT_TIMEOUT_MS` to 30 minutes and `BASH_MAX_TIMEOUT_MS` to 60 minutes for the agent unless you set them yourself. `--dangerously-skip-permissions` lets Claude Code run any command without asking, so use a clone that holds nothing else.
+The prompt tells the agent to run the check itself with `uv run --project "<clone>/subnet" --package suite-agent-miner agent-miner check` from the folder it works in, and to run single test files with `--files`. The check uses the miner's own code from your clone and checks the folder it is run from, which is a project's copy when the miner works on several projects at once. The check takes several minutes, longer than Claude Code's usual two-minute limit for a shell command, so the miner sets `BASH_DEFAULT_TIMEOUT_MS` to 30 minutes and `BASH_MAX_TIMEOUT_MS` to 60 minutes for the agent unless you set them yourself. `--dangerously-skip-permissions` lets Claude Code run any command without asking, so use a clone that holds nothing else.
 
 ### API mode
 
@@ -136,12 +142,35 @@ For an OpenAI-compatible endpoint: `init --agent openai --model <model> --base-u
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `projects` | `[pdf-toolkit]` | The projects to work on, one after another in a round, such as `[pdf-toolkit, audio-editor]` |
-| `serve_ports` | `[4173, 4174]` | Two free local ports the check serves the platform on |
+| `projects` | `[pdf-toolkit]` | The projects to work on in a round, such as `[pdf-toolkit, audio-editor]`. The miner's page changes this for you. |
+| `parallel` | `1` | How many projects to work on at the same time. See [Several projects at once](#several-projects-at-once). The miner's page changes this for you. |
+| `serve_ports` | `[4173, 4174]` | Two free local ports the check serves the platform on. With `parallel` above 1, the second project uses the next two, and so on. |
 | `jobs` | `3` | Check steps that run at the same time |
 | `push_margin_seconds` | `120` | Time kept free before the round closes, for the last push |
-| `max_fix_rounds` | `3` | How often the agent gets the check's findings back for one piece of work |
+| `max_fix_rounds` | `3` | How often the agent gets the check's findings back for one task |
 | `cache` | `~/.suite-agent-miner/cache` | Dependencies, builds, logs and reports |
+| `interface_host` | `127.0.0.1` | The address the miner's page listens on |
+| `interface_port` | `8190` | The port of the miner's page; `0` turns the page off |
+| `project_settings` | none | Each project's picked tasks, model, effort and limits. The miner's page writes them; see below. |
+
+### Project and task settings
+
+The miner's page saves what you choose for a project under `project_settings`. You can also write it yourself:
+
+```yaml
+project_settings:
+  pdf-toolkit:
+    tasks: [pdf.split, pdf.merge]   # features and bugs to work on, in this order
+    after_tasks: stop               # or choose: then the agent picks open tasks itself
+    model: opus
+    effort: high
+    time_limit_minutes: 30          # agent time for the project in one round
+    max_fix_rounds: 2
+    task_settings:
+      pdf.merge: {model: sonnet, effort: max, time_limit_minutes: 15}
+```
+
+Every setting is optional. A task's own setting comes first, then its project's, then the miner's: `agent.cli.model` and `agent.cli.effort`, or the API's `model` and `effort`, `agent.time_budget_minutes` and `max_fix_rounds`. Effort is one of `low`, `medium`, `high`, `xhigh` and `max`.
 
 ## Check your work
 
@@ -162,40 +191,105 @@ uv run --package suite-agent-miner agent-miner round
 uv run --package suite-agent-miner agent-miner run
 ```
 
-`round` works on the open round once, or waits for the next one. `run` works on every round until you stop it with Ctrl+C.
+`round` works on one round of each ticked project, waiting for each to open, then stops. `run` works on every round until you stop it with Ctrl+C.
 
-In a round, for each project, the miner:
+The miner asks the server every 15 seconds which rounds are open. Each ticked project starts as soon as its round opens and a slot is free, so one project can start while another is still at work, and a project whose round is evaluated or whose base is being tested does not hold up the others.
+
+In a project's round, the miner:
 
 1. Skips the round if it closes too soon for the agent and one check.
-2. Fetches `staging` and checks out the branch `devsim/<project>` at the round's base. Uncommitted changes from earlier are stashed, not deleted: `git stash list` shows them.
+2. Fetches `staging` and checks out the branch `devsim/<project>` at the round's base, or the base itself in a project's copy. Uncommitted changes from earlier are stashed, not deleted: `git stash list` shows them.
 3. Installs dependencies if the lockfile changed, and builds (cached).
 4. Gets the base's results and builds a copy of the base in the cache, in the background.
-5. Runs the agent, which takes one feature or bug at a time, until it finishes or reaches its deadline: the closing time less `push_margin_seconds` and the time the last check took.
+5. Works through the project's tasks, one at a time. Features and bugs you picked come first, in your order: the agent is told to work on that task only, with a fresh session and the task's own model and effort. Without picks, or after them when the project lets it, the agent takes the open feature or bug worth the most. The agent runs until it finishes or reaches its deadline: the closing time less `push_margin_seconds` and the time the last check took, or sooner with a time limit.
 6. Undoes changes outside `tools/<project>/`, because only that folder is submitted, and runs the check. If the agent already checked exactly this change, its report is used instead of running the check again. When the check passes with a higher value than before, it commits the folder and pushes with `git push --force devsim HEAD:refs/heads/miners/<name>/<project>`.
-7. After a push, if at least 5 minutes of agent time are left, starts the agent again on top of the pushed work, with the features it completed marked complete, so it takes the next one. Each push adds to the value, because the check scores everything since the base.
-8. If the check fails or the change adds no value, gives the agent the check's summary and runs it again, up to `max_fix_rounds` times for each piece of work. It stops when those runs are used up, when the agent adds nothing after a push, or when no time is left.
+7. A picked task is done when the check shows it complete, and the next task starts if at least 5 minutes of agent time are left. With the agent's own choice, each push is followed by the next feature in the same way, on top of the pushed work. Each push adds to the value, because the check scores everything since the base.
+8. If the check fails or the change adds no value, gives the agent the check's summary and runs it again, up to `max_fix_rounds` times for each task. A picked task that runs out of attempts or time is left for the round, and the next one starts. The agent's own choice ends the project when its attempts run out or it adds nothing after a push. Everything stops when no time is left.
 
-The last commit pushed before the round closes is your submission, so work that is not finished or does not pass in time leaves the previous push in place. The miner remembers its best push of the round in `.agent-miner/pushed.json`, so if you restart it in the same round, it continues from that commit and pushes again only with a higher value.
+The last commit pushed before the round closes is your submission, so work that is not finished or does not pass in time leaves the previous push in place. The miner remembers its best push in each project's round in `.agent-miner/pushed.json`, so if you restart it in the same round, it continues from that commit and pushes again only with a higher value.
+
+### Several projects at once
+
+Set `parallel` to 2 or more, or change Projects at once on the miner's page, to work on that many projects at the same time. Then:
+
+- Each project works in its own copy of the clone, a git worktree in `<cache>/copies/<project>`. A copy shares the clone's history and settings, has no branch checked out, and is kept between rounds, so later rounds only install and build what changed. The first round in a copy installs and builds it from the start, which takes 8 to 10 minutes for a desktop project.
+- Your clone is left as it is.
+- Each project serves its browser tests on its own two ports: the first uses `serve_ports`, the second the next two, such as 4175 and 4176.
+- Checks take turns, including the ones the agents run themselves, so no check is slowed down by another. The agent in the second slot stops one check earlier than the first, so both last checks finish before the round closes. Each agent gets less time than it would working alone.
+- A higher number takes effect at once if a project is still waiting. A lower one lets the running projects finish first.
+
+Each copy takes disk space for its own packages and builds, and a desktop project's Rust build adds a few gigabytes. To free the space, delete a project's folder in `<cache>/copies/`. The miner makes it again when it needs it.
+
+## The miner's page
+
+While `run` or `round` runs, the miner serves a page on your computer and prints its address when it starts: http://localhost:8190 unless you change `interface_port`. It updates every two seconds.
+
+The header shows how many projects the miner works on at once, with buttons to change it, and a button to pause the whole miner. The list on the left has every project the sim offers, with each ticked project's round and when it closes: tick a project to work on it, or untick it, and open it to see and control it. On Windows, desktop tools such as `audio-editor-native` cannot be ticked, because they are checked in a Linux session.
+
+**Overview** shows what each project is doing, a table of each project's round, task, last check and push, the miner's messages, and your pushes and latest submissions as `agent-miner status` shows them. Below them are the defaults for every project: the model, effort, time per project in a round and fix attempts.
+
+A project's page shows what it is doing now, its task, the model and effort in use, its last check and its push, with four tabs:
+
+- **Agent output**: Claude Code's messages and each tool it uses, or the API agent's messages and tool calls. Other CLI agents show what they print.
+- **Tasks**: pick what the agent works on. See [Pick tasks](#pick-tasks).
+- **Settings**: the project's model, effort, time in a round and fix attempts.
+- **History**: each task in the project's round, with its model and effort, how long it took, how it ended and the value pushed. Details shows the prompts the agent got, the task's last check and its changes since the base. The latest check shows the end of each step's log.
+
+Every change is saved to the config file and reaches the running miner at once. It applies from the next task the miner starts; the running task carries on.
+
+### Pick tasks
+
+The Tasks tab lists every feature and bug in the project's spec at its round's base, with its priority, worth, how many of its criteria are met, and whether it is complete, open or waiting on features it depends on. Search by id or title, and show open tasks, complete ones or all, of any priority.
+
+Tick tasks to pick them. Picked tasks are worked on in the order shown; the arrows move a task up or down. A picked task can have its own model, effort, time limit and fix attempts. Under "When the picked tasks are done", choose whether the project stops for the round or the agent goes on choosing tasks itself. Press Save.
+
+A task that is already complete, or was already worked on in this round, is skipped. With nothing picked, the agent chooses, as before.
+
+### Model, effort and limits
+
+A task's own setting comes first, then its project's, then the defaults on the overview. Claude Code gets the model and effort as `--model` and `--effort`. The Claude API gets both; an OpenAI-compatible endpoint gets only the model. Another CLI command gets neither, and the page says so.
+
+- **Time per project in a round** caps the agent's time for the project. Empty means until the round closes.
+- **A task's time limit** caps that task. When it runs out, the work is checked, pushed if it adds value, and the next task starts.
+- **Fix attempts** is how often the agent gets the check's findings back for one task.
+
+### Control a running project
+
+- **Wrap up** stops the agent now, checks what it has, and pushes it if it adds value. The next task starts.
+- **Cancel task** stops the agent now and throws away its changes since the last push. Work already pushed stays. The next task starts.
+- **Stop project** ends the project for its round and throws away its unpushed changes. The push stands.
+- **Pause project** lets the running task finish, then waits. **Pause the miner** does that for every project and starts no new one. Resume to go on; the round's clock keeps running.
+- **Skip this round** leaves a project that has not started out of its round. Between a project's rounds, **Skip its next round** does that for the next one.
+
+Claude Code stops at once. The API agent stops after its current reply or command. If the check is already running, the miner waits for it and does not push; a check still waiting for its turn is dropped at once.
+
+The page answers only requests addressed to this computer (`localhost` or `127.0.0.1`), and every change needs a code that only the open page holds, so other websites cannot change your settings or stop your miner. In Docker, compose publishes the page on your computer only.
 
 ## Results
 
-`agent-miner status` lists your pushes in the open round and your submissions with their status, value, rank and error code. A push becomes a submission when the round closes; the sim then checks and ranks it. The results page at the server's address shows each submission's gates, tests, score breakdown, logs and diff; sign in with your token.
+`agent-miner status` lists your pushes in open rounds, with when each project's round closes, and your submissions with their status, value, rank and error code. A push becomes a submission when its project's round closes; the sim then checks and ranks it. The results page at the server's address shows each submission's gates, tests, score breakdown, logs and diff; sign in with your token.
 
 ## Files
 
 | Path | Holds |
 |---|---|
-| `.agent-miner/prompt.md`, `.agent-miner/round.json` in the clone | The last prompt, and the round, project and base the check uses |
-| `.agent-miner/pushed.json` in the clone | The best commit and value pushed in the current round |
-| `<cache>/logs/agent.log`, `<cache>/logs/commands.log` | CLI agent output; commands the API agent ran |
+| `.agent-miner/prompt.md`, `.agent-miner/round.json` in the clone or the project's copy | The last prompt, and the round, project, base and ports the check uses |
+| `.agent-miner/pushed.json` in the clone | The best commit and value pushed in each project's current round |
+| `<cache>/logs/agent-<project>.log`, `<cache>/logs/commands-<project>.log` | The agent's output as readable lines, in either mode; the output of commands the API agent ran |
+| `<cache>/copies/<project>` | The project's copy of the clone, when `parallel` is above 1 |
+| `<cache>/runs/<project>/<round>/<task>/` | What each task left behind, for the page's History: the prompts, its last check's report and its diff. Each project's last three rounds are kept. |
 | `<cache>/work/<project>/report.json` and `logs/` | The last check's report and step logs |
 | `<cache>/bases/` | Built bases; the two newest are kept |
 | `<cache>/pnpm-store`, `<cache>/turbo` | Shared dependency store and build cache |
 
 ## When something goes wrong
 
-- **Port 4173 is in use by another program**: a server left behind by an interrupted check is stopped by the next check on its own, so this is another program. Stop it, or set two other free ports in `serve_ports`.
+- **The miner's page could not start**: another program uses port 8190. The miner keeps mining without the page. Set `interface_port` to a free port in the config file.
+- **Port 4173 is in use by another program**: a server left behind by an interrupted check is stopped by the next check on its own, so this is another program. Stop it, or set two other free ports in `serve_ports`. With `parallel` above 1, the ports above them must be free too.
+- **The model and effort fields are greyed out**: the agent command is not Claude Code, so the miner cannot pass them. With an OpenAI-compatible endpoint only effort is greyed out.
+- **A picked task was skipped**: it is complete on the base or by this round's push, or it was already worked on in this round, in which case History says how it ended.
+- **"... is not a copy of the clone"**: a folder in `<cache>/copies/` holds something else. Delete it, and the miner makes the copy again.
 - **pnpm reports an unexpected store location**: the clone was installed with another store. Delete the clone's `node_modules` and run `init` again.
-- **The push is refused**: the round has closed, or the token is not a miner token.
+- **The push is refused**: the project's round has closed, or the token is not a miner token.
 - **A fetch or push fails on a dropped connection**: the miner tries twice more on its own. A refusal from the server is not retried.
 - **Docker says a bind source path does not exist**: `.env` is missing from the clone's root folder. Create it as described in [Put your secrets in .env](#put-your-secrets-in-env).

@@ -1,7 +1,7 @@
 """The agent the config asks for: API mode with a provider and repo tools, or a CLI agent."""
 
 import os
-from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
 
 import anthropic
@@ -21,7 +21,7 @@ from suite_agent_miner.providers.anthropic import AnthropicProvider
 from suite_agent_miner.providers.openai import OpenAIProvider
 from suite_agent_miner.tools import RepoTools
 from suite_agent_miner.turns import Provider, ToolSpec
-from suite_agent_miner.workflow import Agent, AgentFactory
+from suite_agent_miner.workflow import Agent, AgentFactory, AgentJob
 from suite_harness.model.client import ChatClient
 
 SYSTEM = (
@@ -29,15 +29,7 @@ SYSTEM = (
     "the repository, keep every change small and clean, and call finish when the work is done."
 )
 API_CHECK = "call the run_checks tool"
-CLI_CHECK = (
-    "run `uv run --directory subnet --package suite-agent-miner agent-miner check` from the "
-    "repository root"
-)
 API_FILES = "call the run_tests tool with their repository paths"
-CLI_FILES = (
-    "run `uv run --directory subnet --package suite-agent-miner agent-miner check --files "
-    "<paths>` from the repository root"
-)
 # Claude Code stops a shell command after 2 minutes unless told otherwise; the check takes longer.
 CLI_ENV = {"BASH_DEFAULT_TIMEOUT_MS": "1800000", "BASH_MAX_TIMEOUT_MS": "3600000"}
 
@@ -59,31 +51,82 @@ def provider(settings: ApiSettings, specs: list[ToolSpec], repo: Path) -> Provid
     )  # fmt: skip
 
 
+def _command(config: Config, extra: str = "") -> str:
+    """The miner's own command, run from the clone's subnet/ folder but in the directory the agent
+    is in, so an agent in a project's copy checks that copy."""
+    subnet = (config.repo / "subnet").as_posix()
+    return (
+        f'run `uv run --project "{subnet}" --package suite-agent-miner agent-miner check{extra}` '
+        "from the repository root"
+    )
+
+
 def check_hint(config: Config) -> str:
-    return API_CHECK if config.agent.mode == "api" else CLI_CHECK
+    return API_CHECK if config.agent.mode == "api" else _command(config)
 
 
 def files_hint(config: Config) -> str:
-    return API_FILES if config.agent.mode == "api" else CLI_FILES
+    return API_FILES if config.agent.mode == "api" else _command(config, " --files <paths>")
+
+
+def is_claude(command: tuple[str, ...]) -> bool:
+    return bool(command) and Path(command[0]).stem.lower() == "claude"
+
+
+def with_choices(
+    command: tuple[str, ...], model: str | None, effort: str | None
+) -> tuple[str, ...]:
+    """Claude Code's command with --model and --effort set, in place of any it already has. Other
+    commands are left as they are."""
+    if not is_claude(command):
+        return command
+    parts = list(command)
+    for flag, value in (("--model", model), ("--effort", effort)):
+        if value is None:
+            continue
+        while flag in parts[:-1]:
+            at = parts.index(flag)
+            del parts[at : at + 2]
+        parts = [part for part in parts if not part.startswith(f"{flag}=")] + [flag, value]
+    return tuple(parts)
+
+
+def choices_apply(config: Config) -> tuple[bool, bool]:
+    """Whether a model and an effort level chosen on the page reach the agent: Claude Code takes
+    both, the Anthropic API both, an OpenAI-compatible endpoint only the model."""
+    if config.agent.mode == "cli":
+        claude = is_claude(config.agent.cli.command)
+        return claude, claude
+    return True, config.agent.api.provider == "anthropic"
+
+
+def defaults(config: Config) -> tuple[str | None, str | None]:
+    """The model and effort an agent gets when neither its project nor its task sets one."""
+    if config.agent.mode == "cli":
+        return config.agent.cli.model, config.agent.cli.effort
+    return config.agent.api.model, config.agent.api.effort
 
 
 def agent_factory(config: Config, config_path: Path, *, echo: bool = True) -> AgentFactory:
     logs = config.cache / "logs"
 
-    def make(tool_dir: str, run_checks: Callable[[], str]) -> Agent:
+    def make(job: AgentJob) -> Agent:
+        log = config.agent_log(job.project)
         if config.agent.mode == "cli":
             env = CLI_ENV | dict(os.environ) | {CONFIG_ENV: str(config_path)}
-            return CliAgent(
-                config.agent.cli.command, config.repo, logs / "agent.log", env, echo=echo
-            )
+            command = with_choices(config.agent.cli.command, job.model, job.effort)
+            return CliAgent(command, job.tree.path, log, env, echo=echo, label=job.project)
         tools = RepoTools(
-            config.repo, tool_dir, run_checks, logs / "commands.log",
-            tests=lambda files: run_files(config, tool_dir, files),
+            job.tree.path, job.tool_dir, job.run_checks, logs / f"commands-{job.project}.log",
+            tests=lambda files: run_files(config, job.tree, job.tool_dir, files),
         )  # fmt: skip
+        api = config.agent.api
+        settings = replace(api, model=job.model or api.model, effort=job.effort or api.effort)
         return ApiAgent(
-            provider(config.agent.api, tools.specs(), config.repo),
+            provider(settings, tools.specs(), config.repo),
             tools,
-            config.agent.api.max_steps,
+            api.max_steps,
+            transcript=log,
         )
 
     return make

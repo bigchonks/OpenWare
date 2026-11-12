@@ -29,7 +29,8 @@ class Paths:
 
 class Evaluator:
     def __init__(self, settings: Settings, base: Any) -> None:
-        """`base(commit)` returns the prepared BaseTree for a staging commit."""
+        """`base(commit, project)` returns the built base of a staging commit with the project's
+        results."""
         self.settings = settings
         self.base = base
 
@@ -65,14 +66,14 @@ class Evaluator:
     ) -> Outcome:
         repo = self.settings.repo
         head = onto or gitrepo.head(repo, "staging")
-        base: BaseTree = self.base(head)
+        name = submission["project"]
+        base: BaseTree = self.base(head, name)
         config = config_at(repo, head, self.settings.cache)
         paths = self.paths(submission, label)
         shutil.rmtree(paths.work, ignore_errors=True)
         shutil.rmtree(paths.report, ignore_errors=True)
         paths.work.mkdir(parents=True)
         paths.report.mkdir(parents=True)
-        name = submission["project"]
         inputs = CheckInputs(
             tree=paths.work / "tree", patch="", base=base.results, base_tree=base.repo,
             project=config.project(name), spec=config.specs[name], scoring=config.scoring,

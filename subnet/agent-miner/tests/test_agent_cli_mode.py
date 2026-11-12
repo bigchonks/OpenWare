@@ -3,13 +3,16 @@ directory, and the deadline."""
 
 import os
 import sys
+import threading
 import time
 from pathlib import Path
 
-from suite_agent_miner.cli_agent import CliAgent, command_line
+from suite_agent_miner.agents import with_choices
+from suite_agent_miner.cli_agent import STOPPED, CliAgent, command_line
+from suite_agent_miner.config import CLAUDE
 
 FAKE = """
-import pathlib, subprocess, sys, time
+import json, pathlib, subprocess, sys, time
 prompt = pathlib.Path(sys.argv[1]).read_text() if len(sys.argv) > 1 else sys.stdin.read()
 if "sleep" in prompt:
     subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
@@ -17,6 +20,8 @@ if "sleep" in prompt:
 out = pathlib.Path("tools/pdf-toolkit/src/agent.txt")
 out.write_text(prompt.splitlines()[-1] + "|" + str(pathlib.Path.cwd().resolve()))
 print("agent done")
+print(json.dumps({"type": "assistant", "message": {"content": [
+    {"type": "tool_use", "name": "Bash", "input": {"command": "pnpm test"}}]}}))
 """
 
 
@@ -40,7 +45,9 @@ def test_prompt_on_stdin_then_as_a_file(clone: Path, tmp_path: Path) -> None:
     assert run.note == "The agent exited with code 0"
     output = clone / "tools/pdf-toolkit/src/agent.txt"
     assert output.read_text() == f"first line|{clone.resolve()}"
-    assert "agent done" in log.read_text()
+    text = log.read_text()
+    assert "--- Agent run started at " in text
+    assert "agent done\n> Bash: pnpm test\n" in text
     with_file = CliAgent(
         (sys.executable, fake(tmp_path), "{prompt_file}"), clone, log, dict(os.environ), echo=False
     )
@@ -65,3 +72,29 @@ def test_missing_program_and_no_time(clone: Path, tmp_path: Path) -> None:
     )
     assert "not installed" in missing.work("task", None, time.monotonic() + 60).note
     assert missing.work("task", None, time.monotonic()).note == "No time is left for the agent"
+
+
+def test_the_page_stops_a_running_agent_at_once(clone: Path, tmp_path: Path) -> None:
+    agent = CliAgent(
+        (sys.executable, fake(tmp_path)), clone, tmp_path / "a.log", dict(os.environ), echo=False
+    )
+    started = time.monotonic()
+    threading.Timer(1.0, agent.stop).start()
+    assert agent.work("please sleep", None, started + 60).note == STOPPED
+    assert time.monotonic() - started < 15
+    agent.stop()
+    assert agent.work("task", None, time.monotonic() + 60).note == STOPPED, "a stop before a run"
+    assert agent.work("task", None, time.monotonic() + 60).note == "The agent exited with code 0"
+
+
+def test_claude_code_gets_the_chosen_model_and_effort() -> None:
+    assert with_choices(CLAUDE, "opus", "max")[-4:] == ("--model", "opus", "--effort", "max")
+    earlier = (*CLAUDE, "--model", "x", "--effort=low")
+    assert with_choices(earlier, "sonnet", None) == (*CLAUDE, "--effort=low", "--model", "sonnet")
+    assert with_choices(("C:/bin/claude.exe", "-p"), None, "high") == (
+        "C:/bin/claude.exe",
+        "-p",
+        "--effort",
+        "high",
+    )
+    assert with_choices(("codex", "exec"), "opus", "max") == ("codex", "exec")
