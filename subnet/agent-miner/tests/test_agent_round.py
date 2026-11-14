@@ -1,13 +1,15 @@
 """A round against a real sim server on port 4180, with a fake CLI agent and a scripted check:
-the fix loop, undoing changes outside the tool directory, the push to the miner's own ref, and
-going on to the next feature after each push.
+the fix loop, undoing changes outside the tool directory, the push to the miner's own ref, going on
+to the next feature after each push, and work that goes on through later rounds.
 The real check needs builds and browsers; the -m devsim end-to-end test runs it."""
 
+import math
 import os
 import sys
 import threading
 import time
 from collections.abc import Callable, Collection, Iterator
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -22,7 +24,15 @@ from suite_agent_miner.client import SimClient
 from suite_agent_miner.config import Config, ProjectSettings, TaskSettings
 from suite_agent_miner.loop import AgentRun
 from suite_agent_miner.repo import changed_paths, configure, git
-from suite_agent_miner.workflow import Agent, AgentJob, Miner, open_rounds
+from suite_agent_miner.workflow import (
+    Agent,
+    AgentJob,
+    Miner,
+    Outcome,
+    RoundInfo,
+    open_rounds,
+    write_round_file,
+)
 from suite_devsim import gitrepo
 from suite_devsim.api import AppContext, create_app
 from suite_devsim.auth import Auth, issue_miner_token, write_owner_token
@@ -77,11 +87,12 @@ class ScriptedChecker:
     """Only the first check fails. A passing check is worth 2.5 for each file the patch adds under
     the tool's src/, so more work is worth more. Every check records its patch."""
 
-    check_seconds = 1.0
-
     def __init__(self) -> None:
         self.patches: list[str] = []
         self.checks = 0
+
+    def check_seconds(self, project: str) -> float:
+        return 1.0
 
     def sync(self, tree: Path, projects: tuple[str, ...]) -> None:
         pass
@@ -208,7 +219,7 @@ def test_a_round_fixes_and_pushes_only_the_tool_directory(
     assert store.push_time("pc", "pdf-toolkit", ref.commit) is not None
     checker.patches.clear()
     [again] = miner().mine(client.current_round, once=True)
-    assert "pdf-toolkit: Continuing from the value 7.50 pushed earlier this round" in said
+    assert "pdf-toolkit: Continuing from the value 7.50 pushed earlier on this base" in said
     assert "next.ts" in checker.patches[0], "the restart starts from the pushed commit"
     assert again.pushed == outcome.pushed and again.value == 7.5
     assert again.note == "The agent added nothing after its last push; the last push stands"
@@ -440,3 +451,177 @@ def test_cancel_throws_the_work_away_and_wrap_up_checks_and_pushes_it(
     changed = git(clone, "diff", "--name-only", gitrepo.head(settings.repo, "staging"), ref.commit)
     assert changed.split() == ["tools/pdf-toolkit/src/bug.ts"]
     assert miner.control.pending("pdf-toolkit") is None
+
+
+LATER = ("2026-01-01T01:00:00+00:00", "2999-01-01T00:00:00+00:00")
+
+
+class RoundAgent:
+    """Writes merge.ts for pdf.merge and bug.ts for the bug, after `between`: the test moving the
+    project's rounds while the agent works."""
+
+    def __init__(self, job: AgentJob, between: Callable[[str], None]) -> None:
+        self.job, self.between = job, between
+        self.deadlines: list[float] = []
+
+    def stop(self) -> None:
+        pass
+
+    def work(self, task: str, fix: str | None, deadline: float) -> AgentRun:
+        name = "bug" if "Fix pdf.merge.bug-empty" in task else "merge"
+        self.deadlines.append(deadline)
+        self.between(name)
+        src = self.job.tree.path / "tools/pdf-toolkit/src"
+        src.mkdir(parents=True, exist_ok=True)
+        (src / f"{name}.ts").write_text(f"export const {name} = 1;\n")
+        return AgentRun("", "The agent finished")
+
+
+class FinishedError(Exception):
+    """Ends a miner's run once its project's work has ended."""
+
+
+def until_done(miner: Miner, client: SimClient) -> list[Outcome]:
+    outcomes: list[Outcome] = []
+    miner.on_outcome = outcomes.append
+
+    def fetch() -> dict[str, Any]:
+        if outcomes:
+            raise FinishedError
+        return client.current_round()
+
+    with pytest.raises(FinishedError):
+        miner.mine(fetch)
+    return outcomes
+
+
+def wait_until(condition: Callable[[], bool]) -> None:
+    deadline = time.monotonic() + 10
+    while not condition():
+        assert time.monotonic() < deadline, "the miner did not see the round change"
+        time.sleep(0.02)
+
+
+def carrying(
+    clone: Path, agent: Callable[[AgentJob], Agent], tasks: tuple[str, ...], **kw: Any
+) -> Miner:
+    return Miner(
+        repo=clone, name="pc", projects=("pdf-toolkit",), push_margin=5, max_fix_rounds=0,
+        time_budget=None, checker=kw.pop("checker", TaskChecker()), make_agent=agent,
+        check_hint="", poll_seconds=0.05,
+        settings={"pdf-toolkit": ProjectSettings(tasks=tasks, after_tasks="stop")}, **kw,
+    )  # fmt: skip
+
+
+def test_work_goes_on_into_the_next_round_and_a_pass_between_rounds_goes_out_when_one_opens(
+    sim: tuple[Settings, Store], tmp_path: Path
+) -> None:
+    settings, store = sim
+    clone, client = _clone(sim, tmp_path)
+    base = gitrepo.head(settings.repo, "staging")
+    agents: list[RoundAgent] = []
+    said: list[str] = []
+
+    def close_round(_name: str) -> None:
+        store.set_round(1, "evaluating")
+        wait_until(lambda: miner.open_round("pdf-toolkit") is None)
+
+    def heard(text: str) -> None:
+        said.append(text)
+        if "it is pushed when the next round of pdf-toolkit opens" in text:
+            store.set_round(1, "done")
+            store.open_round("pdf-toolkit", base, *LATER)
+
+    def agent(job: AgentJob) -> Agent:
+        agents.append(RoundAgent(job, close_round))
+        return agents[-1]
+
+    miner = carrying(clone, agent, ("pdf.merge",), say=heard)
+    [outcome] = until_done(miner, client)
+    assert (outcome.value, outcome.note) == (2.5, "No picked tasks are left; the last push stands")
+    assert [a.deadlines for a in agents] == [[math.inf]], "one run of work, with no deadline"
+    [ref] = gitrepo.miner_refs(settings.repo)
+    assert ref.commit == outcome.pushed
+    assert git(clone, "diff", "--name-only", base, ref.commit).split() == [
+        "tools/pdf-toolkit/src/merge.ts"
+    ]
+    assert "pdf-toolkit: Pushed value 2.50 to refs/heads/miners/pc/pdf-toolkit in round 2" in said
+    [(_, state)] = miner.activity.view().projects
+    assert (state.round, state.session, state.pushed) == (2, 1, ref.commit)
+
+
+def test_after_its_push_merges_the_work_moves_onto_the_new_base_and_only_what_followed_counts(
+    sim: tuple[Settings, Store], tmp_path: Path
+) -> None:
+    settings, store = sim
+    clone, client = _clone(sim, tmp_path)
+    base = gitrepo.head(settings.repo, "staging")
+    checker, said = TaskChecker(), []
+
+    def merge_the_push(name: str) -> None:
+        if name != "bug":
+            return
+        [ref] = gitrepo.miner_refs(settings.repo)
+        owner_git(settings.repo, "update-ref", "refs/heads/staging", ref.commit)
+        store.set_round(1, "done")
+        store.open_round("pdf-toolkit", ref.commit, *LATER)
+        wait_until(lambda: getattr(miner.open_round("pdf-toolkit"), "base", "") == ref.commit)
+
+    miner = carrying(
+        clone, lambda job: RoundAgent(job, merge_the_push), ("pdf.merge", "pdf.merge.bug-empty"),
+        checker=checker, say=said.append,
+    )  # fmt: skip
+    [outcome] = until_done(miner, client)
+    merged = gitrepo.head(settings.repo, "staging")
+    [ref] = gitrepo.miner_refs(settings.repo)
+    assert (outcome.pushed, outcome.value) == (ref.commit, 2.5)
+    assert git(clone, "diff", "--name-only", merged, ref.commit).split() == [
+        "tools/pdf-toolkit/src/bug.ts"
+    ]
+    assert "src/bug.ts" in checker.patches[-1] and "src/merge.ts" not in checker.patches[-1]
+    assert f"pdf-toolkit: Moved the work from base {base[:9]} onto {merged[:9]}" in said
+
+
+def test_a_new_run_takes_up_the_work_left_on_its_base_and_moves_it_onto_a_newer_one(
+    sim: tuple[Settings, Store], tmp_path: Path
+) -> None:
+    settings, _ = sim
+    clone, _ = _clone(sim, tmp_path)
+    base, said = git(clone, "rev-parse", "HEAD").strip(), []
+    miner = carrying(clone, lambda *_: None, (), say=said.append)  # type: ignore[arg-type,return-value]
+    tree, branch = WorkTree(clone, (4173, 4174)), "devsim/pdf-toolkit"
+    left = clone / "tools/pdf-toolkit/src/left.ts"
+    left.parent.mkdir(parents=True, exist_ok=True)
+    left.write_text("export const left = 1;\n")
+    write_round_file(tree, 1, "pdf-toolkit", base)
+
+    def info(number: int, commit: str) -> RoundInfo:
+        return RoundInfo(number, "pdf-toolkit", commit, datetime.now(UTC), 1e9)
+
+    def owner_commit(path: str, text: str) -> str:
+        owner = tmp_path / "owner"
+        if not owner.is_dir():
+            owner_git(tmp_path, "clone", "-q", "--branch", "staging", str(settings.repo), "owner")
+        (owner / path).parent.mkdir(parents=True, exist_ok=True)
+        (owner / path).write_text(text)
+        owner_git(owner, "add", "-A")
+        owner_git(owner, "commit", "-qm", f"owner changes {path}")
+        owner_git(owner, "push", "-q", "origin", "HEAD:refs/heads/staging")
+        return owner_git(owner, "rev-parse", "HEAD")
+
+    assert not miner._resume(tree, branch, info(2, base), "pdf-toolkit"), (
+        "a tree on another branch, as after the container checks out staging, starts afresh"
+    )
+    git(clone, "checkout", "-q", "-B", branch)
+    assert miner._resume(tree, branch, info(2, base), "pdf-toolkit")
+    assert left.is_file() and git(clone, "stash", "list") == ""
+    newer = owner_commit("docs/notes.md", "owner notes\n")
+    assert miner._resume(tree, branch, info(3, newer), "pdf-toolkit")
+    assert git(clone, "rev-parse", "HEAD").strip() == newer and left.is_file()
+    assert git(clone, "stash", "list") == ""
+    write_round_file(tree, 3, "pdf-toolkit", newer)
+    clash = owner_commit("tools/pdf-toolkit/src/left.ts", "export const other = 2;\n")
+    assert miner._resume(tree, branch, info(4, clash), "pdf-toolkit")
+    assert left.read_text() == "export const other = 2;\n"
+    assert "agent-miner: before moving onto" in git(clone, "stash", "list")
+    assert any("does not apply on" in message for message in said)

@@ -172,7 +172,7 @@ const clock = (iso) => (iso ? `${new Date(iso).toISOString().slice(11, 19)} UTC`
 const minutesTo = (iso) => Math.max(0, Math.floor((new Date(iso) - Date.now()) / 60000));
 // Each project has rounds of its own, on its own clock.
 const roundOpen = (p) => Boolean(p.round) && new Date(p.round.closes_at) > Date.now();
-const roundText = (p) => !p.round ? "No round yet" : roundOpen(p) ? `Round ${p.round.number}, closes at ${clock(p.round.closes_at)}, in ${minutesTo(p.round.closes_at)} min` : `Round ${p.round.number}, closed at ${clock(p.round.closes_at)}`;
+const roundText = (p) => !p.round ? "No round yet" : roundOpen(p) ? `Round ${p.round.number}, closes at ${clock(p.round.closes_at)}, in ${minutesTo(p.round.closes_at)} min` : `Round ${p.round.number}, closed at ${clock(p.round.closes_at)}${p.stage === "Working" ? "; the work goes on into its next round" : ""}`;
 const took = (from, to) => {
   const s = Math.max(0, Math.round(((to ? new Date(to) : new Date()) - new Date(from)) / 1000));
   return s >= 3600 ? `${Math.floor(s / 3600)} h ${Math.floor((s % 3600) / 60)} min` : s >= 60 ? `${Math.floor(s / 60)} min` : `${s} s`;

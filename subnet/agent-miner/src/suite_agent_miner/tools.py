@@ -77,9 +77,9 @@ SPECS = [
     ),
     ToolSpec(
         "run_tests",
-        "Build the tool and run only the given browser test files, such as one acceptance test "
-        "file, against it. Returns each test's result and first error. Much quicker than "
-        "run_checks, which still decides.",
+        "Run only the given test files: validation test files against the tool's headless session, "
+        "or the tool's own browser tests against its build. Returns each test's result and first "
+        "error. Much quicker than run_checks, which still decides.",
         {"files": {"type": "array", "items": PATH}},
         ("files",),
     ),

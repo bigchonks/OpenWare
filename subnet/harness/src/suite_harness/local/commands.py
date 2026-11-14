@@ -9,6 +9,7 @@ from suite_harness.gates.build import (
     StepPaths,
     candidate_steps,
     native_build,
+    native_headless,
     native_steps,
 )
 from suite_shared.devsim import load_devsim
@@ -112,13 +113,17 @@ def native_projects(repo: Path, projects: tuple[str, ...] | None = None) -> list
     return [name for name in names if name in known and known[name].native]
 
 
-def native_build_commands(repo: Path, projects: tuple[str, ...] | None = None) -> list[Command]:
-    """Builds the native tools among `projects`, by default the sim's."""
+def native_build_commands(
+    repo: Path, projects: tuple[str, ...] | None = None, *, release: bool = False
+) -> list[Command]:
+    """Builds the headless binaries of the native tools among `projects`, by default the sim's, or
+    with `release` their release binaries for the interface check."""
     known = load_projects(repo)
+    build = native_build if release else native_headless
     return [
         command
         for name in native_projects(repo, projects)
-        for command in native_build(known[name].tool_dir.removeprefix("tools/"))
+        for command in build(known[name].tool_dir.removeprefix("tools/"))
     ]
 
 

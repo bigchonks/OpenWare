@@ -11,9 +11,20 @@ from suite_devsim.config import config_at
 from suite_devsim.rounds import Outcome
 from suite_devsim.settings import Settings
 from suite_harness.gates.record import GateLog
+from suite_harness.git import run_git
 from suite_harness.local.base import BaseTree
 from suite_harness.local.check import CheckInputs, CheckReport, failure_report, run_check
 from suite_harness.local.tree import candidate_tree
+from suite_harness.local.winner import (
+    InterfaceInputs,
+    InterfaceRun,
+    Verdict,
+    cached_run,
+    check_tree,
+    interface_plan,
+    verdict,
+    winner_issues,
+)
 from suite_harness.patch import parse_patch
 from suite_harness.workspace import Candidate, build_candidate
 from suite_shared.errors import ErrorCode, HarnessError
@@ -105,11 +116,11 @@ class Evaluator:
         if (check / "logs").is_dir():
             shutil.copytree(check / "logs", logs, dirs_exist_ok=True)
         logs.mkdir(exist_ok=True)
-        for run, step in (("browser", "tests"), ("added-tests", "added-tests")):
-            if (check / run / "playwright.log").is_file():
-                shutil.copyfile(check / run / "playwright.log", logs / f"{step}.log")
-        if (check / "browser/playwright.json").is_file():
-            shutil.copyfile(check / "browser/playwright.json", paths.report / "playwright.json")
+        for run, step in (("validation", "tests"), ("validation-again", "tests-again")):
+            if (check / run / "validation.log").is_file():
+                shutil.copyfile(check / run / "validation.log", logs / f"{step}.log")
+        if (check / "validation/validation.json").is_file():
+            shutil.copyfile(check / "validation/validation.json", paths.report / "validation.json")
         score = data.get("score") or {}
         return Outcome(
             status=STATUS[report.status],
@@ -121,3 +132,91 @@ class Evaluator:
             work_path=str(paths.work) if candidate is not None else None,
             rebased_onto=head,
         )
+
+    def winner(self, submission: dict[str, Any], work: str, head: str) -> tuple[Verdict, str]:
+        """The owner's winner check of a submission whose candidate in `work` builds on staging's
+        `head`: the interface check, the tool's browser tests and the accessibility spec, on the
+        candidate and on staging, whose run is kept for every winner on that commit."""
+        name = submission["project"]
+        base: BaseTree = self.base(head, name)
+        config = config_at(self.settings.repo, head, self.settings.cache)
+        project, spec, scoring = config.project(name), config.specs[name], config.scoring
+        candidate = Path(work) / "candidate"
+        changed = run_git(candidate, "diff", "--name-only", "--no-renames", head, "HEAD")
+        folder = Path(work) / "winner"
+        shutil.rmtree(folder, ignore_errors=True)
+        tree = candidate_tree(
+            base.repo, candidate, [p for p in changed.splitlines() if p], folder / "tree"
+        )
+        timeout = scoring.limits.step_seconds.get("interface", 1800)
+
+        def inputs(at: Path, out: Path) -> InterfaceInputs:
+            return InterfaceInputs(
+                at, project, spec, self.settings.serve_ports, out, timeout, self.settings.jobs
+            )
+
+        staging = cached_run(
+            self.settings.cache / "bases" / head / "interface" / f"{name}.json",
+            lambda: check_tree(
+                inputs(base.repo, folder / "staging"), scoring, build=project.native
+            ),
+        )
+        found = check_tree(inputs(tree, folder / "candidate"), scoring)
+        if not staging.ran:
+            result = Verdict("error", message=f"The check did not run on staging:\n{staging.log}")
+        elif not found.ran and found.build_error is None:
+            result = Verdict("error", message=f"The check did not run:\n{found.log}")
+        else:
+            meets = self._meets(submission)
+            result = verdict(winner_issues(staging, found, needs_session=meets), scoring)
+        report = self._winner_report(submission, head, result, found, interface_plan(spec, project))
+        for source, name_ in (
+            (folder / "candidate" / "run", "winner"),
+            (folder / "candidate" / "again", "winner-again"),
+        ):
+            log = source / "playwright.log"
+            if log.is_file():
+                shutil.copyfile(log, report.parent / f"{name_}.log")
+        shutil.rmtree(tree, ignore_errors=True)
+        return result, str(report)
+
+    @staticmethod
+    def _meets(submission: dict[str, Any]) -> bool:
+        """Whether the submission's check found a validation test passing."""
+        path = submission.get("report_path")
+        try:
+            report = json.loads(Path(path).read_text()) if path else {}
+        except (OSError, ValueError):
+            return False
+        return any(test.get("candidate") == "passed" for test in report.get("tests", []))
+
+    def _winner_report(
+        self,
+        submission: dict[str, Any],
+        head: str,
+        result: Verdict,
+        found: InterfaceRun,
+        plan: dict[str, Any],
+    ) -> Path:
+        folder = self.settings.reports / str(submission["id"]) / "winner"
+        folder.mkdir(parents=True, exist_ok=True)
+        rows = [
+            {
+                "file": f,
+                "title": t,
+                "browser": b,
+                "outcome": o,
+                "error": found.errors.get((f, t, b)),
+            }
+            for (f, t, b), o in sorted(found.outcomes.items())
+        ]
+        data = {
+            **result.to_dict(),
+            "staging": head,
+            "checks": len(plan["checks"]),
+            "tests": rows,
+            "build_error": found.build_error,
+        }
+        path = folder / "report.json"
+        path.write_text(json.dumps(data, indent=1))
+        return path

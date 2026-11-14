@@ -1,0 +1,225 @@
+import { appendFileSync, readFileSync } from "node:fs";
+import { test as base, expect, type Frame, type FrameLocator, type Page } from "@playwright/test";
+
+// The owner's interface check of a browser tool, run on a round's winner and in the promotion test,
+// never in validation. It reads a plan that the harness writes from the spec (SUITE_INTERFACE_PLAN):
+// for each control that runs a command, and each shortcut, one test that sets the tool up through
+// its headless session, uses the control or presses the keys, and expects the command to run.
+// Requests to origins other than the shell's and the tools' are recorded in SUITE_SECURITY_OUT.
+
+interface Target {
+	role: string;
+	name: string;
+	menu: string[];
+	dialog?: string | null;
+}
+
+interface Check {
+	title: string;
+	command: string;
+	kind: "control" | "shortcut";
+	chooser: boolean;
+	target?: Target;
+	opener?: Target;
+	keys?: string;
+}
+
+interface Plan {
+	tool: string;
+	project: string;
+	open: string[];
+	setup: { command: string; args?: Record<string, unknown> }[];
+	checks: Check[];
+}
+
+interface Finding {
+	kind: string;
+	detail: string;
+}
+
+interface Shared {
+	page: Page;
+	frame: Frame;
+	tool: FrameLocator;
+	/** The commands the build implements, or null when its interface registers no session. */
+	implemented: string[] | null;
+	findings: Finding[];
+}
+
+type Role = Parameters<FrameLocator["getByRole"]>[0];
+
+const plan = JSON.parse(readFileSync(process.env.SUITE_INTERFACE_PLAN ?? "", "utf8")) as Plan;
+const origin = (JSON.parse(process.env.SUITE_ORIGINS ?? "[]") as string[])[0] ?? "";
+const allowedPorts = new Set((process.env.SUITE_ALLOWED_PORTS ?? "").split(",").filter(Boolean));
+const files = plan.open.map((name) => ({
+	name,
+	base64: readFileSync(`product/fixtures/${plan.project}/${name}`).toString("base64"),
+}));
+
+function outside(url: string): boolean {
+	const parsed = new URL(url);
+	if (["data:", "blob:", "about:"].includes(parsed.protocol)) return false;
+	return !(parsed.hostname.endsWith("localhost") && allowedPorts.has(parsed.port));
+}
+
+async function registered(frame: Frame): Promise<boolean> {
+	return await frame
+		.waitForFunction(() => "__suiteSession" in globalThis, undefined, { timeout: 15_000 })
+		.then(() => true)
+		.catch(() => false);
+}
+
+/** Seeds the tool through its session and returns the commands it implements. */
+async function prepare(frame: Frame): Promise<string[]> {
+	return await frame.evaluate(
+		async ({ files, setup }) => {
+			interface Session {
+				open(files: { name: string; bytes: Uint8Array }[]): Promise<void>;
+				run(command: string, args: Record<string, unknown>): Promise<unknown>;
+				commands(): string[];
+			}
+			const scope = globalThis as unknown as { __suiteSession: Session; __suiteCommands: string[] };
+			const decode = (text: string) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
+			if (files.length > 0) {
+				await scope.__suiteSession.open(
+					files.map((file) => ({ name: file.name, bytes: decode(file.base64) })),
+				);
+			}
+			// Setup steps the build does not implement yet are left out.
+			const implemented = scope.__suiteSession.commands();
+			for (const step of setup) {
+				if (implemented.includes(step.command)) {
+					await scope.__suiteSession.run(step.command, step.args ?? {});
+				}
+			}
+			scope.__suiteCommands.length = 0;
+			return scope.__suiteSession.commands();
+		},
+		{ files, setup: plan.setup },
+	);
+}
+
+const test = base.extend<object, { shared: Shared }>({
+	shared: [
+		async ({ browser }, use) => {
+			const context = await browser.newContext();
+			const page = await context.newPage();
+			const findings: Finding[] = [];
+			page.on("request", (request) => {
+				if (outside(request.url())) findings.push({ kind: "request", detail: request.url() });
+			});
+			page.on("console", (message) => {
+				if (/Content Security Policy|Refused to/i.test(message.text())) {
+					findings.push({ kind: "policy", detail: message.text().slice(0, 300) });
+				}
+			});
+			await page.goto(`${origin}/t/${plan.tool}`);
+			const element = await page.locator(`iframe[data-tool="${plan.tool}"]`).elementHandle();
+			const frame = await element?.contentFrame();
+			if (!frame) throw new Error("The tool's frame did not load");
+			const tool = page.frameLocator(`iframe[data-tool="${plan.tool}"]`);
+			const implemented = (await registered(frame)) ? await prepare(frame) : null;
+			await use({ page, frame, tool, implemented, findings });
+			await context.close();
+		},
+		{ scope: "worker" },
+	],
+});
+
+test.describe.configure({ mode: "parallel" });
+
+test("the interface registers its headless session", ({ shared }) => {
+	expect(
+		shared.implemented,
+		"the interface calls trackSession from @suite/tool-sdk/headless",
+	).not.toBeNull();
+});
+
+/** Opens the menus on the way to a control and returns it. */
+async function reach(tool: FrameLocator, target: Target) {
+	const [first, ...submenus] = target.menu;
+	if (first !== undefined) {
+		await tool.getByRole("button", { name: first, exact: true }).click();
+		for (const name of submenus) await tool.getByRole("menuitem", { name, exact: true }).click();
+	}
+	const scope = target.dialog
+		? tool.getByRole("dialog", { name: target.dialog, exact: true })
+		: tool;
+	return scope.getByRole(target.role as Role, { name: target.name, exact: true });
+}
+
+/** Spec keys, such as Ctrl+Shift+Z, as Playwright presses them. */
+function keys(spec: string): string {
+	const parts = spec.split("+");
+	const key = parts.pop() ?? "";
+	const shift = parts.includes("Shift");
+	const named = key.length === 1 && /[A-Z]/.test(key) && !shift ? key.toLowerCase() : key;
+	return [...parts.map((part) => (part === "Ctrl" ? "ControlOrMeta" : part)), named].join("+");
+}
+
+/** Uses a control as a person would: types into a text box, steps a slider, picks from a list. */
+async function activate(
+	control: ReturnType<FrameLocator["getByRole"]>,
+	role: string,
+): Promise<void> {
+	if (role === "textbox") {
+		await control.fill("Interface check");
+		await control.press("Enter");
+	} else if (role === "slider" || role === "spinbutton") {
+		await control.focus();
+		await control.press("ArrowRight");
+	} else if (role === "combobox") {
+		await control.focus();
+		await control.press("ArrowDown");
+		await control.press("Enter");
+	} else {
+		await control.click();
+	}
+}
+
+for (const check of plan.checks) {
+	test(check.title, async ({ shared }) => {
+		const { page, frame, tool, findings } = shared;
+		test.skip(shared.implemented === null, "the interface registers no session");
+		test.skip(!shared.implemented?.includes(check.command), `${check.command} is not implemented`);
+		const before = findings.length;
+		try {
+			await page.keyboard.press("Escape");
+			await page.keyboard.press("Escape");
+			await prepare(frame);
+			if (check.chooser) {
+				// A file chooser that opens gets the plan's files, as a person would pick them.
+				page.once("filechooser", (chooser) =>
+					chooser.setFiles(plan.open.map((name) => `product/fixtures/${plan.project}/${name}`)),
+				);
+			}
+			if (check.kind === "shortcut") {
+				await tool.locator("body").press(keys(check.keys ?? ""));
+			} else {
+				if (check.opener) await (await reach(tool, check.opener)).click();
+				const control = await reach(tool, check.target as Target);
+				await expect(control, "the control is in the interface").toBeVisible();
+				if (!(await control.isEnabled())) {
+					test.info().annotations.push({ type: "disabled", description: "present, not enabled" });
+					return;
+				}
+				await activate(control, check.target?.role ?? "button");
+			}
+			await expect
+				.poll(
+					() =>
+						frame.evaluate(() => [
+							...(globalThis as unknown as { __suiteCommands: string[] }).__suiteCommands,
+						]),
+					{ message: `${check.command} runs`, timeout: 5_000 },
+				)
+				.toContain(check.command);
+		} finally {
+			const found = findings.slice(before);
+			const out = process.env.SUITE_SECURITY_OUT;
+			if (found.length > 0 && out) {
+				appendFileSync(out, `${JSON.stringify({ test: check.title, findings: found })}\n`);
+			}
+		}
+	});
+}

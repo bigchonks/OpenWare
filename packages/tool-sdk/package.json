@@ -8,6 +8,7 @@
 		".": "./src/index.ts",
 		"./testing": "./src/testing/index.ts",
 		"./protocol": "./src/protocol.ts",
+		"./headless": "./src/headless/index.ts",
 		"./theme": "./src/theme.ts",
 		"./styles.css": "./styles/suite.css",
 		"./theme.json": "./styles/theme.json"

@@ -1,7 +1,7 @@
 """What the miner is doing, for its page: the step it is on, and for each project its round, step,
-task, latest check and push in the round and the tasks it worked on, and its recent messages. Each
-project has rounds of its own. The miner's threads write and the page's threads read, so all hold
-the lock."""
+task, latest check and push and the tasks it worked on, and its recent messages. Each project has
+rounds of its own, and its work goes on through them while their base stays the same. The miner's
+threads write and the page's threads read, so all hold the lock."""
 
 import threading
 from collections import deque
@@ -37,6 +37,9 @@ class ProjectState:
     """The project's latest open round the miner saw; 0 before the first."""
     closes_at: datetime | None = None
     base: str = ""
+    session: int = 0
+    """The round the project's current work started in, which its task records are kept under. The
+    work carries on through later rounds while their base stays the same."""
     stage: str = "Waiting"
     """Waiting, Working, Paused, Skipped or Done."""
     step: str = ""
@@ -50,7 +53,7 @@ class ProjectState:
     check_value: float = 0.0
     check_code: str = ""
     pushed: str = ""
-    """The commit pushed for the project in this round; empty when none."""
+    """The commit pushed for the project in its latest round; empty when none."""
     pushed_value: float = 0.0
     completed: tuple[str, ...] = ()
     """The features and bugs the pushed work completes."""
@@ -97,12 +100,20 @@ class Activity:
             self._projects[project] = replace(state, stage=stage, step=text, since=self._clock())
 
     def round_opened(self, project: str, number: int, closes_at: datetime, base: str) -> None:
-        """The project's round the miner works on next; a new round starts its state afresh."""
+        """The project's round the miner starts work in next; a new round starts its state afresh."""
         with self._lock:
             state = self._projects.get(project, ProjectState())
             if (state.round, state.base) != (number, base):
-                state = ProjectState(round=number, closes_at=closes_at, base=base)
+                state = ProjectState(round=number, closes_at=closes_at, base=base, session=number)
             self._projects[project] = state
+
+    def round_seen(self, project: str, number: int, closes_at: datetime, base: str) -> None:
+        """A later round of a project whose work goes on; nothing is pushed in it yet."""
+        with self._lock:
+            state = self._projects.get(project, ProjectState())
+            if state.round != number:
+                state = replace(state, pushed="", pushed_value=0.0, completed=())
+            self._projects[project] = replace(state, round=number, closes_at=closes_at, base=base)
 
     def waiting(self, project: str, text: str) -> None:
         """Why the project waits, such as the server not opening its next round yet."""

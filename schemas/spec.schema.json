@@ -35,6 +35,36 @@
 			"items": {
 				"$ref": "#/$defs/bug"
 			}
+		},
+		"ui_check": {
+			"description": "How the owner's interface check sets the tool up before it checks each control: fixtures to open and commands to run through the session.",
+			"type": "object",
+			"additionalProperties": false,
+			"properties": {
+				"open": {
+					"type": "array",
+					"items": {
+						"type": "string",
+						"maxLength": 120
+					}
+				},
+				"setup": {
+					"type": "array",
+					"items": {
+						"type": "object",
+						"additionalProperties": false,
+						"required": ["command"],
+						"properties": {
+							"command": {
+								"$ref": "#/$defs/commandId"
+							},
+							"args": {
+								"type": "object"
+							}
+						}
+					}
+				}
+			}
 		}
 	},
 	"$defs": {
@@ -78,6 +108,29 @@
 				"note": {
 					"type": "string",
 					"maxLength": 300
+				},
+				"command": {
+					"description": "The command the control runs when activated.",
+					"$ref": "#/$defs/commandId"
+				},
+				"menu": {
+					"description": "For a menu item: the menu bar button, then each submenu down to the one holding the item.",
+					"type": "array",
+					"minItems": 1,
+					"items": {
+						"type": "string",
+						"maxLength": 120
+					}
+				},
+				"dialog": {
+					"description": "The dialog the control is in.",
+					"type": "string",
+					"maxLength": 120
+				},
+				"opens": {
+					"description": "The dialog the control opens.",
+					"type": "string",
+					"maxLength": 120
 				}
 			}
 		},
@@ -143,6 +196,13 @@
 					"minItems": 1,
 					"items": {
 						"$ref": "#/$defs/criterion"
+					}
+				},
+				"commands": {
+					"description": "The commands the feature adds to the tool's headless session.",
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/command"
 					}
 				}
 			}
@@ -224,6 +284,53 @@
 					"type": "string",
 					"minLength": 1,
 					"maxLength": 300
+				}
+			}
+		},
+		"commandId": {
+			"type": "string",
+			"pattern": "^[a-z][a-z0-9-]*(\\.[a-z][a-z0-9-]*)*$",
+			"maxLength": 80
+		},
+		"shortcut": {
+			"description": "Keys joined with +, modifiers first: Ctrl (Command on macOS), Shift, Alt, then one key, such as Ctrl+Shift+Z, Space or F5.",
+			"type": "string",
+			"pattern": "^((Ctrl|Shift|Alt)\\+)*([A-Z0-9]|F[0-9]{1,2}|Space|Enter|Escape|Tab|Delete|Backspace|Home|End|PageUp|PageDown|ArrowUp|ArrowDown|ArrowLeft|ArrowRight|[\\[\\],./;'=`\\\\-])$",
+			"maxLength": 40
+		},
+		"command": {
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["id", "summary"],
+			"properties": {
+				"id": {
+					"$ref": "#/$defs/commandId"
+				},
+				"summary": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 300
+				},
+				"args": {
+					"description": "Each argument the command takes and what it holds. The validation tests pass these to the headless session's run.",
+					"type": "object",
+					"additionalProperties": {
+						"type": "string",
+						"maxLength": 300
+					}
+				},
+				"result": {
+					"description": "What run resolves with, when the command gives a result.",
+					"type": "string",
+					"maxLength": 300
+				},
+				"shortcut": {
+					"description": "Default keyboard shortcuts that run the command.",
+					"type": "array",
+					"uniqueItems": true,
+					"items": {
+						"$ref": "#/$defs/shortcut"
+					}
 				}
 			}
 		}

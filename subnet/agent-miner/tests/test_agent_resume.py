@@ -1,6 +1,7 @@
 """A restarted miner continues from its best push, the agent's own check is reused, a check left
 running by a stopped agent is stopped, and missing Anthropic credentials are a clear error."""
 
+import os
 import subprocess
 import sys
 from collections.abc import Callable
@@ -12,7 +13,14 @@ import pytest
 from agent_fixture import git
 
 from suite_agent_miner.agents import CLI_ENV, agent_factory, provider
-from suite_agent_miner.checking import Prepared, WorkTree, stop_earlier_check
+from suite_agent_miner.checking import (
+    LocalChecker,
+    Prepared,
+    WorkTree,
+    stop_earlier_check,
+    write_state,
+)
+from suite_agent_miner.client import SimClient
 from suite_agent_miner.config import ApiSettings, Config, ConfigError, with_agent
 from suite_agent_miner.providers.anthropic import AnthropicProvider
 from suite_agent_miner.repo import has_commit
@@ -28,20 +36,20 @@ from suite_shared.scoring import load_scoring
 from suite_shared.spec import load_spec
 
 ROOT = find_root(Path(__file__))
-INFO = RoundInfo(3, "pdf-toolkit", "b" * 40, None, 1e9)  # type: ignore[arg-type]
 
 
-def test_the_best_push_of_a_round_is_remembered(clone: Path) -> None:
-    Pushed("c1", 30.0).write(clone, INFO, "pdf-toolkit")
-    assert Pushed.read(clone, INFO, "pdf-toolkit") == Pushed("c1", 30.0)
-    assert Pushed.read(clone, RoundInfo(4, "pdf-toolkit", "b" * 40, None, 0), "pdf-toolkit") is None  # type: ignore[arg-type]
-    assert Pushed.read(clone, INFO, "other") is None
+def test_the_best_push_on_a_base_is_remembered_through_its_rounds(clone: Path) -> None:
+    Pushed("c1", 30.0).write(clone, "b" * 40, "pdf-toolkit")
+    assert Pushed.read(clone, "b" * 40, "pdf-toolkit") == Pushed("c1", 30.0)
+    assert Pushed.read(clone, "c" * 40, "pdf-toolkit") is None, "a newer base starts at zero"
+    assert Pushed.read(clone, "b" * 40, "other") is None
     assert has_commit(clone, git(clone, "rev-parse", "HEAD").strip())
     assert not has_commit(clone, "0" * 40)
 
 
 class CachedChecker:
-    check_seconds = 60.0
+    def check_seconds(self, project: str) -> float:
+        return 60.0
 
     def __init__(self, report: CheckReport) -> None:
         self.report, self.checked = report, 0
@@ -135,3 +143,31 @@ def test_cli_agents_get_long_shell_timeouts_and_api_agents_a_test_runner(
     assert tools.repo == copy.path
     assert "run_tests" in {spec.name for spec in tools.specs()}
     assert tools.call("run_tests", {"files": []}, 1e12).is_error
+
+
+def test_each_project_keeps_its_own_check_time(tmp_path: Path) -> None:
+    config = Config("http://s", "pc", tmp_path, cache=tmp_path / "cache")
+    checker = LocalChecker(config, SimClient("http://s", "t"))
+    write_state(config.cache, check_seconds=1500)
+    assert checker.check_seconds("audio-editor") == 600, "one time for every project is not used"
+    write_state(config.cache, check_seconds={"audio-editor": 1500})
+    assert checker.check_seconds("audio-editor") == 1500
+    assert checker.check_seconds("pdf-toolkit") == 600
+
+
+def test_task_records_are_kept_for_the_newest_runs_whatever_their_round_numbers(
+    tmp_path: Path,
+) -> None:
+    records = tmp_path / "runs"
+    miner = Miner(
+        repo=tmp_path, name="pc", projects=("pdf-toolkit",), push_margin=5, max_fix_rounds=0,
+        time_budget=None, checker=CachedChecker(CheckReport({})), make_agent=lambda *_: None,  # type: ignore[arg-type,return-value]
+        check_hint="", records=records,
+    )  # fmt: skip
+    for age, number in enumerate(("1", "2", "315", "316")):
+        folder = records / "pdf-toolkit" / number
+        folder.mkdir(parents=True)
+        os.utime(folder, (1e9 - age * 100, 1e9 - age * 100))
+    miner._keep_records("pdf-toolkit", 3)
+    kept = sorted(p.name for p in (records / "pdf-toolkit").iterdir())
+    assert kept == ["1", "2"], "rounds numbered within each project start again from 1"

@@ -40,6 +40,8 @@ update() {
     echo "Fetching the latest staging from $server"
     as_node git -c "http.extraHeader=Authorization: Bearer $token" fetch -q "${server%/}/git/repo.git" staging
     if cloned && [ -n "$(as_node git status --porcelain)" ]; then
+        # The index back to HEAD first: git stash cannot save a file an agent left as intent-to-add.
+        as_node git reset -q
         as_node git stash push -q --include-untracked -m "miner container: before update"
     fi
     as_node git checkout -q -B staging FETCH_HEAD

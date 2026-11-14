@@ -14,7 +14,7 @@ JSON_ROUTES = [
     ("GET", "/api/info"),
     ("GET", "/api/rounds/current"),
     ("GET", "/api/rounds"),
-    ("GET", "/api/rounds/1"),
+    ("GET", "/api/rounds/pdf-toolkit/1"),
     ("GET", f"/api/bases/{'a' * 40}/results"),
     ("GET", "/api/spec/pdf-toolkit"),
     ("GET", "/api/submissions/1"),
@@ -31,7 +31,7 @@ OWNER_ROUTES = [
     ("GET", "/api/owner/promotions/1"),
     ("POST", "/api/owner/republish"),
 ]
-PAGES = ["/", "/rounds/1", "/submissions/1", "/spec/pdf-toolkit", "/owner"]
+PAGES = ["/", "/rounds/pdf-toolkit/1", "/submissions/1", "/spec/pdf-toolkit", "/owner"]
 
 
 @pytest.fixture
@@ -127,3 +127,23 @@ def test_git_reads_with_basic_auth_and_hides_miner_refs(
 def test_tokens_never_look_like_a_command_line_flag() -> None:
     tokens = [new_token() for _ in range(200)]
     assert all(len(t) == 64 and t.isalnum() and not t.startswith("-") for t in tokens)
+
+
+def test_rounds_are_found_by_project_and_number_and_submissions_name_them(
+    client: tuple[TestClient, str, str], settings: Settings
+) -> None:
+    app, owner, miner = client
+    store = Store(settings.db)
+    times = ("2026-01-01T00:00:00+00:00", "2026-01-01T01:00:00+00:00")
+    store.open_round("audio-editor", "a" * 40, *times)
+    second = store.open_round("pdf-toolkit", "b" * 40, *times)
+    store.add_submission(second, "pc", "pdf-toolkit", "c" * 40, "tree", times[0])
+    found = app.get("/api/rounds/pdf-toolkit/1", headers=bearer(owner)).json()
+    assert (found["id"], found["number"], found["project"]) == (second, 1, "pdf-toolkit")
+    assert [(s["round"], s["round_id"]) for s in found["submissions"]] == [(1, second)]
+    assert app.get("/api/rounds/pdf-toolkit/2", headers=bearer(owner)).status_code == 404
+    assert app.get("/api/rounds/shared/1", headers=bearer(owner)).status_code == 404
+    [mine] = app.get("/api/me", headers=bearer(miner)).json()["submissions"]
+    assert (mine["round"], mine["round_project"]) == (1, "pdf-toolkit")
+    page = app.get("/rounds/pdf-toolkit/1", headers=bearer(owner))
+    assert page.status_code == 200 and "<h1>Round 1 of pdf-toolkit</h1>" in page.text

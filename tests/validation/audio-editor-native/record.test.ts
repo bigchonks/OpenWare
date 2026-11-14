@@ -1,0 +1,91 @@
+import { strongestFrequency } from "@suite/e2e/audio";
+import { expect, test } from "vitest";
+import {
+	clipSpans,
+	emptyEditor,
+	expectNear,
+	exported,
+	openEditor,
+	setCursor,
+	TOLERANCE,
+	trackNames,
+	wait,
+	waveTrack,
+} from "../audio/support.ts";
+import {
+	ABOUT_ONE_SECOND,
+	expectLength,
+	expectToneUnchanged,
+	feedTestInput,
+	recordForASecond,
+	recordMono,
+} from "./support.ts";
+
+test("audio.record.new", async () => {
+	const tool = await emptyEditor();
+	await feedTestInput(tool);
+	await recordForASecond(tool);
+	expect(trackNames(tool)).toEqual(["Audio 1"]);
+	const track = waveTrack(tool, 0);
+	expect(track.channels, "the recorded track's channels").toBe(2);
+	expect(track.clips).toHaveLength(1);
+	expectNear(track.clips[0]?.start ?? -1, 0, TOLERANCE.time, "the clip's start");
+	expectLength(track.clips[0], ABOUT_ONE_SECOND);
+	const audio = await exported(tool);
+	expect(audio.channels, "the exported channels").toHaveLength(2);
+	expectNear(
+		strongestFrequency(audio, "middle half") / 440,
+		1,
+		TOLERANCE.aboutFrequency,
+		"middle-half frequency over 440 Hz",
+	);
+});
+
+test("audio.record.append", async () => {
+	const tool = await openEditor("gap.wav");
+	await feedTestInput(tool);
+	await recordMono(tool);
+	await setCursor(tool, 3);
+	await recordForASecond(tool);
+	expect(trackNames(tool), "no track was added").toEqual(["gap"]);
+	expect(clipSpans(tool)[0], "gap's own clip").toBe("gap, 0.000 to 3.000 s");
+	const { clips } = waveTrack(tool, 0);
+	expect(clips).toHaveLength(2);
+	expectNear(clips[1]?.start ?? -1, 3, TOLERANCE.time, "the new clip's start");
+	expectLength(clips[1], ABOUT_ONE_SECOND);
+});
+
+test("audio.record.new-track", async () => {
+	const tool = await openEditor("tone.wav");
+	await feedTestInput(tool);
+	await tool.run("track.select", { track: 0 });
+	await recordMono(tool);
+	await recordForASecond(tool, "transport.record-new-track");
+	expect(trackNames(tool)).toEqual(["tone", "Audio 1"]);
+	const { clips } = waveTrack(tool, 1);
+	expect(clips).toHaveLength(1);
+	expectNear(clips[0]?.start ?? -1, 0, TOLERANCE.time, "the recording's start");
+	expectLength(clips[0], ABOUT_ONE_SECOND);
+	await expectToneUnchanged(tool);
+});
+
+test("audio.record.pause", async () => {
+	const tool = await emptyEditor();
+	await feedTestInput(tool);
+	await tool.run("transport.record");
+	expect(tool.state().transport.state).toBe("recording");
+	await wait(tool, 0.5);
+	await tool.run("transport.pause");
+	expect(tool.state().transport.state, "the status bar reads Paused.").toBe("paused");
+	await wait(tool, 1);
+	expect(tool.state().transport.state, "still paused after a second").toBe("paused");
+	await tool.run("transport.pause");
+	expect(tool.state().transport.state, "recording again").toBe("recording");
+	await wait(tool, 0.5);
+	await tool.run("transport.play");
+	expect(tool.state().transport.state).toBe("stopped");
+	expect(trackNames(tool)).toHaveLength(1);
+	const { clips } = waveTrack(tool, 0);
+	expect(clips).toHaveLength(1);
+	expectLength(clips[0], [0.8, 1.4]);
+});

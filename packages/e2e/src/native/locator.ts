@@ -49,7 +49,13 @@ export interface Query {
 	exact?: boolean;
 }
 
-const WAIT = { timeout: 10_000, interval: 100 };
+const DEFAULT_WAIT_MS = 10_000;
+const WAIT = { timeout: DEFAULT_WAIT_MS, interval: 100 };
+
+/** Sets how long locators wait for an object by default; with no argument, back to 10 seconds. */
+export function setWaitTimeout(ms = DEFAULT_WAIT_MS): void {
+	WAIT.timeout = ms;
+}
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** Finds accessible objects in a native app the way Playwright's locators find elements. */

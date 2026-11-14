@@ -1,6 +1,6 @@
 # D49: Native tools, tested through the accessibility tree
 
-Status: accepted.
+Status: accepted. [D50](0050-validation-runs-code.md) moves the native tests to the winner check; validation drives a headless binary.
 
 ## Context
 

@@ -3,6 +3,7 @@
 	"compilerOptions": { "types": ["node"] },
 	"include": [
 		"acceptance/*/*.ts",
+		"validation/*/*.ts",
 		"security/*.ts",
 		"accessibility/*.ts",
 		"harness/*.ts",

@@ -24,7 +24,14 @@ NATIVE_DOCS = (
         "docs/styling.md",
         "theme tokens and layout patterns; see Native tools for egui and accessibility",
     ),
-    ("packages/e2e/src/native/", "how the acceptance tests find controls and drive the app"),
+    (
+        "packages/e2e/src/native/",
+        "how the owner's interface check finds controls and drives the app",
+    ),
+)
+HEADLESS = (
+    "packages/tool-sdk/src/headless/",
+    "the headless session the validation tests drive, and the tool's state type",
 )
 
 
@@ -34,11 +41,13 @@ class PromptFacts:
     tool_dir: str
     spec: Spec
     met: frozenset[str]
-    """Criterion and bug ids whose acceptance test passes on the base."""
-    acceptance_dir: str
+    """Criterion and bug ids whose validation test passes on the base."""
+    validation: tuple[str, ...]
+    """The folders of the project's validation tests."""
     round: int
     base_commit: str
-    deadline: datetime
+    deadline: datetime | None
+    """When the agent stops work; None when it has no time limit."""
     check: str
     """How to run the check: a tool call in API mode, a command in CLI mode."""
     scoring: Scoring
@@ -49,6 +58,13 @@ class PromptFacts:
     """How long the last full check took, rounded up."""
     native: bool = False
     """A native desktop tool in Rust and egui, rather than a browser tool."""
+    closes_at: datetime | None = None
+    """When the round closes, if work that passes later goes into the project's next round."""
+    test_files: dict[str, str] | None = None
+    """The validation test file of each criterion and bug id."""
+
+    def test_file(self, item: str) -> str:
+        return (self.test_files or {}).get(item, f"{self.validation[0]}/")
 
 
 def _rules(f: PromptFacts) -> str:
@@ -62,7 +78,7 @@ maintainable code.
 - Keep the change within {f.scoring.limits.diff_lines} changed lines and a {f.scoring.limits.patch_kb} KB
   patch, with no binary files.
 - Existing files in `{f.tool_dir}/tests/e2e/` record merged behaviour. Do not change or delete
-  them, except in a feature directory where your change makes one of that feature's acceptance
+  them, except in a feature directory where your change makes one of that feature's validation
   tests newly pass and an old test contradicts it. Otherwise add new test files.
 {_dependency_rule(f)}
 - Follow the structure and style rules exactly: they are hard gates.
@@ -74,25 +90,51 @@ fail: {_gates(f)}. Every test that passed before must still pass, and every test
 in a file you add or rewrite must pass. Duplicated code that was not there before fails the
 architecture ratchet.
 
-The score counts the features your change completes and the bugs it fixes. The acceptance tests
-in `{f.acceptance_dir}/` are titled with a spec criterion or bug id. A feature is complete when
-the acceptance test of every one of its criteria passes; only then does it count, with the worth
-shown below, which is higher for a more important priority group (1 is the most important). A
-feature with only some of its criteria met counts for nothing, so finish each feature you start.
-A feature that depends on others counts only once they are complete, already or in the same
-change, so build what it depends on first. A bug counts when its acceptance test
+The score counts the features your change completes and the bugs it fixes. Validation runs code
+tests only, with no browser: one test per spec criterion and bug, titled with its id, in
+{_folders(f)}. Each opens files in the tool's headless session, runs the commands the spec lists
+for the feature and checks the session's state and saved output. {_headless(f)} A feature is
+complete when the validation test of every one of its criteria passes; only then does it count,
+with the worth shown below, which is higher for a more important priority group (1 is the most
+important). A feature with only some of its criteria met counts for nothing, so finish each
+feature you start. A feature that depends on others counts only once they are complete, already
+or in the same change, so build what it depends on first. A bug counts when its validation test
 passes. The value is then scaled by quality: few of the functions you add or change above
-cognitive complexity {f.devsim.complexity_limit:g}, no new serious accessibility violations, and,
-for every feature you complete or bug you fix, a new {_kind(f)} test file of your own in
-`{f.tool_dir}/tests/e2e/<feature directory>/` (for a bug, its feature's directory) that fails
-without your change and passes with it. Among equal values,
-the smaller change wins. The acceptance tests are fixed; meet each criterion as written, not
-just its test."""
+cognitive complexity {f.devsim.complexity_limit:g}, and, for every feature you complete or bug you
+fix, a unit test file of your own in `{f.tool_dir}/src/features/<feature directory>/` (for a bug,
+its feature's directory). Among equal values, the smaller change wins. The validation tests are
+fixed; meet each criterion as written, not just its test.
+
+If your change wins its round, the owner checks the interface before merging it: each control
+the spec gives a command must be in the interface and run that command, each shortcut must run
+its command, and the tool's own browser tests and the accessibility spec must pass{_where(f)}.
+A winner that breaks any of this, or that reaches anything outside the platform, is not merged
+and loses score: the most for a security issue, less for something that stopped working, least
+for a new accessibility violation."""
 
 
-def _kind(f: PromptFacts) -> str:
-    """What the miner's own tests drive: a browser, or the native app through its accessibility tree."""
-    return "native" if f.native else "browser"
+def _folders(f: PromptFacts) -> str:
+    return " and ".join(f"`{folder}/`" for folder in f.validation)
+
+
+def _headless(f: PromptFacts) -> str:
+    if f.native:
+        return (
+            f"The session is the `headless` binary built from `{f.tool_dir}/src/bin/headless.rs`, "
+            "which speaks the line protocol in `packages/tool-sdk/src/headless/index.ts`. The app "
+            "opens the files on its command line, runs the commands in SUITE_SETUP and records "
+            "each command it runs in the file SUITE_COMMAND_LOG names, as that file describes."
+        )
+    return (
+        f"The session comes from `createSession` in `{f.tool_dir}/src/headless.ts`, which runs in "
+        "Node without a DOM; `packages/tool-sdk/src/headless/` has the contract and the state "
+        "type. The interface shows the session's state and runs every command through it, with "
+        "the session made by `trackSession`."
+    )
+
+
+def _where(f: PromptFacts) -> str:
+    return " in the native session" if f.native else " in Chromium, Firefox and WebKit"
 
 
 def _dependency_rule(f: PromptFacts) -> str:
@@ -111,19 +153,18 @@ def _gates(f: PromptFacts) -> str:
     if f.native:
         return (
             "the scope rules above, the structure rules, Rust lints (clippy with warnings as errors,\n"
-            "and rustfmt), unit tests (cargo test), the offline release build, the architecture ratchet,\n"
-            "and the acceptance tests, which drive the app through the operating system's accessibility\n"
-            "interface in a Linux desktop session"
+            "and rustfmt), unit tests (cargo test), the offline headless build, the architecture\n"
+            "ratchet, and the validation tests"
         )
     return (
         "the scope rules above, lint (Biome), the structure and style rules, import rules, unused\n"
         "code, the static security scan, type checks, unit tests, the build within the bundle budget, the\n"
-        "architecture ratchet, and the browser tests"
+        "architecture ratchet, and the validation tests"
     )
 
 
 def _docs(native: bool = False) -> str:
-    lines = [f"- `{path}`: {why}" for path, why in (NATIVE_DOCS if native else DOCS)]
+    lines = [f"- `{path}`: {why}" for path, why in (*(NATIVE_DOCS if native else DOCS), HEADLESS)]
     return "## Read these first\n\n" + "\n".join(lines)
 
 
@@ -134,13 +175,33 @@ def _feature(feature: Feature, f: PromptFacts) -> list[str]:
     if done:
         return [f"{head}: complete"]
     worth = feature.value(f.scoring.value.feature_base)
-    lines = [f"{head}: OPEN, worth {worth:.2f} once every criterion below is met", *_depends(feature, f), f"Code in `{f.tool_dir}/src/features/{feature.directory}/`, your {_kind(f)} tests "
-             f"in `{f.tool_dir}/tests/e2e/{feature.directory}/`, acceptance tests in "
-             f"`{f.acceptance_dir}/{feature.directory}.spec.ts`."]  # fmt: skip
+    files = sorted({f.test_file(c.id) for c in feature.criteria})
+    lines = [f"{head}: OPEN, worth {worth:.2f} once every criterion below is met", *_depends(feature, f), f"Code and unit tests in `{f.tool_dir}/src/features/{feature.directory}/`, validation "
+             f"tests in {', '.join(f'`{file}`' for file in files)}."]  # fmt: skip
+    if feature.commands:
+        lines.append("Commands of the headless session, which the validation tests run:")
+        for command in feature.commands:
+            args = ", ".join(f"{name}: {about}" for name, about in command.args)
+            keys = f"; shortcut {', '.join(command.shortcut)}" if command.shortcut else ""
+            result = f"; resolves with {command.result}" if command.result else ""
+            lines.append(
+                f"- {command.id}: {command.summary}"
+                + (f" ({args})" if args else "")
+                + keys
+                + result
+            )
     if feature.controls:
-        lines.append("Controls the tests drive, by ARIA role and accessible name:")
+        lines.append("Controls in the interface, by ARIA role and accessible name:")
         for control in feature.controls:
-            note = f" ({control.note})" if control.note else ""
+            where = " > ".join(control.menu)
+            parts = [
+                *([f"runs {control.command}"] if control.command else []),
+                *([f"in the {where} menu"] if where else []),
+                *([f"in the {control.dialog} dialog"] if control.dialog else []),
+                *([f"opens the {control.opens} dialog"] if control.opens else []),
+                *([control.note] if control.note else []),
+            ]
+            note = f" ({'; '.join(parts)})" if parts else ""
             lines.append(f'- {control.role} "{control.name}"{note}')
     for criterion in feature.criteria:
         state = "met" if criterion.id in met else "open"
@@ -173,7 +234,8 @@ def _spec(f: PromptFacts) -> str:
         lines += [*_feature(feature, f), ""]
     bugs = [b for b in f.spec.bugs if b.id not in f.met]
     if bugs:
-        lines.append(f"### Open bugs (acceptance tests in `{f.acceptance_dir}/bugs.spec.ts`)")
+        files = sorted({f.test_file(b.id) for b in bugs})
+        lines.append(f"### Open bugs (validation tests in {', '.join(f'`{x}`' for x in files)})")
         lines += [
             f"- [OPEN, worth {f.scoring.value.bug_severity[b.severity]:.2f}] {b.id} ({b.severity}, "
             f"{b.feature}): {b.summary}. Given {b.given}, when {b.when}, then {b.then}"
@@ -185,8 +247,8 @@ def _spec(f: PromptFacts) -> str:
 def _commands(f: PromptFacts) -> str:
     tool = f.tool_dir.removeprefix("tools/")
     quick = (
-        f"\n- To see a few browser tests quickly, such as one acceptance test file: {f.files}. "
-        "It builds the tool and runs only those tests; the full check still decides."
+        f"\n- To run a few test files quickly, such as one validation test file or one of the tool's "
+        f"browser tests: {f.files}. It runs only those tests; the full check still decides."
         if f.files
         else ""
     )
@@ -201,7 +263,7 @@ def _commands(f: PromptFacts) -> str:
     return f"""## Commands
 
 - The full check, exactly as the validator runs it: {f.check}. It lists failing gates with
-  their output, newly passing acceptance tests and the score. The last one took about
+  their output, newly passing validation tests and the score. The last one took about
   {f.check_minutes} minutes. If you run it as a shell command, allow it at least
   {max(30, 3 * f.check_minutes)} minutes, or run it in the background and wait for its result.{quick}
 - Quicker while you work: {quicker}."""
@@ -210,10 +272,10 @@ def _commands(f: PromptFacts) -> str:
 def _task(f: PromptFacts) -> str:
     return f"""## Your task
 
-Take one OPEN feature or bug: the one worth the most that you can finish well before the
-deadline. A feature counts only when all its criteria are met. Read its acceptance tests, so your
-controls and behaviour match them, and add a new {_kind(f)} test file for it in
-`{f.tool_dir}/tests/e2e/<feature directory>/`. Run the full check, fix everything it reports, and
+Take one OPEN feature or bug: the one worth the most that you can finish well{" before the deadline" if f.deadline else ""}.
+A feature counts only when all its criteria are met. Read its validation tests, so your
+commands, state and behaviour match them, build its controls into the interface as the spec lists
+them, and add unit tests for it in `{f.tool_dir}/src/features/<feature directory>/`. Run the full check, fix everything it reports, and
 finish once it passes. The miner then pushes your work and, while time is left, starts you again
 on the next one, so never stop early to save time. A smaller complete change is worth more than a
 larger broken one."""
@@ -231,9 +293,9 @@ def _picked_feature(f: PromptFacts, feature: Feature) -> str:
     return f"""## Your task
 
 Complete {feature.id} ({feature.summary}): make every one of its criteria pass. Still open:
-{still}.{depends} Read its acceptance tests in `{f.acceptance_dir}/{feature.directory}.spec.ts`, so
-your controls and behaviour match them, and add a new {_kind(f)} test file for it in
-`{f.tool_dir}/tests/e2e/{feature.directory}/`. Work on this task only. Run the full check, fix
+{still}.{depends} Read its validation tests in {_files_of(f, feature)}, so your commands,
+state and behaviour match them, build its controls into the interface as the spec lists them, and
+add unit tests for it in `{f.tool_dir}/src/features/{feature.directory}/`. Work on this task only. Run the full check, fix
 everything it reports, and finish once it passes. A smaller complete change is worth more than a
 larger broken one."""
 
@@ -244,9 +306,13 @@ def _picked_bug(f: PromptFacts, bug: Bug) -> str:
     return f"""## Your task
 
 Fix {bug.id} ({bug.summary}) in {bug.feature}: given {bug.given}, when {bug.when}, then
-{bug.then}. Its acceptance test is in `{f.acceptance_dir}/bugs.spec.ts`. Add a new {_kind(f)} test
-file for it in `{f.tool_dir}/tests/e2e/{folder}/` that fails without your change. Work on this task
+{bug.then}. Its validation test is in `{f.test_file(bug.id)}`. Add a unit test for it in
+`{f.tool_dir}/src/features/{folder}/` that fails without your change. Work on this task
 only. Run the full check, fix everything it reports, and finish once it passes."""
+
+
+def _files_of(f: PromptFacts, feature: Feature) -> str:
+    return ", ".join(f"`{file}`" for file in sorted({f.test_file(c.id) for c in feature.criteria}))
 
 
 def picked_task(f: PromptFacts, task: str) -> str:
@@ -262,7 +328,7 @@ def _already_pushed(report: dict[str, Any]) -> str:
     done = [item["id"] for item in [*score.get("features", []), *score.get("bugs", [])]]
     return f"""## Already pushed
 
-Work pushed earlier this round is committed, worth {score.get("value", 0):.2f}: it completes
+Work already pushed is committed, worth {score.get("value", 0):.2f}: it completes
 {", ".join(done) or "no feature yet"}. Keep it as it is. The check scores everything since the base,
 so new work adds to the value."""
 
@@ -272,12 +338,16 @@ def task_prompt(
 ) -> str:
     """The whole prompt. `task` is a feature or bug picked on the miner's page, which the agent
     works on alone; without one the agent chooses. `pushed` is the report of the work already
-    pushed in the round."""
-    minutes = max(0, int((f.deadline - now).total_seconds() // 60))
-    facts = (
-        f"## This round\n\nRound {f.round}, base commit {f.base_commit}. Stop work by "
-        f"{f.deadline.strftime('%Y-%m-%d %H:%M')} UTC, {minutes} minutes from now."
-    )
+    pushed on this base."""
+    facts = f"## This round\n\nRound {f.round}, base commit {f.base_commit}."
+    if f.closes_at is not None:
+        facts += (
+            f" It closes at {f.closes_at:%H:%M} UTC. Work that passes the check after that goes "
+            "into the project's next round, so take the time a feature needs to be done well."
+        )
+    if f.deadline is not None:
+        minutes = max(0, int((f.deadline - now).total_seconds() // 60))
+        facts += f" Stop work by {f.deadline:%Y-%m-%d %H:%M} UTC, {minutes} minutes from now."
     parts = [_rules(f), _docs(f.native), _spec(f), _commands(f)]
     parts.append(picked_task(f, task) if task else _task(f))
     if pushed is not None:
@@ -285,25 +355,30 @@ def task_prompt(
     return "\n\n".join([*parts, facts]) + "\n"
 
 
-def next_prompt(report: dict[str, Any], minutes_left: int) -> str:
+def _time_left(minutes_left: int | None) -> str:
+    return f" About {minutes_left} minutes are left." if minutes_left is not None else ""
+
+
+def next_prompt(report: dict[str, Any], minutes_left: int | None) -> str:
     """The follow-up after a push: what the pushed work completes, and to go on to the next item."""
     score = report.get("score") or {}
     done = [item["id"] for item in [*score.get("features", []), *score.get("bugs", [])]]
+    out_of_time = " If time runs out first, the pushed work still counts." if minutes_left else ""
     return f"""## Next
 
 Your work so far is committed and pushed, worth {score.get("value", 0):.2f}: it completes
-{", ".join(done) or "no feature yet"}. Keep it as it is. About {minutes_left} minutes are left.
+{", ".join(done) or "no feature yet"}. Keep it as it is.{_time_left(minutes_left)}
 Take the next OPEN feature or bug the same way: complete it, add its test file, run the full
 check and finish once it passes. The check scores everything since the base, so new work adds to
-the value. If time runs out first, the pushed work still counts.
+the value.{out_of_time}
 """
 
 
 def fix_prompt(
-    report: dict[str, Any] | None, undone: list[str], minutes_left: int, pushed: float = 0.0
+    report: dict[str, Any] | None, undone: list[str], minutes_left: int | None, pushed: float = 0.0
 ) -> str:
-    """The follow-up after a check: what failed, what was undone, and the time left. `pushed` is
-    the value already pushed this round."""
+    """The follow-up after a check: what failed, what was undone, and the time left, if limited.
+    `pushed` is the value already pushed on this base."""
     lines = ["## Check result", ""]
     value = ((report or {}).get("score") or {}).get("value") or 0
     if report is None:
@@ -324,7 +399,10 @@ def fix_prompt(
     if undone:
         lines += ["", "These changes outside the tool directory were undone, because only the "
                   "tool directory is submitted: " + ", ".join(undone[:20])]  # fmt: skip
-    lines += ["", f"About {minutes_left} minutes are left. Run the full check again, then finish."]
+    lines += [
+        "",
+        f"{_time_left(minutes_left).strip()} Run the full check again, then finish.".strip(),
+    ]
     return "\n".join(lines) + "\n"
 
 

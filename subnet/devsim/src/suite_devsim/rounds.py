@@ -54,13 +54,13 @@ class Operations(Protocol):
 
     def owner_update(self) -> None: ...
 
-    def freeze(self, number: int, project: str) -> list[MinerRef]: ...
+    def freeze(self, round_id: int, project: str) -> list[MinerRef]: ...
 
     def evaluate(self, submission: dict[str, Any]) -> Outcome: ...
 
-    def merge(self, number: int, project: str, ranked: list[dict[str, Any]]) -> int | None: ...
+    def merge(self, round_id: int, project: str, ranked: list[dict[str, Any]]) -> int | None: ...
 
-    def after_round(self, number: int, merged: bool) -> None: ...
+    def after_round(self, round_id: int, merged: bool) -> None: ...
 
 
 def utcnow() -> datetime:
@@ -104,10 +104,10 @@ class RoundMachine:
                 if row["project"] is None:
                     # A round every project shared, from before each had its own: it closes at
                     # once, and no project's own round opens until it is finished.
-                    self.store.set_round(row["number"], "open", closes_at=stamp(self.clock()))
-                    busy = self._close_if_due(self.store.round(row["number"]) or row) or busy
+                    self.store.set_round(row["id"], "open", closes_at=stamp(self.clock()))
+                    busy = self._close_if_due(self.store.round(row["id"]) or row) or busy
                 elif row["project"] not in projects:
-                    self.store.set_round(row["number"], "done")
+                    self.store.set_round(row["id"], "done")
                     busy = True
             if any(row["project"] is None for row in self.store.unfinished_rounds()):
                 return busy
@@ -127,7 +127,7 @@ class RoundMachine:
             for name in (project,) if project else self.ops.projects():
                 current = self.store.current_round(name)
                 if current is not None and current["status"] == "open":
-                    self.store.set_round(current["number"], "open", closes_at=stamp(self.clock()))
+                    self.store.set_round(current["id"], "open", closes_at=stamp(self.clock()))
                     closed.append(name)
             return closed
 
@@ -147,36 +147,37 @@ class RoundMachine:
             return False
         opens = self.clock()
         closes = opens + timedelta(minutes=self.minutes())
-        number = self.store.open_round(project, base, stamp(opens), stamp(closes))
+        opened = self.store.round(self.store.open_round(project, base, stamp(opens), stamp(closes)))
         self.problems.pop(project, None)
         log.info(
-            "Round %s of %s opened on %s, closing at %s", number, project, base[:9], stamp(closes)
-        )
+            "Round %s of %s opened on %s, closing at %s",
+            opened["number"] if opened else "?", project, base[:9], stamp(closes),
+        )  # fmt: skip
         return True
 
     def _close_if_due(self, current: dict[str, Any]) -> bool:
         if datetime.fromisoformat(current["closes_at"]) > self.clock():
             return False
-        number, project = current["number"], current["project"]
+        round_id, project = current["id"], current["project"]
         projects = self.ops.projects()
         recorded = 0
-        for ref in self.ops.freeze(number, project):
+        for ref in self.ops.freeze(round_id, project):
             if ref.commit == current["base_commit"] or ref.project not in projects:
                 continue
             pushed = (
                 self.store.push_time(ref.miner, ref.project, ref.commit) or current["closes_at"]
             )
             tree = self.ops.tree_of(ref.commit)
-            self.store.add_submission(number, ref.miner, ref.project, ref.commit, tree, pushed)
+            self.store.add_submission(round_id, ref.miner, ref.project, ref.commit, tree, pushed)
             recorded += 1
         if recorded:
-            self.store.set_round(number, "evaluating")
+            self.store.set_round(round_id, "evaluating")
         else:
-            self.store.set_round(number, "done")
-            self.ops.after_round(number, merged=False)
+            self.store.set_round(round_id, "done")
+            self.ops.after_round(round_id, merged=False)
         log.info(
             "Round %s of %s closed with %s submissions",
-            number,
+            current["number"],
             project or "every project",
             recorded,
         )
@@ -193,7 +194,7 @@ class RoundMachine:
             return True
         evaluating = [r for r in self.store.unfinished_rounds() if r["status"] == "evaluating"]
         for row in evaluating:
-            queued = self.store.next_queued(row["number"])
+            queued = self.store.next_queued(row["id"])
             if queued is not None:
                 self._evaluate(queued)
                 return True
@@ -223,16 +224,16 @@ class RoundMachine:
         return False
 
     def _finish(self, row: dict[str, Any]) -> None:
-        number = row["number"]
+        round_id = row["id"]
         projects = [row["project"]] if row["project"] else self.ops.projects()
         merged = False
         for project in projects:
-            ranked = self.ranked(number, project)
-            if ranked and self.ops.merge(number, project, ranked) is not None:
+            ranked = self.ranked(round_id, project)
+            if ranked and self.ops.merge(round_id, project, ranked) is not None:
                 merged = True
         with self._lock:
-            self.store.set_round(number, "done")
-        self.ops.after_round(number, merged)
+            self.store.set_round(round_id, "done")
+        self.ops.after_round(round_id, merged)
 
     def _evaluate(self, submission: dict[str, Any]) -> None:
         twin = self.store.evaluated_twin(
@@ -268,11 +269,11 @@ class RoundMachine:
             work_path=outcome.work_path, rebased_onto=outcome.rebased_onto,
         )  # fmt: skip
 
-    def ranked(self, number: int, project: str) -> list[dict[str, Any]]:
+    def ranked(self, round_id: int, project: str) -> list[dict[str, Any]]:
         """Scored submissions with value above 0, best first; their rank is stored."""
         rows = {
             str(row["id"]): row
-            for row in self.store.submissions(number)
+            for row in self.store.submissions(round_id)
             if row["project"] == project and row["status"] == "scored" and row["value"] > 0
         }
         entries = [

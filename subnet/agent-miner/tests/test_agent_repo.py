@@ -8,14 +8,17 @@ from suite_agent_miner.repo import (
     REMOTE,
     GitError,
     changed_paths,
+    clear_index,
     commit,
     configure,
+    move_work,
     push,
     remote,
     start_round,
     undo_outside,
     work_copy,
 )
+from suite_harness.local.changes import working_tree_patch
 
 
 def test_changes_outside_the_tool_directory_are_undone(clone: Path) -> None:
@@ -105,3 +108,24 @@ def test_a_dropped_connection_is_retried_but_a_refusal_is_not(
     with pytest.raises(GitError, match="declined"):
         remote(tmp_path, "push")
     assert calls == ["fetch", "fetch", "push"]
+
+
+def test_a_file_the_agent_left_as_intent_to_add_does_not_stop_a_move_or_a_stash(
+    clone: Path,
+) -> None:
+    base = git(clone, "rev-parse", "HEAD").strip()
+    (clone / "docs/guide.md").write_text("# Guide\\nnewer\\n")
+    git(clone, "commit", "-qam", "newer")
+    newer = git(clone, "rev-parse", "HEAD").strip()
+    git(clone, "checkout", "-q", "-B", "devsim/pdf-toolkit", base)
+    edit = clone / "tools/pdf-toolkit/src/features/edit/index.ts"
+    edit.parent.mkdir(parents=True)
+    edit.write_text("export const edit = 1;\\n")
+    git(clone, "add", "-N", str(edit))
+    patch = working_tree_patch(clone, base, ("tools/pdf-toolkit",))
+    assert move_work(clone, newer, "devsim/pdf-toolkit", "moving", patch, "tools/pdf-toolkit")
+    assert git(clone, "rev-parse", "HEAD").strip() == newer and edit.is_file()
+    git(clone, "add", "-N", str(edit))
+    clear_index(clone)
+    git(clone, "stash", "push", "-q", "--include-untracked", "-m", "leftover")
+    assert not edit.exists() and "leftover" in git(clone, "stash", "list")

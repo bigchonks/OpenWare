@@ -4,9 +4,7 @@
 	"title": "Projects (product/projects.yaml)",
 	"type": "object",
 	"additionalProperties": false,
-	"required": [
-		"projects"
-	],
+	"required": ["projects"],
 	"properties": {
 		"projects": {
 			"type": "array",
@@ -72,11 +70,18 @@
 				},
 				"kind": {
 					"description": "browser: a web tool built with Vite and tested in browsers. native: a desktop tool, one Rust binary crate built with egui and tested through the accessibility interface.",
-					"enum": [
-						"browser",
-						"native"
-					],
+					"enum": ["browser", "native"],
 					"default": "browser"
+				},
+				"validation": {
+					"description": "Folders of the project's validation tests, the code tests that check each criterion and bug. Default: tests/validation/<id>. Projects with the same criteria can share a folder.",
+					"type": "array",
+					"minItems": 1,
+					"uniqueItems": true,
+					"items": {
+						"type": "string",
+						"pattern": "^tests/validation/[a-z][a-z0-9-]*$"
+					}
 				}
 			}
 		}

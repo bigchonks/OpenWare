@@ -85,15 +85,18 @@ def miner_refs(repo: Path) -> list[MinerRef]:
     return found
 
 
-def freeze(repo: Path, number: int, project: str | None = None) -> list[MinerRef]:
-    """Moves the project's miner refs, or every miner ref, to refs/devsim/rounds/<number>/ in one
-    transaction, so the round's submissions are fixed and its next round starts with none."""
+def freeze(repo: Path, round_id: int, project: str | None = None) -> list[MinerRef]:
+    """Moves the project's miner refs, or every miner ref, to refs/devsim/rounds/<id>/ in one
+    transaction, so the round's submissions are fixed and its next round starts with none. The
+    round's id is unique across the sim; its number counts within its project."""
     refs = [ref for ref in miner_refs(repo) if project is None or ref.project == project]
     if not refs:
         return []
     lines = []
     for ref in refs:
-        lines.append(f"create refs/devsim/rounds/{number}/{ref.miner}/{ref.project} {ref.commit}\n")
+        lines.append(
+            f"create refs/devsim/rounds/{round_id}/{ref.miner}/{ref.project} {ref.commit}\n"
+        )
         lines.append(f"delete refs/heads/miners/{ref.miner}/{ref.project} {ref.commit}\n")
     run_git(repo, "update-ref", "--stdin", stdin="start\n" + "".join(lines) + "commit\n")
     return refs

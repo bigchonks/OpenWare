@@ -121,7 +121,7 @@ class Owner:
         return response.json()
 
     def round_done(self, number: int) -> dict[str, Any] | None:
-        found: dict[str, Any] = self.get(f"/api/rounds/{number}")
+        found: dict[str, Any] = self.get(f"/api/rounds/pdf-toolkit/{number}")
         return found if found["status"] == "done" else None
 
 
@@ -168,7 +168,7 @@ def work(tmp_path: Path) -> Iterator[Path]:
 
 
 def submissions(owner: Owner, number: int) -> dict[str, dict[str, Any]]:
-    return {s["miner"]: s for s in owner.get(f"/api/rounds/{number}")["submissions"]}
+    return {s["miner"]: s for s in owner.get(f"/api/rounds/pdf-toolkit/{number}")["submissions"]}
 
 
 def open_round(owner: Owner, after: int = 0) -> dict[str, Any]:
@@ -186,7 +186,7 @@ def finish_round(owner: Owner, number: int) -> str:
     """Closes pdf-toolkit's round, waits for it, and returns the staging commit its merge made."""
     owner.post("/api/owner/rounds/close?project=pdf-toolkit")
     wait_for(lambda: owner.round_done(number), 7200, f"round {number} to finish")
-    staging: str = owner.get(f"/api/rounds/{number}")["merges"][0]["staging_after"]
+    staging: str = owner.get(f"/api/rounds/pdf-toolkit/{number}")["merges"][0]["staging_after"]
     wait_for(lambda: pdf_build("staging")[1] == staging, 300, f"staging to show round {number}")
     return staging
 

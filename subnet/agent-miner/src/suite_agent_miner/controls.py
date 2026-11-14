@@ -242,9 +242,9 @@ class MinerControls:
         the last check's summary and the diff since the base."""
         self._choice(project)
         state = dict(self.miner.activity.view().projects).get(project, ProjectState())
-        if not state.round:
+        if not state.session:
             raise LookupError(f"No round of {project} has started yet")
-        folder = self.config.cache / "runs" / project / str(state.round) / str(number)
+        folder = self.config.cache / "runs" / project / str(state.session) / str(number)
         if not folder.is_dir():
             raise LookupError(f"Nothing is kept for task {number} of {project}")
         prompts = sorted(folder.glob("prompt-*.md"), key=lambda p: int(p.stem.split("-")[1]))

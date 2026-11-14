@@ -88,7 +88,8 @@ def _cargo(tool: str, subcommand: str) -> Command:
 
 def native_steps(tool: str, paths: StepPaths) -> list[Step]:
     """A native tool's steps: its crates linked or fetched into target/native-vendor, then the
-    structure check, metrics, Rust lints, unit tests and the release build, all offline."""
+    structure check, metrics, Rust lints, unit tests and the headless binary the validation tests
+    drive, all offline. The release build runs only in the winner check."""
     clippy = (*_cargo(tool, "clippy"), "--all-targets", "--", "-D", "warnings")
     rustfmt = ("cargo", "fmt", "--check", "--manifest-path", f"tools/{tool}/Cargo.toml")
     return [
@@ -97,13 +98,19 @@ def native_steps(tool: str, paths: StepPaths) -> list[Step]:
         Step("metrics", ((*SUITE, "metrics", "--json", tool),), ErrorCode.MINER_STRUCTURE, "checks", paths.metrics),
         Step("rust-lint", (clippy, rustfmt), ErrorCode.MINER_RUST_LINT, "checks"),
         Step("unit-tests", (_cargo(tool, "test"),), ErrorCode.MINER_UNIT_TESTS, "unit_tests"),
-        Step("build", native_build(tool)[1:], ErrorCode.MINER_BUILD, "build"),
+        Step("headless", native_headless(tool)[1:], ErrorCode.MINER_BUILD, "build"),
     ]  # fmt: skip
 
 
 def native_build(tool: str) -> tuple[Command, ...]:
-    """What builds a native tool for serving its tests: its crates, then the release binary."""
+    """What builds a native tool for its interface check: its crates, then the release binary."""
     return (("bash", "scripts/native-vendor.sh"), (*_cargo(tool, "build"), "--release"))
+
+
+def native_headless(tool: str) -> tuple[Command, ...]:
+    """What builds a native tool's headless binary for its validation tests, in the debug profile
+    its unit tests already compiled: its crates, then target/native/debug/headless."""
+    return (("bash", "scripts/native-vendor.sh"), (*_cargo(tool, "build"), "--bin", "headless"))
 
 
 def candidate_steps(

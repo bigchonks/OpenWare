@@ -1,22 +1,19 @@
 import json
 import re
 import tomllib
-from collections.abc import Collection
+from collections.abc import Collection, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
 from suite_harness.gates.playwright_report import TestKey, test_errors, test_outcomes
-from suite_harness.gates.verify import ACCESSIBILITY_SPEC
 from suite_harness.local.commands import PLAYWRIGHT
 from suite_harness.local.run import command_env, run_command
 from suite_harness.local.serve import served
 from suite_harness.sandbox.docker import StepResult
-from suite_shared.errors import ErrorCode, HarnessError
 from suite_shared.projects import Project
 
-ACCEPTANCE_ROOTS = ("tests/acceptance", "product/acceptance")
 CHROMIUM = ("chromium",)
 OTHER_BROWSERS = ("firefox", "webkit")
 ALL_BROWSERS = (*CHROMIUM, *OTHER_BROWSERS)
@@ -64,34 +61,6 @@ class SuiteResult:
     """Tests that failed once and passed when run again."""
 
 
-def acceptance_dir(tree: Path, project: str) -> str:
-    """The project's acceptance tests: tests/acceptance/<project>, or product/acceptance/<project>."""
-    for root in ACCEPTANCE_ROOTS:
-        if (tree / root / project).is_dir():
-            return f"{root}/{project}"
-    return f"{ACCEPTANCE_ROOTS[0]}/{project}"
-
-
-def is_acceptance(file: str, project: str) -> bool:
-    return any(file.startswith(f"{root}/{project}/") for root in ACCEPTANCE_ROOTS)
-
-
-def _specs_under(tree: Path, directory: str) -> list[str]:
-    return sorted(
-        str(p.relative_to(tree).as_posix()) for p in (tree / directory).rglob("*.spec.ts")
-    )
-
-
-def suite_files(tree: Path, project: str, tool_dir: str, *, native: bool = False) -> list[str]:
-    """Acceptance tests, the tool's own tests and, for a browser tool, the accessibility spec, as
-    repository paths."""
-    files = _specs_under(tree, acceptance_dir(tree, project))
-    files += _specs_under(tree, f"{tool_dir}/tests/e2e")
-    if not native and (tree / ACCESSIBILITY_SPEC).is_file():
-        files.append(ACCESSIBILITY_SPEC)
-    return files
-
-
 def axe_pairs(axe: list[dict[str, Any]]) -> set[tuple[str, str]]:
     """Distinct (rule id, target) pairs of the recorded serious and critical violations."""
     return {
@@ -109,7 +78,13 @@ def _suite_env(
     ports: tuple[int, int],
     browsers: tuple[str, ...],
     workers: int,
+    quick: Collection[TestKey] = (),
 ) -> dict[str, str]:
+    """The harness config's settings. SUITE_QUICK_TESTS names a file listing the tests among
+    `quick` that this run has, which the e2e package reads."""
+    listed = sorted(key for key in quick if key[0] in files and key[2] in browsers)
+    quick_file = out / "quick.json"
+    quick_file.write_text(json.dumps(listed), encoding="utf-8")
     return command_env(
         {
             "SUITE_FILES": ",".join(files),
@@ -119,6 +94,7 @@ def _suite_env(
             "SUITE_ORIGINS": json.dumps([f"http://app.localhost:{ports[0]}"]),
             "SUITE_WORKERS": str(workers),
             "SUITE_BROWSERS": ",".join(browsers),
+            "SUITE_QUICK_TESTS": str(quick_file),
         }
     )
 
@@ -143,24 +119,26 @@ def run_suite(
     workers: int = 1,
     titles: Collection[str] | None = None,
     native: NativeRun | None = None,
+    quick: Collection[TestKey] = (),
+    env: Mapping[str, str] | None = None,
 ) -> SuiteResult:
     """Serves `serve_tree` and runs the Playwright files of `test_tree` against it, or only the
     tests titled with one of `titles`. With `native`, nothing is served: the tests launch the
-    native binary in desktop sessions instead.
+    native binary in desktop sessions instead. The tests among `quick` give up on a missing control
+    sooner. `env` adds settings for the tests.
 
     The trees differ only when a miner's new tests run against the base build.
     """
     if not files or (titles is not None and not titles):
         return SuiteResult({}, [], {}, ran=False)
     if native is not None:
-        return _native_suite(
-            test_tree, files, out, native, _NativeOptions(tool, timeout, workers, titles)
-        )
+        options = _NativeOptions(tool, timeout, workers, titles, quick, dict(env or {}))
+        return _native_suite(test_tree, files, out, native, options)
     out.mkdir(parents=True, exist_ok=True)
     report, axe = out / "playwright.json", out / "axe.jsonl"
     for path in (report, axe):
         path.unlink(missing_ok=True)
-    env = _suite_env(files, out, tool, ports, browsers, workers)
+    env = {**_suite_env(files, out, tool, ports, browsers, workers, quick), **(env or {})}
     argv = PLAYWRIGHT if titles is None else (*PLAYWRIGHT, *title_filter(titles))
     with served(serve_tree, ports, out / "platform.log"):
         step = run_command(argv, test_tree, env, timeout, out / "playwright.log")
@@ -185,6 +163,8 @@ class _NativeOptions:
     timeout: int
     workers: int
     titles: Collection[str] | None
+    quick: Collection[TestKey] = ()
+    env: dict[str, str] = field(default_factory=dict)
 
 
 def _native_suite(
@@ -201,12 +181,12 @@ def _native_suite(
         "--",
     )
     argv = PLAYWRIGHT if options.titles is None else (*PLAYWRIGHT, *title_filter(options.titles))
+    shared = _suite_env(files, out, options.tool, (0, 0), NATIVE, 1, options.quick) | options.env
 
     def shard(index: int) -> tuple[str | None, StepResult]:
         report = out / f"playwright-{index}.json"
         report.unlink(missing_ok=True)
-        env = _suite_env(files, out, options.tool, (0, 0), NATIVE, 1)
-        env |= {"SUITE_REPORT": str(report), "SUITE_NATIVE_APP": str(native.binary)}
+        env = shared | {"SUITE_REPORT": str(report), "SUITE_NATIVE_APP": str(native.binary)}
         split = ("--shard", f"{index + 1}/{shards}") if shards > 1 else ()
         step = run_command(
             (*session, *argv, *split),
@@ -244,6 +224,7 @@ class Rerun:
     timeout: int
     workers: int = 1
     native: NativeRun | None = None
+    env: Mapping[str, str] | None = None
 
 
 def confirm_failures(first: SuiteResult, keys: Collection[TestKey], again: Rerun) -> SuiteResult:
@@ -257,6 +238,7 @@ def confirm_failures(first: SuiteResult, keys: Collection[TestKey], again: Rerun
         again.out, tool=again.tool, timeout=again.timeout,
         browsers=tuple(sorted({key[2] for key in failed})),
         workers=again.workers, titles={key[1] for key in failed}, native=again.native,
+        env=again.env,
     )  # fmt: skip
     passed = frozenset(key for key in failed if second.outcomes.get(key) == "passed")
     if not passed:
@@ -268,55 +250,3 @@ def confirm_failures(first: SuiteResult, keys: Collection[TestKey], again: Rerun
         errors={key: message for key, message in first.errors.items() if key not in passed},
         flaky=first.flaky | passed,
     )
-
-
-def merged(first: SuiteResult, other: SuiteResult) -> SuiteResult:
-    """`first` with the outcomes of a run in other browsers. Accessibility entries come from
-    `first` only, the Chromium run the base's entries are compared with."""
-    return replace(
-        first,
-        outcomes=first.outcomes | other.outcomes,
-        errors=first.errors | other.errors,
-        timed_out=first.timed_out or other.timed_out,
-        flaky=first.flaky | other.flaky,
-        files=sorted({*first.files, *other.files}),
-    )
-
-
-def list_titles(tree: Path, files: list[str], out: Path) -> list[tuple[str, str]]:
-    """(file, title) of every test in `files`, collected without a browser or a server."""
-    out.mkdir(parents=True, exist_ok=True)
-    report = out / "list.json"
-    report.unlink(missing_ok=True)
-    env = command_env({"SUITE_FILES": ",".join(files), "SUITE_REPORT": str(report)})
-    step = run_command((*PLAYWRIGHT, "--list"), tree, env, 300, out / "list.log")
-    if not report.is_file():
-        raise HarnessError(
-            ErrorCode.VALIDATOR_CONFIG,
-            f"Playwright could not list the tests:\n{step.output[-3000:]}",
-        )
-    return sorted(
-        {(file, title) for file, title, _ in test_outcomes(report.read_text(encoding="utf-8"))}
-    )
-
-
-def coverage_problems(ids: list[str], titles: list[tuple[str, str]]) -> list[str]:
-    """Every spec criterion and bug has exactly one acceptance test titled with its id, and every
-    acceptance test title is a spec id."""
-    problems = []
-    counts: dict[str, list[str]] = {}
-    for file, title in titles:
-        counts.setdefault(title, []).append(file)
-    for item in ids:
-        found = counts.get(item, [])
-        if not found:
-            problems.append(f"{item} has no acceptance test")
-        elif len(found) > 1:
-            problems.append(f"{item} has {len(found)} acceptance tests: {', '.join(sorted(found))}")
-    known = set(ids)
-    problems += [
-        f"{title} ({files[0]}) is not a criterion or bug id"
-        for title, files in sorted(counts.items())
-        if title not in known
-    ]
-    return problems

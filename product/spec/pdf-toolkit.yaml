@@ -1,7 +1,9 @@
 # Product spec for the PDF toolkit, the development test project for the harness.
 # Validated against schemas/spec.schema.json. Input files named in criteria are in product/fixtures/pdf-toolkit/.
-# Each criterion has one acceptance test in tests/acceptance/pdf-toolkit/, titled with its id. The tests find
-# controls by role and exact accessible name anywhere in the tool, and pages by their names in the Pages list.
+# Each criterion and bug has one validation test in tests/validation/pdf-toolkit/, titled with its id. The tests
+# drive the tool's headless session described in packages/tool-sdk/src/headless/: they open fixtures, run the
+# commands listed here and check the state (PdfState in pdf-toolkit.ts) and the saved files. Nothing is clicked.
+# The owner's interface check finds each control by role and exact accessible name and confirms it runs its command.
 project: pdf-toolkit
 interface:
   - The PDF toolkit is one editor for one document at a time, like the page tools of a desktop PDF editor. The user opens a PDF once, and every feature works on that open document.
@@ -20,14 +22,23 @@ features:
     priority: 1
     directory: workspace
     summary: Open a PDF, see and select its pages, and save it
+    commands:
+      - id: pages.select
+        summary: Selects pages as a click on a page does, with Shift or Control (Command on macOS) as the interface lines describe
+        args:
+          position: the page's position in the document, counting from 1
+          mode: "how the selection changes: single, the default, selects only this page; range selects every page from the last one chosen to this one; toggle adds this page to the selection or removes it"
+      - id: pages.select-all
+        summary: Selects every page
+        shortcut: [Ctrl+A]
     controls:
       - {role: button, name: File, note: in the toolbar; opens the File menu}
-      - {role: menuitem, name: Open PDF, note: "in the File menu; opens a file chooser for one PDF, which replaces the open document"}
+      - {role: menuitem, name: Open PDF, menu: [File], command: open, note: "in the File menu; opens a file chooser for one PDF, which replaces the open document"}
       - {role: button, name: Open PDF, note: "in the workspace while no document is open; does the same as the menu item"}
       - {role: listbox, name: Pages, note: allows several selected pages}
-      - {role: option, name: "<file> page <n>", note: "one per page, in document order; <n> is the page's number in that file, which stays the same when pages move, for example alpha.pdf page 2"}
+      - {role: option, name: "<file> page <n>", command: pages.select, note: "one per page, in document order; <n> is the page's number in that file, which stays the same when pages move, for example alpha.pdf page 2"}
       - {role: status, name: Document, note: "in the workspace; names the document after the file it was opened from, and its page count, for example alpha.pdf, 3 pages"}
-      - {role: button, name: Save PDF, note: last in the toolbar; downloads the document with every change}
+      - {role: button, name: Save PDF, command: save, note: last in the toolbar; downloads the document with every change}
       - {role: alert, name: "", note: in the workspace; names a file that could not be read}
     criteria:
       - id: pdf.workspace.open
@@ -59,9 +70,14 @@ features:
     depends_on: [pdf.workspace, pdf.rotate]
     directory: previews
     summary: See a picture of every page, at the size you choose
+    commands:
+      - id: previews.size
+        summary: Sets the Thumbnail size slider, and each page's picture grows or shrinks with it
+        args:
+          size: the slider's new value, from the smallest to the largest value it allows
     controls:
       - {role: option, name: "<file> page <n>", note: "each tile shows a picture of its page's content on white, drawn as an img or canvas element with an empty alt so the tile's name stays the same. The picture has the page's shape, turns with its rotation and is at least 120 pixels wide at the default size"}
-      - {role: slider, name: Thumbnail size, note: "in the workspace above the pages; the arrow keys, Home and End change it, and the tiles grow or shrink with it"}
+      - {role: slider, name: Thumbnail size, command: previews.size, note: "in the workspace above the pages; the arrow keys, Home and End change it, and the tiles grow or shrink with it"}
     criteria:
       - id: pdf.previews.pages
         given: the PDF toolkit is open with no document
@@ -80,8 +96,13 @@ features:
     depends_on: [pdf.workspace]
     directory: merge
     summary: Add the pages of more PDFs to the open document
+    commands:
+      - id: file.add-pdfs
+        summary: "Adds the pages of each PDF after the last page, in the order given; with no document open, the first file starts one. A file that cannot be read is a problem, and the other files are still added"
+        args:
+          files: the chosen files in the order chosen, each with its name and bytes
     controls:
-      - {role: menuitem, name: Add PDFs, note: "in the File menu; opens a file chooser for one or more PDFs, whose pages go after the last page in the order the files were chosen; with no document open, the first file starts one"}
+      - {role: menuitem, name: Add PDFs, menu: [File], command: file.add-pdfs, note: "in the File menu; opens a file chooser for one or more PDFs, whose pages go after the last page in the order the files were chosen; with no document open, the first file starts one"}
       - {role: alert, name: "", note: in the workspace; names each file that could not be read}
     criteria:
       - id: pdf.merge.add
@@ -101,6 +122,20 @@ features:
     depends_on: [pdf.workspace]
     directory: arrange
     summary: Reorder pages by dragging them or with the keyboard
+    commands:
+      - id: pages.move
+        summary: "Moves a page as dropping it on another page does; when it is selected, every selected page moves with it, keeping their order"
+        args:
+          from: the position of the page that moves, counting from 1
+          to: the position of the page it is dropped on, counting from 1
+          side: before or after that page, as dropping it on the page's left or right half does
+      - id: pages.focus
+        summary: Gives a page the keyboard focus
+        args:
+          position: the page's position in the document, counting from 1
+      - id: pages.move-later
+        summary: Moves the focused page one place later in the document, and it keeps the focus
+        shortcut: [Alt+ArrowRight]
     controls:
       - {role: option, name: "<file> page <n>", note: "can be dragged: dropped on the left half of another page it goes before that page, on the right half after it; when it is selected, every selected page moves with it, keeping their order. Alt and an arrow key moves the focused page one place, and it keeps the focus"}
     criteria:
@@ -121,9 +156,14 @@ features:
     depends_on: [pdf.workspace]
     directory: rotate
     summary: Rotate pages
+    commands:
+      - id: pages.rotate-left
+        summary: Turns the selected pages 90 degrees counterclockwise
+      - id: pages.rotate-right
+        summary: Turns the selected pages 90 degrees clockwise
     controls:
-      - {role: button, name: Rotate left, note: "an icon button in the toolbar; turns the selected pages 90 degrees counterclockwise"}
-      - {role: button, name: Rotate right, note: "an icon button in the toolbar; turns the selected pages 90 degrees clockwise"}
+      - {role: button, name: Rotate left, command: pages.rotate-left, note: "an icon button in the toolbar; turns the selected pages 90 degrees counterclockwise"}
+      - {role: button, name: Rotate right, command: pages.rotate-right, note: "an icon button in the toolbar; turns the selected pages 90 degrees clockwise"}
     criteria:
       - id: pdf.rotate.selected
         given: alpha.pdf is open
@@ -138,8 +178,12 @@ features:
     depends_on: [pdf.workspace]
     directory: delete
     summary: Delete pages
+    commands:
+      - id: pages.delete
+        summary: Removes the selected pages
+        shortcut: [Delete]
     controls:
-      - {role: button, name: Delete pages, note: "an icon button in the toolbar; removes the selected pages. The Delete key in the Pages list does the same"}
+      - {role: button, name: Delete pages, command: pages.delete, note: "an icon button in the toolbar; removes the selected pages. The Delete key in the Pages list does the same"}
     criteria:
       - id: pdf.delete.selected
         given: alpha.pdf is open
@@ -154,9 +198,16 @@ features:
     depends_on: [pdf.workspace, pdf.delete]
     directory: history
     summary: Undo and redo changes
+    commands:
+      - id: history.undo
+        summary: Takes back the last change to the pages
+        shortcut: [Ctrl+Z]
+      - id: history.redo
+        summary: Makes the last undone change again
+        shortcut: [Ctrl+Shift+Z]
     controls:
-      - {role: button, name: Undo, note: "an icon button in the toolbar; takes back the last change to the pages. Control and Z (Command and Z on macOS) does the same; disabled when there is nothing to undo"}
-      - {role: button, name: Redo, note: "an icon button in the toolbar; makes the last undone change again. Control, Shift and Z (Command, Shift and Z on macOS) does the same; disabled when there is nothing to redo"}
+      - {role: button, name: Undo, command: history.undo, note: "an icon button in the toolbar; takes back the last change to the pages. Control and Z (Command and Z on macOS) does the same; disabled when there is nothing to undo"}
+      - {role: button, name: Redo, command: history.redo, note: "an icon button in the toolbar; makes the last undone change again. Control, Shift and Z (Command, Shift and Z on macOS) does the same; disabled when there is nothing to redo"}
     criteria:
       - id: pdf.history.undo
         given: alpha.pdf is open and page 2 has been deleted
@@ -175,9 +226,16 @@ features:
     depends_on: [pdf.workspace]
     directory: split
     summary: Save selected pages as a new PDF, or every page as its own file
+    commands:
+      - id: file.extract
+        summary: Makes a PDF of the selected pages in document order, and leaves the document as it is
+        result: the PDF, as a file with its name and bytes
+      - id: file.split
+        summary: Makes a ZIP with one PDF per page, named after the document and the page's position, for example alpha-1.pdf
+        result: the ZIP, as a file with its name and bytes
     controls:
-      - {role: menuitem, name: Extract selected pages, note: "in the File menu; downloads a PDF with the selected pages in document order and leaves the document as it is"}
-      - {role: menuitem, name: Split into single pages, note: "in the File menu; downloads a ZIP with one PDF per page, named after the document and the page's position, for example alpha-1.pdf"}
+      - {role: menuitem, name: Extract selected pages, menu: [File], command: file.extract, note: "in the File menu; downloads a PDF with the selected pages in document order and leaves the document as it is"}
+      - {role: menuitem, name: Split into single pages, menu: [File], command: file.split, note: "in the File menu; downloads a ZIP with one PDF per page, named after the document and the page's position, for example alpha-1.pdf"}
     criteria:
       - id: pdf.split.extract
         given: alpha.pdf is open with pages 1 and 3 selected
@@ -192,8 +250,11 @@ features:
     depends_on: [pdf.workspace]
     directory: duplicate
     summary: Duplicate pages
+    commands:
+      - id: pages.duplicate
+        summary: Puts a copy of each selected page right after it
     controls:
-      - {role: button, name: Duplicate pages, note: "an icon button in the toolbar; puts a copy of each selected page right after it"}
+      - {role: button, name: Duplicate pages, command: pages.duplicate, note: "an icon button in the toolbar; puts a copy of each selected page right after it"}
       - {role: option, name: "<page> copy", note: "a copy is named after its original with copy added, for example alpha.pdf page 2 copy"}
     criteria:
       - id: pdf.duplicate.selected
@@ -205,8 +266,11 @@ features:
     depends_on: [pdf.workspace]
     directory: blank
     summary: Insert blank pages
+    commands:
+      - id: pages.insert-blank
+        summary: Puts a blank page the size of the last selected page right after it
     controls:
-      - {role: button, name: Insert blank page, note: "an icon button in the toolbar; puts a blank page the size of the last selected page right after it"}
+      - {role: button, name: Insert blank page, command: pages.insert-blank, note: "an icon button in the toolbar; puts a blank page the size of the last selected page right after it"}
       - {role: option, name: "Blank page <n>", note: "<n> counts the blank pages inserted into the document, starting at 1"}
     criteria:
       - id: pdf.blank.insert
@@ -218,9 +282,12 @@ features:
     depends_on: [pdf.workspace]
     directory: reverse
     summary: Reverse the page order
+    commands:
+      - id: document.reverse
+        summary: Reverses the order of every page
     controls:
       - {role: button, name: Document, note: in the toolbar; opens the Document menu}
-      - {role: menuitem, name: Reverse page order, note: in the Document menu; reverses the order of every page}
+      - {role: menuitem, name: Reverse page order, menu: [Document], command: document.reverse, note: in the Document menu; reverses the order of every page}
     criteria:
       - id: pdf.reverse.all
         given: alpha.pdf is open
@@ -231,10 +298,16 @@ features:
     depends_on: [pdf.workspace]
     directory: metadata
     summary: View and edit the document's properties
+    commands:
+      - id: metadata.set
+        summary: Changes the document's properties, which Save PDF then saves
+        args:
+          title: the new title; left out, the title stays as it is
+          author: the new author; left out, the author stays as it is
     controls:
       - {role: region, name: Properties, note: in the side panel}
-      - {role: textbox, name: Title, note: "holds the document's title; Save PDF saves an edited title"}
-      - {role: textbox, name: Author, note: "holds the document's author; Save PDF saves an edited author"}
+      - {role: textbox, name: Title, command: metadata.set, note: "holds the document's title; Save PDF saves an edited title"}
+      - {role: textbox, name: Author, command: metadata.set, note: "holds the document's author; Save PDF saves an edited author"}
     criteria:
       - id: pdf.metadata.view
         given: the PDF toolkit is open with no document
@@ -249,13 +322,26 @@ features:
     depends_on: [pdf.workspace]
     directory: bookmarks
     summary: Go to, add, rename and delete bookmarks
+    commands:
+      - id: bookmarks.go-to
+        summary: "Chooses a bookmark: selects it in the Bookmarks list and makes its page the only selected page"
+        args:
+          bookmark: the bookmark's position in the Bookmarks list, counting from 1
+      - id: bookmarks.add
+        summary: Adds a bookmark with a suggested title to the first selected page, after the others on that page, and selects it so that bookmarks.rename names it
+      - id: bookmarks.rename
+        summary: Gives the selected bookmark a new title
+        args:
+          title: the new title
+      - id: bookmarks.delete
+        summary: Deletes the selected bookmark; the Delete key does the same while the bookmark has focus
     controls:
       - {role: region, name: Bookmarks, note: in the side panel}
       - {role: listbox, name: Bookmarks, note: "one option per bookmark, in page order; choosing one selects its page in the Pages list and scrolls that page into view"}
-      - {role: option, name: "<title>", note: "a bookmark, its name starting with its title, for example Alpha 1. F2 or a double-click renames it"}
-      - {role: button, name: Add bookmark, note: "an icon button in the Bookmarks region; adds a bookmark to the first selected page, after the others on that page, and shows its name in the Bookmark name textbox to type over; disabled while no page is selected"}
+      - {role: option, name: "<title>", command: bookmarks.go-to, note: "a bookmark, its name starting with its title, for example Alpha 1. F2 or a double-click renames it"}
+      - {role: button, name: Add bookmark, command: bookmarks.add, note: "an icon button in the Bookmarks region; adds a bookmark to the first selected page, after the others on that page, and shows its name in the Bookmark name textbox to type over; disabled while no page is selected"}
       - {role: textbox, name: Bookmark name, note: "in the bookmark's place in the list while it is added or renamed; Enter keeps the name and Escape cancels"}
-      - {role: button, name: Delete bookmark, note: "an icon button in the Bookmarks region; deletes the selected bookmark, as the Delete key does in the list; disabled while no bookmark is selected"}
+      - {role: button, name: Delete bookmark, command: bookmarks.delete, note: "an icon button in the Bookmarks region; deletes the selected bookmark, as the Delete key does in the list; disabled while no bookmark is selected"}
     criteria:
       - id: pdf.bookmarks.view
         given: the PDF toolkit is open with no document
@@ -282,13 +368,18 @@ features:
     depends_on: [pdf.workspace, pdf.reverse]
     directory: watermark
     summary: Stamp text across every page
+    commands:
+      - id: document.watermark
+        summary: Stamps the text across every page; without text it is a problem that asks for watermark text
+        args:
+          text: the watermark text
     controls:
-      - {role: menuitem, name: Add watermark, note: in the Document menu; opens the Add watermark dialog}
+      - {role: menuitem, name: Add watermark, menu: [Document], opens: Add watermark, note: in the Document menu; opens the Add watermark dialog}
       - {role: dialog, name: Add watermark}
-      - {role: textbox, name: Watermark text, note: in the dialog}
-      - {role: button, name: Apply, note: in the dialog; stamps the text on every page and closes the dialog}
-      - {role: button, name: Cancel, note: in the dialog; closes it without a change}
-      - {role: alert, name: "", note: in the dialog when there is no watermark text}
+      - {role: textbox, name: Watermark text, dialog: Add watermark, note: in the dialog}
+      - {role: button, name: Apply, dialog: Add watermark, command: document.watermark, note: in the dialog; stamps the text on every page and closes the dialog}
+      - {role: button, name: Cancel, dialog: Add watermark, note: in the dialog; closes it without a change}
+      - {role: alert, name: "", dialog: Add watermark, note: in the dialog when there is no watermark text}
     criteria:
       - id: pdf.watermark.text
         given: alpha.pdf is open
@@ -303,8 +394,11 @@ features:
     depends_on: [pdf.workspace, pdf.reverse]
     directory: page-numbers
     summary: Add page numbers
+    commands:
+      - id: document.page-numbers
+        summary: Adds page numbers, so that Save PDF numbers every page
     controls:
-      - {role: menuitem, name: Add page numbers, note: "in the Document menu; Save PDF then numbers every page"}
+      - {role: menuitem, name: Add page numbers, menu: [Document], command: document.page-numbers, note: "in the Document menu; Save PDF then numbers every page"}
     criteria:
       - id: pdf.page-numbers.add
         given: alpha.pdf is open
@@ -315,11 +409,16 @@ features:
     depends_on: [pdf.workspace, pdf.reverse]
     directory: resize
     summary: Change the page size
+    commands:
+      - id: document.resize
+        summary: Resizes every page
+        args:
+          size: the page size, by its name among the Page size options, such as A4 or A5
     controls:
-      - {role: menuitem, name: Resize pages, note: in the Document menu; opens the Resize pages dialog}
+      - {role: menuitem, name: Resize pages, menu: [Document], opens: Resize pages, note: in the Document menu; opens the Resize pages dialog}
       - {role: dialog, name: Resize pages}
-      - {role: combobox, name: Page size, note: in the dialog; the options include A4 and A5}
-      - {role: button, name: Apply, note: in the dialog; resizes every page and closes the dialog}
+      - {role: combobox, name: Page size, dialog: Resize pages, note: in the dialog; the options include A4 and A5}
+      - {role: button, name: Apply, dialog: Resize pages, command: document.resize, note: in the dialog; resizes every page and closes the dialog}
     criteria:
       - id: pdf.resize.a4
         given: alpha.pdf is open
@@ -334,11 +433,17 @@ features:
     depends_on: [pdf.workspace]
     directory: n-up
     summary: Save several pages on each sheet
+    commands:
+      - id: file.save-per-sheet
+        summary: Makes a PDF with several pages on each sheet, and leaves the document as it is
+        args:
+          pages: how many pages go on each sheet, one of the Pages per sheet options, such as 2
+        result: the PDF, as a file with its name and bytes
     controls:
-      - {role: menuitem, name: Save pages per sheet, note: in the File menu; opens the Pages per sheet dialog}
+      - {role: menuitem, name: Save pages per sheet, menu: [File], opens: Pages per sheet, note: in the File menu; opens the Pages per sheet dialog}
       - {role: dialog, name: Pages per sheet}
-      - {role: combobox, name: Pages per sheet, note: "in the dialog; the options include 2"}
-      - {role: button, name: Save, note: in the dialog; downloads the combined PDF and leaves the document as it is}
+      - {role: combobox, name: Pages per sheet, dialog: Pages per sheet, note: "in the dialog; the options include 2"}
+      - {role: button, name: Save, dialog: Pages per sheet, command: file.save-per-sheet, note: in the dialog; downloads the combined PDF and leaves the document as it is}
     criteria:
       - id: pdf.n-up.two
         given: alpha.pdf is open
@@ -349,8 +454,13 @@ features:
     depends_on: [pdf.workspace]
     directory: interleave
     summary: Interleave the pages of another PDF
+    commands:
+      - id: file.interleave
+        summary: Alternates the pages of a PDF with the document's, starting with the document's first page; leftover pages go at the end
+        args:
+          file: the chosen PDF, with its name and bytes
     controls:
-      - {role: menuitem, name: Interleave PDF, note: "in the File menu; opens a file chooser for one PDF whose pages alternate with the document's, starting with the document's first page; leftover pages go at the end"}
+      - {role: menuitem, name: Interleave PDF, menu: [File], command: file.interleave, note: "in the File menu; opens a file chooser for one PDF whose pages alternate with the document's, starting with the document's first page; leftover pages go at the end"}
     criteria:
       - id: pdf.interleave.alternate
         given: alpha.pdf is open
@@ -361,8 +471,13 @@ features:
     depends_on: [pdf.workspace]
     directory: images
     summary: Add images as pages
+    commands:
+      - id: file.add-images
+        summary: Adds each PNG or JPEG image as a page after the last page, with the image's shape; with no document open, the first image starts one
+        args:
+          files: the chosen images in the order chosen, each with its name and bytes
     controls:
-      - {role: menuitem, name: Add images, note: "in the File menu; opens a file chooser for PNG and JPEG images; each becomes a page after the last page, with the image's shape; with no document open, the first image starts one"}
+      - {role: menuitem, name: Add images, menu: [File], command: file.add-images, note: "in the File menu; opens a file chooser for PNG and JPEG images; each becomes a page after the last page, with the image's shape; with no document open, the first image starts one"}
     criteria:
       - id: pdf.images.png
         given: the PDF toolkit is open with no document
@@ -373,8 +488,13 @@ features:
     depends_on: [pdf.workspace]
     directory: text
     summary: Add plain text files as pages
+    commands:
+      - id: file.add-text
+        summary: "Adds the text of a plain text file as pages after the last page; with no document open, it starts one. A file that is not plain text is a problem and adds no page"
+        args:
+          file: the chosen file, with its name and bytes
     controls:
-      - {role: menuitem, name: Add text file, note: "in the File menu; opens a file chooser for a plain text file, whose text becomes pages after the last page; with no document open, it starts one"}
+      - {role: menuitem, name: Add text file, menu: [File], command: file.add-text, note: "in the File menu; opens a file chooser for a plain text file, whose text becomes pages after the last page; with no document open, it starts one"}
       - {role: alert, name: "", note: in the workspace; names a file that is not plain text}
     criteria:
       - id: pdf.text.convert
@@ -393,3 +513,13 @@ bugs:
     given: alpha.pdf is open, page 1 has been rotated right twice and one rotation undone, and page 1 is selected
     when: the user points at each of Undo, Redo, Rotate left, Rotate right, Delete pages, Duplicate pages and Insert blank page
     then: each shows an icon and no text, and a tooltip with its name appears
+# Selecting a bookmark and every page, then rotating twice and undoing once, enables Undo, Redo, the page
+# actions and both bookmark buttons.
+ui_check:
+  open: [alpha.pdf]
+  setup:
+    - {command: bookmarks.go-to, args: {bookmark: 1}}
+    - {command: pages.select-all}
+    - {command: pages.rotate-right}
+    - {command: pages.rotate-right}
+    - {command: history.undo}

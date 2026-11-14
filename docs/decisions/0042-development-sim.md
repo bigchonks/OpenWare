@@ -1,6 +1,6 @@
 # D42: Development sim
 
-Status: accepted.
+Status: accepted. [D50](0050-validation-runs-code.md) replaces the browser acceptance tests with code tests, and adds the winner check.
 
 ## Context
 
@@ -15,7 +15,7 @@ The subnet's round loop needs the chain, wallets, the coordinator and the Docker
 
 ## Decision
 
-A separate package, `suite-devsim`, runs sequential rounds on one bare git repository built from the owner's working tree. Each project has rounds of its own, on its own clock (added 2026-11-12): a project's next round opens as soon as its own evaluation is done and its results on the staging head are ready, whatever other projects are doing. A project's results stand while staging changes only other projects' files, and a merged project's base takes the winning check's first run, so a round waits only for tests its own code needs. Miners push commits to their own refs over git smart HTTP; a pre-receive hook keeps each miner to its own refs while that project's round is open. Every route, git included, needs a key.
+A separate package, `suite-devsim`, runs sequential rounds on one bare git repository built from the owner's working tree. Each project has rounds of its own, on its own clock (added 2026-11-12): a project's next round opens as soon as its own evaluation is done and its results on the staging head are ready, whatever other projects are doing. A project's results stand while staging changes only other projects' files, and a merged project's base takes the winning check's first run, so a round waits only for tests its own code needs. Miners push commits to their own refs over git smart HTTP; a pre-receive hook keeps each miner to its own refs while that project's round is open. Every route, git included, needs a key. The agent miner's work goes on through a project's later rounds while their base stays the same, and each passing state goes into whichever round is open, so the round length does not cap the agent's time (added 2026-11-12).
 
 Validation is deterministic. Owner-written acceptance tests, one Playwright test per spec criterion or bug and titled with its id, decide which criteria a change meets. The gates are the harness's own steps, rendered as argument lists and run without Docker by `suite_harness.local`, so the miner's local check and the validator run the same commands. The value is the harness's criterion and bug values for newly passing acceptance tests, times a quality factor from the complexity of the functions the change adds or modifies, new axe-core violations and the miner's own proving tests; duplicated code is already a hard gate through the ratchet. One winner per project merges into staging. Promotion runs a bigger test on a clean build in three browsers, then promotes through the platform's release service.
 

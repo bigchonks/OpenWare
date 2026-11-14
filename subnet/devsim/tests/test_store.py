@@ -17,16 +17,22 @@ def test_sessions_end_when_a_miner_is_revoked(tmp_path: Path) -> None:
     assert not store.revoke_miner("pc")
 
 
-def test_rounds_belong_to_projects_and_count_up_across_them(tmp_path: Path) -> None:
+def test_each_project_numbers_its_rounds_from_one_and_ids_count_across_them(
+    tmp_path: Path,
+) -> None:
     store = Store(tmp_path / "db.sqlite")
     times = ("2026-01-01T00:00:00+00:00", "2026-01-01T01:00:00+00:00")
     assert store.open_round("pdf-toolkit", "b" * 40, *times) == 1
     assert store.open_round("audio-editor", "c" * 40, *times) == 2
     assert store.open_round("pdf-toolkit", "d" * 40, *times) == 3
-    assert store.current_round("pdf-toolkit")["number"] == 3
-    assert store.current_round("audio-editor")["base_commit"] == "c" * 40
+    pdf = store.current_round("pdf-toolkit")
+    assert (pdf["id"], pdf["number"]) == (3, 2)
+    audio = store.current_round("audio-editor")
+    assert (audio["id"], audio["number"], audio["base_commit"]) == (2, 1, "c" * 40)
     assert store.current_round("audio-editor-native") is None
-    assert [r["number"] for r in store.rounds(project="pdf-toolkit")] == [3, 1]
+    assert [r["number"] for r in store.rounds(project="pdf-toolkit")] == [2, 1]
+    assert store.numbered_round("pdf-toolkit", 2) == pdf
+    assert store.numbered_round("audio-editor", 2) is None
     assert store.last_base("audio-editor-native") is None
 
 
@@ -42,10 +48,48 @@ def test_a_database_from_before_project_rounds_gains_the_column_and_keeps_its_ro
     old.commit()
     old.close()
     store = Store(path)
-    assert store.round(7)["project"] is None
+    assert (store.round(7)["project"], store.round(7)["number"]) == (None, 7)
     assert store.last_base("pdf-toolkit") == "shared"
     assert store.open_round("pdf-toolkit", "new", "a", "b") == 8
+    assert store.round(8)["number"] == 1, "a project's first round is its round 1"
     assert store.last_base("pdf-toolkit") == "new"
+
+
+def test_rounds_numbered_across_projects_are_numbered_again_within_each(tmp_path: Path) -> None:
+    path = tmp_path / "db.sqlite"
+    old = sqlite3.connect(path)
+    old.execute(
+        "CREATE TABLE rounds (number INTEGER PRIMARY KEY, base_commit TEXT NOT NULL, opens_at TEXT NOT NULL, closes_at TEXT NOT NULL, status TEXT NOT NULL, finished_at TEXT, project TEXT)"
+    )
+    old.execute("CREATE INDEX rounds_project ON rounds (project, number)")
+    old.execute(
+        "CREATE TABLE submissions (id INTEGER PRIMARY KEY AUTOINCREMENT, round INTEGER NOT NULL, miner TEXT NOT NULL, project TEXT NOT NULL, commit_sha TEXT NOT NULL, tree TEXT NOT NULL, pushed_at TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'queued', code TEXT, value REAL NOT NULL DEFAULT 0, score REAL NOT NULL DEFAULT 0, changed_lines INTEGER NOT NULL DEFAULT 0, rank INTEGER, merged INTEGER NOT NULL DEFAULT 0, report_path TEXT, work_path TEXT, rebased_onto TEXT, attempts INTEGER NOT NULL DEFAULT 0)"
+    )
+    rows = [(206, None), (209, "pdf-toolkit"), (210, "audio-editor"), (212, "pdf-toolkit")]
+    for number, project in rows:
+        old.execute(
+            "INSERT INTO rounds VALUES (?, 'b', 'a', 'c', 'done', NULL, ?)", (number, project)
+        )
+    old.execute(
+        "INSERT INTO submissions (round, miner, project, commit_sha, tree, pushed_at) VALUES (206, 'pc', 'audio-editor', 'c1', 't', 'x')"
+    )
+    old.commit()
+    old.close()
+    store = Store(path)
+    found = {r["id"]: (r["project"], r["number"]) for r in store.rounds()}
+    assert found == {
+        206: (None, 206),
+        209: ("pdf-toolkit", 1),
+        210: ("audio-editor", 1),
+        212: ("pdf-toolkit", 2),
+    }
+    [submission] = store.miner_submissions("pc")
+    assert (submission["round"], submission["round_number"], submission["round_project"]) == (
+        206, 206, None,
+    )  # fmt: skip
+    assert store.open_round("pdf-toolkit", "b", "a", "c") == 213
+    assert store.round(213)["number"] == 3
+    assert Store(path).round(213)["number"] == 3, "opening the database again changes nothing"
 
 
 def test_submissions_rank_and_twins(tmp_path: Path) -> None:

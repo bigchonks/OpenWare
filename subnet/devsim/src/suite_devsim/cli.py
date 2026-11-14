@@ -18,8 +18,9 @@ from suite_devsim.settings import DEFAULT_DATA, DEFAULT_SOURCE, Settings, ports
 from suite_devsim.snapshot import snapshot
 from suite_devsim.store import Store
 from suite_harness.local.base import prepare_base
-from suite_harness.local.browser import acceptance_dir, coverage_problems, list_titles
+from suite_harness.local.validation import coverage_problems, list_titles
 from suite_shared.devsim import load_devsim
+from suite_shared.projects import load_projects
 from suite_shared.scoring import load_scoring
 from suite_shared.spec import load_spec
 
@@ -69,6 +70,7 @@ def serve(settings: Settings) -> int:
 
     from suite_devsim.api import AppContext, create_app  # noqa: PLC0415
     from suite_devsim.auth import Auth  # noqa: PLC0415
+    from suite_devsim.drafts import Drafts  # noqa: PLC0415
     from suite_devsim.worker import Operations, Worker  # noqa: PLC0415
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
@@ -76,8 +78,9 @@ def serve(settings: Settings) -> int:
     store = Store(settings.db)
     ops = Operations(settings, store)
     context = AppContext(
-        settings, store, Auth(store, settings.owner_token_file), ops, Worker(settings, store, ops)
-    )
+        settings, store, Auth(store, settings.owner_token_file), ops, Worker(settings, store, ops),
+        Drafts(settings.source, settings.cache),
+    )  # fmt: skip
     uvicorn.run(
         create_app(context),
         host=settings.host,
@@ -170,23 +173,17 @@ def acceptance(settings: Settings, args: argparse.Namespace) -> int:
     if args.commit is None:
         root = settings.source
         spec = load_spec(root, args.project)
-        files = sorted(
-            str(p.relative_to(root))
-            for p in (root / acceptance_dir(root, args.project)).rglob("*.spec.ts")
-        )
-        titles = list_titles(root, files, settings.cache / "acceptance-list")
-        ids = [c.id for f in spec.features for c in f.criteria] + [b.id for b in spec.bugs]
-        problems = coverage_problems(ids, titles)
+        project = load_projects(root)[args.project]
+        titles = list_titles(root, project, settings.cache / "validation-list")
+        problems = coverage_problems(spec.items(), titles)
         print(
             "\n".join(problems)
-            or f"{len(titles)} acceptance tests cover the {args.project} spec exactly"
+            or f"{len(titles)} validation tests cover the {args.project} spec exactly"
         )
         return 1 if problems else 0
     commit = gitrepo.head(settings.repo, args.commit) if len(args.commit) != 40 else args.commit
     devsim = load_devsim(settings.source)
-    base = prepare_base(
-        settings.repo, commit, settings.cache, settings.serve_ports, devsim.projects
-    )
+    base = prepare_base(settings.repo, commit, settings.cache, devsim.projects, settings.jobs)
     outcomes = base.results.projects[args.project].acceptance(args.project)
     for title, outcome in sorted(outcomes.items()):
         print(f"{outcome:8} {title}")

@@ -4,6 +4,7 @@ import { type SignedInUser, type SignInOptions, signIn } from "./accounts.ts";
 import { auditAfterTest, WCAG_TAGS } from "./audit.ts";
 
 import type { FilePayload } from "./fixtures.ts";
+import { failsOnBase, QUICK_TIMEOUT_MS } from "./quick.ts";
 
 export {
 	addCloudFile,
@@ -14,6 +15,7 @@ export {
 } from "./accounts.ts";
 export { benchInputs, type FilePayload, fixtureFile } from "./fixtures.ts";
 export { downloadSize, measure, recordSize } from "./measure.ts";
+export { failsOnBase, QUICK_TIMEOUT_MS } from "./quick.ts";
 export { expect };
 
 export const SINK_ORIGIN = "http://evil.localhost:4175";
@@ -29,6 +31,11 @@ export async function openTool(page: Page, id: string): Promise<FrameLocator> {
 	await page.goto(`/t/${id}`);
 	const frame = page.frameLocator(`iframe[data-tool="${id}"]`);
 	await frame.locator("body").waitFor();
+	if (failsOnBase()) {
+		// The shell keeps the tool inert until its bridge connects, and tools render right after.
+		await page.locator(".tool-page__viewport:not([inert])").waitFor({ timeout: 15_000 });
+		page.setDefaultTimeout(QUICK_TIMEOUT_MS);
+	}
 	return frame;
 }
 
@@ -41,6 +48,9 @@ export const test = base.extend<ToolFixtures & { audit: undefined }>({
 	},
 	audit: [
 		async ({ page }, use, testInfo) => {
+			// Expected to fail, so Playwright keeps the worker and its browser for the next test
+			// instead of starting new ones; the harness reads each test's actual result.
+			if (failsOnBase()) testInfo.fail();
 			await use(undefined);
 			await auditAfterTest(page, testInfo);
 		},

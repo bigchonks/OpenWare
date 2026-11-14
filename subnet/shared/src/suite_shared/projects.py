@@ -15,6 +15,12 @@ class Project:
     allowed_packages: tuple[str, ...]
     bundle_budget_kb: int
     kind: Literal["browser", "native"] = "browser"
+    validation_dirs: tuple[str, ...] = ()
+
+    @property
+    def validation(self) -> tuple[str, ...]:
+        """The folders of the project's validation tests."""
+        return self.validation_dirs or (f"tests/validation/{self.id}",)
 
     @property
     def tool_dir(self) -> str:
@@ -37,6 +43,7 @@ def load_projects(root: Path) -> dict[str, Project]:
             allowed_packages=tuple(item["allowed_packages"]),
             bundle_budget_kb=item["bundle_budget_kb"],
             kind=item.get("kind", "browser"),
+            validation_dirs=tuple(item.get("validation", [])),
         )
         for item in data["projects"]
     }

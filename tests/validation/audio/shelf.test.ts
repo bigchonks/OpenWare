@@ -1,0 +1,22 @@
+import { expect, test } from "vitest";
+import { componentChanges, openEditor, selectAll } from "./support.ts";
+
+test("audio.shelf.low", async () => {
+	const tool = await openEditor("chord.wav");
+	await selectAll(tool);
+	await tool.run("effect.shelf-filter");
+	const change = await componentChanges(tool, "chord.wav");
+	expect(change(100), "100 Hz change").toBeLessThanOrEqual(-5);
+	expect(change(100), "100 Hz change").toBeGreaterThanOrEqual(-7);
+	expect(Math.abs(change(5000)), "5,000 Hz change").toBeLessThan(1);
+});
+
+test("audio.shelf.high", async () => {
+	const tool = await openEditor("chord.wav");
+	await selectAll(tool);
+	await tool.run("effect.shelf-filter", { filterType: "high-shelf" });
+	const change = await componentChanges(tool, "chord.wav");
+	expect(change(5000), "5,000 Hz change").toBeLessThanOrEqual(-5);
+	expect(change(5000), "5,000 Hz change").toBeGreaterThanOrEqual(-7);
+	expect(Math.abs(change(100)), "100 Hz change").toBeLessThan(1);
+});

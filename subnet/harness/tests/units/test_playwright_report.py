@@ -58,3 +58,26 @@ def test_errors_name_the_first_error_of_each_failed_test() -> None:
         "pdf.merge.output",
         "chromium",
     ) not in errors
+
+
+def test_a_test_marked_as_expected_to_fail_counts_by_what_it_did() -> None:
+    def spec(title: str, result: str, errors: list[dict[str, str]]) -> dict[str, object]:
+        status = "expected" if result == "failed" else "unexpected"
+        return {"title": title, "file": "a.spec.ts", "tests": [
+            {"projectName": "chromium", "status": status,
+             "results": [{"status": result, "errors": errors}]},
+        ]}  # fmt: skip
+
+    report = json.dumps({"suites": [{"specs": [
+        spec("still missing", "failed", [{"message": "locator.click: Timeout 2000ms exceeded."}]),
+        spec("built now", "passed", []),
+    ]}]})  # fmt: skip
+    assert playwright_report.test_outcomes(report) == {
+        ("a.spec.ts", "still missing", "chromium"): "failed",
+        ("a.spec.ts", "built now", "chromium"): "passed",
+    }
+    errors = playwright_report.test_errors(report)
+    assert errors == {
+        ("a.spec.ts", "still missing", "chromium"): "locator.click: Timeout 2000ms exceeded."
+    }
+    assert playwright_report.file_outcomes(report, ["a.spec.ts"]) == {"a.spec.ts": "failed"}

@@ -14,6 +14,10 @@ export interface LaunchOptions {
 	binary?: string;
 	/** The app's home folder, where it keeps settings and autosaves; a new one by default. */
 	home?: string;
+	/** Command-line arguments, such as files to open. */
+	args?: string[];
+	/** More environment variables for the app. */
+	env?: Record<string, string>;
 }
 
 /** A native tool running in the session, found on the accessibility bus by its process. */
@@ -38,9 +42,10 @@ export class NativeApp {
 		// The session's ALSA devices, Test Output and Test Input, as the app finds them in its home.
 		const alsa = process.env.SUITE_ALSA_CONFIG;
 		if (alsa !== undefined) await copyFile(alsa, join(home, ".asoundrc"));
-		const child = spawn(binary, [], {
+		const child = spawn(binary, options.args ?? [], {
 			env: {
 				...process.env,
+				...options.env,
 				HOME: home,
 				XDG_CONFIG_HOME: join(home, ".config"),
 				XDG_DATA_HOME: join(home, ".local/share"),

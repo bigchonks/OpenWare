@@ -19,7 +19,7 @@ from typing import Any
 from suite_agent_miner.client import SimClient
 from suite_agent_miner.config import Config
 from suite_agent_miner.repo import WORK_DIR
-from suite_harness.gates.build import native_build
+from suite_harness.gates.build import native_build, native_headless
 from suite_harness.local.base import (
     BaseResults,
     built_tree,
@@ -27,18 +27,16 @@ from suite_harness.local.base import (
     prepare_base,
     save_results,
 )
-from suite_harness.local.browser import (
-    ALL_BROWSERS,
-    acceptance_dir,
-    first_browsers,
-    is_acceptance,
-    native_run,
-    run_suite,
-    suite_files,
-)
+from suite_harness.local.browser import ALL_BROWSERS, first_browsers, native_run, run_suite
 from suite_harness.local.check import CheckInputs, CheckReport, run_check
 from suite_harness.local.commands import build_command, install_command
 from suite_harness.local.run import command_env, command_of, run_command, stop_process
+from suite_harness.local.validation import (
+    is_validation,
+    run_validation,
+    test_files,
+    validation_files,
+)
 from suite_harness.locking import exclusive
 from suite_shared.devsim import DevsimSettings, load_devsim
 from suite_shared.errors import ErrorCode, HarnessError
@@ -72,7 +70,12 @@ class Prepared:
     spec: Spec
     scoring: Scoring
     devsim: DevsimSettings
-    acceptance_dir: str
+    test_files: dict[str, str]
+    """The validation test file of each criterion and bug id."""
+
+    @property
+    def validation(self) -> tuple[str, ...]:
+        return self.project.validation
 
     @property
     def acceptance(self) -> dict[str, str]:
@@ -82,14 +85,15 @@ class Prepared:
 
 def prepared_at(root: Path, project: str, results: BaseResults) -> Prepared:
     """Owner files are protected, so the ones at the base equal the server's."""
+    known = load_project(root, project)
     return Prepared(
         results.commit,
         results,
-        load_project(root, project),
+        known,
         load_spec(root, project),
         load_scoring(root),
         load_devsim(root),
-        acceptance_dir(root, project),
+        test_files(root, known),
     )
 
 
@@ -110,9 +114,11 @@ class LocalChecker:
         self.repo, self.cache = config.repo, config.cache
         self._syncing = threading.Lock()
 
-    @property
-    def check_seconds(self) -> float:
-        return float(read_state(self.cache).get("check_seconds", DEFAULT_CHECK_SECONDS))
+    def check_seconds(self, project: str) -> float:
+        """How long the project's last whole check took; each project's tests take their own time."""
+        found = read_state(self.cache).get("check_seconds")
+        seconds = found.get(project) if isinstance(found, dict) else None
+        return float(seconds) if isinstance(seconds, int | float) else float(DEFAULT_CHECK_SECONDS)
 
     def _run(self, argv: tuple[str, ...], name: str, timeout: int, tree: Path) -> None:
         log = self.cache / "logs" / f"{name}.log"
@@ -126,8 +132,8 @@ class LocalChecker:
             )  # fmt: skip
 
     def sync(self, tree: Path, projects: tuple[str, ...]) -> None:
-        """Installs dependencies in the clone or a copy when its lockfile changed, and builds what
-        the check serves (cached). One sync at a time, as each keeps the CPU busy."""
+        """Installs dependencies in the clone or a copy when its lockfile changed and builds the
+        packages the check uses (cached). One sync at a time, as each keeps the CPU busy."""
         with self._syncing:
             lock = hashlib.sha256((tree / "pnpm-lock.yaml").read_bytes()).hexdigest()
             marker = tree / INSTALLED
@@ -137,26 +143,24 @@ class LocalChecker:
                 marker.parent.mkdir(exist_ok=True)
                 marker.write_text(lock, encoding="utf-8")
             self._run(build_command(tree, self.cache / "turbo"), "build", 3600, tree)
-            for project in self._native_projects(tree, projects):
-                for command in native_build(project.tool_dir.removeprefix("tools/")):
-                    self._run(command, "native-build", 3600, tree)
+            # A native tool's headless binary is built by the check's own step.
+            self._native_projects(tree, projects)
 
     def _native_projects(self, tree: Path, projects: tuple[str, ...]) -> list[Project]:
-        """The projects that are native tools, which build with Cargo and run their tests in a
-        Linux desktop session."""
+        """The projects that are native tools, which build with Cargo and the native vendor
+        script, on Linux."""
         known = load_projects(tree)
         natives = [known[n] for n in projects if n in known and known[n].native]
         if natives and sys.platform == "win32":
             raise HarnessError(
                 ErrorCode.VALIDATOR_CONFIG,
-                f"{', '.join(p.id for p in natives)}: native tools are checked in a Linux desktop "
-                "session, so they need Linux or WSL 2. Take them out of projects in the miner "
-                "config on Windows.",
+                f"{', '.join(p.id for p in natives)}: native tools build on Linux, so they need "
+                "Linux or WSL 2. Take them out of projects in the miner config on Windows.",
             )
         return natives
 
     def install_browser(self) -> None:
-        """Chromium runs every check; Firefox and WebKit run acceptance tests that fail only there."""
+        """For the tool's own browser tests and the owner's interface check; validation runs none."""
         argv = ("pnpm", "exec", "playwright", "install", *ALL_BROWSERS)
         self._run(argv, "playwright", 1800, self.repo)
 
@@ -168,7 +172,7 @@ class LocalChecker:
         data = self.client.base_results(commit)
         found = BaseResults.from_dict(data) if data else None
         if found is None or project not in found.projects:
-            return prepare_base(self.repo, commit, self.cache, ports, (project,)).results
+            return prepare_base(self.repo, commit, self.cache, (project,), self.config.jobs).results
         return found
 
     def base_tree(self, commit: str, project: str, results: BaseResults) -> Path:
@@ -231,8 +235,11 @@ class LocalChecker:
         (work / "report.json").write_text(json.dumps(report.data, indent=1), encoding="utf-8")
         (work / REPORT_KEY).write_text(report_key(prepared.commit, patch), encoding="utf-8")
         if report.data["tests"]:
-            # Only a run that reached the browser tests says how long a whole check takes.
-            write_state(self.cache, check_seconds=round(time.monotonic() - started))
+            # Only a run that reached the validation tests says how long a whole check takes.
+            found = read_state(self.cache).get("check_seconds")
+            times = found if isinstance(found, dict) else {}
+            times[prepared.project.id] = round(time.monotonic() - started)
+            write_state(self.cache, check_seconds=times)
         return report
 
     def prune(self, keep: Collection[str]) -> None:
@@ -272,21 +279,65 @@ def _outcome_lines(outcomes: dict[tuple[str, str, str], str], errors: dict[Any, 
 
 
 def run_files(config: Config, tree: WorkTree, tool_dir: str, files: list[str]) -> str:
-    """Builds the tool in the clone or copy and runs only `files` against it: a quick look at a few
-    tests while working. It decides nothing; the full check does."""
+    """Runs only `files`: validation tests against the tool's headless session, or the tool's own
+    browser tests against its build. A quick look while working; it decides nothing, the full
+    check does."""
     repo = tree.path
     project = next(p for p in load_projects(repo).values() if p.tool_dir == tool_dir)
-    known = set(suite_files(repo, project.id, tool_dir, native=project.native))
-    unknown = [f for f in files if f not in known]
+    validation = set(validation_files(repo, project))
+    browser = {
+        p.relative_to(repo).as_posix() for p in (repo / tool_dir / "tests/e2e").rglob("*.spec.ts")
+    }
+    unknown = [f for f in files if f not in validation | browser]
     if unknown:
         raise HarnessError(
             ErrorCode.VALIDATOR_CONFIG,
-            f"Not a browser test of {project.id}: {', '.join(unknown)}. Give acceptance test files "
-            f"or files under {tool_dir}/tests/e2e/ as repository paths.",
+            f"Not a test of {project.id}: {', '.join(unknown)}. Give validation test files in "
+            f"{' or '.join(project.validation)} or browser tests under {tool_dir}/tests/e2e/, as "
+            "repository paths.",
         )
     scoring = load_scoring(repo)
     work = config.cache / "work" / f"{project.id}-files"
-    tool = tool_dir.removeprefix("tools/")
+    parts = []
+    picked = [f for f in files if is_validation(f, project)]
+    if picked:
+        parts.append(
+            _run_validation_files(repo, project, picked, work, scoring.limits.step_seconds)
+        )
+    picked = [f for f in files if f in browser]
+    if picked:
+        parts.append(
+            _run_browser_files(config, tree, project, picked, work, scoring.limits.step_seconds)
+        )
+    return "\n\n".join(parts)
+
+
+def _run_validation_files(
+    repo: Path, project: Project, files: list[str], work: Path, seconds: dict[str, int]
+) -> str:
+    if project.native:
+        log = work / "headless.log"
+        log.parent.mkdir(parents=True, exist_ok=True)
+        log.write_bytes(b"")
+        for build in native_headless(project.tool_dir.removeprefix("tools/")):
+            built = run_command(build, repo, command_env(), seconds["build"], log)
+            if not built.ok:
+                return f"The headless build failed:\n{built.output[-6000:]}"
+    result = run_validation(
+        repo, project, files, work / "validation", timeout=seconds.get("validation", 600)
+    )
+    if not result.ran:
+        return f"The validation tests did not run:\n{result.log}"
+    passed = sum(o == "passed" for o in result.outcomes.values())
+    lines = _outcome_lines(result.outcomes, result.errors)
+    return f"{passed} of {len(result.outcomes)} validation tests passed.\n" + "\n".join(lines)
+
+
+def _run_browser_files(
+    config: Config, tree: WorkTree, project: Project, files: list[str], work: Path,
+    seconds: dict[str, int],
+) -> str:  # fmt: skip
+    repo, tool = tree.path, project.tool_dir.removeprefix("tools/")
     builds = (
         native_build(tool) if project.native else (("pnpm", "--filter", f"@tools/{tool}", "build"),)
     )
@@ -294,21 +345,17 @@ def run_files(config: Config, tree: WorkTree, tool_dir: str, files: list[str]) -
     log.parent.mkdir(parents=True, exist_ok=True)
     log.write_bytes(b"")
     for build in builds:
-        built = run_command(build, repo, command_env(), scoring.limits.step_seconds["build"], log)
+        built = run_command(build, repo, command_env(), seconds["build"], log)
         if not built.ok:
             return f"The build failed:\n{built.output[-6000:]}"
     native = native_run(repo, project)
     result = run_suite(
-        repo, repo, files, tree.ports, work, tool=tool,
-        timeout=scoring.limits.step_seconds["e2e"], workers=config.jobs,
-        browsers=first_browsers(native), native=native,
+        repo, repo, files, tree.ports, work / "browser", tool=tool, timeout=seconds["e2e"],
+        workers=config.jobs, browsers=first_browsers(native), native=native,
     )  # fmt: skip
     if not result.ran:
-        return f"The tests did not run:\n{result.log}"
+        return f"The browser tests did not run:\n{result.log}"
     lines = _outcome_lines(result.outcomes, result.errors)
-    acceptance = sum(
-        1 for k, o in result.outcomes.items() if is_acceptance(k[0], project.id) and o == "passed"
-    )
-    head = f"{sum(o == 'passed' for o in result.outcomes.values())} of {len(result.outcomes)} tests passed"
+    head = f"{sum(o == 'passed' for o in result.outcomes.values())} of {len(result.outcomes)} browser tests passed"
     timed = " (stopped at the time limit)" if result.timed_out else ""
-    return f"{head}{timed}, {acceptance} of them acceptance tests.\n" + "\n".join(lines)
+    return f"{head}{timed}.\n" + "\n".join(lines)

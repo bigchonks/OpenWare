@@ -1,9 +1,16 @@
-"""`run_check`: the one check the development sim's validator and its miners both run."""
+"""`run_check`: the one check the development sim's validator and its miners both run.
+
+It runs the static steps, the build and the project's validation tests: code tests, one per spec
+criterion and bug, run in Node against the tool's headless session. No browser runs. The owner's
+winner check (winner.py) covers the interface, once per round and only on the winner; the promotion
+test runs it on staging as well.
+"""
 
 import json
+import re
 import shutil
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Literal
 
@@ -12,24 +19,7 @@ from suite_harness.gates.playwright_report import TestKey
 from suite_harness.gates.ratchet import check_ratchet, tool_metrics
 from suite_harness.gates.record import GateLog
 from suite_harness.gates.scope import Scope, check_scope
-from suite_harness.local.base import BaseResults, acceptance_outcomes, chromium_passed, save_seed
-from suite_harness.local.browser import (
-    ALL_BROWSERS,
-    CHROMIUM,
-    FIRST_RUN,
-    OTHER_BROWSERS,
-    NativeRun,
-    Rerun,
-    SuiteResult,
-    axe_pairs,
-    confirm_failures,
-    first_browsers,
-    is_acceptance,
-    merged,
-    native_run,
-    run_suite,
-    suite_files,
-)
+from suite_harness.local.base import BaseResults, acceptance_outcomes
 from suite_harness.local.commands import REPOSITORY_STEPS, local_steps, step_paths
 from suite_harness.local.run import command_env, run_sequence, run_static
 from suite_harness.local.score import (
@@ -39,6 +29,8 @@ from suite_harness.local.score import (
     newly_passing,
     score,
 )
+from suite_harness.local.validation import CodeResult, run_validation, validation_files
+from suite_harness.local.winner import InterfaceInputs, absolute_failures, check_tree
 from suite_harness.patch import Patch, check_safety, parse_patch
 from suite_harness.report import error_block, now
 from suite_shared.devsim import DevsimSettings
@@ -50,13 +42,11 @@ from suite_shared.spec import Spec
 
 REPLACED_TESTS = (
     "Existing browser tests record merged behaviour. A change may rewrite or delete one only in a "
-    "feature directory where it also makes an acceptance test newly pass; otherwise add a new test "
+    "feature directory where it also makes a validation test newly pass; otherwise add a new test "
     "file"
 )
-
-
-SEED = "seed.json"
-"""The passing check's first run, in its work folder, for the base of the commit that merges it."""
+TEST_FILE = re.compile(r"(\.test\.tsx?|_test\.rs|/tests?\.rs)$")
+"""A miner's own unit test file: Vitest in a browser tool, Rust in a native tool."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -99,13 +89,12 @@ class _Run:
     gates: GateLog = field(default_factory=GateLog)
     patch: Patch = field(default_factory=lambda: Patch([]))
     metrics: dict[str, Any] = field(default_factory=dict)
-    suite: SuiteResult | None = None
+    code: CodeResult | None = None
+    flaky: frozenset[TestKey] = frozenset()
     breakdown: ScoreBreakdown | None = None
     replaced: list[str] = field(default_factory=list)
     """Existing browser test files the patch changes or deletes."""
     newly: list[str] = field(default_factory=list)
-    other_tests: set[tuple[str, str]] = field(default_factory=set)
-    """(file, title) of acceptance tests the candidate also ran in Firefox and WebKit."""
 
     @property
     def tool_dir(self) -> str:
@@ -116,18 +105,9 @@ class _Run:
         return self.tool_dir.removeprefix("tools/")
 
     @property
-    def native(self) -> NativeRun | None:
-        return native_run(self.inputs.tree, self.inputs.project)
-
-    @property
     def base_tests(self) -> dict[TestKey, str]:
         run = self.inputs.base.projects.get(self.inputs.project.id)
         return run.tests if run else {}
-
-    @property
-    def base_axe(self) -> list[dict[str, Any]]:
-        run = self.inputs.base.projects.get(self.inputs.project.id)
-        return run.axe if run else []
 
 
 def replaced_tests(patch: Patch, base_tree: Path, tool_dir: str) -> list[str]:
@@ -146,8 +126,8 @@ def replaced_tests(patch: Patch, base_tree: Path, tool_dir: str) -> list[str]:
 def refused_replacements(
     replaced: list[str], newly: list[str], spec: Spec, tool_dir: str
 ) -> list[str]:
-    """Replaced test files outside every feature directory where an acceptance test of the
-    feature, a criterion or a bug, newly passes. The owner's tests take precedence over a miner's."""
+    """Replaced test files outside every feature directory where a validation test of the feature,
+    a criterion or a bug, newly passes. The owner's tests take precedence over a miner's."""
     directories = set()
     for item in newly:
         bug = spec.bug(item)
@@ -163,6 +143,25 @@ def refused_replacements(
     ]
 
 
+def unit_test_files(patch: Patch, tool_dir: str) -> list[str]:
+    """The miner's own unit test files that the change adds or changes: Vitest files, and Rust
+    files where an added line marks a test."""
+    added = patch.added_by_file()
+    return sorted(
+        change.path
+        for change in patch.files
+        if change.status != "deleted"
+        and change.path.startswith(f"{tool_dir}/")
+        and (
+            TEST_FILE.search(change.path)
+            or (
+                change.path.endswith(".rs")
+                and any("#[test]" in line for _, line in added.get(change.path, []))
+            )
+        )
+    )
+
+
 def _scope(run: _Run) -> None:
     inputs = run.inputs
     limit = inputs.scoring.limits.patch_kb * 1024
@@ -176,7 +175,7 @@ def _scope(run: _Run) -> None:
 
 
 def _steps(run: _Run) -> tuple[list[Step], list[Step], list[Step]]:
-    """(steps that must run first, independent steps, build) in table order."""
+    """(steps that must run first, independent steps, builds) in table order."""
     inputs = run.inputs
     touched = run.patch.touched_paths
     crates = crate_names(inputs.tree / run.tool_dir)
@@ -189,7 +188,7 @@ def _steps(run: _Run) -> tuple[list[Step], list[Step], list[Step]]:
         native=inputs.project.native,
     )
     first = [s for s in steps if s.name in ("wasm", "vendor")]
-    build = [s for s in steps if s.name == "build"]
+    build = [s for s in steps if s.name in ("build", "headless")]
     static = [s for s in steps if s not in first and s not in build]
     return first, static, build
 
@@ -220,151 +219,63 @@ def _static_and_build(run: _Run) -> None:
 
 
 def _label(key: TestKey) -> str:
-    return f"{key[0]} > {key[1]} [{key[2]}]"
-
-
-def _added_test_files(patch: Patch, tool_dir: str) -> list[str]:
-    return sorted(
-        change.path
-        for change in patch.files
-        if change.status == "added"
-        and change.path.startswith(f"{tool_dir}/tests/e2e/")
-        and change.path.endswith(".spec.ts")
-    )
-
-
-def _file_passes(outcomes: dict[TestKey, str], file: str) -> bool:
-    found = [outcome for key, outcome in outcomes.items() if key[0] == file]
-    return "passed" in found and all(o in ("passed", "skipped") for o in found)
-
-
-def _met_files(run: _Run) -> set[str]:
-    """Acceptance files with a test that passes on the base in Chromium. The promotion test skips
-    the others, whose open criteria it ignores anyway."""
-    return {key[0] for key in chromium_passed(run.base_tests, run.inputs.project.id)}
-
-
-def _own_files(run: _Run) -> list[str]:
-    """The miner's test files on the candidate: added ones and rewritten existing ones."""
-    rewritten = [path for path in run.replaced if (run.inputs.tree / path).is_file()]
-    return sorted({*_added_test_files(run.patch, run.tool_dir), *rewritten})
-
-
-def _ran_on_candidate(run: _Run, key: TestKey) -> bool:
-    return key[2] in FIRST_RUN or (key[0], key[1]) in run.other_tests
-
-
-def _promotion_required(run: _Run, outcomes: dict[TestKey, str]) -> list[TestKey]:
-    """Every tool test and every acceptance test met on staging in Chromium, in all browsers."""
-    met = {key[1] for key in chromium_passed(run.base_tests, run.inputs.project.id)}
-    return [k for k in outcomes if not is_acceptance(k[0], run.inputs.project.id) or k[1] in met]
+    return f"{key[0]} > {key[1]}"
 
 
 def _kept(run: _Run) -> set[TestKey]:
-    """Base-passing tests the candidate ran, outside the test files it rewrites or deletes."""
-    return {
-        k
-        for k, o in run.base_tests.items()
-        if o == "passed" and k[0] not in run.replaced and _ran_on_candidate(run, k)
-    }
+    """Validation tests that pass on the base: each must still pass."""
+    return {key for key, outcome in run.base_tests.items() if outcome == "passed"}
 
 
-def _required(run: _Run, outcomes: dict[TestKey, str]) -> set[TestKey]:
-    """Tests whose failure fails the change, so a failure is confirmed by a second run."""
-    if run.inputs.mode == "promotion":
-        return set(_promotion_required(run, outcomes))
-    own = _own_files(run)
-    return _kept(run) | {k for k in outcomes if k[0] in own}
-
-
-def _failing(run: _Run, suite: SuiteResult) -> list[str]:
-    outcomes = suite.outcomes
-    if run.inputs.mode == "promotion":
-        return [_label(k) for k in _promotion_required(run, outcomes) if outcomes[k] == "failed"]
-    own = _own_files(run)
-    broken = [_label(k) for k in sorted(_kept(run)) if outcomes.get(k) != "passed"]
-    failing = [_label(k) for k, o in sorted(outcomes.items()) if k[0] in own and o == "failed"]
-    empty = [f"{f} (no test ran)" for f in own if not any(k[0] == f for k in outcomes)]
-    return broken + failing + empty
-
-
-def _rerun(run: _Run, folder: str) -> Rerun:
+def _validation_run(run: _Run, files: list[str], folder: str) -> CodeResult:
     inputs = run.inputs
-    timeout = inputs.scoring.limits.step_seconds["e2e"]
-    return Rerun(
-        inputs.tree, inputs.tree, inputs.ports, inputs.work / folder, run.tool, timeout,
-        inputs.jobs, run.native,
+    return run_validation(
+        inputs.tree, inputs.project, files, inputs.work / folder,
+        timeout=inputs.scoring.limits.step_seconds.get("validation", 600), workers=inputs.jobs,
     )  # fmt: skip
 
 
-def _other_browsers(run: _Run, suite: SuiteResult) -> SuiteResult:
-    """Acceptance tests that pass on the base in Chromium but fail there in Firefox or WebKit also
-    run in those browsers, so the change that fixes them is paid."""
-    inputs, project = run.inputs, run.inputs.project.id
-    if run.native is not None:
-        return suite
-    met = chromium_passed(run.base_tests, project)
-    broken = {
-        k[1]
-        for k, o in run.base_tests.items()
-        if k[2] in OTHER_BROWSERS and o != "passed" and is_acceptance(k[0], project)
-    }
-    files = sorted({k[0] for k in met if k[1] in broken})
-    if not files:
-        return suite
-    run.other_tests = {(k[0], k[1]) for k in met if k[0] in files}
-    other = run_suite(
-        inputs.tree, inputs.tree, files, inputs.ports, inputs.work / "browser-others",
-        tool=run.tool, timeout=inputs.scoring.limits.step_seconds["e2e"],
-        browsers=OTHER_BROWSERS, workers=inputs.jobs, titles={title for _, title in run.other_tests},
-    )  # fmt: skip
-    kept = {k for k, o in run.base_tests.items() if o == "passed" and k in other.outcomes}
-    return merged(suite, confirm_failures(other, kept, _rerun(run, "browser-others-again")))
-
-
-def _tests(run: _Run) -> None:
+def _validation(run: _Run) -> None:
+    """The project's validation tests on the candidate. A test that passes on the base and fails
+    here runs once more, and fails the change only if it fails again."""
     inputs = run.inputs
-    native = run.native
-    files = suite_files(inputs.tree, inputs.project.id, run.tool_dir, native=native is not None)
-    timeout = inputs.scoring.limits.step_seconds["e2e"]
-    browsers: tuple[str, ...] = ALL_BROWSERS if inputs.mode == "promotion" else CHROMIUM
-    if native is not None:
-        browsers = first_browsers(native)
-    if inputs.mode == "promotion":
-        files = [
-            f for f in files if not is_acceptance(f, inputs.project.id) or f in _met_files(run)
-        ]
-    suite = run_suite(
-        inputs.tree, inputs.tree, files, inputs.ports, inputs.work / "browser",
-        tool=run.tool, timeout=timeout, browsers=browsers, workers=inputs.jobs, native=native,
-    )  # fmt: skip
-    run.suite = suite
-    if files and not suite.ran:
-        raise HarnessError(ErrorCode.MINER_TESTS, f"The browser tests did not run:\n{suite.log}")
-    suite = confirm_failures(suite, _required(run, suite.outcomes), _rerun(run, "browser-again"))
-    if inputs.mode == "check":
-        suite = _other_browsers(run, suite)
-    run.suite = suite
-    if suite.timed_out:
-        raise HarnessError(ErrorCode.MINER_TIMEOUT, f"Browser tests ran over {timeout} seconds")
-    if inputs.mode == "check":
-        _newly_and_replacements(run, suite)
-    failing = _failing(run, suite)
+    files = validation_files(inputs.tree, inputs.project)
+    result = _validation_run(run, files, "validation")
+    if files and not result.ran:
+        raise HarnessError(
+            ErrorCode.MINER_TESTS, f"The validation tests did not run:\n{result.log}"
+        )
+    if result.timed_out:
+        limit = inputs.scoring.limits.step_seconds.get("validation", 600)
+        raise HarnessError(ErrorCode.MINER_TIMEOUT, f"Validation tests ran over {limit} seconds")
+    failing = sorted(k for k in _kept(run) if result.outcomes.get(k) != "passed")
     if failing:
-        errors = [f"{_label(k)}:\n{m}" for k, m in suite.errors.items() if _label(k) in failing][:5]
+        again = _validation_run(run, sorted({k[0] for k in failing}), "validation-again")
+        flaky = frozenset(k for k in failing if again.outcomes.get(k) == "passed")
+        if flaky:
+            outcomes = {**result.outcomes, **dict.fromkeys(flaky, "passed")}
+            result = replace(result, outcomes=outcomes)
+            run.flaky = flaky
+        failing = [k for k in failing if k not in flaky]
+    run.code = result
+    if inputs.mode == "check":
+        _newly_and_replacements(run)
+    if failing:
+        errors = [f"{_label(k)}:\n{result.errors[k]}" for k in failing if k in result.errors][:5]
         raise HarnessError(
             ErrorCode.MINER_TESTS,
-            "These tests must pass and do not:\n"
-            + "\n".join(failing[:20])
-            + "\n\n"
-            + "\n\n".join(errors),
+            "These validation tests pass on the base and must still pass:\n"
+            + "\n".join(_label(k) for k in failing[:20])
+            + ("\n\n" + "\n\n".join(errors) if errors else ""),
         )
 
 
-def _newly_and_replacements(run: _Run, suite: SuiteResult) -> None:
+def _newly_and_replacements(run: _Run) -> None:
+    assert run.code is not None
     project = run.inputs.project.id
     run.newly = newly_passing(
-        acceptance_outcomes(run.base_tests, project), acceptance_outcomes(suite.outcomes, project)
+        acceptance_outcomes(run.base_tests, project),
+        acceptance_outcomes(run.code.outcomes, project),
     )
     refused = refused_replacements(run.replaced, run.newly, run.inputs.spec, run.tool_dir)
     if refused:
@@ -373,54 +284,38 @@ def _newly_and_replacements(run: _Run, suite: SuiteResult) -> None:
         )
 
 
-def _proving_tests(run: _Run, rewarded: bool) -> list[str]:
-    """The miner's new browser test files that fail on the base build and pass on the candidate.
-    They only count towards a completed feature or a fixed bug, so otherwise they are not run."""
+def _interface(run: _Run) -> None:
+    """The promotion test's interface check on staging itself, in every browser: every check of an
+    implemented command, every tool browser test and the accessibility spec must pass."""
     inputs = run.inputs
-    added = _added_test_files(run.patch, run.tool_dir)
-    if not rewarded or not added or run.suite is None:
-        run.gates.skip(
-            "added-tests",
-            "No completed feature or fixed bug" if added else "No new browser test file",
+    found = check_tree(
+        InterfaceInputs(
+            inputs.tree, inputs.project, inputs.spec, inputs.ports, inputs.work / "interface",
+            inputs.scoring.limits.step_seconds.get("interface", 1800), inputs.jobs, promotion=True,
+        ),
+        inputs.scoring,
+        build=inputs.project.native,
+    )  # fmt: skip
+    meets = run.code is not None and "passed" in run.code.outcomes.values()
+    failures = absolute_failures(found, needs_session=meets)
+    if failures:
+        raise HarnessError(
+            ErrorCode.MINER_TESTS, "The interface check fails on staging:\n" + "\n".join(failures)
         )
-        return []
-
-    def against_base() -> list[str]:
-        assert run.suite is not None
-        native = native_run(inputs.base_tree, inputs.project)
-        on_base = run_suite(
-            inputs.base_tree, inputs.tree, added, inputs.ports, inputs.work / "added-tests",
-            tool=run.tool, timeout=inputs.scoring.limits.step_seconds["e2e"],
-            browsers=first_browsers(native), native=native,
-        )  # fmt: skip
-        return [
-            f
-            for f in added
-            if _file_passes(run.suite.outcomes, f) and not _file_passes(on_base.outcomes, f)
-        ]
-
-    return run.gates.run("added-tests", against_base)
 
 
 def _score(run: _Run) -> None:
     inputs = run.inputs
-    assert run.suite is not None
-    base_acceptance = acceptance_outcomes(run.base_tests, inputs.project.id)
-    candidate_acceptance = acceptance_outcomes(run.suite.outcomes, inputs.project.id)
-    met = {i for i, outcome in candidate_acceptance.items() if outcome == "passed"}
-    before = {i for i, outcome in base_acceptance.items() if outcome == "passed"}
-    rewarded = any(f.completed(met, before) for f in inputs.spec.features) or any(
-        inputs.spec.bug(i) for i in run.newly
-    )
-    proving = _proving_tests(run, rewarded)
+    assert run.code is not None
+    base_items = acceptance_outcomes(run.base_tests, inputs.project.id)
+    candidate_items = acceptance_outcomes(run.code.outcomes, inputs.project.id)
     functions = run.metrics.get("function_complexity", {}).get(run.tool, [])
     evidence = Evidence(
-        base_acceptance,
-        candidate_acceptance,
+        base_items,
+        candidate_items,
         tool_metrics(inputs.base.metrics, run.tool),
         tool_metrics(run.metrics, run.tool),
-        sorted(axe_pairs(run.suite.axe) - axe_pairs(run.base_axe)),
-        proving,
+        unit_test_files(run.patch, run.tool_dir),
         run.tool_dir,
         run.patch.changed_lines,
         changed_functions(functions, run.patch),
@@ -443,36 +338,32 @@ def _gates(run: _Run) -> None:
         )
     else:
         run.gates.skip("ratchet", "The promotion test runs on the staging commit itself")
-    run.gates.run("tests", lambda: _tests(run))
+    run.gates.run("tests", lambda: _validation(run))
     if inputs.mode == "check":
         _score(run)
+    else:
+        run.gates.run("interface", lambda: _interface(run))
 
 
 def _test_rows(run: _Run) -> list[dict[str, Any]]:
-    if run.suite is None:
+    if run.code is None:
         return []
-    candidate, errors, flaky = run.suite.outcomes, run.suite.errors, run.suite.flaky
-    known = {c.id for f in run.inputs.spec.features for c in f.criteria} | {
-        b.id for b in run.inputs.spec.bugs
-    }
+    candidate, errors = run.code.outcomes, run.code.errors
+    known = set(run.inputs.spec.items())
     rows = []
-    shown = {
-        k for k in run.base_tests if run.inputs.mode == "promotion" or _ran_on_candidate(run, k)
-    }
-    for key in sorted(shown | set(candidate)):
-        file, title, browser = key
-        spec_id = title if is_acceptance(file, run.inputs.project.id) and title in known else None
+    for key in sorted(set(run.base_tests) | set(candidate)):
+        file, title, kind = key
         row: dict[str, Any] = {
             "file": file,
             "title": title,
-            "project": browser,
-            "spec_id": spec_id,
+            "project": kind,
+            "spec_id": title if title in known else None,
             "base": run.base_tests.get(key, "missing"),
             "candidate": candidate.get(key, "missing"),
         }
         if key in errors:
             row["error"] = errors[key]
-        if key in flaky:
+        if key in run.flaky:
             row["flaky"] = True
         rows.append(row)
     return rows
@@ -486,7 +377,6 @@ def _status(error: HarnessError | None) -> str:
 
 def _report(run: _Run, error: HarnessError | None, started_at: str, seconds: float) -> CheckReport:
     inputs = run.inputs
-    new_axe = sorted(axe_pairs(run.suite.axe) - axe_pairs(run.base_axe)) if run.suite else []
     data: dict[str, Any] = {
         "schema_version": 1,
         "mode": inputs.mode,
@@ -496,7 +386,7 @@ def _report(run: _Run, error: HarnessError | None, started_at: str, seconds: flo
         "error": error_block(error),
         "gates": run.gates.entries,
         "tests": _test_rows(run),
-        "axe": [list(pair) for pair in new_axe],
+        "axe": [],
         "metrics": {
             "base": tool_metrics(inputs.base.metrics, run.tool),
             "candidate": tool_metrics(run.metrics, run.tool),
@@ -520,18 +410,10 @@ def _report(run: _Run, error: HarnessError | None, started_at: str, seconds: flo
 
 
 def run_check(inputs: CheckInputs) -> CheckReport:
-    """Gates, then the browser suite, then the score. Both sides call this with the same commands."""
-    for name in (
-        "logs",
-        "browser",
-        "browser-again",
-        "browser-others",
-        "browser-others-again",
-        "added-tests",
-        "vitest-cache",
-    ):
+    """Gates, then the validation tests, then the score. Both sides call this with the same
+    commands."""
+    for name in ("logs", "validation", "validation-again", "interface", "vitest-cache"):
         shutil.rmtree(inputs.work / name, ignore_errors=True)
-    (inputs.work / SEED).unlink(missing_ok=True)
     (inputs.work / "logs").mkdir(parents=True, exist_ok=True)
     run = _Run(inputs)
     started, started_at = time.monotonic(), now()
@@ -542,8 +424,6 @@ def run_check(inputs: CheckInputs) -> CheckReport:
         error = failure
     except Exception as failure:
         error = HarnessError(ErrorCode.VALIDATOR_INTERNAL, f"{type(failure).__name__}: {failure}")
-    if error is None and run.suite is not None and inputs.mode == "check":
-        save_seed(inputs.work / SEED, run.suite)
     return _report(run, error, started_at, time.monotonic() - started)
 
 

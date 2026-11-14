@@ -17,6 +17,18 @@ def _specs(suite: dict[str, Any]) -> list[dict[str, Any]]:
     return found
 
 
+def _status(test: dict[str, Any]) -> str:
+    """expected, skipped or unexpected, from what the test actually did. A test marked as expected
+    to fail, as the e2e package marks tests that failed on the base, counts by its result."""
+    results = test.get("results") or []
+    last = results[-1].get("status") if results else None
+    if last is None:
+        return str(test.get("status", "unexpected"))
+    if "skipped" in (last, test.get("status")):
+        return "skipped"
+    return "expected" if last == "passed" else "unexpected"
+
+
 def file_outcomes(report_text: str | None, files: list[str]) -> dict[str, str]:
     """passed or failed per spec file. A file passes only if it ran a test and every test passed."""
     outcomes = dict.fromkeys(files, "failed")
@@ -30,7 +42,7 @@ def file_outcomes(report_text: str | None, files: list[str]) -> dict[str, str]:
     for suite in report.get("suites", []):
         for spec in _specs(suite):
             for test in spec.get("tests", []):
-                statuses[spec.get("file", "")].append(test.get("status", "unexpected"))
+                statuses[spec.get("file", "")].append(_status(test))
     for file in files:
         results = [s for name, found in statuses.items() if file.endswith(name) for s in found]
         if "expected" in results and all(s in PASSING for s in results):
@@ -52,8 +64,7 @@ def test_outcomes(report_text: str | None) -> dict[TestKey, str]:
         for spec in _specs(suite):
             file = str(spec.get("file", ""))
             for test in spec.get("tests", []):
-                status = test.get("status", "unexpected")
-                outcome = {"expected": "passed", "skipped": "skipped"}.get(status, "failed")
+                outcome = {"expected": "passed", "skipped": "skipped"}.get(_status(test), "failed")
                 outcomes[(file, str(spec.get("title", "")), str(test.get("projectName", "")))] = (
                     outcome
                 )
@@ -85,7 +96,7 @@ def failure_messages(report_text: str | None, limit: int = 4000) -> str:
     for suite in json.loads(report_text).get("suites", []):
         for spec in _specs(suite):
             for test in spec.get("tests", []):
-                if test.get("status") in PASSING:
+                if _status(test) in PASSING:
                     continue
                 errors = [e for r in test.get("results", []) for e in r.get("errors", [])]
                 message = (errors[0].get("message", "") if errors else "failed").strip()
@@ -101,7 +112,7 @@ def test_errors(report_text: str | None) -> dict[TestKey, str]:
     for suite in json.loads(report_text).get("suites", []):
         for spec in _specs(suite):
             for test in spec.get("tests", []):
-                if test.get("status") in PASSING:
+                if _status(test) in PASSING:
                     continue
                 errors = [e for r in test.get("results", []) for e in r.get("errors", [])]
                 message = (errors[0].get("message", "") if errors else "did not pass").strip()

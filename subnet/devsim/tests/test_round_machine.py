@@ -110,7 +110,8 @@ def test_each_project_opens_its_own_round_once_its_base_is_ready(tmp_path: Path)
     assert rounds.work()
     assert ops.prepared == [("base1", AUDIO)]
     assert rounds.tick()
-    assert store.current_round(AUDIO)["number"] == 2
+    audio = store.current_round(AUDIO)
+    assert (audio["id"], audio["number"]) == (2, 1), "each project numbers its rounds from 1"
     assert not rounds.tick() and not rounds.work()
     clock.now += timedelta(minutes=61)
     assert rounds.tick()
@@ -125,7 +126,7 @@ def test_an_empty_round_is_done_at_once_and_the_next_opens_on_the_same_base(
     rounds.tick()
     assert store.round(1)["status"] == "done"
     rounds.tick()
-    assert store.current_round(PDF)["number"] == 3
+    assert store.current_round(PDF)["number"] == 2
     assert store.current_round(PDF)["base_commit"] == "base1"
 
 
@@ -142,14 +143,14 @@ def test_one_projects_evaluation_does_not_hold_up_another_projects_rounds(
     assert store.round(2)["status"] == "done"
     rounds.tick()
     audio = store.current_round(AUDIO)
-    assert (audio["number"], audio["status"]) == (3, "open"), "audio goes on while pdf evaluates"
+    assert (audio["number"], audio["status"]) == (2, "open"), "audio goes on while pdf evaluates"
     ops.reusable.add(AUDIO)
     settle(rounds)
     assert ops.merged == [("pdf-change", 1)]
     pdf = store.current_round(PDF)
-    assert (pdf["number"], pdf["base_commit"]) == (4, "merged-pdf-change")
+    assert (pdf["number"], pdf["base_commit"]) == (2, "merged-pdf-change")
     assert ops.prepared == [("merged-pdf-change", PDF)], "only the merged project is tested again"
-    assert store.current_round(AUDIO)["number"] == 3, "audio's open round keeps its own clock"
+    assert store.current_round(AUDIO)["number"] == 2, "audio's open round keeps its own clock"
 
 
 def test_the_best_submission_merges_and_twins_are_evaluated_once(tmp_path: Path) -> None:
@@ -228,7 +229,7 @@ def test_a_round_every_project_shared_closes_at_once_before_project_rounds_open(
 ) -> None:
     rounds, ops, _clock, store = machine(tmp_path)
     store._run(
-        "INSERT INTO rounds (number, base_commit, opens_at, closes_at, status) VALUES (9, 'base1', ?, ?, 'open')",
+        "INSERT INTO rounds (id, number, base_commit, opens_at, closes_at, status) VALUES (9, 9, 'base1', ?, ?, 'open')",
         "2026-01-01T00:00:00+00:00", "2026-01-01T09:00:00+00:00",
     )  # fmt: skip
     ops.refs = [MinerRef("a", PDF, "pdf-change"), MinerRef("b", AUDIO, "audio-change")]
@@ -240,8 +241,8 @@ def test_a_round_every_project_shared_closes_at_once_before_project_rounds_open(
         rounds.work()
     assert sorted(ops.merged) == [("audio-change", 9), ("pdf-change", 9)]
     settle(rounds)
-    assert store.current_round(PDF)["number"] == 10
-    assert store.current_round(AUDIO)["number"] == 11
+    assert (store.current_round(PDF)["id"], store.current_round(PDF)["number"]) == (10, 1)
+    assert (store.current_round(AUDIO)["id"], store.current_round(AUDIO)["number"]) == (11, 1)
 
 
 def test_closing_now_closes_one_project_or_every_project(tmp_path: Path) -> None:

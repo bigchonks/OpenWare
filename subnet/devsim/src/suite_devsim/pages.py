@@ -48,6 +48,18 @@ button.secondary{background:var(--suite-surface);color:var(--suite-text);border-
 button.secondary:hover{background:var(--suite-surface-hover)}
 button.danger{background:var(--suite-danger-fill);color:var(--suite-danger-fill-text)}
 details summary{cursor:pointer;margin:var(--suite-space-2) 0}
+.filter{display:flex;flex-wrap:wrap;gap:var(--suite-space-2);margin:0 0 var(--suite-space-4)}
+.filter a{padding:var(--suite-space-1) var(--suite-space-3);border:1px solid var(--suite-border-strong);border-radius:var(--suite-radius-full);background:var(--suite-surface);color:var(--suite-text);text-decoration:none;font-size:var(--suite-font-size-sm)}
+.filter a:hover{background:var(--suite-surface-hover);color:var(--suite-text)}
+.filter a[aria-current]{background:var(--suite-accent-fill);color:var(--suite-accent-fill-text);border-color:transparent}
+textarea,select{width:100%;padding:var(--suite-space-2) var(--suite-space-3);border:1px solid var(--suite-border-strong);border-radius:var(--suite-radius);background:var(--suite-surface);color:var(--suite-text);font:inherit}
+select{height:var(--suite-control-height);padding:0 var(--suite-space-3)}
+textarea{font-family:var(--suite-font-mono);font-size:var(--suite-font-size-sm);resize:vertical}
+textarea:focus-visible,select:focus-visible{outline:2px solid var(--suite-focus);outline-offset:2px}
+form.stack{display:grid;gap:var(--suite-space-2);margin:0 0 var(--suite-space-3)}
+form.stack input{width:100%}
+ol.log{margin:0;padding-left:var(--suite-space-6);display:grid;gap:var(--suite-space-2);font-size:var(--suite-font-size-sm);white-space:pre-wrap;overflow-wrap:anywhere}
+ol.log .owner{color:var(--suite-accent)}
 .login{max-width:420px;margin:var(--suite-space-16) auto}
 .login input{width:100%;margin:var(--suite-space-2) 0 var(--suite-space-4)}
 @media (max-width:640px){main{padding:var(--suite-space-4)}header{padding:var(--suite-space-3) var(--suite-space-4)}header nav{order:3;flex-basis:100%}dl{grid-template-columns:1fr}dd{margin-bottom:var(--suite-space-2)}}
@@ -123,7 +135,11 @@ def facts(items: Sequence[tuple[str, str]]) -> str:
 
 
 def layout(
-    title: str, body: str, viewer: Viewer | None = None, projects: Sequence[str] = ()
+    title: str,
+    body: str,
+    viewer: Viewer | None = None,
+    projects: Sequence[str] = (),
+    refresh: int | None = None,
 ) -> str:
     nav = ""
     if viewer:
@@ -132,13 +148,14 @@ def layout(
             *(f'<a href="/spec/{e(p)}">{e(p)} spec</a>' for p in projects),
         ]
         if viewer.kind == "owner":
-            links.append('<a href="/owner">Owner</a>')
+            links += ['<a href="/owner/drafts">Drafts</a>', '<a href="/owner">Owner</a>']
         logout = '<form method="post" action="/logout"><button class="secondary" type="submit">Log out</button></form>'
         nav = f'<nav aria-label="Main">{"".join(links)}</nav><span class="muted">{e(viewer.name)}</span>{logout}'
     return (
         '<!doctype html><html lang="en"><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width, initial-scale=1">'
-        f"<title>{e(title)} | Dev sim</title><style>{css()}{STYLE}</style></head>"
+        + (f'<meta http-equiv="refresh" content="{refresh}">' if refresh else "")
+        + f"<title>{e(title)} | Dev sim</title><style>{css()}{STYLE}</style></head>"
         f"<body><header><strong>Dev sim</strong>{nav}</header><main>{body}</main></body></html>"
     )
 
@@ -156,15 +173,43 @@ def login_page(error: str = "") -> str:
     return layout("Sign in", body)
 
 
-def _round_row(row: dict[str, Any], merges: dict[int, int]) -> list[str]:
+SHARED = "shared"
+"""Stands for the project in the address of a round every project shared."""
+
+
+def round_name(project: str | None, number: int) -> str:
+    """Each project numbers its rounds from 1; rounds every project shared keep their own numbers."""
+    return f"Round {number}" if project else f"Shared round {number}"
+
+
+def round_link(project: str | None, number: int) -> str:
+    return f'<a href="/rounds/{e(project or SHARED)}/{number}">{round_name(project, number)}</a>'
+
+
+def project_link(project: str | None) -> str:
+    """The project's name, linking to its rounds."""
+    return f'<a href="/?project={e(project)}">{e(project)}</a>' if project else "Every project"
+
+
+def project_filter(projects: Sequence[str], selected: str | None) -> str:
+    choices = [("All projects", "/", selected is None)]
+    choices += [(p, f"/?project={p}", p == selected) for p in projects]
+    current = ' aria-current="page"'
+    links = "".join(
+        f'<a href="{e(href)}"{current if on else ""}>{e(label)}</a>' for label, href, on in choices
+    )
+    return f'<nav class="filter" aria-label="Project">{links}</nav>'
+
+
+def _round_row(row: dict[str, Any], merges: dict[int, int], with_project: bool) -> list[str]:
     return [
-        f'<a href="/rounds/{row["number"]}">Round {row["number"]}</a>',
-        e(row["project"] or "Every project"),
+        round_link(row["project"], row["number"]),
+        *([project_link(row["project"])] if with_project else []),
         badge(row["status"]),
         short(row["base_commit"]),
         when(row["opens_at"]),
         when(row["closes_at"]),
-        str(merges.get(row["number"], 0)),
+        str(merges.get(row["id"], 0)),
     ]
 
 
@@ -174,11 +219,17 @@ def alerts(messages: Sequence[str]) -> str:
 
 def _current_row(project: str, row: dict[str, Any] | None) -> list[str]:
     if row is None:
-        return [e(project), '<span class="muted">Opens once its base is tested</span>', "", "", ""]
+        return [
+            project_link(project),
+            '<span class="muted">Opens once its base is tested</span>',
+            "",
+            "",
+            "",
+        ]
     closes = when(row["closes_at"]) if row["status"] == "open" else ""
     return [
-        e(project),
-        f'<a href="/rounds/{row["number"]}">Round {row["number"]}</a>',
+        project_link(project),
+        round_link(row["project"], row["number"]),
         badge(row["status"]),
         short(row["base_commit"]),
         closes,
@@ -192,9 +243,12 @@ def index_page(
     merges: dict[int, int],
     viewer: Viewer,
     messages: Sequence[str],
+    selected: str | None = None,
 ) -> str:
-    """Each project has its own rounds: its latest round first, then every project's history."""
+    """Each project has its own rounds: its latest round first, then the history, of every project
+    or of the `selected` one."""
     alert = alerts(messages)
+    latest = {p: row for p, row in current.items() if selected in (None, p)}
     now_block = (
         "<section>"
         + facts([
@@ -204,14 +258,18 @@ def index_page(
         + "</section>"
         + table(
             ["Project", "Latest round", "Status", "Base", "Closes"],
-            [_current_row(project, row) for project, row in current.items()],
+            [_current_row(project, row) for project, row in latest.items()],
         )
     )  # fmt: skip
-    rows = [_round_row(row, merges) for row in rounds]
-    body = f"<h1>Rounds</h1>{alert}{now_block}<h2>History</h2>" + table(
-        ["Round", "Project", "Status", "Base", "Opened", "Closes", "Merges"], rows, frozenset({6})
+    every = selected is None
+    headers = ["Round", *(["Project"] if every else []), "Status", "Base", "Opened", "Closes"]
+    rows = [_round_row(row, merges, every) for row in rounds]
+    title = f"Rounds of {selected}" if selected else "Rounds"
+    body = (
+        f"<h1>{e(title)}</h1>{project_filter(info['projects'], selected)}{alert}{now_block}"
+        "<h2>History</h2>" + table([*headers, "Merges"], rows, frozenset({len(headers)}))
     )
-    return layout("Rounds", body, viewer, info["projects"])
+    return layout(title, body, viewer, info["projects"])
 
 
 def round_page(
@@ -234,6 +292,7 @@ def round_page(
             str(newly.get(s["id"], 0)),
             number(s["value"]),
             number(s["score"], 3),
+            winner_badge(s),
             str(s["changed_lines"]),
             when(s["pushed_at"]),
         ]
@@ -243,15 +302,17 @@ def round_page(
         f'<li>{e(m["project"])}: submission <a href="/submissions/{m["submission_id"]}">#{m["submission_id"]}</a>, staging {short(m["staging_after"])}</li>'
         for m in merges
     ]
+    title = round_name(row["project"], row["number"])
+    heading = f"{title} of {e(row['project'])}" if row["project"] else title
     body = (
-        f"<h1>Round {row['number']}</h1><section>"
-        + facts([("Project", e(row["project"] or "Every project")), ("Status", badge(row["status"])), ("Base", short(row["base_commit"])), ("Opened", when(row["opens_at"])), ("Closed", when(row["closes_at"])), ("Finished", when(row["finished_at"]))])
+        f"<h1>{heading}</h1><section>"
+        + facts([("Project", project_link(row["project"])), ("Status", badge(row["status"])), ("Base", short(row["base_commit"])), ("Opened", when(row["opens_at"])), ("Closed", when(row["closes_at"])), ("Finished", when(row["finished_at"]))])
         + "</section><h2>Submissions</h2>"
-        + table(["Rank", "Submission", "Miner", "Project", "Status", "Code", "Features and bugs", "Value", "Score", "Changed lines", "Pushed"], lines, frozenset({6, 7, 8, 9}))
+        + table(["Rank", "Submission", "Miner", "Project", "Status", "Code", "Features and bugs", "Value", "Score", "Winner check", "Changed lines", "Pushed"], lines, frozenset({6, 7, 8, 10}))
         + "<h2>Winners</h2>"
         + (f"<section><ul>{''.join(winners)}</ul></section>" if winners else '<p class="muted">No merge this round.</p>')
     )  # fmt: skip
-    return layout(f"Round {row['number']}", body, viewer, info["projects"])
+    return layout(title, body, viewer, info["projects"])
 
 
 def _gate_rows(report: dict[str, Any], submission_id: int, logs: set[str]) -> list[list[str]]:
@@ -386,6 +447,7 @@ def submission_page(
     logs: dict[str, str],
     spec: Spec | None,
     viewer: Viewer,
+    winner: dict[str, Any] | None = None,
 ) -> str:
     error = report.get("error")
     alert = (
@@ -403,7 +465,7 @@ def submission_page(
             [
                 ("Miner", e(submission["miner"])),
                 ("Project", e(submission["project"])),
-                ("Round", f'<a href="/rounds/{submission["round"]}">{submission["round"]}</a>'),
+                ("Round", round_link(submission["round_project"], submission["round_number"])),
                 ("Commit", short(submission["commit_sha"])),
                 ("Base", short(report.get("base_commit"))),
                 ("Rebased onto", short(submission["rebased_onto"])),
@@ -421,12 +483,65 @@ def submission_page(
         + _criteria_tables(report, spec)
         + "<h2>Score</h2>"
         + _score_block(report, submission)
+        + _winner_block(winner)
         + "<h2>Logs</h2>"
         + (log_blocks or '<p class="muted">No logs.</p>')
         + "<h2>Diff</h2>"
         + (diff_html(diff) if diff else '<p class="muted">No diff.</p>')
     )
     return layout(f"Submission {submission['id']}", body, viewer, info["projects"])
+
+
+SEVERITY_TONE = {"high": "bad", "medium": "warn", "low": "info"}
+
+
+def winner_badge(submission: dict[str, Any]) -> str:
+    status = submission.get("winner_status")
+    if not status:
+        return ""
+    if status != "failed":
+        return badge(status)
+    severity = submission.get("winner_severity") or ""
+    return badge(f"{severity} issue, -{number(submission.get('penalty') or 0.0)}", "bad")
+
+
+def _winner_block(winner: dict[str, Any] | None) -> str:
+    """The owner's winner check: run on a round's best submission before it merges."""
+    if winner is None:
+        return ""
+    issues = [
+        [
+            badge(i["severity"], SEVERITY_TONE.get(i["severity"], "")),
+            e(i["kind"]),
+            f"<pre>{e(i['detail'][:2000])}</pre>",
+        ]
+        for i in winner.get("issues", [])
+    ]
+    failed = [
+        [
+            e(t["title"]),
+            e(t["browser"]),
+            e(t["file"]),
+            f"<pre>{e((t.get('error') or '')[:1500])}</pre>",
+        ]
+        for t in winner.get("tests", [])
+        if t["outcome"] == "failed"
+    ]
+    message = f"<pre>{e(winner['message'][-4000:])}</pre>" if winner.get("message") else ""
+    return (
+        "<h2>Winner check</h2><section>"
+        + facts([
+            ("Result", badge(winner["status"])),
+            ("Worst issue", e(winner.get("severity") or "none")),
+            ("Penalty", number(float(winner.get("penalty") or 0.0))),
+            ("Staging", short(winner.get("staging"))),
+            ("Checks", e(winner.get("checks", 0))),
+        ])
+        + message
+        + "</section>"
+        + (table(["Severity", "Kind", "Detail"], issues) if issues else "")
+        + (f"<details><summary>{len(failed)} failing tests</summary>" + table(["Test", "Browser", "File", "Error"], failed) + "</details>" if failed else "")
+    )  # fmt: skip
 
 
 @dataclass(frozen=True, slots=True)
@@ -450,10 +565,19 @@ def spec_page(info: dict[str, Any], spec: Spec, current: SpecState, viewer: View
     passed = {item for item, outcome in met.items() if outcome == "passed"}
     for feature in spec.by_priority():
         controls = "".join(
-            f"<li><code>{e(c.role)}</code> {e(c.name)}"
+            f"<li><code>{e(c.role)}</code> {e(' > '.join([*c.menu, c.name]))}"
+            + (f" runs <code>{e(c.command)}</code>" if c.command else "")
+            + (f" in the {e(c.dialog)} dialog" if c.dialog else "")
             + (f' <span class="muted">({e(c.note)})</span>' if c.note else "")
             + "</li>"
             for c in feature.controls
+        )
+        commands = "".join(
+            f"<li><code>{e(c.id)}</code> {e(c.summary)}"
+            + (f" ({e(', '.join(f'{k}: {v}' for k, v in c.args))})" if c.args else "")
+            + (f" <kbd>{e(', '.join(c.shortcut))}</kbd>" if c.shortcut else "")
+            + "</li>"
+            for c in feature.commands
         )
         complete = feature.complete(passed)
         value = number(feature.value(current.feature_base))
@@ -475,6 +599,11 @@ def spec_page(info: dict[str, Any], spec: Spec, current: SpecState, viewer: View
             + f"<p>{badge('complete', 'good') if complete else badge('open', '')} Worth {value} "
             + "once every criterion is met.</p>"
             + depends
+            + (
+                f"<details><summary>Commands the validation tests run</summary><ul>{commands}</ul></details>"
+                if commands
+                else ""
+            )
             + (
                 f"<details><summary>Controls</summary><ul>{controls}</ul></details>"
                 if controls

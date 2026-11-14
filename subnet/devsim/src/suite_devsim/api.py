@@ -21,8 +21,9 @@ from fastapi.responses import (
     Response,
 )
 
-from suite_devsim import VERSION, gitrepo, pages
+from suite_devsim import VERSION, draft_pages, gitrepo, pages
 from suite_devsim.auth import SESSION_COOKIE, Auth, Identity, issue_miner_token, require
+from suite_devsim.drafts import Draft, Drafts, read_events
 from suite_devsim.githook import rounds_text
 from suite_devsim.gitserve import serve_git
 from suite_devsim.settings import Settings
@@ -42,6 +43,7 @@ class AppContext:
     auth: Auth
     ops: Operations
     worker: Worker | None = None
+    drafts: Drafts | None = None
 
     def info(self) -> dict[str, Any]:
         return {
@@ -158,15 +160,26 @@ def _spec_json(ctx: AppContext, project: str) -> dict[str, Any]:
     }  # fmt: skip
 
 
-def _round_json(ctx: AppContext, number: int) -> dict[str, Any]:
-    row = ctx.store.round(number)
+def _public(submission: dict[str, Any]) -> dict[str, Any]:
+    """A submission as the API shows it: `round` is its round's number in the project (or a shared
+    round's own number, with `round_project` null) and `round_id` the round's id."""
+    hidden = ("report_path", "work_path", "round", "round_number")
+    shown = {k: v for k, v in submission.items() if k not in hidden}
+    return shown | {"round": submission["round_number"], "round_id": submission["round"]}
+
+
+def _numbered_round(ctx: AppContext, project: str, number: int) -> dict[str, Any]:
+    """A project's round by its number; `shared` for the project names a round every project
+    shared."""
+    row = ctx.store.numbered_round(None if project == pages.SHARED else project, number)
     if row is None:
         raise HTTPException(404, "Unknown round")
-    submissions = [
-        {k: v for k, v in s.items() if k not in ("report_path", "work_path")}
-        for s in ctx.store.submissions(number)
-    ]
-    return {**row, "submissions": submissions, "merges": ctx.store.merges(number)}
+    return row
+
+
+def _round_json(ctx: AppContext, row: dict[str, Any]) -> dict[str, Any]:
+    submissions = [_public(s) for s in ctx.store.submissions(row["id"])]
+    return {**row, "submissions": submissions, "merges": ctx.store.merges(row["id"])}
 
 
 def _project_round(ctx: AppContext, who: Identity, project: str) -> dict[str, Any]:
@@ -196,9 +209,23 @@ def _current_json(ctx: AppContext, who: Identity) -> dict[str, Any]:
 def _logs(ctx: AppContext, submission: dict[str, Any]) -> dict[str, str]:
     path = submission.get("report_path")
     folder = Path(path).parent / "logs" if path else None
-    if folder is None or not folder.is_dir():
-        return {}
-    return {log.stem: log.read_text(errors="replace") for log in sorted(folder.glob("*.log"))}
+    found = {}
+    if folder is not None and folder.is_dir():
+        found = {log.stem: log.read_text(errors="replace") for log in sorted(folder.glob("*.log"))}
+    winner = submission.get("winner_report")
+    if winner and Path(winner).parent.is_dir():
+        for log in sorted(Path(winner).parent.glob("*.log")):
+            found[log.stem] = log.read_text(errors="replace")
+    return found
+
+
+def _winner(submission: dict[str, Any]) -> dict[str, Any] | None:
+    """The owner's winner check of the submission, when it had one."""
+    path = submission.get("winner_report")
+    if not path or not Path(path).is_file():
+        return None
+    data: dict[str, Any] = json.loads(Path(path).read_text(encoding="utf-8"))
+    return data
 
 
 def _releases(ctx: AppContext) -> dict[str, Any]:
@@ -256,9 +283,9 @@ def _api_routes(app: FastAPI, ctx: AppContext) -> None:
     def rounds(_: Viewer) -> list[dict[str, Any]]:
         return ctx.store.rounds()
 
-    @app.get("/api/rounds/{number}")
-    def round_detail(number: int, _: Viewer) -> dict[str, Any]:
-        return _round_json(ctx, number)
+    @app.get("/api/rounds/{project}/{number}")
+    def round_detail(project: str, number: int, _: Viewer) -> dict[str, Any]:
+        return _round_json(ctx, _numbered_round(ctx, project, number))
 
     @app.get("/api/bases/{commit}/results")
     def base_results(commit: str, _: Viewer) -> dict[str, Any]:
@@ -276,10 +303,7 @@ def _api_routes(app: FastAPI, ctx: AppContext) -> None:
     @app.get("/api/submissions/{submission_id}")
     def submission(submission_id: int, _: Viewer) -> dict[str, Any]:
         row = ctx.submission(submission_id)
-        return {
-            "submission": {k: v for k, v in row.items() if k not in ("report_path", "work_path")},
-            "report": ctx.report(row),
-        }
+        return {"submission": _public(row), "report": ctx.report(row)}
 
     @app.get("/api/submissions/{submission_id}/diff", response_class=PlainTextResponse)
     def diff(submission_id: int, _: Viewer) -> str:
@@ -297,7 +321,7 @@ def _api_routes(app: FastAPI, ctx: AppContext) -> None:
     @app.get("/api/me")
     def me(who: Miner) -> dict[str, Any]:
         return {"name": who.name, "pushes": ctx.pushes(who.name), "submissions": [
-            {k: v for k, v in s.items() if k not in ("report_path", "work_path")} for s in ctx.store.miner_submissions(who.name)
+            _public(s) for s in ctx.store.miner_submissions(who.name)
         ]}  # fmt: skip
 
     _owner_api(app, ctx)
@@ -433,6 +457,12 @@ def viewer(identity: Identity) -> pages.Viewer:
     return pages.Viewer(identity.kind, identity.name)
 
 
+def _known(ctx: AppContext, project: str | None) -> str | None:
+    if project is not None and project not in ctx.ops.projects():
+        raise HTTPException(404, "Unknown project")
+    return project
+
+
 def _page_routes(app: FastAPI, ctx: AppContext) -> None:
     def who(request: Request, kind: str = "any") -> Identity | None:
         identity = ctx.auth.from_request(request)
@@ -470,24 +500,26 @@ def _page_routes(app: FastAPI, ctx: AppContext) -> None:
         return response
 
     @app.get("/", response_class=HTMLResponse)
-    def index(request: Request) -> Response:
+    def index(request: Request, project: str | None = None) -> Response:
         identity = who(request)
         if identity is None:
             return to_login()
-        rounds = ctx.store.rounds()
-        merges = {r["number"]: len(ctx.store.merges(r["number"])) for r in rounds}
+        rounds = ctx.store.rounds(project=_known(ctx, project))
+        merges = {r["id"]: len(ctx.store.merges(r["id"])) for r in rounds}
         current = {p: ctx.store.current_round(p) for p in ctx.ops.projects()}
         return HTMLResponse(
-            pages.index_page(ctx.info(), current, rounds, merges, viewer(identity), notices(ctx))
+            pages.index_page(
+                ctx.info(), current, rounds, merges, viewer(identity), notices(ctx), project
+            )
         )
 
-    @app.get("/rounds/{number}", response_class=HTMLResponse)
-    def round_page(number: int, request: Request) -> Response:
+    @app.get("/rounds/{project}/{number}", response_class=HTMLResponse)
+    def round_page(project: str, number: int, request: Request) -> Response:
         identity = who(request)
         if identity is None:
             return to_login()
-        data = _round_json(ctx, number)
-        submissions = ctx.store.submissions(number)
+        data = _round_json(ctx, _numbered_round(ctx, project, number))
+        submissions = ctx.store.submissions(data["id"])
         newly = {}
         for row in submissions:
             score = ctx.report(row).get("score") or {}
@@ -507,8 +539,9 @@ def _page_routes(app: FastAPI, ctx: AppContext) -> None:
         diff = patch.read_text() if patch and patch.is_file() else ""
         spec = ctx.ops.config(ctx.base_commit(row["project"])).specs.get(row["project"])
         page = pages.submission_page(
-            ctx.info(), row, ctx.report(row), diff, _logs(ctx, row), spec, viewer(identity)
-        )
+            ctx.info(), row, ctx.report(row), diff, _logs(ctx, row), spec, viewer(identity),
+            _winner(row),
+        )  # fmt: skip
         return HTMLResponse(page)
 
     @app.get("/spec/{project}", response_class=HTMLResponse)
@@ -529,12 +562,113 @@ def _page_routes(app: FastAPI, ctx: AppContext) -> None:
     _owner_pages(app, ctx, who, to_login)
 
 
+def _form(body: bytes) -> dict[str, str]:
+    return {
+        k: v[0] for k, v in parse_qs(body.decode(errors="replace"), keep_blank_values=True).items()
+    }
+
+
+def _draft_routes(
+    app: FastAPI,
+    ctx: AppContext,
+    who: Callable[..., Identity | None],
+    to_login: Callable[[], RedirectResponse],
+) -> None:
+    """The owner's spec drafts. Registered before the owner's other actions, whose catch-all
+    path would take /owner/drafts."""
+
+    def drafts() -> Drafts:
+        if ctx.drafts is None:
+            raise HTTPException(404, "Drafts are off")
+        return ctx.drafts
+
+    def draft_of(draft_id: str) -> Draft:
+        found = drafts().get(draft_id)
+        if found is None:
+            raise HTTPException(404, "Unknown draft")
+        return found
+
+    def show(draft: Draft, problem: str = "") -> HTMLResponse:
+        events = read_events(drafts().session_log(draft))
+        page = draft_pages.draft_page(ctx.info(), draft, events, drafts().files(draft), problem)
+        return HTMLResponse(page, 409 if problem else 200)
+
+    @app.get("/owner/drafts", response_class=HTMLResponse)
+    def list_drafts(request: Request, project: str | None = None) -> Response:
+        if not who(request, "owner"):
+            return to_login()
+        _known(ctx, project)
+        page = draft_pages.drafts_page(ctx.info(), drafts().all(project), project)
+        return HTMLResponse(page)
+
+    @app.post("/owner/drafts")
+    async def create_draft(request: Request) -> Response:
+        if not who(request, "owner"):
+            return to_login()
+        form = _form(await request.body())
+        project = form.get("project", "")
+        if project not in ctx.ops.projects() or not form.get("title") or not form.get("request"):
+            page = draft_pages.drafts_page(
+                ctx.info(), drafts().all(), None, "Choose a project and write a title and a request"
+            )
+            return HTMLResponse(page, 409)
+        try:
+            draft = drafts().create(
+                project, form.get("kind", "feature"), form["title"], form["request"]
+            )
+        except ValueError as error:
+            return HTMLResponse(
+                draft_pages.drafts_page(ctx.info(), drafts().all(), None, str(error)), 409
+            )
+        return RedirectResponse(f"/owner/drafts/{draft.id}", 303)
+
+    @app.get("/owner/drafts/{draft_id}", response_class=HTMLResponse)
+    def view_draft(draft_id: str, request: Request) -> Response:
+        if not who(request, "owner"):
+            return to_login()
+        return show(draft_of(draft_id))
+
+    @app.post("/owner/drafts/{draft_id}/{action}")
+    async def draft_action(draft_id: str, action: str, request: Request) -> Response:
+        if not who(request, "owner"):
+            return to_login()
+        draft, form = draft_of(draft_id), _form(await request.body())
+        try:
+            if action == "request":
+                drafts().edit(
+                    draft, form.get("title", draft.title), form.get("request", draft.request)
+                )
+            elif action == "build":
+                drafts().build(draft)
+            elif action == "check":
+                drafts().check(draft)
+            elif action == "revise":
+                drafts().build(draft, form.get("notes", ""))
+            elif action == "file":
+                drafts().save_file(draft, form.get("path", ""), form.get("text", ""))
+            elif action == "delete":
+                drafts().delete(draft)
+                return RedirectResponse(f"/owner/drafts?project={draft.project}", 303)
+            elif action == "push":
+                problems = drafts().push(draft)
+                if problems:
+                    return show(draft, "Not pushed: " + "; ".join(problems)[:4000])
+                queue_update(ctx, [])
+            else:
+                raise HTTPException(404, "Unknown action")
+        except ValueError as error:
+            return show(draft, str(error))
+        return RedirectResponse(f"/owner/drafts/{draft.id}", 303)
+
+
 def _owner_pages(
     app: FastAPI,
     ctx: AppContext,
     who: Callable[..., Identity | None],
     to_login: Callable[[], RedirectResponse],
 ) -> None:
+    _draft_routes(app, ctx, who, to_login)
+
     def render(issued: tuple[str, str] | None = None, problem: str = "") -> HTMLResponse:
         page = pages.owner_page(
             ctx.info(),
@@ -601,6 +735,8 @@ def create_app(ctx: AppContext) -> FastAPI:
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         if ctx.worker is not None:
             ctx.worker.start()
+        if ctx.drafts is not None:
+            ctx.drafts.start()
         yield
         if ctx.worker is not None:
             ctx.worker.stop()

@@ -266,7 +266,7 @@ def _parser() -> argparse.ArgumentParser:
         "--files",
         nargs="+",
         metavar="PATH",
-        help="Only build the tool and run these browser test files; quicker, and decides nothing",
+        help="Only run these test files, validation tests or the tool's browser tests; quicker, and decides nothing",
     )
     for name, text in (
         ("round", "Work on one round of each ticked project, waiting for it to open"),

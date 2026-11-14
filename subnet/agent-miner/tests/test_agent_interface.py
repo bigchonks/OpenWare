@@ -24,7 +24,8 @@ from suite_shared.repo import find_root
 
 
 class FakeChecker:
-    check_seconds = 1.0
+    def check_seconds(self, project: str) -> float:
+        return 1.0
 
 
 def open_data(now: datetime, first: int, projects: tuple[str, ...]) -> dict[str, Any]:

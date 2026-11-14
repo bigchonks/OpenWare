@@ -1,0 +1,116 @@
+/**
+ * A tool without its interface: its document, its commands and its output, driven from code.
+ *
+ * The validator checks a submission with code tests that open files in a headless session, run the
+ * commands the spec names and check the state and the saved file. Nothing is clicked. The tool's
+ * interface shows the session's state and runs every command through it (see trackSession), so what the tests
+ * check is what the user gets, and the owner's interface check, which runs only on a round's
+ * winner, confirms that each control in the spec runs its command.
+ *
+ * A browser tool exports `createSession` from `tools/<tool>/src/headless.ts`. That module and
+ * everything it imports run in Node, without a DOM. A native tool builds a `headless` binary
+ * (`src/bin/headless.rs`) that speaks the line protocol described in NativeRequest.
+ */
+
+export type * from "./audio.ts";
+export type * from "./pdf-toolkit.ts";
+
+/** A file given to a tool or made by it. */
+export interface HeadlessFile {
+	readonly name: string;
+	readonly bytes: Uint8Array;
+}
+
+export interface HeadlessSession<State = unknown> {
+	/** Opens files as the tool's Open does: what the spec says for opening each kind of file. */
+	open(files: readonly HeadlessFile[]): Promise<void>;
+	/**
+	 * Runs one of the commands the spec lists, with the arguments it describes, and resolves with
+	 * the command's result when the spec gives one. Rejects with an Error whose message the
+	 * interface would show for a problem, such as a file that cannot be read, and for an unknown
+	 * command.
+	 */
+	run(command: string, args?: Readonly<Record<string, unknown>>): Promise<unknown>;
+	/** The tool's state as plain data, in the shape its state type in this module gives. */
+	state(): State;
+	/** Saves or exports the document as the tool's Save or Export does, with the spec's options. */
+	save(options?: Readonly<Record<string, unknown>>): Promise<HeadlessFile>;
+	/** The ids of the commands this build implements. */
+	commands(): string[];
+}
+
+/** What `tools/<tool>/src/headless.ts` exports. */
+export type CreateSession<State = unknown> = () =>
+	| HeadlessSession<State>
+	| Promise<HeadlessSession<State>>;
+
+/** Where the interface's session and the ids of the commands it ran are kept for the interface check. */
+export const SESSION_GLOBAL = "__suiteSession";
+export const COMMAND_LOG_GLOBAL = "__suiteCommands";
+
+/**
+ * The session the interface uses, with each command it runs recorded on `globalThis` for the
+ * owner's interface check; open and save are recorded as the commands `open` and `save`. A
+ * browser tool creates its interface's session with this.
+ */
+export function trackSession<State>(session: HeadlessSession<State>): HeadlessSession<State> {
+	const scope = globalThis as Record<string, unknown>;
+	const log: string[] = [];
+	const tracked: HeadlessSession<State> = {
+		open: (files) => {
+			log.push("open");
+			return session.open(files);
+		},
+		run: (command, args) => {
+			log.push(command);
+			return session.run(command, args);
+		},
+		state: () => session.state(),
+		save: (options) => {
+			log.push("save");
+			return session.save(options);
+		},
+		commands: () => session.commands(),
+	};
+	scope[SESSION_GLOBAL] = tracked;
+	scope[COMMAND_LOG_GLOBAL] = log;
+	return tracked;
+}
+
+/**
+ * One request to a native tool's `headless` binary: one line of JSON on its standard input. It
+ * answers each with one line of NativeResponse on its standard output, in order. Files travel as
+ * paths, in run's arguments too, where each file the tests pass becomes {"name", "path"}. The
+ * binary exits when its input closes.
+ *
+ * A native tool's interface appends the id of each command it runs, one per line, to the file
+ * named by the SUITE_COMMAND_LOG environment variable when that is set, opens the files named on
+ * its command line, and then runs the commands in the SUITE_SETUP environment variable (a JSON
+ * list of {"command", "args"}) that it implements before it shows its window.
+ */
+export type NativeRequest =
+	| { readonly id: number; readonly op: "open"; readonly files: readonly NativeFile[] }
+	| {
+			readonly id: number;
+			readonly op: "run";
+			readonly command: string;
+			readonly args: Readonly<Record<string, unknown>>;
+	  }
+	| { readonly id: number; readonly op: "state" }
+	| {
+			readonly id: number;
+			readonly op: "save";
+			readonly path: string;
+			readonly options: Readonly<Record<string, unknown>>;
+	  }
+	| { readonly id: number; readonly op: "commands" };
+
+export interface NativeFile {
+	readonly name: string;
+	readonly path: string;
+}
+
+/** `result` is the command's result, the state, the commands, or for save the saved file's name. */
+export type NativeResponse =
+	| { readonly id: number; readonly ok: true; readonly result?: unknown }
+	| { readonly id: number; readonly ok: false; readonly error: string };

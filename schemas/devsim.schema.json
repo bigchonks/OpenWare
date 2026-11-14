@@ -30,22 +30,22 @@
 		"quality": {
 			"type": "object",
 			"additionalProperties": false,
-			"required": ["weights", "accessibility_scale", "complexity_limit"],
+			"required": ["weights", "complexity_limit"],
 			"properties": {
 				"weights": {
 					"type": "object",
 					"additionalProperties": false,
-					"required": ["complexity", "accessibility", "tests"],
+					"required": ["complexity", "tests"],
 					"properties": {
-						"complexity": { "type": "number", "minimum": 0 },
-						"accessibility": { "type": "number", "minimum": 0 },
-						"tests": { "type": "number", "minimum": 0 }
+						"complexity": {
+							"type": "number",
+							"minimum": 0
+						},
+						"tests": {
+							"type": "number",
+							"minimum": 0
+						}
 					}
-				},
-				"accessibility_scale": {
-					"description": "New serious or critical axe-core violations that bring the accessibility component to 0.",
-					"type": "number",
-					"exclusiveMinimum": 0
 				},
 				"complexity_limit": {
 					"description": "Functions a change adds or modifies whose cognitive complexity is above this count against the complexity component.",

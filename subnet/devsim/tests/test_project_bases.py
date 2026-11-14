@@ -1,7 +1,6 @@
 """Each project's base on the real repository: results that stand when staging moves only in other
-projects' files, the merging check's first run, and merges that need no second check."""
+projects' files, merges that need no second check, and the owner's winner check before a merge."""
 
-import json
 from pathlib import Path
 from typing import Any
 
@@ -13,13 +12,15 @@ from suite_devsim.rounds import Outcome
 from suite_devsim.settings import Settings
 from suite_devsim.store import Store
 from suite_devsim.worker import Operations
-from suite_harness.local.base import ProjectRun, load_base, save_project, seed_file
-from suite_harness.local.check import SEED
+from suite_harness.local.base import ProjectRun, load_base, save_project
+from suite_harness.local.validation import CODE
+from suite_harness.local.winner import Issue, Verdict
 from suite_harness.workspace import build_candidate
 
 PDF, AUDIO = "pdf-toolkit", "audio-editor"
 TIMES = ("2026-01-01T00:00:00+00:00", "2026-01-01T01:00:00+00:00")
-MET = {("tests/acceptance/pdf-toolkit/merge.spec.ts", "pdf.merge.output", "chromium"): "passed"}
+MET = {("tests/validation/pdf-toolkit/merge.test.ts", "pdf.merge.output", CODE): "passed"}
+PASSED = Verdict("passed")
 
 
 class Staging:
@@ -58,7 +59,7 @@ def test_results_stand_while_staging_moves_only_in_other_projects_files(
     save_project(settings.cache, first, PDF, PDF, ProjectRun(MET, []), metrics)
     store.open_round(PDF, first, *TIMES)
     elsewhere = staging.commit(
-        "tools/audio-editor/src/a.ts", "tests/acceptance/audio-editor/a.spec.ts",
+        "tools/audio-editor/src/a.ts", "tests/validation/audio/a.test.ts",
         "product/spec/audio-editor.yaml", "docs/notes.md", "subnet/agent-miner/x.py",
     )  # fmt: skip
     assert ops.base_ready(elsewhere, PDF)
@@ -68,21 +69,6 @@ def test_results_stand_while_staging_moves_only_in_other_projects_files(
     assert not ops.base_ready(elsewhere, AUDIO), "audio has no results to carry over"
     shared = staging.commit("packages/sdk/src/shared.ts")
     assert not ops.base_ready(shared, PDF), "shared code can change every project's results"
-
-
-def test_the_merging_checks_first_run_counts_until_the_projects_files_change(
-    sim: tuple[Operations, Store, Staging], settings: Settings
-) -> None:
-    ops, store, staging = sim
-    store.open_round(PDF, ops.staging_head(), *TIMES)
-    merged = staging.commit("tools/pdf-toolkit/src/merge.ts")
-    seed = seed_file(settings.cache, merged, PDF)
-    seed.parent.mkdir(parents=True)
-    seed.write_text("{}")
-    assert ops._seed(merged, PDF) == seed
-    later = staging.commit("tools/audio-editor/src/b.ts")
-    assert ops._seed(later, PDF) == seed
-    assert ops._seed(staging.commit("tools/pdf-toolkit/src/other.ts"), PDF) is None
 
 
 def _submission(
@@ -102,7 +88,6 @@ def _submission(
     patch = git(miner, "diff", "--full-index", head, commit) + "\n"
     build_candidate(settings.repo, work / "candidate", head, head, patch)
     (work / "check").mkdir()
-    (work / "check" / SEED).write_text(json.dumps({"tests": [], "axe": [], "files": []}))
     number = store.open_round(PDF, head, *TIMES)
     row_id = store.add_submission(number, "a", PDF, commit, "tree", TIMES[0])
     store.update_submission(
@@ -123,13 +108,16 @@ def test_a_winner_merges_without_a_second_check_when_staging_moved_elsewhere(
     def recheck(_row: dict[str, Any], _head: str) -> Outcome:
         raise AssertionError("staging moved only in audio-editor's files")
 
-    merger = Merger(settings.repo, settings.cache, recheck, ops.unaffected)
+    merger = Merger(
+        settings.repo, settings.cache, recheck, ops.unaffected, lambda *_: (PASSED, "r")
+    )
     assert merger.merge(store, row["round"], PDF, [row]) == row["id"]
     after = ops.staging_head()
     git(staging.clone, "fetch", "-q", "origin", "staging")
     files = git(staging.clone, "ls-tree", "-r", "--name-only", after).split()
     assert {"tools/pdf-toolkit/src/feature.ts", "tools/audio-editor/src/c.ts"} <= set(files)
-    assert seed_file(settings.cache, after, PDF).is_file()
+    merged = store.submission(row["id"])
+    assert merged is not None and merged["winner_status"] == "passed"
 
 
 def test_a_winner_is_checked_again_when_staging_changed_shared_code(
@@ -144,9 +132,58 @@ def test_a_winner_is_checked_again_when_staging_changed_shared_code(
         checked.append(head)
         return Outcome("failed", "MINER_TESTS", 0, 0, 0, None)
 
-    merger = Merger(settings.repo, settings.cache, recheck, ops.unaffected)
+    merger = Merger(
+        settings.repo, settings.cache, recheck, ops.unaffected, lambda *_: (PASSED, "r")
+    )
     assert merger.merge(store, row["round"], PDF, [row]) is None
     assert checked == [ops.staging_head()]
+
+
+def test_a_winner_that_fails_the_winner_check_is_not_merged_and_loses_its_penalty(
+    sim: tuple[Operations, Store, Staging], settings: Settings, tmp_path: Path
+) -> None:
+    ops, store, staging = sim
+    row = _submission(ops, store, settings, staging, tmp_path)
+    before = ops.staging_head()
+    broken = Verdict("failed", [Issue("medium", "stopped working", "Undo")], "medium", 0.5)
+    checked: list[tuple[int, str]] = []
+
+    def winner(submission: dict[str, Any], work: str, head: str) -> tuple[Verdict, str]:
+        checked.append((submission["id"], head))
+        return broken, "reports/winner.json"
+
+    merger = Merger(settings.repo, settings.cache, lambda *_: None, ops.unaffected, winner)  # type: ignore[arg-type,return-value]
+    assert merger.merge(store, row["round"], PDF, [row]) is None
+    assert checked == [(row["id"], before)] and ops.staging_head() == before
+    found = store.submission(row["id"])
+    assert found is not None
+    assert (found["winner_status"], found["winner_severity"], found["penalty"]) == (
+        "failed",
+        "medium",
+        0.5,
+    )
+    assert (
+        found["score"] == round(row["score"] - 0.5, 4)
+        and found["winner_report"] == "reports/winner.json"
+    )
+
+
+def test_a_winner_check_that_cannot_run_stops_the_rounds_merging(
+    sim: tuple[Operations, Store, Staging], settings: Settings, tmp_path: Path
+) -> None:
+    ops, store, staging = sim
+    row = _submission(ops, store, settings, staging, tmp_path)
+    calls: list[int] = []
+
+    def winner(submission: dict[str, Any], work: str, head: str) -> tuple[Verdict, str]:
+        calls.append(submission["id"])
+        return Verdict("error", message="no browser"), "r"
+
+    merger = Merger(settings.repo, settings.cache, lambda *_: None, ops.unaffected, winner)  # type: ignore[arg-type,return-value]
+    assert merger.merge(store, row["round"], PDF, [row, row]) is None
+    assert calls == [row["id"]], "the next submission is not tried either"
+    found = store.submission(row["id"])
+    assert found is not None and found["winner_status"] == "error" and found["penalty"] == 0
 
 
 def test_an_owner_update_that_changes_nothing_checks_read_needs_no_build(

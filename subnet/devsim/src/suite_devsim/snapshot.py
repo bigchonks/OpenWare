@@ -26,13 +26,17 @@ def _miners(path: str, tool_dirs: tuple[str, ...]) -> bool:
     return in_tool and not matches(path, (*DEPENDENCY_FILES, *PROTECTED_FILES))
 
 
+DRAFTS = "product/drafts"
+"""The owner's spec drafts, which stay in the working tree until they go live."""
+
+
 def owner_files(source: Path, skipped_dirs: tuple[str, ...] = ()) -> tuple[list[str], list[str]]:
     """(files to copy, files refused) from the source working tree, leaving out the files miners
-    may change in `skipped_dirs`."""
+    may change in `skipped_dirs` and the owner's spec drafts."""
     files: list[str] = []
     refused: list[str] = []
     for path in working_tree_files(source):
-        if _miners(path, skipped_dirs):
+        if _miners(path, skipped_dirs) or path.startswith(f"{DRAFTS}/"):
             continue
         (refused if secret_name(path) else files).append(path)
     return files, refused

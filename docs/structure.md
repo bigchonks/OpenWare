@@ -19,6 +19,7 @@ tools/<tool-id>/
   src/
     main.tsx                  connects and mounts the frame, nothing else
     main.css
+    headless.ts               createSession: the tool without its interface, for the validation tests
     app/                      the frame: layout, toolbars and menus, one component per file
     model/                    state the whole tool shares: the open document, the selection, undo
     features/<feature>/       one directory per spec feature (pdf.merge -> features/merge/)
@@ -68,6 +69,8 @@ A project with `kind: native` in `product/projects.yaml` is a desktop tool: one 
 |---|---|---|
 | `Cargo.toml`, `Cargo.lock`, `.cargo/config.toml` | The crates the tool may use, pinned, and where they and the build output live. Owner files. | |
 | `src/main.rs` | Starts the app and nothing else | 60 lines |
+| `src/lib.rs` | The modules the app and the headless binary share | 60 lines |
+| `src/bin/headless.rs` | The headless binary the validation tests drive ([validation.md](validation.md)) | 200 lines |
 | `src/app/*.rs` | The frame: the menu bar, toolbars, workspace and side panel that place what features provide | 250 lines |
 | `src/model/*.rs` | State several features share, such as the open project, and the operations on it | 200 lines |
 | `src/features/mod.rs` | One `mod` line per feature | 60 lines |
@@ -161,8 +164,9 @@ Each role may import only these:
 
 | File | May import |
 |---|---|
-| `src/main.tsx` | app, feature `index.ts`, model, `main.css`, `@suite/tool-sdk`, `solid-js` |
-| `app/*.tsx` | app components and styles, feature `index.ts`, model, shared components, shared, `@suite/tool-sdk`, `solid-js`, allowed packages |
+| `src/main.tsx` | app, feature `index.ts`, model, `main.css`, `headless.ts`, `@suite/tool-sdk`, `solid-js` |
+| `app/*.tsx` | app components and styles, feature `index.ts`, model, shared components, shared, `headless.ts`, `@suite/tool-sdk`, `solid-js`, allowed packages |
+| `src/headless.ts` | state, logic, model, shared, `@suite/tool-sdk`, `solid-js`, allowed packages: no interface code, as it runs in Node |
 | feature `index.ts` | the feature's components, logic and state |
 | `ui/*.tsx` | components, component styles, logic, state, model, shared components, shared, `@suite/tool-sdk`, `solid-js`, allowed packages |
 | `state.ts` | logic, model, shared, `@suite/tool-sdk`, `solid-js`, allowed packages |
@@ -241,6 +245,7 @@ Here both features need the function, so move `sumSizes` to `src/shared/sum-size
 | Limit | Value |
 |---|---|
 | `main.tsx` | 60 lines |
+| `headless.ts` | 200 lines |
 | A component, in `ui/`, `shared/ui/` or `app/` | 250 lines |
 | A logic, state, model or shared file, or a stylesheet | 200 lines |
 | A Rust module or benchmark | 300 lines |

@@ -1,5 +1,5 @@
-"""The background worker: one thread runs every heavy job in order, so builds and browser runs
-never compete for the host's CPUs or the serve ports."""
+"""The background worker: one thread runs every heavy job in order, so builds, test runs and the
+winner check never compete for the host's CPUs or the serve ports."""
 
 import logging
 import queue
@@ -22,14 +22,11 @@ from suite_devsim.store import Store
 from suite_harness.git import run_git
 from suite_harness.local.base import (
     BaseTree,
-    ProjectRun,
     affected,
     built_tree,
     load_base,
-    load_seed,
     prepare_project,
     reuse_project,
-    seed_file,
 )
 from suite_harness.local.run import stop_running
 from suite_releaser.client import ReleaseApi, ReleaseApiError
@@ -121,22 +118,6 @@ class Operations:
             return True
         return False
 
-    def _previous(self, commit: str, project: str) -> ProjectRun | None:
-        """The project's results on its last base, which say what was met before `commit`."""
-        last = self.store.last_base(project)
-        found = load_base(self.settings.cache, last) if last and last != commit else None
-        return found.results.projects.get(project) if found else None
-
-    def _seed(self, commit: str, project: str) -> Path | None:
-        """The first run of the check that merged the project's code as it is on `commit`."""
-        for older in [commit, *self._earlier(commit, project)]:
-            path = seed_file(self.settings.cache, older, project)
-            if path.is_file():
-                return path if self.unaffected(older, commit, project) else None
-            if self._has(older, project):
-                return None
-        return None
-
     def prepare(self, commit: str, project: str | None = None, build: bool = True) -> BaseTree:
         """The built base of a staging commit with the project's results, or every sim
         project's. A base that fails a project's checks is not tried again for it. With `build`
@@ -151,13 +132,9 @@ class Operations:
                 raise HarnessError(ErrorCode.VALIDATOR_BASE_BROKEN, failed.read_text())
             if self.base_ready(commit, name):
                 continue
-            seed, fresh = self._seed(commit, name), True
+            fresh = True
             try:
-                prepare_project(
-                    self.settings.repo, commit, cache, self.settings.serve_ports, name,
-                    self.settings.jobs, self._previous(commit, name),
-                    load_seed(seed) if seed else None,
-                )  # fmt: skip
+                prepare_project(self.settings.repo, commit, cache, name, self.settings.jobs)
             except HarnessError as error:
                 if error.code == ErrorCode.VALIDATOR_BASE_BROKEN:
                     failed.parent.mkdir(parents=True, exist_ok=True)
@@ -198,8 +175,8 @@ class Operations:
         self.update_problem = ""
         log.info("Owner update: staging is now %s", commit[:9])
 
-    def freeze(self, number: int, project: str | None) -> list[gitrepo.MinerRef]:
-        return gitrepo.freeze(self.settings.repo, number, project)
+    def freeze(self, round_id: int, project: str | None) -> list[gitrepo.MinerRef]:
+        return gitrepo.freeze(self.settings.repo, round_id, project)
 
     def evaluate(self, submission: dict[str, Any]) -> Outcome:
         return self.evaluator.evaluate(submission)
@@ -207,11 +184,14 @@ class Operations:
     def recheck(self, submission: dict[str, Any], head: str) -> Outcome:
         return self.evaluator.evaluate(submission, onto=head, label="recheck")
 
-    def merge(self, number: int, project: str, ranked: list[dict[str, Any]]) -> int | None:
-        merger = Merger(self.settings.repo, self.settings.cache, self.recheck, self.unaffected)
-        return merger.merge(self.store, number, project, ranked)
+    def merge(self, round_id: int, project: str, ranked: list[dict[str, Any]]) -> int | None:
+        merger = Merger(
+            self.settings.repo, self.settings.cache, self.recheck, self.unaffected,
+            self.evaluator.winner,
+        )  # fmt: skip
+        return merger.merge(self.store, round_id, project, ranked)
 
-    def after_round(self, number: int, merged: bool) -> None:
+    def after_round(self, round_id: int, merged: bool) -> None:
         """Builds and publishes a new staging head. The round machine prepares the next base."""
         if merged:
             head = self.staging_head()
@@ -220,7 +200,7 @@ class Operations:
                 self.reconcile()
             except HarnessError as error:
                 log.warning("Staging %s did not build: %s", head[:9], error.message[-2000:])
-        for row in self.store.submissions(number):
+        for row in self.store.submissions(round_id):
             shutil.rmtree(self.settings.cache / "work" / str(row["id"]), ignore_errors=True)
             shutil.rmtree(self.settings.cache / "work" / f"{row['id']}-recheck", ignore_errors=True)
 

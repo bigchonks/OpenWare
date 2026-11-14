@@ -13,6 +13,8 @@ from suite_agent_miner.turns import ModelError, Provider, ToolResult, Turn
 
 MODEL_RETRIES = (5.0, 20.0)
 MIN_REQUEST_SECONDS = 30
+MAX_REQUEST_SECONDS = 900
+"""A model reply that takes longer has hung; the agent's own time can be unlimited."""
 TRUNCATED = (
     "Not run: your reply hit the output limit before this call was complete. Use smaller calls."
 )
@@ -51,7 +53,9 @@ class ApiAgent:
     def _send(self, results: list[ToolResult], text: str, deadline: float) -> Turn:
         for wait in (*MODEL_RETRIES, None):
             try:
-                timeout = max(MIN_REQUEST_SECONDS, deadline - self.clock())
+                timeout = min(
+                    MAX_REQUEST_SECONDS, max(MIN_REQUEST_SECONDS, deadline - self.clock())
+                )
                 return self.provider.send(results, text, timeout)
             except ModelError:
                 if wait is None or self.clock() + wait >= deadline:

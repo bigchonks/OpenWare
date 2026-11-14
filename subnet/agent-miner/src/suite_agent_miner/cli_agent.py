@@ -1,5 +1,6 @@
 """CLI mode: a configured agent command, run in the clone with the prompt file, stopped at the deadline."""
 
+import math
 import signal
 import subprocess
 import sys
@@ -82,8 +83,8 @@ class CliAgent:
         prompt_file.parent.mkdir(parents=True, exist_ok=True)
         prompt_file.write_bytes((f"{task}\n\n{fix}" if fix else task).encode("utf-8"))
         argv, use_stdin = command_line(self.command, prompt_file)
-        timeout = deadline - self.clock()
-        if timeout <= 1:
+        timeout = None if math.isinf(deadline) else deadline - self.clock()
+        if timeout is not None and timeout <= 1:
             return AgentRun("", "No time is left for the agent")
         try:
             program = resolve(argv)

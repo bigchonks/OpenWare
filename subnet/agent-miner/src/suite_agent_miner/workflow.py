@@ -1,19 +1,25 @@
-"""Each project has rounds of its own, on its own clock, and the miner works on each ticked project's
-round as it opens. One project's round: start from its base, prompt the agent, check, feed failures
-back, and push the best passing state to the miner's ref as soon as it exists, so a submission is
-in place before the round closes. If later work does not pass in time, the last push stands.
+"""Each project has rounds of its own, on its own clock. The miner starts work on each ticked
+project when its round opens, and the work goes on through the project's later rounds while their
+base stays the same: start from the base, prompt the agent, check, feed failures back, and push
+each passing state that adds value into whichever round is open, at once. A state that passes while
+no round is open, as while the last one is evaluated, goes out when the next one opens. When a
+round opens on a newer base, as after a merge, the work moves onto it at the next check and is
+checked there before anything more is pushed.
+
+`mine(once=True)` keeps the work within each project's next round instead: the agent stops a check
+and the push margin before it closes, and the last push stands.
 
 A project's work is a series of tasks. Features and bugs picked on the miner's page come first,
 one at a time and each with its own model, effort and limits; without picks, or after them if the
 project says so, the agent chooses the next open feature itself after each push.
 
 With `parallel` above 1, that many projects are worked on at once, each in its own copy of the
-clone with its own ports. Checks take turns, so the project in a higher slot stops its agent a
-check earlier, and its last check is done before the next project's.
+clone with its own ports. Checks take turns; within one round, the project in a higher slot stops
+its agent a check earlier, so its last check is done before the next project's.
 
 The miner's page can pause the miner or a project, skip a project's round, and end the running
 task: cancel throws its unpushed work away, wrap up checks it and pushes it if it adds value, and
-stop ends the project for its round."""
+stop ends the project's work until its next round."""
 
 import hashlib
 import json
@@ -22,7 +28,7 @@ import shutil
 import threading
 import time
 from collections.abc import Callable, Collection
-from concurrent.futures import Future, ThreadPoolExecutor
+from concurrent.futures import Future
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -45,9 +51,15 @@ from suite_agent_miner.prompt import (
 from suite_agent_miner.repo import (
     WORK_DIR,
     GitError,
+    clear_index,
     commit,
     discard,
+    fetch,
+    folder_tree,
     has_commit,
+    head,
+    holds_work_on,
+    move_work,
     push,
     start_round,
     undo_outside,
@@ -60,6 +72,7 @@ from suite_harness.local.run import stop_running
 from suite_harness.local.summary import summary
 from suite_harness.locking import AbandonedError
 from suite_shared.errors import HarnessError
+from suite_shared.projects import load_project
 
 MIN_AGENT_SECONDS = 60
 MIN_NEXT_SECONDS = 5 * 60
@@ -92,8 +105,7 @@ class AgentJob:
 
 
 class Checker(Protocol):
-    @property
-    def check_seconds(self) -> float: ...
+    def check_seconds(self, project: str) -> float: ...
     def sync(self, tree: Path, projects: tuple[str, ...]) -> None: ...
     def results(self, project: str, commit: str, ports: tuple[int, int]) -> BaseResults: ...
     def base_tree(self, commit: str, project: str, results: BaseResults) -> Path: ...
@@ -179,37 +191,74 @@ class TaskEnd:
 
 @dataclass(frozen=True, slots=True)
 class Pushed:
-    """The best submission this clone pushed in a round, so a restarted miner only improves on it."""
+    """The best submission this clone pushed on a project's base, so later work, a restarted
+    miner's included, only improves on it while the project's rounds keep that base."""
 
     commit: str
     value: float
 
     @staticmethod
-    def read(repo: Path, info: RoundInfo, project: str) -> "Pushed | None":
+    def read(repo: Path, base: str, project: str) -> "Pushed | None":
         try:
             data = json.loads((repo / PUSHED_FILE).read_text(encoding="utf-8"))
             entry = data["projects"][project]
-            if (entry["round"], entry["base"]) != (info.number, info.base):
+            if entry["base"] != base:
                 return None
             return Pushed(str(entry["commit"]), float(entry["value"]))
         except (OSError, ValueError, KeyError, TypeError):
             return None
 
-    def write(self, repo: Path, info: RoundInfo, project: str) -> None:
-        """Kept in the clone with each project's own round, so projects worked on at once take
-        turns."""
+    def write(self, repo: Path, base: str, project: str) -> None:
+        """Kept in the clone for each project, so projects worked on at once take turns."""
         path = repo / PUSHED_FILE
         with _PUSHED:
             try:
                 found = json.loads(path.read_text(encoding="utf-8")).get("projects", {})
             except (OSError, ValueError, AttributeError):
                 found = {}
-            kept = {p: e for p, e in found.items() if isinstance(e, dict) and "round" in e}
-            kept[project] = {
-                "round": info.number, "base": info.base, "commit": self.commit, "value": self.value,
-            }  # fmt: skip
+            kept = {p: e for p, e in found.items() if isinstance(e, dict) and "base" in e}
+            kept[project] = {"base": base, "commit": self.commit, "value": self.value}
             path.parent.mkdir(exist_ok=True)
             path.write_text(json.dumps({"projects": kept}), encoding="utf-8")
+
+
+def write_round_file(tree: "WorkTree", number: int, project: str, base: str) -> None:
+    """The round, project, base and ports the tree's work is on, for `agent-miner check` and for
+    the project's next run, which carries the work on from there."""
+    state = {"round": number, "project": project, "base": base, "ports": tree.ports}
+    (tree.path / WORK_DIR).mkdir(exist_ok=True)
+    (tree.path / ROUND_FILE).write_text(json.dumps(state), encoding="utf-8")
+
+
+def carry_onto(
+    repo: Path, branch: str | None, tool_dir: str, old: str, new: str, pushed: str | None
+) -> bool:
+    """Moves the work under `tool_dir` from base `old` onto `new`, fetched already. When `new` has
+    exactly the pushed commit's tool directory, as after that push merged, only the work since the
+    push moves. False when it conflicts; the work then stays in the stash."""
+    merged = (
+        pushed is not None
+        and has_commit(repo, pushed)
+        and folder_tree(repo, pushed, tool_dir) not in (None, folder_tree(repo, old, tool_dir))
+        and folder_tree(repo, pushed, tool_dir) == folder_tree(repo, new, tool_dir)
+    )
+    since = pushed if merged and pushed is not None else old
+    patch = working_tree_patch(repo, since, (tool_dir,))
+    return move_work(repo, new, branch, f"moving onto {new[:9]}", patch, tool_dir)
+
+
+def _background(work: Callable[..., Path], *args: Any) -> "Future[Path]":
+    """Runs `work` on its own thread, such as building a base while the agent starts."""
+    future: Future[Path] = Future()
+
+    def run() -> None:
+        try:
+            future.set_result(work(*args))
+        except BaseException as error:
+            future.set_exception(error)
+
+    threading.Thread(target=run, name="agent-miner base", daemon=True).start()
+    return future
 
 
 @dataclass
@@ -251,9 +300,19 @@ class Miner:
     """Each project's latest base, which pruning keeps."""
     _waiting: dict[str, str] = field(default_factory=dict, init=False, repr=False)
     """Why the server cannot open a project's next round yet, by project."""
+    _rounds: dict[str, RoundInfo] = field(default_factory=dict, init=False, repr=False)
+    """Each project's open round as last polled."""
+    _attempts: dict[str, "Attempt"] = field(default_factory=dict, init=False, repr=False)
+    """The work going on in each running project, which hears of the project's later rounds."""
+    carry: bool = field(default=True, init=False)
+    """Work goes on through a project's later rounds while their base stays the same; False in
+    `mine(once=True)`, which works within each project's next round only."""
     _said: str = field(default="", init=False, repr=False)
     _lock: threading.Lock = field(default_factory=threading.Lock, init=False, repr=False)
     _wake: threading.Event = field(default_factory=threading.Event, init=False, repr=False)
+    _polled: threading.Condition = field(
+        default_factory=threading.Condition, init=False, repr=False
+    )
 
     def __post_init__(self) -> None:
         self.control.on_change = self.wake
@@ -274,12 +333,26 @@ class Miner:
         return first + slot * apart, second + slot * apart
 
     def reserve(self, project: str) -> float:
-        """The time an agent leaves before the round closes: the push margin, its own last check,
-        and the last checks of running projects in lower slots, which come after its own."""
+        """The time an agent leaves before the round closes, when its work ends with the round:
+        the push margin, its own check, and the checks of running projects in lower slots, which
+        come after its own."""
         with self._lock:
             slot = self._slots.get(project, 0)
-            later = sum(1 for s in self._slots.values() if s < slot)
-        return self.push_margin + self.checker.check_seconds * (1 + later)
+            lower = [p for p, s in self._slots.items() if s < slot]
+        checks = [self.checker.check_seconds(p) for p in (project, *lower)]
+        return self.push_margin + sum(checks)
+
+    def open_round(self, project: str) -> RoundInfo | None:
+        """The project's round that is open now, as last polled."""
+        with self._lock:
+            info = self._rounds.get(project)
+        return info if info is not None and info.deadline > self.clock() else None
+
+    def wait_for_round(self, project: str, seconds: float) -> RoundInfo | None:
+        """The project's open round after the next poll, or after `seconds`."""
+        with self._polled:
+            self._polled.wait(timeout=seconds)
+        return self.open_round(project)
 
     def project_settings(self, project: str) -> ProjectSettings:
         return self.settings.get(project, ProjectSettings())
@@ -314,6 +387,7 @@ class Miner:
         running: dict[str, Future[Outcome]] = {}
         rounds: dict[str, RoundInfo] = {}
         polled = -math.inf
+        self.carry = not once
         try:
             while True:
                 self._wake.clear()
@@ -321,6 +395,10 @@ class Miner:
                     self._done(outcomes, running.pop(ended).result())
                 if self.clock() - polled >= self.poll_seconds:
                     rounds, polled = self._poll(fetch, rounds), self.clock()
+                    with self._lock:
+                        self._rounds = dict(rounds)
+                    with self._polled:
+                        self._polled.notify_all()
                 self._fill_slots(rounds, running, outcomes)
                 if once and not running and all(p in self._ended for p in self._selected()):
                     return outcomes
@@ -368,7 +446,10 @@ class Miner:
         self.activity.finished(outcome.project, outcome.note, stage)
         outcomes.append(outcome)
         with self._lock:
-            self._ended[outcome.project] = self._started.pop(outcome.project, 0)
+            started = self._started.pop(outcome.project, 0)
+            latest = self._rounds.get(outcome.project) if self.carry else None
+            # Work that went on into later rounds ended in the latest; it starts again in the next.
+            self._ended[outcome.project] = max(started, latest.number if latest else 0)
         self.control.round_over(outcome.project)
         if self.on_outcome is not None:
             self.on_outcome(outcome)
@@ -380,10 +461,15 @@ class Miner:
         outcomes: list[Outcome],
     ) -> None:
         """Starts each ticked project whose round is open and not yet worked on, while slots are
-        free and nothing holds it back. A project held back until its round closes ends there."""
+        free and nothing holds it back, and tells running work of its project's later rounds. When
+        work ends with its round, a project held back until the round closes ends there."""
         for project in self._selected():
             info = rounds.get(project)
-            if project in running or info is None or self._ended.get(project) == info.number:
+            if project in running:
+                if info is not None and self.carry:
+                    self._later_round(project, info)
+                continue
+            if info is None or self._ended.get(project) == info.number:
                 continue
             self.activity.round_opened(project, info.number, info.closes_at, info.base)
             left = info.deadline - self.clock()
@@ -395,7 +481,8 @@ class Miner:
                     outcomes, Outcome(project, None, 0.0, "Skipped for this round"), "Skipped"
                 )
             elif paused or len(running) >= self.parallel:
-                if left < self.push_margin + self.checker.check_seconds + MIN_AGENT_SECONDS:
+                needed = self.push_margin + self.checker.check_seconds(project) + MIN_AGENT_SECONDS
+                if not self.carry and left < needed:
                     note = (
                         "Paused until the round closed" if paused else "The round closes too soon"
                     )
@@ -409,12 +496,19 @@ class Miner:
                 with self._lock:
                     taken = set(self._slots.values())
                     self._slots[project] = min(set(range(len(taken) + 1)) - taken)
-                if left < self.reserve(project) + MIN_AGENT_SECONDS:
+                if not self.carry and left < self.reserve(project) + MIN_AGENT_SECONDS:
                     with self._lock:
                         del self._slots[project]
                     self._done(outcomes, Outcome(project, None, 0.0, "The round closes too soon"))
                     continue
                 running[project] = self._start(info, project)
+
+    def _later_round(self, project: str, info: RoundInfo) -> None:
+        self.activity.round_seen(project, info.number, info.closes_at, info.base)
+        with self._lock:
+            attempt = self._attempts.get(project)
+        if attempt is not None:
+            attempt.round_seen(info)
 
     def _start(self, info: RoundInfo, project: str) -> "Future[Outcome]":
         future: Future[Outcome] = Future()
@@ -459,28 +553,74 @@ class Miner:
         folder = self.records / project
         if not folder.is_dir():
             return
+        # Oldest first by time, as round numbers started again from 1 when each project got its own.
         others = sorted(
             (p for p in folder.iterdir() if p.name.isdigit() and p.name != str(number)),
-            key=lambda p: int(p.name),
+            key=lambda p: p.stat().st_mtime,
         )
         for old in others[: max(0, len(others) - KEEP_ROUNDS + 1)]:
             shutil.rmtree(old, ignore_errors=True)
 
     def _project(self, info: RoundInfo, project: str) -> Outcome:
         self._keep_records(project, info.number)
-        label = f"round {info.number}"
-        pushed = Pushed.read(self.repo, info, project)
+        pushed = Pushed.read(self.repo, info.base, project)
         start = pushed.commit if pushed and has_commit(self.repo, pushed.commit) else None
         tree, branch = self._tree(project)
-        if start_round(tree.path, info.base, branch, label, start):
+        if self.carry and self._resume(tree, branch, info, project):
+            pass
+        elif start_round(tree.path, info.base, branch, f"round {info.number}", start):
             self.say(f"{project}: Earlier uncommitted changes were stashed; see git stash list")
         if pushed:
             self.say(
-                f"{project}: Continuing from the value {pushed.value:.2f} pushed earlier this round"
+                f"{project}: Continuing from the value {pushed.value:.2f} pushed earlier on this base"
             )
-        state = {"round": info.number, "project": project, "base": info.base, "ports": tree.ports}
-        (tree.path / WORK_DIR).mkdir(exist_ok=True)
-        (tree.path / ROUND_FILE).write_text(json.dumps(state), encoding="utf-8")
+        prepared, base = self.prepare(tree, project, info)
+        attempt = Attempt(self, info, prepared, base, tree, pushed, branch)
+        with self._lock:
+            self._attempts[project] = attempt
+        try:
+            return attempt.run()
+        finally:
+            with self._lock:
+                self._attempts.pop(project, None)
+
+    def _resume(self, tree: WorkTree, branch: str | None, info: RoundInfo, project: str) -> bool:
+        """Takes up the work the project's last run left in the tree: as it is when the round has
+        its base, otherwise moved onto the round's base. False when the tree has none, so the round
+        starts afresh."""
+        try:
+            state = json.loads((tree.path / ROUND_FILE).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return False
+        earlier = state.get("base") if isinstance(state, dict) else None
+        if state.get("project") != project or not isinstance(earlier, str):
+            return False
+        if not has_commit(tree.path, earlier):
+            return False
+        pushed = Pushed.read(self.repo, earlier, project)
+        last = pushed.commit if pushed else None
+        tool_dir = load_project(tree.path, project).tool_dir
+        if not holds_work_on(tree.path, earlier, tool_dir, branch, last):
+            # Something else moved the tree, such as the container checking out staging.
+            return False
+        fetch(tree.path)
+        if earlier == info.base:
+            return True
+        if carry_onto(tree.path, branch, tool_dir, earlier, info.base, last):
+            self.say(f"{project}: The work left from base {earlier[:9]} moved onto {info.base[:9]}")
+        else:
+            self.say(
+                f"{project}: The work left from base {earlier[:9]} does not apply on "
+                f"{info.base[:9]}; it is kept in git stash, and the work starts afresh"
+            )
+        return True
+
+    def prepare(
+        self, tree: WorkTree, project: str, info: RoundInfo
+    ) -> tuple[Prepared, "Future[Path]"]:
+        """The round's base for the work in `tree`: its results, and its built tree, which builds
+        while the agent starts."""
+        write_round_file(tree, info.number, project, info.base)
         self.step(f"Round {info.number}: preparing base {info.base[:9]}", project)
         with self._lock:
             self._bases[project] = info.base
@@ -489,18 +629,18 @@ class Miner:
         self.checker.sync(tree.path, (project,))
         results = self.checker.results(project, info.base, tree.ports)
         prepared = prepared_at(tree.path, project, results)
-        with ThreadPoolExecutor(max_workers=1) as pool:
-            base = pool.submit(self.checker.base_tree, info.base, project, results)
-            return Attempt(self, info, prepared, base, tree, pushed).run()
+        return prepared, _background(self.checker.base_tree, info.base, project, results)
 
 
 STOPPED = "Stopped from the miner's page"
 
 
 class Attempt:
-    """One project in one round: its tasks one after another, until they run out, time runs out
-    or the page stops the project. Each task gets the agent, the check, and up to its number of
-    fix runs with the check's findings; a passing check that adds value is pushed at once."""
+    """One project's work from the round it starts in: its tasks one after another, until they run
+    out, time runs out or the page stops the project. Each task gets the agent, the check, and up to
+    its number of fix runs with the check's findings; a passing check that adds value is pushed at
+    once. `info` is the latest round of the project the work is in, and `prepared.commit` the base
+    it is on."""
 
     def __init__(
         self,
@@ -510,9 +650,10 @@ class Attempt:
         base: "Future[Path]",
         tree: WorkTree,
         pushed: Pushed | None = None,
+        branch: str | None = None,
     ) -> None:
         self.m, self.info, self.prepared, self.base = miner, info, prepared, base
-        self.tree, self.repo = tree, tree.path
+        self.tree, self.repo, self.branch = tree, tree.path, branch
         self.project = prepared.project.id
         self.tool_dir = prepared.project.tool_dir
         self.ref = f"refs/heads/miners/{miner.name}/{self.project}"
@@ -530,6 +671,14 @@ class Attempt:
         self.choosing_over = False
         self.number = 0
         self.prompts = 0
+        self.session = info.number
+        """The round the work started in, which its task records are kept under."""
+        self.held: tuple[str, CheckReport] | None = None
+        """A passing commit not pushed yet, as no round of the project was open when it passed; it
+        goes out as soon as one opens on its base."""
+        self._refused = 0
+        """The round a push of the held commit failed in; it is tried again in the next."""
+        self._pushing = threading.Lock()
 
     def say(self, text: str) -> None:
         self.m.say(f"{self.project}: {text}")
@@ -538,34 +687,119 @@ class Attempt:
         return self.m.project_settings(self.project)
 
     def remaining(self) -> float:
-        return self.info.deadline - self.m.clock()
+        """Time until the round closes when the work ends with it; unlimited when it carries on."""
+        return math.inf if self.m.carry else self.info.deadline - self.m.clock()
 
     def budget_end(self) -> float:
         limit = self.settings().time_limit_minutes or self.m.time_budget
         return self.started + limit * 60 if limit else math.inf
 
     def agent_deadline(self) -> float:
+        """The time limits only, when the work carries on into later rounds; otherwise a check and
+        the push margin before the round closes as well."""
+        if self.m.carry:
+            return self.budget_end()
         return min(self.info.deadline - self.m.reserve(self.project), self.budget_end())
 
-    def _push(self, report: CheckReport, key: str) -> None:
+    def _submit(self, report: CheckReport, key: str) -> bool:
+        """Commits the checked state at once, so the agent's later edits are not part of it, and
+        pushes it into the project's open round; with none open, it is held for the next. False
+        when the open round's base is newer than the check's, so the work moves and is checked
+        again."""
+        info = self.m.open_round(self.project) if self.m.carry else self.info
+        if info is not None and info.base != self.prepared.commit:
+            return False
         message = f"Round {self.info.number}: {self.project}, value {report.value:.2f}"
         try:
             made = commit(self.repo, self.tool_dir, message, self.m.name)
-            push(self.repo, self.ref)
+            sha = made or head(self.repo)
         except GitError as error:
+            self.say(f"Commit failed: {error}")
+            return True
+        with self._pushing:
+            self.best, self.pushed_key, self.pushed_report = report.value, key, report
+            self.held = (sha, report)
+            if info is None:
+                self.say(
+                    f"Check passed with value {report.value:.2f}; it is pushed when the next round "
+                    f"of {self.project} opens"
+                )
+            else:
+                self._send(info)
+        return True
+
+    def _send(self, info: RoundInfo) -> None:
+        """Pushes the held commit into `info`'s round. Called with _pushing held."""
+        assert self.held is not None
+        sha, report = self.held
+        try:
+            push(self.repo, self.ref, sha)
+        except GitError as error:
+            self._refused = info.number
             self.say(f"Push failed: {error}")
             return
-        self.best, self.pushed, self.pushed_key = report.value, made or self.pushed, key
-        self.pushed_report = report
-        if self.pushed:
-            Pushed(self.pushed, self.best).write(self.m.repo, self.info, self.project)
-            score = report.data.get("score") or {}
-            done = tuple(i["id"] for i in [*score.get("features", []), *score.get("bugs", [])])
-            self.m.activity.pushed(self.project, self.pushed, self.best, done)
-        self.say(f"Pushed value {report.value:.2f} to {self.ref}")
+        self.held, self.pushed, self.info = None, sha, info
+        Pushed(sha, report.value).write(self.m.repo, self.prepared.commit, self.project)
+        score = report.data.get("score") or {}
+        done = tuple(i["id"] for i in [*score.get("features", []), *score.get("bugs", [])])
+        if self.m.carry:
+            self.m.activity.round_seen(self.project, info.number, info.closes_at, info.base)
+        self.m.activity.pushed(self.project, sha, report.value, done)
+        self.say(f"Pushed value {report.value:.2f} to {self.ref} in round {info.number}")
+
+    def round_seen(self, info: RoundInfo) -> None:
+        """A round of the project, as the miner polls it, while the work goes on. A held commit
+        goes out as soon as a round opens on its base; on a newer base, the work moves first."""
+        with self._pushing:
+            if info.base != self.prepared.commit:
+                return
+            self.info = info
+            due = self.held is not None and self._refused != info.number
+            if due and info.deadline > self.m.clock():
+                self._send(info)
+
+    def follow_base(self) -> None:
+        """Moves the work onto the base of the project's open round when that is newer, as after a
+        merge, and prepares it there; nothing on the old base counts on the new one, so the next
+        check decides what is pushed."""
+        info = self.m.open_round(self.project) if self.m.carry else None
+        if info is None or info.base == self.prepared.commit:
+            return
+        old = self.prepared.commit
+        self.m.step(f"Round {info.number}: moving the work onto base {info.base[:9]}", self.project)
+        fetch(self.repo)
+        if carry_onto(self.repo, self.branch, self.tool_dir, old, info.base, self.pushed):
+            self.say(f"Moved the work from base {old[:9]} onto {info.base[:9]}")
+        else:
+            self.say(
+                f"The work on base {old[:9]} does not apply on {info.base[:9]}; it is kept in git "
+                "stash, and the work starts afresh"
+            )
+        prepared, base = self.m.prepare(self.tree, self.project, info)
+        with self._pushing:
+            self.info, self.prepared, self.base = info, prepared, base
+            self.best, self.pushed, self.pushed_key, self.pushed_report = 0.0, None, None, None
+            self.held, self.last = None, None
+        self.m.activity.round_seen(self.project, info.number, info.closes_at, info.base)
+
+    def _settle(self) -> None:
+        """When the work ends with a passing commit still held, waits for the project's next round
+        and gets it in: pushed when the round has its base, checked again on a newer one."""
+        while self.held is not None and self.m.control.pending(self.project) != "stop":
+            self.m.step(
+                f"Passed with value {self.best:.2f}; waiting for the next round to push it",
+                self.project,
+            )
+            info = self.m.wait_for_round(self.project, self.m.poll_seconds)
+            if info is None:
+                continue
+            if info.base == self.prepared.commit:
+                self.round_seen(info)
+            else:
+                self.check()
 
     def patch(self) -> tuple[str, str]:
-        patch = working_tree_patch(self.repo, self.info.base)
+        patch = working_tree_patch(self.repo, self.prepared.commit)
         return patch, hashlib.sha256(patch.encode()).hexdigest()
 
     def resumed(self) -> CheckReport | None:
@@ -585,16 +819,38 @@ class Attempt:
     def _waiting(self) -> None:
         self.m.step("Waiting for another project's check to finish", self.project)
 
-    def check(self) -> CheckReport | None:
+    def check(self, follow: bool = True) -> CheckReport | None:
         """Checks the working tree exactly as it would be submitted, and pushes it if it is the
         best passing state so far and the task was not cancelled. None when nothing under the tool
-        directory changed. Raises AbandonedError when a cancel comes while it waits for its turn."""
+        directory changed. Raises AbandonedError when a cancel comes while it waits for its turn.
+
+        With `follow`, the work first moves onto a newer base of the project's open round, and is
+        checked again there when the base moves during the check. The agent's own check runs
+        without it, as the agent is working in the tree."""
+        while True:
+            if follow:
+                self.follow_base()
+            checked = self._check_tree()
+            if checked is None:
+                return None
+            report, key = checked
+            if report.status != "passed" or report.value <= self.best:
+                return report
+            if self._cancelling():
+                self.say("Not pushed, as the task was cancelled")
+                return report
+            if self._submit(report, key) or not follow:
+                return report
+
+    def _check_tree(self) -> tuple[CheckReport, str] | None:
+        """The check of the working tree and the key of its patch; None when nothing changed."""
+        clear_index(self.repo)
         self.undone += [p for p in undo_outside(self.repo, self.tool_dir) if p not in self.undone]
         patch, key = self.patch()
         if not patch.strip():
             return None
         if self.last is not None and self.last[0] == key:
-            return self.last[1]
+            return self.last[1], key
         report = self.m.checker.cached(self.prepared, patch)
         if report is not None:
             self.say("Using the agent's own check of this exact change")
@@ -609,19 +865,14 @@ class Attempt:
         self.m.activity.checked(self.project, report.status, report.value, report.code)
         self.say(f"Check {report.status}: value {report.value:.2f} {report.code or ''}".rstrip())
         self._record("report.json", json.dumps(report.data, indent=1))
-        if report.status == "passed" and report.value > self.best:
-            if self._cancelling():
-                self.say("Not pushed, as the task was cancelled")
-            else:
-                self._push(report, key)
-        return report
+        return report, key
 
     def run_checks(self) -> str:
         """The API agent's run_checks tool."""
-        if self.remaining() < self.m.checker.check_seconds + CHECK_SLACK_SECONDS:
+        if self.remaining() < self.m.checker.check_seconds(self.project) + CHECK_SLACK_SECONDS:
             return "Not enough time is left for a full check; finish now."
         try:
-            report = self.check()
+            report = self.check(follow=False)
         except (HarnessError, GitError) as error:
             return f"The check could not run: {error}"
         except AbandonedError:
@@ -634,7 +885,7 @@ class Attempt:
         return summary(report.data, short=True) + undone
 
     def met(self, report: CheckReport | None) -> frozenset[str]:
-        """Ids whose acceptance test passes on the base, or with the checked change if given."""
+        """Ids whose validation test passes on the base, or with the checked change if given."""
         met = acceptance_ids(self.prepared.acceptance)
         if report is None:
             return met
@@ -666,19 +917,24 @@ class Attempt:
         return next((b.summary for b in self.prepared.spec.bugs if b.id == task), task)
 
     def facts(self, report: CheckReport | None = None) -> PromptFacts:
-        p = self.prepared
+        p, deadline = self.prepared, self.agent_deadline()
         return PromptFacts(
             project=p.project.id, tool_dir=self.tool_dir, spec=p.spec,
-            met=self.met(report), acceptance_dir=p.acceptance_dir,
-            round=self.info.number, base_commit=self.info.base,
-            deadline=self.info.at(self.agent_deadline()), check=self.m.check_hint,
+            met=self.met(report), validation=p.validation, test_files=p.test_files,
+            round=self.info.number, base_commit=self.prepared.commit,
+            deadline=None if math.isinf(deadline) else self.info.at(deadline),
+            check=self.m.check_hint,
             scoring=p.scoring, devsim=p.devsim, files=self.m.files_hint,
-            check_minutes=math.ceil(self.m.checker.check_seconds / 60),
-            native=p.project.native,
+            check_minutes=math.ceil(self.m.checker.check_seconds(self.project) / 60),
+            native=p.project.native, closes_at=self.info.closes_at if self.m.carry else None,
         )  # fmt: skip
 
-    def minutes_left(self) -> int:
-        return max(0, int((self.agent_deadline() - self.m.clock()) // 60))
+    def minutes_left(self) -> int | None:
+        """The agent's minutes left; None when its time is not limited."""
+        deadline = self.agent_deadline()
+        if math.isinf(deadline):
+            return None
+        return max(0, int((deadline - self.m.clock()) // 60))
 
     def next_task(self) -> Task | None:
         """The first picked task not yet tried or complete; then, unless the project stops after
@@ -709,6 +965,7 @@ class Attempt:
                     note = "The round closed while the project was paused"
                 break
             self.m.control.take(self.project)
+            self.follow_base()
             task = self.next_task()
             if task is None:
                 # After the agent's own choice failed, its note says why the project ended.
@@ -726,6 +983,8 @@ class Attempt:
             note = end.note
             if end.stop:
                 break
+        if self.m.carry and note != STOPPED:
+            self._settle()
         if self.pushed and note != "The check passed":
             note += "; the last push stands"
         return Outcome(self.project, self.pushed, self.best, note)
@@ -796,9 +1055,9 @@ class Attempt:
         """Runs the agent, unless the page already asked the task to end, and returns what the
         page asked for, if anything."""
         if self.m.control.pending(self.project) is None:
-            at = self.info.at(deadline)
+            until = "" if math.isinf(deadline) else f" until {self.info.at(deadline):%H:%M:%S} UTC"
             label = task.id or "Agent's choice"
-            self.m.step(f"{label}: agent working until {at:%H:%M:%S} UTC", self.project)
+            self.m.step(f"{label}: agent working{until}", self.project)
             self._record_prompt(prompt, follow_up)
             self.say(f"Agent: {agent.work(prompt, follow_up, deadline).note}")
         return self.m.control.take(self.project)
@@ -850,7 +1109,7 @@ class Attempt:
             request = self._run_agent(task, agent, prompt, follow_up, deadline)
             if (end := self._ended_by_page(request)) is not None:
                 return end
-            if self.remaining() < self.m.checker.check_seconds + CHECK_SLACK_SECONDS:
+            if self.remaining() < self.m.checker.check_seconds(self.project) + CHECK_SLACK_SECONDS:
                 return TaskEnd("Out of time", "No time is left for a check", stop=True)
             report, pushed_now, late = self._check_task()
             wrap_up = "wrapup" in (request, late)
@@ -866,7 +1125,7 @@ class Attempt:
     def _folder(self) -> Path | None:
         if self.m.records is None:
             return None
-        folder = self.m.records / self.project / str(self.info.number) / str(self.number)
+        folder = self.m.records / self.project / str(self.session) / str(self.number)
         folder.mkdir(parents=True, exist_ok=True)
         return folder
 

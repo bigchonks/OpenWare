@@ -10,6 +10,9 @@ roles:
   html: { path: "tools/*/index.html" }
   vite-config: { path: "tools/*/vite.config.ts" }
   entry: { path: "tools/*/src/main.tsx", max_lines: 60 }
+  # The headless session the validation tests drive (docs/validation.md). It runs in Node, so it
+  # imports no interface code.
+  headless: { path: "tools/*/src/headless.ts", max_lines: 200 }
   entry-style: { path: "tools/*/src/main.css", max_lines: 200 }
   unit-test: { path: "tools/*/src/**/*.test.{ts,tsx}", requires_sibling: true }
   # The tool's frame: the layout, toolbars and menus that place what the features provide.
@@ -44,6 +47,9 @@ roles:
   native-lockfile: { path: "tools/*/Cargo.lock", kind: native }
   native-cargo-config: { path: "tools/*/.cargo/config.toml", kind: native }
   native-entry: { path: "tools/*/src/main.rs", kind: native, max_lines: 60 }
+  # The library the app and the headless binary share, and the headless binary the validation tests drive.
+  native-lib: { path: "tools/*/src/lib.rs", kind: native, max_lines: 60 }
+  native-headless: { path: "tools/*/src/bin/headless.rs", kind: native, max_lines: 200 }
   native-app: { path: "tools/*/src/app/*.rs", kind: native, max_lines: 250 }
   native-model: { path: "tools/*/src/model/*.rs", kind: native, max_lines: 200 }
   native-features: { path: "tools/*/src/features/mod.rs", kind: native, max_lines: 60 }
@@ -51,10 +57,11 @@ roles:
   native-shared: { path: "tools/*/src/shared/*.rs", kind: native, max_lines: 200 }
 
 imports:
-  entry: [app, feature-api, model, entry-style, "@suite/tool-sdk", solid-js]
+  entry: [app, feature-api, model, entry-style, headless, "@suite/tool-sdk", solid-js]
   app:
-    [app, app-style, feature-api, model, shared-component, tool-shared, "@suite/tool-sdk", solid-js,
-     allowed_packages]
+    [app, app-style, feature-api, model, shared-component, tool-shared, headless, "@suite/tool-sdk",
+     solid-js, allowed_packages]
+  headless: [state, logic, model, tool-shared, "@suite/tool-sdk", solid-js, allowed_packages]
   feature-api: [component, logic, state]
   component:
     [component, component-style, logic, state, model, shared-component, tool-shared, "@suite/tool-sdk",
@@ -67,7 +74,7 @@ imports:
     [shared-component, shared-component-style, model, tool-shared, "@suite/tool-sdk", solid-js,
      allowed_packages]
   unit-test:
-    [app, component, logic, state, model, shared-component, tool-shared, "@suite/tool-sdk",
+    [app, component, logic, state, model, shared-component, tool-shared, headless, "@suite/tool-sdk",
      "@suite/tool-sdk/testing", solid-js, "@solidjs/testing-library", vitest, allowed_packages]
   e2e-test: ["@playwright/test", "@suite/e2e"]
   bench-flow: ["@playwright/test", "@suite/e2e"]

@@ -16,6 +16,7 @@ projects:
        ui.theme, ui.toast, ui.dialog, telemetry.event]
     allowed_packages: [wasm-media-encoders, fflate, lucide-solid]
     bundle_budget_kb: 1000      # the MP3 and Vorbis encoders are WebAssembly loaded on first export
+    validation: [tests/validation/audio, tests/validation/audio-editor]  # audio is shared with the native editor
 
   - id: audio-editor-native
     kind: native
@@ -26,6 +27,7 @@ projects:
       [eframe, cpal, rfd, hound, claxon, lewton, minimp3, ogg, opus, flacenc, mp3lame-encoder, vorbis_rs,
        rubato, realfft, midly, livi]
     bundle_budget_kb: 30000     # the stripped release binary, with egui and the codecs
+    validation: [tests/validation/audio, tests/validation/audio-editor-native]
 
   # Template used by the scaffolding commands and platform tests. Not a product, earns no emission.
   - id: example

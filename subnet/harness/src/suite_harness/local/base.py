@@ -8,22 +8,6 @@ from typing import Any
 
 from suite_harness.gates.playwright_report import TestKey
 from suite_harness.gates.record import GateLog
-from suite_harness.local.browser import (
-    ACCEPTANCE_ROOTS,
-    CHROMIUM,
-    FIRST_RUN,
-    OTHER_BROWSERS,
-    NativeRun,
-    Rerun,
-    SuiteResult,
-    confirm_failures,
-    first_browsers,
-    is_acceptance,
-    merged,
-    native_run,
-    run_suite,
-    suite_files,
-)
 from suite_harness.local.commands import (
     METRICS,
     build_command,
@@ -34,6 +18,7 @@ from suite_harness.local.commands import (
     step_paths,
 )
 from suite_harness.local.run import command_env, run_command, run_static
+from suite_harness.local.validation import CODE, run_validation, validation_files
 from suite_harness.locking import exclusive
 from suite_harness.workspace import clone
 from suite_shared.errors import ErrorCode, HarnessError
@@ -43,33 +28,21 @@ from suite_shared.scoring import load_scoring
 INSTALL_SECONDS = 1800
 BUILD_SECONDS = 3600
 UNREAD_BY_CHECKS = ("subnet/", "docs/")
-"""Python and documents that no check or browser run reads: the validator's own code runs them."""
+"""Python and documents that no check reads: the validator's own code runs them."""
+RESULTS = "code"
+"""What a base's results come from. Results from before validation ran code tests are ignored."""
 
 
 def acceptance_outcomes(tests: dict[TestKey, str], project: str) -> dict[str, str]:
-    """passed or failed per acceptance test title. A title passes only if it passed in every browser."""
-    found: dict[str, str] = {}
-    for (file, title, _), outcome in tests.items():
-        if is_acceptance(file, project):
-            passed = outcome == "passed" and found.get(title, "passed") == "passed"
-            found[title] = "passed" if passed else "failed"
-    return found
-
-
-def chromium_passed(tests: dict[TestKey, str], project: str) -> set[TestKey]:
-    """Acceptance tests that pass in Chromium, the ones a base also runs in Firefox and WebKit, or
-    for a native tool in its one native run."""
-    return {
-        key
-        for key, outcome in tests.items()
-        if is_acceptance(key[0], project) and key[2] in FIRST_RUN and outcome == "passed"
-    }
+    """passed or failed per validation test title, which is a criterion or bug id of `project`."""
+    del project  # a run holds only its own project's validation tests
+    return {title: outcome for (_, title, kind), outcome in tests.items() if kind == CODE}
 
 
 def tests_to_rows(tests: dict[TestKey, str]) -> list[dict[str, str]]:
     return [
-        {"file": file, "title": title, "project": browser, "outcome": outcome}
-        for (file, title, browser), outcome in sorted(tests.items())
+        {"file": file, "title": title, "project": kind, "outcome": outcome}
+        for (file, title, kind), outcome in sorted(tests.items())
     ]
 
 
@@ -79,7 +52,8 @@ def tests_from_rows(rows: list[dict[str, str]]) -> dict[TestKey, str]:
 
 @dataclass(frozen=True, slots=True)
 class ProjectRun:
-    """One project's browser suite on a base: outcomes per test and recorded axe violations."""
+    """One project's validation tests on a base: the outcome per test. `axe` is kept empty: the
+    accessibility spec runs only in the winner check."""
 
     tests: dict[TestKey, str]
     axe: list[dict[str, Any]]
@@ -96,7 +70,7 @@ class BaseResults:
 
     def to_dict(self) -> dict[str, Any]:
         return {
-            "schema_version": 1,
+            "schema_version": 2,
             "commit": self.commit,
             "metrics": self.metrics,
             "projects": {
@@ -131,18 +105,25 @@ class BaseTree:
 
 
 def owned_paths(project: Project) -> tuple[str, ...]:
-    """The files that belong to one project: its tool, its acceptance tests and its spec."""
+    """The files that belong to one project: its tool, its validation tests and its spec."""
     return (
         f"{project.tool_dir}/",
-        *(f"{root}/{project.id}/" for root in ACCEPTANCE_ROOTS),
+        *(f"{folder}/" for folder in project.validation),
         f"product/spec/{project.id}.yaml",
     )
 
 
 def affected(known: Mapping[str, Project], project: str, paths: Iterable[str]) -> bool:
-    """Whether changing `paths` can change `project`'s base results. Only another project's own
-    files, and files no check reads, leave them as they were."""
-    others = tuple(path for name, p in known.items() if name != project for path in owned_paths(p))
+    """Whether changing `paths` can change `project`'s base results. Only files that belong to
+    other projects alone, and files no check reads, leave them as they were."""
+    own = owned_paths(known[project]) if project in known else ()
+    others = tuple(
+        path
+        for name, p in known.items()
+        if name != project
+        for path in owned_paths(p)
+        if path not in own
+    )
     return any(not path.startswith((*others, *UNREAD_BY_CHECKS)) for path in paths)
 
 
@@ -165,7 +146,8 @@ def save_project(
     _write_json(
         _project_file(cache, commit, project),
         {
-            "schema_version": 1,
+            "schema_version": 2,
+            "results": RESULTS,
             "commit": commit,
             "project": project,
             "tool": tool,
@@ -197,36 +179,6 @@ def reuse_project(cache: Path, project: str, tool: str, source: str, commit: str
         return False
     save_project(cache, commit, project, tool, run, found.results.metrics)
     return True
-
-
-def seed_file(cache: Path, commit: str, project: str) -> Path:
-    """Where the first run of the check that merged `commit` is kept for its base."""
-    return cache / "bases" / commit / "seeds" / f"{project}.json"
-
-
-def save_seed(path: Path, suite: SuiteResult) -> None:
-    """A check's first run, in Chromium or the native project, which the base of the commit that
-    merges it takes instead of running the same tests on the same code again."""
-    if not suite.ran or suite.timed_out:
-        return
-    first = {key: outcome for key, outcome in suite.outcomes.items() if key[2] in FIRST_RUN}
-    _write_json(
-        path,
-        {
-            "schema_version": 1,
-            "tests": tests_to_rows(first),
-            "axe": suite.axe,
-            "files": suite.files,
-        },
-    )
-
-
-def load_seed(path: Path) -> SuiteResult | None:
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-        return SuiteResult(tests_from_rows(data["tests"]), data["axe"], {}, files=data["files"])
-    except (OSError, ValueError, KeyError, TypeError):
-        return None
 
 
 def _run_or_fail(argv: tuple[str, ...], repo: Path, timeout: int, log: Path, commit: str) -> None:
@@ -292,7 +244,7 @@ def check_static(
         steps = [
             step
             for step in local_steps(tool, [], False, step_paths(work), native=known[name].native)
-            if step.name not in ("build", "metrics")
+            if step.name not in ("build", "headless", "metrics")
         ]
         try:
             run_static(steps, repo, command_env(), timeouts, work / "logs", GateLog(), jobs)
@@ -304,137 +256,28 @@ def check_static(
             ) from error
 
 
-@dataclass(frozen=True, slots=True)
-class _Suite:
-    repo: Path
-    project: str
-    files: list[str]
-    ports: tuple[int, int]
-    out: Path
-    tool: str
-    timeout: int
-    workers: int
-    commit: str
-    native: NativeRun | None = None
-
-    def run(
-        self,
-        folder: str,
-        files: list[str],
-        browsers: tuple[str, ...] = CHROMIUM,
-        titles: set[str] | None = None,
-    ) -> SuiteResult:
-        if not files or (titles is not None and not titles):
-            return SuiteResult({}, [], {}, ran=False)
-        result = run_suite(
-            self.repo, self.repo, files, self.ports, self.out / folder, tool=self.tool,
-            timeout=self.timeout, browsers=browsers, workers=self.workers, titles=titles,
-            native=self.native,
-        )  # fmt: skip
-        if not result.ran:
-            raise HarnessError(
-                ErrorCode.VALIDATOR_BASE_BROKEN,
-                f"The browser suite did not run on {self.commit[:9]}:\n{result.log}",
-            )
-        return result
-
-    def confirm(self, folder: str, result: SuiteResult, keys: set[TestKey]) -> SuiteResult:
-        again = Rerun(
-            self.repo, self.repo, self.ports, self.out / folder, self.tool, self.timeout,
-            self.workers, self.native,
-        )  # fmt: skip
-        return confirm_failures(result, keys, again)
-
-
-def _project_run(
-    suite: _Suite, previous: ProjectRun | None, seed: SuiteResult | None = None
-) -> ProjectRun:
-    """Chromium runs every file. Firefox and WebKit run the tool's tests, the accessibility spec and
-    the acceptance tests that pass in Chromium, so a criterion broken in one browser stays open.
-    `seed`, the Chromium run of the check that merged this code, takes the first run's place.
-
-    A failure is confirmed by a second run when the test is expected to pass: a tool test, the
-    accessibility spec, a test met on the previous base, or any test in Firefox and WebKit.
-    """
-    project = suite.project
-    if seed is not None and sorted(seed.files) != sorted(suite.files):
-        seed = None
-    if suite.native is not None:
-        return _native_project_run(suite, previous, seed)
-    chromium = seed if seed is not None else suite.run("chromium", suite.files)
-    expected = {
-        key
-        for key in chromium.outcomes
-        if not is_acceptance(key[0], project)
-        or (previous is not None and previous.tests.get(key) == "passed")
-    }
-    chromium = suite.confirm("chromium-again", chromium, expected)
-    met = chromium_passed(chromium.outcomes, project)
-    tools = [f for f in suite.files if not is_acceptance(f, project)]
-    others = suite.run("others", tools, browsers=OTHER_BROWSERS)
-    accepted = suite.run(
-        "others-acceptance", sorted({key[0] for key in met}), browsers=OTHER_BROWSERS,
-        titles={key[1] for key in met},
-    )  # fmt: skip
-    others = merged(others, accepted)
-    others = suite.confirm("others-again", others, set(others.outcomes))
-    return ProjectRun(merged(chromium, others).outcomes, chromium.axe)
-
-
-def _native_project_run(
-    suite: _Suite, previous: ProjectRun | None, seed: SuiteResult | None
-) -> ProjectRun:
-    """A native tool's tests run once, in the native project, with the same confirmation of
-    failures that a Chromium run has."""
-    first = seed
-    if first is None:
-        first = suite.run("native", suite.files, browsers=first_browsers(suite.native))
-    expected = {
-        key
-        for key in first.outcomes
-        if not is_acceptance(key[0], suite.project)
-        or (previous is not None and previous.tests.get(key) == "passed")
-    }
-    return ProjectRun(suite.confirm("native-again", first, expected).outcomes, [])
-
-
-def browser_runs(
-    repo: Path,
-    projects: tuple[str, ...],
-    ports: tuple[int, int],
-    out: Path,
-    commit: str,
-    workers: int = 1,
-    previous: "BaseResults | None" = None,
-    seeds: Mapping[str, SuiteResult] | None = None,
-) -> dict[str, ProjectRun]:
-    known = load_projects(repo)
-    timeout = load_scoring(repo).limits.step_seconds["e2e"]
-    runs: dict[str, ProjectRun] = {}
-    for name in projects:
-        tool_dir = known[name].tool_dir
-        suite = _Suite(
-            repo, name, suite_files(repo, name, tool_dir, native=known[name].native), ports, out / name,
-            tool_dir.removeprefix("tools/"), timeout, workers, commit, native_run(repo, known[name]),
-        )  # fmt: skip
-        before = previous.projects.get(name) if previous else None
-        runs[name] = _project_run(suite, before, (seeds or {}).get(name))
-    return runs
+def code_run(repo: Path, project: Project, out: Path, commit: str, workers: int = 1) -> ProjectRun:
+    """The project's validation tests on the built base."""
+    files = validation_files(repo, project)
+    timeout = load_scoring(repo).limits.step_seconds.get("validation", 600)
+    result = run_validation(repo, project, files, out, timeout=timeout, workers=workers)
+    if files and (not result.ran or result.timed_out):
+        raise HarnessError(
+            ErrorCode.VALIDATOR_BASE_BROKEN,
+            f"The validation tests did not run on {commit[:9]}:\n{result.log}",
+        )
+    return ProjectRun(result.outcomes, [])
 
 
 def load_base(cache: Path, commit: str) -> BaseTree | None:
-    """The base's results so far: each project's own file, over the one file for every project
-    that earlier versions wrote. None when no project has results yet."""
+    """The base's results so far, one file per project. None when no project has results yet."""
     directory = cache / "bases" / commit
     projects: dict[str, ProjectRun] = {}
     metrics: dict[str, Any] = {}
-    whole = directory / "results.json"
-    if whole.is_file():
-        earlier = BaseResults.from_dict(json.loads(whole.read_text(encoding="utf-8")))
-        projects = dict(earlier.projects)
-        metrics = {k: dict(v) if isinstance(v, dict) else v for k, v in earlier.metrics.items()}
     for path in sorted((directory / "projects").glob("*.json")):
         data = json.loads(path.read_text(encoding="utf-8"))
+        if data.get("results") != RESULTS:
+            continue
         projects[data["project"]] = ProjectRun(tests_from_rows(data["tests"]), data["axe"])
         for key, value in data["metrics"].items():
             metrics.setdefault(key, {}).update(value)
@@ -446,9 +289,9 @@ def load_base(cache: Path, commit: str) -> BaseTree | None:
 def built_tree(
     source: Path, commit: str, cache: Path, projects: tuple[str, ...] | None = None
 ) -> Path:
-    """`commit` cloned, installed and built once in bases/<commit>/repo, without the browser suite.
-    Each native tool among `projects` (by default the sim's) is built the first time it is asked
-    for, so a computer without Cargo can still check the browser projects.
+    """`commit` cloned, installed and built once in bases/<commit>/repo. Each native tool among
+    `projects` (by default the sim's) has its headless binary built the first time it is asked for,
+    so a computer without Cargo can still check the browser projects.
 
     A miner uses this as the base tree when the server already published the base's results.
     """
@@ -461,31 +304,24 @@ def built_tree(
             build_tree(repo, cache, logs, commit, projects=())
             (directory / "built").write_text(commit)
         for name in native_projects(repo, projects):
-            marker = directory / f"built-{name}"
+            marker = directory / f"headless-{name}"
             if not marker.is_file():
-                build_native(repo, logs, commit, (name,))
-                marker.write_text(commit)
+                # A tool without a headless binary yet has every validation test failing, which is
+                # work for miners, not a broken base.
+                try:
+                    build_native(repo, logs, commit, (name,))
+                    marker.write_text(commit)
+                except HarnessError as error:
+                    marker.write_text(f"not built: {error.message[-2000:]}")
     return repo
 
 
 def prepare_project(
-    source: Path,
-    commit: str,
-    cache: Path,
-    ports: tuple[int, int],
-    project: str,
-    workers: int = 1,
-    previous: ProjectRun | None = None,
-    seed: SuiteResult | None = None,
+    source: Path, commit: str, cache: Path, project: str, workers: int = 1
 ) -> BaseTree:
-    """`commit` built, put through `project`'s static steps, measured and run through its browser
-    suite. `previous`, its last base's results, says which acceptance tests were met before, so a
-    single flaky failure does not reopen them; `seed` is the first run of the check that merged
-    this code, if there was one.
-
-    The results are cached in bases/<commit>/projects/<project>.json, beside other projects'; a
-    second call returns them at once.
-    """
+    """`commit` built, put through `project`'s static steps, measured and run through its validation
+    tests. The results are cached in bases/<commit>/projects/<project>.json, beside other projects';
+    a second call returns them at once."""
     directory = cache / "bases" / commit
     with exclusive(directory / f"prepare-{project}.lock"):
         ready = load_base(cache, commit)
@@ -495,31 +331,20 @@ def prepare_project(
         logs = directory / "logs"
         check_static(repo, (project,), logs, commit, workers)
         metrics = measure(repo, logs / "metrics" / project, commit)
-        earlier = BaseResults(commit, {}, {project: previous}) if previous else None
-        runs = browser_runs(
-            repo, (project,), ports, directory / "runs", commit, workers, earlier,
-            {project: seed} if seed else None,
-        )  # fmt: skip
-        tool = load_projects(repo)[project].tool_dir.removeprefix("tools/")
-        save_project(cache, commit, project, tool, runs[project], metrics)
+        known = load_projects(repo)[project]
+        run = code_run(repo, known, directory / "runs" / project, commit, workers)
+        save_project(cache, commit, project, known.tool_dir.removeprefix("tools/"), run, metrics)
     found = load_base(cache, commit)
     assert found is not None
     return found
 
 
 def prepare_base(
-    source: Path,
-    commit: str,
-    cache: Path,
-    ports: tuple[int, int],
-    projects: tuple[str, ...],
-    workers: int = 1,
-    previous: BaseResults | None = None,
+    source: Path, commit: str, cache: Path, projects: tuple[str, ...], workers: int = 1
 ) -> BaseTree:
     """Each of `projects` prepared on `commit` with `prepare_project`, one after another."""
     for project in projects:
-        before = previous.projects.get(project) if previous else None
-        prepare_project(source, commit, cache, ports, project, workers, before)
+        prepare_project(source, commit, cache, project, workers)
     found = load_base(cache, commit)
     if found is None:
         found = BaseTree(commit, cache / "bases" / commit / "repo", BaseResults(commit, {}, {}))

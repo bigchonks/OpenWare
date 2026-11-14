@@ -16,8 +16,8 @@ CREATE TABLE IF NOT EXISTS sessions (
     id TEXT PRIMARY KEY, token_sha256 TEXT NOT NULL, created_at TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS rounds (
-    number INTEGER PRIMARY KEY, base_commit TEXT NOT NULL, opens_at TEXT NOT NULL,
-    closes_at TEXT NOT NULL, status TEXT NOT NULL, finished_at TEXT, project TEXT
+    id INTEGER PRIMARY KEY, base_commit TEXT NOT NULL, opens_at TEXT NOT NULL,
+    closes_at TEXT NOT NULL, status TEXT NOT NULL, finished_at TEXT, project TEXT, number INTEGER
 );
 CREATE TABLE IF NOT EXISTS pushes (
     miner TEXT NOT NULL, project TEXT NOT NULL, commit_sha TEXT NOT NULL, at TEXT NOT NULL,
@@ -29,7 +29,8 @@ CREATE TABLE IF NOT EXISTS submissions (
     status TEXT NOT NULL DEFAULT 'queued', code TEXT, value REAL NOT NULL DEFAULT 0,
     score REAL NOT NULL DEFAULT 0, changed_lines INTEGER NOT NULL DEFAULT 0, rank INTEGER,
     merged INTEGER NOT NULL DEFAULT 0, report_path TEXT, work_path TEXT, rebased_onto TEXT,
-    attempts INTEGER NOT NULL DEFAULT 0
+    attempts INTEGER NOT NULL DEFAULT 0, winner_status TEXT, winner_severity TEXT,
+    penalty REAL NOT NULL DEFAULT 0, winner_report TEXT
 );
 CREATE TABLE IF NOT EXISTS merges (
     round INTEGER NOT NULL, project TEXT NOT NULL, submission_id INTEGER NOT NULL,
@@ -45,10 +46,23 @@ CREATE TABLE IF NOT EXISTS published (
 );
 """
 
+SUBMISSION_ROWS = """SELECT s.*, r.number AS round_number, r.project AS round_project
+FROM submissions AS s JOIN rounds AS r ON r.id = s.round"""
+"""Submissions with their round's number and project, which is NULL for a shared round; `round`
+is the round's id."""
+
 SUBMISSION_FIELDS = {
     "status", "code", "value", "score", "changed_lines", "rank", "merged", "report_path",
-    "work_path", "rebased_onto", "attempts",
+    "work_path", "rebased_onto", "attempts", "winner_status", "winner_severity", "penalty",
+    "winner_report",
 }  # fmt: skip
+WINNER_COLUMNS = (
+    ("winner_status", "TEXT"),
+    ("winner_severity", "TEXT"),
+    ("penalty", "REAL NOT NULL DEFAULT 0"),
+    ("winner_report", "TEXT"),
+)
+"""The owner's winner check of a round's best submissions, added in place to earlier databases."""
 
 
 def now() -> str:
@@ -64,12 +78,36 @@ class Store:
         self._db.execute("PRAGMA journal_mode=WAL")
         self._db.execute("PRAGMA busy_timeout=5000")
         self._db.executescript(SCHEMA)
+        self._migrate_rounds()
+        self._migrate_submissions()
+
+    def _migrate_rounds(self) -> None:
+        """Earlier versions numbered rounds across every project, and before that shared them.
+        Each round keeps that number as its id, which submissions, merges and frozen refs use, and
+        gets its project's own number: project rounds count from 1 in each project, and shared
+        rounds, whose project is NULL, keep theirs."""
         columns = {row["name"] for row in self._db.execute("PRAGMA table_info(rounds)")}
-        if "project" not in columns:
-            # Rounds were shared by every project before each project had its own; those keep
-            # project NULL.
-            self._db.execute("ALTER TABLE rounds ADD COLUMN project TEXT")
-        self._db.execute("CREATE INDEX IF NOT EXISTS rounds_project ON rounds (project, number)")
+        with self.transaction() as db:
+            if "project" not in columns:
+                db.execute("ALTER TABLE rounds ADD COLUMN project TEXT")
+            if "id" not in columns:
+                db.execute("ALTER TABLE rounds RENAME COLUMN number TO id")
+                db.execute("ALTER TABLE rounds ADD COLUMN number INTEGER")
+                db.execute("UPDATE rounds SET number = id WHERE project IS NULL")
+                db.execute(
+                    "UPDATE rounds SET number = (SELECT COUNT(*) FROM rounds AS earlier WHERE earlier.project = rounds.project AND earlier.id <= rounds.id) WHERE project IS NOT NULL"
+                )
+            db.execute("DROP INDEX IF EXISTS rounds_project")
+            db.execute(
+                "CREATE UNIQUE INDEX IF NOT EXISTS rounds_project_number ON rounds (project, number)"
+            )
+
+    def _migrate_submissions(self) -> None:
+        columns = {row["name"] for row in self._db.execute("PRAGMA table_info(submissions)")}
+        with self.transaction() as db:
+            for name, kind in WINNER_COLUMNS:
+                if name not in columns:
+                    db.execute(f"ALTER TABLE submissions ADD COLUMN {name} {kind}")
 
     @contextmanager
     def transaction(self) -> Iterator[sqlite3.Connection]:
@@ -151,52 +189,58 @@ class Store:
     def delete_session(self, session_id: str) -> None:
         self._run("DELETE FROM sessions WHERE id = ?", session_id)
 
-    # Rounds
+    # Rounds. A round's id is unique across the sim; its number counts within its project.
 
     def current_round(self, project: str) -> dict[str, Any] | None:
         """The project's latest round."""
-        return self._one(
-            "SELECT * FROM rounds WHERE project = ? ORDER BY number DESC LIMIT 1", project
-        )
+        return self._one("SELECT * FROM rounds WHERE project = ? ORDER BY id DESC LIMIT 1", project)
 
     def last_base(self, project: str) -> str | None:
         """The base of the project's latest round, or of the latest round every project shared."""
         row = self._one(
-            "SELECT base_commit FROM rounds WHERE project = ? OR project IS NULL ORDER BY number DESC LIMIT 1",
+            "SELECT base_commit FROM rounds WHERE project = ? OR project IS NULL ORDER BY id DESC LIMIT 1",
             project,
         )  # fmt: skip
         return str(row["base_commit"]) if row else None
 
     def unfinished_rounds(self) -> list[dict[str, Any]]:
         """Every round still open or being evaluated, oldest first."""
-        return self._all("SELECT * FROM rounds WHERE status != 'done' ORDER BY number")
+        return self._all("SELECT * FROM rounds WHERE status != 'done' ORDER BY id")
 
-    def round(self, number: int) -> dict[str, Any] | None:
-        return self._one("SELECT * FROM rounds WHERE number = ?", number)
+    def round(self, round_id: int) -> dict[str, Any] | None:
+        return self._one("SELECT * FROM rounds WHERE id = ?", round_id)
+
+    def numbered_round(self, project: str | None, number: int) -> dict[str, Any] | None:
+        """A project's round by its number; with project None, a round every project shared."""
+        if project is None:
+            return self._one("SELECT * FROM rounds WHERE project IS NULL AND number = ?", number)
+        return self._one("SELECT * FROM rounds WHERE project = ? AND number = ?", project, number)
 
     def rounds(self, limit: int = 50, project: str | None = None) -> list[dict[str, Any]]:
         if project is None:
-            return self._all("SELECT * FROM rounds ORDER BY number DESC LIMIT ?", limit)
+            return self._all("SELECT * FROM rounds ORDER BY id DESC LIMIT ?", limit)
         return self._all(
-            "SELECT * FROM rounds WHERE project = ? ORDER BY number DESC LIMIT ?", project, limit
+            "SELECT * FROM rounds WHERE project = ? ORDER BY id DESC LIMIT ?", project, limit
         )
 
     def open_round(self, project: str, base_commit: str, opens_at: str, closes_at: str) -> int:
-        """A new round for the project; round numbers count up across every project."""
+        """A new round for the project, numbered after its last; returns the round's id."""
         with self.transaction() as db:
-            row = db.execute("SELECT COALESCE(MAX(number), 0) + 1 FROM rounds").fetchone()
-            number = int(row[0])
+            round_id = int(db.execute("SELECT COALESCE(MAX(id), 0) + 1 FROM rounds").fetchone()[0])
+            number = db.execute(
+                "SELECT COALESCE(MAX(number), 0) + 1 FROM rounds WHERE project = ?", (project,)
+            ).fetchone()[0]
             db.execute(
-                "INSERT INTO rounds (number, project, base_commit, opens_at, closes_at, status) VALUES (?, ?, ?, ?, ?, 'open')",
-                (number, project, base_commit, opens_at, closes_at),
+                "INSERT INTO rounds (id, number, project, base_commit, opens_at, closes_at, status) VALUES (?, ?, ?, ?, ?, ?, 'open')",
+                (round_id, number, project, base_commit, opens_at, closes_at),
             )  # fmt: skip
-        return number
+        return round_id
 
-    def set_round(self, number: int, status: str, closes_at: str | None = None) -> None:
+    def set_round(self, round_id: int, status: str, closes_at: str | None = None) -> None:
         finished = now() if status == "done" else None
         self._run(
-            "UPDATE rounds SET status = ?, closes_at = COALESCE(?, closes_at), finished_at = COALESCE(?, finished_at) WHERE number = ?",
-            status, closes_at, finished, number,
+            "UPDATE rounds SET status = ?, closes_at = COALESCE(?, closes_at), finished_at = COALESCE(?, finished_at) WHERE id = ?",
+            status, closes_at, finished, round_id,
         )  # fmt: skip
 
     # Pushes and submissions
@@ -217,37 +261,37 @@ class Store:
         return str(row["at"]) if row else None
 
     def add_submission(
-        self, number: int, miner: str, project: str, commit: str, tree: str, pushed_at: str
+        self, round_id: int, miner: str, project: str, commit: str, tree: str, pushed_at: str
     ) -> int:
         return self._run(
             "INSERT INTO submissions (round, miner, project, commit_sha, tree, pushed_at) VALUES (?, ?, ?, ?, ?, ?)",
-            number, miner, project, commit, tree, pushed_at,
+            round_id, miner, project, commit, tree, pushed_at,
         )  # fmt: skip
 
     def submission(self, submission_id: int) -> dict[str, Any] | None:
-        return self._one("SELECT * FROM submissions WHERE id = ?", submission_id)
+        return self._one(f"{SUBMISSION_ROWS} WHERE s.id = ?", submission_id)
 
-    def submissions(self, number: int) -> list[dict[str, Any]]:
+    def submissions(self, round_id: int) -> list[dict[str, Any]]:
         return self._all(
-            "SELECT * FROM submissions WHERE round = ? ORDER BY rank IS NULL, rank, id", number
+            f"{SUBMISSION_ROWS} WHERE s.round = ? ORDER BY s.rank IS NULL, s.rank, s.id", round_id
         )
 
     def miner_submissions(self, miner: str, limit: int = 50) -> list[dict[str, Any]]:
         return self._all(
-            "SELECT * FROM submissions WHERE miner = ? ORDER BY id DESC LIMIT ?", miner, limit
+            f"{SUBMISSION_ROWS} WHERE s.miner = ? ORDER BY s.id DESC LIMIT ?", miner, limit
         )
 
-    def next_queued(self, number: int) -> dict[str, Any] | None:
+    def next_queued(self, round_id: int) -> dict[str, Any] | None:
         return self._one(
-            "SELECT * FROM submissions WHERE round = ? AND status = 'queued' ORDER BY id LIMIT 1",
-            number,
+            f"{SUBMISSION_ROWS} WHERE s.round = ? AND s.status = 'queued' ORDER BY s.id LIMIT 1",
+            round_id,
         )
 
-    def evaluated_twin(self, number: int, tree: str, project: str) -> dict[str, Any] | None:
+    def evaluated_twin(self, round_id: int, tree: str, project: str) -> dict[str, Any] | None:
         """An earlier submission of the round with the same tree whose evaluation finished."""
         return self._one(
-            "SELECT * FROM submissions WHERE round = ? AND tree = ? AND project = ? AND status IN ('scored', 'failed') ORDER BY id LIMIT 1",
-            number, tree, project,
+            f"{SUBMISSION_ROWS} WHERE s.round = ? AND s.tree = ? AND s.project = ? AND s.status IN ('scored', 'failed') ORDER BY s.id LIMIT 1",
+            round_id, tree, project,
         )  # fmt: skip
 
     def update_submission(self, submission_id: int, **fields: Any) -> None:
@@ -263,16 +307,16 @@ class Store:
     # Merges, promotions and releases
 
     def add_merge(
-        self, number: int, project: str, submission_id: int, before: str, after: str
+        self, round_id: int, project: str, submission_id: int, before: str, after: str
     ) -> None:
         self._run(
             "INSERT INTO merges (round, project, submission_id, staging_before, staging_after, at) VALUES (?, ?, ?, ?, ?, ?)",
-            number, project, submission_id, before, after, now(),
+            round_id, project, submission_id, before, after, now(),
         )  # fmt: skip
         self.update_submission(submission_id, merged=1)
 
-    def merges(self, number: int) -> list[dict[str, Any]]:
-        return self._all("SELECT * FROM merges WHERE round = ? ORDER BY at", number)
+    def merges(self, round_id: int) -> list[dict[str, Any]]:
+        return self._all("SELECT * FROM merges WHERE round = ? ORDER BY at", round_id)
 
     def add_promotion(self) -> int:
         return self._run("INSERT INTO promotions (status, queued_at) VALUES ('queued', ?)", now())

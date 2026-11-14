@@ -6,13 +6,14 @@ import pytest
 
 from suite_harness.local import browser, check
 from suite_harness.local.base import BaseResults, ProjectRun, acceptance_outcomes
-from suite_harness.local.browser import Rerun, SuiteResult, confirm_failures, coverage_problems
+from suite_harness.local.browser import Rerun, SuiteResult, confirm_failures
 from suite_harness.local.check import (
     CheckInputs,
     refused_replacements,
     replaced_tests,
     run_check,
 )
+from suite_harness.local.validation import CODE, CodeResult, coverage_problems
 from suite_harness.patch import parse_patch
 from suite_shared.devsim import DevsimSettings
 from suite_shared.errors import ErrorCode, HarnessError
@@ -46,7 +47,7 @@ def inputs(tmp_path: Path) -> CheckInputs:
     return CheckInputs(
         tree=tmp_path / "tree", patch="", base=BaseResults("a" * 40, {}, {"pdf-toolkit": ProjectRun({}, [])}),
         base_tree=base_tree, project=load_project(ROOT, "pdf-toolkit"), spec=Spec("pdf-toolkit", (), ()),
-        scoring=load_scoring(ROOT), devsim=DevsimSettings(("pdf-toolkit",), 60, {"tests": 1.0}, 5),
+        scoring=load_scoring(ROOT), devsim=DevsimSettings(("pdf-toolkit",), 60, {"tests": 1.0}),
         ports=(4177, 4178), work=tmp_path / "work",
     )  # fmt: skip
 
@@ -60,7 +61,7 @@ def test_rewritten_or_deleted_browser_tests_are_found(tmp_path: Path, status: st
     assert replaced_tests(patch, tmp_path, "tools/pdf-toolkit") == [EXISTING]
 
 
-def test_a_test_may_be_replaced_only_where_an_acceptance_test_of_its_feature_newly_passes() -> None:
+def test_a_test_may_be_replaced_only_where_a_validation_test_of_its_feature_newly_passes() -> None:
     spec = load_spec(ROOT, "pdf-toolkit")
     loose = "tools/pdf-toolkit/tests/e2e/smoke.spec.ts"
     split = "tools/pdf-toolkit/tests/e2e/split/split.spec.ts"
@@ -75,46 +76,41 @@ def test_a_test_may_be_replaced_only_where_an_acceptance_test_of_its_feature_new
 
 def test_changes_outside_the_tool_are_refused_before_any_command_runs(inputs: CheckInputs) -> None:
     report = run_check(
-        _with_patch(inputs, patch_for("tests/acceptance/pdf-toolkit/merge.spec.ts", "modified"))
+        replace(inputs, patch=patch_for("tests/validation/pdf-toolkit/rotate.test.ts", "modified"))
     ).data
     assert report["error"]["code"] == "MINER_PROTECTED_FILE"
     assert report["score"] is None and report["tests"] == []
 
 
-def _with_patch(inputs: CheckInputs, patch: str) -> CheckInputs:
-    return replace(inputs, patch=patch)
-
-
-def test_an_acceptance_title_passes_only_when_every_browser_passes() -> None:
+def test_outcomes_come_from_the_code_tests_by_title() -> None:
     tests = {
-        ("tests/acceptance/p/a.spec.ts", "p.a.one", "chromium"): "passed",
-        ("tests/acceptance/p/a.spec.ts", "p.a.one", "firefox"): "failed",
-        ("tests/acceptance/p/a.spec.ts", "p.a.two", "chromium"): "passed",
-        ("tools/p/tests/e2e/a/x.spec.ts", "p.a.three", "chromium"): "passed",
+        ("tests/validation/p/a.test.ts", "p.a.one", CODE): "failed",
+        ("tests/validation/p/a.test.ts", "p.a.two", CODE): "passed",
+        ("tests/acceptance/p/a.spec.ts", "p.a.three", "chromium"): "passed",
     }
     assert acceptance_outcomes(tests, "p") == {"p.a.one": "failed", "p.a.two": "passed"}
 
 
 def test_coverage_needs_one_test_per_id_and_no_unknown_titles() -> None:
     titles = [
-        ("a.spec.ts", "p.one"),
-        ("a.spec.ts", "p.two"),
-        ("b.spec.ts", "p.two"),
-        ("b.spec.ts", "p.extra"),
+        ("a.test.ts", "p.one"),
+        ("a.test.ts", "p.two"),
+        ("b.test.ts", "p.two"),
+        ("b.test.ts", "p.extra"),
     ]
     assert coverage_problems(["p.one", "p.two", "p.three"], titles) == [
-        "p.two has 2 acceptance tests: a.spec.ts, b.spec.ts",
-        "p.three has no acceptance test",
-        "p.extra (b.spec.ts) is not a criterion or bug id",
+        "p.two has 2 validation tests: a.test.ts, b.test.ts",
+        "p.three has no validation test",
+        "p.extra (b.test.ts) is not a criterion or bug id",
     ]
 
 
-def test_a_failure_counts_only_when_it_fails_again(
+def test_a_browser_failure_counts_only_when_it_fails_again(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    flaky = ("tests/acceptance/p/a.spec.ts", "p.a.one", "chromium")
-    broken = ("tests/acceptance/p/a.spec.ts", "p.a.two", "chromium")
-    open_one = ("tests/acceptance/p/b.spec.ts", "p.b.one", "chromium")
+    flaky = ("tests/harness/interface-check.spec.ts", "edit.undo: Ctrl+Z", "chromium")
+    broken = ("tests/harness/interface-check.spec.ts", "edit.redo: Ctrl+Y", "chromium")
+    open_one = ("tools/p/tests/e2e/b.spec.ts", "b", "chromium")
     first = SuiteResult(
         {flaky: "failed", broken: "failed", open_one: "failed"}, [], {flaky: "x", broken: "y"}
     )
@@ -127,53 +123,70 @@ def test_a_failure_counts_only_when_it_fails_again(
     monkeypatch.setattr(browser, "run_suite", again)
     rerun = Rerun(tmp_path, tmp_path, (4177, 4178), tmp_path / "again", "p", 60)
     result = confirm_failures(first, {flaky, broken}, rerun)
-    assert calls == [(["tests/acceptance/p/a.spec.ts"], {"p.a.one", "p.a.two"})]
+    assert calls == [(["tests/harness/interface-check.spec.ts"], {flaky[1], broken[1]})]
     assert result.outcomes == {flaky: "passed", broken: "failed", open_one: "failed"}
     assert result.flaky == {flaky} and result.errors == {broken: "y"}
 
 
-def test_a_criterion_broken_only_in_webkit_is_paid_and_a_rewritten_test_replaces_the_old(
-    inputs: CheckInputs, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    merge = "tests/acceptance/pdf-toolkit/merge.spec.ts"
-    one, two = "pdf.merge.invalid", "pdf.merge.add"
-    base_tests = {
-        (merge, one, "chromium"): "passed", (merge, one, "webkit"): "failed",
-        (merge, two, "chromium"): "passed", (merge, two, "webkit"): "passed",
-        (EXISTING, "old", "chromium"): "passed",
-    }  # fmt: skip
-    checked = replace(
+ROTATE = "tests/validation/pdf-toolkit/rotate.test.ts"
+
+
+def _validation_inputs(inputs: CheckInputs, base: dict[tuple[str, str, str], str]) -> CheckInputs:
+    for name in ("rotate", "merge"):
+        path = inputs.tree / f"tests/validation/pdf-toolkit/{name}.test.ts"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("")
+    return replace(
         inputs,
-        base=BaseResults("a" * 40, {}, {"pdf-toolkit": ProjectRun(base_tests, [])}),
+        base=BaseResults("a" * 40, {}, {"pdf-toolkit": ProjectRun(base, [])}),
         spec=load_spec(ROOT, "pdf-toolkit"),
     )
-    (checked.tree / EXISTING).parent.mkdir(parents=True)
-    (checked.tree / EXISTING).write_text("rewritten\n")
-    run = check._Run(checked, replaced=[EXISTING])
-    run.patch = parse_patch(patch_for(EXISTING, "modified"))
-    seen: list[object] = []
 
-    def others(*args: object, **options: object) -> SuiteResult:
-        seen.append(options["titles"])
-        return SuiteResult(
-            {(merge, t, b): "passed" for t in (one, two) for b in ("firefox", "webkit")}, [], {}
-        )
 
-    monkeypatch.setattr(check, "run_suite", others)
-    chromium = SuiteResult(
-        {(merge, one, "chromium"): "passed", (merge, two, "chromium"): "passed", (EXISTING, "new", "chromium"): "passed"},
-        [], {},
+def test_a_validation_test_that_passed_on_the_base_must_pass_and_gets_one_more_run(
+    inputs: CheckInputs, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    flaky, kept, new = (ROTATE, "pdf.rotate.selected", CODE), (ROTATE, "pdf.rotate.all", CODE), (
+        "tests/validation/pdf-toolkit/merge.test.ts", "pdf.merge.add", CODE,
     )  # fmt: skip
-    suite = check._other_browsers(run, chromium)
-    assert seen == [{one, two}]
-    check._newly_and_replacements(run, suite)
-    assert run.newly == [one]
-    assert check._failing(run, suite) == []
-    failing = replace(suite, outcomes=suite.outcomes | {(merge, two, "webkit"): "failed"})
-    assert check._failing(run, failing) == [f"{merge} > {two} [webkit]"]
-    run.newly, run.replaced = [], [EXISTING]
+    checked = _validation_inputs(inputs, {flaky: "passed", kept: "passed", new: "failed"})
+    runs: list[list[str]] = []
+
+    def validation(
+        tree: Path, project: object, files: list[str], out: Path, **_: object
+    ) -> CodeResult:
+        runs.append(files)
+        if len(runs) == 1:
+            return CodeResult({flaky: "failed", kept: "passed", new: "passed"}, {flaky: "timing"})
+        return CodeResult({flaky: "passed", kept: "passed"}, {})
+
+    monkeypatch.setattr(check, "run_validation", validation)
+    run = check._Run(checked)
+    check._validation(run)
+    assert runs[1] == [ROTATE], "only the failing test's file runs again"
+    assert run.flaky == {flaky} and run.newly == ["pdf.merge.add"]
+
+    def broken(tree: Path, project: object, files: list[str], out: Path, **_: object) -> CodeResult:
+        return CodeResult({flaky: "passed", kept: "failed", new: "passed"}, {kept: "no rotation"})
+
+    monkeypatch.setattr(check, "run_validation", broken)
     with pytest.raises(HarnessError) as error:
-        check._newly_and_replacements(
-            run, replace(suite, outcomes={(merge, one, "chromium"): "failed"})
-        )
-    assert error.value.code == ErrorCode.MINER_PROTECTED_FILE
+        check._validation(check._Run(checked))
+    assert error.value.code == ErrorCode.MINER_TESTS
+    assert (
+        f"{ROTATE} > pdf.rotate.all" in error.value.message and "no rotation" in error.value.message
+    )
+
+
+def test_the_miners_own_unit_tests_are_found_in_the_patch() -> None:
+    rust = "tools/native/src/features/rotate/mod.rs"
+    patch = parse_patch(
+        patch_for("tools/pdf-toolkit/src/features/rotate/rotate.test.ts", "added")
+        + patch_for("tools/pdf-toolkit/src/features/rotate/rotate.ts", "added")
+        + patch_for("tools/pdf-toolkit/src/features/gone.test.ts", "deleted")
+    )
+    assert check.unit_test_files(patch, "tools/pdf-toolkit") == [
+        "tools/pdf-toolkit/src/features/rotate/rotate.test.ts"
+    ]
+    marked = f"diff --git a/{rust} b/{rust}\nnew file mode 100644\n--- /dev/null\n+++ b/{rust}\n@@ -0,0 +1,2 @@\n+#[test]\n+fn turns() {{}}\n"
+    assert check.unit_test_files(parse_patch(marked), "tools/native") == [rust]

@@ -1,7 +1,6 @@
 """One winner per project merges into staging, through the harness's push_merge."""
 
 import logging
-import shutil
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -11,15 +10,15 @@ from suite_devsim import gitrepo
 from suite_devsim.rounds import Outcome
 from suite_devsim.store import Store
 from suite_harness.git import GitError, run_git
-from suite_harness.local.base import seed_file
-from suite_harness.local.check import SEED
+from suite_harness.local.winner import Verdict
 from suite_harness.merge import MergeRefusedError, push_merge
 
 log = logging.getLogger("suite_devsim.merge")
 
 
-def merge_message(number: int, project: str, row: dict[str, Any]) -> str:
-    return f"Round {number}: {project} from {row['miner']} (value {row['value']:.2f})"
+def merge_message(project: str, row: dict[str, Any]) -> str:
+    """Names the round by its number in the project; a shared round's by its own."""
+    return f"Round {row['round_number']}: {project} from {row['miner']} (value {row['value']:.2f})"
 
 
 def onto(candidate: Path, old: str, head: str) -> bool:
@@ -40,6 +39,8 @@ class Merger:
     recheck: Callable[[dict[str, Any], str], Outcome]
     unaffected: Callable[[str, str, str], bool]
     """Whether the change between two commits leaves a project's check results as they were."""
+    winner: Callable[[dict[str, Any], str, str], tuple[Verdict, str]]
+    """The owner's winner check of a submission whose work folder builds on a staging head."""
 
     def _checked(self, row: dict[str, Any], project: str, head: str) -> str | None:
         """The work folder of a check of the submission that still holds on `head`, or None when
@@ -59,15 +60,35 @@ class Merger:
         return outcome.work_path
 
     def merge(
-        self, store: Store, number: int, project: str, ranked: list[dict[str, Any]]
+        self, store: Store, round_id: int, project: str, ranked: list[dict[str, Any]]
     ) -> int | None:
-        """Merges the best submission that still passes on the current staging head; a failure
-        passes the turn to the next-ranked submission. The merging check's first run is kept for
-        the base of the commit it makes."""
+        """Merges the best submission that still passes on the current staging head and passes the
+        owner's winner check; a failure passes the turn to the next-ranked submission. A winner
+        that fails the winner check loses the penalty of its worst issue from its score. A winner
+        check that cannot run stops the round's merging, as it would stop every other's too."""
         for row in ranked:
             head = gitrepo.head(self.repo, "staging")
             work = self._checked(row, project, head)
             if work is None:
+                continue
+            verdict, report = self.winner(row, work, head)
+            store.update_submission(
+                row["id"], winner_status=verdict.status, winner_severity=verdict.severity,
+                penalty=verdict.penalty, winner_report=report,
+            )  # fmt: skip
+            if verdict.status == "error":
+                log.warning(
+                    "The winner check of submission %s did not run: %s",
+                    row["id"],
+                    verdict.message[-2000:],
+                )
+                return None
+            if verdict.status == "failed":
+                store.update_submission(row["id"], score=round(row["score"] - verdict.penalty, 4))
+                log.info(
+                    "Submission %s failed the winner check (%s): %s", row["id"], verdict.severity,
+                    "; ".join(f"{i.kind}: {i.detail[:200]}" for i in verdict.issues[:3]),
+                )  # fmt: skip
                 continue
             author = gitrepo.author(self.repo, row["commit_sha"])
             try:
@@ -75,22 +96,17 @@ class Merger:
                     Path(work) / "candidate",
                     self.repo,
                     head,
-                    merge_message(number, project, row),
+                    merge_message(project, row),
                     author,
                     branch="staging",
                 )
             except (MergeRefusedError, GitError) as error:
                 log.warning("Submission %s did not merge: %s", row["id"], error)
                 continue
-            store.add_merge(number, project, row["id"], head, after)
-            seed = Path(work) / "check" / SEED
-            if seed.is_file():
-                target = seed_file(self.cache, after, project)
-                target.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copyfile(seed, target)
+            store.add_merge(round_id, project, row["id"], head, after)
             log.info(
                 "Round %s: merged submission %s of %s into staging as %s",
-                number, row["id"], project, after[:9],
+                row["round_number"], row["id"], project, after[:9],
             )  # fmt: skip
             return int(row["id"])
         return None
