@@ -4407,5 +4407,6 @@ features:
         then: the file peaks at -12.04 dBFS
 ui_check:
   open: [tone.wav]
+  focus: {role: region, name: "Track area"}
   setup:
     - {command: select.time, args: {start: 0.25, end: 0.75, tracks: [0]}}

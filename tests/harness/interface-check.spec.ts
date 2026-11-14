@@ -19,10 +19,20 @@ interface Check {
 	command: string;
 	kind: "control" | "shortcut";
 	chooser: boolean;
+	/** Whether the build meets one of the feature's criteria or bugs. */
+	built: boolean;
+	/** The commands of the check's feature: it also runs once the build implements one of them. */
+	requires: string[];
 	target?: Target;
 	opener?: Target;
 	keys?: string;
+	/** The control that holds the focus while the shortcut is pressed. */
+	focus?: { role: string; name: string } | null;
 }
+
+/** Every tool's session opens and saves, so a control running one of these is checked once its
+ * feature is built. */
+const BUILT_IN = ["open", "save"];
 
 interface Plan {
 	tool: string;
@@ -148,12 +158,42 @@ async function reach(tool: FrameLocator, target: Target) {
 	return scope.getByRole(target.role as Role, { name: target.name, exact: true });
 }
 
-/** Spec keys, such as Ctrl+Shift+Z, as Playwright presses them. */
+/** Puts the keyboard focus where the shortcut works: on the spec's focus control, or else in the
+ * tool's own document, away from any field an earlier check left it in. */
+async function focusFor(frame: Frame, tool: FrameLocator, check: Check): Promise<void> {
+	await frame.evaluate(() => {
+		(document.activeElement as HTMLElement | null)?.blur();
+		window.focus();
+	});
+	if (check.focus) {
+		await tool.getByRole(check.focus.role as Role, { name: check.focus.name, exact: true }).focus();
+	}
+}
+
+const PUNCTUATION: Record<string, string> = {
+	",": "Comma",
+	".": "Period",
+	"/": "Slash",
+	";": "Semicolon",
+	"'": "Quote",
+	"[": "BracketLeft",
+	"]": "BracketRight",
+	"\\": "Backslash",
+	"-": "Minus",
+	"=": "Equal",
+	"`": "Backquote",
+};
+
+/** Spec keys, such as Ctrl+Shift+Z, as Playwright presses them. A character key is pressed by its
+ * place on the keyboard (KeyZ, Digit1, Comma), so Shift gives what a real keyboard gives: Shift
+ * and the comma key send "<", where Playwright's "Shift+," would send ",". */
 function keys(spec: string): string {
-	const parts = spec.split("+");
+	const parts = spec.split(/\+(?!$)/);
 	const key = parts.pop() ?? "";
-	const shift = parts.includes("Shift");
-	const named = key.length === 1 && /[A-Z]/.test(key) && !shift ? key.toLowerCase() : key;
+	let named = key;
+	if (/^[A-Z]$/.test(key)) named = `Key${key}`;
+	else if (/^[0-9]$/.test(key)) named = `Digit${key}`;
+	else if (key in PUNCTUATION) named = PUNCTUATION[key] ?? key;
 	return [...parts.map((part) => (part === "Ctrl" ? "ControlOrMeta" : part)), named].join("+");
 }
 
@@ -180,8 +220,16 @@ async function activate(
 for (const check of plan.checks) {
 	test(check.title, async ({ shared }) => {
 		const { page, frame, tool, findings } = shared;
+		const implemented = shared.implemented ?? [];
 		test.skip(shared.implemented === null, "the interface registers no session");
-		test.skip(!shared.implemented?.includes(check.command), `${check.command} is not implemented`);
+		test.skip(
+			!BUILT_IN.includes(check.command) && !implemented.includes(check.command),
+			`${check.command} is not implemented`,
+		);
+		test.skip(
+			!check.built && !check.requires.some((id) => implemented.includes(id)),
+			"its feature is not built",
+		);
 		const before = findings.length;
 		try {
 			await page.keyboard.press("Escape");
@@ -194,7 +242,8 @@ for (const check of plan.checks) {
 				);
 			}
 			if (check.kind === "shortcut") {
-				await tool.locator("body").press(keys(check.keys ?? ""));
+				await focusFor(frame, tool, check);
+				await page.keyboard.press(keys(check.keys ?? ""));
 			} else {
 				if (check.opener) await (await reach(tool, check.opener)).click();
 				const control = await reach(tool, check.target as Target);

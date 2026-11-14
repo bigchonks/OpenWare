@@ -14,12 +14,24 @@ SCHEMA_BASE = "https://schemas.saas-subnet.dev/"
 
 
 @cache
-def _registry(schema_dir: Path) -> Registry:
+def _registry_of(schema_dir: Path, files: tuple[tuple[str, int, int], ...]) -> Registry:
+    del files  # part of the cache key only
     resources = []
     for path in sorted(schema_dir.glob("*.schema.json")):
         resource = Resource.from_contents(json.loads(path.read_text(encoding="utf-8")))
         resources += [(path.name, resource), (SCHEMA_BASE + path.name, resource)]
     return Registry().with_resources(resources)
+
+
+def _registry(schema_dir: Path) -> Registry:
+    """The schemas in `schema_dir`, read again whenever one of them changes. A miner's clone
+    keeps its path while staging brings new schemas, so the folder alone cannot be the key."""
+    files = tuple(
+        (path.name, stat.st_mtime_ns, stat.st_size)
+        for path in sorted(schema_dir.glob("*.schema.json"))
+        for stat in (path.stat(),)
+    )
+    return _registry_of(schema_dir, files)
 
 
 def problems(schema_dir: Path, schema: str, data: Any) -> list[str]:

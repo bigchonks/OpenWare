@@ -20,7 +20,8 @@ PROJECT = Project("demo", ("tools/demo/**",), 0, (), (), 100)
 SPEC = parse_spec(
     {
         "project": "demo",
-        "ui_check": {"open": ["a.pdf"], "setup": [{"command": "pages.select-all"}]},
+        "ui_check": {"open": ["a.pdf"], "setup": [{"command": "pages.select-all"}],
+                     "focus": {"role": "listbox", "name": "Pages"}},
         "features": [
             {
                 "id": "demo.pages", "priority": 1, "directory": "pages", "summary": "Pages",
@@ -69,7 +70,11 @@ def test_the_plan_checks_each_control_that_runs_a_command_and_each_shortcut() ->
         "kind": "shortcut",
         "keys": "Ctrl+A",
         "chooser": False,
+        "requires": ["pages.select-all", "pages.add", "pages.watermark"],
+        "built": False,
+        "focus": {"role": "listbox", "name": "Pages"},
     }
+    assert interface_plan(SPEC, PROJECT, frozenset({"demo.pages.add"}))["checks"][0]["built"]
 
 
 def _key(title: str, browser: str = "chromium") -> tuple[str, str, str]:

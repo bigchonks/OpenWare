@@ -66,6 +66,8 @@ class InterfaceInputs:
     timeout: int
     workers: int = 2
     promotion: bool = False
+    met: frozenset[str] = frozenset()
+    """The criteria and bugs the build meets, by its validation tests."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -146,9 +148,20 @@ def _opener(control: Control, spec: Spec) -> Control | None:
     return next((c for f in spec.features for c in f.controls if c.opens == control.dialog), None)
 
 
-def interface_plan(spec: Spec, project: Project) -> dict[str, Any]:
+def _focus(target: tuple[str, str] | None) -> dict[str, str] | None:
+    return {"role": target[0], "name": target[1]} if target else None
+
+
+def interface_plan(
+    spec: Spec, project: Project, met: frozenset[str] = frozenset()
+) -> dict[str, Any]:
     """What the interface check does, from the spec: one check per control that runs a command and
-    one per shortcut. Controls whose name holds a placeholder, such as <file>, are left out."""
+    one per shortcut. Controls whose name holds a placeholder, such as <file>, are left out.
+
+    A check runs once its feature is built: one of the feature's criteria or bugs is in `met`
+    (`built`), or the build implements one of the feature's commands (`requires`). So a Save
+    button in a dialog of a feature not built yet is not checked, though every tool can save. A shortcut is pressed with the focus on its command's `focus`, or
+    the tool's `ui_check` focus."""
     commands = spec.commands()
     files = {
         cid
@@ -157,6 +170,11 @@ def interface_plan(spec: Spec, project: Project) -> dict[str, Any]:
     } | {"open"}
     checks: list[dict[str, Any]] = []
     for feature in spec.features:
+        requires = [c.id for c in feature.commands]
+        items = {c.id for c in feature.criteria} | {
+            b.id for b in spec.bugs if b.feature == feature.id
+        }
+        built = bool(items & met)
         for control in feature.controls:
             if control.command is None or "<" in control.name:
                 continue
@@ -167,6 +185,8 @@ def interface_plan(spec: Spec, project: Project) -> dict[str, Any]:
                 "kind": "control",
                 "target": _target(control),
                 "chooser": control.command in files,
+                "requires": requires,
+                "built": built,
             }
             opener = _opener(control, spec)
             if opener is not None:
@@ -175,7 +195,8 @@ def interface_plan(spec: Spec, project: Project) -> dict[str, Any]:
         for command in feature.commands:
             checks += [
                 {"title": f"{command.id}: {keys}", "command": command.id, "kind": "shortcut",
-                 "keys": keys, "chooser": command.id in files}
+                 "keys": keys, "chooser": command.id in files, "requires": requires,
+                 "built": built, "focus": _focus(command.focus or spec.ui_check.focus)}
                 for keys in command.shortcut
             ]  # fmt: skip
     seen: dict[str, int] = {}
@@ -241,7 +262,7 @@ def interface_run(inputs: InterfaceInputs) -> InterfaceRun:
     out = inputs.out
     out.mkdir(parents=True, exist_ok=True)
     plan = out / "interface-plan.json"
-    plan.write_text(json.dumps(interface_plan(inputs.spec, inputs.project), indent=1))
+    plan.write_text(json.dumps(interface_plan(inputs.spec, inputs.project, inputs.met), indent=1))
     security = out / "security.jsonl"
     security.unlink(missing_ok=True)
     env = {

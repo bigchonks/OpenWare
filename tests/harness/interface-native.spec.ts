@@ -30,6 +30,9 @@ interface Check {
 	command: string;
 	kind: "control" | "shortcut";
 	chooser: boolean;
+	requires: string[];
+	built: boolean;
+	focus?: { role: string; name: string } | null;
 	target?: Target;
 	opener?: Target;
 	keys?: string;
@@ -143,15 +146,26 @@ async function activate(control: NativeLocator, role: string): Promise<void> {
 for (const check of plan.checks) {
 	test(check.title, async ({ shared }) => {
 		const { app, log } = shared;
+		const implemented = shared.implemented ?? [];
 		test.skip(shared.implemented === null, "the headless binary does not answer");
-		test.skip(!shared.implemented?.includes(check.command), `${check.command} is not implemented`);
+		test.skip(
+			!["open", "save"].includes(check.command) && !implemented.includes(check.command),
+			`${check.command} is not implemented`,
+		);
+		test.skip(
+			!check.built && !check.requires.some((id) => implemented.includes(id)),
+			"its feature is not built",
+		);
 		// The system's file dialog is outside the app; validation already covers opening files.
 		test.skip(check.chooser, "opens the system's file dialog");
 		await input.press("Escape");
 		await input.press("Escape");
 		const before = logged(log).length;
 		if (check.kind === "shortcut") {
-			await app.window().press(keys(check.keys ?? ""));
+			const focus = check.focus
+				? app.getByRole(check.focus.role as Role, { name: check.focus.name })
+				: app.window();
+			await focus.press(keys(check.keys ?? ""));
 		} else {
 			if (check.opener) await (await reach(app, check.opener)).click();
 			const control = await reach(app, check.target as Target);

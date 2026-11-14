@@ -150,26 +150,31 @@ class Evaluator:
         )
         timeout = scoring.limits.step_seconds.get("interface", 1800)
 
-        def inputs(at: Path, out: Path) -> InterfaceInputs:
+        def inputs(at: Path, out: Path, met: frozenset[str]) -> InterfaceInputs:
             return InterfaceInputs(
-                at, project, spec, self.settings.serve_ports, out, timeout, self.settings.jobs
-            )
+                at, project, spec, self.settings.serve_ports, out, timeout, self.settings.jobs,
+                met=met,
+            )  # fmt: skip
 
+        run = base.results.projects.get(name)
+        outcomes = run.acceptance(name) if run else {}
+        on_staging = frozenset(item for item, outcome in outcomes.items() if outcome == "passed")
         staging = cached_run(
             self.settings.cache / "bases" / head / "interface" / f"{name}.json",
             lambda: check_tree(
-                inputs(base.repo, folder / "staging"), scoring, build=project.native
+                inputs(base.repo, folder / "staging", on_staging), scoring, build=project.native
             ),
         )
-        found = check_tree(inputs(tree, folder / "candidate"), scoring)
+        met = self._met(submission)
+        found = check_tree(inputs(tree, folder / "candidate", met), scoring)
         if not staging.ran:
             result = Verdict("error", message=f"The check did not run on staging:\n{staging.log}")
         elif not found.ran and found.build_error is None:
             result = Verdict("error", message=f"The check did not run:\n{found.log}")
         else:
-            meets = self._meets(submission)
-            result = verdict(winner_issues(staging, found, needs_session=meets), scoring)
-        report = self._winner_report(submission, head, result, found, interface_plan(spec, project))
+            result = verdict(winner_issues(staging, found, needs_session=bool(met)), scoring)
+        plan = interface_plan(spec, project, met)
+        report = self._winner_report(submission, head, result, found, plan)
         for source, name_ in (
             (folder / "candidate" / "run", "winner"),
             (folder / "candidate" / "again", "winner-again"),
@@ -181,14 +186,18 @@ class Evaluator:
         return result, str(report)
 
     @staticmethod
-    def _meets(submission: dict[str, Any]) -> bool:
-        """Whether the submission's check found a validation test passing."""
+    def _met(submission: dict[str, Any]) -> frozenset[str]:
+        """The criteria and bugs whose validation test passed in the submission's check."""
         path = submission.get("report_path")
         try:
             report = json.loads(Path(path).read_text()) if path else {}
         except (OSError, ValueError):
-            return False
-        return any(test.get("candidate") == "passed" for test in report.get("tests", []))
+            return frozenset()
+        return frozenset(
+            str(test["spec_id"])
+            for test in report.get("tests", [])
+            if test.get("candidate") == "passed" and test.get("spec_id")
+        )
 
     def _winner_report(
         self,

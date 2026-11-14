@@ -41,6 +41,8 @@ class Command:
     args: tuple[tuple[str, str], ...] = ()
     result: str | None = None
     shortcut: tuple[str, ...] = ()
+    focus: tuple[str, str] | None = None
+    """(role, name) of the control that must have the focus for the shortcut to work."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -55,6 +57,8 @@ class UiCheck:
 
     open: tuple[str, ...] = ()
     setup: tuple[SetupStep, ...] = ()
+    focus: tuple[str, str] | None = None
+    """(role, name) of the control that holds the focus while a shortcut is pressed."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -294,7 +298,12 @@ def _command(data: dict[str, Any]) -> Command:
         args=tuple((str(k), str(v)) for k, v in (data.get("args") or {}).items()),
         result=data.get("result"),
         shortcut=tuple(data.get("shortcut", [])),
+        focus=_focus(data.get("focus")),
     )
+
+
+def _focus(data: dict[str, Any] | None) -> tuple[str, str] | None:
+    return (str(data["role"]), str(data["name"])) if data else None
 
 
 def _ui_check(data: dict[str, Any]) -> UiCheck:
@@ -304,6 +313,7 @@ def _ui_check(data: dict[str, Any]) -> UiCheck:
             SetupStep(step["command"], tuple((step.get("args") or {}).items()))
             for step in data.get("setup", [])
         ),
+        focus=_focus(data.get("focus")),
     )
 
 

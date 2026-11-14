@@ -134,8 +134,7 @@ features:
         args:
           position: the page's position in the document, counting from 1
       - id: pages.move-later
-        summary: Moves the focused page one place later in the document, and it keeps the focus
-        shortcut: [Alt+ArrowRight]
+        summary: Moves the focused page one place later in the document, and it keeps the focus; Alt and Right arrow on a focused page runs it
     controls:
       - {role: option, name: "<file> page <n>", note: "can be dragged: dropped on the left half of another page it goes before that page, on the right half after it; when it is selected, every selected page moves with it, keeping their order. Alt and an arrow key moves the focused page one place, and it keeps the focus"}
     criteria:
@@ -517,6 +516,7 @@ bugs:
 # actions and both bookmark buttons.
 ui_check:
   open: [alpha.pdf]
+  focus: {role: listbox, name: Pages}
   setup:
     - {command: bookmarks.go-to, args: {bookmark: 1}}
     - {command: pages.select-all}

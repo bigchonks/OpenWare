@@ -63,6 +63,10 @@
 							}
 						}
 					}
+				},
+				"focus": {
+					"description": "Where the interface check puts the keyboard focus before it presses a shortcut, such as the track area.",
+					"$ref": "#/$defs/focusTarget"
 				}
 			}
 		}
@@ -331,8 +335,28 @@
 					"items": {
 						"$ref": "#/$defs/shortcut"
 					}
+				},
+				"focus": {
+					"description": "Where the keyboard focus must be for the shortcut to work, when not the tool's ui_check focus.",
+					"$ref": "#/$defs/focusTarget"
 				}
 			}
+		},
+		"focusTarget": {
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["role", "name"],
+			"properties": {
+				"role": {
+					"type": "string",
+					"maxLength": 40
+				},
+				"name": {
+					"type": "string",
+					"maxLength": 120
+				}
+			},
+			"description": "A control, by role and accessible name, that holds the keyboard focus while a shortcut is pressed."
 		}
 	}
 }

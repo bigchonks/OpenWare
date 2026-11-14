@@ -288,16 +288,18 @@ def _interface(run: _Run) -> None:
     """The promotion test's interface check on staging itself, in every browser: every check of an
     implemented command, every tool browser test and the accessibility spec must pass."""
     inputs = run.inputs
+    outcomes = acceptance_outcomes(run.code.outcomes if run.code else {}, inputs.project.id)
+    met = frozenset(item for item, outcome in outcomes.items() if outcome == "passed")
     found = check_tree(
         InterfaceInputs(
             inputs.tree, inputs.project, inputs.spec, inputs.ports, inputs.work / "interface",
             inputs.scoring.limits.step_seconds.get("interface", 1800), inputs.jobs, promotion=True,
+            met=met,
         ),
         inputs.scoring,
         build=inputs.project.native,
     )  # fmt: skip
-    meets = run.code is not None and "passed" in run.code.outcomes.values()
-    failures = absolute_failures(found, needs_session=meets)
+    failures = absolute_failures(found, needs_session=bool(met))
     if failures:
         raise HarnessError(
             ErrorCode.MINER_TESTS, "The interface check fails on staging:\n" + "\n".join(failures)

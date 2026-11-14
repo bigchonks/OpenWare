@@ -26,11 +26,11 @@ Each tool's state type is in `packages/tool-sdk/src/headless/<tool>.ts`, such as
 
 | Field | Where | What it says |
 |---|---|---|
-| `commands` | each feature | The commands the feature adds: `id`, `summary`, `args` (each argument and what it holds), `result`, `shortcut` (default keys, such as `Ctrl+Shift+Z`) |
+| `commands` | each feature | The commands the feature adds: `id`, `summary`, `args` (each argument and what it holds), `result`, `shortcut` (default keys, such as `Ctrl+Shift+Z`), `focus` (the control that must have the keyboard focus for the shortcut, when not the tool's) |
 | `command` | each control | The command the control runs |
 | `menu` | a menu item | The menu bar button, then each submenu down to the one holding the item |
 | `dialog`, `opens` | a control | The dialog the control is in, or the one it opens |
-| `ui_check` | the top | Fixtures the winner check opens, and commands it runs, before it checks each control |
+| `ui_check` | the top | Fixtures the winner check opens, commands it runs before it checks each control, and `focus`: the control that holds the keyboard focus while it presses a shortcut, such as the track area |
 
 `open` and `save` are commands every tool has: they are the session's own open and save.
 
@@ -55,13 +55,13 @@ Each project lists its test folders in [`product/projects.yaml`](../product/proj
 
 ### Controls the winner check can use
 
-The winner check opens the `ui_check` fixtures, runs its setup, then for each control with a `command`: opens the dialog through the control that `opens` it, follows the `menu` path, uses the control (a click; text typed into a text box; an arrow key on a slider or spin button; a choice from a combo box) and expects the command in the log. It also presses every listed shortcut. So give a control a `command` only where that works:
+The winner check opens the `ui_check` fixtures, runs its setup, then for each control with a `command` of a feature the build has (one of its criteria or bugs passes validation, or the build implements one of its commands): opens the dialog through the control that `opens` it, follows the `menu` path, uses the control (a click; text typed into a text box; an arrow key on a slider or spin button; a choice from a combo box) and expects the command in the log. It also presses every listed shortcut, with the keyboard focus on the command's `focus`, or the tool's `ui_check` focus, or else in the tool's document. So give a control a `command` only where that works:
 
 - not on a control that is absent after the setup, such as the Open button of an empty workspace;
 - not on a text box that appears only while editing, or that needs a valid value;
 - not on a control in a dialog whose opener is disabled after the setup.
 
-A control that is present but disabled passes, and a setup command the build does not implement yet is left out. List a shortcut only when pressing it anywhere in the tool runs the command directly. Once a tool meets any criterion, its interface must use the headless session (`trackSession`, or the native command log); before that, nothing in the interface check counts against it.
+A control that is present but disabled passes, and a setup command the build does not implement yet is left out. List a shortcut only when pressing it with that focus runs the command directly; a key that acts on one focused item, such as Alt and an arrow on a focused page, belongs in the command's summary instead. Once a tool meets any criterion, its interface must use the headless session (`trackSession`, or the native command log); before that, nothing in the interface check counts against it.
 
 ## The winner check
 
