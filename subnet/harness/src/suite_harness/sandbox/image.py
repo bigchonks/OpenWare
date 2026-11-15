@@ -10,6 +10,7 @@ from suite_shared.errors import ErrorCode, HarnessError
 from suite_shared.repo import read_yaml
 
 DOCKERFILE = Path(__file__).with_name("Dockerfile")
+NATIVE_SDK = "packages/native-sdk"
 _PYTHON_FILES = (
     "pyproject.toml",
     "uv.lock",
@@ -38,9 +39,11 @@ def _context_files(root: Path) -> dict[str, Path]:
     }
     files |= {f"python/{name}": root / "subnet" / name for name in _PYTHON_FILES}
     # Native tools' manifests and lockfiles, whose crates the image vendors for offline builds.
-    for manifest in sorted(root.glob("tools/*/Cargo.toml")):
+    # With them, the owner's suite-native crate, which every native tool depends on by path.
+    for manifest in sorted((*root.glob("tools/*/Cargo.toml"), root / NATIVE_SDK / "Cargo.toml")):
         for path in (manifest, manifest.with_name("Cargo.lock")):
-            files[f"native/{path.relative_to(root).as_posix()}"] = path
+            if path.is_file():
+                files[f"native/{path.relative_to(root).as_posix()}"] = path
     files["Dockerfile"] = DOCKERFILE
     return files
 

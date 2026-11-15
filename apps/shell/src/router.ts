@@ -91,6 +91,11 @@ export const router = createRoot(() => {
 			sync();
 			window.scrollTo(0, 0);
 		},
+		/** Moves to another page in place, without a new history entry. */
+		replace(to: string): void {
+			history.replaceState(null, "", to);
+			sync();
+		},
 		/** Changes one query parameter in place, without a new history entry. */
 		setParam(name: string, value: string | null): void {
 			const params = new URLSearchParams(location.search);

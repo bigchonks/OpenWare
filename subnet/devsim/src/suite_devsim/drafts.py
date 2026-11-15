@@ -125,7 +125,10 @@ class Drafts:
             draft.updated_at = now()
             folder = self.folder(draft)
             folder.mkdir(parents=True, exist_ok=True)
-            (folder / "draft.json").write_text(json.dumps(asdict(draft), indent=1) + "\n")
+            # Moved into place whole: pages read drafts while a session saves them.
+            scratch = folder / ".draft.json.new"
+            scratch.write_text(json.dumps(asdict(draft), indent=1) + "\n")
+            scratch.replace(folder / "draft.json")
 
     def create(self, project: str, kind: str, title: str, request: str) -> Draft:
         if kind not in KINDS:

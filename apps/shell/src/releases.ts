@@ -1,9 +1,23 @@
-import type { ShellManifest, ToolRelease } from "@suite/platform/manifest";
+import type {
+	DownloadSystem,
+	ShellManifest,
+	ToolRelease,
+	VersionChanges,
+} from "@suite/platform/manifest";
 import type { Capability } from "@suite/tool-sdk";
 import { createMemo, createRoot, createSignal } from "solid-js";
 
 const MANIFEST_PATH = "/releases/current.json";
 const STALE_AFTER_MS = 10_000;
+
+/** A desktop app's file for one system, at its address on the tool's origin. */
+export interface ShellDownload {
+	os: DownloadSystem;
+	arch: string;
+	url: string;
+	size: number;
+	sha256: string;
+}
 
 /** A tool as the shell hosts it: its manifest entry and the build to load. */
 export interface ShellTool {
@@ -16,9 +30,15 @@ export interface ShellTool {
 	build: string;
 	commit: string;
 	frameSrc: string;
+	/** A desktop app's downloads; empty for an app that runs in the browser. */
+	downloads: ShellDownload[];
+	version: string | null;
+	/** The latest versions with listed changes, newest first; empty when the release lists none. */
+	changes: VersionChanges[];
 }
 
 function toShellTool(entry: ToolRelease, toolsOrigin: string): ShellTool {
+	const base = `${toolsOrigin.replace("{tool}", entry.id)}/${entry.build}/`;
 	return {
 		id: entry.id,
 		name: entry.name,
@@ -28,7 +48,16 @@ function toShellTool(entry: ToolRelease, toolsOrigin: string): ShellTool {
 		telemetryEvents: entry.telemetry_events,
 		build: entry.build,
 		commit: entry.commit,
-		frameSrc: `${toolsOrigin.replace("{tool}", entry.id)}/${entry.build}/`,
+		frameSrc: base,
+		downloads: (entry.downloads ?? []).map((download) => ({
+			os: download.os,
+			arch: download.arch,
+			url: `${base}${download.file}`,
+			size: download.size,
+			sha256: download.sha256,
+		})),
+		version: entry.version ?? null,
+		changes: entry.changes ?? [],
 	};
 }
 

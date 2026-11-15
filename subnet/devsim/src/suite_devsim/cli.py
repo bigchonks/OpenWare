@@ -12,7 +12,7 @@ from typing import Any
 
 import httpx
 
-from suite_devsim import gitrepo, theme
+from suite_devsim import gitrepo, theme, updatekey
 from suite_devsim.auth import issue_miner_token, read_owner_token, write_owner_token
 from suite_devsim.settings import DEFAULT_DATA, DEFAULT_SOURCE, Settings, ports
 from suite_devsim.snapshot import snapshot
@@ -40,8 +40,9 @@ def settings_from(args: argparse.Namespace) -> Settings:
             values[name] = getattr(args, name)
     if getattr(args, "serve_ports", None):
         values["serve_ports"] = ports(args.serve_ports)
-    if getattr(args, "release_token_file", None):
-        values["release_token_file"] = Path(args.release_token_file)
+    for name in ("release_token_file", "environments_file", "update_key_file"):
+        if getattr(args, name, None):
+            values[name] = Path(getattr(args, name))
     if getattr(args, "no_publish", False):
         values["release_api"] = None
     return Settings(**values)
@@ -114,6 +115,16 @@ def owner_token(settings: Settings, rotate: bool) -> int:
     if rotate or not settings.owner_token_file.is_file():
         write_owner_token(settings.owner_token_file)
     print(read_owner_token(settings.owner_token_file))
+    return 0
+
+
+def update_key(settings: Settings) -> int:
+    """Makes the key that signs desktop downloads if there is none, and prints its public half."""
+    key = settings.update_key_file
+    if not key.is_file():
+        updatekey.create(key)
+        print(f"Created {key}. Back it up: installed apps accept only updates signed with it.")
+    print(f"Public key: {updatekey.public_hex(key)}")
     return 0
 
 
@@ -215,6 +226,13 @@ def parser() -> argparse.ArgumentParser:
     serve_args.add_argument("--release-api")
     serve_args.add_argument("--release-token-file")
     serve_args.add_argument(
+        "--environments-file",
+        help="the platform's environments, as its stack's --environments; where desktop apps update from",
+    )
+    serve_args.add_argument(
+        "--update-key-file", help="the Ed25519 private key that signs desktop downloads"
+    )
+    serve_args.add_argument(
         "--no-publish", action="store_true", help="do not publish to a release service"
     )
     serve_args.add_argument("--round-minutes", type=float)
@@ -229,6 +247,9 @@ def parser() -> argparse.ArgumentParser:
     commands.add_parser("owner-token", help="print or replace the owner token").add_argument(
         "--rotate", action="store_true"
     )
+    commands.add_parser(
+        "update-key", help="create the key that signs desktop downloads, and print its public half"
+    ).add_argument("--update-key-file")
     rounds = commands.add_parser("round").add_subparsers(dest="round_command", required=True)
     rounds.add_parser("status", help="each project's latest round")
     rounds.add_parser("close", help="close the open rounds now").add_argument(
@@ -290,6 +311,7 @@ COMMANDS: dict[str, Callable[[Settings, argparse.Namespace], int]] = {
     "serve": lambda settings, _: serve(settings),
     "miner": miner,
     "owner-token": lambda settings, args: owner_token(settings, args.rotate),
+    "update-key": lambda settings, _: update_key(settings),
     "round": round_command,
     "update": _update,
     "promote": lambda settings, args: promote(settings, args.server, not args.no_wait),

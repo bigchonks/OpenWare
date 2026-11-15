@@ -1,10 +1,20 @@
+import type { VersionChanges } from "@suite/platform/manifest";
 import type { Capability } from "@suite/tool-sdk";
 import { type Component, For, Show } from "solid-js";
 import { Dynamic } from "solid-js/web";
 import { CAPABILITY_TEXT } from "../../capabilities.ts";
-import { formatDate } from "../../format.ts";
-import { releases, type ShellTool } from "../../releases.ts";
-import { PrivacyBadge } from "../app-card.tsx";
+import { changeCount, changeGroups } from "../../changes.ts";
+import {
+	archName,
+	downloadFor,
+	isDesktop,
+	SYSTEM_NAMES,
+	systemList,
+	visitorSystem,
+} from "../../downloads.ts";
+import { formatBytes, formatDate, formatDay } from "../../format.ts";
+import { releases, type ShellDownload, type ShellTool } from "../../releases.ts";
+import { DesktopBadge, PrivacyBadge } from "../app-card.tsx";
 import { AppTile } from "../app-tile.tsx";
 import {
 	AlertIcon,
@@ -60,15 +70,157 @@ function AppHeader(props: { tool: ShellTool }) {
 				>
 					<p class="lead">{props.tool.description}</p>
 				</Show>
-				<div class="app-details__actions">
-					<Link href={`/t/${props.tool.id}`} class="button button--primary button--large">
-						Open {props.tool.name}
-						<ArrowRightIcon />
-					</Link>
-					<PrivacyBadge tool={props.tool} />
-				</div>
+				<Show when={isDesktop(props.tool)} fallback={<OpenActions tool={props.tool} />}>
+					<DownloadActions tool={props.tool} />
+				</Show>
 			</div>
 		</header>
+	);
+}
+
+function OpenActions(props: { tool: ShellTool }) {
+	return (
+		<div class="app-details__actions">
+			<Link href={`/t/${props.tool.id}`} class="button button--primary button--large">
+				Open {props.tool.name}
+				<ArrowRightIcon />
+			</Link>
+			<PrivacyBadge tool={props.tool} />
+		</div>
+	);
+}
+
+const downloadFacts = (download: ShellDownload) =>
+	`${archName(download.arch)}, ${formatBytes(download.size)}`;
+
+/** The download for the visitor's system, or where the app is available when it has none. */
+function DownloadActions(props: { tool: ShellTool }) {
+	const own = () => downloadFor(props.tool, visitorSystem());
+	return (
+		<div class="app-details__actions">
+			<Show
+				when={own()}
+				fallback={<p class="app-details__availability">Available for {systemList(props.tool)}.</p>}
+			>
+				{(download) => (
+					<>
+						<a href={download().url} class="button button--primary button--large" download="">
+							<DownloadIcon />
+							Download for {SYSTEM_NAMES[download().os]}
+						</a>
+						<span class="muted">
+							<Show when={props.tool.version}>{(version) => <>Version {version()}, </>}</Show>
+							{downloadFacts(download())}
+						</span>
+					</>
+				)}
+			</Show>
+			<DesktopBadge />
+		</div>
+	);
+}
+
+function Downloads(props: { tool: ShellTool }) {
+	const unsigned = () => props.tool.downloads.some((download) => download.os === "windows");
+	return (
+		<section class="app-details__downloads" aria-labelledby="app-downloads-heading">
+			<h2 id="app-downloads-heading">Downloads</h2>
+			<ul class="download-list">
+				<For each={props.tool.downloads}>
+					{(download) => (
+						<li class="card download">
+							<div class="download__head">
+								<div>
+									<h3 class="download__system">{SYSTEM_NAMES[download.os]}</h3>
+									<p class="muted">{downloadFacts(download)}</p>
+								</div>
+								<a href={download.url} class="button" download="">
+									<DownloadIcon />
+									Download
+									<span class="visually-hidden"> for {SYSTEM_NAMES[download.os]}</span>
+								</a>
+							</div>
+							<dl class="facts facts--muted download__facts">
+								<dt>SHA-256</dt>
+								<dd>
+									<code class="download__checksum">{download.sha256}</code>
+								</dd>
+							</dl>
+						</li>
+					)}
+				</For>
+			</ul>
+			<Show when={unsigned()}>
+				<p class="muted">
+					The Windows build is not signed yet, so Windows may ask before it runs the app.
+				</p>
+			</Show>
+		</section>
+	);
+}
+
+function ChangeLists(props: { changes: VersionChanges }) {
+	return (
+		<Show
+			when={changeGroups(props.changes).length > 0}
+			fallback={<p class="muted">No listed changes.</p>}
+		>
+			<For each={changeGroups(props.changes)}>
+				{(group) => (
+					<div class="changes__group">
+						<h4 class="changes__label">{group.label}</h4>
+						<ul class="changes__items">
+							<For each={group.items}>{(item) => <li>{item}</li>}</For>
+						</ul>
+					</div>
+				)}
+			</For>
+		</Show>
+	);
+}
+
+/** The newest version's changes, then each earlier version folded away. */
+function WhatsNew(props: { tool: ShellTool }) {
+	const earlier = () => props.tool.changes.slice(1);
+	return (
+		<Show when={props.tool.changes[0]}>
+			{(newest) => (
+				<section class="app-details__changes" aria-labelledby="app-changes-heading">
+					<h2 id="app-changes-heading">What's new</h2>
+					<div class="card changes">
+						<div class="changes__head">
+							<h3 class="changes__version">Version {newest().version}</h3>
+							<time class="muted" datetime={newest().date}>
+								{formatDay(newest().date)}
+							</time>
+						</div>
+						<ChangeLists changes={newest()} />
+					</div>
+					<Show when={earlier().length > 0}>
+						<h3 class="changes__earlier">Earlier versions</h3>
+						<ul class="changes__history">
+							<For each={earlier()}>
+								{(entry) => (
+									<li>
+										<details class="changes__older">
+											<summary>
+												<ChevronRightIcon size={16} />
+												<span class="changes__older-version">Version {entry.version}</span>
+												<span class="muted">
+													<time datetime={entry.date}>{formatDay(entry.date)}</time>,{" "}
+													{changeCount(entry)}
+												</span>
+											</summary>
+											<ChangeLists changes={entry} />
+										</details>
+									</li>
+								)}
+							</For>
+						</ul>
+					</Show>
+				</section>
+			)}
+		</Show>
 	);
 }
 
@@ -95,6 +247,18 @@ function Capabilities(props: { tool: ShellTool }) {
 					</For>
 				</ul>
 			</Show>
+		</section>
+	);
+}
+
+function DesktopPrivacyNote(props: { tool: ShellTool }) {
+	return (
+		<section class="card app-details__card" aria-labelledby="app-privacy-heading">
+			<h2 id="app-privacy-heading" class="app-details__card-title">
+				<ShieldIcon />
+				Privacy
+			</h2>
+			<p>{props.tool.name} runs on your computer. Files you open stay on it.</p>
 		</section>
 	);
 }
@@ -134,6 +298,14 @@ function VersionFacts(props: { tool: ShellTool }) {
 				Version
 			</h2>
 			<dl class="facts facts--muted">
+				<Show when={props.tool.version}>
+					{(version) => (
+						<>
+							<dt>Version</dt>
+							<dd>{version()}</dd>
+						</>
+					)}
+				</Show>
 				<dt>Build</dt>
 				<dd>
 					<code>{props.tool.build.slice(0, 12)}</code>
@@ -170,9 +342,16 @@ export function AppDetailsPage(props: { tool: ShellTool }) {
 			</nav>
 			<AppHeader tool={props.tool} />
 			<div class="app-details__body">
-				<Capabilities tool={props.tool} />
+				<div class="app-details__main">
+					<Show when={isDesktop(props.tool)} fallback={<Capabilities tool={props.tool} />}>
+						<Downloads tool={props.tool} />
+					</Show>
+					<WhatsNew tool={props.tool} />
+				</div>
 				<div class="app-details__aside">
-					<PrivacyNote tool={props.tool} />
+					<Show when={isDesktop(props.tool)} fallback={<PrivacyNote tool={props.tool} />}>
+						<DesktopPrivacyNote tool={props.tool} />
+					</Show>
 					<VersionFacts tool={props.tool} />
 				</div>
 			</div>

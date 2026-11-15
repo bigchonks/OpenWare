@@ -107,6 +107,12 @@ def native_build(tool: str) -> tuple[Command, ...]:
     return (("bash", "scripts/native-vendor.sh"), (*_cargo(tool, "build"), "--release"))
 
 
+def native_package(tool: str, systems: tuple[str, ...] = ()) -> Command:
+    """What packages a native tool for download: its release build for each of `systems`, or for
+    every system the machine can build for, in the tool's dist folder (scripts/native-package.sh)."""
+    return ("bash", "scripts/native-package.sh", tool, *systems)
+
+
 def native_headless(tool: str) -> tuple[Command, ...]:
     """What builds a native tool's headless binary for its validation tests, in the debug profile
     its unit tests already compiled: its crates, then target/native/debug/headless."""

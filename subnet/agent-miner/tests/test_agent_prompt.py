@@ -71,7 +71,8 @@ def test_task_prompt_lists_open_work_by_priority_with_rules_and_facts() -> None:
     assert "call the run_checks tool" in text and "docs/styling.md" in text
     flat = " ".join(text.split())
     assert "call the run_tests tool" in flat and "allow it at least 30 minutes" in flat
-    assert "Do not change or delete" in flat and "1500 changed lines and a 512 KB" in flat
+    assert "Do not change or delete" in flat and "patch within 512 KB" in flat
+    assert "changed lines" not in flat
     assert "counts for nothing, so finish each feature you start" in flat
     assert "for every feature you complete or bug you fix" in flat
     assert text.rstrip().endswith("Stop work by 2026-11-06 12:45 UTC, 45 minutes from now.")
@@ -157,3 +158,10 @@ def test_work_that_carries_into_the_next_round_has_no_stop_time_unless_limited()
     assert "minutes are left" not in fix_prompt(report, [], None)
     assert fix_prompt(report, [], None).endswith("Run the full check again, then finish.\n")
     assert "minutes are left" not in next_prompt({"score": {"value": 2.5}}, None)
+
+
+def test_a_native_tool_takes_its_version_and_updates_from_the_suite_crate() -> None:
+    native = task_prompt(replace(facts(frozenset()), native=True), NOW)
+    assert "packages/native-sdk/README.md" in native
+    assert "`suite_native::version()`" in native and "`suite_native::updates`" in native
+    assert "suite_native" not in task_prompt(facts(frozenset()), NOW)

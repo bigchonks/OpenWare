@@ -12,6 +12,9 @@ const tool = (id: string, name: string, project: string, description = ""): Shel
 	build: "0".repeat(32),
 	commit: "0".repeat(40),
 	frameSrc: "",
+	downloads: [],
+	version: null,
+	changes: [],
 });
 
 describe("projectLabel", () => {

@@ -12,11 +12,14 @@ from pathlib import Path
 from typing import Any, Protocol
 
 from suite_devsim import gitrepo
+from suite_devsim.changes import ChangeLog
 from suite_devsim.store import Store
+from suite_harness.local.base import PACKAGE_INPUTS
 from suite_harness.local.commands import REGISTRY
 from suite_harness.local.run import command_env, run_command
 from suite_releaser.build_id import build_id, digest_tree
-from suite_releaser.loop import RELEASE_FIELDS
+from suite_releaser.loop import release_entry
+from suite_releaser.version import tool_version
 
 log = logging.getLogger("suite_devsim.publish")
 
@@ -71,13 +74,25 @@ class Publisher:
         projects: Callable[[], tuple[str, ...]],
         built_tree: Callable[[str], Path | None],
         api: ReleaseClient | None,
+        changes: ChangeLog | None = None,
+        native: Callable[[str], bool] = lambda _project: False,
     ) -> None:
-        """`built_tree(commit)` is the built checkout of a staging commit, or None if not built yet."""
+        """`built_tree(commit)` is the built checkout of a staging commit, or None if not built
+        yet. `native(project)` says whether the project is a native tool."""
         self.repo = repo
         self.store = store
         self.projects = projects
         self.built_tree = built_tree
         self.api = api
+        self.changes = changes
+        self.native = native
+
+    def inputs(self, project: str) -> tuple[str, ...]:
+        """The path prefixes outside a tool's folder that also decide its version."""
+        return PACKAGE_INPUTS if self.native(project) else ()
+
+    def version(self, commit: str, project: str, tool_dir: str) -> str:
+        return tool_version(self.repo, commit, tool_dir, self.inputs(project))
 
     def builds(self, commit: str) -> dict[str, Build] | None:
         tree = self.built_tree(commit)
@@ -87,10 +102,16 @@ class Publisher:
         for tool in registry(tree):
             dist = tree / tool["dir"] / "dist"
             if tool["project"] in self.projects() and dist.is_dir():
-                entry = {field: tool[field] for field in RELEASE_FIELDS}
-                found[tool["id"]] = Build(
-                    entry | {"build": build_id(digest_tree(dist)), "commit": commit}, dist
+                build = build_id(digest_tree(dist))
+                project, tool_dir = tool["project"], tool["dir"]
+                version = self.version(commit, project, tool_dir)
+                changes = (
+                    self.changes.changes(project, tool_dir, self.inputs(project), commit)
+                    if self.changes
+                    else None
                 )
+                entry = release_entry(tool, dist, build, commit, version, changes)
+                found[tool["id"]] = Build(entry, dist)
         return found
 
     def expected(self, commit: str) -> dict[str, str] | None:

@@ -67,6 +67,50 @@ The release service writes every key. The platform reads only builds, `releases/
 
 Release manifests follow [`schemas/release.schema.json`](../schemas/release.schema.json). A release id is the creation time in UTC followed by a hash of the tool list, so ids sort in creation order.
 
+A tool's entry may carry its `version` and `changes`: its latest versions, newest first, each with a `date` and what it `added` and `fixed` ([D52](decisions/0052-versions-and-in-app-updates.md)). The publisher writes both; the platform stores and shows them. A version is `major.minor` from the tool's manifest, then the number of commits that changed what the tool is built from.
+
+## Desktop tools
+
+A desktop tool is released like a browser tool ([D51](decisions/0051-desktop-downloads.md)). Its build holds one file per system and `downloads.json`, written by `scripts/native-package.sh <tool>`:
+
+| File | System |
+|---|---|
+| `<tool>-windows-x86_64.exe` | Windows, 64-bit. Not signed yet. |
+| `<tool>-linux-x86_64.tar.gz` | Linux, 64-bit: the app's binary in an archive, which keeps it executable |
+| `downloads.json` | Each download's `os`, `arch`, `file`, `size` and `sha256`, and its `signature` when packaging had a key |
+| `version.txt` | The version compiled into the downloads, when packaging was given one |
+
+A publisher copies `downloads.json` into the tool's release entry as `downloads`, and `version.txt` as `version`. The release service refuses a download that is not a file of the uploaded build with that size and hash, and a signed download without a version. The tool origin answers a download with `Content-Disposition: attachment`, also when a tab opens it. In the shell, the tool's page at `/apps/<id>` has the downloads.
+
+### Versions and updates
+
+A desktop tool shows its version and updates from inside ([D52](decisions/0052-versions-and-in-app-updates.md)). Both come from the `suite-native` crate ([`packages/native-sdk`](../packages/native-sdk/README.md)), which packaging configures through the environment:
+
+| Variable | Compiled in as |
+|---|---|
+| `SUITE_APP_VERSION` | The version the tool shows. Without it the tool reports `0.0.0-dev` |
+| `SUITE_UPDATE_STABLE`, `SUITE_UPDATE_PREVIEW` | The shell origins of the Stable and Preview update channels: production and staging |
+| `SUITE_UPDATE_KEY` | A file with the Ed25519 private key, in PEM. Its public half is compiled in, and each download is signed |
+
+A signature covers the text `suite-update-v1`, the tool's id, the version, the system, the architecture and the file's SHA-256, one per line, and is written in hex.
+
+Each shell origin answers `GET /releases/apps/<tool>.json` for a tool of its current release, without a cache, and 404 for any other tool:
+
+```json
+{
+  "id": "audio-editor-native",
+  "name": "Audio editor (desktop)",
+  "version": "0.1.47",
+  "page": "https://<shell origin>/apps/audio-editor-native",
+  "changes": [{ "version": "0.1.47", "date": "2026-11-14T18:35:20+00:00", "added": ["..."], "fixed": [] }],
+  "downloads": [{ "os": "windows", "arch": "x86_64", "url": "https://<tool origin>/<build>/<file>", "size": 123, "sha256": "...", "signature": "..." }]
+}
+```
+
+`version` is `null` for an entry without one. A tool offers the feed's version when it is greater than its own. It installs a download only after checking its signature with the compiled-in key and its SHA-256, and otherwise offers the app's page. Installed tools read this address for as long as they exist, so its fields are only ever added to.
+
+Packaging for Windows needs the `x86_64-pc-windows-gnu` Rust target and the MinGW compiler (`gcc-mingw-w64-x86-64`). Without them the script packages Linux alone. `scripts/native-package.sh <tool> windows` packages one system.
+
 ## Release flow
 
 1. A merge moves main.
@@ -86,14 +130,15 @@ The shell (`apps/shell`) is a single-page app that the site Worker serves on eve
 |---|---|
 | `/` | Landing page: what Suite is, featured apps from the current release, and links to the catalog and to an account |
 | `/apps` | The app catalog, with a search, one filter per project and **Recently used**. The search and filter stay in the address as `?q=` and `?category=` |
-| `/apps/<id>` | An app's details: what it can do, a privacy note, its build, source commit and release date, and a button that opens it |
-| `/t/<id>` | The app workspace: a compact app bar above the app's frame. Tool origins redirect here and the harness opens it, so this address does not change |
+| `/apps/<id>` | An app's details: what it can do, a privacy note, its version, build, source commit and release date, and a button that opens it. A desktop app has its downloads instead: a button for the visitor's system, and every download with its size and SHA-256. **What's new** lists what each version added and fixed, the newest open and earlier versions folded |
+| `/t/<id>` | The app workspace: a compact app bar above the app's frame. Tool origins redirect here and the harness opens it, so this address does not change. A desktop app's address here leads to its details |
 | `/files` | Files in two tabs: **On this device**, each app's scratch files in this browser, and **Cloud**, the signed-in account's cloud files |
 | `/settings` | The colour theme, the storage each app uses in this browser, and the environment and release the site serves |
 | `/account` | Sign up or sign in with a passkey, or sign in with a recovery code. Signed in, it shows the profile, cloud storage use, passkeys, recovery codes and **Sign out** |
 
 `/tools/<id>`, the old address of an app's page, redirects to `/apps/<id>`. Any other address shows **Page not found**. Each page sets the document title and, after a navigation, moves focus to its heading, or to the app area in the workspace. Every page except the workspace has the same header, with links to Apps and Files, the account link and the Theme select, and a footer with the release id. On a staging site the header says **Staging**.
 
+- **Desktop apps.** An app with downloads runs on the computer, not in the browser. Its card says **Desktop app** and its name opens its details.
 - **App tiles.** Each app appears as a two-letter tile made from its name, in a colour chosen by a hash of its project id ([D40](decisions/0040-landing-catalog-and-app-tiles.md)).
 - **Recently used.** Opening an app records it in this browser. The catalog shows the last 6 opened, newest first, that are still in the release.
 - **Workspace.** The app bar holds the app's tile and name, a **Details** link, **Focus mode**, the Theme select and the account link. Focus mode shrinks the bar to a slim strip with the app's name and the way out, so the app gets almost the whole window. A loading screen covers the app until its `connect()` reaches the shell. After 15 seconds it says the app did not start and offers **Reload**.
@@ -183,7 +228,7 @@ Each stack keeps its own list of running Workers in `<state>/registry`, so two s
 
 | Test | Covers | Run |
 |---|---|---|
-| `services/platform/test` | Serving rules, environments, build id vector | `pnpm --filter @suite/platform test` |
+| `services/platform/test` | Serving rules, environments, build id vector, release entries and the update feed | `pnpm --filter @suite/platform test` |
 | `services/releases/test` | Release API, promotion, rollback, schedule, history, schema | `pnpm --filter @suite/releases test` |
 | `services/accounts/test` | Sign-up, sign-in, sessions, recovery codes, origin checks, cloud files, storage limits and usage events, against a throwaway Postgres container | `pnpm --filter @suite/accounts test` (needs Docker) |
 | Tests in `apps/shell/src` | Routes, app tiles and their colour contrast, the first-paint token fallbacks, catalog filters, Recently used, toasts, scratch storage, handoffs and cloud calls | `pnpm --filter @suite/shell test` |

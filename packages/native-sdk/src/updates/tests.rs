@@ -1,0 +1,424 @@
+use std::collections::HashMap;
+use std::fs;
+use std::io::{Read, Write};
+use std::net::TcpListener;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
+
+use ed25519_dalek::{Signer, SigningKey};
+use flate2::Compression;
+use flate2::write::GzEncoder;
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+
+use super::feed::{Download, compare};
+use super::verify::signed_message;
+use super::{Channel, Check, Progress, Update, UpdateError, Updater, fetch};
+use crate::settings::Settings;
+
+const TOOL: &str = "desk-editor";
+const FEED: &str = "/releases/apps/desk-editor.json";
+const OS: &str = std::env::consts::OS;
+const ARCH: &str = std::env::consts::ARCH;
+
+fn key() -> SigningKey {
+    SigningKey::from_bytes(&[7u8; 32])
+}
+
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+fn sha256(bytes: &[u8]) -> String {
+    hex(&Sha256::digest(bytes))
+}
+
+/// A site on this computer that answers each path with the body given for it.
+struct Site {
+    url: String,
+    files: Arc<Mutex<HashMap<String, Vec<u8>>>>,
+    hits: Arc<Mutex<Vec<String>>>,
+}
+
+impl Site {
+    fn start() -> Self {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://127.0.0.1:{}", listener.local_addr().unwrap().port());
+        let files: Arc<Mutex<HashMap<String, Vec<u8>>>> = Arc::default();
+        let hits: Arc<Mutex<Vec<String>>> = Arc::default();
+        let (served, seen) = (files.clone(), hits.clone());
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let Ok(mut stream) = stream else { continue };
+                let mut request = Vec::new();
+                let mut byte = [0u8; 1];
+                while !request.ends_with(b"\r\n\r\n") && stream.read(&mut byte).unwrap_or(0) == 1 {
+                    request.push(byte[0]);
+                }
+                let line = String::from_utf8_lossy(&request);
+                let path = line.split(' ').nth(1).unwrap_or_default().to_owned();
+                seen.lock().unwrap().push(path.clone());
+                let body = served.lock().unwrap().get(&path).cloned();
+                let (status, body) = match body {
+                    Some(body) => ("200 OK", body),
+                    None => ("404 Not Found", b"{}".to_vec()),
+                };
+                let head = format!(
+                    "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    body.len()
+                );
+                let _ = stream.write_all(head.as_bytes());
+                let _ = stream.write_all(&body);
+            }
+        });
+        Self { url, files, hits }
+    }
+
+    fn serve(&self, path: &str, body: impl Into<Vec<u8>>) {
+        self.files
+            .lock()
+            .unwrap()
+            .insert(path.to_owned(), body.into());
+    }
+
+    fn feed(&self, feed: &Value) {
+        self.serve(FEED, feed.to_string());
+    }
+
+    fn asked(&self, path: &str) -> bool {
+        self.hits.lock().unwrap().iter().any(|hit| hit == path)
+    }
+
+    /// A download entry for `file`, which the site serves as `bytes`, signed for `version`.
+    fn download(&self, version: &str, file: &str, bytes: &[u8]) -> Value {
+        self.serve(&format!("/{file}"), bytes);
+        let mut entry = Download {
+            os: OS.to_owned(),
+            arch: ARCH.to_owned(),
+            url: format!("{}/{file}", self.url),
+            size: bytes.len() as u64,
+            sha256: sha256(bytes),
+            signature: None,
+        };
+        let message = signed_message(TOOL, version, &entry);
+        entry.signature = Some(hex(&key().sign(message.as_bytes()).to_bytes()));
+        json!({"os": entry.os, "arch": entry.arch, "url": entry.url, "size": entry.size,
+            "sha256": entry.sha256, "signature": entry.signature})
+    }
+}
+
+/// An updater on version 0.1.5 that trusts the test key and installs to a file of its own.
+struct Fixture {
+    site: Site,
+    target: PathBuf,
+    updater: Updater,
+}
+
+fn fixture(name: &str) -> Fixture {
+    let site = Site::start();
+    let folder = std::env::temp_dir().join(format!("suite-native-{}-{name}", std::process::id()));
+    let _ = fs::remove_dir_all(&folder);
+    fs::create_dir_all(&folder).unwrap();
+    let target = folder.join("app");
+    fs::write(&target, b"old version").unwrap();
+    let settings = Settings {
+        version: "0.1.5".to_owned(),
+        stable: Some(site.url.clone()),
+        preview: None,
+        public_key: Some(hex(key().verifying_key().as_bytes())),
+        target: Some(target.clone()),
+    };
+    let updater = Updater::with_settings(TOOL, settings);
+    Fixture {
+        site,
+        target,
+        updater,
+    }
+}
+
+impl Fixture {
+    fn offer(&self, downloads: Vec<Value>) -> Update {
+        self.site.feed(&json!({"id": TOOL, "version": "0.1.7", "page": format!("{}/apps/{TOOL}", self.site.url), "downloads": downloads}));
+        match self.updater.check(Channel::Stable).unwrap() {
+            Check::Available(update) => update,
+            Check::Current { .. } => panic!("an update was expected"),
+        }
+    }
+
+    fn install(&self, update: &Update) -> Result<Vec<Progress>, UpdateError> {
+        let mut seen = Vec::new();
+        self.updater
+            .install(update, &mut |progress| seen.push(progress))?;
+        Ok(seen)
+    }
+
+    fn untouched(&self) -> bool {
+        let leftovers = fs::read_dir(self.target.parent().unwrap()).unwrap().count();
+        fs::read(&self.target).unwrap() == b"old version" && leftovers == 1
+    }
+}
+
+fn set(field: &str, value: Value, mut entry: Value) -> Value {
+    entry[field] = value;
+    entry
+}
+
+#[test]
+fn versions_compare_by_their_numbers() {
+    use std::cmp::Ordering::{Equal, Greater, Less};
+    assert_eq!(compare("0.1.10", "0.1.9"), Greater);
+    assert_eq!(compare("0.2.0", "0.10.0"), Less);
+    assert_eq!(compare("1.0", "1.0.0"), Equal);
+    assert_eq!(compare("0.1.5-dev", "0.1.5"), Equal);
+    assert_eq!(compare("0.0.1", "0.0.0-dev"), Greater);
+    assert_eq!(compare("dev", "0.0.1"), Less);
+}
+
+#[test]
+fn channels_parse_from_their_names() {
+    assert_eq!("stable".parse(), Ok(Channel::Stable));
+    assert_eq!("preview".parse(), Ok(Channel::Preview));
+    assert_eq!(Channel::Preview.as_str(), "preview");
+    assert_eq!(Channel::default(), Channel::Stable);
+    assert!("beta".parse::<Channel>().is_err());
+}
+
+#[test]
+fn plain_http_is_for_this_computer_only() {
+    assert!(fetch::allowed("https://suite.example/apps/x"));
+    assert!(fetch::allowed("http://127.0.0.1:4173/x"));
+    assert!(fetch::allowed("http://app.localhost:4173"));
+    assert!(fetch::allowed("http://[::1]:8080/x"));
+    assert!(!fetch::allowed("http://suite.example/x"));
+    assert!(!fetch::allowed("http://localhost@suite.example/x"));
+    assert!(!fetch::allowed("http://localhost.suite.example/x"));
+    assert!(!fetch::allowed("file:///etc/passwd"));
+    assert!(!fetch::allowed("https://"));
+}
+
+#[test]
+fn a_site_over_plain_http_elsewhere_is_refused() {
+    let settings = Settings {
+        version: "0.1.5".to_owned(),
+        stable: Some("http://suite.example".to_owned()),
+        ..Settings::default()
+    };
+    let outcome = Updater::with_settings(TOOL, settings).check(Channel::Stable);
+    assert!(
+        matches!(outcome, Err(UpdateError::Network(_))),
+        "{outcome:?}"
+    );
+}
+
+#[test]
+fn a_build_without_sites_is_unsupported() {
+    let updater = Updater::with_settings(TOOL, Settings::default());
+    assert!(!updater.supported());
+    assert_eq!(
+        updater.check(Channel::Stable).err(),
+        Some(UpdateError::Unsupported)
+    );
+}
+
+#[test]
+fn the_same_or_an_older_version_is_current() {
+    let f = fixture("current");
+    assert!(f.updater.supported());
+    for version in [json!("0.1.5"), json!("0.1.4"), Value::Null] {
+        f.site.feed(&json!({"id": TOOL, "version": version}));
+        let found = f.updater.check(Channel::Stable).unwrap();
+        assert!(
+            matches!(found, Check::Current { ref version } if version == "0.1.5"),
+            "{found:?}"
+        );
+    }
+    assert_eq!(
+        f.updater.check(Channel::Preview).err(),
+        Some(UpdateError::Unsupported)
+    );
+}
+
+#[test]
+fn a_newer_version_lists_what_changed_since_the_running_one() {
+    let f = fixture("available");
+    let change = |version: &str, added: &str| json!({"version": version, "date": "2026-11-14T18:35:20+00:00", "added": [added], "fixed": [], "extra": 1});
+    f.site.feed(&json!({
+        "id": TOOL, "name": "Desk editor", "version": "0.1.7", "page": "https://suite.example/apps/desk-editor",
+        "changes": [change("0.1.5", "five"), change("0.1.6", "six"), change("0.1.7", "seven"), change("0.1.4", "four"), change("0.1.8", "eight")],
+        "downloads": [f.site.download("0.1.7", "app.bin", b"new version")],
+    }));
+    let Check::Available(update) = f.updater.check(Channel::Stable).unwrap() else {
+        panic!("an update was expected");
+    };
+    assert_eq!(update.version, "0.1.7");
+    assert_eq!(update.page, "https://suite.example/apps/desk-editor");
+    assert_eq!(update.size, 11);
+    assert!(update.installable());
+    let listed: Vec<_> = update
+        .changes
+        .iter()
+        .map(|c| (c.version.as_str(), c.added[0].as_str()))
+        .collect();
+    assert_eq!(listed, [("0.1.7", "seven"), ("0.1.6", "six")]);
+    assert_eq!(update.changes[0].date, "2026-11-14T18:35:20+00:00");
+}
+
+#[test]
+fn a_feed_that_is_missing_or_wrong_is_a_problem() {
+    let f = fixture("feed");
+    assert!(matches!(
+        f.updater.check(Channel::Stable),
+        Err(UpdateError::Feed(_))
+    ));
+    let nowhere = Settings {
+        stable: Some("http://127.0.0.1:9".to_owned()),
+        ..Settings::default()
+    };
+    let unreachable = Updater::with_settings(TOOL, nowhere).check(Channel::Stable);
+    assert!(
+        matches!(unreachable, Err(UpdateError::Network(_))),
+        "{unreachable:?}"
+    );
+    f.site.serve(FEED, "not json");
+    assert!(matches!(
+        f.updater.check(Channel::Stable),
+        Err(UpdateError::Feed(_))
+    ));
+    f.site
+        .feed(&json!({"id": "another-app", "version": "9.0.0"}));
+    assert!(matches!(
+        f.updater.check(Channel::Stable),
+        Err(UpdateError::Feed(_))
+    ));
+    f.site.feed(&json!({"id": TOOL, "version": "newest"}));
+    assert!(matches!(
+        f.updater.check(Channel::Stable),
+        Err(UpdateError::Feed(_))
+    ));
+}
+
+#[test]
+fn an_update_without_a_signed_download_for_this_system_is_not_installable() {
+    let f = fixture("unsigned");
+    let mut unsigned = f.site.download("0.1.7", "app.bin", b"new version");
+    unsigned.as_object_mut().unwrap().remove("signature");
+    let update = f.offer(vec![unsigned]);
+    assert!(!update.installable());
+    assert_eq!(f.install(&update).err(), Some(UpdateError::Signature));
+
+    let other = set(
+        "os",
+        json!("other-system"),
+        f.site.download("0.1.7", "app.bin", b"new version"),
+    );
+    let update = f.offer(vec![other]);
+    assert!(!update.installable());
+    assert_eq!(update.size, 0);
+    assert!(matches!(f.install(&update), Err(UpdateError::Feed(_))));
+    assert!(f.untouched());
+    assert_eq!(f.updater.open_page(&update), Ok(()));
+}
+
+#[test]
+fn a_bad_signature_is_refused_before_anything_is_downloaded() {
+    let f = fixture("signature");
+    let signed_for_another_version = f.site.download("0.1.6", "app.bin", b"new version");
+    let update = f.offer(vec![signed_for_another_version]);
+    assert!(update.installable());
+    assert_eq!(f.install(&update).err(), Some(UpdateError::Signature));
+
+    let forged = set(
+        "signature",
+        json!("ab".repeat(64)),
+        f.site.download("0.1.7", "app.bin", b"new version"),
+    );
+    assert_eq!(
+        f.install(&f.offer(vec![forged])).err(),
+        Some(UpdateError::Signature)
+    );
+    assert!(!f.site.asked("/app.bin"));
+    assert!(f.untouched());
+}
+
+#[test]
+fn a_file_that_is_not_the_signed_one_is_refused() {
+    let f = fixture("tampered");
+    let entry = f.site.download("0.1.7", "app.bin", b"new version");
+    f.site.serve("/app.bin", "bad version");
+    assert_eq!(
+        f.install(&f.offer(vec![entry])).err(),
+        Some(UpdateError::Checksum)
+    );
+    assert!(f.site.asked("/app.bin"));
+    assert!(f.untouched());
+
+    let gone = f.site.download("0.1.7", "gone.bin", b"new version");
+    f.site.files.lock().unwrap().remove("/gone.bin");
+    assert!(matches!(
+        f.install(&f.offer(vec![gone])),
+        Err(UpdateError::Feed(_))
+    ));
+    assert!(f.untouched());
+}
+
+#[test]
+fn a_download_larger_than_signed_is_refused() {
+    let f = fixture("oversize");
+    let entry = f.site.download("0.1.7", "app.bin", b"new version");
+    f.site.serve("/app.bin", vec![b'x'; 300_000]);
+    assert_eq!(
+        f.install(&f.offer(vec![entry])).err(),
+        Some(UpdateError::Checksum)
+    );
+    assert!(f.untouched());
+}
+
+#[test]
+fn a_verified_file_replaces_the_binary() {
+    let f = fixture("raw");
+    let update = f.offer(vec![f.site.download("0.1.7", "app.bin", b"new version")]);
+    let progress = f.install(&update).unwrap();
+    assert_eq!(
+        progress.last(),
+        Some(&Progress {
+            received: 11,
+            total: 11
+        })
+    );
+    assert_eq!(fs::read(&f.target).unwrap(), b"new version");
+    assert_eq!(fs::read_dir(f.target.parent().unwrap()).unwrap().count(), 1);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        assert_eq!(
+            fs::metadata(&f.target).unwrap().permissions().mode() & 0o777,
+            0o755
+        );
+    }
+    assert_eq!(f.updater.restart(), Ok(()));
+}
+
+#[test]
+fn a_verified_archive_is_unpacked_into_the_binary() {
+    let f = fixture("archive");
+    let mut archive = tar::Builder::new(GzEncoder::new(Vec::new(), Compression::default()));
+    let mut header = tar::Header::new_gnu();
+    header.set_size(11);
+    header.set_mode(0o644);
+    header.set_cksum();
+    archive
+        .append_data(&mut header, "desk-editor", &b"new version"[..])
+        .unwrap();
+    let packed = archive.into_inner().unwrap().finish().unwrap();
+    let update = f.offer(vec![f.site.download("0.1.7", "app.tar.gz", &packed)]);
+    assert_eq!(update.size, packed.len() as u64);
+    f.install(&update).unwrap();
+    assert_eq!(fs::read(&f.target).unwrap(), b"new version");
+    assert_eq!(fs::read_dir(f.target.parent().unwrap()).unwrap().count(), 1);
+
+    let empty = tar::Builder::new(GzEncoder::new(Vec::new(), Compression::default()));
+    let packed = empty.into_inner().unwrap().finish().unwrap();
+    let update = f.offer(vec![f.site.download("0.1.7", "empty.tar.gz", &packed)]);
+    assert!(matches!(f.install(&update), Err(UpdateError::Install(_))));
+    assert_eq!(fs::read(&f.target).unwrap(), b"new version");
+}

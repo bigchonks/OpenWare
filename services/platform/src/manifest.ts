@@ -1,3 +1,9 @@
 // Types the shell reads from /releases/current.json. The shell imports types only.
-export type { Release, ToolRelease } from "./release.ts";
-export type { ShellManifest } from "./site-handler.ts";
+export type {
+	DownloadSystem,
+	Release,
+	ToolDownload,
+	ToolRelease,
+	VersionChanges,
+} from "./release.ts";
+export type { FeedDownload, ShellManifest, UpdateFeed } from "./site-handler.ts";

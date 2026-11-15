@@ -27,6 +27,20 @@
 				}
 			}
 		},
+		"downloads": {
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["systems"],
+			"properties": {
+				"systems": {
+					"description": "The systems the sim packages native tools for. Without this section it packages for every system its server can build for.",
+					"type": "array",
+					"minItems": 1,
+					"uniqueItems": true,
+					"items": { "enum": ["windows", "linux"] }
+				}
+			}
+		},
 		"quality": {
 			"type": "object",
 			"additionalProperties": false,

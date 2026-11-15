@@ -169,8 +169,3 @@ def check_scope(patch: Patch, project: Project, scope: Scope, scoring: Scoring) 
             ErrorCode.MINER_SCOPE,
             f"No claim covers {', '.join(unclaimed)}. Allowed: {', '.join(scope.patterns)}",
         )
-    if patch.changed_lines > scoring.limits.diff_lines:
-        raise HarnessError(
-            ErrorCode.MINER_DIFF_TOO_LARGE,
-            f"The diff changes {patch.changed_lines} lines; the limit is {scoring.limits.diff_lines}",
-        )

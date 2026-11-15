@@ -78,11 +78,15 @@ class RoundMachine:
         ops: Operations,
         minutes: Callable[[], float],
         clock: Callable[[], datetime] = utcnow,
+        stopping: Callable[[], bool] = lambda: False,
     ) -> None:
         self.store = store
         self.ops = ops
         self.minutes = minutes
         self.clock = clock
+        self.stopping = stopping
+        """Whether the sim is being stopped. Stopping ends the commands of the work in progress, so
+        what that work reports is not a result: it is left to run again at the next start."""
         self.update_pending = False
         self.problems: dict[str, str] = {}
         """Why a project's next round cannot open, by project."""
@@ -214,6 +218,8 @@ class RoundMachine:
             try:
                 self.ops.prepare(base, project)
             except HarnessError as error:
+                if self.stopping():
+                    return True
                 self._blocked[project] = base
                 self.problems[project] = (
                     f"{project}: its next round cannot open, because staging {base[:9]} does not "
@@ -231,6 +237,8 @@ class RoundMachine:
             ranked = self.ranked(round_id, project)
             if ranked and self.ops.merge(round_id, project, ranked) is not None:
                 merged = True
+        if self.stopping():
+            return
         with self._lock:
             self.store.set_round(round_id, "done")
         self.ops.after_round(round_id, merged)
@@ -259,6 +267,11 @@ class RoundMachine:
         except Exception:
             log.exception("Evaluating submission %s failed", submission["id"])
             outcome = Outcome("error", "VALIDATOR_INTERNAL", 0.0, 0.0, 0, None)
+        if self.stopping():
+            self.store.update_submission(
+                submission["id"], status="queued", attempts=submission["attempts"]
+            )
+            return
         if outcome.status == "error" and attempts < MAX_ATTEMPTS:
             self.store.update_submission(submission["id"], status="queued")
             return

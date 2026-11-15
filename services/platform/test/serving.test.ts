@@ -1,7 +1,14 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { serveSite } from "../src/site-handler.ts";
 import { ReleaseReader } from "../src/store.ts";
-import { files, idOf, MemoryBucket, toolEntry } from "../src/testing.ts";
+import {
+	desktopEntry,
+	desktopFiles,
+	files,
+	idOf,
+	MemoryBucket,
+	toolEntry,
+} from "../src/testing.ts";
 import { serveTool } from "../src/tools-handler.ts";
 import { CONFIGS, seedRelease, setDisabled } from "./helpers.ts";
 
@@ -70,6 +77,29 @@ describe("tool origins", () => {
 		expect(framed.headers.get("Vary")).toBe("Sec-Fetch-Dest");
 	});
 
+	it("answers a desktop tool's download with the file to save, also in a tab", async () => {
+		const desktop = await desktopEntry("demo", desktopFiles("v1"));
+		await seedRelease(bucket, "staging", desktop, "v1");
+		const url = `${staging}/${desktop.build}/demo-windows-x86_64.exe`;
+		const response = await serveTool(
+			new Request(url, { headers: { "Sec-Fetch-Dest": "document" } }),
+			store,
+			CONFIGS,
+		);
+		expect(response.status).toBe(200);
+		expect(response.headers.get("Content-Disposition")).toBe(
+			'attachment; filename="demo-windows-x86_64.exe"',
+		);
+		expect(response.headers.get("Content-Type")).toBe(
+			"application/vnd.microsoft.portable-executable",
+		);
+		expect(await response.text()).toBe("windows app v1");
+		const archive = await tool(`${staging}/${desktop.build}/demo-linux-x86_64.tar.gz`);
+		expect(archive.headers.get("Content-Type")).toBe("application/gzip");
+		expect(archive.headers.get("Content-Disposition")).toContain("demo-linux-x86_64.tar.gz");
+		expect((await tool(`${staging}/${desktop.build}/assets/app.js`)).status).toBe(404);
+	});
+
 	it("refuses unknown builds, unsafe paths and unknown hosts", async () => {
 		expect((await tool(`${staging}/${"0".repeat(32)}/`)).status).toBe(404);
 		expect((await tool(`${staging}/${build}/%2e%2e/%2e%2e/build.json`)).status).toBe(404);
@@ -94,6 +124,107 @@ describe("shell site", () => {
 		expect(after.release.tools).toEqual([]);
 		const production = await (await site("http://app.localhost:4173/releases/current.json")).json();
 		expect(production.release).toBeNull();
+	});
+
+	describe("update feed", () => {
+		const changes = [
+			{ version: "0.1.47", date: "2026-11-14T18:35:20+00:00", added: ["Zoom"], fixed: [] },
+		];
+		const feedOf = async (url: string) => {
+			const response = await site(url);
+			return { response, body: await response.json() };
+		};
+
+		it("gives a desktop app's version, changes and downloads at absolute addresses", async () => {
+			const desktop = await desktopEntry("demo", desktopFiles("v1"));
+			const [windows, linux] = desktop.downloads ?? [];
+			if (windows === undefined || linux === undefined) throw new Error("no downloads");
+			const signed = { ...windows, signature: "c".repeat(128) };
+			const entry = { ...desktop, version: "0.1.47", changes, downloads: [signed, linux] };
+			await seedRelease(bucket, "staging", entry, "v1");
+			const { response, body } = await feedOf(
+				"http://staging.app.localhost:4173/releases/apps/demo.json",
+			);
+			expect(response.status).toBe(200);
+			expect(response.headers.get("Content-Type")).toBe("application/json");
+			expect(response.headers.get("Cache-Control")).toBe("no-store");
+			const base = `http://demo.staging-tools.localhost:4174/${desktop.build}`;
+			expect(body).toEqual({
+				id: "demo",
+				name: "Tool demo",
+				version: "0.1.47",
+				page: "http://staging.app.localhost:4173/apps/demo",
+				changes,
+				downloads: [
+					{
+						os: "windows",
+						arch: "x86_64",
+						url: `${base}/demo-windows-x86_64.exe`,
+						size: windows.size,
+						sha256: windows.sha256,
+						signature: "c".repeat(128),
+					},
+					{
+						os: "linux",
+						arch: "x86_64",
+						url: `${base}/demo-linux-x86_64.tar.gz`,
+						size: linux.size,
+						sha256: linux.sha256,
+					},
+				],
+			});
+			expect(body.downloads[1]).not.toHaveProperty("signature");
+			expect((await tool(body.downloads[0].url)).status).toBe(200);
+		});
+
+		it("answers an app without a version or downloads with null and empty lists", async () => {
+			const { body } = await feedOf("http://staging.app.localhost:4173/releases/apps/demo.json");
+			expect(body).toEqual({
+				id: "demo",
+				name: "Tool demo",
+				version: null,
+				page: "http://staging.app.localhost:4173/apps/demo",
+				changes: [],
+				downloads: [],
+			});
+		});
+
+		it("answers each environment from its own release and origins", async () => {
+			const staging = "http://staging.app.localhost:4173/releases/apps/demo.json";
+			const production = "http://app.localhost:4173/releases/apps/demo.json";
+			expect((await feedOf(production)).response.status).toBe(404);
+			const desktop = { ...(await desktopEntry("demo", desktopFiles("v2"))), version: "0.1.48" };
+			await seedRelease(bucket, "production", desktop, "v2");
+			const { body } = await feedOf(production);
+			expect(body.version).toBe("0.1.48");
+			expect(body.page).toBe("http://app.localhost:4173/apps/demo");
+			expect(body.downloads[0].url).toBe(
+				`http://demo.tools.localhost:4174/${desktop.build}/demo-windows-x86_64.exe`,
+			);
+			expect((await feedOf(staging)).body.version).toBeNull();
+		});
+
+		it("needs no browser headers and ignores the query", async () => {
+			const response = await serveSite(
+				new Request("http://staging.app.localhost:4173/releases/apps/demo.json?v=1", {
+					headers: { "User-Agent": "suite-native/0.1.47" },
+				}),
+				{ source: store, configs: CONFIGS, assets: async () => new Response("shell") },
+			);
+			expect((await response.json()).id).toBe("demo");
+		});
+
+		it("answers 404 for an unknown or turned-off app and for any other address", async () => {
+			const at = (path: string) =>
+				feedOf(`http://staging.app.localhost:4173/releases/apps/${path}`);
+			for (const path of ["other.json", "demo", "demo.txt", "", ".json", "demo/x.json", "A.json"]) {
+				const { response, body } = await at(path);
+				expect(response.status, path).toBe(404);
+				expect(body, path).toEqual({ error: "Unknown app" });
+			}
+			await setDisabled(bucket, ["demo"]);
+			expect((await at("demo.json")).response.status).toBe(404);
+		});
 	});
 
 	it("serves the shell with a CSP that frames only its own environment's tools", async () => {
@@ -165,6 +296,24 @@ describe("behind a tunnel that ends TLS", () => {
 		const csp = response.headers.get("Content-Security-Policy") ?? "";
 		expect(csp).toContain("script-src 'self' https://suite-staging-tool-demo.example.com");
 		expect(csp).toContain("frame-ancestors https://suite-staging.example.com");
+	});
+
+	it("gives the update feed the configured https origins", async () => {
+		const response = await serveSite(
+			new Request("http://suite-staging.example.com/releases/apps/demo.json"),
+			{ source: store, configs, assets: async () => new Response("shell") },
+		);
+		const feed = await response.json();
+		expect(feed.page).toBe("https://suite-staging.example.com/apps/demo");
+		const desktop = await desktopEntry("demo", desktopFiles("v1"));
+		await seedRelease(bucket, "staging", desktop, "v1");
+		const again = await serveSite(
+			new Request("http://suite-staging.example.com/releases/apps/demo.json"),
+			{ source: store, configs, assets: async () => new Response("shell") },
+		);
+		expect((await again.json()).downloads[0].url).toBe(
+			`https://suite-staging-tool-demo.example.com/${desktop.build}/demo-windows-x86_64.exe`,
+		);
 	});
 
 	it("lists each released tool in frame-src when the pattern has no CSP wildcard", async () => {

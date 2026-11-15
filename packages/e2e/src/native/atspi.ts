@@ -198,6 +198,8 @@ export class Atspi {
 	}
 
 	disconnect(): void {
+		// A bus closed while it is still connecting reports a failed handshake, which no call waits for.
+		this.bus.on("error", () => undefined);
 		this.bus.disconnect();
 	}
 

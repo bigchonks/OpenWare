@@ -28,6 +28,10 @@ NATIVE_DOCS = (
         "packages/e2e/src/native/",
         "how the owner's interface check finds controls and drives the app",
     ),
+    (
+        "packages/native-sdk/README.md",
+        "the suite-native crate: the tool's version and its in-app updates",
+    ),
 )
 HEADLESS = (
     "packages/tool-sdk/src/headless/",
@@ -75,8 +79,7 @@ maintainable code.
 ## Rules
 
 - Change only files under `{f.tool_dir}/`. Everything else is submitted unchanged.
-- Keep the change within {f.scoring.limits.diff_lines} changed lines and a {f.scoring.limits.patch_kb} KB
-  patch, with no binary files.
+- Keep the patch within {f.scoring.limits.patch_kb} KB, with no binary files.
 - Existing files in `{f.tool_dir}/tests/e2e/` record merged behaviour. Do not change or delete
   them, except in a feature directory where your change makes one of that feature's validation
   tests newly pass and an old test contradicts it. Otherwise add new test files.
@@ -141,7 +144,12 @@ def _dependency_rule(f: PromptFacts) -> str:
     if f.native:
         return (
             "- Use only crates the tool's Cargo.toml already lists. Do not change Cargo.toml,\n"
-            "  Cargo.lock or .cargo/config.toml."
+            "  Cargo.lock or .cargo/config.toml.\n"
+            "- The tool is also built for Windows. A crate that Cargo.toml lists for Linux only,\n"
+            '  such as livi, is used only behind `#[cfg(target_os = "linux")]`.\n'
+            "- The version the tool shows is `suite_native::version()`, and it checks for, downloads\n"
+            "  and installs updates only through `suite_native::updates`. Never write a version\n"
+            "  number, a network request or code that replaces the binary yourself."
         )
     return (
         "- Import only packages the tool already depends on. Do not change any package.json or lockfile.\n"

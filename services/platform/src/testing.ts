@@ -1,5 +1,5 @@
 import { type BuildFile, buildId, digestFiles } from "./build-id.ts";
-import type { ToolRelease } from "./release.ts";
+import type { DownloadSystem, ToolRelease } from "./release.ts";
 import type { Bucket } from "./store.ts";
 
 /** An in-memory stand-in for an R2 bucket, with R2's sorted, paged listing. */
@@ -61,6 +61,8 @@ export function files(version: string): BuildFile[] {
 	];
 }
 
+export { digestFiles };
+
 export async function idOf(buildFiles: BuildFile[]): Promise<string> {
 	return buildId(await digestFiles(buildFiles));
 }
@@ -76,4 +78,37 @@ export function toolEntry(id: string, build: string, commit = COMMIT_A): ToolRel
 		build,
 		commit,
 	};
+}
+
+const DESKTOP_FILES: Record<DownloadSystem, string> = {
+	windows: "demo-windows-x86_64.exe",
+	linux: "demo-linux-x86_64.tar.gz",
+};
+
+/** A desktop tool's build: one download per system, whose content depends on `version`. */
+export function desktopFiles(version: string): BuildFile[] {
+	return Object.entries(DESKTOP_FILES).map(([os, path]) => ({
+		path,
+		data: encode(`${os} app ${version}`),
+	}));
+}
+
+/** The release entry of a desktop tool whose build is `buildFiles`. */
+export async function desktopEntry(id: string, buildFiles: BuildFile[]): Promise<ToolRelease> {
+	const digests = await digestFiles(buildFiles);
+	const downloads = Object.entries(DESKTOP_FILES).flatMap(([os, path]) => {
+		const file = digests.find((digest) => digest.path === path);
+		return file === undefined
+			? []
+			: [
+					{
+						os: os as DownloadSystem,
+						arch: "x86_64" as const,
+						file: path,
+						size: file.size,
+						sha256: file.sha256,
+					},
+				];
+	});
+	return { ...toolEntry(id, await buildId(digests)), capabilities: [], downloads };
 }

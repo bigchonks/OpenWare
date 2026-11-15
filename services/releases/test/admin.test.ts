@@ -1,4 +1,13 @@
-import { COMMIT_A, COMMIT_B, files, idOf, MemoryBucket, toolEntry } from "@suite/platform/testing";
+import {
+	COMMIT_A,
+	COMMIT_B,
+	desktopEntry,
+	desktopFiles,
+	files,
+	idOf,
+	MemoryBucket,
+	toolEntry,
+} from "@suite/platform/testing";
 import { beforeEach, describe, expect, it } from "vitest";
 import { handleAdmin } from "../src/admin.ts";
 import { ReleaseStore } from "../src/store.ts";
@@ -81,6 +90,101 @@ describe("admin API", () => {
 		});
 		expect(same.status).toBe(200);
 		expect(await store.history("staging")).toHaveLength(1);
+	});
+
+	it("publishes a desktop tool's downloads only when they are files of its build", async () => {
+		const desktop = await desktopEntry("demo", desktopFiles("v1"));
+		const form = uploadForm(desktopFiles("v1"));
+		expect((await call("PUT", `/admin/builds/demo/${desktop.build}`, form)).status).toBe(201);
+		const [first, ...rest] = desktop.downloads ?? [];
+		const publish = (downloads: unknown) =>
+			call("POST", "/admin/releases", { commit: COMMIT_A, tools: [{ ...desktop, downloads }] });
+		const other = await publish([{ ...first, sha256: "0".repeat(64) }, ...rest]);
+		expect(other.status).toBe(409);
+		expect(await other.json()).toEqual({
+			error: `${first?.file} is not a file of build ${desktop.build}`,
+		});
+		for (const invalid of [
+			[],
+			[first, first],
+			[{ ...first, os: "plan9" }],
+			[{ ...first, size: 0 }],
+		])
+			expect(await (await publish(invalid)).json()).toEqual({
+				error: "demo: downloads are invalid",
+			});
+		const published = await publish(desktop.downloads);
+		expect(published.status).toBe(201);
+		expect((await store.current("staging"))?.tools[0]?.downloads).toEqual(desktop.downloads);
+		await call("POST", "/admin/promote");
+		expect((await store.current("production"))?.tools[0]?.downloads).toEqual(desktop.downloads);
+	});
+
+	it("carries a version, its changes and signatures through publishing, promotion and rollback", async () => {
+		const versioned = async (label: string, version: string) => {
+			const desktop = await desktopEntry("demo", desktopFiles(label));
+			await call("PUT", `/admin/builds/demo/${desktop.build}`, uploadForm(desktopFiles(label)));
+			return {
+				...desktop,
+				version,
+				changes: [
+					{ version, date: "2026-11-05T08:00:00.000Z", added: [`Feature of ${label}`], fixed: [] },
+				],
+				downloads: (desktop.downloads ?? []).map((download) => ({
+					...download,
+					signature: "c".repeat(128),
+				})),
+			};
+		};
+		const first = await versioned("v1", "0.1.1");
+		const published = await call("POST", "/admin/releases", { commit: COMMIT_A, tools: [first] });
+		expect(published.status).toBe(201);
+		expect((await published.json()).release.tools).toEqual([first]);
+		await call("POST", "/admin/promote");
+		expect((await store.current("production"))?.tools).toEqual([first]);
+
+		clock = new Date("2026-11-05T09:00:00Z");
+		const second = await versioned("v2", "0.1.2");
+		second.changes.push(...first.changes);
+		await call("POST", "/admin/releases", { commit: COMMIT_B, tools: [second] });
+		await call("POST", "/admin/promote");
+		expect((await store.current("production"))?.tools).toEqual([second]);
+		await call("POST", "/admin/environments/production/rollback", {});
+		expect((await store.current("production"))?.tools).toEqual([first]);
+		expect((await store.current("staging"))?.tools).toEqual([second]);
+
+		const sameBuild = await call("POST", "/admin/releases", {
+			commit: COMMIT_B,
+			tools: [{ ...second, changes: [] }],
+		});
+		expect(sameBuild.status).toBe(201);
+		const state = await (await call("GET", "/admin/state")).json();
+		expect(state.environments.staging.current.tools[0].changes).toEqual([]);
+		expect(state.environments.production.current.tools[0].version).toBe("0.1.1");
+	});
+
+	it("refuses a version, changes or a signature that is malformed", async () => {
+		const desktop = await desktopEntry("demo", desktopFiles("v1"));
+		await call("PUT", `/admin/builds/demo/${desktop.build}`, uploadForm(desktopFiles("v1")));
+		const publish = async (extra: Record<string, unknown>) => {
+			const response = await call("POST", "/admin/releases", {
+				commit: COMMIT_A,
+				tools: [{ ...desktop, ...extra }],
+			});
+			return [response.status, (await response.json()).error];
+		};
+		expect(await publish({ version: "0.1" })).toEqual([400, "demo: version is invalid"]);
+		expect(await publish({ changes: [{ version: "0.1.1" }] })).toEqual([
+			400,
+			"demo: changes are invalid",
+		]);
+		const signed = desktop.downloads?.map((download) => ({ ...download, signature: "zz" }));
+		expect(await publish({ version: "0.1.1", downloads: signed })).toEqual([
+			400,
+			"demo: downloads are invalid",
+		]);
+		expect(await publish({ notes: [] })).toEqual([400, "demo: unexpected or missing fields"]);
+		expect(await store.current("staging")).toBeNull();
 	});
 
 	it("rejects malformed releases", async () => {

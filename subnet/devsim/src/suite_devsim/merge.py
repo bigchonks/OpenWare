@@ -41,6 +41,8 @@ class Merger:
     """Whether the change between two commits leaves a project's check results as they were."""
     winner: Callable[[dict[str, Any], str, str], tuple[Verdict, str]]
     """The owner's winner check of a submission whose work folder builds on a staging head."""
+    stopping: Callable[[], bool] = lambda: False
+    """Whether the sim is being stopped, which ends a check in progress: its outcome is no result."""
 
     def _checked(self, row: dict[str, Any], project: str, head: str) -> str | None:
         """The work folder of a check of the submission that still holds on `head`, or None when
@@ -69,9 +71,13 @@ class Merger:
         for row in ranked:
             head = gitrepo.head(self.repo, "staging")
             work = self._checked(row, project, head)
+            if self.stopping():
+                return None
             if work is None:
                 continue
             verdict, report = self.winner(row, work, head)
+            if self.stopping():
+                return None
             store.update_submission(
                 row["id"], winner_status=verdict.status, winner_severity=verdict.severity,
                 penalty=verdict.penalty, winner_report=report,

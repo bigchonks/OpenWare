@@ -34,11 +34,16 @@ export function fixture(name: string): HeadlessFile {
 	return { name: basename(name), bytes: new Uint8Array(readFileSync(path)) };
 }
 
-/** A new session of the tool under test, closed when the test finishes. */
-export async function session<State>(): Promise<HeadlessSession<State>> {
+/**
+ * A new session of the tool under test, closed when the test finishes. `env` adds environment
+ * variables for a native tool's headless binary, such as SUITE_UPDATE_TEST.
+ */
+export async function session<State>(
+	env: Readonly<Record<string, string>> = {},
+): Promise<HeadlessSession<State>> {
 	const binary = process.env.SUITE_HEADLESS;
 	if (binary) {
-		const native = new NativeSession<State>(binary);
+		const native = new NativeSession<State>(binary, env);
 		onTestFinished(() => native.close());
 		await native.load();
 		return native;
@@ -72,8 +77,8 @@ class NativeSession<State> implements HeadlessSession<State> {
 	private cachedCommands: string[] = [];
 	private exited: string | undefined;
 
-	constructor(binary: string) {
-		this.child = spawn(binary, [], { stdio: "pipe" });
+	constructor(binary: string, env: Readonly<Record<string, string>>) {
+		this.child = spawn(binary, [], { stdio: "pipe", env: { ...process.env, ...env } });
 		let stderr = "";
 		this.child.stderr.on("data", (chunk: Buffer) => {
 			stderr = (stderr + chunk.toString()).slice(-4000);

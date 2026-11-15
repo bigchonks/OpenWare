@@ -393,6 +393,17 @@ ui.ctx().accesskit_node_builder(response.id, |node| node.set_role(Role::MenuItem
 
 A status, readout, message dialog or alert keeps its spec name and carries the text it shows as its description (`node.set_description(...)`), such as Status with the description Stopped. File dialogs come from the system, through `rfd`, and audio devices through `cpal`, by the names the system gives them.
 
+### Version and updates
+
+Every native tool has the same two items at the end of its Help menu, and its spec lists their controls ([D52](decisions/0052-versions-and-in-app-updates.md)):
+
+| Item | Opens |
+|---|---|
+| Check for Updates | Software Update: the installed version, the Update status, the Update channel (Stable or Preview), Check Now, and What's new with each later version's New and Fixed lists. Update and Restart is the dialog's primary button and is disabled until a version is offered; Open Download Page takes its place when the version cannot be installed in place |
+| About | About: the tool's name and `Version` followed by `suite_native::version()` |
+
+The check and the download run on a worker thread, with the status reading Checking for updates. and a progress bar named Download, so the window never freezes. A failure is an alert with the sentence the crate's error gives. Before restarting, the tool asks about unsaved changes as closing the window does.
+
 ## Where to start
 
 `tools/example` is the reference implementation and passes every rule. Its `main.css` holds the page, toolbar, panel, button, notice and focus patterns, and each panel's stylesheet holds the rest, such as the inspect panel's table, progress bar and empty state. `pnpm structure new tool` writes a `src/main.tsx` with the `h1` directly in `<main>`, a `src/main.css` starter with the page, toolbar, panel, input, button, notice, focus and motion patterns above (the same as the PDF toolkit's), and an `index.html` that declares `<meta name="color-scheme" content="dark light">` so the page matches the shell before the theme arrives. `src/main.css` and each component stylesheet are limited to 200 lines, so put a feature's styles in the stylesheet next to its component.

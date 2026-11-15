@@ -44,6 +44,19 @@ Each project lists its test folders in [`product/projects.yaml`](../product/proj
 - `uv run suite-devsim acceptance check --project <project>` (from `subnet/`) lists the tests without running them and fails unless every criterion and bug has exactly one test and every title is a spec id.
 - To run tests by hand against a tool: `SUITE_PROJECT=<project> SUITE_TOOL=<tool> SUITE_FILES=<files> node node_modules/vitest/vitest.mjs run -c tests/harness/vitest.validation.config.ts`, with `SUITE_HEADLESS=<binary>` for a native tool.
 
+### Update sites for native tools
+
+A native tool reads its version and its updates through the `suite-native` crate ([D52](decisions/0052-versions-and-in-app-updates.md)), so its update tests need a site to read. `updateSites` in [`tests/harness/updates.ts`](../tests/harness/updates.ts) starts a local site for each channel, with downloads signed by a key made for the test, and returns the environment for `session(env)`:
+
+```ts
+const sites = await updateSites("audio-editor-native", "1.4.2", { stable: { version: "1.5.0" } });
+const tool = await session<AudioState>(sites.env);
+```
+
+The environment names the crate's test settings file: the installed version, the sites, the public key and a file that an installed update is written to in place of the running binary. Only debug builds read it, and the headless binary is one. A release can carry a fault, a wrong signature or a wrong file, and a channel can be `"unreachable"`.
+
+The crate's `examples/headless.rs` is a reference session with only these commands, and the update tests pass against it ([`packages/native-sdk/README.md`](../packages/native-sdk/README.md#reference-session)).
+
 ### Conventions
 
 - **Command ids** are `<area>.<action>`: the menu (`file`, `edit`, `select`, `effect`, `generate`, `analyze`, ...) or the thing acted on (`pages`, `track`, `clip`, `label`, `history`), then the item's name in lowercase with hyphens. One command per menu item or button. A toggle takes an optional `on`.

@@ -1,5 +1,7 @@
 import { sha256Hex } from "./release.ts";
 
+export { isBuildPath, MAX_PATH_LENGTH } from "./release.ts";
+
 export interface BuildFile {
 	path: string;
 	data: Uint8Array<ArrayBuffer>;
@@ -9,14 +11,6 @@ export interface FileDigest {
 	path: string;
 	sha256: string;
 	size: number;
-}
-
-const SEGMENT = /^[A-Za-z0-9_-][A-Za-z0-9._-]*$/;
-export const MAX_PATH_LENGTH = 200;
-
-/** Build file paths are relative, ASCII, and never start a segment with a dot. */
-export function isBuildPath(path: string): boolean {
-	return path.length <= MAX_PATH_LENGTH && path.split("/").every((part) => SEGMENT.test(part));
 }
 
 export async function digestFiles(files: BuildFile[]): Promise<FileDigest[]> {

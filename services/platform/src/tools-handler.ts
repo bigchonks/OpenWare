@@ -1,6 +1,6 @@
 import { toolHeaders } from "@suite/tool-build/headers";
 import { isBuildPath } from "./build-id.ts";
-import { contentType } from "./content-types.ts";
+import { contentType, isDownload } from "./content-types.ts";
 import { type EnvironmentConfig, toolForOrigin, toolOrigin } from "./environments.ts";
 import { BUILD_ID } from "./release.ts";
 import type { ReleaseSource } from "./store.ts";
@@ -30,6 +30,21 @@ function splitPath(url: URL): { build: string; path: string } | null {
 	return BUILD_ID.test(build) ? { build, path: path.join("/") } : null;
 }
 
+function fileHeaders(config: EnvironmentConfig, tool: string, path: string, size: number) {
+	const type = contentType(path);
+	return {
+		...toolHeaders(toolOrigin(config, tool), config.shell_origin),
+		"Content-Type": type,
+		"Content-Length": String(size),
+		"Cache-Control": "public, max-age=31536000, immutable",
+		// The page the frame loaded must not answer a later visit in a tab, which is redirected.
+		...(type.startsWith("text/html") ? { Vary: "Sec-Fetch-Dest" } : {}),
+		...(isDownload(path)
+			? { "Content-Disposition": `attachment; filename="${path.split("/").at(-1)}"` }
+			: {}),
+	};
+}
+
 /**
  * Serves https://<tool>.<tools-domain>/<build>/<path> from the tool's stored build. Every build
  * of a served tool stays reachable, so open sessions keep loading their own files after an update.
@@ -46,7 +61,10 @@ export async function serveTool(
 	if (target === undefined) return notFound();
 	// A tool runs inside the shell, so its bare origin, or any page of it opened in a tab, sends
 	// people to the tool's page there. Tool code then never runs with its origin at the top level.
-	const opened = url.pathname === "/" || request.headers.get("Sec-Fetch-Dest") === "document";
+	// A download is saved, never shown, so a link to it is answered with the file.
+	const download = parts !== null && isDownload(parts.path);
+	const opened =
+		url.pathname === "/" || (!download && request.headers.get("Sec-Fetch-Dest") === "document");
 	if (opened && (await serves(source, target.config, target.tool)))
 		return Response.redirect(`${target.config.shell_origin}/t/${target.tool}`, 302);
 	if (parts === null || !isBuildPath(parts.path)) return notFound();
@@ -54,14 +72,6 @@ export async function serveTool(
 	if (!(await serves(source, target.config, target.tool))) return notFound();
 	const file = await source.buildFile(target.tool, parts.build, parts.path);
 	if (file === null) return notFound();
-	const type = contentType(parts.path);
-	const headers = {
-		...toolHeaders(toolOrigin(target.config, target.tool), target.config.shell_origin),
-		"Content-Type": type,
-		"Content-Length": String(file.size),
-		"Cache-Control": "public, max-age=31536000, immutable",
-		// The page the frame loaded must not answer a later visit in a tab, which is redirected.
-		...(type.startsWith("text/html") ? { Vary: "Sec-Fetch-Dest" } : {}),
-	};
+	const headers = fileHeaders(target.config, target.tool, parts.path, file.size);
 	return new Response(request.method === "HEAD" ? null : file.body, { headers });
 }

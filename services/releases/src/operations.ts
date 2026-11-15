@@ -28,8 +28,14 @@ export async function publishStaging(
 	now: Date,
 ): Promise<{ release: Release; created: boolean }> {
 	for (const tool of tools) {
-		if (!(await store.hasBuild(tool.id, tool.build)))
+		const record = await store.buildRecord(tool.id, tool.build);
+		if (record === null)
 			throw new Refusal(409, `Build ${tool.build} of ${tool.id} has not been uploaded`);
+		for (const download of tool.downloads ?? []) {
+			const stored = record.files.find((file) => file.path === download.file);
+			if (stored?.sha256 !== download.sha256 || stored.size !== download.size)
+				throw new Refusal(409, `${download.file} is not a file of build ${tool.build}`);
+		}
 	}
 	const sorted = sortTools(tools);
 	const current = await store.current("staging");

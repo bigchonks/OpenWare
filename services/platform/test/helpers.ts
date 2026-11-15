@@ -1,7 +1,7 @@
 import type { EnvironmentConfig } from "../src/environments.ts";
 import type { Environment, Release, ToolRelease } from "../src/release.ts";
 import { releaseKeys } from "../src/store.ts";
-import { COMMIT_A, files, type MemoryBucket } from "../src/testing.ts";
+import { COMMIT_A, desktopFiles, files, type MemoryBucket } from "../src/testing.ts";
 
 export const CONFIGS: EnvironmentConfig[] = [
 	{
@@ -23,7 +23,7 @@ export async function seedRelease(
 	tool: ToolRelease,
 	version: string,
 ): Promise<Release> {
-	for (const file of files(version))
+	for (const file of tool.downloads === undefined ? files(version) : desktopFiles(version))
 		await bucket.put(releaseKeys.buildFile(tool.id, tool.build, file.path), file.data);
 	const release: Release = {
 		id: "20261105T080000Z-00000000",

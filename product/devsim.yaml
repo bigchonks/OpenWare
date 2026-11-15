@@ -3,6 +3,9 @@
 projects: [pdf-toolkit, audio-editor, audio-editor-native]
 round:
   length_minutes: 60
+downloads:
+  # Native tools are packaged for these systems. The sim's server can build windows and linux.
+  systems: [windows]
 quality:
   # Each component runs from 0 to 1; quality = scoring.quality.min + the weighted mean of the rest.
   # Duplicated code is not a component: the ratchet (scoring.yaml) already refuses any increase.

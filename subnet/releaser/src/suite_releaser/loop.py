@@ -12,10 +12,36 @@ from suite_harness.git import run_git
 from suite_releaser.build_id import build_id, digest_tree
 from suite_releaser.builder import BuiltMain, build_main
 from suite_releaser.client import ReleaseApi
+from suite_releaser.version import packaged_version, tool_version
 
 log = logging.getLogger("suite_releaser")
 
 RELEASE_FIELDS = ("id", "name", "description", "project", "capabilities", "telemetry_events")
+DOWNLOADS_FILE = "downloads.json"
+"""The list of downloads that packaging a desktop tool leaves in its build output."""
+
+
+def release_entry(
+    tool: dict[str, Any],
+    dist: Path,
+    build: str,
+    commit: str,
+    version: str | None = None,
+    changes: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    """A tool's entry in a release: its manifest fields, its build, its version and what changed
+    in its latest versions and, for a desktop tool, the downloads its build output lists. A
+    desktop tool's version is the one packaging compiled into it, not `version`."""
+    entry = {**{field: tool[field] for field in RELEASE_FIELDS}, "build": build, "commit": commit}
+    listing = dist / DOWNLOADS_FILE
+    if listing.is_file():
+        entry["downloads"] = json.loads(listing.read_text(encoding="utf-8"))
+        version = packaged_version(dist)
+    if version:
+        entry["version"] = version
+    if changes:
+        entry["changes"] = changes
+    return entry
 
 
 @dataclass(frozen=True, slots=True)
@@ -75,9 +101,8 @@ class Releaser:
             if not unchanged and not self.api.has_build(tool["id"], build):
                 self.api.upload_build(tool["id"], build, dist)
             commit = earlier["commit"] if unchanged and earlier else built.commit
-            entries.append(
-                {**{f: tool[f] for f in RELEASE_FIELDS}, "build": build, "commit": commit}
-            )
+            version = tool_version(self.mirror, commit, tool["dir"])
+            entries.append(release_entry(tool, dist, build, commit, version))
         return self.api.publish(built.commit, entries)
 
     def run_once(self) -> bool:

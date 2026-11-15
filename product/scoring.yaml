@@ -40,7 +40,6 @@ ratchet:
   gated: [duplicated_lines, import_cycles, baseline_entries]
 limits:
   patch_kb: 512
-  diff_lines: 1500
   memory_mb: 6144            # includes the workspace, which is held in memory
   disk_mb: 2048
   cpus: 4

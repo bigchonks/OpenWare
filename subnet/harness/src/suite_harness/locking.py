@@ -58,3 +58,11 @@ def exclusive(
                 waiting()
             _lock(handle, abandon)
         yield
+
+
+@contextmanager
+def try_exclusive(path: Path) -> Iterator[bool]:
+    """Takes the lock on `path` only if no one holds it, and gives whether it did."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a+") as handle:
+        yield _try_lock(handle)

@@ -68,6 +68,9 @@ async function implementedCommands(): Promise<string[]> {
 			else reject(new Error(response.error));
 		});
 		child.once("exit", () => reject(new Error("the headless binary exited")));
+		// A binary that is not built yet fails to start, and the write to it fails with it.
+		child.once("error", reject);
+		child.stdin.on("error", reject);
 	});
 	child.stdin.write(`${JSON.stringify({ id: 1, op: "commands" })}\n`);
 	try {
@@ -95,9 +98,12 @@ const test = base.extend<object, { shared: Shared }>({
 				args: plan.open.map((name) => fixturePath(plan.project, name)),
 				env: { SUITE_COMMAND_LOG: log, SUITE_SETUP: JSON.stringify(plan.setup) },
 			});
-			const implemented = await implementedCommands().catch(() => null);
-			await use({ app, log, implemented });
-			await app.kill().catch(() => undefined);
+			try {
+				const implemented = await implementedCommands().catch(() => null);
+				await use({ app, log, implemented });
+			} finally {
+				await app.kill().catch(() => undefined);
+			}
 		},
 		{ scope: "worker" },
 	],

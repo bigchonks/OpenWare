@@ -44,9 +44,10 @@ RUN apt-get update \
 # scripts/native-vendor.sh links this folder as target/native-vendor when SUITE_NATIVE_VENDOR is set.
 COPY native/ /opt/build/native/
 RUN set -e; manifests=""; \
-    for manifest in /opt/build/native/tools/*/Cargo.toml; do \
+    for manifest in /opt/build/native/tools/*/Cargo.toml /opt/build/native/packages/native-sdk/Cargo.toml; do \
         [ -f "$manifest" ] || continue; \
         mkdir -p "$(dirname "$manifest")/src" && echo 'fn main() {}' > "$(dirname "$manifest")/src/main.rs"; \
+        touch "$(dirname "$manifest")/src/lib.rs"; \
         if [ -z "$manifests" ]; then manifests="--manifest-path $manifest"; else manifests="$manifests --sync $manifest"; fi; \
     done; \
     if [ -n "$manifests" ]; then \

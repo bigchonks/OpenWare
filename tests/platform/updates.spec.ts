@@ -90,6 +90,40 @@ test("an open tool keeps its build after a release, and the next open loads the 
 	expect(rollback.ok()).toBe(true);
 });
 
+test("the update feed answers an app's release entry at absolute addresses", async ({
+	request,
+}) => {
+	for (const [shell, tools] of [
+		["http://app.localhost:4173", "tools"],
+		["http://staging.app.localhost:4173", "staging-tools"],
+	]) {
+		const manifest = await (await request.get(`${shell}/releases/current.json`)).json();
+		const entry = manifest.release.tools.find((tool: ToolEntry) => tool.id === "example");
+		const response = await request.get(`${shell}/releases/apps/example.json`);
+		expect(response.status()).toBe(200);
+		expect(response.headers()["content-type"]).toBe("application/json");
+		expect(response.headers()["cache-control"]).toBe("no-store");
+		expect(await response.json()).toEqual({
+			id: "example",
+			name: entry.name,
+			version: entry.version ?? null,
+			page: `${shell}/apps/example`,
+			changes: entry.changes ?? [],
+			downloads: (entry.downloads ?? []).map(
+				({ file, ...download }: { file: string; [field: string]: unknown }) => ({
+					...download,
+					url: `http://example.${tools}.localhost:4174/${entry.build}/${file}`,
+				}),
+			),
+		});
+		for (const path of ["missing.json", "example", "example.txt"]) {
+			const missing = await request.get(`${shell}/releases/apps/${path}`);
+			expect(missing.status(), path).toBe(404);
+			expect(await missing.json()).toEqual({ error: "Unknown app" });
+		}
+	}
+});
+
 test("a tool turned off while open is removed from the page", async ({ page }) => {
 	await page.clock.install();
 	await page.goto("/t/attacker");

@@ -9,6 +9,18 @@ import { NativeLocator, type Query, type Role } from "./locator.ts";
 const REPO_ROOT = resolve(import.meta.dirname, "../../../..");
 const DBUS: NodeRef = { bus: "org.freedesktop.DBus", path: "/org/freedesktop/DBus" };
 
+// Apps still running when the test process ends, however it ends, end with it: an app left behind
+// keeps its memory until the session closes.
+const running = new Set<ChildProcess>();
+process.once("exit", () => {
+	for (const child of running) child.kill("SIGKILL");
+});
+
+function track(child: ChildProcess): void {
+	running.add(child);
+	child.once("exit", () => running.delete(child));
+}
+
 export interface LaunchOptions {
 	/** The app's binary; defaults to SUITE_NATIVE_APP, which the harness sets. */
 	binary?: string;
@@ -52,9 +64,25 @@ export class NativeApp {
 			},
 			stdio: "ignore",
 		});
-		const app = new NativeApp(await Atspi.connect(), child, home, binary);
-		await app.window().waitFor("attached", 30_000);
-		return app;
+		track(child);
+		const stopped = new Promise<never>((_, reject) => {
+			child.on("error", (error) => reject(new Error(`${binary} did not start: ${error.message}`)));
+			child.once("exit", (code, signal) =>
+				reject(new Error(`${binary} exited before its window opened (${signal ?? code})`)),
+			);
+		});
+		const connecting = Atspi.connect();
+		try {
+			const app = new NativeApp(await Promise.race([connecting, stopped]), child, home, binary);
+			await Promise.race([app.window().waitFor("attached", 30_000), stopped]);
+			return app;
+		} catch (error) {
+			connecting.then((atspi) => atspi.disconnect()).catch(() => undefined);
+			child.kill("SIGKILL");
+			throw error;
+		} finally {
+			stopped.catch(() => undefined);
+		}
 	}
 
 	/** The app's top-level accessible objects: one per connection the process holds on the bus. */
@@ -104,11 +132,15 @@ export class NativeApp {
 	}
 
 	private async stop(signal: NodeJS.Signals): Promise<void> {
-		this.atspi.disconnect();
-		if (this.process.exitCode !== null || this.process.signalCode !== null) return;
-		const exited = new Promise((done) => this.process.once("exit", done));
-		this.process.kill(signal);
-		await exited;
+		try {
+			this.atspi.disconnect();
+		} finally {
+			if (this.process.exitCode === null && this.process.signalCode === null) {
+				const exited = new Promise((done) => this.process.once("exit", done));
+				this.process.kill(signal);
+				await exited;
+			}
+		}
 	}
 
 	/** Opens the app again with the same home folder, after close or kill. */

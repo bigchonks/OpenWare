@@ -1,0 +1,40 @@
+import type { DownloadSystem } from "@suite/platform/manifest";
+import type { ShellDownload, ShellTool } from "./releases.ts";
+
+export const SYSTEM_NAMES: Record<DownloadSystem, string> = { windows: "Windows", linux: "Linux" };
+const ARCH_NAMES: Record<string, string> = { x86_64: "64-bit" };
+
+/** A desktop app is downloaded and run on the computer; every other app opens in the browser. */
+export const isDesktop = (tool: ShellTool): boolean => tool.downloads.length > 0;
+
+/** Where an app's name leads: a browser app opens, a desktop app shows its downloads. */
+export const appHref = (tool: ShellTool): string =>
+	isDesktop(tool) ? `/apps/${tool.id}` : `/t/${tool.id}`;
+
+export const archName = (arch: string): string => ARCH_NAMES[arch] ?? arch;
+
+/** The visitor's system when a desktop app can be built for it, from what the browser reports. */
+export function detectSystem(platform: string, userAgent: string): DownloadSystem | undefined {
+	const text = `${platform} ${userAgent}`.toLowerCase();
+	if (text.includes("android")) return undefined;
+	if (text.includes("win")) return "windows";
+	if (text.includes("linux") || text.includes("x11")) return "linux";
+	return undefined;
+}
+
+export function visitorSystem(): DownloadSystem | undefined {
+	const hinted = (navigator as { userAgentData?: { platform?: string } }).userAgentData?.platform;
+	return detectSystem(hinted ?? navigator.platform, navigator.userAgent);
+}
+
+/** The download for the visitor's system, if the app has one. */
+export const downloadFor = (
+	tool: ShellTool,
+	system: DownloadSystem | undefined,
+): ShellDownload | undefined => tool.downloads.find((download) => download.os === system);
+
+/** The systems an app can be downloaded for, in words: "Windows and Linux". */
+export function systemList(tool: ShellTool): string {
+	const names = tool.downloads.map((download) => SYSTEM_NAMES[download.os]);
+	return names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+}

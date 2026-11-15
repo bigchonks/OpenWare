@@ -9,6 +9,7 @@ import {
 	Switch,
 	untrack,
 } from "solid-js";
+import { isDesktop } from "./downloads.ts";
 import { releases } from "./releases.ts";
 import { type Route, router, titleFor } from "./router.ts";
 import { account } from "./services/account.ts";
@@ -115,9 +116,18 @@ export function App() {
 	const inWorkspace = createMemo(() => {
 		const id = workspaceId();
 		if (id === undefined) return false;
-		return releases.status() !== "ready" || untrack(() => releases.find(id)) !== undefined;
+		if (releases.status() !== "ready") return true;
+		const tool = untrack(() => releases.find(id));
+		return tool !== undefined && !isDesktop(tool);
 	});
 
+	// A desktop app has no workspace: its address there leads to its downloads.
+	createEffect(() => {
+		const id = workspaceId();
+		if (id === undefined || releases.status() !== "ready") return;
+		const tool = untrack(() => releases.find(id));
+		if (tool !== undefined && isDesktop(tool)) router.replace(`/apps/${id}`);
+	});
 	createEffect(on(router.path, () => releases.refreshIfStale(), { defer: true }));
 	createEffect(on(router.path, focusPage, { defer: true }));
 	createEffect(() => {

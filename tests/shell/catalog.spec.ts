@@ -76,11 +76,58 @@ test("an app's details page describes it and opens it", async ({ page }) => {
 	await expect(page.getByRole("heading", { name: "What it can do" })).toBeVisible();
 	await expect(page.getByRole("heading", { name: "Privacy" })).toBeVisible();
 	await expect(page.getByRole("term")).toContainText(["Build", "Source commit", "Release date"]);
+	await expect(page.getByRole("heading", { name: "What's new" })).toHaveCount(0);
 
 	await page.getByRole("link", { name: "Open Example" }).click();
 	await expect(page).toHaveURL(/\/t\/example$/);
 	await expect(page.locator('iframe[data-tool="example"]')).toBeVisible();
 	await expect(page).toHaveTitle("Example");
+});
+
+test("a browser app's details page shows its version and what is new", async ({ page }) => {
+	await page.route("**/releases/current.json", async (route) => {
+		const manifest = await (await route.fetch()).json();
+		const example = manifest.release.tools.find((tool: { id: string }) => tool.id === "example");
+		Object.assign(example, {
+			version: "0.3.12",
+			changes: [
+				{
+					version: "0.3.12",
+					date: "2026-11-14T12:00:00Z",
+					added: ["Inspect several files at once"],
+					fixed: [],
+				},
+				{
+					version: "0.3.11",
+					date: "2026-11-12T12:00:00Z",
+					added: [],
+					fixed: ["Theme after a reload"],
+				},
+			],
+		});
+		await route.fulfill({ json: manifest });
+	});
+	await page.goto("/apps/example");
+	await expect(page.getByRole("term")).toContainText([
+		"Version",
+		"Build",
+		"Source commit",
+		"Release date",
+	]);
+	await expect(
+		page.getByRole("region", { name: "Version", exact: true }).getByRole("definition").first(),
+	).toHaveText("0.3.12");
+	await expect(page.getByRole("heading", { name: "What it can do" })).toBeVisible();
+
+	const news = page.getByRole("region", { name: "What's new" });
+	await expect(news.getByRole("heading", { level: 3, name: "Version 0.3.12" })).toBeVisible();
+	await expect(news.getByRole("heading", { level: 4 })).toHaveText(["New"]);
+	await expect(news.getByText("Inspect several files at once")).toBeVisible();
+	await expect(news.getByText("Theme after a reload")).toBeHidden();
+	await news.getByText("Version 0.3.11").click();
+	await expect(news.getByText("Theme after a reload")).toBeVisible();
+	await expect(news.getByRole("heading", { level: 4 })).toHaveText(["New", "Fixed"]);
+	await expect(page.getByRole("link", { name: "Open Example" })).toBeVisible();
 });
 
 test("old /tools/<id> addresses are replaced by the app's details page", async ({ page }) => {

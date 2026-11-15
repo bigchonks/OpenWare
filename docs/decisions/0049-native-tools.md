@@ -1,6 +1,6 @@
 # D49: Native tools, tested through the accessibility tree
 
-Status: accepted. [D50](0050-validation-runs-code.md) moves the native tests to the winner check; validation drives a headless binary.
+Status: accepted. [D50](0050-validation-runs-code.md) moves the native tests to the winner check; validation drives a headless binary. [D51](0051-desktop-downloads.md) distributes native builds. [D52](0052-versions-and-in-app-updates.md) gives them a version and in-app updates.
 
 ## Context
 
@@ -21,4 +21,4 @@ Tools so far run in the browser and are tested with Playwright in Chromium, Fire
 
 The same specs, criteria and scoring cover both kinds, and a native tool's tests read like a browser tool's. Native runs are slower: every lookup walks the accessibility tree over D-Bus, and each session runs one test at a time. With about 300 tests that each wait out a control's timeout until a tool has it, a full acceptance run takes about 20 minutes on three workers, so the e2e step limit is 2700 seconds. Native tests depend on the Linux desktop stack in the sandbox image and on the host that runs the development sim.
 
-Not covered yet: the Docker validator pipeline (`pipeline.py`) evaluates browser projects only; native builds are not distributed to users; native tools cannot reach the suite's accounts and cloud storage; playing to a MIDI device has no test, as containers cannot load the kernel's MIDI sequencer; and plug-in hosting covers LV2, not VST3. `deny.toml` allows BSL-1.0, OFL-1.1 and Ubuntu-font-1.0 for egui and its fonts, LGPL-3.0 for the LAME MP3 encoder and Unlicense for the MIDI parser.
+Not covered yet: the Docker validator pipeline (`pipeline.py`) evaluates browser projects only; native tools cannot reach the suite's accounts and cloud storage; playing to a MIDI device has no test, as containers cannot load the kernel's MIDI sequencer; and plug-in hosting covers LV2, not VST3. `deny.toml` allows BSL-1.0, OFL-1.1 and Ubuntu-font-1.0 for egui and its fonts, LGPL-3.0 for the LAME MP3 encoder and Unlicense for the MIDI parser.

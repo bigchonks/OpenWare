@@ -1,11 +1,15 @@
+import hashlib
 import json
 import os
+import shutil
 import threading
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Iterator, Mapping
+from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from suite_harness.gates.build import native_package
 from suite_harness.gates.playwright_report import TestKey
 from suite_harness.gates.record import GateLog
 from suite_harness.local.commands import (
@@ -19,7 +23,7 @@ from suite_harness.local.commands import (
 )
 from suite_harness.local.run import command_env, run_command, run_static
 from suite_harness.local.validation import CODE, run_validation, validation_files
-from suite_harness.locking import exclusive
+from suite_harness.locking import exclusive, try_exclusive
 from suite_harness.workspace import clone
 from suite_shared.errors import ErrorCode, HarnessError
 from suite_shared.projects import Project, load_projects
@@ -29,6 +33,15 @@ INSTALL_SECONDS = 1800
 BUILD_SECONDS = 3600
 UNREAD_BY_CHECKS = ("subnet/", "docs/")
 """Python and documents that no check reads: the validator's own code runs them."""
+PACKAGE_INPUTS = (
+    "packages/tool-sdk/styles/theme.json",
+    "packages/native-sdk/",
+    "rust-toolchain.toml",
+    "scripts/native-",
+    "product/devsim.yaml",
+)
+"""Path prefixes outside a native tool's folder that decide its downloads: what they are built
+from, and the systems the sim packages for. A change to one is a new version of the tool."""
 RESULTS = "code"
 """What a base's results come from. Results from before validation ran code tests are ignored."""
 
@@ -181,6 +194,114 @@ def reuse_project(cache: Path, project: str, tool: str, source: str, commit: str
     return True
 
 
+def package_affected(tool_dir: str, paths: Iterable[str]) -> bool:
+    """Whether changing `paths` can change a native tool's downloads: its own files, the theme it
+    takes at build time, the toolchain, the packaging scripts or the sim's settings."""
+    return any(path.startswith((f"{tool_dir}/", *PACKAGE_INPUTS)) for path in paths)
+
+
+def _package_marker(cache: Path, commit: str, project: str) -> Path:
+    return cache / "bases" / commit / f"package-{project}"
+
+
+def package_outcome(cache: Path, commit: str, project: str) -> str | None:
+    """What packaging `project` on the base gave, one line per system; None when it has not run."""
+    marker = _package_marker(cache, commit, project)
+    return marker.read_text(encoding="utf-8") if marker.is_file() else None
+
+
+def forget_package(cache: Path, commit: str, project: str) -> None:
+    """Drops the outcome of packaging `project` on the base, so it is packaged again: for a run
+    that was stopped, whose outcome says nothing about the tool."""
+    _package_marker(cache, commit, project).unlink(missing_ok=True)
+    _settings_marker(cache, commit, project).unlink(missing_ok=True)
+
+
+def _settings_marker(cache: Path, commit: str, project: str) -> Path:
+    return cache / "bases" / commit / f"package-{project}.settings"
+
+
+def package_settings(cache: Path, commit: str, project: str) -> str:
+    """The fingerprint of the update settings `project`'s downloads on the base were built with;
+    empty for downloads built with none."""
+    marker = _settings_marker(cache, commit, project)
+    return marker.read_text(encoding="utf-8") if marker.is_file() else ""
+
+
+@dataclass(frozen=True, slots=True)
+class PackageSettings:
+    """What packaging compiles into a native tool besides its source."""
+
+    version: str = ""
+    sites: tuple[tuple[str, str], ...] = ()
+    """The shell origin of each update channel, such as ("stable", "https://suite.example")."""
+    key: Path | None = None
+    """The Ed25519 private key that signs the downloads, as PEM."""
+
+    @property
+    def fingerprint(self) -> str:
+        """Names the sites and key, which no commit records, so a change to them is noticed."""
+        if not self.sites and self.key is None:
+            return ""
+        key = self.key.read_bytes() if self.key is not None else b""
+        text = json.dumps([list(self.sites), hashlib.sha256(key).hexdigest()])
+        return hashlib.sha256(text.encode()).hexdigest()[:16]
+
+    def env(self) -> dict[str, str]:
+        found = {f"SUITE_UPDATE_{channel.upper()}": origin for channel, origin in self.sites}
+        if self.version:
+            found["SUITE_APP_VERSION"] = self.version
+        if self.key is not None:
+            found["SUITE_UPDATE_KEY"] = str(self.key)
+        return found
+
+
+def package_native(
+    cache: Path,
+    commit: str,
+    project: str,
+    systems: tuple[str, ...] = (),
+    settings: PackageSettings | None = None,
+) -> str:
+    """Packages a native project of the built base for download, once: the tool's dist folder gets
+    its release build for each of `systems`, or for every system this machine can build for, with
+    the version, update sites and signatures `settings` gives. Returns the outcome per system. A
+    failure is an outcome too, and is not tried again on this commit."""
+    done = package_outcome(cache, commit, project)
+    if done is not None:
+        return done
+    settings = settings or PackageSettings()
+    directory = cache / "bases" / commit
+    repo = directory / "repo"
+    tool = load_projects(repo)[project].tool_dir.removeprefix("tools/")
+    log = directory / "logs" / f"native-package-{project}.log"
+    log.unlink(missing_ok=True)
+    env = command_env(settings.env())
+    result = run_command(native_package(tool, systems), repo, env, BUILD_SECONDS, log)
+    written = log.read_text(encoding="utf-8", errors="replace") if log.is_file() else ""
+    lines = [line for line in written.splitlines() if line.startswith(("windows: ", "linux: "))]
+    outcome = "\n".join(lines if result.ok else [*lines, "not packaged"])
+    _settings_marker(cache, commit, project).write_text(settings.fingerprint, encoding="utf-8")
+    _package_marker(cache, commit, project).write_text(outcome, encoding="utf-8")
+    return outcome
+
+
+def reuse_package(cache: Path, project: str, tool_dir: str, source: str, commit: str) -> bool:
+    """Copies `project`'s downloads on base `source` to the built base `commit`, for a change between
+    them that leaves the downloads as they were. False when `source` has none."""
+    outcome = package_outcome(cache, source, project)
+    dist = cache / "bases" / source / "repo" / tool_dir / "dist"
+    if outcome is None or not dist.is_dir():
+        return False
+    target = cache / "bases" / commit / "repo" / tool_dir / "dist"
+    shutil.rmtree(target, ignore_errors=True)
+    shutil.copytree(dist, target)
+    settings = package_settings(cache, source, project)
+    _settings_marker(cache, commit, project).write_text(settings, encoding="utf-8")
+    _package_marker(cache, commit, project).write_text(outcome, encoding="utf-8")
+    return True
+
+
 def _run_or_fail(argv: tuple[str, ...], repo: Path, timeout: int, log: Path, commit: str) -> None:
     result = run_command(argv, repo, command_env(), timeout, log)
     if not result.ok:
@@ -314,6 +435,45 @@ def built_tree(
                 except HarnessError as error:
                     marker.write_text(f"not built: {error.message[-2000:]}")
     return repo
+
+
+@contextmanager
+def _unused(directory: Path) -> Iterator[bool]:
+    """Holds a base's build and preparation locks if nothing builds or checks it now, and gives
+    whether it holds them."""
+    locks = [directory / "build.lock", *sorted(directory.glob("prepare*.lock"))]
+    with ExitStack() as stack:
+        yield all(stack.enter_context(try_exclusive(lock)) for lock in locks)
+
+
+def drop_tree(cache: Path, commit: str) -> bool:
+    """Removes a base's built checkout and the markers that describe it: built, the headless
+    binaries and the downloads. Its results stay, so later commits still take them over, and
+    `built_tree` builds the checkout again when asked. False when there is nothing to remove, or
+    the base is being built or checked now."""
+    directory = cache / "bases" / commit
+    repo = directory / "repo"
+    patterns = ("built", "headless-*", "package-*")
+    markers = [path for pattern in patterns for path in directory.glob(pattern)]
+    if not markers and not repo.exists():
+        return False
+    with _unused(directory) as free:
+        if not free:
+            return False
+        # Markers first: a base stopped half way through counts as not built.
+        for marker in markers:
+            marker.unlink(missing_ok=True)
+        shutil.rmtree(repo, ignore_errors=True)
+    return True
+
+
+def drop_base(cache: Path, commit: str) -> bool:
+    """Removes everything kept for a base, its results too. False when it is in use now."""
+    directory = cache / "bases" / commit
+    with _unused(directory) as free:
+        if free:
+            shutil.rmtree(directory, ignore_errors=True)
+    return free
 
 
 def prepare_project(

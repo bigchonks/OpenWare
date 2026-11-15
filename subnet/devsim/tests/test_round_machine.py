@@ -180,6 +180,35 @@ def test_the_best_submission_merges_and_twins_are_evaluated_once(tmp_path: Path)
     assert store.current_round(PDF)["base_commit"] == "merged-best"
 
 
+def test_work_cut_short_by_a_stop_is_no_result_and_runs_again(tmp_path: Path) -> None:
+    rounds, ops, clock, store = machine(tmp_path)
+    settle(rounds)
+    ops.refs = [MinerRef("a", PDF, "work")]
+    ops.values = {"work": 5.0}
+    clock.now += timedelta(minutes=61)
+    rounds.tick()
+
+    stopped = [True]
+    rounds.stopping = lambda: stopped[0]
+    ops.values = {}  # what a check reports once its commands are ended: a failure
+    assert rounds.work()
+    row = store.submissions(1)[0]
+    assert (row["status"], row["attempts"], row["code"]) == ("queued", 0, None)
+    assert store.round(1)["status"] == "evaluating"
+
+    stopped[0] = False
+    ops.values = {"work": 5.0}
+    assert rounds.work()
+    assert store.submissions(1)[0]["status"] == "scored"
+    stopped[0] = True
+    assert rounds.work()
+    assert store.round(1)["status"] == "evaluating", "a merge cut short leaves the round to finish"
+    stopped[0] = False
+    settle(rounds)
+    assert store.round(1)["status"] == "done"
+    assert ops.merged[-1] == ("work", 1)
+
+
 def test_validator_errors_are_retried_once_then_left_out(tmp_path: Path) -> None:
     rounds, ops, _clock, store = machine(tmp_path)
     settle(rounds)

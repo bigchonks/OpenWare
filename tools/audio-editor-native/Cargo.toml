@@ -10,6 +10,8 @@ publish = false
 
 # Every crate the tool may use, pinned. The owner manages this list, as package.json for a browser tool.
 [dependencies]
+# The platform's crate for native tools: the version and in-app updates. See packages/native-sdk.
+suite-native = { path = "../../packages/native-sdk" }
 eframe = { version = "=0.37.0", default-features = false, features = ["accesskit", "default_fonts", "glow", "wayland", "x11"] }
 cpal = "=0.18.2"
 rfd = { version = "=0.18.0", default-features = false, features = ["gtk3"] }
@@ -25,6 +27,10 @@ vorbis_rs = "=0.5.6"
 rubato = "=5.0.1"
 realfft = "=3.5.1"
 midly = "=0.5.3"
+
+# LV2 plug-in hosting links the system's lilv library, which only Linux has. Code that uses livi sits
+# behind cfg(target_os = "linux"), so the tool still builds for Windows.
+[target.'cfg(target_os = "linux")'.dependencies]
 livi = "=0.9.0"
 
 [lints.rust]

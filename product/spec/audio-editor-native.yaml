@@ -41,8 +41,12 @@
 #   about       widens a tolerance to 2 % for lengths and frequencies, 1 dB for levels, and 1 % of the visible
 #               time range for times set with the mouse
 # Left out on purpose: cloud saving, until native tools can reach the suite's accounts, Nyquist and its prompt, LADSPA, VST2 and VST3 plug-ins, the scripting pipe, outside sharing
-# services and effect stores, update checks and crash reports (the suite's installer has them), interface languages
+# services and effect stores, crash reports, interface languages
 # and themes (the suite's), toolbar docking, the formats that need FFmpeg (M4A, AC3, AMR, WMA), WavPack and MP2.
+# The version and the updates come from the suite-native crate (packages/native-sdk/README.md): the tool shows the
+# version the crate gives and checks, downloads and installs through it. The update tests give the session sites
+# of their own (tests/harness/updates.ts): the installed version, what each channel has released, and a file that
+# an installed update is written to in place of the running binary.
 project: audio-editor-native
 interface:
   - The audio editor is a native desktop application, one multitrack editor for one project at a time, with the commands, menus and default shortcuts of a familiar desktop audio editor, drawn in the suite's theme. A project holds audio, label, time and note tracks on one timeline, and every feature works on the open project.
@@ -64,6 +68,8 @@ interface:
   - Every control is exposed to the operating system's accessibility interface with the role and name this spec gives it, and the keyboard focus moves through the window in reading order. A status, readout, message dialog or alert carries the text it shows as its accessible description, such as Status reading Stopped., and a combobox the option it shows.
   - Opening, importing, saving and exporting use the system's file dialogs. Dialogs are modal windows over the main window; the Mixer, History, Label Editor, Macro Manager, Contrast Analysis and Frequency Analysis are windows that stay open beside it.
   - Playback and recording use the devices chosen in Audio Setup, with the buffer length and latency compensation set in Preferences.
+  - "Help > About names the tool and its version, the one the suite compiled into the build. Help > Check for Updates opens Software Update, which checks the chosen channel, lists what is new in each later version, and installs an update only when the user presses Update and Restart."
+  - Nothing is checked or downloaded unless the user asks. The version, the check and the installation come from the suite-native crate, never from code of the tool's own.
 features:
   - id: audio.workspace
     priority: 1
@@ -103,6 +109,59 @@ features:
         given: tone.wav is imported
         when: the user imports notes.txt
         then: an alert names notes.txt as not a readable audio file, and the project still has only the tone track
+  - id: audio.updates
+    priority: 1
+    depends_on: [audio.workspace]
+    directory: updates
+    summary: See the installed version and update the editor from inside it
+    commands:
+      - id: help.check-for-updates
+        summary: Asks the chosen channel for its newest version, as Help > Check for Updates and Check Now do. state().updates then says this version is current, or which version is offered and what is new since. A site that cannot be reached is a problem
+      - id: updates.channel
+        summary: Chooses the channel Software Update reads, as its Update channel does; the choice is kept between sessions
+        args:
+          channel: stable or preview
+      - id: updates.install
+        summary: Downloads the offered version, verifies it and puts it in place of the tool's binary, as Update and Restart does; only the interface restarts. A download that fails a check is a problem and installs nothing. Disabled until a version is offered
+    controls:
+      - {role: menuitem, name: "Check for Updates", menu: ["Help"], opens: "Software Update", command: help.check-for-updates, note: "in the Help menu, above About; opens Software Update and checks"}
+      - {role: dialog, name: "Software Update", note: "names the installed version, such as Audio editor 1.4.2; nothing is downloaded until Update and Restart"}
+      - {role: status, name: "Update status", dialog: "Software Update", note: "reads Checking for updates., Audio editor 1.4.2 is up to date., Version 1.5.0 is available. or Version 1.5.0 is installed. Restart to use it."}
+      - {role: combobox, name: "Update channel", dialog: "Software Update", command: updates.channel, note: "Stable (the default), which follows the released suite, and Preview, which follows the newest builds"}
+      - {role: button, name: "Check Now", dialog: "Software Update", command: help.check-for-updates, note: "checks the chosen channel again"}
+      - {role: region, name: "What's new", dialog: "Software Update", note: "while a version is offered: each version after the installed one, newest first, with what it added under New and what it fixed under Fixed"}
+      - {role: button, name: "Update and Restart", dialog: "Software Update", command: updates.install, note: "disabled until a version is offered; downloads it behind a progress bar named Download with Cancel, then starts the new version, first asking about unsaved changes as closing the window does"}
+      - {role: button, name: "Open Download Page", dialog: "Software Update", note: "in place of Update and Restart when the offered version cannot be installed in place; opens the tool's page on the suite's site"}
+      - {role: alert, name: "", note: "says that updates could not be checked, or that the download could not be verified and nothing was installed"}
+    criteria:
+      - id: audio.updates.version
+        given: the audio editor is version 1.4.2
+        when: the user opens Help > About, then Help > Check for Updates before any check has run
+        then: About and Software Update both name version 1.4.2, and the Update channel reads Stable
+      - id: audio.updates.current
+        given: the audio editor is version 1.4.2, the newest on the Stable channel
+        when: the user chooses Help > Check for Updates
+        then: Software Update says the audio editor is up to date, and Update and Restart is disabled
+      - id: audio.updates.available
+        given: the audio editor is version 1.4.2 and the Stable channel has released 1.5.0
+        when: the user chooses Help > Check for Updates
+        then: Software Update offers version 1.5.0 and lists what 1.5.0 and 1.4.3 added and fixed, newest first, and nothing about 1.4.2
+      - id: audio.updates.channel
+        given: the audio editor is version 1.4.2, the newest on Stable, and the Preview channel has released 1.5.0
+        when: the user checks, then sets Update channel to Preview and presses Check Now
+        then: the first check says up to date and the second offers version 1.5.0
+      - id: audio.updates.install
+        given: Software Update offers version 1.5.0
+        when: the user presses Update and Restart
+        then: the editor's binary is replaced with the released one and Software Update says version 1.5.0 is installed
+      - id: audio.updates.refused
+        given: Software Update offers version 1.5.0, whose download does not match its signature or its checksum
+        when: the user presses Update and Restart
+        then: an alert says the update could not be verified, nothing is installed and version 1.5.0 is still offered
+      - id: audio.updates.unreachable
+        given: the Stable channel's site cannot be reached
+        when: the user chooses Help > Check for Updates
+        then: an alert says updates could not be checked, and the editor keeps working at its version
   - id: audio.waveform
     priority: 1
     depends_on: [audio.workspace]
@@ -4339,9 +4398,9 @@ features:
         result: "the rows in order, each an AudioShortcutRow: the menu it is grouped under, the command's name as its menu item reads, such as Trim Audio, and its shortcuts, such as Ctrl+T"
       - id: help.about
         summary: Gives what the About dialog shows, as opening it from the Help menu does
-        result: "an AudioAbout: the tool's name and its version number, such as 1.4.0"
+        result: "an AudioAbout: the tool's name and its version number, such as 1.4.0, which suite_native::version() gives"
     controls:
-      - {role: button, name: "Help", note: "in the menu bar; Quick Help, Keyboard Shortcuts, Diagnostics and About"}
+      - {role: button, name: "Help", note: "in the menu bar; Quick Help, Keyboard Shortcuts, Diagnostics, Check for Updates and About"}
       - {role: menuitem, name: "Quick Help", menu: ["Help"], opens: "Quick Help", note: "in the Help menu"}
       - {role: menuitem, name: "Keyboard Shortcuts", menu: ["Help"], opens: "Keyboard Shortcuts", command: help.keyboard-shortcuts, note: "in the Help menu; the dialog lists the rows the command gives"}
       - {role: menuitem, name: "About", menu: ["Help"], opens: "About", command: help.about, note: "in the Help menu; the dialog shows what the command gives"}

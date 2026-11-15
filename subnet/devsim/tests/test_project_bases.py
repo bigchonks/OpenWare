@@ -1,23 +1,30 @@
 """Each project's base on the real repository: results that stand when staging moves only in other
 projects' files, merges that need no second check, and the owner's winner check before a merge."""
 
+import json
+import os
+import time
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
 import pytest
 
 from devsim.tests.sim_fixture import git
+from devsim.tests.test_publish import FakeReleases
+from suite_devsim import worker
 from suite_devsim.merge import Merger
 from suite_devsim.rounds import Outcome
 from suite_devsim.settings import Settings
 from suite_devsim.store import Store
 from suite_devsim.worker import Operations
-from suite_harness.local.base import ProjectRun, load_base, save_project
+from suite_harness.local.base import PackageSettings, ProjectRun, load_base, save_project
 from suite_harness.local.validation import CODE
 from suite_harness.local.winner import Issue, Verdict
 from suite_harness.workspace import build_candidate
 
 PDF, AUDIO = "pdf-toolkit", "audio-editor"
+NATIVE = "audio-editor-native"
 TIMES = ("2026-01-01T00:00:00+00:00", "2026-01-01T01:00:00+00:00")
 MET = {("tests/validation/pdf-toolkit/merge.test.ts", "pdf.merge.output", CODE): "passed"}
 PASSED = Verdict("passed")
@@ -198,3 +205,132 @@ def test_an_owner_update_that_changes_nothing_checks_read_needs_no_build(
     found = ops.prepare(update, build=False)
     assert set(found.results.projects) == set(ops.projects())
     assert not (settings.cache / "bases" / update / "built").exists()
+
+
+def test_downloads_are_built_once_and_stand_until_the_tool_changes(
+    sim: tuple[Operations, Store, Staging], settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ops, _store, staging = sim
+    cache = settings.cache
+    packaged: list[str] = []
+    outcomes = ["linux: packaged app, 1 bytes", "windows: the build failed\nlinux: packaged app, 1"]
+
+    def package(
+        _cache: Path, commit: str, project: str, systems: tuple[str, ...], given: PackageSettings
+    ) -> str:
+        assert systems == ops.config(commit).devsim.download_systems == ("windows",)
+        seen.append(given)
+        packaged.append(commit)
+        (cache / "bases" / commit / f"package-{project}.settings").write_text(given.fingerprint)
+        dist = cache / "bases" / commit / "repo/tools" / project / "dist"
+        dist.mkdir(parents=True, exist_ok=True)
+        (dist / "app").write_text(commit)
+        (cache / "bases" / commit / f"package-{project}").write_text(outcomes[len(packaged) - 1])
+        return outcomes[len(packaged) - 1]
+
+    def built(commit: str) -> str:
+        (cache / "bases" / commit / "repo").mkdir(parents=True)
+        (cache / "bases" / commit / "built").write_text(commit)
+        return commit
+
+    monkeypatch.setattr(worker, "package_native", package)
+    first = ops.staging_head()
+    seen: list[PackageSettings] = []
+    assert not ops.package(), "a tree that is not built yet has nothing to package"
+    built(first)
+    assert ops.package() and packaged == [first]
+    assert not ops.package()
+    assert ops.package_problems() == []
+
+    elsewhere = built(staging.commit("tools/pdf-toolkit/src/a.ts", "tests/validation/audio/a.ts"))
+    assert ops.package() and packaged == [first], "another project's change builds nothing"
+    assert (cache / "bases" / elsewhere / "repo/tools" / NATIVE / "dist/app").read_text() == first
+
+    changed = built(staging.commit(f"tools/{NATIVE}/src/main.rs"))
+    assert ops.package() and packaged == [first, changed]
+    assert ops.package_problems() == [
+        f"Downloads of {NATIVE} on {changed[:9]} are incomplete: "
+        "windows: the build failed; linux: packaged app, 1"
+    ]
+    assert seen == [PackageSettings("0.0.1"), PackageSettings("0.0.2")], (
+        "a sim that publishes nowhere compiles in a version only"
+    )
+
+    environments = [
+        {"name": "production", "shell_origin": "https://suite.example"},
+        {"name": "staging", "shell_origin": "https://staging.suite.example"},
+    ]
+    listed = settings.data / "environments.json"
+    listed.write_text(json.dumps(environments))
+    key = settings.data / "update-key.pem"
+    key.write_text("key")
+    ops.settings = replace(settings, environments_file=listed, update_key_file=key)
+    ops.publisher.api = FakeReleases([], [])
+    outcomes.append("windows: packaged app, 1 bytes")
+    assert ops.package() and packaged == [first, changed, changed], "new update settings"
+    sites = (("stable", "https://suite.example"), ("preview", "https://staging.suite.example"))
+    assert seen[-1] == PackageSettings("0.0.2", sites, key)
+    assert seen[-1].env() == {
+        "SUITE_APP_VERSION": "0.0.2",
+        "SUITE_UPDATE_STABLE": "https://suite.example",
+        "SUITE_UPDATE_PREVIEW": "https://staging.suite.example",
+        "SUITE_UPDATE_KEY": str(key),
+    }
+    assert not ops.package()
+    moved = built(staging.commit("docs/a.md"))
+    assert ops.package() and packaged == [first, changed, changed], "signed downloads carry over"
+    assert (cache / "bases" / moved / f"package-{NATIVE}.settings").read_text() == seen[
+        -1
+    ].fingerprint
+
+
+def test_only_the_trees_a_later_step_reads_are_kept(
+    sim: tuple[Operations, Store, Staging], settings: Settings
+) -> None:
+    ops, store, staging = sim
+    cache = settings.cache
+
+    def built(commit: str, packaged: bool = False) -> Path:
+        directory = cache / "bases" / commit
+        (directory / "repo/tools" / NATIVE / "dist").mkdir(parents=True)
+        for marker in ("built", f"headless-{NATIVE}", *([f"package-{NATIVE}"] * packaged)):
+            (directory / marker).write_text(commit)
+        save_project(cache, commit, PDF, PDF, ProjectRun(MET, []), {})
+        return directory
+
+    def age(path: Path, days: float) -> None:
+        then = time.time() - days * 86400
+        os.utime(path, (then, then))
+
+    production = ops.staging_head()
+    built(production)
+    earlier = staging.commit(f"tools/{NATIVE}/src/main.rs")
+    store.open_round(PDF, earlier, *TIMES)
+    built(earlier, packaged=True)
+    refused = built("f" * 40)
+    head = staging.commit("tools/pdf-toolkit/src/a.ts")
+
+    assert ops.needed_trees() == {head, production, earlier}, "the downloads are copied from it"
+    assert ops.prune() == ["f" * 40]
+    assert sorted(path.name for path in refused.iterdir()) == ["build.lock", "projects"]
+
+    built(head, packaged=True)
+    assert ops.needed_trees() == {head, production}
+    assert ops.prune() == [earlier]
+    found = load_base(cache, earlier)
+    assert found is not None and found.results.projects[PDF].tests == MET, "its results stay"
+    assert (cache / "bases" / production / "repo").is_dir()
+    assert (cache / "bases" / head / "repo").is_dir()
+    assert ops.prune() == []
+
+    settled = [cache / "bases" / earlier, refused, cache / "config" / ("f" * 40)]
+    settled[2].mkdir(parents=True)
+    for path in (*settled, cache / "bases" / head, cache / "config" / head):
+        age(path, worker.RETAIN_DAYS - 1)
+    ops.prune()
+    assert all(path.is_dir() for path in settled)
+    for path in (*settled, cache / "bases" / head, cache / "config" / head):
+        age(path, worker.RETAIN_DAYS + 1)
+    ops.prune()
+    assert [path.is_dir() for path in settled] == [True, False, False], "a round builds on it"
+    assert (cache / "bases" / head / "repo").is_dir() and (cache / "config" / head).is_dir()

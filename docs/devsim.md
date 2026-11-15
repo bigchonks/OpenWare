@@ -17,6 +17,8 @@ A round with no submissions ends at once, and the project's next round opens on 
 
 Opening and closing rounds runs on its own thread. Evaluations, winner checks and base preparations run one at a time on the worker thread, so builds and test runs never compete for the server's CPUs or ports. One project's evaluation can wait behind another project's preparation, but no round opens or closes late because of it.
 
+Stopping the sim ends the commands of the work in progress. What that work reports is not a result: an evaluation is queued again, a round's merge and winner check run again, and a base or a package is prepared again at the next start. A queued owner update is not kept, so queue it again.
+
 A winner was checked on the staging head of its evaluation. If staging moved since, it is checked again on the new head, unless staging moved only in other projects' files. Then its commit is moved onto the new head as it is.
 
 Rounds from before each project had its own were shared by every project. Their `project` is empty, they keep their own numbers as shared rounds (`/rounds/shared/<n>`), and their numbers are their ids. When the server first starts with per-project rounds, an open shared round closes at once, and the projects' own rounds open after it is evaluated. Project rounds numbered across every project, by the version before each project counted its own, are numbered again from 1 in each project the first time the server starts; their ids keep the old numbers.
@@ -44,7 +46,7 @@ Every request needs a key: JSON routes take `Authorization: Bearer <token>`, git
 
 | Gate | What it checks | Error code |
 |---|---|---|
-| scope | The patch changes only `tools/<project>/`, no dependency, protected or binary file, at most `limits.diff_lines` lines and `limits.patch_kb` KB. | `MINER_SCOPE`, `MINER_PROTECTED_FILE`, `MINER_DEPENDENCY_CHANGE`, `MINER_PATCH_UNSAFE`, `MINER_DIFF_TOO_LARGE`, `MINER_PATCH_TOO_LARGE` |
+| scope | The patch changes only `tools/<project>/`, no dependency, protected or binary file, at most `limits.patch_kb` KB. The number of changed lines has no limit. | `MINER_SCOPE`, `MINER_PROTECTED_FILE`, `MINER_DEPENDENCY_CHANGE`, `MINER_PATCH_UNSAFE`, `MINER_PATCH_TOO_LARGE` |
 | lint, structure, imports, unused-code, security, metrics, typecheck, unit-tests | Biome, the structure checker with the style rules, import rules and dependency policy, knip, the static security scan, metrics, `tsc`, Vitest. They run in parallel, and all of them run even when one fails. | `MINER_LINT`, `MINER_STRUCTURE`, `MINER_IMPORTS`, `MINER_UNUSED_CODE`, `MINER_SECURITY`, `MINER_TYPECHECK`, `MINER_UNIT_TESTS` |
 | build | The tool builds within its bundle budget; a native tool builds its headless binary. | `MINER_BUILD`, `MINER_BUNDLE_BUDGET` |
 | ratchet | The gated architecture metrics are not worse than on the base. | `MINER_RATCHET` |
@@ -87,6 +89,26 @@ A feature with only some of its criteria met is worth nothing, so a feature in a
 
 A native project ([D49](decisions/0049-native-tools.md)) builds with Cargo; its validation tests drive its headless binary, and the winner check runs its interface in desktop sessions on the sim's server, one per worker, so the server needs the session's packages: `xvfb`, `x11-utils`, `openbox`, `dbus-x11`, `at-spi2-core`, `xdotool`, `imagemagick`, `pulseaudio`, `pulseaudio-utils` and `libasound2-plugins`, and for building `pkg-config`, `cmake`, `libasound2-dev`, `libgtk-3-dev`, `libwayland-dev`, `libxkbcommon-dev`, `libopus-dev` and `liblilv-dev`. The first build of a base for the native project fetches the native crates into `target/native-vendor`.
 
+When no round needs the worker, the sim packages each native project of the staging head for download ([D51](decisions/0051-desktop-downloads.md)) with `scripts/native-package.sh`, and publishes it with the staging release. `downloads.systems` in `product/devsim.yaml` names the systems it packages for, `windows`, `linux` or both; it is `[windows]`, so the sim builds the Windows download only. Downloads carry over from an earlier staging commit while the tool's folder, the theme, the toolchain, the packaging scripts and `product/devsim.yaml` are unchanged; otherwise packaging runs one release build for each system. The Windows download needs the `x86_64-pc-windows-gnu` Rust target (`rustup target add x86_64-pc-windows-gnu`) and `gcc-mingw-w64-x86-64` on the server. The outcome for each system is in `cache/bases/<commit>/package-<project>` and the output in `cache/bases/<commit>/logs/native-package-<project>.log`. A system that fails to build is left out of the release and logged as a warning.
+
+Packaging compiles three things into a native tool ([D52](decisions/0052-versions-and-in-app-updates.md)):
+
+| What | From |
+|---|---|
+| Its version | The staging commit, as below |
+| Where it looks for updates | The platform's environments file, `/root/.suite-dev/environments.json` or `--environments-file`, the same file the platform's stack reads: the production shell is the Stable channel and the staging shell the Preview channel |
+| The key it trusts | The signing key, `/root/.suite-dev/update-key.pem` or `--update-key-file`. `suite-devsim update-key` makes it once and prints its public half |
+
+Without the environments file a tool has no site to update from. Without the key its downloads are unsigned, and installed tools offer the download page instead of installing. Back the key up: installed tools accept only updates signed with it. When the file or the key changes, the staging head is packaged again. A sim started with `--no-publish` compiles in the version only.
+
+### Versions and what's new
+
+Every tool the sim publishes has a version: `major.minor` from its `Cargo.toml` or `package.json`, then the number of staging commits that changed what it is built from, its folder and, for a native tool, the files listed above as deciding its downloads and `packages/native-sdk`. Raise `major.minor` in the manifest to start a new line of versions.
+
+The release entry also lists what the latest 10 versions changed. Each merge of the project is a version: the summaries of the features its submission completed are what it added, and those of the bugs it fixed are what it fixed, in the current spec's words. An owner update is a version with nothing listed. The platform shows the list as **What's new** on the app's page, and a native tool shows it in Software Update.
+
+One app runs per session at a time. An app ends with the test process that launched it, including one that crashed, and a launch fails at once when the binary is missing or exits before its window opens. When a session closes it ends every process it started and deletes its temporary files, such as each test's home folder.
+
 ## Validation tests
 
 The owner writes one validation test per spec criterion and bug, titled with its id only, in the project's validation folders, and lists each feature's commands and what each control runs in the spec ([validation.md](validation.md)). The spec's optional `interface` section describes how the tool fits together as one piece of software, its layout and the rules every feature follows, and the miner's prompt shows it above the features. Miners can read and run these tests; they cannot change them, because `tests/**` is protected. `suite-devsim acceptance check --project <project>` lists the tests without running them and fails unless every criterion and bug has exactly one test and every title is a spec id.
@@ -123,9 +145,10 @@ From `subnet/`, `uv run suite-devsim [--data DIR] [--source PATH] [--server URL]
 | Command | Does |
 |---|---|
 | `init` | Creates the data folder: the repository from the `--source` working tree (files git tracks or would track, so ignored files such as `.env` stay out), the database and the owner token. |
-| `serve [--port 8180] [--public-url URL] [--serve-ports 8181,8182] [--release-api URL] [--release-token-file PATH] [--no-publish] [--round-minutes N]` | Runs the API, git, the results pages, the round clock and the worker. |
+| `serve [--port 8180] [--public-url URL] [--serve-ports 8181,8182] [--release-api URL] [--release-token-file PATH] [--environments-file PATH] [--update-key-file PATH] [--no-publish] [--round-minutes N]` | Runs the API, git, the results pages, the round clock and the worker. |
 | `miner add NAME`, `miner list`, `miner revoke NAME` | Miner tokens. A new token is printed once. |
 | `owner-token [--rotate]` | Prints or replaces the owner token. |
+| `update-key [--update-key-file PATH]` | Makes the key that signs desktop downloads if there is none, and prints its public half. It never replaces a key. |
 | `round status`, `round close [--project PROJECT]` | Each project's latest round; close every open round now, or one project's. |
 | `update [--retire PATH ...] [--reset PROJECT ...]` | As soon as the worker is free, copies the owner's files (spec, validation tests, docs, everything outside the sim's tool directories but the spec drafts, and the files miners may not change inside them, such as `package.json` and `bench/`) on top of staging, and deletes the browser tests given with `--retire` (files under `tools/<tool>/tests/e2e/`). `--reset` puts a project's tool directory back to the owner's copy too, dropping everything miners merged into it, for a spec that starts the tool over. The server prepares that commit for every project first, and moves staging to it only if it builds and passes the static steps. Open rounds keep their base; each project's next round opens on the update. A refused update is shown on the owner and rounds pages, and staging stays as it was. The owner page has the same action. |
 | `promote [--no-wait]` | The bigger test, then production. |
@@ -134,6 +157,16 @@ From `subnet/`, `uv run suite-devsim [--data DIR] [--source PATH] [--server URL]
 | `acceptance run --project P --commit REF` | Runs the validation tests on a prepared commit and prints each outcome. |
 
 The data folder defaults to `/root/.suite-dev/sim` (`--data` or `SUITE_DEVSIM_DATA`). It holds `repo.git`, `devsim.db`, `owner-token`, `reports/<submission>/` (report, diff, logs, Playwright report), `promotions/<id>/` and `cache/` (built bases, the pnpm store, the turbo cache and work trees).
+
+### What the cache keeps
+
+A built base is a full checkout with its dependencies and builds in `cache/bases/<commit>/repo`, several gigabytes for a commit with a native tool. The worker removes the ones no later step reads, once a minute while it has no other work:
+
+- **Kept:** the built tree of the staging head, of production, and of the commit the staging head's downloads are still to be copied from.
+- **Removed at once:** every other built tree, with the markers that describe it (`built`, `headless-<project>`, `package-<project>`). A base's results in `projects/`, `interface/` and `failed-<project>.txt` stay, so later commits still take them over. A tree that is asked for again is built again.
+- **Removed after 30 days:** the rest of `cache/bases/<commit>` and `cache/config/<commit>`, unless a round builds on the commit.
+
+A base that is being built or checked, by the worker or by `acceptance run`, is left alone until it is free. Reports in `reports/` and `promotions/` are results and are never removed.
 
 ## Pages
 

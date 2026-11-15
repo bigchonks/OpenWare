@@ -16,6 +16,10 @@ class Settings:
     serve_ports: tuple[int, int] = (8181, 8182)
     release_api: str | None = "http://127.0.0.1:8176"
     release_token_file: Path = Path("/root/.suite-dev/admin-token")
+    environments_file: Path = Path("/root/.suite-dev/environments.json")
+    """The platform's environments, as its stack reads them: where desktop apps look for updates."""
+    update_key_file: Path = Path("/root/.suite-dev/update-key.pem")
+    """The Ed25519 private key that signs desktop downloads."""
     round_minutes: float | None = None
     reconcile_seconds: float = 60
     jobs: int = 3

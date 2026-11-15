@@ -18,14 +18,23 @@ done
 
 session="$(mktemp -d /tmp/native-session.XXXXXX)"
 export XDG_RUNTIME_DIR="$session/run"
-mkdir -p "$XDG_RUNTIME_DIR"
+# Temporary files, such as each test's home folder, go with the session.
+export TMPDIR="$session/tmp"
+mkdir -p "$XDG_RUNTIME_DIR" "$TMPDIR"
 chmod 700 "$XDG_RUNTIME_DIR"
 pids=()
+
+# Every process started in the session carries its XDG_RUNTIME_DIR, so one left behind, such as an
+# app whose test process was killed, is found by it.
+leftovers() {
+	grep -lszFx "XDG_RUNTIME_DIR=$XDG_RUNTIME_DIR" /proc/[0-9]*/environ 2>/dev/null | cut -d/ -f3
+}
 
 cleanup() {
 	for pid in "${pids[@]}"; do kill "$pid" 2>/dev/null || true; done
 	[ -n "${DBUS_SESSION_BUS_PID:-}" ] && kill "$DBUS_SESSION_BUS_PID" 2>/dev/null || true
 	wait 2>/dev/null || true
+	for pid in $(leftovers || true); do kill -KILL "$pid" 2>/dev/null || true; done
 	rm -rf "$session" 2>/dev/null || true
 }
 trap cleanup EXIT

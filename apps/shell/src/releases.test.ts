@@ -68,6 +68,34 @@ describe("releases", () => {
 		expect(releases.find("example")?.frameSrc).toBe(`https://example.tools.example/${BUILD}/`);
 	});
 
+	it("gives a desktop app's downloads their addresses on its origin", async () => {
+		const body = manifest(["Example", "Editor"]);
+		const download = { os: "linux", arch: "x86_64", size: 9, sha256: "f".repeat(64) } as const;
+		const editor = body.release?.tools[1];
+		if (editor !== undefined) editor.downloads = [{ ...download, file: "editor-linux.tar.gz" }];
+		fetchMock.mockResolvedValue(answer(body));
+		const releases = await freshReleases();
+		await releases.load();
+		expect(releases.find("example")?.downloads).toEqual([]);
+		expect(releases.find("editor")?.downloads).toEqual([
+			{ ...download, url: `https://editor.tools.example/${BUILD}/editor-linux.tar.gz` },
+		]);
+	});
+
+	it("gives an app its version and changes, or none", async () => {
+		const body = manifest(["Example", "Editor"]);
+		const changes = [
+			{ version: "0.1.47", date: "2026-11-14T18:35:20+00:00", added: ["Zoom"], fixed: [] },
+		];
+		const editor = body.release?.tools[1];
+		if (editor !== undefined) Object.assign(editor, { version: "0.1.47", changes });
+		fetchMock.mockResolvedValue(answer(body));
+		const releases = await freshReleases();
+		await releases.load();
+		expect(releases.find("editor")).toMatchObject({ version: "0.1.47", changes });
+		expect(releases.find("example")).toMatchObject({ version: null, changes: [] });
+	});
+
 	it("reports an error when the first read fails", async () => {
 		fetchMock.mockResolvedValue(new Response("down", { status: 503 }));
 		const releases = await freshReleases();

@@ -544,6 +544,44 @@ export interface AudioAbout {
 	readonly version: string;
 }
 
+// audio.updates (native)
+//
+// The version and the updates come from the suite-native crate (packages/native-sdk): the tool
+// shows what the crate gives and runs the check and the installation through it. The tests name
+// update sites of their own with the crate's test settings.
+export interface AudioState {
+	/** Native: what Help > About and Software Update show about versions. */
+	readonly updates: AudioUpdates;
+}
+
+export interface AudioUpdates {
+	/** The version of this build, as About shows it, such as 1.4.2. */
+	readonly installed: string;
+	/** The channel Software Update reads, Stable by default; the choice is kept between sessions. */
+	readonly channel: "stable" | "preview";
+	/**
+	 * What Software Update says: unchecked before the first check, current when this build is the
+	 * channel's newest, available when a newer version is offered, installed once that version has
+	 * replaced this build and waits for the restart.
+	 */
+	readonly status: "unchecked" | "current" | "available" | "installed";
+	/** The version offered or installed; null while status is unchecked or current. */
+	readonly version: string | null;
+	/** What is new in each version after this build's, newest first; empty unless one is offered or installed. */
+	readonly changes: readonly AudioUpdateChange[];
+	/** Whether Update and Restart can install the offered version in place; false means Open Download Page is offered instead. */
+	readonly installable: boolean;
+}
+
+/** One version in Software Update's What's new list. */
+export interface AudioUpdateChange {
+	readonly version: string;
+	/** The features the version added, in the suite's words. */
+	readonly added: readonly string[];
+	/** The bugs it fixed. */
+	readonly fixed: readonly string[];
+}
+
 // audio.spectrogram
 export interface AudioWaveTrack {
 	/** How the track is drawn: Waveform, Spectrogram, or both one above the other while Multi-view is on. */

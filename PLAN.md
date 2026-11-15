@@ -292,7 +292,7 @@ reveal ─► screener (owner) ─► validators (every permit holder) ─► sc
 | Gate | Check |
 |---|---|
 | Applies cleanly | Rebases onto current `main` without conflicts |
-| Scope | Changes stay inside the paths the claims name ([section 11](#11-code-structure)); protected files never change; diff under 1,500 lines |
+| Scope | Changes stay inside the paths the claims name ([section 11](#11-code-structure)); protected files never change |
 | Structure | The structure checker, import rules, knip, the reimplementation check and the ratchet all pass ([section 11](#11-code-structure)) |
 | Build and static checks | Typecheck, Biome, rustfmt and Clippy |
 | Dependencies | No change to any `package.json` or `Cargo.toml`, either lockfile, `pnpm-workspace.yaml` or `vendor/`; imports only from the project's `allowed_packages`; production bundle within `bundle_budget_kb` |

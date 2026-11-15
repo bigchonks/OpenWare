@@ -67,7 +67,7 @@ Stages run in this order. The first failure stops the evaluation, scores the sub
 |---|---|---|
 | intake | Patch size, manifest format, no symlinks, submodules, executable files or binary files | `MINER_PATCH_TOO_LARGE`, `MINER_MANIFEST_INVALID`, `MINER_PATCH_UNSAFE` |
 | rebase | The base commit is one of the last 50 on main, the patch applies to it, and it rebases onto main | `MINER_BASE_UNKNOWN`, `MINER_PATCH_INVALID`, `MINER_REBASE_CONFLICT` |
-| scope | No dependency or protected file changes, every path is inside the project and inside what the claims cover, at most 10 criteria, claimed tests are in the patch, diff under 1,500 lines | `MINER_DEPENDENCY_CHANGE`, `MINER_PROTECTED_FILE`, `MINER_SCOPE`, `MINER_CLAIM_INVALID`, `MINER_DIFF_TOO_LARGE` |
+| scope | No dependency or protected file changes, every path is inside the project and inside what the claims cover, at most 10 criteria, claimed tests are in the patch | `MINER_DEPENDENCY_CHANGE`, `MINER_PROTECTED_FILE`, `MINER_SCOPE`, `MINER_CLAIM_INVALID` |
 | lint | Biome | `MINER_LINT` |
 | structure | `suite check`, including the reimplementation check and the baseline | `MINER_STRUCTURE` |
 | imports | Import rules and the dependency policy | `MINER_IMPORTS` |

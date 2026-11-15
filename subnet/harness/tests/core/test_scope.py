@@ -63,6 +63,10 @@ def patch_for(*paths: str, lines: int = 1) -> str:
     )
 
 
+def test_a_change_of_any_number_of_lines_is_in_scope() -> None:
+    gate(manifest(MaintenanceClaim()), patch_for(f"{TOOL}/src/shared/big.ts", lines=20_000))
+
+
 def manifest(*claims: object) -> Manifest:
     return Manifest(project="pdf-toolkit", base_commit="abcdef0", claims=claims)  # type: ignore[arg-type]
 
@@ -164,9 +168,3 @@ def test_claim_rules() -> None:
     many = tuple(c.id for f in inputs().spec.features for c in f.criteria)[:11]
     with pytest.raises(HarnessError, match="limit is 10"):
         gate(manifest(FeatureClaim(criteria=many, tests=FEATURE.tests)), patch_for(*FEATURE.tests))
-
-
-def test_diff_size_limit() -> None:
-    with pytest.raises(HarnessError) as error:
-        gate(manifest(MaintenanceClaim()), patch_for(f"{TOOL}/src/shared/big.ts", lines=1501))
-    assert error.value.code is ErrorCode.MINER_DIFF_TOO_LARGE

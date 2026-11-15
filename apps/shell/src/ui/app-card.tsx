@@ -1,8 +1,9 @@
 import { Show } from "solid-js";
 import { Dynamic } from "solid-js/web";
+import { appHref, isDesktop } from "../downloads.ts";
 import type { ShellTool } from "../releases.ts";
 import { AppTile } from "./app-tile.tsx";
-import { CloudIcon, ShieldIcon } from "./icons.tsx";
+import { CloudIcon, DeviceIcon, ShieldIcon } from "./icons.tsx";
 import { Link } from "./link.tsx";
 
 /** The one privacy fact worth showing on a card: offline, or cloud storage. */
@@ -29,6 +30,16 @@ export function PrivacyBadge(props: { tool: ShellTool }) {
 	);
 }
 
+/** Marks an app that is downloaded and run on the computer. */
+export function DesktopBadge() {
+	return (
+		<span class="badge badge--info">
+			<DeviceIcon />
+			Desktop app
+		</span>
+	);
+}
+
 /** An app in a grid: its tile, a link that opens it, its description and a link to its details. */
 export function AppCard(props: { tool: ShellTool; headingLevel?: 2 | 3 }) {
 	return (
@@ -36,7 +47,7 @@ export function AppCard(props: { tool: ShellTool; headingLevel?: 2 | 3 }) {
 			<div class="app-card__head">
 				<AppTile name={props.tool.name} project={props.tool.project} />
 				<Dynamic component={`h${props.headingLevel ?? 2}`} class="app-card__name">
-					<Link href={`/t/${props.tool.id}`}>{props.tool.name}</Link>
+					<Link href={appHref(props.tool)}>{props.tool.name}</Link>
 				</Dynamic>
 			</div>
 			<Show
@@ -49,7 +60,9 @@ export function AppCard(props: { tool: ShellTool; headingLevel?: 2 | 3 }) {
 			</Show>
 			<div class="app-card__footer">
 				<div class="app-card__badges">
-					<PrivacyBadge tool={props.tool} />
+					<Show when={isDesktop(props.tool)} fallback={<PrivacyBadge tool={props.tool} />}>
+						<DesktopBadge />
+					</Show>
 				</div>
 				<Link href={`/apps/${props.tool.id}`} class="quiet-link app-card__details">
 					Details<span class="visually-hidden"> about {props.tool.name}</span>

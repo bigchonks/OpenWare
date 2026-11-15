@@ -228,6 +228,12 @@ def _winner(submission: dict[str, Any]) -> dict[str, Any] | None:
     return data
 
 
+def _build_text(tool: dict[str, Any]) -> str:
+    """A released tool's build and commit, and the systems a desktop tool can be downloaded for."""
+    systems = ", ".join(download["os"] for download in tool.get("downloads", []))
+    return f"{tool['id']} {tool['build'][:8]} ({tool['commit'][:9]}{'; ' + systems if systems else ''})"
+
+
 def _releases(ctx: AppContext) -> dict[str, Any]:
     api = ctx.ops.publisher.api
     if api is None:
@@ -242,8 +248,7 @@ def _releases(ctx: AppContext) -> dict[str, Any]:
         tools = [t for t in release.get("tools", []) if t.get("project") in ctx.ops.projects()]
         found[environment] = {
             "commit": release.get("commit", ""),
-            "builds": ", ".join(f"{t['id']} {t['build'][:8]} ({t['commit'][:9]})" for t in tools)
-            or "none",
+            "builds": ", ".join(_build_text(tool) for tool in tools) or "none",
         }
     return found
 
@@ -450,6 +455,7 @@ def notices(ctx: AppContext) -> list[str]:
     if ctx.worker and ctx.worker.clock_error:
         found.append(f"The round clock reported: {ctx.worker.clock_error}")
     found += list(ctx.problems().values())
+    found += ctx.ops.package_problems()
     return found + ([ctx.ops.update_problem] if ctx.ops.update_problem else [])
 
 

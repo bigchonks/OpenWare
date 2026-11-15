@@ -318,6 +318,15 @@ class Store:
     def merges(self, round_id: int) -> list[dict[str, Any]]:
         return self._all("SELECT * FROM merges WHERE round = ? ORDER BY at", round_id)
 
+    def project_merges(self, project: str) -> list[dict[str, Any]]:
+        """The project's merges, newest first, each with its submission's report."""
+        return self._all(
+            "SELECT m.staging_after, m.at, s.report_path FROM merges AS m"
+            " JOIN submissions AS s ON s.id = m.submission_id"
+            " WHERE m.project = ? ORDER BY m.at DESC, m.rowid DESC",
+            project,
+        )
+
     def add_promotion(self) -> int:
         return self._run("INSERT INTO promotions (status, queued_at) VALUES ('queued', ?)", now())
 

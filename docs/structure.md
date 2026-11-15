@@ -79,6 +79,10 @@ A project with `kind: native` in `product/projects.yaml` is a desktop tool: one 
 
 Rust files are named in snake_case. The crate denies unsafe code, `unwrap`, `expect`, `panic` and printing to standard output, and clippy runs with warnings as errors. The tool builds offline from `target/native-vendor`, which `scripts/native-vendor.sh` fills from the lockfile, and builds into `target/native`, so run Cargo as the check does: `cargo build --config tools/<tool>/.cargo/config.toml --offline --manifest-path tools/<tool>/Cargo.toml`. A native tool's own tests sit in `tools/<tool>/tests/e2e/<feature>/*.spec.ts`, written with `@suite/e2e/native`.
 
+Every native tool depends on the `suite-native` crate in [`packages/native-sdk`](../packages/native-sdk/README.md), owner code as the tool SDK is for browser tools ([D52](decisions/0052-versions-and-in-app-updates.md)). The version a tool shows is `suite_native::version()`, and it checks for, downloads and installs updates only through `suite_native::updates`. A tool has no version number, network request or binary replacement of its own.
+
+A native tool is packaged for Windows and Linux ([D51](decisions/0051-desktop-downloads.md)), so its code compiles for both. A crate that `Cargo.toml` lists under `[target.'cfg(target_os = "linux")'.dependencies]`, such as `livi` for LV2 plug-ins, exists on Linux only: every use of it sits behind `#[cfg(target_os = "linux")]`, and the feature reports that it is unavailable elsewhere.
+
 ## Rules
 
 The name in brackets is the rule id that appears in checker errors.

@@ -69,6 +69,62 @@
 					"description": "The main commit this build was first made from.",
 					"type": "string",
 					"pattern": "^[0-9a-f]{40}$"
+				},
+				"downloads": {
+					"description": "A desktop tool's downloads, one per system. A browser tool has none and leaves this out.",
+					"type": "array",
+					"minItems": 1,
+					"items": { "$ref": "#/$defs/download" }
+				},
+				"version": { "$ref": "#/$defs/version" },
+				"changes": {
+					"description": "The latest versions with listed changes, newest first.",
+					"type": "array",
+					"maxItems": 20,
+					"items": { "$ref": "#/$defs/changes" }
+				}
+			}
+		},
+		"version": {
+			"description": "The tool's version number, such as 0.1.47. A desktop tool has it compiled in.",
+			"type": "string",
+			"pattern": "^[0-9]{1,6}\\.[0-9]{1,6}\\.[0-9]{1,6}$"
+		},
+		"changes": {
+			"description": "What one version changed, in the spec's words.",
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["version", "date", "added", "fixed"],
+			"properties": {
+				"version": { "$ref": "#/$defs/version" },
+				"date": { "type": "string", "format": "date-time" },
+				"added": { "$ref": "#/$defs/change_items" },
+				"fixed": { "$ref": "#/$defs/change_items" }
+			}
+		},
+		"change_items": {
+			"type": "array",
+			"maxItems": 50,
+			"items": { "type": "string", "minLength": 1, "maxLength": 300 }
+		},
+		"download": {
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["os", "arch", "file", "size", "sha256"],
+			"properties": {
+				"os": { "enum": ["windows", "linux"] },
+				"arch": { "enum": ["x86_64"] },
+				"file": {
+					"description": "The file's path in the tool's build.",
+					"type": "string",
+					"maxLength": 200
+				},
+				"size": { "type": "integer", "minimum": 1 },
+				"sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+				"signature": {
+					"description": "Ed25519 signature in hex over the lines suite-update-v1, tool id, version, os, arch and sha256, each ended by a newline. Apps check it before they install an update.",
+					"type": "string",
+					"pattern": "^[0-9a-f]{128}$"
 				}
 			}
 		}

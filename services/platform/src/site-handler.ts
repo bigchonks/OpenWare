@@ -5,16 +5,46 @@ import {
 	toolOrigin,
 	toolsWildcard,
 } from "./environments.ts";
-import type { Release } from "./release.ts";
+import {
+	type DownloadSystem,
+	type Release,
+	TOOL_ID,
+	type ToolRelease,
+	type VersionChanges,
+} from "./release.ts";
 import type { ReleaseSource } from "./store.ts";
 
 export const MANIFEST_PATH = "/releases/current.json";
+const FEED_PREFIX = "/releases/apps/";
 
 /** What the shell reads at runtime: the environment's current release and where its tools live. */
 export interface ShellManifest {
 	environment: string;
 	tools_origin: string;
 	release: Release | null;
+}
+
+export interface FeedDownload {
+	os: DownloadSystem;
+	arch: string;
+	url: string;
+	size: number;
+	sha256: string;
+	signature?: string;
+}
+
+/**
+ * What a desktop app reads to find its updates, at /releases/apps/<tool>.json: the tool's entry in
+ * the environment's current release, with absolute addresses.
+ */
+export interface UpdateFeed {
+	id: string;
+	name: string;
+	version: string | null;
+	/** The tool's page in the shell. */
+	page: string;
+	changes: VersionChanges[];
+	downloads: FeedDownload[];
 }
 
 export interface SiteContext {
@@ -46,6 +76,36 @@ async function manifest(source: ReleaseSource, config: EnvironmentConfig): Promi
 				: { ...release, tools: release.tools.filter((tool) => !disabled.includes(tool.id)) },
 	};
 	return json(200, body);
+}
+
+function updateFeed(tool: ToolRelease, config: EnvironmentConfig): UpdateFeed {
+	const base = `${toolOrigin(config, tool.id)}/${tool.build}/`;
+	return {
+		id: tool.id,
+		name: tool.name,
+		version: tool.version ?? null,
+		page: `${config.shell_origin}/apps/${tool.id}`,
+		changes: tool.changes ?? [],
+		downloads: (tool.downloads ?? []).map(({ file, ...download }) => ({
+			...download,
+			url: `${base}${file}`,
+		})),
+	};
+}
+
+async function feed(
+	source: ReleaseSource,
+	config: EnvironmentConfig,
+	path: string,
+): Promise<Response> {
+	const id = path.endsWith(".json") ? path.slice(FEED_PREFIX.length, -".json".length) : "";
+	const [release, disabled] = TOOL_ID.test(id)
+		? await Promise.all([source.current(config.name), source.disabledTools()])
+		: [null, []];
+	const tool = disabled.includes(id) ? undefined : release?.tools.find((entry) => entry.id === id);
+	return tool === undefined
+		? json(404, { error: "Unknown app" })
+		: json(200, updateFeed(tool, config));
 }
 
 /** Tool origins the shell may frame: the wildcard, or each tool in the current release. */
@@ -86,6 +146,7 @@ export async function serveSite(request: Request, context: SiteContext): Promise
 			? json(404, { error: { code: "UNAVAILABLE", message: "Accounts are not available" } })
 			: context.api(request);
 	if (url.pathname === MANIFEST_PATH) return manifest(context.source, config);
+	if (url.pathname.startsWith(FEED_PREFIX)) return feed(context.source, config, url.pathname);
 	if (url.pathname === "/robots.txt" && config.name !== "production")
 		return new Response("User-agent: *\nDisallow: /\n", {
 			headers: { "Content-Type": "text/plain; charset=utf-8" },

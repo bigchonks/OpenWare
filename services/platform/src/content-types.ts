@@ -12,10 +12,20 @@ const TYPES: Record<string, string> = {
 	ico: "image/x-icon",
 	woff2: "font/woff2",
 	txt: "text/plain; charset=utf-8",
+	exe: "application/vnd.microsoft.portable-executable",
+	gz: "application/gzip",
+	zip: "application/zip",
 };
+const DOWNLOADS = new Set(["exe", "gz", "zip"]);
+
+const extensionOf = (path: string) => path.slice(path.lastIndexOf(".") + 1).toLowerCase();
 
 /** Content type from the file extension. Uploads never choose their own type. */
 export function contentType(path: string): string {
-	const extension = path.slice(path.lastIndexOf(".") + 1).toLowerCase();
-	return TYPES[extension] ?? "application/octet-stream";
+	return TYPES[extensionOf(path)] ?? "application/octet-stream";
+}
+
+/** Whether a build file is one people save and run, such as a desktop app, not part of a page. */
+export function isDownload(path: string): boolean {
+	return DOWNLOADS.has(extensionOf(path));
 }

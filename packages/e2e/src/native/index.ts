@@ -26,8 +26,11 @@ export const test = base.extend<NativeFixtures>({
 		launched.push(app);
 		// A test that failed on the base gives up on a missing object sooner once the app is up.
 		if (failsOnBase()) setWaitTimeout(QUICK_TIMEOUT_MS);
-		await use(app);
-		for (const each of launched) await each.kill().catch(() => undefined);
+		try {
+			await use(app);
+		} finally {
+			for (const each of launched) await each.kill().catch(() => undefined);
+		}
 	},
 });
 

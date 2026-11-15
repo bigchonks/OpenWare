@@ -1,6 +1,7 @@
 """The background worker: one thread runs every heavy job in order, so builds, test runs and the
 winner check never compete for the host's CPUs or the serve ports."""
 
+import json
 import logging
 import queue
 import shutil
@@ -10,6 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from suite_devsim import gitrepo
+from suite_devsim.changes import ChangeLog
 from suite_devsim.config import OwnerConfig, config_at
 from suite_devsim.evaluate import Evaluator
 from suite_devsim.merge import Merger
@@ -22,10 +24,19 @@ from suite_devsim.store import Store
 from suite_harness.git import run_git
 from suite_harness.local.base import (
     BaseTree,
+    PackageSettings,
     affected,
     built_tree,
+    drop_base,
+    drop_tree,
+    forget_package,
     load_base,
+    package_affected,
+    package_native,
+    package_outcome,
+    package_settings,
     prepare_project,
+    reuse_package,
     reuse_project,
 )
 from suite_harness.local.run import stop_running
@@ -34,6 +45,20 @@ from suite_shared.errors import ErrorCode, HarnessError
 
 log = logging.getLogger("suite_devsim.worker")
 CONFIGS_KEPT = 50
+PACKAGES_BACK = 50
+"""How many staging commits back a native tool's downloads are looked for before building them."""
+PRUNE_SECONDS = 60
+RETAIN_DAYS = 30
+"""How long a commit's results and settings stay in the cache after its built tree is gone."""
+
+
+def _entries(folder: Path) -> list[Path]:
+    return sorted(path for path in folder.iterdir() if path.is_dir()) if folder.is_dir() else []
+
+
+def _packaged(outcome: str) -> bool:
+    """Whether packaging gave a download for every system."""
+    return all(": packaged " in line for line in outcome.splitlines())
 
 
 class Operations:
@@ -46,13 +71,25 @@ class Operations:
         api = None
         if settings.release_api and settings.release_token_file.is_file():
             api = ReleaseApi(settings.release_api, settings.release_token_file.read_text().strip())
-        self.publisher = Publisher(settings.repo, store, self.projects, self.built_tree, api)
+        # Both read the staging head's settings: an old commit's files may no longer parse.
+        changes = ChangeLog(settings.repo, store, lambda project: self.config().specs[project])
+        self.publisher = Publisher(
+            settings.repo,
+            store,
+            self.projects,
+            self.built_tree,
+            api,
+            changes,
+            lambda project: self.config().known[project].native,
+        )
         self.retire: set[str] = set()
         """Browser tests the next owner update deletes."""
         self.reset: set[str] = set()
         """Tool directories the next owner update puts back to the owner's copy."""
         self.update_problem = ""
         """Why the last owner update was refused, until one is accepted."""
+        self.stopping = threading.Event()
+        """Set when the sim is being stopped, which ends the commands of the work in progress."""
         self._configs: dict[str, OwnerConfig] = {}
         self._config_lock = threading.Lock()
 
@@ -136,7 +173,7 @@ class Operations:
             try:
                 prepare_project(self.settings.repo, commit, cache, name, self.settings.jobs)
             except HarnessError as error:
-                if error.code == ErrorCode.VALIDATOR_BASE_BROKEN:
+                if error.code == ErrorCode.VALIDATOR_BASE_BROKEN and not self.stopping.is_set():
                     failed.parent.mkdir(parents=True, exist_ok=True)
                     failed.write_text(error.message[-8000:])
                 raise
@@ -145,6 +182,129 @@ class Operations:
         if not build and not fresh:
             return found
         return BaseTree(commit, built_tree(self.settings.repo, commit, cache, names), found.results)
+
+    def update_sites(self) -> tuple[tuple[str, str], ...]:
+        """Where desktop apps look for updates: the platform's production shell as the stable
+        channel and its staging shell as the preview channel, from its environments file."""
+        listed = self.settings.environments_file
+        if not listed.is_file():
+            return ()
+        origins = {e["name"]: e["shell_origin"] for e in json.loads(listed.read_text())}
+        channels = (("stable", "production"), ("preview", "staging"))
+        return tuple((channel, origins[name]) for channel, name in channels if name in origins)
+
+    def package_settings(self, head: str, project: str, tool_dir: str) -> PackageSettings:
+        """What packaging compiles in. A sim that publishes nowhere gives its downloads a version
+        only: no site to update from and no signature."""
+        version = self.publisher.version(head, project, tool_dir)
+        if self.publisher.api is None:
+            return PackageSettings(version)
+        key = self.settings.update_key_file
+        return PackageSettings(version, self.update_sites(), key if key.is_file() else None)
+
+    def _earlier_package(self, head: str, project: str, tool_dir: str, wanted: str) -> str | None:
+        """The newest earlier staging commit whose downloads of the project still hold on `head`:
+        nothing they are built from changed since, and they have the update settings `wanted`."""
+        repo, cache = self.settings.repo, self.settings.cache
+        earlier = run_git(repo, "rev-list", "--first-parent", f"--max-count={PACKAGES_BACK}", head)
+        for older in earlier.split()[1:]:
+            if package_affected(tool_dir, gitrepo.changed_paths(repo, older, head)):
+                return None
+            if package_outcome(cache, older, project) is not None:
+                return older if package_settings(cache, older, project) == wanted else None
+        return None
+
+    def package(self) -> bool:
+        """Packages one native project of the staging head for download, once its tree is built:
+        the downloads of an earlier commit when nothing they are built from changed since, else a
+        new build. True when a project was packaged, so staging has builds to publish."""
+        head = self.staging_head()
+        if self.built_tree(head) is None:
+            return False
+        cache, config = self.settings.cache, self.config(head)
+        for name in config.devsim.projects:
+            if not config.known[name].native:
+                continue
+            tool_dir = config.known[name].tool_dir
+            settings = self.package_settings(head, name, tool_dir)
+            if package_outcome(cache, head, name) is not None:
+                if package_settings(cache, head, name) == settings.fingerprint:
+                    continue
+                log.info("%s: the update settings changed, so %s is packaged again", name, head[:9])
+                forget_package(cache, head, name)
+            older = self._earlier_package(head, name, tool_dir, settings.fingerprint)
+            if older is not None and reuse_package(cache, name, tool_dir, older, head):
+                log.info("%s: the downloads of %s stand for %s", name, older[:9], head[:9])
+            else:
+                systems = config.devsim.download_systems
+                outcome = package_native(cache, head, name, systems, settings)
+                if self.stopping.is_set():
+                    forget_package(cache, head, name)
+                    return False
+                log.log(
+                    logging.INFO if _packaged(outcome) else logging.WARNING,
+                    "%s: downloads on %s: %s",
+                    name,
+                    head[:9],
+                    "; ".join(outcome.splitlines()),
+                )
+            return True
+        return False
+
+    def package_problems(self) -> list[str]:
+        """The staging head's native projects that some system could not be packaged for."""
+        head = self.staging_head()
+        config = self.config(head)
+        found = []
+        for name in config.devsim.projects:
+            outcome = package_outcome(self.settings.cache, head, name)
+            if config.known[name].native and outcome is not None and not _packaged(outcome):
+                systems = "; ".join(outcome.splitlines())
+                found.append(f"Downloads of {name} on {head[:9]} are incomplete: {systems}")
+        return found
+
+    def needed_trees(self) -> set[str]:
+        """The commits whose built tree a later step reads: staging, which every check and
+        download builds on, production, which is published again after a platform restart, and
+        the commit the staging head's downloads are still to be copied from."""
+        head = self.staging_head()
+        needed = {head, gitrepo.head(self.settings.repo, "production")}
+        config = self.config(head)
+        for name in config.devsim.projects:
+            project = config.known[name]
+            if not project.native or package_outcome(self.settings.cache, head, name) is not None:
+                continue
+            wanted = self.package_settings(head, name, project.tool_dir).fingerprint
+            older = self._earlier_package(head, name, project.tool_dir, wanted)
+            if older is not None:
+                needed.add(older)
+        return needed
+
+    def prune(self) -> list[str]:
+        """Frees the disk of what no later step reads. The built tree of every commit but
+        `needed_trees` goes at once: each takes gigabytes, and its results stay for later commits
+        to take over. After RETAIN_DAYS the rest kept for a commit goes too, unless a round builds
+        on it. Returns the commits whose tree was removed."""
+        cache, needed = self.settings.cache, self.needed_trees()
+        removed: list[str] = []
+        for entry in _entries(cache / "bases"):
+            if self.stopping.is_set():
+                return removed
+            if entry.name not in needed and drop_tree(cache, entry.name):
+                removed.append(entry.name)
+                log.info("Removed the built tree of %s", entry.name[:9])
+        rounds = {row["base_commit"] for row in self.store.unfinished_rounds()}
+        kept = needed | rounds | {self.store.last_base(name) for name in self.projects()}
+        cutoff = time.time() - RETAIN_DAYS * 86400
+        for folder in ("bases", "config"):
+            for entry in _entries(cache / folder):
+                if entry.name in kept or entry.stat().st_mtime >= cutoff:
+                    continue
+                if folder == "bases":
+                    drop_base(cache, entry.name)
+                else:
+                    shutil.rmtree(entry, ignore_errors=True)
+        return removed
 
     def owner_update(self) -> None:
         """Commits the owner's files, then moves staging to that commit only if it builds and
@@ -187,7 +347,7 @@ class Operations:
     def merge(self, round_id: int, project: str, ranked: list[dict[str, Any]]) -> int | None:
         merger = Merger(
             self.settings.repo, self.settings.cache, self.recheck, self.unaffected,
-            self.evaluator.winner,
+            self.evaluator.winner, self.stopping.is_set,
         )  # fmt: skip
         return merger.merge(self.store, round_id, project, ranked)
 
@@ -217,10 +377,10 @@ class Worker:
         self.settings = settings
         self.store = store
         self.ops = ops
-        self.machine = RoundMachine(store, ops, ops.round_minutes)
+        self.stopping = ops.stopping
+        self.machine = RoundMachine(store, ops, ops.round_minutes, stopping=self.stopping.is_set)
         self.promoter = Promoter(settings, store, ops.prepare, ops.publisher)
         self.jobs: queue.Queue[tuple[str, int]] = queue.Queue()
-        self.stopping = threading.Event()
         self.wake = threading.Event()
         self.ticks = threading.Event()
         self.last_error = ""
@@ -289,11 +449,20 @@ class Worker:
 
     def run(self) -> None:
         reconciled = time.monotonic()
+        pruned = float("-inf")
         while not self.stopping.is_set():
             busy = False
             try:
                 busy = self._job()
                 busy = self.machine.work() or busy
+                # Downloads are built when no round needs the worker.
+                if not busy and self.ops.package():
+                    self.ops.reconcile()
+                    busy = True
+                # Old trees go once the staging head has its downloads, which may come from one.
+                if not busy and time.monotonic() - pruned >= PRUNE_SECONDS:
+                    pruned = time.monotonic()
+                    self.ops.prune()
                 self.last_error = ""
             except Exception as error:
                 self.last_error = f"{type(error).__name__}: {error}"[:2000]
