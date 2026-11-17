@@ -22,7 +22,11 @@ class Base(DeclarativeBase):
 
 
 class Round(Base):
-    """Status: open -> closed -> evaluating -> finalized."""
+    """Status: open -> closed -> evaluating -> finalized.
+
+    `main_commit` is set when the closed round's intake commits, before evaluation starts: a
+    closed round that has it resumes from that intake instead of taking submissions in again.
+    """
 
     __tablename__ = "rounds"
     number: Mapped[int] = mapped_column(Integer, primary_key=True)

@@ -76,6 +76,7 @@ export function SiteHeader() {
 					class="button button--quiet button--icon site-header__menu-button"
 					aria-expanded={open()}
 					aria-controls="site-menu"
+					title="Menu"
 					onClick={() => setOpen(!open())}
 				>
 					<Show when={open()} fallback={<MenuIcon />}>

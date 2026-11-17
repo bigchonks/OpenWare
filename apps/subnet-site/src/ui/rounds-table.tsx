@@ -1,7 +1,8 @@
-import { For, Show } from "solid-js";
+import { Show } from "solid-js";
 import type { RoundSummary } from "../api.ts";
 import { formatCounts, formatDuration, formatUtc, shortCommit } from "../format.ts";
 import { href } from "../router.ts";
+import { Keyed } from "./keyed.tsx";
 
 function RoundRow(props: { round: RoundSummary }) {
 	return (
@@ -10,7 +11,7 @@ function RoundRow(props: { round: RoundSummary }) {
 				<a href={href(`rounds/${props.round.number}`)}>{props.round.number}</a>
 			</th>
 			<td>
-				<span class={`badge badge--${props.round.status}`}>{props.round.status}</span>
+				<span class={`badge badge--round-${props.round.status}`}>{props.round.status}</span>
 			</td>
 			<td>{formatUtc(props.round.opens_at)}</td>
 			<td>{formatUtc(props.round.closes_at)}</td>
@@ -49,7 +50,9 @@ export function RoundsTable(props: { rounds: RoundSummary[] }) {
 						</tr>
 					</thead>
 					<tbody>
-						<For each={props.rounds}>{(round) => <RoundRow round={round} />}</For>
+						<Keyed each={props.rounds} key={(round) => round.number}>
+							{(round) => <RoundRow round={round()} />}
+						</Keyed>
 					</tbody>
 				</table>
 			</div>

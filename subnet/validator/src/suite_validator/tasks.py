@@ -29,8 +29,18 @@ class Task:
         return cls(**{k: data[k] for k in cls.__slots__})
 
 
+def task_bundle(task: Task, encoded: bytes) -> Bundle:
+    """The opened bundle, which must be for the project its task is filed under: the harness
+    evaluates the bundle's project, and the ledger credits the score to the task's."""
+    bundle = Bundle.decode(encoded)
+    if bundle.project != task.project:
+        raise SealError(f"The bundle is for {bundle.project}, the task for {task.project}")
+    return bundle
+
+
 def verify_task(chain: RevealSource, task: Task, blob: bytes) -> Bundle:
-    """The chain's reveal must name this blob, bundle digest and key, and the blob must open with it.
+    """The chain's reveal must name this blob, bundle digest and key, the blob must open with it,
+    and the bundle inside must be for the task's project.
 
     Raises SealError: the coordinator handed out something the miner never committed.
     """
@@ -55,4 +65,4 @@ def verify_task(chain: RevealSource, task: Task, blob: bytes) -> Bundle:
     bundle = open_sealed(blob, entry.key)
     if sha256(bundle).hex() != task.bundle_sha256:
         raise SealError("The bundle does not match its digest")
-    return Bundle.decode(bundle)
+    return task_bundle(task, bundle)

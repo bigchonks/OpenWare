@@ -1,7 +1,9 @@
 """One submission through the shared check: rebase onto staging, lay it over the built base, check."""
 
 import json
+import logging
 import shutil
+from collections.abc import Callable
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
@@ -22,14 +24,23 @@ from suite_harness.local.winner import (
     cached_run,
     check_tree,
     interface_plan,
+    is_baseline,
+    kept_run,
+    load_run,
+    save_run,
     verdict,
     winner_issues,
 )
 from suite_harness.patch import parse_patch
 from suite_harness.workspace import Candidate, build_candidate
 from suite_shared.errors import ErrorCode, HarnessError
+from suite_shared.scoring import Scoring
 
+log = logging.getLogger("suite_devsim.evaluate")
 STATUS = {"passed": "scored", "failed": "failed", "error": "error"}
+WINNER_RUN = "winner/interface.json"
+"""In a submission's work folder: its winner check's own run, when it passed. Once the submission
+merges, the commit it becomes has the tree that was checked, so the run is that commit's."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -39,11 +50,22 @@ class Paths:
 
 
 class Evaluator:
-    def __init__(self, settings: Settings, base: Any) -> None:
+    def __init__(
+        self,
+        settings: Settings,
+        base: Any,
+        earlier_run: Callable[[str, str], InterfaceRun | None] | None = None,
+        stopping: Callable[[], bool] = lambda: False,
+    ) -> None:
         """`base(commit, project)` returns the built base of a staging commit with the project's
-        results."""
+        results. `earlier_run(commit, project)` returns the interface run kept for an earlier
+        staging commit that still stands for `commit`, or None. `stopping()` says whether the sim
+        is being stopped, which ends the commands of a check in progress: what such a check
+        reports is no result, and is not kept."""
         self.settings = settings
         self.base = base
+        self.earlier_run = earlier_run
+        self.stopping = stopping
 
     def paths(self, submission: dict[str, Any], label: str) -> Paths:
         suffix = f"-{label}" if label else ""
@@ -98,8 +120,17 @@ class Evaluator:
             report = failure_report(inputs, error, gates)
             (paths.report / "diff.patch").write_text("")
             return self._save(report, paths, None, head)
-        touched = parse_patch(candidate.diff).touched_paths
-        tree = candidate_tree(base.repo, candidate.repo, touched, inputs.tree)
+        try:
+            touched = parse_patch(candidate.diff).touched_paths
+            tree = candidate_tree(base.repo, candidate.repo, touched, inputs.tree)
+        except HarnessError as error:
+            # The tree is laid out before the check's own scope gate, so a path it refuses is
+            # reported as that gate would report it.
+            shutil.rmtree(inputs.tree, ignore_errors=True)
+            gates.add("scope", 0.0, error)
+            report = failure_report(inputs, error, gates)
+            (paths.report / "diff.patch").write_text(candidate.diff)
+            return self._save(report, paths, None, head)
         report = run_check(replace(inputs, tree=tree, patch=candidate.diff))
         report.data["gates"] = gates.entries + report.data["gates"]
         (paths.report / "diff.patch").write_text(candidate.diff)
@@ -159,31 +190,93 @@ class Evaluator:
         run = base.results.projects.get(name)
         outcomes = run.acceptance(name) if run else {}
         on_staging = frozenset(item for item, outcome in outcomes.items() if outcome == "passed")
-        staging = cached_run(
-            self.settings.cache / "bases" / head / "interface" / f"{name}.json",
-            lambda: check_tree(
+
+        def on_base() -> InterfaceRun:
+            found = self._checked(
                 inputs(base.repo, folder / "staging", on_staging), scoring, build=project.native
-            ),
-        )
+            )
+            return replace(found, ran=False) if self.stopping() else found
+
+        kept = kept_run(self.settings.cache, head, name)
+        had_run = load_run(kept) is not None
+        staging = self._staging_run(head, name, on_base)
         met = self._met(submission)
-        found = check_tree(inputs(tree, folder / "candidate", met), scoring)
+        # Staging first: without its run there is nothing to compare, and the winner's own run,
+        # the longest step of the check, would be thrown away.
+        found = InterfaceRun({}, {}, [], [], ran=False)
         if not staging.ran:
             result = Verdict("error", message=f"The check did not run on staging:\n{staging.log}")
-        elif not found.ran and found.build_error is None:
-            result = Verdict("error", message=f"The check did not run:\n{found.log}")
+        elif staging.timed_out:
+            over = (
+                "The build ran over its time limit"
+                if staging.build_error
+                else f"The check ran over {timeout} seconds"
+            )
+            result = Verdict(
+                "error",
+                message=(
+                    f"{over} on staging {head[:9]} itself, so there is nothing to compare a "
+                    f"winner with. No change to {name} merges on this commit until its run fits "
+                    f"the limit:\n{staging.build_error or staging.log}"
+                ),
+            )
+        elif not is_baseline(staging):
+            result = Verdict(
+                "error",
+                message=(
+                    f"The check ended before any test ran on staging {head[:9]} itself, so "
+                    f"there is nothing to compare a winner with:\n{staging.log}"
+                ),
+            )
         else:
-            result = verdict(winner_issues(staging, found, needs_session=bool(met)), scoring)
+            found = self._checked(inputs(tree, folder / "candidate", met), scoring)
+            if not found.ran and found.build_error is None:
+                result = Verdict("error", message=f"The check did not run:\n{found.log}")
+            else:
+                issues = winner_issues(staging, found, needs_session=bool(met), limit=timeout)
+                result = verdict(issues, scoring)
+        if self.stopping():
+            # The stop can end staging's commands before this process is told of it, so its run
+            # may have been kept as a whole one. One made during this check goes again.
+            if not had_run:
+                kept.unlink(missing_ok=True)
+            shutil.rmtree(tree, ignore_errors=True)
+            return Verdict("error", message="The sim was stopped during the winner check"), ""
+        if result.status == "passed" and is_baseline(found) and found.build_error is None:
+            save_run(Path(work) / WINNER_RUN, found)
         plan = interface_plan(spec, project, met)
         report = self._winner_report(submission, head, result, found, plan)
         for source, name_ in (
             (folder / "candidate" / "run", "winner"),
             (folder / "candidate" / "again", "winner-again"),
         ):
-            log = source / "playwright.log"
-            if log.is_file():
-                shutil.copyfile(log, report.parent / f"{name_}.log")
+            played = source / "playwright.log"
+            if played.is_file():
+                shutil.copyfile(played, report.parent / f"{name_}.log")
         shutil.rmtree(tree, ignore_errors=True)
         return result, str(report)
+
+    @staticmethod
+    def _checked(inputs: InterfaceInputs, scoring: Scoring, *, build: bool = True) -> InterfaceRun:
+        """`check_tree`, where a check this machine could not start, such as one whose ports are
+        taken, is a run that did not run: it says nothing about the tree."""
+        try:
+            return check_tree(inputs, scoring, build=build)
+        except HarnessError as error:
+            return InterfaceRun({}, {}, [], [], ran=False, log=error.message[-4000:])
+
+    def _staging_run(
+        self, head: str, project: str, produce: Callable[[], InterfaceRun]
+    ) -> InterfaceRun:
+        """Staging's run on `head`: the one kept for it, else the one kept for an earlier commit
+        that still stands, else a new one."""
+        kept = kept_run(self.settings.cache, head, project)
+        if load_run(kept) is None and self.earlier_run is not None:
+            earlier = self.earlier_run(head, project)
+            if earlier is not None:
+                save_run(kept, earlier)
+                log.info("%s: an earlier interface run stands for %s", project, head[:9])
+        return cached_run(kept, produce)
 
     @staticmethod
     def _met(submission: dict[str, Any]) -> frozenset[str]:

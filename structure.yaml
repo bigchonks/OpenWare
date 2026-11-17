@@ -106,6 +106,12 @@ rust:
   forbid_unsafe: true
   # Lint attributes that switch checks off.
   forbidden_attributes: [allow, expect]
+  # Paths and type names no Rust file may use. A tool opens no network connection of its own.
+  forbidden_paths:
+    [std::net, std::os::unix::net, TcpStream, TcpListener, UdpSocket, UnixStream, UnixListener,
+     UnixDatagram, ToSocketAddrs]
+  # Macros no Rust file may call. include! pastes code from a file the checker does not read.
+  forbidden_macros: [include]
 
 # Tool styling rules, explained in docs/styling.md. Token names are read from @suite/tool-sdk/theme,
 # so a token the SDK adds is valid at once.
@@ -125,7 +131,9 @@ style:
   theme_capability: ui.theme
 
 # Dependency policy, checked by `suite check:policy`. Versions live in the pnpm catalog and in
-# [workspace.dependencies] of Cargo.toml; tools reference them, never pin their own.
+# [workspace.dependencies] of Cargo.toml; tools reference them, never pin their own. A native tool
+# is its own Cargo workspace: its owner-managed Cargo.toml pins exactly its project's
+# allowed_packages, beside suite-native.
 dependencies:
   # Build and test tooling a tool may list in devDependencies.
   tool_dev_packages:

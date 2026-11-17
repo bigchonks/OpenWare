@@ -12,6 +12,7 @@ from suite_chain.chain import Chain
 from suite_chain.keys import keys_from_env
 from suite_shared.images import ImageRelease, sign_release
 from suite_shared.incentives import WEIGHTS_VERSION
+from suite_shared.local_env import load_local_env
 from suite_updater.docker import ComposeService
 from suite_updater.loop import Updater, UpdaterSettings
 
@@ -25,8 +26,12 @@ def sign(args: argparse.Namespace) -> int:
 
 
 def publish(args: argparse.Namespace) -> int:
-    release = ImageRelease.from_json(json.loads(Path(args.file).read_text()))
     token = os.environ.get("SUITE_ADMIN_TOKEN", "")
+    if not args.coordinator or not token:
+        raise SystemExit(
+            "Set SUITE_COORDINATOR_URL and SUITE_ADMIN_TOKEN, for example in subnet/.env.local"
+        )
+    release = ImageRelease.from_json(json.loads(Path(args.file).read_text()))
     response = httpx.post(
         f"{args.coordinator.rstrip('/')}/v1/admin/image",
         json=release.to_json(),
@@ -61,6 +66,7 @@ def run(args: argparse.Namespace) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
+    load_local_env()
     parser = argparse.ArgumentParser(
         prog="suite-updater", description="Signed image updates for validators"
     )

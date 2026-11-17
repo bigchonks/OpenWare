@@ -57,3 +57,32 @@ def test_rejects_text_without_headers() -> None:
     with pytest.raises(HarnessError) as error:
         parse_patch("just some text\n")
     assert error.value.code is ErrorCode.MINER_PATCH_INVALID
+
+
+FAKE_HEADER = (
+    "diff --git a/tools/t/src/a.test.ts b/tools/t/src/a.test.ts{sep}"
+    "--- a/tools/t/src/a.test.ts{sep}+++ b/tools/t/src/a.test.ts{sep}@@ -0,0 +1 @@{sep}+hidden"
+)
+
+
+@pytest.mark.parametrize("separator", ["\r", "\x0b", "\x0c", "\x1c", "\x1d", "\x1e", "\x85", "\u2028", "\u2029"])  # fmt: skip
+def test_only_a_line_feed_ends_a_line_of_file_content(separator: str) -> None:
+    injected = "+// comment" + separator + FAKE_HEADER.format(sep=separator)
+    text = (
+        "diff --git a/tools/t/src/a.ts b/tools/t/src/a.ts\n"
+        "--- a/tools/t/src/a.ts\n+++ b/tools/t/src/a.ts\n@@ -1 +1,3 @@\n const a = 1;\n"
+        f"{injected}\n+const copied = 2;\n"
+    )
+    patch = parse_patch(text)
+    assert patch.touched_paths == ["tools/t/src/a.ts"]
+    assert patch.added_by_file() == {
+        "tools/t/src/a.ts": [(2, injected[1:]), (3, "const copied = 2;")]
+    }
+
+
+def test_a_patch_with_windows_line_endings_reads_the_same() -> None:
+    patch = parse_patch(PATCH.replace("\n", "\r\n"))
+    assert patch.touched_paths == ["tools/t/src/a.ts", "tools/t/src/new.ts"]
+    assert patch.added_by_file()["tools/t/src/a.ts"] == [(2, "const b = 3;"), (3, "const c = 4;")]
+    assert patch.file("tools/t/src/new.ts").status == "added"  # type: ignore[union-attr]
+    assert (patch.added_lines, patch.deleted_lines) == (4, 1)

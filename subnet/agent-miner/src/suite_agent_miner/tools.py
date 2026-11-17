@@ -1,10 +1,14 @@
-"""The API-mode agent's tools, confined to the miner's clone. Writes go only to the tool directory."""
+"""The API-mode agent's tools. The file tools stay inside the miner's clone, and writes go only to
+the tool directory. run_command starts pnpm and node, which run the repository's own code with the
+user's rights, so it keeps the agent from mistakes and is no sandbox."""
 
 import fnmatch
 import re
+import shutil
 import subprocess
+import sys
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import Any
@@ -20,9 +24,38 @@ LIST_ENTRIES = 500
 COMMAND_SECONDS = 300
 MAX_COMMAND_SECONDS = 1800
 GIT_READ_ONLY = frozenset({"status", "diff", "log", "show"})
-PNPM_REFUSED = frozenset(
-    {"add", "remove", "rm", "install", "i", "update", "up", "dlx", "link", "unlink", "publish"}
-)
+GIT_REFUSED = frozenset({"--no-index", "--output", "--ext-diff", "--textconv"})
+"""Options that read files outside the repository, write one anywhere or run another program."""
+PNPM_REFUSED = frozenset({
+    "add", "install", "i", "install-test", "it", "ci", "clean-install", "ic", "install-clean",
+    "update", "up", "upgrade", "remove", "uninstall", "rm", "un", "uni", "link", "ln", "unlink",
+    "dislink", "dedupe", "import", "prune", "fetch", "patch", "patch-commit", "patch-remove",
+    "clean", "purge", "pipeline", "pkg", "set-script", "ss",
+    "dlx", "create", "with", "self-update", "setup", "env", "runtime", "rt", "config", "c", "set",
+    "store", "deploy", "publish", "unpublish", "stage", "deprecate", "undeprecate", "dist-tag",
+    "dist-tags", "access", "owner", "owners", "team", "token", "login", "adduser", "logout",
+    "profile", "star", "unstar", "approve-builds", "approve",
+})  # fmt: skip
+"""Commands that change the dependencies, a package.json, pnpm's own set-up or the registry, or
+fetch code to run."""
+PNPM_PREFIXES = frozenset({"recursive", "multi", "m"})
+"""Words that stand before the command and mean -r."""
+PNPM_VALUE_OPTIONS = frozenset({
+    "--env-file", "-C", "--dir", "--store-dir", "--state-dir", "--npmrc-auth-file", "--userconfig",
+    "--workspace-packages", "--registry", "--https-proxy", "--http-proxy", "--no-proxy",
+    "--reporter", "--loglevel", "-F", "--filter", "--filter-prod", "--test-pattern",
+    "--changed-files-ignore-pattern", "--workspace-concurrency",
+})  # fmt: skip
+"""pnpm's options before the command whose value is the next argument."""
+PNPM_FLAGS = frozenset({
+    "-y", "--yes", "-s", "--silent", "--ignore-workspace", "--color", "--no-progress", "--stream",
+    "--aggregate-output", "--use-stderr", "-r", "--recursive", "-w", "--workspace-root",
+    "--fail-if-no-match", "--no-fail-if-no-match", "--include-workspace-root",
+    "--no-include-workspace-root", "--sort", "--no-sort", "--reverse", "--parallel",
+})  # fmt: skip
+"""pnpm's options before the command that take no value."""
+CMD_SPECIAL = frozenset('&|<>^%"')
+"""What cmd.exe reads as more than text in an argument."""
 WRITE_REFUSED = frozenset({"node_modules", "dist", ".git"})
 
 PATH = {"type": "string", "description": "Repository path with forward slashes"}
@@ -123,6 +156,38 @@ def _number(arguments: dict[str, Any], key: str, default: int) -> int:
     return value
 
 
+def pnpm_commands(arguments: Sequence[str]) -> list[str]:
+    """The arguments of a pnpm call that can be its command: the first that is neither an option
+    nor an option's value, and before it any argument after an option not listed here, which is
+    that option's value or the command."""
+    found: list[str] = []
+    value_next = unsure = False
+    for argument in arguments:
+        if value_next:
+            value_next = False
+        elif argument == "--":
+            break
+        elif argument.startswith("-"):
+            listed = "=" in argument or argument in PNPM_FLAGS
+            value_next = argument in PNPM_VALUE_OPTIONS
+            unsure = unsure or not (listed or value_next)
+        elif argument not in PNPM_PREFIXES:
+            found.append(argument)
+            if not unsure:
+                break
+            unsure = False
+    return found
+
+
+def _through_cmd(program: str) -> bool:
+    """Whether Windows starts the program through cmd.exe, as it does pnpm's .cmd launcher: cmd
+    then reads the arguments a second time."""
+    if sys.platform != "win32":
+        return False
+    found = shutil.which(program)
+    return found is not None and Path(found).suffix.lower() in (".cmd", ".bat")
+
+
 @dataclass
 class RepoTools:
     repo: Path
@@ -131,6 +196,8 @@ class RepoTools:
     log: Path
     clock: Callable[[], float] = time.monotonic
     tests: Callable[[list[str]], str] | None = None
+    hidden: frozenset[str] = frozenset()
+    """Environment variables the commands run without, such as the miner's token and keys."""
 
     def specs(self) -> list[ToolSpec]:
         return SPECS
@@ -157,6 +224,10 @@ class RepoTools:
             return ToolOutput(clip(handler(arguments, deadline)))
         except ToolError as error:
             return ToolOutput(str(error), is_error=True)
+        except (OSError, UnicodeError) as error:
+            # Such as a path that is a folder, a file another program holds open, or text that
+            # is not UTF-8: the model can put these right, so it hears of them like any refusal.
+            return ToolOutput(f"{type(error).__name__}: {error}", is_error=True)
 
     def _path(self, value: str, *, writable: bool = False) -> tuple[Path, str]:
         relative = PurePosixPath(value.replace("\\", "/"))
@@ -274,17 +345,43 @@ class RepoTools:
         program, verb = argv[0], argv[1] if len(argv) > 1 else ""
         if program == "git" and verb not in GIT_READ_ONLY:
             raise ToolError(f"Only git {', '.join(sorted(GIT_READ_ONLY))} can run")
-        if program == "pnpm" and verb in PNPM_REFUSED:
-            raise ToolError("Dependencies are fixed; pnpm cannot change them")
+        if program == "git":
+            self._git_arguments(argv[2:])
+        refused = PNPM_REFUSED.intersection(pnpm_commands(argv[1:])) if program == "pnpm" else None
+        if refused:
+            raise ToolError(
+                f"pnpm {min(refused)} cannot run: the dependencies and pnpm's set-up are fixed"
+            )
         if program not in ("pnpm", "node", "git"):
             raise ToolError("Only pnpm, node and read-only git commands can run")
+        if _through_cmd(program) and any(CMD_SPECIAL.intersection(a) for a in argv[1:]):
+            raise ToolError(
+                f"On Windows {program} runs through cmd.exe, so its arguments cannot hold any "
+                f"of {' '.join(sorted(CMD_SPECIAL))}"
+            )
         remaining = deadline - self.clock()
         if remaining < 5:
             raise ToolError("No time is left; finish now")
         limit = min(_number(arguments, "timeout", COMMAND_SECONDS), MAX_COMMAND_SECONDS, remaining)
+        hidden = {name.upper() for name in self.hidden}
+        env = {name: value for name, value in command_env().items() if name.upper() not in hidden}
         try:
-            result = run_command(argv, self.repo, command_env(), max(1, limit), self.log)
+            result = run_command(argv, self.repo, env, max(1, limit), self.log)
         except HarnessError as error:
             raise ToolError(error.message) from error
         state = "timed out" if result.timed_out else f"exit code {result.exit_code}"
         return f"{state}\n{result.output}"
+
+    def _git_arguments(self, arguments: list[str]) -> None:
+        """Refuses the options in GIT_REFUSED and any other argument that is a path outside the
+        repository or an environment file. git compares files that are not in the repository when
+        it is given such a path, with or without --no-index."""
+        for argument in arguments:
+            option = argument.partition("=")[0]
+            if option in GIT_REFUSED:
+                raise ToolError(f"git {option} cannot be used")
+            if argument and not argument.startswith("-"):
+                try:
+                    self._path(argument)
+                except ToolError as error:
+                    raise ToolError(f"git reads only the repository's own files. {error}") from None

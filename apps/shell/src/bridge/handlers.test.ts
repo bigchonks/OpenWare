@@ -5,6 +5,11 @@ import { modalState } from "../services/modal.ts";
 import { toastState } from "../services/toasts.ts";
 import { createHandlers } from "./handlers.ts";
 
+// The SDK's test double keeps every render job, input included, so the shell must not answer from it.
+vi.mock("@suite/tool-sdk/testing", () => {
+	throw new Error("The shell loaded the SDK test double");
+});
+
 const release = vi.hoisted(() => ({ tools: [] as ShellTool[] }));
 vi.mock("../releases.ts", () => ({
 	releases: {
@@ -19,7 +24,6 @@ const EXAMPLE = app("example", "Example", ["files.open", "files.save"]);
 const VIEWER = app("viewer", "Viewer", ["files.open"]);
 const CLOCK = app("clock", "Clock", ["files.save"]);
 
-const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 const lastToast = () => toastState.toasts().at(-1);
 const pdf = () => ({ name: "report.pdf", type: "application/pdf", data: new Uint8Array([37, 80]) });
 
@@ -49,7 +53,10 @@ describe("file handlers", () => {
 		expect(opened).toHaveLength(1);
 		expect(opened[0]).toMatchObject({ name: "report.pdf", type: "application/pdf", size: 2 });
 		expect(new Uint8Array(opened[0]?.data ?? new ArrayBuffer(0))).toEqual(new Uint8Array([37, 80]));
-		expect(lastToast()).toMatchObject({ source: "Viewer", message: "Opened report.pdf" });
+		expect(lastToast()).toMatchObject({
+			source: { from: "app", name: "Viewer", project: "viewer" },
+			message: "Opened report.pdf",
+		});
 		expect(handoffState.pending()).toBeNull();
 	});
 
@@ -71,7 +78,10 @@ describe("file handlers", () => {
 		const saved = await createHandlers(EXAMPLE)["files.save"](pdf());
 		expect(saved).toEqual({ saved: true });
 		const toast = lastToast();
-		expect(toast).toMatchObject({ source: "Example", message: "Saved report.pdf" });
+		expect(toast).toMatchObject({
+			source: { from: "app", name: "Example" },
+			message: "Saved report.pdf",
+		});
 		expect(toast?.action?.label).toBe("Open in another app");
 
 		toast?.action?.run();
@@ -82,17 +92,83 @@ describe("file handlers", () => {
 		expect(request.apps.map((target) => target.id)).toEqual(["viewer"]);
 
 		modalState.close("viewer");
-		await settle();
-		expect(handoffState.waitingFor("viewer")).toMatchObject({
-			name: "report.pdf",
-			rejected: false,
-		});
-		expect(location.pathname).toBe("/t/viewer");
+		await vi.waitFor(() => expect(location.pathname).toBe("/t/viewer"));
+		const handed = handoffState.waitingFor("viewer");
+		expect(handed).toMatchObject({ name: "report.pdf", type: "application/pdf", rejected: false });
+		expect(new Uint8Array(handed?.data ?? new ArrayBuffer(0))).toEqual(new Uint8Array([37, 80]));
+	});
+
+	it("download a saved Blob as it is, reading its bytes only for a handoff", async () => {
+		const blob = new Blob(["%PDF"], { type: "application/pdf" });
+		const read = vi.spyOn(Blob.prototype, "arrayBuffer");
+		await createHandlers(EXAMPLE)["files.save"]({ name: "report.pdf", data: blob });
+		expect(HTMLAnchorElement.prototype.click).toHaveBeenCalledOnce();
+		const downloaded = vi.mocked(URL.createObjectURL).mock.calls[0]?.[0] as Blob;
+		expect(downloaded).toMatchObject({ size: 4, type: "application/pdf" });
+		expect(read).not.toHaveBeenCalled();
+
+		lastToast()?.action?.run();
+		modalState.close("viewer");
+		await vi.waitFor(() => expect(handoffState.waitingFor("viewer")?.name).toBe("report.pdf"));
+		expect(read).toHaveBeenCalledOnce();
 	});
 
 	it("offer no handoff after a save when no other app opens files", async () => {
 		release.tools = [EXAMPLE, CLOCK];
 		await createHandlers(EXAMPLE)["files.save"](pdf());
 		expect(lastToast()).toMatchObject({ message: "Saved report.pdf", action: undefined });
+	});
+});
+
+describe("dialog handlers", () => {
+	afterEach(() => {
+		while (modalState.current() !== undefined) modalState.cancel();
+	});
+
+	it("ask in the app's name, and the answer goes back to the app", async () => {
+		const asked = createHandlers(EXAMPLE)["ui.dialog"]({ title: "Clear?", message: "Sure?" });
+		expect(modalState.current()).toMatchObject({
+			kind: "confirm",
+			source: { from: "app", name: "Example", project: "example" },
+		});
+		modalState.close(true);
+		expect(await asked).toEqual({ confirmed: true });
+	});
+
+	it("are cancelled when the app's session ends, and so is one it asks for later", async () => {
+		const session = {};
+		const handlers = createHandlers(EXAMPLE, session);
+		const first = handlers["ui.dialog"]({ title: "First", message: "Sure?" });
+		const second = handlers["ui.dialog"]({ title: "Second", message: "Sure?" });
+		const other = createHandlers(VIEWER)["ui.dialog"]({ title: "Viewer", message: "Sure?" });
+
+		modalState.cancelFor(session);
+		expect(await Promise.all([first, second])).toEqual([
+			{ confirmed: false },
+			{ confirmed: false },
+		]);
+		expect(modalState.current()).toMatchObject({ request: { title: "Viewer" } });
+		expect(await handlers["ui.dialog"]({ title: "Late", message: "Sure?" })).toEqual({
+			confirmed: false,
+		});
+		modalState.close(true);
+		expect(await other).toEqual({ confirmed: true });
+	});
+});
+
+describe("service handlers that wait for Phase 8", () => {
+	it("say that no plan includes a feature", async () => {
+		expect(await createHandlers(EXAMPLE)["entitlements.check"]({ feature: "render.4k" })).toEqual({
+			allowed: false,
+		});
+	});
+
+	it("give each render job its own id, across apps", async () => {
+		const job = { kind: "preview", input: new Uint8Array(3) };
+		const first = await createHandlers(EXAMPLE)["render.submit"](job);
+		const second = await createHandlers(VIEWER)["render.submit"](job);
+		expect(first.jobId).toMatch(/^render-\d+$/);
+		expect(second.jobId).toMatch(/^render-\d+$/);
+		expect(second.jobId).not.toBe(first.jobId);
 	});
 });

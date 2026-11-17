@@ -1,5 +1,5 @@
 import { type ChildProcessWithoutNullStreams, spawn } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { createInterface } from "node:readline";
@@ -67,6 +67,39 @@ export async function opened<State>(...names: string[]): Promise<HeadlessSession
 	return tool;
 }
 
+/**
+ * The environment that gives a headless binary a home folder of its own, so that what one session
+ * keeps on disk never reaches another session or the validator's own files. Windows finds its
+ * folders through the system instead of these variables, so there a session uses the user's own.
+ */
+function homeEnvironment(home: string): Record<string, string> {
+	return {
+		HOME: home,
+		XDG_CONFIG_HOME: join(home, ".config"),
+		XDG_DATA_HOME: join(home, ".local/share"),
+		XDG_STATE_HOME: join(home, ".local/state"),
+		XDG_CACHE_HOME: join(home, ".cache"),
+	};
+}
+
+/** A line of a headless binary's output as the response it is, or undefined for anything else. */
+function parseResponse(line: string): NativeResponse | undefined {
+	try {
+		const value: unknown = JSON.parse(line);
+		const isResponse =
+			typeof value === "object" && value !== null && "id" in value && typeof value.id === "number";
+		return isResponse ? (value as NativeResponse) : undefined;
+	} catch {
+		return undefined;
+	}
+}
+
+/**
+ * How long a failed write to the binary waits for the binary's exit to say why it failed. Only a
+ * failing session pays this wait, so it is long enough for a busy machine to report the exit.
+ */
+const EXIT_GRACE_MS = 2000;
+
 /** A native tool's headless binary, one line of JSON each way per request. */
 class NativeSession<State> implements HeadlessSession<State> {
 	private readonly child: ChildProcessWithoutNullStreams;
@@ -78,30 +111,51 @@ class NativeSession<State> implements HeadlessSession<State> {
 	private exited: string | undefined;
 
 	constructor(binary: string, env: Readonly<Record<string, string>>) {
-		this.child = spawn(binary, [], { stdio: "pipe", env: { ...process.env, ...env } });
+		const home = join(this.folder, "home");
+		mkdirSync(home);
+		this.child = spawn(binary, [], {
+			stdio: "pipe",
+			env: { ...process.env, ...env, ...homeEnvironment(home) },
+		});
 		let stderr = "";
 		this.child.stderr.on("data", (chunk: Buffer) => {
 			stderr = (stderr + chunk.toString()).slice(-4000);
 		});
 		this.child.on("error", (error) => {
 			this.exited = `the headless binary did not start: ${error.message}`;
-			for (const answer of this.waiting.values()) {
-				answer({ id: 0, ok: false, error: this.exited });
-			}
-			this.waiting.clear();
+			this.failWaiting(this.exited);
 		});
 		this.child.on("exit", (code) => {
 			this.exited = `the headless binary exited with ${code}: ${stderr}`;
-			for (const answer of this.waiting.values()) {
-				answer({ id: 0, ok: false, error: this.exited });
-			}
-			this.waiting.clear();
+			this.failWaiting(this.exited);
+		});
+		// A write to a binary that is ending, or that never started, fails here, sometimes before
+		// the event that says why. That event gets a moment to arrive, because its message has the
+		// exit code and what the binary wrote; a binary that only stopped reading never sends one.
+		this.child.stdin.on("error", (error) => {
+			setTimeout(() => {
+				this.exited ??= `the headless binary takes no more requests: ${error.message}`;
+				this.failWaiting(this.exited);
+			}, EXIT_GRACE_MS);
 		});
 		createInterface({ input: this.child.stdout }).on("line", (line) => {
-			const response = JSON.parse(line) as NativeResponse;
+			const response = parseResponse(line);
+			if (response === undefined) {
+				const start = line.slice(0, 200);
+				this.failWaiting(`the headless binary wrote a line that is not a response: ${start}`);
+				return;
+			}
 			this.waiting.get(response.id)?.(response);
 			this.waiting.delete(response.id);
 		});
+	}
+
+	/** Answers every request still waiting with a failure. */
+	private failWaiting(error: string): void {
+		for (const answer of this.waiting.values()) {
+			answer({ id: 0, ok: false, error });
+		}
+		this.waiting.clear();
 	}
 
 	private async request(body: Record<string, unknown>): Promise<unknown> {
@@ -167,8 +221,14 @@ class NativeSession<State> implements HeadlessSession<State> {
 
 	async save(options: Readonly<Record<string, unknown>> = {}): Promise<HeadlessFile> {
 		const path = join(this.folder, `saved-${this.next}`);
-		const name = (await this.request({ op: "save", path, options })) as string;
-		return { name, bytes: new Uint8Array(readFileSync(path)) };
+		try {
+			const name = (await this.request({ op: "save", path, options })) as string;
+			return { name, bytes: new Uint8Array(readFileSync(path)) };
+		} finally {
+			if (!this.exited) {
+				await this.refresh();
+			}
+		}
 	}
 
 	commands(): string[] {
@@ -183,6 +243,7 @@ class NativeSession<State> implements HeadlessSession<State> {
 	close(): void {
 		this.child.stdin.end();
 		this.child.kill();
-		rmSync(this.folder, { recursive: true, force: true });
+		// The binary may still be writing to its home while it exits.
+		rmSync(this.folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
 	}
 }

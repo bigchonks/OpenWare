@@ -3,11 +3,14 @@ import { formatBytes, formatDate } from "../../format.ts";
 import { releases } from "../../releases.ts";
 import { modalState } from "../../services/modal.ts";
 import { clearScratch, SCRATCH_QUOTA_BYTES } from "../../services/scratch.ts";
+import { SHELL } from "../../services/source.ts";
 import { createStoredFiles, type ToolFiles } from "../../stored-files.ts";
 import { AppTile } from "../app-tile.tsx";
-import { fileCount } from "../files/file-parts.tsx";
+import { attempt, fileCount } from "../files/file-parts.tsx";
+import { focusAfterRemoval } from "../focus.ts";
 import { ArrowRightIcon, DeviceIcon, InfoIcon, ThemeIcon } from "../icons.tsx";
 import { Link } from "../link.tsx";
+import { LoadError } from "../load-error.tsx";
 import { Loading } from "../loading.tsx";
 import { ThemeOptions } from "../settings/theme-options.tsx";
 import { meterTone } from "../storage-meter.tsx";
@@ -22,7 +25,7 @@ function SettingsCard(props: {
 	return (
 		<section class="card settings-card" aria-labelledby={props.id}>
 			<header class="settings-card__header">
-				<span class="settings-card__icon">{props.icon}</span>
+				<span class="icon-chip">{props.icon}</span>
 				<div class="settings-card__heading">
 					<h2 id={props.id}>{props.title}</h2>
 					<Show when={props.description}>
@@ -56,7 +59,7 @@ function UsageRow(props: { group: ToolFiles; onClear: () => void }) {
 			</div>
 			<button
 				type="button"
-				class="button button--small button--secondary"
+				class="button button--small button--secondary usage-row__clear"
 				onClick={() => props.onClear()}
 			>
 				Clear<span class="visually-hidden"> {props.group.name} storage</span>
@@ -66,12 +69,12 @@ function UsageRow(props: { group: ToolFiles; onClear: () => void }) {
 }
 
 function StorageSettings() {
-	const { files, refetch } = createStoredFiles();
+	const { files, failed, refetch } = createStoredFiles();
 
 	async function clear(group: ToolFiles): Promise<void> {
 		const confirmed = await modalState.open({
 			kind: "confirm",
-			source: "Suite",
+			source: SHELL,
 			request: {
 				title: "Clear storage",
 				message:
@@ -83,8 +86,13 @@ function StorageSettings() {
 			},
 		});
 		if (!confirmed) return;
-		await clearScratch(group.tool);
-		await refetch();
+		const index = (files() ?? []).findIndex((listed) => listed.tool === group.tool);
+		attempt(`Could not clear ${group.name} storage`, async () => {
+			await clearScratch(group.tool);
+			await refetch();
+			// The app's row goes with its Clear button: the next app's takes focus, else the card's heading.
+			focusAfterRemoval(".usage-row__clear", index, "#storage-heading");
+		});
 	}
 
 	return (
@@ -94,19 +102,33 @@ function StorageSettings() {
 			icon={<DeviceIcon />}
 			description={`Each app may keep up to ${formatBytes(SCRATCH_QUOTA_BYTES)} of working files in this browser.`}
 		>
-			<Show when={files()} fallback={<Loading label="Loading storage..." />}>
-				{(groups) => (
-					<Show
-						when={groups().length > 0}
-						fallback={<p class="settings-card__empty">No app is using storage in this browser.</p>}
-					>
-						<ul class="usage-list">
-							<For each={groups()}>
-								{(group) => <UsageRow group={group} onClear={() => void clear(group)} />}
-							</For>
-						</ul>
-					</Show>
-				)}
+			<Show
+				when={!failed()}
+				fallback={
+					<LoadError
+						message="The storage of this browser could not be read."
+						onRetry={() => refetch()}
+					/>
+				}
+			>
+				<Show when={files()} fallback={<Loading label="Loading storage..." />}>
+					{(groups) => (
+						<Show
+							when={groups().length > 0}
+							fallback={
+								<p class="empty-state empty-state--compact">
+									No app is using storage in this browser.
+								</p>
+							}
+						>
+							<ul class="row-list">
+								<For each={groups()}>
+									{(group) => <UsageRow group={group} onClear={() => void clear(group)} />}
+								</For>
+							</ul>
+						</Show>
+					)}
+				</Show>
 			</Show>
 			<Link href="/files" class="arrow-link settings-card__link">
 				See your files

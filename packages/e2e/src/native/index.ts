@@ -1,16 +1,20 @@
 import { test as base } from "@playwright/test";
 import { failsOnBase, QUICK_TIMEOUT_MS } from "../quick.ts";
-import { NativeApp } from "./app.ts";
+import { NativeApp, removeHome } from "./app.ts";
+import { stopRecorders } from "./devices.ts";
 import { setWaitTimeout } from "./locator.ts";
 
-export { fixturePath, type LaunchOptions, NativeApp } from "./app.ts";
+export { fixturePath, type LaunchOptions, NativeApp, removeHome } from "./app.ts";
 export { Atspi, type Box, type NodeRef, type State } from "./atspi.ts";
 export { DEVICES, type Recording, recordOutput } from "./devices.ts";
 export { input, type Modifier, type MouseButton, xdotoolKey } from "./input.ts";
 export { ATSPI_ROLES, NativeLocator, type Query, type Role, setWaitTimeout } from "./locator.ts";
 
 export interface NativeFixtures {
-	/** The tool, launched fresh with an empty home folder for each test and ended after it. */
+	/**
+	 * The tool, launched fresh with an empty home folder for each test. After the test it is ended,
+	 * with any app opened again on that home, and the home is removed.
+	 */
 	app: NativeApp;
 }
 
@@ -29,7 +33,9 @@ export const test = base.extend<NativeFixtures>({
 		try {
 			await use(app);
 		} finally {
+			stopRecorders();
 			for (const each of launched) await each.kill().catch(() => undefined);
+			await removeHome(app.home).catch(() => undefined);
 		}
 	},
 });

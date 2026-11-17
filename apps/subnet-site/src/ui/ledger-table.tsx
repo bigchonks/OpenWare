@@ -1,7 +1,8 @@
-import { For } from "solid-js";
 import type { LedgerRecord } from "../api.ts";
+import { shortId } from "../format.ts";
 import { describeRecord } from "../ledger.ts";
 import { href } from "../router.ts";
+import { Keyed } from "./keyed.tsx";
 
 export function LedgerTable(props: { records: LedgerRecord[]; caption: string }) {
 	return (
@@ -18,26 +19,26 @@ export function LedgerTable(props: { records: LedgerRecord[]; caption: string })
 					</tr>
 				</thead>
 				<tbody>
-					<For each={props.records}>
+					<Keyed each={props.records} key={(record) => record.seq}>
 						{(record) => (
 							<tr>
-								<th scope="row">{record.seq}</th>
+								<th scope="row">{record().seq}</th>
 								<td>
-									<a href={href(`rounds/${record.round}`)}>{record.round}</a>
+									<a href={href(`rounds/${record().round}`)}>{record().round}</a>
 								</td>
-								<td>{record.kind}</td>
+								<td>{record().kind}</td>
 								<td>
 									<details>
-										<summary>{describeRecord(record)}</summary>
-										<pre class="record-body">{JSON.stringify(record.body, null, 2)}</pre>
+										<summary>{describeRecord(record())}</summary>
+										<pre class="record-body">{JSON.stringify(record().body, null, 2)}</pre>
 									</details>
 								</td>
 								<td>
-									<code title={record.hash}>{record.hash.slice(0, 12)}</code>
+									<code title={record().hash}>{shortId(record().hash)}</code>
 								</td>
 							</tr>
 						)}
-					</For>
+					</Keyed>
 				</tbody>
 			</table>
 		</div>

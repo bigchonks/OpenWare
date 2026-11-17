@@ -27,18 +27,6 @@
 	gap: var(--suite-space-3);
 }
 
-.settings-card__icon {
-	display: inline-flex;
-	flex: none;
-	align-items: center;
-	justify-content: center;
-	inline-size: var(--suite-control-height);
-	block-size: var(--suite-control-height);
-	border-radius: var(--suite-radius);
-	background: var(--suite-surface-hover);
-	color: var(--suite-text-muted);
-}
-
 .settings-card__heading {
 	min-inline-size: 0;
 }
@@ -52,14 +40,6 @@
 .settings-card__description {
 	margin: 0;
 	color: var(--suite-text-muted);
-}
-
-.settings-card__empty {
-	padding: var(--suite-space-5);
-	border: 1px dashed var(--suite-border-strong);
-	border-radius: var(--suite-radius);
-	color: var(--suite-text-muted);
-	text-align: center;
 }
 
 .settings-card > .settings-card__link {
@@ -232,14 +212,6 @@
 }
 
 /* Per-app storage use. */
-.usage-list {
-	margin: 0;
-	padding: 0;
-	list-style: none;
-	border: 1px solid var(--suite-border);
-	border-radius: var(--suite-radius);
-}
-
 .usage-row {
 	display: grid;
 	grid-template-columns: auto minmax(0, 1fr) auto;
@@ -247,10 +219,6 @@
 	gap: var(--suite-space-4);
 	margin: 0;
 	padding: var(--suite-space-3) var(--suite-space-4);
-}
-
-.usage-row + .usage-row {
-	border-block-start: 1px solid var(--suite-border);
 }
 
 .usage-row__main {

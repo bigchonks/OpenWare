@@ -15,15 +15,19 @@ A Bittensor subnet where miners build a suite of browser tools and the owner run
 | `packages/tool-build/` | Vite configuration, WebAssembly build, bundle budgets, tool response headers | Owner |
 | `packages/structure/` | Manifest validation, structure checker and `suite new` scaffolding | Owner |
 | `packages/e2e/` | Playwright helpers for tool browser tests, including `signIn`, which creates an account with a software passkey | Owner |
+| `packages/native-sdk/` | The `suite-native` Rust crate every native tool uses: its version and in-app updates ([guide](packages/native-sdk/README.md)) | Owner |
 | `tools/<tool-id>/` | One directory per tool, with a fixed layout ([docs/structure.md](docs/structure.md)) | Miners |
 | `tools/example/` | Template tool that uses every bridge capability. Not a product. | Owner |
-| `product/` | `projects.yaml` (projects, capabilities, packages, budgets), `spec/` (ranked features and criteria), `scoring.yaml` (scoring settings and limits), `rounds.yaml` (round clock, carry-over, upload price), `chain.yaml` (subnet hyperparameters), `rubric.md` (quality review rubric), `audit-rubric.md` (post-merge security audit rubric), `fixtures/` (shared input files) | Owner |
+| `product/` | `projects.yaml` (projects, capabilities, packages, budgets), `spec/` (ranked features and criteria), `scoring.yaml` (scoring settings and limits), `rounds.yaml` (round clock, carry-over, upload price), `chain.yaml` (subnet hyperparameters), `rubric.md` (quality review rubric), `audit-rubric.md` (post-merge security audit rubric), `fixtures/` (shared input files), `devsim.yaml` (the development sim's projects, round length and quality weights), `drafts/` (the sim's owner drafts of spec entries and validation tests, before they are pushed live) | Owner |
 | `subnet/` | Incentive infrastructure, Python: the harness ([guide](docs/harness.md)), coordinator, indexer, validator, updater, releaser, miner CLI, simulator ([guide](docs/subnet.md)), the development sim ([guide](docs/devsim.md)) and the Docker Compose deployments in `subnet/deploy/`. MIT licence. | Owner |
 | `schemas/` | JSON Schemas for every owner and harness file format | Owner |
 | `tests/security/` | Sandbox and bridge security tests, with a hostile test tool | Owner |
 | `tests/platform/` | Browser tests for releases and update handling | Owner |
 | `tests/shell/`, `tests/accounts/`, `tests/accessibility/` | Browser tests for the shell's pages, files and handoffs between apps, for passkey accounts, and an accessibility scan of the shell | Owner |
 | `tests/harness/` | Playwright config, accessibility scan and server script the harness runs in its sandbox | Owner |
+| `tests/validation/` | Validation tests: one Vitest test per spec criterion and bug, run against a tool's headless session. They decide which criteria a change meets in the development sim ([guide](docs/validation.md)) | Owner |
+| `tests/acceptance/` | The interface tests, one per criterion, that [D50](docs/decisions/0050-validation-runs-code.md) replaced with `tests/validation/`. No check runs them. | Owner |
+| `tests/subnet-site/`, `tests/lighthouse/` | Browser tests of the built subnet site against fixed service answers, and the Lighthouse audit that `pnpm lighthouse` runs | Owner |
 | `structure.yaml` | Every allowed file role, naming rule, import rule and size limit | Owner |
 | `vendor/` | Vendored Rust crates, so builds run offline | Owner |
 | `docs/guides/` | [Miner](docs/guides/miner.md), [development sim miner](docs/guides/devsim-miner.md), [validator](docs/guides/validator.md) and [operations](docs/guides/operations.md) guides | Owner |
@@ -33,7 +37,7 @@ A Bittensor subnet where miners build a suite of browser tools and the owner run
 ## Requirements
 
 - Node.js LTS (24 or newer) with pnpm. The exact pnpm version is in `package.json` under `packageManager`.
-- Rust stable. `rust-toolchain.toml` adds the `wasm32-unknown-unknown` target, rustfmt and Clippy.
+- Rust stable. `rust-toolchain.toml` adds the `wasm32-unknown-unknown` and `wasm32-wasip1` targets, rustfmt and Clippy.
 - The wasm-bindgen CLI at the version in `Cargo.lock`: run `scripts/install-wasm-bindgen.sh`.
 - Docker, for the local stack, the browser tests and the accounts tests. They run the accounts service's Postgres in a container.
 - For the harness and subnet services: Docker with Compose, and uv. See [docs/harness.md](docs/harness.md) and [docs/subnet.md](docs/subnet.md).
@@ -74,7 +78,7 @@ After rebuilding a tool, run `pnpm --filter @suite/releases publish:local --prom
 | `pnpm structure metrics` | Architecture metrics per tool for the ratchet. Add `--json` for machine output. |
 | `pnpm structure baseline write` | Records current structure findings in `structure-baseline.yaml` after `structure.yaml` is tightened. |
 | `pnpm structure new tool <tool> "<Name>"` | Scaffolds the owner files of a new tool. The project entry in `product/projects.yaml` is added by hand. |
-| `pnpm structure new feature <tool> <feature>` | Scaffolds files in the right place. `new logic`, `new component` and `new crate` also exist. |
+| `pnpm structure new feature <tool> <feature>` | Scaffolds files in the right place. `new logic` and `new component` also exist, and `new crate` for the owner, as `Cargo.toml` is an owner file. |
 | `pnpm stack` | Runs the platform's Workers, the accounts service with its Postgres container, and the release service locally, with the working tree's builds published. |
 | `pnpm e2e` | Builds everything, starts the Worker stack with the security fixtures published and an empty accounts database of its own, then runs browser tests in Chromium, Firefox and WebKit. Needs Docker. |
 | `pnpm lighthouse` | Audits the landing page, the catalog and every app's workspace with Lighthouse, with the mobile and desktop presets, against a running stack. Fails when performance or accessibility is below 90 on any page. Saves the reports in `lighthouse-report/`. |
@@ -82,7 +86,7 @@ After rebuilding a tool, run `pnpm --filter @suite/releases publish:local --prom
 | `cd subnet && uv run suite-devsim <command>` | The development sim: rounds, git submissions, deterministic checks, staging and promotion on one server. See [docs/devsim.md](docs/devsim.md). |
 | `cd subnet && uv run --package suite-agent-miner agent-miner <command>` | The development sim's default miner: a coding agent (an API model or a command-line agent such as Claude Code), the sim's check and git push, on Windows, macOS or Linux, or in Docker. See [docs/guides/devsim-miner.md](docs/guides/devsim-miner.md). |
 | `cargo test`, `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check` | Rust tests and lints. |
-| `cargo deny check` | Rust licences, advisories, bans and sources. |
+| `cargo deny check` | Rust licences, advisories, bans and sources of the workspace's crates. For those of `packages/native-sdk`, see [its guide](packages/native-sdk/README.md#build-and-test). |
 | `scripts/offline-build.sh` | Builds a clean copy with the network disabled. |
 | `cd subnet && uv run miner check --manifest manifest.yaml` | Runs the whole evaluation harness on your working tree. See [docs/harness.md](docs/harness.md). |
 | `cd subnet && uv run pytest` | Subnet unit and loop tests. `-m docker` adds sandbox and corpus tests. |
@@ -98,7 +102,7 @@ After rebuilding a tool, run `pnpm --filter @suite/releases publish:local --prom
 
 Every npm package version lives in the catalog in `pnpm-workspace.yaml`, and every `package.json` references it with `catalog:`. Every Rust crate version lives in `[workspace.dependencies]` in `Cargo.toml`, and crates are vendored in `vendor/`. Dependency install scripts are blocked. Renovate proposes updates monthly, and security fixes as soon as they are published.
 
-To update Rust crates, change `Cargo.toml`, run `cargo update`, then `cargo vendor --locked vendor`.
+To update Rust crates, change the versions in `Cargo.toml`, then run `scripts/update-crates.sh`. It resolves `Cargo.lock` and refills `vendor/` from outside the repository, because the repository's Cargo configuration is offline and only allows the crates already in `vendor/`. After a wasm-bindgen change, run `scripts/install-wasm-bindgen.sh` again.
 
 ## Licence
 

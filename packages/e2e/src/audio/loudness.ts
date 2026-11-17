@@ -40,13 +40,14 @@ function filter(data: Float32Array, [b0, b1, b2, a1, a2]: Biquad): Float64Array 
  * dual-mono, both channels at full weight, when `dualMono` is true.
  */
 export function integratedLoudness(audio: Audio, dualMono = true): number {
+	const step = Math.round(0.1 * audio.sampleRate);
+	if (step < 1) throw new Error(`loudness cannot be measured at ${audio.sampleRate} Hz`);
 	const [shelf, highPass] = kWeighting(audio.sampleRate);
 	const weighted = audio.channels.map((data) =>
 		filter(Float32Array.from(filter(data, shelf)), highPass),
 	);
 	const weight = audio.channels.length === 1 && dualMono ? 2 : 1;
 	const block = Math.round(0.4 * audio.sampleRate);
-	const step = Math.round(0.1 * audio.sampleRate);
 	const powers: number[] = [];
 	for (let start = 0; start + block <= (weighted[0]?.length ?? 0); start += step) {
 		let power = 0;

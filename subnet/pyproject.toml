@@ -61,6 +61,8 @@ markers = [
     "devsim: builds and browsers on this machine, not on CI runners",
 ]
 pythonpath = ["."]
+# The -m of the subnet job in .github/workflows/ci.yml replaces this one, so it must repeat every
+# marker excluded here (shared/tests/test_ci_markers.py checks that).
 addopts = "-m 'not docker and not model and not chain and not e2e and not full and not devsim'"
 
 [dependency-groups]

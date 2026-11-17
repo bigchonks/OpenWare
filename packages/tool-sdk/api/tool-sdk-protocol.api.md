@@ -4,6 +4,12 @@
 
 ```ts
 
+// @public
+export function accepts(file: {
+    name: string;
+    type: string;
+}, accept?: readonly string[]): boolean;
+
 // @public (undocumented)
 export type BinaryData = ArrayBuffer | Uint8Array | Blob;
 
@@ -32,7 +38,6 @@ export interface CloudFile {
 
 // @public (undocumented)
 export interface CloudListOptions {
-    // (undocumented)
     accept?: string[];
 }
 
@@ -369,6 +374,9 @@ export interface SaveRequest {
     // (undocumented)
     type?: string;
 }
+
+// @public
+export const SCRATCH_MAX_FILES = 2000;
 
 // @public (undocumented)
 export interface ScratchEntry {

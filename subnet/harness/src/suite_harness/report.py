@@ -7,6 +7,7 @@ from suite_shared.errors import HarnessError
 from suite_shared.schemas import problems
 
 HARNESS_VERSION = "0.1.0"
+REPORT_SCHEMA = "score-report.schema.json"
 
 
 def sha256(data: str | bytes) -> str:
@@ -33,4 +34,4 @@ def status_of(error: HarnessError | None) -> str:
 
 
 def check_report(report: dict[str, Any], schema_dir: Path) -> list[str]:
-    return problems(schema_dir, "score-report.schema.json", report)
+    return problems(schema_dir, REPORT_SCHEMA, report)

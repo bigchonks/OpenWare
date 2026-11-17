@@ -21,6 +21,25 @@ export default async function setup(project: TestProject) {
 		"/var/lib/postgresql/data",
 		IMAGE,
 	]);
+	const remove = () => {
+		execFileSync("docker", ["rm", "--force", name]);
+	};
+	try {
+		project.provide("postgresUrl", await ready(name));
+	} catch (error) {
+		// Vitest only runs a teardown that setup returned, so a failed start removes the container.
+		try {
+			remove();
+		} catch {
+			// The start-up error is the one to report.
+		}
+		throw error;
+	}
+	return remove;
+}
+
+/** The container's URL, once its Postgres accepts connections. */
+async function ready(name: string): Promise<string> {
 	const port = execFileSync("docker", ["port", name, "5432/tcp"])
 		.toString()
 		.trim()
@@ -33,17 +52,13 @@ export default async function setup(project: TestProject) {
 		try {
 			await sql`SELECT 1`;
 			await sql.end();
-			break;
+			return url;
 		} catch (error) {
 			await sql.end();
 			if (Date.now() > deadline) throw error;
 			await new Promise((resolve) => setTimeout(resolve, 500));
 		}
 	}
-	project.provide("postgresUrl", url);
-	return () => {
-		execFileSync("docker", ["rm", "--force", name]);
-	};
 }
 
 declare module "vitest" {

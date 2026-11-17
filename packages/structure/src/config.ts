@@ -38,6 +38,15 @@ export interface StyleRules {
 	themeCapability: string;
 }
 
+export interface RustRules {
+	forbidUnsafe: boolean;
+	forbiddenAttributes: string[];
+	/** Paths and type names no Rust file may use, such as `std::net` or `TcpStream`. */
+	forbiddenPaths: string[];
+	/** Macros no Rust file may call, named without the `!`. */
+	forbiddenMacros: string[];
+}
+
 export interface Structure {
 	roles: Role[];
 	imports: Map<string, string[]>;
@@ -47,7 +56,7 @@ export interface Structure {
 	impureGlobals: string[];
 	impureMembers: string[];
 	forbiddenComments: string[];
-	rust: { forbidUnsafe: boolean; forbiddenAttributes: string[] };
+	rust: RustRules;
 	dependencies: { toolDevPackages: string[]; platformCrates: string[] };
 	/** Absent when structure.yaml has no style section, which switches the style rules off. */
 	style: StyleRules | undefined;
@@ -56,6 +65,8 @@ export interface Structure {
 export const ALLOWED_PACKAGES_TOKEN = "allowed_packages";
 
 const STRING_LIST = { type: "array", items: { type: "string" } };
+const RUST_NAME = "^[A-Za-z_][A-Za-z0-9_]*$";
+const RUST_PATH = "^[A-Za-z_][A-Za-z0-9_]*(::[A-Za-z_][A-Za-z0-9_]*)*$";
 
 const SCHEMA = {
 	type: "object",
@@ -100,7 +111,12 @@ const SCHEMA = {
 		rust: {
 			type: "object",
 			additionalProperties: false,
-			properties: { forbid_unsafe: { type: "boolean" }, forbidden_attributes: STRING_LIST },
+			properties: {
+				forbid_unsafe: { type: "boolean" },
+				forbidden_attributes: STRING_LIST,
+				forbidden_paths: { type: "array", items: { type: "string", pattern: RUST_PATH } },
+				forbidden_macros: { type: "array", items: { type: "string", pattern: RUST_NAME } },
+			},
 		},
 		dependencies: {
 			type: "object",
@@ -150,7 +166,12 @@ interface RawStructure {
 	impure_globals?: string[];
 	impure_members?: string[];
 	forbidden_comments?: string[];
-	rust?: { forbid_unsafe?: boolean; forbidden_attributes?: string[] };
+	rust?: {
+		forbid_unsafe?: boolean;
+		forbidden_attributes?: string[];
+		forbidden_paths?: string[];
+		forbidden_macros?: string[];
+	};
 	dependencies?: { tool_dev_packages?: string[]; platform_crates?: string[] };
 	style?: RawStyle;
 }
@@ -238,6 +259,8 @@ export function parseStructure(text: string): Structure {
 		rust: {
 			forbidUnsafe: raw.rust?.forbid_unsafe ?? false,
 			forbiddenAttributes: raw.rust?.forbidden_attributes ?? [],
+			forbiddenPaths: raw.rust?.forbidden_paths ?? [],
+			forbiddenMacros: raw.rust?.forbidden_macros ?? [],
 		},
 		dependencies: {
 			toolDevPackages: raw.dependencies?.tool_dev_packages ?? [],

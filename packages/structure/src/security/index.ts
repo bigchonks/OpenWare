@@ -1,5 +1,12 @@
 import { buildContext } from "../check/context.ts";
-import { compareFindings, type Finding } from "../check/types.ts";
+import { pathScope } from "../check/scope.ts";
+import {
+	type Context,
+	compareFindings,
+	type Finding,
+	hasRole,
+	type ToolFile,
+} from "../check/types.ts";
 import { loadStructure } from "../config.ts";
 import { globalFindings } from "./globals.ts";
 import { htmlFindings } from "./html.ts";
@@ -8,35 +15,70 @@ import { sinkFindings } from "./sinks.ts";
 
 const TOOL_HTML = /^tools\/[^/]+\/index\.html$/;
 
+export interface SecurityOptions {
+	/**
+	 * Only scan the tools these paths lie in, and only report findings for files under them
+	 * (absolute, or relative to `cwd`).
+	 */
+	paths?: string[];
+	cwd?: string;
+}
+
 export interface SecurityResult {
 	findings: Finding[];
 	filesChecked: number;
 }
 
-/**
- * Static security scan of every TypeScript file and index.html under tools/. Files are parsed,
- * never run.
- */
-export function checkSecurity(root: string): SecurityResult {
-	const context = buildContext(root, loadStructure(root));
-	const files = context.files.filter((file) => file.tool !== "");
-	const scanned = files.flatMap((file) => {
-		const source = context.sources.get(file.path);
-		if (source !== undefined) {
-			const text = context.read(file.path);
-			return [
-				[
-					...globalFindings(file.path, source),
-					...sinkFindings(file.path, source),
-					...encodedLiteralFindings(file.path, source),
-					...escapeFindings(file.path, text),
-					...longLineFindings(file.path, text),
-				],
-			];
-		}
-		if (!TOOL_HTML.test(file.path)) return [];
+/** Whether a path is a file with a role in the same tool as `file`. */
+function ownFiles(context: Context, file: ToolFile): (path: string) => boolean {
+	return (path) => {
+		const target = context.byPath.get(path);
+		return target !== undefined && target.tool === file.tool && target.role !== undefined;
+	};
+}
+
+function fileFindings(context: Context, file: ToolFile): Finding[] | undefined {
+	const source = context.sources.get(file.path);
+	const isOwnFile = ownFiles(context, file);
+	if (source !== undefined) {
 		const text = context.read(file.path);
-		return [[...htmlFindings(file.path, text), ...longLineFindings(file.path, text)]];
+		const buildConfig = hasRole(file, "vite-config");
+		return [
+			...globalFindings(file.path, source),
+			...sinkFindings(file.path, source, { isOwnFile, buildConfig }),
+			...encodedLiteralFindings(file.path, source),
+			...escapeFindings(file.path, text),
+			...longLineFindings(file.path, text),
+		];
+	}
+	if (file.link === true || !TOOL_HTML.test(file.path)) return undefined;
+	const text = context.read(file.path);
+	return [...htmlFindings(file.path, text, isOwnFile), ...longLineFindings(file.path, text)];
+}
+
+/** A window reached two ways on one line, such as `window.WebSocket`, is one finding. */
+function withoutRepeats(findings: Finding[]): Finding[] {
+	const seen = new Set<string>();
+	return findings.filter((item) => {
+		const key = `${item.file}\n${item.line}\n${item.rule}\n${item.message}`;
+		if (seen.has(key)) return false;
+		seen.add(key);
+		return true;
 	});
-	return { findings: scanned.flat().sort(compareFindings), filesChecked: scanned.length };
+}
+
+/**
+ * Static security scan of the TypeScript files and index.html of every tool under tools/, or of
+ * the tools that `options.paths` name. Files are parsed, never run.
+ */
+export function checkSecurity(root: string, options: SecurityOptions = {}): SecurityResult {
+	const scope = pathScope(root, options.paths, options.cwd);
+	const context = buildContext(root, loadStructure(root), scope.tools);
+	const scanned = context.files.flatMap((file) => {
+		if (file.tool === "" || scope.tools?.has(file.tool) === false) return [];
+		const found = fileFindings(context, file);
+		return found === undefined ? [] : [found];
+	});
+	const findings = withoutRepeats(scanned.flat()).filter((item) => scope.includes(item.file));
+	return { findings: findings.sort(compareFindings), filesChecked: scanned.length };
 }

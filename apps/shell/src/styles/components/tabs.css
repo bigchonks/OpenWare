@@ -45,13 +45,11 @@
 	background: var(--suite-border-strong);
 }
 
-.tab[aria-selected="true"],
-.tab[aria-current="page"] {
+.tab[aria-selected="true"] {
 	color: var(--suite-text);
 }
 
-.tab[aria-selected="true"]::after,
-.tab[aria-current="page"]::after {
+.tab[aria-selected="true"]::after {
 	background: var(--suite-accent);
 }
 

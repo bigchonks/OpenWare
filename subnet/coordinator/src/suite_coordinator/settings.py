@@ -10,7 +10,7 @@ def _path(name: str) -> Path | None:
 
 @dataclass(frozen=True, slots=True)
 class Settings:
-    """Read from SUITE_* environment variables; see docs/coordinator.md."""
+    """Read from SUITE_* environment variables; see docs/subnet.md#coordinator."""
 
     database_url: str
     chain_url: str

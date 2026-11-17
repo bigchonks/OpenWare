@@ -88,14 +88,14 @@ export async function rollback(
 	environment: Environment,
 	target?: string,
 ): Promise<Release> {
-	const history = await store.history(environment);
 	const currentId = await store.currentId(environment);
-	const chosen = target ?? history[history.indexOf(currentId ?? "") - 1];
-	if (chosen === undefined || !history.includes(chosen))
+	const chosen =
+		target ?? (currentId === null ? undefined : await store.before(environment, currentId));
+	// Reading a named release shows whether it exists, without listing the history for it.
+	const release = chosen === undefined ? null : await store.release(environment, chosen);
+	if (chosen === undefined || release === null)
 		throw new Refusal(409, `No earlier ${environment} release to roll back to`);
 	if (chosen === currentId) throw new Refusal(409, `${chosen} is already current`);
-	const release = await store.release(environment, chosen);
-	if (release === null) throw new Refusal(409, `Release ${chosen} cannot be read`);
 	await store.setCurrent(environment, chosen);
 	return release;
 }

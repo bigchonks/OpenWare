@@ -6,14 +6,15 @@ export interface MidiNote {
 	end: number;
 }
 
+/** A variable-length quantity, which a MIDI file writes in at most 4 bytes. */
 function readVarLength(bytes: Uint8Array, at: number): [value: number, next: number] {
 	let value = 0;
-	let next = at;
-	for (;;) {
+	for (let next = at; next < at + 4; ) {
 		const byte = bytes[next++] as number;
 		value = (value << 7) | (byte & 0x7f);
 		if ((byte & 0x80) === 0) return [value, next];
 	}
+	throw new Error("a MIDI variable-length value is longer than 4 bytes");
 }
 
 interface TrackEvent {
@@ -58,6 +59,7 @@ function trackEvents(track: Uint8Array): TrackEvent[] {
 		const system = status === 0xff || status === 0xf0 || status === 0xf7;
 		const [event, after] = (system ? readMetaOrSysex : readChannelMessage)(track, status, at);
 		if (event !== undefined) events.push({ tick, ...event });
+		if (after <= at) throw new Error("a MIDI event ends before it starts");
 		at = after;
 	}
 	return events;

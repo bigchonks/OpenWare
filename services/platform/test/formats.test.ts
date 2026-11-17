@@ -1,11 +1,12 @@
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { describe, expect, it, onTestFinished } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { buildId } from "../src/build-id.ts";
 import { parseEnvironments, toolForOrigin } from "../src/environments.ts";
-import { localBuilds } from "../src/local/working-tree.ts";
-import { toolListProblems } from "../src/release.ts";
+import { LocalSource } from "../src/local/local-source.ts";
+import { buildMemory, localBuilds } from "../src/local/working-tree.ts";
+import { releaseStamp, releaseTime, toolListProblems } from "../src/release.ts";
 import { toolEntry } from "../src/testing.ts";
 
 describe("build ids", () => {
@@ -101,6 +102,22 @@ describe("release entries", () => {
 		expect(problems({ changes: full })).toEqual([]);
 	});
 
+	// tool.schema.json and release.schema.json count code points, and so does Python's len().
+	it("count the length of text in characters, not in UTF-16 units", () => {
+		const emoji = "\u{1F600}";
+		expect(emoji).toHaveLength(2);
+		expect(problems({ name: emoji.repeat(60), description: emoji.repeat(300) })).toEqual([]);
+		expect(problems({ name: emoji.repeat(61) })).toEqual(["demo: name is invalid"]);
+		expect(problems({ description: emoji.repeat(301) })).toEqual(["demo: description is invalid"]);
+		expect(problems({ changes: [{ ...changes, added: [emoji.repeat(300)] }] })).toEqual([]);
+		expect(problems({ changes: [{ ...changes, fixed: [emoji.repeat(301)] }] })).toEqual([
+			"demo: changes are invalid",
+		]);
+		expect(problems({ description: "x".repeat(10_000_000) })).toEqual([
+			"demo: description is invalid",
+		]);
+	});
+
 	it("refuse a signature that is not one, or one without a version", () => {
 		for (const signature of ["c".repeat(127), "C".repeat(128), 5, null])
 			expect(problems({ version: "0.1.47", downloads: [{ ...download, signature }] })).toEqual([
@@ -171,5 +188,69 @@ describe("working-tree builds", () => {
 			false,
 		);
 		expect(dev?.tool).not.toHaveProperty("version");
+	});
+
+	it.each([
+		["is not JSON", "{"],
+		["is not a list", '{"os":"windows"}'],
+	])("leave out a desktop tool whose downloads.json %s, and say so", async (_, text) => {
+		const warned = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+		onTestFinished(() => warned.mockRestore());
+		const root = tree({ "demo-windows-x86_64.exe": "app", "downloads.json": text });
+		expect(await localBuilds(root, false)).toEqual([]);
+		expect(warned).toHaveBeenCalledWith("demo is left out: its downloads.json is not a JSON list");
+
+		const memory = buildMemory();
+		await localBuilds(root, false, memory);
+		await localBuilds(root, false, memory);
+		expect(warned).toHaveBeenCalledTimes(2);
+	});
+
+	it("hash a build again only when its files changed, for a server that keeps what it read", async () => {
+		const root = tree({ "index.html": "<!doctype html>", "app.js": "one" });
+		const dist = join(root, "tools/demo/dist");
+		const memory = buildMemory();
+		const idOf = async (kept?: typeof memory) =>
+			(await localBuilds(root, false, kept))[0]?.tool.build;
+		const first = await idOf(memory);
+		expect(first).toBe(await idOf());
+
+		// An id that was kept is not worked out again while the files look the same.
+		memory.ids.set(dist, { listing: memory.ids.get(dist)?.listing ?? "", build: "kept" });
+		expect(await idOf(memory)).toBe("kept");
+
+		writeFileSync(join(dist, "app.js"), "three");
+		const changed = await idOf(memory);
+		expect(changed).not.toBe(first);
+		expect(changed).toBe(await idOf());
+
+		writeFileSync(join(dist, "more.js"), "");
+		expect(await idOf(memory)).toBe(await idOf());
+		rmSync(join(dist, "more.js"));
+		expect(await idOf(memory)).toBe(changed);
+	});
+
+	it("are served whole or in part by the local server, which opens nothing outside a build", async () => {
+		const source = new LocalSource(tree({ "index.html": "<!doctype html>" }), false);
+		await source.refresh();
+		const build = (await source.current())?.tools[0]?.build ?? "";
+		const part = await source.buildFile("demo", build, "index.html", { offset: 2, length: 7 });
+		expect(new TextDecoder().decode(part?.body as Uint8Array)).toBe("doctype");
+		expect(part?.size).toBe(15);
+		expect((await source.buildFile("demo", build, "index.html"))?.size).toBe(15);
+		expect(await source.buildFileSize("demo", build, "index.html")).toBe(15);
+		expect(await source.buildFileSize("demo", build, "gone.html")).toBeNull();
+		expect(await source.buildFileSize("demo", build, "../tool.yaml")).toBeNull();
+		expect(await source.buildFileSize("demo", "0".repeat(32), "index.html")).toBeNull();
+	});
+});
+
+describe("release ids", () => {
+	it("start with the time they were made, which can be read back", () => {
+		const made = new Date("2026-11-05T08:09:10.987Z");
+		expect(releaseStamp(made)).toBe("20261105T080910Z");
+		expect(releaseTime("20261105T080910Z-0123abcd")).toEqual(new Date("2026-11-05T08:09:10Z"));
+		for (const id of ["", "current", "20261105T080910Z", "20269999T999999Z-0123abcd"])
+			expect(releaseTime(id), id).toBeNull();
 	});
 });

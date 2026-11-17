@@ -1,7 +1,13 @@
 import { SuiteError } from "@suite/tool-sdk";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { account } from "./account.ts";
-import { deleteCloudFile, listCloudFiles, openCloudFile, saveCloudFile } from "./cloud.ts";
+import {
+	deleteCloudFile,
+	downloadCloudFile,
+	listCloudFiles,
+	openCloudFile,
+	saveCloudFile,
+} from "./cloud.ts";
 
 function answer(status: number, body: unknown, headers: Record<string, string> = {}) {
 	return new Response(typeof body === "string" ? body : JSON.stringify(body), { status, headers });
@@ -55,6 +61,22 @@ describe("cloud files", () => {
 		expect(saveCall?.init.method).toBe("POST");
 		const headers = (saveCall?.init.headers ?? {}) as Record<string, string>;
 		expect(headers["X-File-Name"]).toBe("b.txt");
+	});
+
+	it("fetches a file to download as a Blob, with its stored name and type", async () => {
+		const calls = stubFetch(
+			answer(200, "abc", {
+				"X-File-Name": encodeURIComponent("Résumé.pdf"),
+				"X-File-Type": "application/pdf",
+			}),
+			answer(404, { error: { code: "NOT_FOUND", message: "No such file" } }),
+		);
+		const file = await downloadCloudFile("a/b");
+		expect(calls[0]).toMatchObject({ url: "/api/files/a%2Fb", init: { method: "GET" } });
+		expect(file).toMatchObject({ name: "Résumé.pdf", type: "application/pdf" });
+		expect(file.data).toBeInstanceOf(Blob);
+		expect(await file.data.text()).toBe("abc");
+		await expect(downloadCloudFile("gone")).rejects.toMatchObject({ code: "NOT_FOUND" });
 	});
 
 	it("tells tools to sign in, and passes quota and missing-file errors through", async () => {

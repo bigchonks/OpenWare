@@ -92,7 +92,8 @@ function checkProjects(projects: Project[]): string[] {
 	return problems;
 }
 
-function projectOf(projects: Project[], toolId: string): Project | undefined {
+/** The project whose paths hold `tools/<toolId>/`. */
+export function projectOf(projects: Project[], toolId: string): Project | undefined {
 	return projects.find((project) => project.paths.includes(`tools/${toolId}/**`));
 }
 

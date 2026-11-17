@@ -2,7 +2,13 @@ import { toArrayBuffer } from "../binary.ts";
 import { createSuite, type Suite } from "../client.ts";
 import { createDispatcher, type Handlers } from "../dispatch.ts";
 import { SuiteError } from "../errors.ts";
-import { CAPABILITIES, type Capability, type EventMap, PROTOCOL_VERSION } from "../protocol.ts";
+import {
+	CAPABILITIES,
+	type Capability,
+	type EventMap,
+	PROTOCOL_VERSION,
+	SCRATCH_MAX_FILES,
+} from "../protocol.ts";
 import { themeFor } from "../theme.ts";
 import type { Transport } from "../transport.ts";
 import type {
@@ -62,8 +68,14 @@ function scratchHandlers(platform: FakePlatform, quota: number): Pick<Handlers, 
 		"storage.scratch.read": ({ path }) => platform.scratch.get(path) ?? null,
 		"storage.scratch.write": async ({ path, data }) => {
 			const bytes = await toArrayBuffer(data);
-			const previous = platform.scratch.get(path)?.byteLength ?? 0;
-			if (used() - previous + bytes.byteLength > quota) {
+			const previous = platform.scratch.get(path);
+			if (previous === undefined && platform.scratch.size >= SCRATCH_MAX_FILES) {
+				throw new SuiteError(
+					"QUOTA_EXCEEDED",
+					`Scratch storage holds at most ${SCRATCH_MAX_FILES} files`,
+				);
+			}
+			if (used() - (previous?.byteLength ?? 0) + bytes.byteLength > quota) {
 				throw new SuiteError("QUOTA_EXCEEDED", "Scratch storage quota exceeded");
 			}
 			platform.scratch.set(path, bytes);

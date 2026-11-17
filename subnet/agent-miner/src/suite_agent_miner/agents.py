@@ -10,7 +10,9 @@ from suite_agent_miner.checking import run_files
 from suite_agent_miner.cli_agent import CliAgent
 from suite_agent_miner.config import (
     CONFIG_ENV,
+    DEFAULT_KEYS,
     ENV_FILE,
+    TOKEN_ENV,
     ApiSettings,
     Config,
     ConfigError,
@@ -34,7 +36,11 @@ API_FILES = "call the run_tests tool with their repository paths"
 CLI_ENV = {"BASH_DEFAULT_TIMEOUT_MS": "1800000", "BASH_MAX_TIMEOUT_MS": "3600000"}
 
 
-def provider(settings: ApiSettings, specs: list[ToolSpec], repo: Path) -> Provider:
+def provider(
+    settings: ApiSettings, specs: list[ToolSpec], repo: Path, check_seconds: float = 0.0
+) -> Provider:
+    """`check_seconds` is how long a check keeps the model waiting, which decides how long
+    Anthropic's prompt cache is asked to last."""
     key = env_value(repo, settings.key_variable)
     if settings.provider == "openai":
         headers = {"Authorization": f"Bearer {key}"} if key else {}
@@ -48,7 +54,16 @@ def provider(settings: ApiSettings, specs: list[ToolSpec], repo: Path) -> Provid
     return AnthropicProvider(
         client, settings.model, SYSTEM, specs, effort=settings.effort,
         fallbacks=settings.fallbacks, key_variable=settings.key_variable,
+        check_seconds=check_seconds,
     )  # fmt: skip
+
+
+def secret_names(config: Config) -> frozenset[str]:
+    """The environment variables that hold the miner's token and model keys, which the commands
+    an API agent runs have no use for."""
+    api = config.agent.api
+    names = {TOKEN_ENV, config.token_env, api.key_variable, *DEFAULT_KEYS.values()}
+    return frozenset({*names, "ANTHROPIC_AUTH_TOKEN"})
 
 
 def _command(config: Config, extra: str = "") -> str:
@@ -119,14 +134,16 @@ def agent_factory(config: Config, config_path: Path, *, echo: bool = True) -> Ag
         tools = RepoTools(
             job.tree.path, job.tool_dir, job.run_checks, logs / f"commands-{job.project}.log",
             tests=lambda files: run_files(config, job.tree, job.tool_dir, files),
+            hidden=secret_names(config),
         )  # fmt: skip
         api = config.agent.api
         settings = replace(api, model=job.model or api.model, effort=job.effort or api.effort)
         return ApiAgent(
-            provider(settings, tools.specs(), config.repo),
+            provider(settings, tools.specs(), config.repo, job.check_seconds),
             tools,
             api.max_steps,
             transcript=log,
+            max_context_tokens=api.max_context_tokens,
         )
 
     return make

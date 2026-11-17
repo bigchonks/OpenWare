@@ -73,8 +73,12 @@ class Promoter:
             else:
                 self._publish(commit)
                 status, message = "passed", f"Production is now {commit[:9]}"
-        except (HarnessError, RuntimeError, OSError) as error:
-            status, message = "error", str(error)[:4000]
+        except Exception as error:
+            # Whatever went wrong, the promotion ends here: one left as running would only be
+            # ended by the next restart.
+            known = isinstance(error, (HarnessError, RuntimeError, OSError))
+            status = "error"
+            message = (str(error) if known else f"{type(error).__name__}: {error}")[:4000]
             log.exception("Promotion %s failed", promotion_id)
         finally:
             shutil.rmtree(work / "repo", ignore_errors=True)

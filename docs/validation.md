@@ -16,7 +16,7 @@ Every tool exposes its document, its commands and its output to code, through th
 | `save(options)` | Saves or exports as the tool's Save or Export does, and returns the file |
 | `commands()` | The ids of the commands this build implements |
 
-A browser tool exports `createSession` from `tools/<tool>/src/headless.ts`. That module and everything it imports run in Node, without a DOM. A native tool builds a `headless` binary from `src/bin/headless.rs`, which answers the same calls as lines of JSON (`NativeRequest` in the same file). The test support in [`tests/harness/validation.ts`](../tests/harness/validation.ts) gives both the same shape, so one test serves a browser tool and a native tool with the same criteria.
+A browser tool exports `createSession` from `tools/<tool>/src/headless.ts`. That module and everything it imports run in Node, without a DOM. A native tool builds a `headless` binary from `src/bin/headless.rs`, which answers the same calls as lines of JSON (`NativeRequest` in the same file). The test support in [`tests/harness/validation.ts`](../tests/harness/validation.ts) gives both the same shape, so one test serves a browser tool and a native tool with the same criteria. Each native session starts the binary with a new, empty home folder (`HOME` and the `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_STATE_HOME` and `XDG_CACHE_HOME` folders inside it) and removes it when the session closes, so settings and recovery files that a tool keeps on disk never reach another session. Windows does not take its folders from these variables, so there a session uses the user's own. The binary's standard output carries its answers and nothing else: any other line fails the request it is answering, with the line in the message. The support asks the binary for its state after each open, run and save, and `state()` returns that answer.
 
 The interface uses the same session. It shows the session's state and runs every command through it: a browser tool creates its session with `trackSession`, which records each command it runs for the winner check; a native tool records them in the file `SUITE_COMMAND_LOG` names, opens the files on its command line and runs the commands in `SUITE_SETUP` before it shows its window.
 
@@ -42,7 +42,8 @@ Each project lists its test folders in [`product/projects.yaml`](../product/proj
 - The criterion text is what counts. A test opens the fixtures, runs the commands for "given" and "when", then checks `state()` or the saved file. Keep it to what makes the criterion fairly sure.
 - Input files are in `product/fixtures/<project>/`, described in the spec's header comment.
 - `uv run suite-devsim acceptance check --project <project>` (from `subnet/`) lists the tests without running them and fails unless every criterion and bug has exactly one test and every title is a spec id.
-- To run tests by hand against a tool: `SUITE_PROJECT=<project> SUITE_TOOL=<tool> SUITE_FILES=<files> node node_modules/vitest/vitest.mjs run -c tests/harness/vitest.validation.config.ts`, with `SUITE_HEADLESS=<binary>` for a native tool.
+- A miner runs chosen test files against the working tree with `agent-miner check --files <test files>`, which needs no variables ([miner guide](guides/devsim-miner.md)).
+- The harness runs the tests with `node node_modules/vitest/vitest.mjs run -c tests/harness/vitest.validation.config.ts` and says what to run in the variables `SUITE_PROJECT`, `SUITE_TOOL` and `SUITE_FILES`, with `SUITE_HEADLESS` naming a native tool's binary. To run the tests against another binary by hand, such as the `suite-native` crate's reference session, put the four in front of that command on Linux or macOS: `SUITE_PROJECT=<project> SUITE_TOOL=<tool> SUITE_FILES=<files> SUITE_HEADLESS=<binary> node ...`.
 
 ### Update sites for native tools
 
@@ -74,7 +75,7 @@ The winner check opens the `ui_check` fixtures, runs its setup, then for each co
 - not on a text box that appears only while editing, or that needs a valid value;
 - not on a control in a dialog whose opener is disabled after the setup.
 
-A control that is present but disabled passes, and a setup command the build does not implement yet is left out. List a shortcut only when pressing it with that focus runs the command directly; a key that acts on one focused item, such as Alt and an arrow on a focused page, belongs in the command's summary instead. Once a tool meets any criterion, its interface must use the headless session (`trackSession`, or the native command log); before that, nothing in the interface check counts against it.
+A control that is present but disabled passes, and a setup command the build does not implement yet is left out. List a shortcut only when pressing it with that focus runs the command directly; a key that acts on one focused item, such as Alt and an arrow on a focused page, belongs in the command's summary instead. Once a tool meets any criterion, its interface must use the headless session (`trackSession`, or the native command log); before that, nothing in the interface check counts against it. The interface's session has 30 seconds to open the `ui_check` fixtures and run the setup, and a native tool's headless binary has 10 seconds to list its commands. One that takes longer counts as a session that is not used, and none of its controls and shortcuts are checked.
 
 ## The winner check
 
@@ -82,18 +83,18 @@ When a round closes, its submissions are validated and ranked. The best one goes
 
 1. The tool is built: a browser tool's bundle, or a native tool's release binary.
 2. In Chromium, Firefox and WebKit, or in the native session: the interface check (each control and shortcut above, for every command the build implements), the tool's own browser tests in `tools/<tool>/tests/e2e/` and, for a browser tool, the accessibility spec. A failure runs once more before it counts.
-3. The same run on the staging commit it builds on, kept for every winner on that commit, says what is new.
+3. The same run on the staging commit it builds on, kept for every winner on that commit, says what is new. A merged winner's own run is kept as staging's on the commit it became, and a kept run stands for later commits until something the check reads changes, as a project's results do, so staging's run is seldom made twice.
 
 Each new problem is an issue:
 
 | Severity | Issue |
 |---|---|
 | high | A security issue: a request to an origin outside the platform, or a content policy violation |
-| medium | Something stopped working or does not work: the build, an interface check, one of the tool's browser tests |
+| medium | Something stopped working or does not work: the build, an interface check, one of the tool's browser tests, a run that reached the step's time limit (`interface` in `limits.step_seconds`) before every test ran, or a run that ended before any test ran, as when one of the tool's test files cannot be loaded |
 | low | A lesser fault: a new serious accessibility violation |
 
-A winner with an issue is not merged. Its score loses the penalty for its worst issue (`winner_check.penalty` in [`product/scoring.yaml`](../product/scoring.yaml); the score can fall below 0), and the next best submission goes through the check. A check that cannot run, such as one whose browsers do not start, merges nothing that round and penalises no one.
+A winner with an issue is not merged. Its score loses the penalty for its worst issue (`winner_check.penalty` in [`product/scoring.yaml`](../product/scoring.yaml); the score can fall below 0), and the next best submission goes through the check. A check that cannot run, such as one whose browsers do not start, merges nothing that round and penalises no one. Staging's own run reaching the time limit, or ending before any test ran, is such a case: it is no baseline and is not kept, and nothing of the project merges on that commit until its run fits the limit. So is a build the server itself stopped, could not start or left without disk, on staging or on the winner: only a build the compiler or bundler refused, or one that ran over its time, counts against the tree that was built.
 
 ## Spec drafts
 
-On the sim's owner pages, Drafts takes a feature request or a bug in the owner's words. Build with Claude starts a Claude Code session in a copy of the owner's files, which writes the spec entries, commands, controls, state fields and validation tests, and checks them as this page says. The sim then checks the draft itself: every spec it touches loads, every criterion and bug has one validation test, and the tests typecheck and lint. The owner can edit any of the draft's files, send notes back to the same session, and push it live. Pushing merges the draft into the working tree, each file three-way against the copy the draft started from, and queues the owner update. Drafts are kept in `product/drafts/`, which the owner update never copies to staging.
+On the sim's owner pages, Drafts takes a feature request or a bug in the owner's words. Build with Claude starts a Claude Code session in a copy of the owner's files, which writes the spec entries, commands, controls, state fields and validation tests, and checks them as this page says. Of the sim's commands the session may run one, the coverage check of its own copy, with a data folder of the draft's own; a session that runs over an hour is ended with everything it started. The sim then checks the draft itself: every spec it touches loads, every criterion and bug has one validation test, and the tests typecheck and lint. The owner can edit any of the draft's files, send notes back to the same session, and push it live. Pushing merges the draft into the working tree, each file three-way against the copy the draft started from, and queues the owner update. Drafts are kept in `product/drafts/`, which the owner update never copies to staging.

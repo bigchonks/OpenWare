@@ -58,7 +58,8 @@ class Bundle:
     def decode(cls, data: bytes) -> "Bundle":
         try:
             body = json.loads(data.decode())
-        except (UnicodeDecodeError, json.JSONDecodeError) as error:
+        except (ValueError, RecursionError) as error:
+            # ValueError covers bad UTF-8, bad JSON and integers past the interpreter's digit limit.
             raise SealError(f"The bundle is not JSON: {error}") from error
         if not isinstance(body, dict) or body.get("format") != BUNDLE_FORMAT:
             raise SealError(f"The bundle format is not {BUNDLE_FORMAT}")

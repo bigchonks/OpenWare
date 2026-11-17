@@ -1,9 +1,11 @@
+import os
 import shutil
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
 from suite_harness.sandbox.docker import Mount
+from suite_shared.errors import ErrorCode, HarnessError
 
 _SKIPPED_ANYWHERE = {".git", ".turbo", "test-results", "playwright-report"}
 # Only at the root: vendored crates contain source directories named target.
@@ -59,11 +61,27 @@ def copy_tree(base: Path, target: Path, without: frozenset[str] = frozenset()) -
 
 
 def overlay(target: Path, source: Path, paths: list[str]) -> None:
-    """Makes `paths` in `target` match `source`: copies files that exist there, deletes the rest."""
+    """Makes `paths` in `target` match `source`: copies files that exist there, deletes the rest.
+
+    A path that a link in `target` leads somewhere else is refused. A tool's installed packages
+    are links to other folders of the workspace, so a file written below one would replace a file
+    the path does not name. A file is refused too where `target` holds a folder, as a built
+    tool does at `dist`. Raises HarnessError.
+    """
+    root = target.resolve()
     for path in paths:
         destination = target / path
+        # Resolved rather than tested for links: on Windows pnpm links packages with junctions.
+        if os.path.normcase(destination.resolve()) != os.path.normcase(root / path):
+            raise HarnessError(
+                ErrorCode.MINER_PATCH_UNSAFE, f"{path} lies behind a link in the workspace"
+            )
         origin = source / path
         if origin.is_file() and not origin.is_symlink():
+            if destination.is_dir():
+                raise HarnessError(
+                    ErrorCode.MINER_PATCH_UNSAFE, f"{path} is a folder in the workspace"
+                )
             destination.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(origin, destination)
         elif destination.is_file() or destination.is_symlink():

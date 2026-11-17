@@ -1,5 +1,5 @@
 import { createSignal, For, Show } from "solid-js";
-import { formatUtc } from "../format.ts";
+import { formatUtc, shortCommit, shortId } from "../format.ts";
 import {
 	type Environment,
 	promoteStaging,
@@ -12,9 +12,9 @@ import {
 } from "../release-api.ts";
 import { settings } from "../settings.ts";
 import { ConfirmForm } from "./confirm-form.tsx";
+import { TargetField, targetOptions, targetProblem } from "./target-field.tsx";
 
 const ENVIRONMENTS: Environment[] = ["staging", "production"];
-const short = (value: string) => value.slice(0, 12);
 
 function ReleaseFacts(props: { release: Release }) {
 	return (
@@ -28,7 +28,7 @@ function ReleaseFacts(props: { release: Release }) {
 				<dd>{formatUtc(props.release.created_at)}</dd>
 				<dt>Commit</dt>
 				<dd>
-					<code>{short(props.release.commit)}</code>
+					<code>{shortCommit(props.release.commit)}</code>
 				</dd>
 				<Show when={props.release.from}>
 					<dt>Promoted from</dt>
@@ -52,10 +52,10 @@ function ReleaseFacts(props: { release: Release }) {
 								<tr>
 									<td>{tool.name}</td>
 									<td>
-										<code>{short(tool.build)}</code>
+										<code>{shortId(tool.build)}</code>
 									</td>
 									<td>
-										<code>{short(tool.commit)}</code>
+										<code>{shortCommit(tool.commit)}</code>
 									</td>
 								</tr>
 							)}
@@ -67,15 +67,28 @@ function ReleaseFacts(props: { release: Release }) {
 	);
 }
 
+/** The releases an environment can go back to, newest first: its history without what it serves. */
+export function earlierReleases(history: readonly string[], current: string | undefined): string[] {
+	return history.filter((id) => id !== current);
+}
+
+/** The release a rollback restores: the one picked while it is still on offer, else the newest. */
+export function rollbackTarget(picked: string, earlier: readonly string[]): string {
+	return earlier.includes(picked) ? picked : (earlier[0] ?? "");
+}
+
 function RollbackForm(props: {
 	environment: Environment;
 	history: string[];
 	current: string | undefined;
 	onDone: () => void;
 }) {
-	const earlier = () => props.history.filter((id) => id !== props.current);
-	const [target, setTarget] = createSignal("");
-	const chosen = () => target() || earlier()[0] || "";
+	const earlier = () => earlierReleases(props.history, props.current);
+	const [picked, setPicked] = createSignal("");
+	const chosen = () => rollbackTarget(picked(), earlier());
+	// The release shown for confirmation. Releases keep arriving while the owner reads it, so
+	// what is confirmed is this one, not whatever the form would choose by then.
+	const [reviewed, setReviewed] = createSignal("");
 	const id = () => `rollback-${props.environment}`;
 	return (
 		<Show when={earlier().length > 0} fallback={<p>No earlier release to roll back to.</p>}>
@@ -83,9 +96,13 @@ function RollbackForm(props: {
 				id={id()}
 				reviewLabel={`Review ${props.environment} rollback`}
 				confirmLabel={`Roll back ${props.environment}`}
-				summary={() => `${props.environment} will serve release ${chosen()}.`}
+				summary={() => `${props.environment} will serve release ${reviewed()}.`}
+				onReview={() => setReviewed(chosen())}
 				run={async () => {
-					const { release } = await rollBack(settings.releases(), props.environment, chosen());
+					if (!earlier().includes(reviewed()))
+						throw new Error("The releases changed while this was open. Review the rollback again.");
+					const { release } = await rollBack(settings.releases(), props.environment, reviewed());
+					setPicked("");
 					return `${props.environment} now serves ${release.id}.`;
 				}}
 				onDone={props.onDone}
@@ -94,8 +111,14 @@ function RollbackForm(props: {
 			>
 				<label class="field">
 					<span>Release to restore</span>
-					<select value={chosen()} onChange={(event) => setTarget(event.currentTarget.value)}>
-						<For each={earlier()}>{(release) => <option value={release}>{release}</option>}</For>
+					<select onChange={(event) => setPicked(event.currentTarget.value)}>
+						<For each={earlier()}>
+							{(release) => (
+								<option value={release} selected={release === chosen()}>
+									{release}
+								</option>
+							)}
+						</For>
 					</select>
 				</label>
 			</ConfirmForm>
@@ -160,9 +183,20 @@ function ScheduleForm(props: { schedule: Schedule; onDone: () => void }) {
 	);
 }
 
-function DisabledToolsForm(props: { disabled: string[]; onDone: () => void }) {
+/** The tools the environments serve now, by ID. */
+export function servedTools(state: ReleaseState): string[] {
+	return ENVIRONMENTS.flatMap((environment) =>
+		(state.environments[environment].current?.tools ?? []).map((tool) => tool.id),
+	);
+}
+
+function DisabledToolsForm(props: { disabled: string[]; served: string[]; onDone: () => void }) {
 	const [tool, setTool] = createSignal("");
 	const [off, setOff] = createSignal(true);
+	const options = () => {
+		const listed = targetOptions(props.served, props.disabled);
+		return listed.length > 0 ? listed : null;
+	};
 	const next = () => {
 		const id = tool().trim();
 		const rest = props.disabled.filter((entry) => entry !== id);
@@ -191,8 +225,8 @@ function DisabledToolsForm(props: { disabled: string[]; onDone: () => void }) {
 				reviewLabel="Review change"
 				confirmLabel={off() ? "Turn off tool" : "Turn on tool"}
 				summary={() => `${off() ? "Turn off" : "Turn on"} ${tool().trim()}.`}
+				validate={() => targetProblem(tool().trim(), options(), "tool")}
 				run={async () => {
-					if (tool().trim() === "") throw new Error("Enter a tool ID.");
 					const saved = await setDisabledTools(settings.releases(), next());
 					setTool("");
 					return `Turned-off tools: ${saved.disabled_tools.join(", ") || "none"}.`;
@@ -201,17 +235,15 @@ function DisabledToolsForm(props: { disabled: string[]; onDone: () => void }) {
 				connection={settings.releases}
 				needsReason={false}
 			>
-				<label class="field">
-					<span>Tool ID</span>
-					<input
-						type="text"
-						name="tool"
-						required
-						autocomplete="off"
-						value={tool()}
-						onInput={(event) => setTool(event.currentTarget.value)}
-					/>
-				</label>
+				<TargetField
+					label="Tool ID"
+					name="tool"
+					noun="tool"
+					value={tool()}
+					options={options()}
+					typedHint="No release lists a tool yet, so this ID is not checked. Type it exactly."
+					onChange={setTool}
+				/>
 				<fieldset class="choice">
 					<legend>Action</legend>
 					<label>
@@ -272,7 +304,11 @@ export function ReleasesPanel(props: { state: ReleaseState; onDone: () => void }
 				/>
 				<ScheduleForm schedule={props.state.schedule} onDone={props.onDone} />
 			</section>
-			<DisabledToolsForm disabled={props.state.disabled_tools} onDone={props.onDone} />
+			<DisabledToolsForm
+				disabled={props.state.disabled_tools}
+				served={servedTools(props.state)}
+				onDone={props.onDone}
+			/>
 		</div>
 	);
 }

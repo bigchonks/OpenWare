@@ -2,6 +2,7 @@ import type { ToastKind } from "@suite/tool-sdk";
 import { type Component, createEffect, For, onCleanup, Show, untrack } from "solid-js";
 import { Portal } from "solid-js/web";
 import { type Toast, toastState } from "../services/toasts.ts";
+import { AppTile } from "./app-tile.tsx";
 import { focusContent } from "./focus.ts";
 import { AlertIcon, CheckIcon, CloseIcon, type IconProps, InfoIcon } from "./icons.tsx";
 import { dialogToastLayer } from "./modal-host.tsx";
@@ -25,9 +26,14 @@ function moveFocusFrom(item: HTMLElement): void {
 	else target.focus();
 }
 
-/** `settled` toasts were already on screen before the list moved, so they skip the enter motion. */
+/**
+ * `settled` toasts were already on screen before the list moved, so they skip the enter motion.
+ * An app's toast shows the app's tile and name, which only the shell draws; the shell's own toasts
+ * name no sender.
+ */
 function ToastItem(props: { toast: Toast; settled: boolean }) {
 	const toast = props.toast;
+	const sender = toast.source.from === "app" ? toast.source : undefined;
 	const Icon = ICONS[toast.kind] ?? InfoIcon;
 	const leaving = () => toastState.isLeaving(toast.id);
 	let item: HTMLDivElement | undefined;
@@ -49,7 +55,14 @@ function ToastItem(props: { toast: Toast; settled: boolean }) {
 		>
 			<Icon size={18} class="toast__icon" />
 			<div class="toast__body">
-				<span class="toast__source">{toast.source}</span>
+				<Show when={sender}>
+					{(app) => (
+						<span class="toast__source">
+							<AppTile name={app().name} project={app().project} size="small" />
+							{app().name}
+						</span>
+					)}
+				</Show>
 				<span class="toast__message">{toast.message}</span>
 			</div>
 			<Show when={toast.action}>
@@ -70,9 +83,10 @@ function ToastItem(props: { toast: Toast; settled: boolean }) {
 				type="button"
 				class="button button--quiet button--icon button--small toast__close"
 				aria-label="Dismiss"
+				title="Dismiss"
 				onClick={dismiss}
 			>
-				<CloseIcon size={16} />
+				<CloseIcon />
 			</button>
 		</div>
 	);

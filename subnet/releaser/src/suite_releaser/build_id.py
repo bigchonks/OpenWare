@@ -21,7 +21,26 @@ def is_build_path(path: str) -> bool:
 
 
 def tree_files(root: Path) -> list[Path]:
-    return sorted(path for path in root.rglob("*") if path.is_file())
+    """Every file under `root`, which must hold nothing but folders and regular files.
+
+    Build output is written by build-time code inside the sandbox and read here, outside it. A
+    link is therefore refused, never followed: whatever it points to on this machine would be
+    published in its place. Raises ValueError.
+    """
+    if root.is_symlink():
+        raise ValueError(f"{root.name} is a link, not a folder of build output")
+    files = []
+    for folder, folders, names in root.walk():
+        for name in (*folders, *names):
+            path = folder / name
+            if path.is_symlink():
+                raise ValueError(f"{path.relative_to(root).as_posix()} is a link")
+        for name in names:
+            path = folder / name
+            if not path.is_file():
+                raise ValueError(f"{path.relative_to(root).as_posix()} is not a regular file")
+            files.append(path)
+    return sorted(files)
 
 
 def digest_tree(root: Path) -> list[FileDigest]:

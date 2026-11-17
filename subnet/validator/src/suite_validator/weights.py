@@ -7,7 +7,14 @@ from typing import Any
 
 from suite_shared.consensus import SignedReport, combine
 from suite_shared.incentives import follow_coldkeys, miner_weights
-from suite_shared.ledger import Record, Verifier, banned_coldkeys, digest, replay_scores
+from suite_shared.ledger import (
+    Record,
+    Verifier,
+    banned_coldkeys,
+    coldkeys_of,
+    digest,
+    replay_scores,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -19,10 +26,30 @@ class Discrepancy:
     recomputed: Any
 
 
+def _filed_where_signed(item: dict[str, Any], main_commit: str | None) -> bool:
+    """Whether a report with a result is published under the submission and the main commit its
+    validator signed. The signature covers both, so a genuine report cannot be moved to another
+    submission or reused in another round."""
+    report = item["report"]
+    if not isinstance(report, dict) or report.get("status") not in ("scored", "failed"):
+        return True
+    evaluated = report.get("submission")
+    return (
+        isinstance(evaluated, dict)
+        and evaluated.get("id") == item["submission_id"]
+        and evaluated.get("main_commit") == main_commit
+    )
+
+
 def verified_reports(
-    published: Iterable[dict[str, Any]], validators: Mapping[str, float], verify: Verifier
+    published: Iterable[dict[str, Any]],
+    validators: Mapping[str, float],
+    verify: Verifier,
+    main_commit: str | None,
 ) -> dict[str, list[SignedReport]]:
-    """Reports from the round's validators whose digest and signature check out, by submission."""
+    """Reports from the round's validators whose digest and signature check out and that were
+    signed for the submission they are published under, by submission. `main_commit` is the
+    commit the round evaluated on."""
     by_submission: dict[str, list[SignedReport]] = defaultdict(list)
     for item in published:
         validator = item["validator"]
@@ -33,23 +60,34 @@ def verified_reports(
             validator, bytes.fromhex(sha), bytes.fromhex(item["signature"])
         ):
             continue
+        if not _filed_where_signed(item, main_commit):
+            continue
         by_submission[item["submission_id"]].append(
             SignedReport(validator, validators[validator], item["report"], sha)
         )
     return by_submission
 
 
-def check_round(
-    records: list[Record], round_number: int, published: list[dict[str, Any]], verify: Verifier
-) -> tuple[list[Record], list[Discrepancy]]:
-    """Each scored submission record of the round, corrected to the consensus of verified reports."""
+Corrections = dict[int, dict[str, Any]]
+"""Body fields to replace in ledger records, by record sequence number."""
+
+
+def round_corrections(
+    records: Iterable[Record],
+    round_number: int,
+    published: list[dict[str, Any]],
+    verify: Verifier,
+) -> tuple[Corrections, list[Discrepancy]]:
+    """Where the round's scored submission records differ from the consensus of verified reports:
+    the consensus values to use instead, and each difference found."""
+    records = list(records)
     round_record = next((r for r in records if r.kind == "round" and r.round == round_number), None)
     if round_record is None:
-        return records, []
+        return {}, []
     stakes = {v["hotkey"]: float(v["stake"]) for v in round_record.body["validators"]}
-    reports = verified_reports(published, stakes, verify)
+    reports = verified_reports(published, stakes, verify, round_record.body.get("main_commit"))
+    corrections: Corrections = {}
     found: list[Discrepancy] = []
-    fixed: list[Record] = []
     for record in records:
         body = record.body
         if (
@@ -57,10 +95,8 @@ def check_round(
             or record.kind != "submission"
             or "report_hashes" not in body
         ):
-            fixed.append(record)
             continue
         result = combine(reports.get(body["submission_id"], [])).to_json()
-        corrected = dict(body)
         for field in ("status", "submission_score", "value"):
             if body.get(field) != result[field]:
                 found.append(
@@ -68,9 +104,25 @@ def check_round(
                         round_number, body["submission_id"], field, body.get(field), result[field]
                     )
                 )
-                corrected[field] = result[field]
-        fixed.append(replace(record, body=corrected) if corrected != body else record)
-    return fixed, found
+                corrections.setdefault(record.seq, {})[field] = result[field]
+    return corrections, found
+
+
+def apply_corrections(records: Iterable[Record], corrections: Corrections) -> list[Record]:
+    return [
+        replace(record, body=record.body | corrections[record.seq])
+        if record.seq in corrections
+        else record
+        for record in records
+    ]
+
+
+def check_round(
+    records: list[Record], round_number: int, published: list[dict[str, Any]], verify: Verifier
+) -> tuple[list[Record], list[Discrepancy]]:
+    """Each scored submission record of the round, corrected to the consensus of verified reports."""
+    corrections, found = round_corrections(records, round_number, published, verify)
+    return apply_corrections(records, corrections), found
 
 
 def compute_weights(
@@ -84,12 +136,7 @@ def compute_weights(
     """UID weights from verified ledger records; owner hotkeys and banned coldkeys get nothing."""
     live = list(neurons)
     uid_of = {n.hotkey: n.uid for n in live}
-    coldkey_of: dict[str, str] = {
-        r.body["hotkey"]: r.body["coldkey"]
-        for r in records
-        if r.kind == "submission" and r.body.get("coldkey")
-    }
-    coldkey_of |= {n.hotkey: n.coldkey for n in live}
+    coldkey_of = coldkeys_of(records) | {n.hotkey: n.coldkey for n in live}
     scores = follow_coldkeys(replay_scores(records), coldkey_of, uid_of)
     banned = banned_coldkeys(records)
     eligible = {h for h in uid_of if h != owner_hotkey and coldkey_of.get(h) not in banned}

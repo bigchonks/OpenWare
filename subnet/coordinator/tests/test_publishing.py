@@ -1,3 +1,4 @@
+import logging
 from pathlib import Path
 
 import pytest
@@ -59,3 +60,20 @@ def test_main_is_mirrored_to_the_public_repository_after_each_merge(tmp_path: Pa
     loop.close_round()
     assert mirror.step() is True
     assert run_git(public, "rev-parse", "refs/heads/main").strip() == loop.main()
+
+
+def test_a_failed_push_is_logged_without_the_remotes_credentials(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    loop = Loop(tmp_path, ["Alice"])
+    mirror = MirrorWorker(loop.coordinator, "http://owner:s3cret@127.0.0.1:1/suite.git")
+
+    def stop(_: float) -> bool:
+        mirror.stopping.set()
+        return True
+
+    monkeypatch.setattr(mirror.stopping, "wait", stop)
+    with caplog.at_level(logging.WARNING, logger="suite_coordinator.mirror"):
+        mirror.run()
+    assert "failed; retrying" in caplog.text and "http://***@127.0.0.1:1/suite.git" in caplog.text
+    assert "s3cret" not in caplog.text

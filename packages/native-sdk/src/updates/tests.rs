@@ -13,7 +13,7 @@ use sha2::{Digest, Sha256};
 
 use super::feed::{Download, compare};
 use super::verify::signed_message;
-use super::{Channel, Check, Progress, Update, UpdateError, Updater, fetch};
+use super::{Channel, Check, Progress, Update, UpdateError, Updater, fetch, install};
 use crate::settings::Settings;
 
 const TOOL: &str = "desk-editor";
@@ -107,11 +107,19 @@ impl Site {
     }
 }
 
-/// An updater on version 0.1.5 that trusts the test key and installs to a file of its own.
+/// An updater on version 0.1.5 that trusts the test key and installs to a file of its own, in a
+/// folder that goes when the test ends.
 struct Fixture {
     site: Site,
+    folder: PathBuf,
     target: PathBuf,
     updater: Updater,
+}
+
+impl Drop for Fixture {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.folder);
+    }
 }
 
 fn fixture(name: &str) -> Fixture {
@@ -131,6 +139,7 @@ fn fixture(name: &str) -> Fixture {
     let updater = Updater::with_settings(TOOL, settings);
     Fixture {
         site,
+        folder,
         target,
         updater,
     }
@@ -153,9 +162,27 @@ impl Fixture {
     }
 
     fn untouched(&self) -> bool {
-        let leftovers = fs::read_dir(self.target.parent().unwrap()).unwrap().count();
+        let leftovers = fs::read_dir(&self.folder).unwrap().count();
         fs::read(&self.target).unwrap() == b"old version" && leftovers == 1
     }
+
+    /// The path of a scratch file an install by the process `id` makes beside the binary.
+    fn scratch(&self, purpose: &str, id: u32) -> PathBuf {
+        self.folder.join(format!("app.{purpose}-{id}"))
+    }
+}
+
+/// A `.tar.gz` holding one file with these bytes, as the Linux download is.
+fn archive(bytes: &[u8]) -> Vec<u8> {
+    let mut archive = tar::Builder::new(GzEncoder::new(Vec::new(), Compression::default()));
+    let mut header = tar::Header::new_gnu();
+    header.set_size(bytes.len() as u64);
+    header.set_mode(0o644);
+    header.set_cksum();
+    archive
+        .append_data(&mut header, "desk-editor", bytes)
+        .unwrap();
+    archive.into_inner().unwrap().finish().unwrap()
 }
 
 fn set(field: &str, value: Value, mut entry: Value) -> Value {
@@ -401,15 +428,7 @@ fn a_verified_file_replaces_the_binary() {
 #[test]
 fn a_verified_archive_is_unpacked_into_the_binary() {
     let f = fixture("archive");
-    let mut archive = tar::Builder::new(GzEncoder::new(Vec::new(), Compression::default()));
-    let mut header = tar::Header::new_gnu();
-    header.set_size(11);
-    header.set_mode(0o644);
-    header.set_cksum();
-    archive
-        .append_data(&mut header, "desk-editor", &b"new version"[..])
-        .unwrap();
-    let packed = archive.into_inner().unwrap().finish().unwrap();
+    let packed = archive(b"new version");
     let update = f.offer(vec![f.site.download("0.1.7", "app.tar.gz", &packed)]);
     assert_eq!(update.size, packed.len() as u64);
     f.install(&update).unwrap();
@@ -421,4 +440,135 @@ fn a_verified_archive_is_unpacked_into_the_binary() {
     let update = f.offer(vec![f.site.download("0.1.7", "empty.tar.gz", &packed)]);
     assert!(matches!(f.install(&update), Err(UpdateError::Install(_))));
     assert_eq!(fs::read(&f.target).unwrap(), b"new version");
+}
+
+#[test]
+fn an_archive_is_known_by_its_bytes_whatever_its_address() {
+    let f = fixture("renamed");
+    let packed = archive(b"new version");
+    for file in ["app.bin", "app.tar.gz?as=program"] {
+        fs::write(&f.target, b"old version").unwrap();
+        let update = f.offer(vec![f.site.download("0.1.7", file, &packed)]);
+        f.install(&update).unwrap();
+        assert_eq!(fs::read(&f.target).unwrap(), b"new version", "{file}");
+    }
+
+    let short = f.offer(vec![f.site.download("0.1.7", "short.tar.gz", b"\x1f")]);
+    f.install(&short).unwrap();
+    assert_eq!(fs::read(&f.target).unwrap(), b"\x1f");
+    assert_eq!(fs::read_dir(&f.folder).unwrap().count(), 1);
+}
+
+#[test]
+fn only_a_program_for_the_system_replaces_the_running_one() {
+    assert!(install::is_program(b"\x7fELF\x02\x01", "linux"));
+    assert!(install::is_program(b"MZ\x90\x00", "windows"));
+    for not_a_program in [&b"\x1f\x8b\x08\x00"[..], b"MZ\x90\x00", b"\x7fEL", b""] {
+        assert!(!install::is_program(not_a_program, "linux"));
+    }
+    for not_a_program in [&b"\x1f\x8b\x08\x00"[..], b"\x7fELF", b"M", b""] {
+        assert!(!install::is_program(not_a_program, "windows"));
+    }
+    assert!(install::is_program(b"\xcf\xfa\xed\xfe", "macos"));
+}
+
+#[test]
+fn what_an_interrupted_install_left_behind_is_removed() {
+    let f = fixture("leftovers");
+    let another = std::process::id().wrapping_add(1);
+    let stale = [f.scratch("download", another), f.scratch("update", another)];
+    for file in &stale {
+        fs::write(file, b"half a download").unwrap();
+    }
+    let kept = [
+        f.folder.join("app.download-notes"),
+        f.folder.join("app.update-"),
+        f.folder.join("other.download-1"),
+    ];
+    for file in &kept {
+        fs::write(file, b"not a scratch file").unwrap();
+    }
+    let update = f.offer(vec![f.site.download("0.1.7", "app.bin", b"new version")]);
+    f.install(&update).unwrap();
+    assert_eq!(fs::read(&f.target).unwrap(), b"new version");
+    assert!(stale.iter().all(|file| !file.exists()));
+    assert!(kept.iter().all(|file| file.exists()));
+}
+
+#[cfg(unix)]
+#[test]
+fn a_link_in_a_scratch_file_s_place_is_not_written_through() {
+    let f = fixture("link");
+    let elsewhere = fixture("link-target");
+    let packed = archive(b"new version");
+    for purpose in ["download", "update"] {
+        std::os::unix::fs::symlink(&elsewhere.target, f.scratch(purpose, std::process::id()))
+            .unwrap();
+    }
+    let update = f.offer(vec![f.site.download("0.1.7", "app.tar.gz", &packed)]);
+    f.install(&update).unwrap();
+    assert_eq!(fs::read(&f.target).unwrap(), b"new version");
+    assert!(elsewhere.untouched());
+}
+
+/// The second folder is one the app may not remove the link from, as a shared folder is when
+/// another user put the link there. An administrator removes it all the same.
+#[cfg(unix)]
+#[test]
+fn a_scratch_file_is_made_anew_and_never_through_a_link() {
+    use std::os::unix::fs::PermissionsExt;
+    let f = fixture("scratch");
+    let elsewhere = fixture("scratch-target");
+    let place = f.scratch("download", std::process::id());
+    for folder_mode in [0o755, 0o555] {
+        std::os::unix::fs::symlink(&elsewhere.target, &place).unwrap();
+        fs::set_permissions(&f.folder, fs::Permissions::from_mode(folder_mode)).unwrap();
+        let scratch = install::Scratch::beside(&f.target, "download");
+        let written = scratch
+            .create()
+            .and_then(|mut file| file.write_all(b"a download"));
+        fs::set_permissions(&f.folder, fs::Permissions::from_mode(0o755)).unwrap();
+        let removable = folder_mode == 0o755;
+        assert!(written.is_ok() || !removable, "{written:?}");
+        let made_anew = fs::symlink_metadata(&place).unwrap().is_file();
+        assert_eq!(made_anew, written.is_ok());
+        assert!(elsewhere.untouched(), "{folder_mode:o}");
+    }
+}
+
+#[test]
+fn a_feed_read_over_https_names_only_https_addresses() {
+    assert!(fetch::allowed_from(true, "http://127.0.0.1:4173/x"));
+    assert!(fetch::allowed_from(true, "https://suite.example/x"));
+    assert!(fetch::allowed_from(false, "https://suite.example/x"));
+    assert!(!fetch::allowed_from(false, "http://127.0.0.1:4173/x"));
+    assert!(!fetch::allowed_from(true, "http://suite.example/x"));
+    assert!(fetch::is_local("http://127.0.0.1:4173"));
+    assert!(!fetch::is_local("https://suite.example"));
+
+    let f = fixture("https-site");
+    let mut update = f.offer(vec![f.site.download("0.1.7", "app.bin", b"new version")]);
+    assert_eq!(f.updater.open_page(&update), Ok(()));
+    update.local_site = false;
+    let outcome = f.install(&update);
+    assert!(
+        matches!(outcome, Err(UpdateError::Network(_))),
+        "{outcome:?}"
+    );
+    assert!(!f.site.asked("/app.bin"));
+    assert!(f.untouched());
+    assert!(matches!(
+        f.updater.open_page(&update),
+        Err(UpdateError::Feed(_))
+    ));
+}
+
+#[test]
+fn every_updater_has_the_path_the_process_first_found_its_binary_at() {
+    let noted = install::running_binary().unwrap();
+    assert_eq!(noted, std::env::current_exe().unwrap());
+    for _ in 0..2 {
+        let updater = Updater::with_settings(TOOL, Settings::default());
+        assert!(updater.exe.is_some_and(|exe| std::ptr::eq(exe, noted)));
+    }
 }

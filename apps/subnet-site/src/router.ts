@@ -30,6 +30,25 @@ export function parseRoute(hash: string): Route {
 
 export const href = (path: string) => `#/${path}`;
 
+export const SITE_NAME = "Suite subnet";
+
+const PAGE_NAMES: Record<Exclude<Route["page"], "overview" | "round">, string> = {
+	spec: "Spec",
+	rounds: "Rounds",
+	ledger: "Ledger",
+	scores: "Scores",
+	guides: "Guides",
+	owner: "Owner",
+	missing: "Page not found",
+};
+
+/** The document title for a route, so tabs and history entries tell the pages apart. */
+export function titleFor(route: Route): string {
+	if (route.page === "overview") return SITE_NAME;
+	const name = route.page === "round" ? `Round ${route.number}` : PAGE_NAMES[route.page];
+	return `${name} · ${SITE_NAME}`;
+}
+
 export const route = createRoot(() => {
 	const [current, setCurrent] = createSignal(parseRoute(window.location.hash));
 	window.addEventListener("hashchange", () => setCurrent(parseRoute(window.location.hash)));

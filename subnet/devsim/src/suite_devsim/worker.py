@@ -7,6 +7,9 @@ import queue
 import shutil
 import threading
 import time
+from collections import Counter
+from collections.abc import Iterable
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -20,7 +23,7 @@ from suite_devsim.publish import Publisher
 from suite_devsim.rounds import Outcome, RoundMachine
 from suite_devsim.settings import Settings
 from suite_devsim.snapshot import PENDING, owner_update
-from suite_devsim.store import Store
+from suite_devsim.store import Store, now
 from suite_harness.git import run_git
 from suite_harness.local.base import (
     BaseTree,
@@ -30,6 +33,7 @@ from suite_harness.local.base import (
     drop_base,
     drop_tree,
     forget_package,
+    has_downloads,
     load_base,
     package_affected,
     package_native,
@@ -40,13 +44,17 @@ from suite_harness.local.base import (
     reuse_project,
 )
 from suite_harness.local.run import stop_running
+from suite_harness.local.winner import InterfaceRun, kept_run, load_run
 from suite_releaser.client import ReleaseApi, ReleaseApiError
 from suite_shared.errors import ErrorCode, HarnessError
+from suite_shared.files import write_atomic
 
 log = logging.getLogger("suite_devsim.worker")
 CONFIGS_KEPT = 50
 PACKAGES_BACK = 50
 """How many staging commits back a native tool's downloads are looked for before building them."""
+RUNS_BACK = 50
+"""How many staging commits back a project's interface run is looked for before making it."""
 PRUNE_SECONDS = 60
 RETAIN_DAYS = 30
 """How long a commit's results and settings stay in the cache after its built tree is gone."""
@@ -67,7 +75,11 @@ class Operations:
     def __init__(self, settings: Settings, store: Store) -> None:
         self.settings = settings
         self.store = store
-        self.evaluator = Evaluator(settings, self.prepare)
+        self.stopping = threading.Event()
+        """Set when the sim is being stopped, which ends the commands of the work in progress."""
+        self.evaluator = Evaluator(
+            settings, self.prepare, self.earlier_interface, self.stopping.is_set
+        )
         api = None
         if settings.release_api and settings.release_token_file.is_file():
             api = ReleaseApi(settings.release_api, settings.release_token_file.read_text().strip())
@@ -81,15 +93,19 @@ class Operations:
             api,
             changes,
             lambda project: self.config().known[project].native,
+            lambda commit, project: has_downloads(package_outcome(settings.cache, commit, project)),
         )
         self.retire: set[str] = set()
         """Browser tests the next owner update deletes."""
         self.reset: set[str] = set()
         """Tool directories the next owner update puts back to the owner's copy."""
         self.update_problem = ""
-        """Why the last owner update was refused, until one is accepted."""
-        self.stopping = threading.Event()
-        """Set when the sim is being stopped, which ends the commands of the work in progress."""
+        """Why the last owner update was not applied, until one is."""
+        self.release_problem = ""
+        """Why the last check of the release service failed, until one succeeds."""
+        self._update_lock = threading.Lock()
+        self._updates_queued = 0
+        """Counts the owner updates queued, so one queued while another is applied is seen."""
         self._configs: dict[str, OwnerConfig] = {}
         self._config_lock = threading.Lock()
 
@@ -106,8 +122,8 @@ class Operations:
                     del self._configs[next(iter(self._configs))]
         return found
 
-    def projects(self) -> tuple[str, ...]:
-        return self.config().devsim.projects
+    def projects(self, commit: str | None = None) -> tuple[str, ...]:
+        return self.config(commit).devsim.projects
 
     def round_minutes(self) -> float:
         return self.settings.round_minutes or self.config().devsim.round_minutes
@@ -155,6 +171,20 @@ class Operations:
             return True
         return False
 
+    def earlier_interface(self, commit: str, project: str) -> InterfaceRun | None:
+        """The interface run kept for the newest earlier staging commit that has one, when the
+        change since leaves the project's results as they were: the winner check's run on
+        `commit` would be the same."""
+        repo, cache = self.settings.repo, self.settings.cache
+        earlier = run_git(repo, "rev-list", "--first-parent", f"--max-count={RUNS_BACK}", commit)
+        for older in earlier.split()[1:]:
+            if not self.unaffected(older, commit, project):
+                return None
+            found = load_run(kept_run(cache, older, project))
+            if found is not None:
+                return found
+        return None
+
     def prepare(self, commit: str, project: str | None = None, build: bool = True) -> BaseTree:
         """The built base of a staging commit with the project's results, or every sim
         project's. A base that fails a project's checks is not tried again for it. With `build`
@@ -193,25 +223,32 @@ class Operations:
         channels = (("stable", "production"), ("preview", "staging"))
         return tuple((channel, origins[name]) for channel, name in channels if name in origins)
 
-    def package_settings(self, head: str, project: str, tool_dir: str) -> PackageSettings:
-        """What packaging compiles in. A sim that publishes nowhere gives its downloads a version
-        only: no site to update from and no signature."""
-        version = self.publisher.version(head, project, tool_dir)
+    def update_settings(self) -> PackageSettings:
+        """Where downloads look for updates and the key that signs them, which no commit decides.
+        A sim that publishes nowhere gives its downloads neither."""
         if self.publisher.api is None:
-            return PackageSettings(version)
+            return PackageSettings()
         key = self.settings.update_key_file
-        return PackageSettings(version, self.update_sites(), key if key.is_file() else None)
+        return PackageSettings("", self.update_sites(), key if key.is_file() else None)
+
+    def package_settings(self, head: str, project: str, tool_dir: str) -> PackageSettings:
+        """What packaging compiles in: the update settings and the tool's version on `head`."""
+        version = self.publisher.version(head, project, tool_dir)
+        return replace(self.update_settings(), version=version)
 
     def _earlier_package(self, head: str, project: str, tool_dir: str, wanted: str) -> str | None:
         """The newest earlier staging commit whose downloads of the project still hold on `head`:
-        nothing they are built from changed since, and they have the update settings `wanted`."""
+        nothing they are built from changed since, and they have the update settings `wanted`.
+        None too when that commit's packaging failed, which left no downloads to take."""
         repo, cache = self.settings.repo, self.settings.cache
         earlier = run_git(repo, "rev-list", "--first-parent", f"--max-count={PACKAGES_BACK}", head)
         for older in earlier.split()[1:]:
             if package_affected(tool_dir, gitrepo.changed_paths(repo, older, head)):
                 return None
-            if package_outcome(cache, older, project) is not None:
-                return older if package_settings(cache, older, project) == wanted else None
+            outcome = package_outcome(cache, older, project)
+            if outcome is not None:
+                same = package_settings(cache, older, project) == wanted
+                return older if same and has_downloads(outcome) else None
         return None
 
     def package(self) -> bool:
@@ -222,21 +259,24 @@ class Operations:
         if self.built_tree(head) is None:
             return False
         cache, config = self.settings.cache, self.config(head)
+        # The version takes git to work out, so it is left until a project is packaged: this
+        # runs every second, and a packaged head needs only the fingerprint.
+        wanted = self.update_settings().fingerprint
         for name in config.devsim.projects:
             if not config.known[name].native:
                 continue
             tool_dir = config.known[name].tool_dir
-            settings = self.package_settings(head, name, tool_dir)
             if package_outcome(cache, head, name) is not None:
-                if package_settings(cache, head, name) == settings.fingerprint:
+                if package_settings(cache, head, name) == wanted:
                     continue
                 log.info("%s: the update settings changed, so %s is packaged again", name, head[:9])
                 forget_package(cache, head, name)
-            older = self._earlier_package(head, name, tool_dir, settings.fingerprint)
+            older = self._earlier_package(head, name, tool_dir, wanted)
             if older is not None and reuse_package(cache, name, tool_dir, older, head):
                 log.info("%s: the downloads of %s stand for %s", name, older[:9], head[:9])
             else:
                 systems = config.devsim.download_systems
+                settings = self.package_settings(head, name, tool_dir)
                 outcome = package_native(cache, head, name, systems, settings)
                 if self.stopping.is_set():
                     forget_package(cache, head, name)
@@ -270,11 +310,11 @@ class Operations:
         head = self.staging_head()
         needed = {head, gitrepo.head(self.settings.repo, "production")}
         config = self.config(head)
+        wanted = self.update_settings().fingerprint
         for name in config.devsim.projects:
             project = config.known[name]
             if not project.native or package_outcome(self.settings.cache, head, name) is not None:
                 continue
-            wanted = self.package_settings(head, name, project.tool_dir).fingerprint
             older = self._earlier_package(head, name, project.tool_dir, wanted)
             if older is not None:
                 needed.add(older)
@@ -306,11 +346,88 @@ class Operations:
                     shutil.rmtree(entry, ignore_errors=True)
         return removed
 
+    def queue_update(self, retire: Iterable[str] = (), reset: Iterable[str] = ()) -> None:
+        """Notes an owner update to apply, with the browser tests it deletes and the tool
+        directories it puts back. The update is kept in the data folder until it is applied or
+        refused, so stopping the sim does not lose it."""
+        with self._update_lock:
+            self.retire.update(retire)
+            self.reset.update(reset)
+            self._updates_queued += 1
+            self._keep_update()
+
+    def _keep_update(self) -> None:
+        kept = {"retire": sorted(self.retire), "reset": sorted(self.reset)}
+        write_atomic(self.settings.pending_update_file, json.dumps(kept) + "\n")
+
+    def _requeue(self, retire: Iterable[str], reset: Iterable[str]) -> None:
+        """Puts back what an owner update that did not come to an end had taken."""
+        with self._update_lock:
+            self.retire.update(retire)
+            self.reset.update(reset)
+            self._keep_update()
+
+    def _note_update(self, problem: str) -> None:
+        """Keeps why the last owner update was not applied where a restart finds it."""
+        self.update_problem = problem
+        if problem:
+            write_atomic(self.settings.update_problem_file, problem)
+        else:
+            self.settings.update_problem_file.unlink(missing_ok=True)
+
+    def resume_update(self) -> bool:
+        """Takes up what a stopped sim left of its owner updates: why the last one was not
+        applied, and one still to apply. True when there is one to apply. Only the server asks:
+        the commands and tests that build Operations leave both to it."""
+        problem = self.settings.update_problem_file
+        if problem.is_file():
+            self.update_problem = problem.read_text(encoding="utf-8")
+        pending = self.settings.pending_update_file
+        if not pending.is_file():
+            return False
+        try:
+            kept = json.loads(pending.read_text(encoding="utf-8"))
+            retire = [str(path) for path in kept["retire"]]
+            reset = [str(path) for path in kept["reset"]]
+        except (ValueError, KeyError, TypeError) as error:
+            log.warning("The queued owner update cannot be read and is dropped: %s", error)
+            pending.unlink(missing_ok=True)
+            return False
+        with self._update_lock:
+            self.retire.update(retire)
+            self.reset.update(reset)
+        return True
+
     def owner_update(self) -> None:
         """Commits the owner's files, then moves staging to that commit only if it builds and
-        passes the check's static steps, so a broken update never fails every submission."""
-        retire, self.retire = tuple(sorted(self.retire)), set()
-        reset, self.reset = tuple(sorted(self.reset)), set()
+        passes the check's static steps, so a broken update never fails every submission.
+
+        An update that the sim's stop or an error cut short stays queued, with its tests to
+        delete and its tool directories to put back: it is applied at the next start, or with
+        the next update that is queued."""
+        with self._update_lock:
+            retire, self.retire = tuple(sorted(self.retire)), set()
+            reset, self.reset = tuple(sorted(self.reset)), set()
+            queued = self._updates_queued
+        try:
+            settled = self._owner_update(retire, reset)
+        except Exception as error:
+            self._requeue(retire, reset)
+            self._note_update(
+                "Owner update failed and stays queued for the next start or the next update: "
+                f"{type(error).__name__}: {error}"[:6000]
+            )
+            raise
+        if not settled:
+            self._requeue(retire, reset)
+            return
+        with self._update_lock:
+            # One queued meanwhile has written the file again, and is still to apply.
+            if self._updates_queued == queued:
+                self.settings.pending_update_file.unlink(missing_ok=True)
+
+    def _owner_update(self, retire: tuple[str, ...], reset: tuple[str, ...]) -> bool:
+        """False when the sim's stop ended the update's checks, which is no refusal."""
         repo, before = self.settings.repo, self.staging_head()
         commit = owner_update(
             self.settings.source,
@@ -322,18 +439,21 @@ class Operations:
         )
         if commit is None:
             log.info("Owner update: no changes")
-            return
+            return True
         try:
             self.prepare(commit, build=False)
         except HarnessError as error:
-            self.update_problem = f"Owner update {commit[:9]} refused: {error.message}"[:6000]
+            if self.stopping.is_set():
+                return False
+            self._note_update(f"Owner update {commit[:9]} refused: {error.message}"[:6000])
             log.warning(self.update_problem)
-            return
+            return True
         finally:
             run_git(repo, "update-ref", "-d", PENDING)
         gitrepo.move_ref(repo, "refs/heads/staging", commit, before)
-        self.update_problem = ""
+        self._note_update("")
         log.info("Owner update: staging is now %s", commit[:9])
+        return True
 
     def freeze(self, round_id: int, project: str | None) -> list[gitrepo.MinerRef]:
         return gitrepo.freeze(self.settings.repo, round_id, project)
@@ -353,23 +473,39 @@ class Operations:
 
     def after_round(self, round_id: int, merged: bool) -> None:
         """Builds and publishes a new staging head. The round machine prepares the next base."""
-        if merged:
-            head = self.staging_head()
-            try:
-                built_tree(self.settings.repo, head, self.settings.cache, ())
-                self.reconcile()
-            except HarnessError as error:
-                log.warning("Staging %s did not build: %s", head[:9], error.message[-2000:])
-        for row in self.store.submissions(round_id):
-            shutil.rmtree(self.settings.cache / "work" / str(row["id"]), ignore_errors=True)
-            shutil.rmtree(self.settings.cache / "work" / f"{row['id']}-recheck", ignore_errors=True)
+        try:
+            if merged:
+                head = self.staging_head()
+                try:
+                    built_tree(self.settings.repo, head, self.settings.cache, ())
+                    self.reconcile()
+                except HarnessError as error:
+                    log.warning("Staging %s did not build: %s", head[:9], error.message[-2000:])
+        finally:
+            # The round is done whatever the build did, and nothing reads its work folders again.
+            for row in self.store.submissions(round_id):
+                work = self.settings.cache / "work"
+                shutil.rmtree(work / str(row["id"]), ignore_errors=True)
+                shutil.rmtree(work / f"{row['id']}-recheck", ignore_errors=True)
 
     def reconcile(self) -> list[str]:
+        """Puts the sim's builds back on the release service where it no longer shows them. No
+        failure leaves here: the next check tries again, and until one succeeds the pages show
+        why, since a tool whose output cannot be read or a full disk fails every time."""
         try:
-            return self.publisher.reconcile()
+            actions = self.publisher.reconcile()
         except (ReleaseApiError, RuntimeError) as error:
             log.warning("Release reconciliation failed, retrying at the next check: %s", error)
+            self.release_problem = f"Publishing failed and is tried again: {error}"[:2000]
             return []
+        except Exception as error:
+            log.exception("Release reconciliation failed, retrying at the next check")
+            self.release_problem = (
+                f"Publishing failed and is tried again: {type(error).__name__}: {error}"[:2000]
+            )
+            return []
+        self.release_problem = ""
+        return actions
 
 
 class Worker:
@@ -385,12 +521,29 @@ class Worker:
         self.ticks = threading.Event()
         self.last_error = ""
         self.clock_error = ""
+        self.ended: dict[str, str] = {}
+        """When the last job of each kind ended, whatever it came to."""
+        self._unfinished: Counter[str] = Counter()
+        """The jobs of each kind that were submitted and have not ended."""
+        self._jobs_lock = threading.Lock()
         self.thread = threading.Thread(target=self.run, name="devsim-worker", daemon=True)
         self.clock = threading.Thread(target=self.run_clock, name="devsim-clock", daemon=True)
 
     def submit(self, kind: str, argument: int = 0) -> None:
+        with self._jobs_lock:
+            self._unfinished[kind] += 1
         self.jobs.put((kind, argument))
         self.wake.set()
+
+    def pending(self, kind: str) -> bool:
+        """Whether a submitted job of this kind is still to run or running."""
+        with self._jobs_lock:
+            return self._unfinished[kind] > 0
+
+    def _ended(self, kind: str) -> None:
+        with self._jobs_lock:
+            self._unfinished[kind] -= 1
+            self.ended[kind] = now()
 
     def close_now(self, project: str | None = None) -> list[str]:
         closed = self.machine.close_now(project)
@@ -401,7 +554,10 @@ class Worker:
         self.store.requeue_running()
         for promotion in self.store.interrupted_promotions():
             self.submit("promote", promotion)
-        self.submit("republish")
+        if self.ops.resume_update():
+            self.submit("update")
+        # The worker's own check of the releases: nobody asked for it, so it is not counted.
+        self.jobs.put(("reconcile", 0))
         self.thread.start()
         self.clock.start()
 
@@ -432,20 +588,39 @@ class Worker:
                 self.ticks.wait(1)
                 self.ticks.clear()
 
-    def _job(self) -> bool:
+    def _job(self) -> str | None:
+        """Runs the next submitted job and returns its kind. An owner update is only handed to
+        the round machine, which applies it as its next piece of heavy work."""
         try:
             kind, argument = self.jobs.get_nowait()
         except queue.Empty:
-            return False
-        if kind == "promote":
-            self.promoter.run(argument)
-        elif kind == "republish":
-            self.ops.reconcile()
-        elif kind == "update":
+            return None
+        if kind == "update":
             self.machine.update_pending = True
-        elif kind == "close":
-            self.close_now()
-        return True
+            return kind
+        if kind == "reconcile":
+            self.ops.reconcile()
+            return kind
+        try:
+            if kind == "promote":
+                self.promoter.run(argument)
+            elif kind == "republish":
+                self.ops.reconcile()
+            elif kind == "close":
+                self.close_now()
+        finally:
+            self._ended(kind)
+        return kind
+
+    def _step(self) -> bool:
+        """One submitted job, then one piece of the round machine's heavy work. False when there
+        was neither."""
+        kind = self._job()
+        try:
+            return self.machine.work() or kind is not None
+        finally:
+            if kind == "update":
+                self._ended(kind)
 
     def run(self) -> None:
         reconciled = time.monotonic()
@@ -453,8 +628,12 @@ class Worker:
         while not self.stopping.is_set():
             busy = False
             try:
-                busy = self._job()
-                busy = self.machine.work() or busy
+                if time.monotonic() - reconciled >= self.settings.reconcile_seconds:
+                    # Timed from its start: a check that fails is made again after the same wait,
+                    # not on every pass.
+                    reconciled = time.monotonic()
+                    self.ops.reconcile()
+                busy = self._step()
                 # Downloads are built when no round needs the worker.
                 if not busy and self.ops.package():
                     self.ops.reconcile()
@@ -468,9 +647,6 @@ class Worker:
                 self.last_error = f"{type(error).__name__}: {error}"[:2000]
                 log.exception("The worker step failed")
                 self.wake.wait(30)
-            if time.monotonic() - reconciled >= self.settings.reconcile_seconds:
-                self.ops.reconcile()
-                reconciled = time.monotonic()
             if busy:
                 self.ticks.set()
             else:

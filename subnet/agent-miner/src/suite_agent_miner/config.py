@@ -1,13 +1,14 @@
 """The miner's settings, in ~/.suite-agent-miner/config.yaml or the file SUITE_AGENT_MINER_CONFIG names."""
 
 import os
-import sys
 from dataclasses import asdict, dataclass, field, fields, replace
 from pathlib import Path
 from typing import Any, Literal
 
 import yaml
 from dotenv import dotenv_values
+
+from suite_agent_miner.files import write_whole
 
 HOME = Path.home() / ".suite-agent-miner"
 CONFIG_ENV = "SUITE_AGENT_MINER_CONFIG"
@@ -44,6 +45,9 @@ class ApiSettings:
     effort: str | None = "high"
     fallbacks: bool = True
     max_steps: int = 200
+    max_context_tokens: int | None = None
+    """Above this many tokens the conversation starts afresh from the task, with the work so far
+    in the tree; None leaves it to the model's own limit."""
 
     @property
     def key_variable(self) -> str:
@@ -216,6 +220,9 @@ def _check(config: Config) -> Config:
     for where, effort in (("agent.cli", cli.effort), ("agent.api", agent.api.effort)):
         if effort is not None and effort not in EFFORTS:
             raise ConfigError(f"{where}.effort must be one of {', '.join(EFFORTS)}")
+    limit = agent.api.max_context_tokens
+    if limit is not None and not _whole(limit, 1):
+        raise ConfigError("agent.api.max_context_tokens must be a whole number of tokens, or null")
     if cli.command == EARLIER_CLAUDE:
         config = replace(config, agent=replace(agent, cli=replace(cli, command=CLAUDE)))
     if not config.projects or not agent.cli.command or not config.server:
@@ -249,10 +256,8 @@ def save_config(config: Config, path: Path) -> None:
     for name, project in data["project_settings"].items():
         tasks = {t: _set_only(v) for t, v in project["task_settings"].items() if _set_only(v)}
         data["project_settings"][name] = _set_only(project) | {"task_settings": tasks}
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
-    if sys.platform != "win32":
-        path.chmod(0o600)
+    # Never readable by others, from the moment it exists: it holds the token after init --token.
+    write_whole(path, yaml.safe_dump(data, sort_keys=False))
 
 
 def with_agent(

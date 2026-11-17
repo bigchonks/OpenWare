@@ -1,5 +1,5 @@
 import { type BinaryData, type ScratchEntry, type ScratchUsage, SuiteError } from "@suite/tool-sdk";
-import { toArrayBuffer } from "@suite/tool-sdk/protocol";
+import { byteLength, SCRATCH_MAX_FILES, toArrayBuffer } from "@suite/tool-sdk/protocol";
 
 export const SCRATCH_QUOTA_BYTES = 50 * 1024 * 1024;
 
@@ -22,24 +22,67 @@ function request<T>(req: IDBRequest<T>): Promise<T> {
 
 let database: Promise<IDBDatabase> | undefined;
 
+/** Drops a connection that failed or closed, unless a newer one has already taken its place. */
+function forget(connection: Promise<IDBDatabase>): void {
+	if (database === connection) database = undefined;
+}
+
+/**
+ * The page's one connection, opened on first use. A failed open is not kept, and a connection the
+ * browser drops, or that another tab needs closed to clear or upgrade the database, is replaced on
+ * the next call, so storage recovers without a reload.
+ */
 function open(): Promise<IDBDatabase> {
-	database ??= new Promise((resolve, reject) => {
+	if (database !== undefined) return database;
+	const connection = new Promise<IDBDatabase>((resolve, reject) => {
 		const req = indexedDB.open(DB_NAME, 1);
 		req.onupgradeneeded = () => {
 			req.result.createObjectStore(FILES);
 			req.result.createObjectStore(ENTRIES).createIndex("tool", "tool");
 		};
-		req.onsuccess = () => resolve(req.result);
+		req.onsuccess = () => {
+			const db = req.result;
+			db.onclose = () => forget(connection);
+			db.onversionchange = () => {
+				db.close();
+				forget(connection);
+			};
+			resolve(db);
+		};
 		req.onerror = () => reject(req.error);
 	});
-	return database;
+	database = connection;
+	connection.catch(() => forget(connection));
+	return connection;
+}
+
+const isClosed = (error: unknown): boolean =>
+	typeof error === "object" &&
+	error !== null &&
+	"name" in error &&
+	error.name === "InvalidStateError";
+
+/**
+ * Starts a transaction, on a new connection when the one at hand turns out to be closed. Nothing
+ * has run by then, so starting again cannot repeat a write.
+ */
+async function begin(mode: IDBTransactionMode): Promise<IDBTransaction> {
+	const connection = open();
+	const db = await connection;
+	try {
+		return db.transaction([FILES, ENTRIES], mode);
+	} catch (error) {
+		if (!isClosed(error)) throw error;
+		forget(connection);
+		return (await open()).transaction([FILES, ENTRIES], mode);
+	}
 }
 
 async function transaction<T>(
 	mode: IDBTransactionMode,
 	run: (tx: IDBTransaction) => Promise<T>,
 ): Promise<T> {
-	const tx = (await open()).transaction([FILES, ENTRIES], mode);
+	const tx = await begin(mode);
 	const done = new Promise<void>((resolve, reject) => {
 		tx.oncomplete = () => resolve();
 		tx.onabort = () => reject(tx.error);
@@ -60,8 +103,18 @@ const entriesOf = (tx: IDBTransaction, tool: string): Promise<EntryRecord[]> =>
 const sum = (entries: EntryRecord[]): number =>
 	entries.reduce((total, entry) => total + entry.size, 0);
 
-/** Per-tool scratch storage in the shell's IndexedDB. Paths are validated by the dispatcher. */
-export function createScratch(tool: string, quota = SCRATCH_QUOTA_BYTES) {
+const overQuota = () => new SuiteError("QUOTA_EXCEEDED", "Scratch storage quota exceeded");
+
+/**
+ * Per-tool scratch storage in the shell's IndexedDB. Paths are validated by the dispatcher. A tool
+ * may keep `quota` bytes in at most `maxFiles` files: empty files cost no bytes, so the bytes alone
+ * would not bound what a tool stores or what the Files page has to list.
+ */
+export function createScratch(
+	tool: string,
+	quota = SCRATCH_QUOTA_BYTES,
+	maxFiles = SCRATCH_MAX_FILES,
+) {
 	return {
 		read: (path: string): Promise<ArrayBuffer | null> =>
 			transaction(
@@ -69,13 +122,19 @@ export function createScratch(tool: string, quota = SCRATCH_QUOTA_BYTES) {
 				async (tx) => (await request(tx.objectStore(FILES).get([tool, path]))) ?? null,
 			),
 		async write(path: string, data: BinaryData): Promise<void> {
+			// Refused before the bytes are read, so a Blob this large is not copied into memory first.
+			if (byteLength(data) > quota) throw overQuota();
 			const bytes = await toArrayBuffer(data);
 			await transaction("readwrite", async (tx) => {
 				const entries = await entriesOf(tx, tool);
-				const previous = entries.find((entry) => entry.path === path)?.size ?? 0;
-				if (sum(entries) - previous + bytes.byteLength > quota) {
+				const previous = entries.find((entry) => entry.path === path);
+				if (previous === undefined && entries.length >= maxFiles) {
 					tx.abort();
-					throw new SuiteError("QUOTA_EXCEEDED", "Scratch storage quota exceeded");
+					throw new SuiteError("QUOTA_EXCEEDED", `Scratch storage holds at most ${maxFiles} files`);
+				}
+				if (sum(entries) - (previous?.size ?? 0) + bytes.byteLength > quota) {
+					tx.abort();
+					throw overQuota();
 				}
 				tx.objectStore(FILES).put(bytes, [tool, path]);
 				tx.objectStore(ENTRIES).put({ tool, path, size: bytes.byteLength }, [tool, path]);

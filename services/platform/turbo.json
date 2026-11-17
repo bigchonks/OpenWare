@@ -4,6 +4,9 @@
 	"tasks": {
 		"typecheck": {
 			"inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/services/accounts/src/**"]
+		},
+		"test": {
+			"inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/schemas/**"]
 		}
 	}
 }

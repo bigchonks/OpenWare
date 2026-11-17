@@ -4,15 +4,16 @@ import json
 import os
 import shutil
 import subprocess
-import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 
 import httpx
 
 from e2e.scenario import ROOT, build_full_repo, build_repo, write_evidence
+from e2e.waiting import wait_for
 from suite_chain.chain import Chain
 from suite_chain.localnet import LocalSubnet, bootstrap, wait_for_permits
 from suite_harness.sandbox.image import ensure_image, image_tag
@@ -73,16 +74,8 @@ def _remove_sandboxes(harness: Path) -> None:
         subprocess.run(["docker", "network", "rm", network], capture_output=True, check=False)
 
 
-def _wait(check: object, timeout: float, what: str) -> None:
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        try:
-            if check():  # type: ignore[operator]
-                return
-        except Exception:  # noqa: S110 - the service is still starting
-            pass
-        time.sleep(1)
-    raise TimeoutError(f"{what} did not become ready")
+# Whatever a check raises, the service is still starting.
+_wait = partial(wait_for, every=1, retry_on=(Exception,))
 
 
 def _rpc_ready() -> bool:
@@ -115,7 +108,7 @@ def running(scenario: Path, full: bool = False, platform: bool = False) -> Itera
     compose("build", "coordinator")
     compose("up", "-d", "chain", "postgres")
     try:
-        _wait(_rpc_ready, 180, "The local chain")
+        _wait(_rpc_ready, 180, "the local chain")
         start = Chain(CHAIN_URL, 0).finalized_block()
         subnet = bootstrap(CHAIN_URL, "//Owner", VALIDATORS, MINERS)
         _write_env(scenario, subnet.netuid, start)
@@ -128,13 +121,13 @@ def running(scenario: Path, full: bool = False, platform: bool = False) -> Itera
         _wait(
             lambda: httpx.get(f"{COORDINATOR_URL}/v1/rounds/current", timeout=2).status_code == 200,
             120,
-            "The coordinator",
+            "the coordinator",
         )
         if platform:
             _wait(
                 lambda: httpx.get("http://127.0.0.1:4174/health", timeout=2).is_success,
                 180,
-                "The platform",
+                "the platform",
             )
             compose("up", "-d", "releaser")
         yield Stack(subnet, scenario, base)

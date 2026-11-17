@@ -1,8 +1,9 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { parse as parseToml } from "smol-toml";
 import { parse as parseYaml } from "yaml";
 import { loadRegistry, type Project } from "./manifests.ts";
+import { toPosix } from "./repo.ts";
 
 export interface PolicyFinding {
 	file: string;
@@ -23,6 +24,14 @@ const DEPENDENCY_FIELDS = [
 ];
 const CRATE_FIELDS = ["dependencies", "dev-dependencies", "build-dependencies"];
 const EXACT_VERSION = /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/;
+const EXACT_CRATE_VERSION = /^=\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/;
+/** Manifest sections that swap the source of a crate, whatever its dependency entry pins. */
+const SOURCE_OVERRIDE_SECTIONS = ["patch", "replace"];
+/** Dependency keys that take a crate from a registry other than crates.io. */
+const REGISTRY_KEYS = ["registry", "registry-index"];
+/** The platform's crate for native tools, which they use by path. */
+const NATIVE_SDK_DIR = "packages/native-sdk";
+const NATIVE_SDK_CRATE = "suite-native";
 
 type Json = Record<string, unknown>;
 
@@ -147,7 +156,7 @@ function checkWorkspaceCrates(root: string): PolicyFinding[] {
 	const deps = ((manifest.workspace as Json | undefined)?.dependencies ?? {}) as Json;
 	return Object.entries(deps).flatMap(([name, spec]) => {
 		const version = typeof spec === "string" ? spec : (spec as Json).version;
-		if (typeof version === "string" && /^=\d+\.\d+\.\d+/.test(version)) return [];
+		if (typeof version === "string" && EXACT_CRATE_VERSION.test(version)) return [];
 		return [
 			{
 				file: "Cargo.toml",
@@ -157,12 +166,110 @@ function checkWorkspaceCrates(root: string): PolicyFinding[] {
 	});
 }
 
-/** Checks that every dependency comes from the owner-pinned sets and each tool stays inside its allowlist. */
+interface NativeCrate {
+	field: string;
+	/** The key in the manifest, which is the name the code uses. */
+	key: string;
+	/** The crate's name in the registry, which `package` sets when the key renames it. */
+	name: string;
+	spec: Json;
+}
+
+function nativeCrates(manifest: Json): NativeCrate[] {
+	return crateDependencies(manifest).map(([field, key, value]) => {
+		const spec = typeof value === "string" ? { version: value } : ((value ?? {}) as Json);
+		return { field, key, name: typeof spec.package === "string" ? spec.package : key, spec };
+	});
+}
+
+/** What is wrong with one dependency of a native manifest, as messages. */
+function nativeCrateProblems({ field, key, spec }: NativeCrate, sdkPath?: string): string[] {
+	const problems = REGISTRY_KEYS.filter((source) => spec[source] !== undefined).map(
+		(source) => `${field}.${key} must not set \`${source}\`: every crate comes from crates.io`,
+	);
+	if (key === NATIVE_SDK_CRATE && sdkPath !== undefined) {
+		if (spec.path !== sdkPath || spec.version !== undefined || spec.git !== undefined) {
+			problems.push(`${field}.${key} must be \`${key} = { path = "${sdkPath}" }\``);
+		}
+	} else if (
+		typeof spec.version !== "string" ||
+		!EXACT_CRATE_VERSION.test(spec.version) ||
+		spec.git !== undefined ||
+		spec.path !== undefined
+	) {
+		problems.push(
+			`${field}.${key} must pin an exact version from the registry, such as "=1.2.3", without git or path`,
+		);
+	}
+	return problems;
+}
+
+/**
+ * A native manifest is its own Cargo workspace, so it cannot refer to the root's pinned versions
+ * or lints: it pins each crate and forbids unsafe code itself. `sdkPath` is the one path
+ * dependency a tool has, the platform's crate.
+ */
+function checkNativeManifest(file: string, manifest: Json, sdkPath?: string): PolicyFinding[] {
+	const messages: string[] = [];
+	const lints = (manifest.lints as Json | undefined)?.rust as Json | undefined;
+	if (lints?.unsafe_code !== "forbid") messages.push('add [lints.rust] unsafe_code = "forbid"');
+	for (const section of SOURCE_OVERRIDE_SECTIONS) {
+		if (manifest[section] !== undefined) {
+			messages.push(`remove [${section}]: every crate comes from crates.io at its pinned version`);
+		}
+	}
+	for (const crate of nativeCrates(manifest)) messages.push(...nativeCrateProblems(crate, sdkPath));
+	return messages.map((message) => ({ file, message }));
+}
+
+/** A native tool's manifest lists exactly the crates in its project's allowed_packages (D49). */
+function checkNativeTool(root: string, toolDir: string, project: Project): PolicyFinding[] {
+	const file = join(toolDir, "Cargo.toml");
+	const manifest = parseToml(readFileSync(join(root, file), "utf8")) as Json;
+	const sdkPath = toPosix(relative(join(root, toolDir), join(root, NATIVE_SDK_DIR)));
+	const findings = checkNativeManifest(file, manifest, sdkPath);
+	const used = new Set(
+		nativeCrates(manifest)
+			.filter(({ key }) => key !== NATIVE_SDK_CRATE)
+			.map(({ name }) => name),
+	);
+	const allowed = new Set(project.allowed_packages);
+	for (const name of used) {
+		if (!allowed.has(name)) {
+			findings.push({
+				file,
+				message: `crate ${name} is not in allowed_packages of project ${project.id}`,
+			});
+		}
+	}
+	for (const name of allowed) {
+		if (!used.has(name)) {
+			findings.push({
+				file,
+				message: `allowed_packages of project ${project.id} lists ${name}, which the manifest does not pin; pin it here or remove it from product/projects.yaml`,
+			});
+		}
+	}
+	return findings;
+}
+
+function checkNativeSdk(root: string): PolicyFinding[] {
+	const file = join(NATIVE_SDK_DIR, "Cargo.toml");
+	if (!existsSync(join(root, file))) return [];
+	return checkNativeManifest(file, parseToml(readFileSync(join(root, file), "utf8")) as Json);
+}
+
+/**
+ * Checks that every dependency comes from the owner-pinned sets and each tool stays inside its
+ * allowlist: package.json files, the Cargo workspace and its crates, and the manifests of native
+ * tools and of the platform's crate for them.
+ */
 export function checkDependencyPolicy(root: string, rules: DependencyRules): PolicyFinding[] {
 	const registry = loadRegistry(root);
 	const findings = [
 		...checkCatalog(root),
 		...checkWorkspaceCrates(root),
+		...checkNativeSdk(root),
 		...workspacePackages(root).flatMap((dir) => checkCatalogReferences(root, dir)),
 	];
 	for (const tool of registry.tools) {
@@ -170,6 +277,8 @@ export function checkDependencyPolicy(root: string, rules: DependencyRules): Pol
 		if (project === undefined) continue;
 		if (existsSync(join(root, tool.dir, "package.json")))
 			findings.push(...checkToolPackages(root, tool.dir, project, rules));
+		if (existsSync(join(root, tool.dir, "Cargo.toml")))
+			findings.push(...checkNativeTool(root, tool.dir, project));
 		for (const crate of subdirs(root, join(tool.dir, "crates"))) {
 			if (existsSync(join(root, crate, "Cargo.toml")))
 				findings.push(...checkCrate(root, crate, project, rules));

@@ -9,7 +9,7 @@ export type JsonValue =
 	| { [key: string]: JsonValue };
 
 export interface OpenOptions {
-	/** File extensions (".pdf") or MIME types ("application/pdf"). */
+	/** File extensions (".pdf"), MIME types ("application/pdf") or type families ("image/*"). */
 	accept?: string[];
 	multiple?: boolean;
 }
@@ -85,6 +85,7 @@ export interface OpenedCloudFile extends CloudFile {
 }
 
 export interface CloudListOptions {
+	/** Lists only matching files. Entries are written as for `files.open`. */
 	accept?: string[];
 }
 

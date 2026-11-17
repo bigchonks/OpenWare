@@ -1,24 +1,34 @@
+import io
 import subprocess
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
 
+from e2e.waiting import wait_for
 from suite_harness.gates.build import Step
 from suite_harness.gates.record import GateLog
+from suite_harness.local import run as local_run
 from suite_harness.local.run import (
     command_env,
+    failure,
     kill_tree,
+    machine_fault,
     new_group,
     resolve,
     run_command,
+    run_sequence,
     run_static,
+    run_step,
 )
 from suite_harness.local.serve import _stop_leftover
+from suite_harness.sandbox.docker import KILLED, OUTPUT_LIMIT, TAIL_BYTES, StepResult
 from suite_shared.errors import ErrorCode, HarnessError
 
 PY = sys.executable
+UNIT_TESTS = Step("unit-tests", (), ErrorCode.MINER_UNIT_TESTS, "unit_tests")
 
 
 def test_output_exit_code_and_stdout_file(tmp_path: Path) -> None:
@@ -39,6 +49,108 @@ def test_a_timeout_kills_the_whole_process_tree(tmp_path: Path) -> None:
     assert result.timed_out and time.monotonic() - started < 10
     time.sleep(3.5)
     assert not marker.exists()
+
+
+def test_a_result_holds_only_the_end_of_what_its_command_wrote(tmp_path: Path) -> None:
+    log = tmp_path / "step.log"
+    log.write_text("an earlier command\n" * 50_000)
+    code = "import sys; sys.stdout.write('é' * 300_000); sys.stderr.write('the end')"
+    result = run_command((PY, "-c", code), tmp_path, command_env(), 30, log)
+    assert result.ok and result.output.startswith("...\n") and result.output.endswith("the end")
+    assert len(result.output) == OUTPUT_LIMIT + 4 and "earlier" not in result.output
+    short = run_command((PY, "-c", "print('all of it')"), tmp_path, command_env(), 30, log)
+    assert short.output.strip() == "all of it"
+
+
+class CountedLog(io.BytesIO):
+    """A log that records how many bytes each read asks for; -1 stands for all of it."""
+
+    def __init__(self, data: bytes) -> None:
+        super().__init__(data)
+        self.requested: list[int] = []
+
+    def read(self, size: int | None = -1) -> bytes:
+        self.requested.append(-1 if size is None else size)
+        return super().read(size)
+
+
+def test_only_the_end_of_a_long_log_is_read() -> None:
+    log = CountedLog(b"an earlier command\n" + b"x" * (3 * TAIL_BYTES) + b"the end")
+    text = local_run._tail(log, len(b"an earlier command\n"))
+    assert text.startswith("...\n") and text.endswith("the end")
+    assert len(text) == OUTPUT_LIMIT + 4
+    assert log.requested == [TAIL_BYTES]
+
+
+def test_a_command_that_writes_without_end_is_stopped(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(local_run, "OUTPUT_BYTES", 200_000)
+    monkeypatch.setattr(local_run, "POLL_SECONDS", 0.05)
+    code = "import sys\nwhile True: sys.stdout.write('x' * 65536)"
+    step = Step("unit-tests", ((PY, "-c", code),), ErrorCode.MINER_UNIT_TESTS, "unit_tests")
+    started = time.monotonic()
+    result = run_step(step, tmp_path, command_env(), {"unit_tests": 60}, tmp_path / "logs")
+    assert result.over_output_limit and not result.ok and not result.timed_out
+    assert time.monotonic() - started < 30
+    assert "more than" in result.output
+    error = failure(step, result)
+    assert error.code is ErrorCode.MINER_RESOURCE_LIMIT and error.gate == "unit-tests"
+
+
+def test_an_output_file_counts_towards_what_a_command_may_write(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(local_run, "OUTPUT_BYTES", 200_000)
+    monkeypatch.setattr(local_run, "POLL_SECONDS", 0.05)
+    code = "import sys\nwhile True: sys.stdout.write('x' * 65536)"
+    out = tmp_path / "out.json"
+    result = run_command((PY, "-c", code), tmp_path, command_env(), 60, tmp_path / "log", out)
+    assert result.over_output_limit
+
+
+def test_a_fault_of_the_machine_is_not_the_fault_of_the_change(tmp_path: Path) -> None:
+    missing = run_command((PY, "-c", "pass"), tmp_path / "gone", command_env(), 30, tmp_path / "l")
+    assert missing.not_started and not missing.ok
+    faults = [
+        missing,
+        StepResult(-9, "Killed"),
+        StepResult(137, "Killed"),
+        StepResult(1, "error: No space left on device (os error 28)"),
+    ]
+    for result in faults:
+        error = failure(UNIT_TESTS, result)
+        assert error.code is ErrorCode.VALIDATOR_INTERNAL and error.gate == "unit-tests", result
+    assert failure(UNIT_TESTS, StepResult(1, "1 test failed")).code is ErrorCode.MINER_UNIT_TESTS
+    assert failure(UNIT_TESTS, StepResult(124, "", True)).code is ErrorCode.MINER_TIMEOUT
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX signals")
+def test_a_step_killed_from_outside_is_reported_as_an_error_of_the_machine(tmp_path: Path) -> None:
+    code = "import os, signal; os.kill(os.getpid(), signal.SIGKILL)"
+    step = Step("unit-tests", ((PY, "-c", code),), ErrorCode.MINER_UNIT_TESTS, "unit_tests")
+    gates = GateLog()
+    with pytest.raises(HarnessError) as error:
+        run_sequence([step], tmp_path, command_env(), {"unit_tests": 30}, tmp_path / "logs", gates)
+    assert error.value.code is ErrorCode.VALIDATOR_INTERNAL
+    assert gates.entries[0]["code"] == "VALIDATOR_INTERNAL"
+
+
+def test_a_command_stopped_with_its_work_says_it_was_killed(tmp_path: Path) -> None:
+    def stop() -> None:
+        wait_for(lambda: local_run._running, 20, "the command to start", every=0.05)
+        local_run.stop_running()
+
+    code = "import time; time.sleep(30)"
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        stopping = pool.submit(stop)
+        result = run_command((PY, "-c", code), tmp_path, command_env(), 30, tmp_path / "log")
+        stopping.result()
+    assert result.exit_code == KILLED and not result.timed_out, "whatever the system reported"
+    assert machine_fault(result) == "was killed"
+    assert not local_run._stopped and not local_run._running
+    after = run_command((PY, "-c", "pass"), tmp_path, command_env(), 30, tmp_path / "log")
+    assert after.ok, "only the commands that were running were stopped"
 
 
 def test_programs_are_found_on_path() -> None:

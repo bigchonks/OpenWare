@@ -21,7 +21,7 @@ function FolderIcon() {
 
 function EmptyHistory() {
 	return (
-		<div class="inspect-panel__empty">
+		<div class="empty-state">
 			<svg
 				viewBox="0 0 24 24"
 				fill="none"
@@ -32,7 +32,7 @@ function EmptyHistory() {
 				<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z" />
 				<path d="M14 3v5h5M9 13h6M9 17h4" />
 			</svg>
-			<p class="inspect-panel__empty-title">No files inspected yet.</p>
+			<p class="empty-state__title">No files inspected yet.</p>
 			<p>Open files to list their size and Adler&#8209;32 checksum.</p>
 		</div>
 	);
@@ -40,11 +40,11 @@ function EmptyHistory() {
 
 function HistoryTable(props: { items: Inspection[] }) {
 	return (
-		<table>
+		<table class="table">
 			<thead>
 				<tr>
 					<th scope="col">Name</th>
-					<th scope="col" class="inspect-panel__number">
+					<th scope="col" class="table__number">
 						Size
 					</th>
 					<th scope="col">Adler-32</th>
@@ -55,7 +55,7 @@ function HistoryTable(props: { items: Inspection[] }) {
 					{(item) => (
 						<tr>
 							<td>{item.name}</td>
-							<td class="inspect-panel__number">{formatBytes(item.size)}</td>
+							<td class="table__number">{formatBytes(item.size)}</td>
 							<td>
 								<code>{item.checksum}</code>
 							</td>
@@ -73,7 +73,7 @@ export function InspectPanel(props: { suite: Suite }) {
 	onMount(() => void state.load());
 
 	return (
-		<section class="inspect-panel" aria-labelledby="inspect-heading">
+		<section class="workspace inspect-panel" aria-labelledby="inspect-heading">
 			<div class="panel-header">
 				<h2 id="inspect-heading">Inspect files</h2>
 				<div class="inspect-panel__actions">
@@ -97,6 +97,13 @@ export function InspectPanel(props: { suite: Suite }) {
 					<progress class="inspect-panel__progress" aria-label="Inspecting files" />
 				</Show>
 			</div>
+			<Show when={state.error()}>
+				{(message) => (
+					<p role="alert" class="notice notice--danger">
+						{message()}
+					</p>
+				)}
+			</Show>
 			<Show when={!empty()} fallback={<EmptyHistory />}>
 				<HistoryTable items={state.history()} />
 			</Show>

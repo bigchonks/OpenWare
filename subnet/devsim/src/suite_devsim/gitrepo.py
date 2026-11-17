@@ -11,7 +11,7 @@ import threading
 from dataclasses import dataclass
 from pathlib import Path
 
-from suite_harness.git import run_git
+from suite_harness.git import GitError, run_git
 
 MINER_REF = re.compile(r"^refs/heads/miners/([a-z0-9][a-z0-9_-]{0,39})/([a-z][a-z0-9-]{0,39})$")
 HOOK = """#!{python}
@@ -85,21 +85,45 @@ def miner_refs(repo: Path) -> list[MinerRef]:
     return found
 
 
+def frozen_refs(repo: Path, round_id: int) -> list[MinerRef]:
+    """The refs a round's close moved to refs/devsim/rounds/<id>/."""
+    prefix = f"refs/devsim/rounds/{round_id}/"
+    output = run_git(repo, "for-each-ref", "--format=%(refname) %(objectname)", prefix)
+    found = []
+    for line in output.splitlines():
+        name, commit = line.split()
+        match = MINER_REF.match(f"refs/heads/miners/{name.removeprefix(prefix)}")
+        if match:
+            found.append(MinerRef(match[1], match[2], commit))
+    return found
+
+
 def freeze(repo: Path, round_id: int, project: str | None = None) -> list[MinerRef]:
     """Moves the project's miner refs, or every miner ref, to refs/devsim/rounds/<id>/ in one
     transaction, so the round's submissions are fixed and its next round starts with none. The
-    round's id is unique across the sim; its number counts within its project."""
+    round's id is unique across the sim; its number counts within its project.
+
+    Returns the round's frozen refs as the repository now holds them, so a close that was cut
+    short after this step finds the same refs when it runs again."""
     refs = [ref for ref in miner_refs(repo) if project is None or ref.project == project]
-    if not refs:
-        return []
-    lines = []
-    for ref in refs:
-        lines.append(
-            f"create refs/devsim/rounds/{round_id}/{ref.miner}/{ref.project} {ref.commit}\n"
-        )
-        lines.append(f"delete refs/heads/miners/{ref.miner}/{ref.project} {ref.commit}\n")
-    run_git(repo, "update-ref", "--stdin", stdin="start\n" + "".join(lines) + "commit\n")
-    return refs
+    if refs:
+        lines = []
+        for ref in refs:
+            lines.append(
+                f"create refs/devsim/rounds/{round_id}/{ref.miner}/{ref.project} {ref.commit}\n"
+            )
+            lines.append(f"delete refs/heads/miners/{ref.miner}/{ref.project} {ref.commit}\n")
+        run_git(repo, "update-ref", "--stdin", stdin="start\n" + "".join(lines) + "commit\n")
+    return [ref for ref in frozen_refs(repo, round_id) if project is None or ref.project == project]
+
+
+def is_ancestor(repo: Path, commit: str, of: str) -> bool:
+    """Whether `commit` is `of` or in its history. False too for a commit the repository lacks."""
+    try:
+        run_git(repo, "merge-base", "--is-ancestor", commit, of)
+    except GitError:
+        return False
+    return True
 
 
 def tree_of(repo: Path, commit: str) -> str:

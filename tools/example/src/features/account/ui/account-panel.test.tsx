@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@solidjs/testing-library";
+import { type Suite, themeFor } from "@suite/tool-sdk";
 import { createFakePlatform, TEST_USER } from "@suite/tool-sdk/testing";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { AccountPanel } from "./account-panel.tsx";
 
 describe("AccountPanel", () => {
@@ -56,5 +57,52 @@ describe("AccountPanel", () => {
 		fireEvent.click(screen.getByRole("button", { name: "Queue render" }));
 		await waitFor(() => expect(platform.renderJobs).toHaveLength(1));
 		expect(platform.renderJobs[0]?.kind).toBe("example.echo");
+	});
+
+	it("knows a signed-out user when the rest of loading fails", async () => {
+		const platform = createFakePlatform({
+			user: null,
+			capabilities: ["ui.theme", "user.current"],
+		});
+		render(() => <AccountPanel suite={platform.suite} />);
+		expect(await screen.findByRole("alert")).toBeTruthy();
+		expect(
+			(screen.getByRole("button", { name: "Save note to cloud" }) as HTMLButtonElement).disabled,
+		).toBe(true);
+	});
+
+	it("does not take a failed user lookup for a signed-out user", async () => {
+		const platform = createFakePlatform({ capabilities: ["ui.theme"] });
+		render(() => <AccountPanel suite={platform.suite} />);
+		expect(await screen.findByRole("alert")).toBeTruthy();
+		expect(
+			(screen.getByRole("button", { name: "Save note to cloud" }) as HTMLButtonElement).disabled,
+		).toBe(false);
+	});
+
+	it("follows the theme until it is removed, then stops listening", async () => {
+		const platform = createFakePlatform();
+		const stopped = vi.fn();
+		const suite: Suite = {
+			...platform.suite,
+			ui: {
+				...platform.suite.ui,
+				onThemeChange: (listener) => {
+					const stop = platform.suite.ui.onThemeChange(listener);
+					return () => {
+						stopped();
+						stop();
+					};
+				},
+			},
+		};
+		const { unmount } = render(() => <AccountPanel suite={suite} />);
+		expect(screen.getByTestId("theme").textContent).toBe("Theme: light");
+		platform.setTheme(themeFor("dark"));
+		expect(screen.getByTestId("theme").textContent).toBe("Theme: dark");
+		expect(stopped).not.toHaveBeenCalled();
+
+		unmount();
+		expect(stopped).toHaveBeenCalledTimes(1);
 	});
 });

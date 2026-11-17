@@ -5,7 +5,19 @@ from collections.abc import Sequence
 from typing import Any
 
 from suite_devsim.drafts import Draft
-from suite_devsim.pages import OWNER, alerts, badge, diff_html, e, facts, layout, table, when
+from suite_devsim.pages import (
+    OWNER,
+    alerts,
+    badge,
+    confirm,
+    diff_html,
+    e,
+    facts,
+    layout,
+    project_filter,
+    table,
+    when,
+)
 
 TONE = {"written": "", "building": "warn", "built": "good", "failed": "bad", "live": "info"}
 
@@ -21,13 +33,6 @@ def drafts_page(
     options = "".join(
         f'<option value="{e(p)}"{" selected" if p == selected else ""}>{e(p)}</option>'
         for p in projects
-    )
-    choices = [("All projects", "/owner/drafts", selected is None)] + [
-        (p, f"/owner/drafts?project={p}", p == selected) for p in projects
-    ]
-    current = ' aria-current="page"'
-    filters = "".join(
-        f'<a href="{e(href)}"{current if on else ""}>{e(label)}</a>' for label, href, on in choices
     )
     rows = [
         [
@@ -52,8 +57,8 @@ def drafts_page(
         '<label for="title">Title</label><input id="title" name="title" required maxlength="120">'
         '<label for="request">What you want, in your own words</label>'
         '<textarea id="request" name="request" rows="8" required></textarea>'
-        '<div><button type="submit">Save draft</button></div></form></section>'
-        f'<nav class="filter" aria-label="Project">{filters}</nav>'
+        '<div><button class="primary" type="submit">Save draft</button></div></form></section>'
+        + project_filter(projects, selected, "/owner/drafts")
         + table(["Draft", "Project", "Kind", "Status", "Updated"], rows)
     )
     return layout("Spec drafts", body, OWNER, projects)
@@ -101,9 +106,9 @@ def _file_block(draft: Draft, path: str, before: str | None, after: str | None) 
     editor = (
         f'<form class="stack" method="post" action="/owner/drafts/{e(draft.id)}/file">'
         f'<input type="hidden" name="path" value="{e(path)}">'
-        f'<label for="edit-{e(path)}">Edit</label>'
+        f'<label for="edit-{e(path)}">Edit {e(path)}</label>'
         f'<textarea id="edit-{e(path)}" name="text" rows="18" spellcheck="false">{e(after)}</textarea>'
-        '<div><button class="secondary" type="submit">Save file</button></div></form>'
+        f'<div><button type="submit" aria-label="Save file {e(path)}">Save file</button></div></form>'
         if editable
         else ""
     )
@@ -127,27 +132,45 @@ def draft_page(
     if draft.status in ("written", "failed") or (draft.status == "built" and not draft.session_id):
         actions.append(
             f'<form class="inline" method="post" action="/owner/drafts/{e(draft.id)}/build">'
-            '<button type="submit">Build with Claude</button></form>'
+            '<button class="primary" type="submit">Build with Claude</button></form>'
         )
-    if draft.status == "built":
+    if draft.status == "built" and draft.problems:
+        # The label that folds a confirmation away cannot be disabled, so a draft whose checks
+        # failed keeps a plain button.
         actions.append(
             f'<form class="inline" method="post" action="/owner/drafts/{e(draft.id)}/push">'
-            f'<button type="submit"{" disabled" if draft.problems else ""}>Push live</button></form>'
+            '<button class="primary" type="submit" disabled>Push live</button></form>'
+        )
+    elif draft.status == "built":
+        actions.append(
+            confirm(
+                f"/owner/drafts/{draft.id}/push",
+                "Push live",
+                "The draft's files go into your working tree and an owner update is queued. A "
+                "live draft can no longer be changed or deleted here.",
+                "Push this draft live",
+                "primary",
+            )
         )
     if draft.changed and draft.status in ("built", "failed"):
         actions.append(
             f'<form class="inline" method="post" action="/owner/drafts/{e(draft.id)}/check">'
-            '<button class="secondary" type="submit">Check again</button></form>'
+            '<button type="submit">Check again</button></form>'
         )
     if not building and draft.status != "live":
         actions.append(
-            f'<form class="inline" method="post" action="/owner/drafts/{e(draft.id)}/delete">'
-            '<button class="danger" type="submit">Delete draft</button></form>'
+            confirm(
+                f"/owner/drafts/{draft.id}/delete",
+                "Delete draft",
+                "The draft, the files built for it and its session log are deleted. They "
+                "cannot be brought back.",
+                "Delete this draft",
+            )
         )
     revise = (
         f'<section><h2>Ask for changes</h2><form class="stack" method="post" action="/owner/drafts/{e(draft.id)}/revise">'
         '<label for="notes">What should change</label><textarea id="notes" name="notes" rows="5" required></textarea>'
-        '<div><button class="secondary" type="submit">Send to the session</button></div></form></section>'
+        '<div><button type="submit">Send to the session</button></div></form></section>'
         if draft.session_id and draft.status in ("built", "failed")
         else ""
     )
@@ -155,14 +178,14 @@ def draft_page(
         f'<form class="stack" method="post" action="/owner/drafts/{e(draft.id)}/request">'
         f'<label for="title">Title</label><input id="title" name="title" value="{e(draft.title)}" required maxlength="120">'
         f'<label for="request">Request</label><textarea id="request" name="request" rows="8" required>{e(draft.request)}</textarea>'
-        '<div><button class="secondary" type="submit">Save</button></div></form>'
+        '<div><button type="submit">Save</button></div></form>'
         if draft.status in ("written", "failed")
         else f"<p><strong>{e(draft.title)}</strong></p><pre>{e(draft.request)}</pre>"
     )
     checks = (
         "<h2>Checks</h2>"
         + (
-            "".join(f'<p class="notice error">{e(p[:3000])}</p>' for p in draft.problems)
+            "".join(f'<p class="notice notice--danger">{e(p[:3000])}</p>' for p in draft.problems)
             if draft.problems
             else '<p class="notice">The specs load, every criterion and bug has one validation test, and the tests typecheck and lint.</p>'
         )

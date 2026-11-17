@@ -14,7 +14,6 @@ endpoint behind the model proxy. For harness or recipe changes, `e2e/test_recipe
 import json
 import os
 import statistics
-import time
 from collections import defaultdict
 from collections.abc import Iterator
 from datetime import UTC, datetime
@@ -25,6 +24,7 @@ import pytest
 
 from e2e.miners import build_change, recipe
 from e2e.stack import COORDINATOR_URL, MINERS, Stack, running
+from e2e.waiting import wait_for
 from suite_chain.coordinator_client import CoordinatorClient
 from suite_chain.keys import dev_keys
 from suite_harness.gates.build import sandbox_limits
@@ -59,16 +59,6 @@ STEPS = STEPS[: max(1, int(os.environ.get("SUITE_FULL_STEPS", "2")))]
 def stack(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Stack]:
     with running(tmp_path_factory.mktemp("full"), full=True) as started:
         yield started
-
-
-def wait_for(check: Any, timeout: float, what: str, every: float = 2) -> Any:
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        value = check()
-        if value:
-            return value
-        time.sleep(every)
-    raise TimeoutError(what)
 
 
 def seconds_left(round_info: dict[str, Any]) -> float:

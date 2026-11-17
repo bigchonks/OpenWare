@@ -4,18 +4,24 @@ import signal
 import subprocess
 import sys
 import time
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack, contextmanager, suppress
+from dataclasses import replace
 from pathlib import Path
 from typing import IO, Any
 
 from suite_harness.gates.build import Step, step_failure
 from suite_harness.gates.record import GateLog
-from suite_harness.sandbox.docker import OUTPUT_LIMIT, StepResult
+from suite_harness.sandbox.docker import KILLED, OUTPUT_LIMIT, TAIL_BYTES, StepResult
 from suite_shared.errors import ErrorCode, HarnessError
 
 STOP_SECONDS = 5
+OUTPUT_BYTES = 64 * 1024 * 1024
+"""What one command may write to its log and its output file together. Real builds and test runs
+write a small part of it; a command that prints without end would fill the disk it shares with
+everything else on the machine."""
+POLL_SECONDS = 0.5
 QUIET = {
     "NO_COLOR": "1",
     "CI": "1",
@@ -87,6 +93,8 @@ def stop_process(pid: int, wait: float = 30) -> None:
 
 
 _running: set[subprocess.Popen[bytes]] = set()
+_stopped: set[subprocess.Popen[bytes]] = set()
+"""The tracked processes `stop_running` ended, while their blocks still run."""
 
 
 @contextmanager
@@ -97,12 +105,15 @@ def tracked(process: subprocess.Popen[bytes]) -> Iterator[None]:
         yield
     finally:
         _running.discard(process)
+        _stopped.discard(process)
 
 
 def stop_running() -> None:
     """Stops every command and server this process is waiting on, for a check or a server that is
-    being stopped. Their own process groups are not reached by a signal to this one."""
+    being stopped. Their own process groups are not reached by a signal to this one. A command
+    stopped here reports that it was killed, on Windows too, where its exit code does not say."""
     for process in list(_running):
+        _stopped.add(process)
         kill_group(process.pid)
 
 
@@ -118,10 +129,32 @@ def kill_tree(process: subprocess.Popen[bytes]) -> None:
 
 
 def _tail(handle: IO[bytes], start: int) -> str:
+    """What the log holds from `start` on, or only its end when that is more than a result
+    keeps. No more than that end is read, however long the log is."""
     handle.flush()
-    handle.seek(start)
-    text = handle.read().decode(errors="replace")
-    return text if len(text) <= OUTPUT_LIMIT else "...\n" + text[-OUTPUT_LIMIT:]
+    begin = max(start, handle.seek(0, os.SEEK_END) - TAIL_BYTES)
+    handle.seek(begin)
+    text = handle.read(TAIL_BYTES).decode(errors="replace")
+    whole = begin == start and len(text) <= OUTPUT_LIMIT
+    return text if whole else "...\n" + text[-OUTPUT_LIMIT:]
+
+
+def _wait(
+    process: subprocess.Popen[bytes], timeout: float, written: Callable[[], int]
+) -> tuple[int | None, bool]:
+    """Waits for the process to end. Returns (its exit code, False), or (None, whether it ran
+    over `timeout` seconds) once it has to be stopped: for that, or for having written more than
+    OUTPUT_BYTES."""
+    deadline = time.monotonic() + timeout
+    while True:
+        remaining = deadline - time.monotonic()
+        try:
+            return process.wait(timeout=max(0.0, min(POLL_SECONDS, remaining))), False
+        except subprocess.TimeoutExpired:
+            if remaining <= POLL_SECONDS:
+                return None, True
+            if written() > OUTPUT_BYTES:
+                return None, False
 
 
 def run_command(
@@ -135,7 +168,8 @@ def run_command(
     """Runs one command without a shell. Output is appended to `log`, standard output goes to
     `stdout` instead if given.
 
-    On timeout the whole process tree is killed.
+    On timeout the whole process tree is killed, and also once the command has written more than
+    OUTPUT_BYTES.
     """
     started = time.monotonic()
     with ExitStack() as stack:
@@ -143,6 +177,11 @@ def run_command(
         sink = stack.enter_context(log.open("a+b"))
         out = stack.enter_context(stdout.open("wb")) if stdout else sink
         start = sink.tell()
+
+        def written() -> int:
+            size = os.fstat(sink.fileno()).st_size - start
+            return size if out is sink else size + os.fstat(out.fileno()).st_size
+
         try:
             process = subprocess.Popen(
                 resolve(argv),
@@ -154,20 +193,53 @@ def run_command(
                 **new_group(),
             )
         except OSError as error:
-            return StepResult(127, f"{argv[0]}: {error}", seconds=time.monotonic() - started)
+            seconds = time.monotonic() - started
+            return StepResult(127, f"{argv[0]}: {error}", seconds=seconds, not_started=True)
         with tracked(process):
             try:
-                code = process.wait(timeout=timeout)
-                timed_out = False
-            except subprocess.TimeoutExpired:
-                code, timed_out = 124, True
+                code, timed_out = _wait(process, timeout, written)
             finally:
                 kill_tree(process)
+            stopped = process in _stopped
         output = _tail(sink, start)
     seconds = time.monotonic() - started
+    if stopped:
+        return StepResult(KILLED, f"{output}\nStopped with the work it ran for", seconds=seconds)
     if timed_out:
-        output = f"{output}\nStopped after {timeout:.0f} seconds"
-    return StepResult(code, output, timed_out, seconds)
+        return StepResult(124, f"{output}\nStopped after {timeout:.0f} seconds", True, seconds)
+    if code is None:
+        megabytes = OUTPUT_BYTES // (1024 * 1024)
+        output = f"{output}\nStopped after writing more than {megabytes} MB of output"
+        return StepResult(1, output, seconds=seconds, over_output_limit=True)
+    return StepResult(code, output, False, seconds)
+
+
+def machine_fault(result: StepResult) -> str | None:
+    """How this machine, and not what the command ran on, made a failed command fail: it could
+    not be started, was killed from outside or found the disk full. None for any other failure."""
+    if result.timed_out or result.over_output_limit:
+        return None
+    if result.not_started:
+        return "could not be started"
+    if result.exit_code < 0 or result.exit_code == KILLED:
+        return "was killed"
+    if "No space left on device" in result.output:
+        return "found the disk full"
+    return None
+
+
+def failure(step: Step, result: StepResult) -> HarnessError:
+    """Why a step failed on this machine, where nothing limits a step's memory or disk.
+
+    A command that could not be started, that was killed from outside or that found the disk
+    full says nothing about the change: it is a fault of the machine, reported as one so that
+    the check is run again. Any other failure is the change's, as in the sandbox.
+    """
+    fault = machine_fault(result)
+    if fault is not None:
+        message = f"{step.name} {fault} on this machine:\n{result.output[-4000:]}"
+        return HarnessError(ErrorCode.VALIDATOR_INTERNAL, message, step.name)
+    return step_failure(step, result)
 
 
 def run_step(
@@ -191,7 +263,7 @@ def run_step(
         result = run_command(command, cwd, env, remaining, log, stdout)
         if not result.ok:
             break
-    return StepResult(result.exit_code, result.output, result.timed_out, time.monotonic() - started)
+    return replace(result, seconds=time.monotonic() - started)
 
 
 def run_static(
@@ -211,7 +283,7 @@ def run_static(
         results = list(pool.map(lambda step: run_step(step, cwd, env, timeouts, log_dir), steps))
     failures = []
     for step, result in zip(steps, results, strict=True):
-        error = None if result.ok else step_failure(step, result)
+        error = None if result.ok else failure(step, result)
         gates.add(step.name, result.seconds, error)
         if error is not None:
             failures.append(error)
@@ -230,7 +302,7 @@ def run_sequence(
     """Runs steps one after another and stops at the first failure."""
     for step in steps:
         result = run_step(step, cwd, env, timeouts, log_dir)
-        error = None if result.ok else step_failure(step, result)
+        error = None if result.ok else failure(step, result)
         gates.add(step.name, result.seconds, error)
         if error is not None:
             raise error

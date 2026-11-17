@@ -1,19 +1,15 @@
-"""Fixtures: the stub model endpoint on port 4179 and a small repository shaped like the monorepo."""
+"""Fixtures: the stub model endpoint and a small repository shaped like the monorepo."""
 
 from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
-from agent_fixture import STUB_PORT, StubModel, git, serving
-
-from suite_harness.local.serve import port_in_use
+from agent_fixture import StubModel, git, serving
 
 
 @pytest.fixture
 def stub() -> Iterator[StubModel]:
-    if port_in_use(STUB_PORT):
-        pytest.skip(f"port {STUB_PORT} is in use")
-    with serving(STUB_PORT) as model:
+    with serving() as model:
         yield model
 
 

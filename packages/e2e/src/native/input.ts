@@ -48,6 +48,17 @@ export type Modifier = "Alt" | "Control" | "ControlOrMeta" | "Meta" | "Shift";
 export type MouseButton = "left" | "middle" | "right";
 const BUTTONS: Record<MouseButton, string> = { left: "1", middle: "2", right: "3" };
 
+/** Moves the pointer. The coordinates follow `--`, so a negative one is not read as an option. */
+async function moveTo(point: { x: number; y: number }): Promise<void> {
+	await xdotool(
+		"mousemove",
+		"--sync",
+		"--",
+		String(Math.round(point.x)),
+		String(Math.round(point.y)),
+	);
+}
+
 async function withModifiers(modifiers: Modifier[], action: () => Promise<void>): Promise<void> {
 	const keys = modifiers.map(xdotoolKey);
 	if (keys.length > 0) await xdotool("keydown", ...keys);
@@ -70,19 +81,14 @@ export const input = {
 		await xdotool("keyup", xdotoolKey(key));
 	},
 	async type(text: string): Promise<void> {
-		await xdotool("type", "--delay", "10", text);
+		await xdotool("type", "--delay", "10", "--", text);
 	},
 	async click(
 		point: { x: number; y: number },
 		options: { button?: MouseButton; clickCount?: number; modifiers?: Modifier[] } = {},
 	): Promise<void> {
 		await withModifiers(options.modifiers ?? [], async () => {
-			await xdotool(
-				"mousemove",
-				"--sync",
-				String(Math.round(point.x)),
-				String(Math.round(point.y)),
-			);
+			await moveTo(point);
 			await xdotool(
 				"click",
 				"--repeat",
@@ -94,12 +100,7 @@ export const input = {
 	/** Moves the pointer without a button held, as when scrubbing. */
 	async move(point: { x: number; y: number }, modifiers: Modifier[] = []): Promise<void> {
 		await withModifiers(modifiers, async () => {
-			await xdotool(
-				"mousemove",
-				"--sync",
-				String(Math.round(point.x)),
-				String(Math.round(point.y)),
-			);
+			await moveTo(point);
 		});
 	},
 	async drag(
@@ -108,18 +109,14 @@ export const input = {
 		modifiers: Modifier[] = [],
 	): Promise<void> {
 		await withModifiers(modifiers, async () => {
-			await xdotool(
-				"mousemove",
-				"--sync",
-				String(Math.round(start.x)),
-				String(Math.round(start.y)),
-			);
+			await moveTo(start);
 			await xdotool("mousedown", "1");
 			const steps = 12;
 			for (let step = 1; step <= steps; step++) {
-				const x = start.x + ((end.x - start.x) * step) / steps;
-				const y = start.y + ((end.y - start.y) * step) / steps;
-				await xdotool("mousemove", "--sync", String(Math.round(x)), String(Math.round(y)));
+				await moveTo({
+					x: start.x + ((end.x - start.x) * step) / steps,
+					y: start.y + ((end.y - start.y) * step) / steps,
+				});
 			}
 			await xdotool("mouseup", "1");
 		});
@@ -130,12 +127,7 @@ export const input = {
 		modifiers: Modifier[] = [],
 	): Promise<void> {
 		await withModifiers(modifiers, async () => {
-			await xdotool(
-				"mousemove",
-				"--sync",
-				String(Math.round(point.x)),
-				String(Math.round(point.y)),
-			);
+			await moveTo(point);
 			await xdotool("click", "--repeat", String(Math.abs(notches)), notches < 0 ? "4" : "5");
 		});
 	},

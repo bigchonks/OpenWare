@@ -1,0 +1,77 @@
+/*
+ * The suite theme tokens this site uses, with the values of packages/tool-sdk/styles/theme.json:
+ * light by default, dark where the system asks for it. theme.test.ts keeps them equal.
+ */
+:root {
+	color-scheme: light dark;
+	--suite-accent: #0b5ecb;
+	--suite-accent-fill: #0b5ecb;
+	--suite-accent-fill-hover: #0951ae;
+	--suite-accent-fill-text: #ffffff;
+	--suite-accent-hover: #0951ae;
+	--suite-bg: #f4f4f4;
+	--suite-border: #dadada;
+	--suite-border-strong: #828282;
+	--suite-control-height: 32px;
+	--suite-danger: #c12115;
+	--suite-danger-fill: #c12115;
+	--suite-danger-fill-hover: #a81c12;
+	--suite-danger-fill-text: #ffffff;
+	--suite-danger-subtle: #fde9e7;
+	--suite-focus: #0b5ecb;
+	--suite-font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+	--suite-font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+	--suite-font-size-lg: 16px;
+	--suite-font-size-md: 14px;
+	--suite-font-size-sm: 12px;
+	--suite-font-size-xl: 20px;
+	--suite-font-weight-bold: 700;
+	--suite-font-weight-medium: 500;
+	--suite-line-height: 1.5;
+	--suite-line-height-tight: 1.2;
+	--suite-radius: 8px;
+	--suite-radius-full: 999px;
+	--suite-space-1: 4px;
+	--suite-space-2: 8px;
+	--suite-space-3: 12px;
+	--suite-space-4: 16px;
+	--suite-space-5: 20px;
+	--suite-space-6: 24px;
+	--suite-success: #0a7637;
+	--suite-success-subtle: #e2f8eb;
+	--suite-surface: #ffffff;
+	--suite-surface-active: #e1e1e1;
+	--suite-surface-hover: #ebebeb;
+	--suite-surface-sunken: #f0f0f0;
+	--suite-text: #1f1f1f;
+	--suite-text-muted: #5c5c5c;
+	--suite-text-subtle: #6b6b6b;
+	--suite-warning: #84580b;
+}
+
+@media (prefers-color-scheme: dark) {
+	:root {
+		--suite-accent: #5ba0f8;
+		--suite-accent-fill: #1a6ae0;
+		--suite-accent-fill-hover: #155dc7;
+		--suite-accent-hover: #76aff9;
+		--suite-bg: #1b1b1b;
+		--suite-border: #383838;
+		--suite-border-strong: #808080;
+		--suite-danger: #f4766c;
+		--suite-danger-fill: #d32f2f;
+		--suite-danger-fill-hover: #bf2a2a;
+		--suite-danger-subtle: #371715;
+		--suite-focus: #5ba0f8;
+		--suite-success: #4dcb82;
+		--suite-success-subtle: #153221;
+		--suite-surface: #232323;
+		--suite-surface-active: #3a3a3a;
+		--suite-surface-hover: #333333;
+		--suite-surface-sunken: #161616;
+		--suite-text: #ebebeb;
+		--suite-text-muted: #b0b0b0;
+		--suite-text-subtle: #949494;
+		--suite-warning: #eaab3e;
+	}
+}

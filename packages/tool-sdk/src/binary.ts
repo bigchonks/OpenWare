@@ -1,7 +1,7 @@
 import type { BinaryData } from "./types.ts";
 
 // Tag checks instead of instanceof, so values from another realm (a frame, jsdom) are recognised.
-const tagOf = (value: unknown): string => Object.prototype.toString.call(value);
+export const tagOf = (value: unknown): string => Object.prototype.toString.call(value);
 
 export const isArrayBuffer = (value: unknown): value is ArrayBuffer =>
 	tagOf(value) === "[object ArrayBuffer]";

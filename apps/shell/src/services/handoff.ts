@@ -1,4 +1,5 @@
 import type { OpenedFile } from "@suite/tool-sdk";
+import { accepts } from "@suite/tool-sdk/protocol";
 import { createRoot, createSignal } from "solid-js";
 import type { ShellTool } from "../releases.ts";
 
@@ -17,43 +18,28 @@ export interface Handoff extends HandoffFile {
 	rejected: boolean;
 }
 
-const TYPES: Readonly<Record<string, string>> = {
-	csv: "text/csv",
-	gif: "image/gif",
-	html: "text/html",
-	jpeg: "image/jpeg",
-	jpg: "image/jpeg",
-	json: "application/json",
-	md: "text/markdown",
-	pdf: "application/pdf",
-	png: "image/png",
-	svg: "image/svg+xml",
-	txt: "text/plain",
-	webp: "image/webp",
-	zip: "application/zip",
-};
+// A map, not an object: a file may be named `x.constructor`, and an object has that key.
+const TYPES: ReadonlyMap<string, string> = new Map([
+	["csv", "text/csv"],
+	["gif", "image/gif"],
+	["html", "text/html"],
+	["jpeg", "image/jpeg"],
+	["jpg", "image/jpeg"],
+	["json", "application/json"],
+	["md", "text/markdown"],
+	["pdf", "application/pdf"],
+	["png", "image/png"],
+	["svg", "image/svg+xml"],
+	["txt", "text/plain"],
+	["webp", "image/webp"],
+	["zip", "application/zip"],
+]);
 
 /** The type a browser gives a file with this name, for files stored without one. */
 export function typeFromName(name: string): string {
 	const dot = name.lastIndexOf(".");
 	const extension = dot === -1 ? "" : name.slice(dot + 1).toLowerCase();
-	return TYPES[extension] ?? "application/octet-stream";
-}
-
-/**
- * Whether a file fits a `files.open` accept list of extensions (".pdf"), types
- * ("application/pdf") and type families ("image/*"). No list accepts every file.
- */
-export function accepts(file: { name: string; type: string }, accept: readonly string[] = []) {
-	const entries = accept.map((entry) => entry.trim().toLowerCase()).filter((entry) => entry !== "");
-	if (entries.length === 0) return true;
-	const name = file.name.toLowerCase();
-	const type = file.type.toLowerCase();
-	return entries.some((entry) => {
-		if (entry.startsWith(".")) return name.endsWith(entry);
-		if (entry.endsWith("/*")) return type.startsWith(entry.slice(0, -1));
-		return type === entry;
-	});
+	return TYPES.get(extension) ?? "application/octet-stream";
 }
 
 /** Apps that can receive a file: they declare files.open and are not where the file came from. */

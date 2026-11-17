@@ -3,6 +3,8 @@ import json
 import re
 import shutil
 import tempfile
+from contextlib import suppress
+from datetime import datetime
 from pathlib import Path
 
 from suite_harness.sandbox.docker import docker, image_exists
@@ -10,6 +12,11 @@ from suite_shared.errors import ErrorCode, HarnessError
 from suite_shared.repo import read_yaml
 
 DOCKERFILE = Path(__file__).with_name("Dockerfile")
+REPOSITORY = "suite-harness"
+IMAGES_KEPT = 3
+"""How many sandbox images stay. Each takes several gigabytes, and every change to a lockfile
+makes a new one. More than the newest stay, because a round that began on an earlier main, or a
+working tree beside it, still runs in its own."""
 NATIVE_SDK = "packages/native-sdk"
 _PYTHON_FILES = (
     "pyproject.toml",
@@ -54,10 +61,37 @@ def image_tag(root: Path) -> str:
     for name, path in sorted(_context_files(root).items()):
         digest.update(name.encode() + b"\0" + path.read_bytes() + b"\0")
     digest.update(json.dumps(_versions(root), sort_keys=True).encode())
-    return f"suite-harness:{digest.hexdigest()[:16]}"
+    return f"{REPOSITORY}:{digest.hexdigest()[:16]}"
+
+
+def prune_images(built: str) -> list[str]:
+    """Removes the sandbox images beyond the newest IMAGES_KEPT, never `built`, and returns
+    their tags. Docker refuses to remove one a container still uses, which leaves it for the
+    next time; no failure here is worth failing the evaluation that built an image."""
+    try:
+        listed = docker("image", "ls", "--format", "{{.Tag}}", REPOSITORY).split()
+        tags = [f"{REPOSITORY}:{tag}" for tag in listed if tag != "<none>"]
+        if len(tags) <= IMAGES_KEPT:
+            return []
+        made = docker("image", "inspect", "--format", "{{.Created}}", *tags).split()
+        newest_first = sorted(
+            zip(map(datetime.fromisoformat, made), tags, strict=True), reverse=True
+        )
+    except (HarnessError, ValueError, TypeError):
+        return []
+    removed = []
+    for _, tag in newest_first[IMAGES_KEPT:]:
+        if tag == built:
+            continue
+        with suppress(HarnessError):
+            docker("image", "rm", tag)
+            removed.append(tag)
+    return removed
 
 
 def ensure_image(root: Path) -> str:
+    """The sandbox image for the tree at `root`, built when Docker does not have it yet. A new
+    image is the moment the oldest ones are removed (`prune_images`)."""
     tag = image_tag(root)
     if image_exists(tag):
         return tag
@@ -72,4 +106,5 @@ def ensure_image(root: Path) -> str:
             for arg in ("--build-arg", f"{key}={value}")
         ]
         docker("build", "--quiet", "--tag", tag, *build_args, context, timeout=7200)
+    prune_images(tag)
     return tag

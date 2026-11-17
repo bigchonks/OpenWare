@@ -1,7 +1,18 @@
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { isCamel, isKebab, isPascal, toCamel, toPascal } from "../names.ts";
-import { componentFiles, crateFiles, type Files, featureFiles, logicFiles } from "./templates.ts";
+import { parse as parseToml } from "smol-toml";
+import type { NameStyle } from "../config.ts";
+import { projectOf } from "../manifests.ts";
+import { isCamel, isKebab, isPascal, toCamel, toKebab, toStyle } from "../names.ts";
+import { readProjects } from "../repo.ts";
+import {
+	componentFiles,
+	crateFiles,
+	type Files,
+	featureFiles,
+	LOGIC_TEST_IMPORTS,
+	logicFiles,
+} from "./templates.ts";
 import { toolFiles } from "./tool-templates.ts";
 
 export class ScaffoldError extends Error {
@@ -11,18 +22,25 @@ export class ScaffoldError extends Error {
 	}
 }
 
-function requireTool(root: string, tool: string): string {
-	const dir = `tools/${tool}`;
-	if (!existsSync(join(root, dir, "tool.yaml"))) {
-		throw new ScaffoldError(`There is no tool ${tool}: ${dir}/tool.yaml does not exist.`);
-	}
-	return dir;
-}
-
 function requireKebab(kind: string, name: string): void {
 	if (!isKebab(name)) {
 		throw new ScaffoldError(`The ${kind} name must be kebab-case, like pdf-merge. Got "${name}".`);
 	}
+}
+
+/** The directory of a browser tool. The templates hold TypeScript and WebAssembly crates only. */
+function requireTool(root: string, tool: string): string {
+	requireKebab("tool", tool);
+	const dir = `tools/${tool}`;
+	if (!existsSync(join(root, dir, "tool.yaml"))) {
+		throw new ScaffoldError(`There is no tool ${tool}: ${dir}/tool.yaml does not exist.`);
+	}
+	if (projectOf(readProjects(root), tool)?.kind === "native") {
+		throw new ScaffoldError(
+			`${tool} is a native tool, and suite new writes files for browser tools only. docs/structure.md lists where a native tool's Rust files go.`,
+		);
+	}
+	return dir;
 }
 
 function requireFeature(root: string, tool: string, feature: string): string {
@@ -58,31 +76,97 @@ export function newFeature(root: string, tool: string, feature: string): string[
 	return writeAll(root, dir, featureFiles(feature));
 }
 
-export function newLogic(root: string, tool: string, feature: string, name: string): string[] {
-	const dir = requireFeature(root, tool, feature);
-	const exported = isKebab(name) ? toCamel(name) : name;
-	if (!isCamel(exported)) {
+const NAMES: Record<NameStyle, { is: (name: string) => boolean; what: string; example: string }> = {
+	camelCase: { is: isCamel, what: "A logic function", example: "parseRange" },
+	PascalCase: { is: isPascal, what: "A component", example: "PageList" },
+};
+
+/** `PDFViewer` -> `pdf-viewer`: a run of capitals is one word, up to the capital that starts the next. */
+function kebabWithAcronyms(name: string): string {
+	return toKebab(name.replace(/([A-Z]+)([A-Z][a-z])/g, "$1 $2"));
+}
+
+/**
+ * The file name for `name`, given in kebab-case or in `style`. The checker derives a file's export
+ * from its name, so a name the file name does not lead back to is refused.
+ */
+function fileNameFor(name: string, style: NameStyle): string {
+	if (isKebab(name)) return name;
+	const { is, what, example } = NAMES[style];
+	if (!is(name)) {
+		throw new ScaffoldError(`${what} name must be ${style}, like ${example}. Got "${name}".`);
+	}
+	const file = toKebab(name);
+	if (toStyle(file, style) !== name) {
+		const kebab = kebabWithAcronyms(name);
 		throw new ScaffoldError(
-			`A logic function name must be camelCase, like parseRange. Got "${name}".`,
+			`${name} does not fit a file name: ${file} would have to export ${toStyle(file, style)}. Give the name in kebab-case, like ${kebab}, which exports ${toStyle(kebab, style)}.`,
 		);
 	}
-	return writeAll(root, dir, logicFiles(exported));
+	return file;
+}
+
+/** Words a function in a module cannot be named. */
+const RESERVED_WORDS = new Set(
+	`arguments await break case catch class const continue debugger default delete do else enum eval
+	export extends false finally for function if implements import in instanceof interface let new
+	null package private protected public return static super switch this throw true try typeof var
+	void while with yield`.split(/\s+/),
+);
+
+export function newLogic(root: string, tool: string, feature: string, name: string): string[] {
+	const dir = requireFeature(root, tool, feature);
+	const file = fileNameFor(name, "camelCase");
+	if (RESERVED_WORDS.has(toCamel(file))) {
+		throw new ScaffoldError(
+			`"${name}" is a reserved word in JavaScript and cannot name a function. Pick another name, like deletePages.`,
+		);
+	}
+	if (LOGIC_TEST_IMPORTS.includes(toCamel(file))) {
+		throw new ScaffoldError(
+			`"${name}" is a name the function's test imports from vitest, so the test could not import the function too. Pick another name, like describePages.`,
+		);
+	}
+	return writeAll(root, dir, logicFiles(file));
 }
 
 export function newComponent(root: string, tool: string, feature: string, name: string): string[] {
 	const dir = requireFeature(root, tool, feature);
-	const exported = isKebab(name) ? toPascal(name) : name;
-	if (!isPascal(exported)) {
-		throw new ScaffoldError(`A component name must be PascalCase, like PageList. Got "${name}".`);
-	}
-	return writeAll(root, dir, componentFiles(exported));
+	return writeAll(root, dir, componentFiles(fileNameFor(name, "PascalCase")));
 }
 
+/** The `[package] name` of every crate in the Cargo workspace, with its directory. */
+function workspaceCrates(root: string): Map<string, string> {
+	const crates = new Map<string, string>();
+	const subdirs = (dir: string) =>
+		existsSync(join(root, dir))
+			? readdirSync(join(root, dir), { withFileTypes: true })
+					.filter((entry) => entry.isDirectory())
+					.map((entry) => `${dir}/${entry.name}`)
+			: [];
+	for (const dir of subdirs("tools").flatMap((tool) => subdirs(`${tool}/crates`))) {
+		const manifest = join(root, dir, "Cargo.toml");
+		if (!existsSync(manifest)) continue;
+		const { package: pkg } = parseToml(readFileSync(manifest, "utf8")) as {
+			package?: { name?: unknown };
+		};
+		if (typeof pkg?.name === "string") crates.set(pkg.name, dir);
+	}
+	return crates;
+}
+
+/** Owner scaffolding: Cargo.toml and Cargo.lock are owner files. */
 export function newCrate(root: string, tool: string, name: string): string[] {
 	requireKebab("crate", name);
 	const dir = `${requireTool(root, tool)}/crates/${name}`;
 	if (existsSync(join(root, dir))) {
 		throw new ScaffoldError(`Crate ${name} already exists in ${dir}.`);
+	}
+	const taken = workspaceCrates(root).get(name);
+	if (taken !== undefined) {
+		throw new ScaffoldError(
+			`The crate name ${name} is already used by ${taken}. Every crate in the Cargo workspace needs its own name.`,
+		);
 	}
 	return writeAll(root, dir, crateFiles(name));
 }

@@ -4,6 +4,7 @@ import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { publishWorkingTree } from "./publisher.ts";
+import { renewBundleFolders, writeTokenFile } from "./stack-files.ts";
 
 // The platform and the release service under Cloudflare's local runtime, sharing one local R2 store:
 // the platform's site Worker on --site-port (4173) and tools Worker on --tools-port (4174), and the
@@ -179,13 +180,17 @@ function scheduleNextTick(): void {
 	const hour = 3_600_000;
 	const next = Math.ceil((Date.now() + 1) / hour) * hour;
 	setTimeout(async () => {
+		renewBundleFolders([PACKAGE, PLATFORM, ACCOUNTS], new Date());
 		await fetch(`${releaseUrl}/cdn-cgi/local/scheduled?time=${next}`).catch(() => undefined);
 		scheduleNextTick();
 	}, next - Date.now());
 }
 
+let secrets: string | undefined;
+
 function stop(code = 0): void {
 	for (const child of children) child.kill("SIGTERM");
+	if (secrets !== undefined) rmSync(secrets, { force: true });
 	process.exit(code);
 }
 process.on("SIGINT", () => stop());
@@ -203,8 +208,11 @@ if (options.fresh) empty(options.state);
 if (options["fresh-accounts"]) empty(options["accounts-state"]);
 // Entries left by a stack that did not shut down cleanly point at ports nothing listens on.
 rmSync(registry, { recursive: true, force: true });
+// A command line can be read by every user of the machine, so the release service gets its token
+// from a file only this user can read.
+secrets = writeTokenFile(options.state, options.token);
 // The runtimes share one SQLite-backed store, so the others start once the first has created it.
-worker("wrangler.jsonc", releasePort, ["--var", `ADMIN_TOKEN:${options.token}`, ...allowedOrigins]);
+worker("wrangler.jsonc", releasePort, ["--env-file", secrets, ...allowedOrigins]);
 await ready(releasePort);
 if (options.publish) {
 	const published = await publishWorkingTree({

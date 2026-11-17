@@ -1,9 +1,11 @@
+import hashlib
 import sqlite3
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
 
-from suite_devsim.store import Store
+from suite_devsim.store import SESSION_SECONDS, Store
 
 
 def test_sessions_end_when_a_miner_is_revoked(tmp_path: Path) -> None:
@@ -121,3 +123,36 @@ def test_published_builds_are_listed_newest_first(tmp_path: Path) -> None:
     store.record_published("staging", "c1", {"pdf-toolkit": "b1"}, "r1")
     store.record_published("staging", "c2", {"pdf-toolkit": "b2"}, "r2")
     assert [row["build"] for row in store.published("staging")] == ["b2", "b1"]
+
+
+def test_sessions_are_stored_under_a_hash_and_run_out(tmp_path: Path) -> None:
+    store = Store(tmp_path / "db.sqlite")
+    store.add_session("s1", "hash-1")
+    assert store.session_token("s1") == "hash-1"
+    [stored] = store._all("SELECT id FROM sessions")
+    assert stored["id"] == hashlib.sha256(b"s1").hexdigest()
+    assert store.session_token(stored["id"]) is None, "what the database holds opens nothing"
+
+    old = datetime.now(UTC) - timedelta(seconds=SESSION_SECONDS + 60)
+    stamp = old.isoformat(timespec="seconds")
+    store._run("UPDATE sessions SET created_at = ?", stamp)
+    assert store.session_token("s1") is None
+    store._run(
+        "INSERT INTO sessions (id, token_sha256, created_at) VALUES ('plain', 'hash-1', ?)", stamp
+    )
+    assert store.session_token("plain") is None, "a session from before ids were hashed"
+    store.add_session("s2", "hash-1")
+    assert len(store._all("SELECT id FROM sessions")) == 1, "the ones that ran out are forgotten"
+    store.delete_session("s2")
+    assert store.session_token("s2") is None
+
+
+def test_a_merge_is_recorded_whole(tmp_path: Path) -> None:
+    store = Store(tmp_path / "db.sqlite")
+    store.open_round(
+        "pdf-toolkit", "b" * 40, "2026-01-01T00:00:00+00:00", "2026-01-01T01:00:00+00:00"
+    )
+    row = store.add_submission(1, "a", "pdf-toolkit", "c1", "tree", "2026-01-01T00:10:00+00:00")
+    store.add_merge(1, "pdf-toolkit", row, "before", "after")
+    assert store.submission(row)["merged"] == 1
+    assert [merge["staging_after"] for merge in store.merges(1)] == ["after"]

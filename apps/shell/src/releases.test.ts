@@ -117,6 +117,48 @@ describe("releases", () => {
 		expect(releases.tools().map((tool) => tool.name)).toEqual(["Example"]);
 	});
 
+	it("keeps every app object when a reread finds the same release", async () => {
+		fetchMock.mockImplementation(async () => answer(manifest(["Example", "Editor"])));
+		const releases = await freshReleases();
+		await releases.load();
+		const before = releases.find("example");
+		const list = releases.tools();
+		vi.advanceTimersByTime(10_001);
+		releases.refreshIfStale();
+		await releases.load();
+		expect(fetchMock).toHaveBeenCalledTimes(2);
+		expect(releases.find("example")).toBe(before);
+		expect(releases.tools()).toBe(list);
+		expect(releases.status()).toBe("ready");
+	});
+
+	it("replaces the apps when a reread finds another release", async () => {
+		fetchMock.mockImplementationOnce(async () => answer(manifest(["Example", "Editor"])));
+		fetchMock.mockImplementationOnce(async () => answer(manifest(["Example"])));
+		const releases = await freshReleases();
+		await releases.load();
+		const before = releases.find("example");
+		vi.advanceTimersByTime(10_001);
+		releases.refreshIfStale();
+		await releases.load();
+		expect(releases.find("example")).not.toBe(before);
+		expect(releases.find("editor")).toBeUndefined();
+	});
+
+	it("keeps the last release when a later read is not a manifest", async () => {
+		fetchMock.mockImplementationOnce(async () => answer(manifest(["Example"])));
+		fetchMock.mockImplementationOnce(async () => new Response("<!doctype html>"));
+		fetchMock.mockImplementationOnce(async () => answer(manifest(["Example", "Editor"])));
+		const releases = await freshReleases();
+		await releases.load();
+		for (const expected of [["Example"], ["Example", "Editor"]]) {
+			vi.advanceTimersByTime(10_001);
+			releases.refreshIfStale();
+			await releases.load();
+			expect(releases.tools().map((tool) => tool.name)).toEqual(expected);
+		}
+	});
+
 	it("rereads only after ten seconds", async () => {
 		fetchMock.mockImplementation(async () => answer(manifest(["Example"])));
 		const releases = await freshReleases();
@@ -127,5 +169,70 @@ describe("releases", () => {
 		vi.advanceTimersByTime(1_001);
 		releases.refreshIfStale();
 		expect(fetchMock).toHaveBeenCalledTimes(2);
+	});
+});
+
+describe("watching releases", () => {
+	const fetchMock = vi.fn<typeof fetch>();
+	let visibility: DocumentVisibilityState;
+	let stop = () => {};
+
+	beforeEach(() => {
+		vi.useFakeTimers();
+		fetchMock.mockReset();
+		fetchMock.mockImplementation(async () => answer(manifest(["Example"])));
+		vi.stubGlobal("fetch", fetchMock);
+		visibility = "visible";
+		vi.spyOn(document, "visibilityState", "get").mockImplementation(() => visibility);
+	});
+	afterEach(() => {
+		stop();
+		vi.restoreAllMocks();
+		vi.unstubAllGlobals();
+		vi.useRealTimers();
+	});
+
+	async function watch() {
+		vi.resetModules();
+		const { releases, watchReleases, POLL_MS } = await import("./releases.ts");
+		stop = watchReleases();
+		await releases.load();
+		return { releases, POLL_MS };
+	}
+
+	it("rereads on a timer while the tab is visible, with no focus or navigation", async () => {
+		const { POLL_MS } = await watch();
+		expect(fetchMock).toHaveBeenCalledTimes(1);
+		await vi.advanceTimersByTimeAsync(POLL_MS);
+		expect(fetchMock).toHaveBeenCalledTimes(2);
+		await vi.advanceTimersByTimeAsync(POLL_MS);
+		expect(fetchMock).toHaveBeenCalledTimes(3);
+	});
+
+	it("drops a tool that was turned off from a tab that stayed inside it", async () => {
+		const { releases, POLL_MS } = await watch();
+		expect(releases.find("example")).toBeDefined();
+		fetchMock.mockImplementation(async () => answer(manifest([])));
+		await vi.advanceTimersByTimeAsync(POLL_MS);
+		expect(releases.find("example")).toBeUndefined();
+	});
+
+	it("leaves a hidden tab alone, and rereads once it is shown again", async () => {
+		const { POLL_MS } = await watch();
+		visibility = "hidden";
+		await vi.advanceTimersByTimeAsync(POLL_MS * 3);
+		expect(fetchMock).toHaveBeenCalledTimes(1);
+		visibility = "visible";
+		document.dispatchEvent(new Event("visibilitychange"));
+		await vi.advanceTimersByTimeAsync(0);
+		expect(fetchMock).toHaveBeenCalledTimes(2);
+	});
+
+	it("stops rereading when the watch is stopped", async () => {
+		const { POLL_MS } = await watch();
+		stop();
+		window.dispatchEvent(new Event("focus"));
+		await vi.advanceTimersByTimeAsync(POLL_MS * 2);
+		expect(fetchMock).toHaveBeenCalledTimes(1);
 	});
 });

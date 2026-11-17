@@ -1,4 +1,4 @@
-/* Cards: panels on the surface colour with a quiet border. */
+/* Cards: panels on the surface colour with a quiet border, and the parts cards are built from. */
 .card {
 	display: flex;
 	flex-direction: column;
@@ -18,10 +18,43 @@
 	gap: 0;
 }
 
-.card[aria-selected="true"],
-.card[aria-current="true"] {
-	border-color: var(--suite-accent);
-	background: var(--suite-accent-subtle);
+/* A card's heading with an icon before it. */
+.card-title {
+	display: flex;
+	align-items: center;
+	gap: var(--suite-space-2);
+	margin: 0;
+	font-size: var(--suite-font-size-lg);
+}
+
+.card-title > .icon {
+	color: var(--suite-text-muted);
+}
+
+/* An icon on a quiet square, at the start of a card header or a row. */
+.icon-chip {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	inline-size: var(--suite-control-height);
+	block-size: var(--suite-control-height);
+	border-radius: var(--suite-radius);
+	background: var(--suite-surface-hover);
+	color: var(--suite-text-muted);
+}
+
+/* A bordered list with a divider between its rows. Each row lays out its own content. */
+.row-list {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	border: 1px solid var(--suite-border);
+	border-radius: var(--suite-radius);
+}
+
+.row-list > * + * {
+	border-block-start: 1px solid var(--suite-border);
 }
 
 .empty-state {
@@ -49,4 +82,9 @@
 	font-size: var(--suite-font-size-lg);
 	font-weight: var(--suite-font-weight-bold);
 	color: var(--suite-text);
+}
+
+/* One line of text inside a card or dialog, where the full empty state would be too tall. */
+.empty-state--compact {
+	padding: var(--suite-space-5) var(--suite-space-4);
 }

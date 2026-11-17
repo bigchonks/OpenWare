@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from suite_harness.model.connect import Chat
+from suite_harness.patch import patch_lines
 from suite_shared.errors import ErrorCode, HarnessError
 from suite_shared.scoring import QualitySettings
 from suite_shared.spec import Spec
@@ -33,7 +34,7 @@ Each score is a number from 0 to 1, where 1 means no problems."""
 def number_hunks(diff: str) -> tuple[str, int]:
     count = 0
     lines = []
-    for line in diff.splitlines():
+    for line in patch_lines(diff):
         if line.startswith("@@"):
             count += 1
         lines.append(f"[hunk {count}] {line}" if line.startswith("@@") else line)

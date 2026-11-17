@@ -1,6 +1,7 @@
 import { posix } from "node:path";
 import { Node, type SourceFile, SyntaxKind } from "ts-morph";
 import { dirOf } from "../names.ts";
+import { buildUrl } from "./syntax.ts";
 
 export interface ImportRef {
 	specifier: string;
@@ -25,7 +26,19 @@ function dynamicImports(source: SourceFile): ImportRef[] {
 	});
 }
 
-/** Every module a file depends on: imports, `export ... from` and `import("...")`. */
+/** Files named by `new URL("./x.ts", import.meta.url)`, which the build bundles as it does an import. */
+function urlReferences(source: SourceFile): ImportRef[] {
+	return source.getDescendantsOfKind(SyntaxKind.NewExpression).flatMap((call) => {
+		const specifier = buildUrl(call.compilerNode)?.path;
+		if (specifier === undefined || !specifier.startsWith(".")) return [];
+		return [{ specifier, line: call.getStartLineNumber(), typeOnly: false }];
+	});
+}
+
+/**
+ * Every module a file depends on: imports, `export ... from`, `import("...")` and
+ * `new URL("...", import.meta.url)`.
+ */
 export function collectImports(source: SourceFile): ImportRef[] {
 	const imports = source.getImportDeclarations().map((node) => ({
 		specifier: node.getModuleSpecifierValue(),
@@ -37,7 +50,7 @@ export function collectImports(source: SourceFile): ImportRef[] {
 		if (specifier === undefined) return [];
 		return [{ specifier, line: node.getStartLineNumber(), typeOnly: node.isTypeOnly() }];
 	});
-	return [...imports, ...reexports, ...dynamicImports(source)];
+	return [...imports, ...reexports, ...dynamicImports(source), ...urlReferences(source)];
 }
 
 function packageName(specifier: string): string {

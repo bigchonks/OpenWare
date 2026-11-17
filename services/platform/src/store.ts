@@ -1,18 +1,32 @@
 import type { FileDigest } from "./build-id.ts";
 import type { Environment, Release } from "./release.ts";
 
+/** A run of bytes inside a file. */
+export interface ByteRange {
+	offset: number;
+	length: number;
+}
+
 /** The read part of the R2 bucket API. The platform never writes to the bucket. */
 export interface Bucket {
-	get(key: string): Promise<{ body: ReadableStream; size: number; text(): Promise<string> } | null>;
+	/** `size` is the whole object's, also when `range` asks for a part of it. */
+	get(
+		key: string,
+		options?: { range: ByteRange },
+	): Promise<{ body: ReadableStream; size: number; text(): Promise<string> } | null>;
 	head(key: string): Promise<{ size: number } | null>;
+	/** Keys in order. `startAfter` leaves out that key and every key before it. */
 	list(options: {
 		prefix: string;
 		cursor?: string;
+		startAfter?: string;
 	}): Promise<{ objects: { key: string }[]; truncated: boolean; cursor?: string }>;
 }
 
 export interface FileBody {
+	/** The file's bytes, or only those of the range that was asked for. */
 	body: ReadableStream | Uint8Array<ArrayBuffer>;
+	/** The size of the whole file. */
 	size: number;
 }
 
@@ -20,7 +34,10 @@ export interface FileBody {
 export interface ReleaseSource {
 	current(environment: Environment): Promise<Release | null>;
 	disabledTools(): Promise<string[]>;
-	buildFile(tool: string, build: string, path: string): Promise<FileBody | null>;
+	/** `range` must lie inside the file. */
+	buildFile(tool: string, build: string, path: string, range?: ByteRange): Promise<FileBody | null>;
+	/** The size of a build file, without opening it. */
+	buildFileSize(tool: string, build: string, path: string): Promise<number | null>;
 }
 
 export interface BuildRecord {
@@ -81,8 +98,20 @@ export class ReleaseReader implements ReleaseSource {
 		return (await this.json<{ tools: string[] }>(releaseKeys.disabled))?.tools ?? [];
 	}
 
-	async buildFile(tool: string, build: string, path: string): Promise<FileBody | null> {
-		const object = await this.reader.get(releaseKeys.buildFile(tool, build, path));
+	async buildFile(
+		tool: string,
+		build: string,
+		path: string,
+		range?: ByteRange,
+	): Promise<FileBody | null> {
+		const key = releaseKeys.buildFile(tool, build, path);
+		const object = await (range === undefined
+			? this.reader.get(key)
+			: this.reader.get(key, { range }));
 		return object === null ? null : { body: object.body, size: object.size };
+	}
+
+	async buildFileSize(tool: string, build: string, path: string): Promise<number | null> {
+		return (await this.reader.head(releaseKeys.buildFile(tool, build, path)))?.size ?? null;
 	}
 }

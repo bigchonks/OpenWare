@@ -1,16 +1,24 @@
 """The coordinator's HTTP API. Reads are public; uploads and reports are hotkey-signed (btauth/1)."""
 
 import hmac
+import math
+import threading
+from collections.abc import Callable
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI, HTTPException, Query, Request, Response
+from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
+from starlette.datastructures import Headers
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from suite_chain.auth import AuthError, RequestVerifier
+from suite_chain.auth import AuthError, RequestVerifier, is_signed
 from suite_chain.keys import verify
 from suite_coordinator.context import controls, fixed_bugs, met_criteria
 from suite_coordinator.controls import revert_merge, set_control
@@ -24,13 +32,18 @@ from suite_coordinator.uploads import (
     credit_rao,
     current_price_rao,
 )
+from suite_shared.consensus import usable
 from suite_shared.images import ImageRelease as SignedImage
 from suite_shared.images import check_release
 from suite_shared.incentives import miner_weights
-from suite_shared.ledger import banned_coldkeys, digest, replay_scores
-from suite_shared.spec import load_spec
+from suite_shared.ledger import Record, banned_coldkeys, coldkeys_of, digest, replay_scores
+from suite_shared.schemas import problems
 
 VERSION = "0.1.0"
+REPORT_BODY_LIMIT = 8 * 1024 * 1024
+"""Bytes. A full report with every gate, claim and fingerprint stays under one megabyte."""
+BODY_LIMIT = 64 * 1024
+"""Bytes, for every request that is neither an upload nor a report."""
 
 
 class ControlRequest(BaseModel):
@@ -57,6 +70,110 @@ class ReportRequest(BaseModel):
     submission_id: str
     report: dict[str, Any]
     signature: str
+
+
+class BodyLimit:
+    """Refuses a request whose body is larger than its path allows, with 413.
+
+    The body is counted as it arrives, so a request is refused before it is held in memory or
+    its sender is known, whether or not it declares its length.
+    """
+
+    def __init__(self, app: ASGIApp, limit_of: Callable[[str], int]) -> None:
+        self.app = app
+        self.limit_of = limit_of
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http" or scope["method"] in ("GET", "HEAD", "OPTIONS"):
+            await self.app(scope, receive, send)
+            return
+        # Off the event loop: the limit of an upload is read from the owner's files.
+        limit = await run_in_threadpool(self.limit_of, scope["path"])
+        refusal = f"The request body must be at most {limit} bytes"
+        declared = Headers(scope=scope).get("content-length", "")
+        if declared.isdigit() and int(declared) > limit:
+            await JSONResponse({"detail": refusal}, 413)(scope, receive, send)
+            return
+        received = 0
+
+        async def counted() -> Message:
+            nonlocal received
+            message = await receive()
+            if message["type"] == "http.request":
+                received += len(message.get("body", b""))
+                if received > limit:
+                    raise HTTPException(413, refusal)
+            return message
+
+        await self.app(scope, counted, send)
+
+
+def _finite(value: Any) -> bool:
+    """Whether parsed JSON holds no NaN or infinity, which JSON parsers accept and neither the
+    database nor a JSON response can carry."""
+    if isinstance(value, float):
+        return math.isfinite(value)
+    if isinstance(value, dict):
+        return all(_finite(item) for item in value.values())
+    if isinstance(value, list):
+        return all(_finite(item) for item in value)
+    return True
+
+
+def report_problems(
+    report: dict[str, Any], submission_id: str, main_commit: str, schema_dir: Path
+) -> list[str]:
+    """Why a validator's report is not stored, as readable lines; none when it is.
+
+    A report with a result must follow the report schema of the round's main commit, be one
+    consensus can combine, and name the submission and the commit it is filed under, which its
+    validator signed. A report without a result (status `error`) is checked against no schema:
+    consensus leaves it out, and it is how the harness reports output that breaks its own schema.
+    No report is stored with a number that is not finite, whatever its status.
+    """
+    if not _finite(report):
+        return ["The report holds a number that is not finite"]
+    status = report.get("status")
+    if status == "error":
+        return []
+    if status not in ("scored", "failed"):
+        return ["status must be scored, failed or error"]
+    found = problems(schema_dir, "score-report.schema.json", report)
+    if found:
+        return found
+    evaluated = report["submission"]
+    if evaluated["id"] != submission_id:
+        found.append(f"The report is for submission {evaluated['id']}, not {submission_id}")
+    if evaluated["main_commit"] != main_commit:
+        found.append(
+            f"The report is for main {evaluated['main_commit']}; the round is on {main_commit}"
+        )
+    if not usable(report):
+        found.append("The report cannot be combined with other reports")
+    return found
+
+
+def _scores_json(history: list[Record], coordinator: Coordinator, main: str) -> dict[str, Any]:
+    scoring = coordinator.scoring(main)
+    replayed = replay_scores(history)
+    banned = banned_coldkeys(history)
+    coldkeys = coldkeys_of(history)
+    eligible = {h for h, _ in replayed if coldkeys.get(h) not in banned}
+    shares = {p.id: p.emission_share for p in coordinator.projects(main).values()}
+    weights = miner_weights(
+        replayed,
+        shares,
+        eligible,
+        scoring.score.concentration_cap,
+        scoring.score.cap_min_miners,
+    )
+    return {
+        "scores": [
+            {"hotkey": h, "project": p, "score": round(s, 6)}
+            for (h, p), s in sorted(replayed.items())
+        ],
+        "weights": {h: round(w, 6) for h, w in weights.items()},
+    }
 
 
 def _round_json(row: Round) -> dict[str, Any]:
@@ -99,12 +216,24 @@ def _submission_json(row: Submission) -> dict[str, Any]:
 
 def create_app(coordinator: Coordinator) -> FastAPI:
     app = FastAPI(title="Suite coordinator", version=VERSION)
+
+    def body_limit(path: str) -> int:
+        if path == "/v1/uploads":
+            return coordinator.rounds().uploads.max_blob_kb * 1024
+        return REPORT_BODY_LIMIT if path == "/v1/reports" else BODY_LIMIT
+
+    # Added first, so CORS wraps it and a refusal reaches a browser like any other answer.
+    app.add_middleware(BodyLimit, limit_of=body_limit)
     app.add_middleware(
         CORSMiddleware, allow_origins=["*"], allow_methods=["GET", "POST"], allow_headers=["*"]
     )
     verifier = RequestVerifier(coordinator.keys.hotkey_ss58)
+    scores_lock = threading.Lock()
+    scores_cache: dict[tuple[int, str | None, str], dict[str, Any]] = {}
 
     async def signed_caller(request: Request) -> tuple[str, bytes]:
+        if not is_signed(request.headers):
+            raise HTTPException(401, "Signature check failed: the request is not signed")
         body = await request.body()
         path = request.url.path + (f"?{request.url.query}" if request.url.query else "")
         try:
@@ -175,9 +304,13 @@ def create_app(coordinator: Coordinator) -> FastAPI:
             if row is None or row.status not in ("evaluating", "finalized"):
                 raise HTTPException(404, "The round is not being evaluated")
             tasks = []
-            for evaluation in session.scalars(select(Evaluation).where(Evaluation.round == number)):
-                submission = session.get(Submission, evaluation.submission_id)
-                assert submission is not None
+            competing = (
+                select(Evaluation, Submission)
+                .join(Submission, Submission.id == Evaluation.submission_id)
+                .where(Evaluation.round == number)
+                .order_by(Evaluation.id)
+            )
+            for evaluation, submission in session.execute(competing):
                 tasks.append(
                     {
                         "submission_id": submission.id,
@@ -214,28 +347,44 @@ def create_app(coordinator: Coordinator) -> FastAPI:
                 for r in session.scalars(select(Report).where(Report.round == number))
             ]
 
-    @app.post("/v1/reports")
-    async def post_report(request: Request) -> dict[str, Any]:
-        caller, body = await signed_caller(request)
-        posted = ReportRequest.model_validate_json(body)
-        report_sha = digest(posted.report)
-        if not verify(caller, bytes.fromhex(report_sha), bytes.fromhex(posted.signature)):
-            raise HTTPException(400, "The report signature does not match the report")
+    def accepting(
+        session: Session, posted: ReportRequest, caller: str, lock: bool = False
+    ) -> tuple[str, float]:
+        """The round's main commit and the caller's stake, while the round takes the caller's
+        report on the submission. Raises the refusal otherwise.
+
+        With `lock` the round's row stays locked until the transaction ends. Writing the
+        consensus locks it too, so a report is stored either before the consensus reads the
+        round's reports or not at all.
+        """
+        row = session.get(Round, posted.round, with_for_update=lock)
+        if row is None or row.status != "evaluating" or row.main_commit is None:
+            raise HTTPException(409, "The round is not being evaluated")
+        stakes = {v["hotkey"]: float(v["stake"]) for v in row.validators}
+        if caller not in stakes:
+            raise HTTPException(403, "Not one of this round's validators")
+        evaluation = session.scalars(
+            select(Evaluation).where(
+                Evaluation.round == posted.round,
+                Evaluation.submission_id == posted.submission_id,
+            )
+        ).first()
+        if evaluation is None:
+            raise HTTPException(404, "No such submission in this round")
+        if evaluation.result is not None:
+            raise HTTPException(409, "The round's result for this submission is already recorded")
+        return row.main_commit, stakes[caller]
+
+    def store_report(caller: str, posted: ReportRequest, report_sha: str) -> None:
+        with coordinator.sessions() as session:
+            main, _ = accepting(session, posted, caller)
+        found = report_problems(
+            posted.report, posted.submission_id, main, coordinator.checkout(main) / "schemas"
+        )
+        if found:
+            raise HTTPException(400, "The report is refused: " + "; ".join(found[:5]))
         with coordinator.sessions.begin() as session:
-            row = session.get(Round, posted.round)
-            if row is None or row.status != "evaluating":
-                raise HTTPException(409, "The round is not being evaluated")
-            stakes = {v["hotkey"]: float(v["stake"]) for v in row.validators}
-            if caller not in stakes:
-                raise HTTPException(403, "Not one of this round's validators")
-            exists = session.scalars(
-                select(Evaluation).where(
-                    Evaluation.round == posted.round,
-                    Evaluation.submission_id == posted.submission_id,
-                )
-            ).first()
-            if exists is None:
-                raise HTTPException(404, "No such submission in this round")
+            _, stake = accepting(session, posted, caller, lock=True)
             previous = session.scalars(
                 select(Report).where(
                     Report.round == posted.round,
@@ -251,29 +400,40 @@ def create_app(coordinator: Coordinator) -> FastAPI:
                     round=posted.round,
                     submission_id=posted.submission_id,
                     validator=caller,
-                    stake=stakes[caller],
+                    stake=stake,
                     report=posted.report,
                     report_sha256=report_sha,
                     signature=posted.signature,
                     created_at=datetime.now(UTC),
                 )
             )
+
+    @app.post("/v1/reports")
+    async def post_report(request: Request) -> dict[str, Any]:
+        caller, body = await signed_caller(request)
+        try:
+            posted = ReportRequest.model_validate_json(body)
+            signature = bytes.fromhex(posted.signature)
+        except ValueError as error:
+            raise HTTPException(
+                400, "The body must hold round, submission_id, report and a hex signature"
+            ) from error
+        report_sha = digest(posted.report)
+        if not verify(caller, bytes.fromhex(report_sha), signature):
+            raise HTTPException(400, "The report signature does not match the report")
+        await run_in_threadpool(store_report, caller, posted, report_sha)
         return {"report_sha256": report_sha}
 
-    @app.post("/v1/uploads")
-    async def upload(
-        request: Request,
-        project: str,
-        bundle_sha256: str,
-        round_number: int = Query(alias="round"),
+    def take_upload(
+        caller: str, project: str, bundle_sha256: str, round_number: int, blob: bytes
     ) -> dict[str, Any]:
-        caller, body = await signed_caller(request)
-        settings = coordinator.rounds().uploads
-        projects = set(coordinator.projects())
+        main = coordinator.main()
+        settings = coordinator.rounds(main).uploads
+        projects = set(coordinator.projects(main))
         try:
-            with coordinator.sessions.begin() as session:
+            with coordinator.upload_lock, coordinator.sessions.begin() as session:
                 receipt = accept_upload(
-                    session, coordinator.blobs, caller, project, bundle_sha256, round_number, body,
+                    session, coordinator.blobs, caller, project, bundle_sha256, round_number, blob,
                     datetime.now(UTC), settings, projects,
                 )  # fmt: skip
         except UploadRefusedError as refused:
@@ -283,6 +443,18 @@ def create_app(coordinator: Coordinator) -> FastAPI:
             "price_rao": receipt.price_rao,
             "credit_rao": receipt.credit_rao,
         }
+
+    @app.post("/v1/uploads")
+    async def upload(
+        request: Request,
+        project: str,
+        bundle_sha256: str,
+        round_number: int = Query(alias="round"),
+    ) -> dict[str, Any]:
+        caller, body = await signed_caller(request)
+        return await run_in_threadpool(
+            take_upload, caller, project, bundle_sha256, round_number, body
+        )
 
     @app.get("/v1/credit/{coldkey}")
     def credit(coldkey: str) -> dict[str, Any]:
@@ -304,16 +476,16 @@ def create_app(coordinator: Coordinator) -> FastAPI:
 
     @app.get("/v1/spec")
     def spec() -> dict[str, Any]:
-        root = coordinator.checkout()
+        main = coordinator.main()
         with coordinator.sessions() as session:
             met = set(met_criteria(session))
             fixed = set(fixed_bugs(session))
             paused = controls(session, "project_paused")
         projects = {}
-        for project in coordinator.projects().values():
-            if not (root / "product/spec" / f"{project.id}.yaml").is_file():
+        for project in coordinator.projects(main).values():
+            loaded = coordinator.spec(project.id, main)
+            if loaded is None:
                 continue
-            loaded = load_spec(root, project.id)
             projects[project.id] = {
                 "emission_share": project.emission_share,
                 "paused": project.id in paused,
@@ -341,7 +513,7 @@ def create_app(coordinator: Coordinator) -> FastAPI:
                     for b in loaded.bugs
                 ],
             }
-        return {"main_commit": coordinator.main(), "projects": projects}
+        return {"main_commit": main, "projects": projects}
 
     @app.get("/v1/ledger/head")
     def ledger_head() -> dict[str, Any]:
@@ -372,31 +544,26 @@ def create_app(coordinator: Coordinator) -> FastAPI:
 
     @app.get("/v1/scores")
     def scores() -> dict[str, Any]:
-        """Miner scores and weights replayed from the ledger, as validators compute them."""
+        """Miner scores and weights replayed from the ledger, as validators compute them.
+
+        The answer changes only when the ledger grows or main moves, so it is computed once for
+        each such state: replaying reads every record.
+        """
+        main = coordinator.main()
         with coordinator.sessions() as session:
-            history = records(session, limit=10**9)
-        scoring = coordinator.scoring()
-        replayed = replay_scores(history)
-        banned = banned_coldkeys(history)
-        coldkeys = {
-            r.body["hotkey"]: r.body.get("coldkey") for r in history if r.kind == "submission"
-        }
-        eligible = {h for h, _ in replayed if coldkeys.get(h) not in banned}
-        shares = {p.id: p.emission_share for p in coordinator.projects().values()}
-        weights = miner_weights(
-            replayed,
-            shares,
-            eligible,
-            scoring.score.concentration_cap,
-            scoring.score.cap_min_miners,
-        )
-        return {
-            "scores": [
-                {"hotkey": h, "project": p, "score": round(s, 6)}
-                for (h, p), s in sorted(replayed.items())
-            ],
-            "weights": {h: round(w, 6) for h, w in weights.items()},
-        }
+            newest = latest(session)
+        head = (newest.seq, newest.hash) if newest else (-1, None)
+        with scores_lock:
+            known = scores_cache.get((*head, main))
+            if known is not None:
+                return known
+            with coordinator.sessions() as session:
+                history = records(session, limit=10**9)
+            # A record appended since the head was read is part of what was replayed.
+            replayed = (history[-1].seq, history[-1].hash) if history else (-1, None)
+            scores_cache.clear()
+            scores_cache[(*replayed, main)] = _scores_json(history, coordinator, main)
+            return scores_cache[(*replayed, main)]
 
     @app.get("/v1/controls")
     def control_state() -> dict[str, list[str]]:
@@ -420,7 +587,10 @@ def create_app(coordinator: Coordinator) -> FastAPI:
         admin(request)
         if action not in ("pause", "ban"):
             raise HTTPException(404, "Unknown control")
-        set_control(coordinator, action, posted.target, posted.on, posted.reason)
+        try:
+            set_control(coordinator, action, posted.target, posted.on, posted.reason)
+        except ValueError as error:
+            raise HTTPException(409, str(error)) from error
         return {"status": "ok"}
 
     @app.post("/v1/admin/revert")

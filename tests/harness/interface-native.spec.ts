@@ -1,8 +1,7 @@
-import { spawn } from "node:child_process";
 import { mkdtempSync, readFileSync } from "node:fs";
+import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createInterface } from "node:readline";
 import { test as base, expect } from "@playwright/test";
 import {
 	fixturePath,
@@ -10,8 +9,10 @@ import {
 	NativeApp,
 	type NativeLocator,
 	type Role,
+	removeHome,
 	setWaitTimeout,
 } from "@suite/e2e/native";
+import { headlessCommands } from "./interface-support.ts";
 
 // The owner's interface check of a native tool: the plan of interface-check.spec.ts, run against the
 // release binary over the accessibility bus. The app opens the plan's files from its command line,
@@ -59,25 +60,7 @@ const plan = JSON.parse(readFileSync(process.env.SUITE_INTERFACE_PLAN ?? "", "ut
 async function implementedCommands(): Promise<string[]> {
 	const binary = process.env.SUITE_HEADLESS;
 	if (!binary) throw new Error("SUITE_HEADLESS is not set; run through the harness");
-	const child = spawn(binary, [], { stdio: "pipe" });
-	const lines = createInterface({ input: child.stdout });
-	const answer = new Promise<string[]>((resolve, reject) => {
-		lines.once("line", (line) => {
-			const response = JSON.parse(line) as { ok: boolean; result?: string[]; error?: string };
-			if (response.ok) resolve(response.result ?? []);
-			else reject(new Error(response.error));
-		});
-		child.once("exit", () => reject(new Error("the headless binary exited")));
-		// A binary that is not built yet fails to start, and the write to it fails with it.
-		child.once("error", reject);
-		child.stdin.on("error", reject);
-	});
-	child.stdin.write(`${JSON.stringify({ id: 1, op: "commands" })}\n`);
-	try {
-		return await answer;
-	} finally {
-		child.kill();
-	}
+	return headlessCommands(binary);
 }
 
 function logged(log: string): string[] {
@@ -93,16 +76,25 @@ const test = base.extend<object, { shared: Shared }>({
 		// biome-ignore lint/correctness/noEmptyPattern: Playwright reads a fixture's dependencies from this pattern.
 		async ({}, use) => {
 			setWaitTimeout();
-			const log = join(mkdtempSync(join(tmpdir(), "suite-interface-")), "commands.log");
-			const app = await NativeApp.launch({
-				args: plan.open.map((name) => fixturePath(plan.project, name)),
-				env: { SUITE_COMMAND_LOG: log, SUITE_SETUP: JSON.stringify(plan.setup) },
-			});
+			const folder = mkdtempSync(join(tmpdir(), "suite-interface-"));
+			const log = join(folder, "commands.log");
+			let app: NativeApp | undefined;
 			try {
+				app = await NativeApp.launch({
+					args: plan.open.map((name) => fixturePath(plan.project, name)),
+					env: { SUITE_COMMAND_LOG: log, SUITE_SETUP: JSON.stringify(plan.setup) },
+				});
 				const implemented = await implementedCommands().catch(() => null);
 				await use({ app, log, implemented });
 			} finally {
-				await app.kill().catch(() => undefined);
+				// The app writes the log, so its home and the log's folder go once it has ended.
+				if (app !== undefined) {
+					await app.kill().catch(() => undefined);
+					await removeHome(app.home).catch(() => undefined);
+				}
+				await rm(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }).catch(
+					() => undefined,
+				);
 			}
 		},
 		{ scope: "worker" },

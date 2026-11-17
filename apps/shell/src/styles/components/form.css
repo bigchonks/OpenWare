@@ -1,4 +1,7 @@
-/* Form controls. Bare inputs, selects and textareas get the control look; `.input` and `.select` are aliases. */
+/*
+ * Form controls. Bare inputs, selects and textareas get the control look. A select has no arrow of
+ * its own: the Theme select, the only one, lays an icon over it (theme-switch.css).
+ */
 :where(
 	input:not(
 		[type="checkbox"],
@@ -12,9 +15,7 @@
 		[type="reset"]
 	),
 	select,
-	textarea,
-	.input,
-	.select
+	textarea
 ) {
 	--control-border: var(--suite-border-strong);
 	min-block-size: var(--suite-control-height);
@@ -39,33 +40,23 @@
 	resize: vertical;
 }
 
-:where(select, .select) {
-	--chevron: var(--suite-text-muted);
+:where(select) {
 	inline-size: auto;
 	padding-inline-end: var(--suite-space-8);
 	appearance: none;
-	background-image:
-		linear-gradient(45deg, transparent 50%, var(--chevron) 50%),
-		linear-gradient(135deg, var(--chevron) 50%, transparent 50%);
-	background-position:
-		calc(100% - 17px) 55%,
-		calc(100% - 12px) 55%;
-	background-size: 5px 5px;
-	background-repeat: no-repeat;
 	cursor: pointer;
 }
 
-:where(select, .select) option {
+:where(select) option {
 	background: var(--suite-surface-raised);
 	color: var(--suite-text);
 }
 
-:where(input, select, textarea, .input, .select):hover:not(:disabled) {
+:where(input, select, textarea):hover:not(:disabled) {
 	--control-border: var(--suite-text-muted);
-	--chevron: var(--suite-text);
 }
 
-:where(input, select, textarea, .input, .select):focus-visible {
+:where(input, select, textarea):focus-visible {
 	--control-border: var(--suite-focus);
 }
 
@@ -74,13 +65,13 @@
 	opacity: 1;
 }
 
-:where(input, select, textarea, .input, .select):disabled {
+:where(input, select, textarea):disabled {
 	--control-border: var(--suite-border);
 	color: var(--suite-text-subtle);
 	cursor: not-allowed;
 }
 
-:where(input, select, textarea, .input, .select)[aria-invalid="true"] {
+:where(input, select, textarea)[aria-invalid="true"] {
 	--control-border: var(--suite-danger);
 }
 
@@ -102,24 +93,10 @@ label {
 	font-weight: var(--suite-font-weight-medium);
 }
 
-.label {
-	font-size: var(--suite-font-size-sm);
-	font-weight: var(--suite-font-weight-medium);
-	color: var(--suite-text-muted);
-}
-
 .hint {
 	margin: 0;
 	font-size: var(--suite-font-size-sm);
 	color: var(--suite-text-muted);
-}
-
-.check {
-	display: inline-flex;
-	align-items: center;
-	gap: var(--suite-space-2);
-	font-weight: var(--suite-font-weight-regular);
-	cursor: pointer;
 }
 
 .input-icon {

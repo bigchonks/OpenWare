@@ -76,12 +76,15 @@ match updater.check(Channel::Stable) {
 1. It checks the Ed25519 signature of the download's entry before it downloads anything. The signature covers the tool's id, the version, the system and the file's SHA-256, so an older file cannot be offered as a newer version.
 2. It downloads the file beside the running program, and stops when more bytes arrive than the signed size.
 3. It checks the file's size and SHA-256.
-4. On Linux it unpacks the program from the `.tar.gz` archive and makes it executable.
-5. It replaces the running program. On Windows the old program is moved aside first, since a running program cannot be overwritten.
+4. When the file is a gzip archive, as the Linux download is, it unpacks the program from it. The file's first bytes say whether it is one, not its address, which the signature does not cover.
+5. It refuses a file that is not a program for the system: an ELF file on Linux, an executable (`MZ`) on Windows. Other systems are not checked.
+6. It makes the program executable and replaces the running program with it. On Windows the old program is moved aside first, since a running program cannot be overwritten.
 
-When a step fails, the running program stays as it was and the downloaded files are removed. An update is installed only when its version is greater than the running one, so a rollback on the platform never downgrades an installed app.
+When a step fails, the running program stays as it was and the downloaded files are removed. An install that ends with the app, because the user closed it, cannot remove its files: the next install removes them. They are beside the program, named after it with `.download-<number>` or `.update-<number>` added. An update is installed only when its version is greater than the running one, so a rollback on the platform never downgrades an installed app.
 
-Addresses must use HTTPS. Plain HTTP is accepted only for this computer (`localhost`, `*.localhost`, `127.0.0.1` and `[::1]`), which the local stack and tests use. A check waits at most 20 seconds, a connection 10 seconds, and a download stops when nothing arrives for 30 seconds.
+Restart after an install. On Linux the process cannot install a second update until it has, because the file it was started from is gone. `restart` works from any `Updater` of the process, also one made after the install.
+
+Addresses must use HTTPS. Plain HTTP is accepted only for this computer (`localhost`, `*.localhost`, `127.0.0.1` and `[::1]`), which the local stack and tests use, and only when the update site itself is such an address: a feed read over HTTPS can name only HTTPS downloads and pages. A check waits at most 20 seconds, a connection 10 seconds, and a download stops when nothing arrives for 30 seconds.
 
 ## Where the settings come from
 
@@ -149,7 +152,10 @@ bash scripts/native-vendor.sh
 cargo test --config packages/native-sdk/.cargo/config.toml --offline --manifest-path packages/native-sdk/Cargo.toml
 cargo clippy --config packages/native-sdk/.cargo/config.toml --offline --manifest-path packages/native-sdk/Cargo.toml --all-targets -- -D warnings
 cargo fmt --check --manifest-path packages/native-sdk/Cargo.toml
+(cd packages/native-sdk && cargo deny --locked --config ../../deny.toml check)
 ```
+
+The last command checks the crate's lockfile against the licences, advisories and sources in `deny.toml`, for Linux and Windows. It runs in the crate's folder so that Cargo reads the crate's own configuration. CI runs all five.
 
 The tests run a site on this computer and sign with a fixed test key. The crate's pinned crates must also be in each native tool's `Cargo.lock`; after changing them, resolve both lockfiles and run `scripts/native-vendor.sh`.
 

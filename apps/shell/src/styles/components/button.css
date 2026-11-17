@@ -1,9 +1,9 @@
 /*
- * Buttons. `.button` is the neutral default; unclassed <button> elements share it until pages
- * give them a variant. Links styled as buttons use the same classes.
+ * Buttons. Every button carries `.button` and a variant; links styled as buttons use the same
+ * classes. A button that has to keep keyboard focus while it is unavailable sets aria-disabled
+ * instead of disabled and looks the same.
  */
-.button,
-button:not([class]) {
+.button {
 	--button-bg: var(--suite-surface-hover);
 	--button-bg-hover: var(--suite-surface-active);
 	--button-bg-active: color-mix(in srgb, var(--suite-surface-active), var(--suite-text) 10%);
@@ -34,14 +34,12 @@ button:not([class]) {
 		color var(--motion-fast) var(--suite-easing);
 }
 
-.button:hover,
-button:not([class]):hover {
+.button:hover {
 	background: var(--button-bg-hover);
 	color: var(--button-fg);
 }
 
-.button:active,
-button:not([class]):active {
+.button:active {
 	background: var(--button-bg-active);
 }
 
@@ -94,8 +92,19 @@ button:not([class]):active {
 	inline-size: var(--suite-control-height-small);
 }
 
-.button--icon.button--large {
-	inline-size: var(--suite-control-height-large);
+/*
+ * Icon sizes follow the button, whatever size the icon was drawn at. Small comes last, so a small
+ * icon-only button keeps the small icon.
+ */
+.button .icon {
+	inline-size: 16px;
+	block-size: 16px;
+}
+
+.button--large .icon,
+.button--icon .icon {
+	inline-size: 20px;
+	block-size: 20px;
 }
 
 .button--small .icon {
@@ -116,8 +125,7 @@ button:not([class]):active {
 }
 
 .button:disabled,
-.button[aria-disabled="true"],
-button:not([class]):disabled {
+.button[aria-disabled="true"] {
 	--button-bg: var(--suite-surface-hover);
 	--button-bg-hover: var(--suite-surface-hover);
 	--button-bg-active: var(--suite-surface-hover);

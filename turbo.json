@@ -1,12 +1,22 @@
 {
 	"$schema": "https://turborepo.com/schema.json",
+	"globalDependencies": ["tsconfig.base.json"],
 	"tasks": {
 		"build:wasm": {
-			"inputs": ["crates/**", "!crates/*/pkg/**", "$TURBO_ROOT$/Cargo.lock"],
+			"inputs": [
+				"crates/**",
+				"!crates/*/pkg/**",
+				"$TURBO_ROOT$/Cargo.lock",
+				"$TURBO_ROOT$/Cargo.toml",
+				"$TURBO_ROOT$/rust-toolchain.toml",
+				"$TURBO_ROOT$/.cargo/config.toml",
+				"$TURBO_ROOT$/packages/tool-build/src/**"
+			],
 			"outputs": ["crates/*/pkg/**"]
 		},
 		"build": {
 			"dependsOn": ["^build", "build:wasm"],
+			"inputs": ["$TURBO_DEFAULT$", ".env*"],
 			"outputs": ["dist/**"],
 			"env": ["VITE_COORDINATOR_URL", "VITE_RELEASE_URL", "VITE_REPOSITORY_URL"]
 		},

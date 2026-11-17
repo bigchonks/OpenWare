@@ -1,19 +1,22 @@
 import json
+import re
 import shlex
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 from suite_harness.bench.stats import Comparison, compare, exact
-from suite_harness.gates.playwright_report import annotations
+from suite_harness.gates.playwright_report import annotations, test_outcomes
 from suite_harness.sandbox.docker import Container
 from suite_shared.benchmark import Benchmark
+from suite_shared.errors import ErrorCode, HarnessError
 from suite_shared.scoring import PerfSettings
 
 PLAYWRIGHT = "node_modules/.bin/playwright test -c tests/harness/playwright.config.ts"
 BLOCK = 5
 FUEL_TARGET = "wasm32-wasip1"
 WASM_OPT = "/w/base/node_modules/.bin/wasm-opt"
+_RUN = re.compile(r"run-\d+-side-[01]")
 
 
 class BenchmarkError(Exception):
@@ -51,6 +54,12 @@ class BenchSession:
     tool: str
     perf: PerfSettings
     timeout: int
+
+    @property
+    def ended(self) -> bool:
+        """Whether a step ran over its time limit. That stops the container, so nothing more can
+        be measured in this session."""
+        return not self.container.started
 
     def _sh(self, script: str, side: str) -> str:
         result = self.container.run(script, timeout=self.timeout)
@@ -151,9 +160,16 @@ class BenchSession:
             f"SUITE_FILES={flow} "
             f'SUITE_RUNS={runs} SUITE_ORIGINS=\'["http://app.localhost:4173","http://app.localhost:5173"]\''
         )
-        self.container.run(
+        step = self.container.run(
             f"cd /w/base && {env} {PLAYWRIGHT} {flow} > /w/bench.log 2>&1 || true", self.timeout
         )
+        if step.timed_out:
+            # Both builds run in the one step, and its report went with the container, so the
+            # side that was slow is not known. As in every other stage, running over the limit
+            # with the submission's code is the submission's failure.
+            raise HarnessError(
+                ErrorCode.MINER_TIMEOUT, f"{benchmark.path} ran over {self.timeout} seconds"
+            )
         report = self.container.read_file("/w/bench-report.json").decode(errors="replace")
         samples: dict[str, tuple[list[float], list[float]]] = {}
         for kind, field in (("suite-measure", "ms"), ("suite-size", "bytes")):
@@ -163,10 +179,16 @@ class BenchSession:
                     continue
                 metric = f"{note['name']} {field}"
                 samples.setdefault(metric, ([], []))[side].append(float(note[field]))
-        for side, name in ((0, "base"), (1, "candidate")):
-            if not samples or any(not values[side] for values in samples.values()):
-                log = self.container.run("tail -c 3000 /w/bench.log", 60).output
-                raise BenchmarkError(name, log)
+        unmeasured = [
+            side
+            for side in (0, 1)
+            if not samples or any(not values[side] for values in samples.values())
+        ]
+        if unmeasured:
+            log = self.container.run("tail -c 3000 /w/bench.log", 60).output
+            failed = _failed_side(report)
+            side = unmeasured[0] if failed is None else failed
+            raise BenchmarkError("candidate" if side else "base", log)
         return samples
 
 
@@ -182,3 +204,16 @@ def _project_position(name: str) -> tuple[int, int]:
     """`run-3-side-1` -> (3, 1)."""
     parts = name.split("-")
     return int(parts[1]), int(parts[3])
+
+
+def _failed_side(report: str) -> int | None:
+    """The side whose run failed, or None when the report names no failed run. Runs are chained,
+    so the first failure ends the benchmark and every later run is skipped: without this, a
+    candidate that fails in a warm-up run would leave nothing measured on either side and pass
+    for a benchmark that does not run on main."""
+    failed = [
+        _project_position(project)
+        for (_, _, project), outcome in test_outcomes(report).items()
+        if outcome == "failed" and _RUN.fullmatch(project)
+    ]
+    return min(failed)[1] if failed else None

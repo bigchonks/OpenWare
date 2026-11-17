@@ -47,6 +47,13 @@ PROTECTED_FILES = (
     "tools/*/bench/**",
 )
 
+GENERATED_FOLDERS = frozenset({"node_modules", "dist", "pkg", "target", "vendor", ".git", ".turbo"})
+"""Folder names that hold installed or built files wherever they appear. The structure check and
+the security scan skip them where the build tools put them, directly in a tool or a crate, and
+installed packages are links into owner code. The names are kept for installed and built files at
+any depth, so a submission may not touch a path below one. Nor may it submit a file of such a
+name: the built base holds a folder where that file would go."""
+
 
 @dataclass(frozen=True, slots=True)
 class Scope:
@@ -154,6 +161,14 @@ def check_scope(patch: Patch, project: Project, scope: Scope, scoring: Scoring) 
         raise HarnessError(
             ErrorCode.MINER_DEPENDENCY_CHANGE,
             f"{', '.join(dependency)}: dependencies are owner-managed. File a package request.",
+        )
+    generated = [p for p in paths if GENERATED_FOLDERS.intersection(p.split("/"))]
+    if generated:
+        raise HarnessError(
+            ErrorCode.MINER_PROTECTED_FILE,
+            f"{', '.join(generated)}: a path may not be, or lie in, a folder named "
+            f"{', '.join(sorted(GENERATED_FOLDERS))}. Those names are kept for installed and "
+            "built files. Keep source files out of them.",
         )
     protected = [p for p in paths if matches(p, PROTECTED_FILES)]
     if protected:

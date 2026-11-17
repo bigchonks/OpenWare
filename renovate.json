@@ -1,6 +1,11 @@
 {
 	"$schema": "https://docs.renovatebot.com/renovate-schema.json",
-	"extends": ["config:recommended", ":disableDependencyDashboard"],
+	"extends": [
+		"config:recommended",
+		":disableDependencyDashboard",
+		"helpers:pinGitHubActionDigests",
+		"docker:pinDigests"
+	],
 	"schedule": ["before 6am on the first day of the month"],
 	"timezone": "Europe/London",
 	"prConcurrentLimit": 5,
@@ -12,8 +17,8 @@
 		"minimumReleaseAge": null
 	},
 	"postUpgradeTasks": {
-		"commands": ["cargo vendor --locked vendor"],
-		"fileFilters": ["vendor/**"],
+		"commands": ["scripts/update-crates.sh"],
+		"fileFilters": ["Cargo.lock", "vendor/**"],
 		"executionMode": "branch"
 	},
 	"packageRules": [

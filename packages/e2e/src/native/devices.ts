@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process";
+import { type ChildProcess, spawn } from "node:child_process";
 import type { Audio } from "../audio/decode.ts";
 
 const RATE = 44100;
@@ -25,6 +25,15 @@ function toAudio(bytes: Buffer): Audio {
 	return { format: "wav", sampleRate: RATE, channels, encoding: "pcm16" };
 }
 
+// Recorders from their start to their end, whether or not a first sound ever arrived.
+const recorders = new Set<ChildProcess>();
+
+/** Ends every recorder still running: one a test left without calling stop keeps buffering. */
+export function stopRecorders(): void {
+	for (const recorder of recorders) recorder.kill("SIGKILL");
+	recorders.clear();
+}
+
 /** Starts recording what the session's Test Output device plays, once the first audio arrives. */
 export async function recordOutput(): Promise<Recording> {
 	const chunks: Buffer[] = [];
@@ -36,11 +45,23 @@ export async function recordOutput(): Promise<Recording> {
 		"--raw",
 		"--latency-msec=20",
 	]);
-	const closed = new Promise((done) => recorder.stdout.once("close", done));
+	recorders.add(recorder);
+	let complaint = "";
+	recorder.stderr.on("data", (chunk: Buffer) => {
+		complaint = (complaint + chunk.toString()).slice(-2000);
+	});
+	recorder.stdout.on("data", (chunk: Buffer) => chunks.push(chunk));
+	// Close comes after the last of the output has been read, so a first sound is never missed.
+	const closed = new Promise<string>((done) =>
+		recorder.once("close", (code, signal) => {
+			recorders.delete(recorder);
+			done(`parec ended before any audio arrived (${signal ?? code}): ${complaint.trim()}`);
+		}),
+	);
 	await new Promise<void>((started, failed) => {
-		recorder.once("error", failed);
+		recorder.on("error", (error) => failed(new Error(`parec did not start: ${error.message}`)));
 		recorder.stdout.once("data", () => started());
-		recorder.stdout.on("data", (chunk: Buffer) => chunks.push(chunk));
+		closed.then((reason) => failed(new Error(reason)));
 	});
 	return {
 		stop: async () => {

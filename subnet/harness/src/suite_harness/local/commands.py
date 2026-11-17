@@ -76,6 +76,13 @@ def local_steps(
     return candidate_steps(tool, crates, crates_changed, paths, security=True, shell=promotion)
 
 
+def static_jobs(jobs: int, *, native: bool) -> int:
+    """How many of a project's static steps run at once. A native tool's run one at a time: its
+    lint and its unit tests compile into one Cargo build directory, which Cargo locks, so side
+    by side one would spend its own time limit waiting for the other."""
+    return 1 if native else jobs
+
+
 def install_command(store: Path | None) -> Command:
     store_args = (f"--store-dir={store}",) if store else ()
     return ("pnpm", "install", "--frozen-lockfile", "--prefer-offline", *store_args)

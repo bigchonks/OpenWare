@@ -40,6 +40,7 @@ from suite_agent_miner.checking import Prepared, WorkTree, prepared_at
 from suite_agent_miner.client import SimError
 from suite_agent_miner.config import ConfigError, ProjectSettings, TaskSettings
 from suite_agent_miner.control import Control
+from suite_agent_miner.files import write_whole
 from suite_agent_miner.loop import AgentRun
 from suite_agent_miner.prompt import (
     PromptFacts,
@@ -49,6 +50,7 @@ from suite_agent_miner.prompt import (
     task_prompt,
 )
 from suite_agent_miner.repo import (
+    NETWORK_TRIES,
     WORK_DIR,
     GitError,
     clear_index,
@@ -59,6 +61,7 @@ from suite_agent_miner.repo import (
     has_commit,
     head,
     holds_work_on,
+    is_final,
     move_work,
     push,
     start_round,
@@ -84,6 +87,8 @@ KEEP_ROUNDS = 3
 """Rounds of each project whose task records (prompts, reports, diffs) are kept for the page."""
 POLL_SECONDS = 15.0
 """How often the miner asks the server which rounds are open."""
+PUSH_RETRY_SECONDS = 120.0
+"""The longest wait between tries of a push that a dropped connection kept back."""
 _PUSHED = threading.Lock()
 
 
@@ -102,6 +107,8 @@ class AgentJob:
     run_checks: Callable[[], str]
     model: str | None = None
     effort: str | None = None
+    check_seconds: float = 0.0
+    """How long the project's whole check takes, during which the agent's model is not called."""
 
 
 class Checker(Protocol):
@@ -218,16 +225,14 @@ class Pushed:
                 found = {}
             kept = {p: e for p, e in found.items() if isinstance(e, dict) and "base" in e}
             kept[project] = {"base": base, "commit": self.commit, "value": self.value}
-            path.parent.mkdir(exist_ok=True)
-            path.write_text(json.dumps({"projects": kept}), encoding="utf-8")
+            write_whole(path, json.dumps({"projects": kept}))
 
 
 def write_round_file(tree: "WorkTree", number: int, project: str, base: str) -> None:
     """The round, project, base and ports the tree's work is on, for `agent-miner check` and for
     the project's next run, which carries the work on from there."""
     state = {"round": number, "project": project, "base": base, "ports": tree.ports}
-    (tree.path / WORK_DIR).mkdir(exist_ok=True)
-    (tree.path / ROUND_FILE).write_text(json.dumps(state), encoding="utf-8")
+    write_whole(tree.path / ROUND_FILE, json.dumps(state))
 
 
 def carry_onto(
@@ -304,6 +309,8 @@ class Miner:
     """Each project's open round as last polled."""
     _attempts: dict[str, "Attempt"] = field(default_factory=dict, init=False, repr=False)
     """The work going on in each running project, which hears of the project's later rounds."""
+    _running: dict[str, "Future[Outcome]"] = field(default_factory=dict, init=False, repr=False)
+    """Each project at work and its outcome to come, kept from one `mine` call to the next."""
     carry: bool = field(default=True, init=False)
     """Work goes on through a project's later rounds while their base stays the same; False in
     `mine(once=True)`, which works within each project's next round only."""
@@ -382,10 +389,15 @@ class Miner:
         """Works on each ticked project's rounds as they open, up to `parallel` projects at once.
         Each project has rounds of its own, on its own clock, so one project's round can start
         while another's is still running. `fetch` returns the server's /api/rounds/current. With
-        `once`, returns when every ticked project has had a round."""
+        `once`, returns when every ticked project has had a round.
+
+        A fault that ends the call leaves the projects at work, and the next call takes them up
+        where they are, with the rounds last known, so no project is ever started a second time
+        beside itself and none loses its open round while the server cannot be reached."""
         outcomes: list[Outcome] = []
-        running: dict[str, Future[Outcome]] = {}
-        rounds: dict[str, RoundInfo] = {}
+        running = self._running
+        with self._lock:
+            rounds = dict(self._rounds)
         polled = -math.inf
         self.carry = not once
         try:
@@ -404,24 +416,35 @@ class Miner:
                     return outcomes
                 self._show_waiting(running, rounds)
                 self._wake.wait(timeout=max(0.05, self.poll_seconds - (self.clock() - polled)))
-        except BaseException:
-            stop_running()
+        except BaseException as error:
+            # Only a stop, or a call that is not made again, ends what the projects run.
+            if once or not isinstance(error, Exception):
+                stop_running()
             raise
 
     def _poll(
         self, fetch: Callable[[], dict[str, Any]], previous: dict[str, RoundInfo]
     ) -> dict[str, RoundInfo]:
-        """The open rounds; the last ones known while the server cannot be reached."""
+        """The open rounds; the last ones known while the server cannot be reached or its answer
+        cannot be read."""
         try:
             data = fetch()
+            waiting = {
+                p: str(row.get("waiting") or "") for p, row in (data.get("projects") or {}).items()
+            }
+            rounds = open_rounds(data, self.clock())
         except SimError as error:
             self._say_once(f"The server cannot be reached; trying again shortly ({error})")
             return previous
+        except (ValueError, KeyError, TypeError, AttributeError) as error:
+            self._say_once(
+                "The server's answer about the rounds cannot be read; trying again shortly "
+                f"({type(error).__name__}: {error})"
+            )
+            return previous
         self._said = ""
-        self._waiting = {
-            p: str(row.get("waiting") or "") for p, row in (data.get("projects") or {}).items()
-        }
-        return open_rounds(data, self.clock())
+        self._waiting = waiting
+        return rounds
 
     def _say_once(self, text: str) -> None:
         if text != self._said:
@@ -592,8 +615,9 @@ class Miner:
             state = json.loads((tree.path / ROUND_FILE).read_text(encoding="utf-8"))
         except (OSError, ValueError):
             return False
-        earlier = state.get("base") if isinstance(state, dict) else None
-        if state.get("project") != project or not isinstance(earlier, str):
+        left = state if isinstance(state, dict) else {}
+        earlier = left.get("base")
+        if left.get("project") != project or not isinstance(earlier, str):
             return False
         if not has_commit(tree.path, earlier):
             return False
@@ -633,6 +657,8 @@ class Miner:
 
 
 STOPPED = "Stopped from the miner's page"
+PASSED = "The check passed"
+UNSENT = "The check passed, but the push failed"
 
 
 class Attempt:
@@ -674,10 +700,18 @@ class Attempt:
         self.session = info.number
         """The round the work started in, which its task records are kept under."""
         self.held: tuple[str, CheckReport] | None = None
-        """A passing commit not pushed yet, as no round of the project was open when it passed; it
-        goes out as soon as one opens on its base."""
+        """A passing commit not pushed yet: no round of the project was open when it passed, or
+        its push failed. It goes out as soon as a round on its base takes it."""
+        self.sent = pushed.value if pushed else 0.0
+        """The value of the last commit pushed, which `best` passes while a commit is held."""
         self._refused = 0
-        """The round a push of the held commit failed in; it is tried again in the next."""
+        """The round the server refused the held commit in; it is tried again in the next."""
+        self._drops = 0
+        """How often a dropped connection kept the held commit from going out."""
+        self._retry_at = -math.inf
+        """When the held commit is tried again after a dropped connection."""
+        self._told = 0
+        """The round a failed push was last reported in, so each round reports it once."""
         self._pushing = threading.Lock()
 
     def say(self, text: str) -> None:
@@ -719,6 +753,7 @@ class Attempt:
         with self._pushing:
             self.best, self.pushed_key, self.pushed_report = report.value, key, report
             self.held = (sha, report)
+            self._drops, self._retry_at = 0, -math.inf
             if info is None:
                 self.say(
                     f"Check passed with value {report.value:.2f}; it is pushed when the next round "
@@ -728,17 +763,30 @@ class Attempt:
                 self._send(info)
         return True
 
-    def _send(self, info: RoundInfo) -> None:
-        """Pushes the held commit into `info`'s round. Called with _pushing held."""
+    def _send(self, info: RoundInfo, tries: int = NETWORK_TRIES) -> None:
+        """Pushes the held commit into `info`'s round. Called with _pushing held. A commit the
+        server refuses stays held for the project's next round; one a dropped connection kept
+        back is tried again in the same round, after a wait that doubles up to PUSH_RETRY_SECONDS."""
         assert self.held is not None
         sha, report = self.held
         try:
-            push(self.repo, self.ref, sha)
+            push(self.repo, self.ref, sha, tries=tries)
         except GitError as error:
-            self._refused = info.number
-            self.say(f"Push failed: {error}")
+            if is_final(error):
+                self._refused = info.number
+                self.say(f"Push failed: {error}")
+            else:
+                wait = self.m.poll_seconds * 2 ** min(self._drops, 10)
+                self._retry_at = self.m.clock() + min(PUSH_RETRY_SECONDS, wait)
+                self._drops += 1
+                if self._told != info.number:
+                    self.say(
+                        f"Push failed: {error}; trying again while round {info.number} is open"
+                    )
+            self._told = info.number
             return
-        self.held, self.pushed, self.info = None, sha, info
+        self.held, self.pushed, self.sent, self.info = None, sha, report.value, info
+        self._drops = 0
         Pushed(sha, report.value).write(self.m.repo, self.prepared.commit, self.project)
         score = report.data.get("score") or {}
         done = tuple(i["id"] for i in [*score.get("features", []), *score.get("bugs", [])])
@@ -754,9 +802,34 @@ class Attempt:
             if info.base != self.prepared.commit:
                 return
             self.info = info
-            due = self.held is not None and self._refused != info.number
-            if due and info.deadline > self.m.clock():
-                self._send(info)
+            if self._due(info):
+                # One try only: this runs where the miner polls, which a stalled push holds up.
+                self._send(info, tries=1)
+
+    def _due(self, info: RoundInfo) -> bool:
+        """Whether the held commit can go into `info`'s round now."""
+        now = self.m.clock()
+        waited = self._refused != info.number and now >= self._retry_at
+        return self.held is not None and waited and info.deadline > now
+
+    def _push_failed(self) -> bool:
+        """Whether a passing commit is held because its push failed, not for want of a round."""
+        return self.held is not None and (self._drops > 0 or self._refused == self.info.number)
+
+    def _push_held(self, wait: bool = False) -> None:
+        """For work that ends with its round, which hears of no later one: tries a commit that a
+        dropped connection kept back again. With `wait`, goes on until it is in, the server
+        refuses it, the round closes or the page stops the project."""
+        while True:
+            with self._pushing:
+                if self._due(self.info):
+                    self._send(self.info)
+                over = self._refused == self.info.number or self.info.deadline <= self.m.clock()
+                left = self.held is not None and not over
+            if not (wait and left) or self.m.control.pending(self.project) == "stop":
+                return
+            self.m.step(f"Passed with value {self.best:.2f}; trying its push again", self.project)
+            self.m.wait_for_round(self.project, self.m.poll_seconds)
 
     def follow_base(self) -> None:
         """Moves the work onto the base of the project's open round when that is newer, as after a
@@ -779,17 +852,18 @@ class Attempt:
         with self._pushing:
             self.info, self.prepared, self.base = info, prepared, base
             self.best, self.pushed, self.pushed_key, self.pushed_report = 0.0, None, None, None
-            self.held, self.last = None, None
+            self.held, self.last, self.sent = None, None, 0.0
         self.m.activity.round_seen(self.project, info.number, info.closes_at, info.base)
 
     def _settle(self) -> None:
-        """When the work ends with a passing commit still held, waits for the project's next round
-        and gets it in: pushed when the round has its base, checked again on a newer one."""
+        """When the work ends with a passing commit still held, waits for a round of the project
+        that takes it and gets it in: pushed when the round has its base, checked again on a newer
+        one."""
         while self.held is not None and self.m.control.pending(self.project) != "stop":
-            self.m.step(
-                f"Passed with value {self.best:.2f}; waiting for the next round to push it",
-                self.project,
+            how = (
+                "trying its push again" if self._drops else "waiting for the next round to push it"
             )
+            self.m.step(f"Passed with value {self.best:.2f}; {how}", self.project)
             info = self.m.wait_for_round(self.project, self.m.poll_seconds)
             if info is None:
                 continue
@@ -985,16 +1059,29 @@ class Attempt:
                 break
         if self.m.carry and note != STOPPED:
             self._settle()
-        if self.pushed and note != "The check passed":
+        elif note != STOPPED:
+            self._push_held(wait=True)
+        return Outcome(self.project, self.pushed, self.sent, self._closing(note))
+
+    def _closing(self, note: str) -> str:
+        """How the work ended, with what became of its pushes."""
+        if not self._push_failed():
+            note = PASSED if note == UNSENT else note
+        elif note not in (PASSED, UNSENT):
+            note += "; the push of the last passing state failed"
+        else:
+            note = UNSENT
+        if self.pushed and note != PASSED:
             note += "; the last push stands"
-        return Outcome(self.project, self.pushed, self.best, note)
+        return note
 
     def _agent(self, task: Task) -> Agent:
         """A new agent for each picked task; one kept across the tasks the agent chooses, unless
         its model or effort changed."""
         job = AgentJob(
-            self.project, self.tool_dir, self.tree, self.run_checks, task.model, task.effort
-        )
+            self.project, self.tool_dir, self.tree, self.run_checks, task.model, task.effort,
+            self.m.checker.check_seconds(self.project),
+        )  # fmt: skip
         if task.id is not None:
             return self.m.make_agent(job)
         choices = (task.model, task.effort)
@@ -1019,7 +1106,7 @@ class Attempt:
             self.m.control.detach(self.project)
         if task.id is None and end.outcome == "Failed":
             self.choosing_over = True
-        value = self.best if self.pushed else None
+        value = self.sent if self.pushed else None
         self.m.activity.task_ended(self.project, self.number, end.outcome, end.note, value)
         self._record("diff.patch", self.patch()[0])
         return end
@@ -1070,6 +1157,8 @@ class Attempt:
             report = self.check()
         except AbandonedError:
             report = None
+        if not self.m.carry:
+            self._push_held()
         return report, self.best > best, self.m.control.take(self.project)
 
     def _verdict(
@@ -1077,9 +1166,10 @@ class Attempt:
     ) -> TaskEnd | None:
         """How the task ends after a check, or None when the agent gets another run."""
         if pushed_now and (task.id is None or self.complete(task.id)):
-            return TaskEnd("Done", "The check passed")
+            return TaskEnd("Done", UNSENT if self._push_failed() else PASSED)
         if wrap_up:
-            note = "Wrapped up from the miner's page" + (", and pushed" if pushed_now else "")
+            sent = pushed_now and not self._push_failed()
+            note = "Wrapped up from the miner's page" + (", and pushed" if sent else "")
             return TaskEnd("Wrapped up", note)
         if self.m.clock() >= task_end:
             return TaskEnd("Time limit", "The task's time limit was reached")

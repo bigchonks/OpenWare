@@ -117,17 +117,31 @@ async function frameSources(source: ReleaseSource, config: EnvironmentConfig): P
 }
 
 /**
- * Vite names every file under /assets/ after a hash of its content, so browsers may keep them for
- * good. A missing asset falls back to the shell's HTML, which must not be kept.
+ * Whether the answer is, or may be, the shell's page. Only one whose type says it is something
+ * else is not: a 304 for the page carries headers the browser copies onto the page it kept.
  */
-function isBuildAsset(url: URL, response: Response): boolean {
-	const type = response.headers.get("Content-Type") ?? "";
-	return url.pathname.startsWith("/assets/") && response.ok && !type.startsWith("text/html");
+function isPage(response: Response): boolean {
+	return response.headers.get("Content-Type")?.startsWith("text/html") ?? true;
 }
 
-function withShellHeaders(url: URL, response: Response, frames: string): Response {
+/**
+ * Vite names every file under /assets/ after a hash of its content, so browsers may keep them for
+ * good, also when they ask whether the file changed (304). A missing asset falls back to the
+ * shell's HTML, which must not be kept.
+ */
+function isBuildAsset(url: URL, response: Response): boolean {
+	const found = response.ok || response.status === 304;
+	return url.pathname.startsWith("/assets/") && found && !isPage(response);
+}
+
+function withShellHeaders(
+	url: URL,
+	response: Response,
+	frames: string,
+	shellOrigin: string,
+): Response {
 	const headers = new Headers(response.headers);
-	for (const [name, value] of Object.entries(shellHeaders(frames))) {
+	for (const [name, value] of Object.entries(shellHeaders(frames, shellOrigin))) {
 		headers.set(name, value);
 	}
 	if (isBuildAsset(url, response))
@@ -151,6 +165,8 @@ export async function serveSite(request: Request, context: SiteContext): Promise
 		return new Response("User-agent: *\nDisallow: /\n", {
 			headers: { "Content-Type": "text/plain; charset=utf-8" },
 		});
-	const frames = await frameSources(context.source, config);
-	return withShellHeaders(url, await context.assets(request), frames);
+	const response = await context.assets(request);
+	// Only a page can hold frames, so a script or a stylesheet costs no read of the release.
+	const frames = isPage(response) ? await frameSources(context.source, config) : "'none'";
+	return withShellHeaders(url, response, frames, config.shell_origin);
 }

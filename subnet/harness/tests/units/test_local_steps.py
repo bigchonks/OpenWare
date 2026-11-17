@@ -10,7 +10,7 @@ BEFORE = {
     "structure": "node packages/structure/src/cli.ts check --changed .harness/changed.txt tools/pdf-toolkit",
     "imports": "node packages/structure/src/cli.ts check:deps && node packages/structure/src/cli.ts check:policy",
     "unused-code": "node packages/structure/src/cli.ts check:knip",
-    "security": "node packages/structure/src/cli.ts check:security",
+    "security": "node packages/structure/src/cli.ts check:security tools/pdf-toolkit",
     "metrics": "node packages/structure/src/cli.ts metrics --json pdf-toolkit > .harness/metrics.json",
     "typecheck": "pnpm --filter @tools/pdf-toolkit typecheck",
     "unit-tests": "pnpm --filter @tools/pdf-toolkit test --fsModuleCachePath=/tmp/vitest-cache",

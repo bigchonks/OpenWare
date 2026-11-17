@@ -1,9 +1,13 @@
+import os
+import time
 from pathlib import Path
 
 import pytest
 from conftest import Repo
 
+from suite_harness.git import GitError
 from suite_harness.patch import parse_patch
+from suite_harness.sandbox import base
 from suite_harness.workspace import build_candidate
 from suite_shared.errors import ErrorCode, HarnessError
 
@@ -58,3 +62,115 @@ def test_leaves_the_source_repository_unchanged(repo: Repo, tmp_path: Path) -> N
     build_candidate(repo.path, tmp_path / "work", head, head, patch)
     assert repo.head() == head
     assert not (repo.path / "tools/pdf-toolkit/src/b.ts").exists()
+
+
+def test_a_git_error_carries_no_url_credentials() -> None:
+    remote = "https://owner:s3cret@example.test/suite.git"
+    error = GitError(
+        ("push", "--quiet", remote, "refs/heads/main:refs/heads/main"),
+        f"fatal: unable to access '{remote}/': Could not resolve host: example.test",
+    )
+    assert "s3cret" not in str(error) + error.message + error.output
+    assert error.message.startswith("git push --quiet https://***@example.test/suite.git refs/")
+    assert error.output.startswith("fatal: unable to access 'https://***@example.test/suite.git/'")
+    unencoded = GitError(("fetch", "https://owner:s3@cret@example.test/suite.git"), "")
+    assert unencoded.message.startswith("git fetch https://***@example.test/suite.git failed")
+
+
+def test_a_carriage_return_in_a_file_stays_inside_its_line(repo: Repo, tmp_path: Path) -> None:
+    base = repo.head()
+    fake = "diff --git a/tools/pdf-toolkit/src/b.test.ts b/tools/pdf-toolkit/src/b.test.ts"
+    content = f"// comment\r{fake}\r@@ -0,0 +1 @@\r+hidden\nexport const b = 2;\r\n"
+    patch = (
+        "diff --git a/tools/pdf-toolkit/src/b.ts b/tools/pdf-toolkit/src/b.ts\n"
+        "new file mode 100644\n--- /dev/null\n+++ b/tools/pdf-toolkit/src/b.ts\n@@ -0,0 +1,2 @@\n"
+        + "".join(f"+{line}\n" for line in content.split("\n")[:-1])
+    )
+    candidate = build_candidate(repo.path, tmp_path / "work", base, base, patch)
+    assert (candidate.repo / "tools/pdf-toolkit/src/b.ts").read_bytes() == content.encode()
+    parsed = parse_patch(candidate.diff)
+    assert parsed.touched_paths == ["tools/pdf-toolkit/src/b.ts"]
+    assert [line for _, line in parsed.files[0].added] == [
+        f"// comment\r{fake}\r@@ -0,0 +1 @@\r+hidden",
+        "export const b = 2;",
+    ]
+
+
+def test_a_base_nobody_asked_for_in_weeks_goes_when_a_new_one_is_cloned(
+    repo: Repo, tmp_path: Path
+) -> None:
+    cache = tmp_path / "cache"
+    first = repo.head()
+    repo.write("README.md", "second\n")
+    second = repo.commit()
+    repo.write("README.md", "third\n")
+    third = repo.commit()
+
+    def age(commit: str, days: float) -> None:
+        then = time.time() - days * 86400
+        os.utime(cache / "bases" / commit / base.USED, (then, then))
+
+    for commit in (first, second):
+        workspace = base.ensure_clone(repo.path, commit, cache)
+        (workspace.directory / "ready.json").write_text('{"image": "i"}')
+        (workspace.directory / "browser-pdf-toolkit.json").write_text("{}")
+    age(first, base.RETAIN_DAYS + 1)
+    age(second, base.RETAIN_DAYS + 1)
+    local = cache / "bases" / ("f" * 40) / "repo"
+    local.mkdir(parents=True)
+    os.utime(local.parent, (0, 0))
+
+    with base.exclusive(cache / "bases" / second / "build.lock"):
+        base.ensure_clone(repo.path, third, cache)
+    left = sorted(path.name for path in (cache / "bases" / first).iterdir())
+    assert left == ["build.lock", "clone.lock"], "its clone, build and results are gone"
+    assert (cache / "bases" / second / "repo/README.md").is_file(), "a base being built stays"
+    assert local.is_dir(), "a folder the sandbox did not clone is not its to remove"
+
+    base.ensure_clone(repo.path, second, cache)
+    assert base.prune_bases(cache, keep=third) == [], "asking for a base keeps it"
+    again = base.ensure_clone(repo.path, first, cache)
+    assert (again.repo / "README.md").read_text() == "readme\n", "a removed base is cloned again"
+
+    unmarked = cache / "bases" / second / base.USED
+    unmarked.unlink()
+    assert base.prune_bases(cache, keep=third) == [] and unmarked.is_file(), (
+        "a base from before uses were noted counts from now"
+    )
+    age(second, base.RETAIN_DAYS + 1)
+    assert base.prune_bases(cache, keep=third) == [second]
+
+
+def test_a_base_that_cannot_be_removed_is_left_and_fails_no_clone(
+    repo: Repo, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cache = tmp_path / "cache"
+    first = repo.head()
+    repo.write("README.md", "second\n")
+    second = repo.commit()
+    repo.write("README.md", "third\n")
+    third = repo.commit()
+    for commit in (first, second):
+        workspace = base.ensure_clone(repo.path, commit, cache)
+        (workspace.directory / "ready.json").write_text('{"image": "i"}')
+    then = time.time() - (base.RETAIN_DAYS + 1) * 86400
+    for commit in (first, second):
+        os.utime(cache / "bases" / commit / base.USED, (then, then))
+    held = cache / "bases" / first
+    unlink = Path.unlink
+
+    def refuse(path: Path, missing_ok: bool = False) -> None:
+        if path == held / "ready.json":
+            raise PermissionError(13, "Permission denied", str(path))
+        unlink(path, missing_ok=missing_ok)
+
+    with monkeypatch.context() as patched:
+        patched.setattr(Path, "unlink", refuse)
+        base.ensure_clone(repo.path, third, cache)
+    assert (held / base.CLONED).is_file() and (held / "repo/README.md").is_file(), (
+        "the base is whole, for a later call to remove"
+    )
+    assert not (cache / "bases" / second / "repo").exists(), "the other base still goes"
+
+    monkeypatch.setattr(base.shutil, "rmtree", lambda *_, **__: None)
+    assert base.prune_bases(cache, keep=third) == [], "a clone still on disk is not removed"

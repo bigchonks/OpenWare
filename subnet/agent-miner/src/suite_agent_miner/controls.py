@@ -43,6 +43,9 @@ CLAUDE_MODELS = (
 )  # fmt: skip
 API_MODELS = ("claude-fable-5-2", "claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5")
 RESULTS_SECONDS = 30
+SIM_TIMEOUT = 5
+"""Seconds the page waits for the sim server, which the miner's own work gives far longer."""
+RESULTS_PENDING = "Your results are being fetched."
 TEXT_LIMIT = 200_000
 LOG_LINES = 200
 ACTIONS = ("cancel", "wrapup", "stop", "pause", "resume", "skip", "unskip")
@@ -88,8 +91,10 @@ class MinerControls:
         self.config, self.config_path, self.miner = config, config_path, miner
         self.repo, self.client, self.platform, self.clock = config.repo, client, platform, clock
         self._lock = threading.Lock()
+        self._results_lock = threading.Lock()
         self._results: tuple[float, dict[str, Any] | str] | None = None
-        self._bases: dict[str, frozenset[str]] = {}
+        self._refresh: threading.Thread | None = None
+        self._bases: dict[tuple[str, str], frozenset[str]] = {}
 
     # Reading
 
@@ -118,16 +123,36 @@ class MinerControls:
 
     def results(self) -> dict[str, Any] | str:
         """The miner's pushes and submissions on the server, fetched at most every
-        RESULTS_SECONDS."""
-        with self._lock:
-            now = self.clock()
-            if self._results is None or now - self._results[0] >= RESULTS_SECONDS:
-                try:
-                    found: dict[str, Any] | str = self.client.me()
-                except SimError as error:
-                    found = f"Your results could not be fetched: {error}"
-                self._results = (now, found)
-            return self._results[1]
+        RESULTS_SECONDS. Only the first call waits for the server; later ones return what was
+        fetched last while one fetch at a time brings the next, so a slow server holds up neither
+        the page nor its controls."""
+        with self._results_lock:
+            last, busy = self._results, self._refresh is not None
+            if last is not None:
+                stale = self.clock() - last[0] >= RESULTS_SECONDS
+                if stale and not busy:
+                    fetch = threading.Thread(
+                        target=self._fetch_results, name="miner-results", daemon=True
+                    )
+                    fetch.start()
+                    # The fetch clears this when it ends, which it cannot do before the lock is free.
+                    self._refresh = fetch
+                return last[1]
+            if busy:
+                return RESULTS_PENDING
+            self._refresh = threading.current_thread()
+        return self._fetch_results()
+
+    def _fetch_results(self) -> dict[str, Any] | str:
+        found: dict[str, Any] | str = "Your results could not be fetched."
+        try:
+            found = self.client.me(timeout=SIM_TIMEOUT)
+        except SimError as error:
+            found = f"Your results could not be fetched: {error}"
+        finally:
+            with self._results_lock:
+                self._results, self._refresh = (self.clock(), found), None
+        return found
 
     def _agent(self) -> dict[str, Any]:
         agent = self.config.agent
@@ -200,36 +225,34 @@ class MinerControls:
             "results": self.results(),
         }  # fmt: skip
 
-    def _met(self, base: str | None) -> frozenset[str] | None:
-        """The criteria and bugs passing on the base, from this miner's cache or the server;
-        None while neither has them."""
+    def _met(self, base: str | None, project: str) -> frozenset[str] | None:
+        """The project's criteria and bugs passing on the base, from this miner's cache or the
+        server; None while neither has the project's results, which are asked for again then."""
         if base is None:
             return None
-        if base not in self._bases:
+        if (base, project) not in self._bases:
             ready = load_base(self.config.cache, base)
             results: BaseResults | None = ready.results if ready else None
-            if results is None:
+            if results is None or project not in results.projects:
                 try:
-                    data = self.client.base_results(base)
+                    data = self.client.base_results(base, timeout=SIM_TIMEOUT)
                 except SimError:
                     data = None
-                if not data:
-                    return None
-                results = BaseResults.from_dict(data)
-            self._bases[base] = frozenset(
-                title
-                for name, run in results.projects.items()
-                for title, outcome in run.acceptance(name).items()
-                if outcome == "passed"
+                results = BaseResults.from_dict(data) if data else None
+            if results is None or project not in results.projects:
+                return None
+            outcomes = results.projects[project].acceptance(project)
+            self._bases[base, project] = frozenset(
+                title for title, outcome in outcomes.items() if outcome == "passed"
             )
-        return self._bases[base]
+        return self._bases[base, project]
 
     def tasks(self, project: str) -> dict[str, Any]:
         self._choice(project)
         state = dict(self.miner.activity.view().projects).get(project, ProjectState())
         base = state.base or None
         spec, scoring = owner_files(self.repo, base, project)
-        met = self._met(base)
+        met = self._met(base, project)
         found = task_list(spec, scoring, met, frozenset(state.completed))
         return {"base": base, "known": met is not None, "tasks": [asdict(t) for t in found]}
 
@@ -408,7 +431,8 @@ class MinerControls:
         control = self.miner.control
         current = dict(self.miner.activity.view().projects).get(project, ProjectState())
         started = bool(current.step)
-        if action in ("cancel", "wrapup") and not current.task:
+        # A task the agent chose itself has a title and no id.
+        if action in ("cancel", "wrapup") and not (current.task or current.task_title):
             raise ValueError(f"No task of {project} is running")
         if action == "stop" and current.stage == "Done":
             raise ValueError(f"{project} is already done in its round")

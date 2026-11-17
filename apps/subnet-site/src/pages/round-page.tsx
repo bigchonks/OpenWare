@@ -1,20 +1,28 @@
-import { For, Show } from "solid-js";
+import { createMemo, Show } from "solid-js";
 import { getRound, type LedgerRecord, type RoundDetail } from "../api.ts";
-import { formatDuration, formatNumber, formatUtc, shortCommit } from "../format.ts";
+import {
+	formatDuration,
+	formatNumber,
+	formatUtc,
+	numeric,
+	shortCommit,
+	shortId,
+	text,
+} from "../format.ts";
 import { createPolled } from "../polled.ts";
 import { href } from "../router.ts";
 import { settings } from "../settings.ts";
+import { Keyed } from "../ui/keyed.tsx";
 import { LedgerTable } from "../ui/ledger-table.tsx";
 import { Loaded, Section, Updated } from "../ui/loaded.tsx";
 
-const field = (record: LedgerRecord, name: string): string => {
-	const value = record.body[name];
-	return typeof value === "string" ? value : typeof value === "number" ? String(value) : "";
-};
+const bySeq = (record: LedgerRecord) => record.seq;
 
 function Results(props: { round: RoundDetail }) {
-	const submissions = () => props.round.ledger.filter((record) => record.kind === "submission");
-	const merges = () => props.round.ledger.filter((record) => record.kind === "merge");
+	const submissions = createMemo(() =>
+		props.round.ledger.filter((record) => record.kind === "submission"),
+	);
+	const merges = createMemo(() => props.round.ledger.filter((record) => record.kind === "merge"));
 	return (
 		<>
 			<Section id="results" title="Submissions">
@@ -34,21 +42,21 @@ function Results(props: { round: RoundDetail }) {
 								</tr>
 							</thead>
 							<tbody>
-								<For each={submissions()}>
+								<Keyed each={submissions()} key={bySeq}>
 									{(record) => (
 										<tr>
-											<td>{field(record, "project")}</td>
+											<td>{text(record().body.project)}</td>
 											<td>
-												<code>{field(record, "hotkey").slice(0, 12)}</code>
+												<code>{shortId(record().body.hotkey)}</code>
 											</td>
-											<td>{field(record, "status")}</td>
-											<td>{formatNumber(Number(record.body.value ?? 0), 2)}</td>
-											<td>{formatNumber(Number(record.body.submission_score ?? 0))}</td>
-											<td>{formatNumber(Number(record.body.similarity ?? 0))}</td>
-											<td>{field(record, "code") || "-"}</td>
+											<td>{text(record().body.status)}</td>
+											<td>{formatNumber(numeric(record().body.value), 2)}</td>
+											<td>{formatNumber(numeric(record().body.submission_score))}</td>
+											<td>{formatNumber(numeric(record().body.similarity))}</td>
+											<td>{text(record().body.code) || "-"}</td>
 										</tr>
 									)}
-								</For>
+								</Keyed>
 							</tbody>
 						</table>
 					</div>
@@ -57,16 +65,16 @@ function Results(props: { round: RoundDetail }) {
 			<Section id="merges" title="Merges">
 				<Show when={merges().length > 0} fallback={<p>Nothing merged in this round.</p>}>
 					<ul>
-						<For each={merges()}>
+						<Keyed each={merges()} key={bySeq}>
 							{(record) => (
 								<li>
-									{field(record, "project")}: submission{" "}
-									<code>{field(record, "submission_id")}</code> by{" "}
-									<code>{field(record, "hotkey").slice(0, 12)}</code>, commit{" "}
-									<code>{shortCommit(field(record, "commit"))}</code>
+									{text(record().body.project)}: submission{" "}
+									<code>{text(record().body.submission_id)}</code> by{" "}
+									<code>{shortId(record().body.hotkey)}</code>, commit{" "}
+									<code>{shortCommit(text(record().body.commit))}</code>
 								</li>
 							)}
-						</For>
+						</Keyed>
 					</ul>
 				</Show>
 			</Section>
@@ -78,7 +86,9 @@ export function RoundPage(props: { number: number }) {
 	const round = createPolled(
 		settings.coordinator,
 		(connection) => getRound(connection, props.number),
-		() => props.number,
+		// A finalized round gains a record only when the owner pauses, bans or reverts while it is
+		// still the newest round. That is rare enough to leave to the Refresh button.
+		{ key: () => props.number, settled: (loaded) => loaded.status === "finalized" },
 	);
 	return (
 		<>
@@ -93,7 +103,7 @@ export function RoundPage(props: { number: number }) {
 						<dl class="facts">
 							<dt>Status</dt>
 							<dd>
-								<span class={`badge badge--${loaded().status}`}>{loaded().status}</span>
+								<span class={`badge badge--round-${loaded().status}`}>{loaded().status}</span>
 							</dd>
 							<dt>Opened</dt>
 							<dd>{formatUtc(loaded().opens_at)}</dd>

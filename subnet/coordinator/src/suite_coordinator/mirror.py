@@ -10,7 +10,7 @@ import threading
 
 from suite_coordinator.repo import main_commit
 from suite_coordinator.service import Coordinator
-from suite_harness.git import run_git
+from suite_harness.git import GitError, run_git
 
 log = logging.getLogger("suite_coordinator.mirror")
 
@@ -42,6 +42,10 @@ class MirrorWorker:
         while not self.stopping.is_set():
             try:
                 self.step()
+            except GitError as error:
+                # The remote usually carries an access token. GitError leaves credentials out of
+                # its message; a traceback adds nothing to git's own output.
+                log.warning("Pushing main to the public repository failed; retrying: %s", error)
             except Exception:
                 log.exception("Pushing main to the public repository failed; retrying")
             self.stopping.wait(poll_seconds)

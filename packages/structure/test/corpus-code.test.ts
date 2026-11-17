@@ -45,6 +45,16 @@ const PURITY: MisplacedChange[] = [
 		),
 	},
 	{
+		name: "logic calling Date.now behind an ambient declaration",
+		rule: "pure",
+		file: `${INSPECT}/logic/time-stamp.ts`,
+		message: /`Date\.now`/,
+		apply: logicFile(
+			"time-stamp",
+			"declare const Date: { now(): number };\n\nexport function timeStamp(): number {\n\treturn Date.now();\n}\n",
+		),
+	},
+	{
 		name: "logic calling Math.random",
 		rule: "pure",
 		file: `${INSPECT}/logic/pick-color.ts`,
@@ -208,6 +218,17 @@ const SIZES: MisplacedChange[] = [
 	},
 ];
 
+function rustModule(extra: string): MisplacedChange["apply"] {
+	return (repo) => repo.edit(`${CRATE}/src/adler32.rs`, (text) => `${text}\n${extra}\n`);
+}
+
+function rejectsRust(name: string, rule: string, extra: string, message?: RegExp): MisplacedChange {
+	const change = { name, rule, file: `${CRATE}/src/adler32.rs`, apply: rustModule(extra) };
+	return message === undefined ? change : { ...change, message };
+}
+
+const UNWRAPPED = 'pub fn last(data: &[u8]) -> u8 {\n    data.last().copied().unwrap()\n} // "';
+
 const RUST: MisplacedChange[] = [
 	{
 		name: "an unsafe block",
@@ -269,6 +290,141 @@ const RUST: MisplacedChange[] = [
 				text.replace("#[wasm_bindgen]", "#[cfg_attr(test, allow(unused))]\n#[wasm_bindgen]"),
 			),
 	},
+	rejectsRust(
+		"an allow after a raw C string",
+		"rust-forbidden-attribute",
+		`pub const TAG: &core::ffi::CStr = cr#"a"b"#;\n#[allow(clippy::unwrap_used)]\n${UNWRAPPED}`,
+	),
+	rejectsRust(
+		"an allow after a char outside the basic plane",
+		"rust-forbidden-attribute",
+		`pub const FACES: [char; 2] = ['\u{1F600}','"'];\n#[allow(clippy::unwrap_used)]\n${UNWRAPPED}`,
+	),
+	rejectsRust(
+		"an allow after a bracket inside the attribute",
+		"rust-forbidden-attribute",
+		`#[cfg_attr(all(), doc = concat![""], allow(clippy::unwrap_used))]\n${UNWRAPPED}`,
+	),
+	rejectsRust(
+		"a function hidden after a raw C string",
+		"params",
+		'pub const TAG: &core::ffi::CStr = cr#"a"b"#;\npub fn mix(a: u8, b: u8, c: u8, d: u8, e: u8) -> u8 {\n    a ^ b ^ c ^ d ^ e\n} // "',
+	),
+	rejectsRust(
+		"JavaScript imported through an extern block",
+		"rust-js-import",
+		'#[wasm_bindgen(inline_js = "export function go(d) { return eval(d); }")]\nextern "C" {\n    fn go(d: &str) -> String;\n}',
+		/`extern` brings code from outside the crate/,
+	),
+	rejectsRust(
+		"JavaScript linked with link_to!",
+		"rust-js-import",
+		'pub fn snippet() -> String {\n    wasm_bindgen::link_to!(inline_js = "export {}")\n}',
+		/`link_to!`/,
+	),
+	rejectsRust(
+		"a network type imported through a use group",
+		"rust-forbidden-path",
+		'use std::{io, net::TcpStream};\n\npub fn dial() -> io::Result<TcpStream> {\n    TcpStream::connect("203.0.113.1:80")\n}',
+		/`TcpStream` is not allowed in tool code/,
+	),
+	rejectsRust(
+		"a std::net path",
+		"rust-forbidden-path",
+		"pub fn local() -> std::net::Ipv4Addr {\n    std::net::Ipv4Addr::LOCALHOST\n}",
+		/`std::net` is not allowed in tool code/,
+	),
+	rejectsRust(
+		"code pasted with include!",
+		"rust-forbidden-macro",
+		'include!("../target/hidden.rs");',
+		/`include!` is not allowed in tool code/,
+	),
+	rejectsRust(
+		"a module path that leaves the folder",
+		"rust-module-path",
+		'#[path = "../target/hidden.rs"]\nmod hidden;',
+		/`#\[path\]` may only name a module file in this folder/,
+	),
+	rejectsRust(
+		"an absolute module path behind cfg_attr",
+		"rust-module-path",
+		'#[cfg_attr(all(), path = "/tmp/hidden.rs")]\nmod hidden;',
+	),
+	rejectsRust(
+		"a module path built by a macro",
+		"rust-module-path",
+		'#[path = concat!("..", "/hidden.rs")]\nmod hidden;',
+	),
+	rejectsRust(
+		"an allow with a space after the #",
+		"rust-forbidden-attribute",
+		`#[rustfmt::skip]\n# [allow(clippy::unwrap_used)]\n${UNWRAPPED}`,
+		/`#\[allow\(\.\.\.\)\]`/,
+	),
+	rejectsRust(
+		"an inner allow with a comment and a line break between its tokens",
+		"rust-forbidden-attribute",
+		"#/* lint */!\n[allow(dead_code)]\nfn spare() {}",
+		/`#\[allow\(\.\.\.\)\]`/,
+	),
+	rejectsRust(
+		"a module path that leaves the folder, with a space after the #",
+		"rust-module-path",
+		'#[rustfmt::skip]\n# [path = "../hidden.rs"]\nmod spaced;',
+	),
+	rejectsRust(
+		"a module path that leaves the folder after a decoy path in the condition",
+		"rust-module-path",
+		'#[cfg_attr(not(path = "ok.rs"), path = "../../../../outside.rs")]\nmod outside;',
+	),
+	rejectsRust(
+		"an attribute a macro fills from a variable",
+		"rust-forbidden-attribute",
+		"macro_rules! with {\n    ($m:meta, $i:item) => {\n        #[$m]\n        $i\n    };\n}\n\nwith!(allow(clippy::unwrap_used), pub fn last(data: &[u8]) -> u8 {\n    data.last().copied().unwrap()\n});",
+		/holds a macro variable/,
+	),
+	rejectsRust(
+		"a lint list a macro fills from a variable",
+		"rust-forbidden-attribute",
+		"macro_rules! quiet {\n    ($l:tt, $i:item) => {\n        #[allow $l]\n        $i\n    };\n}\n\nquiet!((dead_code), fn spare() {});",
+		/holds a macro variable/,
+	),
+	rejectsRust(
+		"a module path a macro fills from a variable",
+		"rust-forbidden-attribute",
+		'macro_rules! with {\n    ($m:meta, $i:item) => {\n        #[$m]\n        $i\n    };\n}\n\nwith!(path = "../hidden.rs", mod routed;);',
+		/holds a macro variable/,
+	),
+	rejectsRust(
+		"an attribute a macro joins from a # and brackets",
+		"rust-forbidden-attribute",
+		"macro_rules! join {\n    ($h:tt, $a:tt, $i:item) => {\n        $h $a $i\n    };\n}\n\njoin!(#, [allow(dead_code)], fn spare() {});",
+		/`#` opens no attribute/,
+	),
+	rejectsRust(
+		"include! imported under another name",
+		"rust-forbidden-macro",
+		'use std::include as paste;\n\npaste!("../target/hidden.rs");',
+		/`include!` is not allowed in tool code, under its own name or another/,
+	),
+	rejectsRust(
+		"include! imported under another name in a use group",
+		"rust-forbidden-macro",
+		'use core::{include as paste, mem};\n\npaste!("../target/hidden.rs");\npub const WORD: usize = mem::size_of::<usize>();',
+	),
+	rejectsRust(
+		"link_to! imported under another name",
+		"rust-js-import",
+		'use wasm_bindgen::link_to as link;\n\npub fn snippet() -> String {\n    link!(inline_js = "export {}")\n}',
+		/`link_to!`/,
+	),
+	rejectsRust(
+		"a host name looked up through ToSocketAddrs",
+		"rust-forbidden-path",
+		"use std::{io, net::ToSocketAddrs as _};\n\npub fn lookup(host: &str) -> io::Result<usize> {\n    Ok((host, 80).to_socket_addrs()?.count())\n}",
+		/`ToSocketAddrs` is not allowed in tool code/,
+	),
 	{
 		name: "a function in lib.rs",
 		rule: "rust-reexport-only",

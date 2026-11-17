@@ -1,15 +1,16 @@
 """Owner dashboard data: merges ranked by risk and impact, round results and health."""
 
-from collections import Counter
+from collections import Counter, defaultdict
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session
 
 from suite_coordinator.intake import bundle_of
 from suite_coordinator.models import Audit, Evaluation, Report, Round, Submission
 from suite_coordinator.service import Coordinator
 from suite_harness.patch import parse_patch
+from suite_shared.consensus import finite_number
 from suite_shared.errors import HarnessError
 from suite_shared.sealing import SealError
 
@@ -24,20 +25,26 @@ RISK_WEIGHTS = {
 SECURITY_SIGNAL = {"none": 0.0, "low": 0.25, "medium": 0.5, "high": 0.75, "critical": 1.0}
 
 
+def _objects(value: Any) -> list[dict[str, Any]]:
+    """The objects of a list read from a report. A report without a result is stored as its
+    validator sent it, so anything else in its place is passed over."""
+    return [item for item in value if isinstance(item, dict)] if isinstance(value, list) else []
+
+
 def _agent_split(reports: list[Report]) -> float:
     """Share of criteria where browser agent runs disagreed: unusual traces are worth a look."""
     split = total = 0
     for report in reports:
-        for claim in report.report.get("claims", []):
-            for criterion in claim.get("criteria", []):
-                verdicts = {run.get("verdict") for run in criterion.get("runs", [])}
+        for claim in _objects(report.report.get("claims")):
+            for criterion in _objects(claim.get("criteria")):
+                verdicts = {str(run.get("verdict")) for run in _objects(criterion.get("runs"))}
                 total += 1
                 split += len(verdicts) > 1
     return split / total if total else 0.0
 
 
 def _disagreement(reports: list[Report]) -> float:
-    values = [float(r.report.get("value", 0)) for r in reports]
+    values = [finite_number(r.report.get("value", 0)) or 0.0 for r in reports]
     if len(values) < 2 or max(values) <= 0:
         return 0.0
     return (max(values) - min(values)) / max(values)
@@ -66,6 +73,38 @@ def audits(session: Session, limit: int = 50) -> list[dict[str, Any]]:
     ]
 
 
+def _touched(coordinator: Coordinator, submission: Submission) -> tuple[list[str], int] | None:
+    """The files a merged submission touches and the lines it adds, or None while its bundle
+    cannot be read. A bundle that was read is not fetched from the blob store again."""
+    known = coordinator.merged_files.get(submission.id)
+    if known is None:
+        try:
+            patch = parse_patch(bundle_of(coordinator.blobs, submission).patch)
+        except (SealError, HarnessError):
+            return None
+        added = sum(len(lines) for lines in patch.added_by_file().values())
+        known = coordinator.merged_files[submission.id] = (list(patch.touched_paths), added)
+    return known
+
+
+def _newest_reports(session: Session, submission_ids: list[str]) -> dict[str, list[Report]]:
+    """Each submission's reports from the newest round it was evaluated in."""
+    newest = session.execute(
+        select(Evaluation.submission_id, func.max(Evaluation.round))
+        .where(Evaluation.submission_id.in_(submission_ids))
+        .group_by(Evaluation.submission_id)
+    ).all()
+    reports: dict[str, list[Report]] = defaultdict(list)
+    if newest:
+        evaluated = [
+            and_(Report.submission_id == submission_id, Report.round == number)
+            for submission_id, number in newest
+        ]
+        for report in session.scalars(select(Report).where(or_(*evaluated))):
+            reports[report.submission_id].append(report)
+    return reports
+
+
 def merge_risks(
     coordinator: Coordinator, session: Session, limit: int = 50
 ) -> list[dict[str, Any]]:
@@ -76,42 +115,32 @@ def merge_risks(
         .order_by(Submission.round.desc())
         .limit(limit)
     ).all()
+    ids = [submission.id for submission in merged]
+    for stale in set(coordinator.merged_files) - set(ids):
+        coordinator.merged_files.pop(stale, None)
     touched: Counter[str] = Counter()
     files_of: dict[str, list[str]] = {}
     lines_of: dict[str, int] = {}
     for submission in merged:
-        try:
-            patch = parse_patch(bundle_of(coordinator.blobs, submission).patch)
-        except (SealError, HarnessError):
-            files_of[submission.id], lines_of[submission.id] = [], 0
-            continue
-        files_of[submission.id] = list(patch.touched_paths)
-        lines_of[submission.id] = sum(len(added) for added in patch.added_by_file().values())
-        touched.update(patch.touched_paths)
+        files, lines = _touched(coordinator, submission) or ([], 0)
+        files_of[submission.id], lines_of[submission.id] = files, lines
+        touched.update(files)
+    reports_of = _newest_reports(session, ids)
+    audit_of = {
+        audit.submission_id: audit
+        for audit in session.scalars(select(Audit).where(Audit.submission_id.in_(ids)))
+    }
     rows = []
     for submission in merged:
         files = files_of[submission.id]
-        evaluation = session.scalars(
-            select(Evaluation)
-            .where(Evaluation.submission_id == submission.id)
-            .order_by(Evaluation.round.desc())
-            .limit(1)
-        ).first()
-        reports = list(
-            session.scalars(
-                select(Report).where(
-                    Report.submission_id == submission.id,
-                    Report.round == (evaluation.round if evaluation else -1),
-                )
-            )
-        )
+        reports = reports_of[submission.id]
         signals = {
             "size": min(1.0, lines_of[submission.id] / 1000),
             "manifest": 1.0 if any(f.endswith("/tool.yaml") for f in files) else 0.0,
             "hot_files": min(1.0, sum(touched[f] - 1 for f in files) / 10),
             "agent_split": _agent_split(reports),
             "disagreement": _disagreement(reports),
-            "security": _security(session.get(Audit, submission.id)),
+            "security": _security(audit_of.get(submission.id)),
         }
         risk = sum(RISK_WEIGHTS[k] * v for k, v in signals.items())
         impact = submission.score * shares.get(submission.project, 0.0)
@@ -140,24 +169,26 @@ def round_summaries(
     if status:
         query = query.where(Round.status == status)
     rows = session.scalars(query.order_by(Round.number.desc()).limit(limit)).all()
-    summaries = []
-    for row in rows:
-        statuses = Counter(
-            s.status
-            for s in session.scalars(select(Submission).where(Submission.round == row.number))
-        )
-        summaries.append(
-            {
-                "number": row.number,
-                "status": row.status,
-                "opens_at": row.opens_at.isoformat(),
-                "closes_at": row.closes_at.isoformat(),
-                "length_seconds": row.length_seconds,
-                "late": row.late,
-                "main_commit": row.main_commit,
-                "main_commit_after": row.main_commit_after,
-                "validators": len(row.validators),
-                "submissions": dict(statuses),
-            }
-        )
-    return summaries
+    submissions: dict[int, dict[str, int]] = defaultdict(dict)
+    counted = (
+        select(Submission.round, Submission.status, func.count())
+        .where(Submission.round.in_([row.number for row in rows]))
+        .group_by(Submission.round, Submission.status)
+    )
+    for number, submission_status, count in session.execute(counted):
+        submissions[number][submission_status] = count
+    return [
+        {
+            "number": row.number,
+            "status": row.status,
+            "opens_at": row.opens_at.isoformat(),
+            "closes_at": row.closes_at.isoformat(),
+            "length_seconds": row.length_seconds,
+            "late": row.late,
+            "main_commit": row.main_commit,
+            "main_commit_after": row.main_commit_after,
+            "validators": len(row.validators),
+            "submissions": submissions.get(row.number, {}),
+        }
+        for row in rows
+    ]

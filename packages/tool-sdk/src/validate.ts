@@ -1,4 +1,4 @@
-import { isBinaryData } from "./binary.ts";
+import { isBinaryData, tagOf } from "./binary.ts";
 import type { Method } from "./protocol.ts";
 
 export const LIMITS = {
@@ -9,6 +9,7 @@ export const LIMITS = {
 	acceptEntries: 50,
 	pathLength: 200,
 	pathDepth: 8,
+	telemetryNameLength: 60,
 	telemetryProps: 20,
 	telemetryValueLength: 200,
 	renderOptionsBytes: 16_384,
@@ -58,7 +59,7 @@ const accept: Check = (value) => {
 	}
 	return value.every((entry) => typeof entry === "string" && ACCEPT_ENTRY.test(entry))
 		? null
-		: 'entries must be extensions (".pdf") or MIME types';
+		: 'entries must be extensions (".pdf"), MIME types or type families ("image/*")';
 };
 
 const scratchPath: Check = (value) => {
@@ -72,10 +73,13 @@ const scratchPath: Check = (value) => {
 		: "segments may contain letters, digits, '.', '_' and '-' and must not start with '.'";
 };
 
+const isTelemetryName = (value: unknown): boolean =>
+	typeof value === "string" && EVENT_NAME.test(value) && value.length <= LIMITS.telemetryNameLength;
+
 const telemetryName: Check = (value) =>
-	typeof value === "string" && EVENT_NAME.test(value) && value.length <= 60
+	isTelemetryName(value)
 		? null
-		: "must be lower snake case, at most 60 characters";
+		: `must be lower snake case, at most ${LIMITS.telemetryNameLength} characters`;
 
 const telemetryProps: Check = (value) => {
 	if (value === undefined) return null;
@@ -85,23 +89,37 @@ const telemetryProps: Check = (value) => {
 		return `must have at most ${LIMITS.telemetryProps} keys`;
 	const valid = entries.every(
 		([key, prop]) =>
-			EVENT_NAME.test(key) &&
-			(typeof prop === "number" ||
+			isTelemetryName(key) &&
+			((typeof prop === "number" && Number.isFinite(prop)) ||
 				typeof prop === "boolean" ||
 				(typeof prop === "string" && prop.length <= LIMITS.telemetryValueLength)),
 	);
-	return valid ? null : "keys must be snake case; values strings, numbers or booleans";
+	return valid
+		? null
+		: `keys must be lower snake case, at most ${LIMITS.telemetryNameLength} characters; values strings of at most ${LIMITS.telemetryValueLength} characters, finite numbers or booleans`;
 };
+
+/** Whether a value is what JSON holds, so that its serialised size is its real size. */
+function isJson(value: unknown): boolean {
+	if (value === null || typeof value === "string" || typeof value === "boolean") return true;
+	if (typeof value === "number") return Number.isFinite(value);
+	if (Array.isArray(value)) return value.every(isJson);
+	return tagOf(value) === "[object Object]" && Object.values(value as object).every(isJson);
+}
+
+const NOT_JSON =
+	"must hold only JSON values: strings, finite numbers, booleans, null, arrays and objects";
 
 const renderOptions: Check = (value) => {
 	if (value === undefined) return null;
 	if (!isRecord(value)) return "must be an object";
 	try {
-		return JSON.stringify(value).length <= LIMITS.renderOptionsBytes
-			? null
-			: `must serialise to at most ${LIMITS.renderOptionsBytes} bytes`;
+		// Serialising first bounds the size and refuses cycles before the walk below.
+		if (JSON.stringify(value).length > LIMITS.renderOptionsBytes)
+			return `must serialise to at most ${LIMITS.renderOptionsBytes} bytes`;
+		return isJson(value) ? null : NOT_JSON;
 	} catch {
-		return "must be JSON";
+		return NOT_JSON;
 	}
 };
 

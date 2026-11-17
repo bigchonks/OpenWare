@@ -10,8 +10,12 @@ import threading
 import time
 from pathlib import Path
 
+from suite_agent_miner.files import write_whole
+
 REMOTE = "devsim"
 WORK_DIR = ".agent-miner"
+TOKEN_CONFIG = "agent-miner.config"  # noqa: S105 - a file name, not a token
+"""The file in the git folder that holds the token header."""
 GIT_SECONDS = 300
 # A stalled connection, such as through a tunnel, fails after a minute below 1 KB/s instead of hanging.
 NETWORK = ("-c", "http.lowSpeedLimit=1000", "-c", "http.lowSpeedTime=60")
@@ -57,13 +61,34 @@ def configure(repo: Path, git_url: str, token: str) -> None:
         git(repo, "config", "core.longpaths", "true")
     remotes = git(repo, "remote").split()
     git(repo, "remote", "set-url" if REMOTE in remotes else "add", REMOTE, git_url)
-    git(repo, "config", f"http.{git_url}.extraHeader", f"Authorization: Bearer {token}")
+    _keep_token(repo, git_url, token)
     exclude = Path(git(repo, "rev-parse", "--git-path", "info/exclude").strip())
     exclude = exclude if exclude.is_absolute() else repo / exclude
     lines = exclude.read_text(encoding="utf-8").splitlines() if exclude.is_file() else []
     if f"{WORK_DIR}/" not in lines:
         exclude.parent.mkdir(parents=True, exist_ok=True)
         exclude.write_text("\n".join([*lines, f"{WORK_DIR}/"]) + "\n", encoding="utf-8")
+
+
+def _quoted(value: str) -> str:
+    """`value` as git writes a quoted string in a config file."""
+    return '"' + value.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n") + '"'
+
+
+def _keep_token(repo: Path, git_url: str, token: str) -> None:
+    """Puts the token header for the sim's address in a file of its own that the repository's
+    config includes and only the user can read, so the token is in no command line. The header
+    an earlier version wrote into the config itself is taken out."""
+    folder = Path(git(repo, "rev-parse", "--git-common-dir").strip())
+    header = f"Authorization: Bearer {token}"
+    write_whole(
+        (folder if folder.is_absolute() else repo / folder) / TOKEN_CONFIG,
+        f"[http {_quoted(git_url)}]\n\textraHeader = {_quoted(header)}\n",
+    )
+    git(repo, "config", "--local", "--unset-all", f"http.{git_url}.extraHeader", check=False)
+    included = git(repo, "config", "--local", "--get-all", "include.path", check=False)
+    if TOKEN_CONFIG not in included.splitlines():
+        git(repo, "config", "--local", "--add", "include.path", TOKEN_CONFIG)
 
 
 def changed_paths(repo: Path) -> list[str]:
@@ -80,13 +105,19 @@ def has_commit(repo: Path, commit: str) -> bool:
     return bool(commit)
 
 
-def remote(repo: Path, *args: str) -> str:
-    """A fetch or push. A dropped connection is retried; a refusal from the server is not."""
-    for _ in range(NETWORK_TRIES - 1):
+def is_final(error: GitError) -> bool:
+    """Whether the server refused or git timed out, so that trying again at once cannot help."""
+    return FINAL.search(str(error)) is not None
+
+
+def remote(repo: Path, *args: str, tries: int = NETWORK_TRIES) -> str:
+    """A fetch or push. A dropped connection is retried, up to `tries` attempts in all; a refusal
+    from the server is not."""
+    for _ in range(tries - 1):
         try:
             return git(repo, *args)
         except GitError as error:
-            if FINAL.search(str(error)):
+            if is_final(error):
                 raise
             time.sleep(RETRY_SECONDS)
     return git(repo, *args)
@@ -224,5 +255,5 @@ def head(repo: Path) -> str:
     return git(repo, "rev-parse", "HEAD").strip()
 
 
-def push(repo: Path, ref: str, commit: str = "HEAD") -> None:
-    remote(repo, "push", "-q", "--force", REMOTE, f"{commit}:{ref}")
+def push(repo: Path, ref: str, commit: str = "HEAD", *, tries: int = NETWORK_TRIES) -> None:
+    remote(repo, "push", "-q", "--force", REMOTE, f"{commit}:{ref}", tries=tries)

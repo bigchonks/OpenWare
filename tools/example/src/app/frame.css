@@ -1,27 +1,11 @@
-/* The suite stylesheet lays out .frame, .toolbar and .side-panel. These rules are the example's
-   own and win over it. */
+/* The suite stylesheet lays out .frame, .toolbar, .workspace and .side-panel. These rules are the
+   example's own and win over it. */
 
 /* The toolbar holds the tool's h1 and a one-line description; actions would follow them. */
 .toolbar p {
 	margin: 0;
 	color: var(--suite-text-muted);
 	font-size: var(--suite-font-size-sm);
-}
-
-.frame > section {
-	display: flex;
-	flex-direction: column;
-	grid-area: workspace;
-	gap: var(--suite-space-4);
-	min-inline-size: 0;
-	padding: var(--suite-space-4);
-}
-
-/* On a narrow screen the side panel sits below the workspace, so its divider runs along its top. */
-@media (max-width: 959.98px) {
-	.side-panel {
-		box-shadow: inset 0 1px 0 var(--suite-border);
-	}
 }
 
 .side-panel > section {
@@ -31,7 +15,7 @@
 }
 
 /* A section's header row runs the full width of its area. */
-.frame > section > .panel-header,
+.workspace > .panel-header,
 .side-panel > section > .panel-header {
 	margin: calc(-1 * var(--suite-space-4)) calc(-1 * var(--suite-space-4)) 0;
 }

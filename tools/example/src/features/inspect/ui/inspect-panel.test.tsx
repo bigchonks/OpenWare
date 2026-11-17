@@ -11,11 +11,12 @@ describe("InspectPanel", () => {
 
 		fireEvent.click(screen.getByRole("button", { name: "Open files" }));
 		expect(await screen.findByText("11e60398")).toBeTruthy();
+		// The toast is the action's last step, so the rest has happened once it is there.
 		await waitFor(() =>
-			expect(platform.events).toEqual([{ name: "file_inspected", props: { count: 1 } }]),
+			expect(platform.toasts).toEqual([{ message: "Inspected 1 file", kind: "success" }]),
 		);
+		expect(platform.events).toEqual([{ name: "file_inspected", props: { count: 1 } }]);
 		expect(platform.scratch.has("inspect/history.json")).toBe(true);
-		expect(platform.toasts).toEqual([{ message: "Inspected 1 file", kind: "success" }]);
 
 		fireEvent.click(screen.getByRole("button", { name: "Save report" }));
 		await waitFor(() => expect(platform.saved).toHaveLength(1));
@@ -33,5 +34,42 @@ describe("InspectPanel", () => {
 		fireEvent.click(screen.getByRole("button", { name: "Clear" }));
 		expect(await screen.findByText("No files inspected yet.")).toBeTruthy();
 		expect(platform.dialogs[0]?.tone).toBe("danger");
+	});
+
+	it("shows a failed save in an alert and lists only what scratch storage holds", async () => {
+		const platform = createFakePlatform({ scratchQuota: 0 });
+		platform.queueFiles(fakeFile("wiki.txt", "Wikipedia", "text/plain"));
+		render(() => <InspectPanel suite={platform.suite} />);
+
+		fireEvent.click(screen.getByRole("button", { name: "Open files" }));
+		expect((await screen.findByRole("alert")).textContent).toBe("Scratch storage quota exceeded");
+		expect(screen.getByText("No files inspected yet.")).toBeTruthy();
+		expect(screen.queryByText("wiki.txt")).toBeNull();
+		expect(platform.toasts).toEqual([]);
+		await waitFor(() =>
+			expect(
+				(screen.getByRole("button", { name: "Open files" }) as HTMLButtonElement).disabled,
+			).toBe(false),
+		);
+	});
+
+	it("keeps the saved history when a later save fails, and clears the alert on the next success", async () => {
+		// Room for one inspected file, not for two.
+		const platform = createFakePlatform({ scratchQuota: 80 });
+		platform.queueFiles(fakeFile("wiki.txt", "Wikipedia", "text/plain"));
+		platform.queueFiles(fakeFile("more.txt", "Wikipedia", "text/plain"));
+		render(() => <InspectPanel suite={platform.suite} />);
+
+		fireEvent.click(screen.getByRole("button", { name: "Open files" }));
+		expect(await screen.findByText("wiki.txt")).toBeTruthy();
+		await waitFor(() => expect(platform.toasts).toHaveLength(1));
+		fireEvent.click(screen.getByRole("button", { name: "Open files" }));
+		expect((await screen.findByRole("alert")).textContent).toBe("Scratch storage quota exceeded");
+		expect(screen.queryByText("more.txt")).toBeNull();
+		expect(screen.getByText("wiki.txt")).toBeTruthy();
+
+		fireEvent.click(screen.getByRole("button", { name: "Clear" }));
+		expect(await screen.findByText("No files inspected yet.")).toBeTruthy();
+		expect(screen.queryByRole("alert")).toBeNull();
 	});
 });

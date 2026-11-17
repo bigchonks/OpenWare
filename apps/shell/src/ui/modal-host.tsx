@@ -3,25 +3,29 @@ import { createEffect, createSignal, For, type JSX, Show } from "solid-js";
 import { formatBytes, formatDay } from "../format.ts";
 import type { ShellTool } from "../releases.ts";
 import { type ModalRequest, modalState } from "../services/modal.ts";
+import type { AppSource } from "../services/source.ts";
 import { AppTile } from "./app-tile.tsx";
 import { restoreFocus } from "./focus.ts";
 import { ChevronRightIcon, CloseIcon, FileIcon } from "./icons.tsx";
 
 type Of<K extends ModalRequest["kind"]> = Extract<ModalRequest, { kind: K }>;
 
-function cancelValue(request: ModalRequest | undefined): unknown {
-	if (request?.kind === "confirm") return false;
-	if (request?.kind === "choose-files") return [];
-	return null;
-}
-
-const cancel = () => modalState.close(cancelValue(modalState.current()));
-
 /** Marks the control that takes focus when a dialog opens. */
 const initialFocus = (when: boolean) => (when ? "" : undefined);
 
+/** The app that asked for a dialog. The shell's own dialogs have none. */
+function askingApp(request: ModalRequest): AppSource | undefined {
+	if (request.kind === "choose-app") return undefined;
+	return request.source.from === "app" ? request.source : undefined;
+}
+
+/**
+ * A dialog's panel. Every control answers the request it was drawn for, so an answer that arrives
+ * after its dialog has gone cannot reach the next one. An app's request shows the app's tile and
+ * name, which only the shell draws; the shell's own dialogs have no such line.
+ */
 function Frame(props: {
-	source: string;
+	request: ModalRequest;
 	title: string;
 	description: string;
 	actions: JSX.Element;
@@ -32,15 +36,23 @@ function Frame(props: {
 			<div class="modal__header">
 				<div class="modal__heading">
 					<h2 id="modal-title">{props.title}</h2>
-					<p class="modal__source">Request from {props.source}</p>
+					<Show when={askingApp(props.request)}>
+						{(app) => (
+							<p class="modal__source">
+								<AppTile name={app().name} project={app().project} size="small" />
+								Request from {app().name}
+							</p>
+						)}
+					</Show>
 				</div>
 				<button
 					type="button"
 					class="button button--quiet button--icon button--small modal__close"
 					aria-label="Close"
-					onClick={cancel}
+					title="Close"
+					onClick={() => modalState.cancel(props.request)}
 				>
-					<CloseIcon size={16} />
+					<CloseIcon />
 				</button>
 			</div>
 			<div class="modal__body">
@@ -52,13 +64,17 @@ function Frame(props: {
 	);
 }
 
-function CancelButton(props: { label?: string | undefined; focus?: boolean }) {
+function CancelButton(props: {
+	request: ModalRequest;
+	label?: string | undefined;
+	focus?: boolean;
+}) {
 	return (
 		<button
 			type="button"
 			class="button button--secondary"
 			data-autofocus={initialFocus(props.focus === true)}
-			onClick={cancel}
+			onClick={() => modalState.cancel(props.request)}
 		>
 			{props.label ?? "Cancel"}
 		</button>
@@ -70,18 +86,18 @@ function ConfirmBody(props: { request: Of<"confirm"> }) {
 	const danger = spec.tone === "danger";
 	return (
 		<Frame
-			source={props.request.source}
+			request={props.request}
 			title={spec.title}
 			description={spec.message}
 			actions={
 				<>
-					<CancelButton label={spec.cancelLabel} focus={danger} />
+					<CancelButton request={props.request} label={spec.cancelLabel} focus={danger} />
 					<button
 						type="button"
 						class={`button modal__confirm ${danger ? "button--danger" : "button--primary"}`}
 						data-tone={spec.tone ?? "default"}
 						data-autofocus={initialFocus(!danger)}
-						onClick={() => modalState.close(true)}
+						onClick={() => modalState.close(true, props.request)}
 					>
 						{spec.confirmLabel ?? "OK"}
 					</button>
@@ -94,17 +110,17 @@ function ConfirmBody(props: { request: Of<"confirm"> }) {
 function ChooseFilesBody(props: { request: Of<"choose-files"> }) {
 	return (
 		<Frame
-			source={props.request.source}
+			request={props.request}
 			title="Open files"
-			description={`${props.request.source} wants to open files from your device.`}
+			description={`${props.request.source.name} wants to open files from your device.`}
 			actions={
 				<>
-					<CancelButton />
+					<CancelButton request={props.request} />
 					<button
 						type="button"
 						class="button button--primary modal__confirm"
 						data-autofocus=""
-						onClick={async () => modalState.close(await props.request.choose())}
+						onClick={async () => modalState.close(await props.request.choose(), props.request)}
 					>
 						Choose files
 					</button>
@@ -114,7 +130,7 @@ function ChooseFilesBody(props: { request: Of<"choose-files"> }) {
 	);
 }
 
-function CloudFileRow(props: { file: CloudFile; index: number }) {
+function CloudFileRow(props: { request: Of<"choose-cloud">; file: CloudFile; index: number }) {
 	const details = `cloud-file-${props.index}`;
 	return (
 		<li class="cloud-file">
@@ -125,7 +141,7 @@ function CloudFileRow(props: { file: CloudFile; index: number }) {
 				title={props.file.name}
 				aria-describedby={details}
 				data-autofocus={initialFocus(props.index === 0)}
-				onClick={() => modalState.close(props.file.id)}
+				onClick={() => modalState.close(props.file.id, props.request)}
 			>
 				{props.file.name}
 			</button>
@@ -141,21 +157,26 @@ function ChooseCloudBody(props: { request: Of<"choose-cloud"> }) {
 	const files = props.request.files;
 	return (
 		<Frame
-			source={props.request.source}
+			request={props.request}
 			title="Open from cloud"
-			description={`Choose a file to open in ${props.request.source}.`}
-			actions={<CancelButton focus={files.length === 0} />}
+			description={`Choose a file to open in ${props.request.source.name}.`}
+			actions={<CancelButton request={props.request} focus={files.length === 0} />}
 		>
-			<Show when={files.length > 0} fallback={<p class="modal__empty">No cloud files yet.</p>}>
-				<ul class="cloud-files">
-					<For each={files}>{(file, index) => <CloudFileRow file={file} index={index()} />}</For>
+			<Show
+				when={files.length > 0}
+				fallback={<p class="empty-state empty-state--compact">No cloud files yet.</p>}
+			>
+				<ul class="row-list cloud-files">
+					<For each={files}>
+						{(file, index) => <CloudFileRow request={props.request} file={file} index={index()} />}
+					</For>
 				</ul>
 			</Show>
 		</Frame>
 	);
 }
 
-function AppChoice(props: { tool: ShellTool; index: number }) {
+function AppChoice(props: { request: Of<"choose-app">; tool: ShellTool; index: number }) {
 	const details = `app-choice-${props.index}`;
 	return (
 		<li class="app-choice">
@@ -166,7 +187,7 @@ function AppChoice(props: { tool: ShellTool; index: number }) {
 					class="app-choice__open"
 					aria-describedby={details}
 					data-autofocus={initialFocus(props.index === 0)}
-					onClick={() => modalState.close(props.tool.id)}
+					onClick={() => modalState.close(props.tool.id, props.request)}
 				>
 					{props.tool.name}
 				</button>
@@ -183,17 +204,19 @@ function ChooseAppBody(props: { request: Of<"choose-app"> }) {
 	const apps = props.request.apps;
 	return (
 		<Frame
-			source={props.request.source}
+			request={props.request}
 			title="Open with"
 			description={`Choose an app to open ${props.request.file}. The file stays in this browser.`}
-			actions={<CancelButton focus={apps.length === 0} />}
+			actions={<CancelButton request={props.request} focus={apps.length === 0} />}
 		>
 			<Show
 				when={apps.length > 0}
-				fallback={<p class="modal__empty">No other app can open files yet.</p>}
+				fallback={<p class="empty-state empty-state--compact">No other app can open files yet.</p>}
 			>
 				<ul class="app-choices">
-					<For each={apps}>{(tool, index) => <AppChoice tool={tool} index={index()} />}</For>
+					<For each={apps}>
+						{(tool, index) => <AppChoice request={props.request} tool={tool} index={index()} />}
+					</For>
 				</ul>
 			</Show>
 		</Frame>
@@ -217,7 +240,7 @@ const [toastLayer, setToastLayer] = createSignal<HTMLElement>();
 export const dialogToastLayer = toastLayer;
 
 /**
- * Renders queued modal requests in a native dialog, labelled with the app that asked. Browsers
+ * Renders queued modal requests in a native dialog, an app's labelled with that app. Browsers
  * return focus to the control that opened a dialog, but not into the app's frame, nor to a control
  * that has gone, such as a toast's action; then the shell returns it.
  */
@@ -260,13 +283,13 @@ export function ModalHost() {
 			aria-describedby="modal-message"
 			onCancel={(event) => {
 				event.preventDefault();
-				cancel();
+				modalState.cancel();
 			}}
 			onPointerDown={(event) => {
 				pressedBackdrop = event.target === dialog;
 			}}
 			onPointerUp={(event) => {
-				if (pressedBackdrop && event.target === dialog) cancel();
+				if (pressedBackdrop && event.target === dialog) modalState.cancel();
 			}}
 		>
 			<Show when={modalState.current()} keyed>

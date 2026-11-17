@@ -6,8 +6,10 @@
 
 The owner stack starts from subnet/deploy/owner with its blobs in an S3-compatible store, and the
 validator from subnet/deploy/validator. The command blocks the guides mark with `<!-- test: name -->`
-run unchanged; the test supplies only what a reader would type: the values in .env and the shell
-variables the guides name. The harness runs with scripted evidence and a scripted model, so no tool builds,
+run as written; the test supplies only what a reader would type: a value for each `<placeholder>`
+a block names, the values in .env, and the miner's and the owner's settings, which it sets as
+variables where the guides put them in subnet/.env.local (variables take precedence over that
+file). The harness runs with scripted evidence and a scripted model, so no tool builds,
 browsers or model calls run. Run with `uv run pytest -m e2e e2e/test_operations.py -s`; it builds the
 subnet image twice.
 """
@@ -15,11 +17,13 @@ subnet image twice.
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
-import time
-from collections.abc import Callable, Iterator
+from collections.abc import Iterator
 from dataclasses import dataclass
+from datetime import UTC, datetime
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -27,6 +31,7 @@ import httpx
 import pytest
 from bittensor import Wallet, sp_core, storage
 
+from e2e import waiting
 from e2e.scenario import ROOT, build_operations_repo, change_files, write_evidence
 from suite_chain.chain import Chain
 from suite_chain.keys import dev_keys
@@ -42,6 +47,9 @@ COORDINATOR_URL = "http://127.0.0.1:8000"
 REGISTRY = "localhost:5555"
 ADMIN_TOKEN = "operations-admin"  # noqa: S105 - a local test token
 BUG = "example.convert.bug-empty-input"
+SUBMIT_SECONDS = 35.0
+"""What a round must have left when `miner submit` starts: the command stops when its burn and
+uploads leave less than 20 s, and the rounds here are 45 s long."""
 NETWORK_OVERRIDE = """networks:
   default:
     name: suite-operations
@@ -59,9 +67,29 @@ def guide_block(guide: str, name: str) -> str:
     return found.group(1)
 
 
-def run_block(guide: str, name: str, cwd: Path, env: dict[str, str], timeout: float = 900) -> str:
+def filled(guide: str, name: str, fill: dict[str, str]) -> str:
+    """The guide's block with each `<placeholder>` replaced by its value. The block must name every
+    placeholder in `fill` and no other, so the guide and this test cannot drift apart."""
+    script = guide_block(guide, name)
+    for placeholder, value in fill.items():
+        assert f"<{placeholder}>" in script, f"{guide} {name} names no <{placeholder}>"
+        assert shlex.quote(value) == value, f"{value} would need quoting in {guide} {name}"
+        script = script.replace(f"<{placeholder}>", value)
+    left = re.findall(r"<[a-z][a-z ]*>", script)
+    assert not left, f"{guide} {name}: no value for {left}"
+    return script
+
+
+def run_block(
+    guide: str,
+    name: str,
+    cwd: Path,
+    env: dict[str, str],
+    fill: dict[str, str] | None = None,
+    timeout: float = 900,
+) -> str:
     result = subprocess.run(
-        ["bash", "-euo", "pipefail", "-c", guide_block(guide, name)],
+        ["bash", "-euo", "pipefail", "-c", filled(guide, name, fill or {})],
         cwd=cwd, env=READER_ENV | env, capture_output=True, text=True, check=False,
         timeout=timeout,
     )  # fmt: skip
@@ -108,23 +136,22 @@ def write_wallet(path: Path, name: str, hotkey: str, uri: str) -> None:
         keyfile.set_keypair(sp_core.Keypair.create_from_uri(key_uri), encrypt=False, overwrite=True)
 
 
-def wait_for(check: Callable[[], Any], timeout: float, what: str, every: float = 2) -> Any:
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        try:
-            value = check()
-            if value:
-                return value
-        except (httpx.HTTPError, KeyError, StopIteration, subprocess.CalledProcessError):
-            pass
-        time.sleep(every)
-    raise TimeoutError(f"Timed out waiting for {what}")
+# What a check meets while a service is starting or a record is not written yet.
+wait_for = partial(
+    waiting.wait_for,
+    retry_on=(httpx.HTTPError, KeyError, StopIteration, subprocess.CalledProcessError),
+)
 
 
 def get(path: str) -> Any:
     response = httpx.get(f"{COORDINATOR_URL}{path}", timeout=10)
     response.raise_for_status()
     return response.json()
+
+
+def seconds_left() -> float:
+    closes = datetime.fromisoformat(get("/v1/rounds/current")["closes_at"])
+    return (closes - datetime.now(UTC)).total_seconds()
 
 
 def compose(directory: Path, *args: str) -> str:
@@ -194,7 +221,6 @@ def deployment(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Deployment]
 
 
 OWNER_ENV = {
-    "SUITE_REGISTRY": REGISTRY,
     "SUITE_OWNER_DEV_URI": "//Owner",
     "SUITE_COORDINATOR_URL": COORDINATOR_URL,
     "SUITE_ADMIN_TOKEN": ADMIN_TOKEN,
@@ -203,8 +229,8 @@ OWNER_ENV = {
 
 def build_image(d: Deployment, version: str) -> str:
     """The owner builds and pushes an image, following the operations guide. Returns its digest."""
-    env = OWNER_ENV | {"SUITE_VERSION": version}
-    run_block("operations.md", "owner-image", d.owner_work, env, timeout=1800)
+    fill = {"registry": REGISTRY, "version": version}
+    run_block("operations.md", "owner-image", d.owner_work, {}, fill, timeout=1800)
     return (d.owner_work / "image.txt").read_text().strip()
 
 
@@ -255,24 +281,24 @@ def start_owner(d: Deployment, image: str) -> None:
     (d.owner_dir / "docker-compose.override.yml").write_text(
         f"services:\n  coordinator:\n    volumes:\n{mount}" + NETWORK_OVERRIDE
     )
-    env = {
-        "SUITE_REPOSITORY": str(d.public),
-        "SUITE_DATA_DIR": str(d.owner_data),
-        "SUITE_OWNER_DIR": str(d.owner_dir),
+    fill = {
+        "repository URL": str(d.public),
+        "data directory": str(d.owner_data),
+        "deployment directory": str(d.owner_dir),
     }
-    run_block("operations.md", "owner-start", d.root, env)
+    run_block("operations.md", "owner-start", d.root, {}, fill)
     wait_for(lambda: get("/v1/rounds/current"), 300, "the coordinator")
 
 
 def start_validator(d: Deployment, image: str) -> None:
     home = d.root / "validator-home"
     home.mkdir()
-    env = {
-        "SUITE_REPO_URL": str(d.public),
-        "SUITE_DEPLOY_DIR": str(d.validator_dir),
-        "SUITE_DATA_DIR": str(d.validator_data),
+    fill = {
+        "repository URL": str(d.public),
+        "deployment directory": str(d.validator_dir),
+        "data directory": str(d.validator_data),
     }
-    run_block("validator.md", "validator-install", home, env)
+    run_block("validator.md", "validator-install", home, {}, fill)
     write_evidence(d.validator_data / "evidence.json")
     shutil.copyfile(HERE / "model-script.json", d.validator_data / "model-script.json")
     write_wallet(d.root / "validator-wallets", "validator", "default", "//V1")
@@ -303,7 +329,8 @@ def start_validator(d: Deployment, image: str) -> None:
     (d.validator_dir / "docker-compose.override.yml").write_text(
         f"services:\n  validator:\n    volumes:\n{mount}" + NETWORK_OVERRIDE
     )
-    run_block("validator.md", "validator-start", home, env)
+    deployed = {"deployment directory": str(d.validator_dir)}
+    run_block("validator.md", "validator-start", home, {}, deployed)
 
 
 def validator_image(d: Deployment) -> str:
@@ -341,8 +368,8 @@ def miner_env(home: Path, netuid: int) -> dict[str, str]:
         "UV_CACHE_DIR": os.environ.get("UV_CACHE_DIR", str(Path.home() / ".cache/uv")),
         "SUITE_COORDINATOR_URL": COORDINATOR_URL,
         "SUITE_CHAIN_URL": CHAIN_URL,
-        "WALLET_NAME": "miner",
-        "WALLET_HOTKEY": "default",
+        "SUITE_MINER_WALLET_NAME": "miner",
+        "SUITE_MINER_WALLET_HOTKEY": "default",
         "SUITE_NETUID": str(netuid),
     }
 
@@ -351,8 +378,8 @@ def fix_bug(d: Deployment) -> None:
     """A miner sets up and fixes the spec bug, following the miner guide."""
     home = d.root / "miner-home"
     home.mkdir()
-    env = miner_env(home, d.netuid) | {"SUITE_REPO_URL": str(d.public)}
-    run_block("miner.md", "miner-install", home, env)
+    env = miner_env(home, d.netuid)
+    run_block("miner.md", "miner-install", home, env, {"repository URL": str(d.public)})
     checkout = home / "suite"
     write_wallet(home / ".bittensor/wallets", "miner", "default", "//M1")
     listing = run_block("miner.md", "miner-spec", checkout / "subnet", env)
@@ -363,6 +390,7 @@ def fix_bug(d: Deployment) -> None:
         (checkout / path).write_text("\n".join(lines))
     del manifest["base_commit"]
     (checkout / "subnet/manifest.yaml").write_text(json.dumps(manifest))
+    wait_for(lambda: seconds_left() > SUBMIT_SECONDS, 300, "a round with time to submit", every=1)
     run_block("miner.md", "miner-submit", checkout / "subnet", env)
 
     def fixed() -> bool:

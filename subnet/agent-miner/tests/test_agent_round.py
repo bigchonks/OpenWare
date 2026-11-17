@@ -1,4 +1,4 @@
-"""A round against a real sim server on port 4180, with a fake CLI agent and a scripted check:
+"""A round against a real sim server, with a fake CLI agent and a scripted check:
 the fix loop, undoing changes outside the tool directory, the push to the miner's own ref, going on
 to the next feature after each push, and work that goes on through later rounds.
 The real check needs builds and browsers; the -m devsim end-to-end test runs it."""
@@ -9,41 +9,47 @@ import sys
 import threading
 import time
 from collections.abc import Callable, Collection, Iterator
+from concurrent.futures import Future
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 import pytest
-import uvicorn
 
 from devsim.tests.sim_fixture import git as owner_git
-from devsim.tests.sim_fixture import owner_tree
+from devsim.tests.sim_fixture import served, sim_settings
+from e2e.waiting import wait_for
+from suite_agent_miner import workflow
 from suite_agent_miner.checking import Prepared, WorkTree
 from suite_agent_miner.cli_agent import CliAgent
-from suite_agent_miner.client import SimClient
+from suite_agent_miner.client import SimClient, SimError
 from suite_agent_miner.config import Config, ProjectSettings, TaskSettings
 from suite_agent_miner.loop import AgentRun
-from suite_agent_miner.repo import changed_paths, configure, git
+from suite_agent_miner.repo import GitError, changed_paths, configure, git, push
 from suite_agent_miner.workflow import (
     Agent,
     AgentJob,
+    Attempt,
     Miner,
     Outcome,
+    Pushed,
     RoundInfo,
     open_rounds,
     write_round_file,
 )
 from suite_devsim import gitrepo
-from suite_devsim.api import AppContext, create_app
-from suite_devsim.auth import Auth, issue_miner_token, write_owner_token
+from suite_devsim.auth import issue_miner_token
 from suite_devsim.settings import Settings
 from suite_devsim.store import Store
-from suite_devsim.worker import Operations
 from suite_harness.local.base import BaseResults, ProjectRun
 from suite_harness.local.check import CheckReport
-from suite_harness.local.serve import port_in_use
+from suite_shared.devsim import DevsimSettings
+from suite_shared.projects import load_project
+from suite_shared.repo import find_root
+from suite_shared.scoring import load_scoring
+from suite_shared.spec import load_spec
 
-PORT = 4180
+ROOT = find_root(Path(__file__))
 FAKE_AGENT = """
 import pathlib, sys
 prompt = sys.stdin.read()
@@ -126,35 +132,15 @@ class ScriptedChecker:
 
 @pytest.fixture
 def sim(tmp_path: Path) -> Iterator[tuple[Settings, Store]]:
-    if port_in_use(PORT):
-        pytest.skip(f"port {PORT} is in use")
-    work = owner_tree(tmp_path / "work")
-    owner_git(work, "init", "-q", "-b", "staging")
-    owner_git(work, "add", "-A")
-    owner_git(work, "commit", "-q", "-m", "owner files")
-    settings = Settings(data=tmp_path / "data", source=work, release_api=None, port=PORT)
-    gitrepo.create(settings.repo, work, 512 * 16)
-    write_owner_token(settings.owner_token_file)
-    store = Store(settings.db)
-    store.open_round(
-        "pdf-toolkit",
-        gitrepo.head(settings.repo, "staging"),
-        "2026-01-01T00:00:00+00:00",
-        "2999-01-01T00:00:00+00:00",
-    )
-    context = AppContext(
-        settings, store, Auth(store, settings.owner_token_file), Operations(settings, store)
-    )
-    server = uvicorn.Server(
-        uvicorn.Config(create_app(context), host="127.0.0.1", port=PORT, log_level="warning")
-    )
-    thread = threading.Thread(target=server.run, daemon=True)
-    thread.start()
-    while not server.started:
-        time.sleep(0.05)
-    yield settings, store
-    server.should_exit = True
-    thread.join(timeout=10)
+    """A sim that answers at its settings' `base_url`, with a round of pdf-toolkit open."""
+    with served(sim_settings(tmp_path)) as (settings, store):
+        store.open_round(
+            "pdf-toolkit",
+            gitrepo.head(settings.repo, "staging"),
+            "2026-01-01T00:00:00+00:00",
+            "2999-01-01T00:00:00+00:00",
+        )
+        yield settings, store
 
 
 def test_a_round_fixes_and_pushes_only_the_tool_directory(
@@ -163,7 +149,7 @@ def test_a_round_fixes_and_pushes_only_the_tool_directory(
     settings, store = sim
     token = issue_miner_token(store, "pc")
     config = Config(
-        server=f"http://127.0.0.1:{PORT}",
+        server=settings.base_url,
         name="pc",
         repo=tmp_path / "clone",
         token=token,
@@ -248,7 +234,7 @@ def test_work_cut_off_by_the_deadline_leaves_the_last_push(
 ) -> None:
     settings, store = sim
     token = issue_miner_token(store, "pc")
-    server = f"http://127.0.0.1:{PORT}"
+    server = settings.base_url
     clone = tmp_path / "clone"
     url = Config(server, "pc", clone).git_url
     git(tmp_path, "-c", f"http.extraHeader=Authorization: Bearer {token}", "clone", "-q",
@@ -298,7 +284,7 @@ def test_with_parallel_above_one_a_project_works_in_its_own_copy(
 ) -> None:
     settings, store = sim
     token = issue_miner_token(store, "pc")
-    server, clone = f"http://127.0.0.1:{PORT}", tmp_path / "clone"
+    server, clone = settings.base_url, tmp_path / "clone"
     url = Config(server, "pc", clone).git_url
     git(tmp_path, "-c", f"http.extraHeader=Authorization: Bearer {token}", "clone", "-q",
         "--branch", "staging", url, "clone")  # fmt: skip
@@ -330,9 +316,9 @@ def test_with_parallel_above_one_a_project_works_in_its_own_copy(
 
 
 def _clone(sim: tuple[Settings, Store], tmp_path: Path) -> tuple[Path, SimClient]:
-    _, store = sim
+    settings, store = sim
     token = issue_miner_token(store, "pc")
-    server, clone = f"http://127.0.0.1:{PORT}", tmp_path / "clone"
+    server, clone = settings.base_url, tmp_path / "clone"
     url = Config(server, "pc", clone).git_url
     git(tmp_path, "-c", f"http.extraHeader=Authorization: Bearer {token}", "clone", "-q",
         "--branch", "staging", url, "clone")  # fmt: skip
@@ -496,10 +482,7 @@ def until_done(miner: Miner, client: SimClient) -> list[Outcome]:
 
 
 def wait_until(condition: Callable[[], bool]) -> None:
-    deadline = time.monotonic() + 10
-    while not condition():
-        assert time.monotonic() < deadline, "the miner did not see the round change"
-        time.sleep(0.02)
+    wait_for(condition, 10, "the miner to see the round change", every=0.02)
 
 
 def carrying(
@@ -625,3 +608,274 @@ def test_a_new_run_takes_up_the_work_left_on_its_base_and_moves_it_onto_a_newer_
     assert left.read_text() == "export const other = 2;\n"
     assert "agent-miner: before moving onto" in git(clone, "stash", "list")
     assert any("does not apply on" in message for message in said)
+
+
+def test_an_answer_about_the_rounds_that_cannot_be_read_is_asked_for_again() -> None:
+    row = {
+        "status": "open",
+        "number": 4,
+        "base_commit": "b" * 40,
+        "closes_at": "2026-11-06T12:02:00+00:00",
+    }
+    data = {"now": "2026-11-06T12:00:00+00:00", "projects": {"pdf-toolkit": row}}
+    answers: list[Any] = [
+        ValueError("Expecting value: line 1 column 1 (char 0)"),
+        {"now": data["now"], "projects": {"pdf-toolkit": {"status": "open", "number": 4}}},
+        {"projects": ["pdf-toolkit"]},
+        data,
+    ]
+    said: list[str] = []
+
+    def fetch() -> dict[str, Any]:
+        answer = answers.pop(0) if len(answers) > 1 else answers[0]
+        if isinstance(answer, Exception):
+            raise answer
+        return answer  # type: ignore[no-any-return]
+
+    miner = Miner(
+        repo=Path(), name="pc", projects=("pdf-toolkit",), push_margin=120, max_fix_rounds=1,
+        time_budget=None, checker=ScriptedChecker(), make_agent=lambda *_: None,  # type: ignore[arg-type,return-value]
+        check_hint="", clock=lambda: 100.0, say=said.append, poll_seconds=0.0,
+    )  # fmt: skip
+    [outcome] = miner.mine(fetch, once=True)
+    assert outcome.note == "The round closes too soon" and len(answers) == 1
+    assert sum("cannot be read" in text for text in said) == 3
+
+
+class Lasting(Miner):
+    """A project's work goes on until the test lets it end; each start is counted."""
+
+    starts: list[str]
+    let_end: threading.Event
+
+    def _project(self, info: RoundInfo, project: str) -> Outcome:
+        self.starts.append(project)
+        assert self.let_end.wait(10)
+        return Outcome(project, None, 0.0, "Done here")
+
+
+def test_after_a_fault_the_miner_takes_up_the_projects_at_work_and_starts_none_again() -> None:
+    closes = "2999-01-01T00:00:00+00:00"
+    row = {"status": "open", "number": 4, "base_commit": "b" * 40, "closes_at": closes}
+    data = {"now": "2026-11-06T12:00:00+00:00", "projects": {"pdf-toolkit": row}}
+    miner = Lasting(
+        repo=Path(), name="pc", projects=("pdf-toolkit",), push_margin=5, max_fix_rounds=0,
+        time_budget=None, checker=ScriptedChecker(), make_agent=lambda *_: None,  # type: ignore[arg-type,return-value]
+        check_hint="", say=lambda _m: None, poll_seconds=0.01,
+    )  # fmt: skip
+    miner.starts, miner.let_end = [], threading.Event()
+    outcomes: list[Outcome] = []
+    miner.on_outcome = outcomes.append
+    polls = 0
+
+    def faulty() -> dict[str, Any]:
+        nonlocal polls
+        polls += 1
+        if polls > 1:
+            raise RuntimeError("a fault in the miner")
+        return data
+
+    def sound() -> dict[str, Any]:
+        nonlocal polls
+        polls += 1
+        if polls == 3:
+            raise SimError("Cannot reach the server")
+        known.append(miner.open_round("pdf-toolkit"))
+        if outcomes:
+            raise FinishedError
+        if polls > 5:
+            miner.let_end.set()
+        return data
+
+    with pytest.raises(RuntimeError, match="a fault in the miner"):
+        miner.mine(faulty)
+    assert miner.starts == ["pdf-toolkit"] and not outcomes
+    known: list[RoundInfo | None] = []
+    with pytest.raises(FinishedError):
+        miner.mine(sound)
+    assert miner.starts == ["pdf-toolkit"], "the project at work is not started beside itself"
+    assert known[0] is not None and known[0].number == 4, (
+        "the round known before the fault stays open to the work while the server is out of reach"
+    )
+    assert [o.note for o in outcomes] == ["Done here"]
+
+
+DROPPED = "git push failed: fatal: unable to access: Recv failure: Connection reset by peer"
+REFUSED = "git push failed: ! [remote rejected] (pre-receive hook declined)"
+
+
+class Pushes:
+    """Stands in for git push: fails with each of `errors` in turn, then does what `then` does,
+    which is nothing unless given, so the push succeeds."""
+
+    def __init__(self, *errors: str, then: Callable[..., None] | None = None) -> None:
+        self.errors, self.then = list(errors), then
+        self.tries: list[int] = []
+
+    def __call__(self, repo: Path, ref: str, commit: str = "HEAD", *, tries: int = 3) -> None:
+        self.tries.append(tries)
+        if self.errors:
+            raise GitError(self.errors.pop(0))
+        if self.then is not None:
+            self.then(repo, ref, commit, tries=tries)
+
+
+def passed_attempt(
+    clone: Path, clock: Callable[[], float], carry: bool, poll_seconds: float, said: list[str]
+) -> tuple[Attempt, RoundInfo]:
+    """Work in `clone` with one new file, which the caller submits as a passing state."""
+    base = git(clone, "rev-parse", "HEAD").strip()
+    (clone / "tools/pdf-toolkit/src/feature.ts").write_text("export const feature = 1;\n")
+    miner = Miner(
+        repo=clone, name="pc", projects=("pdf-toolkit",), push_margin=5, max_fix_rounds=0,
+        time_budget=None, checker=ScriptedChecker(), make_agent=lambda *_: None,  # type: ignore[arg-type,return-value]
+        check_hint="", clock=clock, say=said.append, poll_seconds=poll_seconds,
+    )  # fmt: skip
+    miner.carry = carry
+    prepared = Prepared(
+        base, BaseResults(base, {}, {}), load_project(ROOT, "pdf-toolkit"),
+        load_spec(ROOT, "pdf-toolkit"), load_scoring(ROOT),
+        DevsimSettings(("pdf-toolkit",), 60, {"tests": 1}, 5), {},
+    )  # fmt: skip
+    info = RoundInfo(4, "pdf-toolkit", base, datetime.now(UTC), clock() + 1800)
+    miner._rounds = {"pdf-toolkit": info}
+    tree: Future[Path] = Future()
+    tree.set_result(clone)
+    return Attempt(miner, info, prepared, tree, WorkTree(clone, (4173, 4174))), info
+
+
+def test_a_push_a_dropped_connection_kept_back_goes_out_in_the_same_round(
+    clone: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    now, said = [1000.0], []  # type: ignore[var-annotated]
+    pushes = Pushes(DROPPED, DROPPED)
+    monkeypatch.setattr(workflow, "push", pushes)
+    attempt, info = passed_attempt(clone, lambda: now[0], True, 15.0, said)
+    assert attempt._submit(report(True), "key") and attempt.pushed is None
+    assert attempt._closing("The check passed") == "The check passed, but the push failed"
+    attempt.round_seen(info)
+    assert pushes.tries == [3], "not before its wait is over"
+    now[0] += 15
+    attempt.round_seen(info)
+    now[0] += 29
+    attempt.round_seen(info)
+    assert pushes.tries == [3, 1], "one try where the miner polls, and the wait doubles"
+    now[0] += 1
+    attempt.round_seen(info)
+    assert pushes.tries == [3, 1, 1] and attempt.held is None
+    assert attempt.pushed == git(clone, "rev-parse", "HEAD").strip()
+    assert Pushed.read(clone, info.base, "pdf-toolkit") == Pushed(attempt.pushed, 2.5)
+    assert sum("Push failed" in text for text in said) == 1, said
+    assert attempt._closing("The check passed") == "The check passed"
+
+
+def test_a_push_the_server_refuses_waits_for_the_next_round(
+    clone: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    now, said = [1000.0], []  # type: ignore[var-annotated]
+    pushes = Pushes(REFUSED)
+    monkeypatch.setattr(workflow, "push", pushes)
+    attempt, info = passed_attempt(clone, lambda: now[0], True, 15.0, said)
+    attempt._submit(report(True), "key")
+    now[0] += 600
+    attempt.round_seen(info)
+    assert pushes.tries == [3] and attempt.held is not None
+    attempt.round_seen(RoundInfo(5, "pdf-toolkit", info.base, info.closes_at, info.deadline))
+    assert pushes.tries == [3, 1] and attempt.held is None and attempt.info.number == 5
+
+
+def test_work_that_ends_with_its_round_tries_a_dropped_push_again_before_it_ends(
+    clone: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    said: list[str] = []
+    pushes = Pushes(DROPPED, DROPPED)
+    monkeypatch.setattr(workflow, "push", pushes)
+    attempt, _info = passed_attempt(clone, time.monotonic, False, 0.01, said)
+    attempt._submit(report(True), "key")
+    assert attempt.pushed is None and attempt.sent == 0.0
+    attempt._push_held(wait=True)
+    assert pushes.tries == [3, 3, 3] and attempt.pushed is not None and attempt.sent == 2.5
+    assert attempt._closing("No picked tasks are left") == (
+        "No picked tasks are left; the last push stands"
+    )
+
+    refused = Pushes(REFUSED)
+    monkeypatch.setattr(workflow, "push", refused)
+    (clone / "tools/pdf-toolkit/src/more.ts").write_text("export const more = 2;\n")
+    attempt._submit(report(True, 5.0), "key-2")
+    attempt._push_held(wait=True)
+    assert refused.tries == [3], "a refusal is not tried again in its round"
+    assert attempt._closing("No picked tasks are left") == (
+        "No picked tasks are left; the push of the last passing state failed; the last push stands"
+    )
+    assert attempt.sent == 2.5, "the outcome's value is the pushed one"
+
+
+def round_of_one_task(
+    sim: tuple[Settings, Store], tmp_path: Path, clock: list[float]
+) -> tuple[Miner, SimClient]:
+    """A miner for `agent-miner round` with agent time for one task, which passes its check at
+    once. A push that failed is due again at once, as no time lies between the polls."""
+    clone, client = _clone(sim, tmp_path)
+    miner = Miner(
+        repo=clone, name="pc", projects=("pdf-toolkit",), push_margin=5, max_fix_rounds=0,
+        time_budget=2, checker=TaskChecker(), make_agent=lambda job: TaskAgent(job, [], None),
+        check_hint="", clock=lambda: clock[0], say=lambda _m: None, poll_seconds=0.0,
+    )  # fmt: skip
+    return miner, client
+
+
+@pytest.mark.parametrize(
+    ("drops", "task_note"),
+    [(1, "The check passed"), (2, "The check passed, but the push failed")],
+    ids=["after the check", "before the work ends"],
+)
+def test_a_round_gets_a_push_that_a_dropped_connection_kept_back_in_before_it_ends(
+    sim: tuple[Settings, Store],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    drops: int,
+    task_note: str,
+) -> None:
+    settings, _ = sim
+    miner, client = round_of_one_task(sim, tmp_path, [1000.0])
+    pushes = Pushes(*[DROPPED] * drops, then=push)
+    monkeypatch.setattr(workflow, "push", pushes)
+    [outcome] = miner.mine(client.current_round, once=True)
+    [ref] = gitrepo.miner_refs(settings.repo)
+    assert (outcome.pushed, outcome.value, outcome.note) == (ref.commit, 2.5, "The check passed")
+    assert len(pushes.tries) == drops + 1
+    [(_, state)] = miner.activity.view().projects
+    assert [task.note for task in state.tasks] == [task_note], "as it was when the task ended"
+
+
+def test_a_round_whose_push_never_gets_through_says_so_and_reports_nothing_pushed(
+    sim: tuple[Settings, Store], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    settings, _ = sim
+    clock = [1000.0]
+    miner, client = round_of_one_task(sim, tmp_path, clock)
+
+    def round_closes(*_args: object, **_options: object) -> None:
+        info = miner.open_round("pdf-toolkit")
+        assert info is not None
+        clock[0] = info.deadline + 3600
+        raise GitError(DROPPED)
+
+    pushes = Pushes(DROPPED, DROPPED, DROPPED, then=round_closes)
+    monkeypatch.setattr(workflow, "push", pushes)
+    [outcome] = miner.mine(client.current_round, once=True)
+    assert (outcome.pushed, outcome.value) == (None, 0.0)
+    assert outcome.note == "The check passed, but the push failed"
+    assert len(pushes.tries) == 4 and gitrepo.miner_refs(settings.repo) == []
+    [(_, state)] = miner.activity.view().projects
+    assert [task.note for task in state.tasks] == ["The check passed, but the push failed"]
+
+
+@pytest.mark.parametrize("left", ["", '{"round": 4, "proj', "[]", '"pdf-toolkit"'])
+def test_a_round_file_cut_short_starts_the_round_afresh(clone: Path, left: str) -> None:
+    (clone / ".agent-miner").mkdir()
+    (clone / ".agent-miner/round.json").write_text(left)
+    miner = carrying(clone, lambda *_: None, ())  # type: ignore[arg-type,return-value]
+    info = RoundInfo(4, "pdf-toolkit", "b" * 40, datetime.now(UTC), 1e9)
+    assert not miner._resume(WorkTree(clone, (4173, 4174)), None, info, "pdf-toolkit")

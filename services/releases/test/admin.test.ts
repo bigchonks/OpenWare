@@ -3,6 +3,7 @@ import {
 	COMMIT_B,
 	desktopEntry,
 	desktopFiles,
+	digestFiles,
 	files,
 	idOf,
 	MemoryBucket,
@@ -64,6 +65,47 @@ describe("admin API", () => {
 			files("v1")[1]?.data.length,
 		);
 		expect((await call("GET", `/admin/builds/demo/${build}`)).status).toBe(200);
+	});
+
+	it("refuses a build over the size limit by the bytes it sends, whatever its headers say", async () => {
+		const build = await idOf(files("v1"));
+		const sent = (limit: number, headers: Record<string, string> = {}) =>
+			handleAdmin(
+				{ store, token: TOKEN, now: () => clock, maxBuildBytes: limit },
+				new Request(`http://x/admin/builds/demo/${build}`, {
+					method: "PUT",
+					headers: { Authorization: `Bearer ${TOKEN}`, ...headers },
+					body: uploadForm(files("v1")),
+				}),
+			);
+		const unannounced = await sent(100);
+		expect(unannounced.status).toBe(413);
+		expect(await unannounced.json()).toEqual({ error: "The build is too large" });
+		expect((await sent(100, { "Content-Length": "50" })).status).toBe(413);
+		expect((await sent(100_000, { "Content-Length": "100001" })).status).toBe(413);
+		expect(await store.hasBuild("demo", build)).toBe(false);
+		expect((await sent(100_000)).status).toBe(201);
+	});
+
+	it("answers a body that is not a form, or has none, with 400", async () => {
+		const build = await idOf(files("v1"));
+		for (const body of ["not a form", undefined]) {
+			const response = await call("PUT", `/admin/builds/demo/${build}`, body);
+			expect(response.status).toBe(400);
+			expect(await response.json()).toEqual({ error: "The body must be multipart/form-data" });
+		}
+	});
+
+	it("stores a build's files as they were sent, with their hashes listed by path", async () => {
+		const build = await upload("demo", "v1");
+		const record = await (await call("GET", `/admin/builds/demo/${build}`)).json();
+		expect(record.files).toEqual(await digestFiles(files("v1")));
+		expect(record.files.map((file: { path: string }) => file.path)).toEqual([
+			"assets/app.js",
+			"index.html",
+		]);
+		const stored = await bucket.get(`builds/demo/${build}/files/assets/app.js`);
+		expect(await stored?.text()).toBe('console.log("v1")');
 	});
 
 	it("refuses unsafe build paths", async () => {

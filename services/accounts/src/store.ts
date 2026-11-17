@@ -1,7 +1,9 @@
-import type { Sql, TransactionSql } from "postgres";
+import postgres, { type Sql, type TransactionSql } from "postgres";
 import { newToken, sha256Hex } from "./crypto.ts";
 
 export const STORAGE_LIMIT = 1024 ** 3;
+/** Files of any size count here, so empty files cannot fill an account without end. */
+export const FILE_LIMIT = 10_000;
 export const SESSION_SECONDS = 30 * 24 * 3600;
 export const CHALLENGE_SECONDS = 300;
 
@@ -48,9 +50,24 @@ export interface FileRecord {
 	modifiedAt: number;
 }
 
-export class QuotaError extends Error {}
+/** A save that would pass the account's storage limit or its file limit. */
+export class QuotaError extends Error {
+	readonly limit: "storage" | "files";
+
+	constructor(limit: "storage" | "files") {
+		super(limit === "storage" ? "Cloud storage is full" : "The account holds too many files");
+		this.limit = limit;
+	}
+}
+
+/** A passkey some account already holds. */
+export class PasskeyTakenError extends Error {}
 
 type Row = Record<string, unknown>;
+type Query = Sql | TransactionSql;
+
+const UNIQUE_VIOLATION = "23505";
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 function toUser(row: Row): User {
 	return {
@@ -95,8 +112,8 @@ export class AccountStore {
 		challenge: string,
 		details: { userId?: string; pendingUserId?: string; displayName?: string } = {},
 	): Promise<string> {
-		await this.sql`DELETE FROM challenges WHERE expires_at < now()`;
 		const [row] = await this.sql`
+			WITH gone AS (DELETE FROM challenges WHERE expires_at < now())
 			INSERT INTO challenges (kind, challenge, user_id, pending_user_id, display_name, expires_at)
 			VALUES (${kind}, ${challenge}, ${details.userId ?? null}, ${details.pendingUserId ?? null},
 				${details.displayName ?? null}, now() + make_interval(secs => ${CHALLENGE_SECONDS}))
@@ -106,7 +123,7 @@ export class AccountStore {
 
 	/** Removes and returns an unexpired challenge of this kind; a challenge works once. */
 	async takeChallenge(id: string, kind: ChallengeKind): Promise<Challenge | null> {
-		if (!/^[0-9a-f-]{36}$/.test(id)) return null;
+		if (!UUID.test(id)) return null;
 		const [row] = await this.sql`
 			DELETE FROM challenges WHERE id = ${id} AND kind = ${kind} AND expires_at > now()
 			RETURNING kind, challenge, user_id, pending_user_id, display_name`;
@@ -120,22 +137,38 @@ export class AccountStore {
 		};
 	}
 
-	async createUser(id: string, displayName: string, passkey: NewPasskey): Promise<User> {
+	/**
+	 * Creates an account whole or not at all: the user, the passkey, the recovery codes with these
+	 * hashes and a first session, whose token it returns. `replaces` is as for `createSession`.
+	 */
+	async createAccount(
+		account: { id: string; displayName: string; passkey: NewPasskey; codeHashes: string[] },
+		replaces?: string,
+	): Promise<{ user: User; token: string }> {
+		const { id, displayName, passkey, codeHashes } = account;
 		return this.sql.begin(async (tx) => {
 			const [row] = await tx`
 				INSERT INTO users (id, display_name) VALUES (${id}, ${displayName}) RETURNING *`;
 			await this.insertPasskey(tx, id, passkey);
-			return toUser(row as Row);
+			await this.insertRecoveryCodes(tx, id, codeHashes);
+			return { user: toUser(row as Row), token: await this.insertSession(tx, id, replaces) };
 		});
 	}
 
-	private async insertPasskey(tx: TransactionSql | Sql, userId: string, passkey: NewPasskey) {
-		await tx`
-			INSERT INTO passkeys (id, user_id, public_key, counter, transports)
-			VALUES (${passkey.id}, ${userId}, ${passkey.publicKey}, ${passkey.counter},
-				${passkey.transports})`;
+	private async insertPasskey(sql: Query, userId: string, passkey: NewPasskey) {
+		try {
+			await sql`
+				INSERT INTO passkeys (id, user_id, public_key, counter, transports)
+				VALUES (${passkey.id}, ${userId}, ${passkey.publicKey}, ${passkey.counter},
+					${passkey.transports})`;
+		} catch (error) {
+			if (error instanceof postgres.PostgresError && error.code === UNIQUE_VIOLATION)
+				throw new PasskeyTakenError("The passkey is already registered");
+			throw error;
+		}
 	}
 
+	/** Adds a passkey to an account, or throws PasskeyTakenError when an account already holds it. */
 	async addPasskey(userId: string, passkey: NewPasskey): Promise<void> {
 		await this.insertPasskey(this.sql, userId, passkey);
 	}
@@ -163,22 +196,60 @@ export class AccountStore {
 
 	/**
 	 * Deletes a passkey unless it is the user's last one. The user row stays locked meanwhile, so two
-	 * removals at once cannot each see the other passkey and together remove both.
+	 * removals at once cannot each see the other passkey and together remove both. Removing a passkey
+	 * also ends the user's sessions, except the one with the token `keep`, so a browser that signed
+	 * in with the removed passkey does not stay signed in.
 	 */
-	async deletePasskey(userId: string, id: string): Promise<boolean> {
+	async deletePasskey(userId: string, id: string, keep?: string): Promise<boolean> {
+		const kept = keep === undefined ? null : await sha256Hex(keep);
 		return this.sql.begin(async (tx) => {
-			await tx`SELECT 1 FROM users WHERE id = ${userId} FOR UPDATE`;
+			await this.lockUser(tx, userId);
 			const rows = await tx`
 				DELETE FROM passkeys WHERE id = ${id} AND user_id = ${userId}
 					AND (SELECT count(*) FROM passkeys WHERE user_id = ${userId}) > 1
 				RETURNING id`;
-			return rows.length === 1;
+			if (rows.length === 0) return false;
+			await tx`
+				DELETE FROM sessions WHERE user_id = ${userId} AND token_hash IS DISTINCT FROM ${kept}`;
+			return true;
 		});
 	}
 
-	async createSession(userId: string): Promise<string> {
+	/**
+	 * Locks the user row for the transaction and returns the storage in use. The lock makes the
+	 * user's saves, deletes and passkey removals wait for each other, but not rows that only refer
+	 * to the user, such as a new session.
+	 */
+	private async lockUser(tx: TransactionSql, userId: string): Promise<number> {
+		const [user] = await tx`
+			SELECT storage_used FROM users WHERE id = ${userId} FOR NO KEY UPDATE`;
+		return Number(user?.storage_used ?? 0);
+	}
+
+	/**
+	 * Starts a session and returns its token. Expired sessions are removed on the way, and so is the
+	 * session with the token `replaces`: the one the browser held before it signed in again.
+	 */
+	async createSession(userId: string, replaces?: string): Promise<string> {
+		return this.insertSession(this.sql, userId, replaces);
+	}
+
+	/**
+	 * The removal never waits for a row lock, so it cannot deadlock with a transaction that holds
+	 * session rows and starts a session itself. Only a removal locks a session row, so a skipped row
+	 * is going away already, or, if that removal fails, is swept by a later sign-in once expired.
+	 */
+	private async insertSession(sql: Query, userId: string, replaces?: string): Promise<string> {
 		const token = newToken();
-		await this.sql`
+		const replaced = replaces === undefined ? null : await sha256Hex(replaces);
+		await sql`
+			WITH gone AS (
+				DELETE FROM sessions WHERE token_hash IN (
+					SELECT token_hash FROM sessions
+					WHERE expires_at < now() OR token_hash = ${replaced}
+					FOR UPDATE SKIP LOCKED
+				)
+			)
 			INSERT INTO sessions (token_hash, user_id, expires_at)
 			VALUES (${await sha256Hex(token)}, ${userId},
 				now() + make_interval(secs => ${SESSION_SECONDS}))`;
@@ -200,17 +271,37 @@ export class AccountStore {
 	async replaceRecoveryCodes(userId: string, hashes: string[]): Promise<void> {
 		await this.sql.begin(async (tx) => {
 			await tx`DELETE FROM recovery_codes WHERE user_id = ${userId}`;
-			for (const hash of hashes)
-				await tx`INSERT INTO recovery_codes (code_hash, user_id) VALUES (${hash}, ${userId})`;
+			await this.insertRecoveryCodes(tx, userId, hashes);
 		});
 	}
 
-	/** Marks an unused code used and returns its user's id. */
-	async useRecoveryCode(hash: string): Promise<string | null> {
-		const [row] = await this.sql`
-			UPDATE recovery_codes SET used_at = now()
-			WHERE code_hash = ${hash} AND used_at IS NULL RETURNING user_id`;
-		return row === undefined ? null : String(row.user_id);
+	private async insertRecoveryCodes(tx: TransactionSql, userId: string, hashes: string[]) {
+		await tx`
+			INSERT INTO recovery_codes (code_hash, user_id) SELECT unnest(${hashes}::text[]), ${userId}`;
+	}
+
+	/**
+	 * Signs in with an unused recovery code: marks it used, ends every session of its user and starts
+	 * a new one, all or nothing, so a failure never spends the code. Returns null for any other code.
+	 * `replaces` is as for `createSession`: the browser may hold a session of another account.
+	 */
+	async recoverSession(
+		hash: string,
+		replaces?: string,
+	): Promise<{ user: User; token: string } | null> {
+		return this.sql.begin(async (tx) => {
+			const [code] = await tx`
+				UPDATE recovery_codes SET used_at = now()
+				WHERE code_hash = ${hash} AND used_at IS NULL RETURNING user_id`;
+			if (code === undefined) return null;
+			const userId = String(code.user_id);
+			const [row] = await tx`SELECT * FROM users WHERE id = ${userId}`;
+			await tx`DELETE FROM sessions WHERE user_id = ${userId}`;
+			return {
+				user: toUser(row as Row),
+				token: await this.insertSession(tx, userId, replaces),
+			};
+		});
 	}
 
 	async recoveryCodesLeft(userId: string): Promise<number> {
@@ -226,36 +317,44 @@ export class AccountStore {
 	}
 
 	async file(userId: string, id: string): Promise<FileRecord | null> {
-		if (!/^[0-9a-f-]{36}$/.test(id)) return null;
+		if (!UUID.test(id)) return null;
 		const [row] = await this.sql`SELECT * FROM files WHERE id = ${id} AND user_id = ${userId}`;
 		return row === undefined ? null : toFile(row);
 	}
 
 	/**
-	 * Saves a file within the user's storage limit. The user row stays locked while `write` stores
-	 * the contents, so concurrent saves cannot together pass the limit. `id` replaces a file.
+	 * Saves a file within the user's storage and file limits. The user row stays locked while `write`
+	 * stores the contents, so concurrent saves cannot together pass a limit. `id` replaces a file,
+	 * and null is the answer when the user has no such file. A new file gets the id `newId` when
+	 * its contents were stored under that id beforehand.
 	 */
 	async saveFile(
 		userId: string,
-		file: { id?: string; name: string; type: string; size: number },
+		file: { id?: string; newId?: string; name: string; type: string; size: number },
 		write: (id: string) => Promise<void>,
 	): Promise<FileRecord | null> {
+		if (file.id !== undefined && !UUID.test(file.id)) return null;
 		return this.sql.begin(async (tx) => {
-			const [user] = await tx`SELECT storage_used FROM users WHERE id = ${userId} FOR UPDATE`;
+			const stored = await this.lockUser(tx, userId);
 			let previous = 0;
 			if (file.id !== undefined) {
 				const [existing] = await tx`
 					SELECT size FROM files WHERE id = ${file.id} AND user_id = ${userId}`;
 				if (existing === undefined) return null;
 				previous = Number(existing.size);
+			} else {
+				const [held] = await tx`SELECT count(*) AS files FROM files WHERE user_id = ${userId}`;
+				if (Number(held?.files ?? 0) >= FILE_LIMIT) throw new QuotaError("files");
 			}
-			const used = Number(user?.storage_used ?? 0) - previous + file.size;
-			if (used > STORAGE_LIMIT) throw new QuotaError("Cloud storage is full");
+			const used = stored - previous + file.size;
+			if (used > STORAGE_LIMIT) throw new QuotaError("storage");
 			const [row] =
 				file.id === undefined
 					? await tx`
-						INSERT INTO files (user_id, name, type, size)
-						VALUES (${userId}, ${file.name}, ${file.type}, ${file.size}) RETURNING *`
+						INSERT INTO files (id, user_id, name, type, size)
+						VALUES (${file.newId ?? crypto.randomUUID()}, ${userId}, ${file.name}, ${file.type},
+							${file.size})
+						RETURNING *`
 					: await tx`
 						UPDATE files SET name = ${file.name}, type = ${file.type}, size = ${file.size},
 							modified_at = now()
@@ -267,14 +366,26 @@ export class AccountStore {
 		});
 	}
 
-	async deleteFile(userId: string, id: string): Promise<boolean> {
-		if (!/^[0-9a-f-]{36}$/.test(id)) return false;
+	/**
+	 * Deletes a file and gives its storage back. `remove` deletes the contents before the record is
+	 * gone for good, so when it fails the record stays and the file can be deleted again. The user
+	 * row is locked first, as in `saveFile`, so a save and a delete of one file never wait for each
+	 * other in a circle.
+	 */
+	async deleteFile(
+		userId: string,
+		id: string,
+		remove: (id: string) => Promise<void>,
+	): Promise<boolean> {
+		if (!UUID.test(id)) return false;
 		return this.sql.begin(async (tx) => {
+			await this.lockUser(tx, userId);
 			const [row] = await tx`
 				DELETE FROM files WHERE id = ${id} AND user_id = ${userId} RETURNING size`;
 			if (row === undefined) return false;
 			await tx`
 				UPDATE users SET storage_used = storage_used - ${Number(row.size)} WHERE id = ${userId}`;
+			await remove(id);
 			return true;
 		});
 	}

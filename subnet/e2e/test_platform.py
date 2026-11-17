@@ -19,7 +19,8 @@ import pytest
 
 from e2e.scenario import ROOT
 from e2e.stack import COORDINATOR_URL, PLATFORM_URL, RELEASE_URL, Stack, running
-from e2e.test_full_loop import open_criteria, settled_round, submit_step, wait_for
+from e2e.test_full_loop import open_criteria, settled_round, submit_step
+from e2e.waiting import wait_for
 from suite_chain.coordinator_client import CoordinatorClient
 from suite_chain.keys import dev_keys
 

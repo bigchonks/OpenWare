@@ -11,17 +11,28 @@ import {
 	type ResponseMessage,
 } from "@suite/tool-sdk/protocol";
 import type { ShellTool } from "../releases.ts";
+import { type ModalOwner, modalState } from "../services/modal.ts";
 import { createHandlers } from "./handlers.ts";
 
-const MAX_PENDING = 32;
+/** The requests one app may have in flight; more are refused until one is answered. */
+export const MAX_PENDING = 32;
 // Results built from fresh buffers, which the shell can hand over without copying.
-const TRANSFERABLE: ReadonlySet<string> = new Set<Method>(["files.open", "storage.scratch.read"]);
+const TRANSFERABLE: ReadonlySet<string> = new Set<Method>([
+	"files.open",
+	"storage.scratch.read",
+	"cloud.open",
+]);
 
-function transferList(method: string, result: unknown): Transferable[] {
+const dataOf = (file: unknown): Transferable[] =>
+	typeof file === "object" && file !== null && "data" in file && file.data instanceof ArrayBuffer
+		? [file.data]
+		: [];
+
+/** The buffers of a result to hand over: the result itself, or the `data` of its file or files. */
+export function transferList(method: string, result: unknown): Transferable[] {
 	if (!TRANSFERABLE.has(method)) return [];
 	if (result instanceof ArrayBuffer) return [result];
-	if (Array.isArray(result)) return result.map((file: { data: ArrayBuffer }) => file.data);
-	return [];
+	return Array.isArray(result) ? result.flatMap(dataOf) : dataOf(result);
 }
 
 export interface ToolHost {
@@ -36,20 +47,21 @@ function serve(port: MessagePort, dispatch: Dispatcher): void {
 		if (!isRequestMessage(message)) return;
 		const reply = (response: ResponseMessage, transfer: Transferable[] = []) =>
 			port.postMessage(response, transfer);
-		if (pending >= MAX_PENDING) {
-			const error = { code: "UNAVAILABLE" as const, message: "Too many requests in flight" };
-			return reply({ type: "response", id: message.id, ok: false, error });
-		}
+		const refuse = (code: "UNAVAILABLE" | "INTERNAL", text: string) =>
+			reply({ type: "response", id: message.id, ok: false, error: { code, message: text } });
+		if (pending >= MAX_PENDING) return refuse("UNAVAILABLE", "Too many requests in flight");
 		pending += 1;
 		const outcome = await dispatch(message.method, message.params);
 		pending -= 1;
-		if (outcome.ok) {
+		if (!outcome.ok) return reply({ type: "response", id: message.id, ...outcome });
+		try {
 			reply(
 				{ type: "response", id: message.id, ...outcome },
 				transferList(message.method, outcome.result),
 			);
-		} else {
-			reply({ type: "response", id: message.id, ...outcome });
+		} catch {
+			// A result that cannot be posted must still settle the app's call.
+			refuse("INTERNAL", "Request failed");
 		}
 	};
 }
@@ -73,10 +85,11 @@ export function hostTool(
 	theme: () => Theme,
 	events: HostEvents = {},
 ): ToolHost {
+	const session: ModalOwner = {};
 	const dispatch = createDispatcher({
 		capabilities: tool.capabilities,
 		telemetryEvents: tool.telemetryEvents,
-		handlers: createHandlers(tool),
+		handlers: createHandlers(tool, session),
 	});
 	const themed = tool.capabilities.includes("ui.theme");
 	let port: MessagePort | undefined;
@@ -104,9 +117,11 @@ export function hostTool(
 		events.connected?.();
 	}
 
+	/** Ends the session: no more connections or answers, and the dialogs the app asked for go. */
 	function dispose(): void {
 		window.removeEventListener("message", onMessage);
 		port?.close();
+		modalState.cancelFor(session);
 	}
 
 	window.addEventListener("message", onMessage);

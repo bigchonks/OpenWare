@@ -3,7 +3,9 @@ import { shellHeaders, toolHeaders } from "./headers.ts";
 
 describe("permissions policy", () => {
 	it("lets the shell use passkeys on its own origin only", () => {
-		const policy = shellHeaders("https://*.tools.example")["Permissions-Policy"];
+		const policy = shellHeaders("https://*.tools.example", "https://app.example")[
+			"Permissions-Policy"
+		];
 		expect(policy).toContain("publickey-credentials-get=(self)");
 		expect(policy).toContain("publickey-credentials-create=(self)");
 		expect(policy).toContain("camera=()");

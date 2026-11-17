@@ -78,13 +78,23 @@ def _header(change: FileChange, line: str) -> None:
         change.binary = True
 
 
+def patch_lines(text: str) -> list[str]:
+    """The lines of a patch as git wrote them. Only a line feed ends one: file content may hold
+    any other separator, such as a form feed or a lone carriage return, and what follows it is
+    still the same line of the file, never a header of the patch."""
+    lines = text.split("\n")
+    if lines[-1] == "":
+        lines.pop()
+    return lines
+
+
 def parse_patch(text: str) -> Patch:
     """Reads a `git diff` patch: the files it touches and the lines it adds."""
     files: list[FileChange] = []
     current: FileChange | None = None
     next_line = 0
     in_hunk = False
-    for line in text.splitlines():
+    for line in patch_lines(text):
         if line.startswith("diff --git "):
             current = _start(line)
             files.append(current)
@@ -98,11 +108,11 @@ def parse_patch(text: str) -> Patch:
         elif not in_hunk:
             _header(current, line)
         elif line.startswith("+"):
-            current.added.append((next_line, line[1:]))
+            current.added.append((next_line, line[1:].removesuffix("\r")))
             next_line += 1
         elif line.startswith("-"):
             current.deleted += 1
-        elif line.startswith(" ") or line == "":
+        elif line.startswith(" ") or line in ("", "\r"):
             next_line += 1
     if not files and text.strip():
         raise HarnessError(ErrorCode.MINER_PATCH_INVALID, "The patch has no `diff --git` headers")

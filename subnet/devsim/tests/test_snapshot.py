@@ -158,3 +158,20 @@ def test_a_refused_owner_update_leaves_staging_where_it_was(
     ops.owner_update()
     assert ops.staging_head() != staging and ops.update_problem == ""
     assert git(settings.repo, "show", "staging:README.md") == "owner edit"
+
+
+def test_freezing_a_round_again_gives_the_refs_it_froze_the_first_time(settings: Settings) -> None:
+    repo, commit = settings.repo, gitrepo.head(settings.repo, "staging")
+    for ref in ("miners/a/pdf-toolkit", "miners/b/pdf-toolkit", "miners/a/audio-editor"):
+        git(repo, "update-ref", f"refs/heads/{ref}", commit)
+    frozen = gitrepo.freeze(repo, 7, "pdf-toolkit")
+    assert [(ref.miner, ref.project, ref.commit) for ref in frozen] == [
+        ("a", "pdf-toolkit", commit),
+        ("b", "pdf-toolkit", commit),
+    ]
+    assert [ref.project for ref in gitrepo.miner_refs(repo)] == ["audio-editor"]
+    assert gitrepo.freeze(repo, 7, "pdf-toolkit") == frozen, "as after a close that was cut short"
+    assert gitrepo.freeze(repo, 8, "pdf-toolkit") == [], "another round has none of them"
+    assert [ref.miner for ref in gitrepo.freeze(repo, 9)] == ["a"], "a round every project shared"
+    assert gitrepo.is_ancestor(repo, commit, commit)
+    assert not gitrepo.is_ancestor(repo, "f" * 40, commit)

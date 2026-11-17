@@ -12,7 +12,11 @@ The subnet's own website, separate from the platform: everything about the devel
 | Guides | Links to the miner and validator guides and `llms.txt` |
 | Owner | Merges ranked by risk and impact, the post-merge security audit, round results, emergency controls (revert a merge, pause a project, ban a coldkey) and release controls (promotion, rollback, the schedule and turned-off tools) |
 
-The owner page asks for the coordinator admin token and the release service token. Tokens are kept in session storage for the tab and are sent only to owner endpoints. Every control asks for confirmation; coordinator controls also ask for a reason, which goes to the ledger. Pages refresh every 10 seconds.
+The owner page asks for the coordinator admin token and the release service token. Tokens are kept in session storage for the tab and are sent only to owner endpoints; an owner endpoint is not called at all until its token is entered. Every control asks for confirmation; coordinator controls also ask for a reason, which goes to the ledger. The project to pause is chosen from the spec's projects and the tool to turn off from the tools the environments serve, so a mistyped ID cannot be sent; while that list cannot be read the ID is typed instead. A rollback restores the release shown for confirmation, and is refused if that release is no longer on offer by then.
+
+Pages refresh every 10 seconds while their tab is visible; a hidden tab loads nothing and catches up when it is shown again. A finalized round is loaded once: it gains a record only when the owner pauses, bans or reverts before the next round opens, and **Refresh now** shows that. A request that gets no answer is given up after 30 seconds, or 60 for a change, which may still have been made: the page says so and reloads the state.
+
+Colours, sizes and spacing are the suite theme's tokens. `src/tokens.css` carries the values of `packages/tool-sdk/styles/theme.json` for the tokens the site uses, light by default and dark where the system asks for it, and `src/theme.test.ts` keeps the two equal.
 
 ## Run it locally
 
@@ -37,7 +41,7 @@ pnpm --filter @suite/subnet-site preview   # http://127.0.0.1:4177
 | `VITE_RELEASE_URL` | `http://127.0.0.1:4176` | The release service API, for the owner page's release controls |
 | `VITE_REPOSITORY_URL` | None | The public repository, for links to the guides |
 
-Set them at build time, for example in `apps/subnet-site/.env.local` (see `.env.example`). The owner page's connection form overrides both URLs; they are kept in local storage. The release service accepts browser calls only from origins in its `ALLOWED_ORIGINS` setting, which lists both local addresses above.
+Set them at build time in an env file, which Vite reads: `apps/subnet-site/.env.local` for work on this machine (see `.env.example`), and `apps/subnet-site/.env.production.local`, which only a production build reads, for the public URLs of the published site ([operations guide](../../docs/guides/operations.md#7-subnet-site)). The owner page's connection form overrides both URLs; they are kept in local storage. The release service accepts browser calls only from origins in its `ALLOWED_ORIGINS` setting, which lists both local addresses above.
 
 ## Commands
 
@@ -46,4 +50,4 @@ Set them at build time, for example in `apps/subnet-site/.env.local` (see `.env.
 | `pnpm --filter @suite/subnet-site dev` | Dev server with reload |
 | `pnpm --filter @suite/subnet-site build` | Production build in `dist/` |
 | `pnpm --filter @suite/subnet-site typecheck` | Type-checks the app |
-| `pnpm --filter @suite/subnet-site test` | Unit tests for the API clients, routing and formatting |
+| `pnpm --filter @suite/subnet-site test` | Unit tests for the API clients, polling, routing, formatting, the owner's forms and the theme tokens |

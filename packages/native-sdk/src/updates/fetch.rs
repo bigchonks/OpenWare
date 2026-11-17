@@ -41,14 +41,31 @@ pub(crate) fn allowed(url: &str) -> bool {
         .is_some_and(is_loopback)
 }
 
+fn secure(url: &str) -> bool {
+    url.starts_with("https://")
+}
+
+/// Whether a site on this computer, read over plain HTTP, gave the feed. Only such a feed may
+/// name plain-HTTP addresses.
+pub(crate) fn is_local(site: &str) -> bool {
+    !secure(site)
+}
+
+/// What a feed may name as a download or a page: `local_site` says where the feed came from.
+pub(crate) fn allowed_from(local_site: bool, url: &str) -> bool {
+    allowed(url) && (local_site || secure(url))
+}
+
+pub(crate) fn refused(url: &str) -> UpdateError {
+    UpdateError::Network(format!("{url} is not an HTTPS address"))
+}
+
 fn agent(url: &str, tool: &str, check: bool) -> Result<Agent, UpdateError> {
     if !allowed(url) {
-        return Err(UpdateError::Network(format!(
-            "{url} is not an HTTPS address"
-        )));
+        return Err(refused(url));
     }
     let config = Agent::config_builder()
-        .https_only(url.starts_with("https://"))
+        .https_only(secure(url))
         .timeout_connect(Some(CONNECT))
         .timeout_global(check.then_some(CHECK))
         .timeout_per_read(Some(READ))

@@ -80,7 +80,7 @@
 
 .recent-app:hover {
 	border-color: var(--suite-border-strong);
-	background: var(--suite-surface-raised);
+	background: var(--suite-surface-hover);
 }
 
 .recent-app:has(.recent-app__link:focus-visible) {

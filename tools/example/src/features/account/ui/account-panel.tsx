@@ -24,7 +24,7 @@ function OpenedFile(props: { text: string | null }) {
 	return (
 		<div class="account-panel__group">
 			<h3>Opened file</h3>
-			<div role="status" class="account-panel__well">
+			<div role="status" class="well">
 				<Show
 					when={props.text}
 					fallback={<p class="account-panel__hint">Open a cloud file to see it here.</p>}
@@ -47,7 +47,7 @@ function CloudFiles(props: { files: CloudFile[]; signedIn: boolean }) {
 		<div class="account-panel__group">
 			<h3>Cloud files</h3>
 			<Show when={props.files.length > 0} fallback={<p class="account-panel__hint">{empty()}</p>}>
-				<ul aria-label="Cloud files" class="account-panel__files">
+				<ul aria-label="Cloud files" class="well account-panel__files">
 					<For each={props.files}>
 						{(file) => (
 							<li>

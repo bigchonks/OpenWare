@@ -48,82 +48,20 @@
 	background: transparent;
 }
 
-/* The table runs edge to edge, and the first column takes the spare width. */
-.inspect-panel > table {
+/* The suite stylesheet draws the .table and the .empty-state. This table runs edge to edge, so
+   its text lines up with the heading, and sits against the header it follows. */
+.inspect-panel > .table {
 	inline-size: calc(100% + 2 * var(--suite-space-4));
 	margin-inline: calc(-1 * var(--suite-space-4));
-	border-collapse: collapse;
-	font-variant-numeric: tabular-nums;
 }
 
-.inspect-panel > .panel-header + table {
+.inspect-panel > .panel-header + .table {
 	margin-block-start: calc(-1 * var(--suite-space-4));
 }
 
-.inspect-panel th,
-.inspect-panel td {
-	padding: var(--suite-space-2) var(--suite-space-4);
-	border-block-end: 1px solid var(--suite-border);
-	text-align: start;
-}
-
-.inspect-panel th {
-	font-size: var(--suite-font-size-sm);
-	font-weight: var(--suite-font-weight-medium);
-	color: var(--suite-text-muted);
-	white-space: nowrap;
-}
-
-.inspect-panel th:first-child {
-	inline-size: 100%;
-}
-
-.inspect-panel td:first-child {
-	overflow-wrap: anywhere;
-}
-
-.inspect-panel tbody tr:last-child td {
-	border-block-end: 0;
-}
-
-.inspect-panel .inspect-panel__number {
-	text-align: end;
-	white-space: nowrap;
-}
-
 .inspect-panel code {
-	font-family: var(--suite-font-mono);
 	font-size: var(--suite-font-size-sm);
 	color: var(--suite-text-muted);
-}
-
-/* Before the first file: an icon, one sentence, and a hint that names the first action. */
-.inspect-panel__empty {
-	display: flex;
-	flex: 1;
-	flex-direction: column;
-	align-items: center;
-	justify-content: center;
-	gap: var(--suite-space-1);
-	padding: var(--suite-space-10) var(--suite-space-6);
-	text-align: center;
-	color: var(--suite-text-muted);
-}
-
-.inspect-panel__empty p {
-	margin: 0;
-}
-
-.inspect-panel__empty svg {
-	inline-size: 40px;
-	block-size: 40px;
-	margin-block-end: var(--suite-space-2);
-}
-
-.inspect-panel__empty-title {
-	font-size: var(--suite-font-size-lg);
-	font-weight: var(--suite-font-weight-medium);
-	color: var(--suite-text);
 }
 
 @media (prefers-reduced-motion: no-preference) {

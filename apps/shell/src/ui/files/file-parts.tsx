@@ -1,11 +1,13 @@
+import { SHELL } from "../../services/source.ts";
 import { toastState } from "../../services/toasts.ts";
+import { focusAfterRemoval } from "../focus.ts";
 import { DownloadIcon, FileIcon, HandoffIcon, TrashIcon } from "../icons.tsx";
 
 /** Runs a file action and reports a failure as an error toast from the shell. */
 export function attempt(failure: string, action: () => Promise<void>): void {
 	action().catch((error: unknown) => {
 		const reason = error instanceof Error ? ` ${error.message}` : "";
-		toastState.show("Suite", `${failure}.${reason}`, "error");
+		toastState.show(SHELL, `${failure}.${reason}`, "error");
 	});
 }
 
@@ -22,7 +24,10 @@ export function FileName(props: { name: string; meta: string }) {
 	);
 }
 
-/** A file row's actions. On narrow screens Download and Delete shrink to icons; each name ends with the file. */
+/**
+ * A file row's actions. On narrow screens Download and Delete shrink to icons, so both carry their
+ * label as a tooltip; each name ends with the file.
+ */
 export function FileActions(props: {
 	name: string;
 	onOpenWith: () => void;
@@ -43,6 +48,7 @@ export function FileActions(props: {
 			<button
 				type="button"
 				class="button button--small button--quiet"
+				title="Download"
 				onClick={() => props.onDownload()}
 			>
 				<DownloadIcon />
@@ -52,6 +58,7 @@ export function FileActions(props: {
 			<button
 				type="button"
 				class="button button--small button--quiet file-actions__delete"
+				title="Delete"
 				onClick={() => props.onDelete()}
 			>
 				<TrashIcon />
@@ -62,16 +69,9 @@ export function FileActions(props: {
 	);
 }
 
-/**
- * After a delete removes a row, focus goes to the Delete button now in its place, else the one
- * before it, else the panel, instead of falling back to the page.
- */
+/** After a delete removes a row of the panel, focus goes to the next Delete button, else the panel. */
 export function focusAfterDelete(panelId: string, index: number): void {
-	requestAnimationFrame(() => {
-		const panel = document.getElementById(panelId);
-		const buttons = panel?.querySelectorAll<HTMLButtonElement>(".file-actions__delete");
-		(buttons?.[index] ?? buttons?.[index - 1] ?? panel)?.focus();
-	});
+	focusAfterRemoval(`#${panelId} .file-actions__delete`, index, `#${panelId}`);
 }
 
 export const fileCount = (count: number) => `${count} ${count === 1 ? "file" : "files"}`;

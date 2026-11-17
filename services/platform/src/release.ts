@@ -68,8 +68,10 @@ export function isEnvironment(value: string): value is Environment {
 	return (ENVIRONMENTS as readonly string[]).includes(value);
 }
 
+/** Text of at most `max` characters, counted as code points, as the schemas' maxLength counts them. */
 const isText = (value: unknown, max: number): value is string =>
-	typeof value === "string" && value.length <= max;
+	typeof value === "string" &&
+	(value.length <= max || (value.length <= max * 2 && [...value].length <= max));
 
 const isUniqueList = (value: unknown, valid: (item: string) => boolean): value is string[] =>
 	Array.isArray(value) &&
@@ -214,13 +216,26 @@ export async function sha256Hex(
 	return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
-/** A release id: the creation time in UTC, then a hash of the tool list. */
-export async function releaseId(createdAt: Date, tools: ToolRelease[]): Promise<string> {
-	const stamp = createdAt
+/** The time a release id starts with, to the second in UTC. Ids sort by it. */
+export function releaseStamp(time: Date): string {
+	return time
 		.toISOString()
 		.replace(/[-:]/g, "")
 		.replace(/\.\d+Z$/, "Z");
-	return `${stamp}-${(await sha256Hex(JSON.stringify(tools))).slice(0, 8)}`;
+}
+
+const STAMP = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z.*$/;
+
+/** When the release with this id was made, or null when it is not a release id. */
+export function releaseTime(id: string): Date | null {
+	if (!RELEASE_ID.test(id)) return null;
+	const time = new Date(id.replace(STAMP, "$1-$2-$3T$4:$5:$6Z"));
+	return Number.isNaN(time.getTime()) ? null : time;
+}
+
+/** A release id: the creation time in UTC, then a hash of the tool list. */
+export async function releaseId(createdAt: Date, tools: ToolRelease[]): Promise<string> {
+	return `${releaseStamp(createdAt)}-${(await sha256Hex(JSON.stringify(tools))).slice(0, 8)}`;
 }
 
 export function sortTools(tools: ToolRelease[]): ToolRelease[] {

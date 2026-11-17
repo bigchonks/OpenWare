@@ -40,7 +40,7 @@ OPENAI_API_KEY=<key, for API mode with an OpenAI-compatible endpoint>
 - git ignores `.env`, so it is never committed or pushed.
 - The miner reads the file each time it needs a value. An environment variable with the same name takes precedence.
 - The values are not passed on to a command-line agent. Claude Code therefore uses its own sign-in, not an API key from the file.
-- The API agent's file tools refuse to open `.env`.
+- The API agent's file tools refuse to open `.env`, and the commands it runs get an environment without the token and the model keys. Those commands run the repository's own code, which can read any file you can; see [API mode](#api-mode).
 
 ## Run it in Docker
 
@@ -65,7 +65,7 @@ Each time it starts, the container fetches the latest `staging` into its own clo
 
 - Your `.env` is mounted read-only, and the container copies it into its own clone each time it starts, so after you edit it, run `docker compose restart`. Its values are not passed on as environment variables, so, as on a PC, Claude Code does not get them.
 - The container's clone, the cache and Claude Code's sign-in are kept in the Docker volume `suite-miner_home`, not in your folder. `docker compose down -v` deletes the container and the volume.
-- Only two setup steps run as root inside the container: installing pnpm and the browsers' system libraries, in the versions the clone asks for. The miner, the agent and the browsers run as an unprivileged user, and the container cannot regain root.
+- Only two setup steps run as root inside the container: installing pnpm and the browsers' system libraries, in the versions the clone asks for. Root takes nothing from the clone but those two version numbers, runs only the image's own programs, and gets Playwright for the system libraries from the npm registry, so nothing the unprivileged user can change runs as root. The miner, the agent and the browsers run as that unprivileged user, and the container cannot regain root.
 - While the miner runs, `docker compose exec miner agent-miner status` shows your results. When it is stopped, use `docker compose run --rm miner agent-miner <command>` instead. For API mode, run `docker compose run --rm miner agent-miner init --agent anthropic` once before `up`; later starts keep that choice.
 
 ## Set up
@@ -78,7 +78,7 @@ uv run --package suite-agent-miner agent-miner init --agent cli
 `init`:
 
 1. Checks the token and reads your miner name from the server at `SUITE_DEVSIM_SERVER`, or at `--server` if you give it.
-2. Adds the sim as the git remote `devsim`, with the token header, and keeps `.agent-miner/` out of git.
+2. Adds the sim as the git remote `devsim` and keeps `.agent-miner/` out of git. The token header for the remote goes into `.git/agent-miner.config`, a file only you can read, which the clone's git config includes; `git fetch devsim` and `git push devsim` by hand use it too.
 3. Saves the settings in `~/.suite-agent-miner/config.yaml` (on Windows, `%USERPROFILE%\.suite-agent-miner\config.yaml`). The token stays in `.env` and is not copied there.
 4. Installs the dependencies and Playwright's Chromium, Firefox and WebKit, and builds the shell and the project's tool. The first time takes a while. The check itself runs no browser: its validation tests are code tests against the tool's headless session ([validation.md](../validation.md)). The browsers are for the tool's own browser tests, which the owner's winner check runs. On Linux they may need system libraries: `pnpm exec playwright install-deps` installs them, as root.
 
@@ -111,16 +111,18 @@ The prompt tells the agent to run the check itself with `uv run --project "<clon
 
 ### API mode
 
-The miner runs its own tool loop against a model API. The agent gets these tools, all limited to the clone:
+The miner runs its own tool loop against a model API. The agent gets these tools:
 
 | Tool | Does |
 |---|---|
-| `read_file`, `list_files`, `search` | Read files, list the files git tracks or would track, search with a regular expression |
+| `read_file`, `list_files`, `search` | Read files inside the clone, list the files git tracks or would track, search with a regular expression |
 | `write_file`, `edit_file` | Write or edit files, only under `tools/<project>/` |
-| `run_command` | Run `pnpm`, `node`, or `git status`, `diff`, `log` or `show`, without a shell |
+| `run_command` | Run `pnpm`, `node`, or `git status`, `diff`, `log` or `show`, without a shell. pnpm cannot change the dependencies or its own set-up, and git reads only the repository's own files. |
 | `run_checks` | Run the full check and get its summary |
 | `run_tests` | Run only the given test files: validation tests against the headless session, or the tool's own browser tests against its build |
 | `finish` | End the work with a short summary |
+
+The file tools stay inside the clone. `run_command` is not a sandbox: `pnpm` and `node` run the repository's own code, such as its tests and build scripts, with your user's rights, as a CLI agent's commands do. Use a clone that holds nothing else, or run the miner in Docker.
 
 ```yaml
 agent:
@@ -134,9 +136,14 @@ agent:
     effort: high                 # Anthropic only
     fallbacks: true              # Anthropic only: the API retries a declined request on another model
     max_steps: 200               # model turns per agent run
+    max_context_tokens: null     # start a new conversation above this many tokens; null leaves it to the model's limit
 ```
 
 For an OpenAI-compatible endpoint: `init --agent openai --model <model> --base-url <url>`. The key comes from `OPENAI_API_KEY` in `.env` unless `key_env` names another variable; a local endpoint without a key works too.
+
+- **Failed requests.** A request that fails in a way that can pass by itself, such as a dropped connection, a reply that breaks off, a rate limit or an overloaded server, is sent again after 5, 20, 60 and 120 seconds, or after the wait the server asks for, up to 5 minutes. After the last try, or when the next wait would pass the agent's deadline, the run ends and the check follows. A refused key or a request the server finds invalid ends the run at once.
+- **Long conversations.** A conversation only grows. When it no longer fits the model, or holds more than `max_context_tokens`, the miner starts a new one from the task prompt and tells the agent that its work so far is in the working tree. The limit needs token counts from the endpoint: Anthropic gives them, and an OpenAI-compatible endpoint does when its replies carry `usage`. Set it for a local model with a small context, some of which shorten a long conversation silently instead of refusing it, and set it well above the size of the task prompt: a conversation that is over the limit at its first reply is left to grow. Each reply's token counts are in the agent log.
+- **Prompt cache.** With Anthropic, the miner asks for the one-hour prompt cache when the project's last whole check took more than four minutes or none has been timed yet, because the five-minute cache would run out during every check and the whole conversation would be written to it again; with shorter checks it keeps the five-minute cache, whose writes cost less.
 
 ### Other settings
 
@@ -184,6 +191,8 @@ To look at a few tests quickly, `agent-miner check --files tests/validation/pdf-
 
 The base's results come from the server. When it has none, the check runs the base's validation tests here first.
 
+Checks take turns. While the miner runs its own check of the same project, the command waits for it to finish; it never stops the miner. The other way round, a check command that is still running when the next check of that project starts is stopped, so that one an agent left behind at its deadline does not hold the project up.
+
 ## Mine
 
 ```sh
@@ -225,7 +234,9 @@ Each copy takes disk space for its own packages and builds, and a desktop projec
 
 ## The miner's page
 
-While `run` or `round` runs, the miner serves a page on your computer and prints its address when it starts: http://localhost:8190 unless you change `interface_port`. It updates every two seconds.
+While `run` or `round` runs, the miner serves a page on your computer and prints its address when it starts: http://localhost:8190 unless you change `interface_port`. It updates every two seconds while you can see it; a tab in the background asks the miner nothing and catches up when you come back to it. Text you have selected, to copy it, stays as it is until you press a control or click elsewhere, while the rest of the page goes on updating.
+
+When the miner stops, the header says "The miner is not running" and the page shows what it last knew. Leave it open: it carries on by itself when the miner runs again, and keeps what you chose and had not saved yet. Only a miner updated to a newer page asks you to reload.
 
 The header shows how many projects the miner works on at once, with buttons to change it, and a button to pause the whole miner. The list on the left has every project the sim offers, with each ticked project's round and when it closes: tick a project to work on it, or untick it, and open it to see and control it. On Windows, desktop tools such as `audio-editor-native` cannot be ticked, because they are checked in a Linux session.
 
@@ -238,11 +249,13 @@ A project's page shows what it is doing now, its task, the model and effort in u
 - **Settings**: the project's model, effort, time in a round and fix attempts.
 - **History**: each task of the project's work since the round it started in, with its model and effort, how long it took, how it ended and the value pushed. Details shows the prompts the agent got, the task's last check and its changes since the base. The latest check shows the end of each step's log.
 
+With the keyboard, the tabs are one stop for the Tab key: the arrow keys, Home and End move between them.
+
 Every change is saved to the config file and reaches the running miner at once. It applies from the next task the miner starts; the running task carries on.
 
 ### Pick tasks
 
-The Tasks tab lists every feature and bug in the project's spec at its round's base, with its priority, worth, how many of its criteria are met, and whether it is complete, open or waiting on features it depends on. Search by id or title, and show open tasks, complete ones or all, of any priority.
+The Tasks tab lists every feature and bug in the project's spec at its round's base, with its priority, worth, how many of its criteria are met, and whether it is complete, open or waiting on features it depends on. The list is fetched again when the project's round, base or push changes, and what you picked and have not saved stays. Search by id or title, and show open tasks, complete ones or all, of any priority; each project keeps its own search and filters.
 
 Tick tasks to pick them. Picked tasks are worked on in the order shown; the arrows move a task up or down. A picked task can have its own model, effort, time limit and fix attempts. Under "When the picked tasks are done", choose whether the project stops for the round or the agent goes on choosing tasks itself. Press Save.
 
@@ -258,7 +271,7 @@ A task's own setting comes first, then its project's, then the defaults on the o
 
 ### Control a running project
 
-- **Wrap up** stops the agent now, checks what it has, and pushes it if it adds value. The next task starts.
+- **Wrap up** stops the agent now, checks what it has, and pushes it if it adds value. The next task starts. Wrap up and Cancel task are there for a picked task and for one the agent chose itself.
 - **Cancel task** stops the agent now and throws away its changes since the last push. Work already pushed stays. The next task starts.
 - **Stop project** ends the project for its round and throws away its unpushed changes. The push stands.
 - **Pause project** lets the running task finish, then waits. **Pause the miner** does that for every project and starts no new one. Resume to go on; the round's clock keeps running.
@@ -278,6 +291,7 @@ The page answers only requests addressed to this computer (`localhost` or `127.0
 |---|---|
 | `.agent-miner/prompt.md`, `.agent-miner/round.json` in the clone or the project's copy | The last prompt, and the round, project, base and ports the check uses |
 | `.agent-miner/pushed.json` in the clone | The best commit and value pushed in each project's current round |
+| `.git/agent-miner.config` in the clone | The token header for the `devsim` remote, readable by you only |
 | `<cache>/logs/agent-<project>.log`, `<cache>/logs/commands-<project>.log` | The agent's output as readable lines, in either mode; the output of commands the API agent ran |
 | `<cache>/copies/<project>` | The project's copy of the clone, when `parallel` is above 1 |
 | `<cache>/runs/<project>/<round>/<task>/` | What each task left behind, for the page's History: the prompts, its last check's report and its diff, under the round the work started in. Each project's last three runs of work are kept. |
@@ -294,5 +308,6 @@ The page answers only requests addressed to this computer (`localhost` or `127.0
 - **"... is not a copy of the clone"**: a folder in `<cache>/copies/` holds something else. Delete it, and the miner makes the copy again.
 - **pnpm reports an unexpected store location**: the clone was installed with another store. Delete the clone's `node_modules` and run `init` again.
 - **The push is refused**: the project's round has closed, or the token is not a miner token.
-- **A fetch or push fails on a dropped connection**: the miner tries twice more on its own. A refusal from the server is not retried.
+- **A fetch or push fails on a dropped connection**: the miner tries twice more on its own. A push that still fails is kept and tried again while the round is open: after 15 seconds, then after twice as long each time, up to every two minutes. With `agent-miner round` the miner also tries once more after each check and, at the end of the project's work, until the round closes; its last line then says if the push never went out. A refusal from the server is not tried again in the same round.
+- **The miner hit a fault**: `agent-miner run` reports it and looks at the rounds again a minute later. The projects at work carry on meanwhile, and none is started a second time.
 - **Docker says a bind source path does not exist**: `.env` is missing from the clone's root folder. Create it as described in [Put your secrets in .env](#put-your-secrets-in-env).

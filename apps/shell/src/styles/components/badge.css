@@ -70,9 +70,7 @@
 	background: var(--suite-surface-active);
 }
 
-.chip[aria-pressed="true"],
-.chip[aria-checked="true"],
-.chip[aria-current="true"] {
+.chip[aria-pressed="true"] {
 	border-color: var(--suite-text);
 	background: var(--suite-text);
 	color: var(--suite-text-inverse);
@@ -90,9 +88,4 @@
 	gap: var(--suite-space-2);
 	margin: 0 0 var(--suite-space-4);
 	padding: 0;
-	list-style: none;
-}
-
-.chip-list > li {
-	margin: 0;
 }

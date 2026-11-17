@@ -10,7 +10,7 @@ from suite_chain.chain import RAO_PER_ALPHA
 from suite_coordinator.blobs import BlobStore
 from suite_coordinator.context import controls
 from suite_coordinator.models import Round, Upload, UploadPrice
-from suite_indexer.follow import registered
+from suite_indexer.follow import holder
 from suite_indexer.models import BurnRow
 from suite_shared.rounds import UploadSettings, price_after_upload, upload_price
 from suite_shared.sealing import BLOB_MAGIC, sha256
@@ -60,10 +60,10 @@ def accept_upload(
     settings: UploadSettings,
     projects: set[str],
 ) -> UploadReceipt:
-    holder = registered(session).get(hotkey)
-    if holder is None:
+    registration = holder(session, hotkey)
+    if registration is None:
         raise UploadRefusedError(403, "The hotkey is not registered on the subnet")
-    coldkey = holder[1]
+    coldkey = registration[1]
     if coldkey in controls(session, "coldkey_banned"):
         raise UploadRefusedError(403, "The coldkey is banned")
     if project not in projects or project in controls(session, "project_paused"):

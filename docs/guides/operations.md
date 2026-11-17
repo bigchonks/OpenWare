@@ -18,7 +18,7 @@ The coordinator needs Docker access: its screener and merge queue run the harnes
 ## Keys
 
 - **Subnet owner hotkey.** Signs image releases. Validators read it from the chain, so nothing else needs to be published. Keep it off the server; signing happens on the owner's machine.
-- **Coordinator hotkey.** Signs the ledger and receives signed uploads and reports. It lives on the server, in `SUITE_WALLET_DIR`. It can be the owner hotkey, but a separate hotkey limits what a compromised server can sign.
+- **Coordinator hotkey.** Signs the ledger and receives signed uploads and reports. It lives on the server, in `SUITE_WALLET_DIR`, with the wallet's `coldkeypub.txt`; no coldkey is read there, so keep the coldkey off the server. It can be the owner hotkey, but a separate hotkey limits what a compromised server can sign. Only the coordinator container sees the wallets.
 - **Admin token.** A long random string in `SUITE_ADMIN_TOKEN`, for the subnet site's owner page.
 - **Release token.** The release service's `ADMIN_TOKEN` secret, used by the releaser and the subnet site's release controls.
 
@@ -34,7 +34,7 @@ uv run suite-subnet setup --network finney --wallet-name owner --wallet-hotkey o
 
 The `--wallet-hotkey` becomes the subnet owner hotkey. `setup` refuses to register when the price is above `--max-cost` or the coldkey cannot pay it, and it registers only when the coldkey owns no subnet yet, so running it again is safe. It prints `SUITE_NETUID` for the `.env` files. Owner changes to a hyperparameter are limited to one per two tempos and refused near the end of each tempo; when the chain refuses one, `setup` says so, and running it again later finishes the job. `--validator-hotkey <hotkey>` also registers a hotkey from the same wallet and stakes `--validator-stake` TAO to it, which helps on testnet. Use `--network test` for testnet.
 
-To change a hyperparameter later, edit `product/chain.yaml` and run `setup` again. `status` lists every value on the chain that differs from the file.
+To change a hyperparameter later, edit `product/chain.yaml` and run `setup` again. `status` lists every value on the chain that differs from the file. `status` only reads the chain and needs no coldkey password; `setup` signs with the owner coldkey and asks for it.
 
 ## 2. Blob bucket
 
@@ -42,33 +42,33 @@ Create a bucket for submission blobs, and an access key that can read and write 
 
 ## 3. Image
 
-Build the image, push it, and read its digest:
+From the repository root, build the image, push it, and read its digest. `<registry>` is the registry and the account the image goes to, such as `ghcr.io/owner`, and `<version>` is a tag for this build:
 
 <!-- test: owner-image -->
 ```sh
-docker build --tag "$SUITE_REGISTRY/suite-subnet:$SUITE_VERSION" subnet
-docker push "$SUITE_REGISTRY/suite-subnet:$SUITE_VERSION"
-docker inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$SUITE_REGISTRY/suite-subnet:$SUITE_VERSION" | grep "^$SUITE_REGISTRY/suite-subnet@" > image.txt
+docker build --tag <registry>/suite-subnet:<version> subnet
+docker push <registry>/suite-subnet:<version>
+docker inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' <registry>/suite-subnet:<version> | grep "^<registry>/suite-subnet@" > image.txt
 ```
 
 `image.txt` now holds the image pinned by digest, such as `ghcr.io/owner/suite-subnet@sha256:...`. Everything runs that exact image.
 
 ## 4. Coordinator and indexer
 
-On the server, copy `subnet/deploy/owner` to a directory, export its path as `SUITE_OWNER_DIR`, copy `.env.example` to `.env` there, and fill in every value. Set `SUITE_IMAGE` to the digest in `image.txt`. Then create the repository the coordinator merges into, and start the services:
+On the server, copy `subnet/deploy/owner` to a directory, copy `.env.example` to `.env` there, and fill in every value. Docker Compose reads that file, so nothing has to be set in the console. Set `SUITE_IMAGE` to the digest in `image.txt`. Then create the repository the coordinator merges into, and start the services. In the commands, `<deployment directory>` is the directory you copied to, `<data directory>` is the path you gave `SUITE_DATA_DIR`, and `<repository URL>` is the repository whose main the subnet starts from:
 
 <!-- test: owner-start -->
 ```sh
-mkdir -p "$SUITE_DATA_DIR"
-git clone --bare "$SUITE_REPOSITORY" "$SUITE_DATA_DIR/main.git"
-cd "$SUITE_OWNER_DIR"
+mkdir -p <data directory>
+git clone --bare <repository URL> <data directory>/main.git
+cd <deployment directory>
 docker compose up --detach
 ```
 
-The coordinator migrates the database on start. Check it:
+The coordinator migrates the database on start. Check it, on port 8000 or the port you gave `SUITE_COORDINATOR_PORT`:
 
 ```sh
-curl "http://127.0.0.1:${SUITE_COORDINATOR_PORT:-8000}/v1/info"
+curl http://127.0.0.1:8000/v1/info
 ```
 
 The coordinator listens on 127.0.0.1 only. Put it behind HTTPS, for example a Cloudflare Tunnel or a reverse proxy on the same host, and publish its URL to miners and validators.
@@ -88,7 +88,7 @@ uv run suite-updater sign "$(cat ../image.txt)" > ../release.json
 uv run suite-updater publish ../release.json
 ```
 
-`sign` reads the owner wallet from `SUITE_OWNER_WALLET_NAME`, `SUITE_OWNER_WALLET_HOTKEY` and `SUITE_OWNER_WALLET_PATH` (or `SUITE_OWNER_DEV_URI` on a local chain), and `publish` reads `SUITE_COORDINATOR_URL` and `SUITE_ADMIN_TOKEN`. The coordinator refuses a release that the subnet owner hotkey did not sign, or that is not newer than the last one.
+`sign` reads the owner wallet from `SUITE_OWNER_WALLET_NAME`, `SUITE_OWNER_WALLET_HOTKEY` and `SUITE_OWNER_WALLET_PATH` (or `SUITE_OWNER_DEV_URI` on a local chain), and `publish` reads `SUITE_COORDINATOR_URL` and `SUITE_ADMIN_TOKEN`. Put them in `subnet/.env.local` on the owner's machine, which git ignores; `suite-updater` reads that file on start, so the admin token never has to be typed into a console. `sign` uses the owner hotkey only and does not unlock the coldkey. The coordinator refuses a release that the subnet owner hotkey did not sign, or that is not newer than the last one.
 
 Every validator's updater moves to the new digest within a minute. Point the owner services at the same digest by changing `SUITE_IMAGE` in the server's `.env` and running `docker compose up --detach` again.
 
@@ -115,12 +115,17 @@ The releaser builds every new commit on main and publishes changed tools to stag
 
 ## 7. Subnet site
 
-Build the site with the public URLs, then upload `apps/subnet-site/dist` to any static host:
+Write the public URLs to `apps/subnet-site/.env.production.local`, which git ignores and only a production build reads:
+
+```
+VITE_COORDINATOR_URL=https://coordinator.example
+VITE_RELEASE_URL=https://releases.example
+VITE_REPOSITORY_URL=https://github.com/owner/repository
+```
+
+Build the site, then upload `apps/subnet-site/dist` to any static host:
 
 ```sh
-VITE_COORDINATOR_URL=https://coordinator.example \
-VITE_RELEASE_URL=https://releases.example \
-VITE_REPOSITORY_URL=https://github.com/owner/repository \
 pnpm --filter @suite/subnet-site build
 ```
 

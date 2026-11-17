@@ -27,9 +27,12 @@ class ChainBase(DeclarativeBase):
 
 
 class Cursor(ChainBase):
+    """The last recorded block and the time it was produced."""
+
     __tablename__ = "chain_cursor"
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     block: Mapped[int] = mapped_column(BigInteger)
+    timestamp: Mapped[datetime | None] = mapped_column(UtcDateTime)
 
 
 class CommitmentRow(ChainBase):

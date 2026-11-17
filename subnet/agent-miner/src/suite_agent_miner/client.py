@@ -16,9 +16,10 @@ class SimClient:
             base_url=self.server, headers={"Authorization": f"Bearer {token}"}, timeout=timeout
         )
 
-    def get(self, path: str, *, missing_ok: bool = False) -> Any:
+    def get(self, path: str, *, missing_ok: bool = False, timeout: float | None = None) -> Any:
+        """`timeout` replaces the client's own for this request."""
         try:
-            response = self.http.get(path)
+            response = self.http.get(path, timeout=timeout or httpx.USE_CLIENT_DEFAULT)
         except httpx.HTTPError as error:
             raise SimError(f"Cannot reach {self.server}: {error}") from error
         if missing_ok and response.status_code == 404:
@@ -30,16 +31,24 @@ class SimClient:
             except ValueError:
                 detail = response.text[:300]
             raise SimError(f"{path}: {response.status_code} {detail}")
-        return response.json()
+        try:
+            return response.json()
+        except ValueError as error:
+            # Such as a proxy's own page in front of a server that is down.
+            raise SimError(
+                f"{path}: {self.server} did not answer with JSON: {response.text[:300]!r}"
+            ) from error
 
-    def me(self) -> dict[str, Any]:
-        found: dict[str, Any] = self.get("/api/me")
+    def me(self, timeout: float | None = None) -> dict[str, Any]:
+        found: dict[str, Any] = self.get("/api/me", timeout=timeout)
         return found
 
     def current_round(self) -> dict[str, Any]:
         found: dict[str, Any] = self.get("/api/rounds/current")
         return found
 
-    def base_results(self, commit: str) -> dict[str, Any] | None:
-        found: dict[str, Any] | None = self.get(f"/api/bases/{commit}/results", missing_ok=True)
+    def base_results(self, commit: str, timeout: float | None = None) -> dict[str, Any] | None:
+        found: dict[str, Any] | None = self.get(
+            f"/api/bases/{commit}/results", missing_ok=True, timeout=timeout
+        )
         return found

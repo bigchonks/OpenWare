@@ -82,6 +82,12 @@ export const METHOD_CAPABILITY: Readonly<Record<Method, Capability>> = {
 
 export const METHODS = Object.keys(METHOD_CAPABILITY) as Method[];
 
+/**
+ * The scratch files one tool may keep. Writing one more fails with QUOTA_EXCEEDED; replacing or
+ * deleting a file always works.
+ */
+export const SCRATCH_MAX_FILES = 2000;
+
 export const ERROR_CODES = [
 	"CAPABILITY_DENIED",
 	"INVALID_REQUEST",
@@ -171,6 +177,7 @@ export function isShellMessage(value: unknown): value is ShellMessage {
 	return type === "ready" || type === "response" || type === "event";
 }
 
+export { accepts } from "./accept.ts";
 export { byteLength, isBinaryData, toArrayBuffer } from "./binary.ts";
 export {
 	createDispatcher,

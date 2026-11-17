@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from suite_harness.gates.build import sandbox_limits
+from suite_harness.gates.build import SHELL_DIST, sandbox_limits
 from suite_harness.gates.playwright_report import failure_messages, file_outcomes
 from suite_harness.sandbox.base import BaseWorkspace
 from suite_harness.sandbox.docker import Container, StepResult
@@ -23,7 +23,8 @@ def serving_tree(
     files: dict[str, Path],
     cargo: bool = False,
 ) -> Path:
-    """Main's tree with a candidate's build output and extra test files laid over it.
+    """Main's tree with a candidate's build output and extra test files laid over it. The shell
+    served is main's own build, unless the output holds one.
 
     Each tool's tool.yaml comes with its build, because the platform serves a tool's capabilities
     from it at runtime. Serving built tools needs no Rust, so the vendored crates stay out unless
@@ -31,7 +32,7 @@ def serving_tree(
     """
     tree = copy_tree(base.repo, target, frozenset() if cargo else frozenset({"vendor"}))
     if artifacts is not None:
-        for built in [*artifacts.glob("tools/*/dist"), artifacts / "apps/shell/dist"]:
+        for built in [*artifacts.glob("tools/*/dist"), *artifacts.glob(SHELL_DIST)]:
             destination = tree / built.relative_to(artifacts)
             shutil.rmtree(destination, ignore_errors=True)
             shutil.copytree(built, destination, symlinks=False)
@@ -53,10 +54,18 @@ class BrowserRun:
 
 
 def run_browser_tests(
-    tree: Tree, image: str, limits: ScoringLimits, files: list[str], tool: str, timeout: int
+    tree: Tree,
+    image: str,
+    limits: ScoringLimits,
+    files: list[str],
+    tool: str,
+    timeout: int,
+    owner: str = "",
 ) -> BrowserRun:
     """Serves the tree and runs the given Playwright files in a fresh container."""
-    container = Container(image, sandbox_limits(limits), mounts=tree.mounts(), tmpfs=[tree.tmpfs()])
+    container = Container(
+        image, sandbox_limits(limits), mounts=tree.mounts(), tmpfs=[tree.tmpfs()], owner=owner
+    )
     with container:
         copied = container.run(tree.copy_script(), timeout=600)
         if not copied.ok:

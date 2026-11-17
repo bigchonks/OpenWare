@@ -11,11 +11,15 @@ It runs, in every browser or in the native session:
 The same run on the staging commit the winner builds on decides what is new. Each new problem is an
 issue: high for a security finding (a request to an origin outside the platform, or a blocked
 policy violation), medium for something that stopped working or does not work (the build, an
-interface check, a browser test), low for a new accessibility violation. A winner with an issue
-is not merged, and its score loses the penalty for its worst issue's severity.
+interface check, a browser test, a run stopped at its time limit before every test ran, or a run
+that ended before any test ran), low for a new accessibility violation. A winner with an issue is
+not merged, and its score loses the penalty for its worst issue's severity. Staging's own run
+stopped at the limit, or without a test, is no baseline: the check then counts as one that could
+not run. So does a build this machine stopped or could not start, on staging or on the winner.
 """
 
 import json
+import os
 import re
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
@@ -38,8 +42,8 @@ from suite_harness.local.browser import (
     run_suite,
 )
 from suite_harness.local.commands import local_steps, step_paths
-from suite_harness.local.run import command_env, run_command, run_sequence
-from suite_shared.errors import HarnessError
+from suite_harness.local.run import command_env, machine_fault, run_command, run_sequence
+from suite_shared.errors import ErrorCode, HarnessError
 from suite_shared.projects import Project
 from suite_shared.scoring import Scoring
 from suite_shared.spec import Control, Spec
@@ -79,6 +83,9 @@ class InterfaceRun:
     ran: bool = True
     log: str = ""
     build_error: str | None = None
+    timed_out: bool = False
+    """The run was stopped at its time limit, so tests that had not run yet have no outcome. With
+    a build error, it was the build that was stopped at its limit."""
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -89,6 +96,7 @@ class InterfaceRun:
             "ran": self.ran,
             "log": self.log,
             "build_error": self.build_error,
+            "timed_out": self.timed_out,
         }
 
     @classmethod
@@ -101,6 +109,7 @@ class InterfaceRun:
             data["ran"],
             data["log"],
             data["build_error"],
+            data.get("timed_out", False),
         )
 
 
@@ -213,16 +222,37 @@ def interface_plan(
     }
 
 
-def build_for_interface(tree: Path, project: Project, work: Path, scoring: Scoring) -> str | None:
+def _unbuilt(output: str, *, timed_out: bool = False) -> InterfaceRun:
+    """The run of a tree whose build failed or ran over its time."""
+    return InterfaceRun({}, {}, [], [], build_error=output[-6000:], timed_out=timed_out)
+
+
+def _not_run(log: str) -> InterfaceRun:
+    """The run of a tree this machine kept from being built, which is no result."""
+    return InterfaceRun({}, {}, [], [], ran=False, log=log[-4000:])
+
+
+def build_for_interface(
+    tree: Path, project: Project, work: Path, scoring: Scoring
+) -> InterfaceRun | None:
     """Builds what the interface check serves or launches: a browser tool's bundle, or a native
-    tool's release binaries. Returns the failure's output, or None."""
+    tool's release binaries. Returns None once it is built, else the run that stands for the tree.
+
+    A build the compiler or bundler refused, or that ran over its time, gives a run with that
+    build error. A build this machine could not start, killed or left without disk says nothing
+    about the tree, so it gives a run that did not run.
+    """
     tool = project.tool_dir.removeprefix("tools/")
     logs = work / "build-logs"
     if project.native:
         for argv in native_build(tool):
             result = run_command(argv, tree, command_env(), 3600, logs / "native-build.log")
-            if not result.ok:
-                return result.output[-6000:]
+            if result.ok:
+                continue
+            fault = machine_fault(result)
+            if fault is not None:
+                return _not_run(f"The build {fault} on this machine:\n{result.output[-3500:]}")
+            return _unbuilt(result.output, timed_out=result.timed_out)
         return None
     (work / "changed.txt").parent.mkdir(parents=True, exist_ok=True)
     (work / "changed.txt").write_text("")
@@ -234,7 +264,9 @@ def build_for_interface(tree: Path, project: Project, work: Path, scoring: Scori
     try:
         run_sequence(steps, tree, command_env(), scoring.limits.step_seconds, logs, GateLog())
     except HarnessError as error:
-        return error.message[-6000:]
+        if not error.code.is_miner_fault:
+            return _not_run(error.message)
+        return _unbuilt(error.message, timed_out=error.code == ErrorCode.MINER_TIMEOUT)
     return None
 
 
@@ -288,17 +320,17 @@ def interface_run(inputs: InterfaceInputs) -> InterfaceRun:
     confirmed: SuiteResult = confirm_failures(first, set(first.outcomes), again)
     return InterfaceRun(
         confirmed.outcomes, confirmed.errors, confirmed.axe, _security(security), True,
-        confirmed.log,
+        confirmed.log, timed_out=confirmed.timed_out,
     )  # fmt: skip
 
 
 def check_tree(inputs: InterfaceInputs, scoring: Scoring, *, build: bool = True) -> InterfaceRun:
-    """`interface_run` on `inputs.tree`, built for it first when `build` is set. A build that fails
-    is recorded in the run instead."""
+    """`interface_run` on `inputs.tree`, built for it first when `build` is set. A tree that is
+    not built has the run `build_for_interface` gives for it instead."""
     if build:
-        failure = build_for_interface(inputs.tree, inputs.project, inputs.out, scoring)
-        if failure is not None:
-            return InterfaceRun({}, {}, [], [], build_error=failure)
+        unbuilt = build_for_interface(inputs.tree, inputs.project, inputs.out, scoring)
+        if unbuilt is not None:
+            return unbuilt
     return interface_run(inputs)
 
 
@@ -307,14 +339,34 @@ def _findings(run: InterfaceRun) -> set[tuple[str, str]]:
 
 
 def winner_issues(
-    base: InterfaceRun, candidate: InterfaceRun, *, needs_session: bool = False
+    base: InterfaceRun,
+    candidate: InterfaceRun,
+    *,
+    needs_session: bool = False,
+    limit: int | None = None,
 ) -> list[Issue]:
     """What is wrong on the candidate and was not on the base, worst first. With `needs_session`,
     for a candidate that meets a criterion, an interface that does not use its headless session is
-    an issue even when the base's did not either."""
+    an issue even when the base's did not either. A candidate run stopped at its time limit, of
+    `limit` seconds, is an issue beside the failures it did record: the tests it never reached
+    have no outcome to compare. So is a run that ended before any test ran: every real run has
+    the session test, so nothing of the candidate was tested."""
     issues: list[Issue] = []
-    if candidate.build_error and not base.build_error:
-        issues.append(Issue("medium", "build", candidate.build_error[-1500:]))
+    if candidate.build_error:
+        if not base.build_error:
+            issues.append(Issue("medium", "build", candidate.build_error[-1500:]))
+    elif candidate.timed_out:
+        over = f"over {limit} seconds" if limit else "over its time limit"
+        detail = f"the interface check and the tool's tests ran {over}, so not every test ran"
+        issues.append(Issue("medium", "does not work", detail))
+    elif candidate.ran and not candidate.outcomes:
+        detail = (
+            "the interface check and the tool's tests ended before any test ran, as they do "
+            "when a test file cannot be loaded"
+        )
+        if candidate.log.strip():
+            detail = f"{detail}:\n{candidate.log.strip()[-1500:]}"
+        issues.append(Issue("medium", "does not work", detail))
     issues += [
         Issue("high", "security", f"{kind}: {detail}")
         for kind, detail in sorted(_findings(candidate) - _findings(base))
@@ -323,7 +375,12 @@ def winner_issues(
         file, title, browser = key
         if outcome == "failed" and title in SESSION_TESTS:
             if needs_session:
-                issues.append(Issue("medium", "does not work", f"{title} [{browser}]: it does not"))
+                # The test's message is what the session has to do: register, or be ready in time.
+                unmet = candidate.errors.get(key, "").strip().splitlines()
+                detail = f"{title} [{browser}]: it does not"
+                if unmet:
+                    detail += f". Expected: {unmet[0].removeprefix('Error: ')[:300]}"
+                issues.append(Issue("medium", "does not work", detail))
             continue
         if outcome != "failed" or base.outcomes.get(key) == "failed":
             continue
@@ -345,20 +402,56 @@ def verdict(issues: list[Issue], scoring: Scoring) -> Verdict:
     return Verdict("failed", issues, worst, scoring.winner_check.penalty[worst])
 
 
-def absolute_failures(run: InterfaceRun, *, needs_session: bool = False) -> list[str]:
-    """For the promotion test: everything that fails, with nothing to compare against."""
+def absolute_failures(
+    run: InterfaceRun, *, needs_session: bool = False, limit: int | None = None
+) -> list[str]:
+    """For the promotion test: everything that fails, with nothing to compare against. A run
+    stopped at its time limit, of `limit` seconds, fails too, and so does one without a test."""
     if not run.ran:
         return [f"The interface check did not run:\n{run.log}"]
-    issues = winner_issues(InterfaceRun({}, {}, [], []), run, needs_session=needs_session)
+    issues = winner_issues(
+        InterfaceRun({}, {}, [], []), run, needs_session=needs_session, limit=limit
+    )
     return [f"{issue.severity}: {issue.kind}: {issue.detail}" for issue in issues]
 
 
+def kept_run(cache: Path, commit: str, project: str) -> Path:
+    """Where a staging commit's run of a project is kept."""
+    return cache / "bases" / commit / "interface" / f"{project}.json"
+
+
+def is_baseline(run: InterfaceRun) -> bool:
+    """Whether a run can be kept as a commit's: it ran to its end, and it recorded its tests or
+    the build that failed. A real run always has the session test, so one with neither was
+    stopped before its report was written."""
+    return run.ran and not run.timed_out and bool(run.outcomes or run.build_error)
+
+
+def save_run(path: Path, run: InterfaceRun) -> None:
+    """Keeps `run` at `path`, written whole and then moved into place."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_name(f".{path.name}.{os.getpid()}")
+    temporary.write_text(json.dumps(run.to_dict(), indent=1), encoding="utf-8")
+    temporary.replace(path)
+
+
+def load_run(path: Path) -> InterfaceRun | None:
+    """The run kept at `path`. None when there is none, it cannot be read, or it is not a
+    baseline: runs kept before a stopped run was told apart from a clean one are made again."""
+    try:
+        found = InterfaceRun.from_dict(json.loads(path.read_text(encoding="utf-8")))
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    return found if is_baseline(found) else None
+
+
 def cached_run(path: Path, produce: Callable[[], InterfaceRun]) -> InterfaceRun:
-    """A staging commit's run, made once and kept, as every winner on that commit compares with it."""
-    if path.is_file():
-        return InterfaceRun.from_dict(json.loads(path.read_text(encoding="utf-8")))
+    """A staging commit's run, made once and kept, as every winner on that commit compares with
+    it. A run that did not run, or was stopped at its time limit, is returned and not kept."""
+    kept = load_run(path)
+    if kept is not None:
+        return kept
     found = produce()
-    if found.ran:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(found.to_dict(), indent=1), encoding="utf-8")
+    if is_baseline(found):
+        save_run(path, found)
     return found

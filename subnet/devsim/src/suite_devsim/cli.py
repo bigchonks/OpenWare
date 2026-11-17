@@ -70,7 +70,7 @@ def serve(settings: Settings) -> int:
     import uvicorn  # noqa: PLC0415
 
     from suite_devsim.api import AppContext, create_app  # noqa: PLC0415
-    from suite_devsim.auth import Auth  # noqa: PLC0415
+    from suite_devsim.auth import Auth, session_cookie  # noqa: PLC0415
     from suite_devsim.drafts import Drafts  # noqa: PLC0415
     from suite_devsim.worker import Operations, Worker  # noqa: PLC0415
 
@@ -78,8 +78,9 @@ def serve(settings: Settings) -> int:
     logging.getLogger("httpx").setLevel(logging.WARNING)
     store = Store(settings.db)
     ops = Operations(settings, store)
+    auth = Auth(store, settings.owner_token_file, session_cookie(settings.secure_cookies))
     context = AppContext(
-        settings, store, Auth(store, settings.owner_token_file), ops, Worker(settings, store, ops),
+        settings, store, auth, ops, Worker(settings, store, ops),
         Drafts(settings.source, settings.cache),
     )  # fmt: skip
     uvicorn.run(
@@ -199,11 +200,17 @@ def acceptance(settings: Settings, args: argparse.Namespace) -> int:
     for title, outcome in sorted(outcomes.items()):
         print(f"{outcome:8} {title}")
     if args.acceptance_command == "check":
+        # The spec and the tests of the commit itself, which the outcomes above are of.
         spec = load_spec(base.repo, args.project)
+        project = load_projects(base.repo)[args.project]
+        titles = list_titles(base.repo, project, settings.cache / "validation-list")
+        problems = coverage_problems(spec.items(), titles)
+        for problem in problems:
+            print(problem)
         passing_bugs = [b.id for b in spec.bugs if outcomes.get(b.id) == "passed"]
         for bug in passing_bugs:
             print(f"{bug} passes on {commit[:9]}, so its test does not reproduce the bug")
-        return 1 if passing_bugs else 0
+        return 1 if problems or passing_bugs else 0
     return 0
 
 

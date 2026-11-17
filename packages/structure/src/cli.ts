@@ -30,13 +30,16 @@ import { checkSecurity } from "./security/index.ts";
 const USAGE = `Usage: suite <command> [options]
 
 Checks:
-  suite check [paths...] [--json]   Structure checker for tools/ (or only the given paths)
+  suite check [paths...] [--json]   Structure checker for tools/ (or only the tools of the given
+                                    paths, reporting those paths)
         [--changed <file>]          Findings in the paths listed in <file> ignore the baseline
         [--no-baseline]             Report findings that structure-baseline.yaml accepts
   suite check:deps [--json]         Generated dependency-cruiser import rules
   suite check:policy [--json]       Pinned versions, catalog references and per-project allowlists
   suite check:knip [--json]         Unused files and exports, unlisted packages (knip)
-  suite check:security [--json]     Static security scan of tools/ (parsed, never run)
+  suite check:security [paths...] [--json]
+                                    Static security scan of tools/ (parsed, never run), or only of
+                                    the tools of the given paths
   suite check:rust                  cargo clippy (warnings are errors) and cargo fmt --check
 
 Ratchet:
@@ -50,8 +53,8 @@ Scaffolding:
   suite new feature <tool> <feature>
   suite new logic <tool> <feature> <name>
   suite new component <tool> <feature> <Name>
-  suite new crate <tool> <name>
-  suite new tool <tool> "<Name>"    Owner files for a new tool`;
+  suite new tool <tool> "<Name>"    Owner files for a new tool
+  suite new crate <tool> <name>     Owner command: a WebAssembly crate with its Cargo.toml`;
 
 class UsageError extends Error {}
 
@@ -88,8 +91,8 @@ function check({ root, args, json, baseline, changed }: Options): number {
 	return result.findings.length === 0 ? 0 : 1;
 }
 
-function checkSecurityCommand({ root, json }: Options): number {
-	const result = checkSecurity(root);
+function checkSecurityCommand({ root, args, json }: Options): number {
+	const result = checkSecurity(root, { paths: args, cwd: process.cwd() });
 	const passed = `Security check passed: ${result.filesChecked} files, no problems.`;
 	print(json, result, formatFindings(result.findings, passed));
 	return result.findings.length === 0 ? 0 : 1;
@@ -153,9 +156,13 @@ const SCAFFOLDS: Record<
 	tool: { arity: 2, run: (root, [tool = "", name = ""]) => newTool(root, tool, name) },
 };
 
-const NEXT: Record<string, string> = {
-	feature: "Next: mount the feature's panel in src/main.tsx.",
-	tool: "Next: add the project that owns the tool to product/projects.yaml, then run pnpm install.",
+const NEXT: Record<string, (args: string[]) => string> = {
+	feature: () =>
+		"Next: place the feature's parts in the tool's frame in src/app/, which src/main.tsx mounts. Create the frame if the tool has none yet (docs/styling.md, The frame).",
+	crate: ([, name = ""]) =>
+		`Next: run cargo check --offline -p ${name} to add the crate to Cargo.lock. build:wasm builds with --locked and fails until it is there.`,
+	tool: () =>
+		"Next: add the project that owns the tool to product/projects.yaml, then run pnpm install.",
 };
 
 function scaffold({ root, args }: Options): number {
@@ -164,7 +171,8 @@ function scaffold({ root, args }: Options): number {
 	if (command === undefined || rest.length !== command.arity) throw new UsageError();
 	const created = command.run(root, rest);
 	console.log(`Created:\n${created.map((path) => `  ${path}`).join("\n")}`);
-	if (NEXT[kind] !== undefined) console.log(NEXT[kind]);
+	const next = NEXT[kind];
+	if (next !== undefined) console.log(next(rest));
 	return 0;
 }
 

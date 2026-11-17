@@ -137,12 +137,15 @@ export class NativeLocator {
 		for (;;) {
 			const found = await this.all();
 			if (found.length === 1) return found[0] as NodeRef;
-			if (found.length > 1)
-				throw new Error(`${this.describe()} matches ${found.length} objects; use nth()`);
+			if (found.length > 1) throw this.ambiguous(found.length);
 			if (Date.now() > deadline)
 				throw new Error(`${this.describe()} was not found within ${timeout} ms`);
 			await sleep(WAIT.interval);
 		}
+	}
+
+	private ambiguous(count: number): Error {
+		return new Error(`${this.describe()} matches ${count} objects; use nth()`);
 	}
 
 	describe(): string {
@@ -190,8 +193,17 @@ export class NativeLocator {
 		return states.has("enabled") || states.has("sensitive");
 	}
 
+	/** Whether the one match is showing, without waiting for it: an object that is not there, or
+	 * that goes while it is read, is not. More than one match is an error unless nth picked one. */
 	async isVisible(): Promise<boolean> {
-		return (await this.count()) > 0 && (await this.states()).has("showing");
+		const found = await this.all();
+		if (found.length > 1) throw this.ambiguous(found.length);
+		const [one] = found;
+		if (one === undefined) return false;
+		return this.atspi.states(one).then(
+			(states) => states.has("showing"),
+			() => false,
+		);
 	}
 
 	async click(
@@ -236,16 +248,19 @@ export class NativeLocator {
 		if ((await this.isChecked()) !== checked) await this.click();
 	}
 
+	/** Waits until the object is there or gone, or the one match is showing or not: for "visible"
+	 * and "hidden" more than one match is an error unless nth picked one. */
 	async waitFor(
 		state: "attached" | "detached" | "visible" | "hidden" = "visible",
 		timeout = WAIT.timeout,
 	): Promise<void> {
 		const deadline = Date.now() + timeout;
 		for (;;) {
-			const present = (await this.count()) > 0;
-			const visible = present && (await this.states().catch(() => new Set<State>())).has("showing");
-			const done = { attached: present, detached: !present, visible, hidden: !visible }[state];
-			if (done) return;
+			const reached =
+				state === "attached" || state === "detached"
+					? (await this.count()) > 0 === (state === "attached")
+					: (await this.isVisible()) === (state === "visible");
+			if (reached) return;
 			if (Date.now() > deadline)
 				throw new Error(`${this.describe()} did not become ${state} within ${timeout} ms`);
 			await sleep(WAIT.interval);

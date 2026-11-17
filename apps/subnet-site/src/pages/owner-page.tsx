@@ -1,5 +1,5 @@
 import { Show } from "solid-js";
-import { getControls, getDashboard } from "../api.ts";
+import { getControls, getDashboard, getSpec } from "../api.ts";
 import { createPolled } from "../polled.ts";
 import { getReleaseState } from "../release-api.ts";
 import { settings } from "../settings.ts";
@@ -27,9 +27,20 @@ function NeedsToken(props: {
 }
 
 export function OwnerPage() {
-	const dashboard = createPolled(settings.coordinator, getDashboard);
+	const dashboard = createPolled(settings.coordinator, getDashboard, {
+		enabled: () => settings.coordinator().token !== "",
+	});
 	const controls = createPolled(settings.coordinator, getControls);
-	const releases = createPolled(settings.releases, getReleaseState);
+	const releases = createPolled(settings.releases, getReleaseState, {
+		enabled: () => settings.releases().token !== "",
+	});
+	// Read once, for the project IDs the pause control offers: the spec is the coordinator's
+	// costliest public answer, and the list changes only when a project is added.
+	const spec = createPolled(settings.coordinator, getSpec, { settled: () => true });
+	const projects = () => {
+		const loaded = spec.value();
+		return loaded === null ? null : Object.keys(loaded.projects);
+	};
 	const refresh = () => {
 		void dashboard.refresh();
 		void controls.refresh();
@@ -39,7 +50,7 @@ export function OwnerPage() {
 		<>
 			<h1>Owner</h1>
 			<SettingsForm />
-			<Updated polled={dashboard} />
+			<Updated polled={[dashboard, controls, releases]} />
 			<Section id="merges" title="Merges">
 				<NeedsToken token={settings.coordinator().token} service="coordinator admin">
 					<Loaded polled={dashboard}>
@@ -62,6 +73,7 @@ export function OwnerPage() {
 					{(loaded) => (
 						<ControlsSection
 							controls={loaded()}
+							projects={projects()}
 							canEdit={settings.coordinator().token !== ""}
 							onDone={refresh}
 						/>

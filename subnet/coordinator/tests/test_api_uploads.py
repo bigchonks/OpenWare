@@ -1,3 +1,4 @@
+from collections.abc import Iterator
 from datetime import UTC, datetime
 from pathlib import Path
 from urllib.parse import urlencode
@@ -7,6 +8,7 @@ import pytest
 from coordinator.tests.loop_fixture import Loop
 from suite_chain.auth import sign_request
 from suite_chain.keys import dev_keys
+from suite_coordinator.api import BODY_LIMIT, REPORT_BODY_LIMIT
 from suite_indexer.models import BurnRow
 from suite_miner.submit import seal_bundle
 from suite_shared.sealing import Bundle
@@ -78,3 +80,26 @@ def test_unsigned_upload_is_rejected(loop: Loop) -> None:
         "/v1/uploads?project=pdf-toolkit&bundle_sha256=00&round=1", content=b"x"
     )
     assert response.status_code == 401
+
+
+def test_a_body_over_the_limit_of_its_path_is_refused_before_the_sender_is_checked(
+    loop: Loop,
+) -> None:
+    limit = loop.coordinator.rounds().uploads.max_blob_kb * 1024
+    path = "/v1/uploads?project=pdf-toolkit&bundle_sha256=00&round=1"
+    assert loop.http.post(path, content=b"x" * limit).status_code == 401
+    assert loop.http.post(path, content=b"x" * (limit + 1)).status_code == 413
+
+    def undeclared() -> Iterator[bytes]:
+        yield b"x" * limit
+        yield b"x"
+
+    receiver = loop.coordinator.keys.hotkey_ss58
+    headers = sign_request(dev_keys("//Alice"), "POST", path, b"", receiver)
+    response = loop.http.post(path, content=undeclared(), headers=headers)
+    assert response.status_code == 413 and "at most" in response.json()["detail"]
+
+    assert loop.http.post("/v1/reports", content=b"x" * REPORT_BODY_LIMIT).status_code == 401
+    assert loop.http.post("/v1/reports", content=b"x" * (REPORT_BODY_LIMIT + 1)).status_code == 413
+    control = {"target": "x" * BODY_LIMIT, "reason": "test"}
+    assert loop.http.post("/v1/admin/controls/pause", json=control).status_code == 413

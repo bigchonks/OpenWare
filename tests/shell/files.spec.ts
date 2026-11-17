@@ -12,7 +12,7 @@ test("a device file is deleted only after the user confirms", async ({ page }) =
 	const dialog = page.getByRole("dialog", { name: "Delete file" });
 
 	await remove.click();
-	await expect(dialog).toContainText("Request from Suite");
+	await expect(dialog).not.toContainText("Request from");
 	await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused();
 	await dialog.getByRole("button", { name: "Cancel" }).click();
 	await expect(dialog).toBeHidden();
@@ -25,7 +25,7 @@ test("a device file is deleted only after the user confirms", async ({ page }) =
 
 	await remove.click();
 	await dialog.getByRole("button", { name: "Delete", exact: true }).click();
-	await expect(panel.getByText("No tool has stored any files.")).toBeVisible();
+	await expect(panel.getByText("No app has stored any files.")).toBeVisible();
 });
 
 test("the arrow keys move between the file tabs", async ({ page }) => {

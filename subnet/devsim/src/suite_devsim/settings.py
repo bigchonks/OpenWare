@@ -49,6 +49,16 @@ class Settings:
         return self.data / "owner-token"
 
     @property
+    def pending_update_file(self) -> Path:
+        """The owner update that is queued and not yet applied or refused, if there is one."""
+        return self.data / "pending-update.json"
+
+    @property
+    def update_problem_file(self) -> Path:
+        """Why the last owner update was not applied, until one is."""
+        return self.data / "update-problem.txt"
+
+    @property
     def base_url(self) -> str:
         return (self.public_url or f"http://{self.host}:{self.port}").rstrip("/")
 

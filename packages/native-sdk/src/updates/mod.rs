@@ -12,7 +12,7 @@ mod verify;
 
 use std::cmp::Ordering;
 use std::fmt;
-use std::path::PathBuf;
+use std::path::Path;
 use std::str::FromStr;
 
 use crate::settings::{self, Settings};
@@ -87,6 +87,8 @@ pub struct Update {
     pub page: String,
     download: Option<Download>,
     verifiable: bool,
+    /// Whether the feed came over plain HTTP from a site on this computer.
+    local_site: bool,
 }
 
 impl Update {
@@ -162,8 +164,8 @@ impl std::error::Error for UpdateError {}
 pub struct Updater {
     tool: String,
     settings: Settings,
-    /// The running binary, noted before an install moves it.
-    exe: Option<PathBuf>,
+    /// The running binary, where the process first found it.
+    exe: Option<&'static Path>,
 }
 
 impl Updater {
@@ -176,7 +178,7 @@ impl Updater {
         Self {
             tool: tool_id.to_owned(),
             settings,
-            exe: std::env::current_exe().ok(),
+            exe: install::running_binary(),
         }
     }
 
@@ -227,12 +229,14 @@ impl Updater {
             page: found.page,
             download,
             verifiable: self.settings.public_key.is_some(),
+            local_site: fetch::is_local(site),
         }))
     }
 
     /// Verifies the update's signature, downloads it, checks the file and puts it in the running
     /// binary's place. `progress` hears how much has arrived. The running binary stays as it was
-    /// unless every step passes. Call `restart` afterwards.
+    /// unless every step passes. Call `restart` afterwards: on Linux the process cannot install
+    /// again until it has.
     pub fn install(
         &self,
         update: &Update,
@@ -247,8 +251,11 @@ impl Updater {
             UpdateError::Feed("the update has no download for this system".to_owned())
         })?;
         verify::check_signature(key, &self.tool, &update.version, download)?;
-        let stand_in = self.settings.target.as_ref();
-        let target = stand_in.or(self.exe.as_ref()).ok_or_else(|| {
+        if !fetch::allowed_from(update.local_site, &download.url) {
+            return Err(fetch::refused(&download.url));
+        }
+        let stand_in = self.settings.target.as_deref();
+        let target = stand_in.or(self.exe).ok_or_else(|| {
             UpdateError::Install("the app's own file could not be found".to_owned())
         })?;
         install::install(download, &self.tool, target, stand_in.is_some(), progress)
@@ -260,7 +267,7 @@ impl Updater {
         if self.settings.target.is_some() {
             return Ok(());
         }
-        let exe = self.exe.as_deref().ok_or_else(|| {
+        let exe = self.exe.ok_or_else(|| {
             UpdateError::Install("the app's own file could not be found".to_owned())
         })?;
         install::restart(exe)
@@ -269,7 +276,7 @@ impl Updater {
     /// Opens the app's page on the platform in the browser, for an update that cannot be
     /// installed from inside the app.
     pub fn open_page(&self, update: &Update) -> Result<(), UpdateError> {
-        if !fetch::allowed(&update.page) {
+        if !fetch::allowed_from(update.local_site, &update.page) {
             return Err(UpdateError::Feed("it names no page for the app".to_owned()));
         }
         if self.settings.target.is_some() {

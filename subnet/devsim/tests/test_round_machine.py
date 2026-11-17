@@ -2,8 +2,17 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+import pytest
+
 from suite_devsim.gitrepo import MinerRef
-from suite_devsim.rounds import Outcome, RoundMachine
+from suite_devsim.rounds import (
+    MAX_ATTEMPTS,
+    RETRIES,
+    RETRY_MINUTES,
+    CheckDidNotRunError,
+    Outcome,
+    RoundMachine,
+)
 from suite_devsim.store import Store
 from suite_shared.errors import ErrorCode, HarnessError
 
@@ -26,20 +35,36 @@ class FakeOps:
         """Projects whose results stand on any commit, as when staging moves only elsewhere."""
         self.prepared: list[tuple[str, str]] = []
         self.broken: set[str] = set()
+        self.faults: dict[str, int] = {}
+        """How often each project's next preparations fail by a fault of the machine."""
         self.refs: list[MinerRef] = []
+        self.frozen: dict[int, list[MinerRef]] = {}
+        """What each round's close moved out of the miners' refs, as the repository keeps it."""
+        self.heads_read = 0
+        self.unreadable: set[str] = set()
+        """Commits whose tree cannot be read just now."""
+        self.merge_errors: list[Exception] = []
+        """What the next merges raise, one each, before one goes through."""
         self.values: dict[str, float] = {}
         self.evaluated: list[str] = []
         self.merged: list[tuple[str, int]] = []
+        self.unchecked: set[str] = set()
+        """Commits whose check on a staging head that moved cannot run."""
         self.errors_left = 0
         self.updates = 0
 
-    def projects(self) -> tuple[str, ...]:
+    def projects(self, commit: str | None = None) -> tuple[str, ...]:
+        if commit is None:
+            self.heads_read += 1
         return (PDF, AUDIO)
 
     def staging_head(self) -> str:
+        self.heads_read += 1
         return self.head
 
     def tree_of(self, commit: str) -> str:
+        if commit in self.unreadable:
+            raise HarnessError(ErrorCode.VALIDATOR_REPO, f"cannot read {commit}")
         return "same-tree" if commit.startswith("twin") else f"tree-{commit}"
 
     def base_ready(self, commit: str, project: str) -> bool:
@@ -49,6 +74,9 @@ class FakeOps:
         self.prepared.append((commit, project))
         if project in self.broken:
             raise HarnessError(ErrorCode.VALIDATOR_BASE_BROKEN, "the build failed")
+        if self.faults.get(project):
+            self.faults[project] -= 1
+            raise HarnessError(ErrorCode.VALIDATOR_INTERNAL, "the build was killed")
         self.ready.add((commit, project))
 
     def owner_update(self) -> None:
@@ -56,9 +84,10 @@ class FakeOps:
         self.head = "owner-commit"
 
     def freeze(self, number: int, project: str | None) -> list[MinerRef]:
-        frozen = [ref for ref in self.refs if project is None or ref.project == project]
-        self.refs = [ref for ref in self.refs if ref not in frozen]
-        return frozen
+        moved = [ref for ref in self.refs if project is None or ref.project == project]
+        self.refs = [ref for ref in self.refs if ref not in moved]
+        self.frozen.setdefault(number, []).extend(moved)
+        return [ref for ref in self.frozen[number] if project is None or ref.project == project]
 
     def evaluate(self, submission: dict[str, Any]) -> Outcome:
         self.evaluated.append(submission["commit_sha"])
@@ -79,6 +108,10 @@ class FakeOps:
 
     def merge(self, number: int, project: str, ranked: list[dict[str, Any]]) -> int | None:
         winner = ranked[0]
+        if self.merge_errors:
+            raise self.merge_errors.pop(0)
+        if winner["commit_sha"] in self.unchecked:
+            raise CheckDidNotRunError(f"the check of submission {winner['id']} did not run")
         self.merged.append((winner["commit_sha"], number))
         self.head = f"merged-{winner['commit_sha']}"
         return int(winner["id"])
@@ -209,6 +242,33 @@ def test_work_cut_short_by_a_stop_is_no_result_and_runs_again(tmp_path: Path) ->
     assert ops.merged[-1] == ("work", 1)
 
 
+def test_a_merge_stopped_by_a_check_that_cannot_run_is_kept_until_a_later_round_merges(
+    tmp_path: Path,
+) -> None:
+    rounds, ops, clock, store = machine(tmp_path)
+    settle(rounds)
+    ops.refs = [MinerRef("a", PDF, "work"), MinerRef("b", AUDIO, "other")]
+    ops.values = {"work": 5.0, "other": 5.0}
+    ops.unchecked = {"work"}
+    clock.now += timedelta(minutes=61)
+    settle(rounds)
+    assert store.round(1)["status"] == "done", "the round ends without a merge"
+    assert ops.merged == [("other", 2)], "the other project's merge goes on"
+    assert rounds.merge_problems == {
+        PDF: "pdf-toolkit: round 1 merged nothing: the check of submission 1 did not run"
+    }
+    assert store.current_round(PDF)["number"] == 2, "its next round opens all the same"
+
+    clock.now += timedelta(minutes=61)
+    settle(rounds)
+    assert rounds.merge_problems == {PDF: rounds.merge_problems[PDF]}, "no submissions: it stays"
+    ops.refs = [MinerRef("a", PDF, "again")]
+    ops.values = {"again": 5.0}
+    clock.now += timedelta(minutes=61)
+    settle(rounds)
+    assert ops.merged[-1][0] == "again" and rounds.merge_problems == {}
+
+
 def test_validator_errors_are_retried_once_then_left_out(tmp_path: Path) -> None:
     rounds, ops, _clock, store = machine(tmp_path)
     settle(rounds)
@@ -253,6 +313,30 @@ def test_a_project_whose_base_fails_waits_for_staging_to_move(tmp_path: Path) ->
     assert AUDIO not in rounds.problems
 
 
+def test_a_base_the_machine_kept_from_being_prepared_is_tried_again_a_few_times(
+    tmp_path: Path,
+) -> None:
+    rounds, ops, clock, store = machine(tmp_path)
+    settle(rounds)
+    ops.head, ops.faults = "next", {AUDIO: 1}
+    clock.now += timedelta(minutes=61)
+    settle(rounds)
+    assert ops.prepared == [("next", PDF), ("next", AUDIO)], "not again before the wait is over"
+    assert f"tried again in {RETRY_MINUTES} minutes: the build was killed" in rounds.problems[AUDIO]
+    clock.now += timedelta(minutes=RETRY_MINUTES)
+    settle(rounds)
+    assert ops.prepared[2:] == [("next", AUDIO)]
+    assert store.current_round(AUDIO)["base_commit"] == "next" and AUDIO not in rounds.problems
+
+    ops.head, ops.faults = "later", {AUDIO: 99}
+    clock.now += timedelta(minutes=61)
+    for _ in range(RETRIES + 3):
+        settle(rounds)
+        clock.now += timedelta(minutes=RETRY_MINUTES)
+    assert ops.prepared.count(("later", AUDIO)) == RETRIES + 1, "a fault that stays ends the tries"
+    assert "its next round cannot open" in rounds.problems[AUDIO]
+
+
 def test_a_round_every_project_shared_closes_at_once_before_project_rounds_open(
     tmp_path: Path,
 ) -> None:
@@ -282,3 +366,77 @@ def test_closing_now_closes_one_project_or_every_project(tmp_path: Path) -> None
     assert (store.round(1)["status"], store.round(2)["status"]) == ("open", "done")
     rounds.tick()
     assert rounds.close_now() == [PDF, AUDIO]
+
+
+def test_a_close_cut_short_after_the_refs_were_frozen_closes_again_with_its_submissions(
+    tmp_path: Path,
+) -> None:
+    rounds, ops, clock, store = machine(tmp_path)
+    settle(rounds)
+    ops.refs = [MinerRef("a", PDF, "first"), MinerRef("b", PDF, "second")]
+    ops.values = {"first": 3.0, "second": 5.0}
+    ops.unreadable = {"second"}
+    clock.now += timedelta(minutes=61)
+    with pytest.raises(HarnessError):
+        rounds.tick()
+    assert ops.refs == [], "the refs are frozen by then"
+    assert store.round(1)["status"] == "open" and store.submissions(1) == []
+
+    ops.unreadable = set()
+    assert rounds.tick()
+    assert store.round(1)["status"] == "evaluating"
+    assert [row["commit_sha"] for row in store.submissions(1)] == ["first", "second"]
+    assert store.close_round(1, []) == 2, "closing once more adds nothing"
+    settle(rounds)
+    assert ops.merged == [("second", 1)]
+
+
+def test_a_round_whose_merge_keeps_failing_ends_without_one_and_says_why(tmp_path: Path) -> None:
+    rounds, ops, clock, store = machine(tmp_path)
+    settle(rounds)
+    ops.refs = [MinerRef("a", PDF, "work"), MinerRef("b", AUDIO, "other")]
+    ops.values = {"work": 5.0, "other": 5.0}
+    clock.now += timedelta(minutes=61)
+    rounds.tick()
+    while store.next_queued(1) or store.next_queued(2):
+        rounds.work()
+    ops.merge_errors = [OSError("ports 4177 and 4178 are taken")] * MAX_ATTEMPTS
+    for _ in range(MAX_ATTEMPTS - 1):
+        with pytest.raises(OSError, match="ports"):
+            rounds.work()
+        assert store.round(1)["status"] == "evaluating", "tried again after the worker's pause"
+    assert rounds.work()
+    assert store.round(1)["status"] == "done" and ops.merged == []
+    assert rounds.merge_problems[PDF].startswith(
+        f"pdf-toolkit: round 1 merged nothing: its merge failed {MAX_ATTEMPTS} times, last with "
+        "OSError: ports 4177 and 4178 are taken"
+    )
+    settle(rounds)
+    assert ops.merged == [("other", 2)], "the other project's round is not held up"
+
+
+def test_a_merge_error_while_the_sim_stops_is_not_counted(tmp_path: Path) -> None:
+    rounds, ops, clock, store = machine(tmp_path)
+    settle(rounds)
+    ops.refs = [MinerRef("a", PDF, "work")]
+    ops.values = {"work": 5.0}
+    clock.now += timedelta(minutes=61)
+    rounds.tick()
+    rounds.work()
+    stopped = [True]
+    rounds.stopping = lambda: stopped[0]
+    ops.merge_errors = [OSError("killed")] * MAX_ATTEMPTS
+    for _ in range(MAX_ATTEMPTS):
+        assert rounds.work()
+    assert store.round(1)["status"] == "evaluating" and rounds.merge_problems == {}
+    stopped[0] = False
+    settle(rounds)
+    assert ops.merged == [("work", 1)]
+
+
+def test_an_idle_pass_of_the_worker_reads_the_staging_head_once(tmp_path: Path) -> None:
+    rounds, ops, _clock, _store = machine(tmp_path)
+    settle(rounds)
+    ops.heads_read = 0
+    assert not rounds.work()
+    assert ops.heads_read == 1

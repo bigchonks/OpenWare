@@ -1,16 +1,16 @@
-import { toKebab, toPascal } from "../names.ts";
+import { toCamel, toPascal } from "../names.ts";
 
 export type Files = Record<string, string>;
 
-function title(name: string): string {
-	const text = toKebab(name).replaceAll("-", " ");
+function title(feature: string): string {
+	const text = feature.replaceAll("-", " ");
 	return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
-function panel(component: string, feature: string): string {
+function panel(component: string, file: string, feature: string): string {
 	return `export function ${component}() {
 	return (
-		<section class="${toKebab(component)}" aria-labelledby="${feature}-heading">
+		<section class="${file}" aria-labelledby="${feature}-heading">
 			<h2 id="${feature}-heading">${title(feature)}</h2>
 		</section>
 	);
@@ -18,10 +18,10 @@ function panel(component: string, feature: string): string {
 `;
 }
 
-function panelTest(component: string, feature: string): string {
+function panelTest(component: string, file: string, feature: string): string {
 	return `import { render, screen } from "@solidjs/testing-library";
 import { describe, expect, it } from "vitest";
-import { ${component} } from "./${toKebab(component)}.tsx";
+import { ${component} } from "./${file}.tsx";
 
 describe("${component}", () => {
 	it("shows its heading", () => {
@@ -32,26 +32,31 @@ describe("${component}", () => {
 `;
 }
 
+// Each template derives the export from the kebab-case file name, as the checker does.
+
 /** Files for `suite new feature`, relative to the feature directory. */
 export function featureFiles(feature: string): Files {
-	const component = `${toPascal(feature)}Panel`;
-	const file = toKebab(component);
+	const file = `${feature}-panel`;
+	const component = toPascal(file);
 	return {
 		"index.ts": `export { ${component} } from "./ui/${file}.tsx";\n`,
-		[`ui/${file}.tsx`]: panel(component, feature),
-		[`ui/${file}.test.tsx`]: panelTest(component, feature),
+		[`ui/${file}.tsx`]: panel(component, file, feature),
+		[`ui/${file}.test.tsx`]: panelTest(component, file, feature),
 	};
 }
 
+/** What the logic test imports from vitest. A logic function with one of these names would clash. */
+export const LOGIC_TEST_IMPORTS = ["describe", "expect", "it"];
+
 /** Files for `suite new logic`, relative to the feature directory. */
-export function logicFiles(name: string): Files {
-	const file = toKebab(name);
+export function logicFiles(file: string): Files {
+	const name = toCamel(file);
 	return {
 		[`logic/${file}.ts`]: `export function ${name}(input: string): string {
 	return input;
 }
 `,
-		[`logic/${file}.test.ts`]: `import { describe, expect, it } from "vitest";
+		[`logic/${file}.test.ts`]: `import { ${LOGIC_TEST_IMPORTS.join(", ")} } from "vitest";
 import { ${name} } from "./${file}.ts";
 
 describe("${name}", () => {
@@ -64,8 +69,8 @@ describe("${name}", () => {
 }
 
 /** Files for `suite new component`, relative to the feature directory. */
-export function componentFiles(name: string): Files {
-	const file = toKebab(name);
+export function componentFiles(file: string): Files {
+	const name = toPascal(file);
 	return {
 		[`ui/${file}.tsx`]: `export function ${name}() {
 	return <div class="${file}" />;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ApiError, describeFailure, errorDetail, UNREACHABLE } from "./errors.ts";
+import { ApiError, describeFailure, errorDetail, TIMED_OUT, UNREACHABLE } from "./errors.ts";
 
 describe("errorDetail", () => {
 	it("uses a string detail", () => {
@@ -32,6 +32,12 @@ describe("describeFailure", () => {
 		);
 	});
 
+	it("explains a request that timed out", () => {
+		expect(describeFailure(new ApiError(TIMED_OUT, "No answer"), url)).toBe(
+			"The coordinator at http://127.0.0.1:8000 did not answer in time.",
+		);
+	});
+
 	it("explains a rejected token", () => {
 		expect(describeFailure(new ApiError(401, "Admin token required"), url)).toContain(
 			"coordinator rejected the token",
@@ -40,5 +46,10 @@ describe("describeFailure", () => {
 
 	it("passes other API errors through", () => {
 		expect(describeFailure(new ApiError(409, "Already reverted"), url)).toBe("Already reverted");
+	});
+
+	it("shows only the message of any other error", () => {
+		expect(describeFailure(new Error("Enter a tool ID."), url)).toBe("Enter a tool ID.");
+		expect(describeFailure("stopped", url)).toBe("stopped");
 	});
 });

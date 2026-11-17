@@ -61,18 +61,20 @@ export async function pdfSummary(bytes: Uint8Array): Promise<PdfSummary> {
 	const document = await PDFDocument.load(bytes, { updateMetadata: false });
 	const pages = document.getPages();
 	const numbers = new Map(pages.map((page, index) => [page.ref.toString(), index + 1]));
+	const reading: Reading = { formTexts: new Map(), formsLeft: MAX_FORMS_READ };
 	return {
-		pages: pages.map(summarizePage),
+		pages: pages.map((page) => summarizePage(page, reading)),
 		title: document.getTitle(),
 		author: document.getAuthor(),
 		bookmarks: readOutline(document.catalog, numbers),
 	};
 }
 
-function summarizePage(page: PDFPage): PdfPageSummary {
+function summarizePage(page: PDFPage, reading: Reading): PdfPageSummary {
 	const { width, height } = page.getSize();
 	const drawn: Drawn = { pieces: [], marks: 0 };
-	readContent(streamText(page.node.Contents()), page.node.Resources(), drawn, 0);
+	const scope: Scope = { resources: page.node.Resources(), drawn, depth: 0, reading };
+	readContent(streamText(page.node.Contents()), scope);
 	return {
 		text: drawn.pieces.join(" ").replace(/\s+/g, " ").trim(),
 		rotation: ((page.getRotation().angle % 360) + 360) % 360,
@@ -100,6 +102,14 @@ interface Drawn {
 	marks: number;
 }
 
+/** What the pages of one PDF share while it is read. */
+interface Reading {
+	/** The content of each form read so far, decoded once however often it is drawn. */
+	formTexts: Map<PDFRawStream, string>;
+	/** How many more forms are read; past it a Do still counts as a mark. */
+	formsLeft: number;
+}
+
 type Token =
 	| { type: "string"; value: string }
 	| { type: "name"; value: string }
@@ -109,8 +119,11 @@ type Token =
 const SHOWS_TEXT = new Set(["Tj", "'", '"', "TJ"]);
 const PAINTS = new Set(["S", "s", "f", "F", "f*", "B", "B*", "b", "b*", "sh", "EI"]);
 const MAX_FORM_DEPTH = 8;
+// Forms can draw forms, so a file of a few hundred bytes can ask for billions of reads. The limit
+// is far above a real document's: one laid out many pages to a sheet reads one form for each page.
+const MAX_FORMS_READ = 100_000;
 
-function readContent(source: string, resources: PDFDict | undefined, drawn: Drawn, depth: number) {
+function readContent(source: string, scope: Scope): void {
 	let last: Token | undefined;
 	let array: string[] | null = null;
 	for (const token of lex(source)) {
@@ -120,7 +133,7 @@ function readContent(source: string, resources: PDFDict | undefined, drawn: Draw
 			array = null;
 		} else if (token.type === "string" && array !== null) array.push(token.value);
 		else if (token.type === "op") {
-			apply(token.value, last, { resources, drawn, depth });
+			apply(token.value, last, scope);
 			last = undefined;
 		} else last = token;
 	}
@@ -130,6 +143,7 @@ interface Scope {
 	resources: PDFDict | undefined;
 	drawn: Drawn;
 	depth: number;
+	reading: Reading;
 }
 
 function apply(operator: string, operand: Token | undefined, scope: Scope): void {
@@ -143,13 +157,29 @@ function apply(operator: string, operand: Token | undefined, scope: Scope): void
 	}
 }
 
-function drawForm(name: string, { resources, drawn, depth }: Scope): void {
+function drawForm(name: string, scope: Scope): void {
+	const { resources, depth, reading } = scope;
 	const forms = resources?.lookup(PDFName.of("XObject"));
 	const form = forms instanceof PDFDict ? forms.lookup(PDFName.of(name)) : undefined;
 	if (!(form instanceof PDFRawStream) || depth >= MAX_FORM_DEPTH) return;
 	if (form.dict.lookup(PDFName.of("Subtype")) !== PDFName.of("Form")) return;
+	if (reading.formsLeft <= 0) return;
+	reading.formsLeft--;
 	const own = form.dict.lookup(PDFName.of("Resources"));
-	readContent(streamText(form), own instanceof PDFDict ? own : resources, drawn, depth + 1);
+	readContent(formText(form, reading), {
+		...scope,
+		resources: own instanceof PDFDict ? own : resources,
+		depth: depth + 1,
+	});
+}
+
+function formText(form: PDFRawStream, reading: Reading): string {
+	let text = reading.formTexts.get(form);
+	if (text === undefined) {
+		text = streamText(form);
+		reading.formTexts.set(form, text);
+	}
+	return text;
 }
 
 interface Cursor {

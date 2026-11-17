@@ -1,9 +1,32 @@
+import { symlinkSync } from "node:fs";
+import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import { cleanupRepos, expected, findingsAfter, type MisplacedChange, tool } from "./helpers.ts";
+import {
+	cleanupRepos,
+	exampleRepo,
+	expected,
+	findingsAfter,
+	type MisplacedChange,
+	tool,
+} from "./helpers.ts";
 
 const INSPECT = tool("src/features/inspect");
 const ACCOUNT = tool("src/features/account");
+const CRATE = tool("crates/example-core");
 const prepend = (line: string) => (text: string) => `${line}\n${text}`;
+
+function urlLeavingTool(form: string, expression: string): MisplacedChange {
+	return {
+		name: `a URL that leaves the tool with ${form}`,
+		rule: "import-escapes-tool",
+		file: `${ACCOUNT}/state.ts`,
+		apply: (repo) =>
+			repo.edit(
+				`${ACCOUNT}/state.ts`,
+				(text) => `${text}\nexport const manifest = ${expression};\n`,
+			),
+	};
+}
 
 const LAYOUT: MisplacedChange[] = [
 	{
@@ -38,6 +61,30 @@ const LAYOUT: MisplacedChange[] = [
 		file: tool("src/checksum.rs"),
 		message: /crates\/<crate>\/src\//,
 		apply: (repo) => repo.write(tool("src/checksum.rs"), "pub fn checksum() {}\n"),
+	},
+	{
+		name: "a file in a nested folder named dist",
+		rule: "unknown-file",
+		file: `${INSPECT}/logic/dist/worker.ts`,
+		apply: (repo) => repo.write(`${INSPECT}/logic/dist/worker.ts`, "export function worker() {}\n"),
+	},
+	{
+		name: "a file in a nested folder named node_modules",
+		rule: "unknown-file",
+		file: `${INSPECT}/ui/node_modules/helper/index.ts`,
+		apply: (repo) =>
+			repo.write(`${INSPECT}/ui/node_modules/helper/index.ts`, "export function helper() {}\n"),
+	},
+	{
+		name: "a Rust module in a folder named target",
+		rule: "unknown-file",
+		file: `${CRATE}/src/target/mod.rs`,
+		apply: (repo) => {
+			repo.write(`${CRATE}/src/target/mod.rs`, "pub fn hidden() -> u32 {\n    1\n}\n");
+			repo.edit(`${CRATE}/src/lib.rs`, (text) =>
+				text.replace("mod adler32;", "mod adler32;\nmod target;"),
+			);
+		},
 	},
 	{
 		name: "a camelCase file name",
@@ -257,6 +304,52 @@ const IMPORTS: MisplacedChange[] = [
 			repo.edit(`${INSPECT}/logic/checksum.ts`, prepend('import { readFileSync } from "node:fs";')),
 	},
 	{
+		name: "a worker URL into another feature",
+		rule: "cross-feature-import",
+		file: `${ACCOUNT}/state.ts`,
+		apply: (repo) =>
+			repo.edit(
+				`${ACCOUNT}/state.ts`,
+				(text) =>
+					`${text}\nexport const worker = new Worker(new URL("../inspect/state.ts", import.meta.url), { type: "module" });\n`,
+			),
+	},
+	{
+		name: "a URL that leaves the tool",
+		rule: "import-escapes-tool",
+		file: `${ACCOUNT}/state.ts`,
+		apply: (repo) =>
+			repo.edit(
+				`${ACCOUNT}/state.ts`,
+				(text) =>
+					`${text}\nexport const manifest = new URL("../../../../../package.json", import.meta.url);\n`,
+			),
+	},
+	{
+		name: "a worker URL into another feature written as a template",
+		rule: "cross-feature-import",
+		file: `${ACCOUNT}/state.ts`,
+		apply: (repo) =>
+			repo.edit(
+				`${ACCOUNT}/state.ts`,
+				(text) =>
+					`${text}\nexport const worker = new Worker(new URL(\`../inspect/state.ts\`, import.meta.url), { type: "module" });\n`,
+			),
+	},
+	urlLeavingTool(
+		"a type assertion on import.meta.url",
+		'new URL("../../../../../package.json", import.meta.url as string)',
+	),
+	urlLeavingTool(
+		"a non-null assertion on import.meta.url",
+		'new URL("../../../../../package.json", import.meta.url!)',
+	),
+	urlLeavingTool("URL in parentheses", 'new (URL)("../../../../../package.json", import.meta.url)'),
+	urlLeavingTool(
+		"a type assertion on the path",
+		'new URL("../../../../../package.json" as string, import.meta.url)',
+	),
+	{
 		name: "an import that leaves the tool",
 		rule: "import-escapes-tool",
 		file: `${INSPECT}/logic/checksum.ts`,
@@ -403,5 +496,21 @@ describe.each([
 ])("rejects misplaced changes: %s", (_group, changes) => {
 	it.each(changes.map((change) => [change.name, change] as const))("%s", (_name, change) => {
 		expect(findingsAfter(change)).toContainEqual(expected(change));
+	});
+});
+
+describe("symbolic links", () => {
+	it.skipIf(process.platform === "win32")("rejects a link, whatever its name", () => {
+		const repo = exampleRepo();
+		const module = `${CRATE}/src/extra.rs`;
+		const folder = `${INSPECT}/assets`;
+		symlinkSync("adler32.rs", join(repo.root, module));
+		symlinkSync("../../../../..", join(repo.root, folder));
+		const unknown = repo.findings().filter((item) => item.rule === "unknown-file");
+		expect(unknown).toEqual([
+			expect.objectContaining({ file: module, message: expect.stringMatching(/symbolic link/) }),
+			expect.objectContaining({ file: folder, message: expect.stringMatching(/symbolic link/) }),
+		]);
+		expect(repo.security()).toEqual([]);
 	});
 });

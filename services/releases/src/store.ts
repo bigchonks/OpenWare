@@ -1,4 +1,4 @@
-import type { Environment, Release } from "@suite/platform/release";
+import { type Environment, type Release, releaseStamp, releaseTime } from "@suite/platform/release";
 import { type Bucket, type BuildRecord, ReleaseReader, releaseKeys } from "@suite/platform/store";
 
 /** The R2 bucket API with writes, which only the release service has. */
@@ -16,6 +16,14 @@ export const DEFAULT_SCHEDULE: Schedule = { enabled: true, hours_utc: [9] };
 
 const SCHEDULE_KEY = "config/schedule.json";
 const PROMOTED_KEY = "releases/production/promoted";
+/** How far back the first, short listing of an environment's history reaches. */
+const RECENT_MS = 30 * 24 * 3_600_000;
+
+/** A build file to store: its bytes, or a blob that is read when its turn comes. */
+export interface StoredFile {
+	path: string;
+	data: Uint8Array<ArrayBuffer> | Blob;
+}
 
 /**
  * Reads and writes the releases bucket. On top of the layout the platform reads
@@ -29,17 +37,45 @@ export class ReleaseStore extends ReleaseReader {
 		this.bucket = bucket;
 	}
 
-	/** Release ids for the environment, oldest first. */
-	async history(environment: Environment): Promise<string[]> {
+	/** Release ids for the environment, oldest first: all of them, or those made from `since` on. */
+	async history(environment: Environment, since?: Date): Promise<string[]> {
 		const prefix = releaseKeys.history(environment);
+		const from = since === undefined ? {} : { startAfter: `${prefix}${releaseStamp(since)}` };
 		const ids: string[] = [];
 		let cursor: string | undefined;
 		do {
-			const page = await this.bucket.list(cursor === undefined ? { prefix } : { prefix, cursor });
+			const page = await this.bucket.list({
+				prefix,
+				...from,
+				...(cursor === undefined ? {} : { cursor }),
+			});
 			ids.push(...page.objects.map((object) => object.key.slice(prefix.length, -".json".length)));
 			cursor = page.truncated ? page.cursor : undefined;
 		} while (cursor !== undefined);
 		return ids.sort();
+	}
+
+	/**
+	 * The newest `count` release ids, newest first. The history only grows, so this lists the
+	 * releases of the weeks before `now`, and all of them only when those are too few.
+	 */
+	async latest(environment: Environment, count: number, now: Date): Promise<string[]> {
+		const recent = await this.history(environment, new Date(now.getTime() - RECENT_MS));
+		const ids = recent.length >= count ? recent : await this.history(environment);
+		return ids.slice(-count).reverse();
+	}
+
+	/** The id of the release made just before `id`, if there is one and `id` is a stored release. */
+	async before(environment: Environment, id: string): Promise<string | undefined> {
+		const made = releaseTime(id);
+		if (made !== null) {
+			const recent = await this.history(environment, new Date(made.getTime() - RECENT_MS));
+			const index = recent.indexOf(id);
+			if (index > 0) return recent[index - 1];
+		}
+		const all = await this.history(environment);
+		const index = all.indexOf(id);
+		return index > 0 ? all[index - 1] : undefined;
 	}
 
 	async saveRelease(release: Release): Promise<void> {
@@ -69,14 +105,16 @@ export class ReleaseStore extends ReleaseReader {
 		return (await this.bucket.head(releaseKeys.buildRecord(tool, build))) !== null;
 	}
 
+	/** Stores the files one at a time, then the record that makes the build exist. */
 	async putBuild(
 		tool: string,
 		build: string,
-		files: { path: string; data: Uint8Array<ArrayBuffer> }[],
+		files: StoredFile[],
 		record: BuildRecord,
 	): Promise<void> {
 		for (const file of files) {
-			await this.bucket.put(releaseKeys.buildFile(tool, build, file.path), file.data);
+			const data = file.data instanceof Blob ? await file.data.arrayBuffer() : file.data;
+			await this.bucket.put(releaseKeys.buildFile(tool, build, file.path), data);
 		}
 		await this.bucket.put(releaseKeys.buildRecord(tool, build), JSON.stringify(record));
 	}

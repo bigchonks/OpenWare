@@ -70,6 +70,9 @@
 }
 
 .toast__source {
+	display: flex;
+	align-items: center;
+	gap: var(--suite-space-2);
 	font-size: var(--suite-font-size-sm);
 	font-weight: var(--suite-font-weight-medium);
 	color: var(--suite-text-muted);

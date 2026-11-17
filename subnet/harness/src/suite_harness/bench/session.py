@@ -24,6 +24,7 @@ def bench_session(
     scoring: Scoring,
     inputs: list[Mount],
     harness: Path,
+    owner: str = "",
 ) -> Iterator[BenchSession]:
     """Both builds served side by side: base on ports 4173/4174, the candidate on 5173/5174.
     `harness` holds the harness's Python packages, for counting fuel."""
@@ -34,6 +35,7 @@ def bench_session(
         mounts=[*base.mounts(), *candidate.mounts(), *inputs, Mount(harness, "/harness")],
         tmpfs=[base.tmpfs(), candidate.tmpfs()],
         env={"PYTHONPATH": HARNESS_PATH},
+        owner=owner,
     )
     with container:
         for tree in (base, candidate):

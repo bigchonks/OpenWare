@@ -1,4 +1,4 @@
-import { For, Match, Switch } from "solid-js";
+import { createEffect, For, Match, on, Switch } from "solid-js";
 import { GuidesPage } from "./pages/guides-page.tsx";
 import { LedgerPage } from "./pages/ledger-page.tsx";
 import { OverviewPage } from "./pages/overview-page.tsx";
@@ -7,7 +7,7 @@ import { RoundPage } from "./pages/round-page.tsx";
 import { RoundsPage } from "./pages/rounds-page.tsx";
 import { ScoresPage } from "./pages/scores-page.tsx";
 import { SpecPage } from "./pages/spec-page.tsx";
-import { href, type Route, route } from "./router.ts";
+import { href, type Route, route, SITE_NAME, titleFor } from "./router.ts";
 
 const NAV: { path: string; label: string; pages: Route["page"][] }[] = [
 	{ path: "", label: "Overview", pages: ["overview"] },
@@ -24,13 +24,31 @@ export function App() {
 		const current = route();
 		return current.page === "round" ? current.number : 0;
 	};
+	let main: HTMLElement | undefined;
+	createEffect(() => {
+		document.title = titleFor(route());
+	});
+	// The header stays put when the page under it changes, so focus moves to the new page, where
+	// a screen reader starts reading it. Not on first load, which leaves focus to the browser.
+	createEffect(
+		on(
+			route,
+			() => {
+				main?.focus({ preventScroll: true });
+				window.scrollTo(0, 0);
+			},
+			{ defer: true },
+		),
+	);
 	return (
 		<>
-			<a class="skip-link" href="#content">
+			{/* A button, not a link to #content: routes live in the hash, so that link would
+			    navigate to a page that does not exist. */}
+			<button type="button" class="skip-link" onClick={() => main?.focus()}>
 				Skip to content
-			</a>
+			</button>
 			<header class="header">
-				<p class="site-name">Suite subnet</p>
+				<p class="site-name">{SITE_NAME}</p>
 				<nav aria-label="Site">
 					<ul class="nav">
 						<For each={NAV}>
@@ -48,7 +66,7 @@ export function App() {
 					</ul>
 				</nav>
 			</header>
-			<main id="content" class="main" tabindex="-1">
+			<main id="content" class="main" tabindex="-1" ref={main}>
 				<Switch fallback={<p>This page does not exist.</p>}>
 					<Match when={route().page === "overview"}>
 						<OverviewPage />

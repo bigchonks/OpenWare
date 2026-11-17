@@ -1,7 +1,8 @@
-import { createMemo, For, Show } from "solid-js";
+import { createMemo, Show } from "solid-js";
 import type { Scores } from "../api.ts";
 import { formatNumber, formatPercent } from "../format.ts";
 import { scoresByProject, weightShares } from "../scores.ts";
+import { Keyed } from "./keyed.tsx";
 import { ValueBar } from "./value-bar.tsx";
 
 function WeightsTable(props: { weights: Record<string, number> }) {
@@ -18,19 +19,19 @@ function WeightsTable(props: { weights: Record<string, number> }) {
 					</tr>
 				</thead>
 				<tbody>
-					<For each={shares()}>
+					<Keyed each={shares()} key={(row) => row.hotkey}>
 						{(row) => (
 							<tr>
 								<th scope="row">
-									<code>{row.hotkey}</code>
+									<code>{row().hotkey}</code>
 								</th>
-								<td>{formatNumber(row.weight, 4)}</td>
+								<td>{formatNumber(row().weight, 4)}</td>
 								<td>
-									<ValueBar value={row.share} label={formatPercent(row.share)} />
+									<ValueBar value={row().share} label={formatPercent(row().share)} />
 								</td>
 							</tr>
 						)}
-					</For>
+					</Keyed>
 				</tbody>
 			</table>
 		</Show>
@@ -38,13 +39,14 @@ function WeightsTable(props: { weights: Record<string, number> }) {
 }
 
 export function ScoresSection(props: { scores: Scores }) {
+	const projects = createMemo(() => scoresByProject(props.scores.scores));
 	return (
 		<div class="scores">
-			<Show when={props.scores.scores.length > 0} fallback={<p>No miner scores yet.</p>}>
-				<For each={scoresByProject(props.scores.scores)}>
+			<Show when={projects().length > 0} fallback={<p>No miner scores yet.</p>}>
+				<Keyed each={projects()} key={(project) => project.project}>
 					{(project) => (
 						<table class="compact">
-							<caption>Miner scores for {project.project}</caption>
+							<caption>Miner scores for {project().project}</caption>
 							<thead>
 								<tr>
 									<th scope="col">Hotkey</th>
@@ -52,22 +54,22 @@ export function ScoresSection(props: { scores: Scores }) {
 								</tr>
 							</thead>
 							<tbody>
-								<For each={project.miners}>
+								<Keyed each={project().miners} key={(miner) => miner.hotkey}>
 									{(miner) => (
 										<tr>
 											<th scope="row">
-												<code>{miner.hotkey}</code>
+												<code>{miner().hotkey}</code>
 											</th>
 											<td>
-												<ValueBar value={miner.score} />
+												<ValueBar value={miner().score} />
 											</td>
 										</tr>
 									)}
-								</For>
+								</Keyed>
 							</tbody>
 						</table>
 					)}
-				</For>
+				</Keyed>
 			</Show>
 			<WeightsTable weights={props.scores.weights} />
 		</div>

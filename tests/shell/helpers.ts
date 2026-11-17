@@ -47,7 +47,7 @@ export const PAGES: { path: string; ready: (page: Page) => Locator[] }[] = [
 		path: "/apps/example",
 		ready: (page) => [page.getByRole("heading", { name: "What it can do" })],
 	},
-	{ path: "/files", ready: (page) => [page.getByText("No tool has stored any files.")] },
+	{ path: "/files", ready: (page) => [page.getByText("No app has stored any files.")] },
 	{
 		path: "/settings",
 		ready: (page) => [

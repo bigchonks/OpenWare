@@ -20,7 +20,7 @@ from suite_harness.gates.ratchet import check_ratchet, tool_metrics
 from suite_harness.gates.record import GateLog
 from suite_harness.gates.scope import Scope, check_scope
 from suite_harness.local.base import BaseResults, acceptance_outcomes
-from suite_harness.local.commands import REPOSITORY_STEPS, local_steps, step_paths
+from suite_harness.local.commands import REPOSITORY_STEPS, local_steps, static_jobs, step_paths
 from suite_harness.local.run import command_env, run_sequence, run_static
 from suite_harness.local.score import (
     Evidence,
@@ -202,8 +202,9 @@ def _static_and_build(run: _Run) -> None:
     env = command_env()
     run_sequence(first, inputs.tree, env, timeouts, logs, run.gates)
     failure: HarnessError | None = None
+    jobs = static_jobs(inputs.jobs, native=inputs.project.native)
     try:
-        run_static(static, inputs.tree, env, timeouts, logs, run.gates, inputs.jobs)
+        run_static(static, inputs.tree, env, timeouts, logs, run.gates, jobs)
     except HarnessError as error:
         failure = error
     if inputs.mode == "promotion":
@@ -241,13 +242,20 @@ def _validation(run: _Run) -> None:
     inputs = run.inputs
     files = validation_files(inputs.tree, inputs.project)
     result = _validation_run(run, files, "validation")
+    if files and not (result.ran or result.timed_out):
+        # Nothing limits memory here, so the machine may have killed a run that left no report.
+        # A second run tells that apart from a change that keeps the tests from starting.
+        result = _validation_run(run, files, "validation")
+    if result.timed_out:
+        # Before `ran`: Vitest writes its report at the end, so a stopped run leaves none.
+        limit = inputs.scoring.limits.step_seconds.get("validation", 600)
+        raise HarnessError(
+            ErrorCode.MINER_TIMEOUT, f"Validation tests ran over {limit} seconds:\n{result.log}"
+        )
     if files and not result.ran:
         raise HarnessError(
             ErrorCode.MINER_TESTS, f"The validation tests did not run:\n{result.log}"
         )
-    if result.timed_out:
-        limit = inputs.scoring.limits.step_seconds.get("validation", 600)
-        raise HarnessError(ErrorCode.MINER_TIMEOUT, f"Validation tests ran over {limit} seconds")
     failing = sorted(k for k in _kept(run) if result.outcomes.get(k) != "passed")
     if failing:
         again = _validation_run(run, sorted({k[0] for k in failing}), "validation-again")
@@ -290,16 +298,16 @@ def _interface(run: _Run) -> None:
     inputs = run.inputs
     outcomes = acceptance_outcomes(run.code.outcomes if run.code else {}, inputs.project.id)
     met = frozenset(item for item, outcome in outcomes.items() if outcome == "passed")
+    limit = inputs.scoring.limits.step_seconds.get("interface", 1800)
     found = check_tree(
         InterfaceInputs(
             inputs.tree, inputs.project, inputs.spec, inputs.ports, inputs.work / "interface",
-            inputs.scoring.limits.step_seconds.get("interface", 1800), inputs.jobs, promotion=True,
-            met=met,
+            limit, inputs.jobs, promotion=True, met=met,
         ),
         inputs.scoring,
         build=inputs.project.native,
     )  # fmt: skip
-    failures = absolute_failures(found, needs_session=bool(met))
+    failures = absolute_failures(found, needs_session=bool(met), limit=limit)
     if failures:
         raise HarnessError(
             ErrorCode.MINER_TESTS, "The interface check fails on staging:\n" + "\n".join(failures)

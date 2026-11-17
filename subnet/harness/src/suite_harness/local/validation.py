@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from suite_harness.gates.playwright_report import TestKey
-from suite_harness.local.run import command_env, run_command
+from suite_harness.local.run import command_env, machine_fault, run_command
 from suite_shared.errors import ErrorCode, HarnessError
 from suite_shared.projects import Project
 
@@ -35,6 +35,9 @@ class CodeResult:
     log: str = ""
     broken_files: tuple[str, ...] = ()
     """Test files that could not run at all, such as one importing a module that fails to load."""
+    fault: str | None = None
+    """For a run that left no report: how this machine kept it from running (`machine_fault`),
+    which says nothing about the tool."""
 
 
 def validation_files(tree: Path, project: Project) -> list[str]:
@@ -119,7 +122,10 @@ def run_validation(
         env["SUITE_HEADLESS"] = str(binary)
     step = run_command(VITEST, tree, command_env(env), timeout, out / "validation.log")
     if not report.is_file():
-        return CodeResult({}, {}, ran=False, timed_out=step.timed_out, log=step.output[-4000:])
+        return CodeResult(
+            {}, {}, ran=False, timed_out=step.timed_out, log=step.output[-4000:],
+            fault=machine_fault(step),
+        )  # fmt: skip
     outcomes, errors, broken = parse_report(tree, report.read_text(encoding="utf-8"))
     return CodeResult(
         outcomes, errors, True, step.timed_out, step.output[-4000:], tuple(sorted(broken))

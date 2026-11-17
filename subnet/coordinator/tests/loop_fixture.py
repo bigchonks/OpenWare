@@ -24,7 +24,7 @@ from suite_coordinator.service import Coordinator
 from suite_coordinator.settings import Settings
 from suite_coordinator.uploads import accept_upload
 from suite_coordinator.worker import RoundWorker
-from suite_indexer.models import BurnRow, CommitmentRow, RegistrationRow, RevealRow
+from suite_indexer.models import BurnRow, CommitmentRow, Cursor, RegistrationRow, RevealRow
 from suite_miner.submit import seal_bundle
 from suite_shared.sealing import Bundle, encode_commitment
 from suite_validator.loop import Validator, ValidatorSettings
@@ -202,10 +202,16 @@ class Loop:
         )
         return Bundle(project, manifest, patch)
 
-    def close_round(self) -> int:
-        """Closes the open round, reveals its commitments and runs it through evaluation and merging."""
+    def reveal_round(self) -> int:
+        """Moves the clock past the open round's close and records the reveal of its commitments."""
         row = self.current_round()
         self.clock.now = row.closes_at + timedelta(seconds=1)
+        self.record_reveals()
+        return row.number
+
+    def record_reveals(self) -> None:
+        """Records the reveal of every commitment made since the last reveal and moves the
+        indexer's cursor to now, as the indexer does once the chain has revealed them."""
         self.chain.block_number += 5
         reveal_block = self.chain.block_number
         with self.coordinator.sessions.begin() as session:
@@ -222,10 +228,22 @@ class Loop:
                         )
                     )
         self.pending = []
-        self.worker.tick()
+        self.index_until(self.clock.now)
+
+    def index_until(self, moment: datetime) -> None:
+        """Sets the indexer's cursor to the chain's current block, produced at `moment`."""
+        with self.coordinator.sessions.begin() as session:
+            session.merge(Cursor(id=1, block=self.chain.block_number, timestamp=moment))
+
+    def validate(self) -> None:
         for validator in self.validators:
             validator.step()
+
+    def close_round(self) -> int:
+        """Closes the open round, reveals its commitments and runs it through evaluation and merging."""
+        number = self.reveal_round()
         self.worker.tick()
-        for validator in self.validators:
-            validator.step()
-        return row.number
+        self.validate()
+        self.worker.tick()
+        self.validate()
+        return number

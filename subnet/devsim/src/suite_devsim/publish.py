@@ -6,6 +6,7 @@ builds back: production first (through staging, since promotion copies staging),
 
 import json
 import logging
+import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -18,10 +19,11 @@ from suite_harness.local.base import PACKAGE_INPUTS
 from suite_harness.local.commands import REGISTRY
 from suite_harness.local.run import command_env, run_command
 from suite_releaser.build_id import build_id, digest_tree
-from suite_releaser.loop import release_entry
+from suite_releaser.loop import DOWNLOADS_FILE, release_entry
 from suite_releaser.version import tool_version
 
 log = logging.getLogger("suite_devsim.publish")
+COMMIT = re.compile(r"[0-9a-f]{40}")
 
 
 class ReleaseClient(Protocol):
@@ -34,6 +36,8 @@ class ReleaseClient(Protocol):
     def publish(self, commit: str, tools: list[dict[str, Any]]) -> dict[str, Any]: ...
 
     def promote(self) -> dict[str, Any]: ...
+
+    def set_schedule(self, enabled: bool, hours_utc: list[int]) -> dict[str, Any]: ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -76,9 +80,12 @@ class Publisher:
         api: ReleaseClient | None,
         changes: ChangeLog | None = None,
         native: Callable[[str], bool] = lambda _project: False,
+        packaged: Callable[[str, str], bool] = lambda _commit, _project: False,
     ) -> None:
         """`built_tree(commit)` is the built checkout of a staging commit, or None if not built
-        yet. `native(project)` says whether the project is a native tool."""
+        yet. `native(project)` says whether the project is a native tool, and
+        `packaged(commit, project)` whether packaging has written that tool's downloads into the
+        commit's built checkout."""
         self.repo = repo
         self.store = store
         self.projects = projects
@@ -86,6 +93,9 @@ class Publisher:
         self.api = api
         self.changes = changes
         self.native = native
+        self.packaged = packaged
+        self._left_out: set[tuple[str, str, str]] = set()
+        """The builds already reported as left out, so each is logged once, not at every check."""
 
     def inputs(self, project: str) -> tuple[str, ...]:
         """The path prefixes outside a tool's folder that also decide its version."""
@@ -95,24 +105,49 @@ class Publisher:
         return tool_version(self.repo, commit, tool_dir, self.inputs(project))
 
     def builds(self, commit: str) -> dict[str, Build] | None:
+        """The sim's tools in the commit's built tree, each with its release entry. A tool whose
+        build output cannot be read or is not allowed is left out, so the release keeps the entry
+        that tool had and every other tool is still published."""
         tree = self.built_tree(commit)
         if tree is None:
             return None
         found = {}
+        projects = self.projects()
         for tool in registry(tree):
             dist = tree / tool["dir"] / "dist"
-            if tool["project"] in self.projects() and dist.is_dir():
-                build = build_id(digest_tree(dist))
+            if tool["project"] in projects and dist.is_dir():
                 project, tool_dir = tool["project"], tool["dir"]
+                native = self.native(project)
+                if native and not self.packaged(commit, project):
+                    # No build step writes a native tool's dist folder: until packaging has,
+                    # anything in it came with the commit and was never built.
+                    continue
                 version = self.version(commit, project, tool_dir)
                 changes = (
                     self.changes.changes(project, tool_dir, self.inputs(project), commit)
                     if self.changes
                     else None
                 )
-                entry = release_entry(tool, dist, build, commit, version, changes)
+                try:
+                    build = build_id(digest_tree(dist))
+                    entry = release_entry(
+                        tool, dist, build, commit, version, changes, native=native
+                    )
+                    if not isinstance(entry.get("downloads", []), list):
+                        raise ValueError(f"{DOWNLOADS_FILE} is not a list")
+                except (ValueError, OSError) as error:
+                    self._leave_out(commit, tool["id"], str(error))
+                    continue
                 found[tool["id"]] = Build(entry, dist)
         return found
+
+    def _leave_out(self, commit: str, tool: str, reason: str) -> None:
+        if (commit, tool, reason) not in self._left_out:
+            self._left_out.add((commit, tool, reason))
+            log.warning(
+                "%s on %s is left out of the release, which keeps the build it had: %s",
+                tool, commit[:9], reason,
+            )  # fmt: skip
 
     def expected(self, commit: str) -> dict[str, str] | None:
         builds = self.builds(commit)
@@ -131,13 +166,30 @@ class Publisher:
         for build in builds.values():
             if not self.api.has_build(build.id, build.entry["build"]):
                 self.api.upload_build(build.id, build.entry["build"], build.dist)
-        others = [t for t in _current(state, "staging") if t["id"] not in builds]
-        outcome = self.api.publish(commit, others + [b.entry for b in builds.values()])
+        current = {t["id"]: t for t in _current(state, "staging")}
+        others = [t for t in current.values() if t["id"] not in builds]
+        entries = [self._first_made(b.entry, current.get(t), commit) for t, b in builds.items()]
+        outcome = self.api.publish(commit, others + entries)
         release = outcome.get("release") or {}
         self.store.record_published(
             "staging", commit, {t: b.entry["build"] for t, b in builds.items()}, release.get("id")
         )
         return outcome
+
+    def _first_made(
+        self, entry: dict[str, Any], shown: dict[str, Any] | None, commit: str
+    ) -> dict[str, Any]:
+        """The entry naming the commit its build was first made from: the one staging shows for
+        the same build, when that commit is in the history of `commit`. Staging can also show an
+        entry another publisher stamped, with a commit this repository has never seen."""
+        if shown is None or shown.get("build") != entry["build"]:
+            return entry
+        earlier = shown.get("commit")
+        if not isinstance(earlier, str) or not COMMIT.fullmatch(earlier):
+            return entry
+        if not gitrepo.is_ancestor(self.repo, earlier, commit):
+            return entry
+        return {**entry, "commit": earlier}
 
     def promote(self, commit: str) -> None:
         assert self.api is not None
@@ -160,6 +212,12 @@ class Publisher:
             return []
         actions = []
         state = self.api.state()
+        schedule = state.get("schedule") or {}
+        if schedule.get("enabled"):
+            # Only the sim promotes, after its own test. A promotion on the service's clock
+            # would put untested staging builds on production until the next check here.
+            self.api.set_schedule(False, list(schedule.get("hours_utc", [])))
+            actions.append("scheduled promotion turned off")
         production = gitrepo.head(self.repo, "production")
         wanted = self.expected(production)
         if wanted is not None and self.shown(state, "production", wanted) != wanted:

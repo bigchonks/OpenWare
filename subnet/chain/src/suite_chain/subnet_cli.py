@@ -14,11 +14,14 @@ from suite_shared.repo import find_root
 
 
 def _owner_keys(args: argparse.Namespace) -> Keys:
+    """`setup` signs with the owner coldkey; `status` only reads, so it leaves the coldkey locked."""
     if args.dev_uri:
         return dev_keys(args.dev_uri)
     if not args.wallet_name:
         raise SetupError("Pass --wallet-name or, on a local chain, --dev-uri")
-    return wallet_keys(args.wallet_name, args.wallet_hotkey, args.wallet_path)
+    return wallet_keys(
+        args.wallet_name, args.wallet_hotkey, args.wallet_path, coldkey=args.command == "setup"
+    )
 
 
 def _validator(args: argparse.Namespace) -> Validator | None:

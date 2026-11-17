@@ -48,7 +48,7 @@ The chain decrypts each field on its own at the drand round and appends it to `R
 
 A submission is valid only if all of these hold. Otherwise it is recorded in the ledger as `invalid` with `MINER_SEAL` or `MINER_NOT_ELIGIBLE`.
 
-1. The commitment was made inside the round, its fields name that round, and they were sealed to the round's closing drand round.
+1. The commitment was made inside the round, its fields name that round, and they were sealed to the round's closing drand round. It is the hotkey's last commitment sealed to that drand round, and the hotkey made no other commitment between it and its reveal: a new commitment replaces the earlier one on the chain, so a reveal after it is not the earlier one's.
 2. The hotkey is registered and its coldkey is not banned. The project exists and is not paused.
 3. An upload from the same hotkey, in the same round, has this `blob_sha256`, and the signed `project` and `bundle_sha256` match the entry.
 4. The blob opens with `K`, the bundle's SHA-256 is `bundle_sha256`, and the bundle names the same project.

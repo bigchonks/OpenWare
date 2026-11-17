@@ -7,9 +7,14 @@ from datetime import UTC, datetime
 from typing import Any, Protocol
 from urllib.parse import urlencode
 
+import httpx
+
 from suite_chain.coordinator_client import CoordinatorClient, CoordinatorError
 from suite_chain.keys import Keys
 from suite_shared.sealing import Bundle, CommitmentEntry, encode_commitment, new_key, seal, sha256
+
+ROUND_READS = 3
+"""How often the open round is asked for before a submission is given up."""
 
 
 class SubmitError(RuntimeError):
@@ -57,6 +62,49 @@ def open_round(
     raise SubmitError("No round with enough time left")
 
 
+def _round_now(
+    client: CoordinatorClient, wait: Callable[[float], None], so_far: str
+) -> dict[str, Any]:
+    """The open round, or nothing when none is open. A read that fails is tried again, since a
+    coordinator that stumbles once is no reason to give up a submission that is already paid for."""
+    for attempt in range(ROUND_READS):
+        try:
+            now: dict[str, Any] = client.get("/v1/rounds/current")
+        except CoordinatorError as error:
+            if error.status == 503:
+                return {}
+            failure: Exception = error
+        except httpx.HTTPError as error:
+            failure = error
+        else:
+            return now
+        if attempt < ROUND_READS - 1:
+            wait(1.0)
+    raise SubmitError(
+        f"The coordinator did not say whether the round is still open: {failure}. {so_far} "
+        "Run submit again"
+    ) from failure
+
+
+def require_open(
+    client: CoordinatorClient,
+    current: dict[str, Any],
+    margin_seconds: float,
+    so_far: str,
+    wait: Callable[[float], None],
+) -> None:
+    """Reads the open round once more. It must still be `current` with more than the margin left:
+    a commitment that lands after the close is sealed to a round that has passed, so it opens at
+    once and is recorded as late. `so_far` tells the miner what has and has not happened."""
+    now = _round_now(client, wait, so_far)
+    same = all(now.get(name) == current[name] for name in ("number", "close_drand_round"))
+    if not same or _seconds_left(now) <= margin_seconds:
+        raise SubmitError(
+            f"Round {current['number']} has closed or closes within {margin_seconds:.0f} s, too "
+            f"soon for the commitment to land in it. {so_far} Run submit again for the next round"
+        )
+
+
 def ensure_credit(
     client: CoordinatorClient,
     chain: MinerChain,
@@ -102,6 +150,13 @@ def submit(
         pending = chain.pending_reveal_round(keys.hotkey_ss58)
     sealed = [seal_bundle(b) for b in bundles]
     ensure_credit(client, chain, keys, len(sealed), wait)
+    require_open(
+        client,
+        current,
+        margin_seconds,
+        "Nothing was uploaded or committed; credit you burned stays for the next round.",
+        wait,
+    )
     receipts = []
     for item in sealed:
         query = urlencode(
@@ -119,6 +174,13 @@ def submit(
                 raise
             ensure_credit(client, chain, keys, len(sealed), wait)
             receipts.append(client.post_signed(path, item.blob, "application/octet-stream"))
+    require_open(
+        client,
+        current,
+        margin_seconds,
+        "The uploads were charged, but nothing was committed, so nothing is revealed.",
+        wait,
+    )
     plaintexts = encode_commitment(current["number"], [s.entry for s in sealed])
     extrinsic = chain.commit(keys, plaintexts, current["close_drand_round"])
     return {

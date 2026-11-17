@@ -16,6 +16,14 @@ from fastapi import HTTPException, Request
 from suite_devsim.store import Store
 
 SESSION_COOKIE = "devsim_session"
+
+
+def session_cookie(secure: bool) -> str:
+    """The session cookie's name. Over HTTPS it has the __Host- prefix, which browsers accept
+    only from this host itself, so no other host of the same site can set or replace it."""
+    return f"__Host-{SESSION_COOKIE}" if secure else SESSION_COOKIE
+
+
 MINER_NAME = re.compile(r"^[a-z0-9][a-z0-9_-]{0,39}$")
 
 
@@ -49,9 +57,11 @@ class Identity:
 
 
 class Auth:
-    def __init__(self, store: Store, owner_token_file: Path) -> None:
+    def __init__(self, store: Store, owner_token_file: Path, cookie: str = SESSION_COOKIE) -> None:
         self.store = store
         self.owner_token_file = owner_token_file
+        self.cookie = cookie
+        """The name of the page session's cookie."""
 
     def by_hash(self, hashed: str) -> Identity | None:
         owner = (
@@ -79,7 +89,7 @@ class Auth:
             except (binascii.Error, UnicodeDecodeError):
                 return None
             return self.by_token(decoded.partition(":")[2])
-        session = request.cookies.get(SESSION_COOKIE, "")
+        session = request.cookies.get(self.cookie, "")
         hashed = self.store.session_token(session) if session else None
         return self.by_hash(hashed) if hashed else None
 
@@ -92,10 +102,10 @@ class Auth:
 def require(identity: Identity | None, kind: Literal["any", "owner", "miner"] = "any") -> Identity:
     if identity is None:
         raise HTTPException(
-            401, "A devsim key is required", {"WWW-Authenticate": 'Bearer realm="devsim"'}
+            401, "A devsim token is required", {"WWW-Authenticate": 'Bearer realm="devsim"'}
         )
     if kind not in ("any", identity.kind):
-        raise HTTPException(403, f"This needs a {kind} key")
+        raise HTTPException(403, f"This needs {'an' if kind == 'owner' else 'a'} {kind} token")
     return identity
 
 

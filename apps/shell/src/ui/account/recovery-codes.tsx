@@ -1,22 +1,31 @@
-import { createSignal, For, Show } from "solid-js";
+import { createSignal, For, onMount, Show } from "solid-js";
 import { downloadFile } from "../../services/files.ts";
+import { attempt } from "../files/file-parts.tsx";
 import { CheckIcon, DownloadIcon, LifebuoyIcon } from "../icons.tsx";
 
-/** New recovery codes, shown once: the account keeps only their hashes. */
+/**
+ * New recovery codes, shown once: the account keeps only their hashes. The card replaces the form
+ * or button that asked for the codes, so its heading takes focus and screen readers announce it.
+ */
 export function RecoveryCodes(props: { codes: string[]; onDone?: () => void }) {
 	const [copied, setCopied] = createSignal(false);
+	let heading: HTMLHeadingElement | undefined;
+	onMount(() => heading?.focus());
 
-	async function copy(): Promise<void> {
-		await navigator.clipboard.writeText(props.codes.join("\n"));
-		setCopied(true);
-	}
+	const copy = () =>
+		attempt("Could not copy the codes", async () => {
+			await navigator.clipboard.writeText(props.codes.join("\n"));
+			setCopied(true);
+		});
 
 	return (
 		<section aria-labelledby="codes-heading" class="card recovery-card">
 			<span class="auth-card__icon auth-card__icon--warning">
 				<LifebuoyIcon />
 			</span>
-			<h2 id="codes-heading">Save your recovery codes</h2>
+			<h2 ref={heading} id="codes-heading" tabindex="-1">
+				Save your recovery codes
+			</h2>
 			<p class="recovery-card__text">
 				If you lose every passkey, each code signs you in once. This is the only time they are
 				shown, so keep them somewhere safe, such as a password manager.
@@ -27,7 +36,7 @@ export function RecoveryCodes(props: { codes: string[]; onDone?: () => void }) {
 			<div class="recovery-card__actions">
 				<button type="button" class="button button--secondary" onClick={copy}>
 					<Show when={copied()}>
-						<CheckIcon size={16} />
+						<CheckIcon />
 					</Show>
 					{copied() ? "Copied" : "Copy codes"}
 				</button>
@@ -38,7 +47,7 @@ export function RecoveryCodes(props: { codes: string[]; onDone?: () => void }) {
 						downloadFile("suite-recovery-codes.txt", `${props.codes.join("\n")}\n`, "text/plain")
 					}
 				>
-					<DownloadIcon size={16} />
+					<DownloadIcon />
 					Download
 				</button>
 				<Show when={props.onDone}>

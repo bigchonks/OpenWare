@@ -1,6 +1,7 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { cached, releasesReadOnce } from "../src/cached-source.ts";
 import { serveSite } from "../src/site-handler.ts";
-import { ReleaseReader } from "../src/store.ts";
+import { ReleaseReader, type ReleaseSource, releaseKeys } from "../src/store.ts";
 import {
 	desktopEntry,
 	desktopFiles,
@@ -98,6 +99,158 @@ describe("tool origins", () => {
 		expect(archive.headers.get("Content-Type")).toBe("application/gzip");
 		expect(archive.headers.get("Content-Disposition")).toContain("demo-linux-x86_64.tar.gz");
 		expect((await tool(`${staging}/${desktop.build}/assets/app.js`)).status).toBe(404);
+	});
+
+	it("serves a file whose extension names an object property as plain bytes", async () => {
+		for (const name of ["a.constructor", "a.__proto__"]) {
+			await bucket.put(releaseKeys.buildFile("demo", build, `assets/${name}`), "data");
+			const response = await tool(`${staging}/${build}/assets/${name}`);
+			expect(response.status).toBe(200);
+			expect(response.headers.get("Content-Type")).toBe("application/octet-stream");
+		}
+	});
+
+	it("keeps an SVG the frame loaded from answering a later visit in a tab", async () => {
+		await bucket.put(releaseKeys.buildFile("demo", build, "assets/icon.svg"), "<svg/>");
+		const image = await tool(`${staging}/${build}/assets/icon.svg`);
+		expect(image.headers.get("Content-Type")).toBe("image/svg+xml");
+		expect(image.headers.get("Vary")).toBe("Sec-Fetch-Dest");
+		expect((await tool(`${staging}/${build}/assets/app.js`)).headers.get("Vary")).toBeNull();
+	});
+
+	describe("a part of a file", () => {
+		const url = () => `${staging}/${build}/assets/app.js`;
+		const whole = 'console.log("v1")';
+		const ranged = (range: string, extra: Record<string, string> = {}) =>
+			serveTool(new Request(url(), { headers: { Range: range, ...extra } }), store, CONFIGS);
+
+		it("is offered on every file, which names its version", async () => {
+			const response = await tool(url());
+			expect(response.headers.get("Accept-Ranges")).toBe("bytes");
+			expect(response.headers.get("ETag")).toBe(`"${build}"`);
+		});
+
+		it.each([
+			["bytes=0-6", "console", "bytes 0-6/17"],
+			["bytes=8-", 'log("v1")', "bytes 8-16/17"],
+			["bytes=-4", 'v1")', "bytes 13-16/17"],
+			["bytes=12-999", '"v1")', "bytes 12-16/17"],
+			["bytes=-999", whole, "bytes 0-16/17"],
+		])("answers %s with those bytes", async (range, text, contentRange) => {
+			const response = await ranged(range);
+			expect(response.status).toBe(206);
+			expect(response.headers.get("Content-Range")).toBe(contentRange);
+			expect(response.headers.get("Content-Length")).toBe(String(text.length));
+			expect(response.headers.get("Content-Type")).toBe("text/javascript; charset=utf-8");
+			expect(response.headers.get("Content-Security-Policy")).toContain("frame-ancestors");
+			expect(await response.text()).toBe(text);
+		});
+
+		it.each(["bytes=17-", "bytes=99-100", "bytes=-0"])(
+			"refuses %s, which is past the end",
+			async (range) => {
+				const response = await ranged(range);
+				expect(response.status).toBe(416);
+				expect(response.headers.get("Content-Range")).toBe("bytes */17");
+				expect(await response.text()).toBe("");
+			},
+		);
+
+		it.each(["bytes=0-1,4-5", "bytes=5-2", "bytes=-", "items=0-1", "bytes=a-b"])(
+			"answers %s with the whole file",
+			async (range) => {
+				const response = await ranged(range);
+				expect(response.status).toBe(200);
+				expect(response.headers.get("Content-Range")).toBeNull();
+				expect(await response.text()).toBe(whole);
+			},
+		);
+
+		it("resumes only the version the browser already has a part of", async () => {
+			const same = await ranged("bytes=8-", { "If-Range": `"${build}"` });
+			expect(same.status).toBe(206);
+			for (const other of [`"${"0".repeat(32)}"`, "Thu, 05 Nov 2026 08:00:00 GMT"]) {
+				const response = await ranged("bytes=8-", { "If-Range": other });
+				expect(response.status).toBe(200);
+				expect(await response.text()).toBe(whole);
+			}
+		});
+
+		it.each([
+			() => `"${build}"`,
+			() => `W/"${build}"`,
+			() => `"${"0".repeat(32)}", "${build}"`,
+			() => "*",
+		])("tells a browser whose copy is current so, without the file", async (validator) => {
+			for (const method of ["GET", "HEAD"]) {
+				const response = await serveTool(
+					new Request(url(), {
+						method,
+						headers: { "If-None-Match": validator(), Range: "bytes=0-6" },
+					}),
+					store,
+					CONFIGS,
+				);
+				expect(response.status).toBe(304);
+				expect(response.headers.get("ETag")).toBe(`"${build}"`);
+				expect(response.headers.get("Cache-Control")).toContain("immutable");
+				expect(response.headers.get("Content-Length")).toBeNull();
+				expect(response.headers.get("Content-Range")).toBeNull();
+				expect(await response.text()).toBe("");
+			}
+		});
+
+		it("sends the file to a browser whose copy is of another version, or of a file that is gone", async () => {
+			const asking = (path: string, validator: string) =>
+				serveTool(
+					new Request(`${staging}/${build}/${path}`, { headers: { "If-None-Match": validator } }),
+					store,
+					CONFIGS,
+				);
+			const other = await asking("assets/app.js", `"${"0".repeat(32)}"`);
+			expect(other.status).toBe(200);
+			expect(await other.text()).toBe(whole);
+			expect((await asking("assets/gone.js", `"${build}"`)).status).toBe(404);
+			expect((await asking("assets/gone.js", "*")).status).toBe(404);
+		});
+
+		it("resumes a desktop download", async () => {
+			const desktop = await desktopEntry("demo", desktopFiles("v1"));
+			await seedRelease(bucket, "staging", desktop, "v1");
+			const response = await serveTool(
+				new Request(`${staging}/${desktop.build}/demo-windows-x86_64.exe`, {
+					headers: { Range: "bytes=8-", "If-Range": `"${desktop.build}"` },
+				}),
+				store,
+				CONFIGS,
+			);
+			expect(response.status).toBe(206);
+			expect(response.headers.get("Content-Disposition")).toContain("demo-windows-x86_64.exe");
+			expect(await response.text()).toBe("app v1");
+		});
+
+		it("is not found for a file the build does not have", async () => {
+			const response = await serveTool(
+				new Request(`${staging}/${build}/assets/gone.js`, { headers: { Range: "bytes=0-1" } }),
+				store,
+				CONFIGS,
+			);
+			expect(response.status).toBe(404);
+		});
+	});
+
+	it("answers HEAD with the file's headers, without opening the file", async () => {
+		const opened = vi.spyOn(bucket, "get");
+		const head = (path: string) =>
+			serveTool(new Request(`${staging}/${build}/${path}`, { method: "HEAD" }), store, CONFIGS);
+		const response = await head("assets/app.js");
+		expect(response.status).toBe(200);
+		expect(response.headers.get("Content-Length")).toBe("17");
+		expect(response.headers.get("Content-Type")).toBe("text/javascript; charset=utf-8");
+		expect(response.body).toBeNull();
+		expect((await head("assets/gone.js")).status).toBe(404);
+		const files = opened.mock.calls.filter(([key]) => key.startsWith("builds/"));
+		expect(files).toEqual([]);
 	});
 
 	it("refuses unknown builds, unsafe paths and unknown hosts", async () => {
@@ -235,6 +388,19 @@ describe("shell site", () => {
 		expect((await site("http://unknown.localhost:4173/")).status).toBe(404);
 	});
 
+	it("cuts the shell off from a window that opened it", async () => {
+		const response = await site("http://app.localhost:4173/t/demo");
+		expect(response.headers.get("Cross-Origin-Opener-Policy")).toBe("same-origin");
+	});
+
+	it("does not pin http origins to https", async () => {
+		const shell = await site("http://app.localhost:4173/");
+		const frame = await tool(`http://demo.staging-tools.localhost:4174/${build}/`);
+		expect(frame.status).toBe(200);
+		expect(shell.headers.get("Strict-Transport-Security")).toBeNull();
+		expect(frame.headers.get("Strict-Transport-Security")).toBeNull();
+	});
+
 	it("lets browsers keep hashed build files, but not the page or a missing file", async () => {
 		const assets = async (request: Request) =>
 			request.url.endsWith(".js")
@@ -248,6 +414,55 @@ describe("shell site", () => {
 		const missing = await get("http://app.localhost:4173/assets/index-gone.css");
 		expect(missing.headers.get("Cache-Control")).toBeNull();
 		expect((await get("http://app.localhost:4173/")).headers.get("Cache-Control")).toBeNull();
+	});
+
+	it("lets browsers keep a hashed build file they asked about again, but not the page", async () => {
+		const unchanged = (type: string | null) =>
+			serveSite(new Request("http://app.localhost:4173/assets/index-abc123.js"), {
+				source: store,
+				configs: CONFIGS,
+				assets: async () =>
+					new Response(null, {
+						status: 304,
+						headers: {
+							"Cache-Control": "public, max-age=0, must-revalidate",
+							...(type === null ? {} : { "Content-Type": type }),
+						},
+					}),
+			});
+		const script = await unchanged("text/javascript");
+		expect(script.status).toBe(304);
+		expect(script.headers.get("Cache-Control")).toBe("public, max-age=31536000, immutable");
+		for (const type of ["text/html; charset=utf-8", null])
+			expect((await unchanged(type)).headers.get("Cache-Control")).toBe(
+				"public, max-age=0, must-revalidate",
+			);
+	});
+
+	it("reads the release for the page's frame-src only, not for its scripts", async () => {
+		const tunnel = [
+			{
+				name: "staging" as const,
+				shell_origin: "https://suite-staging.example.com",
+				tools_origin: "https://suite-staging-tool-{tool}.example.com",
+			},
+		];
+		const read = vi.spyOn(bucket, "get");
+		const get = (path: string, type: string, status = 200) =>
+			serveSite(new Request(`http://suite-staging.example.com${path}`), {
+				source: store,
+				configs: tunnel,
+				assets: async () =>
+					new Response(status === 304 ? null : "", { status, headers: { "Content-Type": type } }),
+			});
+		const script = await get("/assets/index-abc123.js", "text/javascript");
+		expect(script.headers.get("Content-Security-Policy")).toContain("frame-src 'none';");
+		expect(read).not.toHaveBeenCalled();
+		const framed = "frame-src https://suite-staging-tool-demo.example.com;";
+		for (const status of [200, 304]) {
+			const page = await get("/t/demo", "text/html; charset=utf-8", status);
+			expect(page.headers.get("Content-Security-Policy")).toContain(framed);
+		}
 	});
 
 	it("keeps crawlers off every environment except production", async () => {
@@ -320,10 +535,175 @@ describe("behind a tunnel that ends TLS", () => {
 		const response = await serveSite(new Request("http://suite-staging.example.com/"), {
 			source: store,
 			configs,
-			assets: async () => new Response("<!doctype html>"),
+			assets: async () =>
+				new Response("<!doctype html>", { headers: { "Content-Type": "text/html" } }),
 		});
 		expect(response.headers.get("Content-Security-Policy")).toContain(
 			"frame-src https://suite-staging-tool-demo.example.com;",
 		);
+	});
+
+	it("pins the configured https origins to https, though the request arrived as http", async () => {
+		const shell = await serveSite(new Request("http://suite-staging.example.com/"), {
+			source: store,
+			configs,
+			assets: async () => new Response("<!doctype html>"),
+		});
+		const frame = await serveTool(
+			new Request(`http://suite-staging-tool-demo.example.com/${build}/`),
+			store,
+			configs,
+		);
+		expect(frame.status).toBe(200);
+		expect(shell.headers.get("Strict-Transport-Security")).toBe("max-age=31536000");
+		expect(frame.headers.get("Strict-Transport-Security")).toBe("max-age=31536000");
+	});
+});
+
+describe("what a Worker keeps between requests", () => {
+	/** The store behind a switch that makes its reads fail, counting the reads that were tried. */
+	function flaky() {
+		const state = { failing: false, reads: 0 };
+		const read = <T>(value: () => Promise<T>): Promise<T> => {
+			state.reads += 1;
+			return state.failing ? Promise.reject(new Error("storage is down")) : value();
+		};
+		const source: ReleaseSource = {
+			current: (environment) => read(() => store.current(environment)),
+			disabledTools: () => read(() => store.disabledTools()),
+			buildFile: (...file) => store.buildFile(...file),
+			buildFileSize: (...file) => store.buildFileSize(...file),
+		};
+		return { state, source };
+	}
+
+	describe("on tool origins", () => {
+		it("is the release and the turned-off tools, for a few seconds", async () => {
+			const { state, source } = flaky();
+			let time = 0;
+			const kept = cached(source, 5000, () => time);
+			expect((await kept.current("staging"))?.tools[0]?.id).toBe("demo");
+			expect(await kept.disabledTools()).toEqual([]);
+			await setDisabled(bucket, ["demo"]);
+			time = 4999;
+			expect(await kept.disabledTools()).toEqual([]);
+			expect(await kept.current("production")).toBeNull();
+			expect(state.reads).toBe(3);
+			time = 5000;
+			expect(await kept.disabledTools()).toEqual(["demo"]);
+			expect((await kept.current("staging"))?.tools[0]?.id).toBe("demo");
+			expect(state.reads).toBe(5);
+		});
+
+		it("is never a read that failed", async () => {
+			const { state, source } = flaky();
+			const kept = cached(source);
+			state.failing = true;
+			await expect(kept.current("staging")).rejects.toThrow("storage is down");
+			await expect(kept.disabledTools()).rejects.toThrow("storage is down");
+			state.failing = false;
+			expect((await kept.current("staging"))?.tools[0]?.id).toBe("demo");
+			expect(await kept.disabledTools()).toEqual([]);
+			expect(state.reads).toBe(4);
+		});
+
+		it("answers while storage is down, and tries storage again for every request", async () => {
+			const { state, source } = flaky();
+			let time = 0;
+			const kept = cached(source, 5000, () => time);
+			const page = () =>
+				serveTool(new Request(`http://demo.staging-tools.localhost:4174/${build}/`), kept, CONFIGS);
+			expect((await page()).status).toBe(200);
+			state.failing = true;
+			time = 60_000;
+			expect((await page()).status).toBe(200);
+			expect((await page()).status).toBe(200);
+			expect(state.reads).toBe(6);
+			state.failing = false;
+			await setDisabled(bucket, ["demo"]);
+			expect((await page()).status).toBe(404);
+		});
+
+		it("is read anew by one request, while the others get what was read last", async () => {
+			let time = 0;
+			const waiting: ((tools: string[]) => void)[] = [];
+			const slow: ReleaseSource = {
+				current: (environment) => store.current(environment),
+				disabledTools: () => new Promise((resolve) => waiting.push(resolve)),
+				buildFile: (...file) => store.buildFile(...file),
+				buildFileSize: (...file) => store.buildFileSize(...file),
+			};
+			const kept = cached(slow, 5000, () => time);
+			const first = kept.disabledTools();
+			waiting.shift()?.([]);
+			expect(await first).toEqual([]);
+
+			time = 5000;
+			const reading = kept.disabledTools();
+			time = 6999;
+			expect(await kept.disabledTools()).toEqual([]);
+			expect(waiting).toHaveLength(1);
+			// A read that has not returned after 2 seconds no longer holds the others back: its request
+			// may have been cancelled.
+			time = 7000;
+			const next = kept.disabledTools();
+			expect(waiting).toHaveLength(2);
+			waiting[1]?.(["demo"]);
+			expect(await next).toEqual(["demo"]);
+			// The earlier read returns late, with what the bucket held before.
+			waiting[0]?.([]);
+			expect(await reading).toEqual(["demo"]);
+			expect(await kept.disabledTools()).toEqual(["demo"]);
+
+			time = 12_000;
+			const later = kept.disabledTools();
+			expect(waiting).toHaveLength(3);
+			waiting[2]?.([]);
+			expect(await later).toEqual([]);
+		});
+
+		it("is read by every request of an isolate that has read nothing yet", async () => {
+			const { state, source } = flaky();
+			const kept = cached(source);
+			const answers = await Promise.all([kept.disabledTools(), kept.disabledTools()]);
+			expect(answers).toEqual([[], []]);
+			expect(state.reads).toBe(2);
+		});
+	});
+
+	describe("on shell origins", () => {
+		const POINTER = releaseKeys.current("staging");
+		const readsOf = (reads: { mock: { calls: [string, ...unknown[]][] } }) =>
+			reads.mock.calls.map(([key]) => (key === POINTER ? "current" : "release"));
+
+		it("is the release itself, read once, while which release is current is read every time", async () => {
+			const reads = vi.spyOn(bucket, "get");
+			const kept = releasesReadOnce(store);
+			const first = await kept.current("staging");
+			expect(first?.tools[0]?.id).toBe("demo");
+			expect(await kept.current("staging")).toBe(first);
+			expect(readsOf(reads)).toEqual(["current", "release", "current"]);
+
+			const next = { ...first, id: "20261105T090000Z-11111111", tools: [] };
+			await bucket.put(releaseKeys.release("staging", next.id), JSON.stringify(next));
+			await bucket.put(POINTER, next.id);
+			expect((await kept.current("staging"))?.id).toBe(next.id);
+			expect(readsOf(reads).slice(3)).toEqual(["current", "release"]);
+		});
+
+		it("is not an environment's lack of a release, or a release that could not be read", async () => {
+			const kept = releasesReadOnce(store);
+			expect(await kept.current("production")).toBeNull();
+			const release = await seedRelease(bucket, "production", toolEntry("demo", build), "v1");
+			expect((await kept.current("production"))?.id).toBe(release.id);
+
+			await bucket.put(POINTER, "20261105T090000Z-22222222");
+			expect(await kept.current("staging")).toBeNull();
+			await bucket.put(
+				releaseKeys.release("staging", "20261105T090000Z-22222222"),
+				JSON.stringify({ ...release, id: "20261105T090000Z-22222222", environment: "staging" }),
+			);
+			expect((await kept.current("staging"))?.id).toBe("20261105T090000Z-22222222");
+		});
 	});
 });

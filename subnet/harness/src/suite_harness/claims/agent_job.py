@@ -9,7 +9,7 @@ from typing import Any
 
 from suite_harness.gates.build import sandbox_limits
 from suite_harness.model.config import ModelConfig
-from suite_harness.sandbox.docker import Container, Limits, Mount, docker, extract
+from suite_harness.sandbox.docker import OWNER_LABEL, Container, Limits, Mount, docker, extract
 from suite_harness.sandbox.trees import Tree
 from suite_shared.errors import ErrorCode, HarnessError
 from suite_shared.scoring import Scoring
@@ -51,7 +51,7 @@ def harness_source(cache: Path) -> Path:
 
 @contextmanager
 def model_network(
-    image: str, model: ModelConfig, max_requests: int, source: Path, work: Path
+    image: str, model: ModelConfig, max_requests: int, source: Path, work: Path, owner: str = ""
 ) -> Iterator[tuple[str, str]]:
     """An internal network whose only reachable host is the model proxy. Yields its URL and the network."""
     network = f"suite-net-{uuid.uuid4().hex[:10]}"
@@ -70,10 +70,14 @@ def model_network(
         shutil.copyfile(model.fake, script)
         env["SUITE_MODEL_FAKE"] = "/fake/script.json"
         mounts.append(Mount(script, "/fake/script.json"))
-    docker("network", "create", "--internal", "--label", "suite-harness=1", network)
+    labels = ["--label", "suite-harness=1"]
+    if owner:
+        labels += ["--label", f"{OWNER_LABEL}={owner}"]
+    docker("network", "create", "--internal", *labels, network)
     container = Container(
-        image, Limits(512, 64, 1, 128), mounts=mounts, network=network, env=env, name=proxy
-    )
+        image, Limits(512, 64, 1, 128), mounts=mounts, network=network, env=env, name=proxy,
+        owner=owner,
+    )  # fmt: skip
     try:
         container.start()
         if model.fake is None:
@@ -96,6 +100,7 @@ def run_agent(
     network: str,
     out: Path,
     source: Path,
+    owner: str = "",
 ) -> dict[str, list[dict[str, Any]]]:
     """Runs every criterion `runs` times against the served candidate. Returns results by criterion id."""
     container = Container(
@@ -105,6 +110,7 @@ def run_agent(
         tmpfs=[tree.tmpfs()],
         network=network,
         env={"PYTHONPATH": "/harness/shared/src:/harness/harness/src"},
+        owner=owner,
     )
     seconds = scoring.claims.agent_seconds * scoring.claims.agent_runs * len(job["criteria"]) + 300
     with container:

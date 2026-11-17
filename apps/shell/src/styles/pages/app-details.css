@@ -184,18 +184,6 @@
 	gap: var(--suite-space-4);
 }
 
-.app-details__card-title {
-	display: flex;
-	align-items: center;
-	gap: var(--suite-space-2);
-	margin: 0;
-	font-size: var(--suite-font-size-lg);
-}
-
-.app-details__card-title > .icon {
-	color: var(--suite-text-muted);
-}
-
 .app-details__main {
 	display: grid;
 	gap: var(--suite-space-10);

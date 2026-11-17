@@ -17,7 +17,7 @@ async function handSampleToExample(page: Page): Promise<void> {
 	await page.goto("/files");
 	await page.getByRole("button", { name: `Open with ${SAMPLE.path}` }).click();
 	const dialog = page.getByRole("dialog", { name: "Open with" });
-	await expect(dialog).toContainText("Request from Suite");
+	await expect(dialog).not.toContainText("Request from");
 	await expectChoices(dialog, ["Example"]);
 	await dialog.getByRole("button", { name: "Example", exact: true }).click();
 	await expect(page).toHaveURL(/\/t\/example$/);

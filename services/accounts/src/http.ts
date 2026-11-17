@@ -23,14 +23,55 @@ export function errorResponse(error: HttpError): Response {
 	return json(error.status, { error: { code: error.code, message: error.message } });
 }
 
+/** The body size a request declares, or null when it declares none. */
+export function contentLength(request: Request): number | null {
+	const header = request.headers.get("Content-Length");
+	return header !== null && /^\d+$/.test(header) ? Number(header) : null;
+}
+
+/**
+ * The request's body when it is at most `max` bytes. A larger one is refused by its Content-Length,
+ * or as soon as more than `max` bytes have arrived, so it is never held whole.
+ */
+export async function readLimited(
+	request: Request,
+	max: number,
+	tooLarge: () => HttpError,
+): Promise<Uint8Array<ArrayBuffer>> {
+	const declared = contentLength(request);
+	if (declared !== null && declared > max) throw tooLarge();
+	if (request.body === null) return new Uint8Array(0);
+	const reader = request.body.getReader();
+	let buffer = new Uint8Array(Math.min(max, declared ?? 16 * 1024));
+	let length = 0;
+	for (;;) {
+		const { done, value } = await reader.read();
+		if (done) return buffer.subarray(0, length);
+		const needed = length + value.byteLength;
+		if (needed > max) {
+			await reader.cancel().catch(() => {});
+			throw tooLarge();
+		}
+		if (needed > buffer.byteLength) {
+			const grown = new Uint8Array(Math.min(max, Math.max(buffer.byteLength * 2, needed)));
+			grown.set(buffer.subarray(0, length));
+			buffer = grown;
+		}
+		buffer.set(value, length);
+		length = needed;
+	}
+}
+
 export async function readJson(request: Request): Promise<Record<string, unknown>> {
 	if (!request.headers.get("Content-Type")?.startsWith("application/json"))
 		throw new HttpError(415, "INVALID_REQUEST", "Send JSON");
-	const text = await request.text();
-	if (text.length > MAX_JSON_BYTES)
-		throw new HttpError(413, "INVALID_REQUEST", "Request too large");
+	const bytes = await readLimited(
+		request,
+		MAX_JSON_BYTES,
+		() => new HttpError(413, "INVALID_REQUEST", "Request too large"),
+	);
 	try {
-		const body: unknown = JSON.parse(text);
+		const body: unknown = JSON.parse(new TextDecoder().decode(bytes));
 		if (typeof body !== "object" || body === null || Array.isArray(body)) throw new Error();
 		return body as Record<string, unknown>;
 	} catch {
@@ -38,9 +79,11 @@ export async function readJson(request: Request): Promise<Record<string, unknown
 	}
 }
 
+/** A non-empty string of at most `max` characters. Postgres stores no NUL, so none is accepted. */
 export function stringField(body: Record<string, unknown>, name: string, max = 512): string {
 	const value = body[name];
-	if (typeof value !== "string" || value.length === 0 || value.length > max)
+	const valid = typeof value === "string" && value.length > 0 && value.length <= max;
+	if (!valid || value.includes("\u0000"))
 		throw new HttpError(400, "INVALID_REQUEST", `${name} must be a non-empty string`);
 	return value;
 }

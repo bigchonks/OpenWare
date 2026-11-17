@@ -50,8 +50,27 @@ SESSION_SECONDS = 3600
 KINDS = ("feature", "bug")
 TOOLS = (
     "Read,Edit,Write,Glob,Grep,Bash(node:*),Bash(node_modules/.bin/biome:*),Bash(ls:*),Bash(cat:*),"
-    "Bash(head:*),Bash(grep:*),Bash(uv run --project /root/saas-subnet/subnet:*)"
+    "Bash(head:*),Bash(grep:*)"
 )
+"""What a session may use besides its coverage check. This keeps a session to its task; it is no
+sandbox, since node runs any script."""
+SAVING = "The draft's checks are still running"
+
+
+def check_command(source: Path, data: Path, project: str) -> str:
+    """The coverage check a session runs on its copy, with the sim's code from the owner's
+    working tree. It names a data folder of the draft's own, so it reads and writes nothing of
+    the running sim's."""
+    return (
+        f"uv run --project {source / 'subnet'} suite-devsim --data {data} --source . "
+        f"acceptance check --project {project}"
+    )
+
+
+def allowed_tools(check: str) -> str:
+    """The session's tools. The coverage check is allowed as it is written and with nothing after
+    it: any other sim command would work on the running sim's data."""
+    return f"{TOOLS},Bash({check})"
 
 
 def now() -> str:
@@ -93,6 +112,14 @@ class Drafts:
         self.command = command
         self.jobs: queue.Queue[tuple[str, str | None, str]] = queue.Queue()
         self.lock = threading.RLock()
+        """Held for each change of a draft, and by a request from reading a draft to changing
+        it, so that no change is made on a copy another one has replaced."""
+        self.saving: set[str] = set()
+        """The drafts whose saved file is being checked, which takes minutes and holds no lock:
+        until it is done nothing else changes the draft. Read and changed under `lock`."""
+        self.checking = threading.Lock()
+        """Held while a draft's checks run: an owner's save and the session thread can both ask
+        for them, and they share the draft's logs and the machine's CPUs."""
         self.thread = threading.Thread(target=self._loop, name="devsim-drafts", daemon=True)
 
     def start(self) -> None:
@@ -140,15 +167,24 @@ class Drafts:
         self._save(draft)
         return draft
 
+    def _free(self, draft: Draft) -> None:
+        """Refuses a change to a draft whose saved file is being checked. Called under `lock`."""
+        if draft.id in self.saving:
+            raise ValueError(SAVING)
+
     def edit(self, draft: Draft, title: str, request: str) -> None:
-        draft.title, draft.request = title.strip(), request.strip()
-        self._save(draft)
+        with self.lock:
+            self._free(draft)
+            draft.title, draft.request = title.strip(), request.strip()
+            self._save(draft)
 
     def delete(self, draft: Draft) -> None:
-        if draft.status == "building":
-            raise ValueError("The draft is being built")
-        shutil.rmtree(self.folder(draft), ignore_errors=True)
-        shutil.rmtree(self.cache / draft.id, ignore_errors=True)
+        with self.lock:
+            self._free(draft)
+            if draft.status == "building":
+                raise ValueError("The draft is being built")
+            shutil.rmtree(self.folder(draft), ignore_errors=True)
+            shutil.rmtree(self.cache / draft.id, ignore_errors=True)
 
     def files(self, draft: Draft) -> dict[str, tuple[str | None, str | None]]:
         """Each changed path's text before and in the draft; None for a file that is not text."""
@@ -160,37 +196,58 @@ class Drafts:
         return found
 
     def save_file(self, draft: Draft, path: str, text: str) -> None:
-        """The owner's own edit of one of the draft's files."""
-        if path not in draft.changed or draft.status in ("building", "live"):
-            raise ValueError(f"{path} is not one of the draft's files")
-        target = self.folder(draft) / "files" / path
-        target.write_text(text.replace("\r\n", "\n"), encoding="utf-8")
-        work = self.cache / draft.id / "work" / path
-        if work.parent.is_dir():
-            work.write_text(text.replace("\r\n", "\n"), encoding="utf-8")
-        draft.problems = self._checks(draft, self.cache / draft.id / "work")
-        self._save(draft)
+        """The owner's own edit of one of the draft's files. Its checks run beside other
+        requests, so the draft is read again here, and once more for what they found."""
+        with self.lock:
+            current = self.get(draft.id)
+            if (
+                current is None
+                or path not in current.changed
+                or current.status in ("building", "live")
+            ):
+                raise ValueError(f"{path} is not one of the draft's files")
+            self._free(current)
+            self.saving.add(current.id)
+        try:
+            target = self.folder(current) / "files" / path
+            target.write_text(text.replace("\r\n", "\n"), encoding="utf-8")
+            work = self.cache / current.id / "work" / path
+            if work.parent.is_dir():
+                work.write_text(text.replace("\r\n", "\n"), encoding="utf-8")
+            problems = self._checks(current, self.cache / current.id / "work")
+            with self.lock:
+                checked = self.get(current.id)
+                if checked is not None and checked.status == current.status:
+                    checked.problems = problems
+                    self._save(checked)
+        finally:
+            with self.lock:
+                self.saving.discard(current.id)
 
     # Building
 
     def build(self, draft: Draft, notes: str | None = None) -> None:
-        if draft.status in ("building", "live"):
-            raise ValueError(f"The draft is {draft.status}")
-        if notes is not None and not notes.strip():
-            raise ValueError("Write what the session should change")
-        draft.status, draft.message = "building", ""
-        if notes is not None:
-            draft.notes.append(notes.strip())
-        self._save(draft)
-        self.jobs.put((draft.id, notes, "build"))
+        with self.lock:
+            self._free(draft)
+            if draft.status in ("building", "live"):
+                raise ValueError(f"The draft is {draft.status}")
+            if notes is not None and not notes.strip():
+                raise ValueError("Write what the session should change")
+            draft.status, draft.message = "building", ""
+            if notes is not None:
+                draft.notes.append(notes.strip())
+            self._save(draft)
+            self.jobs.put((draft.id, notes, "build"))
 
     def check(self, draft: Draft) -> None:
         """Runs the sim's own checks of the draft again, without a session."""
-        if draft.status in ("building", "live", "written"):
-            raise ValueError(f"The draft is {draft.status}")
-        previous, draft.status = draft.status, "building"
-        self._save(draft)
-        self.jobs.put((draft.id, previous, "check"))
+        with self.lock:
+            self._free(draft)
+            if draft.status in ("building", "live", "written"):
+                raise ValueError(f"The draft is {draft.status}")
+            previous, draft.status = draft.status, "building"
+            self._save(draft)
+            self.jobs.put((draft.id, previous, "check"))
 
     def _loop(self) -> None:
         while True:
@@ -252,14 +309,15 @@ class Drafts:
 
     def _build(self, draft: Draft, notes: str | None) -> None:
         work = self._workspace(draft)
+        check = check_command(self.source, self.cache / draft.id / "sim", draft.project)
         prompt = (
             notes_prompt(notes)
             if notes is not None and draft.session_id
-            else build_prompt(draft, self.source)
+            else build_prompt(draft, self.source, check)
         )
         argv = [
             *self.command, "-p", prompt, "--output-format", "stream-json", "--verbose",
-            "--permission-mode", "acceptEdits", "--allowedTools", TOOLS,
+            "--permission-mode", "acceptEdits", "--allowedTools", allowed_tools(check),
             "--disallowedTools", "WebFetch,WebSearch,Agent",
         ]  # fmt: skip
         if notes is not None and draft.session_id:
@@ -270,11 +328,9 @@ class Drafts:
             out.write(
                 json.dumps({"type": "owner", "text": notes or draft.request, "at": now()}) + "\n"
             )
-            out.flush()
-            process = subprocess.run(
-                argv, cwd=work, stdout=out, stderr=subprocess.STDOUT, timeout=SESSION_SECONDS,
-                env=command_env(), check=False,
-            )  # fmt: skip
+        # In a process group of its own, so a session over its time ends with everything it
+        # started, and a stop of the sim ends it too.
+        ran = run_command(argv, work, command_env(), SESSION_SECONDS, logfile)
         events = read_events(logfile)
         result = next((e for e in reversed(events) if e.get("type") == "result"), None)
         draft.session_id = next(
@@ -282,10 +338,13 @@ class Drafts:
         )
         self._collect(draft, work)
         draft.problems = self._checks(draft, work)
-        if result is None or result.get("is_error") or process.returncode != 0:
+        if ran.timed_out:
+            draft.status = "failed"
+            draft.message = f"The session was stopped after {SESSION_SECONDS // 60} minutes"
+        elif result is None or result.get("is_error") or not ran.ok:
             draft.status = "failed"
             draft.message = str(
-                (result or {}).get("result") or f"Claude Code exited with {process.returncode}"
+                (result or {}).get("result") or f"Claude Code exited with {ran.exit_code}"
             )[:6000]
         else:
             draft.status, draft.message = "built", str(result.get("result", ""))[:6000]
@@ -316,7 +375,8 @@ class Drafts:
         if not work.is_dir():
             return ["The session's copy is gone; build the draft again"]
         try:
-            return self._check_copy(draft, work)
+            with self.checking:
+                return self._check_copy(draft, work)
         except (HarnessError, OSError, ValueError) as error:
             message = error.message if isinstance(error, HarnessError) else str(error)
             return [f"The checks could not run: {message[:2000]}"]
@@ -365,10 +425,16 @@ class Drafts:
     def push(self, draft: Draft) -> list[str]:
         """Merges the draft's files into the working tree. Returns what stopped it, if anything:
         then nothing is written."""
-        if draft.status != "built":
-            return [f"Only a built draft can go live; this one is {draft.status}"]
-        if draft.problems:
-            return ["Fix the draft's problems first", *draft.problems]
+        with self.lock:
+            if draft.id in self.saving:
+                return [SAVING]
+            if draft.status != "built":
+                return [f"Only a built draft can go live; this one is {draft.status}"]
+            if draft.problems:
+                return ["Fix the draft's problems first", *draft.problems]
+            return self._merge(draft)
+
+    def _merge(self, draft: Draft) -> list[str]:
         folder = self.folder(draft)
         merged: dict[str, bytes] = {}
         problems: list[str] = []
@@ -453,7 +519,9 @@ def read_events(path: Path) -> list[dict[str, Any]]:
     return events
 
 
-def build_prompt(draft: Draft, source: Path) -> str:
+def build_prompt(draft: Draft, source: Path, check: str) -> str:
+    """The session's first prompt. `check` is the coverage check it may run, as `check_command`
+    writes it."""
     known = load_projects(source)
     project = known[draft.project]
     shared = sorted(
@@ -497,9 +565,10 @@ Make:
 Then check your work and fix whatever fails:
 - node node_modules/typescript/bin/tsc --noEmit -p tests
 - node_modules/.bin/biome check --write <the test files you wrote>
-- uv run --project /root/saas-subnet/subnet suite-devsim --source . acceptance check --project {draft.project}
+- {check}
 
-Finish with two or three sentences on what you added and anything the owner should decide."""
+Run the last command exactly as it is written, with nothing added to it: no other form of it is
+allowed. Finish with two or three sentences on what you added and anything the owner should decide."""
 
 
 def notes_prompt(notes: str | None) -> str:

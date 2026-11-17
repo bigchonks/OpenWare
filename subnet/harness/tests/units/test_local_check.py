@@ -178,6 +178,41 @@ def test_a_validation_test_that_passed_on_the_base_must_pass_and_gets_one_more_r
     )
 
 
+def test_validation_that_leaves_no_report_runs_once_more_before_the_change_is_blamed(
+    inputs: CheckInputs, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    kept = (ROTATE, "pdf.rotate.all", CODE)
+    checked = _validation_inputs(inputs, {kept: "passed"})
+    answers = [CodeResult({}, {}, ran=False, log="Killed"), CodeResult({kept: "passed"}, {})]
+    runs: list[Path] = []
+
+    def validation(
+        tree: Path, project: object, files: list[str], out: Path, **_: object
+    ) -> CodeResult:
+        runs.append(out)
+        return answers[min(len(runs), len(answers)) - 1]
+
+    monkeypatch.setattr(check, "run_validation", validation)
+    run = check._Run(checked)
+    check._validation(run)
+    assert runs == [checked.work / "validation"] * 2
+    assert run.code is not None and run.code.outcomes == {kept: "passed"}
+
+    runs.clear()
+    answers[1] = answers[0]
+    with pytest.raises(HarnessError, match="did not run") as error:
+        check._validation(check._Run(checked))
+    assert error.value.code == ErrorCode.MINER_TESTS and len(runs) == 2
+
+    runs.clear()
+    answers[0] = CodeResult({}, {}, ran=False, timed_out=True, log="a.test.ts\nStopped after 600")
+    with pytest.raises(HarnessError) as error:
+        check._validation(check._Run(checked))
+    assert len(runs) == 1, "a run that used up its time is not run again"
+    assert error.value.code == ErrorCode.MINER_TIMEOUT, "though it left no report"
+    assert "a.test.ts" in error.value.message, "the log's end names the test that hung"
+
+
 def test_the_miners_own_unit_tests_are_found_in_the_patch() -> None:
     rust = "tools/native/src/features/rotate/mod.rs"
     patch = parse_patch(
@@ -190,3 +225,17 @@ def test_the_miners_own_unit_tests_are_found_in_the_patch() -> None:
     ]
     marked = f"diff --git a/{rust} b/{rust}\nnew file mode 100644\n--- /dev/null\n+++ b/{rust}\n@@ -0,0 +1,2 @@\n+#[test]\n+fn turns() {{}}\n"
     assert check.unit_test_files(parse_patch(marked), "tools/native") == [rust]
+
+
+def test_a_native_tools_static_steps_run_one_at_a_time(
+    inputs: CheckInputs, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    at_once: list[object] = []
+    monkeypatch.setattr(check, "run_sequence", lambda *_: None)
+    monkeypatch.setattr(check, "run_static", lambda *args: at_once.append(args[-1]))
+    inputs.work.mkdir(parents=True)
+    (inputs.work / "metrics.json").write_text("{}")
+    native = replace(inputs.project, kind="native")
+    check._static_and_build(check._Run(inputs))
+    check._static_and_build(check._Run(replace(inputs, project=native)))
+    assert at_once == [inputs.jobs, 1], "Cargo locks the build directory lint and tests share"

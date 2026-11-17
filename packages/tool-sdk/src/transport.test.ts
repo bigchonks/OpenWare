@@ -64,6 +64,18 @@ describe("createPortTransport", () => {
 		expect(outcome).toBe("waiting");
 	});
 
+	it("does not time out a cloud save, which lasts as long as the upload", async () => {
+		const { transport, shell } = pair(10);
+		shell.onmessage = (event: MessageEvent<RequestMessage>) => {
+			const { id } = event.data;
+			setTimeout(() => {
+				shell.postMessage({ type: "response", id, ok: true, result: { id: "file-1" } });
+			}, 50);
+		};
+		const save = { name: "mix.wav", data: new Uint8Array(4) };
+		await expect(transport.request("cloud.save", save)).resolves.toEqual({ id: "file-1" });
+	});
+
 	it("delivers events and updates the theme", async () => {
 		const { transport, shell } = pair();
 		const ready = {

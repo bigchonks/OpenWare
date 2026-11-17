@@ -1,4 +1,10 @@
-import { type BuildFile, buildId, digestFiles, isBuildPath } from "@suite/platform/build-id";
+import {
+	buildId,
+	byPath,
+	digestFile,
+	type FileDigest,
+	isBuildPath,
+} from "@suite/platform/build-id";
 import {
 	BUILD_ID,
 	COMMIT,
@@ -10,7 +16,7 @@ import {
 	toolListProblems,
 } from "@suite/platform/release";
 import { promote, publishStaging, Refusal, rollback, scheduleProblem } from "./operations.ts";
-import type { ReleaseStore, Schedule } from "./store.ts";
+import type { ReleaseStore, Schedule, StoredFile } from "./store.ts";
 
 export const MAX_BUILD_BYTES = 64 * 1024 * 1024;
 const MAX_BUILD_FILES = 2000;
@@ -20,6 +26,8 @@ export interface AdminContext {
 	store: ReleaseStore;
 	token: string | undefined;
 	now: () => Date;
+	/** The most bytes one build upload may have: MAX_BUILD_BYTES unless a test sets less. */
+	maxBuildBytes?: number;
 }
 
 function json(status: number, body: unknown): Response {
@@ -52,17 +60,38 @@ async function readBody(request: Request): Promise<Record<string, unknown>> {
 	throw new Refusal(400, "The body must be a JSON object");
 }
 
-async function uploadedFiles(request: Request): Promise<BuildFile[]> {
-	const length = Number(request.headers.get("Content-Length") ?? "0");
-	if (length > MAX_BUILD_BYTES) throw new Refusal(413, "The build is too large");
-	const form = await request.formData().catch(() => {
-		throw new Refusal(400, "The body must be multipart/form-data");
-	});
-	const files: BuildFile[] = [];
+/**
+ * Reads the upload as a form. The bytes are counted as they arrive, so a body that is longer than
+ * `limit` is refused once it passes it, whatever its Content-Length says or leaves out.
+ */
+async function readForm(request: Request, limit: number): Promise<FormData> {
+	const tooLarge = new Refusal(413, "The build is too large");
+	if (Number(request.headers.get("Content-Length") ?? "0") > limit) throw tooLarge;
+	let received = 0;
+	const counted = request.body?.pipeThrough(
+		new TransformStream<Uint8Array, Uint8Array>({
+			transform(chunk, controller) {
+				received += chunk.byteLength;
+				if (received > limit) controller.error(tooLarge);
+				else controller.enqueue(chunk);
+			},
+		}),
+	);
+	const type = request.headers.get("Content-Type") ?? "";
+	try {
+		return await new Response(counted ?? null, { headers: { "Content-Type": type } }).formData();
+	} catch {
+		throw received > limit ? tooLarge : new Refusal(400, "The body must be multipart/form-data");
+	}
+}
+
+async function uploadedFiles(request: Request, limit: number): Promise<StoredFile[]> {
+	const form = await readForm(request, limit);
+	const files: StoredFile[] = [];
 	for (const [path, value] of form.entries()) {
 		if (typeof value === "string") throw new Refusal(400, `${path} is not a file`);
 		if (!isBuildPath(path)) throw new Refusal(400, `${path} is not an allowed build path`);
-		files.push({ path, data: new Uint8Array(await value.arrayBuffer()) });
+		files.push({ path, data: value });
 	}
 	if (files.length === 0 || files.length > MAX_BUILD_FILES)
 		throw new Refusal(400, `A build has 1 to ${MAX_BUILD_FILES} files`);
@@ -71,10 +100,20 @@ async function uploadedFiles(request: Request): Promise<BuildFile[]> {
 	return files;
 }
 
+/** Hashes the files one after another, so only one of them is held a second time. */
+async function digestsOf(files: StoredFile[]): Promise<FileDigest[]> {
+	const digests: FileDigest[] = [];
+	for (const { path, data } of files) {
+		const bytes = data instanceof Blob ? new Uint8Array(await data.arrayBuffer()) : data;
+		digests.push(await digestFile({ path, data: bytes }));
+	}
+	return digests.sort(byPath);
+}
+
 async function putBuild(context: AdminContext, request: Request, tool: string, build: string) {
 	if (await context.store.hasBuild(tool, build)) return json(200, { created: false });
-	const files = await uploadedFiles(request);
-	const digests = await digestFiles(files);
+	const files = await uploadedFiles(request, context.maxBuildBytes ?? MAX_BUILD_BYTES);
+	const digests = await digestsOf(files);
 	const actual = await buildId(digests);
 	if (actual !== build) throw new Refusal(400, `The files hash to ${actual}, not ${build}`);
 	await context.store.putBuild(tool, build, files, {
@@ -95,18 +134,26 @@ async function build(context: AdminContext, request: Request, path: string[]) {
 
 async function state(context: AdminContext): Promise<Response> {
 	const { store } = context;
-	const environments: Record<string, unknown> = {};
-	for (const environment of ENVIRONMENTS) {
-		environments[environment] = {
-			current: await store.current(environment),
-			history: (await store.history(environment)).slice(-HISTORY_SHOWN).reverse(),
-		};
-	}
+	const now = context.now();
+	const [environments, schedule, lastPromoted, disabledTools] = await Promise.all([
+		Promise.all(
+			ENVIRONMENTS.map(async (environment) => {
+				const [current, history] = await Promise.all([
+					store.current(environment),
+					store.latest(environment, HISTORY_SHOWN, now),
+				]);
+				return [environment, { current, history }] as const;
+			}),
+		),
+		store.schedule(),
+		store.lastPromoted(),
+		store.disabledTools(),
+	]);
 	return json(200, {
-		environments,
-		schedule: await store.schedule(),
-		last_promoted: await store.lastPromoted(),
-		disabled_tools: await store.disabledTools(),
+		environments: Object.fromEntries(environments),
+		schedule,
+		last_promoted: lastPromoted,
+		disabled_tools: disabledTools,
 	});
 }
 

@@ -76,7 +76,8 @@ def init(args: argparse.Namespace) -> int:
     if not args.skip_install:
         checker = LocalChecker(config, client)
         print(
-            "Installing dependencies, Playwright's Chromium and building (this takes a while)",
+            "Installing dependencies and Playwright's browsers (Chromium, Firefox and WebKit), "
+            "and building (this takes a while)",
             flush=True,
         )
         checker.sync(config.repo, config.projects)
@@ -86,8 +87,20 @@ def init(args: argparse.Namespace) -> int:
 
 
 def _round_state(repo: Path) -> dict[str, Any]:
+    """The round the miner works on in this tree; nothing before its first. A file that cannot be
+    read is an error, as a guess would check another project, on other ports."""
     path = repo / ROUND_FILE
-    state: dict[str, Any] = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
+    if not path.is_file():
+        return {}
+    try:
+        state = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as error:
+        state = error
+    if not isinstance(state, dict):
+        raise ConfigError(
+            f"{path} cannot be read ({state}). Delete it and name the project with --project; "
+            "the miner writes it again when it next works on the project."
+        )
     return state
 
 
@@ -115,12 +128,12 @@ def check(args: argparse.Namespace) -> int:
     client = _client(config)
     base = args.base or (state.get("base") if ours else None)
     base = base or str(client.current_round()["projects"][project]["base_commit"])
-    checker = LocalChecker(config, client)
+    checker = LocalChecker(config, client, standalone=True)
     results = checker.results(project, base, tree.ports)
     built = checker.base_tree(base, project, results)
     report = checker.check(
         prepared_at(built, project, results), built, working_tree_patch(repo, base), tree,
-        lambda: print("Waiting for another project's check to finish", flush=True),
+        lambda: print("Waiting for another check to finish", flush=True),
     )  # fmt: skip
     print(json.dumps(report.data, indent=1) if args.json else summary(report.data))
     return 0 if report.status == "passed" else 1
@@ -199,8 +212,12 @@ def run(args: argparse.Namespace) -> int:
             try:
                 miner.mine(client.current_round)
             except Exception as error:
-                # A fault must not stop the miner; it looks at the rounds afresh.
-                activity.say(f"The miner stopped: {type(error).__name__}: {error}; starting again")
+                # A fault must not stop the miner: the projects at work carry on, and it looks
+                # at the rounds afresh.
+                activity.say(
+                    f"The miner hit a fault: {type(error).__name__}: {error}; it looks at the "
+                    "rounds again in a minute"
+                )
                 time.sleep(RETRY_SECONDS)
     finally:
         if page is not None:

@@ -2,12 +2,19 @@ import type { CloudFile } from "@suite/tool-sdk";
 import { createSignal, For, Match, Show, Switch } from "solid-js";
 import { formatBytes, formatDay } from "../../format.ts";
 import { account } from "../../services/account.ts";
-import { deleteCloudFile, listCloudFiles, openCloudFile } from "../../services/cloud.ts";
+import {
+	deleteCloudFile,
+	downloadCloudFile,
+	listCloudFiles,
+	openCloudFile,
+} from "../../services/cloud.ts";
 import { downloadFile } from "../../services/files.ts";
 import { modalState } from "../../services/modal.ts";
 import { openWith } from "../../services/open-with.ts";
-import { CloudIcon, RefreshIcon } from "../icons.tsx";
+import { SHELL } from "../../services/source.ts";
+import { CloudIcon } from "../icons.tsx";
 import { Link } from "../link.tsx";
+import { LoadError } from "../load-error.tsx";
 import { Loading } from "../loading.tsx";
 import { StorageMeter } from "../storage-meter.tsx";
 import { attempt, FileActions, FileName, fileCount, focusAfterDelete } from "./file-parts.tsx";
@@ -63,8 +70,8 @@ function CloudRow(props: { file: CloudFile; onDelete: () => void }) {
 					onOpenWith={() => void openWith({ name: file.name }, () => fetchFile(file))}
 					onDownload={() =>
 						attempt(`Could not download ${file.name}`, async () => {
-							const opened = await fetchFile(file);
-							downloadFile(opened.name, opened.data, opened.type);
+							const stored = await downloadCloudFile(file.id);
+							downloadFile(stored.name === "" ? file.name : stored.name, stored.data, stored.type);
 						})
 					}
 					onDelete={() => props.onDelete()}
@@ -124,7 +131,7 @@ function CloudFiles() {
 	async function remove(file: CloudFile): Promise<void> {
 		const confirmed = await modalState.open({
 			kind: "confirm",
-			source: "Suite",
+			source: SHELL,
 			request: {
 				title: "Delete file",
 				message: `Delete ${file.name} from your cloud storage? This cannot be undone.`,
@@ -163,13 +170,7 @@ function CloudFiles() {
 			<Switch fallback={<Loading label="Loading cloud files..." />}>
 				<Match when={failure()}>
 					{(message) => (
-						<div class="files-cloud__error">
-							<p role="alert">Cloud files could not be loaded. {message()}</p>
-							<button type="button" class="button button--secondary" onClick={() => void load()}>
-								<RefreshIcon size={16} />
-								Try again
-							</button>
-						</div>
+						<LoadError message={`Cloud files could not be loaded. ${message()}`} onRetry={load} />
 					)}
 				</Match>
 				<Match when={ready()?.length === 0}>
@@ -195,7 +196,7 @@ function CloudSignIn(props: { unavailable: boolean }) {
 				sign in with a passkey, without a password or email address.
 			</p>
 			<Show when={props.unavailable}>
-				<p class="cloud-prompt__note">Accounts are not available right now. Try again later.</p>
+				<p class="notice notice--warning">Accounts are not available right now. Try again later.</p>
 			</Show>
 			<div class="cluster cloud-prompt__actions">
 				<Link href="/account" class="button button--primary">

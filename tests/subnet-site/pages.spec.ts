@@ -147,12 +147,15 @@ test("public pages show the round, spec state, ledger and scores", async ({ page
 	await page.goto(`${SITE}/#/`);
 	await expect(page.getByRole("heading", { name: "Subnet overview" })).toBeVisible();
 	await expect(page.getByRole("link", { name: "4", exact: true })).toBeVisible();
+	await expect(page).toHaveTitle("Suite subnet");
 	await expectAccessible(page);
 
 	await page.getByRole("link", { name: "Spec" }).click();
 	await expect(page.getByText("An empty range downloads nothing")).toBeVisible();
 	await expect(page.getByText("Depends on pdf.workspace")).toBeVisible();
 	await expect(page.getByRole("link", { name: "Spec" })).toHaveAttribute("aria-current", "page");
+	await expect(page).toHaveTitle("Spec · Suite subnet");
+	await expect(page.getByRole("main")).toBeFocused();
 	await expectAccessible(page);
 
 	await page.getByRole("link", { name: "Ledger" }).click();
@@ -164,6 +167,7 @@ test("public pages show the round, spec state, ledger and scores", async ({ page
 	await page.goto(`${SITE}/#/rounds/3`);
 	await expect(page.getByRole("heading", { name: "Round 3" })).toBeVisible();
 	await expect(page.getByRole("heading", { name: "Merges" })).toBeVisible();
+	await expect(page).toHaveTitle("Round 3 · Suite subnet");
 	await expectAccessible(page);
 
 	await page.getByRole("link", { name: "Scores" }).click();
@@ -172,15 +176,30 @@ test("public pages show the round, spec state, ledger and scores", async ({ page
 });
 
 test("the owner page loads audits and releases once the tokens are entered", async ({ page }) => {
+	const ownerCalls: string[] = [];
+	page.on("request", (request) => {
+		const { pathname } = new URL(request.url());
+		if (pathname === "/v1/dashboard" || pathname.startsWith("/admin/")) ownerCalls.push(pathname);
+	});
 	await page.goto(`${SITE}/#/owner`);
 	await expect(
 		page.getByText("Enter the release service token to see this section."),
 	).toBeVisible();
+	await expect(page.getByRole("heading", { name: "Project merges" })).toBeVisible();
+	expect(ownerCalls).toEqual([]);
 	await page.getByLabel("Coordinator admin token").fill("admin");
 	await page.getByLabel("Release service token").fill("release");
 	await page.getByRole("button", { name: "Save and connect" }).click();
 	await expect(page.getByText("No size limit")).toBeVisible();
 	await expect(page.getByRole("heading", { name: "Staging" })).toBeVisible();
 	await expect(page.getByRole("button", { name: "Review promotion" })).toBeVisible();
+	await expect(page.getByLabel("Project ID").locator("option")).toHaveText([
+		"Choose a project",
+		"pdf-toolkit",
+	]);
+	await expect(page.getByLabel("Tool ID").locator("option")).toHaveText([
+		"Choose a tool",
+		"pdf-toolkit",
+	]);
 	await expectAccessible(page);
 });

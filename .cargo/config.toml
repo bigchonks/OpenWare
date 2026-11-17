@@ -1,4 +1,5 @@
-# Builds use only the crates vendored in vendor/. Update them with `cargo vendor --locked vendor`.
+# Builds use only the crates vendored in vendor/. Update them with scripts/update-crates.sh, which runs
+# Cargo outside the repository, where this file does not apply.
 [source.crates-io]
 replace-with = "vendored-sources"
 

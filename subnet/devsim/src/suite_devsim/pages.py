@@ -6,11 +6,13 @@ from html import escape
 from typing import Any
 
 from suite_devsim.theme import css
+from suite_shared.pagestyle import BASE
+from suite_shared.pagestyle import tone as status_tone
 from suite_shared.spec import Spec
 
-STYLE = """
-*{box-sizing:border-box}
-body{margin:0;background:var(--suite-bg);color:var(--suite-text);font:var(--suite-font-size-md)/var(--suite-line-height) var(--suite-font-sans)}
+STYLE = (
+    BASE
+    + """
 a{color:var(--suite-accent)}a:hover{color:var(--suite-accent-hover)}
 a:focus-visible,button:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid var(--suite-focus);outline-offset:2px}
 header{display:flex;flex-wrap:wrap;gap:var(--suite-space-4);align-items:center;padding:var(--suite-space-3) var(--suite-space-6);background:var(--suite-surface);border-bottom:1px solid var(--suite-border)}
@@ -22,32 +24,19 @@ h1{font-size:var(--suite-font-size-2xl);line-height:var(--suite-line-height-tigh
 h2{font-size:var(--suite-font-size-lg);margin:var(--suite-space-8) 0 var(--suite-space-3)}
 section>h2:first-child{margin-top:0}
 section{background:var(--suite-surface);border:1px solid var(--suite-border);border-radius:var(--suite-radius-large);padding:var(--suite-space-4) var(--suite-space-5);margin-bottom:var(--suite-space-4)}
-dl{display:grid;grid-template-columns:max-content 1fr;gap:var(--suite-space-1) var(--suite-space-4);margin:0}
-dt{color:var(--suite-text-muted)}dd{margin:0;min-width:0;overflow-wrap:anywhere}
-.table{overflow-x:auto}
-table{border-collapse:collapse;width:100%;font-size:var(--suite-font-size-sm)}
-th,td{text-align:left;padding:var(--suite-space-2) var(--suite-space-3);border-bottom:1px solid var(--suite-border);vertical-align:top}
-th{color:var(--suite-text-muted);font-weight:var(--suite-font-weight-medium)}
-td.number,th.number{text-align:right;font-variant-numeric:tabular-nums}
-code,pre{font-family:var(--suite-font-mono);font-size:var(--suite-font-size-sm)}
 pre{background:var(--suite-surface-sunken);border:1px solid var(--suite-border);border-radius:var(--suite-radius);padding:var(--suite-space-3);overflow-x:auto;max-height:480px;white-space:pre-wrap;word-break:break-word}
-.badge{display:inline-block;padding:0 var(--suite-space-2);border-radius:var(--suite-radius-full);font-size:var(--suite-font-size-xs);font-weight:var(--suite-font-weight-medium);background:var(--suite-surface-sunken);color:var(--suite-text-muted);border:1px solid var(--suite-border)}
-.good{background:var(--suite-success-subtle);color:var(--suite-success);border-color:transparent}
-.bad{background:var(--suite-danger-subtle);color:var(--suite-danger);border-color:transparent}
-.warn{background:var(--suite-warning-subtle);color:var(--suite-warning);border-color:transparent}
-.info{background:var(--suite-info-subtle);color:var(--suite-info);border-color:transparent}
-.muted{color:var(--suite-text-muted)}
 .add{color:var(--suite-success)}.del{color:var(--suite-danger)}.hunk{color:var(--suite-info)}
 .notice{border-left:4px solid var(--suite-accent);background:var(--suite-accent-subtle);padding:var(--suite-space-3) var(--suite-space-4);border-radius:var(--suite-radius);margin-bottom:var(--suite-space-4)}
-.error{border-left-color:var(--suite-danger);background:var(--suite-danger-subtle)}
-form.inline{display:inline-flex;gap:var(--suite-space-2);align-items:center;flex-wrap:wrap;margin:0 var(--suite-space-2) var(--suite-space-2) 0}
-input{height:var(--suite-control-height);padding:0 var(--suite-space-3);border:1px solid var(--suite-border-strong);border-radius:var(--suite-radius);background:var(--suite-surface);color:var(--suite-text);font:inherit}
-button{height:var(--suite-control-height);padding:0 var(--suite-space-4);border:1px solid transparent;border-radius:var(--suite-radius);background:var(--suite-accent-fill);color:var(--suite-accent-fill-text);font:inherit;font-weight:var(--suite-font-weight-medium);cursor:pointer}
-button:hover{background:var(--suite-accent-fill-hover)}
-button.secondary{background:var(--suite-surface);color:var(--suite-text);border-color:var(--suite-border-strong)}
-button.secondary:hover{background:var(--suite-surface-hover)}
-button.danger{background:var(--suite-danger-fill);color:var(--suite-danger-fill-text)}
+.notice--danger{border-left-color:var(--suite-danger);background:var(--suite-danger-subtle)}
+form.inline{display:inline-flex;gap:var(--suite-space-2);align-items:center;flex-wrap:wrap;vertical-align:top;margin:0 var(--suite-space-2) var(--suite-space-2) 0}
 details summary{cursor:pointer;margin:var(--suite-space-2) 0}
+details.confirm{display:inline-block;vertical-align:top;margin:0 var(--suite-space-2) var(--suite-space-2) 0}
+details.confirm>summary{display:inline-flex;align-items:center;height:var(--suite-control-height);margin:0;padding:0 var(--suite-space-4);border:1px solid var(--suite-border-strong);border-radius:var(--suite-radius);background:var(--suite-surface);color:var(--suite-text);font-weight:var(--suite-font-weight-medium);list-style:none}
+details.confirm>summary::-webkit-details-marker{display:none}
+details.confirm>summary:hover{background:var(--suite-surface-hover)}
+details.confirm[open]>summary{background:var(--suite-surface-active)}
+details.confirm form{display:grid;gap:var(--suite-space-2);justify-items:start;max-width:420px;margin:var(--suite-space-2) 0 0;padding:var(--suite-space-3);border:1px solid var(--suite-border);border-radius:var(--suite-radius);background:var(--suite-surface-sunken)}
+details.confirm p{margin:0}
 .filter{display:flex;flex-wrap:wrap;gap:var(--suite-space-2);margin:0 0 var(--suite-space-4)}
 .filter a{padding:var(--suite-space-1) var(--suite-space-3);border:1px solid var(--suite-border-strong);border-radius:var(--suite-radius-full);background:var(--suite-surface);color:var(--suite-text);text-decoration:none;font-size:var(--suite-font-size-sm)}
 .filter a:hover{background:var(--suite-surface-hover);color:var(--suite-text)}
@@ -64,6 +53,7 @@ ol.log .owner{color:var(--suite-accent)}
 .login input{width:100%;margin:var(--suite-space-2) 0 var(--suite-space-4)}
 @media (max-width:640px){main{padding:var(--suite-space-4)}header{padding:var(--suite-space-3) var(--suite-space-4)}header nav{order:3;flex-basis:100%}dl{grid-template-columns:1fr}dd{margin-bottom:var(--suite-space-2)}}
 """
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -73,9 +63,6 @@ class Viewer:
 
 
 OWNER = Viewer("owner", "owner")
-GOOD = {"passed", "scored", "done", "open", "merged"}
-BAD = {"failed", "error"}
-WARN = {"evaluating", "running", "queued", "missing"}
 
 
 def e(value: object) -> str:
@@ -96,9 +83,7 @@ def short(commit: str | None) -> str:
 def badge(status: str | None, tone: str | None = None) -> str:
     label = status or "none"
     if tone is None:
-        tone = (
-            "good" if label in GOOD else "bad" if label in BAD else "warn" if label in WARN else ""
-        )
+        tone = status_tone(label)
     return f'<span class="badge {tone}">{e(label)}</span>'
 
 
@@ -149,28 +134,57 @@ def layout(
         ]
         if viewer.kind == "owner":
             links += ['<a href="/owner/drafts">Drafts</a>', '<a href="/owner">Owner</a>']
-        logout = '<form method="post" action="/logout"><button class="secondary" type="submit">Log out</button></form>'
+        logout = (
+            '<form method="post" action="/logout"><button type="submit">Log out</button></form>'
+        )
         nav = f'<nav aria-label="Main">{"".join(links)}</nav><span class="muted">{e(viewer.name)}</span>{logout}'
     return (
         '<!doctype html><html lang="en"><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width, initial-scale=1">'
         + (f'<meta http-equiv="refresh" content="{refresh}">' if refresh else "")
-        + f"<title>{e(title)} | Dev sim</title><style>{css()}{STYLE}</style></head>"
+        + f"<title>{e(title)} · Dev sim</title><style>{css()}{STYLE}</style></head>"
         f"<body><header><strong>Dev sim</strong>{nav}</header><main>{body}</main></body></html>"
     )
 
 
+def alerts(messages: Sequence[str]) -> str:
+    return "".join(f'<p class="notice notice--danger" role="alert">{e(m)}</p>' for m in messages)
+
+
+def confirm(
+    action: str, label: str, consequence: str, go: str, tone: str = "danger", name: str = ""
+) -> str:
+    """The form of an action that cannot be taken back. The pages run no script, so the form stays
+    folded behind `label` and says what the action does beside the button that runs it. `name`
+    tells apart labels a page repeats, for someone who hears them and does not see their rows."""
+    named = f' aria-label="{e(name)}"' if name else ""
+    return (
+        f'<details class="confirm"><summary{named}>{e(label)}</summary>'
+        f'<form method="post" action="{e(action)}"><p>{e(consequence)}</p>'
+        f'<button class="{e(tone)}" type="submit">{e(go)}</button></form></details>'
+    )
+
+
 def login_page(error: str = "") -> str:
-    notice = f'<p class="notice error" role="alert">{e(error)}</p>' if error else ""
     body = (
         '<section class="login"><h1>Sign in</h1>'
         "<p>Use your miner token or the owner token.</p>"
-        f"{notice}"
-        '<form method="post" action="/login"><label for="token">Key</label>'
+        f"{alerts([error] if error else [])}"
+        '<form method="post" action="/login"><label for="token">Token</label>'
         '<input id="token" name="token" type="password" autocomplete="current-password" required>'
-        '<button type="submit">Sign in</button></form></section>'
+        '<button class="primary" type="submit">Sign in</button></form></section>'
     )
     return layout("Sign in", body)
+
+
+def error_page(
+    status: int, message: str, viewer: Viewer | None = None, projects: Sequence[str] = ()
+) -> str:
+    """What a page's address or a form could not be answered with, in the pages' own frame."""
+    title = "Page not found" if status == 404 else "Something went wrong"
+    back = '<a href="/">Back to Rounds</a>' if viewer else '<a href="/login">Sign in</a>'
+    body = f"<h1>{title}</h1>{alerts([message])}<p>{back}</p>"
+    return layout(title, body, viewer, projects)
 
 
 SHARED = "shared"
@@ -191,9 +205,10 @@ def project_link(project: str | None) -> str:
     return f'<a href="/?project={e(project)}">{e(project)}</a>' if project else "Every project"
 
 
-def project_filter(projects: Sequence[str], selected: str | None) -> str:
-    choices = [("All projects", "/", selected is None)]
-    choices += [(p, f"/?project={p}", p == selected) for p in projects]
+def project_filter(projects: Sequence[str], selected: str | None, base: str = "/") -> str:
+    """Links to the page at `base` for every project and for each one."""
+    choices = [("All projects", base, selected is None)]
+    choices += [(p, f"{base}?project={p}", p == selected) for p in projects]
     current = ' aria-current="page"'
     links = "".join(
         f'<a href="{e(href)}"{current if on else ""}>{e(label)}</a>' for label, href, on in choices
@@ -213,10 +228,6 @@ def _round_row(row: dict[str, Any], merges: dict[int, int], with_project: bool) 
     ]
 
 
-def alerts(messages: Sequence[str]) -> str:
-    return "".join(f'<p class="notice error" role="alert">{e(m)}</p>' for m in messages)
-
-
 def _current_row(project: str, row: dict[str, Any] | None) -> list[str]:
     if row is None:
         return [
@@ -234,6 +245,16 @@ def _current_row(project: str, row: dict[str, Any] | None) -> list[str]:
         short(row["base_commit"]),
         closes,
     ]
+
+
+REFRESH_SECONDS = 15
+
+
+def _while_evaluating(rounds: Iterable[dict[str, Any] | None]) -> int | None:
+    """How often a page that shows these rounds loads itself again: only while one of them is
+    being evaluated, which is when what it shows changes without anyone asking."""
+    evaluating = any(row is not None and row["status"] == "evaluating" for row in rounds)
+    return REFRESH_SECONDS if evaluating else None
 
 
 def index_page(
@@ -262,14 +283,16 @@ def index_page(
         )
     )  # fmt: skip
     every = selected is None
-    headers = ["Round", *(["Project"] if every else []), "Status", "Base", "Opened", "Closes"]
+    # The history holds rounds that are open and rounds that are over, so its heading names the
+    # close without a tense; the latest-round table shows the time of open rounds only.
+    headers = ["Round", *(["Project"] if every else []), "Status", "Base", "Opened", "Close"]
     rows = [_round_row(row, merges, every) for row in rounds]
     title = f"Rounds of {selected}" if selected else "Rounds"
     body = (
         f"<h1>{e(title)}</h1>{project_filter(info['projects'], selected)}{alert}{now_block}"
         "<h2>History</h2>" + table([*headers, "Merges"], rows, frozenset({len(headers)}))
     )
-    return layout(title, body, viewer, info["projects"])
+    return layout(title, body, viewer, info["projects"], _while_evaluating(latest.values()))
 
 
 def round_page(
@@ -304,15 +327,16 @@ def round_page(
     ]
     title = round_name(row["project"], row["number"])
     heading = f"{title} of {e(row['project'])}" if row["project"] else title
+    closes = "Closes" if row["status"] == "open" else "Closed"
     body = (
         f"<h1>{heading}</h1><section>"
-        + facts([("Project", project_link(row["project"])), ("Status", badge(row["status"])), ("Base", short(row["base_commit"])), ("Opened", when(row["opens_at"])), ("Closed", when(row["closes_at"])), ("Finished", when(row["finished_at"]))])
+        + facts([("Project", project_link(row["project"])), ("Status", badge(row["status"])), ("Base", short(row["base_commit"])), ("Opened", when(row["opens_at"])), (closes, when(row["closes_at"])), ("Finished", when(row["finished_at"]))])
         + "</section><h2>Submissions</h2>"
         + table(["Rank", "Submission", "Miner", "Project", "Status", "Code", "Features and bugs", "Value", "Score", "Winner check", "Changed lines", "Pushed"], lines, frozenset({6, 7, 8, 10}))
         + "<h2>Winners</h2>"
         + (f"<section><ul>{''.join(winners)}</ul></section>" if winners else '<p class="muted">No merge this round.</p>')
     )  # fmt: skip
-    return layout(title, body, viewer, info["projects"])
+    return layout(title, body, viewer, info["projects"], _while_evaluating([row]))
 
 
 def _gate_rows(report: dict[str, Any], submission_id: int, logs: set[str]) -> list[list[str]]:
@@ -382,10 +406,17 @@ def _score_block(report: dict[str, Any], submission: dict[str, Any]) -> str:
         return '<p class="muted">No score: a gate failed or the check did not finish.</p>'
     parts = score["components"]
     details = score["details"]
+    new_axe = details.get("new_axe", [])
     axe = "".join(
-        f"<li><code>{e(rule)}</code> on <code>{e(target)}</code></li>"
-        for rule, target in details.get("new_axe", [])
+        f"<li><code>{e(rule)}</code> on <code>{e(target)}</code></li>" for rule, target in new_axe
     )
+    # Validation scored accessibility once; the winner check covers it now, and only reports
+    # from before have the component.
+    accessibility = (
+        [("Accessibility", f"{number(parts.get('accessibility'))} ({len(new_axe)} new violations)" + (f"<ul>{axe}</ul>" if axe else ""))]
+        if "accessibility" in parts or new_axe
+        else []
+    )  # fmt: skip
     proof = "".join(
         f"<li>{e(target)}: {e(', '.join(tests) or 'no proving test')}</li>"
         for target, tests in details.get("proving_tests", {}).items()
@@ -413,7 +444,7 @@ def _score_block(report: dict[str, Any], submission: dict[str, Any]) -> str:
         ("Value of completed features and fixed bugs (V)", number(score["raw_value"])),
         ("Complexity", f"{number(parts.get('complexity'))} ({len(complexity.get('over_limit', []))} of {e(complexity.get('changed_functions', 0))} changed functions over cognitive complexity {e(complexity.get('limit', ''))})" + (f"<ul>{over}</ul>" if over else "")),
         ("Duplicated lines", f"{e(duplicated[0])} to {e(duplicated[1])} (the ratchet refuses any increase)"),
-        ("Accessibility", f"{number(parts.get('accessibility'))} ({len(details.get('new_axe', []))} new violations)" + (f"<ul>{axe}</ul>" if axe else "")),
+        *accessibility,
         ("Tests", f"{number(parts.get('tests'))}" + (f"<ul>{proof}</ul>" if proof else "")),
         ("Quality factor", number(score["quality"])),
         ("Value", number(score["value"])),
@@ -451,7 +482,7 @@ def submission_page(
 ) -> str:
     error = report.get("error")
     alert = (
-        f'<div class="notice error" role="alert"><strong>{e(error["code"])}</strong><pre>{e(error["message"][:6000])}</pre></div>'
+        f'<div class="notice notice--danger" role="alert"><strong>{e(error["code"])}</strong><pre>{e(error["message"][:6000])}</pre></div>'
         if error
         else ""
     )
@@ -631,6 +662,50 @@ def spec_page(info: dict[str, Any], spec: Spec, current: SpecState, viewer: View
     return layout(f"{spec.project} spec", body, viewer, info["projects"])
 
 
+@dataclass(frozen=True, slots=True)
+class OwnerJobs:
+    """The owner update and the republish the owner queued: whether one is still to run or
+    running, and when the last one ended."""
+
+    updating: bool = False
+    retire: Sequence[str] = ()
+    """The tests a waiting update deletes."""
+    reset: Sequence[str] = ()
+    """The tool directories a waiting update puts back."""
+    republishing: bool = False
+    updated_at: str = ""
+    republished_at: str = ""
+
+
+def _jobs_block(jobs: OwnerJobs) -> tuple[str, str]:
+    """What is queued, as notices, and when each kind last ended, as a line under the actions."""
+    queued = []
+    if jobs.updating:
+        text = (
+            "An owner update is queued. Staging takes it once the worker is free and its "
+            "checks pass."
+        )
+        if jobs.retire:
+            text += f" It deletes {', '.join(jobs.retire)}."
+        if jobs.reset:
+            text += f" It puts {', '.join(jobs.reset)} back to your copy."
+        queued.append(text)
+    if jobs.republishing:
+        queued.append("Republishing the releases is queued.")
+    ended = [
+        f"The last {name} ended {when(stamp)}."
+        for name, stamp in (
+            ("owner update", jobs.updated_at),
+            ("queued republish", jobs.republished_at),
+        )
+        if stamp
+    ]
+    return (
+        "".join(f'<p class="notice" role="status">{e(text)}</p>' for text in queued),
+        f'<p class="muted">{" ".join(ended)}</p>' if ended else "",
+    )
+
+
 def owner_page(
     info: dict[str, Any],
     miners: list[dict[str, Any]],
@@ -639,6 +714,7 @@ def owner_page(
     issued: tuple[str, str] | None,
     messages: Sequence[str],
     problem: str = "",
+    jobs: OwnerJobs | None = None,
 ) -> str:
     issued_block = (
         f'<div class="notice" role="status">Token for <strong>{e(issued[0])}</strong>, shown once: <code>{e(issued[1])}</code></div>'
@@ -646,9 +722,21 @@ def owner_page(
         else ""
     )
     alert = alerts([*messages, problem] if problem else messages)
+    queued, ended = _jobs_block(jobs or OwnerJobs())
+
+    def revoke(name: str) -> str:
+        return confirm(
+            f"/owner/miners/{name}/revoke",
+            "Revoke",
+            f"The token and the page sessions of {name} stop working at once. Adding the name "
+            "again gives it a new token.",
+            f"Revoke {name}",
+            name=f"Revoke {name}",
+        )
+
     miner_rows = [
         [e(m["name"]), when(m["created_at"]), badge("revoked") if m["revoked_at"] else badge("active"),
-         "" if m["revoked_at"] else f'<form class="inline" method="post" action="/owner/miners/{e(m["name"])}/revoke"><button class="danger" type="submit">Revoke</button></form>']
+         "" if m["revoked_at"] else revoke(m["name"])]
         for m in miners
     ]  # fmt: skip
     promotion_rows = [
@@ -667,18 +755,31 @@ def owner_page(
         for env, item in releases.items()
     ]
     body = (
-        f"<h1>Owner</h1>{alert}{issued_block}"
+        f"<h1>Owner</h1>{alert}{issued_block}{queued}"
         "<section><h2>Actions</h2>"
-        '<form class="inline" method="post" action="/owner/promote"><button type="submit">Promote staging to production</button></form>'
-        '<form class="inline" method="post" action="/owner/republish"><button class="secondary" type="submit">Republish releases</button></form>'
-        '<form class="inline" method="post" action="/owner/close"><button class="secondary" type="submit">Close the open rounds</button></form>'
-        '<form class="inline" method="post" action="/owner/update"><label for="retire">Tests to retire</label>'
+        + confirm(
+            "/owner/promote",
+            "Promote staging to production",
+            "The bigger test runs on the staging head. If it passes, staging is published and "
+            "production moves to it.",
+            "Promote to production",
+            "primary",
+        )
+        + '<form class="inline" method="post" action="/owner/republish"><button type="submit">Republish releases</button></form>'
+        + confirm(
+            "/owner/close",
+            "Close the open rounds",
+            "Every project's open round closes now, with the submissions pushed so far. A "
+            "closed round does not open again.",
+            "Close the rounds now",
+        )
+        + '<form class="inline" method="post" action="/owner/update"><label for="retire">Tests to retire</label>'
         '<input id="retire" name="retire" placeholder="tools/&lt;tool&gt;/tests/e2e/...spec.ts">'
-        '<button class="secondary" type="submit">Queue an owner update</button></form>'
-        "</section><h2>Miners</h2>"
+        '<button type="submit">Queue an owner update</button></form>'
+        f"{ended}</section><h2>Miners</h2>"
         '<form class="inline" method="post" action="/owner/miners"><label for="name">New miner</label>'
-        '<input id="name" name="name" required pattern="[a-z0-9][a-z0-9_-]{0,39}"><button type="submit">Add</button></form>'
-        + table(["Miner", "Added", "State", ""], miner_rows)
+        '<input id="name" name="name" required pattern="[a-z0-9][a-z0-9_-]{0,39}"><button class="primary" type="submit">Add</button></form>'
+        + table(["Miner", "Added", "State", "Actions"], miner_rows)
         + "<h2>Promotions</h2>"
         + table(["Id", "Status", "Staging", "Queued", "Finished", "Message"], promotion_rows)
         + "<h2>Releases on the platform</h2>"

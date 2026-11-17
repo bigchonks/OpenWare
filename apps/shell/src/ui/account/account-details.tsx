@@ -2,8 +2,11 @@ import { createResource, createSignal, For, Index, type JSX, Show } from "solid-
 import { formatDay } from "../../format.ts";
 import { account, type PasskeyInfo } from "../../services/account.ts";
 import { modalState } from "../../services/modal.ts";
+import { SHELL } from "../../services/source.ts";
+import { focusAfterRemoval } from "../focus.ts";
 import { ArrowRightIcon, CloudIcon, KeyIcon, LifebuoyIcon, PlusIcon } from "../icons.tsx";
 import { Link } from "../link.tsx";
+import { LoadError } from "../load-error.tsx";
 import { Loading } from "../loading.tsx";
 import { StorageMeter } from "../storage-meter.tsx";
 import { FormError, failureMessage } from "./sign-in.tsx";
@@ -12,10 +15,16 @@ const RECOVERY_CODES = 10;
 
 type Run = (action: () => Promise<void>) => void;
 
+/** The account's actions run one at a time: `busy` is true while one does. */
+interface Actions {
+	busy: boolean;
+	run: Run;
+}
+
 function confirm(title: string, message: string, label: string): Promise<boolean> {
 	return modalState.open({
 		kind: "confirm",
-		source: "Suite",
+		source: SHELL,
 		request: { title, message, confirmLabel: label, tone: "danger" },
 	});
 }
@@ -40,7 +49,7 @@ function AccountCard(props: {
 	return (
 		<section class={`card account-card ${props.class ?? ""}`} aria-labelledby={props.id}>
 			<header class="account-card__header">
-				<h2 id={props.id} class="account-card__title">
+				<h2 id={props.id} class="card-title">
 					{props.icon}
 					{props.title}
 				</h2>
@@ -51,7 +60,7 @@ function AccountCard(props: {
 	);
 }
 
-function ProfileCard(props: { run: Run }) {
+function ProfileCard(props: Actions) {
 	const user = () => account.state().user;
 	return (
 		<section class="card profile-card" aria-labelledby="account-heading">
@@ -69,6 +78,7 @@ function ProfileCard(props: { run: Run }) {
 			<button
 				type="button"
 				class="button button--secondary"
+				aria-disabled={props.busy}
 				onClick={() => props.run(account.signOut)}
 			>
 				Sign out
@@ -96,7 +106,7 @@ function CloudStorageCard() {
 	);
 }
 
-function RecoveryCodesCard(props: { run: Run; onNewCodes: (codes: string[]) => void }) {
+function RecoveryCodesCard(props: Actions & { onNewCodes: (codes: string[]) => void }) {
 	const left = () => account.state().recoveryCodesLeft;
 	const replace = () =>
 		props.run(async () => {
@@ -121,9 +131,14 @@ function RecoveryCodesCard(props: { run: Run; onNewCodes: (codes: string[]) => v
 				</span>
 			</div>
 			<Show when={left() <= 3}>
-				<p class="account-card__warning">Running low. Make new codes and keep them safe.</p>
+				<p class="notice notice--warning">Running low. Make new codes and keep them safe.</p>
 			</Show>
-			<button type="button" class="button button--secondary account-card__action" onClick={replace}>
+			<button
+				type="button"
+				class="button button--secondary account-card__action"
+				aria-disabled={props.busy}
+				onClick={replace}
+			>
 				Make new codes
 			</button>
 		</AccountCard>
@@ -134,6 +149,7 @@ function PasskeyRow(props: {
 	passkey: PasskeyInfo;
 	number: number;
 	removable: boolean;
+	busy: boolean;
 	onRemove: () => void;
 }) {
 	const lastUsed = () => {
@@ -142,7 +158,7 @@ function PasskeyRow(props: {
 	};
 	return (
 		<li class="key-row">
-			<span class="key-row__icon">
+			<span class="icon-chip">
 				<KeyIcon size={18} />
 			</span>
 			<span class="key-row__text">
@@ -155,7 +171,8 @@ function PasskeyRow(props: {
 			<Show when={props.removable}>
 				<button
 					type="button"
-					class="button button--small button--quiet"
+					class="button button--small button--quiet key-row__remove"
+					aria-disabled={props.busy}
 					onClick={() => props.onRemove()}
 				>
 					Remove<span class="visually-hidden"> passkey {props.number}</span>
@@ -165,7 +182,7 @@ function PasskeyRow(props: {
 	);
 }
 
-function PasskeysCard(props: { run: Run }) {
+function PasskeysCard(props: Actions) {
 	const [keys, { refetch }] = createResource(() => account.passkeys().catch(() => null));
 	const list = () => keys() ?? [];
 	const add = () =>
@@ -176,8 +193,11 @@ function PasskeysCard(props: { run: Run }) {
 	const remove = (id: string) =>
 		props.run(async () => {
 			if (!(await confirm("Remove passkey", "Remove this passkey?", "Remove"))) return;
+			const index = list().findIndex((passkey) => passkey.id === id);
 			await account.removePasskey(id);
 			await refetch();
+			// The last passkey left has no Remove button, so focus then goes to Add a passkey.
+			focusAfterRemoval(".key-row__remove", index, "#add-passkey");
 		});
 	return (
 		<AccountCard
@@ -186,7 +206,13 @@ function PasskeysCard(props: { run: Run }) {
 			icon={<KeyIcon />}
 			class="account-card--wide"
 			action={
-				<button type="button" class="button button--small button--secondary" onClick={add}>
+				<button
+					type="button"
+					id="add-passkey"
+					class="button button--small button--secondary"
+					aria-disabled={props.busy}
+					onClick={add}
+				>
 					<PlusIcon />
 					Add a passkey
 				</button>
@@ -202,15 +228,18 @@ function PasskeysCard(props: { run: Run }) {
 			>
 				<Show
 					when={keys() !== null}
-					fallback={<p class="muted">Your passkeys could not be loaded.</p>}
+					fallback={
+						<LoadError message="Your passkeys could not be loaded." onRetry={() => refetch()} />
+					}
 				>
-					<ul class="key-list">
+					<ul class="row-list">
 						<For each={list()}>
 							{(passkey, index) => (
 								<PasskeyRow
 									passkey={passkey}
 									number={index() + 1}
 									removable={list().length > 1}
+									busy={props.busy}
 									onRemove={() => remove(passkey.id)}
 								/>
 							)}
@@ -225,21 +254,29 @@ function PasskeysCard(props: { run: Run }) {
 /** Signed in: profile, cloud storage, recovery codes and passkeys. */
 export function AccountDetails(props: { onNewCodes: (codes: string[]) => void }) {
 	const [error, setError] = createSignal<string | null>(null);
+	const [busy, setBusy] = createSignal(false);
+	// A second press while an action runs would queue a second confirmation or passkey prompt. The
+	// buttons only look disabled meanwhile: a disabled button would drop keyboard focus, and
+	// cancelling has to leave it on the button that was pressed.
 	const run: Run = async (action) => {
+		if (busy()) return;
+		setBusy(true);
 		setError(null);
 		try {
 			await action();
 		} catch (failure) {
 			setError(failureMessage(failure));
+		} finally {
+			setBusy(false);
 		}
 	};
 	return (
 		<div class="account-layout">
 			<FormError message={error()} />
-			<ProfileCard run={run} />
+			<ProfileCard busy={busy()} run={run} />
 			<CloudStorageCard />
-			<RecoveryCodesCard run={run} onNewCodes={props.onNewCodes} />
-			<PasskeysCard run={run} />
+			<RecoveryCodesCard busy={busy()} run={run} onNewCodes={props.onNewCodes} />
+			<PasskeysCard busy={busy()} run={run} />
 		</div>
 	);
 }

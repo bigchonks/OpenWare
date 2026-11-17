@@ -1,6 +1,7 @@
-import { For, Show } from "solid-js";
+import { createMemo, For, Show } from "solid-js";
 import type { Audit } from "../api.ts";
 import { formatUtc, shortCommit } from "../format.ts";
+import { Keyed } from "./keyed.tsx";
 
 const SEVERITY_ORDER = ["critical", "high", "medium", "low", "none"];
 
@@ -33,6 +34,7 @@ function Findings(props: { audit: Audit }) {
 }
 
 export function AuditsTable(props: { audits: Audit[] }) {
+	const sorted = createMemo(() => sortAudits(props.audits));
 	return (
 		<Show when={props.audits.length > 0} fallback={<p>No merge has been audited yet.</p>}>
 			<p>
@@ -52,29 +54,29 @@ export function AuditsTable(props: { audits: Audit[] }) {
 						</tr>
 					</thead>
 					<tbody>
-						<For each={sortAudits(props.audits)}>
+						<Keyed each={sorted()} key={(audit) => audit.submission_id}>
 							{(audit) => (
 								<tr>
 									<td>
 										<span
-											class={`badge badge--severity-${audit.status === "error" ? "error" : audit.severity}`}
+											class={`badge badge--severity-${audit().status === "error" ? "error" : audit().severity}`}
 										>
-											{audit.status === "error" ? "failed" : audit.severity}
+											{audit().status === "error" ? "failed" : audit().severity}
 										</span>
 									</td>
 									<td>
-										{audit.project}, round {audit.round}
+										{audit().project}, round {audit().round}
 										<div>
-											<code>{shortCommit(audit.commit)}</code>
+											<code>{shortCommit(audit().commit)}</code>
 										</div>
 									</td>
 									<td>
-										<Findings audit={audit} />
+										<Findings audit={audit()} />
 									</td>
-									<td>{formatUtc(audit.created_at)}</td>
+									<td>{formatUtc(audit().created_at)}</td>
 								</tr>
 							)}
-						</For>
+						</Keyed>
 					</tbody>
 				</table>
 			</div>

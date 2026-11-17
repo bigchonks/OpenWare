@@ -1,13 +1,18 @@
-import { For, Show } from "solid-js";
+import { Show } from "solid-js";
 import { getSpec, type SpecProject } from "../api.ts";
 import { formatPercent, shortCommit } from "../format.ts";
 import { createPolled } from "../polled.ts";
 import { settings } from "../settings.ts";
+import { Keyed } from "../ui/keyed.tsx";
 import { Loaded, Section, Updated } from "../ui/loaded.tsx";
 
-const state = (done: boolean, doneLabel: string) => (
-	<span class={`badge badge--${done ? "merged" : "open"}`}>{done ? doneLabel : "open"}</span>
-);
+function TaskState(props: { done: boolean; doneLabel: string }) {
+	return (
+		<span class={`badge badge--task-${props.done ? "done" : "open"}`}>
+			{props.done ? props.doneLabel : "open"}
+		</span>
+	);
+}
 
 function ProjectSpec(props: { id: string; project: SpecProject }) {
 	return (
@@ -27,31 +32,32 @@ function ProjectSpec(props: { id: string; project: SpecProject }) {
 						</tr>
 					</thead>
 					<tbody>
-						<For each={props.project.features}>
+						<Keyed each={props.project.features} key={(feature) => feature.id}>
 							{(feature) => (
 								<tr>
-									<td>{feature.priority}</td>
+									<td>{feature().priority}</td>
 									<th scope="row">
-										<code>{feature.id}</code>
-										<div>{feature.summary}</div>
-										<Show when={feature.depends_on.length > 0}>
-											<div>Depends on {feature.depends_on.join(", ")}</div>
+										<code>{feature().id}</code>
+										<div>{feature().summary}</div>
+										<Show when={feature().depends_on.length > 0}>
+											<div>Depends on {feature().depends_on.join(", ")}</div>
 										</Show>
 									</th>
 									<td>
 										<ul class="plain-list">
-											<For each={feature.criteria}>
+											<Keyed each={feature().criteria} key={(criterion) => criterion.id}>
 												{(criterion) => (
 													<li>
-														<code>{criterion.id}</code> {state(criterion.met, "met")}
+														<code>{criterion().id}</code>{" "}
+														<TaskState done={criterion().met} doneLabel="met" />
 													</li>
 												)}
-											</For>
+											</Keyed>
 										</ul>
 									</td>
 								</tr>
 							)}
-						</For>
+						</Keyed>
 					</tbody>
 				</table>
 			</div>
@@ -68,21 +74,23 @@ function ProjectSpec(props: { id: string; project: SpecProject }) {
 							</tr>
 						</thead>
 						<tbody>
-							<For each={props.project.bugs}>
+							<Keyed each={props.project.bugs} key={(bug) => bug.id}>
 								{(bug) => (
 									<tr>
 										<th scope="row">
-											<code>{bug.id}</code>
-											<div>{bug.summary}</div>
+											<code>{bug().id}</code>
+											<div>{bug().summary}</div>
 										</th>
 										<td>
-											<code>{bug.feature}</code>
+											<code>{bug().feature}</code>
 										</td>
-										<td>{bug.severity}</td>
-										<td>{state(bug.fixed, "fixed")}</td>
+										<td>{bug().severity}</td>
+										<td>
+											<TaskState done={bug().fixed} doneLabel="fixed" />
+										</td>
 									</tr>
 								)}
-							</For>
+							</Keyed>
 						</tbody>
 					</table>
 				</div>
@@ -107,9 +115,9 @@ export function SpecPage() {
 						<p>
 							As of main <code>{shortCommit(loaded().main_commit)}</code>.
 						</p>
-						<For each={Object.entries(loaded().projects)}>
-							{([id, project]) => <ProjectSpec id={id} project={project} />}
-						</For>
+						<Keyed each={Object.entries(loaded().projects)} key={([id]) => id}>
+							{(entry) => <ProjectSpec id={entry()[0]} project={entry()[1]} />}
+						</Keyed>
 					</>
 				)}
 			</Loaded>

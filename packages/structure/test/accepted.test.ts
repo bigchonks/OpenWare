@@ -1,6 +1,8 @@
 import { afterAll, describe, expect, it } from "vitest";
+import { buildContext } from "../src/check/context.ts";
 import { checkStructure } from "../src/check/index.ts";
-import { cleanupRepos, exampleRepo, REPO, type Repo, tool } from "./helpers.ts";
+import { loadStructure } from "../src/config.ts";
+import { cleanupRepos, exampleRepo, REPO, type Repo, TOOL, tool } from "./helpers.ts";
 
 const INSPECT = tool("src/features/inspect");
 const ACCOUNT = tool("src/features/account");
@@ -131,6 +133,48 @@ export function describeRequest(fetch: (url: string) => string, options: Options
 		],
 		["small functions and component shells that look alike", smallTwins],
 		[
+			"build output and installed packages where the build tools put them",
+			(repo) => {
+				repo.write(tool("dist/assets/index.js"), "window.x = 1;\n");
+				repo.write(tool("node_modules/left-pad/index.js"), "module.exports = 1;\n");
+				repo.write(tool("target/debug/build.rs"), "fn main() {}\n");
+				repo.write(`${CRATE}/pkg/index.js`, "export {};\n");
+				repo.write(`${CRATE}/target/release/build.rs`, "fn main() {}\n");
+			},
+		],
+		[
+			"a module worker in the model, started from a feature's state",
+			(repo) => {
+				repo.write(
+					tool("src/model/render-worker.ts"),
+					'addEventListener("message", (event: MessageEvent<number>) => {\n\tpostMessage(event.data * 2);\n});\n',
+				);
+				repo.edit(
+					`${INSPECT}/state.ts`,
+					(text) =>
+						`${text}\nexport const worker = new Worker(new URL("../../model/render-worker.ts", import.meta.url), { type: "module" });\n`,
+				);
+			},
+		],
+		[
+			"Rust raw C strings, wide chars, nested attributes, a module path inside the crate and names that only look forbidden",
+			(repo) =>
+				repo.edit(
+					`${CRATE}/src/adler32.rs`,
+					(text) =>
+						`${text}\npub const TAG: &core::ffi::CStr = cr#"an "unsafe" tag"#;\npub const FACE: char = '\u{1F600}';\npub const QUOTE: char = '"';\n\n#[cfg_attr(test, doc = concat!["checks ", "[x]"])]\npub fn external() -> usize {\n    TAG.count_bytes()\n}\n\n#[path = "wide-table/mod.rs"]\nmod wide_table;\n\n// A TcpStream, an extern block or include!("x") would be refused here.\npub struct Command {\n    pub net: i64,\n}\n\npub fn net_gain(command: &Command) -> i64 {\n    command.net\n}\n\npub const THEME: &str = include_str!("../../../../../packages/tool-sdk/styles/theme.json");\n`,
+				),
+		],
+		[
+			"Rust values named like a forbidden macro, raw identifiers, a # in a char and a spaced attribute",
+			(repo) =>
+				repo.edit(
+					`${CRATE}/src/adler32.rs`,
+					(text) =>
+						`${text}\nuse core::fmt::Write as _;\n\npub fn differs(include: bool, other: bool) -> bool {\n    include != other\n}\n\npub fn weight(include: bool) -> u8 {\n    include as u8\n}\n\npub fn is_hash(r#type: u8) -> bool {\n    r#type == b'#' || char::from(r#type) == '#'\n}\n\n#[rustfmt::skip]\n# [inline]\npub fn label() -> String {\n    let mut out = String::new();\n    let _ = write!(out, "{:#?}", 1);\n    out\n}\n\n#[cfg_attr(not(test), path = "wide-table/mod.rs")]\nmod wide_table;\n`,
+				),
+		],
+		[
 			"a test that repeats the function it tests",
 			(repo) => {
 				repo.write(`${ACCOUNT}/logic/sum-sizes.ts`, SUM_SIZES);
@@ -185,6 +229,22 @@ export function describeRequest(fetch: (url: string) => string, options: Options
 		repo.write("tools/other/src/shared/sum-sizes.ts", SUM_SIZES);
 		const rules = repo.findings().map((item) => item.rule);
 		expect(rules).not.toContain("reimplementation");
+	});
+
+	it("parses only the tools the requested paths lie in", () => {
+		const repo = exampleRepo();
+		repo.write("tools/other/src/features/a/logic/sum-sizes.ts", SUM_SIZES);
+		const structure = loadStructure(repo.root);
+		const parsed = (tools?: string[]) =>
+			[...buildContext(repo.root, structure, tools && new Set(tools)).sources.keys()].filter(
+				(path) => !path.startsWith(TOOL),
+			);
+		expect(parsed()).toEqual(["tools/other/src/features/a/logic/sum-sizes.ts"]);
+		expect(parsed(["example"])).toEqual([]);
+		const scoped = checkStructure(repo.root, { paths: [INSPECT] });
+		expect(scoped.filesChecked).toBe(checkStructure(repo.root).filesChecked);
+		const whole = checkStructure(repo.root).findings.filter((item) => item.file.startsWith(TOOL));
+		expect(checkStructure(repo.root, { paths: [TOOL] }).findings).toEqual(whole);
 	});
 
 	it("limits findings to the requested paths", () => {

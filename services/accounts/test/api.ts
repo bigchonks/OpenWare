@@ -1,6 +1,7 @@
 import { SoftAuthenticator } from "@suite/e2e/passkeys";
 import type { Release } from "@suite/platform/release";
 import { MemoryBucket } from "@suite/platform/testing";
+import type { Sql } from "postgres";
 import { parseConfig } from "../src/config.ts";
 import { type AccountsContext, handleAccounts } from "../src/handler.ts";
 import { AccountStore } from "../src/store.ts";
@@ -15,12 +16,17 @@ export interface TestApi {
 	files: MemoryBucket;
 	events: { indexes?: string[]; blobs?: string[]; doubles?: number[] }[];
 	releases: Map<string, Release>;
+	sql: Sql;
+	/** The keys the rate limiter was asked about, and those it answers are over their limit. */
+	limits: { asked: string[]; refused: Set<string> };
 }
 
 export async function testApi(): Promise<TestApi> {
 	const files = new MemoryBucket();
 	const events: TestApi["events"] = [];
 	const releases = new Map<string, Release>();
+	const limits: TestApi["limits"] = { asked: [], refused: new Set() };
+	const sql = await freshDatabase();
 	const config = parseConfig({
 		RP_ID,
 		ENVIRONMENTS: [
@@ -39,12 +45,16 @@ export async function testApi(): Promise<TestApi> {
 	});
 	const context: AccountsContext = {
 		config,
-		store: new AccountStore(await freshDatabase()),
+		store: new AccountStore(sql),
 		files,
 		analytics: { writeDataPoint: (point) => events.push(point) },
 		currentRelease: async (environment) => releases.get(environment) ?? null,
+		limit: async (key) => {
+			limits.asked.push(key);
+			return !limits.refused.has(key);
+		},
 	};
-	return { context, files, events, releases };
+	return { context, files, events, releases, sql, limits };
 }
 
 /** A browser on the shell's origin: it keeps the session cookie and sends Origin. */

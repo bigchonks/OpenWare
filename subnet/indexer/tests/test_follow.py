@@ -6,7 +6,14 @@ from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from suite_chain.chain import ChainEvent, Neuron, as_bytes
-from suite_indexer.follow import catch_up, registered
+from suite_indexer.follow import (
+    BIGINT_MAX,
+    catch_up,
+    holder,
+    last_block,
+    recorded_until,
+    registered,
+)
 from suite_indexer.models import BurnRow, ChainBase, CommitmentRow, RegistrationRow, RevealRow
 
 
@@ -92,6 +99,37 @@ def test_an_empty_database_starts_with_the_neurons_registered_before_it(tmp_path
     assert catch_up(sessions, chain, start=5) == 6
     with sessions() as session:
         assert registered(session) == {"hot-v": (0, "cold-v"), "hot-n": (1, "cold-hot-n")}
+        assert holder(session, "hot-n") == (1, "cold-hot-n")
+        assert holder(session, "hot-m") is None, "hot-n registered on its UID later"
+        assert holder(session, "hot-v") == (0, "cold-v") and holder(session, "hot-x") is None
+
+
+def test_a_commitment_sealed_to_a_round_past_the_column_range_is_recorded(tmp_path: Path) -> None:
+    sessions = memory_sessions(tmp_path)
+    chain = FakeChain(head=2)
+
+    def commitment(block: int, hotkey: str, reveal_round: int) -> ChainEvent:
+        attributes = {"netuid": 7, "who": hotkey, "reveal_round": reveal_round}
+        return ChainEvent(block, 0, "Commitments", "TimelockCommitment", attributes)
+
+    chain.blocks = {1: [commitment(1, "hot-a", 2**64 - 1)], 2: [commitment(2, "hot-b", 99)]}
+    assert catch_up(sessions, chain, start=1) == 2
+    with sessions() as session:
+        assert last_block(session) == 2
+        rows = session.scalars(select(CommitmentRow).order_by(CommitmentRow.block))
+        assert [(r.hotkey, r.reveal_round) for r in rows] == [("hot-a", BIGINT_MAX), ("hot-b", 99)]
+
+
+def test_the_cursor_holds_the_time_of_the_last_recorded_block(tmp_path: Path) -> None:
+    sessions = memory_sessions(tmp_path)
+    chain = FakeChain(head=0)
+    catch_up(sessions, chain, start=1)
+    with sessions() as session:
+        assert recorded_until(session) is None
+    chain.head = 2
+    catch_up(sessions, chain, start=1)
+    with sessions() as session:
+        assert recorded_until(session) == chain.timestamp(2)
 
 
 def test_revealed_data_decodes_every_form() -> None:

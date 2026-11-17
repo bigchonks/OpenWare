@@ -4,7 +4,7 @@ from collections import defaultdict
 from dataclasses import dataclass
 from datetime import datetime
 
-from sqlalchemy import select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
 
 from suite_coordinator.blobs import BlobStore
@@ -26,6 +26,7 @@ from suite_shared.sealing import (
 class Commitment:
     hotkey: str
     block: int
+    event_index: int
     timestamp: datetime
 
 
@@ -54,7 +55,7 @@ def commitments(session: Session, round_row: Round) -> list[Commitment]:
     latest: dict[str, CommitmentRow] = {}
     for row in rows:
         latest[row.hotkey] = row
-    return [Commitment(r.hotkey, r.block, r.timestamp) for r in latest.values()]
+    return [Commitment(r.hotkey, r.block, r.event_index, r.timestamp) for r in latest.values()]
 
 
 def reveal_fields(
@@ -75,8 +76,37 @@ def reveal_fields(
     return block, chosen[0].timestamp, [r.data for r in chosen]
 
 
+def replaced(session: Session, commitment: Commitment, reveal_block: int | None) -> bool:
+    """Whether the hotkey committed again before the chain revealed this commitment.
+
+    A new commitment overwrites the hotkey's earlier one on the chain, so the earlier one is never
+    revealed and a reveal that follows belongs to the new one. Accepting that reveal would let a
+    miner choose what to submit after the round closed. The chain reveals at the start of a
+    block, so a commitment in the reveal block itself came after the reveal.
+    """
+    later = select(CommitmentRow.id).where(
+        CommitmentRow.hotkey == commitment.hotkey,
+        or_(
+            CommitmentRow.block > commitment.block,
+            and_(
+                CommitmentRow.block == commitment.block,
+                CommitmentRow.event_index > commitment.event_index,
+            ),
+        ),
+    )
+    if reveal_block is not None:
+        later = later.where(CommitmentRow.block < reveal_block)
+    return session.scalars(later.limit(1)).first() is not None
+
+
 def all_revealed(session: Session, round_row: Round) -> bool:
-    return all(reveal_fields(session, c) is not None for c in commitments(session, round_row))
+    """Whether no commitment of the round still waits for the chain: each one was revealed, or
+    was replaced and never will be."""
+    for commitment in commitments(session, round_row):
+        revealed = reveal_fields(session, commitment)
+        if revealed is None and not replaced(session, commitment, None):
+            return False
+    return True
 
 
 def _entry(  # noqa: PLR0911
@@ -122,6 +152,11 @@ def take_in(
         ) -> None:
             rejected.append(Rejected(round_row.number, hotkey, project, code, message))
 
+        if replaced(session, commitment, revealed[0] if revealed else None):
+            reject(
+                "", ErrorCode.MINER_SEAL, "The commitment was replaced before the chain revealed it"
+            )
+            continue
         if revealed is None:
             reject("", ErrorCode.MINER_SEAL, "The chain did not reveal the commitment in time")
             continue

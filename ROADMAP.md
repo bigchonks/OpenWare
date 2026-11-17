@@ -32,7 +32,7 @@ Deliverables:
 - [x] `structure.yaml` v1, the structure checker (ts-morph), generated `dependency-cruiser` rules, knip, Clippy and `#![forbid(unsafe_code)]` checks, and `docs/structure.md`
 - [x] Scaffolding commands: `suite new feature`, `suite new logic`, `suite new component`, `suite new crate`
 - [x] Build pipeline: `build:wasm` (Cargo and wasm-bindgen) before `vite build`, ordered by Turborepo
-- [x] Dependency control: approved pnpm catalog, local registry mirror, Cargo workspace dependencies with vendored crates and `cargo-deny`, per-project `allowed_packages` and `bundle_budget_kb`, Renovate configuration
+- [x] Dependency control: approved pnpm catalog, frozen lockfile with install scripts blocked, Cargo workspace dependencies with vendored crates and `cargo-deny`, per-project `allowed_packages` and `bundle_budget_kb`, Renovate configuration
 - [x] Example tool: a minimal template with one TypeScript feature and one Rust crate, used by the scaffolding commands and the checker tests (not a product)
 - [x] The decisions in `PLAN.md` section 17 recorded in `docs/decisions/`
 
@@ -172,7 +172,7 @@ Exit criteria:
 
 Deliverables:
 
-- [ ] Payments through a merchant of record in test mode, the Suite plan and one-click cancellation, replacing the test double behind `entitlements.check`
+- [ ] Payments through a merchant of record in test mode, the Suite plan and one-click cancellation, replacing the shell's fixed "not included" answer to `entitlements.check`
 - [ ] Server tool services written in Rust, running in gVisor or Firecracker containers, with an external security audit of the container sandbox
 - [ ] GPU render workers that start per job, with render allowance and top-ups through `render.submit`
 - [ ] VMAF and SSIM correctness gates
@@ -237,4 +237,4 @@ Phase 6 is complete. On the local chain, `subnet/e2e/test_operations.py` follows
 
 Phase 7 is complete. The local stack runs the shell with the accounts Worker against real Postgres through Hyperdrive's local mode, local R2 for user files and Analytics Engine for telemetry, with no test double behind `user.current` or `cloud.*`. Passkey accounts, recovery codes, cloud files and cross-tool file handoff are covered by the Playwright suite, which passes in Chromium, Firefox and WebKit, and `pnpm lighthouse` scores the landing page, the catalog and every tool page 90 or more for performance and accessibility. The shell has a landing page, an app catalog and a full-height workspace, and tools follow the styling guidelines in [docs/styling.md](docs/styling.md). The harness sandbox serves the same accounts from Postgres in its image, so miners' tests can sign in ([D41](docs/decisions/0041-accounts-in-the-harness.md)).
 
-Phase 8, payments and media, replaces the test double that still answers `entitlements.check` and `render.submit`.
+Phase 8, payments and media, replaces the shell's placeholder answers to `entitlements.check`, which says no plan includes any feature, and `render.submit`, which returns a job id without keeping or running the job.

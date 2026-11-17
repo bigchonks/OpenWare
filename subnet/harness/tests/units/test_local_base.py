@@ -4,10 +4,11 @@ from pathlib import Path
 
 import pytest
 
-from suite_harness.gates.build import native_headless
+from suite_harness.gates.build import Step, native_headless
 from suite_harness.local import base
 from suite_harness.local.browser import title_filter
 from suite_harness.local.validation import CODE, CodeResult
+from suite_harness.sandbox.docker import KILLED, StepResult
 from suite_shared.errors import ErrorCode, HarnessError
 from suite_shared.projects import Project
 
@@ -18,6 +19,11 @@ PROJECTS = """projects:
      allowed_packages: [], bundle_budget_kb: 100}
   - {id: app, kind: native, paths: [tools/app/**], emission_share: 0, allowed_capabilities: [],
      allowed_packages: [], bundle_budget_kb: 100}
+"""
+RUSTC_KILLED = """error: could not compile `app` (bin "headless")
+
+Caused by:
+  process didn't exit successfully: `rustc --crate-name headless` (signal: 9, SIGKILL: kill)
 """
 
 
@@ -36,9 +42,13 @@ def test_a_base_builds_a_native_tools_headless_binary_only_for_a_native_project_
         shutil.copytree(SCHEMAS, target / "schemas")
         return target
 
+    def run_command(argv: tuple[str, ...], *_: object) -> StepResult:
+        ran.append(argv)
+        return StepResult(0, "")
+
     monkeypatch.setattr(base, "clone", clone)
     monkeypatch.setattr(base, "build_command", lambda *_, **__: ("turbo", "build"))
-    monkeypatch.setattr(base, "_run_or_fail", lambda argv, *_: ran.append(argv))
+    monkeypatch.setattr(base, "run_command", run_command)
     commit, cache = "c" * 40, tmp_path / "cache"
 
     base.built_tree(tmp_path, commit, cache, ("web",))
@@ -47,6 +57,43 @@ def test_a_base_builds_a_native_tools_headless_binary_only_for_a_native_project_
     base.built_tree(tmp_path, commit, cache, ("app",))
     base.built_tree(tmp_path, commit, cache, ("app",))
     assert ran[before:] == list(native_headless("app"))
+
+
+def test_only_a_tool_that_does_not_compile_is_recorded_as_having_no_headless_binary(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    commit, cache = "c" * 40, tmp_path / "cache"
+    directory = cache / "bases" / commit
+    (directory / "repo/product").mkdir(parents=True)
+    (directory / "repo/product/projects.yaml").write_text(PROJECTS)
+    shutil.copytree(SCHEMAS, directory / "repo/schemas")
+    (directory / "built").write_text(commit)
+    marker = directory / "headless-app"
+    results: dict[str, StepResult] = {}
+
+    def run_command(argv: tuple[str, ...], *_: object) -> StepResult:
+        return results.get(argv[0], StepResult(0, ""))
+
+    monkeypatch.setattr(base, "run_command", run_command)
+    cases = [
+        ("bash", StepResult(1, "could not resolve host"), ErrorCode.VALIDATOR_INTERNAL),
+        ("bash", StepResult(124, "", timed_out=True), ErrorCode.VALIDATOR_INTERNAL),
+        ("cargo", StepResult(-15, "Compiling app"), ErrorCode.VALIDATOR_INTERNAL),
+        ("cargo", StepResult(KILLED, "Compiling app"), ErrorCode.VALIDATOR_INTERNAL),
+        ("cargo", StepResult(101, "No space left on device"), ErrorCode.VALIDATOR_INTERNAL),
+        ("cargo", StepResult(101, RUSTC_KILLED), ErrorCode.VALIDATOR_INTERNAL),
+        ("cargo", StepResult(124, "", timed_out=True), ErrorCode.VALIDATOR_BASE_BROKEN),
+    ]
+    for program, result, code in cases:
+        results = {program: result}
+        with pytest.raises(HarnessError) as error:
+            base.built_tree(tmp_path, commit, cache, ("app",))
+        assert error.value.code == code, result
+        assert not marker.exists(), "nothing says the tool does not compile"
+
+    results = {"cargo": StepResult(101, "error[E0425]: cannot find value")}
+    base.built_tree(tmp_path, commit, cache, ("app",))
+    assert marker.read_text().startswith("not built: ") and "E0425" in marker.read_text()
 
 
 def _project(name: str, validation: tuple[str, ...] = ()) -> Project:
@@ -131,6 +178,43 @@ def test_a_base_whose_validation_tests_do_not_run_is_broken(
     with pytest.raises(HarnessError) as error:
         base.code_run(tmp_path, project, tmp_path / "out", "c" * 40)
     assert error.value.code == ErrorCode.VALIDATOR_BASE_BROKEN
+    killed = CodeResult({}, {}, ran=False, fault="was killed")
+    monkeypatch.setattr(base, "run_validation", lambda *_, **__: killed)
+    with pytest.raises(HarnessError, match="was killed on this machine") as error:
+        base.code_run(tmp_path, project, tmp_path / "out", "c" * 40)
+    assert error.value.code == ErrorCode.VALIDATOR_INTERNAL, "the base is prepared again"
+
+
+def test_a_bases_static_steps_fail_it_only_by_its_own_fault_and_a_native_tools_run_in_turn(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / "product").mkdir()
+    (tmp_path / "product/projects.yaml").write_text(PROJECTS)
+    shutil.copytree(SCHEMAS, tmp_path / "schemas")
+    (tmp_path / "product/scoring.yaml").write_text(
+        (SCHEMAS.parent / "product/scoring.yaml").read_text()
+    )
+    jobs: list[int] = []
+    errors: list[HarnessError] = []
+
+    def run_static(steps: list[Step], *args: object) -> None:
+        jobs.append(args[-1])  # type: ignore[arg-type]
+        assert "rust-lint" not in [step.name for step in steps] or args[-1] == 1
+        if errors:
+            raise errors[0]
+
+    monkeypatch.setattr(base, "run_static", run_static)
+    base.check_static(tmp_path, ("web", "app"), tmp_path / "logs", "c" * 40, 3)
+    assert jobs == [3, 1], "Cargo locks the build directory a native tool's steps share"
+
+    errors.append(HarnessError(ErrorCode.MINER_LINT, "lint failed", "lint"))
+    with pytest.raises(HarnessError, match="fails the lint step for web") as error:
+        base.check_static(tmp_path, ("web",), tmp_path / "logs", "c" * 40)
+    assert error.value.code == ErrorCode.VALIDATOR_BASE_BROKEN
+    errors[0] = HarnessError(ErrorCode.VALIDATOR_INTERNAL, "lint was killed", "lint")
+    with pytest.raises(HarnessError) as error:
+        base.check_static(tmp_path, ("web",), tmp_path / "logs", "c" * 40)
+    assert error.value is errors[0], "the machine's fault does not mark the base as broken"
 
 
 PACKAGE_SCRIPT = """#!/usr/bin/env bash
@@ -179,6 +263,29 @@ def test_a_package_that_fails_is_recorded_and_not_tried_again(tmp_path: Path) ->
     assert base.package_native(tmp_path, "c1", "app", ("windows",)) == outcome
     assert (repo / "runs.txt").read_text().splitlines() == ["run windows"], "the systems are passed"
     assert not base.reuse_package(tmp_path, "app", "tools/app", "c1", "c2")
+
+
+def test_a_failed_package_is_not_carried_over_though_an_older_download_is_still_there(
+    tmp_path: Path,
+) -> None:
+    repo = _built_base(tmp_path, "c1")
+    base.package_native(tmp_path, "c1", "app")
+    stale = (repo / "tools/app/dist/app-linux-x86_64.tar.gz").read_text()
+    base.forget_package(tmp_path, "c1", "app")
+    (repo / "broken").touch()
+    failed = base.package_native(tmp_path, "c1", "app")
+    assert failed.splitlines()[-1] == "not packaged"
+    assert (repo / "tools/app/dist/app-linux-x86_64.tar.gz").read_text() == stale
+    later = _built_base(tmp_path, "c2")
+    assert not base.reuse_package(tmp_path, "app", "tools/app", "c1", "c2")
+    assert not (later / "tools/app/dist").exists(), "the earlier settings' download stays behind"
+    assert base.package_outcome(tmp_path, "c2", "app") is None, "so c2 is packaged itself"
+
+    partly = "windows: the build failed\nlinux: packaged app-linux-x86_64.tar.gz, 4 bytes"
+    assert base.has_downloads(partly) and not base.has_downloads(failed)
+    assert not base.has_downloads("windows: skipped, the MinGW compiler is not installed")
+    (tmp_path / "bases/c1/package-app").write_text(partly)
+    assert base.reuse_package(tmp_path, "app", "tools/app", "c1", "c2"), "one system is enough"
 
 
 def test_a_dropped_tree_keeps_its_results_and_is_built_again_when_asked(tmp_path: Path) -> None:

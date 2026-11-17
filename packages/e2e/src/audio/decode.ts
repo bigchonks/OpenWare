@@ -110,6 +110,7 @@ function deinterleave(
 	encoding: string,
 	littleEndian: boolean,
 ): Float32Array[] {
+	if (channelCount < 1) throw new Error(`the file says it has ${channelCount} channels`);
 	const [read, width] = pcmReader(encoding, littleEndian);
 	const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
 	const frames = Math.floor(data.length / (width * channelCount));
@@ -123,6 +124,12 @@ function deinterleave(
 		}
 	}
 	return channels;
+}
+
+/** The sample rate a file's header gives, refused when no length in seconds can come from it. */
+function headerRate(rate: number): number {
+	if (!Number.isFinite(rate) || rate < 1) throw new Error(`the file says its rate is ${rate} Hz`);
+	return rate;
 }
 
 function wavEncoding(format: number, bits: number): string {
@@ -145,7 +152,7 @@ function decodeWav(bytes: Uint8Array): Audio {
 	const encoding = wavEncoding(format, bits);
 	return {
 		format: "wav",
-		sampleRate: view.getUint32(4, true),
+		sampleRate: headerRate(view.getUint32(4, true)),
 		channels: deinterleave(data, view.getUint16(2, true), encoding, true),
 		encoding,
 	};
@@ -173,7 +180,7 @@ function decodeAiff(bytes: Uint8Array): Audio {
 	const offset = new DataView(ssnd.buffer, ssnd.byteOffset).getUint32(0);
 	return {
 		format: "aiff",
-		sampleRate: extended(comm.subarray(8, 18)),
+		sampleRate: headerRate(extended(comm.subarray(8, 18))),
 		channels: deinterleave(ssnd.subarray(8 + offset), view.getInt16(0), encoding, littleEndian),
 		encoding,
 	};

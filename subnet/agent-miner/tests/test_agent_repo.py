@@ -1,3 +1,4 @@
+import sys
 from pathlib import Path
 
 import pytest
@@ -6,6 +7,7 @@ from agent_fixture import git
 import suite_agent_miner.repo as repo_module
 from suite_agent_miner.repo import (
     REMOTE,
+    TOKEN_CONFIG,
     GitError,
     changed_paths,
     clear_index,
@@ -88,6 +90,35 @@ def test_configure_and_start_a_round(clone: Path, tmp_path: Path) -> None:
     (tmp_path / "copies" / "other" / "file").write_text("x")
     with pytest.raises(GitError, match="is not a copy of the clone"):
         work_copy(clone, tmp_path / "copies" / "other")
+
+
+def test_the_token_is_kept_in_a_private_file_and_in_no_command_line(
+    clone: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    url, token = 'https://sim.example/a "b"\\c/git/repo.git', 'se"cr\\et'
+    git(clone, "config", f"http.{url}.extraHeader", "Authorization: Bearer old")
+    ran: list[tuple[str, ...]] = []
+    real = repo_module.git
+
+    def recorded(repo: Path, *args: str, check: bool = True) -> str:
+        ran.append(args)
+        return real(repo, *args, check=check)
+
+    monkeypatch.setattr(repo_module, "git", recorded)
+    configure(clone, url, token)
+    configure(clone, url, token)
+    assert ran and not any(token in argument for args in ran for argument in args)
+    kept = clone / ".git" / TOKEN_CONFIG
+    assert token not in (clone / ".git/config").read_text()
+    assert git(clone, "config", "--get-all", f"http.{url}.extraHeader").splitlines() == [
+        f"Authorization: Bearer {token}"
+    ]
+    assert git(clone, "config", "--local", "--get-all", "include.path").split() == [TOKEN_CONFIG]
+    if sys.platform != "win32":
+        assert kept.stat().st_mode & 0o777 == 0o600
+    copy = clone.parent / "copies" / "pdf-toolkit"
+    work_copy(clone, copy)
+    assert token in git(copy, "config", f"http.{url}.extraHeader"), "copies share the header"
 
 
 def test_a_dropped_connection_is_retried_but_a_refusal_is_not(

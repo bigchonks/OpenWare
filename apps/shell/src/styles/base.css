@@ -229,14 +229,6 @@ svg {
 	color: var(--suite-text-muted);
 }
 
-.small {
-	font-size: var(--suite-font-size-sm);
-}
-
-.error {
-	color: var(--suite-danger);
-}
-
 .icon {
 	display: inline-block;
 	vertical-align: middle;

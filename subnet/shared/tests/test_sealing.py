@@ -79,6 +79,19 @@ def test_bundle_must_name_its_project() -> None:
         Bundle.decode(b"\xff")
 
 
+@pytest.mark.parametrize(
+    "payload",
+    [
+        b'{"format":1,"x":' + b"1" * 5000 + b"}",
+        b'{"format":1,"x":' + b"[" * 100_000 + b"]" * 100_000 + b"}",
+    ],
+    ids=["integer past the digit limit", "nesting past the recursion limit"],
+)
+def test_json_the_parser_cannot_load_is_a_seal_error(payload: bytes) -> None:
+    with pytest.raises(SealError, match="not JSON"):
+        Bundle.decode(payload)
+
+
 def test_many_projects_split_across_fields() -> None:
     entries = [entry(f"project-{i:02d}-name", i) for i in range(12)]
     fields = encode_commitment(7, entries)

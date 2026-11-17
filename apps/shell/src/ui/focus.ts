@@ -24,6 +24,46 @@ export function focusContent(): void {
 	main.focus({ preventScroll: true });
 }
 
+/** Focuses a control, or a heading or region, which takes focus only from script. */
+function focusTarget(target: HTMLElement): void {
+	// A control keeps its place in the tab order.
+	if (target.tabIndex < 0 && !target.hasAttribute("tabindex"))
+		target.setAttribute("tabindex", "-1");
+	target.focus();
+}
+
+/**
+ * After an action removes a row, focus goes to the same control of the row now in its place, else
+ * of the row before it, else to `fallback`, instead of falling back to the page. `controls` selects
+ * that control in every row and `index` is the removed row's position among them.
+ */
+export function focusAfterRemoval(controls: string, index: number, fallback: string): void {
+	requestAnimationFrame(() => {
+		const remaining = document.querySelectorAll<HTMLElement>(controls);
+		const target =
+			remaining[index] ?? remaining[index - 1] ?? document.querySelector<HTMLElement>(fallback);
+		if (target !== null) focusTarget(target);
+	});
+}
+
+/**
+ * After new content replaces the control that had focus, focus goes to what holds that content
+ * instead of falling back to the page: the tab panel around `place`, else the heading of the
+ * section around it, else the page content.
+ */
+export function focusAfterReplacement(place: Element | null): void {
+	requestAnimationFrame(() => {
+		if (!focusLost()) return;
+		const region = place?.closest<HTMLElement>("[role=tabpanel], section[aria-labelledby]") ?? null;
+		const target =
+			region?.getAttribute("role") === "tabpanel"
+				? region
+				: document.getElementById(region?.getAttribute("aria-labelledby") ?? "");
+		if (target?.isConnected) focusTarget(target);
+		else focusContent();
+	});
+}
+
 /** Returns focus to `opener` if it is still on the page, otherwise to the page content. */
 export function restoreFocus(opener: Element | null): void {
 	if (!focusLost()) return;

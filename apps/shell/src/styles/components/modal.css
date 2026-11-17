@@ -72,6 +72,9 @@
 }
 
 .modal__source {
+	display: flex;
+	align-items: center;
+	gap: var(--suite-space-2);
 	margin: var(--suite-space-1) 0 0;
 	font-size: var(--suite-font-size-sm);
 	color: var(--suite-text-muted);
@@ -96,21 +99,8 @@
 	margin-block-start: var(--suite-space-6);
 }
 
-.modal__empty {
-	padding: var(--suite-space-6) var(--suite-space-4);
-	border: 1px dashed var(--suite-border-strong);
-	border-radius: var(--suite-radius);
-	color: var(--suite-text-muted);
-	text-align: center;
-}
-
 /* The cloud picker: one row per file, the whole row opens it. */
 .cloud-files {
-	margin: 0;
-	padding: 0;
-	list-style: none;
-	border: 1px solid var(--suite-border);
-	border-radius: var(--suite-radius);
 	background: var(--suite-surface-sunken);
 }
 
@@ -123,10 +113,6 @@
 	margin: 0;
 	padding: var(--suite-space-2) var(--suite-space-3);
 	transition: background-color var(--motion-fast) var(--suite-easing);
-}
-
-.cloud-file + .cloud-file {
-	border-block-start: 1px solid var(--suite-border);
 }
 
 .cloud-file:first-child {

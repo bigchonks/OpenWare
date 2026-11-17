@@ -3,23 +3,6 @@
 	margin: 0;
 }
 
-.form-error {
-	display: flex;
-	align-items: flex-start;
-	gap: var(--suite-space-2);
-	margin: 0;
-	padding: var(--suite-space-2) var(--suite-space-3);
-	border-radius: var(--suite-radius);
-	background: var(--suite-danger-subtle);
-	color: var(--suite-text);
-	font-size: var(--suite-font-size-sm);
-}
-
-.form-error > .icon {
-	margin-block-start: 1px;
-	color: var(--suite-danger);
-}
-
 /* Signed out: two columns, sign in first. */
 .auth-grid {
 	display: grid;
@@ -75,7 +58,9 @@
 	min-block-size: var(--suite-control-height-large);
 }
 
+/* As tall as the field above it. The label keeps its size, so it still fits a narrow card. */
 .auth-form > button {
+	min-block-size: var(--suite-control-height-large);
 	margin-block-start: var(--suite-space-2);
 }
 
@@ -216,7 +201,7 @@
 	align-items: stretch;
 }
 
-.account-layout > :is(.profile-card, .account-card--wide, .form-error) {
+.account-layout > :is(.profile-card, .account-card--wide, .notice) {
 	grid-column: 1 / -1;
 }
 
@@ -270,27 +255,8 @@
 	gap: var(--suite-space-3);
 }
 
-.account-card__title {
-	display: inline-flex;
-	align-items: center;
-	gap: var(--suite-space-2);
-	margin: 0;
-	font-size: var(--suite-font-size-lg);
-}
-
-.account-card__title > .icon {
-	color: var(--suite-text-muted);
-}
-
 .account-card__text {
 	color: var(--suite-text-muted);
-}
-
-.account-card__warning {
-	padding: var(--suite-space-2) var(--suite-space-3);
-	border-radius: var(--suite-radius);
-	background: var(--suite-warning-subtle);
-	font-size: var(--suite-font-size-sm);
 }
 
 .account-card > :is(.account-card__link, .account-card__action) {
@@ -326,17 +292,13 @@
 	padding-block: var(--suite-space-2);
 }
 
+.account-card > .load-error {
+	padding-block: 0;
+}
+
 .codes-left__count {
 	font-weight: var(--suite-font-weight-medium);
 	font-variant-numeric: tabular-nums;
-}
-
-.key-list {
-	margin: 0;
-	padding: 0;
-	list-style: none;
-	border: 1px solid var(--suite-border);
-	border-radius: var(--suite-radius);
 }
 
 .key-row {
@@ -345,21 +307,6 @@
 	gap: var(--suite-space-3);
 	margin: 0;
 	padding: var(--suite-space-3) var(--suite-space-4);
-}
-
-.key-row + .key-row {
-	border-block-start: 1px solid var(--suite-border);
-}
-
-.key-row__icon {
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	inline-size: var(--suite-control-height);
-	block-size: var(--suite-control-height);
-	border-radius: var(--suite-radius);
-	background: var(--suite-surface-hover);
-	color: var(--suite-text-muted);
 }
 
 .key-row__text {

@@ -1,4 +1,8 @@
-import { type EnvironmentConfig, parseEnvironments } from "@suite/platform/environments";
+import {
+	type EnvironmentConfig,
+	environmentForShell,
+	parseEnvironments,
+} from "@suite/platform/environments";
 import { HttpError } from "./http.ts";
 
 export interface AccountsConfig {
@@ -31,12 +35,13 @@ export function parseConfig(vars: {
 }
 
 /**
- * The shell origin a request comes from. Browsers send Origin on every POST, PUT and DELETE, so
- * a request from anywhere else, such as a tool origin or another site, is refused.
+ * The shell a request was sent to, which must also be where it comes from. Browsers send Origin on
+ * every POST, PUT and DELETE, so a request from anywhere else is refused: a tool origin, another
+ * site, or the shell of another environment, whose pages are on the same site as this one's.
  */
 export function requestOrigin(config: AccountsConfig, request: Request): EnvironmentConfig {
-	const origin = request.headers.get("Origin");
-	const environment = config.environments.find((entry) => entry.shell_origin === origin);
-	if (environment === undefined) throw new HttpError(403, "FORBIDDEN", "Unknown origin");
+	const environment = environmentForShell(config.environments, new URL(request.url));
+	if (environment === undefined || environment.shell_origin !== request.headers.get("Origin"))
+		throw new HttpError(403, "FORBIDDEN", "Unknown origin");
 	return environment;
 }

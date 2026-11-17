@@ -1,17 +1,25 @@
 import type { ToastKind } from "@suite/tool-sdk";
 import { createRoot, createSignal } from "solid-js";
+import type { Source } from "./source.ts";
 
 export interface ToastAction {
 	label: string;
 	run: () => void;
 }
 
+export interface ToastOptions {
+	action?: ToastAction | undefined;
+	/** Stays until it is dismissed, like an error, for a notice about work still going on. */
+	sticky?: boolean;
+}
+
 export interface Toast {
 	id: number;
-	source: string;
+	source: Source;
 	message: string;
 	kind: ToastKind;
 	action?: ToastAction | undefined;
+	sticky: boolean;
 }
 
 export const TOAST_DURATION_MS = 5000;
@@ -24,10 +32,22 @@ interface Countdown {
 	timer?: ReturnType<typeof setTimeout> | undefined;
 }
 
+/** Stops a running countdown, keeping the time it had left. */
+function hold(countdown: Countdown, now: number): void {
+	if (countdown.timer === undefined) return;
+	clearTimeout(countdown.timer);
+	countdown.timer = undefined;
+	countdown.remaining = Math.max(0, countdown.remaining - (now - countdown.startedAt));
+}
+
+/** Errors and sticky notices have no countdown and are the last to make room. */
+const stays = (toast: Toast): boolean => toast.kind === "error" || toast.sticky;
+
 /**
- * Notifications from the shell and from apps. Errors stay until dismissed; the others, including
- * toasts with an action, leave after five seconds, and the countdown stops while the user hovers or
- * focuses the toasts. When too many arrive, the oldest toasts that are not errors make room first.
+ * Notifications from the shell and from apps. Errors and sticky notices stay until dismissed; the
+ * others, including toasts with an action, leave after five seconds, and the countdown stops while
+ * the user hovers or focuses the toasts. When too many arrive, the oldest toasts that would leave
+ * anyway make room first.
  */
 export function createToasts() {
 	const [toasts, setToasts] = createSignal<Toast[]>([]);
@@ -59,12 +79,12 @@ export function createToasts() {
 	}
 
 	/**
-	 * Keeps at most four toasts. The oldest toast that is leaving or not an error goes first, so an
-	 * error is dropped only when every toast is an error.
+	 * Keeps at most four toasts. The oldest toast that is leaving or has a countdown goes first, so
+	 * one that stays is dropped only when every toast stays.
 	 */
 	function trim(visible: Toast[]): Toast[] {
 		while (visible.length > MAX_VISIBLE) {
-			const index = visible.findIndex((toast) => leaving().has(toast.id) || toast.kind !== "error");
+			const index = visible.findIndex((toast) => leaving().has(toast.id) || !stays(toast));
 			const [dropped] = visible.splice(index === -1 ? 0 : index, 1);
 			if (dropped !== undefined) forget(dropped.id);
 		}
@@ -81,11 +101,17 @@ export function createToasts() {
 		dismiss,
 		/** True while a dismissed toast plays its exit motion, just before it is removed. */
 		isLeaving: (id: number) => leaving().has(id),
-		show(source: string, message: string, kind: ToastKind = "info", action?: ToastAction): number {
+		show(
+			source: Source,
+			message: string,
+			kind: ToastKind = "info",
+			options: ToastOptions = {},
+		): number {
 			const id = nextId++;
-			const visible = trim([...toasts(), { id, source, message, kind, action }]);
+			const toast: Toast = { id, source, message, kind, sticky: false, ...options };
+			const visible = trim([...toasts(), toast]);
 			setToasts(visible);
-			if (kind !== "error" && visible.some((toast) => toast.id === id)) {
+			if (!stays(toast) && visible.some((shown) => shown.id === id)) {
 				const countdown: Countdown = { remaining: TOAST_DURATION_MS, startedAt: 0 };
 				countdowns.set(id, countdown);
 				if (!paused) run(id, countdown);
@@ -97,12 +123,7 @@ export function createToasts() {
 			if (paused) return;
 			paused = true;
 			const now = Date.now();
-			for (const countdown of countdowns.values()) {
-				if (countdown.timer === undefined) continue;
-				clearTimeout(countdown.timer);
-				countdown.timer = undefined;
-				countdown.remaining = Math.max(0, countdown.remaining - (now - countdown.startedAt));
-			}
+			for (const countdown of countdowns.values()) hold(countdown, now);
 		},
 		resume(): void {
 			if (!paused) return;

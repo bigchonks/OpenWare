@@ -108,7 +108,7 @@ describe("architecture metrics", { timeout: 60_000 }, () => {
 		expect(tools.example).toMatchObject({
 			duplicated_lines: 0,
 			import_cycles: 0,
-			shared_exports: 1,
+			shared_exports: 2,
 			baseline_entries: 0,
 		});
 	});

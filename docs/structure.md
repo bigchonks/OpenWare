@@ -79,7 +79,19 @@ A project with `kind: native` in `product/projects.yaml` is a desktop tool: one 
 
 Rust files are named in snake_case. The crate denies unsafe code, `unwrap`, `expect`, `panic` and printing to standard output, and clippy runs with warnings as errors. The tool builds offline from `target/native-vendor`, which `scripts/native-vendor.sh` fills from the lockfile, and builds into `target/native`, so run Cargo as the check does: `cargo build --config tools/<tool>/.cargo/config.toml --offline --manifest-path tools/<tool>/Cargo.toml`. A native tool's own tests sit in `tools/<tool>/tests/e2e/<feature>/*.spec.ts`, written with `@suite/e2e/native`.
 
-Every native tool depends on the `suite-native` crate in [`packages/native-sdk`](../packages/native-sdk/README.md), owner code as the tool SDK is for browser tools ([D52](decisions/0052-versions-and-in-app-updates.md)). The version a tool shows is `suite_native::version()`, and it checks for, downloads and installs updates only through `suite_native::updates`. A tool has no version number, network request or binary replacement of its own.
+Every native tool depends on the `suite-native` crate in [`packages/native-sdk`](../packages/native-sdk/README.md), owner code as the tool SDK is for browser tools ([D52](decisions/0052-versions-and-in-app-updates.md)). The version a tool shows is `suite_native::version()`, and it checks for, downloads and installs updates only through `suite_native::updates`. A tool has no version number, network request or binary replacement of its own. The checker refuses the names under `rust.forbidden_paths` in `structure.yaml`, `std::net`, the socket types such as `TcpStream` and the `ToSocketAddrs` host lookup, in every Rust file `[rust-forbidden-path]`.
+
+A feature folder is named in kebab-case and a Rust module in snake_case, so a module whose folder has a hyphen is declared with `#[path]`. The path is a plain string that stays in the folder of the file or below it, so the checker reads the file the compiler loads `[rust-module-path]`. That holds for every `path =` in the attribute, also inside `#[cfg_attr(...)]`:
+
+```rust
+// Bad
+#[path = "../../target/extra.rs"]
+mod extra;
+
+// Good: src/lib.rs, inside `pub mod features { ... }`
+#[path = "play-at-speed/mod.rs"]
+pub mod play_at_speed;
+```
 
 A native tool is packaged for Windows and Linux ([D51](decisions/0051-desktop-downloads.md)), so its code compiles for both. A crate that `Cargo.toml` lists under `[target.'cfg(target_os = "linux")'.dependencies]`, such as `livi` for LV2 plug-ins, exists on Linux only: every use of it sits behind `#[cfg(target_os = "linux")]`, and the feature reports that it is unavailable elsewhere.
 
@@ -91,7 +103,11 @@ The name in brackets is the rule id that appears in checker errors.
 
 Every file under `tools/` must match a role in `structure.yaml`. Any other file fails.
 
+The checker skips build output and installed packages only where the build tools put them: `node_modules/`, `dist/` and `target/` directly in `tools/<tool-id>/`, and `pkg/` and `target/` directly in a crate. A folder with one of these names anywhere else is read like any other, so its files need a role. A symbolic link never has a role: a tool holds regular files only.
+
 Bad: `tools/pdf-toolkit/src/utils/helpers.ts`
+
+Bad: `tools/pdf-toolkit/src/features/merge/logic/dist/worker.ts`
 
 Good: `tools/pdf-toolkit/src/features/merge/logic/parse-range.ts`
 
@@ -146,7 +162,7 @@ pub use merge::merge_pages;
 
 ### Logic is pure `[pure]`
 
-`logic/` files take data in and return data. They never use the DOM, the network, storage, timers, randomness or the clock. The banned names are `impure_globals` and `impure_members` in `structure.yaml`, such as `window`, `document`, `fetch`, `localStorage`, `setTimeout`, `Date.now` and `Math.random`.
+`logic/` files take data in and return data. They never use the DOM, the network, storage, timers, randomness or the clock. The banned names are `impure_globals` and `impure_members` in `structure.yaml`, such as `window`, `document`, `fetch`, `localStorage`, `setTimeout`, `Date.now` and `Math.random`. A `declare` line does not make one of them local.
 
 ```ts
 // Bad: logic/stamp-name.ts
@@ -213,7 +229,7 @@ import { parseRange } from "../../../shared/parse-range.ts";
 
 ### Stay inside your tool `[import-escapes-tool]`
 
-Relative imports may not leave `tools/<tool-id>/`. Use packages for anything outside the tool.
+Relative imports may not leave `tools/<tool-id>/`. Use packages for anything outside the tool. A file named by `new URL("...", import.meta.url)` counts as an import: this rule, the layer rules and the feature rule apply to it, whether the path is in quotes or backticks.
 
 ```ts
 // Bad
@@ -277,9 +293,13 @@ Fix the code the check reports instead of switching the check off.
 
 Colours, fonts and font sizes in stylesheets and `style` attributes come from the SDK's theme tokens, every `var(--suite-*)` names a real token, `!important` is not allowed, and `tool.yaml` declares `ui.theme`. [docs/styling.md](styling.md) explains each rule with examples, lists the token families and describes the recommended layout patterns.
 
-### Safe Rust `[rust-forbid-unsafe]` `[rust-unsafe]` `[rust-forbidden-attribute]`
+### Safe Rust `[rust-forbid-unsafe]` `[rust-unsafe]` `[rust-forbidden-attribute]` `[rust-forbidden-macro]`
 
-Every crate's `lib.rs` starts with `#![forbid(unsafe_code)]`. The `unsafe` keyword is not allowed. Attributes that switch lints off, `#[allow(...)]` and `#[expect(...)]`, are not allowed either. Clippy runs with warnings as errors and bans `unwrap` and `expect` outside tests.
+Every crate's `lib.rs` starts with `#![forbid(unsafe_code)]`. The `unsafe` keyword is not allowed. Attributes that switch lints off, `#[allow(...)]` and `#[expect(...)]`, are not allowed either, also inside `#[cfg_attr(...)]`. Clippy runs with warnings as errors and bans `unwrap` and `expect` outside tests.
+
+Every attribute is written out in full, so the checker reads the attribute the compiler sees. Spaces or comments between `#` and `[` change nothing: `# [allow(...)]` is `#[allow(...)]`. A macro may not put an attribute together: a `$` variable inside an attribute's brackets, as in `#[$meta]` or `#[doc = $text]`, and a `#` that opens no attribute are not allowed. A raw identifier such as `r#type` is fine.
+
+The macros under `rust.forbidden_macros` in `structure.yaml` are not allowed. `include!` is one: it pastes code from a file the checker does not read. Write the code in a module file and declare it with `mod`. Importing the macro under another name, as in `use std::include as paste;`, is not allowed either. `include_str!` is fine, for example to read the theme as [docs/styling.md](styling.md) shows.
 
 ```rust
 // Bad
@@ -294,17 +314,39 @@ pub fn low_byte(value: u32) -> u8 {
 }
 ```
 
+### Crates only export `[rust-js-import]`
+
+A crate under `crates/` takes data in and returns data. It imports nothing from JavaScript: `extern` blocks, which wasm-bindgen fills with JavaScript functions or with code from an `inline_js` string, and wasm-bindgen's `link_to!`, under its own name or another, are not allowed.
+
+```rust
+// Bad
+#[wasm_bindgen]
+extern "C" {
+    fn alert(text: &str);
+}
+
+// Good
+#[wasm_bindgen]
+pub fn page_count(data: &[u8]) -> u32 {
+    count_pages(data)
+}
+```
+
+Read what the crate needs in `logic/` or `state.ts` and pass it in as a parameter.
+
 ### No unused code
 
 knip reports unused files and exports, and imports of packages that `package.json` does not list. Delete what nothing uses, or remove its `export`. Tool `package.json` files belong to the owner and list every allowed package up front, so a listed package that is not used is fine.
 
 ## Security rules
 
-`pnpm structure check:security` scans every TypeScript file and every `index.html` under `tools/`. It parses the files and never runs them. Like the rules above, every finding is a hard gate. A local variable or property that only shares a name, such as a parameter called `fetch` or `options.window`, is fine.
+`pnpm structure check:security` scans every TypeScript file and every `index.html` under `tools/`. It parses the files and never runs them. Like the rules above, every finding is a hard gate. A local variable or property that only shares a name, such as a parameter called `fetch` or `options.window`, is fine. A `declare` line does not make a name local: `declare const fetch: ...` still names the global, and so does `fetch` in `{ fetch }`.
+
+The scan reads names, so it is a best effort and not a sandbox: code that builds a name at runtime can still get past it. The tool's frame, its content security policy and the harness container are the barriers; the scan keeps honest code clear of them and makes the rest stand out.
 
 ### No code from strings `[security:eval]` `[security:function-constructor]` `[security:string-timer]` `[security:dynamic-import]`
 
-`eval`, the `Function` constructor, calls to `.constructor(...)`, string arguments to `setTimeout` and `setInterval`, and `import()` are not allowed.
+`eval`, the `Function` constructor, reading `.constructor` from a value, strings given to `setTimeout` and `setInterval`, also through a variable or parameter that holds a string, `import()` and `import.meta.glob` are not allowed.
 
 ```ts
 // Bad
@@ -318,17 +360,21 @@ import { parsePdf } from "./parse-pdf.ts";
 
 ### No network outside the bridge `[security:network]`
 
-Tools have no network access. `fetch`, `XMLHttpRequest`, `WebSocket`, `EventSource`, `navigator.sendBeacon`, `importScripts`, `RTCPeerConnection` and `WebTransport` are not allowed, also through `window.`, `globalThis.` or `self.`. Load and save data through the bridge: `suite.files.open`, `suite.files.save`, `suite.scratch` and `suite.cloud`.
+Tools have no network access. `fetch`, `XMLHttpRequest`, `WebSocket`, `EventSource`, `navigator.sendBeacon`, `importScripts`, `RTCPeerConnection`, its prefixed forms `webkitRTCPeerConnection` and `mozRTCPeerConnection`, and `WebTransport` are not allowed, also through `window.`, `globalThis.`, `self.`, `frames.`, `top.`, `parent.` or `opener.`. Apart from `fetch`, these names are not allowed as a member of any object either, such as `event.view.WebSocket` or `options.sendBeacon`, because a window reached through an event has them too. Load and save data through the bridge: `suite.files.open`, `suite.files.save`, `suite.scratch` and `suite.cloud`.
 
-### No HTML or script injection `[security:html-injection]` `[security:script-element]`
+### No HTML or script injection `[security:html-injection]` `[security:script-element]` `[security:event-attribute]`
 
-Do not assign `innerHTML`, `outerHTML` or `srcdoc`, in code or as a JSX attribute. Do not call `insertAdjacentHTML`, `document.write` or `createElement("script")`. Render with Solid JSX, or set `textContent` for plain text. `createElement` takes a literal tag name.
+Do not assign `innerHTML`, `outerHTML` or `srcdoc`: in code, as a JSX attribute, as a property of an object literal such as `Object.assign(el, { innerHTML })`, or with `setAttribute("srcdoc", ...)`. Do not call `insertAdjacentHTML`, `document.write` or `createElement("script")`. Render with Solid JSX, or set `textContent` for plain text. `createElement` takes a literal tag name. `setAttribute` takes a literal attribute name that does not start with `on`; attach handlers in JSX, like `<button onClick={save}>`.
 
 ### No hidden global access `[security:global-access]`
 
-Computed access such as `window[name]`, `globalThis[...]` or `self[...]`, `Reflect.get` on these objects, and using `window`, `globalThis` or `self` as a value can reach any global. Use fixed property names, like `window.innerWidth`.
+Computed access such as `window[name]`, `globalThis[...]` or `self[...]`, `Reflect.get` on these objects, and using `window`, `globalThis`, `self`, `frames`, `top`, `parent` or `opener` as a value can reach any global. So can another name for the window or the document: `defaultView`, `contentWindow` and `contentDocument` are not allowed on any object, `document` is not stored under another name, and `import.meta` is not used as a value. Use fixed property names, like `window.innerWidth`, `document.title` and `import.meta.url`.
 
-### Workers from the tool's own files `[security:worker]`
+### No Node APIs `[security:node]`
+
+Tool code runs in the browser, and its tests need nothing from Node. `process`, `require`, `module`, `Bun`, `Deno`, `import.meta.dirname`, `import.meta.filename` and `import.meta.resolve` are not allowed, in `headless.ts`, unit tests, browser tests and benchmark flows too. Take data through the bridge, and read test fixtures with the helpers of `@suite/e2e` and `@suite/tool-sdk/testing`. The owner's `vite.config.ts` names its folder with `import.meta.dirname`.
+
+### Workers and URLs from the tool's own files `[security:worker]` `[security:asset-url]`
 
 Create a worker only from a relative path in the tool:
 
@@ -336,13 +382,33 @@ Create a worker only from a relative path in the tool:
 const worker = new Worker(new URL("./render-worker.ts", import.meta.url), { type: "module" });
 ```
 
+The build bundles the file that `new URL("...", import.meta.url)` names, in a worker or anywhere else. The path is a relative string literal, not a template with `${...}`, and names a file of the tool that has a role in `structure.yaml`, with its extension. The build strips types before it looks for these URLs, so parentheses and type assertions such as `import.meta.url as string` or `new (URL)(...)` change nothing: the same rules apply.
+
+```ts
+// Bad
+const data = new URL("../../../../../package.json", import.meta.url);
+const icon = new URL(`./icons/${name}.ts`, import.meta.url);
+```
+
 ### Readable source `[security:long-line]` `[security:encoded-string]` `[security:escapes]` `[security:decode]`
 
 Source must stay readable. These are not allowed: lines over 400 characters, string or template literals over 256 characters that look like base64 or hex, more than 20 `\x` or `\u` escapes in one file, `String.fromCharCode`, `String.fromCodePoint` and `atob`. To decode bytes, use `new TextDecoder().decode(bytes)`.
 
-### index.html `[security:inline-script]` `[security:external-source]` `[security:event-attribute]` `[security:javascript-url]`
+### index.html `[security:inline-script]` `[security:external-source]` `[security:event-attribute]` `[security:javascript-url]` `[security:html-element]` `[security:malformed-html]` `[security:meta-refresh]`
 
-A tool's `index.html` loads its code with `<script type="module" src="/src/main.tsx"></script>`. Inline `<script>` code, `src` or `href` values that point to another origin (`http:`, `https:`, `//`), `on*` event attributes and `javascript:` URLs are not allowed.
+A tool's `index.html` loads its code with `<script type="module" src="/src/main.tsx"></script>`, with nothing between the two tags, not even a comment. Inline `<script>` code, `src` or `href` values that point to another origin (`http:`, `https:`, `//`), `on*` event attributes, `srcdoc` attributes and `javascript:` URLs are not allowed. A `<script src>` or a `<link href>` names a file of the tool that has a role, such as `/src/main.tsx` or `/src/main.css`.
+
+The page holds only `<html>`, `<head>`, `<meta>`, `<title>`, `<link>`, `<style>`, `<body>`, `<div>`, `<script>` and `<a>`; everything the user sees is rendered by Solid components. `<meta http-equiv="refresh">` is not allowed.
+
+The checker reads the page as a browser does, and refuses markup that browsers could read differently. Write each tag as `<name attribute="value">`, with spaces between attributes, and write a literal `<` in text as `&lt;`.
+
+```html
+<!-- Bad -->
+<script/src="/src/main.tsx"></script>
+
+<!-- Good -->
+<script type="module" src="/src/main.tsx"></script>
+```
 
 ## Ratchet
 
@@ -369,20 +435,20 @@ When the owner tightens `structure.yaml`, existing code that breaks the new rule
 
 | Command | What it does |
 |---|---|
-| `pnpm structure check [paths...]` | Runs the structure rules on `tools/`, or only reports the given paths. Add `--json` for machine output. |
+| `pnpm structure check [paths...]` | Runs the structure rules on `tools/`. With paths, it checks only the tools they lie in and reports only those paths. Add `--json` for machine output. |
 | `pnpm structure check --changed <file>` | Applies the baseline, except to the paths listed in `<file>`, one repository-relative path per line. |
 | `pnpm structure check --no-baseline` | Reports every finding, including those the baseline accepts. |
 | `pnpm structure check:deps` | Runs the import rules through dependency-cruiser. The rules are generated from `structure.yaml` and `projects.yaml`. |
-| `pnpm structure check:policy` | Checks that every dependency uses `catalog:`, that versions are pinned, and that each tool uses only its project's `allowed_packages`. |
+| `pnpm structure check:policy` | Checks that every dependency uses `catalog:`, that versions are pinned, and that each tool uses only its project's `allowed_packages`. For a native tool, its `Cargo.toml` pins each crate with `=x.y.z` from crates.io, has no `[patch]` or `[replace]` section, lists exactly the project's `allowed_packages` beside `suite-native`, and forbids unsafe code. `packages/native-sdk/Cargo.toml` is checked the same way, without the allowlist. |
 | `pnpm structure check:knip` | Finds unused files and exports, and imports of unlisted packages. |
-| `pnpm structure check:security` | Runs the security rules on `tools/`. Add `--json` for machine output. |
+| `pnpm structure check:security [paths...]` | Runs the security rules on `tools/`. With paths, it scans only the tools they lie in and reports only those paths. Add `--json` for machine output. |
 | `pnpm structure check:rust` | Runs `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check`. |
 | `pnpm structure new feature <tool> <feature>` | Creates `features/<feature>/` with `index.ts` and a panel component with its test. |
 | `pnpm structure new logic <tool> <feature> <name>` | Creates `logic/<name>.ts` and its test. |
 | `pnpm structure new component <tool> <feature> <Name>` | Creates `ui/<name>.tsx` and its test. |
-| `pnpm structure new crate <tool> <name>` | Creates `crates/<name>/` with `Cargo.toml` and `src/lib.rs`. |
 | `pnpm structure metrics [tools...]` | Prints the ratchet metrics per tool as a table. Add `--json` for machine output. |
 | `pnpm structure baseline write` | Owner command: records the current findings of `check` in `structure-baseline.yaml`. |
 | `pnpm structure new tool <tool> "<Name>"` | Owner command: creates `tools/<tool>/` with `tool.yaml`, `package.json`, `tsconfig.json`, `vite.config.ts`, `index.html`, `src/main.tsx` and `src/main.css`. The owner then adds the project to `product/projects.yaml`. |
+| `pnpm structure new crate <tool> <name>` | Owner command, as `Cargo.toml` and `Cargo.lock` are owner files: creates `crates/<name>/` with `Cargo.toml` and `src/lib.rs`, under a name no other crate in the workspace has. `cargo check --offline -p <name>` then adds the crate to `Cargo.lock`, which `build:wasm` needs. |
 
-Commands exit with 0 when everything passes, 1 when there are findings and 2 on a usage error. Scaffolded files pass the checker as they are. A new feature still has to be placed in the frame.
+Commands exit with 0 when everything passes, 1 when there are findings and 2 on a usage error. Scaffolded files pass the checker as they are. A new feature still has to be placed in the frame. The scaffolding commands write browser files, so they refuse a native tool. A logic or component name can be given in kebab-case, as the file is named; a name such as `PDFViewer`, whose file name would lead to a different export, is refused with the spelling to use.

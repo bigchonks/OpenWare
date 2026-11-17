@@ -1,4 +1,5 @@
 import json
+import os
 import re
 import shutil
 from dataclasses import dataclass, field
@@ -21,6 +22,7 @@ from suite_harness.gates.build import (
     crate_names,
     sandbox_limits,
 )
+from suite_harness.gates.playwright_report import test_outcomes
 from suite_harness.gates.ratchet import check_ratchet, tool_metrics
 from suite_harness.gates.record import GateLog
 from suite_harness.gates.scope import ClaimInputs, check_claims, check_scope, claim_scope
@@ -33,12 +35,21 @@ from suite_harness.gates.verify import (
     run_browser_tests,
     serving_tree,
 )
+from suite_harness.locking import exclusive
 from suite_harness.model.connect import direct_client
 from suite_harness.patch import Patch, check_safety, parse_patch
 from suite_harness.quality import Review, components, quality_factor, review
-from suite_harness.report import HARNESS_VERSION, check_report, error_block, now, sha256, status_of
+from suite_harness.report import (
+    HARNESS_VERSION,
+    REPORT_SCHEMA,
+    check_report,
+    error_block,
+    now,
+    sha256,
+    status_of,
+)
 from suite_harness.sandbox.base import BaseWorkspace, ensure_built, ensure_clone
-from suite_harness.sandbox.docker import Container, Mount, StepResult
+from suite_harness.sandbox.docker import Container, Mount, StepResult, owner_of, remove_owned
 from suite_harness.sandbox.image import ensure_image
 from suite_harness.sandbox.trees import Tree, copy_tree, overlay
 from suite_harness.scoring import inflated, submission_score, submission_value
@@ -103,6 +114,12 @@ class Evaluation:
         assert self.base is not None
         return self.base.repo
 
+    @property
+    def owner(self) -> str:
+        """The owner label of this evaluation's containers and networks: its work directory,
+        which no other evaluation uses at the same time."""
+        return owner_of(self.config.work)
+
     def need(self) -> tuple[Manifest, Project, Scoring, Spec, BaseWorkspace, Candidate, Patch]:
         parts = (
             self.manifest,
@@ -123,6 +140,9 @@ def evaluate(config: HarnessConfig, submission: Submission) -> dict[str, Any]:
     run = Evaluation(config, submission)
     started = now()
     error: HarnessError | None = None
+    if config.evidence_script is None:
+        # What an evaluation that was killed in this work directory left running.
+        remove_owned(run.owner)
     if config.work.exists():
         shutil.rmtree(config.work)
     config.work.mkdir(parents=True)
@@ -225,11 +245,14 @@ def _sandbox_gates(run: Evaluation) -> None:
     (source / ".harness/changed.txt").write_text("\n".join(patch.touched_paths) + "\n")
     crates_changed = any("/crates/" in path for path in patch.touched_paths)
     crates = crate_names(source / project.tool_dir)
-    steps = candidate_steps(run.tool, crates, crates_changed, DOCKER_PATHS)
+    # The shell is protected, so main's build of it, already in every served tree, is the
+    # candidate's too.
+    steps = candidate_steps(run.tool, crates, crates_changed, DOCKER_PATHS, shell=False)
     tree = _tree(run, "repo", source)
     run.build = build_candidate_tree(
-        tree, run.image, scoring.limits, steps, run.gates, run.config.work / "artifacts"
-    )
+        tree, run.image, scoring.limits, steps, run.gates, run.config.work / "artifacts",
+        tool=run.tool, owner=run.owner,
+    )  # fmt: skip
     if run.config.screen_only:
         return
     run.evidence.base_metrics = tool_metrics(base.metrics(), run.tool)
@@ -249,19 +272,53 @@ def _regression_files(root: Path, project: Project) -> list[str]:
     return [str(p.relative_to(root)) for p in specs] + [ACCESSIBILITY_SPEC]
 
 
+def _cached_browser_run(cache: Path, files: list[str]) -> BrowserRun | None:
+    """Main's results kept in `cache` for exactly `files`. None when there are none, or the
+    file cannot be read."""
+    try:
+        data = json.loads(cache.read_text())
+        if data["files"] != files:
+            return None
+        return BrowserRun(data["outcomes"], data["axe"], None, StepResult(0, "cached"))
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
 def _base_browser_run(run: Evaluation, files: list[str]) -> BrowserRun:
-    """Main's own results for its tests, cached per commit and project."""
+    """Main's own results for its tests, cached per commit and project. Evaluations that share
+    the cache wait for the one that runs them.
+
+    Only a run that reached its end is a result. One stopped at the time limit, or one whose
+    runner left no test results, would read as every test failing on main, which lets a change
+    break any of them and counts each accessibility violation main already has as new: it fails
+    the evaluation as the validator's fault and is not kept.
+    """
     _, project, scoring, _, base, _, _ = run.need()
     cache = base.directory / f"browser-{project.id}.json"
-    if cache.is_file():
-        data = json.loads(cache.read_text())
-        if data["files"] == files:
-            return BrowserRun(data["outcomes"], data["axe"], None, StepResult(0, "cached"))
-    tree = _tree(run, "repo", serving_tree(base, run.config.work / "trees/base-serve", None, {}))
-    result = run_browser_tests(
-        tree, run.image, scoring.limits, files, run.tool, scoring.limits.step_seconds["e2e"]
-    )
-    cache.write_text(json.dumps({"files": files, "outcomes": result.outcomes, "axe": result.axe}))
+    timeout = scoring.limits.step_seconds["e2e"]
+    with exclusive(base.directory / f"browser-{project.id}.lock"):
+        kept = _cached_browser_run(cache, files)
+        if kept is not None:
+            return kept
+        source = serving_tree(base, run.config.work / "trees/base-serve", None, {})
+        result = run_browser_tests(
+            _tree(run, "repo", source), run.image, scoring.limits, files, run.tool, timeout,
+            owner=run.owner,
+        )  # fmt: skip
+        if result.step.timed_out:
+            raise HarnessError(
+                ErrorCode.VALIDATOR_BASE_BROKEN,
+                f"Main's own browser tests ran over {timeout} seconds on {base.commit[:9]}",
+            )
+        if not test_outcomes(result.report):
+            raise HarnessError(
+                ErrorCode.VALIDATOR_DOCKER,
+                f"Main's own browser tests left no results on {base.commit[:9]}:\n{result.log}",
+            )
+        data = {"files": files, "outcomes": result.outcomes, "axe": result.axe}
+        temporary = cache.with_name(f".{cache.name}.{os.getpid()}")
+        temporary.write_text(json.dumps(data))
+        temporary.replace(cache)
     return result
 
 
@@ -280,7 +337,9 @@ def _browser_gates(run: Evaluation) -> None:
         base_run = _base_browser_run(run, files)
         source = serving_tree(base, run.config.work / "trees/candidate-serve", artifacts, overlay)
         tree = _tree(run, "repo", source)
-        candidate_run = run_browser_tests(tree, run.image, scoring.limits, suite, run.tool, timeout)
+        candidate_run = run_browser_tests(
+            tree, run.image, scoring.limits, suite, run.tool, timeout, owner=run.owner
+        )
         check_regressions(base_run, candidate_run, timeout)
         if merge:
             check_merged_suite(base_run, candidate_run)
@@ -331,7 +390,9 @@ def _benchmarks(run: Evaluation) -> None:
         mounts = [m for b in benchmarks.values() for m in _inputs_for(run, b)[1]][:1]
         trees = (base_tree, cand_tree)
         harness = harness_source(run.config.cache)
-        with bench_session(run.image, trees, run.tool, scoring, mounts, harness) as session:
+        with bench_session(
+            run.image, trees, run.tool, scoring, mounts, harness, owner=run.owner
+        ) as session:
             for path, benchmark in benchmarks.items():
                 inputs, _ = _inputs_for(run, benchmark)
                 try:
@@ -339,6 +400,8 @@ def _benchmarks(run: Evaluation) -> None:
                 except BenchmarkError as failure:
                     if failure.side == "candidate":
                         regressions.append(f"{path}: {failure}")
+                    if session.ended:
+                        break
                     continue
                 run.benchmarks += rows
                 run.evidence.benchmarks[path] = rows
@@ -384,11 +447,13 @@ def _claim_test_runs(run: Evaluation) -> None:
             {t: files[t] for t in e2e},
         )
         on_base = run_browser_tests(
-            _tree(run, "repo", base_source), run.image, scoring.limits, e2e, run.tool, timeout
-        )
+            _tree(run, "repo", base_source), run.image, scoring.limits, e2e, run.tool, timeout,
+            owner=run.owner,
+        )  # fmt: skip
         on_cand = run_browser_tests(
-            _tree(run, "repo", cand_source), run.image, scoring.limits, e2e, run.tool, timeout
-        )
+            _tree(run, "repo", cand_source), run.image, scoring.limits, e2e, run.tool, timeout,
+            owner=run.owner,
+        )  # fmt: skip
         for path in e2e:
             run.evidence.tests[path] = {
                 "base": on_base.outcomes[path],
@@ -409,15 +474,25 @@ def _unit_tests_on_base(
         (source / path).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(files[path], source / path)
     tree = _tree(run, "repo", source)
-    outcomes = {}
-    with Container(
-        run.image, sandbox_limits(scoring.limits), mounts=tree.mounts(), tmpfs=[tree.tmpfs()]
-    ) as box:
-        box.run(tree.copy_script(), timeout=600)
-        for path in unit:
-            relative = path.removeprefix(f"{project.tool_dir}/")
-            script = f"cd {tree.path} && " + VITEST_BASE.format(tool=run.tool, files=relative)
-            outcomes[path] = "passed" if box.run(script, timeout=timeout).ok else "failed"
+    outcomes: dict[str, str] = {}
+    remaining = list(unit)
+    while remaining:
+        # A test that runs over its time takes the container with it; the tests after it get
+        # a fresh one, so that each fails on main only by what it does itself.
+        with Container(
+            run.image, sandbox_limits(scoring.limits), mounts=tree.mounts(), tmpfs=[tree.tmpfs()],
+            owner=run.owner,
+        ) as box:  # fmt: skip
+            copied = box.run(tree.copy_script(), timeout=600)
+            if not copied.ok:
+                raise HarnessError(
+                    ErrorCode.VALIDATOR_DOCKER, f"Cannot copy the workspace: {copied.output}"
+                )
+            while remaining and box.started:
+                path = remaining.pop(0)
+                relative = path.removeprefix(f"{project.tool_dir}/")
+                script = f"cd {tree.path} && " + VITEST_BASE.format(tool=run.tool, files=relative)
+                outcomes[path] = "passed" if box.run(script, timeout=timeout).ok else "failed"
     return outcomes
 
 
@@ -463,11 +538,14 @@ def _browser_agent(run: Evaluation) -> None:
         source = harness_source(run.config.cache)
         work = run.config.work / "agent"
         model = run.config.model
-        with model_network(run.image, model, max_requests, source, work) as (model_url, network):
+        proxied = model_network(run.image, model, max_requests, source, work, owner=run.owner)
+        with proxied as (model_url, network):
             job = agent_job(
                 criteria, run.tool, model_url, scoring, f"{tree.path}/product/fixtures/{project.id}"
             )
-            run.evidence.agent = run_agent(run.image, tree, scoring, job, network, work, source)
+            run.evidence.agent = run_agent(
+                run.image, tree, scoring, job, network, work, source, owner=run.owner
+            )
         if all(r["verdict"] == "error" for runs in run.evidence.agent.values() for r in runs):
             raise HarnessError(
                 ErrorCode.VALIDATOR_MODEL, "Every browser agent run failed to reach the model"
@@ -620,7 +698,9 @@ def _finish(run: Evaluation, error: HarnessError | None, started: str) -> dict[s
     if run.fingerprints is not None:
         report["fingerprints"] = sorted(run.fingerprints.hashes)
     schema_dir = run.base.repo / "schemas" if run.base else run.config.repo / "schemas"
-    problems = check_report(report, schema_dir)
+    # An evaluation that fails before main is cloned has only the configured repository, which
+    # is bare on a validator and the coordinator: there is no schema to hold its report to.
+    problems = check_report(report, schema_dir) if (schema_dir / REPORT_SCHEMA).is_file() else []
     if problems:
         report["status"] = "error"
         report["error"] = {

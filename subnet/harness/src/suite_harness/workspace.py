@@ -49,7 +49,7 @@ def build_candidate(
     base_commit = _resolve_base(source, main_commit, base)
     repo = clone(source, target, base_commit)
     patch_file = target.parent / f"{target.name}.patch"
-    patch_file.write_text(patch, encoding="utf-8")
+    patch_file.write_text(patch, encoding="utf-8", newline="\n")
     try:
         run_git(repo, "apply", "--index", "--whitespace=nowarn", str(patch_file))
     except GitError as error:

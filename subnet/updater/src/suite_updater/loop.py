@@ -12,6 +12,7 @@ from typing import Protocol
 import httpx
 
 from suite_chain.keys import verify
+from suite_shared.files import write_atomic
 from suite_shared.images import ImageRelease, check_release
 
 log = logging.getLogger("suite_updater")
@@ -54,33 +55,46 @@ class Updater:
 
     def _save(self, release: ImageRelease) -> None:
         self.state_file.parent.mkdir(parents=True, exist_ok=True)
-        self.state_file.write_text(json.dumps(release.to_json()))
+        write_atomic(self.state_file, json.dumps(release.to_json()))
+
+    def _newer(self, current: ImageRelease | None) -> ImageRelease | None:
+        """The published release when the owner signed it and it is newer than `current`."""
+        release = self.published()
+        if release is None:
+            return None
+        check_release(release, self.owner_hotkey(), verify)
+        created = datetime.fromisoformat(release.created_at)
+        if current is not None and created <= datetime.fromisoformat(current.created_at):
+            return None
+        return release
+
+    def _restore(self, applied: ImageRelease | None) -> None:
+        if applied is not None and self.service.running_image() != applied.image:
+            self.service.run(applied.image)
+            log.info("Restored %s", applied.image)
 
     def step(self) -> bool:
         """Runs the newest owner-signed image. Returns True when the service moved to a new image.
 
         A release older than the one applied is refused, so a replayed old signature cannot roll a
-        validator back. The applied image is restored if the container runs anything else.
+        validator back. The applied image is restored if the container runs anything else, also
+        when the published release cannot be fetched, verified, pulled or started.
         """
-        release = self.published()
         current = self.applied()
-        if release is not None:
-            check_release(release, self.owner_hotkey(), verify)
-        newer = release is not None and (
-            current is None
-            or datetime.fromisoformat(release.created_at)
-            > datetime.fromisoformat(current.created_at)
-        )
-        if newer and release is not None:
-            self.service.pull(release.image)
-            self.service.run(release.image)
-            self._save(release)
-            log.info("Now running %s (weights version %d)", release.image, release.weights_version)
-            return True
-        if current is not None and self.service.running_image() != current.image:
-            self.service.run(current.image)
-            log.info("Restored %s", current.image)
-        return False
+        try:
+            release = self._newer(current)
+            if release is not None:
+                self.service.pull(release.image)
+                self.service.run(release.image)
+        except Exception:
+            self._restore(current)
+            raise
+        if release is None:
+            self._restore(current)
+            return False
+        self._save(release)
+        log.info("Now running %s (weights version %d)", release.image, release.weights_version)
+        return True
 
     def run(self) -> None:
         while True:

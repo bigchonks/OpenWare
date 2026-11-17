@@ -17,6 +17,7 @@ import { openApp } from "./services/open-app.ts";
 import { SiteFooter } from "./ui/frame/site-footer.tsx";
 import { SiteHeader } from "./ui/frame/site-header.tsx";
 import { WorkspaceFrame } from "./ui/frame/workspace-frame.tsx";
+import { LoadError } from "./ui/load-error.tsx";
 import { ModalHost } from "./ui/modal-host.tsx";
 import { AccountPage } from "./ui/pages/account-page.tsx";
 import { AppDetailsPage } from "./ui/pages/app-details-page.tsx";
@@ -41,11 +42,12 @@ function ReleaseGate(props: { children: JSX.Element }) {
 				</div>
 			</Match>
 			<Match when={releases.status() === "error"}>
-				<div class="page page--narrow stack stack--loose">
-					<p role="alert">The app list could not be loaded. Check your connection and try again.</p>
-					<button type="button" class="button" onClick={() => location.reload()}>
-						Reload
-					</button>
+				<div class="page page--narrow">
+					<LoadError
+						message="The app list could not be loaded. Check your connection and try again."
+						retryLabel="Reload"
+						onRetry={() => location.reload()}
+					/>
 				</div>
 			</Match>
 			<Match when={releases.status() === "ready"}>{props.children}</Match>
@@ -135,7 +137,7 @@ export function App() {
 		document.title =
 			releases.status() === "ready" ? titleFor(current, routeAppName(current)) : "Suite";
 	});
-	onMount(() => account.refresh());
+	onMount(() => account.sync());
 
 	return (
 		<>

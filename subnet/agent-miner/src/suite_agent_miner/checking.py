@@ -18,6 +18,7 @@ from typing import Any
 
 from suite_agent_miner.client import SimClient
 from suite_agent_miner.config import Config
+from suite_agent_miner.files import write_whole
 from suite_agent_miner.repo import WORK_DIR
 from suite_harness.gates.build import native_build, native_headless
 from suite_harness.local.base import (
@@ -98,20 +99,29 @@ def prepared_at(root: Path, project: str, results: BaseResults) -> Prepared:
 
 
 def read_state(cache: Path) -> dict[str, Any]:
-    path = cache / "state.json"
-    data: dict[str, Any] = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
-    return data
+    """What the miner remembers between runs. A file that is missing or cannot be read holds
+    nothing, so the next write makes it whole again."""
+    try:
+        data = json.loads((cache / "state.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
 
 
 def write_state(cache: Path, **values: Any) -> None:
-    cache.mkdir(parents=True, exist_ok=True)
-    (cache / "state.json").write_text(json.dumps(read_state(cache) | values), encoding="utf-8")
+    write_whole(cache / "state.json", json.dumps(read_state(cache) | values))
+
+
+MINERS_OWN = "miner"
+"""Marks a check.pid entry as the miner's own check, which no other check may stop."""
 
 
 class LocalChecker:
-    def __init__(self, config: Config, client: SimClient) -> None:
+    def __init__(self, config: Config, client: SimClient, *, standalone: bool = False) -> None:
+        """`standalone` is the `agent-miner check` command: a check a later one may stop."""
         self.config, self.client = config, client
         self.repo, self.cache = config.repo, config.cache
+        self.standalone = standalone
         self._syncing = threading.Lock()
 
     def check_seconds(self, project: str) -> float:
@@ -207,14 +217,15 @@ class LocalChecker:
         waiting: Callable[[], None] | None = None,
         abandon: Callable[[], bool] | None = None,
     ) -> CheckReport:
-        """Checks `patch` in `tree`. Checks take turns across projects, so none is slowed by
-        another; `waiting` is called when this one has to wait for its turn, and the wait raises
-        AbandonedError as soon as `abandon` returns true."""
+        """Checks `patch` in `tree`. Checks take turns, across projects and within one, so none
+        is slowed by another; `waiting` is called when this one has to wait for its turn, and the
+        wait raises AbandonedError as soon as `abandon` returns true."""
         work = self.cache / "work" / prepared.project.id
         work.mkdir(parents=True, exist_ok=True)
         stop_earlier_check(work / "check.pid")
-        with exclusive(work / "check.lock"):
-            (work / "check.pid").write_text(str(os.getpid()))
+        with exclusive(work / "check.lock", waiting, abandon):
+            owner = "" if self.standalone else f" {MINERS_OWN}"
+            (work / "check.pid").write_text(f"{os.getpid()}{owner}")
             try:
                 with exclusive(self.cache / "checks.lock", waiting, abandon):
                     return self._check(prepared, base_tree, patch, work, tree)
@@ -254,15 +265,23 @@ class LocalChecker:
 
 
 def stop_earlier_check(pid_file: Path) -> None:
-    """Stops a check still running in this work folder, such as one a CLI agent started before it
-    was stopped at its deadline, so two checks never share the folder or the ports."""
+    """Stops an `agent-miner check` command still running in this work folder, such as one a CLI
+    agent started before it was stopped at its deadline, so two checks never share the folder or
+    the ports. The miner's own check is never stopped: a check that finds it running waits for it,
+    and the file a stopped miner left behind may by now name the running miner."""
     try:
-        pid = int(pid_file.read_text().strip())
+        pid, *owner = pid_file.read_text().split()
+        earlier = int(pid)
     except (OSError, ValueError):
         return
-    command = command_of(pid)
-    if pid != os.getpid() and ("agent-miner" in command or "suite_agent_miner" in command):
-        stop_process(pid)
+    if earlier != os.getpid() and owner != [MINERS_OWN] and _is_check(command_of(earlier)):
+        stop_process(earlier)
+
+
+def _is_check(command: str) -> bool:
+    """Whether a command line is the miner's `check` command, however it was launched."""
+    words = [word.strip("\"'") for word in command.split()]
+    return ("agent-miner" in command or "suite_agent_miner" in command) and "check" in words
 
 
 def report_key(base: str, patch: str) -> str:

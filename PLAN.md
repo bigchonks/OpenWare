@@ -590,7 +590,7 @@ The owner controls every external package and version. Miners cannot add, remove
 - **Approved set:** every npm version lives in one pnpm catalog in `pnpm-workspace.yaml`, next to the lockfile. Every Rust crate version lives in `[workspace.dependencies]` in the root `Cargo.toml`, next to `Cargo.lock`. All four files are protected. Each tool's `package.json` may only reference catalog entries, and each crate's `Cargo.toml` may only reference workspace dependencies.
 - **Per-project allowlist:** `allowed_packages` in `projects.yaml` lists which approved packages each project may import. The generated import rules reject anything else, including packages installed for another tool.
 - **Bundle budgets:** `bundle_budget_kb` caps each tool's production bundle (gzip). Exceeding it fails the build gate.
-- **Installs:** validators and CI install npm packages with `--frozen-lockfile` from a local mirror of the approved set (for example Verdaccio), never from the public registry, and dependency install scripts stay blocked (the pnpm 10 default). Rust crates are vendored into the repository with `cargo vendor` and built offline with `--locked`. Crate build scripts run only inside the network-isolated sandbox, and `cargo-deny` checks licences and advisories.
+- **Installs:** validators and CI install npm packages with `--frozen-lockfile`, so every package must match its integrity hash in the lockfile, and dependency install scripts stay blocked (the pnpm 10 default). The harness sandbox installs offline, from a package store filled from the lockfile when its image is built. Rust crates are vendored into the repository with `cargo vendor` and built offline with `--locked`. Crate build scripts run only inside the network-isolated sandbox, and `cargo-deny` checks licences and advisories.
 - **Updates:** the owner updates monthly, plus urgent security fixes, through Renovate pull requests that must pass the full test and benchmark suite. Vulnerability alerts from `pnpm audit` appear on the dashboard.
 - **Requests:** a miner who needs a package or crate files a proposal. Nothing changes until the owner adds it.
 
@@ -602,7 +602,7 @@ This policy works best with three habits:
 
 ### Making the right shape easy
 
-- `suite new feature <tool> <feature>`, `suite new logic <tool> <feature> <name>`, `suite new component <tool> <feature> <Name>` and `suite new crate <tool> <name>` generate files in the right place from templates.
+- `suite new feature <tool> <feature>`, `suite new logic <tool> <feature> <name>` and `suite new component <tool> <feature> <Name>` generate files in the right place from templates. `suite new crate <tool> <name>` is an owner command, as `Cargo.toml` and `Cargo.lock` are owner files.
 - `miner check` runs the structure checker, the ratchet and every other gate locally before a miner submits.
 - `docs/structure.md` and `llms.txt` explain the layout with examples. The LLM quality review also scores naming clarity and layer choice against `structure.yaml`, as a soft signal on top of the hard gates.
 
@@ -612,7 +612,7 @@ This policy works best with three habits:
 |---|---|
 | Malicious tool code steals user data | Cross-origin sandboxed iframe, network limited to the tool's own static origin, the shell's `frame-src` blocks a tool from navigating its frame to another origin, bridge capabilities, user-selected files only |
 | Malicious server service (Phase 8) | Services written in Rust with `unsafe` banned, gVisor or Firecracker containers, no egress, no secrets, per-job scratch storage, signed job inputs |
-| Supply-chain attack through a dependency | Owner-pinned approved set, frozen lockfile, local mirror, install scripts blocked, `pnpm audit` alerts |
+| Supply-chain attack through a dependency | Owner-pinned approved set, frozen lockfile with integrity hashes, install scripts blocked, offline installs in the harness sandbox, `pnpm audit` alerts |
 | Code hidden behind obfuscation | Gate rejects minified or encoded sources, large binary blobs and `eval`-like constructs |
 | Copying between miners | Timelocked commits, so nobody can read a submission before its round closes |
 | Copying revealed submissions | Value falls in proportion to similarity with recent high-scoring work, to 0 for an exact copy |

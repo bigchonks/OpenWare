@@ -15,13 +15,16 @@ from datetime import UTC, datetime, timedelta
 from typing import Any, Protocol
 
 from suite_devsim.gitrepo import MinerRef
-from suite_devsim.store import Store
+from suite_devsim.store import Entry, Store
 from suite_harness.local.score import RankEntry, rank
-from suite_shared.errors import HarnessError
+from suite_shared.errors import ErrorCode, HarnessError
 
 log = logging.getLogger("suite_devsim.rounds")
 
 MAX_ATTEMPTS = 2
+RETRIES = 2
+"""How often a base is prepared again after a failure that is no fault of the commit."""
+RETRY_MINUTES = 5
 
 
 @dataclass(frozen=True, slots=True)
@@ -38,8 +41,14 @@ class Outcome:
     rebased_onto: str | None = None
 
 
+class CheckDidNotRunError(Exception):
+    """A submission's check on the staging head could not run, twice or while the sim stops."""
+
+
 class Operations(Protocol):
-    def projects(self) -> tuple[str, ...]: ...
+    def projects(self, commit: str | None = None) -> tuple[str, ...]:
+        """The sim's projects at a staging commit, by default the staging head."""
+        ...
 
     def staging_head(self) -> str: ...
 
@@ -58,7 +67,11 @@ class Operations(Protocol):
 
     def evaluate(self, submission: dict[str, Any]) -> Outcome: ...
 
-    def merge(self, round_id: int, project: str, ranked: list[dict[str, Any]]) -> int | None: ...
+    def merge(self, round_id: int, project: str, ranked: list[dict[str, Any]]) -> int | None:
+        """Merges the project's best submission that still passes and returns its id, or None when
+        none merged. Raises CheckDidNotRunError when a check on a staging head that moved could
+        not run, which stops the project's merging for the round."""
+        ...
 
     def after_round(self, round_id: int, merged: bool) -> None: ...
 
@@ -90,8 +103,17 @@ class RoundMachine:
         self.update_pending = False
         self.problems: dict[str, str] = {}
         """Why a project's next round cannot open, by project."""
+        self.merge_problems: dict[str, str] = {}
+        """Why a project's latest round merged nothing though a submission was ready: a check on
+        a staging head that moved could not run. Kept until a later round of the project comes to
+        its merge."""
         self._blocked: dict[str, str] = {}
         """The staging commit each project's base failed on; it is not prepared again."""
+        self._retries: dict[str, tuple[str, int, datetime]] = {}
+        """For a project whose base could not be prepared through no fault of the commit: the
+        commit, how often it failed so, and when it is prepared again."""
+        self._merge_failures: dict[int, int] = {}
+        """How often each round's merge ended in an error that is not a check's own outcome."""
         self._lock = threading.Lock()
 
     # The light steps
@@ -164,7 +186,7 @@ class RoundMachine:
             return False
         round_id, project = current["id"], current["project"]
         projects = self.ops.projects()
-        recorded = 0
+        entries = []
         for ref in self.ops.freeze(round_id, project):
             if ref.commit == current["base_commit"] or ref.project not in projects:
                 continue
@@ -172,12 +194,11 @@ class RoundMachine:
                 self.store.push_time(ref.miner, ref.project, ref.commit) or current["closes_at"]
             )
             tree = self.ops.tree_of(ref.commit)
-            self.store.add_submission(round_id, ref.miner, ref.project, ref.commit, tree, pushed)
-            recorded += 1
-        if recorded:
-            self.store.set_round(round_id, "evaluating")
-        else:
-            self.store.set_round(round_id, "done")
+            entries.append(Entry(ref.miner, ref.project, ref.commit, tree, pushed))
+        # Everything git has to say is read before the round's rows change, in one transaction:
+        # a close that fails or is killed part-way is closed again from the same frozen refs.
+        recorded = self.store.close_round(round_id, entries)
+        if not recorded:
             self.ops.after_round(round_id, merged=False)
         log.info(
             "Round %s of %s closed with %s submissions",
@@ -209,36 +230,83 @@ class RoundMachine:
 
     def _prepare_next(self) -> bool:
         base = self.ops.staging_head()
-        for project in self.ops.projects():
+        for project in self.ops.projects(base):
             current = self.store.current_round(project)
             if current is not None and current["status"] != "done":
                 continue
-            if self._blocked.get(project) == base or self.ops.base_ready(base, project):
+            if self._blocked.get(project) == base or self._waits(project, base):
+                continue
+            if self.ops.base_ready(base, project):
                 continue
             try:
                 self.ops.prepare(base, project)
             except HarnessError as error:
                 if self.stopping():
                     return True
-                self._blocked[project] = base
-                self.problems[project] = (
-                    f"{project}: its next round cannot open, because staging {base[:9]} does not "
-                    f"pass its base checks: {error.message[-1500:]}"
-                )
+                if error.code == ErrorCode.VALIDATOR_BASE_BROKEN or not self._retry(project, base):
+                    self._blocked[project] = base
+                    self.problems[project] = (
+                        f"{project}: its next round cannot open, because staging {base[:9]} does "
+                        f"not pass its base checks: {error.message[-1500:]}"
+                    )
+                else:
+                    self.problems[project] = (
+                        f"{project}: its base on staging {base[:9]} could not be prepared and is "
+                        f"tried again in {RETRY_MINUTES} minutes: {error.message[-1500:]}"
+                    )
                 log.warning(self.problems[project])
             return True
         return False
 
+    def _waits(self, project: str, base: str) -> bool:
+        """Whether the project's base on `base` failed through no fault of the commit and its next
+        try is still to come."""
+        commit, _, again = self._retries.get(project, ("", 0, self.clock()))
+        return commit == base and self.clock() < again
+
+    def _retry(self, project: str, base: str) -> bool:
+        """Notes that the base could not be prepared through no fault of the commit, such as a
+        full disk or a command killed from outside. False once it failed so RETRIES times after
+        the first: a fault that stays is not tried without end, as each try takes the worker."""
+        commit, failed, _ = self._retries.get(project, (base, 0, self.clock()))
+        failed = failed + 1 if commit == base else 1
+        self._retries[project] = (base, failed, self.clock() + timedelta(minutes=RETRY_MINUTES))
+        return failed <= RETRIES
+
     def _finish(self, row: dict[str, Any]) -> None:
+        """Merges the round's best submission of each project and ends the round. A merge that
+        ends in an error of the machine's own is tried MAX_ATTEMPTS times, the worker's pause
+        between them; then the round ends without it, so one round's fault never keeps every
+        other round from its merge. An error raised while the sim stops is not counted."""
         round_id = row["id"]
         projects = [row["project"]] if row["project"] else self.ops.projects()
         merged = False
         for project in projects:
             ranked = self.ranked(round_id, project)
-            if ranked and self.ops.merge(round_id, project, ranked) is not None:
-                merged = True
+            self.merge_problems.pop(project, None)
+            try:
+                if ranked and self.ops.merge(round_id, project, ranked) is not None:
+                    merged = True
+            except CheckDidNotRunError as error:
+                self.merge_problems[project] = (
+                    f"{project}: round {row['number']} merged nothing: {error}"
+                )
+                log.warning(self.merge_problems[project])
+            except Exception as error:
+                if self.stopping():
+                    return
+                failed = self._merge_failures.get(round_id, 0) + 1
+                self._merge_failures[round_id] = failed
+                if failed < MAX_ATTEMPTS:
+                    raise
+                self.merge_problems[project] = (
+                    f"{project}: round {row['number']} merged nothing: its merge failed "
+                    f"{failed} times, last with {type(error).__name__}: {error}"
+                )[:2000]
+                log.exception(self.merge_problems[project])
         if self.stopping():
             return
+        self._merge_failures.pop(round_id, None)
         with self._lock:
             self.store.set_round(round_id, "done")
         self.ops.after_round(round_id, merged)

@@ -13,6 +13,19 @@ def sign_request(keys: Keys, method: str, path: str, body: bytes, receiver: str)
     return http_auth.sign(keys, method=method, path=path, body=body, receiver_ss58=receiver)
 
 
+def is_signed(headers: Mapping[str, str]) -> bool:
+    """Whether a request carries the btauth/1 headers at all. A server asks before it reads the
+    body, so that a request nobody signed costs it nothing."""
+    sent = {name.lower() for name in headers}
+    needed = (
+        http_auth.HEADER_VERSION,
+        http_auth.HEADER_HOTKEY,
+        http_auth.HEADER_NONCE,
+        http_auth.HEADER_SIGNATURE,
+    )
+    return all(name.lower() in sent for name in needed)
+
+
 class RequestVerifier:
     """Verifies requests addressed to one hotkey; remembers nonces so a request cannot be replayed."""
 

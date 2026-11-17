@@ -1,5 +1,6 @@
 import { appendFileSync, readFileSync } from "node:fs";
 import { test as base, expect, type Frame, type FrameLocator, type Page } from "@playwright/test";
+import { within } from "./interface-support.ts";
 
 // The owner's interface check of a browser tool, run on a round's winner and in the promotion test,
 // never in validation. It reads a plan that the harness writes from the spec (SUITE_INTERFACE_PLAN):
@@ -51,10 +52,18 @@ interface Shared {
 	page: Page;
 	frame: Frame;
 	tool: FrameLocator;
-	/** The commands the build implements, or null when its interface registers no session. */
+	/** The commands the build implements, or null when its interface registers no session or the
+	 * session does not get through the plan's setup in time. */
 	implemented: string[] | null;
+	/** What the session has to do, which it did not when `implemented` is null. */
+	unmet: string;
 	findings: Finding[];
 }
+
+/** How long the session has to open the plan's files and run its setup before the first check. A
+ * session that never settles then costs this once for each worker, not a test's time limit for
+ * every check. */
+const PREPARE_LIMIT_MS = 30_000;
 
 type Role = Parameters<FrameLocator["getByRole"]>[0];
 
@@ -128,8 +137,13 @@ const test = base.extend<object, { shared: Shared }>({
 			const frame = await element?.contentFrame();
 			if (!frame) throw new Error("The tool's frame did not load");
 			const tool = page.frameLocator(`iframe[data-tool="${plan.tool}"]`);
-			const implemented = (await registered(frame)) ? await prepare(frame) : null;
-			await use({ page, frame, tool, implemented, findings });
+			let implemented: string[] | null = null;
+			let unmet = "the interface calls trackSession from @suite/tool-sdk/headless";
+			if (await registered(frame)) {
+				implemented = await within(prepare(frame), PREPARE_LIMIT_MS);
+				unmet = `the session opens the plan's files and runs its setup within ${PREPARE_LIMIT_MS / 1000} seconds`;
+			}
+			await use({ page, frame, tool, implemented, unmet, findings });
 			await context.close();
 		},
 		{ scope: "worker" },
@@ -139,10 +153,7 @@ const test = base.extend<object, { shared: Shared }>({
 test.describe.configure({ mode: "parallel" });
 
 test("the interface registers its headless session", ({ shared }) => {
-	expect(
-		shared.implemented,
-		"the interface calls trackSession from @suite/tool-sdk/headless",
-	).not.toBeNull();
+	expect(shared.implemented, shared.unmet).not.toBeNull();
 });
 
 /** Opens the menus on the way to a control and returns it. */
@@ -221,7 +232,7 @@ for (const check of plan.checks) {
 	test(check.title, async ({ shared }) => {
 		const { page, frame, tool, findings } = shared;
 		const implemented = shared.implemented ?? [];
-		test.skip(shared.implemented === null, "the interface registers no session");
+		test.skip(shared.implemented === null, "the interface's session cannot be used");
 		test.skip(
 			!BUILT_IN.includes(check.command) && !implemented.includes(check.command),
 			`${check.command} is not implemented`,

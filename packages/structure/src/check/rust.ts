@@ -1,10 +1,12 @@
 import { functionLimitFindings } from "./limits.ts";
 import { lineOf, rustFunctions, stripRust } from "./rust-source.ts";
-import { type Context, code, type Finding, finding, type ToolFile } from "./types.ts";
+import { type Context, code, type Finding, finding, hasRole, type ToolFile } from "./types.ts";
 
 const FORBID_UNSAFE = /^#!\[\s*forbid\s*\(\s*unsafe_code\s*\)\s*\]/;
 const MODULE = /^mod\s+[a-z_][a-z0-9_]*$/;
 const REEXPORT = /^pub\s+use\s/;
+const WORD_START = "(?<![A-Za-z0-9_])";
+const WORD_END = "(?![A-Za-z0-9_])";
 
 interface Item {
 	text: string;
@@ -82,26 +84,186 @@ function checkUnsafe(file: ToolFile, text: string, stripped: string): Finding[] 
 	);
 }
 
+interface Attribute {
+	/** Offset of the `#`. */
+	start: number;
+	/** Offset of the text between the brackets. */
+	bodyStart: number;
+	body: string;
+}
+
+/**
+ * What follows the `#` of an attribute. `#`, `!` and `[` are separate tokens to the compiler, so
+ * space between them does not hide an attribute.
+ */
+const AFTER_HASH = String.raw`\s*!?\s*\[`;
+const ATTRIBUTE_OPEN = new RegExp(`#${AFTER_HASH}`, "g");
+/** A `#` that opens no attribute. The one in a raw identifier, like `r#type`, is part of a name. */
+const STRAY_HASH = new RegExp(`(?<!${WORD_START}r(?=#[A-Za-z_]))#(?!${AFTER_HASH})`, "g");
+
+/** Every `#[...]` and `#![...]` of stripped source, up to the bracket that closes it. */
+function attributesOf(stripped: string): Attribute[] {
+	return [...stripped.matchAll(ATTRIBUTE_OPEN)].map((match) => {
+		const open = match.index + match[0].length - 1;
+		const end = matchingBracket(stripped, open, "[", "]");
+		return { start: match.index, bodyStart: open + 1, body: stripped.slice(open + 1, end - 1) };
+	});
+}
+
 function checkAttributes(
 	file: ToolFile,
 	text: string,
-	stripped: string,
+	attributes: Attribute[],
 	forbidden: string[],
 ): Finding[] {
 	if (forbidden.length === 0) return [];
 	const lint = new RegExp(`(^|[\\s,(])(${forbidden.join("|")})\\s*\\(`);
-	return [...stripped.matchAll(/#!?\[([^\]]*)\]/g)].flatMap((match) => {
-		const name = lint.exec(match[1] ?? "")?.[2];
+	return attributes.flatMap((attribute) => {
+		const name = lint.exec(attribute.body)?.[2];
 		if (name === undefined) return [];
 		return [
 			finding(
 				"rust-forbidden-attribute",
 				file.path,
 				`${code(`#[${name}(...)]`)} switches a lint off, which is never allowed. Remove it and fix the code the lint reports.`,
-				lineOf(text, match.index),
+				lineOf(text, attribute.start),
 			),
 		];
 	});
+}
+
+/**
+ * Attributes a macro puts together: a variable inside the brackets, or a `#` that a macro can
+ * join to brackets from elsewhere. The compiler sees an attribute there that this check cannot read.
+ */
+function checkBuiltAttributes(
+	file: ToolFile,
+	text: string,
+	stripped: string,
+	attributes: Attribute[],
+): Finding[] {
+	const variables = attributes
+		.filter((attribute) => attribute.body.includes("$"))
+		.map((attribute) =>
+			finding(
+				"rust-forbidden-attribute",
+				file.path,
+				`This attribute holds a macro variable, so the checker cannot read the attribute the compiler sees. Write every attribute out in full, like ${code("#[derive(Debug)]")}, and keep ${code("$")} variables out of its brackets.`,
+				lineOf(text, attribute.start),
+			),
+		);
+	const strays = [...stripped.matchAll(STRAY_HASH)].map((match) =>
+		finding(
+			"rust-forbidden-attribute",
+			file.path,
+			`This ${code("#")} opens no attribute, and a macro could join it to brackets from elsewhere into one the checker cannot read. Write every attribute out in full, like ${code("#[derive(Debug)]")}.`,
+			lineOf(text, match.index),
+		),
+	);
+	return [...variables, ...strays];
+}
+
+const PATH_KEY = /(?:^|[\s,(])path\s*=/g;
+const MODULE_PATH = /^[\w.-]+(?:\/[\w.-]+)*$/;
+
+/** A `#[path]` value that stays in the folder of the file, so the checker lists the module it loads. */
+function isLocalModulePath(value: string | undefined): boolean {
+	return value !== undefined && MODULE_PATH.test(value) && !value.split("/").includes("..");
+}
+
+function checkModulePaths(file: ToolFile, text: string, attributes: Attribute[]): Finding[] {
+	return attributes.flatMap((attribute) => {
+		if (!/^\s*(?:path|cfg_attr)\b/.test(attribute.body)) return [];
+		const local = [...attribute.body.matchAll(PATH_KEY)].every((key) => {
+			const value = attribute.bodyStart + key.index + key[0].length;
+			return isLocalModulePath(/^\s*"([^"\\]*)"/.exec(text.slice(value))?.[1]);
+		});
+		if (local) return [];
+		return [
+			finding(
+				"rust-module-path",
+				file.path,
+				`${code("#[path]")} may only name a module file in this folder or below it, as a plain string like ${code('#[path = "play-at-speed/mod.rs"]')}, so the checker reads the file the compiler loads.`,
+				lineOf(text, attribute.start),
+			),
+		];
+	});
+}
+
+function checkForbiddenPaths(
+	file: ToolFile,
+	text: string,
+	stripped: string,
+	forbidden: string[],
+): Finding[] {
+	return forbidden.flatMap((path) => {
+		const pattern = new RegExp(
+			`${WORD_START}${path.split("::").join("\\s*::\\s*")}${WORD_END}`,
+			"g",
+		);
+		return [...stripped.matchAll(pattern)].map((match) =>
+			finding(
+				"rust-forbidden-path",
+				file.path,
+				`${code(path)} is not allowed in tool code; ${code("rust.forbidden_paths")} in structure.yaml lists it. A tool reaches the network and the system only through the platform: the bridge for a browser tool, ${code("suite_native")} for a native tool.`,
+				lineOf(text, match.index),
+			),
+		);
+	});
+}
+
+const USE_ITEM = new RegExp(`${WORD_START}use\\s+(?=[A-Za-z_:{*])[^;]*;`, "g");
+
+/**
+ * Where stripped source calls a macro, as `name!(...)`, or imports it under another name, as
+ * `use std::name as other;`. A value called `name` is neither, also in `name != other`.
+ */
+function macroUses(stripped: string, name: string): number[] {
+	const call = new RegExp(`${WORD_START}${name}\\s*!(?!=)`, "g");
+	const alias = new RegExp(`${WORD_START}${name}\\s+as${WORD_END}`, "g");
+	const calls = [...stripped.matchAll(call)].map((match) => match.index);
+	const aliases = [...stripped.matchAll(USE_ITEM)].flatMap((item) =>
+		[...item[0].matchAll(alias)].map((match) => item.index + match.index),
+	);
+	return [...calls, ...aliases];
+}
+
+function checkForbiddenMacros(
+	file: ToolFile,
+	text: string,
+	stripped: string,
+	forbidden: string[],
+): Finding[] {
+	return forbidden.flatMap((name) =>
+		macroUses(stripped, name).map((offset) =>
+			finding(
+				"rust-forbidden-macro",
+				file.path,
+				`${code(`${name}!`)} is not allowed in tool code, under its own name or another; ${code("rust.forbidden_macros")} in structure.yaml lists it. Write the code in a module file of the tool and declare it with ${code("mod")}.`,
+				lineOf(text, offset),
+			),
+		),
+	);
+}
+
+const EXTERN = new RegExp(`${WORD_START}extern${WORD_END}`, "g");
+
+/** Imports into a WebAssembly crate: `extern` blocks, which wasm-bindgen fills from JavaScript, and its `link_to!`. */
+function checkJsImports(file: ToolFile, text: string, stripped: string): Finding[] {
+	if (!hasRole(file, "crate-api", "crate-module", "crate-bench")) return [];
+	const externs = [...stripped.matchAll(EXTERN)].map((match) => ({
+		name: "extern",
+		offset: match.index,
+	}));
+	const links = macroUses(stripped, "link_to").map((offset) => ({ name: "link_to!", offset }));
+	return [...externs, ...links].map(({ name, offset }) =>
+		finding(
+			"rust-js-import",
+			file.path,
+			`${code(name)} brings code from outside the crate into it, such as JavaScript through wasm-bindgen. A crate only exports functions: take the data as parameters and return the result.`,
+			lineOf(text, offset),
+		),
+	);
 }
 
 export function checkRust(context: Context): Finding[] {
@@ -110,12 +272,18 @@ export function checkRust(context: Context): Finding[] {
 		if (!file.path.endsWith(".rs") || file.role === undefined) return [];
 		const text = context.read(file.path);
 		const stripped = stripRust(text);
+		const attributes = attributesOf(stripped);
 		return [
 			...(file.role.exports === "reexport-only"
 				? checkCrateApi(file, text, stripped, rust.forbidUnsafe)
 				: []),
 			...checkUnsafe(file, text, stripped),
-			...checkAttributes(file, text, stripped, rust.forbiddenAttributes),
+			...checkAttributes(file, text, attributes, rust.forbiddenAttributes),
+			...checkBuiltAttributes(file, text, stripped, attributes),
+			...checkModulePaths(file, text, attributes),
+			...checkForbiddenPaths(file, text, stripped, rust.forbiddenPaths),
+			...checkForbiddenMacros(file, text, stripped, rust.forbiddenMacros),
+			...checkJsImports(file, text, stripped),
 			...functionLimitFindings(file.path, rustFunctions(text), limits, true),
 		];
 	});

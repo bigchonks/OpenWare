@@ -49,23 +49,15 @@
 	color: var(--suite-text-muted);
 }
 
-/* Wells and lists of results sit on surface-sunken. */
-.account-panel__well,
-.account-panel__files {
-	margin: 0;
-	padding: var(--suite-space-3);
-	background: var(--suite-surface-sunken);
-	border: 1px solid var(--suite-border);
-	border-radius: var(--suite-radius);
-}
-
 .account-panel__opened {
 	font-family: var(--suite-font-mono);
 	font-size: var(--suite-font-size-sm);
 	overflow-wrap: anywhere;
 }
 
+/* The list sits in a .well from the suite stylesheet, and its rows run to the well's edges. */
 .account-panel__files {
+	margin: 0;
 	padding: 0;
 	list-style: none;
 }

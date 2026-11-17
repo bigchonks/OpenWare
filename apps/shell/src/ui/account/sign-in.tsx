@@ -10,12 +10,12 @@ export function failureMessage(error: unknown): string | null {
 	return error instanceof Error ? error.message : "Something went wrong";
 }
 
-/** A failed step's message, next to the form it belongs to. */
-export function FormError(props: { message: string | null | undefined }) {
+/** A failed step's message, next to the form it belongs to. A field names it by `id` as its description. */
+export function FormError(props: { message: string | null | undefined; id?: string }) {
 	return (
 		<Show when={props.message}>
 			{(message) => (
-				<p class="form-error" role="alert">
+				<p id={props.id} class="notice notice--danger" role="alert">
 					<AlertIcon size={16} />
 					{message()}
 				</p>
@@ -27,10 +27,20 @@ export function FormError(props: { message: string | null | undefined }) {
 type Step = "sign-in" | "sign-up" | "recover";
 type Run = (step: Step, action: () => Promise<void>) => void;
 
+interface Failure {
+	step: Step;
+	message: string;
+	/** The accounts service turned down the recovery code as typed, so its field is marked invalid. */
+	refused: boolean;
+}
+
+/** The error codes with which the accounts service turns down a recovery code. */
+const REFUSALS = new Set(["VERIFICATION_FAILED", "INVALID_REQUEST"]);
+
 interface StepProps {
 	busy: boolean;
 	run: Run;
-	error: (step: Step) => string | null;
+	failure: (step: Step) => Failure | null;
 }
 
 function RecoverWithCode(props: StepProps) {
@@ -64,18 +74,21 @@ function RecoverWithCode(props: StepProps) {
 						id="recovery-code"
 						autocomplete="one-time-code"
 						spellcheck={false}
+						aria-invalid={props.failure("recover")?.refused === true}
+						aria-describedby={props.failure("recover") === null ? undefined : "recover-error"}
 						value={code()}
 						onInput={(event) => setCode(event.currentTarget.value)}
 					/>
 					<button
 						type="submit"
 						class="button button--secondary"
-						disabled={props.busy || code() === ""}
+						disabled={code() === ""}
+						aria-disabled={props.busy}
 					>
 						Sign in with a recovery code
 					</button>
 				</form>
-				<FormError message={props.error("recover")} />
+				<FormError id="recover-error" message={props.failure("recover")?.message} />
 			</div>
 		</div>
 	);
@@ -94,12 +107,12 @@ function PasskeySignIn(props: StepProps) {
 			<button
 				type="button"
 				class="button button--primary button--large button--block"
-				disabled={props.busy}
+				aria-disabled={props.busy}
 				onClick={() => props.run("sign-in", account.signIn)}
 			>
 				Sign in with a passkey
 			</button>
-			<FormError message={props.error("sign-in")} />
+			<FormError message={props.failure("sign-in")?.message} />
 			<RecoverWithCode {...props} />
 		</section>
 	);
@@ -142,18 +155,20 @@ function CreateAccount(props: StepProps & { onSignedUp: (codes: string[]) => voi
 					maxLength={64}
 					required
 					autocomplete="nickname"
+					aria-describedby={props.failure("sign-up") === null ? undefined : "sign-up-error"}
 					value={name()}
 					onInput={(event) => setName(event.currentTarget.value)}
 				/>
 				<button
 					type="submit"
 					class="button button--secondary button--block"
-					disabled={props.busy || name().trim() === ""}
+					disabled={name().trim() === ""}
+					aria-disabled={props.busy}
 				>
 					Create account with a passkey
 				</button>
 			</form>
-			<FormError message={props.error("sign-up")} />
+			<FormError id="sign-up-error" message={props.failure("sign-up")?.message} />
 		</section>
 	);
 }
@@ -161,29 +176,33 @@ function CreateAccount(props: StepProps & { onSignedUp: (codes: string[]) => voi
 /** Signed out: sign in with a passkey, create an account, or recover with a code. */
 export function SignIn(props: { onSignedUp: (codes: string[]) => void }) {
 	const [busy, setBusy] = createSignal(false);
-	const [failure, setFailure] = createSignal<{ step: Step; message: string } | null>(null);
+	const [failed, setFailed] = createSignal<Failure | null>(null);
 
+	// One step at a time. The buttons only look disabled meanwhile: a disabled button would drop
+	// keyboard focus, and a cancelled passkey prompt has to leave it where it was.
 	const run: Run = async (step, action) => {
+		if (busy()) return;
 		setBusy(true);
-		setFailure(null);
+		setFailed(null);
 		try {
 			await action();
 		} catch (error) {
 			const message = failureMessage(error);
-			setFailure(message === null ? null : { step, message });
+			const refused = step === "recover" && error instanceof ApiError && REFUSALS.has(error.code);
+			setFailed(message === null ? null : { step, message, refused });
 		} finally {
 			setBusy(false);
 		}
 	};
-	const error = (step: Step) => {
-		const current = failure();
-		return current?.step === step ? current.message : null;
+	const failure = (step: Step) => {
+		const current = failed();
+		return current?.step === step ? current : null;
 	};
 
 	return (
 		<div class="auth-grid">
-			<PasskeySignIn busy={busy()} run={run} error={error} />
-			<CreateAccount busy={busy()} run={run} error={error} onSignedUp={props.onSignedUp} />
+			<PasskeySignIn busy={busy()} run={run} failure={failure} />
+			<CreateAccount busy={busy()} run={run} failure={failure} onSignedUp={props.onSignedUp} />
 		</div>
 	);
 }

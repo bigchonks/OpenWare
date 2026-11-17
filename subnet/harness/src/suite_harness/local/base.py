@@ -19,11 +19,13 @@ from suite_harness.local.commands import (
     local_steps,
     native_build_commands,
     native_projects,
+    static_jobs,
     step_paths,
 )
-from suite_harness.local.run import command_env, run_command, run_static
+from suite_harness.local.run import command_env, machine_fault, run_command, run_static
 from suite_harness.local.validation import CODE, run_validation, validation_files
 from suite_harness.locking import exclusive, try_exclusive
+from suite_harness.sandbox.docker import StepResult
 from suite_harness.workspace import clone
 from suite_shared.errors import ErrorCode, HarnessError
 from suite_shared.projects import Project, load_projects
@@ -31,6 +33,7 @@ from suite_shared.scoring import load_scoring
 
 INSTALL_SECONDS = 1800
 BUILD_SECONDS = 3600
+LOG_NATIVE = "native-build.log"
 UNREAD_BY_CHECKS = ("subnet/", "docs/")
 """Python and documents that no check reads: the validator's own code runs them."""
 PACKAGE_INPUTS = (
@@ -42,6 +45,9 @@ PACKAGE_INPUTS = (
 )
 """Path prefixes outside a native tool's folder that decide its downloads: what they are built
 from, and the systems the sim packages for. A change to one is a new version of the tool."""
+COMPILER_KILLED = "(signal: 9, SIGKILL"
+"""In Cargo's output when a process it started was ended with SIGKILL, as the kernel ends a
+compiler when memory runs out."""
 RESULTS = "code"
 """What a base's results come from. Results from before validation ran code tests are ignored."""
 
@@ -286,13 +292,23 @@ def package_native(
     return outcome
 
 
+def has_downloads(outcome: str | None) -> bool:
+    """Whether packaging ran to its end and gave a download for at least one system. Only then
+    does the tool have a dist folder that packaging wrote: a run removes the folder it finds
+    before it builds, so one that failed leaves none."""
+    lines = (outcome or "").splitlines()
+    return "not packaged" not in lines and any(": packaged " in line for line in lines)
+
+
 def reuse_package(cache: Path, project: str, tool_dir: str, source: str, commit: str) -> bool:
     """Copies `project`'s downloads on base `source` to the built base `commit`, for a change between
-    them that leaves the downloads as they were. False when `source` has none."""
+    them that leaves the downloads as they were. False when `source` has none, which is also so
+    when its packaging failed: `commit` is then packaged itself."""
     outcome = package_outcome(cache, source, project)
     dist = cache / "bases" / source / "repo" / tool_dir / "dist"
-    if outcome is None or not dist.is_dir():
+    if not has_downloads(outcome) or not dist.is_dir():
         return False
+    assert outcome is not None
     target = cache / "bases" / commit / "repo" / tool_dir / "dist"
     shutil.rmtree(target, ignore_errors=True)
     shutil.copytree(dist, target)
@@ -302,13 +318,27 @@ def reuse_package(cache: Path, project: str, tool_dir: str, source: str, commit:
     return True
 
 
+def _failure(what: str, result: StepResult, commit: str, kept: int = 6000) -> HarnessError:
+    """Why a command of a base's preparation failed. VALIDATOR_BASE_BROKEN is the commit's own
+    fault, and whoever prepares bases does not try such a commit again. A command this machine
+    could not start, killed or left without disk (`machine_fault`) says nothing about the commit:
+    it fails with VALIDATOR_INTERNAL, so that the base is prepared again."""
+    fault = machine_fault(result)
+    if fault is not None:
+        return HarnessError(
+            ErrorCode.VALIDATOR_INTERNAL,
+            f"{what} {fault} on this machine while {commit[:9]} was prepared:\n"
+            f"{result.output[-kept:]}",
+        )
+    return HarnessError(
+        ErrorCode.VALIDATOR_BASE_BROKEN, f"{what} failed on {commit[:9]}:\n{result.output[-kept:]}"
+    )
+
+
 def _run_or_fail(argv: tuple[str, ...], repo: Path, timeout: int, log: Path, commit: str) -> None:
     result = run_command(argv, repo, command_env(), timeout, log)
     if not result.ok:
-        raise HarnessError(
-            ErrorCode.VALIDATOR_BASE_BROKEN,
-            f"{' '.join(argv[:3])} failed on {commit[:9]}:\n{result.output[-6000:]}",
-        )
+        raise _failure(" ".join(argv[:3]), result, commit)
 
 
 def build_tree(
@@ -334,7 +364,7 @@ def build_native(
     repo: Path, log_dir: Path, commit: str, projects: tuple[str, ...] | None = None
 ) -> None:
     for native in native_build_commands(repo, projects):
-        _run_or_fail(native, repo, BUILD_SECONDS, log_dir / "native-build.log", commit)
+        _run_or_fail(native, repo, BUILD_SECONDS, log_dir / LOG_NATIVE, commit)
 
 
 def measure(repo: Path, log_dir: Path, commit: str) -> dict[str, Any]:
@@ -342,10 +372,7 @@ def measure(repo: Path, log_dir: Path, commit: str) -> dict[str, Any]:
     out = log_dir / "metrics.json"
     result = run_command(METRICS, repo, command_env(), 600, log_dir / "metrics.log", out)
     if not result.ok:
-        raise HarnessError(
-            ErrorCode.VALIDATOR_BASE_BROKEN,
-            f"Metrics failed on {commit[:9]}:\n{result.output[-3000:]}",
-        )
+        raise _failure("Metrics", result, commit, 3000)
     data: dict[str, Any] = json.loads(out.read_text(encoding="utf-8"))
     return data
 
@@ -354,7 +381,8 @@ def check_static(
     repo: Path, projects: tuple[str, ...], log_dir: Path, commit: str, jobs: int = 1
 ) -> None:
     """The check's static steps on the base. A base that fails one would fail every submission
-    with a miner's error code, so it counts as broken instead."""
+    with a miner's error code, so it counts as broken instead. A step this machine kept from
+    running fails as it is, with the machine's code, so that the base is prepared again."""
     known = load_projects(repo)
     timeouts = load_scoring(repo).limits.step_seconds
     for name in projects:
@@ -367,9 +395,12 @@ def check_static(
             for step in local_steps(tool, [], False, step_paths(work), native=known[name].native)
             if step.name not in ("build", "headless", "metrics")
         ]
+        at_once = static_jobs(jobs, native=known[name].native)
         try:
-            run_static(steps, repo, command_env(), timeouts, work / "logs", GateLog(), jobs)
+            run_static(steps, repo, command_env(), timeouts, work / "logs", GateLog(), at_once)
         except HarnessError as error:
+            if not error.code.is_miner_fault:
+                raise
             raise HarnessError(
                 ErrorCode.VALIDATOR_BASE_BROKEN,
                 f"{commit[:9]} fails the {error.gate} step for {name}, so every submission would "
@@ -378,10 +409,17 @@ def check_static(
 
 
 def code_run(repo: Path, project: Project, out: Path, commit: str, workers: int = 1) -> ProjectRun:
-    """The project's validation tests on the built base."""
+    """The project's validation tests on the built base. A run that leaves no report, or runs
+    over its time, makes the base broken, unless this machine kept it from running."""
     files = validation_files(repo, project)
     timeout = load_scoring(repo).limits.step_seconds.get("validation", 600)
     result = run_validation(repo, project, files, out, timeout=timeout, workers=workers)
+    if files and result.fault is not None:
+        raise HarnessError(
+            ErrorCode.VALIDATOR_INTERNAL,
+            f"The validation tests' run {result.fault} on this machine while {commit[:9]} was "
+            f"prepared:\n{result.log}",
+        )
     if files and (not result.ran or result.timed_out):
         raise HarnessError(
             ErrorCode.VALIDATOR_BASE_BROKEN,
@@ -427,14 +465,40 @@ def built_tree(
         for name in native_projects(repo, projects):
             marker = directory / f"headless-{name}"
             if not marker.is_file():
-                # A tool without a headless binary yet has every validation test failing, which is
-                # work for miners, not a broken base.
-                try:
-                    build_native(repo, logs, commit, (name,))
-                    marker.write_text(commit)
-                except HarnessError as error:
-                    marker.write_text(f"not built: {error.message[-2000:]}")
+                marker.write_text(_headless(repo, logs, commit, name))
     return repo
+
+
+def _headless(repo: Path, log_dir: Path, commit: str, name: str) -> str:
+    """Builds one native tool's headless binary and returns what its marker says: the commit, or
+    why the tool does not compile. A tool without a headless binary yet has every validation test
+    failing, which is work for miners, not a broken base.
+
+    Only the compiler refusing the tool says that. A build that was stopped or killed, that ran
+    over its time or whose crates could not be fetched says nothing about the tool, and a marker
+    for it would have the base's results kept with every test failing: it raises instead, so that
+    no marker is written. Fetching the crates needs the network, so its failure is the machine's.
+    So is a compiler the kernel killed, which Cargo itself survives and reports as a failed build.
+    """
+    for command in native_build_commands(repo, (name,)):
+        result = run_command(command, repo, command_env(), BUILD_SECONDS, log_dir / LOG_NATIVE)
+        if result.ok:
+            continue
+        what = " ".join(command[:3])
+        if command[0] == "cargo" and COMPILER_KILLED in result.output:
+            message = (
+                f"{what} had a compiler killed on this machine while {commit[:9]} was "
+                f"prepared:\n{result.output[-6000:]}"
+            )
+            raise HarnessError(ErrorCode.VALIDATOR_INTERNAL, message)
+        error = _failure(what, result, commit)
+        if command[0] != "cargo" and error.code == ErrorCode.VALIDATOR_BASE_BROKEN:
+            message = f"{what} could not fetch the crates of {commit[:9]}:\n{result.output[-6000:]}"
+            raise HarnessError(ErrorCode.VALIDATOR_INTERNAL, message)
+        if result.timed_out or error.code != ErrorCode.VALIDATOR_BASE_BROKEN:
+            raise error
+        return f"not built: {error.message[-2000:]}"
+    return commit
 
 
 @contextmanager

@@ -22,11 +22,11 @@ function FocusToggle(props: { pressed: boolean; onToggle: () => void }) {
 			type="button"
 			class="button button--quiet workspace-bar__focus"
 			aria-pressed={props.pressed}
-			title={props.pressed ? "Exit focus mode" : undefined}
+			title={props.pressed ? "Exit focus mode" : "Focus mode"}
 			onClick={() => props.onToggle()}
 		>
-			<Show when={props.pressed} fallback={<MaximizeIcon size={16} />}>
-				<MinimizeIcon size={16} />
+			<Show when={props.pressed} fallback={<MaximizeIcon />}>
+				<MinimizeIcon />
 			</Show>
 			<span class="workspace-bar__label">Focus mode</span>
 		</button>
@@ -34,11 +34,11 @@ function FocusToggle(props: { pressed: boolean; onToggle: () => void }) {
 }
 
 function AccountLink() {
-	const signedIn = () => account.state().status === "signed-in";
+	const label = () => (account.state().status === "signed-in" ? "Account" : "Sign in");
 	return (
-		<Link href="/account" class="button button--quiet">
-			<UserIcon size={16} />
-			<span class="workspace-bar__label">{signedIn() ? "Account" : "Sign in"}</span>
+		<Link href="/account" class="button button--quiet" title={label()}>
+			<UserIcon />
+			<span class="workspace-bar__label">{label()}</span>
 		</Link>
 	);
 }
@@ -46,6 +46,7 @@ function AccountLink() {
 /**
  * The app workspace: a compact app bar and the app below it, also while the app list loads or
  * fails. Focus mode collapses the bar to a slim strip that keeps the app name and the way out.
+ * Narrow screens show the bar's actions as icons, so each carries its label as a tooltip.
  */
 export function WorkspaceFrame(props: { id: string; children: JSX.Element }) {
 	const [focusRequested, setFocus] = createSignal(false);
@@ -66,8 +67,8 @@ export function WorkspaceFrame(props: { id: string; children: JSX.Element }) {
 					<Show when={live()}>
 						{(app) => (
 							<>
-								<Link href={`/apps/${app().id}`} class="button button--quiet">
-									<InfoIcon size={16} />
+								<Link href={`/apps/${app().id}`} class="button button--quiet" title="Details">
+									<InfoIcon />
 									<span class="workspace-bar__label">Details</span>
 								</Link>
 								<FocusToggle pressed={focus()} onToggle={() => setFocus(!focus())} />

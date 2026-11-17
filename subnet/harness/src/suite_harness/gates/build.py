@@ -1,5 +1,7 @@
 import json
 import shlex
+import shutil
+import tarfile
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path
@@ -15,8 +17,15 @@ SUITE = ("node", "packages/structure/src/cli.ts")
 ARTIFACT_LIMIT = 256 * 1024 * 1024
 # Dependencies are mounted read-only, so Vitest keeps its module cache in /tmp.
 VITEST_FLAGS = "--fsModuleCachePath=/tmp/vitest-cache"
+RUNS_SUBMITTED_CODE = frozenset({"unused-code", "unit-tests"})
+"""The steps that load or run code the submission wrote: knip loads what a tool's files
+configure, and the unit tests are the submission's own. The other steps read, check and compile
+the tool without running it."""
 
 Command = tuple[str, ...]
+
+SHELL_BUILD: Command = ("pnpm", "--filter", "@suite/shell", "build")
+SHELL_DIST = "apps/shell/dist"
 
 
 @dataclass(frozen=True, slots=True)
@@ -57,6 +66,12 @@ def crate_names(tool_dir: Path) -> list[str]:
 
 
 def step_failure(step: Step, result: StepResult) -> HarnessError:
+    if result.over_output_limit:
+        return HarnessError(
+            ErrorCode.MINER_RESOURCE_LIMIT,
+            f"{step.name} wrote more output than a step may:\n{result.output[-4000:]}",
+            step.name,
+        )
     if result.timed_out:
         return HarnessError(ErrorCode.MINER_TIMEOUT, f"{step.name}: {result.output}", step.name)
     if result.out_of_memory or "No space left on device" in result.output:
@@ -139,8 +154,8 @@ def candidate_steps(
     ]  # fmt: skip
     if security:
         steps.append(
-            Step("security", ((*SUITE, "check:security"),), ErrorCode.MINER_SECURITY, "checks")
-        )
+            Step("security", ((*SUITE, "check:security", f"tools/{tool}"),), ErrorCode.MINER_SECURITY, "checks")
+        )  # fmt: skip
     steps.append(
         Step("metrics", ((*SUITE, "metrics", "--json", tool),), ErrorCode.MINER_STRUCTURE, "checks", paths.metrics)
     )  # fmt: skip
@@ -165,7 +180,7 @@ def candidate_steps(
         unit += (("cargo", "test", "--offline", *packages),)
     build: tuple[Command, ...] = ((*pnpm, "build"),)
     if shell:
-        build += (("pnpm", "--filter", "@suite/shell", "build"),)
+        build += (SHELL_BUILD,)
     steps += [
         Step("unit-tests", unit, ErrorCode.MINER_UNIT_TESTS, "unit_tests"),
         Step("build", build, ErrorCode.MINER_BUILD, "build"),
@@ -193,6 +208,43 @@ def run_steps(
         gates.run(step.name, check)
 
 
+def _read_metrics(container: Container, tree: Tree, steps: list[Step]) -> dict[str, Any]:
+    """What the metrics step among `steps` wrote, read out of the container."""
+    written = next((step.stdout for step in steps if step.name == "metrics" and step.stdout), None)
+    if written is None:
+        return {}
+    metrics = json.loads(container.read_file(f"{tree.path}/{written}"))
+    if not isinstance(metrics, dict):
+        raise HarnessError(ErrorCode.VALIDATOR_INTERNAL, "The metrics are not a JSON object")
+    return metrics
+
+
+def _read_build(
+    container: Container, tree: Tree, artifacts: Path, tool: str | None, shell: bool
+) -> None:
+    """Takes the build output out of the container into `artifacts`: the build and the crate
+    packages of `tool`, or of every tool when none is named, and with `shell` the shell's. Each
+    tool.yaml comes from the tree the container was filled from, because no step writes it."""
+    built = f"tools/{shlex.quote(tool)}" if tool else "tools/*"
+    listing = container.run(
+        f"cd {tree.path} && ls -d {built}/dist {built}/crates/*/pkg 2>/dev/null || true", 60
+    )
+    found = [*([SHELL_DIST] if shell else []), *listing.output.split()]
+    if not found:
+        raise HarnessError(ErrorCode.MINER_BUILD, "The build left no output to serve")
+    paths = [f"{tree.name}/{path}" for path in found]
+    try:
+        extract(container.read_tree(paths, ARTIFACT_LIMIT), artifacts)
+    except tarfile.FilterError as error:
+        raise HarnessError(
+            ErrorCode.MINER_BUILD, f"The build wrote output that cannot be used: {error}"
+        ) from error
+    for manifest in tree.source.glob(f"tools/{tool or '*'}/tool.yaml"):
+        target = artifacts / tree.name / manifest.relative_to(tree.source)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(manifest, target)
+
+
 def build_candidate_tree(
     tree: Tree,
     image: str,
@@ -200,21 +252,32 @@ def build_candidate_tree(
     steps: list[Step],
     gates: GateLog,
     artifacts: Path,
+    tool: str | None = None,
+    owner: str = "",
 ) -> BuildOutput:
-    tool_outputs = ["apps/shell/dist", ".harness/metrics.json"]
-    container = Container(image, sandbox_limits(limits), mounts=tree.mounts(), tmpfs=[tree.tmpfs()])
+    """Runs `steps` on the tree in one container and takes the metrics and the build out of it.
+
+    The steps that run the submission's own code (RUNS_SUBMITTED_CODE) run last, wherever they
+    stand in `steps`, after the metrics and the build output have left the container: nothing
+    they do can then change what the later stages measure and serve. `tool` names the one tool
+    whose build is taken; without it, every tool's is. The shell's build is taken when a step
+    builds it: a submission cannot change the shell, so its steps leave that build out and the
+    later stages serve main's.
+    """
+    first = [step for step in steps if step.name not in RUNS_SUBMITTED_CODE]
+    last = [step for step in steps if step.name in RUNS_SUBMITTED_CODE]
+    shell = any(SHELL_BUILD in step.commands for step in first)
+    container = Container(
+        image, sandbox_limits(limits), mounts=tree.mounts(), tmpfs=[tree.tmpfs()], owner=owner
+    )
     with container:
         copied = container.run(tree.copy_script(), timeout=600)
         if not copied.ok:
             raise HarnessError(
                 ErrorCode.VALIDATOR_DOCKER, f"Cannot copy the workspace: {copied.output}"
             )
-        run_steps(container, tree, steps, limits.step_seconds, gates)
-        listing = container.run(
-            f"cd {tree.path} && ls -d tools/*/dist tools/*/tool.yaml tools/*/crates/*/pkg 2>/dev/null || true",
-            60,
-        )
-        paths = [f"{tree.name}/{p}" for p in [*tool_outputs, *listing.output.split()]]
-        extract(container.read_tree(paths, ARTIFACT_LIMIT), artifacts)
-    metrics = json.loads((artifacts / tree.name / ".harness/metrics.json").read_text())
+        run_steps(container, tree, first, limits.step_seconds, gates)
+        metrics = _read_metrics(container, tree, first)
+        _read_build(container, tree, artifacts, tool, shell)
+        run_steps(container, tree, last, limits.step_seconds, gates)
     return BuildOutput(artifacts / tree.name, metrics)

@@ -134,7 +134,7 @@ function Downloads(props: { tool: ShellTool }) {
 									<h3 class="download__system">{SYSTEM_NAMES[download.os]}</h3>
 									<p class="muted">{downloadFacts(download)}</p>
 								</div>
-								<a href={download.url} class="button" download="">
+								<a href={download.url} class="button button--secondary" download="">
 									<DownloadIcon />
 									Download
 									<span class="visually-hidden"> for {SYSTEM_NAMES[download.os]}</span>
@@ -254,7 +254,7 @@ function Capabilities(props: { tool: ShellTool }) {
 function DesktopPrivacyNote(props: { tool: ShellTool }) {
 	return (
 		<section class="card app-details__card" aria-labelledby="app-privacy-heading">
-			<h2 id="app-privacy-heading" class="app-details__card-title">
+			<h2 id="app-privacy-heading" class="card-title">
 				<ShieldIcon />
 				Privacy
 			</h2>
@@ -270,7 +270,7 @@ function PrivacyNote(props: { tool: ShellTool }) {
 		);
 	return (
 		<section class="card app-details__card" aria-labelledby="app-privacy-heading">
-			<h2 id="app-privacy-heading" class="app-details__card-title">
+			<h2 id="app-privacy-heading" class="card-title">
 				<ShieldIcon />
 				Privacy
 			</h2>
@@ -293,7 +293,7 @@ function PrivacyNote(props: { tool: ShellTool }) {
 function VersionFacts(props: { tool: ShellTool }) {
 	return (
 		<section class="card app-details__card" aria-labelledby="app-version-heading">
-			<h2 id="app-version-heading" class="app-details__card-title">
+			<h2 id="app-version-heading" class="card-title">
 				<InfoIcon />
 				Version
 			</h2>

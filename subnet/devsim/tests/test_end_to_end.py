@@ -7,14 +7,15 @@ and runs browsers, so it takes a long time. Ports: the stack on 4173, 4174 and 4
 on 4177 and 4178, the sim on 4179.
 """
 
+import contextlib
 import json
 import os
 import shutil
 import signal
 import subprocess
 import sys
-import time
 from collections.abc import Callable, Iterator
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -22,6 +23,7 @@ import httpx
 import pytest
 
 from devsim.tests.sim_fixture import GIT, ROOT
+from e2e import waiting
 from e2e.miners import apply_recipe, recipe
 from suite_harness.local.serve import port_in_use
 
@@ -32,35 +34,68 @@ RELEASES = "http://127.0.0.1:4176"
 ADMIN = "test-admin"
 
 
-def wait_for(check: Callable[[], Any], seconds: float, what: str) -> Any:
-    deadline = time.monotonic() + seconds
-    while time.monotonic() < deadline:
-        try:
-            result = check()
-        except httpx.HTTPError:
-            result = None
-        if result:
-            return result
-        time.sleep(2)
-    raise AssertionError(f"Timed out waiting for {what}")
+# A stack or sim that is starting, or busy, refuses or drops the request.
+wait_for = partial(waiting.wait_for, retry_on=(httpx.HTTPError,))
 
 
 class Background:
+    """A command in a session of its own, so that stopping it ends everything it started."""
+
     def __init__(self, argv: list[str], cwd: Path, log: Path) -> None:
+        self.command = Path(argv[0]).name
         self.log = log.open("ab")
         self.process = subprocess.Popen(
             argv, cwd=cwd, stdout=self.log, stderr=subprocess.STDOUT, start_new_session=True
         )
+        self.stopped = False
+
+    def wait_for(
+        self, check: Callable[[], Any], timeout: float, what: str, every: float = 2
+    ) -> Any:
+        """Waits for what the command serves, and fails at once when the command has ended
+        without it."""
+
+        def serving() -> Any:
+            ended = self.process.poll()
+            try:
+                value = check()
+            except httpx.HTTPError:
+                value = None
+            if ended is not None and not value:
+                raise RuntimeError(f"{self.command} ended with {ended}; see {self.log.name}")
+            return value
+
+        return wait_for(serving, timeout, what, every=every)
 
     def stop(self) -> None:
-        if self.process.poll() is None:
+        """Ends the session once. A command that has ended may have left processes in it, so the
+        session is signalled either way."""
+        if self.stopped:
+            return
+        self.stopped = True
+        with contextlib.suppress(ProcessLookupError):
             os.killpg(self.process.pid, signal.SIGTERM)
-            try:
-                self.process.wait(timeout=30)
-            except subprocess.TimeoutExpired:
+        try:
+            self.process.wait(timeout=30)
+        except subprocess.TimeoutExpired:
+            with contextlib.suppress(ProcessLookupError):
                 os.killpg(self.process.pid, signal.SIGKILL)
-                self.process.wait()
+            self.process.wait()
         self.log.close()
+
+
+def launch(
+    argv: list[str], cwd: Path, log: Path, ready: Callable[[Background], object]
+) -> Background:
+    """Starts the command and waits with `ready` for what it serves. A command that does not come
+    up is stopped, so that a failed start leaves nothing behind on the test's ports."""
+    started = Background(argv, cwd, log)
+    try:
+        ready(started)
+    except BaseException:
+        started.stop()
+        raise
+    return started
 
 
 def stack(work: Path) -> Background:
@@ -68,14 +103,18 @@ def stack(work: Path) -> Background:
         "node", "services/releases/src/local/stack.ts", "--publish", "--fresh", "--without-accounts",
         "--state", str(work / "wrangler"), "--token", ADMIN,
     ]  # fmt: skip
-    started = Background(argv, ROOT, work / "stack.log")
-    wait_for(lambda: httpx.get(f"{RELEASES}/health").status_code == 200, 300, "the release service")
-    wait_for(
-        lambda: release_state()["environments"]["production"]["current"],
-        300,
-        "the stack's own release",
-    )
-    return started
+
+    def ready(started: Background) -> None:
+        started.wait_for(
+            lambda: httpx.get(f"{RELEASES}/health").status_code == 200, 300, "the release service"
+        )
+        started.wait_for(
+            lambda: release_state()["environments"]["production"]["current"],
+            300,
+            "the stack's own release",
+        )
+
+    return launch(argv, ROOT, work / "stack.log", ready)
 
 
 def release_state() -> dict[str, Any]:
@@ -201,8 +240,14 @@ def start_sim(work: Path) -> tuple[Background, Owner, dict[str, str]]:
         "--port", "4179", "--serve-ports", "4177,4178", "--release-api", RELEASES,
         "--release-token-file", str(work / "token"), "--round-minutes", "600", "--reconcile-seconds", "5",
     ]  # fmt: skip
-    server = Background(argv, ROOT / "subnet", work / "devsim.log")
-    wait_for(lambda: httpx.get(f"{SIM}/api/info").status_code == 401, 120, "the sim server")
+    server = launch(
+        argv,
+        ROOT / "subnet",
+        work / "devsim.log",
+        lambda started: started.wait_for(
+            lambda: httpx.get(f"{SIM}/api/info").status_code == 401, 120, "the sim server"
+        ),
+    )
     return server, Owner((work / "sim/owner-token").read_text().strip()), tokens
 
 

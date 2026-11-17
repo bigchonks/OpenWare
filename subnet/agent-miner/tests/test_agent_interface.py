@@ -5,7 +5,8 @@ file and the running miner."""
 import http.client
 import json
 import threading
-from collections.abc import Iterator
+import time
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -13,14 +14,24 @@ from typing import Any
 
 import pytest
 
+from e2e.waiting import wait_for
+from suite_agent_miner.activity import TaskRecord
 from suite_agent_miner.config import Config, load_config, save_config
-from suite_agent_miner.controls import NATIVE_ON_WINDOWS, MinerControls
+from suite_agent_miner.controls import (
+    NATIVE_ON_WINDOWS,
+    RESULTS_PENDING,
+    RESULTS_SECONDS,
+    SIM_TIMEOUT,
+    MinerControls,
+)
 from suite_agent_miner.interface import TOKEN_HEADER, Interface
 from suite_agent_miner.transcript import call_line, readable
 from suite_agent_miner.workflow import Miner, Outcome, RoundInfo
 from suite_shared.devsim import load_devsim
+from suite_shared.errors import ErrorCode, HarnessError
 from suite_shared.projects import load_projects
 from suite_shared.repo import find_root
+from suite_shared.spec import load_spec
 
 
 class FakeChecker:
@@ -205,21 +216,42 @@ def test_a_paused_miner_starts_nothing_until_resumed_and_a_skipped_project_sits_
 
 
 class FakeClient:
-    def me(self) -> dict[str, Any]:
-        row = {"round": 6, "project": "pdf-toolkit", "status": "scored", "value": 2.5, "rank": 1}
+    def __init__(self) -> None:
+        self.base: dict[str, Any] | None = None
+        """The server's results for a base; None while it has not prepared it."""
+        self.rank = 1
+        self.asked: list[float | None] = []
+        self.answering = threading.Event()
+        """Cleared while the server leaves `me` without an answer."""
+        self.answering.set()
+
+    def me(self, timeout: float | None = None) -> dict[str, Any]:
+        self.asked.append(timeout)
+        assert self.answering.wait(10)
+        row = {"round": 6, "project": "pdf-toolkit", "status": "scored", "value": 2.5,
+               "rank": self.rank}  # fmt: skip
         return {"pushes": [], "submissions": [row]}
 
-    def base_results(self, commit: str) -> None:
-        return None
+    def base_results(self, commit: str, timeout: float | None = None) -> dict[str, Any] | None:
+        return self.base
 
 
-def controls(tmp_path: Path, platform: str = "linux") -> tuple[MinerControls, Path]:
+def controls(
+    tmp_path: Path, platform: str = "linux", clock: Callable[[], float] = time.monotonic
+) -> tuple[MinerControls, Path]:
     path = tmp_path / "config.yaml"
     save_config(Config("http://sim", "pc", find_root(), cache=tmp_path / "cache"), path)
     config = load_config(path)
     miner = recording()
     client: Any = FakeClient()
-    return MinerControls(config, path, miner, client, platform=platform), path
+    return MinerControls(config, path, miner, client, platform=platform, clock=clock), path
+
+
+def agents_own_task() -> TaskRecord:
+    """The record of a task the agent chose itself: it has a title and no id."""
+    return TaskRecord(
+        1, "", "The agent's choice", "default", "default", datetime.now(UTC), outcome="Working"
+    )
 
 
 @dataclass
@@ -369,3 +401,116 @@ def test_a_ticked_project_reaches_the_config_and_the_running_miner(tmp_path: Pat
         c.set_project("nope", {"selected": True})
     with pytest.raises(ValueError, match="from 1 to"):
         c.set_miner({"parallel": len(offered) + 1})
+
+
+def test_cancel_and_wrap_up_reach_a_task_the_agent_chose_itself(api: Api) -> None:
+    miner = api.controls.miner
+    miner.activity.step("Agent working", "pdf-toolkit")
+    miner.activity.task_started("pdf-toolkit", agents_own_task())
+    action = "/api/projects/pdf-toolkit/action"
+    assert api.request("POST", action, {"action": "cancel"})[0] == 200
+    assert miner.control.pending("pdf-toolkit") == "cancel"
+    miner.control.take("pdf-toolkit")
+    assert api.request("POST", action, {"action": "wrapup"})[0] == 200
+    assert miner.control.pending("pdf-toolkit") == "wrapup"
+    miner.activity.task_ended("pdf-toolkit", 1, "Wrapped up", "", None)
+    status, problem, _ = api.request("POST", action, {"action": "cancel"})
+    assert status == 400 and problem["error"] == "No task of pdf-toolkit is running"
+
+
+def test_a_server_that_does_not_answer_holds_up_neither_the_state_nor_the_controls(
+    tmp_path: Path,
+) -> None:
+    now = [0.0]
+    c, _ = controls(tmp_path, clock=lambda: now[0])
+    client: Any = c.client
+    first = c.state()["results"]
+    assert first["submissions"][0]["rank"] == 1 and client.asked == [SIM_TIMEOUT]
+    now[0] = RESULTS_SECONDS - 1
+    c.state()
+    assert len(client.asked) == 1, "fetched at most every RESULTS_SECONDS"
+    now[0] = RESULTS_SECONDS
+    client.answering.clear()
+    client.rank = 2
+    assert c.state()["results"] == first, "what was fetched last, while the server is asked again"
+    assert c.state()["results"] == first and len(client.asked) == 2, "one fetch at a time"
+    c.set_miner({"paused": True})
+    assert c.miner.control.paused
+    waiting = c._refresh
+    assert waiting is not None
+    now[0] = RESULTS_SECONDS + 20
+    client.answering.set()
+    waiting.join(10)
+    assert c.state()["results"]["submissions"][0]["rank"] == 2 and len(client.asked) == 2
+    now[0] += RESULTS_SECONDS - 1
+    c.state()
+    assert len(client.asked) == 2, "the results are as old as their answer, not as its request"
+
+
+def test_the_first_look_at_the_results_waits_for_them_and_others_meanwhile_do_not(
+    tmp_path: Path,
+) -> None:
+    c, _ = controls(tmp_path)
+    client: Any = c.client
+    client.answering.clear()
+    found: list[Any] = []
+    first = threading.Thread(target=lambda: found.append(c.results()))
+    first.start()
+    wait_for(lambda: client.asked, 10, "the first look to ask", every=0.01, worker=first)
+    assert c.results() == RESULTS_PENDING
+    client.answering.set()
+    first.join(10)
+    assert found == [c.results()] and isinstance(found[0], dict)
+
+
+def base_of(commit: str, projects: dict[str, list[str]]) -> dict[str, Any]:
+    """The server's results for a base on which each project's given criteria pass."""
+    runs = {
+        name: {
+            "tests": [
+                {"file": f"{name}.test.ts", "title": title, "project": "code", "outcome": "passed"}
+                for title in passing
+            ],
+            "axe": [],
+        }
+        for name, passing in projects.items()
+    }
+    return {"schema_version": 2, "commit": commit, "metrics": {}, "projects": runs}
+
+
+def test_a_projects_tasks_are_known_once_its_own_results_on_the_base_are(api: Api) -> None:
+    base, client = "b" * 40, api.controls.client
+    assert isinstance(client, FakeClient)
+    closes = datetime.now(UTC) + timedelta(minutes=20)
+    api.controls.miner.activity.round_opened("pdf-toolkit", 7, closes, base)
+    first = api.request("GET", "/api/projects/pdf-toolkit/tasks")[1]
+    criterion = load_spec(find_root(), "pdf-toolkit").by_priority()[0].criteria[0].id
+    assert first["base"] == base and not first["known"] and first["tasks"][0]["met"] == 0
+    client.base = base_of(base, {"audio-editor": [criterion]})
+    again = api.request("GET", "/api/projects/pdf-toolkit/tasks")[1]
+    assert not again["known"], "another project's results say nothing about this one"
+    client.base = base_of(base, {"audio-editor": [], "pdf-toolkit": [criterion]})
+    known = api.request("GET", "/api/projects/pdf-toolkit/tasks")[1]
+    assert known["known"] and known["tasks"][0]["met"] == 1
+
+
+def test_a_fault_while_answering_the_page_is_an_answer_it_can_show(
+    api: Api, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def broken(project: str) -> str:
+        raise OSError("the log cannot be read")
+
+    monkeypatch.setattr(api.controls, "output", broken)
+    status, problem, _ = api.request("GET", "/api/projects/pdf-toolkit/output")
+    assert (status, problem) == (500, {"error": "The miner hit a fault: the log cannot be read"})
+    assert "OSError: the log cannot be read" in capsys.readouterr().err, (
+        "the terminal has the trace"
+    )
+
+    def unreadable(project: str) -> dict[str, Any]:
+        raise HarnessError(ErrorCode.VALIDATOR_REPO, "product/spec/pdf-toolkit.yaml is not valid")
+
+    monkeypatch.setattr(api.controls, "tasks", unreadable)
+    status, problem, _ = api.request("GET", "/api/projects/pdf-toolkit/tasks")
+    assert (status, problem) == (500, {"error": "product/spec/pdf-toolkit.yaml is not valid"})
+    assert api.request("GET", "/api/state")[0] == 200

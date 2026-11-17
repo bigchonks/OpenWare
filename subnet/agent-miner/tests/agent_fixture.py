@@ -11,7 +11,6 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
-STUB_PORT = 4179
 GIT = [
     "git",
     "-c",
@@ -32,6 +31,15 @@ class Step:
     thinking: str = ""
     stop: str = ""
     status: int = 200
+    error: str = "stub"
+    """The message of the error a status other than 200 answers with."""
+    headers: dict[str, str] = field(default_factory=dict)
+    cut: bool = False
+    """The connection closes after half of the reply."""
+    body: str | None = None
+    """What the endpoint answers with in place of a model's reply, such as a proxy's own page."""
+    tokens: int = 0
+    """The input tokens the reply reports; 0 reports the least a reply can."""
 
 
 @dataclass
@@ -52,9 +60,14 @@ def _openai(index: int, step: Step) -> bytes:
         **({"tool_calls": calls} if calls else {}),
     }
     finish = "tool_calls" if calls else "stop"
-    return json.dumps(
-        {"choices": [{"index": 0, "message": message, "finish_reason": finish}]}
-    ).encode()
+    reply: dict[str, Any] = {"choices": [{"index": 0, "message": message, "finish_reason": finish}]}
+    if step.tokens:
+        reply["usage"] = {
+            "prompt_tokens": step.tokens,
+            "completion_tokens": 5,
+            "total_tokens": step.tokens + 5,
+        }
+    return json.dumps(reply).encode()
 
 
 def _event(kind: str, data: dict[str, Any]) -> str:
@@ -62,7 +75,7 @@ def _event(kind: str, data: dict[str, Any]) -> str:
 
 
 def _anthropic(index: int, step: Step) -> bytes:
-    usage = {"input_tokens": 1, "output_tokens": 0}
+    usage = {"input_tokens": step.tokens or 1, "output_tokens": 0}
     start = {"id": f"msg_{index}", "type": "message", "role": "assistant", "model": "stub",
              "content": [], "stop_reason": None, "stop_sequence": None, "usage": usage}  # fmt: skip
     events = [_event("message_start", {"message": start})]
@@ -96,26 +109,26 @@ def _anthropic(index: int, step: Step) -> bytes:
 
 
 class StubModel:
-    def __init__(self, port: int = STUB_PORT) -> None:
+    def __init__(self) -> None:
         self.script: list[Step] = []
         self.seen: list[Seen] = []
-        self.url = f"http://127.0.0.1:{port}"
+        self.url = ""
+        """Where the endpoint answers, once it is served."""
 
     def reply(
         self, path: str, headers: dict[str, str], body: dict[str, Any]
-    ) -> tuple[int, str, bytes]:
+    ) -> tuple[Step, str, bytes]:
         index = len(self.seen)
         self.seen.append(Seen(path, headers, body))
         step = self.script[index] if index < len(self.script) else Step(text="done")
         if step.status != 200:
-            return (
-                step.status,
-                "application/json",
-                b'{"error": {"type": "api_error", "message": "stub"}}',
-            )
+            error = {"type": "error", "error": {"type": "api_error", "message": step.error}}
+            return step, "application/json", json.dumps(error).encode()
+        if step.body is not None:
+            return step, "text/html", step.body.encode()
         if path.endswith("/messages"):
-            return 200, "text/event-stream", _anthropic(index, step)
-        return 200, "application/json", _openai(index, step)
+            return step, "text/event-stream", _anthropic(index, step)
+        return step, "application/json", _openai(index, step)
 
 
 def handler(stub: StubModel) -> type[BaseHTTPRequestHandler]:
@@ -123,11 +136,17 @@ def handler(stub: StubModel) -> type[BaseHTTPRequestHandler]:
         def do_POST(self) -> None:
             body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
             headers = {k.lower(): v for k, v in self.headers.items()}
-            status, kind, data = stub.reply(self.path, headers, body)
-            self.send_response(status)
+            step, kind, data = stub.reply(self.path, headers, body)
+            self.send_response(step.status)
             self.send_header("Content-Type", kind)
             self.send_header("Content-Length", str(len(data)))
+            for name, value in step.headers.items():
+                self.send_header(name, value)
             self.end_headers()
+            if step.cut:
+                self.wfile.write(data[: len(data) // 2])
+                self.close_connection = True
+                return
             self.wfile.write(data)
 
         def log_message(self, *_args: Any) -> None:
@@ -141,9 +160,12 @@ def git(cwd: Path, *args: str) -> str:
 
 
 @contextmanager
-def serving(port: int) -> Iterator[StubModel]:
-    model = StubModel(port)
+def serving(port: int = 0) -> Iterator[StubModel]:
+    """The stub endpoint on `port`, or on one the system picks, so it runs beside anything else
+    on the machine."""
+    model = StubModel()
     server = ThreadingHTTPServer(("127.0.0.1", port), handler(model))
+    model.url = f"http://127.0.0.1:{server.server_port}"
     thread = threading.Thread(target=server.serve_forever, args=(0.05,), daemon=True)
     thread.start()
     try:

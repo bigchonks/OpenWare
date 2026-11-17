@@ -17,14 +17,9 @@ x-service: &service
     postgres:
       condition: service_healthy
 
-x-harness-volumes: &harness-volumes
-  - /var/run/docker.sock:/var/run/docker.sock
-  - ${SUITE_DATA_DIR:?set SUITE_DATA_DIR}:${SUITE_DATA_DIR}
-  - ${SUITE_WALLET_DIR:?set SUITE_WALLET_DIR}:/wallets:ro
-
 services:
   postgres:
-    image: postgres:17-alpine
+    image: postgres:17-alpine@sha256:a77aa70e641402a21411b92b721c58d10f23b50ae5fdd2333efd22d166e1e5f7
     environment:
       POSTGRES_USER: suite
       POSTGRES_PASSWORD: ${SUITE_POSTGRES_PASSWORD:?set SUITE_POSTGRES_PASSWORD}
@@ -41,7 +36,10 @@ services:
     <<: *service
     command: ["suite-coordinator", "serve"]
     ports: ["127.0.0.1:${SUITE_COORDINATOR_PORT:-8000}:8000"]
-    volumes: *harness-volumes
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ${SUITE_DATA_DIR:?set SUITE_DATA_DIR}:${SUITE_DATA_DIR}
+      - ${SUITE_WALLET_DIR:?set SUITE_WALLET_DIR}:/wallets:ro
     environment: &paths
       SUITE_DATABASE_URL: postgresql+psycopg://suite:${SUITE_POSTGRES_PASSWORD}@postgres/suite
       SUITE_REPO: ${SUITE_DATA_DIR}/main.git
@@ -64,7 +62,10 @@ services:
   releaser:
     <<: *service
     command: ["suite-releaser"]
-    volumes: *harness-volumes
+    # No wallets: the releaser signs nothing, and it reads files that build-time code wrote.
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ${SUITE_DATA_DIR:?set SUITE_DATA_DIR}:${SUITE_DATA_DIR}
     environment:
       SUITE_REPO_URL: ${SUITE_DATA_DIR}/main.git
       SUITE_HARNESS_CACHE: ${SUITE_DATA_DIR}/cache

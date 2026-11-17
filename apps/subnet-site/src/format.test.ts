@@ -6,8 +6,11 @@ import {
 	formatNumber,
 	formatPercent,
 	formatUtc,
+	numeric,
 	shortCommit,
+	shortId,
 	signalLabel,
+	text,
 } from "./format.ts";
 
 describe("formatNumber", () => {
@@ -77,6 +80,36 @@ describe("shortCommit", () => {
 	it("shows a dash when there is no commit", () => {
 		expect(shortCommit(null)).toBe("-");
 		expect(shortCommit("")).toBe("-");
+	});
+});
+
+describe("text", () => {
+	it("reads a string and nothing else", () => {
+		expect(text("pdf-toolkit")).toBe("pdf-toolkit");
+		expect(text(12)).toBe("");
+		expect(text(undefined)).toBe("");
+	});
+});
+
+describe("numeric", () => {
+	it("keeps a number, zero included", () => {
+		expect(numeric(0)).toBe(0);
+		expect(numeric(0.25)).toBe(0.25);
+	});
+
+	it.each([undefined, null, "", "0.5"])("does not read %j as a number", (value) => {
+		expect(formatNumber(numeric(value))).toBe("-");
+	});
+});
+
+describe("shortId", () => {
+	it("keeps the first 12 characters", () => {
+		expect(shortId("5FminerHotkey0123456789")).toBe("5FminerHotke");
+		expect(shortId("abc")).toBe("abc");
+	});
+
+	it("is empty for a missing value", () => {
+		expect(shortId(undefined)).toBe("");
 	});
 });
 

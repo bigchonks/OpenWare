@@ -1,8 +1,9 @@
-import { createMemo, createSignal, For, Show } from "solid-js";
+import { createSignal, For, Show } from "solid-js";
 import { type Merge, revertMerge } from "../api.ts";
 import { formatNumber, shortCommit, signalLabel } from "../format.ts";
 import { settings } from "../settings.ts";
 import { ConfirmForm } from "./confirm-form.tsx";
+import { Keyed } from "./keyed.tsx";
 import { ValueBar } from "./value-bar.tsx";
 
 const COLUMNS = 10;
@@ -98,7 +99,7 @@ function MergeRow(props: MergeRowProps) {
 				<td>{props.merge.project}</td>
 				<td>{props.merge.round}</td>
 				<td>
-					<span class={`badge badge--${props.merge.status}`}>{props.merge.status}</span>
+					<span class={`badge badge--merge-${props.merge.status}`}>{props.merge.status}</span>
 				</td>
 				<td>{formatNumber(props.merge.score)}</td>
 				<td>
@@ -150,13 +151,11 @@ function MergeRow(props: MergeRowProps) {
 
 export function MergesTable(props: { merges: Merge[]; onDone: () => void }) {
 	const [panels, setPanels] = createSignal<Record<string, Panel>>({});
-	const byId = createMemo(() => new Map(props.merges.map((merge) => [merge.submission_id, merge])));
-	const ids = createMemo(() => props.merges.map((merge) => merge.submission_id));
 	const toggle = (id: string, panel: Panel) =>
 		setPanels((current) => ({ ...current, [id]: current[id] === panel ? null : panel }));
 
 	return (
-		<Show when={ids().length > 0} fallback={<p>No merges yet.</p>}>
+		<Show when={props.merges.length > 0} fallback={<p>No merges yet.</p>}>
 			<div class="table-scroll">
 				<table>
 					<caption>Merges ranked by risk and impact, highest priority first</caption>
@@ -175,21 +174,17 @@ export function MergesTable(props: { merges: Merge[]; onDone: () => void }) {
 						</tr>
 					</thead>
 					<tbody>
-						<For each={ids()}>
-							{(id, index) => (
-								<Show when={byId().get(id)}>
-									{(merge) => (
-										<MergeRow
-											rank={index() + 1}
-											merge={merge()}
-											panel={panels()[id] ?? null}
-											toggle={(panel) => toggle(id, panel)}
-											onDone={props.onDone}
-										/>
-									)}
-								</Show>
+						<Keyed each={props.merges} key={(merge) => merge.submission_id}>
+							{(merge, index) => (
+								<MergeRow
+									rank={index() + 1}
+									merge={merge()}
+									panel={panels()[merge().submission_id] ?? null}
+									toggle={(panel) => toggle(merge().submission_id, panel)}
+									onDone={props.onDone}
+								/>
 							)}
-						</For>
+						</Keyed>
 					</tbody>
 				</table>
 			</div>

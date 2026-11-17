@@ -32,6 +32,14 @@ const SHELL_PERMISSIONS = [
 ].join(", ");
 
 /**
+ * Tells browsers to use only https for an origin that is configured with it, for a year. Origins
+ * of a local http stack get no header. Subdomains are left out: a deployment may share its domain.
+ */
+function transportSecurity(origin: string): Headers {
+	return origin.startsWith("https://") ? { "Strict-Transport-Security": "max-age=31536000" } : {};
+}
+
+/**
  * Response headers for every file served from a tool origin. The tool's origin is named next to
  * 'self' because WebKit does not match 'self' inside an opaque-origin sandboxed frame.
  */
@@ -58,14 +66,15 @@ export function toolHeaders(toolOrigin: string, shellOrigin: string): Headers {
 		"X-Content-Type-Options": "nosniff",
 		"Referrer-Policy": "no-referrer",
 		"Permissions-Policy": TOOL_PERMISSIONS,
+		...transportSecurity(toolOrigin),
 	};
 }
 
 /**
- * Response headers for the shell. `toolSources` are the CSP sources of the tool origins it may frame,
- * such as https://*.tools.example, or several origins separated by spaces.
+ * Response headers for the shell, served at `shellOrigin`. `toolSources` are the CSP sources of the
+ * tool origins it may frame, such as https://*.tools.example, or several origins separated by spaces.
  */
-export function shellHeaders(toolSources: string): Headers {
+export function shellHeaders(toolSources: string, shellOrigin: string): Headers {
 	const csp = [
 		"default-src 'self'",
 		"script-src 'self'",
@@ -80,8 +89,12 @@ export function shellHeaders(toolSources: string): Headers {
 	].join("; ");
 	return {
 		"Content-Security-Policy": csp,
+		// The shell opens no windows. Cut off from a page that opened it, neither that page nor a
+		// tool's frame can reach the other window through `opener`.
+		"Cross-Origin-Opener-Policy": "same-origin",
 		"X-Content-Type-Options": "nosniff",
 		"Referrer-Policy": "strict-origin-when-cross-origin",
 		"Permissions-Policy": SHELL_PERMISSIONS,
+		...transportSecurity(shellOrigin),
 	};
 }

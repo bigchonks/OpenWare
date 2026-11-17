@@ -167,6 +167,10 @@ export const getRounds = (connection: Connection, limit = 50) =>
 export const getRound = (connection: Connection, number: number) =>
 	request<RoundDetail>(connection, `/v1/rounds/${number}`);
 
+/** The newest record's sequence number; -1 while the ledger is empty. */
+export const getLedgerHead = (connection: Connection) =>
+	request<{ seq: number }>(connection, "/v1/ledger/head");
+
 /** Ledger records after `after` (exclusive), oldest first. */
 export const getLedger = (connection: Connection, after: number, limit: number) =>
 	request<LedgerRecord[]>(connection, `/v1/ledger?after=${after}&limit=${limit}`);

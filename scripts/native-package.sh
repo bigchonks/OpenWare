@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Packages a native tool for download: its release build for each system this machine can build for,
 # in tools/<tool>/dist, with downloads.json listing them. A system that cannot be built is left out
-# and named on standard output; the script fails when none can. Windows needs the
-# x86_64-pc-windows-gnu Rust target and the MinGW compiler.
+# and named on standard output; the script fails when none can. The dist folder a run finds is
+# removed first, so a run that fails leaves none. Windows needs the x86_64-pc-windows-gnu Rust
+# target and the MinGW compiler.
 # Usage: scripts/native-package.sh <tool> [windows] [linux]
 # Without a system, it packages for both.
 # The publisher sets these in the environment; each is compiled into the tool through the
@@ -21,9 +22,13 @@ wanted() { [[ "$systems" == *" $1 "* ]]; }
 cd "$(dirname "$0")/.."
 manifest="tools/$tool/Cargo.toml"
 [ -f "$manifest" ] || { echo "$manifest: no such native tool" >&2; exit 2; }
+# Only this run's output is ever in dist: not an earlier run's, and not files that came with the tree.
+rm -rf "tools/$tool/dist"
 bash scripts/native-vendor.sh
 name="$(sed -n '/^\[package\]/,/^\[/s/^name *= *"\(.*\)"/\1/p' "$manifest" | head -1)"
-id="$(sed -n 's/^id: *//p' "tools/$tool/tool.yaml")"
+# A tool's id is its folder's name, which the registry checks. The signature names it, so it is not
+# read from tool.yaml, where quotes or a line ending would change the signed text.
+id="$tool"
 version="${SUITE_APP_VERSION:-}"
 key="${SUITE_UPDATE_KEY:-}"
 if [ -n "$version" ] && ! [[ "$version" =~ ^[0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6}$ ]]; then
@@ -99,5 +104,4 @@ if [ ${#entries[@]} -eq 0 ]; then
 fi
 (IFS=,; printf '[%s]\n' "${entries[*]}") >"$out/downloads.json"
 [ -z "$version" ] || echo "$version" >"$out/version.txt"
-rm -rf "tools/$tool/dist"
 mv "$out" "tools/$tool/dist"

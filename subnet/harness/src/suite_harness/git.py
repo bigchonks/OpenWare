@@ -1,4 +1,5 @@
 import os
+import re
 import subprocess
 from pathlib import Path
 
@@ -30,22 +31,41 @@ def _env() -> dict[str, str]:
 
 
 def run_git(cwd: Path, *args: str, check: bool = True, stdin: str | None = None) -> str:
-    """Runs git with user and system config, hooks and signing switched off."""
+    """Runs git with user and system config, hooks and signing switched off.
+
+    Output is returned byte for byte, as UTF-8: a diff carries file content, where a carriage
+    return is part of a line and must not come back as a line break.
+    """
     result = subprocess.run(
         ["git", *_SAFE_CONFIG, *args],
         cwd=cwd,
         env=_env(),
-        input=stdin,
+        input=None if stdin is None else stdin.encode(),
         capture_output=True,
-        text=True,
         check=False,
     )
+    stdout = result.stdout.decode(errors="replace")
     if check and result.returncode != 0:
-        raise GitError(args, result.stderr.strip() or result.stdout.strip())
-    return result.stdout
+        raise GitError(args, result.stderr.decode(errors="replace").strip() or stdout.strip())
+    return stdout
+
+
+# Up to the last "@" before the path: git and curl read a password that holds an unencoded "@".
+_URL_CREDENTIALS = re.compile(r"(?<=://)[^/\s]*@")
+
+
+def without_credentials(text: str) -> str:
+    """`text` with the user and password of every URL in it replaced, so that a remote such as
+    https://user:token@host/repo can be logged."""
+    return _URL_CREDENTIALS.sub("***@", text)
 
 
 class GitError(HarnessError):
+    """A failed git command. Its message and `output` carry no URL credentials: errors are logged
+    and reported, and remotes are often given with an access token."""
+
     def __init__(self, args: tuple[str, ...], output: str) -> None:
-        super().__init__(ErrorCode.VALIDATOR_REPO, f"git {' '.join(args)} failed: {output}")
+        output = without_credentials(output)
+        command = without_credentials(" ".join(args))
+        super().__init__(ErrorCode.VALIDATOR_REPO, f"git {command} failed: {output}")
         self.output = output

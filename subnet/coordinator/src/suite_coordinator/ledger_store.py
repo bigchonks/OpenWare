@@ -1,14 +1,37 @@
 import threading
 from typing import Any
 
-from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy import event, select
+from sqlalchemy.orm import Session, SessionTransaction
 
 from suite_chain.keys import Keys
 from suite_coordinator.models import LedgerRow
 from suite_shared.ledger import GENESIS, Record, make_record
 
-_append_lock = threading.Lock()
+_append_lock = threading.RLock()
+_HOLDS_APPEND_LOCK = "ledger_append_lock"
+
+
+def _hold_append_lock(session: Session) -> None:
+    """Takes the append lock for the rest of the session's transaction.
+
+    A record's sequence number and previous hash come from the newest record, and a writer's
+    records are invisible to other sessions until it commits. A second writer that read the
+    ledger in between would take the same sequence number, so it waits for the commit instead.
+    """
+    if session.info.get(_HOLDS_APPEND_LOCK):
+        return
+    if not session.in_transaction():
+        session.begin()
+    _append_lock.acquire()
+    session.info[_HOLDS_APPEND_LOCK] = True
+
+
+@event.listens_for(Session, "after_transaction_end")
+def _release_append_lock(session: Session, transaction: SessionTransaction) -> None:
+    """Runs on commit, rollback and close alike. A savepoint ending keeps the lock."""
+    if transaction.parent is None and session.info.pop(_HOLDS_APPEND_LOCK, False):
+        _append_lock.release()
 
 
 def to_record(row: LedgerRow) -> Record:
@@ -24,25 +47,26 @@ def latest(session: Session) -> LedgerRow | None:
 def append(
     session: Session, keys: Keys, kind: str, round_number: int, body: dict[str, Any]
 ) -> Record:
-    """Appends one signed record. The caller commits; one coordinator process writes the ledger."""
-    with _append_lock:
-        last = latest(session)
-        seq, prev = (last.seq + 1, last.hash) if last else (0, GENESIS)
-        record = make_record(seq, kind, round_number, body, prev, keys.sign, keys.hotkey_ss58)
-        session.add(
-            LedgerRow(
-                seq=record.seq,
-                kind=record.kind,
-                round=record.round,
-                body=record.body,
-                prev_hash=record.prev_hash,
-                hash=record.hash,
-                signature=record.signature,
-                signer=record.signer,
-            )
+    """Appends one signed record. The caller commits, and until its transaction ends no other
+    session in this process appends: one coordinator process writes the ledger."""
+    _hold_append_lock(session)
+    last = latest(session)
+    seq, prev = (last.seq + 1, last.hash) if last else (0, GENESIS)
+    record = make_record(seq, kind, round_number, body, prev, keys.sign, keys.hotkey_ss58)
+    session.add(
+        LedgerRow(
+            seq=record.seq,
+            kind=record.kind,
+            round=record.round,
+            body=record.body,
+            prev_hash=record.prev_hash,
+            hash=record.hash,
+            signature=record.signature,
+            signer=record.signer,
         )
-        session.flush()
-        return record
+    )
+    session.flush()
+    return record
 
 
 def records(

@@ -207,8 +207,10 @@ export function correlation(a: Float32Array, b: Float32Array): number {
 /** True when two signals have the same length and differ by less than `tolerance` at every sample. */
 export function sameSamples(a: Float32Array, b: Float32Array, tolerance = 1 / 32768): boolean {
 	if (a.length !== b.length) return false;
-	for (let i = 0; i < a.length; i++)
-		if (Math.abs((a[i] as number) - (b[i] as number)) > tolerance) return false;
+	for (let i = 0; i < a.length; i++) {
+		const difference = Math.abs((a[i] as number) - (b[i] as number));
+		if (Number.isNaN(difference) || difference > tolerance) return false;
+	}
 	return true;
 }
 
@@ -216,6 +218,7 @@ export function sameSamples(a: Float32Array, b: Float32Array, tolerance = 1 / 32
 export function windowLevelsDb(audio: Audio, windowSeconds: number, span?: Span): number[] {
 	const [from, to] = sampleRange(audio, span);
 	const size = Math.round(windowSeconds * audio.sampleRate);
+	if (size < 1) throw new Error(`a window of ${windowSeconds} s holds no sample of this audio`);
 	const data = audio.channels[0] as Float32Array;
 	const levels: number[] = [];
 	for (let start = from; start + size <= to; start += size) {

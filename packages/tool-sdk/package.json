@@ -14,7 +14,7 @@
 		"./theme.json": "./styles/theme.json"
 	},
 	"scripts": {
-		"typecheck": "tsc",
+		"typecheck": "tsc && tsc -p tsconfig.test.json",
 		"test": "vitest run",
 		"api": "tsc -p tsconfig.api.json && for entry in index testing protocol theme; do api-extractor run --local -c api/$entry.json || exit 1; done",
 		"api:check": "tsc -p tsconfig.api.json && for entry in index testing protocol theme; do api-extractor run -c api/$entry.json || exit 1; done",

@@ -29,7 +29,7 @@ The token names are defined in `packages/tool-sdk/src/theme.ts`. The [SDK README
 | Status | `danger`, `success`, `warning`, `info`, each with a `-subtle` variant, and `danger-fill`, `danger-fill-hover`, `danger-fill-active`, `danger-fill-text` | Status text, the background of a status message, destructive buttons |
 | Type | `font-sans`, `font-mono`, `font-size-*`, `font-weight-*`, `line-height`, `line-height-tight` | Fonts, the type scale, weights and line heights |
 | Space | `space-*` | Gaps and padding on a 4px scale |
-| Shape | `radius-small`, `radius`, `radius-large`, `radius-full` | Corners of controls, panels, dialogs and pills |
+| Shape | `radius-small`, `radius`, `radius-large`, `radius-full` | Corners of badges and menu items, inputs and panels, dialogs, buttons and pills |
 | Controls | `control-height-small`, `control-height`, `control-height-large` | Heights of buttons and inputs |
 | Elevation | `shadow-small`, `shadow`, `shadow-large` | Shadows of buttons, popovers and dialogs |
 | Motion | `duration-fast`, `duration`, `easing` | Transition timing |
@@ -45,20 +45,20 @@ Every browser tool inherits one stylesheet, [`packages/tool-sdk/styles/suite.css
 |---|---|
 | Page | `body`, headings, links, `code`, focus rings, `.visually-hidden` |
 | Frame | `.frame`, `.toolbar`, `.toolbar__divider`, `.toolbar__end`, `.workspace`, `.side-panel`, `.panel-header` |
-| Buttons | `button`, `.primary`, `.quiet`, `.danger` |
+| Buttons | `button`, `.primary`, `.quiet`, `.danger`, a toggle button with `aria-pressed="true"` |
 | Icon buttons | `.icon-button`, `.icon-button__control`, `.icon-button__tooltip` |
-| Menus | `.menu`, `.menu__list`, `role="menuitem"` |
+| Menus | `.menu`, `.menu__list`, `role="menuitem"`, and `role="menuitemcheckbox"` and `role="menuitemradio"` with their `aria-checked` mark |
 | Selection | each `role="option"` in a `role="listbox"`, hovered and `aria-selected` |
-| Inputs | `input`, `select`, `textarea`, `.field`, `.well` |
+| Inputs | `input`, `select`, `textarea`, also when disabled, `.field`, `.well` |
 | Dialogs | `dialog` |
-| Tables | `.table` |
+| Tables | `.table`, `.table__number` |
 | States | `.empty-state`, `.empty-state__title`, `progress`, `.notice`, `.notice--success`, `.notice--warning`, `.notice--danger` |
 
 Its rules sit in the `suite` cascade layer and a tool's rules sit outside any layer, so a tool's rule always wins over the suite's, whatever its selector. To change a part for one tool, write the rule in the tool's stylesheet: `.toolbar { gap: var(--suite-space-4); }` widens that tool's toolbar gaps and leaves the rest of the toolbar as it is. The rules below apply to a tool's own CSS as they do everywhere. Class names are only ever added, never renamed or removed. Native tools do not use the stylesheet; they take the same tokens.
 
 ## Rules
 
-The name in brackets is the rule id that appears in checker errors. The colour, font, token and `!important` rules apply to the tool's stylesheets (`src/main.css` and the stylesheets next to components), to `style` attributes in components and `src/main.tsx`, and to `<style>` elements and `style` attributes in `index.html`. In a `style` attribute the checker reads strings and object literals, including both branches of a condition and both sides of `&&`, `||` and `??`. Values computed at runtime are not checked.
+The name in brackets is the rule id that appears in checker errors. The colour, font, token and `!important` rules apply to the tool's stylesheets (`src/main.css` and the stylesheets next to components), to `style` attributes in components and `src/main.tsx`, and to `<style>` elements and `style` attributes in `index.html`. In a `style` attribute the checker reads strings and object literals, including both branches of a condition and both sides of `&&`, `||` and `??`. The colour and token rules also apply to the colour attributes of elements in components, `fill`, `stroke`, `color`, `stop-color`, `flood-color` and `lighting-color`, as in an inline SVG: `fill="#1b1b1b"` fails, and `fill="currentColor"`, `fill="none"`, `fill="var(--suite-accent)"` and `fill="url(#gradient)"` pass. Values computed at runtime are not checked.
 
 ### Colours come from tokens `[style-color-literal]`
 
@@ -199,7 +199,7 @@ export function Frame(props: { suite: Suite }) {
 }
 ```
 
-The frame fills the window. The toolbar spans the top and stays in view while the workspace scrolls; the workspace takes the rest, with the side panel beside it on wide screens and below it on narrow ones. The suite stylesheet lays out `.frame` this way, with the grid areas `toolbar`, `workspace` and `side`; give the workspace the `.workspace` class.
+The frame fills the window. The toolbar spans the top and stays in view while the workspace scrolls; the workspace takes the rest, with the side panel beside it on wide screens and below it on narrow ones. The suite stylesheet lays out `.frame` this way, with the grid areas `toolbar`, `workspace` and `side`; give the workspace the `.workspace` class, as the example does on its inspect section.
 
 ### Toolbar
 
@@ -251,6 +251,8 @@ A menu opens from a button with `aria-haspopup="menu"` and `aria-expanded`, and 
 </div>
 ```
 
+An item that turns a setting on or off is a `role="menuitemcheckbox"` button, and one of several choices a `role="menuitemradio"` button, each with `aria-checked`. The suite stylesheet draws a check mark or a dot before the text of a checked item and keeps the same room before an unchecked one and before the plain items of the same menu, so the texts of a menu line up. The mark is not text, so the item's accessible name stays its text alone.
+
 The suite stylesheet styles `.menu`, `.menu__list` and its menu items.
 
 ### Workspace and selection
@@ -263,7 +265,7 @@ Reordering by dragging uses the HTML drag events (`draggable="true"`, `dragstart
 
 ### Side panel
 
-The side panel sits on `surface` with an inset divider toward the workspace. It holds sections, each a `<section>` labelled by its `h2`, that start with a `.panel-header` row: the `h2`, then the section's actions, primary first. Group the parts of a section with small `h3` labels in `text-muted` and `font-size-sm`, as the example's account section does.
+The side panel sits on `surface` with an inset divider toward the workspace: along its top while it is below the workspace, and along its side on wide screens. It holds sections, each a `<section>` labelled by its `h2`, that start with a `.panel-header` row: the `h2`, then the section's actions, primary first. Group the parts of a section with small `h3` labels in `text-muted` and `font-size-sm`, as the example's account section does.
 
 ```tsx
 <section class="account-panel" aria-labelledby="account-heading">
@@ -284,9 +286,9 @@ The suite stylesheet styles `dialog` and its backdrop.
 
 ### Buttons
 
-There are three kinds, with the height, padding and colours of the shell's buttons. Neutral buttons sit on `surface-hover`. The one main action of a toolbar or section is `primary`, on the `accent-fill` tokens with `accent-fill-text`. Minor actions, such as Clear, are `quiet` and have no fill until hovered. Each kind has a hover and a pressed state, and disabled buttons use `text-subtle`.
+There are three kinds, with the height, padding and colours of the shell's buttons. Neutral buttons sit on `surface-hover`. The one main action of a toolbar or section is `primary`, on the `accent-fill` tokens with `accent-fill-text`. Minor actions, such as Clear, are `quiet` and have no fill until hovered. Each kind has a hover and a pressed state, and disabled buttons use `text-subtle`. A toggle button, such as Mute, carries `aria-pressed`; while it is `"true"` the button sits on `accent-subtle` with `accent` text, whatever its kind.
 
-The suite stylesheet styles `button`, `.primary`, `.quiet` and `.danger`.
+The suite stylesheet styles `button`, `.primary`, `.quiet`, `.danger` and buttons with `aria-pressed="true"`.
 
 Ask before destroying work with `suite.ui.dialog({ tone: "danger" })`: the shell shows the red confirm button. A destructive button of the tool's own is `.danger`, on the `danger-fill` tokens with `danger-fill-text`.
 
@@ -303,13 +305,15 @@ Inputs, selects and text areas sit on `surface-sunken` with a `border-strong` ou
 
 Read-only results, such as a preview of an opened file, sit in a `.well` on `surface-sunken` with a `border` outline.
 
+A disabled input, select or text area has a `border` outline, `text-subtle` text and the not-allowed cursor. File and colour pickers and `submit`, `button` and `reset` inputs keep the browser's look, also when disabled.
+
 The suite stylesheet styles inputs, `.field` and `.well`.
 
 ### Tables and lists
 
-Show results in a real `<table>` with `<th scope="col">` headers, or a `<ul>` with a label. A table that follows the panel header runs edge to edge, so its text lines up with the `h2`. Headers are small, muted and stay on one line, rows are divided by `border`, the first column takes the spare width so the columns after it stay against the end edge, numbers line up at the end with tabular figures, and long names wrap instead of widening the page.
+Show results in a real `<table>` with `<th scope="col">` headers, or a `<ul>` with a label. A table that follows the panel header runs edge to edge, so its text lines up with the `h2`. Headers are small, muted and stay on one line, rows are divided by `border`, the first column takes the spare width so the columns after it stay on one line against the end edge, numbers line up at the end with tabular figures, and long names wrap instead of widening the page.
 
-A `.table` gets these from the suite stylesheet. A table that runs edge to edge under a panel header adds negative inline margins of its panel's padding in the tool's own CSS.
+A `.table` gets these from the suite stylesheet; give the header and the cells of a column of numbers `.table__number`. A table that runs edge to edge under a panel header adds negative inline margins of its panel's padding in the tool's own CSS.
 
 Checksums and other codes use `font-mono`. A list without bullets sits in a well like the one above. Safari only reads a list as a list when its items show a marker, so give each item an invisible one:
 
@@ -406,4 +410,4 @@ The check and the download run on a worker thread, with the status reading Check
 
 ## Where to start
 
-`tools/example` is the reference implementation and passes every rule. Its `main.css` holds the page, toolbar, panel, button, notice and focus patterns, and each panel's stylesheet holds the rest, such as the inspect panel's table, progress bar and empty state. `pnpm structure new tool` writes a `src/main.tsx` with the `h1` directly in `<main>`, a `src/main.css` starter with the page, toolbar, panel, input, button, notice, focus and motion patterns above (the same as the PDF toolkit's), and an `index.html` that declares `<meta name="color-scheme" content="dark light">` so the page matches the shell before the theme arrives. `src/main.css` and each component stylesheet are limited to 200 lines, so put a feature's styles in the stylesheet next to its component.
+`tools/example` is the reference implementation and passes every rule. It takes the page, the frame, buttons, the table, the well, the empty state and notices from the suite stylesheet and carries only its own rules: `src/main.css` makes each panel header a bar, `src/app/frame.css` places the toolbar's description and the panel headers, and each panel's stylesheet holds what belongs to that panel, such as the inspect panel's edge-to-edge table and the progress bar on its header. `pnpm structure new tool` writes a `src/main.tsx` with the `h1` directly in `<main>`, a short `src/main.css` that shows the tool's name as a bar across the top until the first feature replaces it with the frame, and an `index.html` that declares `<meta name="color-scheme" content="dark light">` so the page matches the shell before the theme arrives. `src/main.css` and each component stylesheet are limited to 200 lines, so put a feature's styles in the stylesheet next to its component.

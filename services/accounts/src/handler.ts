@@ -3,10 +3,12 @@ import type { Release } from "@suite/platform/release";
 import { type AccountsConfig, requestOrigin } from "./config.ts";
 import { newRecoveryCode, normalizeRecoveryCode, sha256Hex } from "./crypto.ts";
 import {
+	contentLength,
 	errorResponse,
 	HttpError,
 	json,
 	readJson,
+	readLimited,
 	sessionCookie,
 	sessionToken,
 	stringField,
@@ -20,7 +22,9 @@ import {
 } from "./passkeys.ts";
 import {
 	type AccountStore,
+	FILE_LIMIT,
 	type FileRecord,
+	PasskeyTakenError,
 	QuotaError,
 	SESSION_SECONDS,
 	STORAGE_LIMIT,
@@ -35,7 +39,8 @@ const MIME_TYPE = /^[a-z0-9][a-z0-9!#$&^_.+-]{0,63}\/[a-z0-9][a-z0-9!#$&^_.+-]{0
 /** The R2 calls user files need. */
 export interface FileBucket {
 	get(key: string): Promise<{ body: ReadableStream } | null>;
-	put(key: string, value: ArrayBuffer): Promise<unknown>;
+	/** Stores bytes, or a stream whose length R2 knows, and answers the size it stored. */
+	put(key: string, value: Uint8Array<ArrayBuffer> | ReadableStream): Promise<{ size: number }>;
 	delete(key: string): Promise<unknown>;
 }
 
@@ -50,9 +55,40 @@ export interface AccountsContext {
 	files: FileBucket;
 	analytics: Analytics;
 	currentRelease: (environment: EnvironmentConfig["name"]) => Promise<Release | null>;
+	/**
+	 * Counts a request under `key` and answers whether that key is still within its rate limit.
+	 * Left out, nothing is limited.
+	 */
+	limit?: (key: string) => Promise<boolean>;
 }
 
 const fileKey = (userId: string, fileId: string) => `users/${userId}/${fileId}`;
+
+const taken = () => new HttpError(409, "CONFLICT", "That passkey is already registered");
+const tooLarge = () => new HttpError(413, "QUOTA_EXCEEDED", "Files can be at most 100 MB");
+const storageFull = () =>
+	new HttpError(413, "QUOTA_EXCEEDED", "Your 1 GB of cloud storage is full");
+
+async function limited(context: AccountsContext, key: string): Promise<void> {
+	if (context.limit !== undefined && !(await context.limit(key)))
+		throw new HttpError(429, "RATE_LIMITED", "Too many requests. Try again in a minute");
+}
+
+/** The kind of request a path is, for those limited by address. */
+function addressLimited(path: string): "auth" | "telemetry" | null {
+	if (path.startsWith("/api/auth/")) return "auth";
+	return path === "/api/telemetry" ? "telemetry" : null;
+}
+
+/**
+ * Signing up, signing in and usage events need no session, so they are limited for each address
+ * and kind of request. A request without CF-Connecting-IP, which Cloudflare adds, is not limited.
+ */
+async function limitedByAddress(context: AccountsContext, request: Request): Promise<void> {
+	const kind = addressLimited(new URL(request.url).pathname);
+	const address = request.headers.get("CF-Connecting-IP");
+	if (kind !== null && address !== null) await limited(context, `${kind}:${address}`);
+}
 
 function publicUser(user: User) {
 	return { id: user.id, displayName: user.displayName, plan: user.plan };
@@ -68,39 +104,51 @@ function cloudFile(file: FileRecord) {
 	};
 }
 
+/**
+ * The bridge's accept rules, which the shell applies to `files.open`: extensions (".pdf"), types
+ * and type families ("image/*"), ignoring case.
+ */
 function matches(file: FileRecord, accept: string[]): boolean {
 	if (accept.length === 0) return true;
-	return accept.some((entry) =>
-		entry.startsWith(".")
-			? file.name.toLowerCase().endsWith(entry.toLowerCase())
-			: file.type === entry,
-	);
+	const name = file.name.toLowerCase();
+	const type = file.type.toLowerCase();
+	return accept.some((entry) => {
+		const wanted = entry.toLowerCase();
+		if (wanted.startsWith(".")) return name.endsWith(wanted);
+		if (wanted.endsWith("/*")) return type.startsWith(wanted.slice(0, -1));
+		return type === wanted;
+	});
+}
+
+/** The session token the request carries, if any. */
+function currentToken(context: AccountsContext, request: Request): string | undefined {
+	return sessionToken(request, context.config.secureCookies) ?? undefined;
 }
 
 async function signedIn(context: AccountsContext, request: Request): Promise<User> {
-	const token = sessionToken(request, context.config.secureCookies);
-	const user = token === null ? null : await context.store.sessionUser(token);
+	const token = currentToken(context, request);
+	const user = token === undefined ? null : await context.store.sessionUser(token);
 	if (user === null) throw new HttpError(401, "SIGNED_OUT", "Sign in first");
 	return user;
 }
 
-async function startSession(context: AccountsContext, user: User, body: unknown) {
-	const token = await context.store.createSession(user.id);
+/** The answer that hands a new session's token to the browser. */
+function sessionStarted(context: AccountsContext, token: string, body: unknown): Response {
 	return json(200, body, {
 		"Set-Cookie": sessionCookie(token, SESSION_SECONDS, context.config.secureCookies),
 	});
 }
 
-async function newRecoveryCodes(context: AccountsContext, userId: string): Promise<string[]> {
+/** A new set of recovery codes, and the hashes to store for them. */
+async function newRecoveryCodes(): Promise<{ codes: string[]; hashes: string[] }> {
 	const codes = Array.from({ length: RECOVERY_CODES }, newRecoveryCode);
 	const hashes = await Promise.all(codes.map((code) => sha256Hex(normalizeRecoveryCode(code))));
-	await context.store.replaceRecoveryCodes(userId, hashes);
-	return codes;
+	return { codes, hashes };
 }
 
 async function me(context: AccountsContext, request: Request): Promise<Response> {
-	const token = sessionToken(request, context.config.secureCookies);
-	const user = token === null ? null : await context.store.sessionUser(token);
+	const token = currentToken(context, request);
+	const user = token === undefined ? null : await context.store.sessionUser(token);
 	if (user === null) return json(200, { user: null });
 	return json(200, {
 		user: publicUser(user),
@@ -136,13 +184,22 @@ async function registerVerify(
 		challenge.challenge,
 		body.response,
 	);
-	const user = await context.store.createUser(
-		challenge.pendingUserId,
-		challenge.displayName,
-		passkey,
-	);
-	const recoveryCodes = await newRecoveryCodes(context, user.id);
-	return startSession(context, user, { user: publicUser(user), recoveryCodes });
+	const { codes, hashes } = await newRecoveryCodes();
+	try {
+		const { user, token } = await context.store.createAccount(
+			{
+				id: challenge.pendingUserId,
+				displayName: challenge.displayName,
+				passkey,
+				codeHashes: hashes,
+			},
+			currentToken(context, request),
+		);
+		return sessionStarted(context, token, { user: publicUser(user), recoveryCodes: codes });
+	} catch (error) {
+		if (error instanceof PasskeyTakenError) throw taken();
+		throw error;
+	}
 }
 
 async function loginOptions(context: AccountsContext): Promise<Response> {
@@ -171,20 +228,26 @@ async function loginVerify(
 	await context.store.usePasskey(passkey.id, counter);
 	const user = await context.store.user(passkey.userId);
 	if (user === null) throw new HttpError(400, "VERIFICATION_FAILED", "Unknown passkey");
-	return startSession(context, user, { user: publicUser(user) });
+	const token = await context.store.createSession(user.id, currentToken(context, request));
+	return sessionStarted(context, token, { user: publicUser(user) });
 }
 
+/** A recovery code stands in for a lost passkey, so using one also ends the account's sessions. */
 async function recover(context: AccountsContext, request: Request): Promise<Response> {
 	const code = normalizeRecoveryCode(stringField(await readJson(request), "code", 64));
-	const userId = await context.store.useRecoveryCode(await sha256Hex(code));
-	const user = userId === null ? null : await context.store.user(userId);
-	if (user === null) throw new HttpError(400, "VERIFICATION_FAILED", "That code does not work");
-	return startSession(context, user, { user: publicUser(user) });
+	const recovered = await context.store.recoverSession(
+		await sha256Hex(code),
+		currentToken(context, request),
+	);
+	if (recovered === null)
+		throw new HttpError(400, "VERIFICATION_FAILED", "That code does not work");
+	return sessionStarted(context, recovered.token, { user: publicUser(recovered.user) });
 }
 
 async function logout(context: AccountsContext, request: Request): Promise<Response> {
-	const token = sessionToken(request, context.config.secureCookies);
-	if (token !== null) await context.store.deleteSession(token);
+	await readJson(request);
+	const token = currentToken(context, request);
+	if (token !== undefined) await context.store.deleteSession(token);
 	return json(204, null, {
 		"Set-Cookie": sessionCookie(null, 0, context.config.secureCookies),
 	});
@@ -219,9 +282,12 @@ async function addPasskeyVerify(
 		challenge.challenge,
 		body.response,
 	);
-	if ((await context.store.passkey(passkey.id)) !== null)
-		throw new HttpError(409, "CONFLICT", "That passkey is already registered");
-	await context.store.addPasskey(user.id, passkey);
+	try {
+		await context.store.addPasskey(user.id, passkey);
+	} catch (error) {
+		if (error instanceof PasskeyTakenError) throw taken();
+		throw error;
+	}
 	return json(201, { id: passkey.id });
 }
 
@@ -240,7 +306,8 @@ async function deletePasskey(
 	id: string,
 ): Promise<Response> {
 	const user = await signedIn(context, request);
-	if (await context.store.deletePasskey(user.id, id)) return json(204, null);
+	if (await context.store.deletePasskey(user.id, id, currentToken(context, request)))
+		return json(204, null);
 	const exists = (await context.store.passkeys(user.id)).some((key) => key.id === id);
 	if (!exists) throw new HttpError(404, "NOT_FOUND", "No such passkey");
 	throw new HttpError(409, "CONFLICT", "Add another passkey before removing your last one");
@@ -248,7 +315,10 @@ async function deletePasskey(
 
 async function replaceRecoveryCodes(context: AccountsContext, request: Request) {
 	const user = await signedIn(context, request);
-	return json(200, { recoveryCodes: await newRecoveryCodes(context, user.id) });
+	await readJson(request);
+	const { codes, hashes } = await newRecoveryCodes();
+	await context.store.replaceRecoveryCodes(user.id, hashes);
+	return json(200, { recoveryCodes: codes });
 }
 
 async function listFiles(context: AccountsContext, request: Request): Promise<Response> {
@@ -281,46 +351,106 @@ async function readFile(context: AccountsContext, request: Request, id: string) 
 	});
 }
 
-async function saveFile(
-	context: AccountsContext,
-	request: Request,
-	id: string | undefined,
-): Promise<Response> {
-	const user = await signedIn(context, request);
+/** The name and type the headers of a save give the file. */
+function fileDetails(request: Request): { name: string; type: string } {
 	let name: string;
 	try {
 		name = decodeURIComponent(request.headers.get("X-File-Name") ?? "").trim();
 	} catch {
 		name = "";
 	}
-	if (name === "" || name.length > 255)
+	if (name === "" || name.length > 255 || name.includes("\u0000"))
 		throw new HttpError(400, "INVALID_REQUEST", "Name the file in X-File-Name");
 	const type = (request.headers.get("Content-Type") ?? "application/octet-stream").toLowerCase();
 	if (!MIME_TYPE.test(type)) throw new HttpError(400, "INVALID_REQUEST", "Unknown file type");
-	if (Number(request.headers.get("Content-Length") ?? 0) > MAX_FILE_BYTES)
-		throw new HttpError(413, "QUOTA_EXCEEDED", "Files can be at most 100 MB");
-	const data = await request.arrayBuffer();
-	if (data.byteLength > MAX_FILE_BYTES)
-		throw new HttpError(413, "QUOTA_EXCEEDED", "Files can be at most 100 MB");
-	const details = { name, type, size: data.byteLength, ...(id === undefined ? {} : { id }) };
-	try {
-		const saved = await context.store.saveFile(user.id, details, (fileId) =>
-			context.files.put(fileKey(user.id, fileId), data).then(() => undefined),
-		);
-		if (saved === null) throw new HttpError(404, "NOT_FOUND", "No such file");
-		return json(id === undefined ? 201 : 200, cloudFile(saved));
-	} catch (error) {
-		if (error instanceof QuotaError)
-			throw new HttpError(413, "QUOTA_EXCEEDED", "Your 1 GB of cloud storage is full");
-		throw error;
+	return { name, type };
+}
+
+/**
+ * The contents of a save and the size to expect of them. A body of known length is passed on as it
+ * arrives, never held whole here. R2 takes no stream of unknown length, so any other body is read
+ * first, within the size limit.
+ */
+async function fileContents(
+	request: Request,
+): Promise<{ contents: Uint8Array<ArrayBuffer> | ReadableStream; expected: number }> {
+	const declared = contentLength(request);
+	if (declared === null || request.body === null) {
+		const contents = await readLimited(request, MAX_FILE_BYTES, tooLarge);
+		return { contents, expected: contents.byteLength };
 	}
+	if (declared > MAX_FILE_BYTES) throw tooLarge();
+	return { contents: request.body, expected: declared };
+}
+
+/**
+ * Records contents stored under `uploadId`: as a new file with that id, or as the contents of the
+ * file `replaces`, which they overwrite only once the save has passed the account's limits.
+ */
+async function recordUpload(
+	context: AccountsContext,
+	upload: {
+		userId: string;
+		uploadId: string;
+		replaces: string | undefined;
+		file: { name: string; type: string; size: number };
+	},
+): Promise<FileRecord | null> {
+	const { userId, uploadId, replaces, file } = upload;
+	try {
+		if (replaces === undefined)
+			return await context.store.saveFile(userId, { ...file, newId: uploadId }, async () => {});
+		return await context.store.saveFile(userId, { ...file, id: replaces }, async (id) => {
+			const stored = await context.files.get(fileKey(userId, uploadId));
+			if (stored === null) throw new Error(`The upload ${uploadId} is gone`);
+			await context.files.put(fileKey(userId, id), stored.body);
+		});
+	} catch (error) {
+		if (!(error instanceof QuotaError)) throw error;
+		if (error.limit === "storage") throw storageFull();
+		const limit = FILE_LIMIT.toLocaleString("en-US");
+		throw new HttpError(413, "QUOTA_EXCEEDED", `An account can hold ${limit} cloud files`);
+	}
+}
+
+async function saveFile(
+	context: AccountsContext,
+	request: Request,
+	id: string | undefined,
+): Promise<Response> {
+	const user = await signedIn(context, request);
+	await limited(context, `files:${user.id}`);
+	const details = fileDetails(request);
+	const replaced = id === undefined ? null : await context.store.file(user.id, id);
+	if (id !== undefined && replaced === null) throw new HttpError(404, "NOT_FOUND", "No such file");
+	const { contents, expected } = await fileContents(request);
+	if (user.storageUsed - (replaced?.size ?? 0) + expected > STORAGE_LIMIT) throw storageFull();
+
+	// The contents are stored before the transaction that records them, so a slow upload holds no
+	// database connection and no lock. They wait under an id of their own, which a new file keeps.
+	const uploadId = crypto.randomUUID();
+	const { size } = await context.files.put(fileKey(user.id, uploadId), contents);
+	let saved: FileRecord | null = null;
+	try {
+		if (size > MAX_FILE_BYTES) throw tooLarge();
+		const file = { ...details, size };
+		saved = await recordUpload(context, { userId: user.id, uploadId, replaces: id, file });
+	} finally {
+		if (saved?.id !== uploadId)
+			await context.files
+				.delete(fileKey(user.id, uploadId))
+				.catch((error: unknown) => console.error(error));
+	}
+	if (saved === null) throw new HttpError(404, "NOT_FOUND", "No such file");
+	return json(id === undefined ? 201 : 200, cloudFile(saved));
 }
 
 async function deleteFile(context: AccountsContext, request: Request, id: string) {
 	const user = await signedIn(context, request);
-	if (!(await context.store.deleteFile(user.id, id)))
-		throw new HttpError(404, "NOT_FOUND", "No such file");
-	await context.files.delete(fileKey(user.id, id));
+	const deleted = await context.store.deleteFile(user.id, id, async (fileId) => {
+		await context.files.delete(fileKey(user.id, fileId));
+	});
+	if (!deleted) throw new HttpError(404, "NOT_FOUND", "No such file");
 	return json(204, null);
 }
 
@@ -393,6 +523,10 @@ const ROUTES: Record<string, Route> = {
 	"POST /api/telemetry": telemetry,
 };
 
+/** Every route as "METHOD /path", where `:id` stands for a file or passkey id. */
+export const ROUTE_NAMES = Object.keys(ROUTES);
+
+/** A file or passkey id that cannot be decoded, or holds a NUL, names nothing: no row has it. */
 function route(request: Request): { handler: Route; id: string } | null {
 	const path = new URL(request.url).pathname;
 	const exact = ROUTES[`${request.method} ${path}`];
@@ -400,7 +534,13 @@ function route(request: Request): { handler: Route; id: string } | null {
 	const match = /^(\/api\/(?:files|passkeys))\/([^/]+)$/.exec(path);
 	if (match === null) return null;
 	const handler = ROUTES[`${request.method} ${match[1]}/:id`];
-	return handler === undefined ? null : { handler, id: decodeURIComponent(match[2] ?? "") };
+	if (handler === undefined) return null;
+	try {
+		const id = decodeURIComponent(match[2] ?? "");
+		return id.includes("\u0000") ? null : { handler, id };
+	} catch {
+		return null;
+	}
 }
 
 export async function handleAccounts(request: Request, context: AccountsContext) {
@@ -411,6 +551,7 @@ export async function handleAccounts(request: Request, context: AccountsContext)
 			request.method === "GET"
 				? (context.config.environments[0] as EnvironmentConfig)
 				: requestOrigin(context.config, request);
+		await limitedByAddress(context, request);
 		return await found.handler(context, request, origin, found.id);
 	} catch (error) {
 		if (error instanceof HttpError) return errorResponse(error);

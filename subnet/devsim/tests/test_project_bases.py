@@ -4,6 +4,7 @@ projects' files, merges that need no second check, and the owner's winner check 
 import json
 import os
 import time
+from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
@@ -12,16 +13,32 @@ import pytest
 
 from devsim.tests.sim_fixture import git
 from devsim.tests.test_publish import FakeReleases
-from suite_devsim import worker
+from suite_devsim import evaluate, merge, worker
+from suite_devsim.evaluate import WINNER_RUN, Evaluator
 from suite_devsim.merge import Merger
-from suite_devsim.rounds import Outcome
+from suite_devsim.rounds import CheckDidNotRunError, Outcome
 from suite_devsim.settings import Settings
 from suite_devsim.store import Store
-from suite_devsim.worker import Operations
-from suite_harness.local.base import PackageSettings, ProjectRun, load_base, save_project
+from suite_devsim.worker import Operations, Worker
+from suite_harness.local.base import (
+    BaseResults,
+    BaseTree,
+    PackageSettings,
+    ProjectRun,
+    load_base,
+    save_project,
+)
 from suite_harness.local.validation import CODE
-from suite_harness.local.winner import Issue, Verdict
+from suite_harness.local.winner import (
+    InterfaceRun,
+    Issue,
+    Verdict,
+    kept_run,
+    load_run,
+    save_run,
+)
 from suite_harness.workspace import build_candidate
+from suite_shared.errors import ErrorCode, HarnessError
 
 PDF, AUDIO = "pdf-toolkit", "audio-editor"
 NATIVE = "audio-editor-native"
@@ -144,6 +161,50 @@ def test_a_winner_is_checked_again_when_staging_changed_shared_code(
     )
     assert merger.merge(store, row["round"], PDF, [row]) is None
     assert checked == [ops.staging_head()]
+
+
+def test_a_second_check_that_cannot_run_runs_once_more_then_stops_the_rounds_merging(
+    sim: tuple[Operations, Store, Staging], settings: Settings, tmp_path: Path
+) -> None:
+    ops, store, staging = sim
+    row = _submission(ops, store, settings, staging, tmp_path)
+    staging.commit("packages/sdk/src/shared.ts")
+    before = ops.staging_head()
+    could_not_run = Outcome("error", "VALIDATOR_DOCKER", 0, 0, 0, None)
+    outcomes: list[Outcome | HarnessError] = [
+        could_not_run,
+        HarnessError(ErrorCode.VALIDATOR_BASE_BROKEN, "the base did not build"),
+    ]
+    checked: list[int] = []
+
+    def recheck(submission: dict[str, Any], _head: str) -> Outcome:
+        checked.append(submission["id"])
+        outcome = outcomes.pop(0)
+        if isinstance(outcome, HarnessError):
+            raise outcome
+        return outcome
+
+    def winner(*_: Any) -> tuple[Verdict, str]:
+        raise AssertionError("a submission whose check did not run has no winner check")
+
+    stopping = [False]
+    merger = Merger(
+        settings.repo, settings.cache, recheck, ops.unaffected, winner, lambda: stopping[0]
+    )
+    reason = f"the check of submission {row['id']} on staging {before[:9]} did not run: "
+    with pytest.raises(CheckDidNotRunError, match=reason + "the base did not build"):
+        merger.merge(store, row["round"], PDF, [row, row])
+    assert checked == [row["id"], row["id"]], "checked twice; the next submission is not tried"
+    assert ops.staging_head() == before
+
+    outcomes += [could_not_run, Outcome("failed", "MINER_TESTS", 0, 0, 0, None)]
+    assert merger.merge(store, row["round"], PDF, [row]) is None
+    assert outcomes == [], "a check that runs the second time gives the submission's result"
+
+    outcomes += [could_not_run]
+    stopping[0] = True
+    assert merger.merge(store, row["round"], PDF, [row]) is None, "a stop is not a reason"
+    assert outcomes == [], "and the check does not run again while the sim stops"
 
 
 def test_a_winner_that_fails_the_winner_check_is_not_merged_and_loses_its_penalty(
@@ -284,6 +345,30 @@ def test_downloads_are_built_once_and_stand_until_the_tool_changes(
     ].fingerprint
 
 
+@pytest.mark.parametrize(
+    ("outcome", "published"),
+    [
+        (None, False),
+        ("", False),
+        ("windows: the build failed\nlinux: the build failed\nnot packaged", False),
+        ("linux: packaged app, 1 bytes\nnot packaged", False),
+        ("windows: skipped, the MinGW compiler is not installed", False),
+        ("linux: packaged app, 1 bytes", True),
+        ("windows: the build failed\nlinux: packaged app, 1 bytes", True),
+    ],
+)
+def test_a_native_tools_build_is_published_only_once_packaging_wrote_its_downloads(
+    sim: tuple[Operations, Store, Staging], settings: Settings, outcome: str | None, published: bool
+) -> None:
+    ops, _, _ = sim
+    head = ops.staging_head()
+    if outcome is not None:
+        marker = settings.cache / "bases" / head / f"package-{NATIVE}"
+        marker.parent.mkdir(parents=True)
+        marker.write_text(outcome)
+    assert ops.publisher.packaged(head, NATIVE) is published
+
+
 def test_only_the_trees_a_later_step_reads_are_kept(
     sim: tuple[Operations, Store, Staging], settings: Settings
 ) -> None:
@@ -293,8 +378,10 @@ def test_only_the_trees_a_later_step_reads_are_kept(
     def built(commit: str, packaged: bool = False) -> Path:
         directory = cache / "bases" / commit
         (directory / "repo/tools" / NATIVE / "dist").mkdir(parents=True)
-        for marker in ("built", f"headless-{NATIVE}", *([f"package-{NATIVE}"] * packaged)):
+        for marker in ("built", f"headless-{NATIVE}"):
             (directory / marker).write_text(commit)
+        if packaged:
+            (directory / f"package-{NATIVE}").write_text("linux: packaged app, 1 bytes")
         save_project(cache, commit, PDF, PDF, ProjectRun(MET, []), {})
         return directory
 
@@ -334,3 +421,414 @@ def test_only_the_trees_a_later_step_reads_are_kept(
     ops.prune()
     assert [path.is_dir() for path in settled] == [True, False, False], "a round builds on it"
     assert (cache / "bases" / head / "repo").is_dir() and (cache / "config" / head).is_dir()
+
+
+INTERFACE = ("tests/harness/interface-check.spec.ts", "undo", "chromium")
+WHOLE = InterfaceRun({INTERFACE: "passed"}, {}, [], [])
+
+
+def _interface_runs(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, answers: dict[str, InterfaceRun]
+) -> list[str]:
+    """Makes the winner check take its runs from `answers`, by where each runs, and lists them."""
+    made: list[str] = []
+
+    def check_tree(inputs: Any, _scoring: Any, *, build: bool = True) -> InterfaceRun:
+        made.append(inputs.out.name)
+        return answers[inputs.out.name]
+
+    monkeypatch.setattr(evaluate, "check_tree", check_tree)
+    monkeypatch.setattr(evaluate, "candidate_tree", lambda *_: tmp_path / "tree")
+    return made
+
+
+def _evaluator(
+    ops: Operations,
+    settings: Settings,
+    tmp_path: Path,
+    stopping: Callable[[], bool] = lambda: False,
+) -> Evaluator:
+    def base(commit: str, _project: str) -> BaseTree:
+        return BaseTree(commit, tmp_path / "base", BaseResults(commit, {}, {}))
+
+    return Evaluator(settings, base, ops.earlier_interface, stopping)
+
+
+def test_a_staging_run_stopped_at_its_limit_is_no_baseline_and_a_winners_is_an_issue(
+    sim: tuple[Operations, Store, Staging],
+    settings: Settings,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ops, store, staging = sim
+    row = _submission(ops, store, settings, staging, tmp_path)
+    head, work = ops.staging_head(), Path(row["work_path"])
+    stopped = InterfaceRun({}, {}, [], [], log="Stopped after 1800 seconds", timed_out=True)
+    answers = {"staging": stopped, "candidate": WHOLE}
+    made = _interface_runs(monkeypatch, tmp_path, answers)
+    evaluator = _evaluator(ops, settings, tmp_path)
+
+    result, report = evaluator.winner(row, str(work), head)
+    assert result.status == "error" and f"on staging {head[:9]} itself" in result.message
+    assert made == ["staging"], "the winner's run would have nothing to compare with"
+    assert not kept_run(settings.cache, head, PDF).exists(), "and the stopped run is not kept"
+    assert json.loads(Path(report).read_text())["status"] == "error"
+
+    answers.update(staging=WHOLE, candidate=replace(WHOLE, timed_out=True))
+    result, _ = evaluator.winner(row, str(work), head)
+    assert (result.status, result.severity) == ("failed", "medium")
+    assert "seconds, so not every test ran" in result.issues[0].detail
+    assert not (work / WINNER_RUN).exists()
+
+
+def test_a_run_without_a_test_is_no_baseline_on_staging_and_an_issue_on_a_winner(
+    sim: tuple[Operations, Store, Staging],
+    settings: Settings,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ops, store, staging = sim
+    row = _submission(ops, store, settings, staging, tmp_path)
+    head, work = ops.staging_head(), Path(row["work_path"])
+    empty = InterfaceRun({}, {}, [], [], log="Error: No tests found")
+    answers = {"staging": WHOLE, "candidate": empty}
+    made = _interface_runs(monkeypatch, tmp_path, answers)
+    evaluator = _evaluator(ops, settings, tmp_path)
+
+    result, _ = evaluator.winner(row, str(work), head)
+    assert (result.status, result.severity) == ("failed", "medium")
+    assert "before any test ran" in result.issues[0].detail
+    assert not (work / WINNER_RUN).exists()
+
+    kept_run(settings.cache, head, PDF).unlink()
+    answers.update(staging=empty, candidate=WHOLE)
+    made.clear()
+    result, _ = evaluator.winner(row, str(work), head)
+    assert result.status == "error" and "before any test ran on staging" in result.message
+    assert made == ["staging"], "the winner's run would have nothing to compare with"
+    assert not kept_run(settings.cache, head, PDF).exists()
+
+
+def test_a_winner_merges_though_its_run_cannot_be_kept(
+    sim: tuple[Operations, Store, Staging],
+    settings: Settings,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ops, store, staging = sim
+    row = _submission(ops, store, settings, staging, tmp_path)
+    save_run(Path(row["work_path"]) / WINNER_RUN, WHOLE)
+
+    def full(*_: Any) -> None:
+        raise OSError(28, "No space left on device")
+
+    def recheck(_row: dict[str, Any], _head: str) -> Outcome:
+        raise AssertionError("staging has not moved")
+
+    monkeypatch.setattr(merge, "save_run", full)
+    merger = Merger(
+        settings.repo, settings.cache, recheck, ops.unaffected, lambda *_: (PASSED, "r")
+    )
+    assert merger.merge(store, row["round"], PDF, [row]) == row["id"]
+    assert not kept_run(settings.cache, ops.staging_head(), PDF).exists()
+
+
+def test_a_long_verdict_message_is_logged_with_its_opening_and_its_end() -> None:
+    message = "The check did not run on staging:\n" + "x" * 5000 + "\nError: no display"
+    found = merge.shortened(message)
+    assert len(found) == 2000
+    assert found.startswith("The check did not run on staging:")
+    assert found.endswith("Error: no display")
+    assert merge.shortened("no browser") == "no browser"
+
+
+def test_a_merged_winners_run_stands_for_staging_until_what_the_check_reads_changes(
+    sim: tuple[Operations, Store, Staging],
+    settings: Settings,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ops, store, staging = sim
+    row = _submission(ops, store, settings, staging, tmp_path)
+    winners = InterfaceRun({INTERFACE: "passed", (*INTERFACE[:2], "firefox"): "passed"}, {}, [], [])
+    made = _interface_runs(monkeypatch, tmp_path, {"staging": WHOLE, "candidate": winners})
+    evaluator = _evaluator(ops, settings, tmp_path)
+
+    def recheck(_row: dict[str, Any], _head: str) -> Outcome:
+        raise AssertionError("staging has not moved")
+
+    merger = Merger(settings.repo, settings.cache, recheck, ops.unaffected, evaluator.winner)
+
+    assert merger.merge(store, row["round"], PDF, [row]) == row["id"]
+    merged = ops.staging_head()
+    assert load_run(kept_run(settings.cache, merged, PDF)) == winners, "the tree that was checked"
+
+    git(staging.clone, "pull", "-q", "origin", "staging")
+    elsewhere = staging.commit("tools/audio-editor/src/c.ts", "docs/notes.md")
+    assert ops.earlier_interface(elsewhere, PDF) == winners
+    assert ops.earlier_interface(elsewhere, AUDIO) is None, "audio-editor has no run to take"
+    made.clear()
+    assert evaluator._staging_run(elsewhere, PDF, lambda: WHOLE) == winners
+    assert made == [] and load_run(kept_run(settings.cache, elsewhere, PDF)) == winners
+
+    shared = staging.commit("tests/harness/interface-check.spec.ts")
+    assert ops.earlier_interface(shared, PDF) is None, "the check itself changed"
+    assert evaluator._staging_run(shared, PDF, lambda: WHOLE) == WHOLE
+
+
+def _failing_winner(settings: Settings, row: dict[str, Any], calls: list[str]) -> Any:
+    """A winner check that fails with a medium issue and writes its report as the evaluator does."""
+    broken = Verdict("failed", [Issue("medium", "stopped working", "Undo")], "medium", 0.5)
+
+    def winner(submission: dict[str, Any], _work: str, head: str) -> tuple[Verdict, str]:
+        calls.append(head)
+        report = settings.reports / str(row["id"]) / "winner" / "report.json"
+        report.parent.mkdir(parents=True, exist_ok=True)
+        report.write_text(json.dumps({**broken.to_dict(), "staging": head}))
+        return broken, str(report)
+
+    return winner
+
+
+def test_a_merge_that_runs_again_keeps_a_failed_winner_check_and_takes_one_penalty(
+    sim: tuple[Operations, Store, Staging], settings: Settings, tmp_path: Path
+) -> None:
+    ops, store, staging = sim
+    row = _submission(ops, store, settings, staging, tmp_path)
+    store.update_submission(row["id"], score=0.8)
+    calls: list[str] = []
+    merger = Merger(
+        settings.repo, settings.cache, lambda *_: None, ops.unaffected,  # type: ignore[arg-type,return-value]
+        _failing_winner(settings, row, calls),
+    )  # fmt: skip
+    first = ops.staging_head()
+
+    def ranked() -> list[dict[str, Any]]:
+        found = store.submission(row["id"])
+        assert found is not None
+        return [found]
+
+    assert merger.merge(store, row["round"], PDF, ranked()) is None
+    assert merger.merge(store, row["round"], PDF, ranked()) is None, "as after a restart"
+    assert calls == [first], "the failed check on the same staging head stands"
+    assert (ranked()[0]["score"], ranked()[0]["penalty"]) == (0.3, 0.5)
+
+    staging.commit("tools/audio-editor/src/c.ts")
+    assert merger.merge(store, row["round"], PDF, ranked()) is None
+    assert calls == [first, ops.staging_head()], "staging moved, so it is checked there"
+    assert ranked()[0]["score"] == 0.3, "the penalty is taken from the score as it was scored"
+
+    merger = Merger(
+        settings.repo, settings.cache, lambda *_: None, ops.unaffected, lambda *_: (PASSED, "r")  # type: ignore[arg-type,return-value]
+    )  # fmt: skip
+    staging.commit("tools/audio-editor/src/d.ts")
+    assert merger.merge(store, row["round"], PDF, ranked()) == row["id"]
+    assert (ranked()[0]["score"], ranked()[0]["penalty"]) == (0.8, 0), "a pass gives it back"
+
+
+def test_a_merge_that_runs_again_after_merging_merges_nothing_more(
+    sim: tuple[Operations, Store, Staging], settings: Settings, tmp_path: Path
+) -> None:
+    ops, store, staging = sim
+    row = _submission(ops, store, settings, staging, tmp_path)
+    checked: list[int] = []
+
+    def winner(submission: dict[str, Any], _work: str, _head: str) -> tuple[Verdict, str]:
+        checked.append(submission["id"])
+        return PASSED, "r"
+
+    merger = Merger(settings.repo, settings.cache, lambda *_: None, ops.unaffected, winner)  # type: ignore[arg-type,return-value]
+    assert merger.merge(store, row["round"], PDF, [row]) == row["id"]
+    merged = ops.staging_head()
+    other = store.add_submission(row["round"], "b", PDF, "c" * 40, "tree", TIMES[0])
+    second = store.submission(other)
+    assert second is not None
+    assert merger.merge(store, row["round"], PDF, [second]) == row["id"], "the round has its merge"
+    assert checked == [row["id"]] and ops.staging_head() == merged
+    assert len(store.merges(row["round"])) == 1
+
+
+def test_a_staging_run_made_while_the_sim_stops_is_not_kept(
+    sim: tuple[Operations, Store, Staging],
+    settings: Settings,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ops, store, staging = sim
+    row = _submission(ops, store, settings, staging, tmp_path)
+    head, work = ops.staging_head(), Path(row["work_path"])
+    made = _interface_runs(monkeypatch, tmp_path, {"staging": WHOLE, "candidate": WHOLE})
+    stopping = [True]
+    evaluator = _evaluator(ops, settings, tmp_path, lambda: stopping[0])
+
+    result, _ = evaluator.winner(row, str(work), head)
+    assert result.status == "error" and made == ["staging"]
+    assert not kept_run(settings.cache, head, PDF).exists(), "its commands were being ended"
+
+    # The stop can reach the commands before the sim knows of it: the run looks whole when it is
+    # made, and the stop shows only afterwards.
+    stopping[0] = False
+    real = evaluate.check_tree
+
+    def stopped_during(inputs: Any, scoring: Any, *, build: bool = True) -> InterfaceRun:
+        found = real(inputs, scoring, build=build)
+        stopping[0] = inputs.out.name == "candidate"
+        return found
+
+    monkeypatch.setattr(evaluate, "check_tree", stopped_during)
+    result, _ = evaluator.winner(row, str(work), head)
+    assert result.status == "error" and "stopped" in result.message
+    assert not kept_run(settings.cache, head, PDF).exists()
+    assert not (work / WINNER_RUN).exists()
+
+    stopping[0] = False
+    monkeypatch.setattr(evaluate, "check_tree", real)
+    result, _ = evaluator.winner(row, str(work), head)
+    assert result.status == "passed"
+    kept = kept_run(settings.cache, head, PDF)
+    assert load_run(kept) == WHOLE
+
+    stopping[0] = True
+    evaluator.winner(row, str(work), head)
+    assert load_run(kept) == WHOLE, "a run kept before the stop stays"
+
+
+def test_a_winner_check_that_cannot_start_is_one_that_did_not_run(
+    sim: tuple[Operations, Store, Staging],
+    settings: Settings,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ops, store, staging = sim
+    row = _submission(ops, store, settings, staging, tmp_path)
+    head, work = ops.staging_head(), Path(row["work_path"])
+
+    def taken(inputs: Any, _scoring: Any, *, build: bool = True) -> InterfaceRun:
+        if inputs.out.name == "candidate":
+            raise HarnessError(ErrorCode.VALIDATOR_CONFIG, "Port 4177 is in use")
+        return WHOLE
+
+    monkeypatch.setattr(evaluate, "check_tree", taken)
+    monkeypatch.setattr(evaluate, "candidate_tree", lambda *_: tmp_path / "tree")
+    result, report = _evaluator(ops, settings, tmp_path).winner(row, str(work), head)
+    assert result.status == "error" and "Port 4177 is in use" in result.message
+    assert json.loads(Path(report).read_text())["status"] == "error"
+
+
+def test_a_packaged_head_is_checked_without_working_out_its_version(
+    sim: tuple[Operations, Store, Staging], settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ops, _store, _staging = sim
+    head = ops.staging_head()
+    directory = settings.cache / "bases" / head
+    (directory / "repo").mkdir(parents=True)
+    (directory / "built").write_text(head)
+    (directory / f"package-{NATIVE}").write_text("windows: packaged app, 1 bytes")
+
+    def version(*_: Any) -> str:
+        raise AssertionError("a packaged head needs no version, which takes git to work out")
+
+    monkeypatch.setattr(ops.publisher, "version", version)
+    assert not ops.package()
+    assert ops.needed_trees() == {head}
+
+
+def test_a_failed_release_check_is_shown_and_does_not_end_the_worker(
+    sim: tuple[Operations, Store, Staging], settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ops, store, _staging = sim
+    running = Worker(replace(settings, reconcile_seconds=0), store, ops)
+    seen: list[str] = []
+
+    def reconcile() -> list[str]:
+        seen.append(ops.release_problem)
+        running.wake.set()
+        if len(seen) == 1:
+            raise ValueError("a b.txt is not an allowed build path")
+        if len(seen) == 3:
+            ops.stopping.set()
+        return []
+
+    monkeypatch.setattr(ops.publisher, "reconcile", reconcile)
+    monkeypatch.setattr(running.machine, "work", lambda: False)
+    monkeypatch.setattr(ops, "package", lambda: False)
+    monkeypatch.setattr(ops, "prune", lambda: [])
+    running.run()
+    assert seen == ["", "Publishing failed and is tried again: ValueError: a b.txt is not an allowed build path", ""]  # fmt: skip
+    assert running.last_error == ""
+
+
+def test_a_queued_owner_update_is_kept_until_it_is_applied_or_refused(
+    sim: tuple[Operations, Store, Staging], settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ops, store, _staging = sim
+    before = ops.staging_head()
+    (settings.source / "README.md").write_text("owner edit\n")
+    retire = "tools/pdf-toolkit/tests/e2e/old.spec.ts"
+    ops.queue_update([retire], ["tools/pdf-toolkit"])
+    assert json.loads(settings.pending_update_file.read_text()) == {
+        "retire": [retire],
+        "reset": ["tools/pdf-toolkit"],
+    }
+
+    restarted = Operations(settings, store)
+    assert restarted.retire == set(), "only the server takes a kept update up"
+    assert restarted.resume_update()
+    assert (restarted.retire, restarted.reset) == ({retire}, {"tools/pdf-toolkit"})
+
+    def killed(commit: str, build: bool = True) -> None:
+        restarted.stopping.set()
+        raise HarnessError(ErrorCode.VALIDATOR_INTERNAL, "typecheck was killed on this machine")
+
+    monkeypatch.setattr(restarted, "prepare", killed)
+    restarted.owner_update()
+    assert restarted.update_problem == "", "a stop is no refusal"
+    assert settings.pending_update_file.is_file() and restarted.retire == {retire}
+
+    again = Operations(settings, store)
+    assert again.resume_update()
+
+    def failing(*_: Any, **__: Any) -> None:
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(worker, "owner_update", failing)
+    with pytest.raises(OSError):
+        again.owner_update()
+    assert "stays queued" in again.update_problem and "No space left" in again.update_problem
+    assert again.reset == {"tools/pdf-toolkit"} and settings.pending_update_file.is_file()
+    monkeypatch.undo()
+
+    def refused(commit: str, build: bool = True) -> None:
+        raise HarnessError(ErrorCode.VALIDATOR_BASE_BROKEN, "knip found unused code")
+
+    monkeypatch.setattr(again, "prepare", refused)
+    again.owner_update()
+    assert not settings.pending_update_file.exists(), "a refused update is not tried again"
+    assert ops.staging_head() == before
+
+    later = Operations(settings, store)
+    assert not later.resume_update()
+    assert "refused: knip found unused code" in later.update_problem, (
+        "the reason outlives a restart"
+    )
+    monkeypatch.setattr(later, "prepare", lambda commit, build=True: None)
+    later.owner_update()
+    assert later.staging_head() != before and later.update_problem == ""
+    assert not settings.update_problem_file.exists()
+
+
+def test_an_update_queued_while_another_is_applied_stays_queued(
+    sim: tuple[Operations, Store, Staging], settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ops, _store, _staging = sim
+    (settings.source / "README.md").write_text("owner edit\n")
+    ops.queue_update()
+
+    def prepare(commit: str, build: bool = True) -> None:
+        ops.queue_update(["tools/pdf-toolkit/tests/e2e/old.spec.ts"])
+
+    monkeypatch.setattr(ops, "prepare", prepare)
+    ops.owner_update()
+    assert json.loads(settings.pending_update_file.read_text())["retire"] == [
+        "tools/pdf-toolkit/tests/e2e/old.spec.ts"
+    ]

@@ -56,7 +56,7 @@ The coordinator writes one signed, hash-chained record for each:
 
 | Kind | When | Holds |
 |---|---|---|
-| `submission` | A submission is rejected at intake, fails the screener, or is scored in a round | Submission id, project, hotkey, coldkey, status, error code, value, submission score, similarity, verified criteria and bugs, the hashes of every validator report |
+| `submission` | A submission is rejected at intake, fails the screener, or is scored in a round | Submission id, project, hotkey, coldkey, status, error code, value, submission score, similarity, verified criteria and bugs, the hashes of every validator report. A rejection at intake holds only the project, hotkey, status, error code and message, with no submission id |
 | `merge` | A winner merges | Project, submission id, commit, criteria and bugs it closed |
 | `round` | A round is finalized | Times, length, validators and stakes, main before and after, winners, merges, refused merges, the next round's length, `half_life_hours`, `winner_boost` |
 | `control` | The owner uses an emergency control | Action, target, reason |

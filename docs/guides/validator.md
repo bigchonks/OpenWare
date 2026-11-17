@@ -21,24 +21,19 @@ Both drive the host's Docker daemon through its socket: the harness starts a fre
 
 ## Set up
 
-Choose a directory for the deployment files and one for data, and export both:
-
-```sh
-export SUITE_DEPLOY_DIR=/srv/suite-validator
-export SUITE_DATA_DIR=/srv/suite-validator-data
-```
+Choose a directory for the deployment files, such as `/srv/suite-validator`, and one for data, such as `/srv/suite-validator-data`. The commands below name them `<deployment directory>` and `<data directory>`, and `<repository URL>` is the public repository, which the owner publishes.
 
 Copy the deployment files from the repository:
 
 <!-- test: validator-install -->
 ```sh
-git clone --depth 1 "$SUITE_REPO_URL" suite-repository
-mkdir -p "$SUITE_DEPLOY_DIR" "$SUITE_DATA_DIR"
-cp suite-repository/subnet/deploy/validator/docker-compose.yml "$SUITE_DEPLOY_DIR/"
-cp suite-repository/subnet/deploy/validator/.env.example "$SUITE_DEPLOY_DIR/.env"
+git clone --depth 1 <repository URL> suite-repository
+mkdir -p <deployment directory> <data directory>
+cp suite-repository/subnet/deploy/validator/docker-compose.yml <deployment directory>/
+cp suite-repository/subnet/deploy/validator/.env.example <deployment directory>/.env
 ```
 
-Edit `$SUITE_DEPLOY_DIR/.env` and set every value:
+Edit `.env` in the deployment directory and set every value. Docker Compose reads that file, so nothing has to be set in the console:
 
 | Variable | Holds |
 |---|---|
@@ -51,17 +46,21 @@ Edit `$SUITE_DEPLOY_DIR/.env` and set every value:
 | `SUITE_VALIDATOR_WALLET_NAME`, `SUITE_VALIDATOR_WALLET_HOTKEY` | Your wallet and hotkey names |
 | `SUITE_MODEL_URL`, `SUITE_MODEL`, `SUITE_MODEL_API_KEY` | The pinned model's endpoint and name, and your API key |
 
+The validator signs with its hotkey only. Of your wallet, the server needs the hotkey file and `coldkeypub.txt`; the coldkey itself is never read, so keep it on another machine.
+
 On a local development chain, set `SUITE_VALIDATOR_DEV_URI`, such as `//Alice`, in place of the wallet.
 
 Start both containers:
 
 <!-- test: validator-start -->
 ```sh
-cd "$SUITE_DEPLOY_DIR"
+cd <deployment directory>
 docker compose up --detach
 ```
 
 ## Check it works
+
+In the deployment directory:
 
 ```sh
 docker compose logs --follow validator
@@ -77,14 +76,14 @@ The owner publishes each new image as a signed release: the image digest and the
 
 - An image that is not signed by the owner hotkey is refused. A compromised registry or coordinator cannot run code on your server.
 - An older release than the one running is refused, so an old signature cannot roll you back.
-- If `validator` runs anything other than the signed image, the updater restores it.
+- If `validator` runs anything other than the signed image, the updater restores it, also while the coordinator is unreachable or publishes a release the updater refuses.
 - When scoring changes, the owner bumps `weights_version` on the chain. The chain refuses weights from older versions, so an outdated validator stops setting weights until it updates. The updater makes that automatic.
 
-To see what runs:
+To see what runs, in the deployment directory:
 
 ```sh
 docker compose ps --format '{{.Service}} {{.Image}}'
-cat "$SUITE_DATA_DIR/updater/applied.json"
+cat <data directory>/updater/applied.json
 ```
 
 Put local changes, such as resource limits or an extra network, in `docker-compose.override.yml` next to `docker-compose.yml`. The updater keeps them when it recreates the container.

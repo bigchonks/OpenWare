@@ -1,9 +1,12 @@
 import { render } from "solid-js/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { modalState } from "../services/modal.ts";
+import { appSource, SHELL } from "../services/source.ts";
 import { TOAST_DURATION_MS, TOAST_EXIT_MS, toastState } from "../services/toasts.ts";
 import { ModalHost } from "./modal-host.tsx";
 import { ToastRegion } from "./toast-region.tsx";
+
+const EXAMPLE = appSource({ name: "Example", project: "example" });
 
 describe("toast region", () => {
 	let dispose = () => {};
@@ -29,8 +32,8 @@ describe("toast region", () => {
 
 	it("keeps the source and message inside the status, and errors as alerts", () => {
 		const root = mount();
-		toastState.show("Example", "Inspected 1 file", "success");
-		toastState.show("Example", "Could not save", "error");
+		toastState.show(EXAMPLE, "Inspected 1 file", "success");
+		toastState.show(EXAMPLE, "Could not save", "error");
 		const [status, alert] = root.querySelectorAll(".toast");
 		expect(status?.getAttribute("role")).toBe("status");
 		expect(status?.textContent).toContain("Example");
@@ -38,12 +41,22 @@ describe("toast region", () => {
 		expect(alert?.getAttribute("role")).toBe("alert");
 	});
 
+	it("names an app beside its tile, and leaves the shell's own toasts without a sender", () => {
+		const root = mount();
+		toastState.show(appSource({ name: "Suite", project: "impostor" }), "Session expired", "error");
+		toastState.show(SHELL, "Could not open notes.txt.", "error");
+		const [fromApp, fromShell] = root.querySelectorAll(".toast");
+		expect(fromApp?.querySelector(".toast__source .app-tile")).not.toBeNull();
+		expect(fromApp?.querySelector(".toast__source")?.textContent).toContain("Suite");
+		expect(fromShell?.querySelector(".toast__source")).toBeNull();
+		expect(fromShell?.querySelector(".app-tile")).toBeNull();
+	});
+
 	it("runs the action and dismisses the toast", () => {
 		const root = mount();
 		const run = vi.fn();
-		const id = toastState.show("Example", "Saved notes.txt", "success", {
-			label: "Open in another app",
-			run,
+		const id = toastState.show(EXAMPLE, "Saved notes.txt", "success", {
+			action: { label: "Open in another app", run },
 		});
 		const button = [...root.querySelectorAll("button")].find(
 			(candidate) => candidate.textContent === "Open in another app",
@@ -55,7 +68,7 @@ describe("toast region", () => {
 
 	it("keeps toasts while the pointer is over them", () => {
 		const root = mount();
-		toastState.show("Example", "Saved", "success");
+		toastState.show(EXAMPLE, "Saved", "success");
 		region(root)?.dispatchEvent(new MouseEvent("mouseenter"));
 		vi.advanceTimersByTime(TOAST_DURATION_MS + 1000);
 		expect(messages(root)).toEqual(["Saved"]);
@@ -66,7 +79,7 @@ describe("toast region", () => {
 
 	it("keeps toasts while focus is inside them", () => {
 		const root = mount();
-		toastState.show("Example", "Saved", "success");
+		toastState.show(EXAMPLE, "Saved", "success");
 		const close = root.querySelector("button");
 		close?.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
 		vi.advanceTimersByTime(TOAST_DURATION_MS + 1000);
@@ -81,8 +94,8 @@ describe("toast region", () => {
 		const main = document.createElement("main");
 		main.id = "content";
 		document.body.append(main);
-		toastState.show("Example", "First", "success");
-		toastState.show("Example", "Second", "success");
+		toastState.show(EXAMPLE, "First", "success");
+		toastState.show(EXAMPLE, "Second", "success");
 		const [first, second] = root.querySelectorAll<HTMLButtonElement>(".toast__close");
 		first?.focus();
 		first?.click();
@@ -110,13 +123,13 @@ describe("toast region", () => {
 		const confirm = { title: "Clear history?", message: "This cannot be undone." };
 
 		opener.focus();
-		modalState.open({ kind: "confirm", source: "Example", request: confirm });
+		modalState.open({ kind: "confirm", source: EXAMPLE, request: confirm });
 		expect(document.activeElement?.textContent).toBe("OK");
 		modalState.close(true);
 		await Promise.resolve();
 		expect(document.activeElement).toBe(opener);
 
-		modalState.open({ kind: "confirm", source: "Example", request: confirm });
+		modalState.open({ kind: "confirm", source: EXAMPLE, request: confirm });
 		opener.remove();
 		modalState.close(true);
 		await Promise.resolve();
@@ -144,10 +157,10 @@ describe("toast region", () => {
 			),
 			root,
 		);
-		toastState.show("Example", "Saved", "success");
+		toastState.show(EXAMPLE, "Saved", "success");
 		modalState.open({
 			kind: "confirm",
-			source: "Example",
+			source: EXAMPLE,
 			request: { title: "Clear history?", message: "This cannot be undone." },
 		});
 		const dialog = root.querySelector("dialog");

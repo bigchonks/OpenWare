@@ -1,6 +1,6 @@
 """The results pages' colours, spacing and type: a copy of the tool SDK's theme tokens.
 
-`suite-devsim theme --write` regenerates theme.json from packages/tool-sdk/src/theme.ts, and a unit
+`suite-devsim theme` regenerates theme.json from packages/tool-sdk/src/theme.ts, and a unit
 test keeps the copy equal to the SDK.
 """
 

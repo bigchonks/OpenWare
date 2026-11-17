@@ -9,7 +9,9 @@ from suite_harness.gates.build import sandbox_limits
 from suite_harness.sandbox.base import ensure_built, ensure_clone
 from suite_harness.sandbox.docker import Container, Mount
 from suite_harness.sandbox.image import ensure_image
+from suite_releaser.build_id import is_build_path
 from suite_shared.errors import ErrorCode, HarnessError
+from suite_shared.projects import load_projects
 from suite_shared.scoring import load_scoring
 
 REGISTRY = "cd /w/repo && node packages/structure/src/cli.ts registry"
@@ -20,9 +22,21 @@ class BuiltMain:
     commit: str
     root: Path
     tools: list[dict[str, Any]]
+    native: frozenset[str] = frozenset()
+    """The folders of the desktop tools. Building main does not package them, so they have no
+    build output of their own."""
 
     def dist(self, tool: dict[str, Any]) -> Path:
-        return self.root / str(tool["dir"]) / "dist"
+        """The tool's build output. The registry was printed by code that ran in the sandbox, so
+        the folder it names is checked before anything is read from it: it is `tools/<id>`, as
+        the registry itself requires, and does not lead out of the clone. Raises ValueError."""
+        tool_id, tool_dir = str(tool["id"]), str(tool["dir"])
+        if "/" in tool_id or not is_build_path(tool_id) or tool_dir != f"tools/{tool_id}":
+            raise ValueError(f"Tool {tool_id} is registered in {tool_dir}, not tools/{tool_id}")
+        dist = self.root / tool_dir / "dist"
+        if not dist.resolve().is_relative_to(self.root.resolve()):
+            raise ValueError(f"The build output of {tool_id} lies outside the repository")
+        return dist
 
 
 def build_main(mirror: Path, commit: str, cache: Path) -> BuiltMain:
@@ -39,4 +53,6 @@ def build_main(mirror: Path, commit: str, cache: Path) -> BuiltMain:
             ErrorCode.VALIDATOR_BASE_BROKEN, f"Cannot read the tool registry: {result.output}"
         )
     tools: list[dict[str, Any]] = json.loads(result.output.strip().splitlines()[-1])["tools"]
-    return BuiltMain(commit, workspace.repo, tools)
+    projects = load_projects(workspace.repo).values()
+    native = frozenset(project.tool_dir for project in projects if project.native)
+    return BuiltMain(commit, workspace.repo, tools, native)

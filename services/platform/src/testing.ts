@@ -1,18 +1,21 @@
 import { type BuildFile, buildId, digestFiles } from "./build-id.ts";
 import type { DownloadSystem, ToolRelease } from "./release.ts";
-import type { Bucket } from "./store.ts";
+import type { Bucket, ByteRange } from "./store.ts";
 
 /** An in-memory stand-in for an R2 bucket, with R2's sorted, paged listing. */
 export class MemoryBucket implements Bucket {
 	readonly objects = new Map<string, Uint8Array<ArrayBuffer>>();
 	pageSize = 1000;
 
-	async get(key: string) {
-		const data = this.objects.get(key);
-		if (data === undefined) return null;
+	async get(key: string, options?: { range: ByteRange }) {
+		const stored = this.objects.get(key);
+		if (stored === undefined) return null;
+		const range = options?.range;
+		const data =
+			range === undefined ? stored : stored.slice(range.offset, range.offset + range.length);
 		return {
 			body: new Blob([data]).stream(),
-			size: data.length,
+			size: stored.length,
 			text: async () => new TextDecoder().decode(data),
 		};
 	}
@@ -22,25 +25,37 @@ export class MemoryBucket implements Bucket {
 		return data === undefined ? null : { size: data.length };
 	}
 
-	async put(key: string, value: ArrayBuffer | Uint8Array<ArrayBuffer> | string) {
+	/** Like R2, keeps what the key held before when a stream fails part-way. Answers the stored size. */
+	async put(key: string, value: ArrayBuffer | Uint8Array<ArrayBuffer> | ReadableStream | string) {
 		const data =
-			typeof value === "string" ? new TextEncoder().encode(value) : new Uint8Array(value);
+			typeof value === "string"
+				? new TextEncoder().encode(value)
+				: new Uint8Array(
+						value instanceof ReadableStream ? await new Response(value).arrayBuffer() : value,
+					);
 		this.objects.set(key, data);
+		return { size: data.length };
 	}
 
 	async delete(key: string) {
 		this.objects.delete(key);
 	}
 
-	async list({ prefix, cursor }: { prefix: string; cursor?: string }) {
-		const keys = [...this.objects.keys()].filter((key) => key.startsWith(prefix)).sort();
-		const start = cursor === undefined ? 0 : Number(cursor);
-		const page = keys.slice(start, start + this.pageSize);
-		const truncated = start + this.pageSize < keys.length;
+	/** A cursor is the last key of the page before, so it and `startAfter` are both lower bounds. */
+	async list(options: { prefix: string; cursor?: string; startAfter?: string }) {
+		const after = [options.cursor, options.startAfter]
+			.filter((bound) => bound !== undefined)
+			.sort()
+			.at(-1);
+		const keys = [...this.objects.keys()]
+			.filter((key) => key.startsWith(options.prefix) && (after === undefined || key > after))
+			.sort();
+		const page = keys.slice(0, this.pageSize);
+		const next = keys.length > page.length ? page.at(-1) : undefined;
 		return {
 			objects: page.map((key) => ({ key })),
-			truncated,
-			...(truncated ? { cursor: String(start + this.pageSize) } : {}),
+			truncated: next !== undefined,
+			...(next === undefined ? {} : { cursor: next }),
 		};
 	}
 }

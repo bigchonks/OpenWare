@@ -1,8 +1,9 @@
 import math
+from typing import Any, cast
 
 import pytest
 
-from suite_shared.consensus import SignedReport, combine
+from suite_shared.consensus import SignedReport, combine, usable
 from suite_shared.incentives import (
     Contender,
     RoundResult,
@@ -124,3 +125,47 @@ def test_consensus_fails_when_most_stake_says_so() -> None:
     )
     assert (result.status, result.code, result.value) == ("failed", "MINER_SCOPE", 0.0)
     assert combine([SignedReport("v1", 1, report("error", 0, []), "h")]).status == "error"
+
+
+@pytest.mark.parametrize(
+    "broken",
+    [
+        {"value": "x"},
+        {"value": None},
+        {"value": True},
+        {"value": float("nan")},
+        {"value": float("inf")},
+        {"value": 10**400},
+        {"submission_score": "0.5"},
+        {"similarity": "x"},
+        {"similarity": {"score": "high"}},
+        {"claims": None},
+        {"claims": ["x"]},
+        {"claims": [{"type": "feature", "criteria": "abc"}]},
+        {"claims": [{"type": "feature", "criteria": [{"verified": True}]}]},
+        {"claims": [{"type": "feature", "criteria": [{"id": ["a"], "verified": True}]}]},
+        {"fingerprints": None},
+        {"fingerprints": [[1]]},
+        {"fingerprints": [1.5]},
+        {"status": "failed", "error": "x"},
+        {"status": "failed", "error": {"message": "no code"}},
+    ],
+)
+def test_a_malformed_report_is_left_out_of_consensus(broken: dict[str, object]) -> None:
+    good = report("scored", 30, ["a"])
+    malformed = good | broken
+    assert usable(good) and not usable(malformed)
+    result = combine([SignedReport("v1", 10, good, "h1"), SignedReport("v2", 100, malformed, "h2")])
+    assert (result.status, result.value, result.criteria) == ("scored", 30, ["a"])
+    assert len(result.report_hashes) == 2, "the report is still listed"
+    assert combine([SignedReport("v2", 100, malformed, "h2")]).status == "error"
+    assert combine([SignedReport("v2", 100, cast(Any, ["x"]), "h2")]).status == "error"
+
+
+def test_a_verified_bug_claim_that_names_no_bug_counts_for_nothing() -> None:
+    claims = [
+        {"type": "bug", "status": "verified"},
+        {"type": "bug", "status": "verified", "details": {"bug": "b1"}},
+    ]
+    result = combine([SignedReport("v1", 1, report("scored", 30, []) | {"claims": claims}, "h")])
+    assert (result.status, result.bugs) == ("scored", ["b1"])

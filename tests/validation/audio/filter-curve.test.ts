@@ -9,6 +9,9 @@ test("audio.filter-curve.preset", async () => {
 	const change = await componentChanges(tool, "chord.wav");
 	expect(change(100), "100 Hz change").toBeLessThanOrEqual(-10);
 	expect(change(5000), "5,000 Hz change").toBeLessThanOrEqual(-10);
+	// A silent export falls without end at every frequency.
+	const sounding = Number.isFinite(change(100)) && Number.isFinite(change(5000));
+	expect(sounding, "the filtered audio still sounds").toBe(true);
 });
 
 test("audio.filter-curve.point", async () => {

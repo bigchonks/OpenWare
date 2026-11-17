@@ -76,6 +76,12 @@ def test_proxy_forces_the_model_and_enforces_the_budget() -> None:
     assert error.value.code is ErrorCode.VALIDATOR_MODEL_BUDGET
 
 
+def test_a_separator_inside_a_line_of_the_diff_starts_no_hunk() -> None:
+    diff = "diff --git a/x b/x\n@@ -1 +1 @@\n-a\n+b\x0c@@ -9 +9 @@\r@@ -9 +9 @@\n"
+    numbered, count = number_hunks(diff)
+    assert count == 1 and numbered.count("[hunk") == 1
+
+
 def test_review_takes_the_median_and_counts_unrelated_hunks() -> None:
     diff = "diff --git a/x b/x\n@@ -1 +1 @@\n-a\n+b\n@@ -5 +5 @@\n-c\n+d\n"
     assert number_hunks(diff)[1] == 2

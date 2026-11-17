@@ -1,10 +1,14 @@
 import os
+import sys
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
+import httpx
 import pytest
 
 from suite_agent_miner import cli
+from suite_agent_miner.client import SimClient, SimError
 from suite_agent_miner.config import (
     CLAUDE,
     Config,
@@ -26,6 +30,69 @@ def test_round_trip_and_defaults(tmp_path: Path) -> None:
     assert loaded == config
     assert loaded.git_url == "https://sim.example/git/repo.git"
     assert loaded.agent.mode == "api" and loaded.agent.api.key_variable == "ANTHROPIC_API_KEY"
+
+
+def test_the_saved_config_is_private_and_never_half_written(tmp_path: Path) -> None:
+    path = tmp_path / "home" / "config.yaml"
+    config = Config("https://sim.example", "pc", tmp_path / "repo", token="secret")
+    save_config(config, path)
+    save_config(replace(config, parallel=2), path)
+    assert load_config(path).parallel == 2
+    assert [p.name for p in path.parent.iterdir()] == ["config.yaml"], "no working copy is left"
+    if sys.platform != "win32":
+        assert path.stat().st_mode & 0o777 == 0o600
+
+
+def test_a_round_file_that_cannot_be_read_is_an_error_not_a_guess(tmp_path: Path) -> None:
+    assert cli._round_state(tmp_path) == {}
+    (tmp_path / ".agent-miner").mkdir()
+    for left in ("", '{"round": 4, "proj', "[]"):
+        (tmp_path / ".agent-miner/round.json").write_text(left)
+        with pytest.raises(ConfigError, match=r"round\.json cannot be read"):
+            cli._round_state(tmp_path)
+    (tmp_path / ".agent-miner/round.json").write_text('{"project": "audio-editor"}')
+    assert cli._round_state(tmp_path) == {"project": "audio-editor"}
+
+
+def test_an_answer_from_the_server_that_is_not_json_is_a_server_error() -> None:
+    def page(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/api/me":
+            return httpx.Response(200, json={"name": "pc"})
+        return httpx.Response(200, text="<html>Bad gateway</html>")
+
+    client = SimClient("http://sim.example", "token")
+    client.http = httpx.Client(base_url=client.server, transport=httpx.MockTransport(page))
+    assert client.me() == {"name": "pc"}
+    with pytest.raises(SimError, match="did not answer with JSON"):
+        client.current_round()
+
+
+def test_one_request_can_wait_less_long_than_the_client_does() -> None:
+    waits: list[float] = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        waits.append(request.extensions["timeout"]["read"])
+        return httpx.Response(200, json={"name": "pc"})
+
+    client = SimClient("http://sim.example", "token")
+    transport = httpx.MockTransport(answer)
+    client.http = httpx.Client(base_url=client.server, transport=transport, timeout=60)
+    client.me()
+    client.me(timeout=5)
+    client.base_results("a" * 40, timeout=5)
+    client.current_round()
+    assert waits == [60, 5, 5, 60]
+
+
+def test_the_context_limit_is_a_whole_number_of_tokens(tmp_path: Path) -> None:
+    path = tmp_path / "config.yaml"
+    head = "server: http://s\nname: pc\nrepo: /r\n"
+    path.write_text(head + "agent: {api: {max_context_tokens: 150000}}\n")
+    assert load_config(path).agent.api.max_context_tokens == 150000
+    for bad in ("0", "many", "true"):
+        path.write_text(head + f"agent: {{api: {{max_context_tokens: {bad}}}}}\n")
+        with pytest.raises(ConfigError, match="max_context_tokens"):
+            load_config(path)
 
 
 def test_edited_settings_are_checked(tmp_path: Path) -> None:

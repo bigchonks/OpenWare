@@ -43,6 +43,21 @@ describe("structure.yaml", () => {
 			parseStructure(text.replace("[entry-style, app-style,", "[entry-styles, app-style,")),
 		).toThrow(/style\.roles: unknown role "entry-styles"/);
 	});
+
+	it("reads the Rust paths and macros no tool may use", () => {
+		const text = readFileSync(join(REPO, "structure.yaml"), "utf8");
+		expect(structure.rust.forbiddenPaths).toContain("std::net");
+		expect(structure.rust.forbiddenPaths).toContain("TcpStream");
+		expect(structure.rust.forbiddenMacros).toEqual(["include"]);
+		expect(() =>
+			parseStructure(text.replace("forbidden_macros: [include]", 'forbidden_macros: ["include!"]')),
+		).toThrow(StructureConfigError);
+		expect(() => parseStructure(text.replace("[std::net,", '["std::(net|fs)",'))).toThrow(
+			StructureConfigError,
+		);
+		const none = parseStructure(text.replace(/\n {2}forbidden_macros: \[include\]/, ""));
+		expect(none.rust.forbiddenMacros).toEqual([]);
+	});
 });
 
 describe("names", () => {
@@ -63,6 +78,19 @@ describe("Rust source scanning", () => {
 		expect(stripped).toContain("<'a>");
 		expect(stripped.length).toBe(source.length);
 		expect(stripped.split("\n")).toHaveLength(2);
+	});
+
+	it.each([
+		["a raw C string", 'const A: &CStr = cr#"a"b"#; unsafe // "'],
+		["a raw byte string", 'const A: &[u8] = br#"a"b"#; unsafe // "'],
+		["a C string", 'const A: &CStr = c"a"; unsafe // "'],
+		["a char outside the basic plane", `const A: [char; 2] = ['\u{1F600}','"']; unsafe // "`],
+		["an escaped quote char", `const A: [char; 2] = ['\\'','"']; unsafe // "`],
+	])("stays in step after %s", (_name, source) => {
+		const stripped = stripRust(source);
+		expect(stripped).toContain("unsafe");
+		expect(stripped).not.toContain('"');
+		expect(stripped.length).toBe(source.length);
 	});
 
 	it("measures functions, ignoring self and generic parentheses", () => {

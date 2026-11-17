@@ -34,7 +34,6 @@
 	min-block-size: var(--suite-control-height);
 	padding-inline-start: calc(10px + 16px + var(--suite-space-2));
 	padding-inline-end: calc(var(--suite-space-2) + 16px + var(--suite-space-1));
-	background-image: none;
 	border-radius: var(--suite-radius-full);
 	background-color: transparent;
 	color: var(--suite-text-muted);

@@ -9,6 +9,8 @@ import { createMemo, createRoot, createSignal } from "solid-js";
 
 const MANIFEST_PATH = "/releases/current.json";
 const STALE_AFTER_MS = 10_000;
+/** How often a visible tab rereads the release when nothing else prompts it to. */
+export const POLL_MS = 60_000;
 
 /** A desktop app's file for one system, at its address on the tool's origin. */
 export interface ShellDownload {
@@ -61,11 +63,16 @@ function toShellTool(entry: ToolRelease, toolsOrigin: string): ShellTool {
 	};
 }
 
-/** The environment's current release, read at runtime and reread when the shell regains focus. */
+/**
+ * The environment's current release, read at runtime and reread when the shell regains focus. A
+ * reread that finds the same release keeps every tool object, so the lists drawn from them keep
+ * their rows, and with them keyboard focus and open sections.
+ */
 export const releases = createRoot(() => {
 	const [manifest, setManifest] = createSignal<ShellManifest | null>(null);
 	const [status, setStatus] = createSignal<"loading" | "ready" | "error">("loading");
 	let loadedAt = 0;
+	let loadedText: string | undefined;
 	let pending: Promise<void> | undefined;
 
 	async function fetchManifest(): Promise<void> {
@@ -73,7 +80,11 @@ export const releases = createRoot(() => {
 			// The first read takes the copy index.html preloads; later reads skip every cache.
 			const response = await fetch(MANIFEST_PATH, loadedAt === 0 ? {} : { cache: "no-store" });
 			if (!response.ok) throw new Error(`HTTP ${response.status}`);
-			setManifest((await response.json()) as ShellManifest);
+			const text = await response.text();
+			if (text !== loadedText) {
+				setManifest(JSON.parse(text) as ShellManifest);
+				loadedText = text;
+			}
 			setStatus("ready");
 		} catch {
 			if (manifest() === null) setStatus("error");
@@ -106,10 +117,24 @@ export const releases = createRoot(() => {
 	};
 });
 
-export function watchReleases(): void {
+/**
+ * Loads the release and keeps it current. Working inside an app's frame gives the shell no focus
+ * or navigation to react to, so a visible tab also rereads on a timer: a tool that is turned off
+ * then leaves the tabs that have it open, and a new version is offered there. Returns a function
+ * that stops watching.
+ */
+export function watchReleases(): () => void {
+	const refresh = () => releases.refreshIfStale();
+	const refreshIfVisible = () => {
+		if (document.visibilityState === "visible") refresh();
+	};
 	void releases.load();
-	window.addEventListener("focus", () => releases.refreshIfStale());
-	document.addEventListener("visibilitychange", () => {
-		if (document.visibilityState === "visible") releases.refreshIfStale();
-	});
+	window.addEventListener("focus", refresh);
+	document.addEventListener("visibilitychange", refreshIfVisible);
+	const timer = setInterval(refreshIfVisible, POLL_MS);
+	return () => {
+		window.removeEventListener("focus", refresh);
+		document.removeEventListener("visibilitychange", refreshIfVisible);
+		clearInterval(timer);
+	};
 }

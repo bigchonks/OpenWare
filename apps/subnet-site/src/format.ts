@@ -40,6 +40,21 @@ export function shortCommit(commit: string | null): string {
 	return commit === null || commit === "" ? "-" : commit.slice(0, 8);
 }
 
+/** A ledger body field as text; a field that is missing or not a string is empty. */
+export function text(value: unknown): string {
+	return typeof value === "string" ? value : "";
+}
+
+/** A ledger body field as a number; a field that is missing or not a number is NaN, never 0. */
+export function numeric(value: unknown): number {
+	return typeof value === "number" ? value : Number.NaN;
+}
+
+/** The start of a hotkey, submission ID, build or hash. Commits use `shortCommit`. */
+export function shortId(value: unknown): string {
+	return text(value).slice(0, 12);
+}
+
 export function formatCounts(counts: Record<string, number>): string {
 	const entries = Object.entries(counts).filter(([, count]) => count > 0);
 	if (entries.length === 0) return "none";

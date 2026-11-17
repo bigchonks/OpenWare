@@ -29,7 +29,6 @@ export interface CloudFile {
 
 // @public (undocumented)
 export interface CloudListOptions {
-    // (undocumented)
     accept?: string[];
 }
 

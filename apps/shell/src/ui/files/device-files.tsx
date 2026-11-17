@@ -6,10 +6,12 @@ import { typeFromName } from "../../services/handoff.ts";
 import { modalState } from "../../services/modal.ts";
 import { openWith } from "../../services/open-with.ts";
 import { createScratch, type StoredFile } from "../../services/scratch.ts";
+import { SHELL } from "../../services/source.ts";
 import { createStoredFiles, type ToolFiles } from "../../stored-files.ts";
 import { AppTile } from "../app-tile.tsx";
 import { ArrowRightIcon, DeviceIcon } from "../icons.tsx";
 import { Link } from "../link.tsx";
+import { LoadError } from "../load-error.tsx";
 import { Loading } from "../loading.tsx";
 import { attempt, FileActions, FileName, fileCount, focusAfterDelete } from "./file-parts.tsx";
 
@@ -103,7 +105,7 @@ function NoDeviceFiles() {
 	return (
 		<div class="empty-state">
 			<DeviceIcon size={32} />
-			<p class="empty-state__title">No tool has stored any files.</p>
+			<p class="empty-state__title">No app has stored any files.</p>
 			<p>Working files that apps keep in this browser appear here.</p>
 			<Link href="/apps" class="button button--secondary">
 				Browse apps
@@ -114,7 +116,7 @@ function NoDeviceFiles() {
 
 /** Scratch files that apps keep in this browser, one card per app. */
 export function DeviceFiles() {
-	const { files, refetch } = createStoredFiles();
+	const { files, failed, refetch } = createStoredFiles();
 
 	const position = (file: StoredFile) =>
 		(files() ?? [])
@@ -124,7 +126,7 @@ export function DeviceFiles() {
 	async function remove(file: StoredFile, appName: string): Promise<void> {
 		const confirmed = await modalState.open({
 			kind: "confirm",
-			source: "Suite",
+			source: SHELL,
 			request: {
 				title: "Delete file",
 				message: `Delete ${file.path} from ${appName}? This cannot be undone.`,
@@ -134,27 +136,39 @@ export function DeviceFiles() {
 		});
 		if (!confirmed) return;
 		const index = position(file);
-		await createScratch(file.tool).delete(file.path);
-		await refetch();
-		focusAfterDelete("files-panel-device", index);
+		attempt(`Could not delete ${file.path}`, async () => {
+			await createScratch(file.tool).delete(file.path);
+			await refetch();
+			focusAfterDelete("files-panel-device", index);
+		});
 	}
 
 	return (
-		<Show when={files()} fallback={<Loading label="Loading files..." />}>
-			{(groups) => (
-				<Show when={groups().length > 0} fallback={<NoDeviceFiles />}>
-					<p class="files-panel__intro">
-						Working files that apps keep in this browser. They never leave this device.
-					</p>
-					<div class="file-groups">
-						<For each={groups()}>
-							{(group) => (
-								<FileGroup group={group} onDelete={(file, app) => void remove(file, app)} />
-							)}
-						</For>
-					</div>
-				</Show>
-			)}
+		<Show
+			when={!failed()}
+			fallback={
+				<LoadError
+					message="The files in this browser could not be read."
+					onRetry={() => refetch()}
+				/>
+			}
+		>
+			<Show when={files()} fallback={<Loading label="Loading files..." />}>
+				{(groups) => (
+					<Show when={groups().length > 0} fallback={<NoDeviceFiles />}>
+						<p class="files-panel__intro">
+							Working files that apps keep in this browser. They never leave this device.
+						</p>
+						<div class="file-groups">
+							<For each={groups()}>
+								{(group) => (
+									<FileGroup group={group} onDelete={(file, app) => void remove(file, app)} />
+								)}
+							</For>
+						</div>
+					</Show>
+				)}
+			</Show>
 		</Show>
 	);
 }

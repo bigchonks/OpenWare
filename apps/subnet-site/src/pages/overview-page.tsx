@@ -1,9 +1,10 @@
-import { For, Show } from "solid-js";
+import { Show } from "solid-js";
 import { getCurrentRound, getInfo, getSpec, type SpecProject } from "../api.ts";
 import { formatPercent, formatUtc, shortCommit } from "../format.ts";
 import { createPolled } from "../polled.ts";
 import { href } from "../router.ts";
 import { settings } from "../settings.ts";
+import { Keyed } from "../ui/keyed.tsx";
 import { Loaded, Section, Updated } from "../ui/loaded.tsx";
 
 const TAO_RAO = 1e9;
@@ -23,7 +24,7 @@ export function OverviewPage() {
 	return (
 		<>
 			<h1>Subnet overview</h1>
-			<Updated polled={spec} />
+			<Updated polled={[round, spec, info]} />
 			<Section id="round" title="Current round">
 				<Loaded polled={round}>
 					{(current) => (
@@ -55,19 +56,19 @@ export function OverviewPage() {
 									</tr>
 								</thead>
 								<tbody>
-									<For each={Object.entries(loaded().projects)}>
-										{([id, project]) => (
+									<Keyed each={Object.entries(loaded().projects)} key={([id]) => id}>
+										{(entry) => (
 											<tr>
 												<th scope="row">
-													<a href={href("spec")}>{id}</a>
+													<a href={href("spec")}>{entry()[0]}</a>
 												</th>
-												<td>{formatPercent(project.emission_share)}</td>
-												<td>{openCounts(project).criteria}</td>
-												<td>{openCounts(project).bugs}</td>
-												<td>{project.paused ? "Paused" : "Active"}</td>
+												<td>{formatPercent(entry()[1].emission_share)}</td>
+												<td>{openCounts(entry()[1]).criteria}</td>
+												<td>{openCounts(entry()[1]).bugs}</td>
+												<td>{entry()[1].paused ? "Paused" : "Active"}</td>
 											</tr>
 										)}
-									</For>
+									</Keyed>
 								</tbody>
 							</table>
 						</div>

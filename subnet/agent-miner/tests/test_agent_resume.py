@@ -1,27 +1,34 @@
 """A restarted miner continues from its best push, the agent's own check is reused, a check left
 running by a stopped agent is stopped, and missing Anthropic credentials are a clear error."""
 
+import errno
+import io
 import os
 import subprocess
 import sys
 from collections.abc import Callable
 from concurrent.futures import Future
 from pathlib import Path
+from types import SimpleNamespace
+from typing import cast
 
 import anthropic
 import pytest
 from agent_fixture import git
 
+from suite_agent_miner import files
 from suite_agent_miner.agents import CLI_ENV, agent_factory, provider
 from suite_agent_miner.checking import (
     LocalChecker,
     Prepared,
     WorkTree,
+    read_state,
     stop_earlier_check,
     write_state,
 )
 from suite_agent_miner.client import SimClient
 from suite_agent_miner.config import ApiSettings, Config, ConfigError, with_agent
+from suite_agent_miner.files import write_whole
 from suite_agent_miner.providers.anthropic import AnthropicProvider
 from suite_agent_miner.repo import has_commit
 from suite_agent_miner.tools import RepoTools
@@ -109,6 +116,44 @@ def test_a_check_left_running_by_a_stopped_agent_is_stopped(tmp_path: Path) -> N
     assert leftover.wait(timeout=10) == 3
 
 
+@pytest.mark.parametrize(
+    ("command", "owner"),
+    [("run", ""), ("round", ""), ("check", " miner")],
+    ids=["the miner", "one round", "a pid the running miner has again"],
+)
+def test_a_check_never_stops_the_miner(tmp_path: Path, command: str, owner: str) -> None:
+    code = "import time\nprint('ready', flush=True)\ntime.sleep(60)\n"
+    miner = subprocess.Popen(
+        [sys.executable, "-c", code, "agent-miner", command], stdout=subprocess.PIPE
+    )
+    try:
+        assert miner.stdout is not None and miner.stdout.readline().strip() == b"ready"
+        (tmp_path / "check.pid").write_text(f"{miner.pid}{owner}")
+        stop_earlier_check(tmp_path / "check.pid")
+        assert miner.poll() is None
+    finally:
+        miner.kill()
+        miner.wait(timeout=10)
+
+
+def test_the_miners_own_check_is_marked_and_the_check_command_is_not(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    config = Config("http://s", "pc", tmp_path, cache=tmp_path / "cache")
+    pid_file = config.cache / "work/pdf-toolkit/check.pid"
+    written: list[str] = []
+    monkeypatch.setattr(
+        LocalChecker, "_check", lambda *_: written.append(pid_file.read_text()) or CheckReport({})
+    )
+    prepared = cast(Prepared, SimpleNamespace(project=SimpleNamespace(id="pdf-toolkit")))
+    tree = WorkTree(tmp_path, (4173, 4174))
+    for standalone in (False, True):
+        checker = LocalChecker(config, SimClient("http://s", "t"), standalone=standalone)
+        checker.check(prepared, tmp_path, "", tree)
+    assert written == [f"{os.getpid()} miner", str(os.getpid())]
+    assert not pid_file.exists()
+
+
 def test_anthropic_without_a_key_is_a_clear_error(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
@@ -143,6 +188,11 @@ def test_cli_agents_get_long_shell_timeouts_and_api_agents_a_test_runner(
     assert tools.repo == copy.path
     assert "run_tests" in {spec.name for spec in tools.specs()}
     assert tools.call("run_tests", {"files": []}, 1e12).is_error
+    assert tools.hidden >= {"SUITE_DEVSIM_TOKEN", "OPENAI_API_KEY", "ANTHROPIC_AUTH_TOKEN"}
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "k")
+    slow = AgentJob("pdf-toolkit", "tools/pdf-toolkit", copy, str, check_seconds=900.0)
+    claude = agent_factory(with_agent(config, "anthropic"), tmp_path / "c.yaml")(slow)
+    assert claude.provider.params["cache_control"]["ttl"] == "1h"  # type: ignore[attr-defined]
 
 
 def test_each_project_keeps_its_own_check_time(tmp_path: Path) -> None:
@@ -153,6 +203,44 @@ def test_each_project_keeps_its_own_check_time(tmp_path: Path) -> None:
     write_state(config.cache, check_seconds={"audio-editor": 1500})
     assert checker.check_seconds("audio-editor") == 1500
     assert checker.check_seconds("pdf-toolkit") == 600
+
+
+@pytest.mark.parametrize("left", ["", '{"check_seconds": {"pdf-toolk', "[1, 2]"])
+def test_a_state_file_cut_short_holds_nothing_and_the_next_write_repairs_it(
+    tmp_path: Path, left: str
+) -> None:
+    config = Config("http://s", "pc", tmp_path, cache=tmp_path / "cache")
+    config.cache.mkdir()
+    (config.cache / "state.json").write_text(left)
+    checker = LocalChecker(config, SimClient("http://s", "t"))
+    assert checker.check_seconds("pdf-toolkit") == 600
+    write_state(config.cache, check_seconds={"pdf-toolkit": 240})
+    assert checker.check_seconds("pdf-toolkit") == 240
+    assert read_state(config.cache) == {"check_seconds": {"pdf-toolkit": 240}}
+
+
+def test_a_file_is_replaced_whole_or_not_at_all(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = tmp_path / "folder" / "state.json"
+    write_whole(path, "first")
+    write_whole(path, "second")
+    assert path.read_text() == "second" and [p.name for p in path.parent.iterdir()] == [path.name]
+    if sys.platform != "win32":
+        assert path.stat().st_mode & 0o777 == 0o600
+
+    class FullDisk(io.StringIO):
+        def write(self, _text: str) -> int:
+            raise OSError(errno.ENOSPC, "No space left on device")
+
+    def fdopen(handle: int, *_args: object, **_options: object) -> FullDisk:
+        os.close(handle)
+        return FullDisk()
+
+    monkeypatch.setattr(files.os, "fdopen", fdopen)
+    with pytest.raises(OSError, match="No space left"):
+        write_whole(path, "third")
+    assert path.read_text() == "second" and [p.name for p in path.parent.iterdir()] == [path.name]
 
 
 def test_task_records_are_kept_for_the_newest_runs_whatever_their_round_numbers(

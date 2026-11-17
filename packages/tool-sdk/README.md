@@ -92,10 +92,10 @@ These are the same in both themes.
 | `line-height` | Body text. | `1.5` |
 | `space-1`, `space-2`, `space-3`, `space-4`, `space-5`, `space-6` | Gaps and padding on a 4px scale. | `4px`, `8px`, `12px`, `16px`, `20px`, `24px` |
 | `space-8`, `space-10`, `space-12`, `space-16` | Larger gaps between sections. | `32px`, `40px`, `48px`, `64px` |
-| `radius-small` | Buttons, inputs and badges. | `4px` |
-| `radius` | Cards and panels. | `8px` |
+| `radius-small` | Badges, menu items and small inner corners. | `4px` |
+| `radius` | Inputs, icon buttons, cards and panels. | `8px` |
 | `radius-large` | Dialogs and large cards. | `12px` |
-| `radius-full` | Pills and round buttons. | `999px` |
+| `radius-full` | Buttons and pills. | `999px` |
 | `control-height-small` | Compact buttons and inputs. | `24px` |
 | `control-height` | Default buttons and inputs. | `32px` |
 | `control-height-large` | Prominent buttons. | `40px` |
@@ -114,18 +114,18 @@ Declare each capability in `tool.yaml`. The project must allow it in `product/pr
 
 | Capability | Calls | Notes |
 |---|---|---|
-| `files.open` | `suite.files.open({ accept, multiple })` | Shows the file picker. Returns `[]` when the user cancels. A file the user handed to the tool from the Files page or another app comes back at once, without the picker, when it matches `accept`. |
+| `files.open` | `suite.files.open({ accept, multiple })` | Shows the file picker. Returns `[]` when the user cancels. `accept` lists extensions (`.pdf`), MIME types (`application/pdf`) and type families (`image/*`); case does not matter. A file the user handed to the tool from the Files page or another app comes back at once, without the picker, when it matches `accept`. |
 | `files.save` | `suite.files.save({ name, data, type })` | Downloads the file to the user's device. |
-| `storage.scratch` | `suite.scratch.read`, `write`, `delete`, `list`, `usage` | Private files for this tool, 50 MB by default. Paths use letters, digits, `.`, `_`, `-` and `/`. |
+| `storage.scratch` | `suite.scratch.read`, `write`, `delete`, `list`, `usage` | Private files for this tool: 50 MB in at most 2,000 files. A write over either limit fails with `QUOTA_EXCEEDED`; replacing or deleting a file always works. Paths use letters, digits, `.`, `_`, `-` and `/`. |
 | `ui.theme` | `suite.ui.theme()`, `suite.ui.onThemeChange(listener)` | Tokens are also set as `--suite-<name>` CSS custom properties. |
 | `ui.toast` | `suite.ui.toast(message, kind)` | `kind` is `info`, `success` or `error`. Errors stay until the user dismisses them; the others close after 5 seconds. |
 | `ui.dialog` | `suite.ui.dialog({ title, message, confirmLabel, cancelLabel, tone })` | Resolves to `true` when the user confirms. |
-| `telemetry.event` | `suite.telemetry.event(name, props)` | `name` must be listed in `telemetry_events` in `tool.yaml`. |
+| `telemetry.event` | `suite.telemetry.event(name, props)` | `name` must be listed in `telemetry_events` in `tool.yaml`. The shell sends up to 20 events at once and then one a second; events beyond that are dropped, and the call still resolves. Report what the user did, not every pointer move or frame. |
 | `user.current` | `suite.user.current()` | The signed-in account as `{ id, displayName, plan }`, or `null` when nobody is signed in. `plan` is `free` or `suite`. Never tokens. |
 | `entitlements.check` | `suite.entitlements.check(feature)` | Whether the user's plan includes a feature. |
-| `cloud.list` | `suite.cloud.list({ accept })` | The signed-in user's cloud files, most recently changed first. |
+| `cloud.list` | `suite.cloud.list({ accept })` | The signed-in user's cloud files, most recently changed first. `accept` keeps the matching files, with the same entries as for `files.open`. |
 | `cloud.open` | `suite.cloud.open(id?)` | Without an id, the shell shows its own picker. Returns `null` when cancelled. |
-| `cloud.save` | `suite.cloud.save({ name, data, type, id })` | Returns the file id. Pass `id` to overwrite. Each account has 1 GB, and a file can be at most 100 MB. |
+| `cloud.save` | `suite.cloud.save({ name, data, type, id })` | Returns the file id. Pass `id` to overwrite. Each account has 1 GB and at most 10,000 files, and a file can be at most 100 MB. |
 | `render.submit` | `suite.render.submit(kind, input, options)` | Queues a server render job. Returns the job id. |
 
 Binary data can be an `ArrayBuffer`, a `Uint8Array` or a `Blob`. The shell copies it, so later changes in the tool do not affect what was sent.
@@ -144,9 +144,9 @@ Failed calls reject with a `SuiteError`. Its `code` is one of:
 | `INVALID_REQUEST` | A parameter is missing, has the wrong type or breaks a limit. The message names it. |
 | `CANCELLED` | The user cancelled. |
 | `NOT_FOUND` | The requested file does not exist. |
-| `QUOTA_EXCEEDED` | Scratch or cloud storage is full, or a cloud file is too large. |
+| `QUOTA_EXCEEDED` | Scratch or cloud storage is full, a cloud file is too large, or the account holds too many cloud files. |
 | `UNAVAILABLE` | The shell cannot serve the call right now. |
-| `TIMEOUT` | The shell did not answer within 60 seconds. Calls that wait for the user never time out. |
+| `TIMEOUT` | The shell did not answer within 60 seconds. Calls that wait for the user or move a file never time out: `files.open`, `files.save`, `ui.dialog`, `cloud.open` and `cloud.save`. |
 | `INTERNAL` | The shell failed. Details are not passed to the tool. |
 
 ```ts
@@ -162,7 +162,7 @@ try {
 
 ## Unit tests
 
-`@suite/tool-sdk/testing` provides an in-memory shell. It applies the same capability and parameter checks as the real shell.
+`@suite/tool-sdk/testing` provides an in-memory shell. It applies the same capability and parameter checks as the real shell. Its cloud storage follows the shell's rules too: `cloud.*` calls fail with `UNAVAILABLE` while `user` is `null`, `cloud.list` puts the most recently changed file first, and `cloud.save` fails with `QUOTA_EXCEEDED` for a file over 100 MB or an account over 1 GB.
 
 ```ts
 import { createFakePlatform, fakeFile } from "@suite/tool-sdk/testing";

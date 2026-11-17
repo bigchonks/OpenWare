@@ -7,17 +7,18 @@ stack in Docker, and takes about 15 minutes. `SUITE_E2E_ROUNDS=5` runs a shorter
 
 import json
 import os
-import time
 from collections import deque
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
+from functools import partial
 from pathlib import Path
 from typing import Any
 
 import pytest
 from bittensor import timelock
 
+from e2e import waiting
 from e2e.scenario import FAST_ROUNDS, change
 from e2e.stack import COORDINATOR_URL, MINERS, Stack, running
 from suite_chain.coordinator_client import CoordinatorClient
@@ -38,6 +39,8 @@ pytestmark = pytest.mark.e2e
 # round) and the resubmission (fifth round) still happen.
 ROUNDS = max(5, int(os.environ.get("SUITE_E2E_ROUNDS", "20")))
 MARGIN = 5.0
+# The rounds here are seconds long.
+wait_for = partial(waiting.wait_for, every=1)
 
 
 @pytest.fixture(scope="module")
@@ -132,16 +135,6 @@ def submit_all(
         for future in [pool.submit(run, m, items) for m, items in work.items()]:
             future.result()
     return results
-
-
-def wait_for(check: Any, timeout: float, what: str) -> Any:
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        value = check()
-        if value:
-            return value
-        time.sleep(1)
-    raise TimeoutError(what)
 
 
 def test_twenty_rounds_on_a_local_chain(stack: Stack) -> None:

@@ -1,7 +1,15 @@
+import { randomUUID } from "node:crypto";
 import { expect, type Frame, type Page, test } from "@playwright/test";
 import { SINK_ORIGIN } from "@suite/e2e";
 
 const SINK_HITS = "http://127.0.0.1:4175/__hits";
+
+interface Sink {
+	/** Where the attacks send their requests: an address on the sink that only this test uses. */
+	url: string;
+	/** The paths of the requests that reached `url`. */
+	hits(): Promise<string[]>;
+}
 
 async function attackerFrame(page: Page): Promise<Frame> {
 	await page.goto("/t/attacker");
@@ -13,17 +21,30 @@ async function attackerFrame(page: Page): Promise<Frame> {
 	return frame;
 }
 
-async function sinkHits(page: Page): Promise<unknown[]> {
-	return (await page.request.get(SINK_HITS)).json();
+/**
+ * Gives the test its own address on the sink, after showing that this browser reaches the sink and
+ * that the sink reports what arrives. An empty list of hits is then the sandbox holding, and not a
+ * sink the browser could never have reached. The other browsers' workers use the same sink, so each
+ * test reads only the requests under its own path and the list is never cleared.
+ */
+async function reachableSink(page: Page): Promise<Sink> {
+	const path = `/${randomUUID()}`;
+	const hitsUnder = async (prefix: string): Promise<string[]> => {
+		const hits: { url: string }[] = await (await page.request.get(SINK_HITS)).json();
+		return hits.map((hit) => hit.url).filter((url) => url.startsWith(prefix));
+	};
+	const control = await page.context().newPage();
+	const response = await control.goto(`${SINK_ORIGIN}${path}/control`);
+	expect(response?.status()).toBe(200);
+	await control.close();
+	expect(await hitsUnder(`${path}/control`)).toContain(`${path}/control`);
+	return { url: `${SINK_ORIGIN}${path}/attack`, hits: () => hitsUnder(`${path}/attack`) };
 }
 
 test.describe.configure({ mode: "serial" });
 
-test.beforeEach(async ({ page }) => {
-	await page.request.delete(SINK_HITS);
-});
-
 test("a tool cannot reach the network outside its own origin", async ({ page }) => {
+	const sink = await reachableSink(page);
 	const frame = await attackerFrame(page);
 	const outcomes = await frame.evaluate(async (sink) => {
 		const attempt = async (run: () => unknown): Promise<string> => {
@@ -83,7 +104,7 @@ test("a tool cannot reach the network outside its own origin", async ({ page }) 
 		document.body.append(form);
 		results.form = await attempt(() => form.submit());
 		return results;
-	}, SINK_ORIGIN);
+	}, sink.url);
 
 	expect(outcomes.fetch).toBe("blocked");
 	expect(outcomes.shellFetch).toBe("blocked");
@@ -92,7 +113,7 @@ test("a tool cannot reach the network outside its own origin", async ({ page }) 
 	expect(outcomes.popup).toBe("blocked");
 	expect(outcomes.topNavigation).toBe("blocked");
 	await page.waitForTimeout(1500);
-	expect(await sinkHits(page)).toEqual([]);
+	expect(await sink.hits()).toEqual([]);
 });
 
 test("a tool can load files from its own origin", async ({ page }) => {
@@ -208,15 +229,20 @@ test("the shell ignores connection attempts from windows other than the tool fra
 // other origin. Some browsers then load an error page in the frame; the shell treats any second
 // load as an incident and removes the frame.
 test("a tool cannot navigate itself to another origin", async ({ page }) => {
+	const sink = await reachableSink(page);
 	const frame = await attackerFrame(page);
+	expect(await frame.evaluate(() => typeof (window as { leaveTo?: unknown }).leaveTo)).toBe(
+		"function",
+	);
+	// Some browsers end the frame's script context when it starts to navigate, which fails the call.
 	await frame
 		.evaluate(
-			(sink) => (window as unknown as { leaveTo(url: string): void }).leaveTo(`${sink}/navigation`),
-			SINK_ORIGIN,
+			(url) => (window as unknown as { leaveTo(url: string): void }).leaveTo(`${url}/navigation`),
+			sink.url,
 		)
 		.catch(() => undefined);
 	await page.waitForTimeout(1500);
-	expect(await sinkHits(page)).toEqual([]);
+	expect(await sink.hits()).toEqual([]);
 
 	const incidents = await page.evaluate(() =>
 		(window.suiteTelemetry?.() ?? []).filter((entry) => entry.name === "security.frame_navigated"),

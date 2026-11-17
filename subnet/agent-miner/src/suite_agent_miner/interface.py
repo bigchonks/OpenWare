@@ -8,6 +8,7 @@ import json
 import re
 import secrets
 import threading
+import traceback
 from collections.abc import Callable
 from contextlib import suppress
 from dataclasses import dataclass
@@ -18,6 +19,7 @@ from urllib.parse import urlsplit
 
 from suite_agent_miner.controls import MinerControls
 from suite_agent_miner.page import page_html
+from suite_shared.errors import HarnessError
 
 LOCAL_NAMES = frozenset({"localhost", "127.0.0.1", "::1"})
 BODY_LIMIT = 256 * 1024
@@ -125,6 +127,12 @@ class Interface:
             return _error(404, str(problem).strip("'\""))
         except ValueError as problem:
             return _error(400, str(problem))
+        except HarnessError as problem:
+            return _error(500, problem.message)
+        except Exception as problem:
+            # The page gets an answer it can show, and the terminal the fault's trace.
+            traceback.print_exc()
+            return _error(500, f"The miner hit a fault: {problem or type(problem).__name__}")
 
 
 def _saving(write: Write, data: dict[str, Any]) -> Read:

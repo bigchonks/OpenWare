@@ -1,7 +1,7 @@
 import { createRoot } from "solid-js";
 import { describe, expect, it } from "vitest";
 import type { ShellTool } from "../releases.ts";
-import { accepts, createHandoffs, handoffTargets, typeFromName } from "./handoff.ts";
+import { createHandoffs, handoffTargets, typeFromName } from "./handoff.ts";
 
 const bytes = (text: string) => new TextEncoder().encode(text).buffer;
 const report = () => ({
@@ -11,22 +11,17 @@ const report = () => ({
 	lastModified: 5,
 });
 
-describe("accept lists", () => {
-	it("match extensions, types and type families, ignoring case", () => {
-		const file = { name: "Report.PDF", type: "application/pdf" };
-		expect(accepts(file)).toBe(true);
-		expect(accepts(file, [])).toBe(true);
-		expect(accepts(file, [".pdf"])).toBe(true);
-		expect(accepts(file, ["Application/PDF"])).toBe(true);
-		expect(accepts(file, ["application/*"])).toBe(true);
-		expect(accepts(file, [".txt", "image/*"])).toBe(false);
-		expect(accepts({ name: "photo.png", type: "image/png" }, ["image/*"])).toBe(true);
-	});
-
-	it("guess the type of stored files from their names", () => {
+describe("stored files", () => {
+	it("get the type a browser would give them, guessed from their names", () => {
 		expect(typeFromName("notes/a.TXT")).toBe("text/plain");
 		expect(typeFromName("scan.pdf")).toBe("application/pdf");
 		expect(typeFromName("README")).toBe("application/octet-stream");
+	});
+
+	it("get a type that is text even when the extension names an object property", () => {
+		expect(typeFromName("report.constructor")).toBe("application/octet-stream");
+		expect(typeFromName("report.__proto__")).toBe("application/octet-stream");
+		expect(typeFromName("report.toString")).toBe("application/octet-stream");
 	});
 });
 

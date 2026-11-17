@@ -5,14 +5,17 @@ Nothing is readable without a key.
 
 import json
 import re
-from collections.abc import AsyncIterator, Callable, Sequence
+from collections.abc import AsyncIterator, Callable, Mapping, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Annotated, Any
-from urllib.parse import parse_qs
+from urllib.parse import parse_qs, urlsplit
 
 from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi.concurrency import run_in_threadpool
+from fastapi.exception_handlers import http_exception_handler, request_validation_exception_handler
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import (
     HTMLResponse,
     JSONResponse,
@@ -20,20 +23,41 @@ from fastapi.responses import (
     RedirectResponse,
     Response,
 )
+from starlette.datastructures import MutableHeaders
+from starlette.exceptions import HTTPException as StarletteHTTPException
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from suite_devsim import VERSION, draft_pages, gitrepo, pages
-from suite_devsim.auth import SESSION_COOKIE, Auth, Identity, issue_miner_token, require
+from suite_devsim.auth import Auth, Identity, issue_miner_token, require
+from suite_devsim.body import read_body
 from suite_devsim.drafts import Draft, Drafts, read_events
 from suite_devsim.githook import rounds_text
-from suite_devsim.gitserve import serve_git
+from suite_devsim.gitserve import git_limits, request_config, serve_git
 from suite_devsim.settings import Settings
 from suite_devsim.snapshot import retirable
-from suite_devsim.store import Store, now
+from suite_devsim.store import SESSION_SECONDS, Store, now
 from suite_devsim.worker import Operations, Worker
 from suite_harness.local.base import load_base
 from suite_releaser.client import ReleaseApiError
 
 STEP = re.compile(r"^[a-z0-9-]{1,40}$")
+LOGIN_BYTES = 4096
+"""The most the sign-in form may send. It is read before any key is checked."""
+FORM_BYTES = 8 * 1024 * 1024
+"""The most an owner's form or JSON body may send. A draft's file is posted whole, and a form
+sends some characters as three bytes, so this is many times the largest spec."""
+FORM_FIELDS = 100
+SECURITY_HEADERS = {
+    "Content-Security-Policy": (
+        "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; "
+        "frame-ancestors 'none'; base-uri 'none'"
+    ),
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "same-origin",
+}
+"""Sent with every answer. The pages carry their styles and load nothing else, so nothing else is
+allowed. The referrer policy keeps the Origin header on the pages' own form posts, which the
+check of where a post comes from reads."""
 
 
 @dataclass
@@ -340,12 +364,15 @@ def _owner_api(app: FastAPI, ctx: AppContext) -> None:
 
     @app.post("/api/owner/miners")
     async def add_miner(request: Request, _: Owner) -> dict[str, str]:
-        body = await request.json()
         try:
-            token = issue_miner_token(ctx.store, str(body.get("name", "")))
+            name = str(json.loads(await read_body(request, FORM_BYTES)).get("name", ""))
+        except (ValueError, AttributeError) as error:
+            raise HTTPException(422, 'The body is {"name": <miner name>}') from error
+        try:
+            token = issue_miner_token(ctx.store, name)
         except ValueError as error:
             raise HTTPException(409, str(error)) from error
-        return {"name": body["name"], "token": token}
+        return {"name": name, "token": token}
 
     @app.delete("/api/owner/miners/{name}")
     def revoke(name: str, _: Owner) -> dict[str, bool]:
@@ -361,7 +388,7 @@ def _owner_api(app: FastAPI, ctx: AppContext) -> None:
 
     @app.post("/api/owner/update")
     async def update(request: Request, _: Owner) -> dict[str, Any]:
-        body = (await request.body()).strip()
+        body = (await read_body(request, FORM_BYTES)).strip()
         try:
             data = json.loads(body) if body else {}
             retire = [str(path) for path in data.get("retire", [])]
@@ -414,18 +441,19 @@ def queue_update(ctx: AppContext, retire: list[str], reset: Sequence[str] = ()) 
         raise HTTPException(422, "Not a sim project: " + ", ".join(unknown))
     if ctx.worker is None:
         raise HTTPException(503, "The worker is not running")
-    ctx.ops.retire.update(retire)
-    ctx.ops.reset.update(config.projects[name].tool_dir for name in reset)
+    ctx.ops.queue_update(retire, [config.projects[name].tool_dir for name in reset])
     ctx.worker.submit("update")
 
 
 def _git_routes(app: FastAPI, ctx: AppContext) -> None:
+    limits = git_limits(ctx.settings.repo)
+
     @app.api_route("/git/{path:path}", methods=["GET", "POST"])
     async def git(path: str, request: Request) -> Response:
         who = ctx.auth.from_request(request)
         if who is None:
             return PlainTextResponse(
-                "A devsim key is required", 401, {"WWW-Authenticate": 'Basic realm="devsim"'}
+                "A devsim token is required", 401, {"WWW-Authenticate": 'Basic realm="devsim"'}
             )
         if not path.startswith("repo.git/") or ".." in path:
             raise HTTPException(404, "Unknown repository")
@@ -435,17 +463,19 @@ def _git_routes(app: FastAPI, ctx: AppContext) -> None:
         )
         if pushing and who.kind != "miner":
             raise HTTPException(403, "Only miner tokens can push")
+        miner = who.name if who.kind == "miner" else ""
         extra = {
             "REMOTE_USER": who.name,
             "SUITE_DEVSIM_HTTP": "1",
-            "SUITE_DEVSIM_MINER": who.name if who.kind == "miner" else "",
+            "SUITE_DEVSIM_MINER": miner,
             "SUITE_DEVSIM_ROUNDS": rounds_text(ctx.open_rounds()),
             "SUITE_DEVSIM_PROJECTS": ",".join(ctx.ops.projects()),
+            **request_config(miner),
         }
         after = (
             (lambda: ctx.record_pushes(who.name)) if pushing and request.method == "POST" else None
         )
-        return await serve_git(request, ctx.settings.data, path, extra, after)
+        return await serve_git(request, ctx.settings.data, path, extra, limits, after)
 
 
 def notices(ctx: AppContext) -> list[str]:
@@ -455,8 +485,11 @@ def notices(ctx: AppContext) -> list[str]:
     if ctx.worker and ctx.worker.clock_error:
         found.append(f"The round clock reported: {ctx.worker.clock_error}")
     found += list(ctx.problems().values())
+    if ctx.worker:
+        found += list(ctx.worker.machine.merge_problems.values())
     found += ctx.ops.package_problems()
-    return found + ([ctx.ops.update_problem] if ctx.ops.update_problem else [])
+    found += [problem for problem in (ctx.ops.release_problem, ctx.ops.update_problem) if problem]
+    return found
 
 
 def viewer(identity: Identity) -> pages.Viewer:
@@ -485,24 +518,29 @@ def _page_routes(app: FastAPI, ctx: AppContext) -> None:
 
     @app.post("/login")
     async def login(request: Request) -> Response:
-        form = parse_qs((await request.body()).decode(errors="replace"))
-        identity = ctx.auth.by_token(form.get("token", [""])[0].strip())
+        form = _form(await read_body(request, LOGIN_BYTES))
+        identity = ctx.auth.by_token(form.get("token", "").strip())
         if identity is None:
-            return HTMLResponse(pages.login_page("That key is not valid."), 401)
+            return HTMLResponse(pages.login_page("That token is not valid."), 401)
         response = RedirectResponse("/", 303)
         response.set_cookie(
-            SESSION_COOKIE, ctx.auth.start_session(identity), httponly=True, samesite="strict",
-            secure=ctx.settings.secure_cookies, max_age=30 * 24 * 3600,
+            ctx.auth.cookie, ctx.auth.start_session(identity), httponly=True, samesite="strict",
+            secure=ctx.settings.secure_cookies, max_age=SESSION_SECONDS,
         )  # fmt: skip
         return response
 
     @app.post("/logout")
     def logout(request: Request) -> Response:
-        session = request.cookies.get(SESSION_COOKIE)
+        session = request.cookies.get(ctx.auth.cookie)
         if session:
             ctx.store.delete_session(session)
         response = RedirectResponse("/login", 303)
-        response.delete_cookie(SESSION_COOKIE)
+        # With the cookie's own attributes: a browser drops a __Host- cookie only for a
+        # deletion that is itself secure and for the whole host.
+        response.delete_cookie(
+            ctx.auth.cookie, path="/", httponly=True, samesite="strict",
+            secure=ctx.settings.secure_cookies,
+        )  # fmt: skip
         return response
 
     @app.get("/", response_class=HTMLResponse)
@@ -569,9 +607,31 @@ def _page_routes(app: FastAPI, ctx: AppContext) -> None:
 
 
 def _form(body: bytes) -> dict[str, str]:
-    return {
-        k: v[0] for k, v in parse_qs(body.decode(errors="replace"), keep_blank_values=True).items()
-    }
+    """A posted form's fields, each with its first value."""
+    try:
+        fields = parse_qs(
+            body.decode(errors="replace"), keep_blank_values=True, max_num_fields=FORM_FIELDS
+        )
+    except ValueError as error:
+        raise HTTPException(400, "The form has too many fields") from error
+    return {name: values[0] for name, values in fields.items()}
+
+
+def _create_draft(ctx: AppContext, drafts: Drafts, form: dict[str, str]) -> Response:
+    """Makes the draft a posted form asks for, or shows the drafts page with what it lacks."""
+    project = form.get("project", "")
+    if project not in ctx.ops.projects() or not form.get("title") or not form.get("request"):
+        page = draft_pages.drafts_page(
+            ctx.info(), drafts.all(), None, "Choose a project and write a title and a request"
+        )
+        return HTMLResponse(page, 409)
+    try:
+        draft = drafts.create(project, form.get("kind", "feature"), form["title"], form["request"])
+    except ValueError as error:
+        return HTMLResponse(
+            draft_pages.drafts_page(ctx.info(), drafts.all(), None, str(error)), 409
+        )
+    return RedirectResponse(f"/owner/drafts/{draft.id}", 303)
 
 
 def _draft_routes(
@@ -611,22 +671,8 @@ def _draft_routes(
     async def create_draft(request: Request) -> Response:
         if not who(request, "owner"):
             return to_login()
-        form = _form(await request.body())
-        project = form.get("project", "")
-        if project not in ctx.ops.projects() or not form.get("title") or not form.get("request"):
-            page = draft_pages.drafts_page(
-                ctx.info(), drafts().all(), None, "Choose a project and write a title and a request"
-            )
-            return HTMLResponse(page, 409)
-        try:
-            draft = drafts().create(
-                project, form.get("kind", "feature"), form["title"], form["request"]
-            )
-        except ValueError as error:
-            return HTMLResponse(
-                draft_pages.drafts_page(ctx.info(), drafts().all(), None, str(error)), 409
-            )
-        return RedirectResponse(f"/owner/drafts/{draft.id}", 303)
+        form = _form(await read_body(request, FORM_BYTES))
+        return await run_in_threadpool(_create_draft, ctx, drafts(), form)
 
     @app.get("/owner/drafts/{draft_id}", response_class=HTMLResponse)
     def view_draft(draft_id: str, request: Request) -> Response:
@@ -638,7 +684,20 @@ def _draft_routes(
     async def draft_action(draft_id: str, action: str, request: Request) -> Response:
         if not who(request, "owner"):
             return to_login()
-        draft, form = draft_of(draft_id), _form(await request.body())
+        form = _form(await read_body(request, FORM_BYTES))
+        # Off the event loop: saving a file runs the draft's checks, which take minutes, and
+        # every page, API call and push is served by that one loop.
+        return await run_in_threadpool(act, draft_id, action, form)
+
+    def act(draft_id: str, action: str, form: dict[str, str]) -> Response:
+        if action == "file":
+            return change(draft_of(draft_id), action, form)
+        # One at a time, each on the draft as it is then: requests run beside one another. A
+        # save is left out, since its checks take minutes, and looks after itself.
+        with drafts().lock:
+            return change(draft_of(draft_id), action, form)
+
+    def change(draft: Draft, action: str, form: dict[str, str]) -> Response:
         try:
             if action == "request":
                 drafts().edit(
@@ -667,6 +726,21 @@ def _draft_routes(
         return RedirectResponse(f"/owner/drafts/{draft.id}", 303)
 
 
+def _owner_jobs(ctx: AppContext) -> pages.OwnerJobs:
+    """What the owner queued that the worker has not ended, and when it last ended each kind."""
+    worker = ctx.worker
+    if worker is None:
+        return pages.OwnerJobs()
+    return pages.OwnerJobs(
+        updating=worker.pending("update"),
+        retire=sorted(ctx.ops.retire),
+        reset=sorted(ctx.ops.reset),
+        republishing=worker.pending("republish"),
+        updated_at=worker.ended.get("update", ""),
+        republished_at=worker.ended.get("republish", ""),
+    )
+
+
 def _owner_pages(
     app: FastAPI,
     ctx: AppContext,
@@ -684,6 +758,7 @@ def _owner_pages(
             issued,
             notices(ctx),
             problem,
+            _owner_jobs(ctx),
         )
         return HTMLResponse(page, 409 if problem else 200)
 
@@ -691,27 +766,29 @@ def _owner_pages(
     def owner_page(request: Request) -> Response:
         return render() if who(request, "owner") else to_login()
 
+    # The owner page asks the release service for its state, which can take as long as that
+    # service takes to answer, so the handlers that read a body render it off the event loop.
+
     @app.post("/owner/miners")
     async def add(request: Request) -> Response:
         if not who(request, "owner"):
             return to_login()
-        name = (
-            parse_qs((await request.body()).decode(errors="replace")).get("name", [""])[0].strip()
-        )
+        name = _form(await read_body(request, FORM_BYTES)).get("name", "").strip()
         try:
-            return render((name, issue_miner_token(ctx.store, name)))
+            issued = (name, issue_miner_token(ctx.store, name))
         except ValueError as error:
-            return render(problem=str(error))
+            return await run_in_threadpool(render, problem=str(error))
+        return await run_in_threadpool(render, issued)
 
     @app.post("/owner/update")
     async def update(request: Request) -> Response:
         if not who(request, "owner"):
             return to_login()
-        form = parse_qs((await request.body()).decode(errors="replace"))
+        form = _form(await read_body(request, FORM_BYTES))
         try:
-            queue_update(ctx, form.get("retire", [""])[0].split())
+            queue_update(ctx, form.get("retire", "").split())
         except HTTPException as error:
-            return render(problem=str(error.detail))
+            return await run_in_threadpool(render, problem=str(error.detail))
         return RedirectResponse("/owner", 303)
 
     @app.post("/owner/miners/{name}/revoke")
@@ -736,6 +813,88 @@ def _owner_pages(
         return RedirectResponse("/owner" if action != "close" else "/", 303)
 
 
+NO_PAGE = "There is no page at this address"
+
+
+def _is_page(request: Request) -> bool:
+    """Whether the request is for a page, not for the JSON routes or git, whose clients read
+    their errors as JSON or plain text."""
+    return not request.url.path.startswith(("/api/", "/git/"))
+
+
+def _error_page(
+    ctx: AppContext,
+    request: Request,
+    status: int,
+    message: str,
+    headers: Mapping[str, str] | None = None,
+) -> Response:
+    """A page route's error as a page with the site's header. A visitor who is not signed in is
+    sent to the sign-in page instead of being told which addresses exist; a form such a visitor
+    posted, as the sign-in form itself, is answered with the error and no navigation."""
+    identity = ctx.auth.from_request(request)
+    if identity is None:
+        if request.method in ("GET", "HEAD") and request.url.path != "/login":
+            return RedirectResponse("/login", 303)
+        return HTMLResponse(pages.error_page(status, message), status, headers)
+    try:
+        projects: Sequence[str] = ctx.ops.projects()
+    except Exception:
+        # The project links are read from the repository, which may be why the page failed.
+        projects = ()
+    page = pages.error_page(status, message, viewer(identity), projects)
+    return HTMLResponse(page, status, headers)
+
+
+class Guard:
+    """Refuses a request that changes something on the strength of the session cookie when a
+    browser sent it from another site's page, and sends the security headers with every answer.
+
+    The cookie is SameSite=Strict, which browsers apply per site, and every host under the same
+    registrable domain is the same site. Where the request comes from is read from
+    Sec-Fetch-Site, which browsers set themselves, or else from Origin. A request with neither
+    is not a browser's page, and one with an Authorization header does not use the cookie.
+    """
+
+    def __init__(self, app: ASGIApp, hosts: frozenset[str]) -> None:
+        self.app = app
+        self.hosts = hosts
+        """The hosts the pages are served on besides the one a request names."""
+
+    def _from_elsewhere(self, request: Request) -> bool:
+        if request.method in ("GET", "HEAD", "OPTIONS") or request.url.path == "/login":
+            return False
+        if "authorization" in request.headers:
+            return False
+        site = request.headers.get("sec-fetch-site")
+        if site is not None:
+            return site not in ("same-origin", "none")
+        origin = request.headers.get("origin")
+        if origin is None:
+            return False
+        return urlsplit(origin).netloc not in self.hosts | {request.headers.get("host", "")}
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        async def with_headers(message: Message) -> None:
+            if message["type"] == "http.response.start":
+                headers = MutableHeaders(scope=message)
+                for name, value in SECURITY_HEADERS.items():
+                    headers.setdefault(name, value)
+                if headers.get("content-type", "").startswith("text/html"):
+                    headers.setdefault("Cache-Control", "no-store")
+            await send(message)
+
+        if self._from_elsewhere(Request(scope)):
+            refusal = JSONResponse({"error": "This request came from another site"}, 403)
+            await refusal(scope, receive, with_headers)
+            return
+        await self.app(scope, receive, with_headers)
+
+
 def create_app(ctx: AppContext) -> FastAPI:
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
@@ -751,10 +910,27 @@ def create_app(ctx: AppContext) -> FastAPI:
         title="Dev sim", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan
     )
     app.state.context = ctx
+    app.add_middleware(Guard, hosts=frozenset({urlsplit(ctx.settings.base_url).netloc}))
 
-    @app.exception_handler(HTTPException)
-    async def http_error(_: Request, error: HTTPException) -> JSONResponse:
-        return JSONResponse({"error": error.detail}, error.status_code, error.headers)
+    @app.exception_handler(StarletteHTTPException)
+    async def http_error(request: Request, error: StarletteHTTPException) -> Response:
+        routed = isinstance(error, HTTPException)
+        if _is_page(request):
+            # The router's own refusals, such as an address no route has, say nothing a reader
+            # of the page can use.
+            message = str(error.detail) if routed or error.status_code != 404 else NO_PAGE
+            return await run_in_threadpool(
+                _error_page, ctx, request, error.status_code, message, error.headers
+            )
+        if routed:
+            return JSONResponse({"error": error.detail}, error.status_code, error.headers)
+        return await http_exception_handler(request, error)
+
+    @app.exception_handler(RequestValidationError)
+    async def invalid_request(request: Request, error: RequestValidationError) -> Response:
+        if _is_page(request):
+            return await run_in_threadpool(_error_page, ctx, request, 404, NO_PAGE)
+        return await request_validation_exception_handler(request, error)
 
     _api_routes(app, ctx)
     _git_routes(app, ctx)

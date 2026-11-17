@@ -5,13 +5,16 @@ import time
 from datetime import datetime
 from typing import Any, Protocol
 
-from sqlalchemy import select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from suite_chain.chain import ChainEvent, Neuron
 from suite_indexer.models import BurnRow, CommitmentRow, Cursor, RegistrationRow, RevealRow
 
 log = logging.getLogger("suite.indexer")
+
+BIGINT_MAX = 2**63 - 1
+"""The largest value the database's integer columns hold. The chain's are unsigned."""
 
 
 class ChainReader(Protocol):
@@ -35,21 +38,37 @@ def _ours(chain: ChainReader, event: ChainEvent, name: str, position: int) -> bo
     return int(_attr(event.attributes, name, position)) == chain.netuid
 
 
-def record_block(session: Session, chain: ChainReader, block: int) -> int:
-    """Records one block's subnet events. Returns how many rows were added."""
+def _reveal_round(event: ChainEvent, hotkey: str) -> int:
+    """The drand round a commitment is sealed to. The chain accepts any 64-bit value, so one no
+    round can close at is stored as the largest the column holds: the commitment still replaced
+    the hotkey's earlier one, and intake has to see that."""
+    reveal_round = int(_attr(event.attributes, "reveal_round", 2))
+    if reveal_round > BIGINT_MAX:
+        log.warning(
+            "block %s: %s sealed a commitment to drand round %s, which no round closes at",
+            event.block,
+            hotkey,
+            reveal_round,
+        )
+        return BIGINT_MAX
+    return reveal_round
+
+
+def record_block(session: Session, chain: ChainReader, block: int, moment: datetime) -> int:
+    """Records the subnet events of one block, produced at `moment`. Returns how many rows were
+    added."""
     added: list[object] = []
     revealed: set[str] = set()
-    moment: datetime | None = None
     for event in chain.events(block):
         key = (event.module, event.name)
         if key == ("Commitments", "TimelockCommitment") and _ours(chain, event, "netuid", 0):
-            moment = moment or chain.timestamp(block)
+            hotkey = str(_attr(event.attributes, "who", 1))
             added.append(
                 CommitmentRow(
                     block=block,
                     event_index=event.index,
-                    hotkey=str(_attr(event.attributes, "who", 1)),
-                    reveal_round=int(_attr(event.attributes, "reveal_round", 2)),
+                    hotkey=hotkey,
+                    reveal_round=_reveal_round(event, hotkey),
                     timestamp=moment,
                 )
             )
@@ -77,7 +96,6 @@ def record_block(session: Session, chain: ChainReader, block: int) -> int:
                 )
             )
     for hotkey in sorted(revealed):
-        moment = moment or chain.timestamp(block)
         fields = [data for data, at in chain.revealed(hotkey, block) if at == block]
         added += [
             RevealRow(block=block, hotkey=hotkey, field_index=i, data=data, timestamp=moment)
@@ -90,6 +108,13 @@ def record_block(session: Session, chain: ChainReader, block: int) -> int:
 def last_block(session: Session) -> int | None:
     cursor = session.get(Cursor, 1)
     return cursor.block if cursor else None
+
+
+def recorded_until(session: Session) -> datetime | None:
+    """The time of the last recorded block: every subnet event up to then is in the database.
+    None until the first block is recorded."""
+    cursor = session.get(Cursor, 1)
+    return cursor.timestamp if cursor else None
 
 
 def seed_registrations(session: Session, chain: ChainReader, block: int) -> int:
@@ -119,13 +144,14 @@ def catch_up(sessions: sessionmaker[Session], chain: ChainReader, start: int) ->
     head = chain.finalized_block()
     block = done + 1
     while block <= head:
+        moment = chain.timestamp(block)
         with sessions.begin() as session:
-            count = record_block(session, chain, block)
+            count = record_block(session, chain, block, moment)
             cursor = session.get(Cursor, 1)
             if cursor is None:
-                session.add(Cursor(id=1, block=block))
+                session.add(Cursor(id=1, block=block, timestamp=moment))
             else:
-                cursor.block = block
+                cursor.block, cursor.timestamp = block, moment
         if count:
             log.info("block %s: %s rows", block, count)
         block += 1
@@ -153,3 +179,19 @@ def registered(session: Session) -> dict[str, tuple[int, str]]:
     for row in rows:
         holders[row.uid] = row
     return {row.hotkey: (row.uid, row.coldkey) for row in holders.values()}
+
+
+def holder(session: Session, hotkey: str) -> tuple[int, str] | None:
+    """The hotkey's (uid, coldkey) when it currently holds a UID: its entry in `registered`,
+    found without reading every registration."""
+    own = select(RegistrationRow).where(RegistrationRow.hotkey == hotkey)
+    newest_first = own.order_by(RegistrationRow.block.desc(), RegistrationRow.event_index.desc())
+    for row in session.scalars(newest_first).all():
+        later = or_(
+            RegistrationRow.block > row.block,
+            and_(RegistrationRow.block == row.block, RegistrationRow.event_index > row.event_index),
+        )
+        taken_over = select(RegistrationRow.id).where(RegistrationRow.uid == row.uid, later)
+        if session.scalars(taken_over.limit(1)).first() is None:
+            return row.uid, row.coldkey
+    return None

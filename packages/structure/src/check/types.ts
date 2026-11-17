@@ -13,6 +13,8 @@ export interface ToolFile {
 	path: string;
 	tool: string;
 	role: Role | undefined;
+	/** True for a symbolic link. A link has no role and is never read. */
+	link?: boolean;
 }
 
 export interface Context {

@@ -157,6 +157,39 @@ def test_maintenance_covers_the_tool_but_not_protected_files() -> None:
         gate(manifest(MaintenanceClaim()), patch_for(f"{TOOL}/tsconfig.json"))
 
 
+@pytest.mark.parametrize(
+    "path",
+    [
+        f"{TOOL}/node_modules/@suite/tool-build/node_modules/@suite/structure/src/cli.ts",
+        f"{TOOL}/node_modules/@suite/tool-build/src/index.ts",
+        f"{TOOL}/node_modules/@suite/e2e/src/index.ts",
+        f"{TOOL}/dist/downloads.json",
+        f"{TOOL}/dist/version.txt",
+        f"{TOOL}/src/features/merge/dist/worker.ts",
+        f"{TOOL}/src/node_modules/helper/index.ts",
+        f"{TOOL}/src/shared/vendor/copied.ts",
+        f"{TOOL}/crates/pdf-core/pkg/pdf_core.js",
+        f"{TOOL}/crates/pdf-core/src/target/hidden.rs",
+        f"{TOOL}/.turbo/cache.ts",
+        f"{TOOL}/.git/config",
+        f"{TOOL}/dist",
+        f"{TOOL}/node_modules",
+        f"{TOOL}/crates/pdf-core/target",
+    ],
+)
+def test_no_claim_covers_a_path_inside_an_installed_or_built_folder(path: str) -> None:
+    with pytest.raises(HarnessError, match="kept for installed and built files") as error:
+        gate(manifest(MaintenanceClaim()), patch_for(path))
+    assert error.value.code is ErrorCode.MINER_PROTECTED_FILE
+
+
+def test_a_file_may_be_named_like_a_built_folder() -> None:
+    gate(
+        manifest(MaintenanceClaim()),
+        patch_for(f"{TOOL}/src/shared/dist.ts", f"{TOOL}/src/features/merge/logic/target.ts"),
+    )
+
+
 def test_claim_rules() -> None:
     with pytest.raises(HarnessError, match="Unknown criterion"):
         gate(

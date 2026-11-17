@@ -26,18 +26,34 @@ export function listCloudFiles(accept: string[] = []): Promise<CloudFile[]> {
 	return guarded(() => apiJson<CloudFile[]>("GET", `/files${query}`));
 }
 
+/** A stored file's name and type, which the accounts service sends beside its bytes. */
+const described = (response: Response) => ({
+	name: decodeURIComponent(response.headers.get("X-File-Name") ?? ""),
+	type: response.headers.get("X-File-Type") ?? "application/octet-stream",
+});
+
 export function openCloudFile(id: string): Promise<OpenedCloudFile> {
 	return guarded(async () => {
 		const response = await api("GET", `/files/${encodeURIComponent(id)}`);
 		return {
 			id,
-			name: decodeURIComponent(response.headers.get("X-File-Name") ?? ""),
-			type: response.headers.get("X-File-Type") ?? "application/octet-stream",
+			...described(response),
 			modifiedAt: Number(response.headers.get("X-File-Modified") ?? 0),
 			data: await response.arrayBuffer(),
 			size: Number(response.headers.get("Content-Length") ?? 0),
 		};
 	}).then((file) => ({ ...file, size: file.data.byteLength }));
+}
+
+/**
+ * A cloud file to save on the device. Its bytes stay in a Blob, which a download refers to, so
+ * they are not also read into a buffer the way `openCloudFile` reads them for an app.
+ */
+export function downloadCloudFile(id: string): Promise<{ name: string; type: string; data: Blob }> {
+	return guarded(async () => {
+		const response = await api("GET", `/files/${encodeURIComponent(id)}`);
+		return { ...described(response), data: await response.blob() };
+	});
 }
 
 export function saveCloudFile(request: CloudSaveRequest): Promise<{ id: string }> {

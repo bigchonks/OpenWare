@@ -14,6 +14,9 @@ const FIXED_NAME_ROLES = new Set([
 const NAMED_DIRS = /^(tools\/[^/]+)(?:\/(src\/features|crates|tests\/e2e)\/([^/]+))?/;
 
 function placementHint(file: ToolFile): string {
+	if (file.link === true) {
+		return "It is a symbolic link, and a tool holds regular files only. Put the content in a file with a role.";
+	}
 	if (file.tool === "") return "Every tool lives in its own directory, tools/<tool-id>/.";
 	if (/\.tsx?$/.test(file.path)) {
 		return (

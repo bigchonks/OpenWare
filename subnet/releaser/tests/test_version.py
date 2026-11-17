@@ -62,10 +62,15 @@ def test_a_desktop_entry_takes_the_version_packaging_compiled_in(tmp_path: Path)
     assert "version" not in release_entry(TOOL, tmp_path, "b" * 32, "c" * 40)
 
     (tmp_path / "downloads.json").write_text("[]")
-    unversioned = release_entry(TOOL, tmp_path, "b" * 32, "c" * 40, "0.1.3")
+    unversioned = release_entry(TOOL, tmp_path, "b" * 32, "c" * 40, "0.1.3", native=True)
     assert "version" not in unversioned, "a package without a version shows 0.0.0-dev"
     (tmp_path / "version.txt").write_text("0.1.2\n")
     assert packaged_version(tmp_path) == "0.1.2"
-    assert release_entry(TOOL, tmp_path, "b" * 32, "c" * 40, "0.1.3")["version"] == "0.1.2"
+    desktop = release_entry(TOOL, tmp_path, "b" * 32, "c" * 40, "0.1.3", native=True)
+    assert desktop["version"] == "0.1.2" and desktop["downloads"] == []
+    browser = release_entry(TOOL, tmp_path, "b" * 32, "c" * 40, "0.1.3")
+    assert browser["version"] == "0.1.3" and "downloads" not in browser, (
+        "only a desktop tool's build output holds a download list and a version"
+    )
     (tmp_path / "version.txt").write_text("0.1.2-dev\n")
     assert packaged_version(tmp_path) is None

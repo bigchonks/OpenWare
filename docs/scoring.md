@@ -10,7 +10,7 @@ How scores turn into emission is in [incentives.md](incentives.md).
 
 ## Gates
 
-A submission that fails any gate scores 0 and is recorded with a `MINER_*` error code. The gates are listed in [PLAN.md section 7](../PLAN.md#7-scoring), and each is described in [harness.md](harness.md#what-happens-to-a-submission). Faults on the validator's side (`VALIDATOR_*`) are not the miner's fault: those reports are left out of the median, and the submission is evaluated again next round.
+A submission that fails any gate scores 0 and is recorded with a `MINER_*` error code. The gates are listed in [PLAN.md section 7](../PLAN.md#7-scoring), and each is described in [harness.md](harness.md#what-happens-to-a-submission). Faults on the validator's side (`VALIDATOR_*`) are not the miner's fault: those reports are left out of the median. If no validator produces a usable report, the submission gets no score that round and is evaluated again in the next, without a score penalty; that round still counts as one of its carry-over rounds.
 
 ## Value
 
@@ -64,6 +64,6 @@ Every report is signed by its validator and published once the round is finalize
 
 ## Winners and merging
 
-In each project, submissions are ranked by score, then by earliest commitment block. The merge queue checks the best one on current main with the full harness, and merges it if every gate still passes and every changed file is under `tools/`. Otherwise it tries the next one. Projects merge in parallel. Code: [`incentives.py`](../subnet/shared/src/suite_shared/incentives.py) (`ranked`), [`merging.py`](../subnet/coordinator/src/suite_coordinator/merging.py).
+In each project, submissions are ranked by score, then by earliest commitment block. The merge queue checks the best one on current main with the full harness, and merges it if every gate still passes and every changed file is under `tools/`. Otherwise it tries the next one. A check that cannot run because of a fault on the coordinator's side (`VALIDATOR_*`) is not a failed check: it runs once more, and if it cannot run then either, the project merges nothing that round and the submission carries over. Projects merge in parallel. Code: [`incentives.py`](../subnet/shared/src/suite_shared/incentives.py) (`ranked`), [`merging.py`](../subnet/coordinator/src/suite_coordinator/merging.py).
 
 A valid submission that does not merge stays eligible for `carry_over.rounds` more rounds ([`product/rounds.yaml`](../product/rounds.yaml)). Each round it is rebased and evaluated again against current main, and its score counts again. It is dropped once it fails a gate, for example by conflicting with a merge.

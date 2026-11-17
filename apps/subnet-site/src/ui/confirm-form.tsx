@@ -1,5 +1,5 @@
 import { createSignal, type JSX, Show } from "solid-js";
-import { type Connection, describeFailure } from "../errors.ts";
+import { ApiError, type Connection, describeFailure, TIMED_OUT } from "../errors.ts";
 
 type Step = "edit" | "confirm" | "pending";
 
@@ -14,6 +14,10 @@ interface ConfirmFormProps {
 	connection: () => Connection;
 	/** Coordinator controls are published to the ledger with a reason; release controls are not. */
 	needsReason?: boolean;
+	/** What is wrong with the fields, if anything; the change is not offered for confirmation then. */
+	validate?: () => string | null;
+	/** Called as the confirmation is shown, to fix what `summary` describes and `run` will do. */
+	onReview?: () => void;
 	children?: JSX.Element;
 }
 
@@ -27,12 +31,16 @@ export function ConfirmForm(props: ConfirmFormProps) {
 
 	function review(event: SubmitEvent): void {
 		event.preventDefault();
-		if (props.needsReason !== false && reason().trim() === "") {
-			setError("A reason is required.");
+		const problem =
+			props.validate?.() ??
+			(props.needsReason !== false && reason().trim() === "" ? "A reason is required." : null);
+		if (problem !== null) {
+			setError(problem);
 			return;
 		}
 		setError(null);
 		setDone(null);
+		props.onReview?.();
 		setStep("confirm");
 		queueMicrotask(() => confirmButton?.focus());
 	}
@@ -49,7 +57,15 @@ export function ConfirmForm(props: ConfirmFormProps) {
 			setReason("");
 			props.onDone();
 		} catch (failure) {
-			setError(describeFailure(failure, props.connection()));
+			const message = describeFailure(failure, props.connection());
+			if (failure instanceof ApiError && failure.status === TIMED_OUT) {
+				setError(
+					`${message} The change may still have been made: check the refreshed state before trying again.`,
+				);
+				props.onDone();
+			} else {
+				setError(message);
+			}
 		}
 		setStep("edit");
 		queueMicrotask(() => reviewButton?.focus());

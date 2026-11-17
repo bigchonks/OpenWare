@@ -27,8 +27,9 @@ function stringEnd(text: string, start: number): number {
 	return text.length;
 }
 
+/** The end of a raw string, with its optional byte or C string prefix: `r"..."`, `br#"..."#`, `cr#"..."#`. */
 function rawStringEnd(text: string, start: number): number | undefined {
-	const match = /^b?r(#*)"/.exec(text.slice(start, start + 260));
+	const match = /^[bc]?r(#*)"/.exec(text.slice(start, start + 260));
 	if (match === null || IDENT.test(text[start - 1] ?? "")) return undefined;
 	const close = `"${match[1] ?? ""}`;
 	const end = text.indexOf(close, start + match[0].length);
@@ -40,7 +41,8 @@ function charEnd(text: string, start: number): number | undefined {
 		const end = text.indexOf("'", start + 3);
 		return end === -1 ? undefined : end + 1;
 	}
-	return text[start + 2] === "'" ? start + 3 : undefined;
+	const close = start + 1 + String.fromCodePoint(text.codePointAt(start + 1) ?? 0).length;
+	return text[close] === "'" ? close + 1 : undefined;
 }
 
 function literalEnd(text: string, index: number): number | undefined {
@@ -49,7 +51,7 @@ function literalEnd(text: string, index: number): number | undefined {
 	if (pair === "/*") return blockCommentEnd(text, index);
 	if (text[index] === '"') return stringEnd(text, index);
 	if (text[index] === "'") return charEnd(text, index);
-	if (text[index] === "r" || text[index] === "b") return rawStringEnd(text, index);
+	if ("rbc".includes(text[index] ?? " ")) return rawStringEnd(text, index);
 	return undefined;
 }
 

@@ -13,7 +13,11 @@ export interface ToolFiles {
 
 function group(files: StoredFile[]): ToolFiles[] {
 	const byTool = new Map<string, StoredFile[]>();
-	for (const file of files) byTool.set(file.tool, [...(byTool.get(file.tool) ?? []), file]);
+	for (const file of files) {
+		const entries = byTool.get(file.tool);
+		if (entries === undefined) byTool.set(file.tool, [file]);
+		else entries.push(file);
+	}
 	return [...byTool.entries()]
 		.map(([tool, entries]) => ({
 			tool,
@@ -25,8 +29,15 @@ function group(files: StoredFile[]): ToolFiles[] {
 		.sort((a, b) => a.name.localeCompare(b.name));
 }
 
-/** Scratch files grouped by tool, reloaded with `refetch` after a change. */
+/**
+ * Scratch files grouped by tool, reloaded with `refetch` after a change. `files` is undefined
+ * until they are read; `failed` says the browser's storage could not be read, until a `refetch`
+ * succeeds.
+ */
 export function createStoredFiles() {
-	const [files, { refetch }] = createResource(async () => group(await listAllScratch()));
-	return { files, refetch };
+	const [stored, { refetch }] = createResource(async () => group(await listAllScratch()));
+	const failed = () => stored.error !== undefined;
+	// Reading a resource that failed throws, and nothing would catch it.
+	const files = () => (failed() ? undefined : stored());
+	return { files, failed, refetch };
 }

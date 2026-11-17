@@ -30,7 +30,7 @@ export function StartOverlay(props: {
 				>
 					<p class="start-overlay__hint">Check your connection, then reload the app.</p>
 					<button type="button" class="button button--primary" onClick={() => props.onReload()}>
-						<RefreshIcon size={16} />
+						<RefreshIcon />
 						Reload
 					</button>
 				</Show>

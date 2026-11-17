@@ -2,6 +2,7 @@
 import { createServer } from "node:http";
 
 // Stands in for an attacker's server. Records every request so tests can assert nothing got through.
+// Tests of every browser use it at once, each under a path of its own, so nothing clears the record.
 
 const PORT = 4175;
 const hits: { method: string; host: string; url: string }[] = [];
@@ -12,7 +13,6 @@ const server = createServer((request, response) => {
 		return;
 	}
 	if (request.url === "/__hits") {
-		if (request.method === "DELETE") hits.length = 0;
 		response.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify(hits));
 		return;
 	}

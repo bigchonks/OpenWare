@@ -1,6 +1,5 @@
-/* Progress and spinners. */
-progress,
-.progress {
+/* Progress, spinners, load errors and notices. */
+progress {
 	display: block;
 	inline-size: 100%;
 	block-size: 6px;
@@ -91,6 +90,57 @@ progress:indeterminate::-moz-progress-bar {
 
 .page-loading {
 	padding-block: var(--suite-space-6);
+}
+
+/* Content that could not be loaded: what failed, then the way to try again. */
+.load-error {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: var(--suite-space-3);
+	padding-block: var(--suite-space-6);
+}
+
+.load-error > p {
+	margin: 0;
+}
+
+/* Alone on a page, the page's own padding is enough. */
+.page > .load-error {
+	padding-block: 0;
+}
+
+/*
+ * A short message on a tinted box, beside the control or card it is about. The tone says how much
+ * it matters; a danger notice is a failed step and starts with an icon.
+ */
+.notice {
+	--notice-bg: var(--suite-surface-hover);
+	--notice-icon: var(--suite-text-muted);
+	display: flex;
+	align-items: flex-start;
+	gap: var(--suite-space-2);
+	margin: 0;
+	padding: var(--suite-space-2) var(--suite-space-3);
+	border-radius: var(--suite-radius);
+	background: var(--notice-bg);
+	color: var(--suite-text);
+	font-size: var(--suite-font-size-sm);
+}
+
+.notice > .icon {
+	margin-block-start: 1px;
+	color: var(--notice-icon);
+}
+
+.notice--warning {
+	--notice-bg: var(--suite-warning-subtle);
+	--notice-icon: var(--suite-warning);
+}
+
+.notice--danger {
+	--notice-bg: var(--suite-danger-subtle);
+	--notice-icon: var(--suite-danger);
 }
 
 @media (prefers-reduced-motion: reduce) {

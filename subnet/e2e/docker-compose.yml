@@ -18,10 +18,10 @@ services:
   chain:
     image: ghcr.io/raofoundation/subtensor-localnet@sha256:64f56c4b5485c2bf1f299ce792423517217acd7e763549dab311c74e784bee2b
     command: ["True"]
-    ports: ["${CHAIN_PORT:-9944}:9944"]
+    ports: ["127.0.0.1:${CHAIN_PORT:-9944}:9944"]
 
   postgres:
-    image: postgres:17-alpine
+    image: postgres:17-alpine@sha256:a77aa70e641402a21411b92b721c58d10f23b50ae5fdd2333efd22d166e1e5f7
     environment:
       POSTGRES_USER: suite
       POSTGRES_PASSWORD: suite
@@ -35,7 +35,7 @@ services:
   coordinator:
     <<: *subnet
     command: ["suite-coordinator", "serve"]
-    ports: ["${COORDINATOR_PORT:-8000}:8000"]
+    ports: ["127.0.0.1:${COORDINATOR_PORT:-8000}:8000"]
     environment: &common
       SUITE_DATABASE_URL: postgresql+psycopg://suite:suite@postgres/suite
       SUITE_CHAIN_URL: ws://chain:9944

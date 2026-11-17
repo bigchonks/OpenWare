@@ -25,9 +25,16 @@ test("audio.macros.fade-ends", async () => {
 	await tool.run("tools.apply-macro", { macro: macro(tool, "Fade Ends") });
 	const audio = await exported(tool);
 	const end = lengthSeconds(audio);
+	expectNear(end, 3, TOLERANCE.length, "length");
 	expect(peakDb(audio, { start: 0, end: 0.05 }), "first 50 ms peak").toBeLessThan(-25);
 	expect(peakDb(audio, { start: end - 0.05, end }), "last 50 ms peak").toBeLessThan(-25);
 	expect(isSilent(audio, { start: 2, end: 2.5 }), "2.0 to 2.5 s is silent").toBe(true);
+	// A file wiped to silence would meet every level above, so the tones must still be there.
+	expect(isSilent(audio, { start: 0.05, end: 0.5 }), "0.05 to 0.5 s is silent").toBe(false);
+	expect(
+		isSilent(audio, { start: 2.5, end: end - 0.05 }),
+		"2.5 s to 50 ms before the end is silent",
+	).toBe(false);
 });
 
 test("audio.macros.new", async () => {

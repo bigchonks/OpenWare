@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { cpSync, readFileSync, symlinkSync } from "node:fs";
+import { cpSync, existsSync, readFileSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { cargoBinary } from "../src/external.ts";
@@ -99,10 +99,80 @@ describe("scaffolding", () => {
 			(root: string) => newCrate(root, "example", "example-core"),
 			/already exists/,
 		],
+		[
+			"a tool argument that is a path",
+			(root: string) => newFeature(root, "../tools/example", "merge"),
+			/tool name must be kebab-case/,
+		],
+		[
+			"a component name whose file name leads to another export",
+			(root: string) => newComponent(root, "example", "inspect", "PDFViewer"),
+			/pdfviewer would have to export Pdfviewer\. Give the name in kebab-case, like pdf-viewer, which exports PdfViewer\./,
+		],
+		[
+			"a logic name whose file name leads to another export",
+			(root: string) => newLogic(root, "example", "inspect", "parseURL"),
+			/like parse-url, which exports parseUrl\./,
+		],
+		[
+			"a logic name that is a reserved word",
+			(root: string) => newLogic(root, "example", "inspect", "delete"),
+			/reserved word/,
+		],
+		[
+			"a logic name its test imports from vitest",
+			(root: string) => newLogic(root, "example", "inspect", "describe"),
+			/"describe" is a name the function's test imports from vitest/,
+		],
 	])("refuses %s", (_name, run, message) => {
 		const repo = exampleRepo();
 		expect(() => run(repo.root)).toThrow(ScaffoldError);
 		expect(() => run(repo.root)).toThrow(message);
+	});
+
+	it("names a feature's panel so that its file leads back to the export", () => {
+		const repo = exampleRepo();
+		expect(newFeature(repo.root, "example", "n-up")).toEqual([
+			tool("src/features/n-up/index.ts"),
+			tool("src/features/n-up/ui/n-up-panel.tsx"),
+			tool("src/features/n-up/ui/n-up-panel.test.tsx"),
+		]);
+		expect(repo.read(tool("src/features/n-up/ui/n-up-panel.tsx"))).toContain(
+			'export function NUpPanel() {\n\treturn (\n\t\t<section class="n-up-panel"',
+		);
+		expect(repo.read(tool("src/features/n-up/ui/n-up-panel.test.tsx"))).toContain(
+			'import { NUpPanel } from "./n-up-panel.tsx";',
+		);
+		newComponent(repo.root, "example", "n-up", "n-up-view");
+		expect(repo.read(tool("src/features/n-up/ui/n-up-view.tsx"))).toContain("function NUpView(");
+		expect(repo.findings()).toEqual([]);
+	});
+
+	it.each([
+		["feature", (root: string) => newFeature(root, "audio-editor-native", "mixer")],
+		["logic", (root: string) => newLogic(root, "audio-editor-native", "mixer", "gain")],
+		["component", (root: string) => newComponent(root, "audio-editor-native", "mixer", "Fader")],
+		["crate", (root: string) => newCrate(root, "audio-editor-native", "mixer-core")],
+	])("refuses a %s in a native tool", (_name, run) => {
+		const repo = exampleRepo();
+		repo.write(
+			"tools/audio-editor-native/tool.yaml",
+			"id: audio-editor-native\nname: Audio Editor\ncapabilities: [ui.theme]\n",
+		);
+		repo.write("tools/audio-editor-native/src/features/mixer/index.ts", "");
+		expect(() => run(repo.root)).toThrow(ScaffoldError);
+		expect(() => run(repo.root)).toThrow(/audio-editor-native is a native tool/);
+	});
+
+	it("refuses a crate name another tool's crate has", () => {
+		const repo = exampleRepo();
+		repo.write("tools/other/tool.yaml", "id: other\nname: Other\ncapabilities: [ui.theme]\n");
+		repo.write("tools/other/crates/core/Cargo.toml", '[package]\nname = "pdf-core"\n');
+		expect(() => newCrate(repo.root, "example", "pdf-core")).toThrow(ScaffoldError);
+		expect(() => newCrate(repo.root, "example", "pdf-core")).toThrow(
+			/pdf-core is already used by tools\/other\/crates\/core/,
+		);
+		expect(existsSync(join(repo.root, tool("crates/pdf-core")))).toBe(false);
 	});
 });
 
@@ -190,7 +260,12 @@ describe("the suite CLI", { timeout: 60_000 }, () => {
 
 	it("scaffolds from the command line and checks the result", () => {
 		const repo = exampleRepo();
-		expect(suite(repo.root, "new", "feature", "example", "merge-pages").status).toBe(0);
+		const feature = suite(repo.root, "new", "feature", "example", "merge-pages");
+		expect(feature.status).toBe(0);
+		expect(feature.stdout).toContain(
+			"Next: place the feature's parts in the tool's frame in src/app/",
+		);
+		expect(feature.stdout).not.toContain("panel in src/main.tsx");
 		expect(
 			suite(join(repo.root, "tools"), "new", "logic", "example", "merge-pages", "parseRange")
 				.status,
@@ -230,6 +305,16 @@ describe("the suite CLI", { timeout: 60_000 }, () => {
 		expect(suite(repo.root, "new", "tool", "image-kit", "Image Kit").status).toBe(2);
 	});
 
+	it("says how a new crate reaches Cargo.lock", () => {
+		const repo = exampleRepo();
+		const result = suite(repo.root, "new", "crate", "example", "pdf-core");
+		expect(result.status).toBe(0);
+		expect(result.stdout).toContain("Next: run cargo check --offline -p pdf-core");
+		const refused = suite(repo.root, "new", "crate", "../tools/example", "page-core");
+		expect(refused.status).toBe(2);
+		expect(refused.stderr).toContain("kebab-case");
+	});
+
 	it("exits 2 on usage errors", () => {
 		const repo = exampleRepo();
 		expect(suite(repo.root, "new", "logic", "example").status).toBe(2);
@@ -255,6 +340,7 @@ describe.skipIf(!hasCargo)("a scaffolded crate", () => {
 		}
 		symlinkSync(join(REPO, "vendor"), join(repo.root, "vendor"));
 		newCrate(repo.root, "example", "pdf-core");
+		expect(repo.read("Cargo.lock")).not.toContain('name = "pdf-core"');
 		const result = spawnSync(
 			cargo,
 			["clippy", "--offline", "-p", "pdf-core", "--", "-D", "warnings"],
@@ -266,5 +352,6 @@ describe.skipIf(!hasCargo)("a scaffolded crate", () => {
 		);
 		expect(result.stderr).toContain("Checking pdf-core");
 		expect(result.status).toBe(0);
+		expect(repo.read("Cargo.lock")).toContain('name = "pdf-core"');
 	});
 });

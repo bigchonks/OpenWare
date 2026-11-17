@@ -3,6 +3,7 @@
 import logging
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 
 from suite_coordinator.intake import bundle_of
@@ -16,6 +17,9 @@ from suite_shared.context import EvaluationContext
 from suite_shared.sealing import SealError
 
 log = logging.getLogger("suite.coordinator.merge")
+
+SUBMISSION_LINE = "Submission: "
+"""Starts the last line of a merge commit's message; the submission's id follows."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -51,6 +55,22 @@ def _rebase_onto_main(coordinator: Coordinator, candidate: Any, base_main: str) 
     return main
 
 
+def pushed_merges(repo: Path, since: str) -> dict[str, str]:
+    """The merges on main after the commit `since`: submission id -> merge commit.
+
+    A merge commit's message is written by `merge_project` alone and ends with the line that
+    names its submission, so the whole line is matched: ids of different rounds share prefixes.
+    """
+    log_output = run_git(repo, "log", "--format=%H%x00%B%x00", f"{since}..refs/heads/main")
+    parts = log_output.split("\x00")
+    merges: dict[str, str] = {}
+    for commit, message in zip(parts[0::2], parts[1::2], strict=False):
+        lines = message.rstrip().splitlines()
+        if lines and lines[-1].startswith(SUBMISSION_LINE):
+            merges[lines[-1].removeprefix(SUBMISSION_LINE)] = commit.strip()
+    return merges
+
+
 def merge_project(
     coordinator: Coordinator,
     round_number: int,
@@ -58,11 +78,20 @@ def merge_project(
     ranked: list[Submission],
     met_before: frozenset[str],
 ) -> MergeOutcome:
+    """Merges the best-ranked submission that passes the merge check on main as it is now.
+
+    A submission that fails the check passes the turn to the next one. A check that could not
+    run says nothing about the submission, so it runs once more; if it cannot run then either,
+    nothing of this project merges this round and the submission keeps its place in the next.
+    """
     refused: list[dict[str, str]] = []
     name = f"merge-{project}"
     for submission in ranked:
         try:
             report = _check(coordinator, submission, met_before, name)
+            if report["status"] == "error":
+                log.warning("merge check of %s did not run: %s", submission.id, report.get("error"))
+                report = _check(coordinator, submission, met_before, name)
         except SealError as error:
             refused.append({"submission_id": submission.id, "reason": str(error)})
             continue
@@ -74,11 +103,17 @@ def merge_project(
                     "reason": f"{failure.get('code')}: {failure.get('message', '')[:500]}",
                 }
             )
+            if report["status"] == "error":
+                log.warning("%s merges nothing in round %s: %s", project, round_number, failure)
+                break
             continue
         candidate = coordinator.settings.work / name / "candidate"
         base_main = report["submission"]["main_commit"]
         author = f"{submission.hotkey} <{submission.hotkey}@miners.invalid>"
-        message = f"Round {round_number}: {project} from {submission.hotkey}\n\nSubmission: {submission.id}"
+        message = (
+            f"Round {round_number}: {project} from {submission.hotkey}\n\n"
+            f"{SUBMISSION_LINE}{submission.id}"
+        )
         with coordinator.merge_lock:
             try:
                 main = _rebase_onto_main(coordinator, candidate, base_main)

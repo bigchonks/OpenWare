@@ -28,13 +28,41 @@ describe("toolHeaders", () => {
 	it("serves assets to the opaque-origin frame", () => {
 		expect(headers["Access-Control-Allow-Origin"]).toBe("*");
 	});
+
+	it("keeps the opener policy for the shell, as a tool only ever runs in a frame", () => {
+		expect(headers["Cross-Origin-Opener-Policy"]).toBeUndefined();
+	});
 });
 
 describe("shellHeaders", () => {
+	const headers = shellHeaders("https://*.tools.example", "https://app.example");
+
 	it("frames tool origins only and cannot itself be framed", () => {
-		const csp = directives(shellHeaders("https://*.tools.example")["Content-Security-Policy"]);
+		const csp = directives(headers["Content-Security-Policy"]);
 		expect(csp.get("frame-src")).toBe("https://*.tools.example");
 		expect(csp.get("frame-ancestors")).toBe("'none'");
 		expect(csp.get("script-src")).toBe("'self'");
+	});
+
+	it("cuts the shell off from a window that opened it", () => {
+		expect(headers["Cross-Origin-Opener-Policy"]).toBe("same-origin");
+	});
+});
+
+describe("transport security", () => {
+	const HSTS = "Strict-Transport-Security";
+
+	it("pins https origins for a year, without their subdomains", () => {
+		const shell = shellHeaders("https://*.tools.example", "https://app.example");
+		const tool = toolHeaders("https://pdf.tools.example", "https://app.example");
+		expect(shell[HSTS]).toBe("max-age=31536000");
+		expect(tool[HSTS]).toBe("max-age=31536000");
+	});
+
+	it("is left out for the http origins of a local stack", () => {
+		const shell = shellHeaders("http://*.tools.localhost:4174", "http://app.localhost:4173");
+		const tool = toolHeaders("http://pdf.tools.localhost:4174", "https://app.example");
+		expect(HSTS in shell).toBe(false);
+		expect(HSTS in tool).toBe(false);
 	});
 });

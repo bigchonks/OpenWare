@@ -1,4 +1,10 @@
 export const UNREACHABLE = 0;
+/** No answer within the time allowed. A change sent this way may still have been made. */
+export const TIMED_OUT = -1;
+
+export const READ_TIMEOUT_MS = 30_000;
+/** Changes get longer: cutting one off leaves the owner unsure whether it was made. */
+export const WRITE_TIMEOUT_MS = 60_000;
 
 /** Where requests go: the coordinator or the release service. */
 export interface Connection {
@@ -37,9 +43,11 @@ export function errorDetail(status: number, body: unknown): string {
 }
 
 export function describeFailure(error: unknown, connection: Connection): string {
-	if (!(error instanceof ApiError)) return String(error);
+	if (!(error instanceof ApiError)) return error instanceof Error ? error.message : String(error);
 	if (error.status === UNREACHABLE)
 		return `Cannot reach the ${connection.service} at ${connection.baseUrl}.`;
+	if (error.status === TIMED_OUT)
+		return `The ${connection.service} at ${connection.baseUrl} did not answer in time.`;
 	if (error.status === 401)
 		return `The ${connection.service} rejected the token (401). Check the token.`;
 	return error.message;
@@ -51,19 +59,7 @@ interface RequestOptions {
 	body?: unknown;
 }
 
-async function readJson(response: Response): Promise<unknown> {
-	try {
-		return await response.json();
-	} catch {
-		return null;
-	}
-}
-
-export async function request<T>(
-	connection: Connection,
-	path: string,
-	options: RequestOptions = {},
-): Promise<T> {
+function requestInit(connection: Connection, options: RequestOptions): RequestInit {
 	const headers: Record<string, string> = {};
 	if (options.admin === true) headers.Authorization = `Bearer ${connection.token}`;
 	if (options.body !== undefined) headers["Content-Type"] = "application/json";
@@ -74,13 +70,43 @@ export async function request<T>(
 	} else if (options.method !== undefined) {
 		init.method = options.method;
 	}
-	let response: Response;
+	return init;
+}
+
+/** The answer's JSON. An error answer may carry none; a successful one always does. */
+async function readBody(response: Response, connection: Connection): Promise<unknown> {
 	try {
-		response = await fetch(`${connection.baseUrl.replace(/\/+$/, "")}${path}`, init);
+		return await response.json();
 	} catch (error) {
-		throw new ApiError(UNREACHABLE, String(error));
+		if (!response.ok) return null;
+		// Anything but a parse failure is the connection ending before the answer did.
+		if (!(error instanceof Error && error.name === "SyntaxError")) throw error;
+		throw new ApiError(
+			response.status,
+			`The ${connection.service} did not answer with JSON; check its URL.`,
+		);
 	}
-	const body = await readJson(response);
-	if (!response.ok) throw new ApiError(response.status, errorDetail(response.status, body));
-	return body as T;
+}
+
+export async function request<T>(
+	connection: Connection,
+	path: string,
+	options: RequestOptions = {},
+): Promise<T> {
+	const controller = new AbortController();
+	const init = { ...requestInit(connection, options), signal: controller.signal };
+	const changes = init.method !== undefined && init.method !== "GET";
+	const timer = setTimeout(() => controller.abort(), changes ? WRITE_TIMEOUT_MS : READ_TIMEOUT_MS);
+	try {
+		const response = await fetch(`${connection.baseUrl.replace(/\/+$/, "")}${path}`, init);
+		const body = await readBody(response, connection);
+		if (!response.ok) throw new ApiError(response.status, errorDetail(response.status, body));
+		return body as T;
+	} catch (error) {
+		// Aborting is how the timeout ends a request, wherever in the answer it had got to.
+		if (controller.signal.aborted) throw new ApiError(TIMED_OUT, `No answer from ${path} in time`);
+		throw error instanceof ApiError ? error : new ApiError(UNREACHABLE, String(error));
+	} finally {
+		clearTimeout(timer);
+	}
 }

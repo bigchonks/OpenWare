@@ -19,8 +19,14 @@ def current_round(session: Session) -> int:
 
 
 def set_control(coordinator: Coordinator, action: str, target: str, on: bool, reason: str) -> None:
-    """`pause` a project or `ban` a coldkey; `on=False` lifts it."""
+    """`pause` a project or `ban` a coldkey; `on=False` lifts it.
+
+    Only a project on main can be paused: a pause of any other name would be published in the
+    ledger and listed as paused without stopping anything. Lifting takes any target, so a pause
+    of a project that has since left main can still be lifted."""
     kind = KINDS[action]
+    if action == "pause" and on and target not in coordinator.projects():
+        raise ValueError(f"{target} is not a project")
     with coordinator.sessions.begin() as session:
         existing = session.get(Control, (kind, target))
         if on and existing is None:

@@ -3,7 +3,6 @@ import json
 import os
 import sys
 from pathlib import Path
-from typing import Any
 
 from suite_chain.chain import Chain
 from suite_chain.coordinator_client import CoordinatorClient, CoordinatorError
@@ -11,35 +10,49 @@ from suite_chain.keys import Keys, dev_keys, keys_from_env, wallet_keys
 from suite_harness.cli import add_common, config_from, local_context
 from suite_harness.local_env import load_local_env
 from suite_harness.pipeline import Submission, evaluate
-from suite_miner.patch import merge_base, working_tree_patch
+from suite_miner.patch import PatchError, manifest_change
 from suite_miner.submit import SubmitError, submit
 from suite_miner.summary import summarise
-from suite_shared.projects import load_project
-from suite_shared.repo import find_root, read_yaml
+from suite_shared.repo import find_root
 from suite_shared.sealing import Bundle
+
+LEFT_OUT_SHOWN = 10
 
 
 def check(args: argparse.Namespace) -> int:
+    """Evaluates exactly the patch `miner submit` would send for the manifest."""
     repo = (args.repo or find_root()).resolve()
-    manifest = read_yaml(args.manifest)
-    base = manifest.get("base_commit") or merge_base(repo, args.main)
-    manifest["base_commit"] = base
-    patch = working_tree_patch(repo, base)
+    try:
+        change = manifest_change(repo, args.main, args.manifest)
+    except PatchError as error:
+        print(f"Not checked: {error}", file=sys.stderr)
+        return 1
     if args.save_patch:
-        args.save_patch.write_text(patch)
-    report = evaluate(
-        config_from(args, "miner-check"), Submission(patch, manifest, local_context("miner-check"))
-    )
+        # Bytes, so that the file is the checked patch on every platform: text mode would use
+        # the locale's encoding and line endings.
+        args.save_patch.write_bytes(change.patch.encode("utf-8"))
+    if change.left_out:
+        shown = change.left_out[:LEFT_OUT_SHOWN]
+        more = len(change.left_out) - len(shown)
+        print(
+            f"Changes outside {change.tool_dir} are not part of a submission and are not checked:\n  "
+            + "\n  ".join(shown)
+            + (f"\n  and {more} more" if more else ""),
+            file=sys.stderr,
+        )
+    submission = Submission(change.patch, change.manifest, local_context("miner-check"))
+    report = evaluate(config_from(args, "miner-check"), submission)
     print(json.dumps(report, indent=2) if args.json else summarise(report))
     return 0 if report["status"] == "scored" else 1
 
 
-def _keys(args: argparse.Namespace) -> Keys:
+def _keys(args: argparse.Namespace, coldkey: bool = False) -> Keys:
+    """`coldkey` unlocks the coldkey too, which only the burn that pays for uploads signs with."""
     if args.dev_uri:
         return dev_keys(args.dev_uri)
     if args.wallet_name:
-        return wallet_keys(args.wallet_name, args.wallet_hotkey, args.wallet_path)
-    return keys_from_env("SUITE_MINER")
+        return wallet_keys(args.wallet_name, args.wallet_hotkey, args.wallet_path, coldkey)
+    return keys_from_env("SUITE_MINER", coldkey)
 
 
 def _client(args: argparse.Namespace, keys: Keys | None = None) -> CoordinatorClient:
@@ -79,19 +92,18 @@ def spec(args: argparse.Namespace) -> int:
 
 
 def _bundle(repo: Path, main: str, manifest_path: Path) -> Bundle:
-    manifest: dict[str, Any] = read_yaml(manifest_path)
-    base = manifest.get("base_commit") or merge_base(repo, main)
-    manifest["base_commit"] = base
-    project = load_project(repo, manifest["project"])
-    patch = working_tree_patch(repo, base, (project.tool_dir,))
-    if not patch.strip():
-        raise SubmitError(f"No changes under {project.tool_dir}")
-    return Bundle(manifest["project"], manifest, patch)
+    try:
+        change = manifest_change(repo, main, manifest_path)
+    except PatchError as error:
+        raise SubmitError(str(error)) from error
+    if change.tool_dir is None:
+        raise SubmitError(f"{manifest_path} names no project of this repository")
+    return Bundle(change.manifest["project"], change.manifest, change.patch)
 
 
 def submit_command(args: argparse.Namespace) -> int:
     repo = (args.repo or find_root()).resolve()
-    keys = _keys(args)
+    keys = _keys(args, coldkey=True)
     chain_url, netuid = args.chain or os.environ.get("SUITE_CHAIN_URL"), args.netuid
     if not chain_url or not netuid:
         raise SystemExit("Set --chain and --netuid, or SUITE_CHAIN_URL and SUITE_NETUID")
@@ -152,6 +164,8 @@ def main(argv: list[str] | None = None) -> int:
         "--save-patch", type=Path, default=None, help="Also write the patch that was checked"
     )
     add_common(run)
+    # The base `miner submit` uses, so both commands build the same patch.
+    run.set_defaults(main="origin/main")
     show = commands.add_parser("spec", help="Show open criteria and bugs, and the current round")
     show.add_argument("--project", default=None)
     show.add_argument("--all", action="store_true", help="Also list met criteria and fixed bugs")

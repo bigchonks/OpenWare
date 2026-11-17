@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
+	type Audio,
 	bandDb,
 	clippedSamples,
 	componentDb,
@@ -176,5 +177,111 @@ describe("tags and MIDI", () => {
 		expect(midiNotes(bytes("melody.mid"))).toEqual([
 			{ note: 60, velocity: 100, start: 0, end: 0.5 },
 		]);
+	});
+});
+
+const u16le = (value: number) => new Uint8Array(new Uint16Array([value]).buffer);
+const u16be = (value: number) => new Uint8Array([(value >> 8) & 0xff, value & 0xff]);
+const u32be = (value: number) => concat(u16be(value >>> 16), u16be(value & 0xffff));
+
+/** A WAV file of 32-bit float samples whose header gives these channels and this rate. */
+function floatWav(
+	samples: number[],
+	header: { channels?: number; rate?: number } = {},
+): Uint8Array {
+	const { channels = 1, rate = 44100 } = header;
+	const fmt = concat(
+		u16le(3),
+		u16le(channels),
+		u32le(rate),
+		u32le(rate * channels * 4),
+		u16le(channels * 4),
+		u16le(32),
+	);
+	const data = new Uint8Array(new Float32Array(samples).buffer);
+	const body = concat(
+		text("WAVE"),
+		text("fmt "),
+		u32le(fmt.length),
+		fmt,
+		text("data"),
+		u32le(data.length),
+		data,
+	);
+	return concat(text("RIFF"), u32le(body.length), body);
+}
+
+/** A 16-bit AIFF file of two silent frames whose header gives these channels and this rate. */
+function aiff(channels: number, rate: Uint8Array): Uint8Array {
+	const comm = concat(u16be(channels), u32be(2), u16be(16), rate);
+	const ssnd = concat(u32be(0), u32be(0), new Uint8Array(4));
+	const body = concat(
+		text("AIFF"),
+		text("COMM"),
+		u32be(comm.length),
+		comm,
+		text("SSND"),
+		u32be(ssnd.length),
+		ssnd,
+	);
+	return concat(text("FORM"), u32be(body.length), body);
+}
+
+// 44,100 as the 80-bit float an AIFF header holds.
+const RATE_44100 = new Uint8Array([0x40, 0x0e, 0xac, 0x44, 0, 0, 0, 0, 0, 0]);
+
+function midi(track: number[]): Uint8Array {
+	return concat(
+		text("MThd"),
+		u32be(6),
+		u16be(0),
+		u16be(1),
+		u16be(480),
+		text("MTrk"),
+		u32be(track.length),
+		new Uint8Array(track),
+	);
+}
+
+describe("files a tool must not get past the helpers", () => {
+	it("never counts a sample that is not a number as the same", async () => {
+		const real = new Float32Array([0, 0.25, -0.25]);
+		const broken = new Float32Array([0, Number.NaN, -0.25]);
+		expect(sameSamples(broken, real)).toBe(false);
+		expect(sameSamples(real, broken)).toBe(false);
+		const decoded = await decodeAudio(floatWav([0, Number.NaN, -0.25]));
+		expect(decoded.encoding).toBe("float32");
+		expect(sameSamples(decoded.channels[0] as Float32Array, real)).toBe(false);
+		expect(sameSamples(new Float32Array([0.5]), new Float32Array([0.25]), 0.25)).toBe(true);
+	});
+
+	it("refuses a header without channels or a rate", async () => {
+		expect((await decodeAudio(floatWav([0.5, 0.5]))).channels[0]).toEqual(
+			new Float32Array([0.5, 0.5]),
+		);
+		await expect(decodeAudio(floatWav([0.5, 0.5], { channels: 0 }))).rejects.toThrow("0 channels");
+		await expect(decodeAudio(floatWav([0.5, 0.5], { rate: 0 }))).rejects.toThrow("0 Hz");
+		expect((await decodeAudio(aiff(1, RATE_44100))).sampleRate).toBe(44100);
+		await expect(decodeAudio(aiff(0, RATE_44100))).rejects.toThrow("0 channels");
+		await expect(decodeAudio(aiff(0xffff, RATE_44100))).rejects.toThrow("-1 channels");
+		await expect(decodeAudio(aiff(1, new Uint8Array(10)))).rejects.toThrow("0 Hz");
+	});
+
+	it("refuses a window or a loudness block shorter than one sample", () => {
+		const slow = (sampleRate: number): Audio => ({
+			format: "wav",
+			sampleRate,
+			channels: [new Float32Array(80).fill(0.5)],
+		});
+		expect(windowLevelsDb(slow(100), 0.01).length).toBe(80);
+		expect(() => windowLevelsDb(slow(40), 0.01)).toThrow("holds no sample");
+		expect(() => integratedLoudness(slow(4))).toThrow("4 Hz");
+	});
+
+	it("refuses a MIDI length of more than four bytes", () => {
+		expect(midiNotes(midi([0, 0xff, 0x01, 0x81, 0x00, ...new Array(128).fill(0x20)]))).toEqual([]);
+		expect(() => midiNotes(midi([0, 0xff, 0x01, 0x8f, 0xff, 0xff, 0xff, 0x78]))).toThrow(
+			"longer than 4 bytes",
+		);
 	});
 });

@@ -122,6 +122,44 @@ const COLORS: MisplacedChange[] = [
 		apply: component('<span style={props.on && { background: "#fff" }} />'),
 	},
 	{
+		name: "a hex colour in an SVG fill attribute",
+		rule: "style-color-literal",
+		file: SWATCH,
+		message: /`#ff0000` in `fill` is a colour literal/,
+		apply: component('<svg viewBox="0 0 8 8" fill="#ff0000"><path d="M0 0h8v8H0z" /></svg>'),
+	},
+	{
+		name: "a named colour in an SVG stroke attribute",
+		rule: "style-color-literal",
+		file: SWATCH,
+		message: /`red` in `stroke`/,
+		apply: component('<svg viewBox="0 0 8 8"><path d="M0 0h8" stroke="red" /></svg>'),
+	},
+	{
+		name: "a colour in one branch of a conditional SVG fill",
+		rule: "style-color-literal",
+		file: SWATCH,
+		message: /`#f00` in `fill`/,
+		apply: component(
+			'<svg viewBox="0 0 8 8"><circle r="4" attr:fill={props.on ? "#f00" : "none"} /></svg>',
+		),
+	},
+	{
+		name: "a colour in a gradient stop",
+		rule: "style-color-literal",
+		file: SWATCH,
+		message: /`rgb\(\)` in `stop-color`/,
+		apply: component(
+			'<svg viewBox="0 0 8 8"><linearGradient id="fade"><stop stop-color="rgb(0 0 0)" /></linearGradient></svg>',
+		),
+	},
+	{
+		name: "an unknown token in an SVG fill attribute",
+		rule: "style-unknown-token",
+		file: SWATCH,
+		apply: component('<svg viewBox="0 0 8 8" fill="var(--suite-nope)"><path d="M0 0h8" /></svg>'),
+	},
+	{
 		name: "a named colour in a backdrop filter",
 		rule: "style-color-literal",
 		file: MAIN_CSS,
@@ -141,6 +179,26 @@ const COLORS: MisplacedChange[] = [
 		file: INDEX_HTML,
 		message: /`#ffffff` in `background`/,
 		apply: inHead("<style>\n\t\tbody { background: #ffffff; }\n\t</style>"),
+	},
+	{
+		name: "a hex colour in a style element after a comment that browsers end at once",
+		rule: "style-color-literal",
+		file: INDEX_HTML,
+		message: /`#ffffff` in `background`/,
+		apply: inHead("<!--><style>body { background: #ffffff; }</style><!-- -->"),
+	},
+	{
+		name: "a hex colour in a style element after a script that browsers read past its first closing tag",
+		rule: "style-color-literal",
+		file: INDEX_HTML,
+		message: /`#ffffff` in `background`/,
+		apply: (repo) =>
+			repo.edit(INDEX_HTML, (text) =>
+				text.replace(
+					"></script>",
+					"><!--<script></script><!--</script><style>body { background: #ffffff; }</style>-->",
+				),
+			),
 	},
 	{
 		name: "a colour written with a character reference in a style attribute of index.html",
@@ -404,6 +462,33 @@ const HARMLESS: [string, (repo: Repo) => void][] = [
 		component(
 			'<span style={(props.on ? { color: "var(--suite-accent)" } : { color: "inherit" }) as never} />',
 		),
+	],
+	[
+		"SVG attributes that take the text colour, a token, a gradient or no paint",
+		component(`(
+		<svg viewBox="0 0 8 8" fill="none" stroke="currentColor" color="var(--suite-accent)">
+			<linearGradient id="fade">
+				<stop stop-color="var(--suite-accent)" />
+			</linearGradient>
+			<path d="M0 0h8v8H0z" fill="url(#fade)" stroke={props.on ? "currentColor" : "none"} />
+			<circle r="2" fill="var(--suite-text)">
+				<animate attributeName="r" from="1" to="2" dur="1s" fill="freeze" />
+			</circle>
+		</svg>
+	)`),
+	],
+	[
+		"a fill prop of a component",
+		(repo) => {
+			repo.write(
+				`${UI}/meter.tsx`,
+				"export function Meter(props: { fill: string }) {\n\treturn <span>{props.fill}</span>;\n}\n",
+			);
+			repo.write(
+				SWATCH,
+				'import { Meter } from "./meter.tsx";\n\nexport function Swatch() {\n\treturn <Meter fill="red" />;\n}\n',
+			);
+		},
 	],
 	[
 		"literal styles in a unit test",

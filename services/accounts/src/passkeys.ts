@@ -67,7 +67,7 @@ export function authenticationOptions(config: AccountsConfig) {
 /** The credential id an authentication response claims, before it is verified. */
 export function claimedCredential(response: unknown): string {
 	const id = (response as { id?: unknown } | null)?.id;
-	if (typeof id !== "string" || id.length === 0 || id.length > 1024)
+	if (typeof id !== "string" || id.length === 0 || id.length > 1024 || id.includes("\u0000"))
 		throw failed("The response names no passkey");
 	return id;
 }

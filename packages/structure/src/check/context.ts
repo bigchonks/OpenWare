@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { Project as TsProject, ts } from "ts-morph";
 import { matchRole, type Structure, type ToolKind } from "../config.ts";
 import type { Project } from "../manifests.ts";
-import { listToolFiles, readProjects } from "../repo.ts";
+import { listToolEntries, readProjects } from "../repo.ts";
 import type { Context, ToolFile } from "./types.ts";
 
 const TS_FILE = /\.tsx?$/;
@@ -51,13 +51,28 @@ function kindsByTool(root: string): Map<string, ToolKind> {
 	return kinds;
 }
 
-export function buildContext(root: string, structure: Structure): Context {
+/**
+ * Every file under tools/ with its role. With `tools`, only those tools' TypeScript is parsed: a
+ * rule sees every file, but the sources of the tools that the caller reports on.
+ */
+export function buildContext(
+	root: string,
+	structure: Structure,
+	tools?: ReadonlySet<string>,
+): Context {
 	const kinds = kindsByTool(root);
-	const files = listToolFiles(root).map((path) => {
+	const entries = listToolEntries(root);
+	const regular = entries.files.map((path): ToolFile => {
 		const tool = toolOf(path);
 		return { path, tool, role: matchRole(structure, path, kinds.get(tool)) };
 	});
-	const paths = files.map((file) => file.path).filter((path) => TS_FILE.test(path));
+	const links = entries.links.map(
+		(path): ToolFile => ({ path, tool: toolOf(path), role: undefined, link: true }),
+	);
+	const files = [...regular, ...links].sort((a, b) => (a.path < b.path ? -1 : 1));
+	const paths = regular
+		.filter((file) => TS_FILE.test(file.path) && (tools === undefined || tools.has(file.tool)))
+		.map((file) => file.path);
 	const project = parseTypeScript(root, paths);
 	const sources = new Map(
 		paths.flatMap((path) => {

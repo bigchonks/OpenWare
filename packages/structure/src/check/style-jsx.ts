@@ -1,5 +1,6 @@
 import {
 	type AsExpression,
+	type JsxAttribute,
 	Node,
 	type ObjectLiteralExpression,
 	type ParenthesizedExpression,
@@ -100,14 +101,49 @@ function fromExpression(node: Node, line: number): InlineDeclaration[] {
 	return literals(node).flatMap((text) => fromCss(text, line));
 }
 
-/** Declarations in the literal parts of every JSX `style` attribute: strings and object literals. */
-export function inlineStyles(source: SourceFile): InlineDeclaration[] {
-	return source.getDescendantsOfKind(SyntaxKind.JsxAttribute).flatMap((attribute) => {
-		const initializer = attribute.getInitializer();
-		if (attribute.getNameNode().getText() !== "style" || initializer === undefined) return [];
-		const line = attribute.getStartLineNumber();
+/** SVG presentation attributes that hold a colour, as `fill` does in `<path fill="currentColor" />`. */
+const COLOR_ATTRIBUTES = new Set([
+	"fill",
+	"stroke",
+	"color",
+	"stop-color",
+	"flood-color",
+	"lighting-color",
+]);
+
+function isIntrinsic(attribute: JsxAttribute): boolean {
+	const element = attribute.getParent().getParent();
+	const isElement = Node.isJsxOpeningElement(element) || Node.isJsxSelfClosingElement(element);
+	return isElement && /^[a-z]/.test(element.getTagNameNode().getText());
+}
+
+/** The string literals an attribute can hold, as `fill="red"` or `fill={on ? "red" : "none"}`. */
+function attributeLiterals(attribute: JsxAttribute): string[] {
+	const initializer = attribute.getInitializer();
+	if (initializer === undefined) return [];
+	if (Node.isStringLiteral(initializer)) return [initializer.getLiteralValue()];
+	const expression = Node.isJsxExpression(initializer) ? initializer.getExpression() : undefined;
+	return expression === undefined ? [] : literals(expression);
+}
+
+function fromAttribute(attribute: JsxAttribute): InlineDeclaration[] {
+	const name = attribute.getNameNode().getText().replace(/^\w+:/, "");
+	const initializer = attribute.getInitializer();
+	const line = attribute.getStartLineNumber();
+	if (name === "style" && initializer !== undefined) {
 		if (Node.isStringLiteral(initializer)) return fromCss(initializer.getLiteralValue(), line);
 		const expression = Node.isJsxExpression(initializer) ? initializer.getExpression() : undefined;
 		return expression === undefined ? [] : fromExpression(expression, line);
-	});
+	}
+	const property = cssName(name);
+	if (!COLOR_ATTRIBUTES.has(property) || !isIntrinsic(attribute)) return [];
+	return attributeLiterals(attribute).map((value) => ({ property, value, line }));
+}
+
+/**
+ * Declarations in the literal parts of every JSX `style` attribute, strings and object literals,
+ * and in the colour attributes of elements, such as `fill` and `stroke` in an inline SVG.
+ */
+export function inlineStyles(source: SourceFile): InlineDeclaration[] {
+	return source.getDescendantsOfKind(SyntaxKind.JsxAttribute).flatMap(fromAttribute);
 }

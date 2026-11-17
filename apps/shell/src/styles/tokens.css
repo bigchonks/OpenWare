@@ -78,3 +78,48 @@
 	--suite-shadow: 0 4px 16px rgb(0 0 0 / 0.5);
 	--suite-shadow-large: 0 12px 32px rgb(0 0 0 / 0.6);
 }
+
+/*
+ * The first paint of a stored Light or System choice: theme-init.js marks the root before this
+ * sheet arrives. Only the tokens that differ from dark; tokens.test.ts keeps them equal to
+ * themeFor("light").
+ */
+:root[data-theme="light"] {
+	color-scheme: light;
+	--suite-bg: #f4f4f4;
+	--suite-surface: #ffffff;
+	--suite-surface-raised: #ffffff;
+	--suite-surface-sunken: #f0f0f0;
+	--suite-surface-hover: #ebebeb;
+	--suite-surface-active: #e1e1e1;
+	--suite-overlay: rgb(0 0 0 / 0.4);
+	--suite-text: #1f1f1f;
+	--suite-text-muted: #5c5c5c;
+	--suite-text-subtle: #6b6b6b;
+	--suite-text-inverse: #ffffff;
+	--suite-border: #dadada;
+	--suite-border-strong: #828282;
+	--suite-accent: #0b5ecb;
+	--suite-accent-text: #ffffff;
+	--suite-accent-hover: #0951ae;
+	--suite-accent-active: #084391;
+	--suite-accent-subtle: #e7f1fe;
+	--suite-accent-fill: #0b5ecb;
+	--suite-accent-fill-hover: #0951ae;
+	--suite-accent-fill-active: #084391;
+	--suite-focus: #0b5ecb;
+	--suite-danger: #c12115;
+	--suite-danger-subtle: #fde9e7;
+	--suite-danger-fill: #c12115;
+	--suite-danger-fill-hover: #a81c12;
+	--suite-danger-fill-active: #8f180f;
+	--suite-success: #0a7637;
+	--suite-success-subtle: #e2f8eb;
+	--suite-warning: #84580b;
+	--suite-warning-subtle: #fdf1dd;
+	--suite-info: #0e59af;
+	--suite-info-subtle: #e7f2fd;
+	--suite-shadow-small: 0 1px 2px rgb(0 0 0 / 0.08);
+	--suite-shadow: 0 4px 16px rgb(0 0 0 / 0.12);
+	--suite-shadow-large: 0 12px 32px rgb(0 0 0 / 0.16);
+}

@@ -19,6 +19,8 @@ class Reply:
     text: str
     tool_calls: tuple[ToolCall, ...]
     message: dict[str, Any]
+    usage: dict[str, Any] = field(default_factory=dict)
+    """The endpoint's token counts for the request, when it gives them."""
 
 
 @dataclass
@@ -73,7 +75,13 @@ def parse_reply(data: dict[str, Any]) -> Reply:
     text = message.get("content") or ""
     if isinstance(text, list):
         text = "".join(part.get("text", "") for part in text if isinstance(part, dict))
-    return Reply(text=text, tool_calls=tuple(calls), message=message)
+    usage = data.get("usage")
+    return Reply(
+        text=text,
+        tool_calls=tuple(calls),
+        message=message,
+        usage=usage if isinstance(usage, dict) else {},
+    )
 
 
 def function_tool(

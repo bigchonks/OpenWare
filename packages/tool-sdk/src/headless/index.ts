@@ -83,6 +83,11 @@ export function trackSession<State>(session: HeadlessSession<State>): HeadlessSe
  * paths, in run's arguments too, where each file the tests pass becomes {"name", "path"}. The
  * binary exits when its input closes.
  *
+ * Each session starts the binary with a new, empty home folder: HOME and the XDG_CONFIG_HOME,
+ * XDG_DATA_HOME, XDG_STATE_HOME and XDG_CACHE_HOME folders inside it. What a tool keeps there
+ * lasts through app.restart and is removed when the session closes. Windows does not take its
+ * folders from these variables, so there the binary sees the user's own.
+ *
  * A native tool's interface appends the id of each command it runs, one per line, to the file
  * named by the SUITE_COMMAND_LOG environment variable when that is set, opens the files named on
  * its command line, and then runs the commands in the SUITE_SETUP environment variable (a JSON

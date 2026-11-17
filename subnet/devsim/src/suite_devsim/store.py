@@ -1,10 +1,12 @@
 """The development sim's state in SQLite (WAL mode), shared by the API and the worker thread."""
 
+import hashlib
 import sqlite3
 import threading
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
-from datetime import UTC, datetime
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -63,10 +65,28 @@ WINNER_COLUMNS = (
     ("winner_report", "TEXT"),
 )
 """The owner's winner check of a round's best submissions, added in place to earlier databases."""
+SESSION_SECONDS = 30 * 24 * 3600
+"""How long a page session lasts, on the server and as its cookie's age."""
 
 
 def now() -> str:
     return datetime.now(UTC).isoformat(timespec="seconds")
+
+
+def _session_key(session_id: str) -> str:
+    """What a session is stored under, so that a copy of the database holds no usable id."""
+    return hashlib.sha256(session_id.encode()).hexdigest()
+
+
+@dataclass(frozen=True, slots=True)
+class Entry:
+    """What a miner had pushed for a project when its round closed."""
+
+    miner: str
+    project: str
+    commit: str
+    tree: str
+    pushed_at: str
 
 
 class Store:
@@ -174,20 +194,32 @@ class Store:
         )
         return str(row["name"]) if row else None
 
+    @staticmethod
+    def _oldest_session() -> str:
+        """The time before which a session has run out, written as `now` writes times."""
+        oldest = datetime.now(UTC) - timedelta(seconds=SESSION_SECONDS)
+        return oldest.isoformat(timespec="seconds")
+
     def add_session(self, session_id: str, token_sha256: str) -> None:
-        self._run(
-            "INSERT INTO sessions (id, token_sha256, created_at) VALUES (?, ?, ?)",
-            session_id,
-            token_sha256,
-            now(),
-        )
+        """Starts a session, and forgets the ones that have run out. Sessions stored under their
+        own id, by a version before ids were hashed, match no cookie and run out the same way."""
+        with self.transaction() as db:
+            db.execute("DELETE FROM sessions WHERE created_at < ?", (self._oldest_session(),))
+            db.execute(
+                "INSERT INTO sessions (id, token_sha256, created_at) VALUES (?, ?, ?)",
+                (_session_key(session_id), token_sha256, now()),
+            )
 
     def session_token(self, session_id: str) -> str | None:
-        row = self._one("SELECT token_sha256 FROM sessions WHERE id = ?", session_id)
+        row = self._one(
+            "SELECT token_sha256 FROM sessions WHERE id = ? AND created_at >= ?",
+            _session_key(session_id),
+            self._oldest_session(),
+        )
         return str(row["token_sha256"]) if row else None
 
     def delete_session(self, session_id: str) -> None:
-        self._run("DELETE FROM sessions WHERE id = ?", session_id)
+        self._run("DELETE FROM sessions WHERE id = ?", _session_key(session_id))
 
     # Rounds. A round's id is unique across the sim; its number counts within its project.
 
@@ -242,6 +274,32 @@ class Store:
             "UPDATE rounds SET status = ?, closes_at = COALESCE(?, closes_at), finished_at = COALESCE(?, finished_at) WHERE id = ?",
             status, closes_at, finished, round_id,
         )  # fmt: skip
+
+    def close_round(self, round_id: int, entries: Sequence[Entry]) -> int:
+        """Closes a round in one step: records each of `entries` that is not yet a submission of
+        the round, then moves the round on, to evaluating when it has submissions and to done when
+        it has none. Returns how many it has. A close that was cut short is closed again with the
+        same entries, and ends with the same submissions."""
+        with self.transaction() as db:
+            recorded = {
+                (row["miner"], row["project"])
+                for row in db.execute(
+                    "SELECT miner, project FROM submissions WHERE round = ?", (round_id,)
+                )
+            }
+            for entry in entries:
+                if (entry.miner, entry.project) in recorded:
+                    continue
+                db.execute(
+                    "INSERT INTO submissions (round, miner, project, commit_sha, tree, pushed_at) VALUES (?, ?, ?, ?, ?, ?)",
+                    (round_id, entry.miner, entry.project, entry.commit, entry.tree, entry.pushed_at),
+                )  # fmt: skip
+                recorded.add((entry.miner, entry.project))
+            db.execute(
+                "UPDATE rounds SET status = ?, finished_at = COALESCE(?, finished_at) WHERE id = ?",
+                ("evaluating" if recorded else "done", None if recorded else now(), round_id),
+            )
+        return len(recorded)
 
     # Pushes and submissions
 
@@ -309,11 +367,12 @@ class Store:
     def add_merge(
         self, round_id: int, project: str, submission_id: int, before: str, after: str
     ) -> None:
-        self._run(
-            "INSERT INTO merges (round, project, submission_id, staging_before, staging_after, at) VALUES (?, ?, ?, ?, ?, ?)",
-            round_id, project, submission_id, before, after, now(),
-        )  # fmt: skip
-        self.update_submission(submission_id, merged=1)
+        with self.transaction() as db:
+            db.execute(
+                "INSERT INTO merges (round, project, submission_id, staging_before, staging_after, at) VALUES (?, ?, ?, ?, ?, ?)",
+                (round_id, project, submission_id, before, after, now()),
+            )  # fmt: skip
+            db.execute("UPDATE submissions SET merged = 1 WHERE id = ?", (submission_id,))
 
     def merges(self, round_id: int) -> list[dict[str, Any]]:
         return self._all("SELECT * FROM merges WHERE round = ? ORDER BY at", round_id)

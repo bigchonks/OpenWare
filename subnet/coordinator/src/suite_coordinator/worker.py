@@ -5,16 +5,17 @@ import threading
 from collections import defaultdict
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from suite_coordinator.context import controls, evaluation_context, met_criteria
+from suite_coordinator.context import controls, evaluation_context, fixed_bugs, met_criteria
 from suite_coordinator.intake import Rejected, all_revealed, bundle_of, take_in
 from suite_coordinator.ledger_store import append
-from suite_coordinator.merging import MergeOutcome, merge_project
+from suite_coordinator.merging import MergeOutcome, merge_project, pushed_merges
 from suite_coordinator.models import (
     Evaluation,
     FixedBug,
@@ -26,13 +27,16 @@ from suite_coordinator.models import (
 from suite_coordinator.service import Coordinator
 from suite_harness.pipeline import Submission as HarnessSubmission
 from suite_harness.pipeline import evaluate
+from suite_indexer.follow import recorded_until
 from suite_shared.consensus import SignedReport, combine
 from suite_shared.context import EvaluationContext
 from suite_shared.incentives import Contender, ranked
-from suite_shared.rounds import next_length, schedule
+from suite_shared.rounds import RoundSettings, next_length, schedule
 from suite_shared.sealing import SealError
 
 log = logging.getLogger("suite.coordinator")
+
+INDEXER_WARNING_INTERVAL = timedelta(minutes=1)
 
 
 def _now() -> datetime:
@@ -54,11 +58,35 @@ def _submission_body(submission: Submission, round_number: int, carry_over: bool
     }
 
 
+@dataclass(frozen=True, slots=True)
+class Result:
+    """One evaluation's consensus as the round stored it: what merging and the outcome read."""
+
+    carry_over: bool
+    status: str
+    code: str | None
+    criteria: list[str]
+    bugs: list[str]
+
+    @classmethod
+    def stored(cls, evaluation: Evaluation) -> "Result":
+        assert evaluation.result is not None
+        result = evaluation.result
+        return cls(
+            evaluation.carry_over,
+            result["status"],
+            result["code"],
+            result["criteria"],
+            result["bugs"],
+        )
+
+
 class RoundWorker:
     def __init__(self, coordinator: Coordinator, clock: Callable[[], datetime] = _now) -> None:
         self.coordinator = coordinator
         self.clock = clock
         self.stopping = threading.Event()
+        self._indexer_warning_due: datetime | None = None
 
     def run(self, poll_seconds: float = 1.0) -> None:
         """The clock runs on its own thread, so rounds open and close on time while a screen, an
@@ -88,17 +116,16 @@ class RoundWorker:
     def tick_clock(self) -> None:
         settings = self.coordinator.rounds()
         with self.coordinator.sessions.begin() as session:
-            self._clock(session, self.clock(), settings.length_seconds)
+            self._clock(session, self.clock(), settings)
 
     def advance(self) -> None:
         while self._advance(self.clock()):
             pass
 
-    def _clock(self, session: Session, now: datetime, base_length: int) -> None:
+    def _clock(self, session: Session, now: datetime, settings: RoundSettings) -> None:
         current = session.scalars(select(Round).order_by(Round.number.desc()).limit(1)).first()
         if current is None:
-            current = self._open(session, schedule(1, now, base_length), late=False)
-        settings = self.coordinator.rounds()
+            current = self._open(session, schedule(1, now, settings.length_seconds), late=False)
         while current.closes_at <= now:
             if current.status == "open":
                 current.status = "closed"
@@ -130,7 +157,11 @@ class RoundWorker:
         return row
 
     def _advance(self, now: datetime) -> bool:
-        """Moves the oldest unfinished closed round one step. Returns True if it did."""
+        """Moves the oldest unfinished closed round one step. Returns True if it did.
+
+        Every step can run again after it stopped anywhere: each continues from what its earlier
+        run committed.
+        """
         settings = self.coordinator.rounds()
         with self.coordinator.sessions() as session:
             row = session.scalars(
@@ -143,8 +174,8 @@ class RoundWorker:
                 return False
             number, status = row.number, row.status
             if status == "closed":
-                grace = row.closes_at + timedelta(seconds=settings.reveal_grace_seconds)
-                if not all_revealed(session, row) and now < grace:
+                taken_in = row.main_commit is not None
+                if not taken_in and not self._intake_due(session, row, settings, now):
                     return False
             else:
                 assert row.evaluation_started_at is not None
@@ -156,6 +187,29 @@ class RoundWorker:
         else:
             self.finalize(number)
         return True
+
+    def _intake_due(
+        self, session: Session, row: Round, settings: RoundSettings, now: datetime
+    ) -> bool:
+        """Whether the indexer has recorded all that the round's intake reads: every block up to
+        the close, and after it every commitment's reveal or the whole grace period.
+
+        Both are measured on the chain's clock, at the indexer's last block. A lagging indexer
+        makes a round late; it never empties one or turns its commitments into missing reveals.
+        """
+        grace = row.closes_at + timedelta(seconds=settings.reveal_grace_seconds)
+        recorded = recorded_until(session)
+        if recorded is None or recorded < row.closes_at:
+            if now >= (self._indexer_warning_due or grace):
+                self._indexer_warning_due = now + INDEXER_WARNING_INTERVAL
+                log.warning(
+                    "round %s waits for the indexer, which has recorded the chain up to %s",
+                    row.number,
+                    recorded,
+                )
+            return False
+        self._indexer_warning_due = None
+        return recorded >= grace or all_revealed(session, row)
 
     def _record_rejections(self, session: Session, rejected: list[Rejected]) -> None:
         for item in rejected:
@@ -176,15 +230,64 @@ class RoundWorker:
 
     def start_evaluation(self, number: int) -> None:
         coordinator = self.coordinator
-        main = coordinator.main()
-        projects = set(coordinator.projects(main))
+        validators = coordinator.validators()
+        main, candidates = self._take_in(number)
+        passed = [
+            (sid, carry) for sid, carry in candidates if self._screen(number, sid, carry, main)
+        ]
+        scoring = coordinator.scoring(main)
+        with coordinator.sessions.begin() as session:
+            row = session.get(Round, number)
+            assert row is not None
+            met, fixed = met_criteria(session), fixed_bugs(session)
+            for sid, carry in passed:
+                submission = session.get(Submission, sid)
+                assert submission is not None
+                session.add(
+                    Evaluation(
+                        round=number,
+                        submission_id=sid,
+                        carry_over=carry,
+                        context=evaluation_context(
+                            session, submission, scoring, number, met, fixed
+                        ),
+                    )
+                )
+            row.status = "evaluating"
+            row.validators = validators
+            row.evaluation_started_at = self.clock()
+        log.info("round %s: evaluating %s submissions on %s", number, len(passed), main[:9])
+
+    def _take_in(self, number: int) -> tuple[str, list[tuple[str, bool]]]:
+        """The round's main and the submissions to screen, each with whether it is a carry-over.
+
+        Intake runs once per round, in one transaction that fixes the round's main and turns
+        every commitment into a pending submission or a rejection in the ledger. A round whose
+        main is fixed was taken in by a run that stopped before evaluation started; this run
+        screens what is still pending from it. A submission the earlier run screened out has left
+        that status and has its ledger record.
+        """
+        coordinator = self.coordinator
         with coordinator.sessions.begin() as session:
             row = session.get(Round, number)
             assert row is not None
             banned = controls(session, "coldkey_banned")
             paused = controls(session, "project_paused")
-            accepted, rejected = take_in(session, coordinator.blobs, row, banned, paused, projects)
-            self._record_rejections(session, rejected)
+            if row.main_commit is None:
+                row.main_commit = coordinator.main()
+                projects = set(coordinator.projects(row.main_commit))
+                accepted, rejected = take_in(
+                    session, coordinator.blobs, row, banned, paused, projects
+                )
+                self._record_rejections(session, rejected)
+            else:
+                accepted = list(
+                    session.scalars(
+                        select(Submission)
+                        .where(Submission.round == number, Submission.status == "pending")
+                        .order_by(Submission.commit_block, Submission.hotkey, Submission.id)
+                    )
+                )
             carried = session.scalars(
                 select(Submission).where(
                     Submission.status == "active",
@@ -196,29 +299,7 @@ class RoundWorker:
             candidates = [(s.id, False) for s in accepted] + [
                 (s.id, True) for s in carried if s.project not in paused
             ]
-        passed = [
-            (sid, carry) for sid, carry in candidates if self._screen(number, sid, carry, main)
-        ]
-        scoring = coordinator.scoring(main)
-        with coordinator.sessions.begin() as session:
-            row = session.get(Round, number)
-            assert row is not None
-            for sid, carry in passed:
-                submission = session.get(Submission, sid)
-                assert submission is not None
-                session.add(
-                    Evaluation(
-                        round=number,
-                        submission_id=sid,
-                        carry_over=carry,
-                        context=evaluation_context(session, submission, scoring, number),
-                    )
-                )
-            row.status = "evaluating"
-            row.main_commit = main
-            row.validators = coordinator.validators()
-            row.evaluation_started_at = self.clock()
-        log.info("round %s: evaluating %s submissions on %s", number, len(passed), main[:9])
+            return row.main_commit, candidates
 
     def _screen(self, number: int, submission_id: str, carry: bool, main: str) -> bool:
         """The owner's cheap gates. A failure is recorded in the ledger and ends the submission."""
@@ -273,9 +354,9 @@ class RoundWorker:
         expected = {v["hotkey"] for v in row.validators}
         recent = set(
             session.scalars(
-                select(Report.validator).where(
-                    Report.round >= row.number - 10, Report.round < row.number
-                )
+                select(Report.validator)
+                .where(Report.round >= row.number - 10, Report.round < row.number)
+                .distinct()
             )
         )
         expected = expected & recent or expected
@@ -285,26 +366,76 @@ class RoundWorker:
         if not evaluations or not expected:
             return True
         seen: dict[str, set[str]] = defaultdict(set)
-        for report in session.scalars(select(Report).where(Report.round == row.number)):
-            seen[report.submission_id].add(report.validator)
+        reported = select(Report.submission_id, Report.validator).where(Report.round == row.number)
+        for submission_id, validator in session.execute(reported):
+            seen[submission_id].add(validator)
         return all(expected <= seen[sid] for sid in evaluations)
 
     def finalize(self, number: int) -> None:
+        """Three steps, each one transaction or safe to repeat: the consensus is written once,
+        merges already on main are found there instead of being made again, and the outcome is
+        recorded together with the round's `finalized` status."""
         coordinator = self.coordinator
-        with coordinator.sessions.begin() as session:
+        self._write_consensus(number)
+        with coordinator.sessions() as session:
             row = session.get(Round, number)
             assert row is not None and row.main_commit is not None
             main_before = row.main_commit
-            scoring = coordinator.scoring(main_before)
-            settings = coordinator.rounds(main_before)
-            expected = {v["hotkey"] for v in row.validators}
             paused = controls(session, "project_paused")
-            results: dict[str, Any] = {}
+            results: dict[str, Result] = {}
             submissions: dict[str, Submission] = {}
             contenders: dict[str, list[Contender]] = defaultdict(list)
+            for evaluation in session.scalars(
+                select(Evaluation).where(Evaluation.round == number).order_by(Evaluation.id)
+            ):
+                result = Result.stored(evaluation)
+                results[evaluation.submission_id] = result
+                submission = session.get(Submission, evaluation.submission_id)
+                assert submission is not None
+                submissions[submission.id] = submission
+                if result.status == "scored":
+                    contenders[submission.project].append(
+                        Contender(submission.id, submission.score, submission.commit_block)
+                    )
+            queues = {
+                project: [submissions[c.submission_id] for c in ranked(entries)]
+                for project, entries in contenders.items()
+            }
+            met = frozenset(met_criteria(session))
+            session.expunge_all()
+        scoring = coordinator.scoring(main_before)
+        settings = coordinator.rounds(main_before)
+        winners = {
+            project: entries[0].id for project, entries in queues.items() if project not in paused
+        }
+        outcomes = self._merge_all(number, queues, met, main_before, paused)
+        scored_with = {
+            "half_life_hours": scoring.score.half_life_hours,
+            "winner_boost": scoring.score.winner_boost,
+        }
+        self._record_outcome(
+            number, outcomes, results, settings.carry_over_rounds, main_before, winners, scored_with
+        )
+
+    def _write_consensus(self, number: int) -> None:
+        """Combines the round's reports into one result per evaluation and records each in the
+        ledger, all in one transaction.
+
+        Results that are stored are never combined again: the ledger already holds them, and
+        everything after this step reads the stored results. The round's row is locked while
+        the reports are read, as it is while the API stores one, so every report is either
+        counted here or refused there, and the published reports are the ones combined.
+        """
+        coordinator = self.coordinator
+        with coordinator.sessions.begin() as session:
+            row = session.get(Round, number, with_for_update=True)
+            assert row is not None and row.main_commit is not None
             evaluations = session.scalars(
-                select(Evaluation).where(Evaluation.round == number)
+                select(Evaluation).where(Evaluation.round == number).order_by(Evaluation.id)
             ).all()
+            if any(evaluation.result is not None for evaluation in evaluations):
+                return
+            expected = {v["hotkey"] for v in row.validators}
             for evaluation in evaluations:
                 reports = [
                     SignedReport(r.validator, r.stake, r.report, r.report_sha256)
@@ -317,16 +448,11 @@ class RoundWorker:
                 ]
                 result = combine(reports)
                 evaluation.result = result.to_json()
-                results[evaluation.submission_id] = (evaluation, result)
                 submission = session.get(Submission, evaluation.submission_id)
                 assert submission is not None
-                submissions[submission.id] = submission
                 if result.status == "scored":
                     submission.score = result.submission_score
                     submission.fingerprints = result.fingerprints
-                    contenders[submission.project].append(
-                        Contender(submission.id, result.submission_score, submission.commit_block)
-                    )
                 append(
                     session,
                     coordinator.keys,
@@ -334,43 +460,47 @@ class RoundWorker:
                     number,
                     _submission_body(submission, number, evaluation.carry_over)
                     | result.to_json()
-                    | {"main_commit": main_before},
+                    | {"main_commit": row.main_commit},
                 )
-            queues: dict[str, list[Submission]] = {
-                project: [submissions[c.submission_id] for c in ranked(entries)]
-                for project, entries in contenders.items()
-                if project not in paused
-            }
-            met = frozenset(met_criteria(session))
-            winners = {project: entries[0].id for project, entries in queues.items() if entries}
-            session.flush()
-            session.expunge_all()
-        outcomes = self._merge_all(number, queues, met)
-        scored_with = {
-            "half_life_hours": scoring.score.half_life_hours,
-            "winner_boost": scoring.score.winner_boost,
-        }
-        self._record_outcome(
-            number, outcomes, results, settings.carry_over_rounds, main_before, winners, scored_with
-        )
 
     def _merge_all(
-        self, number: int, queues: dict[str, list[Submission]], met: frozenset[str]
+        self,
+        number: int,
+        queues: dict[str, list[Submission]],
+        met: frozenset[str],
+        main_before: str,
+        paused: set[str],
     ) -> list[MergeOutcome]:
-        if not queues:
-            return []
-        with ThreadPoolExecutor(max_workers=len(queues)) as pool:
-            futures = [
-                pool.submit(merge_project, self.coordinator, number, project, list(entries), met)
-                for project, entries in sorted(queues.items())
-            ]
-            return [f.result() for f in futures]
+        """Runs the merge queue of every project that is not paused, each on its own thread.
+
+        A merge is on main before the database records it. A project whose merge an earlier run
+        of this round pushed gets that merge as its outcome and its queue does not run again:
+        the winner would be checked against a main that already holds it, be refused, and hand
+        the merge to the next submission.
+        """
+        pushed = pushed_merges(self.coordinator.settings.repo, main_before)
+        outcomes: list[MergeOutcome] = []
+        waiting: dict[str, list[Submission]] = {}
+        for project, entries in queues.items():
+            merged = next((s.id for s in entries if s.id in pushed), None)
+            if merged is not None:
+                outcomes.append(MergeOutcome(project, merged, pushed[merged], []))
+            elif project not in paused:
+                waiting[project] = entries
+        if waiting:
+            with ThreadPoolExecutor(max_workers=len(waiting)) as pool:
+                futures = [
+                    pool.submit(merge_project, self.coordinator, number, project, entries, met)
+                    for project, entries in waiting.items()
+                ]
+            outcomes += [f.result() for f in futures]
+        return sorted(outcomes, key=lambda outcome: outcome.project)
 
     def _record_outcome(
         self,
         number: int,
         outcomes: list[MergeOutcome],
-        results: dict[str, Any],
+        results: dict[str, Result],
         carry_rounds: int,
         main_before: str,
         winners: dict[str, str],
@@ -384,7 +514,7 @@ class RoundWorker:
                     continue
                 submission = session.get(Submission, outcome.merged)
                 assert submission is not None
-                _, result = results[outcome.merged]
+                result = results[outcome.merged]
                 submission.status = "merged"
                 submission.merged_commit = outcome.commit
                 for criterion in result.criteria:
@@ -422,7 +552,7 @@ class RoundWorker:
                         "bugs": result.bugs,
                     },
                 )
-            for submission_id, (evaluation, result) in results.items():
+            for submission_id, result in results.items():
                 if submission_id in merged:
                     continue
                 submission = session.get(Submission, submission_id)
@@ -430,9 +560,11 @@ class RoundWorker:
                 if result.status == "failed":
                     submission.status, submission.code = "failed", result.code
                     continue
-                if not evaluation.carry_over:
+                # A round without a usable report uses up a carry-over round like a scored one,
+                # so a submission validators cannot evaluate is not carried without end.
+                if not result.carry_over:
                     submission.carry_left = carry_rounds
-                elif result.status == "scored":
+                else:
                     submission.carry_left -= 1
                 submission.status = "active" if submission.carry_left >= 1 else "expired"
             row = session.get(Round, number)

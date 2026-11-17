@@ -23,8 +23,7 @@
 	max-inline-size: 760px;
 }
 
-.page > * + section,
-.section + .section {
+.page > * + section {
 	margin-block-start: var(--suite-space-10);
 }
 
@@ -45,10 +44,6 @@
 
 .stack > * {
 	margin: 0;
-}
-
-.stack--loose {
-	gap: var(--suite-space-4);
 }
 
 .cluster {

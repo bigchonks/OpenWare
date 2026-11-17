@@ -1,14 +1,24 @@
 from pathlib import Path
 
+import pytest
+
+from suite_harness.local import winner
+from suite_harness.local.browser import SuiteResult
 from suite_harness.local.winner import (
     INTERFACE_SPEC,
+    InterfaceInputs,
     InterfaceRun,
     absolute_failures,
     cached_run,
     interface_plan,
+    is_baseline,
+    load_run,
+    save_run,
     verdict,
     winner_issues,
 )
+from suite_harness.sandbox.docker import KILLED, StepResult
+from suite_shared.errors import ErrorCode, HarnessError
 from suite_shared.projects import Project
 from suite_shared.repo import find_root
 from suite_shared.scoring import load_scoring
@@ -140,6 +150,125 @@ def test_a_staging_commits_run_is_made_once_unless_it_did_not_run(tmp_path: Path
     assert not other.exists()
 
 
+def test_a_winner_run_stopped_at_its_time_limit_is_an_issue_beside_what_it_recorded() -> None:
+    base = InterfaceRun({_key("undo"): "passed", _key("redo"): "passed"}, {}, [], [])
+    stopped = InterfaceRun({}, {}, [], [], timed_out=True)
+    issues = winner_issues(base, stopped, limit=1800)
+    assert [(i.severity, i.kind) for i in issues] == [("medium", "does not work")]
+    assert "over 1800 seconds" in issues[0].detail
+    assert verdict(issues, SCORING).status == "failed"
+
+    partial = InterfaceRun({_key("undo"): "failed"}, {}, [], [], timed_out=True)
+    details = [issue.detail for issue in winner_issues(base, partial)]
+    assert len(details) == 2 and "over its time limit" in details[0]
+    assert details[1].startswith("undo [chromium]"), "the failures it recorded count too"
+
+    failures = absolute_failures(stopped, limit=1800)
+    assert len(failures) == 1 and "over 1800 seconds" in failures[0]
+
+
+def test_a_winner_run_that_ended_before_any_test_ran_is_an_issue() -> None:
+    base = InterfaceRun({_key("undo"): "passed"}, {}, [], [])
+    empty = InterfaceRun({}, {}, [], [], log="Error: Cannot find module './missing'\n")
+    issues = winner_issues(base, empty)
+    assert [(i.severity, i.kind) for i in issues] == [("medium", "does not work")]
+    assert "before any test ran" in issues[0].detail
+    assert issues[0].detail.endswith("Cannot find module './missing'")
+    assert verdict(issues, SCORING).status == "failed"
+
+    failures = absolute_failures(InterfaceRun({}, {}, [], []))
+    assert len(failures) == 1 and failures[0].endswith("when a test file cannot be loaded")
+
+
+def test_only_a_build_the_tree_fails_is_a_build_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    native = Project("demo", ("tools/demo/**",), 0, (), (), 100, kind="native")
+    result = StepResult(0, "")
+    error: HarnessError | None = None
+
+    def run_sequence(*_: object) -> None:
+        if error is not None:
+            raise error
+
+    def interface_run(_inputs: InterfaceInputs) -> InterfaceRun:
+        raise AssertionError("nothing is built to run")
+
+    monkeypatch.setattr(winner, "run_command", lambda *_: result)
+    monkeypatch.setattr(winner, "run_sequence", run_sequence)
+    monkeypatch.setattr(winner, "interface_run", interface_run)
+
+    def check(project: Project) -> InterfaceRun:
+        inputs = InterfaceInputs(tmp_path, project, SPEC, (4177, 4178), tmp_path / "out", 1800)
+        return winner.check_tree(inputs, SCORING)
+
+    for result in (
+        StepResult(-15, "Compiling demo"),
+        StepResult(KILLED, "Compiling demo"),
+        StepResult(127, "cargo: not found", not_started=True),
+        StepResult(101, "No space left on device"),
+    ):
+        found = check(native)
+        assert not found.ran and found.build_error is None, result
+        assert "on this machine" in found.log and result.output in found.log
+        assert not is_baseline(found)
+
+    result = StepResult(101, "error[E0425]: cannot find value")
+    found = check(native)
+    assert found.ran and found.build_error == result.output and is_baseline(found)
+
+    result = StepResult(124, "Stopped after 3600 seconds", timed_out=True)
+    found = check(native)
+    assert found.build_error == result.output and not is_baseline(found), "staging's is not kept"
+    issues = winner_issues(InterfaceRun({_key("undo"): "passed"}, {}, [], []), found)
+    assert [(i.severity, i.kind) for i in issues] == [("medium", "build")], "a winner's counts"
+
+    error = HarnessError(ErrorCode.VALIDATOR_INTERNAL, "build was killed on this machine", "build")
+    found = check(PROJECT)
+    assert not found.ran and found.log == error.message and found.build_error is None
+    error = HarnessError(ErrorCode.MINER_TIMEOUT, "build: Stopped after 900 seconds", "build")
+    found = check(PROJECT)
+    assert found.build_error == error.message and found.timed_out
+    error = HarnessError(ErrorCode.MINER_BUILD, "build failed:\nTS2304", "build")
+    found = check(PROJECT)
+    assert found.build_error == error.message and is_baseline(found)
+
+
+def test_a_stopped_run_is_carried_from_the_suite_and_through_its_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    stopped = SuiteResult({_key("undo"): "passed"}, [], {}, timed_out=True, log="Stopped")
+    monkeypatch.setattr(winner, "run_suite", lambda *_, **__: stopped)
+    inputs = InterfaceInputs(tmp_path, PROJECT, SPEC, (4177, 4178), tmp_path / "out", 1800)
+    found = winner.interface_run(inputs)
+    assert found.ran and found.timed_out and found.outcomes == stopped.outcomes
+    assert InterfaceRun.from_dict(found.to_dict()) == found
+
+    before = found.to_dict()
+    del before["timed_out"]
+    assert not InterfaceRun.from_dict(before).timed_out, "a file kept before the field existed"
+
+
+def test_a_stopped_staging_run_is_not_kept_and_one_kept_without_tests_is_made_again(
+    tmp_path: Path,
+) -> None:
+    whole = InterfaceRun({_key("undo"): "passed"}, {}, [], [])
+    path = tmp_path / "interface" / "demo.json"
+    stopped = InterfaceRun({_key("undo"): "passed"}, {}, [], [], timed_out=True)
+    assert cached_run(path, lambda: stopped) is stopped
+    assert not path.exists()
+
+    save_run(path, InterfaceRun({}, {}, [], []))
+    assert load_run(path) is None, "a run with no test and no build error was stopped"
+    assert cached_run(path, lambda: whole) == whole and load_run(path) == whole
+
+    unbuilt = InterfaceRun({}, {}, [], [], build_error="error[E0425]")
+    assert cached_run(tmp_path / "unbuilt.json", lambda: unbuilt) == unbuilt
+    assert load_run(tmp_path / "unbuilt.json") == unbuilt, "a build that fails is a result"
+    path.write_text("{")
+    assert load_run(path) is None and cached_run(path, lambda: whole) == whole
+
+
 def test_an_interface_without_its_session_counts_only_once_the_tool_meets_a_criterion() -> None:
     session = _key("the interface registers its headless session")
     run = InterfaceRun({session: "failed"}, {}, [], [])
@@ -149,3 +278,18 @@ def test_an_interface_without_its_session_counts_only_once_the_tool_meets_a_crit
     ].kind == ("does not work")
     assert absolute_failures(run) == []
     assert len(absolute_failures(run, needs_session=True)) == 1
+
+
+def test_a_session_issue_says_what_the_session_had_to_do() -> None:
+    session = _key("the interface registers its headless session")
+    unmet = "the session opens the plan's files and runs its setup within 30 seconds"
+    message = f"Error: {unmet}\n\nexpect(received).not.toBeNull()\n\nReceived: null"
+    run = InterfaceRun({session: "failed"}, {session: message}, [], [])
+    title = "the interface registers its headless session [chromium]"
+    assert [issue.detail for issue in winner_issues(run, run, needs_session=True)] == [
+        f"{title}: it does not. Expected: {unmet}"
+    ]
+    silent = InterfaceRun({session: "failed"}, {}, [], [])
+    assert [issue.detail for issue in winner_issues(silent, silent, needs_session=True)] == [
+        f"{title}: it does not"
+    ]

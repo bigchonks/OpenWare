@@ -1,6 +1,7 @@
 """The public ledger: append-only, hash-chained records signed by the coordinator.
 
-Record kinds and their bodies are defined in schemas/ledger-record.schema.json.
+What each kind's body holds is listed in docs/incentives.md. The coordinator writes the bodies in
+suite_coordinator.worker and suite_coordinator.controls.
 """
 
 import hashlib
@@ -136,6 +137,16 @@ def replay_scores(records: Iterable[Record]) -> dict[tuple[str, str], float]:
             results = round_results(by_round[number], number)
             scores = update_scores(scores, results, alpha, body["winner_boost"])
     return scores
+
+
+def coldkeys_of(records: Iterable[Record]) -> dict[str, str]:
+    """Each hotkey's coldkey as its newest submission record states it. Rejections are recorded
+    without a coldkey and change nothing."""
+    return {
+        record.body["hotkey"]: record.body["coldkey"]
+        for record in records
+        if record.kind == "submission" and record.body.get("coldkey")
+    }
 
 
 def banned_coldkeys(records: Iterable[Record]) -> set[str]:

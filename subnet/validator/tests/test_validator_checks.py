@@ -28,8 +28,9 @@ class Reveals:
         return [(f, self.block) for f in self.fields]
 
 
-def sealed_task() -> tuple[Task, bytes, Reveals]:
-    bundle = Bundle("pdf-toolkit", {"project": "pdf-toolkit"}, "diff")
+def sealed_task(bundle_project: str = "pdf-toolkit") -> tuple[Task, bytes, Reveals]:
+    """A task filed under pdf-toolkit whose commitment entry names pdf-toolkit too."""
+    bundle = Bundle(bundle_project, {"project": bundle_project}, "diff")
     key = new_key()
     blob = seal(bundle.encode(), key)
     entry = CommitmentEntry("pdf-toolkit", sha256(blob), sha256(bundle.encode()), key)
@@ -72,6 +73,12 @@ def test_task_that_differs_from_the_chain_is_refused(
         verify_task(reveals, altered, blob)
 
 
+def test_a_bundle_for_another_project_than_its_task_is_refused() -> None:
+    task, blob, reveals = sealed_task(bundle_project="example")
+    with pytest.raises(SealError, match="The bundle is for example, the task for pdf-toolkit"):
+        verify_task(reveals, task, blob)
+
+
 SECRETS = {"v1": b"one", "v2": b"two", "coord": b"c"}
 
 
@@ -83,8 +90,16 @@ def verify(who: str, message: bytes, signature: bytes) -> bool:
     return who in SECRETS and hmac.compare_digest(sign_as(who, message), signature)
 
 
-def published(validator: str, sid: str, value: float) -> dict[str, object]:
+MAIN = "a" * 40
+
+
+def published(
+    validator: str, sid: str, value: float, signed_for: str | None = None, main: str = MAIN
+) -> dict[str, object]:
+    """A published report. `signed_for` is the submission the validator evaluated, when it is not
+    the one the report is published under."""
     report = {
+        "submission": {"id": signed_for or sid, "main_commit": main},
         "status": "scored",
         "value": value,
         "submission_score": round(value / (value + 20), 4),
@@ -118,25 +133,27 @@ def records(bodies: list[tuple[str, int, dict[str, object]]]) -> list[Record]:
     return out
 
 
-def test_ledger_values_are_corrected_to_verified_reports() -> None:
-    honest = {
+def round_ledger(value: float, submission_score: float) -> list[Record]:
+    """Round 1 with one scored submission `s` and validators v1 (stake 10) and v2 (stake 5)."""
+    scored = {
         "submission_id": "s",
         "hotkey": "m",
         "coldkey": "c",
         "project": "p",
         "status": "scored",
-        "value": 99.0,
-        "submission_score": 0.9,
+        "value": value,
+        "submission_score": submission_score,
         "report_hashes": [],
     }
-    ledger = records(
+    return records(
         [
-            ("submission", 1, honest),
+            ("submission", 1, scored),
             (
                 "round",
                 1,
                 {
                     "validators": [{"hotkey": "v1", "stake": 10}, {"hotkey": "v2", "stake": 5}],
+                    "main_commit": MAIN,
                     "length_seconds": 3600,
                     "half_life_hours": 24,
                     "winner_boost": 0.5,
@@ -144,11 +161,46 @@ def test_ledger_values_are_corrected_to_verified_reports() -> None:
             ),
         ]
     )
+
+
+def test_ledger_values_are_corrected_to_verified_reports() -> None:
+    ledger = round_ledger(99.0, 0.9)
     reports = [published("v1", "s", 20.0), published("v2", "s", 60.0)]
     forged = published("v2", "s", 1000.0) | {"signature": "00" * 32}
     fixed, found = check_round(ledger, 1, [*reports, forged], verify)
     assert {d.field for d in found} == {"value", "submission_score"}
     assert fixed[0].body["value"] == 20.0 and fixed[0].body["submission_score"] == 0.5
+
+
+@pytest.mark.parametrize(
+    "refiled",
+    [
+        published("v1", "s", 60.0, signed_for="another-submission"),
+        published("v1", "s", 60.0, main="b" * 40),
+    ],
+)
+def test_a_report_signed_for_another_submission_or_main_is_not_counted(
+    refiled: dict[str, object],
+) -> None:
+    """The coordinator publishes v1's genuine report for other work under submission `s`."""
+    ledger = round_ledger(60.0, 0.75)
+    fixed, found = check_round(ledger, 1, [refiled, published("v2", "s", 20.0)], verify)
+    assert {d.field for d in found} == {"value", "submission_score"}
+    assert fixed[0].body["value"] == 20.0 and fixed[0].body["submission_score"] == 0.5
+
+
+def test_a_malformed_published_report_does_not_stop_the_check() -> None:
+    ledger = round_ledger(20.0, 0.5)
+    malformed = published("v2", "s", 60.0)
+    report = {"submission": {"id": "s", "main_commit": MAIN}, "status": "scored", "value": "x"}
+    sha = digest(report)
+    malformed |= {
+        "report": report,
+        "report_sha256": sha,
+        "signature": sign_as("v2", bytes.fromhex(sha)).hex(),
+    }
+    fixed, found = check_round(ledger, 1, [published("v1", "s", 20.0), malformed], verify)
+    assert found == [] and fixed == ledger
 
 
 def test_weights_skip_the_owner_and_banned_coldkeys() -> None:

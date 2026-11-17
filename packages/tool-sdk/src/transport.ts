@@ -21,11 +21,13 @@ export interface PortTransportOptions {
 }
 
 const DEFAULT_TIMEOUT_MS = 60_000;
-const INTERACTIVE: ReadonlySet<Method> = new Set([
+/** Calls that wait for the user or transfer a whole file, which no fixed limit fits. */
+const UNTIMED: ReadonlySet<Method> = new Set([
 	"files.open",
 	"files.save",
 	"ui.dialog",
 	"cloud.open",
+	"cloud.save",
 ]);
 
 interface Pending {
@@ -79,7 +81,7 @@ export function createPortTransport(
 			const id = nextId++;
 			const message: RequestMessage = { type: "request", id, method, params };
 			return new Promise((resolve, reject) => {
-				const timer = INTERACTIVE.has(method)
+				const timer = UNTIMED.has(method)
 					? undefined
 					: setTimeout(() => {
 							pending.delete(id);

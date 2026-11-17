@@ -57,10 +57,44 @@ describe("validateParams", () => {
 		expect(validateParams("telemetry.event", { name: "Bad-Name" })).not.toBeNull();
 	});
 
+	it("holds telemetry props to the limits of the service that stores them", () => {
+		const event = (props: Record<string, unknown>) =>
+			validateParams("telemetry.event", { name: "export_done", props });
+		expect(event({ ["k".repeat(60)]: 1.5, ok: true, format: "wav" })).toBeNull();
+		expect(event({ ["k".repeat(61)]: 1 })).toMatch(/keys/);
+		expect(event({ ratio: Number.NaN })).toMatch(/finite/);
+		expect(event({ ratio: Number.POSITIVE_INFINITY })).toMatch(/finite/);
+		expect(event({ note: "x".repeat(201) })).not.toBeNull();
+	});
+
 	it("limits render options size", () => {
 		const options = { blob: "x".repeat(20_000) };
 		expect(validateParams("render.submit", { kind: "v", input: new Blob(), options })).toMatch(
 			/bytes/,
 		);
+	});
+
+	it("takes only JSON values in render options, so the size limit cannot be bypassed", () => {
+		const submit = (options: unknown) =>
+			validateParams("render.submit", { kind: "v", input: new Blob(), options });
+		expect(
+			submit({ fps: 30, title: "t", loop: false, crop: null, sizes: [1, { w: 2 }] }),
+		).toBeNull();
+
+		const cycle: Record<string, unknown> = {};
+		cycle.self = cycle;
+		for (const value of [
+			new ArrayBuffer(1024 * 1024),
+			new Uint8Array(8),
+			new Blob(["x"]),
+			new Map([["a", 1]]),
+			new Date(0),
+			Number.NaN,
+			undefined,
+			cycle,
+		]) {
+			expect(submit({ value })).toMatch(/JSON/);
+			expect(submit({ nested: [{ value }] })).toMatch(/JSON/);
+		}
 	});
 });

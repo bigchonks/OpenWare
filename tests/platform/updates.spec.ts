@@ -17,7 +17,9 @@ interface ToolEntry {
 
 const sha256 = (data: Buffer | string) => createHash("sha256").update(data).digest("hex");
 
-// The first test promotes a release to production and rolls it back, so these run one at a time.
+// The first test promotes a release to production and rolls it back, so the tests of this file run
+// in order in one worker. That orders them within one browser project only: the projects share the
+// stack, so another project's copy of the first test can promote or roll back while this one runs.
 test.describe.configure({ mode: "default" });
 
 /** Uploads a variant of the attacker fixture and releases it to staging and production. */
@@ -59,6 +61,21 @@ async function releaseVariant(page: Page, marker: string): Promise<string> {
 	return build;
 }
 
+let promoted = false;
+
+// Production gets its earlier release back in a hook, not in the test: a test that times out is
+// still waiting on its page when hooks run, and its own cleanup would only run after the fixtures
+// are gone.
+test.afterEach(async ({ request }) => {
+	if (!promoted) return;
+	promoted = false;
+	const rollback = await request.post(`${API}/environments/production/rollback`, {
+		headers: AUTH,
+		data: {},
+	});
+	expect(rollback.ok(), "production rolled back").toBe(true);
+});
+
 test("an open tool keeps its build after a release, and the next open loads the new one", async ({
 	page,
 }) => {
@@ -69,6 +86,7 @@ test("an open tool keeps its build after a release, and the next open loads the 
 	const before = await frame.getAttribute("data-build");
 
 	const after = await releaseVariant(page, `update ${Date.now()}`);
+	promoted = true;
 	expect(after).not.toBe(before);
 	await page.clock.fastForward(11_000);
 	await page.evaluate(() => window.dispatchEvent(new Event("focus")));
@@ -82,12 +100,6 @@ test("an open tool keeps its build after a release, and the next open loads the 
 	await page.getByRole("link", { name: "Attacker", exact: true }).first().click();
 	await expect(frame).toHaveAttribute("data-build", after);
 	await page.frameLocator('iframe[data-tool="attacker"]').locator("#status").waitFor();
-
-	const rollback = await page.request.post(`${API}/environments/production/rollback`, {
-		headers: AUTH,
-		data: {},
-	});
-	expect(rollback.ok()).toBe(true);
 });
 
 test("the update feed answers an app's release entry at absolute addresses", async ({

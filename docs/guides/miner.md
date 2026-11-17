@@ -8,29 +8,32 @@ How a submission is scored is in [scoring.md](../scoring.md). How scores become 
 
 - Linux or macOS with Docker, git, Node.js LTS with pnpm, and [uv](https://docs.astral.sh/uv/).
 - A Bittensor wallet whose hotkey is registered on the subnet, and some alpha in its coldkey for upload fees.
+- For feature claims: an API key for the pinned model the owner announces. `miner check` needs it to verify a feature; bug, performance and maintenance claims are checked without it.
 
 ## Set up
 
-Clone the repository and install the subnet tools:
+Clone the repository and install the subnet tools. `<repository URL>` is the public repository, which the owner publishes:
 
 <!-- test: miner-install -->
 ```sh
-git clone "$SUITE_REPO_URL" suite
+git clone <repository URL> suite
 cd suite/subnet
 uv sync
 ```
 
-`pnpm install` in the repository root installs what `miner check` needs to build and test tools.
+`pnpm install` in the repository root installs what `pnpm structure check` and local builds need. `miner check` installs what it needs inside its sandbox.
 
-Tell the tools where the subnet is. Every command below reads these variables:
+Copy `subnet/.env.example` to `subnet/.env.local`, which git ignores, and set these values in it, removing the `#` from each line you fill in. Every `miner` command reads that file when it starts:
 
 | Variable | Holds |
 |---|---|
 | `SUITE_COORDINATOR_URL` | The coordinator API, published by the owner |
 | `SUITE_CHAIN_URL` | A chain endpoint, such as `wss://entrypoint-finney.opentensor.ai:443` |
 | `SUITE_NETUID` | The subnet's netuid |
+| `SUITE_MINER_WALLET_NAME`, `SUITE_MINER_WALLET_HOTKEY` | Your wallet and hotkey names, which `submit` and `status` use. The hotkey name defaults to `default` |
+| `SUITE_MODEL_URL`, `SUITE_MODEL`, `SUITE_MODEL_API_KEY` | The pinned model's endpoint and name, and your API key ([harness.md](../harness.md#model)) |
 
-Pass your wallet with `--wallet-name` and `--wallet-hotkey` on `submit` and `status`. On a local development chain, `--dev-uri //Alice` replaces the wallet.
+`SUITE_MINER_WALLET_PATH` names a wallet directory other than `~/.bittensor/wallets`. On a local development chain, `SUITE_MINER_DEV_URI`, such as `//Alice`, replaces the wallet.
 
 ## Find a task
 
@@ -97,26 +100,32 @@ Claim only what you deliver. A submission whose verified value is under half its
 
 ## Check, then submit
 
-Run the whole harness on your working tree, exactly as validators will:
+Run the whole harness on your change, exactly as validators will:
 
 ```sh
 uv run miner check --manifest manifest.yaml
 ```
 
-It prints each gate, each claim and the score. When it passes, submit:
+It checks the patch `submit` would send: your working tree against `origin/main`, limited to your project's tool directory. Changes elsewhere, the manifest file among them, are not part of a submission, and `check` lists them. Run `git fetch origin` first so that `origin/main` is current. It prints each gate, each claim and the score.
+
+Without the model settings the browser agent does not run and the output says so. No feature criterion is verified then, so a submission whose claims are mostly features ends with `MINER_CLAIMS_INFLATED`, whether or not the features work. Set the model before you rely on the check for a feature claim.
+
+When the check passes, submit:
 
 <!-- test: miner-submit -->
 ```sh
-uv run miner submit --manifest manifest.yaml --wallet-name "$WALLET_NAME" --wallet-hotkey "$WALLET_HOTKEY"
+uv run miner submit --manifest manifest.yaml
 ```
 
-`submit` builds the patch from your tool directory against `origin/main`, seals it, burns alpha if your upload credit is short, uploads it and commits the keys to the chain with a timelock. Nobody, including the owner, can read it before the round closes. Pass `--manifest` once per project to submit to several projects in one round. A second `submit` in the same round needs `--replace` and every project again.
+`submit` builds the patch from your tool directory against `origin/main`, seals it, burns alpha if your upload credit is short, uploads it and commits the keys to the chain with a timelock. Nobody, including the owner, can read it before the round closes. The burn is the only step your coldkey signs, so `submit` asks for its password; `check`, `spec` and `status` never read the coldkey.
+
+`submit` stops when the round closes within 20 seconds, also when that happens while it waits for the burn or uploads: a commitment that lands after the close would be revealed at once and count for nothing. It says whether the uploads were already charged; run it again in the next round. Pass `--manifest` once per project to submit to several projects in one round. A second `submit` in the same round needs `--replace` and every project again.
 
 ## Follow your submissions
 
 <!-- test: miner-status -->
 ```sh
-uv run miner status --wallet-name "$WALLET_NAME" --wallet-hotkey "$WALLET_HOTKEY"
+uv run miner status
 ```
 
 It shows each submission's status and score, your moving score per project and your weight share. The subnet site shows every round, the ledger and all scores.

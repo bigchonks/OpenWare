@@ -9,7 +9,8 @@ from suite_releaser.build_id import tree_files
 
 
 class ReleaseApiError(RuntimeError):
-    """`status` is the HTTP status the API answered, or 0 when it could not be reached."""
+    """`status` is the HTTP status the API answered, 0 when it could not be reached, or 502 when
+    the answer was not the API's own."""
 
     def __init__(self, status: int, message: str) -> None:
         super().__init__(message)
@@ -38,7 +39,12 @@ class ReleaseApi:
             except ValueError:
                 detail = response.text[:500]
             raise ReleaseApiError(response.status_code, detail)
-        return response.json()
+        try:
+            return response.json()
+        except ValueError as error:
+            raise ReleaseApiError(
+                502, f"{method} /admin{path} was not answered by the release API: not JSON"
+            ) from error
 
     def state(self) -> dict[str, Any]:
         result: dict[str, Any] = self._call("GET", "/state")
@@ -68,4 +74,11 @@ class ReleaseApi:
     def promote(self) -> dict[str, Any]:
         """Copies the current staging release to production."""
         result: dict[str, Any] = self._call("POST", "/promote")
+        return result
+
+    def set_schedule(self, enabled: bool, hours_utc: list[int]) -> dict[str, Any]:
+        """Turns the scheduled promotion on or off, at the given hours of the day (UTC)."""
+        result: dict[str, Any] = self._call(
+            "PUT", "/schedule", json={"enabled": enabled, "hours_utc": hours_utc}
+        )
         return result

@@ -1,5 +1,5 @@
 import { type ChildProcess, spawn } from "node:child_process";
-import { copyFile, mkdtemp } from "node:fs/promises";
+import { copyFile, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { Atspi, type NodeRef, ROOT } from "./atspi.ts";
@@ -19,6 +19,32 @@ process.once("exit", () => {
 function track(child: ChildProcess): void {
 	running.add(child);
 	child.once("exit", () => running.delete(child));
+}
+
+/** Sends a process the signal and waits until it has gone; one that never started has nothing to end. */
+async function end(child: ChildProcess, signal: NodeJS.Signals): Promise<void> {
+	if (child.pid === undefined || child.exitCode !== null || child.signalCode !== null) return;
+	const exited = new Promise((done) => child.once("exit", done));
+	child.kill(signal);
+	await exited;
+}
+
+// The home folders launch made, each with the apps opened on it. A home that was passed in is not
+// here: it is its owner's to remove.
+const homes = new Map<string, NativeApp[]>();
+
+/**
+ * Removes the home folder launch made for an app, after ending every app still open on it, and
+ * answers whether it did. Apps opened again share their first app's home, so it goes once. A home
+ * that was passed to launch is left as it is.
+ */
+export async function removeHome(home: string): Promise<boolean> {
+	const apps = homes.get(home);
+	if (apps === undefined) return false;
+	homes.delete(home);
+	for (const app of apps) await app.kill().catch(() => undefined);
+	await rm(home, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+	return true;
 }
 
 export interface LaunchOptions {
@@ -51,6 +77,7 @@ export class NativeApp {
 		if (binary === undefined)
 			throw new Error("SUITE_NATIVE_APP is not set; run through the harness");
 		const home = options.home ?? (await mkdtemp(join(tmpdir(), "suite-native-")));
+		if (options.home === undefined) homes.set(home, []);
 		// The session's ALSA devices, Test Output and Test Input, as the app finds them in its home.
 		const alsa = process.env.SUITE_ALSA_CONFIG;
 		if (alsa !== undefined) await copyFile(alsa, join(home, ".asoundrc"));
@@ -75,10 +102,13 @@ export class NativeApp {
 		try {
 			const app = new NativeApp(await Promise.race([connecting, stopped]), child, home, binary);
 			await Promise.race([app.window().waitFor("attached", 30_000), stopped]);
+			homes.get(home)?.push(app);
 			return app;
 		} catch (error) {
 			connecting.then((atspi) => atspi.disconnect()).catch(() => undefined);
-			child.kill("SIGKILL");
+			await end(child, "SIGKILL");
+			// No app came of a home made here, so nothing else would remove it.
+			if (options.home === undefined) await removeHome(home).catch(() => undefined);
 			throw error;
 		} finally {
 			stopped.catch(() => undefined);
@@ -95,7 +125,8 @@ export class NativeApp {
 					body: [app.bus],
 				})
 				.catch(() => [undefined]);
-			if (pid === this.process.pid) roots.push(app);
+			// A process that never started has no connection, whatever the bus fails to answer.
+			if (pid !== undefined && pid === this.process.pid) roots.push(app);
 		}
 		return roots;
 	}
@@ -135,11 +166,7 @@ export class NativeApp {
 		try {
 			this.atspi.disconnect();
 		} finally {
-			if (this.process.exitCode === null && this.process.signalCode === null) {
-				const exited = new Promise((done) => this.process.once("exit", done));
-				this.process.kill(signal);
-				await exited;
-			}
+			await end(this.process, signal);
 		}
 	}
 

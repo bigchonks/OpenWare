@@ -13,15 +13,16 @@ export interface FileDigest {
 	size: number;
 }
 
+/** The order of a build's file list: by path, as plain code units. */
+export const byPath = (a: { path: string }, b: { path: string }): number =>
+	a.path < b.path ? -1 : a.path > b.path ? 1 : 0;
+
+export async function digestFile({ path, data }: BuildFile): Promise<FileDigest> {
+	return { path, sha256: await sha256Hex(data), size: data.length };
+}
+
 export async function digestFiles(files: BuildFile[]): Promise<FileDigest[]> {
-	const digests = await Promise.all(
-		files.map(async ({ path, data }) => ({
-			path,
-			sha256: await sha256Hex(data),
-			size: data.length,
-		})),
-	);
-	return digests.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+	return (await Promise.all(files.map(digestFile))).sort(byPath);
 }
 
 /**
@@ -29,7 +30,7 @@ export async function digestFiles(files: BuildFile[]): Promise<FileDigest[]> {
  * sorted by path, cut to 32 hex characters. subnet/releaser computes the same value.
  */
 export async function buildId(digests: FileDigest[]): Promise<string> {
-	const sorted = [...digests].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+	const sorted = [...digests].sort(byPath);
 	const listing = sorted.map((file) => `${file.sha256} ${file.path}\n`).join("");
 	return (await sha256Hex(listing)).slice(0, 32);
 }

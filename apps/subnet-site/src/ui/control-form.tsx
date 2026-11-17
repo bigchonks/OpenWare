@@ -2,6 +2,7 @@ import { createSignal, For, Show } from "solid-js";
 import { type ControlAction, setControl } from "../api.ts";
 import { settings } from "../settings.ts";
 import { ConfirmForm } from "./confirm-form.tsx";
+import { TargetField, targetProblem } from "./target-field.tsx";
 
 export interface ControlKind {
 	action: ControlAction;
@@ -13,11 +14,15 @@ export interface ControlKind {
 	onState: string;
 	offState: string;
 	activeLabel: string;
+	/** Shown when a target that is normally chosen from a list has to be typed. */
+	typedHint?: string;
 }
 
 interface ControlFormProps {
 	kind: ControlKind;
 	active: string[];
+	/** The targets to choose from; null when the target is typed. */
+	options: string[] | null;
 	canEdit: boolean;
 	onDone: () => void;
 }
@@ -67,18 +72,17 @@ export function ControlForm(props: ControlFormProps) {
 					run={run}
 					onDone={props.onDone}
 					connection={settings.coordinator}
+					validate={() => targetProblem(target().trim(), props.options, props.kind.noun)}
 				>
-					<label class="field">
-						<span>{props.kind.targetLabel}</span>
-						<input
-							type="text"
-							name="target"
-							required
-							autocomplete="off"
-							value={target()}
-							onInput={(event) => setTarget(event.currentTarget.value)}
-						/>
-					</label>
+					<TargetField
+						label={props.kind.targetLabel}
+						name={`${id()}-target`}
+						noun={props.kind.noun}
+						value={target()}
+						options={props.options}
+						typedHint={props.kind.typedHint}
+						onChange={setTarget}
+					/>
 					<fieldset class="choice">
 						<legend>Action</legend>
 						<label>
