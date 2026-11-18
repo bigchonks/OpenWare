@@ -6,6 +6,7 @@ import re
 from collections.abc import Iterator
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import Any, NamedTuple
 
 import pytest
@@ -553,3 +554,26 @@ def test_the_pages_show_why_publishing_failed_until_it_succeeds(
     assert html.escape(reason) in app.get("/").text
     ops.publisher.api = FakeReleases([], [])
     assert ops.reconcile() == [] and reason not in app.get("/").text
+
+
+def test_a_submission_is_given_with_what_the_winner_check_found(
+    settings: Settings, tmp_path: Path
+) -> None:
+    store = Store(settings.db)
+    context = AppContext(
+        settings, store, Auth(store, settings.owner_token_file), Operations(settings, store)
+    )
+    miner = issue_miner_token(store, "pc")
+    app = TestClient(create_app(context))
+    round_id = store.open_round(
+        "pdf-toolkit", "b" * 40, "2026-01-01T00:00:00", "2026-01-01T01:00:00"
+    )
+    first = store.add_submission(round_id, "pc", "pdf-toolkit", "c" * 40, "d" * 40, "2026-01-01")
+    assert app.get(f"/api/submissions/{first}", headers=bearer(miner)).json()["winner"] is None
+    verdict = {"status": "failed", "issues": [{"severity": "medium", "kind": "does not work",
+                                              "detail": 'save: button "Save PDF"'}]}  # fmt: skip
+    report = tmp_path / "winner.json"
+    report.write_text(json.dumps(verdict))
+    store.update_submission(first, winner_status="failed", winner_report=str(report))
+    found = app.get(f"/api/submissions/{first}", headers=bearer(miner)).json()
+    assert found["winner"] == verdict and found["submission"]["winner_status"] == "failed"

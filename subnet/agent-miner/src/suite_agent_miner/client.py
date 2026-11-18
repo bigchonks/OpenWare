@@ -47,8 +47,27 @@ class SimClient:
         found: dict[str, Any] = self.get("/api/rounds/current")
         return found
 
+    def submission(self, submission_id: int) -> dict[str, Any]:
+        found: dict[str, Any] = self.get(f"/api/submissions/{submission_id}")
+        return found
+
     def base_results(self, commit: str, timeout: float | None = None) -> dict[str, Any] | None:
         found: dict[str, Any] | None = self.get(
             f"/api/bases/{commit}/results", missing_ok=True, timeout=timeout
         )
         return found
+
+
+def not_merged(client: SimClient, project: str) -> tuple[str, ...]:
+    """Why the miner's latest submission to the project was not merged, when the owner's winner
+    check stopped it: one line for each issue, worst first. Empty when it was merged, lost its
+    round, has no verdict yet, or the sim cannot be asked."""
+    try:
+        mine = [s for s in client.me()["submissions"] if s.get("project") == project]
+        latest = max(mine, key=lambda s: int(s["id"]), default=None)
+        if latest is None or latest.get("winner_status") != "failed":
+            return ()
+        winner = client.submission(int(latest["id"])).get("winner") or {}
+    except (SimError, KeyError, TypeError, ValueError):
+        return ()
+    return tuple(f"{issue['kind']}: {issue['detail']}" for issue in winner.get("issues", []))

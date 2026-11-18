@@ -332,7 +332,7 @@ def _api_routes(app: FastAPI, ctx: AppContext) -> None:
     @app.get("/api/submissions/{submission_id}")
     def submission(submission_id: int, _: Viewer) -> dict[str, Any]:
         row = ctx.submission(submission_id)
-        return {"submission": _public(row), "report": ctx.report(row)}
+        return {"submission": _public(row), "report": ctx.report(row), "winner": _winner(row)}
 
     @app.get("/api/submissions/{submission_id}/diff", response_class=PlainTextResponse)
     def diff(submission_id: int, _: Viewer) -> str:

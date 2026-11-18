@@ -29,7 +29,7 @@ import threading
 import time
 from collections.abc import Callable, Collection
 from concurrent.futures import Future
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from subprocess import CalledProcessError
@@ -296,6 +296,9 @@ class Miner:
     poll_seconds: float = POLL_SECONDS
     on_outcome: Callable[["Outcome"], None] | None = None
     """Told of each project's outcome as its round ends for the miner."""
+    rejected: Callable[[str], tuple[str, ...]] = lambda project: ()
+    """What the owner's check found in the miner's last winner for a project, when it was not
+    merged for it. The agent is told before it takes a task."""
     _slots: dict[str, int] = field(default_factory=dict, init=False, repr=False)
     _started: dict[str, int] = field(default_factory=dict, init=False, repr=False)
     """The round each running project works on."""
@@ -1114,11 +1117,12 @@ class Attempt:
     def _first_prompt(self, task: Task) -> tuple[str, str | None]:
         done = self.pushed_report
         now = self.info.at(self.m.clock())
+        facts = replace(self.facts(done), rejected=self.m.rejected(self.project))
         if task.id is not None:
             pushed = done.data if done else None
-            return task_prompt(self.facts(done), now, task.id, pushed), None
+            return task_prompt(facts, now, task.id, pushed), None
         follow_up = next_prompt(done.data, self.minutes_left()) if done else None
-        return task_prompt(self.facts(done), now), follow_up
+        return task_prompt(facts, now), follow_up
 
     def _ended_by_page(self, request: str | None) -> TaskEnd | None:
         if request == "cancel":

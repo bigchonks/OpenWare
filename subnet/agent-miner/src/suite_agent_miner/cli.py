@@ -19,7 +19,7 @@ from suite_agent_miner import repo as git_repo
 from suite_agent_miner.activity import Activity
 from suite_agent_miner.agents import agent_factory, check_hint, defaults, files_hint
 from suite_agent_miner.checking import LocalChecker, WorkTree, prepared_at, run_files
-from suite_agent_miner.client import SimClient, SimError
+from suite_agent_miner.client import SimClient, SimError, not_merged
 from suite_agent_miner.config import (
     ENV_FILE,
     SERVER_ENV,
@@ -155,6 +155,7 @@ def _miner(config: Config, path: Path, activity: Activity) -> Miner:
         parallel=config.parallel, serve_ports=config.serve_ports, copies=config.cache / "copies",
         default_model=model, default_effort=effort, settings=dict(config.project_settings),
         records=config.cache / "runs",
+        rejected=lambda project: not_merged(_client(config), project),
     )  # fmt: skip
 
 

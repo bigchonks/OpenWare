@@ -222,3 +222,12 @@ def test_a_setting_is_listed_with_its_default_and_range_and_a_command_with_its_p
         "- page.stamp: Stamps a page (opacity: Opacity in percent (default 50; 0 to 100), "
         "page: the page's position); factory presets Draft, Final"
     ) in text
+
+
+def test_a_winner_that_was_not_merged_is_told_before_the_task() -> None:
+    issues = ('does not work: effect.vocoder: button "Apply" did not become attached',)
+    text = task_prompt(replace(facts(frozenset()), rejected=issues), NOW, "pdf.merge")
+    assert "## Not merged: fix this first" in text
+    assert '- does not work: effect.vocoder: button "Apply" did not become attached' in text
+    assert text.index("## Not merged") < text.index("## Your task")
+    assert "Not merged" not in task_prompt(facts(frozenset()), NOW, "pdf.merge")

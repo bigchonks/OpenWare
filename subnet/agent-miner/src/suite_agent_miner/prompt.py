@@ -64,6 +64,9 @@ class PromptFacts:
     """When the round closes, if work that passes later goes into the project's next round."""
     test_files: dict[str, str] | None = None
     """The validation test file of each criterion and bug id."""
+    rejected: tuple[str, ...] = ()
+    """What the owner's check found in the miner's last winner for the project, which was not
+    merged for it."""
 
     def test_file(self, item: str) -> str:
         return (self.test_files or {}).get(item, f"{self.validation[0]}/")
@@ -388,6 +391,21 @@ def picked_task(f: PromptFacts, task: str) -> str:
     return _picked_bug(f, next(b for b in f.spec.bugs if b.id == task))
 
 
+def _not_merged(f: PromptFacts) -> str:
+    """What kept the last winner out, which comes before any new work."""
+    issues = "\n".join(f"- {issue}" for issue in f.rejected)
+    return f"""## Not merged: fix this first
+
+Your last submission to this project won its round and was not merged, because the owner's
+interface check found:
+
+{issues}
+
+Until these are fixed, nothing you push is merged, whatever it adds. If that work is still in the
+tree, fix each one before anything else: make the control the spec lists appear where the spec says
+and run its command. If you are starting again from the base, do not build them the same way."""
+
+
 def _already_pushed(report: dict[str, Any]) -> str:
     score = report.get("score") or {}
     done = [item["id"] for item in [*score.get("features", []), *score.get("bugs", [])]]
@@ -414,6 +432,8 @@ def task_prompt(
         minutes = max(0, int((f.deadline - now).total_seconds() // 60))
         facts += f" Stop work by {f.deadline:%Y-%m-%d %H:%M} UTC, {minutes} minutes from now."
     parts = [_rules(f), _docs(f.native), _spec(f, task), _commands(f)]
+    if f.rejected:
+        parts.append(_not_merged(f))
     parts.append(picked_task(f, task) if task else _task(f))
     if pushed is not None:
         parts.append(_already_pushed(pushed))
