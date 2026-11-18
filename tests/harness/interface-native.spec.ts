@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -140,8 +140,8 @@ const LISTEN_MS = 700;
 const AUDIBLE_PEAK = 0.01;
 
 /** Expects the session's playback device to have played sound since `recording` started. */
-async function expectSound(recording: Recording, what: string): Promise<void> {
-	await new Promise((resolve) => setTimeout(resolve, LISTEN_MS));
+async function expectSound(recording: Recording, what: string, listen = LISTEN_MS): Promise<void> {
+	await new Promise((resolve) => setTimeout(resolve, listen));
 	const audio = await recording.stop();
 	const peak = audio.channels.reduce(
 		(most, samples) => samples.reduce((loudest, x) => Math.max(loudest, Math.abs(x)), most),
@@ -162,6 +162,67 @@ async function activate(control: NativeLocator, role: string): Promise<void> {
 	} else {
 		await control.click();
 	}
+}
+
+/** A minute of a 440 Hz tone at 48,000 Hz, mono, as a WAV file: long, and at another rate than the fixtures'. */
+function otherRateTone(): Buffer {
+	const [rate, seconds] = [48_000, 60];
+	const data = Buffer.alloc(rate * seconds * 2);
+	for (let frame = 0; frame < rate * seconds; frame++) {
+		data.writeInt16LE(Math.round(16_000 * Math.sin((2 * Math.PI * 440 * frame) / rate)), frame * 2);
+	}
+	const header = Buffer.alloc(44);
+	header.write("RIFF", 0);
+	header.writeUInt32LE(36 + data.length, 4);
+	header.write("WAVEfmt ", 8);
+	header.writeUInt32LE(16, 16);
+	header.writeUInt16LE(1, 20);
+	header.writeUInt16LE(1, 22);
+	header.writeUInt32LE(rate, 24);
+	header.writeUInt32LE(rate * 2, 28);
+	header.writeUInt16LE(2, 32);
+	header.writeUInt16LE(16, 34);
+	header.write("data", 36);
+	header.writeUInt32LE(data.length, 40);
+	return Buffer.concat([header, data]);
+}
+
+/** How soon playback has to be heard when a track has to be resampled first. */
+const START_LIMIT_MS = 2_000;
+
+// A build that is listened to also has to start playing at once when the project holds a long
+// track at another sample rate: preparing the audio may not hold up the interface or the sound.
+const sounding = plan.checks.find((check) => check.sounds && check.kind === "control");
+if (sounding) {
+	test("playback starts at once when a track has another sample rate", async () => {
+		setWaitTimeout();
+		const folder = mkdtempSync(join(tmpdir(), "suite-rates-"));
+		const other = join(folder, "other-rate.wav");
+		writeFileSync(other, otherRateTone());
+		let app: NativeApp | undefined;
+		try {
+			app = await NativeApp.launch({
+				args: [...plan.open.map((name) => fixturePath(plan.project, name)), other],
+			});
+			const control = await reach(app, sounding.target as Target);
+			await control.waitFor("attached");
+			const recording = await recordOutput();
+			await control.click();
+			await expectSound(
+				recording,
+				`${sounding.title}, within ${START_LIMIT_MS / 1000} seconds with a minute of audio at another sample rate open,`,
+				START_LIMIT_MS,
+			);
+		} finally {
+			if (app !== undefined) {
+				await app.kill().catch(() => undefined);
+				await removeHome(app.home).catch(() => undefined);
+			}
+			await rm(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }).catch(
+				() => undefined,
+			);
+		}
+	});
 }
 
 for (const check of plan.checks) {

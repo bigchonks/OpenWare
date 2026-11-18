@@ -166,6 +166,8 @@ def test_a_native_tool_takes_its_version_and_updates_from_the_suite_crate() -> N
     assert "`suite_native::version()`" in native and "`suite_native::updates`" in native
     assert "Icons come from `suite_native::icons`" in native
     assert "Never paint an icon by hand" in native
+    assert "A control is as wide as its text" in native
+    assert "Nothing slow runs while a frame is drawn" in native
     assert "suite_native" not in task_prompt(facts(frozenset()), NOW)
 
 

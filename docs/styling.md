@@ -397,6 +397,12 @@ ui.ctx().accesskit_node_builder(response.id, |node| node.set_role(Role::MenuItem
 
 A status, readout, message dialog or alert keeps its spec name and carries the text it shows as its description (`node.set_description(...)`), such as Status with the description Stopped. File dialogs come from the system, through `rfd`, and audio devices through `cpal`, by the names the system gives them.
 
+### Sizes and text in a native tool
+
+A control is as wide as its text. Lay controls out with egui's layouts (`ui.horizontal`, `ui.vertical`, grids), which size each button to its label, and never put a labelled control into a rectangle whose width you worked out by hand: a label that does not fit there is broken in the middle of a word. Text in a button, a tab, a menu item or a label of a control never wraps. Where room is short, as in a narrow track panel, make the panel wide enough for its controls or use an icon button with a tooltip.
+
+Nothing slow runs while a frame is drawn. Work that grows with the length of the audio, such as mixing, resampling, decoding a file or applying an effect, runs on another thread or in small pieces, and the interface shows that it is busy. Playback starts at once: send audio to the device as it is prepared, not after the whole of it is.
+
 ### Icons in a native tool
 
 A native tool shows the same icons as a browser tool. They come from the `suite-native` crate ([its guide](../packages/native-sdk/README.md#icons)): the Lucide set as a font, with a constant for each icon, such as `suite_native::icons::PLAY`. Register the font once when the app starts, as that guide shows. Never draw an icon with the painter, and never use a letter or a symbol of the text font in an icon's place.

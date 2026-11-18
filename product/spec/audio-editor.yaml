@@ -58,6 +58,7 @@ interface:
   - A problem, such as a file that cannot be read, shows as an alert and leaves the project as it was. An operation that takes more than a moment shows a progress dialog with a Cancel button, and cancelling leaves the project as it was.
   - "The tool follows the suite theme in light and dark: the track area on surface-sunken, clips on surface-raised with title bars in accent-subtle, waveforms in accent, the selection in accent-subtle, the play head and clipped samples in danger. Spectrograms keep their own colour schemes, like pictures."
   - The tool is made for a window at least 1,024 pixels wide. In a narrower window the toolbars wrap onto more rows and the track area keeps its width and scrolls.
+  - "Playback starts at once, whatever the sample rates of the tracks and of the playback device: mixing and resampling never hold up the interface, which stays responsive while audio is prepared."
 features:
   - id: audio.workspace
     priority: 1

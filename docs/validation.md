@@ -30,7 +30,7 @@ Each tool's state type is in `packages/tool-sdk/src/headless/<tool>.ts`, such as
 | `command` | each control | The command the control runs |
 | `menu` | a menu item | The menu bar button, then each submenu down to the one holding the item |
 | `dialog`, `opens` | a control | The dialog the control is in, or the one it opens |
-| `sounds` | a native tool's control that plays audio | The criterion that says so, such as `audio.playback.sound`. Once a build meets it, the winner check records the playback device while it uses the control and expects to hear sound |
+| `sounds` | a native tool's control that plays audio | The criterion that says so, such as `audio.playback.sound`. Once a build meets it, the winner check records the playback device while it uses the control and expects to hear sound. It also starts the tool with a minute of audio at another sample rate beside the `ui_check` fixtures, and expects to hear sound within two seconds of using the control |
 | `ui_check` | the top | Fixtures the winner check opens, commands it runs before it checks each control, and `focus`: the control that holds the keyboard focus while it presses a shortcut, such as the track area |
 
 `open` and `save` are commands every tool has: they are the session's own open and save.

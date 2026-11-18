@@ -70,6 +70,7 @@ interface:
   - Playback and recording use the devices chosen in Audio Setup, with the buffer length and latency compensation set in Preferences.
   - "Help > About names the tool and its version, the one the suite compiled into the build. Help > Check for Updates opens Software Update, which checks the chosen channel, lists what is new in each later version, and installs an update only when the user presses Update and Restart."
   - Nothing is checked or downloaded unless the user asks. The version, the check and the installation come from the suite-native crate, never from code of the tool's own.
+  - "Playback starts at once, whatever the sample rates of the tracks and of the playback device: mixing and resampling never hold up the interface, which stays responsive while audio is prepared."
 features:
   - id: audio.workspace
     priority: 1
