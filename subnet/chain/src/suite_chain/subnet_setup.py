@@ -128,10 +128,12 @@ class SubnetOwner:
         uid = self.client.query(bt.storage.SubtensorModule.Uids, [netuid, hotkey_ss58])
         return None if uid is None else int(uid)
 
+    def hotkey_cost(self, netuid: int) -> float:
+        """What registering a hotkey on the subnet costs now, in TAO. The price moves with demand."""
+        return float(self.client.subnets.burn(netuid).tao)
+
     def register_hotkey(self, netuid: int, hotkey_ss58: str) -> int:
-        check_affordable(
-            self.balance(), float(self.client.subnets.burn(netuid).tao), "Registering a hotkey"
-        )
+        check_affordable(self.balance(), self.hotkey_cost(netuid), "Registering a hotkey")
         call = bt.calls.SubtensorModule.burned_register(netuid=netuid, hotkey=hotkey_ss58)
         _ok(self.client.submit_call(call, self.owner), "register hotkey")
         uid = self.uid_of(netuid, hotkey_ss58)
@@ -171,6 +173,8 @@ def find_subnet(owner: SubnetOwner, netuid: int | None) -> int | None:
 class Validator:
     hotkey_ss58: str
     stake_tao: float
+    max_cost_tao: float = 0.1
+    """The most TAO to spend on registering the hotkey."""
 
 
 def setup(
@@ -198,6 +202,19 @@ def setup(
     if validator is not None:
         uid = owner.uid_of(found, validator.hotkey_ss58)
         if uid is None:
+            # The hotkey's price is checked before it is paid, with the stake that follows, so a
+            # hotkey is never bought at a price nobody agreed to or left without its stake.
+            cost = owner.hotkey_cost(found)
+            if cost > validator.max_cost_tao:
+                raise SetupError(
+                    f"Registering the validator hotkey on subnet {found} costs τ{cost:.4f}, above "
+                    f"τ{validator.max_cost_tao}; pass --max-validator-cost to allow it"
+                )
+            check_affordable(
+                owner.balance(),
+                cost + validator.stake_tao,
+                "Registering the validator hotkey and staking to it",
+            )
             uid = owner.register_hotkey(found, validator.hotkey_ss58)
             done.append(f"registered the validator hotkey as UID {uid}")
         if owner.stake_of(found, validator.hotkey_ss58) == 0:
@@ -221,6 +238,7 @@ def status(owner: SubnetOwner, wanted: Hyperparameters, netuid: int | None = Non
     if found is None:
         return [*lines, "this coldkey owns no subnet"]
     lines.append(f"subnet {found}: {'active' if owner.started(found) else 'not activated'}")
+    lines.append(f"registering a hotkey on it costs τ{owner.hotkey_cost(found):.4f}")
     left = drift(owner.hyperparameters(found, list(wanted)), wanted)
     lines += [str(item) for item in left] or ["hyperparameters match product/chain.yaml"]
     return lines

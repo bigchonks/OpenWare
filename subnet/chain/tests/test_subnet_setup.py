@@ -28,6 +28,7 @@ class FakeOwner(SubnetOwner):
         self.params: dict[str, int | bool | None] = {"tempo": 99, "yuma3_enabled": False}
         self.refuse: set[str] = set()
         self.uids: dict[str, int] = {}
+        self.hotkey_price = 0.05
         self.stakes: dict[str, int] = {}
         self.paid: list[str] = []
 
@@ -70,7 +71,11 @@ class FakeOwner(SubnetOwner):
     def uid_of(self, netuid: int, hotkey_ss58: str) -> int | None:
         return self.uids.get(hotkey_ss58)
 
+    def hotkey_cost(self, netuid: int) -> float:
+        return self.hotkey_price
+
     def register_hotkey(self, netuid: int, hotkey_ss58: str) -> int:
+        self.funds -= self.hotkey_price
         self.uids[hotkey_ss58] = len(self.uids) + 1
         self.paid.append("register hotkey")
         return self.uids[hotkey_ss58]
@@ -134,8 +139,29 @@ def test_setup_finishes_the_other_steps_then_reports_a_refused_change() -> None:
     assert owner.params["yuma3_enabled"] is True and owner.paid == ["register hotkey", "stake"]
 
 
+def test_setup_does_not_buy_a_validator_hotkey_above_its_cap_or_without_room_for_its_stake() -> (
+    None
+):
+    dear = FakeOwner(owned=[7])
+    dear.hotkey_price = 0.98
+    with pytest.raises(SetupError, match=r"costs τ0\.9800, above τ0\.1; pass --max-validator-cost"):
+        setup(dear, WANTED, max_cost_tao=1.5, validator=Validator(VALIDATOR, 0.1))
+    assert dear.paid == []
+
+    short = FakeOwner(owned=[7], balance=0.12)
+    with pytest.raises(SetupError, match="Registering the validator hotkey and staking to it"):
+        setup(short, WANTED, max_cost_tao=1.5, validator=Validator(VALIDATOR, 0.1))
+    assert short.paid == []
+
+    allowed = FakeOwner(owned=[7])
+    allowed.hotkey_price = 0.98
+    setup(allowed, WANTED, max_cost_tao=1.5, validator=Validator(VALIDATOR, 0.1, max_cost_tao=1.0))
+    assert allowed.paid == ["register hotkey", "stake"]
+
+
 def test_status_reports_balance_cost_and_drift() -> None:
     lines = status(FakeOwner(owned=[12]), WANTED)
     assert lines[0].endswith("τ2.0000") and "subnet 12: not activated" in lines
     assert "tempo: chain has 99, product/chain.yaml wants 360" in lines
+    assert "registering a hotkey on it costs τ0.0500" in lines
     assert status(FakeOwner(), WANTED)[-1] == "this coldkey owns no subnet"

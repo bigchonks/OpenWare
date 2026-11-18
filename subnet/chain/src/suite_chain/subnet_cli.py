@@ -26,10 +26,10 @@ def _owner_keys(args: argparse.Namespace) -> Keys:
 
 def _validator(args: argparse.Namespace) -> Validator | None:
     if args.validator_ss58:
-        return Validator(args.validator_ss58, args.validator_stake)
+        return Validator(args.validator_ss58, args.validator_stake, args.max_validator_cost)
     if args.validator_hotkey:
         hotkey = wallet_keys(args.wallet_name, args.validator_hotkey, args.wallet_path)
-        return Validator(hotkey.hotkey_ss58, args.validator_stake)
+        return Validator(hotkey.hotkey_ss58, args.validator_stake, args.max_validator_cost)
     return None
 
 
@@ -70,6 +70,13 @@ def parser() -> argparse.ArgumentParser:
         type=float,
         default=0.1,
         help="TAO the owner coldkey stakes to the validator hotkey once (default 0.1)",
+    )
+    run.add_argument(
+        "--max-validator-cost",
+        type=float,
+        default=0.1,
+        help="The most TAO to spend on registering the validator hotkey (default 0.1); the price "
+        "moves with demand, and `status` shows it",
     )
     return main
 
