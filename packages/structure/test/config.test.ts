@@ -97,7 +97,7 @@ describe("Rust source scanning", () => {
 		const source =
 			"impl X {\n    fn run<F: Fn(u8) -> u8>(&mut self, f: F, data: &[u8]) -> u8 {\n        if data.is_empty() && true { 0 } else { f(1) }\n    }\n}\n";
 		expect(rustFunctions(source)).toEqual([
-			{ name: "run", line: 2, lines: 3, params: 2, complexity: 3 },
+			{ name: "run", line: 2, endLine: 4, lines: 3, params: 2, complexity: 3 },
 		]);
 	});
 });

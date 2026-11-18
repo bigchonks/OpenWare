@@ -6,7 +6,7 @@ import { setWaitTimeout } from "./locator.ts";
 
 export { fixturePath, type LaunchOptions, NativeApp, removeHome } from "./app.ts";
 export { Atspi, type Box, type NodeRef, type State } from "./atspi.ts";
-export { DEVICES, type Recording, recordOutput } from "./devices.ts";
+export { DEVICES, type Recording, recordOutput, stopRecorders } from "./devices.ts";
 export { input, type Modifier, type MouseButton, xdotoolKey } from "./input.ts";
 export { ATSPI_ROLES, NativeLocator, type Query, type Role, setWaitTimeout } from "./locator.ts";
 

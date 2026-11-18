@@ -102,6 +102,47 @@ describe("architecture metrics", { timeout: 60_000 }, () => {
 		});
 	});
 
+	it("lists a tool's Rust functions with their complexity, leaving out its test files", async () => {
+		const repo = exampleRepo();
+		writeDemo(repo);
+		const rust = [
+			"pub fn loudest(samples: &[f32]) -> f32 {",
+			"    let mut peak = 0.0;",
+			"    for sample in samples {",
+			"        if sample.abs() > peak {",
+			"            peak = sample.abs();",
+			"        }",
+			"    }",
+			"    peak",
+			"}",
+			"",
+			"pub fn silent() -> f32 {",
+			"    0.0",
+			"}",
+			"",
+		].join("\n");
+		repo.write(`${DEMO}/crates/demo-core/src/level.rs`, rust);
+		repo.write(`${DEMO}/crates/demo-core/src/tests.rs`, rust);
+		const { function_complexity: functions } = await collectMetrics(repo.root, ["demo"]);
+		const found = (functions.demo ?? []).filter((fn) => fn.file.endsWith(".rs"));
+		expect(found).toEqual([
+			{
+				file: `${DEMO}/crates/demo-core/src/level.rs`,
+				name: "loudest",
+				line: 1,
+				end_line: 9,
+				complexity: 3,
+			},
+			{
+				file: `${DEMO}/crates/demo-core/src/level.rs`,
+				name: "silent",
+				line: 11,
+				end_line: 13,
+				complexity: 0,
+			},
+		]);
+	});
+
 	it("measures the example tool without duplicates or cycles", async () => {
 		const { tools } = await collectMetrics(exampleRepo().root);
 		expect(Object.keys(tools)).toEqual(["example"]);

@@ -30,6 +30,52 @@ class Control:
     menu: tuple[str, ...] = ()
     dialog: str | None = None
     opens: str | None = None
+    sounds: str | None = None
+    """The criterion that says using the control plays audio, which the interface check then
+    expects to hear on the playback device."""
+
+
+@dataclass(frozen=True, slots=True)
+class Arg:
+    """An argument of a command. A setting of the command's dialog also has the value the dialog
+    opens with, and the range of a number or the options of a choice."""
+
+    name: str
+    about: str
+    default: float | str | bool | None = None
+    min: float | None = None
+    max: float | None = None
+    options: tuple[str, ...] = ()
+
+    @property
+    def setting(self) -> bool:
+        return self.default is not None
+
+    def facts(self) -> dict[str, Any]:
+        """A setting's default, with its range or options when it has them."""
+        facts: dict[str, Any] = {"default": self.default}
+        if self.min is not None and self.max is not None:
+            facts |= {"min": self.min, "max": self.max}
+        if self.options:
+            facts["options"] = list(self.options)
+        return facts
+
+    def text(self) -> str:
+        """The argument in a line of text, with a setting's default and range or options."""
+        if not self.setting:
+            return f"{self.name}: {self.about}"
+        facts = [f"default {_plain(self.default)}"]
+        if self.min is not None and self.max is not None:
+            facts.append(f"{_plain(self.min)} to {_plain(self.max)}")
+        if self.options:
+            facts.append("one of " + ", ".join(self.options))
+        return f"{self.name}: {self.about} ({'; '.join(facts)})"
+
+
+def _plain(value: float | str | bool | None) -> str:
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    return f"{value:g}" if isinstance(value, float) else str(value)
 
 
 @dataclass(frozen=True, slots=True)
@@ -38,7 +84,9 @@ class Command:
 
     id: str
     summary: str
-    args: tuple[tuple[str, str], ...] = ()
+    args: tuple[Arg, ...] = ()
+    presets: tuple[str, ...] = ()
+    """The factory presets the command's dialog offers."""
     result: str | None = None
     shortcut: tuple[str, ...] = ()
     focus: tuple[str, str] | None = None
@@ -134,6 +182,24 @@ class Spec:
     def feature(self, feature_id: str) -> Feature | None:
         return next((f for f in self.features if f.id == feature_id), None)
 
+    def settings(self) -> dict[str, list[dict[str, Any]]]:
+        """For each feature with settings: its commands' settings and factory presets, as the
+        validation tests read them to check a feature's settings criterion."""
+        found: dict[str, list[dict[str, Any]]] = {}
+        for feature in self.features:
+            commands = [
+                {
+                    "command": command.id,
+                    "settings": {arg.name: arg.facts() for arg in command.args if arg.setting},
+                    "presets": list(command.presets),
+                }
+                for command in feature.commands
+                if command.presets or any(arg.setting for arg in command.args)
+            ]
+            if commands:
+                found[feature.id] = commands
+        return found
+
     def by_priority(self) -> list[Feature]:
         """The features by priority group, in spec order within a group."""
         return sorted(self.features, key=lambda f: f.priority)
@@ -183,6 +249,24 @@ def _check(spec: Spec) -> list[str]:
     return problems
 
 
+def _setting_problems(command: Command) -> list[str]:
+    """A setting's default is a value the setting can take."""
+    problems = []
+    for arg in command.args:
+        where = f"setting {arg.name} of {command.id}"
+        number = isinstance(arg.default, int | float) and not isinstance(arg.default, bool)
+        if (arg.min is None) != (arg.max is None):
+            problems.append(f"{where} needs both min and max")
+        elif arg.min is not None and arg.max is not None:
+            if not number or arg.options or arg.min >= arg.max:
+                problems.append(f"{where} has a range that does not fit it")
+            elif not arg.min <= float(arg.default or 0) <= arg.max:
+                problems.append(f"{where} has a default outside its range")
+        if arg.options and arg.default not in arg.options:
+            problems.append(f"{where} has a default that is not one of its options")
+    return problems
+
+
 def _command_problems(spec: Spec) -> list[str]:
     problems: list[str] = []
     seen: set[str] = set()
@@ -191,7 +275,13 @@ def _command_problems(spec: Spec) -> list[str]:
             if command.id in seen:
                 problems.append(f"duplicate command {command.id}")
             seen.add(command.id)
+            problems += _setting_problems(command)
     for feature in spec.features:
+        problems += [
+            f"control {c.name} in {feature.id} names unknown criterion {c.sounds}"
+            for c in feature.controls
+            if c.sounds is not None and spec.criterion(c.sounds) is None
+        ]
         problems += [
             f"control {c.name} in {feature.id} runs unknown command {c.command}"
             for c in feature.controls
@@ -288,6 +378,7 @@ def _control(data: dict[str, Any]) -> Control:
         menu=tuple(data.get("menu", [])),
         dialog=data.get("dialog"),
         opens=data.get("opens"),
+        sounds=data.get("sounds"),
     )
 
 
@@ -295,10 +386,24 @@ def _command(data: dict[str, Any]) -> Command:
     return Command(
         id=data["id"],
         summary=data["summary"],
-        args=tuple((str(k), str(v)) for k, v in (data.get("args") or {}).items()),
+        args=tuple(_arg(str(k), v) for k, v in (data.get("args") or {}).items()),
+        presets=tuple(data.get("presets", [])),
         result=data.get("result"),
         shortcut=tuple(data.get("shortcut", [])),
         focus=_focus(data.get("focus")),
+    )
+
+
+def _arg(name: str, data: Any) -> Arg:
+    if not isinstance(data, dict):
+        return Arg(name, str(data))
+    return Arg(
+        name,
+        str(data["about"]),
+        default=data["default"],
+        min=data.get("min"),
+        max=data.get("max"),
+        options=tuple(data.get("options", [])),
     )
 
 

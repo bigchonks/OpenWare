@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { type Audio, componentDb, decodeAudio, sameSamples } from "@suite/e2e/audio";
 import { expect } from "vitest";
 import type {
@@ -181,6 +182,87 @@ export async function effectSettings(
 	options: { preset?: string; settings?: Record<string, unknown> } = {},
 ): Promise<AudioEffectSettings> {
 	return (await tool.run("effect.settings", { effect, ...options })) as AudioEffectSettings;
+}
+
+// Settings
+
+type SettingValue = number | string | boolean;
+
+/** A setting as the spec lists it: the value its dialog opens with, and a number's range or a choice's options. */
+interface Setting {
+	default: SettingValue;
+	min?: number;
+	max?: number;
+	options?: string[];
+}
+
+interface CommandSettings {
+	command: string;
+	settings: Record<string, Setting>;
+	presets: string[];
+}
+
+/** The spec's settings of each feature, which the harness writes for a validation run (SUITE_SETTINGS). */
+function specSettings(feature: string): CommandSettings[] {
+	const path = process.env.SUITE_SETTINGS;
+	if (!path) {
+		throw new Error(
+			"SUITE_SETTINGS is not set: run the validation tests through the harness, which writes the spec's settings for them",
+		);
+	}
+	const all = JSON.parse(readFileSync(path, "utf8")) as Record<string, CommandSettings[]>;
+	const found = all[feature];
+	if (!found) throw new Error(`The spec lists no settings for ${feature}`);
+	return found;
+}
+
+/** A value the setting allows other than its default, or undefined when the spec gives it no range or options. */
+function anotherValue(setting: Setting): SettingValue | undefined {
+	if (typeof setting.default === "boolean") return !setting.default;
+	if (setting.options) return setting.options.find((option) => option !== setting.default);
+	if (setting.min === undefined || setting.max === undefined) return undefined;
+	return setting.default === setting.max ? setting.min : setting.max;
+}
+
+/** Whether a dialog shows `expected`: a number within a millionth, anything else as it reads. */
+function shows(actual: unknown, expected: SettingValue): boolean {
+	if (typeof actual === "number" && typeof expected === "number") {
+		return Math.abs(actual - expected) <= 1e-6 * Math.max(1, Math.abs(expected));
+	}
+	return String(actual) === String(expected);
+}
+
+/**
+ * A feature's settings criterion: with tone.wav imported and selected, the dialog of each of the
+ * feature's commands opens with the defaults the spec lists, shows another allowed value typed into
+ * each setting, and offers each factory preset, which changes at least one setting.
+ */
+export async function expectSettings(feature: string): Promise<void> {
+	const tool = await openEditor("tone.wav");
+	await tool.run("select.all");
+	for (const { command, settings, presets } of specSettings(feature)) {
+		const opened = await effectSettings(tool, command);
+		for (const [name, setting] of Object.entries(settings)) {
+			expect(
+				shows(opened[name], setting.default),
+				`${command} opens with ${name} at ${JSON.stringify(opened[name])}, the spec's default is ${JSON.stringify(setting.default)}`,
+			).toBe(true);
+			const value = anotherValue(setting);
+			if (value === undefined) continue;
+			const typed = await effectSettings(tool, command, { settings: { [name]: value } });
+			expect(
+				shows(typed[name], value),
+				`${command} shows ${name} at ${JSON.stringify(typed[name])} after it is set to ${JSON.stringify(value)}`,
+			).toBe(true);
+		}
+		for (const preset of presets) {
+			const chosen = await effectSettings(tool, command, { preset });
+			const changed = Object.entries(settings).some(
+				([name, setting]) => !shows(chosen[name], setting.default),
+			);
+			expect(changed, `${command}'s factory preset ${preset} changes a setting`).toBe(true);
+		}
+	}
 }
 
 // Numbers

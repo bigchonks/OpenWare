@@ -159,7 +159,12 @@ function paramsStart(code: string, nameEnd: number): number {
 
 const FN = /\bfn\s+([A-Za-z_][A-Za-z0-9_]*)/g;
 
-export function rustFunctions(text: string): FunctionInfo[] {
+/** A Rust function, with the line its body ends on. */
+export interface RustFunction extends FunctionInfo {
+	endLine: number;
+}
+
+export function rustFunctions(text: string): RustFunction[] {
 	const code = stripRust(text);
 	return [...code.matchAll(FN)].flatMap((match) => {
 		const start = paramsStart(code, match.index + match[0].length);
@@ -172,6 +177,7 @@ export function rustFunctions(text: string): FunctionInfo[] {
 			{
 				name: match[1] ?? "fn",
 				line: lineOf(text, match.index),
+				endLine: lineOf(text, bodyEnd),
 				lines: text
 					.slice(match.index, bodyEnd)
 					.split("\n")

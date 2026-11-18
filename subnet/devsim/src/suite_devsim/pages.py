@@ -605,7 +605,7 @@ def spec_page(info: dict[str, Any], spec: Spec, current: SpecState, viewer: View
         )
         commands = "".join(
             f"<li><code>{e(c.id)}</code> {e(c.summary)}"
-            + (f" ({e(', '.join(f'{k}: {v}' for k, v in c.args))})" if c.args else "")
+            + (f" ({e(', '.join(arg.text() for arg in c.args))})" if c.args else "")
             + (f" <kbd>{e(', '.join(c.shortcut))}</kbd>" if c.shortcut else "")
             + "</li>"
             for c in feature.commands

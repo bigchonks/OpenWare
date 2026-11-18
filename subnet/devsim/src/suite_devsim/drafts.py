@@ -556,6 +556,9 @@ entries and tests are written.
 
 Make:
 1. In product/spec/{draft.project}.yaml, a {"new feature with its criteria (given, when, then), its commands and its controls" if draft.kind == "feature" else "new bug under bugs: with its id, feature, severity, summary, given, when and then, and any command it needs"}. If the request fits an existing feature better, add criteria to that feature instead. Ids follow the existing pattern. Plain language, no em dashes.{sibling}
+   Write each setting of a dialog as an argument with its default and its range or options, and
+   give a feature with settings a <feature>.settings criterion with its line in settings.test.ts,
+   as docs/validation.md describes under Settings.
 2. Any state fields or result types the tests need, in packages/tool-sdk/src/headless/, as the
    existing features add theirs.
 3. One validation test per new criterion or bug, titled with its id only, in the project's

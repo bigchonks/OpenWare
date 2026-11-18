@@ -8,9 +8,12 @@ import {
 	input,
 	NativeApp,
 	type NativeLocator,
+	type Recording,
 	type Role,
+	recordOutput,
 	removeHome,
 	setWaitTimeout,
+	stopRecorders,
 } from "@suite/e2e/native";
 import { headlessCommands } from "./interface-support.ts";
 
@@ -33,6 +36,8 @@ interface Check {
 	chooser: boolean;
 	requires: string[];
 	built: boolean;
+	/** The control plays audio, and the build meets the criterion that says so: it is listened to. */
+	sounds?: boolean;
 	focus?: { role: string; name: string } | null;
 	target?: Target;
 	opener?: Target;
@@ -103,6 +108,9 @@ const test = base.extend<object, { shared: Shared }>({
 
 test.describe.configure({ mode: "parallel" });
 
+// A check that fails while it listens leaves its recorder running.
+test.afterEach(() => stopRecorders());
+
 test("the headless binary lists its commands", ({ shared }) => {
 	expect(
 		shared.implemented,
@@ -125,6 +133,21 @@ function keys(spec: string): string {
 		.split("+")
 		.map((part) => (part === "Ctrl" ? "ControlOrMeta" : part))
 		.join("+");
+}
+
+/** How long a control that plays audio is listened to, and the quietest peak that counts as sound. */
+const LISTEN_MS = 700;
+const AUDIBLE_PEAK = 0.01;
+
+/** Expects the session's playback device to have played sound since `recording` started. */
+async function expectSound(recording: Recording, what: string): Promise<void> {
+	await new Promise((resolve) => setTimeout(resolve, LISTEN_MS));
+	const audio = await recording.stop();
+	const peak = audio.channels.reduce(
+		(most, samples) => samples.reduce((loudest, x) => Math.max(loudest, Math.abs(x)), most),
+		0,
+	);
+	expect(peak, `${what} is heard on the playback device`).toBeGreaterThan(AUDIBLE_PEAK);
 }
 
 async function activate(control: NativeLocator, role: string): Promise<void> {
@@ -159,6 +182,7 @@ for (const check of plan.checks) {
 		await input.press("Escape");
 		await input.press("Escape");
 		const before = logged(log).length;
+		const recording = check.sounds ? await recordOutput() : undefined;
 		if (check.kind === "shortcut") {
 			const focus = check.focus
 				? app.getByRole(check.focus.role as Role, { name: check.focus.name })
@@ -177,5 +201,6 @@ for (const check of plan.checks) {
 		await expect
 			.poll(() => logged(log).slice(before), { message: `${check.command} runs`, timeout: 5_000 })
 			.toContain(check.command);
+		if (recording) await expectSound(recording, check.title);
 	});
 }

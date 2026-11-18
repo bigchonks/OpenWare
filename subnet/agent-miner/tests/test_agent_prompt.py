@@ -6,7 +6,7 @@ from suite_agent_miner.prompt import PromptFacts, fix_prompt, next_prompt, task_
 from suite_shared.devsim import DevsimSettings
 from suite_shared.repo import find_root
 from suite_shared.scoring import load_scoring
-from suite_shared.spec import parse_spec
+from suite_shared.spec import Spec, parse_spec
 
 SCORING = load_scoring(find_root(Path(__file__)))
 DEVSIM = DevsimSettings(("pdf-toolkit",), 60, {"complexity": 1}, 8)
@@ -164,4 +164,59 @@ def test_a_native_tool_takes_its_version_and_updates_from_the_suite_crate() -> N
     native = task_prompt(replace(facts(frozenset()), native=True), NOW)
     assert "packages/native-sdk/README.md" in native
     assert "`suite_native::version()`" in native and "`suite_native::updates`" in native
+    assert "Icons come from `suite_native::icons`" in native
+    assert "Never paint an icon by hand" in native
     assert "suite_native" not in task_prompt(facts(frozenset()), NOW)
+
+
+def _wide_spec(count: int) -> Spec:
+    features: list[dict[str, object]] = [
+        {"id": f"pdf.f{n}", "priority": 1 + n // 4, "directory": f"f{n}", "summary": f"Feature {n}",
+         "controls": [{"role": "button", "name": f"Button {n}"}],
+         "criteria": [{"id": f"pdf.f{n}.works", "given": "g", "when": "w", "then": f"t{n}"}]}
+        for n in range(count)
+    ]  # fmt: skip
+    features[7]["depends_on"] = ["pdf.f9"]
+    return parse_spec({"project": "pdf-toolkit", "features": features})
+
+
+def test_only_the_features_to_work_on_now_are_given_in_full() -> None:
+    wide = replace(facts(frozenset({"pdf.f0.works"})), spec=_wide_spec(12))
+    text = task_prompt(wide, NOW)
+    assert "Priority 1: pdf.f0 (Feature 0): complete" in text
+    for n in (1, 2, 3, 4, 5):
+        assert f"- [open] pdf.f{n}.works" in text and f'- button "Button {n}"' in text
+    for n in (6, 8, 9, 10, 11):
+        assert f"pdf.f{n} (Feature {n}): OPEN, worth" in text and "; in the spec file" in text
+        assert f"pdf.f{n}.works" not in text and f"Button {n}" not in text
+    assert "pdf.f7 (Feature 7): OPEN, worth 50.00, after pdf.f9; in the spec file" in text
+    assert "under its id in `product/spec/pdf-toolkit.yaml`" in " ".join(text.split())
+    assert "in the spec file" not in task_prompt(facts(frozenset()), NOW)
+
+
+def test_a_picked_task_is_given_in_full_with_what_it_waits_on() -> None:
+    wide = replace(facts(frozenset()), spec=_wide_spec(12))
+    text = task_prompt(wide, NOW, "pdf.f7")
+    assert "- [open] pdf.f7.works" in text and "- [open] pdf.f9.works" in text
+    assert "pdf.f1.works" not in text and "pdf.f1 (Feature 1): OPEN" in text
+
+
+def test_the_prompt_does_not_ask_for_small_changes_or_name_the_production_summary() -> None:
+    flat = " ".join(task_prompt(facts(frozenset()), NOW, "pdf.merge").split()).lower()
+    assert "smaller" not in flat and "llms.txt" not in flat
+    assert "never compress code to make a change shorter" in flat
+
+
+def test_a_setting_is_listed_with_its_default_and_range_and_a_command_with_its_presets() -> None:
+    spec = parse_spec({"project": "pdf-toolkit", "features": [
+        {"id": "pdf.stamp", "priority": 1, "directory": "stamp", "summary": "Stamp",
+         "commands": [{"id": "page.stamp", "summary": "Stamps a page", "presets": ["Draft", "Final"],
+                       "args": {"opacity": {"about": "Opacity in percent", "default": 50, "min": 0, "max": 100},
+                                "page": "the page's position"}}],
+         "criteria": [{"id": "pdf.stamp.settings", "given": "g", "when": "w", "then": "t"}]},
+    ]})  # fmt: skip
+    text = task_prompt(replace(facts(frozenset()), spec=spec), NOW)
+    assert (
+        "- page.stamp: Stamps a page (opacity: Opacity in percent (default 50; 0 to 100), "
+        "page: the page's position); factory presets Draft, Final"
+    ) in text

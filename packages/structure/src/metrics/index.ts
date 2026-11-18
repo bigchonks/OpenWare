@@ -7,6 +7,7 @@ import { parseTypeScript } from "../check/context.ts";
 import { runtimeExports } from "../check/exports.ts";
 import { functionName, functionsWithBody } from "../check/functions.ts";
 import { lineCount } from "../check/limits.ts";
+import { rustFunctions } from "../check/rust-source.ts";
 import { listToolFiles } from "../repo.ts";
 import { cyclomaticComplexity } from "./cyclomatic.ts";
 import { duplicatedLines } from "./duplication.ts";
@@ -34,12 +35,15 @@ export interface FunctionComplexity {
 
 export interface MetricsResult {
 	tools: Record<string, ToolMetrics>;
-	/** Per tool, every TypeScript source function with a body. */
+	/** Per tool, every TypeScript and Rust source function with a body. */
 	function_complexity: Record<string, FunctionComplexity[]>;
 }
 
 const TEST_FILE = /\.(test|spec)\.tsx?$/;
 const TS_FILE = /\.tsx?$/;
+const RUST_FILE = /\.rs$/;
+/** A Rust file that holds only tests: tests.rs, or a file in a tests folder. */
+const RUST_TEST_FILE = /(^|\/)tests(\.rs$|\/)/;
 const SHARED_FILE = /^src\/shared\/[^/]+\.ts$/;
 
 /** Tool ids under tools/ that hold at least one file. */
@@ -81,6 +85,19 @@ function functionComplexity(parsed: Map<string, SourceFile>): FunctionComplexity
 	});
 }
 
+/** The complexity of the functions in the tool's Rust source, by the measure of the Rust limits. */
+function rustFunctionComplexity(root: string, files: string[]): FunctionComplexity[] {
+	return files.flatMap((file) =>
+		rustFunctions(readFileSync(join(root, file), "utf8")).map((fn) => ({
+			file,
+			name: fn.name,
+			line: fn.line,
+			end_line: fn.endLine,
+			complexity: fn.complexity,
+		})),
+	);
+}
+
 interface Inputs {
 	root: string;
 	files: string[];
@@ -114,7 +131,11 @@ async function toolMetrics({ root, files, baseline }: Inputs, tool: string): Pro
 		functions,
 		baseline_entries: baseline.filter((entry) => entry.file.startsWith(prefix)).length,
 	};
-	return { metrics, functions: functionComplexity(parsed) };
+	const rust = sources.filter((path) => RUST_FILE.test(path) && !RUST_TEST_FILE.test(path));
+	return {
+		metrics,
+		functions: [...functionComplexity(parsed), ...rustFunctionComplexity(root, rust)],
+	};
 }
 
 /** Architecture metrics for the ratchet, per tool. All tools when `tools` is empty. */

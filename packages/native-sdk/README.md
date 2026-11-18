@@ -1,7 +1,8 @@
 # suite-native
 
-The platform's crate for native tools. It gives a tool two things:
+The platform's crate for native tools. It gives a tool three things:
 
+- **The suite's icons.** `suite_native::icons` holds the Lucide icons the browser tools show, as a font, with one constant for each icon. See [Icons](#icons).
 - **Its version.** `suite_native::version()` returns the version the build was packaged as, such as `0.1.47`. Show it in the About dialog.
 - **In-app updates.** `suite_native::updates::Updater` asks the platform for a newer version, verifies it, downloads it, replaces the running program and restarts it.
 
@@ -70,6 +71,33 @@ match updater.check(Channel::Stable) {
 | `Signature` | The download is not signed, or not by the owner's key. |
 | `Checksum` | The downloaded file is not the one that was signed. |
 | `Install(detail)` | The file could not be saved, unpacked or put in place, or the new version could not be started. |
+
+## Icons
+
+`suite_native::icons` is the Lucide icon set that browser tools take from `lucide-solid`, at the same version, so a native tool shows the same icons. The set is a font: `icons::FONT` is the TrueType file, and each icon is a constant holding its character, named after the icon in capitals, such as `icons::PLAY`, `icons::SKIP_FORWARD` and `icons::UNDO_2`. `icons::named("skip-forward")` finds one by its Lucide name, and `icons::ALL` lists every icon. The names are the ones on [lucide.dev/icons](https://lucide.dev/icons).
+
+Give the font to egui once, when the app starts, as a fallback of the text font:
+
+```rust
+use eframe::egui::{FontData, FontDefinitions, FontFamily};
+use std::sync::Arc;
+use suite_native::icons;
+
+let mut fonts = FontDefinitions::default();
+fonts
+    .font_data
+    .insert(icons::FONT_NAME.to_owned(), Arc::new(FontData::from_static(icons::FONT)));
+fonts
+    .families
+    .entry(FontFamily::Proportional)
+    .or_default()
+    .push(icons::FONT_NAME.to_owned());
+creation.egui_ctx.set_fonts(fonts);
+```
+
+Then an icon is text: `RichText::new(icons::PLAY.to_string()).size(20.0)` in a button. [docs/styling.md](../../docs/styling.md#icons-in-a-native-tool) has the icon button pattern.
+
+The font and the constants are generated: after the `lucide-solid` version in `pnpm-workspace.yaml` changes, the owner runs `scripts/native-icons.sh`. The font's licence is in `assets/LUCIDE-LICENSE`.
 
 ## What install does
 

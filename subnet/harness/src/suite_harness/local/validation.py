@@ -12,6 +12,7 @@ from suite_harness.gates.playwright_report import TestKey
 from suite_harness.local.run import command_env, machine_fault, run_command
 from suite_shared.errors import ErrorCode, HarnessError
 from suite_shared.projects import Project
+from suite_shared.spec import load_spec
 
 CODE = "code"
 """The project name in a code test's key, where a browser test has its browser."""
@@ -111,9 +112,12 @@ def run_validation(
     report = out / "validation.json"
     report.unlink(missing_ok=True)
     binary = headless_binary(tree, project)
+    settings = out / "settings.json"
+    settings.write_text(json.dumps(load_spec(tree, project.id).settings()), encoding="utf-8")
     env = {
         "SUITE_FILES": ",".join(files),
         "SUITE_REPORT": str(report),
+        "SUITE_SETTINGS": str(settings),
         "SUITE_PROJECT": project.id,
         "SUITE_TOOL": project.tool_dir.removeprefix("tools/"),
         "SUITE_WORKERS": str(workers),

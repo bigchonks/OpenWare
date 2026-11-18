@@ -293,3 +293,30 @@ def test_a_session_issue_says_what_the_session_had_to_do() -> None:
     assert [issue.detail for issue in winner_issues(silent, silent, needs_session=True)] == [
         f"{title}: it does not"
     ]
+
+
+def test_a_control_that_plays_audio_is_listened_to_once_its_criterion_is_met() -> None:
+    spec = parse_spec(
+        {
+            "project": "demo",
+            "features": [
+                {
+                    "id": "demo.playback", "priority": 1, "directory": "playback", "summary": "Play",
+                    "commands": [{"id": "transport.play", "summary": "Plays"}],
+                    "controls": [
+                        {"role": "button", "name": "Play", "command": "transport.play",
+                         "sounds": "demo.playback.sound"},
+                        {"role": "button", "name": "Stop", "command": "transport.play"},
+                    ],
+                    "criteria": [
+                        {"id": "demo.playback.play", "given": "g", "when": "w", "then": "t"},
+                        {"id": "demo.playback.sound", "given": "g", "when": "w", "then": "t"},
+                    ],
+                }
+            ],
+        }
+    )  # fmt: skip
+    silent = interface_plan(spec, PROJECT, frozenset({"demo.playback.play"}))["checks"]
+    assert [check["sounds"] for check in silent] == [False, False]
+    heard = interface_plan(spec, PROJECT, frozenset({"demo.playback.sound"}))["checks"]
+    assert [check["sounds"] for check in heard] == [True, False]

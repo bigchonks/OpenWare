@@ -397,6 +397,26 @@ ui.ctx().accesskit_node_builder(response.id, |node| node.set_role(Role::MenuItem
 
 A status, readout, message dialog or alert keeps its spec name and carries the text it shows as its description (`node.set_description(...)`), such as Status with the description Stopped. File dialogs come from the system, through `rfd`, and audio devices through `cpal`, by the names the system gives them.
 
+### Icons in a native tool
+
+A native tool shows the same icons as a browser tool. They come from the `suite-native` crate ([its guide](../packages/native-sdk/README.md#icons)): the Lucide set as a font, with a constant for each icon, such as `suite_native::icons::PLAY`. Register the font once when the app starts, as that guide shows. Never draw an icon with the painter, and never use a letter or a symbol of the text font in an icon's place.
+
+An icon button is a square button, 32 pixels on each side, whose text is the icon at 20 pixels. Its accessible name is the action's name alone, and its tooltip is the name with the shortcut, as for a browser tool:
+
+```rust
+use eframe::egui::{Button, RichText, vec2};
+use suite_native::icons;
+
+let icon = RichText::new(icons::PLAY.to_string()).size(20.0);
+let response = ui
+    .add(Button::new(icon).min_size(vec2(32.0, 32.0)))
+    .on_hover_text("Play (Space)");
+ui.ctx()
+    .accesskit_node_builder(response.id, |node| node.set_label("Play"));
+```
+
+Use the icon people expect, as the browser tools do: `PLAY`, `PAUSE`, `SQUARE` to stop, `SKIP_BACK` and `SKIP_FORWARD`, `UNDO_2` and `REDO_2`, `ZOOM_IN` and `ZOOM_OUT`, `SCISSORS` to cut, `TRASH_2` to delete.
+
 ### Version and updates
 
 Every native tool has the same two items at the end of its Help menu, and its spec lists their controls ([D52](decisions/0052-versions-and-in-app-updates.md)):

@@ -168,6 +168,12 @@ export interface AudioTransport {
 	readonly state: "stopped" | "playing" | "paused" | "recording";
 	/** What Audio position reads: the play head's time, or the cursor's while stopped. */
 	readonly position: number;
+	/**
+	 * What playback sent to the playback device during the last transport.wait: the peak of each
+	 * device channel in dBFS, left first, and empty when it sent nothing or only silence. The
+	 * headless session opens no device; it reports what the interface sends to one.
+	 */
+	readonly output: readonly number[];
 	/** True while looping is on: Enable Looping reads as pressed and playback repeats the loop region. */
 	readonly looping: boolean;
 	/** The loop region, or null when there is none. */

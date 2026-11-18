@@ -1,5 +1,14 @@
 import { expect, test } from "vitest";
-import { type Editor, expectSelection, openEditor, select, setCursor, wait } from "./support.ts";
+import {
+	type Editor,
+	expectNear,
+	expectSelection,
+	openEditor,
+	select,
+	setCursor,
+	TOLERANCE,
+	wait,
+} from "./support.ts";
 
 function transport(tool: Editor) {
 	return tool.state().transport;
@@ -25,6 +34,22 @@ test("audio.playback.play", async () => {
 	expect(transport(tool).position, "playback reaches the project's end").toBeGreaterThan(0.9);
 	await wait(tool, 0.55);
 	expect(transport(tool).state, "stopped within 1.5 s").toBe("stopped");
+});
+
+test("audio.playback.sound", async () => {
+	const tool = await openEditor("tone.wav");
+	expect(transport(tool).output, "nothing is sent before playback").toEqual([]);
+	await tool.run("transport.play");
+	await wait(tool, 0.5);
+	const sent = transport(tool).output;
+	expect(sent.length, "channels sent to the playback device while playing").toBeGreaterThan(0);
+	for (const peak of sent) {
+		expectNear(peak, -6.02, TOLERANCE.aboutLevel, "peak sent to the playback device");
+	}
+	await wait(tool, 1);
+	expect(transport(tool).state).toBe("stopped");
+	await wait(tool, 0.2);
+	expect(transport(tool).output, "nothing is sent once playback has stopped").toEqual([]);
 });
 
 test("audio.playback.selection", async () => {

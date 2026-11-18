@@ -168,14 +168,15 @@ def interface_plan(
     one per shortcut. Controls whose name holds a placeholder, such as <file>, are left out.
 
     A check runs once its feature is built: one of the feature's criteria or bugs is in `met`
-    (`built`), or the build implements one of the feature's commands (`requires`). So a Save
+    (`built`), or the build implements one of the feature's commands (`requires`). A control that
+    plays audio is also listened to (`sounds`) once the criterion it names is in `met`. So a Save
     button in a dialog of a feature not built yet is not checked, though every tool can save. A shortcut is pressed with the focus on its command's `focus`, or
     the tool's `ui_check` focus."""
     commands = spec.commands()
     files = {
         cid
         for cid, command in commands.items()
-        if any(FILE_ARG.match(name) for name, _ in command.args)
+        if any(FILE_ARG.match(arg.name) for arg in command.args)
     } | {"open"}
     checks: list[dict[str, Any]] = []
     for feature in spec.features:
@@ -196,6 +197,7 @@ def interface_plan(
                 "chooser": control.command in files,
                 "requires": requires,
                 "built": built,
+                "sounds": control.sounds is not None and control.sounds in met,
             }
             opener = _opener(control, spec)
             if opener is not None:

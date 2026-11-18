@@ -82,7 +82,7 @@ The quality components each run from 0 to 1, where 1 means no problem:
 
 | Component | Measured by |
 |---|---|
-| complexity | The functions the change adds or modifies (those holding an added line), with their cognitive complexity from `suite metrics`: 1 less the share of them above `complexity_limit`. It depends only on the change, not on the size or history of the base. |
+| complexity | The functions the change adds or modifies (those holding an added line), with their cognitive complexity from `suite metrics`, in TypeScript and in Rust: 1 less the share of them above `complexity_limit`. It depends only on the change, not on the size or history of the base. |
 | tests | Of the completed features and fixed bugs, the share whose feature directory `tools/<project>/src/features/<feature directory>/` (for a bug, its feature's) gains or changes one of the miner's own unit test files, which the unit test step has run |
 
 Duplicated code is not a quality component: the ratchet already fails any increase in duplicated lines. Accessibility needs a browser, so the winner check covers it. The weights and `complexity_limit` are in `product/devsim.yaml`. Any gate failure scores 0.

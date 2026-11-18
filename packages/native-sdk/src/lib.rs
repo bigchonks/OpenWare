@@ -1,5 +1,6 @@
-//! What the platform gives every native tool: its version and in-app updates.
+//! What the platform gives every native tool: its version, in-app updates and the suite's icons.
 
+pub mod icons;
 mod settings;
 pub mod updates;
 

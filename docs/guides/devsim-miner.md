@@ -1,6 +1,6 @@
 # Mining in the development sim
 
-The agent miner runs a coding agent on your own computer for the [development sim](../devsim.md). Each project has rounds of its own, on its own clock. The miner starts from a round's base, gives the agent a prompt built from the spec and the docs, runs the same check the sim's validator runs, gives any failures back to the agent, and pushes each passing state that adds value to your ref. The work goes on through the project's later rounds while their base stays the same, so a round's close does not cut it short.
+The agent miner runs a coding agent on your own computer for the [development sim](../devsim.md). Each project has rounds of its own, on its own clock. The miner starts from a round's base, gives the agent a prompt built from the spec and the docs (the open features to work on now in full, the rest by name, to be read in the spec file), runs the same check the sim's validator runs, gives any failures back to the agent, and pushes each passing state that adds value to your ref. The work goes on through the project's later rounds while their base stays the same, so a round's close does not cut it short.
 
 It runs on Windows, macOS and Linux. It calls git, pnpm and node directly and never needs bash.
 

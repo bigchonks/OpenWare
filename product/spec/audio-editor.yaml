@@ -255,6 +255,10 @@ features:
         given: gap.wav is imported with the cursor at 1.0 s
         when: the user presses End, then Shift+Home
         then: End puts the cursor at 00:00:03.000, and Shift+Home selects 00:00:00.000 to 00:00:03.000
+      - id: audio.playback.sound
+        given: tone.wav is imported
+        when: the user presses Space, and playback runs to the project's end
+        then: while playing, the tone is sent to the playback device at its own level, peaking at about -6 dBFS, and once playback has stopped nothing is sent
   - id: audio.export
     priority: 1
     depends_on: [audio.workspace, audio.selection]
@@ -1323,7 +1327,7 @@ features:
         when: the user presses Shift+Alt+L, then Space
         then: Enable Looping no longer reads as pressed and playback runs to 3.0 s and stops
   - id: audio.import-formats
-    priority: 2
+    priority: 1
     depends_on: [audio.workspace]
     directory: import-formats
     summary: Import MP3, Ogg Vorbis, Opus, FLAC and AIFF files as well as WAV
@@ -1374,7 +1378,7 @@ features:
         args:
           amplification: the gain in dB, from -50 to 50
           newPeakAmplitude: the peak in dB the gain should give, set instead of amplification
-          allowClipping: true lets the new peak go above 0 dB; without it such a gain rejects and changes nothing, as the disabled Apply does
+          allowClipping: {about: "true lets the new peak go above 0 dB; without it such a gain rejects and changes nothing, as the disabled Apply does", default: false}
           preview: true plays the start of the selection, up to 6 s, with these settings, as Preview does, and changes nothing; every effect and generator command with a dialog takes it
       - id: effect.repeat-last
         summary: Applies the last effect again to the selection with the same settings, as Repeat Last Effect does; disabled before any effect
@@ -1439,6 +1443,10 @@ features:
         given: tone.wav is imported with all of it selected and the Amplify dialog open at -6 dB
         when: the user presses Preview, waits for it to end, cancels and exports
         then: the status bar read Playing. during the preview, and the file still peaks at -6.02 dBFS
+      - id: audio.effects.settings
+        given: tone.wav is imported with all of it selected
+        when: the user opens the dialog of each of the feature's commands and changes each setting to another value it allows
+        then: each dialog opens with the default the command lists for every setting, shows each changed value, and offers every factory preset the command lists
   - id: audio.normalize
     priority: 2
     depends_on: [audio.effects]
@@ -1448,10 +1456,10 @@ features:
       - id: effect.normalize
         summary: Applies Normalize to the selection, as the Normalize dialog's Apply does
         args:
-          removeDcOffset: true centres the audio on 0.0 vertically
-          normalizePeakAmplitude: true scales the audio so its peak reaches peakAmplitude
-          peakAmplitude: the peak in dB, from -145 to 0
-          normalizeStereoChannelsIndependently: true scales each channel of a stereo track on its own
+          removeDcOffset: {about: "true centres the audio on 0.0 vertically", default: true}
+          normalizePeakAmplitude: {about: "true scales the audio so its peak reaches peakAmplitude", default: true}
+          peakAmplitude: {about: "the peak in dB", default: -1, min: -145, max: 0}
+          normalizeStereoChannelsIndependently: {about: "true scales each channel of a stereo track on its own", default: false}
           preview: true plays the result as Preview does and changes nothing
     controls:
       - {role: menuitem, name: "Normalize", menu: ["Effect", "Volume and Compression"], opens: "Normalize", note: "in Effect > Volume and Compression"}
@@ -1470,6 +1478,10 @@ features:
         given: stereo.wav is imported with all of it selected
         when: the user applies Normalize with Peak amplitude (dB) -3 and Normalize stereo channels independently checked
         then: the exported left channel peaks at -3.0 dBFS and the right stays silent
+      - id: audio.normalize.settings
+        given: tone.wav is imported with all of it selected
+        when: the user opens the dialog of each of the feature's commands and changes each setting to another value it allows
+        then: each dialog opens with the default the command lists for every setting, shows each changed value, and offers every factory preset the command lists
   - id: audio.fades
     priority: 2
     depends_on: [audio.effects]
@@ -1531,7 +1543,7 @@ features:
       - id: effect.repeat
         summary: Repeats the selected audio, adding the copies straight after it, as the Repeat dialog's Apply does
         args:
-          numberOfRepeatsToAdd: how many copies to add, 1 or more
+          numberOfRepeatsToAdd: {about: "how many copies to add, 1 or more", default: 1}
           preview: true plays the result as Preview does and changes nothing
     controls:
       - {role: menuitem, name: "Repeat", menu: ["Effect", "Special"], opens: "Repeat", note: "in Effect > Special"}
@@ -1543,6 +1555,10 @@ features:
         given: tone.wav is imported with all of it selected
         when: the user applies Repeat with 2 repeats to add and exports
         then: the file is 3.000 s long at 440 Hz and the track holds one clip, tone, 0.000 to 3.000 s
+      - id: audio.repeat.settings
+        given: tone.wav is imported with all of it selected
+        when: the user opens the dialog of each of the feature's commands and changes each setting to another value it allows
+        then: each dialog opens with the default the command lists for every setting, shows each changed value, and offers every factory preset the command lists
   - id: audio.change-speed
     priority: 2
     depends_on: [audio.effects]
@@ -1552,9 +1568,9 @@ features:
       - id: effect.change-speed
         summary: Changes the selection's speed and pitch together, as the Change Speed and Pitch dialog's Apply does; faster audio gets shorter
         args:
-          speedMultiplier: the speed as a multiple; 2 doubles it
-          percentChange: the change in percent, from -99 to 400, set instead of speedMultiplier
-          standardVinylRpmFrom: the record speed to change from, as the option's text, 33 1/3, 45, 78 or n/a; with standardVinylRpmTo it sets the speed
+          speedMultiplier: {about: "the speed as a multiple; 2 doubles it", default: 1}
+          percentChange: {about: "the change in percent, set instead of speedMultiplier", default: 0, min: -99, max: 400}
+          standardVinylRpmFrom: {about: "the record speed to change from, as the option's text, 33 1/3, 45, 78 or n/a; with standardVinylRpmTo it sets the speed", default: "33 1/3", options: ["33 1/3", "45", "78", "n/a"]}
           standardVinylRpmTo: the record speed to change to, as for standardVinylRpmFrom
           newLength: the selection's length after the change, in seconds, set instead of the speed
           preview: true plays the result as Preview does and changes nothing
@@ -1575,6 +1591,10 @@ features:
         given: tone.wav is imported with all of it selected
         when: the user applies Change Speed and Pitch from 33 1/3 to 45 rpm and exports
         then: the file is about 0.741 s long at about 594 Hz
+      - id: audio.change-speed.settings
+        given: tone.wav is imported with all of it selected
+        when: the user opens the dialog of each of the feature's commands and changes each setting to another value it allows
+        then: each dialog opens with the default the command lists for every setting, shows each changed value, and offers every factory preset the command lists
   - id: audio.change-tempo
     priority: 2
     depends_on: [audio.effects]
@@ -1584,11 +1604,11 @@ features:
       - id: effect.change-tempo
         summary: Changes the selection's tempo without changing its pitch, as the Change Tempo dialog's Apply does
         args:
-          percentChange: the change in percent, from -95 to 400; 100 halves the length
+          percentChange: {about: "the change in percent; 100 halves the length", default: 0, min: -95, max: 400}
           beatsPerMinuteFrom: with beatsPerMinuteTo, sets the percent change from one tempo to another
           beatsPerMinuteTo: the tempo to change to
           lengthTo: the new length in seconds, set instead of the percent change
-          useHighQualityStretching: true uses the slower, better stretching
+          useHighQualityStretching: {about: "true uses the slower, better stretching", default: false}
           preview: true plays the result as Preview does and changes nothing
     controls:
       - {role: menuitem, name: "Change Tempo", menu: ["Effect", "Pitch and Tempo"], opens: "Change Tempo", note: "in Effect > Pitch and Tempo"}
@@ -1607,6 +1627,10 @@ features:
         given: tone.wav is imported with all of it selected
         when: the user applies Change Tempo with Beats per minute from 120 to 60 and exports
         then: the file is about 2.000 s long and its middle-half frequency is 440 Hz
+      - id: audio.change-tempo.settings
+        given: tone.wav is imported with all of it selected
+        when: the user opens the dialog of each of the feature's commands and changes each setting to another value it allows
+        then: each dialog opens with the default the command lists for every setting, shows each changed value, and offers every factory preset the command lists
   - id: audio.change-pitch
     priority: 2
     depends_on: [audio.effects]
@@ -1620,11 +1644,11 @@ features:
           octaveFrom: the octave beside Pitch from, such as 4 for A4
           pitchTo: the note to change to, as Pitch to shows it
           octaveTo: the octave beside Pitch to
-          semitones: the change in semitones
+          semitones: {about: "the change in semitones", default: 0}
           frequencyFrom: the frequency found in the selection, in Hz
           frequencyTo: the frequency to change to, in Hz
-          percentChange: the change in percent
-          useHighQualityStretching: true uses the slower, better stretching
+          percentChange: {about: "the change in percent", default: 0}
+          useHighQualityStretching: {about: "true uses the slower, better stretching", default: false}
           preview: true plays the result as Preview does and changes nothing
     controls:
       - {role: menuitem, name: "Change Pitch", menu: ["Effect", "Pitch and Tempo"], opens: "Change Pitch", note: "in Effect > Pitch and Tempo"}
@@ -1644,6 +1668,10 @@ features:
         given: tone.wav is imported with all of it selected
         when: the user opens Change Pitch, sets Frequency (Hz) to to 660 and applies
         then: Pitch from read A and Frequency (Hz) from about 440 when it opened, and the export's middle-half frequency is 660 Hz
+      - id: audio.change-pitch.settings
+        given: tone.wav is imported with all of it selected
+        when: the user opens the dialog of each of the feature's commands and changes each setting to another value it allows
+        then: each dialog opens with the default the command lists for every setting, shows each changed value, and offers every factory preset the command lists
   - id: audio.compressor
     priority: 2
     depends_on: [audio.effects]
@@ -1653,13 +1681,13 @@ features:
       - id: effect.compressor
         summary: Compresses the selection's dynamic range, as the Compressor dialog's Apply does
         args:
-          threshold: the level in dB above which the audio is compressed, from -60 to 0
-          makeUpGain: the gain in dB added after compressing, from -30 to 30
-          kneeWidth: the width in dB of the bend around the threshold, from 0 to 30
-          ratio: how much the level above the threshold is reduced, from 1 to 100
-          lookahead: in ms, from 0 to 1000
-          attack: in ms, from 0 to 200
-          release: in ms, from 0 to 1000
+          threshold: {about: "the level in dB above which the audio is compressed", default: -10, min: -60, max: 0}
+          makeUpGain: {about: "the gain in dB added after compressing", default: 0, min: -30, max: 30}
+          kneeWidth: {about: "the width in dB of the bend around the threshold", default: 5, min: 0, max: 30}
+          ratio: {about: "how much the level above the threshold is reduced", default: 10, min: 1, max: 100}
+          lookahead: {about: "in ms", default: 1, min: 0, max: 1000}
+          attack: {about: "in ms", default: 30, min: 0, max: 200}
+          release: {about: "in ms", default: 150, min: 0, max: 1000}
           preview: true plays the result as Preview does and changes nothing
     controls:
       - {role: menuitem, name: "Compressor", menu: ["Effect", "Volume and Compression"], opens: "Compressor", note: "in Effect > Volume and Compression"}
@@ -1681,6 +1709,10 @@ features:
         given: tone.wav is imported with all of it selected
         when: the user applies Compressor with Threshold (dB) 0 and Make-up gain (dB) 6 and exports
         then: the file peaks at about 0 dBFS
+      - id: audio.compressor.settings
+        given: tone.wav is imported with all of it selected
+        when: the user opens the dialog of each of the feature's commands and changes each setting to another value it allows
+        then: each dialog opens with the default the command lists for every setting, shows each changed value, and offers every factory preset the command lists
   - id: audio.limiter
     priority: 2
     depends_on: [audio.effects]
@@ -1690,11 +1722,11 @@ features:
       - id: effect.limiter
         summary: Limits the selection's peaks, as the Limiter dialog's Apply does
         args:
-          threshold: the level in dB the peaks are limited to, from -30 to 0
-          makeUpTarget: the level in dB the limited audio's peaks are raised to, from -30 to 0
-          kneeWidth: in dB, from 0 to 10
-          lookahead: in ms, from 0 to 50
-          release: in ms, from 0 to 1000
+          threshold: {about: "the level in dB the peaks are limited to", default: -5, min: -30, max: 0}
+          makeUpTarget: {about: "the level in dB the limited audio's peaks are raised to", default: -1, min: -30, max: 0}
+          kneeWidth: {about: "in dB", default: 2, min: 0, max: 10}
+          lookahead: {about: "in ms", default: 1, min: 0, max: 50}
+          release: {about: "in ms", default: 20, min: 0, max: 1000}
           preview: true plays the result as Preview does and changes nothing
     controls:
       - {role: menuitem, name: "Limiter", menu: ["Effect", "Volume and Compression"], opens: "Limiter", note: "in Effect > Volume and Compression"}
@@ -1714,6 +1746,10 @@ features:
         given: tone.wav is imported with all of it selected
         when: the user applies Limiter with Threshold (dB) -10, the rest default, and exports
         then: the file peaks at about -1.0 dBFS, within 0.3 dB
+      - id: audio.limiter.settings
+        given: tone.wav is imported with all of it selected
+        when: the user opens the dialog of each of the feature's commands and changes each setting to another value it allows
+        then: each dialog opens with the default the command lists for every setting, shows each changed value, and offers every factory preset the command lists
   - id: audio.pass-filters
     priority: 2
     depends_on: [audio.effects]
@@ -1723,14 +1759,14 @@ features:
       - id: effect.high-pass
         summary: Cuts the frequencies below a cutoff, as the High-Pass Filter dialog's Apply does
         args:
-          frequency: the cutoff in Hz, from 1 to half the track's rate
-          rollOff: how steeply it cuts, in dB per octave, 6, 12, 24, 36 or 48
+          frequency: {about: "the cutoff in Hz, from 1 to half the track's rate", default: 1000}
+          rollOff: {about: "how steeply it cuts, in dB per octave, 6, 12, 24, 36 or 48", default: 6}
           preview: true plays the result as Preview does and changes nothing
       - id: effect.low-pass
         summary: Cuts the frequencies above a cutoff, as the Low-Pass Filter dialog's Apply does
         args:
-          frequency: the cutoff in Hz, from 1 to half the track's rate
-          rollOff: how steeply it cuts, in dB per octave, 6, 12, 24, 36 or 48
+          frequency: {about: "the cutoff in Hz, from 1 to half the track's rate", default: 1000}
+          rollOff: {about: "how steeply it cuts, in dB per octave, 6, 12, 24, 36 or 48", default: 6}
           preview: true plays the result as Preview does and changes nothing
     controls:
       - {role: menuitem, name: "High-Pass Filter", menu: ["Effect", "EQ and Filters"], opens: "High-Pass Filter", note: "in Effect > EQ and Filters"}
@@ -1753,6 +1789,10 @@ features:
         given: tone.wav is imported with all of it selected
         when: the user applies High-Pass Filter at 4000 Hz with the default roll-off and exports
         then: the RMS falls by between 18 and 25 dB
+      - id: audio.pass-filters.settings
+        given: tone.wav is imported with all of it selected
+        when: the user opens the dialog of each of the feature's commands and changes each setting to another value it allows
+        then: each dialog opens with the default the command lists for every setting, shows each changed value, and offers every factory preset the command lists
   - id: audio.echo
     priority: 2
     depends_on: [audio.effects]
@@ -1762,8 +1802,8 @@ features:
       - id: effect.echo
         summary: Adds repeating echoes inside the selection, which keeps its length, as the Echo dialog's Apply does
         args:
-          delayTime: the time in seconds between echoes
-          decayFactor: each echo's level as a multiple of the one before
+          delayTime: {about: "the time in seconds between echoes", default: 1}
+          decayFactor: {about: "each echo's level as a multiple of the one before", default: 0.5}
           preview: true plays the result as Preview does and changes nothing
     controls:
       - {role: menuitem, name: "Echo", menu: ["Effect", "Delay and Reverb"], opens: "Echo", note: "in Effect > Delay and Reverb"}
@@ -1776,6 +1816,10 @@ features:
         given: gap.wav is imported with all of it selected
         when: the user applies Echo with Delay time (seconds) 1 and Decay factor 0.5 and exports
         then: the file is 3.000 s long, 0.5 to 1.0 s is silent, and 1.0 to 1.5 s holds the tone at a peak of about -12 dBFS
+      - id: audio.echo.settings
+        given: tone.wav is imported with all of it selected
+        when: the user opens the dialog of each of the feature's commands and changes each setting to another value it allows
+        then: each dialog opens with the default the command lists for every setting, shows each changed value, and offers every factory preset the command lists
   - id: audio.truncate-silence
     priority: 2
     depends_on: [audio.effects]
@@ -1785,12 +1829,12 @@ features:
       - id: effect.truncate-silence
         summary: Shortens the silent stretches in the selection, as the Truncate Silence dialog's Apply does
         args:
-          threshold: the level in dB below which audio counts as silence, from -80 to -20
-          duration: the shortest silence acted on, in seconds
-          action: truncate (Truncate Detected Silence) or compress (Compress Excess Silence)
-          truncateTo: for truncate, the length in seconds each silence is cut to
-          compressTo: for compress, the percent of each silence's length beyond duration that is kept, from 0 to 99.9
-          truncateTracksIndependently: true shortens each selected track's silences on its own
+          threshold: {about: "the level in dB below which audio counts as silence", default: -20, min: -80, max: -20}
+          duration: {about: "the shortest silence acted on, in seconds", default: 0.5, min: 0.1, max: 10000}
+          action: {about: "truncate (Truncate Detected Silence) or compress (Compress Excess Silence)", default: "truncate", options: ["truncate", "compress"]}
+          truncateTo: {about: "for truncate, the length in seconds each silence is cut to", default: 0.5, min: 0, max: 10000}
+          compressTo: {about: "for compress, the percent of each silence's length beyond duration that is kept", default: 50, min: 0, max: 99.9}
+          truncateTracksIndependently: {about: "true shortens each selected track's silences on its own", default: false}
           preview: true plays the result as Preview does and changes nothing
     controls:
       - {role: menuitem, name: "Truncate Silence", menu: ["Effect", "Special"], opens: "Truncate Silence", note: "in Effect > Special"}
@@ -1811,6 +1855,10 @@ features:
         given: gap.wav is imported with all of it selected
         when: the user applies Truncate Silence with Action Compress Excess Silence and Compress to (%) 50 and exports
         then: the file is about 2.250 s long
+      - id: audio.truncate-silence.settings
+        given: tone.wav is imported with all of it selected
+        when: the user opens the dialog of each of the feature's commands and changes each setting to another value it allows
+        then: each dialog opens with the default the command lists for every setting, shows each changed value, and offers every factory preset the command lists
   - id: audio.noise-reduction
     priority: 2
     depends_on: [audio.effects]
@@ -1822,10 +1870,10 @@ features:
       - id: effect.noise-reduction
         summary: Reduces the noise the noise profile describes in the selection, as the Noise Reduction dialog's Apply does. Without a profile it rejects with the alert's text, which asks for one first, and changes nothing
         args:
-          noiseReduction: how much the noise is reduced, in dB, from 0 to 48
-          sensitivity: from 0.01 to 24
-          frequencySmoothing: in bands, from 0 to 12
-          residue: true leaves only what would be removed, as the Residue radio does; false is Reduce
+          noiseReduction: {about: "how much the noise is reduced, in dB", default: 6, min: 0, max: 48}
+          sensitivity: {about: "from 0.01 to 24", default: 6, min: 0.01, max: 24}
+          frequencySmoothing: {about: "in bands", default: 6, min: 0, max: 12}
+          residue: {about: "true leaves only what would be removed, as the Residue radio does; false is Reduce", default: false}
           preview: true plays the result as Preview does and changes nothing
     controls:
       - {role: menuitem, name: "Noise Reduction", menu: ["Effect", "Noise Removal and Repair"], opens: "Noise Reduction", note: "in Effect > Noise Removal and Repair"}
@@ -1846,6 +1894,10 @@ features:
         given: noisy.wav is imported with all of it selected and no noise profile taken
         when: the user opens Noise Reduction and presses Apply
         then: an alert in the dialog asks for a noise profile first, and the audio is unchanged
+      - id: audio.noise-reduction.settings
+        given: tone.wav is imported with all of it selected
+        when: the user opens the dialog of each of the feature's commands and changes each setting to another value it allows
+        then: each dialog opens with the default the command lists for every setting, shows each changed value, and offers every factory preset the command lists
   - id: audio.tone
     priority: 2
     depends_on: [audio.effects]
@@ -1855,9 +1907,9 @@ features:
       - id: generate.tone
         summary: Generates a tone, as the Tone dialog's Generate does. Every generator's sound replaces the selection, is inserted at the cursor, or goes on a new track named after the generator at 0 s when no track is selected
         args:
-          waveform: sine, square, sawtooth, square-no-alias or triangle
-          frequency: in Hz, from 1 to half the project rate
-          amplitude: the peak, from 0 to 1
+          waveform: {about: "sine, square, sawtooth, square-no-alias or triangle", default: "sine", options: ["sine", "square", "sawtooth", "square-no-alias", "triangle"]}
+          frequency: {about: "in Hz, from 1 to half the project rate", default: 440, min: 1, max: 22050}
+          amplitude: {about: "the peak", default: 0.8, min: 0, max: 1}
           duration: in seconds; every generator takes it, opening at the selection's length, or 30 s with only a cursor or nothing selected
           preview: true plays the result as Preview does and changes nothing
     controls:
@@ -1886,6 +1938,10 @@ features:
         given: tone.wav is imported with all of it selected
         when: the user generates a Tone with Waveform Square and Amplitude (0-1) 0.5 and exports
         then: the file's peak and RMS are both -6.02 dBFS, within 0.2 dB
+      - id: audio.tone.settings
+        given: tone.wav is imported with all of it selected
+        when: the user opens the dialog of each of the feature's commands and changes each setting to another value it allows
+        then: each dialog opens with the default the command lists for every setting, shows each changed value, and offers every factory preset the command lists
   - id: audio.noise
     priority: 2
     depends_on: [audio.tone]
@@ -1895,8 +1951,8 @@ features:
       - id: generate.noise
         summary: Generates noise, as the Noise dialog's Generate does
         args:
-          noiseType: white, pink or brownian
-          amplitude: the peak, from 0 to 1
+          noiseType: {about: "white, pink or brownian", default: "white", options: ["white", "pink", "brownian"]}
+          amplitude: {about: "the peak", default: 0.8, min: 0, max: 1}
           duration: in seconds
           preview: true plays the result as Preview does and changes nothing
     controls:
@@ -1914,6 +1970,10 @@ features:
         given: tone.wav is imported with all of it selected
         when: the user generates Pink noise and exports
         then: the band from 50 to 150 Hz holds at least 10 dB more energy than the band from 4,950 to 5,050 Hz
+      - id: audio.noise.settings
+        given: tone.wav is imported with all of it selected
+        when: the user opens the dialog of each of the feature's commands and changes each setting to another value it allows
+        then: each dialog opens with the default the command lists for every setting, shows each changed value, and offers every factory preset the command lists
   - id: audio.silence
     priority: 2
     depends_on: [audio.tone]
@@ -1946,10 +2006,10 @@ features:
       - id: effect.loudness-normalization
         summary: Applies Loudness Normalization, which brings the selected audio to the target perceived loudness or RMS level
         args:
-          normalize: perceived-loudness, measured in LUFS as in EBU R 128, or rms, in dB
-          target: the Target, from -145 to 0
-          normalizeStereoChannelsIndependently: true or false
-          treatMonoAsDualMono: true or false; while true, a mono track counts as dual-mono
+          normalize: {about: "perceived-loudness, measured in LUFS as in EBU R 128, or rms, in dB", default: "perceived-loudness", options: ["perceived-loudness", "rms"]}
+          target: {about: "the Target", default: -23, min: -145, max: 0}
+          normalizeStereoChannelsIndependently: {about: "true or false", default: false}
+          treatMonoAsDualMono: {about: "true or false; while true, a mono track counts as dual-mono", default: true}
     controls:
       - {role: menuitem, name: "Loudness Normalization", menu: ["Effect", "Volume and Compression"], opens: "Loudness Normalization", note: "in Effect > Volume and Compression"}
       - {role: dialog, name: "Loudness Normalization"}
@@ -1967,6 +2027,10 @@ features:
         given: tone.wav is imported with all of it selected
         when: the user applies Loudness Normalization to RMS with Target -20 and exports
         then: the file's RMS is -20.0 dBFS
+      - id: audio.loudness.settings
+        given: tone.wav is imported with all of it selected
+        when: the user opens the dialog of each of the feature's commands and changes each setting to another value it allows
+        then: each dialog opens with the default the command lists for every setting, shows each changed value, and offers every factory preset the command lists
   - id: audio.bass-treble
     priority: 3
     depends_on: [audio.effects]
@@ -1976,10 +2040,10 @@ features:
       - id: effect.bass-treble
         summary: Applies Bass and Treble, a low shelf and a high shelf, to the selected audio
         args:
-          bass: Bass in dB, from -30 to 30
-          treble: Treble in dB, from -30 to 30
-          volume: Volume in dB, from -30 to 30
-          linkVolumeControlToToneControls: true or false
+          bass: {about: "Bass in dB", default: 0, min: -30, max: 30}
+          treble: {about: "Treble in dB", default: 0, min: -30, max: 30}
+          volume: {about: "Volume in dB", default: 0, min: -30, max: 30}
+          linkVolumeControlToToneControls: {about: "true or false", default: false}
     controls:
       - {role: menuitem, name: "Bass and Treble", menu: ["Effect", "EQ and Filters"], opens: "Bass and Treble", note: "in Effect > EQ and Filters"}
       - {role: dialog, name: "Bass and Treble"}
@@ -1997,6 +2061,10 @@ features:
         given: chord.wav is imported with all of it selected
         when: the user applies Bass and Treble with Treble (dB) 6 and exports
         then: the 5,000 Hz component rises by 4 to 6.5 dB and the 100 Hz component changes by less than 1 dB
+      - id: audio.bass-treble.settings
+        given: tone.wav is imported with all of it selected
+        when: the user opens the dialog of each of the feature's commands and changes each setting to another value it allows
+        then: each dialog opens with the default the command lists for every setting, shows each changed value, and offers every factory preset the command lists
   - id: audio.graphic-eq
     priority: 3
     depends_on: [audio.effects]
@@ -2062,8 +2130,8 @@ features:
       - id: effect.notch-filter
         summary: Applies Notch Filter, which removes a narrow band around a frequency, to the selected audio
         args:
-          frequency: Frequency in Hz
-          q: Q, 0.1 and up; higher is narrower
+          frequency: {about: "Frequency in Hz", default: 60}
+          q: {about: "Q, 0.1 and up; higher is narrower", default: 1}
     controls:
       - {role: menuitem, name: "Notch Filter", menu: ["Effect", "EQ and Filters"], opens: "Notch Filter", note: "in Effect > EQ and Filters"}
       - {role: dialog, name: "Notch Filter"}
@@ -2075,6 +2143,10 @@ features:
         given: chord.wav is imported with all of it selected
         when: the user applies Notch Filter at 100 Hz with Q 1 and exports
         then: the 100 Hz component falls by at least 20 dB and the 5,000 Hz component changes by less than 1 dB
+      - id: audio.notch.settings
+        given: tone.wav is imported with all of it selected
+        when: the user opens the dialog of each of the feature's commands and changes each setting to another value it allows
+        then: each dialog opens with the default the command lists for every setting, shows each changed value, and offers every factory preset the command lists
   - id: audio.shelf
     priority: 3
     depends_on: [audio.effects]
@@ -2084,9 +2156,9 @@ features:
       - id: effect.shelf-filter
         summary: Applies Shelf Filter, which raises or lowers everything below or above a frequency, to the selected audio
         args:
-          filterType: low-shelf or high-shelf
-          frequency: Frequency in Hz, from 10 to 10000
-          amount: Amount in dB, from -72 to 72
+          filterType: {about: "low-shelf or high-shelf", default: "low-shelf", options: ["low-shelf", "high-shelf"]}
+          frequency: {about: "Frequency in Hz", default: 1000, min: 10, max: 10000}
+          amount: {about: "Amount in dB", default: -6, min: -72, max: 72}
     controls:
       - {role: menuitem, name: "Shelf Filter", menu: ["Effect", "EQ and Filters"], opens: "Shelf Filter", note: "in Effect > EQ and Filters"}
       - {role: dialog, name: "Shelf Filter"}
@@ -2103,6 +2175,10 @@ features:
         given: chord.wav is imported with all of it selected
         when: the user applies Shelf Filter with Filter type High-shelf and exports
         then: the 5,000 Hz component falls by 5 to 7 dB and the 100 Hz component changes by less than 1 dB
+      - id: audio.shelf.settings
+        given: tone.wav is imported with all of it selected
+        when: the user opens the dialog of each of the feature's commands and changes each setting to another value it allows
+        then: each dialog opens with the default the command lists for every setting, shows each changed value, and offers every factory preset the command lists
   - id: audio.classic-filters
     priority: 3
     depends_on: [audio.effects]
@@ -2112,12 +2188,12 @@ features:
       - id: effect.classic-filters
         summary: Applies Classic Filters, a Butterworth or Chebyshev lowpass or highpass filter, to the selected audio
         args:
-          filterType: butterworth, chebyshev-type-i or chebyshev-type-ii
-          order: the Order, from 1 to 10
-          passbandRipple: Passband Ripple in dB, for chebyshev-type-i
-          subtype: lowpass or highpass
-          cutoff: Cutoff in Hz
-          minimumStopbandAttenuation: Minimum Stopband Attenuation in dB, for chebyshev-type-ii
+          filterType: {about: "butterworth, chebyshev-type-i or chebyshev-type-ii", default: "butterworth", options: ["butterworth", "chebyshev-type-i", "chebyshev-type-ii"]}
+          order: {about: "the Order", default: 1, min: 1, max: 10}
+          passbandRipple: {about: "Passband Ripple in dB, for chebyshev-type-i", default: 1}
+          subtype: {about: "lowpass or highpass", default: "lowpass", options: ["lowpass", "highpass"]}
+          cutoff: {about: "Cutoff in Hz", default: 1000}
+          minimumStopbandAttenuation: {about: "Minimum Stopband Attenuation in dB, for chebyshev-type-ii", default: 30}
     controls:
       - {role: menuitem, name: "Classic Filters", menu: ["Effect", "Legacy"], opens: "Classic Filters", note: "in Effect > Legacy"}
       - {role: dialog, name: "Classic Filters", note: "draws the filter's response over frequency"}
@@ -2133,6 +2209,10 @@ features:
         given: chord.wav is imported with all of it selected
         when: the user applies Classic Filters, Butterworth Lowpass of order 4 at 1000 Hz, and exports
         then: the 5,000 Hz component falls by at least 40 dB and the 100 Hz component changes by less than 1 dB
+      - id: audio.classic-filters.settings
+        given: tone.wav is imported with all of it selected
+        when: the user opens the dialog of each of the feature's commands and changes each setting to another value it allows
+        then: each dialog opens with the default the command lists for every setting, shows each changed value, and offers every factory preset the command lists
   - id: audio.auto-duck
     priority: 3
     depends_on: [audio.effects]
@@ -2142,13 +2222,13 @@ features:
       - id: effect.auto-duck
         summary: Applies Auto Duck, which lowers the selected audio while the control track, the track below the selected tracks, is above the threshold. With no track below, it rejects with the alert's text
         args:
-          duckAmount: Duck amount in dB
-          maximumPause: Maximum pause in seconds
-          outerFadeDownLength: Outer fade down length in seconds
+          duckAmount: {about: "Duck amount in dB", default: -12}
+          maximumPause: {about: "Maximum pause in seconds", default: 1}
+          outerFadeDownLength: {about: "Outer fade down length in seconds", default: 0.5}
           outerFadeUpLength: Outer fade up length in seconds
           innerFadeDownLength: Inner fade down length in seconds
           innerFadeUpLength: Inner fade up length in seconds
-          threshold: Threshold in dB
+          threshold: {about: "Threshold in dB", default: -30}
     controls:
       - {role: menuitem, name: "Auto Duck", menu: ["Effect", "Volume and Compression"], opens: "Auto Duck", note: "in Effect > Volume and Compression; the track below the selected tracks is the control track"}
       - {role: dialog, name: "Auto Duck", note: "draws the ducking shape"}
@@ -2166,6 +2246,10 @@ features:
         given: tone.wav is imported with all of it selected
         when: the user chooses Auto Duck
         then: an alert says a control track must be placed below the selected tracks, and the audio is unchanged
+      - id: audio.auto-duck.settings
+        given: tone.wav is imported with all of it selected
+        when: the user opens the dialog of each of the feature's commands and changes each setting to another value it allows
+        then: each dialog opens with the default the command lists for every setting, shows each changed value, and offers every factory preset the command lists
   - id: audio.adjustable-fade
     priority: 3
     depends_on: [audio.effects]
@@ -2175,12 +2259,12 @@ features:
       - id: effect.adjustable-fade
         summary: Applies Adjustable Fade, a fade of the chosen shape between two levels, to the selected audio
         args:
-          fadeType: fade-up, fade-down, s-curve-up or s-curve-down
-          midFadeAdjust: Mid-fade Adjust in percent, from -100 to 100
-          startEndAs: percent-of-original or db-gain, the unit of start and end
-          start: Start (or end)
-          end: End (or start)
-          handyPresets: none, or a preset as its option reads in lowercase with hyphens, such as linear-in, linear-out or s-curve-out, which overrides the other settings
+          fadeType: {about: "fade-up, fade-down, s-curve-up or s-curve-down", default: "fade-up", options: ["fade-up", "fade-down", "s-curve-up", "s-curve-down"]}
+          midFadeAdjust: {about: "Mid-fade Adjust in percent", default: 0, min: -100, max: 100}
+          startEndAs: {about: "percent-of-original or db-gain, the unit of start and end", default: "percent-of-original", options: ["percent-of-original", "db-gain"]}
+          start: {about: "Start (or end)", default: 0}
+          end: {about: "End (or start)", default: 100}
+          handyPresets: {about: "none, or a preset as its option reads in lowercase with hyphens, such as linear-in, linear-out or s-curve-out, which overrides the other settings", default: "none"}
     controls:
       - {role: menuitem, name: "Adjustable Fade", menu: ["Effect", "Fading"], opens: "Adjustable Fade", note: "in Effect > Fading"}
       - {role: dialog, name: "Adjustable Fade"}
@@ -2200,6 +2284,10 @@ features:
         given: tone.wav is imported with all of it selected
         when: the user applies Adjustable Fade with Handy Presets Linear Out and exports
         then: the first 10 % has an RMS of about -9.5 dBFS and the last sample is within 0.001 of 0
+      - id: audio.adjustable-fade.settings
+        given: tone.wav is imported with all of it selected
+        when: the user opens the dialog of each of the feature's commands and changes each setting to another value it allows
+        then: each dialog opens with the default the command lists for every setting, shows each changed value, and offers every factory preset the command lists
   - id: audio.crossfades
     priority: 3
     depends_on: [audio.effects, audio.clips, audio.mixing]
@@ -2211,9 +2299,9 @@ features:
       - id: effect.crossfade-tracks
         summary: Applies Crossfade Tracks to two selected tracks, fading one out and the other in across the selection
         args:
-          fadeType: constant-gain, constant-power-1, constant-power-2 or custom-curve
-          customCurve: Custom curve, from 0 to 1, for custom-curve
-          fadeDirection: automatic, alternating-out-in or alternating-in-out
+          fadeType: {about: "constant-gain, constant-power-1, constant-power-2 or custom-curve", default: "constant-gain", options: ["constant-gain", "constant-power-1", "constant-power-2", "custom-curve"]}
+          customCurve: {about: "Custom curve, for custom-curve", default: 0, min: 0, max: 1}
+          fadeDirection: {about: "automatic, alternating-out-in or alternating-in-out", default: "automatic", options: ["automatic", "alternating-out-in", "alternating-in-out"]}
     controls:
       - {role: menuitem, name: "Crossfade Clips", menu: ["Effect", "Fading"], command: effect.crossfade-clips, note: "in Effect > Fading; no dialog; with a selection across the boundary of two touching clips, fades the first out and the second in across it and joins them into one clip"}
       - {role: menuitem, name: "Crossfade Tracks", menu: ["Effect", "Fading"], opens: "Crossfade Tracks", note: "in Effect > Fading; for two selected tracks, fades one out and the other in across the selection"}
@@ -2231,6 +2319,10 @@ features:
         given: tone.wav is imported twice with both tracks selected from 0 to 1.0 s
         when: the user applies Crossfade Tracks with Constant Gain and exports, then mutes the second track and exports again
         then: the first file keeps a peak of -6.02 dBFS throughout, and in the second the first 10 % is at least 15 dB louder than the last 10 %
+      - id: audio.crossfades.settings
+        given: tone.wav is imported with all of it selected
+        when: the user opens the dialog of each of the feature's commands and changes each setting to another value it allows
+        then: each dialog opens with the default the command lists for every setting, shows each changed value, and offers every factory preset the command lists
   - id: audio.studio-fade-out
     priority: 3
     depends_on: [audio.effects]
@@ -2255,8 +2347,8 @@ features:
       - id: effect.paulstretch
         summary: Applies Paulstretch, which stretches the selected audio to many times its length
         args:
-          stretchFactor: Stretch Factor, 1 and up
-          timeResolution: Time Resolution in seconds, 0.01 and up
+          stretchFactor: {about: "Stretch Factor, 1 and up", default: 10}
+          timeResolution: {about: "Time Resolution in seconds, 0.01 and up", default: 0.25}
     controls:
       - {role: menuitem, name: "Paulstretch", menu: ["Effect", "Pitch and Tempo"], opens: "Paulstretch", note: "in Effect > Pitch and Tempo"}
       - {role: dialog, name: "Paulstretch"}
@@ -2268,6 +2360,10 @@ features:
         given: tone.wav is imported with all of it selected
         when: the user applies Paulstretch with the default settings and exports
         then: the file is between 9.5 and 10.5 s long and its middle-half frequency is about 440 Hz
+      - id: audio.paulstretch.settings
+        given: tone.wav is imported with all of it selected
+        when: the user opens the dialog of each of the feature's commands and changes each setting to another value it allows
+        then: each dialog opens with the default the command lists for every setting, shows each changed value, and offers every factory preset the command lists
   - id: audio.sliding-stretch
     priority: 3
     depends_on: [audio.effects]
@@ -2277,10 +2373,10 @@ features:
       - id: effect.sliding-stretch
         summary: Applies Sliding Stretch, which changes tempo and pitch gradually from the start of the selected audio to its end
         args:
-          initialTempoChange: Initial Tempo Change in percent, from -90 to 500
-          finalTempoChange: Final Tempo Change in percent, from -90 to 500
-          initialPitchShift: Initial Pitch Shift in semitones, from -12 to 12; the percent field follows it
-          finalPitchShift: Final Pitch Shift in semitones, from -12 to 12; the percent field follows it
+          initialTempoChange: {about: "Initial Tempo Change in percent", default: 0, min: -90, max: 500}
+          finalTempoChange: {about: "Final Tempo Change in percent", default: 0, min: -90, max: 500}
+          initialPitchShift: {about: "Initial Pitch Shift in semitones; the percent field follows it", default: 0, min: -12, max: 12}
+          finalPitchShift: {about: "Final Pitch Shift in semitones; the percent field follows it", default: 0, min: -12, max: 12}
     controls:
       - {role: menuitem, name: "Sliding Stretch", menu: ["Effect", "Pitch and Tempo"], opens: "Sliding Stretch", note: "in Effect > Pitch and Tempo"}
       - {role: dialog, name: "Sliding Stretch"}
@@ -2296,6 +2392,10 @@ features:
         given: tone.wav is imported with all of it selected
         when: the user applies Sliding Stretch with Final Tempo Change (%) 100 and exports
         then: the file is between 0.6 and 0.85 s long with a middle-half frequency of about 440 Hz
+      - id: audio.sliding-stretch.settings
+        given: tone.wav is imported with all of it selected
+        when: the user opens the dialog of each of the feature's commands and changes each setting to another value it allows
+        then: each dialog opens with the default the command lists for every setting, shows each changed value, and offers every factory preset the command lists
   - id: audio.click-removal
     priority: 3
     depends_on: [audio.effects]
@@ -2305,8 +2405,8 @@ features:
       - id: effect.click-removal
         summary: Applies Click Removal, which removes clicks and pops from the selected audio
         args:
-          threshold: Threshold, from 0 to 900; lower is more sensitive
-          maxSpikeWidth: Max Spike Width, from 0 to 40; higher is more sensitive
+          threshold: {about: "Threshold; lower is more sensitive", default: 200, min: 0, max: 900}
+          maxSpikeWidth: {about: "Max Spike Width; higher is more sensitive", default: 20, min: 0, max: 40}
     controls:
       - {role: menuitem, name: "Click Removal", menu: ["Effect", "Noise Removal and Repair"], opens: "Click Removal", note: "in Effect > Noise Removal and Repair"}
       - {role: dialog, name: "Click Removal"}
@@ -2318,6 +2418,10 @@ features:
         given: clicks.wav is imported with all of it selected
         when: the user applies Click Removal with the default settings and exports
         then: the file peaks below -5.5 dBFS and its RMS is within 0.5 dB of -9.03 dBFS
+      - id: audio.click-removal.settings
+        given: tone.wav is imported with all of it selected
+        when: the user opens the dialog of each of the feature's commands and changes each setting to another value it allows
+        then: each dialog opens with the default the command lists for every setting, shows each changed value, and offers every factory preset the command lists
   - id: audio.clip-fix
     priority: 3
     depends_on: [audio.effects]
@@ -2327,8 +2431,8 @@ features:
       - id: effect.clip-fix
         summary: Applies Clip Fix, which rebuilds clipped peaks in the selected audio
         args:
-          thresholdOfClipping: Threshold of Clipping in percent, from 0 to 100
-          reduceAmplitudeToAllowForRestoredPeaks: the reduction in dB, from -30 to 0
+          thresholdOfClipping: {about: "Threshold of Clipping in percent", default: 95, min: 0, max: 100}
+          reduceAmplitudeToAllowForRestoredPeaks: {about: "the reduction in dB", default: -9, min: -30, max: 0}
     controls:
       - {role: menuitem, name: "Clip Fix", menu: ["Effect", "Noise Removal and Repair"], opens: "Clip Fix", note: "in Effect > Noise Removal and Repair"}
       - {role: dialog, name: "Clip Fix"}
@@ -2340,6 +2444,10 @@ features:
         given: clipped.wav is imported with all of it selected
         when: the user applies Clip Fix with the default settings and exports
         then: the file peaks between -9 and -3 dBFS and has no run of 3 or more consecutive samples at its peak level
+      - id: audio.clip-fix.settings
+        given: tone.wav is imported with all of it selected
+        when: the user opens the dialog of each of the feature's commands and changes each setting to another value it allows
+        then: each dialog opens with the default the command lists for every setting, shows each changed value, and offers every factory preset the command lists
   - id: audio.noise-gate
     priority: 3
     depends_on: [audio.effects]
@@ -2349,14 +2457,14 @@ features:
       - id: effect.noise-gate
         summary: Applies Noise Gate, which lowers the selected audio while it is below the threshold. With selectFunction analyze-noise-level it changes nothing and resolves with the noise level instead
         args:
-          selectFunction: gate or analyze-noise-level
-          stereoLinking: link-stereo-tracks or dont-link-stereo
-          gateThreshold: Gate threshold in dB, from -96 to -6
-          gateFrequenciesAbove: Gate frequencies above in kHz, from 0 to 10
-          levelReduction: Level reduction in dB, from -100 to 0
-          attack: Attack in ms
-          hold: Hold in ms
-          decay: Decay in ms
+          selectFunction: {about: "gate or analyze-noise-level", default: "gate", options: ["gate", "analyze-noise-level"]}
+          stereoLinking: {about: "link-stereo-tracks or dont-link-stereo", default: "link-stereo-tracks", options: ["link-stereo-tracks", "dont-link-stereo"]}
+          gateThreshold: {about: "Gate threshold in dB", default: -40, min: -96, max: -6}
+          gateFrequenciesAbove: {about: "Gate frequencies above in kHz", default: 0, min: 0, max: 10}
+          levelReduction: {about: "Level reduction in dB", default: -24, min: -100, max: 0}
+          attack: {about: "Attack in ms", default: 10, min: 1, max: 1000}
+          hold: {about: "Hold in ms", default: 50, min: 0, max: 2000}
+          decay: {about: "Decay in ms", default: 100, min: 10, max: 4000}
         result: with selectFunction analyze-noise-level, an AudioAnalysis whose message reports the noise level
     controls:
       - {role: menuitem, name: "Noise Gate", menu: ["Effect", "Noise Removal and Repair"], opens: "Noise Gate", note: "in Effect > Noise Removal and Repair"}
@@ -2373,6 +2481,10 @@ features:
         given: noisy.wav is imported with all of it selected
         when: the user applies Noise Gate with Gate threshold (dB) -30, the rest default, and exports
         then: the RMS of 0.0 to 0.4 s falls by at least 20 dB and the RMS of 0.7 to 1.3 s changes by less than 1 dB
+      - id: audio.noise-gate.settings
+        given: tone.wav is imported with all of it selected
+        when: the user opens the dialog of each of the feature's commands and changes each setting to another value it allows
+        then: each dialog opens with the default the command lists for every setting, shows each changed value, and offers every factory preset the command lists
   - id: audio.repair
     priority: 3
     depends_on: [audio.effects]
@@ -2402,13 +2514,13 @@ features:
       - id: effect.delay
         summary: Applies Delay, which adds a series of echoes that may lengthen the selected audio
         args:
-          delayType: regular, bouncing-ball or reverse-bouncing-ball
-          delayLevelPerEcho: Delay level per echo in dB, from -30 to 1
-          delayTime: Delay time in seconds, from 0 to 5
-          pitchChangeEffect: pitch-tempo, low-quality-pitch-shift or high-quality-pitch-shift
-          pitchChangePerEcho: Pitch change per echo in semitones, from -2 to 2
-          numberOfEchoes: Number of echoes, from 1 to 30
-          allowDurationToChange: true for Yes, false for No
+          delayType: {about: "regular, bouncing-ball or reverse-bouncing-ball", default: "regular", options: ["regular", "bouncing-ball", "reverse-bouncing-ball"]}
+          delayLevelPerEcho: {about: "Delay level per echo in dB", default: -6, min: -30, max: 1}
+          delayTime: {about: "Delay time in seconds", default: 0.3, min: 0, max: 5}
+          pitchChangeEffect: {about: "pitch-tempo, low-quality-pitch-shift or high-quality-pitch-shift", default: "pitch-tempo", options: ["pitch-tempo", "low-quality-pitch-shift", "high-quality-pitch-shift"]}
+          pitchChangePerEcho: {about: "Pitch change per echo in semitones", default: 0, min: -2, max: 2}
+          numberOfEchoes: {about: "Number of echoes", default: 5, min: 1, max: 30}
+          allowDurationToChange: {about: "true for Yes, false for No", default: true}
     controls:
       - {role: menuitem, name: "Delay", menu: ["Effect", "Delay and Reverb"], opens: "Delay", note: "in Effect > Delay and Reverb"}
       - {role: dialog, name: "Delay"}
@@ -2429,6 +2541,10 @@ features:
         given: tone.wav is imported with all of it selected
         when: the user applies Delay with Allow duration to change No and exports
         then: the file is 1.000 s long
+      - id: audio.delay.settings
+        given: tone.wav is imported with all of it selected
+        when: the user opens the dialog of each of the feature's commands and changes each setting to another value it allows
+        then: each dialog opens with the default the command lists for every setting, shows each changed value, and offers every factory preset the command lists
   - id: audio.reverb
     priority: 3
     depends_on: [audio.effects]
@@ -2438,19 +2554,20 @@ features:
       - id: effect.reverb
         summary: Applies Reverb to the selected audio; the reverberation stays inside the selection
         args:
-          roomSize: Room Size in percent
-          preDelay: Pre-delay in ms
-          reverberance: Reverberance in percent
-          damping: Damping in percent
-          toneLow: Tone Low in percent
-          toneHigh: Tone High in percent
-          wetGain: Wet Gain in dB
-          dryGain: Dry Gain in dB
-          stereoWidth: Stereo Width in percent
-          wetOnly: true or false
+          roomSize: {about: "Room Size in percent", default: 75, min: 0, max: 100}
+          preDelay: {about: "Pre-delay in ms", default: 10, min: 0, max: 200}
+          reverberance: {about: "Reverberance in percent", default: 50, min: 0, max: 100}
+          damping: {about: "Damping in percent", default: 50}
+          toneLow: {about: "Tone Low in percent", default: 100}
+          toneHigh: {about: "Tone High in percent", default: 100}
+          wetGain: {about: "Wet Gain in dB", default: -1, min: -20, max: 10}
+          dryGain: {about: "Dry Gain in dB", default: -1}
+          stereoWidth: {about: "Stereo Width in percent", default: 100}
+          wetOnly: {about: "true or false", default: false}
+        presets: ["Vocal I", "Vocal II", "Bathroom", "Small Room Bright", "Small Room Dark", "Medium Room", "Large Room", "Church Hall", "Cathedral"]
     controls:
       - {role: menuitem, name: "Reverb", menu: ["Effect", "Delay and Reverb"], opens: "Reverb", note: "in Effect > Delay and Reverb; the reverberation stays inside the selection"}
-      - {role: dialog, name: "Reverb", note: "factory presets include Vocal I, Vocal II, Bathroom, Small Room Bright, Small Room Dark, Medium Room, Large Room, Church Hall and Cathedral"}
+      - {role: dialog, name: "Reverb"}
       - {role: spinbutton, name: "Room Size (%)", dialog: "Reverb", note: "0 to 100, default 75, with a slider; the others follow with sliders too"}
       - {role: spinbutton, name: "Pre-delay (ms)", dialog: "Reverb", note: "0 to 200, default 10"}
       - {role: spinbutton, name: "Reverberance (%)", dialog: "Reverb", note: "0 to 100, default 50, followed by Damping (%) default 50, Tone Low (%) default 100 and Tone High (%) default 100"}
@@ -2462,6 +2579,10 @@ features:
         given: gap.wav is imported with 0 to 1.5 s selected
         when: the user applies Reverb with the default settings and exports
         then: the file is 3.000 s long, 0.6 to 1.0 s has an RMS above -50 dBFS, and 1.6 to 2.5 s is silent
+      - id: audio.reverb.settings
+        given: tone.wav is imported with all of it selected
+        when: the user opens the dialog of each of the feature's commands and changes each setting to another value it allows
+        then: each dialog opens with the default the command lists for every setting, shows each changed value, and offers every factory preset the command lists
   - id: audio.distortion
     priority: 3
     depends_on: [audio.effects]
@@ -2471,13 +2592,13 @@ features:
       - id: effect.distortion
         summary: Applies Distortion of the chosen type to the selected audio
         args:
-          distortionType: the type as its option reads, in lowercase with hyphens and without brackets, such as hard-clipping, soft-overdrive, cubic-curve or hard-limiter-1413
-          dcBlockingFilter: true or false
-          clippingLevel: Clipping level in dB, from -100 to 0
-          drive: Drive, from 0 to 100
-          makeUpGain: Make-up Gain, from 0 to 100
-          noiseFloor: Noise Floor in dB, from -80 to -20
-          numberOfRepeats: Number of repeats, from 0 to 5
+          distortionType: {about: "the type as its option reads, in lowercase with hyphens and without brackets, such as hard-clipping, soft-overdrive, cubic-curve or hard-limiter-1413", default: "hard-clipping"}
+          dcBlockingFilter: {about: "true or false", default: false}
+          clippingLevel: {about: "Clipping level in dB", default: -6, min: -100, max: 0}
+          drive: {about: "Drive", default: 50, min: 0, max: 100}
+          makeUpGain: {about: "Make-up Gain", default: 50, min: 0, max: 100}
+          noiseFloor: {about: "Noise Floor in dB", default: -70, min: -80, max: -20}
+          numberOfRepeats: {about: "Number of repeats", default: 1, min: 0, max: 5}
     controls:
       - {role: menuitem, name: "Distortion", menu: ["Effect", "Distortion and Modulation"], opens: "Distortion", note: "in Effect > Distortion and Modulation"}
       - {role: dialog, name: "Distortion"}
@@ -2494,6 +2615,10 @@ features:
         given: tone.wav is imported with all of it selected
         when: the user applies Distortion, Hard Clipping at Clipping level (dB) -12 with Make-up Gain 0, and exports
         then: the file peaks at about -12 dBFS and has runs of 3 or more consecutive samples at its peak level
+      - id: audio.distortion.settings
+        given: tone.wav is imported with all of it selected
+        when: the user opens the dialog of each of the feature's commands and changes each setting to another value it allows
+        then: each dialog opens with the default the command lists for every setting, shows each changed value, and offers every factory preset the command lists
   - id: audio.modulation
     priority: 3
     depends_on: [audio.effects]
@@ -2503,29 +2628,29 @@ features:
       - id: effect.phaser
         summary: Applies Phaser to the selected audio
         args:
-          stages: Stages, from 2 to 24
-          dryWet: Dry/Wet, from 0 to 255
-          lfoFrequency: LFO Frequency in Hz
-          lfoStartPhase: LFO Start Phase in degrees
-          depth: Depth, from 0 to 255
-          feedback: Feedback in percent
-          outputGain: Output gain in dB
+          stages: {about: "Stages", default: 2, min: 2, max: 24}
+          dryWet: {about: "Dry/Wet", default: 128, min: 0, max: 255}
+          lfoFrequency: {about: "LFO Frequency in Hz", default: 0.4, min: 0.001, max: 4}
+          lfoStartPhase: {about: "LFO Start Phase in degrees", default: 0, min: 0, max: 360}
+          depth: {about: "Depth", default: 100, min: 0, max: 255}
+          feedback: {about: "Feedback in percent", default: 0, min: -100, max: 100}
+          outputGain: {about: "Output gain in dB", default: -6, min: -30, max: 30}
       - id: effect.tremolo
         summary: Applies Tremolo, which makes the level of the selected audio rise and fall
         args:
-          waveformType: sine, triangle, sawtooth, inverse-sawtooth or square
-          startingPhase: Starting phase in degrees
-          wetLevel: Wet level in percent
-          frequency: Frequency in Hz
+          waveformType: {about: "sine, triangle, sawtooth, inverse-sawtooth or square", default: "sine", options: ["sine", "triangle", "sawtooth", "inverse-sawtooth", "square"]}
+          startingPhase: {about: "Starting phase in degrees", default: 0, min: -180, max: 180}
+          wetLevel: {about: "Wet level in percent", default: 40, min: 1, max: 100}
+          frequency: {about: "Frequency in Hz", default: 4}
       - id: effect.wahwah
         summary: Applies Wahwah to the selected audio
         args:
-          lfoFrequency: LFO Frequency in Hz
-          lfoStartPhase: LFO Start Phase in degrees
-          depth: Depth in percent
-          resonance: Resonance, from 0.1 to 10
-          wahFrequencyOffset: Wah Frequency Offset in percent
-          outputGain: Output gain in dB
+          lfoFrequency: {about: "LFO Frequency in Hz", default: 1.5, min: 0.1, max: 4}
+          lfoStartPhase: {about: "LFO Start Phase in degrees", default: 0, min: 0, max: 360}
+          depth: {about: "Depth in percent", default: 70, min: 0, max: 100}
+          resonance: {about: "Resonance", default: 2.5, min: 0.1, max: 10}
+          wahFrequencyOffset: {about: "Wah Frequency Offset in percent", default: 30, min: 0, max: 100}
+          outputGain: {about: "Output gain in dB", default: -6, min: -30, max: 30}
     controls:
       - {role: menuitem, name: "Phaser", menu: ["Effect", "Distortion and Modulation"], opens: "Phaser", note: "in Effect > Distortion and Modulation; Stages 2 to 24 (2), Dry/Wet 0 to 255 (128), LFO Frequency (Hz) 0.001 to 4 (0.4), LFO Start Phase (deg.) 0 to 360 (0), Depth 0 to 255 (100), Feedback (%) -100 to 100 (0), Output gain (dB) -30 to 30 (-6)"}
       - {role: menuitem, name: "Tremolo", menu: ["Effect", "Distortion and Modulation"], opens: "Tremolo", note: "in Effect > Distortion and Modulation; Waveform type Sine, Triangle, Sawtooth, Inverse Sawtooth or Square (Sine), Starting phase (degrees) -180 to 180 (0), Wet level (percent) 1 to 100 (40), Frequency (Hz) 0.001 and up (4)"}
@@ -2547,6 +2672,10 @@ features:
         given: tone.wav is imported with all of it selected
         when: the user applies Wahwah with the default settings and exports
         then: the file is 1.000 s long and the RMS over 10 ms windows varies by at least 3 dB
+      - id: audio.modulation.settings
+        given: tone.wav is imported with all of it selected
+        when: the user opens the dialog of each of the feature's commands and changes each setting to another value it allows
+        then: each dialog opens with the default the command lists for every setting, shows each changed value, and offers every factory preset the command lists
   - id: audio.vocoder
     priority: 3
     depends_on: [audio.effects]
@@ -2556,13 +2685,13 @@ features:
       - id: effect.vocoder
         summary: Applies Vocoder to the selected stereo tracks, shaping the carrier in the right channel with the voice in the left. With no stereo track selected it rejects with the alert's text
         args:
-          distance: Distance, from 1 to 120
-          outputChoice: both-channels or right-only
-          numberOfVocoderBands: Number of vocoder bands, from 10 to 240
-          amplitudeOfCarrierWave: Amplitude of carrier wave in percent
-          amplitudeOfWhiteNoise: Amplitude of white noise in percent
-          amplitudeOfRadarNeedles: Amplitude of Radar Needles in percent
-          frequencyOfRadarNeedles: Frequency of Radar Needles in Hz
+          distance: {about: "Distance", default: 20, min: 1, max: 120}
+          outputChoice: {about: "both-channels or right-only", default: "both-channels", options: ["both-channels", "right-only"]}
+          numberOfVocoderBands: {about: "Number of vocoder bands", default: 40, min: 10, max: 240}
+          amplitudeOfCarrierWave: {about: "Amplitude of carrier wave in percent", default: 100, min: 0, max: 100}
+          amplitudeOfWhiteNoise: {about: "Amplitude of white noise in percent", default: 0, min: 0, max: 100}
+          amplitudeOfRadarNeedles: {about: "Amplitude of Radar Needles in percent", default: 0, min: 0, max: 100}
+          frequencyOfRadarNeedles: {about: "Frequency of Radar Needles in Hz", default: 30, min: 1, max: 100}
     controls:
       - {role: menuitem, name: "Vocoder", menu: ["Effect", "Distortion and Modulation"], opens: "Vocoder", note: "in Effect > Distortion and Modulation; needs a stereo track, the left channel the voice and the right the carrier"}
       - {role: dialog, name: "Vocoder"}
@@ -2583,6 +2712,10 @@ features:
         given: tone.wav is imported with all of it selected
         when: the user chooses Vocoder and presses Apply
         then: an alert says a stereo track is needed, and the audio is unchanged
+      - id: audio.vocoder.settings
+        given: tone.wav is imported with all of it selected
+        when: the user opens the dialog of each of the feature's commands and changes each setting to another value it allows
+        then: each dialog opens with the default the command lists for every setting, shows each changed value, and offers every factory preset the command lists
   - id: audio.legacy-dynamics
     priority: 3
     depends_on: [audio.effects]
@@ -2592,22 +2725,22 @@ features:
       - id: effect.legacy-compressor
         summary: Applies Legacy Compressor to the selected audio
         args:
-          threshold: Threshold in dB, from -60 to -1
-          noiseFloor: Noise Floor in dB, from -80 to -20
-          ratio: Ratio, from 1.1 to 10, such as 2 for 2:1
-          attackTime: Attack Time in seconds
-          releaseTime: Release Time in seconds
-          makeUpGainFor0DbAfterCompressing: true or false
-          compressBasedOnPeaks: true or false
+          threshold: {about: "Threshold in dB", default: -12, min: -60, max: -1}
+          noiseFloor: {about: "Noise Floor in dB", default: -40, min: -80, max: -20}
+          ratio: {about: "Ratio, such as 2 for 2:1", default: 2, min: 1.1, max: 10}
+          attackTime: {about: "Attack Time in seconds", default: 0.2}
+          releaseTime: {about: "Release Time in seconds", default: 1}
+          makeUpGainFor0DbAfterCompressing: {about: "true or false", default: true}
+          compressBasedOnPeaks: {about: "true or false", default: false}
       - id: effect.legacy-limiter
         summary: Applies Legacy Limiter to the selected audio
         args:
-          type: soft-limit, hard-limit, soft-clip or hard-clip
-          inputGainMonoLeft: Input Gain mono/Left in dB, from 0 to 10
-          inputGainRight: Input Gain Right in dB, from 0 to 10
-          limitTo: Limit to in dB, from -10 to 0
-          hold: Hold in ms, from 1 to 50
-          applyMakeUpGain: true for Yes, false for No
+          type: {about: "soft-limit, hard-limit, soft-clip or hard-clip", default: "soft-limit", options: ["soft-limit", "hard-limit", "soft-clip", "hard-clip"]}
+          inputGainMonoLeft: {about: "Input Gain mono/Left in dB", default: 0, min: 0, max: 10}
+          inputGainRight: {about: "Input Gain Right in dB", default: 0, min: 0, max: 10}
+          limitTo: {about: "Limit to in dB", default: -3, min: -10, max: 0}
+          hold: {about: "Hold in ms", default: 10, min: 1, max: 50}
+          applyMakeUpGain: {about: "true for Yes, false for No", default: false}
     controls:
       - {role: menuitem, name: "Legacy Compressor", menu: ["Effect", "Legacy"], opens: "Legacy Compressor", note: "in Effect > Legacy; sliders Threshold -60 to -1 dB (-12), Noise Floor -80 to -20 dB (-40), Ratio 1.1 to 10 (2:1), Attack Time 0.1 to 5 s (0.2), Release Time 1 to 30 s (1.0), each showing its value"}
       - {role: checkbox, name: "Make-up gain for 0 dB after compressing", dialog: "Legacy Compressor", note: "in Legacy Compressor; on by default"}
@@ -2624,6 +2757,10 @@ features:
         given: tone.wav is imported with all of it selected
         when: the user applies Legacy Limiter with Type Hard Limit and Limit to (dB) -10 and exports
         then: the file peaks at about -10 dBFS, no higher than -9.9, and is 1.000 s long
+      - id: audio.legacy-dynamics.settings
+        given: tone.wav is imported with all of it selected
+        when: the user opens the dialog of each of the feature's commands and changes each setting to another value it allows
+        then: each dialog opens with the default the command lists for every setting, shows each changed value, and offers every factory preset the command lists
   - id: audio.chirp
     priority: 3
     depends_on: [audio.tone]
@@ -2633,12 +2770,12 @@ features:
       - id: generate.chirp
         summary: Generates a Chirp, a tone sweeping in frequency and amplitude, placed as Generate places every generator's sound
         args:
-          waveform: sine, square, sawtooth, square-no-alias or triangle
-          frequencyStart: Frequency start in Hz
-          frequencyEnd: Frequency end in Hz
-          amplitudeStart: Amplitude start, from 0 to 1
-          amplitudeEnd: Amplitude end, from 0 to 1
-          interpolation: linear or logarithmic
+          waveform: {about: "sine, square, sawtooth, square-no-alias or triangle", default: "sine", options: ["sine", "square", "sawtooth", "square-no-alias", "triangle"]}
+          frequencyStart: {about: "Frequency start in Hz", default: 440}
+          frequencyEnd: {about: "Frequency end in Hz", default: 1320}
+          amplitudeStart: {about: "Amplitude start", default: 0.8, min: 0, max: 1}
+          amplitudeEnd: {about: "Amplitude end", default: 0.1, min: 0, max: 1}
+          interpolation: {about: "linear or logarithmic", default: "linear", options: ["linear", "logarithmic"]}
           duration: Duration in seconds
     controls:
       - {role: menuitem, name: "Chirp", menu: ["Generate"], opens: "Chirp", note: "in the Generate menu"}
@@ -2653,6 +2790,10 @@ features:
         given: tone.wav is imported with all of it selected
         when: the user generates a Chirp with the default settings and exports
         then: the first 10 % averages about 480 Hz and the last 10 % about 1275 Hz, within 3 %, and the last 10 % is at least 10 dB quieter
+      - id: audio.chirp.settings
+        given: tone.wav is imported with all of it selected
+        when: the user opens the dialog of each of the feature's commands and changes each setting to another value it allows
+        then: each dialog opens with the default the command lists for every setting, shows each changed value, and offers every factory preset the command lists
   - id: audio.dtmf
     priority: 3
     depends_on: [audio.tone]
@@ -2662,9 +2803,9 @@ features:
       - id: generate.dtmf-tones
         summary: Generates DTMF Tones, the telephone dialling tones of a sequence, placed as Generate places every generator's sound
         args:
-          dtmfSequence: DTMF sequence, of 0 to 9, A to D, star, hash and letters, which dial as on a phone keypad
-          amplitude: Amplitude, from 0 to 1
-          dutyCycle: Duty cycle in percent, the share of each digit's time that is tone
+          dtmfSequence: {about: "DTMF sequence, of 0 to 9, A to D, star, hash and letters, which dial as on a phone keypad", default: "audacity"}
+          amplitude: {about: "Amplitude", default: 0.8, min: 0, max: 1}
+          dutyCycle: {about: "Duty cycle in percent, the share of each digit's time that is tone", default: 55, min: 0, max: 100}
           duration: Duration in seconds
     controls:
       - {role: menuitem, name: "DTMF Tones", menu: ["Generate"], opens: "DTMF Tones", note: "in the Generate menu"}
@@ -2678,6 +2819,10 @@ features:
         given: the audio editor is open with an empty project
         when: the user generates DTMF Tones with sequence 1, Duty cycle (%) 100 and Duration 1 second, and exports
         then: the file is 1.000 s long and its two strongest components are 697 Hz and 1209 Hz, within 3 dB of each other
+      - id: audio.dtmf.settings
+        given: tone.wav is imported with all of it selected
+        when: the user opens the dialog of each of the feature's commands and changes each setting to another value it allows
+        then: each dialog opens with the default the command lists for every setting, shows each changed value, and offers every factory preset the command lists
   - id: audio.pluck
     priority: 3
     depends_on: [audio.tone]
@@ -2687,8 +2832,8 @@ features:
       - id: generate.pluck
         summary: Generates a plucked string note, placed as Generate places every generator's sound
         args:
-          pluckMidiPitch: Pluck MIDI pitch, from 1 to 120
-          fadeOutType: abrupt or gradual
+          pluckMidiPitch: {about: "Pluck MIDI pitch", default: 60, min: 1, max: 120}
+          fadeOutType: {about: "abrupt or gradual", default: "abrupt", options: ["abrupt", "gradual"]}
           duration: Duration in seconds
     controls:
       - {role: menuitem, name: "Pluck", menu: ["Generate"], opens: "Pluck", note: "in the Generate menu"}
@@ -2701,6 +2846,10 @@ features:
         given: the audio editor is open with an empty project
         when: the user generates a Pluck with Duration 1 second and the default settings, and exports
         then: the middle-half frequency is about 261.6 Hz and the first 10 % is at least 6 dB louder than the last 10 %
+      - id: audio.pluck.settings
+        given: tone.wav is imported with all of it selected
+        when: the user opens the dialog of each of the feature's commands and changes each setting to another value it allows
+        then: each dialog opens with the default the command lists for every setting, shows each changed value, and offers every factory preset the command lists
   - id: audio.rhythm-track
     priority: 3
     depends_on: [audio.tone]
@@ -2710,14 +2859,14 @@ features:
       - id: generate.rhythm-track
         summary: Generates a Rhythm Track, a sound on every beat for the number of bars, placed as Generate places every generator's sound
         args:
-          tempo: Tempo in bpm, from 30 to 300
-          beatsPerBar: Beats per bar, from 1 to 20
-          swingAmount: Swing amount, from -1 to 1
-          numberOfBars: Number of bars, from 1 to 1000
-          startTimeOffset: Start time offset in seconds
-          beatSound: the Beat sound as its option reads, in lowercase with hyphens and without brackets, such as metronome-tick or ping-short
-          midiPitchOfStrongBeat: MIDI pitch of strong beat
-          midiPitchOfWeakBeat: MIDI pitch of weak beat
+          tempo: {about: "Tempo in bpm", default: 120, min: 30, max: 300}
+          beatsPerBar: {about: "Beats per bar", default: 4, min: 1, max: 20}
+          swingAmount: {about: "Swing amount", default: 0, min: -1, max: 1}
+          numberOfBars: {about: "Number of bars", default: 16, min: 1, max: 1000}
+          startTimeOffset: {about: "Start time offset in seconds", default: 0}
+          beatSound: {about: "the Beat sound as its option reads, in lowercase with hyphens and without brackets, such as metronome-tick or ping-short", default: "metronome-tick"}
+          midiPitchOfStrongBeat: {about: "MIDI pitch of strong beat", default: 84, min: 18, max: 116}
+          midiPitchOfWeakBeat: {about: "MIDI pitch of weak beat", default: 80}
     controls:
       - {role: menuitem, name: "Rhythm Track", menu: ["Generate"], opens: "Rhythm Track", note: "in the Generate menu"}
       - {role: dialog, name: "Rhythm Track"}
@@ -2734,6 +2883,10 @@ features:
         given: the audio editor is open with an empty project
         when: the user generates a Rhythm Track with Number of bars 2 and the rest default, and exports
         then: the file is 4.000 s long with 8 sound onsets 0.5 s apart starting at 0 s
+      - id: audio.rhythm-track.settings
+        given: tone.wav is imported with all of it selected
+        when: the user opens the dialog of each of the feature's commands and changes each setting to another value it allows
+        then: each dialog opens with the default the command lists for every setting, shows each changed value, and offers every factory preset the command lists
   - id: audio.risset-drum
     priority: 3
     depends_on: [audio.tone]
@@ -2743,12 +2896,12 @@ features:
       - id: generate.risset-drum
         summary: Generates a Risset Drum, a decaying drum sound as long as Decay, placed as Generate places every generator's sound
         args:
-          frequency: Frequency in Hz, from 50 to 2000
-          decay: Decay in seconds, from 0.1 to 60
-          centerFrequencyOfNoise: Center frequency of noise in Hz
-          widthOfNoiseBand: Width of noise band in Hz
-          amountOfNoiseInMix: Amount of noise in mix in percent
-          amplitude: Amplitude, from 0 to 1
+          frequency: {about: "Frequency in Hz", default: 100, min: 50, max: 2000}
+          decay: {about: "Decay in seconds", default: 2, min: 0.1, max: 60}
+          centerFrequencyOfNoise: {about: "Center frequency of noise in Hz", default: 500, min: 100, max: 5000}
+          widthOfNoiseBand: {about: "Width of noise band in Hz", default: 400, min: 10, max: 1000}
+          amountOfNoiseInMix: {about: "Amount of noise in mix in percent", default: 25, min: 0, max: 100}
+          amplitude: {about: "Amplitude", default: 0.8, min: 0, max: 1}
     controls:
       - {role: menuitem, name: "Risset Drum", menu: ["Generate"], opens: "Risset Drum", note: "in the Generate menu"}
       - {role: dialog, name: "Risset Drum"}
@@ -2763,6 +2916,10 @@ features:
         given: the audio editor is open with an empty project
         when: the user generates a Risset Drum with the default settings and exports
         then: the file is about 2.000 s long and the last 10 % is at least 20 dB quieter than the first 10 %
+      - id: audio.risset-drum.settings
+        given: tone.wav is imported with all of it selected
+        when: the user opens the dialog of each of the feature's commands and changes each setting to another value it allows
+        then: each dialog opens with the default the command lists for every setting, shows each changed value, and offers every factory preset the command lists
   - id: audio.contrast
     priority: 3
     depends_on: [audio.measure-rms]

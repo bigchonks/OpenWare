@@ -11,14 +11,12 @@ from suite_shared.scoring import Scoring
 from suite_shared.spec import Bug, Feature, Spec
 
 DOCS = (
-    ("llms.txt", "what a miner may change and how a change is judged"),
     ("docs/structure.md", "the file layout and every structure rule, with examples"),
     ("docs/styling.md", "theme tokens, style rules and layout patterns"),
     ("packages/tool-sdk/README.md", "the only way a tool reaches the platform"),
     ("tools/example/", "a reference tool that follows every rule"),
 )
 NATIVE_DOCS = (
-    ("llms.txt", "what a miner may change and how a change is judged"),
     ("docs/structure.md", "the file layout and every structure rule; see Native tools"),
     (
         "docs/styling.md",
@@ -30,7 +28,7 @@ NATIVE_DOCS = (
     ),
     (
         "packages/native-sdk/README.md",
-        "the suite-native crate: the tool's version and its in-app updates",
+        "the suite-native crate: the suite's icons, the tool's version and its in-app updates",
     ),
 )
 HEADLESS = (
@@ -105,8 +103,9 @@ or in the same change, so build what it depends on first. A bug counts when its 
 passes. The value is then scaled by quality: few of the functions you add or change above
 cognitive complexity {f.devsim.complexity_limit:g}, and, for every feature you complete or bug you
 fix, a unit test file of your own in `{f.tool_dir}/src/features/<feature directory>/` (for a bug,
-its feature's directory). Among equal values, the smaller change wins. The validation tests are
-fixed; meet each criterion as written, not just its test.
+its feature's directory). The validation tests are fixed; meet each criterion as written, not just
+its test. Write code a maintainer can read: one statement on a line, plain names, a function for
+each step. Never compress code to make a change shorter.
 
 If your change wins its round, the owner checks the interface before merging it: each control
 the spec gives a command must be in the interface and run that command, each shortcut must run
@@ -147,6 +146,9 @@ def _dependency_rule(f: PromptFacts) -> str:
             "  Cargo.lock or .cargo/config.toml.\n"
             "- The tool is also built for Windows. A crate that Cargo.toml lists for Linux only,\n"
             '  such as livi, is used only behind `#[cfg(target_os = "linux")]`.\n'
+            "- Icons come from `suite_native::icons`, registered and shown as docs/styling.md\n"
+            "  describes under Native tools. Never paint an icon by hand. When you work on a feature\n"
+            "  whose buttons still have painted icons, give them the suite's.\n"
             "- The version the tool shows is `suite_native::version()`, and it checks for, downloads\n"
             "  and installs updates only through `suite_native::updates`. Never write a version\n"
             "  number, a network request or code that replaces the binary yourself."
@@ -176,6 +178,48 @@ def _docs(native: bool = False) -> str:
     return "## Read these first\n\n" + "\n".join(lines)
 
 
+FOCUS_COUNT = 5
+"""How many open features the prompt gives in full when the agent chooses its own task."""
+
+
+def _open(f: PromptFacts) -> list[Feature]:
+    return [x for x in f.spec.by_priority() if not x.complete(f.met)]
+
+
+def _with_dependencies(f: PromptFacts, feature: Feature) -> set[str]:
+    """The feature and every feature it waits on, directly or through another."""
+    found = {feature.id}
+    for waiting in f.spec.waiting_on(feature, f.met):
+        dependency = f.spec.feature(waiting)
+        if dependency is not None and dependency.id not in found:
+            found |= _with_dependencies(f, dependency)
+    return found
+
+
+def focus(f: PromptFacts, task: str | None) -> frozenset[str]:
+    """The open features the prompt gives in full: the picked task's feature with what it waits
+    on, or else the first few open features, those that wait on nothing first. The rest get one
+    line each, so the prompt stays the size of the work and not of the whole spec."""
+    if task is not None:
+        bug = f.spec.bug(task)
+        picked = f.spec.feature(bug.feature if bug else task)
+        return frozenset(_with_dependencies(f, picked)) if picked else frozenset()
+    ready = [x for x in _open(f) if not f.spec.waiting_on(x, f.met)]
+    waiting = [x for x in _open(f) if f.spec.waiting_on(x, f.met)]
+    return frozenset(x.id for x in [*ready, *waiting][:FOCUS_COUNT])
+
+
+def _listed(feature: Feature, f: PromptFacts) -> str:
+    """An open feature outside the focus, in one line."""
+    worth = feature.value(f.scoring.value.feature_base)
+    waiting = f.spec.waiting_on(feature, f.met)
+    after = f", after {', '.join(waiting)}" if waiting else ""
+    return (
+        f"### Priority {feature.priority}: {feature.id} ({feature.summary}): OPEN, worth "
+        f"{worth:.2f}{after}; in the spec file"
+    )
+
+
 def _feature(feature: Feature, f: PromptFacts) -> list[str]:
     met = f.met
     done = all(c.id in met for c in feature.criteria)
@@ -189,9 +233,11 @@ def _feature(feature: Feature, f: PromptFacts) -> list[str]:
     if feature.commands:
         lines.append("Commands of the headless session, which the validation tests run:")
         for command in feature.commands:
-            args = ", ".join(f"{name}: {about}" for name, about in command.args)
+            args = ", ".join(arg.text() for arg in command.args)
             keys = f"; shortcut {', '.join(command.shortcut)}" if command.shortcut else ""
             result = f"; resolves with {command.result}" if command.result else ""
+            if command.presets:
+                result += f"; factory presets {', '.join(command.presets)}"
             lines.append(
                 f"- {command.id}: {command.summary}"
                 + (f" ({args})" if args else "")
@@ -231,15 +277,23 @@ def _depends(feature: Feature, f: PromptFacts) -> list[str]:
             "nothing, so complete those first or in the same change."]  # fmt: skip
 
 
-def _spec(f: PromptFacts) -> str:
+def _spec(f: PromptFacts, task: str | None = None) -> str:
     lines = [f"## The spec (product/spec/{f.project}.yaml)", ""]
+    full = focus(f, task)
+    if any(x.id not in full for x in _open(f)):
+        lines += ["The open features to work on now are given in full. The others are marked "
+                  '"in the spec file": before you start one, read its commands, controls and '
+                  f"criteria under its id in `product/spec/{f.project}.yaml`.", ""]  # fmt: skip
     if f.spec.interface:
         lines += ["### How the tool fits together", "",
                   "Every feature is part of one piece of software. Build each one into this "
                   "interface, not as a separate panel:"]  # fmt: skip
         lines += [*(f"- {line}" for line in f.spec.interface), ""]
     for feature in f.spec.by_priority():
-        lines += [*_feature(feature, f), ""]
+        if feature.complete(f.met) or feature.id in full:
+            lines += [*_feature(feature, f), ""]
+        else:
+            lines += [_listed(feature, f), ""]
     bugs = [b for b in f.spec.bugs if b.id not in f.met]
     if bugs:
         files = sorted({f.test_file(b.id) for b in bugs})
@@ -285,8 +339,8 @@ A feature counts only when all its criteria are met. Read its validation tests, 
 commands, state and behaviour match them, build its controls into the interface as the spec lists
 them, and add unit tests for it in `{f.tool_dir}/src/features/<feature directory>/`. Run the full check, fix everything it reports, and
 finish once it passes. The miner then pushes your work and, while time is left, starts you again
-on the next one, so never stop early to save time. A smaller complete change is worth more than a
-larger broken one."""
+on the next one, so never stop early to save time. One finished feature is worth more than
+several unfinished ones."""
 
 
 def _picked_feature(f: PromptFacts, feature: Feature) -> str:
@@ -304,8 +358,7 @@ Complete {feature.id} ({feature.summary}): make every one of its criteria pass. 
 {still}.{depends} Read its validation tests in {_files_of(f, feature)}, so your commands,
 state and behaviour match them, build its controls into the interface as the spec lists them, and
 add unit tests for it in `{f.tool_dir}/src/features/{feature.directory}/`. Work on this task only. Run the full check, fix
-everything it reports, and finish once it passes. A smaller complete change is worth more than a
-larger broken one."""
+everything it reports, and finish once it passes."""
 
 
 def _picked_bug(f: PromptFacts, bug: Bug) -> str:
@@ -356,7 +409,7 @@ def task_prompt(
     if f.deadline is not None:
         minutes = max(0, int((f.deadline - now).total_seconds() // 60))
         facts += f" Stop work by {f.deadline:%Y-%m-%d %H:%M} UTC, {minutes} minutes from now."
-    parts = [_rules(f), _docs(f.native), _spec(f), _commands(f)]
+    parts = [_rules(f), _docs(f.native), _spec(f, task), _commands(f)]
     parts.append(picked_task(f, task) if task else _task(f))
     if pushed is not None:
         parts.append(_already_pushed(pushed))

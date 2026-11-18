@@ -135,6 +135,43 @@
 					"description": "The dialog the control opens.",
 					"type": "string",
 					"maxLength": 120
+				},
+				"sounds": {
+					"description": "For a native tool's control that plays audio: the criterion that says so. Once a build meets it, the interface check expects sound on the playback device when the control is used.",
+					"$ref": "#/$defs/dottedId"
+				}
+			}
+		},
+		"setting": {
+			"description": "A setting of a command's dialog: the value the dialog opens with, and the range of a number or the options of a choice.",
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["about", "default"],
+			"properties": {
+				"about": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 300
+				},
+				"default": {
+					"type": ["number", "string", "boolean"]
+				},
+				"min": {
+					"type": "number"
+				},
+				"max": {
+					"type": "number"
+				},
+				"options": {
+					"description": "Every value a choice takes, as the argument holds it.",
+					"type": "array",
+					"minItems": 2,
+					"uniqueItems": true,
+					"items": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 120
+					}
 				}
 			}
 		},
@@ -316,11 +353,29 @@
 					"maxLength": 300
 				},
 				"args": {
-					"description": "Each argument the command takes and what it holds. The validation tests pass these to the headless session's run.",
+					"description": "Each argument the command takes and what it holds. The validation tests pass these to the headless session's run. An argument that is a setting of a dialog is an object with its default and its range or options, which the feature's settings test checks.",
 					"type": "object",
 					"additionalProperties": {
+						"oneOf": [
+							{
+								"type": "string",
+								"maxLength": 300
+							},
+							{
+								"$ref": "#/$defs/setting"
+							}
+						]
+					}
+				},
+				"presets": {
+					"description": "The factory presets the command's dialog offers, by name. The feature's settings test chooses each one.",
+					"type": "array",
+					"minItems": 1,
+					"uniqueItems": true,
+					"items": {
 						"type": "string",
-						"maxLength": 300
+						"minLength": 1,
+						"maxLength": 120
 					}
 				},
 				"result": {

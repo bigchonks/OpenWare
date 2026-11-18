@@ -26,10 +26,11 @@ Each tool's state type is in `packages/tool-sdk/src/headless/<tool>.ts`, such as
 
 | Field | Where | What it says |
 |---|---|---|
-| `commands` | each feature | The commands the feature adds: `id`, `summary`, `args` (each argument and what it holds), `result`, `shortcut` (default keys, such as `Ctrl+Shift+Z`), `focus` (the control that must have the keyboard focus for the shortcut, when not the tool's) |
+| `commands` | each feature | The commands the feature adds: `id`, `summary`, `args` (each argument and what it holds; a dialog setting is written with its default and its range or options, see [Settings](#settings)), `presets` (the factory presets its dialog offers), `result`, `shortcut` (default keys, such as `Ctrl+Shift+Z`), `focus` (the control that must have the keyboard focus for the shortcut, when not the tool's) |
 | `command` | each control | The command the control runs |
 | `menu` | a menu item | The menu bar button, then each submenu down to the one holding the item |
 | `dialog`, `opens` | a control | The dialog the control is in, or the one it opens |
+| `sounds` | a native tool's control that plays audio | The criterion that says so, such as `audio.playback.sound`. Once a build meets it, the winner check records the playback device while it uses the control and expects to hear sound |
 | `ui_check` | the top | Fixtures the winner check opens, commands it runs before it checks each control, and `focus`: the control that holds the keyboard focus while it presses a shortcut, such as the track area |
 
 `open` and `save` are commands every tool has: they are the session's own open and save.
@@ -43,7 +44,7 @@ Each project lists its test folders in [`product/projects.yaml`](../product/proj
 - Input files are in `product/fixtures/<project>/`, described in the spec's header comment.
 - `uv run suite-devsim acceptance check --project <project>` (from `subnet/`) lists the tests without running them and fails unless every criterion and bug has exactly one test and every title is a spec id.
 - A miner runs chosen test files against the working tree with `agent-miner check --files <test files>`, which needs no variables ([miner guide](guides/devsim-miner.md)).
-- The harness runs the tests with `node node_modules/vitest/vitest.mjs run -c tests/harness/vitest.validation.config.ts` and says what to run in the variables `SUITE_PROJECT`, `SUITE_TOOL` and `SUITE_FILES`, with `SUITE_HEADLESS` naming a native tool's binary. To run the tests against another binary by hand, such as the `suite-native` crate's reference session, put the four in front of that command on Linux or macOS: `SUITE_PROJECT=<project> SUITE_TOOL=<tool> SUITE_FILES=<files> SUITE_HEADLESS=<binary> node ...`.
+- The harness runs the tests with `node node_modules/vitest/vitest.mjs run -c tests/harness/vitest.validation.config.ts` and says what to run in the variables `SUITE_PROJECT`, `SUITE_TOOL` and `SUITE_FILES`, with `SUITE_HEADLESS` naming a native tool's binary and `SUITE_SETTINGS` a file the harness writes with the spec's [settings](#settings). To run the tests against another binary by hand, such as the `suite-native` crate's reference session, put the four in front of that command on Linux or macOS: `SUITE_PROJECT=<project> SUITE_TOOL=<tool> SUITE_FILES=<files> SUITE_HEADLESS=<binary> node ...`. The settings tests need the harness, which writes their file.
 
 ### Update sites for native tools
 
@@ -57,6 +58,22 @@ const tool = await session<AudioState>(sites.env);
 The environment names the crate's test settings file: the installed version, the sites, the public key and a file that an installed update is written to in place of the running binary. Only debug builds read it, and the headless binary is one. A release can carry a fault, a wrong signature or a wrong file, and a channel can be `"unreachable"`.
 
 The crate's `examples/headless.rs` is a reference session with only these commands, and the update tests pass against it ([`packages/native-sdk/README.md`](../packages/native-sdk/README.md#reference-session)).
+
+### Settings
+
+A setting of a dialog, such as Reverb's Room Size, is an argument written with what the dialog shows for it:
+
+```yaml
+args:
+  roomSize: {about: "Room Size in percent", default: 75, min: 0, max: 100}
+  noiseType: {about: "white, pink or brownian", default: white, options: [white, pink, brownian]}
+  wetOnly: {about: "true or false", default: false}
+presets: ["Vocal I", "Cathedral"]
+```
+
+`default` is the value the dialog opens with. A number can have `min` and `max`, a choice its `options`. An argument whose opening value depends on the selection, such as Amplify's gain, stays plain text.
+
+Every feature with settings has one criterion named `<feature>.settings`, and its test is one line in [`tests/validation/audio/settings.test.ts`](../tests/validation/audio/settings.test.ts). With `tone.wav` imported and selected, the test asks `effect.settings` what each dialog shows and expects three things: every setting opens at its default, a setting changed to another value it allows shows that value, and each factory preset can be chosen and changes at least one setting. It applies nothing, so it takes milliseconds. A setting's effect on the sound is for the feature's other criteria to check.
 
 ### Conventions
 
