@@ -20,7 +20,7 @@ NATIVE_DOCS = (
     ("docs/structure.md", "the file layout and every structure rule; see Native tools"),
     (
         "docs/styling.md",
-        "theme tokens and layout patterns; see Native tools for egui and accessibility",
+        "theme tokens and layout patterns; see Native tools for the controls and accessibility",
     ),
     (
         "packages/e2e/src/native/",
@@ -28,7 +28,8 @@ NATIVE_DOCS = (
     ),
     (
         "packages/native-sdk/README.md",
-        "the suite-native crate: the suite's icons, the tool's version and its in-app updates",
+        "the suite-native crate: the suite's controls and theme (`suite_native::ui`), its icons, "
+        "the tool's version and its in-app updates",
     ),
 )
 HEADLESS = (
@@ -150,11 +151,16 @@ def _dependency_rule(f: PromptFacts) -> str:
             "  Cargo.lock or .cargo/config.toml.\n"
             "- The tool is also built for Windows. A crate that Cargo.toml lists for Linux only,\n"
             '  such as livi, is used only behind `#[cfg(target_os = "linux")]`.\n'
-            "- Icons come from `suite_native::icons`, registered and shown as docs/styling.md\n"
-            "  describes under Native tools. Never paint an icon by hand. When you work on a feature\n"
-            "  whose buttons still have painted icons, give them the suite's.\n"
-            "- A control is as wide as its text: lay controls out with egui's layouts, never in a\n"
-            "  rectangle of a width you worked out, and never let a label wrap inside a control.\n"
+            "- The interface is built from the suite's controls, `suite_native::ui`: the theme\n"
+            "  (`ui::install`), menus, toolbars, buttons, icon buttons, dialogs, forms, number\n"
+            "  fields, sliders, dropdowns, checkboxes, tabs and notices. Its guide lists them. Never\n"
+            "  build one of these from egui's widgets or from code of the tool's own, and never set\n"
+            "  a colour, a size or a font yourself: paint the tool's own parts, such as a waveform,\n"
+            "  in `ui::color`'s tokens. When you work on a part of the tool that still has a control\n"
+            "  or an icon of its own where the library has one, replace it with the library's.\n"
+            "- Icons are `suite_native::icons`, shown with `ui::icon_button`. Never paint an icon.\n"
+            "- A control is as wide as its text: lay controls out with egui's layouts and\n"
+            "  `ui::form`, never in a rectangle of a width you worked out.\n"
             "- Nothing slow runs while a frame is drawn. Mixing, resampling, decoding and effects run\n"
             "  on another thread or in pieces, and playback starts at once whatever the sample rates.\n"
             "- The version the tool shows is `suite_native::version()`, and it checks for, downloads\n"

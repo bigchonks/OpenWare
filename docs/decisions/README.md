@@ -56,3 +56,4 @@ Each record states the context, the decision and its consequences. The table in 
 | [D50](0050-validation-runs-code.md) | Validation runs code tests; the winner check runs the browser, with penalties by severity |
 | [D51](0051-desktop-downloads.md) | Desktop tools are packaged for Windows and Linux and downloaded from the platform |
 | [D52](0052-versions-and-in-app-updates.md) | Every tool has a version and a list of what is new; native tools update from inside, with signed downloads |
+| [D53](0053-native-controls.md) | Native tools build their interface from one owner-written set of controls, proven with the interface check's own code |

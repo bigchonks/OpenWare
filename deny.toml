@@ -7,6 +7,14 @@ all-features = true
 [advisories]
 version = 2
 yanked = "deny"
+# Notices that a crate has no maintainer, not that it has a fault. All three come with eframe's
+# accessibility support on Linux (accesskit_unix, through zbus), which every native tool ships and the
+# acceptance tests read tools through; eframe pins them, so they go when eframe moves on.
+ignore = [
+	{ id = "RUSTSEC-2026-0370", reason = "zvariant, unmaintained: pinned by eframe's Linux accessibility" },
+	{ id = "RUSTSEC-2026-0371", reason = "zbus_names, unmaintained: pinned by eframe's Linux accessibility" },
+	{ id = "RUSTSEC-2026-0372", reason = "zvariant_derive, unmaintained: pinned by eframe's Linux accessibility" },
+]
 
 [licenses]
 version = 2

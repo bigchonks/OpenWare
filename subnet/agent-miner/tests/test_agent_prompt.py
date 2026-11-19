@@ -165,8 +165,9 @@ def test_a_native_tool_takes_its_version_and_updates_from_the_suite_crate() -> N
     native = task_prompt(replace(facts(frozenset()), native=True), NOW)
     assert "packages/native-sdk/README.md" in native
     assert "`suite_native::version()`" in native and "`suite_native::updates`" in native
-    assert "Icons come from `suite_native::icons`" in native
-    assert "Never paint an icon by hand" in native
+    assert "built from the suite's controls, `suite_native::ui`" in native
+    assert "replace it with the library's" in native
+    assert "Never paint an icon" in native
     assert "A control is as wide as its text" in native
     assert "Nothing slow runs while a frame is drawn" in native
     assert "suite_native" not in task_prompt(facts(frozenset()), NOW)

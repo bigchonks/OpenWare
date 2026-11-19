@@ -19,6 +19,12 @@ serde_json = "=1.0.154"
 flate2 = "=1.1.11"
 tar = { version = "=0.4.46", default-features = false }
 self-replace = "=1.5.1"
+# The interface toolkit the controls in src/ui are built on: the version eframe brings to a tool.
+egui = { version = "=0.37.0", default-features = false, features = ["default_fonts"] }
+
+# The gallery example opens a window, as a tool does.
+[dev-dependencies]
+eframe = { version = "=0.37.0", default-features = false, features = ["accesskit", "default_fonts", "glow", "wayland", "x11"] }
 
 [lints.rust]
 unsafe_code = "forbid"

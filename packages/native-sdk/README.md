@@ -1,7 +1,8 @@
 # suite-native
 
-The platform's crate for native tools. It gives a tool three things:
+The platform's crate for native tools. It gives a tool four things:
 
+- **The suite's controls.** `suite_native::ui` holds the theme and every ordinary control: buttons, toolbars, menus, dialogs, forms and fields, tabs, notices. A tool builds its interface from them. See [Controls](#controls).
 - **The suite's icons.** `suite_native::icons` holds the Lucide icons the browser tools show, as a font, with one constant for each icon. See [Icons](#icons).
 - **Its version.** `suite_native::version()` returns the version the build was packaged as, such as `0.1.47`. Show it in the About dialog.
 - **In-app updates.** `suite_native::updates::Updater` asks the platform for a newer version, verifies it, downloads it, replaces the running program and restarts it.
@@ -72,30 +73,98 @@ match updater.check(Channel::Stable) {
 | `Checksum` | The downloaded file is not the one that was signed. |
 | `Install(detail)` | The file could not be saved, unpacked or put in place, or the new version could not be started. |
 
-## Icons
+## Controls
 
-`suite_native::icons` is the Lucide icon set that browser tools take from `lucide-solid`, at the same version, so a native tool shows the same icons. The set is a font: `icons::FONT` is the TrueType file, and each icon is a constant holding its character, named after the icon in capitals, such as `icons::PLAY`, `icons::SKIP_FORWARD` and `icons::UNDO_2`. `icons::named("skip-forward")` finds one by its Lucide name, and `icons::ALL` lists every icon. The names are the ones on [lucide.dev/icons](https://lucide.dev/icons).
+`suite_native::ui` is the suite's look for a native tool, and its controls. Build a tool's menus, toolbars, dialogs and settings from these, never from egui's widgets directly and never from widgets of the tool's own: each control here already has the suite's colours and sizes in both themes, the role and name the acceptance tests and screen readers find it by, and the keys a person expects. `tests/harness/native-controls.spec.ts` proves each one with the code the owner's interface check uses on a tool.
 
-Give the font to egui once, when the app starts, as a fallback of the text font:
+Call `ui::install` once, when the app is created. It sets the colours, sizes and spacing of both themes from `packages/tool-sdk/styles/theme.json`, the tokens browser tools read, and registers the icons:
 
 ```rust
-use eframe::egui::{FontData, FontDefinitions, FontFamily};
-use std::sync::Arc;
-use suite_native::icons;
+use suite_native::{icons, ui};
 
-let mut fonts = FontDefinitions::default();
-fonts
-    .font_data
-    .insert(icons::FONT_NAME.to_owned(), Arc::new(FontData::from_static(icons::FONT)));
-fonts
-    .families
-    .entry(FontFamily::Proportional)
-    .or_default()
-    .push(icons::FONT_NAME.to_owned());
-creation.egui_ctx.set_fonts(fonts);
+eframe::run_native("Audio editor", options, Box::new(|creation| {
+    ui::install(&creation.egui_ctx);
+    Ok(Box::new(Editor::new()))
+}))
 ```
 
-Then an icon is text: `RichText::new(icons::PLAY.to_string()).size(20.0)` in a button. [docs/styling.md](../../docs/styling.md#icons-in-a-native-tool) has the icon button pattern.
+Every control takes the name its spec gives it and returns what the person did:
+
+```rust
+ui::menu_bar(ui, |ui| {
+    ui::menu(ui, "File", |ui| {
+        if ui::menu_item(ui, "Import", Some(&IMPORT_KEYS)).clicked() { /* run file.import */ }
+        ui::submenu(ui, "Export", |ui| { /* more items */ });
+    });
+    ui::menu(ui, "View", |ui| {
+        if ui::check_item(ui, "Snap to Grid", snap, None).clicked() { /* switch it */ }
+    });
+});
+
+ui::toolbars(ui, |ui| {
+    ui::toolbar(ui, "Transport", |ui| {
+        if ui::icon_button(ui, icons::PLAY, "Play", Some(&SPACE)).clicked() { /* run transport.play */ }
+        ui::toggle_icon_button(ui, icons::REPEAT, "Loop", looping, None);
+    });
+});
+
+if exporting {
+    let shown = ui::dialog(ui.ctx(), "Export Audio", |ui| {
+        ui::form(ui, "Export Audio", |form| {
+            if let Some(picked) = form.dropdown("File type", &FORMATS, format) { format = picked; }
+            form.number(ui::Number::new("Sample rate", &mut rate, 8000.0..=192_000.0).unit("Hz"));
+            form.checkbox("Trim blank space", &mut trim);
+        });
+        ui::dialog_buttons(ui, "Export", true)
+    });
+    if shown.dismissed || shown.inner.is_some() { exporting = false; }
+    if shown.inner == Some(ui::Choice::Apply) { /* run the export */ }
+}
+```
+
+| Control | Spec role | What it is |
+|---|---|---|
+| `install(context)` | | The suite's theme for the window, in both themes. Once, at creation. |
+| `color(ui, token)`, `color_of(dark, token)`, `size(token)` | | A token's colour or length, for what the tool paints itself, such as a waveform. |
+| `button`, `primary_button`, `danger_button` | button | A pill button as wide as its name. One primary button at most in a dialog or a panel. |
+| `toggle_button(ui, name, on)` | button | Switches something on and off; reads as pressed while on. |
+| `icon_button(ui, icon, name, shortcut)`, `toggle_icon_button` | button | A 32 pixel square with an icon. Its name is the action alone; its tooltip adds the shortcut. |
+| `toolbars(ui, add)`, `toolbar(ui, name, add)` | toolbar | The bar of toolbars. One that does not fit moves to the next row as a whole. |
+| `menu_bar`, `menu(ui, name, add)` | button | The menu bar and a menu of it. `menu` alone is a button that opens a menu. |
+| `submenu`, `menu_item(ui, name, shortcut)` | menuitem | An item that opens a further menu, and one that runs a command. |
+| `check_item(ui, name, on, shortcut)`, `radio_item(ui, name, chosen)` | menuitemcheckbox, menuitemradio | An item that switches something, and one of a set of choices. The check finds both as the menuitem a spec lists. |
+| `dialog(context, name, add)`, `dialog_buttons(ui, apply, enabled)` | dialog | A modal dialog with its name as heading, and its closing row: Cancel, then the main button. `dismissed` says Escape or a click outside closed it. |
+| `message_dialog(context, name, text)` | dialog | Tells the person something, with OK. Carries the text as its description. |
+| `form(ui, name, add)` with `Form::number`, `slider`, `text`, `dropdown`, `checkbox`, `row` | | Rows of a label and its control in two columns, as a dialog's settings are. |
+| `Number::new(name, value, range).step(s).unit(u).show(ui)` | spinbutton | A number field. Up and Down step it, typing replaces it. |
+| `Slider::new(name, value, range).step(s).show(ui)` | slider | Left and Right step it. Show the value beside it yourself. |
+| `text_field(ui, name, text)` | textbox | One line of text. |
+| `dropdown(ui, name, options, chosen)` | combobox | Shows the chosen option; returns the index of the one picked. Closed, Up and Down choose; open, they move and Enter picks. |
+| `checkbox(ui, name, on)`, `radio(ui, name, chosen)` | checkbox, radio | With the name beside it. |
+| `tabs(ui, name, names, chosen)`, `tab_panel(ui, name, add)` | tablist, tab, tabpanel | A row of tabs and the chosen tab's contents. |
+| `group(ui, name, add)`, `region(ui, name, add)` | group, region | A named part of the window, such as a track or the workspace. |
+| `status(ui, name, text)` | status | Text that reports what the tool is doing. Carries the text as its description. |
+| `notice(ui, kind, name, text)` | status, alert | A coloured message: `Notice::Info`, `Success`, `Warning` or `Danger`. The last two are alerts. |
+| `empty_state(ui, icon, title, hint)` | | What a part of the window shows while it is empty. |
+| `progress(ui, name, done)` | | A thin bar for slow work; `None` while the amount is not known. |
+| `table(ui, name, headers, add)` | | Striped rows under a row of headers. |
+| `hint(ui, text)` | | A line of quieter text. |
+
+What a tool still draws itself is what only it has: the waveform, the timeline, the meters. Paint those in the tokens' colours, through `ui::color`, and give each the role and name its spec lists, as [docs/styling.md](../../docs/styling.md#native-tools) shows.
+
+`examples/gallery.rs` is a window with every control, laid out as a tool lays out its own. Run it to see them:
+
+```sh
+cargo run --config packages/native-sdk/.cargo/config.toml --offline --manifest-path packages/native-sdk/Cargo.toml --example gallery
+```
+
+On Windows the text is in Segoe UI, the system's interface font, which the suite's `font-sans` token names; elsewhere it is in egui's own font.
+
+## Icons
+
+`suite_native::icons` is the Lucide icon set that browser tools take from `lucide-solid`, at the same version, so a native tool shows the same icons. Each icon is a constant holding its character, named as Lucide names it: `icons::PLAY`, `icons::SKIP_FORWARD`. `icons::named("skip-forward")` looks one up by Lucide's name.
+
+`ui::install` registers the icon font, so a tool does nothing to load it. Give a constant to `ui::icon_button`, or show an icon in a place of the tool's own as text: `RichText::new(icons::PLAY.to_string()).size(20.0)`.
 
 The font and the constants are generated: after the `lucide-solid` version in `pnpm-workspace.yaml` changes, the owner runs `scripts/native-icons.sh`. The font's licence is in `assets/LUCIDE-LICENSE`.
 
@@ -183,7 +252,16 @@ cargo fmt --check --manifest-path packages/native-sdk/Cargo.toml
 (cd packages/native-sdk && cargo deny --locked --config ../../deny.toml check)
 ```
 
-The last command checks the crate's lockfile against the licences, advisories and sources in `deny.toml`, for Linux and Windows. It runs in the crate's folder so that Cargo reads the crate's own configuration. CI runs all five.
+The controls also have an acceptance test, which opens the gallery in a desktop session and uses each control through the accessibility bus, as the owner's interface check uses a tool's:
+
+```sh
+cargo build --config packages/native-sdk/.cargo/config.toml --offline --manifest-path packages/native-sdk/Cargo.toml --example gallery
+SUITE_NATIVE_APP=$PWD/target/native/debug/examples/gallery SUITE_BROWSERS=native \
+  SUITE_FILES=tests/harness/native-controls.spec.ts SUITE_REPORT=/tmp/native-controls.json \
+  bash tests/harness/native-session.sh -- pnpm exec playwright test -c tests/harness/playwright.config.ts
+```
+
+The last of the five commands checks the crate's lockfile against the licences, advisories and sources in `deny.toml`, for Linux and Windows. It runs in the crate's folder so that Cargo reads the crate's own configuration. CI runs all five.
 
 The tests run a site on this computer and sign with a fixed test key. The crate's pinned crates must also be in each native tool's `Cargo.lock`; after changing them, resolve both lockfiles and run `scripts/native-vendor.sh`.
 

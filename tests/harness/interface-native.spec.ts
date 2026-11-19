@@ -7,7 +7,6 @@ import {
 	fixturePath,
 	input,
 	NativeApp,
-	type NativeLocator,
 	type Recording,
 	type Role,
 	recordOutput,
@@ -15,19 +14,13 @@ import {
 	setWaitTimeout,
 	stopRecorders,
 } from "@suite/e2e/native";
-import { expectRuns, headlessCommands, soon, used } from "./interface-support.ts";
+import { activate, reach, type Target } from "./interface-native-support.ts";
+import { expectRuns, headlessCommands, used } from "./interface-support.ts";
 
 // The owner's interface check of a native tool: the plan of interface-check.spec.ts, run against the
 // release binary over the accessibility bus. The app opens the plan's files from its command line,
 // runs the setup commands in SUITE_SETUP and records each command it runs in SUITE_COMMAND_LOG. One
 // app serves a worker's checks; a failed check starts a fresh worker and so a fresh app.
-
-interface Target {
-	role: string;
-	name: string;
-	menu: string[];
-	dialog?: string | null;
-}
 
 interface Check {
 	title: string;
@@ -118,16 +111,6 @@ test("the headless binary lists its commands", ({ shared }) => {
 	).not.toBeNull();
 });
 
-async function reach(app: NativeApp, target: Target): Promise<NativeLocator> {
-	const [first, ...submenus] = target.menu;
-	if (first !== undefined) {
-		await app.getByRole("button", { name: first }).click();
-		for (const name of submenus) await app.getByRole("menuitem", { name }).click();
-	}
-	const scope = target.dialog ? app.getByRole("dialog", { name: target.dialog }) : app;
-	return scope.getByRole(target.role as Role, { name: target.name });
-}
-
 function keys(spec: string): string {
 	return spec
 		.split("+")
@@ -148,32 +131,6 @@ async function expectSound(recording: Recording, what: string, listen = LISTEN_M
 		0,
 	);
 	expect(peak, `${what} is heard on the playback device`).toBeGreaterThan(AUDIBLE_PEAK);
-}
-
-/**
- * Uses a control as a person would: types into a text box, steps a slider with the Right arrow and
- * a number field with the Up arrow, picks from a list. A number field that Up does not change gets
- * the Right arrow as well, which tools built before this check used Up answer to.
- */
-async function activate(
-	control: NativeLocator,
-	role: string,
-	ran: () => Promise<boolean>,
-): Promise<void> {
-	if (role === "textbox") {
-		await control.fill("Interface check");
-	} else if (role === "slider") {
-		await control.press("Right");
-	} else if (role === "spinbutton") {
-		await control.press("Up");
-		if (!(await soon(ran))) await control.press("Right");
-	} else if (role === "combobox") {
-		await control.click();
-		await input.press("Down");
-		await input.press("Return");
-	} else {
-		await control.click();
-	}
 }
 
 /** A minute of a 440 Hz tone at 48,000 Hz, mono, as a WAV file: long, and at another rate than the fixtures'. */

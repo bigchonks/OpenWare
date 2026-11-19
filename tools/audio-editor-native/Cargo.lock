@@ -3666,6 +3666,7 @@ name = "suite-native"
 version = "0.1.0"
 dependencies = [
  "ed25519-dalek",
+ "egui",
  "flate2",
  "self-replace",
  "serde_json",

@@ -375,50 +375,54 @@ Other panels in the same tool have their own status elements, so a test finds th
 
 ## Native tools
 
-A native tool draws its own window with egui, so it takes no stylesheet: it reads the suite's tokens from `packages/tool-sdk/styles/theme.json` at build time, for example with `include_str!("../../../packages/tool-sdk/styles/theme.json")`, and uses the same token for the same purpose as a browser tool, in the theme the person chose. The frame is the same: a menu bar, toolbars, the workspace and, when needed, a side panel.
+A native tool draws its own window with egui, so it takes no stylesheet. Its look and its controls come from the `suite-native` crate, `suite_native::ui` ([its guide](../packages/native-sdk/README.md#controls)), as a browser tool's come from the suite stylesheet. The frame is the same: a menu bar, toolbars, the workspace and, when needed, a side panel.
 
-The acceptance tests find a native tool's controls through the operating system's accessibility interface, by role and name, so every control a spec names needs both. egui gives its standard widgets a role and takes the name from their label; for anything else, set the AccessKit node yourself:
+- **The theme.** Call `ui::install` once when the app is created. It applies the tokens of `packages/tool-sdk/styles/theme.json` in both themes, so a tool sets no colour, size or font of egui's itself.
+- **The controls.** Menus, toolbars, buttons, dialogs, forms, number fields, sliders, dropdowns, checkboxes, tabs, notices and the rest come from `suite_native::ui`. Never build one of these from egui's widgets directly or from code of the tool's own: the library's control already has the suite's look, the role and name the acceptance tests find it by, and the keys a person expects. When you work on a part of the tool that still has a control of its own where the library has one, replace it.
+- **The tool's own parts.** What only this tool has, such as a waveform, a timeline or a meter, the tool paints itself, in the tokens' colours through `ui::color(ui, "accent")`, never in a colour written out.
+
+### Roles and names
+
+The acceptance tests find a native tool's controls through the operating system's accessibility interface, by role and name, so every control a spec names needs both. A control of `suite_native::ui` has its role, and takes the name you give it: give it the name the spec lists. For a part the tool paints itself, set the AccessKit node:
 
 ```rust
-let response = ui.button("Import");
-ui.ctx().accesskit_node_builder(response.id, |node| node.set_role(Role::MenuItem));
+ui.ctx().accesskit_node_builder(response.id, |node| {
+    node.set_role(Role::Group);
+    node.set_label("Clip Intro");
+});
 ```
 
-| Spec role | AccessKit role | Notes |
+| Spec role | From `suite_native::ui` | AccessKit role, for a part of the tool's own |
 |---|---|---|
-| button | `Button` | A toggle button sets `toggled`, which tests read as pressed |
-| menuitem, menuitemcheckbox, menuitemradio | `MenuItem`, `MenuItemCheckBox`, `MenuItemRadio` | Menus are `Menu` |
-| textbox, spinbutton, slider | `TextInput`, `SpinButton`, `Slider` | egui's text edit, drag value and slider give these |
-| combobox, listbox, option | `ComboBox`, `ListBox`, `ListBoxOption` | |
-| checkbox, radio | `CheckBox`, `RadioButton` | |
-| group, region | `Group`, `Region` | Clips, labels and tracks are groups named as the spec shows |
-| status, alert, dialog | `Status`, `Alert`, `Dialog` | |
-| toolbar, tablist, tab, tabpanel | `Toolbar`, `TabList`, `Tab`, `TabPanel` | |
+| button | `button`, `primary_button`, `danger_button`, `toggle_button`, `icon_button`, `toggle_icon_button`, `menu` | `Button`; a toggle sets `toggled`, which tests read as pressed |
+| menuitem, menuitemcheckbox, menuitemradio | `menu_item`, `submenu`, `check_item`, `radio_item` | `MenuItem`, `MenuItemCheckBox`, `MenuItemRadio` |
+| textbox, spinbutton, slider | `text_field`, `Number`, `Slider` | `TextInput`, `SpinButton`, `Slider` |
+| combobox, listbox, option | `dropdown` | `ComboBox`, `ListBox`, `ListBoxOption` |
+| checkbox, radio | `checkbox`, `radio` | `CheckBox`, `RadioButton` |
+| group, region | `group`, `region` | `Group`, `Region`; clips, labels and tracks are groups named as the spec shows |
+| status, alert, dialog | `status`, `notice`, `dialog`, `message_dialog` | `Status`, `Alert`, `Dialog` |
+| toolbar, tablist, tab, tabpanel | `toolbar`, `tabs`, `tab_panel` | `Toolbar`, `TabList`, `Tab`, `TabPanel` |
 
-A status, readout, message dialog or alert keeps its spec name and carries the text it shows as its description (`node.set_description(...)`), such as Status with the description Stopped. File dialogs come from the system, through `rfd`, and audio devices through `cpal`, by the names the system gives them.
+A status, readout, message dialog or alert keeps its spec name and carries the text it shows as its description, which `status`, `notice` and `message_dialog` do. File dialogs come from the system, through `rfd`, and audio devices through `cpal`, by the names the system gives them.
 
 ### Sizes and text in a native tool
 
-A control is as wide as its text. Lay controls out with egui's layouts (`ui.horizontal`, `ui.vertical`, grids), which size each button to its label, and never put a labelled control into a rectangle whose width you worked out by hand: a label that does not fit there is broken in the middle of a word. Text in a button, a tab, a menu item or a label of a control never wraps. Where room is short, as in a narrow track panel, make the panel wide enough for its controls or use an icon button with a tooltip.
+A control is as wide as its text, and the library's are: a button's name is never broken or shortened, and a toolbar that does not fit moves to the next row. Lay controls out with egui's layouts (`ui.horizontal`, `ui.vertical`) and `ui::form`, and never put a control into a rectangle whose width you worked out by hand. Where room is short, as in a narrow track panel, make the panel wide enough for its controls or use an icon button, whose tooltip says what it does.
 
-Nothing slow runs while a frame is drawn. Work that grows with the length of the audio, such as mixing, resampling, decoding a file or applying an effect, runs on another thread or in small pieces, and the interface shows that it is busy. Playback starts at once: send audio to the device as it is prepared, not after the whole of it is.
+Nothing slow runs while a frame is drawn. Work that grows with the length of the audio, such as mixing, resampling, decoding a file or applying an effect, runs on another thread or in small pieces, and the interface shows that it is busy with `ui::progress`. Playback starts at once: send audio to the device as it is prepared, not after the whole of it is.
 
 ### Icons in a native tool
 
-A native tool shows the same icons as a browser tool. They come from the `suite-native` crate ([its guide](../packages/native-sdk/README.md#icons)): the Lucide set as a font, with a constant for each icon, such as `suite_native::icons::PLAY`. Register the font once when the app starts, as that guide shows. Never draw an icon with the painter, and never use a letter or a symbol of the text font in an icon's place.
+A native tool shows the same icons as a browser tool. They come from the `suite-native` crate ([its guide](../packages/native-sdk/README.md#icons)): the Lucide set, with a constant for each icon, such as `suite_native::icons::PLAY`. `ui::install` registers them. Never draw an icon with the painter, and never use a letter or a symbol of the text font in an icon's place.
 
-An icon button is a square button, 32 pixels on each side, whose text is the icon at 20 pixels. Its accessible name is the action's name alone, and its tooltip is the name with the shortcut, as for a browser tool:
+An icon button is `ui::icon_button`: a square button, 32 pixels on each side, with the icon at 20 pixels. Its accessible name is the action's name alone, and its tooltip is the name with the shortcut, as for a browser tool:
 
 ```rust
-use eframe::egui::{Button, RichText, vec2};
-use suite_native::icons;
+use suite_native::{icons, ui};
 
-let icon = RichText::new(icons::PLAY.to_string()).size(20.0);
-let response = ui
-    .add(Button::new(icon).min_size(vec2(32.0, 32.0)))
-    .on_hover_text("Play (Space)");
-ui.ctx()
-    .accesskit_node_builder(response.id, |node| node.set_label("Play"));
+if ui::icon_button(ui, icons::PLAY, "Play", Some(&SPACE)).clicked() {
+    // run transport.play
+}
 ```
 
 Use the icon people expect, as the browser tools do: `PLAY`, `PAUSE`, `SQUARE` to stop, `SKIP_BACK` and `SKIP_FORWARD`, `UNDO_2` and `REDO_2`, `ZOOM_IN` and `ZOOM_OUT`, `SCISSORS` to cut, `TRASH_2` to delete.
