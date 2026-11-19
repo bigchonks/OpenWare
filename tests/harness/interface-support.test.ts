@@ -2,7 +2,7 @@ import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it, vi } from "vitest";
-import { headlessCommands, within } from "./interface-support.ts";
+import { expectRuns, headlessCommands, used, within } from "./interface-support.ts";
 
 const folder = mkdtempSync(join(tmpdir(), "suite-interface-support-"));
 afterAll(() => rmSync(folder, { recursive: true, force: true }));
@@ -80,4 +80,38 @@ describe.skipIf(process.platform === "win32")("headlessCommands", () => {
 		await expect(headlessCommands(quits.path)).rejects.toThrow("the headless binary exited");
 		await expect(headlessCommands(join(folder, "missing"))).rejects.toThrow();
 	}, 5000);
+});
+
+describe("a check's failure message", () => {
+	it("names the control, or the keys, that were used", () => {
+		const menu = { role: "menuitem", name: "Swap Stereo Channels", menu: ["Track menu"] };
+		expect(used({ kind: "control", target: menu })).toBe(
+			'Using the menuitem "Track menu > Swap Stereo Channels"',
+		);
+		const apply = { role: "button", name: "Apply", menu: [], dialog: "Vocoder" };
+		expect(used({ kind: "control", target: apply })).toBe(
+			'Using the button "Apply" in the Vocoder dialog',
+		);
+		expect(used({ kind: "shortcut", keys: "Ctrl+Z" })).toBe("Pressing Ctrl+Z");
+	});
+
+	it("says which commands ran when the expected one did not", async () => {
+		await expectRuns(
+			() => ["transport.play", "transport.play-at-speed"],
+			"transport.play-at-speed",
+			"x",
+		);
+		await expect(
+			expectRuns(
+				() => ["transport.play", "transport.play"],
+				"transport.play-at-speed",
+				'Using the button "Play-at-Speed"',
+			),
+		).rejects.toThrow(
+			'Using the button "Play-at-Speed" did not run transport.play-at-speed within 5 seconds: it ran transport.play',
+		);
+		await expect(expectRuns(() => [], "edit.undo", "Pressing Ctrl+Z")).rejects.toThrow(
+			"Pressing Ctrl+Z did not run edit.undo within 5 seconds: it ran no command",
+		);
+	}, 20_000);
 });

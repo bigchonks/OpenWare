@@ -15,7 +15,7 @@ import {
 	setWaitTimeout,
 	stopRecorders,
 } from "@suite/e2e/native";
-import { headlessCommands } from "./interface-support.ts";
+import { expectRuns, headlessCommands, used } from "./interface-support.ts";
 
 // The owner's interface check of a native tool: the plan of interface-check.spec.ts, run against the
 // release binary over the accessibility bus. The app opens the plan's files from its command line,
@@ -259,9 +259,7 @@ for (const check of plan.checks) {
 			}
 			await activate(control, check.target?.role ?? "button");
 		}
-		await expect
-			.poll(() => logged(log).slice(before), { message: `${check.command} runs`, timeout: 5_000 })
-			.toContain(check.command);
+		await expectRuns(() => logged(log).slice(before), check.command, used(check));
 		if (recording) await expectSound(recording, check.title);
 	});
 }

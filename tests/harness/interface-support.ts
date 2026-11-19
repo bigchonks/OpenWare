@@ -21,6 +21,41 @@ export async function within<T>(work: Promise<T>, ms: number): Promise<T | null>
 	}
 }
 
+/** How a check used the interface, for a failure's message: the control it used or the keys it pressed. */
+export function used(check: {
+	kind: string;
+	keys?: string;
+	target?: { role: string; name: string; menu: string[]; dialog?: string | null };
+}): string {
+	if (check.kind === "shortcut") return `Pressing ${check.keys ?? "the shortcut"}`;
+	const target = check.target;
+	if (!target) return "Using the control";
+	const where = target.dialog ? ` in the ${target.dialog} dialog` : "";
+	const path = [...target.menu, target.name].join(" > ");
+	return `Using the ${target.role} "${path}"${where}`;
+}
+
+/**
+ * Waits up to five seconds for `command` among the commands `ran` lists. When it does not come, the
+ * failure says what was done and which commands ran instead, so whoever reads it knows what to fix.
+ */
+export async function expectRuns(
+	ran: () => string[] | Promise<string[]>,
+	command: string,
+	how: string,
+): Promise<void> {
+	const deadline = Date.now() + 5_000;
+	let seen: string[] = [];
+	for (;;) {
+		seen = await ran();
+		if (seen.includes(command)) return;
+		if (Date.now() > deadline) break;
+		await new Promise((resolve) => setTimeout(resolve, 100));
+	}
+	const instead = seen.length > 0 ? `it ran ${[...new Set(seen)].join(", ")}` : "it ran no command";
+	throw new Error(`${how} did not run ${command} within 5 seconds: ${instead}`);
+}
+
 interface CommandsResponse {
 	ok: boolean;
 	result?: string[];

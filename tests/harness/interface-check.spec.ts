@@ -1,6 +1,6 @@
 import { appendFileSync, readFileSync } from "node:fs";
 import { test as base, expect, type Frame, type FrameLocator, type Page } from "@playwright/test";
-import { within } from "./interface-support.ts";
+import { expectRuns, used, within } from "./interface-support.ts";
 
 // The owner's interface check of a browser tool, run on a round's winner and in the promotion test,
 // never in validation. It reads a plan that the harness writes from the spec (SUITE_INTERFACE_PLAN):
@@ -265,15 +265,14 @@ for (const check of plan.checks) {
 				}
 				await activate(control, check.target?.role ?? "button");
 			}
-			await expect
-				.poll(
-					() =>
-						frame.evaluate(() => [
-							...(globalThis as unknown as { __suiteCommands: string[] }).__suiteCommands,
-						]),
-					{ message: `${check.command} runs`, timeout: 5_000 },
-				)
-				.toContain(check.command);
+			await expectRuns(
+				() =>
+					frame.evaluate(() => [
+						...(globalThis as unknown as { __suiteCommands: string[] }).__suiteCommands,
+					]),
+				check.command,
+				used(check),
+			);
 		} finally {
 			const found = findings.slice(before);
 			const out = process.env.SUITE_SECURITY_OUT;
