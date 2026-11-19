@@ -65,17 +65,17 @@ A tool is one piece of software, not a set of separate panels. The frame in `src
 
 A project with `kind: native` in `product/projects.yaml` is a desktop tool: one Rust binary crate in `tools/<tool>/`, its own Cargo workspace, with its user interface in egui ([D49](decisions/0049-native-tools.md)). Its layout follows the same ideas as a browser tool's:
 
-| File | Holds | Limit |
-|---|---|---|
-| `Cargo.toml`, `Cargo.lock`, `.cargo/config.toml` | The crates the tool may use, pinned, and where they and the build output live. Owner files. | |
-| `src/main.rs` | Starts the app and nothing else | 60 lines |
-| `src/lib.rs` | The modules the app and the headless binary share | 60 lines |
-| `src/bin/headless.rs` | The headless binary the validation tests drive ([validation.md](validation.md)) | 200 lines |
-| `src/app/*.rs` | The frame: the menu bar, toolbars, workspace and side panel that place what features provide | 250 lines |
-| `src/model/*.rs` | State several features share, such as the open project, and the operations on it | 200 lines |
-| `src/features/mod.rs` | One `mod` line per feature | 60 lines |
-| `src/features/<feature>/*.rs` | One feature's code | 250 lines |
-| `src/shared/*.rs` | Code two or more features use | 200 lines |
+| File | Holds |
+|---|---|
+| `Cargo.toml`, `Cargo.lock`, `.cargo/config.toml` | The crates the tool may use, pinned, and where they and the build output live. Owner files. |
+| `src/main.rs` | Starts the app and nothing else |
+| `src/lib.rs` | The modules the app and the headless binary share |
+| `src/bin/headless.rs` | The headless binary the validation tests drive ([validation.md](validation.md)) |
+| `src/app/*.rs` | The frame: the menu bar, toolbars, workspace and side panel that place what features provide |
+| `src/model/*.rs` | State several features share, such as the open project, and the operations on it |
+| `src/features/mod.rs` | One `mod` line per feature |
+| `src/features/<feature>/*.rs` | One feature's code |
+| `src/shared/*.rs` | Code two or more features use |
 
 Rust files are named in snake_case. The crate denies unsafe code, `unwrap`, `expect`, `panic` and printing to standard output, and clippy runs with warnings as errors. The tool builds offline from `target/native-vendor`, which `scripts/native-vendor.sh` fills from the lockfile, and builds into `target/native`, so run Cargo as the check does: `cargo build --config tools/<tool>/.cargo/config.toml --offline --manifest-path tools/<tool>/Cargo.toml`. A native tool's own tests sit in `tools/<tool>/tests/e2e/<feature>/*.spec.ts`, written with `@suite/e2e/native`.
 
@@ -260,20 +260,16 @@ Here both features need the function, so move `sumSizes` to `src/shared/sum-size
 
 `page-list.test.tsx` needs `page-list.tsx` in the same folder. `page-list.css` needs `page-list.tsx`.
 
-### Size limits `[max-lines]` `[function-lines]` `[params]` `[complexity]`
+### Function limits `[params]` `[complexity]`
 
 | Limit | Value |
 |---|---|
-| `main.tsx` | 60 lines |
-| `headless.ts` | 200 lines |
-| A component, in `ui/`, `shared/ui/` or `app/` | 250 lines |
-| A logic, state, model or shared file, or a stylesheet | 200 lines |
-| A Rust module or benchmark | 300 lines |
-| A function | 60 lines, not counting blank lines (tests are exempt) |
 | Parameters per function | 4 |
 | Cognitive complexity per function | 15 |
 
 When a function needs more than four values, pass one object with named fields. When a function grows too complex, return early and move branches into smaller functions.
+
+Files and functions may be any length. What keeps a tool organised is the layout above: every file has one role and one place, a component or logic file exports one thing, and features do not import from each other. Write code a reader can follow, with the comments it needs; never shorten or squeeze code to make a file smaller.
 
 ### No switched-off checks `[forbidden-comment]` `[no-any]`
 

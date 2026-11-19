@@ -49,13 +49,9 @@
 				"weights": {
 					"type": "object",
 					"additionalProperties": false,
-					"required": ["complexity", "tests"],
+					"required": ["complexity"],
 					"properties": {
 						"complexity": {
-							"type": "number",
-							"minimum": 0
-						},
-						"tests": {
 							"type": "number",
 							"minimum": 0
 						}

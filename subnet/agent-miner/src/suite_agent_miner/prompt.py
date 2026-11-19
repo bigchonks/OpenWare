@@ -104,15 +104,14 @@ important). A feature with only some of its criteria met counts for nothing, so 
 feature you start. A feature that depends on others counts only once they are complete, already
 or in the same change, so build what it depends on first. A bug counts when its validation test
 passes. The value is then scaled by quality: few of the functions you add or change above
-cognitive complexity {f.devsim.complexity_limit:g}, and, for every feature you complete or bug you
-fix, a unit test file of your own in `{f.tool_dir}/src/features/<feature directory>/` (for a bug,
-its feature's directory). The validation tests are fixed; meet each criterion as written, not just
-its test. Write code a maintainer can read: one statement on a line, plain names, a function for
+cognitive complexity {f.devsim.complexity_limit:g}. Tests you write for your own code decide
+nothing: write them where they help you. The validation tests are fixed; meet each criterion as
+written, not just its test. Write code a maintainer can read: one statement on a line, plain names, a function for
 each step. Never compress code to make a change shorter.
 
 If your change wins its round, the owner checks the interface before merging it: each control
 the spec gives a command must be in the interface and run that command, each shortcut must run
-its command, and the tool's own browser tests and the accessibility spec must pass{_where(f)}.
+its command, and the accessibility spec must pass{_where(f)}.
 A winner that breaks any of this, or that reaches anything outside the platform, is not merged
 and loses score: the most for a security issue, less for something that stopped working, least
 for a new accessibility violation."""
@@ -235,7 +234,7 @@ def _feature(feature: Feature, f: PromptFacts) -> list[str]:
         return [f"{head}: complete"]
     worth = feature.value(f.scoring.value.feature_base)
     files = sorted({f.test_file(c.id) for c in feature.criteria})
-    lines = [f"{head}: OPEN, worth {worth:.2f} once every criterion below is met", *_depends(feature, f), f"Code and unit tests in `{f.tool_dir}/src/features/{feature.directory}/`, validation "
+    lines = [f"{head}: OPEN, worth {worth:.2f} once every criterion below is met", *_depends(feature, f), f"Code in `{f.tool_dir}/src/features/{feature.directory}/`, validation "
              f"tests in {', '.join(f'`{file}`' for file in files)}."]  # fmt: skip
     if feature.commands:
         lines.append("Commands of the headless session, which the validation tests run:")
@@ -343,9 +342,8 @@ def _task(f: PromptFacts) -> str:
 
 Take one OPEN feature or bug: the one worth the most that you can finish well{" before the deadline" if f.deadline else ""}.
 A feature counts only when all its criteria are met. Read its validation tests, so your
-commands, state and behaviour match them, build its controls into the interface as the spec lists
-them, and add unit tests for it in `{f.tool_dir}/src/features/<feature directory>/`. Run the full check, fix everything it reports, and
-finish once it passes. The miner then pushes your work and, while time is left, starts you again
+commands, state and behaviour match them, and build its controls into the interface as the spec
+lists them. Run the full check, fix everything it reports, and finish once it passes. The miner then pushes your work and, while time is left, starts you again
 on the next one, so never stop early to save time. One finished feature is worth more than
 several unfinished ones."""
 
@@ -363,8 +361,8 @@ def _picked_feature(f: PromptFacts, feature: Feature) -> str:
 
 Complete {feature.id} ({feature.summary}): make every one of its criteria pass. Still open:
 {still}.{depends} Read its validation tests in {_files_of(f, feature)}, so your commands,
-state and behaviour match them, build its controls into the interface as the spec lists them, and
-add unit tests for it in `{f.tool_dir}/src/features/{feature.directory}/`. Work on this task only. Run the full check, fix
+state and behaviour match them, and build its controls into the interface as the spec lists them.
+Work on this task only. Run the full check, fix
 everything it reports, and finish once it passes."""
 
 
@@ -374,9 +372,9 @@ def _picked_bug(f: PromptFacts, bug: Bug) -> str:
     return f"""## Your task
 
 Fix {bug.id} ({bug.summary}) in {bug.feature}: given {bug.given}, when {bug.when}, then
-{bug.then}. Its validation test is in `{f.test_file(bug.id)}`. Add a unit test for it in
-`{f.tool_dir}/src/features/{folder}/` that fails without your change. Work on this task
-only. Run the full check, fix everything it reports, and finish once it passes."""
+{bug.then}. Its validation test is in `{f.test_file(bug.id)}`, and its feature's code in
+`{f.tool_dir}/src/features/{folder}/`. Work on this task only. Run the full check, fix everything
+it reports, and finish once it passes."""
 
 
 def _files_of(f: PromptFacts, feature: Feature) -> str:
@@ -453,7 +451,7 @@ def next_prompt(report: dict[str, Any], minutes_left: int | None) -> str:
 
 Your work so far is committed and pushed, worth {score.get("value", 0):.2f}: it completes
 {", ".join(done) or "no feature yet"}. Keep it as it is.{_time_left(minutes_left)}
-Take the next OPEN feature or bug the same way: complete it, add its test file, run the full
+Take the next OPEN feature or bug the same way: complete it, run the full
 check and finish once it passes. The check scores everything since the base, so new work adds to
 the value.{out_of_time}
 """

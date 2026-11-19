@@ -67,7 +67,7 @@ function writeDemo(repo: Repo): void {
 	);
 	repo.write(
 		"structure-baseline.yaml",
-		`entries:\n  - { rule: max-lines, file: ${FEATURE}/logic/step.ts, count: 1 }\n  - { rule: params, file: ${FEATURE}/logic/step.ts, count: 2 }\n  - { rule: params, file: tools/example/src/main.tsx, count: 1 }\n`,
+		`entries:\n  - { rule: complexity, file: ${FEATURE}/logic/step.ts, count: 1 }\n  - { rule: params, file: ${FEATURE}/logic/step.ts, count: 2 }\n  - { rule: params, file: tools/example/src/main.tsx, count: 1 }\n`,
 	);
 }
 

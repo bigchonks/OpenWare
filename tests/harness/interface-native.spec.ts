@@ -15,7 +15,7 @@ import {
 	setWaitTimeout,
 	stopRecorders,
 } from "@suite/e2e/native";
-import { expectRuns, headlessCommands, used } from "./interface-support.ts";
+import { expectRuns, headlessCommands, soon, used } from "./interface-support.ts";
 
 // The owner's interface check of a native tool: the plan of interface-check.spec.ts, run against the
 // release binary over the accessibility bus. The app opens the plan's files from its command line,
@@ -150,11 +150,23 @@ async function expectSound(recording: Recording, what: string, listen = LISTEN_M
 	expect(peak, `${what} is heard on the playback device`).toBeGreaterThan(AUDIBLE_PEAK);
 }
 
-async function activate(control: NativeLocator, role: string): Promise<void> {
+/**
+ * Uses a control as a person would: types into a text box, steps a slider with the Right arrow and
+ * a number field with the Up arrow, picks from a list. A number field that Up does not change gets
+ * the Right arrow as well, which tools built before this check used Up answer to.
+ */
+async function activate(
+	control: NativeLocator,
+	role: string,
+	ran: () => Promise<boolean>,
+): Promise<void> {
 	if (role === "textbox") {
 		await control.fill("Interface check");
-	} else if (role === "slider" || role === "spinbutton") {
+	} else if (role === "slider") {
 		await control.press("Right");
+	} else if (role === "spinbutton") {
+		await control.press("Up");
+		if (!(await soon(ran))) await control.press("Right");
 	} else if (role === "combobox") {
 		await control.click();
 		await input.press("Down");
@@ -257,7 +269,9 @@ for (const check of plan.checks) {
 				test.info().annotations.push({ type: "disabled", description: "present, not enabled" });
 				return;
 			}
-			await activate(control, check.target?.role ?? "button");
+			await activate(control, check.target?.role ?? "button", async () =>
+				logged(log).slice(before).includes(check.command),
+			);
 		}
 		await expectRuns(() => logged(log).slice(before), check.command, used(check));
 		if (recording) await expectSound(recording, check.title);

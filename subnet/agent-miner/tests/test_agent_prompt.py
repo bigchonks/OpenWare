@@ -64,7 +64,7 @@ def test_task_prompt_lists_open_work_by_priority_with_rules_and_facts() -> None:
     assert "- [open] pdf.merge.output: given g1, when w1, then t1" in text
     assert '- button "Merge" (downloads merged.pdf)' in text
     assert "`tests/validation/pdf-toolkit/merge.test.ts`" in text
-    assert "Code and unit tests in `tools/pdf-toolkit/src/features/merge/`" in text
+    assert "Code in `tools/pdf-toolkit/src/features/merge/`" in text
     assert "validation tests in `tests/validation/pdf-toolkit/bugs.test.ts`" in text
     assert "tools/pdf-toolkit/src/headless.ts" in text and "owner checks the interface" in text
     assert "[OPEN, worth 15.00] pdf.merge.bug-empty (high, pdf.merge): Empty merge" in text
@@ -74,7 +74,8 @@ def test_task_prompt_lists_open_work_by_priority_with_rules_and_facts() -> None:
     assert "Do not change or delete" in flat and "patch within 512 KB" in flat
     assert "changed lines" not in flat
     assert "counts for nothing, so finish each feature you start" in flat
-    assert "for every feature you complete or bug you fix" in flat
+    assert "Tests you write for your own code decide nothing" in flat
+    assert "unit test file of your own" not in flat and "own browser tests" not in flat
     assert text.rstrip().endswith("Stop work by 2026-11-06 12:45 UTC, 45 minutes from now.")
 
 

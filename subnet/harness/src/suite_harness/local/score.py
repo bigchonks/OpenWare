@@ -21,8 +21,6 @@ class Evidence:
     candidate_acceptance: dict[str, str]
     base_metrics: dict[str, float]
     candidate_metrics: dict[str, float]
-    proving_tests: list[str]
-    """The miner's own unit test files the change adds or changes."""
     tool_dir: str
     changed_lines: int
     functions: list[dict[str, Any]] = field(default_factory=list)
@@ -146,25 +144,6 @@ def waiting_features(spec: Spec, evidence: Evidence) -> list[dict[str, Any]]:
     ]
 
 
-def _tests_component(
-    spec: Spec, rewarded: list[dict[str, Any]], proving: list[str], tool_dir: str
-) -> tuple[float, dict[str, list[str]]]:
-    """Share of the completed features and fixed bugs whose feature directory gains or changes one
-    of the miner's own unit test files. The check's unit test step has already run them."""
-    targets: dict[str, str] = {}
-    for item in rewarded:
-        feature = spec.feature(item["feature"] if "severity" in item else item["id"])
-        if feature is not None:
-            targets[item["id"]] = feature.directory
-    proof = {
-        target: [t for t in proving if t.startswith(f"{tool_dir}/src/features/{directory}/")]
-        for target, directory in targets.items()
-    }
-    if not proof:
-        return 1.0, proof
-    return round(sum(1 for tests in proof.values() if tests) / len(proof), 4), proof
-
-
 def score(
     spec: Spec, scoring: Scoring, devsim: DevsimSettings, evidence: Evidence
 ) -> ScoreBreakdown:
@@ -172,9 +151,6 @@ def score(
     raw = sum(item["value"] for item in features) + sum(item["value"] for item in bugs)
     parts: dict[str, float] = {}
     parts["complexity"], over = complexity_component(evidence.functions, devsim.complexity_limit)
-    parts["tests"], proof = _tests_component(
-        spec, features + bugs, evidence.proving_tests, evidence.tool_dir
-    )
     settings = QualitySettings(
         min=scoring.quality.min, review_runs=0, weights=devsim.quality_weights
     )
@@ -192,7 +168,6 @@ def score(
             evidence.base_metrics.get("duplicated_lines", 0),
             evidence.candidate_metrics.get("duplicated_lines", 0),
         ],
-        "proving_tests": proof,
         "incomplete_features": incomplete_features(spec, evidence),
         "waiting_features": waiting_features(spec, evidence),
     }

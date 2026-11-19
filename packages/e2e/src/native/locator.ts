@@ -24,7 +24,9 @@ export const ATSPI_ROLES: Record<Role, string[]> = {
 	listbox: ["list box"],
 	option: ["list item"],
 	menu: ["menu"],
-	menuitem: ["menu item"],
+	// The spec lists every item of a menu as a menuitem; one that switches something or is one of a
+	// set of choices is drawn as a check or radio item, and is still found as the menu's item.
+	menuitem: ["menu item", "check menu item", "radio menu item"],
 	menuitemcheckbox: ["check menu item"],
 	menuitemradio: ["radio menu item"],
 	toolbar: ["tool bar"],

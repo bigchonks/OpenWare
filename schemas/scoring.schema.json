@@ -187,7 +187,7 @@
 			}
 		},
 		"winner_check": {
-			"description": "The owner's check of a round's winner before it merges: the interface check, the tool's browser tests and the accessibility spec. A winner with an issue is not merged and loses the penalty of its worst issue's severity from its score.",
+			"description": "The owner's check of a round's winner before it merges: the interface check and the accessibility spec. A winner with an issue is not merged and loses the penalty of its worst issue's severity from its score.",
 			"type": "object",
 			"additionalProperties": false,
 			"required": ["penalty"],

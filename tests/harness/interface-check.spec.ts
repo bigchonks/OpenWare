@@ -1,6 +1,6 @@
 import { appendFileSync, readFileSync } from "node:fs";
 import { test as base, expect, type Frame, type FrameLocator, type Page } from "@playwright/test";
-import { expectRuns, used, within } from "./interface-support.ts";
+import { expectRuns, soon, used, within } from "./interface-support.ts";
 
 // The owner's interface check of a browser tool, run on a round's winner and in the promotion test,
 // never in validation. It reads a plan that the harness writes from the spec (SUITE_INTERFACE_PLAN):
@@ -156,17 +156,33 @@ test("the interface registers its headless session", ({ shared }) => {
 	expect(shared.implemented, shared.unmet).not.toBeNull();
 });
 
+type Scope = Pick<FrameLocator, "getByRole">;
+
+/**
+ * The control with that role and exact name. The spec lists every item of a menu as a menuitem, and
+ * its rule for menus makes one that switches something a menuitemcheckbox and one of a set of
+ * choices a menuitemradio, so a menu item is found under any of the three roles.
+ */
+function byRole(scope: Scope, role: string, name: string) {
+	const named = { name, exact: true };
+	if (role !== "menuitem") return scope.getByRole(role as Role, named);
+	return scope
+		.getByRole("menuitem", named)
+		.or(scope.getByRole("menuitemcheckbox", named))
+		.or(scope.getByRole("menuitemradio", named));
+}
+
 /** Opens the menus on the way to a control and returns it. */
 async function reach(tool: FrameLocator, target: Target) {
 	const [first, ...submenus] = target.menu;
 	if (first !== undefined) {
 		await tool.getByRole("button", { name: first, exact: true }).click();
-		for (const name of submenus) await tool.getByRole("menuitem", { name, exact: true }).click();
+		for (const name of submenus) await byRole(tool, "menuitem", name).click();
 	}
 	const scope = target.dialog
 		? tool.getByRole("dialog", { name: target.dialog, exact: true })
 		: tool;
-	return scope.getByRole(target.role as Role, { name: target.name, exact: true });
+	return byRole(scope, target.role, target.name);
 }
 
 /** Puts the keyboard focus where the shortcut works: on the spec's focus control, or else in the
@@ -208,17 +224,26 @@ function keys(spec: string): string {
 	return [...parts.map((part) => (part === "Ctrl" ? "ControlOrMeta" : part)), named].join("+");
 }
 
-/** Uses a control as a person would: types into a text box, steps a slider, picks from a list. */
+/**
+ * Uses a control as a person would: types into a text box, steps a slider with the Right arrow and
+ * a number field with the Up arrow, picks from a list. A number field that Up does not change gets
+ * the Right arrow as well, which tools built before this check used Up answer to.
+ */
 async function activate(
 	control: ReturnType<FrameLocator["getByRole"]>,
 	role: string,
+	ran: () => Promise<boolean>,
 ): Promise<void> {
 	if (role === "textbox") {
 		await control.fill("Interface check");
 		await control.press("Enter");
-	} else if (role === "slider" || role === "spinbutton") {
+	} else if (role === "slider") {
 		await control.focus();
 		await control.press("ArrowRight");
+	} else if (role === "spinbutton") {
+		await control.focus();
+		await control.press("ArrowUp");
+		if (!(await soon(ran))) await control.press("ArrowRight");
 	} else if (role === "combobox") {
 		await control.focus();
 		await control.press("ArrowDown");
@@ -242,6 +267,10 @@ for (const check of plan.checks) {
 			"its feature is not built",
 		);
 		const before = findings.length;
+		const commands = () =>
+			frame.evaluate(() => [
+				...(globalThis as unknown as { __suiteCommands: string[] }).__suiteCommands,
+			]);
 		try {
 			await page.keyboard.press("Escape");
 			await page.keyboard.press("Escape");
@@ -263,16 +292,11 @@ for (const check of plan.checks) {
 					test.info().annotations.push({ type: "disabled", description: "present, not enabled" });
 					return;
 				}
-				await activate(control, check.target?.role ?? "button");
+				await activate(control, check.target?.role ?? "button", async () =>
+					(await commands()).includes(check.command),
+				);
 			}
-			await expectRuns(
-				() =>
-					frame.evaluate(() => [
-						...(globalThis as unknown as { __suiteCommands: string[] }).__suiteCommands,
-					]),
-				check.command,
-				used(check),
-			);
+			await expectRuns(commands, check.command, used(check));
 		} finally {
 			const found = findings.slice(before);
 			const out = process.env.SUITE_SECURITY_OUT;

@@ -86,7 +86,7 @@ Every feature with settings has one criterion named `<feature>.settings`, and it
 
 ### Controls the winner check can use
 
-The winner check opens the `ui_check` fixtures, runs its setup, then for each control with a `command` of a feature the build has (one of its criteria or bugs passes validation, or the build implements one of its commands): opens the dialog through the control that `opens` it, follows the `menu` path, uses the control (a click; text typed into a text box; an arrow key on a slider or spin button; a choice from a combo box) and expects the command in the log. It also presses every listed shortcut, with the keyboard focus on the command's `focus`, or the tool's `ui_check` focus, or else in the tool's document. So give a control a `command` only where that works:
+The winner check opens the `ui_check` fixtures, runs its setup, then for each control with a `command` of a feature the build has (one of its criteria or bugs passes validation, or the build implements one of its commands): opens the dialog through the control that `opens` it, follows the `menu` path, uses the control as a person would and expects the command in the log: a click; text typed into a text box, then Enter; the Right arrow on a slider; the Up arrow on a number field; the Down arrow and Enter on a combo box. A menu item is found whether it is a plain item, a menuitemcheckbox or a menuitemradio, as the spec's rule for menus has it. It also presses every listed shortcut, with the keyboard focus on the command's `focus`, or the tool's `ui_check` focus, or else in the tool's document. So give a control a `command` only where that works:
 
 - not on a control that is absent after the setup, such as the Open button of an empty workspace;
 - not on a text box that appears only while editing, or that needs a valid value;
@@ -99,7 +99,7 @@ A control that is present but disabled passes, and a setup command the build doe
 When a round closes, its submissions are validated and ranked. The best one goes through the winner check before it merges:
 
 1. The tool is built: a browser tool's bundle, or a native tool's release binary.
-2. In Chromium, Firefox and WebKit, or in the native session: the interface check (each control and shortcut above, for every command the build implements), the tool's own browser tests in `tools/<tool>/tests/e2e/` and, for a browser tool, the accessibility spec. A failure runs once more before it counts.
+2. In Chromium, Firefox and WebKit, or in the native session: the interface check (each control and shortcut above, for every command the build implements) and, for a browser tool, the accessibility spec. A failure runs once more before it counts. Tests a miner wrote for its own tool are not run: nothing a miner writes decides anything on our side.
 3. The same run on the staging commit it builds on, kept for every winner on that commit, says what is new. A merged winner's own run is kept as staging's on the commit it became, and a kept run stands for later commits until something the check reads changes, as a project's results do, so staging's run is seldom made twice.
 
 Each new problem is an issue:
@@ -107,7 +107,7 @@ Each new problem is an issue:
 | Severity | Issue |
 |---|---|
 | high | A security issue: a request to an origin outside the platform, or a content policy violation |
-| medium | Something stopped working or does not work: the build, an interface check, one of the tool's browser tests, a run that reached the step's time limit (`interface` in `limits.step_seconds`) before every test ran, or a run that ended before any test ran, as when one of the tool's test files cannot be loaded |
+| medium | Something stopped working or does not work: the build, an interface check, a run that reached the step's time limit (`interface` in `limits.step_seconds`) before every test ran, or a run that ended before any test ran, as when one of the tool's test files cannot be loaded |
 | low | A lesser fault: a new serious accessibility violation |
 
 A winner with an issue is not merged. Its score loses the penalty for its worst issue (`winner_check.penalty` in [`product/scoring.yaml`](../product/scoring.yaml); the score can fall below 0), and the next best submission goes through the check. A check that cannot run, such as one whose browsers do not start, merges nothing that round and penalises no one. Staging's own run reaching the time limit, or ending before any test ran, is such a case: it is no baseline and is not kept, and nothing of the project merges on that commit until its run fits the limit. So is a build the server itself stopped, could not start or left without disk, on staging or on the winner: only a build the compiler or bundler refused, or one that ran over its time, counts against the tree that was built.

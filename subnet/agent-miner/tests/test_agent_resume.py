@@ -90,7 +90,7 @@ def test_the_agents_own_check_of_the_same_change_is_reused(clone: Path) -> None:
     prepared = Prepared(
         base, BaseResults(base, {}, {}), load_project(ROOT, "pdf-toolkit"),
         load_spec(ROOT, "pdf-toolkit"), load_scoring(ROOT),
-        DevsimSettings(("pdf-toolkit",), 60, {"tests": 1}, 5), "tests/acceptance/pdf-toolkit",
+        DevsimSettings(("pdf-toolkit",), 60, {"complexity": 1}, 5), "tests/acceptance/pdf-toolkit",
     )  # fmt: skip
     tree: Future[Path] = Future()
     tree.set_result(clone)

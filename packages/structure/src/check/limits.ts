@@ -18,20 +18,15 @@ export interface FunctionInfo {
 	complexity: number;
 }
 
-/** Findings for functions that break the function_lines, params or complexity limits. */
+/** Findings for functions that break the params or complexity limits. */
 export function functionLimitFindings(
 	path: string,
 	functions: FunctionInfo[],
 	limits: Limits,
-	checkLength: boolean,
 ): Finding[] {
 	return functions.flatMap((fn) => {
 		const name = code(fn.name);
 		const found: Finding[] = [];
-		if (checkLength && fn.lines > limits.functionLines) {
-			const message = `${name} is ${fn.lines} lines long; the limit is ${limits.functionLines}. Split it into smaller functions.`;
-			found.push(finding("function-lines", path, message, fn.line));
-		}
 		if (fn.params > limits.params) {
 			const message = `${name} takes ${fn.params} parameters; the limit is ${limits.params}. Pass one object with named fields instead.`;
 			found.push(finding("params", path, message, fn.line));

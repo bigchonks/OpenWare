@@ -16,7 +16,7 @@ from suite_shared.spec import parse_spec
 
 ROOT = find_root(Path(__file__))
 SCORING = load_scoring(ROOT)
-DEVSIM = DevsimSettings(("demo",), 60, {"complexity": 1, "tests": 1}, 8)
+DEVSIM = DevsimSettings(("demo",), 60, {"complexity": 1}, 8)
 
 
 def criterion(item: str) -> dict[str, str]:
@@ -46,7 +46,6 @@ def evidence(candidate: dict[str, str], **changes: object) -> Evidence:
         "candidate_acceptance": candidate,
         "base_metrics": {"average_complexity": 2.0, "duplicated_lines": 10},
         "candidate_metrics": {"average_complexity": 2.0, "duplicated_lines": 10},
-        "proving_tests": [],
         "tool_dir": "tools/demo",
         "changed_lines": 40,
     } | changes
@@ -80,8 +79,8 @@ def test_completed_features_count_by_priority_and_bugs_by_severity() -> None:
         ("demo.two", ["demo.two.a"]),
     ]
     assert result.raw_value == round(expected, 4)
-    assert result.components == {"complexity": 1.0, "tests": 0.0}
-    assert result.quality == round(SCORING.quality.min + (1 - SCORING.quality.min) / 2, 4)
+    assert result.components == {"complexity": 1.0}
+    assert result.quality == 1.0
     assert result.value == round(expected * result.quality, 4)
 
 
@@ -90,25 +89,21 @@ def function(name: str, line: int, end: int, complexity: int) -> dict[str, objec
     return {"file": file, "name": name, "line": line, "end_line": end, "complexity": complexity}
 
 
-def test_quality_components_measure_changed_functions_and_unit_tests() -> None:
+def test_quality_measures_the_changed_functions_and_no_test_of_the_miners_own() -> None:
     functions = [function("plain", 1, 5, 2), function("tangled", 7, 30, 9)]
     result = score(
         SPEC, SCORING, DEVSIM,
         evidence(
             {"demo.one.a": "passed", "demo.one.b": "passed", "demo.two.a": "passed"},
             candidate_metrics={"average_complexity": 9.0, "duplicated_lines": 10},
-            proving_tests=["tools/demo/src/features/one/merge.test.ts"],
             functions=functions,
         ),
     )  # fmt: skip
-    assert result.components == {"complexity": 0.5, "tests": 0.5}
+    assert result.components == {"complexity": 0.5}
+    assert "proving_tests" not in result.details
     assert result.details["complexity"]["over_limit"] == [
         "tools/demo/src/features/one/logic/merge.ts:7 tangled (9)"
     ]
-    assert result.details["proving_tests"] == {
-        "demo.one": ["tools/demo/src/features/one/merge.test.ts"],
-        "demo.two": [],
-    }
 
 
 def test_changed_functions_are_the_ones_holding_an_added_line() -> None:
@@ -149,12 +144,7 @@ def test_a_feature_completed_before_what_it_depends_on_is_worth_nothing() -> Non
 
 def test_nothing_newly_passing_scores_zero() -> None:
     result = score(SPEC, SCORING, DEVSIM, evidence({"demo.one.a": "passed"}))
-    assert (result.raw_value, result.value, result.score, result.components["tests"]) == (
-        0,
-        0,
-        0,
-        1.0,
-    )
+    assert (result.raw_value, result.value, result.score) == (0, 0, 0)
 
 
 def test_ties_go_to_the_smaller_change_then_the_earlier_push_then_the_name() -> None:

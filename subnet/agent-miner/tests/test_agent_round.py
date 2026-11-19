@@ -735,7 +735,7 @@ def passed_attempt(
     prepared = Prepared(
         base, BaseResults(base, {}, {}), load_project(ROOT, "pdf-toolkit"),
         load_spec(ROOT, "pdf-toolkit"), load_scoring(ROOT),
-        DevsimSettings(("pdf-toolkit",), 60, {"tests": 1}, 5), {},
+        DevsimSettings(("pdf-toolkit",), 60, {"complexity": 1}, 5), {},
     )  # fmt: skip
     info = RoundInfo(4, "pdf-toolkit", base, datetime.now(UTC), clock() + 1800)
     miner._rounds = {"pdf-toolkit": info}

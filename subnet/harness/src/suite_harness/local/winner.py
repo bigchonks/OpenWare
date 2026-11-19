@@ -273,11 +273,9 @@ def build_for_interface(
 
 
 def _files(inputs: InterfaceInputs, native: bool) -> list[str]:
-    tree, tool_dir = inputs.tree, inputs.project.tool_dir
+    # Only the owner's specs: a test a miner wrote for its own tool decides nothing.
+    tree = inputs.tree
     files = [INTERFACE_NATIVE if native else INTERFACE_SPEC]
-    files += sorted(
-        p.relative_to(tree).as_posix() for p in (tree / tool_dir / "tests/e2e").rglob("*.spec.ts")
-    )
     if not native and (tree / ACCESSIBILITY_SPEC).is_file():
         files.append(ACCESSIBILITY_SPEC)
     return files

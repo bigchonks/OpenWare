@@ -445,7 +445,8 @@ def _score_block(report: dict[str, Any], submission: dict[str, Any]) -> str:
         ("Complexity", f"{number(parts.get('complexity'))} ({len(complexity.get('over_limit', []))} of {e(complexity.get('changed_functions', 0))} changed functions over cognitive complexity {e(complexity.get('limit', ''))})" + (f"<ul>{over}</ul>" if over else "")),
         ("Duplicated lines", f"{e(duplicated[0])} to {e(duplicated[1])} (the ratchet refuses any increase)"),
         *accessibility,
-        ("Tests", f"{number(parts.get('tests'))}" + (f"<ul>{proof}</ul>" if proof else "")),
+        # Reports from before the miner's own tests stopped counting have the component.
+        *([("Tests", f"{number(parts.get('tests'))}" + (f"<ul>{proof}</ul>" if proof else ""))] if "tests" in parts else []),
         ("Quality factor", number(score["quality"])),
         ("Value", number(score["value"])),
         ("Score", number(score["score"], 3)),

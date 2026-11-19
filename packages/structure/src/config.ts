@@ -15,7 +15,6 @@ export interface Role {
 	exports: ExportsRule | undefined;
 	naming: NameStyle | undefined;
 	pure: boolean;
-	maxLines: number | undefined;
 	requiresSibling: boolean;
 	minImportingFeatures: number | undefined;
 	/** The kind of tool the role belongs to; undefined for roles every tool may use. */
@@ -24,7 +23,6 @@ export interface Role {
 }
 
 export interface Limits {
-	functionLines: number;
 	complexity: number;
 	params: number;
 }
@@ -85,7 +83,6 @@ const SCHEMA = {
 					exports: { enum: ["one", "reexport-only"] },
 					name: { enum: ["camelCase", "PascalCase"] },
 					pure: { type: "boolean" },
-					max_lines: { type: "integer", minimum: 1 },
 					requires_sibling: { type: "boolean" },
 					min_importing_features: { type: "integer", minimum: 1 },
 					kind: { enum: ["browser", "native"] },
@@ -98,9 +95,8 @@ const SCHEMA = {
 		limits: {
 			type: "object",
 			additionalProperties: false,
-			required: ["function_lines", "complexity", "params"],
+			required: ["complexity", "params"],
 			properties: {
-				function_lines: { type: "integer", minimum: 1 },
 				complexity: { type: "integer", minimum: 1 },
 				params: { type: "integer", minimum: 0 },
 			},
@@ -151,7 +147,6 @@ interface RawRole {
 	exports?: ExportsRule;
 	name?: NameStyle;
 	pure?: boolean;
-	max_lines?: number;
 	requires_sibling?: boolean;
 	min_importing_features?: number;
 	kind?: ToolKind;
@@ -162,7 +157,7 @@ interface RawStructure {
 	imports: Record<string, string[]>;
 	platform_packages?: string[];
 	cross_feature_imports: "deny" | "allow";
-	limits: { function_lines: number; complexity: number; params: number };
+	limits: { complexity: number; params: number };
 	impure_globals?: string[];
 	impure_members?: string[];
 	forbidden_comments?: string[];
@@ -200,7 +195,6 @@ function toRole(id: string, raw: RawRole): Role {
 		exports: raw.exports,
 		naming: raw.name,
 		pure: raw.pure ?? false,
-		maxLines: raw.max_lines,
 		requiresSibling: raw.requires_sibling ?? false,
 		minImportingFeatures: raw.min_importing_features,
 		kind: raw.kind,
@@ -249,7 +243,6 @@ export function parseStructure(text: string): Structure {
 		platformPackages: raw.platform_packages ?? [],
 		crossFeatureImports: raw.cross_feature_imports,
 		limits: {
-			functionLines: raw.limits.function_lines,
 			complexity: raw.limits.complexity,
 			params: raw.limits.params,
 		},

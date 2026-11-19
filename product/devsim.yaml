@@ -10,5 +10,6 @@ quality:
   # Each component runs from 0 to 1; quality = scoring.quality.min + the weighted mean of the rest.
   # Duplicated code is not a component: the ratchet (scoring.yaml) already refuses any increase.
   # Accessibility needs a browser, so the winner check covers it instead (scoring.yaml winner_check).
-  weights: {complexity: 1, tests: 1}
+  # Tests a miner writes for its own work are not a component: they decide nothing on our side.
+  weights: {complexity: 1}
   complexity_limit: 8

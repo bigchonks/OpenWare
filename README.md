@@ -28,7 +28,7 @@ A Bittensor subnet where miners build a suite of browser tools and the owner run
 | `tests/validation/` | Validation tests: one Vitest test per spec criterion and bug, run against a tool's headless session. They decide which criteria a change meets in the development sim ([guide](docs/validation.md)) | Owner |
 | `tests/acceptance/` | The interface tests, one per criterion, that [D50](docs/decisions/0050-validation-runs-code.md) replaced with `tests/validation/`. No check runs them. | Owner |
 | `tests/subnet-site/`, `tests/lighthouse/` | Browser tests of the built subnet site against fixed service answers, and the Lighthouse audit that `pnpm lighthouse` runs | Owner |
-| `structure.yaml` | Every allowed file role, naming rule, import rule and size limit | Owner |
+| `structure.yaml` | Every allowed file role, naming rule, import rule and function limit | Owner |
 | `vendor/` | Vendored Rust crates, so builds run offline | Owner |
 | `docs/guides/` | [Miner](docs/guides/miner.md), [development sim miner](docs/guides/devsim-miner.md), [validator](docs/guides/validator.md) and [operations](docs/guides/operations.md) guides | Owner |
 | `llms.txt` | The repository explained for coding agents working for miners | Owner |

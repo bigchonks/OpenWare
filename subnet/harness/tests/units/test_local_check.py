@@ -213,20 +213,6 @@ def test_validation_that_leaves_no_report_runs_once_more_before_the_change_is_bl
     assert "a.test.ts" in error.value.message, "the log's end names the test that hung"
 
 
-def test_the_miners_own_unit_tests_are_found_in_the_patch() -> None:
-    rust = "tools/native/src/features/rotate/mod.rs"
-    patch = parse_patch(
-        patch_for("tools/pdf-toolkit/src/features/rotate/rotate.test.ts", "added")
-        + patch_for("tools/pdf-toolkit/src/features/rotate/rotate.ts", "added")
-        + patch_for("tools/pdf-toolkit/src/features/gone.test.ts", "deleted")
-    )
-    assert check.unit_test_files(patch, "tools/pdf-toolkit") == [
-        "tools/pdf-toolkit/src/features/rotate/rotate.test.ts"
-    ]
-    marked = f"diff --git a/{rust} b/{rust}\nnew file mode 100644\n--- /dev/null\n+++ b/{rust}\n@@ -0,0 +1,2 @@\n+#[test]\n+fn turns() {{}}\n"
-    assert check.unit_test_files(parse_patch(marked), "tools/native") == [rust]
-
-
 def test_a_native_tools_static_steps_run_one_at_a_time(
     inputs: CheckInputs, monkeypatch: pytest.MonkeyPatch
 ) -> None:

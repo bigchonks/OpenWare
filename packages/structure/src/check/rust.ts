@@ -284,7 +284,7 @@ export function checkRust(context: Context): Finding[] {
 			...checkForbiddenPaths(file, text, stripped, rust.forbiddenPaths),
 			...checkForbiddenMacros(file, text, stripped, rust.forbiddenMacros),
 			...checkJsImports(file, text, stripped),
-			...functionLimitFindings(file.path, rustFunctions(text), limits, true),
+			...functionLimitFindings(file.path, rustFunctions(text), limits),
 		];
 	});
 }

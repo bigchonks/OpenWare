@@ -83,7 +83,6 @@ The quality components each run from 0 to 1, where 1 means no problem:
 | Component | Measured by |
 |---|---|
 | complexity | The functions the change adds or modifies (those holding an added line), with their cognitive complexity from `suite metrics`, in TypeScript and in Rust: 1 less the share of them above `complexity_limit`. It depends only on the change, not on the size or history of the base. |
-| tests | Of the completed features and fixed bugs, the share whose feature directory `tools/<project>/src/features/<feature directory>/` (for a bug, its feature's) gains or changes one of the miner's own unit test files, which the unit test step has run |
 
 Duplicated code is not a quality component: the ratchet already fails any increase in duplicated lines. Accessibility needs a browser, so the winner check covers it. The weights and `complexity_limit` are in `product/devsim.yaml`. Any gate failure scores 0.
 
@@ -119,7 +118,7 @@ The owner writes one validation test per spec criterion and bug, titled with its
 
 ## The winner check
 
-The best submission of a round goes through the winner check before it merges, on the sim's server: the interface check, the tool's own browser tests and the accessibility spec, in Chromium, Firefox and WebKit or the native session, against the same run on the staging commit it builds on. New problems are issues: high for a security finding, medium for something that stopped working, low for a new accessibility violation. A winner with an issue is not merged; its score loses `winner_check.penalty` for its worst issue (`product/scoring.yaml`), and the next best goes through the check. Staging's run is kept in `cache/bases/<commit>/interface/<project>.json`; a merged winner's own run is kept as the run of the commit it became, and a kept run is taken over by later commits that change nothing the check reads. A run that reached its time limit, or ended before any test ran, is not kept: on the winner it is a medium issue, and on staging the check counts as one that could not run. A build the server stopped or could not start is not kept either, nor is a run made while the sim was being stopped, nor a check that could not start, such as one whose ports are taken: the check counts as one that could not run. The round and submission pages show each check's result, issues, failing tests and logs. [validation.md](validation.md) has the details.
+The best submission of a round goes through the winner check before it merges, on the sim's server: the interface check and the accessibility spec, in Chromium, Firefox and WebKit or the native session, against the same run on the staging commit it builds on. New problems are issues: high for a security finding, medium for something that stopped working, low for a new accessibility violation. A winner with an issue is not merged; its score loses `winner_check.penalty` for its worst issue (`product/scoring.yaml`), and the next best goes through the check. Staging's run is kept in `cache/bases/<commit>/interface/<project>.json`; a merged winner's own run is kept as the run of the commit it became, and a kept run is taken over by later commits that change nothing the check reads. A run that reached its time limit, or ended before any test ran, is not kept: on the winner it is a medium issue, and on staging the check counts as one that could not run. A build the server stopped or could not start is not kept either, nor is a run made while the sim was being stopped, nor a check that could not start, such as one whose ports are taken: the check counts as one that could not run. The round and submission pages show each check's result, issues, failing tests and logs. [validation.md](validation.md) has the details.
 
 ## Spec drafts
 
@@ -136,7 +135,7 @@ The winning commit fast-forwards `staging`. As soon as it is built, the sim publ
 - the project's validation tests;
 - the interface check, every tool browser test and the accessibility spec, in Chromium, Firefox and WebKit, or the native session.
 
-It passes when every check passes, every validation test that passes on staging's base passes, and nothing in the interface check, the tool's browser tests or the accessibility spec fails. A failing test is run once more before it counts. A failing tool test that encodes the wrong behaviour can be retired by the owner. Then the sim publishes staging if needed, promotes it to production through the release service, and moves `production`. A failed promotion changes nothing and shows its report on the owner page.
+It passes when every check passes, every validation test that passes on staging's base passes, and nothing in the interface check or the accessibility spec fails. A failing test is run once more before it counts. Then the sim publishes staging if needed, promotes it to production through the release service, and moves `production`. A failed promotion changes nothing and shows its report on the owner page.
 
 ### After a platform restart
 

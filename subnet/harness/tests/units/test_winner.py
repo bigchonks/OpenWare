@@ -320,3 +320,23 @@ def test_a_control_that_plays_audio_is_listened_to_once_its_criterion_is_met() -
     assert [check["sounds"] for check in silent] == [False, False]
     heard = interface_plan(spec, PROJECT, frozenset({"demo.playback.sound"}))["checks"]
     assert [check["sounds"] for check in heard] == [True, False]
+
+
+def test_the_check_runs_the_owners_specs_and_no_test_a_miner_wrote(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    own = tmp_path / "tools/demo/tests/e2e/pages/pages.spec.ts"
+    own.parent.mkdir(parents=True)
+    own.write_text("// a miner's test of its own tool")
+    asked: list[list[str]] = []
+
+    def run_suite(
+        serve: Path, tests: Path, files: list[str], *_: object, **__: object
+    ) -> SuiteResult:
+        asked.append(files)
+        return SuiteResult({_key("undo"): "passed"}, [], {})
+
+    monkeypatch.setattr(winner, "run_suite", run_suite)
+    inputs = InterfaceInputs(tmp_path, PROJECT, SPEC, (4177, 4178), tmp_path / "out", 1800)
+    assert winner.interface_run(inputs).ran
+    assert asked == [[INTERFACE_SPEC]]

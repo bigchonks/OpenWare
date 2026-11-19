@@ -36,6 +36,22 @@ describe("accepted code", () => {
 		expect(exampleRepo().findings()).toEqual([]);
 	});
 
+	it("accepts a file and a function of any length", () => {
+		const repo = exampleRepo();
+		const steps = Array.from({ length: 400 }, (_, index) => `\ttotal += ${index};`).join("\n");
+		repo.write(
+			`${INSPECT}/logic/long-sum.ts`,
+			`export function longSum(value: number): number {\n\tlet total = value;\n${steps}\n\treturn total;\n}\n`,
+		);
+		repo.write(
+			`${INSPECT}/logic/long-sum.test.ts`,
+			'import { expect, test } from "vitest";\nimport { longSum } from "./long-sum.ts";\n\ntest("sums", () => {\n\texpect(longSum(0)).toBeGreaterThan(0);\n});\n',
+		);
+		const consts = Array.from({ length: 500 }, (_, i) => `pub const T${i}: u32 = ${i};`).join("\n");
+		repo.write(`${CRATE}/src/table.rs`, `${consts}\n`);
+		expect(repo.findings()).toEqual([]);
+	});
+
 	it("holds the example tool's stylesheets to the style rules", () => {
 		const repo = exampleRepo();
 		const uses = repo.read(tool("src/main.css")).split("var(--suite-").length - 1;

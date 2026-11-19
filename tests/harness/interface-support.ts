@@ -35,6 +35,16 @@ export function used(check: {
 	return `Using the ${target.role} "${path}"${where}`;
 }
 
+/** Whether `done` comes true within `ms`: long enough for a control to answer a key. */
+export async function soon(done: () => boolean | Promise<boolean>, ms = 1_000): Promise<boolean> {
+	const deadline = Date.now() + ms;
+	for (;;) {
+		if (await done()) return true;
+		if (Date.now() > deadline) return false;
+		await new Promise((resolve) => setTimeout(resolve, 50));
+	}
+}
+
 /**
  * Waits up to five seconds for `command` among the commands `ran` lists. When it does not come, the
  * failure says what was done and which commands ran instead, so whoever reads it knows what to fix.

@@ -7,7 +7,6 @@ test runs it on staging as well.
 """
 
 import json
-import re
 import shutil
 import time
 from dataclasses import dataclass, field, replace
@@ -45,7 +44,6 @@ REPLACED_TESTS = (
     "feature directory where it also makes a validation test newly pass; otherwise add a new test "
     "file"
 )
-TEST_FILE = re.compile(r"(\.test\.tsx?|_test\.rs|/tests?\.rs)$")
 """A miner's own unit test file: Vitest in a browser tool, Rust in a native tool."""
 
 
@@ -141,25 +139,6 @@ def refused_replacements(
         if "/" not in path.removeprefix(prefix)
         or path.removeprefix(prefix).split("/")[0] not in directories
     ]
-
-
-def unit_test_files(patch: Patch, tool_dir: str) -> list[str]:
-    """The miner's own unit test files that the change adds or changes: Vitest files, and Rust
-    files where an added line marks a test."""
-    added = patch.added_by_file()
-    return sorted(
-        change.path
-        for change in patch.files
-        if change.status != "deleted"
-        and change.path.startswith(f"{tool_dir}/")
-        and (
-            TEST_FILE.search(change.path)
-            or (
-                change.path.endswith(".rs")
-                and any("#[test]" in line for _, line in added.get(change.path, []))
-            )
-        )
-    )
 
 
 def _scope(run: _Run) -> None:
@@ -325,7 +304,6 @@ def _score(run: _Run) -> None:
         candidate_items,
         tool_metrics(inputs.base.metrics, run.tool),
         tool_metrics(run.metrics, run.tool),
-        unit_test_files(run.patch, run.tool_dir),
         run.tool_dir,
         run.patch.changed_lines,
         changed_functions(functions, run.patch),

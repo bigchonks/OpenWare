@@ -1,4 +1,4 @@
-# Every allowed file under tools/, with its naming, export, import and size rules.
+# Every allowed file under tools/, with its naming, export and import rules.
 # The structure checker, the generated dependency-cruiser rules and the scaffolding templates read this file.
 # Roles are matched in order and the first match wins, so unit-test comes before the roles whose globs also match tests.
 version: 1
@@ -9,52 +9,52 @@ roles:
   tsconfig: { path: "tools/*/tsconfig.json" }
   html: { path: "tools/*/index.html" }
   vite-config: { path: "tools/*/vite.config.ts" }
-  entry: { path: "tools/*/src/main.tsx", max_lines: 60 }
+  entry: { path: "tools/*/src/main.tsx" }
   # The headless session the validation tests drive (docs/validation.md). It runs in Node, so it
   # imports no interface code.
-  headless: { path: "tools/*/src/headless.ts", max_lines: 200 }
-  entry-style: { path: "tools/*/src/main.css", max_lines: 200 }
+  headless: { path: "tools/*/src/headless.ts" }
+  entry-style: { path: "tools/*/src/main.css" }
   unit-test: { path: "tools/*/src/**/*.test.{ts,tsx}", requires_sibling: true }
   # The tool's frame: the layout, toolbars and menus that place what the features provide.
-  app: { path: "tools/*/src/app/*.tsx", exports: one, name: PascalCase, max_lines: 250 }
-  app-style: { path: "tools/*/src/app/*.css", requires_sibling: true, max_lines: 200 }
+  app: { path: "tools/*/src/app/*.tsx", exports: one, name: PascalCase }
+  app-style: { path: "tools/*/src/app/*.css", requires_sibling: true }
   # State the whole tool shares, such as the open document, the selection and the undo history.
-  model: { path: "tools/*/src/model/*.ts", max_lines: 200 }
+  model: { path: "tools/*/src/model/*.ts" }
   feature-api: { path: "tools/*/src/features/*/index.ts", exports: reexport-only }
   component:
-    { path: "tools/*/src/features/*/ui/*.tsx", exports: one, name: PascalCase, max_lines: 250 }
-  component-style: { path: "tools/*/src/features/*/ui/*.css", requires_sibling: true, max_lines: 200 }
+    { path: "tools/*/src/features/*/ui/*.tsx", exports: one, name: PascalCase }
+  component-style: { path: "tools/*/src/features/*/ui/*.css", requires_sibling: true }
   logic:
-    { path: "tools/*/src/features/*/logic/*.ts", exports: one, name: camelCase, pure: true, max_lines: 200 }
-  state: { path: "tools/*/src/features/*/state.ts", max_lines: 200 }
+    { path: "tools/*/src/features/*/logic/*.ts", exports: one, name: camelCase, pure: true }
+  state: { path: "tools/*/src/features/*/state.ts" }
   tool-shared:
-    { path: "tools/*/src/shared/*.ts", exports: one, name: camelCase, min_importing_features: 2, max_lines: 200 }
+    { path: "tools/*/src/shared/*.ts", exports: one, name: camelCase, min_importing_features: 2 }
   shared-component:
-    { path: "tools/*/src/shared/ui/*.tsx", exports: one, name: PascalCase, min_importing_features: 2, max_lines: 250 }
-  shared-component-style: { path: "tools/*/src/shared/ui/*.css", requires_sibling: true, max_lines: 200 }
+    { path: "tools/*/src/shared/ui/*.tsx", exports: one, name: PascalCase, min_importing_features: 2 }
+  shared-component-style: { path: "tools/*/src/shared/ui/*.css", requires_sibling: true }
   e2e-test: { path: "tools/*/tests/e2e/*/*.spec.ts" }
   # Owner-defined benchmark files. The harness protects bench/ from submissions.
   bench: { path: "tools/*/bench/*.yaml" }
   bench-flow: { path: "tools/*/bench/*.spec.ts" }
-  bench-source: { path: "tools/*/bench/*.rs", max_lines: 300 }
+  bench-source: { path: "tools/*/bench/*.rs" }
   crate-manifest: { path: "tools/*/crates/*/Cargo.toml" }
   crate-api: { path: "tools/*/crates/*/src/lib.rs", exports: reexport-only }
-  crate-module: { path: "tools/*/crates/*/src/*.rs", max_lines: 300 }
-  crate-bench: { path: "tools/*/crates/*/benches/*.rs", max_lines: 300 }
+  crate-module: { path: "tools/*/crates/*/src/*.rs" }
+  crate-bench: { path: "tools/*/crates/*/benches/*.rs" }
   # Native tools: one Rust binary crate built with egui, its own Cargo workspace. The manifest, the
   # lockfile and the Cargo config are owner files, as package.json is for a browser tool.
   native-manifest: { path: "tools/*/Cargo.toml", kind: native }
   native-lockfile: { path: "tools/*/Cargo.lock", kind: native }
   native-cargo-config: { path: "tools/*/.cargo/config.toml", kind: native }
-  native-entry: { path: "tools/*/src/main.rs", kind: native, max_lines: 60 }
+  native-entry: { path: "tools/*/src/main.rs", kind: native }
   # The library the app and the headless binary share, and the headless binary the validation tests drive.
-  native-lib: { path: "tools/*/src/lib.rs", kind: native, max_lines: 60 }
-  native-headless: { path: "tools/*/src/bin/headless.rs", kind: native, max_lines: 200 }
-  native-app: { path: "tools/*/src/app/*.rs", kind: native, max_lines: 250 }
-  native-model: { path: "tools/*/src/model/*.rs", kind: native, max_lines: 200 }
-  native-features: { path: "tools/*/src/features/mod.rs", kind: native, max_lines: 60 }
-  native-feature: { path: "tools/*/src/features/*/*.rs", kind: native, max_lines: 250 }
-  native-shared: { path: "tools/*/src/shared/*.rs", kind: native, max_lines: 200 }
+  native-lib: { path: "tools/*/src/lib.rs", kind: native }
+  native-headless: { path: "tools/*/src/bin/headless.rs", kind: native }
+  native-app: { path: "tools/*/src/app/*.rs", kind: native }
+  native-model: { path: "tools/*/src/model/*.rs", kind: native }
+  native-features: { path: "tools/*/src/features/mod.rs", kind: native }
+  native-feature: { path: "tools/*/src/features/*/*.rs", kind: native }
+  native-shared: { path: "tools/*/src/shared/*.rs", kind: native }
 
 imports:
   entry: [app, feature-api, model, entry-style, headless, "@suite/tool-sdk", solid-js]
@@ -88,7 +88,6 @@ platform_packages: [solid-js, "@suite/tool-sdk"]
 cross_feature_imports: deny
 
 limits:
-  function_lines: 60
   complexity: 15
   params: 4
 

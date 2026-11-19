@@ -172,32 +172,6 @@ const SUPPRESSIONS: MisplacedChange[] = [
 
 const SIZES: MisplacedChange[] = [
 	{
-		name: "a logic file over max_lines",
-		rule: "max-lines",
-		file: `${INSPECT}/logic/size-table.ts`,
-		message: /has 208 lines; the limit for logic files is 200/,
-		apply: logicFile(
-			"size-table",
-			`${lines(204, (index) => `const ROW_${index} = ${index};`)}\n\nexport function sizeTable(): number {\n\treturn ROW_0;\n}\n`,
-		),
-	},
-	{
-		name: "an entry over max_lines",
-		rule: "max-lines",
-		file: tool("src/main.tsx"),
-		apply: (repo) => repo.edit(tool("src/main.tsx"), (text) => `${text}${"\n".repeat(50)}`),
-	},
-	{
-		name: "a function over function_lines",
-		rule: "function-lines",
-		file: `${INSPECT}/logic/long-sum.ts`,
-		message: /`longSum` is 68 lines long; the limit is 60/,
-		apply: logicFile(
-			"long-sum",
-			`export function longSum(value: number): number {\n\tlet total = value;\n${lines(64, (index) => `\ttotal += ${index};`)}\n\treturn total;\n}\n`,
-		),
-	},
-	{
 		name: "a function with too many parameters",
 		rule: "params",
 		file: `${INSPECT}/logic/combine.ts`,
@@ -445,24 +419,6 @@ const RUST: MisplacedChange[] = [
 				(text) =>
 					`${text}\npub fn mix(a: u8, b: u8, c: u8, d: u8, e: u8) -> u8 {\n    a ^ b ^ c ^ d ^ e\n}\n`,
 			),
-	},
-	{
-		name: "a Rust function over function_lines",
-		rule: "function-lines",
-		file: `${CRATE}/src/adler32.rs`,
-		apply: (repo) =>
-			repo.edit(
-				`${CRATE}/src/adler32.rs`,
-				(text) =>
-					`${text}\npub fn total() -> u32 {\n    let mut sum = 0;\n${lines(62, (i) => `    sum += ${i};`)}\n    sum\n}\n`,
-			),
-	},
-	{
-		name: "a Rust module over max_lines",
-		rule: "max-lines",
-		file: `${CRATE}/src/table.rs`,
-		apply: (repo) =>
-			repo.write(`${CRATE}/src/table.rs`, `${lines(301, (i) => `pub const T${i}: u32 = ${i};`)}\n`),
 	},
 	{
 		name: "unsafe in a bench source",
