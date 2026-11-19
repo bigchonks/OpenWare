@@ -17,7 +17,13 @@ from typing import Any
 
 from suite_agent_miner import repo as git_repo
 from suite_agent_miner.activity import Activity
-from suite_agent_miner.agents import agent_factory, check_hint, defaults, files_hint
+from suite_agent_miner.agents import (
+    agent_factory,
+    check_hint,
+    defaults,
+    files_hint,
+    look_hint,
+)
 from suite_agent_miner.checking import LocalChecker, WorkTree, prepared_at, run_files
 from suite_agent_miner.client import SimClient, SimError, not_merged
 from suite_agent_miner.config import (
@@ -34,6 +40,8 @@ from suite_agent_miner.config import (
 )
 from suite_agent_miner.controls import MinerControls
 from suite_agent_miner.interface import Interface
+from suite_agent_miner.look import DEFAULT_AFTER, Request, parse_run
+from suite_agent_miner.look import look as take_look
 from suite_agent_miner.workflow import ROUND_FILE, Miner, Outcome
 from suite_harness.local.changes import working_tree_patch
 from suite_harness.local.run import stop_running
@@ -113,6 +121,23 @@ def _here(config: Config) -> Path:
         return config.repo
 
 
+def look(args: argparse.Namespace) -> int:
+    """Shows the agent what it built: pictures of the tool's window with a real file open."""
+    config = load_config(args.config)
+    repo = _here(config)
+    state = _round_state(repo)
+    project = args.project or state.get("project") or config.projects[0]
+    ports = state.get("ports") if state.get("project") == project else None
+    tree = WorkTree(repo, (int(ports[0]), int(ports[1])) if ports else config.serve_ports)
+    try:
+        request = Request(project, tuple(args.files), parse_run(args.run), tuple(args.after))
+        print(take_look(config, tree, request))
+    except ValueError as error:
+        print(error)
+        return 2
+    return 0
+
+
 def check(args: argparse.Namespace) -> int:
     config = load_config(args.config)
     repo = _here(config)
@@ -151,7 +176,8 @@ def _miner(config: Config, path: Path, activity: Activity) -> Miner:
         push_margin=config.push_margin_seconds, max_fix_rounds=config.max_fix_rounds,
         time_budget=agent.time_budget_minutes, checker=LocalChecker(config, _client(config)),
         make_agent=agent_factory(config, path), check_hint=check_hint(config),
-        files_hint=files_hint(config), say=activity.say, activity=activity,
+        files_hint=files_hint(config), look_hint=look_hint(config), say=activity.say,
+        activity=activity,
         parallel=config.parallel, serve_ports=config.serve_ports, copies=config.cache / "copies",
         default_model=model, default_effort=effort, settings=dict(config.project_settings),
         records=config.cache / "runs",
@@ -286,6 +312,23 @@ def _parser() -> argparse.ArgumentParser:
         metavar="PATH",
         help="Only run these test files, validation tests or the tool's browser tests; quicker, and decides nothing",
     )
+    see = commands.add_parser(
+        "look", help="Open the tool as it is in the working tree and save pictures of its window"
+    )
+    see.add_argument("--project", default=None)
+    see.add_argument(
+        "--files", nargs="+", default=[], metavar="FILE",
+        help="Files to open: paths, fixtures of the project or its realistic samples by name "
+        "(default: the project's first sample)",
+    )  # fmt: skip
+    see.add_argument(
+        "--run", nargs="+", default=[], metavar="COMMAND",
+        help='Session commands to run after the files open, each as command or command={"arg": 1}',
+    )  # fmt: skip
+    see.add_argument(
+        "--after", nargs="+", type=float, default=list(DEFAULT_AFTER), metavar="SECONDS",
+        help="When to take each picture, in seconds after the commands (default: 1 and 4)",
+    )  # fmt: skip
     for name, text in (
         ("round", "Work on one round of each ticked project, waiting for it to open"),
         ("run", "Work on every project's rounds until stopped"),
@@ -309,7 +352,14 @@ def _stop(_signal: int, _frame: object) -> None:
 def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     signal.signal(signal.SIGTERM, _stop)
-    handlers = {"init": init, "check": check, "round": round_command, "run": run, "status": status}
+    handlers = {
+        "init": init,
+        "check": check,
+        "look": look,
+        "round": round_command,
+        "run": run,
+        "status": status,
+    }
     try:
         return handlers[args.command](args)
     except (ConfigError, SimError, HarnessError, git_repo.GitError) as error:

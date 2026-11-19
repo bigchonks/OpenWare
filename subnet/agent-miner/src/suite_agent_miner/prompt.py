@@ -64,6 +64,8 @@ class PromptFacts:
     """When the round closes, if work that passes later goes into the project's next round."""
     test_files: dict[str, str] | None = None
     """The validation test file of each criterion and bug id."""
+    look: str = ""
+    """How to open the tool as built and get pictures of its window; empty when the agent cannot."""
     rejected: tuple[str, ...] = ()
     """What the owner's check found in the miner's last winner for the project, which was not
     merged for it."""
@@ -334,7 +336,32 @@ def _commands(f: PromptFacts) -> str:
   their output, newly passing validation tests and the score. The last one took about
   {f.check_minutes} minutes. If you run it as a shell command, allow it at least
   {max(30, 3 * f.check_minutes)} minutes, or run it in the background and wait for its result.{quick}
-- Quicker while you work: {quicker}."""
+- Quicker while you work: {quicker}.{_look(f)}"""
+
+
+def _look(f: PromptFacts) -> str:
+    """The step no test stands in for: opening the tool and looking at it."""
+    if not f.look:
+        return ""
+    return f"""
+- To see what you built: {f.look}. It builds the tool as it is, opens it with a file a person
+  would open (a three-minute song for an audio tool; `--files` names another sample, a fixture or
+  a path), runs the session commands you give after `--run`, such as `--run transport.play`, and
+  prints where it saved pictures of the window, by default 1 and 4 seconds after the commands.
+  Open the pictures and look at them."""
+
+
+def _seen(f: PromptFacts) -> str:
+    """What the task asks of an agent that can look at the tool."""
+    if not f.look:
+        return ""
+    return (
+        " Before the full check, look at the tool with your work in it, as Commands describes, the "
+        "way its user would meet it: with a real file open, start what you built from its control "
+        "or command. Fix what you see: a label cut off or broken across lines, a control outside "
+        "the window, an icon that is not the suite's, a layout that does not hold together, a "
+        "window that stops moving or answering after a command."
+    )
 
 
 def _task(f: PromptFacts) -> str:
@@ -343,7 +370,7 @@ def _task(f: PromptFacts) -> str:
 Take one OPEN feature or bug: the one worth the most that you can finish well{" before the deadline" if f.deadline else ""}.
 A feature counts only when all its criteria are met. Read its validation tests, so your
 commands, state and behaviour match them, and build its controls into the interface as the spec
-lists them. Run the full check, fix everything it reports, and finish once it passes. The miner then pushes your work and, while time is left, starts you again
+lists them.{_seen(f)} Run the full check, fix everything it reports, and finish once it passes. The miner then pushes your work and, while time is left, starts you again
 on the next one, so never stop early to save time. One finished feature is worth more than
 several unfinished ones."""
 
@@ -362,8 +389,8 @@ def _picked_feature(f: PromptFacts, feature: Feature) -> str:
 Complete {feature.id} ({feature.summary}): make every one of its criteria pass. Still open:
 {still}.{depends} Read its validation tests in {_files_of(f, feature)}, so your commands,
 state and behaviour match them, and build its controls into the interface as the spec lists them.
-Work on this task only. Run the full check, fix
-everything it reports, and finish once it passes."""
+Work on this task only.{_seen(f)} Run the full check, fix everything it reports, and finish once
+it passes."""
 
 
 def _picked_bug(f: PromptFacts, bug: Bug) -> str:
@@ -373,8 +400,8 @@ def _picked_bug(f: PromptFacts, bug: Bug) -> str:
 
 Fix {bug.id} ({bug.summary}) in {bug.feature}: given {bug.given}, when {bug.when}, then
 {bug.then}. Its validation test is in `{f.test_file(bug.id)}`, and its feature's code in
-`{f.tool_dir}/src/features/{folder}/`. Work on this task only. Run the full check, fix everything
-it reports, and finish once it passes."""
+`{f.tool_dir}/src/features/{folder}/`. Work on this task only.{_seen(f)} Run the full check, fix
+everything it reports, and finish once it passes."""
 
 
 def _files_of(f: PromptFacts, feature: Feature) -> str:

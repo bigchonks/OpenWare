@@ -232,3 +232,13 @@ def test_a_winner_that_was_not_merged_is_told_before_the_task() -> None:
     assert '- does not work: effect.vocoder: button "Apply" did not become attached' in text
     assert text.index("## Not merged") < text.index("## Your task")
     assert "Not merged" not in task_prompt(facts(frozenset()), NOW, "pdf.merge")
+
+
+def test_an_agent_that_can_see_pictures_is_told_to_look_at_the_tool() -> None:
+    seeing = replace(facts(frozenset()), look="run `agent-miner look` from the repository root")
+    text = " ".join(task_prompt(seeing, NOW, "pdf.merge").split())
+    assert "To see what you built: run `agent-miner look` from the repository root." in text
+    assert "Before the full check, look at the tool with your work in it" in text
+    assert "a label cut off or broken across lines" in text
+    blind = " ".join(task_prompt(facts(frozenset()), NOW, "pdf.merge").split())
+    assert "To see what you built" not in blind and "look at the tool" not in blind

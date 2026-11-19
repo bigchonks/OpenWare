@@ -193,6 +193,22 @@ The base's results come from the server. When it has none, the check runs the ba
 
 Checks take turns. While the miner runs its own check of the same project, the command waits for it to finish; it never stops the miner. The other way round, a check command that is still running when the next check of that project starts is stopped, so that one an agent left behind at its deadline does not hold the project up.
 
+## Look at your work
+
+A test cannot say that a label breaks in the middle of a word, that a toolbar runs past the edge of the window, or that the window stops answering after Play. Someone has to look. `agent-miner look` shows the agent, or you, the tool as it stands in the working tree:
+
+```sh
+uv run --package suite-agent-miner agent-miner look --project audio-editor-native --run transport.play
+```
+
+It builds the tool, opens it with a file a person would open, runs the session commands after `--run`, and saves pictures of the window, by default 1 and 4 seconds after the commands (`--after` sets the times). It prints where the pictures are, which commands did not run, whether anything moved between two pictures, and whether the app was still running at the end. It decides nothing.
+
+- **Files.** With no `--files`, an audio tool opens a three-minute stereo song. The miner makes these files itself the first time, in `<cache>/samples/`: `song-44100.wav`, `song-48000.wav` and `voice-22050-mono.wav`. They are the length and shape of what people really open, which is where a slow or stuck tool shows; the one-second fixtures the validation tests use never show it. `--files` takes a sample by name, a fixture of the project or any path.
+- **Commands.** `--run transport.play` runs a command of the tool's session; arguments follow as JSON, as in `--run 'select.time={"start": 1, "end": 2}'`.
+- **A browser tool** is opened in Chromium inside the shell. **A native tool** is started as its own window: on Windows as it is, on Linux in a virtual display, which needs `xvfb`, `openbox` and `imagemagick`.
+
+In CLI mode the miner tells the agent to run it before every full check and to open the pictures, so the agent sees what its user would see and fixes it before pushing. An API agent cannot open pictures, so it is not told of the command.
+
 ## Mine
 
 ```sh

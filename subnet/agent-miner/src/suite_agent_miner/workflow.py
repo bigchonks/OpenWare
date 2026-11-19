@@ -278,6 +278,8 @@ class Miner:
     make_agent: AgentFactory
     check_hint: str
     files_hint: str = ""
+    look_hint: str = ""
+    """How the agent gets pictures of the tool it built; empty for an agent that cannot see them."""
     clock: Callable[[], float] = time.monotonic
     say: Callable[[str], None] = print
     activity: Activity = field(default_factory=Activity)
@@ -1001,7 +1003,7 @@ class Attempt:
             round=self.info.number, base_commit=self.prepared.commit,
             deadline=None if math.isinf(deadline) else self.info.at(deadline),
             check=self.m.check_hint,
-            scoring=p.scoring, devsim=p.devsim, files=self.m.files_hint,
+            scoring=p.scoring, devsim=p.devsim, files=self.m.files_hint, look=self.m.look_hint,
             check_minutes=math.ceil(self.m.checker.check_seconds(self.project) / 60),
             native=p.project.native, closes_at=self.info.closes_at if self.m.carry else None,
         )  # fmt: skip

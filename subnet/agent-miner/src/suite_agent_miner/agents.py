@@ -84,6 +84,14 @@ def files_hint(config: Config) -> str:
     return API_FILES if config.agent.mode == "api" else _command(config, " --files <paths>")
 
 
+def look_hint(config: Config) -> str:
+    """How the agent looks at what it built: the miner's look command, for an agent that can open
+    the pictures it saves. An API agent has no way to see them, so it is told of none."""
+    if config.agent.mode == "api":
+        return ""
+    return _command(config).replace("agent-miner check", "agent-miner look")
+
+
 def is_claude(command: tuple[str, ...]) -> bool:
     return bool(command) and Path(command[0]).stem.lower() == "claude"
 
