@@ -149,7 +149,7 @@ describe("working-tree builds", () => {
 		writeFileSync(
 			join(root, "product/projects.yaml"),
 			"projects:\n  - id: demo\n    paths: [tools/demo/**]\n    emission_share: 1\n" +
-				"    allowed_capabilities: []\n    allowed_packages: []\n    bundle_budget_kb: 100\n",
+				"    allowed_capabilities: []\n    allowed_packages: []\n",
 		);
 		writeFileSync(join(root, "tools/demo/tool.yaml"), "id: demo\nname: Demo\ncapabilities: []\n");
 		for (const [path, text] of Object.entries(files))

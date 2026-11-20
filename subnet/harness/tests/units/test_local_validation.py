@@ -11,7 +11,7 @@ from suite_shared.projects import Project
 from suite_shared.repo import find_root
 
 ROOT = find_root(Path(__file__))
-PROJECT = Project("demo", ("tools/demo/**",), 0, (), (), 100)
+PROJECT = Project("demo", ("tools/demo/**",), 0, (), ())
 SPEC = {
     "project": "demo",
     "features": [

@@ -176,13 +176,8 @@ def _intake(run: Evaluation) -> None:
         if run.config.scoring_override
         else load_scoring(root)
     )
-    limit = run.scoring.limits.patch_kb * 1024
 
     def intake() -> None:
-        if len(patch_text.encode()) > limit:
-            raise HarnessError(
-                ErrorCode.MINER_PATCH_TOO_LARGE, f"The patch is over {limit // 1024} KB"
-            )
         run.manifest = parse_manifest(data, root / "schemas")
         run.project = load_project(root, run.manifest.project)
         check_safety(parse_patch(patch_text))

@@ -21,6 +21,8 @@ from suite_devsim.worker import Operations
 from suite_shared.repo import find_root
 
 ROOT = find_root(Path(__file__))
+PUSH_KB = 8 * 1024
+"""The most a push to a test sim may send: small, so the test of a longer one stays small."""
 GIT = [
     "git",
     "-c",
@@ -95,7 +97,7 @@ def sim_settings(folder: Path, **changes: Any) -> Settings:
         "update_key_file": folder / "update-key.pem",
     }
     sim = Settings(**values | changes)
-    gitrepo.create(sim.repo, work, 512 * 16)
+    gitrepo.create(sim.repo, work, PUSH_KB)
     write_owner_token(sim.owner_token_file)
     return sim
 

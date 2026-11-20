@@ -38,7 +38,6 @@ ratchet:
   # average complexity) would fail most feature work, so they only feed quality.
   gated: [duplicated_lines, import_cycles, baseline_entries]
 limits:
-  patch_kb: 512
   memory_mb: 4096            # includes the workspace, which is held in memory
   disk_mb: 2048
   cpus: 4

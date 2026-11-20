@@ -13,7 +13,6 @@ const PROJECT = `
     emission_share: 1
     allowed_capabilities: [files.open, ui.toast]
     allowed_packages: []
-    bundle_budget_kb: 100
 `;
 
 function repo(projects: string, tools: Record<string, string>): string {

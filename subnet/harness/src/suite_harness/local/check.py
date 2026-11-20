@@ -143,9 +143,6 @@ def refused_replacements(
 
 def _scope(run: _Run) -> None:
     inputs = run.inputs
-    limit = inputs.scoring.limits.patch_kb * 1024
-    if len(inputs.patch.encode()) > limit:
-        raise HarnessError(ErrorCode.MINER_PATCH_TOO_LARGE, f"The patch is over {limit // 1024} KB")
     patch = parse_patch(inputs.patch)
     check_safety(patch)
     check_scope(patch, inputs.project, Scope((f"{run.tool_dir}/**",)), inputs.scoring)

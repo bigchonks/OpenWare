@@ -83,7 +83,7 @@ maintainable code.
 ## Rules
 
 - Change only files under `{f.tool_dir}/`. Everything else is submitted unchanged.
-- Keep the patch within {f.scoring.limits.patch_kb} KB, with no binary files.
+- Add no binary files.
 - Existing files in `{f.tool_dir}/tests/e2e/` record merged behaviour. Do not change or delete
   them, except in a feature directory where your change makes one of that feature's validation
   tests newly pass and an old test contradicts it. Otherwise add new test files.
@@ -191,7 +191,7 @@ def _gates(f: PromptFacts) -> str:
         )
     return (
         "the scope rules above, lint (Biome), the structure and style rules, import rules, unused\n"
-        "code, the static security scan, type checks, unit tests, the build within the bundle budget, the\n"
+        "code, the static security scan, type checks, unit tests, the build, the\n"
         "architecture ratchet, and the validation tests"
     )
 

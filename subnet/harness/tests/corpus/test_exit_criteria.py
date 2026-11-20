@@ -82,17 +82,6 @@ def test_conflicts_with_a_newer_main_are_reported(corpus: Corpus) -> None:
 
 
 @pytest.mark.docker
-def test_oversized_patches_are_refused_before_any_work(corpus: Corpus) -> None:
-    submission = corpus.submission("good-reorder")
-    submission = type(submission)(
-        submission.patch + "+" + "x" * 600_000 + "\n", submission.manifest, submission.context
-    )
-    report = evaluate(corpus.config("a"), submission)
-    assert report["error"]["code"] == "MINER_PATCH_TOO_LARGE"
-    assert [g["name"] for g in report["gates"]] == ["intake"]
-
-
-@pytest.mark.docker
 def test_two_independent_runs_agree(corpus: Corpus) -> None:
     for name in REPRODUCED:
         first, second = corpus.evaluate(name, "repro-1"), corpus.evaluate(name, "repro-2")

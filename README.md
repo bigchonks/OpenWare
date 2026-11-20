@@ -12,13 +12,13 @@ A Bittensor subnet where miners build a suite of browser tools and the owner run
 | `services/accounts/` | The accounts Worker: passkey sign-in, sessions, recovery codes, cloud files and usage events. The site Worker forwards `/api/` to it ([guide](docs/platform.md#accounts)) | Owner |
 | `services/releases/` | The release service: the only writer of releases; staging, scheduled promotion, rollback, turned-off tools ([guide](docs/platform.md)) | Owner |
 | `packages/tool-sdk/` | Bridge client, theme tokens and test double for tools ([guide](packages/tool-sdk/README.md)) | Owner |
-| `packages/tool-build/` | Vite configuration, WebAssembly build, bundle budgets, tool response headers | Owner |
+| `packages/tool-build/` | Vite configuration, WebAssembly build, tool response headers | Owner |
 | `packages/structure/` | Manifest validation, structure checker and `suite new` scaffolding | Owner |
 | `packages/e2e/` | Playwright helpers for tool browser tests, including `signIn`, which creates an account with a software passkey | Owner |
 | `packages/native-sdk/` | The `suite-native` Rust crate every native tool uses: its version and in-app updates ([guide](packages/native-sdk/README.md)) | Owner |
 | `tools/<tool-id>/` | One directory per tool, with a fixed layout ([docs/structure.md](docs/structure.md)) | Miners |
 | `tools/example/` | Template tool that uses every bridge capability. Not a product. | Owner |
-| `product/` | `projects.yaml` (projects, capabilities, packages, budgets), `spec/` (ranked features and criteria), `scoring.yaml` (scoring settings and limits), `rounds.yaml` (round clock, carry-over, upload price), `chain.yaml` (subnet hyperparameters), `rubric.md` (quality review rubric), `audit-rubric.md` (post-merge security audit rubric), `fixtures/` (shared input files), `devsim.yaml` (the development sim's projects, round length and quality weights), `drafts/` (the sim's owner drafts of spec entries and validation tests, before they are pushed live) | Owner |
+| `product/` | `projects.yaml` (projects, capabilities, packages), `spec/` (ranked features and criteria), `scoring.yaml` (scoring settings and limits), `rounds.yaml` (round clock, carry-over, upload price), `chain.yaml` (subnet hyperparameters), `rubric.md` (quality review rubric), `audit-rubric.md` (post-merge security audit rubric), `fixtures/` (shared input files), `devsim.yaml` (the development sim's projects, round length and quality weights), `drafts/` (the sim's owner drafts of spec entries and validation tests, before they are pushed live) | Owner |
 | `subnet/` | Incentive infrastructure, Python: the harness ([guide](docs/harness.md)), coordinator, indexer, validator, updater, releaser, miner CLI, simulator ([guide](docs/subnet.md)), the development sim ([guide](docs/devsim.md)) and the Docker Compose deployments in `subnet/deploy/`. MIT licence. | Owner |
 | `schemas/` | JSON Schemas for every owner and harness file format | Owner |
 | `tests/security/` | Sandbox and bridge security tests, with a hostile test tool | Owner |

@@ -9,7 +9,6 @@ export interface Project {
 	emission_share: number;
 	allowed_capabilities: string[];
 	allowed_packages: string[];
-	bundle_budget_kb: number;
 	kind?: "browser" | "native";
 }
 

@@ -21,7 +21,6 @@ from suite_harness.local.base import prepare_base
 from suite_harness.local.validation import coverage_problems, list_titles
 from suite_shared.devsim import load_devsim
 from suite_shared.projects import load_projects
-from suite_shared.scoring import load_scoring
 from suite_shared.spec import load_spec
 
 
@@ -55,7 +54,7 @@ def init(settings: Settings) -> int:
     settings.data.mkdir(parents=True, exist_ok=True)
     work = settings.data / "snapshot"
     refused = snapshot(settings.source, work)
-    commit = gitrepo.create(settings.repo, work, load_scoring(work).limits.patch_kb * 16)
+    commit = gitrepo.create(settings.repo, work, gitrepo.MAX_PUSH_KB)
     shutil.rmtree(work)
     Store(settings.db)
     write_owner_token(settings.owner_token_file)

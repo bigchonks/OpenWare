@@ -53,7 +53,7 @@ One public monorepo holds the product, the platform and the incentive infrastruc
 
 ```
 product/spec/          features in priority groups, their dependencies and acceptance criteria, one file per project
-product/projects.yaml  projects, their paths, capabilities, packages and budgets
+product/projects.yaml  projects, their paths, capabilities and packages
 product/scoring.yaml   owner-tunable scoring settings: value rates, miner score, similarity
 product/rounds.yaml    round length, carry-over, upload price and evaluation deadlines
 apps/shell/            owner-maintained: routing, auth UI, file browser, billing UI
@@ -80,7 +80,7 @@ llms.txt               the repository explained for coding agents working for mi
 pnpm-workspace.yaml    owner-pinned catalog of every npm package and version
 Cargo.toml             owner-pinned workspace dependencies for every Rust crate
 vendor/                vendored Rust crates, so builds run offline
-structure.yaml         every allowed file role, naming rule, import rule and size limit
+structure.yaml         every allowed file role, naming rule, import rule and complexity limit
 ```
 
 Merged miner code and the code that scores miners share one repository, so two independent checks keep them apart: the scope gate only accepts changes under `tools/<project>/**`, and the merge step refuses any merge that touches a file outside `tools/**`.
@@ -120,7 +120,6 @@ projects:
     emission_share: 1.0
     allowed_capabilities: [files.open, files.save, storage.scratch, ui.theme, ui.toast, ui.dialog, telemetry.event]
     allowed_packages: [pdf-lib, fflate]
-    bundle_budget_kb: 400
 ```
 
 The owner sets emission shares from roadmap priority and, from Phase 10, usage and revenue. Shares sum to 1.
@@ -295,7 +294,7 @@ reveal ─► screener (owner) ─► validators (every permit holder) ─► sc
 | Scope | Changes stay inside the paths the claims name ([section 11](#11-code-structure)); protected files never change |
 | Structure | The structure checker, import rules, knip, the reimplementation check and the ratchet all pass ([section 11](#11-code-structure)) |
 | Build and static checks | Typecheck, Biome, rustfmt and Clippy |
-| Dependencies | No change to any `package.json` or `Cargo.toml`, either lockfile, `pnpm-workspace.yaml` or `vendor/`; imports only from the project's `allowed_packages`; production bundle within `bundle_budget_kb` |
+| Dependencies | No change to any `package.json` or `Cargo.toml`, either lockfile, `pnpm-workspace.yaml` or `vendor/`; imports only from the project's `allowed_packages` |
 | Security scan | No network calls outside the bridge, no `eval`, no dynamic script loading, CSP-safe |
 | Full test suite | All existing tests pass, including tests for criteria already met |
 | Correctness | Byte-identical output for documents and data; SSIM or VMAF thresholds for media |
@@ -519,7 +518,7 @@ A miner never has to guess where a function belongs. There is exactly one correc
 
 ### `structure.yaml`
 
-One file at the repository root defines every allowed file role, naming rule, import rule and size limit. The structure checker, the import rules for `dependency-cruiser` and the scaffolding templates are all generated from it, so there is one source of truth.
+One file at the repository root defines every allowed file role, naming rule, import rule and complexity limit. The structure checker, the import rules for `dependency-cruiser` and the scaffolding templates are all generated from it, so there is one source of truth.
 
 ```yaml
 roles:
@@ -589,7 +588,6 @@ The owner controls every external package and version. Miners cannot add, remove
 
 - **Approved set:** every npm version lives in one pnpm catalog in `pnpm-workspace.yaml`, next to the lockfile. Every Rust crate version lives in `[workspace.dependencies]` in the root `Cargo.toml`, next to `Cargo.lock`. All four files are protected. Each tool's `package.json` may only reference catalog entries, and each crate's `Cargo.toml` may only reference workspace dependencies.
 - **Per-project allowlist:** `allowed_packages` in `projects.yaml` lists which approved packages each project may import. The generated import rules reject anything else, including packages installed for another tool.
-- **Bundle budgets:** `bundle_budget_kb` caps each tool's production bundle (gzip). Exceeding it fails the build gate.
 - **Installs:** validators and CI install npm packages with `--frozen-lockfile`, so every package must match its integrity hash in the lockfile, and dependency install scripts stay blocked (the pnpm 10 default). The harness sandbox installs offline, from a package store filled from the lockfile when its image is built. Rust crates are vendored into the repository with `cargo vendor` and built offline with `--locked`. Crate build scripts run only inside the network-isolated sandbox, and `cargo-deny` checks licences and advisories.
 - **Updates:** the owner updates monthly, plus urgent security fixes, through Renovate pull requests that must pass the full test and benchmark suite. Vulnerability alerts from `pnpm audit` appear on the dashboard.
 - **Requests:** a miner who needs a package or crate files a proposal. Nothing changes until the owner adds it.
@@ -698,7 +696,7 @@ Every decision so far, with its outcome. Full records live in [docs/decisions](d
 | D12 | Copies | Checked only for submissions above a score threshold, against high-scoring submissions from other coldkeys in the last 24 hours (configurable); value falls in proportion to similarity, to 0 for an exact copy, with no other penalty; submissions in the same round are not compared |
 | D13 | Bugs | No penalties for causing bugs; fixing them is paid work |
 | D14 | Code structure and platform | Owner-maintained `structure.yaml` enforced as gates; the owner provides only the platform (shell, services, SDK) with stable, additive-only interfaces; miners write all tool code, and projects keep their own helpers |
-| D15 | Dependencies | The owner pins every external package and version; miners cannot change them; per-project allowlists and bundle budgets |
+| D15 | Dependencies | The owner pins every external package and version; miners cannot change them; per-project allowlists |
 | D16 | Repositories | One monorepo for product, platform and subnet code; miners change only `tools/**`, enforced by the scope gate and again at merge |
 | D17 | Tool network access | `connect-src 'self'` on tool origins, with the tool's origin also named explicitly because WebKit does not match `'self'` in sandboxed frames |
 | D18 | Scratch storage backend | The shell keeps each tool's scratch files in its own IndexedDB with a per-tool quota, which works in private windows |

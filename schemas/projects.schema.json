@@ -18,14 +18,7 @@
 		"project": {
 			"type": "object",
 			"additionalProperties": false,
-			"required": [
-				"id",
-				"paths",
-				"emission_share",
-				"allowed_capabilities",
-				"allowed_packages",
-				"bundle_budget_kb"
-			],
+			"required": ["id", "paths", "emission_share", "allowed_capabilities", "allowed_packages"],
 			"properties": {
 				"id": {
 					"type": "string",
@@ -62,11 +55,6 @@
 						"type": "string",
 						"minLength": 1
 					}
-				},
-				"bundle_budget_kb": {
-					"description": "Maximum gzip size of a browser tool's production bundle, or of a native tool's stripped release binary, in kilobytes.",
-					"type": "integer",
-					"minimum": 1
 				},
 				"kind": {
 					"description": "browser: a web tool built with Vite and tested in browsers. native: a desktop tool, one Rust binary crate built with egui and tested through the accessibility interface.",

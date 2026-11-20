@@ -80,7 +80,7 @@ Stages run in this order. The first failure stops the evaluation, scores the sub
 
 | Gate | Checks | Fails with |
 |---|---|---|
-| intake | Patch size, manifest format, no symlinks, submodules, executable files or binary files | `MINER_PATCH_TOO_LARGE`, `MINER_MANIFEST_INVALID`, `MINER_PATCH_UNSAFE` |
+| intake | Manifest format, no symlinks, submodules, executable files or binary files | `MINER_MANIFEST_INVALID`, `MINER_PATCH_UNSAFE` |
 | rebase | The base commit is one of the last 50 on main, the patch applies to it, and it rebases onto main | `MINER_BASE_UNKNOWN`, `MINER_PATCH_INVALID`, `MINER_REBASE_CONFLICT` |
 | scope | No dependency or protected file changes, every path is inside the project and inside what the claims cover, at most 10 criteria, claimed tests are in the patch | `MINER_DEPENDENCY_CHANGE`, `MINER_PROTECTED_FILE`, `MINER_SCOPE`, `MINER_CLAIM_INVALID` |
 | lint | Biome | `MINER_LINT` |
@@ -88,7 +88,7 @@ Stages run in this order. The first failure stops the evaluation, scores the sub
 | imports | Import rules and the dependency policy | `MINER_IMPORTS` |
 | security | `suite check:security tools/<tool>`: the security rules on the submission's tool | `MINER_SECURITY` |
 | typecheck, rust-lint | TypeScript, then Clippy and rustfmt when crates change | `MINER_TYPECHECK`, `MINER_RUST_LINT` |
-| build | The tool's production build within its bundle budget. The shell is protected, so main's build of it is served | `MINER_BUILD`, `MINER_BUNDLE_BUDGET` |
+| build | The tool's production build. The shell is protected, so main's build of it is served | `MINER_BUILD` |
 | unused-code | knip | `MINER_UNUSED_CODE` |
 | unit-tests | The project's Vitest suite, and `cargo test` when crates change | `MINER_UNIT_TESTS` |
 | ratchet | Gated architecture metrics are no worse than on main | `MINER_RATCHET` |
@@ -317,7 +317,7 @@ From `subnet/`:
 | `uv run pytest -m docker e2e/test_recipes.py` | Each simulated miner's recipe through the full harness: every claimed criterion verified by the stub agent through the real UI. Use `-k <recipe>` for one. |
 | `uv run pytest -m full e2e/test_full_loop.py -s` | The round loop on a local chain with the full harness and real PDF toolkit changes ([subnet.md](subnet.md#full-mode)) |
 
-The corpus in `harness/tests/corpus/submissions/` is a set of submissions, each built to pass or to fail one specific check. `base.patch` adds a merge feature and a merge benchmark to the PDF toolkit, and every submission applies on top of it. Each submission has a `change.patch`, a `manifest.yaml` and an `expected.yaml` with the expected status, error code and verified criteria. The tests run them against a throwaway repository made from the working tree, with the scripted model in `model-script.json` in place of a real one and the faster settings in `scoring-fast.yaml`. The oversized patch has no folder: its test makes one in code, larger than `limits.patch_kb` allows.
+The corpus in `harness/tests/corpus/submissions/` is a set of submissions, each built to pass or to fail one specific check. `base.patch` adds a merge feature and a merge benchmark to the PDF toolkit, and every submission applies on top of it. Each submission has a `change.patch`, a `manifest.yaml` and an `expected.yaml` with the expected status, error code and verified criteria. The tests run them against a throwaway repository made from the working tree, with the scripted model in `model-script.json` in place of a real one and the faster settings in `scoring-fast.yaml`.
 
 | Submissions | Built to |
 |---|---|

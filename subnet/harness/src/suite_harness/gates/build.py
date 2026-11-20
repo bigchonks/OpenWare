@@ -80,10 +80,7 @@ def step_failure(step: Step, result: StepResult) -> HarnessError:
             f"{step.name} ran out of memory or disk:\n{result.output[-4000:]}",
             step.name,
         )
-    code = step.code
-    if "over the project budget" in result.output:
-        code = ErrorCode.MINER_BUNDLE_BUDGET
-    return HarnessError(code, f"{step.name} failed:\n{result.output[-8000:]}", step.name)
+    return HarnessError(step.code, f"{step.name} failed:\n{result.output[-8000:]}", step.name)
 
 
 def _cargo(tool: str, subcommand: str) -> Command:

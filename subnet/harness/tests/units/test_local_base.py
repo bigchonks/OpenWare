@@ -16,9 +16,9 @@ VALIDATION = "tests/validation/p/a.test.ts"
 SCHEMAS = Path(__file__).resolve().parents[4] / "schemas"
 PROJECTS = """projects:
   - {id: web, paths: [tools/web/**], emission_share: 0, allowed_capabilities: [],
-     allowed_packages: [], bundle_budget_kb: 100}
+     allowed_packages: []}
   - {id: app, kind: native, paths: [tools/app/**], emission_share: 0, allowed_capabilities: [],
-     allowed_packages: [], bundle_budget_kb: 100}
+     allowed_packages: []}
 """
 RUSTC_KILLED = """error: could not compile `app` (bin "headless")
 
@@ -97,7 +97,7 @@ def test_only_a_tool_that_does_not_compile_is_recorded_as_having_no_headless_bin
 
 
 def _project(name: str, validation: tuple[str, ...] = ()) -> Project:
-    return Project(name, (f"tools/{name}/**",), 0, (), (), 100, validation_dirs=validation)
+    return Project(name, (f"tools/{name}/**",), 0, (), (), validation_dirs=validation)
 
 
 def test_only_another_projects_files_and_unread_files_leave_a_projects_results_standing() -> None:

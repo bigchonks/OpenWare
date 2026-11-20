@@ -5,10 +5,8 @@ projects:
     emission_share: 0
     allowed_capabilities: [ui.toast]
     allowed_packages: []
-    bundle_budget_kb: 10
   - id: receiver
     paths: [tools/receiver/**]
     emission_share: 0
     allowed_capabilities: [files.open, storage.scratch]
     allowed_packages: []
-    bundle_budget_kb: 10

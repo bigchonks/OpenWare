@@ -64,7 +64,6 @@ class RatchetSettings:
 
 @dataclass(frozen=True, slots=True)
 class Limits:
-    patch_kb: int
     memory_mb: int
     disk_mb: int
     cpus: float
@@ -103,7 +102,7 @@ def parse_scoring(data: Any) -> Scoring:
         perf=PerfSettings(**data["perf"]),
         ratchet=RatchetSettings(gated=tuple(data["ratchet"]["gated"])),
         # A commit from before the line limit was removed still names it.
-        limits=Limits(**{k: v for k, v in data["limits"].items() if k != "diff_lines"}),
+        limits=Limits(**data["limits"]),
         winner_check=WinnerCheckSettings(dict(data["winner_check"]["penalty"]))
         if "winner_check" in data
         else WinnerCheckSettings({"high": 1.0, "medium": 0.5, "low": 0.1}),

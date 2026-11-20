@@ -14,6 +14,9 @@ from pathlib import Path
 from suite_harness.git import GitError, run_git
 
 MINER_REF = re.compile(r"^refs/heads/miners/([a-z0-9][a-z0-9_-]{0,39})/([a-z][a-z0-9-]{0,39})$")
+MAX_PUSH_KB = 64 * 1024
+"""The most a git request may send to a sim's repository. The server holds a request in memory
+before git reads it, so this guards the server; it is far more than a change to a tool's source."""
 HOOK = """#!{python}
 from suite_devsim.githook import main
 

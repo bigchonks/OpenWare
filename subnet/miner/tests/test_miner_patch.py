@@ -58,7 +58,6 @@ PROJECTS = """projects:
     emission_share: 1.0
     allowed_capabilities: []
     allowed_packages: []
-    bundle_budget_kb: 100
 """
 
 

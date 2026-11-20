@@ -4,7 +4,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { AGENT_FILE, buildAgent } from "../src/agent-build.ts";
-import { bundleSize } from "../src/budget.ts";
 
 const HEADLESS = `
 export function createSession() {
@@ -52,6 +51,5 @@ describe("the file a build holds for agents", () => {
 			{ ok: true, result: null },
 			{ ok: true, result: 1 },
 		]);
-		expect(bundleSize(outDir), "agent.mjs is left out of the size a browser loads").toBe(0);
 	}, 60_000);
 });

@@ -32,7 +32,7 @@ Deliverables:
 - [x] `structure.yaml` v1, the structure checker (ts-morph), generated `dependency-cruiser` rules, knip, Clippy and `#![forbid(unsafe_code)]` checks, and `docs/structure.md`
 - [x] Scaffolding commands: `suite new feature`, `suite new logic`, `suite new component`, `suite new crate`
 - [x] Build pipeline: `build:wasm` (Cargo and wasm-bindgen) before `vite build`, ordered by Turborepo
-- [x] Dependency control: approved pnpm catalog, frozen lockfile with install scripts blocked, Cargo workspace dependencies with vendored crates and `cargo-deny`, per-project `allowed_packages` and `bundle_budget_kb`, Renovate configuration
+- [x] Dependency control: approved pnpm catalog, frozen lockfile with install scripts blocked, Cargo workspace dependencies with vendored crates and `cargo-deny`, per-project `allowed_packages`, Renovate configuration
 - [x] Example tool: a minimal template with one TypeScript feature and one Rust crate, used by the scaffolding commands and the checker tests (not a product)
 - [x] The decisions in `PLAN.md` section 17 recorded in `docs/decisions/`
 
@@ -52,7 +52,7 @@ Deliverables:
 - [x] JSON Schemas for the product spec, `scoring.yaml`, contribution manifests, benchmark files and score reports
 - [x] Product spec for the PDF toolkit, the test project for the harness, with ranked features and Given, When, Then criteria
 - [x] Sandbox: Docker isolation with no network, a separate verifier container, and a budgeted proxy for the pinned model
-- [x] Gates: rebase, scope derived from claims, protected files, structure checker, ratchet, dependencies and bundle budget, security scan, full test suite, accessibility, no regressions
+- [x] Gates: rebase, scope derived from claims, protected files, structure checker, ratchet, dependencies, security scan, full test suite, accessibility, no regressions
 - [x] Claim verification: miner tests that fail on the base and pass on the candidate, and the pinned browser agent checking each criterion
 - [x] Benchmarks: Hyperfine, Criterion and Playwright timing, with the statistics from `PLAN.md` section 7
 - [x] Similarity detection with the score threshold and configurable window

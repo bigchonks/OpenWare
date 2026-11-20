@@ -180,7 +180,7 @@ function addProject(repo: Repo, id: string): void {
 	repo.edit(
 		"product/projects.yaml",
 		(text) =>
-			`${text}\n  - id: ${id}\n    paths: [tools/${id}/**]\n    emission_share: 0\n    allowed_capabilities: [ui.theme]\n    allowed_packages: []\n    bundle_budget_kb: 100\n`,
+			`${text}\n  - id: ${id}\n    paths: [tools/${id}/**]\n    emission_share: 0\n    allowed_capabilities: [ui.theme]\n    allowed_packages: []\n`,
 	);
 }
 

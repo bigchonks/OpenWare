@@ -71,7 +71,7 @@ def test_task_prompt_lists_open_work_by_priority_with_rules_and_facts() -> None:
     assert "call the run_checks tool" in text and "docs/styling.md" in text
     flat = " ".join(text.split())
     assert "call the run_tests tool" in flat and "allow it at least 30 minutes" in flat
-    assert "Do not change or delete" in flat and "patch within 512 KB" in flat
+    assert "Do not change or delete" in flat and "no binary files" in flat
     assert "changed lines" not in flat
     assert "counts for nothing, so finish each feature you start" in flat
     assert "Tests you write for your own code decide nothing" in flat

@@ -473,9 +473,6 @@ importers:
 
   packages/tool-build:
     dependencies:
-      '@suite/structure':
-        specifier: 'catalog:'
-        version: link:../structure
       jsdom:
         specifier: 'catalog:'
         version: 30.1.3

@@ -13,7 +13,6 @@ class Project:
     emission_share: float
     allowed_capabilities: tuple[str, ...]
     allowed_packages: tuple[str, ...]
-    bundle_budget_kb: int
     kind: Literal["browser", "native"] = "browser"
     validation_dirs: tuple[str, ...] = ()
 
@@ -41,7 +40,6 @@ def load_projects(root: Path) -> dict[str, Project]:
             emission_share=item["emission_share"],
             allowed_capabilities=tuple(item["allowed_capabilities"]),
             allowed_packages=tuple(item["allowed_packages"]),
-            bundle_budget_kb=item["bundle_budget_kb"],
             kind=item.get("kind", "browser"),
             validation_dirs=tuple(item.get("validation", [])),
         )
