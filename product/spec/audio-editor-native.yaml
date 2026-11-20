@@ -4632,6 +4632,13 @@ bugs:
     given: the tool's source in tools/audio-editor-native/src
     when: it is read
     then: every control the suite has is its suite_native::ui one, every icon one of suite_native::icons, and ui::install alone sets the look, as the test's lines say
+  - id: audio.tone.bug-huge-numbers
+    feature: audio.tone
+    severity: high
+    summary: Nine commands end the tool or never answer when a number they are given is far too large
+    given: tone.wav is imported with 0.25 to 0.75 s selected
+    when: Tone, Noise, Silence, Chirp, DTMF Tones, Pluck, Rhythm Track, Change Speed or Regular Interval Labels is given a number far too large, such as a duration of 1,000,000,000 s, or another value of its bad-input test
+    then: the command rejects at once with a problem that names the value and changes nothing, and the tool keeps working; a length or a count is checked against a limit before anything is allocated or looped over
 ui_check:
   open: [tone.wav]
   focus: {role: region, name: "Track area"}

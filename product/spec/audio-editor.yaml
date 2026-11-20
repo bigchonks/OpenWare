@@ -4347,6 +4347,16 @@ features:
         given: the audio editor is open
         when: the user opens Help > About
         then: the About dialog names the audio editor and a version number
+# The bug's validation test, in tests/validation/audio-editor/bad-input.test.ts, gives each command the cases of
+# its bad-input test (tests/harness/hostile.ts).
+bugs:
+  - id: audio.pass-filters.bug-huge-numbers
+    feature: audio.pass-filters
+    severity: high
+    summary: Five commands never answer when a number they are given is far too large
+    given: tone.wav is imported with 0.25 to 0.75 s selected
+    when: Resample, High-Pass Filter, Low-Pass Filter, Classic Filters or Delay is given a number far too large, such as a rate, a roll-off or an order of 1,000,000,000, or another value of its bad-input test
+    then: the command rejects at once with a problem that names the value and changes nothing, and the tool keeps working; a number is checked against its range before any work that grows with it
 ui_check:
   open: [tone.wav]
   focus: {role: region, name: "Track area"}

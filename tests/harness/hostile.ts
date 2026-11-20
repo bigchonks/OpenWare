@@ -237,3 +237,39 @@ export function hostileTests(): void {
 		});
 	}
 }
+
+/** The spec's commands with these ids. An id the spec does not have is the test's own mistake. */
+function named(ids: readonly string[]): SpecCommand[] {
+	const commands = spec().features.flatMap((feature) => feature.commands ?? []);
+	return ids.map((id) => {
+		const command = commands.find((candidate) => candidate.id === id);
+		if (command === undefined) throw new Error(`${id} is not a command of the spec`);
+		return command;
+	});
+}
+
+/** The time limit of a test made with `commandsTakeBadInput`, which no build meets by answering. */
+export function badInputLimit(ids: readonly string[]): number {
+	return named(ids).reduce((sum, command) => sum + (cases(command).length + 2) * ANSWER_MS, 0);
+}
+
+/**
+ * The test of a bug that names commands which fail their bad-input tests: it gives each of them
+ * its cases, as its own bad-input test does, and passes when every one is answered promptly and
+ * the tool still works. A slow answer, which only skips a command's own test, fails this one.
+ */
+export function commandsTakeBadInput(ids: readonly string[]): () => Promise<void> {
+	return async () => {
+		const start = spec().ui_check;
+		for (const command of named(ids)) {
+			const host = await Host.start();
+			try {
+				const slowest = await expectAnswers(host, command, start);
+				const what = `${command.id} given ${shown(slowest.args)} took ${slowest.ms} ms to answer`;
+				expect(slowest.ms, what).toBeLessThanOrEqual(PROMPT_MS);
+			} finally {
+				host.end();
+			}
+		}
+	};
+}
