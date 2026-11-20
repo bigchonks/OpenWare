@@ -129,18 +129,22 @@ if exporting {
 | `button`, `primary_button`, `danger_button` | button | A pill button as wide as its name. One primary button at most in a dialog or a panel. |
 | `toggle_button(ui, name, on)` | button | Switches something on and off; reads as pressed while on. |
 | `icon_button(ui, icon, name, shortcut)`, `toggle_icon_button` | button | A 32 pixel square with an icon. Its name is the action alone; its tooltip adds the shortcut. |
+| `small_icon_button(ui, icon, name)` | button | A 24 pixel icon button for a crowded place, such as a track's panel or a clip's title bar. A toolbar takes `icon_button`. |
 | `toolbars(ui, add)`, `toolbar(ui, name, add)` | toolbar | The bar of toolbars. One that does not fit moves to the next row as a whole. |
 | `menu_bar`, `menu(ui, name, add)` | button | The menu bar and a menu of it. `menu` alone is a button that opens a menu. |
+| `icon_menu(ui, icon, name, add)` | button | A 24 pixel icon button that opens a menu, such as a track's or a clip's menu. |
 | `submenu`, `menu_item(ui, name, shortcut)` | menuitem | An item that opens a further menu, and one that runs a command. |
 | `check_item(ui, name, on, shortcut)`, `radio_item(ui, name, chosen)` | menuitemcheckbox, menuitemradio | An item that switches something, and one of a set of choices. The check finds both as the menuitem a spec lists. |
 | `dialog(context, name, add)`, `dialog_buttons(ui, apply, enabled)` | dialog | A modal dialog with its name as heading, and its closing row: Cancel, then the main button. `dismissed` says Escape or a click outside closed it. |
 | `message_dialog(context, name, text)` | dialog | Tells the person something, with OK. Carries the text as its description. |
+| `window(context, name, open, add)` | dialog | A window that floats over the main window and stays open while the person works, such as a mixer or a history. Its close button, and Escape inside it, close it. |
 | `form(ui, name, add)` with `Form::number`, `slider`, `text`, `dropdown`, `checkbox`, `row` | | Rows of a label and its control in two columns, as a dialog's settings are. |
 | `Number::new(name, value, range).step(s).unit(u).show(ui)` | spinbutton | A number field. Up and Down step it, typing replaces it. |
-| `Slider::new(name, value, range).step(s).show(ui)` | slider | Left and Right step it. Show the value beside it yourself. |
-| `text_field(ui, name, text)` | textbox | One line of text. |
+| `Slider::new(name, value, range).step(s).show(ui)` | slider | Right and Up raise it, Left and Down lower it. `.vertical()` stands it upright, as a fader, and `.length(pixels)` sets how long it is. Show the value beside it yourself. |
+| `text_field(ui, name, text)`, `TextField::new(name, text).width(w).hint(h).show(ui)` | textbox | One line of text; the second form where it needs a width or a hint of its own. |
 | `dropdown(ui, name, options, chosen)` | combobox | Shows the chosen option; returns the index of the one picked. Closed, Up and Down choose; open, they move and Enter picks. |
 | `checkbox(ui, name, on)`, `radio(ui, name, chosen)` | checkbox, radio | With the name beside it. |
+| `list(ui, name, rows, chosen)` | listbox, option | Rows the person chooses one of, such as the steps of a history. Shows up to ten and scrolls past that. |
 | `tabs(ui, name, names, chosen)`, `tab_panel(ui, name, add)` | tablist, tab, tabpanel | A row of tabs and the chosen tab's contents. |
 | `group(ui, name, add)`, `region(ui, name, add)` | group, region | A named part of the window, such as a track or the workspace. |
 | `status(ui, name, text)` | status | Text that reports what the tool is doing. Carries the text as its description. |
@@ -149,6 +153,8 @@ if exporting {
 | `progress(ui, name, done)` | | A thin bar for slow work; `None` while the amount is not known. |
 | `table(ui, name, headers, add)` | | Striped rows under a row of headers. |
 | `hint(ui, text)` | | A line of quieter text. |
+
+A control goes where the layout puts it. To put one at a place the tool has worked out, such as a button on a clip's title bar, give it a `Ui` there: `ui.scope_builder(UiBuilder::new().max_rect(rect), |ui| ui::small_icon_button(ui, icons::X, "Delete track"))`. A control that cannot be used now goes inside `ui.add_enabled_ui(false, ..)`.
 
 What a tool still draws itself is what only it has: the waveform, the timeline, the meters. Paint those in the tokens' colours, through `ui::color`, and give each the role and name its spec lists, as [docs/styling.md](../../docs/styling.md#native-tools) shows.
 

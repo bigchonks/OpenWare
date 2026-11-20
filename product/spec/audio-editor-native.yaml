@@ -4622,6 +4622,16 @@ features:
         given: eg-amp.lv2 is in a plug-in folder and tone.wav is imported
         when: the user adds Simple Amplifier to the tone track's realtime effects with Gain -6 dB and exports
         then: the file peaks at -12.04 dBFS
+# The bug's validation test, in tests/validation/audio-editor-native/controls.test.ts, reads the tool's source
+# and says which lines still build a control of the tool's own.
+bugs:
+  - id: audio.workspace.bug-own-controls
+    feature: audio.workspace
+    severity: critical
+    summary: The interface is built from controls of the tool's own, not the suite's (packages/native-sdk/README.md, Controls)
+    given: the tool's source in tools/audio-editor-native/src
+    when: it is read
+    then: every control the suite has is its suite_native::ui one, every icon one of suite_native::icons, and ui::install alone sets the look, as the test's lines say
 ui_check:
   open: [tone.wav]
   focus: {role: region, name: "Track area"}

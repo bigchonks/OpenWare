@@ -4,7 +4,9 @@
 use super::button::focus_ring;
 use super::theme::{color, size};
 use egui::style::Widgets;
-use egui::{DragValue, Response, RichText, Stroke, TextEdit, Ui, vec2};
+use egui::{
+    DragValue, EventFilter, Key, Modifiers, Response, RichText, Stroke, TextEdit, Ui, vec2,
+};
 use std::ops::RangeInclusive;
 
 /// Gives the controls added until [`restore`] the look of an input: sunken, with an edge.
@@ -102,30 +104,80 @@ impl<'a> Number<'a> {
 /// A text field of one line named `name`. `changed()` says the text changed, and `lost_focus()`
 /// that the person left the field, which Enter also does.
 pub fn text_field(ui: &mut Ui, name: &str, text: &mut String) -> Response {
-    let before = input_look(ui);
-    let margin = vec2(size("space-3"), size("space-1") + 2.0);
-    let response = ui.add(TextEdit::singleline(text).margin(margin));
-    restore(ui, before);
-    self::name(ui, &response, name);
-    response
+    TextField::new(name, text).show(ui)
 }
 
-/// A slider. Left and Right step it, and dragging moves it.
+/// A text field of one line with a width or a hint of its own; [`text_field`] is the plain one.
+pub struct TextField<'a> {
+    name: &'a str,
+    text: &'a mut String,
+    width: Option<f32>,
+    hint: &'a str,
+}
+
+impl<'a> TextField<'a> {
+    /// A field named `name` for `text`.
+    pub fn new(name: &'a str, text: &'a mut String) -> Self {
+        Self {
+            name,
+            text,
+            width: None,
+            hint: "",
+        }
+    }
+
+    /// How wide the field is, in pixels, where the usual width does not suit: a short field for
+    /// a time, a long one for a path.
+    pub fn width(mut self, width: f32) -> Self {
+        self.width = Some(width);
+        self
+    }
+
+    /// Quieter text shown while the field is empty, such as Search.
+    pub fn hint(mut self, hint: &'a str) -> Self {
+        self.hint = hint;
+        self
+    }
+
+    /// Shows the field. `changed()` says the text changed, and `lost_focus()` that the person
+    /// left the field, which Enter also does.
+    pub fn show(self, ui: &mut Ui) -> Response {
+        let before = input_look(ui);
+        let margin = vec2(size("space-3"), size("space-1") + 2.0);
+        let mut edit = TextEdit::singleline(self.text)
+            .margin(margin)
+            .hint_text(self.hint);
+        if let Some(width) = self.width {
+            edit = edit.desired_width(width);
+        }
+        let response = ui.add(edit);
+        restore(ui, before);
+        name(ui, &response, self.name);
+        response
+    }
+}
+
+/// A slider. Dragging moves it, and Right and Up raise it and Left and Down lower it, whichever
+/// way it lies.
 pub struct Slider<'a> {
     name: &'a str,
     value: &'a mut f64,
     range: RangeInclusive<f64>,
     step: f64,
+    vertical: bool,
+    length: Option<f32>,
 }
 
 impl<'a> Slider<'a> {
-    /// A slider named `name` for `value` over `range`.
+    /// A slider named `name` for `value` over `range`, lying across.
     pub fn new(name: &'a str, value: &'a mut f64, range: RangeInclusive<f64>) -> Self {
         Self {
             name,
             value,
             range,
             step: 0.0,
+            vertical: false,
+            length: None,
         }
     }
 
@@ -133,9 +185,22 @@ impl<'a> Slider<'a> {
         self.name
     }
 
-    /// The step the value moves by. Without one it moves freely.
+    /// The step the value moves by. Without one it moves freely, and a key moves it a hundredth
+    /// of its range.
     pub fn step(mut self, step: f64) -> Self {
         self.step = step;
+        self
+    }
+
+    /// Stands the slider upright, its highest value at the top, as a mixer's fader is.
+    pub fn vertical(mut self) -> Self {
+        self.vertical = true;
+        self
+    }
+
+    /// How long the rail is, in pixels, where the usual length does not suit.
+    pub fn length(mut self, length: f32) -> Self {
+        self.length = Some(length);
         self
     }
 
@@ -147,6 +212,9 @@ impl<'a> Slider<'a> {
         let rail = color(ui, "border-strong");
         // egui draws the handle two fifths of the row's height in radius: 16 pixels across.
         ui.spacing_mut().interact_size.y = 20.0;
+        if let Some(length) = self.length {
+            ui.spacing_mut().slider_width = length;
+        }
         let visuals = ui.visuals_mut();
         visuals.selection.bg_fill = accent;
         visuals.widgets.inactive.bg_fill = rail;
@@ -155,19 +223,61 @@ impl<'a> Slider<'a> {
         if self.step > 0.0 {
             slider = slider.step_by(self.step);
         }
-        let response = ui.add(slider);
+        if self.vertical {
+            slider = slider.vertical();
+        }
+        let mut response = ui.add(slider);
         ui.set_style(before);
+        let step = if self.step > 0.0 {
+            self.step
+        } else {
+            (high - low) / 100.0
+        };
+        let moved = other_arrows(ui, &response, self.vertical) as f64 * step;
+        if moved != 0.0 {
+            *self.value = (*self.value + moved).clamp(low, high);
+            response.mark_changed();
+        }
         // egui paints the handle at rest in the rail's colour, so the suite's goes over it.
-        let radius = response.rect.height() / 2.5;
+        let rect = response.rect;
+        let radius = rect.width().min(rect.height()) / 2.5;
         let part = ((*self.value - low) / (high - low)).clamp(0.0, 1.0) as f32;
-        let travel = response.rect.x_range().shrink(radius);
-        let centre = egui::pos2(egui::lerp(travel, part), response.rect.center().y);
+        let centre = if self.vertical {
+            let travel = rect.y_range().shrink(radius);
+            egui::pos2(rect.center().x, egui::lerp(travel.max..=travel.min, part))
+        } else {
+            egui::pos2(
+                egui::lerp(rect.x_range().shrink(radius), part),
+                rect.center().y,
+            )
+        };
         let ring = Stroke::new(2.0, surface);
         ui.painter().circle(centre, radius, accent, ring);
         focus_ring(ui, &response, size("radius-small"));
         name(ui, &response, self.name);
         response
     }
+}
+
+/// How many steps up the arrow keys egui leaves alone move a slider with the focus: Up and Down
+/// for one lying across, Right and Left for one standing upright. The slider keeps all four
+/// arrows, so none of them moves the focus off it.
+fn other_arrows(ui: &Ui, response: &Response, vertical: bool) -> isize {
+    if !response.has_focus() {
+        return 0;
+    }
+    let filter = EventFilter {
+        horizontal_arrows: true,
+        vertical_arrows: true,
+        ..EventFilter::default()
+    };
+    ui.memory_mut(|memory| memory.set_focus_lock_filter(response.id, filter));
+    let (up, down) = match vertical {
+        true => (Key::ArrowRight, Key::ArrowLeft),
+        false => (Key::ArrowUp, Key::ArrowDown),
+    };
+    let presses = |key| ui.input_mut(|input| input.count_and_consume_key(Modifiers::NONE, key));
+    presses(up) as isize - presses(down) as isize
 }
 
 /// A checkbox with `name` beside it. `changed()` says the person switched it.
@@ -213,7 +323,6 @@ fn marked(ui: &mut Ui, on: bool) -> Widgets {
 mod tests {
     use super::*;
     use crate::ui::testing::{Window, find};
-    use egui::Key;
     use egui::accesskit::{Action, Role};
 
     #[test]
@@ -275,6 +384,42 @@ mod tests {
             Some(1.25)
         );
         assert_eq!(changed, 1);
+    }
+
+    #[test]
+    fn a_slider_answers_to_all_four_arrows_whichever_way_it_lies() {
+        for upright in [false, true] {
+            let window = Window::new();
+            let mut value = 0.0;
+            let mut show = |ui: &mut Ui| {
+                let slider = Slider::new("Gain", &mut value, -36.0..=36.0).step(1.0);
+                match upright {
+                    true => slider.vertical().length(120.0).show(ui),
+                    false => slider.show(ui),
+                };
+            };
+            window.act(Action::Focus, (Role::Slider, "Gain"), &mut show);
+            for key in [Key::ArrowRight, Key::ArrowUp, Key::ArrowUp, Key::ArrowLeft] {
+                window.press(key, &mut show);
+            }
+            let seen = window.press(Key::ArrowDown, &mut show);
+            assert_eq!(find(&seen, Role::Slider, "Gain").value, Some(1.0));
+        }
+    }
+
+    #[test]
+    fn a_text_field_takes_the_width_it_is_given_and_shows_its_hint() {
+        let window = Window::new();
+        let mut text = String::new();
+        let mut width = 0.0;
+        let seen = window.show(|ui| {
+            let field = TextField::new("Search", &mut text)
+                .width(90.0)
+                .hint("Search");
+            width = field.show(ui).rect.width();
+        });
+        find(&seen, Role::TextInput, "Search");
+        assert_eq!(width, 90.0);
     }
 
     #[test]

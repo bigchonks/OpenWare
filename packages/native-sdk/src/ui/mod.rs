@@ -14,15 +14,16 @@ mod theme;
 mod toolbar;
 
 pub use button::{
-    button, danger_button, icon_button, primary_button, toggle_button, toggle_icon_button,
+    button, danger_button, icon_button, primary_button, small_icon_button, toggle_button,
+    toggle_icon_button,
 };
-pub use dialog::{Choice, Shown, dialog, dialog_buttons, hint, message_dialog};
+pub use dialog::{Choice, Shown, dialog, dialog_buttons, hint, message_dialog, window};
 pub use dropdown::dropdown;
-pub use field::{Number, Slider, checkbox, radio, text_field};
+pub use field::{Number, Slider, TextField, checkbox, radio, text_field};
 pub use form::{Form, form};
 pub use layout::{
-    Notice, empty_state, group, notice, progress, region, status, tab_panel, table, tabs,
+    Notice, empty_state, group, list, notice, progress, region, status, tab_panel, table, tabs,
 };
-pub use menu::{check_item, menu, menu_bar, menu_item, radio_item, submenu};
+pub use menu::{check_item, icon_menu, menu, menu_bar, menu_item, radio_item, submenu};
 pub use theme::{color, color_of, install, size};
 pub use toolbar::{toolbar, toolbars};

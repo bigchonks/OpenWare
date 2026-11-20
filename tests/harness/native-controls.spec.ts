@@ -27,6 +27,15 @@ interface Check {
 
 const control = (role: string, name: string, menu: string[] = []): Target => ({ role, name, menu });
 
+/** A control of the gallery's floating Mixer window, which View > Mixer opens. */
+function inMixer(role: string, name: string, command: string, menu: string[] = []): Check {
+	return {
+		target: { role, name, menu, dialog: menu.length > 0 ? null : "Mixer" },
+		opener: control("menuitem", "Mixer", ["View"]),
+		command,
+	};
+}
+
 const CHECKS: Check[] = [
 	{ target: control("button", "Play"), command: "transport.play" },
 	{ target: control("button", "Stop"), command: "transport.stop" },
@@ -53,6 +62,11 @@ const CHECKS: Check[] = [
 		opener: control("button", "Export"),
 		command: "export.run",
 	},
+	inMixer("slider", "Track gain", "mixer.gain"),
+	inMixer("button", "Reset gain", "mixer.reset"),
+	inMixer("menuitem", "Rename", "track.rename", ["Track menu"]),
+	inMixer("textbox", "Search steps", "mixer.search"),
+	inMixer("option", "Normalize", "history.go"),
 ];
 
 interface Shared {

@@ -68,7 +68,20 @@ pub fn icon_button(
     name: &str,
     shortcut: Option<&KeyboardShortcut>,
 ) -> Response {
-    square_button(ui, icon, (name, shortcut), Tone::Quiet)
+    square_button(
+        ui,
+        icon,
+        (name, shortcut),
+        Tone::Quiet,
+        size("control-height"),
+    )
+}
+
+/// An icon button three quarters the size, for a crowded place such as a track's panel or a
+/// clip's title bar. A toolbar takes [`icon_button`]. Its tooltip is `name`.
+pub fn small_icon_button(ui: &mut Ui, icon: char, name: &str) -> Response {
+    let side = size("control-height-small");
+    square_button(ui, icon, (name, None), Tone::Quiet, side)
 }
 
 /// An icon button that switches something on and off, such as Loop. It reads as pressed while
@@ -81,7 +94,7 @@ pub fn toggle_icon_button(
     shortcut: Option<&KeyboardShortcut>,
 ) -> Response {
     let tone = [Tone::Quiet, Tone::Pressed][usize::from(on)];
-    let response = square_button(ui, icon, (name, shortcut), tone);
+    let response = square_button(ui, icon, (name, shortcut), tone, size("control-height"));
     pressed(ui, &response, on);
     response
 }
@@ -108,18 +121,23 @@ fn square_button(
     icon: char,
     (name, shortcut): (&str, Option<&KeyboardShortcut>),
     tone: Tone,
+    side: f32,
 ) -> Response {
     let (fill, ink) = colors(ui, tone);
-    let side = size("control-height");
-    let text = RichText::new(icon.to_string()).size(20.0).color(ink);
-    let before = std::mem::replace(&mut ui.spacing_mut().button_padding, vec2(0.0, 0.0));
+    // The icon fills five eighths of the button: 20 pixels of 32, 15 of 24.
+    let text = RichText::new(icon.to_string())
+        .size(side * 0.625)
+        .color(ink);
+    let before = ui.spacing().clone();
+    ui.spacing_mut().button_padding = vec2(0.0, 0.0);
+    ui.spacing_mut().interact_size = vec2(side, side);
     let button = Button::new(text)
         .fill(fill)
         .stroke(Stroke::NONE)
         .corner_radius(CornerRadius::same(size("radius") as u8))
         .min_size(vec2(side, side));
     let response = ui.add(button);
-    ui.spacing_mut().button_padding = before;
+    *ui.spacing_mut() = before;
     focus_ring(ui, &response, size("radius"));
     ui.ctx()
         .accesskit_node_builder(response.id, |node| node.set_label(name));
@@ -187,6 +205,19 @@ mod tests {
         for name in ["Export", "Cancel", "Delete"] {
             find(&seen, Role::Button, name);
         }
+    }
+
+    #[test]
+    fn a_small_icon_button_is_named_and_three_quarters_the_size() {
+        let window = Window::new();
+        let mut sides = Vec::new();
+        let seen = window.show(|ui| {
+            let usual = icon_button(ui, icons::PLAY, "Play", None).rect.size();
+            let small = small_icon_button(ui, icons::X, "Delete track").rect.size();
+            sides = vec![usual, small];
+        });
+        find(&seen, Role::Button, "Delete track");
+        assert_eq!(sides, [vec2(32.0, 32.0), vec2(24.0, 24.0)]);
     }
 
     #[test]

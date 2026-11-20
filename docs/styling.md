@@ -394,13 +394,13 @@ ui.ctx().accesskit_node_builder(response.id, |node| {
 
 | Spec role | From `suite_native::ui` | AccessKit role, for a part of the tool's own |
 |---|---|---|
-| button | `button`, `primary_button`, `danger_button`, `toggle_button`, `icon_button`, `toggle_icon_button`, `menu` | `Button`; a toggle sets `toggled`, which tests read as pressed |
+| button | `button`, `primary_button`, `danger_button`, `toggle_button`, `icon_button`, `small_icon_button`, `toggle_icon_button`, `menu`, `icon_menu` | `Button`; a toggle sets `toggled`, which tests read as pressed |
 | menuitem, menuitemcheckbox, menuitemradio | `menu_item`, `submenu`, `check_item`, `radio_item` | `MenuItem`, `MenuItemCheckBox`, `MenuItemRadio` |
 | textbox, spinbutton, slider | `text_field`, `Number`, `Slider` | `TextInput`, `SpinButton`, `Slider` |
-| combobox, listbox, option | `dropdown` | `ComboBox`, `ListBox`, `ListBoxOption` |
+| combobox, listbox, option | `dropdown`, `list` | `ComboBox`, `ListBox`, `ListBoxOption` |
 | checkbox, radio | `checkbox`, `radio` | `CheckBox`, `RadioButton` |
 | group, region | `group`, `region` | `Group`, `Region`; clips, labels and tracks are groups named as the spec shows |
-| status, alert, dialog | `status`, `notice`, `dialog`, `message_dialog` | `Status`, `Alert`, `Dialog` |
+| status, alert, dialog | `status`, `notice`, `dialog`, `message_dialog`, `window` | `Status`, `Alert`, `Dialog` |
 | toolbar, tablist, tab, tabpanel | `toolbar`, `tabs`, `tab_panel` | `Toolbar`, `TabList`, `Tab`, `TabPanel` |
 
 A status, readout, message dialog or alert keeps its spec name and carries the text it shows as its description, which `status`, `notice` and `message_dialog` do. File dialogs come from the system, through `rfd`, and audio devices through `cpal`, by the names the system gives them.

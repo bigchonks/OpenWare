@@ -1,10 +1,14 @@
 //! Menus: the menu bar, its menus and submenus, and their items.
 
+use super::button::focus_ring;
 use super::theme::size;
 use crate::icons;
 use egui::accesskit::{Role, Toggled};
 use egui::containers::menu::{MenuBar, MenuButton, MenuConfig, SubMenuButton, menu_style};
-use egui::{Button, Color32, KeyboardShortcut, Response, RichText, Style, TextWrapMode, Ui, vec2};
+use egui::{
+    Button, Color32, CornerRadius, KeyboardShortcut, Response, RichText, Style, TextWrapMode, Ui,
+    vec2,
+};
 
 /// egui's menu style, with the suite's room around an item's text.
 fn style(style: &mut Style) {
@@ -31,9 +35,28 @@ pub fn menu(ui: &mut Ui, name: &str, add: impl FnOnce(&mut Ui)) -> Response {
     response
 }
 
+/// A small icon button named `name` that opens the items `add` puts in it, such as a track's or
+/// a clip's menu. Its tooltip is `name`.
+pub fn icon_menu(ui: &mut Ui, icon: char, name: &str, add: impl FnOnce(&mut Ui)) -> Response {
+    let side = size("control-height-small");
+    let before = ui.spacing().clone();
+    ui.spacing_mut().button_padding = vec2(0.0, 0.0);
+    ui.spacing_mut().interact_size = vec2(side, side);
+    let button = Button::new(RichText::new(icon.to_string()).size(side * 0.625))
+        .corner_radius(CornerRadius::same(size("radius") as u8))
+        .frame_when_inactive(false)
+        .min_size(vec2(side, side));
+    let (response, _) = MenuButton::from_button(button).config(config()).ui(ui, add);
+    *ui.spacing_mut() = before;
+    focus_ring(ui, &response, size("radius"));
+    expose(ui, &response, Role::Button, name);
+    response.on_hover_text(name)
+}
+
 /// An item that opens a further menu, such as Export inside File.
 pub fn submenu(ui: &mut Ui, name: &str, add: impl FnOnce(&mut Ui)) -> Response {
-    let button = Button::new(name)
+    let unmarked = RichText::new(icons::CHECK.to_string()).color(Color32::TRANSPARENT);
+    let button = Button::new((unmarked, name))
         .wrap_mode(TextWrapMode::Extend)
         .right_text(icons::CHEVRON_RIGHT.to_string());
     let (response, _) = SubMenuButton::from_button(button)
@@ -82,13 +105,10 @@ fn item(
 ) -> Response {
     let keys = shortcut.map(|keys| ui.ctx().format_shortcut(keys));
     let ink = ui.visuals().widgets.inactive.fg_stroke.color;
-    let button = match mark {
-        Some((icon, shown)) => {
-            let ink = [Color32::TRANSPARENT, ink][usize::from(shown)];
-            Button::new((RichText::new(icon.to_string()).color(ink), name))
-        }
-        None => Button::new(name),
-    };
+    // An item without a mark keeps a mark's room, so every name in a menu starts in one line.
+    let (icon, shown) = mark.unwrap_or((icons::CHECK, false));
+    let ink = [Color32::TRANSPARENT, ink][usize::from(shown)];
+    let button = Button::new((RichText::new(icon.to_string()).color(ink), name));
     let button = button.wrap_mode(TextWrapMode::Extend);
     let response = ui.add(button.shortcut_text(keys.unwrap_or_default()));
     // A pointer's click closes the menu by itself; one made through the accessibility interface,
@@ -118,6 +138,22 @@ mod tests {
     use crate::ui::testing::{Window, find};
     use egui::accesskit::Action;
     use egui::{Key, Modifiers};
+
+    #[test]
+    fn an_icon_menu_is_a_small_named_button_that_opens_its_items() {
+        let window = Window::new();
+        let mut renamed = 0;
+        let mut side = 0.0;
+        let mut show = |ui: &mut Ui| {
+            let button = icon_menu(ui, icons::CHEVRON_DOWN, "Track menu", |ui| {
+                renamed += usize::from(menu_item(ui, "Rename", None).clicked());
+            });
+            side = button.rect.width();
+        };
+        window.act(Action::Click, (Role::Button, "Track menu"), &mut show);
+        window.act(Action::Click, (Role::MenuItem, "Rename"), &mut show);
+        assert_eq!((renamed, side), (1, 24.0));
+    }
 
     #[derive(Default)]
     struct Ran {

@@ -3,7 +3,10 @@
 use super::button::{button, primary_button};
 use super::theme::{color, size};
 use egui::accesskit::Role;
-use egui::{Align, Context, CornerRadius, Frame, Id, Layout, Margin, Modal, Stroke, Ui, vec2};
+use egui::{
+    Align, Align2, Context, CornerRadius, Frame, Id, Key, Layout, Margin, Modal, Modifiers, Stroke,
+    Ui, Window, vec2,
+};
 
 /// What a dialog gave in one frame.
 pub struct Shown<R> {
@@ -76,18 +79,10 @@ fn show<R>(
     add: impl FnOnce(&mut Ui) -> R,
 ) -> Shown<R> {
     let id = Id::unique(("dialog", name));
-    let style = context.style_of(context.theme());
-    let dark = style.visuals.dark_mode;
-    let color = |token| super::theme::color_of(dark, token);
-    let frame = Frame::new()
-        .fill(color("surface-raised"))
-        .stroke(Stroke::new(1.0, color("border")))
-        .corner_radius(CornerRadius::same(size("radius-large") as u8))
-        .inner_margin(Margin::same(size("space-6") as i8))
-        .shadow(style.visuals.window_shadow);
+    let dark = context.style_of(context.theme()).visuals.dark_mode;
     let modal = Modal::new(id)
-        .frame(frame)
-        .backdrop_color(color("overlay"))
+        .frame(raised(context, size("space-6")))
+        .backdrop_color(super::theme::color_of(dark, "overlay"))
         .show(context, |ui| {
             ui.set_min_width(320.0);
             add(ui)
@@ -103,6 +98,66 @@ fn show<R>(
         dismissed: modal.should_close(),
         inner: modal.inner,
     }
+}
+
+/// The box of a dialog or a floating window: raised, edged and shadowed, with `margin` inside.
+fn raised(context: &Context, margin: f32) -> Frame {
+    let style = context.style_of(context.theme());
+    let color = |token| super::theme::color_of(style.visuals.dark_mode, token);
+    Frame::new()
+        .fill(color("surface-raised"))
+        .stroke(Stroke::new(1.0, color("border")))
+        .corner_radius(CornerRadius::same(size("radius-large") as u8))
+        .inner_margin(Margin::same(margin as i8))
+        .shadow(style.visuals.window_shadow)
+}
+
+/// A window named `name` that floats over the main window and stays open while the person works
+/// in the main window, such as a mixer or a history. Call it each frame; it shows while `open`,
+/// with `name` in its title bar. Its close button, and Escape while the focus is inside it,
+/// clear `open`. Returns what the contents gave while it shows.
+///
+/// The accessibility interface finds it as a dialog named `name`. Something that has to be
+/// answered before the person goes on is a [`dialog`] instead.
+pub fn window<R>(
+    context: &Context,
+    name: &str,
+    open: &mut bool,
+    add: impl FnOnce(&mut Ui) -> R,
+) -> Option<R> {
+    // A closed window is gone at once, from the screen and from the accessibility interface.
+    if !*open {
+        return None;
+    }
+    let id = Id::unique(("window", name));
+    let window = Window::new(name)
+        .id(id)
+        .open(open)
+        .collapsible(false)
+        // It opens in the middle of the main window, clear of the menu bar and the toolbars.
+        .pivot(Align2::CENTER_CENTER)
+        .default_pos(context.content_rect().center())
+        .frame(raised(context, size("space-4")));
+    let shown = window.show(context, add)?;
+    context.accesskit_node_builder(id, |node| {
+        node.set_role(Role::Dialog);
+        node.set_label(name);
+    });
+    // egui takes the focus away on Escape before the frame is drawn, so where the focus was is
+    // remembered from the frame before.
+    let layer = shown.response.layer_id;
+    let inside = context
+        .memory(|memory| memory.focused())
+        .and_then(|focused| context.read_response(focused))
+        .is_some_and(|focused| focused.layer_id == layer);
+    let was_inside = context.data_mut(|data| {
+        let kept = data.get_temp_mut_or(id.with("focus"), false);
+        std::mem::replace(kept, inside)
+    });
+    if was_inside && context.input_mut(|input| input.consume_key(Modifiers::NONE, Key::Escape)) {
+        *open = false;
+    }
+    shown.inner
 }
 
 /// A line of quieter text under a heading or beside a control, such as a hint.
@@ -166,5 +221,27 @@ mod tests {
         assert_eq!(message.description, "The file is not audio.");
         window.act(Action::Click, (Role::Button, "OK"), &mut show);
         assert!(closed);
+    }
+
+    #[test]
+    fn a_floating_window_is_a_named_dialog_that_escape_inside_it_closes() {
+        let window = Window::new();
+        let open = Cell::new(true);
+        let mut show = |ui: &mut Ui| {
+            let mut still = open.get();
+            super::window(ui.ctx(), "Mixer", &mut still, |ui| {
+                crate::ui::button(ui, "Reset");
+            });
+            open.set(still);
+        };
+        let seen = window.show(&mut show);
+        find(&seen, Role::Dialog, "Mixer");
+        window.press(Key::Escape, &mut show);
+        assert!(open.get(), "Escape in the main window leaves it open");
+        window.act(Action::Focus, (Role::Button, "Reset"), &mut show);
+        window.press(Key::Escape, &mut show);
+        assert!(!open.get());
+        let seen = window.show(&mut show);
+        assert!(seen.iter().all(|control| control.name != "Mixer"));
     }
 }

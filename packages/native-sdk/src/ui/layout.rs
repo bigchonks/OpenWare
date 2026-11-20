@@ -5,8 +5,8 @@ use super::button::focus_ring;
 use super::theme::{color, size};
 use egui::accesskit::Role;
 use egui::{
-    Button, Color32, CornerRadius, Frame, Grid, Margin, ProgressBar, Response, RichText, Stroke,
-    TextWrapMode, Ui, UiBuilder, vec2,
+    Align, Button, Color32, CornerRadius, Frame, Grid, Layout, Margin, ProgressBar, Response,
+    RichText, ScrollArea, Stroke, TextWrapMode, Ui, UiBuilder, vec2,
 };
 
 /// A row of tabs named `name`, the one at `chosen` marked. Returns the index of the tab the
@@ -42,6 +42,59 @@ fn tab(ui: &mut Ui, name: &str, chosen: bool) -> Response {
     focus_ring(ui, &response, size("radius-small"));
     ui.ctx().accesskit_node_builder(response.id, |node| {
         node.set_role(Role::Tab);
+        node.set_label(name);
+        node.set_selected(chosen);
+    });
+    response
+}
+
+/// A list named `name` that the person chooses one row of, such as the steps of a history, with
+/// the row at `chosen` marked. Returns the index of the row the person chooses. It scrolls when
+/// its rows need more than ten rows of room.
+pub fn list(ui: &mut Ui, name: &str, rows: &[&str], chosen: Option<usize>) -> Option<usize> {
+    let builder = UiBuilder::new()
+        .accessibility_role(Role::ListBox)
+        .accessibility_label(name);
+    // Up to ten rows show at once, however little room the place around the list leaves it.
+    let height = size("control-height") * rows.len().clamp(1, 10) as f32;
+    let area = ScrollArea::vertical()
+        .id_salt(name)
+        .max_height(height)
+        .min_scrolled_height(height);
+    let shown = ui.scope_builder(builder, |ui| {
+        area.show(ui, |ui| {
+            ui.spacing_mut().item_spacing.y = 0.0;
+            // Each row is as wide as the list, with its name at the start.
+            let column = Layout::top_down_justified(Align::LEFT);
+            let picked = ui.with_layout(column, |ui| {
+                let row = |(index, row)| {
+                    let picked = list_row(ui, row, chosen == Some(index)).clicked();
+                    picked.then_some(index)
+                };
+                let picked: Vec<_> = rows.iter().copied().enumerate().filter_map(row).collect();
+                picked.first().copied()
+            });
+            picked.inner
+        })
+    });
+    shown.inner.inner
+}
+
+fn list_row(ui: &mut Ui, name: &str, chosen: bool) -> Response {
+    let (fill, ink) = match chosen {
+        true => (color(ui, "accent-subtle"), color(ui, "accent")),
+        false => (Color32::TRANSPARENT, color(ui, "text")),
+    };
+    let button = Button::new(RichText::new(name).color(ink))
+        .wrap_mode(TextWrapMode::Truncate)
+        .fill(fill)
+        .stroke(Stroke::NONE)
+        .corner_radius(CornerRadius::same(size("radius-small") as u8))
+        .min_size(vec2(0.0, size("control-height")));
+    let response = ui.add(button);
+    focus_ring(ui, &response, size("radius-small"));
+    ui.ctx().accesskit_node_builder(response.id, |node| {
+        node.set_role(Role::ListBoxOption);
         node.set_label(name);
         node.set_selected(chosen);
     });
@@ -175,6 +228,23 @@ mod tests {
     use crate::icons;
     use crate::ui::testing::{Window, find};
     use egui::accesskit::Action;
+
+    #[test]
+    fn a_list_is_a_listbox_whose_rows_are_options_that_a_click_chooses() {
+        let window = Window::new();
+        let mut chosen = Some(0);
+        let mut show = |ui: &mut Ui| {
+            let steps = ["Import tone.wav", "Fade in", "Normalize"];
+            if let Some(picked) = list(ui, "Manage history", &steps, chosen) {
+                chosen = Some(picked);
+            }
+        };
+        let seen = window.show(&mut show);
+        find(&seen, Role::ListBox, "Manage history");
+        find(&seen, Role::ListBoxOption, "Fade in");
+        window.act(Action::Click, (Role::ListBoxOption, "Normalize"), &mut show);
+        assert_eq!(chosen, Some(2));
+    }
 
     #[test]
     fn tabs_are_found_by_name_and_choosing_one_gives_its_index() {

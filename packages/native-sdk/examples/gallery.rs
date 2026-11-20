@@ -28,6 +28,10 @@ struct Gallery {
     tab: usize,
     exporting: bool,
     message: bool,
+    mixer: bool,
+    gain: f64,
+    step: usize,
+    search: String,
     last: String,
 }
 
@@ -47,6 +51,10 @@ impl Gallery {
             tab: 0,
             exporting: false,
             message: false,
+            mixer: false,
+            gain: 0.0,
+            step: 0,
+            search: String::new(),
             last: String::from("Ready"),
         }
     }
@@ -94,6 +102,10 @@ impl Gallery {
                 if ui::check_item(ui, "Snap to Grid", self.snap, None).clicked() {
                     self.snap = !self.snap;
                     self.ran("view.snap");
+                }
+                if ui::menu_item(ui, "Mixer", None).clicked() {
+                    self.mixer = true;
+                    self.ran("view.mixer");
                 }
                 ui.separator();
                 for (index, rate) in ["44100 Hz", "48000 Hz", "96000 Hz"].into_iter().enumerate() {
@@ -268,6 +280,42 @@ impl Gallery {
         if self.message && ui::message_dialog(context, "Import failed", "The file is not audio.") {
             self.message = false;
         }
+        let mut open = self.mixer;
+        ui::window(context, "Mixer", &mut open, |ui| self.mixer(ui));
+        self.mixer = open;
+    }
+
+    /// The floating window: a fader with a small button beside it, a search field and a list.
+    fn mixer(&mut self, ui: &mut Ui) {
+        ui.horizontal(|ui| {
+            let fader = ui::Slider::new("Track gain", &mut self.gain, -36.0..=36.0);
+            if fader.step(1.0).vertical().length(140.0).show(ui).changed() {
+                self.ran("mixer.gain");
+            }
+            ui.vertical(|ui| {
+                ui.horizontal(|ui| {
+                    ui.label(format!("{:+.0} dB", self.gain));
+                    if ui::small_icon_button(ui, icons::ROTATE_CCW, "Reset gain").clicked() {
+                        self.gain = 0.0;
+                        self.ran("mixer.reset");
+                    }
+                    ui::icon_menu(ui, icons::CHEVRON_DOWN, "Track menu", |ui| {
+                        if ui::menu_item(ui, "Rename", None).clicked() {
+                            self.ran("track.rename");
+                        }
+                    });
+                });
+                let search = ui::TextField::new("Search steps", &mut self.search);
+                if search.width(180.0).hint("Search").show(ui).changed() {
+                    self.ran("mixer.search");
+                }
+                let steps = ["Import tone.wav", "Fade In", "Normalize", "Trim"];
+                if let Some(picked) = ui::list(ui, "Manage history", &steps, Some(self.step)) {
+                    self.step = picked;
+                    self.ran("history.go");
+                }
+            });
+        });
     }
 }
 
