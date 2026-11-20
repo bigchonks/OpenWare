@@ -9,8 +9,8 @@ The suite's tools should be as easy for an AI agent to use as for a person. Sinc
 ## Decision
 
 - **Two ways in, one session.** A tool offers a command line (`commands`, `describe`, `run`, `batch`) and a Model Context Protocol server (`mcp`), both over the headless session.
-- **Owner code, written once.** A native tool gets both from `suite_native::agent`. The tool gives it the description of its commands and its answer to one request of the headless line protocol. Miners write neither a command line nor a server.
-- **One program.** The modes are first arguments of the tool's own program, as a native download is one file and updates itself in place ([D51](0051-desktop-downloads.md), [D52](0052-versions-and-in-app-updates.md)).
+- **Owner code.** A native tool gets both from `suite_native::agent`: it gives the module the description of its commands and its answer to one request of the headless line protocol. A browser tool gets both from `packages/tool-build/src/agent`, with nothing to do itself. Miners write neither a command line nor a server. The two are the same thing in two languages, as a native program and a module for Node must be, and their tests expect the same answers.
+- **One file each.** A native tool's modes are first arguments of its own program, as a native download is one file and updates itself in place ([D51](0051-desktop-downloads.md), [D52](0052-versions-and-in-app-updates.md)). A browser tool's build writes `agent.mjs`, which Node runs with nothing installed beside it.
 - **The description is written from the spec.** `product/agents/<project>.json` holds each command with its arguments, and the save options from the tool SDK. `suite-devsim agents` writes it and a test keeps it current.
 - **Six MCP tools for every tool.** `commands`, `describe`, `open`, `run`, `state` and `save`, not one tool per command: the audio editor has over 300 commands, which would fill an agent's context.
 - **Files.** The command line uses any file it is given. The MCP server uses only the folder it was started in and each `--dir`.
@@ -21,4 +21,4 @@ The suite's tools should be as easy for an AI agent to use as for a person. Sinc
 
 An agent can do with a native tool whatever a person can do through its commands. Arguments the spec gives only in words reach an agent as words: about four in ten have a type, a default or a range today.
 
-Not covered: a command line and server for browser tools, an agent driving the window a person has open, and tokens or accounts for agents.
+Not covered: a link to a browser tool's `agent.mjs` on the suite's pages, a browser tool with WebAssembly crates in `agent.mjs`, an agent driving the window a person has open, and tokens or accounts for agents.

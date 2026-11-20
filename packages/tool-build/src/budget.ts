@@ -11,10 +11,14 @@ function files(dir: string): string[] {
 	});
 }
 
-/** Gzip size in bytes of the JavaScript, CSS, HTML and WebAssembly in a build directory. */
+/** The file a build holds for agents (agent-build.ts), which no browser downloads. */
+const FOR_AGENTS = "agent.mjs";
+
+/** Gzip size in bytes of the JavaScript, CSS, HTML and WebAssembly a browser loads from a build
+ * directory. */
 export function bundleSize(dir: string): number {
 	return files(dir)
-		.filter((path) => COUNTED.test(path))
+		.filter((path) => COUNTED.test(path) && path !== join(dir, FOR_AGENTS))
 		.reduce((sum, path) => sum + gzipSync(readFileSync(path), { level: 9 }).byteLength, 0);
 }
 

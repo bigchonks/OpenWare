@@ -4,6 +4,7 @@ import { loadRegistry } from "@suite/structure/manifests";
 import { normalizePath, type Plugin } from "vite";
 import solid from "vite-plugin-solid";
 import type { ViteUserConfig } from "vitest/config";
+import { agentPlugin } from "./agent-build.ts";
 import { checkBudget } from "./budget.ts";
 
 export { bundleSize, checkBudget } from "./budget.ts";
@@ -60,7 +61,12 @@ export function toolConfig(toolDir: string): ViteUserConfig {
 		root: toolDir,
 		// Builds are served under /<build-id>/, so every asset URL is relative.
 		base: "./",
-		plugins: [suiteStylesPlugin(toolDir), solid(), budgetPlugin(toolId, outDir)],
+		plugins: [
+			suiteStylesPlugin(toolDir),
+			solid(),
+			budgetPlugin(toolId, outDir),
+			agentPlugin(toolDir, outDir, crateAliases(toolDir)),
+		],
 		resolve: { alias: crateAliases(toolDir) },
 		build: {
 			outDir,
