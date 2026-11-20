@@ -102,7 +102,13 @@ def parse_scoring(data: Any) -> Scoring:
         perf=PerfSettings(**data["perf"]),
         ratchet=RatchetSettings(gated=tuple(data["ratchet"]["gated"])),
         # A commit from before the line limit was removed still names it.
-        limits=Limits(**data["limits"]),
+        limits=Limits(
+            memory_mb=data["limits"]["memory_mb"],
+            disk_mb=data["limits"]["disk_mb"],
+            cpus=data["limits"]["cpus"],
+            pids=data["limits"]["pids"],
+            step_seconds=data["limits"]["step_seconds"],
+        ),
         winner_check=WinnerCheckSettings(dict(data["winner_check"]["penalty"]))
         if "winner_check" in data
         else WinnerCheckSettings({"high": 1.0, "medium": 0.5, "low": 0.1}),
