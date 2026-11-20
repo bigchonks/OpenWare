@@ -111,6 +111,14 @@ rust:
      UnixDatagram, ToSocketAddrs]
   # Macros no Rust file may call. include! pastes code from a file the checker does not read.
   forbidden_macros: [include]
+  # The layers of a native tool: what the files of a role may not use. The model and the headless
+  # binary hold no interface code, so every command runs without a window, and neither the model
+  # nor shared/ depends on a feature or on the app. Features never use each other either
+  # (cross_feature_imports above).
+  layers:
+    native-model: [egui, eframe, "suite_native::ui", "crate::app", "crate::features"]
+    native-shared: ["crate::app", "crate::features"]
+    native-headless: [egui, eframe, "suite_native::ui"]
 
 # Tool styling rules, explained in docs/styling.md. Token names are read from @suite/tool-sdk/theme,
 # so a token the SDK adds is valid at once.

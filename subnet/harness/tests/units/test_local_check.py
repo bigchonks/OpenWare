@@ -103,6 +103,13 @@ def test_coverage_needs_one_test_per_id_and_no_unknown_titles() -> None:
         "p.three has no validation test",
         "p.extra (b.test.ts) is not a criterion or bug id",
     ]
+    hostile = [("hostile.test.ts", "edit.cut takes bad input")]
+    assert coverage_problems([], hostile, ["edit.cut", "edit.copy"]) == [
+        "edit.copy takes bad input has no test"
+    ]
+    assert coverage_problems([], hostile) == [
+        "edit.cut takes bad input (hostile.test.ts) is not a criterion or bug id"
+    ]
 
 
 def test_a_browser_failure_counts_only_when_it_fails_again(
@@ -176,6 +183,35 @@ def test_a_validation_test_that_passed_on_the_base_must_pass_and_gets_one_more_r
     assert (
         f"{ROTATE} > pdf.rotate.all" in error.value.message and "no rotation" in error.value.message
     )
+
+
+def test_a_test_the_owners_code_skips_fails_nothing(
+    inputs: CheckInputs, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    slow = ("tests/validation/pdf-toolkit/hostile.test.ts", "pages.rotate takes bad input", CODE)
+    gone = (ROTATE, "pdf.rotate.all", CODE)
+    checked = _validation_inputs(inputs, {slow: "passed", gone: "passed"})
+    runs: list[list[str]] = []
+
+    def validation(
+        tree: Path, project: object, files: list[str], out: Path, **_: object
+    ) -> CodeResult:
+        runs.append(files)
+        return CodeResult({slow: "skipped", gone: "passed"}, {})
+
+    monkeypatch.setattr(check, "run_validation", validation)
+    check._validation(check._Run(checked))
+    assert len(runs) == 1, "a skipped test is not run again"
+
+    def missing(
+        tree: Path, project: object, files: list[str], out: Path, **_: object
+    ) -> CodeResult:
+        return CodeResult({slow: "skipped"}, {})
+
+    monkeypatch.setattr(check, "run_validation", missing)
+    with pytest.raises(HarnessError) as error:
+        check._validation(check._Run(checked))
+    assert "pdf.rotate.all" in error.value.message, "a test with no outcome still fails"
 
 
 def test_validation_that_leaves_no_report_runs_once_more_before_the_change_is_blamed(

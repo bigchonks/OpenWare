@@ -84,6 +84,22 @@ Every feature with settings has one criterion named `<feature>.settings`, and it
 - **Questions**, such as Save changes?, take the answer as an argument; without it the command rejects with the question.
 - Time passes only through a command (such as `transport.wait`), so playback is checked without waiting.
 
+### Bad-input tests
+
+Beside the tests of the criteria, each project has one test per command of its spec, titled `<command> takes bad input`, in `hostile.test.ts` of its validation folder. The owner writes none of them by hand: `tests/harness/hostile.ts` reads the spec and declares them.
+
+A test starts the tool in a process of its own, in the state the `ui_check` gives, and sends the command up to twelve sets of arguments no careful caller would send: none at all, an argument it does not have, then each argument in turn as a number far too large, nothing, a negative number, values just outside its range, and values of the wrong kind. A case the tool takes that changes the document is followed by a new session, so every case starts from the same document. The test has one of three outcomes:
+
+| Outcome | When |
+|---|---|
+| passed | The tool answered every case within 20 seconds, with a result or a problem, and still answers afterwards |
+| failed | A case got no answer within 60 seconds, or the tool's process ended. The message names the case |
+| skipped | Every case was answered, but one took between 20 and 60 seconds |
+
+A test that passes on the base may not fail on a change, as for every validation test, and a skipped test fails nothing: the wait that fails is three times the wait that still passes, so a busy machine turns no pass into a failure. A command the build does not implement rejects as unknown and passes, so a command arrives handling bad input, and one that learns to keeps doing so. A command that fails its test today blocks nothing until it is fixed. These tests carry no score.
+
+A browser tool's session runs in a Node process for these tests (`tests/harness/headless-child.ts`), which speaks as a native tool's headless binary does, so a command that never returns stops that process and not the test run.
+
 ### Controls the winner check can use
 
 The winner check opens the `ui_check` fixtures, runs its setup, then for each control with a `command` of a feature the build has (one of its criteria or bugs passes validation, or the build implements one of its commands): opens the dialog through the control that `opens` it, follows the `menu` path, uses the control as a person would and expects the command in the log: a click; text typed into a text box, then Enter; the Right arrow on a slider; the Up arrow on a number field; the Down arrow and Enter on a combo box. A menu item is found whether it is a plain item, a menuitemcheckbox or a menuitemradio, as the spec's rule for menus has it. It also presses every listed shortcut, with the keyboard focus on the command's `focus`, or the tool's `ui_check` focus, or else in the tool's document. So give a control a `command` only where that works:

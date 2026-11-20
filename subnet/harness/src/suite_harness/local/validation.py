@@ -4,6 +4,7 @@ Node against the tool's headless session. No browser runs and nothing is clicked
 import json
 import re
 import sys
+from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -151,7 +152,11 @@ def list_titles(tree: Path, project: Project, out: Path) -> list[tuple[str, str]
             "SUITE_TOOL": project.tool_dir.removeprefix("tools/"),
         }
     )
-    argv = ("node", "node_modules/vitest/vitest.mjs", "list", "-c", VITEST[4], f"--json={report}")
+    # The files are loaded, not read as text: the bad-input tests are declared from the spec.
+    argv = (
+        "node", "node_modules/vitest/vitest.mjs", "list", "-c", VITEST[4], "--staticParse=false",
+        f"--json={report}",
+    )  # fmt: skip
     step = run_command(argv, tree, env, 300, out / "list.log")
     if not report.is_file():
         raise HarnessError(
@@ -162,9 +167,15 @@ def list_titles(tree: Path, project: Project, out: Path) -> list[tuple[str, str]
     return sorted({(_relative(tree, str(item["file"])), str(item["name"])) for item in found})
 
 
-def coverage_problems(ids: list[str], titles: list[tuple[str, str]]) -> list[str]:
-    """Every spec criterion and bug has exactly one validation test titled with its id, and every
-    validation test title is a spec id."""
+BAD_INPUT = " takes bad input"
+"""What follows a command's id in the title of its bad-input test (tests/harness/hostile.ts)."""
+
+
+def coverage_problems(
+    ids: list[str], titles: list[tuple[str, str]], commands: Iterable[str] = ()
+) -> list[str]:
+    """Every spec criterion and bug has exactly one validation test titled with its id, every
+    command of `commands` has its bad-input test, and no validation test has another title."""
     problems = []
     counts: dict[str, list[str]] = {}
     for file, title in titles:
@@ -175,7 +186,9 @@ def coverage_problems(ids: list[str], titles: list[tuple[str, str]]) -> list[str
             problems.append(f"{item} has no validation test")
         elif len(found) > 1:
             problems.append(f"{item} has {len(found)} validation tests: {', '.join(sorted(found))}")
-    known = set(ids)
+    bad_input = {f"{command}{BAD_INPUT}" for command in commands}
+    problems += [f"{title} has no test" for title in sorted(bad_input - set(counts))]
+    known = set(ids) | bad_input
     problems += [
         f"{title} ({files[0]}) is not a criterion or bug id"
         for title, files in sorted(counts.items())

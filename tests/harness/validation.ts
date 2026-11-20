@@ -43,7 +43,7 @@ export async function session<State>(
 ): Promise<HeadlessSession<State>> {
 	const binary = process.env.SUITE_HEADLESS;
 	if (binary) {
-		const native = new NativeSession<State>(binary, env);
+		const native = new NativeSession<State>(binary, [], env);
 		onTestFinished(() => native.close());
 		await native.load();
 		return native;
@@ -56,6 +56,26 @@ export async function session<State>(
 		throw new Error(`tools/${setting("SUITE_TOOL")}/src/headless.ts does not export createSession`);
 	}
 	return await module.createSession();
+}
+
+/** A session that runs in a process of its own, which the test that started it ends. */
+export type OwnSession<State> = HeadlessSession<State> & { close(): void };
+
+/** The module that hosts a browser tool's session in a Node process, speaking as a headless binary does. */
+const CHILD = fileURLToPath(new URL("./headless-child.ts", import.meta.url));
+
+/**
+ * A new session in a process of its own: a native tool's headless binary, or Node running a
+ * browser tool's session (headless-child.ts). A command that never returns stops that process
+ * and not the test's, so the bad-input tests use it. The caller ends it with `close`.
+ */
+export async function ownSession<State>(): Promise<OwnSession<State>> {
+	const binary = process.env.SUITE_HEADLESS;
+	const own = binary
+		? new NativeSession<State>(binary, [], {})
+		: new NativeSession<State>(process.execPath, [CHILD], { SUITE_TOOL: setting("SUITE_TOOL") });
+	await own.load();
+	return own;
 }
 
 /** A new session with the named fixtures open. */
@@ -100,7 +120,7 @@ function parseResponse(line: string): NativeResponse | undefined {
  */
 const EXIT_GRACE_MS = 2000;
 
-/** A native tool's headless binary, one line of JSON each way per request. */
+/** A headless binary, or another program that speaks as one, with one line of JSON each way per request. */
 class NativeSession<State> implements HeadlessSession<State> {
 	private readonly child: ChildProcessWithoutNullStreams;
 	private readonly folder = mkdtempSync(join(tmpdir(), "suite-headless-"));
@@ -110,10 +130,10 @@ class NativeSession<State> implements HeadlessSession<State> {
 	private cachedCommands: string[] = [];
 	private exited: string | undefined;
 
-	constructor(binary: string, env: Readonly<Record<string, string>>) {
+	constructor(binary: string, args: readonly string[], env: Readonly<Record<string, string>>) {
 		const home = join(this.folder, "home");
 		mkdirSync(home);
-		this.child = spawn(binary, [], {
+		this.child = spawn(binary, args, {
 			stdio: "pipe",
 			env: { ...process.env, ...env, ...homeEnvironment(home) },
 		});

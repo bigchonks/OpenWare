@@ -18,11 +18,14 @@ enum Tone {
     Pressed,
 }
 
+/// A plain button held down: the stylesheet's surface-active with a tenth of the text colour.
+const HELD: &str = "surface-active + text";
+
 impl Tone {
     /// The fill at rest, under the pointer and while held down, and the text colour.
     fn tokens(self) -> ([&'static str; 3], &'static str) {
         match self {
-            Tone::Neutral => (["surface-hover", "surface-active", "border"], "text"),
+            Tone::Neutral => (["surface-hover", "surface-active", HELD], "text"),
             Tone::Primary => (
                 ["accent-fill", "accent-fill-hover", "accent-fill-active"],
                 "accent-fill-text",
@@ -161,6 +164,7 @@ fn colors(ui: &Ui, tone: Tone) -> (Color32, Color32) {
     };
     let fill = match token {
         "" => Color32::TRANSPARENT,
+        HELD => color(ui, "surface-active").lerp_to_gamma(color(ui, "text"), 0.1),
         token => color(ui, token),
     };
     (fill, color(ui, ink))

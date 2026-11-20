@@ -402,7 +402,9 @@ class Drafts:
             except HarnessError as error:
                 problems.append(f"{name}: {error.message[:2000]}")
                 continue
-            problems += [f"{name}: {p}" for p in coverage_problems(spec.items(), titles)]
+            problems += [
+                f"{name}: {p}" for p in coverage_problems(spec.items(), titles, spec.commands())
+            ]
         typecheck = run_command(
             ("node", "node_modules/typescript/bin/tsc", "--noEmit", "-p", "tests"), work,
             command_env(), 600, self.cache / draft.id / "typecheck.log",

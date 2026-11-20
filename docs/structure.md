@@ -81,6 +81,17 @@ Rust files are named in snake_case. The crate denies unsafe code, `unwrap`, `exp
 
 Every native tool depends on the `suite-native` crate in [`packages/native-sdk`](../packages/native-sdk/README.md), owner code as the tool SDK is for browser tools ([D52](decisions/0052-versions-and-in-app-updates.md)). Its interface is built from the crate's controls, `suite_native::ui` ([D53](decisions/0053-native-controls.md)). The version a tool shows is `suite_native::version()`, and it checks for, downloads and installs updates only through `suite_native::updates`. A tool has no version number, network request or binary replacement of its own. The checker refuses the names under `rust.forbidden_paths` in `structure.yaml`, `std::net`, the socket types such as `TcpStream` and the `ToSocketAddrs` host lookup, in every Rust file `[rust-forbidden-path]`.
 
+A native tool keeps the same layers as a browser tool, which `rust.layers` in `structure.yaml` lists by role `[rust-layer]`. The model and the headless binary use no interface code (`egui`, `eframe`, `suite_native::ui`), so every command runs without a window. Neither the model nor `shared/` uses `crate::app` or `crate::features`. A feature never names another by `crate::features::<other>` `[cross-feature-import]`: what two features need goes into `shared/`, and state they share into `model/`.
+
+```rust
+// Bad: src/model/state.rs
+use eframe::egui::Rect;
+use crate::features::fades::Fade;
+
+// Good: src/model/state.rs
+use crate::model::fade::Fade;
+```
+
 A feature folder is named in kebab-case and a Rust module in snake_case, so a module whose folder has a hyphen is declared with `#[path]`. The path is a plain string that stays in the folder of the file or below it, so the checker reads the file the compiler loads `[rust-module-path]`. That holds for every `path =` in the attribute, also inside `#[cfg_attr(...)]`:
 
 ```rust

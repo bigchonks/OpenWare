@@ -36,7 +36,12 @@ def _tests(report: dict[str, Any], short: bool) -> list[str]:
     lines = [f"Newly passing acceptance tests: {', '.join(newly) or 'none'}"]
     if not short:
         lines.append(f"Acceptance tests not passing: {', '.join(still) or 'none'}")
-    failed = [r for r in report["tests"] if r["candidate"] == "failed" and not r.get("spec_id")]
+    # Tests beside the spec's, such as the bad-input tests: only those this change broke.
+    failed = [
+        r
+        for r in report["tests"]
+        if r["candidate"] == "failed" and r["base"] == "passed" and not r.get("spec_id")
+    ]
     for row in failed[:10]:
         lines.append(f"  failed: {row['file']} > {row['title']}")
         if "error" in row:

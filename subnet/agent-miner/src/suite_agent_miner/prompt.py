@@ -106,7 +106,12 @@ with the worth shown below, which is higher for a more important priority group 
 important). A feature with only some of its criteria met counts for nothing, so finish each
 feature you start. A feature that depends on others counts only once they are complete, already
 or in the same change, so build what it depends on first. A bug counts when its validation test
-passes. The value is then scaled by quality: few of the functions you add or change above
+passes. The same folders hold one bad-input test per command, titled `<command> takes bad
+input`: it sends the command arguments no careful caller would, such as a number far too large,
+nothing, or the wrong kind of value, and fails when the tool stops answering or its process
+ends. Every command you add or change answers such input with a problem and changes nothing;
+bound what a number can make the tool allocate or loop over. A bad-input test that failed
+before your change is not yours to fix. The value is then scaled by quality: few of the functions you add or change above
 cognitive complexity {f.devsim.complexity_limit:g}. Tests you write for your own code decide
 nothing: write them where they help you. The validation tests are fixed; meet each criterion as
 written, not just its test. Write code a maintainer can read: one statement on a line, plain names, a function for

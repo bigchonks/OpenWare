@@ -158,6 +158,8 @@ A control goes where the layout puts it. To put one at a place the tool has work
 
 What a tool still draws itself is what only it has: the waveform, the timeline, the meters. Paint those in the tokens' colours, through `ui::color`, and give each the role and name its spec lists, as [docs/styling.md](../../docs/styling.md#native-tools) shows.
 
+The controls' colours and shapes are tested against the suite stylesheet for browser tools (`src/ui/look.rs`): each expectation there is written by hand from `packages/tool-sdk/styles/suite.css`, so a button looks the same in a native tool and a browser tool, and a control whose look changes fails until the reference is changed on purpose too.
+
 `examples/gallery.rs` is a window with every control, laid out as a tool lays out its own. Run it to see them:
 
 ```sh

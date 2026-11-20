@@ -1,6 +1,14 @@
 import { functionLimitFindings } from "./limits.ts";
 import { lineOf, rustFunctions, stripRust } from "./rust-source.ts";
-import { type Context, code, type Finding, finding, hasRole, type ToolFile } from "./types.ts";
+import {
+	type Context,
+	code,
+	type Finding,
+	featureOf,
+	finding,
+	hasRole,
+	type ToolFile,
+} from "./types.ts";
 
 const FORBID_UNSAFE = /^#!\[\s*forbid\s*\(\s*unsafe_code\s*\)\s*\]/;
 const MODULE = /^mod\s+[a-z_][a-z0-9_]*$/;
@@ -212,6 +220,52 @@ function checkForbiddenPaths(
 	});
 }
 
+/** A path as a pattern that matches it where it is written, whatever the spacing around `::`. */
+function pathPattern(path: string): RegExp {
+	return new RegExp(`${WORD_START}${path.split("::").join("\\s*::\\s*")}${WORD_END}`, "g");
+}
+
+/** What a file may not use because of its place in a native tool: `rust.layers` by role. */
+function checkLayers(
+	file: ToolFile,
+	text: string,
+	stripped: string,
+	layers: Map<string, string[]>,
+): Finding[] {
+	const forbidden = layers.get(file.role?.id ?? "") ?? [];
+	return forbidden.flatMap((path) =>
+		[...stripped.matchAll(pathPattern(path))].map((match) =>
+			finding(
+				"rust-layer",
+				file.path,
+				`${code(path)} is not for this file to use; ${code("rust.layers")} in structure.yaml lists what each part of a native tool may not reach. The model and the headless binary hold no interface code, and neither the model nor ${code("shared/")} depends on a feature or on the app.`,
+				lineOf(text, match.index),
+			),
+		),
+	);
+}
+
+const FEATURE_PATH = new RegExp(
+	`${WORD_START}crate\\s*::\\s*features\\s*::\\s*([a-z_][a-z0-9_]*)`,
+	"g",
+);
+
+/** Another feature named by its path from a file of a native tool's feature. */
+function checkCrossFeature(file: ToolFile, text: string, stripped: string): Finding[] {
+	const own = featureOf(file.path)?.replaceAll("-", "_");
+	if (own === undefined || !hasRole(file, "native-feature")) return [];
+	return [...stripped.matchAll(FEATURE_PATH)]
+		.filter((match) => match[1] !== own)
+		.map((match) =>
+			finding(
+				"cross-feature-import",
+				file.path,
+				`This file of the feature ${code(own)} uses the feature ${code(match[1] ?? "")}. A feature uses only its own files, ${code("model/")} and ${code("shared/")}: move what both need into ${code("shared/")}, and state both need into ${code("model/")}.`,
+				lineOf(text, match.index),
+			),
+		);
+}
+
 const USE_ITEM = new RegExp(`${WORD_START}use\\s+(?=[A-Za-z_:{*])[^;]*;`, "g");
 
 /**
@@ -283,6 +337,10 @@ export function checkRust(context: Context): Finding[] {
 			...checkModulePaths(file, text, attributes),
 			...checkForbiddenPaths(file, text, stripped, rust.forbiddenPaths),
 			...checkForbiddenMacros(file, text, stripped, rust.forbiddenMacros),
+			...checkLayers(file, text, stripped, rust.layers),
+			...(context.structure.crossFeatureImports === "deny"
+				? checkCrossFeature(file, text, stripped)
+				: []),
 			...checkJsImports(file, text, stripped),
 			...functionLimitFindings(file.path, rustFunctions(text), limits),
 		];

@@ -7,6 +7,8 @@ mod dropdown;
 mod field;
 mod form;
 mod layout;
+#[cfg(test)]
+mod look;
 mod menu;
 #[cfg(test)]
 mod testing;

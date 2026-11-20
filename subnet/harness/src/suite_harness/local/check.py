@@ -217,7 +217,8 @@ def _validation_run(run: _Run, files: list[str], folder: str) -> CodeResult:
 
 def _validation(run: _Run) -> None:
     """The project's validation tests on the candidate. A test that passes on the base and fails
-    here runs once more, and fails the change only if it fails again."""
+    here runs once more, and fails the change only if it fails again. A test the owner's code
+    skips, as a bad-input test does when the tool answered but slowly, fails nothing."""
     inputs = run.inputs
     files = validation_files(inputs.tree, inputs.project)
     result = _validation_run(run, files, "validation")
@@ -235,7 +236,7 @@ def _validation(run: _Run) -> None:
         raise HarnessError(
             ErrorCode.MINER_TESTS, f"The validation tests did not run:\n{result.log}"
         )
-    failing = sorted(k for k in _kept(run) if result.outcomes.get(k) != "passed")
+    failing = sorted(k for k in _kept(run) if result.outcomes.get(k) not in ("passed", "skipped"))
     if failing:
         again = _validation_run(run, sorted({k[0] for k in failing}), "validation-again")
         flaky = frozenset(k for k in failing if again.outcomes.get(k) == "passed")

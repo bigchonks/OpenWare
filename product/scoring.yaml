@@ -46,7 +46,7 @@ limits:
   pids: 1024
   # e2e covers a whole acceptance suite: about 300 tests that each wait out a 10 s action timeout
   # until a tool has the control, on 3 workers, take about 20 minutes.
-  step_seconds: {checks: 600, unit_tests: 600, build: 900, e2e: 2700, claim_test: 300, benchmark: 1800, validation: 600, interface: 1800}
+  step_seconds: {checks: 600, unit_tests: 600, build: 900, e2e: 2700, claim_test: 300, benchmark: 1800, validation: 1200, interface: 1800}
 winner_check:
   # A round's winner goes through the owner's interface check before it merges. A winner with an issue
   # is not merged, the next best goes through the check, and the winner's score loses the penalty of its

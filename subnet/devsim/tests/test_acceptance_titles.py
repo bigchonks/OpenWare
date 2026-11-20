@@ -1,5 +1,6 @@
 """The validation tests cover each sim project's spec exactly: one test per criterion and bug,
-titled with its id. Collected with `vitest list`, so no test runs."""
+titled with its id, and one bad-input test per command. Collected with `vitest list`, so no test
+runs."""
 
 from pathlib import Path
 
@@ -17,4 +18,5 @@ def test_validation_titles_cover_the_spec(tmp_path: Path, name: str) -> None:
     if not validation_files(ROOT, project):
         pytest.skip("No validation tests yet")
     titles = list_titles(ROOT, project, tmp_path)
-    assert coverage_problems(load_spec(ROOT, name).items(), titles) == []
+    spec = load_spec(ROOT, name)
+    assert coverage_problems(spec.items(), titles, spec.commands()) == []

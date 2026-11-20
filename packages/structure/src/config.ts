@@ -43,6 +43,8 @@ export interface RustRules {
 	forbiddenPaths: string[];
 	/** Macros no Rust file may call, named without the `!`. */
 	forbiddenMacros: string[];
+	/** Paths the Rust files of a role may not use, by role id: the layers of a native tool. */
+	layers: Map<string, string[]>;
 }
 
 export interface Structure {
@@ -112,6 +114,10 @@ const SCHEMA = {
 				forbidden_attributes: STRING_LIST,
 				forbidden_paths: { type: "array", items: { type: "string", pattern: RUST_PATH } },
 				forbidden_macros: { type: "array", items: { type: "string", pattern: RUST_NAME } },
+				layers: {
+					type: "object",
+					additionalProperties: { type: "array", items: { type: "string", pattern: RUST_PATH } },
+				},
 			},
 		},
 		dependencies: {
@@ -166,6 +172,7 @@ interface RawStructure {
 		forbidden_attributes?: string[];
 		forbidden_paths?: string[];
 		forbidden_macros?: string[];
+		layers?: Record<string, string[]>;
 	};
 	dependencies?: { tool_dev_packages?: string[]; platform_crates?: string[] };
 	style?: RawStyle;
@@ -254,6 +261,7 @@ export function parseStructure(text: string): Structure {
 			forbiddenAttributes: raw.rust?.forbidden_attributes ?? [],
 			forbiddenPaths: raw.rust?.forbidden_paths ?? [],
 			forbiddenMacros: raw.rust?.forbidden_macros ?? [],
+			layers: new Map(Object.entries(raw.rust?.layers ?? {})),
 		},
 		dependencies: {
 			toolDevPackages: raw.dependencies?.tool_dev_packages ?? [],

@@ -187,7 +187,7 @@ def acceptance(settings: Settings, args: argparse.Namespace) -> int:
         spec = load_spec(root, args.project)
         project = load_projects(root)[args.project]
         titles = list_titles(root, project, settings.cache / "validation-list")
-        problems = coverage_problems(spec.items(), titles)
+        problems = coverage_problems(spec.items(), titles, spec.commands())
         print(
             "\n".join(problems)
             or f"{len(titles)} validation tests cover the {args.project} spec exactly"
@@ -204,7 +204,7 @@ def acceptance(settings: Settings, args: argparse.Namespace) -> int:
         spec = load_spec(base.repo, args.project)
         project = load_projects(base.repo)[args.project]
         titles = list_titles(base.repo, project, settings.cache / "validation-list")
-        problems = coverage_problems(spec.items(), titles)
+        problems = coverage_problems(spec.items(), titles, spec.commands())
         for problem in problems:
             print(problem)
         passing_bugs = [b.id for b in spec.bugs if outcomes.get(b.id) == "passed"]
