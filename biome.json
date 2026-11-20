@@ -15,7 +15,8 @@
 			"!**/*.api.md",
 			"!**/*.md",
 			"!**/*.yaml",
-			"!**/*.yml"
+			"!**/*.yml",
+			"!product/agents"
 		]
 	},
 	"formatter": {
