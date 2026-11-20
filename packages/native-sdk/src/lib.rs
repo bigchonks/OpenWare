@@ -1,6 +1,7 @@
-//! What the platform gives every native tool: its version, in-app updates, the suite's icons and
-//! the suite's controls.
+//! What the platform gives every native tool: its version, in-app updates, the suite's icons,
+//! the suite's controls, and its command line and MCP server.
 
+pub mod agent;
 pub mod icons;
 mod settings;
 pub mod ui;

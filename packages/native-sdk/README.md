@@ -168,6 +168,31 @@ cargo run --config packages/native-sdk/.cargo/config.toml --offline --manifest-p
 
 On Windows the text is in Segoe UI, the system's interface font, which the suite's `font-sans` token names; elsewhere it is in egui's own font.
 
+## Command line and MCP server
+
+`suite_native::agent` gives a tool its command line and its Model Context Protocol server, so a script or an AI agent uses it without its window ([docs/agents.md](../../docs/agents.md) lists the modes and the server's tools). A tool writes neither: it hands the module two things.
+
+- **Its description**, the text of `product/agents/<project>.json`, which the owner writes from the spec.
+- **Its answer to one request of the headless line protocol**: a line of JSON in, a line of JSON out, as its headless binary answers.
+
+Call `agent::run` first thing in `main`, in the program and in the headless binary. It returns the exit code when the arguments name a mode, and `None` when they do not: the program then opens its window, with the files it was given.
+
+```rust
+const CATALOG: &str = include_str!("../../../product/agents/audio-editor-native.json");
+
+fn main() -> ExitCode {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let mut session = start();
+    let mut answer = |request: &str| respond(&mut session, request);
+    if let Some(code) = suite_native::agent::run("audio-editor", CATALOG, &args, &mut answer) {
+        return ExitCode::from(code);
+    }
+    // No mode: open the window.
+}
+```
+
+The name is the one the command line shows in its help and the MCP server gives its clients. The session is the one the window would use, with the system's devices and the person's settings. `agent::wanted(&args)` says whether the arguments name a mode, for a tool that has to decide something before it makes its session.
+
 ## Icons
 
 `suite_native::icons` is the Lucide icon set that browser tools take from `lucide-solid`, at the same version, so a native tool shows the same icons. Each icon is a constant holding its character, named as Lucide names it: `icons::PLAY`, `icons::SKIP_FORWARD`. `icons::named("skip-forward")` looks one up by Lucide's name.

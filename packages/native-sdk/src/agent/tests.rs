@@ -1,0 +1,321 @@
+use super::cli::Io;
+use super::serve;
+use serde_json::{Value, json};
+use std::cell::RefCell;
+
+const CATALOG: &str = r#"{
+    "project": "example",
+    "about": "The example tool edits one list of numbers.",
+    "commands": [
+        {"id": "edit.gain", "feature": "example.edit", "summary": "Multiplies every number. Rejects a gain of 0",
+         "args": [{"name": "gain", "about": "what to multiply by", "type": "number", "default": 1, "min": -8, "max": 8}],
+         "result": "the new numbers"},
+        {"id": "file.import", "feature": "example.files", "summary": "Adds the numbers of files",
+         "args": [{"name": "files", "about": "the files to add", "type": "files"}]},
+        {"id": "view.zoom-in", "feature": "example.view", "summary": "Zooms in"}
+    ],
+    "save": [{"name": "format", "about": "txt, the default, or json", "type": "string"}]
+}"#;
+
+/// A stand-in for a tool: it notes each request and answers as a headless session would. It
+/// implements two of the catalog's three commands.
+fn tool(requests: &RefCell<Vec<Value>>) -> impl FnMut(&str) -> String + '_ {
+    move |line| {
+        let request: Value = serde_json::from_str(line).unwrap();
+        requests.borrow_mut().push(request.clone());
+        let ok = |result: Value| json!({"id": request["id"], "ok": true, "result": result});
+        let answer = match request["op"].as_str().unwrap() {
+            "commands" => ok(json!(["edit.gain", "file.import"])),
+            "state" => ok(json!({"numbers": [1, 2], "tracks": [{"name": "first"}]})),
+            "save" => ok(json!("numbers.txt")),
+            "run" if request["args"]["gain"] == 0 => {
+                json!({"id": request["id"], "ok": false, "error": "A gain of 0 leaves nothing."})
+            }
+            "run" if request["command"] == "edit.gain" => ok(json!([2, 4])),
+            _ => ok(Value::Null),
+        };
+        answer.to_string()
+    }
+}
+
+/// What a mode wrote for `args` and `input`: its exit code, its output and its errors.
+fn served(
+    args: &[&str],
+    input: &str,
+    requests: &RefCell<Vec<Value>>,
+) -> (Option<u8>, String, String) {
+    let args: Vec<String> = args.iter().map(|arg| (*arg).to_owned()).collect();
+    let (mut output, mut errors) = (Vec::new(), Vec::new());
+    let mut io = Io {
+        input: &mut input.as_bytes(),
+        output: &mut output,
+        errors: &mut errors,
+    };
+    let code = serve("example", CATALOG, &args, &mut tool(requests), &mut io);
+    let text = |bytes: Vec<u8>| String::from_utf8(bytes).unwrap();
+    (code, text(output), text(errors))
+}
+
+fn none() -> RefCell<Vec<Value>> {
+    RefCell::new(Vec::new())
+}
+
+#[test]
+fn arguments_that_name_no_mode_are_left_to_the_window() {
+    assert_eq!(served(&[], "", &none()).0, None);
+    assert_eq!(served(&["song.wav", "voice.wav"], "", &none()).0, None);
+}
+
+#[test]
+fn commands_lists_what_the_build_implements_and_takes_words_to_search_for() {
+    let (code, all, _) = served(&["commands"], "", &none());
+    assert_eq!(code, Some(0));
+    assert_eq!(
+        all,
+        "edit.gain  Multiplies every number\nfile.import  Adds the numbers of files\n"
+    );
+    let (_, found, _) = served(&["commands", "FILES", "adds"], "", &none());
+    assert_eq!(found, "file.import  Adds the numbers of files\n");
+}
+
+#[test]
+fn describe_gives_a_commands_arguments_with_what_the_spec_says_of_them() {
+    let (code, text, _) = served(&["describe", "edit.gain"], "", &none());
+    assert_eq!(code, Some(0));
+    assert!(
+        text.contains("  Multiplies every number. Rejects a gain of 0"),
+        "{text}"
+    );
+    assert!(
+        text.contains("    gain (number; default 1; -8 to 8): what to multiply by"),
+        "{text}"
+    );
+    assert!(text.contains("  Result: the new numbers"), "{text}");
+    let (code, _, errors) = served(&["describe", "edit.nothing"], "", &none());
+    assert_eq!(
+        (code, errors.trim()),
+        (
+            Some(1),
+            "edit.nothing is not a command; `commands` lists them"
+        )
+    );
+}
+
+#[test]
+fn run_opens_runs_each_command_prints_the_results_and_saves() {
+    let requests = none();
+    let args = [
+        "run",
+        "--open",
+        "a.txt",
+        "--save",
+        "out.txt",
+        "--option",
+        "format=json",
+        "view.zoom-in",
+        "edit.gain",
+        "gain=2",
+        "note=loud",
+    ];
+    let (code, output, _) = served(&args, "", &requests);
+    assert_eq!((code, output.as_str()), (Some(0), "[2,4]\n"));
+    let asked = requests.borrow();
+    let ops: Vec<_> = asked
+        .iter()
+        .map(|request| request["op"].as_str().unwrap())
+        .collect();
+    assert_eq!(ops, ["open", "run", "run", "save"]);
+    let here = std::env::current_dir().unwrap();
+    assert_eq!(
+        asked[0]["files"],
+        json!([{"name": "a.txt", "path": here.join("a.txt")}])
+    );
+    assert_eq!(
+        (&asked[1]["command"], &asked[1]["args"]),
+        (&json!("view.zoom-in"), &json!({}))
+    );
+    assert_eq!(asked[2]["args"], json!({"gain": 2, "note": "loud"}));
+    assert_eq!(asked[3]["path"], json!(here.join("out.txt")));
+    assert_eq!(asked[3]["options"], json!({"format": "json"}));
+    let (code, _, errors) = served(&["run", "gain=2"], "", &none());
+    assert_eq!(
+        (code, errors.trim()),
+        (Some(1), "gain=2 comes before any command")
+    );
+}
+
+#[test]
+fn a_problem_goes_to_the_errors_with_exit_code_one() {
+    let (code, output, errors) = served(&["run", "edit.gain", "gain=0"], "", &none());
+    assert_eq!(
+        (code, output.as_str(), errors.trim()),
+        (Some(1), "", "A gain of 0 leaves nothing.")
+    );
+}
+
+#[test]
+fn batch_answers_each_step_with_a_line_and_stops_at_a_problem() {
+    let steps = json!([
+        {"run": "file.import", "args": {"files": ["a.txt"]}},
+        {"state": ["tracks", 0, "name"]},
+        {"run": "edit.gain", "args": {"gain": 0}},
+        {"save": "never.txt"},
+    ]);
+    let requests = none();
+    let (code, output, _) = served(&["batch"], &steps.to_string(), &requests);
+    let lines: Vec<Value> = output
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    assert_eq!(code, Some(1));
+    assert_eq!(
+        lines,
+        [
+            json!({"ok": true, "result": null}),
+            json!({"ok": true, "result": "first"}),
+            json!({"ok": false, "problem": "A gain of 0 leaves nothing."}),
+        ]
+    );
+    assert!(
+        requests
+            .borrow()
+            .iter()
+            .all(|request| request["op"] != "save")
+    );
+    assert_eq!(requests.borrow()[0]["args"]["files"][0]["name"], "a.txt");
+}
+
+/// The answers of an MCP server to `messages`, one to a line.
+fn mcp(messages: &[Value], requests: &RefCell<Vec<Value>>) -> Vec<Value> {
+    let input: String = messages
+        .iter()
+        .map(|message| format!("{message}\n"))
+        .collect();
+    let (code, output, _) = served(&["mcp"], &input, requests);
+    assert_eq!(code, Some(0));
+    output
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect()
+}
+
+fn call(id: u64, name: &str, arguments: Value) -> Value {
+    json!({"jsonrpc": "2.0", "id": id, "method": "tools/call", "params": {"name": name, "arguments": arguments}})
+}
+
+#[test]
+fn the_mcp_server_introduces_itself_and_lists_its_six_tools() {
+    let answers = mcp(
+        &[
+            json!({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-03-26", "capabilities": {}, "clientInfo": {"name": "test", "version": "1"}}}),
+            json!({"jsonrpc": "2.0", "method": "notifications/initialized"}),
+            json!({"jsonrpc": "2.0", "id": 2, "method": "tools/list"}),
+            json!({"jsonrpc": "2.0", "id": 3, "method": "resources/list"}),
+        ],
+        &none(),
+    );
+    assert_eq!(answers.len(), 3, "a notification gets no answer");
+    assert_eq!(answers[0]["result"]["protocolVersion"], "2025-03-26");
+    assert_eq!(answers[0]["result"]["serverInfo"]["name"], "example");
+    assert!(
+        answers[0]["result"]["instructions"]
+            .as_str()
+            .unwrap()
+            .starts_with("The example tool edits")
+    );
+    let names: Vec<_> = answers[1]["result"]["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|tool| tool["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        names,
+        ["commands", "describe", "open", "run", "state", "save"]
+    );
+    assert!(
+        answers[1]["result"]["tools"][5]["description"]
+            .as_str()
+            .unwrap()
+            .contains("format (string): txt, the default, or json")
+    );
+    assert_eq!(answers[2]["error"]["code"], -32601);
+}
+
+#[test]
+fn a_tool_call_returns_text_and_a_problem_is_an_error_the_agent_can_read() {
+    let answers = mcp(
+        &[
+            call(
+                1,
+                "run",
+                json!({"command": "edit.gain", "args": {"gain": 2}}),
+            ),
+            call(
+                2,
+                "run",
+                json!({"command": "edit.gain", "args": {"gain": 0}}),
+            ),
+            call(3, "state", json!({"path": ["numbers"]})),
+            call(4, "describe", json!({"commands": ["edit.gain"]})),
+            call(5, "commands", json!({"search": "zoom"})),
+        ],
+        &none(),
+    );
+    let text = |index: usize| {
+        answers[index]["result"]["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    };
+    assert_eq!(
+        (
+            text(0).replace(['\n', ' '], ""),
+            &answers[0]["result"]["isError"]
+        ),
+        ("[2,4]".to_owned(), &json!(false))
+    );
+    assert_eq!(
+        (text(1).as_str(), &answers[1]["result"]["isError"]),
+        ("A gain of 0 leaves nothing.", &json!(true))
+    );
+    assert_eq!(text(2).replace(['\n', ' '], ""), "[1,2]");
+    assert!(text(3).starts_with("edit.gain\n  Multiplies every number"));
+    assert_eq!(
+        text(4),
+        "",
+        "a command the build does not implement is not listed"
+    );
+}
+
+#[test]
+fn the_mcp_server_keeps_files_inside_its_folders() {
+    let requests = none();
+    let answers = mcp(
+        &[
+            call(1, "open", json!({"files": ["/etc/hostname"]})),
+            call(2, "save", json!({"path": "../outside.txt"})),
+            call(3, "save", json!({"path": "inside.txt"})),
+        ],
+        &requests,
+    );
+    for refused in &answers[..2] {
+        assert_eq!(refused["result"]["isError"], true);
+        let text = refused["result"]["content"][0]["text"].as_str().unwrap();
+        assert!(
+            text.contains("is outside the folders this server may use"),
+            "{text}"
+        );
+    }
+    assert_eq!(answers[2]["result"]["isError"], false);
+    let ops: Vec<_> = requests
+        .borrow()
+        .iter()
+        .map(|request| request["op"].clone())
+        .collect();
+    assert_eq!(
+        ops,
+        [json!("save")],
+        "a refused file never reaches the tool"
+    );
+}

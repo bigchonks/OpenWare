@@ -1,0 +1,269 @@
+{
+	"project": "pdf-toolkit",
+	"about": "The PDF toolkit is one editor for one document at a time, like the page tools of a desktop PDF editor. The user opens a PDF once, and every feature works on that open document.",
+	"commands": [
+		{
+			"id": "pages.select",
+			"feature": "pdf.workspace",
+			"summary": "Selects pages as a click on a page does, with Shift or Control (Command on macOS) as the interface lines describe",
+			"args": [
+				{
+					"name": "position",
+					"about": "the page's position in the document, counting from 1"
+				},
+				{
+					"name": "mode",
+					"about": "how the selection changes: single, the default, selects only this page; range selects every page from the last one chosen to this one; toggle adds this page to the selection or removes it"
+				}
+			]
+		},
+		{
+			"id": "pages.select-all",
+			"feature": "pdf.workspace",
+			"summary": "Selects every page",
+			"shortcut": [
+				"Ctrl+A"
+			]
+		},
+		{
+			"id": "previews.size",
+			"feature": "pdf.previews",
+			"summary": "Sets the Thumbnail size slider, and each page's picture grows or shrinks with it",
+			"args": [
+				{
+					"name": "size",
+					"about": "the slider's new value, from the smallest to the largest value it allows"
+				}
+			]
+		},
+		{
+			"id": "file.add-pdfs",
+			"feature": "pdf.merge",
+			"summary": "Adds the pages of each PDF after the last page, in the order given; with no document open, the first file starts one. A file that cannot be read is a problem, and the other files are still added",
+			"args": [
+				{
+					"name": "files",
+					"about": "the chosen files in the order chosen, each with its name and bytes",
+					"type": "files"
+				}
+			]
+		},
+		{
+			"id": "pages.move",
+			"feature": "pdf.arrange",
+			"summary": "Moves a page as dropping it on another page does; when it is selected, every selected page moves with it, keeping their order",
+			"args": [
+				{
+					"name": "from",
+					"about": "the position of the page that moves, counting from 1"
+				},
+				{
+					"name": "to",
+					"about": "the position of the page it is dropped on, counting from 1"
+				},
+				{
+					"name": "side",
+					"about": "before or after that page, as dropping it on the page's left or right half does"
+				}
+			]
+		},
+		{
+			"id": "pages.focus",
+			"feature": "pdf.arrange",
+			"summary": "Gives a page the keyboard focus",
+			"args": [
+				{
+					"name": "position",
+					"about": "the page's position in the document, counting from 1"
+				}
+			]
+		},
+		{
+			"id": "pages.move-later",
+			"feature": "pdf.arrange",
+			"summary": "Moves the focused page one place later in the document, and it keeps the focus; Alt and Right arrow on a focused page runs it"
+		},
+		{
+			"id": "pages.rotate-left",
+			"feature": "pdf.rotate",
+			"summary": "Turns the selected pages 90 degrees counterclockwise"
+		},
+		{
+			"id": "pages.rotate-right",
+			"feature": "pdf.rotate",
+			"summary": "Turns the selected pages 90 degrees clockwise"
+		},
+		{
+			"id": "pages.delete",
+			"feature": "pdf.delete",
+			"summary": "Removes the selected pages",
+			"shortcut": [
+				"Delete"
+			]
+		},
+		{
+			"id": "history.undo",
+			"feature": "pdf.history",
+			"summary": "Takes back the last change to the pages",
+			"shortcut": [
+				"Ctrl+Z"
+			]
+		},
+		{
+			"id": "history.redo",
+			"feature": "pdf.history",
+			"summary": "Makes the last undone change again",
+			"shortcut": [
+				"Ctrl+Shift+Z"
+			]
+		},
+		{
+			"id": "file.extract",
+			"feature": "pdf.split",
+			"summary": "Makes a PDF of the selected pages in document order, and leaves the document as it is",
+			"result": "the PDF, as a file with its name and bytes"
+		},
+		{
+			"id": "file.split",
+			"feature": "pdf.split",
+			"summary": "Makes a ZIP with one PDF per page, named after the document and the page's position, for example alpha-1.pdf",
+			"result": "the ZIP, as a file with its name and bytes"
+		},
+		{
+			"id": "pages.duplicate",
+			"feature": "pdf.duplicate",
+			"summary": "Puts a copy of each selected page right after it"
+		},
+		{
+			"id": "pages.insert-blank",
+			"feature": "pdf.blank",
+			"summary": "Puts a blank page the size of the last selected page right after it"
+		},
+		{
+			"id": "document.reverse",
+			"feature": "pdf.reverse",
+			"summary": "Reverses the order of every page"
+		},
+		{
+			"id": "metadata.set",
+			"feature": "pdf.metadata",
+			"summary": "Changes the document's properties, which Save PDF then saves",
+			"args": [
+				{
+					"name": "title",
+					"about": "the new title; left out, the title stays as it is"
+				},
+				{
+					"name": "author",
+					"about": "the new author; left out, the author stays as it is"
+				}
+			]
+		},
+		{
+			"id": "bookmarks.go-to",
+			"feature": "pdf.bookmarks",
+			"summary": "Chooses a bookmark: selects it in the Bookmarks list and makes its page the only selected page",
+			"args": [
+				{
+					"name": "bookmark",
+					"about": "the bookmark's position in the Bookmarks list, counting from 1"
+				}
+			]
+		},
+		{
+			"id": "bookmarks.add",
+			"feature": "pdf.bookmarks",
+			"summary": "Adds a bookmark with a suggested title to the first selected page, after the others on that page, and selects it so that bookmarks.rename names it"
+		},
+		{
+			"id": "bookmarks.rename",
+			"feature": "pdf.bookmarks",
+			"summary": "Gives the selected bookmark a new title",
+			"args": [
+				{
+					"name": "title",
+					"about": "the new title"
+				}
+			]
+		},
+		{
+			"id": "bookmarks.delete",
+			"feature": "pdf.bookmarks",
+			"summary": "Deletes the selected bookmark; the Delete key does the same while the bookmark has focus"
+		},
+		{
+			"id": "document.watermark",
+			"feature": "pdf.watermark",
+			"summary": "Stamps the text across every page; without text it is a problem that asks for watermark text",
+			"args": [
+				{
+					"name": "text",
+					"about": "the watermark text"
+				}
+			]
+		},
+		{
+			"id": "document.page-numbers",
+			"feature": "pdf.page-numbers",
+			"summary": "Adds page numbers, so that Save PDF numbers every page"
+		},
+		{
+			"id": "document.resize",
+			"feature": "pdf.resize",
+			"summary": "Resizes every page",
+			"args": [
+				{
+					"name": "size",
+					"about": "the page size, by its name among the Page size options, such as A4 or A5"
+				}
+			]
+		},
+		{
+			"id": "file.save-per-sheet",
+			"feature": "pdf.n-up",
+			"summary": "Makes a PDF with several pages on each sheet, and leaves the document as it is",
+			"args": [
+				{
+					"name": "pages",
+					"about": "how many pages go on each sheet, one of the Pages per sheet options, such as 2"
+				}
+			],
+			"result": "the PDF, as a file with its name and bytes"
+		},
+		{
+			"id": "file.interleave",
+			"feature": "pdf.interleave",
+			"summary": "Alternates the pages of a PDF with the document's, starting with the document's first page; leftover pages go at the end",
+			"args": [
+				{
+					"name": "file",
+					"about": "the chosen PDF, with its name and bytes"
+				}
+			]
+		},
+		{
+			"id": "file.add-images",
+			"feature": "pdf.images",
+			"summary": "Adds each PNG or JPEG image as a page after the last page, with the image's shape; with no document open, the first image starts one",
+			"args": [
+				{
+					"name": "files",
+					"about": "the chosen images in the order chosen, each with its name and bytes",
+					"type": "files"
+				}
+			]
+		},
+		{
+			"id": "file.add-text",
+			"feature": "pdf.text",
+			"summary": "Adds the text of a plain text file as pages after the last page; with no document open, it starts one. A file that is not plain text is a problem and adds no page",
+			"args": [
+				{
+					"name": "file",
+					"about": "the chosen file, with its name and bytes"
+				}
+			]
+		}
+	],
+	"save": []
+}

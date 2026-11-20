@@ -1,0 +1,61 @@
+# Tools for AI agents and scripts
+
+Every tool is usable without its window: a script or an AI agent lists its commands, runs them on files and saves the result. The decision is [D54](decisions/0054-tools-for-agents.md).
+
+This builds on what validation already requires ([validation.md](validation.md)): every action of a tool is a command of its spec, and every tool has a headless session that opens files, runs commands, gives its state and saves.
+
+## What a tool offers
+
+A native tool's program takes a mode as its first argument. Without one it opens its window, with the files it is given.
+
+| Started as | What it does |
+|---|---|
+| `<tool> commands [WORD...]` | Lists the commands this build implements, one to a line: the id, then what it does. With words, only the commands with every word in their id or summary |
+| `<tool> describe COMMAND...` | A command's summary, its arguments with their type, default, range and options where the spec gives them, and its result |
+| `<tool> run [--open FILE]... [--save FILE] [--option NAME=VALUE]... COMMAND [NAME=VALUE]... [COMMAND ...]` | Opens the files, runs the commands in order, prints each result as JSON and saves. A `NAME=VALUE` belongs to the command before it; the value is read as JSON when it is JSON and as text otherwise |
+| `<tool> batch [FILE]` | Runs a JSON list of steps from the file or standard input and prints a line of JSON for each: `{"ok": true, "result": ...}` or `{"ok": false, "problem": "..."}`. It stops at the first problem |
+| `<tool> mcp [--dir FOLDER]...` | Serves the Model Context Protocol on standard input and output |
+| `<tool> version` | The tool's version |
+
+A step of a batch is one of `{"open": [FILE...]}`, `{"run": COMMAND, "args": {...}}`, `{"state": true}` or `{"state": [KEY...]}` for one part of the state, and `{"save": FILE, "options": {...}}`.
+
+A problem, such as a command that cannot run now, is the sentence a person would be shown. The command line prints it to standard error and exits with 1.
+
+```sh
+audio-editor commands fade
+audio-editor describe effect.amplify
+audio-editor run --open song.wav --save louder.flac --option format=flac select.all effect.amplify amplification=3
+```
+
+## The MCP server
+
+The server offers six tools, the same for every tool of the suite, so a tool with hundreds of commands does not fill an agent's context with them:
+
+| Tool | What it does |
+|---|---|
+| `commands` | Lists the commands, with words to search for |
+| `describe` | Describes commands in full |
+| `open` | Opens files |
+| `run` | Runs one command with its arguments |
+| `state` | Returns the tool's state as JSON, or the part a path of keys and indices leads to |
+| `save` | Saves or exports to a file, with the tool's save options, which its description lists |
+
+One server is one session with one document, kept until the server ends. An answer longer than 20,000 characters is refused with a hint to ask for a part.
+
+To add a tool to Claude Code: `claude mcp add audio-editor -- /path/to/audio-editor mcp`.
+
+### Files
+
+The command line reads and writes any file its caller names, as a person at a terminal expects. The MCP server, whose caller chooses paths by itself, reads and writes only inside the folder it was started in and each `--dir FOLDER`. A path outside them is refused before the tool sees it.
+
+The server works on a session of its own, not on a window a person has open.
+
+## Where it comes from
+
+Nobody writes a tool's command line or MCP server by hand.
+
+- **The description of the commands** is `product/agents/<project>.json`: each command of the spec with its summary, arguments and result, and the options of saving from the tool SDK's state module. The owner writes it with `uv run suite-devsim agents`, and a test fails while a file is out of date.
+- **The command line and the server** are owner code: for a native tool `suite_native::agent` in [`packages/native-sdk`](../packages/native-sdk/README.md#command-line-and-mcp-server).
+- **The tool** embeds its description and hands the module its answer to one request of the headless line protocol, the same answer its headless binary gives. Every native spec has the agents feature, whose criteria say so, as it has the updates feature.
+
+Browser tools have the same session, in Node, but no command line or server yet.

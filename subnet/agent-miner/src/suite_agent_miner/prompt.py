@@ -29,7 +29,7 @@ NATIVE_DOCS = (
     (
         "packages/native-sdk/README.md",
         "the suite-native crate: the suite's controls and theme (`suite_native::ui`), its icons, "
-        "the tool's version and its in-app updates",
+        "the tool's version, its in-app updates, and its command line and MCP server",
     ),
 )
 HEADLESS = (
@@ -164,6 +164,9 @@ def _dependency_rule(f: PromptFacts) -> str:
             "  in `ui::color`'s tokens. When you work on a part of the tool that still has a control\n"
             "  or an icon of its own where the library has one, replace it with the library's.\n"
             "- Icons are `suite_native::icons`, shown with `ui::icon_button`. Never paint an icon.\n"
+            "- The tool's command line and MCP server are `suite_native::agent` (the crate's guide,\n"
+            "  Command line and MCP server): the program and the headless binary call `agent::run`\n"
+            "  first thing. Never write a command line or a server of the tool's own.\n"
             "- A control is as wide as its text: lay controls out with egui's layouts and\n"
             "  `ui::form`, never in a rectangle of a width you worked out.\n"
             "- Nothing slow runs while a frame is drawn. Mixing, resampling, decoding and effects run\n"

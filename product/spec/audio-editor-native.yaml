@@ -43,6 +43,9 @@
 # Left out on purpose: cloud saving, until native tools can reach the suite's accounts, Nyquist and its prompt, LADSPA, VST2 and VST3 plug-ins, the scripting pipe, outside sharing
 # services and effect stores, crash reports, interface languages
 # and themes (the suite's), toolbar docking, the formats that need FFmpeg (M4A, AC3, AMR, WMA), WavPack and MP2.
+# The command line and the MCP server come from the suite-native crate too (suite_native::agent, docs/agents.md):
+# the tool gives it product/agents/audio-editor-native.json, which the owner writes from this spec, and its answer
+# to one request of the headless line protocol, in the session its window uses.
 # The version and the updates come from the suite-native crate (packages/native-sdk/README.md): the tool shows the
 # version the crate gives and checks, downloads and installs through it. The update tests give the session sites
 # of their own (tests/harness/updates.ts): the installed version, what each channel has released, and a file that
@@ -163,6 +166,24 @@ features:
         given: the Stable channel's site cannot be reached
         when: the user chooses Help > Check for Updates
         then: an alert says updates could not be checked, and the editor keeps working at its version
+  - id: audio.agents
+    priority: 1
+    depends_on: [audio.workspace]
+    directory: agents
+    summary: "Use the editor from a script or an AI agent, without its window: a command line and an MCP server over every command"
+    criteria:
+      - id: audio.agents.commands
+        given: the editor's program and its headless binary pass their arguments to suite_native::agent before anything else
+        when: either is run as commands fade, and as describe effect.amplify
+        then: the first prints each implemented command with fade in its id or summary, one to a line, and the second prints the command's summary and arguments; started with files or with nothing, the program opens its window as before
+      - id: audio.agents.run
+        given: tone.wav is in the current folder
+        when: the program is run as run --open tone.wav --save faded.wav select.all effect.fade-in
+        then: faded.wav is tone.wav faded in; a command that cannot run prints its problem and exits with 1, and batch answers each step of a JSON list with a line of JSON and stops at a problem
+      - id: audio.agents.mcp
+        given: the program is started as mcp in a folder that holds tone.wav
+        when: an MCP client initializes, lists the tools and calls open, run, state and save
+        then: the six tools work on one session, a problem comes back as an error the client can read, and a file outside the folder is refused
   - id: audio.waveform
     priority: 1
     depends_on: [audio.workspace]

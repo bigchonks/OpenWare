@@ -12,7 +12,7 @@ from typing import Any
 
 import httpx
 
-from suite_devsim import gitrepo, theme, updatekey
+from suite_devsim import agents, gitrepo, theme, updatekey
 from suite_devsim.auth import issue_miner_token, read_owner_token, write_owner_token
 from suite_devsim.settings import DEFAULT_DATA, DEFAULT_SOURCE, Settings, ports
 from suite_devsim.snapshot import snapshot
@@ -291,6 +291,9 @@ def parser() -> argparse.ArgumentParser:
         item.add_argument("--project", required=True)
         item.add_argument("--commit", required=name == "run")
     commands.add_parser("theme", help="regenerate theme.json from the tool SDK")
+    commands.add_parser(
+        "agents", help="regenerate product/agents/<project>.json from the specs and the tool SDK"
+    )
     return root
 
 
@@ -313,6 +316,12 @@ def _theme(settings: Settings) -> int:
     return 0
 
 
+def _agents(settings: Settings) -> int:
+    for path in agents.write(settings.source):
+        print(f"Wrote {path}")
+    return 0
+
+
 COMMANDS: dict[str, Callable[[Settings, argparse.Namespace], int]] = {
     "init": lambda settings, _: init(settings),
     "serve": lambda settings, _: serve(settings),
@@ -325,6 +334,7 @@ COMMANDS: dict[str, Callable[[Settings, argparse.Namespace], int]] = {
     "publish": lambda settings, args: _queue(settings, args, "/api/owner/republish"),
     "acceptance": acceptance,
     "theme": lambda settings, _: _theme(settings),
+    "agents": lambda settings, _: _agents(settings),
 }
 
 

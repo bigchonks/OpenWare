@@ -1,0 +1,4945 @@
+{
+	"project": "audio-editor-native",
+	"about": "The audio editor is a native desktop application, one multitrack editor for one project at a time, with the commands, menus and default shortcuts of a familiar desktop audio editor, drawn in the suite's theme. A project holds audio, label, time and note tracks on one timeline, and every feature works on the open project.",
+	"commands": [
+		{
+			"id": "file.import-audio",
+			"feature": "audio.workspace",
+			"summary": "Imports each audio file as a new track below the others, starting at 0 s, in the order given, as File > Import > Audio does. A file that cannot be read is a problem naming it, and the project stays as it was",
+			"args": [
+				{
+					"name": "files",
+					"about": "the chosen files in the order chosen, each with its name and bytes",
+					"type": "files"
+				}
+			],
+			"shortcut": [
+				"Ctrl+Shift+I"
+			]
+		},
+		{
+			"id": "help.check-for-updates",
+			"feature": "audio.updates",
+			"summary": "Asks the chosen channel for its newest version, as Help > Check for Updates and Check Now do. state().updates then says this version is current, or which version is offered and what is new since. A site that cannot be reached is a problem"
+		},
+		{
+			"id": "updates.channel",
+			"feature": "audio.updates",
+			"summary": "Chooses the channel Software Update reads, as its Update channel does; the choice is kept between sessions",
+			"args": [
+				{
+					"name": "channel",
+					"about": "stable or preview"
+				}
+			]
+		},
+		{
+			"id": "updates.install",
+			"feature": "audio.updates",
+			"summary": "Downloads the offered version, verifies it and puts it in place of the tool's binary, as Update and Restart does; only the interface restarts. A download that fails a check is a problem and installs nothing. Disabled until a version is offered"
+		},
+		{
+			"id": "track.waveform",
+			"feature": "audio.waveform",
+			"summary": "Gives what a track's waveform draws: for each channel, the lowest and highest sample in each pixel column across the visible time",
+			"args": [
+				{
+					"name": "track",
+					"about": "the track's index"
+				}
+			],
+			"result": "an AudioWaveform: for each channel, left first, one [lowest, highest] pair per pixel column of the track area, or null where no clip is"
+		},
+		{
+			"id": "select.time",
+			"feature": "audio.selection",
+			"summary": "Selects time on tracks, as dragging across them or typing into the Selection toolbar does",
+			"args": [
+				{
+					"name": "start",
+					"about": "the selection's new start; left out, it stays"
+				},
+				{
+					"name": "end",
+					"about": "the selection's new end; left out, it stays. An edge given alone that passes the other takes it along"
+				},
+				{
+					"name": "tracks",
+					"about": "the indices of the tracks to select; left out, the selected tracks stay"
+				}
+			]
+		},
+		{
+			"id": "select.extend",
+			"feature": "audio.selection",
+			"summary": "Extends the selection to a time by moving its nearer edge, as Shift and a click on a track does",
+			"args": [
+				{
+					"name": "to",
+					"about": "the time"
+				}
+			]
+		},
+		{
+			"id": "track.select",
+			"feature": "audio.selection",
+			"summary": "Selects a track as a click on its name does, with Ctrl or Shift as the control's note says",
+			"args": [
+				{
+					"name": "track",
+					"about": "the track's index"
+				},
+				{
+					"name": "mode",
+					"about": "how the selection changes: single, the default, selects only this track; toggle adds it to the selected tracks or removes it; range selects every track from the last one clicked to this one"
+				}
+			]
+		},
+		{
+			"id": "select.all",
+			"feature": "audio.selection",
+			"summary": "Selects every track from the project's start to its end",
+			"shortcut": [
+				"Ctrl+A"
+			]
+		},
+		{
+			"id": "select.none",
+			"feature": "audio.selection",
+			"summary": "Selects no track, keeping the selected time"
+		},
+		{
+			"id": "view.selection-mode",
+			"feature": "audio.selection",
+			"summary": "Sets the Selection toolbar's Selection mode, which renames its two fields after what they show",
+			"args": [
+				{
+					"name": "mode",
+					"about": "start-end (Start and End), start-length, length-end or length-center"
+				}
+			]
+		},
+		{
+			"id": "transport.play",
+			"feature": "audio.playback",
+			"summary": "Plays the selected time, or from the cursor to the project's end when only the cursor is set, or the loop region while looping is on; while playing, stops",
+			"shortcut": [
+				"Space"
+			]
+		},
+		{
+			"id": "transport.play-once",
+			"feature": "audio.playback",
+			"summary": "Plays as transport.play does but once, even while looping is on; while playing, stops",
+			"shortcut": [
+				"Shift+Space"
+			]
+		},
+		{
+			"id": "transport.pause",
+			"feature": "audio.playback",
+			"summary": "Pauses playback, or resumes it from the same place",
+			"shortcut": [
+				"P"
+			]
+		},
+		{
+			"id": "transport.stop",
+			"feature": "audio.playback",
+			"summary": "Stops playback and puts the cursor back where playback started"
+		},
+		{
+			"id": "transport.play-set-cursor",
+			"feature": "audio.playback",
+			"summary": "Plays as transport.play does; while playing, stops and puts the cursor at the play head",
+			"shortcut": [
+				"X"
+			]
+		},
+		{
+			"id": "transport.wait",
+			"feature": "audio.playback",
+			"summary": "Lets playback run on for a while. The headless session's clock moves only with this command; the interface's runs in real time",
+			"args": [
+				{
+					"name": "seconds",
+					"about": "how long"
+				}
+			]
+		},
+		{
+			"id": "cursor.project-start",
+			"feature": "audio.playback",
+			"summary": "Moves the cursor to the project's start",
+			"shortcut": [
+				"Home"
+			]
+		},
+		{
+			"id": "cursor.project-end",
+			"feature": "audio.playback",
+			"summary": "Moves the cursor to the project's end",
+			"shortcut": [
+				"End"
+			]
+		},
+		{
+			"id": "select.to-project-start",
+			"feature": "audio.playback",
+			"summary": "Extends the selection from the cursor to the project's start",
+			"shortcut": [
+				"Shift+Home"
+			]
+		},
+		{
+			"id": "select.to-project-end",
+			"feature": "audio.playback",
+			"summary": "Extends the selection from the cursor to the project's end",
+			"shortcut": [
+				"Shift+End"
+			]
+		},
+		{
+			"id": "edit.cut",
+			"feature": "audio.edit",
+			"summary": "Moves the selected audio to the clipboard, and the audio after it on each selected track moves left to close up; inside a clip a clip boundary stays at the cut. With nothing selected it does nothing",
+			"shortcut": [
+				"Ctrl+X"
+			]
+		},
+		{
+			"id": "edit.copy",
+			"feature": "audio.edit",
+			"summary": "Copies the selected audio to the clipboard",
+			"shortcut": [
+				"Ctrl+C"
+			]
+		},
+		{
+			"id": "edit.paste",
+			"feature": "audio.edit",
+			"summary": "Inserts the clipboard at the selection's start into the selected tracks, replacing selected time; inside or at the edge of a clip it joins that clip, and in empty space it is a new clip",
+			"shortcut": [
+				"Ctrl+V"
+			]
+		},
+		{
+			"id": "edit.delete",
+			"feature": "audio.edit",
+			"summary": "Removes the selected audio as edit.cut does, without the clipboard; Delete and Backspace in the track area also run it",
+			"shortcut": [
+				"Ctrl+K"
+			]
+		},
+		{
+			"id": "edit.duplicate",
+			"feature": "audio.edit",
+			"summary": "Copies the selected audio of each selected track to a new track at the end, at the same time",
+			"shortcut": [
+				"Ctrl+D"
+			]
+		},
+		{
+			"id": "history.undo",
+			"feature": "audio.history",
+			"summary": "Undoes the last change, going back one step in the history",
+			"shortcut": [
+				"Ctrl+Z"
+			]
+		},
+		{
+			"id": "history.redo",
+			"feature": "audio.history",
+			"summary": "Redoes the change undone last, going forward one step",
+			"shortcut": [
+				"Ctrl+Y",
+				"Ctrl+Shift+Z"
+			]
+		},
+		{
+			"id": "history.go",
+			"feature": "audio.history",
+			"summary": "Goes to a step in the history, undoing or redoing the steps between, as choosing it in the History dialog does",
+			"args": [
+				{
+					"name": "step",
+					"about": "the step's index in history.steps"
+				}
+			]
+		},
+		{
+			"id": "view.zoom-in",
+			"feature": "audio.zoom",
+			"summary": "Halves the time shown across the track area, keeping the cursor or the selection's start in view",
+			"shortcut": [
+				"Ctrl+1"
+			]
+		},
+		{
+			"id": "view.zoom-normal",
+			"feature": "audio.zoom",
+			"summary": "Returns to the default zoom, about 86 pixels per second",
+			"shortcut": [
+				"Ctrl+2"
+			]
+		},
+		{
+			"id": "view.zoom-out",
+			"feature": "audio.zoom",
+			"summary": "Doubles the time shown across the track area",
+			"shortcut": [
+				"Ctrl+3"
+			]
+		},
+		{
+			"id": "view.zoom-selection",
+			"feature": "audio.zoom",
+			"summary": "Fits the selected time to the track area's width",
+			"shortcut": [
+				"Ctrl+E"
+			]
+		},
+		{
+			"id": "view.zoom-toggle",
+			"feature": "audio.zoom",
+			"summary": "Switches between the two Zoom Toggle presets",
+			"shortcut": [
+				"Shift+Z"
+			]
+		},
+		{
+			"id": "view.zoom-about",
+			"feature": "audio.zoom",
+			"summary": "Zooms about a time, keeping it at the same place across the track area, as Ctrl and the mouse wheel over it do",
+			"args": [
+				{
+					"name": "time",
+					"about": "the time under the pointer"
+				},
+				{
+					"name": "steps",
+					"about": "wheel notches, positive to zoom in and negative to zoom out"
+				}
+			]
+		},
+		{
+			"id": "view.fit-width",
+			"feature": "audio.zoom",
+			"summary": "Fits the whole project to the track area's width",
+			"shortcut": [
+				"Ctrl+F"
+			]
+		},
+		{
+			"id": "view.fit-height",
+			"feature": "audio.zoom",
+			"summary": "Sizes the tracks to fill the track area's height",
+			"shortcut": [
+				"Ctrl+Shift+F"
+			]
+		},
+		{
+			"id": "view.collapse-all",
+			"feature": "audio.zoom",
+			"summary": "Collapses every track to a thin row",
+			"shortcut": [
+				"Ctrl+Shift+C"
+			]
+		},
+		{
+			"id": "view.expand-all",
+			"feature": "audio.zoom",
+			"summary": "Expands every collapsed track to its former height",
+			"shortcut": [
+				"Ctrl+Shift+X"
+			]
+		},
+		{
+			"id": "track.collapse",
+			"feature": "audio.zoom",
+			"summary": "Collapses or expands a track, as its Collapse and Expand button does",
+			"args": [
+				{
+					"name": "track",
+					"about": "the track's index"
+				},
+				{
+					"name": "True",
+					"about": "true to collapse, false to expand; left out, it flips"
+				}
+			]
+		},
+		{
+			"id": "file.new",
+			"feature": "audio.project",
+			"summary": "Starts an empty project",
+			"args": [
+				{
+					"name": "unsaved",
+					"about": "what to do with unsaved changes, as the Save changes? dialog's buttons do: discard (No) or cancel (Cancel). Needed only while there are unsaved changes; without it then, nothing changes and the call rejects with the question, which the interface then asks"
+				}
+			],
+			"shortcut": [
+				"Ctrl+N"
+			]
+		},
+		{
+			"id": "file.close",
+			"feature": "audio.project",
+			"summary": "Closes the project, leaving an empty one",
+			"args": [
+				{
+					"name": "unsaved",
+					"about": "what to do with unsaved changes, as the Save changes? dialog's buttons do: discard (No) or cancel (Cancel). Needed only while there are unsaved changes; without it then, nothing changes and the call rejects with the question, which the interface then asks"
+				}
+			],
+			"shortcut": [
+				"Ctrl+W"
+			]
+		},
+		{
+			"id": "edit.cut-leave-gap",
+			"feature": "audio.remove-special",
+			"summary": "Cuts the selected audio to the clipboard and leaves empty time where it was, splitting the clip around it",
+			"shortcut": [
+				"Ctrl+Alt+X"
+			]
+		},
+		{
+			"id": "edit.delete-leave-gap",
+			"feature": "audio.remove-special",
+			"summary": "Deletes the selected audio and leaves empty time where it was, splitting the clip around it",
+			"shortcut": [
+				"Ctrl+Alt+K"
+			]
+		},
+		{
+			"id": "edit.silence",
+			"feature": "audio.remove-special",
+			"summary": "Replaces the selected audio with digital silence of the same length",
+			"shortcut": [
+				"Ctrl+L"
+			]
+		},
+		{
+			"id": "edit.trim",
+			"feature": "audio.remove-special",
+			"summary": "Removes the audio of the selected tracks outside the selection; what is kept stays at its time",
+			"shortcut": [
+				"Ctrl+T"
+			]
+		},
+		{
+			"id": "clip.split",
+			"feature": "audio.clips",
+			"summary": "Splits the clips of the selected tracks at the selection's start and end, or at the cursor; both parts keep the clip's name",
+			"args": [
+				{
+					"name": "track",
+					"about": "the track of a clip named directly, as its Clip menu does; left out, the clips the selection touches on the selected tracks"
+				},
+				{
+					"name": "clip",
+					"about": "the clip's index on its track"
+				}
+			],
+			"shortcut": [
+				"Ctrl+I"
+			]
+		},
+		{
+			"id": "clip.split-new",
+			"feature": "audio.clips",
+			"summary": "Moves the selected audio into a new clip on a new track at the same time, leaving a gap"
+		},
+		{
+			"id": "clip.join",
+			"feature": "audio.clips",
+			"summary": "Joins the clips the selection touches on each selected track into one clip, filling gaps between them with silence",
+			"shortcut": [
+				"Ctrl+J"
+			]
+		},
+		{
+			"id": "clip.detach-at-silences",
+			"feature": "audio.clips",
+			"summary": "Removes digital silence inside the selection, leaving the audio around it as separate clips"
+		},
+		{
+			"id": "clip.rename",
+			"feature": "audio.clips",
+			"summary": "Renames a clip, as typing its name in its title bar after Rename Clip (Ctrl+F2) does",
+			"args": [
+				{
+					"name": "name",
+					"about": "the new name"
+				},
+				{
+					"name": "track",
+					"about": "the track of a clip named directly, as its Clip menu does; left out, the clips the selection touches"
+				},
+				{
+					"name": "clip",
+					"about": "the clip's index on its track"
+				}
+			]
+		},
+		{
+			"id": "select.clip",
+			"feature": "audio.clips",
+			"summary": "Selects exactly a clip's time on its track, as a double-click inside it does",
+			"args": [
+				{
+					"name": "track",
+					"about": "the track's index"
+				},
+				{
+					"name": "clip",
+					"about": "the clip's index on its track"
+				}
+			]
+		},
+		{
+			"id": "clip.move",
+			"feature": "audio.clip-move",
+			"summary": "Moves a clip in time, and onto another track with as many channels, as dragging its title bar does; it stops against a neighbouring clip, so clips never overlap",
+			"args": [
+				{
+					"name": "track",
+					"about": "the track's index"
+				},
+				{
+					"name": "clip",
+					"about": "the clip's index on its track"
+				},
+				{
+					"name": "by",
+					"about": "how far to move it in seconds, negative to the left"
+				},
+				{
+					"name": "onto",
+					"about": "the index of the track to drop it on; left out, it stays on its track"
+				}
+			]
+		},
+		{
+			"id": "clip.trim",
+			"feature": "audio.clip-move",
+			"summary": "Moves one edge of a clip to a time, hiding audio or showing hidden audio again, as dragging the upper part of the edge does",
+			"args": [
+				{
+					"name": "track",
+					"about": "the track's index"
+				},
+				{
+					"name": "clip",
+					"about": "the clip's index on its track"
+				},
+				{
+					"name": "edge",
+					"about": "start or end"
+				},
+				{
+					"name": "to",
+					"about": "the edge's new time"
+				}
+			]
+		},
+		{
+			"id": "clip.stretch",
+			"feature": "audio.clip-move",
+			"summary": "Moves one edge of a clip to a time and stretches the clip's audio to fit, keeping its pitch, as Alt and a drag on the edge does; the clip's speed changes to match",
+			"args": [
+				{
+					"name": "track",
+					"about": "the track's index"
+				},
+				{
+					"name": "clip",
+					"about": "the clip's index on its track"
+				},
+				{
+					"name": "edge",
+					"about": "start or end"
+				},
+				{
+					"name": "to",
+					"about": "the edge's new time"
+				}
+			]
+		},
+		{
+			"id": "clip.pitch-speed",
+			"feature": "audio.clip-pitch-speed",
+			"summary": "Sets a clip's pitch and speed, as the Pitch and Speed dialog does while its values are typed",
+			"args": [
+				{
+					"name": "semitones",
+					"about": "from -12 to 12"
+				},
+				{
+					"name": "cents",
+					"about": "from -100 to 100"
+				},
+				{
+					"name": "speed",
+					"about": "in percent; above 100 the clip gets shorter and keeps its pitch"
+				},
+				{
+					"name": "optimizeForVoice",
+					"about": "true chooses a stretching method suited to speech"
+				},
+				{
+					"name": "track",
+					"about": "the track of a clip named directly, as its Clip pitch and Clip speed buttons do; left out, the clip the selection is in"
+				},
+				{
+					"name": "clip",
+					"about": "the clip's index on its track"
+				}
+			]
+		},
+		{
+			"id": "clip.pitch-up",
+			"feature": "audio.clip-pitch-speed",
+			"summary": "Raises the selected clips by one semitone",
+			"shortcut": [
+				"Alt+ArrowUp"
+			]
+		},
+		{
+			"id": "clip.pitch-down",
+			"feature": "audio.clip-pitch-speed",
+			"summary": "Lowers the selected clips by one semitone",
+			"shortcut": [
+				"Alt+ArrowDown"
+			]
+		},
+		{
+			"id": "clip.render-pitch-speed",
+			"feature": "audio.clip-pitch-speed",
+			"summary": "Writes the selected clips' pitch and speed changes into their audio and resets their pitch and speed; disabled for clips without one"
+		},
+		{
+			"id": "tracks.add-mono",
+			"feature": "audio.tracks",
+			"summary": "Adds an empty mono track at the end, named after Default audio track name and a number, such as Audio 1, and selects it alone"
+		},
+		{
+			"id": "tracks.add-stereo",
+			"feature": "audio.tracks",
+			"summary": "Adds an empty stereo track as tracks.add-mono does"
+		},
+		{
+			"id": "tracks.remove",
+			"feature": "audio.tracks",
+			"summary": "Removes the selected tracks"
+		},
+		{
+			"id": "track.delete",
+			"feature": "audio.tracks",
+			"summary": "Removes a track, as its Delete track button does",
+			"args": [
+				{
+					"name": "track",
+					"about": "the track's index; left out, the focused track"
+				}
+			]
+		},
+		{
+			"id": "track.rename",
+			"feature": "audio.tracks",
+			"summary": "Renames a track, as Set Track Name does",
+			"args": [
+				{
+					"name": "track",
+					"about": "the track's index; left out, the focused track"
+				},
+				{
+					"name": "name",
+					"about": "the new name"
+				}
+			]
+		},
+		{
+			"id": "track.move-up",
+			"feature": "audio.tracks",
+			"summary": "Moves a track up one place",
+			"args": [
+				{
+					"name": "track",
+					"about": "the track's index; left out, the focused track"
+				}
+			]
+		},
+		{
+			"id": "track.move-down",
+			"feature": "audio.tracks",
+			"summary": "Moves a track down one place",
+			"args": [
+				{
+					"name": "track",
+					"about": "the track's index; left out, the focused track"
+				}
+			]
+		},
+		{
+			"id": "track.move-top",
+			"feature": "audio.tracks",
+			"summary": "Moves a track to the top",
+			"args": [
+				{
+					"name": "track",
+					"about": "the track's index; left out, the focused track"
+				}
+			]
+		},
+		{
+			"id": "track.move-bottom",
+			"feature": "audio.tracks",
+			"summary": "Moves a track to the bottom",
+			"args": [
+				{
+					"name": "track",
+					"about": "the track's index; left out, the focused track"
+				}
+			]
+		},
+		{
+			"id": "track.move",
+			"feature": "audio.tracks",
+			"summary": "Moves a track to another place in the order, as dragging its name does",
+			"args": [
+				{
+					"name": "track",
+					"about": "the track's index"
+				},
+				{
+					"name": "to",
+					"about": "the index it ends up at"
+				}
+			]
+		},
+		{
+			"id": "track.mute",
+			"feature": "audio.mixing",
+			"summary": "Mutes or unmutes a track, as its Mute button does; a muted track is silent in playback and export",
+			"args": [
+				{
+					"name": "track",
+					"about": "the track's index; left out, the focused track"
+				},
+				{
+					"name": "True",
+					"about": "true to switch it on, false to switch it off; left out, it flips"
+				}
+			],
+			"shortcut": [
+				"Shift+U"
+			]
+		},
+		{
+			"id": "track.solo",
+			"feature": "audio.mixing",
+			"summary": "Solos or unsolos a track, as its Solo button does; while any track is soloed only soloed tracks play and export",
+			"args": [
+				{
+					"name": "track",
+					"about": "the track's index; left out, the focused track"
+				},
+				{
+					"name": "True",
+					"about": "true to switch it on, false to switch it off; left out, it flips"
+				}
+			],
+			"shortcut": [
+				"Shift+S"
+			]
+		},
+		{
+			"id": "track.gain",
+			"feature": "audio.mixing",
+			"summary": "Sets a track's gain, as its Gain slider and the Gain dialog do",
+			"args": [
+				{
+					"name": "track",
+					"about": "the track's index; left out, the focused track"
+				},
+				{
+					"name": "gain",
+					"about": "from -36 to 36 dB"
+				}
+			]
+		},
+		{
+			"id": "track.pan",
+			"feature": "audio.mixing",
+			"summary": "Sets a track's pan, as its Pan slider and the Pan dialog do",
+			"args": [
+				{
+					"name": "track",
+					"about": "the track's index; left out, the focused track"
+				},
+				{
+					"name": "pan",
+					"about": "in percent, from -100 (left) to 100 (right)"
+				}
+			]
+		},
+		{
+			"id": "tracks.mute-all",
+			"feature": "audio.mixing",
+			"summary": "Mutes every track",
+			"shortcut": [
+				"Ctrl+U"
+			]
+		},
+		{
+			"id": "tracks.unmute-all",
+			"feature": "audio.mixing",
+			"summary": "Unmutes every track",
+			"shortcut": [
+				"Ctrl+Shift+U"
+			]
+		},
+		{
+			"id": "tracks.mute",
+			"feature": "audio.mixing",
+			"summary": "Mutes the selected tracks",
+			"shortcut": [
+				"Ctrl+Alt+U"
+			]
+		},
+		{
+			"id": "tracks.unmute",
+			"feature": "audio.mixing",
+			"summary": "Unmutes the selected tracks",
+			"shortcut": [
+				"Ctrl+Shift+Alt+U"
+			]
+		},
+		{
+			"id": "tracks.pan-left",
+			"feature": "audio.mixing",
+			"summary": "Pans the selected tracks fully left"
+		},
+		{
+			"id": "tracks.pan-right",
+			"feature": "audio.mixing",
+			"summary": "Pans the selected tracks fully right"
+		},
+		{
+			"id": "tracks.pan-center",
+			"feature": "audio.mixing",
+			"summary": "Pans the selected tracks to the centre"
+		},
+		{
+			"id": "track.make-stereo",
+			"feature": "audio.track-format",
+			"summary": "Joins a mono track with the mono track below it as its left and right channels",
+			"args": [
+				{
+					"name": "track",
+					"about": "the track's index"
+				}
+			]
+		},
+		{
+			"id": "track.swap-channels",
+			"feature": "audio.track-format",
+			"summary": "Swaps a stereo track's left and right channels",
+			"args": [
+				{
+					"name": "track",
+					"about": "the track's index"
+				}
+			]
+		},
+		{
+			"id": "track.split-stereo",
+			"feature": "audio.track-format",
+			"summary": "Makes a mono track of each channel of a stereo track, panned left and right",
+			"args": [
+				{
+					"name": "track",
+					"about": "the track's index"
+				}
+			]
+		},
+		{
+			"id": "track.split-stereo-to-mono",
+			"feature": "audio.track-format",
+			"summary": "Makes a mono track of each channel of a stereo track, panned to the centre",
+			"args": [
+				{
+					"name": "track",
+					"about": "the track's index"
+				}
+			]
+		},
+		{
+			"id": "track.format",
+			"feature": "audio.track-format",
+			"summary": "Sets how a track stores its samples, as the Track menu's Format items do",
+			"args": [
+				{
+					"name": "track",
+					"about": "the track's index"
+				},
+				{
+					"name": "format",
+					"about": "pcm16, pcm24 or float32"
+				}
+			]
+		},
+		{
+			"id": "track.rate",
+			"feature": "audio.track-format",
+			"summary": "Sets a track's sample rate without resampling, so its length and pitch change, as the Track menu's Rate items do",
+			"args": [
+				{
+					"name": "track",
+					"about": "the track's index"
+				},
+				{
+					"name": "rate",
+					"about": "the rate in Hz"
+				}
+			]
+		},
+		{
+			"id": "tracks.resample",
+			"feature": "audio.track-format",
+			"summary": "Resamples the selected tracks, keeping their length and pitch, as the Resample dialog's OK does",
+			"args": [
+				{
+					"name": "rate",
+					"about": "the new rate in Hz"
+				}
+			]
+		},
+		{
+			"id": "tracks.mix-stereo-to-mono",
+			"feature": "audio.track-format",
+			"summary": "Averages the channels of each selected stereo track into a mono track"
+		},
+		{
+			"id": "tracks.mix-and-render",
+			"feature": "audio.track-format",
+			"summary": "Renders the selected tracks, with their gain, pan and effects, into one new track that replaces them"
+		},
+		{
+			"id": "tracks.mix-and-render-new",
+			"feature": "audio.track-format",
+			"summary": "Renders the selected tracks as tracks.mix-and-render does into a new track, keeping them"
+		},
+		{
+			"id": "label.add",
+			"feature": "audio.labels",
+			"summary": "Adds a label spanning the selection, or at the cursor, to the selected label track, else the first label track, else a new one named Labels 1 below the audio tracks. The interface then opens its text for typing, which label.set keeps",
+			"args": [
+				{
+					"name": "text",
+					"about": "the label's text, empty by default"
+				}
+			],
+			"shortcut": [
+				"Ctrl+B"
+			]
+		},
+		{
+			"id": "label.add-at-playback",
+			"feature": "audio.labels",
+			"summary": "While playing, adds a point label at the play head as label.add does",
+			"args": [
+				{
+					"name": "text",
+					"about": "the label's text, empty by default"
+				}
+			],
+			"shortcut": [
+				"Ctrl+M"
+			]
+		},
+		{
+			"id": "label.set",
+			"feature": "audio.labels",
+			"summary": "Changes a label's text or times, as typing its text or dragging it does; dragging a point label's line moves both its times",
+			"args": [
+				{
+					"name": "track",
+					"about": "the track's index"
+				},
+				{
+					"name": "label",
+					"about": "the label's index on its track"
+				},
+				{
+					"name": "text",
+					"about": "the new text; left out, it stays"
+				},
+				{
+					"name": "start",
+					"about": "the new start; left out, it stays"
+				},
+				{
+					"name": "end",
+					"about": "the new end; left out, it stays"
+				}
+			]
+		},
+		{
+			"id": "tracks.add-label",
+			"feature": "audio.labels",
+			"summary": "Adds an empty label track at the end, named Labels and a number"
+		},
+		{
+			"id": "select.next-label",
+			"feature": "audio.labels",
+			"summary": "Selects the time of the next label after the cursor",
+			"shortcut": [
+				"Alt+ArrowRight"
+			]
+		},
+		{
+			"id": "select.previous-label",
+			"feature": "audio.labels",
+			"summary": "Selects the time of the label before the cursor",
+			"shortcut": [
+				"Alt+ArrowLeft"
+			]
+		},
+		{
+			"id": "file.import-labels",
+			"feature": "audio.label-files",
+			"summary": "Imports each label text file (.txt) or SubRip file (.srt) as a new label track named after the file, as File > Import > Labels does",
+			"args": [
+				{
+					"name": "files",
+					"about": "the chosen files in the order chosen, each with its name and bytes",
+					"type": "files"
+				}
+			]
+		},
+		{
+			"id": "cursor.selection-start",
+			"feature": "audio.cursor",
+			"summary": "Moves the cursor to the selection's start"
+		},
+		{
+			"id": "cursor.selection-end",
+			"feature": "audio.cursor",
+			"summary": "Moves the cursor to the selection's end"
+		},
+		{
+			"id": "cursor.track-start",
+			"feature": "audio.cursor",
+			"summary": "Moves the cursor to the start of the selected tracks' audio",
+			"shortcut": [
+				"J"
+			]
+		},
+		{
+			"id": "cursor.track-end",
+			"feature": "audio.cursor",
+			"summary": "Moves the cursor to the end of the selected tracks' audio",
+			"shortcut": [
+				"K"
+			]
+		},
+		{
+			"id": "cursor.previous-clip-boundary",
+			"feature": "audio.cursor",
+			"summary": "Moves the cursor to the nearest clip start or end before it on the selected tracks"
+		},
+		{
+			"id": "cursor.next-clip-boundary",
+			"feature": "audio.cursor",
+			"summary": "Moves the cursor to the nearest clip start or end after it on the selected tracks"
+		},
+		{
+			"id": "cursor.left",
+			"feature": "audio.cursor",
+			"summary": "Moves the cursor left by one pixel's time, or to the selection's start when there is a selection",
+			"shortcut": [
+				"ArrowLeft"
+			]
+		},
+		{
+			"id": "cursor.right",
+			"feature": "audio.cursor",
+			"summary": "Moves the cursor right by one pixel's time, or to the selection's end when there is a selection",
+			"shortcut": [
+				"ArrowRight"
+			]
+		},
+		{
+			"id": "cursor.seek-back",
+			"feature": "audio.cursor",
+			"summary": "Moves the cursor back by Short seek period, 1 s by default",
+			"shortcut": [
+				","
+			]
+		},
+		{
+			"id": "cursor.seek-forward",
+			"feature": "audio.cursor",
+			"summary": "Moves the cursor forward by Short seek period",
+			"shortcut": [
+				"."
+			]
+		},
+		{
+			"id": "cursor.long-seek-back",
+			"feature": "audio.cursor",
+			"summary": "Moves the cursor back by Long seek period, 15 s by default",
+			"shortcut": [
+				"Shift+,"
+			]
+		},
+		{
+			"id": "cursor.long-seek-forward",
+			"feature": "audio.cursor",
+			"summary": "Moves the cursor forward by Long seek period",
+			"shortcut": [
+				"Shift+."
+			]
+		},
+		{
+			"id": "track.focus",
+			"feature": "audio.track-focus",
+			"summary": "Gives a track the keyboard focus",
+			"args": [
+				{
+					"name": "track",
+					"about": "the track's index"
+				}
+			]
+		},
+		{
+			"id": "focus.previous",
+			"feature": "audio.track-focus",
+			"summary": "Moves the focus to the previous track; Up in the track area runs it"
+		},
+		{
+			"id": "focus.next",
+			"feature": "audio.track-focus",
+			"summary": "Moves the focus to the next track; Down in the track area runs it"
+		},
+		{
+			"id": "focus.previous-select",
+			"feature": "audio.track-focus",
+			"summary": "Moves the focus to the previous track, selecting it and the track it leaves; Shift+Up in the track area runs it"
+		},
+		{
+			"id": "focus.next-select",
+			"feature": "audio.track-focus",
+			"summary": "Moves the focus to the next track, selecting it and the track it leaves; Shift+Down in the track area runs it"
+		},
+		{
+			"id": "focus.toggle",
+			"feature": "audio.track-focus",
+			"summary": "Adds the focused track to the selected tracks or removes it; Enter in the track area runs it"
+		},
+		{
+			"id": "track.menu",
+			"feature": "audio.track-focus",
+			"summary": "Opens a track's Track menu with its first item focused",
+			"args": [
+				{
+					"name": "track",
+					"about": "the track's index; left out, the focused track"
+				}
+			],
+			"result": "the names of the menu's items in order",
+			"shortcut": [
+				"Shift+M"
+			]
+		},
+		{
+			"id": "select.all-tracks",
+			"feature": "audio.select-commands",
+			"summary": "Extends the selected time to every track",
+			"shortcut": [
+				"Ctrl+Shift+K"
+			]
+		},
+		{
+			"id": "select.left-at-playback",
+			"feature": "audio.select-commands",
+			"summary": "Sets the selection's start at the play head",
+			"shortcut": [
+				"["
+			]
+		},
+		{
+			"id": "select.right-at-playback",
+			"feature": "audio.select-commands",
+			"summary": "Sets the selection's end at the play head",
+			"shortcut": [
+				"]"
+			]
+		},
+		{
+			"id": "select.track-start-to-cursor",
+			"feature": "audio.select-commands",
+			"summary": "Selects from the start of the selected tracks' audio to the cursor",
+			"shortcut": [
+				"Shift+J"
+			]
+		},
+		{
+			"id": "select.cursor-to-track-end",
+			"feature": "audio.select-commands",
+			"summary": "Selects from the cursor to the end of the selected tracks' audio",
+			"shortcut": [
+				"Shift+K"
+			]
+		},
+		{
+			"id": "select.track-start-to-end",
+			"feature": "audio.select-commands",
+			"summary": "Selects the selected tracks from the start of their audio to its end"
+		},
+		{
+			"id": "select.store",
+			"feature": "audio.select-commands",
+			"summary": "Stores the selection for Retrieve Selection"
+		},
+		{
+			"id": "select.retrieve",
+			"feature": "audio.select-commands",
+			"summary": "Selects the stored selection again"
+		},
+		{
+			"id": "select.previous-boundary-to-cursor",
+			"feature": "audio.select-commands",
+			"summary": "Selects from the clip start or end before the cursor to the cursor"
+		},
+		{
+			"id": "select.cursor-to-next-boundary",
+			"feature": "audio.select-commands",
+			"summary": "Selects from the cursor to the clip start or end after it"
+		},
+		{
+			"id": "select.previous-clip",
+			"feature": "audio.select-commands",
+			"summary": "Selects the time of the clip before the selection on the selected tracks",
+			"shortcut": [
+				"Alt+,"
+			]
+		},
+		{
+			"id": "select.next-clip",
+			"feature": "audio.select-commands",
+			"summary": "Selects the time of the clip after the selection on the selected tracks",
+			"shortcut": [
+				"Alt+."
+			]
+		},
+		{
+			"id": "select.store-cursor",
+			"feature": "audio.select-commands",
+			"summary": "Stores the cursor's position for Cursor to Stored Cursor Position"
+		},
+		{
+			"id": "cursor.to-stored",
+			"feature": "audio.select-commands",
+			"summary": "Moves the cursor to the stored cursor position"
+		},
+		{
+			"id": "select.zero-crossings",
+			"feature": "audio.select-commands",
+			"summary": "Moves the selection's start and end to the nearest points where the audio crosses zero",
+			"shortcut": [
+				"Z"
+			]
+		},
+		{
+			"id": "transport.looping",
+			"feature": "audio.looping",
+			"summary": "Turns looping on or off; while on, playback repeats the loop region",
+			"args": [
+				{
+					"name": "True",
+					"about": "true to switch it on, false to switch it off; left out, it flips"
+				}
+			],
+			"shortcut": [
+				"L"
+			]
+		},
+		{
+			"id": "transport.clear-loop",
+			"feature": "audio.looping",
+			"summary": "Removes the loop region and turns looping off",
+			"shortcut": [
+				"Shift+Alt+L"
+			]
+		},
+		{
+			"id": "transport.loop-to-selection",
+			"feature": "audio.looping",
+			"summary": "Sets the loop region to the selected time and turns looping on",
+			"shortcut": [
+				"Shift+L"
+			]
+		},
+		{
+			"id": "transport.loop-in",
+			"feature": "audio.looping",
+			"summary": "Sets the loop region's start at the cursor, or at the play head while playing"
+		},
+		{
+			"id": "transport.loop-out",
+			"feature": "audio.looping",
+			"summary": "Sets the loop region's end at the cursor, or at the play head while playing"
+		},
+		{
+			"id": "transport.loop-region",
+			"feature": "audio.looping",
+			"summary": "Sets the loop region and turns looping on, as dragging in the Timeline does",
+			"args": [
+				{
+					"name": "start",
+					"about": "the region's start"
+				},
+				{
+					"name": "end",
+					"about": "the region's end"
+				}
+			]
+		},
+		{
+			"id": "effect.amplify",
+			"feature": "audio.effects",
+			"summary": "Applies Amplify to the selected audio of the selected tracks as one undo step, as the Amplify dialog's Apply does. With no audio selected, every effect command rejects with the No audio selected text and changes nothing",
+			"args": [
+				{
+					"name": "amplification",
+					"about": "the gain in dB, from -50 to 50"
+				},
+				{
+					"name": "newPeakAmplitude",
+					"about": "the peak in dB the gain should give, set instead of amplification"
+				},
+				{
+					"name": "allowClipping",
+					"about": "true lets the new peak go above 0 dB; without it such a gain rejects and changes nothing, as the disabled Apply does",
+					"type": "boolean",
+					"default": false
+				},
+				{
+					"name": "preview",
+					"about": "true plays the start of the selection, up to 6 s, with these settings, as Preview does, and changes nothing; every effect and generator command with a dialog takes it"
+				}
+			]
+		},
+		{
+			"id": "effect.repeat-last",
+			"feature": "audio.effects",
+			"summary": "Applies the last effect again to the selection with the same settings, as Repeat Last Effect does; disabled before any effect",
+			"shortcut": [
+				"Ctrl+R"
+			]
+		},
+		{
+			"id": "effect.settings",
+			"feature": "audio.effects",
+			"summary": "Resolves with the values an effect's dialog shows as it opens on the selection, then after choosing preset and typing settings when they are given. Changes nothing",
+			"args": [
+				{
+					"name": "effect",
+					"about": "the command of the effect or generator, such as effect.amplify"
+				},
+				{
+					"name": "preset",
+					"about": "the name of a user or factory preset to choose, as Presets and settings does"
+				},
+				{
+					"name": "settings",
+					"about": "values typed into the dialog, keyed by arg name; the fields kept in step with them follow"
+				}
+			],
+			"result": "the dialog's values keyed by arg name, in the args' units, such as {amplification: 6.021, newPeakAmplitude: 0, allowClipping: false}"
+		},
+		{
+			"id": "effect.save-preset",
+			"feature": "audio.effects",
+			"summary": "Saves settings as a user preset of an effect, as Save Preset's OK does; user presets are kept between sessions",
+			"args": [
+				{
+					"name": "effect",
+					"about": "the command of the effect or generator, such as effect.amplify"
+				},
+				{
+					"name": "name",
+					"about": "the preset's name, as typed in Preset name"
+				},
+				{
+					"name": "settings",
+					"about": "the settings to save, keyed by arg name; a setting left out keeps the value the dialog opens with"
+				}
+			]
+		},
+		{
+			"id": "effect.normalize",
+			"feature": "audio.normalize",
+			"summary": "Applies Normalize to the selection, as the Normalize dialog's Apply does",
+			"args": [
+				{
+					"name": "removeDcOffset",
+					"about": "true centres the audio on 0.0 vertically",
+					"type": "boolean",
+					"default": true
+				},
+				{
+					"name": "normalizePeakAmplitude",
+					"about": "true scales the audio so its peak reaches peakAmplitude",
+					"type": "boolean",
+					"default": true
+				},
+				{
+					"name": "peakAmplitude",
+					"about": "the peak in dB",
+					"type": "number",
+					"default": -1,
+					"min": -145,
+					"max": 0
+				},
+				{
+					"name": "normalizeStereoChannelsIndependently",
+					"about": "true scales each channel of a stereo track on its own",
+					"type": "boolean",
+					"default": false
+				},
+				{
+					"name": "preview",
+					"about": "true plays the result as Preview does and changes nothing"
+				}
+			]
+		},
+		{
+			"id": "effect.fade-in",
+			"feature": "audio.fades",
+			"summary": "Fades the selection in, linearly from silence to full level"
+		},
+		{
+			"id": "effect.fade-out",
+			"feature": "audio.fades",
+			"summary": "Fades the selection out, linearly from full level to silence"
+		},
+		{
+			"id": "effect.invert",
+			"feature": "audio.invert",
+			"summary": "Negates every sample of the selection"
+		},
+		{
+			"id": "effect.reverse",
+			"feature": "audio.reverse",
+			"summary": "Reverses the selection sample for sample"
+		},
+		{
+			"id": "effect.repeat",
+			"feature": "audio.repeat",
+			"summary": "Repeats the selected audio, adding the copies straight after it, as the Repeat dialog's Apply does",
+			"args": [
+				{
+					"name": "numberOfRepeatsToAdd",
+					"about": "how many copies to add, 1 or more",
+					"type": "number",
+					"default": 1
+				},
+				{
+					"name": "preview",
+					"about": "true plays the result as Preview does and changes nothing"
+				}
+			]
+		},
+		{
+			"id": "effect.change-speed",
+			"feature": "audio.change-speed",
+			"summary": "Changes the selection's speed and pitch together, as the Change Speed and Pitch dialog's Apply does; faster audio gets shorter",
+			"args": [
+				{
+					"name": "speedMultiplier",
+					"about": "the speed as a multiple; 2 doubles it",
+					"type": "number",
+					"default": 1
+				},
+				{
+					"name": "percentChange",
+					"about": "the change in percent, set instead of speedMultiplier",
+					"type": "number",
+					"default": 0,
+					"min": -99,
+					"max": 400
+				},
+				{
+					"name": "standardVinylRpmFrom",
+					"about": "the record speed to change from, as the option's text, 33 1/3, 45, 78 or n/a; with standardVinylRpmTo it sets the speed",
+					"type": "string",
+					"default": "33 1/3",
+					"options": [
+						"33 1/3",
+						"45",
+						"78",
+						"n/a"
+					]
+				},
+				{
+					"name": "standardVinylRpmTo",
+					"about": "the record speed to change to, as for standardVinylRpmFrom"
+				},
+				{
+					"name": "newLength",
+					"about": "the selection's length after the change, in seconds, set instead of the speed"
+				},
+				{
+					"name": "preview",
+					"about": "true plays the result as Preview does and changes nothing"
+				}
+			]
+		},
+		{
+			"id": "effect.change-tempo",
+			"feature": "audio.change-tempo",
+			"summary": "Changes the selection's tempo without changing its pitch, as the Change Tempo dialog's Apply does",
+			"args": [
+				{
+					"name": "percentChange",
+					"about": "the change in percent; 100 halves the length",
+					"type": "number",
+					"default": 0,
+					"min": -95,
+					"max": 400
+				},
+				{
+					"name": "beatsPerMinuteFrom",
+					"about": "with beatsPerMinuteTo, sets the percent change from one tempo to another"
+				},
+				{
+					"name": "beatsPerMinuteTo",
+					"about": "the tempo to change to"
+				},
+				{
+					"name": "lengthTo",
+					"about": "the new length in seconds, set instead of the percent change"
+				},
+				{
+					"name": "useHighQualityStretching",
+					"about": "true uses the slower, better stretching",
+					"type": "boolean",
+					"default": false
+				},
+				{
+					"name": "preview",
+					"about": "true plays the result as Preview does and changes nothing"
+				}
+			]
+		},
+		{
+			"id": "effect.change-pitch",
+			"feature": "audio.change-pitch",
+			"summary": "Changes the selection's pitch without changing its tempo, as the Change Pitch dialog's Apply does; giving one of the linked settings sets the others",
+			"args": [
+				{
+					"name": "pitchFrom",
+					"about": "the note found in the selection, such as A or C#, as Pitch from shows it"
+				},
+				{
+					"name": "octaveFrom",
+					"about": "the octave beside Pitch from, such as 4 for A4"
+				},
+				{
+					"name": "pitchTo",
+					"about": "the note to change to, as Pitch to shows it"
+				},
+				{
+					"name": "octaveTo",
+					"about": "the octave beside Pitch to"
+				},
+				{
+					"name": "semitones",
+					"about": "the change in semitones",
+					"type": "number",
+					"default": 0
+				},
+				{
+					"name": "frequencyFrom",
+					"about": "the frequency found in the selection, in Hz"
+				},
+				{
+					"name": "frequencyTo",
+					"about": "the frequency to change to, in Hz"
+				},
+				{
+					"name": "percentChange",
+					"about": "the change in percent",
+					"type": "number",
+					"default": 0
+				},
+				{
+					"name": "useHighQualityStretching",
+					"about": "true uses the slower, better stretching",
+					"type": "boolean",
+					"default": false
+				},
+				{
+					"name": "preview",
+					"about": "true plays the result as Preview does and changes nothing"
+				}
+			]
+		},
+		{
+			"id": "effect.compressor",
+			"feature": "audio.compressor",
+			"summary": "Compresses the selection's dynamic range, as the Compressor dialog's Apply does",
+			"args": [
+				{
+					"name": "threshold",
+					"about": "the level in dB above which the audio is compressed",
+					"type": "number",
+					"default": -10,
+					"min": -60,
+					"max": 0
+				},
+				{
+					"name": "makeUpGain",
+					"about": "the gain in dB added after compressing",
+					"type": "number",
+					"default": 0,
+					"min": -30,
+					"max": 30
+				},
+				{
+					"name": "kneeWidth",
+					"about": "the width in dB of the bend around the threshold",
+					"type": "number",
+					"default": 5,
+					"min": 0,
+					"max": 30
+				},
+				{
+					"name": "ratio",
+					"about": "how much the level above the threshold is reduced",
+					"type": "number",
+					"default": 10,
+					"min": 1,
+					"max": 100
+				},
+				{
+					"name": "lookahead",
+					"about": "in ms",
+					"type": "number",
+					"default": 1,
+					"min": 0,
+					"max": 1000
+				},
+				{
+					"name": "attack",
+					"about": "in ms",
+					"type": "number",
+					"default": 30,
+					"min": 0,
+					"max": 200
+				},
+				{
+					"name": "release",
+					"about": "in ms",
+					"type": "number",
+					"default": 150,
+					"min": 0,
+					"max": 1000
+				},
+				{
+					"name": "preview",
+					"about": "true plays the result as Preview does and changes nothing"
+				}
+			]
+		},
+		{
+			"id": "effect.limiter",
+			"feature": "audio.limiter",
+			"summary": "Limits the selection's peaks, as the Limiter dialog's Apply does",
+			"args": [
+				{
+					"name": "threshold",
+					"about": "the level in dB the peaks are limited to",
+					"type": "number",
+					"default": -5,
+					"min": -30,
+					"max": 0
+				},
+				{
+					"name": "makeUpTarget",
+					"about": "the level in dB the limited audio's peaks are raised to",
+					"type": "number",
+					"default": -1,
+					"min": -30,
+					"max": 0
+				},
+				{
+					"name": "kneeWidth",
+					"about": "in dB",
+					"type": "number",
+					"default": 2,
+					"min": 0,
+					"max": 10
+				},
+				{
+					"name": "lookahead",
+					"about": "in ms",
+					"type": "number",
+					"default": 1,
+					"min": 0,
+					"max": 50
+				},
+				{
+					"name": "release",
+					"about": "in ms",
+					"type": "number",
+					"default": 20,
+					"min": 0,
+					"max": 1000
+				},
+				{
+					"name": "preview",
+					"about": "true plays the result as Preview does and changes nothing"
+				}
+			]
+		},
+		{
+			"id": "effect.high-pass",
+			"feature": "audio.pass-filters",
+			"summary": "Cuts the frequencies below a cutoff, as the High-Pass Filter dialog's Apply does",
+			"args": [
+				{
+					"name": "frequency",
+					"about": "the cutoff in Hz, from 1 to half the track's rate",
+					"type": "number",
+					"default": 1000
+				},
+				{
+					"name": "rollOff",
+					"about": "how steeply it cuts, in dB per octave, 6, 12, 24, 36 or 48",
+					"type": "number",
+					"default": 6
+				},
+				{
+					"name": "preview",
+					"about": "true plays the result as Preview does and changes nothing"
+				}
+			]
+		},
+		{
+			"id": "effect.low-pass",
+			"feature": "audio.pass-filters",
+			"summary": "Cuts the frequencies above a cutoff, as the Low-Pass Filter dialog's Apply does",
+			"args": [
+				{
+					"name": "frequency",
+					"about": "the cutoff in Hz, from 1 to half the track's rate",
+					"type": "number",
+					"default": 1000
+				},
+				{
+					"name": "rollOff",
+					"about": "how steeply it cuts, in dB per octave, 6, 12, 24, 36 or 48",
+					"type": "number",
+					"default": 6
+				},
+				{
+					"name": "preview",
+					"about": "true plays the result as Preview does and changes nothing"
+				}
+			]
+		},
+		{
+			"id": "effect.echo",
+			"feature": "audio.echo",
+			"summary": "Adds repeating echoes inside the selection, which keeps its length, as the Echo dialog's Apply does",
+			"args": [
+				{
+					"name": "delayTime",
+					"about": "the time in seconds between echoes",
+					"type": "number",
+					"default": 1
+				},
+				{
+					"name": "decayFactor",
+					"about": "each echo's level as a multiple of the one before",
+					"type": "number",
+					"default": 0.5
+				},
+				{
+					"name": "preview",
+					"about": "true plays the result as Preview does and changes nothing"
+				}
+			]
+		},
+		{
+			"id": "effect.truncate-silence",
+			"feature": "audio.truncate-silence",
+			"summary": "Shortens the silent stretches in the selection, as the Truncate Silence dialog's Apply does",
+			"args": [
+				{
+					"name": "threshold",
+					"about": "the level in dB below which audio counts as silence",
+					"type": "number",
+					"default": -20,
+					"min": -80,
+					"max": -20
+				},
+				{
+					"name": "duration",
+					"about": "the shortest silence acted on, in seconds",
+					"type": "number",
+					"default": 0.5,
+					"min": 0.1,
+					"max": 10000
+				},
+				{
+					"name": "action",
+					"about": "truncate (Truncate Detected Silence) or compress (Compress Excess Silence)",
+					"type": "string",
+					"default": "truncate",
+					"options": [
+						"truncate",
+						"compress"
+					]
+				},
+				{
+					"name": "truncateTo",
+					"about": "for truncate, the length in seconds each silence is cut to",
+					"type": "number",
+					"default": 0.5,
+					"min": 0,
+					"max": 10000
+				},
+				{
+					"name": "compressTo",
+					"about": "for compress, the percent of each silence's length beyond duration that is kept",
+					"type": "number",
+					"default": 50,
+					"min": 0,
+					"max": 99.9
+				},
+				{
+					"name": "truncateTracksIndependently",
+					"about": "true shortens each selected track's silences on its own",
+					"type": "boolean",
+					"default": false
+				},
+				{
+					"name": "preview",
+					"about": "true plays the result as Preview does and changes nothing"
+				}
+			]
+		},
+		{
+			"id": "effect.get-noise-profile",
+			"feature": "audio.noise-reduction",
+			"summary": "Learns the noise from the selected audio, as Get Noise Profile does; the profile lasts for the session"
+		},
+		{
+			"id": "effect.noise-reduction",
+			"feature": "audio.noise-reduction",
+			"summary": "Reduces the noise the noise profile describes in the selection, as the Noise Reduction dialog's Apply does. Without a profile it rejects with the alert's text, which asks for one first, and changes nothing",
+			"args": [
+				{
+					"name": "noiseReduction",
+					"about": "how much the noise is reduced, in dB",
+					"type": "number",
+					"default": 6,
+					"min": 0,
+					"max": 48
+				},
+				{
+					"name": "sensitivity",
+					"about": "from 0.01 to 24",
+					"type": "number",
+					"default": 6,
+					"min": 0.01,
+					"max": 24
+				},
+				{
+					"name": "frequencySmoothing",
+					"about": "in bands",
+					"type": "number",
+					"default": 6,
+					"min": 0,
+					"max": 12
+				},
+				{
+					"name": "residue",
+					"about": "true leaves only what would be removed, as the Residue radio does; false is Reduce",
+					"type": "boolean",
+					"default": false
+				},
+				{
+					"name": "preview",
+					"about": "true plays the result as Preview does and changes nothing"
+				}
+			]
+		},
+		{
+			"id": "generate.tone",
+			"feature": "audio.tone",
+			"summary": "Generates a tone, as the Tone dialog's Generate does. Every generator's sound replaces the selection, is inserted at the cursor, or goes on a new track named after the generator at 0 s when no track is selected",
+			"args": [
+				{
+					"name": "waveform",
+					"about": "sine, square, sawtooth, square-no-alias or triangle",
+					"type": "string",
+					"default": "sine",
+					"options": [
+						"sine",
+						"square",
+						"sawtooth",
+						"square-no-alias",
+						"triangle"
+					]
+				},
+				{
+					"name": "frequency",
+					"about": "in Hz, from 1 to half the project rate",
+					"type": "number",
+					"default": 440,
+					"min": 1,
+					"max": 22050
+				},
+				{
+					"name": "amplitude",
+					"about": "the peak",
+					"type": "number",
+					"default": 0.8,
+					"min": 0,
+					"max": 1
+				},
+				{
+					"name": "duration",
+					"about": "in seconds; every generator takes it, opening at the selection's length, or 30 s with only a cursor or nothing selected"
+				},
+				{
+					"name": "preview",
+					"about": "true plays the result as Preview does and changes nothing"
+				}
+			]
+		},
+		{
+			"id": "generate.noise",
+			"feature": "audio.noise",
+			"summary": "Generates noise, as the Noise dialog's Generate does",
+			"args": [
+				{
+					"name": "noiseType",
+					"about": "white, pink or brownian",
+					"type": "string",
+					"default": "white",
+					"options": [
+						"white",
+						"pink",
+						"brownian"
+					]
+				},
+				{
+					"name": "amplitude",
+					"about": "the peak",
+					"type": "number",
+					"default": 0.8,
+					"min": 0,
+					"max": 1
+				},
+				{
+					"name": "duration",
+					"about": "in seconds"
+				},
+				{
+					"name": "preview",
+					"about": "true plays the result as Preview does and changes nothing"
+				}
+			]
+		},
+		{
+			"id": "generate.silence",
+			"feature": "audio.silence",
+			"summary": "Generates silence, as the Silence dialog's Generate does",
+			"args": [
+				{
+					"name": "duration",
+					"about": "in seconds"
+				},
+				{
+					"name": "preview",
+					"about": "true plays the result as Preview does and changes nothing"
+				}
+			]
+		},
+		{
+			"id": "devices.playback-device",
+			"feature": "audio.devices",
+			"summary": "Chooses the device playback uses, as Audio Setup > Playback Device does",
+			"args": [
+				{
+					"name": "device",
+					"about": "the device's name, as the submenu lists it"
+				}
+			]
+		},
+		{
+			"id": "devices.recording-device",
+			"feature": "audio.devices",
+			"summary": "Chooses the device recording uses, as Audio Setup > Recording Device does",
+			"args": [
+				{
+					"name": "device",
+					"about": "the device's name, as the submenu lists it"
+				}
+			]
+		},
+		{
+			"id": "devices.recording-channels",
+			"feature": "audio.devices",
+			"summary": "Chooses how many channels recording takes from the recording device, as Audio Setup > Recording Channels does",
+			"args": [
+				{
+					"name": "channels",
+					"about": "1 (Mono) or 2 (Stereo)"
+				}
+			]
+		},
+		{
+			"id": "devices.rescan",
+			"feature": "audio.devices",
+			"summary": "Finds the devices added or removed since the last scan, as Rescan Audio Devices does"
+		},
+		{
+			"id": "devices.plug",
+			"feature": "audio.devices",
+			"summary": "Headless only, as transport.wait is: the test machine gains an audio device, as plugging one in does. Audio Setup lists it after devices.rescan",
+			"args": [
+				{
+					"name": "name",
+					"about": "the device's name, such as Test Output 2"
+				},
+				{
+					"name": "kind",
+					"about": "playback or recording"
+				}
+			]
+		},
+		{
+			"id": "devices.test-input",
+			"feature": "audio.devices",
+			"summary": "Headless only: sets what Test Input, the test machine's recording device, plays in a loop, which the tests set to test-input.wav. A mono file plays on every channel recorded. Until then Test Input is silent",
+			"args": [
+				{
+					"name": "files",
+					"about": "one audio file, with its name and bytes",
+					"type": "files"
+				}
+			]
+		},
+		{
+			"id": "transport.record",
+			"feature": "audio.record",
+			"summary": "Records from the chosen recording device into the selected tracks from the selection's start when they have as many channels as Recording Channels, else as transport.record-new-track does. transport.play (Space) and transport.stop stop it, transport.pause pauses it, transport.wait moves it on",
+			"shortcut": [
+				"R"
+			]
+		},
+		{
+			"id": "transport.record-new-track",
+			"feature": "audio.record",
+			"summary": "Records as transport.record does onto a new track, named after Default audio track name and a number, from the cursor",
+			"shortcut": [
+				"Shift+R"
+			]
+		},
+		{
+			"id": "effect.loudness-normalization",
+			"feature": "audio.loudness",
+			"summary": "Applies Loudness Normalization, which brings the selected audio to the target perceived loudness or RMS level",
+			"args": [
+				{
+					"name": "normalize",
+					"about": "perceived-loudness, measured in LUFS as in EBU R 128, or rms, in dB",
+					"type": "string",
+					"default": "perceived-loudness",
+					"options": [
+						"perceived-loudness",
+						"rms"
+					]
+				},
+				{
+					"name": "target",
+					"about": "the Target",
+					"type": "number",
+					"default": -23,
+					"min": -145,
+					"max": 0
+				},
+				{
+					"name": "normalizeStereoChannelsIndependently",
+					"about": "true or false",
+					"type": "boolean",
+					"default": false
+				},
+				{
+					"name": "treatMonoAsDualMono",
+					"about": "true or false; while true, a mono track counts as dual-mono",
+					"type": "boolean",
+					"default": true
+				}
+			]
+		},
+		{
+			"id": "effect.bass-treble",
+			"feature": "audio.bass-treble",
+			"summary": "Applies Bass and Treble, a low shelf and a high shelf, to the selected audio",
+			"args": [
+				{
+					"name": "bass",
+					"about": "Bass in dB",
+					"type": "number",
+					"default": 0,
+					"min": -30,
+					"max": 30
+				},
+				{
+					"name": "treble",
+					"about": "Treble in dB",
+					"type": "number",
+					"default": 0,
+					"min": -30,
+					"max": 30
+				},
+				{
+					"name": "volume",
+					"about": "Volume in dB",
+					"type": "number",
+					"default": 0,
+					"min": -30,
+					"max": 30
+				},
+				{
+					"name": "linkVolumeControlToToneControls",
+					"about": "true or false",
+					"type": "boolean",
+					"default": false
+				}
+			]
+		},
+		{
+			"id": "effect.graphic-eq",
+			"feature": "audio.graphic-eq",
+			"summary": "Applies Graphic EQ, 31 bands in third octaves from 20 Hz to 20 kHz, to the selected audio",
+			"args": [
+				{
+					"name": "bands",
+					"about": "the gains in dB to set, from -20 to 20, as an object keyed by each slider's frequency in Hz, such as 100 for the 100 Hz slider and 1000 for 1 kHz; bands left out keep their value"
+				}
+			]
+		},
+		{
+			"id": "effect.filter-curve",
+			"feature": "audio.filter-curve",
+			"summary": "Applies Filter Curve EQ to the selected audio; the gain runs straight between points over log frequency and stays level beyond the outermost points",
+			"args": [
+				{
+					"name": "points",
+					"about": "the curve's points, lowest frequency first, each an object with frequency in Hz and gain in dB; an empty list is flat at 0 dB"
+				}
+			]
+		},
+		{
+			"id": "effect.notch-filter",
+			"feature": "audio.notch",
+			"summary": "Applies Notch Filter, which removes a narrow band around a frequency, to the selected audio",
+			"args": [
+				{
+					"name": "frequency",
+					"about": "Frequency in Hz",
+					"type": "number",
+					"default": 60
+				},
+				{
+					"name": "q",
+					"about": "Q, 0.1 and up; higher is narrower",
+					"type": "number",
+					"default": 1
+				}
+			]
+		},
+		{
+			"id": "effect.shelf-filter",
+			"feature": "audio.shelf",
+			"summary": "Applies Shelf Filter, which raises or lowers everything below or above a frequency, to the selected audio",
+			"args": [
+				{
+					"name": "filterType",
+					"about": "low-shelf or high-shelf",
+					"type": "string",
+					"default": "low-shelf",
+					"options": [
+						"low-shelf",
+						"high-shelf"
+					]
+				},
+				{
+					"name": "frequency",
+					"about": "Frequency in Hz",
+					"type": "number",
+					"default": 1000,
+					"min": 10,
+					"max": 10000
+				},
+				{
+					"name": "amount",
+					"about": "Amount in dB",
+					"type": "number",
+					"default": -6,
+					"min": -72,
+					"max": 72
+				}
+			]
+		},
+		{
+			"id": "effect.classic-filters",
+			"feature": "audio.classic-filters",
+			"summary": "Applies Classic Filters, a Butterworth or Chebyshev lowpass or highpass filter, to the selected audio",
+			"args": [
+				{
+					"name": "filterType",
+					"about": "butterworth, chebyshev-type-i or chebyshev-type-ii",
+					"type": "string",
+					"default": "butterworth",
+					"options": [
+						"butterworth",
+						"chebyshev-type-i",
+						"chebyshev-type-ii"
+					]
+				},
+				{
+					"name": "order",
+					"about": "the Order",
+					"type": "number",
+					"default": 1,
+					"min": 1,
+					"max": 10
+				},
+				{
+					"name": "passbandRipple",
+					"about": "Passband Ripple in dB, for chebyshev-type-i",
+					"type": "number",
+					"default": 1
+				},
+				{
+					"name": "subtype",
+					"about": "lowpass or highpass",
+					"type": "string",
+					"default": "lowpass",
+					"options": [
+						"lowpass",
+						"highpass"
+					]
+				},
+				{
+					"name": "cutoff",
+					"about": "Cutoff in Hz",
+					"type": "number",
+					"default": 1000
+				},
+				{
+					"name": "minimumStopbandAttenuation",
+					"about": "Minimum Stopband Attenuation in dB, for chebyshev-type-ii",
+					"type": "number",
+					"default": 30
+				}
+			]
+		},
+		{
+			"id": "effect.auto-duck",
+			"feature": "audio.auto-duck",
+			"summary": "Applies Auto Duck, which lowers the selected audio while the control track, the track below the selected tracks, is above the threshold. With no track below, it rejects with the alert's text",
+			"args": [
+				{
+					"name": "duckAmount",
+					"about": "Duck amount in dB",
+					"type": "number",
+					"default": -12
+				},
+				{
+					"name": "maximumPause",
+					"about": "Maximum pause in seconds",
+					"type": "number",
+					"default": 1
+				},
+				{
+					"name": "outerFadeDownLength",
+					"about": "Outer fade down length in seconds",
+					"type": "number",
+					"default": 0.5
+				},
+				{
+					"name": "outerFadeUpLength",
+					"about": "Outer fade up length in seconds"
+				},
+				{
+					"name": "innerFadeDownLength",
+					"about": "Inner fade down length in seconds"
+				},
+				{
+					"name": "innerFadeUpLength",
+					"about": "Inner fade up length in seconds"
+				},
+				{
+					"name": "threshold",
+					"about": "Threshold in dB",
+					"type": "number",
+					"default": -30
+				}
+			]
+		},
+		{
+			"id": "effect.adjustable-fade",
+			"feature": "audio.adjustable-fade",
+			"summary": "Applies Adjustable Fade, a fade of the chosen shape between two levels, to the selected audio",
+			"args": [
+				{
+					"name": "fadeType",
+					"about": "fade-up, fade-down, s-curve-up or s-curve-down",
+					"type": "string",
+					"default": "fade-up",
+					"options": [
+						"fade-up",
+						"fade-down",
+						"s-curve-up",
+						"s-curve-down"
+					]
+				},
+				{
+					"name": "midFadeAdjust",
+					"about": "Mid-fade Adjust in percent",
+					"type": "number",
+					"default": 0,
+					"min": -100,
+					"max": 100
+				},
+				{
+					"name": "startEndAs",
+					"about": "percent-of-original or db-gain, the unit of start and end",
+					"type": "string",
+					"default": "percent-of-original",
+					"options": [
+						"percent-of-original",
+						"db-gain"
+					]
+				},
+				{
+					"name": "start",
+					"about": "Start (or end)",
+					"type": "number",
+					"default": 0
+				},
+				{
+					"name": "end",
+					"about": "End (or start)",
+					"type": "number",
+					"default": 100
+				},
+				{
+					"name": "handyPresets",
+					"about": "none, or a preset as its option reads in lowercase with hyphens, such as linear-in, linear-out or s-curve-out, which overrides the other settings",
+					"type": "string",
+					"default": "none"
+				}
+			]
+		},
+		{
+			"id": "effect.crossfade-clips",
+			"feature": "audio.crossfades",
+			"summary": "Crossfades two touching clips across the selection, fading the first out and the second in, and joins them into one clip"
+		},
+		{
+			"id": "effect.crossfade-tracks",
+			"feature": "audio.crossfades",
+			"summary": "Applies Crossfade Tracks to two selected tracks, fading one out and the other in across the selection",
+			"args": [
+				{
+					"name": "fadeType",
+					"about": "constant-gain, constant-power-1, constant-power-2 or custom-curve",
+					"type": "string",
+					"default": "constant-gain",
+					"options": [
+						"constant-gain",
+						"constant-power-1",
+						"constant-power-2",
+						"custom-curve"
+					]
+				},
+				{
+					"name": "customCurve",
+					"about": "Custom curve, for custom-curve",
+					"type": "number",
+					"default": 0,
+					"min": 0,
+					"max": 1
+				},
+				{
+					"name": "fadeDirection",
+					"about": "automatic, alternating-out-in or alternating-in-out",
+					"type": "string",
+					"default": "automatic",
+					"options": [
+						"automatic",
+						"alternating-out-in",
+						"alternating-in-out"
+					]
+				}
+			]
+		},
+		{
+			"id": "effect.studio-fade-out",
+			"feature": "audio.studio-fade-out",
+			"summary": "Fades the selected audio out to silence along a curve, with high frequencies fading first"
+		},
+		{
+			"id": "effect.paulstretch",
+			"feature": "audio.paulstretch",
+			"summary": "Applies Paulstretch, which stretches the selected audio to many times its length",
+			"args": [
+				{
+					"name": "stretchFactor",
+					"about": "Stretch Factor, 1 and up",
+					"type": "number",
+					"default": 10
+				},
+				{
+					"name": "timeResolution",
+					"about": "Time Resolution in seconds, 0.01 and up",
+					"type": "number",
+					"default": 0.25
+				}
+			]
+		},
+		{
+			"id": "effect.sliding-stretch",
+			"feature": "audio.sliding-stretch",
+			"summary": "Applies Sliding Stretch, which changes tempo and pitch gradually from the start of the selected audio to its end",
+			"args": [
+				{
+					"name": "initialTempoChange",
+					"about": "Initial Tempo Change in percent",
+					"type": "number",
+					"default": 0,
+					"min": -90,
+					"max": 500
+				},
+				{
+					"name": "finalTempoChange",
+					"about": "Final Tempo Change in percent",
+					"type": "number",
+					"default": 0,
+					"min": -90,
+					"max": 500
+				},
+				{
+					"name": "initialPitchShift",
+					"about": "Initial Pitch Shift in semitones; the percent field follows it",
+					"type": "number",
+					"default": 0,
+					"min": -12,
+					"max": 12
+				},
+				{
+					"name": "finalPitchShift",
+					"about": "Final Pitch Shift in semitones; the percent field follows it",
+					"type": "number",
+					"default": 0,
+					"min": -12,
+					"max": 12
+				}
+			]
+		},
+		{
+			"id": "effect.click-removal",
+			"feature": "audio.click-removal",
+			"summary": "Applies Click Removal, which removes clicks and pops from the selected audio",
+			"args": [
+				{
+					"name": "threshold",
+					"about": "Threshold; lower is more sensitive",
+					"type": "number",
+					"default": 200,
+					"min": 0,
+					"max": 900
+				},
+				{
+					"name": "maxSpikeWidth",
+					"about": "Max Spike Width; higher is more sensitive",
+					"type": "number",
+					"default": 20,
+					"min": 0,
+					"max": 40
+				}
+			]
+		},
+		{
+			"id": "effect.clip-fix",
+			"feature": "audio.clip-fix",
+			"summary": "Applies Clip Fix, which rebuilds clipped peaks in the selected audio",
+			"args": [
+				{
+					"name": "thresholdOfClipping",
+					"about": "Threshold of Clipping in percent",
+					"type": "number",
+					"default": 95,
+					"min": 0,
+					"max": 100
+				},
+				{
+					"name": "reduceAmplitudeToAllowForRestoredPeaks",
+					"about": "the reduction in dB",
+					"type": "number",
+					"default": -9,
+					"min": -30,
+					"max": 0
+				}
+			]
+		},
+		{
+			"id": "effect.noise-gate",
+			"feature": "audio.noise-gate",
+			"summary": "Applies Noise Gate, which lowers the selected audio while it is below the threshold. With selectFunction analyze-noise-level it changes nothing and resolves with the noise level instead",
+			"args": [
+				{
+					"name": "selectFunction",
+					"about": "gate or analyze-noise-level",
+					"type": "string",
+					"default": "gate",
+					"options": [
+						"gate",
+						"analyze-noise-level"
+					]
+				},
+				{
+					"name": "stereoLinking",
+					"about": "link-stereo-tracks or dont-link-stereo",
+					"type": "string",
+					"default": "link-stereo-tracks",
+					"options": [
+						"link-stereo-tracks",
+						"dont-link-stereo"
+					]
+				},
+				{
+					"name": "gateThreshold",
+					"about": "Gate threshold in dB",
+					"type": "number",
+					"default": -40,
+					"min": -96,
+					"max": -6
+				},
+				{
+					"name": "gateFrequenciesAbove",
+					"about": "Gate frequencies above in kHz",
+					"type": "number",
+					"default": 0,
+					"min": 0,
+					"max": 10
+				},
+				{
+					"name": "levelReduction",
+					"about": "Level reduction in dB",
+					"type": "number",
+					"default": -24,
+					"min": -100,
+					"max": 0
+				},
+				{
+					"name": "attack",
+					"about": "Attack in ms",
+					"type": "number",
+					"default": 10,
+					"min": 1,
+					"max": 1000
+				},
+				{
+					"name": "hold",
+					"about": "Hold in ms",
+					"type": "number",
+					"default": 50,
+					"min": 0,
+					"max": 2000
+				},
+				{
+					"name": "decay",
+					"about": "Decay in ms",
+					"type": "number",
+					"default": 100,
+					"min": 10,
+					"max": 4000
+				}
+			],
+			"result": "with selectFunction analyze-noise-level, an AudioAnalysis whose message reports the noise level"
+		},
+		{
+			"id": "effect.repair",
+			"feature": "audio.repair",
+			"summary": "Rebuilds up to 128 samples of the selected audio on one track from the audio on each side. A longer selection rejects with the message telling the user to select a tiny fraction of a second"
+		},
+		{
+			"id": "effect.delay",
+			"feature": "audio.delay",
+			"summary": "Applies Delay, which adds a series of echoes that may lengthen the selected audio",
+			"args": [
+				{
+					"name": "delayType",
+					"about": "regular, bouncing-ball or reverse-bouncing-ball",
+					"type": "string",
+					"default": "regular",
+					"options": [
+						"regular",
+						"bouncing-ball",
+						"reverse-bouncing-ball"
+					]
+				},
+				{
+					"name": "delayLevelPerEcho",
+					"about": "Delay level per echo in dB",
+					"type": "number",
+					"default": -6,
+					"min": -30,
+					"max": 1
+				},
+				{
+					"name": "delayTime",
+					"about": "Delay time in seconds",
+					"type": "number",
+					"default": 0.3,
+					"min": 0,
+					"max": 5
+				},
+				{
+					"name": "pitchChangeEffect",
+					"about": "pitch-tempo, low-quality-pitch-shift or high-quality-pitch-shift",
+					"type": "string",
+					"default": "pitch-tempo",
+					"options": [
+						"pitch-tempo",
+						"low-quality-pitch-shift",
+						"high-quality-pitch-shift"
+					]
+				},
+				{
+					"name": "pitchChangePerEcho",
+					"about": "Pitch change per echo in semitones",
+					"type": "number",
+					"default": 0,
+					"min": -2,
+					"max": 2
+				},
+				{
+					"name": "numberOfEchoes",
+					"about": "Number of echoes",
+					"type": "number",
+					"default": 5,
+					"min": 1,
+					"max": 30
+				},
+				{
+					"name": "allowDurationToChange",
+					"about": "true for Yes, false for No",
+					"type": "boolean",
+					"default": true
+				}
+			]
+		},
+		{
+			"id": "effect.reverb",
+			"feature": "audio.reverb",
+			"summary": "Applies Reverb to the selected audio; the reverberation stays inside the selection",
+			"args": [
+				{
+					"name": "roomSize",
+					"about": "Room Size in percent",
+					"type": "number",
+					"default": 75,
+					"min": 0,
+					"max": 100
+				},
+				{
+					"name": "preDelay",
+					"about": "Pre-delay in ms",
+					"type": "number",
+					"default": 10,
+					"min": 0,
+					"max": 200
+				},
+				{
+					"name": "reverberance",
+					"about": "Reverberance in percent",
+					"type": "number",
+					"default": 50,
+					"min": 0,
+					"max": 100
+				},
+				{
+					"name": "damping",
+					"about": "Damping in percent",
+					"type": "number",
+					"default": 50
+				},
+				{
+					"name": "toneLow",
+					"about": "Tone Low in percent",
+					"type": "number",
+					"default": 100
+				},
+				{
+					"name": "toneHigh",
+					"about": "Tone High in percent",
+					"type": "number",
+					"default": 100
+				},
+				{
+					"name": "wetGain",
+					"about": "Wet Gain in dB",
+					"type": "number",
+					"default": -1,
+					"min": -20,
+					"max": 10
+				},
+				{
+					"name": "dryGain",
+					"about": "Dry Gain in dB",
+					"type": "number",
+					"default": -1
+				},
+				{
+					"name": "stereoWidth",
+					"about": "Stereo Width in percent",
+					"type": "number",
+					"default": 100
+				},
+				{
+					"name": "wetOnly",
+					"about": "true or false",
+					"type": "boolean",
+					"default": false
+				}
+			]
+		},
+		{
+			"id": "effect.distortion",
+			"feature": "audio.distortion",
+			"summary": "Applies Distortion of the chosen type to the selected audio",
+			"args": [
+				{
+					"name": "distortionType",
+					"about": "the type as its option reads, in lowercase with hyphens and without brackets, such as hard-clipping, soft-overdrive, cubic-curve or hard-limiter-1413",
+					"type": "string",
+					"default": "hard-clipping"
+				},
+				{
+					"name": "dcBlockingFilter",
+					"about": "true or false",
+					"type": "boolean",
+					"default": false
+				},
+				{
+					"name": "clippingLevel",
+					"about": "Clipping level in dB",
+					"type": "number",
+					"default": -6,
+					"min": -100,
+					"max": 0
+				},
+				{
+					"name": "drive",
+					"about": "Drive",
+					"type": "number",
+					"default": 50,
+					"min": 0,
+					"max": 100
+				},
+				{
+					"name": "makeUpGain",
+					"about": "Make-up Gain",
+					"type": "number",
+					"default": 50,
+					"min": 0,
+					"max": 100
+				},
+				{
+					"name": "noiseFloor",
+					"about": "Noise Floor in dB",
+					"type": "number",
+					"default": -70,
+					"min": -80,
+					"max": -20
+				},
+				{
+					"name": "numberOfRepeats",
+					"about": "Number of repeats",
+					"type": "number",
+					"default": 1,
+					"min": 0,
+					"max": 5
+				}
+			]
+		},
+		{
+			"id": "effect.phaser",
+			"feature": "audio.modulation",
+			"summary": "Applies Phaser to the selected audio",
+			"args": [
+				{
+					"name": "stages",
+					"about": "Stages",
+					"type": "number",
+					"default": 2,
+					"min": 2,
+					"max": 24
+				},
+				{
+					"name": "dryWet",
+					"about": "Dry/Wet",
+					"type": "number",
+					"default": 128,
+					"min": 0,
+					"max": 255
+				},
+				{
+					"name": "lfoFrequency",
+					"about": "LFO Frequency in Hz",
+					"type": "number",
+					"default": 0.4,
+					"min": 0.001,
+					"max": 4
+				},
+				{
+					"name": "lfoStartPhase",
+					"about": "LFO Start Phase in degrees",
+					"type": "number",
+					"default": 0,
+					"min": 0,
+					"max": 360
+				},
+				{
+					"name": "depth",
+					"about": "Depth",
+					"type": "number",
+					"default": 100,
+					"min": 0,
+					"max": 255
+				},
+				{
+					"name": "feedback",
+					"about": "Feedback in percent",
+					"type": "number",
+					"default": 0,
+					"min": -100,
+					"max": 100
+				},
+				{
+					"name": "outputGain",
+					"about": "Output gain in dB",
+					"type": "number",
+					"default": -6,
+					"min": -30,
+					"max": 30
+				}
+			]
+		},
+		{
+			"id": "effect.tremolo",
+			"feature": "audio.modulation",
+			"summary": "Applies Tremolo, which makes the level of the selected audio rise and fall",
+			"args": [
+				{
+					"name": "waveformType",
+					"about": "sine, triangle, sawtooth, inverse-sawtooth or square",
+					"type": "string",
+					"default": "sine",
+					"options": [
+						"sine",
+						"triangle",
+						"sawtooth",
+						"inverse-sawtooth",
+						"square"
+					]
+				},
+				{
+					"name": "startingPhase",
+					"about": "Starting phase in degrees",
+					"type": "number",
+					"default": 0,
+					"min": -180,
+					"max": 180
+				},
+				{
+					"name": "wetLevel",
+					"about": "Wet level in percent",
+					"type": "number",
+					"default": 40,
+					"min": 1,
+					"max": 100
+				},
+				{
+					"name": "frequency",
+					"about": "Frequency in Hz",
+					"type": "number",
+					"default": 4
+				}
+			]
+		},
+		{
+			"id": "effect.wahwah",
+			"feature": "audio.modulation",
+			"summary": "Applies Wahwah to the selected audio",
+			"args": [
+				{
+					"name": "lfoFrequency",
+					"about": "LFO Frequency in Hz",
+					"type": "number",
+					"default": 1.5,
+					"min": 0.1,
+					"max": 4
+				},
+				{
+					"name": "lfoStartPhase",
+					"about": "LFO Start Phase in degrees",
+					"type": "number",
+					"default": 0,
+					"min": 0,
+					"max": 360
+				},
+				{
+					"name": "depth",
+					"about": "Depth in percent",
+					"type": "number",
+					"default": 70,
+					"min": 0,
+					"max": 100
+				},
+				{
+					"name": "resonance",
+					"about": "Resonance",
+					"type": "number",
+					"default": 2.5,
+					"min": 0.1,
+					"max": 10
+				},
+				{
+					"name": "wahFrequencyOffset",
+					"about": "Wah Frequency Offset in percent",
+					"type": "number",
+					"default": 30,
+					"min": 0,
+					"max": 100
+				},
+				{
+					"name": "outputGain",
+					"about": "Output gain in dB",
+					"type": "number",
+					"default": -6,
+					"min": -30,
+					"max": 30
+				}
+			]
+		},
+		{
+			"id": "effect.vocoder",
+			"feature": "audio.vocoder",
+			"summary": "Applies Vocoder to the selected stereo tracks, shaping the carrier in the right channel with the voice in the left. With no stereo track selected it rejects with the alert's text",
+			"args": [
+				{
+					"name": "distance",
+					"about": "Distance",
+					"type": "number",
+					"default": 20,
+					"min": 1,
+					"max": 120
+				},
+				{
+					"name": "outputChoice",
+					"about": "both-channels or right-only",
+					"type": "string",
+					"default": "both-channels",
+					"options": [
+						"both-channels",
+						"right-only"
+					]
+				},
+				{
+					"name": "numberOfVocoderBands",
+					"about": "Number of vocoder bands",
+					"type": "number",
+					"default": 40,
+					"min": 10,
+					"max": 240
+				},
+				{
+					"name": "amplitudeOfCarrierWave",
+					"about": "Amplitude of carrier wave in percent",
+					"type": "number",
+					"default": 100,
+					"min": 0,
+					"max": 100
+				},
+				{
+					"name": "amplitudeOfWhiteNoise",
+					"about": "Amplitude of white noise in percent",
+					"type": "number",
+					"default": 0,
+					"min": 0,
+					"max": 100
+				},
+				{
+					"name": "amplitudeOfRadarNeedles",
+					"about": "Amplitude of Radar Needles in percent",
+					"type": "number",
+					"default": 0,
+					"min": 0,
+					"max": 100
+				},
+				{
+					"name": "frequencyOfRadarNeedles",
+					"about": "Frequency of Radar Needles in Hz",
+					"type": "number",
+					"default": 30,
+					"min": 1,
+					"max": 100
+				}
+			]
+		},
+		{
+			"id": "effect.legacy-compressor",
+			"feature": "audio.legacy-dynamics",
+			"summary": "Applies Legacy Compressor to the selected audio",
+			"args": [
+				{
+					"name": "threshold",
+					"about": "Threshold in dB",
+					"type": "number",
+					"default": -12,
+					"min": -60,
+					"max": -1
+				},
+				{
+					"name": "noiseFloor",
+					"about": "Noise Floor in dB",
+					"type": "number",
+					"default": -40,
+					"min": -80,
+					"max": -20
+				},
+				{
+					"name": "ratio",
+					"about": "Ratio, such as 2 for 2:1",
+					"type": "number",
+					"default": 2,
+					"min": 1.1,
+					"max": 10
+				},
+				{
+					"name": "attackTime",
+					"about": "Attack Time in seconds",
+					"type": "number",
+					"default": 0.2
+				},
+				{
+					"name": "releaseTime",
+					"about": "Release Time in seconds",
+					"type": "number",
+					"default": 1
+				},
+				{
+					"name": "makeUpGainFor0DbAfterCompressing",
+					"about": "true or false",
+					"type": "boolean",
+					"default": true
+				},
+				{
+					"name": "compressBasedOnPeaks",
+					"about": "true or false",
+					"type": "boolean",
+					"default": false
+				}
+			]
+		},
+		{
+			"id": "effect.legacy-limiter",
+			"feature": "audio.legacy-dynamics",
+			"summary": "Applies Legacy Limiter to the selected audio",
+			"args": [
+				{
+					"name": "type",
+					"about": "soft-limit, hard-limit, soft-clip or hard-clip",
+					"type": "string",
+					"default": "soft-limit",
+					"options": [
+						"soft-limit",
+						"hard-limit",
+						"soft-clip",
+						"hard-clip"
+					]
+				},
+				{
+					"name": "inputGainMonoLeft",
+					"about": "Input Gain mono/Left in dB",
+					"type": "number",
+					"default": 0,
+					"min": 0,
+					"max": 10
+				},
+				{
+					"name": "inputGainRight",
+					"about": "Input Gain Right in dB",
+					"type": "number",
+					"default": 0,
+					"min": 0,
+					"max": 10
+				},
+				{
+					"name": "limitTo",
+					"about": "Limit to in dB",
+					"type": "number",
+					"default": -3,
+					"min": -10,
+					"max": 0
+				},
+				{
+					"name": "hold",
+					"about": "Hold in ms",
+					"type": "number",
+					"default": 10,
+					"min": 1,
+					"max": 50
+				},
+				{
+					"name": "applyMakeUpGain",
+					"about": "true for Yes, false for No",
+					"type": "boolean",
+					"default": false
+				}
+			]
+		},
+		{
+			"id": "generate.chirp",
+			"feature": "audio.chirp",
+			"summary": "Generates a Chirp, a tone sweeping in frequency and amplitude, placed as Generate places every generator's sound",
+			"args": [
+				{
+					"name": "waveform",
+					"about": "sine, square, sawtooth, square-no-alias or triangle",
+					"type": "string",
+					"default": "sine",
+					"options": [
+						"sine",
+						"square",
+						"sawtooth",
+						"square-no-alias",
+						"triangle"
+					]
+				},
+				{
+					"name": "frequencyStart",
+					"about": "Frequency start in Hz",
+					"type": "number",
+					"default": 440
+				},
+				{
+					"name": "frequencyEnd",
+					"about": "Frequency end in Hz",
+					"type": "number",
+					"default": 1320
+				},
+				{
+					"name": "amplitudeStart",
+					"about": "Amplitude start",
+					"type": "number",
+					"default": 0.8,
+					"min": 0,
+					"max": 1
+				},
+				{
+					"name": "amplitudeEnd",
+					"about": "Amplitude end",
+					"type": "number",
+					"default": 0.1,
+					"min": 0,
+					"max": 1
+				},
+				{
+					"name": "interpolation",
+					"about": "linear or logarithmic",
+					"type": "string",
+					"default": "linear",
+					"options": [
+						"linear",
+						"logarithmic"
+					]
+				},
+				{
+					"name": "duration",
+					"about": "Duration in seconds"
+				}
+			]
+		},
+		{
+			"id": "generate.dtmf-tones",
+			"feature": "audio.dtmf",
+			"summary": "Generates DTMF Tones, the telephone dialling tones of a sequence, placed as Generate places every generator's sound",
+			"args": [
+				{
+					"name": "dtmfSequence",
+					"about": "DTMF sequence, of 0 to 9, A to D, star, hash and letters, which dial as on a phone keypad",
+					"type": "string",
+					"default": "audacity"
+				},
+				{
+					"name": "amplitude",
+					"about": "Amplitude",
+					"type": "number",
+					"default": 0.8,
+					"min": 0,
+					"max": 1
+				},
+				{
+					"name": "dutyCycle",
+					"about": "Duty cycle in percent, the share of each digit's time that is tone",
+					"type": "number",
+					"default": 55,
+					"min": 0,
+					"max": 100
+				},
+				{
+					"name": "duration",
+					"about": "Duration in seconds"
+				}
+			]
+		},
+		{
+			"id": "generate.pluck",
+			"feature": "audio.pluck",
+			"summary": "Generates a plucked string note, placed as Generate places every generator's sound",
+			"args": [
+				{
+					"name": "pluckMidiPitch",
+					"about": "Pluck MIDI pitch",
+					"type": "number",
+					"default": 60,
+					"min": 1,
+					"max": 120
+				},
+				{
+					"name": "fadeOutType",
+					"about": "abrupt or gradual",
+					"type": "string",
+					"default": "abrupt",
+					"options": [
+						"abrupt",
+						"gradual"
+					]
+				},
+				{
+					"name": "duration",
+					"about": "Duration in seconds"
+				}
+			]
+		},
+		{
+			"id": "generate.rhythm-track",
+			"feature": "audio.rhythm-track",
+			"summary": "Generates a Rhythm Track, a sound on every beat for the number of bars, placed as Generate places every generator's sound",
+			"args": [
+				{
+					"name": "tempo",
+					"about": "Tempo in bpm",
+					"type": "number",
+					"default": 120,
+					"min": 30,
+					"max": 300
+				},
+				{
+					"name": "beatsPerBar",
+					"about": "Beats per bar",
+					"type": "number",
+					"default": 4,
+					"min": 1,
+					"max": 20
+				},
+				{
+					"name": "swingAmount",
+					"about": "Swing amount",
+					"type": "number",
+					"default": 0,
+					"min": -1,
+					"max": 1
+				},
+				{
+					"name": "numberOfBars",
+					"about": "Number of bars",
+					"type": "number",
+					"default": 16,
+					"min": 1,
+					"max": 1000
+				},
+				{
+					"name": "startTimeOffset",
+					"about": "Start time offset in seconds",
+					"type": "number",
+					"default": 0
+				},
+				{
+					"name": "beatSound",
+					"about": "the Beat sound as its option reads, in lowercase with hyphens and without brackets, such as metronome-tick or ping-short",
+					"type": "string",
+					"default": "metronome-tick"
+				},
+				{
+					"name": "midiPitchOfStrongBeat",
+					"about": "MIDI pitch of strong beat",
+					"type": "number",
+					"default": 84,
+					"min": 18,
+					"max": 116
+				},
+				{
+					"name": "midiPitchOfWeakBeat",
+					"about": "MIDI pitch of weak beat",
+					"type": "number",
+					"default": 80
+				}
+			]
+		},
+		{
+			"id": "generate.risset-drum",
+			"feature": "audio.risset-drum",
+			"summary": "Generates a Risset Drum, a decaying drum sound as long as Decay, placed as Generate places every generator's sound",
+			"args": [
+				{
+					"name": "frequency",
+					"about": "Frequency in Hz",
+					"type": "number",
+					"default": 100,
+					"min": 50,
+					"max": 2000
+				},
+				{
+					"name": "decay",
+					"about": "Decay in seconds",
+					"type": "number",
+					"default": 2,
+					"min": 0.1,
+					"max": 60
+				},
+				{
+					"name": "centerFrequencyOfNoise",
+					"about": "Center frequency of noise in Hz",
+					"type": "number",
+					"default": 500,
+					"min": 100,
+					"max": 5000
+				},
+				{
+					"name": "widthOfNoiseBand",
+					"about": "Width of noise band in Hz",
+					"type": "number",
+					"default": 400,
+					"min": 10,
+					"max": 1000
+				},
+				{
+					"name": "amountOfNoiseInMix",
+					"about": "Amount of noise in mix in percent",
+					"type": "number",
+					"default": 25,
+					"min": 0,
+					"max": 100
+				},
+				{
+					"name": "amplitude",
+					"about": "Amplitude",
+					"type": "number",
+					"default": 0.8,
+					"min": 0,
+					"max": 1
+				}
+			]
+		},
+		{
+			"id": "analyze.contrast-foreground",
+			"feature": "audio.contrast",
+			"summary": "Measures the average RMS of the foreground, as Measure foreground does, and resolves with what Contrast Analysis then shows. The measurements last until analyze.contrast-reset",
+			"args": [
+				{
+					"name": "start",
+					"about": "Foreground start; left out, the selection's start, which the interface copies in when there is a selection"
+				},
+				{
+					"name": "end",
+					"about": "Foreground end; left out, the selection's end"
+				}
+			],
+			"result": "an AudioContrastResult with both levels, their difference and whether it passes WCAG 2, as the Contrast result reads"
+		},
+		{
+			"id": "analyze.contrast-background",
+			"feature": "audio.contrast",
+			"summary": "Measures the average RMS of the background, as Measure background does, and resolves as analyze.contrast-foreground does",
+			"args": [
+				{
+					"name": "start",
+					"about": "Background start; left out, the selection's start"
+				},
+				{
+					"name": "end",
+					"about": "Background end; left out, the selection's end"
+				}
+			],
+			"result": "an AudioContrastResult, as for analyze.contrast-foreground"
+		},
+		{
+			"id": "analyze.contrast-reset",
+			"feature": "audio.contrast",
+			"summary": "Clears both Contrast Analysis measurements, as Reset does"
+		},
+		{
+			"id": "analyze.beat-finder",
+			"feature": "audio.beat-finder",
+			"summary": "Adds a point label named B at each beat in the selected audio, on a new label track",
+			"args": [
+				{
+					"name": "thresholdPercentage",
+					"about": "Threshold Percentage, from 5 to 100"
+				}
+			],
+			"result": "an AudioAnalysis"
+		},
+		{
+			"id": "analyze.find-clipping",
+			"feature": "audio.find-clipping",
+			"summary": "Adds a label named Clipped for each run of clipped samples in the selected audio, on a new label track named Clipping. When there is none it adds no track",
+			"args": [
+				{
+					"name": "startThreshold",
+					"about": "Start threshold in samples, how many full-scale samples in a row start a run"
+				},
+				{
+					"name": "stopThreshold",
+					"about": "Stop threshold in samples"
+				}
+			],
+			"result": "an AudioAnalysis, whose message says no clipping was found when there is none"
+		},
+		{
+			"id": "analyze.label-sounds",
+			"feature": "audio.label-sounds",
+			"summary": "Labels the sounds in the selected audio that silence separates, on a new label track",
+			"args": [
+				{
+					"name": "thresholdLevel",
+					"about": "Threshold level in dB, from -100 to 0"
+				},
+				{
+					"name": "thresholdMeasurement",
+					"about": "peak-level, average-level or rms-level"
+				},
+				{
+					"name": "minimumSilenceDuration",
+					"about": "Minimum silence duration in seconds"
+				},
+				{
+					"name": "minimumLabelInterval",
+					"about": "Minimum label interval in seconds"
+				},
+				{
+					"name": "labelType",
+					"about": "point-before-sound, point-after-sound, region-around-sounds or region-between-sounds"
+				},
+				{
+					"name": "maximumLeadingSilence",
+					"about": "Maximum leading silence in seconds"
+				},
+				{
+					"name": "maximumTrailingSilence",
+					"about": "Maximum trailing silence in seconds"
+				},
+				{
+					"name": "labelText",
+					"about": "Label text, where ## numbers the labels with that many digits from 1"
+				}
+			],
+			"result": "an AudioAnalysis"
+		},
+		{
+			"id": "analyze.measure-rms",
+			"feature": "audio.measure-rms",
+			"summary": "Measures the RMS level of each channel of the selected audio, as the Measure RMS message reads it",
+			"result": "an AudioMeasureRmsResult, such as rms [-9.03] and message Mono -9.03 dB"
+		},
+		{
+			"id": "track.view",
+			"feature": "audio.spectrogram",
+			"summary": "Shows a track as a waveform or as a spectrogram, as the Track menu's Waveform and Spectrogram items do; either turns Multi-view off",
+			"args": [
+				{
+					"name": "track",
+					"about": "the track's index; left out, the focused track"
+				},
+				{
+					"name": "view",
+					"about": "waveform or spectrogram"
+				}
+			]
+		},
+		{
+			"id": "track.multi-view",
+			"feature": "audio.spectrogram",
+			"summary": "Shows a track's waveform and spectrogram one above the other, or stops, as the Track menu's Multi-view does",
+			"args": [
+				{
+					"name": "track",
+					"about": "the track's index; left out, the focused track"
+				},
+				{
+					"name": "True",
+					"about": "true to switch it on, false to switch it off; left out, it flips"
+				}
+			]
+		},
+		{
+			"id": "track.spectrogram-settings",
+			"feature": "audio.spectrogram",
+			"summary": "Sets a track's spectrogram settings, as OK in Spectrogram Settings does",
+			"args": [
+				{
+					"name": "track",
+					"about": "the track's index; left out, the focused track"
+				},
+				{
+					"name": "scale",
+					"about": "linear, logarithmic, mel, bark, erb or period"
+				},
+				{
+					"name": "minFrequency",
+					"about": "in Hz"
+				},
+				{
+					"name": "maxFrequency",
+					"about": "in Hz"
+				},
+				{
+					"name": "gain",
+					"about": "in dB"
+				},
+				{
+					"name": "range",
+					"about": "in dB"
+				},
+				{
+					"name": "highBoost",
+					"about": "in dB per decade"
+				},
+				{
+					"name": "scheme",
+					"about": "color-roseus, color-classic, grayscale or inverse-grayscale"
+				},
+				{
+					"name": "algorithm",
+					"about": "frequencies, reassignment or pitch-eac"
+				},
+				{
+					"name": "windowSize",
+					"about": "from 8 to 32768 in powers of 2"
+				},
+				{
+					"name": "windowType",
+					"about": "the option as it reads, in lowercase with hyphens, such as hann"
+				},
+				{
+					"name": "zeroPaddingFactor",
+					"about": "from 1 to 16"
+				}
+			]
+		},
+		{
+			"id": "track.spectrogram",
+			"feature": "audio.spectrogram",
+			"summary": "Gives what a track's spectrogram draws, or would draw in Spectrogram view: its vertical scale and the level of each pixel row",
+			"args": [
+				{
+					"name": "track",
+					"about": "the track's index"
+				}
+			],
+			"result": "an AudioSpectrogram: the frequencies at the bottom and top of the vertical scale, and for each channel, left first, the level in dB of each pixel row from the bottom up, averaged across the visible time"
+		},
+		{
+			"id": "select.frequencies",
+			"feature": "audio.spectral-selection",
+			"summary": "Selects frequencies as well as time, as typing into the Spectral Selection toolbar or dragging in a spectrogram does",
+			"args": [
+				{
+					"name": "low",
+					"about": "the lowest selected frequency in Hz; left out, it stays"
+				},
+				{
+					"name": "high",
+					"about": "the highest selected frequency in Hz; left out, it stays"
+				}
+			]
+		},
+		{
+			"id": "select.spectral-toggle",
+			"feature": "audio.spectral-selection",
+			"summary": "Clears the selected frequencies, or while none are selected selects the last ones again, as Toggle Spectral Selection does",
+			"shortcut": [
+				"Q"
+			]
+		},
+		{
+			"id": "select.next-higher-peak",
+			"feature": "audio.spectral-selection",
+			"summary": "Moves the selected frequencies, keeping their width in octaves, so their centre lies on the next spectral peak above it in the selected audio"
+		},
+		{
+			"id": "select.next-lower-peak",
+			"feature": "audio.spectral-selection",
+			"summary": "Moves the selected frequencies as select.next-higher-peak does, to the next peak below"
+		},
+		{
+			"id": "view.spectral-selection-mode",
+			"feature": "audio.spectral-selection",
+			"summary": "Sets what the Spectral Selection toolbar shows: Low frequency and High frequency, or Center frequency, the geometric middle of low and high, and Width in octaves",
+			"args": [
+				{
+					"name": "mode",
+					"about": "low-high or center-width"
+				}
+			]
+		},
+		{
+			"id": "effect.spectral-delete",
+			"feature": "audio.spectral-edit",
+			"summary": "Removes the selected frequencies from the selected audio of the selected tracks. With no frequencies selected, each spectral tool rejects with the Spectral Tools message, which asks for a spectral selection, and changes nothing"
+		},
+		{
+			"id": "effect.spectral-multi-tool",
+			"feature": "audio.spectral-edit",
+			"summary": "Filters the selected audio by the selected frequencies: a notch removing the band when both edges are set, a high-pass above the low edge when only it is, a low-pass below the high edge when only it is"
+		},
+		{
+			"id": "effect.spectral-parametric-eq",
+			"feature": "audio.spectral-edit",
+			"summary": "Raises or lowers the selected frequencies in the selected audio, as the Spectral Edit Parametric EQ dialog's Apply does",
+			"args": [
+				{
+					"name": "gain",
+					"about": "from -24 to 24 dB"
+				}
+			]
+		},
+		{
+			"id": "effect.spectral-shelves",
+			"feature": "audio.spectral-edit",
+			"summary": "Raises or lowers the frequencies below the selection's low edge and above its high edge in the selected audio, as the Spectral Edit Shelves dialog's Apply does",
+			"args": [
+				{
+					"name": "gain",
+					"about": "from -24 to 24 dB"
+				}
+			]
+		},
+		{
+			"id": "track.scale-type",
+			"feature": "audio.waveform-views",
+			"summary": "Sets the kind of a track's vertical scale, as its menu's Linear (amp), Logarithmic (dB) and Linear (dB) do; in the dB kinds it reads -60 dB to 0 dB",
+			"args": [
+				{
+					"name": "track",
+					"about": "the track's index; left out, the focused track"
+				},
+				{
+					"name": "type",
+					"about": "linear-amp, logarithmic-db or linear-db"
+				}
+			]
+		},
+		{
+			"id": "track.scale-zoom-in",
+			"feature": "audio.waveform-views",
+			"summary": "Zooms a track's vertical scale in, halving its range, as its menu's Zoom In and a click on it do; from -1.0 to 1.0 it reads -0.5 to 0.5",
+			"args": [
+				{
+					"name": "track",
+					"about": "the track's index; left out, the focused track"
+				}
+			]
+		},
+		{
+			"id": "track.scale-zoom-out",
+			"feature": "audio.waveform-views",
+			"summary": "Zooms a track's vertical scale out, doubling its range, as its menu's Zoom Out and Shift and a click on it do",
+			"args": [
+				{
+					"name": "track",
+					"about": "the track's index; left out, the focused track"
+				}
+			]
+		},
+		{
+			"id": "track.scale-reset",
+			"feature": "audio.waveform-views",
+			"summary": "Returns a track's vertical scale to its full range, -1.0 to 1.0 for Linear (amp), as its menu's Reset Zoom does",
+			"args": [
+				{
+					"name": "track",
+					"about": "the track's index; left out, the focused track"
+				}
+			]
+		},
+		{
+			"id": "track.scale-half-wave",
+			"feature": "audio.waveform-views",
+			"summary": "Shows only the upper half of a track's vertical scale, 0.0 to 1.0 for Linear (amp), as its menu's Half Wave does",
+			"args": [
+				{
+					"name": "track",
+					"about": "the track's index; left out, the focused track"
+				}
+			]
+		},
+		{
+			"id": "view.show-clipping",
+			"feature": "audio.waveform-views",
+			"summary": "Turns View > Show Clipping in Waveform on or off; while on, track.waveform marks the columns drawn as clipped",
+			"args": [
+				{
+					"name": "True",
+					"about": "true to switch it on, false to switch it off; left out, it flips"
+				}
+			]
+		},
+		{
+			"id": "view.show-rms",
+			"feature": "audio.waveform-views",
+			"summary": "Turns View > Show RMS in Waveform on or off",
+			"args": [
+				{
+					"name": "True",
+					"about": "true to switch it on, false to switch it off; left out, it flips"
+				}
+			]
+		},
+		{
+			"id": "tool.selection",
+			"feature": "audio.envelope",
+			"summary": "Chooses the Selection tool, the tool chosen at start",
+			"shortcut": [
+				"F1"
+			]
+		},
+		{
+			"id": "tool.envelope",
+			"feature": "audio.envelope",
+			"summary": "Chooses the Envelope tool, with which each clip shows its volume envelope",
+			"shortcut": [
+				"F2"
+			]
+		},
+		{
+			"id": "clip.envelope-point",
+			"feature": "audio.envelope",
+			"summary": "Adds a point to a clip's volume envelope, or moves one, as dragging the envelope with the Envelope tool does; moving a point out of the clip removes it. Before the first point and after the last the level stays at theirs",
+			"args": [
+				{
+					"name": "track",
+					"about": "the track's index"
+				},
+				{
+					"name": "clip",
+					"about": "the clip's index on its track"
+				},
+				{
+					"name": "time",
+					"about": "where the point goes on the timeline"
+				},
+				{
+					"name": "value",
+					"about": "its level as a share of full level, as the pointer's height gives it: 1 at the clip's top and bottom edges, 0.5 halfway to the centre line, 0 on it"
+				},
+				{
+					"name": "point",
+					"about": "the index of the point to move; left out, a point is added"
+				}
+			]
+		},
+		{
+			"id": "tool.draw",
+			"feature": "audio.draw",
+			"summary": "Chooses the Draw tool",
+			"shortcut": [
+				"F3"
+			]
+		},
+		{
+			"id": "track.draw",
+			"feature": "audio.draw",
+			"summary": "Sets the sample at a time to a value, as a click with the Draw tool does. Unless the zoom shows individual samples it rejects with the Draw Tool message, which says to zoom in until they show, and changes nothing",
+			"args": [
+				{
+					"name": "track",
+					"about": "the track's index"
+				},
+				{
+					"name": "time",
+					"about": "the time clicked"
+				},
+				{
+					"name": "value",
+					"about": "the sample value under the pointer, from -1 at the bottom edge to 1 at the top"
+				},
+				{
+					"name": "smooth",
+					"about": "true smooths the samples around the time instead, as Alt and a click does"
+				}
+			]
+		},
+		{
+			"id": "tool.multi",
+			"feature": "audio.multi-tool",
+			"summary": "Chooses the Multi-Tool, whose drags run select.time, clip.envelope-point, clip.move or clip.trim depending on where they start, as the Multi-Tool button's note says",
+			"shortcut": [
+				"F6"
+			]
+		},
+		{
+			"id": "track.effects",
+			"feature": "audio.realtime-effects",
+			"summary": "Opens the side panel with a track's realtime effects, or closes it while it shows them, as the track's Effects button does",
+			"args": [
+				{
+					"name": "track",
+					"about": "the track's index; left out, the focused track"
+				}
+			]
+		},
+		{
+			"id": "effect.add-realtime",
+			"feature": "audio.realtime-effects",
+			"summary": "Opens the realtime effects side panel for the focused track, else the first selected one, as Effect > Add Realtime Effects does",
+			"shortcut": [
+				"E"
+			]
+		},
+		{
+			"id": "realtime.add",
+			"feature": "audio.realtime-effects",
+			"summary": "Adds an effect at the end of a track's realtime stack with its settings, as Add effect, choosing it and Apply in its settings do. The track's audio is unchanged; playback and export hear the stack",
+			"args": [
+				{
+					"name": "track",
+					"about": "the track's index; left out, the track the side panel shows"
+				},
+				{
+					"name": "name",
+					"about": "the effect's name as the Effect menu shows it, such as Amplify"
+				},
+				{
+					"name": "settings",
+					"about": "its settings, keyed by the arg names of its effect command, such as {amplification: -6}; a setting left out keeps its default"
+				}
+			]
+		},
+		{
+			"id": "realtime.settings",
+			"feature": "audio.realtime-effects",
+			"summary": "Changes the settings of an effect in a track's realtime stack, as Apply in its Settings dialog does",
+			"args": [
+				{
+					"name": "track",
+					"about": "the track's index; left out, the track the side panel shows"
+				},
+				{
+					"name": "effect",
+					"about": "the effect's index in the stack, from the top"
+				},
+				{
+					"name": "settings",
+					"about": "the settings to change, keyed as for realtime.add"
+				}
+			]
+		},
+		{
+			"id": "realtime.enabled",
+			"feature": "audio.realtime-effects",
+			"summary": "Turns an effect in a track's realtime stack on or off, as its Enabled toggle does; while off it is bypassed",
+			"args": [
+				{
+					"name": "track",
+					"about": "the track's index; left out, the track the side panel shows"
+				},
+				{
+					"name": "effect",
+					"about": "the effect's index in the stack, from the top"
+				},
+				{
+					"name": "True",
+					"about": "true to switch it on, false to switch it off; left out, it flips"
+				}
+			]
+		},
+		{
+			"id": "realtime.remove",
+			"feature": "audio.realtime-effects",
+			"summary": "Removes an effect from a track's realtime stack, as its Remove button does",
+			"args": [
+				{
+					"name": "track",
+					"about": "the track's index; left out, the track the side panel shows"
+				},
+				{
+					"name": "effect",
+					"about": "the effect's index in the stack, from the top"
+				}
+			]
+		},
+		{
+			"id": "realtime.move",
+			"feature": "audio.realtime-effects",
+			"summary": "Moves an effect to another place in a track's realtime stack, as dragging it does",
+			"args": [
+				{
+					"name": "track",
+					"about": "the track's index; left out, the track the side panel shows"
+				},
+				{
+					"name": "effect",
+					"about": "the effect's index in the stack, from the top"
+				},
+				{
+					"name": "to",
+					"about": "the index it ends up at"
+				}
+			]
+		},
+		{
+			"id": "realtime.enable-all",
+			"feature": "audio.realtime-effects",
+			"summary": "Turns a track's whole realtime stack off or on, as Enable effects does",
+			"args": [
+				{
+					"name": "track",
+					"about": "the track's index; left out, the track the side panel shows"
+				},
+				{
+					"name": "True",
+					"about": "true to switch it on, false to switch it off; left out, it flips"
+				}
+			]
+		},
+		{
+			"id": "view.snap",
+			"feature": "audio.snapping",
+			"summary": "Turns snapping on or off, as the Snapping toolbar's Snap does",
+			"args": [
+				{
+					"name": "True",
+					"about": "true to switch it on, false to switch it off; left out, it flips"
+				}
+			]
+		},
+		{
+			"id": "view.snap-to",
+			"feature": "audio.snapping",
+			"summary": "Sets the grid that snapping uses, as Snap to does; the note values follow the tempo and time signature",
+			"args": [
+				{
+					"name": "to",
+					"about": "the option as Snap to shows it, in lowercase, such as seconds, samples, bar or 1/4"
+				}
+			]
+		},
+		{
+			"id": "select.snap-mode",
+			"feature": "audio.snapping",
+			"summary": "Sets how times snap, as Snap-To Off, Snap-To Nearest and Snap-To Prior in Extra > Selection do; nearest and prior turn Snap on",
+			"args": [
+				{
+					"name": "mode",
+					"about": "off, nearest, or prior, which rounds down to the grid line before"
+				}
+			]
+		},
+		{
+			"id": "select.drag",
+			"feature": "audio.snapping",
+			"summary": "Selects time as dragging across tracks does, each edge snapped to the grid while Snap is on; with Snap off it selects as select.time does",
+			"args": [
+				{
+					"name": "start",
+					"about": "where the drag starts"
+				},
+				{
+					"name": "end",
+					"about": "where it ends"
+				},
+				{
+					"name": "tracks",
+					"about": "the indices of the tracks dragged across; left out, the selected tracks stay"
+				}
+			]
+		},
+		{
+			"id": "view.timeline",
+			"feature": "audio.beats",
+			"summary": "Sets what the Timeline shows, as View > Timeline's Minutes and Seconds and Beats and Measures do",
+			"args": [
+				{
+					"name": "format",
+					"about": "seconds or beats"
+				}
+			]
+		},
+		{
+			"id": "project.tempo",
+			"feature": "audio.beats",
+			"summary": "Sets the project's tempo, as the Time Signature toolbar's Tempo does; the note values in Snap to follow it",
+			"args": [
+				{
+					"name": "tempo",
+					"about": "in beats per minute"
+				}
+			]
+		},
+		{
+			"id": "project.time-signature",
+			"feature": "audio.beats",
+			"summary": "Sets the project's time signature, as the Time Signature toolbar's two controls do",
+			"args": [
+				{
+					"name": "upper",
+					"about": "beats per bar; left out, it stays"
+				},
+				{
+					"name": "lower",
+					"about": "the note value of a beat, 2, 4, 8, 16, 32 or 64; left out, it stays"
+				}
+			]
+		},
+		{
+			"id": "tracks.sync-lock",
+			"feature": "audio.sync-lock",
+			"summary": "Turns sync-lock on or off. While on, a change of length in a selected track makes the same time change in the other tracks of its group, a run of audio tracks with the label tracks right below them",
+			"args": [
+				{
+					"name": "True",
+					"about": "true to switch it on, false to switch it off; left out, it flips"
+				}
+			]
+		},
+		{
+			"id": "select.sync-locked",
+			"feature": "audio.sync-lock",
+			"summary": "Extends the selection to every track in the groups of the selected tracks",
+			"shortcut": [
+				"Ctrl+Shift+Y"
+			]
+		},
+		{
+			"id": "tracks.align-end-to-end",
+			"feature": "audio.align",
+			"summary": "Moves the selected tracks in time so each starts where the one above it ends, the top one keeping its place"
+		},
+		{
+			"id": "tracks.align-together",
+			"feature": "audio.align",
+			"summary": "Moves the selected tracks in time so they start together"
+		},
+		{
+			"id": "tracks.align-start-to-zero",
+			"feature": "audio.align",
+			"summary": "Moves each selected track in time so it starts at 0 s"
+		},
+		{
+			"id": "tracks.align-start-to-cursor",
+			"feature": "audio.align",
+			"summary": "Moves each selected track in time so it starts at the cursor or the selection's start"
+		},
+		{
+			"id": "tracks.align-start-to-selection-end",
+			"feature": "audio.align",
+			"summary": "Moves each selected track in time so it starts at the selection's end"
+		},
+		{
+			"id": "tracks.align-end-to-cursor",
+			"feature": "audio.align",
+			"summary": "Moves each selected track in time so it ends at the cursor or the selection's start"
+		},
+		{
+			"id": "tracks.align-end-to-selection-end",
+			"feature": "audio.align",
+			"summary": "Moves each selected track in time so it ends at the selection's end"
+		},
+		{
+			"id": "tracks.move-selection-with-tracks",
+			"feature": "audio.align",
+			"summary": "Turns Move Selection with Tracks on or off; while on, aligning moves the selection with the tracks",
+			"args": [
+				{
+					"name": "True",
+					"about": "true to switch it on, false to switch it off; left out, it flips"
+				}
+			]
+		},
+		{
+			"id": "tracks.sort-by-start",
+			"feature": "audio.align",
+			"summary": "Orders the tracks by when their audio starts, earliest at the top"
+		},
+		{
+			"id": "tracks.sort-by-name",
+			"feature": "audio.align",
+			"summary": "Orders the tracks by name, alphabetically from the top"
+		},
+		{
+			"id": "meter.reset-clip",
+			"feature": "audio.meters",
+			"summary": "Clears the Playback meter's clip indicator, as a click on the meter does"
+		},
+		{
+			"id": "meter.monitor",
+			"feature": "audio.meters",
+			"summary": "Starts or stops monitoring the recording device, as a click on the Recording Meter does; while monitoring, the Recording meter reads the input, and transport.wait moves it on",
+			"args": [
+				{
+					"name": "True",
+					"about": "true to switch it on, false to switch it off; left out, it flips"
+				}
+			]
+		},
+		{
+			"id": "transport.playback-speed",
+			"feature": "audio.play-at-speed",
+			"summary": "Sets the Play-at-Speed toolbar's Playback speed, which Play-at-Speed plays at",
+			"args": [
+				{
+					"name": "speed",
+					"about": "from 0.01 to 3"
+				}
+			]
+		},
+		{
+			"id": "transport.play-at-speed",
+			"feature": "audio.play-at-speed",
+			"summary": "Plays as transport.play does at the Playback speed, without changing the audio or what export writes; while playing, stops"
+		},
+		{
+			"id": "transport.play-at-speed-once",
+			"feature": "audio.play-at-speed",
+			"summary": "Plays as transport.play-at-speed does but once, even while looping is on, as Shift and a click on Play-at-Speed does"
+		},
+		{
+			"id": "transport.scrub-ruler",
+			"feature": "audio.scrub",
+			"summary": "Shows or hides the Scrub ruler below the Timeline, as Transport > Scrubbing > Scrub Ruler does",
+			"args": [
+				{
+					"name": "True",
+					"about": "true to switch it on, false to switch it off; left out, it flips"
+				}
+			]
+		},
+		{
+			"id": "transport.scrub-to",
+			"feature": "audio.scrub",
+			"summary": "Scrubs to a time, as moving the pointer there after a click on the Scrub ruler does; the play head follows the pointer, playing what it passes, and waits where it stops. transport.stop ends scrubbing",
+			"args": [
+				{
+					"name": "time",
+					"about": "the time under the pointer"
+				}
+			]
+		},
+		{
+			"id": "transport.scrub-forwards",
+			"feature": "audio.scrub",
+			"summary": "Plays forward from the cursor while I is held, as Scrub Forwards does; on release the play head stops",
+			"args": [
+				{
+					"name": "held",
+					"about": "true when I goes down, false when it comes up"
+				}
+			],
+			"shortcut": [
+				"I"
+			]
+		},
+		{
+			"id": "transport.scrub-backwards",
+			"feature": "audio.scrub",
+			"summary": "Plays backward from the cursor while U is held, as Scrub Backwards does; on release the play head stops",
+			"args": [
+				{
+					"name": "held",
+					"about": "true when U goes down, false when it comes up"
+				}
+			],
+			"shortcut": [
+				"U"
+			]
+		},
+		{
+			"id": "transport.play-cut-preview",
+			"feature": "audio.play-around",
+			"summary": "Plays the 2 s before the selection and the 1 s after it, skipping the selection and leaving it unchanged",
+			"shortcut": [
+				"C"
+			]
+		},
+		{
+			"id": "transport.seek-forward",
+			"feature": "audio.play-around",
+			"summary": "While playing, moves the play head forward by Short seek period, as Right in the track area does, or by Long seek period, as Shift and Right do",
+			"args": [
+				{
+					"name": "long",
+					"about": "true seeks by Long seek period"
+				}
+			]
+		},
+		{
+			"id": "transport.seek-back",
+			"feature": "audio.play-around",
+			"summary": "While playing, moves the play head back by Short seek period, as Left in the track area does, or by Long seek period, as Shift and Left do",
+			"args": [
+				{
+					"name": "long",
+					"about": "true seeks by Long seek period"
+				}
+			]
+		},
+		{
+			"id": "transport.continuous-scrolling",
+			"feature": "audio.play-view",
+			"summary": "Turns Continuous scrolling on or off. While on, the play head stays in the middle of the track area and the audio scrolls past it; while off, the view moves on a page when the play head reaches its right edge",
+			"args": [
+				{
+					"name": "True",
+					"about": "true to switch it on, false to switch it off; left out, it flips"
+				}
+			]
+		},
+		{
+			"id": "view.skip-to-selection-start",
+			"feature": "audio.play-view",
+			"summary": "Scrolls the view, keeping its zoom, to put the selection's start in view"
+		},
+		{
+			"id": "view.skip-to-selection-end",
+			"feature": "audio.play-view",
+			"summary": "Scrolls the view, keeping its zoom, to put the selection's end in view"
+		},
+		{
+			"id": "edit.labeled-cut",
+			"feature": "audio.labeled-audio",
+			"summary": "Cuts the audio under every region label in the selection to the clipboard, closing up as edit.cut does; point labels remove nothing"
+		},
+		{
+			"id": "edit.labeled-delete",
+			"feature": "audio.labeled-audio",
+			"summary": "Deletes the audio under every region label in the selection, closing up as edit.delete does; point labels remove nothing"
+		},
+		{
+			"id": "edit.labeled-cut-leave-gap",
+			"feature": "audio.labeled-audio",
+			"summary": "Cuts the audio under every region label in the selection to the clipboard, leaving empty time where it was",
+			"shortcut": [
+				"Shift+Alt+X"
+			]
+		},
+		{
+			"id": "edit.labeled-delete-leave-gap",
+			"feature": "audio.labeled-audio",
+			"summary": "Deletes the audio under every region label in the selection, leaving empty time where it was",
+			"shortcut": [
+				"Shift+Alt+K"
+			]
+		},
+		{
+			"id": "edit.labeled-silence",
+			"feature": "audio.labeled-audio",
+			"summary": "Replaces the audio under every region label in the selection with digital silence of the same length"
+		},
+		{
+			"id": "edit.labeled-copy",
+			"feature": "audio.labeled-audio",
+			"summary": "Copies the audio under every region label in the selection to the clipboard",
+			"shortcut": [
+				"Shift+Alt+C"
+			]
+		},
+		{
+			"id": "edit.labeled-split",
+			"feature": "audio.labeled-audio",
+			"summary": "Splits the clips at both ends of every label in the selection"
+		},
+		{
+			"id": "edit.labeled-join",
+			"feature": "audio.labeled-audio",
+			"summary": "Joins the clips under every region label in the selection into one clip each, as clip.join does"
+		},
+		{
+			"id": "edit.labeled-detach-at-silences",
+			"feature": "audio.labeled-audio",
+			"summary": "Detaches the audio under every region label in the selection at its silences, as clip.detach-at-silences does",
+			"shortcut": [
+				"Shift+Alt+J"
+			]
+		},
+		{
+			"id": "edit.label-editor",
+			"feature": "audio.label-editor",
+			"summary": "Replaces the labels with the Label Editor's rows as one undo step, as its OK does",
+			"args": [
+				{
+					"name": "labels",
+					"about": "the rows, each {track, text, start, end}: the index of its label track, its text and its times; a label without a row is deleted"
+				}
+			]
+		},
+		{
+			"id": "edit.metadata",
+			"feature": "audio.metadata",
+			"summary": "Sets the project's tags, which exports write into the file, as the Edit Metadata Tags dialog's OK does",
+			"args": [
+				{
+					"name": "artistName",
+					"about": "Artist Name, as text; each tag left out keeps its value"
+				},
+				{
+					"name": "trackTitle",
+					"about": "Track Title"
+				},
+				{
+					"name": "albumTitle",
+					"about": "Album Title"
+				},
+				{
+					"name": "trackNumber",
+					"about": "Track Number"
+				},
+				{
+					"name": "year",
+					"about": "Year"
+				},
+				{
+					"name": "genre",
+					"about": "Genre"
+				},
+				{
+					"name": "comments",
+					"about": "Comments"
+				},
+				{
+					"name": "custom",
+					"about": "the tags added with Add, as {tag: value}"
+				}
+			]
+		},
+		{
+			"id": "tools.regular-interval-labels",
+			"feature": "audio.regular-labels",
+			"summary": "Adds labels at regular intervals from the selection's start to a new label track, as the Regular Interval Labels dialog's Apply does",
+			"args": [
+				{
+					"name": "createLabelsBasedOn",
+					"about": "number-and-interval (the default), number-of-labels or label-interval"
+				},
+				{
+					"name": "numberOfLabels",
+					"about": "Number of labels, 10 by default"
+				},
+				{
+					"name": "labelInterval",
+					"about": "Label interval in seconds, 10 by default"
+				},
+				{
+					"name": "lengthOfLabelRegion",
+					"about": "Length of label region in seconds, 0 by default, which makes point labels"
+				},
+				{
+					"name": "adjustLabelIntervalToFitLength",
+					"about": "true for Yes, false for No (the default)"
+				},
+				{
+					"name": "labelText",
+					"about": "Label text, Label by default"
+				},
+				{
+					"name": "minimumNumberOfDigitsInLabel",
+					"about": "none for None - Text Only, else the digits and where the number goes: 1-before, 2-before (the default), 3-before, 1-after, 2-after or 3-after"
+				},
+				{
+					"name": "beginNumberingFrom",
+					"about": "Begin numbering from, 1 by default"
+				},
+				{
+					"name": "messageOnCompletion",
+					"about": "details (the default), warnings or none"
+				}
+			]
+		},
+		{
+			"id": "preferences.set",
+			"feature": "audio.preferences",
+			"summary": "Changes settings, as changing them in Preferences and pressing OK does; the settings are kept between sessions",
+			"args": [
+				{
+					"name": "<setting>",
+					"about": "a key of state().preferences with its new value, in the key's unit, such as defaultAudioTrackName or shortSeekPeriod; a setting left out keeps its value"
+				},
+				{
+					"name": "projectSampleRate",
+					"about": "Project sample rate on the Audio Settings page, in Hz, which sets project.rate"
+				}
+			]
+		},
+		{
+			"id": "app.restart",
+			"feature": "audio.preferences",
+			"summary": "Closes the tool and opens it again in place, keeping only what it keeps between sessions: settings, shortcuts, toolbars, macros and work to recover. A new headless session starts as on first use, with the factory settings and nothing to recover",
+			"args": [
+				{
+					"name": "crash",
+					"about": "true ends the tool's process without closing the project, as a crash does, so the Recover projects dialog offers the unsaved work at the start; left out, the project is closed without saving first"
+				}
+			]
+		},
+		{
+			"id": "label.type",
+			"feature": "audio.edit-behaviours",
+			"summary": "Types text while no text field has the focus, as the keyboard does. While Type to create a label is checked and an audio track is selected, it adds a label at the selection holding the text, as label.add does; otherwise it changes nothing",
+			"args": [
+				{
+					"name": "text",
+					"about": "the text typed"
+				}
+			]
+		},
+		{
+			"id": "shortcut.set",
+			"feature": "audio.shortcuts",
+			"summary": "Gives a command a shortcut in place of its own, as choosing it in Commands, pressing the keys in Shortcut, pressing Set and then OK do. When another command has the shortcut, the question Shortcut in use asks first",
+			"args": [
+				{
+					"name": "command",
+					"about": "the command's id, such as effect.fade-in"
+				},
+				{
+					"name": "shortcut",
+					"about": "the keys, written as this spec writes them, such as Ctrl+Alt+F"
+				},
+				{
+					"name": "inUse",
+					"about": "the answer to Shortcut in use: move (OK) takes the shortcut from the other command, cancel (Cancel) changes nothing. Needed only when another command has it; without it then, nothing changes and the call rejects with the question"
+				}
+			]
+		},
+		{
+			"id": "shortcut.clear",
+			"feature": "audio.shortcuts",
+			"summary": "Removes a command's shortcut, as choosing it in Commands, pressing Clear and then OK do",
+			"args": [
+				{
+					"name": "command",
+					"about": "the command's id"
+				}
+			]
+		},
+		{
+			"id": "shortcuts.defaults",
+			"feature": "audio.shortcuts",
+			"summary": "Puts every shortcut back to the factory set, as Defaults and then OK do"
+		},
+		{
+			"id": "recovery.recover",
+			"feature": "audio.recovery",
+			"summary": "Opens the work the Recover projects dialog offers as it was after its last change, still unsaved, as the dialog's Recover does"
+		},
+		{
+			"id": "recovery.discard",
+			"feature": "audio.recovery",
+			"summary": "Drops the work the Recover projects dialog offers, leaving an empty project, as the dialog's Discard does; it is not offered again"
+		},
+		{
+			"id": "recovery.skip",
+			"feature": "audio.recovery",
+			"summary": "Closes the Recover projects dialog with an empty project, as its Skip does, keeping the work to offer at the next start"
+		},
+		{
+			"id": "view.toolbar",
+			"feature": "audio.toolbars",
+			"summary": "Shows or hides a toolbar, as its item in View > Toolbars does; the choice is kept between sessions",
+			"args": [
+				{
+					"name": "toolbar",
+					"about": "the toolbar's name, as its item reads without Toolbar, such as Edit or Cut/Copy/Paste"
+				},
+				{
+					"name": "True",
+					"about": "true to show it, false to hide it; left out, it flips"
+				}
+			]
+		},
+		{
+			"id": "view.reset-toolbars",
+			"feature": "audio.toolbars",
+			"summary": "Shows and hides the toolbars as on first use, as View > Toolbars > Reset Toolbars does"
+		},
+		{
+			"id": "view.extra-menus",
+			"feature": "audio.extra-menu",
+			"summary": "Shows or hides the Extra menu, as View > Extra Menus and Show extra menus in Preferences do; the choice is kept between sessions",
+			"args": [
+				{
+					"name": "True",
+					"about": "true to show it, false to hide it; left out, it flips"
+				}
+			]
+		},
+		{
+			"id": "transport.hear-other-tracks",
+			"feature": "audio.record-options",
+			"summary": "Turns Transport Options > Hear other tracks during recording on or off, the same switch as the Recording page's Hear other tracks while recording; while on, recording sends the other tracks to the playback device",
+			"args": [
+				{
+					"name": "True",
+					"about": "true to switch it on, false to switch it off; left out, it flips"
+				}
+			]
+		},
+		{
+			"id": "transport.punch-and-roll",
+			"feature": "audio.punch-and-roll",
+			"summary": "Plays from the Pre-roll before the cursor, or from the project's start when that is nearer, then records from the cursor on the selected track, replacing what follows with a Crossfade at the join. It stops, pauses and moves on as transport.record does",
+			"shortcut": [
+				"Shift+D"
+			]
+		},
+		{
+			"id": "transport.timer-record",
+			"feature": "audio.timer-record",
+			"summary": "Sets a timer recording, as the Timer Recording dialog's OK does. It counts down to the start, records for the duration as transport.record does, then makes the automatic save and export; transport.wait moves it on",
+			"args": [
+				{
+					"name": "start",
+					"about": "Start Date and Time, as seconds from now; 0 starts at once"
+				},
+				{
+					"name": "duration",
+					"about": "Duration, in seconds"
+				},
+				{
+					"name": "automaticSave",
+					"about": "the name of the project file chosen with Enable Automatic Save's Select; left out, nothing is saved"
+				},
+				{
+					"name": "automaticExport",
+					"about": "the save options of the audio file chosen with Enable Automatic Export's Select, such as {name: timed.wav}; left out, nothing is exported"
+				}
+			]
+		},
+		{
+			"id": "timer.stop",
+			"feature": "audio.timer-record",
+			"summary": "Ends the timer recording at once, as Stop in Timer Recording Progress does, keeping what was recorded and making the automatic save and export"
+		},
+		{
+			"id": "timer.cancel",
+			"feature": "audio.timer-record",
+			"summary": "Cancels the timer recording, as Cancel in Timer Recording Progress does; while it counts down, nothing is recorded"
+		},
+		{
+			"id": "file.import-raw",
+			"feature": "audio.raw-import",
+			"summary": "Imports headerless audio data as a new track named after the file, as File > Import > Raw Data and the Import Raw Data dialog's Import do; a setting left out keeps the dialog's guess",
+			"args": [
+				{
+					"name": "files",
+					"about": "the chosen files, each with its name and bytes, imported with the same settings",
+					"type": "files"
+				},
+				{
+					"name": "encoding",
+					"about": "how samples are stored, as decodeAudio names it: pcm16 (Signed 16-bit PCM), pcm24, pcm32, pcm8u, float32, float64, ulaw or alaw"
+				},
+				{
+					"name": "byteOrder",
+					"about": "none, little, big or default"
+				},
+				{
+					"name": "channels",
+					"about": "1 to 16"
+				},
+				{
+					"name": "startOffset",
+					"about": "Start offset in bytes, 0 by default"
+				},
+				{
+					"name": "amountToImport",
+					"about": "Amount to import in percent, 100 by default"
+				},
+				{
+					"name": "sampleRate",
+					"about": "Sample rate in Hz, the project rate by default"
+				}
+			]
+		},
+		{
+			"id": "tracks.add-time",
+			"feature": "audio.time-track",
+			"summary": "Adds a time track named Time Track at the end, whose speed is 100 % throughout until it has points; disabled while one exists"
+		},
+		{
+			"id": "track.speed-point",
+			"feature": "audio.time-track",
+			"summary": "Adds a point to a time track's speed envelope, or moves one, as dragging its line does; playback and export follow the speed. Before the first point and after the last the speed stays at theirs",
+			"args": [
+				{
+					"name": "track",
+					"about": "the time track's index"
+				},
+				{
+					"name": "time",
+					"about": "where the point goes on the timeline"
+				},
+				{
+					"name": "speed",
+					"about": "the speed there in percent, as the pointer's height gives it, from 50 at the track's bottom to 200 at its top"
+				},
+				{
+					"name": "point",
+					"about": "the index of the point to move; left out, a point is added"
+				}
+			]
+		},
+		{
+			"id": "file.import-midi",
+			"feature": "audio.note-tracks",
+			"summary": "Imports each MIDI file (.mid or .midi) as a note track named after the file, as File > Import > MIDI does. save with format midi then saves the note tracks as a MIDI file, as Export MIDI does",
+			"args": [
+				{
+					"name": "files",
+					"about": "the chosen files in the order chosen, each with its name and bytes",
+					"type": "files"
+				}
+			]
+		},
+		{
+			"id": "track.up-octave",
+			"feature": "audio.note-tracks",
+			"summary": "Raises every note of a note track by an octave, 12 semitones, as its Track menu's Up Octave does",
+			"args": [
+				{
+					"name": "track",
+					"about": "the note track's index"
+				}
+			]
+		},
+		{
+			"id": "track.down-octave",
+			"feature": "audio.note-tracks",
+			"summary": "Lowers every note of a note track by an octave, as its Track menu's Down Octave does",
+			"args": [
+				{
+					"name": "track",
+					"about": "the note track's index"
+				}
+			]
+		},
+		{
+			"id": "tools.apply-macro",
+			"feature": "audio.macros",
+			"summary": "Runs a macro's steps in order on the project as one undo step, as its item in Tools > Apply Macro and the Macro Manager's Apply to Project do; a step that needs audio selected acts on all of it when none is",
+			"args": [
+				{
+					"name": "macro",
+					"about": "the macro's index in state().macros"
+				}
+			]
+		},
+		{
+			"id": "macro.save",
+			"feature": "audio.macros",
+			"summary": "Saves a macro with these steps, as making it with New, filling its Steps list and pressing Save in the Macro Manager do; a macro already of that name gets the new steps",
+			"args": [
+				{
+					"name": "name",
+					"about": "the macro's name"
+				},
+				{
+					"name": "steps",
+					"about": "the steps in order, each {command, args}: a command id from this spec and the args it takes, such as {command: effect.invert, args: {}}"
+				}
+			]
+		},
+		{
+			"id": "macro.files",
+			"feature": "audio.macros",
+			"summary": "Runs a macro on each file instead of the project, as the Macro Manager's Files does, leaving the open project unchanged. save with format macro-files then gives the files its export steps wrote, in one ZIP",
+			"args": [
+				{
+					"name": "macro",
+					"about": "the macro's index in state().macros"
+				},
+				{
+					"name": "files",
+					"about": "the chosen files in the order chosen, each with its name and bytes",
+					"type": "files"
+				}
+			]
+		},
+		{
+			"id": "tools.sample-data-import",
+			"feature": "audio.sample-data",
+			"summary": "Makes a new mono track at the project rate from a text file of sample values, one per line from -1 to 1, as Tools > Sample Data Import and its dialog's Apply do. Sample Data Export is save with format sample-data",
+			"args": [
+				{
+					"name": "files",
+					"about": "the chosen text file, with its name and bytes",
+					"type": "files"
+				},
+				{
+					"name": "invalidDataHandling",
+					"about": "throw (Throw Error, the default), which rejects naming the line that cannot be read, or zero (Read as Zero)"
+				}
+			]
+		},
+		{
+			"id": "cut-line.restore",
+			"feature": "audio.cut-lines",
+			"summary": "Puts back the audio a cut line holds, where the cut removed it, and removes the line, as clicking the line does",
+			"args": [
+				{
+					"name": "track",
+					"about": "the track's index"
+				},
+				{
+					"name": "line",
+					"about": "the cut line's index in the track's cutLines"
+				}
+			]
+		},
+		{
+			"id": "cut-line.remove",
+			"feature": "audio.cut-lines",
+			"summary": "Removes a cut line for good, keeping the cut, as right-clicking the line does",
+			"args": [
+				{
+					"name": "track",
+					"about": "the track's index"
+				},
+				{
+					"name": "line",
+					"about": "the cut line's index in the track's cutLines"
+				}
+			]
+		},
+		{
+			"id": "help.keyboard-shortcuts",
+			"feature": "audio.help",
+			"summary": "Gives the rows the Keyboard Shortcuts dialog lists, as opening it from the Help menu and typing in its Search do",
+			"args": [
+				{
+					"name": "search",
+					"about": "the text in Search, which keeps the rows whose name or shortcut holds it, ignoring case; left out, every row"
+				}
+			],
+			"result": "the rows in order, each an AudioShortcutRow: the menu it is grouped under, the command's name as its menu item reads, such as Trim Audio, and its shortcuts, such as Ctrl+T"
+		},
+		{
+			"id": "help.about",
+			"feature": "audio.help",
+			"summary": "Gives what the About dialog shows, as opening it from the Help menu does",
+			"result": "an AudioAbout: the tool's name and its version number, such as 1.4.0, which suite_native::version() gives"
+		},
+		{
+			"id": "plugins.install",
+			"feature": "audio.plugins",
+			"summary": "Headless only, as transport.wait is: puts an LV2 bundle in a plug-in folder of the session's own, as copying it to ~/.lv2 does. Its plug-ins are found at the next scan",
+			"args": [
+				{
+					"name": "bundle",
+					"about": "the bundle folder's name, such as eg-amp.lv2"
+				},
+				{
+					"name": "files",
+					"about": "the bundle's files, each with its name and bytes",
+					"type": "files"
+				}
+			]
+		},
+		{
+			"id": "plugins.rescan",
+			"feature": "audio.plugins",
+			"summary": "Scans the plug-in folders again, as Rescan in the Plugin Manager does; a plug-in found for the first time is enabled"
+		},
+		{
+			"id": "plugins.enable",
+			"feature": "audio.plugins",
+			"summary": "Checks or unchecks a plug-in in the Plugin Manager and presses OK; an enabled plug-in is listed in its menu and in Add effect. Without a plug-in, as OK with nothing changed, it changes nothing",
+			"args": [
+				{
+					"name": "plugin",
+					"about": "the plug-in's name"
+				},
+				{
+					"name": "True",
+					"about": "true checks it, false unchecks it; left out, it flips"
+				}
+			]
+		},
+		{
+			"id": "effect.plugin",
+			"feature": "audio.plugins",
+			"summary": "Applies an enabled plug-in to the selected audio of the selected tracks as one undo step, as Apply in its dialog does; with nothing selected it rejects as effect commands do. A plug-in that is not enabled is in no menu, so it rejects",
+			"args": [
+				{
+					"name": "plugin",
+					"about": "the plug-in's name, as its menu item shows it"
+				},
+				{
+					"name": "settings",
+					"about": "its controls' values, keyed by label in camelCase without the unit, such as gain for Gain; a control left out keeps the value the dialog opens with"
+				}
+			]
+		}
+	],
+	"save": [
+		{
+			"name": "format",
+			"about": "What to write: wav (the default), aiff, flac, mp3, ogg or opus exports the audio as Export Audio does; project saves the project as Save Project does; labels exports the labels as Export Labels does.",
+			"type": "string"
+		},
+		{
+			"name": "name",
+			"about": "The file's name. For labels its extension picks the kind: .txt, .srt or .vtt.",
+			"type": "string"
+		},
+		{
+			"name": "range",
+			"about": "project, the default, or selection: the selected time of the selected tracks."
+		},
+		{
+			"name": "rate",
+			"about": "The sample rate in Hz; the project rate by default.",
+			"type": "number"
+		},
+		{
+			"name": "channels",
+			"about": "1 or 2; by default 1 when every audible track is mono and centred, and 2 otherwise.",
+			"type": "number"
+		},
+		{
+			"name": "encoding",
+			"about": "How samples are stored, as decodeAudio names it: pcm16 (the default), pcm24, pcm32, pcm8u, float32, float64, ulaw or alaw.",
+			"type": "string"
+		},
+		{
+			"name": "trimBlank",
+			"about": "True leaves out the empty time before the first clip.",
+			"type": "boolean"
+		},
+		{
+			"name": "bitrateMode",
+			"about": "MP3's Bit Rate Mode: preset, variable, average or constant.",
+			"type": "string"
+		},
+		{
+			"name": "bitrate",
+			"about": "The bit rate in kbps, for MP3 and Opus.",
+			"type": "number"
+		},
+		{
+			"name": "quality",
+			"about": "Ogg Vorbis quality, from 0 to 10.",
+			"type": "number"
+		},
+		{
+			"name": "level",
+			"about": "FLAC level, from 0 to 8.",
+			"type": "number"
+		},
+		{
+			"name": "bitDepth",
+			"about": "FLAC bit depth, 16 or 24.",
+			"type": "number"
+		},
+		{
+			"name": "algorithm",
+			"about": "For format spectrum, which saves the spectrum of the selected audio as Frequency Analysis's Export does, one frequency in Hz and level in dB per line: the Algorithm, spectrum (the default), standard-autocorrelation, cuberoot-autocorrelation, enhanced-autocorrelation or cepstrum.",
+			"type": "string"
+		},
+		{
+			"name": "size",
+			"about": "For format spectrum: the Size, from 128 to 131072 in powers of 2, 1024 by default.",
+			"type": "number"
+		},
+		{
+			"name": "function",
+			"about": "For format spectrum: the window Function as its option reads, in lowercase with hyphens, such as hann-window (the default).",
+			"type": "string"
+		},
+		{
+			"name": "split",
+			"about": "Exports one file per label or per track, in the format `format` names, as the Multiple files range does with Split files based on Labels or Tracks: each region label gives its span and each point label runs to the next label. save() gives the files in one ZIP; the native interface writes them into the chosen folder instead."
+		},
+		{
+			"name": "naming",
+			"about": "With split, how the files are named: name (Using label/track name, the default), number-before (Numbering before label/track name) or number-after (Numbering after file name prefix)."
+		},
+		{
+			"name": "fileNamePrefix",
+			"about": "With split and naming number-after: the File name prefix.",
+			"type": "string"
+		},
+		{
+			"name": "includeAudioBeforeFirstLabel",
+			"about": "With split labels: Include audio before first label, false by default.",
+			"type": "boolean"
+		},
+		{
+			"name": "limitOutputToFirst",
+			"about": "For format sample-data, which saves the sample values of the selected audio as a text file, as Sample Data Export does: Limit output to first, in samples, 100 by default.",
+			"type": "number"
+		},
+		{
+			"name": "measurementScale",
+			"about": "For format sample-data: Measurement scale, db (the default) or linear."
+		},
+		{
+			"name": "index",
+			"about": "For format sample-data: Index, none (the default), sample-count or time (Time Indexed)."
+		},
+		{
+			"name": "includeHeaderInformation",
+			"about": "For format sample-data: Include header information, none (the default), minimal, standard or all."
+		},
+		{
+			"name": "optionalHeaderText",
+			"about": "For format sample-data: Optional header text.",
+			"type": "string"
+		},
+		{
+			"name": "channelLayoutForStereo",
+			"about": "For format sample-data: Channel layout for stereo, same-line (L-R on Same Line, the default), alternate-lines or left-first (L Channel First)."
+		}
+	]
+}
