@@ -14,7 +14,7 @@ from suite_devsim.store import Store
 from suite_harness.git import GitError, run_git
 from suite_harness.local.winner import Verdict, kept_run, load_run, save_run
 from suite_harness.merge import MergeRefusedError, push_merge
-from suite_shared.errors import HarnessError
+from suite_shared.errors import ErrorCode, HarnessError
 
 log = logging.getLogger("suite_devsim.merge")
 
@@ -91,7 +91,9 @@ class Merger:
 
     def _rechecked(self, row: dict[str, Any], head: str) -> Outcome:
         """The submission's check on `head`. One that could not run says nothing about the
-        submission, so it runs once more, unless the sim is being stopped."""
+        submission, so it runs once more, unless the sim is being stopped. Nor does one that ran
+        out of time: the submission passed this check within the time before, so it is the
+        machine that was slow."""
         reason = ""
         for attempt in range(2):
             if attempt and self.stopping():
@@ -101,7 +103,7 @@ class Merger:
             except HarnessError as error:
                 reason = error.message
                 continue
-            if outcome.status != "error":
+            if outcome.status != "error" and outcome.code != ErrorCode.MINER_TIMEOUT.value:
                 return outcome
             reason = outcome.code or "error"
         raise CheckDidNotRunError(

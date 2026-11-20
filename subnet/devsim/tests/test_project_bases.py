@@ -206,6 +206,16 @@ def test_a_second_check_that_cannot_run_runs_once_more_then_stops_the_rounds_mer
     assert merger.merge(store, row["round"], PDF, [row]) is None, "a stop is not a reason"
     assert outcomes == [], "and the check does not run again while the sim stops"
 
+    # A check that passed before and runs out of time on the moved staging was slowed by the
+    # machine: it runs once more, and a second time-out is a check that did not run.
+    slow = Outcome("failed", "MINER_TIMEOUT", 0, 0, 0, None)
+    stopping[0] = False
+    outcomes += [slow, slow]
+    checked.clear()
+    with pytest.raises(CheckDidNotRunError, match=reason + "MINER_TIMEOUT"):
+        merger.merge(store, row["round"], PDF, [row])
+    assert checked == [row["id"], row["id"]]
+
 
 def test_a_winner_that_fails_the_winner_check_is_not_merged_and_loses_its_penalty(
     sim: tuple[Operations, Store, Staging], settings: Settings, tmp_path: Path
