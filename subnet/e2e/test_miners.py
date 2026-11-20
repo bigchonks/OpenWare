@@ -135,6 +135,9 @@ def test_a_recipe_after_others_adds_only_its_own_part(repo: Path) -> None:
         "src/features/split/logic/extract-name.ts",
         "src/features/split/state.ts",
         "src/features/split/ui/extract-menu-item.tsx",
+        "src/headless.ts",
         "tests/e2e/split/extract.spec.ts",
     ]
+    assert '+import { commands as split } from "./features/split/state.ts";' in patch
+    assert "+const FEATURES: Commands[] = [reverse, rotate, split, workspace];" in patch
     assert "-\t\t\t\t<ReverseMenuItem />" not in patch

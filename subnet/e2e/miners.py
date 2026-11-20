@@ -21,6 +21,9 @@ import yaml
 LIBRARY = Path(__file__).resolve().parent / "submissions"
 GIT = ["git", "-c", "user.name=miner", "-c", "user.email=miner@localhost"]
 TOOLBAR = "src/app/toolbar.tsx"
+SESSION = "src/headless.ts"
+COMMANDS_IMPORT = re.compile(r'^import \{ .*\} from "\./features/([\w-]+)/state\.ts";$')
+FEATURES_LINE = re.compile(r"^const FEATURES: Commands\[\] = \[([\w, ]*)\];$")
 FRAME_IMPORT = './app/frame.tsx"'
 FEATURE_IMPORT = re.compile(r'^import \{ ([\w, ]+) \} from "\.\./features/([\w-]+)/index\.ts";$')
 # Where each slot of the toolbar starts, and the tag that closes it.
@@ -128,6 +131,31 @@ def place_parts(toolbar: str, parts: list[Part]) -> str:
     return "\n".join(lines) + "\n"
 
 
+def add_commands(session: str, features: list[str]) -> str:
+    """Adds each feature's commands to the headless session: its import, in order, and its name
+    in the list of features. Features already there are left as they are."""
+    lines = session.splitlines()
+    for feature in features:
+        listed = next(i for i, line in enumerate(lines) if FEATURES_LINE.match(line))
+        match = FEATURES_LINE.match(lines[listed])
+        assert match is not None
+        names = match[1].split(", ")
+        if feature in names:
+            continue
+        lines[listed] = f"const FEATURES: Commands[] = [{', '.join(sorted([*names, feature]))}];"
+        imports = [(i, m[1]) for i, line in enumerate(lines) if (m := COMMANDS_IMPORT.match(line))]
+        later = [i for i, name in imports if name > feature]
+        line = f'import {{ commands as {feature} }} from "./features/{feature}/state.ts";'
+        lines.insert(later[0] if later else imports[-1][0] + 1, line)
+    return "\n".join(lines) + "\n"
+
+
+def _with_commands(files: Path) -> list[str]:
+    """The features among a recipe's files whose state exports commands."""
+    states = sorted(files.glob("src/features/*/state.ts"))
+    return [state.parent.name for state in states if "export const commands" in state.read_text()]
+
+
 def add_capabilities(manifest: str, capabilities: list[str]) -> str:
     data = yaml.safe_load(manifest)
     merged = sorted(set(data.get("capabilities", [])) | set(capabilities))
@@ -163,6 +191,8 @@ def apply_recipe(tree: Path, item: Recipe) -> None:
     if item.parts:
         toolbar = tool / TOOLBAR
         toolbar.write_text(place_parts(toolbar.read_text(), item.parts))
+    session = tool / SESSION
+    session.write_text(add_commands(session.read_text(), _with_commands(item.files)))
     _add_capabilities(tool, item.capabilities)
 
 

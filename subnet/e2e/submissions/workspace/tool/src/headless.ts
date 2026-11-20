@@ -1,5 +1,5 @@
 import type { HeadlessFile, HeadlessSession, PdfState } from "@suite/tool-sdk/headless";
-import { openPdf } from "./features/workspace/state.ts";
+import { openPdf, commands as workspace } from "./features/workspace/state.ts";
 import type { Command, Commands } from "./model/commands.ts";
 import { documentName, openDocument, pages, sources } from "./model/document.ts";
 import { clearProblem, problem } from "./model/problem.ts";
@@ -7,12 +7,8 @@ import { clearSelection, selected } from "./model/selection.ts";
 import { toPdf } from "./model/to-pdf.ts";
 
 /** Every feature's commands: each feature's state.ts exports its own as `commands`. */
-const features = import.meta.glob<{ commands?: Commands }>("./features/*/state.ts", {
-	eager: true,
-});
-const COMMANDS = new Map<string, Command>(
-	Object.values(features).flatMap((feature) => Object.entries(feature.commands ?? {})),
-);
+const FEATURES: Commands[] = [workspace];
+const COMMANDS = new Map<string, Command>(FEATURES.flatMap((feature) => Object.entries(feature)));
 /** The tiles show no picture of their page and there is no Thumbnail size slider yet. */
 const NO_PICTURE = { width: 0, height: 0 };
 
