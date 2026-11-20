@@ -1,3 +1,5 @@
+import { spawn } from "node:child_process";
+import { createInterface } from "node:readline";
 import { input, type NativeApp, type NativeLocator, type Role } from "@suite/e2e/native";
 import { soon } from "./interface-support.ts";
 
@@ -47,4 +49,58 @@ export async function activate(
 	} else {
 		await control.click();
 	}
+}
+
+/** What a tool call of an MCP server came back with: its first piece of content, and whether it failed. */
+export interface McpCalled {
+	type: string;
+	text?: string;
+	data?: string;
+	failed: boolean;
+}
+
+/** The tool's program as an MCP server, to ask as an agent's client does. */
+export interface McpClient {
+	request(method: string, params?: Record<string, unknown>): Promise<Record<string, unknown>>;
+	call(name: string, args?: Record<string, unknown>): Promise<McpCalled>;
+	close(): void;
+}
+
+/** How long the program has to answer one request. */
+const MCP_ANSWER_MS = 20_000;
+
+/** Starts `binary mcp` in `folder` with `env` added to this process's own. */
+export function mcpClient(binary: string, folder: string, env: Record<string, string>): McpClient {
+	const child = spawn(binary, ["mcp"], { cwd: folder, env: { ...process.env, ...env } });
+	const waiting = new Map<number, (message: Record<string, unknown>) => void>();
+	let next = 1;
+	createInterface({ input: child.stdout }).on("line", (line) => {
+		const message = JSON.parse(line) as Record<string, unknown>;
+		waiting.get(message.id as number)?.(message);
+		waiting.delete(message.id as number);
+	});
+	const request = async (method: string, params: Record<string, unknown> = {}) => {
+		const id = next++;
+		const answer = new Promise<Record<string, unknown>>((resolve, reject) => {
+			waiting.set(id, resolve);
+			// A program that opens its window instead of serving never answers.
+			const late = `${binary} mcp did not answer ${method} within ${MCP_ANSWER_MS / 1000} seconds`;
+			setTimeout(() => reject(new Error(late)), MCP_ANSWER_MS);
+		});
+		child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id, method, params })}\n`);
+		const message = await answer;
+		if (message.error !== undefined) throw new Error(JSON.stringify(message.error));
+		return message.result as Record<string, unknown>;
+	};
+	return {
+		request,
+		call: async (name, args = {}) => {
+			const result = await request("tools/call", { name, arguments: args });
+			const [content] = result.content as Omit<McpCalled, "failed">[];
+			return { type: "text", ...content, failed: result.isError === true };
+		},
+		close: () => {
+			child.kill();
+		},
+	};
 }

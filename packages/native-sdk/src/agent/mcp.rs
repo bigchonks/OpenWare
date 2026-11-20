@@ -12,16 +12,19 @@ use std::io::{BufRead, BufReader};
 /// another is answered with the newest.
 const VERSIONS: [&str; 3] = ["2025-06-18", "2025-03-26", "2024-11-05"];
 
+/// What a client is told when it works in a window the person has open.
+const WINDOW: &str = " You are working in the window the person has open: what you do shows there at once and can be undone there, and screenshot shows you the window.";
+
 /// The most text a tool call returns: more would crowd out the rest of an agent's context.
 const MOST_TEXT: usize = 20_000;
 
-fn tools(catalog: &Catalog) -> Value {
+fn tools(catalog: &Catalog, window: bool) -> Value {
     let object = |properties: Value, required: Value| json!({"type": "object", "properties": properties, "required": required});
     let save = format!(
         "Saves or exports the document to a file, as the tool's Save and Export do. Options:\n{}",
         catalog.save_text()
     );
-    json!([
+    let mut tools = json!([
         {
             "name": "commands",
             "description": "Lists the tool's commands, one to a line: the id, then what it does. Give words to list only the commands with every one of them in their id or summary.",
@@ -58,7 +61,15 @@ fn tools(catalog: &Catalog) -> Value {
                 "options": {"type": "object", "description": "Save options by name"},
             }), json!(["path"])),
         },
-    ])
+    ]);
+    if window && let Some(list) = tools.as_array_mut() {
+        list.push(json!({
+            "name": "screenshot",
+            "description": "Returns a picture of the tool's window as the person sees it now.",
+            "inputSchema": object(json!({}), json!([])),
+        }));
+    }
+    tools
 }
 
 fn shown(value: &Value) -> Result<String, String> {
@@ -76,7 +87,21 @@ fn shown(value: &Value) -> Result<String, String> {
     Ok(text)
 }
 
+/// A tool call's answer as the content an MCP client takes: text, or for a picture an image.
 fn call(
+    catalog: &Catalog,
+    session: &mut Session,
+    name: &str,
+    given: &Value,
+) -> Result<Value, String> {
+    if name == "screenshot" {
+        let picture = session.screenshot()?;
+        return Ok(json!({"type": "image", "data": picture, "mimeType": "image/png"}));
+    }
+    said(catalog, session, name, given).map(|text| json!({"type": "text", "text": text}))
+}
+
+fn said(
     catalog: &Catalog,
     session: &mut Session,
     name: &str,
@@ -137,20 +162,21 @@ fn result(
                 "capabilities": {"tools": {}},
                 "serverInfo": {"name": name, "version": crate::version()},
                 "instructions": format!(
-                    "{} Every action of the tool is a command. Find one with commands, read its arguments with describe, open files with open, run commands with run, read the document with state and write it with save.",
-                    catalog.about()
+                    "{} Every action of the tool is a command. Find one with commands, read its arguments with describe, open files with open, run commands with run, read the document with state and write it with save.{}",
+                    catalog.about(),
+                    if session.is_window() { WINDOW } else { "" }
                 ),
             }))
         }
         "ping" => Ok(json!({})),
-        "tools/list" => Ok(json!({"tools": tools(catalog)})),
+        "tools/list" => Ok(json!({"tools": tools(catalog, session.is_window())})),
         "tools/call" => {
             let tool = params["name"].as_str().unwrap_or_default();
-            let (text, failed) = match call(catalog, session, tool, &params["arguments"]) {
-                Ok(text) => (text, false),
-                Err(problem) => (problem, true),
+            let (content, failed) = match call(catalog, session, tool, &params["arguments"]) {
+                Ok(content) => (content, false),
+                Err(problem) => (json!({"type": "text", "text": problem}), true),
             };
-            Ok(json!({"content": [{"type": "text", "text": text}], "isError": failed}))
+            Ok(json!({"content": [content], "isError": failed}))
         }
         method => Err((-32601, format!("{method} is not a method of this server"))),
     }

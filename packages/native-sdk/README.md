@@ -193,6 +193,25 @@ fn main() -> ExitCode {
 
 The name is the one the command line shows in its help and the MCP server gives its clients. The session is the one the window would use, with the system's devices and the person's settings. `agent::wanted(&args)` says whether the arguments name a mode, for a tool that has to decide something before it makes its session.
 
+### The open window
+
+While the person allows it, an agent works in the window they have open instead of a session of its own: `<tool> mcp` connects to it, what the agent does shows there at once, and the agent can take a picture of the window. The module does the listening, the token and the log. A tool does two things.
+
+- **Pump it in every frame.** Keep an `agent::Live` beside the session and call `pump` first thing in the frame, with the same answer the command line gets, on the window's own session:
+
+```rust
+// In the app's state: live: suite_native::agent::Live::new("audio-editor")
+fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
+    let session = &mut self.session;
+    self.live.pump(ui.ctx(), &mut |request| respond(session, request));
+    // The rest of the frame.
+}
+```
+
+- **Give the person the switch.** A checkbox in the tool's preferences, off at first, that reads `agent::live::allowed(tool)` and sets `agent::live::allow(tool, on)`. The spec's command for it does the same, so `state()` and the checkbox agree. `pump` follows the switch within a second: it starts listening when it is switched on and stops when it is switched off.
+
+Use the same tool name for `agent::run`, `Live::new` and the switch: it names the folder the three share.
+
 ## Icons
 
 `suite_native::icons` is the Lucide icon set that browser tools take from `lucide-solid`, at the same version, so a native tool shows the same icons. Each icon is a constant holding its character, named as Lucide names it: `icons::PLAY`, `icons::SKIP_FORWARD`. `icons::named("skip-forward")` looks one up by Lucide's name.

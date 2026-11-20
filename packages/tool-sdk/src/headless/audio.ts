@@ -550,6 +550,13 @@ export interface AudioAbout {
 	readonly version: string;
 }
 
+// audio.agents (native)
+
+export interface AudioState {
+	/** Whether AI agents may use the open window, which agents.allow and its preference switch. */
+	readonly agents?: { readonly allowed: boolean };
+}
+
 // audio.updates (native)
 //
 // The version and the updates come from the suite-native crate (packages/native-sdk): the tool

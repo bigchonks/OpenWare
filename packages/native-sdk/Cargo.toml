@@ -17,6 +17,8 @@ ed25519-dalek = { version = "=3.0.0", default-features = false }
 sha2 = "=0.11.1"
 serde_json = "=1.0.154"
 flate2 = "=1.1.11"
+# The token that guards an open window from other programs on the machine.
+getrandom = "=0.3.4"
 tar = { version = "=0.4.46", default-features = false }
 self-replace = "=1.5.1"
 # The interface toolkit the controls in src/ui are built on: the version eframe brings to a tool.

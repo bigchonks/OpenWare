@@ -45,7 +45,8 @@
 # and themes (the suite's), toolbar docking, the formats that need FFmpeg (M4A, AC3, AMR, WMA), WavPack and MP2.
 # The command line and the MCP server come from the suite-native crate too (suite_native::agent, docs/agents.md):
 # the tool gives it product/agents/audio-editor-native.json, which the owner writes from this spec, and its answer
-# to one request of the headless line protocol, in the session its window uses.
+# to one request of the headless line protocol, in the session its window uses. The open window answers agents
+# through suite_native::agent::Live, which the editor pumps in every frame; the switch is agent::live::allow.
 # The version and the updates come from the suite-native crate (packages/native-sdk/README.md): the tool shows the
 # version the crate gives and checks, downloads and installs through it. The update tests give the session sites
 # of their own (tests/harness/updates.ts): the installed version, what each channel has released, and a file that
@@ -170,7 +171,14 @@ features:
     priority: 1
     depends_on: [audio.workspace]
     directory: agents
-    summary: "Use the editor from a script or an AI agent, without its window: a command line and an MCP server over every command"
+    summary: "Use the editor from a script or an AI agent: a command line and an MCP server over every command, in a session of their own or in the open window"
+    commands:
+      - id: agents.allow
+        summary: Lets AI agents use the open window, or stops them, as Preferences > Let AI agents use this window does. It is off until the person switches it on and is kept between sessions. state().agents.allowed says which
+        args:
+          "on": true lets agents in, and false stops them
+    controls:
+      - {role: checkbox, name: "Let AI agents use this window", note: "in Preferences; off at first"}
     criteria:
       - id: audio.agents.commands
         given: the editor's program and its headless binary pass their arguments to suite_native::agent before anything else
@@ -184,6 +192,10 @@ features:
         given: the program is started as mcp in a folder that holds tone.wav
         when: an MCP client initializes, lists the tools and calls open, run, state and save
         then: the six tools work on one session, a problem comes back as an error the client can read, and a file outside the folder is refused
+      - id: audio.agents.window
+        given: the editor is open with tone.wav, and Preferences > Let AI agents use this window is off, as it is at first
+        when: the person switches it on, and an MCP client started without --headless runs select.all and effect.fade-in and takes a screenshot
+        then: both commands run in the open window, whose track shows the fade, and the screenshot is a picture of that window; the switch is kept between sessions, and while it is off a client gets a session of its own
   - id: audio.waveform
     priority: 1
     depends_on: [audio.workspace]

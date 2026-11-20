@@ -2,7 +2,9 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { decodeAudio, lengthSeconds } from "@suite/e2e/audio";
 import { expect, test } from "vitest";
+import type { AudioState } from "../../../packages/tool-sdk/src/headless/index.ts";
 import { folderWith, McpServer, tool } from "../../harness/agent.ts";
+import { session } from "../../harness/validation.ts";
 
 // The editor without its window, as a script or an AI agent uses it (docs/agents.md).
 
@@ -119,4 +121,18 @@ test("audio.agents.mcp", async () => {
 	const outside = await server.call("save", { path: "../outside.wav" });
 	expect(outside.failed, "a file outside the server's folder").toBe(true);
 	expect(outside.text).toContain("is outside the folders this server may use");
+});
+
+// The window itself is the winner check's to try (tests/harness/interface-native.spec.ts): here,
+// the switch that lets agents into it.
+test("audio.agents.window", async () => {
+	const editor = await session<AudioState>();
+	const allowed = () => editor.state().agents?.allowed;
+	expect(allowed(), "agents are kept out until the person lets them in").toBe(false);
+	await editor.run("agents.allow", { on: true });
+	expect(allowed()).toBe(true);
+	await editor.run("app.restart");
+	expect(allowed(), "the switch is kept between sessions").toBe(true);
+	await editor.run("agents.allow", { on: false });
+	expect(allowed()).toBe(false);
 });

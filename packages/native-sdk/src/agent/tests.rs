@@ -319,3 +319,135 @@ fn the_mcp_server_keeps_files_inside_its_folders() {
         "a refused file never reaches the tool"
     );
 }
+
+/// A folder of its own for one test's window.
+fn window_folder(name: &str) -> std::path::PathBuf {
+    let folder = std::env::temp_dir().join(format!("suite-agent-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    folder
+}
+
+/// Asks the window in `folder` one thing from another thread, as an agent's process does, while
+/// `window` draws its frames here, and returns the answer.
+fn asked_of_window(
+    window: &mut super::live::Live,
+    folder: &std::path::Path,
+    request: &'static str,
+    requests: &RefCell<Vec<Value>>,
+) -> Option<Value> {
+    let context = egui::Context::default();
+    let folder = folder.to_owned();
+    let agent = std::thread::spawn(move || {
+        // The window starts listening in its first frame.
+        let connected = (0..100).find_map(|_| {
+            std::thread::sleep(std::time::Duration::from_millis(20));
+            super::live::connect_at(&folder)
+        });
+        connected.map(|mut remote| remote.ask(request))
+    });
+    let mut answer = tool(requests);
+    while !agent.is_finished() {
+        window.pump(&context, &mut answer);
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    agent
+        .join()
+        .unwrap()
+        .map(|line| serde_json::from_str(&line).unwrap())
+}
+
+const GAIN: &str = r#"{"id": 7, "op": "run", "command": "edit.gain", "args": {"gain": 2}}"#;
+
+#[test]
+fn an_open_window_answers_an_agent_in_its_own_session_and_notes_what_was_asked() {
+    let folder = window_folder("answers");
+    super::live::switch(&folder, true);
+    let mut window = super::live::Live::at(folder.clone());
+    let requests = none();
+    let answer = asked_of_window(&mut window, &folder, GAIN, &requests).expect("a connection");
+    assert_eq!(answer, json!({"id": 7, "ok": true, "result": [2, 4]}));
+    assert_eq!(requests.borrow().len(), 1, "the window's session ran it");
+    let log = std::fs::read_to_string(folder.join("agent.log")).unwrap();
+    assert!(log.contains(r#""command":"edit.gain""#), "{log}");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = std::fs::metadata(folder.join("agent.token"))
+            .unwrap()
+            .permissions()
+            .mode();
+        assert_eq!(mode & 0o077, 0, "only its owner reads the token");
+    }
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+#[test]
+fn a_window_lets_nobody_in_without_its_token_or_once_the_person_switches_agents_off() {
+    let folder = window_folder("refuses");
+    let mut window = super::live::Live::at(folder.clone());
+    let requests = none();
+    assert!(
+        asked_of_window(&mut window, &folder, GAIN, &requests).is_none(),
+        "agents are off until the person switches them on"
+    );
+    super::live::switch(&folder, true);
+    window.look_again();
+    assert!(asked_of_window(&mut window, &folder, GAIN, &requests).is_some());
+
+    // A program that does not hold the window's token proves nothing to it.
+    let token = std::fs::read_to_string(folder.join("agent.token")).unwrap();
+    std::fs::write(folder.join("agent.token"), "0".repeat(64)).unwrap();
+    assert!(super::live::connect_at(&folder).is_none());
+    std::fs::write(folder.join("agent.token"), token).unwrap();
+
+    super::live::switch(&folder, false);
+    window.look_again();
+    window.pump(&egui::Context::default(), &mut tool(&requests));
+    assert!(
+        !folder.join("agent.json").exists(),
+        "nothing says where to connect any more"
+    );
+    assert!(super::live::connect_at(&folder).is_none());
+    assert_eq!(requests.borrow().len(), 1);
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+#[test]
+fn a_picture_is_a_png_file_in_base64() {
+    use super::picture::{base64, png};
+    assert_eq!(
+        [base64(b"M"), base64(b"Ma"), base64(b"Man")],
+        ["TQ==", "TWE=", "TWFu"]
+    );
+    let file = png([2, 1], &[255, 0, 0, 255, 0, 0, 255, 255]);
+    assert_eq!(file[..8], [0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a]);
+    assert_eq!(file[12..16], *b"IHDR");
+    assert_eq!(
+        file[16..24],
+        [0, 0, 0, 2, 0, 0, 0, 1],
+        "two pixels wide and one high"
+    );
+    assert_eq!(
+        file[file.len() - 8..],
+        [b'I', b'E', b'N', b'D', 0xae, 0x42, 0x60, 0x82]
+    );
+    let mut pixels = Vec::new();
+    let packed = &file[41..file.len() - 16];
+    std::io::Read::read_to_end(&mut flate2::read::ZlibDecoder::new(packed), &mut pixels).unwrap();
+    assert_eq!(
+        pixels,
+        [0, 255, 0, 0, 255, 0, 0, 255, 255],
+        "a row is its filter, then its pixels"
+    );
+}
+
+#[test]
+fn a_session_of_its_own_has_no_window_to_picture() {
+    let answers = mcp(&[call(1, "screenshot", json!({}))], &none());
+    assert_eq!(answers[0]["result"]["isError"], true);
+    let listed = mcp(
+        &[json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})],
+        &none(),
+    );
+    assert_eq!(listed[0]["result"]["tools"].as_array().unwrap().len(), 6);
+}

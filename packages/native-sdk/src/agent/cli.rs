@@ -18,15 +18,19 @@ pub fn usage(name: &str) -> String {
 {name} FILE...                  opens the files in the window
 {name} commands [WORD...]       lists the commands, those with every word in their id or summary
 {name} describe COMMAND...      a command's arguments and result
-{name} run [--open FILE]... [--save FILE] [--option NAME=VALUE]... COMMAND [NAME=VALUE]... [COMMAND ...]
+{name} run [--window] [--open FILE]... [--save FILE] [--option NAME=VALUE]... COMMAND [NAME=VALUE]... [COMMAND ...]
                                 opens the files, runs the commands in order, prints each result as
-                                JSON and saves; a NAME=VALUE belongs to the command before it
-{name} batch [FILE]             runs steps given as a JSON list, from FILE or standard input:
+                                JSON and saves; a NAME=VALUE belongs to the command before it;
+                                --window works in the open window, when its preferences let agents in
+{name} batch [--window] [FILE]  runs steps given as a JSON list, from FILE or standard input:
                                 {{\"open\": [FILE...]}}  {{\"run\": COMMAND, \"args\": {{...}}}}
                                 {{\"state\": true}} or {{\"state\": [KEY...]}}  {{\"save\": FILE, \"options\": {{...}}}}
                                 and prints one line of JSON for each: {{\"ok\": true, \"result\": ...}}
-{name} mcp [--dir FOLDER]...    serves the Model Context Protocol on standard input and output;
-                                files are read and written in the current folder and each FOLDER
+{name} mcp [--headless] [--dir FOLDER]...
+                                serves the Model Context Protocol on standard input and output, in the
+                                open window when its preferences let agents in and in a session of its
+                                own otherwise, or always with --headless; files are read and written
+                                in the current folder and each FOLDER
 {name} version                  the tool's version
 A VALUE is read as JSON when it is JSON, such as 6, true or [0, 1], and as text otherwise.
 An argument named files is a list of paths: files='[\"a.wav\", \"b.wav\"]'."

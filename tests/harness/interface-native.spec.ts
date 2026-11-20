@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -14,7 +14,13 @@ import {
 	setWaitTimeout,
 	stopRecorders,
 } from "@suite/e2e/native";
-import { activate, reach, type Target } from "./interface-native-support.ts";
+import {
+	activate,
+	type McpClient,
+	mcpClient,
+	reach,
+	type Target,
+} from "./interface-native-support.ts";
 import { expectRuns, headlessCommands, used } from "./interface-support.ts";
 
 // The owner's interface check of a native tool: the plan of interface-check.spec.ts, run against the
@@ -53,6 +59,9 @@ interface Shared {
 }
 
 const plan = JSON.parse(readFileSync(process.env.SUITE_INTERFACE_PLAN ?? "", "utf8")) as Plan;
+
+/** The command of a native spec's agents feature that lets agents into the open window. */
+const AGENTS_SWITCH = "agents.allow";
 
 /** The commands the build implements, from its headless binary. */
 async function implementedCommands(): Promise<string[]> {
@@ -193,6 +202,63 @@ if (sounding) {
 		}
 	});
 }
+
+// A build with the agents switch lets an agent work in its open window (docs/agents.md): the
+// program, started as an MCP server beside the open app, runs a command there and pictures the
+// window. The app and the server share a folder of their own for the connection.
+test("an agent works in the open window", async () => {
+	setWaitTimeout();
+	const implemented = await implementedCommands().catch(() => [] as string[]);
+	test.skip(!implemented.includes(AGENTS_SWITCH), `${AGENTS_SWITCH} is not implemented`);
+	const binary = process.env.SUITE_NATIVE_APP ?? "";
+	const folder = mkdtempSync(join(tmpdir(), "suite-agents-"));
+	const log = join(folder, "commands.log");
+	const env = { SUITE_AGENT_HOME: join(folder, "agent") };
+	const setup = [...plan.setup, { command: AGENTS_SWITCH, args: { on: true } }];
+	let app: NativeApp | undefined;
+	let client: McpClient | undefined;
+	try {
+		app = await NativeApp.launch({
+			args: plan.open.map((name) => fixturePath(plan.project, name)),
+			env: { ...env, SUITE_COMMAND_LOG: log, SUITE_SETUP: JSON.stringify(setup) },
+		});
+		// The window starts listening within a second of the switch.
+		await expect
+			.poll(() => existsSync(join(env.SUITE_AGENT_HOME, "agent.json")), { timeout: 15_000 })
+			.toBe(true);
+		client = mcpClient(binary, folder, env);
+		await client.request("initialize", { protocolVersion: "2025-06-18", capabilities: {} });
+		const { tools } = (await client.request("tools/list")) as { tools: { name: string }[] };
+		expect(
+			tools.map((tool) => tool.name),
+			"the server works in the open window, which it can picture",
+		).toContain("screenshot");
+		const [step] = plan.setup;
+		if (step !== undefined) {
+			const before = logged(log).filter((command) => command === step.command).length;
+			const ran = await client.call("run", { command: step.command, args: step.args ?? {} });
+			expect(ran.failed, `${step.command} from the agent: ${ran.text ?? ""}`).toBe(false);
+			expect(
+				logged(log).filter((command) => command === step.command).length,
+				`${step.command} ran in the open window`,
+			).toBe(before + 1);
+		}
+		const picture = await client.call("screenshot");
+		expect([picture.type, picture.failed], "a picture of the window").toEqual(["image", false]);
+		const png = Buffer.from(picture.data ?? "", "base64");
+		expect(png.subarray(1, 4).toString(), "the picture is a PNG file").toBe("PNG");
+		expect(png.length, "the picture's size in bytes").toBeGreaterThan(1000);
+	} finally {
+		client?.close();
+		if (app !== undefined) {
+			await app.kill().catch(() => undefined);
+			await removeHome(app.home).catch(() => undefined);
+		}
+		await rm(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }).catch(
+			() => undefined,
+		);
+	}
+});
 
 for (const check of plan.checks) {
 	test(check.title, async ({ shared }) => {

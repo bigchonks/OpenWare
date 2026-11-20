@@ -6,11 +6,14 @@
 
 mod catalog;
 mod cli;
+pub mod live;
 mod mcp;
+mod picture;
 mod session;
 #[cfg(test)]
 mod tests;
 
+pub use live::Live;
 pub use session::Answer;
 
 use catalog::Catalog;
@@ -50,6 +53,16 @@ fn folders(args: &[String]) -> Result<Vec<PathBuf>, String> {
     Ok(folders)
 }
 
+/// `args` without `flag`, and whether it was among them.
+fn without(args: &[String], flag: &str) -> (Vec<String>, bool) {
+    let rest: Vec<String> = args.iter().filter(|arg| *arg != flag).cloned().collect();
+    let found = rest.len() != args.len();
+    (rest, found)
+}
+
+const NO_WINDOW: &str =
+    "No open window lets agents in. Open the tool and switch agents on in its preferences.";
+
 fn mode(
     (name, catalog): (&str, &Catalog),
     args: &[String],
@@ -61,11 +74,43 @@ fn mode(
     match first.as_str() {
         "commands" => cli::commands(catalog, &mut Session::new(answer), rest, io),
         "describe" => cli::describe(catalog, rest, io),
-        "run" => cli::run(&mut Session::new(answer), rest, io),
-        "batch" => cli::batch(&mut Session::new(answer), rest, io),
+        "run" | "batch" => {
+            // --window works in the window the person has open, not in a session of its own.
+            let (rest, window) = without(rest, "--window");
+            let mut remote = match window {
+                true => Some(live::connect(name).ok_or(NO_WINDOW)?),
+                false => None,
+            };
+            let mut ask = |line: &str| match remote.as_mut() {
+                Some(remote) => remote.ask(line),
+                None => String::new(),
+            };
+            let mut session = match window {
+                true => Session::new(&mut ask).in_window(),
+                false => Session::new(answer),
+            };
+            match first.as_str() {
+                "run" => cli::run(&mut session, &rest, io),
+                _ => cli::batch(&mut session, &rest, io),
+            }
+        }
         "mcp" => {
-            let mut session = Session::new(answer).within(folders(rest)?);
-            mcp::serve((name, catalog), &mut session, io)
+            // The open window when the person lets agents in, unless --headless asks for a
+            // session of the server's own.
+            let (rest, headless) = without(rest, "--headless");
+            let folders = folders(&rest)?;
+            let window = if headless { None } else { live::connect(name) };
+            match window {
+                Some(mut remote) => {
+                    let mut ask = |line: &str| remote.ask(line);
+                    let mut session = Session::new(&mut ask).within(folders).in_window();
+                    mcp::serve((name, catalog), &mut session, io)
+                }
+                None => {
+                    let mut session = Session::new(answer).within(folders);
+                    mcp::serve((name, catalog), &mut session, io)
+                }
+            }
         }
         "version" | "--version" => print(io, crate::version()),
         _ => print(io, &cli::usage(name)),

@@ -39,6 +39,17 @@
 			"summary": "Downloads the offered version, verifies it and puts it in place of the tool's binary, as Update and Restart does; only the interface restarts. A download that fails a check is a problem and installs nothing. Disabled until a version is offered"
 		},
 		{
+			"id": "agents.allow",
+			"feature": "audio.agents",
+			"summary": "Lets AI agents use the open window, or stops them, as Preferences > Let AI agents use this window does. It is off until the person switches it on and is kept between sessions. state().agents.allowed says which",
+			"args": [
+				{
+					"name": "on",
+					"about": "true lets agents in, and false stops them"
+				}
+			]
+		},
+		{
 			"id": "track.waveform",
 			"feature": "audio.waveform",
 			"summary": "Gives what a track's waveform draws: for each channel, the lowest and highest sample in each pixel column across the visible time",

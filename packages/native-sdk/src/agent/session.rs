@@ -12,6 +12,8 @@ pub struct Session<'a> {
     next: u64,
     /// The folders a file has to be in, or none when any file will do.
     folders: Option<Vec<PathBuf>>,
+    /// Whether the session is the one of a window the person has open.
+    window: bool,
 }
 
 impl<'a> Session<'a> {
@@ -22,6 +24,25 @@ impl<'a> Session<'a> {
             answer,
             next: 1,
             folders: None,
+            window: false,
+        }
+    }
+
+    /// Marks the session as the one of a window the person has open, which can be pictured.
+    pub fn in_window(mut self) -> Self {
+        self.window = true;
+        self
+    }
+
+    pub fn is_window(&self) -> bool {
+        self.window
+    }
+
+    /// A picture of the open window, as a PNG file in base64.
+    pub fn screenshot(&mut self) -> Result<Value, String> {
+        match self.window {
+            true => self.request(json!({"op": "screenshot"})),
+            false => Err("There is no window to picture: this session has none.".to_owned()),
         }
     }
 
