@@ -146,6 +146,27 @@ test("toggles read as pressed and checked", async ({ shared }) => {
 	await expect.poll(() => snap.isChecked()).toBe(!checked);
 });
 
+test("the window follows the language chosen in it, the suite's own words too", async ({
+	shared,
+}) => {
+	const { app } = shared;
+	const choose = async (from: string, language: string) => {
+		await app.getByRole("combobox", { name: from }).click();
+		await app.getByRole("option", { name: language }).click();
+	};
+	await app.getByRole("button", { name: "Hello" }).waitFor("attached");
+	await choose("Language", "Deutsch");
+	await app.getByRole("button", { name: "Hallo" }).waitFor("attached");
+	const item = { role: "menuitem", name: "Export Audio", menu: ["File", "Export"] };
+	await (await reach(app, item)).click();
+	const exporting = app.getByRole("dialog", { name: "Export Audio" });
+	await exporting.getByRole("button", { name: "Abbrechen" }).click();
+	await expect.poll(() => exporting.count()).toBe(0);
+	// Every language is listed by its own name, so the way back is found from any of them.
+	await choose("Sprache", "English");
+	await app.getByRole("button", { name: "Hello" }).waitFor("attached");
+});
+
 test("a disabled control is found and reads as disabled", async ({ shared }) => {
 	const redo = shared.app.getByRole("button", { name: "Redo" });
 	await redo.waitFor("attached");

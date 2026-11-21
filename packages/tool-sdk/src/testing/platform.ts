@@ -28,6 +28,8 @@ export interface FakePlatformOptions extends Partial<ServiceState> {
 	/** Allowed telemetry event names. Defaults to allowing any name. */
 	telemetryEvents?: string[];
 	theme?: Theme;
+	/** The shell's language. Defaults to English. */
+	language?: string;
 	scratchQuota?: number;
 	/** Answers ui.dialog. Defaults to confirming. */
 	answerDialog?: (request: DialogRequest) => boolean;
@@ -44,6 +46,7 @@ export interface FakePlatform extends ServiceState {
 	/** Files returned by the next files.open call. An empty queue means the user cancelled. */
 	queueFiles(...files: OpenedFile[]): void;
 	setTheme(theme: Theme): void;
+	setLanguage(language: string): void;
 	saved: SavedFile[];
 	toasts: ToastRequest[];
 	dialogs: DialogRequest[];
@@ -136,14 +139,16 @@ function pickServiceState(options: FakePlatformOptions): Partial<ServiceState> {
 /** An in-memory shell for unit tests. Applies the same capability and parameter checks as the shell. */
 export function createFakePlatform(options: FakePlatformOptions = {}): FakePlatform {
 	const capabilities = options.capabilities ?? [...CAPABILITIES];
-	const listeners = new Set<(theme: Theme) => void>();
+	const listeners = new Map<string, Set<(data: never) => void>>();
+	const tell = (name: keyof EventMap, data: unknown) => {
+		for (const listener of listeners.get(name) ?? []) listener(structuredClone(data) as never);
+	};
 	const queue: OpenedFile[][] = [];
 	const platform = {
 		...createServiceState(pickServiceState(options)),
 		queueFiles: (...files: OpenedFile[]) => queue.push(files),
-		setTheme: (theme: Theme) => {
-			for (const listener of listeners) listener(structuredClone(theme));
-		},
+		setTheme: (theme: Theme) => tell("ui.theme.changed", theme),
+		setLanguage: (language: string) => tell("ui.language.changed", language),
 		saved: [],
 		toasts: [],
 		dialogs: [],
@@ -166,9 +171,10 @@ export function createFakePlatform(options: FakePlatformOptions = {}): FakePlatf
 			return structuredClone(outcome.result) as never;
 		},
 		on(name, listener) {
-			const typed = listener as (data: EventMap[typeof name]) => void;
-			listeners.add(typed);
-			return () => listeners.delete(typed);
+			const typed = listener as (data: never) => void;
+			const named = listeners.get(name) ?? new Set();
+			listeners.set(name, named.add(typed));
+			return () => named.delete(typed);
 		},
 	};
 
@@ -179,6 +185,7 @@ export function createFakePlatform(options: FakePlatformOptions = {}): FakePlatf
 		toolId: options.toolId ?? "test-tool",
 		capabilities,
 		theme,
+		language: options.language ?? "en",
 	});
 	return platform;
 }

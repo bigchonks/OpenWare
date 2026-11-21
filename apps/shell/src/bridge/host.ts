@@ -37,6 +37,7 @@ export function transferList(method: string, result: unknown): Transferable[] {
 
 export interface ToolHost {
 	setTheme(theme: Theme): void;
+	setLanguage(language: string): void;
 	dispose(): void;
 }
 
@@ -79,10 +80,16 @@ export interface HostEvents {
  * navigates, so only the first connection is served: a later one comes from another page, which
  * must not get this app's capabilities, files or handoff.
  */
+/** How the shell looks while the tool runs: its theme and the language its apps are shown in. */
+export interface Shown {
+	theme: () => Theme;
+	language: () => string;
+}
+
 export function hostTool(
 	tool: ShellTool,
 	frame: HTMLIFrameElement,
-	theme: () => Theme,
+	shown: Shown,
 	events: HostEvents = {},
 ): ToolHost {
 	const session: ModalOwner = {};
@@ -111,7 +118,8 @@ export function hostTool(
 			version: PROTOCOL_VERSION,
 			toolId: tool.id,
 			capabilities: [...tool.capabilities],
-			theme: themed ? theme() : null,
+			theme: themed ? shown.theme() : null,
+			language: shown.language(),
 		};
 		port.postMessage(ready);
 		events.connected?.();
@@ -130,6 +138,10 @@ export function hostTool(
 			if (!themed || port === undefined) return;
 			const message: EventMessage = { type: "event", name: "ui.theme.changed", data: next };
 			port.postMessage(message);
+		},
+		setLanguage(next) {
+			const message: EventMessage = { type: "event", name: "ui.language.changed", data: next };
+			port?.postMessage(message);
 		},
 		dispose,
 	};

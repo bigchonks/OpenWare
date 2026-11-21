@@ -140,6 +140,13 @@ export const ThemeIcon = icon(() => (
 	</>
 ));
 
+export const LanguageIcon = icon(() => (
+	<>
+		<circle cx="10" cy="10" r="6.75" />
+		<path d="M3.25 10h13.5M10 3.25c2.2 2 2.2 11.5 0 13.5M10 3.25c-2.2 2-2.2 11.5 0 13.5" />
+	</>
+));
+
 export const BrowserIcon = icon(() => (
 	<>
 		<rect x="2.75" y="3.75" width="14.5" height="12.5" rx="1.5" />

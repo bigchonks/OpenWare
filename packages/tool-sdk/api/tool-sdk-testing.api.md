@@ -92,6 +92,8 @@ export interface FakePlatform extends ServiceState {
     // (undocumented)
     scratch: Map<string, ArrayBuffer>;
     // (undocumented)
+    setLanguage(language: string): void;
+    // (undocumented)
     setTheme(theme: Theme): void;
     // (undocumented)
     suite: Suite;
@@ -103,6 +105,7 @@ export interface FakePlatform extends ServiceState {
 export interface FakePlatformOptions extends Partial<ServiceState> {
     answerDialog?: (request: DialogRequest) => boolean;
     capabilities?: Capability[];
+    language?: string;
     // (undocumented)
     scratchQuota?: number;
     telemetryEvents?: string[];
@@ -372,6 +375,8 @@ export interface Suite {
     ui: {
         theme(): Theme;
         onThemeChange(listener: (theme: Theme) => void): () => void;
+        language(): string;
+        onLanguageChange(listener: (language: string) => void): () => void;
         toast(message: string, kind?: ToastKind): Promise<void>;
         dialog(request: DialogRequest): Promise<boolean>;
     };

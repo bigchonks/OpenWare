@@ -1,0 +1,37 @@
+{
+	"source": "en",
+	"pseudo": "en-XA",
+	"languages": [
+		{ "code": "en", "name": "English", "english": "English", "script": "latin" },
+		{ "code": "es", "name": "Español", "english": "Spanish", "script": "latin" },
+		{ "code": "fr", "name": "Français", "english": "French", "script": "latin" },
+		{ "code": "de", "name": "Deutsch", "english": "German", "script": "latin" },
+		{ "code": "it", "name": "Italiano", "english": "Italian", "script": "latin" },
+		{
+			"code": "pt-BR",
+			"name": "Português (Brasil)",
+			"english": "Portuguese (Brazil)",
+			"script": "latin"
+		},
+		{ "code": "nl", "name": "Nederlands", "english": "Dutch", "script": "latin" },
+		{ "code": "pl", "name": "Polski", "english": "Polish", "script": "latin" },
+		{ "code": "tr", "name": "Türkçe", "english": "Turkish", "script": "latin" },
+		{ "code": "id", "name": "Bahasa Indonesia", "english": "Indonesian", "script": "latin" },
+		{ "code": "vi", "name": "Tiếng Việt", "english": "Vietnamese", "script": "latin" },
+		{ "code": "ru", "name": "Русский", "english": "Russian", "script": "cyrillic" },
+		{ "code": "uk", "name": "Українська", "english": "Ukrainian", "script": "cyrillic" },
+		{
+			"code": "ar",
+			"name": "العربية",
+			"english": "Arabic",
+			"script": "arabic",
+			"direction": "rtl"
+		},
+		{ "code": "hi", "name": "हिन्दी", "english": "Hindi", "script": "devanagari" },
+		{ "code": "th", "name": "ไทย", "english": "Thai", "script": "thai" },
+		{ "code": "zh-Hans", "name": "简体中文", "english": "Chinese (Simplified)", "script": "han" },
+		{ "code": "zh-Hant", "name": "繁體中文", "english": "Chinese (Traditional)", "script": "han" },
+		{ "code": "ja", "name": "日本語", "english": "Japanese", "script": "japanese" },
+		{ "code": "ko", "name": "한국어", "english": "Korean", "script": "hangul" }
+	]
+}

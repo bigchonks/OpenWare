@@ -71,7 +71,10 @@ const MCP_ANSWER_MS = 20_000;
 
 /** Starts `binary mcp` in `folder` with `env` added to this process's own. */
 export function mcpClient(binary: string, folder: string, env: Record<string, string>): McpClient {
-	const child = spawn(binary, ["mcp"], { cwd: folder, env: { ...process.env, ...env } });
+	const child = spawn(binary, ["mcp"], {
+		cwd: folder,
+		env: { SUITE_LANGUAGE: "en", ...process.env, ...env },
+	});
 	const waiting = new Map<number, (message: Record<string, unknown>) => void>();
 	let next = 1;
 	createInterface({ input: child.stdout }).on("line", (line) => {

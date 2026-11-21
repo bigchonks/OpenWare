@@ -6,6 +6,9 @@ import { createInterface } from "node:readline";
 import { onTestFinished } from "vitest";
 import { ROOT } from "./validation.ts";
 
+/** A tool answers in English, whatever language the machine is in. */
+const ENGLISH = { SUITE_LANGUAGE: "en", ...process.env };
+
 // The tool's command line and MCP server, as a script or an AI agent starts them (docs/agents.md):
 // a native tool's program with a mode as its first argument. The tests of each project's agents
 // feature use these helpers.
@@ -35,7 +38,7 @@ export interface Ran {
 /** Runs the tool with `args` in `folder`, giving it `input`, and resolves when it ends. */
 export function tool(args: string[], folder: string, input = ""): Promise<Ran> {
 	const { command, args: first } = program();
-	const child = spawn(command, [...first, ...args], { cwd: folder });
+	const child = spawn(command, [...first, ...args], { cwd: folder, env: ENGLISH });
 	const ran: Ran = { code: null, output: "", errors: "" };
 	child.stdout.on("data", (chunk: Buffer) => {
 		ran.output += chunk.toString();
@@ -64,7 +67,7 @@ export class McpServer {
 
 	constructor(folder: string, ...more: string[]) {
 		const { command, args } = program();
-		this.child = spawn(command, [...args, "mcp", ...more], { cwd: folder });
+		this.child = spawn(command, [...args, "mcp", ...more], { cwd: folder, env: ENGLISH });
 		onTestFinished(() => {
 			this.child.kill();
 		});

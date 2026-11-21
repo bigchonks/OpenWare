@@ -11,3 +11,17 @@ test("audio.preferences.rate", async () => {
 	expectNear(lengthSeconds(audio), 1, TOLERANCE.length, "length");
 	expectNear(zeroCrossingFrequency(audio), 440, 440 * TOLERANCE.frequency, "frequency");
 });
+
+test("audio.preferences.language", async () => {
+	const tool = await openEditor();
+	expect(tool.state().language, "the language at first").toBe("en");
+	await tool.run("preferences.language", { language: "de" });
+	expect(tool.state().language, "the language chosen").toBe("de");
+	await expect(
+		tool.run("preferences.language", { language: "tlh" }),
+		"a language the suite does not have",
+	).rejects.toThrow();
+	expect(tool.state().language, "the language after one that was rejected").toBe("de");
+	await tool.run("preferences.language", { language: "zh-Hans" });
+	expect(tool.state().language).toBe("zh-Hans");
+});

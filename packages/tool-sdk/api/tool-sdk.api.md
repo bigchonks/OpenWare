@@ -198,6 +198,8 @@ export interface Suite {
     ui: {
         theme(): Theme;
         onThemeChange(listener: (theme: Theme) => void): () => void;
+        language(): string;
+        onLanguageChange(listener: (language: string) => void): () => void;
         toast(message: string, kind?: ToastKind): Promise<void>;
         dialog(request: DialogRequest): Promise<boolean>;
     };

@@ -23,6 +23,7 @@
 - A native project (`kind: native` in `product/projects.yaml`) is one Rust crate built with egui in `tools/<project>/`. Its controls need the roles and names the spec gives, through AccessKit, because its tests find them through the accessibility interface. See Native tools in `docs/structure.md` and `docs/styling.md`. Its version and its in-app updates come only from the owner's `suite-native` crate (`packages/native-sdk/README.md`): never write a version number, a network request or code that replaces the binary.
 - Strict TypeScript, Biome formatting, no suppression comments, no `eval`-like constructs, no minified or encoded sources.
 - Tools reach the platform only through `@suite/tool-sdk` (`packages/tool-sdk/README.md`) and the network only on their own origin.
+- Text the interface shows comes from the tool's catalogs, `tools/<project>/locales/<code>.json`, one for each language in `packages/tool-sdk/src/languages.json`: `t("key")` from `src/text.ts` in a browser tool, `suite_native::text::t` in a native one. A new text gets a key in `en.json` and a translation in every other catalog. See `docs/languages.md`.
 - Styles use only the SDK theme tokens, `var(--suite-<name>)`: no colour literals, fonts or font sizes of their own, no unknown tokens, no `!important`, and `tool.yaml` declares `ui.theme`. `docs/styling.md` explains the rules and the recommended layout patterns.
 
 ## Tests and claims
@@ -47,6 +48,7 @@ The development sim has no manifests, claims, sealing or browser agent. Owner-wr
 - [Miner guide](docs/guides/miner.md): set-up, tasks, manifests, checking and submitting
 - [Code structure](docs/structure.md): layout and every structure rule
 - [Tool styling](docs/styling.md): theme tokens, style rules and layout patterns
+- [Languages](docs/languages.md): catalogs, the text functions and what is checked
 - [Harness](docs/harness.md): gates, claims, error codes and the manifest
 - [Scoring](docs/scoring.md): how a submission is scored
 - [Incentives](docs/incentives.md): how scores become weights

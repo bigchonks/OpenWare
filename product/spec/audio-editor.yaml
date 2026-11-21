@@ -4350,6 +4350,13 @@ features:
 # The bug's validation test, in tests/validation/audio-editor/bad-input.test.ts, gives each command the cases of
 # its bad-input test (tests/harness/hostile.ts).
 bugs:
+  - id: audio.workspace.bug-one-language
+    feature: audio.workspace
+    severity: critical
+    summary: The editor is in English only, with its text written into its source (docs/languages.md)
+    given: the tool's catalogs in tools/audio-editor/locales and the source of its interface
+    when: they are read
+    then: "every text the interface shows comes from the catalog through src/text.ts, and each of the suite's languages has a catalog with every key of en.json, translated, as the test's lines say"
   - id: audio.pass-filters.bug-huge-numbers
     feature: audio.pass-filters
     severity: high

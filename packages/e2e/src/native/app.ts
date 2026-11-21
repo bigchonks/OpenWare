@@ -83,6 +83,8 @@ export class NativeApp {
 		if (alsa !== undefined) await copyFile(alsa, join(home, ".asoundrc"));
 		const child = spawn(binary, options.args ?? [], {
 			env: {
+				// The specs name controls in English, whatever language the machine is in.
+				SUITE_LANGUAGE: "en",
 				...process.env,
 				...options.env,
 				HOME: home,

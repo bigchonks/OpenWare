@@ -8,7 +8,8 @@ use egui::{
     Style, TextStyle, Theme, Ui, vec2,
 };
 use std::collections::BTreeMap;
-use std::sync::{Arc, OnceLock};
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 const THEME: &str = include_str!("../../../tool-sdk/styles/theme.json");
 
@@ -86,6 +87,30 @@ fn shadow(dark: bool, name: &str) -> Shadow {
 /// once, when the app is created, before the first frame. The window then follows the system's
 /// theme, or the one set with `Context::set_theme`.
 pub fn install(context: &Context) {
+    *WINDOW.lock().unwrap_or_else(PoisonError::into_inner) = Some(context.clone());
+    context.set_fonts(fonts());
+    context.style_mut_of(Theme::Light, |style| apply(style, false));
+    context.style_mut_of(Theme::Dark, |style| apply(style, true));
+}
+
+/// The window [`install`] gave the suite's look, which a change of language reaches.
+static WINDOW: Mutex<Option<Context>> = Mutex::new(None);
+
+/// Gives the window the fonts of the language the program is now shown in, and draws it again.
+pub(crate) fn language_changed() {
+    let window = WINDOW.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some(context) = window.as_ref() {
+        context.set_fonts(fonts());
+        context.request_repaint();
+    }
+}
+
+/// The window's fonts: the toolkit's own and the suite's icons, the system's interface font
+/// before them where its file is known, and after them the system's fonts for the scripts the
+/// toolkit's own font does not have, so that every language's name can be read in a list of
+/// languages. Chinese and Japanese share characters that each draws its own way: the font of
+/// the language the program is shown in comes first.
+fn fonts() -> FontDefinitions {
     let mut fonts = FontDefinitions::default();
     let icons = FontData::from_static(crate::icons::FONT);
     let name = crate::icons::FONT_NAME.to_owned();
@@ -101,9 +126,112 @@ pub fn install(context: &Context) {
         let text = fonts.families.entry(FontFamily::Proportional).or_default();
         text.insert(0, system);
     }
-    context.set_fonts(fonts);
-    context.style_mut_of(Theme::Light, |style| apply(style, false));
-    context.style_mut_of(Theme::Dark, |style| apply(style, true));
+    let shown = crate::text::shown();
+    for (number, (bytes, index)) in script_fonts(&shown.code).into_iter().enumerate() {
+        let name = format!("script-{number}");
+        let mut font = FontData::from_static(bytes);
+        font.index = index;
+        fonts.font_data.insert(name.clone(), Arc::new(font));
+        for family in [FontFamily::Proportional, FontFamily::Monospace] {
+            fonts.families.entry(family).or_default().push(name.clone());
+        }
+    }
+    fonts
+}
+
+/// A font file's name and the number of the face in it to use.
+type Face = (&'static str, u32);
+
+/// The files that hold a system's font for each script the toolkit's own font lacks, in the
+/// order they are tried, by where the system keeps them. `han` is the code of the language whose
+/// Chinese characters come first.
+fn script_faces(han: &str) -> Vec<Vec<Face>> {
+    let cjk = |windows: Face, noto: u32| vec![windows, ("NotoSansCJK-Regular.ttc", noto)];
+    let japanese = vec![
+        ("YuGothR.ttc", 0),
+        ("meiryo.ttc", 0),
+        ("NotoSansCJK-Regular.ttc", 0),
+    ];
+    let simplified = cjk(("msyh.ttc", 0), 2);
+    let traditional = cjk(("msjh.ttc", 0), 3);
+    let first = match han {
+        "ja" => japanese,
+        "zh-Hant" => traditional,
+        _ => simplified,
+    };
+    vec![
+        // Latin with every accent, Greek and Cyrillic, where the toolkit's font stops short.
+        vec![("DejaVuSans.ttf", 0), ("NotoSans-Regular.ttf", 0)],
+        first,
+        cjk(("malgun.ttf", 0), 1),
+        vec![
+            ("NotoSansArabic-Regular.ttf", 0),
+            ("NotoNaskhArabic-Regular.ttf", 0),
+        ],
+        vec![
+            ("Nirmala.ttc", 0),
+            ("Nirmala.ttf", 0),
+            ("NotoSansDevanagari-Regular.ttf", 0),
+        ],
+        vec![("LeelawUI.ttf", 0), ("NotoSansThai-Regular.ttf", 0)],
+        // One font with most scripts, which macOS has.
+        vec![("Arial Unicode.ttf", 0)],
+    ]
+}
+
+/// The folders a system keeps its fonts in.
+fn font_folders() -> Vec<PathBuf> {
+    if cfg!(windows) {
+        let root = std::env::var_os("SystemRoot").map(PathBuf::from);
+        return root.map(|root| root.join("Fonts")).into_iter().collect();
+    }
+    if cfg!(target_os = "macos") {
+        let folders = ["/System/Library/Fonts/Supplemental", "/Library/Fonts"];
+        return folders.iter().map(PathBuf::from).collect();
+    }
+    let shared = std::path::Path::new("/usr/share/fonts");
+    let below = |folder: &std::path::Path| {
+        let listed = std::fs::read_dir(folder).into_iter().flatten().flatten();
+        listed
+            .map(|entry| entry.path())
+            .filter(|path| path.is_dir())
+    };
+    // Distributions keep Noto in a folder of its own, one or two levels down.
+    let first: Vec<PathBuf> = below(shared).collect();
+    let second = first
+        .iter()
+        .flat_map(|folder| below(folder))
+        .collect::<Vec<_>>();
+    first.into_iter().chain(second).collect()
+}
+
+/// The system's fonts for the scripts the toolkit's own font lacks: each file read once and
+/// kept for as long as the program runs.
+fn script_fonts(han: &str) -> Vec<(&'static [u8], u32)> {
+    static READ: Mutex<BTreeMap<PathBuf, &'static [u8]>> = Mutex::new(BTreeMap::new());
+    static FOLDERS: OnceLock<Vec<PathBuf>> = OnceLock::new();
+    let folders = FOLDERS.get_or_init(font_folders);
+    let mut read = READ.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut font = |file: &str| {
+        let path = folders
+            .iter()
+            .map(|folder| folder.join(file))
+            .find(|path| read.contains_key(path) || path.is_file())?;
+        if let Some(bytes) = read.get(&path) {
+            return Some(*bytes);
+        }
+        let bytes: &'static [u8] = Box::leak(std::fs::read(&path).ok()?.into_boxed_slice());
+        read.insert(path, bytes);
+        Some(bytes)
+    };
+    let scripts = script_faces(han).into_iter();
+    scripts
+        .filter_map(|faces| {
+            faces
+                .into_iter()
+                .find_map(|(file, index)| Some((font(file)?, index)))
+        })
+        .collect()
 }
 
 /// The system's interface font, which the suite's `font-sans` token names first, on a system

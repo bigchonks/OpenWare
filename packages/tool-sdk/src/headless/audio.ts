@@ -555,6 +555,8 @@ export interface AudioAbout {
 export interface AudioState {
 	/** Whether AI agents may use the open window, which agents.allow and its preference switch. */
 	readonly agents?: { readonly allowed: boolean };
+	/** The code of the language the editor is shown in, which preferences.language sets. */
+	readonly language?: string;
 }
 
 // audio.updates (native)

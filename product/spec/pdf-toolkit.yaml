@@ -505,6 +505,13 @@ features:
         when: the user adds photo.png as a text file
         then: an alert names photo.png as not a text file and no page is added; adding notes.txt then gives a one-page PDF with its text
 bugs:
+  - id: pdf.workspace.bug-one-language
+    feature: pdf.workspace
+    severity: critical
+    summary: The toolkit is in English only, with its text written into its source (docs/languages.md)
+    given: the tool's catalogs in tools/pdf-toolkit/locales and the source of its interface
+    when: they are read
+    then: "every text the interface shows comes from the catalog through src/text.ts, and each of the suite's languages has a catalog with every key of en.json, translated, as the test's lines say"
   - id: pdf.workspace.bug-text-buttons
     feature: pdf.workspace
     severity: high

@@ -1,6 +1,7 @@
 import { createSuite, type Suite } from "./client.ts";
 import { SuiteError } from "./errors.ts";
 import { type ConnectMessage, PROTOCOL, PROTOCOL_VERSION } from "./protocol.ts";
+import { type Catalog, direction, setLanguage } from "./text.ts";
 import { applyTheme } from "./theme.ts";
 import { createPortTransport } from "./transport.ts";
 
@@ -31,7 +32,27 @@ export async function connect(options: ConnectOptions = {}): Promise<Suite> {
 		applyTheme(ready.theme, document.documentElement);
 		suite.ui.onThemeChange((theme) => applyTheme(theme, document.documentElement));
 	}
+	await show(ready.language);
+	suite.ui.onLanguageChange(show);
 	return suite;
+}
+
+/** The catalog the tool's build holds for a language, beside its page. */
+async function catalog(code: string): Promise<Catalog> {
+	const response = await fetch(new URL(`locales/${code}.json`, document.baseURI));
+	if (!response.ok) throw new Error(`The tool has no catalog for ${code}`);
+	return (await response.json()) as Catalog;
+}
+
+/** Shows the tool in the shell's language. A tool with no catalog for it stays as it was. */
+async function show(code: string): Promise<void> {
+	try {
+		await setLanguage(code, catalog);
+	} catch {
+		return;
+	}
+	document.documentElement.lang = code;
+	document.documentElement.dir = direction();
 }
 
 function withTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T> {

@@ -10,6 +10,7 @@ import {
 import { hostTool, type ToolHost } from "../bridge/host.ts";
 import { releases, type ShellTool } from "../releases.ts";
 import { handoffState } from "../services/handoff.ts";
+import { languageState } from "../services/language.ts";
 import { record } from "../services/telemetry.ts";
 import { themeState } from "../services/theme.ts";
 import { createStartWatch } from "../services/tool-start.ts";
@@ -127,7 +128,8 @@ function ToolFrame(props: { session: Session; onReload: () => void }) {
 
 	function attach(element: HTMLIFrameElement): void {
 		frame = element;
-		host = hostTool(tool, element, themeState.theme, { connected: reveal, navigated: stop });
+		const shown = { theme: themeState.theme, language: languageState.language };
+		host = hostTool(tool, element, shown, { connected: reveal, navigated: stop });
 	}
 
 	function onLoad(): void {
@@ -136,6 +138,7 @@ function ToolFrame(props: { session: Session; onReload: () => void }) {
 	}
 
 	createEffect(() => host?.setTheme(themeState.theme()));
+	createEffect(() => host?.setLanguage(languageState.language()));
 	// After a restart, focus left with the overlay; it moves into the app unless the user moved on.
 	createEffect(() => {
 		if (start.state() !== "ready" || !props.session.restarted) return;

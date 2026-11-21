@@ -168,6 +168,10 @@ def _dependency_rule(f: PromptFacts) -> str:
             "  Command line and MCP server): the program and the headless binary call `agent::run`\n"
             "  first thing, and the window pumps `agent::Live` in every frame. Never write a\n"
             "  command line, a server or a connection of the tool's own.\n"
+            "- Text the interface shows comes from the tool's catalogs through `suite_native::text`\n"
+            "  (docs/languages.md): once the tool has a `locales` folder, never write a name or a\n"
+            "  label into the source. Give each new text a key in `locales/en.json`, show it with\n"
+            '  `t("key")`, and add its translation to every other catalog in the same change.\n'
             "- A control is as wide as its text: lay controls out with egui's layouts and\n"
             "  `ui::form`, never in a rectangle of a width you worked out.\n"
             "- Nothing slow runs while a frame is drawn. Mixing, resampling, decoding and effects run\n"
@@ -178,7 +182,12 @@ def _dependency_rule(f: PromptFacts) -> str:
         )
     return (
         "- Import only packages the tool already depends on. Do not change any package.json or lockfile.\n"
-        f"- Declare in `{f.tool_dir}/tool.yaml` only the capabilities the tool uses."
+        f"- Declare in `{f.tool_dir}/tool.yaml` only the capabilities the tool uses.\n"
+        "- Text the interface shows comes from the tool's catalogs through `t` of `src/text.ts`\n"
+        "  (docs/languages.md): once the tool has a `locales` folder, never write a word between\n"
+        "  tags or into a label. Give each new text a key in `locales/en.json`, show it with\n"
+        '  `t("key")` where it is rendered, and add its translation to every other catalog in\n'
+        "  the same change."
     )
 
 

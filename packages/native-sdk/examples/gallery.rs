@@ -9,7 +9,20 @@ use eframe::egui::{
     self, CentralPanel, Key, KeyboardShortcut, Modifiers, Panel, ScrollArea, Theme, Ui,
 };
 use std::io::Write;
-use suite_native::{icons, ui};
+use suite_native::text::{Catalogs, t};
+use suite_native::{icons, text, ui};
+
+/// The gallery's own texts: the two that show a change of language.
+const TEXTS: Catalogs = Catalogs::new(&[
+    (
+        "en",
+        r#"{"gallery.language": "Language", "gallery.greeting": "Hello"}"#,
+    ),
+    (
+        "de",
+        r#"{"gallery.language": "Sprache", "gallery.greeting": "Hallo"}"#,
+    ),
+]);
 
 const FORMATS: [&str; 4] = ["WAV", "FLAC", "MP3", "Ogg Vorbis"];
 const TABS: [&str; 3] = ["Clips", "Messages", "Empty"];
@@ -163,6 +176,8 @@ impl Gallery {
 
     fn settings(&mut self, ui: &mut Ui) {
         ui.heading("Settings");
+        ui::language_dropdown(ui, &t("gallery.language"));
+        ui::button(ui, &t("gallery.greeting"));
         let mut ran = Vec::new();
         ui::form(ui, "Settings", |form| {
             let threshold = ui::Number::new("Threshold", &mut self.threshold, -60.0..=0.0);
@@ -342,6 +357,7 @@ fn main() -> eframe::Result {
             .with_inner_size([1024.0, 640.0]),
         ..Default::default()
     };
+    text::install("suite-gallery", TEXTS);
     let app = |creation: &eframe::CreationContext| {
         ui::install(&creation.egui_ctx);
         match std::env::var("SUITE_THEME").as_deref() {

@@ -3,6 +3,8 @@ import { dirOf, isKebab, isSnake, toKebab, toSnake } from "../names.ts";
 import { type Context, code, type Finding, finding, type ToolFile } from "./types.ts";
 
 const FIXED_NAME_ROLES = new Set([
+	// A catalog is named by its language's code, such as pt-BR.
+	"locale",
 	"manifest",
 	"package",
 	"tsconfig",

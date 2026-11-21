@@ -108,6 +108,22 @@ test("an app learns who is signed in even when the account loads slowly", async 
 	await expect(example.getByTestId("plan")).toHaveText(`${user.displayName} (Free plan)`);
 });
 
+test("an app follows the language chosen in the app bar, which is kept", async ({ page }) => {
+	const example = await openTool(page, "example");
+	const title = example.getByRole("heading", { level: 1 });
+	await expect(title).toHaveText("Example");
+	await page.getByLabel("Language").selectOption("de");
+	await expect(title).toHaveText("Beispiel");
+	await expect(example.locator("html")).toHaveAttribute("lang", "de");
+	await page.getByLabel("Language").selectOption("ar");
+	await expect(title).toHaveText("مثال");
+	await expect(example.locator("html")).toHaveAttribute("dir", "rtl");
+	await page.reload();
+	await expect(page.getByLabel("Language")).toHaveValue("ar");
+	const again = page.frameLocator('iframe[data-tool="example"]');
+	await expect(again.getByRole("heading", { level: 1 })).toHaveText("مثال");
+});
+
 test("the app keeps its frame contract", async ({ page }) => {
 	await openTool(page, "example");
 	const frame = page.locator('iframe[data-tool="example"]');

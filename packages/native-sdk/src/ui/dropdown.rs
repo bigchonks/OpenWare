@@ -5,6 +5,22 @@ use super::theme::size;
 use egui::accesskit::Role;
 use egui::{ComboBox, EventFilter, Id, Key, Modifiers, Ui};
 
+/// The dropdown that chooses the language the program is shown in, named `name`, such as
+/// Language: each of the suite's languages by its own name. Choosing one shows the program in it
+/// from the next frame on and keeps the choice (`text::set_language`). Returns whether the
+/// person chose one in this frame.
+pub fn language_dropdown(ui: &mut Ui, name: &str) -> bool {
+    let languages = crate::text::languages();
+    let names: Vec<&str> = languages.iter().map(|each| each.name.as_str()).collect();
+    let shown = crate::text::shown();
+    let chosen = languages.iter().position(|each| each.code == shown.code);
+    let picked = dropdown(ui, name, &names, chosen.unwrap_or(0));
+    let code = picked
+        .and_then(|index| languages.get(index))
+        .map(|each| each.code.as_str());
+    code.is_some_and(|code| crate::text::set_language(code).is_ok())
+}
+
 /// A dropdown named `name` of `options`, showing the one at `chosen`. Returns the index of the
 /// option the person chooses, in the frame they choose it.
 ///

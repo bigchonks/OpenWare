@@ -63,9 +63,9 @@ function indexHtml(name: string): string {
 `;
 }
 
-function mainTsx(name: string): string {
-	return `import { connect } from "@suite/tool-sdk";
+const MAIN_TSX = `import { connect } from "@suite/tool-sdk";
 import { render } from "solid-js/web";
+import { t } from "./text.ts";
 import "./main.css";
 
 await connect();
@@ -75,14 +75,21 @@ if (root !== null) {
 	render(
 		() => (
 			<main>
-				<h1>${name}</h1>
+				<h1>{t("tool.name")}</h1>
 			</main>
 		),
 		root,
 	);
 }
 `;
-}
+
+/** The function the interface shows every word with (docs/languages.md). */
+const TEXT_TS = `import { createText } from "@suite/tool-sdk/text";
+import en from "../locales/en.json" with { type: "json" };
+
+/** The tool's text for a key of locales/en.json, in the language the shell is shown in. */
+export const t = createText(en);
+`;
 
 /** A starter that adds to the suite stylesheet, which every tool inherits (docs/styling.md). */
 const MAIN_CSS = `/* The suite stylesheet gives the page, headings, buttons, inputs, notices and focus rings
@@ -116,7 +123,9 @@ export function toolFiles(id: string, name: string): Files {
 		"tsconfig.json": TSCONFIG,
 		"vite.config.ts": VITE_CONFIG,
 		"index.html": indexHtml(name),
-		"src/main.tsx": mainTsx(name),
+		"src/main.tsx": MAIN_TSX,
 		"src/main.css": MAIN_CSS,
+		"src/text.ts": TEXT_TS,
+		"locales/en.json": `${JSON.stringify({ "tool.name": name }, null, "\t")}\n`,
 	};
 }

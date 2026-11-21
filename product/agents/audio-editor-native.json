@@ -4423,6 +4423,17 @@
 			]
 		},
 		{
+			"id": "preferences.language",
+			"feature": "audio.preferences",
+			"summary": "Shows the editor in another of the suite's languages from then on, as Preferences > Interface > Language does (suite_native::text::set_language); the choice is kept between sessions, and state().language is its code",
+			"args": [
+				{
+					"name": "language",
+					"about": "the language's code in packages/tool-sdk/src/languages.json, such as de, pt-BR or zh-Hans; a code that is not one of them is rejected"
+				}
+			]
+		},
+		{
 			"id": "app.restart",
 			"feature": "audio.preferences",
 			"summary": "Closes the tool and opens it again in place, keeping only what it keeps between sessions: settings, shortcuts, toolbars, macros and work to recover. A new headless session starts as on first use, with the factory settings and nothing to recover",

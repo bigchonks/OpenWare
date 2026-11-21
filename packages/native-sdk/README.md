@@ -168,6 +168,30 @@ cargo run --config packages/native-sdk/.cargo/config.toml --offline --manifest-p
 
 On Windows the text is in Segoe UI, the system's interface font, which the suite's `font-sans` token names; elsewhere it is in egui's own font.
 
+## Text in the person's language
+
+A tool keeps its text in `locales/`, one catalog for each of the suite's languages ([docs/languages.md](../../docs/languages.md)), and shows every word through this module:
+
+```rust
+// In main, and in the headless binary, before anything is shown.
+suite_native::text::install("audio-editor", suite_native::catalogs!());
+
+use suite_native::text::{t, t_with};
+ui::button(ui, &t("edit.undo"));
+ui::status(ui, &t("status.name"), &t_with("tracks.count", &[("count", &tracks.len())]));
+```
+
+| Item | What it does |
+|---|---|
+| `catalogs!()` | The catalogs of the crate that calls it, compiled in from its `locales` folder. A language with no file stops the build. |
+| `text::install(tool, catalogs)` | Gives the program its texts and picks the language: the person's choice, kept in the tool's folder, or else their system's, or else English. |
+| `text::t(key)`, `text::t_with(key, values)` | The text for a key of `locales/en.json` in the shown language, with `{places}` filled and a plural form picked by `count`. A key the language lacks gives the English text. |
+| `text::set_language(code)` | Shows the program in that language from the next frame on and keeps the choice. A code the suite does not have is an `Err`. The tool's language command calls it. |
+| `text::language()`, `text::shown()`, `text::languages()` | The shown language's code, its entry, and all of the suite's languages. |
+| `ui::language_dropdown(ui, name)` | The control that chooses the language: each language by its own name. |
+
+The words of the suite's own controls, such as a dialog's Cancel and OK, are the crate's and follow the language. So do the fonts: `ui::install` adds the system's fonts for the scripts egui's own font lacks.
+
 ## Command line and MCP server
 
 `suite_native::agent` gives a tool its command line and its Model Context Protocol server, so a script or an AI agent uses it without its window ([docs/agents.md](../../docs/agents.md) lists the modes and the server's tools). A tool writes neither: it hands the module two things.

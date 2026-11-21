@@ -68,6 +68,7 @@ A project with `kind: native` in `product/projects.yaml` is a desktop tool: one 
 | File | Holds |
 |---|---|
 | `Cargo.toml`, `Cargo.lock`, `.cargo/config.toml` | The crates the tool may use, pinned, and where they and the build output live. Owner files. |
+| `locales/<code>.json` | The tool's text, one catalog for each of the suite's languages ([languages.md](languages.md)); a browser tool keeps its own in the same place |
 | `src/main.rs` | Starts the app and nothing else |
 | `src/lib.rs` | The modules the app and the headless binary share |
 | `src/bin/headless.rs` | The headless binary the validation tests drive ([validation.md](validation.md)) |
@@ -195,7 +196,8 @@ Each role may import only these:
 
 | File | May import |
 |---|---|
-| `src/main.tsx` | app, feature `index.ts`, model, `main.css`, `headless.ts`, `@suite/tool-sdk`, `solid-js` |
+| `src/main.tsx` | app, feature `index.ts`, model, `main.css`, `headless.ts`, `text.ts`, `@suite/tool-sdk`, `solid-js` |
+| `src/text.ts` | the catalogs in `locales/`, `@suite/tool-sdk`: it makes the tool's `t` ([languages.md](languages.md)), which every role but `logic/` and `shared/*.ts` may import |
 | `app/*.tsx` | app components and styles, feature `index.ts`, model, shared components, shared, `headless.ts`, `@suite/tool-sdk`, `solid-js`, allowed packages |
 | `src/headless.ts` | state, logic, model, shared, `@suite/tool-sdk`, `solid-js`, allowed packages: no interface code, as it runs in Node |
 | feature `index.ts` | the feature's components, logic and state |
@@ -455,7 +457,7 @@ When the owner tightens `structure.yaml`, existing code that breaks the new rule
 | `pnpm structure new component <tool> <feature> <Name>` | Creates `ui/<name>.tsx` and its test. |
 | `pnpm structure metrics [tools...]` | Prints the ratchet metrics per tool as a table. Add `--json` for machine output. |
 | `pnpm structure baseline write` | Owner command: records the current findings of `check` in `structure-baseline.yaml`. |
-| `pnpm structure new tool <tool> "<Name>"` | Owner command: creates `tools/<tool>/` with `tool.yaml`, `package.json`, `tsconfig.json`, `vite.config.ts`, `index.html`, `src/main.tsx` and `src/main.css`. The owner then adds the project to `product/projects.yaml`. |
+| `pnpm structure new tool <tool> "<Name>"` | Owner command: creates `tools/<tool>/` with `tool.yaml`, `package.json`, `tsconfig.json`, `vite.config.ts`, `index.html`, `src/main.tsx`, `src/main.css`, `src/text.ts` and `locales/en.json`. The owner then adds the project to `product/projects.yaml`. |
 | `pnpm structure new crate <tool> <name>` | Owner command, as `Cargo.toml` and `Cargo.lock` are owner files: creates `crates/<name>/` with `Cargo.toml` and `src/lib.rs`, under a name no other crate in the workspace has. `cargo check --offline -p <name>` then adds the crate to `Cargo.lock`, which `build:wasm` needs. |
 
 Commands exit with 0 when everything passes, 1 when there are findings and 2 on a usage error. Scaffolded files pass the checker as they are. A new feature still has to be placed in the frame. The scaffolding commands write browser files, so they refuse a native tool. A logic or component name can be given in kebab-case, as the file is named; a name such as `PDFViewer`, whose file name would lead to a different export, is refused with the spelling to use.

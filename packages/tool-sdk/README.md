@@ -108,6 +108,19 @@ These are the same in both themes.
 
 Turn transitions off under `@media (prefers-reduced-motion: reduce)`.
 
+## Text in the person's language
+
+A tool keeps its text in `locales/`, one catalog for each of the suite's languages, and makes its `t` in `src/text.ts` ([docs/languages.md](../../docs/languages.md)):
+
+```ts
+import { createText } from "@suite/tool-sdk/text";
+import en from "../locales/en.json" with { type: "json" };
+
+export const t = createText(en);
+```
+
+`t("edit.undo")` gives the text in the language the shell is shown in, and `t("tracks.count", { count: 3 })` fills a text's `{places}` and picks its plural form. `connect` follows the shell's language and fetches the catalog the build holds for it, so a tool does nothing more. `@suite/tool-sdk/text` also has `language()`, `direction()`, `LANGUAGES` and `pseudo(text)`; `suite.ui.language()` and `suite.ui.onLanguageChange` give the shell's choice to a tool that needs it for something else.
+
 ## Capabilities
 
 Declare each capability in `tool.yaml`. The project must allow it in `product/projects.yaml`. A call without the capability fails with `CAPABILITY_DENIED`.

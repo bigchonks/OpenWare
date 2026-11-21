@@ -14,6 +14,7 @@ import {
 	setWaitTimeout,
 	stopRecorders,
 } from "@suite/e2e/native";
+import { PSEUDO, pseudo } from "../../packages/tool-sdk/src/text.ts";
 import {
 	activate,
 	type McpClient,
@@ -206,6 +207,72 @@ if (sounding) {
 // A build with the agents switch lets an agent work in its open window (docs/agents.md): the
 // program, started as an MCP server beside the open app, runs a command there and pictures the
 // window. The app and the server share a folder of their own for the connection.
+/** The controls in view as the tool opens, with nothing to open first, that fixed words name. */
+function inView(implemented: string[]): Target[] {
+	const targets = plan.checks.flatMap((check) => {
+		const built = check.built || check.requires.some((id) => implemented.includes(id));
+		const runs = implemented.includes(check.command) && built;
+		return check.kind === "control" && check.target && !check.opener && runs ? [check.target] : [];
+	});
+	return targets.filter(
+		(target) => target.menu.length === 0 && !target.dialog && !target.name.includes("<"),
+	);
+}
+
+// A tool that has a language command (docs/languages.md) is opened once more in the
+// pseudo-language, which no catalog is written for: the source's text, accented and in brackets.
+// A control that keeps its plain name there did not take it from the catalog, so it would stay
+// in English in every language.
+test("the interface follows the person's language", async () => {
+	setWaitTimeout();
+	const implemented = await implementedCommands().catch(() => [] as string[]);
+	const switches = implemented.some((command) => command.endsWith(".language"));
+	test.skip(!switches, "the tool has no language command yet");
+	const folder = mkdtempSync(join(tmpdir(), "suite-language-"));
+	let app: NativeApp | undefined;
+	try {
+		app = await NativeApp.launch({
+			args: plan.open.map((name) => fixturePath(plan.project, name)),
+			env: {
+				SUITE_LANGUAGE: PSEUDO,
+				SUITE_COMMAND_LOG: join(folder, "commands.log"),
+				SUITE_SETUP: JSON.stringify(plan.setup),
+			},
+		});
+		const named = (target: Target, name: string) =>
+			(app as NativeApp).getByRole(target.role as Role, { name });
+		const targets = inView(implemented);
+		// The window is up once the first control is found under either of its names.
+		const [first] = targets;
+		if (first !== undefined) {
+			await expect
+				.poll(
+					async () =>
+						(await named(first, first.name).count()) +
+						(await named(first, pseudo(first.name)).count()),
+					{ timeout: 30_000 },
+				)
+				.toBeGreaterThan(0);
+		}
+		const plain: string[] = [];
+		for (const target of targets) {
+			if ((await named(target, pseudo(target.name)).count()) === 0) {
+				plain.push(`${target.role} ${target.name}`);
+			}
+		}
+		const what = `In the language ${PSEUDO}, these controls are not named from the catalog (suite_native::text::t), where ${pseudo("Open")} stands for Open`;
+		expect(plain, what).toEqual([]);
+	} finally {
+		if (app !== undefined) {
+			await app.kill().catch(() => undefined);
+			await removeHome(app.home).catch(() => undefined);
+		}
+		await rm(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }).catch(
+			() => undefined,
+		);
+	}
+});
+
 test("an agent works in the open window", async () => {
 	setWaitTimeout();
 	const implemented = await implementedCommands().catch(() => [] as string[]);

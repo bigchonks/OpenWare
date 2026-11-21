@@ -38,6 +38,10 @@ export interface Suite {
 	ui: {
 		theme(): Theme;
 		onThemeChange(listener: (theme: Theme) => void): () => void;
+		/** The code of the language the shell is shown in, such as `pt-BR`. A tool whose text comes
+		 * from `createText` follows it without asking. */
+		language(): string;
+		onLanguageChange(listener: (language: string) => void): () => void;
 		toast(message: string, kind?: ToastKind): Promise<void>;
 		dialog(request: DialogRequest): Promise<boolean>;
 	};
@@ -79,8 +83,12 @@ function scratchApi(transport: Transport): Suite["scratch"] {
 	};
 }
 
-function uiApi(transport: Transport, initialTheme: Theme | null): Suite["ui"] {
-	let theme = initialTheme;
+function uiApi(transport: Transport, ready: ReadyMessage): Suite["ui"] {
+	let theme = ready.theme;
+	let language = ready.language;
+	transport.on("ui.language.changed", (next) => {
+		language = next;
+	});
 	transport.on("ui.theme.changed", (next) => {
 		theme = next;
 	});
@@ -90,6 +98,8 @@ function uiApi(transport: Transport, initialTheme: Theme | null): Suite["ui"] {
 			return theme;
 		},
 		onThemeChange: (listener) => transport.on("ui.theme.changed", listener),
+		language: () => language,
+		onLanguageChange: (listener) => transport.on("ui.language.changed", listener),
 		toast: (message, kind) =>
 			transport
 				.request("ui.toast", kind === undefined ? { message } : { message, kind })
@@ -123,7 +133,7 @@ export function createSuite(transport: Transport, ready: ReadyMessage): Suite {
 		has: (capability) => granted.has(capability),
 		files: filesApi(transport),
 		scratch: scratchApi(transport),
-		ui: uiApi(transport, ready.theme),
+		ui: uiApi(transport, ready),
 		telemetry: {
 			event: (name, props) =>
 				transport

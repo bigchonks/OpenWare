@@ -4109,6 +4109,10 @@ features:
         args:
           <setting>: a key of state().preferences with its new value, in the key's unit, such as defaultAudioTrackName or shortSeekPeriod; a setting left out keeps its value
           projectSampleRate: Project sample rate on the Audio Settings page, in Hz, which sets project.rate
+      - id: preferences.language
+        summary: Shows the editor in another of the suite's languages from then on, as Preferences > Interface > Language does (suite_native::text::set_language); the choice is kept between sessions, and state().language is its code
+        args:
+          language: "the language's code in packages/tool-sdk/src/languages.json, such as de, pt-BR or zh-Hans; a code that is not one of them is rejected"
       - id: app.restart
         summary: "Closes the tool and opens it again in place, keeping only what it keeps between sessions: settings, shortcuts, toolbars, macros and work to recover. A new headless session starts as on first use, with the factory settings and nothing to recover"
         args:
@@ -4127,7 +4131,12 @@ features:
       - {role: tabpanel, name: "Audio Settings", dialog: "Preferences", note: "Host, Playback device, Recording device, Recording channels (2 (Stereo) by default), Project sample rate, Default sample rate (44100 Hz), Default sample format (32-bit float), Buffer length (100 ms), Latency compensation (-130 ms)"}
       - {role: tabpanel, name: "Directories", dialog: "Preferences", note: "default folders for Open, Save, Import, Export and Macro output, each with Browse, and the folder for temporary files"}
       - {role: button, name: "OK", dialog: "Preferences", command: preferences.set, note: "keeps the changes on every page; Cancel drops them"}
+      - {role: combobox, name: "Language", dialog: "Preferences", note: "on the Interface page; the suite's languages, each by its own name (ui::language_dropdown); choosing one shows the editor in it at once, without OK"}
     criteria:
+      - id: audio.preferences.language
+        given: the audio editor is open in English
+        when: the user chooses Deutsch for Language on the Interface page of Preferences
+        then: the editor is shown in German at once and when it is opened again, and state().language is de; a language the suite does not have is rejected and changes nothing
       - id: audio.preferences.track-name
         given: the audio editor is open with an empty project
         when: the user sets Default audio track name to Voice on the Tracks page, presses OK and adds a mono track
@@ -4658,6 +4667,13 @@ features:
 # The bug's validation test, in tests/validation/audio-editor-native/controls.test.ts, reads the tool's source
 # and says which lines still build a control of the tool's own.
 bugs:
+  - id: audio.workspace.bug-one-language
+    feature: audio.workspace
+    severity: critical
+    summary: The editor is in English only, with its text written into its source (docs/languages.md)
+    given: the tool's catalogs in tools/audio-editor-native/locales and the source of its interface
+    when: they are read
+    then: "every text the interface shows comes from the catalog through suite_native::text, and each of the suite's languages has a catalog with every key of en.json, translated, as the test's lines say"
   - id: audio.workspace.bug-own-controls
     feature: audio.workspace
     severity: critical

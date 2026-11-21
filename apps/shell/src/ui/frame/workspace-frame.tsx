@@ -3,6 +3,7 @@ import { releases, type ShellTool } from "../../releases.ts";
 import { account } from "../../services/account.ts";
 import { AppTile } from "../app-tile.tsx";
 import { InfoIcon, MaximizeIcon, MinimizeIcon, UserIcon } from "../icons.tsx";
+import { LanguageSwitch } from "../language-switch.tsx";
 import { Link } from "../link.tsx";
 import { Logo } from "../logo.tsx";
 import { ThemeSwitch } from "../theme-switch.tsx";
@@ -75,6 +76,7 @@ export function WorkspaceFrame(props: { id: string; children: JSX.Element }) {
 							</>
 						)}
 					</Show>
+					<LanguageSwitch compact />
 					<ThemeSwitch compact />
 					<AccountLink />
 				</div>

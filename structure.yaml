@@ -14,6 +14,10 @@ roles:
   # imports no interface code.
   headless: { path: "tools/*/src/headless.ts" }
   entry-style: { path: "tools/*/src/main.css" }
+  # The tool's text (docs/languages.md): one catalog for each of the suite's languages, and the
+  # file that makes the function the interface shows every word with.
+  locale: { path: "tools/*/locales/*.json" }
+  text: { path: "tools/*/src/text.ts" }
   unit-test: { path: "tools/*/src/**/*.test.{ts,tsx}", requires_sibling: true }
   # The tool's frame: the layout, toolbars and menus that place what the features provide.
   app: { path: "tools/*/src/app/*.tsx", exports: one, name: PascalCase }
@@ -57,25 +61,27 @@ roles:
   native-shared: { path: "tools/*/src/shared/*.rs", kind: native }
 
 imports:
-  entry: [app, feature-api, model, entry-style, headless, "@suite/tool-sdk", solid-js]
+  entry: [app, feature-api, model, entry-style, headless, text, "@suite/tool-sdk", solid-js]
+  text: [locale, "@suite/tool-sdk"]
   app:
-    [app, app-style, feature-api, model, shared-component, tool-shared, headless, "@suite/tool-sdk",
+    [app, app-style, feature-api, model, shared-component, tool-shared, headless, text, "@suite/tool-sdk",
      solid-js, allowed_packages]
-  headless: [state, logic, model, tool-shared, "@suite/tool-sdk", solid-js, allowed_packages]
+  headless: [state, logic, model, tool-shared, text, "@suite/tool-sdk", solid-js, allowed_packages]
   feature-api: [component, logic, state]
   component:
-    [component, component-style, logic, state, model, shared-component, tool-shared, "@suite/tool-sdk",
-     solid-js, allowed_packages]
-  state: [logic, model, tool-shared, "@suite/tool-sdk", solid-js, allowed_packages]
-  model: [model, tool-shared, crate-api, "@suite/tool-sdk", solid-js, allowed_packages]
+    [component, component-style, logic, state, model, shared-component, tool-shared, text,
+     "@suite/tool-sdk", solid-js, allowed_packages]
+  state: [logic, model, tool-shared, text, "@suite/tool-sdk", solid-js, allowed_packages]
+  model: [model, tool-shared, crate-api, text, "@suite/tool-sdk", solid-js, allowed_packages]
   logic: [logic, tool-shared, crate-api, allowed_packages]
   tool-shared: [tool-shared, allowed_packages]
   shared-component:
-    [shared-component, shared-component-style, model, tool-shared, "@suite/tool-sdk", solid-js,
+    [shared-component, shared-component-style, model, tool-shared, text, "@suite/tool-sdk", solid-js,
      allowed_packages]
   unit-test:
-    [app, component, logic, state, model, shared-component, tool-shared, headless, "@suite/tool-sdk",
-     "@suite/tool-sdk/testing", solid-js, "@solidjs/testing-library", vitest, allowed_packages]
+    [app, component, logic, state, model, shared-component, tool-shared, headless, text, locale,
+     "@suite/tool-sdk", "@suite/tool-sdk/testing", solid-js, "@solidjs/testing-library", vitest,
+     allowed_packages]
   e2e-test: ["@playwright/test", "@suite/e2e"]
   bench-flow: ["@playwright/test", "@suite/e2e"]
   vite-config: ["@suite/tool-build"]

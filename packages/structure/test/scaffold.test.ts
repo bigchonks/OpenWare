@@ -196,6 +196,8 @@ describe("scaffolding a tool", () => {
 				"index.html",
 				"src/main.tsx",
 				"src/main.css",
+				"src/text.ts",
+				"locales/en.json",
 			].map((file) => `tools/image-kit/${file}`),
 		);
 		addProject(repo, "image-kit");
@@ -209,7 +211,10 @@ describe("scaffolding a tool", () => {
 		expect(repo.read("tools/image-kit/index.html")).toContain(
 			'<meta name="color-scheme" content="dark light" />',
 		);
-		expect(repo.read("tools/image-kit/src/main.tsx")).toContain("<h1>Image Kit</h1>");
+		expect(repo.read("tools/image-kit/src/main.tsx")).toContain('<h1>{t("tool.name")}</h1>');
+		expect(JSON.parse(repo.read("tools/image-kit/locales/en.json"))).toEqual({
+			"tool.name": "Image Kit",
+		});
 	});
 
 	it("starts the tool with a short stylesheet that adds to the suite stylesheet", () => {

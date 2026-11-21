@@ -119,6 +119,8 @@ export interface ReadyMessage {
 	toolId: string;
 	capabilities: Capability[];
 	theme: Theme | null;
+	/** The language the shell is shown in: the code of one of the suite's languages. */
+	language: string;
 }
 
 export interface RequestMessage {
@@ -134,6 +136,7 @@ export type ResponseMessage =
 
 export interface EventMap {
 	"ui.theme.changed": Theme;
+	"ui.language.changed": string;
 }
 
 export type EventName = keyof EventMap;

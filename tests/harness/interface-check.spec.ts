@@ -1,5 +1,6 @@
 import { appendFileSync, readFileSync } from "node:fs";
 import { test as base, expect, type Frame, type FrameLocator, type Page } from "@playwright/test";
+import { PSEUDO, pseudo } from "../../packages/tool-sdk/src/text.ts";
 import { expectRuns, soon, used, within } from "./interface-support.ts";
 
 // The owner's interface check of a browser tool, run on a round's winner and in the promotion test,
@@ -253,19 +254,77 @@ async function activate(
 	}
 }
 
+/** Whether the build implements what a check uses, as far as it is built. */
+function runs(check: Check, implemented: string[]): boolean {
+	const known = BUILT_IN.includes(check.command) || implemented.includes(check.command);
+	return known && (check.built || check.requires.some((id) => implemented.includes(id)));
+}
+
+/** The controls in view as the tool opens, with nothing to open first, that fixed words name. */
+function inView(implemented: string[]): Target[] {
+	const targets = plan.checks.flatMap((check) =>
+		check.kind === "control" && check.target && !check.opener && runs(check, implemented)
+			? [check.target]
+			: [],
+	);
+	return targets.filter(
+		(target) => target.menu.length === 0 && !target.dialog && !target.name.includes("<"),
+	);
+}
+
+// A tool with catalogs (docs/languages.md) is opened once more with the shell in the
+// pseudo-language, which no catalog is written for: the source's text, accented and in brackets.
+// A control that keeps its plain name there did not take it from the catalog, so it would stay
+// in English in every language.
+test("the interface follows the shell's language", async ({ browser }) => {
+	const context = await browser.newContext();
+	await context.addInitScript((code) => {
+		try {
+			localStorage.setItem("suite.language", code);
+		} catch {
+			// The tool's own frame has no storage of the shell's; only the shell reads this.
+		}
+	}, PSEUDO);
+	const page = await context.newPage();
+	try {
+		await page.goto(`${origin}/t/${plan.tool}`);
+		const element = await page.locator(`iframe[data-tool="${plan.tool}"]`).elementHandle();
+		const frame = await element?.contentFrame();
+		if (!frame) throw new Error("The tool's frame did not load");
+		const catalogs = await frame.evaluate(() =>
+			fetch(new URL("locales/en.json", document.baseURI)).then(
+				(response) => response.ok,
+				() => false,
+			),
+		);
+		test.skip(!catalogs, "the tool has no catalogs yet");
+		test.skip(!(await registered(frame)), "the interface's session cannot be used");
+		const implemented = (await within(prepare(frame), PREPARE_LIMIT_MS)) ?? [];
+		const tool = page.frameLocator(`iframe[data-tool="${plan.tool}"]`);
+		const plain: string[] = [];
+		for (const target of inView(implemented)) {
+			const shown = await byRole(tool, target.role, pseudo(target.name))
+				.first()
+				.waitFor({ state: "visible", timeout: 5_000 })
+				.then(
+					() => true,
+					() => false,
+				);
+			if (!shown) plain.push(`${target.role} ${target.name}`);
+		}
+		const what = `In the language ${PSEUDO}, these controls are not named from the catalog (t), where ${pseudo("Open")} stands for Open`;
+		expect(plain, what).toEqual([]);
+	} finally {
+		await context.close();
+	}
+});
+
 for (const check of plan.checks) {
 	test(check.title, async ({ shared }) => {
 		const { page, frame, tool, findings } = shared;
 		const implemented = shared.implemented ?? [];
 		test.skip(shared.implemented === null, "the interface's session cannot be used");
-		test.skip(
-			!BUILT_IN.includes(check.command) && !implemented.includes(check.command),
-			`${check.command} is not implemented`,
-		);
-		test.skip(
-			!check.built && !check.requires.some((id) => implemented.includes(id)),
-			"its feature is not built",
-		);
+		test.skip(!runs(check, implemented), `${check.command} or its feature is not built`);
 		const before = findings.length;
 		const commands = () =>
 			frame.evaluate(() => [

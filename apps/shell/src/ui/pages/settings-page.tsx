@@ -8,7 +8,8 @@ import { createStoredFiles, type ToolFiles } from "../../stored-files.ts";
 import { AppTile } from "../app-tile.tsx";
 import { attempt, fileCount } from "../files/file-parts.tsx";
 import { focusAfterRemoval } from "../focus.ts";
-import { ArrowRightIcon, DeviceIcon, InfoIcon, ThemeIcon } from "../icons.tsx";
+import { ArrowRightIcon, DeviceIcon, InfoIcon, LanguageIcon, ThemeIcon } from "../icons.tsx";
+import { LanguageSwitch } from "../language-switch.tsx";
 import { Link } from "../link.tsx";
 import { LoadError } from "../load-error.tsx";
 import { Loading } from "../loading.tsx";
@@ -195,6 +196,14 @@ export function SettingsPage() {
 						description="System follows your device. The Theme menu at the top of every page changes the same setting."
 					>
 						<ThemeOptions />
+					</SettingsCard>
+					<SettingsCard
+						id="language-heading"
+						title="Language"
+						icon={<LanguageIcon />}
+						description="The language the apps are shown in. An app that is not in it yet is shown in English."
+					>
+						<LanguageSwitch />
 					</SettingsCard>
 					<StorageSettings />
 				</div>

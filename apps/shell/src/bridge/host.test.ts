@@ -43,7 +43,7 @@ describe("bridge host", () => {
 		bridge.handlers = {};
 		frame = document.createElement("iframe");
 		document.body.append(frame);
-		host = hostTool(TOOL, frame, () => themeFor("dark"), events);
+		host = hostTool(TOOL, frame, { theme: () => themeFor("dark"), language: () => "de" }, events);
 	});
 	afterEach(() => {
 		host.dispose();
@@ -97,6 +97,7 @@ describe("bridge host", () => {
 			toolId: "example",
 			capabilities: ["ui.dialog", "storage.scratch", "cloud.open"],
 			theme: null,
+			language: "de",
 		});
 		expect(events.connected).toHaveBeenCalledOnce();
 	});

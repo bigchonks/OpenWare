@@ -84,6 +84,7 @@ describe("createPortTransport", () => {
 			toolId: "t",
 			capabilities: ["ui.theme" as const],
 			theme: themeFor("light"),
+			language: "en",
 		};
 		const suite = createSuite(transport, ready);
 		const changed = new Promise((resolve) => suite.ui.onThemeChange(resolve));

@@ -135,7 +135,8 @@ class NativeSession<State> implements HeadlessSession<State> {
 		mkdirSync(home);
 		this.child = spawn(binary, args, {
 			stdio: "pipe",
-			env: { ...process.env, ...env, ...homeEnvironment(home) },
+			// A session answers in English, whatever language the machine is in.
+			env: { SUITE_LANGUAGE: "en", ...process.env, ...env, ...homeEnvironment(home) },
 		});
 		let stderr = "";
 		this.child.stderr.on("data", (chunk: Buffer) => {

@@ -10,15 +10,20 @@
 		"./protocol": "./src/protocol.ts",
 		"./headless": "./src/headless/index.ts",
 		"./theme": "./src/theme.ts",
+		"./text": "./src/text.ts",
+		"./languages.json": "./src/languages.json",
 		"./styles.css": "./styles/suite.css",
 		"./theme.json": "./styles/theme.json"
 	},
 	"scripts": {
 		"typecheck": "tsc && tsc -p tsconfig.test.json",
 		"test": "vitest run",
-		"api": "tsc -p tsconfig.api.json && for entry in index testing protocol theme; do api-extractor run --local -c api/$entry.json || exit 1; done",
-		"api:check": "tsc -p tsconfig.api.json && for entry in index testing protocol theme; do api-extractor run -c api/$entry.json || exit 1; done",
+		"api": "tsc -p tsconfig.api.json && for entry in index testing protocol theme text; do api-extractor run --local -c api/$entry.json || exit 1; done",
+		"api:check": "tsc -p tsconfig.api.json && for entry in index testing protocol theme text; do api-extractor run -c api/$entry.json || exit 1; done",
 		"theme:json": "node --input-type=module -e \"const m = await import('./src/theme.ts'); const sorted = (o) => Object.fromEntries(Object.entries(o).sort(([a], [b]) => a.localeCompare(b))); (await import('node:fs')).writeFileSync('styles/theme.json', JSON.stringify({ light: sorted(m.themeFor('light').tokens), dark: sorted(m.themeFor('dark').tokens) }, null, '\\\\t') + '\\\\n');\""
+	},
+	"dependencies": {
+		"solid-js": "catalog:"
 	},
 	"devDependencies": {
 		"@microsoft/api-extractor": "catalog:"

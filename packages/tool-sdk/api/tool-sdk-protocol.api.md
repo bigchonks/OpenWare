@@ -115,6 +115,8 @@ export type ErrorCode = (typeof ERROR_CODES)[number];
 // @public (undocumented)
 export interface EventMap {
     // (undocumented)
+    "ui.language.changed": string;
+    // (undocumented)
     "ui.theme.changed": Theme;
 }
 
@@ -317,6 +319,7 @@ export const PROTOCOL_VERSION = 1;
 export interface ReadyMessage {
     // (undocumented)
     capabilities: Capability[];
+    language: string;
     // (undocumented)
     theme: Theme | null;
     // (undocumented)
