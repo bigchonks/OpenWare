@@ -70,7 +70,12 @@ def _feature_scope(tool: str, feature: Feature) -> list[str]:
 
 
 def _tool_source(tool: str) -> list[str]:
-    return [f"{tool}/src/**", f"{tool}/tool.yaml", f"{tool}/crates/*/src/**"]
+    return [
+        f"{tool}/src/**",
+        f"{tool}/locales/*.json",
+        f"{tool}/tool.yaml",
+        f"{tool}/crates/*/src/**",
+    ]
 
 
 def _features_of(claim: FeatureClaim, spec: Spec) -> list[Feature]:

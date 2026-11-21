@@ -108,7 +108,7 @@ A submission may change only what its claims name:
 
 | Claim | May change |
 |---|---|
-| feature | Any of the tool's source (`src/`, crate sources and `tool.yaml`), including other features' code, and the browser tests of each claimed criterion's feature (`directory` in the spec) |
+| feature | Any of the tool's source (`src/`, the catalogs in `locales/`, crate sources and `tool.yaml`), including other features' code, and the browser tests of each claimed criterion's feature (`directory` in the spec) |
 | bug | The tool's source, and the browser tests of the feature the bug names in the spec |
 | perf | The tool's source, and the browser tests of the feature the benchmark names, if it names one |
 | maintenance | Anything in the project's tool directory |
