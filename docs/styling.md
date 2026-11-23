@@ -1,6 +1,6 @@
 # Tool styling
 
-Every tool should look like part of one product and follow the shell's light and dark themes. The shell owns the look: every colour, font, size and space comes from the theme tokens that `@suite/tool-sdk` sets on the tool's page, and every browser tool inherits the suite stylesheet, which styles the parts all tools share. A tool's own rules override it. A tool's CSS uses those tokens and never brings colours or fonts of its own.
+Every tool should look like part of one product and take its colours from the theme the shell gives it. The shell owns the look: every colour, font, size and space comes from the theme tokens that `@suite/tool-sdk` sets on the tool's page, and every browser tool inherits the suite stylesheet, which styles the parts all tools share. A tool's own rules override it. A tool's CSS uses those tokens and never brings colours or fonts of its own.
 
 The rules with a rule id are hard gates, like the rules in [docs/structure.md](structure.md): a submission that breaks one scores zero. They live in the `style:` section of [`structure.yaml`](../structure.yaml), and the structure checker reports them:
 
@@ -13,7 +13,7 @@ Each error names the file, the line, the rule and the fix.
 ## How tokens reach a tool
 
 1. The tool's `tool.yaml` declares the `ui.theme` capability.
-2. `connect()` sets every token on the page's root element as a CSS custom property named `--suite-<name>`, and sets `color-scheme`. When the person switches theme, the values change and the tool's CSS follows.
+2. `connect()` sets every token on the page's root element as a CSS custom property named `--suite-<name>`, and sets `color-scheme`. A browser tool always receives the dark theme, the shell's only one. A native tool follows the system's light or dark setting.
 3. CSS reads a token with `var(--suite-<name>)`, for example `var(--suite-surface)`.
 
 The token names are defined in `packages/tool-sdk/src/theme.ts`. The [SDK README](../packages/tool-sdk/README.md#theme-tokens) lists every token with its purpose and its value in each theme. Names are only ever added, never renamed or removed. Values can change in any release, so never copy a value into a tool. The checker reads the names from the SDK, so a token can be used as soon as the SDK adds it.
@@ -358,7 +358,7 @@ Other panels in the same tool have their own status elements, so a test finds th
 
 - **Spacing and corners.** Take padding, gaps and margins from `space-*`, corners from `radius-*`, and control heights from `control-height-*`.
 - **Focus.** Every control shows a focus ring: the suite stylesheet draws `outline: 2px solid var(--suite-focus)` with `outline-offset: 2px` on `:focus-visible`, so keep it.
-- **Both themes.** The shell starts in dark. Check every screen in dark and light with the shell's Theme menu, and never assume a dark or a light background.
+- **No assumed background.** The shell is dark, and token values can change in any release. Take every colour from a token, and never write a rule that only works on a dark or a light background.
 - **Phone width.** Every screen works from 360px wide without scrolling sideways: toolbars and panel headers wrap, panels stack, and long names wrap with `overflow-wrap: anywhere`.
 - **Icons.** Inline SVG icons use `fill="currentColor"` or `stroke="currentColor"` so they take the text colour, and `aria-hidden="true"` when text says the same. A button that shows only an icon needs an accessible name, such as `aria-label="Remove page"`.
 - **Motion.** Time transitions with `duration-fast` or `duration` and `easing`, and only run them when the person allows motion:

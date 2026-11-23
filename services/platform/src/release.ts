@@ -53,6 +53,12 @@ export interface Release {
 	tools: ToolRelease[];
 }
 
+/**
+ * The id of the Suite app's entry in a release: the desktop program that installs every other
+ * app. It is released as a desktop tool is, and no tool may take this id.
+ */
+export const SUITE_APP_ID = "suite";
+
 export const TOOL_ID = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
 export const BUILD_ID = /^[0-9a-f]{32}$/;
 export const COMMIT = /^[0-9a-f]{40}$/;

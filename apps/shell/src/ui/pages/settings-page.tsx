@@ -8,12 +8,11 @@ import { createStoredFiles, type ToolFiles } from "../../stored-files.ts";
 import { AppTile } from "../app-tile.tsx";
 import { attempt, fileCount } from "../files/file-parts.tsx";
 import { focusAfterRemoval } from "../focus.ts";
-import { ArrowRightIcon, DeviceIcon, InfoIcon, LanguageIcon, ThemeIcon } from "../icons.tsx";
+import { ArrowRightIcon, DeviceIcon, InfoIcon, LanguageIcon } from "../icons.tsx";
 import { LanguageSwitch } from "../language-switch.tsx";
 import { Link } from "../link.tsx";
 import { LoadError } from "../load-error.tsx";
 import { Loading } from "../loading.tsx";
-import { ThemeOptions } from "../settings/theme-options.tsx";
 import { meterTone } from "../storage-meter.tsx";
 
 function SettingsCard(props: {
@@ -185,18 +184,12 @@ export function SettingsPage() {
 		<section class="page settings-page" aria-labelledby="settings-heading">
 			<header class="page-header">
 				<h1 id="settings-heading">Settings</h1>
-				<p class="lead">Choose how Suite looks and manage what apps keep in this browser.</p>
+				<p class="lead">
+					Choose the language of the apps and manage what they keep in this browser.
+				</p>
 			</header>
 			<div class="settings-layout">
 				<div class="settings-layout__main">
-					<SettingsCard
-						id="appearance-heading"
-						title="Appearance"
-						icon={<ThemeIcon />}
-						description="System follows your device. The Theme menu at the top of every page changes the same setting."
-					>
-						<ThemeOptions />
-					</SettingsCard>
 					<SettingsCard
 						id="language-heading"
 						title="Language"

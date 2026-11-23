@@ -18,7 +18,7 @@ const suite = await connect();
 
 ## Theme tokens
 
-With the `ui.theme` capability, every token is set on the page as a `--suite-<name>` CSS custom property, for example `var(--suite-surface)`. The shell opens in the dark theme; people can switch to light or follow their system. Style a tool only with these tokens so it matches the shell in both themes.
+With the `ui.theme` capability, every token is set on the page as a `--suite-<name>` CSS custom property, for example `var(--suite-surface)`. The shell has one theme, dark, and a browser tool always receives it. Native tools and the subnet site also use the light theme. Style a tool only with these tokens so it matches the shell in both themes.
 
 Token names are additive only: a name is never renamed or removed, and new names may be added. Values can change in any release, so do not copy them into a tool.
 
@@ -30,44 +30,44 @@ Both themes pass WCAG 2.2 AA, checked by `src/theme.test.ts`. `text` and `text-m
 
 | Name | Purpose | Dark | Light |
 |---|---|---|---|
-| `bg` | Page background. | `#1b1b1b` | `#f4f4f4` |
-| `surface` | Panels and toolbars. | `#232323` | `#ffffff` |
-| `surface-raised` | Cards, popovers and menus. | `#2c2c2c` | `#ffffff` |
-| `surface-sunken` | Inputs and wells. | `#161616` | `#f0f0f0` |
-| `surface-hover` | Background of a hovered row or control. | `#333333` | `#ebebeb` |
-| `surface-active` | Background of a pressed row or control. | `#3a3a3a` | `#e1e1e1` |
-| `overlay` | Backdrop behind a modal. | `rgb(0 0 0 / 0.6)` | `rgb(0 0 0 / 0.4)` |
-| `text` | Main text. | `#ebebeb` | `#1f1f1f` |
-| `text-muted` | Secondary text, readable on every surface. | `#b0b0b0` | `#5c5c5c` |
-| `text-subtle` | Placeholders and disabled text. Readable on `bg`, `surface` and `surface-sunken`. | `#949494` | `#6b6b6b` |
-| `text-inverse` | Text on a `text` coloured or status coloured fill. | `#121212` | `#ffffff` |
-| `border` | Dividers. Decorative only. | `#383838` | `#dadada` |
-| `border-strong` | Outlines of inputs and controls. | `#808080` | `#828282` |
-| `accent` | Links, selected items and focus. | `#5ba0f8` | `#0b5ecb` |
-| `accent-text` | Text on an `accent` fill. | `#121212` | `#ffffff` |
-| `accent-hover` | Accent fill on hover. | `#76aff9` | `#0951ae` |
-| `accent-active` | Accent fill while pressed. | `#93c0fb` | `#084391` |
-| `accent-subtle` | Background of a selected row. | `#142843` | `#e7f1fe` |
-| `accent-fill` | Primary button background. | `#1a6ae0` | `#0b5ecb` |
-| `accent-fill-hover` | Primary button on hover. | `#155dc7` | `#0951ae` |
-| `accent-fill-active` | Primary button while pressed. | `#1250ad` | `#084391` |
+| `bg` | Page background. | `#0c0d12` | `#f4f4f4` |
+| `surface` | Panels and toolbars. | `#13151c` | `#ffffff` |
+| `surface-raised` | Cards, popovers and menus. | `#1a1d27` | `#ffffff` |
+| `surface-sunken` | Inputs and wells. | `#08090d` | `#f0f0f0` |
+| `surface-hover` | Background of a hovered row or control. | `#222633` | `#ebebeb` |
+| `surface-active` | Background of a pressed row or control. | `#2b3040` | `#e1e1e1` |
+| `overlay` | Backdrop behind a modal. | `rgb(3 4 8 / 0.7)` | `rgb(0 0 0 / 0.4)` |
+| `text` | Main text. | `#eef0f7` | `#1f1f1f` |
+| `text-muted` | Secondary text, readable on every surface. | `#a8aec2` | `#5c5c5c` |
+| `text-subtle` | Placeholders and disabled text. Readable on `bg`, `surface` and `surface-sunken`. | `#8b92a8` | `#6b6b6b` |
+| `text-inverse` | Text on a `text` coloured or status coloured fill. | `#0c0d12` | `#ffffff` |
+| `border` | Dividers. Decorative only. | `#252a37` | `#dadada` |
+| `border-strong` | Outlines of inputs and controls. | `#717a94` | `#828282` |
+| `accent` | Links, selected items and focus. | `#a497ff` | `#5341d6` |
+| `accent-text` | Text on an `accent` fill. | `#0c0d12` | `#ffffff` |
+| `accent-hover` | Accent fill on hover. | `#b8adff` | `#4534bd` |
+| `accent-active` | Accent fill while pressed. | `#cbc3ff` | `#3829a0` |
+| `accent-subtle` | Background of a selected row. | `#1d1a3d` | `#eeebff` |
+| `accent-fill` | Primary button background. | `#6652f0` | `#5b47e0` |
+| `accent-fill-hover` | Primary button on hover. | `#5a45e0` | `#4d3acb` |
+| `accent-fill-active` | Primary button while pressed. | `#4d3acb` | `#4130b0` |
 | `accent-fill-text` | Text on a primary button. | `#ffffff` | `#ffffff` |
-| `focus` | Focus outline. | `#5ba0f8` | `#0b5ecb` |
-| `danger` | Error text and destructive actions. | `#f4766c` | `#c12115` |
-| `danger-subtle` | Background of an error message. | `#371715` | `#fde9e7` |
-| `danger-fill` | Destructive button background. | `#d32f2f` | `#c12115` |
-| `danger-fill-hover` | Destructive button on hover. | `#bf2a2a` | `#a81c12` |
-| `danger-fill-active` | Destructive button while pressed. | `#a82525` | `#8f180f` |
+| `focus` | Focus outline. | `#a497ff` | `#5341d6` |
+| `danger` | Error text and destructive actions. | `#f8807a` | `#c12115` |
+| `danger-subtle` | Background of an error message. | `#3a1618` | `#fde9e7` |
+| `danger-fill` | Destructive button background. | `#d6323a` | `#c12115` |
+| `danger-fill-hover` | Destructive button on hover. | `#c12b33` | `#a81c12` |
+| `danger-fill-active` | Destructive button while pressed. | `#aa252c` | `#8f180f` |
 | `danger-fill-text` | Text on a destructive button. | `#ffffff` | `#ffffff` |
-| `success` | Success text. | `#4dcb82` | `#0a7637` |
-| `success-subtle` | Background of a success message. | `#153221` | `#e2f8eb` |
-| `warning` | Warning text. | `#eaab3e` | `#84580b` |
-| `warning-subtle` | Background of a warning message. | `#362812` | `#fdf1dd` |
-| `info` | Information text. | `#51abec` | `#0e59af` |
-| `info-subtle` | Background of an information message. | `#152937` | `#e7f2fd` |
-| `shadow-small` | Shadow of buttons and small cards. | `0 1px 2px rgb(0 0 0 / 0.4)` | `0 1px 2px rgb(0 0 0 / 0.08)` |
-| `shadow` | Shadow of popovers and toasts. | `0 4px 16px rgb(0 0 0 / 0.5)` | `0 4px 16px rgb(0 0 0 / 0.12)` |
-| `shadow-large` | Shadow of dialogs. | `0 12px 32px rgb(0 0 0 / 0.6)` | `0 12px 32px rgb(0 0 0 / 0.16)` |
+| `success` | Success text. | `#56d695` | `#0a7637` |
+| `success-subtle` | Background of a success message. | `#10301f` | `#e2f8eb` |
+| `warning` | Warning text. | `#f0b54c` | `#84580b` |
+| `warning-subtle` | Background of a warning message. | `#362710` | `#fdf1dd` |
+| `info` | Information text. | `#5cb8f5` | `#0e59af` |
+| `info-subtle` | Background of an information message. | `#10293b` | `#e7f2fd` |
+| `shadow-small` | Shadow of buttons and small cards. | `0 1px 2px rgb(0 0 0 / 0.5)` | `0 1px 2px rgb(0 0 0 / 0.08)` |
+| `shadow` | Shadow of popovers and toasts. | `0 8px 24px rgb(0 0 0 / 0.55)` | `0 4px 16px rgb(0 0 0 / 0.12)` |
+| `shadow-large` | Shadow of dialogs. | `0 20px 48px rgb(0 0 0 / 0.65)` | `0 12px 32px rgb(0 0 0 / 0.16)` |
 
 ### Type, space, shape, motion and layers
 

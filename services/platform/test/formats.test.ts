@@ -1,12 +1,13 @@
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { RESERVED_TOOL_IDS } from "@suite/structure/manifests";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { buildId } from "../src/build-id.ts";
 import { parseEnvironments, toolForOrigin } from "../src/environments.ts";
 import { LocalSource } from "../src/local/local-source.ts";
 import { buildMemory, localBuilds } from "../src/local/working-tree.ts";
-import { releaseStamp, releaseTime, toolListProblems } from "../src/release.ts";
+import { releaseStamp, releaseTime, SUITE_APP_ID, toolListProblems } from "../src/release.ts";
 import { toolEntry } from "../src/testing.ts";
 
 describe("build ids", () => {
@@ -177,6 +178,38 @@ describe("working-tree builds", () => {
 		expect(build?.tool.version).toBe("0.1.47");
 		expect(build?.tool.downloads).toEqual([signed]);
 		expect(toolListProblems([build?.tool])).toEqual([]);
+	});
+
+	it("add the Suite app once it is packaged, under the id no tool may take", async () => {
+		const root = tree({ "index.html": "<!doctype html>" });
+		const ids = async () => (await localBuilds(root, false)).map((build) => build.tool.id);
+		expect(await ids()).toEqual(["demo"]);
+		const dist = join(root, "apps/desktop/dist");
+		mkdirSync(dist, { recursive: true });
+		writeFileSync(join(dist, "suite-windows-x86_64.exe"), "app");
+		expect(await ids()).toEqual(["demo"]);
+		const download = {
+			os: "windows",
+			arch: "x86_64",
+			file: "suite-windows-x86_64.exe",
+			size: 3,
+			sha256: "d".repeat(64),
+			signature: "e".repeat(128),
+		};
+		writeFileSync(join(dist, "downloads.json"), JSON.stringify([download]));
+		writeFileSync(join(dist, "version.txt"), "0.1.3\n");
+		const [, suite] = await localBuilds(root, false);
+		expect(suite?.tool).toMatchObject({
+			id: SUITE_APP_ID,
+			name: "Suite",
+			project: "suite",
+			capabilities: [],
+			telemetry_events: [],
+			version: "0.1.3",
+			downloads: [download],
+		});
+		expect(toolListProblems([suite?.tool])).toEqual([]);
+		expect(RESERVED_TOOL_IDS).toEqual([SUITE_APP_ID]);
 	});
 
 	it("leave the version out without version.txt, or when it holds no version", async () => {

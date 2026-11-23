@@ -7,6 +7,7 @@ use serde_json::Value;
 use super::verify::is_hex;
 use super::{Change, UpdateError};
 
+#[derive(Clone, Debug)]
 pub(crate) struct Feed {
     pub version: Option<String>,
     pub page: String,
@@ -24,15 +25,15 @@ pub(crate) struct Download {
     pub signature: Option<String>,
 }
 
-fn bad(detail: &str) -> UpdateError {
+pub(crate) fn bad(detail: &str) -> UpdateError {
     UpdateError::Feed(detail.to_owned())
 }
 
-fn text(value: &Value, field: &str) -> Option<String> {
+pub(crate) fn text(value: &Value, field: &str) -> Option<String> {
     value.get(field).and_then(Value::as_str).map(str::to_owned)
 }
 
-fn list(value: &Value, field: &str) -> Vec<Value> {
+pub(crate) fn list(value: &Value, field: &str) -> Vec<Value> {
     value
         .get(field)
         .and_then(Value::as_array)
@@ -77,21 +78,26 @@ fn download(value: &Value) -> Result<Download, UpdateError> {
 
 pub(crate) fn parse(tool: &str, body: &str) -> Result<Feed, UpdateError> {
     let value: Value = serde_json::from_str(body).map_err(|_| bad("it is not JSON"))?;
-    if !value.is_object() {
-        return Err(bad("it is not a JSON object"));
-    }
     if text(&value, "id").is_some_and(|id| id != tool) {
         return Err(bad("it describes another app"));
     }
-    let version = text(&value, "version");
+    from_value(&value)
+}
+
+/// One app's feed, as its own address gives it and as the catalog lists it.
+pub(crate) fn from_value(value: &Value) -> Result<Feed, UpdateError> {
+    if !value.is_object() {
+        return Err(bad("it is not a JSON object"));
+    }
+    let version = text(value, "version");
     if version.as_deref().is_some_and(|v| numbers(v).is_none()) {
         return Err(bad("its version is not a version number"));
     }
     Ok(Feed {
         version,
-        page: text(&value, "page").unwrap_or_default(),
-        changes: list(&value, "changes").iter().filter_map(change).collect(),
-        downloads: list(&value, "downloads")
+        page: text(value, "page").unwrap_or_default(),
+        changes: list(value, "changes").iter().filter_map(change).collect(),
+        downloads: list(value, "downloads")
             .iter()
             .map(download)
             .collect::<Result<_, _>>()?,

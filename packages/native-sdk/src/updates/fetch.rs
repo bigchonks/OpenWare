@@ -11,7 +11,9 @@ const CONNECT: Duration = Duration::from_secs(10);
 const CHECK: Duration = Duration::from_secs(20);
 const READ: Duration = Duration::from_secs(30);
 const MAX_FEED_BYTES: u64 = 1024 * 1024;
+const MAX_CATALOG_BYTES: u64 = 16 * 1024 * 1024;
 const NO_FEED: &str = "the site has none for this app";
+const NO_CATALOG: &str = "the site lists no apps";
 
 fn is_loopback(host: &str) -> bool {
     let host = host.to_ascii_lowercase();
@@ -86,19 +88,30 @@ fn failed(error: &ureq::Error, missing: &str) -> UpdateError {
     UpdateError::Network(detail)
 }
 
-pub(crate) fn feed(site: &str, tool: &str) -> Result<String, UpdateError> {
-    let url = format!("{}/releases/apps/{tool}.json", site.trim_end_matches('/'));
-    let mut response = agent(&url, tool, true)?
-        .get(&url)
+/// The JSON document at `url`, of at most `limit` bytes.
+fn document(url: &str, tool: &str, limit: u64, missing: &str) -> Result<String, UpdateError> {
+    let mut response = agent(url, tool, true)?
+        .get(url)
         .header("Accept", "application/json")
         .call()
-        .map_err(|error| failed(&error, NO_FEED))?;
+        .map_err(|error| failed(&error, missing))?;
     response
         .body_mut()
         .with_config()
-        .limit(MAX_FEED_BYTES)
+        .limit(limit)
         .read_to_string()
-        .map_err(|error| failed(&error, NO_FEED))
+        .map_err(|error| failed(&error, missing))
+}
+
+pub(crate) fn feed(site: &str, tool: &str) -> Result<String, UpdateError> {
+    let url = format!("{}/releases/apps/{tool}.json", site.trim_end_matches('/'));
+    document(&url, tool, MAX_FEED_BYTES, NO_FEED)
+}
+
+/// Every app of the site's release, for the program `tool` that asks.
+pub(crate) fn catalog(site: &str, tool: &str) -> Result<String, UpdateError> {
+    let url = format!("{}/releases/apps.json", site.trim_end_matches('/'));
+    document(&url, tool, MAX_CATALOG_BYTES, NO_CATALOG)
 }
 
 /// Reads the download in chunks, giving each to `chunk`.

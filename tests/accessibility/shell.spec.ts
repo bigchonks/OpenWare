@@ -1,56 +1,66 @@
 import { expect, test } from "@playwright/test";
 import { addCloudFile, expectAccessible, openTool, signIn, testFile } from "@suite/e2e";
 
-for (const theme of ["light", "dark"] as const) {
-	test.describe(`${theme} theme`, () => {
-		test.use({ colorScheme: theme });
-		test.beforeEach(async ({ page }) => {
-			await page.addInitScript((choice) => {
-				if (window.top === window) localStorage.setItem("suite.theme", choice);
-			}, theme);
-		});
+test("the landing page is accessible", async ({ page }) => {
+	await page.goto("/");
+	await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+	await expect(page.getByRole("heading", { level: 2, name: "Apps", exact: true })).toBeVisible();
+	await expectAccessible(page);
+});
 
-		test("the landing page is accessible", async ({ page }) => {
-			await page.goto("/");
-			await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-			await expect(
-				page.getByRole("heading", { level: 2, name: "Apps", exact: true }),
-			).toBeVisible();
-			await expectAccessible(page);
-		});
+test("the app catalog is accessible", async ({ page }) => {
+	await page.goto("/apps");
+	await expect(page.getByRole("heading", { level: 1, name: "Apps" })).toBeVisible();
+	await expectAccessible(page);
+});
 
-		test("the app catalog is accessible", async ({ page }) => {
-			await page.goto("/apps");
-			await expect(page.getByRole("heading", { level: 1, name: "Apps" })).toBeVisible();
-			await expectAccessible(page);
-		});
+test("an app's details page is accessible", async ({ page }) => {
+	await page.goto("/apps/example");
+	await expect(page.getByRole("heading", { level: 1, name: "Example" })).toBeVisible();
+	await expect(page.getByRole("heading", { name: "What it can do" })).toBeVisible();
+	await expectAccessible(page);
+});
 
-		test("an app's details page is accessible", async ({ page }) => {
-			await page.goto("/apps/example");
-			await expect(page.getByRole("heading", { level: 1, name: "Example" })).toBeVisible();
-			await expect(page.getByRole("heading", { name: "What it can do" })).toBeVisible();
-			await expectAccessible(page);
-		});
+test("the catalog's search results are accessible", async ({ page }) => {
+	await page.goto("/apps?q=acrobat");
+	await expect(page.getByText("Similar to Adobe Acrobat").first()).toBeVisible();
+	await expectAccessible(page);
+});
 
-		test("a hosted tool is accessible", async ({ page }) => {
-			const tool = await openTool(page, "example");
-			await expect(tool.getByRole("heading", { name: "Example" })).toBeVisible();
-			await expectAccessible(page);
-		});
+test("the landing page's search results are accessible", async ({ page }) => {
+	await page.goto("/");
+	await page.getByRole("combobox", { name: "Search apps" }).fill("pdf");
+	await expect(page.getByRole("listbox", { name: "Results" })).toBeVisible();
+	await expectAccessible(page);
+});
 
-		test("shell dialogs and notifications are accessible", async ({ page }) => {
-			await signIn(page);
-			await addCloudFile(page, testFile("notes.txt", "Notes", "text/plain"));
-			const tool = await openTool(page, "example");
-			await tool.getByRole("button", { name: "Queue render" }).click();
-			await expect(page.getByRole("status")).toBeVisible();
-			await tool.getByRole("button", { name: "Open from cloud" }).click();
-			const picker = page.getByRole("dialog", { name: "Open from cloud" });
-			await expect(picker.getByRole("button", { name: "notes.txt" })).toBeVisible();
-			await expectAccessible(page);
-		});
-	});
-}
+test("quick search is accessible", async ({ page }) => {
+	await page.goto("/apps");
+	await page.getByRole("banner").getByRole("button", { name: "Search" }).click();
+	await expect(page.getByRole("dialog", { name: "Search Suite" })).toBeVisible();
+	await expectAccessible(page);
+	await page.getByRole("combobox", { name: "Search Suite" }).fill("no such thing");
+	await expect(page.getByText("No apps match.")).toBeVisible();
+	await expectAccessible(page);
+});
+
+test("a hosted tool is accessible", async ({ page }) => {
+	const tool = await openTool(page, "example");
+	await expect(tool.getByRole("heading", { name: "Example" })).toBeVisible();
+	await expectAccessible(page);
+});
+
+test("shell dialogs and notifications are accessible", async ({ page }) => {
+	await signIn(page);
+	await addCloudFile(page, testFile("notes.txt", "Notes", "text/plain"));
+	const tool = await openTool(page, "example");
+	await tool.getByRole("button", { name: "Queue render" }).click();
+	await expect(page.getByRole("status")).toBeVisible();
+	await tool.getByRole("button", { name: "Open from cloud" }).click();
+	const picker = page.getByRole("dialog", { name: "Open from cloud" });
+	await expect(picker.getByRole("button", { name: "notes.txt" })).toBeVisible();
+	await expectAccessible(page);
+});
 
 const PAGES: [path: string, heading: string][] = [
 	["/files", "Files"],

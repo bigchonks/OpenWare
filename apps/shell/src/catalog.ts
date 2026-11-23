@@ -1,4 +1,5 @@
 import type { ShellTool } from "./releases.ts";
+import { inWords } from "./search.ts";
 
 const ACRONYMS = new Set([
 	"ai",
@@ -57,19 +58,20 @@ export function categoriesOf(tools: readonly ShellTool[]): Category[] {
 		.sort(byLabel);
 }
 
-/** Whether a tool's name, description or project contains every word of a search. */
-export function matchesSearch(tool: ShellTool, query: string): boolean {
-	const text = `${tool.name} ${tool.description} ${projectLabel(tool.project)}`.toLowerCase();
-	return query
-		.toLowerCase()
-		.split(/\s+/u)
-		.every((word) => text.includes(word));
-}
-
-/** The result count in words, for example "1 app in PDF toolkit for “merge”". */
-export function resultSummary(count: number, query: string, category?: string): string {
+/**
+ * The result count in words: "1 app in PDF toolkit for “merge”", or "2 apps similar to Audacity"
+ * when the search named well-known programs.
+ */
+export function resultSummary(
+	count: number,
+	query: string,
+	category?: string,
+	software: readonly string[] = [],
+): string {
 	const apps = count === 1 ? "1 app" : `${count === 0 ? "No" : count} apps`;
 	const within = category === undefined ? "" : ` in ${category}`;
 	const words = query.trim();
-	return `${apps}${within}${words === "" ? "" : ` for “${words}”`}`;
+	if (words === "") return `${apps}${within}`;
+	if (software.length > 0) return `${apps}${within} similar to ${inWords(software.slice(0, 2))}`;
+	return `${apps}${within} for “${words}”`;
 }

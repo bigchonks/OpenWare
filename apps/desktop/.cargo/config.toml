@@ -1,0 +1,7 @@
+# Builds offline from target/native-vendor, which scripts/native-vendor.sh fills from the native
+# lockfiles, and builds into target/native, as a native tool does.
+[source.vendored-sources]
+directory = "../../target/native-vendor"
+
+[build]
+target-dir = "../../target/native"

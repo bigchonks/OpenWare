@@ -5,9 +5,9 @@
 	display: inline-flex;
 	align-items: center;
 	gap: var(--suite-space-1);
-	min-block-size: 20px;
+	min-block-size: 22px;
 	padding: 0 var(--suite-space-2);
-	border-radius: var(--suite-radius-small);
+	border-radius: var(--suite-radius-full);
 	background: var(--badge-bg);
 	color: var(--badge-fg);
 	font-size: var(--suite-font-size-sm);
@@ -47,11 +47,12 @@
 	gap: var(--suite-space-1);
 	min-block-size: var(--suite-control-height);
 	padding: 0 var(--suite-space-3);
-	border: 1px solid var(--suite-border-strong);
+	border: 1px solid color-mix(in srgb, var(--suite-border-strong) 60%, var(--suite-border));
 	border-radius: var(--suite-radius-full);
-	background: transparent;
+	background: color-mix(in srgb, var(--suite-surface) 70%, transparent);
 	color: var(--suite-text);
 	font: inherit;
+	text-decoration: none;
 	font-size: var(--suite-font-size-md);
 	font-weight: var(--suite-font-weight-medium);
 	white-space: nowrap;
@@ -63,7 +64,9 @@
 }
 
 .chip:hover {
+	border-color: var(--suite-border-strong);
 	background: var(--suite-surface-hover);
+	color: var(--suite-text);
 }
 
 .chip:active {
@@ -71,9 +74,9 @@
 }
 
 .chip[aria-pressed="true"] {
-	border-color: var(--suite-text);
-	background: var(--suite-text);
-	color: var(--suite-text-inverse);
+	border-color: var(--suite-accent-fill);
+	background: var(--suite-accent-fill);
+	color: var(--suite-accent-fill-text);
 }
 
 .chip:disabled {

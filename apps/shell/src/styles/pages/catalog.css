@@ -1,10 +1,5 @@
 /* App catalog. */
 .catalog__header {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: flex-end;
-	justify-content: space-between;
-	gap: var(--suite-space-4) var(--suite-space-8);
 	margin-block-end: var(--suite-space-10);
 }
 
@@ -13,26 +8,53 @@
 }
 
 .catalog__header .lead {
-	margin: 0;
+	margin: 0 0 var(--suite-space-6);
 }
 
 .catalog-search {
-	flex: 0 1 22rem;
-	min-inline-size: min(100%, 16rem);
+	max-inline-size: 44rem;
 }
 
-.catalog-search input {
-	min-block-size: var(--suite-control-height-large);
-	border-radius: var(--suite-radius-full);
-	font-size: var(--suite-font-size-md);
+.catalog-search .input-icon {
+	max-inline-size: none;
 }
 
 .catalog-search .input-icon > .icon {
-	inset-inline-start: var(--suite-space-4);
+	inset-inline-start: var(--suite-space-5);
+	inline-size: 20px;
+	block-size: 20px;
 }
 
+/* The field wears a hairline of the signature gradient, as the search on the landing page does. */
 .catalog-search .input-icon > input {
-	padding-inline-start: calc(var(--suite-space-4) + 16px + var(--suite-space-2));
+	min-block-size: calc(var(--suite-control-height-large) + var(--suite-space-3));
+	padding-inline: calc(var(--suite-space-5) + 20px + var(--suite-space-3))
+		calc(var(--suite-space-10) + var(--suite-space-2));
+	border: 1px solid transparent;
+	border-radius: var(--radius-panel);
+	background:
+		linear-gradient(var(--suite-surface), var(--suite-surface)) padding-box,
+		var(--aurora) border-box;
+	box-shadow: 0 0 0 4px color-mix(in srgb, var(--suite-accent) 10%, transparent);
+	font-size: var(--suite-font-size-lg);
+	text-overflow: ellipsis;
+	transition: box-shadow var(--motion) var(--suite-easing);
+}
+
+.catalog-search .input-icon > input:focus-visible {
+	outline: none;
+	box-shadow: 0 0 0 4px color-mix(in srgb, var(--suite-accent) 32%, transparent);
+}
+
+.catalog-search__key {
+	position: absolute;
+	inset-inline-end: var(--suite-space-4);
+	pointer-events: none;
+}
+
+/* The key is a hint for the idle field; it makes room for the clear button. */
+.catalog-search .input-icon > input:is(:focus, :not(:placeholder-shown)) + .catalog-search__key {
+	display: none;
 }
 
 .catalog > .catalog-recent {
@@ -46,7 +68,7 @@
 .catalog-recent > h2,
 .catalog-results__header > h2 {
 	margin: 0;
-	font-size: var(--suite-font-size-lg);
+	font-size: var(--suite-font-size-xl);
 }
 
 .catalog-recent > h2 {
@@ -71,8 +93,8 @@
 	margin: 0;
 	padding: var(--suite-space-2) var(--suite-space-3) var(--suite-space-2) var(--suite-space-2);
 	border: 1px solid var(--suite-border);
-	border-radius: var(--suite-radius-large);
-	background: var(--suite-surface);
+	border-radius: var(--radius-panel);
+	background: var(--panel);
 	transition:
 		background-color var(--motion-fast) var(--suite-easing),
 		border-color var(--motion-fast) var(--suite-easing);
@@ -132,11 +154,7 @@
 	align-items: baseline;
 	justify-content: space-between;
 	gap: var(--suite-space-1) var(--suite-space-4);
-	margin-block-end: var(--suite-space-3);
-}
-
-.catalog-results .grid {
-	grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+	margin-block-end: var(--suite-space-4);
 }
 
 .catalog-results__count {
@@ -155,10 +173,6 @@
 @media (max-width: 719.98px) {
 	.catalog__header {
 		margin-block-end: var(--suite-space-8);
-	}
-
-	.catalog-search {
-		flex-basis: 100%;
 	}
 
 	.catalog > .catalog-recent {

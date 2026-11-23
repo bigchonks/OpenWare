@@ -1,6 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 import { signIn } from "@suite/e2e";
-import { openPage, PAGES } from "./helpers.ts";
+import { colorScheme, openPage, PAGES } from "./helpers.ts";
 
 test("navigation sets the title and moves focus to the new page's heading", async ({ page }) => {
 	await page.goto("/");
@@ -13,16 +13,12 @@ test("navigation sets the title and moves focus to the new page's heading", asyn
 	await expect(page.getByRole("heading", { level: 1, name: "Files" })).toBeFocused();
 });
 
-test("every page has one Theme select and nothing else labelled theme", async ({ page }) => {
+test("every page is dark and offers no theme choice", async ({ page }) => {
+	await page.emulateMedia({ colorScheme: "light" });
 	for (const entry of PAGES) {
 		await openPage(page, entry);
-		const theme = page.getByLabel(/theme/i);
-		await expect(theme, entry.path).toHaveCount(1);
-		await expect(theme, entry.path).toHaveAccessibleName("Theme");
-		const values = await theme
-			.locator("option")
-			.evaluateAll((options) => options.map((option) => (option as HTMLOptionElement).value));
-		expect(values, entry.path).toEqual(["system", "light", "dark"]);
+		await expect(page.getByLabel(/theme/i), entry.path).toHaveCount(0);
+		expect(await colorScheme(page), entry.path).toBe("dark");
 	}
 });
 
@@ -31,9 +27,7 @@ for (const path of ["/nowhere", "/apps/no-such-app", "/t/no-such-app"]) {
 		await page.goto(path);
 		await expect(page.getByRole("heading", { level: 1, name: "Page not found" })).toBeVisible();
 		await expect(page).toHaveTitle("Page not found · Suite");
-		await expect(
-			page.getByRole("banner").getByRole("combobox", { name: "Theme", exact: true }),
-		).toBeVisible();
+		await expect(page.getByRole("banner").getByRole("button", { name: "Search" })).toBeVisible();
 		await page.getByRole("main").getByRole("link", { name: "Browse apps" }).click();
 		await expect(page.getByRole("heading", { level: 1, name: "Apps" })).toBeVisible();
 	});
@@ -53,27 +47,33 @@ async function expectNoSidewaysScroll(page: Page, label: string): Promise<void> 
 test.describe("on a phone", () => {
 	test.use({ viewport: { width: 390, height: 844 } });
 
-	test("the header collapses its navigation into a menu", async ({ page }) => {
+	test("the navigation is a tab bar along the bottom edge", async ({ page }) => {
 		await page.goto("/");
-		const header = page.getByRole("banner");
-		const menu = header.getByRole("button", { name: "Menu" });
-		const nav = header.getByRole("navigation", { name: "Main" });
-		await expect(menu).toHaveAttribute("aria-expanded", "false");
-		await expect(nav).toBeHidden();
+		const nav = page.getByRole("navigation", { name: "Main" });
+		await expect(nav.getByRole("link")).toHaveText(["Home", "Apps", "Files", "Settings"]);
+		await expect(nav.getByRole("link", { name: "Home" })).toHaveAttribute("aria-current", "page");
+		const box = await nav.boundingBox();
+		expect(box?.width).toBe(390);
+		expect((box?.y ?? 0) + (box?.height ?? 0)).toBe(844);
 
-		await menu.click();
-		await expect(menu).toHaveAttribute("aria-expanded", "true");
-		await expect(nav.getByRole("link", { name: "Apps" })).toBeVisible();
-		await expect(header.getByRole("combobox", { name: "Theme", exact: true })).toBeVisible();
-		await page.keyboard.press("Escape");
-		await expect(menu).toHaveAttribute("aria-expanded", "false");
-		await expect(nav).toBeHidden();
-		await expect(menu).toBeFocused();
-
-		await menu.click();
 		await nav.getByRole("link", { name: "Apps" }).click();
 		await expect(page).toHaveURL(/\/apps$/);
-		await expect(menu).toHaveAttribute("aria-expanded", "false");
+		await expect(nav.getByRole("link", { name: "Apps" })).toHaveAttribute("aria-current", "page");
+		await expect(nav.getByRole("link", { name: "Home" })).not.toHaveAttribute("aria-current");
+	});
+
+	test("the tab bar never covers the end of a page", async ({ page }) => {
+		await page.goto("/settings");
+		const last = page.getByRole("contentinfo").getByText(/^Release/);
+		await last.scrollIntoViewIfNeeded();
+		await page.mouse.wheel(0, 10_000);
+		const nav = await page.getByRole("navigation", { name: "Main" }).boundingBox();
+		await expect
+			.poll(async () => {
+				const box = await last.boundingBox();
+				return (box?.y ?? 0) + (box?.height ?? 0);
+			})
+			.toBeLessThanOrEqual(nav?.y ?? 0);
 	});
 
 	for (const entry of PAGES) {

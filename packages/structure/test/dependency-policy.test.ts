@@ -23,6 +23,8 @@ interface Fixture {
 	/** Cargo.toml of the native tool beta, whose project allows hound and cpal. */
 	nativeTool?: string;
 	nativeSdk?: string;
+	/** Cargo.toml of the Suite app in apps/desktop. */
+	suiteApp?: string;
 }
 
 const NATIVE_LINTS = '[lints.rust]\nunsafe_code = "forbid"\n';
@@ -60,6 +62,7 @@ function repo(fixture: Fixture = {}): string {
 		write("tools/beta/Cargo.toml", fixture.nativeTool);
 	}
 	if (fixture.nativeSdk !== undefined) write("packages/native-sdk/Cargo.toml", fixture.nativeSdk);
+	if (fixture.suiteApp !== undefined) write("apps/desktop/Cargo.toml", fixture.suiteApp);
 	write("tools/alpha/tool.yaml", "id: alpha\nname: Alpha\ncapabilities: []\n");
 	write(
 		"tools/alpha/package.json",
@@ -238,6 +241,18 @@ describe("checkDependencyPolicy", () => {
 				message:
 					'dependencies.sha2 must pin an exact version from the registry, such as "=1.2.3", without git or path',
 			},
+		]);
+	});
+
+	it("holds the Suite app's manifest to a native tool's rules, without an allowlist", () => {
+		const suiteApp = nativeTool('eframe = "=0.37.0"\n\n[dev-dependencies]\nsha2 = "=0.11.1"\n');
+		expect(checkDependencyPolicy(repo({ suiteApp }), RULES)).toEqual([]);
+		const loose = suiteApp.replace('"=0.37.0"', '"0.37"').replace(NATIVE_LINTS, "");
+		const found = checkDependencyPolicy(repo({ suiteApp: loose }), RULES);
+		expect(found.map((finding) => finding.file)).toEqual(Array(2).fill("apps/desktop/Cargo.toml"));
+		expect(found.map((finding) => finding.message).sort()).toEqual([
+			'add [lints.rust] unsafe_code = "forbid"',
+			'dependencies.eframe must pin an exact version from the registry, such as "=1.2.3", without git or path',
 		]);
 	});
 });

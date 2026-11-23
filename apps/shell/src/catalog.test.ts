@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { categoriesOf, matchesSearch, projectLabel, resultSummary } from "./catalog.ts";
+import { categoriesOf, projectLabel, resultSummary } from "./catalog.ts";
 import type { ShellTool } from "./releases.ts";
 
-const tool = (id: string, name: string, project: string, description = ""): ShellTool => ({
+const tool = (id: string, name: string, project: string): ShellTool => ({
 	id,
 	name,
-	description,
+	description: "",
 	project,
 	capabilities: [],
 	telemetryEvents: [],
@@ -39,19 +39,20 @@ describe("categoriesOf", () => {
 	});
 });
 
-describe("matchesSearch", () => {
-	const merge = tool("merge", "Merge", "pdf-toolkit", "Joins documents into one");
-	it("needs every word somewhere in the name, description or project", () => {
-		expect(matchesSearch(merge, "")).toBe(true);
-		expect(matchesSearch(merge, "pdf  JOINS")).toBe(true);
-		expect(matchesSearch(merge, "pdf split")).toBe(false);
-	});
-});
-
 describe("resultSummary", () => {
 	it("counts results and names the filters", () => {
 		expect(resultSummary(2, "")).toBe("2 apps");
 		expect(resultSummary(1, " pdf ", "PDF toolkit")).toBe("1 app in PDF toolkit for “pdf”");
 		expect(resultSummary(0, "zip")).toBe("No apps for “zip”");
+	});
+
+	it("names the well-known programs a search named", () => {
+		expect(resultSummary(2, "audacity", undefined, ["Audacity"])).toBe(
+			"2 apps similar to Audacity",
+		);
+		expect(resultSummary(0, "gimp krita paint", "Example", ["GIMP", "Krita", "Paint"])).toBe(
+			"No apps in Example similar to GIMP and Krita",
+		);
+		expect(resultSummary(3, " ", undefined, ["Audacity"])).toBe("3 apps");
 	});
 });

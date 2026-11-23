@@ -32,6 +32,8 @@ const REGISTRY_KEYS = ["registry", "registry-index"];
 /** The platform's crate for native tools, which they use by path. */
 const NATIVE_SDK_DIR = "packages/native-sdk";
 const NATIVE_SDK_CRATE = "suite-native";
+/** The Suite app, the owner's desktop program, whose manifest is held to a native tool's rules. */
+const SUITE_APP_DIR = "apps/desktop";
 
 type Json = Record<string, unknown>;
 
@@ -259,10 +261,18 @@ function checkNativeSdk(root: string): PolicyFinding[] {
 	return checkNativeManifest(file, parseToml(readFileSync(join(root, file), "utf8")) as Json);
 }
 
+function checkSuiteApp(root: string): PolicyFinding[] {
+	const file = join(SUITE_APP_DIR, "Cargo.toml");
+	if (!existsSync(join(root, file))) return [];
+	const sdkPath = toPosix(relative(join(root, SUITE_APP_DIR), join(root, NATIVE_SDK_DIR)));
+	const manifest = parseToml(readFileSync(join(root, file), "utf8")) as Json;
+	return checkNativeManifest(file, manifest, sdkPath);
+}
+
 /**
  * Checks that every dependency comes from the owner-pinned sets and each tool stays inside its
  * allowlist: package.json files, the Cargo workspace and its crates, and the manifests of native
- * tools and of the platform's crate for them.
+ * tools, of the platform's crate for them and of the Suite app.
  */
 export function checkDependencyPolicy(root: string, rules: DependencyRules): PolicyFinding[] {
 	const registry = loadRegistry(root);
@@ -270,6 +280,7 @@ export function checkDependencyPolicy(root: string, rules: DependencyRules): Pol
 		...checkCatalog(root),
 		...checkWorkspaceCrates(root),
 		...checkNativeSdk(root),
+		...checkSuiteApp(root),
 		...workspacePackages(root).flatMap((dir) => checkCatalogReferences(root, dir)),
 	];
 	for (const tool of registry.tools) {

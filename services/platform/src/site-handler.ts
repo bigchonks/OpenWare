@@ -8,6 +8,7 @@ import {
 import {
 	type DownloadSystem,
 	type Release,
+	SUITE_APP_ID,
 	TOOL_ID,
 	type ToolRelease,
 	type VersionChanges,
@@ -15,6 +16,7 @@ import {
 import type { ReleaseSource } from "./store.ts";
 
 export const MANIFEST_PATH = "/releases/current.json";
+const CATALOG_PATH = "/releases/apps.json";
 const FEED_PREFIX = "/releases/apps/";
 
 /** What the shell reads at runtime: the environment's current release and where its tools live. */
@@ -45,6 +47,24 @@ export interface UpdateFeed {
 	page: string;
 	changes: VersionChanges[];
 	downloads: FeedDownload[];
+}
+
+/** An app as the catalog lists it: its update feed, and what the Suite app shows beside it. */
+export interface CatalogApp extends UpdateFeed {
+	description: string;
+	project: string;
+	/** Where a browser app opens. A desktop app has none. */
+	open?: string;
+}
+
+/**
+ * What the Suite app reads to list every app, at /releases/apps.json: the environment's current
+ * release without the Suite app itself. Installed copies read this address for as long as they
+ * exist, so its fields are only ever added to.
+ */
+export interface AppCatalog {
+	environment: string;
+	apps: CatalogApp[];
 }
 
 export interface SiteContext {
@@ -91,6 +111,31 @@ function updateFeed(tool: ToolRelease, config: EnvironmentConfig): UpdateFeed {
 			url: `${base}${file}`,
 		})),
 	};
+}
+
+function catalogApp(tool: ToolRelease, config: EnvironmentConfig): CatalogApp {
+	const desktop = (tool.downloads ?? []).length > 0;
+	return {
+		...updateFeed(tool, config),
+		description: tool.description,
+		project: tool.project,
+		...(desktop ? {} : { open: `${config.shell_origin}/t/${tool.id}` }),
+	};
+}
+
+async function catalog(source: ReleaseSource, config: EnvironmentConfig): Promise<Response> {
+	const [release, disabled] = await Promise.all([
+		source.current(config.name),
+		source.disabledTools(),
+	]);
+	const listed = (release?.tools ?? []).filter(
+		(tool) => tool.id !== SUITE_APP_ID && !disabled.includes(tool.id),
+	);
+	const body: AppCatalog = {
+		environment: config.name,
+		apps: listed.map((tool) => catalogApp(tool, config)),
+	};
+	return json(200, body);
 }
 
 async function feed(
@@ -160,6 +205,7 @@ export async function serveSite(request: Request, context: SiteContext): Promise
 			? json(404, { error: { code: "UNAVAILABLE", message: "Accounts are not available" } })
 			: context.api(request);
 	if (url.pathname === MANIFEST_PATH) return manifest(context.source, config);
+	if (url.pathname === CATALOG_PATH) return catalog(context.source, config);
 	if (url.pathname.startsWith(FEED_PREFIX)) return feed(context.source, config, url.pathname);
 	if (url.pathname === "/robots.txt" && config.name !== "production")
 		return new Response("User-agent: *\nDisallow: /\n", {

@@ -26,6 +26,7 @@ import { FilesPage } from "./ui/pages/files-page.tsx";
 import { LandingPage } from "./ui/pages/landing-page.tsx";
 import { NotFoundPage } from "./ui/pages/not-found-page.tsx";
 import { SettingsPage } from "./ui/pages/settings-page.tsx";
+import { QuickSearch } from "./ui/quick-search.tsx";
 import { ToastRegion } from "./ui/toast-region.tsx";
 import { ToolPage } from "./ui/tool-page.tsx";
 
@@ -171,6 +172,7 @@ export function App() {
 					)}
 				</Show>
 			</Show>
+			<QuickSearch />
 			<ToastRegion />
 			<ModalHost />
 		</>

@@ -1,8 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { cached, releasesReadOnce } from "../src/cached-source.ts";
+import { type Release, SUITE_APP_ID, type ToolRelease } from "../src/release.ts";
 import { serveSite } from "../src/site-handler.ts";
 import { ReleaseReader, type ReleaseSource, releaseKeys } from "../src/store.ts";
 import {
+	COMMIT_A,
 	desktopEntry,
 	desktopFiles,
 	files,
@@ -377,6 +379,81 @@ describe("shell site", () => {
 			}
 			await setDisabled(bucket, ["demo"]);
 			expect((await at("demo.json")).response.status).toBe(404);
+		});
+	});
+
+	describe("app catalog", () => {
+		const at = "http://staging.app.localhost:4173/releases/apps.json";
+		const changes = [
+			{ version: "0.2.1", date: "2026-11-14T18:35:20+00:00", added: ["Fades"], fixed: [] },
+		];
+
+		/** Makes a staging release of these tools current, each with its build's files stored. */
+		async function release(tools: ToolRelease[]): Promise<void> {
+			const stored: Release = {
+				id: "20261106T080000Z-00000000",
+				environment: "staging",
+				created_at: "2026-11-06T08:00:00.000Z",
+				commit: COMMIT_A,
+				origin: "build",
+				from: null,
+				tools,
+			};
+			await bucket.put(releaseKeys.release("staging", stored.id), JSON.stringify(stored));
+			await bucket.put(releaseKeys.current("staging"), stored.id);
+		}
+
+		it("lists every app with its feed, a browser app with where it opens", async () => {
+			const desktop = await desktopEntry("wave", desktopFiles("v1"));
+			await release([{ ...desktop, version: "0.2.1", changes }, toolEntry("demo", build)]);
+			const response = await site(at);
+			expect(response.status).toBe(200);
+			expect(response.headers.get("Cache-Control")).toBe("no-store");
+			const body = await response.json();
+			expect(body.environment).toBe("staging");
+			expect(body.apps.map((app: { id: string }) => app.id)).toEqual(["wave", "demo"]);
+			const [wave, demo] = body.apps;
+			expect(wave).toMatchObject({
+				id: "wave",
+				name: "Tool wave",
+				description: "A test tool",
+				project: "wave",
+				version: "0.2.1",
+				page: "http://staging.app.localhost:4173/apps/wave",
+				changes,
+			});
+			expect(wave).not.toHaveProperty("open");
+			expect(wave.downloads[0].url).toBe(
+				`http://wave.staging-tools.localhost:4174/${desktop.build}/demo-windows-x86_64.exe`,
+			);
+			expect(demo).toEqual({
+				id: "demo",
+				name: "Tool demo",
+				description: "A test tool",
+				project: "demo",
+				version: null,
+				page: "http://staging.app.localhost:4173/apps/demo",
+				open: "http://staging.app.localhost:4173/t/demo",
+				changes: [],
+				downloads: [],
+			});
+		});
+
+		it("leaves out the Suite app, which has a feed of its own, and turned-off apps", async () => {
+			const suite = await desktopEntry(SUITE_APP_ID, desktopFiles("v1"));
+			await release([toolEntry("demo", build), { ...suite, version: "0.1.2" }]);
+			const ids = async () =>
+				(await (await site(at)).json()).apps.map((app: { id: string }) => app.id);
+			expect(await ids()).toEqual(["demo"]);
+			const own = await site("http://staging.app.localhost:4173/releases/apps/suite.json");
+			expect((await own.json()).version).toBe("0.1.2");
+			await setDisabled(bucket, ["demo"]);
+			expect(await ids()).toEqual([]);
+		});
+
+		it("lists no apps where nothing is released", async () => {
+			const body = await (await site("http://app.localhost:4173/releases/apps.json")).json();
+			expect(body).toEqual({ environment: "production", apps: [] });
 		});
 	});
 

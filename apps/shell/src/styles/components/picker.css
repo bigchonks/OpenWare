@@ -1,18 +1,18 @@
-/* The header's native Theme select, styled as a quiet picker with an icon. */
-.theme-switch {
+/* A native select styled as a quiet picker with an icon before it: the Language select. */
+.picker {
 	display: inline-flex;
 	align-items: center;
 	gap: var(--suite-space-2);
 	font-weight: var(--suite-font-weight-regular);
 }
 
-.theme-switch__control {
+.picker__control {
 	position: relative;
 	display: inline-flex;
 	align-items: center;
 }
 
-.theme-switch__icon {
+.picker__icon {
 	position: absolute;
 	inset-inline-start: 10px;
 	inline-size: 16px;
@@ -21,14 +21,14 @@
 	pointer-events: none;
 }
 
-.theme-switch__chevron {
+.picker__chevron {
 	position: absolute;
 	inset-inline-end: var(--suite-space-2);
 	color: var(--suite-text-muted);
 	pointer-events: none;
 }
 
-.theme-switch select {
+.picker select {
 	--control-border: transparent;
 	field-sizing: content;
 	min-block-size: var(--suite-control-height);
@@ -40,17 +40,17 @@
 	font-weight: var(--suite-font-weight-medium);
 }
 
-.theme-switch select:hover {
+.picker select:hover {
 	--control-border: transparent;
 	background-color: var(--suite-surface-hover);
 	color: var(--suite-text);
 }
 
-.theme-switch__control:hover :is(.theme-switch__icon, .theme-switch__chevron) {
+.picker__control:hover :is(.picker__icon, .picker__chevron) {
 	color: var(--suite-text);
 }
 
-.theme-switch--compact .theme-switch__label {
+.picker--compact .picker__label {
 	position: absolute;
 	inline-size: 1px;
 	block-size: 1px;

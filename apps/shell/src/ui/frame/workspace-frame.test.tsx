@@ -9,8 +9,6 @@ vi.mock("../../releases.ts", () => ({
 			id === "viewer" ? { id: "viewer", name: "Viewer", project: "viewer" } : undefined,
 	},
 }));
-// The theme service asks the browser for its colour scheme on import, which jsdom cannot answer.
-vi.mock("../theme-switch.tsx", () => ({ ThemeSwitch: () => null }));
 
 let dispose = () => {};
 afterEach(() => {

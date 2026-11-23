@@ -1,7 +1,8 @@
-import { createMemo, For, Show } from "solid-js";
-import { type Category, categoriesOf, matchesSearch, resultSummary } from "../../catalog.ts";
+import { createMemo, For, onCleanup, Show } from "solid-js";
+import { type Category, categoriesOf, resultSummary } from "../../catalog.ts";
 import { releases, type ShellTool } from "../../releases.ts";
 import { router } from "../../router.ts";
+import { type AppMatch, searchApps, similarityNote } from "../../search.ts";
 import { recent } from "../../services/recent.ts";
 import { AppCard } from "../app-card.tsx";
 import { AppTile } from "../app-tile.tsx";
@@ -10,7 +11,20 @@ import { Link } from "../link.tsx";
 
 const SEARCH_ID = "catalog-search";
 
+const typing = (target: EventTarget | null) =>
+	target instanceof HTMLElement &&
+	(target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName));
+
+/** The catalog's search. The "/" key moves focus to it from anywhere on the page. */
 function SearchField(props: { query: string }) {
+	const onKeyDown = (event: KeyboardEvent) => {
+		if (event.key !== "/" || event.ctrlKey || event.metaKey || event.altKey) return;
+		if (typing(event.target) || document.querySelector("dialog[open]") !== null) return;
+		event.preventDefault();
+		document.getElementById(SEARCH_ID)?.focus();
+	};
+	document.addEventListener("keydown", onKeyDown);
+	onCleanup(() => document.removeEventListener("keydown", onKeyDown));
 	return (
 		<div class="catalog-search">
 			<label class="visually-hidden" for={SEARCH_ID}>
@@ -21,11 +35,15 @@ function SearchField(props: { query: string }) {
 				<input
 					id={SEARCH_ID}
 					type="search"
-					placeholder="Search apps"
+					placeholder="Search apps, or name software you know"
 					autocomplete="off"
+					aria-keyshortcuts="/"
 					value={props.query}
 					onInput={(event) => router.setParam("q", event.currentTarget.value)}
 				/>
+				<span class="catalog-search__key" aria-hidden="true">
+					<kbd>/</kbd>
+				</span>
 			</span>
 		</div>
 	);
@@ -99,7 +117,7 @@ function NoMatches() {
 		<div class="empty-state">
 			<SearchIcon size={32} />
 			<p class="empty-state__title">No apps match</p>
-			<p>Try another word, or show all apps.</p>
+			<p>Try another word or the name of software you know, or show all apps.</p>
 			<button type="button" class="button button--secondary" onClick={showAll}>
 				Show all apps
 			</button>
@@ -107,14 +125,18 @@ function NoMatches() {
 	);
 }
 
-function AppGrid(props: { tools: ShellTool[] }) {
+function AppGrid(props: { matches: AppMatch[]; note: string }) {
 	return (
-		<Show when={props.tools.length > 0} fallback={<NoMatches />}>
-			<ul class="grid">
-				<For each={props.tools}>
-					{(tool) => (
+		<Show when={props.matches.length > 0} fallback={<NoMatches />}>
+			<ul class="grid app-grid">
+				<For each={props.matches}>
+					{(match) => (
 						<li>
-							<AppCard tool={tool} headingLevel={3} />
+							<AppCard
+								tool={match.tool}
+								headingLevel={3}
+								note={match.similar ? props.note : undefined}
+							/>
 						</li>
 					)}
 				</For>
@@ -127,15 +149,13 @@ function Results() {
 	const query = () => router.param("q") ?? "";
 	const categories = createMemo(() => categoriesOf(releases.tools()));
 	const selected = () => categories().find((category) => category.id === router.param("category"));
-	const shown = createMemo(() =>
-		releases
+	const search = createMemo(() => {
+		const project = selected()?.id;
+		const listed = releases
 			.tools()
-			.filter(
-				(tool) =>
-					(selected() === undefined || tool.project === selected()?.id) &&
-					matchesSearch(tool, query()),
-			),
-	);
+			.filter((tool) => project === undefined || tool.project === project);
+		return searchApps(listed, query());
+	});
 	const filtering = () => query().trim() !== "" || selected() !== undefined;
 	return (
 		<>
@@ -143,18 +163,18 @@ function Results() {
 				<RecentApps />
 			</Show>
 			<section class="catalog-results" aria-labelledby="results-heading">
+				<Show when={categories().length > 1}>
+					<CategoryChips categories={categories()} selected={selected()?.id} />
+				</Show>
 				<div class="catalog-results__header">
 					<h2 id="results-heading">
 						{selected()?.label ?? (query().trim() === "" ? "All apps" : "Search results")}
 					</h2>
 					<p class="catalog-results__count" aria-live="polite">
-						{resultSummary(shown().length, query(), selected()?.label)}
+						{resultSummary(search().matches.length, query(), selected()?.label, search().software)}
 					</p>
 				</div>
-				<Show when={categories().length > 1}>
-					<CategoryChips categories={categories()} selected={selected()?.id} />
-				</Show>
-				<AppGrid tools={shown()} />
+				<AppGrid matches={search().matches} note={similarityNote(search(), query())} />
 			</section>
 		</>
 	);
@@ -166,10 +186,11 @@ export function CatalogPage() {
 	return (
 		<section class="page catalog" aria-labelledby="catalog-heading">
 			<header class="catalog__header">
-				<div>
-					<h1 id="catalog-heading">Apps</h1>
-					<p class="lead">Browser apps for everyday work with files. Open one to start.</p>
-				</div>
+				<p class="eyebrow" aria-hidden="true">
+					Catalog
+				</p>
+				<h1 id="catalog-heading">Apps</h1>
+				<p class="lead">Apps for everyday work with files. Open one to start.</p>
 				<Show when={published()}>
 					<SearchField query={router.param("q") ?? ""} />
 				</Show>

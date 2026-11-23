@@ -11,7 +11,8 @@
 @import "./components/storage-meter.css";
 @import "./components/app-tile.css";
 @import "./components/app-card.css";
-@import "./components/theme-switch.css";
+@import "./components/picker.css";
+@import "./components/search.css";
 @import "./components/toast.css";
 @import "./components/modal.css";
 @import "./frame/site-header.css";

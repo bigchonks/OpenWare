@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Packages a native tool for download: its release build for each system this machine can build for,
-# in tools/<tool>/dist, with downloads.json listing them. A system that cannot be built is left out
+# in tools/<tool>/dist, with downloads.json listing them. The tool `suite` is the Suite app, whose
+# folder is apps/desktop (scripts/suite-package.sh gives it its version and update sites). A system that cannot be built is left out
 # and named on standard output; the script fails when none can. The dist folder a run finds is
 # removed first, so a run that fails leaves none. Windows needs the x86_64-pc-windows-gnu Rust
 # target and the MinGW compiler.
@@ -20,13 +21,15 @@ shift
 systems=" ${*:-windows linux} "
 wanted() { [[ "$systems" == *" $1 "* ]]; }
 cd "$(dirname "$0")/.."
-manifest="tools/$tool/Cargo.toml"
+dir="tools/$tool"
+[ "$tool" != suite ] || dir="apps/desktop"
+manifest="$dir/Cargo.toml"
 [ -f "$manifest" ] || { echo "$manifest: no such native tool" >&2; exit 2; }
 # Only this run's output is ever in dist: not an earlier run's, and not files that came with the tree.
-rm -rf "tools/$tool/dist"
+rm -rf "$dir/dist"
 bash scripts/native-vendor.sh
 name="$(sed -n '/^\[package\]/,/^\[/s/^name *= *"\(.*\)"/\1/p' "$manifest" | head -1)"
-# A tool's id is its folder's name, which the registry checks. The signature names it, so it is not
+# A tool's id is its folder's name, which the registry checks, and the Suite app's is suite. The signature names it, so it is not
 # read from tool.yaml, where quotes or a line ending would change the signed text.
 id="$tool"
 version="${SUITE_APP_VERSION:-}"
@@ -44,9 +47,9 @@ if [ -n "$key" ]; then
 else
 	unset SUITE_UPDATE_PUBLIC_KEY
 fi
-options=(--config "tools/$tool/.cargo/config.toml" --offline --manifest-path "$manifest" --release)
+options=(--config "$dir/.cargo/config.toml" --offline --manifest-path "$manifest" --release)
 windows_target=x86_64-pc-windows-gnu
-out="tools/$tool/dist.new"
+out="$dir/dist.new"
 rm -rf "$out"
 mkdir -p "$out"
 entries=()
@@ -88,7 +91,7 @@ if ! wanted linux; then
 	:
 elif [ "$(uname -sm)" != "Linux x86_64" ]; then
 	echo "linux: skipped, this machine is not Linux x86_64"
-elif cargo build "${options[@]}"; then
+elif cargo build "${options[@]}" --bin "$name"; then
 	# The same binary gives the same archive, and so the same build id.
 	tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -C target/native/release -cf - "$name" |
 		gzip -n >"$out/$tool-linux-x86_64.tar.gz"
@@ -104,4 +107,4 @@ if [ ${#entries[@]} -eq 0 ]; then
 fi
 (IFS=,; printf '[%s]\n' "${entries[*]}") >"$out/downloads.json"
 [ -z "$version" ] || echo "$version" >"$out/version.txt"
-mv "$out" "tools/$tool/dist"
+mv "$out" "$dir/dist"

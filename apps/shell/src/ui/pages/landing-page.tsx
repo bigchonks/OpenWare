@@ -1,9 +1,10 @@
 import { type Component, For, Show } from "solid-js";
 import { Dynamic } from "solid-js/web";
 import { releases } from "../../releases.ts";
+import { exampleSearches } from "../../search.ts";
 import { account } from "../../services/account.ts";
 import { AppCard } from "../app-card.tsx";
-import { HeroArt } from "../hero-art.tsx";
+import { AppSearch } from "../app-search.tsx";
 import {
 	AppsIcon,
 	ArrowRightIcon,
@@ -14,8 +15,10 @@ import {
 	ShieldIcon,
 } from "../icons.tsx";
 import { Link } from "../link.tsx";
+import { SuiteDownload } from "../suite-download.tsx";
 
 const FEATURED = 6;
+const EXAMPLES = 4;
 
 const REASONS: { icon: Component<IconProps>; title: string; text: string }[] = [
 	{
@@ -79,30 +82,68 @@ function HeroActions() {
 	);
 }
 
+/** The search over the apps, with well-known programs to try it with. */
+function HeroSearch() {
+	const examples = () => exampleSearches(releases.tools(), EXAMPLES);
+	return (
+		<div class="hero__search">
+			<AppSearch
+				id="hero-search"
+				label="Search apps"
+				placeholder="Search apps, or name software you know"
+			/>
+			<Show when={examples().length > 0}>
+				<p class="hero__examples">
+					<span>Try</span>
+					<For each={examples()}>
+						{(name) => (
+							<Link href={`/apps?q=${encodeURIComponent(name)}`} class="chip">
+								{name}
+							</Link>
+						)}
+					</For>
+				</p>
+			</Show>
+		</div>
+	);
+}
+
 function Hero() {
 	const count = () => releases.tools().length;
 	return (
 		<section class="hero" aria-labelledby="landing-heading">
 			<div class="container hero__inner">
-				<div class="hero__copy">
-					<Show when={count() > 0}>
-						<p class="hero__pill">
-							<AppsIcon size={14} />
-							{count() === 1 ? "1 app" : `${count()} apps`} ready to use
-						</p>
-					</Show>
-					<h1 id="landing-heading" class="hero__title">
-						Browser apps for everyday work with files
-					</h1>
-					<p class="hero__lead">
-						Open an app in a tab and get to work. Nothing to install, and your files stay on your
-						device unless you choose the cloud.
+				<Show when={count() > 0}>
+					<p class="hero__pill">
+						<span class="hero__pulse" />
+						{count() === 1 ? "1 app" : `${count()} apps`} ready to use
 					</p>
-					<HeroActions />
-				</div>
-				<HeroArt tools={releases.tools()} />
+				</Show>
+				<h1 id="landing-heading" class="hero__title">
+					Apps for every file, <span class="aurora-text">one tab away</span>
+				</h1>
+				<p class="hero__lead">
+					Open an app in a tab and get to work. Nothing to install, and your files stay on your
+					device unless you choose the cloud.
+				</p>
+				<Show when={count() > 0}>
+					<HeroSearch />
+				</Show>
+				<HeroActions />
 			</div>
 		</section>
+	);
+}
+
+function SectionHeader(props: { id: string; eyebrow: string; title: string; text: string }) {
+	return (
+		<div class="section-header">
+			<p class="eyebrow" aria-hidden="true">
+				{props.eyebrow}
+			</p>
+			<h2 id={props.id}>{props.title}</h2>
+			<p>{props.text}</p>
+		</div>
 	);
 }
 
@@ -112,10 +153,12 @@ function FeaturedApps() {
 		<section class="landing-section" aria-labelledby="featured-heading">
 			<div class="container">
 				<div class="landing-section__header">
-					<div>
-						<h2 id="featured-heading">Apps</h2>
-						<p>Pick an app and start working. Every app runs in your browser.</p>
-					</div>
+					<SectionHeader
+						id="featured-heading"
+						eyebrow="Catalog"
+						title="Apps"
+						text="Pick an app and start working. Every app runs in your browser."
+					/>
 					<Show when={featured().length > 0}>
 						<Link href="/apps" class="arrow-link">
 							See all apps
@@ -133,7 +176,7 @@ function FeaturedApps() {
 						</div>
 					}
 				>
-					<ul class="grid landing-apps">
+					<ul class="grid app-grid">
 						<For each={featured()}>
 							{(tool) => (
 								<li>
@@ -148,22 +191,51 @@ function FeaturedApps() {
 	);
 }
 
+/** The Suite app's download, on a release that has it. */
+function DesktopSuite() {
+	return (
+		<Show when={releases.suiteApp()}>
+			{(suite) => (
+				<section class="landing-section" aria-labelledby="desktop-heading">
+					<div class="container">
+						<div class="desktop-call">
+							<div class="desktop-call__copy">
+								<p class="eyebrow" aria-hidden="true">
+									Desktop
+								</p>
+								<h2 id="desktop-heading">Suite for desktop</h2>
+								<p>
+									Install the Suite app to get every desktop app in one place. It installs them,
+									opens them and keeps them up to date.
+								</p>
+							</div>
+							<SuiteDownload suite={suite()} />
+						</div>
+					</div>
+				</section>
+			)}
+		</Show>
+	);
+}
+
 function WhySuite() {
 	return (
-		<section class="landing-section landing-section--band" aria-labelledby="why-heading">
+		<section class="landing-section" aria-labelledby="why-heading">
 			<div class="container">
 				<div class="landing-section__header">
-					<div>
-						<h2 id="why-heading">Why Suite</h2>
-						<p>Made for quick work with files, on any computer.</p>
-					</div>
+					<SectionHeader
+						id="why-heading"
+						eyebrow="Principles"
+						title="Why Suite"
+						text="Made for quick work with files, on any computer."
+					/>
 				</div>
-				<ul class="reasons">
+				<ul class="bento">
 					<For each={REASONS}>
 						{(reason) => (
-							<li class="reason">
-								<span class="reason__icon">
-									<Dynamic component={reason.icon} />
+							<li class="bento__card">
+								<span class="bento__icon">
+									<Dynamic component={reason.icon} size={24} />
 								</span>
 								<h3>{reason.title}</h3>
 								<p>{reason.text}</p>
@@ -181,17 +253,19 @@ function HowItWorks() {
 		<section class="landing-section" aria-labelledby="how-heading">
 			<div class="container">
 				<div class="landing-section__header">
-					<div>
-						<h2 id="how-heading">How it works</h2>
-						<p>Three steps, and no setup.</p>
-					</div>
+					<SectionHeader
+						id="how-heading"
+						eyebrow="Workflow"
+						title="How it works"
+						text="Three steps, and no setup."
+					/>
 				</div>
 				<ol class="steps">
 					<For each={STEPS}>
 						{(step, index) => (
 							<li class="step">
 								<span class="step__number" aria-hidden="true">
-									{index() + 1}
+									{String(index() + 1).padStart(2, "0")}
 								</span>
 								<h3>{step.title}</h3>
 								<p>{step.text}</p>
@@ -228,6 +302,7 @@ export function LandingPage() {
 			<Hero />
 			<FeaturedApps />
 			<WhySuite />
+			<DesktopSuite />
 			<HowItWorks />
 			<ClosingCall />
 		</div>

@@ -2,6 +2,7 @@ import type { VersionChanges } from "@suite/platform/manifest";
 import type { Capability } from "@suite/tool-sdk";
 import { type Component, For, Show } from "solid-js";
 import { Dynamic } from "solid-js/web";
+import { tileColours } from "../../app-tile.ts";
 import { CAPABILITY_TEXT } from "../../capabilities.ts";
 import { changeCount, changeGroups } from "../../changes.ts";
 import {
@@ -13,8 +14,8 @@ import {
 	visitorSystem,
 } from "../../downloads.ts";
 import { formatBytes, formatDate, formatDay } from "../../format.ts";
-import { releases, type ShellDownload, type ShellTool } from "../../releases.ts";
-import { DesktopBadge, PrivacyBadge } from "../app-card.tsx";
+import { releases, type ShellDownload, type ShellTool, SUITE_APP_ID } from "../../releases.ts";
+import { DesktopBadge, fallbackDescription, PrivacyBadge } from "../app-card.tsx";
 import { AppTile } from "../app-tile.tsx";
 import {
 	AlertIcon,
@@ -27,19 +28,20 @@ import {
 	FileIcon,
 	type IconProps,
 	InfoIcon,
+	PaletteIcon,
 	ShareIcon,
 	ShieldIcon,
-	ThemeIcon,
 	UserIcon,
 } from "../icons.tsx";
 import { Link } from "../link.tsx";
+import { SuiteHint } from "../suite-download.tsx";
 
 const CAPABILITY_ICON: Record<Capability, Component<IconProps>> = {
 	"files.open": FileIcon,
 	"files.save": DownloadIcon,
 	"storage.scratch": DeviceIcon,
 	"render.submit": BoltIcon,
-	"ui.theme": ThemeIcon,
+	"ui.theme": PaletteIcon,
 	"ui.toast": InfoIcon,
 	"ui.dialog": AlertIcon,
 	"telemetry.event": ShareIcon,
@@ -54,8 +56,12 @@ const CAPABILITY_ICON: Record<Capability, Component<IconProps>> = {
 const CAPABILITY_ORDER = Object.keys(CAPABILITY_TEXT) as Capability[];
 
 function AppHeader(props: { tool: ShellTool }) {
+	const hue = () => {
+		const tile = tileColours(props.tool.project);
+		return { "--app-hue": tile.letters, "--app-edge": tile.border };
+	};
 	return (
-		<header class="app-details__header">
+		<header class="app-details__header" style={hue()}>
 			<AppTile
 				name={props.tool.name}
 				project={props.tool.project}
@@ -64,12 +70,9 @@ function AppHeader(props: { tool: ShellTool }) {
 			/>
 			<div class="app-details__intro">
 				<h1 id="app-details-heading">{props.tool.name}</h1>
-				<Show
-					when={props.tool.description !== ""}
-					fallback={<p class="lead app-details__lead--empty">No description yet.</p>}
-				>
-					<p class="lead">{props.tool.description}</p>
-				</Show>
+				<p class="lead">
+					{props.tool.description === "" ? fallbackDescription(props.tool) : props.tool.description}
+				</p>
 				<Show when={isDesktop(props.tool)} fallback={<OpenActions tool={props.tool} />}>
 					<DownloadActions tool={props.tool} />
 				</Show>
@@ -154,6 +157,9 @@ function Downloads(props: { tool: ShellTool }) {
 				<p class="muted">
 					The Windows build is not signed yet, so Windows may ask before it runs the app.
 				</p>
+			</Show>
+			<Show when={props.tool.id !== SUITE_APP_ID && releases.suiteApp() !== undefined}>
+				<SuiteHint />
 			</Show>
 		</section>
 	);
@@ -258,7 +264,15 @@ function DesktopPrivacyNote(props: { tool: ShellTool }) {
 				<ShieldIcon />
 				Privacy
 			</h2>
-			<p>{props.tool.name} runs on your computer. Files you open stay on it.</p>
+			<Show
+				when={props.tool.id === SUITE_APP_ID}
+				fallback={<p>{props.tool.name} runs on your computer. Files you open stay on it.</p>}
+			>
+				<p>
+					Suite runs on your computer. It asks this site which apps there are and downloads the ones
+					you install. It needs no account.
+				</p>
+			</Show>
 		</section>
 	);
 }

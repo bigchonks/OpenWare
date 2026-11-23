@@ -171,16 +171,31 @@ pub(crate) fn is_program(start: &[u8], os: &str) -> bool {
     }
 }
 
-/// Downloads `download`, checks it and puts it at `target`: the running binary, or with
-/// `stand_in` a file of the test's own, which need not be a program. The binary stays as it was
+/// What the file at an install's target is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Place {
+    /// The running binary, which is replaced while it runs.
+    Running,
+    /// Another app's binary, kept by this program, or the place where it will be.
+    Copy,
+    /// A file of a test's own, which need not be a program.
+    StandIn,
+}
+
+/// Downloads `download`, checks it and puts it at `target`. The file there stays as it was
 /// unless every step passes.
 pub(crate) fn install(
     download: &Download,
     tool: &str,
     target: &Path,
-    stand_in: bool,
+    place: Place,
     progress: &mut dyn FnMut(Progress),
 ) -> Result<(), UpdateError> {
+    if place == Place::Copy
+        && let Some(folder) = target.parent()
+    {
+        fs::create_dir_all(folder).map_err(|e| failed("the app's folder could not be made", &e))?;
+    }
     remove_leftovers(target);
     let fetched = Scratch::beside(target, DOWNLOAD);
     fetch_to(&fetched, download, tool, progress)?;
@@ -193,17 +208,17 @@ pub(crate) fn install(
     } else {
         &fetched.0
     };
-    if !stand_in && !is_program(&start_of(binary).map_err(unreadable)?, std::env::consts::OS) {
+    let checked = place != Place::StandIn;
+    if checked && !is_program(&start_of(binary).map_err(unreadable)?, std::env::consts::OS) {
         return Err(UpdateError::Install(
             "the download is not a program for this system".to_owned(),
         ));
     }
     let replacing = |e: io::Error| failed("the app's file could not be replaced", &e);
     make_executable(binary).map_err(replacing)?;
-    if stand_in {
-        fs::rename(binary, target).map_err(replacing)
-    } else {
-        self_replace::self_replace(binary).map_err(replacing)
+    match place {
+        Place::Running => self_replace::self_replace(binary).map_err(replacing),
+        Place::Copy | Place::StandIn => fs::rename(binary, target).map_err(replacing),
     }
 }
 

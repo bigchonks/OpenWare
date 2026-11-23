@@ -6,6 +6,7 @@ import {
 	isVersion,
 	type Release,
 	releaseStamp,
+	SUITE_APP_ID,
 	type ToolDownload,
 	type ToolRelease,
 } from "../release.ts";
@@ -19,6 +20,14 @@ export const FIXTURE_ROOTS = {
 };
 
 const UNKNOWN_COMMIT = "0".repeat(40);
+
+/** The Suite app: where scripts/suite-package.sh leaves its build, and how a release names it. */
+const SUITE_APP = {
+	dir: "apps/desktop",
+	name: "Suite",
+	description: "Install, open and update every Suite app from one place.",
+	project: SUITE_APP_ID,
+};
 
 export interface LocalBuild {
 	tool: ToolRelease;
@@ -77,10 +86,58 @@ function versionOf(dir: string): string | undefined {
 	return isVersion(version) ? version : undefined;
 }
 
+interface Listed {
+	id: string;
+	name: string;
+	description: string;
+	project: string;
+	capabilities: string[];
+	telemetryEvents: string[];
+}
+
 /**
- * Each tool's build output: tools/<id>/dist, or the fixture directory itself for test fixtures.
- * A desktop tool whose list of downloads cannot be read is left out, with a warning: without the
- * list its build would pass for a browser tool's.
+ * The build in `dir` as the release entry of `entry`. Null, with a warning, for a desktop build
+ * whose list of downloads cannot be read: without the list it would pass for a browser tool's.
+ */
+async function buildOf(
+	entry: Listed,
+	dir: string,
+	memory: BuildMemory | undefined,
+): Promise<LocalBuild | null> {
+	const downloads = downloadsOf(dir);
+	if (downloads === null) {
+		warn(`${entry.id} is left out: its ${DOWNLOADS_FILE} is not a JSON list`, memory);
+		return null;
+	}
+	const build = await buildIdOf(dir, memory);
+	const version = versionOf(dir);
+	const tool: ToolRelease = {
+		id: entry.id,
+		name: entry.name,
+		description: entry.description,
+		project: entry.project,
+		capabilities: entry.capabilities as ToolRelease["capabilities"],
+		telemetry_events: entry.telemetryEvents,
+		build,
+		commit: UNKNOWN_COMMIT,
+		...(downloads === undefined ? {} : { downloads }),
+		...(version === undefined ? {} : { version }),
+	};
+	return { tool, dir };
+}
+
+/** The Suite app's build, once packaging has left one with its downloads. */
+async function suiteBuild(root: string, memory: BuildMemory | undefined): Promise<LocalBuild[]> {
+	const dist = join(root, SUITE_APP.dir, "dist");
+	if (!existsSync(join(dist, DOWNLOADS_FILE))) return [];
+	const entry = { ...SUITE_APP, id: SUITE_APP_ID, capabilities: [], telemetryEvents: [] };
+	const build = await buildOf(entry, dist, memory);
+	return build === null ? [] : [build];
+}
+
+/**
+ * Each tool's build output: tools/<id>/dist, or the fixture directory itself for test fixtures,
+ * and the Suite app's when it has been packaged.
  */
 export async function localBuilds(
 	root: string,
@@ -97,28 +154,10 @@ export async function localBuilds(
 				? join(root, entry.dir)
 				: null;
 		if (dir === null) continue;
-		const downloads = downloadsOf(dir);
-		if (downloads === null) {
-			warn(`${entry.id} is left out: its ${DOWNLOADS_FILE} is not a JSON list`, memory);
-			continue;
-		}
-		const build = await buildIdOf(dir, memory);
-		const version = versionOf(dir);
-		const tool: ToolRelease = {
-			id: entry.id,
-			name: entry.name,
-			description: entry.description,
-			project: entry.project,
-			capabilities: entry.capabilities as ToolRelease["capabilities"],
-			telemetry_events: entry.telemetryEvents,
-			build,
-			commit: UNKNOWN_COMMIT,
-			...(downloads === undefined ? {} : { downloads }),
-			...(version === undefined ? {} : { version }),
-		};
-		builds.push({ tool, dir });
+		const build = await buildOf(entry, dir, memory);
+		if (build !== null) builds.push(build);
 	}
-	return builds;
+	return [...builds, ...(await suiteBuild(root, memory))];
 }
 
 export function localRelease(builds: LocalBuild[], now: Date): Release {

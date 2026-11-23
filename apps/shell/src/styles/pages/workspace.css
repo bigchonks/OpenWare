@@ -16,7 +16,7 @@
 	gap: var(--suite-space-2);
 	block-size: var(--bar-height);
 	padding-inline: var(--suite-space-2);
-	background: var(--suite-surface);
+	background: var(--suite-surface-sunken);
 	border-block-end: 1px solid var(--suite-border);
 	transition: block-size var(--motion) var(--suite-easing);
 }
@@ -100,29 +100,29 @@
 		white-space: nowrap;
 	}
 
-	/* The Theme select shows only its icon; the native picker still lists the choices. */
-	.workspace-bar .theme-switch select,
-	.workspace-bar .theme-switch select:hover {
+	/* The Language select shows only its icon; the native picker still lists the choices. */
+	.workspace-bar .picker select,
+	.workspace-bar .picker select:hover {
 		field-sizing: fixed;
 		inline-size: var(--suite-control-height);
 		padding: 0;
 		color: transparent;
 	}
 
-	.workspace-bar .theme-switch option {
+	.workspace-bar .picker option {
 		color: var(--suite-text);
 	}
 
-	.workspace-bar .theme-switch__icon {
+	.workspace-bar .picker__icon {
 		inset-inline-start: var(--suite-space-2);
 	}
 
-	.workspace-bar .theme-switch__chevron {
+	.workspace-bar .picker__chevron {
 		display: none;
 	}
 }
 
-/* Focus mode: a slim strip with the app name, the control that leaves it and the Theme select. */
+/* Focus mode: a slim strip with the app name, the control that leaves it and the Language select. */
 .workspace[data-focus] .workspace-bar {
 	--bar-height: calc(var(--suite-control-height-small) + var(--suite-space-1));
 	padding-inline: var(--suite-space-3) var(--suite-space-2);
@@ -132,14 +132,14 @@
 	:is(
 		.workspace-bar__home,
 		.workspace-bar__title .app-tile,
-		.workspace-bar__actions > :not(.workspace-bar__focus, .theme-switch)
+		.workspace-bar__actions > :not(.workspace-bar__focus, .picker)
 	) {
 	display: none;
 }
 
-/* The Theme select stays reachable as an icon the height of the strip. */
-.workspace[data-focus] .theme-switch select,
-.workspace[data-focus] .theme-switch select:hover {
+/* The Language select stays reachable as an icon the height of the strip. */
+.workspace[data-focus] .picker select,
+.workspace[data-focus] .picker select:hover {
 	field-sizing: fixed;
 	inline-size: var(--suite-control-height-small);
 	min-block-size: var(--suite-control-height-small);
@@ -147,15 +147,15 @@
 	color: transparent;
 }
 
-.workspace[data-focus] .theme-switch option {
+.workspace[data-focus] .picker option {
 	color: var(--suite-text);
 }
 
-.workspace[data-focus] .theme-switch__icon {
+.workspace[data-focus] .picker__icon {
 	inset-inline-start: var(--suite-space-1);
 }
 
-.workspace[data-focus] .theme-switch__chevron {
+.workspace[data-focus] .picker__chevron {
 	display: none;
 }
 

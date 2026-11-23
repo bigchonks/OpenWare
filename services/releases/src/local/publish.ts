@@ -11,6 +11,8 @@ const { values: options } = parseArgs({
 		token: { type: "string", default: process.env.SUITE_RELEASE_TOKEN ?? "local-admin" },
 		fixtures: { type: "boolean", default: process.env.SUITE_TEST_TOOLS === "1" },
 		promote: { type: "boolean", default: false },
+		// Publishes this tool alone and keeps the rest of the staging release. May be repeated.
+		only: { type: "string", multiple: true },
 	},
 });
 

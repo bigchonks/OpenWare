@@ -36,7 +36,6 @@ export function transferList(method: string, result: unknown): Transferable[] {
 }
 
 export interface ToolHost {
-	setTheme(theme: Theme): void;
 	setLanguage(language: string): void;
 	dispose(): void;
 }
@@ -82,7 +81,7 @@ export interface HostEvents {
  */
 /** How the shell looks while the tool runs: its theme and the language its apps are shown in. */
 export interface Shown {
-	theme: () => Theme;
+	theme: Theme;
 	language: () => string;
 }
 
@@ -118,7 +117,7 @@ export function hostTool(
 			version: PROTOCOL_VERSION,
 			toolId: tool.id,
 			capabilities: [...tool.capabilities],
-			theme: themed ? shown.theme() : null,
+			theme: themed ? shown.theme : null,
 			language: shown.language(),
 		};
 		port.postMessage(ready);
@@ -134,11 +133,6 @@ export function hostTool(
 
 	window.addEventListener("message", onMessage);
 	return {
-		setTheme(next) {
-			if (!themed || port === undefined) return;
-			const message: EventMessage = { type: "event", name: "ui.theme.changed", data: next };
-			port.postMessage(message);
-		},
 		setLanguage(next) {
 			const message: EventMessage = { type: "event", name: "ui.language.changed", data: next };
 			port?.postMessage(message);

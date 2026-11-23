@@ -4,6 +4,7 @@ import { formatBytes, formatDay } from "../format.ts";
 import type { ShellTool } from "../releases.ts";
 import { type ModalRequest, modalState } from "../services/modal.ts";
 import type { AppSource } from "../services/source.ts";
+import { fallbackDescription } from "./app-card.tsx";
 import { AppTile } from "./app-tile.tsx";
 import { restoreFocus } from "./focus.ts";
 import { ChevronRightIcon, CloseIcon, FileIcon } from "./icons.tsx";
@@ -192,7 +193,7 @@ function AppChoice(props: { request: Of<"choose-app">; tool: ShellTool; index: n
 					{props.tool.name}
 				</button>
 				<span id={details} class="app-choice__description">
-					{props.tool.description === "" ? "No description yet." : props.tool.description}
+					{props.tool.description === "" ? fallbackDescription(props.tool) : props.tool.description}
 				</span>
 			</span>
 			<ChevronRightIcon size={16} class="app-choice__arrow" />

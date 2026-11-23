@@ -1,6 +1,6 @@
 /*
  * Form controls. Bare inputs, selects and textareas get the control look. A select has no arrow of
- * its own: the Theme select, the only one, lays an icon over it (theme-switch.css).
+ * its own: the Language select, the only one, lays an icon over it (picker.css).
  */
 :where(
 	input:not(

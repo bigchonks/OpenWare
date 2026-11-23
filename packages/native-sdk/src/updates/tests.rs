@@ -13,7 +13,7 @@ use sha2::{Digest, Sha256};
 
 use super::feed::{Download, compare};
 use super::verify::signed_message;
-use super::{Channel, Check, Progress, Update, UpdateError, Updater, fetch, install};
+use super::{Channel, Check, Listed, Progress, Update, UpdateError, Updater, fetch, install};
 use crate::settings::Settings;
 
 const TOOL: &str = "desk-editor";
@@ -91,6 +91,11 @@ impl Site {
 
     /// A download entry for `file`, which the site serves as `bytes`, signed for `version`.
     fn download(&self, version: &str, file: &str, bytes: &[u8]) -> Value {
+        self.download_of(TOOL, version, file, bytes)
+    }
+
+    /// As `download`, signed for the app `tool`.
+    fn download_of(&self, tool: &str, version: &str, file: &str, bytes: &[u8]) -> Value {
         self.serve(&format!("/{file}"), bytes);
         let mut entry = Download {
             os: OS.to_owned(),
@@ -100,7 +105,7 @@ impl Site {
             sha256: sha256(bytes),
             signature: None,
         };
-        let message = signed_message(TOOL, version, &entry);
+        let message = signed_message(tool, version, &entry);
         entry.signature = Some(hex(&key().sign(message.as_bytes()).to_bytes()));
         json!({"os": entry.os, "arch": entry.arch, "url": entry.url, "size": entry.size,
             "sha256": entry.sha256, "signature": entry.signature})
@@ -571,4 +576,213 @@ fn every_updater_has_the_path_the_process_first_found_its_binary_at() {
         let updater = Updater::with_settings(TOOL, Settings::default());
         assert!(updater.exe.is_some_and(|exe| std::ptr::eq(exe, noted)));
     }
+}
+
+const CATALOG: &str = "/releases/apps.json";
+const OTHER: &str = "wave-editor";
+
+/// Bytes the system this test runs on takes for a program.
+fn program(rest: &[u8]) -> Vec<u8> {
+    let start: &[u8] = if OS == "windows" { b"MZ" } else { b"\x7fELF" };
+    [start, rest].concat()
+}
+
+impl Fixture {
+    /// The apps the site's catalog lists, after it is given `apps`.
+    fn listed(&self, apps: Value) -> Vec<Listed> {
+        self.site.serve(
+            CATALOG,
+            json!({"environment": "production", "apps": apps}).to_string(),
+        );
+        self.updater.catalog(Channel::Stable).unwrap()
+    }
+
+    /// The catalog's entry for the other app at `version`, with a signed download of `bytes`.
+    fn other(&self, version: &str, bytes: &[u8]) -> Listed {
+        let download = self.site.download_of(OTHER, version, "wave.bin", bytes);
+        let apps = json!([{"id": OTHER, "name": "Wave editor", "version": version,
+            "page": format!("{}/apps/{OTHER}", self.site.url), "downloads": [download]}]);
+        self.listed(apps).remove(0)
+    }
+
+    /// An updater that keeps the other app in this fixture's folder, at `installed`.
+    fn keeper(&self, installed: Option<&str>) -> (Updater, PathBuf) {
+        let place = self.folder.join("apps").join(OTHER).join("wave");
+        let settings = Settings {
+            target: None,
+            ..self.updater.settings.clone()
+        };
+        let keeper = Updater::with_settings(OTHER, settings).keeping(&place, installed);
+        (keeper, place)
+    }
+}
+
+#[test]
+fn the_catalog_lists_every_app_but_the_one_that_asks() {
+    let f = fixture("catalog");
+    let desktop = f
+        .site
+        .download_of(OTHER, "0.2.1", "wave.bin", b"desktop app");
+    let elsewhere = json!({"os": "plan9", "arch": ARCH, "url": "https://suite.example/x",
+        "size": 5, "sha256": "0".repeat(64)});
+    let apps = f.listed(json!([
+        {"id": TOOL, "name": "Desk editor", "version": "9.9.9"},
+        {"id": OTHER, "name": "Wave editor", "description": "Edits sound.", "project": "audio",
+            "version": "0.2.1", "page": "https://suite.example/apps/wave-editor",
+            "changes": [{"version": "0.2.1", "date": "", "added": ["Fades"], "fixed": []}],
+            "downloads": [desktop, elsewhere]},
+        {"id": "pdf-toolkit", "name": "PDF toolkit", "project": "pdf-toolkit", "version": "0.1.3",
+            "page": "https://suite.example/apps/pdf-toolkit", "open": "https://suite.example/t/pdf-toolkit",
+            "downloads": []},
+        {"id": "broken", "version": "newest"},
+        {"name": "No id"},
+    ]));
+    let ids: Vec<_> = apps.iter().map(|app| app.id.as_str()).collect();
+    assert_eq!(ids, [OTHER, "pdf-toolkit"]);
+    let wave = &apps[0];
+    assert!(wave.desktop() && wave.for_this_system());
+    assert_eq!(
+        (wave.name.as_str(), wave.project.as_str()),
+        ("Wave editor", "audio")
+    );
+    assert_eq!(wave.description, "Edits sound.");
+    assert_eq!(wave.version.as_deref(), Some("0.2.1"));
+    assert_eq!(wave.systems, [OS, "plan9"]);
+    assert_eq!(wave.size, 11);
+    assert_eq!(wave.changes[0].added, ["Fades"]);
+    assert_eq!(wave.open, None);
+    let pdf = &apps[1];
+    assert!(!pdf.desktop() && !pdf.for_this_system());
+    assert_eq!(
+        pdf.open.as_deref(),
+        Some("https://suite.example/t/pdf-toolkit")
+    );
+    assert!(f.site.asked(CATALOG));
+}
+
+#[test]
+fn a_catalog_that_is_missing_or_wrong_is_a_problem() {
+    let f = fixture("no-catalog");
+    for body in [None, Some("not json"), Some(r#"{"apps": {}}"#), Some("[]")] {
+        if let Some(body) = body {
+            f.site.serve(CATALOG, body);
+        }
+        let outcome = f.updater.catalog(Channel::Stable);
+        assert!(
+            matches!(outcome, Err(UpdateError::Feed(_))),
+            "{body:?}: {outcome:?}"
+        );
+    }
+    assert_eq!(
+        f.updater.catalog(Channel::Preview).err(),
+        Some(UpdateError::Unsupported)
+    );
+}
+
+#[test]
+fn an_app_that_is_not_kept_yet_is_installed_to_its_place() {
+    let f = fixture("keep");
+    let bytes = program(b" wave 0.0.0");
+    let listed = f.other("0.0.0", &bytes);
+    let (keeper, place) = f.keeper(None);
+    assert_eq!(keeper.current_version(), "");
+    let Check::Available(update) = keeper.offer(&listed) else {
+        panic!("a version was expected");
+    };
+    assert!(update.installable());
+    assert_eq!(update.version, "0.0.0");
+    let mut seen = Vec::new();
+    keeper
+        .install(&update, &mut |progress| seen.push(progress))
+        .unwrap();
+    assert_eq!(fs::read(&place).unwrap(), bytes);
+    assert_eq!(
+        seen.last().map(|p| (p.received, p.total)),
+        Some((bytes.len() as u64, bytes.len() as u64))
+    );
+    assert_eq!(fs::read_dir(place.parent().unwrap()).unwrap().count(), 1);
+    assert_eq!(fs::read(&f.target).unwrap(), b"old version");
+    assert!(matches!(keeper.restart(), Err(UpdateError::Install(_))));
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        assert_eq!(
+            fs::metadata(&place).unwrap().permissions().mode() & 0o111,
+            0o111
+        );
+    }
+}
+
+#[test]
+fn a_kept_app_is_offered_only_a_newer_version_and_is_replaced_by_it() {
+    let f = fixture("keep-newer");
+    let bytes = program(b" wave 0.2.1");
+    let listed = f.other("0.2.1", &bytes);
+    for same_or_newer in ["0.2.1", "0.3.0"] {
+        let (keeper, _) = f.keeper(Some(same_or_newer));
+        let found = keeper.offer(&listed);
+        assert!(
+            matches!(found, Check::Current { ref version } if version == same_or_newer),
+            "{found:?}"
+        );
+    }
+    let (keeper, place) = f.keeper(Some("0.2.0"));
+    fs::create_dir_all(place.parent().unwrap()).unwrap();
+    fs::write(&place, b"wave 0.2.0").unwrap();
+    let Check::Available(update) = keeper.offer(&listed) else {
+        panic!("an update was expected");
+    };
+    keeper.install(&update, &mut |_| {}).unwrap();
+    assert_eq!(fs::read(&place).unwrap(), bytes);
+}
+
+#[test]
+fn a_kept_app_stays_as_it_was_when_the_download_is_not_a_program_or_not_signed_for_it() {
+    let f = fixture("keep-refused");
+    let (keeper, place) = f.keeper(Some("0.2.0"));
+    fs::create_dir_all(place.parent().unwrap()).unwrap();
+    fs::write(&place, b"wave 0.2.0").unwrap();
+    let listed = f.other("0.2.1", b"just text");
+    let Check::Available(update) = keeper.offer(&listed) else {
+        panic!("an update was expected");
+    };
+    let refused = keeper.install(&update, &mut |_| {});
+    assert!(
+        matches!(refused, Err(UpdateError::Install(_))),
+        "{refused:?}"
+    );
+
+    // Signed for the app that asks, not for the one that is kept.
+    let wrong = f.site.download("0.2.1", "wave.bin", &program(b" wave"));
+    let apps = json!([{"id": OTHER, "version": "0.2.1", "downloads": [wrong]}]);
+    let listed = f.listed(apps).remove(0);
+    let Check::Available(update) = keeper.offer(&listed) else {
+        panic!("an update was expected");
+    };
+    assert_eq!(
+        keeper.install(&update, &mut |_| {}).err(),
+        Some(UpdateError::Signature)
+    );
+    assert_eq!(fs::read(&place).unwrap(), b"wave 0.2.0");
+    assert_eq!(fs::read_dir(place.parent().unwrap()).unwrap().count(), 1);
+}
+
+#[test]
+fn a_listed_app_opens_only_at_addresses_its_catalog_may_name() {
+    let f = fixture("browse");
+    let local = format!("{}/t/pdf-toolkit", f.site.url);
+    let apps = f.listed(json!([
+        {"id": "pdf-toolkit", "page": format!("{}/apps/pdf-toolkit", f.site.url), "open": local},
+        {"id": OTHER, "page": "file:///etc/passwd"},
+    ]));
+    assert_eq!(f.updater.open_in_browser(&apps[0]), Ok(()));
+    assert_eq!(f.updater.open_listed_page(&apps[0]), Ok(()));
+    assert!(matches!(
+        f.updater.open_in_browser(&apps[1]),
+        Err(UpdateError::Feed(_))
+    ));
+    assert!(matches!(
+        f.updater.open_listed_page(&apps[1]),
+        Err(UpdateError::Feed(_))
+    ));
 }

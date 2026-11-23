@@ -12,7 +12,7 @@ import { releases, type ShellTool } from "../releases.ts";
 import { handoffState } from "../services/handoff.ts";
 import { languageState } from "../services/language.ts";
 import { record } from "../services/telemetry.ts";
-import { themeState } from "../services/theme.ts";
+import { SHELL_THEME } from "../services/theme.ts";
 import { createStartWatch } from "../services/tool-start.ts";
 import { AppTile } from "./app-tile.tsx";
 import { focusContent, focusLost } from "./focus.ts";
@@ -128,7 +128,7 @@ function ToolFrame(props: { session: Session; onReload: () => void }) {
 
 	function attach(element: HTMLIFrameElement): void {
 		frame = element;
-		const shown = { theme: themeState.theme, language: languageState.language };
+		const shown = { theme: SHELL_THEME, language: languageState.language };
 		host = hostTool(tool, element, shown, { connected: reveal, navigated: stop });
 	}
 
@@ -137,7 +137,6 @@ function ToolFrame(props: { session: Session; onReload: () => void }) {
 		if (loads > 1) stop();
 	}
 
-	createEffect(() => host?.setTheme(themeState.theme()));
 	createEffect(() => host?.setLanguage(languageState.language()));
 	// After a restart, focus left with the overlay; it moves into the app unless the user moved on.
 	createEffect(() => {

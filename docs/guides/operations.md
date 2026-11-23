@@ -111,6 +111,15 @@ Set `SUITE_RELEASE_API` to the service's URL and `SUITE_RELEASE_TOKEN` to its `A
 docker compose --profile releases up --detach
 ```
 
+The Suite app, the desktop program that installs every desktop app, is packaged and published by hand after a change to it ([platform.md](../platform.md#the-suite-app)):
+
+```sh
+scripts/suite-package.sh --environments <environments.json> --key <update-key.pem>
+pnpm --filter @suite/releases publish:local --only suite --api <release service URL> --token <ADMIN_TOKEN>
+```
+
+Sign it with the key the desktop tools are signed with. It reaches production with the next promotion.
+
 The releaser builds every new commit on main and publishes changed tools to staging. Promotion, rollback, the schedule and turned-off tools are on the subnet site's owner page. See [docs/platform.md](../platform.md).
 
 ## 7. Subnet site

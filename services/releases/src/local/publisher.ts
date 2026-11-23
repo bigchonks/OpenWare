@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import type { ToolRelease } from "@suite/platform/release";
 import { localBuilds, readTree } from "@suite/platform/working-tree";
 
 export interface PublishOptions {
@@ -7,14 +8,35 @@ export interface PublishOptions {
 	token: string;
 	fixtures: boolean;
 	promote: boolean;
+	/**
+	 * Tool ids to publish. With it, only these builds are sent and every other entry of the
+	 * staging release stays as it is, whoever published it. Without it, the working tree's
+	 * builds replace the whole release.
+	 */
+	only?: string[];
 }
 
 function headCommit(root: string): string {
 	try {
-		return execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).trim();
+		return execFileSync("git", ["rev-parse", "HEAD"], {
+			cwd: root,
+			encoding: "utf8",
+			stdio: ["ignore", "pipe", "ignore"],
+		}).trim();
 	} catch {
 		return "0".repeat(40);
 	}
+}
+
+type Call = (path: string, init?: RequestInit) => Promise<unknown>;
+
+/** The entries of the current staging release, without those of the tools in `replaced`. */
+async function stagingTools(call: Call, replaced: string[]): Promise<ToolRelease[]> {
+	const state = (await call("/admin/state")) as {
+		environments: { staging: { current: { tools: ToolRelease[] } | null } };
+	};
+	const current = state.environments.staging.current?.tools ?? [];
+	return current.filter((tool) => !replaced.includes(tool.id));
 }
 
 /**
@@ -28,17 +50,23 @@ export async function publishWorkingTree(options: PublishOptions): Promise<strin
 		if (!response.ok) throw new Error(`${path}: ${response.status} ${await response.text()}`);
 		return response.json();
 	};
-	const builds = await localBuilds(options.root, options.fixtures);
+	const only = options.only;
+	const built = await localBuilds(options.root, options.fixtures);
+	const builds = only === undefined ? built : built.filter(({ tool }) => only.includes(tool.id));
+	const missing = (only ?? []).filter((id) => !builds.some(({ tool }) => tool.id === id));
+	if (missing.length > 0) throw new Error(`No build in the working tree for ${missing.join(", ")}`);
 	for (const { tool, dir } of builds) {
 		const form = new FormData();
 		for (const file of readTree(dir)) form.append(file.path, new Blob([file.data]), file.path);
 		await call(`/admin/builds/${tool.id}/${tool.build}`, { method: "PUT", body: form });
 	}
 	const commit = headCommit(options.root);
+	const entries = builds.map(({ tool }) => ({ ...tool, commit }));
+	const kept = only === undefined ? [] : await stagingTools(call, only);
 	await call("/admin/releases", {
 		method: "POST",
 		headers: { "Content-Type": "application/json" },
-		body: JSON.stringify({ commit, tools: builds.map(({ tool }) => ({ ...tool, commit })) }),
+		body: JSON.stringify({ commit, tools: [...kept, ...entries] }),
 	});
 	if (options.promote) await call("/admin/promote", { method: "POST" });
 	return builds.map(({ tool }) => tool.id);

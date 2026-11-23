@@ -8,6 +8,11 @@ import type { Capability } from "@suite/tool-sdk";
 import { createMemo, createRoot, createSignal } from "solid-js";
 
 const MANIFEST_PATH = "/releases/current.json";
+/**
+ * The id of the Suite app's entry in a release, as the platform names it (a test keeps the two
+ * equal): the desktop program that installs every other app. It is not one of the apps.
+ */
+export const SUITE_APP_ID = "suite";
 const STALE_AFTER_MS = 10_000;
 /** How often a visible tab rereads the release when nothing else prompts it to. */
 export const POLL_MS = 60_000;
@@ -94,19 +99,25 @@ export const releases = createRoot(() => {
 		}
 	}
 
-	const tools = createMemo(() => {
+	const entries = createMemo(() => {
 		const current = manifest();
 		return (current?.release?.tools ?? []).map((entry) =>
 			toShellTool(entry, current?.tools_origin ?? ""),
 		);
 	});
+	const tools = createMemo(() => entries().filter((tool) => tool.id !== SUITE_APP_ID));
+	const suiteApp = createMemo(() => entries().find((tool) => tool.id === SUITE_APP_ID));
 
 	return {
 		status,
+		/** The apps of the release. The Suite app is not among them. */
 		tools,
+		/** The Suite app, when the release has it. */
+		suiteApp,
 		environment: () => manifest()?.environment ?? null,
 		release: () => manifest()?.release ?? null,
-		find: (id: string) => tools().find((tool) => tool.id === id),
+		/** The app with this id, or the Suite app by its own. */
+		find: (id: string) => entries().find((tool) => tool.id === id),
 		load(): Promise<void> {
 			pending ??= fetchManifest();
 			return pending;

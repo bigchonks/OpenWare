@@ -80,8 +80,6 @@ export const InfoIcon = icon(() => (
 
 export const CloseIcon = icon(() => <path d="m5.25 5.25 9.5 9.5M14.75 5.25l-9.5 9.5" />);
 
-export const MenuIcon = icon(() => <path d="M3.25 5.5h13.5M3.25 10h13.5M3.25 14.5h13.5" />);
-
 export const ShieldIcon = icon(() => (
 	<>
 		<path d="M10 2.75 16 5v4.75c0 3.6-2.5 6.4-6 7.5-3.5-1.1-6-3.9-6-7.5V5z" />
@@ -133,10 +131,29 @@ export const DeviceIcon = icon(() => (
 	</>
 ));
 
-export const ThemeIcon = icon(() => (
+export const PaletteIcon = icon(() => (
 	<>
-		<circle cx="10" cy="10" r="6.75" />
-		<path d="M10 3.25a6.75 6.75 0 0 1 0 13.5z" fill="currentColor" />
+		<path d="M10 2.75a7.25 7.25 0 0 0 0 14.5c1.1 0 1.75-.75 1.75-1.6 0-1.25-.9-1.4-.9-2.4 0-.8.65-1.5 1.6-1.5h1.8a3 3 0 0 0 3-3c0-3.4-3.25-6-7.25-6z" />
+		<path d="M6.5 10.5v.1M7.75 6.9V7M11.5 5.75v.1" />
+	</>
+));
+
+export const HomeIcon = icon(() => (
+	<path d="M3.25 9.25 10 3.25l6.75 6M5 8v7.75a1 1 0 0 0 1 1h2.25V12.5h3.5v4.25H14a1 1 0 0 0 1-1V8" />
+));
+
+export const SettingsIcon = icon(() => (
+	<>
+		<path d="M3.25 6h6.5M13.75 6h3M3.25 14h3M10.25 14h6.5" />
+		<circle cx="11.75" cy="6" r="2" />
+		<circle cx="8.25" cy="14" r="2" />
+	</>
+));
+
+export const SparkIcon = icon(() => (
+	<>
+		<path d="M8.5 3.25c.45 3.3 1.7 4.55 5 5-3.3.45-4.55 1.7-5 5-.45-3.3-1.7-4.55-5-5 3.3-.45 4.55-1.7 5-5z" />
+		<path d="M14.75 12.25c.2 1.45.8 2.05 2.25 2.25-1.45.2-2.05.8-2.25 2.25-.2-1.45-.8-2.05-2.25-2.25 1.45-.2 2.05-.8 2.25-2.25z" />
 	</>
 ));
 

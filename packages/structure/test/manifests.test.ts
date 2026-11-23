@@ -48,6 +48,14 @@ describe("loadRegistry", () => {
 		expect(registry.projects.map((project) => project.id)).toContain("pdf-toolkit");
 	});
 
+	it("refuses a tool that takes an id reserved for the platform", () => {
+		const projects = PROJECT.replaceAll("alpha", "suite");
+		const root = repo(projects, { suite: "id: suite\nname: Suite\ncapabilities: []\n" });
+		expect(problemsOf(root)).toEqual([
+			'tools/suite/tool.yaml: id "suite" is reserved for the platform',
+		]);
+	});
+
 	it("registers a valid tool with its project", () => {
 		const root = repo(PROJECT, {
 			alpha: "id: alpha\nname: Alpha\ncapabilities: [files.open]\ntelemetry_events: [opened]\n",

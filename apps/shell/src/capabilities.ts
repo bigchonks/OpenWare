@@ -6,7 +6,7 @@ export const CAPABILITY_TEXT: Record<Capability, string> = {
 	"files.save": "Saves files to your device when you ask",
 	"storage.scratch": "Keeps working files in this browser",
 	"render.submit": "Sends render jobs to the server",
-	"ui.theme": "Follows your theme setting",
+	"ui.theme": "Uses the Suite colours",
 	"ui.toast": "Shows notifications",
 	"ui.dialog": "Asks for confirmation in dialogs",
 	"telemetry.event": "Sends anonymous usage counts",

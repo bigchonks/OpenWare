@@ -7,6 +7,7 @@ A Bittensor subnet where miners build a suite of browser tools and the owner run
 | Path | Contents | Changed by |
 |---|---|---|
 | `apps/shell/` | The shell: landing page, app catalog and details pages, the app workspace that hosts tools, files on the device and in the cloud, settings, account, the bridge, dialogs, toasts | Owner |
+| `apps/desktop/` | The Suite app: the desktop program that lists every app, installs, opens, updates and removes the desktop apps, and opens browser apps in the browser ([guide](apps/desktop/README.md)) | Owner |
 | `apps/subnet-site/` | The subnet site: ledger, rounds, spec state, scores, guides, and the owner page with emergency and release controls ([guide](apps/subnet-site/README.md)) | Owner |
 | `services/platform/` | The platform's site and tools Workers: they read releases and serve the shell and every tool origin ([guide](docs/platform.md)) | Owner |
 | `services/accounts/` | The accounts Worker: passkey sign-in, sessions, recovery codes, cloud files and usage events. The site Worker forwards `/api/` to it ([guide](docs/platform.md#accounts)) | Owner |
@@ -86,7 +87,8 @@ After rebuilding a tool, run `pnpm --filter @suite/releases publish:local --prom
 | `cd subnet && uv run suite-devsim <command>` | The development sim: rounds, git submissions, deterministic checks, staging and promotion on one server. See [docs/devsim.md](docs/devsim.md). |
 | `cd subnet && uv run --package suite-agent-miner agent-miner <command>` | The development sim's default miner: a coding agent (an API model or a command-line agent such as Claude Code), the sim's check and git push, on Windows, macOS or Linux, or in Docker. See [docs/guides/devsim-miner.md](docs/guides/devsim-miner.md). |
 | `cargo test`, `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check` | Rust tests and lints. |
-| `cargo deny check` | Rust licences, advisories, bans and sources of the workspace's crates. For those of `packages/native-sdk`, see [its guide](packages/native-sdk/README.md#build-and-test). |
+| `cargo deny check` | Rust licences, advisories, bans and sources of the workspace's crates. For those of `packages/native-sdk` and `apps/desktop`, see their guides ([crate](packages/native-sdk/README.md#build-and-test), [Suite app](apps/desktop/README.md#build-and-test)). |
+| `scripts/suite-package.sh --environments <file> --key <file>` | Packages the Suite app for Windows and Linux into `apps/desktop/dist`. `pnpm --filter @suite/releases publish:local --only suite` then adds it to staging. See [the guide](apps/desktop/README.md#package-and-publish). |
 | `scripts/offline-build.sh` | Builds a clean copy with the network disabled. |
 | `cd subnet && uv run miner check --manifest manifest.yaml` | Runs the whole evaluation harness on your working tree. See [docs/harness.md](docs/harness.md). |
 | `cd subnet && uv run pytest` | Subnet unit and loop tests. `-m docker` adds sandbox and corpus tests. |

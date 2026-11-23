@@ -34,11 +34,8 @@ test("queues a render job", async ({ page, openTool }) => {
 	).toBeVisible();
 });
 
-test("follows the shell theme", async ({ page, openTool }) => {
+test("takes the shell's theme", async ({ openTool }) => {
 	const tool = await openTool("example");
-	await page.getByLabel("Theme").selectOption("dark");
 	await expect(tool.getByTestId("theme")).toHaveText("Theme: dark");
-	await page.getByLabel("Theme").selectOption("light");
-	await expect(tool.getByTestId("theme")).toHaveText("Theme: light");
-	await expect(tool.locator("html")).toHaveAttribute("data-theme", "light");
+	await expect(tool.locator("html")).toHaveAttribute("data-theme", "dark");
 });

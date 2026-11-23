@@ -22,8 +22,6 @@ vi.mock("../../releases.ts", () => ({
 		environment: () => undefined,
 	},
 }));
-// The theme service asks the browser for its colour scheme on import, which jsdom cannot answer.
-vi.mock("../settings/theme-options.tsx", () => ({ ThemeOptions: () => null }));
 
 const NOTES: StoredFile = { tool: "viewer", path: "notes.txt", size: 3 };
 const UNREADABLE = "The storage of this browser could not be read.";

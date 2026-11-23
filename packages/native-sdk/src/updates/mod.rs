@@ -3,6 +3,7 @@
 //! Every call blocks until it is done, so call them from a worker thread, never from the thread
 //! that draws the interface.
 
+mod catalog;
 mod feed;
 mod fetch;
 mod install;
@@ -12,11 +13,13 @@ mod verify;
 
 use std::cmp::Ordering;
 use std::fmt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::str::FromStr;
 
 use crate::settings::{self, Settings};
-use feed::Download;
+pub use catalog::Listed;
+use feed::{Download, Feed};
+use install::Place;
 
 /// Which releases an app follows: Stable is production, Preview is staging.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -159,6 +162,13 @@ impl fmt::Display for UpdateError {
 
 impl std::error::Error for UpdateError {}
 
+/// A copy of an app that another program keeps: where its binary is, and its version.
+#[derive(Clone, Debug)]
+struct Copy {
+    target: PathBuf,
+    version: Option<String>,
+}
+
 /// Checks for and installs updates of one tool.
 #[derive(Clone, Debug)]
 pub struct Updater {
@@ -166,6 +176,8 @@ pub struct Updater {
     settings: Settings,
     /// The running binary, where the process first found it.
     exe: Option<&'static Path>,
+    /// Set when the updater keeps another app's binary and not the running one.
+    copy: Option<Copy>,
 }
 
 impl Updater {
@@ -179,7 +191,25 @@ impl Updater {
             tool: tool_id.to_owned(),
             settings,
             exe: install::running_binary(),
+            copy: None,
         }
+    }
+
+    /// An updater for a copy of the app `tool_id` that this program keeps at `target`, as the
+    /// suite app keeps the apps it installs. `installed` is that copy's version, or `None` while
+    /// there is no copy, when every version the platform offers is available. `install` writes
+    /// the verified program to `target`, making its folder first, and replaces what is there.
+    /// The running program is never touched, so `restart` has nothing to start.
+    pub fn managing(tool_id: &str, target: &Path, installed: Option<&str>) -> Self {
+        Self::with_settings(tool_id, settings::current().clone()).keeping(target, installed)
+    }
+
+    pub(crate) fn keeping(mut self, target: &Path, installed: Option<&str>) -> Self {
+        self.copy = Some(Copy {
+            target: target.to_owned(),
+            version: installed.map(str::to_owned),
+        });
+        self
     }
 
     /// Whether this build can update itself: it was packaged with an update site and the key
@@ -189,8 +219,12 @@ impl Updater {
         sites && self.settings.public_key.is_some()
     }
 
+    /// The running version, or for a kept copy its version, which is empty while there is none.
     pub fn current_version(&self) -> &str {
-        &self.settings.version
+        match &self.copy {
+            Some(copy) => copy.version.as_deref().unwrap_or_default(),
+            None => &self.settings.version,
+        }
     }
 
     fn site(&self, channel: Channel) -> Option<&str> {
@@ -205,12 +239,37 @@ impl Updater {
         let site = self.site(channel).ok_or(UpdateError::Unsupported)?;
         let body = fetch::feed(site, &self.tool)?;
         let found = feed::parse(&self.tool, &body)?;
+        Ok(self.offered(found, fetch::is_local(site)))
+    }
+
+    /// Every app of the channel's release, in the platform's order. The program that asks is
+    /// not among them: it reads its own updates with `check`.
+    pub fn catalog(&self, channel: Channel) -> Result<Vec<Listed>, UpdateError> {
+        let site = self.site(channel).ok_or(UpdateError::Unsupported)?;
+        let body = fetch::catalog(site, &self.tool)?;
+        let mut apps = catalog::parse(&body, fetch::is_local(site))?;
+        apps.retain(|app| app.id != self.tool);
+        Ok(apps)
+    }
+
+    /// What `check` gives, for an app the catalog lists, without a request of its own.
+    pub fn offer(&self, listed: &Listed) -> Check {
+        self.offered(listed.feed.clone(), listed.local_site)
+    }
+
+    /// What a feed offers this updater: `local_site` says the feed came over plain HTTP from a
+    /// site on this computer.
+    fn offered(&self, found: Feed, local_site: bool) -> Check {
         let current = self.current_version();
         let newer = |version: &str| feed::compare(version, current) == Ordering::Greater;
-        let Some(version) = found.version.filter(|version| newer(version)) else {
-            return Ok(Check::Current {
+        // A copy that is not there yet takes any version, also 0.0.0.
+        let wanted = |version: &str| {
+            newer(version) || self.copy.as_ref().is_some_and(|c| c.version.is_none())
+        };
+        let Some(version) = found.version.filter(|version| wanted(version)) else {
+            return Check::Current {
                 version: current.to_owned(),
-            });
+            };
         };
         let mut changes: Vec<Change> = found
             .changes
@@ -222,15 +281,15 @@ impl Updater {
         let download = found.downloads.into_iter().find(|download| {
             download.os == std::env::consts::OS && download.arch == std::env::consts::ARCH
         });
-        Ok(Check::Available(Update {
+        Check::Available(Update {
             version,
             changes,
             size: download.as_ref().map_or(0, |download| download.size),
             page: found.page,
             download,
             verifiable: self.settings.public_key.is_some(),
-            local_site: fetch::is_local(site),
-        }))
+            local_site,
+        })
     }
 
     /// Verifies the update's signature, downloads it, checks the file and puts it in the running
@@ -254,16 +313,32 @@ impl Updater {
         if !fetch::allowed_from(update.local_site, &download.url) {
             return Err(fetch::refused(&download.url));
         }
-        let stand_in = self.settings.target.as_deref();
-        let target = stand_in.or(self.exe).ok_or_else(|| {
+        let (target, place) = self.place().ok_or_else(|| {
             UpdateError::Install("the app's own file could not be found".to_owned())
         })?;
-        install::install(download, &self.tool, target, stand_in.is_some(), progress)
+        install::install(download, &self.tool, target, place, progress)
+    }
+
+    /// Where an install puts the program: a kept copy's place, a test's stand-in, or the
+    /// running binary.
+    fn place(&self) -> Option<(&Path, Place)> {
+        if let Some(copy) = &self.copy {
+            return Some((&copy.target, Place::Copy));
+        }
+        if let Some(stand_in) = self.settings.target.as_deref() {
+            return Some((stand_in, Place::StandIn));
+        }
+        self.exe.map(|exe| (exe, Place::Running))
     }
 
     /// Starts the installed version with the arguments this one was started with and ends this
     /// process, so it returns only when the new version could not be started.
     pub fn restart(&self) -> Result<(), UpdateError> {
+        if self.copy.is_some() {
+            return Err(UpdateError::Install(
+                "a kept copy is started by the program that keeps it".to_owned(),
+            ));
+        }
         if self.settings.target.is_some() {
             return Ok(());
         }
@@ -276,12 +351,31 @@ impl Updater {
     /// Opens the app's page on the platform in the browser, for an update that cannot be
     /// installed from inside the app.
     pub fn open_page(&self, update: &Update) -> Result<(), UpdateError> {
-        if !fetch::allowed_from(update.local_site, &update.page) {
+        self.browse(update.local_site, &update.page)
+    }
+
+    /// Opens the page of an app the catalog lists, which has its downloads and what is new.
+    pub fn open_listed_page(&self, listed: &Listed) -> Result<(), UpdateError> {
+        self.browse(listed.local_site, &listed.page)
+    }
+
+    /// Opens a browser app the catalog lists, in the browser. A desktop app has no such
+    /// address, which is a problem.
+    pub fn open_in_browser(&self, listed: &Listed) -> Result<(), UpdateError> {
+        self.browse(
+            listed.local_site,
+            listed.open.as_deref().unwrap_or_default(),
+        )
+    }
+
+    /// Opens an address a feed named, when that feed may name it. Test settings open nothing.
+    fn browse(&self, local_site: bool, address: &str) -> Result<(), UpdateError> {
+        if !fetch::allowed_from(local_site, address) {
             return Err(UpdateError::Feed("it names no page for the app".to_owned()));
         }
         if self.settings.target.is_some() {
             return Ok(());
         }
-        install::open_in_browser(&update.page)
+        install::open_in_browser(address)
     }
 }

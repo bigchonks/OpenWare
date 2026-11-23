@@ -22,7 +22,8 @@ test("the app bar names the app and links to its details", async ({ page }) => {
 	await expect(page).toHaveTitle("Example");
 	const bar = page.getByRole("banner");
 	await expect(bar.getByRole("heading", { level: 1, name: "Example", exact: true })).toBeVisible();
-	await expect(bar.getByRole("combobox", { name: "Theme", exact: true })).toBeVisible();
+	await expect(bar.getByRole("combobox", { name: "Language", exact: true })).toBeVisible();
+	await expect(bar.getByRole("button", { name: "Search" })).toBeVisible();
 
 	await bar.getByRole("link", { name: "Details" }).click();
 	await expect(page).toHaveURL(/\/apps\/example$/);
@@ -33,7 +34,7 @@ test("focus mode hides the app bar's chrome until it is turned off", async ({ pa
 	await openTool(page, "example");
 	const bar = page.getByRole("banner");
 	const toggle = bar.getByRole("button", { name: "Focus mode" });
-	const theme = bar.getByRole("combobox", { name: "Theme", exact: true });
+	const language = bar.getByRole("combobox", { name: "Language", exact: true });
 	const chrome = [
 		bar.getByRole("link", { name: "Suite home" }),
 		bar.getByRole("link", { name: "Details" }),
@@ -45,8 +46,7 @@ test("focus mode hides the app bar's chrome until it is turned off", async ({ pa
 	await expect(toggle).toHaveAttribute("aria-pressed", "true");
 	for (const control of chrome) await expect(control).toBeHidden();
 	await expect(toggle).toBeVisible();
-	await theme.selectOption("light");
-	await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+	await expect(language).toBeVisible();
 	await expect.poll(() => frameHeight(page, "example")).toBeGreaterThan(before);
 
 	await toggle.click();

@@ -62,6 +62,16 @@ match updater.check(Channel::Stable) {
 | `Updater::open_page(&update)` | Opens the app's page in the browser. |
 | `UpdateError` | Why a check or an install did not finish. `to_string()` gives one sentence a dialog can show. |
 
+The Suite app ([`apps/desktop`](../../apps/desktop/README.md)) keeps other apps installed with the same checks:
+
+| Item | What it does |
+|---|---|
+| `Updater::catalog(channel)` | Every app of the channel's release, from `<site>/releases/apps.json`, as `Listed` entries. The program that asks is left out. |
+| `Listed` | `id`, `name`, `description`, `project`, `version`, `changes`, `page`, `open` (where a browser app opens), `systems` and `size`. `desktop()` says it has downloads, `for_this_system()` that one is for this computer. |
+| `Updater::managing(tool_id, target, installed)` | An updater for a copy of another app kept at `target`. `installed` is the copy's version, or `None` while there is no copy, when any version is offered. `install` writes the verified program to `target` and never touches the running program. |
+| `Updater::offer(&listed)` | What `check` gives, for an app of the catalog, without a request of its own. |
+| `Updater::open_listed_page(&listed)`, `Updater::open_in_browser(&listed)` | Opens the app's page, or a browser app, in the browser. |
+
 `UpdateError` has these cases:
 
 | Case | Meaning |
@@ -269,6 +279,8 @@ Packaging (`scripts/native-package.sh`) sets these when it compiles the tool. A 
 | `SUITE_UPDATE_STABLE` | The production site, such as `https://suite.example`. |
 | `SUITE_UPDATE_PREVIEW` | The staging site. |
 | `SUITE_UPDATE_PUBLIC_KEY` | The Ed25519 public key that verifies updates: 32 bytes as 64 lowercase hexadecimal characters. |
+
+The platform also serves every app's feed in one document at `<site>/releases/apps.json`, which `Updater::catalog` reads ([platform.md](../../docs/platform.md#the-suite-app)).
 
 The platform serves the feed at `<site>/releases/apps/<tool id>.json`:
 

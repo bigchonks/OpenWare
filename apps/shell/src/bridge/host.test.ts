@@ -43,7 +43,7 @@ describe("bridge host", () => {
 		bridge.handlers = {};
 		frame = document.createElement("iframe");
 		document.body.append(frame);
-		host = hostTool(TOOL, frame, { theme: () => themeFor("dark"), language: () => "de" }, events);
+		host = hostTool(TOOL, frame, { theme: themeFor("dark"), language: () => "de" }, events);
 	});
 	afterEach(() => {
 		host.dispose();

@@ -7,10 +7,10 @@ import { ChevronDownIcon, LanguageIcon } from "./icons.tsx";
  * itself, so a person can find their own whatever the page is in. */
 export function LanguageSwitch(props: { compact?: boolean }) {
 	return (
-		<label class={props.compact === true ? "theme-switch theme-switch--compact" : "theme-switch"}>
-			<span class="theme-switch__label">Language</span>
-			<span class="theme-switch__control">
-				<LanguageIcon class="theme-switch__icon" />
+		<label class={props.compact === true ? "picker picker--compact" : "picker"}>
+			<span class="picker__label">Language</span>
+			<span class="picker__control">
+				<LanguageIcon class="picker__icon" />
 				<select
 					value={languageState.language()}
 					onChange={(event) => languageState.setLanguage(event.currentTarget.value)}
@@ -23,7 +23,7 @@ export function LanguageSwitch(props: { compact?: boolean }) {
 						)}
 					</For>
 				</select>
-				<ChevronDownIcon size={16} class="theme-switch__chevron" />
+				<ChevronDownIcon size={16} class="picker__chevron" />
 			</span>
 		</label>
 	);

@@ -1,34 +1,12 @@
 import { expect, type Page, test } from "@playwright/test";
-import { colorScheme, keepSample } from "./helpers.ts";
+import { keepSample } from "./helpers.ts";
 
 const STAGING = "http://staging.app.localhost:4173";
 
-test("the Colour theme choice drives the header's Theme select and persists", async ({ page }) => {
+test("Language is the first setting and there is no appearance setting", async ({ page }) => {
 	await page.goto("/settings");
-	const themes = page.getByRole("group", { name: "Colour theme" });
-	const select = page.getByRole("banner").getByRole("combobox", { name: "Theme", exact: true });
-
-	await themes.getByRole("radio", { name: "Light" }).check();
-	await expect(select).toHaveValue("light");
-	await expect.poll(() => colorScheme(page)).toBe("light");
-
-	await page.reload();
-	await expect(themes.getByRole("radio", { name: "Light" })).toBeChecked();
-	await expect(select).toHaveValue("light");
-	await expect.poll(() => colorScheme(page)).toBe("light");
-
-	await themes.getByRole("radio", { name: "Dark" }).check();
-	await expect(select).toHaveValue("dark");
-	await expect(themes.getByRole("radio", { name: "Light" })).not.toBeChecked();
-	await expect.poll(() => colorScheme(page)).toBe("dark");
-});
-
-test("the header's Theme select drives the Colour theme choice", async ({ page }) => {
-	await page.goto("/settings");
-	const themes = page.getByRole("group", { name: "Colour theme" });
-	await page.getByLabel("Theme").selectOption("light");
-	await expect(themes.getByRole("radio", { name: "Light" })).toBeChecked();
-	await expect.poll(() => colorScheme(page)).toBe("light");
+	await expect(page.getByRole("heading", { level: 2 }).first()).toHaveText("Language");
+	await expect(page.getByRole("heading", { name: "Appearance" })).toHaveCount(0);
 });
 
 test("Storage clears what an app keeps in this browser", async ({ page }) => {

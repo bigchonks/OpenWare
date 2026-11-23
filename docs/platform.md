@@ -19,6 +19,7 @@ The platform is the product: the shell, every tool and the accounts behind them,
 | Tools Worker (platform) | `services/platform/src/workers/tools.ts` | Every tool origin in every environment, read from the bucket |
 | Accounts Worker (platform) | `services/accounts/src/worker.ts` | `/api/` on every shell origin: passkeys, sessions, recovery codes, cloud files and usage events |
 | Shell (platform) | `apps/shell` | Reads the release and hosts tool frames; landing page, app catalog, app details, files, settings and account |
+| Suite app (platform) | `apps/desktop` | The desktop program that installs every desktop app; reads `/releases/apps.json` |
 | Local server (platform) | `services/platform/src/local/server.ts` | The same request handlers on Node, for the harness sandbox. With `--accounts <postgres url>` it also serves `/api/` through the accounts handler, from that database |
 | Release service | `services/releases/src/worker.ts` | The release API and the hourly promotion cron; the only writer of the bucket |
 | Releaser | `subnet/releaser` | Watches main, builds it, uploads changed builds, publishes staging |
@@ -115,6 +116,56 @@ Each shell origin answers `GET /releases/apps/<tool>.json` for a tool of its cur
 
 Packaging for Windows needs the `x86_64-pc-windows-gnu` Rust target and the MinGW compiler (`gcc-mingw-w64-x86-64`). Without them the script packages Linux alone. `scripts/native-package.sh <tool> windows` packages one system. The script removes the tool's `dist` folder before it builds, so the folder only ever holds what the last run packaged, and a run that packages no system leaves none. It signs each download for the tool's folder name, which is its id.
 
+## The Suite app
+
+The Suite app is the desktop program that installs, opens, updates and removes every desktop app ([D56](decisions/0056-suite-app.md), [`apps/desktop`](../apps/desktop/README.md)). It is owner code, as the shell is.
+
+A release carries it as the entry `suite` in its list of tools, with downloads, a version and signatures, exactly as a desktop tool's. The registry refuses a tool with that id. Its downloads are served from the tool origin of `suite`, and its own update feed is `/releases/apps/suite.json`.
+
+Each shell origin answers `GET /releases/apps.json`, without a cache, for the Suite app to list the apps:
+
+```json
+{
+  "environment": "production",
+  "apps": [
+    {
+      "id": "audio-editor-native",
+      "name": "Audio editor (desktop)",
+      "description": "...",
+      "project": "audio-editor-native",
+      "version": "0.1.47",
+      "page": "https://<shell origin>/apps/audio-editor-native",
+      "changes": [],
+      "downloads": [{ "os": "windows", "arch": "x86_64", "url": "...", "size": 123, "sha256": "...", "signature": "..." }]
+    },
+    {
+      "id": "pdf-toolkit",
+      "name": "PDF toolkit",
+      "description": "...",
+      "project": "pdf-toolkit",
+      "version": "0.4.8",
+      "page": "https://<shell origin>/apps/pdf-toolkit",
+      "open": "https://<shell origin>/t/pdf-toolkit",
+      "changes": [],
+      "downloads": []
+    }
+  ]
+}
+```
+
+Each app is its update feed with its `description` and `project`. A browser app has `open`, the address it opens at, and no downloads. The Suite app and turned-off tools are left out. Installed copies read this address for as long as they exist, so its fields are only ever added to.
+
+In the shell, the Suite app is not one of the apps: the catalog, the featured apps and **Open with** leave it out. The landing page has **Suite for desktop** with the download for the visitor's system, `/apps/suite` has every download and what is new, and a desktop app's page names the Suite app under its downloads.
+
+Packaging and publishing are two commands, run where the signing key is:
+
+```sh
+scripts/suite-package.sh --environments <environments.json> --key <update-key.pem>
+pnpm --filter @suite/releases publish:local --only suite
+```
+
+`scripts/suite-package.sh` works out the version, takes the production shell as the Stable update site and the staging shell as Preview, and runs `scripts/native-package.sh suite`, which writes `apps/desktop/dist`. `--only suite` uploads that build and adds the entry to the staging release, keeping every other entry whoever published it; `--api` and `--token` name another release service than the local one. The entry reaches production with the next promotion. `pnpm stack --publish` includes a packaged Suite app with the working tree's builds. The releaser and the development sim do not package it and keep the entry they find.
+
 ## Release flow
 
 1. A merge moves main.
@@ -134,23 +185,26 @@ The shell (`apps/shell`) is a single-page app that the site Worker serves on eve
 |---|---|
 | `/` | Landing page: what Suite is, featured apps from the current release, and links to the catalog and to an account |
 | `/apps` | The app catalog, with a search, one filter per project and **Recently used**. The search and filter stay in the address as `?q=` and `?category=` |
+| `/apps/suite` | The Suite app's downloads and what is new ([The Suite app](#the-suite-app)) |
 | `/apps/<id>` | An app's details: what it can do, a privacy note, its version, build, source commit and release date, and a button that opens it. A desktop app has its downloads instead: a button for the visitor's system, and every download with its size and SHA-256. **What's new** lists what each version added and fixed, the newest open and earlier versions folded |
 | `/t/<id>` | The app workspace: a compact app bar above the app's frame. Tool origins redirect here and the harness opens it, so this address does not change. A desktop app's address here leads to its details |
 | `/files` | Files in two tabs: **On this device**, each app's scratch files in this browser, and **Cloud**, the signed-in account's cloud files |
-| `/settings` | The colour theme, the storage each app uses in this browser, and the environment and release the site serves |
+| `/settings` | The language of the apps, the storage each app uses in this browser, and the environment and release the site serves |
 | `/account` | Sign up or sign in with a passkey, or sign in with a recovery code. Signed in, it shows the profile, cloud storage use, passkeys, recovery codes and **Sign out** |
 
-`/tools/<id>`, the old address of an app's page, redirects to `/apps/<id>`. Any other address shows **Page not found**. Each page sets the document title and, after a navigation, moves focus to its heading, or to the app area in the workspace. Focus is also moved when an action removes the control that had it: after a file is deleted, an app's storage is cleared or a passkey is removed, it goes to the same button of the next row, or to the panel, the card's heading or **Add a passkey** when no row is left; after **Try again** loads files, storage or passkeys that could not be loaded, it goes to the Files panel or the card's heading; after signing in or out it goes to the Account page's heading; and new recovery codes, which are shown once, take focus themselves. Every page except the workspace has the same header, with links to Apps and Files, the account link and the Theme select, and a footer with the release id. On a staging site the header says **Staging**.
+`/tools/<id>`, the old address of an app's page, redirects to `/apps/<id>`. Any other address shows **Page not found**. Each page sets the document title and, after a navigation, moves focus to its heading, or to the app area in the workspace. Focus is also moved when an action removes the control that had it: after a file is deleted, an app's storage is cleared or a passkey is removed, it goes to the same button of the next row, or to the panel, the card's heading or **Add a passkey** when no row is left; after **Try again** loads files, storage or passkeys that could not be loaded, it goes to the Files panel or the card's heading; after signing in or out it goes to the Account page's heading; and new recovery codes, which are shown once, take focus themselves. Every page except the workspace has the same header, with links to Apps, Files and Settings, **Search** and the account link, and a footer with the release id. Under 720px wide the links are a tab bar along the bottom edge, with a Home tab, and Search is an icon. On a staging site the header says **Staging**.
 
 - **Desktop apps.** An app with downloads runs on the computer, not in the browser. Its card says **Desktop app** and its name opens its details.
 - **App tiles.** Each app appears as a two-letter tile made from its name, in a colour chosen by a hash of its project id ([D40](decisions/0040-landing-catalog-and-app-tiles.md)).
 - **Recently used.** Opening an app records it in this browser. The catalog shows the last 6 opened, newest first, that are still in the release.
-- **Workspace.** The app bar holds the app's tile and name, a **Details** link, **Focus mode**, the Theme select and the account link. Focus mode shrinks the bar to a slim strip with the app's name and the way out, so the app gets almost the whole window. A loading screen covers the app until its `connect()` reaches the shell. After 15 seconds it says the app did not start and offers **Reload**.
+- **Workspace.** The app bar holds the app's tile and name, a **Details** link, **Focus mode**, **Search**, the Language select and the account link. Focus mode shrinks the bar to a slim strip with the app's name and the way out, so the app gets almost the whole window. A loading screen covers the app until its `connect()` reaches the shell. After 15 seconds it says the app did not start and offers **Reload**.
 - **Files.** Every file has **Download**, **Delete** and **Open with** (see [Files between apps](#files-between-apps)). Deleting asks first. The Cloud tab asks a signed-out visitor to sign in.
 - **Toasts.** Notices from the shell and from apps appear at the bottom right. An app's notice carries the app's tile and name, which the shell draws; the shell's own notices carry neither, so an app cannot pass for the shell by the name it chooses. Two of the shell's notices for **Open with** stay for as long as what they are about: "Getting <file>..." until the file has arrived, and "<file> is ready to open in <app>", with its **Open <app>** action, until that handoff is over (see [Files between apps](#files-between-apps)). Errors stay until dismissed. The others, including other notices with an action such as "Saved", close after 5 seconds, and the countdown stops while the pointer or keyboard focus is on them.
 - **Dialogs.** Confirmations use a native `<dialog>` with **Cancel** and the confirm button. A dialog an app asked for shows the app's tile and "Request from <app>"; the shell's own dialogs have no such line. Dialogs are shown one at a time, in the order they were asked for, and when an app's frame goes, the dialogs it asked for are cancelled. `cloud.open` without an id shows the **Open from cloud** picker, with one button per file.
 - **Language.** The Language select in an app's bar and in Settings sets the language the apps are shown in, one of the suite's ([languages.md](languages.md)). It starts as the first of the browser's languages the suite has, the choice is kept in this browser, and it reaches every open app at once. The shell's own pages are in English.
-- **Theme.** The shell opens in the dark theme. The Theme select on every page offers System, Light and Dark, and the choice reaches every open app through `ui.theme`. The choice is kept in this browser; on the next visit a small script, `/theme-init.js`, reads it before the stylesheet loads, so a Light or System choice paints in its own colours from the start instead of dark first. The shell and the tools use the same SDK tokens ([SDK README](../packages/tool-sdk/README.md#theme-tokens)), and tools follow [docs/styling.md](styling.md).
+- **Theme.** The shell has one theme, dark ([D57](decisions/0057-dark-shell-and-similar-search.md)). `src/styles/tokens.css` carries the dark theme's tokens, and every open app receives the same theme through `ui.theme`. The shell and the tools use the same SDK tokens ([SDK README](../packages/tool-sdk/README.md#theme-tokens)), and tools follow [docs/styling.md](styling.md).
+- **Search.** The catalog's search, the search on the landing page and quick search share one matcher, `src/search.ts`. Every word of a search must fit the app: in its name, description or project, as a typing mistake of one of their words, or through a topic. A topic (`src/search-topics.ts`) lists the words for a kind of work, such as audio or PDF, and the well-known programs for it, so `audacity` finds the audio apps and `acrobat` the PDF apps. Words such as "free", "alternative" and "like" are ignored. Apps found only through a topic come after the apps whose own text matches, and say why: **Similar to Audacity**. The catalog keeps the search in the address as `?q=`, and `/` moves focus to it.
+- **Quick search.** **Search** in the header and in an app's bar, or Ctrl+K (Command+K on a Mac), opens a dialog that lists recently used apps, the other apps and the pages. Typing searches them, the arrow keys move through the results and Enter opens the chosen one.
 
 ## Updates in the shell
 
@@ -235,7 +289,7 @@ Each stack keeps its own list of running Workers in `<state>/registry`, so two s
 
 | Test | Covers | Run |
 |---|---|---|
-| `services/platform/test` | Serving rules, byte ranges, what the Workers keep between requests, environments, build id vector, release entries, working-tree builds and the update feed | `pnpm --filter @suite/platform test` |
+| `services/platform/test` | Serving rules, byte ranges, what the Workers keep between requests, environments, build id vector, release entries, working-tree builds, the update feed and the app catalog | `pnpm --filter @suite/platform test` |
 | `services/releases/test` | Release API, the upload size limit, promotion, rollback, schedule, history, schema | `pnpm --filter @suite/releases test` |
 | `services/accounts/test` | Sign-up, sign-in, sessions and when they end, recovery codes, origin checks, cloud files, storage and file limits, request size limits, rate limits and usage events, against a throwaway Postgres container | `pnpm --filter @suite/accounts test` (needs Docker) |
 | Tests in `apps/shell/src` | Routes, app tiles and their colour contrast, the first-paint token fallbacks and script, catalog filters, Recently used, release rereads, the bridge host and its request cap, toasts, dialogs, scratch storage, handoffs, usage event limits, account checks, the Account page's steps, where focus goes after a row is removed, and cloud calls | `pnpm --filter @suite/shell test` |

@@ -1,17 +1,24 @@
-import { createEffect, createSignal, type JSX, on, onCleanup, Show } from "solid-js";
+import { type JSX, Show } from "solid-js";
 import { releases } from "../../releases.ts";
 import { router } from "../../router.ts";
 import { account } from "../../services/account.ts";
-import { AppsIcon, CloseIcon, FileIcon, MenuIcon, UserIcon } from "../icons.tsx";
+import { AppsIcon, FileIcon, HomeIcon, SettingsIcon, UserIcon } from "../icons.tsx";
 import { Link } from "../link.tsx";
 import { Logo } from "../logo.tsx";
-import { ThemeSwitch } from "../theme-switch.tsx";
+import { QuickSearchButton } from "../quick-search.tsx";
 
-const isAt = (href: string) => router.path() === href || router.path().startsWith(`${href}/`);
+const isAt = (href: string) =>
+	href === "/"
+		? router.path() === "/"
+		: router.path() === href || router.path().startsWith(`${href}/`);
 
-function NavLink(props: { href: string; children: JSX.Element }) {
+function NavLink(props: { href: string; class?: string; children: JSX.Element }) {
 	return (
-		<Link href={props.href} class="site-nav__link" current={isAt(props.href)}>
+		<Link
+			href={props.href}
+			class={props.class === undefined ? "site-nav__link" : `site-nav__link ${props.class}`}
+			current={isAt(props.href)}
+		>
 			{props.children}
 		</Link>
 	);
@@ -20,48 +27,26 @@ function NavLink(props: { href: string; children: JSX.Element }) {
 function AccountLink() {
 	const signedIn = () => account.state().status === "signed-in";
 	return (
-		<Show
-			when={signedIn()}
-			fallback={
-				<Link href="/account" class="button button--secondary" current={isAt("/account")}>
-					Sign in
-				</Link>
-			}
+		<Link
+			href="/account"
+			class={signedIn() ? "button button--quiet" : "button button--secondary"}
+			current={isAt("/account")}
 		>
-			<Link href="/account" class="site-nav__link site-header__account" current={isAt("/account")}>
+			<Show when={signedIn()} fallback="Sign in">
 				<UserIcon />
 				Account
-			</Link>
-		</Show>
+			</Show>
+		</Link>
 	);
 }
 
-/** The top bar on every page except the app workspace. */
+/**
+ * The top bar on every page except the app workspace: brand, main navigation, quick search and the
+ * account. On a narrow screen the navigation is a tab bar along the bottom edge, with a Home tab.
+ */
 export function SiteHeader() {
-	const [open, setOpen] = createSignal(false);
-	let menuButton: HTMLButtonElement | undefined;
-
-	createEffect(on(router.path, () => setOpen(false), { defer: true }));
-
-	const closeOnEscape = (event: KeyboardEvent) => {
-		if (event.key !== "Escape" || !open()) return;
-		setOpen(false);
-		menuButton?.focus();
-	};
-	document.addEventListener("keydown", closeOnEscape);
-	onCleanup(() => document.removeEventListener("keydown", closeOnEscape));
-
-	// A link to the page already shown does not change the path, so any link in the header closes it.
-	let header: HTMLElement | undefined;
-	const closeOnLink = (event: MouseEvent) => {
-		const link = event.target instanceof Element ? event.target.closest("a") : null;
-		if (link !== null && header?.contains(link) === true) setOpen(false);
-	};
-	document.addEventListener("click", closeOnLink);
-	onCleanup(() => document.removeEventListener("click", closeOnLink));
-
 	return (
-		<header ref={header} class="site-header">
+		<header class="site-header">
 			<div class="site-header__bar">
 				<Link href="/" class="brand">
 					<Logo />
@@ -70,35 +55,27 @@ export function SiteHeader() {
 				<Show when={releases.environment() === "staging"}>
 					<span class="badge badge--warning">Staging</span>
 				</Show>
-				<button
-					ref={menuButton}
-					type="button"
-					class="button button--quiet button--icon site-header__menu-button"
-					aria-expanded={open()}
-					aria-controls="site-menu"
-					title="Menu"
-					onClick={() => setOpen(!open())}
-				>
-					<Show when={open()} fallback={<MenuIcon />}>
-						<CloseIcon />
-					</Show>
-					<span class="visually-hidden">Menu</span>
-				</button>
-				<div id="site-menu" class="site-header__panel" data-open={open() ? "" : undefined}>
-					<nav class="site-nav" aria-label="Main">
-						<NavLink href="/apps">
-							<AppsIcon />
-							Apps
-						</NavLink>
-						<NavLink href="/files">
-							<FileIcon />
-							Files
-						</NavLink>
-					</nav>
-					<div class="site-header__actions">
-						<ThemeSwitch compact />
-						<AccountLink />
-					</div>
+				<nav class="site-nav" aria-label="Main">
+					<NavLink href="/" class="site-nav__link--home">
+						<HomeIcon />
+						Home
+					</NavLink>
+					<NavLink href="/apps">
+						<AppsIcon />
+						Apps
+					</NavLink>
+					<NavLink href="/files">
+						<FileIcon />
+						Files
+					</NavLink>
+					<NavLink href="/settings">
+						<SettingsIcon />
+						Settings
+					</NavLink>
+				</nav>
+				<div class="site-header__actions">
+					<QuickSearchButton class="site-header__search" />
+					<AccountLink />
 				</div>
 			</div>
 		</header>

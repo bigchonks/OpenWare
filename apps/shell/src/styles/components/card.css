@@ -5,8 +5,8 @@
 	gap: var(--suite-space-3);
 	padding: var(--suite-space-5);
 	border: 1px solid var(--suite-border);
-	border-radius: var(--suite-radius);
-	background: var(--suite-surface);
+	border-radius: var(--radius-panel);
+	background: var(--panel);
 }
 
 .card > * {
@@ -40,8 +40,8 @@
 	inline-size: var(--suite-control-height);
 	block-size: var(--suite-control-height);
 	border-radius: var(--suite-radius);
-	background: var(--suite-surface-hover);
-	color: var(--suite-text-muted);
+	background: var(--suite-accent-subtle);
+	color: var(--suite-accent);
 }
 
 /* A bordered list with a divider between its rows. Each row lays out its own content. */
@@ -50,7 +50,7 @@
 	padding: 0;
 	list-style: none;
 	border: 1px solid var(--suite-border);
-	border-radius: var(--suite-radius);
+	border-radius: var(--suite-radius-large);
 }
 
 .row-list > * + * {
@@ -64,7 +64,8 @@
 	gap: var(--suite-space-2);
 	padding: var(--suite-space-12) var(--suite-space-6);
 	border: 1px dashed var(--suite-border-strong);
-	border-radius: var(--suite-radius);
+	border-radius: var(--radius-panel);
+	background: color-mix(in srgb, var(--suite-surface) 50%, transparent);
 	text-align: center;
 	color: var(--suite-text-muted);
 }

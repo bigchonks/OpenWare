@@ -6,7 +6,7 @@ import { InfoIcon, MaximizeIcon, MinimizeIcon, UserIcon } from "../icons.tsx";
 import { LanguageSwitch } from "../language-switch.tsx";
 import { Link } from "../link.tsx";
 import { Logo } from "../logo.tsx";
-import { ThemeSwitch } from "../theme-switch.tsx";
+import { QuickSearchButton } from "../quick-search.tsx";
 
 function AppTitle(props: { tool: ShellTool }) {
 	return (
@@ -76,8 +76,8 @@ export function WorkspaceFrame(props: { id: string; children: JSX.Element }) {
 							</>
 						)}
 					</Show>
+					<QuickSearchButton compact />
 					<LanguageSwitch compact />
-					<ThemeSwitch compact />
 					<AccountLink />
 				</div>
 			</header>

@@ -130,4 +130,16 @@ describe("app details", () => {
 			"64-bit, 12 MB",
 		);
 	});
+
+	it("tells the Suite app's page apart: its own privacy note, and no hint to itself", () => {
+		const root = mount(tool({ id: "suite", name: "Suite", downloads: [windows] }));
+		expect(root.querySelector("[aria-labelledby=app-privacy-heading] p")?.textContent).toContain(
+			"It asks this site which apps there are",
+		);
+		expect(root.querySelector(".suite-hint")).toBeNull();
+		const editor = mount(tool({ downloads: [windows] }));
+		expect(editor.querySelector("[aria-labelledby=app-privacy-heading] p")?.textContent).toBe(
+			"Editor runs on your computer. Files you open stay on it.",
+		);
+	});
 });

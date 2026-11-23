@@ -1,4 +1,4 @@
-/* First-paint fallbacks for the dark theme. tokens.test.ts keeps them equal to themeFor("dark"). */
+/* The shell's tokens: the dark theme. tokens.test.ts keeps them equal to themeFor("dark"). */
 :root {
 	color-scheme: dark;
 	--suite-font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
@@ -39,87 +39,42 @@
 	--suite-z-header: 100;
 	--suite-z-modal: 200;
 	--suite-z-toast: 300;
-	--suite-bg: #1b1b1b;
-	--suite-surface: #232323;
-	--suite-surface-raised: #2c2c2c;
-	--suite-surface-sunken: #161616;
-	--suite-surface-hover: #333333;
-	--suite-surface-active: #3a3a3a;
-	--suite-overlay: rgb(0 0 0 / 0.6);
-	--suite-text: #ebebeb;
-	--suite-text-muted: #b0b0b0;
-	--suite-text-subtle: #949494;
-	--suite-text-inverse: #121212;
-	--suite-border: #383838;
-	--suite-border-strong: #808080;
-	--suite-accent: #5ba0f8;
-	--suite-accent-text: #121212;
-	--suite-accent-hover: #76aff9;
-	--suite-accent-active: #93c0fb;
-	--suite-accent-subtle: #142843;
-	--suite-accent-fill: #1a6ae0;
-	--suite-accent-fill-hover: #155dc7;
-	--suite-accent-fill-active: #1250ad;
+	--suite-bg: #0c0d12;
+	--suite-surface: #13151c;
+	--suite-surface-raised: #1a1d27;
+	--suite-surface-sunken: #08090d;
+	--suite-surface-hover: #222633;
+	--suite-surface-active: #2b3040;
+	--suite-overlay: rgb(3 4 8 / 0.7);
+	--suite-text: #eef0f7;
+	--suite-text-muted: #a8aec2;
+	--suite-text-subtle: #8b92a8;
+	--suite-text-inverse: #0c0d12;
+	--suite-border: #252a37;
+	--suite-border-strong: #717a94;
+	--suite-accent: #a497ff;
+	--suite-accent-text: #0c0d12;
+	--suite-accent-hover: #b8adff;
+	--suite-accent-active: #cbc3ff;
+	--suite-accent-subtle: #1d1a3d;
+	--suite-accent-fill: #6652f0;
+	--suite-accent-fill-hover: #5a45e0;
+	--suite-accent-fill-active: #4d3acb;
 	--suite-accent-fill-text: #ffffff;
-	--suite-focus: #5ba0f8;
-	--suite-danger: #f4766c;
-	--suite-danger-subtle: #371715;
-	--suite-danger-fill: #d32f2f;
-	--suite-danger-fill-hover: #bf2a2a;
-	--suite-danger-fill-active: #a82525;
+	--suite-focus: #a497ff;
+	--suite-danger: #f8807a;
+	--suite-danger-subtle: #3a1618;
+	--suite-danger-fill: #d6323a;
+	--suite-danger-fill-hover: #c12b33;
+	--suite-danger-fill-active: #aa252c;
 	--suite-danger-fill-text: #ffffff;
-	--suite-success: #4dcb82;
-	--suite-success-subtle: #153221;
-	--suite-warning: #eaab3e;
-	--suite-warning-subtle: #362812;
-	--suite-info: #51abec;
-	--suite-info-subtle: #152937;
-	--suite-shadow-small: 0 1px 2px rgb(0 0 0 / 0.4);
-	--suite-shadow: 0 4px 16px rgb(0 0 0 / 0.5);
-	--suite-shadow-large: 0 12px 32px rgb(0 0 0 / 0.6);
-}
-
-/*
- * The first paint of a stored Light or System choice: theme-init.js marks the root before this
- * sheet arrives. Only the tokens that differ from dark; tokens.test.ts keeps them equal to
- * themeFor("light").
- */
-:root[data-theme="light"] {
-	color-scheme: light;
-	--suite-bg: #f4f4f4;
-	--suite-surface: #ffffff;
-	--suite-surface-raised: #ffffff;
-	--suite-surface-sunken: #f0f0f0;
-	--suite-surface-hover: #ebebeb;
-	--suite-surface-active: #e1e1e1;
-	--suite-overlay: rgb(0 0 0 / 0.4);
-	--suite-text: #1f1f1f;
-	--suite-text-muted: #5c5c5c;
-	--suite-text-subtle: #6b6b6b;
-	--suite-text-inverse: #ffffff;
-	--suite-border: #dadada;
-	--suite-border-strong: #828282;
-	--suite-accent: #0b5ecb;
-	--suite-accent-text: #ffffff;
-	--suite-accent-hover: #0951ae;
-	--suite-accent-active: #084391;
-	--suite-accent-subtle: #e7f1fe;
-	--suite-accent-fill: #0b5ecb;
-	--suite-accent-fill-hover: #0951ae;
-	--suite-accent-fill-active: #084391;
-	--suite-focus: #0b5ecb;
-	--suite-danger: #c12115;
-	--suite-danger-subtle: #fde9e7;
-	--suite-danger-fill: #c12115;
-	--suite-danger-fill-hover: #a81c12;
-	--suite-danger-fill-active: #8f180f;
-	--suite-success: #0a7637;
-	--suite-success-subtle: #e2f8eb;
-	--suite-warning: #84580b;
-	--suite-warning-subtle: #fdf1dd;
-	--suite-info: #0e59af;
-	--suite-info-subtle: #e7f2fd;
-	--suite-shadow-small: 0 1px 2px rgb(0 0 0 / 0.08);
-	--suite-shadow: 0 4px 16px rgb(0 0 0 / 0.12);
-	--suite-shadow-large: 0 12px 32px rgb(0 0 0 / 0.16);
+	--suite-success: #56d695;
+	--suite-success-subtle: #10301f;
+	--suite-warning: #f0b54c;
+	--suite-warning-subtle: #362710;
+	--suite-info: #5cb8f5;
+	--suite-info-subtle: #10293b;
+	--suite-shadow-small: 0 1px 2px rgb(0 0 0 / 0.5);
+	--suite-shadow: 0 8px 24px rgb(0 0 0 / 0.55);
+	--suite-shadow-large: 0 20px 48px rgb(0 0 0 / 0.65);
 }

@@ -110,6 +110,8 @@ flowchart TB
 
 **Site and tools Workers** (owner, on Cloudflare). The platform. The site Worker serves the shell and the current release; the tools Worker serves each tool on its own origin, so tool code cannot touch the shell or other tools. Both only read the releases bucket. The site Worker also forwards `/api/` to the accounts Worker.
 
+**Suite app** (owner, on each user's computer). The desktop program that lists the apps of a release, installs, opens, updates and removes the desktop apps, and opens browser apps in the browser. It reads the platform's app catalog and installs only downloads the owner signed ([D56](decisions/0056-suite-app.md)).
+
 **Accounts Worker** (owner, on Cloudflare). Part of the platform. It signs users in with passkeys and holds their sessions, recovery codes and cloud files, and records usage events. See [Inside the platform](#inside-the-platform).
 
 ## A round
@@ -219,5 +221,6 @@ A validator's updater only installs images the owner signed, so a compromised re
 | Site and tools Workers | Platform | `services/platform/` | [platform.md](platform.md) |
 | Accounts Worker | Platform | `services/accounts/` | [platform.md](platform.md#accounts) |
 | Shell | Platform | `apps/shell/` | [platform.md](platform.md) |
+| Suite app | Platform | `apps/desktop/` | [README](../apps/desktop/README.md) |
 | Tools | Platform, written by miners | `tools/` | [miner guide](guides/miner.md) |
 | Scoring and weights | Development | `subnet/shared/`, `product/scoring.yaml` | [scoring.md](scoring.md), [incentives.md](incentives.md) |

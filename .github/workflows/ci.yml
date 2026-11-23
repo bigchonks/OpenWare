@@ -58,6 +58,10 @@ jobs:
       - run: cargo fmt --check --manifest-path packages/native-sdk/Cargo.toml
       - run: cargo clippy --config packages/native-sdk/.cargo/config.toml --offline --manifest-path packages/native-sdk/Cargo.toml --all-targets -- -D warnings
       - run: cargo test --config packages/native-sdk/.cargo/config.toml --offline --manifest-path packages/native-sdk/Cargo.toml
+      # The Suite app is its own workspace too. Its tests run its command line against a platform of their own.
+      - run: cargo fmt --check --manifest-path apps/desktop/Cargo.toml
+      - run: cargo clippy --config apps/desktop/.cargo/config.toml --offline --manifest-path apps/desktop/Cargo.toml --all-targets -- -D warnings
+      - run: cargo test --config apps/desktop/.cargo/config.toml --offline --manifest-path apps/desktop/Cargo.toml
       # Installed outside the repository, whose Cargo config only allows vendored crates.
       - run: cargo install cargo-deny --version 0.20.2 --locked
         working-directory: ${{ runner.temp }}
@@ -65,6 +69,8 @@ jobs:
       # Run in the crate's folder, so that its Cargo config finds the crates of its own lockfile.
       - run: cargo deny --locked --config ../../deny.toml check
         working-directory: packages/native-sdk
+      - run: cargo deny --locked --config ../../deny.toml check
+        working-directory: apps/desktop
 
   e2e:
     name: Browser tests

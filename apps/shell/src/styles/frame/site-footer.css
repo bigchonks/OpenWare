@@ -1,8 +1,8 @@
 /* The global footer: product line, links and the release id. */
 .site-footer {
 	margin-block-start: auto;
-	border-block-start: 1px solid var(--suite-border);
-	background: var(--suite-surface);
+	border-block-start: 1px solid var(--hairline);
+	background: color-mix(in srgb, var(--suite-surface-sunken) 60%, transparent);
 	color: var(--suite-text-muted);
 }
 
@@ -55,8 +55,9 @@
 
 .site-footer__meta {
 	padding-block: var(--suite-space-4);
-	border-block-start: 1px solid var(--suite-border);
-	font-size: var(--suite-font-size-sm);
+	border-block-start: 1px solid var(--hairline);
+	font-family: var(--suite-font-mono);
+	font-size: var(--suite-font-size-xs);
 }
 
 .site-footer__meta > p {

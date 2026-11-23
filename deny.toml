@@ -1,5 +1,5 @@
 # cargo-deny: licences, advisories, bans and sources for every crate in the workspace, and for those of
-# packages/native-sdk when run from that folder with `--config ../../deny.toml`.
+# packages/native-sdk and apps/desktop when run from their folders with `--config ../../deny.toml`.
 [graph]
 targets = ["wasm32-unknown-unknown", "wasm32-wasip1", "x86_64-unknown-linux-gnu", "x86_64-pc-windows-gnu"]
 all-features = true
@@ -32,7 +32,9 @@ ignore = true
 [bans]
 multiple-versions = "warn"
 wildcards = "deny"
-allow-wildcard-paths = false
+# The Suite app takes the platform's crate by path, which has no version to pin. Only a crate that
+# is never published may do so.
+allow-wildcard-paths = true
 
 [sources]
 unknown-registry = "deny"

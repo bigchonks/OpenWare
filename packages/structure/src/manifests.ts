@@ -46,6 +46,12 @@ export class ManifestError extends Error {
 	}
 }
 
+/**
+ * Ids no tool may take. `suite` is the Suite app's entry in a release (apps/desktop), which is
+ * released and served as a desktop tool is.
+ */
+export const RESERVED_TOOL_IDS: readonly string[] = ["suite"];
+
 const SCHEMA_FILES = ["capability.schema.json", "tool.schema.json", "projects.schema.json"];
 const SHARE_TOLERANCE = 1e-9;
 
@@ -105,6 +111,8 @@ function checkTool(
 	const problems: string[] = [];
 	if (manifest.id !== dirName)
 		problems.push(`${file}: id "${manifest.id}" must equal the directory name`);
+	if (RESERVED_TOOL_IDS.includes(manifest.id))
+		problems.push(`${file}: id "${manifest.id}" is reserved for the platform`);
 	if (project === undefined)
 		return [...problems, `${file}: no project in projects.yaml owns tools/${dirName}/**`];
 	for (const capability of manifest.capabilities) {

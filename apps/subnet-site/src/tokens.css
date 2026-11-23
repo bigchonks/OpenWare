@@ -4,11 +4,11 @@
  */
 :root {
 	color-scheme: light dark;
-	--suite-accent: #0b5ecb;
-	--suite-accent-fill: #0b5ecb;
-	--suite-accent-fill-hover: #0951ae;
+	--suite-accent: #5341d6;
+	--suite-accent-fill: #5b47e0;
+	--suite-accent-fill-hover: #4d3acb;
 	--suite-accent-fill-text: #ffffff;
-	--suite-accent-hover: #0951ae;
+	--suite-accent-hover: #4534bd;
 	--suite-bg: #f4f4f4;
 	--suite-border: #dadada;
 	--suite-border-strong: #828282;
@@ -18,7 +18,7 @@
 	--suite-danger-fill-hover: #a81c12;
 	--suite-danger-fill-text: #ffffff;
 	--suite-danger-subtle: #fde9e7;
-	--suite-focus: #0b5ecb;
+	--suite-focus: #5341d6;
 	--suite-font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 	--suite-font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 	--suite-font-size-lg: 16px;
@@ -51,27 +51,27 @@
 
 @media (prefers-color-scheme: dark) {
 	:root {
-		--suite-accent: #5ba0f8;
-		--suite-accent-fill: #1a6ae0;
-		--suite-accent-fill-hover: #155dc7;
-		--suite-accent-hover: #76aff9;
-		--suite-bg: #1b1b1b;
-		--suite-border: #383838;
-		--suite-border-strong: #808080;
-		--suite-danger: #f4766c;
-		--suite-danger-fill: #d32f2f;
-		--suite-danger-fill-hover: #bf2a2a;
-		--suite-danger-subtle: #371715;
-		--suite-focus: #5ba0f8;
-		--suite-success: #4dcb82;
-		--suite-success-subtle: #153221;
-		--suite-surface: #232323;
-		--suite-surface-active: #3a3a3a;
-		--suite-surface-hover: #333333;
-		--suite-surface-sunken: #161616;
-		--suite-text: #ebebeb;
-		--suite-text-muted: #b0b0b0;
-		--suite-text-subtle: #949494;
-		--suite-warning: #eaab3e;
+		--suite-accent: #a497ff;
+		--suite-accent-fill: #6652f0;
+		--suite-accent-fill-hover: #5a45e0;
+		--suite-accent-hover: #b8adff;
+		--suite-bg: #0c0d12;
+		--suite-border: #252a37;
+		--suite-border-strong: #717a94;
+		--suite-danger: #f8807a;
+		--suite-danger-fill: #d6323a;
+		--suite-danger-fill-hover: #c12b33;
+		--suite-danger-subtle: #3a1618;
+		--suite-focus: #a497ff;
+		--suite-success: #56d695;
+		--suite-success-subtle: #10301f;
+		--suite-surface: #13151c;
+		--suite-surface-active: #2b3040;
+		--suite-surface-hover: #222633;
+		--suite-surface-sunken: #08090d;
+		--suite-text: #eef0f7;
+		--suite-text-muted: #a8aec2;
+		--suite-text-subtle: #8b92a8;
+		--suite-warning: #f0b54c;
 	}
 }

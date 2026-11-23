@@ -1,4 +1,5 @@
 import type { ShellManifest } from "@suite/platform/manifest";
+import { SUITE_APP_ID } from "@suite/platform/release";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const BUILD = "a".repeat(32);
@@ -94,6 +95,24 @@ describe("releases", () => {
 		await releases.load();
 		expect(releases.find("editor")).toMatchObject({ version: "0.1.47", changes });
 		expect(releases.find("example")).toMatchObject({ version: null, changes: [] });
+	});
+
+	it("keeps the Suite app out of the apps, and finds it by its own id", async () => {
+		const body = manifest(["Example", "Suite"]);
+		const download = { os: "windows", arch: "x86_64", size: 9, sha256: "f".repeat(64) } as const;
+		const suite = body.release?.tools[1];
+		if (suite !== undefined) suite.downloads = [{ ...download, file: "suite-windows-x86_64.exe" }];
+		fetchMock.mockResolvedValue(answer(body));
+		const module = await import("./releases.ts");
+		expect(module.SUITE_APP_ID).toBe(SUITE_APP_ID);
+		const releases = await freshReleases();
+		expect(releases.suiteApp()).toBeUndefined();
+		await releases.load();
+		expect(releases.tools().map((tool) => tool.id)).toEqual(["example"]);
+		expect(releases.suiteApp()?.downloads[0]?.url).toBe(
+			`https://suite.tools.example/${BUILD}/suite-windows-x86_64.exe`,
+		);
+		expect(releases.find("suite")).toBe(releases.suiteApp());
 	});
 
 	it("reports an error when the first read fails", async () => {

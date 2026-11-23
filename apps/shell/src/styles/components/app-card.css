@@ -1,8 +1,46 @@
-/* App cards in the catalog and on the landing page. */
+/*
+ * App cards in the catalog and on the landing page. AppCard sets --app-hue and --app-edge from the
+ * app's tile colours; the card glows in them. The whole card opens the app.
+ */
 .app-card {
 	position: relative;
 	gap: var(--suite-space-3);
 	min-block-size: 100%;
+	overflow: hidden;
+	transition:
+		border-color var(--motion) var(--suite-easing),
+		box-shadow var(--motion) var(--suite-easing),
+		transform var(--motion) var(--suite-easing);
+}
+
+.app-card::before {
+	content: "";
+	position: absolute;
+	inset: 0 0 auto;
+	block-size: 9rem;
+	background: radial-gradient(
+		110% 100% at 0% 0%,
+		color-mix(in srgb, var(--app-hue) 16%, transparent),
+		transparent 70%
+	);
+	opacity: 0.55;
+	pointer-events: none;
+	transition: opacity var(--motion) var(--suite-easing);
+}
+
+.app-card:hover {
+	border-color: var(--app-edge);
+	box-shadow: 0 16px 40px -24px var(--app-edge);
+	transform: translateY(-2px);
+}
+
+.app-card:hover::before {
+	opacity: 1;
+}
+
+.app-card:has(.app-card__name a:focus-visible) {
+	outline: 2px solid var(--suite-focus);
+	outline-offset: 2px;
 }
 
 .app-card__head {
@@ -13,6 +51,8 @@
 }
 
 .app-card__name {
+	flex: 1;
+	min-inline-size: 0;
 	margin: 0;
 	font-size: var(--suite-font-size-lg);
 	line-height: var(--suite-line-height-tight);
@@ -26,7 +66,42 @@
 
 .app-card__name a:hover {
 	color: var(--suite-text);
-	text-decoration: underline;
+}
+
+.app-card__name a:focus-visible {
+	outline: none;
+}
+
+/* The link covers the card; its name stays the only accessible text. */
+.app-card__name a::after {
+	content: "";
+	position: absolute;
+	inset: 0;
+}
+
+.app-card__go {
+	color: var(--app-hue);
+	opacity: 0;
+	transform: translateX(calc(-1 * var(--suite-space-1)));
+	transition:
+		opacity var(--motion) var(--suite-easing),
+		transform var(--motion) var(--suite-easing);
+}
+
+.app-card:hover .app-card__go,
+.app-card:has(.app-card__name a:focus-visible) .app-card__go {
+	opacity: 1;
+	transform: none;
+}
+
+.app-card__note {
+	display: flex;
+	align-items: center;
+	gap: var(--suite-space-1);
+	margin: 0;
+	color: var(--suite-accent);
+	font-size: var(--suite-font-size-sm);
+	font-weight: var(--suite-font-weight-medium);
 }
 
 .app-card__description {
@@ -34,13 +109,9 @@
 	color: var(--suite-text-muted);
 	display: -webkit-box;
 	-webkit-box-orient: vertical;
-	-webkit-line-clamp: 4;
-	line-clamp: 4;
+	-webkit-line-clamp: 3;
+	line-clamp: 3;
 	overflow: hidden;
-}
-
-.app-card__description--empty {
-	font-style: italic;
 }
 
 .app-card__footer {
@@ -50,7 +121,7 @@
 	justify-content: space-between;
 	gap: var(--suite-space-2);
 	margin-block-start: auto;
-	padding-block-start: var(--suite-space-1);
+	padding-block-start: var(--suite-space-2);
 }
 
 .app-card__badges {
@@ -59,9 +130,25 @@
 	gap: var(--suite-space-1);
 }
 
+/* Above the link that covers the card. */
 .app-card__details {
+	position: relative;
 	display: inline-flex;
 	align-items: center;
 	min-block-size: var(--suite-control-height-small);
+	padding-inline: var(--suite-space-2);
+	margin-inline-end: calc(-1 * var(--suite-space-2));
+	border-radius: var(--suite-radius-full);
 	font-size: var(--suite-font-size-sm);
+}
+
+.app-card__details:hover {
+	background: var(--suite-surface-hover);
+	text-decoration: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.app-card:hover {
+		transform: none;
+	}
 }
