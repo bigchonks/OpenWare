@@ -85,3 +85,21 @@ describe("NativeLocator.waitFor", () => {
 		await gone.waitFor("hidden", 300);
 	});
 });
+
+describe("NativeLocator.names", () => {
+	it("leaves out an object that goes while its name is read", async () => {
+		const listed = new NativeLocator(
+			{
+				children: async (ref: NodeRef) =>
+					ref === WINDOW ? ["0", "1"].map((path) => ({ bus: WINDOW.bus, path })) : [],
+				role: async () => "dialog",
+				name: async (ref: NodeRef) => {
+					if (ref.path === "0") throw new Error("the object is gone");
+					return "Metadata";
+				},
+			} as unknown as Atspi,
+			async () => [WINDOW],
+		).getByRole("dialog");
+		expect(await listed.names()).toEqual(["Metadata"]);
+	});
+});

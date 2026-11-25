@@ -11,7 +11,7 @@ use serde_json::Value;
 
 const ROOT: &str = env!("CARGO_MANIFEST_DIR");
 /// What a key of the catalog starts with.
-const FAMILIES: [&str; 17] = [
+const FAMILIES: [&str; 18] = [
     "about.",
     "action.",
     "app.",
@@ -29,8 +29,8 @@ const FAMILIES: [&str; 17] = [
     "row.",
     "search.",
     "section.",
+    "status.",
 ];
-const MORE_FAMILIES: [&str; 2] = ["status.", "theme."];
 
 type Catalog = BTreeMap<String, Value>;
 
@@ -81,12 +81,7 @@ fn sources(folder: &Path, found: &mut Vec<String>) {
 fn keys_in_source() -> BTreeSet<String> {
     let mut files = Vec::new();
     sources(&Path::new(ROOT).join("src"), &mut files);
-    let family = |text: &str| {
-        FAMILIES
-            .iter()
-            .chain(&MORE_FAMILIES)
-            .any(|start| text.starts_with(start))
-    };
+    let family = |text: &str| FAMILIES.iter().any(|start| text.starts_with(start));
     let key = |text: &&str| {
         let plain = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '.' || c == '-';
         family(text) && text.chars().all(plain) && !text.ends_with('.') && !text.ends_with(".json")
@@ -108,9 +103,6 @@ fn every_text_the_source_asks_for_is_in_the_english_catalog() {
     for built in [
         "channel.stable",
         "channel.preview",
-        "theme.system",
-        "theme.light",
-        "theme.dark",
         "cli.state.browser",
         "cli.state.available",
         "cli.state.installed",
@@ -129,7 +121,7 @@ fn every_text_the_source_asks_for_is_in_the_english_catalog() {
 #[test]
 fn the_english_catalog_holds_no_text_the_source_never_shows() {
     let used = keys_in_source();
-    let built = ["channel.", "theme.", "cli.state.", "cli.done."];
+    let built = ["channel.", "cli.state.", "cli.done."];
     let unused: Vec<_> = catalog("en")
         .into_keys()
         .filter(|key| !used.contains(key) && !built.iter().any(|start| key.starts_with(start)))

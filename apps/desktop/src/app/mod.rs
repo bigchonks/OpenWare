@@ -5,13 +5,15 @@ mod dialogs;
 mod format;
 mod icon;
 mod list;
+mod paint;
+mod sidebar;
 mod tile;
 
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use eframe::egui::{
-    self, CentralPanel, Key, KeyboardShortcut, Modifiers, Panel, ThemePreference, Ui,
+    self, CentralPanel, Frame, Key, KeyboardShortcut, Margin, Modifiers, Panel, ThemePreference, Ui,
 };
 use suite_native::text::{t, t_with};
 use suite_native::ui;
@@ -23,7 +25,7 @@ use crate::model::session::{Session, View};
 
 /// How often the platform is asked again while the window is open.
 const REFRESH: Duration = Duration::from_secs(30 * 60);
-const SIDEBAR: f32 = 208.0;
+const SIDEBAR: f32 = 224.0;
 
 const CHECK_KEYS: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key::R);
 const PREFERENCES_KEYS: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key::Comma);
@@ -70,15 +72,6 @@ impl Section {
     }
 }
 
-/// Whether an app's name, description or project holds every word of a search.
-pub(crate) fn matches(row: &Row, search: &str) -> bool {
-    let text = format!("{} {} {}", row.name, row.description, row.project).to_lowercase();
-    search
-        .to_lowercase()
-        .split_whitespace()
-        .all(|word| text.contains(word))
-}
-
 pub(crate) struct Window {
     session: Arc<Session>,
     section: Section,
@@ -91,7 +84,6 @@ pub(crate) struct Window {
     preferences: bool,
     about: bool,
     refreshed: Instant,
-    theme: String,
 }
 
 impl Window {
@@ -108,7 +100,6 @@ impl Window {
             preferences: false,
             about: false,
             refreshed: Instant::now(),
-            theme: String::new(),
         };
         window.refresh();
         window
@@ -155,18 +146,6 @@ impl Window {
         // The folder is made when the first app is installed; an empty one opens until then.
         let _ = std::fs::create_dir_all(&folder);
         let _ = launch::reveal(&folder);
-    }
-
-    fn apply_theme(&mut self, context: &egui::Context, view: &View) {
-        if self.theme == view.preferences.theme {
-            return;
-        }
-        self.theme.clone_from(&view.preferences.theme);
-        context.set_theme(match self.theme.as_str() {
-            "light" => ThemePreference::Light,
-            "dark" => ThemePreference::Dark,
-            _ => ThemePreference::System,
-        });
     }
 
     fn shortcuts(&mut self, context: &egui::Context) {
@@ -228,29 +207,6 @@ impl Window {
         });
     }
 
-    fn sidebar(&mut self, ui: &mut Ui, view: &View) {
-        ui.add_space(ui::size("space-3"));
-        let names: Vec<String> = Section::EACH
-            .iter()
-            .map(|section| {
-                let count = view.rows.iter().filter(|row| section.holds(row)).count();
-                let name = t(section.key());
-                // The number of updates is why the person looks there, so it is in the name.
-                match (section, count) {
-                    (Section::Updates, 1..) => {
-                        t_with("section.counted", &[("name", &name), ("count", &count)])
-                    }
-                    _ => name,
-                }
-            })
-            .collect();
-        let names: Vec<&str> = names.iter().map(String::as_str).collect();
-        let chosen = Section::EACH.iter().position(|each| *each == self.section);
-        if let Some(picked) = ui::list(ui, &t("section.name"), &names, chosen) {
-            self.section = Section::EACH[picked];
-        }
-    }
-
     fn status(&self, ui: &mut Ui, view: &View) {
         let channel = t(&format!("channel.{}", view.preferences.channel.as_str()));
         let checked = match (view.loading, view.checked) {
@@ -270,7 +226,6 @@ impl eframe::App for Window {
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
         let context = ui.ctx().clone();
         let view = self.session.view();
-        self.apply_theme(&context, &view);
         self.shortcuts(&context);
         if self.refreshed.elapsed() >= REFRESH && !view.loading {
             self.refreshed = Instant::now();
@@ -278,11 +233,18 @@ impl eframe::App for Window {
         }
         Panel::top("menu bar").show(ui, |ui| self.menus(ui, &view));
         Panel::bottom("status bar").show(ui, |ui| self.status(ui, &view));
+        let side = Frame::new()
+            .fill(ui::color(ui, "surface-sunken"))
+            .inner_margin(Margin::same(ui::size("space-3") as i8));
         Panel::left("sections")
             .resizable(false)
             .exact_size(SIDEBAR)
+            .frame(side)
             .show(ui, |ui| self.sidebar(ui, &view));
-        CentralPanel::default().show(ui, |ui| self.apps(ui, &view));
+        let page = Frame::new().fill(ui::color(ui, "bg"));
+        CentralPanel::default()
+            .frame(page)
+            .show(ui, |ui| self.apps(ui, &view));
         self.dialogs(&context, &view);
         // The time since the platform answered is shown in minutes, and the next check is due.
         context.request_repaint_after(Duration::from_secs(30));
@@ -296,7 +258,7 @@ pub fn run() -> eframe::Result {
         viewport: egui::ViewportBuilder::default()
             .with_title(&name)
             .with_app_id("suite")
-            .with_inner_size([1040.0, 680.0])
+            .with_inner_size([1120.0, 720.0])
             .with_min_inner_size([760.0, 480.0])
             .with_icon(icon::icon()),
         ..Default::default()
@@ -306,6 +268,8 @@ pub fn run() -> eframe::Result {
         options,
         Box::new(|creation| {
             ui::install(&creation.egui_ctx);
+            // The Suite app is dark only, as the website is.
+            creation.egui_ctx.set_theme(ThemePreference::Dark);
             Ok(Box::new(Window::new(&creation.egui_ctx)))
         }),
     )
@@ -342,16 +306,5 @@ mod tests {
         assert_eq!(held(Standing::Outdated), [true, true, false, true, true]);
         assert_eq!(held(Standing::Withdrawn), [true, true, false, true, false]);
         assert_eq!(held(Standing::Elsewhere), [true, true, false, false, false]);
-    }
-
-    #[test]
-    fn a_search_finds_an_app_that_holds_every_word() {
-        let row = row("Wave editor", Standing::Available);
-        for found in ["", "wave", "EDITOR wave", "sound", "audio edit"] {
-            assert!(matches(&row, found), "{found}");
-        }
-        for missed in ["pdf", "wave pdf"] {
-            assert!(!matches(&row, missed), "{missed}");
-        }
     }
 }

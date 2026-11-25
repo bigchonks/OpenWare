@@ -122,10 +122,28 @@ function fitPhrase(
 	return { taken, inFull };
 }
 
+/** A program a search names in full: where its name starts and how many words it takes. */
+interface Named {
+	at: number;
+	words: number;
+	software: string;
+}
+
+/** The named programs in the order typed, without those inside a longer name: "Adobe" in "Adobe Acrobat". */
+function programs(named: Named[]): string[] {
+	const within = (inner: Named, outer: Named) =>
+		outer.words > inner.words &&
+		outer.at <= inner.at &&
+		inner.at + inner.words <= outer.at + outer.words;
+	const kept = named.filter((each) => !named.some((other) => within(each, other)));
+	kept.sort((a, b) => a.at - b.at);
+	return [...new Set(kept.map((each) => each.software))];
+}
+
 /** Finds the topic terms and program names in a search. */
 function read(words: string[]): Reading {
 	const topics = words.map(() => new Set<string>());
-	const named: { at: number; software: string }[] = [];
+	const named: Named[] = [];
 	for (const phrase of PHRASES) {
 		for (const start of words.keys()) {
 			const fit = fitPhrase(words, start, phrase);
@@ -133,11 +151,10 @@ function read(words: string[]): Reading {
 			for (let offset = 0; offset < fit.taken; offset += 1)
 				topics[start + offset]?.add(phrase.topic);
 			if (fit.inFull && phrase.software !== undefined)
-				named.push({ at: start, software: phrase.software });
+				named.push({ at: start, words: fit.taken, software: phrase.software });
 		}
 	}
-	named.sort((a, b) => a.at - b.at);
-	return { topics, software: [...new Set(named.map((each) => each.software))] };
+	return { topics, software: programs(named) };
 }
 
 export interface AppMatch {

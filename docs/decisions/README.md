@@ -60,4 +60,4 @@ Each record states the context, the decision and its consequences. The table in 
 | [D54](0054-tools-for-agents.md) | Every tool has a command line and an MCP server over its headless session, from owner code and a description written from the spec |
 | [D55](0055-languages.md) | Every tool is in every language of the suite: catalogs miners write, shown by owner code, with specs and checks in English and a pseudo-language that proves the text is the catalog's |
 | [D56](0056-suite-app.md) | The Suite app, a desktop program of the owner's, installs, opens, updates and removes every desktop app, from a release entry and a catalog address of its own, and installs only signed downloads |
-| [D57](0057-dark-shell-and-similar-search.md) | The shell is dark only, with a new look and palette, a tab bar on phones, quick search, and a search that finds apps by the well-known programs for the same work |
+| [D57](0057-dark-shell-and-similar-search.md) | The shell and the Suite app are dark only, with a new look and palette; the shell gets a tab bar on phones and quick search; both find apps by the well-known programs for the same work |

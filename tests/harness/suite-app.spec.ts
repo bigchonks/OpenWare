@@ -201,10 +201,29 @@ test("the sections and the search narrow the list", async ({ shared }) => {
 	await expect.poll(rows).toEqual(["PDF toolkit"]);
 	await search.fill("sound");
 	await expect.poll(rows).toEqual(["Wave editor"]);
+	// A well-known program finds the apps for the same work, also with a typing mistake.
+	await search.fill("audacity");
+	await expect.poll(rows).toEqual(["Wave editor"]);
+	await search.fill("free alternative to acrobt");
+	await expect.poll(rows).toEqual(["PDF toolkit"]);
+	await search.fill("photoshop");
+	await expect.poll(rows).toEqual([]);
 	await search.click();
 	await input.press("ControlOrMeta+A");
 	await input.press("BackSpace");
 	await expect.poll(rows).toEqual(["Wave editor", "PDF toolkit"]);
+});
+
+test("the preferences open from the side and offer no theme", async ({ shared }) => {
+	const { app } = shared;
+	await app.getByRole("button", { name: "Preferences" }).click();
+	const preferences = app.getByRole("dialog", { name: "Preferences" });
+	await preferences.getByRole("combobox", { name: "Channel" }).waitFor("attached");
+	expect(await preferences.getByRole("combobox").names()).toEqual(["Language", "Channel"]);
+	// Escape closes the window the keyboard focus is in.
+	await preferences.getByRole("checkbox").focus();
+	await input.press("Escape");
+	await preferences.waitFor("detached");
 });
 
 test("offers a newer version after a check and installs it", async ({ shared }) => {

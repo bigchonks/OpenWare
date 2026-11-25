@@ -1,0 +1,97 @@
+{
+	"apps": [
+		{ "id": "audio-editor", "name": "Audio editor", "description": "", "project": "audio-editor" },
+		{
+			"id": "example",
+			"name": "Example",
+			"description": "Template tool that exercises every bridge capability.",
+			"project": "example"
+		},
+		{
+			"id": "pdf-toolkit",
+			"name": "PDF toolkit",
+			"description": "Arrange, merge and split pages.",
+			"project": "pdf-toolkit"
+		},
+		{
+			"id": "recorder",
+			"name": "Voice notes",
+			"description": "Makes recordings with your microphone.",
+			"project": "voice-notes"
+		},
+		{ "id": "cafe", "name": "Café menu", "description": "Prints a menu.", "project": "cafe-menu" }
+	],
+	"cases": [
+		{ "query": "  ", "found": ["audio-editor", "example", "pdf-toolkit", "recorder", "cafe"] },
+		{ "query": "pdf  MERGE", "found": ["pdf-toolkit"] },
+		{ "query": "pdf waveform", "found": [] },
+		{ "query": "no such app anywhere", "found": [] },
+		{
+			"query": "audacity",
+			"found": ["audio-editor", "recorder"],
+			"similar": ["audio-editor", "recorder"],
+			"software": ["Audacity"]
+		},
+		{
+			"query": "Adobe Acrobat",
+			"found": ["pdf-toolkit"],
+			"similar": ["pdf-toolkit"],
+			"software": ["Adobe Acrobat"]
+		},
+		{
+			"query": "garage band",
+			"found": ["audio-editor", "recorder"],
+			"similar": ["audio-editor", "recorder"],
+			"software": ["GarageBand"]
+		},
+		{ "query": "photoshop", "found": [], "software": ["Adobe Photoshop"] },
+		{
+			"query": "audac",
+			"found": ["audio-editor", "recorder"],
+			"similar": ["audio-editor", "recorder"]
+		},
+		{
+			"query": "audacty",
+			"found": ["audio-editor", "recorder"],
+			"similar": ["audio-editor", "recorder"],
+			"software": ["Audacity"]
+		},
+		{ "query": "au", "found": ["audio-editor"] },
+		{
+			"query": "free alternative to audacity",
+			"found": ["audio-editor", "recorder"],
+			"similar": ["audio-editor", "recorder"],
+			"software": ["Audacity"]
+		},
+		{
+			"query": "apps like acrobat",
+			"found": ["pdf-toolkit"],
+			"similar": ["pdf-toolkit"],
+			"software": ["Adobe Acrobat"]
+		},
+		{
+			"query": "sound",
+			"found": ["audio-editor", "recorder"],
+			"similar": ["audio-editor", "recorder"]
+		},
+		{ "query": "watermark", "found": ["pdf-toolkit"], "similar": ["pdf-toolkit"] },
+		{ "query": "voice", "found": ["recorder", "audio-editor"], "similar": ["audio-editor"] },
+		{ "query": "tolkit", "found": ["pdf-toolkit"] },
+		{ "query": "exmaple", "found": ["example"] },
+		{
+			"query": "adobe",
+			"found": ["audio-editor", "pdf-toolkit", "recorder"],
+			"similar": ["audio-editor", "pdf-toolkit", "recorder"],
+			"software": ["Adobe"]
+		},
+		{
+			"query": "audacity reaper",
+			"found": ["audio-editor", "recorder"],
+			"similar": ["audio-editor", "recorder"],
+			"software": ["Audacity", "Reaper"]
+		},
+		{ "query": "CAFE", "found": ["cafe"] },
+		{ "query": "café", "found": ["cafe"] },
+		{ "query": "Menü", "found": ["cafe"] }
+	]
+}

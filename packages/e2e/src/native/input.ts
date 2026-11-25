@@ -48,15 +48,24 @@ export type Modifier = "Alt" | "Control" | "ControlOrMeta" | "Meta" | "Shift";
 export type MouseButton = "left" | "middle" | "right";
 const BUTTONS: Record<MouseButton, string> = { left: "1", middle: "2", right: "3" };
 
-/** Moves the pointer. The coordinates follow `--`, so a negative one is not read as an option. */
+/** Where the pointer is, or nothing when xdotool does not say. */
+async function pointer(): Promise<{ x: number; y: number } | undefined> {
+	const { stdout } = await run("xdotool", ["getmouselocation", "--shell"]);
+	const [, x] = /^X=(-?\d+)$/m.exec(stdout) ?? [];
+	const [, y] = /^Y=(-?\d+)$/m.exec(stdout) ?? [];
+	return x === undefined || y === undefined ? undefined : { x: Number(x), y: Number(y) };
+}
+
+/**
+ * Moves the pointer. The coordinates follow `--`, so a negative one is not read as an option. A
+ * pointer already there is left alone: with `--sync`, xdotool waits about half a minute for a move
+ * that changes nothing, as on a second click on the same control.
+ */
 async function moveTo(point: { x: number; y: number }): Promise<void> {
-	await xdotool(
-		"mousemove",
-		"--sync",
-		"--",
-		String(Math.round(point.x)),
-		String(Math.round(point.y)),
-	);
+	const [x, y] = [Math.round(point.x), Math.round(point.y)];
+	const at = await pointer();
+	if (at?.x === x && at.y === y) return;
+	await xdotool("mousemove", "--sync", "--", String(x), String(y));
 }
 
 async function withModifiers(modifiers: Modifier[], action: () => Promise<void>): Promise<void> {

@@ -7,7 +7,6 @@ use suite_native::ui;
 use suite_native::updates::{Change, Channel};
 
 use super::{Window, format, tile};
-use crate::model::preferences::THEMES;
 use crate::model::rows::Row;
 use crate::model::session::View;
 
@@ -156,8 +155,6 @@ impl Window {
         let chosen = &view.preferences;
         ui::window(context, &t("menu.preferences"), &mut open, |ui| {
             ui.set_width(420.0);
-            let themes = THEMES.map(|theme| t(&format!("theme.{theme}")));
-            let themes: Vec<&str> = themes.iter().map(String::as_str).collect();
             let channels = CHANNELS.map(|channel| t(&format!("channel.{}", channel.as_str())));
             let channels: Vec<&str> = channels.iter().map(String::as_str).collect();
             let mut shortcuts = chosen.shortcuts;
@@ -169,12 +166,6 @@ impl Window {
             ui::form(ui, &t("menu.preferences"), |form| {
                 let language = t("preferences.language");
                 form.row(&language, |ui| ui::language_dropdown(ui, &language));
-                let theme = THEMES.iter().position(|theme| *theme == chosen.theme);
-                if let Some(picked) =
-                    form.dropdown(&t("preferences.theme"), &themes, theme.unwrap_or(0))
-                {
-                    self.session.set_theme(THEMES[picked]);
-                }
                 let channel = CHANNELS
                     .iter()
                     .position(|channel| *channel == chosen.channel);

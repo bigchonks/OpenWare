@@ -128,9 +128,12 @@ export class NativeLocator {
 		return (await this.all()).length;
 	}
 
-	/** The names of every match, in tree order. */
+	/** The names of every match, in tree order. A match that goes while its name is read is left out. */
 	async names(): Promise<string[]> {
-		return Promise.all((await this.all()).map((ref) => this.atspi.name(ref)));
+		const gone = Symbol("gone");
+		const read = (ref: NodeRef) => this.atspi.name(ref).catch(() => gone);
+		const names = await Promise.all((await this.all()).map(read));
+		return names.filter((name) => name !== gone) as string[];
 	}
 
 	/** The one match, waiting for it; more than one is an error unless nth picked one. */
@@ -237,10 +240,11 @@ export class NativeLocator {
 		await input.press(key);
 	}
 
-	/** Replaces the text of a text field or spin button as a person does: a click, select all,
-	 * typing, then `commit`, Enter by default. */
+	/** Replaces the text of a text field or spin button as a person does: a click unless the
+	 * keyboard focus is already in it, select all, typing, then `commit`, Enter by default. A
+	 * second click would race with the selection and leave the old text in place. */
 	async fill(value: string, commit = "Enter"): Promise<void> {
-		await this.click();
+		if (!(await this.states()).has("focused")) await this.click();
 		await input.press("ControlOrMeta+A");
 		await input.type(value);
 		if (commit !== "") await input.press(commit);

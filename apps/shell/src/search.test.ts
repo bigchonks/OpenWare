@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ShellTool } from "./releases.ts";
 import { exampleSearches, fold, inWords, near, searchApps, similarityNote } from "./search.ts";
+import shared from "./search-cases.json" with { type: "json" };
 
 const tool = (id: string, name: string, description = "", project = id): ShellTool => ({
 	id,
@@ -106,6 +107,19 @@ describe("searchApps", () => {
 
 	it("names a brand's every program", () => {
 		expect(found("adobe")).toEqual(["audio-editor", "pdf-toolkit", "recorder"]);
+	});
+});
+
+// The Suite app (apps/desktop) runs the same cases against its own search.
+describe("the cases shared with the Suite app", () => {
+	const apps = shared.apps.map((app) => tool(app.id, app.name, app.description, app.project));
+	it.each(shared.cases)("$query", (expected) => {
+		const search = searchApps(apps, expected.query);
+		expect(search.matches.map((match) => match.tool.id)).toEqual(expected.found);
+		expect(search.matches.filter((match) => match.similar).map((match) => match.tool.id)).toEqual(
+			expected.similar ?? [],
+		);
+		expect(search.software).toEqual(expected.software ?? []);
 	});
 });
 

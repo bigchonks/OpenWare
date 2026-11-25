@@ -16,7 +16,11 @@ The owner writes this program. It is built from the `suite-native` crate ([`pack
 | **Open App Page** | The app's page on the website. |
 | **Update and Restart** | Installs the Suite app's own update and starts the new version. |
 
-The sidebar has **All apps**, **Desktop apps**, **Browser apps**, **Installed** and **Updates**. **Preferences** holds the language, the theme, the channel (Stable follows production, Preview follows staging) and whether installed apps get an application menu entry.
+The side of the window has **All apps**, **Desktop apps**, **Browser apps**, **Installed** and **Updates**, and **Preferences** at its end. Each app is a card: its tile and name, what it is for, where it stands, and the one action that fits (Install, Update or Open). **Preferences** holds the language, the channel (Stable follows production, Preview follows staging) and whether installed apps get an application menu entry.
+
+The window is dark only and wears the website's look ([D57](../../docs/decisions/0057-dark-shell-and-similar-search.md)): the same tokens, the same gradient around the search, and each card lit in the colour of its app's tile.
+
+**Search apps** finds apps as the website's search does. Every word must fit the app: in its name, description or project, as a typing mistake of one of their words, or through a topic. A topic lists the words for a kind of work and the well-known programs for it, so `audacity` finds the audio apps, and such a card says **Similar to Audacity**. Ctrl+F moves the keyboard focus to the search. The topics are the website's file, `apps/shell/src/search-topics.json`, and both searches pass the cases in `apps/shell/src/search-cases.json`.
 
 The app asks the platform when it opens, every 30 minutes while it is open and on **File > Check for Updates**. It installs only on request and runs only while its window is open.
 
@@ -49,8 +53,8 @@ An `APP` is an app's id, as `list` shows it. `update` without an id updates ever
 |---|---|
 | `src/main.rs` | The entry point: the command line when the arguments name a mode, the window otherwise |
 | `src/cli.rs` | The command line |
-| `src/model/` | Everything without a window: folders, preferences, the list of installed apps, the session that installs and removes, application menu entries. No interface code. |
-| `src/app/` | The window, built from `suite_native::ui` |
+| `src/model/` | Everything without a window: folders, preferences, the list of installed apps, the session that installs and removes, application menu entries, the search. No interface code. |
+| `src/app/` | The window, built from `suite_native::ui`. `paint.rs` holds what the app paints itself: the gradient, the glows and the Suite mark. |
 | `locales/` | One catalog for each of the suite's languages ([languages](../../docs/languages.md)) |
 | `tests/cli.rs` | The real program against a platform on this computer, with downloads signed by a test key |
 | `tests/texts.rs` | Every text the source asks for is in `en.json`, and every language has the same texts |
@@ -68,7 +72,7 @@ cargo fmt --check --manifest-path apps/desktop/Cargo.toml
 (cd apps/desktop && cargo deny --locked --config ../../deny.toml check)
 ```
 
-The window has a test of its own, which opens the debug build in a desktop session against a platform of the test's and uses it through the accessibility interface: it installs, searches, updates and removes an app.
+The window has a test of its own, which opens the debug build in a desktop session against a platform of the test's and uses it through the accessibility interface: it installs, searches by an app's own words and by a well-known program, opens the preferences, updates and removes an app.
 
 ```sh
 cargo build --config apps/desktop/.cargo/config.toml --offline --manifest-path apps/desktop/Cargo.toml
@@ -90,4 +94,4 @@ The first command writes `apps/desktop/dist`: one download per system, `download
 
 The second command uploads that build and adds the entry `suite` to the staging release, keeping every other entry. It reaches production with the next promotion. See [platform.md](../../docs/platform.md#the-suite-app).
 
-The version is `major.minor` from `Cargo.toml`, then the number of commits that changed the app's folder, the `suite-native` crate, the theme, the toolchain or the packaging scripts.
+The version is `major.minor` from `Cargo.toml`, then the number of commits that changed the app's folder, the `suite-native` crate, the theme, the search topics, the toolchain or the packaging scripts.

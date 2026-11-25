@@ -2,7 +2,9 @@
 
 use eframe::egui::{Align2, Color32, CornerRadius, FontId, Sense, Stroke, StrokeKind, Ui, vec2};
 
-/// A tile's background, letters and inner border, the same in both themes. The website's
+use super::paint;
+
+/// A tile's background, letters and inner border. The website's
 /// palette, in the same order, which a test keeps so.
 pub const PALETTE: [[u32; 3]; 8] = [
     [0x062247, 0x88bafc, 0x236ac7],
@@ -54,13 +56,20 @@ fn colour(rgb: u32) -> Color32 {
     Color32::from_rgb(r, g, b)
 }
 
-/// Draws the tile of the app `name` of `project`, `side` pixels square. It is decoration: the
-/// app's name is beside it.
+/// The colours of an app's tile as the window paints with them: its background, its letters and
+/// its border. An app's card is lit in them.
+pub fn palette(project: &str) -> [Color32; 3] {
+    colours(project).map(colour)
+}
+
+/// Draws the tile of the app `name` of `project`, `side` pixels square, over a soft light of its
+/// own colour. It is decoration: the app's name is beside it.
 pub fn show(ui: &mut Ui, name: &str, project: &str, side: f32) {
-    let [background, ink, border] = colours(project).map(colour);
+    let [background, ink, border] = palette(project);
     let (rect, _) = ui.allocate_exact_size(vec2(side, side), Sense::hover());
-    let radius = CornerRadius::same((side / 4.5) as u8);
+    let radius = CornerRadius::same((side / 3.6) as u8);
     let painter = ui.painter();
+    paint::halo(painter, rect, radius, border);
     painter.rect_filled(rect, radius, background);
     painter.rect_stroke(rect, radius, Stroke::new(1.0, border), StrokeKind::Inside);
     let font = FontId::proportional(side * 0.42);

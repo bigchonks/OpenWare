@@ -8,7 +8,6 @@ use suite_native::updates::Channel;
 use super::library::write_whole;
 
 const FILE: &str = "preferences.json";
-pub const THEMES: [&str; 3] = ["system", "light", "dark"];
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Preferences {
@@ -17,8 +16,6 @@ pub struct Preferences {
     pub channel: Channel,
     /// Whether an installed app gets an entry in the system's application menu.
     pub shortcuts: bool,
-    /// One of [`THEMES`].
-    pub theme: String,
 }
 
 impl Preferences {
@@ -39,10 +36,6 @@ impl Preferences {
                 .get("shortcuts")
                 .and_then(Value::as_bool)
                 .unwrap_or(true),
-            theme: text("theme")
-                .filter(|theme| THEMES.contains(theme))
-                .unwrap_or(THEMES[0])
-                .to_owned(),
         }
     }
 
@@ -51,7 +44,6 @@ impl Preferences {
         let kept = json!({
             "channel": self.channel.as_str(),
             "shortcuts": self.shortcuts,
-            "theme": self.theme,
         });
         let _ = write_whole(&self.file, &kept.to_string());
     }
@@ -68,24 +60,15 @@ mod tests {
         let mut preferences = Preferences::load(&state);
         assert_eq!(preferences.channel, Channel::Stable);
         assert!(preferences.shortcuts);
-        assert_eq!(preferences.theme, "system");
 
         preferences.channel = Channel::Preview;
         preferences.shortcuts = false;
-        preferences.theme = "dark".to_owned();
         preferences.save();
         assert_eq!(Preferences::load(&state), preferences);
 
-        std::fs::write(
-            state.join(FILE),
-            r#"{"channel": "beta", "theme": "pink", "shortcuts": 3}"#,
-        )
-        .unwrap();
+        std::fs::write(state.join(FILE), r#"{"channel": "beta", "shortcuts": 3}"#).unwrap();
         let read = Preferences::load(&state);
-        assert_eq!(
-            (read.channel, read.shortcuts, read.theme.as_str()),
-            (Channel::Stable, true, "system")
-        );
+        assert_eq!((read.channel, read.shortcuts), (Channel::Stable, true));
         std::fs::remove_dir_all(&state).unwrap();
     }
 }

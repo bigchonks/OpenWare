@@ -38,7 +38,8 @@ if [ -n "$key" ]; then
 	export SUITE_UPDATE_KEY="$key"
 fi
 
-inputs=(apps/desktop packages/native-sdk packages/tool-sdk/styles/theme.json rust-toolchain.toml
+inputs=(apps/desktop packages/native-sdk packages/tool-sdk/styles/theme.json
+	apps/shell/src/search-topics.json rust-toolchain.toml
 	scripts/native-package.sh scripts/native-vendor.sh scripts/suite-package.sh)
 base="$(sed -n '/^\[package\]/,/^\[/s/^version *= *"\([0-9]*\.[0-9]*\).*"/\1/p' apps/desktop/Cargo.toml | head -1)"
 count="$(git rev-list --count --first-parent HEAD -- "${inputs[@]}")"

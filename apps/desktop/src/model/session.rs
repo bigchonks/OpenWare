@@ -406,13 +406,6 @@ impl Session {
         self.change(|state| state.preferences.channel = channel);
     }
 
-    pub fn set_theme(&self, theme: &str) {
-        self.change(|state| {
-            state.preferences.theme = theme.to_owned();
-            state.preferences.save();
-        });
-    }
-
     /// Gives every installed app an entry in the application menu, or takes them all out.
     pub fn set_shortcuts(&self, on: bool) {
         let installed: Vec<(String, Installed)> = self.change(|state| {

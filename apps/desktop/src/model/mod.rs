@@ -6,5 +6,6 @@ pub mod library;
 pub mod preferences;
 pub mod probe;
 pub mod rows;
+pub mod search;
 pub mod session;
 pub mod shortcuts;
