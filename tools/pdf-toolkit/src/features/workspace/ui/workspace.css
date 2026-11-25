@@ -1,0 +1,29 @@
+.workspace {
+	display: flex;
+	flex-direction: column;
+	grid-area: workspace;
+	gap: var(--suite-space-4);
+	min-inline-size: 0;
+	padding: var(--suite-space-4);
+}
+
+.workspace > * {
+	margin: 0;
+}
+
+.workspace__status {
+	color: var(--suite-text-muted);
+}
+
+.workspace__empty {
+	display: grid;
+	flex: 1;
+	place-content: center;
+	justify-items: center;
+	gap: var(--suite-space-4);
+	color: var(--suite-text-muted);
+}
+
+.workspace__empty > p {
+	margin: 0;
+}

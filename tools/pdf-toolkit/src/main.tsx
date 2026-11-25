@@ -1,17 +1,11 @@
 import { connect } from "@suite/tool-sdk";
 import { render } from "solid-js/web";
+import { Frame } from "./app/frame.tsx";
 import "./main.css";
 
-await connect();
+const suite = await connect();
 const root = document.getElementById("root");
 
 if (root !== null) {
-	render(
-		() => (
-			<main>
-				<h1>PDF toolkit</h1>
-			</main>
-		),
-		root,
-	);
+	render(() => <Frame suite={suite} />, root);
 }

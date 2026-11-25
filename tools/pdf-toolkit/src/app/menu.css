@@ -1,0 +1,35 @@
+.menu {
+	position: relative;
+}
+
+.menu__list {
+	position: absolute;
+	inset-block-start: calc(100% + var(--suite-space-1));
+	inset-inline-start: 0;
+	z-index: var(--suite-z-modal);
+	display: grid;
+	min-inline-size: 14rem;
+	padding: var(--suite-space-1);
+	background: var(--suite-surface-raised);
+	border: 1px solid var(--suite-border);
+	border-radius: var(--suite-radius);
+	box-shadow: var(--suite-shadow);
+}
+
+.menu__list[hidden] {
+	display: none;
+}
+
+/* Menu items are full-width rows, not pill buttons. */
+.menu__list [role="menuitem"] {
+	--button-bg: transparent;
+	justify-content: flex-start;
+	padding: 0 var(--suite-space-3);
+	border-radius: var(--suite-radius-small);
+	font-weight: var(--suite-font-weight-regular);
+}
+
+.menu__list [role="menuitem"]:focus-visible {
+	background: var(--suite-surface-hover);
+	outline-offset: -2px;
+}
