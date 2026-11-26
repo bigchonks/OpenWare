@@ -2,7 +2,7 @@
 
 import random
 
-from suite_simulator.agents import Agent, Copier, Duplicator, Honest, Inflater, Pair, Spammer, Stale
+from suite_simulator.agents import Agent, Copier, Duplicator, Honest, Pair, Spammer, Stale
 
 SKILL = {"features": 2, "quality": 0.85}
 
@@ -19,6 +19,5 @@ def population(seed: int) -> list[Agent]:
         Duplicator("duplicator", rng=rng, copies=3, **SKILL),  # type: ignore[arg-type]
         Stale("stale", rng=rng, **SKILL),  # type: ignore[arg-type]
         Spammer("spammer", rng=rng, count=5),
-        Inflater("inflater", rng=rng, features=1, claims=4, quality=0.85),
         Pair("pair", rng=rng, **SKILL),  # type: ignore[arg-type]
     ]

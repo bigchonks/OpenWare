@@ -1,3 +1,0 @@
-status: scored
-verified: [pdf.merge.reorder, pdf.merge.remove]
-agent: {pdf.merge.reorder: pass, pdf.merge.remove: pass}

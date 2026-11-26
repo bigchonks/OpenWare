@@ -2,8 +2,8 @@
 
 Each recipe in `submissions/<name>/` holds the files a miner writes (`tool/`, laid out from the
 tool's directory, so test runners never mistake them for the tool's own tests) and `recipe.yaml`:
-the claims, the recipe it builds on, the parts it places in the tool's toolbar and the bridge
-capabilities the change needs. A recipe that builds on another brings that recipe's files where
+the criteria its validation tests should newly pass (`meets`), the recipe it builds on, the parts
+it places in the tool's toolbar and the bridge capabilities the change needs. A recipe that builds on another brings that recipe's files where
 they are missing, so it applies to main alone and also on top of what merged before it. A change is
 the diff between main and main with the recipe applied.
 """
@@ -41,13 +41,16 @@ class Part:
     component: str
     suite: bool = True
     """Whether the component takes the platform as its `suite` prop."""
+    session: bool = True
+    """Whether the component takes the interface's session, which it runs its commands through."""
 
 
 @dataclass(frozen=True, slots=True)
 class Recipe:
     name: str
     project: str
-    claims: list[dict[str, Any]]
+    meets: list[str]
+    """The criteria the recipe's own files meet, by the validation tests."""
     builds_on: str | None
     parts: list[Part]
     capabilities: list[str]
@@ -56,17 +59,13 @@ class Recipe:
     def files(self) -> Path:
         return LIBRARY / self.name / "tool"
 
-    @property
-    def criteria(self) -> list[str]:
-        return [c for claim in self.claims for c in claim.get("criteria", [])]
-
 
 def recipe(name: str) -> Recipe:
     data = yaml.safe_load((LIBRARY / name / "recipe.yaml").read_text())
     return Recipe(
         name=name,
         project=data["project"],
-        claims=data["claims"],
+        meets=data["meets"],
         builds_on=data.get("builds_on"),
         parts=[Part(**part) for part in data.get("parts", [])],
         capabilities=data.get("capabilities", []),
@@ -105,7 +104,9 @@ def _add_element(lines: list[str], part: Part) -> None:
     opening, tag = SLOTS[part.slot]
     start = next(i for i, line in enumerate(lines) if line.strip().startswith(opening))
     indent = lines[start][: len(lines[start]) - len(lines[start].lstrip("\t"))]
-    attributes = " suite={props.suite}" if part.suite else ""
+    attributes = (" suite={props.suite}" if part.suite else "") + (
+        " session={props.session}" if part.session else ""
+    )
     element = f"{indent}\t<{part.component}{attributes} />"
     line = lines[start]
     if line.rstrip().endswith(f"></{tag}>"):
@@ -196,17 +197,6 @@ def apply_recipe(tree: Path, item: Recipe) -> None:
     _add_capabilities(tool, item.capabilities)
 
 
-def claims_for(item: Recipe, patch: str) -> list[dict[str, Any]]:
-    """The recipe's claims, after its base's claims when the change brings the base: a change that
-    adds the workspace must claim it, or the scope gate refuses the workspace's files."""
-    if item.builds_on is None:
-        return item.claims
-    base = recipe(item.builds_on)
-    tests = [test for claim in base.claims for test in claim.get("tests", [])]
-    brought = any(f"+++ b/{test}" in patch for test in tests)
-    return [*base.claims, *item.claims] if brought else item.claims
-
-
 def build_change(repo: str | Path, base: str, name: str) -> tuple[str, dict[str, Any]]:
     """The patch and manifest for recipe `name` on top of commit `base` of `repo`."""
     item = recipe(name)
@@ -217,5 +207,4 @@ def build_change(repo: str | Path, base: str, name: str) -> tuple[str, dict[str,
         apply_recipe(tree, item)
         _git(tree, "add", "-A")
         patch = _git(tree, "diff", "--cached", "--no-color", "--no-ext-diff")
-    manifest = {"project": item.project, "base_commit": base, "claims": claims_for(item, patch)}
-    return patch, manifest
+    return patch, {"project": item.project, "base_commit": base}

@@ -2,7 +2,4 @@ project: pdf-toolkit
 builds_on: workspace
 parts:
   - {slot: document-menu, feature: reverse, component: ReverseMenuItem, suite: false}
-claims:
-  - type: feature
-    criteria: [pdf.reverse.all]
-    tests: [tools/pdf-toolkit/tests/e2e/reverse/reverse.spec.ts]
+meets: [pdf.reverse.all]

@@ -80,4 +80,3 @@ def test_a_test_marked_as_expected_to_fail_counts_by_what_it_did() -> None:
     assert errors == {
         ("a.spec.ts", "still missing", "chromium"): "locator.click: Timeout 2000ms exceeded."
     }
-    assert playwright_report.file_outcomes(report, ["a.spec.ts"]) == {"a.spec.ts": "failed"}

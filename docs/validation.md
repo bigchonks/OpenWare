@@ -2,7 +2,9 @@
 
 The validator decides each submission with code tests: one per spec criterion and bug, titled with its id, run in Node against the tool's headless session. Nothing runs in a browser and nothing is clicked, so a whole project's tests take seconds. The tests only need to be fairly sure the functionality is there and nothing broke.
 
-The browser comes in only after validation, once per round, on the owner's server: the winner check runs on the round's best submission before it merges, and the promotion test runs the same check on staging before production. The decision is [D50](decisions/0050-validation-runs-code.md).
+The browser comes in only after validation, once per round, on the owner's server: the winner check runs on the round's best submission before it merges, and the development sim's promotion test runs the same check on staging before production.
+
+The public subnet and the development sim both work this way, with the same tests and the same check. The decisions are [D50](decisions/0050-validation-runs-code.md) for the sim and [D58](decisions/0058-public-subnet-validates-with-code.md) for the subnet. Where the two differ, this page says so; [harness.md](harness.md) describes the subnet's pipeline and [devsim.md](devsim.md) the sim.
 
 ## The headless session
 
@@ -43,8 +45,8 @@ Each project lists its test folders in [`product/projects.yaml`](../product/proj
 - The criterion text is what counts. A test opens the fixtures, runs the commands for "given" and "when", then checks `state()` or the saved file. Keep it to what makes the criterion fairly sure.
 - Input files are in `product/fixtures/<project>/`, described in the spec's header comment.
 - `uv run suite-devsim acceptance check --project <project>` (from `subnet/`) lists the tests without running them and fails unless every criterion and bug has exactly one test and every title is a spec id.
-- A miner runs chosen test files against the working tree with `agent-miner check --files <test files>`, which needs no variables ([miner guide](guides/devsim-miner.md)).
-- The harness runs the tests with `node node_modules/vitest/vitest.mjs run -c tests/harness/vitest.validation.config.ts` and says what to run in the variables `SUITE_PROJECT`, `SUITE_TOOL` and `SUITE_FILES`, with `SUITE_HEADLESS` naming a native tool's binary and `SUITE_SETTINGS` a file the harness writes with the spec's [settings](#settings). To run the tests against another binary by hand, such as the `suite-native` crate's reference session, put the four in front of that command on Linux or macOS: `SUITE_PROJECT=<project> SUITE_TOOL=<tool> SUITE_FILES=<files> SUITE_HEADLESS=<binary> node ...`. The settings tests need the harness, which writes their file.
+- In the sim, a miner runs chosen test files against the working tree with `agent-miner check --files <test files>`, which needs no variables ([miner guide](guides/devsim-miner.md)). On the subnet, `miner check --project <project>` runs every test of the project in the sandbox, as validators do ([miner guide](guides/miner.md)).
+- The harness runs the tests with `node node_modules/vitest/vitest.mjs run -c tests/harness/vitest.validation.config.ts`, in the sim directly and on the subnet in a sandbox container, and says what to run in the variables `SUITE_PROJECT`, `SUITE_TOOL` and `SUITE_FILES`, with `SUITE_HEADLESS` naming a native tool's binary and `SUITE_SETTINGS` a file the harness writes with the spec's [settings](#settings). To run the tests against another binary by hand, such as the `suite-native` crate's reference session, put the four in front of that command on Linux or macOS: `SUITE_PROJECT=<project> SUITE_TOOL=<tool> SUITE_FILES=<files> SUITE_HEADLESS=<binary> node ...`. The settings tests need the harness, which writes their file.
 
 ### Update sites for native tools
 
@@ -127,6 +129,21 @@ Each new problem is an issue:
 | low | A lesser fault: a new serious accessibility violation |
 
 A winner with an issue is not merged. Its score loses the penalty for its worst issue (`winner_check.penalty` in [`product/scoring.yaml`](../product/scoring.yaml); the score can fall below 0), and the next best submission goes through the check. A check that cannot run, such as one whose browsers do not start, merges nothing that round and penalises no one. Staging's own run reaching the time limit, or ending before any test ran, is such a case: it is no baseline and is not kept, and nothing of the project merges on that commit until its run fits the limit. So is a build the server itself stopped, could not start or left without disk, on staging or on the winner: only a build the compiler or bundler refused, or one that ran over its time, counts against the tree that was built.
+
+### On the public subnet
+
+The coordinator's merge queue runs the same check on each project's best submission, as the last gate of its merge check ([harness.md](harness.md#the-winner-check)). What differs from the sim:
+
+| | Development sim | Public subnet |
+|---|---|---|
+| Where the check runs | On the sim's server, without containers | On the coordinator's server, in sandbox containers without network |
+| What the winner is compared with | Staging's run on the commit the winner builds on | Main's run on the commit the winner was rebased onto |
+| The build | Part of the check: a build the compiler or bundler refused is an issue | A gate before the check: a submission that does not build fails with `MINER_BUILD` and never reaches it |
+| Tools | Browser and native tools | Browser tools. The subnet's pipeline does not evaluate native projects yet |
+| Where the penalty goes | Off the submission's score in the sim | Into the round's ledger record, and off the miner's result for that round ([incentives.md](incentives.md#miner-score)) |
+| The submission afterwards | Its failed check stands for that staging commit, without a second run or a second penalty | Ends with `MINER_WINNER_CHECK` and is not carried over to later rounds |
+
+A check that cannot run merges nothing for the project that round and penalises no one, on both. The subnet runs it once more first.
 
 ## Spec drafts
 

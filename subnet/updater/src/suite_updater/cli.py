@@ -88,6 +88,7 @@ def main(argv: list[str] | None = None) -> int:
         command.add_argument("--coordinator", default=os.environ.get("SUITE_COORDINATOR_URL", ""))
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
+    logging.getLogger("httpx").setLevel(logging.WARNING)
     handler = args.handler
     return int(handler(args))
 

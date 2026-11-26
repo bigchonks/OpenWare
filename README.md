@@ -19,14 +19,14 @@ A Bittensor subnet where miners build a suite of browser tools and the owner run
 | `packages/native-sdk/` | The `suite-native` Rust crate every native tool uses: its version and in-app updates ([guide](packages/native-sdk/README.md)) | Owner |
 | `tools/<tool-id>/` | One directory per tool, with a fixed layout ([docs/structure.md](docs/structure.md)) | Miners |
 | `tools/example/` | Template tool that uses every bridge capability. Not a product. | Owner |
-| `product/` | `projects.yaml` (projects, capabilities, packages), `spec/` (ranked features and criteria), `scoring.yaml` (scoring settings and limits), `rounds.yaml` (round clock, carry-over, upload price), `chain.yaml` (subnet hyperparameters), `rubric.md` (quality review rubric), `audit-rubric.md` (post-merge security audit rubric), `fixtures/` (shared input files), `devsim.yaml` (the development sim's projects, round length and quality weights), `drafts/` (the sim's owner drafts of spec entries and validation tests, before they are pushed live) | Owner |
+| `product/` | `projects.yaml` (projects, capabilities, packages), `spec/` (ranked features and criteria), `scoring.yaml` (scoring settings and limits), `rounds.yaml` (round clock, carry-over, upload price), `chain.yaml` (subnet hyperparameters), `audit-rubric.md` (post-merge security audit rubric), `fixtures/` (shared input files), `devsim.yaml` (the development sim's projects, round length and quality weights), `drafts/` (the sim's owner drafts of spec entries and validation tests, before they are pushed live) | Owner |
 | `subnet/` | Incentive infrastructure, Python: the harness ([guide](docs/harness.md)), coordinator, indexer, validator, updater, releaser, miner CLI, simulator ([guide](docs/subnet.md)), the development sim ([guide](docs/devsim.md)) and the Docker Compose deployments in `subnet/deploy/`. MIT licence. | Owner |
 | `schemas/` | JSON Schemas for every owner and harness file format | Owner |
 | `tests/security/` | Sandbox and bridge security tests, with a hostile test tool | Owner |
 | `tests/platform/` | Browser tests for releases and update handling | Owner |
 | `tests/shell/`, `tests/accounts/`, `tests/accessibility/` | Browser tests for the shell's pages, files and handoffs between apps, for passkey accounts, and an accessibility scan of the shell | Owner |
-| `tests/harness/` | Playwright config, accessibility scan and server script the harness runs in its sandbox | Owner |
-| `tests/validation/` | Validation tests: one Vitest test per spec criterion and bug, run against a tool's headless session. They decide which criteria a change meets in the development sim ([guide](docs/validation.md)) | Owner |
+| `tests/harness/` | What the harness runs in its sandbox: the Vitest config and support of the validation tests, the Playwright config, the interface check and accessibility scan of the winner check, and the server script | Owner |
+| `tests/validation/` | Validation tests: one Vitest test per spec criterion and bug, run against a tool's headless session. They decide which criteria a change meets, on the subnet and in the development sim ([guide](docs/validation.md)) | Owner |
 | `tests/acceptance/` | The interface tests, one per criterion, that [D50](docs/decisions/0050-validation-runs-code.md) replaced with `tests/validation/`. No check runs them. | Owner |
 | `tests/subnet-site/`, `tests/lighthouse/` | Browser tests of the built subnet site against fixed service answers, and the Lighthouse audit that `pnpm lighthouse` runs | Owner |
 | `structure.yaml` | Every allowed file role, naming rule, import rule and function limit | Owner |
@@ -90,7 +90,7 @@ After rebuilding a tool, run `pnpm --filter @suite/releases publish:local --prom
 | `cargo deny check` | Rust licences, advisories, bans and sources of the workspace's crates. For those of `packages/native-sdk` and `apps/desktop`, see their guides ([crate](packages/native-sdk/README.md#build-and-test), [Suite app](apps/desktop/README.md#build-and-test)). |
 | `scripts/suite-package.sh --environments <file> --key <file>` | Packages the Suite app for Windows and Linux into `apps/desktop/dist`. `pnpm --filter @suite/releases publish:local --only suite` then adds it to staging. See [the guide](apps/desktop/README.md#package-and-publish). |
 | `scripts/offline-build.sh` | Builds a clean copy with the network disabled. |
-| `cd subnet && uv run miner check --manifest manifest.yaml` | Runs the whole evaluation harness on your working tree. See [docs/harness.md](docs/harness.md). |
+| `cd subnet && uv run miner check --project <project>` | Runs the whole evaluation harness on your working tree. See [docs/harness.md](docs/harness.md). |
 | `cd subnet && uv run pytest` | Subnet unit and loop tests. `-m docker` adds sandbox and corpus tests. |
 | `cd subnet && uv run pytest -m docker e2e/test_recipes.py -k split` | One simulated miner's change through the full harness, without a chain. A few minutes. See [docs/subnet.md](docs/subnet.md#which-test-to-run) for which test fits a change. |
 | `cd subnet && uv run pytest -m e2e e2e/test_round_loop.py` | The 20-round end-to-end test on a local chain in Docker, with scripted evidence. See [docs/subnet.md](docs/subnet.md). |
@@ -98,7 +98,7 @@ After rebuilding a tool, run `pnpm --filter @suite/releases publish:local --prom
 | `cd subnet && uv run pytest -m e2e e2e/test_operations.py -s` | The deployments and guides on a local chain: owner stack, a validator, a miner's bug fix and a signed image update. See [docs/subnet.md](docs/subnet.md#operations). |
 | `cd subnet && uv run suite-simulator` | Replays synthetic miners through the scoring code. See [docs/incentives.md](docs/incentives.md). |
 | `cd subnet && uv run suite-subnet status --network test --wallet-name <wallet>` | Shows the owner's balance, the subnet registration price and any hyperparameter that differs from `product/chain.yaml`. `setup` registers and configures the subnet. See [docs/guides/operations.md](docs/guides/operations.md#1-subnet). |
-| `cd subnet && uv run miner submit --manifest manifest.yaml` | Seals, uploads and commits a submission. `miner spec` and `miner status` show the spec and your results. |
+| `cd subnet && uv run miner submit --project <project>` | Seals, uploads and commits a submission. `miner spec` and `miner status` show the spec and your results. |
 
 ## Dependencies
 

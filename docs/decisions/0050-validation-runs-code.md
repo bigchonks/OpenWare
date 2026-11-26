@@ -22,4 +22,4 @@ A submission's check no longer needs a browser, a display or audio devices, so m
 
 A winner's check takes as long as its browser runs, once per round, and staging's run is kept per commit. The penalty is for a fault the winner's own change brings, found before it merges, so it is the miner's; D13's rule stands for bugs found later, whose cause is unclear.
 
-This covers the development sim's check, which its validator and miners share. The public subnet's Docker pipeline (`pipeline.py`) still runs the earlier claim checks with browser tests, and is not changed here.
+This covers the development sim's check, which its validator and miners share. [D58](0058-public-subnet-validates-with-code.md) extends it to the public subnet's Docker pipeline (`pipeline.py`).

@@ -5,7 +5,7 @@ import json
 import logging
 import threading
 from collections import defaultdict
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -13,8 +13,7 @@ from suite_chain.chain import Neuron
 from suite_chain.coordinator_client import CoordinatorClient, CoordinatorError
 from suite_chain.keys import Keys, verify
 from suite_harness.config import HarnessConfig
-from suite_harness.git import run_git
-from suite_harness.model.config import ModelConfig
+from suite_harness.git import GitError, run_git
 from suite_harness.pipeline import Submission, evaluate
 from suite_harness.sandbox.base import ensure_clone
 from suite_shared.context import parse_context
@@ -41,6 +40,11 @@ SETTLED_REFUSALS = (400, 403, 404, 409, 413)
 MAX_RETRY_SECONDS = 60.0
 
 
+class MainNotPublishedError(Exception):
+    """The repository does not hold a round's main yet. The coordinator pushes main there a few
+    seconds after the ledger names it, so the next pass usually finds it."""
+
+
 def report_key(body: dict[str, Any]) -> str:
     return f"{body['round']}:{body['submission_id']}"
 
@@ -59,7 +63,6 @@ class ValidatorSettings:
     repo_url: str
     work: Path | None = None
     """Scratch space for evaluations. Default: under the cache. Validators sharing a cache need their own."""
-    model: ModelConfig = field(default_factory=ModelConfig)
     evidence_script: Path | None = None
     run_benchmarks: bool = True
     bench_inputs: Path | None = None
@@ -177,6 +180,9 @@ class Validator:
             try:
                 self.step()
                 delay = poll_seconds
+            except MainNotPublishedError as waiting:
+                delay = min(delay * 2, max(poll_seconds, MAX_RETRY_SECONDS))
+                log.warning("%s; looking again in %.0f s", waiting, delay)
             except Exception:
                 delay = min(delay * 2, max(poll_seconds, MAX_RETRY_SECONDS))
                 log.exception("validator step failed; retrying in %.0f s", delay)
@@ -191,6 +197,9 @@ class Validator:
         try:
             if self.sync_ledger():
                 self.set_weights()
+        except MainNotPublishedError:
+            self.report()
+            raise
         except Exception as error:
             log.error("weights not set, handling reports first: %s", error)
             self.report()
@@ -216,7 +225,10 @@ class Validator:
                 self.mirror.name,
             )
         run_git(self.mirror, "fetch", "--quiet", "--prune", "origin", "+refs/heads/*:refs/heads/*")
-        run_git(self.mirror, "cat-file", "-e", f"{commit}^{{commit}}")
+        try:
+            run_git(self.mirror, "cat-file", "-e", f"{commit}^{{commit}}")
+        except GitError:
+            raise MainNotPublishedError(f"main {commit[:9]} is not in the repository yet") from None
 
     def evaluate_round(self, number: int) -> None:
         data = self.client.get(f"/v1/rounds/{number}/evaluations")
@@ -315,7 +327,6 @@ class Validator:
             work=self.settings.work or self.settings.cache / "validator-work",
             cache=self.settings.cache,
             main_ref=main,
-            model=self.settings.model,
             bench_inputs=self.settings.bench_inputs,
             run_benchmarks=self.settings.run_benchmarks,
             evidence_script=self.settings.evidence_script,

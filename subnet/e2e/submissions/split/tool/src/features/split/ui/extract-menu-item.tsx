@@ -1,10 +1,11 @@
 import type { Suite } from "@suite/tool-sdk";
-import { canExtract, extractSelected } from "../state.ts";
+import type { HeadlessFile, HeadlessSession, PdfState } from "@suite/tool-sdk/headless";
+import { canExtract } from "../state.ts";
 
 /** Saves the selected pages, in document order, as a new PDF. */
-export function ExtractMenuItem(props: { suite: Suite }) {
+export function ExtractMenuItem(props: { suite: Suite; session: HeadlessSession<PdfState> }) {
 	const extract = async () => {
-		const file = await extractSelected();
+		const file = (await props.session.run("file.extract")) as HeadlessFile;
 		await props.suite.files.save({ name: file.name, type: "application/pdf", data: file.bytes });
 	};
 	return (

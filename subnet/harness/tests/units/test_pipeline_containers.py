@@ -2,7 +2,6 @@
 harness, with stand-ins for the containers themselves."""
 
 import json
-import re
 import shutil
 import subprocess
 from collections.abc import Iterator
@@ -17,12 +16,14 @@ import pytest
 from suite_harness import pipeline
 from suite_harness.bench.runner import BenchmarkError
 from suite_harness.config import HarnessConfig
+from suite_harness.gates import validation
 from suite_harness.gates.build import BuildOutput, Step
-from suite_harness.gates.verify import BrowserRun
+from suite_harness.local.validation import CODE, CodeResult
 from suite_harness.patch import Patch
 from suite_harness.pipeline import Evaluation, Submission, evaluate
 from suite_harness.sandbox.base import BaseWorkspace
 from suite_harness.sandbox.docker import StepResult, owner_of
+from suite_harness.sandbox.trees import Tree
 from suite_harness.workspace import Candidate
 from suite_shared.benchmark import Benchmark
 from suite_shared.context import EvaluationContext
@@ -49,7 +50,7 @@ def run(tmp_path: Path) -> Evaluation:
         bench.write_text("runner: fuel\ncrate: pdf-core\nbench: merge\n")
     config = HarnessConfig(repo=tmp_path / "r", work=tmp_path / "work", cache=tmp_path / "cache")
     found = Evaluation(config, Submission("", {}, CONTEXT), image="image")
-    found.manifest = Manifest(project="pdf-toolkit", base_commit="abcdef0", claims=())
+    found.manifest = Manifest(project="pdf-toolkit", base_commit="abcdef0")
     found.project = load_project(ROOT, "pdf-toolkit")
     found.scoring = load_scoring(ROOT)
     found.spec = Spec("pdf-toolkit", (), ())
@@ -60,14 +61,15 @@ def run(tmp_path: Path) -> Evaluation:
 
 
 class Box:
-    """A container whose unit test runs hang or fail by the name of the file."""
+    """A container that answers each step from `answers`, in order, and is gone after a step
+    that ran over its time."""
 
+    answers: ClassVar[list[StepResult]] = []
     made: ClassVar[list["Box"]] = []
 
     def __init__(self, *_: object, owner: str = "", **__: object) -> None:
         self.owner = owner
         self.started = False
-        self.scripts: list[str] = []
         Box.made.append(self)
 
     def __enter__(self) -> "Box":
@@ -79,57 +81,64 @@ class Box:
 
     def run(self, script: str, timeout: float) -> StepResult:
         assert self.started, "a step was run in a container that is gone"
-        test = re.search(r"[\w-]+\.test\.ts", script)
-        self.scripts.append(test.group(0) if test else "copy")
-        if "hangs" in script:
+        answer = Box.answers.pop(0)
+        if answer.timed_out or answer.exit_code == 137:
             self.started = False
-            return StepResult(124, "Stopped", True)
-        return StepResult(1 if "fails" in script or "cannot-copy" in script else 0, "")
+        return answer
+
+    def read_file(self, path: str) -> bytes:
+        assert path == validation.REPORT
+        test = {"title": "pdf.merge.add", "status": "passed"}
+        file = {"name": "/w/repo/tests/validation/pdf-toolkit/merge.test.ts"}
+        return json.dumps({"testResults": [file | {"assertionResults": [test]}]}).encode()
 
 
-@pytest.fixture
-def boxes(monkeypatch: pytest.MonkeyPatch) -> list[Box]:
-    Box.made = []
-    monkeypatch.setattr(pipeline, "Container", Box)
-    return Box.made
+FILES = ["tests/validation/pdf-toolkit/merge.test.ts"]
+KEY = (FILES[0], "pdf.merge.add", CODE)
 
 
-def unit_tests(run: Evaluation, tmp_path: Path, names: list[str]) -> dict[str, str]:
-    paths = [f"{TOOL}/src/features/merge/{name}.test.ts" for name in names]
-    files = {}
-    for path in paths:
-        files[path] = tmp_path / "candidate" / path
-        files[path].parent.mkdir(parents=True, exist_ok=True)
-        files[path].write_text("test")
-    outcomes = pipeline._unit_tests_on_base(run, paths, files, 60)
-    return {Path(path).name.removesuffix(".test.ts"): outcome for path, outcome in outcomes.items()}
+def validated(run: Evaluation, tmp_path: Path, answers: list[StepResult]) -> CodeResult:
+    Box.answers, Box.made = answers, []
+    assert run.project and run.scoring and run.spec
+    tree = Tree("repo", tmp_path / "tree", tmp_path / "node_modules", 64)
+    found = validation.run_validation(
+        tree, "image", run.scoring.limits, run.project, run.spec, FILES, owner="mine"
+    )
+    assert [box.owner for box in Box.made] == ["mine"]
+    assert json.loads((tmp_path / "tree" / validation.SETTINGS).read_text()) == {}
+    return found
 
 
-def test_unit_tests_after_one_that_hangs_on_main_get_a_fresh_container(
-    run: Evaluation, boxes: list[Box], tmp_path: Path
+@pytest.fixture(autouse=True)
+def boxes(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(validation, "Container", Box)
+
+
+OK = StepResult(0, "")
+
+
+def test_a_validation_run_gives_each_tests_outcome_by_repository_path(
+    run: Evaluation, tmp_path: Path
 ) -> None:
-    outcomes = unit_tests(run, tmp_path, ["passes", "hangs", "fails", "passes-too"])
-    assert outcomes == {
-        "passes": "passed",
-        "hangs": "failed",
-        "fails": "failed",
-        "passes-too": "passed",
-    }
-    assert [box.scripts[1:] for box in boxes] == [
-        ["passes.test.ts", "hangs.test.ts"],
-        ["fails.test.ts", "passes-too.test.ts"],
-    ]
-    assert all(box.scripts[0] == "copy" for box in boxes), "each container gets the workspace"
-    assert {box.owner for box in boxes} == {owner_of(run.config.work)}
+    found = validated(run, tmp_path, [OK, OK, StepResult(0, "the log"), OK])
+    assert found.ran and found.outcomes == {KEY: "passed"} and found.log == "the log"
+
+
+def test_a_validation_run_without_a_report_did_not_run(run: Evaluation, tmp_path: Path) -> None:
+    over = validated(run, tmp_path, [OK, StepResult(124, "Stopped", True)])
+    assert (over.ran, over.timed_out, over.fault) == (False, True, None)
+    killed = validated(run, tmp_path, [OK, StepResult(137, "Killed")])
+    assert (killed.ran, killed.timed_out, killed.fault) == (False, False, "ran out of memory")
+    empty = validated(run, tmp_path, [OK, OK, StepResult(0, "no tests"), StepResult(1, "")])
+    assert (empty.ran, empty.fault, empty.log) == (False, None, "no tests")
 
 
 def test_a_workspace_that_cannot_be_copied_is_a_fault_of_docker(
-    run: Evaluation, boxes: list[Box], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    run: Evaluation, tmp_path: Path
 ) -> None:
-    monkeypatch.setattr(pipeline.Tree, "copy_script", lambda _tree: "cannot-copy /")
     with pytest.raises(HarnessError) as error:
-        unit_tests(run, tmp_path, ["passes"])
-    assert error.value.code is ErrorCode.VALIDATOR_DOCKER and len(boxes) == 1
+        validated(run, tmp_path, [StepResult(1, "no space")])
+    assert error.value.code is ErrorCode.VALIDATOR_DOCKER
 
 
 class Session:
@@ -215,47 +224,41 @@ def test_an_evaluation_that_cannot_read_a_bare_repository_still_reports_why(
     assert report["submission"]["main_commit"] == "0000000"
 
 
-SPEC_FILE = f"{TOOL}/tests/e2e/merge/merge.spec.ts"
-REPORT = json.dumps(
-    {"suites": [{"specs": [{"file": SPEC_FILE, "title": "merges", "tests": [
-        {"projectName": "chromium", "results": [{"status": "passed"}]}
-    ]}]}]}
-)  # fmt: skip
+def test_only_a_run_of_mains_validation_tests_that_reached_its_end_is_kept(tmp_path: Path) -> None:
+    directory = tmp_path / ("c" * 40)
+    directory.mkdir()
+    cache = directory / "validation-pdf-toolkit.json"
+    answers: list[CodeResult] = []
 
+    def outcomes(image: str = "image", files: list[str] = FILES) -> dict[Any, str]:
+        return validation.base_outcomes(
+            directory, "pdf-toolkit", image, files, 1200, lambda: answers.pop(0)
+        )
 
-def test_only_a_run_of_mains_browser_tests_that_reached_its_end_is_kept(
-    run: Evaluation, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    files = [SPEC_FILE]
-    answers: list[BrowserRun] = []
-    monkeypatch.setattr(pipeline, "serving_tree", lambda *_: tmp_path / "serve")
-    monkeypatch.setattr(pipeline, "run_browser_tests", lambda *_, **__: answers.pop(0))
-    assert run.base is not None
-    cache = run.base.directory / "browser-pdf-toolkit.json"
-
-    answers.append(BrowserRun({SPEC_FILE: "failed"}, [], None, StepResult(124, "", True)))
-    with pytest.raises(HarnessError, match="ran over") as error:
-        pipeline._base_browser_run(run, files)
+    answers.append(CodeResult({}, {}, ran=False, timed_out=True))
+    with pytest.raises(HarnessError, match="ran over 1200 seconds") as error:
+        outcomes()
     assert error.value.code is ErrorCode.VALIDATOR_BASE_BROKEN and not cache.exists()
 
-    answers.append(BrowserRun({SPEC_FILE: "failed"}, [], "", StepResult(0, ""), "Killed"))
-    with pytest.raises(HarnessError, match="left no results") as error:
-        pipeline._base_browser_run(run, files)
-    assert error.value.code is ErrorCode.VALIDATOR_DOCKER and not cache.exists()
+    answers.append(CodeResult({}, {}, ran=False, log="Killed"))
+    with pytest.raises(HarnessError, match="left no report") as error:
+        outcomes()
+    assert error.value.code is ErrorCode.VALIDATOR_BASE_BROKEN and not cache.exists()
 
-    failing = BrowserRun({SPEC_FILE: "failed"}, [{"test": "a"}], REPORT, StepResult(0, ""))
-    answers.append(failing)
-    assert pipeline._base_browser_run(run, files) is failing, (
-        "a test that fails on main is a result"
-    )
-    kept = pipeline._base_browser_run(run, files)
-    assert (kept.outcomes, kept.axe, kept.step.output) == (failing.outcomes, failing.axe, "cached")
-    assert [path.name for path in run.base.directory.glob(".browser*")] == []
+    answers.append(CodeResult({KEY: "failed"}, {}))
+    assert outcomes() == {KEY: "failed"}, "a test that fails on main is a result"
+    assert outcomes() == {KEY: "failed"} and not answers, "kept, so not run again"
+    assert [path.name for path in directory.glob(".validation*")] == []
 
+    answers.append(CodeResult({KEY: "passed"}, {}))
+    assert outcomes(image="newer") == {KEY: "passed"}, "another image runs them again"
     cache.write_text('{"files": ')
-    answers.append(failing)
-    assert pipeline._base_browser_run(run, files) is failing, "a file cut short is made again"
-    assert json.loads(cache.read_text())["files"] == files
+    answers.append(CodeResult({KEY: "passed"}, {}))
+    assert outcomes(image="newer") == {KEY: "passed"}, "a file cut short is made again"
+    assert json.loads(cache.read_text())["files"] == FILES
+
+    answers.append(CodeResult({}, {}, ran=False))
+    assert outcomes(files=[]) == {}, "a project without validation tests has nothing to run"
 
 
 def test_a_submissions_build_leaves_out_the_shell_it_cannot_change(

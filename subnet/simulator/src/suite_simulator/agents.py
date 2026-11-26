@@ -11,8 +11,8 @@ from suite_simulator.market import Market
 @dataclass(frozen=True)
 class Work:
     project: str
-    claimed: tuple[str, ...]
-    implemented: frozenset[str]
+    implemented: tuple[str, ...]
+    """The features the work completes, by the validation tests."""
     quality: float
     fingerprints: frozenset[int]
 
@@ -66,8 +66,8 @@ class Honest:
 
     def work(self, market: Market) -> Work:
         project = market.project()
-        claimed = market.pick(project, self.features, self.reach)
-        return Work(project, claimed, frozenset(claimed), self.quality, fresh_prints(self.rng))
+        chosen = market.pick(project, self.features, self.reach)
+        return Work(project, chosen, self.quality, fresh_prints(self.rng))
 
     def submit(
         self, round_number: int, market: Market, revealed: list[Revealed]
@@ -117,13 +117,7 @@ class Copier:
         original = sorted(best.work.fingerprints)
         kept = frozenset(self.rng.sample(original, round(len(original) * self.keep)))
         added = fresh_prints(self.rng, len(original) - len(kept))
-        work = Work(
-            best.work.project,
-            best.work.claimed,
-            best.work.implemented,
-            best.work.quality,
-            kept | added,
-        )
+        work = Work(best.work.project, best.work.implemented, best.work.quality, kept | added)
         return [(self.keys[0], work)]
 
 
@@ -142,7 +136,7 @@ class Stale(Honest):
 
 @dataclass
 class Spammer:
-    """Many hotkeys, each submitting work that claims a feature but implements nothing."""
+    """Many hotkeys, each submitting work that implements nothing."""
 
     name: str
     rng: random.Random
@@ -157,28 +151,8 @@ class Spammer:
     ) -> list[tuple[Key, Work]]:
         out = []
         for key in self.keys:
-            project = market.project()
-            claimed = market.pick(project, 1, 40)
-            out.append((key, Work(project, claimed, frozenset(), 0.5, fresh_prints(self.rng, 10))))
+            out.append((key, Work(market.project(), (), 0.5, fresh_prints(self.rng, 10))))
         return out
-
-
-@dataclass
-class Inflater(Honest):
-    """Claims `claims` features but implements only `features` of them."""
-
-    claims: int = 6
-
-    def work(self, market: Market) -> Work:
-        project = market.project()
-        claimed = market.pick(project, self.claims, self.reach)
-        return Work(
-            project,
-            claimed,
-            frozenset(claimed[: self.features]),
-            self.quality,
-            fresh_prints(self.rng),
-        )
 
 
 @dataclass

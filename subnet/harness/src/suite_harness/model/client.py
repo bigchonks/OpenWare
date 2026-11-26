@@ -25,7 +25,7 @@ class Reply:
 
 @dataclass
 class ChatClient:
-    """A chat-completions client. Inside the sandbox it talks to the model proxy, which holds the key."""
+    """A chat-completions client."""
 
     base_url: str
     model: str = "pinned"

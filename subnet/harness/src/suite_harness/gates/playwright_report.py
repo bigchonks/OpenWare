@@ -1,6 +1,5 @@
 import json
 import re
-from collections import defaultdict
 from typing import Any
 
 PASSING = {"expected", "skipped"}
@@ -27,27 +26,6 @@ def _status(test: dict[str, Any]) -> str:
     if "skipped" in (last, test.get("status")):
         return "skipped"
     return "expected" if last == "passed" else "unexpected"
-
-
-def file_outcomes(report_text: str | None, files: list[str]) -> dict[str, str]:
-    """passed or failed per spec file. A file passes only if it ran a test and every test passed."""
-    outcomes = dict.fromkeys(files, "failed")
-    if not report_text:
-        return outcomes
-    try:
-        report = json.loads(report_text)
-    except ValueError:
-        return outcomes
-    statuses: dict[str, list[str]] = defaultdict(list)
-    for suite in report.get("suites", []):
-        for spec in _specs(suite):
-            for test in spec.get("tests", []):
-                statuses[spec.get("file", "")].append(_status(test))
-    for file in files:
-        results = [s for name, found in statuses.items() if file.endswith(name) for s in found]
-        if "expected" in results and all(s in PASSING for s in results):
-            outcomes[file] = "passed"
-    return outcomes
 
 
 def test_outcomes(report_text: str | None) -> dict[TestKey, str]:
@@ -86,22 +64,6 @@ def annotations(report_text: str | None, kind: str) -> list[tuple[str, dict[str,
                                 (test.get("projectName", ""), json.loads(note["description"]))
                             )
     return found
-
-
-def failure_messages(report_text: str | None, limit: int = 4000) -> str:
-    """The first error of each failed test, for messages that tell a miner what broke."""
-    if not report_text:
-        return ""
-    lines: list[str] = []
-    for suite in json.loads(report_text).get("suites", []):
-        for spec in _specs(suite):
-            for test in spec.get("tests", []):
-                if _status(test) in PASSING:
-                    continue
-                errors = [e for r in test.get("results", []) for e in r.get("errors", [])]
-                message = (errors[0].get("message", "") if errors else "failed").strip()
-                lines.append(f"{spec.get('file')} > {spec.get('title')}:\n{message[:1500]}")
-    return "\n\n".join(lines)[:limit]
 
 
 def test_errors(report_text: str | None) -> dict[TestKey, str]:

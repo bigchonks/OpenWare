@@ -4,7 +4,4 @@ project: pdf-toolkit
 builds_on: workspace
 parts:
   - {slot: file-menu, feature: merge, component: AddPdfsMenuItem}
-claims:
-  - type: feature
-    criteria: [pdf.merge.add]
-    tests: [tools/pdf-toolkit/tests/e2e/merge/add.spec.ts]
+meets: [pdf.merge.add]

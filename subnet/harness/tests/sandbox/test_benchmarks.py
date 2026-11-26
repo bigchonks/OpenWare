@@ -7,9 +7,9 @@ import pytest
 
 from suite_harness.bench.runner import BenchmarkError, BenchSession, Measurement
 from suite_harness.bench.session import HARNESS_PATH
-from suite_harness.claims.agent_job import harness_source
 from suite_harness.sandbox.docker import Container, Limits, Mount
 from suite_harness.sandbox.image import ensure_image
+from suite_harness.sandbox.source import harness_source
 from suite_harness.sandbox.trees import Tree
 from suite_shared.benchmark import Benchmark
 from suite_shared.repo import find_root

@@ -53,8 +53,8 @@ def open_features(
     spec: dict[str, Any], project: str, taken: set[str]
 ) -> list[tuple[str, list[str]]]:
     """(feature directory, its open criteria), most important first, for features none of whose open
-    criteria is claimed yet this round. A feature counts only when all its criteria are met, so a
-    claim takes all of them."""
+    criteria is taken yet this round. A feature counts only when all its criteria are met, so a
+    miner takes all of them."""
     features = sorted(spec["projects"][project]["features"], key=lambda f: f["priority"])
     found = []
     for feature in features:
@@ -69,13 +69,13 @@ def plan(
 ) -> dict[str, list[tuple[str, str, list[str], str | None]]]:
     """What each miner submits: (project, feature directory, criteria, file name).
 
-    Features claimed in recent rounds are skipped: a submission that did not merge carries over
-    and may still merge them, which would leave a new claim on them worth nothing.
+    Features taken in recent rounds are skipped: a submission that did not merge carries over
+    and may still merge them, which would leave new work on them worth nothing.
     """
     taken: set[str] = set(recent)
     work: dict[str, list[tuple[str, str, list[str], str | None]]] = {m: [] for m in MINERS}
 
-    def claim(miner: str, project: str, skip: int = 0, name: str | None = None) -> None:
+    def take(miner: str, project: str, skip: int = 0, name: str | None = None) -> None:
         options = open_features(spec, project, taken)
         if len(options) <= skip:
             return
@@ -84,18 +84,18 @@ def plan(
         work[miner].append((project, directory, chosen, name))
 
     pdf_open = bool(open_features(spec, "pdf-toolkit", taken))
-    claim(
+    take(
         "//M1",
         "pdf-toolkit" if pdf_open else "example",
         name="clash" if round_index == 2 else None,
     )
-    claim("//M2", "example")
+    take("//M2", "example")
     if round_index == 2 and work["//M1"] and work["//M1"][0][0] == "pdf-toolkit":
         # The same feature and file as M1: one merges and the other conflicts when carried over.
         project, directory, criteria, _ = work["//M1"][0]
         work["//M3"].append((project, directory, criteria, "clash"))
     else:
-        claim("//M3", "example", skip=1)
+        take("//M3", "example", skip=1)
     return work
 
 

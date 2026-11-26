@@ -1,6 +1,0 @@
-project: pdf-toolkit
-base_commit: "0000000"
-claims:
-  - type: feature
-    criteria: [pdf.merge.reorder, pdf.merge.remove]
-    tests: [tools/pdf-toolkit/tests/e2e/merge/reorder-remove.spec.ts]

@@ -33,6 +33,7 @@ def main(argv: list[str] | None = None) -> int:
     if not (args.repo_url and args.api and token):
         parser.error("--repo-url, --api and SUITE_RELEASE_TOKEN are required")
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
+    logging.getLogger("httpx").setLevel(logging.WARNING)
     settings = ReleaserSettings(
         repo_url=args.repo_url,
         state=args.state,

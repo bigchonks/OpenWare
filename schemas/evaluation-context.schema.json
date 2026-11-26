@@ -2,7 +2,7 @@
 	"$schema": "https://json-schema.org/draft/2020-12/schema",
 	"$id": "https://schemas.saas-subnet.dev/evaluation-context.schema.json",
 	"title": "Evaluation context: what the harness needs to know beyond the repository",
-	"description": "From Phase 3 the validator builds this from the ledger and the chain.",
+	"description": "The coordinator builds this for each submission of a round.",
 	"type": "object",
 	"additionalProperties": false,
 	"required": ["submission"],
@@ -17,18 +17,6 @@
 				"committed_at": { "type": "string", "format": "date-time" },
 				"round": { "type": "integer", "minimum": 0 }
 			}
-		},
-		"met_criteria": {
-			"description": "Criteria already met by merged contributions. Claims on them are worth nothing.",
-			"type": "array",
-			"uniqueItems": true,
-			"items": { "type": "string" }
-		},
-		"fixed_bugs": {
-			"description": "Spec bugs already fixed by merged contributions. Claims on them are refused.",
-			"type": "array",
-			"uniqueItems": true,
-			"items": { "type": "string" }
 		},
 		"comparisons": {
 			"description": "Earlier submissions to compare against for similarity.",

@@ -52,6 +52,15 @@ def test_scores_settle_at_submission_quality_and_decay() -> None:
     assert decayed[("m", "p")] == pytest.approx(0.4)
 
 
+def test_a_result_below_zero_takes_from_the_score_but_never_below_zero() -> None:
+    scores = {("m", "p"): 0.8}
+    lowered = update_scores(scores, [RoundResult("m", "p", -0.2)], 0.5, 0.5)
+    assert lowered[("m", "p")] == pytest.approx(0.5 * -0.2 + 0.5 * 0.8)
+    assert lowered[("m", "p")] < update_scores(scores, [], 0.5, 0.5)[("m", "p")]
+    assert update_scores({("m", "p"): 0.1}, [RoundResult("m", "p", -0.9)], 0.5, 0.5) == {}
+    assert update_scores({}, [RoundResult("new", "p", -0.5)], 0.5, 0.5) == {}
+
+
 def test_scores_follow_the_coldkey_without_adding_up() -> None:
     scores = {("old", "p"): 0.6, ("new", "p"): 0.4, ("gone", "p"): 0.9}
     moved = follow_coldkeys(scores, {"old": "c1", "new": "c1", "gone": "c2"}, ["new"])
@@ -95,9 +104,8 @@ def report(
         "submission_score": value / (value + 20) if value else 0.0,
         "similarity": {"score": 0.1},
         "error": {"code": code, "message": ""} if code else None,
-        "claims": [
-            {"type": "feature", "criteria": [{"id": c, "verified": True} for c in verified]}
-        ],
+        "criteria": verified,
+        "bugs": [],
         "fingerprints": [1, 2, 3],
     }
 
@@ -139,11 +147,14 @@ def test_consensus_fails_when_most_stake_says_so() -> None:
         {"submission_score": "0.5"},
         {"similarity": "x"},
         {"similarity": {"score": "high"}},
-        {"claims": None},
-        {"claims": ["x"]},
-        {"claims": [{"type": "feature", "criteria": "abc"}]},
-        {"claims": [{"type": "feature", "criteria": [{"verified": True}]}]},
-        {"claims": [{"type": "feature", "criteria": [{"id": ["a"], "verified": True}]}]},
+        {"criteria": None},
+        {"criteria": "abc"},
+        {"criteria": [["a"]]},
+        {"criteria": [{"id": "a"}]},
+        {"bugs": None},
+        {"bugs": ["b1"]},
+        {"bugs": [{"severity": "high"}]},
+        {"bugs": [{"id": 7}]},
         {"fingerprints": None},
         {"fingerprints": [[1]]},
         {"fingerprints": [1.5]},
@@ -162,10 +173,22 @@ def test_a_malformed_report_is_left_out_of_consensus(broken: dict[str, object]) 
     assert combine([SignedReport("v2", 100, cast(Any, ["x"]), "h2")]).status == "error"
 
 
-def test_a_verified_bug_claim_that_names_no_bug_counts_for_nothing() -> None:
-    claims = [
-        {"type": "bug", "status": "verified"},
-        {"type": "bug", "status": "verified", "details": {"bug": "b1"}},
-    ]
-    result = combine([SignedReport("v1", 1, report("scored", 30, []) | {"claims": claims}, "h")])
+def test_consensus_takes_the_bugs_most_stake_saw_fixed() -> None:
+    def fixed(*bugs: str) -> dict[str, object]:
+        rows = [{"id": b, "feature": "f", "severity": "high", "value": 15} for b in bugs]
+        return report("scored", 30, []) | {"bugs": rows}
+
+    result = combine(
+        [
+            SignedReport("v1", 100, fixed("b1", "b2"), "h1"),
+            SignedReport("v2", 60, fixed("b1"), "h2"),
+            SignedReport("v3", 50, fixed("b1"), "h3"),
+        ]
+    )
     assert (result.status, result.bugs) == ("scored", ["b1"])
+
+
+def test_a_report_without_the_lists_meets_and_fixes_nothing() -> None:
+    bare = {k: v for k, v in report("scored", 30, []).items() if k not in ("criteria", "bugs")}
+    result = combine([SignedReport("v1", 1, bare, "h")])
+    assert (result.status, result.criteria, result.bugs) == ("scored", [], [])

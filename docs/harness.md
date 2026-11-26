@@ -1,17 +1,18 @@
 # Evaluation harness
 
-The harness decides how much a submission is worth. It takes a patch and its contribution manifest, applies the patch to main, runs every gate, checks every claim, and writes a score report. Validators run it on every revealed submission. Miners run the same code with `miner check` before they submit.
+The harness decides how much a submission is worth. It takes a patch and its manifest, applies the patch to main, runs every gate, runs the owner's validation tests on main and on the change, and writes a score report. Validators run it on every revealed submission. Miners run the same code with `miner check` before they submit.
 
-The code is in [`subnet/harness`](../subnet/harness). The scoring rules are in [PLAN.md section 7](../PLAN.md#7-scoring), and every tunable number is in [`product/scoring.yaml`](../product/scoring.yaml).
+A submission claims nothing. What it adds is measured: the validation tests that fail on main and pass with the change, the benchmarks that got faster, and the metrics that got better. No model takes part ([D58](decisions/0058-public-subnet-validates-with-code.md)).
+
+The code is in [`subnet/harness`](../subnet/harness). The scoring rules are in [scoring.md](scoring.md), and every tunable number is in [`product/scoring.yaml`](../product/scoring.yaml).
 
 ## Requirements
 
 - Docker. Every step that runs submitted code runs in a container.
 - uv and Python 3.12, for the harness itself.
 - Git.
-- For claims about features: a model endpoint for the browser agent and the quality review (see [Model](#model)).
 
-The first run builds the sandbox image from the repository's lockfiles. This takes about 25 minutes, mostly to compile the wasm-bindgen CLI. Later runs reuse it until a lockfile changes.
+The first run builds the sandbox image from the repository's lockfiles. This takes a while, mostly to compile the wasm-bindgen CLI and to install the browsers. Later runs reuse it until a lockfile changes.
 
 ## Commands
 
@@ -19,7 +20,7 @@ Run from `subnet/`:
 
 | Command | Does |
 |---|---|
-| `uv run miner check --manifest manifest.yaml` | Checks the patch `miner submit` would send for the manifest, exactly as validators will: your working tree against main, limited to the project's tool directory. Prints each gate, each claim and the score. |
+| `uv run miner check --project <project>` | Checks the patch `miner submit` would send for the project, exactly as validators will: your working tree against main, limited to the project's tool directory. Prints each gate, what the validation tests say and the score. |
 | `uv run suite-harness evaluate --patch change.patch --manifest manifest.yaml` | Evaluates one submission and prints its score report as JSON. |
 | `uv run suite-harness image` | Builds the sandbox image for the current lockfiles. |
 
@@ -29,17 +30,19 @@ Options of both `miner check` and `suite-harness evaluate`:
 |---|---|
 | `--repo <path>` | Repository to evaluate against. Default: this one. |
 | `--main <ref>` | Branch or commit that counts as main. Default: `origin/main` for `miner check`, as for `miner submit`; `main` for `suite-harness evaluate`. |
-| `--no-agent`, `--no-benchmarks` | Skip the browser agent or the benchmarks, for a quicker local check. Claims that need them stay unverified. |
+| `--no-benchmarks` | Skips the benchmarks, for a quicker local check. A speedup is then not measured. |
 | `--bench-inputs <dir>` | Hidden benchmark inputs, laid out as `<dir>/<project>/<set>/`. Without it, inputs come from `product/fixtures/<project>/`. |
 | `--cache <dir>` | Where base builds are kept. Default: `~/.cache/suite-harness`, or `SUITE_HARNESS_CACHE`. |
 | `--work <dir>` | Scratch directory for this evaluation. Default: a folder under `work/` in the cache. |
 | `--scoring <file>` | Scoring settings to use instead of main's `product/scoring.yaml`. |
-| `--evidence-script <file>` | Scripted test outcomes and agent verdicts instead of the sandbox, for loop tests (see [Modes](#modes)). |
+| `--evidence-script <file>` | Validation outcomes from markers in the trees instead of the sandbox, for loop tests (see [Modes](#modes)). |
 
 Only `miner check` takes:
 
 | Option | Does |
 |---|---|
+| `--project <project>` | The project the change is for. Required. |
+| `--base <commit>` | The main commit the change was written on. Default: where your branch left main. |
 | `--json` | Prints the full score report as JSON instead of the summary. |
 | `--save-patch <file>` | Also writes the patch that was checked. |
 
@@ -47,32 +50,23 @@ Only `suite-harness evaluate` takes:
 
 | Option | Does |
 |---|---|
-| `--context <file>` | Evaluation context: met criteria, fixed bugs and earlier submissions to compare against. Format: [`schemas/evaluation-context.schema.json`](../schemas/evaluation-context.schema.json). |
+| `--context <file>` | Evaluation context: who sent the submission and the earlier submissions to compare it with. Format: [`schemas/evaluation-context.schema.json`](../schemas/evaluation-context.schema.json). |
 | `--out <file>` | Writes the report to the file instead of printing it. |
+
+### Settings file
+
+`suite-harness`, `miner` and `suite-updater` read `subnet/.env.local` when they start. Git ignores that file. Copy [`subnet/.env.example`](../subnet/.env.example) to it and fill in what you need. A variable that is already set keeps its value.
 
 ## The manifest
 
-Each submission carries a `manifest.yaml`, validated against [`schemas/manifest.schema.json`](../schemas/manifest.schema.json):
+Each submission carries a `manifest.yaml`, validated against [`schemas/manifest.schema.json`](../schemas/manifest.schema.json). It names the project and the main commit the change was written on, and nothing else:
 
 ```yaml
 project: pdf-toolkit
 base_commit: 9f2c1e7
-claims:
-  - type: feature
-    criteria: [pdf.rotate.selected, pdf.rotate.all]
-    tests: [tools/pdf-toolkit/tests/e2e/rotate/rotate.spec.ts]
-  - type: bug
-    bug: pdf.merge.bug-lost-bookmarks
-    tests: [tools/pdf-toolkit/tests/e2e/merge/lost-bookmarks.spec.ts]
-  - type: perf
-    benchmark: tools/pdf-toolkit/bench/merge.yaml
-    claimed_speedup: 1.4
-  - type: maintenance
-    duplicated_lines_removed: 40
-    baseline_entries_cleared: 2
 ```
 
-`miner check` and `miner submit` fill in `base_commit` with the merge base of your branch and `origin/main` when the manifest leaves it out. The manifest file can be anywhere, inside the repository too: only changes under the project's tool directory are part of the patch, and `miner check` lists the changed paths it leaves out. `--save-patch <file>` also writes the checked patch.
+`miner check` and `miner submit` write it for you from `--project`. The base commit is where your branch left `origin/main`, unless you pass `--base`. Only changes under the project's tool directory are part of the patch, and `miner check` lists the changed paths it leaves out.
 
 ## What happens to a submission
 
@@ -82,7 +76,7 @@ Stages run in this order. The first failure stops the evaluation, scores the sub
 |---|---|---|
 | intake | Manifest format, no symlinks, submodules, executable files or binary files | `MINER_MANIFEST_INVALID`, `MINER_PATCH_UNSAFE` |
 | rebase | The base commit is one of the last 50 on main, the patch applies to it, and it rebases onto main | `MINER_BASE_UNKNOWN`, `MINER_PATCH_INVALID`, `MINER_REBASE_CONFLICT` |
-| scope | No dependency or protected file changes, every path is inside the project and inside what the claims cover, at most 10 criteria, claimed tests are in the patch | `MINER_DEPENDENCY_CHANGE`, `MINER_PROTECTED_FILE`, `MINER_SCOPE`, `MINER_CLAIM_INVALID` |
+| scope | No dependency or protected file changes, and every path is inside the project's tool directory | `MINER_DEPENDENCY_CHANGE`, `MINER_PROTECTED_FILE`, `MINER_SCOPE` |
 | lint | Biome | `MINER_LINT` |
 | structure | `suite check`, including the reimplementation check and the baseline | `MINER_STRUCTURE` |
 | imports | Import rules and the dependency policy | `MINER_IMPORTS` |
@@ -92,28 +86,20 @@ Stages run in this order. The first failure stops the evaluation, scores the sub
 | unused-code | knip | `MINER_UNUSED_CODE` |
 | unit-tests | The project's Vitest suite, and `cargo test` when crates change | `MINER_UNIT_TESTS` |
 | ratchet | Gated architecture metrics are no worse than on main | `MINER_RATCHET` |
-| tests | Every browser test on main still passes against the candidate build | `MINER_TESTS` |
-| accessibility | No new serious or critical axe-core violations | `MINER_ACCESSIBILITY` |
+| tests | Every validation test that passes on main still passes with the change. See [Validation tests](#validation-tests) | `MINER_TESTS`, `MINER_PROTECTED_FILE` |
 | benchmarks | No benchmark of the project is slower, uses more fuel or produces larger output by more than 5%, and no fuel benchmark prints a different result | `MINER_REGRESSION`, `MINER_TIMEOUT` |
-| claim-tests, browser-agent | See [Claims](#claims) | |
-| quality-review | See [Value and score](#value-and-score) | |
+
+After the gates, the harness works out the value and the score ([Value and score](#value-and-score)). The merge queue runs one more gate, `winner-check`, on a round's winner ([Modes](#modes)).
 
 A step that runs over its time limit fails with `MINER_TIMEOUT`. A step that runs out of memory or disk fails with `MINER_RESOURCE_LIMIT`.
 
-unused-code and unit-tests are the two steps that load or run code the submission wrote: knip loads what a tool's files configure, and the unit tests are the submission's own. They run last in the build container. The metrics and the build output are taken out of the container before them, so nothing a unit test does can change what the ratchet measures or what the later stages serve. Of what a step prints, the harness keeps the last 64,000 characters, however much it printed.
+unused-code and unit-tests are the two build steps that load or run code the submission wrote: knip loads what a tool's files configure, and the unit tests are the submission's own. They run last in the build container. The metrics and the build output are taken out of the container before them, so nothing a unit test does can change what the ratchet measures or what the later stages use. Of what a step prints, the harness keeps the last 64,000 characters, however much it printed.
 
 ### Scope
 
-A submission may change only what its claims name:
+A submission may change anything in its project's tool directory, `tools/<tool>/`, including code other miners wrote ([D45](decisions/0045-claims-change-any-tool-code.md)). What a change could break is measured by the later gates: every validation test that passes on main must still pass, and no benchmark may get more than 5% slower.
 
-| Claim | May change |
-|---|---|
-| feature | Any of the tool's source (`src/`, the catalogs in `locales/`, crate sources and `tool.yaml`), including other features' code, and the browser tests of each claimed criterion's feature (`directory` in the spec) |
-| bug | The tool's source, and the browser tests of the feature the bug names in the spec |
-| perf | The tool's source, and the browser tests of the feature the benchmark names, if it names one |
-| maintenance | Anything in the project's tool directory |
-
-An improvement counts whoever wrote the code it changes ([D45](decisions/0045-claims-change-any-tool-code.md)). What a change could break is measured by the later gates: every browser test on main must still pass, and no benchmark may get more than 5% slower. A feature's browser tests change only with a claim on that feature, or a maintenance claim, because they are how the harness checks that a change loses nothing.
+One rule covers the tool's own browser tests in `tools/<tool>/tests/e2e/`. A change may add test files freely. It may rewrite or delete an existing one only in the folder of a feature for which it makes a validation test newly pass, a criterion or a bug of that feature. Otherwise it fails with `MINER_PROTECTED_FILE`. The harness never runs these tests; they are the tool's own record of how it behaves.
 
 Protected files never change: every `package.json`, `Cargo.toml` and lockfile, `pnpm-workspace.yaml`, `vendor/`, TypeScript, Vite, Biome, Clippy and CI configuration, `structure.yaml`, `structure-baseline.yaml`, and everything under `apps/`, `packages/`, `services/`, `subnet/`, `product/`, `schemas/`, `scripts/`, `infra/`, `tests/` and `tools/*/bench/`.
 
@@ -121,28 +107,26 @@ No path may be, or lie in, a folder named `node_modules`, `dist`, `pkg`, `target
 
 ### Ratchet
 
-`suite metrics` measures each tool on main and on the candidate. The metrics listed under `ratchet.gated` in `product/scoring.yaml` must not get worse: duplicated lines, import cycles and baseline entries. The others (largest file, deepest import chain, exports in `shared/`, average complexity) grow with almost any new feature, so they feed the quality factor instead of failing the submission.
+`suite metrics` measures each tool on main and on the candidate. The metrics listed under `ratchet.gated` in `product/scoring.yaml` must not get worse: duplicated lines, import cycles and baseline entries. The others (largest file, deepest import chain, exports in `shared/`, average complexity) grow with almost any new feature, so they are measured and reported but fail nothing.
 
-## Claims
+## Validation tests
 
-| Claim | Verified when |
-|---|---|
-| feature | Every linked test fails on the base build and passes on the candidate build, **and** the browser agent passes each open criterion in most of its 3 runs. The feature counts only when every criterion is verified or already met; the agent skips criteria of a feature the claim cannot complete, since meeting some of them is worth nothing |
-| bug | The bug is listed in the project's spec and not yet fixed, and every linked test fails on the base and passes on the candidate |
-| perf | The benchmark is significantly faster on the candidate: speedup of at least 1.05 on every input, with a Mann-Whitney p of at most 0.01 for timed benchmarks. For a fuel benchmark, the speedup is main's fuel divided by the candidate's |
-| maintenance | `suite metrics` shows duplicated lines removed or baseline entries cleared |
+The owner writes one test per spec criterion and one per bug, titled with its id, in the project's validation folders (`tests/validation/<project>` unless [`product/projects.yaml`](../product/projects.yaml) names others). A test opens files in the tool's headless session, runs the commands the spec lists and checks the state and the saved file. It runs in Node. No browser runs and nothing is clicked. [validation.md](validation.md) describes the session, the spec's part and how the tests are written.
 
-Linked browser tests run in fresh containers, separately from main's tests: one against the base build, then one against the candidate build. A test that also passes on the base build proves nothing, so the claim is rejected. In every browser test run, a click or fill that cannot find its element fails after 10 seconds, so a test run against a build without the feature fails quickly instead of waiting out the 60-second test limit.
+The harness runs the project's tests twice: on main and on the candidate, each in a container of its own. Main's outcomes are kept per commit, so most evaluations run only the candidate's.
 
-In the development sim, validation runs code tests and no browser ([validation.md](validation.md)); browsers run only in its winner check. In a run where the harness lists tests that failed on the base, such a test waits only 2 seconds for a control once its tool has started, as a control the base lacked is most likely still missing; one that is there now appears well within that. The harness lists those tests in a file named by `SUITE_QUICK_TESTS`, and the e2e package also marks them as expected to fail, so Playwright keeps the worker and its browser for the next test instead of starting new ones. The harness counts each test by its actual result, so a listed test that passes counts as passing. Tests that passed on the base, and every second run that confirms a failure, keep the 10 seconds.
+| Outcome on main | Outcome on the candidate | Means |
+|---|---|---|
+| failed | passed | The change newly meets the criterion, or fixes the bug |
+| passed | passed | Nothing changed for this test |
+| passed | failed | The change broke it. The test runs once more, and the submission fails with `MINER_TESTS` only if it fails again |
+| failed | failed | The criterion or bug is still open |
 
-### Browser agent
+A test that passes only on the second run is marked `flaky` in the report and counts as passed. A test the owner's code skips, as a bad-input test does when the tool answered but slowly, fails nothing.
 
-The agent is a pinned model driving headless Chromium inside the sandbox, against the candidate build in the real shell. For each criterion it sets up the Given state, performs the When steps, checks the Then outcome and returns `pass` or `fail` with a reason. It has 90 seconds and 40 actions per run.
+A candidate whose tests run over their time limit (`validation` in `limits.step_seconds`) fails with `MINER_TIMEOUT`, one that uses up the container's memory fails with `MINER_RESOURCE_LIMIT`, and one whose run leaves no report fails with `MINER_TESTS`. The same on main is main's own fault: the evaluation ends with `VALIDATOR_BASE_BROKEN` and no outcome is kept.
 
-It acts through accessible roles and names (click, also with Shift, Control or other keys held, fill, press, check, select, drag onto an element's centre or its left or right half, choose files), the same way a screen reader user would. File pickers offer the files in `product/fixtures/<project>/`. It reads downloaded files through a summary of their content: page count, text, rotation and size per page, bookmarks and metadata for PDFs, and entries for ZIP files.
-
-Each run's trace and final screenshot go into the score report.
+Nothing a miner writes decides anything here. The tests are the owner's, and a submission cannot change them: `tests/` is protected.
 
 ## Benchmarks
 
@@ -205,63 +189,61 @@ Similarity never fails a submission or adds a penalty on its own. The thresholds
 ## Value and score
 
 ```
-value = similarity multiplier x quality x sum of verified claim values
+value = similarity multiplier x quality x sum of what the change adds
 submission score = value / (value + 20)
 ```
 
-Quality runs from 0.5 to 1.0. It combines:
+What a change adds is measured, not claimed:
 
-- the median of 3 model reviews against [`product/rubric.md`](../product/rubric.md)
-- the share of changed hunks the review finds related to a claim
-- the change in average complexity
-- the change in duplicated lines
+| Adds | Counts when | Worth |
+|---|---|---|
+| A feature | Every criterion of the feature passes on the candidate, not every one passed on main, and every feature it depends on is complete | `feature_base / priority`, or the spec's `weight` |
+| A bug fix | The bug's validation test fails on main and passes on the candidate | `bug_severity[severity]` |
+| A speedup | A benchmark that is one of the spec's performance targets is at least 1.05 times faster on every input, each significantly | `perf_rate x log2(speedup) x usage_weight` |
+| Maintenance | `suite metrics` shows duplicated lines removed or baseline entries cleared | A rate per line and per entry, up to `maintenance_cap` |
 
-A submission whose verified value is under half its claimed value scores zero (`MINER_CLAIMS_INFLATED`).
+A feature with only some of its criteria met is worth nothing yet ([D43](decisions/0043-features-count-when-complete.md)), and neither is a feature completed before one it depends on ([D47](decisions/0047-priority-groups-and-dependencies.md)). The report lists both, so a miner sees what is missing.
+
+Quality runs from 0.5 to 1.0. It has one component, complexity: 1 less the share of the functions the change adds or modifies whose cognitive complexity is over `quality.complexity_limit` (8). A change that adds no function over the limit has quality 1.0. Duplicated code is not a component, because the ratchet already refuses any increase.
+
+The similarity multiplier is described under [Copy detection](#copy-detection).
 
 ## Score report
 
 Every evaluation produces one report, validated against [`schemas/score-report.schema.json`](../schemas/score-report.schema.json):
 
-- `status`: `scored`, `failed` (a `MINER_*` error, score 0) or `error` (a `VALIDATOR_*` error: an infrastructure fault, to be retried without a score penalty; a round in which every report is an error still uses up one carry-over round)
-- `gates`: every gate in order, with its result, error code and time
-- `claims`: each claim's verdict, value, test results and agent runs
-- `benchmarks`, `metrics`, `quality`, `similarity`, `value` and `submission_score`
-- `fingerprints`: what later submissions are compared against
+| Field | Holds |
+|---|---|
+| `status` | `scored`, `failed` (a `MINER_*` error, score 0) or `error` (a `VALIDATOR_*` error: an infrastructure fault, to be retried without a score penalty; a round in which every report is an error still uses up one carry-over round) |
+| `gates` | Every gate in order, with its result, error code and time |
+| `tests` | Every validation test: its file, its title, the spec id it stands for, its outcome on main (`base`) and on the candidate, and the end of its failure message |
+| `criteria` | The criteria whose test fails on main and passes on the candidate |
+| `features`, `bugs` | The features the change completes and the bugs it fixes, each with its value |
+| `perf`, `maintenance` | The measured speedups and tidying that count, each with its value |
+| `benchmarks`, `metrics` | Every benchmark measurement, and the tool's metrics on main and on the candidate |
+| `quality` | The factor, its components and their details: the functions over the complexity limit, the features that are not complete yet and the features that wait on another |
+| `similarity` | The score, the multiplier and the submission it matched |
+| `raw_value`, `value`, `submission_score` | The sum of what the change adds, that sum times quality and the multiplier, and the score |
+| `fingerprints` | What later submissions are compared against |
+| `winner_check` | Merge mode only: the result of the winner check, its issues, the severity of the worst one and the penalty |
 
 ## Error codes
 
-`MINER_*` codes are the submission's fault and score it zero. `VALIDATOR_*` codes are infrastructure faults: `VALIDATOR_DOCKER`, `VALIDATOR_REPO`, `VALIDATOR_BASE_BROKEN` (main itself does not build), `VALIDATOR_MODEL`, `VALIDATOR_MODEL_BUDGET`, `VALIDATOR_CONFIG` and `VALIDATOR_INTERNAL`. The full list is in [`errors.py`](../subnet/shared/src/suite_shared/errors.py).
+`MINER_*` codes are the submission's fault and score it zero. `VALIDATOR_*` codes are infrastructure faults: `VALIDATOR_DOCKER`, `VALIDATOR_REPO`, `VALIDATOR_BASE_BROKEN` (main itself does not build, or its own tests or interface check do not run), `VALIDATOR_CONFIG` and `VALIDATOR_INTERNAL`. `VALIDATOR_MODEL` and `VALIDATOR_MODEL_BUDGET` belong to the owner's audit model, which no evaluation uses. The full list is in [`errors.py`](../subnet/shared/src/suite_shared/errors.py).
 
 ## Sandbox
 
-- **Image.** One image per set of lockfiles, built from pinned base images. It holds Node, pnpm with a prefetched package store, Rust with the WebAssembly targets and the wasm-bindgen CLI, Chromium, Hyperfine, PostgreSQL and the harness's Python runtime.
-- **Serving a build.** `tests/harness/serve.sh` serves the shell and the tools through the platform's local server (`services/platform/src/local/server.ts`), with real accounts. The first call in a container starts PostgreSQL from a cluster made when the image was built, copied to `/tmp` and listening only on a socket there. Each served shell gets its own empty database, which the server migrates, so browser tests can sign in with `signIn` from `@suite/e2e` ([D41](decisions/0041-accounts-in-the-harness.md)). Cloud file contents stay in memory and usage events are dropped. Containers map `app.localhost` to 127.0.0.1, so requests that Playwright sends from Node, as `signIn` does, reach the shell too.
-- **Base build.** Main is installed and built once per commit, and the result is cached. Every container mounts its dependencies read-only. Main's own browser test results are cached per commit and project too, but only from a run that reached its end: one that hit the time limit (`VALIDATOR_BASE_BROKEN`) or left no test results (`VALIDATOR_DOCKER`) fails the evaluation as the validator's fault and is run again by the next.
+- **Image.** One image per set of lockfiles, built from pinned base images. It holds Node, pnpm with a prefetched package store, Rust with the WebAssembly targets and the wasm-bindgen CLI, Chromium, Firefox and WebKit, Hyperfine, PostgreSQL and the harness's Python runtime.
+- **Serving a build.** `tests/harness/serve.sh` serves the shell and the tools through the platform's local server (`services/platform/src/local/server.ts`), with real accounts. The first call in a container starts PostgreSQL from a cluster made when the image was built, copied to `/tmp` and listening only on a socket there. Each served shell gets its own empty database, which the server migrates ([D41](decisions/0041-accounts-in-the-harness.md)). Cloud file contents stay in memory and usage events are dropped. Containers map `app.localhost` to 127.0.0.1, so requests that Playwright sends from Node reach the shell too. Only benchmarks with the `playwright` runner and the winner check serve a build.
+- **Base build.** Main is installed and built once per commit, and the result is cached. Every container mounts its dependencies read-only. Main's own validation outcomes are cached per commit, project and image too, but only from a run that reached its end: one that ran over its time or left no report fails the evaluation with `VALIDATOR_BASE_BROKEN` and is run again by the next. Main's interface run for the winner check is kept the same way.
 - **Disk.** A built base takes about a gigabyte and a sandbox image several. When a new main commit is cloned, the bases nobody asked for in 14 days are removed from `cache/bases`; one that is asked for again is cloned and built again. A base whose files cannot be removed is left for a later clone and fails nothing. When a new image is built, only the three newest `suite-harness` images stay.
-- **Containers.** Each stage runs in a fresh container: one builds and checks the candidate, one runs main's browser tests, two run the linked tests against the base and candidate builds, one runs the browser agent, one runs benchmarks. Main's tests never run in the same process as submitted test code. Containers that only serve built tools leave out the vendored Rust crates, which only Cargo builds and fuel benchmarks need.
+- **Containers.** Each stage runs in a fresh container: one builds and checks the candidate, one runs main's validation tests when none are kept, one runs the candidate's, one more runs again the tests that failed, and one runs benchmarks. The winner check adds one for main's interface run when none is kept, and one for the winner's. Containers that only run or serve built tools leave out the vendored Rust crates, which only Cargo builds and fuel benchmarks need.
 - **Isolation.** No network, read-only root file system, all Linux capabilities dropped, no privilege escalation, a non-root user, and limits on memory, CPU, processes and time. Each workspace lives in a size-limited in-memory file system, so the disk limit is exact.
-- **Model access.** The agent's container joins an internal network whose only other member is a proxy. The proxy holds the API key, forces the pinned model and its settings, and stops after a request budget per evaluation. Nothing else is reachable.
-- **Harness source.** The agent and the proxy run the harness's own Python code. It is copied under the cache first, so the Docker daemon can mount it even when the harness itself runs in a container ([subnet.md](subnet.md#running-in-a-container)).
-- **Leftovers.** The harness removes each container and the model network when its stage ends. One that a killed harness left running, for example when a validator is restarted in the middle of an evaluation, is removed by the next evaluation in the same work directory, before it starts: containers and networks carry the label `suite-owner`, a digest of the work directory they belong to, next to `suite-harness=1`. A base build's container carries the digest of the base's cache folder and is removed before that base is built again. Whatever is never reached this way ends by itself after 24 hours.
+- **Harness source.** Fuel benchmarks run the harness's own Python code in the sandbox. It is copied under the cache first, so the Docker daemon can mount it even when the harness itself runs in a container ([subnet.md](subnet.md#running-in-a-container)).
+- **Leftovers.** The harness removes each container when its stage ends. One that a killed harness left running, for example when a validator is restarted in the middle of an evaluation, is removed by the next evaluation in the same work directory, before it starts: containers carry the label `suite-owner`, a digest of the work directory they belong to, next to `suite-harness=1`. A base build's container carries the digest of the base's cache folder and is removed before that base is built again. Whatever is never reached this way ends by itself after 24 hours.
 - **A container that is gone.** A step that fails while its container is no longer running, as after a restart of the Docker daemon, is reported as `VALIDATOR_DOCKER`, not as the step's failure. A step that ends with exit code 137 is the exception: that is how a step ends that was killed together with its container, which submitted code can bring about by using up the container's memory, so it fails with `MINER_RESOURCE_LIMIT` as any other step that ran out of memory, and as after a timeout nothing more runs in that container.
 
 Limits are in the `limits` block of `product/scoring.yaml`.
-
-## Model
-
-The harness speaks the chat-completions format that most model providers offer. The provider is not chosen yet. Put the settings in `subnet/.env.local`, which git ignores: copy [`subnet/.env.example`](../subnet/.env.example) and fill it in. `suite-harness`, `miner check` and the model tests read it on start. Variables already set in the shell take precedence.
-
-| Variable | Holds |
-|---|---|
-| `SUITE_MODEL_URL` | Base URL of the endpoint, ending before `/chat/completions` |
-| `SUITE_MODEL` | Model name |
-| `SUITE_MODEL_API_KEY` | API key. Inside the sandbox, only the proxy sees it. |
-| `SUITE_MODEL_SETTINGS` | Optional JSON merged into every request, such as `{"temperature": 0}` for providers that accept it |
-| `SUITE_MODEL_NETWORK` | Docker network the sandbox's model proxy joins to reach `SUITE_MODEL_URL`. Default `bridge`. Set it when the endpoint runs in another Docker network, as in the full end-to-end test. |
-
-There is no seed, so model verdicts can differ between runs. Agreement comes from the majority of 3 agent runs, the median of 3 reviews, and the stake-weighted median across validators.
-
-Without a model, `miner check` still runs every gate and every test and counts the review component of quality as 1, but the browser agent does not run, so every feature criterion stays unverified. A feature claim is then worth nothing, and a submission whose claims are mostly features ends with `MINER_CLAIMS_INFLATED`, because its verified value is under half of what it claims. That says nothing about the feature itself. Bug, performance and maintenance claims are checked without a model.
 
 ## Modes
 
@@ -269,27 +251,36 @@ Each report records its mode in `harness.mode`.
 
 | Mode | Used by | Runs |
 |---|---|---|
-| `full` | Validators, `miner check` | Every stage |
-| `screen` | The coordinator's screener | Intake, rebase, scope, and the candidate build with its static checks and unit tests. No browser tests, claims or scoring. |
-| `merge` | The coordinator's merge queue | Every gate, on the winner rebased onto current main. The browser test stage runs the merged result's whole suite, the submission's own tests included, and fails on any test that does not also fail on main. No claims, agent runs, review or scoring, which validators have already done. |
-| `scripted` | Loop tests and the end-to-end test | Intake, rebase, scope, claims, similarity and scoring as usual, but test outcomes and agent verdicts come from a JSON file, and no sandbox stage runs |
+| `full` | Validators, `miner check` | Every gate, then value and score |
+| `screen` | The coordinator's screener | Intake, rebase, scope, and the candidate build with its static checks and unit tests. No validation tests, benchmarks or scoring. |
+| `merge` | The coordinator's merge queue | Every gate, on the winner rebased onto current main, then the winner check. No scoring, which validators have already done. |
+| `scripted` | Loop tests and the end-to-end test | Intake, rebase, scope, value, similarity and scoring as usual, but no sandbox stage runs: validation outcomes come from markers in the trees |
 
-A scripted evidence file looks like this. Tests not listed take `default_test`, and criteria not listed take `default_agent`:
+### The winner check
+
+In `merge` mode the last gate is `winner-check`. The built winner is served in the sandbox and the owner's interface check and accessibility spec run against it in Chromium, Firefox and WebKit. The same run on main, kept per commit and project, says what is new. [validation.md](validation.md#the-winner-check) lists what the check uses and how an issue gets its severity.
+
+| Result | Report | What the merge queue does |
+|---|---|---|
+| No new issue | `status: scored`, `winner_check.status: passed` | Merges the winner |
+| A new issue | `status: failed` with `MINER_WINNER_CHECK`; `winner_check` holds the issues, the severity of the worst one and its penalty | Does not merge it, records the penalty and checks the next best submission |
+| The check could not run, on main or on the winner | `status: error` with `VALIDATOR_BASE_BROKEN` or `VALIDATOR_DOCKER` | Runs the check once more. If it cannot run then either, the project merges nothing that round and nobody is penalised |
+
+A failure in the check runs once more before it counts. A winner's run that is stopped at the time limit (`interface` in `limits.step_seconds`) is an issue of medium severity. Main's own run stopped at the limit, or ended before any test ran, is no baseline: the check then counts as one that could not run.
+
+After a winner merges, its own run is kept as main's for the commit it became, so the next winner check on that commit does not run main's again. This is skipped when another project merged while the winner was checked, because the winner was then rebased once more before it merged.
+
+### Scripted evidence
+
+Scripted mode exists so the round loop can be tested in seconds. Never use it in production. A spec id passes on a tree when a source file of the project's tool holds the line `// meets: <id>`, so main's outcomes follow what merged. A change whose added lines hold `// winner-issue: <severity>` fails the scripted winner check with that severity. The evidence file can name ids that fail whatever the trees say:
 
 ```json
-{
-  "default_test": {"base": "failed", "candidate": "passed"},
-  "tests": {"tools/pdf-toolkit/tests/e2e/merge/weak.spec.ts": {"base": "passed", "candidate": "passed"}},
-  "default_agent": ["pass", "pass", "pass"],
-  "agent": {"pdf.merge.invalid": ["fail", "pass", "fail"]}
-}
+{"failing": ["example.convert.two"]}
 ```
-
-Scripted mode exists so the round loop can be tested in seconds. Never use it in production.
 
 ## Without Docker
 
-`suite_harness.local` runs the harness's gates without Docker, for the [development sim](devsim.md). Its validator and its miners call the same `run_check` with the same commands. The steps come from `candidate_steps` in `gates/build.py`, which holds each step as argument lists: the Docker path renders them as one bash script, and the local runner runs them without a shell, so they also run on Windows. A submission cannot change the shell, so neither path builds it for one; the sim's promotion test does. The local check leaves out copy detection, claims, the browser agent, the LLM review and benchmarks.
+`suite_harness.local` runs the harness's gates without Docker, for the [development sim](devsim.md). Its validator and its miners call the same `run_check` with the same commands. The steps come from `candidate_steps` in `gates/build.py`, which holds each step as argument lists: the Docker path renders them as one bash script, and the local runner runs them without a shell, so they also run on Windows. A submission cannot change the shell, so neither path builds it for one; the sim's promotion test does. The local check runs the same validation tests and scores them the same way. It leaves out copy detection and benchmarks and counts no speedup or maintenance value, and it reads its quality weights from `product/devsim.yaml`.
 
 Nothing limits a step's memory or disk there, so the local runner reads some failures differently from the sandbox. A command that could not be started, that was killed from outside (as by the system when memory runs out) or that found the disk full is a fault of the machine: the check ends with `VALIDATOR_INTERNAL` and status `error`, and is run again. The local runner cannot tell such a fault from a submission that imitates one: a test that exits with code 137 or prints `No space left on device` ends its check the same way, and in the sim that includes the second check before a merge, which stops the project's merge for the round when it cannot run twice ([devsim.md](devsim.md)). Validation tests that leave no report run once more before the change is blamed. Each command may write 64 MB to its log and its output file together; past that it is stopped and the step fails with `MINER_RESOURCE_LIMIT`. Unlike the sandbox, the local check runs unit tests beside the other static steps and reads the metrics afterwards. A native project's static steps run one at a time, so no step spends its time limit waiting for Cargo's lock on the build directory.
 
@@ -299,10 +290,12 @@ A native project ([D49](decisions/0049-native-tools.md)) has its own steps in `n
 
 ## Known limits
 
-- **Similar work in later rounds counts as reuse.** Submissions in the same round are sealed until it closes, so miners who reach the same solution in one round are all its original authors, and none of them is scored down. A submission in a later round that matches an earlier high-scoring one is scored down, even if its author wrote it independently. Coding agents running the same model can converge: in the test corpus, two of three separately written solutions scored 0.67 against each other.
-- **Unit tests run beside submitted code.** A submission could tamper with its own unit test results. The metrics and the build leave the build container before any unit test runs, and main's browser tests, the linked-test checks and the browser agent run in separate containers, so tampering cannot change the measured metrics, hide a regression or fake a feature.
+- **Similar work in later rounds counts as reuse.** Submissions in the same round are sealed until it closes, so miners who reach the same solution in one round are all its original authors, and none of them is scored down. A submission in a later round that matches an earlier high-scoring one is scored down, even if its author wrote it independently. Coding agents running the same model can converge.
+- **Validation tests run beside submitted code.** A validation test imports the tool's headless session, so the tool's code runs in the test's process. The tests run in a container of their own, after the metrics and the build have left the build container, and the import rules and the security scan limit what a tool's code may load.
+- **Unit tests run beside submitted code.** A submission could tamper with its own unit test results. That decides nothing: the unit tests carry no value, and the validation tests run in separate containers.
 - **Memory is not benchmarked.** Benchmarks measure time, fuel and output size, not memory use. Fuel counts instructions, not the time each one takes.
-- **Agent accuracy needs a model to measure.** The corpus tests use a scripted model, which checks the harness around the agent but not the agent's judgement. `pytest -m model` measures that once a model is configured.
+- **Benchmarks with the `playwright` runner drive a browser.** Validation tests run no browser, but a project that has such a benchmark still runs Chromium for it in every evaluation.
+- **Native projects.** The Docker pipeline does not evaluate native projects yet; the local check does ([Native tools](#native-tools)).
 
 ## Tests
 
@@ -312,17 +305,16 @@ From `subnet/`:
 |---|---|
 | `uv run pytest` | Unit tests. No Docker needed. |
 | `uv run pytest -m docker harness/tests/sandbox` | Sandbox limits, benchmark runners and `serve.sh` with PostgreSQL, against real containers |
-| `uv run pytest -m docker harness/tests/corpus` | The Phase 2 exit criteria against the corpus in `harness/tests/corpus`: every gate failing for its intended reason, copies, conflicts, oversized patches and two independent runs agreeing |
-| `uv run pytest -m model harness/tests/corpus` | Browser agent agreement with expected verdicts. Needs a model (see [Model](#model)). |
-| `uv run pytest -m docker e2e/test_recipes.py` | Each simulated miner's recipe through the full harness: every claimed criterion verified by the stub agent through the real UI. Use `-k <recipe>` for one. |
+| `uv run pytest -m docker harness/tests/corpus` | The corpus below through the real sandbox: every gate failing for its intended reason, a copy scored down, a winner check that passes and one that fails, and two independent runs agreeing |
+| `uv run pytest -m docker e2e/test_recipes.py` | Each simulated miner's recipe through the full harness: the validation tests newly pass for the criteria the recipe meets, and one winner goes through the winner check in every browser. Use `-k <recipe>` for one. |
 | `uv run pytest -m full e2e/test_full_loop.py -s` | The round loop on a local chain with the full harness and real PDF toolkit changes ([subnet.md](subnet.md#full-mode)) |
 
-The corpus in `harness/tests/corpus/submissions/` is a set of submissions, each built to pass or to fail one specific check. `base.patch` adds a merge feature and a merge benchmark to the PDF toolkit, and every submission applies on top of it. Each submission has a `change.patch`, a `manifest.yaml` and an `expected.yaml` with the expected status, error code and verified criteria. The tests run them against a throwaway repository made from the working tree, with the scripted model in `model-script.json` in place of a real one and the faster settings in `scoring-fast.yaml`.
+The corpus in [`harness/tests/corpus/cases.py`](../subnet/harness/tests/corpus/cases.py) is a set of submissions, each built to pass or to fail one specific check. A case is a sample change from `e2e/submissions/`, or a small change to the example crate, with one defect added. The tests build each case against a throwaway repository made from the working tree, whose main already holds the workspace sample, and use the faster settings in `scoring-fast.yaml`.
 
-| Submissions | Built to |
+| Cases | Built to |
 |---|---|
-| `good-reorder`, `perf-merge`, `crate-change` | Pass: a feature, a verified 4x speedup, and a Rust change through the crate build, Clippy, `cargo test` and the fuel regression check |
-| `broken-reorder`, `inflated`, `weak-tests` | Pass some claims and fail others: a merge that ignores the new order, claims beyond what was built, tests that also pass on main |
-| `bad-*` | Fail one gate each: scope, protected file, dependency change, structure, security, types, unit tests, main's browser tests, accessibility |
-| `conflict`, `hanging-test`, `memory-hog` | Hit a limit: a rebase conflict, the time limit, the memory limit |
-| `copy-reorder`, `indep-1` to `indep-3` | Copy detection: a renamed copy, and three separately written implementations of the same criteria |
+| `good`, `partial`, `faster`, `crate-change` | Pass: a feature its validation tests complete, part of a feature (worth nothing), a measured speedup of a performance target, and a Rust change through the crate build, Clippy, `cargo test` and the fuel regression check |
+| `bad-*` | Fail one gate each: scope, protected file, dependency change, structure, security, types, unit tests, a validation test that passes on main |
+| `hanging-test`, `memory-hog` | Hit a limit: the time limit, the memory limit |
+| `copy` | Copy detection: the `good` change under other names |
+| `bad-a11y` | Fail the winner check: a new accessibility violation, which validation does not look for |

@@ -18,7 +18,7 @@ RISK_WEIGHTS = {
     "size": 0.2,
     "manifest": 0.15,
     "hot_files": 0.15,
-    "agent_split": 0.1,
+    "flaky": 0.1,
     "disagreement": 0.1,
     "security": 0.3,
 }
@@ -31,16 +31,15 @@ def _objects(value: Any) -> list[dict[str, Any]]:
     return [item for item in value if isinstance(item, dict)] if isinstance(value, list) else []
 
 
-def _agent_split(reports: list[Report]) -> float:
-    """Share of criteria where browser agent runs disagreed: unusual traces are worth a look."""
-    split = total = 0
+def _flaky(reports: list[Report]) -> float:
+    """Share of validation tests that passed only when run a second time: a change that makes the
+    owner's tests unsteady is worth a look."""
+    flaky = total = 0
     for report in reports:
-        for claim in _objects(report.report.get("claims")):
-            for criterion in _objects(claim.get("criteria")):
-                verdicts = {str(run.get("verdict")) for run in _objects(criterion.get("runs"))}
-                total += 1
-                split += len(verdicts) > 1
-    return split / total if total else 0.0
+        for row in _objects(report.report.get("tests")):
+            total += 1
+            flaky += bool(row.get("flaky"))
+    return flaky / total if total else 0.0
 
 
 def _disagreement(reports: list[Report]) -> float:
@@ -138,7 +137,7 @@ def merge_risks(
             "size": min(1.0, lines_of[submission.id] / 1000),
             "manifest": 1.0 if any(f.endswith("/tool.yaml") for f in files) else 0.0,
             "hot_files": min(1.0, sum(touched[f] - 1 for f in files) / 10),
-            "agent_split": _agent_split(reports),
+            "flaky": _flaky(reports),
             "disagreement": _disagreement(reports),
             "security": _security(audit_of.get(submission.id)),
         }

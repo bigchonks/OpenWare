@@ -13,7 +13,7 @@ How the owner runs the subnet in public: the coordinator and indexer, signed ima
 | Release service | A Cloudflare Worker with the releases R2 bucket | [`services/releases`](../../services/releases) |
 | Subnet site | Any static host | [`apps/subnet-site`](../../apps/subnet-site) |
 
-The coordinator needs Docker access: its screener and merge queue run the harness. Give the server the validator hardware in [validator.md](validator.md#requirements).
+The coordinator needs Docker access: its screener and merge queue run the harness. The merge queue also runs the winner check, which serves a round's winner in the sandbox and uses its interface in Chromium, Firefox and WebKit before it merges ([validation.md](../validation.md#the-winner-check)). Give the server the validator hardware in [validator.md](validator.md#requirements).
 
 ## Keys
 
@@ -55,7 +55,7 @@ docker inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' <registry>/
 
 ## 4. Coordinator and indexer
 
-On the server, copy `subnet/deploy/owner` to a directory, copy `.env.example` to `.env` there, and fill in every value. Docker Compose reads that file, so nothing has to be set in the console. Set `SUITE_IMAGE` to the digest in `image.txt`. Then create the repository the coordinator merges into, and start the services. In the commands, `<deployment directory>` is the directory you copied to, `<data directory>` is the path you gave `SUITE_DATA_DIR`, and `<repository URL>` is the repository whose main the subnet starts from:
+On the server, copy `subnet/deploy/owner` to a directory, copy `.env.example` to `.env` there, and fill in every value. Docker Compose reads that file, so nothing has to be set in the console. The `SUITE_MODEL_*` values are for the post-merge security audit only. No evaluation, screening or merge check uses a model, and validators and miners need none. Set `SUITE_IMAGE` to the digest in `image.txt`. Then create the repository the coordinator merges into, and start the services. In the commands, `<deployment directory>` is the directory you copied to, `<data directory>` is the path you gave `SUITE_DATA_DIR`, and `<repository URL>` is the repository whose main the subnet starts from:
 
 <!-- test: owner-start -->
 ```sh
@@ -142,6 +142,7 @@ The site's public pages read the coordinator's public API. The owner page asks f
 
 ## Day to day
 
-- **Spec.** Edit `product/spec/<project>.yaml` and merge it to main. Features and bugs are tasks; each bug names its feature and severity. Changes apply from the next round.
+- **Spec.** Edit `product/spec/<project>.yaml` and merge it to main. Features and bugs are tasks; each bug names its feature and severity. Write one validation test for each criterion and each bug with it, titled with the id ([validation.md](../validation.md#writing-validation-tests)): the tests are how validators decide that a task is done, so a task without a test can never be met. Changes apply from the next round.
+- **Winner check.** A round's record lists each submission the merge queue passed over, with the reason. One that failed the winner check has the severity of its worst issue and the penalty. A check that could not run merges nothing for that project in that round and penalises nobody; the coordinator's log says why.
 - **Audit findings.** The owner page lists the post-merge security audit's findings, most severe first. They never block a merge or become tasks; list a bug in the spec, revert the merge or turn off the tool.
 - **Emergency controls.** Revert a merge, pause a project or ban a coldkey from the owner page. Each action is published to the ledger with its reason.

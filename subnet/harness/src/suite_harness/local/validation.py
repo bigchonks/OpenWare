@@ -4,8 +4,8 @@ Node against the tool's headless session. No browser runs and nothing is clicked
 import json
 import re
 import sys
-from collections.abc import Iterable
-from dataclasses import dataclass
+from collections.abc import Callable, Collection, Iterable
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -40,6 +40,71 @@ class CodeResult:
     fault: str | None = None
     """For a run that left no report: how this machine kept it from running (`machine_fault`),
     which says nothing about the tool."""
+
+
+def label(key: TestKey) -> str:
+    return f"{key[0]} > {key[1]}"
+
+
+def confirm_kept(
+    base: dict[TestKey, str], result: CodeResult, rerun: Callable[[list[str]], CodeResult]
+) -> tuple[CodeResult, frozenset[TestKey], list[TestKey]]:
+    """Holds a candidate's run to the tests that pass on the base: each must still pass. One that
+    fails runs once more, through `rerun` with its files, and fails the change only if it fails
+    again. A test the owner's code skips, as a bad-input test does when the tool answered but
+    slowly, fails nothing. Gives the result with the tests that passed the second time counted
+    as passed, those tests, and the tests that still fail."""
+    kept = {key for key, outcome in base.items() if outcome == "passed"}
+    failing = sorted(k for k in kept if result.outcomes.get(k) not in ("passed", "skipped"))
+    flaky: frozenset[TestKey] = frozenset()
+    if failing:
+        again = rerun(sorted({k[0] for k in failing}))
+        flaky = frozenset(k for k in failing if again.outcomes.get(k) == "passed")
+        if flaky:
+            outcomes = {**result.outcomes, **dict.fromkeys(flaky, "passed")}
+            result = replace(result, outcomes=outcomes)
+        failing = [k for k in failing if k not in flaky]
+    return result, flaky, failing
+
+
+def kept_failure(failing: list[TestKey], result: CodeResult) -> HarnessError:
+    """Why a change fails when validation tests that pass on the base no longer do."""
+    errors = [f"{label(k)}:\n{result.errors[k]}" for k in failing if k in result.errors][:5]
+    return HarnessError(
+        ErrorCode.MINER_TESTS,
+        "These validation tests pass on the base and must still pass:\n"
+        + "\n".join(label(k) for k in failing[:20])
+        + ("\n\n" + "\n\n".join(errors) if errors else ""),
+    )
+
+
+def test_rows(
+    base: dict[TestKey, str],
+    result: CodeResult | None,
+    flaky: Collection[TestKey],
+    known: Collection[str],
+) -> list[dict[str, Any]]:
+    """One row per validation test for a report: its outcome on the base and on the candidate,
+    the spec id it stands for when its title is one of `known`, and why it failed."""
+    if result is None:
+        return []
+    rows = []
+    for key in sorted(set(base) | set(result.outcomes)):
+        file, title, kind = key
+        row: dict[str, Any] = {
+            "file": file,
+            "title": title,
+            "project": kind,
+            "spec_id": title if title in known else None,
+            "base": base.get(key, "missing"),
+            "candidate": result.outcomes.get(key, "missing"),
+        }
+        if key in result.errors:
+            row["error"] = result.errors[key]
+        if key in flaky:
+            row["flaky"] = True
+        rows.append(row)
+    return rows
 
 
 def validation_files(tree: Path, project: Project) -> list[str]:

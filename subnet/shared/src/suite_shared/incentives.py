@@ -52,7 +52,8 @@ def ema_alpha(round_seconds: float, half_life_hours: float) -> float:
 
 @dataclass(frozen=True, slots=True)
 class RoundResult:
-    """A miner's best submission score in one project for one round, and whether it merged."""
+    """A miner's best submission score in one project for one round, less any winner check
+    penalty, and whether it merged."""
 
     hotkey: str
     project: str
@@ -68,13 +69,14 @@ def update_scores(
 ) -> dict[ScoreKey, float]:
     """S = max(0, a * x + (1 - a) * S), where x is the round's best score, boosted if it merged.
 
-    Miners with a score but no result this round get x = 0 and decay.
+    Miners with a score but no result this round get x = 0 and decay. A result can be below 0,
+    for a winner that lost a winner check penalty, and then takes from the score.
     """
     inputs: dict[ScoreKey, float] = {}
     for result in results:
         x = result.score * (1 + winner_boost) if result.merged else result.score
         key = (result.hotkey, result.project)
-        inputs[key] = max(inputs.get(key, 0.0), x)
+        inputs[key] = max(inputs[key], x) if key in inputs else x
     updated = {}
     for key in set(scores) | set(inputs):
         value = max(0.0, alpha * inputs.get(key, 0.0) + (1 - alpha) * scores.get(key, 0.0))
@@ -160,5 +162,5 @@ def miner_weights(
     return {k: v / total for k, v in sorted(holders.items())}
 
 
-WEIGHTS_VERSION = 1
+WEIGHTS_VERSION = 2
 """Bumped with every change to scoring code, so validators must run the current version."""

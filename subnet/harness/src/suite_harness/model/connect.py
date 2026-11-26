@@ -24,7 +24,7 @@ class FakeChat:
 
 
 def direct_client(config: ModelConfig) -> Chat:
-    """A client for calls made outside the sandbox, such as the quality review."""
+    """A client for the owner's audit model."""
     if config.fake is not None:
         return FakeChat(FakeModel.load(config.fake))
     if not config.configured:

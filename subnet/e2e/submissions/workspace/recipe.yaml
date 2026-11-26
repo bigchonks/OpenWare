@@ -2,9 +2,6 @@
 # opening, selecting and saving pages.
 project: pdf-toolkit
 capabilities: [files.open, files.save]
-claims:
-  - type: feature
-    criteria:
-      [pdf.workspace.open, pdf.workspace.start, pdf.workspace.save, pdf.workspace.select,
-       pdf.workspace.select-all, pdf.workspace.invalid]
-    tests: [tools/pdf-toolkit/tests/e2e/workspace/workspace.spec.ts]
+meets:
+  [pdf.workspace.open, pdf.workspace.start, pdf.workspace.save,
+   pdf.workspace.select, pdf.workspace.select-all, pdf.workspace.invalid]

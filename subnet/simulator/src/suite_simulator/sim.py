@@ -1,7 +1,6 @@
 """Runs synthetic miners through the real scoring, similarity, consensus, ledger and weight code.
 
-Only the harness's measurements are simulated: a feature counts as verified when the work
-implements it. Everything after that is the production code path.
+Only the harness's measurements are simulated: a feature counts when the work implements it. Everything after that is the production code path.
 """
 
 import hashlib
@@ -12,7 +11,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from suite_harness.scoring import inflated, submission_score, submission_value
+from suite_harness.scoring import submission_score, submission_value
 from suite_harness.similarity.fingerprint import Fingerprints
 from suite_harness.similarity.verdict import best_match, comparison_set, multiplier, should_check
 from suite_shared.consensus import SignedReport, combine
@@ -109,29 +108,15 @@ class Simulation:
             if other.score >= self.scoring.similarity.min_score
         )
         return EvaluationContext(
-            item.id,
-            item.key.coldkey,
-            item.committed_at,
-            frozenset(self.market.met),
-            comparisons=comparisons,
+            item.id, item.key.coldkey, item.committed_at, comparisons=comparisons
         )
 
     def _report(self, item: Live) -> dict[str, Any]:
-        """What every validator's harness would report: verified value, similarity and score."""
+        """What every validator's harness would report: the value of the features the work newly
+        completes, similarity and score."""
         project, work = item.work.project, item.work
-        claimed = sum(self.market.value(project, c) for c in work.claimed)
-        verified_ids = [
-            c for c in work.claimed if c in work.implemented and c not in self.market.met
-        ]
+        verified_ids = [c for c in work.implemented if c not in self.market.met]
         verified = sum(self.market.value(project, c) for c in verified_ids)
-        if inflated(verified, claimed, self.scoring):
-            return {
-                "status": "failed",
-                "error": {"code": "MINER_CLAIMS_INFLATED"},
-                "value": 0.0,
-                "submission_score": 0.0,
-                "claims": [],
-            }
         before = submission_score(submission_value(verified, work.quality, 1.0), self.scoring)
         mult, sim = 1.0, 0.0
         if should_check(before, self.scoring.similarity):
@@ -147,9 +132,7 @@ class Simulation:
             "value": value,
             "submission_score": submission_score(value, self.scoring),
             "similarity": {"score": sim},
-            "claims": [
-                {"type": "feature", "criteria": [{"id": c, "verified": True} for c in verified_ids]}
-            ],
+            "criteria": verified_ids,
             "fingerprints": [],
         }
 

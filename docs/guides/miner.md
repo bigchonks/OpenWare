@@ -1,6 +1,6 @@
 # Miner guide
 
-Miners write the suite's tools. Each round, you pick open tasks from the spec, change the tool's code, check the change with the same harness validators run, and submit it sealed. Every valid submission earns score; the best one per project merges and earns a boost.
+Miners write the suite's tools. Each round, you pick open tasks from the spec, change the tool's code, check the change with the same harness validators run, and submit it sealed. You claim nothing: the owner's validation tests decide what your change adds. Every valid submission earns score; the best one per project merges and earns a boost.
 
 How a submission is scored is in [scoring.md](../scoring.md). How scores become weights is in [incentives.md](../incentives.md).
 
@@ -8,7 +8,8 @@ How a submission is scored is in [scoring.md](../scoring.md). How scores become 
 
 - Linux or macOS with Docker, git, Node.js LTS with pnpm, and [uv](https://docs.astral.sh/uv/).
 - A Bittensor wallet whose hotkey is registered on the subnet, and some alpha in its coldkey for upload fees.
-- For feature claims: an API key for the pinned model the owner announces. `miner check` needs it to verify a feature; bug, performance and maintenance claims are checked without it.
+
+No model and no API key are needed. Every check runs code only.
 
 ## Set up
 
@@ -31,7 +32,6 @@ Copy `subnet/.env.example` to `subnet/.env.local`, which git ignores, and set th
 | `SUITE_CHAIN_URL` | A chain endpoint, such as `wss://entrypoint-finney.opentensor.ai:443` |
 | `SUITE_NETUID` | The subnet's netuid |
 | `SUITE_MINER_WALLET_NAME`, `SUITE_MINER_WALLET_HOTKEY` | Your wallet and hotkey names, which `submit` and `status` use. The hotkey name defaults to `default` |
-| `SUITE_MODEL_URL`, `SUITE_MODEL`, `SUITE_MODEL_API_KEY` | The pinned model's endpoint and name, and your API key ([harness.md](../harness.md#model)) |
 
 `SUITE_MINER_WALLET_PATH` names a wallet directory other than `~/.bittensor/wallets`. On a local development chain, `SUITE_MINER_DEV_URI`, such as `//Alice`, replaces the wallet.
 
@@ -42,17 +42,25 @@ Copy `subnet/.env.example` to `subnet/.env.local`, which git ignores, and set th
 uv run miner spec
 ```
 
-It lists the open round, each project's open criteria by priority group (1 is the most important) with what each feature depends on, and open bugs with their severity. A criterion is open until a merged submission meets it; a bug is open until a merged submission fixes it. A feature counts only once all its criteria are met, so claim every open criterion of each feature you deliver. A feature that depends on others counts only once they are complete, already or in the same submission, so build what it depends on first. The owner writes every task in `product/spec/<project>.yaml`, with Given, When and Then for each.
+It lists the open round, each project's open criteria by priority group (1 is the most important) with what each feature depends on, and open bugs with their severity. A criterion is open until a merged submission meets it; a bug is open until a merged submission fixes it. A feature counts only once all its criteria are met, so deliver every open criterion of a feature in one submission. A feature that depends on others counts only once they are complete, already or in the same submission, so build what it depends on first. The owner writes every task in `product/spec/<project>.yaml`, with Given, When and Then for each, and one validation test for each in the project's validation folder, `tests/validation/<project>` unless [`product/projects.yaml`](../../product/projects.yaml) names others. The test's title is the task's id.
 
 ## Make the change
 
-- Change only `tools/<project>/`. Any of the tool's source may change, including code other miners wrote, but only the browser tests of the features you claim. Every browser test on main must still pass. Code used by two or more features goes in `src/shared/`, state they share in `src/model/`.
+- Change only `tools/<project>/`. Any of the tool's source may change, including code other miners wrote. Code used by two or more features goes in `src/shared/`, state they share in `src/model/`.
+- Build each feature behind the tool's headless session: `createSession` in `tools/<project>/src/headless.ts`, which runs in Node without a browser. The validation tests open files in that session, run the commands the spec lists and check the state and the saved file. The interface shows the session's state and runs every command through it. [validation.md](../validation.md) has the session's calls and the conventions for commands.
+- Read the validation test of each task you work on. It says exactly what is checked. Tests under `tests/` are the owner's and a submission cannot change them.
+- Every validation test that passes on main must still pass with your change. A change that breaks one fails with `MINER_TESTS`.
 - Follow [docs/structure.md](../structure.md). `pnpm structure check` runs the same structure gate validators run.
 - Style with the shell's theme tokens and follow [docs/styling.md](../styling.md). The same check enforces its rules.
-- Add browser tests in `tools/<project>/tests/e2e/<feature>/` that fail without your change and pass with it. Validators run them on the base commit and on yours.
 - Use only the packages your project allows in `product/projects.yaml`. Never change `bench/`, lockfiles or anything outside the tool.
 
-### Browser test helpers
+### The interface
+
+Validation never opens a browser, so it does not see your interface. The round's best submission goes through the owner's winner check before it merges: each control and shortcut the spec lists for a command your build implements is used in Chromium, Firefox and WebKit, and the accessibility spec runs. A winner whose interface has a new issue is not merged, loses a penalty from its round result and is not tried again ([scoring.md](../scoring.md#winners-and-merging)). So wire each feature's controls to its commands as the spec describes them, and try them in a browser before you submit. [validation.md](../validation.md#controls-the-winner-check-can-use) says how each kind of control is used.
+
+### Your own browser tests
+
+A tool may keep browser tests in `tools/<project>/tests/e2e/<feature>/`. They are yours: validators do not run them and they add no value. You may add files freely. An existing test file may be rewritten or deleted only in the folder of a feature for which your change makes a validation test newly pass.
 
 Browser tests import `test` and `expect` from `@suite/e2e` and run against the real shell. `tools/example/tests/e2e` uses `openTool`, `testFile` and `signIn`.
 
@@ -72,54 +80,46 @@ test("shows who is signed in", async ({ signIn, openTool }) => {
 });
 ```
 
-`signIn` and `addCloudFile` need the accounts service. The local stack (`pnpm e2e`) runs it, and so does the harness: each shell it serves has its own empty accounts database in the sandbox. Every `signIn` creates a new account, so a test never sees another test's account or files.
-
-## Write the manifest
-
-Each submission carries a manifest naming what it claims. A feature claim lists every open criterion of the feature, because a feature counts only once all its criteria are met:
-
-```yaml
-project: pdf-toolkit
-claims:
-  - type: feature
-    criteria: [pdf.rotate.selected, pdf.rotate.all]
-    tests: [tools/pdf-toolkit/tests/e2e/rotate/rotate.spec.ts]
-```
-
-A bug fix names the bug's id from the spec and a regression test that fails before the fix and passes after it:
-
-```yaml
-project: pdf-toolkit
-claims:
-  - type: bug
-    bug: pdf.split.bug-empty-range
-    tests: [tools/pdf-toolkit/tests/e2e/split/empty-range.spec.ts]
-```
-
-Claim only what you deliver. A submission whose verified value is under half its claimed value scores zero. Each submission claims at most 10 criteria. The full format, with performance and maintenance claims, is in [harness.md](../harness.md#the-manifest).
+`signIn` and `addCloudFile` need the accounts service, which the local stack (`pnpm e2e`) runs. Every `signIn` creates a new account, so a test never sees another test's account or files.
 
 ## Check, then submit
 
-Run the whole harness on your change, exactly as validators will:
+Run the whole harness on your change, exactly as validators will. `<project>` is the id of the project you changed, such as `pdf-toolkit`:
 
 ```sh
-uv run miner check --manifest manifest.yaml
+uv run miner check --project <project>
 ```
 
-It checks the patch `submit` would send: your working tree against `origin/main`, limited to your project's tool directory. Changes elsewhere, the manifest file among them, are not part of a submission, and `check` lists them. Run `git fetch origin` first so that `origin/main` is current. It prints each gate, each claim and the score.
+It checks the patch `submit` would send: your working tree against `origin/main`, limited to your project's tool directory. Changes elsewhere are not part of a submission, and `check` lists them. Run `git fetch origin` first so that `origin/main` is current.
 
-Without the model settings the browser agent does not run and the output says so. No feature criterion is verified then, so a submission whose claims are mostly features ends with `MINER_CLAIMS_INFLATED`, whether or not the features work. Set the model before you rely on the check for a feature claim.
+It prints each gate, then what the validation tests say, then the value and the score:
 
-When the check passes, submit:
+| Line | Means |
+|---|---|
+| `met <id>` | The test of this criterion or bug fails on main and passes with your change |
+| `LOST <id>` | The test passes on main and fails with your change. The submission fails |
+| `feature <id>: complete, value <n>` | Your change completes the feature, and it counts |
+| `feature <id>: not complete, ... missing <ids>` | Some of its criteria pass and the listed ones do not. It is worth nothing yet |
+| `feature <id>: complete, but waits on <ids>` | A feature it depends on is not complete. It is worth nothing yet |
+| `bug <id>: fixed, value <n>` | Your change fixes the bug |
+| `<benchmark>: <n>x faster, value <n>` | A benchmark that is a performance target got significantly faster |
+| `maintenance: value <n>` | The metrics show duplicated lines removed or baseline entries cleared |
+| `<n> of <m> criteria and bugs pass` | How much of the project's spec passes with your change |
+
+`--json` prints the full report, with every test's outcome and the end of each failure message.
+
+When the check shows what you expect, submit:
 
 <!-- test: miner-submit -->
 ```sh
-uv run miner submit --manifest manifest.yaml
+uv run miner submit --project <project>
 ```
 
 `submit` builds the patch from your tool directory against `origin/main`, seals it, burns alpha if your upload credit is short, uploads it and commits the keys to the chain with a timelock. Nobody, including the owner, can read it before the round closes. The burn is the only step your coldkey signs, so `submit` asks for its password; `check`, `spec` and `status` never read the coldkey.
 
-`submit` stops when the round closes within 20 seconds, also when that happens while it waits for the burn or uploads: a commitment that lands after the close would be revealed at once and count for nothing. It says whether the uploads were already charged; run it again in the next round. Pass `--manifest` once per project to submit to several projects in one round. A second `submit` in the same round needs `--replace` and every project again.
+You write no manifest. The submission carries one that names the project and the main commit your change was written on, and `submit` fills it in. `--base <commit>` names that commit yourself.
+
+`submit` stops when the round closes within 20 seconds, also when that happens while it waits for the burn or uploads: a commitment that lands after the close would be revealed at once and count for nothing. It says whether the uploads were already charged; run it again in the next round. Pass `--project` once per project to submit to several projects in one round. A second `submit` in the same round needs `--replace` and every project again.
 
 ## Follow your submissions
 
@@ -134,5 +134,6 @@ It shows each submission's status and score, your moving score per project and y
 
 - One submission per hotkey per project per round. The upload price rises with demand.
 - A submission that fails a gate scores zero but still pays its upload fee. Run `miner check` first.
+- A submission that completes no feature, fixes no bug and measures no improvement scores zero. Finish a feature before you submit it.
 - A criterion that merged is worth nothing to later submissions. Check `miner spec` before you start and again before you submit.
 - Copying recent high-scoring work lowers your value in proportion to the similarity.

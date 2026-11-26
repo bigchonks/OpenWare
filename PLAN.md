@@ -106,7 +106,7 @@ The owner-set values live in `product/chain.yaml`; `suite-subnet setup` applies 
 
 ## 4. Product spec
 
-The owner keeps a product spec under `product/`, with features in priority groups. Miners decide what to work on: a spec feature, a bug fix, a performance gain or a maintenance change. Validators verify what each contribution claims and turn it into value using the published rules below.
+The owner keeps a product spec under `product/`, with features in priority groups. Miners decide what to work on: a spec feature, a bug fix, a performance gain or a maintenance change. Validators measure what each contribution adds and turn it into value using the published rules below. A contribution claims nothing.
 
 ### Projects
 
@@ -151,7 +151,7 @@ perf_targets:
     usage_weight: 0.3
 ```
 
-The interface describes how the tool fits together as one piece of software: its layout and the rules every feature follows, so features build into one application instead of standing apart as separate panels. Criteria use Given, When, Then so that a test and a browser agent can both check them. Each criterion has one observable outcome.
+The interface describes how the tool fits together as one piece of software: its layout and the rules every feature follows, so features build into one application instead of standing apart as separate panels. Criteria use Given, When, Then so that a test can check them. Each criterion has one observable outcome, and the owner writes one validation test for it ([docs/validation.md](docs/validation.md)).
 
 ### Value rules
 
@@ -197,7 +197,7 @@ A criterion is open until a merged contribution meets it, and a feature is open 
 ### Bugs
 
 - The owner lists bugs in `product/spec/<project>.yaml`, next to features: each names its feature and severity, with Given, When and Then for the correct behaviour ([D32](docs/decisions/0032-bugs-in-the-spec.md)). A bug is open until a merged submission fixes it.
-- A fix must include a regression test that fails on the base commit and passes with the fix.
+- The owner writes one validation test per bug. A fix counts when that test fails on main and passes with the fix.
 - Nobody is penalised for causing a bug. Bugs are expected in a code base that changes this fast, and fixing them is paid work.
 
 ## 5. Rounds and commit-reveal
@@ -219,26 +219,18 @@ Rounds decide which code ships. Payment follows each miner's moving-average scor
 
 The commitments pallet allows one live record per hotkey per subnet, at no fee. Space is charged by ciphertext length against a budget of 3,100 bytes per hotkey per tempo. A `TimelockEncrypted` field (up to 1,024 bytes) is decrypted by the chain on its own at the target drand round.
 
-1. For each project, the miner builds a patch and a contribution manifest (below), bundles them, and generates a random 32-byte key `K`.
+1. For each project, the miner builds a patch and a manifest (below), bundles them, and generates a random 32-byte key `K`.
 2. The miner encrypts the bundle with AES-256-GCM under `K` and uploads the ciphertext to the coordinator in a btauth-signed request. The coordinator stores it and returns `blob_sha256`.
 3. The miner calls `set_commitment` once per round with a `TimelockEncrypted` field whose plaintext lists `{project, blob_sha256, bundle_sha256, K}` for each submission, sealed to the drand round at which the current round closes.
 4. When the round closes, the chain decrypts the commitment. Validators and the coordinator read `K` from `RevealedCommitments` or the `CommitmentRevealed` event and decrypt the bundle.
 
 ```yaml
-# contribution manifest, inside the sealed bundle
+# manifest, inside the sealed bundle
 project: pdf-toolkit
 base_commit: 9f2c1e7
-claims:
-  - type: feature
-    criteria: [pdf.rotate.selected, pdf.rotate.all]
-    tests: [tools/pdf-toolkit/tests/e2e/rotate/rotate.spec.ts]
-  - type: bug
-    bug: pdf.merge.bug-lost-bookmarks
-    tests: [tools/pdf-toolkit/tests/lost-bookmarks.spec.ts]
-  - type: perf
-    benchmark: tools/pdf-toolkit/bench/merge.yaml
-    claimed_speedup: 1.4
 ```
+
+The manifest names the project and the main commit the change was written on. It claims nothing: validators measure what the change adds ([section 6](#6-evaluation-pipeline)).
 
 ### Properties
 
@@ -259,28 +251,28 @@ Each upload burns a small amount of alpha, verified from the `AlphaBurned` event
 reveal ─► screener (owner) ─► validators (every permit holder) ─► score reports ─► merge queue
 ```
 
-**Screener (owner-run, cheap):** rebases the patch, checks scope and size, runs lint, typecheck, the dependency allowlist and the miner's own tests. It records failures in the ledger with a reason code. The screener only saves validator compute: validators re-run every gate, so it cannot change rewards.
+**Screener (owner-run, cheap):** rebases the patch, checks scope, runs lint, typecheck, the dependency allowlist, the build and the miner's own unit tests. It records failures in the ledger with a reason code. The screener only saves validator compute: validators re-run every gate, so it cannot change rewards.
 
 **Full evaluation:** every submission that passes the screener is fully evaluated, because every valid submission earns score, not only winners. Validator compute grows with the number of submissions, so it is controlled by the upload fee, one submission per hotkey per project per round, and the screener.
 
-**No inflated claims:** each claim costs validator time to check. A submission whose verified value is under half its claimed value scores zero.
+**Measuring what a change adds:** nothing is claimed, so nothing has to be checked against a claim ([D58](docs/decisions/0058-public-subnet-validates-with-code.md)).
 
-**Verifying claims:**
-
-| Claim | Verified when |
+| Adds | Counts when |
 |---|---|
-| Feature criterion | The miner's linked tests fail on the base and pass on the candidate, **and** the browser agent confirms the criterion on the candidate in at least 2 of 3 runs, **and** the criterion was still open |
-| Bug | The bug is listed in the spec and not yet fixed, and the regression test fails on the base and passes on the candidate |
-| Performance | The benchmark protocol in [section 7](#7-scoring) shows a significant speedup |
-| Maintenance | jscpd reports the duplication removed, and the full suite passes |
+| Feature | The owner's validation tests of all its criteria pass on the candidate, not all of them passed on main, and every feature it depends on is complete |
+| Bug fix | The bug's validation test fails on main and passes on the candidate |
+| Performance | The benchmark protocol in [section 7](#7-scoring) shows a significant speedup on a benchmark the spec lists as a performance target |
+| Maintenance | The metrics show duplicated lines removed or structure baseline entries cleared |
 
-**Browser agent:** a pinned model with a fixed prompt and the least random sampling settings the provider offers. The model provider is not chosen yet. It drives headless Chromium through Playwright, inside the sandbox, against the candidate build. For each criterion it performs the Given and When steps, checks the Then outcome, and returns a structured verdict with a trace and screenshots, which go into the score report. Each submission is limited to 10 claimed criteria, with 90 seconds of agent time per criterion run. Validators run submissions in parallel, and the round length adapts if evaluation runs late.
+**Validation tests:** the owner writes one test per criterion and one per bug, titled with its id. A test runs in Node against the tool's headless session: it opens files, runs the commands the spec lists and checks the state and the saved file. No browser runs, nothing is clicked and no model takes part, so every validator gets the same outcome. Validators run the tests on main and on the candidate, each in its own sandbox container ([docs/validation.md](docs/validation.md)).
 
-**Score reports:** each validator posts a signed report per evaluated submission (verified claims, quality factor, value, agent traces) to the coordinator. Errors are classified as `MINER_*` or `VALIDATOR_*`, so infrastructure faults can be retried without penalising miners.
+**Winner check:** the interface is checked once per round and project, on the owner's server, before the round's best submission merges ([section 8](#8-merging)).
 
-**Sandbox:** follow the Ridges model. Tests run in a separate verifier container, never next to the submitted code, and egress is denied by default. Only the pinned model endpoint is reachable, through a proxy with a per-round budget.
+**Score reports:** each validator posts a signed report per evaluated submission (every validation test's outcome on main and on the candidate, the features completed and bugs fixed, quality factor, value) to the coordinator. Errors are classified as `MINER_*` or `VALIDATOR_*`, so infrastructure faults can be retried without penalising miners.
 
-**Validator hardware (initial):** 16 vCPU, 64 GB RAM, 1 TB NVMe, no GPU, plus an API budget for the pinned agent model. A GPU requirement arrives when media projects open to miners in Phase 11 and is announced to validators before it applies.
+**Sandbox:** follow the Ridges model. Every stage runs in a fresh container, the owner's validation tests in one of their own after the build, and egress is denied: no container has a network.
+
+**Validator hardware (initial):** 16 vCPU, 64 GB RAM, 1 TB NVMe, no GPU. No model and no API key. A GPU requirement arrives when media projects open to miners in Phase 11 and is announced to validators before it applies.
 
 **Auto-update:** each validator runs an updater beside the validator. It installs only image digests signed by the subnet owner hotkey recorded on the chain, never older than the one it runs ([D33](docs/decisions/0033-signed-image-updates.md)). Bumping `weights_version` forces the update.
 
@@ -291,23 +283,22 @@ reveal ─► screener (owner) ─► validators (every permit holder) ─► sc
 | Gate | Check |
 |---|---|
 | Applies cleanly | Rebases onto current `main` without conflicts |
-| Scope | Changes stay inside the paths the claims name ([section 11](#11-code-structure)); protected files never change |
+| Scope | Changes stay inside the project's tool directory ([section 11](#11-code-structure)); protected files never change |
 | Structure | The structure checker, import rules, knip, the reimplementation check and the ratchet all pass ([section 11](#11-code-structure)) |
 | Build and static checks | Typecheck, Biome, rustfmt and Clippy |
 | Dependencies | No change to any `package.json` or `Cargo.toml`, either lockfile, `pnpm-workspace.yaml` or `vendor/`; imports only from the project's `allowed_packages` |
 | Security scan | No network calls outside the bridge, no `eval`, no dynamic script loading, CSP-safe |
-| Full test suite | All existing tests pass, including tests for criteria already met |
+| Validation tests | Every validation test that passes on main still passes, so criteria already met stay met |
 | Correctness | Byte-identical output for documents and data; SSIM or VMAF thresholds for media |
-| Accessibility | No new axe-core violations at serious or critical level |
 | No regressions | No benchmark in the touched tools more than 5% slower, and no output more than 5% larger |
 
 ### Value
 
 ```
-value = similarity_multiplier x quality x Σ verified_claim_value
+value = similarity_multiplier x quality x Σ value of what the change adds
 ```
 
-`similarity_multiplier` is defined below. `quality` runs from 0.5 to 1.0. It combines a pinned LLM review against the spec and the published rubric (median of 3 runs), complexity and duplication deltas, and a check that every changed hunk serves a claim. Unrelated changes lower `quality` rather than failing the submission.
+`similarity_multiplier` is defined below. `quality` runs from 0.5 to 1.0. It is measured from the change alone: 1 less the share of the functions the change adds or modifies whose cognitive complexity is over a published limit. Duplication is not part of it, because the ratchet gate already refuses any increase.
 
 ### Copies and similar work
 
@@ -350,7 +341,7 @@ submission_score = value / (value + half_value)
 With `half_value` at 20, a contribution worth 20 scores 0.5, one worth 60 scores 0.75, and one worth 180 scores 0.9. The highest score in each project is that round's winner.
 
 - **Resubmitting is expected:** a good submission that keeps losing still scores well every round it competes, so the miner's average stays high.
-- **Closed criteria:** once a criterion merges, later claims on it are worth nothing. A submission that loses to a merge covering the same work drops in score until the miner moves on to open work. This is what stops miners from resubmitting the same work forever.
+- **Closed criteria:** once a criterion merges, its test passes on main, so it is worth nothing to later submissions. A submission that loses to a merge covering the same work drops in score until the miner moves on to open work. This is what stops miners from resubmitting the same work forever.
 - **Fixed budgets:** each project's emission share is fixed, so more good miners in a project split the same budget (section 9).
 
 ### Agreeing on scores and winners
@@ -362,22 +353,23 @@ The constants in this section are starting values, to be tuned during the privat
 ## 8. Merging
 
 1. Each project's merge queue takes that project's round winner, rebased onto current `main`. Projects own disjoint paths, so their queues run in parallel.
-2. It runs the full test suite, all benchmarks and the security scan on the merged result. If any fail, the project's next-highest submission is tried.
-3. The merge step checks again that every changed file is under `tools/**`, independently of the scope gate. If that and every other gate pass, the winner merges automatically. No step waits for a person.
-4. On merge, the spec state marks the met criteria and closed bugs as done, and the winner's ledger entry is flagged `merged`. The winner boost goes to the submission that actually merges, so a winner that fails the merge checks gets none.
-5. Every merge deploys to staging straight away: the changed tool is built from source in the offline sandbox image, published to content-addressed storage, and the staging release manifest points to the new build. Production is promoted from staging on an owner-set schedule, such as once a day, by copying the staging manifest. Rollback restores an earlier manifest, automatically on error-rate alerts.
+2. It runs every gate, the validation tests and all benchmarks on the merged result. If any fail, the project's next-highest submission is tried.
+3. It runs the winner check: the built winner is served in the sandbox, and each control and shortcut the spec lists for a command the build implements is used in Chromium, Firefox and WebKit, with the accessibility spec. The same run on main says what is new. A winner with a new issue is not merged and loses a penalty by the severity of its worst issue: high for a security issue, medium for something that does not work, low for a new accessibility violation. The next-highest submission is tried. A check that cannot run merges nothing that round and penalises nobody ([D50](docs/decisions/0050-validation-runs-code.md), [D58](docs/decisions/0058-public-subnet-validates-with-code.md)).
+4. The merge step checks again that every changed file is under `tools/**`, independently of the scope gate. If that and every other gate pass, the winner merges automatically. No step waits for a person.
+5. On merge, the spec state marks the met criteria and closed bugs as done, and the winner's ledger entry is flagged `merged`. The winner boost goes to the submission that actually merges, so a winner that fails the merge checks gets none.
+6. Every merge deploys to staging straight away: the changed tool is built from source in the offline sandbox image, published to content-addressed storage, and the staging release manifest points to the new build. Production is promoted from staging on an owner-set schedule, such as once a day, by copying the staging manifest. Rollback restores an earlier manifest, automatically on error-rate alerts.
 
 ### Owner oversight (never blocking)
 
-- **Owner page on the subnet site:** every merge, ranked by risk and impact. Risk signals include new dependencies, capability changes, diff size, changes to frequently used code, LLM security flags and unusual browser agent traces. Impact is the merged score and the project's emission share. The page also shows per-project scores, round results, each environment's release with promotion and rollback controls, and spend on the validator model.
-- **Continuous audit:** a pinned LLM security review runs over every merged diff after the merge. Findings go to the owner page and raise the merge's risk; the owner decides whether to list a security bug, revert or turn off the tool ([D34](docs/decisions/0034-audit-reports-to-the-owner.md)).
+- **Owner page on the subnet site:** every merge, ranked by risk and impact. Risk signals include capability changes, diff size, changes to frequently used code, the audit's security findings, validation tests that passed only on a second run and disagreement between validators. Impact is the merged score and the project's emission share. The page also shows per-project scores, round results, each environment's release with promotion and rollback controls.
+- **Continuous audit:** an LLM security review runs over every merged diff after the merge. It is the only use of a model, and it decides nothing. Findings go to the owner page and raise the merge's risk; the owner decides whether to list a security bug, revert or turn off the tool ([D34](docs/decisions/0034-audit-reports-to-the-owner.md)).
 - **Emergency controls:** revert a merge, pause a project's merges, or ban a coldkey, each published to the ledger with its reason; turn off a tool through the release service, which changes no release.
 
 ## 9. Weights and rewards
 
 ### Ledger
 
-The ledger is append-only, public and signed by the coordinator. It holds one entry per evaluated submission: `(block, round, project, hotkey, coldkey, claims, value, similarity, submission_score, merged, report_hashes)`. Miner scores are derived from it, so any validator can recompute them. Each validator verifies entries against chain reveals and its own score reports before using them.
+The ledger is append-only, public and signed by the coordinator. It holds one entry per evaluated submission: `(block, round, project, hotkey, coldkey, criteria met, bugs fixed, value, similarity, submission_score, merged, report_hashes)`, and each round's entry lists the winner check penalties. Miner scores are derived from it, so any validator can recompute them. Each validator verifies entries against chain reveals and its own score reports before using them.
 
 ### Miner score
 
@@ -385,6 +377,7 @@ Each miner has a score per project: a moving average of their submission scores,
 
 ```
 x    = best submission_score of miner i in project p this round, or 0 if none
+x    = x - penalty                 if a submission of miner i in project p failed the winner check this round
 x    = x * (1 + winner_boost)      if that submission merged this round
 S_ip = max(0, a * x + (1 - a) * S_ip)
 a    = 1 - 0.5 ^ (round_length / half_life)
@@ -441,7 +434,7 @@ A tool declares the capabilities it needs in `tool.yaml`. The shell refuses call
 - Server render workers (Phase 8) run heavy jobs that a browser cannot, such as full-quality video export, billed against the user's render allowance through `render.submit`.
 - A desktop wrapper (Phase 11) can package the same web build for users who want an installed app.
 
-How each tool is built inside these rules is up to its miners. The platform judges the result through tests, the browser agent and benchmarks (section 7).
+How each tool is built inside these rules is up to its miners. The platform judges the result through validation tests, benchmarks and the winner check (sections 6 to 8).
 
 ### Shared services (owner-maintained)
 
@@ -561,7 +554,7 @@ This is an excerpt. The full file is [structure.yaml](structure.yaml), and [docs
 | No `unsafe` Rust: every crate starts with `#![forbid(unsafe_code)]`; Clippy runs with warnings as errors and bans `unwrap` and `expect` outside tests | Structure checker and Clippy |
 | Protected files never change: `structure.yaml`, `structure-baseline.yaml`, lint, TypeScript, Vite, Clippy and CI configs, `apps/shell`, `services`, `packages/*`, `subnet/`, `product/`, `schemas/`, `tests/`, benchmark definitions in `tools/*/bench/`, every `package.json` and `Cargo.toml`, both lockfiles, `pnpm-workspace.yaml` and the vendored crates | Scope gate |
 | External packages and crates only from the project's `allowed_packages` | Generated `dependency-cruiser` rules for npm; `cargo-deny` bans for crates |
-| A submission may only change what its claims name: a feature, bug or performance claim any of the tool's source, plus the e2e tests of the feature it names; another feature's tests change only with a claim on that feature | Scope gate, derived from the manifest claims |
+| A submission may change anything in its project's tool directory and nothing else. An existing browser test of the tool may be rewritten or deleted only in the folder of a feature for which the change makes a validation test newly pass | Scope gate and the validation tests |
 
 Checker errors say exactly what to do, for example: "`parseRange` is imported by `merge` and `split`; move it to `tools/pdf-toolkit/src/shared/parse-range.ts`." Coding agents used by miners can fix that in one step.
 
@@ -602,7 +595,7 @@ This policy works best with three habits:
 
 - `suite new feature <tool> <feature>`, `suite new logic <tool> <feature> <name>` and `suite new component <tool> <feature> <Name>` generate files in the right place from templates. `suite new crate <tool> <name>` is an owner command, as `Cargo.toml` and `Cargo.lock` are owner files.
 - `miner check` runs the structure checker, the ratchet and every other gate locally before a miner submits.
-- `docs/structure.md` and `llms.txt` explain the layout with examples. The LLM quality review also scores naming clarity and layer choice against `structure.yaml`, as a soft signal on top of the hard gates.
+- `docs/structure.md` and `llms.txt` explain the layout with examples.
 
 ## 12. Security model
 
@@ -615,7 +608,7 @@ This policy works best with three habits:
 | Copying between miners | Timelocked commits, so nobody can read a submission before its round closes |
 | Copying revealed submissions | Value falls in proportion to similarity with recent high-scoring work, to 0 for an exact copy |
 | Malicious merge reaches users | Automated gates, iframe sandbox, staging before production, automatic rollback, continuous audit, emergency controls |
-| Fooling the browser agent | 3 runs per criterion, traces stored in the ledger, miner tests must also pass, unusual traces flagged on the dashboard |
+| Passing the validation tests without a working interface | The winner check uses every control and shortcut of the commands a build implements, in three browsers, before a winner merges; a winner with an issue is not merged and loses a penalty |
 | Validator collusion | Yuma clipping; the ledger publishes every report so outliers can be seen |
 | Coordinator misbehaviour | Validators verify every ledger entry against the chain and their own reports |
 | Account takeover | Passkeys, session binding, the shell origin holds no tool code |
@@ -663,9 +656,9 @@ The difference here is an owned product, spec-driven competition on one codebase
 | Risk | Impact | Mitigation |
 |---|---|---|
 | Spec runs dry or is vague | Miners idle or build the wrong thing | Paid proposals, a spec review whenever open criteria run low, testable Given, When, Then criteria |
-| Contributions pass checks but are poor | Low-quality product | Quality factor, browser agent plus tests, staging before production; later fixes are paid work |
+| Contributions pass checks but are poor | Low-quality product | Quality factor, validation tests plus the winner check, staging before production; later fixes are paid work |
 | No human in the merge path | A harmful change ships | Gates, sandboxed tools, staging before production, automatic rollback, continuous audit, emergency controls |
-| LLM review or agent is not reproducible | Validators disagree | Pinned model and prompt; majority of 3 runs; stake-weighted median across validators |
+| Validators measure different results | Validators disagree | Validation runs code tests only, with no model; a test that fails once runs again; stake-weighted median across validators |
 | Validator compute and model cost | Few validators | Every valid submission must be scored: upload fee, one submission per hotkey per project per round, screener, per-criterion time limits |
 | Paying for code that never ships | Emission spent without product gain | Winner boost, criteria close on merge so stale work loses value, fixed project budgets |
 | Low early emission | Weak miner interest | Publish value per TAO so miners can price their effort; keep many small, high-priority criteria open |
@@ -690,7 +683,7 @@ Every decision so far, with its outcome. Full records live in [docs/decisions](d
 | D6 | Stack | Chosen for performance and security: strict TypeScript with Solid for UI (no virtual DOM, about 7 KB runtime); Rust compiled to WebAssembly for heavy processing in the browser, with `unsafe` banned; Rust for server services; Vite builds |
 | D7 | How work is chosen | Owner keeps a product spec in priority groups with dependencies ([D47](docs/decisions/0047-priority-groups-and-dependencies.md)); miners choose features, bug fixes, speedups or maintenance |
 | D8 | Comparing contributions | Value from the spec and published conversion rates |
-| D9 | Verifying features | Miner tests that fail on the base and pass on the candidate, plus a pinned browser agent checking acceptance criteria |
+| D9 | Verifying features | Owner-written validation tests, one per criterion and bug, that fail on main and pass on the candidate; no browser agent and no miner-written test decides ([D50](docs/decisions/0050-validation-runs-code.md), [D58](docs/decisions/0058-public-subnet-validates-with-code.md)) |
 | D10 | Merges per round | One winner per project per round; one round clock for all projects with an owner-set length that lengthens automatically when evaluation runs late |
 | D11 | Rewards and merging | Separate: each miner's weight follows a moving average of their submission scores, with a boost for the merged winner; merging decides which code ships |
 | D12 | Copies | Checked only for submissions above a score threshold, against high-scoring submissions from other coldkeys in the last 24 hours (configurable); value falls in proportion to similarity, to 0 for an exact copy, with no other penalty; submissions in the same round are not compared |
@@ -701,18 +694,20 @@ Every decision so far, with its outcome. Full records live in [docs/decisions](d
 | D17 | Tool network access | `connect-src 'self'` on tool origins, with the tool's origin also named explicitly because WebKit does not match `'self'` in sandboxed frames |
 | D18 | Scratch storage backend | The shell keeps each tool's scratch files in its own IndexedDB with a per-tool quota, which works in private windows |
 | D19 | Dependency references | Every `package.json` dependency, internal or external, uses `catalog:`; the catalog holds exact versions and `workspace:` entries |
-| D20 | Harness sandbox | One Docker image per set of lockfiles; main built once per commit; a fresh container per stage with no network, a read-only root, no capabilities and exact limits; the model reachable only through a budgeted proxy |
+| D20 | Harness sandbox | One Docker image per set of lockfiles; main built once per commit; a fresh container per stage with no network, a read-only root, no capabilities and exact limits |
 | D21 | Benchmark definitions | Owner-defined files in `tools/<tool>/bench/`, protected from submissions; each names the feature it measures; Playwright and Hyperfine timing, and fuel for Rust ([D46](docs/decisions/0046-rust-benchmarks-count-fuel.md)) |
-| D22 | Model interface | A provider-neutral chat-completions client configured by environment variables; no seed; agreement from majorities and medians |
-| D23 | Ratchet metrics | Only duplication, import cycles and baseline entries gate by default; the other metrics feed quality |
-| D24 | Shared fixtures | Owner-maintained input files in `product/fixtures/<project>/`, used by miner tests, the browser agent and benchmarks |
+| D22 | Model interface | A provider-neutral chat-completions client configured by environment variables, used only by the owner's post-merge audit since [D58](docs/decisions/0058-public-subnet-validates-with-code.md) |
+| D23 | Ratchet metrics | Only duplication, import cycles and baseline entries gate by default; the other metrics are reported |
+| D24 | Shared fixtures | Owner-maintained input files in `product/fixtures/<project>/`, used by validation tests, miner tests and benchmarks |
 | D25 | Commitment format | A compact binary plaintext per timelocked field: round number, then each project's blob digest, bundle digest and AES key; AES-256-GCM blobs over a canonical JSON bundle |
 | D26 | Coordinator storage | One Postgres database for the coordinator and indexer, blobs in an S3-compatible bucket, main in a bare git repository only the coordinator pushes to |
-| D27 | Loop tests | A scripted harness mode reads test outcomes and agent verdicts from a file, so the round loop is tested in seconds; reports record their mode |
+| D27 | Loop tests | A scripted harness mode reads validation outcomes from markers in the trees, so the round loop is tested in seconds; reports record their mode |
 | D28 | Hosting and releases | Cloudflare: tool builds in R2 under content hashes, one Worker serving every tool origin, a release manifest per environment that the shell reads at runtime; promotion and rollback swap manifests |
-| D29 | Harness in service containers | Service containers start sandbox containers through the host's Docker socket, with harness directories mounted at the same path; the merge queue runs a `merge` mode without claims or scoring |
+| D29 | Harness in service containers | Service containers start sandbox containers through the host's Docker socket, with harness directories mounted at the same path; the merge queue runs a `merge` mode with the winner check and without scoring |
 | D30 | Release uploads | The releaser uploads builds through the release service's API, which checks each build's content hash and never overwrites a stored build |
 | D31 | Platform and development side | The platform only reads releases and serves them; a separate release service writes them; one subnet site holds every subnet page and the owner controls |
 | D32 | Bugs in the spec | The owner lists bugs in the spec with a feature and severity; no issue tracker or triage |
 | D33 | Signed image updates | Images pinned by digest and signed with the subnet owner hotkey; each validator's updater installs only newer signed releases |
 | D34 | Audit findings | The post-merge audit reports to the owner page and never creates tasks |
+| D50 | Validation runs code | One owner-written code test per criterion and bug decides a submission, with no browser; the owner's winner check runs the interface in browsers once per round, with penalties by severity |
+| D58 | The public subnet validates with code | The subnet's validators run the same validation tests in the sandbox; a submission claims nothing; no model takes part; the coordinator's merge queue runs the winner check and records its penalty in the ledger |

@@ -9,7 +9,7 @@ test runs it on staging as well.
 import json
 import shutil
 import time
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal
 
@@ -28,7 +28,14 @@ from suite_harness.local.score import (
     newly_passing,
     score,
 )
-from suite_harness.local.validation import CodeResult, run_validation, validation_files
+from suite_harness.local.validation import (
+    CodeResult,
+    confirm_kept,
+    kept_failure,
+    run_validation,
+    test_rows,
+    validation_files,
+)
 from suite_harness.local.winner import InterfaceInputs, absolute_failures, check_tree
 from suite_harness.patch import Patch, check_safety, parse_patch
 from suite_harness.report import error_block, now
@@ -36,7 +43,7 @@ from suite_shared.devsim import DevsimSettings
 from suite_shared.errors import ErrorCode, HarnessError
 from suite_shared.projects import Project
 from suite_shared.schemas import problems
-from suite_shared.scoring import Scoring
+from suite_shared.scoring import QualitySettings, Scoring
 from suite_shared.spec import Spec
 
 REPLACED_TESTS = (
@@ -195,15 +202,6 @@ def _static_and_build(run: _Run) -> None:
     run.metrics = json.loads((inputs.work / "metrics.json").read_text(encoding="utf-8"))
 
 
-def _label(key: TestKey) -> str:
-    return f"{key[0]} > {key[1]}"
-
-
-def _kept(run: _Run) -> set[TestKey]:
-    """Validation tests that pass on the base: each must still pass."""
-    return {key for key, outcome in run.base_tests.items() if outcome == "passed"}
-
-
 def _validation_run(run: _Run, files: list[str], folder: str) -> CodeResult:
     inputs = run.inputs
     return run_validation(
@@ -233,26 +231,14 @@ def _validation(run: _Run) -> None:
         raise HarnessError(
             ErrorCode.MINER_TESTS, f"The validation tests did not run:\n{result.log}"
         )
-    failing = sorted(k for k in _kept(run) if result.outcomes.get(k) not in ("passed", "skipped"))
-    if failing:
-        again = _validation_run(run, sorted({k[0] for k in failing}), "validation-again")
-        flaky = frozenset(k for k in failing if again.outcomes.get(k) == "passed")
-        if flaky:
-            outcomes = {**result.outcomes, **dict.fromkeys(flaky, "passed")}
-            result = replace(result, outcomes=outcomes)
-            run.flaky = flaky
-        failing = [k for k in failing if k not in flaky]
+    result, run.flaky, failing = confirm_kept(
+        run.base_tests, result, lambda again: _validation_run(run, again, "validation-again")
+    )
     run.code = result
     if inputs.mode == "check":
         _newly_and_replacements(run)
     if failing:
-        errors = [f"{_label(k)}:\n{result.errors[k]}" for k in failing if k in result.errors][:5]
-        raise HarnessError(
-            ErrorCode.MINER_TESTS,
-            "These validation tests pass on the base and must still pass:\n"
-            + "\n".join(_label(k) for k in failing[:20])
-            + ("\n\n" + "\n\n".join(errors) if errors else ""),
-        )
+        raise kept_failure(failing, result)
 
 
 def _newly_and_replacements(run: _Run) -> None:
@@ -306,7 +292,10 @@ def _score(run: _Run) -> None:
         run.patch.changed_lines,
         changed_functions(functions, run.patch),
     )
-    run.breakdown = score(inputs.spec, inputs.scoring, inputs.devsim, evidence)
+    quality = QualitySettings(
+        inputs.scoring.quality.min, inputs.devsim.quality_weights, inputs.devsim.complexity_limit
+    )
+    run.breakdown = score(inputs.spec, inputs.scoring, quality, evidence)
 
 
 def _gates(run: _Run) -> None:
@@ -332,27 +321,7 @@ def _gates(run: _Run) -> None:
 
 
 def _test_rows(run: _Run) -> list[dict[str, Any]]:
-    if run.code is None:
-        return []
-    candidate, errors = run.code.outcomes, run.code.errors
-    known = set(run.inputs.spec.items())
-    rows = []
-    for key in sorted(set(run.base_tests) | set(candidate)):
-        file, title, kind = key
-        row: dict[str, Any] = {
-            "file": file,
-            "title": title,
-            "project": kind,
-            "spec_id": title if title in known else None,
-            "base": run.base_tests.get(key, "missing"),
-            "candidate": candidate.get(key, "missing"),
-        }
-        if key in errors:
-            row["error"] = errors[key]
-        if key in run.flaky:
-            row["flaky"] = True
-        rows.append(row)
-    return rows
+    return test_rows(run.base_tests, run.code, run.flaky, set(run.inputs.spec.items()))
 
 
 def _status(error: HarnessError | None) -> str:

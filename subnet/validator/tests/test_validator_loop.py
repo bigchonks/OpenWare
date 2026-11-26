@@ -1,5 +1,6 @@
 """The validator loop against a scripted coordinator: no chain, no harness, no git."""
 
+import subprocess
 import threading
 from pathlib import Path
 from typing import Any
@@ -19,7 +20,7 @@ from suite_shared.sealing import (
     seal,
     sha256,
 )
-from suite_validator.loop import Validator, ValidatorSettings
+from suite_validator.loop import MainNotPublishedError, Validator, ValidatorSettings
 from suite_validator.tasks import Task
 
 COORDINATOR, V1 = dev_keys("//Coordinator"), dev_keys("//V1")
@@ -64,7 +65,7 @@ def published(submission_id: str, value: float) -> dict[str, Any]:
         "status": "scored",
         "value": value,
         "submission_score": round(value / (value + 20), 4),
-        "claims": [],
+        "criteria": [],
         "similarity": {"score": 0},
     }
     sha = digest(report)
@@ -252,6 +253,27 @@ def test_failed_steps_are_retried_ever_more_slowly_until_one_succeeds(
     validator.stopping = StopsAfter(8)
     validator.run()
     assert validator.stopping.waited == [4, 8, 16, 32, 60, 60, 2, 2]
+
+
+def test_a_main_the_repository_does_not_hold_yet_is_waited_for_without_an_error(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    origin = tmp_path / "origin.git"
+    subprocess.run(["git", "init", "--quiet", "--bare", str(origin)], check=True)
+    settings = ValidatorSettings(
+        state=tmp_path / "state", cache=tmp_path / "cache", repo_url=str(origin)
+    )
+    validator = Validator(V1, None, FakeCoordinator(), settings)  # type: ignore[arg-type]
+    with pytest.raises(MainNotPublishedError):
+        validator._fetch_main("1" * 40)
+
+    def step() -> None:
+        validator._fetch_main("1" * 40)
+
+    validator.step = step  # type: ignore[method-assign]
+    validator.stopping = StopsAfter(1)
+    validator.run()
+    assert [(r.levelname, r.exc_info) for r in caplog.records] == [("WARNING", None)]
 
 
 def five_records() -> list[Record]:

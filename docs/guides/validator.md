@@ -6,7 +6,8 @@ Validators check every revealed submission with the harness, post signed score r
 
 - A server with 16 vCPU, 64 GB RAM and 1 TB NVMe, running Linux with Docker. No GPU.
 - A Bittensor wallet whose hotkey is registered on the subnet with a validator permit.
-- An API key for the pinned model the owner announces. The browser agent and the quality review call it, through a proxy with a per-round budget.
+
+No model and no API key are needed. A validator decides every submission with code: the gates, the owner's validation tests and the benchmarks ([harness.md](../harness.md)).
 
 ## What runs
 
@@ -44,7 +45,6 @@ Edit `.env` in the deployment directory and set every value. Docker Compose read
 | `SUITE_REPO_URL` | The public repository, which the validator mirrors |
 | `SUITE_WALLET_DIR` | The directory holding your wallets, usually `~/.bittensor/wallets` |
 | `SUITE_VALIDATOR_WALLET_NAME`, `SUITE_VALIDATOR_WALLET_HOTKEY` | Your wallet and hotkey names |
-| `SUITE_MODEL_URL`, `SUITE_MODEL`, `SUITE_MODEL_API_KEY` | The pinned model's endpoint and name, and your API key |
 
 The validator signs with its hotkey only. Of your wallet, the server needs the hotkey file and `coldkeypub.txt`; the coldkey itself is never read, so keep it on another machine.
 
@@ -68,7 +68,7 @@ docker compose logs --follow validator
 
 Within a round you see the validator mirror the repository, evaluate tasks and post reports. The subnet site's round page lists each submission's consensus score, and `<coordinator>/v1/rounds/<n>/reports` lists every validator's signed report once the round is finalized.
 
-The first evaluation builds main in the sandbox image, which takes several minutes. Later rounds reuse the build.
+The first evaluation builds the sandbox image and then main in it, which takes a while. Later rounds reuse both: the image until a lockfile changes, and main's build and its validation test outcomes per commit.
 
 ## Updates
 
@@ -93,7 +93,6 @@ Put local changes, such as resource limits or an extra network, in `docker-compo
 | Variable | Default | Does |
 |---|---|---|
 | `SUITE_UPDATER_INTERVAL` | `60` | Seconds between update checks |
-| `SUITE_MODEL_SETTINGS` | None | Request settings for the model as JSON, as the owner announces them |
-| `SUITE_MODEL_NETWORK` | `bridge` | A Docker network the sandbox's model proxy joins, if the model is only reachable there |
+| `SUITE_BENCHMARKS` | `true` | `false` turns benchmarks off. Leave it on: a validator that measures no benchmark reports other values than the rest |
 
 Scoring is the same for everyone and is not configurable. See [docs/harness.md](../harness.md) for every harness setting.

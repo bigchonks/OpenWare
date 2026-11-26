@@ -9,9 +9,9 @@ validator from subnet/deploy/validator. The command blocks the guides mark with 
 run as written; the test supplies only what a reader would type: a value for each `<placeholder>`
 a block names, the values in .env, and the miner's and the owner's settings, which it sets as
 variables where the guides put them in subnet/.env.local (variables take precedence over that
-file). The harness runs with scripted evidence and a scripted model, so no tool builds,
-browsers or model calls run. Run with `uv run pytest -m e2e e2e/test_operations.py -s`; it builds the
-subnet image twice.
+file). The harness runs with scripted evidence, and the owner's audit with a scripted model, so no
+tool builds, browsers or model calls run. Run with `uv run pytest -m e2e e2e/test_operations.py -s`;
+it builds the subnet image twice.
 """
 
 import json
@@ -243,7 +243,7 @@ def start_owner(d: Deployment, image: str) -> None:
     shutil.copytree(d.owner_work / "subnet/deploy/owner", d.owner_dir)
     d.owner_data.mkdir()
     write_evidence(d.owner_data / "evidence.json")
-    shutil.copyfile(HERE / "model-script.json", d.owner_data / "model-script.json")
+    (d.owner_data / "audit-model.json").write_text(json.dumps({"audit": {"findings": []}}))
     write_wallet(d.root / "owner-wallets", "owner", "coordinator", "//Owner")
     fill_env(
         d.owner_dir / ".env.example",
@@ -274,7 +274,7 @@ def start_owner(d: Deployment, image: str) -> None:
         },
         local_only={
             "SUITE_EVIDENCE_SCRIPT": str(d.owner_data / "evidence.json"),
-            "SUITE_MODEL_FAKE": str(d.owner_data / "model-script.json"),
+            "SUITE_MODEL_FAKE": str(d.owner_data / "audit-model.json"),
         },
     )
     mount = f"      - {d.public}:{d.public}\n"
@@ -300,7 +300,6 @@ def start_validator(d: Deployment, image: str) -> None:
     }
     run_block("validator.md", "validator-install", home, {}, fill)
     write_evidence(d.validator_data / "evidence.json")
-    shutil.copyfile(HERE / "model-script.json", d.validator_data / "model-script.json")
     write_wallet(d.root / "validator-wallets", "validator", "default", "//V1")
     listed = fill_env(
         d.validator_dir / ".env",
@@ -315,14 +314,8 @@ def start_validator(d: Deployment, image: str) -> None:
             "SUITE_WALLET_DIR": str(d.root / "validator-wallets"),
             "SUITE_VALIDATOR_WALLET_NAME": "validator",
             "SUITE_VALIDATOR_WALLET_HOTKEY": "default",
-            "SUITE_MODEL_URL": "http://model.invalid/v1",
-            "SUITE_MODEL": "unused",
-            "SUITE_MODEL_API_KEY": "unused",
         },
-        local_only={
-            "SUITE_EVIDENCE_SCRIPT": str(d.validator_data / "evidence.json"),
-            "SUITE_MODEL_FAKE": str(d.validator_data / "model-script.json"),
-        },
+        local_only={"SUITE_EVIDENCE_SCRIPT": str(d.validator_data / "evidence.json")},
     )
     assert guide_variables("validator.md") == listed
     mount = f"      - {d.public}:{d.public}\n"
@@ -384,14 +377,12 @@ def fix_bug(d: Deployment) -> None:
     write_wallet(home / ".bittensor/wallets", "miner", "default", "//M1")
     listing = run_block("miner.md", "miner-spec", checkout / "subnet", env)
     assert f"open  {BUG}" in listing
-    files, manifest = change_files("example", "convert", [], "M1-bug", "", bug=BUG)
+    files, _ = change_files("example", "convert", [BUG], "M1-bug", "")
     for path, lines in files.items():
         (checkout / path).parent.mkdir(parents=True, exist_ok=True)
         (checkout / path).write_text("\n".join(lines))
-    del manifest["base_commit"]
-    (checkout / "subnet/manifest.yaml").write_text(json.dumps(manifest))
     wait_for(lambda: seconds_left() > SUBMIT_SECONDS, 300, "a round with time to submit", every=1)
-    run_block("miner.md", "miner-submit", checkout / "subnet", env)
+    run_block("miner.md", "miner-submit", checkout / "subnet", env, {"project": "example"})
 
     def fixed() -> bool:
         assert_no_report_errors()

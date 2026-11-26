@@ -14,7 +14,7 @@ UTF-8 JSON with sorted keys and no whitespace (`separators=(",", ":")`), non-ASC
 |---|---|
 | `format` | `1` |
 | `project` | The project id. Must equal `manifest.project`. |
-| `manifest` | The contribution manifest ([`manifest.schema.json`](../schemas/manifest.schema.json)) |
+| `manifest` | The manifest: the project and the main commit the change was written on ([`manifest.schema.json`](../schemas/manifest.schema.json)) |
 | `patch` | The patch, as `git diff --full-index --no-renames` prints it |
 
 `bundle_sha256` is the SHA-256 of these bytes.

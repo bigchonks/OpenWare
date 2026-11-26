@@ -49,21 +49,21 @@ Exit criteria:
 
 Deliverables:
 
-- [x] JSON Schemas for the product spec, `scoring.yaml`, contribution manifests, benchmark files and score reports
+- [x] JSON Schemas for the product spec, `scoring.yaml`, submission manifests, benchmark files and score reports
 - [x] Product spec for the PDF toolkit, the test project for the harness, with ranked features and Given, When, Then criteria
-- [x] Sandbox: Docker isolation with no network, a separate verifier container, and a budgeted proxy for the pinned model
-- [x] Gates: rebase, scope derived from claims, protected files, structure checker, ratchet, dependencies, security scan, full test suite, accessibility, no regressions
-- [x] Claim verification: miner tests that fail on the base and pass on the candidate, and the pinned browser agent checking each criterion
+- [x] Sandbox: Docker isolation with no network and a fresh container per stage, the owner's validation tests in one of their own
+- [x] Gates: rebase, scope limited to the project's tool directory, protected files, structure checker, ratchet, dependencies, security scan, the validation tests that pass on main, no regressions
+- [x] Verification without claims: one owner-written validation test per criterion and bug, run on main and on the candidate against the tool's headless session ([D50](docs/decisions/0050-validation-runs-code.md), [D58](docs/decisions/0058-public-subnet-validates-with-code.md))
 - [x] Benchmarks: Hyperfine, Criterion and Playwright timing, with the statistics from `PLAN.md` section 7
 - [x] Similarity detection with the score threshold and configurable window
 - [x] Reimplementation check within each project
-- [x] Quality review and the submission score from `scoring.yaml`
+- [x] The measured quality factor and the submission score from `scoring.yaml`
 - [x] Error taxonomy (`MINER_*`, `VALIDATOR_*`)
 - [x] `miner check`: runs the whole harness locally
 
 Exit criteria:
 
-- On a corpus of submissions built to pass or fail known criteria, the majority verdict of the browser agent runs matches the expected result on at least 95% of criteria, with a median under 60 seconds per criterion run
+- Each criterion is decided by one validation test, which runs code only and gives the same outcome on every run
 - Copied and lightly edited solutions score above 0.9 similarity to the original; independently designed solutions to the same criterion score below 0.5
 - Two independent harness runs give the same verdicts, and scores within 10% of each other, on a corpus of good and bad submissions
 - Patch-size, timeout and disk limits hold against oversized and hanging submissions
@@ -82,14 +82,14 @@ Deliverables:
 - [x] Screener mode for the owner
 - [x] Owner dashboard v0 (merges ranked by risk and impact, round results, rollout health) and emergency controls (revert a merge, pause a project, turn off a tool, ban a coldkey)
 - [x] `docs/scoring.md` and `docs/incentives.md`: a plain summary first, then formulas, anti-gaming rules and code links
-- [x] Offline simulator: replays synthetic miners (honest, consistent runner-up, frequent winner, blatant copier, near-copier, same-round duplicator across coldkeys, stale resubmitter, spammer, claim inflater, colluding pair) through the real scoring and moving-average code
+- [x] Offline simulator: replays synthetic miners (honest, consistent runner-up, frequent winner, blatant copier, near-copier, same-round duplicator across coldkeys, stale resubmitter, spammer, colluding pair) through the real scoring and moving-average code
 - [x] End-to-end test: docker-compose with local chain, coordinator, 2 validators and 3 scripted miners (runs on this machine, not on CI runners)
 
 Exit criteria:
 
 - A timelock commitment is written, auto-revealed and read back on the local chain
 - The e2e test runs 20 consecutive rounds on the PDF toolkit and the example tool, with parallel merges, carry-over, a resubmission and a conflict, and validators set matching weights
-- The simulator shows that copiers, spammers and claim inflaters together earn under 5% of emission, same-round duplicators across coldkeys earn less than an honest miner of equal skill who wins, near-copiers earn less than the miners they copy, stale resubmitters decay once their criteria merge, colluding pairs earn no more than one honest miner of equal skill, and a consistent runner-up keeps a score close to its submission quality
+- The simulator shows that copiers and spammers together earn under 5% of emission, same-round duplicators across coldkeys earn less than an honest miner of equal skill who wins, near-copiers earn less than the miners they copy, stale resubmitters decay once their criteria merge, colluding pairs earn no more than one honest miner of equal skill, and a consistent runner-up keeps a score close to its submission quality
 
 ## Phase 4: Full loop
 
@@ -98,8 +98,8 @@ Exit criteria:
 Deliverables:
 
 - [x] Validators run the full harness from their container, with access to Docker and the sandbox image ([D29](docs/decisions/0029-harness-in-containers.md))
-- [x] The coordinator's screener and merge queue run the full harness, the merge queue in `merge` mode as `PLAN.md` section 8 describes
-- [x] The pinned model for the browser agent and the quality review, behind the model proxy: any chat-completions endpoint, with a deterministic stub served the same way for tests
+- [x] The coordinator's screener and merge queue run the full harness, the merge queue in `merge` mode with the winner check, as `PLAN.md` section 8 describes
+- [x] The model for the owner's post-merge audit: any chat-completions endpoint, with a scripted reply for tests. No evaluation uses a model
 - [x] Simulated miners submitting real changes to the PDF toolkit through `miner submit`, from recipes applied to main as it stands
 - [x] A larger PDF toolkit spec, so open criteria stay ahead of miners
 - [x] An end-to-end run in full mode, alongside the scripted one

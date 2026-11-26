@@ -1,3 +1,0 @@
-status: scored
-live_model_only: true
-agent: {pdf.merge.reorder: pass, pdf.merge.remove: pass}

@@ -14,14 +14,14 @@ def screen(corpus: Corpus, name: str) -> dict[str, object]:
 
 
 @pytest.mark.docker
-def test_screen_passes_good_work_without_running_browsers_or_claims(corpus: Corpus) -> None:
-    report = screen(corpus, "good-reorder")
+def test_screen_passes_good_work_without_running_its_tests(corpus: Corpus) -> None:
+    report = screen(corpus, "good")
     assert report["status"] == "scored", report["error"]
     assert report["harness"]["mode"] == "screen"  # type: ignore[index]
     names = [g["name"] for g in report["gates"]]  # type: ignore[attr-defined]
     assert {"rebase", "scope", "build"} <= set(names)
-    assert not {"tests", "claim-tests", "browser-agent", "benchmarks"} & set(names)
-    assert report["claims"] == [] and report["submission_score"] == 0.0
+    assert not {"tests", "benchmarks", "winner-check"} & set(names)
+    assert report["tests"] == [] and report["submission_score"] == 0.0
 
 
 @pytest.mark.docker

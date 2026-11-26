@@ -93,9 +93,26 @@ def chain_problems(records: Iterable[Record], signer: str, verify: Verifier) -> 
     return found
 
 
+def round_penalties(records: Iterable[Record], round_number: int) -> dict[str, float]:
+    """What each submission that failed the round's winner check loses from its score, by
+    submission id, as the round's record states it."""
+    penalties: dict[str, float] = {}
+    for record in records:
+        if record.round != round_number or record.kind != "round":
+            continue
+        for refused in record.body.get("refused_merges", []):
+            penalty = float(refused.get("penalty") or 0.0)
+            if penalty > 0:
+                penalties[refused["submission_id"]] = penalty
+    return penalties
+
+
 def round_results(records: Iterable[Record], round_number: int) -> list[RoundResult]:
-    """Each miner's best scored submission per project in one round, flagged if it merged."""
+    """Each miner's best scored submission per project in one round, flagged if it merged. A
+    miner whose submission failed the winner check loses that penalty from the result, which can
+    fall below 0; with several such submissions in a project, the largest penalty counts."""
     records = list(records)
+    penalties = round_penalties(records, round_number)
     merged: set[str] = set()
     best: dict[tuple[str, str], float] = {}
     for record in records:
@@ -104,6 +121,7 @@ def round_results(records: Iterable[Record], round_number: int) -> list[RoundRes
         if record.kind == "merge":
             merged.add(record.body["submission_id"])
     by_key: dict[tuple[str, str], bool] = {}
+    lost: dict[tuple[str, str], float] = {}
     for record in records:
         if record.round != round_number or record.kind != "submission":
             continue
@@ -113,11 +131,12 @@ def round_results(records: Iterable[Record], round_number: int) -> list[RoundRes
         key = (body["hotkey"], body["project"])
         score = float(body["submission_score"])
         is_merged = body["submission_id"] in merged
+        lost[key] = max(lost.get(key, 0.0), penalties.get(body["submission_id"], 0.0))
         if score > best.get(key, -1.0) or (score == best.get(key) and is_merged):
             best[key] = score
             by_key[key] = is_merged
     return [
-        RoundResult(hotkey, project, score, by_key[(hotkey, project)])
+        RoundResult(hotkey, project, score - lost[(hotkey, project)], by_key[(hotkey, project)])
         for (hotkey, project), score in sorted(best.items())
     ]
 

@@ -13,7 +13,6 @@ from suite_chain.keys import Keys
 from suite_coordinator.blobs import BlobStore
 from suite_coordinator.repo import main_commit
 from suite_coordinator.settings import Settings
-from suite_harness.cli import model_from_env
 from suite_harness.config import HarnessConfig
 from suite_harness.sandbox.base import ensure_clone
 from suite_shared.projects import Project, load_projects
@@ -97,7 +96,6 @@ class Coordinator:
             work=self.settings.work / name,
             cache=self.settings.cache,
             main_ref=main,
-            model=model_from_env(self.settings.model_fake),
             bench_inputs=self.settings.bench_inputs,
             run_benchmarks=self.settings.run_benchmarks,
             evidence_script=self.settings.evidence_script,

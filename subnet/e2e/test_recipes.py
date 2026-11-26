@@ -3,8 +3,7 @@ harness and recipe changes.
 
 Run one with `uv run pytest -m docker e2e/test_recipes.py -k split`, a few minutes each; all of them
 take about 20 minutes. Main is the working tree, with any recipes a change builds on committed
-first. The model is the stub in `e2e/model-script.json`. Set SUITE_RECIPES_DIR to keep base builds
-between runs.
+first. Set SUITE_RECIPES_DIR to keep base builds between runs.
 """
 
 import json
@@ -20,21 +19,18 @@ import pytest
 
 from e2e.miners import GIT, LIBRARY, build_change, recipe
 from e2e.scenario import ROOT, working_tree
-from suite_harness.cli import model_from_env
 from suite_harness.config import HarnessConfig
 from suite_harness.pipeline import Submission, evaluate
 from suite_shared.context import EvaluationContext
 
 pytestmark = pytest.mark.docker
-MODEL_SCRIPT = LIBRARY.parent / "model-script.json"
 FAILS_WITH = {"merge-bad-types": "MINER_TYPECHECK"}
 # Recipes that complete a feature. The others meet some of a feature's criteria, which is worth
-# nothing, so the browser agent does not check them. Every recipe runs on the starter, so it also
-# brings and claims the workspace, the base the others build on.
-COMPLETES = {"reverse", "rotate"}
-RECIPES = sorted(
-    p.parent.name for p in LIBRARY.glob("*/recipe.yaml") if p.parent.name != "workspace"
-)
+# nothing. Every recipe runs on the starter, so it also brings the workspace, the base the others
+# build on, and completes that.
+COMPLETES = {"reverse": "pdf.reverse", "rotate": "pdf.rotate"}
+BASE = "workspace"
+RECIPES = sorted(p.parent.name for p in LIBRARY.glob("*/recipe.yaml") if p.parent.name != BASE)
 
 
 def git(repo: Path, *args: str) -> str:
@@ -49,19 +45,20 @@ class Workspace:
     repo: Path
     base: str
 
-    def evaluate(self, name: str) -> dict[str, Any]:
+    def evaluate(self, name: str, *, merge_check: bool = False) -> dict[str, Any]:
         main = self.base
         patch, manifest = build_change(self.repo, main, name)
         context = EvaluationContext(name, f"coldkey-{name}", datetime.now(UTC))
+        folder = f"{name}-merge" if merge_check else name
         config = HarnessConfig(
             repo=self.repo,
-            work=self.root / "work" / name,
+            work=self.root / "work" / folder,
             cache=self.root / "cache",
             main_ref=main,
-            model=model_from_env(MODEL_SCRIPT),
+            merge_check=merge_check,
         )
         report = evaluate(config, Submission(patch, manifest, context))
-        (self.root / f"{name}.json").write_text(json.dumps(report, indent=1))
+        (self.root / f"{folder}.json").write_text(json.dumps(report, indent=1))
         return report
 
 
@@ -89,16 +86,23 @@ def test_recipe_through_the_full_harness(workspace: Workspace, name: str) -> Non
         assert report["error"]["code"] == FAILS_WITH[name], report["error"]
         return
     assert report["status"] == "scored", (report.get("error"), gates)
-    rows = [c for claim in report["claims"] for c in claim.get("criteria", [])]
-    verified = {c["id"] for c in rows if c["verified"]}
-    features = {f["id"]: f for claim in report["claims"] for f in claim.get("features", [])}
-    own = set(recipe(name).criteria)
-    mine = {f for f in features if any(c.startswith(f"{f}.") for c in own)}
-    base = {f: v for f, v in features.items() if f not in mine}
-    assert base and all(f["complete"] for f in base.values()), "the workspace comes with it"
+    own, brought = set(recipe(name).meets), set(recipe(BASE).meets)
+    assert own | brought <= set(report["criteria"]), "the validation tests newly pass"
+    complete = {feature["id"] for feature in report["features"]}
+    assert "pdf.workspace" in complete, "the workspace comes with it"
+    details = report["quality"]["details"]
     if name in COMPLETES:
-        assert verified == {c["id"] for c in rows}, gates
-        assert all(features[f]["complete"] for f in mine), features
+        assert COMPLETES[name] in complete, report["features"]
+        assert report["value"] > 0
     else:
-        assert not verified & own, gates
-        assert not any(features[f]["complete"] for f in mine), features
+        assert complete == {"pdf.workspace"}, report["features"]
+        partial = {feature["id"] for feature in details["incomplete_features"]}
+        assert any(criterion.startswith(f"{feature}.") for feature in partial for criterion in own)
+
+
+def test_a_winner_passes_the_winner_check_in_every_browser(workspace: Workspace) -> None:
+    report = workspace.evaluate("rotate", merge_check=True)
+    gates = [(g["name"], g["status"], g.get("seconds")) for g in report["gates"]]
+    assert report["status"] == "scored", (report.get("error"), gates)
+    assert report["winner_check"]["status"] == "passed", report["winner_check"]
+    assert (workspace.root / "work/rotate-merge/winner-run.json").is_file()

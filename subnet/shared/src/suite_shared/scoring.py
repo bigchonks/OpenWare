@@ -32,19 +32,11 @@ class SimilaritySettings:
 
 
 @dataclass(frozen=True, slots=True)
-class ClaimSettings:
-    max_criteria: int
-    min_verified_ratio: float
-    agent_runs: int
-    agent_seconds: int
-    agent_steps: int
-
-
-@dataclass(frozen=True, slots=True)
 class QualitySettings:
     min: float
-    review_runs: int
     weights: dict[str, float]
+    complexity_limit: float = 8
+    """The cognitive complexity above which a changed function counts against quality."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -82,7 +74,6 @@ class Scoring:
     value: ValueRates
     score: ScoreSettings
     similarity: SimilaritySettings
-    claims: ClaimSettings
     quality: QualitySettings
     perf: PerfSettings
     ratchet: RatchetSettings
@@ -97,8 +88,11 @@ def parse_scoring(data: Any) -> Scoring:
         value=ValueRates(**data["value"]),
         score=ScoreSettings(**data["score"]),
         similarity=SimilaritySettings(**data["similarity"]),
-        claims=ClaimSettings(**data["claims"]),
-        quality=QualitySettings(**data["quality"]),
+        quality=QualitySettings(
+            min=data["quality"]["min"],
+            weights=dict(data["quality"]["weights"]),
+            complexity_limit=float(data["quality"].get("complexity_limit", 8)),
+        ),
         perf=PerfSettings(**data["perf"]),
         ratchet=RatchetSettings(gated=tuple(data["ratchet"]["gated"])),
         # A commit from before the line limit was removed still names it.

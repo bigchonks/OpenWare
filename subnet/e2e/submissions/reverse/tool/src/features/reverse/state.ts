@@ -8,7 +8,7 @@ export function canReverse(): boolean {
 }
 
 /** Reverses the order of every page. */
-export function reverseDocument(): void {
+function reverseDocument(): void {
 	changePages(reversed(pages()));
 }
 

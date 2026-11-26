@@ -4,7 +4,4 @@ project: pdf-toolkit
 builds_on: workspace
 parts:
   - {slot: file-menu, feature: split, component: ExtractMenuItem}
-claims:
-  - type: feature
-    criteria: [pdf.split.extract]
-    tests: [tools/pdf-toolkit/tests/e2e/split/extract.spec.ts]
+meets: [pdf.split.extract]

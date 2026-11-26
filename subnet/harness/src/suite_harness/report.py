@@ -6,7 +6,7 @@ from typing import Any
 from suite_shared.errors import HarnessError
 from suite_shared.schemas import problems
 
-HARNESS_VERSION = "0.1.0"
+HARNESS_VERSION = "0.2.0"
 REPORT_SCHEMA = "score-report.schema.json"
 
 

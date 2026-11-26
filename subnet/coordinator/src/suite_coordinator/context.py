@@ -1,4 +1,4 @@
-"""Spec state and the evaluation context validators pass to the harness."""
+"""Spec state for the public pages and the evaluation context validators pass to the harness."""
 
 from datetime import timedelta
 from typing import Any
@@ -60,15 +60,11 @@ def comparisons(session: Session, submission: Submission, scoring: Scoring) -> l
 
 
 def evaluation_context(
-    session: Session,
-    submission: Submission,
-    scoring: Scoring,
-    round_number: int,
-    met: list[str],
-    fixed: list[str],
+    session: Session, submission: Submission, scoring: Scoring, round_number: int
 ) -> dict[str, Any]:
-    """What validators need to evaluate one submission. `met` and `fixed` are the spec state the
-    round starts from, the same for every submission in it."""
+    """What validators need to evaluate one submission beyond the repository: who sent it and
+    the earlier submissions to compare it with. What main already meets is read from main itself,
+    by its validation tests."""
     return {
         "submission": {
             "id": submission.id,
@@ -76,7 +72,5 @@ def evaluation_context(
             "committed_at": submission.committed_at.isoformat(),
             "round": round_number,
         },
-        "met_criteria": met,
-        "fixed_bugs": fixed,
         "comparisons": comparisons(session, submission, scoring),
     }

@@ -421,7 +421,7 @@ The checker reads the page as a browser does, and refuses markup that browsers c
 
 ## Ratchet
 
-The harness compares architecture metrics of a submission with `main`. A submission that makes `duplicated_lines`, `import_cycles` or `baseline_entries` worse fails; the others grow with any new code, so they only feed quality. `pnpm structure metrics --json` prints them per tool:
+The harness compares architecture metrics of a submission with `main`. A submission that makes `duplicated_lines`, `import_cycles` or `baseline_entries` worse fails; the others grow with any new code, so they are reported and fail nothing. Quality is measured from the functions a change adds or modifies ([scoring.md](scoring.md#value)). `pnpm structure metrics --json` prints them per tool:
 
 | Metric | Meaning |
 |---|---|

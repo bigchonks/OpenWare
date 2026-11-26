@@ -63,3 +63,38 @@ def test_a_validation_run_is_given_the_specs_settings(
             }
         ]
     }
+
+
+def key(title: str) -> tuple[str, str, str]:
+    return ("tests/validation/demo/a.test.ts", title, validation.CODE)
+
+
+def test_a_test_that_passes_on_the_base_must_still_pass() -> None:
+    base = {key("stays"): "passed", key("flaky"): "passed", key("lost"): "passed",
+            key("slow"): "passed", key("open"): "failed"}  # fmt: skip
+    first = validation.CodeResult(
+        {key("stays"): "passed", key("flaky"): "failed", key("lost"): "failed",
+         key("slow"): "skipped", key("open"): "failed", key("new"): "passed"},
+        {key("lost"): "expected 3 pages"},
+    )  # fmt: skip
+    asked: list[list[str]] = []
+
+    def rerun(files: list[str]) -> validation.CodeResult:
+        asked.append(files)
+        return validation.CodeResult({key("flaky"): "passed", key("lost"): "failed"}, {})
+
+    result, flaky, failing = validation.confirm_kept(base, first, rerun)
+    assert asked == [["tests/validation/demo/a.test.ts"]], "only the files of failed tests"
+    assert (flaky, failing) == (frozenset({key("flaky")}), [key("lost")])
+    assert result.outcomes[key("flaky")] == "passed" and result.outcomes[key("lost")] == "failed"
+    error = validation.kept_failure(failing, result)
+    assert "a.test.ts > lost" in error.message and "expected 3 pages" in error.message
+    rows = {row["title"]: row for row in validation.test_rows(base, result, flaky, {"lost"})}
+    assert rows["flaky"]["flaky"] and rows["lost"]["spec_id"] == "lost"
+    assert (rows["new"]["base"], rows["new"]["spec_id"]) == ("missing", None)
+
+    def unasked(files: list[str]) -> validation.CodeResult:
+        raise AssertionError("nothing failed, so nothing runs again")
+
+    kept = {key("stays"): "passed", key("slow"): "passed"}
+    assert validation.confirm_kept(kept, first, unasked) == (first, frozenset(), [])

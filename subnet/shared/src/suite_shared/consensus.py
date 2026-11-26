@@ -73,32 +73,17 @@ def finite_number(value: Any) -> float | None:
     return number if math.isfinite(number) else None
 
 
-def _verified(claims: Any) -> tuple[frozenset[str], frozenset[str]] | None:
-    """The criteria and bugs the report's claims verified, or None when the claims are malformed."""
-    if not isinstance(claims, list):
+def _verified(report: dict[str, Any]) -> tuple[frozenset[str], frozenset[str]] | None:
+    """The criteria the report's validation tests newly met and the bugs they newly fixed, or
+    None when either list is malformed."""
+    criteria, bugs = report.get("criteria", []), report.get("bugs", [])
+    if not isinstance(criteria, list) or not all(isinstance(c, str) for c in criteria):
         return None
-    criteria: set[str] = set()
-    bugs: set[str] = set()
-    for claim in claims:
-        if not isinstance(claim, dict):
-            return None
-        if claim.get("type") == "feature":
-            checked = claim.get("criteria", [])
-            if not isinstance(checked, list):
-                return None
-            for criterion in checked:
-                if not isinstance(criterion, dict):
-                    return None
-                if criterion.get("verified"):
-                    if not isinstance(criterion.get("id"), str):
-                        return None
-                    criteria.add(criterion["id"])
-        elif claim.get("type") == "bug" and claim.get("status") == "verified":
-            details = claim.get("details")
-            bug = details.get("bug") if isinstance(details, dict) else None
-            if bug is not None:
-                bugs.add(str(bug))
-    return frozenset(criteria), frozenset(bugs)
+    if not isinstance(bugs, list) or not all(
+        isinstance(bug, dict) and isinstance(bug.get("id"), str) for bug in bugs
+    ):
+        return None
+    return frozenset(criteria), frozenset(bug["id"] for bug in bugs)
 
 
 def _reading(report: Any) -> _Reading | None:
@@ -124,7 +109,7 @@ def _reading(report: Any) -> _Reading | None:
         code = error.get("code") if isinstance(error, dict) else None
         if not isinstance(code, str):
             return None
-    verified = _verified(report.get("claims", []))
+    verified = _verified(report)
     prints = report.get("fingerprints", [])
     if (
         verified is None

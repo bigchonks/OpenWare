@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from suite_coordinator.merging import pushed_merges
+from suite_coordinator.merging import _note_refusals, pushed_merges, refusals
 from suite_harness.git import run_git
 
 
@@ -21,3 +21,12 @@ def test_merges_on_main_are_read_from_the_last_line_of_each_commit_message(tmp_p
         "2-pdf-toolkit-hot": second,
     }
     assert pushed_merges(tmp_path, second) == {}
+
+
+def test_a_projects_refusals_are_kept_for_the_round_that_noted_them(tmp_path: Path) -> None:
+    refused = [{"submission_id": "2-example-hot", "reason": "r", "severity": "low", "penalty": 0.1}]
+    _note_refusals(tmp_path, 1, "example", [{"submission_id": "1-example-hot", "reason": "r"}])
+    _note_refusals(tmp_path, 2, "example", refused)
+    assert refusals(tmp_path, 2, "example") == refused
+    assert refusals(tmp_path, 1, "example") == [], "an earlier round's note is dropped"
+    assert refusals(tmp_path, 2, "pdf-toolkit") == []

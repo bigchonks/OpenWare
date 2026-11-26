@@ -60,7 +60,8 @@ RUN npm install -g "pnpm@$PNPM_VERSION" && npm cache clean --force
 COPY pnpm-lock.yaml pnpm-workspace.yaml /opt/build/
 RUN cd /opt/build && pnpm fetch --frozen-lockfile --store-dir "$PNPM_STORE" && chmod -R a+rwX "$PNPM_STORE"
 
-RUN npx -y "playwright@$PLAYWRIGHT_VERSION" install --with-deps chromium && npm cache clean --force
+# Chromium serves benchmarks; the winner check runs in all three browsers.
+RUN npx -y "playwright@$PLAYWRIGHT_VERSION" install --with-deps chromium firefox webkit && npm cache clean --force
 
 # PostgreSQL for the accounts API that tests/harness/serve.sh serves, in the version the local stack
 # and the accounts unit tests run. It comes from the PostgreSQL project's repository for bookworm,

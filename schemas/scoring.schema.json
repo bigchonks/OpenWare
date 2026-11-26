@@ -4,7 +4,7 @@
 	"title": "Scoring settings (product/scoring.yaml)",
 	"type": "object",
 	"additionalProperties": false,
-	"required": ["value", "score", "similarity", "claims", "quality", "perf", "ratchet", "limits"],
+	"required": ["value", "score", "similarity", "quality", "perf", "ratchet", "limits"],
 	"properties": {
 		"value": {
 			"type": "object",
@@ -67,45 +67,25 @@
 				}
 			}
 		},
-		"claims": {
-			"type": "object",
-			"additionalProperties": false,
-			"required": [
-				"max_criteria",
-				"min_verified_ratio",
-				"agent_runs",
-				"agent_seconds",
-				"agent_steps"
-			],
-			"properties": {
-				"max_criteria": { "type": "integer", "minimum": 1 },
-				"min_verified_ratio": {
-					"description": "Verified value below this share of claimed value scores zero.",
-					"$ref": "#/$defs/unit"
-				},
-				"agent_runs": { "type": "integer", "minimum": 1 },
-				"agent_seconds": { "type": "integer", "minimum": 1 },
-				"agent_steps": { "type": "integer", "minimum": 1 }
-			}
-		},
 		"quality": {
 			"type": "object",
 			"additionalProperties": false,
-			"required": ["min", "review_runs", "weights"],
+			"required": ["min", "weights", "complexity_limit"],
 			"properties": {
 				"min": { "$ref": "#/$defs/unit" },
-				"review_runs": { "type": "integer", "minimum": 1 },
 				"weights": {
 					"description": "Weights of the quality components. They are normalised to sum to 1.",
 					"type": "object",
 					"additionalProperties": false,
-					"required": ["review", "hunks", "complexity", "duplication"],
+					"required": ["complexity"],
 					"properties": {
-						"review": { "type": "number", "minimum": 0 },
-						"hunks": { "type": "number", "minimum": 0 },
-						"complexity": { "type": "number", "minimum": 0 },
-						"duplication": { "type": "number", "minimum": 0 }
+						"complexity": { "type": "number", "minimum": 0 }
 					}
+				},
+				"complexity_limit": {
+					"description": "The cognitive complexity above which a changed function counts against the complexity component.",
+					"type": "number",
+					"exclusiveMinimum": 0
 				}
 			}
 		},
@@ -138,7 +118,7 @@
 			"required": ["gated"],
 			"properties": {
 				"gated": {
-					"description": "Architecture metrics that must not get worse. The others only feed quality.",
+					"description": "Architecture metrics that must not get worse.",
 					"type": "array",
 					"uniqueItems": true,
 					"items": {
@@ -171,13 +151,11 @@
 				"step_seconds": {
 					"type": "object",
 					"additionalProperties": false,
-					"required": ["checks", "unit_tests", "build", "e2e", "claim_test", "benchmark"],
+					"required": ["checks", "unit_tests", "build", "benchmark", "validation", "interface"],
 					"properties": {
 						"checks": { "type": "integer", "minimum": 1 },
 						"unit_tests": { "type": "integer", "minimum": 1 },
 						"build": { "type": "integer", "minimum": 1 },
-						"e2e": { "type": "integer", "minimum": 1 },
-						"claim_test": { "type": "integer", "minimum": 1 },
 						"benchmark": { "type": "integer", "minimum": 1 },
 						"validation": { "type": "integer", "minimum": 1 },
 						"interface": { "type": "integer", "minimum": 1 }

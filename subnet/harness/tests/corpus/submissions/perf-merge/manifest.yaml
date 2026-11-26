@@ -1,6 +1,0 @@
-project: pdf-toolkit
-base_commit: "0000000"
-claims:
-  - type: perf
-    benchmark: tools/pdf-toolkit/bench/merge.yaml
-    claimed_speedup: 2

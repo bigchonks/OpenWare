@@ -1,4 +1,0 @@
-status: failed
-code: MINER_CLAIMS_INFLATED
-verified: [pdf.merge.reorder]
-agent: {pdf.merge.reorder: pass, pdf.merge.bookmarks: fail, pdf.merge.invalid: fail}

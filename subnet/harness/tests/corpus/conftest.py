@@ -1,58 +1,70 @@
 import json
 import os
+import shutil
+import tempfile
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 import pytest
-import yaml
-from bench_inputs import merge_inputs
-from corpus_repo import CORPUS, build_repo
+from cases import CASES
+from corpus_repo import CORPUS, build_repo, git
 
-from suite_harness.cli import model_from_env
+from e2e.miners import apply_recipe, recipe
 from suite_harness.config import HarnessConfig
 from suite_harness.pipeline import Submission, evaluate
 from suite_shared.context import EvaluationContext
 
-SUBMISSIONS = CORPUS / "submissions"
 FAST = CORPUS / "scoring-fast.yaml"
-SCRIPT = CORPUS / "model-script.json"
-MET = frozenset({"pdf.merge.open-many", "pdf.merge.output"})
+
+
+def change(repo: Path, base: str, name: str) -> str:
+    """The patch of corpus case `name` on top of commit `base` of `repo`."""
+    case = CASES[name]
+    with tempfile.TemporaryDirectory(prefix="suite-corpus-") as work:
+        tree = Path(work) / "repo"
+        git(Path(work), "clone", "--quiet", "--no-checkout", str(repo), str(tree))
+        git(tree, "checkout", "--quiet", base)
+        if case.recipe is not None:
+            apply_recipe(tree, recipe(case.recipe))
+        if case.edit is not None:
+            case.edit(tree)
+        git(tree, "add", "-A")
+        return git(tree, "diff", "--cached", "--no-color", "--no-ext-diff")
 
 
 @dataclass
 class Corpus:
     repo: Path
     main: str
-    inputs: Path
     root: Path
 
-    def config(self, label: str, live_model: bool = False) -> HarnessConfig:
-        model = model_from_env(None) if live_model else model_from_env(SCRIPT)
+    def config(self, label: str, *, merge_check: bool = False) -> HarnessConfig:
         return HarnessConfig(
             repo=self.repo,
             work=self.root / label / "work",
-            cache=self.root / label / "cache",
-            model=model,
-            bench_inputs=self.inputs,
+            cache=self.root / "cache",
+            main_ref=self.main,
             scoring_override=FAST,
+            merge_check=merge_check,
         )
 
     def submission(self, name: str, base: str | None = None, **context: Any) -> Submission:
-        manifest = yaml.safe_load((SUBMISSIONS / name / "manifest.yaml").read_text())
-        manifest["base_commit"] = base or self.main
+        manifest = {"project": CASES[name].project, "base_commit": base or self.main}
         ctx = EvaluationContext(
             submission_id=name,
             coldkey=context.get("coldkey", f"coldkey-{name}"),
             committed_at=context.get("committed_at", datetime.now(UTC)),
-            met_criteria=MET,
             comparisons=context.get("comparisons", ()),
         )
-        return Submission((SUBMISSIONS / name / "change.patch").read_text(), manifest, ctx)
+        return Submission(change(self.repo, base or self.main, name), manifest, ctx)
 
-    def evaluate(self, name: str, label: str, **context: Any) -> dict[str, Any]:
-        report = evaluate(self.config(label), self.submission(name, **context))
+    def evaluate(
+        self, name: str, label: str, *, merge_check: bool = False, **context: Any
+    ) -> dict[str, Any]:
+        config = self.config(label, merge_check=merge_check)
+        report = evaluate(config, self.submission(name, **context))
         out = self.root / label / "reports"
         out.mkdir(parents=True, exist_ok=True)
         (out / f"{name}.json").write_text(json.dumps(report, indent=1))
@@ -62,19 +74,10 @@ class Corpus:
 @pytest.fixture(scope="session")
 def corpus(tmp_path_factory: pytest.TempPathFactory) -> Corpus:
     root = Path(os.environ.get("SUITE_CORPUS_DIR", tmp_path_factory.mktemp("corpus")))
+    for stale in ("repo", "repo-newer"):
+        shutil.rmtree(root / stale, ignore_errors=True)
     repo, main = build_repo(root / "repo")
-    return Corpus(repo, main, merge_inputs(root / "inputs"), root)
-
-
-def expected(name: str) -> dict[str, Any]:
-    data: dict[str, Any] = yaml.safe_load((SUBMISSIONS / name / "expected.yaml").read_text())
-    return data
-
-
-def verified_criteria(report: dict[str, Any]) -> list[str]:
-    return sorted(
-        c["id"] for claim in report["claims"] for c in claim.get("criteria", []) if c["verified"]
-    )
+    return Corpus(repo, main, root)
 
 
 def an_hour_ago() -> datetime:

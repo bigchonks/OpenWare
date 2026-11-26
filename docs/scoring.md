@@ -2,9 +2,9 @@
 
 ## Summary
 
-Every valid submission gets a score between 0 and 1. The score grows with the value of what the submission verifiably adds: spec features completed, bugs fixed, speedups and maintenance. It shrinks when the work is low quality or copies recent high-scoring work. A submission that fails any gate scores 0.
+Every valid submission gets a score between 0 and 1. The score grows with the value of what the submission adds: spec features completed, bugs fixed, speedups and maintenance. All of it is measured; a submission claims nothing. The score shrinks when the work is low quality or copies recent high-scoring work. A submission that fails any gate scores 0.
 
-Each validator scores every submission with the same harness. The coordinator takes the stake-weighted median of their reports. The highest score in each project is that round's winner, and the winner merges if it still passes every gate on current main.
+Each validator scores every submission with the same harness. The coordinator takes the stake-weighted median of their reports. The highest score in each project is that round's winner, and the winner merges if it still passes every gate on current main and passes the owner's winner check.
 
 How scores turn into emission is in [incentives.md](incentives.md).
 
@@ -15,19 +15,23 @@ A submission that fails any gate scores 0 and is recorded with a `MINER_*` error
 ## Value
 
 ```
-value = similarity_multiplier x quality x sum of verified claim values
+value = similarity_multiplier x quality x sum of what the change adds
 ```
 
-| Claim | Value when verified | Verified when |
+The owner writes one validation test per spec criterion and one per bug ([validation.md](validation.md)). Validators run them on main and on the change. A test that fails on main and passes with the change is what the change newly meets.
+
+| Adds | Value | Counts when |
 |---|---|---|
-| Spec feature | `feature_weight = feature_base / priority` (or the spec's `weight`) | Every criterion of the feature is either already met or verified in the claim: the linked tests fail on the base and pass on the candidate, and the browser agent confirms the criterion in a majority of runs. Meeting only some of a feature's criteria is worth nothing ([D43](decisions/0043-features-count-when-complete.md)). Every feature it depends on must be complete too: already met, or verified in any feature claim of the same submission ([D47](decisions/0047-priority-groups-and-dependencies.md)) |
-| Bug | `bug_severity[severity]` | The bug is listed in the spec with that severity and not yet fixed, and the regression test fails on the base and passes on the candidate |
-| Performance | `perf_rate x log2(speedup) x usage_weight` | The speedup is at least `min_speedup` and significant: Mann-Whitney at `max_p_value` for timed benchmarks; any difference for Rust benchmarks, which count fuel ([D46](decisions/0046-rust-benchmarks-count-fuel.md)) |
-| Maintenance | `maintenance_per_line x duplicated lines removed + maintenance_per_baseline_fix x baseline entries cleared`, at most `maintenance_cap` | The metrics show it and the full suite passes |
+| Spec feature | `feature_weight = feature_base / priority` (or the spec's `weight`) | Every criterion of the feature passes with the change, and not every one passed on main. Meeting only some of a feature's criteria is worth nothing ([D43](decisions/0043-features-count-when-complete.md)). Every feature it depends on must be complete too, on main or with the same change ([D47](decisions/0047-priority-groups-and-dependencies.md)) |
+| Bug fix | `bug_severity[severity]` | The bug is listed in the spec with that severity, and its validation test fails on main and passes with the change |
+| Performance | `perf_rate x log2(speedup) x usage_weight` | A benchmark the spec lists as a performance target is at least `min_speedup` faster, and the difference is significant: Mann-Whitney at `max_p_value` for timed benchmarks; any difference for Rust benchmarks, which count fuel ([D46](decisions/0046-rust-benchmarks-count-fuel.md)) |
+| Maintenance | `maintenance_per_line x duplicated lines removed + maintenance_per_baseline_fix x baseline entries cleared`, at most `maintenance_cap` | The metrics show it |
 
-`quality` runs from `quality.min` to 1. It combines the median of the LLM reviews against [rubric.md](../product/rubric.md), whether each changed hunk serves a claim, and the change in complexity and duplication.
+`quality` runs from `quality.min` to 1. It has one component, complexity: 1 less the share of the functions the change adds or modifies whose cognitive complexity is over `quality.complexity_limit`. With the settings as they are, a change with no function over the limit keeps all its value, and a change whose every function is over it keeps half.
 
-All numbers are in [`product/scoring.yaml`](../product/scoring.yaml). Code: [`scoring.py`](../subnet/harness/src/suite_harness/scoring.py), [`claims/evaluate.py`](../subnet/harness/src/suite_harness/claims/evaluate.py), [`quality.py`](../subnet/harness/src/suite_harness/quality.py).
+An example. A change completes one feature of priority 1 and fixes one bug of medium severity. With `feature_base` at 100 and `bug_severity.medium` at 5, it adds 105. It adds or modifies 10 functions, and 2 of them are over the complexity limit, so the complexity component is 0.8 and quality is 0.5 + 0.5 x 0.8 = 0.9. It matches no earlier submission, so the multiplier is 1. Its value is 1 x 0.9 x 105 = 94.5.
+
+All numbers are in [`product/scoring.yaml`](../product/scoring.yaml). Code: [`local/score.py`](../subnet/harness/src/suite_harness/local/score.py), [`scoring.py`](../subnet/harness/src/suite_harness/scoring.py), [`quality.py`](../subnet/harness/src/suite_harness/quality.py), [`pipeline.py`](../subnet/harness/src/suite_harness/pipeline.py).
 
 ## Submission score
 
@@ -48,22 +52,27 @@ similarity_multiplier = 1                                      if s < reduce_fro
 
 Submissions in the same round are sealed until it closes, so they are never compared with each other. Code: [`similarity/`](../subnet/harness/src/suite_harness/similarity/).
 
-## Inflated claims
-
-If the verified value is under `claims.min_verified_ratio` (half) of the claimed value, the submission scores 0 with `MINER_CLAIMS_INFLATED`.
-
 ## Agreeing on a score
 
 For each submission, the coordinator combines the reports of the round's validators (permit holders with at least the minimum stake):
 
 - **Status:** scored if validators holding at least half the stake scored it, otherwise failed, with the error code backed by the most stake.
 - **Value and score:** the stake-weighted median. This is the lowest reported value at which at least half the stake reported that value or less.
-- **Met criteria and fixed bugs:** those verified by validators holding more than half the stake. They close when the submission merges.
+- **Met criteria and fixed bugs:** those that validators holding more than half the stake report as newly met or fixed. They close when the submission merges.
 
 Every report is signed by its validator and published once the round is finalized. Each validator checks every ledger entry against the signed reports, and uses its own recomputed median where they differ. Code: [`consensus.py`](../subnet/shared/src/suite_shared/consensus.py), [`weights.py`](../subnet/validator/src/suite_validator/weights.py).
 
 ## Winners and merging
 
-In each project, submissions are ranked by score, then by earliest commitment block. The merge queue checks the best one on current main with the full harness, and merges it if every gate still passes and every changed file is under `tools/`. Otherwise it tries the next one. A check that cannot run because of a fault on the coordinator's side (`VALIDATOR_*`) is not a failed check: it runs once more, and if it cannot run then either, the project merges nothing that round and the submission carries over. Projects merge in parallel. Code: [`incentives.py`](../subnet/shared/src/suite_shared/incentives.py) (`ranked`), [`merging.py`](../subnet/coordinator/src/suite_coordinator/merging.py).
+In each project, submissions are ranked by score, then by earliest commitment block. A submission that scores 0 is not ranked. The merge queue takes the best one and runs two things on current main: every gate with the validation tests, and the owner's winner check, which runs the interface check and the accessibility spec in Chromium, Firefox and WebKit and compares the result with main's own ([validation.md](validation.md#the-winner-check)).
 
-A valid submission that does not merge stays eligible for `carry_over.rounds` more rounds ([`product/rounds.yaml`](../product/rounds.yaml)). Each round it is rebased and evaluated again against current main, and its score counts again. It is dropped once it fails a gate, for example by conflicting with a merge.
+| Outcome for the best submission | What happens |
+|---|---|
+| Every gate and the winner check pass, and every changed file is under `tools/` | It merges |
+| A gate fails | It is passed over, and the next best is tried |
+| The winner check finds a new issue | It is not merged, and the next best is tried. Its miner's result for the round loses the penalty of the worst issue (`winner_check.penalty` in `product/scoring.yaml`: high 1.0, medium 0.5, low 0.1), which can take the result below 0 ([incentives.md](incentives.md#miner-score)). The submission ends with `MINER_WINNER_CHECK` and is not carried over |
+| A check cannot run because of a fault on the coordinator's side (`VALIDATOR_*`) | It runs once more. If it cannot run then either, the project merges nothing that round, nobody is penalised and the submission carries over |
+
+Projects merge in parallel. Code: [`incentives.py`](../subnet/shared/src/suite_shared/incentives.py) (`ranked`), [`merging.py`](../subnet/coordinator/src/suite_coordinator/merging.py).
+
+A valid submission that does not merge stays eligible for `carry_over.rounds` more rounds ([`product/rounds.yaml`](../product/rounds.yaml)). Each round it is rebased and evaluated again against current main, and its score counts again. It is dropped once it fails a gate, for example by conflicting with a merge, or once it fails the winner check.

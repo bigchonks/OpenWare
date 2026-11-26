@@ -10,6 +10,7 @@ import hashlib
 import json
 import shutil
 import subprocess
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
@@ -202,9 +203,10 @@ def build_operations_repo(target: Path) -> tuple[Path, str]:
     return _bare_from(work, target)
 
 
-def write_evidence(path: Path) -> Path:
-    """Tests that a change adds fail on the base and pass on the candidate; agent runs pass."""
-    path.write_text(json.dumps({"default_test": {"base": "failed", "candidate": "passed"}}))
+def write_evidence(path: Path, failing: Sequence[str] = ()) -> Path:
+    """The scripted harness's evidence file. A spec id passes on a tree that holds its
+    `// meets:` marker, unless it is among `failing`."""
+    path.write_text(json.dumps({"failing": list(failing)} if failing else {}))
     return path
 
 
@@ -240,53 +242,44 @@ def _body(seed: str, lines: int) -> list[str]:
 def change_files(
     project: str,
     directory: str,
-    criteria: list[str],
+    meets: list[str],
     seed: str,
     base: str,
     name: str | None = None,
     lines: int = 24,
-    bug: str | None = None,
+    winner_issue: str | None = None,
 ) -> tuple[dict[str, list[str]], dict[str, Any]]:
-    """One logic file and its browser test, and the manifest claiming `criteria`, or fixing the
-    spec bug `bug` with that test as its regression test. Returns (lines per path, manifest)."""
+    """One logic file that meets the criteria and bugs in `meets`, as the scripted harness reads
+    them: one `// meets: <id>` line each. With `winner_issue`, the file also asks the scripted
+    winner check for an issue of that severity. Returns (lines per path, manifest)."""
     stem = name or f"step{hashlib.sha256(seed.encode()).hexdigest()[:6]}"
     function = "compute" + "".join(part.capitalize() for part in stem.split("-"))
     logic = f"tools/{project}/src/features/{directory}/logic/{stem}.ts"
-    test = f"tools/{project}/tests/e2e/{directory}/{stem}.spec.ts"
-    code = [f"export function {function}(input: string): number {{", *_body(seed, lines), "}", ""]
-    spec = [
-        'import { expect, test } from "@playwright/test";',
-        "",
-        f'test("{stem}", async ({{ page }}) => {{',
-        '\tawait page.goto("/");',
-        f'\tawait expect(page.getByText("{stem}")).toBeVisible();',
-        "});",
+    markers = [f"// meets: {item}" for item in meets]
+    if winner_issue:
+        markers.append(f"// winner-issue: {winner_issue}")
+    code = [
+        *markers,
+        f"export function {function}(input: string): number {{",
+        *_body(seed, lines),
+        "}",
         "",
     ]
-    manifest = {
-        "project": project,
-        "base_commit": base,
-        "claims": [
-            {"type": "bug", "bug": bug, "tests": [test]}
-            if bug
-            else {"type": "feature", "criteria": criteria, "tests": [test]}
-        ],
-    }
-    return {logic: code, test: spec}, manifest
+    return {logic: code}, {"project": project, "base_commit": base}
 
 
 def change(
     project: str,
     directory: str,
-    criteria: list[str],
+    meets: list[str],
     seed: str,
     base: str,
     name: str | None = None,
     lines: int = 24,
-    bug: str | None = None,
+    winner_issue: str | None = None,
 ) -> tuple[str, dict[str, Any]]:
     """`change_files` as a patch."""
-    files, manifest = change_files(project, directory, criteria, seed, base, name, lines, bug)
+    files, manifest = change_files(project, directory, meets, seed, base, name, lines, winner_issue)
     return "".join(_new_file(path, body) for path, body in files.items()), manifest
 
 

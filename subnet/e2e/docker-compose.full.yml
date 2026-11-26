@@ -1,54 +1,31 @@
 # Full mode, layered over docker-compose.yml: the coordinator and validators run the real harness.
 # They start sandbox containers through the host's Docker socket, so the harness directory is
 # mounted at the same path inside and outside, where the Docker daemon resolves its bind mounts.
-# The model service answers as the pinned model with the deterministic stub script.
 
 x-harness-volumes: &harness-volumes
   - ${SCENARIO_DIR}:/scenario
   - /var/run/docker.sock:/var/run/docker.sock
   - ${HARNESS_DIR}:${HARNESS_DIR}
 
-x-model: &model
+x-harness: &harness
   SUITE_EVIDENCE_SCRIPT: ""
   SUITE_HARNESS_CACHE: ${HARNESS_DIR}/cache
-  SUITE_MODEL_URL: http://model:8090/v1
-  SUITE_MODEL: stub-model
-  SUITE_MODEL_API_KEY: e2e-stub
-  SUITE_MODEL_NETWORK: suite-e2e_default
 
 services:
-  model:
-    image: suite-subnet:e2e
-    command: ["python", "-m", "suite_harness.model.proxy", "--port", "8090", "--max-requests", "100000000"]
-    environment:
-      SUITE_MODEL: stub-model
-      SUITE_MODEL_FAKE: /scenario/model-script.json
-    volumes:
-      - ${SCENARIO_DIR}:/scenario
-
   coordinator:
     volumes: *harness-volumes
     environment:
-      <<: *model
+      <<: *harness
       SUITE_COORDINATOR_WORK: ${HARNESS_DIR}/coordinator
-    depends_on:
-      model:
-        condition: service_started
 
   validator-1:
     volumes: *harness-volumes
     environment:
-      <<: *model
+      <<: *harness
       SUITE_VALIDATOR_WORK: ${HARNESS_DIR}/validator-1
-    depends_on:
-      model:
-        condition: service_started
 
   validator-2:
     volumes: *harness-volumes
     environment:
-      <<: *model
+      <<: *harness
       SUITE_VALIDATOR_WORK: ${HARNESS_DIR}/validator-2
-    depends_on:
-      model:
-        condition: service_started

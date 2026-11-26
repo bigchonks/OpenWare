@@ -31,7 +31,7 @@ flowchart TB
         end
 
         subgraph owner["Owner server"]
-            coord["Coordinator<br/>rounds, uploads, screener, ledger,<br/>merge queues, audit, image releases"]
+            coord["Coordinator<br/>rounds, uploads, screener, ledger,<br/>merge queues, winner check, audit, image releases"]
             indexer["Indexer"]
             db[("Postgres")]
             repo[("main.git")]
@@ -48,7 +48,7 @@ flowchart TB
         blobs[("Blob bucket (R2)")]
         releases_service["Release service<br/>(Cloudflare Worker)"]
         site["Subnet site<br/>public pages, owner page"]
-        model(["Pinned model"])
+        model(["Audit model"])
     end
 
     bucket[("Releases bucket (R2)")]
@@ -74,7 +74,6 @@ flowchart TB
     validator -- "reveals, weights" --> chain
     validator -- "mirror" --> public
     validator --> sandbox
-    sandbox -- "budgeted proxy" --> model
     updater -- "signed release" --> coord
     updater -- "owner hotkey" --> chain
     updater -. "recreates" .-> validator
@@ -92,11 +91,11 @@ flowchart TB
 
 ## The programs
 
-**Coordinator** (owner). The central service of the subnet. It runs the round clock, accepts sealed uploads, runs the cheap screener, publishes evaluation tasks, collects validators' score reports, writes the consensus to the public signed ledger, and runs one merge queue per project. It is the only program that merges into main, and it mirrors main to the public repository. It also audits each merged diff with the pinned model and publishes the owner's signed image releases. It cannot read submissions before a round closes, because the chain timelock holds the keys. It cannot fake scores either: validators recompute everything that affects rewards and check every ledger entry against the chain and their own reports.
+**Coordinator** (owner). The central service of the subnet. It runs the round clock, accepts sealed uploads, runs the cheap screener, publishes evaluation tasks, collects validators' score reports, writes the consensus to the public signed ledger, and runs one merge queue per project. Before a round's winner merges, the queue runs the winner check on it: the tool's interface is used in three browsers, in a sandbox container. It is the only program that merges into main, and it mirrors main to the public repository. It also audits each merged diff with a model, which only reports to the owner, and publishes the owner's signed image releases. It cannot read submissions before a round closes, because the chain timelock holds the keys. It cannot fake scores either: validators recompute everything that affects rewards and check every ledger entry against the chain and their own reports.
 
 **Indexer** (owner). Follows the chain and copies commitments, reveals, registrations and burn events into the coordinator's Postgres database.
 
-**Validator** (each validator). Fetches each round's tasks, checks them against the chain's reveal, runs the harness on each submission in sandbox containers, posts signed score reports, verifies the ledger and sets weights on the chain. Weights decide each miner's emission.
+**Validator** (each validator). Fetches each round's tasks, checks them against the chain's reveal, runs the harness on each submission in sandbox containers, posts signed score reports, verifies the ledger and sets weights on the chain. The harness decides with code: gates, the owner's validation tests and benchmarks. No validator uses a model. Weights decide each miner's emission.
 
 **Updater** (each validator). Keeps the validator on the newest image the subnet owner signed. See [Signed updates](#signed-updates).
 
@@ -133,10 +132,11 @@ sequenceDiagram
     C->>C: Check seals, run screener
     C->>V: Publish evaluation tasks
     V->>Ch: Check task matches reveal
-    V->>V: Run harness in sandbox
+    V->>V: Run harness in sandbox: gates, validation tests, benchmarks
     V->>C: Signed score reports
     C->>C: Write consensus to ledger
-    C->>C: Merge queue: merge best passing submission into main
+    C->>C: Merge queue: gates and winner check on the best submission
+    C->>C: Merge it into main, or try the next best
     C->>C: Audit the merged diff (never blocks)
     V->>C: Read and verify ledger
     V->>Ch: Set weights

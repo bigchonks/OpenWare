@@ -17,14 +17,10 @@ def maintenance_value(lines_removed: float, baseline_cleared: float, scoring: Sc
 
 
 def submission_value(verified: float, quality: float, multiplier: float) -> float:
-    """value = similarity_multiplier x quality x the sum of verified claim values."""
+    """value = similarity_multiplier x quality x the sum of what the change verifiably adds."""
     return multiplier * quality * verified
 
 
 def submission_score(value: float, scoring: Scoring) -> float:
     """Maps unbounded value onto 0 to 1: value / (value + half_value)."""
     return value / (value + scoring.score.half_value) if value > 0 else 0.0
-
-
-def inflated(verified: float, claimed: float, scoring: Scoring) -> bool:
-    return claimed > 0 and verified < scoring.claims.min_verified_ratio * claimed

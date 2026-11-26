@@ -109,7 +109,7 @@ export interface Signals {
 	size: number;
 	manifest: number;
 	hot_files: number;
-	agent_split: number;
+	flaky: number;
 	disagreement: number;
 	security: number;
 }

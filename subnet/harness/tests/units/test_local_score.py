@@ -9,14 +9,13 @@ from suite_harness.local.score import (
     score,
 )
 from suite_harness.patch import parse_patch
-from suite_shared.devsim import DevsimSettings
 from suite_shared.repo import find_root
-from suite_shared.scoring import load_scoring
+from suite_shared.scoring import QualitySettings, load_scoring
 from suite_shared.spec import parse_spec
 
 ROOT = find_root(Path(__file__))
 SCORING = load_scoring(ROOT)
-DEVSIM = DevsimSettings(("demo",), 60, {"complexity": 1}, 8)
+QUALITY = QualitySettings(min=SCORING.quality.min, weights={"complexity": 1}, complexity_limit=8)
 
 
 def criterion(item: str) -> dict[str, str]:
@@ -62,7 +61,7 @@ def test_completed_features_count_by_priority_and_bugs_by_severity() -> None:
     result = score(
         SPEC,
         SCORING,
-        DEVSIM,
+        QUALITY,
         evidence(
             {
                 "demo.one.a": "passed",
@@ -92,7 +91,7 @@ def function(name: str, line: int, end: int, complexity: int) -> dict[str, objec
 def test_quality_measures_the_changed_functions_and_no_test_of_the_miners_own() -> None:
     functions = [function("plain", 1, 5, 2), function("tangled", 7, 30, 9)]
     result = score(
-        SPEC, SCORING, DEVSIM,
+        SPEC, SCORING, QUALITY,
         evidence(
             {"demo.one.a": "passed", "demo.one.b": "passed", "demo.two.a": "passed"},
             candidate_metrics={"average_complexity": 9.0, "duplicated_lines": 10},
@@ -123,7 +122,7 @@ def test_changed_functions_are_the_ones_holding_an_added_line() -> None:
 def test_a_feature_with_only_some_criteria_met_is_worth_nothing() -> None:
     base = {"demo.one.a": "failed", "demo.one.b": "failed", "demo.two.a": "failed"}
     result = score(
-        SPEC, SCORING, DEVSIM,
+        SPEC, SCORING, QUALITY,
         evidence({"demo.one.a": "passed", "demo.one.b": "failed", "demo.two.a": "failed"},
                  base_acceptance=base),
     )  # fmt: skip
@@ -135,7 +134,7 @@ def test_a_feature_with_only_some_criteria_met_is_worth_nothing() -> None:
 
 def test_a_feature_completed_before_what_it_depends_on_is_worth_nothing() -> None:
     result = score(
-        SPEC, SCORING, DEVSIM,
+        SPEC, SCORING, QUALITY,
         evidence({"demo.one.a": "passed", "demo.one.b": "failed", "demo.two.a": "passed"}),
     )  # fmt: skip
     assert (result.features, result.raw_value) == ([], 0)
@@ -143,7 +142,7 @@ def test_a_feature_completed_before_what_it_depends_on_is_worth_nothing() -> Non
 
 
 def test_nothing_newly_passing_scores_zero() -> None:
-    result = score(SPEC, SCORING, DEVSIM, evidence({"demo.one.a": "passed"}))
+    result = score(SPEC, SCORING, QUALITY, evidence({"demo.one.a": "passed"}))
     assert (result.raw_value, result.value, result.score) == (0, 0, 0)
 
 

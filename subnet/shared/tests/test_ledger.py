@@ -79,6 +79,60 @@ def test_round_results_flag_merges_and_take_the_best() -> None:
     assert [(r.hotkey, r.score, r.merged) for r in results] == [("a", 0.7, True)]
 
 
+def refused(sid: str, penalty: float | None = None) -> dict[str, object]:
+    cost = {"severity": "medium", "penalty": penalty} if penalty is not None else {}
+    return {"submission_id": sid, "project": "p", "reason": "refused"} | cost
+
+
+def test_a_winner_check_penalty_comes_off_the_miners_result() -> None:
+    records = build(
+        [
+            ("submission", 1, scored("a", "p", 0.7, "s1")),
+            ("submission", 1, scored("a", "p", 0.4, "s2")),
+            ("submission", 1, scored("a", "q", 0.6, "s3")),
+            ("submission", 1, scored("b", "p", 0.3, "s4")),
+            ("submission", 1, scored("c", "p", 0.5, "s5")),
+            ("merge", 1, {"submission_id": "s5", "project": "p"}),
+            (
+                "round",
+                1,
+                round_body()
+                | {
+                    "refused_merges": [
+                        refused("s1", 0.1),
+                        refused("s2", 0.5),
+                        refused("s4", 0.5),
+                        refused("s5"),
+                    ]
+                },
+            ),
+            ("submission", 2, scored("a", "p", 0.7, "s1")),
+            ("round", 2, round_body()),
+        ]
+    )
+    results = {(r.hotkey, r.project): (r.score, r.merged) for r in round_results(records, 1)}
+    assert results == {
+        ("a", "p"): (pytest.approx(0.7 - 0.5), False),
+        ("a", "q"): (0.6, False),
+        ("b", "p"): (pytest.approx(0.3 - 0.5), False),
+        ("c", "p"): (0.5, True),
+    }
+    assert [r.score for r in round_results(records, 2)] == [0.7]
+
+
+def test_replay_applies_a_penalty_to_the_moving_average() -> None:
+    body = round_body() | {"refused_merges": [refused("s1", 0.5)]}
+    records = build(
+        [
+            ("submission", 1, scored("a", "p", 0.8, "s0")),
+            ("round", 1, round_body()),
+            ("submission", 2, scored("a", "p", 0.2, "s1")),
+            ("round", 2, body),
+        ]
+    )
+    assert replay_scores(records) == pytest.approx({("a", "p"): 0.5 * (0.2 - 0.5) + 0.5 * 0.4})
+
+
 def test_replay_matches_the_moving_average() -> None:
     records = build(
         [

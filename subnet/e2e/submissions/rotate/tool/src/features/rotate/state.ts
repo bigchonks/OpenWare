@@ -9,7 +9,7 @@ export function canRotate(): boolean {
 }
 
 /** Turns the selected pages by `degrees` clockwise, or counterclockwise when it is negative. */
-export function turnSelected(degrees: number): void {
+function turnSelected(degrees: number): void {
 	changePages(turned(pages(), selected(), degrees));
 }
 

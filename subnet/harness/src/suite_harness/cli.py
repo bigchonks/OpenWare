@@ -19,7 +19,8 @@ def default_cache() -> Path:
 
 
 def model_from_env(fake: Path | None) -> ModelConfig:
-    """The pinned model from SUITE_MODEL_URL, SUITE_MODEL, SUITE_MODEL_API_KEY and SUITE_MODEL_SETTINGS."""
+    """The owner's audit model from SUITE_MODEL_URL, SUITE_MODEL, SUITE_MODEL_API_KEY and
+    SUITE_MODEL_SETTINGS. No evaluation uses a model."""
     load_local_env()
     return ModelConfig(
         url=os.environ.get("SUITE_MODEL_URL", ""),
@@ -27,7 +28,6 @@ def model_from_env(fake: Path | None) -> ModelConfig:
         api_key=os.environ.get("SUITE_MODEL_API_KEY", ""),
         settings=json.loads(os.environ.get("SUITE_MODEL_SETTINGS", "{}")),
         fake=fake,
-        network=os.environ.get("SUITE_MODEL_NETWORK", "bridge"),
     )
 
 
@@ -46,8 +46,6 @@ def add_common(parser: argparse.ArgumentParser) -> None:
         "--work", type=Path, default=None, help="Scratch directory for this evaluation"
     )
     parser.add_argument("--cache", type=Path, default=default_cache())
-    parser.add_argument("--model-fake", type=Path, default=None, help="Scripted model, for tests")
-    parser.add_argument("--no-agent", action="store_true", help="Skip the browser agent")
     parser.add_argument("--no-benchmarks", action="store_true", help="Skip benchmarks")
     parser.add_argument("--bench-inputs", type=Path, default=None, help="Hidden benchmark inputs")
     parser.add_argument(
@@ -57,7 +55,7 @@ def add_common(parser: argparse.ArgumentParser) -> None:
         "--evidence-script",
         type=Path,
         default=None,
-        help="Scripted test outcomes and agent verdicts instead of the sandbox, for loop tests",
+        help="Validation outcomes from markers in the trees instead of the sandbox, for loop tests",
     )
 
 
@@ -68,9 +66,7 @@ def config_from(args: argparse.Namespace, name: str) -> HarnessConfig:
         work=(args.work or args.cache / "work" / name).resolve(),
         cache=args.cache.resolve(),
         main_ref=args.main,
-        model=model_from_env(args.model_fake),
         bench_inputs=args.bench_inputs,
-        run_agent=not args.no_agent,
         run_benchmarks=not args.no_benchmarks,
         scoring_override=args.scoring,
         evidence_script=args.evidence_script,

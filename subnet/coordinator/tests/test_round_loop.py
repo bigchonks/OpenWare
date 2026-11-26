@@ -14,7 +14,7 @@ from suite_coordinator.ledger_store import append
 from suite_coordinator.models import Report, Submission
 from suite_harness.git import run_git
 from suite_indexer.models import CommitmentRow
-from suite_shared.ledger import Record, digest
+from suite_shared.ledger import Record, digest, round_results
 from suite_shared.sealing import Bundle
 from suite_validator.tasks import Task
 
@@ -227,8 +227,11 @@ def test_permit_holders_that_never_report_do_not_stall_rounds(loop: Loop) -> Non
     assert "pdf-toolkit" in round_record.body["merged"]
 
 
-def test_a_spec_bug_is_fixed_by_a_merge_and_reopened_by_its_revert(loop: Loop) -> None:
+def test_a_merge_closes_its_criteria_and_bug_for_later_submissions_until_its_revert(
+    loop: Loop,
+) -> None:
     bug = "example.convert.bug-empty-input"
+    met = [f"example.convert.{s}" for s in STEPS]
 
     def bug_state() -> bool:
         bugs = loop.http.get("/v1/spec").json()["projects"]["example"]["bugs"]
@@ -236,17 +239,20 @@ def test_a_spec_bug_is_fixed_by_a_merge_and_reopened_by_its_revert(loop: Loop) -
         return found
 
     assert bug_state() is False
-    loop.submit("Alice", [loop.bundle("Alice", "example", "convert", [], bug=bug)])
+    loop.submit("Alice", [loop.bundle("Alice", "example", "convert", [*met, bug])])
     number = loop.close_round()
     merge = next(r for r in ledger(loop) if r.kind == "merge" and r.round == number)
-    assert merge.body["bugs"] == [bug]
+    assert (merge.body["criteria"], merge.body["bugs"]) == (sorted(met), [bug])
     assert bug_state() is True
 
-    again = loop.bundle("Bob", "example", "convert", [], bug=bug)
-    loop.submit("Bob", [again])
+    # Main's own tree meets them now, so the same work adds nothing.
+    loop.submit("Bob", [loop.bundle("Bob", "example", "convert", [*met, bug])])
     second = loop.close_round()
-    refused = next(r for r in ledger(loop) if r.kind == "submission" and r.round == second).body
-    assert (refused["status"], refused["code"]) == ("failed", "MINER_CLAIM_INVALID")
+    late = next(r for r in ledger(loop) if r.kind == "submission" and r.round == second).body
+    assert (late["status"], late["submission_score"]) == ("scored", 0.0)
+    assert (late["criteria"], late["bugs"]) == ([], [])
+    record = next(r for r in ledger(loop) if r.kind == "round" and r.round == second)
+    assert record.body["merged"] == {}
 
     headers = {"authorization": "Bearer secret"}
     response = loop.http.post(
@@ -256,6 +262,45 @@ def test_a_spec_bug_is_fixed_by_a_merge_and_reopened_by_its_revert(loop: Loop) -
     )
     assert response.status_code == 200, response.text
     assert bug_state() is False
+
+
+def test_a_winner_that_fails_the_winner_check_is_penalised_and_the_next_best_merges(
+    loop: Loop,
+) -> None:
+    alice, bob = (loop.miner_keys[n].hotkey_ss58 for n in ("Alice", "Bob"))
+    criteria = ["pdf.merge.add", "pdf.merge.bookmarks", "pdf.merge.invalid"]
+    faulty = loop.bundle("Alice", "pdf-toolkit", "merge", criteria, winner_issue="high")
+    loop.submit("Alice", [faulty])
+    loop.submit("Bob", [split_change(loop, "Bob")])
+    number = loop.close_round()
+
+    winner, runner_up = f"{number}-pdf-toolkit-{alice}", f"{number}-pdf-toolkit-{bob}"
+    records = ledger(loop)
+    record = next(r for r in records if r.kind == "round" and r.round == number)
+    assert record.body["winners"] == {"pdf-toolkit": winner}
+    assert record.body["merged"] == {"pdf-toolkit": runner_up}
+    [refused] = record.body["refused_merges"]
+    assert refused["reason"].startswith("MINER_WINNER_CHECK: The winner check found:")
+    penalty = loop.coordinator.scoring().winner_check.penalty["high"]
+    assert {k: v for k, v in refused.items() if k != "reason"} == {
+        "submission_id": winner,
+        "severity": "high",
+        "penalty": penalty,
+        "project": "pdf-toolkit",
+    }
+    with loop.coordinator.sessions() as session:
+        failed = session.get(Submission, winner)
+        assert failed is not None
+        assert (failed.status, failed.code) == ("failed", "MINER_WINNER_CHECK")
+        scored = failed.score
+    results = {r.hotkey: r for r in round_results(records, number)}
+    assert results[alice].score == pytest.approx(scored - penalty) and results[alice].score < 0
+    assert results[bob].merged
+    scores = loop.http.get("/v1/scores").json()
+    assert [s["hotkey"] for s in scores["scores"]] == [bob]
+    weights = loop.chain.weights[loop.validator_keys[0].hotkey_ss58]
+    uid_of = {n.hotkey: n.uid for n in loop.chain.neurons_list}
+    assert set(weights) == {uid_of[bob]}
 
 
 class UnparsedBundle(Bundle):
@@ -559,7 +604,7 @@ def test_a_round_finalizes_past_a_malformed_report_and_then_takes_no_more_report
     assert len(sent) == 1
 
     # A row from before reports were checked: consensus leaves it out instead of stopping.
-    stored = {**malformed, "claims": ["x", {"criteria": "x"}]}
+    stored = {**malformed, "criteria": ["x", {"id": 1}], "bugs": "x"}
     with loop.coordinator.sessions.begin() as session:
         signed = report_body(careless.keys, number, submission_id, stored)
         session.add(
@@ -597,7 +642,7 @@ def test_a_round_finalizes_past_a_malformed_report_and_then_takes_no_more_report
     assert shown.status_code == 200
     merged = next(m for m in shown.json()["merges"] if m["submission_id"] == submission_id)
     assert merged["signals"]["disagreement"] == 1.0, "a value that is no number counts as zero"
-    assert merged["signals"]["agent_split"] == 0.0
+    assert merged["signals"]["flaky"] == 0.0
     loop.validate()
     assert loop.chain.weights[honest.keys.hotkey_ss58]
 

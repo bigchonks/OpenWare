@@ -21,8 +21,6 @@ class EvaluationContext:
     submission_id: str
     coldkey: str
     committed_at: datetime
-    met_criteria: frozenset[str] = frozenset()
-    fixed_bugs: frozenset[str] = frozenset()
     comparisons: tuple[Comparison, ...] = field(default_factory=tuple)
 
 
@@ -32,8 +30,6 @@ def parse_context(data: Any) -> EvaluationContext:
         submission_id=submission["id"],
         coldkey=submission["coldkey"],
         committed_at=datetime.fromisoformat(submission["committed_at"]),
-        met_criteria=frozenset(data.get("met_criteria", [])),
-        fixed_bugs=frozenset(data.get("fixed_bugs", [])),
         comparisons=tuple(
             Comparison(
                 id=item["id"],

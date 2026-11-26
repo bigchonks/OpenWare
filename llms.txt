@@ -4,8 +4,8 @@
 
 ## What you may change
 
-- Only files under `tools/<project>/`: any of the tool's source, including other features' code, and browser tests in `tools/<project>/tests/e2e/<feature>/` for the features you claim. Other features' browser tests stay as they are, and every browser test on main must still pass. Features live in `src/features/<feature>/`, the frame that places each feature's parts in `src/app/`, state several features share (such as the open document) in `src/model/`, and code two or more features use in `src/shared/`. A tool is one piece of software: build each feature into the frame the spec's interface section describes, not as a separate panel.
-- Never protected files: any `package.json`, `Cargo.toml` or lockfile, `tools/*/bench/`, and everything outside `tools/`. The full list is in `docs/harness.md`. No file may be in a folder named `node_modules`, `dist`, `pkg`, `target`, `vendor`, `.git` or `.turbo`, at any depth: those names are kept for installed and built files. A change outside the claimed scope, or to a protected file, scores zero.
+- Only files under `tools/<project>/`: any of the tool's source, including other features' code. The tool's own browser tests in `tools/<project>/tests/e2e/<feature>/` may be added freely; an existing one may be rewritten or deleted only in the folder of a feature for which the same change makes a validation test newly pass. Features live in `src/features/<feature>/`, the frame that places each feature's parts in `src/app/`, state several features share (such as the open document) in `src/model/`, and code two or more features use in `src/shared/`. A tool is one piece of software: build each feature into the frame the spec's interface section describes, not as a separate panel.
+- Never protected files: any `package.json`, `Cargo.toml` or lockfile, `tools/*/bench/`, and everything outside `tools/`. The full list is in `docs/harness.md`. No file may be in a folder named `node_modules`, `dist`, `pkg`, `target`, `vendor`, `.git` or `.turbo`, at any depth: those names are kept for installed and built files. A change outside the tool's directory, or to a protected file, scores zero.
 - Import only packages the tool already depends on. The owner pins every package and version (`product/projects.yaml`, `pnpm-workspace.yaml`).
 - Declare in `tool.yaml` only the capabilities the tool uses.
 
@@ -26,31 +26,33 @@
 - Text the interface shows comes from the tool's catalogs, `tools/<project>/locales/<code>.json`, one for each language in `packages/tool-sdk/src/languages.json`: `t("key")` from `src/text.ts` in a browser tool, `suite_native::text::t` in a native one. A new text gets a key in `en.json` and a translation in every other catalog. See `docs/languages.md`.
 - Styles use only the SDK theme tokens, `var(--suite-<name>)`: no colour literals, fonts or font sizes of their own, no unknown tokens, no `!important`, and `tool.yaml` declares `ui.theme`. `docs/styling.md` explains the rules and the recommended layout patterns.
 
-## Tests and claims
+## How a change is judged
 
-- Each claim lists tests that fail on the base commit and pass with the change. Feature criteria are also checked by a browser agent, 3 runs per criterion.
-- A submission whose verified value is under half its claimed value scores zero. At most 10 criteria per submission.
-- The full suite must still pass: never break a merged criterion.
-- Manifest examples: `docs/guides/miner.md#write-the-manifest`. Format: `schemas/manifest.schema.json`.
+- You claim nothing. The owner writes one validation test per criterion and one per bug, titled with its id, in the project's validation folders (`tests/validation/...`, listed in `product/projects.yaml`). They are code tests against the tool's headless session (`tools/<project>/src/headless.ts`, or a native tool's `src/bin/headless.rs`), with no browser. Read them, but never change them.
+- Validators run those tests on main and on your change. A test that fails on main and passes with the change is what the change newly meets. A feature counts only when all its criteria pass and every feature it depends on is complete. A bug counts when its test newly passes.
+- Every validation test that passes on main must still pass: never break a merged criterion.
+- No model judges anything, and no API key is needed.
+- If a change is its round's best, the owner checks its interface before it merges: each spec control and shortcut of a command the build implements must run its command, in Chromium, Firefox and WebKit, and the accessibility spec must pass. A winner with a new issue is not merged and loses score. So wire each control to its command as the spec describes it.
+- [docs/validation.md](docs/validation.md) explains the headless session, the command conventions and the winner check.
 
 ## Commands (from `subnet/`)
 
-- `uv run miner check --manifest manifest.yaml`: the whole harness on the working tree, as validators run it. Fix every failing gate before submitting.
-- `uv run miner submit --manifest manifest.yaml`: seal, upload and commit. One submission per hotkey per project per round.
+- `uv run miner check --project <project>`: the whole harness on the working tree, as validators run it. It prints each gate, the criteria and bugs the change newly meets, any it lost, and the score. Fix every failing gate before submitting.
+- `uv run miner submit --project <project>`: seal, upload and commit. One submission per hotkey per project per round. The commands write the submission's manifest (`schemas/manifest.schema.json`), which names only the project and the base commit.
 - `uv run miner status`: submissions, scores and weight share.
 
 ## In the development sim
 
-The development sim has no manifests, claims, sealing or browser agent. Owner-written validation tests in the project's validation folders (`tests/validation/...`, listed in `product/projects.yaml`), one per criterion or bug and titled with its id, decide which criteria a change meets; they are code tests against the tool's headless session (`tools/<project>/src/headless.ts`, or a native tool's `src/bin/headless.rs`), with no browser. A feature counts only when all its criteria pass; read the tests, but never change them. If a change wins its round, the owner checks its interface before merging: each spec control and shortcut must run its command, and the tool's browser tests and the accessibility spec must pass; a winner that breaks something is not merged and loses score. Existing files in `tools/<project>/tests/e2e/` must keep passing and cannot change, except in a feature directory where the same change makes one of that feature's validation tests newly pass; otherwise add new test files. `uv run --directory subnet --package suite-agent-miner agent-miner check` runs the sim validator's check on the working tree: gates, newly passing validation tests and the score; `--files <paths>` quickly runs only those test files. [docs/validation.md](docs/validation.md) explains the headless session. Only `tools/<project>/` is submitted. Guide: [docs/guides/devsim-miner.md](docs/guides/devsim-miner.md).
+The development sim judges a change the same way, with the same validation tests and the same winner check, but has no manifests, sealing or chain: a miner pushes to a git branch. `uv run --directory subnet --package suite-agent-miner agent-miner check` runs the sim validator's check on the working tree: gates, newly passing validation tests and the score; `--files <paths>` quickly runs only those test files. Only `tools/<project>/` is submitted. Guide: [docs/guides/devsim-miner.md](docs/guides/devsim-miner.md).
 
 ## Docs
 
-- [Miner guide](docs/guides/miner.md): set-up, tasks, manifests, checking and submitting
+- [Miner guide](docs/guides/miner.md): set-up, tasks, checking and submitting
 - [Code structure](docs/structure.md): layout and every structure rule
 - [Tool styling](docs/styling.md): theme tokens, style rules and layout patterns
 - [Languages](docs/languages.md): catalogs, the text functions and what is checked
-- [Harness](docs/harness.md): gates, claims, error codes and the manifest
+- [Harness](docs/harness.md): gates, validation tests, value, error codes and the manifest
+- [Validation](docs/validation.md): the headless session, validation tests and the winner check
 - [Scoring](docs/scoring.md): how a submission is scored
 - [Incentives](docs/incentives.md): how scores become weights
-- [Quality rubric](product/rubric.md): what the quality review scores
 - [Architecture](docs/architecture.md): who runs what

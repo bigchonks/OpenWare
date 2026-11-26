@@ -1,6 +1,0 @@
-project: pdf-toolkit
-base_commit: "0000000"
-claims:
-  - type: feature
-    criteria: [pdf.merge.reorder, pdf.merge.bookmarks, pdf.merge.invalid]
-    tests: [tools/pdf-toolkit/tests/e2e/merge/reorder.spec.ts]

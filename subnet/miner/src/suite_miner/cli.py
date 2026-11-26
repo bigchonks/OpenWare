@@ -10,20 +10,21 @@ from suite_chain.keys import Keys, dev_keys, keys_from_env, wallet_keys
 from suite_harness.cli import add_common, config_from, local_context
 from suite_harness.local_env import load_local_env
 from suite_harness.pipeline import Submission, evaluate
-from suite_miner.patch import PatchError, manifest_change
+from suite_miner.patch import PatchError, project_change
 from suite_miner.submit import SubmitError, submit
 from suite_miner.summary import summarise
 from suite_shared.repo import find_root
 from suite_shared.sealing import Bundle
 
 LEFT_OUT_SHOWN = 10
+BASE_HELP = "The main commit the change was written on (default: where the branch left main)"
 
 
 def check(args: argparse.Namespace) -> int:
-    """Evaluates exactly the patch `miner submit` would send for the manifest."""
+    """Evaluates exactly the patch `miner submit` would send for the project."""
     repo = (args.repo or find_root()).resolve()
     try:
-        change = manifest_change(repo, args.main, args.manifest)
+        change = project_change(repo, args.main, args.project, args.base)
     except PatchError as error:
         print(f"Not checked: {error}", file=sys.stderr)
         return 1
@@ -91,14 +92,14 @@ def spec(args: argparse.Namespace) -> int:
     return 0
 
 
-def _bundle(repo: Path, main: str, manifest_path: Path) -> Bundle:
+def _bundle(repo: Path, main: str, project: str, base: str | None) -> Bundle:
     try:
-        change = manifest_change(repo, main, manifest_path)
+        change = project_change(repo, main, project, base)
     except PatchError as error:
         raise SubmitError(str(error)) from error
     if change.tool_dir is None:
-        raise SubmitError(f"{manifest_path} names no project of this repository")
-    return Bundle(change.manifest["project"], change.manifest, change.patch)
+        raise SubmitError(f"{project} is no project of this repository")
+    return Bundle(project, change.manifest, change.patch)
 
 
 def submit_command(args: argparse.Namespace) -> int:
@@ -108,7 +109,7 @@ def submit_command(args: argparse.Namespace) -> int:
     if not chain_url or not netuid:
         raise SystemExit("Set --chain and --netuid, or SUITE_CHAIN_URL and SUITE_NETUID")
     try:
-        bundles = [_bundle(repo, args.main, m) for m in args.manifest]
+        bundles = [_bundle(repo, args.main, project, args.base) for project in args.project]
         result = submit(
             _client(args, keys), Chain(chain_url, netuid), keys, bundles, replace=args.replace
         )
@@ -156,9 +157,8 @@ def main(argv: list[str] | None = None) -> int:
     run = commands.add_parser(
         "check", help="Run the whole harness on your working tree before submitting"
     )
-    run.add_argument(
-        "--manifest", type=Path, required=True, help="Contribution manifest (manifest.yaml)"
-    )
+    run.add_argument("--project", required=True, help="The project the change is for")
+    run.add_argument("--base", default=None, help=BASE_HELP)
     run.add_argument("--json", action="store_true", help="Print the full score report")
     run.add_argument(
         "--save-patch", type=Path, default=None, help="Also write the patch that was checked"
@@ -170,10 +170,9 @@ def main(argv: list[str] | None = None) -> int:
     show.add_argument("--project", default=None)
     show.add_argument("--all", action="store_true", help="Also list met criteria and fixed bugs")
     _network_options(show)
-    send = commands.add_parser("submit", help="Seal, upload and commit one submission per manifest")
-    send.add_argument(
-        "--manifest", type=Path, action="append", required=True, help="Repeat for each project"
-    )
+    send = commands.add_parser("submit", help="Seal, upload and commit one submission per project")
+    send.add_argument("--project", action="append", required=True, help="Repeat for each project")
+    send.add_argument("--base", default=None, help=BASE_HELP)
     send.add_argument(
         "--replace", action="store_true", help="Replace this round's earlier commitment"
     )

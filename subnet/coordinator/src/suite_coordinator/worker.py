@@ -12,10 +12,10 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from suite_coordinator.context import controls, evaluation_context, fixed_bugs, met_criteria
+from suite_coordinator.context import controls, evaluation_context
 from suite_coordinator.intake import Rejected, all_revealed, bundle_of, take_in
 from suite_coordinator.ledger_store import append
-from suite_coordinator.merging import MergeOutcome, merge_project, pushed_merges
+from suite_coordinator.merging import MergeOutcome, merge_project, pushed_merges, refusals
 from suite_coordinator.models import (
     Evaluation,
     FixedBug,
@@ -30,6 +30,7 @@ from suite_harness.pipeline import evaluate
 from suite_indexer.follow import recorded_until
 from suite_shared.consensus import SignedReport, combine
 from suite_shared.context import EvaluationContext
+from suite_shared.errors import ErrorCode
 from suite_shared.incentives import Contender, ranked
 from suite_shared.rounds import RoundSettings, next_length, schedule
 from suite_shared.sealing import SealError
@@ -239,7 +240,6 @@ class RoundWorker:
         with coordinator.sessions.begin() as session:
             row = session.get(Round, number)
             assert row is not None
-            met, fixed = met_criteria(session), fixed_bugs(session)
             for sid, carry in passed:
                 submission = session.get(Submission, sid)
                 assert submission is not None
@@ -248,9 +248,7 @@ class RoundWorker:
                         round=number,
                         submission_id=sid,
                         carry_over=carry,
-                        context=evaluation_context(
-                            session, submission, scoring, number, met, fixed
-                        ),
+                        context=evaluation_context(session, submission, scoring, number),
                     )
                 )
             row.status = "evaluating"
@@ -397,18 +395,19 @@ class RoundWorker:
                     contenders[submission.project].append(
                         Contender(submission.id, submission.score, submission.commit_block)
                     )
+            # A project whose scored submissions are all worth nothing has no queue.
             queues = {
-                project: [submissions[c.submission_id] for c in ranked(entries)]
+                project: [submissions[c.submission_id] for c in order]
                 for project, entries in contenders.items()
+                if (order := ranked(entries))
             }
-            met = frozenset(met_criteria(session))
             session.expunge_all()
         scoring = coordinator.scoring(main_before)
         settings = coordinator.rounds(main_before)
         winners = {
             project: entries[0].id for project, entries in queues.items() if project not in paused
         }
-        outcomes = self._merge_all(number, queues, met, main_before, paused)
+        outcomes = self._merge_all(number, queues, main_before, paused)
         scored_with = {
             "half_life_hours": scoring.score.half_life_hours,
             "winner_boost": scoring.score.winner_boost,
@@ -467,16 +466,15 @@ class RoundWorker:
         self,
         number: int,
         queues: dict[str, list[Submission]],
-        met: frozenset[str],
         main_before: str,
         paused: set[str],
     ) -> list[MergeOutcome]:
         """Runs the merge queue of every project that is not paused, each on its own thread.
 
         A merge is on main before the database records it. A project whose merge an earlier run
-        of this round pushed gets that merge as its outcome and its queue does not run again:
-        the winner would be checked against a main that already holds it, be refused, and hand
-        the merge to the next submission.
+        of this round pushed gets that merge as its outcome, with the refusals that run noted,
+        and its queue does not run again: the winner would be checked against a main that already
+        holds it, be refused, and hand the merge to the next submission.
         """
         pushed = pushed_merges(self.coordinator.settings.repo, main_before)
         outcomes: list[MergeOutcome] = []
@@ -484,13 +482,14 @@ class RoundWorker:
         for project, entries in queues.items():
             merged = next((s.id for s in entries if s.id in pushed), None)
             if merged is not None:
-                outcomes.append(MergeOutcome(project, merged, pushed[merged], []))
+                kept = refusals(self.coordinator.settings.work, number, project)
+                outcomes.append(MergeOutcome(project, merged, pushed[merged], kept))
             elif project not in paused:
                 waiting[project] = entries
         if waiting:
             with ThreadPoolExecutor(max_workers=len(waiting)) as pool:
                 futures = [
-                    pool.submit(merge_project, self.coordinator, number, project, entries, met)
+                    pool.submit(merge_project, self.coordinator, number, project, entries)
                     for project, entries in waiting.items()
                 ]
             outcomes += [f.result() for f in futures]
@@ -508,6 +507,7 @@ class RoundWorker:
     ) -> None:
         coordinator = self.coordinator
         merged = {o.merged for o in outcomes if o.merged}
+        penalised = {r["submission_id"] for o in outcomes for r in o.refused if r.get("penalty")}
         with coordinator.sessions.begin() as session:
             for outcome in outcomes:
                 if outcome.merged is None:
@@ -559,6 +559,11 @@ class RoundWorker:
                 assert submission is not None
                 if result.status == "failed":
                     submission.status, submission.code = "failed", result.code
+                    continue
+                if submission_id in penalised:
+                    # A winner that failed the owner's check is not tried again in later rounds.
+                    submission.status = "failed"
+                    submission.code = ErrorCode.MINER_WINNER_CHECK.value
                     continue
                 # A round without a usable report uses up a carry-over round like a scored one,
                 # so a submission validators cannot evaluate is not carried without end.

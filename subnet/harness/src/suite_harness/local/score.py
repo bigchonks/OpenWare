@@ -8,7 +8,6 @@ from typing import Any
 from suite_harness.patch import Patch
 from suite_harness.quality import quality_factor
 from suite_harness.scoring import submission_score, submission_value
-from suite_shared.devsim import DevsimSettings
 from suite_shared.scoring import QualitySettings, Scoring
 from suite_shared.spec import Spec
 
@@ -85,7 +84,7 @@ def _passed(outcomes: dict[str, str]) -> set[str]:
     return {i for i, outcome in outcomes.items() if outcome == "passed"}
 
 
-def _values(
+def values(
     spec: Spec, evidence: Evidence, scoring: Scoring
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """Features whose criteria all pass on the candidate but not all on the base, with every feature
@@ -145,20 +144,27 @@ def waiting_features(spec: Spec, evidence: Evidence) -> list[dict[str, Any]]:
 
 
 def score(
-    spec: Spec, scoring: Scoring, devsim: DevsimSettings, evidence: Evidence
+    spec: Spec,
+    scoring: Scoring,
+    settings: QualitySettings,
+    evidence: Evidence,
+    *,
+    extra_value: float = 0.0,
+    multiplier: float = 1.0,
 ) -> ScoreBreakdown:
-    features, bugs = _values(spec, evidence, scoring)
-    raw = sum(item["value"] for item in features) + sum(item["value"] for item in bugs)
-    parts: dict[str, float] = {}
-    parts["complexity"], over = complexity_component(evidence.functions, devsim.complexity_limit)
-    settings = QualitySettings(
-        min=scoring.quality.min, review_runs=0, weights=devsim.quality_weights
+    """The value of what the check measured. `extra_value` is value from outside the validation
+    tests, such as a measured speedup, and `multiplier` scales the whole, as copy detection does."""
+    features, bugs = values(spec, evidence, scoring)
+    raw = (
+        sum(item["value"] for item in features) + sum(item["value"] for item in bugs) + extra_value
     )
+    parts: dict[str, float] = {}
+    parts["complexity"], over = complexity_component(evidence.functions, settings.complexity_limit)
     quality = quality_factor(parts, settings)
-    value = submission_value(raw, quality, 1.0)
+    value = submission_value(raw, quality, multiplier)
     details = {
         "complexity": {
-            "limit": devsim.complexity_limit,
+            "limit": settings.complexity_limit,
             "changed_functions": len(evidence.functions),
             "over_limit": [
                 f"{f['file']}:{f['line']} {f['name']} ({f['complexity']})" for f in over

@@ -191,15 +191,18 @@ class Loop:
         miner: str,
         project: str,
         directory: str,
-        criteria: list[str],
+        meets: list[str],
         seed: str | None = None,
         name: str | None = None,
         base: str | None = None,
-        bug: str | None = None,
+        winner_issue: str | None = None,
     ) -> Bundle:
+        """A change by `miner` whose scripted markers say it meets the criteria and bugs in
+        `meets`."""
         patch, manifest = change(
-            project, directory, criteria, seed or miner, base or self.main(), name=name, bug=bug
-        )
+            project, directory, meets, seed or miner, base or self.main(),
+            name=name, winner_issue=winner_issue,
+        )  # fmt: skip
         return Bundle(project, manifest, patch)
 
     def reveal_round(self) -> int:

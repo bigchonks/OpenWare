@@ -1,44 +1,54 @@
 import json
-import os
 import re
 import shutil
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, cast
+from typing import Any, NoReturn, cast
 
 from suite_harness.bench.inputs import choose_inputs
 from suite_harness.bench.runner import BenchmarkError
 from suite_harness.bench.session import bench_session
-from suite_harness.claims.agent_job import agent_job, harness_source, model_network, run_agent
-from suite_harness.claims.evaluate import ClaimResult, Evidence, evaluate_claims, tests_prove_change
-from suite_harness.claims.scripted import ScriptedEvidence
+from suite_harness.bench.stats import geometric_mean
 from suite_harness.config import HarnessConfig
 from suite_harness.gates.build import (
     DOCKER_PATHS,
-    VITEST_FLAGS,
     BuildOutput,
     build_candidate_tree,
     candidate_steps,
     crate_names,
     sandbox_limits,
 )
-from suite_harness.gates.playwright_report import test_outcomes
+from suite_harness.gates.interface import interface_run
+from suite_harness.gates.playwright_report import TestKey
 from suite_harness.gates.ratchet import check_ratchet, tool_metrics
 from suite_harness.gates.record import GateLog
-from suite_harness.gates.scope import ClaimInputs, check_claims, check_scope, claim_scope
-from suite_harness.gates.verify import (
-    ACCESSIBILITY_SPEC,
-    BrowserRun,
-    check_accessibility,
-    check_merged_suite,
-    check_regressions,
-    run_browser_tests,
-    serving_tree,
+from suite_harness.gates.scope import Scope, check_scope
+from suite_harness.gates.validation import base_outcomes, run_validation
+from suite_harness.gates.verify import serving_tree
+from suite_harness.local.base import acceptance_outcomes
+from suite_harness.local.check import REPLACED_TESTS, refused_replacements, replaced_tests
+from suite_harness.local.score import Evidence, changed_functions, newly_passing, score
+from suite_harness.local.validation import (
+    CodeResult,
+    confirm_kept,
+    kept_failure,
+    test_rows,
+    validation_files,
+)
+from suite_harness.local.winner import (
+    InterfaceRun,
+    Issue,
+    Verdict,
+    is_baseline,
+    kept_run,
+    load_run,
+    save_run,
+    verdict,
+    winner_issues,
 )
 from suite_harness.locking import exclusive
-from suite_harness.model.connect import direct_client
 from suite_harness.patch import Patch, check_safety, parse_patch
-from suite_harness.quality import Review, components, quality_factor, review
 from suite_harness.report import (
     HARNESS_VERSION,
     REPORT_SCHEMA,
@@ -49,10 +59,12 @@ from suite_harness.report import (
     status_of,
 )
 from suite_harness.sandbox.base import BaseWorkspace, ensure_built, ensure_clone
-from suite_harness.sandbox.docker import Container, Mount, StepResult, owner_of, remove_owned
+from suite_harness.sandbox.docker import Mount, owner_of, remove_owned
 from suite_harness.sandbox.image import ensure_image
+from suite_harness.sandbox.source import harness_source
 from suite_harness.sandbox.trees import Tree, copy_tree, overlay
-from suite_harness.scoring import inflated, submission_score, submission_value
+from suite_harness.scoring import maintenance_value, perf_value
+from suite_harness.scripted import ScriptedEvidence, winner_issue
 from suite_harness.similarity.fingerprint import Fingerprints, fingerprint
 from suite_harness.similarity.verdict import (
     best_match,
@@ -64,14 +76,18 @@ from suite_harness.workspace import Candidate, build_candidate, resolve_main
 from suite_shared.benchmark import Benchmark, load_benchmark
 from suite_shared.context import EvaluationContext
 from suite_shared.errors import ErrorCode, HarnessError
-from suite_shared.manifest import FeatureClaim, Manifest, PerfClaim, parse_manifest
+from suite_shared.manifest import Manifest, parse_manifest
 from suite_shared.projects import Project, load_project
 from suite_shared.schemas import load_validated
 from suite_shared.scoring import Scoring, load_scoring, parse_scoring
-from suite_shared.spec import Criterion, Spec, load_spec
+from suite_shared.spec import Spec, load_spec
 
-SANDBOX_GATES = ("image", "base", "build", "ratchet", "tests", "accessibility", "benchmarks")
-VITEST_BASE = "pnpm --filter @tools/{tool} exec vitest run {files} " + VITEST_FLAGS
+SKIPPED_WHEN_SCRIPTED = ("image", "base", "build", "ratchet")
+WINNER_RUN = "winner-run.json"
+"""In an evaluation's work directory: the winner's own interface run, kept after a winner check
+that passed so that it can stand for main once the winner has merged."""
+ERROR_KEPT = 800
+"""How much of a failed validation test's message a score report keeps."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -88,7 +104,6 @@ class Evaluation:
     config: HarnessConfig
     submission: Submission
     gates: GateLog = field(default_factory=GateLog)
-    evidence: Evidence = field(default_factory=Evidence)
     report: dict[str, Any] = field(default_factory=dict)
     image: str = ""
     main_commit: str = ""
@@ -100,8 +115,16 @@ class Evaluation:
     candidate: Candidate | None = None
     patch: Patch | None = None
     build: BuildOutput | None = None
-    claims: list[ClaimResult] = field(default_factory=list)
+    base_metrics: dict[str, float] = field(default_factory=dict)
+    candidate_metrics: dict[str, float] = field(default_factory=dict)
+    base_tests: dict[TestKey, str] = field(default_factory=dict)
+    code: CodeResult | None = None
+    flaky: frozenset[TestKey] = frozenset()
+    replaced: list[str] = field(default_factory=list)
+    """Existing browser test files of the tool that the patch changes or deletes."""
     benchmarks: list[dict[str, Any]] = field(default_factory=list)
+    measured: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
+    """Each benchmark's rows, by the benchmark's path."""
     fingerprints: Fingerprints | None = None
 
     @property
@@ -120,6 +143,11 @@ class Evaluation:
         which no other evaluation uses at the same time."""
         return owner_of(self.config.work)
 
+    @property
+    def scripted(self) -> ScriptedEvidence | None:
+        script = self.config.evidence_script
+        return ScriptedEvidence.load(script) if script is not None else None
+
     def need(self) -> tuple[Manifest, Project, Scoring, Spec, BaseWorkspace, Candidate, Patch]:
         parts = (
             self.manifest,
@@ -134,13 +162,20 @@ class Evaluation:
             raise HarnessError(ErrorCode.VALIDATOR_INTERNAL, "An earlier stage did not run")
         return cast(tuple[Manifest, Project, Scoring, Spec, BaseWorkspace, Candidate, Patch], parts)
 
+    def passing(self, tests: dict[TestKey, str]) -> frozenset[str]:
+        """The criteria and bugs whose validation test passes among `tests`."""
+        assert self.project is not None
+        outcomes = acceptance_outcomes(tests, self.project.id)
+        return frozenset(item for item, outcome in outcomes.items() if outcome == "passed")
+
 
 def evaluate(config: HarnessConfig, submission: Submission) -> dict[str, Any]:
     """Runs every gate and check on one submission and returns its score report."""
     run = Evaluation(config, submission)
     started = now()
     error: HarnessError | None = None
-    if config.evidence_script is None:
+    scripted = config.evidence_script is not None
+    if not scripted:
         # What an evaluation that was killed in this work directory left running.
         remove_owned(run.owner)
     if config.work.exists():
@@ -149,13 +184,13 @@ def evaluate(config: HarnessConfig, submission: Submission) -> dict[str, Any]:
     try:
         _intake(run)
         _static_gates(run)
-        if config.evidence_script is None:
-            _sandbox_gates(run)
+        if scripted:
+            _scripted_gates(run)
         else:
-            for name in SANDBOX_GATES:
-                run.gates.skip(name, "Scripted evidence")
-        if not (config.screen_only or config.merge_check):
-            _claims(run)
+            _sandbox_gates(run)
+        if config.merge_check:
+            run.gates.run("winner-check", lambda: _winner_check(run))
+        elif not config.screen_only:
             _value(run)
     except HarnessError as failure:
         error = failure
@@ -193,14 +228,8 @@ def _bench_files(root: Path, project: Project) -> dict[str, Benchmark]:
 
 
 def _static_gates(run: Evaluation) -> None:
-    assert run.manifest and run.project and run.scoring and run.spec and run.base
-    manifest, project, scoring, spec, base = (
-        run.manifest,
-        run.project,
-        run.scoring,
-        run.spec,
-        run.base,
-    )
+    assert run.manifest and run.project and run.scoring and run.base
+    manifest, project, scoring, base = run.manifest, run.project, run.scoring, run.base
 
     def rebase() -> None:
         run.candidate = build_candidate(
@@ -218,9 +247,8 @@ def _static_gates(run: Evaluation) -> None:
     patch = run.patch
 
     def scope() -> None:
-        check_claims(manifest, patch, scoring)
-        inputs = ClaimInputs(spec, run.submission.context, _bench_files(base.repo, project))
-        check_scope(patch, project, claim_scope(manifest, project, inputs), scoring)
+        check_scope(patch, project, Scope((f"{project.tool_dir}/**",)), scoring)
+        run.replaced = replaced_tests(patch, base.repo, project.tool_dir)
 
     run.gates.run("scope", scope)
 
@@ -250,98 +278,105 @@ def _sandbox_gates(run: Evaluation) -> None:
     )  # fmt: skip
     if run.config.screen_only:
         return
-    run.evidence.base_metrics = tool_metrics(base.metrics(), run.tool)
-    run.evidence.candidate_metrics = tool_metrics(run.build.metrics, run.tool)
+    run.base_metrics = tool_metrics(base.metrics(), run.tool)
+    run.candidate_metrics = tool_metrics(run.build.metrics, run.tool)
     run.gates.run(
         "ratchet",
-        lambda: check_ratchet(
-            run.evidence.base_metrics, run.evidence.candidate_metrics, scoring.ratchet
-        ),
+        lambda: check_ratchet(run.base_metrics, run.candidate_metrics, scoring.ratchet),
     )
-    _browser_gates(run)
+    run.gates.run("tests", lambda: _validation(run))
     _benchmarks(run)
 
 
-def _regression_files(root: Path, project: Project) -> list[str]:
-    specs = sorted((root / project.tool_dir / "tests/e2e").glob("*/*.spec.ts"))
-    return [str(p.relative_to(root)) for p in specs] + [ACCESSIBILITY_SPEC]
+def _scripted_gates(run: Evaluation) -> None:
+    """The gates of a scripted evaluation: no sandbox stage runs, and the validation outcomes of
+    main and of the candidate come from the markers in their trees."""
+    _, project, _, spec, base, candidate, _ = run.need()
+    script = run.scripted
+    assert script is not None
+    for name in SKIPPED_WHEN_SCRIPTED:
+        run.gates.skip(name, "Scripted evidence")
+    if run.config.screen_only:
+        return
+
+    def tests() -> None:
+        run.base_tests = script.outcomes(base.repo, project, spec)
+        found = CodeResult(script.outcomes(candidate.repo, project, spec), {})
+        _judge(run, found, lambda files: found)
+
+    run.gates.run("tests", tests)
+    run.gates.skip("benchmarks", "Scripted evidence")
 
 
-def _cached_browser_run(cache: Path, files: list[str]) -> BrowserRun | None:
-    """Main's results kept in `cache` for exactly `files`. None when there are none, or the
-    file cannot be read."""
-    try:
-        data = json.loads(cache.read_text())
-        if data["files"] != files:
-            return None
-        return BrowserRun(data["outcomes"], data["axe"], None, StepResult(0, "cached"))
-    except (OSError, ValueError, KeyError, TypeError):
-        return None
-
-
-def _base_browser_run(run: Evaluation, files: list[str]) -> BrowserRun:
-    """Main's own results for its tests, cached per commit and project. Evaluations that share
-    the cache wait for the one that runs them.
-
-    Only a run that reached its end is a result. One stopped at the time limit, or one whose
-    runner left no test results, would read as every test failing on main, which lets a change
-    break any of them and counts each accessibility violation main already has as new: it fails
-    the evaluation as the validator's fault and is not kept.
-    """
-    _, project, scoring, _, base, _, _ = run.need()
-    cache = base.directory / f"browser-{project.id}.json"
-    timeout = scoring.limits.step_seconds["e2e"]
-    with exclusive(base.directory / f"browser-{project.id}.lock"):
-        kept = _cached_browser_run(cache, files)
-        if kept is not None:
-            return kept
-        source = serving_tree(base, run.config.work / "trees/base-serve", None, {})
-        result = run_browser_tests(
-            _tree(run, "repo", source), run.image, scoring.limits, files, run.tool, timeout,
-            owner=run.owner,
-        )  # fmt: skip
-        if result.step.timed_out:
-            raise HarnessError(
-                ErrorCode.VALIDATOR_BASE_BROKEN,
-                f"Main's own browser tests ran over {timeout} seconds on {base.commit[:9]}",
-            )
-        if not test_outcomes(result.report):
-            raise HarnessError(
-                ErrorCode.VALIDATOR_DOCKER,
-                f"Main's own browser tests left no results on {base.commit[:9]}:\n{result.log}",
-            )
-        data = {"files": files, "outcomes": result.outcomes, "axe": result.axe}
-        temporary = cache.with_name(f".{cache.name}.{os.getpid()}")
-        temporary.write_text(json.dumps(data))
-        temporary.replace(cache)
-    return result
-
-
-def _browser_gates(run: Evaluation) -> None:
-    """Main's browser tests against the candidate. A merge check runs the merged result's whole suite."""
-    _, project, scoring, _, base, candidate, _ = run.need()
+def _built_candidate(run: Evaluation, name: str, *, cargo: bool = False) -> Path:
+    """The candidate's source with its build output laid over it, as the tool's tests and
+    benchmarks need it. The vendored crates stay out unless `cargo` asks for them."""
     assert run.build is not None
-    files = _regression_files(base.repo, project)
-    timeout = scoring.limits.step_seconds["e2e"]
-    artifacts = run.build.artifacts
-    merge = run.config.merge_check
-    suite = _regression_files(candidate.repo, project) if merge else files
-    overlay = {f: candidate.repo / f for f in suite if f != ACCESSIBILITY_SPEC} if merge else {}
+    without = frozenset() if cargo else frozenset({"vendor"})
+    source = copy_tree(
+        run.config.work / "trees/candidate", run.config.work / f"trees/{name}", without
+    )
+    shutil.copytree(run.build.artifacts, source, dirs_exist_ok=True)
+    return source
 
-    def tests() -> tuple[BrowserRun, BrowserRun]:
-        base_run = _base_browser_run(run, files)
-        source = serving_tree(base, run.config.work / "trees/candidate-serve", artifacts, overlay)
-        tree = _tree(run, "repo", source)
-        candidate_run = run_browser_tests(
-            tree, run.image, scoring.limits, suite, run.tool, timeout, owner=run.owner
+
+def _validation(run: Evaluation) -> None:
+    """The project's validation tests on main and on the candidate, each in its own container.
+    Main's outcomes are kept per commit, so most evaluations run only the candidate's."""
+    _, project, scoring, spec, base, _, _ = run.need()
+    limits = scoring.limits
+    files = validation_files(base.repo, project)
+
+    def on_main() -> CodeResult:
+        source = copy_tree(
+            base.repo, run.config.work / "trees/validation-base", frozenset({"vendor"})
         )
-        check_regressions(base_run, candidate_run, timeout)
-        if merge:
-            check_merged_suite(base_run, candidate_run)
-        return base_run, candidate_run
+        tree = _tree(run, "repo", source)
+        return run_validation(tree, run.image, limits, project, spec, files, run.owner)
 
-    base_run, candidate_run = run.gates.run("tests", tests)
-    run.gates.run("accessibility", lambda: check_accessibility(base_run, candidate_run))
+    def on_candidate(chosen: list[str], name: str) -> CodeResult:
+        tree = _tree(run, "repo", _built_candidate(run, name))
+        return run_validation(tree, run.image, limits, project, spec, chosen, run.owner)
+
+    run.base_tests = base_outcomes(
+        base.directory, project.id, run.image, files, limits.step_seconds["validation"], on_main
+    )
+    found = on_candidate(files, "validation")
+    if files and not found.ran:
+        _did_not_run(found, limits.step_seconds["validation"])
+    _judge(run, found, lambda again: on_candidate(again, "validation-again"))
+
+
+def _did_not_run(found: CodeResult, limit: int) -> NoReturn:
+    if found.timed_out:
+        raise HarnessError(
+            ErrorCode.MINER_TIMEOUT, f"Validation tests ran over {limit} seconds:\n{found.log}"
+        )
+    if found.fault is not None:
+        raise HarnessError(
+            ErrorCode.MINER_RESOURCE_LIMIT, f"The validation tests {found.fault}:\n{found.log}"
+        )
+    raise HarnessError(ErrorCode.MINER_TESTS, f"The validation tests did not run:\n{found.log}")
+
+
+def _judge(run: Evaluation, found: CodeResult, rerun: Callable[[list[str]], CodeResult]) -> None:
+    """Holds the candidate's validation run to main's: every test that passes on main must still
+    pass, and an existing browser test of the tool may be replaced only where the change makes a
+    validation test of that feature newly pass."""
+    _, project, _, spec, _, _, _ = run.need()
+    found, run.flaky, failing = confirm_kept(run.base_tests, found, rerun)
+    run.code = found
+    newly = newly_passing(
+        acceptance_outcomes(run.base_tests, project.id),
+        acceptance_outcomes(found.outcomes, project.id),
+    )
+    refused = refused_replacements(run.replaced, newly, spec, project.tool_dir)
+    if refused:
+        raise HarnessError(
+            ErrorCode.MINER_PROTECTED_FILE, f"{REPLACED_TESTS}: {', '.join(refused)}"
+        )
+    if failing:
+        raise kept_failure(failing, found)
 
 
 def _project_benchmarks(run: Evaluation) -> dict[str, Benchmark]:
@@ -364,21 +399,15 @@ def _inputs_for(run: Evaluation, benchmark: Benchmark) -> tuple[list[str], list[
 
 
 def _benchmarks(run: Evaluation) -> None:
-    manifest, _, scoring, _, base, _, _ = run.need()
+    _, _, scoring, _, base, _, _ = run.need()
     benchmarks = _project_benchmarks(run)
     if not benchmarks or not run.config.run_benchmarks:
         run.gates.skip("benchmarks", "No benchmarks" if not benchmarks else "Turned off")
         return
-    assert run.build is not None
-    candidate_source = copy_tree(
-        run.config.work / "trees/candidate", run.config.work / "trees/bench-candidate"
-    )
-    shutil.copytree(run.build.artifacts, candidate_source, dirs_exist_ok=True)
     base_tree = _tree(
         run, "base", serving_tree(base, run.config.work / "trees/bench-base", None, {}, cargo=True)
     )
-    cand_tree = _tree(run, "cand", candidate_source)
-    claimed = {c.benchmark for c in manifest.claims if isinstance(c, PerfClaim)}
+    cand_tree = _tree(run, "cand", _built_candidate(run, "bench-candidate", cargo=True))
 
     def measure() -> None:
         regressions: list[str] = []
@@ -399,182 +428,62 @@ def _benchmarks(run: Evaluation) -> None:
                         break
                     continue
                 run.benchmarks += rows
-                run.evidence.benchmarks[path] = rows
-                regressions += _regressions(path, rows, scoring, path in claimed)
+                run.measured[path] = rows
+                regressions += _regressions(path, rows, scoring)
         if regressions:
             raise HarnessError(ErrorCode.MINER_REGRESSION, "\n".join(regressions))
 
     run.gates.run("benchmarks", measure)
 
 
-def _regressions(
-    path: str, rows: list[dict[str, Any]], scoring: Scoring, claimed: bool
-) -> list[str]:
+def _regressions(path: str, rows: list[dict[str, Any]], scoring: Scoring) -> list[str]:
     tolerance = scoring.perf.regression_tolerance
+    return [
+        f"{path} {row['metric']} on {row['input']}: {1 / row['ratio']:.2f}x worse than main"
+        for row in rows
+        if row["ratio"] < 1 / (1 + tolerance) and row["significant"]
+    ]
+
+
+def _speedups(run: Evaluation) -> list[dict[str, Any]]:
+    """The spec's performance targets that the change makes significantly faster, with the value
+    of each: the geometric mean of its speed rows, when every one of them is significant."""
+    _, _, scoring, spec, _, _, _ = run.need()
     found = []
-    for row in rows:
-        worse = row["ratio"] < 1 / (1 + tolerance) and row["significant"]
-        if worse:
-            found.append(
-                f"{path} {row['metric']} on {row['input']}: {1 / row['ratio']:.2f}x worse than main"
-            )
-    return found if not claimed or found else []
-
-
-def _claim_test_runs(run: Evaluation) -> None:
-    manifest, _, scoring, _, base, candidate, _ = run.need()
-    assert run.build is not None
-    tests = manifest.tests
-    e2e = [t for t in tests if "/tests/e2e/" in t]
-    unit = [t for t in tests if t not in e2e]
-    files = {t: candidate.repo / t for t in tests}
-    timeout = scoring.limits.step_seconds["claim_test"]
-    for path in unit:
-        run.evidence.tests[path] = {"base": "passed", "candidate": "passed"}
-    if e2e:
-        base_source = serving_tree(
-            base, run.config.work / "trees/claims-base", None, {t: files[t] for t in e2e}
-        )
-        cand_source = serving_tree(
-            base,
-            run.config.work / "trees/claims-cand",
-            run.build.artifacts,
-            {t: files[t] for t in e2e},
-        )
-        on_base = run_browser_tests(
-            _tree(run, "repo", base_source), run.image, scoring.limits, e2e, run.tool, timeout,
-            owner=run.owner,
-        )  # fmt: skip
-        on_cand = run_browser_tests(
-            _tree(run, "repo", cand_source), run.image, scoring.limits, e2e, run.tool, timeout,
-            owner=run.owner,
-        )  # fmt: skip
-        for path in e2e:
-            run.evidence.tests[path] = {
-                "base": on_base.outcomes[path],
-                "candidate": on_cand.outcomes[path],
-            }
-    if unit:
-        outcomes = _unit_tests_on_base(run, unit, files, timeout)
-        for path in unit:
-            run.evidence.tests[path]["base"] = outcomes[path]
-
-
-def _unit_tests_on_base(
-    run: Evaluation, unit: list[str], files: dict[str, Path], timeout: int
-) -> dict[str, str]:
-    _, project, scoring, _, base, _, _ = run.need()
-    source = copy_tree(base.repo, run.config.work / "trees/unit-base")
-    for path in unit:
-        (source / path).parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(files[path], source / path)
-    tree = _tree(run, "repo", source)
-    outcomes: dict[str, str] = {}
-    remaining = list(unit)
-    while remaining:
-        # A test that runs over its time takes the container with it; the tests after it get
-        # a fresh one, so that each fails on main only by what it does itself.
-        with Container(
-            run.image, sandbox_limits(scoring.limits), mounts=tree.mounts(), tmpfs=[tree.tmpfs()],
-            owner=run.owner,
-        ) as box:  # fmt: skip
-            copied = box.run(tree.copy_script(), timeout=600)
-            if not copied.ok:
-                raise HarnessError(
-                    ErrorCode.VALIDATOR_DOCKER, f"Cannot copy the workspace: {copied.output}"
-                )
-            while remaining and box.started:
-                path = remaining.pop(0)
-                relative = path.removeprefix(f"{project.tool_dir}/")
-                script = f"cd {tree.path} && " + VITEST_BASE.format(tool=run.tool, files=relative)
-                outcomes[path] = "passed" if box.run(script, timeout=timeout).ok else "failed"
-    return outcomes
-
-
-def _agent_criteria(run: Evaluation) -> list[Criterion]:
-    """Open criteria of the features each claim would complete. A feature the claim cannot complete
-    is worth nothing, so its criteria are not worth the browser agent's time."""
-    manifest, _, _, spec, _, _, _ = run.need()
-    met = set(run.submission.context.met_criteria)
-    chosen: list[Criterion] = []
-    for claim in manifest.claims:
-        if not isinstance(claim, FeatureClaim) or not tests_prove_change(claim.tests, run.evidence):
+    for path, rows in sorted(run.measured.items()):
+        target = spec.perf_target(path)
+        speed = [
+            r for r in rows if r["metric"] in ("seconds", "fuel") or r["metric"].endswith(" ms")
+        ]
+        if target is None or not speed or not all(r["significant"] for r in speed):
             continue
-        covered = set(claim.criteria) | met
-        for criterion_id in claim.criteria:
-            criterion, feature = spec.criterion(criterion_id), spec.feature_of(criterion_id)
-            if (
-                criterion
-                and feature
-                and criterion_id not in met
-                and feature.completed(covered, met)
-            ):
-                chosen.append(criterion)
-    return chosen
-
-
-def _browser_agent(run: Evaluation) -> None:
-    _, project, scoring, _, base, _, _ = run.need()
-    assert run.build is not None
-    criteria = _agent_criteria(run)
-    if not criteria:
-        run.gates.skip(
-            "browser-agent", "No claim completes a feature with linked tests that prove the change"
-        )
-        return
-    if not (run.config.run_agent and run.config.model.configured):
-        run.gates.skip("browser-agent", "No model is configured, so no criterion can be verified")
-        return
-    source = serving_tree(base, run.config.work / "trees/agent", run.build.artifacts, {})
-    tree = _tree(run, "repo", source)
-    max_requests = len(criteria) * scoring.claims.agent_runs * (scoring.claims.agent_steps + 5)
-
-    def agent() -> None:
-        source = harness_source(run.config.cache)
-        work = run.config.work / "agent"
-        model = run.config.model
-        proxied = model_network(run.image, model, max_requests, source, work, owner=run.owner)
-        with proxied as (model_url, network):
-            job = agent_job(
-                criteria, run.tool, model_url, scoring, f"{tree.path}/product/fixtures/{project.id}"
+        speedup = geometric_mean([r["ratio"] for r in speed])
+        if speedup >= scoring.perf.min_speedup:
+            found.append(
+                {
+                    "benchmark": path,
+                    "speedup": round(speedup, 4),
+                    "value": round(perf_value(speedup, target.usage_weight, scoring), 4),
+                }
             )
-            run.evidence.agent = run_agent(
-                run.image, tree, scoring, job, network, work, source, owner=run.owner
-            )
-        if all(r["verdict"] == "error" for runs in run.evidence.agent.values() for r in runs):
-            raise HarnessError(
-                ErrorCode.VALIDATOR_MODEL, "Every browser agent run failed to reach the model"
-            )
-
-    run.gates.run("browser-agent", agent)
+    return found
 
 
-def _scripted_claims(run: Evaluation, script: ScriptedEvidence) -> None:
-    manifest = run.need()[0]
-    run.gates.run(
-        "claim-tests",
-        lambda: run.evidence.tests.update({t: script.test(t) for t in manifest.tests}),
-    )
-    criteria = _agent_criteria(run)
-    if not criteria:
-        run.gates.skip(
-            "browser-agent", "No claim completes a feature with linked tests that prove the change"
-        )
-        return
-    run.gates.run(
-        "browser-agent",
-        lambda: run.evidence.agent.update({c.id: script.agent_runs(c.id) for c in criteria}),
-    )
-
-
-def _claims(run: Evaluation) -> None:
-    manifest, _, scoring, spec, _, _, _ = run.need()
-    if run.config.evidence_script is not None:
-        _scripted_claims(run, ScriptedEvidence.load(run.config.evidence_script))
-    else:
-        run.gates.run("claim-tests", lambda: _claim_test_runs(run))
-        _browser_agent(run)
-    run.claims = evaluate_claims(manifest, spec, run.submission.context, scoring, run.evidence)
+def _maintenance(run: Evaluation) -> dict[str, Any] | None:
+    """What the change tidies by the metrics: duplicated lines removed and baseline entries
+    cleared. None when it tidies nothing."""
+    scoring = run.need()[2]
+    base, candidate = run.base_metrics, run.candidate_metrics
+    removed = base.get("duplicated_lines", 0) - candidate.get("duplicated_lines", 0)
+    cleared = base.get("baseline_entries", 0) - candidate.get("baseline_entries", 0)
+    value = maintenance_value(removed, cleared, scoring)
+    if value <= 0:
+        return None
+    return {
+        "duplicated_lines_removed": max(0, removed),
+        "baseline_entries_cleared": max(0, cleared),
+        "value": round(value, 4),
+    }
 
 
 def compared_source(path: str) -> bool:
@@ -599,36 +508,30 @@ def _main_fingerprints(run: Evaluation) -> frozenset[int]:
 
 
 def _value(run: Evaluation) -> None:
-    _, _, scoring, spec, base, _, patch = run.need()
-    claimed = sum(c.claimed for c in run.claims)
-    verified = sum(c.value for c in run.claims)
-    review_result = None
-    if run.config.model.configured:
-        manifest, candidate = run.need()[0], run.need()[5]
-        criteria = manifest.criteria
-        chat = direct_client(run.config.model)
-        review_result = run.gates.run(
-            "quality-review",
-            lambda: review(chat, candidate.diff, spec, criteria, scoring.quality, base.repo),
-        )
-        parts = components(review_result, run.evidence.base_metrics, run.evidence.candidate_metrics)
-    else:
-        run.gates.skip("quality-review", "No model is configured; the review component counts as 1")
-        parts = components(
-            Review(1.0, 0, 0, []), run.evidence.base_metrics, run.evidence.candidate_metrics
-        )
-    quality = quality_factor(parts, scoring.quality)
-    run.report["quality"] = {"factor": quality, "components": parts}
-    if review_result is not None:
-        run.report["quality"]["review"] = {
-            "runs": review_result.runs,
-            "unrelated_hunks": review_result.unrelated,
-        }
+    """What the change is worth: the features its validation tests newly complete, the bugs they
+    newly fix, measured speedups and tidying, times quality and the copy multiplier."""
+    _, project, scoring, spec, _, _, patch = run.need()
+    assert run.code is not None
+    metrics = run.build.metrics if run.build is not None else {}
+    functions = metrics.get("function_complexity", {}).get(run.tool, [])
+    base_items = acceptance_outcomes(run.base_tests, project.id)
+    candidate_items = acceptance_outcomes(run.code.outcomes, project.id)
+    evidence = Evidence(
+        base_items,
+        candidate_items,
+        run.base_metrics,
+        run.candidate_metrics,
+        project.tool_dir,
+        patch.changed_lines,
+        changed_functions(functions, patch),
+    )
+    speedups, tidied = _speedups(run), _maintenance(run)
+    extra = sum(item["value"] for item in speedups) + (tidied["value"] if tidied else 0.0)
+    alone = score(spec, scoring, scoring.quality, evidence, extra_value=extra)
     added = {path: lines for path, lines in patch.added_by_file().items() if compared_source(path)}
     run.fingerprints = fingerprint(added, exclude=_main_fingerprints(run))
-    before = submission_score(submission_value(verified, quality, 1.0), scoring)
     sim_score, match_id, mult = 0.0, None, 1.0
-    if should_check(before, scoring.similarity):
+    if should_check(alone.score, scoring.similarity):
         match = best_match(
             run.fingerprints, comparison_set(run.submission.context, scoring.similarity)
         )
@@ -638,27 +541,118 @@ def _value(run: Evaluation) -> None:
                 match.comparison_id,
                 multiplier(match.score, scoring.similarity),
             )
-    run.report["similarity"] = {
-        "score": round(sim_score, 4),
-        "multiplier": round(mult, 4),
-        "match": match_id,
+    final = score(spec, scoring, scoring.quality, evidence, extra_value=extra, multiplier=mult)
+    criteria = {c.id for feature in spec.features for c in feature.criteria}
+    run.report |= {
+        "criteria": [
+            item for item in newly_passing(base_items, candidate_items) if item in criteria
+        ],
+        "features": final.features,
+        "bugs": final.bugs,
+        "perf": speedups,
+        "quality": {
+            "factor": final.quality,
+            "components": final.components,
+            "details": final.details,
+        },
+        "similarity": {
+            "score": round(sim_score, 4),
+            "multiplier": round(mult, 4),
+            "match": match_id,
+        },
+        "raw_value": final.raw_value,
+        "value": final.value,
+        "submission_score": final.score,
     }
-    value = submission_value(verified, quality, mult)
-    run.report |= {"claimed_value": round(claimed, 4), "verified_value": round(verified, 4)}
-    if inflated(verified, claimed, scoring):
-        raise HarnessError(
-            ErrorCode.MINER_CLAIMS_INFLATED,
-            f"Verified value {verified:.2f} is under {scoring.claims.min_verified_ratio:.0%} of the claimed {claimed:.2f}",
-            "claims",
+    if tidied is not None:
+        run.report["maintenance"] = tidied
+
+
+def _main_interface_run(run: Evaluation, met: frozenset[str]) -> InterfaceRun:
+    """Main's own interface run, kept per commit and project: every winner on that commit is
+    compared with it. A run that is no baseline is returned and not kept."""
+    _, project, scoring, spec, base, _, _ = run.need()
+    kept = kept_run(run.config.cache, base.commit, project.id)
+    with exclusive(base.directory / f"interface-{project.id}.lock"):
+        found = load_run(kept)
+        if found is not None:
+            return found
+        source = serving_tree(base, run.config.work / "trees/interface-base", None, {})
+        tree = _tree(run, "repo", source)
+        found = interface_run(tree, run.image, scoring.limits, project, spec, met, run.owner)
+        if is_baseline(found):
+            save_run(kept, found)
+    return found
+
+
+def _interface_verdict(run: Evaluation) -> Verdict:
+    """The winner check in the sandbox: the candidate's interface run compared with main's. A
+    run that is no result, on main or on the candidate, raises as the coordinator's fault."""
+    _, project, scoring, spec, base, _, _ = run.need()
+    assert run.build is not None and run.code is not None
+    limit = scoring.limits.step_seconds["interface"]
+    on_main = _main_interface_run(run, run.passing(run.base_tests))
+    if not is_baseline(on_main):
+        why = (
+            f"ran over {limit} seconds"
+            if on_main.timed_out
+            else "ended before any test ran"
+            if on_main.ran
+            else "did not run"
         )
-    run.report["value"] = round(value, 4)
-    run.report["submission_score"] = round(submission_score(value, scoring), 4)
+        raise HarnessError(
+            ErrorCode.VALIDATOR_BASE_BROKEN,
+            f"The interface check {why} on main {base.commit[:9]} itself, so there is nothing "
+            f"to compare a winner with:\n{on_main.log}",
+        )
+    met = run.passing(run.code.outcomes)
+    source = serving_tree(base, run.config.work / "trees/interface", run.build.artifacts, {})
+    tree = _tree(run, "repo", source)
+    found = interface_run(tree, run.image, scoring.limits, project, spec, met, run.owner)
+    if not found.ran:
+        raise HarnessError(
+            ErrorCode.VALIDATOR_DOCKER, f"The interface check did not run:\n{found.log}"
+        )
+    result = verdict(winner_issues(on_main, found, needs_session=bool(met), limit=limit), scoring)
+    if result.status == "passed" and is_baseline(found):
+        save_run(run.config.work / WINNER_RUN, found)
+    return result
+
+
+def _winner_check(run: Evaluation) -> None:
+    """The owner's check of a round's winner before it merges. A winner with an issue fails with
+    MINER_WINNER_CHECK and the report says what its worst issue costs; a check that could not run
+    is the coordinator's fault and says nothing about the winner."""
+    scoring, candidate = run.need()[2], run.need()[5]
+    if run.config.evidence_script is not None:
+        severity = winner_issue(candidate.diff)
+        issues = [Issue(severity, "scripted", "the change asks for this issue")] if severity else []
+        result = verdict(issues, scoring)
+    else:
+        result = _interface_verdict(run)
+    run.report["winner_check"] = result.to_dict()
+    if result.status == "failed":
+        lines = [f"{issue.severity}: {issue.kind}: {issue.detail}" for issue in result.issues]
+        raise HarnessError(
+            ErrorCode.MINER_WINNER_CHECK, "The winner check found:\n" + "\n".join(lines[:20])
+        )
+
+
+def _test_rows(run: Evaluation) -> list[dict[str, Any]]:
+    spec = run.spec
+    if spec is None or run.code is None:
+        return []
+    rows = test_rows(run.base_tests, run.code, run.flaky, set(spec.items()))
+    for row in rows:
+        if "error" in row:
+            row["error"] = row["error"][-ERROR_KEPT:]
+    return rows
 
 
 def _finish(run: Evaluation, error: HarnessError | None, started: str) -> dict[str, Any]:
     manifest_data = run.submission.manifest
     report: dict[str, Any] = {
-        "schema_version": 1,
+        "schema_version": 2,
         "submission": {
             "id": run.submission.context.submission_id,
             "project": str(manifest_data.get("project", "")),
@@ -670,15 +664,14 @@ def _finish(run: Evaluation, error: HarnessError | None, started: str) -> dict[s
         "harness": {
             "version": HARNESS_VERSION,
             "image": run.image or "none",
-            "model": run.config.model.label or None,
             "mode": run.config.mode,
         },
         "status": status_of(error),
         "error": error_block(error),
         "gates": run.gates.entries,
-        "claims": [c.report for c in run.claims],
+        "tests": _test_rows(run),
         "benchmarks": run.benchmarks,
-        "metrics": {"base": run.evidence.base_metrics, "candidate": run.evidence.candidate_metrics},
+        "metrics": {"base": run.base_metrics, "candidate": run.candidate_metrics},
         "value": 0.0,
         "submission_score": 0.0,
         "started_at": started,

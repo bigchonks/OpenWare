@@ -16,16 +16,10 @@ similarity:
   window_hours: 24           # how far back submissions are compared
   min_score: 0.5             # only submissions scoring at least this are checked or compared against
   reduce_from: 0.5          # above this, value falls in proportion to similarity, to 0 at 1.0
-claims:
-  max_criteria: 10
-  min_verified_ratio: 0.5    # verified value under half the claimed value scores zero
-  agent_runs: 3              # browser agent runs per criterion; the majority verdict counts
-  agent_seconds: 90          # time limit per agent run
-  agent_steps: 40            # action limit per agent run
 quality:
   min: 0.5                   # quality runs from min to 1.0
-  review_runs: 3             # LLM review runs; the median counts
-  weights: {review: 0.5, hunks: 0.2, complexity: 0.15, duplication: 0.15}
+  weights: {complexity: 1}
+  complexity_limit: 8        # a changed function over this cognitive complexity counts against it
 perf:
   min_speedup: 1.05
   max_p_value: 0.01          # Mann-Whitney U, two-sided
@@ -35,11 +29,11 @@ perf:
   inputs_per_benchmark: 1
 ratchet:
   # Metrics that grow with any new code (largest file, import chain depth, shared exports,
-  # average complexity) would fail most feature work, so they only feed quality.
+  # average complexity) would fail most feature work, so they are not gated.
   gated: [duplicated_lines, import_cycles, baseline_entries]
 limits:
   memory_mb: 4096            # includes the workspace, which is held in memory
   disk_mb: 2048
   cpus: 4
   pids: 1024
-  step_seconds: {checks: 600, unit_tests: 120, build: 900, e2e: 600, claim_test: 300, benchmark: 900}
+  step_seconds: {checks: 600, unit_tests: 120, build: 900, benchmark: 900, validation: 600, interface: 1200}

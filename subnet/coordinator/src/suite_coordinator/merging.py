@@ -1,5 +1,7 @@
-"""Per-project merge queues: the best submission that still passes every gate on current main merges."""
+"""Per-project merge queues: the best submission that still passes every gate on current main and
+the owner's winner check merges."""
 
+import json
 import logging
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -10,10 +12,12 @@ from suite_coordinator.intake import bundle_of
 from suite_coordinator.models import Submission
 from suite_coordinator.service import Coordinator
 from suite_harness.git import GitError, run_git
+from suite_harness.local.winner import kept_run, load_run, save_run
 from suite_harness.merge import MergeRefusedError, push_merge
+from suite_harness.pipeline import WINNER_RUN, evaluate
 from suite_harness.pipeline import Submission as HarnessSubmission
-from suite_harness.pipeline import evaluate
 from suite_shared.context import EvaluationContext
+from suite_shared.errors import ErrorCode
 from suite_shared.sealing import SealError
 
 log = logging.getLogger("suite.coordinator.merge")
@@ -27,23 +31,63 @@ class MergeOutcome:
     project: str
     merged: str | None
     commit: str | None
-    refused: list[dict[str, str]]
+    refused: list[dict[str, Any]]
+    """Each submission that was passed over: its id and the reason. One that failed the winner
+    check also has the severity of its worst issue and the penalty its score loses."""
 
 
-def _check(
-    coordinator: Coordinator, submission: Submission, met: frozenset[str], name: str
-) -> dict[str, Any]:
-    """The merge check on the winner rebased onto main as it is now: every gate, the merged result's
-    whole test suite and every benchmark (PLAN section 8)."""
+def _check(coordinator: Coordinator, submission: Submission, name: str) -> dict[str, Any]:
+    """The merge check on the winner rebased onto main as it is now: every gate, the validation
+    tests, every benchmark and the winner check (docs/validation.md)."""
     bundle = bundle_of(coordinator.blobs, submission)
     context = EvaluationContext(
         submission_id=submission.id,
         coldkey=submission.coldkey,
         committed_at=submission.committed_at,
-        met_criteria=met,
     )
     config = coordinator.harness(name, coordinator.main(), merge_check=True)
     return evaluate(config, HarnessSubmission(bundle.patch, bundle.manifest, context))
+
+
+def _refusal(submission: Submission, report: dict[str, Any]) -> dict[str, Any]:
+    """Why the merge check passed a submission over. A failed winner check adds what it costs."""
+    failure = report.get("error") or {}
+    refusal: dict[str, Any] = {
+        "submission_id": submission.id,
+        "reason": f"{failure.get('code')}: {failure.get('message', '')[:500]}",
+    }
+    found = report.get("winner_check")
+    if failure.get("code") == ErrorCode.MINER_WINNER_CHECK.value and isinstance(found, dict):
+        refusal |= {"severity": found["severity"], "penalty": found["penalty"]}
+    return refusal
+
+
+def _refusals_file(work: Path, round_number: int, project: str) -> Path:
+    return work / "refusals" / f"{round_number}-{project}.json"
+
+
+def refusals(work: Path, round_number: int, project: str) -> list[dict[str, Any]]:
+    """The refusals a project's merge queue noted in this round, for a run of the round that
+    finds the merge already on main. Empty when it noted none or the note cannot be read."""
+    try:
+        found = json.loads(_refusals_file(work, round_number, project).read_text())
+    except (OSError, ValueError):
+        return []
+    return found if isinstance(found, list) else []
+
+
+def _note_refusals(
+    work: Path, round_number: int, project: str, refused: list[dict[str, Any]]
+) -> None:
+    """Keeps the queue's refusals so far, and drops the notes of earlier rounds."""
+    path = _refusals_file(work, round_number, project)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    for old in path.parent.glob(f"*-{project}.json"):
+        if old != path:
+            old.unlink(missing_ok=True)
+    temporary = path.with_name(f".{path.name}")
+    temporary.write_text(json.dumps(refused))
+    temporary.replace(path)
 
 
 def _rebase_onto_main(coordinator: Coordinator, candidate: Any, base_main: str) -> str:
@@ -71,43 +115,51 @@ def pushed_merges(repo: Path, since: str) -> dict[str, str]:
     return merges
 
 
+def _keep_winner_run(coordinator: Coordinator, name: str, project: str, commit: str) -> None:
+    """Keeps the winner's own interface run as main's on the commit the winner became, so the
+    next winner check on it starts from that run. The merge is done by now, and a run that cannot
+    be kept only has main's made again, so that fails nothing."""
+    run = load_run(coordinator.settings.work / name / WINNER_RUN)
+    if run is None:
+        return
+    try:
+        save_run(kept_run(coordinator.settings.cache, commit, project), run)
+    except OSError as error:
+        log.warning("The winner's run was not kept for main %s: %s", commit[:9], error)
+
+
 def merge_project(
-    coordinator: Coordinator,
-    round_number: int,
-    project: str,
-    ranked: list[Submission],
-    met_before: frozenset[str],
+    coordinator: Coordinator, round_number: int, project: str, ranked: list[Submission]
 ) -> MergeOutcome:
     """Merges the best-ranked submission that passes the merge check on main as it is now.
 
-    A submission that fails the check passes the turn to the next one. A check that could not
-    run says nothing about the submission, so it runs once more; if it cannot run then either,
-    nothing of this project merges this round and the submission keeps its place in the next.
+    A submission that fails the check passes the turn to the next one, and one that fails the
+    winner check also loses the penalty of its worst issue. A check that could not run says
+    nothing about the submission, so it runs once more; if it cannot run then either, nothing of
+    this project merges this round and the submission keeps its place in the next.
     """
-    refused: list[dict[str, str]] = []
+    refused: list[dict[str, Any]] = []
     name = f"merge-{project}"
+    work = coordinator.settings.work
     for submission in ranked:
         try:
-            report = _check(coordinator, submission, met_before, name)
+            report = _check(coordinator, submission, name)
             if report["status"] == "error":
                 log.warning("merge check of %s did not run: %s", submission.id, report.get("error"))
-                report = _check(coordinator, submission, met_before, name)
+                report = _check(coordinator, submission, name)
         except SealError as error:
             refused.append({"submission_id": submission.id, "reason": str(error)})
             continue
         if report["status"] != "scored":
-            failure = report.get("error") or {}
-            refused.append(
-                {
-                    "submission_id": submission.id,
-                    "reason": f"{failure.get('code')}: {failure.get('message', '')[:500]}",
-                }
-            )
+            refused.append(_refusal(submission, report))
+            _note_refusals(work, round_number, project, refused)
             if report["status"] == "error":
-                log.warning("%s merges nothing in round %s: %s", project, round_number, failure)
+                log.warning(
+                    "%s merges nothing in round %s: %s", project, round_number, report.get("error")
+                )
                 break
             continue
-        candidate = coordinator.settings.work / name / "candidate"
+        candidate = work / name / "candidate"
         base_main = report["submission"]["main_commit"]
         author = f"{submission.hotkey} <{submission.hotkey}@miners.invalid>"
         message = (
@@ -123,5 +175,7 @@ def merge_project(
                 refused.append({"submission_id": submission.id, "reason": str(error)[:500]})
                 continue
         log.info("merged %s as %s at %s", submission.id, commit, datetime.now(UTC).isoformat())
+        if main == base_main:
+            _keep_winner_run(coordinator, name, project, commit)
         return MergeOutcome(project, submission.id, commit, refused)
     return MergeOutcome(project, None, None, refused)

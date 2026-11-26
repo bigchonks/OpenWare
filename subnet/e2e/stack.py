@@ -2,7 +2,6 @@
 
 import json
 import os
-import shutil
 import subprocess
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -97,7 +96,6 @@ def running(scenario: Path, full: bool = False, platform: bool = False) -> Itera
 
     if full:
         _bare, base = build_full_repo(scenario / "repo")
-        shutil.copyfile(HERE / "model-script.json", scenario / "model-script.json")
         (scenario / "harness").mkdir()
         ensure_image(ROOT)
     else:
@@ -115,9 +113,7 @@ def running(scenario: Path, full: bool = False, platform: bool = False) -> Itera
         compose("up", "-d", "indexer", *(["platform"] if platform else []))
         wait_for_permits(Chain(CHAIN_URL, subnet.netuid), subnet.validators)
         (scenario / "subnet.json").write_text(json.dumps(subnet.to_json()))
-        compose(
-            "up", "-d", *(["model"] if full else []), "coordinator", "validator-1", "validator-2"
-        )
+        compose("up", "-d", "coordinator", "validator-1", "validator-2")
         _wait(
             lambda: httpx.get(f"{COORDINATOR_URL}/v1/rounds/current", timeout=2).status_code == 200,
             120,

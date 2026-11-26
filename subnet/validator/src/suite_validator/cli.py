@@ -7,7 +7,7 @@ from pathlib import Path
 from suite_chain.chain import Chain
 from suite_chain.coordinator_client import CoordinatorClient
 from suite_chain.keys import keys_from_env
-from suite_harness.cli import default_cache, model_from_env
+from suite_harness.cli import default_cache
 from suite_harness.local_env import load_local_env
 from suite_validator.loop import Validator, ValidatorSettings
 
@@ -41,13 +41,13 @@ def main(argv: list[str] | None = None) -> int:
             "--coordinator, --chain, --netuid and --repo-url are required (or SUITE_* variables)"
         )
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
+    logging.getLogger("httpx").setLevel(logging.WARNING)
     keys = keys_from_env("SUITE_VALIDATOR")
     settings = ValidatorSettings(
         state=args.state,
         cache=args.cache,
         repo_url=args.repo_url,
         work=_optional_path("SUITE_VALIDATOR_WORK"),
-        model=model_from_env(_optional_path("SUITE_MODEL_FAKE")),
         evidence_script=_optional_path("SUITE_EVIDENCE_SCRIPT"),
         run_benchmarks=os.environ.get("SUITE_BENCHMARKS", "true") == "true",
         bench_inputs=_optional_path("SUITE_BENCH_INPUTS"),

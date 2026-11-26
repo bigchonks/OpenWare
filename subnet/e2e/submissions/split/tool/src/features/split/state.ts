@@ -11,7 +11,7 @@ export function canExtract(): boolean {
 }
 
 /** A PDF of the selected pages in document order, named after the document. */
-export async function extractSelected(): Promise<HeadlessFile> {
+async function extractSelected(): Promise<HeadlessFile> {
 	const chosen = pages().filter((page) => selected().has(page.key));
 	return { name: extractName(documentName()), bytes: await toPdf(chosen, sources()) };
 }

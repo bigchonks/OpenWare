@@ -1,5 +1,5 @@
-"""The change a contribution manifest stands for: what `miner check` evaluates and what
-`miner submit` sends, built in one place so the two cannot differ."""
+"""The change a submission carries: what `miner check` evaluates and what `miner submit` sends,
+built in one place so the two cannot differ."""
 
 import subprocess
 from dataclasses import dataclass
@@ -9,9 +9,8 @@ from typing import Any
 from suite_harness.local.changes import merge_base, working_tree_change, working_tree_patch
 from suite_shared.errors import HarnessError
 from suite_shared.projects import load_project
-from suite_shared.repo import read_yaml
 
-__all__ = ["Change", "PatchError", "manifest_change", "merge_base", "working_tree_patch"]
+__all__ = ["Change", "PatchError", "merge_base", "project_change", "working_tree_patch"]
 
 
 class PatchError(RuntimeError):
@@ -21,37 +20,33 @@ class PatchError(RuntimeError):
 @dataclass(frozen=True, slots=True)
 class Change:
     manifest: dict[str, Any]
-    """The manifest with `base_commit` filled in."""
+    """The submission's manifest: its project and the commit it was written on."""
     patch: str
     tool_dir: str | None
-    """The folder the patch is limited to. None when the manifest names no project of the
-    repository: the patch then covers the whole tree, for the harness to say what is wrong."""
+    """The folder the patch is limited to. None when `project` is no project of the repository:
+    the patch then covers the whole tree, for the harness to say what is wrong."""
     left_out: list[str]
     """Changed paths outside the tool folder. A submission never carries them."""
 
 
-def manifest_change(repo: Path, main: str, manifest_path: Path) -> Change:
-    """The working tree against the manifest's base commit, limited to the tool folder of the
-    manifest's project. Without a base commit in the manifest, the base is where the branch left
-    `main`. Raises PatchError."""
-    manifest = read_yaml(manifest_path)
-    if not isinstance(manifest, dict):
-        raise PatchError(f"{manifest_path} is not a contribution manifest")
+def project_change(repo: Path, main: str, project: str, base: str | None = None) -> Change:
+    """The working tree against its base commit, limited to the tool folder of `project`. Without
+    `base`, the base is where the branch left `main`. Raises PatchError."""
     try:
-        tool_dir: str | None = load_project(repo, str(manifest.get("project"))).tool_dir
+        tool_dir: str | None = load_project(repo, project).tool_dir
     except HarnessError:
         tool_dir = None
-    given = manifest.get("base_commit")
     try:
-        manifest["base_commit"] = base = given or merge_base(repo, main)
+        commit = base or merge_base(repo, main)
+        manifest = {"project": project, "base_commit": commit}
         if tool_dir is None:
-            return Change(manifest, working_tree_patch(repo, base), None, [])
-        patch, changed = working_tree_change(repo, base, (tool_dir,))
+            return Change(manifest, working_tree_patch(repo, commit), None, [])
+        patch, changed = working_tree_change(repo, commit, (tool_dir,))
     except subprocess.CalledProcessError as error:
         reason = str(error.stderr).strip()
-        if given:
+        if base:
             raise PatchError(
-                f"git cannot compare the working tree with the manifest's base_commit: {reason}"
+                f"git cannot compare the working tree with the base commit {base}: {reason}"
             ) from error
         raise PatchError(
             f"git cannot find where this branch left {main}: {reason}\n"

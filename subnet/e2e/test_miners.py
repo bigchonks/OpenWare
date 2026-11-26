@@ -1,6 +1,5 @@
 """The simulated miners' recipes and how their changes are built. Runs without Docker."""
 
-import json
 import shutil
 import subprocess
 from pathlib import Path
@@ -56,17 +55,17 @@ def test_parts_go_into_their_slots_with_sorted_imports() -> None:
     body = [line.strip() for line in toolbar.splitlines() if line.startswith("\t\t\t")]
     assert body == [
         '<Menu label="File">',
-        "<OpenMenuItem suite={props.suite} />",
-        "<ExtractMenuItem suite={props.suite} />",
-        "<AddPdfsMenuItem suite={props.suite} />",
+        "<OpenMenuItem suite={props.suite} session={props.session} />",
+        "<ExtractMenuItem suite={props.suite} session={props.session} />",
+        "<AddPdfsMenuItem suite={props.suite} session={props.session} />",
         "</Menu>",
         '<Menu label="Document">',
-        "<ReverseMenuItem />",
+        "<ReverseMenuItem session={props.session} />",
         "</Menu>",
         '<div class="toolbar__actions">',
-        "<RotateButtons />",
+        "<RotateButtons session={props.session} />",
         "</div>",
-        "<SaveButton suite={props.suite} />",
+        "<SaveButton suite={props.suite} session={props.session} />",
     ]
 
 
@@ -78,17 +77,11 @@ def test_capabilities_are_merged_and_sorted() -> None:
 
 
 @pytest.mark.parametrize("name", RECIPES)
-def test_every_recipe_claims_real_criteria_with_tests_it_ships(name: str) -> None:
+def test_every_recipe_names_real_criteria(name: str) -> None:
     item = recipe(name)
     spec = load_spec(ROOT, item.project)
-    script = json.loads((LIBRARY.parent / "model-script.json").read_text())
-    for claim in item.claims:
-        for test in claim["tests"]:
-            relative = Path(test).relative_to(f"tools/{item.project}")
-            assert (item.files / relative).is_file(), test
-    for criterion in item.criteria:
+    for criterion in item.meets:
         assert spec.criterion(criterion) is not None, criterion
-        assert criterion in script["criteria"], f"the stub model has no steps for {criterion}"
     assert item.builds_on in (None, BASE)
 
 
@@ -108,12 +101,12 @@ def repo(tmp_path: Path) -> Path:
 
 def test_a_recipe_on_the_starter_brings_its_base(repo: Path) -> None:
     patch, manifest = build_change(repo, git(repo, "rev-parse", "HEAD"), "split")
-    assert manifest["claims"] == [*recipe(BASE).claims, *recipe("split").claims]
+    assert manifest == {"project": "pdf-toolkit", "base_commit": git(repo, "rev-parse", "HEAD")}
     for path in ("src/app/frame.tsx", "src/model/document.ts", "src/main.css"):
         assert f"+++ b/tools/pdf-toolkit/{path}" in patch, path
     assert "+++ b/tools/pdf-toolkit/src/features/split/ui/extract-menu-item.tsx" in patch
     assert '+import { Frame } from "./app/frame.tsx";' in patch
-    assert "+\t\t\t\t<ExtractMenuItem suite={props.suite} />" in patch
+    assert "+\t\t\t\t<ExtractMenuItem suite={props.suite} session={props.session} />" in patch
     assert "+capabilities: [files.open, files.save, ui.theme]" in patch
 
 
@@ -123,7 +116,7 @@ def test_a_recipe_after_others_adds_only_its_own_part(repo: Path) -> None:
     git(repo, "add", "-A")
     git(repo, "commit", "-q", "-m", "reverse and rotate merged")
     patch, manifest = build_change(repo, git(repo, "rev-parse", "HEAD"), "split")
-    assert manifest["claims"] == recipe("split").claims
+    assert manifest["project"] == "pdf-toolkit"
     changed = sorted(
         line[len("+++ b/") :] for line in patch.splitlines() if line.startswith("+++ b/")
     )

@@ -117,8 +117,9 @@ def _remove_unused(directory: Path, cutoff: float) -> bool:
             return False
         # Markers first, so that a base removed half way counts as not cloned. The clone's goes
         # last of them: until then the base is whole, and a later call can still remove it.
-        for marker in (directory / "ready.json", *directory.glob("browser-*.json"), cloned):
+        for marker in (directory / "ready.json", *directory.glob("validation-*.json"), cloned):
             marker.unlink(missing_ok=True)
+        shutil.rmtree(directory / "interface", ignore_errors=True)
         shutil.rmtree(directory / "repo", ignore_errors=True)
         used.unlink(missing_ok=True)
         return not (directory / "repo").exists()

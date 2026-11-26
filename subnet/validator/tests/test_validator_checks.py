@@ -103,7 +103,7 @@ def published(
         "status": "scored",
         "value": value,
         "submission_score": round(value / (value + 20), 4),
-        "claims": [],
+        "criteria": [],
         "similarity": {"score": 0},
     }
     sha = digest(report)

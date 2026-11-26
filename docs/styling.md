@@ -176,7 +176,7 @@ capabilities: [ui.theme, files.open, files.save]
 
 ## Recommended patterns
 
-The suite stylesheet already styles these patterns, so each part below names its classes and shows the markup that uses them. They are not checked, but a tool that follows them looks and works like the rest of the suite, and the accessibility points are part of the [quality rubric](../product/rubric.md). A tool's own rules go in `src/main.css`, the frame's in `src/app/frame.css`, and a component's in the stylesheet next to it. Snippets for one component start with its class, such as `.merge-panel`; use your component's class instead.
+The suite stylesheet already styles these patterns, so each part below names its classes and shows the markup that uses them. They are not checked one by one, but a tool that follows them looks and works like the rest of the suite, and a round's winner goes through the accessibility spec before it merges ([validation.md](validation.md#the-winner-check)). A tool's own rules go in `src/main.css`, the frame's in `src/app/frame.css`, and a component's in the stylesheet next to it. Snippets for one component start with its class, such as `.merge-panel`; use your component's class instead.
 
 ### The frame
 

@@ -113,7 +113,9 @@ def test_a_base_nobody_asked_for_in_weeks_goes_when_a_new_one_is_cloned(
     for commit in (first, second):
         workspace = base.ensure_clone(repo.path, commit, cache)
         (workspace.directory / "ready.json").write_text('{"image": "i"}')
-        (workspace.directory / "browser-pdf-toolkit.json").write_text("{}")
+        (workspace.directory / "validation-pdf-toolkit.json").write_text("{}")
+        (workspace.directory / "interface").mkdir()
+        (workspace.directory / "interface/pdf-toolkit.json").write_text("{}")
     age(first, base.RETAIN_DAYS + 1)
     age(second, base.RETAIN_DAYS + 1)
     local = cache / "bases" / ("f" * 40) / "repo"
