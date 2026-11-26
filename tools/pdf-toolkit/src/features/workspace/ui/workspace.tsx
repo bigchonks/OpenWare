@@ -1,4 +1,5 @@
 import type { Suite } from "@suite/tool-sdk";
+import type { HeadlessSession, PdfState } from "@suite/tool-sdk/headless";
 import { Show } from "solid-js";
 import { documentName, pages } from "../../../model/document.ts";
 import { problem } from "../../../model/problem.ts";
@@ -9,8 +10,8 @@ import { PageGrid } from "./page-grid.tsx";
 import "./workspace.css";
 
 /** The open document's pages, or a way to start when no document is open. */
-export function Workspace(props: { suite: Suite }) {
-	const actions = createWorkspaceActions(props.suite);
+export function Workspace(props: { suite: Suite; session: HeadlessSession<PdfState> }) {
+	const actions = createWorkspaceActions(props.suite, props.session);
 	return (
 		<section class="workspace" aria-label="Workspace">
 			<Show when={problem()}>
@@ -34,7 +35,7 @@ export function Workspace(props: { suite: Suite }) {
 				<p role="status" aria-label="Document" class="workspace__status">
 					{documentLabel(documentName(), pages().length, selected().size)}
 				</p>
-				<PageGrid />
+				<PageGrid session={props.session} />
 			</Show>
 		</section>
 	);

@@ -1,13 +1,25 @@
-import { canRotate, turnSelected } from "../state.ts";
+import type { HeadlessSession, PdfState } from "@suite/tool-sdk/headless";
+import { canRotate } from "../state.ts";
 
 /** Rotate left and Rotate right, which turn the selected pages a quarter turn. */
-export function RotateButtons() {
+export function RotateButtons(props: { session: HeadlessSession<PdfState> }) {
+	const run = (command: string) => void props.session.run(command);
 	return (
 		<>
-			<button type="button" class="quiet" disabled={!canRotate()} onClick={() => turnSelected(-90)}>
+			<button
+				type="button"
+				class="quiet"
+				disabled={!canRotate()}
+				onClick={() => run("pages.rotate-left")}
+			>
 				Rotate left
 			</button>
-			<button type="button" class="quiet" disabled={!canRotate()} onClick={() => turnSelected(90)}>
+			<button
+				type="button"
+				class="quiet"
+				disabled={!canRotate()}
+				onClick={() => run("pages.rotate-right")}
+			>
 				Rotate right
 			</button>
 		</>

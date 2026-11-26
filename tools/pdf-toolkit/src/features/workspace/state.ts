@@ -1,13 +1,12 @@
 import type { Suite } from "@suite/tool-sdk";
+import type { HeadlessSession, PdfState } from "@suite/tool-sdk/headless";
 import type { Commands } from "../../model/commands.ts";
 import {
 	addSources,
 	type DocumentPage,
-	documentName,
 	newKey,
 	openDocument,
 	pages,
-	sources,
 } from "../../model/document.ts";
 import { clearProblem, reportProblem } from "../../model/problem.ts";
 import { readPdf } from "../../model/read-pdf.ts";
@@ -18,7 +17,6 @@ import {
 	selectRange,
 	toggleSelected,
 } from "../../model/selection.ts";
-import { toPdf } from "../../model/to-pdf.ts";
 
 const PDF = [".pdf", "application/pdf"];
 
@@ -40,18 +38,20 @@ export async function openPdf(name: string, data: Uint8Array): Promise<void> {
 	clearProblem();
 }
 
-/** Opening a PDF into the workspace and saving the document. */
-export function createWorkspaceActions(suite: Suite) {
+/** Opening a PDF into the workspace and saving the document, through the interface's session. */
+export function createWorkspaceActions(suite: Suite, session: HeadlessSession<PdfState>) {
 	return {
 		async open(): Promise<void> {
 			const [file] = await suite.files.open({ accept: PDF });
 			if (file === undefined) return;
 			// The workspace shows a file it cannot read as an alert.
-			await openPdf(file.name, new Uint8Array(file.data)).catch(() => undefined);
+			await session
+				.open([{ name: file.name, bytes: new Uint8Array(file.data) }])
+				.catch(() => undefined);
 		},
 		async save(): Promise<void> {
-			const data = await toPdf(pages(), sources());
-			await suite.files.save({ name: documentName(), type: "application/pdf", data });
+			const file = await session.save();
+			await suite.files.save({ name: file.name, type: "application/pdf", data: file.bytes });
 		},
 	};
 }
