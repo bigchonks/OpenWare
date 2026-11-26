@@ -102,7 +102,7 @@ def test_a_single_line_longer_than_one_request_is_cut() -> None:
 
 @pytest.mark.loop
 def test_merges_are_audited_after_merging_and_reported_to_the_owner(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
     loop = Loop(tmp_path, ["Alice", "Bob"])
     loop.worker.tick()
@@ -127,6 +127,10 @@ def test_merges_are_audited_after_merging_and_reported_to_the_owner(
         return found
 
     worker = AuditWorker(loop.coordinator)
+    worker.chat = lambda: None  # type: ignore[method-assign]
+    assert (worker.step(), worker.step()) == (0, 0)
+    waiting = [r for r in caplog.records if "wait for their audit" in r.getMessage()]
+    assert len(waiting) == 1, "a merge that waits for a model is reported once"
     worker.chat = UnreachableChat  # type: ignore[method-assign]
     assert worker.step() == 1
     [audit] = audits()

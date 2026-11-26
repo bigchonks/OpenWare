@@ -222,6 +222,9 @@ class AuditWorker:
     def __init__(self, coordinator: Coordinator) -> None:
         self.coordinator = coordinator
         self.stopping = threading.Event()
+        self.waiting = 0
+        """How many merges the last pass left waiting for a model, so the warning is logged when
+        that number changes and not on every pass."""
 
     def chat(self) -> Chat | None:
         try:
@@ -236,8 +239,13 @@ class AuditWorker:
             return 0
         chat = self.chat()
         if chat is None:
-            log.warning("No model is configured; %d merges wait for their audit", len(submissions))
+            if len(submissions) != self.waiting:
+                log.warning(
+                    "No model is configured; %d merges wait for their audit", len(submissions)
+                )
+            self.waiting = len(submissions)
             return 0
+        self.waiting = 0
         for submission_id in submissions:
             audit_submission(self.coordinator, chat, submission_id)
         return len(submissions)
