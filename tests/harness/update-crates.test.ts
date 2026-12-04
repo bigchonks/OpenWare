@@ -38,7 +38,7 @@ interface Call {
 
 const runs = process.platform !== "win32" && spawnSync("bash", ["--version"]).status === 0;
 
-// Made when the suite runs, so a machine that skips it is left nothing.
+// Made when Openware runs, so a machine that skips it is left nothing.
 let home: string;
 let root: string;
 let scratch: string;
@@ -76,7 +76,7 @@ function cargoCalls(): Call[] {
 
 describe.skipIf(!runs)("scripts/update-crates.sh", () => {
 	beforeAll(() => {
-		home = realpathSync(mkdtempSync(join(tmpdir(), "suite-update-crates-")));
+		home = realpathSync(mkdtempSync(join(tmpdir(), "openware-update-crates-")));
 		root = join(home, "tree");
 		scratch = join(home, "scratch");
 		calls = join(home, "cargo-calls.txt");

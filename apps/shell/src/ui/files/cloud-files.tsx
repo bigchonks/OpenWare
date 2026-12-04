@@ -1,4 +1,4 @@
-import type { CloudFile } from "@suite/tool-sdk";
+import type { CloudFile } from "@openware/tool-sdk";
 import { createSignal, For, Match, Show, Switch } from "solid-js";
 import { formatBytes, formatDay } from "../../format.ts";
 import { account } from "../../services/account.ts";
@@ -11,9 +11,9 @@ import {
 import { downloadFile } from "../../services/files.ts";
 import { modalState } from "../../services/modal.ts";
 import { openWith } from "../../services/open-with.ts";
+import { openSignIn } from "../../services/sign-in.ts";
 import { SHELL } from "../../services/source.ts";
 import { CloudIcon } from "../icons.tsx";
-import { Link } from "../link.tsx";
 import { LoadError } from "../load-error.tsx";
 import { Loading } from "../loading.tsx";
 import { StorageMeter } from "../storage-meter.tsx";
@@ -192,19 +192,22 @@ function CloudSignIn(props: { unavailable: boolean }) {
 			</span>
 			<h2 class="cloud-prompt__title">Sign in to see your cloud files</h2>
 			<p class="cloud-prompt__text">
-				A free account keeps 1 GB of files in the cloud, so you can open them on any device. You
-				sign in with a passkey, without a password or email address.
+				A free account keeps 1 GB of files in the cloud, so you can open them on any device.
 			</p>
 			<Show when={props.unavailable}>
 				<p class="notice notice--warning">Accounts are not available right now. Try again later.</p>
 			</Show>
 			<div class="cluster cloud-prompt__actions">
-				<Link href="/account" class="button button--primary">
+				<button type="button" class="button button--primary" onClick={() => void openSignIn()}>
 					Sign in
-				</Link>
-				<Link href="/account" class="button button--secondary">
+				</button>
+				<button
+					type="button"
+					class="button button--secondary"
+					onClick={() => void openSignIn("sign-up")}
+				>
 					Create free account
-				</Link>
+				</button>
 			</div>
 		</div>
 	);

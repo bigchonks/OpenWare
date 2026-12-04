@@ -5,7 +5,7 @@
 .inspect-panel__actions {
 	display: flex;
 	flex-wrap: wrap;
-	gap: var(--suite-space-2);
+	gap: var(--openware-space-2);
 }
 
 .inspect-panel__actions svg {
@@ -16,7 +16,7 @@
 /* On a phone, compact padding keeps the three actions on one line, and below 368px the icon goes. */
 @media (max-width: 26rem) {
 	.inspect-panel__actions button {
-		padding-inline: var(--suite-space-3);
+		padding-inline: var(--openware-space-3);
 	}
 }
 
@@ -36,7 +36,8 @@
 	block-size: 2px;
 	border: 0;
 	background:
-		linear-gradient(90deg, transparent, var(--suite-accent), transparent) 50% / 40% 100% no-repeat;
+		linear-gradient(90deg, transparent, var(--openware-accent), transparent) 50% / 40% 100%
+		no-repeat;
 	appearance: none;
 }
 
@@ -48,25 +49,25 @@
 	background: transparent;
 }
 
-/* The suite stylesheet draws the .table and the .empty-state. This table runs edge to edge, so
+/* Openware stylesheet draws the .table and the .empty-state. This table runs edge to edge, so
    its text lines up with the heading, and sits against the header it follows. */
 .inspect-panel > .table {
-	inline-size: calc(100% + 2 * var(--suite-space-4));
-	margin-inline: calc(-1 * var(--suite-space-4));
+	inline-size: calc(100% + 2 * var(--openware-space-4));
+	margin-inline: calc(-1 * var(--openware-space-4));
 }
 
 .inspect-panel > .panel-header + .table {
-	margin-block-start: calc(-1 * var(--suite-space-4));
+	margin-block-start: calc(-1 * var(--openware-space-4));
 }
 
 .inspect-panel code {
-	font-size: var(--suite-font-size-sm);
-	color: var(--suite-text-muted);
+	font-size: var(--openware-font-size-sm);
+	color: var(--openware-text-muted);
 }
 
 @media (prefers-reduced-motion: no-preference) {
 	.inspect-panel__progress {
-		animation: inspect-panel-progress 1.2s var(--suite-easing) infinite;
+		animation: inspect-panel-progress 1.2s var(--openware-easing) infinite;
 	}
 }
 

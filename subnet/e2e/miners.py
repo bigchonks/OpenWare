@@ -39,8 +39,8 @@ class Part:
     slot: str
     feature: str
     component: str
-    suite: bool = True
-    """Whether the component takes the platform as its `suite` prop."""
+    openware: bool = True
+    """Whether the component takes the platform as its `openware` prop."""
     session: bool = True
     """Whether the component takes the interface's session, which it runs its commands through."""
 
@@ -104,7 +104,7 @@ def _add_element(lines: list[str], part: Part) -> None:
     opening, tag = SLOTS[part.slot]
     start = next(i for i, line in enumerate(lines) if line.strip().startswith(opening))
     indent = lines[start][: len(lines[start]) - len(lines[start].lstrip("\t"))]
-    attributes = (" suite={props.suite}" if part.suite else "") + (
+    attributes = (" openware={props.openware}" if part.openware else "") + (
         " session={props.session}" if part.session else ""
     )
     element = f"{indent}\t<{part.component}{attributes} />"
@@ -200,7 +200,7 @@ def apply_recipe(tree: Path, item: Recipe) -> None:
 def build_change(repo: str | Path, base: str, name: str) -> tuple[str, dict[str, Any]]:
     """The patch and manifest for recipe `name` on top of commit `base` of `repo`."""
     item = recipe(name)
-    with tempfile.TemporaryDirectory(prefix="suite-miner-") as work:
+    with tempfile.TemporaryDirectory(prefix="openware-miner-") as work:
         tree = Path(work) / "repo"
         _git(Path(work), "clone", "--quiet", "--no-checkout", str(repo), str(tree))
         _git(tree, "checkout", "--quiet", base)

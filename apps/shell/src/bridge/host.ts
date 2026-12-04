@@ -1,4 +1,4 @@
-import type { Theme } from "@suite/tool-sdk";
+import type { Theme } from "@openware/tool-sdk";
 import {
 	createDispatcher,
 	type Dispatcher,
@@ -9,8 +9,10 @@ import {
 	PROTOCOL_VERSION,
 	type ReadyMessage,
 	type ResponseMessage,
-} from "@suite/tool-sdk/protocol";
+} from "@openware/tool-sdk/protocol";
+import { createEffect, createRoot } from "solid-js";
 import type { ShellTool } from "../releases.ts";
+import { type Handoff, handoffState } from "../services/handoff.ts";
 import { type ModalOwner, modalState } from "../services/modal.ts";
 import { createHandlers } from "./handlers.ts";
 
@@ -98,7 +100,28 @@ export function hostTool(
 		handlers: createHandlers(tool, session),
 	});
 	const themed = tool.capabilities.includes("ui.theme");
+	const opensFiles = tool.capabilities.includes("files.open");
 	let port: MessagePort | undefined;
+	let offered: Handoff | null = null;
+
+	/** Tells the app of the files that wait for it, once each time other files wait. */
+	function offer(waiting: Handoff | null): void {
+		if (port === undefined || !opensFiles || waiting === null) return;
+		if (waiting.target !== tool.id || waiting.rejected || waiting === offered) return;
+		const [first] = waiting.files;
+		if (first === undefined) return;
+		offered = waiting;
+		const message: EventMessage = {
+			type: "event",
+			name: "files.offered",
+			data: { name: first.name, type: first.type, count: waiting.files.length },
+		};
+		port.postMessage(message);
+	}
+	const stopOffering = createRoot((stop) => {
+		createEffect(() => offer(handoffState.pending()));
+		return stop;
+	});
 
 	function onMessage(event: MessageEvent<unknown>): void {
 		if (event.source === null || event.source !== frame.contentWindow) return;
@@ -121,12 +144,14 @@ export function hostTool(
 			language: shown.language(),
 		};
 		port.postMessage(ready);
+		offer(handoffState.pending());
 		events.connected?.();
 	}
 
 	/** Ends the session: no more connections or answers, and the dialogs the app asked for go. */
 	function dispose(): void {
 		window.removeEventListener("message", onMessage);
+		stopOffering();
 		port?.close();
 		modalState.cancelFor(session);
 	}

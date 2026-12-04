@@ -1,17 +1,17 @@
-import type { Suite } from "@suite/tool-sdk";
-import type { HeadlessSession, PdfState } from "@suite/tool-sdk/headless";
+import type { Openware } from "@openware/tool-sdk";
+import type { HeadlessSession, PdfState } from "@openware/tool-sdk/headless";
 import { Workspace } from "../features/workspace/index.ts";
 import { Toolbar } from "./toolbar.tsx";
 import "./frame.css";
 
 /** The whole tool: the toolbar across the top, the workspace below it. Every command the
  * interface runs goes through `session`. */
-export function Frame(props: { suite: Suite; session: HeadlessSession<PdfState> }) {
+export function Frame(props: { openware: Openware; session: HeadlessSession<PdfState> }) {
 	return (
 		<main class="frame">
 			<h1 class="visually-hidden">PDF toolkit</h1>
-			<Toolbar suite={props.suite} session={props.session} />
-			<Workspace suite={props.suite} session={props.session} />
+			<Toolbar openware={props.openware} session={props.session} />
+			<Workspace openware={props.openware} session={props.session} />
 		</main>
 	);
 }

@@ -1,5 +1,4 @@
-import type { Locator, Page } from "@playwright/test";
-import { expect, test } from "@suite/e2e";
+import { expect, test } from "@openware/e2e";
 import {
 	type Audio,
 	isSilent,
@@ -7,7 +6,8 @@ import {
 	onsets,
 	sameSamples,
 	zeroCrossingFrequency,
-} from "@suite/e2e/audio";
+} from "@openware/e2e/audio";
+import type { Locator, Page } from "@playwright/test";
 import {
 	button,
 	choose,

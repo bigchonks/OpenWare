@@ -10,15 +10,15 @@ from similarity_samples import (
     prints,
 )
 
-from suite_harness.similarity.verdict import (
+from openware_harness.similarity.verdict import (
     Match,
     best_match,
     comparison_set,
     multiplier,
     should_check,
 )
-from suite_shared.context import Comparison, EvaluationContext
-from suite_shared.scoring import SimilaritySettings
+from openware_shared.context import Comparison, EvaluationContext
+from openware_shared.scoring import SimilaritySettings
 
 SETTINGS = SimilaritySettings(window_hours=24, min_score=0.5, reduce_from=0.5)
 COMMITTED = datetime(2026, 11, 3, 12, tzinfo=UTC)

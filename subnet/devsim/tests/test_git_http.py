@@ -12,12 +12,12 @@ import pytest
 from fastapi import Request
 
 from devsim.tests.sim_fixture import GIT, served
-from suite_devsim import gitserve
-from suite_devsim.auth import issue_miner_token
-from suite_devsim.gitrepo import head, miner_refs
-from suite_devsim.gitserve import GitAnswer, GitLimits, feed, serve_git
-from suite_devsim.settings import Settings
-from suite_devsim.store import Store
+from openware_devsim import gitserve
+from openware_devsim.auth import issue_miner_token
+from openware_devsim.gitrepo import head, miner_refs
+from openware_devsim.gitserve import GitAnswer, GitLimits, feed, serve_git
+from openware_devsim.settings import Settings
+from openware_devsim.store import Store
 
 
 @pytest.fixture

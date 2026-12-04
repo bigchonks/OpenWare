@@ -8,10 +8,10 @@ from typing import Any
 import httpx
 import pytest
 
-from suite_chain.coordinator_client import CoordinatorError
-from suite_chain.keys import dev_keys
-from suite_shared.ledger import GENESIS, Record, digest, make_record
-from suite_shared.sealing import (
+from openware_chain.coordinator_client import CoordinatorError
+from openware_chain.keys import dev_keys
+from openware_shared.ledger import GENESIS, Record, digest, make_record
+from openware_shared.sealing import (
     Bundle,
     CommitmentEntry,
     SealError,
@@ -20,8 +20,8 @@ from suite_shared.sealing import (
     seal,
     sha256,
 )
-from suite_validator.loop import MainNotPublishedError, Validator, ValidatorSettings
-from suite_validator.tasks import Task
+from openware_validator.loop import MainNotPublishedError, Validator, ValidatorSettings
+from openware_validator.tasks import Task
 
 COORDINATOR, V1 = dev_keys("//Coordinator"), dev_keys("//V1")
 MAIN = "a" * 40
@@ -288,7 +288,7 @@ def five_records() -> list[Record]:
 def test_the_whole_ledger_is_fetched_before_weights_are_set(
     tmp_path: Path, coordinator: FakeCoordinator, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr("suite_validator.loop.LEDGER_PAGE", 2)
+    monkeypatch.setattr("openware_validator.loop.LEDGER_PAGE", 2)
     coordinator.ledger = five_records()
     scripted = Scripted(tmp_path, coordinator, monkeypatch)
     scripted.validator.step()
@@ -300,7 +300,7 @@ def test_the_whole_ledger_is_fetched_before_weights_are_set(
 def test_a_validator_that_is_stopping_sets_no_weights_from_part_of_the_ledger(
     tmp_path: Path, coordinator: FakeCoordinator, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr("suite_validator.loop.LEDGER_PAGE", 2)
+    monkeypatch.setattr("openware_validator.loop.LEDGER_PAGE", 2)
     coordinator.ledger = five_records()
     scripted = Scripted(tmp_path, coordinator, monkeypatch)
     get = coordinator.get
@@ -317,7 +317,7 @@ def test_a_validator_that_is_stopping_sets_no_weights_from_part_of_the_ledger(
 def test_a_ledger_page_that_does_not_follow_the_last_one_is_refused(
     tmp_path: Path, coordinator: FakeCoordinator, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr("suite_validator.loop.LEDGER_PAGE", 2)
+    monkeypatch.setattr("openware_validator.loop.LEDGER_PAGE", 2)
     first_page = [record.to_json() for record in five_records()[:2]]
     monkeypatch.setattr(coordinator, "get", lambda path, **params: first_page)
     validator = Scripted(tmp_path, coordinator, monkeypatch).validator

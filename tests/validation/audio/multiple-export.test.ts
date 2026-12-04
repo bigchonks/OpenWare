@@ -1,5 +1,5 @@
-import { type Audio, decodeAudio, lengthSeconds, zeroCrossingFrequency } from "@suite/e2e/audio";
-import { zipEntries } from "@suite/e2e/documents";
+import { type Audio, decodeAudio, lengthSeconds, zeroCrossingFrequency } from "@openware/e2e/audio";
+import { zipEntries } from "@openware/e2e/documents";
 import { expect, test } from "vitest";
 import type { AudioSaveOptions } from "../../../packages/tool-sdk/src/headless/index.ts";
 import {

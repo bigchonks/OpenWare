@@ -6,7 +6,7 @@ use std::sync::OnceLock;
 use serde_json::Value;
 
 const UNPACKAGED: &str = "0.0.0-dev";
-const TEST_FILE: &str = "SUITE_UPDATE_TEST";
+const TEST_FILE: &str = "OPENWARE_UPDATE_TEST";
 
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Settings {
@@ -40,15 +40,15 @@ fn set(value: Option<&str>) -> Option<String> {
 
 fn compiled() -> Settings {
     Settings {
-        version: set(option_env!("SUITE_APP_VERSION")).unwrap_or_else(|| UNPACKAGED.to_owned()),
-        stable: set(option_env!("SUITE_UPDATE_STABLE")),
-        preview: set(option_env!("SUITE_UPDATE_PREVIEW")),
-        public_key: set(option_env!("SUITE_UPDATE_PUBLIC_KEY")),
+        version: set(option_env!("OPENWARE_APP_VERSION")).unwrap_or_else(|| UNPACKAGED.to_owned()),
+        stable: set(option_env!("OPENWARE_UPDATE_STABLE")),
+        preview: set(option_env!("OPENWARE_UPDATE_PREVIEW")),
+        public_key: set(option_env!("OPENWARE_UPDATE_PUBLIC_KEY")),
         target: None,
     }
 }
 
-/// Debug builds take the harness's settings from the JSON file `SUITE_UPDATE_TEST` names.
+/// Debug builds take the harness's settings from the JSON file `OPENWARE_UPDATE_TEST` names.
 fn apply_test_file(settings: &mut Settings, path: &Path) {
     let Ok(text) = std::fs::read_to_string(path) else {
         return;
@@ -86,11 +86,12 @@ mod tests {
 
     #[test]
     fn the_test_file_replaces_what_it_names() {
-        let path = std::env::temp_dir().join(format!("suite-native-{}.json", std::process::id()));
+        let path =
+            std::env::temp_dir().join(format!("openware-native-{}.json", std::process::id()));
         let mut settings = Settings {
             version: "0.1.5".to_owned(),
-            stable: Some("https://suite.example".to_owned()),
-            preview: Some("https://staging.suite.example".to_owned()),
+            stable: Some("https://openware.example".to_owned()),
+            preview: Some("https://staging.openware.example".to_owned()),
             ..Settings::default()
         };
         std::fs::write(

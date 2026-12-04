@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createSuite } from "./client.ts";
-import { isSuiteError } from "./errors.ts";
+import { createOpenware } from "./client.ts";
+import { isOpenwareError } from "./errors.ts";
 import { PROTOCOL_VERSION, type RequestMessage } from "./protocol.ts";
 import { themeFor } from "./theme.ts";
 import { createPortTransport, type PortTransport } from "./transport.ts";
@@ -35,7 +35,7 @@ describe("createPortTransport", () => {
 		});
 	});
 
-	it("rejects with a SuiteError on error responses", async () => {
+	it("rejects with an OpenwareError on error responses", async () => {
 		const { transport, shell } = pair();
 		shell.onmessage = (event: MessageEvent<RequestMessage>) => {
 			shell.postMessage({
@@ -46,13 +46,13 @@ describe("createPortTransport", () => {
 			});
 		};
 		const error = await transport.request("user.current", null).catch((caught: unknown) => caught);
-		expect(isSuiteError(error) && error.code).toBe("CAPABILITY_DENIED");
+		expect(isOpenwareError(error) && error.code).toBe("CAPABILITY_DENIED");
 	});
 
 	it("times out non-interactive requests", async () => {
 		const { transport } = pair(20);
 		const error = await transport.request("user.current", null).catch((caught: unknown) => caught);
-		expect(isSuiteError(error) && error.code).toBe("TIMEOUT");
+		expect(isOpenwareError(error) && error.code).toBe("TIMEOUT");
 	});
 
 	it("does not time out interactive requests", async () => {
@@ -86,11 +86,11 @@ describe("createPortTransport", () => {
 			theme: themeFor("light"),
 			language: "en",
 		};
-		const suite = createSuite(transport, ready);
-		const changed = new Promise((resolve) => suite.ui.onThemeChange(resolve));
+		const openware = createOpenware(transport, ready);
+		const changed = new Promise((resolve) => openware.ui.onThemeChange(resolve));
 		shell.postMessage({ type: "event", name: "ui.theme.changed", data: themeFor("dark") });
 		await changed;
-		expect(suite.ui.theme().mode).toBe("dark");
+		expect(openware.ui.theme().mode).toBe("dark");
 	});
 
 	it("ignores malformed messages", async () => {

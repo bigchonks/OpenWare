@@ -9,8 +9,8 @@ for name in ("killpg", "getpgid", "getpgrp", "setsid", "getuid", "getgid", "gete
     delattr(os, name)
 for name in ("fcntl", "pwd", "grp", "resource", "termios"):
     sys.modules[name] = None
-import suite_agent_miner
-for module in pkgutil.walk_packages(suite_agent_miner.__path__, "suite_agent_miner."):
+import openware_agent_miner
+for module in pkgutil.walk_packages(openware_agent_miner.__path__, "openware_agent_miner."):
     importlib.import_module(module.name)
 """
 

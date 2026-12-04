@@ -8,10 +8,10 @@ from pathlib import Path
 import pytest
 
 from e2e.waiting import wait_for
-from suite_harness.gates.build import Step
-from suite_harness.gates.record import GateLog
-from suite_harness.local import run as local_run
-from suite_harness.local.run import (
+from openware_harness.gates.build import Step
+from openware_harness.gates.record import GateLog
+from openware_harness.local import run as local_run
+from openware_harness.local.run import (
     command_env,
     failure,
     kill_tree,
@@ -23,9 +23,9 @@ from suite_harness.local.run import (
     run_static,
     run_step,
 )
-from suite_harness.local.serve import _stop_leftover
-from suite_harness.sandbox.docker import KILLED, OUTPUT_LIMIT, TAIL_BYTES, StepResult
-from suite_shared.errors import ErrorCode, HarnessError
+from openware_harness.local.serve import _stop_leftover
+from openware_harness.sandbox.docker import KILLED, OUTPUT_LIMIT, TAIL_BYTES, StepResult
+from openware_shared.errors import ErrorCode, HarnessError
 
 PY = sys.executable
 UNIT_TESTS = Step("unit-tests", (), ErrorCode.MINER_UNIT_TESTS, "unit_tests")

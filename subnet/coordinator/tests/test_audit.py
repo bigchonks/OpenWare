@@ -6,7 +6,7 @@ from typing import Any
 import pytest
 
 from coordinator.tests.loop_fixture import Loop
-from suite_coordinator.audit import (
+from openware_coordinator.audit import (
     DIFF_LIMIT,
     RETRY_SECONDS,
     RUNS,
@@ -15,9 +15,9 @@ from suite_coordinator.audit import (
     audit_diff,
     diff_parts,
 )
-from suite_coordinator.models import Audit
-from suite_harness.model.client import Reply
-from suite_shared.errors import ErrorCode, HarnessError
+from openware_coordinator.models import Audit
+from openware_harness.model.client import Reply
+from openware_shared.errors import ErrorCode, HarnessError
 
 
 class ScriptedChat:

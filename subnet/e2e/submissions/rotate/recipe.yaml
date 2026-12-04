@@ -1,5 +1,5 @@
 project: pdf-toolkit
 builds_on: workspace
 parts:
-  - {slot: page-actions, feature: rotate, component: RotateButtons, suite: false}
+  - {slot: page-actions, feature: rotate, component: RotateButtons, openware: false}
 meets: [pdf.rotate.selected, pdf.rotate.all]

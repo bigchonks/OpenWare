@@ -4,11 +4,11 @@ from pathlib import Path
 
 import pytest
 
-from suite_harness.gates.build import Step, step_failure
-from suite_harness.sandbox.docker import Container, Limits
-from suite_harness.sandbox.image import ensure_image
-from suite_shared.errors import ErrorCode, HarnessError
-from suite_shared.repo import find_root
+from openware_harness.gates.build import Step, step_failure
+from openware_harness.sandbox.docker import Container, Limits
+from openware_harness.sandbox.image import ensure_image
+from openware_shared.errors import ErrorCode, HarnessError
+from openware_shared.repo import find_root
 
 pytestmark = pytest.mark.docker
 ROOT = find_root(Path(__file__))

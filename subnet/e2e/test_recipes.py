@@ -3,7 +3,7 @@ harness and recipe changes.
 
 Run one with `uv run pytest -m docker e2e/test_recipes.py -k split`, a few minutes each; all of them
 take about 20 minutes. Main is the working tree, with any recipes a change builds on committed
-first. Set SUITE_RECIPES_DIR to keep base builds between runs.
+first. Set OPENWARE_RECIPES_DIR to keep base builds between runs.
 """
 
 import json
@@ -19,9 +19,10 @@ import pytest
 
 from e2e.miners import GIT, LIBRARY, build_change, recipe
 from e2e.scenario import ROOT, working_tree
-from suite_harness.config import HarnessConfig
-from suite_harness.pipeline import Submission, evaluate
-from suite_shared.context import EvaluationContext
+from openware_harness.config import HarnessConfig
+from openware_harness.pipeline import Submission, build_only, evaluate, main_outcomes
+from openware_shared.context import EvaluationContext
+from openware_shared.spec import load_spec
 
 pytestmark = pytest.mark.docker
 FAILS_WITH = {"merge-bad-types": "MINER_TYPECHECK"}
@@ -64,7 +65,7 @@ class Workspace:
 
 @pytest.fixture(scope="session")
 def workspace(tmp_path_factory: pytest.TempPathFactory) -> Workspace:
-    root = Path(os.environ.get("SUITE_RECIPES_DIR", tmp_path_factory.mktemp("recipes")))
+    root = Path(os.environ.get("OPENWARE_RECIPES_DIR", tmp_path_factory.mktemp("recipes")))
     repo = root / "repo"
     if repo.exists():
         shutil.rmtree(repo)
@@ -106,3 +107,25 @@ def test_a_winner_passes_the_winner_check_in_every_browser(workspace: Workspace)
     assert report["status"] == "scored", (report.get("error"), gates)
     assert report["winner_check"]["status"] == "passed", report["winner_check"]
     assert (workspace.root / "work/rotate-merge/winner-run.json").is_file()
+
+
+def test_an_owner_merge_only_has_to_build(workspace: Workspace) -> None:
+    """The check of an owner merge runs the build and no other step, so the recipe the type check
+    stops passes it. Main's own outcomes, which the merge's record reads, cover the spec."""
+    main = workspace.base
+    patch, manifest = build_change(workspace.repo, main, "merge-bad-types")
+    context = EvaluationContext("owner-merge", "", datetime.now(UTC))
+    work, cache = workspace.root / "work", workspace.root / "cache"
+    config = HarnessConfig(
+        repo=workspace.repo, work=work / "owner-merge", cache=cache, main_ref=main
+    )
+    candidate = build_only(config, Submission(patch, manifest, context))
+    assert candidate.main_commit == main
+    assert (config.work / "artifacts/repo/tools/pdf-toolkit/dist/index.html").is_file()
+
+    config = HarnessConfig(
+        repo=workspace.repo, work=work / "owner-main", cache=cache, main_ref=main
+    )
+    outcomes = main_outcomes(config, "pdf-toolkit")
+    assert set(load_spec(workspace.repo, "pdf-toolkit").items()) <= set(outcomes)
+    assert set(outcomes.values()) <= {"passed", "failed"}

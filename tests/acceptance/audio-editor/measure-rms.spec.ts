@@ -1,4 +1,4 @@
-import { expect, test } from "@suite/e2e";
+import { expect, test } from "@openware/e2e";
 import { choose, dialog, expectNear, openWith, selectAll } from "./support.ts";
 
 test("audio.measure-rms.tone", async ({ page }) => {

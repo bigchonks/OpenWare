@@ -31,7 +31,7 @@ The owner writes one validation test per spec criterion and one per bug ([valida
 
 An example. A change completes one feature of priority 1 and fixes one bug of medium severity. With `feature_base` at 100 and `bug_severity.medium` at 5, it adds 105. It adds or modifies 10 functions, and 2 of them are over the complexity limit, so the complexity component is 0.8 and quality is 0.5 + 0.5 x 0.8 = 0.9. It matches no earlier submission, so the multiplier is 1. Its value is 1 x 0.9 x 105 = 94.5.
 
-All numbers are in [`product/scoring.yaml`](../product/scoring.yaml). Code: [`local/score.py`](../subnet/harness/src/suite_harness/local/score.py), [`scoring.py`](../subnet/harness/src/suite_harness/scoring.py), [`quality.py`](../subnet/harness/src/suite_harness/quality.py), [`pipeline.py`](../subnet/harness/src/suite_harness/pipeline.py).
+All numbers are in [`product/scoring.yaml`](../product/scoring.yaml). Code: [`local/score.py`](../subnet/harness/src/openware_harness/local/score.py), [`scoring.py`](../subnet/harness/src/openware_harness/scoring.py), [`quality.py`](../subnet/harness/src/openware_harness/quality.py), [`pipeline.py`](../subnet/harness/src/openware_harness/pipeline.py).
 
 ## Submission score
 
@@ -50,7 +50,7 @@ similarity_multiplier = 1                                      if s < reduce_fro
                       = (1 - s) / (1 - reduce_from)            otherwise
 ```
 
-Submissions in the same round are sealed until it closes, so they are never compared with each other. Code: [`similarity/`](../subnet/harness/src/suite_harness/similarity/).
+Submissions in the same round are sealed until it closes, so they are never compared with each other. Code: [`similarity/`](../subnet/harness/src/openware_harness/similarity/).
 
 ## Agreeing on a score
 
@@ -60,7 +60,7 @@ For each submission, the coordinator combines the reports of the round's validat
 - **Value and score:** the stake-weighted median. This is the lowest reported value at which at least half the stake reported that value or less.
 - **Met criteria and fixed bugs:** those that validators holding more than half the stake report as newly met or fixed. They close when the submission merges.
 
-Every report is signed by its validator and published once the round is finalized. Each validator checks every ledger entry against the signed reports, and uses its own recomputed median where they differ. Code: [`consensus.py`](../subnet/shared/src/suite_shared/consensus.py), [`weights.py`](../subnet/validator/src/suite_validator/weights.py).
+Every report is signed by its validator and published once the round is finalized. Each validator checks every ledger entry against the signed reports, and uses its own recomputed median where they differ. Code: [`consensus.py`](../subnet/shared/src/openware_shared/consensus.py), [`weights.py`](../subnet/validator/src/openware_validator/weights.py).
 
 ## Winners and merging
 
@@ -73,6 +73,6 @@ In each project, submissions are ranked by score, then by earliest commitment bl
 | The winner check finds a new issue | It is not merged, and the next best is tried. Its miner's result for the round loses the penalty of the worst issue (`winner_check.penalty` in `product/scoring.yaml`: high 1.0, medium 0.5, low 0.1), which can take the result below 0 ([incentives.md](incentives.md#miner-score)). The submission ends with `MINER_WINNER_CHECK` and is not carried over |
 | A check cannot run because of a fault on the coordinator's side (`VALIDATOR_*`) | It runs once more. If it cannot run then either, the project merges nothing that round, nobody is penalised and the submission carries over |
 
-Projects merge in parallel. Code: [`incentives.py`](../subnet/shared/src/suite_shared/incentives.py) (`ranked`), [`merging.py`](../subnet/coordinator/src/suite_coordinator/merging.py).
+Projects merge in parallel. Code: [`incentives.py`](../subnet/shared/src/openware_shared/incentives.py) (`ranked`), [`merging.py`](../subnet/coordinator/src/openware_coordinator/merging.py).
 
 A valid submission that does not merge stays eligible for `carry_over.rounds` more rounds ([`product/rounds.yaml`](../product/rounds.yaml)). Each round it is rebased and evaluated again against current main, and its score counts again. It is dropped once it fails a gate, for example by conflicting with a merge, or once it fails the winner check.

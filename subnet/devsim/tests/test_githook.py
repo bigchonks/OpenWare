@@ -6,15 +6,15 @@ from pathlib import Path
 import pytest
 
 from devsim.tests.sim_fixture import GIT
-from suite_devsim.githook import refusals
-from suite_devsim.settings import Settings
+from openware_devsim.githook import refusals
+from openware_devsim.settings import Settings
 
 NOW = datetime(2026, 1, 1, tzinfo=UTC)
 OPEN = {
-    "SUITE_DEVSIM_HTTP": "1",
-    "SUITE_DEVSIM_MINER": "pc",
-    "SUITE_DEVSIM_ROUNDS": f"pdf-toolkit={(NOW + timedelta(minutes=5)).isoformat()}",
-    "SUITE_DEVSIM_PROJECTS": "pdf-toolkit,audio-editor",
+    "OPENWARE_DEVSIM_HTTP": "1",
+    "OPENWARE_DEVSIM_MINER": "pc",
+    "OPENWARE_DEVSIM_ROUNDS": f"pdf-toolkit={(NOW + timedelta(minutes=5)).isoformat()}",
+    "OPENWARE_DEVSIM_PROJECTS": "pdf-toolkit,audio-editor",
 }
 
 
@@ -42,14 +42,16 @@ def test_other_refs_are_refused(ref: str) -> None:
 
 def test_owner_tokens_and_closed_rounds_are_refused() -> None:
     ref = "refs/heads/miners/pc/pdf-toolkit"
-    assert refusals([line(ref)], OPEN | {"SUITE_DEVSIM_MINER": ""}, NOW) == [
+    assert refusals([line(ref)], OPEN | {"OPENWARE_DEVSIM_MINER": ""}, NOW) == [
         "Only miner tokens can push"
     ]
-    late = OPEN | {"SUITE_DEVSIM_ROUNDS": f"pdf-toolkit={(NOW - timedelta(seconds=1)).isoformat()}"}
+    late = OPEN | {
+        "OPENWARE_DEVSIM_ROUNDS": f"pdf-toolkit={(NOW - timedelta(seconds=1)).isoformat()}"
+    }
     assert refusals([line(ref)], late, NOW) == [
         f"{ref}: pdf-toolkit has no open round; wait for its next round"
     ]
-    assert refusals([line(ref)], OPEN | {"SUITE_DEVSIM_ROUNDS": ""}, NOW)
+    assert refusals([line(ref)], OPEN | {"OPENWARE_DEVSIM_ROUNDS": ""}, NOW)
 
 
 def test_each_project_takes_pushes_only_while_its_own_round_is_open() -> None:
@@ -58,7 +60,7 @@ def test_each_project_takes_pushes_only_while_its_own_round_is_open() -> None:
         f"{audio}: audio-editor has no open round; wait for its next round"
     ]
     both = OPEN | {
-        "SUITE_DEVSIM_ROUNDS": f"{OPEN['SUITE_DEVSIM_ROUNDS']},audio-editor={(NOW + timedelta(minutes=1)).isoformat()}"
+        "OPENWARE_DEVSIM_ROUNDS": f"{OPEN['OPENWARE_DEVSIM_ROUNDS']},audio-editor={(NOW + timedelta(minutes=1)).isoformat()}"
     }
     assert refusals([line(audio), line("refs/heads/miners/pc/pdf-toolkit")], both, NOW) == []
 
@@ -87,10 +89,10 @@ def test_the_installed_hook_enforces_the_rules_on_a_real_push(
     subprocess.run([*GIT, "commit", "-qm", "change"], cwd=clone, check=True)
     closes = (datetime.now(UTC) + timedelta(minutes=5)).isoformat()
     env = {
-        "SUITE_DEVSIM_HTTP": "1",
-        "SUITE_DEVSIM_MINER": "pc",
-        "SUITE_DEVSIM_ROUNDS": f"pdf-toolkit={closes}",
-        "SUITE_DEVSIM_PROJECTS": "pdf-toolkit",
+        "OPENWARE_DEVSIM_HTTP": "1",
+        "OPENWARE_DEVSIM_MINER": "pc",
+        "OPENWARE_DEVSIM_ROUNDS": f"pdf-toolkit={closes}",
+        "OPENWARE_DEVSIM_PROJECTS": "pdf-toolkit",
     }
     assert _push(clone, "refs/heads/miners/pc/pdf-toolkit", env).returncode == 0
     refused = _push(clone, "refs/heads/miners/other/pdf-toolkit", env)
@@ -100,7 +102,7 @@ def test_the_installed_hook_enforces_the_rules_on_a_real_push(
     assert _push(clone, "refs/heads/staging", env).returncode != 0
     (clone / "tools/pdf-toolkit/change.ts").write_text("export const x = 2;\n")
     subprocess.run([*GIT, "commit", "-qam", "later"], cwd=clone, check=True)
-    late = env | {"SUITE_DEVSIM_ROUNDS": f"pdf-toolkit={datetime.now(UTC).isoformat()}"}
+    late = env | {"OPENWARE_DEVSIM_ROUNDS": f"pdf-toolkit={datetime.now(UTC).isoformat()}"}
     refused = _push(clone, "refs/heads/miners/pc/pdf-toolkit", late)
     assert "pdf-toolkit has no open round" in refused.stderr
 

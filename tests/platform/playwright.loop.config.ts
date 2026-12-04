@@ -10,6 +10,6 @@ export default defineConfig({
 	reporter: "line",
 	use: {
 		...devices["Desktop Chrome"],
-		baseURL: process.env.SUITE_SHELL_URL ?? "http://staging.app.localhost:4173",
+		baseURL: process.env.OPENWARE_SHELL_URL ?? "http://staging.app.localhost:4173",
 	},
 });

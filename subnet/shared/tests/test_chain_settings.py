@@ -2,10 +2,10 @@ from pathlib import Path
 
 import pytest
 
-from suite_shared.chain_settings import load_hyperparameters
-from suite_shared.errors import HarnessError
-from suite_shared.incentives import WEIGHTS_VERSION
-from suite_shared.repo import find_root
+from openware_shared.chain_settings import load_hyperparameters
+from openware_shared.errors import HarnessError
+from openware_shared.incentives import WEIGHTS_VERSION
+from openware_shared.repo import find_root
 
 ROOT = find_root(Path(__file__))
 

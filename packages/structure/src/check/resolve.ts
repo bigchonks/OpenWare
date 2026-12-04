@@ -63,7 +63,7 @@ const covers = (name: string, specifier: string): boolean =>
 
 /**
  * Whether `specifier` is one of `packages` or a subpath of one (`solid-js` covers `solid-js/web`).
- * A subpath in `restricted` (such as `@suite/tool-sdk/testing`) is only covered when listed itself.
+ * A subpath in `restricted` (such as `@openware/tool-sdk/testing`) is only covered when listed itself.
  */
 export function packageMatches(
 	specifier: string,

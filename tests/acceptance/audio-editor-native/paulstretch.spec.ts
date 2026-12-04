@@ -1,4 +1,4 @@
-import { lengthSeconds, zeroCrossingFrequency } from "@suite/e2e/audio";
+import { lengthSeconds, zeroCrossingFrequency } from "@openware/e2e/audio";
 import {
 	applyEffect,
 	expect,

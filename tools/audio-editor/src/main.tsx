@@ -1,4 +1,4 @@
-import { connect } from "@suite/tool-sdk";
+import { connect } from "@openware/tool-sdk";
 import { render } from "solid-js/web";
 import "./main.css";
 

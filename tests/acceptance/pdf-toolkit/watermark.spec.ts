@@ -1,4 +1,4 @@
-import { expect, test } from "@suite/e2e";
+import { expect, test } from "@openware/e2e";
 import { button, choose, openPdf, savePdf, type Tool, texts } from "./support.ts";
 
 async function openDialog(tool: Tool) {

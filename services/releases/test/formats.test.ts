@@ -9,7 +9,7 @@ import {
 	idOf,
 	MemoryBucket,
 	toolEntry,
-} from "@suite/platform/testing";
+} from "@openware/platform/testing";
 import { Ajv2020 } from "ajv/dist/2020.js";
 import { describe, expect, it } from "vitest";
 import { promote, publishStaging } from "../src/operations.ts";

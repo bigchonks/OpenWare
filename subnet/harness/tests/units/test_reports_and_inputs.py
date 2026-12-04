@@ -3,12 +3,12 @@ from pathlib import Path
 
 import pytest
 
-from suite_harness.bench.inputs import choose_inputs
-from suite_harness.gates.playwright_report import annotations
-from suite_harness.gates.ratchet import check_ratchet
-from suite_shared.errors import ErrorCode, HarnessError
-from suite_shared.repo import find_root
-from suite_shared.scoring import RatchetSettings
+from openware_harness.bench.inputs import choose_inputs
+from openware_harness.gates.playwright_report import annotations
+from openware_harness.gates.ratchet import check_ratchet
+from openware_shared.errors import ErrorCode, HarnessError
+from openware_shared.repo import find_root
+from openware_shared.scoring import RatchetSettings
 
 FIXTURES = find_root(Path(__file__)) / "product/fixtures/pdf-toolkit"
 
@@ -31,7 +31,7 @@ def report(*specs: tuple[str, list[str]]) -> str:
                                                 {
                                                     "annotations": [
                                                         {
-                                                            "type": "suite-measure",
+                                                            "type": "openware-measure",
                                                             "description": '{"name": "m", "ms": 5}',
                                                         }
                                                     ]
@@ -53,7 +53,7 @@ def report(*specs: tuple[str, list[str]]) -> str:
 
 def test_annotations_are_read_per_project() -> None:
     text = report(("tools/t/tests/e2e/a/a.spec.ts", ["expected", "skipped"]))
-    assert annotations(text, "suite-measure")[0] == ("chromium", {"name": "m", "ms": 5})
+    assert annotations(text, "openware-measure")[0] == ("chromium", {"name": "m", "ms": 5})
 
 
 def test_ratchet() -> None:

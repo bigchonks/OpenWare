@@ -11,12 +11,12 @@ from typing import Any
 import pytest
 import yaml
 
-from suite_harness.config import HarnessConfig
-from suite_harness.pipeline import Submission, evaluate
-from suite_harness.scripted import winner_issue
-from suite_shared.context import EvaluationContext
-from suite_shared.repo import find_root
-from suite_shared.scoring import load_scoring
+from openware_harness.config import HarnessConfig
+from openware_harness.pipeline import Submission, evaluate
+from openware_harness.scripted import winner_issue
+from openware_shared.context import EvaluationContext
+from openware_shared.repo import find_root
+from openware_shared.scoring import load_scoring
 
 ROOT = find_root(Path(__file__))
 SCORING = load_scoring(ROOT)

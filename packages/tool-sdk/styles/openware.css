@@ -1,0 +1,658 @@
+/*
+ * Openware stylesheet. @openware/tool-build adds it to every browser tool before the tool's own
+ * styles. Every rule sits in the `openware` cascade layer, so any rule in a tool's stylesheet wins
+ * over it, whatever its selector. Values come only from the theme tokens. Class names are only
+ * ever added, never renamed or removed. docs/styling.md describes each part and its markup.
+ */
+@layer openware {
+	/* Page */
+	*,
+	*::before,
+	*::after {
+		box-sizing: border-box;
+	}
+
+	:root {
+		font-family: var(--openware-font-sans);
+		font-size: var(--openware-font-size-md);
+		line-height: var(--openware-line-height);
+		background: var(--openware-bg);
+		color: var(--openware-text);
+		-webkit-text-size-adjust: 100%;
+		text-size-adjust: 100%;
+	}
+
+	body {
+		margin: 0;
+	}
+
+	h1,
+	h2,
+	h3,
+	h4 {
+		margin: 0;
+		font-size: var(--openware-font-size-md);
+		font-weight: var(--openware-font-weight-bold);
+		line-height: var(--openware-line-height-tight);
+	}
+
+	h1 {
+		font-size: var(--openware-font-size-lg);
+	}
+
+	a {
+		color: var(--openware-accent);
+		text-underline-offset: 0.2em;
+	}
+
+	a:hover {
+		color: var(--openware-accent-hover);
+	}
+
+	code,
+	kbd,
+	pre {
+		font-family: var(--openware-font-mono);
+		font-size: 0.92em;
+	}
+
+	img,
+	svg,
+	video,
+	canvas {
+		max-inline-size: 100%;
+	}
+
+	svg {
+		flex: none;
+	}
+
+	::selection {
+		background: var(--openware-accent-subtle);
+		color: var(--openware-text);
+	}
+
+	:focus-visible {
+		outline: 2px solid var(--openware-focus);
+		outline-offset: 2px;
+	}
+
+	.visually-hidden {
+		position: absolute;
+		inline-size: 1px;
+		block-size: 1px;
+		margin: -1px;
+		padding: 0;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
+		border: 0;
+	}
+
+	/* Frame: the toolbar across the top, the workspace, and the side panel beside it on wide
+	 * screens and below it on narrow ones. */
+	.frame {
+		display: grid;
+		grid-template-areas:
+			"toolbar"
+			"workspace"
+			"side";
+		grid-template-columns: minmax(0, 1fr);
+		grid-template-rows: auto 1fr auto;
+		min-block-size: 100dvh;
+	}
+
+	@media (min-width: 960px) {
+		.frame {
+			grid-template-areas:
+				"toolbar toolbar"
+				"workspace side";
+			grid-template-columns: minmax(0, 1fr) minmax(18rem, 24rem);
+			grid-template-rows: auto 1fr;
+		}
+	}
+
+	.toolbar {
+		position: sticky;
+		inset-block-start: 0;
+		z-index: var(--openware-z-header);
+		display: flex;
+		flex-wrap: wrap;
+		grid-area: toolbar;
+		align-items: center;
+		gap: var(--openware-space-1) var(--openware-space-2);
+		min-block-size: var(--openware-control-height-large);
+		padding: var(--openware-space-1) var(--openware-space-4);
+		background: var(--openware-surface);
+		box-shadow: inset 0 -1px 0 var(--openware-border);
+	}
+
+	.toolbar__divider {
+		align-self: stretch;
+		inline-size: 1px;
+		margin-block: var(--openware-space-2);
+		background: var(--openware-border);
+	}
+
+	/* The element before it gets margin-inline-end: auto, or it takes this class. */
+	.toolbar__end {
+		margin-inline-start: auto;
+	}
+
+	.workspace {
+		display: flex;
+		flex-direction: column;
+		grid-area: workspace;
+		gap: var(--openware-space-4);
+		min-inline-size: 0;
+		padding: var(--openware-space-4);
+	}
+
+	.side-panel {
+		display: flex;
+		flex-direction: column;
+		grid-area: side;
+		gap: var(--openware-space-4);
+		padding: var(--openware-space-4);
+		background: var(--openware-surface);
+		box-shadow: inset 0 1px 0 var(--openware-border);
+	}
+
+	/* The side panel's divider faces the workspace: above the panel while it is below the
+	 * workspace, beside it on wide screens. */
+	@media (min-width: 960px) {
+		.side-panel {
+			box-shadow: inset 1px 0 0 var(--openware-border);
+		}
+	}
+
+	/* A section's header row: its heading first, then its actions. */
+	.panel-header {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--openware-space-2);
+	}
+
+	.panel-header :is(h2, h3) {
+		margin-inline-end: auto;
+	}
+
+	/* Buttons: neutral by default, .primary for the one main action, .quiet for minor ones and
+	 * .danger for destructive ones. A toggle button that is on has aria-pressed="true". */
+	button {
+		--button-bg: var(--openware-surface-hover);
+		--button-bg-hover: var(--openware-surface-active);
+		--button-bg-active: color-mix(
+			in srgb,
+			var(--openware-surface-active),
+			var(--openware-text) 10%
+		);
+		--button-fg: var(--openware-text);
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		gap: var(--openware-space-2);
+		min-block-size: var(--openware-control-height);
+		padding: 0 var(--openware-space-4);
+		border: 0;
+		border-radius: var(--openware-radius-full);
+		background: var(--button-bg);
+		color: var(--button-fg);
+		font: inherit;
+		font-weight: var(--openware-font-weight-medium);
+		white-space: nowrap;
+		cursor: pointer;
+	}
+
+	button:hover:enabled {
+		background: var(--button-bg-hover);
+	}
+
+	button:active:enabled {
+		background: var(--button-bg-active);
+	}
+
+	button.primary {
+		--button-bg: var(--openware-accent-fill);
+		--button-bg-hover: var(--openware-accent-fill-hover);
+		--button-bg-active: var(--openware-accent-fill-active);
+		--button-fg: var(--openware-accent-fill-text);
+	}
+
+	button.quiet {
+		--button-bg: transparent;
+		--button-bg-hover: var(--openware-surface-hover);
+		--button-bg-active: var(--openware-surface-active);
+	}
+
+	button.danger {
+		--button-bg: var(--openware-danger-fill);
+		--button-bg-hover: var(--openware-danger-fill-hover);
+		--button-bg-active: var(--openware-danger-fill-active);
+		--button-fg: var(--openware-danger-fill-text);
+	}
+
+	button[aria-pressed="true"] {
+		--button-bg: var(--openware-accent-subtle);
+		--button-bg-hover: var(--openware-accent-subtle);
+		--button-bg-active: var(--openware-accent-subtle);
+		--button-fg: var(--openware-accent);
+	}
+
+	button:disabled {
+		color: var(--openware-text-subtle);
+		cursor: not-allowed;
+	}
+
+	button:is(.primary, .danger):disabled {
+		background: var(--openware-surface-hover);
+	}
+
+	@media (prefers-reduced-motion: no-preference) {
+		button {
+			transition: background-color var(--openware-duration-fast) var(--openware-easing);
+		}
+	}
+
+	/* Icon buttons: a square button with an icon and an aria-label, and a role="tooltip" element
+	 * beside it that the button names in aria-describedby. Pointer listeners go on the wrapper,
+	 * as a disabled button gets no pointer events. */
+	.icon-button {
+		position: relative;
+		display: inline-flex;
+	}
+
+	.icon-button__control {
+		--button-bg: transparent;
+		inline-size: var(--openware-control-height);
+		block-size: var(--openware-control-height);
+		padding: 0;
+		border-radius: var(--openware-radius);
+	}
+
+	/* A crowded place, such as a track's panel or a clip's title bar, takes the small one. */
+	.icon-button--small .icon-button__control {
+		inline-size: var(--openware-control-height-small);
+		min-block-size: 0;
+		block-size: var(--openware-control-height-small);
+	}
+
+	.icon-button__tooltip {
+		position: absolute;
+		inset-block-start: calc(100% + var(--openware-space-1));
+		inset-inline-start: 50%;
+		z-index: var(--openware-z-header);
+		translate: -50% 0;
+		padding: var(--openware-space-1) var(--openware-space-2);
+		color: var(--openware-text);
+		font-size: var(--openware-font-size-sm);
+		font-weight: var(--openware-font-weight-regular);
+		white-space: nowrap;
+		background: var(--openware-surface-raised);
+		border-radius: var(--openware-radius);
+		box-shadow: var(--openware-shadow);
+		pointer-events: none;
+	}
+
+	.icon-button__tooltip[hidden] {
+		display: none;
+	}
+
+	/* Menus: a button with aria-haspopup="menu" in .menu, and a role="menu" .menu__list of
+	 * role="menuitem", role="menuitemcheckbox" and role="menuitemradio" buttons. */
+	.menu {
+		position: relative;
+	}
+
+	.menu__list {
+		position: absolute;
+		inset-block-start: calc(100% + var(--openware-space-1));
+		inset-inline-start: 0;
+		z-index: var(--openware-z-modal);
+		display: grid;
+		min-inline-size: 14rem;
+		padding: var(--openware-space-1);
+		background: var(--openware-surface-raised);
+		border: 1px solid var(--openware-border);
+		border-radius: var(--openware-radius);
+		box-shadow: var(--openware-shadow);
+	}
+
+	.menu__list[hidden] {
+		display: none;
+	}
+
+	.menu__list :is([role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"]) {
+		--button-bg: transparent;
+		justify-content: flex-start;
+		padding: 0 var(--openware-space-3);
+		border-radius: var(--openware-radius-small);
+		font-weight: var(--openware-font-weight-regular);
+	}
+
+	/* An item that can be checked shows a mark before its text while aria-checked="true" and
+	 * keeps the mark's room otherwise, so the texts of a menu line up. The marks are borders:
+	 * text would join the item's accessible name, and a background is lost in forced colours. */
+	.menu__list :is([role="menuitemcheckbox"], [role="menuitemradio"])::before {
+		content: "";
+		flex: none;
+		inline-size: 0.375em;
+		block-size: 0.75em;
+		margin-inline: 0.3125em;
+		rotate: 45deg;
+		translate: 0 -0.125em;
+	}
+
+	.menu__list [role="menuitemcheckbox"][aria-checked="true"]::before {
+		border: solid currentColor;
+		border-width: 0 2px 2px 0;
+	}
+
+	.menu__list [role="menuitemradio"]::before {
+		inline-size: 0.5em;
+		block-size: 0.5em;
+		margin-inline: 0.25em;
+		border-radius: var(--openware-radius-full);
+		rotate: none;
+		translate: none;
+	}
+
+	.menu__list [role="menuitemradio"][aria-checked="true"]::before {
+		border: 0.25em solid currentColor;
+	}
+
+	/* A plain item keeps the mark's room too in a menu that has items that can be checked. */
+	.menu__list:has([role="menuitemcheckbox"], [role="menuitemradio"]) [role="menuitem"]::before {
+		content: "";
+		flex: none;
+		inline-size: 1em;
+	}
+
+	/* An item that opens a submenu: a role="menuitem" button with aria-haspopup="menu" in a .menu
+	 * of its own inside the list, with the submenu's .menu__list after it. It shows an arrow at
+	 * its end, so that it reads as an item that opens more, and stays lit while its submenu is
+	 * open. The arrow is a border, as the check marks are. */
+	.menu__list > .menu {
+		display: grid;
+	}
+
+	.menu__list [aria-haspopup="menu"]::after {
+		content: "";
+		flex: none;
+		inline-size: 0.4375em;
+		block-size: 0.4375em;
+		margin-inline: auto 0.125em;
+		border-block-start: 2px solid currentColor;
+		border-inline-end: 2px solid currentColor;
+		rotate: 45deg;
+	}
+
+	.menu__list [aria-haspopup="menu"]:dir(rtl)::after {
+		rotate: -45deg;
+	}
+
+	.menu__list [aria-haspopup="menu"][aria-expanded="true"] {
+		--button-bg: var(--openware-surface-hover);
+	}
+
+	/* A submenu opens beside its item, level with it, or before the item with
+	 * .menu__list--before where there is no room after it. */
+	.menu__list .menu__list {
+		inset-block-start: calc(-1 * var(--openware-space-1));
+		inset-inline-start: 100%;
+	}
+
+	.menu__list .menu__list--before {
+		inset-inline: auto 100%;
+	}
+
+	/* Things the user picks: options in a listbox, hovered and selected. */
+	[role="listbox"] [role="option"] {
+		border-radius: var(--openware-radius);
+		cursor: pointer;
+		user-select: none;
+	}
+
+	[role="listbox"] [role="option"]:hover {
+		background: var(--openware-surface-hover);
+	}
+
+	[role="listbox"] [role="option"][aria-selected="true"] {
+		background: var(--openware-accent-subtle);
+		box-shadow: inset 0 0 0 2px var(--openware-accent);
+	}
+
+	/* Inputs, labels and wells. Inputs that are not text boxes, such as file and colour pickers,
+	 * keep the browser's look. */
+	:where(
+		input:not(
+			[type="checkbox"],
+			[type="radio"],
+			[type="range"],
+			[type="file"],
+			[type="color"],
+			[type="hidden"],
+			[type="submit"],
+			[type="button"],
+			[type="reset"]
+		)
+	),
+	select,
+	textarea {
+		--control-border: var(--openware-border-strong);
+		min-block-size: var(--openware-control-height);
+		padding: 0 var(--openware-space-3);
+		border: 1px solid var(--control-border);
+		border-radius: var(--openware-radius);
+		background: var(--openware-surface-sunken);
+		color: var(--openware-text);
+		font: inherit;
+	}
+
+	:is(
+		input:not(
+			[type="checkbox"],
+			[type="radio"],
+			[type="range"],
+			[type="file"],
+			[type="color"],
+			[type="hidden"],
+			[type="submit"],
+			[type="button"],
+			[type="reset"]
+		),
+		select,
+		textarea
+	):disabled {
+		--control-border: var(--openware-border);
+		color: var(--openware-text-subtle);
+		cursor: not-allowed;
+	}
+
+	textarea {
+		padding-block: var(--openware-space-2);
+	}
+
+	input[type="range"],
+	input[type="checkbox"],
+	input[type="radio"] {
+		accent-color: var(--openware-accent-fill);
+	}
+
+	::placeholder {
+		color: var(--openware-text-subtle);
+	}
+
+	.field {
+		display: grid;
+		gap: var(--openware-space-1);
+	}
+
+	.well {
+		padding: var(--openware-space-3);
+		background: var(--openware-surface-sunken);
+		border: 1px solid var(--openware-border);
+		border-radius: var(--openware-radius);
+	}
+
+	/* Dialogs: a native <dialog> opened with showModal(). */
+	dialog {
+		padding: var(--openware-space-6);
+		border: 1px solid var(--openware-border);
+		border-radius: var(--openware-radius-large);
+		background: var(--openware-surface-raised);
+		color: var(--openware-text);
+		box-shadow: var(--openware-shadow-large);
+	}
+
+	dialog::backdrop {
+		background: var(--openware-overlay);
+	}
+
+	/* Tables of rows. The first column takes the spare width and wraps long text; the columns
+	 * after it stay on one line against the end edge. A cell of numbers has .table__number. */
+	.table {
+		inline-size: 100%;
+		border-collapse: collapse;
+		font-variant-numeric: tabular-nums;
+	}
+
+	.table :is(th, td) {
+		padding: var(--openware-space-2) var(--openware-space-4);
+		border-block-end: 1px solid var(--openware-border);
+		text-align: start;
+	}
+
+	.table th {
+		color: var(--openware-text-muted);
+		font-size: var(--openware-font-size-sm);
+		font-weight: var(--openware-font-weight-medium);
+		white-space: nowrap;
+	}
+
+	.table :is(th, td):first-child {
+		inline-size: 100%;
+	}
+
+	.table td:first-child,
+	.table tbody th:first-child {
+		overflow-wrap: anywhere;
+		white-space: normal;
+	}
+
+	.table td:not(:first-child) {
+		white-space: nowrap;
+	}
+
+	.table .table__number {
+		text-align: end;
+		white-space: nowrap;
+	}
+
+	.table tbody tr:last-child td {
+		border-block-end: 0;
+	}
+
+	/* Empty states: an icon, a title and what to do. */
+	.empty-state {
+		display: flex;
+		flex: 1;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		gap: var(--openware-space-1);
+		padding: var(--openware-space-10) var(--openware-space-6);
+		color: var(--openware-text-muted);
+		text-align: center;
+	}
+
+	.empty-state p {
+		margin: 0;
+	}
+
+	.empty-state svg {
+		inline-size: 40px;
+		block-size: 40px;
+		margin-block-end: var(--openware-space-2);
+	}
+
+	.empty-state__title {
+		color: var(--openware-text);
+		font-size: var(--openware-font-size-lg);
+		font-weight: var(--openware-font-weight-medium);
+	}
+
+	/* Slow work: a thin progress bar, moving while its value is unknown. */
+	progress {
+		inline-size: 100%;
+		block-size: 6px;
+		overflow: hidden;
+		border: 0;
+		border-radius: var(--openware-radius-full);
+		background: var(--openware-surface-active);
+		appearance: none;
+	}
+
+	progress::-webkit-progress-bar {
+		background: transparent;
+	}
+
+	progress::-webkit-progress-value {
+		background: var(--openware-accent-fill);
+	}
+
+	progress::-moz-progress-bar {
+		background: var(--openware-accent-fill);
+	}
+
+	progress:indeterminate {
+		background:
+			linear-gradient(var(--openware-accent-fill) 0 0) 50% / 30% 100% no-repeat
+			var(--openware-surface-active);
+	}
+
+	progress:indeterminate::-moz-progress-bar {
+		background: transparent;
+	}
+
+	@media (prefers-reduced-motion: no-preference) {
+		progress:indeterminate {
+			animation: openware-progress 1.2s var(--openware-easing) infinite;
+		}
+	}
+
+	@keyframes openware-progress {
+		from {
+			background-position: -50% 0;
+		}
+
+		to {
+			background-position: 150% 0;
+		}
+	}
+
+	/* Results and errors: a short message on a status colour's subtle background. */
+	.notice {
+		margin: 0;
+		padding: var(--openware-space-2) var(--openware-space-3);
+		border-radius: var(--openware-radius);
+		background: var(--openware-info-subtle);
+		color: var(--openware-info);
+	}
+
+	.notice--success {
+		background: var(--openware-success-subtle);
+		color: var(--openware-success);
+	}
+
+	.notice--warning {
+		background: var(--openware-warning-subtle);
+		color: var(--openware-warning);
+	}
+
+	.notice--danger {
+		background: var(--openware-danger-subtle);
+		color: var(--openware-danger);
+	}
+}

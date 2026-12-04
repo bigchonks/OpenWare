@@ -1,5 +1,5 @@
-import { expect, test } from "@suite/e2e";
-import { lengthSeconds, peakDb, rmsDb } from "@suite/e2e/audio";
+import { expect, test } from "@openware/e2e";
+import { lengthSeconds, peakDb, rmsDb } from "@openware/e2e/audio";
 import { applyEffect, expectNear, exportAudio, openWith, selectAll, TOLERANCE } from "./support.ts";
 
 const ADJUSTABLE_FADE: [string, ...string[]] = ["Effect", "Fading", "Adjustable Fade"];

@@ -1,4 +1,4 @@
-import { SuiteError } from "./errors.ts";
+import { OpenwareError } from "./errors.ts";
 import {
 	type Capability,
 	isMethod,
@@ -29,17 +29,18 @@ export function createDispatcher(options: DispatcherOptions): Dispatcher {
 	const granted = new Set(options.capabilities);
 	const events = options.telemetryEvents === "any" ? null : new Set(options.telemetryEvents);
 
-	function reject(method: string, params: unknown): SuiteError | null {
-		if (!isMethod(method)) return new SuiteError("INVALID_REQUEST", `Unknown method "${method}"`);
+	function reject(method: string, params: unknown): OpenwareError | null {
+		if (!isMethod(method))
+			return new OpenwareError("INVALID_REQUEST", `Unknown method "${method}"`);
 		const capability = METHOD_CAPABILITY[method];
 		if (!granted.has(capability)) {
-			return new SuiteError("CAPABILITY_DENIED", `${capability} is not declared in tool.yaml`);
+			return new OpenwareError("CAPABILITY_DENIED", `${capability} is not declared in tool.yaml`);
 		}
 		const problem = validateParams(method, params);
-		if (problem !== null) return new SuiteError("INVALID_REQUEST", `${method}: ${problem}`);
+		if (problem !== null) return new OpenwareError("INVALID_REQUEST", `${method}: ${problem}`);
 		const name = (params as { name?: unknown } | null)?.name;
 		if (method === "telemetry.event" && events !== null && !events.has(name as string)) {
-			return new SuiteError(
+			return new OpenwareError(
 				"INVALID_REQUEST",
 				`Event "${String(name)}" is not in telemetry_events`,
 			);
@@ -55,7 +56,7 @@ export function createDispatcher(options: DispatcherOptions): Dispatcher {
 			return { ok: true, result: await handler(params ?? null) };
 		} catch (error) {
 			const wire =
-				error instanceof SuiteError
+				error instanceof OpenwareError
 					? error.toWire()
 					: { code: "INTERNAL" as const, message: "Request failed" };
 			return { ok: false, error: wire };

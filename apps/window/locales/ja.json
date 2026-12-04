@@ -1,0 +1,9 @@
+{
+	"app.name": "Openware",
+	"save.title": "ファイルを保存",
+	"problem.app": "このプログラムにはアプリが含まれていません。Openware のウェブサイトからアプリを入手するか、Openware アプリでインストールしてください。",
+	"problem.damaged": "ダウンロードしたこのアプリは破損しています（{reason}）。Openware のウェブサイトからアプリをもう一度入手するか、Openware アプリでインストールしてください。",
+	"problem.channel": "{channel} は更新チャンネルではありません。",
+	"problem.webview2": "アプリの表示には Microsoft Edge WebView2 が必要です。https://go.microsoft.com/fwlink/p/?LinkId=2124703 からインストールして、アプリをもう一度開いてください。",
+	"problem.engine": "アプリのウィンドウを開けませんでした: {reason}"
+}

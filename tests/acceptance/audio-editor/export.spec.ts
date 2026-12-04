@@ -1,4 +1,4 @@
-import { expect, test } from "@suite/e2e";
+import { expect, test } from "@openware/e2e";
 import {
 	clippedSamples,
 	decodeAudio,
@@ -6,7 +6,7 @@ import {
 	lengthSeconds,
 	peakDb,
 	zeroCrossingFrequency,
-} from "@suite/e2e/audio";
+} from "@openware/e2e/audio";
 import { expectNear, exportAudio, exportFile, openWith, selectTime, TOLERANCE } from "./support.ts";
 
 test("audio.export.tone", async ({ page }) => {

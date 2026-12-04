@@ -1,5 +1,5 @@
-import type { Release } from "@suite/platform/release";
-import { COMMIT_A } from "@suite/platform/testing";
+import type { Release } from "@openware/platform/release";
+import { COMMIT_A } from "@openware/platform/testing";
 import { describe, expect, it } from "vitest";
 import { RELEASE_CACHE_MS, type ReleaseCache, remembered } from "../src/site-release.ts";
 

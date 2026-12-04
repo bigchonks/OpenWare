@@ -1,4 +1,4 @@
-import type { HeadlessFile, HeadlessSession, PdfState } from "@suite/tool-sdk/headless";
+import type { HeadlessFile, HeadlessSession, PdfState } from "@openware/tool-sdk/headless";
 import { openPdf, commands as workspace } from "./features/workspace/state.ts";
 import type { Command, Commands } from "./model/commands.ts";
 import { documentName, openDocument, pages, sources } from "./model/document.ts";

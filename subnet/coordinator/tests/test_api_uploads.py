@@ -6,12 +6,12 @@ from urllib.parse import urlencode
 import pytest
 
 from coordinator.tests.loop_fixture import Loop
-from suite_chain.auth import sign_request
-from suite_chain.keys import dev_keys
-from suite_coordinator.api import BODY_LIMIT, REPORT_BODY_LIMIT
-from suite_indexer.models import BurnRow
-from suite_miner.submit import seal_bundle
-from suite_shared.sealing import Bundle
+from openware_chain.auth import sign_request
+from openware_chain.keys import dev_keys
+from openware_coordinator.api import BODY_LIMIT, REPORT_BODY_LIMIT
+from openware_indexer.models import BurnRow
+from openware_miner.submit import seal_bundle
+from openware_shared.sealing import Bundle
 
 pytestmark = pytest.mark.loop
 
@@ -56,7 +56,7 @@ def test_signed_upload_is_paid_from_burned_credit(loop: Loop) -> None:
     price = loop.http.get("/v1/rounds/current").json()["upload_price_rao"]
     assert 10_000_000 < price <= 11_500_000
     blob = loop.http.get(f"/v1/blobs/{body['blob_sha256']}")
-    assert blob.status_code == 200 and blob.content.startswith(b"SUITEB1")
+    assert blob.status_code == 200 and blob.content.startswith(b"OPENWAREB1")
 
 
 def test_uploads_are_refused_without_registration_credit_or_valid_blob(loop: Loop) -> None:

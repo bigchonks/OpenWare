@@ -1,12 +1,12 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { loadRegistry } from "@suite/structure/manifests";
+import { loadRegistry } from "@openware/structure/manifests";
 import { buildId, digestFiles } from "../build-id.ts";
 import {
 	isVersion,
+	OPENWARE_APP_ID,
 	type Release,
 	releaseStamp,
-	SUITE_APP_ID,
 	type ToolDownload,
 	type ToolRelease,
 } from "../release.ts";
@@ -21,21 +21,32 @@ export const FIXTURE_ROOTS = {
 
 const UNKNOWN_COMMIT = "0".repeat(40);
 
-/** The Suite app: where scripts/suite-package.sh leaves its build, and how a release names it. */
-const SUITE_APP = {
-	dir: "apps/desktop",
-	name: "Suite",
-	description: "Install, open and update every Suite app from one place.",
-	project: SUITE_APP_ID,
-};
+/**
+ * The platform's own desktop programs: where scripts/openware-package.sh leaves each one's build, and
+ * how a release names it.
+ */
+const PLATFORM_PROGRAMS = [
+	{
+		id: OPENWARE_APP_ID,
+		dir: "apps/desktop",
+		name: "Openware",
+		description: "Install, open and update every Openware app from one place.",
+	},
+];
 
 export interface LocalBuild {
 	tool: ToolRelease;
 	dir: string;
 }
 
-/** The list of downloads that packaging a desktop tool leaves in its build. */
+/**
+ * The list of downloads that packaging leaves in a build: a desktop tool's programs
+ * (scripts/native-package.sh), or a browser tool's desktop version (scripts/window-package.sh).
+ */
 export const DOWNLOADS_FILE = "downloads.json";
+
+/** A build with downloads that also holds this file is a browser tool's: the app the shell frames. */
+const BROWSER_ENTRY = "index.html";
 
 /** A build's downloads: none for a browser tool, and null when the list is there but is not one. */
 function downloadsOf(dir: string): ToolDownload[] | undefined | null {
@@ -93,6 +104,7 @@ interface Listed {
 	project: string;
 	capabilities: string[];
 	telemetryEvents: string[];
+	opens?: string[];
 }
 
 /**
@@ -118,26 +130,32 @@ async function buildOf(
 		project: entry.project,
 		capabilities: entry.capabilities as ToolRelease["capabilities"],
 		telemetry_events: entry.telemetryEvents,
+		...(entry.opens === undefined || entry.opens.length === 0 ? {} : { opens: entry.opens }),
 		build,
 		commit: UNKNOWN_COMMIT,
 		...(downloads === undefined ? {} : { downloads }),
+		...(downloads !== undefined && existsSync(join(dir, BROWSER_ENTRY)) ? { browser: true } : {}),
 		...(version === undefined ? {} : { version }),
 	};
 	return { tool, dir };
 }
 
-/** The Suite app's build, once packaging has left one with its downloads. */
-async function suiteBuild(root: string, memory: BuildMemory | undefined): Promise<LocalBuild[]> {
-	const dist = join(root, SUITE_APP.dir, "dist");
-	if (!existsSync(join(dist, DOWNLOADS_FILE))) return [];
-	const entry = { ...SUITE_APP, id: SUITE_APP_ID, capabilities: [], telemetryEvents: [] };
-	const build = await buildOf(entry, dist, memory);
-	return build === null ? [] : [build];
+/** The builds of the platform's own programs, each once packaging has left one with its downloads. */
+async function programBuilds(root: string, memory: BuildMemory | undefined): Promise<LocalBuild[]> {
+	const builds: LocalBuild[] = [];
+	for (const program of PLATFORM_PROGRAMS) {
+		const dist = join(root, program.dir, "dist");
+		if (!existsSync(join(dist, DOWNLOADS_FILE))) continue;
+		const entry = { ...program, project: program.id, capabilities: [], telemetryEvents: [] };
+		const build = await buildOf(entry, dist, memory);
+		if (build !== null) builds.push(build);
+	}
+	return builds;
 }
 
 /**
  * Each tool's build output: tools/<id>/dist, or the fixture directory itself for test fixtures,
- * and the Suite app's when it has been packaged.
+ * and those of the platform's own programs that have been packaged.
  */
 export async function localBuilds(
 	root: string,
@@ -157,7 +175,7 @@ export async function localBuilds(
 		const build = await buildOf(entry, dir, memory);
 		if (build !== null) builds.push(build);
 	}
-	return [...builds, ...(await suiteBuild(root, memory))];
+	return [...builds, ...(await programBuilds(root, memory))];
 }
 
 export function localRelease(builds: LocalBuild[], now: Date): Release {

@@ -1,6 +1,6 @@
+import { expect, test } from "@openware/e2e";
+import { sameSamples } from "@openware/e2e/audio";
 import type { Locator } from "@playwright/test";
-import { expect, test } from "@suite/e2e";
-import { sameSamples } from "@suite/e2e/audio";
 import { button, expectStatus, exportAudio, fixtureAudio, openWith } from "./support.ts";
 
 /** A slider's value, from aria-valuenow or a native range input's value. */

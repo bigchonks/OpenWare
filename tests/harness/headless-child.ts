@@ -12,7 +12,7 @@ import { NEW_SESSION } from "./headless-protocol.ts";
 // A browser tool's headless session in a process of its own, speaking as a native tool's headless
 // binary does: one JSON request per line on standard input, one response per line on standard
 // output (NativeRequest and NativeResponse). Node runs this module as it is; validation.ts starts
-// it for the tests that have to outlive what they give a tool. SUITE_TOOL names the tool.
+// it for the tests that have to outlive what they give a tool. OPENWARE_TOOL names the tool.
 //
 // Besides the tool's own commands it takes NEW_SESSION (headless-protocol.ts).
 
@@ -64,7 +64,7 @@ async function answer(
 	return { session: current, result };
 }
 
-const entry = join(ROOT, "tools", process.env.SUITE_TOOL ?? "", "src/headless.ts");
+const entry = join(ROOT, "tools", process.env.OPENWARE_TOOL ?? "", "src/headless.ts");
 const module = (await import(pathToFileURL(entry).href)) as { createSession: CreateSession };
 let session = await module.createSession();
 

@@ -3,7 +3,7 @@ import json
 import httpx
 import pytest
 
-from suite_releaser.client import ReleaseApi, ReleaseApiError
+from openware_releaser.client import ReleaseApi, ReleaseApiError
 
 
 def api(handler: httpx.MockTransport) -> ReleaseApi:

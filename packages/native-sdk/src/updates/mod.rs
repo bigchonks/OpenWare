@@ -186,6 +186,14 @@ impl Updater {
         Self::with_settings(tool_id, settings::current().clone())
     }
 
+    /// An updater for a program that runs a version it was not compiled with: the desktop window
+    /// of a browser app has the version of the app it carries.
+    pub fn with_version(tool_id: &str, version: &str) -> Self {
+        let mut settings = settings::current().clone();
+        version.clone_into(&mut settings.version);
+        Self::with_settings(tool_id, settings)
+    }
+
     pub(crate) fn with_settings(tool_id: &str, settings: Settings) -> Self {
         Self {
             tool: tool_id.to_owned(),
@@ -196,7 +204,7 @@ impl Updater {
     }
 
     /// An updater for a copy of the app `tool_id` that this program keeps at `target`, as the
-    /// suite app keeps the apps it installs. `installed` is that copy's version, or `None` while
+    /// Openware app keeps the apps it installs. `installed` is that copy's version, or `None` while
     /// there is no copy, when every version the platform offers is available. `install` writes
     /// the verified program to `target`, making its folder first, and replaces what is there.
     /// The running program is never touched, so `restart` has nothing to start.
@@ -245,9 +253,20 @@ impl Updater {
     /// Every app of the channel's release, in the platform's order. The program that asks is
     /// not among them: it reads its own updates with `check`.
     pub fn catalog(&self, channel: Channel) -> Result<Vec<Listed>, UpdateError> {
+        self.read_catalog(channel, &self.fetch_catalog(channel)?)
+    }
+
+    /// The catalog as the channel's site sends it, for a program that keeps it between runs and
+    /// reads it with `read_catalog`.
+    pub fn fetch_catalog(&self, channel: Channel) -> Result<String, UpdateError> {
         let site = self.site(channel).ok_or(UpdateError::Unsupported)?;
-        let body = fetch::catalog(site, &self.tool)?;
-        let mut apps = catalog::parse(&body, fetch::is_local(site))?;
+        fetch::catalog(site, &self.tool)
+    }
+
+    /// The apps a catalog of the channel's site lists, as `catalog` gives them.
+    pub fn read_catalog(&self, channel: Channel, body: &str) -> Result<Vec<Listed>, UpdateError> {
+        let site = self.site(channel).ok_or(UpdateError::Unsupported)?;
+        let mut apps = catalog::parse(body, fetch::is_local(site))?;
         apps.retain(|app| app.id != self.tool);
         Ok(apps)
     }
@@ -366,6 +385,25 @@ impl Updater {
             listed.local_site,
             listed.open.as_deref().unwrap_or_default(),
         )
+    }
+
+    /// The address of the channel's site, the platform's website for that channel, without a
+    /// slash at its end. `None` when this build knows none, or one it may not talk to: only
+    /// HTTPS, and plain HTTP on this computer, are allowed.
+    pub fn shell(&self, channel: Channel) -> Option<&str> {
+        self.site(channel)
+            .filter(|site| fetch::allowed(site))
+            .map(|site| site.trim_end_matches('/'))
+    }
+
+    /// Opens a page of the channel's site in the browser. `path` starts with a slash and may
+    /// carry a query. Test settings open nothing.
+    pub fn open_site_page(&self, channel: Channel, path: &str) -> Result<(), UpdateError> {
+        let site = self.shell(channel).ok_or(UpdateError::Unsupported)?;
+        if self.settings.target.is_some() {
+            return Ok(());
+        }
+        install::open_in_browser(&format!("{site}{path}"))
     }
 
     /// Opens an address a feed named, when that feed may name it. Test settings open nothing.

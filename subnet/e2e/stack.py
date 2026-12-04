@@ -13,9 +13,9 @@ import httpx
 
 from e2e.scenario import ROOT, build_full_repo, build_repo, write_evidence
 from e2e.waiting import wait_for
-from suite_chain.chain import Chain
-from suite_chain.localnet import LocalSubnet, bootstrap, wait_for_permits
-from suite_harness.sandbox.image import ensure_image, image_tag
+from openware_chain.chain import Chain
+from openware_chain.localnet import LocalSubnet, bootstrap, wait_for_permits
+from openware_harness.sandbox.image import ensure_image, image_tag
 
 HERE = Path(__file__).resolve().parent
 COMPOSE = ["docker", "compose", "-f", str(HERE / "docker-compose.yml")]
@@ -55,7 +55,7 @@ def _write_env(scenario: Path, netuid: int, start_block: int) -> None:
 def _remove_sandboxes(harness: Path) -> None:
     """Sandbox containers and networks that services stopped mid-evaluation left behind."""
     listed = subprocess.run(
-        ["docker", "ps", "-aq", "--filter", "label=suite-harness=1"],
+        ["docker", "ps", "-aq", "--filter", "label=openware-harness=1"],
         capture_output=True, text=True, check=False,
     ).stdout.split()  # fmt: skip
     for container in listed:
@@ -66,7 +66,7 @@ def _remove_sandboxes(harness: Path) -> None:
         if str(harness) in mounts:
             subprocess.run(["docker", "rm", "--force", container], capture_output=True, check=False)
     networks = subprocess.run(
-        ["docker", "network", "ls", "-q", "--filter", "label=suite-harness=1"],
+        ["docker", "network", "ls", "-q", "--filter", "label=openware-harness=1"],
         capture_output=True, text=True, check=False,
     ).stdout.split()  # fmt: skip
     for network in networks:
@@ -84,7 +84,7 @@ def _rpc_ready() -> bool:
 
 @contextmanager
 def running(scenario: Path, full: bool = False, platform: bool = False) -> Iterator[Stack]:
-    """The whole stack on a fresh chain. Set SUITE_E2E_KEEP=1 to leave it running afterwards.
+    """The whole stack on a fresh chain. Set OPENWARE_E2E_KEEP=1 to leave it running afterwards.
 
     `full` runs the real harness, with simulated miners' real changes, instead of scripted evidence.
     `platform` adds the site and tools Workers and the releaser; it needs `full` and a built shell.
@@ -128,7 +128,7 @@ def running(scenario: Path, full: bool = False, platform: bool = False) -> Itera
             compose("up", "-d", "releaser")
         yield Stack(subnet, scenario, base)
     finally:
-        if os.environ.get("SUITE_E2E_KEEP") != "1":
+        if os.environ.get("OPENWARE_E2E_KEEP") != "1":
             subprocess.run([*command, "logs", "--no-color"], cwd=HERE,
                            stdout=(scenario / "services.log").open("w"), stderr=subprocess.STDOUT, check=False)  # fmt: skip
             compose("down", "-v", "--remove-orphans")

@@ -3,8 +3,8 @@ from pathlib import Path
 
 import pytest
 
-from suite_shared.repo import find_root
-from suite_shared.rounds import (
+from openware_shared.repo import find_root
+from openware_shared.rounds import (
     DRAND_PERIOD,
     UploadSettings,
     drand_round_after,

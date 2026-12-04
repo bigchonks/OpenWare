@@ -1,6 +1,6 @@
+import { expect, test } from "@openware/e2e";
+import { midiNotes } from "@openware/e2e/audio";
 import type { Locator, Page } from "@playwright/test";
-import { expect, test } from "@suite/e2e";
-import { midiNotes } from "@suite/e2e/audio";
 import {
 	choose,
 	chooseFilesFromMenu,

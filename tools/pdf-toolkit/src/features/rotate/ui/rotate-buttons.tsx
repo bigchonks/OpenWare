@@ -1,4 +1,4 @@
-import type { HeadlessSession, PdfState } from "@suite/tool-sdk/headless";
+import type { HeadlessSession, PdfState } from "@openware/tool-sdk/headless";
 import { canRotate } from "../state.ts";
 
 /** Rotate left and Rotate right, which turn the selected pages a quarter turn. */

@@ -1,18 +1,23 @@
-//! The side of the window: the Suite mark, the sections of the catalog and the preferences.
+//! The side of the window: the Openware mark, the sections of the catalog, the person's account and
+//! the preferences.
 
 use eframe::egui::accesskit::Role;
 use eframe::egui::{
-    Align, Align2, FontId, Layout, Rect, Response, RichText, Sense, Stroke, StrokeKind, Ui,
+    Align, Align2, FontId, Label, Layout, Rect, Response, RichText, Sense, Stroke, StrokeKind, Ui,
     UiBuilder, WidgetInfo, pos2, vec2,
 };
-use suite_native::text::{t, t_with};
-use suite_native::{icons, ui};
+use openware_native::text::{t, t_with};
+use openware_native::{icons, ui};
 
 use super::{Section, Window, paint};
+use crate::model::account::Account;
 use crate::model::session::View;
 
 const ROW: f32 = 36.0;
 const ICON: f32 = 18.0;
+/// How tall the signed-in account's part is, and how wide its disc of initials.
+const ACCOUNT: f32 = 44.0;
+const AVATAR: f32 = 28.0;
 
 impl Section {
     fn icon(self) -> char {
@@ -69,7 +74,65 @@ fn row(ui: &mut Ui, icon: char, name: &str, chosen: bool, role: Role) -> Respons
     response
 }
 
+/// The person's initials on a disc of the accent, as the website shows them. It is decoration:
+/// the name is beside it.
+fn avatar(ui: &mut Ui, initials: &str) {
+    let (rect, _) = ui.allocate_exact_size(vec2(AVATAR, AVATAR), Sense::hover());
+    let [fill, ink] = ["accent-fill", "accent-fill-text"].map(|token| ui::color(ui, token));
+    let painter = ui.painter();
+    painter.circle_filled(rect.center(), AVATAR / 2.0, fill);
+    let font = FontId::proportional(AVATAR * 0.4);
+    painter.text(rect.center(), Align2::CENTER_CENTER, initials, font, ink);
+}
+
 impl Window {
+    /// The person's account: who is signed in, with a menu, or the way to sign in.
+    fn account(&mut self, ui: &mut Ui, view: &View) {
+        let Some(account) = &view.account else {
+            // While a sign-in waits for the browser, its dialog is the way on.
+            ui.add_enabled_ui(view.signing_in.is_none(), |ui| {
+                let name = t("account.sign-in");
+                if row(ui, icons::LOG_IN, &name, false, Role::Button).clicked() {
+                    self.sign_in();
+                }
+            });
+            return;
+        };
+        let room = vec2(ui.available_width(), ACCOUNT);
+        ui.allocate_ui_with_layout(room, Layout::left_to_right(Align::Center), |ui| {
+            // A region, not a group: the groups of the window are its apps.
+            ui::region(ui, &t("account.name"), |ui| self.signed_in(ui, account));
+        });
+    }
+
+    fn signed_in(&mut self, ui: &mut Ui, account: &Account) {
+        let user = &account.user;
+        ui.add_space(ui::size("space-2"));
+        avatar(ui, &user.initials());
+        // The menu is placed first, from the end, so the name gets the room left.
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            let menu = t_with("account.menu", &[("name", &user.name)]);
+            ui::icon_menu(ui, icons::ELLIPSIS, &menu, |ui| {
+                if ui::menu_item(ui, &t("account.page"), None).clicked() {
+                    self.open_account_page();
+                }
+                if ui::menu_item(ui, &t("account.sign-out"), None).clicked() {
+                    self.sign_out();
+                }
+            });
+            ui.with_layout(Layout::top_down(Align::Min), |ui| {
+                ui.add_space(ui::size("space-1"));
+                let name = ui.add(Label::new(RichText::new(&user.name).strong()).truncate());
+                if let Some(email) = &account.email {
+                    name.on_hover_text(email);
+                }
+                let plan = t_with("account.plan", &[("plan", &user.plan_name())]);
+                let muted = ui::color(ui, "text-muted");
+                ui.add(Label::new(RichText::new(plan).small().color(muted)).truncate());
+            });
+        });
+    }
+
     pub(super) fn sidebar(&mut self, ui: &mut Ui, view: &View) {
         ui.spacing_mut().item_spacing.y = 2.0;
         ui.add_space(ui::size("space-2"));
@@ -107,6 +170,7 @@ impl Window {
             if row(ui, icons::SETTINGS, &name, self.preferences, Role::Button).clicked() {
                 self.show_preferences();
             }
+            self.account(ui, view);
         });
     }
 }

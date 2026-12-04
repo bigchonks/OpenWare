@@ -3,6 +3,7 @@ import { Dynamic } from "solid-js/web";
 import { releases } from "../../releases.ts";
 import { exampleSearches } from "../../search.ts";
 import { account } from "../../services/account.ts";
+import { openSignIn } from "../../services/sign-in.ts";
 import { AppCard } from "../app-card.tsx";
 import { AppSearch } from "../app-search.tsx";
 import {
@@ -15,7 +16,7 @@ import {
 	ShieldIcon,
 } from "../icons.tsx";
 import { Link } from "../link.tsx";
-import { SuiteDownload } from "../suite-download.tsx";
+import { OpenwareDownload } from "../openware-download.tsx";
 
 const FEATURED = 6;
 const EXAMPLES = 4;
@@ -74,9 +75,13 @@ function HeroActions() {
 					</Link>
 				}
 			>
-				<Link href="/account" class="button button--secondary button--large">
+				<button
+					type="button"
+					class="button button--secondary button--large"
+					onClick={() => void openSignIn("sign-up")}
+				>
 					Create free account
-				</Link>
+				</button>
 			</Show>
 		</div>
 	);
@@ -191,11 +196,11 @@ function FeaturedApps() {
 	);
 }
 
-/** The Suite app's download, on a release that has it. */
-function DesktopSuite() {
+/** The Openware app's download, on a release that has it. */
+function DesktopOpenware() {
 	return (
-		<Show when={releases.suiteApp()}>
-			{(suite) => (
+		<Show when={releases.openwareApp()}>
+			{(openware) => (
 				<section class="landing-section" aria-labelledby="desktop-heading">
 					<div class="container">
 						<div class="desktop-call">
@@ -203,13 +208,13 @@ function DesktopSuite() {
 								<p class="eyebrow" aria-hidden="true">
 									Desktop
 								</p>
-								<h2 id="desktop-heading">Suite for desktop</h2>
+								<h2 id="desktop-heading">Openware for desktop</h2>
 								<p>
-									Install the Suite app to get every desktop app in one place. It installs them,
+									Install the Openware app to get every desktop app in one place. It installs them,
 									opens them and keeps them up to date.
 								</p>
 							</div>
-							<SuiteDownload suite={suite()} />
+							<OpenwareDownload openware={openware()} />
 						</div>
 					</div>
 				</section>
@@ -218,7 +223,7 @@ function DesktopSuite() {
 	);
 }
 
-function WhySuite() {
+function WhyOpenware() {
 	return (
 		<section class="landing-section" aria-labelledby="why-heading">
 			<div class="container">
@@ -226,7 +231,7 @@ function WhySuite() {
 					<SectionHeader
 						id="why-heading"
 						eyebrow="Principles"
-						title="Why Suite"
+						title="Why Openware"
 						text="Made for quick work with files, on any computer."
 					/>
 				</div>
@@ -301,8 +306,8 @@ export function LandingPage() {
 		<div class="landing">
 			<Hero />
 			<FeaturedApps />
-			<WhySuite />
-			<DesktopSuite />
+			<WhyOpenware />
+			<DesktopOpenware />
 			<HowItWorks />
 			<ClosingCall />
 		</div>

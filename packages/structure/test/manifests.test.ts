@@ -49,10 +49,10 @@ describe("loadRegistry", () => {
 	});
 
 	it("refuses a tool that takes an id reserved for the platform", () => {
-		const projects = PROJECT.replaceAll("alpha", "suite");
-		const root = repo(projects, { suite: "id: suite\nname: Suite\ncapabilities: []\n" });
+		const projects = PROJECT.replaceAll("alpha", "openware");
+		const root = repo(projects, { openware: "id: openware\nname: Openware\ncapabilities: []\n" });
 		expect(problemsOf(root)).toEqual([
-			'tools/suite/tool.yaml: id "suite" is reserved for the platform',
+			'tools/openware/tool.yaml: id "openware" is reserved for the platform',
 		]);
 	});
 
@@ -68,9 +68,35 @@ describe("loadRegistry", () => {
 				project: "alpha",
 				capabilities: ["files.open"],
 				telemetryEvents: ["opened"],
+				opens: [],
 				dir: "tools/alpha",
 			},
 		]);
+	});
+
+	it("registers the file name extensions a tool opens", () => {
+		const root = repo(PROJECT, {
+			alpha: 'id: alpha\nname: Alpha\ncapabilities: []\nopens: [".wav", ".mp3", ".7z"]\n',
+		});
+		expect(loadRegistry(root).tools[0]?.opens).toEqual([".wav", ".mp3", ".7z"]);
+	});
+
+	it("rejects a list of opened files that is empty, repeats or holds no extensions", () => {
+		const manifest = (opens: string) => ({
+			alpha: `id: alpha\nname: Alpha\ncapabilities: []\nopens: ${opens}\n`,
+		});
+		const problems = (opens: string) => problemsOf(repo(PROJECT, manifest(opens)));
+		expect(problems("[]")).toEqual([
+			"tools/alpha/tool.yaml/opens: must NOT have fewer than 1 items",
+		]);
+		expect(problems('[".wav", ".wav"]')[0]).toMatch(
+			/^tools\/alpha\/tool\.yaml\/opens: must NOT have duplicate items/,
+		);
+		for (const wrong of ['"wav"', '".WAV"', '"audio/*"', '"."', '".tar.gz"', '".abcdefghijk"'])
+			expect(problems(`[${wrong}]`)).toEqual([
+				'tools/alpha/tool.yaml/opens/0: must match pattern "^\\.[a-z0-9]{1,10}$"',
+			]);
+		expect(problems('".wav"')).toEqual(["tools/alpha/tool.yaml/opens: must be array"]);
 	});
 
 	it("rejects a capability the project does not allow", () => {

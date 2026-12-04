@@ -41,12 +41,12 @@ afterEach(async () => {
 });
 
 it("names the page in the document title", async () => {
-	expect(document.title).toBe("Suite subnet");
+	expect(document.title).toBe("Openware subnet");
 	await goTo("#/ledger");
-	expect(document.title).toBe("Ledger · Suite subnet");
+	expect(document.title).toBe("Ledger · Openware subnet");
 	await goTo("#/rounds");
 	window.location.hash = "#/rounds/12";
-	await vi.waitFor(() => expect(document.title).toBe("Round 12 · Suite subnet"));
+	await vi.waitFor(() => expect(document.title).toBe("Round 12 · Openware subnet"));
 });
 
 it("moves focus to the page after navigation, not on first load", async () => {

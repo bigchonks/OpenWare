@@ -1,7 +1,7 @@
-import { SoftAuthenticator } from "@suite/e2e/passkeys";
-import type { EnvironmentConfig } from "@suite/platform/environments";
-import type { Release } from "@suite/platform/release";
-import { COMMIT_A, toolEntry } from "@suite/platform/testing";
+import { SoftAuthenticator } from "@openware/e2e/passkeys";
+import type { EnvironmentConfig } from "@openware/platform/environments";
+import type { Release } from "@openware/platform/release";
+import { COMMIT_A, toolEntry } from "@openware/platform/testing";
 import { expect, it } from "vitest";
 import { nodeAccountsApi } from "../src/local/node-api.ts";
 import { ORIGIN } from "./api.ts";
@@ -50,7 +50,7 @@ it("migrates the database and serves accounts for the shell's host over plain HT
 		response: await passkey.create(started.options),
 	});
 	expect(done.status).toBe(200);
-	expect(done.headers.get("Set-Cookie")).toMatch(/^suite_session=/);
+	expect(done.headers.get("Set-Cookie")).toMatch(/^openware_session=/);
 	expect(done.headers.get("Set-Cookie")).not.toContain("Secure");
 	const { recoveryCodes } = await done.json();
 	expect(recoveryCodes).toHaveLength(10);

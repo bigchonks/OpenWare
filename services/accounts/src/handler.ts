@@ -1,7 +1,18 @@
-import type { EnvironmentConfig } from "@suite/platform/environments";
-import type { Release } from "@suite/platform/release";
-import { type AccountsConfig, requestOrigin } from "./config.ts";
+import { type EnvironmentConfig, environmentForShell } from "@openware/platform/environments";
+import { APP_ROUTES, FROM_THE_APP } from "./app-auth.ts";
+import { requestOrigin } from "./config.ts";
+import {
+	type AccountsContext,
+	currentToken,
+	limited,
+	publicUser,
+	type Route,
+	sessionStarted,
+	signedIn,
+} from "./context.ts";
 import { newRecoveryCode, normalizeRecoveryCode, sha256Hex } from "./crypto.ts";
+import { EMAIL_ROUTES } from "./email-auth.ts";
+import { GOOGLE_ROUTES } from "./google-auth.ts";
 import {
 	contentLength,
 	errorResponse,
@@ -10,7 +21,6 @@ import {
 	readJson,
 	readLimited,
 	sessionCookie,
-	sessionToken,
 	stringField,
 } from "./http.ts";
 import {
@@ -21,14 +31,11 @@ import {
 	verifyRegistration,
 } from "./passkeys.ts";
 import {
-	type AccountStore,
 	FILE_LIMIT,
 	type FileRecord,
 	PasskeyTakenError,
 	QuotaError,
-	SESSION_SECONDS,
 	STORAGE_LIMIT,
-	type User,
 } from "./store.ts";
 
 export const MAX_FILE_BYTES = 100 * 1024 * 1024;
@@ -36,43 +43,18 @@ const RECOVERY_CODES = 10;
 const EVENT_NAME = /^[a-z][a-z0-9_]*$/;
 const MIME_TYPE = /^[a-z0-9][a-z0-9!#$&^_.+-]{0,63}\/[a-z0-9][a-z0-9!#$&^_.+-]{0,127}$/;
 
-/** The R2 calls user files need. */
-export interface FileBucket {
-	get(key: string): Promise<{ body: ReadableStream } | null>;
-	/** Stores bytes, or a stream whose length R2 knows, and answers the size it stored. */
-	put(key: string, value: Uint8Array<ArrayBuffer> | ReadableStream): Promise<{ size: number }>;
-	delete(key: string): Promise<unknown>;
-}
-
-/** A Workers Analytics Engine dataset. */
-export interface Analytics {
-	writeDataPoint(point: { indexes?: string[]; blobs?: string[]; doubles?: number[] }): void;
-}
-
-export interface AccountsContext {
-	config: AccountsConfig;
-	store: AccountStore;
-	files: FileBucket;
-	analytics: Analytics;
-	currentRelease: (environment: EnvironmentConfig["name"]) => Promise<Release | null>;
-	/**
-	 * Counts a request under `key` and answers whether that key is still within its rate limit.
-	 * Left out, nothing is limited.
-	 */
-	limit?: (key: string) => Promise<boolean>;
-}
-
 const fileKey = (userId: string, fileId: string) => `users/${userId}/${fileId}`;
 
 const taken = () => new HttpError(409, "CONFLICT", "That passkey is already registered");
+const unknownPasskey = () =>
+	new HttpError(
+		400,
+		"UNKNOWN_PASSKEY",
+		"That passkey does not belong to an account. It may have been removed",
+	);
 const tooLarge = () => new HttpError(413, "QUOTA_EXCEEDED", "Files can be at most 100 MB");
 const storageFull = () =>
 	new HttpError(413, "QUOTA_EXCEEDED", "Your 1 GB of cloud storage is full");
-
-async function limited(context: AccountsContext, key: string): Promise<void> {
-	if (context.limit !== undefined && !(await context.limit(key)))
-		throw new HttpError(429, "RATE_LIMITED", "Too many requests. Try again in a minute");
-}
 
 /** The kind of request a path is, for those limited by address. */
 function addressLimited(path: string): "auth" | "telemetry" | null {
@@ -88,10 +70,6 @@ async function limitedByAddress(context: AccountsContext, request: Request): Pro
 	const kind = addressLimited(new URL(request.url).pathname);
 	const address = request.headers.get("CF-Connecting-IP");
 	if (kind !== null && address !== null) await limited(context, `${kind}:${address}`);
-}
-
-function publicUser(user: User) {
-	return { id: user.id, displayName: user.displayName, plan: user.plan };
 }
 
 function cloudFile(file: FileRecord) {
@@ -120,25 +98,6 @@ function matches(file: FileRecord, accept: string[]): boolean {
 	});
 }
 
-/** The session token the request carries, if any. */
-function currentToken(context: AccountsContext, request: Request): string | undefined {
-	return sessionToken(request, context.config.secureCookies) ?? undefined;
-}
-
-async function signedIn(context: AccountsContext, request: Request): Promise<User> {
-	const token = currentToken(context, request);
-	const user = token === undefined ? null : await context.store.sessionUser(token);
-	if (user === null) throw new HttpError(401, "SIGNED_OUT", "Sign in first");
-	return user;
-}
-
-/** The answer that hands a new session's token to the browser. */
-function sessionStarted(context: AccountsContext, token: string, body: unknown): Response {
-	return json(200, body, {
-		"Set-Cookie": sessionCookie(token, SESSION_SECONDS, context.config.secureCookies),
-	});
-}
-
 /** A new set of recovery codes, and the hashes to store for them. */
 async function newRecoveryCodes(): Promise<{ codes: string[]; hashes: string[] }> {
 	const codes = Array.from({ length: RECOVERY_CODES }, newRecoveryCode);
@@ -149,12 +108,22 @@ async function newRecoveryCodes(): Promise<{ codes: string[]; hashes: string[] }
 async function me(context: AccountsContext, request: Request): Promise<Response> {
 	const token = currentToken(context, request);
 	const user = token === undefined ? null : await context.store.sessionUser(token);
-	if (user === null) return json(200, { user: null });
-	return json(200, {
+	// What the service is set up for, so the shell offers only the ways to sign in that work.
+	const methods = { email: context.mail !== undefined, google: context.google !== undefined };
+	if (token === undefined || user === null) return json(200, { user: null, methods });
+	const body = {
 		user: publicUser(user),
+		methods,
 		storage: { used: user.storageUsed, limit: STORAGE_LIMIT },
 		recoveryCodesLeft: await context.store.recoveryCodesLeft(user.id),
-	});
+		email: user.email,
+		hasPassword: user.hasPassword,
+		google: await context.store.identityEmail(user.id, "google"),
+	};
+	// The shell asks who is signed in on every page load, so this is where a session in use renews.
+	return (await context.store.renewSession(token))
+		? sessionStarted(context, token, body)
+		: json(200, body);
 }
 
 async function registerOptions(context: AccountsContext, request: Request): Promise<Response> {
@@ -218,7 +187,7 @@ async function loginVerify(
 	if (challenge === null)
 		throw new HttpError(400, "VERIFICATION_FAILED", "The sign-in expired; start again");
 	const passkey = await context.store.passkey(claimedCredential(body.response));
-	if (passkey === null) throw new HttpError(400, "VERIFICATION_FAILED", "Unknown passkey");
+	if (passkey === null) throw unknownPasskey();
 	const counter = await verifyAuthentication(context.config, {
 		origin: origin.shell_origin,
 		challenge: challenge.challenge,
@@ -227,7 +196,7 @@ async function loginVerify(
 	});
 	await context.store.usePasskey(passkey.id, counter);
 	const user = await context.store.user(passkey.userId);
-	if (user === null) throw new HttpError(400, "VERIFICATION_FAILED", "Unknown passkey");
+	if (user === null) throw unknownPasskey();
 	const token = await context.store.createSession(user.id, currentToken(context, request));
 	return sessionStarted(context, token, { user: publicUser(user) });
 }
@@ -310,7 +279,11 @@ async function deletePasskey(
 		return json(204, null);
 	const exists = (await context.store.passkeys(user.id)).some((key) => key.id === id);
 	if (!exists) throw new HttpError(404, "NOT_FOUND", "No such passkey");
-	throw new HttpError(409, "CONFLICT", "Add another passkey before removing your last one");
+	throw new HttpError(
+		409,
+		"CONFLICT",
+		"Add another way to sign in before removing your last passkey",
+	);
 }
 
 async function replaceRecoveryCodes(context: AccountsContext, request: Request) {
@@ -495,13 +468,6 @@ async function telemetry(
 	return json(204, null);
 }
 
-type Route = (
-	context: AccountsContext,
-	request: Request,
-	origin: EnvironmentConfig,
-	id: string,
-) => Promise<Response>;
-
 const ROUTES: Record<string, Route> = {
 	"GET /api/me": (c, r) => me(c, r),
 	"POST /api/auth/register/options": (c, r) => registerOptions(c, r),
@@ -521,9 +487,12 @@ const ROUTES: Record<string, Route> = {
 	"PUT /api/files/:id": (c, r, _o, id) => saveFile(c, r, id),
 	"DELETE /api/files/:id": (c, r, _o, id) => deleteFile(c, r, id),
 	"POST /api/telemetry": telemetry,
+	...EMAIL_ROUTES,
+	...GOOGLE_ROUTES,
+	...APP_ROUTES,
 };
 
-/** Every route as "METHOD /path", where `:id` stands for a file or passkey id. */
+/** Every route as "METHOD /path", where `:id` stands for the id of a file, passkey or app session. */
 export const ROUTE_NAMES = Object.keys(ROUTES);
 
 /** A file or passkey id that cannot be decoded, or holds a NUL, names nothing: no row has it. */
@@ -531,7 +500,7 @@ function route(request: Request): { handler: Route; id: string } | null {
 	const path = new URL(request.url).pathname;
 	const exact = ROUTES[`${request.method} ${path}`];
 	if (exact !== undefined) return { handler: exact, id: "" };
-	const match = /^(\/api\/(?:files|passkeys))\/([^/]+)$/.exec(path);
+	const match = /^(\/api\/(?:files|passkeys|app-sessions))\/([^/]+)$/.exec(path);
 	if (match === null) return null;
 	const handler = ROUTES[`${request.method} ${match[1]}/:id`];
 	if (handler === undefined) return null;
@@ -547,9 +516,11 @@ export async function handleAccounts(request: Request, context: AccountsContext)
 	try {
 		const found = route(request);
 		if (found === null) throw new HttpError(404, "NOT_FOUND", "No such endpoint");
+		const { environments } = context.config;
+		const url = new URL(request.url);
 		const origin =
-			request.method === "GET"
-				? (context.config.environments[0] as EnvironmentConfig)
+			request.method === "GET" || FROM_THE_APP.has(`${request.method} ${url.pathname}`)
+				? (environmentForShell(environments, url) ?? (environments[0] as EnvironmentConfig))
 				: requestOrigin(context.config, request);
 		await limitedByAddress(context, request);
 		return await found.handler(context, request, origin, found.id);

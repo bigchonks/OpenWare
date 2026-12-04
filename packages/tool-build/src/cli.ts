@@ -2,7 +2,7 @@
 import { buildWasm } from "./wasm.ts";
 
 const USAGE =
-	"Usage: suite-tool wasm    Build the WebAssembly crates of the tool in the current directory";
+	"Usage: openware-tool wasm    Build the WebAssembly crates of the tool in the current directory";
 
 const [command] = process.argv.slice(2);
 if (command === "wasm") {

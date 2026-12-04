@@ -2,7 +2,7 @@ import { execFile } from "node:child_process";
 import { mkdir, readdir, readFile, stat } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { promisify } from "node:util";
-import { type Audio, decodeAudio } from "@suite/e2e/audio";
+import { type Audio, decodeAudio } from "@openware/e2e/audio";
 import {
 	expect,
 	fixturePath,
@@ -12,7 +12,7 @@ import {
 	type NativeLocator,
 	type Role,
 	test,
-} from "@suite/e2e/native";
+} from "@openware/e2e/native";
 
 export { expect, test };
 export const PROJECT = "audio-editor-native";
@@ -682,7 +682,7 @@ export function hasColour(
 
 const THEME = join(import.meta.dirname, "../../../packages/tool-sdk/styles/theme.json");
 
-/** A theme token's colour in both themes, from the suite's theme file, as native tools read it. */
+/** A theme token's colour in both themes, from Openware's theme file, as native tools read it. */
 export async function themeColours(token: string): Promise<[number, number, number][]> {
 	const themes = JSON.parse(await readFile(THEME, "utf8")) as Record<
 		string,

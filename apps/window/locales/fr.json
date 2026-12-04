@@ -1,0 +1,9 @@
+{
+	"app.name": "Openware",
+	"save.title": "Enregistrer le fichier",
+	"problem.app": "Ce programme ne contient aucune application. Téléchargez l'application sur le site web d'Openware ou installez-la avec l'application Openware.",
+	"problem.damaged": "Ce téléchargement de l'application est endommagé ({reason}). Téléchargez de nouveau l'application sur le site web d'Openware ou installez-la avec l'application Openware.",
+	"problem.channel": "{channel} n'est pas un canal de mise à jour.",
+	"problem.webview2": "Microsoft Edge WebView2 est nécessaire pour afficher l'application. Installez-le depuis https://go.microsoft.com/fwlink/p/?LinkId=2124703, puis rouvrez l'application.",
+	"problem.engine": "La fenêtre de l'application n'a pas pu être ouverte : {reason}"
+}

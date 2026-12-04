@@ -1,4 +1,4 @@
-import { clippedSamples, peakDb } from "@suite/e2e/audio";
+import { clippedSamples, peakDb } from "@openware/e2e/audio";
 import { expect, test } from "vitest";
 import {
 	type Editor,

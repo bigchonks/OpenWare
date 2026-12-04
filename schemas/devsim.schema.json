@@ -33,7 +33,7 @@
 			"required": ["systems"],
 			"properties": {
 				"systems": {
-					"description": "The systems the sim packages native tools for. Without this section it packages for every system its server can build for.",
+					"description": "The systems the sim packages downloads for: native tools, and the desktop versions of browser tools. Without this section it packages for every system its server can build for.",
 					"type": "array",
 					"minItems": 1,
 					"uniqueItems": true,

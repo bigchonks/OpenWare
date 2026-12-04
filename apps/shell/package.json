@@ -1,5 +1,5 @@
 {
-	"name": "@suite/shell",
+	"name": "@openware/shell",
 	"version": "0.0.0",
 	"private": true,
 	"type": "module",
@@ -12,11 +12,11 @@
 	},
 	"dependencies": {
 		"@simplewebauthn/browser": "catalog:",
-		"@suite/tool-sdk": "catalog:",
+		"@openware/tool-sdk": "catalog:",
 		"solid-js": "catalog:"
 	},
 	"devDependencies": {
-		"@suite/platform": "catalog:",
+		"@openware/platform": "catalog:",
 		"fake-indexeddb": "catalog:",
 		"jsdom": "catalog:",
 		"typescript": "catalog:",

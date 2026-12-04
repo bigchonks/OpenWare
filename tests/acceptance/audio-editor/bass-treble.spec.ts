@@ -1,5 +1,5 @@
-import { expect, test } from "@suite/e2e";
-import { componentDb } from "@suite/e2e/audio";
+import { expect, test } from "@openware/e2e";
+import { componentDb } from "@openware/e2e/audio";
 import { applyEffect, exportAudio, fixtureAudio, openWith, selectAll } from "./support.ts";
 
 const BASS_AND_TREBLE: [string, ...string[]] = ["Effect", "EQ and Filters", "Bass and Treble"];

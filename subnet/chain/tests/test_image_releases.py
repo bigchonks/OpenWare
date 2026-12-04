@@ -1,9 +1,9 @@
 import pytest
 
-from suite_chain.keys import dev_keys, verify
-from suite_shared.images import ImageRelease, check_release, sign_release
+from openware_chain.keys import dev_keys, verify
+from openware_shared.images import ImageRelease, check_release, sign_release
 
-IMAGE = "localhost:5000/suite-subnet@sha256:" + "a" * 64
+IMAGE = "localhost:5000/openware-subnet@sha256:" + "a" * 64
 
 
 def test_owner_signed_releases_verify_and_tampering_is_caught() -> None:
@@ -24,4 +24,4 @@ def test_owner_signed_releases_verify_and_tampering_is_caught() -> None:
 def test_only_digest_pinned_images_are_signed() -> None:
     owner = dev_keys("//Owner")
     with pytest.raises(ValueError, match="pinned by sha256"):
-        sign_release("suite-subnet:latest", 1, "x", owner.hotkey_ss58, owner.sign)
+        sign_release("openware-subnet:latest", 1, "x", owner.hotkey_ss58, owner.sign)

@@ -2,11 +2,11 @@ import type { APIResponse, Page } from "@playwright/test";
 import type { FilePayload } from "./fixtures.ts";
 import { type CreationOptions, SoftAuthenticator } from "./soft-authenticator.ts";
 
-/** The account `signIn` created, as the shell's `suite.user.current()` describes it. */
+/** The account `signIn` created, as the shell's `openware.user.current()` describes it. */
 export interface SignedInUser {
 	id: string;
 	displayName: string;
-	plan: "free" | "suite";
+	plan: "free" | "openware";
 	/** The account's ten one-time recovery codes. */
 	recoveryCodes: string[];
 }

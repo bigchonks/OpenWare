@@ -1,5 +1,5 @@
-import type { ShellManifest } from "@suite/platform/manifest";
-import { SUITE_APP_ID } from "@suite/platform/release";
+import type { ShellManifest } from "@openware/platform/manifest";
+import { OPENWARE_APP_ID } from "@openware/platform/release";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const BUILD = "a".repeat(32);
@@ -97,22 +97,48 @@ describe("releases", () => {
 		expect(releases.find("example")).toMatchObject({ version: null, changes: [] });
 	});
 
-	it("keeps the Suite app out of the apps, and finds it by its own id", async () => {
-		const body = manifest(["Example", "Suite"]);
+	it("keeps the Openware app out of the apps, and finds it by its own id", async () => {
+		const body = manifest(["Example", "Openware"]);
 		const download = { os: "windows", arch: "x86_64", size: 9, sha256: "f".repeat(64) } as const;
-		const suite = body.release?.tools[1];
-		if (suite !== undefined) suite.downloads = [{ ...download, file: "suite-windows-x86_64.exe" }];
+		const openware = body.release?.tools[1];
+		if (openware !== undefined) {
+			openware.id = OPENWARE_APP_ID;
+			openware.downloads = [{ ...download, file: "openware-windows-x86_64.exe" }];
+		}
 		fetchMock.mockResolvedValue(answer(body));
 		const module = await import("./releases.ts");
-		expect(module.SUITE_APP_ID).toBe(SUITE_APP_ID);
+		expect(module.OPENWARE_APP_ID).toBe(OPENWARE_APP_ID);
 		const releases = await freshReleases();
-		expect(releases.suiteApp()).toBeUndefined();
+		expect(releases.openwareApp()).toBeUndefined();
 		await releases.load();
 		expect(releases.tools().map((tool) => tool.id)).toEqual(["example"]);
-		expect(releases.suiteApp()?.downloads[0]?.url).toBe(
-			`https://suite.tools.example/${BUILD}/suite-windows-x86_64.exe`,
+		expect(releases.openwareApp()?.downloads[0]?.url).toBe(
+			`https://openware.tools.example/${BUILD}/openware-windows-x86_64.exe`,
 		);
-		expect(releases.find("suite")).toBe(releases.suiteApp());
+		expect(releases.find("openware")).toBe(releases.openwareApp());
+	});
+
+	it("tells a browser app with a desktop version from a desktop app", async () => {
+		const body = manifest(["Viewer", "Editor", "Example"]);
+		const download = { os: "linux", arch: "x86_64", size: 9, sha256: "f".repeat(64) } as const;
+		const [viewer, editor] = body.release?.tools ?? [];
+		if (viewer !== undefined) {
+			viewer.downloads = [{ ...download, file: "viewer-linux-x86_64.tar.gz" }];
+			viewer.browser = true;
+		}
+		if (editor !== undefined) editor.downloads = [{ ...download, file: "editor.tar.gz" }];
+		fetchMock.mockResolvedValue(answer(body));
+		const releases = await freshReleases();
+		await releases.load();
+		const shown = releases.tools().map((tool) => [tool.id, tool.browser, tool.downloads.length]);
+		expect(shown).toEqual([
+			["viewer", true, 1],
+			["editor", false, 1],
+			["example", true, 0],
+		]);
+		expect(releases.find("viewer")?.downloads[0]?.url).toBe(
+			`https://viewer.tools.example/${BUILD}/viewer-linux-x86_64.tar.gz`,
+		);
 	});
 
 	it("reports an error when the first read fails", async () => {

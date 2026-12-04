@@ -1,5 +1,5 @@
-import { createSuite, type Suite } from "./client.ts";
-import { SuiteError } from "./errors.ts";
+import { createOpenware, type Openware } from "./client.ts";
+import { OpenwareError } from "./errors.ts";
 import { type ConnectMessage, PROTOCOL, PROTOCOL_VERSION } from "./protocol.ts";
 import { type Catalog, direction, setLanguage } from "./text.ts";
 import { applyTheme } from "./theme.ts";
@@ -13,9 +13,9 @@ export interface ConnectOptions {
 }
 
 /** Connects the tool to the shell that hosts it. Call once, at startup. */
-export async function connect(options: ConnectOptions = {}): Promise<Suite> {
+export async function connect(options: ConnectOptions = {}): Promise<Openware> {
 	if (window.parent === window) {
-		throw new SuiteError("UNAVAILABLE", "The tool must run inside the shell");
+		throw new OpenwareError("UNAVAILABLE", "The tool must run inside the shell");
 	}
 	const channel = new MessageChannel();
 	const transport = createPortTransport(channel.port1);
@@ -27,14 +27,14 @@ export async function connect(options: ConnectOptions = {}): Promise<Suite> {
 	window.parent.postMessage(message, "*", [channel.port2]);
 
 	const ready = await withTimeout(transport.ready, options.timeoutMs ?? 10_000);
-	const suite = createSuite(transport, ready);
+	const openware = createOpenware(transport, ready);
 	if (options.applyTheme !== false && ready.theme !== null) {
 		applyTheme(ready.theme, document.documentElement);
-		suite.ui.onThemeChange((theme) => applyTheme(theme, document.documentElement));
+		openware.ui.onThemeChange((theme) => applyTheme(theme, document.documentElement));
 	}
 	await show(ready.language);
-	suite.ui.onLanguageChange(show);
-	return suite;
+	openware.ui.onLanguageChange(show);
+	return openware;
 }
 
 /** The catalog the tool's build holds for a language, beside its page. */
@@ -58,7 +58,7 @@ async function show(code: string): Promise<void> {
 function withTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T> {
 	return new Promise((resolve, reject) => {
 		const timer = setTimeout(
-			() => reject(new SuiteError("TIMEOUT", "The shell did not accept the connection")),
+			() => reject(new OpenwareError("TIMEOUT", "The shell did not accept the connection")),
 			timeoutMs,
 		);
 		promise.then((value) => {

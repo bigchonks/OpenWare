@@ -1,4 +1,4 @@
-import { type Audio, componentDb, lengthSeconds, spectrum } from "@suite/e2e/audio";
+import { type Audio, componentDb, lengthSeconds, spectrum } from "@openware/e2e/audio";
 import {
 	button,
 	choose,

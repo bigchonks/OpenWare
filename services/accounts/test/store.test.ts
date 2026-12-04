@@ -165,6 +165,21 @@ describe("sessions", () => {
 		expect(left).not.toContain(await sha256Hex(expiring));
 	});
 
+	it("renew once a day of their length has passed, and never after they expire", async () => {
+		const user = await newUser();
+		const token = await store.createSession(user.id);
+		const hash = await sha256Hex(token);
+		expect(await store.renewSession(token)).toBe(false);
+
+		await sql`UPDATE sessions SET expires_at = now() + interval '28 days' WHERE token_hash = ${hash}`;
+		expect(await store.renewSession(token)).toBe(true);
+		expect(await store.renewSession(token)).toBe(false);
+
+		await sql`UPDATE sessions SET expires_at = now() - interval '1 second' WHERE token_hash = ${hash}`;
+		expect(await store.renewSession(token)).toBe(false);
+		expect(await store.sessionUser(token)).toBeNull();
+	});
+
 	it("start without waiting for a session row another statement holds", async () => {
 		const user = await newUser();
 		const expired = await store.createSession(user.id);

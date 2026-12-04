@@ -1,9 +1,9 @@
 # The agent miner in a container. See docs/guides/devsim-miner.md.
-name: suite-miner
+name: openware-miner
 services:
   miner:
     build: .
-    image: suite-agent-miner
+    image: openware-agent-miner
     init: true
     restart: unless-stopped
     shm_size: 2gb

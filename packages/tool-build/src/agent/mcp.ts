@@ -3,7 +3,7 @@ import { type Io, part } from "./cli.ts";
 import type { AgentSession } from "./session.ts";
 
 // The Model Context Protocol server: JSON-RPC 2.0, one message to a line. It offers the six tools
-// suite_native::agent offers for a native tool, with the same words (docs/agents.md).
+// openware_native::agent offers for a native tool, with the same words (docs/agents.md).
 
 /** The revisions of the protocol this server speaks, newest first. */
 const VERSIONS = ["2025-06-18", "2025-03-26", "2024-11-05"];

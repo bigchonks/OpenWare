@@ -20,8 +20,8 @@ from similarity_samples import (
     prints,
 )
 
-from suite_harness.similarity.fingerprint import fingerprint, similarity
-from suite_harness.similarity.tokens import IDENT, NUMBER, STRING, tokenize
+from openware_harness.similarity.fingerprint import fingerprint, similarity
+from openware_harness.similarity.tokens import IDENT, NUMBER, STRING, tokenize
 
 FIXED_INPUT = "export const total = pages.filter((page) => page.rotation !== 0).length + 1;"
 FIXED_HASHES = frozenset({589068380564364425, 718186087739774864, 877794726996526508})
@@ -164,7 +164,7 @@ def test_fingerprints_are_stable() -> None:
 
 def test_fingerprints_are_stable_across_processes() -> None:
     script = (
-        "from suite_harness.similarity.fingerprint import fingerprint\n"
+        "from openware_harness.similarity.fingerprint import fingerprint\n"
         f"print(sorted(fingerprint({{'src/a.ts': [(1, {FIXED_INPUT!r})]}}).hashes))\n"
     )
     env = {**os.environ, "PYTHONHASHSEED": "12345"}

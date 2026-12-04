@@ -8,7 +8,7 @@ const NO_TOKENS = { coordinatorUrl: "", adminToken: "", releaseUrl: "", releaseT
 const ANSWERS: Record<string, unknown> = {
 	"/v1/controls": { paused_projects: ["retired"], banned_coldkeys: [] },
 	"/v1/spec": { main_commit: "a".repeat(40), projects: { "pdf-toolkit": {}, "audio-editor": {} } },
-	"/v1/dashboard": { merges: [], rounds: [], audits: [] },
+	"/v1/dashboard": { merges: [], rounds: [], audits: [], owner_merges: [] },
 	"/admin/state": {
 		environments: {
 			staging: { current: null, history: [] },
@@ -81,4 +81,37 @@ it("lets a project be typed while the spec cannot be read", async () => {
 	mount();
 	await vi.waitFor(() => expect(projectField()?.tagName).toBe("INPUT"));
 	expect(host.textContent).toContain("No project list is available");
+});
+
+it("lists owner merges with what each came to", async () => {
+	const merge = {
+		id: 2,
+		project: "pdf-toolkit",
+		status: "refused",
+		reason: "Foundation",
+		message: "MINER_BUILD: build failed",
+		commit: null,
+		recorded: false,
+		criteria: [],
+		bugs: [],
+		reopened_criteria: [],
+		reopened_bugs: [],
+		created_at: "2026-11-26T10:00:00+00:00",
+	};
+	const merged = { ...merge, id: 1, status: "merged", recorded: true, criteria: ["pdf.merge.add"] };
+	const previous = ANSWERS["/v1/dashboard"];
+	ANSWERS["/v1/dashboard"] = { merges: [], rounds: [], audits: [], owner_merges: [merge, merged] };
+	try {
+		settings.save({ ...NO_TOKENS, adminToken: "admin" });
+		mount();
+		await vi.waitFor(() => expect(host.textContent).toContain("MINER_BUILD: build failed"));
+		expect(host.textContent).toContain("Criteria met: pdf.merge.add");
+		const badges = [...host.querySelectorAll('[aria-labelledby="owner-merges-heading"] .badge')];
+		expect(badges.map((badge) => badge.className)).toEqual([
+			"badge badge--owner-merge-refused",
+			"badge badge--owner-merge-merged",
+		]);
+	} finally {
+		ANSWERS["/v1/dashboard"] = previous;
+	}
 });

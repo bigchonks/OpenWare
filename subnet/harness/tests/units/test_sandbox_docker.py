@@ -10,9 +10,9 @@ from pathlib import Path
 
 import pytest
 
-from suite_harness.sandbox import docker as sandbox
-from suite_harness.sandbox import image
-from suite_harness.sandbox.docker import (
+from openware_harness.sandbox import docker as sandbox
+from openware_harness.sandbox import image
+from openware_harness.sandbox.docker import (
     LIFETIME_SECONDS,
     OUTPUT_LIMIT,
     TAIL_BYTES,
@@ -22,7 +22,7 @@ from suite_harness.sandbox.docker import (
     remove_owned,
     run_bounded,
 )
-from suite_shared.errors import ErrorCode, HarnessError
+from openware_shared.errors import ErrorCode, HarnessError
 
 pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="the sandbox runs on Linux only")
 PY = sys.executable
@@ -126,8 +126,8 @@ def test_a_container_ends_by_itself_and_carries_its_owner(docker: Docker, tmp_pa
     box()
     owned, plain = docker.calls
     assert owned[0] == "run" and owned[-3:] == ["image", "sleep", str(LIFETIME_SECONDS)]
-    assert labels(owned) == ["suite-harness=1", f"suite-owner={owner}"]
-    assert labels(plain) == ["suite-harness=1"]
+    assert labels(owned) == ["openware-harness=1", f"openware-owner={owner}"]
+    assert labels(plain) == ["openware-harness=1"]
     assert owner == owner_of(tmp_path / "work") != owner_of(tmp_path / "other")
 
 
@@ -169,7 +169,7 @@ def test_a_step_over_its_time_ends_the_container_for_later_steps(docker: Docker)
 def test_what_a_killed_harness_left_is_removed_containers_first(docker: Docker) -> None:
     docker.state(ps=["c1", "c2"], network=["n1"])
     remove_owned("abc")
-    label = "label=suite-owner=abc"
+    label = "label=openware-owner=abc"
     assert docker.calls == [
         ["ps", "--all", "--quiet", "--filter", label],
         ["rm", "--force", "c1", "c2"],
@@ -208,19 +208,19 @@ def test_only_the_newest_sandbox_images_stay_after_one_is_built(
             return "\n".join(["<none>", *made])
         if args[:2] == ("image", "inspect"):
             return "\n".join(made[tag.split(":")[1]] for tag in args[4:])
-        if args[-1] == "suite-harness:in-use":
+        if args[-1] == "openware-harness:in-use":
             raise HarnessError(ErrorCode.VALIDATOR_DOCKER, "image is being used by a container")
         del made[args[-1].split(":")[1]]
         return ""
 
     monkeypatch.setattr(image, "docker", docker)
-    assert image.prune_images("suite-harness:new") == ["suite-harness:old"]
+    assert image.prune_images("openware-harness:new") == ["openware-harness:old"]
     assert set(made) == {"in-use", "main", "tree", "new"}
-    assert ("image", "rm", "suite-harness:in-use") in calls, "Docker keeps one that is in use"
+    assert ("image", "rm", "openware-harness:in-use") in calls, "Docker keeps one that is in use"
 
     calls.clear()
     del made["in-use"]
-    assert image.prune_images("suite-harness:new") == [] and len(calls) == 1, "three may stay"
+    assert image.prune_images("openware-harness:new") == [] and len(calls) == 1, "three may stay"
     made.update(a="not a time", b="2026-01-01T00:00:00Z")
-    assert image.prune_images("suite-harness:new") == [], "nothing goes on a guess"
+    assert image.prune_images("openware-harness:new") == [], "nothing goes on a guess"
     assert set(made) == {"main", "tree", "new", "a", "b"}

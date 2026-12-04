@@ -2,19 +2,19 @@ import { mkdtempSync, readFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { input, NativeApp, type Role, removeHome, setWaitTimeout } from "@openware/e2e/native";
 import { test as base, expect } from "@playwright/test";
-import { input, NativeApp, type Role, removeHome, setWaitTimeout } from "@suite/e2e/native";
 import { activate, reach, type Target } from "./interface-native-support.ts";
 import { expectRuns } from "./interface-support.ts";
 
-// The check of the suite's own controls for native tools (packages/native-sdk, `suite_native::ui`):
+// The check of Openware's own controls for native tools (packages/native-sdk, `openware_native::ui`):
 // the crate's gallery example is opened as a tool is, and each control is found and used with the
 // code the owner's interface check of a tool uses. A tool built from these controls therefore
-// passes that check for them. SUITE_NATIVE_APP names the gallery's binary:
+// passes that check for them. OPENWARE_NATIVE_APP names the gallery's binary:
 //
 //   cargo build --offline --manifest-path packages/native-sdk/Cargo.toml --example gallery
-//   SUITE_NATIVE_APP=target/native/debug/examples/gallery SUITE_BROWSERS=native \
-//     SUITE_FILES=tests/harness/native-controls.spec.ts SUITE_REPORT=/tmp/native-controls.json \
+//   OPENWARE_NATIVE_APP=target/native/debug/examples/gallery OPENWARE_BROWSERS=native \
+//     OPENWARE_FILES=tests/harness/native-controls.spec.ts OPENWARE_REPORT=/tmp/native-controls.json \
 //     bash tests/harness/native-session.sh -- pnpm exec playwright test -c tests/harness/playwright.config.ts
 
 interface Check {
@@ -64,6 +64,7 @@ const CHECKS: Check[] = [
 	},
 	inMixer("slider", "Track gain", "mixer.gain"),
 	inMixer("button", "Reset gain", "mixer.reset"),
+	inMixer("button", "Mute track", "mixer.mute"),
 	inMixer("menuitem", "Rename", "track.rename", ["Track menu"]),
 	inMixer("textbox", "Search steps", "mixer.search"),
 	inMixer("option", "Normalize", "history.go"),
@@ -87,11 +88,11 @@ const test = base.extend<object, { shared: Shared }>({
 		// biome-ignore lint/correctness/noEmptyPattern: Playwright reads a fixture's dependencies from this pattern.
 		async ({}, use) => {
 			setWaitTimeout();
-			const folder = mkdtempSync(join(tmpdir(), "suite-controls-"));
+			const folder = mkdtempSync(join(tmpdir(), "openware-controls-"));
 			const log = join(folder, "commands.log");
 			let app: NativeApp | undefined;
 			try {
-				app = await NativeApp.launch({ env: { SUITE_COMMAND_LOG: log } });
+				app = await NativeApp.launch({ env: { OPENWARE_COMMAND_LOG: log } });
 				await use({ app, log });
 			} finally {
 				if (app !== undefined) {
@@ -146,7 +147,7 @@ test("toggles read as pressed and checked", async ({ shared }) => {
 	await expect.poll(() => snap.isChecked()).toBe(!checked);
 });
 
-test("the window follows the language chosen in it, the suite's own words too", async ({
+test("the window follows the language chosen in it, Openware's own words too", async ({
 	shared,
 }) => {
 	const { app } = shared;

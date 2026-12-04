@@ -29,7 +29,7 @@ audio-editor run --open song.wav --save louder.flac --option format=flac select.
 
 ## The MCP server
 
-The server offers six tools, the same for every tool of the suite, so a tool with hundreds of commands does not fill an agent's context with them:
+The server offers six tools, the same for every tool of Openware, so a tool with hundreds of commands does not fill an agent's context with them:
 
 | Tool | What it does |
 |---|---|
@@ -67,9 +67,9 @@ Browser tools have no open-window connection: a page cannot be reached by a prog
 
 Nobody writes a tool's command line or MCP server by hand.
 
-- **The description of the commands** is `product/agents/<project>.json`: each command of the spec with its summary, arguments and result, and the options of saving from the tool SDK's state module. The owner writes it with `uv run suite-devsim agents`, and a test fails while a file is out of date.
-- **The command line and the server** are owner code, written twice with the same modes, tools and words: `suite_native::agent` in [`packages/native-sdk`](../packages/native-sdk/README.md#command-line-and-mcp-server) for a native tool, and `packages/tool-build/src/agent` for a browser tool. Their tests expect the same answers of both.
+- **The description of the commands** is `product/agents/<project>.json`: each command of the spec with its summary, arguments and result, and the options of saving from the tool SDK's state module. The owner writes it with `uv run openware-devsim agents`, and a test fails while a file is out of date.
+- **The command line and the server** are owner code, written twice with the same modes, tools and words: `openware_native::agent` in [`packages/native-sdk`](../packages/native-sdk/README.md#command-line-and-mcp-server) for a native tool, and `packages/tool-build/src/agent` for a browser tool. Their tests expect the same answers of both.
 - **A native tool** embeds its description and hands the module its answer to one request of the headless line protocol, the same answer its headless binary gives. For the open window it pumps `agent::Live` in every frame and gives the person the switch. Every native spec has the agents feature, whose criteria say so, as it has the updates feature; the winner check tries the open window itself.
 - **A browser tool** does nothing: its build writes `agent.mjs` beside the tool, from its `src/headless.ts`, its description and the owner's code, with everything it needs inside (`packages/tool-build/src/agent-build.ts`). The file is published with the build and is left out of the size budget, as no browser loads it. From a checkout, `node packages/tool-build/src/agent/tool.ts <tool> <mode>` runs the same thing without a build.
 
-A build's `agent.mjs` is served from the tool's address under the build's path. The suite's pages do not link to it yet.
+A build's `agent.mjs` is served from the tool's address under the build's path. Openware's pages do not link to it yet.

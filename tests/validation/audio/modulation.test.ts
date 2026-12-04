@@ -1,4 +1,4 @@
-import { type Audio, correlation, lengthSeconds, windowLevelsDb } from "@suite/e2e/audio";
+import { type Audio, correlation, lengthSeconds, windowLevelsDb } from "@openware/e2e/audio";
 import { expect, test } from "vitest";
 import { expectNear, exported, fixtureAudio, openEditor, selectAll, TOLERANCE } from "./support.ts";
 

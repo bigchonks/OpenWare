@@ -1,13 +1,13 @@
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { RESERVED_TOOL_IDS } from "@suite/structure/manifests";
+import { RESERVED_TOOL_IDS } from "@openware/structure/manifests";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { buildId } from "../src/build-id.ts";
 import { parseEnvironments, toolForOrigin } from "../src/environments.ts";
 import { LocalSource } from "../src/local/local-source.ts";
 import { buildMemory, localBuilds } from "../src/local/working-tree.ts";
-import { releaseStamp, releaseTime, SUITE_APP_ID, toolListProblems } from "../src/release.ts";
+import { OPENWARE_APP_ID, releaseStamp, releaseTime, toolListProblems } from "../src/release.ts";
 import { toolEntry } from "../src/testing.ts";
 
 describe("build ids", () => {
@@ -129,6 +129,27 @@ describe("release entries", () => {
 		]);
 	});
 
+	it("may name the file name extensions the tool opens", () => {
+		expect(problems({ opens: [".wav"] })).toEqual([]);
+		expect(problems({ opens: [".wav", ".mp3", ".7z"], version: "0.1.47" })).toEqual([]);
+		const most = Array.from({ length: 100 }, (_, index) => `.e${index}`);
+		expect(problems({ opens: most })).toEqual([]);
+		for (const opens of [
+			[],
+			[".wav", ".wav"],
+			["wav"],
+			[".WAV"],
+			["audio/*"],
+			["."],
+			[".abcdefghijk"],
+			[".wav", 5],
+			[...most, ".more"],
+			".wav",
+			null,
+		])
+			expect(problems({ opens })).toEqual(["demo: opens is invalid"]);
+	});
+
 	it("still refuse unknown fields", () => {
 		expect(problems({ notes: "x" })).toEqual(["demo: unexpected or missing fields"]);
 		expect(problems({ version: "0.1.47", downloads: [{ ...download, url: "x" }] })).toEqual([
@@ -142,7 +163,7 @@ describe("working-tree builds", () => {
 
 	/** A repository with one built tool, `demo`, whose build holds `files`. */
 	function tree(files: Record<string, string>): string {
-		const root = mkdtempSync(join(tmpdir(), "suite-tree-"));
+		const root = mkdtempSync(join(tmpdir(), "openware-tree-"));
 		onTestFinished(() => rmSync(root, { recursive: true, force: true }));
 		cpSync(join(REPO, "schemas"), join(root, "schemas"), { recursive: true });
 		mkdirSync(join(root, "product"));
@@ -180,36 +201,74 @@ describe("working-tree builds", () => {
 		expect(toolListProblems([build?.tool])).toEqual([]);
 	});
 
-	it("add the Suite app once it is packaged, under the id no tool may take", async () => {
+	it("add the Openware app once it is packaged, under the id no tool may take", async () => {
 		const root = tree({ "index.html": "<!doctype html>" });
 		const ids = async () => (await localBuilds(root, false)).map((build) => build.tool.id);
 		expect(await ids()).toEqual(["demo"]);
 		const dist = join(root, "apps/desktop/dist");
 		mkdirSync(dist, { recursive: true });
-		writeFileSync(join(dist, "suite-windows-x86_64.exe"), "app");
+		writeFileSync(join(dist, "openware-windows-x86_64.exe"), "app");
 		expect(await ids()).toEqual(["demo"]);
 		const download = {
 			os: "windows",
 			arch: "x86_64",
-			file: "suite-windows-x86_64.exe",
+			file: "openware-windows-x86_64.exe",
 			size: 3,
 			sha256: "d".repeat(64),
 			signature: "e".repeat(128),
 		};
 		writeFileSync(join(dist, "downloads.json"), JSON.stringify([download]));
 		writeFileSync(join(dist, "version.txt"), "0.1.3\n");
-		const [, suite] = await localBuilds(root, false);
-		expect(suite?.tool).toMatchObject({
-			id: SUITE_APP_ID,
-			name: "Suite",
-			project: "suite",
+		const [, openware] = await localBuilds(root, false);
+		expect(openware?.tool).toMatchObject({
+			id: OPENWARE_APP_ID,
+			name: "Openware",
+			project: "openware",
 			capabilities: [],
 			telemetry_events: [],
 			version: "0.1.3",
 			downloads: [download],
 		});
-		expect(toolListProblems([suite?.tool])).toEqual([]);
-		expect(RESERVED_TOOL_IDS).toEqual([SUITE_APP_ID]);
+		expect(toolListProblems([openware?.tool])).toEqual([]);
+		expect(RESERVED_TOOL_IDS).toContain(OPENWARE_APP_ID);
+	});
+
+	it("mark a browser build that packaging gave downloads as a browser tool with a desktop version", async () => {
+		const download = {
+			os: "windows",
+			arch: "x86_64",
+			file: "demo-windows-x86_64.exe",
+			size: 3,
+			sha256: "d".repeat(64),
+			signature: "e".repeat(128),
+		};
+		const files = {
+			"demo-windows-x86_64.exe": "app",
+			"downloads.json": JSON.stringify([download]),
+			"version.txt": "0.1.9\n",
+		};
+		const [wrapped] = await localBuilds(tree({ "index.html": "<!doctype html>", ...files }), false);
+		expect(wrapped?.tool).toMatchObject({ browser: true, version: "0.1.9", downloads: [download] });
+		expect(toolListProblems([wrapped?.tool])).toEqual([]);
+		const [desktop] = await localBuilds(tree(files), false);
+		expect(desktop?.tool).not.toHaveProperty("browser");
+		expect(toolListProblems([{ ...desktop?.tool, browser: false }])).toEqual([
+			"demo: browser is invalid",
+		]);
+		const { downloads: _, ...plain } = wrapped?.tool ?? {};
+		expect(toolListProblems([plain])).toEqual(["demo: browser needs downloads"]);
+	});
+
+	it("carry the file name extensions the manifest says the tool opens", async () => {
+		const root = tree({ "index.html": "<!doctype html>" });
+		expect((await localBuilds(root, false))[0]?.tool).not.toHaveProperty("opens");
+		writeFileSync(
+			join(root, "tools/demo/tool.yaml"),
+			'id: demo\nname: Demo\ncapabilities: []\nopens: [".wav", ".mp3"]\n',
+		);
+		const [build] = await localBuilds(root, false);
+		expect(build?.tool.opens).toEqual([".wav", ".mp3"]);
+		expect(toolListProblems([build?.tool])).toEqual([]);
 	});
 
 	it("leave the version out without version.txt, or when it holds no version", async () => {

@@ -8,24 +8,24 @@ x-harness-volumes: &harness-volumes
   - ${HARNESS_DIR}:${HARNESS_DIR}
 
 x-harness: &harness
-  SUITE_EVIDENCE_SCRIPT: ""
-  SUITE_HARNESS_CACHE: ${HARNESS_DIR}/cache
+  OPENWARE_EVIDENCE_SCRIPT: ""
+  OPENWARE_HARNESS_CACHE: ${HARNESS_DIR}/cache
 
 services:
   coordinator:
     volumes: *harness-volumes
     environment:
       <<: *harness
-      SUITE_COORDINATOR_WORK: ${HARNESS_DIR}/coordinator
+      OPENWARE_COORDINATOR_WORK: ${HARNESS_DIR}/coordinator
 
   validator-1:
     volumes: *harness-volumes
     environment:
       <<: *harness
-      SUITE_VALIDATOR_WORK: ${HARNESS_DIR}/validator-1
+      OPENWARE_VALIDATOR_WORK: ${HARNESS_DIR}/validator-1
 
   validator-2:
     volumes: *harness-volumes
     environment:
       <<: *harness
-      SUITE_VALIDATOR_WORK: ${HARNESS_DIR}/validator-2
+      OPENWARE_VALIDATOR_WORK: ${HARNESS_DIR}/validator-2

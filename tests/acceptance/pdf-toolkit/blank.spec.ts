@@ -1,4 +1,4 @@
-import { expect, test } from "@suite/e2e";
+import { expect, test } from "@openware/e2e";
 import { button, expectPages, openPdf, pageTile, savePdf, texts } from "./support.ts";
 
 test("pdf.blank.insert", async ({ page }) => {

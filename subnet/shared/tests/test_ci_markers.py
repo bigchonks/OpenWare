@@ -4,7 +4,7 @@ from pathlib import Path
 
 import yaml
 
-from suite_shared.repo import find_root
+from openware_shared.repo import find_root
 
 ROOT = find_root(Path(__file__))
 

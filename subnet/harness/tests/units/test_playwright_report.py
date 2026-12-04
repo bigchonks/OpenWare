@@ -1,6 +1,6 @@
 import json
 
-from suite_harness.gates import playwright_report
+from openware_harness.gates import playwright_report
 
 REPORT = {
     "config": {"rootDir": "/w/repo"},

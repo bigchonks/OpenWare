@@ -1,16 +1,18 @@
 import json
 import shutil
+import subprocess
+import time
 from pathlib import Path
 
 import pytest
 
-from suite_harness.gates.build import Step, native_headless
-from suite_harness.local import base
-from suite_harness.local.browser import title_filter
-from suite_harness.local.validation import CODE, CodeResult
-from suite_harness.sandbox.docker import KILLED, StepResult
-from suite_shared.errors import ErrorCode, HarnessError
-from suite_shared.projects import Project
+from openware_harness.gates.build import Step, native_headless
+from openware_harness.local import base
+from openware_harness.local.browser import title_filter
+from openware_harness.local.validation import CODE, CodeResult
+from openware_harness.sandbox.docker import KILLED, StepResult
+from openware_shared.errors import ErrorCode, HarnessError
+from openware_shared.projects import Project
 
 VALIDATION = "tests/validation/p/a.test.ts"
 SCHEMAS = Path(__file__).resolve().parents[4] / "schemas"
@@ -325,3 +327,233 @@ def test_downloads_stand_until_what_they_are_built_from_changes() -> None:
         "product/devsim.yaml",
     ):
         assert base.package_affected("tools/app", [path])
+    for path in ("apps/shell/src/app.tsx", "apps/window/src/main.rs", "scripts/window-package.sh"):
+        assert not base.package_affected("tools/app", [path]), "a native tool holds no window"
+
+
+def test_a_browser_tools_downloads_stand_until_the_shell_or_the_window_changes() -> None:
+    inputs = base.WINDOW_INPUTS
+    for path in (
+        "tools/app/src/main.rs",
+        "tests/validation/web/a.test.ts",
+        "scripts/native-package.sh",
+        "packages/tool-build/src/index.ts",
+        "apps/desktop/src/main.rs",
+    ):
+        assert not base.package_affected("tools/web", [path], inputs)
+    for path in (
+        "tools/web/src/main.ts",
+        "apps/shell/src/app.tsx",
+        "apps/window/src/main.rs",
+        "packages/native-sdk/src/lib.rs",
+        "packages/tool-sdk/src/client.ts",
+        "packages/tool-build/src/headers.ts",
+        "services/platform/src/content-types.ts",
+        "rust-toolchain.toml",
+        "scripts/window-package.sh",
+        "scripts/window-runtime.sh",
+        "product/devsim.yaml",
+    ):
+        assert base.package_affected("tools/web", [path], inputs)
+
+
+def _git(repo: Path, *args: str) -> str:
+    command = ["git", "-c", "user.name=t", "-c", "user.email=t@localhost", *args]
+    return subprocess.run(command, cwd=repo, capture_output=True, text=True, check=True).stdout
+
+
+def _commit(repo: Path, files: dict[str, str]) -> str:
+    for path, text in files.items():
+        (repo / path).parent.mkdir(parents=True, exist_ok=True)
+        (repo / path).write_text(text)
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-qm", "change")
+    return _git(repo, "rev-parse", "HEAD").strip()
+
+
+def test_the_desktop_window_is_named_by_what_it_is_built_from(tmp_path: Path) -> None:
+    _git(tmp_path, "init", "-q", "-b", "main")
+    without = _commit(tmp_path, {"tools/web/index.html": "a"})
+    settings = base.PackageSettings()
+    assert base.window_key(tmp_path, without, (), settings) is None, "no window, no desktop version"
+    sources = {
+        "apps/window/src/main.rs": "a",
+        "packages/native-sdk/src/lib.rs": "a",
+        "rust-toolchain.toml": "a",
+        "scripts/window-runtime.sh": "a",
+        "scripts/window-vendor.sh": "a",
+    }
+    unpackaged = _commit(tmp_path, sources)
+    assert base.window_key(tmp_path, unpackaged, (), settings) is None, "nothing packages with it"
+    first = _commit(tmp_path, {"scripts/window-package.sh": "a"})
+    key = base.window_key(tmp_path, first, ("windows",), settings)
+    assert key is not None and len(key) == 16
+    elsewhere = _commit(
+        tmp_path,
+        {"tools/web/index.html": "b", "apps/shell/a.ts": "a", "scripts/window-package.sh": "b"},
+    )
+    assert base.window_key(tmp_path, elsewhere, ("windows",), settings) == key
+    assert base.window_key(tmp_path, elsewhere, ("windows", "linux"), settings) != key
+    sites = base.PackageSettings("", (("stable", "https://openware.example"),))
+    assert base.window_key(tmp_path, elsewhere, ("windows",), sites) != key
+    versioned = base.PackageSettings("0.1.2")
+    assert base.window_key(tmp_path, elsewhere, ("windows",), versioned) == key, (
+        "it holds no version"
+    )
+    for path in sources:
+        changed = _commit(tmp_path, {path: path})
+        assert base.window_key(tmp_path, changed, ("windows",), settings) != key
+        key = base.window_key(tmp_path, changed, ("windows",), settings)
+
+
+RUNTIME_SCRIPT = """#!/usr/bin/env bash
+root="$(dirname "$0")/.."
+echo "run $* stable=${OPENWARE_UPDATE_STABLE:-} version=${OPENWARE_APP_VERSION:-}" >>"$root/runs.txt"
+[ -f "$root/killed" ] && exit 137
+echo "windows: skipped, the MinGW compiler is not installed"
+[ -f "$root/broken" ] && { echo "linux: the build failed"; exit 1; }
+echo program >"$2/openware-window-linux-x86_64"
+echo "linux: built openware-window-linux-x86_64"
+"""
+WINDOW_SCRIPT = """#!/usr/bin/env bash
+set -eu
+tool="${1:?}"
+root="$(dirname "$0")/.."
+echo "run $* runtime=$OPENWARE_WINDOW_RUNTIME version=${OPENWARE_APP_VERSION:-}" >>"$root/packaged.txt"
+dist="tools/$tool/dist"
+for written in "$tool-linux-x86_64.tar.gz" downloads.json version.txt; do
+	rm -f "${dist:?}/${written:?}"
+done
+echo "windows: skipped, the runtime has no program for it"
+[ -f "$root/unpackable" ] && { echo "linux: the build failed"; exit 1; }
+cat "$OPENWARE_WINDOW_RUNTIME/openware-window-linux-x86_64" "$dist/index.html" >"$dist/$tool-linux-x86_64.tar.gz"
+echo "[]" >"$dist/downloads.json"
+echo "${OPENWARE_APP_VERSION:-}" >"$dist/version.txt"
+echo "linux: packaged $tool-linux-x86_64.tar.gz, 9 bytes"
+"""
+
+
+def _window_base(cache: Path, commit: str, page: str = "page") -> Path:
+    repo = _built_base(cache, commit)
+    (repo / "scripts/window-runtime.sh").write_text(RUNTIME_SCRIPT)
+    (repo / "scripts/window-package.sh").write_text(WINDOW_SCRIPT)
+    (repo / "tools/web/dist").mkdir(parents=True)
+    (repo / "tools/web/dist/index.html").write_text(page)
+    (repo / "apps/shell/dist").mkdir(parents=True)
+    (repo / "apps/shell/dist/index.html").write_text("shell")
+    return repo
+
+
+def test_the_desktop_window_is_built_once_for_a_key_and_a_failure_is_kept(tmp_path: Path) -> None:
+    repo = _window_base(tmp_path, "c1")
+    sites = base.PackageSettings("0.1.2", (("stable", "https://openware.example"),))
+    assert base.runtime_outcome(tmp_path, "k1") is None
+    outcome = base.build_runtime(tmp_path, "c1", "k1", ("linux",), sites)
+    assert outcome.splitlines() == [
+        "windows: skipped, the MinGW compiler is not installed",
+        "linux: built openware-window-linux-x86_64",
+    ]
+    folder = base.runtime_folder(tmp_path, "k1")
+    assert base.has_runtime(outcome) and base.runtime_outcome(tmp_path, "k1") == outcome
+    assert (folder / "openware-window-linux-x86_64").read_text() == "program\n"
+    later = _window_base(tmp_path, "c2")
+    assert base.build_runtime(tmp_path, "c2", "k1") == outcome
+    scratch = folder.with_name("k1.new")
+    assert (repo / "runs.txt").read_text().splitlines() == [
+        f"run --out {scratch} linux stable=https://openware.example version="
+    ], "built once, with the sites and without a version"
+    assert not scratch.exists() and not (later / "runs.txt").exists()
+
+    (repo / "killed").touch()
+    killed = base.build_runtime(tmp_path, "c1", "k2")
+    assert killed == base.NO_RUNTIME and not base.has_runtime(killed)
+    assert base.runtime_outcome(tmp_path, "k2") is None, "the machine's fault is tried again"
+    assert not base.runtime_folder(tmp_path, "k2").with_name("k2.new").exists()
+    (repo / "killed").unlink()
+    (repo / "broken").touch()
+    failed = base.build_runtime(tmp_path, "c1", "k2")
+    assert failed.splitlines()[-2:] == ["linux: the build failed", base.NO_RUNTIME]
+    assert not base.has_runtime(failed)
+    (repo / "broken").unlink()
+    assert base.build_runtime(tmp_path, "c1", "k2") == failed, "kept until the key changes"
+    assert not base.has_runtime("windows: skipped, the MinGW compiler is not installed")
+
+    then = time.time() + 60
+    assert base.drop_runtimes(tmp_path, ["k1"], time.time() - 60) == [], "too new to remove"
+    assert base.drop_runtimes(tmp_path, ["k1"], then) == ["k2"]
+    assert folder.is_dir() and base.drop_runtimes(tmp_path, [], then) == ["k1"]
+
+
+def test_a_browser_tools_desktop_version_is_packaged_beside_its_browser_build(
+    tmp_path: Path,
+) -> None:
+    repo = _window_base(tmp_path, "c1")
+    base.build_runtime(tmp_path, "c1", "k1")
+    runtime = base.runtime_folder(tmp_path, "k1")
+    settings = base.PackageSettings("0.1.2")
+    inputs = base.window_inputs(tmp_path, "c1", "tools/web", "k1", "0.1.2")
+    outcome = base.package_window(tmp_path, "c1", "web", ("linux",), settings, runtime, inputs)
+    assert outcome.splitlines() == [
+        "windows: skipped, the runtime has no program for it",
+        "linux: packaged web-linux-x86_64.tar.gz, 9 bytes",
+    ]
+    dist = repo / "tools/web/dist"
+    assert (dist / "index.html").read_text() == "page", "the browser build stays"
+    assert (dist / "web-linux-x86_64.tar.gz").read_text() == "program\npage"
+    assert (dist / "version.txt").read_text() == "0.1.2\n"
+    assert base.package_window(tmp_path, "c1", "web", ("linux",), settings, runtime) == outcome
+    assert (repo / "packaged.txt").read_text().splitlines() == [
+        f"run web linux runtime={runtime} version=0.1.2"
+    ]
+    assert base.window_inputs(tmp_path, "c1", "tools/web", "k1", "0.1.2") == inputs, (
+        "the downloads are not among what they are made from"
+    )
+
+    same = _window_base(tmp_path, "c2")
+    assert base.reuse_window_package(tmp_path, "web", "tools/web", "c1", "c2", inputs)
+    assert (same / "tools/web/dist/web-linux-x86_64.tar.gz").read_text() == "program\npage"
+    assert (same / "tools/web/dist/downloads.json").is_file()
+    assert base.package_outcome(tmp_path, "c2", "web") == outcome
+    assert base.window_inputs(tmp_path, "c2", "tools/web", "k1", "0.1.2") == inputs
+
+    for commit, page, key, version in (
+        ("c3", "another page", "k1", "0.1.2"),
+        ("c4", "page", "k2", "0.1.2"),
+        ("c5", "page", "k1", "0.1.3"),
+    ):
+        folder = _window_base(tmp_path, commit, page)
+        other = base.window_inputs(tmp_path, commit, "tools/web", key, version)
+        assert other != inputs
+        assert not base.reuse_window_package(tmp_path, "web", "tools/web", "c1", commit, other)
+        assert base.package_outcome(tmp_path, commit, "web") is None
+        assert not (folder / "tools/web/dist/downloads.json").exists()
+    shell = _window_base(tmp_path, "c6")
+    (shell / "apps/shell/dist/index.html").write_text("another shell")
+    assert base.window_inputs(tmp_path, "c6", "tools/web", "k1", "0.1.2") != inputs
+
+
+def test_a_desktop_version_that_cannot_be_packaged_leaves_the_browser_build_alone(
+    tmp_path: Path,
+) -> None:
+    repo = _window_base(tmp_path, "c1")
+    base.build_runtime(tmp_path, "c1", "k1")
+    runtime = base.runtime_folder(tmp_path, "k1")
+    settings = base.PackageSettings("0.1.2")
+    (repo / "tools/web/dist/downloads.json").write_text("brought along")
+    (repo / "unpackable").touch()
+    failed = base.package_window(tmp_path, "c1", "web", (), settings, runtime, "made-from")
+    assert failed.splitlines()[-2:] == ["linux: the build failed", "not packaged"]
+    assert not base.has_downloads(failed)
+    assert sorted(path.name for path in (repo / "tools/web/dist").iterdir()) == ["index.html"]
+    later = _window_base(tmp_path, "c2")
+    assert not base.reuse_window_package(tmp_path, "web", "tools/web", "c1", "c2", "made-from")
+    assert sorted(path.name for path in (later / "tools/web/dist").iterdir()) == ["index.html"]
+
+    no_window = "windows: the build failed\n" + base.NO_RUNTIME
+    recorded = base.unpackaged(tmp_path, "c2", "web", settings, no_window)
+    assert recorded == "windows: the build failed\nnot packaged"
+    assert base.package_outcome(tmp_path, "c2", "web") == recorded
+    assert base.package_settings(tmp_path, "c2", "web") == settings.fingerprint
+    base.forget_package(tmp_path, "c1", "web")
+    assert base.package_outcome(tmp_path, "c1", "web") is None
+    assert not (tmp_path / "bases/c1/package-web.inputs").exists()

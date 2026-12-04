@@ -5,13 +5,13 @@ from typing import Any
 
 import pytest
 
-from suite_harness.patch import parse_patch
-from suite_harness.pipeline import Submission
-from suite_miner import cli
-from suite_miner.patch import PatchError, merge_base, project_change, working_tree_patch
-from suite_miner.submit import SubmitError
-from suite_miner.summary import summarise
-from suite_shared.repo import find_root
+from openware_harness.patch import parse_patch
+from openware_harness.pipeline import Submission
+from openware_miner import cli
+from openware_miner.patch import PatchError, merge_base, project_change, working_tree_patch
+from openware_miner.submit import SubmitError
+from openware_miner.summary import summarise
+from openware_shared.repo import find_root
 
 GIT = ["git", "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"]
 

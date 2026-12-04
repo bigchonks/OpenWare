@@ -1,10 +1,10 @@
 import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
-import { input, type NativeApp, type NativeLocator, type Role } from "@suite/e2e/native";
+import { input, type NativeApp, type NativeLocator, type Role } from "@openware/e2e/native";
 import { soon } from "./interface-support.ts";
 
 // How the owner's interface check finds and uses a native tool's control. The check of a tool
-// (interface-native.spec.ts) and the check of the suite's own controls (native-controls.spec.ts) both
+// (interface-native.spec.ts) and the check of Openware's own controls (native-controls.spec.ts) both
 // use it, so a tool built from those controls is used exactly as the controls were proven.
 
 export interface Target {
@@ -73,7 +73,7 @@ const MCP_ANSWER_MS = 20_000;
 export function mcpClient(binary: string, folder: string, env: Record<string, string>): McpClient {
 	const child = spawn(binary, ["mcp"], {
 		cwd: folder,
-		env: { SUITE_LANGUAGE: "en", ...process.env, ...env },
+		env: { OPENWARE_LANGUAGE: "en", ...process.env, ...env },
 	});
 	const waiting = new Map<number, (message: Record<string, unknown>) => void>();
 	let next = 1;

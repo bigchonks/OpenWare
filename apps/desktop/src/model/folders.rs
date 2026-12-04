@@ -1,4 +1,4 @@
-//! Where the Suite app keeps things on the person's computer. Nothing needs administrator rights.
+//! Where the Openware app keeps things on the person's computer. Nothing needs administrator rights.
 
 use std::path::PathBuf;
 
@@ -7,7 +7,7 @@ const LONGEST_ID: usize = 40;
 
 #[derive(Clone, Debug)]
 pub struct Folders {
-    /// The Suite app's own settings and its list of installed apps.
+    /// The Openware app's own settings and its list of installed apps.
     pub state: PathBuf,
     /// One folder for each installed app, named by the app's id.
     pub apps: PathBuf,
@@ -21,32 +21,32 @@ fn var(name: &str) -> Option<PathBuf> {
         .map(PathBuf::from)
 }
 
+/// Where the system looks for the entries of its application menu.
 #[cfg(windows)]
-fn defaults() -> (PathBuf, PathBuf) {
+fn menu() -> PathBuf {
     let local = var("LOCALAPPDATA").unwrap_or_else(std::env::temp_dir);
-    let roaming = var("APPDATA").unwrap_or_else(|| local.clone());
-    let menu = roaming.join("Microsoft/Windows/Start Menu/Programs/Suite");
-    (local.join(crate::ID).join("apps"), menu)
+    let roaming = var("APPDATA").unwrap_or(local);
+    roaming.join("Microsoft/Windows/Start Menu/Programs/Openware")
 }
 
 #[cfg(not(windows))]
-fn defaults() -> (PathBuf, PathBuf) {
+fn menu() -> PathBuf {
     let data = var("XDG_DATA_HOME")
         .or_else(|| var("HOME").map(|home| home.join(".local/share")))
         .unwrap_or_else(std::env::temp_dir);
-    (data.join(crate::ID).join("apps"), data.join("applications"))
+    data.join("applications")
 }
 
 impl Folders {
-    /// The person's own folders. `SUITE_APPS_HOME` and `SUITE_MENU_HOME` name others for the
-    /// apps and the menu entries, and `SUITE_AGENT_HOME` for the settings, as for every native
+    /// The person's own folders. `OPENWARE_APPS_HOME` and `OPENWARE_MENU_HOME` name others for the
+    /// apps and the menu entries, and `OPENWARE_AGENT_HOME` for the settings, as for every native
     /// tool.
     pub fn of_person() -> Self {
-        let (apps, menu) = defaults();
         Self {
-            state: suite_native::agent::live::home(crate::ID),
-            apps: var("SUITE_APPS_HOME").unwrap_or(apps),
-            menu: var("SUITE_MENU_HOME").unwrap_or(menu),
+            state: openware_native::agent::live::home(crate::ID),
+            // Every app looks for the installed apps there when it has a file for one of them.
+            apps: openware_native::handoff::apps_folder(),
+            menu: var("OPENWARE_MENU_HOME").unwrap_or_else(menu),
         }
     }
 
@@ -63,7 +63,7 @@ impl Folders {
 }
 
 /// Whether `id` is an id the platform gives an app. Only such an id names a folder: a catalog
-/// cannot make the Suite app write outside its apps folder.
+/// cannot make the Openware app write outside its apps folder.
 pub fn is_app_id(id: &str) -> bool {
     let plain = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-';
     id.len() <= LONGEST_ID

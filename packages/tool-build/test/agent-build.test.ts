@@ -19,7 +19,7 @@ export function createSession() {
 `;
 
 // A tool named example, as product/agents/example.json describes one, with a session of its own.
-const root = mkdtempSync(join(tmpdir(), "suite-agent-build-"));
+const root = mkdtempSync(join(tmpdir(), "openware-agent-build-"));
 const [toolDir, outDir] = [join(root, "example"), join(root, "example/dist")];
 mkdirSync(join(toolDir, "src"), { recursive: true });
 afterAll(() => rmSync(root, { recursive: true, force: true }));

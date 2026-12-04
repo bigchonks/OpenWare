@@ -1,5 +1,5 @@
+import { expect, test } from "@openware/e2e";
 import type { Locator } from "@playwright/test";
-import { expect, test } from "@suite/e2e";
 import {
 	alpha,
 	alphaTiles,

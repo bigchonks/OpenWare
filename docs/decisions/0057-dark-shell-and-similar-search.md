@@ -1,4 +1,4 @@
-# D57: A dark shell and Suite app with a new look, and a search that knows familiar software
+# D57: A dark shell and Openware app with a new look, and a search that knows familiar software
 
 Status: accepted.
 
@@ -14,7 +14,7 @@ The search matched each word against an app's name, description and project. It 
 - **Palette.** The dark palette moves from neutral grey with a blue accent to blue-black surfaces with an iris accent. The light palette takes the same accent hue. The values live in `packages/tool-sdk/src/theme.ts` as before, and the contrast tests are unchanged.
 - **Look.** The shell adds a signature gradient built from tokens (accent, info, success), used for a hairline around search fields, short rules and one heading line. Cards and an app's details header glow in the app's tile colour. Every colour in the shell's stylesheets still comes from a token.
 - **Navigation.** The header links to Apps, Files and Settings. Under 720px the links are a tab bar fixed to the bottom edge, with a Home tab, in place of the menu button. Quick search, a dialog opened from the header, from an app's bar or with Ctrl+K, lists apps and pages.
-- **The Suite app.** The desktop program ([D56](0056-suite-app.md)) follows: dark only, with no theme in its Preferences; apps as cards in a grid, lit in their tile colours; the sections at the side with icons; and the same search. Its search is a port, `apps/desktop/src/model/search.rs`, that reads the website's topics file, `apps/shell/src/search-topics.json`, and both pass the cases in `apps/shell/src/search-cases.json`.
+- **The Openware app.** The desktop program ([D56](0056-openware-app.md)) follows: dark only, with no theme in its Preferences; apps as cards in a grid, lit in their tile colours; the sections at the side with icons; and the same search. Its search is a port, `apps/desktop/src/model/search.rs`, that reads the website's topics file, `apps/shell/src/search-topics.json`, and both pass the cases in `apps/shell/src/search-cases.json`.
 - **Search.** `apps/shell/src/search.ts` replaces the word match. A word of a search fits an app when the app's text contains it, when it is one or two edits from a word of that text, or when it names a topic the app is about. `apps/shell/src/search-topics.json` lists, for each topic, the words that name it and the well-known programs for it. An app's topics are read from its own name, description and project, so the release manifest does not change.
 
 ## Consequences

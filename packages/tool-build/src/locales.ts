@@ -3,7 +3,7 @@ import { join } from "node:path";
 import type { Plugin } from "vite";
 
 // A tool's catalogs, one for each language, are data its page fetches when the shell names a
-// language (connect in @suite/tool-sdk): the build holds them beside the page, as written but
+// language (connect in @openware/tool-sdk): the build holds them beside the page, as written but
 // without the spacing. The source catalog is also part of the tool's code, which imports it.
 
 /** The folder of a tool, and of its build, that holds one catalog for each language. */
@@ -27,7 +27,7 @@ function packed(toolDir: string, name: string): string {
 /** Puts the tool's catalogs in its build, and serves them from the development server. */
 export function localesPlugin(toolDir: string): Plugin {
 	return {
-		name: "suite-locales",
+		name: "openware-locales",
 		generateBundle() {
 			for (const name of catalogs(toolDir)) {
 				const fileName = `${LOCALES}/${name}`;

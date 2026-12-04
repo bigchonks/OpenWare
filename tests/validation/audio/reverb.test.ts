@@ -1,4 +1,4 @@
-import { isSilent, lengthSeconds, rmsDb } from "@suite/e2e/audio";
+import { isSilent, lengthSeconds, rmsDb } from "@openware/e2e/audio";
 import { expect, test } from "vitest";
 import { expectNear, exported, openEditor, select, TOLERANCE } from "./support.ts";
 

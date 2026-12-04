@@ -33,6 +33,17 @@ describe("usage events", () => {
 		});
 	});
 
+	it("carry a desktop window's token, so its program passes them on", async () => {
+		const { send } = await freshTelemetry();
+		send("example", "file_inspected");
+		const sent = () => new Headers(fetchMock.mock.calls.at(-1)?.[1]?.headers);
+		expect(sent().has("X-Openware-Window")).toBe(false);
+		vi.stubGlobal("openwareWindow", Object.freeze({ app: "example", token: "c0ffee" }));
+		send("example", "file_inspected");
+		expect(sent().get("X-Openware-Window")).toBe("c0ffee");
+		expect(sent().get("Content-Type")).toBe("application/json");
+	});
+
 	it("are dropped beyond a burst, then let through again at one a second", async () => {
 		const { send, SEND_BURST, SEND_REFILL_MS } = await freshTelemetry();
 		for (let sent = 0; sent < SEND_BURST * 5; sent += 1) send("example", "moved");
@@ -72,6 +83,6 @@ describe("usage events", () => {
 			record("example", "moved");
 			send("example", "moved");
 		}
-		expect(window.suiteTelemetry?.()).toHaveLength(SEND_BURST + 3);
+		expect(window.openwareTelemetry?.()).toHaveLength(SEND_BURST + 3);
 	});
 });

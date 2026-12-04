@@ -7,6 +7,7 @@ import { AuditsTable } from "../ui/audits-table.tsx";
 import { ControlsSection } from "../ui/controls-section.tsx";
 import { Loaded, Section, Updated } from "../ui/loaded.tsx";
 import { MergesTable } from "../ui/merges-table.tsx";
+import { OwnerMergesTable } from "../ui/owner-merges-table.tsx";
 import { ReleasesPanel } from "../ui/releases-panel.tsx";
 import { RoundsTable } from "../ui/rounds-table.tsx";
 import { SettingsForm } from "../ui/settings-form.tsx";
@@ -55,6 +56,13 @@ export function OwnerPage() {
 				<NeedsToken token={settings.coordinator().token} service="coordinator admin">
 					<Loaded polled={dashboard}>
 						{(loaded) => <MergesTable merges={loaded().merges} onDone={refresh} />}
+					</Loaded>
+				</NeedsToken>
+			</Section>
+			<Section id="owner-merges" title="Owner merges">
+				<NeedsToken token={settings.coordinator().token} service="coordinator admin">
+					<Loaded polled={dashboard}>
+						{(loaded) => <OwnerMergesTable merges={loaded().owner_merges} />}
 					</Loaded>
 				</NeedsToken>
 			</Section>

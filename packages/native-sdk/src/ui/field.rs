@@ -238,7 +238,7 @@ impl<'a> Slider<'a> {
             *self.value = (*self.value + moved).clamp(low, high);
             response.mark_changed();
         }
-        // egui paints the handle at rest in the rail's colour, so the suite's goes over it.
+        // egui paints the handle at rest in the rail's colour, so Openware's goes over it.
         let rect = response.rect;
         let radius = rect.width().min(rect.height()) / 2.5;
         let part = ((*self.value - low) / (high - low)).clamp(0.0, 1.0) as f32;

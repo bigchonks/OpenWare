@@ -38,9 +38,9 @@ Each record states the context, the decision and its consequences. The table in 
 | [D32](0032-bugs-in-the-spec.md) | Bugs in the spec |
 | [D33](0033-signed-image-updates.md) | Signed image updates |
 | [D34](0034-audit-reports-to-the-owner.md) | Audit findings go to the owner |
-| [D35](0035-passkey-accounts.md) | Passkey accounts in our own Worker |
+| [D35](0035-passkey-accounts.md) | Passkey accounts in our own Worker (other ways to sign in added by D60) |
 | [D36](0036-serverless-postgres.md) | Neon Postgres through Hyperdrive |
-| [D37](0037-recovery-codes.md) | Recovery codes, no email |
+| [D37](0037-recovery-codes.md) | Recovery codes, no email (email addresses added by D60) |
 | [D38](0038-analytics-engine.md) | Analytics in Workers Analytics Engine |
 | [D39](0039-tool-styling-guidelines.md) | Tool styling guidelines enforced by checks |
 | [D40](0040-landing-catalog-and-app-tiles.md) | Landing page, app catalog and generated app tiles |
@@ -51,14 +51,20 @@ Each record states the context, the decision and its consequences. The table in 
 | [D45](0045-claims-change-any-tool-code.md) | A claim may change any of the tool's code |
 | [D46](0046-rust-benchmarks-count-fuel.md) | Rust benchmarks count fuel |
 | [D47](0047-priority-groups-and-dependencies.md) | Features in priority groups, with dependencies |
-| [D48](0048-suite-stylesheet.md) | A suite stylesheet that tools inherit and override |
+| [D48](0048-openware-stylesheet.md) | An Openware stylesheet that tools inherit and override |
 | [D49](0049-native-tools.md) | Native tools in Rust and egui, tested through the accessibility tree |
 | [D50](0050-validation-runs-code.md) | Validation runs code tests; the winner check runs the browser, with penalties by severity |
 | [D51](0051-desktop-downloads.md) | Desktop tools are packaged for Windows and Linux and downloaded from the platform |
 | [D52](0052-versions-and-in-app-updates.md) | Every tool has a version and a list of what is new; native tools update from inside, with signed downloads |
 | [D53](0053-native-controls.md) | Native tools build their interface from one owner-written set of controls, proven with the interface check's own code |
 | [D54](0054-tools-for-agents.md) | Every tool has a command line and an MCP server over its headless session, from owner code and a description written from the spec |
-| [D55](0055-languages.md) | Every tool is in every language of the suite: catalogs miners write, shown by owner code, with specs and checks in English and a pseudo-language that proves the text is the catalog's |
-| [D56](0056-suite-app.md) | The Suite app, a desktop program of the owner's, installs, opens, updates and removes every desktop app, from a release entry and a catalog address of its own, and installs only signed downloads |
-| [D57](0057-dark-shell-and-similar-search.md) | The shell and the Suite app are dark only, with a new look and palette; the shell gets a tab bar on phones and quick search; both find apps by the well-known programs for the same work |
+| [D55](0055-languages.md) | Every tool is in every language of Openware: catalogs miners write, shown by owner code, with specs and checks in English and a pseudo-language that proves the text is the catalog's |
+| [D56](0056-openware-app.md) | The Openware app, a desktop program of the owner's, installs, opens, updates and removes every desktop app, from a release entry and a catalog address of its own, and installs only signed downloads |
+| [D57](0057-dark-shell-and-similar-search.md) | The shell and the Openware app are dark only, with a new look and palette; the shell gets a tab bar on phones and quick search; both find apps by the well-known programs for the same work |
 | [D58](0058-public-subnet-validates-with-code.md) | The public subnet validates with the same code tests: a submission claims nothing, no model takes part, and the coordinator runs the winner check and records its penalty in the ledger |
+| [D59](0059-direct-merges.md) | The owner's own work merges without a round: a direct miner in the sim, direct work in the agent miner and the owner merge on the public subnet, each checked only for scope and for building |
+| [D60](0060-email-password-google-sign-in.md) | Google and email with a password sign in beside passkeys, in our own Worker: verified addresses, scrypt hashes, emailed codes through Cloudflare Email Sending, each way offered only when its credentials are set |
+| [D61](0061-openware-app-sign-in.md) | The Openware app signs in through the browser, optionally and for itself only: the browser hands a single-use code to the app on the same computer, and the app's session is a kind of its own that only reads the account |
+| [D62](0062-desktop-windows-for-browser-apps.md) | A browser app has a desktop version that works without a connection: its own signed download, one owner program with the shell and the app inside it, shown in the system's web engine, with accounts through the program when there is a connection |
+| [D63](0063-files-between-apps-on-the-computer.md) | A file goes from one installed app to another: apps declare the files they open, the Openware app records each installed app, and the platform's code sends a file by starting the other app with it; an app hears at once that a file waits for it |
+| [D64](0064-product-name-openware.md) | The product is named Openware, on `openware.app`: every shown name and every identifier in code carries the name |

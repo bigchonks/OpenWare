@@ -109,9 +109,11 @@ flowchart TB
 
 **Site and tools Workers** (owner, on Cloudflare). The platform. The site Worker serves the shell and the current release; the tools Worker serves each tool on its own origin, so tool code cannot touch the shell or other tools. Both only read the releases bucket. The site Worker also forwards `/api/` to the accounts Worker.
 
-**Suite app** (owner, on each user's computer). The desktop program that lists the apps of a release, installs, opens, updates and removes the desktop apps, and opens browser apps in the browser. It reads the platform's app catalog and installs only downloads the owner signed ([D56](decisions/0056-suite-app.md)).
+**Openware app** (owner, on each user's computer). The desktop program that lists the apps of a release, installs, opens, updates and removes the desktop apps, and opens browser apps in the browser or installs them as desktop apps. It reads the platform's app catalog and installs only downloads the owner signed ([D56](decisions/0056-openware-app.md)). A user can sign in to it with their account, through the browser; it works signed out too ([D61](decisions/0061-openware-app-sign-in.md)).
 
-**Accounts Worker** (owner, on Cloudflare). Part of the platform. It signs users in with passkeys and holds their sessions, recovery codes and cloud files, and records usage events. See [Inside the platform](#inside-the-platform).
+**Desktop window** (owner, on each user's computer). The program every browser app's desktop version is made from. A download is the program with the built shell and the app after it in the same file. It serves both to its own window with the system's web engine, kept apart as in a browser, so the app runs without a connection. With a connection it passes account requests on to the website, signs in through the user's browser and installs updates ([D62](decisions/0062-desktop-windows-for-browser-apps.md)).
+
+**Accounts Worker** (owner, on Cloudflare). Part of the platform. It signs users in with Google, an email address and password or a passkey, holds their sessions, recovery codes and cloud files, and records usage events. See [Inside the platform](#inside-the-platform).
 
 ## A round
 
@@ -187,8 +189,9 @@ flowchart LR
 
 - **Two kinds of origin.** The site Worker serves the shell origin. The tools Worker serves every tool origin. A tool frame can reach only its own origin, and talks to the shell through the bridge.
 - **Accounts behind the shell.** Browsers never call the accounts Worker directly. The site Worker forwards `/api/` on the shell origin to it through a service binding, so the session cookie belongs to the shell's origin and tools never see it. Tools get the signed-in user and cloud files only through the bridge, which the shell answers by calling `/api/` ([D35](decisions/0035-passkey-accounts.md)).
-- **Postgres through Hyperdrive.** Accounts, passkeys, sessions, recovery code hashes and the details of each cloud file live in serverless Postgres, Neon, which the Worker reaches through Cloudflare Hyperdrive. Local development and tests use Postgres in Docker through the same binding ([D36](decisions/0036-serverless-postgres.md)).
-- **User files in R2.** Cloud file contents live in their own R2 bucket, `suite-user-files`, apart from the releases bucket.
+- **Sign-in in our own Worker.** Passkeys, email with a password and Google all sign in to the same account, with no hosted sign-in service. Email goes out through Cloudflare Email Sending, and each way is offered only when its credentials are set ([D60](decisions/0060-email-password-google-sign-in.md)).
+- **Postgres through Hyperdrive.** Accounts, passkeys, password hashes, Google identities, sessions, recovery code hashes and the details of each cloud file live in serverless Postgres, Neon, which the Worker reaches through Cloudflare Hyperdrive. Local development and tests use Postgres in Docker through the same binding ([D36](decisions/0036-serverless-postgres.md)).
+- **User files in R2.** Cloud file contents live in their own R2 bucket, `openware-user-files`, apart from the releases bucket.
 - **Usage events in Analytics Engine.** Events from `telemetry.event` go to Workers Analytics Engine, without cookies, IP addresses or user ids ([D38](decisions/0038-analytics-engine.md)).
 - **Releases stay read-only.** The accounts Worker asks the site Worker for the current release, to check that a tool declares an event. It never touches the releases bucket, so the release service stays its only writer.
 
@@ -221,6 +224,7 @@ A validator's updater only installs images the owner signed, so a compromised re
 | Site and tools Workers | Platform | `services/platform/` | [platform.md](platform.md) |
 | Accounts Worker | Platform | `services/accounts/` | [platform.md](platform.md#accounts) |
 | Shell | Platform | `apps/shell/` | [platform.md](platform.md) |
-| Suite app | Platform | `apps/desktop/` | [README](../apps/desktop/README.md) |
+| Openware app | Platform | `apps/desktop/` | [README](../apps/desktop/README.md) |
+| Desktop window | Platform | `apps/window/` | [README](../apps/window/README.md) |
 | Tools | Platform, written by miners | `tools/` | [miner guide](guides/miner.md) |
 | Scoring and weights | Development | `subnet/shared/`, `product/scoring.yaml` | [scoring.md](scoring.md), [incentives.md](incentives.md) |

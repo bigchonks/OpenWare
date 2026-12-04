@@ -1,4 +1,4 @@
-import type { HeadlessFile, HeadlessSession, PdfState } from "@suite/tool-sdk/headless";
+import type { HeadlessFile, HeadlessSession, PdfState } from "@openware/tool-sdk/headless";
 import { commands as reverse } from "./features/reverse/state.ts";
 import { commands as rotate } from "./features/rotate/state.ts";
 import { openPdf, commands as workspace } from "./features/workspace/state.ts";

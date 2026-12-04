@@ -3,7 +3,7 @@
 // override ENVIRONMENTS.
 {
 	"$schema": "node_modules/wrangler/config-schema.json",
-	"name": "suite-site",
+	"name": "openware-site",
 	"main": "src/workers/site.ts",
 	"compatibility_date": "2026-11-01",
 	"assets": {
@@ -12,8 +12,8 @@
 		"run_worker_first": true,
 		"not_found_handling": "single-page-application"
 	},
-	"r2_buckets": [{ "binding": "RELEASES", "bucket_name": "suite-releases" }],
-	"services": [{ "binding": "ACCOUNTS", "service": "suite-accounts" }],
+	"r2_buckets": [{ "binding": "RELEASES", "bucket_name": "openware-releases" }],
+	"services": [{ "binding": "ACCOUNTS", "service": "openware-accounts" }],
 	"vars": {
 		"ENVIRONMENTS": [
 			{

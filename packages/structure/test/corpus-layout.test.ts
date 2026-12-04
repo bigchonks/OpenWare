@@ -276,7 +276,7 @@ const IMPORTS: MisplacedChange[] = [
 		apply: (repo) =>
 			repo.edit(
 				`${INSPECT}/state.ts`,
-				prepend('import { createFakePlatform } from "@suite/tool-sdk/testing";'),
+				prepend('import { createFakePlatform } from "@openware/tool-sdk/testing";'),
 			),
 	},
 	{
@@ -286,7 +286,7 @@ const IMPORTS: MisplacedChange[] = [
 		apply: (repo) =>
 			repo.edit(
 				`${INSPECT}/logic/build-report.ts`,
-				prepend('import type { FakePlatform } from "@suite/tool-sdk/testing";'),
+				prepend('import type { FakePlatform } from "@openware/tool-sdk/testing";'),
 			),
 	},
 	{
@@ -394,7 +394,7 @@ const IMPORTS: MisplacedChange[] = [
 		apply: (repo) =>
 			repo.write(
 				tool("bench/inspect.spec.ts"),
-				'import { createSignal } from "solid-js";\nimport { test } from "@suite/e2e";\n\ntest("x", () => {\n\tcreateSignal(0);\n});\n',
+				'import { createSignal } from "solid-js";\nimport { test } from "@openware/e2e";\n\ntest("x", () => {\n\tcreateSignal(0);\n});\n',
 			),
 	},
 ];

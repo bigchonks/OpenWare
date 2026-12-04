@@ -1,5 +1,5 @@
-import { expect, test } from "@suite/e2e";
-import type { PdfSummary } from "@suite/e2e/documents";
+import { expect, test } from "@openware/e2e";
+import type { PdfSummary } from "@openware/e2e/documents";
 import {
 	alphaTiles,
 	button,

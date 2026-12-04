@@ -1,6 +1,6 @@
 //! A native tool's text in the person's language (docs/languages.md).
 //!
-//! A tool keeps one catalog for each of the suite's languages in its `locales` folder, `en.json`
+//! A tool keeps one catalog for each of Openware's languages in its `locales` folder, `en.json`
 //! being the source, and compiles them in with [`catalogs!`](crate::catalogs). It calls
 //! [`install`] once, before it shows anything, and takes every word it shows from [`t`] or
 //! [`t_with`]. The language is the one the person chose, which is kept between sessions, or else
@@ -13,7 +13,7 @@ use std::sync::{OnceLock, PoisonError, RwLock};
 
 use serde_json::Value;
 
-/// The suite's languages, as every part of the platform reads them.
+/// Openware's languages, as every part of the platform reads them.
 const LIST: &str = include_str!("../../tool-sdk/src/languages.json");
 
 /// The language every tool is written in, which the specs name controls in.
@@ -26,14 +26,14 @@ pub const PSEUDO: &str = "en-XA";
 
 /// Names a language to start in where the person has chosen none, in place of the system's: a
 /// test's machine may be in any language, and the specs name controls in English.
-const LANGUAGE_VAR: &str = "SUITE_LANGUAGE";
+const LANGUAGE_VAR: &str = "OPENWARE_LANGUAGE";
 /// The file in the tool's folder that keeps the person's choice.
 const CHOICE: &str = "language";
 
 const PLAIN: &str = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
 const ACCENTED: &str = "ÅƁÇÐÉƑĜĤÎĴĶĻṀÑÖÞǪŔŠŢÛṼŴẊÝŽåƀçðéƒĝĥîĵķļɱñöþǫŕšţûṽŵẋýž";
 
-/// One of the suite's languages.
+/// One of Openware's languages.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Language {
     /// The language's tag, such as `pt-BR`, which also names its catalog file.
@@ -48,7 +48,7 @@ pub struct Language {
     pub rtl: bool,
 }
 
-/// The suite's languages, the source first.
+/// Openware's languages, the source first.
 pub fn languages() -> &'static [Language] {
     static LANGUAGES: OnceLock<Vec<Language>> = OnceLock::new();
     LANGUAGES.get_or_init(|| {
@@ -76,13 +76,13 @@ pub fn languages() -> &'static [Language] {
     })
 }
 
-/// Whether `code` is one of the suite's languages, or the pseudo-language.
+/// Whether `code` is one of Openware's languages, or the pseudo-language.
 pub fn is_language(code: &str) -> bool {
     code == PSEUDO || languages().iter().any(|each| each.code == code)
 }
 
-/// The suite's language closest to a system's: `pt_PT.UTF-8` gives `pt-BR`, `zh-TW` gives
-/// `zh-Hant`, and a language the suite does not have gives none.
+/// Openware's language closest to a system's: `pt_PT.UTF-8` gives `pt-BR`, `zh-TW` gives
+/// `zh-Hant`, and a language Openware does not have gives none.
 pub fn closest(wanted: &str) -> Option<&'static str> {
     let wanted = wanted.split(['.', '@']).next().unwrap_or_default();
     let wanted = wanted.replace('_', "-");
@@ -114,7 +114,7 @@ impl Catalogs {
     }
 }
 
-/// The catalogs of the crate that calls it, compiled in: one file for each of the suite's
+/// The catalogs of the crate that calls it, compiled in: one file for each of Openware's
 /// languages in its `locales` folder, or in the folder named, from the crate's own. A language
 /// with no file stops the build.
 #[macro_export]
@@ -141,7 +141,7 @@ macro_rules! __catalogs {
     };
 }
 
-/// The words the suite's own controls show, such as a dialog's Cancel.
+/// The words Openware's own controls show, such as a dialog's Cancel.
 const OWN: Catalogs = crate::catalogs!();
 
 /// A text, or its plural forms by category.
@@ -256,7 +256,7 @@ fn fill(template: &str, values: &[(&str, &dyn Display)]) -> String {
         })
 }
 
-/// The texts of a tool and of the suite's own controls, in one language.
+/// The texts of a tool and of Openware's own controls, in one language.
 struct Texts {
     code: String,
     files: [Catalogs; 2],
@@ -278,7 +278,7 @@ impl Texts {
         texts
     }
 
-    /// The texts of every set of catalogs in one language, the tool's own over the suite's.
+    /// The texts of every set of catalogs in one language, the tool's own over Openware's.
     fn load(&self, code: &str) -> Table {
         let tables = self.files.iter().map(|files| table(files.file(code)));
         tables.flatten().collect()
@@ -329,7 +329,7 @@ fn with<R>(read: impl FnOnce(&Texts) -> R) -> R {
     let installed = INSTALLED.read().unwrap_or_else(PoisonError::into_inner);
     match installed.as_ref() {
         Some(installed) => read(&installed.texts),
-        // A program that installed nothing has the suite's own words, in the source language.
+        // A program that installed nothing has Openware's own words, in the source language.
         None => read(&Texts::new(Catalogs::new(&[]), SOURCE)),
     }
 }
@@ -387,7 +387,7 @@ fn asked() -> Option<String> {
 /// Gives the program its texts: `catalogs` are the tool's, and `tool` names the folder that keeps
 /// the person's choice of language. Call it once, before anything is shown, in the program and in
 /// its headless binary alike. The language is then the person's choice, or else their system's,
-/// or else the source. `SUITE_LANGUAGE` names one to use in place of the system's.
+/// or else the source. `OPENWARE_LANGUAGE` names one to use in place of the system's.
 pub fn install(tool: &str, catalogs: Catalogs) {
     let offered = |code: String| Some(code).filter(|code| is_language(code));
     let kept = std::fs::read_to_string(choice_file(tool)).ok();
@@ -425,10 +425,10 @@ pub fn shown() -> Language {
 }
 
 /// Shows the program in `code` from the next frame on, and keeps the choice for the next
-/// session. A code that is not one of the suite's languages is a problem, and changes nothing.
+/// session. A code that is not one of Openware's languages is a problem, and changes nothing.
 pub fn set_language(code: &str) -> Result<(), String> {
     if !is_language(code) {
-        return Err(format!("{code} is not one of the suite's languages"));
+        return Err(format!("{code} is not one of Openware's languages"));
     }
     let tool = {
         let mut installed = INSTALLED.write().unwrap_or_else(PoisonError::into_inner);
@@ -497,12 +497,12 @@ mod tests {
     }
 
     #[test]
-    fn the_suites_own_words_are_in_every_language() {
+    fn the_openwares_own_words_are_in_every_language() {
         for language in languages() {
             let words = table(OWN.file(&language.code));
             assert!(
-                matches!(words.get("suite.cancel"), Some(Entry::Text(text)) if !text.is_empty()),
-                "{} has no suite.cancel",
+                matches!(words.get("openware.cancel"), Some(Entry::Text(text)) if !text.is_empty()),
+                "{} has no openware.cancel",
                 language.code
             );
         }
@@ -518,7 +518,7 @@ mod tests {
         );
         assert_eq!(texts.text("tracks.count", &[("count", &1)]), "1 track");
         assert_eq!(texts.text("tracks.count", &[("count", &4)]), "4 tracks");
-        assert_eq!(texts.text("suite.cancel", &[]), "Cancel");
+        assert_eq!(texts.text("openware.cancel", &[]), "Cancel");
         assert_eq!(texts.text("no.such.key", &[]), "no.such.key");
     }
 
@@ -531,7 +531,7 @@ mod tests {
             "a.wav gespeichert"
         );
         assert_eq!(texts.text("only.english", &[]), "Only here");
-        assert_eq!(texts.text("suite.cancel", &[]), "Abbrechen");
+        assert_eq!(texts.text("openware.cancel", &[]), "Abbrechen");
         texts.show("pl");
         let counted: Vec<String> = [1, 3, 5, 22]
             .iter()
@@ -585,7 +585,7 @@ mod tests {
     }
 
     #[test]
-    fn a_systems_language_gives_the_suites_closest() {
+    fn a_systems_language_gives_the_openwares_closest() {
         assert_eq!(closest("de_AT.UTF-8"), Some("de"));
         assert_eq!(closest("pt_PT"), Some("pt-BR"));
         assert_eq!(closest("pt-br"), Some("pt-BR"));

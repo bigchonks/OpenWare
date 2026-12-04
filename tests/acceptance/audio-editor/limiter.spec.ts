@@ -1,5 +1,5 @@
-import { test } from "@suite/e2e";
-import { lengthSeconds, peakDb } from "@suite/e2e/audio";
+import { test } from "@openware/e2e";
+import { lengthSeconds, peakDb } from "@openware/e2e/audio";
 import { applyEffect, expectNear, exportAudio, openWith, selectAll } from "./support.ts";
 
 const LIMITER: [string, ...string[]] = ["Effect", "Volume and Compression", "Limiter"];

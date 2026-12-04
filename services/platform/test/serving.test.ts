@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { cached, releasesReadOnce } from "../src/cached-source.ts";
-import { type Release, SUITE_APP_ID, type ToolRelease } from "../src/release.ts";
+import { OPENWARE_APP_ID, type Release, type ToolRelease } from "../src/release.ts";
 import { serveSite } from "../src/site-handler.ts";
 import { ReleaseReader, type ReleaseSource, releaseKeys } from "../src/store.ts";
 import {
@@ -362,7 +362,7 @@ describe("shell site", () => {
 		it("needs no browser headers and ignores the query", async () => {
 			const response = await serveSite(
 				new Request("http://staging.app.localhost:4173/releases/apps/demo.json?v=1", {
-					headers: { "User-Agent": "suite-native/0.1.47" },
+					headers: { "User-Agent": "openware-native/0.1.47" },
 				}),
 				{ source: store, configs: CONFIGS, assets: async () => new Response("shell") },
 			);
@@ -434,18 +434,47 @@ describe("shell site", () => {
 				version: null,
 				page: "http://staging.app.localhost:4173/apps/demo",
 				open: "http://staging.app.localhost:4173/t/demo",
+				opens: [],
 				changes: [],
 				downloads: [],
 			});
 		});
 
-		it("leaves out the Suite app, which has a feed of its own, and turned-off apps", async () => {
-			const suite = await desktopEntry(SUITE_APP_ID, desktopFiles("v1"));
-			await release([toolEntry("demo", build), { ...suite, version: "0.1.2" }]);
+		it("says which files each app opens, and leaves that out of an app's update feed", async () => {
+			await release([
+				{ ...toolEntry("demo", build), opens: [".wav", ".mp3"] },
+				toolEntry("plain", build),
+			]);
+			const { apps } = await (await site(at)).json();
+			expect(apps.map((app: { id: string; opens: string[] }) => [app.id, app.opens])).toEqual([
+				["demo", [".wav", ".mp3"]],
+				["plain", []],
+			]);
+			const feed = await site("http://staging.app.localhost:4173/releases/apps/demo.json");
+			expect(await feed.json()).not.toHaveProperty("opens");
+		});
+
+		it("gives a browser app with a desktop version both its address and its downloads", async () => {
+			const wrapped = {
+				...(await desktopEntry("demo", desktopFiles("v1"))),
+				browser: true as const,
+			};
+			await release([{ ...wrapped, version: "0.1.4" }]);
+			const [demo] = (await (await site(at)).json()).apps;
+			expect(demo.open).toBe("http://staging.app.localhost:4173/t/demo");
+			expect(demo.downloads[0].url).toBe(
+				`http://demo.staging-tools.localhost:4174/${wrapped.build}/demo-windows-x86_64.exe`,
+			);
+			expect(demo.version).toBe("0.1.4");
+		});
+
+		it("leaves out the Openware app, which has a feed of its own, and turned-off apps", async () => {
+			const openware = await desktopEntry(OPENWARE_APP_ID, desktopFiles("v1"));
+			await release([toolEntry("demo", build), { ...openware, version: "0.1.2" }]);
 			const ids = async () =>
 				(await (await site(at)).json()).apps.map((app: { id: string }) => app.id);
 			expect(await ids()).toEqual(["demo"]);
-			const own = await site("http://staging.app.localhost:4173/releases/apps/suite.json");
+			const own = await site("http://staging.app.localhost:4173/releases/apps/openware.json");
 			expect((await own.json()).version).toBe("0.1.2");
 			await setDisabled(bucket, ["demo"]);
 			expect(await ids()).toEqual([]);
@@ -520,13 +549,13 @@ describe("shell site", () => {
 		const tunnel = [
 			{
 				name: "staging" as const,
-				shell_origin: "https://suite-staging.example.com",
-				tools_origin: "https://suite-staging-tool-{tool}.example.com",
+				shell_origin: "https://openware-staging.example.com",
+				tools_origin: "https://openware-staging-tool-{tool}.example.com",
 			},
 		];
 		const read = vi.spyOn(bucket, "get");
 		const get = (path: string, type: string, status = 200) =>
-			serveSite(new Request(`http://suite-staging.example.com${path}`), {
+			serveSite(new Request(`http://openware-staging.example.com${path}`), {
 				source: store,
 				configs: tunnel,
 				assets: async () =>
@@ -535,7 +564,7 @@ describe("shell site", () => {
 		const script = await get("/assets/index-abc123.js", "text/javascript");
 		expect(script.headers.get("Content-Security-Policy")).toContain("frame-src 'none';");
 		expect(read).not.toHaveBeenCalled();
-		const framed = "frame-src https://suite-staging-tool-demo.example.com;";
+		const framed = "frame-src https://openware-staging-tool-demo.example.com;";
 		for (const status of [200, 304]) {
 			const page = await get("/t/demo", "text/html; charset=utf-8", status);
 			expect(page.headers.get("Content-Security-Policy")).toContain(framed);
@@ -573,61 +602,61 @@ describe("behind a tunnel that ends TLS", () => {
 	const configs = [
 		{
 			name: "staging" as const,
-			shell_origin: "https://suite-staging.example.com",
-			tools_origin: "https://suite-staging-tool-{tool}.example.com",
+			shell_origin: "https://openware-staging.example.com",
+			tools_origin: "https://openware-staging-tool-{tool}.example.com",
 		},
 	];
 
 	it("matches plain-http requests on host and answers with the configured https origins", async () => {
 		const response = await serveTool(
-			new Request(`http://suite-staging-tool-demo.example.com/${build}/`),
+			new Request(`http://openware-staging-tool-demo.example.com/${build}/`),
 			store,
 			configs,
 		);
 		expect(response.status).toBe(200);
 		const csp = response.headers.get("Content-Security-Policy") ?? "";
-		expect(csp).toContain("script-src 'self' https://suite-staging-tool-demo.example.com");
-		expect(csp).toContain("frame-ancestors https://suite-staging.example.com");
+		expect(csp).toContain("script-src 'self' https://openware-staging-tool-demo.example.com");
+		expect(csp).toContain("frame-ancestors https://openware-staging.example.com");
 	});
 
 	it("gives the update feed the configured https origins", async () => {
 		const response = await serveSite(
-			new Request("http://suite-staging.example.com/releases/apps/demo.json"),
+			new Request("http://openware-staging.example.com/releases/apps/demo.json"),
 			{ source: store, configs, assets: async () => new Response("shell") },
 		);
 		const feed = await response.json();
-		expect(feed.page).toBe("https://suite-staging.example.com/apps/demo");
+		expect(feed.page).toBe("https://openware-staging.example.com/apps/demo");
 		const desktop = await desktopEntry("demo", desktopFiles("v1"));
 		await seedRelease(bucket, "staging", desktop, "v1");
 		const again = await serveSite(
-			new Request("http://suite-staging.example.com/releases/apps/demo.json"),
+			new Request("http://openware-staging.example.com/releases/apps/demo.json"),
 			{ source: store, configs, assets: async () => new Response("shell") },
 		);
 		expect((await again.json()).downloads[0].url).toBe(
-			`https://suite-staging-tool-demo.example.com/${desktop.build}/demo-windows-x86_64.exe`,
+			`https://openware-staging-tool-demo.example.com/${desktop.build}/demo-windows-x86_64.exe`,
 		);
 	});
 
 	it("lists each released tool in frame-src when the pattern has no CSP wildcard", async () => {
-		const response = await serveSite(new Request("http://suite-staging.example.com/"), {
+		const response = await serveSite(new Request("http://openware-staging.example.com/"), {
 			source: store,
 			configs,
 			assets: async () =>
 				new Response("<!doctype html>", { headers: { "Content-Type": "text/html" } }),
 		});
 		expect(response.headers.get("Content-Security-Policy")).toContain(
-			"frame-src https://suite-staging-tool-demo.example.com;",
+			"frame-src https://openware-staging-tool-demo.example.com;",
 		);
 	});
 
 	it("pins the configured https origins to https, though the request arrived as http", async () => {
-		const shell = await serveSite(new Request("http://suite-staging.example.com/"), {
+		const shell = await serveSite(new Request("http://openware-staging.example.com/"), {
 			source: store,
 			configs,
 			assets: async () => new Response("<!doctype html>"),
 		});
 		const frame = await serveTool(
-			new Request(`http://suite-staging-tool-demo.example.com/${build}/`),
+			new Request(`http://openware-staging-tool-demo.example.com/${build}/`),
 			store,
 			configs,
 		);

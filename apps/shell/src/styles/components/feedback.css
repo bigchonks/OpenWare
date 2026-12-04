@@ -4,35 +4,35 @@ progress {
 	inline-size: 100%;
 	block-size: 6px;
 	border: 0;
-	border-radius: var(--suite-radius-full);
-	background: var(--suite-surface-active);
-	color: var(--suite-accent-fill);
+	border-radius: var(--openware-radius-full);
+	background: var(--openware-surface-active);
+	color: var(--openware-accent-fill);
 	overflow: hidden;
 	appearance: none;
 }
 
 progress::-webkit-progress-bar {
-	border-radius: var(--suite-radius-full);
-	background: var(--suite-surface-active);
+	border-radius: var(--openware-radius-full);
+	background: var(--openware-surface-active);
 }
 
 progress::-webkit-progress-value {
-	border-radius: var(--suite-radius-full);
-	background: var(--progress-fill, var(--suite-accent-fill));
-	transition: inline-size var(--motion) var(--suite-easing);
+	border-radius: var(--openware-radius-full);
+	background: var(--progress-fill, var(--openware-accent-fill));
+	transition: inline-size var(--motion) var(--openware-easing);
 }
 
 progress::-moz-progress-bar {
-	border-radius: var(--suite-radius-full);
-	background: var(--progress-fill, var(--suite-accent-fill));
+	border-radius: var(--openware-radius-full);
+	background: var(--progress-fill, var(--openware-accent-fill));
 }
 
 progress[data-tone="warning"] {
-	--progress-fill: var(--suite-warning);
+	--progress-fill: var(--openware-warning);
 }
 
 progress[data-tone="danger"] {
-	--progress-fill: var(--suite-danger);
+	--progress-fill: var(--openware-danger);
 }
 
 progress:indeterminate,
@@ -41,13 +41,13 @@ progress:indeterminate::-webkit-progress-bar {
 		linear-gradient(
 			90deg,
 			transparent 0%,
-			var(--suite-accent-fill) 35%,
-			var(--suite-accent-fill) 65%,
+			var(--openware-accent-fill) 35%,
+			var(--openware-accent-fill) 65%,
 			transparent 100%
 		)
 		0 0 / 40% 100% no-repeat,
-		var(--suite-surface-active);
-	animation: progress-slide 1.4s var(--suite-easing) infinite;
+		var(--openware-surface-active);
+	animation: progress-slide 1.4s var(--openware-easing) infinite;
 }
 
 progress:indeterminate::-moz-progress-bar {
@@ -67,8 +67,8 @@ progress:indeterminate::-moz-progress-bar {
 	display: inline-block;
 	inline-size: 16px;
 	block-size: 16px;
-	border: 2px solid var(--suite-surface-active);
-	border-block-start-color: var(--suite-accent);
+	border: 2px solid var(--openware-surface-active);
+	border-block-start-color: var(--openware-accent);
 	border-radius: 50%;
 	vertical-align: middle;
 	animation: spin 0.8s linear infinite;
@@ -84,12 +84,12 @@ progress:indeterminate::-moz-progress-bar {
 .loading {
 	display: flex;
 	align-items: center;
-	gap: var(--suite-space-3);
-	color: var(--suite-text-muted);
+	gap: var(--openware-space-3);
+	color: var(--openware-text-muted);
 }
 
 .page-loading {
-	padding-block: var(--suite-space-6);
+	padding-block: var(--openware-space-6);
 }
 
 /* Content that could not be loaded: what failed, then the way to try again. */
@@ -97,8 +97,8 @@ progress:indeterminate::-moz-progress-bar {
 	display: flex;
 	flex-direction: column;
 	align-items: flex-start;
-	gap: var(--suite-space-3);
-	padding-block: var(--suite-space-6);
+	gap: var(--openware-space-3);
+	padding-block: var(--openware-space-6);
 }
 
 .load-error > p {
@@ -115,17 +115,17 @@ progress:indeterminate::-moz-progress-bar {
  * it matters; a danger notice is a failed step and starts with an icon.
  */
 .notice {
-	--notice-bg: var(--suite-surface-hover);
-	--notice-icon: var(--suite-text-muted);
+	--notice-bg: var(--openware-surface-hover);
+	--notice-icon: var(--openware-text-muted);
 	display: flex;
 	align-items: flex-start;
-	gap: var(--suite-space-2);
+	gap: var(--openware-space-2);
 	margin: 0;
-	padding: var(--suite-space-2) var(--suite-space-3);
-	border-radius: var(--suite-radius);
+	padding: var(--openware-space-2) var(--openware-space-3);
+	border-radius: var(--openware-radius);
 	background: var(--notice-bg);
-	color: var(--suite-text);
-	font-size: var(--suite-font-size-sm);
+	color: var(--openware-text);
+	font-size: var(--openware-font-size-sm);
 }
 
 .notice > .icon {
@@ -134,13 +134,13 @@ progress:indeterminate::-moz-progress-bar {
 }
 
 .notice--warning {
-	--notice-bg: var(--suite-warning-subtle);
-	--notice-icon: var(--suite-warning);
+	--notice-bg: var(--openware-warning-subtle);
+	--notice-icon: var(--openware-warning);
 }
 
 .notice--danger {
-	--notice-bg: var(--suite-danger-subtle);
-	--notice-icon: var(--suite-danger);
+	--notice-bg: var(--openware-danger-subtle);
+	--notice-icon: var(--openware-danger);
 }
 
 @media (prefers-reduced-motion: reduce) {

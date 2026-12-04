@@ -1,4 +1,4 @@
-import { lengthSeconds, peakDb, rmsDb } from "@suite/e2e/audio";
+import { lengthSeconds, peakDb, rmsDb } from "@openware/e2e/audio";
 import {
 	applyEffect,
 	expect,

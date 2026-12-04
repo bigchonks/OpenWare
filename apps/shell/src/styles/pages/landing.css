@@ -7,7 +7,8 @@
 .hero {
 	position: relative;
 	z-index: 1;
-	padding-block: clamp(var(--suite-space-12), 9vw, 7rem) clamp(var(--suite-space-10), 6vw, 4.5rem);
+	padding-block: clamp(var(--openware-space-12), 9vw, 7rem)
+		clamp(var(--openware-space-10), 6vw, 4.5rem);
 	text-align: center;
 }
 
@@ -19,7 +20,7 @@
 	z-index: -1;
 	background-image: radial-gradient(
 		circle at 1px 1px,
-		color-mix(in srgb, var(--suite-text) 16%, transparent) 1px,
+		color-mix(in srgb, var(--openware-text) 16%, transparent) 1px,
 		transparent 0
 	);
 	background-size: 28px 28px;
@@ -31,7 +32,7 @@
 	display: flex;
 	flex-direction: column;
 	align-items: center;
-	gap: var(--suite-space-6);
+	gap: var(--openware-space-6);
 }
 
 .hero__inner > * {
@@ -41,23 +42,23 @@
 .hero__pill {
 	display: inline-flex;
 	align-items: center;
-	gap: var(--suite-space-2);
-	min-block-size: var(--suite-control-height-small);
-	padding: var(--suite-space-1) var(--suite-space-3);
+	gap: var(--openware-space-2);
+	min-block-size: var(--openware-control-height-small);
+	padding: var(--openware-space-1) var(--openware-space-3);
 	border: 1px solid var(--hairline);
-	border-radius: var(--suite-radius-full);
-	background: color-mix(in srgb, var(--suite-surface) 70%, transparent);
-	color: var(--suite-text-muted);
-	font-size: var(--suite-font-size-sm);
-	font-weight: var(--suite-font-weight-medium);
+	border-radius: var(--openware-radius-full);
+	background: color-mix(in srgb, var(--openware-surface) 70%, transparent);
+	color: var(--openware-text-muted);
+	font-size: var(--openware-font-size-sm);
+	font-weight: var(--openware-font-weight-medium);
 }
 
 .hero__pulse {
 	position: relative;
-	inline-size: var(--suite-space-2);
-	block-size: var(--suite-space-2);
+	inline-size: var(--openware-space-2);
+	block-size: var(--openware-space-2);
 	border-radius: 50%;
-	background: var(--suite-success);
+	background: var(--openware-success);
 }
 
 /* The ring grows by transform and opacity alone, so the browser animates it off the main thread. */
@@ -67,7 +68,7 @@
 	inset: 0;
 	border-radius: inherit;
 	background: inherit;
-	animation: hero-pulse 2.4s var(--suite-easing) infinite;
+	animation: hero-pulse 2.4s var(--openware-easing) infinite;
 }
 
 @keyframes hero-pulse {
@@ -96,15 +97,15 @@
 
 .hero__lead {
 	max-inline-size: 36em;
-	color: var(--suite-text-muted);
-	font-size: clamp(var(--suite-font-size-lg), 1.7vw, var(--suite-font-size-xl));
+	color: var(--openware-text-muted);
+	font-size: clamp(var(--openware-font-size-lg), 1.7vw, var(--openware-font-size-xl));
 }
 
 .hero__search {
 	display: grid;
-	gap: var(--suite-space-3);
+	gap: var(--openware-space-3);
 	inline-size: min(100%, 40rem);
-	margin-block-start: var(--suite-space-2);
+	margin-block-start: var(--openware-space-2);
 }
 
 .hero__examples {
@@ -112,26 +113,26 @@
 	flex-wrap: wrap;
 	align-items: center;
 	justify-content: center;
-	gap: var(--suite-space-2);
+	gap: var(--openware-space-2);
 	margin: 0;
-	color: var(--suite-text-muted);
-	font-size: var(--suite-font-size-sm);
+	color: var(--openware-text-muted);
+	font-size: var(--openware-font-size-sm);
 }
 
 .hero__examples > .chip {
-	min-block-size: var(--suite-control-height-small);
-	font-size: var(--suite-font-size-sm);
+	min-block-size: var(--openware-control-height-small);
+	font-size: var(--openware-font-size-sm);
 }
 
 .hero__actions {
 	display: flex;
 	flex-wrap: wrap;
 	justify-content: center;
-	gap: var(--suite-space-3);
+	gap: var(--openware-space-3);
 }
 
 .landing-section {
-	padding-block: clamp(var(--suite-space-10), 6vw, 5rem);
+	padding-block: clamp(var(--openware-space-10), 6vw, 5rem);
 }
 
 .landing-section__header {
@@ -139,46 +140,46 @@
 	flex-wrap: wrap;
 	align-items: flex-end;
 	justify-content: space-between;
-	gap: var(--suite-space-3) var(--suite-space-6);
-	margin-block-end: var(--suite-space-8);
+	gap: var(--openware-space-3) var(--openware-space-6);
+	margin-block-end: var(--openware-space-8);
 }
 
 .section-header > h2 {
-	margin: 0 0 var(--suite-space-2);
-	font-size: clamp(var(--suite-font-size-2xl), 3.4vw, 2.5rem);
+	margin: 0 0 var(--openware-space-2);
+	font-size: clamp(var(--openware-font-size-2xl), 3.4vw, 2.5rem);
 	letter-spacing: -0.03em;
 }
 
 .section-header > p:last-child {
 	margin: 0;
-	color: var(--suite-text-muted);
-	font-size: var(--suite-font-size-lg);
+	color: var(--openware-text-muted);
+	font-size: var(--openware-font-size-lg);
 }
 
 .landing-section__header > .arrow-link {
-	min-block-size: var(--suite-control-height);
+	min-block-size: var(--openware-control-height);
 }
 
-/* Why Suite: four cards of two widths, each lit in a colour of its own. */
+/* Why Openware: four cards of two widths, each lit in a colour of its own. */
 .bento {
 	display: grid;
 	grid-template-columns: repeat(12, minmax(0, 1fr));
-	gap: var(--suite-space-4);
+	gap: var(--openware-space-4);
 	margin: 0;
 	padding: 0;
 	list-style: none;
 }
 
 .bento__card {
-	--bento-hue: var(--suite-accent);
+	--bento-hue: var(--openware-accent);
 	position: relative;
 	display: flex;
 	flex-direction: column;
 	grid-column: span 7;
 	min-block-size: 15rem;
 	margin: 0;
-	padding: var(--suite-space-8);
-	border: 1px solid var(--suite-border);
+	padding: var(--openware-space-8);
+	border: 1px solid var(--openware-border);
 	border-radius: var(--radius-hero);
 	background: var(--panel);
 	overflow: hidden;
@@ -190,15 +191,15 @@
 }
 
 .bento__card:nth-child(4n + 2) {
-	--bento-hue: var(--suite-info);
+	--bento-hue: var(--openware-info);
 }
 
 .bento__card:nth-child(4n + 3) {
-	--bento-hue: var(--suite-success);
+	--bento-hue: var(--openware-success);
 }
 
 .bento__card:nth-child(4n + 4) {
-	--bento-hue: var(--suite-warning);
+	--bento-hue: var(--openware-warning);
 }
 
 .bento__card::before {
@@ -219,8 +220,8 @@
 .bento__icon {
 	display: grid;
 	place-items: center;
-	inline-size: var(--suite-space-12);
-	block-size: var(--suite-space-12);
+	inline-size: var(--openware-space-12);
+	block-size: var(--openware-space-12);
 	margin-block-end: auto;
 	border: 1px solid color-mix(in srgb, var(--bento-hue) 40%, transparent);
 	border-radius: var(--radius-panel);
@@ -229,36 +230,36 @@
 }
 
 .bento__card > h3 {
-	margin: var(--suite-space-8) 0 var(--suite-space-2);
-	font-size: var(--suite-font-size-xl);
+	margin: var(--openware-space-8) 0 var(--openware-space-2);
+	font-size: var(--openware-font-size-xl);
 }
 
 .bento__card > p {
 	max-inline-size: 34em;
 	margin: 0;
-	color: var(--suite-text-muted);
-	font-size: var(--suite-font-size-lg);
+	color: var(--openware-text-muted);
+	font-size: var(--openware-font-size-lg);
 }
 
-/* The Suite app's download: a wide card with a gradient hairline. */
+/* The Openware app's download: a wide card with a gradient hairline. */
 .desktop-call {
 	position: relative;
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
 	justify-content: space-between;
-	gap: var(--suite-space-6) var(--suite-space-10);
-	padding: clamp(var(--suite-space-6), 4vw, var(--suite-space-12));
+	gap: var(--openware-space-6) var(--openware-space-10);
+	padding: clamp(var(--openware-space-6), 4vw, var(--openware-space-12));
 	border: 1px solid transparent;
 	border-radius: var(--radius-hero);
 	background:
 		radial-gradient(
 			50rem 18rem at 100% 0%,
-			color-mix(in srgb, var(--suite-accent-fill) 22%, transparent),
+			color-mix(in srgb, var(--openware-accent-fill) 22%, transparent),
 			transparent 70%
 		)
 		padding-box,
-		linear-gradient(var(--suite-surface), var(--suite-surface)) padding-box,
+		linear-gradient(var(--openware-surface), var(--openware-surface)) padding-box,
 		var(--aurora) border-box;
 }
 
@@ -267,35 +268,35 @@
 }
 
 .desktop-call__copy > h2 {
-	margin: 0 0 var(--suite-space-2);
-	font-size: clamp(var(--suite-font-size-2xl), 3vw, var(--suite-font-size-3xl));
+	margin: 0 0 var(--openware-space-2);
+	font-size: clamp(var(--openware-font-size-2xl), 3vw, var(--openware-font-size-3xl));
 	letter-spacing: -0.03em;
 }
 
 .desktop-call__copy > p:last-child {
 	max-inline-size: 36em;
 	margin: 0;
-	color: var(--suite-text-muted);
-	font-size: var(--suite-font-size-lg);
+	color: var(--openware-text-muted);
+	font-size: var(--openware-font-size-lg);
 }
 
-.suite-download {
+.openware-download {
 	display: flex;
 	flex-direction: column;
 	align-items: flex-start;
-	gap: var(--suite-space-3);
+	gap: var(--openware-space-3);
 }
 
-.suite-download__availability {
+.openware-download__availability {
 	margin: 0;
-	font-weight: var(--suite-font-weight-medium);
+	font-weight: var(--openware-font-weight-medium);
 }
 
 /* How it works: three steps on one rule, each starting with a gradient segment. */
 .steps {
 	display: grid;
 	grid-template-columns: repeat(3, minmax(0, 1fr));
-	gap: var(--suite-space-8);
+	gap: var(--openware-space-8);
 	margin: 0;
 	padding: 0;
 	list-style: none;
@@ -304,8 +305,8 @@
 .step {
 	position: relative;
 	margin: 0;
-	padding-block-start: var(--suite-space-6);
-	border-block-start: 1px solid var(--suite-border);
+	padding-block-start: var(--openware-space-6);
+	border-block-start: 1px solid var(--openware-border);
 }
 
 .step::before {
@@ -313,53 +314,53 @@
 	position: absolute;
 	inset-block-start: -1px;
 	inset-inline-start: 0;
-	inline-size: var(--suite-space-12);
+	inline-size: var(--openware-space-12);
 	block-size: 2px;
-	border-radius: var(--suite-radius-full);
+	border-radius: var(--openware-radius-full);
 	background: var(--aurora);
 }
 
 .step__number {
 	display: block;
-	margin-block-end: var(--suite-space-3);
-	color: var(--suite-accent);
-	font-family: var(--suite-font-mono);
-	font-size: var(--suite-font-size-sm);
-	font-weight: var(--suite-font-weight-medium);
+	margin-block-end: var(--openware-space-3);
+	color: var(--openware-accent);
+	font-family: var(--openware-font-mono);
+	font-size: var(--openware-font-size-sm);
+	font-weight: var(--openware-font-weight-medium);
 	letter-spacing: 0.14em;
 }
 
 .step > h3 {
-	margin: 0 0 var(--suite-space-2);
-	font-size: var(--suite-font-size-xl);
+	margin: 0 0 var(--openware-space-2);
+	font-size: var(--openware-font-size-xl);
 }
 
 .step > p {
 	margin: 0;
-	color: var(--suite-text-muted);
-	font-size: var(--suite-font-size-lg);
+	color: var(--openware-text-muted);
+	font-size: var(--openware-font-size-lg);
 }
 
 .landing-section--closing {
-	padding-block-end: clamp(var(--suite-space-12), 8vw, 6rem);
+	padding-block-end: clamp(var(--openware-space-12), 8vw, 6rem);
 }
 
 .closing {
 	display: flex;
 	flex-direction: column;
 	align-items: center;
-	gap: var(--suite-space-4);
-	padding: clamp(var(--suite-space-10), 7vw, 5rem) var(--suite-space-6);
+	gap: var(--openware-space-4);
+	padding: clamp(var(--openware-space-10), 7vw, 5rem) var(--openware-space-6);
 	border: 1px solid transparent;
 	border-radius: var(--radius-hero);
 	background:
 		radial-gradient(
 			44rem 16rem at 50% 0%,
-			color-mix(in srgb, var(--suite-accent-fill) 30%, transparent),
+			color-mix(in srgb, var(--openware-accent-fill) 30%, transparent),
 			transparent 70%
 		)
 		padding-box,
-		linear-gradient(var(--suite-surface), var(--suite-surface)) padding-box,
+		linear-gradient(var(--openware-surface), var(--openware-surface)) padding-box,
 		var(--aurora) border-box;
 	text-align: center;
 }
@@ -369,18 +370,18 @@
 }
 
 .closing > h2 {
-	font-size: clamp(var(--suite-font-size-2xl), 4vw, 2.75rem);
+	font-size: clamp(var(--openware-font-size-2xl), 4vw, 2.75rem);
 	letter-spacing: -0.035em;
 }
 
 .closing > p {
 	max-inline-size: 34em;
-	color: var(--suite-text-muted);
-	font-size: var(--suite-font-size-lg);
+	color: var(--openware-text-muted);
+	font-size: var(--openware-font-size-lg);
 }
 
 .closing > .button {
-	margin-block-start: var(--suite-space-2);
+	margin-block-start: var(--openware-space-2);
 }
 
 @media (max-width: 899.98px) {
@@ -388,12 +389,12 @@
 	.bento__card:nth-child(n) {
 		grid-column: span 6;
 		min-block-size: 0;
-		padding: var(--suite-space-6);
+		padding: var(--openware-space-6);
 	}
 
 	.steps {
 		grid-template-columns: minmax(0, 1fr);
-		gap: var(--suite-space-6);
+		gap: var(--openware-space-6);
 	}
 }
 
@@ -404,7 +405,7 @@
 	}
 
 	.bento__card > h3 {
-		margin-block-start: var(--suite-space-5);
+		margin-block-start: var(--openware-space-5);
 	}
 
 	.hero__actions {
@@ -412,8 +413,8 @@
 		align-self: stretch;
 	}
 
-	.desktop-call .suite-download,
-	.desktop-call .suite-download > .button {
+	.desktop-call .openware-download,
+	.desktop-call .openware-download > .button {
 		inline-size: 100%;
 	}
 }

@@ -38,7 +38,7 @@ const runs =
 	has("bash", "--version") &&
 	has("openssl", "version");
 
-// Made when the suite runs, so a machine that skips it is left nothing.
+// Made when Openware runs, so a machine that skips it is left nothing.
 let root: string;
 let dist: string;
 let key: string;
@@ -50,7 +50,7 @@ function executable(path: string, text: string): void {
 }
 
 function pack(settings: Readonly<Record<string, string>>) {
-	const inherited = Object.entries(process.env).filter(([name]) => !name.startsWith("SUITE_"));
+	const inherited = Object.entries(process.env).filter(([name]) => !name.startsWith("OPENWARE_"));
 	const env = {
 		...Object.fromEntries(inherited),
 		...settings,
@@ -72,7 +72,7 @@ function leaveDist(): void {
 
 describe.skipIf(!runs)("scripts/native-package.sh", () => {
 	beforeAll(() => {
-		root = mkdtempSync(join(tmpdir(), "suite-native-package-"));
+		root = mkdtempSync(join(tmpdir(), "openware-native-package-"));
 		dist = join(root, "tools/demo/dist");
 		key = join(root, "update-key.pem");
 		const pair = generateKeyPairSync("ed25519");
@@ -102,13 +102,13 @@ describe.skipIf(!runs)("scripts/native-package.sh", () => {
 
 	it("leaves no dist folder when its settings are refused", () => {
 		leaveDist();
-		expect(pack({ SUITE_APP_VERSION: "newest" }).status).toBe(2);
+		expect(pack({ OPENWARE_APP_VERSION: "newest" }).status).toBe(2);
 		expect(existsSync(dist)).toBe(false);
 	});
 
 	it("signs each download for the tool its folder names", () => {
 		leaveDist();
-		const run = pack({ SUITE_APP_VERSION: "0.1.7", SUITE_UPDATE_KEY: key });
+		const run = pack({ OPENWARE_APP_VERSION: "0.1.7", OPENWARE_UPDATE_KEY: key });
 		expect(run.stderr).toBe("");
 		expect(run.status).toBe(0);
 		expect(existsSync(join(dist, "left-over.txt"))).toBe(false);
@@ -116,7 +116,7 @@ describe.skipIf(!runs)("scripts/native-package.sh", () => {
 		const downloads = JSON.parse(readFileSync(join(dist, "downloads.json"), "utf8")) as Download[];
 		expect(downloads.map((download) => download.file)).toEqual(["demo-linux-x86_64.tar.gz"]);
 		const [download] = downloads;
-		const message = `suite-update-v1\ndemo\n0.1.7\nlinux\nx86_64\n${download?.sha256}\n`;
+		const message = `openware-update-v1\ndemo\n0.1.7\nlinux\nx86_64\n${download?.sha256}\n`;
 		const signature = Buffer.from(download?.signature ?? "", "hex");
 		expect(verify(null, Buffer.from(message), publicKey, signature)).toBe(true);
 	});

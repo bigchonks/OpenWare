@@ -1,22 +1,22 @@
 import { defineConfig, devices, type Project } from "@playwright/test";
 
 // Used only by the evaluation harness inside its sandbox. Settings come from the environment:
-// SUITE_REPORT    JSON report path
-// SUITE_ORIGINS   JSON list of shell origins; with more than one, benchmark runs alternate between
+// OPENWARE_REPORT    JSON report path
+// OPENWARE_ORIGINS   JSON list of shell origins; with more than one, benchmark runs alternate between
 //                 them, chained so they execute in order
-// SUITE_RUNS      runs per origin when alternating
-// SUITE_FILES     comma-separated spec files to run; command-line filters do not reach chained projects
-// SUITE_WORKERS   parallel workers (default 1)
-// SUITE_BROWSERS  comma-separated browsers for a single origin: chromium, firefox, webkit (default chromium),
-//                 or native for a native tool's tests, which launch SUITE_NATIVE_APP instead of a browser
+// OPENWARE_RUNS      runs per origin when alternating
+// OPENWARE_FILES     comma-separated spec files to run; command-line filters do not reach chained projects
+// OPENWARE_WORKERS   parallel workers (default 1)
+// OPENWARE_BROWSERS  comma-separated browsers for a single origin: chromium, firefox, webkit (default chromium),
+//                 or native for a native tool's tests, which launch OPENWARE_NATIVE_APP instead of a browser
 
 const origins = JSON.parse(
-	process.env.SUITE_ORIGINS ?? '["http://app.localhost:4173"]',
+	process.env.OPENWARE_ORIGINS ?? '["http://app.localhost:4173"]',
 ) as string[];
-const runs = Number(process.env.SUITE_RUNS ?? "1");
-const files = (process.env.SUITE_FILES ?? "").split(",").filter((file) => file !== "");
-const workers = Number(process.env.SUITE_WORKERS ?? "1");
-const browsers = (process.env.SUITE_BROWSERS ?? "chromium")
+const runs = Number(process.env.OPENWARE_RUNS ?? "1");
+const files = (process.env.OPENWARE_FILES ?? "").split(",").filter((file) => file !== "");
+const workers = Number(process.env.OPENWARE_WORKERS ?? "1");
+const browsers = (process.env.OPENWARE_BROWSERS ?? "chromium")
 	.split(",")
 	.filter((name) => name !== "");
 const chromium = devices["Desktop Chrome"];
@@ -63,7 +63,7 @@ export default defineConfig({
 	workers,
 	retries: 0,
 	timeout: 60_000,
-	reporter: [["json", { outputFile: process.env.SUITE_REPORT ?? "/w/report.json" }]],
+	reporter: [["json", { outputFile: process.env.OPENWARE_REPORT ?? "/w/report.json" }]],
 	// A click or fill that cannot find its element fails after 10 seconds instead of waiting out the
 	// test timeout, so tests run against a build without the feature fail quickly.
 	use: { trace: "off", screenshot: "off", video: "off", actionTimeout: 10_000 },

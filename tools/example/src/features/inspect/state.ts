@@ -1,4 +1,4 @@
-import type { OpenedFile, Suite } from "@suite/tool-sdk";
+import type { OpenedFile, Openware } from "@openware/tool-sdk";
 import { createSignal } from "solid-js";
 import { attempt } from "../../shared/attempt.ts";
 import { buildReport, type Inspection } from "./logic/build-report.ts";
@@ -18,14 +18,14 @@ function inspectAll(files: OpenedFile[]): Promise<Inspection[]> {
 }
 
 /** Every action reports a failure through `error` and never rejects. */
-export function createInspectState(suite: Suite) {
+export function createInspectState(openware: Openware) {
 	const [history, setHistory] = createSignal<Inspection[]>([]);
 	const [busy, setBusy] = createSignal(false);
 	const [error, setError] = createSignal<string | null>(null);
 
 	// Saved first, so the list never shows rows that scratch storage does not hold.
 	async function persist(next: Inspection[]): Promise<void> {
-		await suite.scratch.write(HISTORY_PATH, new TextEncoder().encode(JSON.stringify(next)));
+		await openware.scratch.write(HISTORY_PATH, new TextEncoder().encode(JSON.stringify(next)));
 		setHistory(next);
 	}
 
@@ -34,8 +34,8 @@ export function createInspectState(suite: Suite) {
 		try {
 			const added = await inspectAll(files);
 			await persist([...added, ...history()]);
-			await suite.telemetry.event("file_inspected", { count: added.length });
-			await suite.ui.toast(
+			await openware.telemetry.event("file_inspected", { count: added.length });
+			await openware.ui.toast(
 				`Inspected ${added.length} file${added.length === 1 ? "" : "s"}`,
 				"success",
 			);
@@ -44,31 +44,38 @@ export function createInspectState(suite: Suite) {
 		}
 	}
 
+	const report = () => ({
+		name: "checksums.txt",
+		type: "text/plain",
+		data: new TextEncoder().encode(buildReport(history())),
+	});
+
 	return {
 		history,
 		busy,
 		error,
 		load: () =>
 			attempt(async () => {
-				setHistory(parseHistory(await suite.scratch.read(HISTORY_PATH)));
+				setHistory(parseHistory(await openware.scratch.read(HISTORY_PATH)));
 			}, setError),
 		inspect: () =>
 			attempt(async () => {
-				const files = await suite.files.open({ multiple: true });
+				const files = await openware.files.open({ multiple: true });
 				if (files.length > 0) await add(files);
 			}, setError),
 		saveReport: () =>
 			attempt(async () => {
-				const saved = await suite.files.save({
-					name: "checksums.txt",
-					type: "text/plain",
-					data: new TextEncoder().encode(buildReport(history())),
-				});
-				if (saved) await suite.telemetry.event("report_saved", { entries: history().length });
+				const saved = await openware.files.save(report());
+				if (saved) await openware.telemetry.event("report_saved", { entries: history().length });
+			}, setError),
+		/** Hands the report to another app, without saving it first. */
+		sendReport: () =>
+			attempt(async () => {
+				await openware.files.send([report()]);
 			}, setError),
 		clear: () =>
 			attempt(async () => {
-				const confirmed = await suite.ui.dialog({
+				const confirmed = await openware.ui.dialog({
 					title: "Clear history?",
 					message: "This removes every inspected file from the list.",
 					confirmLabel: "Clear",

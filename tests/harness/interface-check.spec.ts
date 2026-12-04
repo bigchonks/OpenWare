@@ -4,10 +4,10 @@ import { PSEUDO, pseudo } from "../../packages/tool-sdk/src/text.ts";
 import { expectRuns, soon, used, within } from "./interface-support.ts";
 
 // The owner's interface check of a browser tool, run on a round's winner and in the promotion test,
-// never in validation. It reads a plan that the harness writes from the spec (SUITE_INTERFACE_PLAN):
+// never in validation. It reads a plan that the harness writes from the spec (OPENWARE_INTERFACE_PLAN):
 // for each control that runs a command, and each shortcut, one test that sets the tool up through
 // its headless session, uses the control or presses the keys, and expects the command to run.
-// Requests to origins other than the shell's and the tools' are recorded in SUITE_SECURITY_OUT.
+// Requests to origins other than the shell's and the tools' are recorded in OPENWARE_SECURITY_OUT.
 
 interface Target {
 	role: string;
@@ -68,9 +68,9 @@ const PREPARE_LIMIT_MS = 30_000;
 
 type Role = Parameters<FrameLocator["getByRole"]>[0];
 
-const plan = JSON.parse(readFileSync(process.env.SUITE_INTERFACE_PLAN ?? "", "utf8")) as Plan;
-const origin = (JSON.parse(process.env.SUITE_ORIGINS ?? "[]") as string[])[0] ?? "";
-const allowedPorts = new Set((process.env.SUITE_ALLOWED_PORTS ?? "").split(",").filter(Boolean));
+const plan = JSON.parse(readFileSync(process.env.OPENWARE_INTERFACE_PLAN ?? "", "utf8")) as Plan;
+const origin = (JSON.parse(process.env.OPENWARE_ORIGINS ?? "[]") as string[])[0] ?? "";
+const allowedPorts = new Set((process.env.OPENWARE_ALLOWED_PORTS ?? "").split(",").filter(Boolean));
 const files = plan.open.map((name) => ({
 	name,
 	base64: readFileSync(`product/fixtures/${plan.project}/${name}`).toString("base64"),
@@ -84,7 +84,7 @@ function outside(url: string): boolean {
 
 async function registered(frame: Frame): Promise<boolean> {
 	return await frame
-		.waitForFunction(() => "__suiteSession" in globalThis, undefined, { timeout: 15_000 })
+		.waitForFunction(() => "__openwareSession" in globalThis, undefined, { timeout: 15_000 })
 		.then(() => true)
 		.catch(() => false);
 }
@@ -98,22 +98,25 @@ async function prepare(frame: Frame): Promise<string[]> {
 				run(command: string, args: Record<string, unknown>): Promise<unknown>;
 				commands(): string[];
 			}
-			const scope = globalThis as unknown as { __suiteSession: Session; __suiteCommands: string[] };
+			const scope = globalThis as unknown as {
+				__openwareSession: Session;
+				__openwareCommands: string[];
+			};
 			const decode = (text: string) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
 			if (files.length > 0) {
-				await scope.__suiteSession.open(
+				await scope.__openwareSession.open(
 					files.map((file) => ({ name: file.name, bytes: decode(file.base64) })),
 				);
 			}
 			// Setup steps the build does not implement yet are left out.
-			const implemented = scope.__suiteSession.commands();
+			const implemented = scope.__openwareSession.commands();
 			for (const step of setup) {
 				if (implemented.includes(step.command)) {
-					await scope.__suiteSession.run(step.command, step.args ?? {});
+					await scope.__openwareSession.run(step.command, step.args ?? {});
 				}
 			}
-			scope.__suiteCommands.length = 0;
-			return scope.__suiteSession.commands();
+			scope.__openwareCommands.length = 0;
+			return scope.__openwareSession.commands();
 		},
 		{ files, setup: plan.setup },
 	);
@@ -139,7 +142,7 @@ const test = base.extend<object, { shared: Shared }>({
 			if (!frame) throw new Error("The tool's frame did not load");
 			const tool = page.frameLocator(`iframe[data-tool="${plan.tool}"]`);
 			let implemented: string[] | null = null;
-			let unmet = "the interface calls trackSession from @suite/tool-sdk/headless";
+			let unmet = "the interface calls trackSession from @openware/tool-sdk/headless";
 			if (await registered(frame)) {
 				implemented = await within(prepare(frame), PREPARE_LIMIT_MS);
 				unmet = `the session opens the plan's files and runs its setup within ${PREPARE_LIMIT_MS / 1000} seconds`;
@@ -280,7 +283,7 @@ test("the interface follows the shell's language", async ({ browser }) => {
 	const context = await browser.newContext();
 	await context.addInitScript((code) => {
 		try {
-			localStorage.setItem("suite.language", code);
+			localStorage.setItem("openware.language", code);
 		} catch {
 			// The tool's own frame has no storage of the shell's; only the shell reads this.
 		}
@@ -328,7 +331,7 @@ for (const check of plan.checks) {
 		const before = findings.length;
 		const commands = () =>
 			frame.evaluate(() => [
-				...(globalThis as unknown as { __suiteCommands: string[] }).__suiteCommands,
+				...(globalThis as unknown as { __openwareCommands: string[] }).__openwareCommands,
 			]);
 		try {
 			await page.keyboard.press("Escape");
@@ -358,7 +361,7 @@ for (const check of plan.checks) {
 			await expectRuns(commands, check.command, used(check));
 		} finally {
 			const found = findings.slice(before);
-			const out = process.env.SUITE_SECURITY_OUT;
+			const out = process.env.OPENWARE_SECURITY_OUT;
 			if (found.length > 0 && out) {
 				appendFileSync(out, `${JSON.stringify({ test: check.title, findings: found })}\n`);
 			}

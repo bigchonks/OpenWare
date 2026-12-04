@@ -21,18 +21,18 @@ Run from `subnet/`:
 | Command | Does |
 |---|---|
 | `uv run miner check --project <project>` | Checks the patch `miner submit` would send for the project, exactly as validators will: your working tree against main, limited to the project's tool directory. Prints each gate, what the validation tests say and the score. |
-| `uv run suite-harness evaluate --patch change.patch --manifest manifest.yaml` | Evaluates one submission and prints its score report as JSON. |
-| `uv run suite-harness image` | Builds the sandbox image for the current lockfiles. |
+| `uv run openware-harness evaluate --patch change.patch --manifest manifest.yaml` | Evaluates one submission and prints its score report as JSON. |
+| `uv run openware-harness image` | Builds the sandbox image for the current lockfiles. |
 
-Options of both `miner check` and `suite-harness evaluate`:
+Options of both `miner check` and `openware-harness evaluate`:
 
 | Option | Does |
 |---|---|
 | `--repo <path>` | Repository to evaluate against. Default: this one. |
-| `--main <ref>` | Branch or commit that counts as main. Default: `origin/main` for `miner check`, as for `miner submit`; `main` for `suite-harness evaluate`. |
+| `--main <ref>` | Branch or commit that counts as main. Default: `origin/main` for `miner check`, as for `miner submit`; `main` for `openware-harness evaluate`. |
 | `--no-benchmarks` | Skips the benchmarks, for a quicker local check. A speedup is then not measured. |
 | `--bench-inputs <dir>` | Hidden benchmark inputs, laid out as `<dir>/<project>/<set>/`. Without it, inputs come from `product/fixtures/<project>/`. |
-| `--cache <dir>` | Where base builds are kept. Default: `~/.cache/suite-harness`, or `SUITE_HARNESS_CACHE`. |
+| `--cache <dir>` | Where base builds are kept. Default: `~/.cache/openware-harness`, or `OPENWARE_HARNESS_CACHE`. |
 | `--work <dir>` | Scratch directory for this evaluation. Default: a folder under `work/` in the cache. |
 | `--scoring <file>` | Scoring settings to use instead of main's `product/scoring.yaml`. |
 | `--evidence-script <file>` | Validation outcomes from markers in the trees instead of the sandbox, for loop tests (see [Modes](#modes)). |
@@ -46,7 +46,7 @@ Only `miner check` takes:
 | `--json` | Prints the full score report as JSON instead of the summary. |
 | `--save-patch <file>` | Also writes the patch that was checked. |
 
-Only `suite-harness evaluate` takes:
+Only `openware-harness evaluate` takes:
 
 | Option | Does |
 |---|---|
@@ -55,7 +55,7 @@ Only `suite-harness evaluate` takes:
 
 ### Settings file
 
-`suite-harness`, `miner` and `suite-updater` read `subnet/.env.local` when they start. Git ignores that file. Copy [`subnet/.env.example`](../subnet/.env.example) to it and fill in what you need. A variable that is already set keeps its value.
+`openware-harness`, `miner` and `openware-updater` read `subnet/.env.local` when they start. Git ignores that file. Copy [`subnet/.env.example`](../subnet/.env.example) to it and fill in what you need. A variable that is already set keeps its value.
 
 ## The manifest
 
@@ -78,9 +78,9 @@ Stages run in this order. The first failure stops the evaluation, scores the sub
 | rebase | The base commit is one of the last 50 on main, the patch applies to it, and it rebases onto main | `MINER_BASE_UNKNOWN`, `MINER_PATCH_INVALID`, `MINER_REBASE_CONFLICT` |
 | scope | No dependency or protected file changes, and every path is inside the project's tool directory | `MINER_DEPENDENCY_CHANGE`, `MINER_PROTECTED_FILE`, `MINER_SCOPE` |
 | lint | Biome | `MINER_LINT` |
-| structure | `suite check`, including the reimplementation check and the baseline | `MINER_STRUCTURE` |
+| structure | `openware check`, including the reimplementation check and the baseline | `MINER_STRUCTURE` |
 | imports | Import rules and the dependency policy | `MINER_IMPORTS` |
-| security | `suite check:security tools/<tool>`: the security rules on the submission's tool | `MINER_SECURITY` |
+| security | `openware check:security tools/<tool>`: the security rules on the submission's tool | `MINER_SECURITY` |
 | typecheck, rust-lint | TypeScript, then Clippy and rustfmt when crates change | `MINER_TYPECHECK`, `MINER_RUST_LINT` |
 | build | The tool's production build. The shell is protected, so main's build of it is served | `MINER_BUILD` |
 | unused-code | knip | `MINER_UNUSED_CODE` |
@@ -107,7 +107,7 @@ No path may be, or lie in, a folder named `node_modules`, `dist`, `pkg`, `target
 
 ### Ratchet
 
-`suite metrics` measures each tool on main and on the candidate. The metrics listed under `ratchet.gated` in `product/scoring.yaml` must not get worse: duplicated lines, import cycles and baseline entries. The others (largest file, deepest import chain, exports in `shared/`, average complexity) grow with almost any new feature, so they are measured and reported but fail nothing.
+`openware metrics` measures each tool on main and on the candidate. The metrics listed under `ratchet.gated` in `product/scoring.yaml` must not get worse: duplicated lines, import cycles and baseline entries. The others (largest file, deepest import chain, exports in `shared/`, average complexity) grow with almost any new feature, so they are measured and reported but fail nothing.
 
 ## Validation tests
 
@@ -141,7 +141,7 @@ inputs: {set: merge, per_run: 2}
 
 | Runner | Measures |
 |---|---|
-| `playwright` | Blocks wrapped in `measure()` from `@suite/e2e`, and output sizes passed to `recordSize()` |
+| `playwright` | Blocks wrapped in `measure()` from `@openware/e2e`, and output sizes passed to `recordSize()` |
 | `fuel` | The fuel of a Rust program (`crate`, `bench`): the number of WebAssembly instructions it runs after its setup. See [Fuel](#fuel). |
 | `command` | A command run through Hyperfine from the tool directory, with `{input}` replaced by the input path |
 
@@ -153,12 +153,12 @@ A step that runs over the benchmark time limit ends the container, so no further
 
 ### Fuel
 
-Rust benchmarks count fuel instead of timing ([D46](decisions/0046-rust-benchmarks-count-fuel.md)), so every validator gets the same number from one run on each side. The program is a `[[bench]]` target of the crate with `harness = false` and a `path` into `tools/<tool>/bench/`. It gets the input paths as arguments, does its setup, returns when `SUITE_SETUP_ONLY` is set, then runs the work and prints what must stay the same:
+Rust benchmarks count fuel instead of timing ([D46](decisions/0046-rust-benchmarks-count-fuel.md)), so every validator gets the same number from one run on each side. The program is a `[[bench]]` target of the crate with `harness = false` and a `path` into `tools/<tool>/bench/`. It gets the input paths as arguments, does its setup, returns when `OPENWARE_SETUP_ONLY` is set, then runs the work and prints what must stay the same:
 
 ```rust
 fn main() -> std::io::Result<()> {
     let data: Vec<u8> = (0..1_000_000_u32).map(|i| (i % 251) as u8).collect();
-    if std::env::var_os("SUITE_SETUP_ONLY").is_some() {
+    if std::env::var_os("OPENWARE_SETUP_ONLY").is_some() {
         return Ok(());
     }
     let checksum = adler32(black_box(&data));
@@ -166,7 +166,7 @@ fn main() -> std::io::Result<()> {
 }
 ```
 
-The harness builds it for `wasm32-wasip1` in the release profile, lets `wasm-opt` turn bulk memory copies and fills into loops so they cost fuel by size, and runs it under wasmtime twice: with `SUITE_SETUP_ONLY` and without. The fuel of the work is the difference. WASI's random numbers and clocks are fixed, so Rust's `HashMap` and anything reading the time behave the same in every run. If the candidate prints something different from main, the benchmark is a regression. Setup should not call the crate being measured, or a change could move work into it.
+The harness builds it for `wasm32-wasip1` in the release profile, lets `wasm-opt` turn bulk memory copies and fills into loops so they cost fuel by size, and runs it under wasmtime twice: with `OPENWARE_SETUP_ONLY` and without. The fuel of the work is the difference. WASI's random numbers and clocks are fixed, so Rust's `HashMap` and anything reading the time behave the same in every run. If the candidate prints something different from main, the benchmark is a regression. Setup should not call the crate being measured, or a change could move work into it.
 
 ## Copy detection
 
@@ -200,7 +200,7 @@ What a change adds is measured, not claimed:
 | A feature | Every criterion of the feature passes on the candidate, not every one passed on main, and every feature it depends on is complete | `feature_base / priority`, or the spec's `weight` |
 | A bug fix | The bug's validation test fails on main and passes on the candidate | `bug_severity[severity]` |
 | A speedup | A benchmark that is one of the spec's performance targets is at least 1.05 times faster on every input, each significantly | `perf_rate x log2(speedup) x usage_weight` |
-| Maintenance | `suite metrics` shows duplicated lines removed or baseline entries cleared | A rate per line and per entry, up to `maintenance_cap` |
+| Maintenance | `openware metrics` shows duplicated lines removed or baseline entries cleared | A rate per line and per entry, up to `maintenance_cap` |
 
 A feature with only some of its criteria met is worth nothing yet ([D43](decisions/0043-features-count-when-complete.md)), and neither is a feature completed before one it depends on ([D47](decisions/0047-priority-groups-and-dependencies.md)). The report lists both, so a miner sees what is missing.
 
@@ -229,18 +229,18 @@ Every evaluation produces one report, validated against [`schemas/score-report.s
 
 ## Error codes
 
-`MINER_*` codes are the submission's fault and score it zero. `VALIDATOR_*` codes are infrastructure faults: `VALIDATOR_DOCKER`, `VALIDATOR_REPO`, `VALIDATOR_BASE_BROKEN` (main itself does not build, or its own tests or interface check do not run), `VALIDATOR_CONFIG` and `VALIDATOR_INTERNAL`. `VALIDATOR_MODEL` and `VALIDATOR_MODEL_BUDGET` belong to the owner's audit model, which no evaluation uses. The full list is in [`errors.py`](../subnet/shared/src/suite_shared/errors.py).
+`MINER_*` codes are the submission's fault and score it zero. `VALIDATOR_*` codes are infrastructure faults: `VALIDATOR_DOCKER`, `VALIDATOR_REPO`, `VALIDATOR_BASE_BROKEN` (main itself does not build, or its own tests or interface check do not run), `VALIDATOR_CONFIG` and `VALIDATOR_INTERNAL`. `VALIDATOR_MODEL` and `VALIDATOR_MODEL_BUDGET` belong to the owner's audit model, which no evaluation uses. The full list is in [`errors.py`](../subnet/shared/src/openware_shared/errors.py).
 
 ## Sandbox
 
 - **Image.** One image per set of lockfiles, built from pinned base images. It holds Node, pnpm with a prefetched package store, Rust with the WebAssembly targets and the wasm-bindgen CLI, Chromium, Firefox and WebKit, Hyperfine, PostgreSQL and the harness's Python runtime.
 - **Serving a build.** `tests/harness/serve.sh` serves the shell and the tools through the platform's local server (`services/platform/src/local/server.ts`), with real accounts. The first call in a container starts PostgreSQL from a cluster made when the image was built, copied to `/tmp` and listening only on a socket there. Each served shell gets its own empty database, which the server migrates ([D41](decisions/0041-accounts-in-the-harness.md)). Cloud file contents stay in memory and usage events are dropped. Containers map `app.localhost` to 127.0.0.1, so requests that Playwright sends from Node reach the shell too. Only benchmarks with the `playwright` runner and the winner check serve a build.
 - **Base build.** Main is installed and built once per commit, and the result is cached. Every container mounts its dependencies read-only. Main's own validation outcomes are cached per commit, project and image too, but only from a run that reached its end: one that ran over its time or left no report fails the evaluation with `VALIDATOR_BASE_BROKEN` and is run again by the next. Main's interface run for the winner check is kept the same way.
-- **Disk.** A built base takes about a gigabyte and a sandbox image several. When a new main commit is cloned, the bases nobody asked for in 14 days are removed from `cache/bases`; one that is asked for again is cloned and built again. A base whose files cannot be removed is left for a later clone and fails nothing. When a new image is built, only the three newest `suite-harness` images stay.
+- **Disk.** A built base takes about a gigabyte and a sandbox image several. When a new main commit is cloned, the bases nobody asked for in 14 days are removed from `cache/bases`; one that is asked for again is cloned and built again. A base whose files cannot be removed is left for a later clone and fails nothing. When a new image is built, only the three newest `openware-harness` images stay.
 - **Containers.** Each stage runs in a fresh container: one builds and checks the candidate, one runs main's validation tests when none are kept, one runs the candidate's, one more runs again the tests that failed, and one runs benchmarks. The winner check adds one for main's interface run when none is kept, and one for the winner's. Containers that only run or serve built tools leave out the vendored Rust crates, which only Cargo builds and fuel benchmarks need.
 - **Isolation.** No network, read-only root file system, all Linux capabilities dropped, no privilege escalation, a non-root user, and limits on memory, CPU, processes and time. Each workspace lives in a size-limited in-memory file system, so the disk limit is exact.
 - **Harness source.** Fuel benchmarks run the harness's own Python code in the sandbox. It is copied under the cache first, so the Docker daemon can mount it even when the harness itself runs in a container ([subnet.md](subnet.md#running-in-a-container)).
-- **Leftovers.** The harness removes each container when its stage ends. One that a killed harness left running, for example when a validator is restarted in the middle of an evaluation, is removed by the next evaluation in the same work directory, before it starts: containers carry the label `suite-owner`, a digest of the work directory they belong to, next to `suite-harness=1`. A base build's container carries the digest of the base's cache folder and is removed before that base is built again. Whatever is never reached this way ends by itself after 24 hours.
+- **Leftovers.** The harness removes each container when its stage ends. One that a killed harness left running, for example when a validator is restarted in the middle of an evaluation, is removed by the next evaluation in the same work directory, before it starts: containers carry the label `openware-owner`, a digest of the work directory they belong to, next to `openware-harness=1`. A base build's container carries the digest of the base's cache folder and is removed before that base is built again. Whatever is never reached this way ends by itself after 24 hours.
 - **A container that is gone.** A step that fails while its container is no longer running, as after a restart of the Docker daemon, is reported as `VALIDATOR_DOCKER`, not as the step's failure. A step that ends with exit code 137 is the exception: that is how a step ends that was killed together with its container, which submitted code can bring about by using up the container's memory, so it fails with `MINER_RESOURCE_LIMIT` as any other step that ran out of memory, and as after a timeout nothing more runs in that container.
 
 Limits are in the `limits` block of `product/scoring.yaml`.
@@ -280,13 +280,13 @@ Scripted mode exists so the round loop can be tested in seconds. Never use it in
 
 ## Without Docker
 
-`suite_harness.local` runs the harness's gates without Docker, for the [development sim](devsim.md). Its validator and its miners call the same `run_check` with the same commands. The steps come from `candidate_steps` in `gates/build.py`, which holds each step as argument lists: the Docker path renders them as one bash script, and the local runner runs them without a shell, so they also run on Windows. A submission cannot change the shell, so neither path builds it for one; the sim's promotion test does. The local check runs the same validation tests and scores them the same way. It leaves out copy detection and benchmarks and counts no speedup or maintenance value, and it reads its quality weights from `product/devsim.yaml`.
+`openware_harness.local` runs the harness's gates without Docker, for the [development sim](devsim.md). Its validator and its miners call the same `run_check` with the same commands. The steps come from `candidate_steps` in `gates/build.py`, which holds each step as argument lists: the Docker path renders them as one bash script, and the local runner runs them without a shell, so they also run on Windows. A submission cannot change the shell, so neither path builds it for one; the sim's promotion test does. The local check runs the same validation tests and scores them the same way. It leaves out copy detection and benchmarks and counts no speedup or maintenance value, and it reads its quality weights from `product/devsim.yaml`.
 
 Nothing limits a step's memory or disk there, so the local runner reads some failures differently from the sandbox. A command that could not be started, that was killed from outside (as by the system when memory runs out) or that found the disk full is a fault of the machine: the check ends with `VALIDATOR_INTERNAL` and status `error`, and is run again. The local runner cannot tell such a fault from a submission that imitates one: a test that exits with code 137 or prints `No space left on device` ends its check the same way, and in the sim that includes the second check before a merge, which stops the project's merge for the round when it cannot run twice ([devsim.md](devsim.md)). Validation tests that leave no report run once more before the change is blamed. Each command may write 64 MB to its log and its output file together; past that it is stopped and the step fails with `MINER_RESOURCE_LIMIT`. Unlike the sandbox, the local check runs unit tests beside the other static steps and reads the metrics afterwards. A native project's static steps run one at a time, so no step spends its time limit waiting for Cargo's lock on the build directory.
 
 ## Native tools
 
-A native project ([D49](decisions/0049-native-tools.md)) has its own steps in `native_steps`: vendoring its crates into `target/native-vendor`, the structure check, metrics, clippy and rustfmt, `cargo test` and the headless binary its validation tests drive, all offline; the release build runs in the winner check. Lockfiles are owner files, so a candidate's tree links the base's vendored crates rather than filling its own. Its interface check and browser tests run in the Playwright project `native`, without a browser and without serving the shell: `tests/harness/native-session.sh` starts one desktop session per worker, with a virtual display, a window manager, the accessibility bus and the test audio devices, and the harness splits the tests between sessions with `--shard`. `SUITE_NATIVE_APP` names the binary the tests launch. The sandbox image holds the session's packages, the libraries the crates build against and the vendored crates. The Docker pipeline in `pipeline.py` does not evaluate native projects yet; the local check does.
+A native project ([D49](decisions/0049-native-tools.md)) has its own steps in `native_steps`: vendoring its crates into `target/native-vendor`, the structure check, metrics, clippy and rustfmt, `cargo test` and the headless binary its validation tests drive, all offline; the release build runs in the winner check. Lockfiles are owner files, so a candidate's tree links the base's vendored crates rather than filling its own. Its interface check and browser tests run in the Playwright project `native`, without a browser and without serving the shell: `tests/harness/native-session.sh` starts one desktop session per worker, with a virtual display, a window manager, the accessibility bus and the test audio devices, and the harness splits the tests between sessions with `--shard`. `OPENWARE_NATIVE_APP` names the binary the tests launch. The sandbox image holds the session's packages, the libraries the crates build against and the vendored crates. The Docker pipeline in `pipeline.py` does not evaluate native projects yet; the local check does.
 
 ## Known limits
 

@@ -1,10 +1,10 @@
-import { isLanguage, LANGUAGES, SOURCE } from "@suite/tool-sdk/text";
+import { isLanguage, LANGUAGES, SOURCE } from "@openware/tool-sdk/text";
 import { createRoot, createSignal } from "solid-js";
 
-const STORAGE_KEY = "suite.language";
+const STORAGE_KEY = "openware.language";
 
-/** The suite's language closest to one of the browser's: `pt-PT` gives `pt-BR`, `zh-TW` gives
- * `zh-Hant`, and a language the suite does not have gives none. */
+/** Openware's language closest to one of the browser's: `pt-PT` gives `pt-BR`, `zh-TW` gives
+ * `zh-Hant`, and a language Openware does not have gives none. */
 export function closest(wanted: string): string | undefined {
 	const codes = LANGUAGES.map((each) => each.code);
 	const [base, ...rest] = wanted.split("-");
@@ -18,7 +18,7 @@ export function closest(wanted: string): string | undefined {
 	);
 }
 
-/** The language the person chose, or else the first of the browser's that the suite has. */
+/** The language the person chose, or else the first of the browser's that Openware has. */
 function readLanguage(): string {
 	try {
 		const stored = localStorage.getItem(STORAGE_KEY);

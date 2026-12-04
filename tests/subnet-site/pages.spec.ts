@@ -1,5 +1,5 @@
+import { expectAccessible } from "@openware/e2e";
 import { expect, type Page, test } from "@playwright/test";
-import { expectAccessible } from "@suite/e2e";
 
 // The built subnet site, served by `vite preview`, against fixed coordinator and release service
 // answers, so every page renders the same data in every browser.
@@ -108,6 +108,22 @@ const COORDINATOR: Record<string, unknown> = {
 				created_at: "2026-11-05T09:20:00+00:00",
 			},
 		],
+		owner_merges: [
+			{
+				id: 1,
+				project: "pdf-toolkit",
+				status: "merged",
+				reason: "Foundation",
+				message: "",
+				commit: "c".repeat(40),
+				recorded: true,
+				criteria: ["pdf.merge.add"],
+				bugs: [],
+				reopened_criteria: [],
+				reopened_bugs: [],
+				created_at: "2026-11-05T09:10:00+00:00",
+			},
+		],
 	},
 };
 const RELEASES = {
@@ -147,14 +163,14 @@ test("public pages show the round, spec state, ledger and scores", async ({ page
 	await page.goto(`${SITE}/#/`);
 	await expect(page.getByRole("heading", { name: "Subnet overview" })).toBeVisible();
 	await expect(page.getByRole("link", { name: "4", exact: true })).toBeVisible();
-	await expect(page).toHaveTitle("Suite subnet");
+	await expect(page).toHaveTitle("Openware subnet");
 	await expectAccessible(page);
 
 	await page.getByRole("link", { name: "Spec" }).click();
 	await expect(page.getByText("An empty range downloads nothing")).toBeVisible();
 	await expect(page.getByText("Depends on pdf.workspace")).toBeVisible();
 	await expect(page.getByRole("link", { name: "Spec" })).toHaveAttribute("aria-current", "page");
-	await expect(page).toHaveTitle("Spec · Suite subnet");
+	await expect(page).toHaveTitle("Spec · Openware subnet");
 	await expect(page.getByRole("main")).toBeFocused();
 	await expectAccessible(page);
 
@@ -167,7 +183,7 @@ test("public pages show the round, spec state, ledger and scores", async ({ page
 	await page.goto(`${SITE}/#/rounds/3`);
 	await expect(page.getByRole("heading", { name: "Round 3" })).toBeVisible();
 	await expect(page.getByRole("heading", { name: "Merges" })).toBeVisible();
-	await expect(page).toHaveTitle("Round 3 · Suite subnet");
+	await expect(page).toHaveTitle("Round 3 · Openware subnet");
 	await expectAccessible(page);
 
 	await page.getByRole("link", { name: "Scores" }).click();
@@ -191,6 +207,7 @@ test("the owner page loads audits and releases once the tokens are entered", asy
 	await page.getByLabel("Release service token").fill("release");
 	await page.getByRole("button", { name: "Save and connect" }).click();
 	await expect(page.getByText("No size limit")).toBeVisible();
+	await expect(page.getByText("Criteria met: pdf.merge.add")).toBeVisible();
 	await expect(page.getByRole("heading", { name: "Staging" })).toBeVisible();
 	await expect(page.getByRole("button", { name: "Review promotion" })).toBeVisible();
 	await expect(page.getByLabel("Project ID").locator("option")).toHaveText([

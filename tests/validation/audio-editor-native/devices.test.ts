@@ -1,4 +1,4 @@
-import { type Audio, decodeAudio, strongestFrequency } from "@suite/e2e/audio";
+import { type Audio, decodeAudio, strongestFrequency } from "@openware/e2e/audio";
 import { expect, test } from "vitest";
 import { emptyEditor, expectNear, openEditor, TOLERANCE, wait } from "../audio/support.ts";
 

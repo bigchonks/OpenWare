@@ -1,4 +1,4 @@
-import { expect, test } from "@suite/e2e";
+import { expect, test } from "@openware/e2e";
 import { button, choose, dialog, openWith, setControls } from "./support.ts";
 
 test("audio.contrast.measure", async ({ page }) => {

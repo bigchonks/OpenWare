@@ -1,5 +1,5 @@
 [project]
-name = "suite-agent-miner"
+name = "openware-agent-miner"
 version = "0.1.0"
 requires-python = ">=3.12,<3.13"
 license = "MIT"
@@ -7,20 +7,20 @@ dependencies = [
     "anthropic>=2.6.0",
     "httpx>=0.28.1",
     "python-dotenv>=1.2.4",
-    "suite-harness",
-    "suite-shared",
+    "openware-harness",
+    "openware-shared",
 ]
 
 [project.scripts]
-agent-miner = "suite_agent_miner.cli:main"
+agent-miner = "openware_agent_miner.cli:main"
 
 [build-system]
 requires = ["uv_build>=0.9,<0.14"]
 build-backend = "uv_build"
 
 [tool.uv.build-backend]
-module-name = "suite_agent_miner"
+module-name = "openware_agent_miner"
 
 [tool.uv.sources]
-suite-shared = { workspace = true }
-suite-harness = { workspace = true }
+openware-shared = { workspace = true }
+openware-harness = { workspace = true }

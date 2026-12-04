@@ -5,10 +5,10 @@ from typing import Any
 
 import pytest
 
-from suite_harness.model.client import ChatClient
-from suite_harness.model.connect import FakeChat
-from suite_harness.model.fake import FakeModel
-from suite_shared.errors import ErrorCode, HarnessError
+from openware_harness.model.client import ChatClient
+from openware_harness.model.connect import FakeChat
+from openware_harness.model.fake import FakeModel
+from openware_shared.errors import ErrorCode, HarnessError
 
 FINDINGS = {"findings": [{"severity": "low", "summary": "a note"}]}
 

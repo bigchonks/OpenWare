@@ -17,19 +17,19 @@ function crateAliases(toolDir: string): { find: string; replacement: string }[] 
 	}));
 }
 
-export const SUITE_STYLES = "@suite/tool-sdk/styles.css";
+export const OPENWARE_STYLES = "@openware/tool-sdk/styles.css";
 
-/** Imports the suite stylesheet at the start of the tool's entry, before the tool's own styles,
+/** Imports Openware stylesheet at the start of the tool's entry, before the tool's own styles,
  * so every tool inherits it. Its rules sit in a cascade layer, so the tool's rules win. */
-export function suiteStylesPlugin(toolDir: string): Plugin {
+export function openwareStylesPlugin(toolDir: string): Plugin {
 	const entry = normalizePath(join(toolDir, "src/main.tsx"));
 	return {
-		name: "suite-styles",
+		name: "openware-styles",
 		enforce: "pre",
 		transform(code, id) {
 			if (normalizePath(id) !== entry) return null;
 			// On the first line, so the entry's line numbers stay the same.
-			return { code: `import "${SUITE_STYLES}";${code}`, map: null };
+			return { code: `import "${OPENWARE_STYLES}";${code}`, map: null };
 		},
 	};
 }
@@ -42,7 +42,7 @@ export function toolConfig(toolDir: string): ViteUserConfig {
 		// Builds are served under /<build-id>/, so every asset URL is relative.
 		base: "./",
 		plugins: [
-			suiteStylesPlugin(toolDir),
+			openwareStylesPlugin(toolDir),
 			solid(),
 			localesPlugin(toolDir),
 			agentPlugin(toolDir, outDir, crateAliases(toolDir)),

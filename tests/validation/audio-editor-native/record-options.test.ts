@@ -5,7 +5,7 @@ import {
 	lengthSeconds,
 	peakDb,
 	strongestFrequency,
-} from "@suite/e2e/audio";
+} from "@openware/e2e/audio";
 import { expect, test } from "vitest";
 import {
 	type Editor,

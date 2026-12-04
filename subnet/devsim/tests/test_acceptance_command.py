@@ -1,12 +1,12 @@
-"""`suite-devsim acceptance` on a commit, with the prepared base and the test listing stood in for:
+"""`openware-devsim acceptance` on a commit, with the prepared base and the test listing stood in for:
 neither a build nor a test run."""
 
 import pytest
 
-from suite_devsim import cli, gitrepo
-from suite_devsim.settings import Settings
-from suite_harness.local.base import BaseResults, BaseTree, ProjectRun
-from suite_harness.local.validation import CODE
+from openware_devsim import cli, gitrepo
+from openware_devsim.settings import Settings
+from openware_harness.local.base import BaseResults, BaseTree, ProjectRun
+from openware_harness.local.validation import CODE
 
 PDF = "pdf-toolkit"
 FILE = "tests/validation/pdf-toolkit/merge.test.ts"

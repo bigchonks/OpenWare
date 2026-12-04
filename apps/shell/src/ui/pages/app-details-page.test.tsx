@@ -20,9 +20,11 @@ const tool = (extra: Partial<ShellTool> = {}): ShellTool => ({
 	build: "a".repeat(32),
 	commit: "b".repeat(40),
 	frameSrc: "",
+	browser: (extra.downloads ?? []).length === 0,
 	downloads: [],
 	version: null,
 	changes: [],
+	opens: [],
 	...extra,
 });
 
@@ -131,12 +133,12 @@ describe("app details", () => {
 		);
 	});
 
-	it("tells the Suite app's page apart: its own privacy note, and no hint to itself", () => {
-		const root = mount(tool({ id: "suite", name: "Suite", downloads: [windows] }));
+	it("tells the Openware app's page apart: its own privacy note, and no hint to itself", () => {
+		const root = mount(tool({ id: "openware", name: "Openware", downloads: [windows] }));
 		expect(root.querySelector("[aria-labelledby=app-privacy-heading] p")?.textContent).toContain(
 			"It asks this site which apps there are",
 		);
-		expect(root.querySelector(".suite-hint")).toBeNull();
+		expect(root.querySelector(".openware-hint")).toBeNull();
 		const editor = mount(tool({ downloads: [windows] }));
 		expect(editor.querySelector("[aria-labelledby=app-privacy-heading] p")?.textContent).toBe(
 			"Editor runs on your computer. Files you open stay on it.",

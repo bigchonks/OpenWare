@@ -1,4 +1,4 @@
-# Browser Software Suite Subnet
+# Openware Subnet
 
 > A Bittensor subnet whose miners write a suite of tools: browser tools, and native desktop tools in Rust. Miners pick open tasks from an owner-written spec, change one tool's code, check it with the same harness validators run, and submit it sealed. This file tells a coding agent working for a miner what it may change and how a change is judged.
 
@@ -20,11 +20,11 @@
 - `structure.yaml` holds every file role, naming rule, import rule and function limit. `docs/structure.md` explains them with examples. `pnpm structure check` runs the gate.
 - In a feature: `index.ts` re-exports only; `state.ts` holds state; `ui/` holds Solid components, one per file; `logic/` holds pure functions, one per file.
 - Heavy processing goes in a Rust crate under `tools/<project>/crates/`, compiled to WebAssembly, with `unsafe` forbidden.
-- A native project (`kind: native` in `product/projects.yaml`) is one Rust crate built with egui in `tools/<project>/`. Its controls need the roles and names the spec gives, through AccessKit, because its tests find them through the accessibility interface. See Native tools in `docs/structure.md` and `docs/styling.md`. Its version and its in-app updates come only from the owner's `suite-native` crate (`packages/native-sdk/README.md`): never write a version number, a network request or code that replaces the binary.
+- A native project (`kind: native` in `product/projects.yaml`) is one Rust crate built with egui in `tools/<project>/`. Its controls need the roles and names the spec gives, through AccessKit, because its tests find them through the accessibility interface. See Native tools in `docs/structure.md` and `docs/styling.md`. Its version and its in-app updates come only from the owner's `openware-native` crate (`packages/native-sdk/README.md`): never write a version number, a network request or code that replaces the binary.
 - Strict TypeScript, Biome formatting, no suppression comments, no `eval`-like constructs, no minified or encoded sources.
-- Tools reach the platform only through `@suite/tool-sdk` (`packages/tool-sdk/README.md`) and the network only on their own origin.
-- Text the interface shows comes from the tool's catalogs, `tools/<project>/locales/<code>.json`, one for each language in `packages/tool-sdk/src/languages.json`: `t("key")` from `src/text.ts` in a browser tool, `suite_native::text::t` in a native one. A new text gets a key in `en.json` and a translation in every other catalog. See `docs/languages.md`.
-- Styles use only the SDK theme tokens, `var(--suite-<name>)`: no colour literals, fonts or font sizes of their own, no unknown tokens, no `!important`, and `tool.yaml` declares `ui.theme`. `docs/styling.md` explains the rules and the recommended layout patterns.
+- Tools reach the platform only through `@openware/tool-sdk` (`packages/tool-sdk/README.md`) and the network only on their own origin.
+- Text the interface shows comes from the tool's catalogs, `tools/<project>/locales/<code>.json`, one for each language in `packages/tool-sdk/src/languages.json`: `t("key")` from `src/text.ts` in a browser tool, `openware_native::text::t` in a native one. A new text gets a key in `en.json` and a translation in every other catalog. See `docs/languages.md`.
+- Styles use only the SDK theme tokens, `var(--openware-<name>)`: no colour literals, fonts or font sizes of their own, no unknown tokens, no `!important`, and `tool.yaml` declares `ui.theme`. `docs/styling.md` explains the rules and the recommended layout patterns.
 
 ## How a change is judged
 
@@ -43,7 +43,7 @@
 
 ## In the development sim
 
-The development sim judges a change the same way, with the same validation tests and the same winner check, but has no manifests, sealing or chain: a miner pushes to a git branch. `uv run --directory subnet --package suite-agent-miner agent-miner check` runs the sim validator's check on the working tree: gates, newly passing validation tests and the score; `--files <paths>` quickly runs only those test files. Only `tools/<project>/` is submitted. Guide: [docs/guides/devsim-miner.md](docs/guides/devsim-miner.md).
+The development sim judges a change the same way, with the same validation tests and the same winner check, but has no manifests, sealing or chain: a miner pushes to a git branch. `uv run --directory subnet --package openware-agent-miner agent-miner check` runs the sim validator's check on the working tree: gates, newly passing validation tests and the score; `--files <paths>` quickly runs only those test files. Only `tools/<project>/` is submitted. Guide: [docs/guides/devsim-miner.md](docs/guides/devsim-miner.md).
 
 ## Docs
 

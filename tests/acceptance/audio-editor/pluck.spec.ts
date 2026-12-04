@@ -1,5 +1,5 @@
-import { expect, test } from "@suite/e2e";
-import { rmsDb, zeroCrossingFrequency } from "@suite/e2e/audio";
+import { expect, test } from "@openware/e2e";
+import { rmsDb, zeroCrossingFrequency } from "@openware/e2e/audio";
 import { expectNear, exportAudio, generate, openEditor, TOLERANCE } from "./support.ts";
 
 test("audio.pluck.middle-c", async ({ page }) => {

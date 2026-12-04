@@ -1,4 +1,11 @@
-import { COMMIT_A, COMMIT_B, files, idOf, MemoryBucket, toolEntry } from "@suite/platform/testing";
+import {
+	COMMIT_A,
+	COMMIT_B,
+	files,
+	idOf,
+	MemoryBucket,
+	toolEntry,
+} from "@openware/platform/testing";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { isDue, promote, publishStaging, rollback, scheduledPromotion } from "../src/operations.ts";
 import { ReleaseStore } from "../src/store.ts";

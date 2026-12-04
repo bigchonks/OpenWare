@@ -1,4 +1,4 @@
-import { lengthSeconds, peakDb, rmsDb, zeroCrossingFrequency } from "@suite/e2e/audio";
+import { lengthSeconds, peakDb, rmsDb, zeroCrossingFrequency } from "@openware/e2e/audio";
 import {
 	expectNear,
 	expectSpans,

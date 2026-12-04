@@ -4,9 +4,9 @@ from typing import Any
 import pytest
 import yaml
 
-from suite_shared.errors import HarnessError
-from suite_shared.repo import find_root
-from suite_shared.spec import load_spec
+from openware_shared.errors import HarnessError
+from openware_shared.repo import find_root
+from openware_shared.spec import load_spec
 
 ROOT = find_root(Path(__file__))
 

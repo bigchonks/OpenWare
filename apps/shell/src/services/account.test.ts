@@ -117,6 +117,47 @@ describe("account checks", () => {
 		expect(account.state()).toMatchObject({ status: "signed-out", user: null });
 	});
 
+	it("ask again when another tab signs in or out", async () => {
+		const account = await freshAccount();
+		const first = account.sync();
+		calls[0]?.answer(signedOut());
+		await first;
+		const asked = calls.length;
+
+		window.dispatchEvent(new StorageEvent("storage", { key: "openware.account.changed" }));
+		expect(calls.length).toBeGreaterThan(asked);
+		// Copies of the module that earlier tests loaded hear the event too.
+		for (const call of calls.slice(asked)) call.answer(signedIn());
+		await vi.waitFor(() => expect(account.state().status).toBe("signed-in"));
+
+		window.dispatchEvent(new StorageEvent("storage", { key: "another.key" }));
+		expect(calls.filter((call) => call.path === "/api/me")).toHaveLength(calls.length);
+		expect(account.state().status).toBe("signed-in");
+	});
+
+	it("show signed out as soon as a request finds that the session ended", async () => {
+		const account = await freshAccount();
+		const first = account.sync();
+		calls[0]?.answer(signedIn());
+		await first;
+
+		const passkeys = account.passkeys();
+		calls[1]?.answer(
+			Response.json({ error: { code: "SIGNED_OUT", message: "Sign in first" } }, { status: 401 }),
+		);
+		await expect(passkeys).rejects.toMatchObject({ code: "SIGNED_OUT" });
+		expect(account.state()).toMatchObject({ status: "signed-out", user: null });
+	});
+
+	it("tell the other tabs when this one signs out", async () => {
+		const account = await freshAccount();
+		localStorage.removeItem("openware.account.changed");
+		const leaving = account.signOut();
+		calls[0]?.answer(new Response(null, { status: 204 }));
+		await leaving;
+		expect(Number(localStorage.getItem("openware.account.changed"))).toBeGreaterThan(0);
+	});
+
 	it("tell an app who is signed in from the check that followed a change", async () => {
 		const account = await freshAccount();
 		const first = account.sync();

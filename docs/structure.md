@@ -14,7 +14,7 @@ Each error names the file, the rule and the fix.
 
 ```
 tools/<tool-id>/
-  tool.yaml                   manifest: id, name, capabilities
+  tool.yaml                   manifest: id, name, capabilities, the files it opens
   package.json, tsconfig.json, index.html, vite.config.ts
   src/
     main.tsx                  connects and mounts the frame, nothing else
@@ -68,7 +68,7 @@ A project with `kind: native` in `product/projects.yaml` is a desktop tool: one 
 | File | Holds |
 |---|---|
 | `Cargo.toml`, `Cargo.lock`, `.cargo/config.toml` | The crates the tool may use, pinned, and where they and the build output live. Owner files. |
-| `locales/<code>.json` | The tool's text, one catalog for each of the suite's languages ([languages.md](languages.md)); a browser tool keeps its own in the same place |
+| `locales/<code>.json` | The tool's text, one catalog for each of Openware's languages ([languages.md](languages.md)); a browser tool keeps its own in the same place |
 | `src/main.rs` | Starts the app and nothing else |
 | `src/lib.rs` | The modules the app and the headless binary share |
 | `src/bin/headless.rs` | The headless binary the validation tests drive ([validation.md](validation.md)) |
@@ -78,11 +78,11 @@ A project with `kind: native` in `product/projects.yaml` is a desktop tool: one 
 | `src/features/<feature>/*.rs` | One feature's code |
 | `src/shared/*.rs` | Code two or more features use |
 
-Rust files are named in snake_case. The crate denies unsafe code, `unwrap`, `expect`, `panic` and printing to standard output, and clippy runs with warnings as errors. The tool builds offline from `target/native-vendor`, which `scripts/native-vendor.sh` fills from the lockfile, and builds into `target/native`, so run Cargo as the check does: `cargo build --config tools/<tool>/.cargo/config.toml --offline --manifest-path tools/<tool>/Cargo.toml`. A native tool's own tests sit in `tools/<tool>/tests/e2e/<feature>/*.spec.ts`, written with `@suite/e2e/native`.
+Rust files are named in snake_case. The crate denies unsafe code, `unwrap`, `expect`, `panic` and printing to standard output, and clippy runs with warnings as errors. The tool builds offline from `target/native-vendor`, which `scripts/native-vendor.sh` fills from the lockfile, and builds into `target/native`, so run Cargo as the check does: `cargo build --config tools/<tool>/.cargo/config.toml --offline --manifest-path tools/<tool>/Cargo.toml`. A native tool's own tests sit in `tools/<tool>/tests/e2e/<feature>/*.spec.ts`, written with `@openware/e2e/native`.
 
-Every native tool depends on the `suite-native` crate in [`packages/native-sdk`](../packages/native-sdk/README.md), owner code as the tool SDK is for browser tools ([D52](decisions/0052-versions-and-in-app-updates.md)). Its command line and MCP server come from the crate too ([agents.md](agents.md)). Its interface is built from the crate's controls, `suite_native::ui` ([D53](decisions/0053-native-controls.md)). The version a tool shows is `suite_native::version()`, and it checks for, downloads and installs updates only through `suite_native::updates`. A tool has no version number, network request or binary replacement of its own. The checker refuses the names under `rust.forbidden_paths` in `structure.yaml`, `std::net`, the socket types such as `TcpStream` and the `ToSocketAddrs` host lookup, in every Rust file `[rust-forbidden-path]`.
+Every native tool depends on the `openware-native` crate in [`packages/native-sdk`](../packages/native-sdk/README.md), owner code as the tool SDK is for browser tools ([D52](decisions/0052-versions-and-in-app-updates.md)). Its command line and MCP server come from the crate too ([agents.md](agents.md)). Its interface is built from the crate's controls, `openware_native::ui` ([D53](decisions/0053-native-controls.md)). The version a tool shows is `openware_native::version()`, and it checks for, downloads and installs updates only through `openware_native::updates`. A tool has no version number, network request or binary replacement of its own. The checker refuses the names under `rust.forbidden_paths` in `structure.yaml`, `std::net`, the socket types such as `TcpStream` and the `ToSocketAddrs` host lookup, in every Rust file `[rust-forbidden-path]`.
 
-A native tool keeps the same layers as a browser tool, which `rust.layers` in `structure.yaml` lists by role `[rust-layer]`. The model and the headless binary use no interface code (`egui`, `eframe`, `suite_native::ui`), so every command runs without a window. Neither the model nor `shared/` uses `crate::app` or `crate::features`. A feature never names another by `crate::features::<other>` `[cross-feature-import]`: what two features need goes into `shared/`, and state they share into `model/`.
+A native tool keeps the same layers as a browser tool, which `rust.layers` in `structure.yaml` lists by role `[rust-layer]`. The model and the headless binary use no interface code (`egui`, `eframe`, `openware_native::ui`), so every command runs without a window. Neither the model nor `shared/` uses `crate::app` or `crate::features`. A feature never names another by `crate::features::<other>` `[cross-feature-import]`: what two features need goes into `shared/`, and state they share into `model/`.
 
 ```rust
 // Bad: src/model/state.rs
@@ -196,21 +196,21 @@ Each role may import only these:
 
 | File | May import |
 |---|---|
-| `src/main.tsx` | app, feature `index.ts`, model, `main.css`, `headless.ts`, `text.ts`, `@suite/tool-sdk`, `solid-js` |
-| `src/text.ts` | the catalogs in `locales/`, `@suite/tool-sdk`: it makes the tool's `t` ([languages.md](languages.md)), which every role but `logic/` and `shared/*.ts` may import |
-| `app/*.tsx` | app components and styles, feature `index.ts`, model, shared components, shared, `headless.ts`, `@suite/tool-sdk`, `solid-js`, allowed packages |
-| `src/headless.ts` | state, logic, model, shared, `@suite/tool-sdk`, `solid-js`, allowed packages: no interface code, as it runs in Node |
+| `src/main.tsx` | app, feature `index.ts`, model, `main.css`, `headless.ts`, `text.ts`, `@openware/tool-sdk`, `solid-js` |
+| `src/text.ts` | the catalogs in `locales/`, `@openware/tool-sdk`: it makes the tool's `t` ([languages.md](languages.md)), which every role but `logic/` and `shared/*.ts` may import |
+| `app/*.tsx` | app components and styles, feature `index.ts`, model, shared components, shared, `headless.ts`, `@openware/tool-sdk`, `solid-js`, allowed packages |
+| `src/headless.ts` | state, logic, model, shared, `@openware/tool-sdk`, `solid-js`, allowed packages: no interface code, as it runs in Node |
 | feature `index.ts` | the feature's components, logic and state |
-| `ui/*.tsx` | components, component styles, logic, state, model, shared components, shared, `@suite/tool-sdk`, `solid-js`, allowed packages |
-| `state.ts` | logic, model, shared, `@suite/tool-sdk`, `solid-js`, allowed packages |
-| `model/*.ts` | model, shared, crates, `@suite/tool-sdk`, `solid-js`, allowed packages |
+| `ui/*.tsx` | components, component styles, logic, state, model, shared components, shared, `@openware/tool-sdk`, `solid-js`, allowed packages |
+| `state.ts` | logic, model, shared, `@openware/tool-sdk`, `solid-js`, allowed packages |
+| `model/*.ts` | model, shared, crates, `@openware/tool-sdk`, `solid-js`, allowed packages |
 | `logic/*.ts` | logic, shared, crates, allowed packages |
 | `shared/*.ts` | shared, allowed packages |
-| `shared/ui/*.tsx` | shared components and their styles, model, shared, `@suite/tool-sdk`, `solid-js`, allowed packages |
-| `*.test.ts(x)` | app, components, logic, state, model, shared components, shared, `@suite/tool-sdk`, `@suite/tool-sdk/testing`, `solid-js`, `@solidjs/testing-library`, `vitest`, allowed packages |
-| `tests/e2e/**` | `@playwright/test`, `@suite/e2e` |
-| `bench/*.spec.ts` | `@playwright/test`, `@suite/e2e` |
-| `vite.config.ts` | `@suite/tool-build` |
+| `shared/ui/*.tsx` | shared components and their styles, model, shared, `@openware/tool-sdk`, `solid-js`, allowed packages |
+| `*.test.ts(x)` | app, components, logic, state, model, shared components, shared, `@openware/tool-sdk`, `@openware/tool-sdk/testing`, `solid-js`, `@solidjs/testing-library`, `vitest`, allowed packages |
+| `tests/e2e/**` | `@playwright/test`, `@openware/e2e` |
+| `bench/*.spec.ts` | `@playwright/test`, `@openware/e2e` |
+| `vite.config.ts` | `@openware/tool-build` |
 
 "Allowed packages" are the project's `allowed_packages` in `product/projects.yaml`. A package name also covers its subpaths, so `solid-js` covers `solid-js/web`. An `import type` of a platform package or an allowed package works in any file.
 
@@ -249,7 +249,7 @@ Relative imports may not leave `tools/<tool-id>/`. Use packages for anything out
 import { connect } from "../../../../packages/tool-sdk/src/index.ts";
 
 // Good
-import { connect } from "@suite/tool-sdk";
+import { connect } from "@openware/tool-sdk";
 ```
 
 ### Shared code is shared `[shared-min-features]`
@@ -300,7 +300,7 @@ Fix the code the check reports instead of switching the check off.
 
 ### Styles use the theme `[style-color-literal]` `[style-font]` `[style-unknown-token]` `[style-important]` `[style-theme]`
 
-Colours, fonts and font sizes in stylesheets and `style` attributes come from the SDK's theme tokens, every `var(--suite-*)` names a real token, `!important` is not allowed, and `tool.yaml` declares `ui.theme`. [docs/styling.md](styling.md) explains each rule with examples, lists the token families and describes the recommended layout patterns.
+Colours, fonts and font sizes in stylesheets and `style` attributes come from the SDK's theme tokens, every `var(--openware-*)` names a real token, `!important` is not allowed, and `tool.yaml` declares `ui.theme`. [docs/styling.md](styling.md) explains each rule with examples, lists the token families and describes the recommended layout patterns.
 
 ### Safe Rust `[rust-forbid-unsafe]` `[rust-unsafe]` `[rust-forbidden-attribute]` `[rust-forbidden-macro]`
 
@@ -369,7 +369,7 @@ import { parsePdf } from "./parse-pdf.ts";
 
 ### No network outside the bridge `[security:network]`
 
-Tools have no network access. `fetch`, `XMLHttpRequest`, `WebSocket`, `EventSource`, `navigator.sendBeacon`, `importScripts`, `RTCPeerConnection`, its prefixed forms `webkitRTCPeerConnection` and `mozRTCPeerConnection`, and `WebTransport` are not allowed, also through `window.`, `globalThis.`, `self.`, `frames.`, `top.`, `parent.` or `opener.`. Apart from `fetch`, these names are not allowed as a member of any object either, such as `event.view.WebSocket` or `options.sendBeacon`, because a window reached through an event has them too. Load and save data through the bridge: `suite.files.open`, `suite.files.save`, `suite.scratch` and `suite.cloud`.
+Tools have no network access. `fetch`, `XMLHttpRequest`, `WebSocket`, `EventSource`, `navigator.sendBeacon`, `importScripts`, `RTCPeerConnection`, its prefixed forms `webkitRTCPeerConnection` and `mozRTCPeerConnection`, and `WebTransport` are not allowed, also through `window.`, `globalThis.`, `self.`, `frames.`, `top.`, `parent.` or `opener.`. Apart from `fetch`, these names are not allowed as a member of any object either, such as `event.view.WebSocket` or `options.sendBeacon`, because a window reached through an event has them too. Load and save data through the bridge: `openware.files.open`, `openware.files.save`, `openware.scratch` and `openware.cloud`.
 
 ### No HTML or script injection `[security:html-injection]` `[security:script-element]` `[security:event-attribute]`
 
@@ -381,7 +381,7 @@ Computed access such as `window[name]`, `globalThis[...]` or `self[...]`, `Refle
 
 ### No Node APIs `[security:node]`
 
-Tool code runs in the browser, and its tests need nothing from Node. `process`, `require`, `module`, `Bun`, `Deno`, `import.meta.dirname`, `import.meta.filename` and `import.meta.resolve` are not allowed, in `headless.ts`, unit tests, browser tests and benchmark flows too. Take data through the bridge, and read test fixtures with the helpers of `@suite/e2e` and `@suite/tool-sdk/testing`. The owner's `vite.config.ts` names its folder with `import.meta.dirname`.
+Tool code runs in the browser, and its tests need nothing from Node. `process`, `require`, `module`, `Bun`, `Deno`, `import.meta.dirname`, `import.meta.filename` and `import.meta.resolve` are not allowed, in `headless.ts`, unit tests, browser tests and benchmark flows too. Take data through the bridge, and read test fixtures with the helpers of `@openware/e2e` and `@openware/tool-sdk/testing`. The owner's `vite.config.ts` names its folder with `import.meta.dirname`.
 
 ### Workers and URLs from the tool's own files `[security:worker]` `[security:asset-url]`
 
@@ -448,7 +448,7 @@ When the owner tightens `structure.yaml`, existing code that breaks the new rule
 | `pnpm structure check --changed <file>` | Applies the baseline, except to the paths listed in `<file>`, one repository-relative path per line. |
 | `pnpm structure check --no-baseline` | Reports every finding, including those the baseline accepts. |
 | `pnpm structure check:deps` | Runs the import rules through dependency-cruiser. The rules are generated from `structure.yaml` and `projects.yaml`. |
-| `pnpm structure check:policy` | Checks that every dependency uses `catalog:`, that versions are pinned, and that each tool uses only its project's `allowed_packages`. For a native tool, its `Cargo.toml` pins each crate with `=x.y.z` from crates.io, has no `[patch]` or `[replace]` section, lists exactly the project's `allowed_packages` beside `suite-native`, and forbids unsafe code. `packages/native-sdk/Cargo.toml` and the Suite app's `apps/desktop/Cargo.toml` are checked the same way, without the allowlist. |
+| `pnpm structure check:policy` | Checks that every dependency uses `catalog:`, that versions are pinned, and that each tool uses only its project's `allowed_packages`. For a native tool, its `Cargo.toml` pins each crate with `=x.y.z` from crates.io, has no `[patch]` or `[replace]` section, lists exactly the project's `allowed_packages` beside `openware-native`, and forbids unsafe code. `packages/native-sdk/Cargo.toml` and the Openware app's `apps/desktop/Cargo.toml` are checked the same way, without the allowlist. |
 | `pnpm structure check:knip` | Finds unused files and exports, and imports of unlisted packages. |
 | `pnpm structure check:security [paths...]` | Runs the security rules on `tools/`. With paths, it scans only the tools they lie in and reports only those paths. Add `--json` for machine output. |
 | `pnpm structure check:rust` | Runs `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check`. |

@@ -14,14 +14,14 @@ import { main } from "./stdio.ts";
 const ROOT = fileURLToPath(new URL("../../../..", import.meta.url));
 
 const [tool = "", ...args] = process.argv.slice(2);
-const project = process.env.SUITE_PROJECT ?? tool;
+const project = process.env.OPENWARE_PROJECT ?? tool;
 try {
 	const catalog = JSON.parse(
 		readFileSync(join(ROOT, "product/agents", `${project}.json`), "utf8"),
 	) as Catalog;
 	const entry = pathToFileURL(join(ROOT, "tools", tool, "src/headless.ts")).href;
 	const { createSession } = (await import(entry)) as { createSession: CreateSession };
-	const version = process.env.SUITE_VERSION ?? "0.0.0-dev";
+	const version = process.env.OPENWARE_VERSION ?? "0.0.0-dev";
 	await main({ name: tool, version, catalog, createSession }, args);
 } catch (error) {
 	const reason = error instanceof Error ? error.message : String(error);

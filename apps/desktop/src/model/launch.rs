@@ -4,7 +4,7 @@ use std::io;
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
 
-/// Starts the program at `file` as a program of its own: it keeps running when the Suite app is
+/// Starts the program at `file` as a program of its own: it keeps running when the Openware app is
 /// closed.
 pub fn start(file: &Path) -> io::Result<Child> {
     let mut command = Command::new(file);

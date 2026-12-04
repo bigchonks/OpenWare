@@ -1,4 +1,4 @@
-import type { NativeLocator, NodeRef } from "@suite/e2e/native";
+import type { NativeLocator, NodeRef } from "@openware/e2e/native";
 import {
 	type App,
 	applyEffect,

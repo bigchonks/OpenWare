@@ -1,4 +1,4 @@
-import { test } from "@suite/e2e";
+import { test } from "@openware/e2e";
 import {
 	button,
 	choose,

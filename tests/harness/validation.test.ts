@@ -45,8 +45,8 @@ interface FakeState {
 	problem: string | null;
 }
 
-const folder = mkdtempSync(join(tmpdir(), "suite-validation-support-"));
-const previous = process.env.SUITE_HEADLESS;
+const folder = mkdtempSync(join(tmpdir(), "openware-validation-support-"));
+const previous = process.env.OPENWARE_HEADLESS;
 const text = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
 
 describe.skipIf(process.platform === "win32")("a native tool's session", () => {
@@ -55,11 +55,11 @@ describe.skipIf(process.platform === "win32")("a native tool's session", () => {
 		writeFileSync(`${binary}.cjs`, HEADLESS);
 		writeFileSync(binary, `#!/bin/sh\nexec '${process.execPath}' '${binary}.cjs'\n`);
 		chmodSync(binary, 0o755);
-		process.env.SUITE_HEADLESS = binary;
+		process.env.OPENWARE_HEADLESS = binary;
 	});
 	afterAll(() => {
-		if (previous === undefined) delete process.env.SUITE_HEADLESS;
-		else process.env.SUITE_HEADLESS = previous;
+		if (previous === undefined) delete process.env.OPENWARE_HEADLESS;
+		else process.env.OPENWARE_HEADLESS = previous;
 		rmSync(folder, { recursive: true, force: true });
 	});
 
@@ -121,11 +121,11 @@ describe.skipIf(process.platform === "win32")("a native tool's session", () => {
 	}, 15000);
 
 	it("says that a binary did not start", async () => {
-		process.env.SUITE_HEADLESS = join(folder, "missing");
+		process.env.OPENWARE_HEADLESS = join(folder, "missing");
 		try {
 			await expect(session<FakeState>()).rejects.toThrow(/did not start|takes no more requests/);
 		} finally {
-			process.env.SUITE_HEADLESS = join(folder, "headless");
+			process.env.OPENWARE_HEADLESS = join(folder, "headless");
 		}
 	});
 });

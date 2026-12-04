@@ -8,7 +8,7 @@ A perf claim is valued by a benchmark. If the miner could change the benchmark i
 
 ## Decision
 
-Benchmarks are owner-defined YAML files, with any Playwright flows and Criterion sources they use, in `tools/<tool>/bench/`. The scope gate protects that directory. Each benchmark names the feature it measures, which sets what a perf claim may change. Three runners exist: Playwright timing through `measure()` and `recordSize()` from `@suite/e2e`, Criterion, and commands through Hyperfine.
+Benchmarks are owner-defined YAML files, with any Playwright flows and Criterion sources they use, in `tools/<tool>/bench/`. The scope gate protects that directory. Each benchmark names the feature it measures, which sets what a perf claim may change. Three runners exist: Playwright timing through `measure()` and `recordSize()` from `@openware/e2e`, Criterion, and commands through Hyperfine.
 
 ## Consequences
 

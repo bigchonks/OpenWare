@@ -24,4 +24,4 @@ COPY agent-miner agent-miner
 RUN uv sync --frozen --no-dev
 ENV PATH=/app/.venv/bin:$PATH \
     PYTHONUNBUFFERED=1 \
-    SUITE_HARNESS_CACHE=/cache
+    OPENWARE_HARNESS_CACHE=/cache

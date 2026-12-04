@@ -149,7 +149,7 @@ describe("the storage connection", () => {
 		const files = scratch.createScratch("cleared");
 		await files.write("a", bytes(1));
 
-		const cleared = indexedDB.deleteDatabase("suite-scratch");
+		const cleared = indexedDB.deleteDatabase("openware-scratch");
 		await new Promise((resolve, reject) => {
 			cleared.onsuccess = resolve;
 			cleared.onerror = reject;

@@ -1,7 +1,7 @@
 import { cp } from "node:fs/promises";
 import { join } from "node:path";
-import { peakDb } from "@suite/e2e/audio";
-import type { NativeLocator } from "@suite/e2e/native";
+import { peakDb } from "@openware/e2e/audio";
+import type { NativeLocator } from "@openware/e2e/native";
 import {
 	type App,
 	button,

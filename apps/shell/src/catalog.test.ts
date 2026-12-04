@@ -12,9 +12,11 @@ const tool = (id: string, name: string, project: string): ShellTool => ({
 	build: "0".repeat(32),
 	commit: "0".repeat(40),
 	frameSrc: "",
+	browser: true,
 	downloads: [],
 	version: null,
 	changes: [],
+	opens: [],
 });
 
 describe("projectLabel", () => {

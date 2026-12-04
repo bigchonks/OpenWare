@@ -1,9 +1,9 @@
 /* Tabs (role=tablist). */
 .tabs {
 	display: flex;
-	gap: var(--suite-space-1);
-	margin-block-end: var(--suite-space-6);
-	border-block-end: 1px solid var(--suite-border);
+	gap: var(--openware-space-1);
+	margin-block-end: var(--openware-space-6);
+	border-block-end: 1px solid var(--openware-border);
 	overflow-x: auto;
 	scrollbar-width: none;
 }
@@ -12,48 +12,48 @@
 	position: relative;
 	display: inline-flex;
 	align-items: center;
-	gap: var(--suite-space-2);
-	min-block-size: var(--suite-control-height-large);
-	padding: 0 var(--suite-space-3);
+	gap: var(--openware-space-2);
+	min-block-size: var(--openware-control-height-large);
+	padding: 0 var(--openware-space-3);
 	border: 0;
 	background: none;
-	color: var(--suite-text-muted);
+	color: var(--openware-text-muted);
 	font: inherit;
-	font-weight: var(--suite-font-weight-medium);
+	font-weight: var(--openware-font-weight-medium);
 	text-decoration: none;
 	white-space: nowrap;
 	cursor: pointer;
-	transition: color var(--motion-fast) var(--suite-easing);
+	transition: color var(--motion-fast) var(--openware-easing);
 }
 
 .tab::after {
 	content: "";
 	position: absolute;
-	inset-inline: var(--suite-space-2);
+	inset-inline: var(--openware-space-2);
 	inset-block-end: -1px;
 	block-size: 2px;
-	border-radius: var(--suite-radius-full);
+	border-radius: var(--openware-radius-full);
 	background: transparent;
-	transition: background-color var(--motion-fast) var(--suite-easing);
+	transition: background-color var(--motion-fast) var(--openware-easing);
 }
 
 .tab:hover {
-	color: var(--suite-text);
+	color: var(--openware-text);
 }
 
 .tab:hover::after {
-	background: var(--suite-border-strong);
+	background: var(--openware-border-strong);
 }
 
 .tab[aria-selected="true"] {
-	color: var(--suite-text);
+	color: var(--openware-text);
 }
 
 .tab[aria-selected="true"]::after {
-	background: var(--suite-accent);
+	background: var(--openware-accent);
 }
 
 .tab:focus-visible {
 	outline-offset: -2px;
-	border-radius: var(--suite-radius-small);
+	border-radius: var(--openware-radius-small);
 }

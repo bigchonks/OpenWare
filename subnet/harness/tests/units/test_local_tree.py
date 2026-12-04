@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from suite_harness.local.tree import candidate_tree
+from openware_harness.local.tree import candidate_tree
 
 
 def test_candidate_trees_take_touched_paths_and_link_the_base_dependencies(tmp_path: Path) -> None:

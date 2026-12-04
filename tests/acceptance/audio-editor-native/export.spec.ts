@@ -5,7 +5,7 @@ import {
 	lengthSeconds,
 	peakDb,
 	zeroCrossingFrequency,
-} from "@suite/e2e/audio";
+} from "@openware/e2e/audio";
 import {
 	expect,
 	expectNear,

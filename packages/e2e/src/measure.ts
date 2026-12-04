@@ -8,7 +8,7 @@ export async function measure<T>(name: string, run: () => Promise<T>): Promise<T
 	const ms = performance.now() - started;
 	test
 		.info()
-		.annotations.push({ type: "suite-measure", description: JSON.stringify({ name, ms }) });
+		.annotations.push({ type: "openware-measure", description: JSON.stringify({ name, ms }) });
 	return result;
 }
 
@@ -16,7 +16,7 @@ export async function measure<T>(name: string, run: () => Promise<T>): Promise<T
 export function recordSize(name: string, bytes: number): void {
 	test
 		.info()
-		.annotations.push({ type: "suite-size", description: JSON.stringify({ name, bytes }) });
+		.annotations.push({ type: "openware-size", description: JSON.stringify({ name, bytes }) });
 }
 
 /** Size in bytes of a finished download, for `recordSize`. */

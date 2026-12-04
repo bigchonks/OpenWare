@@ -9,7 +9,10 @@ import { Link } from "../link.tsx";
 import { LoadError } from "../load-error.tsx";
 import { Loading } from "../loading.tsx";
 import { StorageMeter } from "../storage-meter.tsx";
+import { Avatar } from "./avatar.tsx";
+import { OpenwareAppCard } from "./openware-app-card.tsx";
 import { FormError, failureMessage } from "./sign-in.tsx";
+import { SignInMethodsCard } from "./sign-in-methods.tsx";
 
 const RECOVERY_CODES = 10;
 
@@ -27,15 +30,6 @@ function confirm(title: string, message: string, label: string): Promise<boolean
 		source: SHELL,
 		request: { title, message, confirmLabel: label, tone: "danger" },
 	});
-}
-
-/** Up to two initials for the avatar: "Grace Hopper" gives "GH". */
-function initials(name: string): string {
-	const words = name.trim().split(/\s+/).filter(Boolean);
-	return words
-		.slice(0, 2)
-		.map((word) => word.charAt(0).toUpperCase())
-		.join("");
 }
 
 function AccountCard(props: {
@@ -64,14 +58,12 @@ function ProfileCard(props: Actions) {
 	const user = () => account.state().user;
 	return (
 		<section class="card profile-card" aria-labelledby="account-heading">
-			<span class="avatar" aria-hidden="true">
-				{initials(user()?.displayName ?? "")}
-			</span>
+			<Avatar name={user()?.displayName ?? ""} />
 			<div class="profile-card__text">
 				<h2 id="account-heading">{user()?.displayName}</h2>
 				<p class="profile-card__plan">
 					<span class="badge badge--accent">
-						{user()?.plan === "suite" ? "Suite plan" : "Free plan"}
+						{user()?.plan === "openware" ? "Openware plan" : "Free plan"}
 					</span>
 				</p>
 			</div>
@@ -119,7 +111,9 @@ function RecoveryCodesCard(props: Actions & { onNewCodes: (codes: string[]) => v
 		});
 	return (
 		<AccountCard id="codes-left-heading" title="Recovery codes" icon={<LifebuoyIcon />}>
-			<p class="account-card__text">Each code signs you in once if you lose every passkey.</p>
+			<p class="account-card__text">
+				Each code signs you in once if you lose every other way to sign in.
+			</p>
 			<div class="codes-left">
 				<span class="codes-left__dots" aria-hidden="true">
 					<Index each={Array.from({ length: RECOVERY_CODES })}>
@@ -130,7 +124,8 @@ function RecoveryCodesCard(props: Actions & { onNewCodes: (codes: string[]) => v
 					{left()} of {RECOVERY_CODES} unused.
 				</span>
 			</div>
-			<Show when={left() <= 3}>
+			{/* An address or a Google account also gets the user back in, so only a passkey account is warned. */}
+			<Show when={left() <= 3 && account.state().email === null && account.state().google === null}>
 				<p class="notice notice--warning">Running low. Make new codes and keep them safe.</p>
 			</Show>
 			<button
@@ -196,7 +191,8 @@ function PasskeysCard(props: Actions) {
 			const index = list().findIndex((passkey) => passkey.id === id);
 			await account.removePasskey(id);
 			await refetch();
-			// The last passkey left has no Remove button, so focus then goes to Add a passkey.
+			// A passkey that is the last way to sign in has no Remove button, so focus then goes to
+			// Add a passkey.
 			focusAfterRemoval(".key-row__remove", index, "#add-passkey");
 		});
 	return (
@@ -232,26 +228,32 @@ function PasskeysCard(props: Actions) {
 						<LoadError message="Your passkeys could not be loaded." onRetry={() => refetch()} />
 					}
 				>
-					<ul class="row-list">
-						<For each={list()}>
-							{(passkey, index) => (
-								<PasskeyRow
-									passkey={passkey}
-									number={index() + 1}
-									removable={list().length > 1}
-									busy={props.busy}
-									onRemove={() => remove(passkey.id)}
-								/>
-							)}
-						</For>
-					</ul>
+					<Show when={list().length > 0} fallback={<p class="muted">No passkeys yet.</p>}>
+						<ul class="row-list">
+							<For each={list()}>
+								{(passkey, index) => (
+									<PasskeyRow
+										passkey={passkey}
+										number={index() + 1}
+										removable={
+											list().length > 1 ||
+											account.state().hasPassword ||
+											account.state().google !== null
+										}
+										busy={props.busy}
+										onRemove={() => remove(passkey.id)}
+									/>
+								)}
+							</For>
+						</ul>
+					</Show>
 				</Show>
 			</Show>
 		</AccountCard>
 	);
 }
 
-/** Signed in: profile, cloud storage, recovery codes and passkeys. */
+/** Signed in: profile, cloud storage, recovery codes, sign-in methods, the Openware app and passkeys. */
 export function AccountDetails(props: { onNewCodes: (codes: string[]) => void }) {
 	const [error, setError] = createSignal<string | null>(null);
 	const [busy, setBusy] = createSignal(false);
@@ -276,6 +278,8 @@ export function AccountDetails(props: { onNewCodes: (codes: string[]) => void })
 			<ProfileCard busy={busy()} run={run} />
 			<CloudStorageCard />
 			<RecoveryCodesCard busy={busy()} run={run} onNewCodes={props.onNewCodes} />
+			<SignInMethodsCard busy={busy()} run={run} />
+			<OpenwareAppCard busy={busy()} run={run} />
 			<PasskeysCard busy={busy()} run={run} />
 		</div>
 	);

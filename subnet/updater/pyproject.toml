@@ -1,24 +1,24 @@
 [project]
-name = "suite-updater"
+name = "openware-updater"
 version = "0.1.0"
 requires-python = ">=3.12,<3.13"
 license = "MIT"
 dependencies = [
     "httpx>=0.28.1",
-    "suite-chain",
-    "suite-shared",
+    "openware-chain",
+    "openware-shared",
 ]
 
 [project.scripts]
-suite-updater = "suite_updater.cli:main"
+openware-updater = "openware_updater.cli:main"
 
 [build-system]
 requires = ["uv_build>=0.9,<0.14"]
 build-backend = "uv_build"
 
 [tool.uv.build-backend]
-module-name = "suite_updater"
+module-name = "openware_updater"
 
 [tool.uv.sources]
-suite-shared = { workspace = true }
-suite-chain = { workspace = true }
+openware-shared = { workspace = true }
+openware-chain = { workspace = true }

@@ -4,19 +4,19 @@ requires-python = "==3.12.*"
 
 [manifest]
 members = [
-    "suite-agent-miner",
-    "suite-chain",
-    "suite-coordinator",
-    "suite-devsim",
-    "suite-harness",
-    "suite-indexer",
-    "suite-miner",
-    "suite-releaser",
-    "suite-shared",
-    "suite-simulator",
-    "suite-subnet",
-    "suite-updater",
-    "suite-validator",
+    "openware-agent-miner",
+    "openware-chain",
+    "openware-coordinator",
+    "openware-devsim",
+    "openware-harness",
+    "openware-indexer",
+    "openware-miner",
+    "openware-releaser",
+    "openware-shared",
+    "openware-simulator",
+    "openware-subnet",
+    "openware-updater",
+    "openware-validator",
 ]
 
 [[package]]
@@ -1255,15 +1255,15 @@ wheels = [
 ]
 
 [[package]]
-name = "suite-agent-miner"
+name = "openware-agent-miner"
 version = "0.1.0"
 source = { editable = "agent-miner" }
 dependencies = [
     { name = "anthropic" },
     { name = "httpx" },
     { name = "python-dotenv" },
-    { name = "suite-harness" },
-    { name = "suite-shared" },
+    { name = "openware-harness" },
+    { name = "openware-shared" },
 ]
 
 [package.metadata]
@@ -1271,29 +1271,29 @@ requires-dist = [
     { name = "anthropic", specifier = ">=2.6.0" },
     { name = "httpx", specifier = ">=0.28.1" },
     { name = "python-dotenv", specifier = ">=1.2.4" },
-    { name = "suite-harness", editable = "harness" },
-    { name = "suite-shared", editable = "shared" },
+    { name = "openware-harness", editable = "harness" },
+    { name = "openware-shared", editable = "shared" },
 ]
 
 [[package]]
-name = "suite-chain"
+name = "openware-chain"
 version = "0.1.0"
 source = { editable = "chain" }
 dependencies = [
     { name = "bittensor" },
     { name = "httpx" },
-    { name = "suite-shared" },
+    { name = "openware-shared" },
 ]
 
 [package.metadata]
 requires-dist = [
     { name = "bittensor", specifier = ">=11.3.0" },
     { name = "httpx", specifier = ">=0.28.1" },
-    { name = "suite-shared", editable = "shared" },
+    { name = "openware-shared", editable = "shared" },
 ]
 
 [[package]]
-name = "suite-coordinator"
+name = "openware-coordinator"
 version = "0.1.0"
 source = { editable = "coordinator" }
 dependencies = [
@@ -1303,11 +1303,11 @@ dependencies = [
     { name = "minio" },
     { name = "psycopg", extra = ["binary"] },
     { name = "sqlalchemy" },
-    { name = "suite-chain" },
-    { name = "suite-harness" },
-    { name = "suite-indexer" },
-    { name = "suite-releaser" },
-    { name = "suite-shared" },
+    { name = "openware-chain" },
+    { name = "openware-harness" },
+    { name = "openware-indexer" },
+    { name = "openware-releaser" },
+    { name = "openware-shared" },
     { name = "uvicorn" },
 ]
 
@@ -1319,24 +1319,24 @@ requires-dist = [
     { name = "minio", specifier = ">=7.2.20" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.3.8" },
     { name = "sqlalchemy", specifier = ">=2.1.8" },
-    { name = "suite-chain", editable = "chain" },
-    { name = "suite-harness", editable = "harness" },
-    { name = "suite-indexer", editable = "indexer" },
-    { name = "suite-releaser", editable = "releaser" },
-    { name = "suite-shared", editable = "shared" },
+    { name = "openware-chain", editable = "chain" },
+    { name = "openware-harness", editable = "harness" },
+    { name = "openware-indexer", editable = "indexer" },
+    { name = "openware-releaser", editable = "releaser" },
+    { name = "openware-shared", editable = "shared" },
     { name = "uvicorn", specifier = ">=0.54.0" },
 ]
 
 [[package]]
-name = "suite-devsim"
+name = "openware-devsim"
 version = "0.1.0"
 source = { editable = "devsim" }
 dependencies = [
     { name = "fastapi" },
     { name = "httpx" },
-    { name = "suite-harness" },
-    { name = "suite-releaser" },
-    { name = "suite-shared" },
+    { name = "openware-harness" },
+    { name = "openware-releaser" },
+    { name = "openware-shared" },
     { name = "uvicorn" },
 ]
 
@@ -1344,21 +1344,21 @@ dependencies = [
 requires-dist = [
     { name = "fastapi", specifier = ">=0.162.0" },
     { name = "httpx", specifier = ">=0.28.1" },
-    { name = "suite-harness", editable = "harness" },
-    { name = "suite-releaser", editable = "releaser" },
-    { name = "suite-shared", editable = "shared" },
+    { name = "openware-harness", editable = "harness" },
+    { name = "openware-releaser", editable = "releaser" },
+    { name = "openware-shared", editable = "shared" },
     { name = "uvicorn", specifier = ">=0.54.0" },
 ]
 
 [[package]]
-name = "suite-harness"
+name = "openware-harness"
 version = "0.1.0"
 source = { editable = "harness" }
 dependencies = [
     { name = "httpx" },
     { name = "playwright" },
     { name = "pypdf" },
-    { name = "suite-shared" },
+    { name = "openware-shared" },
     { name = "wasmtime" },
 ]
 
@@ -1367,65 +1367,65 @@ requires-dist = [
     { name = "httpx", specifier = "==0.28.1" },
     { name = "playwright", specifier = "==1.64.1" },
     { name = "pypdf", specifier = "==6.21.4" },
-    { name = "suite-shared", editable = "shared" },
+    { name = "openware-shared", editable = "shared" },
     { name = "wasmtime", specifier = "==50.0.1" },
 ]
 
 [[package]]
-name = "suite-indexer"
+name = "openware-indexer"
 version = "0.1.0"
 source = { editable = "indexer" }
 dependencies = [
     { name = "sqlalchemy" },
-    { name = "suite-chain" },
-    { name = "suite-shared" },
+    { name = "openware-chain" },
+    { name = "openware-shared" },
 ]
 
 [package.metadata]
 requires-dist = [
     { name = "sqlalchemy", specifier = ">=2.1.8" },
-    { name = "suite-chain", editable = "chain" },
-    { name = "suite-shared", editable = "shared" },
+    { name = "openware-chain", editable = "chain" },
+    { name = "openware-shared", editable = "shared" },
 ]
 
 [[package]]
-name = "suite-miner"
+name = "openware-miner"
 version = "0.1.0"
 source = { editable = "miner" }
 dependencies = [
     { name = "httpx" },
-    { name = "suite-chain" },
-    { name = "suite-harness" },
-    { name = "suite-shared" },
+    { name = "openware-chain" },
+    { name = "openware-harness" },
+    { name = "openware-shared" },
 ]
 
 [package.metadata]
 requires-dist = [
     { name = "httpx", specifier = ">=0.28.1" },
-    { name = "suite-chain", editable = "chain" },
-    { name = "suite-harness", editable = "harness" },
-    { name = "suite-shared", editable = "shared" },
+    { name = "openware-chain", editable = "chain" },
+    { name = "openware-harness", editable = "harness" },
+    { name = "openware-shared", editable = "shared" },
 ]
 
 [[package]]
-name = "suite-releaser"
+name = "openware-releaser"
 version = "0.1.0"
 source = { editable = "releaser" }
 dependencies = [
     { name = "httpx" },
-    { name = "suite-harness" },
-    { name = "suite-shared" },
+    { name = "openware-harness" },
+    { name = "openware-shared" },
 ]
 
 [package.metadata]
 requires-dist = [
     { name = "httpx", specifier = ">=0.28.1" },
-    { name = "suite-harness", editable = "harness" },
-    { name = "suite-shared", editable = "shared" },
+    { name = "openware-harness", editable = "harness" },
+    { name = "openware-shared", editable = "shared" },
 ]
 
 [[package]]
-name = "suite-shared"
+name = "openware-shared"
 version = "0.1.0"
 source = { editable = "shared" }
 dependencies = [
@@ -1442,37 +1442,37 @@ requires-dist = [
 ]
 
 [[package]]
-name = "suite-simulator"
+name = "openware-simulator"
 version = "0.1.0"
 source = { editable = "simulator" }
 dependencies = [
-    { name = "suite-harness" },
-    { name = "suite-shared" },
+    { name = "openware-harness" },
+    { name = "openware-shared" },
 ]
 
 [package.metadata]
 requires-dist = [
-    { name = "suite-harness", editable = "harness" },
-    { name = "suite-shared", editable = "shared" },
+    { name = "openware-harness", editable = "harness" },
+    { name = "openware-shared", editable = "shared" },
 ]
 
 [[package]]
-name = "suite-subnet"
+name = "openware-subnet"
 version = "0.1.0"
 source = { virtual = "." }
 dependencies = [
-    { name = "suite-agent-miner" },
-    { name = "suite-chain" },
-    { name = "suite-coordinator" },
-    { name = "suite-devsim" },
-    { name = "suite-harness" },
-    { name = "suite-indexer" },
-    { name = "suite-miner" },
-    { name = "suite-releaser" },
-    { name = "suite-shared" },
-    { name = "suite-simulator" },
-    { name = "suite-updater" },
-    { name = "suite-validator" },
+    { name = "openware-agent-miner" },
+    { name = "openware-chain" },
+    { name = "openware-coordinator" },
+    { name = "openware-devsim" },
+    { name = "openware-harness" },
+    { name = "openware-indexer" },
+    { name = "openware-miner" },
+    { name = "openware-releaser" },
+    { name = "openware-shared" },
+    { name = "openware-simulator" },
+    { name = "openware-updater" },
+    { name = "openware-validator" },
 ]
 
 [package.dev-dependencies]
@@ -1486,18 +1486,18 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "suite-agent-miner", editable = "agent-miner" },
-    { name = "suite-chain", editable = "chain" },
-    { name = "suite-coordinator", editable = "coordinator" },
-    { name = "suite-devsim", editable = "devsim" },
-    { name = "suite-harness", editable = "harness" },
-    { name = "suite-indexer", editable = "indexer" },
-    { name = "suite-miner", editable = "miner" },
-    { name = "suite-releaser", editable = "releaser" },
-    { name = "suite-shared", editable = "shared" },
-    { name = "suite-simulator", editable = "simulator" },
-    { name = "suite-updater", editable = "updater" },
-    { name = "suite-validator", editable = "validator" },
+    { name = "openware-agent-miner", editable = "agent-miner" },
+    { name = "openware-chain", editable = "chain" },
+    { name = "openware-coordinator", editable = "coordinator" },
+    { name = "openware-devsim", editable = "devsim" },
+    { name = "openware-harness", editable = "harness" },
+    { name = "openware-indexer", editable = "indexer" },
+    { name = "openware-miner", editable = "miner" },
+    { name = "openware-releaser", editable = "releaser" },
+    { name = "openware-shared", editable = "shared" },
+    { name = "openware-simulator", editable = "simulator" },
+    { name = "openware-updater", editable = "updater" },
+    { name = "openware-validator", editable = "validator" },
 ]
 
 [package.metadata.requires-dev]
@@ -1510,39 +1510,39 @@ dev = [
 ]
 
 [[package]]
-name = "suite-updater"
+name = "openware-updater"
 version = "0.1.0"
 source = { editable = "updater" }
 dependencies = [
     { name = "httpx" },
-    { name = "suite-chain" },
-    { name = "suite-shared" },
+    { name = "openware-chain" },
+    { name = "openware-shared" },
 ]
 
 [package.metadata]
 requires-dist = [
     { name = "httpx", specifier = ">=0.28.1" },
-    { name = "suite-chain", editable = "chain" },
-    { name = "suite-shared", editable = "shared" },
+    { name = "openware-chain", editable = "chain" },
+    { name = "openware-shared", editable = "shared" },
 ]
 
 [[package]]
-name = "suite-validator"
+name = "openware-validator"
 version = "0.1.0"
 source = { editable = "validator" }
 dependencies = [
     { name = "httpx" },
-    { name = "suite-chain" },
-    { name = "suite-harness" },
-    { name = "suite-shared" },
+    { name = "openware-chain" },
+    { name = "openware-harness" },
+    { name = "openware-shared" },
 ]
 
 [package.metadata]
 requires-dist = [
     { name = "httpx", specifier = ">=0.28.1" },
-    { name = "suite-chain", editable = "chain" },
-    { name = "suite-harness", editable = "harness" },
-    { name = "suite-shared", editable = "shared" },
+    { name = "openware-chain", editable = "chain" },
+    { name = "openware-harness", editable = "harness" },
+    { name = "openware-shared", editable = "shared" },
 ]
 
 [[package]]

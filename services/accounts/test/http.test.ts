@@ -15,22 +15,22 @@ const withCookie = (cookie: string) =>
 describe("session cookie", () => {
 	it("uses the __Host- prefix and the root path over HTTPS", () => {
 		expect(sessionCookie("abc", 60, true)).toBe(
-			"__Host-suite_session=abc; Path=/; HttpOnly; SameSite=Lax; Max-Age=60; Secure",
+			"__Host-openware_session=abc; Path=/; HttpOnly; SameSite=Lax; Max-Age=60; Secure",
 		);
 		expect(sessionCookie(null, 0, false)).toBe(
-			"suite_session=; Path=/api; HttpOnly; SameSite=Lax; Max-Age=0",
+			"openware_session=; Path=/api; HttpOnly; SameSite=Lax; Max-Age=0",
 		);
 	});
 
 	it("over HTTPS ignores a cookie without the prefix, as a sibling subdomain could set", () => {
-		expect(sessionToken(withCookie("suite_session=planted"), true)).toBeNull();
-		expect(sessionToken(withCookie("theme=dark; __Host-suite_session=mine"), true)).toBe("mine");
+		expect(sessionToken(withCookie("openware_session=planted"), true)).toBeNull();
+		expect(sessionToken(withCookie("theme=dark; __Host-openware_session=mine"), true)).toBe("mine");
 	});
 
 	it("trusts no session cookie when the request carries two", () => {
-		const doubled = withCookie("suite_session=planted; suite_session=mine");
+		const doubled = withCookie("openware_session=planted; openware_session=mine");
 		expect(sessionToken(doubled, false)).toBeNull();
-		expect(sessionToken(withCookie("suite_session=mine"), false)).toBe("mine");
+		expect(sessionToken(withCookie("openware_session=mine"), false)).toBe("mine");
 	});
 });
 

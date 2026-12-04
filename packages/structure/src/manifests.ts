@@ -18,6 +18,7 @@ export interface ToolManifest {
 	description?: string;
 	capabilities: string[];
 	telemetry_events?: string[];
+	opens?: string[];
 }
 
 export interface RegisteredTool {
@@ -27,6 +28,8 @@ export interface RegisteredTool {
 	project: string;
 	capabilities: string[];
 	telemetryEvents: string[];
+	/** The file name extensions the tool opens when another app hands it a file, such as `.wav`. */
+	opens: string[];
 	/** Directory of the tool, relative to the repository root. */
 	dir: string;
 }
@@ -47,10 +50,11 @@ export class ManifestError extends Error {
 }
 
 /**
- * Ids no tool may take. `suite` is the Suite app's entry in a release (apps/desktop), which is
- * released and served as a desktop tool is.
+ * Ids no tool may take. `openware` is the Openware app's entry in a release (apps/desktop).
+ * `openware-window` is the program every browser tool's desktop version is made from (apps/window),
+ * which keeps each app's data in a folder of that name.
  */
-export const RESERVED_TOOL_IDS: readonly string[] = ["suite"];
+export const RESERVED_TOOL_IDS: readonly string[] = ["openware", "openware-window"];
 
 const SCHEMA_FILES = ["capability.schema.json", "tool.schema.json", "projects.schema.json"];
 const SHARE_TOLERANCE = 1e-9;
@@ -181,6 +185,7 @@ export function loadRegistry(root: string, options: LoadOptions = {}): Registry 
 			project: project?.id ?? "",
 			capabilities: manifest.capabilities,
 			telemetryEvents: manifest.telemetry_events ?? [],
+			opens: manifest.opens ?? [],
 			dir: relative(root, dir),
 		});
 	}

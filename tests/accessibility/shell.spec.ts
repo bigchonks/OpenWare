@@ -1,5 +1,5 @@
+import { addCloudFile, expectAccessible, openTool, signIn, testFile } from "@openware/e2e";
 import { expect, test } from "@playwright/test";
-import { addCloudFile, expectAccessible, openTool, signIn, testFile } from "@suite/e2e";
 
 test("the landing page is accessible", async ({ page }) => {
 	await page.goto("/");
@@ -37,9 +37,9 @@ test("the landing page's search results are accessible", async ({ page }) => {
 test("quick search is accessible", async ({ page }) => {
 	await page.goto("/apps");
 	await page.getByRole("banner").getByRole("button", { name: "Search" }).click();
-	await expect(page.getByRole("dialog", { name: "Search Suite" })).toBeVisible();
+	await expect(page.getByRole("dialog", { name: "Search Openware" })).toBeVisible();
 	await expectAccessible(page);
-	await page.getByRole("combobox", { name: "Search Suite" }).fill("no such thing");
+	await page.getByRole("combobox", { name: "Search Openware" }).fill("no such thing");
 	await expect(page.getByText("No apps match.")).toBeVisible();
 	await expectAccessible(page);
 });

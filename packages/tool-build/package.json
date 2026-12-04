@@ -1,11 +1,11 @@
 {
-	"name": "@suite/tool-build",
+	"name": "@openware/tool-build",
 	"version": "1.0.0",
 	"private": true,
 	"type": "module",
 	"license": "AGPL-3.0-only",
 	"bin": {
-		"suite-tool": "./src/cli.ts"
+		"openware-tool": "./src/cli.ts"
 	},
 	"exports": {
 		".": "./src/index.ts",

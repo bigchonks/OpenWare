@@ -1,23 +1,34 @@
-import type { CloudSaveRequest } from "@suite/tool-sdk";
-import { type CloudFile, type OpenedCloudFile, SuiteError } from "@suite/tool-sdk";
+import type { CloudSaveRequest } from "@openware/tool-sdk";
+import { type CloudFile, type OpenedCloudFile, OpenwareError } from "@openware/tool-sdk";
 import { ApiError, api, apiJson } from "./api.ts";
+import { desktopWindow } from "./desktop-window.ts";
+
+/** What an app hears in a desktop window whose program could not reach the website. */
+export const NEEDS_CONNECTION =
+	"Cloud files need a connection. Check your connection and try again.";
+
+/** Whether the accounts service gave no answer of its own: the request never reached it. */
+const unreached = (error: ApiError): boolean =>
+	error.status === 0 || error.status >= 500 || error.code === "UNAVAILABLE";
 
 /** Turns an accounts service failure into the error a tool sees through the bridge. */
-function toSuiteError(error: unknown): SuiteError {
-	if (!(error instanceof ApiError)) return new SuiteError("INTERNAL", "Cloud storage failed");
+function toOpenwareError(error: unknown): OpenwareError {
+	if (!(error instanceof ApiError)) return new OpenwareError("INTERNAL", "Cloud storage failed");
 	if (error.code === "SIGNED_OUT")
-		return new SuiteError("UNAVAILABLE", "Sign in to use cloud storage");
-	if (error.code === "NOT_FOUND") return new SuiteError("NOT_FOUND", error.message);
-	if (error.code === "QUOTA_EXCEEDED") return new SuiteError("QUOTA_EXCEEDED", error.message);
-	if (error.code === "INVALID_REQUEST") return new SuiteError("INVALID_REQUEST", error.message);
-	return new SuiteError("UNAVAILABLE", "Cloud storage is not available");
+		return new OpenwareError("UNAVAILABLE", "Sign in to use cloud storage");
+	if (error.code === "NOT_FOUND") return new OpenwareError("NOT_FOUND", error.message);
+	if (error.code === "QUOTA_EXCEEDED") return new OpenwareError("QUOTA_EXCEEDED", error.message);
+	if (error.code === "INVALID_REQUEST") return new OpenwareError("INVALID_REQUEST", error.message);
+	if (desktopWindow() !== null && unreached(error))
+		return new OpenwareError("UNAVAILABLE", NEEDS_CONNECTION);
+	return new OpenwareError("UNAVAILABLE", "Cloud storage is not available");
 }
 
 async function guarded<T>(call: () => Promise<T>): Promise<T> {
 	try {
 		return await call();
 	} catch (error) {
-		throw toSuiteError(error);
+		throw toOpenwareError(error);
 	}
 }
 

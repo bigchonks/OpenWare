@@ -142,10 +142,29 @@ export interface Audit {
 	created_at: string;
 }
 
+/** A change the owner sent straight to main, without a round. */
+export interface OwnerMerge {
+	id: number;
+	project: string;
+	status: "queued" | "running" | "merged" | "refused";
+	reason: string;
+	/** Why it was refused, or why its record is still to come. */
+	message: string;
+	commit: string | null;
+	/** Whether the ledger and the spec state hold it yet. */
+	recorded: boolean;
+	criteria: string[];
+	bugs: string[];
+	reopened_criteria: string[];
+	reopened_bugs: string[];
+	created_at: string;
+}
+
 export interface Dashboard {
 	merges: Merge[];
 	rounds: RoundSummary[];
 	audits: Audit[];
+	owner_merges: OwnerMerge[];
 }
 
 export type ControlAction = "pause" | "ban";

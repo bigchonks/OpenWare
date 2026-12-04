@@ -1,6 +1,6 @@
 {
 	"project": "audio-editor",
-	"about": "The audio editor is one multitrack editor for one project at a time, with the commands, menus and default shortcuts of a familiar desktop audio editor, drawn in the suite's theme. A project holds audio, label, time and note tracks on one timeline, and every feature works on the open project.",
+	"about": "The audio editor is one multitrack editor for one project at a time, with the commands, menus and default shortcuts of a familiar desktop audio editor, drawn in Openware's theme. A project holds audio, label, time and note tracks on one timeline, and every feature works on the open project.",
 	"commands": [
 		{
 			"id": "file.import-audio",
@@ -16,6 +16,26 @@
 			"shortcut": [
 				"Ctrl+Shift+I"
 			]
+		},
+		{
+			"id": "file.send-to",
+			"feature": "audio.send-to",
+			"summary": "Sends audio to another app, as File > Send To does: WAV files as Export Audio makes them by default, handed to Openware with files.send, which asks the person which app takes them. Nothing to send is a problem",
+			"args": [
+				{
+					"name": "app",
+					"about": "left out, Openware asks which app takes the files (files.send); a headless session runs without the platform and resolves as if the app named here took them"
+				},
+				{
+					"name": "what",
+					"about": "project, the default, sends the mix of the whole project as one file under Export Audio's default name; selection sends the selected time of the selected tracks, mixed, as one file under that name; tracks sends each selected track whole as a file named after the track"
+				},
+				{
+					"name": "track",
+					"about": "the index of one audio track to send whole, as tracks sends a selected one, whether it is selected or not; given, what is left out or tracks, and the selection, Mute and Solo stay as they were"
+				}
+			],
+			"result": "an AudioSent: the app's id, or null when no app took the files, and each file's name and length in seconds"
 		},
 		{
 			"id": "track.waveform",
@@ -4586,17 +4606,17 @@
 		{
 			"id": "file.save-to-cloud",
 			"feature": "audio.cloud",
-			"summary": "Saves the project file to the signed-in person's suite cloud storage, after which the project counts as saved. A headless session runs without the platform, so it keeps a cloud storage of its own, empty when the session starts",
+			"summary": "Saves the project file to the signed-in person's Openware cloud storage, after which the project counts as saved. A headless session runs without the platform, so it keeps a cloud storage of its own, empty when the session starts",
 			"result": "an AudioCloudFile: the file's id, which file.open-from-cloud takes, and its name, such as tone.audioproj"
 		},
 		{
 			"id": "file.open-from-cloud",
 			"feature": "audio.cloud",
-			"summary": "Opens a project file from the person's suite cloud storage, replacing the project as open() does",
+			"summary": "Opens a project file from the person's Openware cloud storage, replacing the project as open() does",
 			"args": [
 				{
 					"name": "id",
-					"about": "the file's id, as file.save-to-cloud gives it; left out, the suite's Open from cloud picker asks which"
+					"about": "the file's id, as file.save-to-cloud gives it; left out, Openware's Open from cloud picker asks which"
 				}
 			]
 		},

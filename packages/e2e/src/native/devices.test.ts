@@ -13,7 +13,7 @@ case "$FAKE_PAREC" in
 esac
 `;
 
-const folder = mkdtempSync(join(tmpdir(), "suite-parec-"));
+const folder = mkdtempSync(join(tmpdir(), "openware-parec-"));
 const pidFile = join(folder, "pid");
 const path = process.env.PATH;
 

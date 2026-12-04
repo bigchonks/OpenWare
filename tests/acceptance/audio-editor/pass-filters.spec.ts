@@ -1,5 +1,5 @@
-import { expect, test } from "@suite/e2e";
-import { componentDb, rmsDb } from "@suite/e2e/audio";
+import { expect, test } from "@openware/e2e";
+import { componentDb, rmsDb } from "@openware/e2e/audio";
 import { applyEffect, exportAudio, fixtureAudio, openWith, selectAll } from "./support.ts";
 
 const HIGH_PASS: [string, ...string[]] = ["Effect", "EQ and Filters", "High-Pass Filter"];

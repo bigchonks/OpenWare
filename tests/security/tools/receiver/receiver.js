@@ -15,7 +15,7 @@ function connect() {
 			if (message.type === "ready") resolve(message);
 			if (message.type === "response") pending.get(message.id)?.(message);
 		};
-		window.parent.postMessage({ protocol: "suite-bridge", version: 1, type: "connect" }, "*", [
+		window.parent.postMessage({ protocol: "openware-bridge", version: 1, type: "connect" }, "*", [
 			channel.port2,
 		]);
 	});

@@ -5,13 +5,13 @@
 	"type": "module",
 	"license": "AGPL-3.0-only",
 	"scripts": {
-		"build:wasm": "suite-tool wasm",
+		"build:wasm": "openware-tool wasm",
 		"build": "vite build",
 		"typecheck": "tsc",
 		"test": "vitest run --passWithNoTests"
 	},
 	"dependencies": {
-		"@suite/tool-sdk": "catalog:",
+		"@openware/tool-sdk": "catalog:",
 		"fflate": "catalog:",
 		"lucide-solid": "catalog:",
 		"pdf-lib": "catalog:",
@@ -20,8 +20,8 @@
 	},
 	"devDependencies": {
 		"@solidjs/testing-library": "catalog:",
-		"@suite/e2e": "catalog:",
-		"@suite/tool-build": "catalog:",
+		"@openware/e2e": "catalog:",
+		"@openware/tool-build": "catalog:",
 		"jsdom": "catalog:",
 		"typescript": "catalog:",
 		"vite": "catalog:",

@@ -1,4 +1,4 @@
-import { isSilent, strongestFrequency } from "@suite/e2e/audio";
+import { isSilent, strongestFrequency } from "@openware/e2e/audio";
 import { expect, test } from "vitest";
 import {
 	expectSameAudio,

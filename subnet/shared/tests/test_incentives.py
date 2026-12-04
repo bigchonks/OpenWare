@@ -3,8 +3,8 @@ from typing import Any, cast
 
 import pytest
 
-from suite_shared.consensus import SignedReport, combine, usable
-from suite_shared.incentives import (
+from openware_shared.consensus import SignedReport, combine, usable
+from openware_shared.incentives import (
     Contender,
     RoundResult,
     ema_alpha,

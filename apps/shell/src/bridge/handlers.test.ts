@@ -1,12 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ShellTool } from "../releases.ts";
+import { account } from "../services/account.ts";
 import { handoffState } from "../services/handoff.ts";
 import { modalState } from "../services/modal.ts";
 import { toastState } from "../services/toasts.ts";
 import { createHandlers } from "./handlers.ts";
 
 // The SDK's test double keeps every render job, input included, so the shell must not answer from it.
-vi.mock("@suite/tool-sdk/testing", () => {
+vi.mock("@openware/tool-sdk/testing", () => {
 	throw new Error("The shell loaded the SDK test double");
 });
 
@@ -19,7 +20,7 @@ vi.mock("../releases.ts", () => ({
 }));
 
 const app = (id: string, name: string, capabilities: string[]) =>
-	({ id, name, project: id, capabilities }) as unknown as ShellTool;
+	({ id, name, project: id, capabilities, opens: [] }) as unknown as ShellTool;
 const EXAMPLE = app("example", "Example", ["files.open", "files.save"]);
 const VIEWER = app("viewer", "Viewer", ["files.open"]);
 const CLOCK = app("clock", "Clock", ["files.save"]);
@@ -48,7 +49,7 @@ describe("file handlers", () => {
 	});
 
 	it("open a handed-off file without the picker when the app accepts its type", async () => {
-		handoffState.offer("viewer", { ...pdf(), data: pdf().data.buffer, lastModified: 7 });
+		handoffState.offer("viewer", [{ ...pdf(), data: pdf().data.buffer, lastModified: 7 }]);
 		const opened = await createHandlers(VIEWER)["files.open"]({ accept: [".pdf"] });
 		expect(opened).toHaveLength(1);
 		expect(opened[0]).toMatchObject({ name: "report.pdf", type: "application/pdf", size: 2 });
@@ -61,7 +62,7 @@ describe("file handlers", () => {
 	});
 
 	it("run the picker and mark the handoff rejected when the app wants another type", async () => {
-		handoffState.offer("viewer", { ...pdf(), data: pdf().data.buffer, lastModified: 7 });
+		handoffState.offer("viewer", [{ ...pdf(), data: pdf().data.buffer, lastModified: 7 }]);
 		const opened = await createHandlers(VIEWER)["files.open"]({ accept: ["image/*"] });
 		expect(opened).toEqual([]);
 		expect(HTMLInputElement.prototype.click).toHaveBeenCalledOnce();
@@ -69,7 +70,7 @@ describe("file handlers", () => {
 	});
 
 	it("leave a handoff for another app alone", async () => {
-		handoffState.offer("viewer", { ...pdf(), data: pdf().data.buffer, lastModified: 7 });
+		handoffState.offer("viewer", [{ ...pdf(), data: pdf().data.buffer, lastModified: 7 }]);
 		expect(await createHandlers(EXAMPLE)["files.open"]({})).toEqual([]);
 		expect(handoffState.waitingFor("viewer")?.rejected).toBe(false);
 	});
@@ -94,8 +95,12 @@ describe("file handlers", () => {
 		modalState.close("viewer");
 		await vi.waitFor(() => expect(location.pathname).toBe("/t/viewer"));
 		const handed = handoffState.waitingFor("viewer");
-		expect(handed).toMatchObject({ name: "report.pdf", type: "application/pdf", rejected: false });
-		expect(new Uint8Array(handed?.data ?? new ArrayBuffer(0))).toEqual(new Uint8Array([37, 80]));
+		expect(handed?.rejected).toBe(false);
+		expect(handed?.files).toHaveLength(1);
+		expect(handed?.files[0]).toMatchObject({ name: "report.pdf", type: "application/pdf" });
+		expect(new Uint8Array(handed?.files[0]?.data ?? new ArrayBuffer(0))).toEqual(
+			new Uint8Array([37, 80]),
+		);
 	});
 
 	it("download a saved Blob as it is, reading its bytes only for a handoff", async () => {
@@ -109,7 +114,9 @@ describe("file handlers", () => {
 
 		lastToast()?.action?.run();
 		modalState.close("viewer");
-		await vi.waitFor(() => expect(handoffState.waitingFor("viewer")?.name).toBe("report.pdf"));
+		await vi.waitFor(() =>
+			expect(handoffState.waitingFor("viewer")?.files[0]?.name).toBe("report.pdf"),
+		);
 		expect(read).toHaveBeenCalledOnce();
 	});
 
@@ -170,5 +177,70 @@ describe("service handlers that wait for Phase 8", () => {
 		expect(first.jobId).toMatch(/^render-\d+$/);
 		expect(second.jobId).toMatch(/^render-\d+$/);
 		expect(second.jobId).not.toBe(first.jobId);
+	});
+});
+
+describe("cloud handlers", () => {
+	const ADA = { id: "u", displayName: "Ada", plan: "free" };
+	const note = () => ({ name: "note.txt", type: "text/plain", data: new Uint8Array([1]) });
+	let signedIn = false;
+	let asked: string[] = [];
+
+	/** The accounts service: who is signed in, and files only for somebody who is. */
+	async function accounts(url: string, init: RequestInit = {}): Promise<Response> {
+		asked.push(`${init.method ?? "GET"} ${url}`);
+		if (url === "/api/me") return Response.json({ user: signedIn ? ADA : null });
+		if (!signedIn)
+			return Response.json(
+				{ error: { code: "SIGNED_OUT", message: "Signed out" } },
+				{ status: 401 },
+			);
+		if (init.method === "POST") return Response.json({ id: "f1" }, { status: 201 });
+		return Response.json([]);
+	}
+
+	beforeEach(async () => {
+		signedIn = false;
+		asked = [];
+		vi.stubGlobal("fetch", vi.fn(accounts));
+		await account.refresh();
+	});
+	afterEach(() => {
+		while (modalState.current() !== undefined) modalState.cancel();
+		vi.unstubAllGlobals();
+	});
+
+	it("offer sign-in before a save by somebody signed out, and save once they are in", async () => {
+		const saving = createHandlers(EXAMPLE)["cloud.save"](note());
+		await vi.waitFor(() => expect(modalState.current()?.kind).toBe("sign-in"));
+		expect(asked).not.toContain("POST /api/files");
+		signedIn = true;
+		await account.refresh();
+		modalState.close(true);
+		expect(await saving).toEqual({ id: "f1" });
+	});
+
+	it("say that the cloud needs a sign-in when the offer is turned down", async () => {
+		const opening = createHandlers(EXAMPLE)["cloud.open"]({});
+		await vi.waitFor(() => expect(modalState.current()?.kind).toBe("sign-in"));
+		modalState.cancel();
+		await expect(opening).rejects.toMatchObject({
+			code: "UNAVAILABLE",
+			message: "Sign in to use cloud storage",
+		});
+	});
+
+	it("ask nobody who is signed in, and nobody for a file an app names itself", async () => {
+		const named = createHandlers(EXAMPLE)["cloud.open"]({ id: "f1" });
+		await expect(named).rejects.toMatchObject({ message: "Sign in to use cloud storage" });
+		expect(modalState.current()).toBeUndefined();
+		const listed = createHandlers(EXAMPLE)["cloud.list"]({});
+		await expect(listed).rejects.toMatchObject({ message: "Sign in to use cloud storage" });
+		expect(modalState.current()).toBeUndefined();
+
+		signedIn = true;
+		await account.refresh();
+		expect(await createHandlers(EXAMPLE)["cloud.save"](note())).toEqual({ id: "f1" });
+		expect(modalState.current()).toBeUndefined();
 	});
 });

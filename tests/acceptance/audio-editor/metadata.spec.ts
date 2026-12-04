@@ -1,5 +1,5 @@
-import { expect, test } from "@suite/e2e";
-import { flacComments, id3TextFrames, wavInfoTags } from "@suite/e2e/audio";
+import { expect, test } from "@openware/e2e";
+import { flacComments, id3TextFrames, wavInfoTags } from "@openware/e2e/audio";
 import {
 	button,
 	choose,

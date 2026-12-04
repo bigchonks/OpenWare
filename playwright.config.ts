@@ -2,11 +2,13 @@ import { defineConfig, devices } from "@playwright/test";
 
 // Run with `pnpm e2e`, which builds everything first. The shell and tools are served by the site and
 // tools Workers under Cloudflare's local runtime, from a fresh store seeded with the working tree's
-// builds and the security fixtures. Accounts start empty, in a database only these tests use.
-const env = { SUITE_TEST_TOOLS: "1" };
-const STACK = "node services/releases/src/local/stack.ts --publish --fresh --fresh-accounts";
+// builds and the security fixtures. Accounts start empty, in a database only these tests use, and
+// Google, the email API and the breached-password list are stand-ins the stack serves on 4179.
+const env = { OPENWARE_TEST_TOOLS: "1" };
+const STACK =
+	"node services/releases/src/local/stack.ts --publish --fresh --fresh-accounts --identity-fixtures";
 const ACCOUNTS =
-	"--accounts-state services/accounts/.wrangler/e2e-state --database postgres://suite:suite@127.0.0.1:5433/accounts_e2e";
+	"--accounts-state services/accounts/.wrangler/e2e-state --database postgres://openware:openware@127.0.0.1:5433/accounts_e2e";
 
 export default defineConfig({
 	testMatch: [
@@ -40,7 +42,7 @@ export default defineConfig({
 			timeout: 120_000,
 		},
 		{
-			command: "pnpm --filter @suite/subnet-site preview",
+			command: "pnpm --filter @openware/subnet-site preview",
 			url: "http://127.0.0.1:4177",
 			reuseExistingServer: !process.env.CI,
 		},

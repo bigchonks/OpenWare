@@ -1,6 +1,6 @@
-from suite_devsim import draft_pages, pages
-from suite_devsim.drafts import Draft
-from suite_shared.pagestyle import BASE, TONES
+from openware_devsim import draft_pages, pages
+from openware_devsim.drafts import Draft
+from openware_shared.pagestyle import BASE, TONES
 
 INFO = {
     "projects": ["pdf-toolkit"],
@@ -42,7 +42,7 @@ def test_values_from_miners_are_escaped() -> None:
 
 def test_pages_carry_their_styles_and_no_external_assets() -> None:
     page = pages.login_page("That token is not valid.")
-    assert "--suite-bg:" in page and "prefers-color-scheme: dark" in page
+    assert "--openware-bg:" in page and "prefers-color-scheme: dark" in page
     assert "http://" not in page and "https://" not in page
     assert 'role="alert"' in page
 
@@ -72,9 +72,9 @@ def test_controls_and_status_tones_are_the_ones_shared_with_the_miners_page() ->
 def test_buttons_are_neutral_unless_marked_and_a_disabled_one_looks_disabled() -> None:
     style = pages.STYLE
     plain = style[style.index("\nbutton{") : style.index("\nbutton:hover")]
-    assert "background:var(--suite-surface)" in plain and "accent-fill" not in plain
-    assert "button.primary{background:var(--suite-accent-fill)" in style
-    disabled = "button:disabled{background:var(--suite-surface-hover);color:var(--suite-text-subtle);border-color:transparent;cursor:not-allowed}"
+    assert "background:var(--openware-surface)" in plain and "accent-fill" not in plain
+    assert "button.primary{background:var(--openware-accent-fill)" in style
+    disabled = "button:disabled{background:var(--openware-surface-hover);color:var(--openware-text-subtle);border-color:transparent;cursor:not-allowed}"
     assert disabled in style
     assert style.index(disabled) > style.index("button.danger{"), "wins over the marked buttons"
     assert "button:hover{" not in style and "button.primary:hover{" not in style
@@ -207,10 +207,14 @@ def folded(page: str, action: str) -> str:
 
 def test_owner_actions_that_cannot_be_taken_back_ask_first() -> None:
     miners = [
-        {"name": "pc", "created_at": "2026-01-01T00:00:00+00:00", "revoked_at": None},
-        {"name": "old", "created_at": "2026-01-01T00:00:00+00:00", "revoked_at": "2026-01-02"},
-    ]
+        {"name": "pc", "created_at": "2026-01-01T00:00:00+00:00", "revoked_at": None, "direct": 0},
+        {"name": "old", "created_at": "2026-01-01T00:00:00+00:00", "revoked_at": "2026-01-02",
+         "direct": 0},
+    ]  # fmt: skip
     page = pages.owner_page(INFO, miners, [], {}, None, [])
+    allow = folded(page, "/owner/miners/pc/direct?on=1")
+    assert '<summary aria-label="Allow direct merges for pc">Allow direct merges</summary>' in allow
+    assert "/owner/miners/old/direct" not in page
     revoke = folded(page, "/owner/miners/pc/revoke")
     assert '<summary aria-label="Revoke pc">Revoke</summary>' in revoke
     assert "The token and the page sessions of pc stop working at once." in revoke

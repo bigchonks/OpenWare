@@ -1,5 +1,5 @@
-import { type Audio, isSilent, sameSamples, strongestFrequency } from "@suite/e2e/audio";
-import type { NativeLocator, NodeRef } from "@suite/e2e/native";
+import { type Audio, isSilent, sameSamples, strongestFrequency } from "@openware/e2e/audio";
+import type { NativeLocator, NodeRef } from "@openware/e2e/native";
 import {
 	type App,
 	applyEffect,

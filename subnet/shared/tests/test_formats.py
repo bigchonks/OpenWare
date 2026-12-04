@@ -2,11 +2,11 @@ from pathlib import Path
 
 import pytest
 
-from suite_shared.context import parse_context
-from suite_shared.errors import ErrorCode, HarnessError
-from suite_shared.manifest import Manifest, parse_manifest
-from suite_shared.repo import find_root
-from suite_shared.scoring import load_scoring
+from openware_shared.context import parse_context
+from openware_shared.errors import ErrorCode, HarnessError
+from openware_shared.manifest import Manifest, parse_manifest
+from openware_shared.repo import find_root
+from openware_shared.scoring import load_scoring
 
 ROOT = find_root(Path(__file__))
 

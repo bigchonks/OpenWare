@@ -2,7 +2,6 @@ import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { test as base, expect } from "@playwright/test";
 import {
 	fixturePath,
 	input,
@@ -13,7 +12,8 @@ import {
 	removeHome,
 	setWaitTimeout,
 	stopRecorders,
-} from "@suite/e2e/native";
+} from "@openware/e2e/native";
+import { test as base, expect } from "@playwright/test";
 import { PSEUDO, pseudo } from "../../packages/tool-sdk/src/text.ts";
 import {
 	activate,
@@ -26,7 +26,7 @@ import { expectRuns, headlessCommands, used } from "./interface-support.ts";
 
 // The owner's interface check of a native tool: the plan of interface-check.spec.ts, run against the
 // release binary over the accessibility bus. The app opens the plan's files from its command line,
-// runs the setup commands in SUITE_SETUP and records each command it runs in SUITE_COMMAND_LOG. One
+// runs the setup commands in OPENWARE_SETUP and records each command it runs in OPENWARE_COMMAND_LOG. One
 // app serves a worker's checks; a failed check starts a fresh worker and so a fresh app.
 
 interface Check {
@@ -59,15 +59,15 @@ interface Shared {
 	implemented: string[] | null;
 }
 
-const plan = JSON.parse(readFileSync(process.env.SUITE_INTERFACE_PLAN ?? "", "utf8")) as Plan;
+const plan = JSON.parse(readFileSync(process.env.OPENWARE_INTERFACE_PLAN ?? "", "utf8")) as Plan;
 
 /** The command of a native spec's agents feature that lets agents into the open window. */
 const AGENTS_SWITCH = "agents.allow";
 
 /** The commands the build implements, from its headless binary. */
 async function implementedCommands(): Promise<string[]> {
-	const binary = process.env.SUITE_HEADLESS;
-	if (!binary) throw new Error("SUITE_HEADLESS is not set; run through the harness");
+	const binary = process.env.OPENWARE_HEADLESS;
+	if (!binary) throw new Error("OPENWARE_HEADLESS is not set; run through the harness");
 	return headlessCommands(binary);
 }
 
@@ -84,13 +84,13 @@ const test = base.extend<object, { shared: Shared }>({
 		// biome-ignore lint/correctness/noEmptyPattern: Playwright reads a fixture's dependencies from this pattern.
 		async ({}, use) => {
 			setWaitTimeout();
-			const folder = mkdtempSync(join(tmpdir(), "suite-interface-"));
+			const folder = mkdtempSync(join(tmpdir(), "openware-interface-"));
 			const log = join(folder, "commands.log");
 			let app: NativeApp | undefined;
 			try {
 				app = await NativeApp.launch({
 					args: plan.open.map((name) => fixturePath(plan.project, name)),
-					env: { SUITE_COMMAND_LOG: log, SUITE_SETUP: JSON.stringify(plan.setup) },
+					env: { OPENWARE_COMMAND_LOG: log, OPENWARE_SETUP: JSON.stringify(plan.setup) },
 				});
 				const implemented = await implementedCommands().catch(() => null);
 				await use({ app, log, implemented });
@@ -175,7 +175,7 @@ const sounding = plan.checks.find((check) => check.sounds && check.kind === "con
 if (sounding) {
 	test("playback starts at once when a track has another sample rate", async () => {
 		setWaitTimeout();
-		const folder = mkdtempSync(join(tmpdir(), "suite-rates-"));
+		const folder = mkdtempSync(join(tmpdir(), "openware-rates-"));
 		const other = join(folder, "other-rate.wav");
 		writeFileSync(other, otherRateTone());
 		let app: NativeApp | undefined;
@@ -228,15 +228,15 @@ test("the interface follows the person's language", async () => {
 	const implemented = await implementedCommands().catch(() => [] as string[]);
 	const switches = implemented.some((command) => command.endsWith(".language"));
 	test.skip(!switches, "the tool has no language command yet");
-	const folder = mkdtempSync(join(tmpdir(), "suite-language-"));
+	const folder = mkdtempSync(join(tmpdir(), "openware-language-"));
 	let app: NativeApp | undefined;
 	try {
 		app = await NativeApp.launch({
 			args: plan.open.map((name) => fixturePath(plan.project, name)),
 			env: {
-				SUITE_LANGUAGE: PSEUDO,
-				SUITE_COMMAND_LOG: join(folder, "commands.log"),
-				SUITE_SETUP: JSON.stringify(plan.setup),
+				OPENWARE_LANGUAGE: PSEUDO,
+				OPENWARE_COMMAND_LOG: join(folder, "commands.log"),
+				OPENWARE_SETUP: JSON.stringify(plan.setup),
 			},
 		});
 		const named = (target: Target, name: string) =>
@@ -260,7 +260,7 @@ test("the interface follows the person's language", async () => {
 				plain.push(`${target.role} ${target.name}`);
 			}
 		}
-		const what = `In the language ${PSEUDO}, these controls are not named from the catalog (suite_native::text::t), where ${pseudo("Open")} stands for Open`;
+		const what = `In the language ${PSEUDO}, these controls are not named from the catalog (openware_native::text::t), where ${pseudo("Open")} stands for Open`;
 		expect(plain, what).toEqual([]);
 	} finally {
 		if (app !== undefined) {
@@ -277,21 +277,21 @@ test("an agent works in the open window", async () => {
 	setWaitTimeout();
 	const implemented = await implementedCommands().catch(() => [] as string[]);
 	test.skip(!implemented.includes(AGENTS_SWITCH), `${AGENTS_SWITCH} is not implemented`);
-	const binary = process.env.SUITE_NATIVE_APP ?? "";
-	const folder = mkdtempSync(join(tmpdir(), "suite-agents-"));
+	const binary = process.env.OPENWARE_NATIVE_APP ?? "";
+	const folder = mkdtempSync(join(tmpdir(), "openware-agents-"));
 	const log = join(folder, "commands.log");
-	const env = { SUITE_AGENT_HOME: join(folder, "agent") };
+	const env = { OPENWARE_AGENT_HOME: join(folder, "agent") };
 	const setup = [...plan.setup, { command: AGENTS_SWITCH, args: { on: true } }];
 	let app: NativeApp | undefined;
 	let client: McpClient | undefined;
 	try {
 		app = await NativeApp.launch({
 			args: plan.open.map((name) => fixturePath(plan.project, name)),
-			env: { ...env, SUITE_COMMAND_LOG: log, SUITE_SETUP: JSON.stringify(setup) },
+			env: { ...env, OPENWARE_COMMAND_LOG: log, OPENWARE_SETUP: JSON.stringify(setup) },
 		});
 		// The window starts listening within a second of the switch.
 		await expect
-			.poll(() => existsSync(join(env.SUITE_AGENT_HOME, "agent.json")), { timeout: 15_000 })
+			.poll(() => existsSync(join(env.OPENWARE_AGENT_HOME, "agent.json")), { timeout: 15_000 })
 			.toBe(true);
 		client = mcpClient(binary, folder, env);
 		await client.request("initialize", { protocolVersion: "2025-06-18", capabilities: {} });

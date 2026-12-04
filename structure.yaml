@@ -14,7 +14,7 @@ roles:
   # imports no interface code.
   headless: { path: "tools/*/src/headless.ts" }
   entry-style: { path: "tools/*/src/main.css" }
-  # The tool's text (docs/languages.md): one catalog for each of the suite's languages, and the
+  # The tool's text (docs/languages.md): one catalog for each of Openware's languages, and the
   # file that makes the function the interface shows every word with.
   locale: { path: "tools/*/locales/*.json" }
   text: { path: "tools/*/src/text.ts" }
@@ -61,35 +61,35 @@ roles:
   native-shared: { path: "tools/*/src/shared/*.rs", kind: native }
 
 imports:
-  entry: [app, feature-api, model, entry-style, headless, text, "@suite/tool-sdk", solid-js]
-  text: [locale, "@suite/tool-sdk"]
+  entry: [app, feature-api, model, entry-style, headless, text, "@openware/tool-sdk", solid-js]
+  text: [locale, "@openware/tool-sdk"]
   app:
-    [app, app-style, feature-api, model, shared-component, tool-shared, headless, text, "@suite/tool-sdk",
+    [app, app-style, feature-api, model, shared-component, tool-shared, headless, text, "@openware/tool-sdk",
      solid-js, allowed_packages]
-  headless: [state, logic, model, tool-shared, text, "@suite/tool-sdk", solid-js, allowed_packages]
+  headless: [state, logic, model, tool-shared, text, "@openware/tool-sdk", solid-js, allowed_packages]
   feature-api: [component, logic, state]
   component:
     [component, component-style, logic, state, model, shared-component, tool-shared, text,
-     "@suite/tool-sdk", solid-js, allowed_packages]
-  state: [logic, model, tool-shared, text, "@suite/tool-sdk", solid-js, allowed_packages]
-  model: [model, tool-shared, crate-api, text, "@suite/tool-sdk", solid-js, allowed_packages]
+     "@openware/tool-sdk", solid-js, allowed_packages]
+  state: [logic, model, tool-shared, text, "@openware/tool-sdk", solid-js, allowed_packages]
+  model: [model, tool-shared, crate-api, text, "@openware/tool-sdk", solid-js, allowed_packages]
   logic: [logic, tool-shared, crate-api, allowed_packages]
   tool-shared: [tool-shared, allowed_packages]
   shared-component:
-    [shared-component, shared-component-style, model, tool-shared, text, "@suite/tool-sdk", solid-js,
+    [shared-component, shared-component-style, model, tool-shared, text, "@openware/tool-sdk", solid-js,
      allowed_packages]
   unit-test:
     [app, component, logic, state, model, shared-component, tool-shared, headless, text, locale,
-     "@suite/tool-sdk", "@suite/tool-sdk/testing", solid-js, "@solidjs/testing-library", vitest,
+     "@openware/tool-sdk", "@openware/tool-sdk/testing", solid-js, "@solidjs/testing-library", vitest,
      allowed_packages]
-  e2e-test: ["@playwright/test", "@suite/e2e"]
-  bench-flow: ["@playwright/test", "@suite/e2e"]
-  vite-config: ["@suite/tool-build"]
+  e2e-test: ["@playwright/test", "@openware/e2e"]
+  bench-flow: ["@playwright/test", "@openware/e2e"]
+  vite-config: ["@openware/tool-build"]
 # Entries are role names, package names (subpaths included, so solid-js covers solid-js/web) or
 # allowed_packages, which stands for the project's allowed_packages in product/projects.yaml.
 # A crate is imported from TypeScript as @crates/<crate>, which resolves to the crate-api role.
 # Platform packages need no allowed_packages entry, but each role still lists where they may be used.
-platform_packages: [solid-js, "@suite/tool-sdk"]
+platform_packages: [solid-js, "@openware/tool-sdk"]
 
 cross_feature_imports: deny
 
@@ -122,11 +122,11 @@ rust:
   # nor shared/ depends on a feature or on the app. Features never use each other either
   # (cross_feature_imports above).
   layers:
-    native-model: [egui, eframe, "suite_native::ui", "crate::app", "crate::features"]
+    native-model: [egui, eframe, "openware_native::ui", "crate::app", "crate::features"]
     native-shared: ["crate::app", "crate::features"]
-    native-headless: [egui, eframe, "suite_native::ui"]
+    native-headless: [egui, eframe, "openware_native::ui"]
 
-# Tool styling rules, explained in docs/styling.md. Token names are read from @suite/tool-sdk/theme,
+# Tool styling rules, explained in docs/styling.md. Token names are read from @openware/tool-sdk/theme,
 # so a token the SDK adds is valid at once.
 style:
   # Roles whose stylesheets, JSX style attributes, or HTML <style> elements and style attributes
@@ -134,7 +134,7 @@ style:
   roles:
     [entry-style, app-style, component-style, shared-component-style, entry, app, component,
      shared-component, html]
-  # Values allowed where a colour goes, besides var(--suite-*) and color-mix() of tokens.
+  # Values allowed where a colour goes, besides var(--openware-*) and color-mix() of tokens.
   color_keywords: [transparent, currentColor, inherit, initial, unset]
   # Tokens font-family may use, and the tokens and units font-size may use (inherit always works).
   font_family_tokens: [font-sans, font-mono]
@@ -143,14 +143,14 @@ style:
   # Every tool.yaml declares this capability, so the shell's tokens reach the tool.
   theme_capability: ui.theme
 
-# Dependency policy, checked by `suite check:policy`. Versions live in the pnpm catalog and in
+# Dependency policy, checked by `openware check:policy`. Versions live in the pnpm catalog and in
 # [workspace.dependencies] of Cargo.toml; tools reference them, never pin their own. A native tool
 # is its own Cargo workspace: its owner-managed Cargo.toml pins exactly its project's
-# allowed_packages, beside suite-native.
+# allowed_packages, beside openware-native.
 dependencies:
   # Build and test tooling a tool may list in devDependencies.
   tool_dev_packages:
-    [vite, vitest, typescript, jsdom, "@solidjs/testing-library", "@suite/tool-build", "@suite/e2e"]
+    [vite, vitest, typescript, jsdom, "@solidjs/testing-library", "@openware/tool-build", "@openware/e2e"]
   # Crates every tool crate may use without an allowed_packages entry.
   platform_crates: [wasm-bindgen]
 

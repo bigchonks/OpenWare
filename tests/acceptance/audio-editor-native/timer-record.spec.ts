@@ -1,6 +1,6 @@
 import { join } from "node:path";
-import { decodeAudio, lengthSeconds, strongestFrequency } from "@suite/e2e/audio";
-import type { NativeLocator } from "@suite/e2e/native";
+import { decodeAudio, lengthSeconds, strongestFrequency } from "@openware/e2e/audio";
+import type { NativeLocator } from "@openware/e2e/native";
 import {
 	type App,
 	button,

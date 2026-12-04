@@ -13,9 +13,11 @@ const tool = (id: string, name: string, description = "", project = id): ShellTo
 	build: "0".repeat(32),
 	commit: "0".repeat(40),
 	frameSrc: "",
+	browser: true,
 	downloads: [],
 	version: null,
 	changes: [],
+	opens: [],
 });
 
 const TOOLS = [
@@ -110,8 +112,8 @@ describe("searchApps", () => {
 	});
 });
 
-// The Suite app (apps/desktop) runs the same cases against its own search.
-describe("the cases shared with the Suite app", () => {
+// The Openware app (apps/desktop) runs the same cases against its own search.
+describe("the cases shared with the Openware app", () => {
 	const apps = shared.apps.map((app) => tool(app.id, app.name, app.description, app.project));
 	it.each(shared.cases)("$query", (expected) => {
 		const search = searchApps(apps, expected.query);

@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from suite_releaser.build_id import FileDigest, build_id, digest_tree, is_build_path
+from openware_releaser.build_id import FileDigest, build_id, digest_tree, is_build_path
 
 
 def test_matches_the_shared_vector() -> None:

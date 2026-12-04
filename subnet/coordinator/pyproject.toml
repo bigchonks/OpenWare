@@ -1,5 +1,5 @@
 [project]
-name = "suite-coordinator"
+name = "openware-coordinator"
 version = "0.1.0"
 requires-python = ">=3.12,<3.13"
 license = "MIT"
@@ -10,27 +10,27 @@ dependencies = [
     "minio>=7.2.20",
     "psycopg[binary]>=3.3.8",
     "sqlalchemy>=2.1.8",
-    "suite-chain",
-    "suite-harness",
-    "suite-indexer",
-    "suite-releaser",
-    "suite-shared",
+    "openware-chain",
+    "openware-harness",
+    "openware-indexer",
+    "openware-releaser",
+    "openware-shared",
     "uvicorn>=0.54.0",
 ]
 
 [project.scripts]
-suite-coordinator = "suite_coordinator.cli:main"
+openware-coordinator = "openware_coordinator.cli:main"
 
 [build-system]
 requires = ["uv_build>=0.9,<0.14"]
 build-backend = "uv_build"
 
 [tool.uv.build-backend]
-module-name = "suite_coordinator"
+module-name = "openware_coordinator"
 
 [tool.uv.sources]
-suite-releaser = { workspace = true }
-suite-shared = { workspace = true }
-suite-chain = { workspace = true }
-suite-harness = { workspace = true }
-suite-indexer = { workspace = true }
+openware-releaser = { workspace = true }
+openware-shared = { workspace = true }
+openware-chain = { workspace = true }
+openware-harness = { workspace = true }
+openware-indexer = { workspace = true }

@@ -13,7 +13,7 @@ services:
     command: ["node", "services/releases/src/local/stack.ts", "--ip", "0.0.0.0", "--state", "/state", "--without-accounts"]
     environment:
       HOME: /tmp
-      SUITE_RELEASE_TOKEN: e2e-release
+      OPENWARE_RELEASE_TOKEN: e2e-release
       WRANGLER_SEND_METRICS: "false"
     volumes:
       - ${REPO_ROOT}:${REPO_ROOT}
@@ -21,18 +21,18 @@ services:
     ports: ["127.0.0.1:4173:4173", "127.0.0.1:4174:4174", "127.0.0.1:4176:4176"]
 
   releaser:
-    image: suite-subnet:e2e
-    command: ["suite-releaser", "--interval", "5"]
+    image: openware-subnet:e2e
+    command: ["openware-releaser", "--interval", "5"]
     volumes:
       - ${SCENARIO_DIR}:/scenario
       - /var/run/docker.sock:/var/run/docker.sock
       - ${HARNESS_DIR}:${HARNESS_DIR}
     environment:
-      SUITE_REPO_URL: /scenario/repo/main.git
-      SUITE_RELEASE_API: http://platform:4176
-      SUITE_RELEASE_TOKEN: e2e-release
-      SUITE_HARNESS_CACHE: ${HARNESS_DIR}/cache
-      SUITE_RELEASER_STATE: /state
+      OPENWARE_REPO_URL: /scenario/repo/main.git
+      OPENWARE_RELEASE_API: http://platform:4176
+      OPENWARE_RELEASE_TOKEN: e2e-release
+      OPENWARE_HARNESS_CACHE: ${HARNESS_DIR}/cache
+      OPENWARE_RELEASER_STATE: /state
     tmpfs: [/state]
     depends_on:
       platform:

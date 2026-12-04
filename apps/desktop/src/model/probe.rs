@@ -80,7 +80,7 @@ mod tests {
 
     #[test]
     fn a_file_that_is_no_program_has_no_version() {
-        let file = std::env::temp_dir().join(format!("suite-probe-{}", std::process::id()));
+        let file = std::env::temp_dir().join(format!("openware-probe-{}", std::process::id()));
         std::fs::write(&file, b"text").unwrap();
         assert_eq!(version_of(&file), None);
         std::fs::remove_file(&file).unwrap();

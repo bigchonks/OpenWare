@@ -1,0 +1,9 @@
+{
+	"app.name": "Openware",
+	"save.title": "Bestand opslaan",
+	"problem.app": "Dit programma bevat geen app. Download de app van de Openware-website of installeer hem met de Openware-app.",
+	"problem.damaged": "Deze download van de app is beschadigd ({reason}). Download de app opnieuw van de Openware-website of installeer hem met de Openware-app.",
+	"problem.channel": "{channel} is geen updatekanaal.",
+	"problem.webview2": "Microsoft Edge WebView2 is nodig om de app te tonen. Installeer het via https://go.microsoft.com/fwlink/p/?LinkId=2124703 en open de app opnieuw.",
+	"problem.engine": "Het venster van de app kon niet worden geopend: {reason}"
+}

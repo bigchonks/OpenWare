@@ -1,0 +1,53 @@
+[package]
+name = "openware-window"
+version = "0.1.0"
+edition = "2024"
+license = "AGPL-3.0-only"
+publish = false
+
+# The desktop window is its own Cargo workspace, like the Openware app. Its crates are vendored apart
+# from the native tools', in target/window-vendor, so theirs stay what the harness image holds.
+[workspace]
+
+[dependencies]
+# The two sites of the update channels, updates and the texts in the person's language.
+openware-native = { path = "../../packages/native-sdk" }
+# The window and the system's web engine in it: WebView2 on Windows, WebKitGTK on Linux. The page
+# posts to the program, which on Linux takes the feature that reads a request's body.
+wry = { version = "=0.58.2", features = ["linux-body"] }
+# Account requests are passed on to the website, as openware-native asks it for updates.
+ureq = { version = "=3.5.2", default-features = false, features = ["rustls"] }
+# The app's files are kept deflated in the program's own file.
+flate2 = "=1.1.11"
+tao = "=0.38.0"
+serde_json = "=1.0.154"
+getrandom = "=0.3.4"
+url = "=2.5.9"
+# The app's tile as the window's icon and as the image of its menu entry. The letters are drawn
+# by the text renderer of the interface toolkit that openware-native builds on, in the same version.
+png = "=0.18.1"
+egui = { version = "=0.37.0", default-features = false, features = ["default_fonts"] }
+
+# The dialog that asks where a download goes, and the one that names a problem.
+[target.'cfg(target_os = "linux")'.dependencies]
+gtk = "=0.19.0"
+# The engine's own settings and signals: the page may ask for a new window at any time, and a
+# page from elsewhere is stopped before it takes the app's place.
+webkit2gtk = { version = "=3.0.0", features = ["v2_40"] }
+
+[target.'cfg(windows)'.dependencies]
+rfd = { version = "=0.18.0", default-features = false }
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+all = { level = "deny", priority = -1 }
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+dbg_macro = "deny"
+print_stdout = "deny"
+
+[profile.release]
+strip = true

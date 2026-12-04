@@ -2,8 +2,8 @@ from typing import Any
 
 import pytest
 
-from suite_chain.keys import dev_keys
-from suite_chain.subnet_setup import (
+from openware_chain.keys import dev_keys
+from openware_chain.subnet_setup import (
     FEE_RESERVE_TAO,
     SetupError,
     SubnetOwner,

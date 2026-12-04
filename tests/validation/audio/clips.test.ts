@@ -1,4 +1,4 @@
-import { isSilent, lengthSeconds } from "@suite/e2e/audio";
+import { isSilent, lengthSeconds } from "@openware/e2e/audio";
 import { expect, test } from "vitest";
 import {
 	clipSpans,

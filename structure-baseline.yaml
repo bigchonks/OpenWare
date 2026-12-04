@@ -1,2 +1,2 @@
-# Findings of `suite check` accepted in existing code after structure.yaml was tightened. Written by `suite baseline write`.
+# Findings of `openware check` accepted in existing code after structure.yaml was tightened. Written by `openware baseline write`.
 entries: []

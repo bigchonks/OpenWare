@@ -7,7 +7,7 @@ import { checkDependencyPolicy, type DependencyRules } from "../src/dependency-p
 
 const REPO = join(import.meta.dirname, "../../..");
 const RULES: DependencyRules = {
-	platform_packages: ["solid-js", "@suite/tool-sdk"],
+	platform_packages: ["solid-js", "@openware/tool-sdk"],
 	tool_dev_packages: ["vite", "vitest"],
 	platform_crates: ["wasm-bindgen"],
 };
@@ -23,14 +23,14 @@ interface Fixture {
 	/** Cargo.toml of the native tool beta, whose project allows hound and cpal. */
 	nativeTool?: string;
 	nativeSdk?: string;
-	/** Cargo.toml of the Suite app in apps/desktop. */
-	suiteApp?: string;
+	/** Cargo.toml of the Openware app in apps/desktop. */
+	openwareApp?: string;
 }
 
 const NATIVE_LINTS = '[lints.rust]\nunsafe_code = "forbid"\n';
-const NATIVE_SDK = `[package]\nname = "suite-native"\n\n[dependencies]\nsha2 = "=0.11.1"\n\n${NATIVE_LINTS}`;
+const NATIVE_SDK = `[package]\nname = "openware-native"\n\n[dependencies]\nsha2 = "=0.11.1"\n\n${NATIVE_LINTS}`;
 const nativeTool = (dependencies: string, lints = NATIVE_LINTS) =>
-	`[package]\nname = "beta"\n\n[workspace]\n\n[dependencies]\nsuite-native = { path = "../../packages/native-sdk" }\n${dependencies}\n${lints}`;
+	`[package]\nname = "beta"\n\n[workspace]\n\n[dependencies]\nopenware-native = { path = "../../packages/native-sdk" }\n${dependencies}\n${lints}`;
 const NATIVE_TOOL = nativeTool(
 	'hound = "=3.5.1"\n\n[target.\'cfg(target_os = "linux")\'.dependencies]\ncpal = { version = "=0.18.2", default-features = false }\n',
 );
@@ -62,7 +62,7 @@ function repo(fixture: Fixture = {}): string {
 		write("tools/beta/Cargo.toml", fixture.nativeTool);
 	}
 	if (fixture.nativeSdk !== undefined) write("packages/native-sdk/Cargo.toml", fixture.nativeSdk);
-	if (fixture.suiteApp !== undefined) write("apps/desktop/Cargo.toml", fixture.suiteApp);
+	if (fixture.openwareApp !== undefined) write("apps/desktop/Cargo.toml", fixture.openwareApp);
 	write("tools/alpha/tool.yaml", "id: alpha\nname: Alpha\ncapabilities: []\n");
 	write(
 		"tools/alpha/package.json",
@@ -215,7 +215,7 @@ describe("checkDependencyPolicy", () => {
 	it("lets a native tool use the platform's crate only by its path", () => {
 		const manifest = NATIVE_TOOL.replace('{ path = "../../packages/native-sdk" }', '"=0.1.0"');
 		expect(messages(repo({ nativeTool: manifest }))).toEqual([
-			'dependencies.suite-native must be `suite-native = { path = "../../packages/native-sdk" }`',
+			'dependencies.openware-native must be `openware-native = { path = "../../packages/native-sdk" }`',
 		]);
 	});
 
@@ -244,11 +244,11 @@ describe("checkDependencyPolicy", () => {
 		]);
 	});
 
-	it("holds the Suite app's manifest to a native tool's rules, without an allowlist", () => {
-		const suiteApp = nativeTool('eframe = "=0.37.0"\n\n[dev-dependencies]\nsha2 = "=0.11.1"\n');
-		expect(checkDependencyPolicy(repo({ suiteApp }), RULES)).toEqual([]);
-		const loose = suiteApp.replace('"=0.37.0"', '"0.37"').replace(NATIVE_LINTS, "");
-		const found = checkDependencyPolicy(repo({ suiteApp: loose }), RULES);
+	it("holds the Openware app's manifest to a native tool's rules, without an allowlist", () => {
+		const openwareApp = nativeTool('eframe = "=0.37.0"\n\n[dev-dependencies]\nsha2 = "=0.11.1"\n');
+		expect(checkDependencyPolicy(repo({ openwareApp }), RULES)).toEqual([]);
+		const loose = openwareApp.replace('"=0.37.0"', '"0.37"').replace(NATIVE_LINTS, "");
+		const found = checkDependencyPolicy(repo({ openwareApp: loose }), RULES);
 		expect(found.map((finding) => finding.file)).toEqual(Array(2).fill("apps/desktop/Cargo.toml"));
 		expect(found.map((finding) => finding.message).sort()).toEqual([
 			'add [lints.rust] unsafe_code = "forbid"',

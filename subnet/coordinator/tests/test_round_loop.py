@@ -7,16 +7,16 @@ from typing import Any
 import pytest
 
 from coordinator.tests.loop_fixture import Loop
-from suite_chain.auth import sign_request
-from suite_chain.keys import Keys
-from suite_coordinator import api, merging, service
-from suite_coordinator.ledger_store import append
-from suite_coordinator.models import Report, Submission
-from suite_harness.git import run_git
-from suite_indexer.models import CommitmentRow
-from suite_shared.ledger import Record, digest, round_results
-from suite_shared.sealing import Bundle
-from suite_validator.tasks import Task
+from openware_chain.auth import sign_request
+from openware_chain.keys import Keys
+from openware_coordinator import api, merging, service
+from openware_coordinator.ledger_store import append
+from openware_coordinator.models import Report, Submission
+from openware_harness.git import run_git
+from openware_indexer.models import CommitmentRow
+from openware_shared.ledger import Record, digest, round_results
+from openware_shared.sealing import Bundle
+from openware_validator.tasks import Task
 
 pytestmark = pytest.mark.loop
 

@@ -1,0 +1,9 @@
+{
+	"app.name": "Openware",
+	"save.title": "儲存檔案",
+	"problem.app": "此程式不包含任何應用程式。請從 Openware 網站取得應用程式，或使用 Openware 應用程式安裝。",
+	"problem.damaged": "此應用程式的下載檔案已損毀（{reason}）。請從 Openware 網站重新取得應用程式，或使用 Openware 應用程式安裝。",
+	"problem.channel": "{channel} 不是更新通道。",
+	"problem.webview2": "顯示該應用程式需要 Microsoft Edge WebView2。請從 https://go.microsoft.com/fwlink/p/?LinkId=2124703 安裝，然後重新開啟應用程式。",
+	"problem.engine": "無法開啟應用程式的視窗：{reason}"
+}

@@ -1,6 +1,6 @@
 # D37: Recovery codes, no email
 
-Status: accepted.
+Status: accepted. [D60](0060-email-password-google-sign-in.md) lets an account hold a verified email address, which then recovers it.
 
 ## Context
 

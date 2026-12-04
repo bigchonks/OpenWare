@@ -1,5 +1,5 @@
-import type { Suite } from "@suite/tool-sdk";
-import type { HeadlessSession, PdfState } from "@suite/tool-sdk/headless";
+import type { Openware } from "@openware/tool-sdk";
+import type { HeadlessSession, PdfState } from "@openware/tool-sdk/headless";
 import type { Commands } from "../../model/commands.ts";
 import {
 	addSources,
@@ -39,10 +39,10 @@ export async function openPdf(name: string, data: Uint8Array): Promise<void> {
 }
 
 /** Opening a PDF into the workspace and saving the document, through the interface's session. */
-export function createWorkspaceActions(suite: Suite, session: HeadlessSession<PdfState>) {
+export function createWorkspaceActions(openware: Openware, session: HeadlessSession<PdfState>) {
 	return {
 		async open(): Promise<void> {
-			const [file] = await suite.files.open({ accept: PDF });
+			const [file] = await openware.files.open({ accept: PDF });
 			if (file === undefined) return;
 			// The workspace shows a file it cannot read as an alert.
 			await session
@@ -51,7 +51,7 @@ export function createWorkspaceActions(suite: Suite, session: HeadlessSession<Pd
 		},
 		async save(): Promise<void> {
 			const file = await session.save();
-			await suite.files.save({ name: file.name, type: "application/pdf", data: file.bytes });
+			await openware.files.save({ name: file.name, type: "application/pdf", data: file.bytes });
 		},
 	};
 }

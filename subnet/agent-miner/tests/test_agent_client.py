@@ -1,6 +1,6 @@
 from typing import Any
 
-from suite_agent_miner.client import SimClient, SimError, not_merged
+from openware_agent_miner.client import SimClient, SimError, not_merged
 
 
 class FakeClient(SimClient):

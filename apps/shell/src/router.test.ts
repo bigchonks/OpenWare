@@ -13,6 +13,14 @@ describe("parseRoute", () => {
 		["/files", { name: "files" }],
 		["/settings/", { name: "settings" }],
 		["/account", { name: "account" }],
+		["/account/app", { name: "app-sign-in" }],
+		["/account/app/", { name: "app-sign-in" }],
+		["/account/app/done", { name: "app-sign-in-end", outcome: "done" }],
+		["/account/app/cancelled", { name: "app-sign-in-end", outcome: "cancelled" }],
+		["/account/app/failed", { name: "app-sign-in-end", outcome: "failed" }],
+		["/account/app/return", { name: "app-sign-in-end", outcome: "return" }],
+		["/account/app/other", { name: "not-found" }],
+		["/account/other", { name: "not-found" }],
 		["/t/Bad", { name: "not-found" }],
 		["/t/a/b", { name: "not-found" }],
 		["/apps/a/b", { name: "not-found" }],
@@ -38,13 +46,31 @@ describe("redirectFor", () => {
 
 describe("titleFor", () => {
 	it.each([
-		[{ name: "landing" } as const, undefined, "Suite"],
-		[{ name: "catalog" } as const, undefined, "Apps · Suite"],
-		[{ name: "app", id: "example" } as const, "Example", "Example · Suite"],
-		[{ name: "app", id: "gone" } as const, undefined, "Page not found · Suite"],
+		[{ name: "landing" } as const, undefined, "Openware"],
+		[{ name: "catalog" } as const, undefined, "Apps · Openware"],
+		[{ name: "app", id: "example" } as const, "Example", "Example · Openware"],
+		[{ name: "app", id: "gone" } as const, undefined, "Page not found · Openware"],
 		[{ name: "workspace", id: "example" } as const, "Example", "Example"],
-		[{ name: "files" } as const, undefined, "Files · Suite"],
-		[{ name: "not-found" } as const, undefined, "Page not found · Suite"],
+		[{ name: "files" } as const, undefined, "Files · Openware"],
+		[{ name: "not-found" } as const, undefined, "Page not found · Openware"],
+		[{ name: "app-sign-in" } as const, undefined, "Sign in to the Openware app · Openware"],
+		[{ name: "app-sign-in" } as const, "PDF Toolkit", "Sign in to PDF Toolkit · Openware"],
+		[
+			{ name: "app-sign-in-end", outcome: "failed" } as const,
+			undefined,
+			"Sign in to the Openware app · Openware",
+		],
+		[
+			{ name: "app-sign-in-end", outcome: "failed" } as const,
+			"PDF Toolkit",
+			"Sign in to PDF Toolkit · Openware",
+		],
+		[{ name: "app-sign-in-end", outcome: "return" } as const, undefined, "Sign in · Openware"],
+		[
+			{ name: "app-sign-in-end", outcome: "return" } as const,
+			"PDF Toolkit",
+			"Sign in to PDF Toolkit · Openware",
+		],
 	])("titles %o", (route, appName, title) => {
 		expect(titleFor(route, appName)).toBe(title);
 	});

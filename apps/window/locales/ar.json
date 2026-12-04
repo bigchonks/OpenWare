@@ -1,0 +1,9 @@
+{
+	"app.name": "Openware",
+	"save.title": "حفظ الملف",
+	"problem.app": "هذا البرنامج لا يحتوي على أي تطبيق. احصل على التطبيق من موقع Openware أو ثبّته باستخدام تطبيق Openware.",
+	"problem.damaged": "ملف تنزيل هذا التطبيق تالف ({reason}). احصل على التطبيق مرة أخرى من موقع Openware أو ثبّته باستخدام تطبيق Openware.",
+	"problem.channel": "{channel} ليست قناة تحديث.",
+	"problem.webview2": "يلزم Microsoft Edge WebView2 لعرض التطبيق. ثبّته من https://go.microsoft.com/fwlink/p/?LinkId=2124703 ثم افتح التطبيق مرة أخرى.",
+	"problem.engine": "تعذّر فتح نافذة التطبيق: {reason}"
+}

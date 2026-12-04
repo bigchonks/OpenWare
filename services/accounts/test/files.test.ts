@@ -1,4 +1,4 @@
-import { COMMIT_A, toolEntry } from "@suite/platform/testing";
+import { COMMIT_A, toolEntry } from "@openware/platform/testing";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { handleAccounts } from "../src/handler.ts";
 import { FILE_LIMIT, STORAGE_LIMIT } from "../src/store.ts";

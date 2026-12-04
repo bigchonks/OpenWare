@@ -8,16 +8,16 @@ from pathlib import Path
 
 import pytest
 
-from suite_harness.gates import build
-from suite_harness.gates.build import DOCKER_PATHS, build_candidate_tree, candidate_steps
-from suite_harness.gates.record import GateLog
-from suite_harness.gates.verify import serving_tree
-from suite_harness.sandbox.base import BaseWorkspace
-from suite_harness.sandbox.docker import StepResult
-from suite_harness.sandbox.trees import Tree
-from suite_shared.errors import ErrorCode, HarnessError
-from suite_shared.repo import find_root
-from suite_shared.scoring import load_scoring
+from openware_harness.gates import build
+from openware_harness.gates.build import DOCKER_PATHS, build_candidate_tree, candidate_steps
+from openware_harness.gates.record import GateLog
+from openware_harness.gates.verify import serving_tree
+from openware_harness.sandbox.base import BaseWorkspace
+from openware_harness.sandbox.docker import StepResult
+from openware_harness.sandbox.trees import Tree
+from openware_shared.errors import ErrorCode, HarnessError
+from openware_shared.repo import find_root
+from openware_shared.scoring import load_scoring
 
 LIMITS = load_scoring(find_root(Path(__file__))).limits
 HONEST = {"tools": {"t": {"duplicated_lines": 40}}}

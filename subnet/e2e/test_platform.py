@@ -21,8 +21,8 @@ from e2e.scenario import ROOT
 from e2e.stack import COORDINATOR_URL, PLATFORM_URL, RELEASE_URL, Stack, running
 from e2e.test_full_loop import open_criteria, settled_round, submit_step
 from e2e.waiting import wait_for
-from suite_chain.coordinator_client import CoordinatorClient
-from suite_chain.keys import dev_keys
+from openware_chain.coordinator_client import CoordinatorClient
+from openware_chain.keys import dev_keys
 
 pytestmark = pytest.mark.full
 TOOL = "pdf-toolkit"
@@ -32,7 +32,7 @@ HOSTS = {"staging": "staging.app.localhost:4173", "production": "app.localhost:4
 
 @pytest.fixture(scope="module")
 def stack(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Stack]:
-    subprocess.run(["pnpm", "--filter", "@suite/shell", "build"], cwd=ROOT, check=True)
+    subprocess.run(["pnpm", "--filter", "@openware/shell", "build"], cwd=ROOT, check=True)
     with running(tmp_path_factory.mktemp("platform"), full=True, platform=True) as started:
         yield started
 
@@ -85,9 +85,9 @@ def merge_one_change(stack: Stack) -> str:
 def shell_loads(environment: str, build: str) -> None:
     env = {
         **os.environ,
-        "SUITE_SHELL_URL": f"http://{HOSTS[environment]}",
-        "SUITE_EXPECT_TOOL": TOOL,
-        "SUITE_EXPECT_BUILD": build,
+        "OPENWARE_SHELL_URL": f"http://{HOSTS[environment]}",
+        "OPENWARE_EXPECT_TOOL": TOOL,
+        "OPENWARE_EXPECT_BUILD": build,
     }
     config = "tests/platform/playwright.loop.config.ts"
     result = subprocess.run(

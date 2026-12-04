@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { decodeAudio, lengthSeconds } from "@suite/e2e/audio";
+import { decodeAudio, lengthSeconds } from "@openware/e2e/audio";
 import { expect, test } from "vitest";
 import type { AudioState } from "../../../packages/tool-sdk/src/headless/index.ts";
 import { folderWith, McpServer, tool } from "../../harness/agent.ts";

@@ -4,7 +4,7 @@ from dataclasses import replace
 
 import pytest
 
-from suite_shared.ledger import (
+from openware_shared.ledger import (
     GENESIS,
     Record,
     banned_coldkeys,
@@ -152,3 +152,30 @@ def test_replay_matches_the_moving_average() -> None:
         ]
     )
     assert banned_coldkeys(unbanned) == set()
+
+
+def test_an_owner_merge_is_a_control_that_scores_and_bans_pass_over() -> None:
+    owner_merge = {
+        "action": "owner_merge",
+        "target": "p",
+        "reason": "foundation",
+        "owner_merge": 1,
+        "commit": "c" * 40,
+        "main_before": "b" * 40,
+        "criteria": ["p.a.one"],
+        "bugs": [],
+        "reopened_criteria": [],
+        "reopened_bugs": [],
+    }
+    bodies: list[tuple[str, int, dict[str, object]]] = [
+        ("submission", 1, scored("a", "p", 0.8, "s1")),
+        ("merge", 1, {"submission_id": "s1", "project": "p"}),
+        ("round", 1, round_body()),
+    ]
+    plain = build(bodies)
+    for at in range(len(bodies) + 1):
+        records = build([*bodies[:at], ("control", 1, owner_merge), *bodies[at:]])
+        assert chain_problems(records, "coord", verify) == []
+        assert replay_scores(records) == replay_scores(plain)
+        assert round_results(records, 1) == round_results(plain, 1)
+        assert banned_coldkeys(records) == set()

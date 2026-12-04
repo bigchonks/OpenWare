@@ -1,0 +1,697 @@
+"""The coordinator's HTTP API. Reads are public; uploads and reports are hotkey-signed (btauth/1)."""
+
+import hmac
+import math
+import threading
+from collections.abc import Callable
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+from fastapi import FastAPI, HTTPException, Query, Request, Response
+from fastapi.concurrency import run_in_threadpool
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, Field
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+from starlette.datastructures import Headers
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
+
+from openware_chain.auth import AuthError, RequestVerifier, is_signed
+from openware_chain.keys import verify
+from openware_coordinator.context import controls, fixed_bugs, met_criteria
+from openware_coordinator.controls import revert_merge, set_control
+from openware_coordinator.dashboard import audits, merge_risks, round_summaries
+from openware_coordinator.ledger_store import latest, records
+from openware_coordinator.models import (
+    Evaluation,
+    ImageRelease,
+    OwnerMerge,
+    Report,
+    Round,
+    Submission,
+)
+from openware_coordinator.owner_merges import newest as newest_owner_merges
+from openware_coordinator.owner_merges import queue as queue_owner_merge
+from openware_coordinator.owner_merges import to_json as owner_merge_json
+from openware_coordinator.service import Coordinator
+from openware_coordinator.uploads import (
+    UploadRefusedError,
+    accept_upload,
+    credit_rao,
+    current_price_rao,
+)
+from openware_shared.consensus import usable
+from openware_shared.images import ImageRelease as SignedImage
+from openware_shared.images import check_release
+from openware_shared.incentives import miner_weights
+from openware_shared.ledger import Record, banned_coldkeys, coldkeys_of, digest, replay_scores
+from openware_shared.schemas import problems
+
+VERSION = "0.1.0"
+REPORT_BODY_LIMIT = 8 * 1024 * 1024
+"""Bytes. A full report with every gate, claim and fingerprint stays under one megabyte."""
+BODY_LIMIT = 64 * 1024
+"""Bytes, for every request that is not an upload, an owner merge or a report."""
+PATCH_PATHS = ("/v1/uploads", "/v1/admin/merges")
+"""The paths that carry a change, which may be as large as an upload."""
+
+
+class ControlRequest(BaseModel):
+    target: str
+    on: bool = True
+    reason: str
+
+
+class RevertRequest(BaseModel):
+    submission_id: str
+    reason: str
+
+
+class MergeRequest(BaseModel):
+    project: str = Field(min_length=1, max_length=64)
+    base_commit: str = Field(pattern=r"^[0-9a-f]{7,40}$")
+    patch: str = Field(min_length=1)
+    reason: str = ""
+
+
+class ImageRequest(BaseModel):
+    image: str
+    weights_version: int
+    created_at: str
+    signer: str
+    signature: str
+
+
+class ReportRequest(BaseModel):
+    round: int
+    submission_id: str
+    report: dict[str, Any]
+    signature: str
+
+
+class BodyLimit:
+    """Refuses a request whose body is larger than its path allows, with 413.
+
+    The body is counted as it arrives, so a request is refused before it is held in memory or
+    its sender is known, whether or not it declares its length.
+    """
+
+    def __init__(self, app: ASGIApp, limit_of: Callable[[str], int]) -> None:
+        self.app = app
+        self.limit_of = limit_of
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http" or scope["method"] in ("GET", "HEAD", "OPTIONS"):
+            await self.app(scope, receive, send)
+            return
+        # Off the event loop: the limit of an upload is read from the owner's files.
+        limit = await run_in_threadpool(self.limit_of, scope["path"])
+        refusal = f"The request body must be at most {limit} bytes"
+        declared = Headers(scope=scope).get("content-length", "")
+        if declared.isdigit() and int(declared) > limit:
+            await JSONResponse({"detail": refusal}, 413)(scope, receive, send)
+            return
+        received = 0
+
+        async def counted() -> Message:
+            nonlocal received
+            message = await receive()
+            if message["type"] == "http.request":
+                received += len(message.get("body", b""))
+                if received > limit:
+                    raise HTTPException(413, refusal)
+            return message
+
+        await self.app(scope, counted, send)
+
+
+def _finite(value: Any) -> bool:
+    """Whether parsed JSON holds no NaN or infinity, which JSON parsers accept and neither the
+    database nor a JSON response can carry."""
+    if isinstance(value, float):
+        return math.isfinite(value)
+    if isinstance(value, dict):
+        return all(_finite(item) for item in value.values())
+    if isinstance(value, list):
+        return all(_finite(item) for item in value)
+    return True
+
+
+def report_problems(
+    report: dict[str, Any], submission_id: str, main_commit: str, schema_dir: Path
+) -> list[str]:
+    """Why a validator's report is not stored, as readable lines; none when it is.
+
+    A report with a result must follow the report schema of the round's main commit, be one
+    consensus can combine, and name the submission and the commit it is filed under, which its
+    validator signed. A report without a result (status `error`) is checked against no schema:
+    consensus leaves it out, and it is how the harness reports output that breaks its own schema.
+    No report is stored with a number that is not finite, whatever its status.
+    """
+    if not _finite(report):
+        return ["The report holds a number that is not finite"]
+    status = report.get("status")
+    if status == "error":
+        return []
+    if status not in ("scored", "failed"):
+        return ["status must be scored, failed or error"]
+    found = problems(schema_dir, "score-report.schema.json", report)
+    if found:
+        return found
+    evaluated = report["submission"]
+    if evaluated["id"] != submission_id:
+        found.append(f"The report is for submission {evaluated['id']}, not {submission_id}")
+    if evaluated["main_commit"] != main_commit:
+        found.append(
+            f"The report is for main {evaluated['main_commit']}; the round is on {main_commit}"
+        )
+    if not usable(report):
+        found.append("The report cannot be combined with other reports")
+    return found
+
+
+def _scores_json(history: list[Record], coordinator: Coordinator, main: str) -> dict[str, Any]:
+    scoring = coordinator.scoring(main)
+    replayed = replay_scores(history)
+    banned = banned_coldkeys(history)
+    coldkeys = coldkeys_of(history)
+    eligible = {h for h, _ in replayed if coldkeys.get(h) not in banned}
+    shares = {p.id: p.emission_share for p in coordinator.projects(main).values()}
+    weights = miner_weights(
+        replayed,
+        shares,
+        eligible,
+        scoring.score.concentration_cap,
+        scoring.score.cap_min_miners,
+    )
+    return {
+        "scores": [
+            {"hotkey": h, "project": p, "score": round(s, 6)}
+            for (h, p), s in sorted(replayed.items())
+        ],
+        "weights": {h: round(w, 6) for h, w in weights.items()},
+    }
+
+
+def _round_json(row: Round) -> dict[str, Any]:
+    return {
+        "number": row.number,
+        "status": row.status,
+        "opens_at": row.opens_at.isoformat(),
+        "closes_at": row.closes_at.isoformat(),
+        "close_drand_round": row.close_drand_round,
+        "length_seconds": row.length_seconds,
+        "late": row.late,
+        "main_commit": row.main_commit,
+        "main_commit_after": row.main_commit_after,
+        "validators": row.validators,
+        "evaluation_started_at": _iso(row.evaluation_started_at),
+        "finalized_at": _iso(row.finalized_at),
+    }
+
+
+def _iso(moment: datetime | None) -> str | None:
+    return moment.isoformat() if moment else None
+
+
+def _submission_json(row: Submission) -> dict[str, Any]:
+    return {
+        "id": row.id,
+        "round": row.round,
+        "project": row.project,
+        "hotkey": row.hotkey,
+        "coldkey": row.coldkey,
+        "status": row.status,
+        "code": row.code,
+        "message": row.message,
+        "score": row.score,
+        "carry_left": row.carry_left,
+        "merged_commit": row.merged_commit,
+        "commit_block": row.commit_block,
+    }
+
+
+def create_app(coordinator: Coordinator) -> FastAPI:
+    app = FastAPI(title="Openware coordinator", version=VERSION)
+
+    def body_limit(path: str) -> int:
+        if path in PATCH_PATHS:
+            return coordinator.rounds().uploads.max_blob_kb * 1024
+        return REPORT_BODY_LIMIT if path == "/v1/reports" else BODY_LIMIT
+
+    # Added first, so CORS wraps it and a refusal reaches a browser like any other answer.
+    app.add_middleware(BodyLimit, limit_of=body_limit)
+    app.add_middleware(
+        CORSMiddleware, allow_origins=["*"], allow_methods=["GET", "POST"], allow_headers=["*"]
+    )
+    verifier = RequestVerifier(coordinator.keys.hotkey_ss58)
+    scores_lock = threading.Lock()
+    scores_cache: dict[tuple[int, str | None, str], dict[str, Any]] = {}
+
+    async def signed_caller(request: Request) -> tuple[str, bytes]:
+        if not is_signed(request.headers):
+            raise HTTPException(401, "Signature check failed: the request is not signed")
+        body = await request.body()
+        path = request.url.path + (f"?{request.url.query}" if request.url.query else "")
+        try:
+            return verifier.caller(dict(request.headers), body, request.method, path), body
+        except AuthError as error:
+            raise HTTPException(401, f"Signature check failed: {error}") from error
+
+    def admin(request: Request) -> None:
+        token = coordinator.settings.admin_token
+        given = request.headers.get("authorization", "").removeprefix("Bearer ")
+        if not token or not hmac.compare_digest(token, given):
+            raise HTTPException(401, "Admin token required")
+
+    @app.get("/v1/info")
+    def info() -> dict[str, Any]:
+        return {
+            "version": VERSION,
+            "netuid": coordinator.settings.netuid,
+            "coordinator_hotkey": coordinator.keys.hotkey_ss58,
+            "main_commit": coordinator.main(),
+        }
+
+    @app.get("/v1/rounds/current")
+    def current_round() -> dict[str, Any]:
+        now = datetime.now(UTC)
+        with coordinator.sessions() as session:
+            row = session.scalars(
+                select(Round).where(Round.status == "open").order_by(Round.number.desc())
+            ).first()
+            if row is None:
+                raise HTTPException(503, "No round is open yet")
+            price = current_price_rao(session, now, coordinator.rounds().uploads)
+            return _round_json(row) | {"upload_price_rao": price, "now": now.isoformat()}
+
+    @app.get("/v1/rounds")
+    def rounds(limit: int = Query(20, le=200), status: str | None = None) -> list[dict[str, Any]]:
+        with coordinator.sessions() as session:
+            return round_summaries(session, limit, status)
+
+    @app.get("/v1/rounds/{number}")
+    def round_detail(number: int) -> dict[str, Any]:
+        with coordinator.sessions() as session:
+            row = session.get(Round, number)
+            if row is None:
+                raise HTTPException(404, "No such round")
+            evaluations = session.scalars(
+                select(Evaluation).where(Evaluation.round == number)
+            ).all()
+            return _round_json(row) | {
+                "evaluations": [
+                    {
+                        "submission_id": e.submission_id,
+                        "carry_over": e.carry_over,
+                        "result": e.result,
+                    }
+                    for e in evaluations
+                ],
+                "ledger": [
+                    r.to_json() for r in records(session, round_number=number, limit=10_000)
+                ],
+            }
+
+    @app.get("/v1/rounds/{number}/evaluations")
+    def evaluations(number: int) -> dict[str, Any]:
+        """What validators evaluate this round: each submission's keys, seal digests and context."""
+        with coordinator.sessions() as session:
+            row = session.get(Round, number)
+            if row is None or row.status not in ("evaluating", "finalized"):
+                raise HTTPException(404, "The round is not being evaluated")
+            tasks = []
+            competing = (
+                select(Evaluation, Submission)
+                .join(Submission, Submission.id == Evaluation.submission_id)
+                .where(Evaluation.round == number)
+                .order_by(Evaluation.id)
+            )
+            for evaluation, submission in session.execute(competing):
+                tasks.append(
+                    {
+                        "submission_id": submission.id,
+                        "project": submission.project,
+                        "hotkey": submission.hotkey,
+                        "coldkey": submission.coldkey,
+                        "round_submitted": submission.round,
+                        "commit_block": submission.commit_block,
+                        "revealed_block": submission.revealed_block,
+                        "blob_sha256": submission.blob_sha256,
+                        "bundle_sha256": submission.bundle_sha256,
+                        "key": submission.key_hex,
+                        "carry_over": evaluation.carry_over,
+                        "context": evaluation.context,
+                    }
+                )
+            return {"round": _round_json(row), "tasks": tasks}
+
+    @app.get("/v1/rounds/{number}/reports")
+    def round_reports(number: int) -> list[dict[str, Any]]:
+        with coordinator.sessions() as session:
+            row = session.get(Round, number)
+            if row is None or row.status != "finalized":
+                raise HTTPException(404, "Reports are published once the round is finalized")
+            return [
+                {
+                    "submission_id": r.submission_id,
+                    "validator": r.validator,
+                    "stake": r.stake,
+                    "report": r.report,
+                    "report_sha256": r.report_sha256,
+                    "signature": r.signature,
+                }
+                for r in session.scalars(select(Report).where(Report.round == number))
+            ]
+
+    def accepting(
+        session: Session, posted: ReportRequest, caller: str, lock: bool = False
+    ) -> tuple[str, float]:
+        """The round's main commit and the caller's stake, while the round takes the caller's
+        report on the submission. Raises the refusal otherwise.
+
+        With `lock` the round's row stays locked until the transaction ends. Writing the
+        consensus locks it too, so a report is stored either before the consensus reads the
+        round's reports or not at all.
+        """
+        row = session.get(Round, posted.round, with_for_update=lock)
+        if row is None or row.status != "evaluating" or row.main_commit is None:
+            raise HTTPException(409, "The round is not being evaluated")
+        stakes = {v["hotkey"]: float(v["stake"]) for v in row.validators}
+        if caller not in stakes:
+            raise HTTPException(403, "Not one of this round's validators")
+        evaluation = session.scalars(
+            select(Evaluation).where(
+                Evaluation.round == posted.round,
+                Evaluation.submission_id == posted.submission_id,
+            )
+        ).first()
+        if evaluation is None:
+            raise HTTPException(404, "No such submission in this round")
+        if evaluation.result is not None:
+            raise HTTPException(409, "The round's result for this submission is already recorded")
+        return row.main_commit, stakes[caller]
+
+    def store_report(caller: str, posted: ReportRequest, report_sha: str) -> None:
+        with coordinator.sessions() as session:
+            main, _ = accepting(session, posted, caller)
+        found = report_problems(
+            posted.report, posted.submission_id, main, coordinator.checkout(main) / "schemas"
+        )
+        if found:
+            raise HTTPException(400, "The report is refused: " + "; ".join(found[:5]))
+        with coordinator.sessions.begin() as session:
+            _, stake = accepting(session, posted, caller, lock=True)
+            previous = session.scalars(
+                select(Report).where(
+                    Report.round == posted.round,
+                    Report.submission_id == posted.submission_id,
+                    Report.validator == caller,
+                )
+            ).first()
+            if previous is not None:
+                session.delete(previous)
+                session.flush()
+            session.add(
+                Report(
+                    round=posted.round,
+                    submission_id=posted.submission_id,
+                    validator=caller,
+                    stake=stake,
+                    report=posted.report,
+                    report_sha256=report_sha,
+                    signature=posted.signature,
+                    created_at=datetime.now(UTC),
+                )
+            )
+
+    @app.post("/v1/reports")
+    async def post_report(request: Request) -> dict[str, Any]:
+        caller, body = await signed_caller(request)
+        try:
+            posted = ReportRequest.model_validate_json(body)
+            signature = bytes.fromhex(posted.signature)
+        except ValueError as error:
+            raise HTTPException(
+                400, "The body must hold round, submission_id, report and a hex signature"
+            ) from error
+        report_sha = digest(posted.report)
+        if not verify(caller, bytes.fromhex(report_sha), signature):
+            raise HTTPException(400, "The report signature does not match the report")
+        await run_in_threadpool(store_report, caller, posted, report_sha)
+        return {"report_sha256": report_sha}
+
+    def take_upload(
+        caller: str, project: str, bundle_sha256: str, round_number: int, blob: bytes
+    ) -> dict[str, Any]:
+        main = coordinator.main()
+        settings = coordinator.rounds(main).uploads
+        projects = set(coordinator.projects(main))
+        try:
+            with coordinator.upload_lock, coordinator.sessions.begin() as session:
+                receipt = accept_upload(
+                    session, coordinator.blobs, caller, project, bundle_sha256, round_number, blob,
+                    datetime.now(UTC), settings, projects,
+                )  # fmt: skip
+        except UploadRefusedError as refused:
+            raise HTTPException(refused.status, refused.message) from refused
+        return {
+            "blob_sha256": receipt.blob_sha256,
+            "price_rao": receipt.price_rao,
+            "credit_rao": receipt.credit_rao,
+        }
+
+    @app.post("/v1/uploads")
+    async def upload(
+        request: Request,
+        project: str,
+        bundle_sha256: str,
+        round_number: int = Query(alias="round"),
+    ) -> dict[str, Any]:
+        caller, body = await signed_caller(request)
+        return await run_in_threadpool(
+            take_upload, caller, project, bundle_sha256, round_number, body
+        )
+
+    @app.get("/v1/credit/{coldkey}")
+    def credit(coldkey: str) -> dict[str, Any]:
+        with coordinator.sessions() as session:
+            return {
+                "coldkey": coldkey,
+                "credit_rao": credit_rao(session, coldkey),
+                "upload_price_rao": current_price_rao(
+                    session, datetime.now(UTC), coordinator.rounds().uploads
+                ),
+            }
+
+    @app.get("/v1/blobs/{sha256}")
+    def blob(sha256: str) -> Response:
+        data = coordinator.blobs.get(sha256)
+        if data is None:
+            raise HTTPException(404, "No such blob")
+        return Response(data, media_type="application/octet-stream")
+
+    @app.get("/v1/spec")
+    def spec() -> dict[str, Any]:
+        main = coordinator.main()
+        with coordinator.sessions() as session:
+            met = set(met_criteria(session))
+            fixed = set(fixed_bugs(session))
+            paused = controls(session, "project_paused")
+        projects = {}
+        for project in coordinator.projects(main).values():
+            loaded = coordinator.spec(project.id, main)
+            if loaded is None:
+                continue
+            projects[project.id] = {
+                "emission_share": project.emission_share,
+                "paused": project.id in paused,
+                "features": [
+                    {
+                        "id": f.id,
+                        "priority": f.priority,
+                        "depends_on": list(f.depends_on),
+                        "summary": f.summary,
+                        "criteria": [{"id": c.id, "met": c.id in met} for c in f.criteria],
+                    }
+                    for f in loaded.by_priority()
+                ],
+                "bugs": [
+                    {
+                        "id": b.id,
+                        "feature": b.feature,
+                        "severity": b.severity,
+                        "summary": b.summary,
+                        "given": b.given,
+                        "when": b.when,
+                        "then": b.then,
+                        "fixed": b.id in fixed,
+                    }
+                    for b in loaded.bugs
+                ],
+            }
+        return {"main_commit": main, "projects": projects}
+
+    @app.get("/v1/ledger/head")
+    def ledger_head() -> dict[str, Any]:
+        """The newest record's sequence number and hash; seq is -1 while the ledger is empty."""
+        with coordinator.sessions() as session:
+            newest = latest(session)
+            return {"seq": newest.seq, "hash": newest.hash} if newest else {"seq": -1, "hash": None}
+
+    @app.get("/v1/ledger")
+    def ledger(after: int = -1, limit: int = Query(1000, le=10_000)) -> list[dict[str, Any]]:
+        with coordinator.sessions() as session:
+            return [r.to_json() for r in records(session, after, limit)]
+
+    @app.get("/v1/submissions")
+    def submissions(
+        hotkey: str | None = None,
+        round_number: int | None = Query(None, alias="round"),
+        limit: int = Query(100, le=1000),
+    ) -> list[dict[str, Any]]:
+        with coordinator.sessions() as session:
+            query = select(Submission)
+            if hotkey:
+                query = query.where(Submission.hotkey == hotkey)
+            if round_number is not None:
+                query = query.where(Submission.round == round_number)
+            rows = session.scalars(query.order_by(Submission.round.desc()).limit(limit))
+            return [_submission_json(r) for r in rows]
+
+    @app.get("/v1/scores")
+    def scores() -> dict[str, Any]:
+        """Miner scores and weights replayed from the ledger, as validators compute them.
+
+        The answer changes only when the ledger grows or main moves, so it is computed once for
+        each such state: replaying reads every record.
+        """
+        main = coordinator.main()
+        with coordinator.sessions() as session:
+            newest = latest(session)
+        head = (newest.seq, newest.hash) if newest else (-1, None)
+        with scores_lock:
+            known = scores_cache.get((*head, main))
+            if known is not None:
+                return known
+            with coordinator.sessions() as session:
+                history = records(session, limit=10**9)
+            # A record appended since the head was read is part of what was replayed.
+            replayed = (history[-1].seq, history[-1].hash) if history else (-1, None)
+            scores_cache.clear()
+            scores_cache[(*replayed, main)] = _scores_json(history, coordinator, main)
+            return scores_cache[(*replayed, main)]
+
+    @app.get("/v1/controls")
+    def control_state() -> dict[str, list[str]]:
+        with coordinator.sessions() as session:
+            return {
+                "paused_projects": sorted(controls(session, "project_paused")),
+                "banned_coldkeys": sorted(controls(session, "coldkey_banned")),
+            }
+
+    @app.get("/v1/dashboard")
+    def dashboard(request: Request) -> dict[str, Any]:
+        admin(request)
+        with coordinator.sessions() as session:
+            merges = merge_risks(coordinator, session)
+            summaries = round_summaries(session, 20)
+            audit_rows = audits(session)
+            owner_merges = newest_owner_merges(session)
+        return {
+            "merges": merges,
+            "rounds": summaries,
+            "audits": audit_rows,
+            "owner_merges": owner_merges,
+        }
+
+    @app.post("/v1/admin/controls/{action}")
+    def control(action: str, posted: ControlRequest, request: Request) -> dict[str, str]:
+        admin(request)
+        if action not in ("pause", "ban"):
+            raise HTTPException(404, "Unknown control")
+        try:
+            set_control(coordinator, action, posted.target, posted.on, posted.reason)
+        except ValueError as error:
+            raise HTTPException(409, str(error)) from error
+        return {"status": "ok"}
+
+    @app.post("/v1/admin/revert")
+    def revert(posted: RevertRequest, request: Request) -> dict[str, str]:
+        admin(request)
+        try:
+            commit = revert_merge(coordinator, posted.submission_id, posted.reason)
+        except ValueError as error:
+            raise HTTPException(409, str(error)) from error
+        return {"commit": commit}
+
+    @app.post("/v1/admin/merges")
+    def owner_merge(posted: MergeRequest, request: Request) -> dict[str, int]:
+        """Queues a change the owner sends straight to main, without a round."""
+        admin(request)
+        try:
+            merge_id = queue_owner_merge(
+                coordinator, posted.project, posted.base_commit, posted.patch, posted.reason
+            )
+        except ValueError as error:
+            raise HTTPException(409, str(error)) from error
+        return {"id": merge_id}
+
+    @app.get("/v1/admin/merges/{merge_id}")
+    def owner_merge_state(merge_id: int, request: Request) -> dict[str, Any]:
+        admin(request)
+        with coordinator.sessions() as session:
+            row = session.get(OwnerMerge, merge_id)
+            if row is None:
+                raise HTTPException(404, "No such owner merge")
+            return owner_merge_json(row)
+
+    def newest_image(session: Session) -> ImageRelease | None:
+        query = select(ImageRelease).order_by(ImageRelease.id.desc()).limit(1)
+        return session.scalars(query).first()
+
+    def image_json(row: ImageRelease) -> dict[str, Any]:
+        return {
+            "image": row.image,
+            "weights_version": row.weights_version,
+            "created_at": row.created_at,
+            "signer": row.signer,
+            "signature": row.signature,
+        }
+
+    @app.get("/v1/image")
+    def image() -> dict[str, Any]:
+        """The newest owner-signed image release, which validators' updaters run."""
+        with coordinator.sessions() as session:
+            row = newest_image(session)
+            if row is None:
+                raise HTTPException(404, "No image release is published")
+            return image_json(row)
+
+    @app.get("/v1/images")
+    def images() -> list[dict[str, Any]]:
+        with coordinator.sessions() as session:
+            rows = session.scalars(select(ImageRelease).order_by(ImageRelease.id.desc()))
+            return [
+                image_json(row) | {"published_at": row.published_at.isoformat()} for row in rows
+            ]
+
+    @app.post("/v1/admin/image")
+    def publish_image(posted: ImageRequest, request: Request) -> dict[str, str]:
+        admin(request)
+        release = SignedImage(**posted.model_dump())
+        try:
+            check_release(release, coordinator.chain.owner_hotkey(), verify)
+            created = datetime.fromisoformat(release.created_at)
+        except ValueError as error:
+            raise HTTPException(400, str(error)) from error
+        with coordinator.sessions.begin() as session:
+            newest = newest_image(session)
+            if newest is not None and created <= datetime.fromisoformat(newest.created_at):
+                raise HTTPException(409, "A newer or equal release is already published")
+            session.add(ImageRelease(**posted.model_dump(), published_at=datetime.now(UTC)))
+        return {"image": release.image}
+
+    return app

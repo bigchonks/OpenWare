@@ -2,8 +2,8 @@ import { execFile } from "node:child_process";
 import { appendFile } from "node:fs/promises";
 import { join } from "node:path";
 import { promisify } from "node:util";
-import { type Audio, strongestFrequency } from "@suite/e2e/audio";
-import { DEVICES, recordOutput } from "@suite/e2e/native";
+import { type Audio, strongestFrequency } from "@openware/e2e/audio";
+import { DEVICES, recordOutput } from "@openware/e2e/native";
 import {
 	type App,
 	choose,

@@ -1,4 +1,4 @@
-import { isSilent, lengthSeconds, sameSamples } from "@suite/e2e/audio";
+import { isSilent, lengthSeconds, sameSamples } from "@openware/e2e/audio";
 import { expect } from "vitest";
 import type { AudioClip } from "../../../packages/tool-sdk/src/headless/index.ts";
 import { clipSpans, type Editor, exported, fixture, fixtureAudio, wait } from "../audio/support.ts";

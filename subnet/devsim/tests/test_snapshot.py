@@ -4,12 +4,12 @@ from pathlib import Path
 import pytest
 
 from devsim.tests.sim_fixture import GIT, git
-from suite_devsim import gitrepo
-from suite_devsim.settings import Settings
-from suite_devsim.snapshot import PENDING, owner_update, retirable, secret_name, snapshot
-from suite_devsim.store import Store
-from suite_devsim.worker import Operations
-from suite_shared.errors import ErrorCode, HarnessError
+from openware_devsim import gitrepo
+from openware_devsim.settings import Settings
+from openware_devsim.snapshot import PENDING, owner_update, retirable, secret_name, snapshot
+from openware_devsim.store import Store
+from openware_devsim.worker import Operations
+from openware_shared.errors import ErrorCode, HarnessError
 
 
 def source_tree(root: Path) -> Path:

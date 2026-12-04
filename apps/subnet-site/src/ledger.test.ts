@@ -53,6 +53,17 @@ describe("describeRecord", () => {
 		expect(describeRecord(record("control", { action: "pause", target: "p", reason: "x" }))).toBe(
 			"Owner control pause p: x",
 		);
+		const ownerMerge = {
+			action: "owner_merge",
+			target: "p",
+			reason: "foundation",
+			commit: "abcdef0123456789",
+			criteria: ["p.a", "p.b"],
+			bugs: [],
+		};
+		expect(describeRecord(record("control", ownerMerge))).toBe(
+			"Owner merge into p as abcdef01, 2 criteria and 0 bugs: foundation",
+		);
 	});
 });
 

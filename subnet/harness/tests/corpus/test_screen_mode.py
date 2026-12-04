@@ -5,7 +5,7 @@ from dataclasses import replace
 import pytest
 from conftest import Corpus
 
-from suite_harness.pipeline import evaluate
+from openware_harness.pipeline import evaluate
 
 
 def screen(corpus: Corpus, name: str) -> dict[str, object]:

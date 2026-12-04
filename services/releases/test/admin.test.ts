@@ -8,7 +8,7 @@ import {
 	idOf,
 	MemoryBucket,
 	toolEntry,
-} from "@suite/platform/testing";
+} from "@openware/platform/testing";
 import { beforeEach, describe, expect, it } from "vitest";
 import { handleAdmin } from "../src/admin.ts";
 import { ReleaseStore } from "../src/store.ts";

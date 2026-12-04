@@ -1,6 +1,6 @@
 {
 	"project": "audio-editor-native",
-	"about": "The audio editor is a native desktop application, one multitrack editor for one project at a time, with the commands, menus and default shortcuts of a familiar desktop audio editor, drawn in the suite's theme. A project holds audio, label, time and note tracks on one timeline, and every feature works on the open project.",
+	"about": "The audio editor is a native desktop application, one multitrack editor for one project at a time, with the commands, menus and default shortcuts of a familiar desktop audio editor, drawn in Openware's theme. A project holds audio, label, time and note tracks on one timeline, and every feature works on the open project.",
 	"commands": [
 		{
 			"id": "file.import-audio",
@@ -48,6 +48,26 @@
 					"about": "true lets agents in, and false stops them"
 				}
 			]
+		},
+		{
+			"id": "file.send-to",
+			"feature": "audio.send-to",
+			"summary": "Sends audio to an installed app, as File > Send To does: WAV files as Export Audio makes them by default, written where openware_native::handoff::files_for says, and the app started with them through handoff::send_all. Nothing to send, or an app handoff::targets_for does not list, is a problem",
+			"args": [
+				{
+					"name": "app",
+					"about": "the id of the installed app, as openware_native::handoff::targets_for gives it"
+				},
+				{
+					"name": "what",
+					"about": "project, the default, sends the mix of the whole project as one file under Export Audio's default name; selection sends the selected time of the selected tracks, mixed, as one file under that name; tracks sends each selected track whole as a file named after the track"
+				},
+				{
+					"name": "track",
+					"about": "the index of one audio track to send whole, as tracks sends a selected one, whether it is selected or not; given, what is left out or tracks, and the selection, Mute and Solo stay as they were"
+				}
+			],
+			"result": "an AudioSent: the app's id, and each file's name, length in seconds and path"
 		},
 		{
 			"id": "track.waveform",
@@ -4425,7 +4445,7 @@
 		{
 			"id": "preferences.language",
 			"feature": "audio.preferences",
-			"summary": "Shows the editor in another of the suite's languages from then on, as Preferences > Interface > Language does (suite_native::text::set_language); the choice is kept between sessions, and state().language is its code",
+			"summary": "Shows the editor in another of Openware's languages from then on, as Preferences > Interface > Language does (openware_native::text::set_language); the choice is kept between sessions, and state().language is its code",
 			"args": [
 				{
 					"name": "language",
@@ -4790,7 +4810,7 @@
 			"id": "help.about",
 			"feature": "audio.help",
 			"summary": "Gives what the About dialog shows, as opening it from the Help menu does",
-			"result": "an AudioAbout: the tool's name and its version number, such as 1.4.0, which suite_native::version() gives"
+			"result": "an AudioAbout: the tool's name and its version number, such as 1.4.0, which openware_native::version() gives"
 		},
 		{
 			"id": "plugins.install",

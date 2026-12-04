@@ -21,9 +21,9 @@ describe("recently used apps", () => {
 	});
 
 	it("ignores malformed stored values", () => {
-		localStorage.setItem("suite.recent", "{not json");
+		localStorage.setItem("openware.recent", "{not json");
 		expect(createRecent(localStorage).ids()).toEqual([]);
-		localStorage.setItem("suite.recent", JSON.stringify(["example", 4, null, "notes"]));
+		localStorage.setItem("openware.recent", JSON.stringify(["example", 4, null, "notes"]));
 		expect(createRecent(localStorage).ids()).toEqual(["example", "notes"]);
 	});
 

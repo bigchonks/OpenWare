@@ -16,9 +16,9 @@ import anthropic
 import pytest
 from agent_fixture import git
 
-from suite_agent_miner import files
-from suite_agent_miner.agents import CLI_ENV, agent_factory, provider
-from suite_agent_miner.checking import (
+from openware_agent_miner import files
+from openware_agent_miner.agents import CLI_ENV, agent_factory, provider
+from openware_agent_miner.checking import (
     LocalChecker,
     Prepared,
     WorkTree,
@@ -26,21 +26,21 @@ from suite_agent_miner.checking import (
     stop_earlier_check,
     write_state,
 )
-from suite_agent_miner.client import SimClient
-from suite_agent_miner.config import ApiSettings, Config, ConfigError, with_agent
-from suite_agent_miner.files import write_whole
-from suite_agent_miner.providers.anthropic import AnthropicProvider
-from suite_agent_miner.repo import has_commit
-from suite_agent_miner.tools import RepoTools
-from suite_agent_miner.turns import ModelError
-from suite_agent_miner.workflow import AgentJob, Attempt, Miner, Pushed, RoundInfo
-from suite_harness.local.base import BaseResults
-from suite_harness.local.check import CheckReport
-from suite_shared.devsim import DevsimSettings
-from suite_shared.projects import load_project
-from suite_shared.repo import find_root
-from suite_shared.scoring import load_scoring
-from suite_shared.spec import load_spec
+from openware_agent_miner.client import SimClient
+from openware_agent_miner.config import ApiSettings, Config, ConfigError, with_agent
+from openware_agent_miner.files import write_whole
+from openware_agent_miner.providers.anthropic import AnthropicProvider
+from openware_agent_miner.repo import has_commit
+from openware_agent_miner.tools import RepoTools
+from openware_agent_miner.turns import ModelError
+from openware_agent_miner.workflow import AgentJob, Attempt, Miner, Pushed, RoundInfo
+from openware_harness.local.base import BaseResults
+from openware_harness.local.check import CheckReport
+from openware_shared.devsim import DevsimSettings
+from openware_shared.projects import load_project
+from openware_shared.repo import find_root
+from openware_shared.scoring import load_scoring
+from openware_shared.spec import load_spec
 
 ROOT = find_root(Path(__file__))
 
@@ -108,7 +108,7 @@ def test_a_check_left_running_by_a_stopped_agent_is_stopped(tmp_path: Path) -> N
         "time.sleep(60)\n"
     )
     leftover = subprocess.Popen(
-        [sys.executable, "-c", code, "suite_agent_miner", "check"], stdout=subprocess.PIPE
+        [sys.executable, "-c", code, "openware_agent_miner", "check"], stdout=subprocess.PIPE
     )
     assert leftover.stdout is not None and leftover.stdout.readline().strip() == b"ready"
     (tmp_path / "check.pid").write_text(str(leftover.pid))
@@ -188,7 +188,7 @@ def test_cli_agents_get_long_shell_timeouts_and_api_agents_a_test_runner(
     assert tools.repo == copy.path
     assert "run_tests" in {spec.name for spec in tools.specs()}
     assert tools.call("run_tests", {"files": []}, 1e12).is_error
-    assert tools.hidden >= {"SUITE_DEVSIM_TOKEN", "OPENAI_API_KEY", "ANTHROPIC_AUTH_TOKEN"}
+    assert tools.hidden >= {"OPENWARE_DEVSIM_TOKEN", "OPENAI_API_KEY", "ANTHROPIC_AUTH_TOKEN"}
     monkeypatch.setenv("ANTHROPIC_API_KEY", "k")
     slow = AgentJob("pdf-toolkit", "tools/pdf-toolkit", copy, str, check_seconds=900.0)
     claude = agent_factory(with_agent(config, "anthropic"), tmp_path / "c.yaml")(slow)

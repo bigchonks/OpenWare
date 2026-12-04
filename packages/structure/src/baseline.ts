@@ -7,7 +7,7 @@ import type { Finding } from "./check/types.ts";
 export const BASELINE_FILE = "structure-baseline.yaml";
 const SCHEMA_FILE = "schemas/structure-baseline.schema.json";
 const HEADER =
-	"# Findings of `suite check` accepted in existing code after structure.yaml was tightened. Written by `suite baseline write`.\n";
+	"# Findings of `openware check` accepted in existing code after structure.yaml was tightened. Written by `openware baseline write`.\n";
 
 export interface BaselineEntry {
 	rule: string;

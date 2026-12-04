@@ -430,7 +430,7 @@ dependencies = [
  "realfft",
  "rfd",
  "rubato",
- "suite-native",
+ "openware-native",
  "vorbis_rs",
 ]
 
@@ -3662,7 +3662,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "13c2bddecc57b384dee18652358fb23172facb8a2c51ccc10d74c157bdea3292"
 
 [[package]]
-name = "suite-native"
+name = "openware-native"
 version = "0.1.0"
 dependencies = [
  "ed25519-dalek",

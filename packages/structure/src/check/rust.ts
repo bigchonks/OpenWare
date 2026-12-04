@@ -213,7 +213,7 @@ function checkForbiddenPaths(
 			finding(
 				"rust-forbidden-path",
 				file.path,
-				`${code(path)} is not allowed in tool code; ${code("rust.forbidden_paths")} in structure.yaml lists it. A tool reaches the network and the system only through the platform: the bridge for a browser tool, ${code("suite_native")} for a native tool.`,
+				`${code(path)} is not allowed in tool code; ${code("rust.forbidden_paths")} in structure.yaml lists it. A tool reaches the network and the system only through the platform: the bridge for a browser tool, ${code("openware_native")} for a native tool.`,
 				lineOf(text, match.index),
 			),
 		);

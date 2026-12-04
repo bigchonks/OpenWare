@@ -1,11 +1,15 @@
-import type { DownloadSystem } from "@suite/platform/manifest";
+import type { DownloadSystem } from "@openware/platform/manifest";
 import type { ShellDownload, ShellTool } from "./releases.ts";
 
 export const SYSTEM_NAMES: Record<DownloadSystem, string> = { windows: "Windows", linux: "Linux" };
 const ARCH_NAMES: Record<string, string> = { x86_64: "64-bit" };
 
 /** A desktop app is downloaded and run on the computer; every other app opens in the browser. */
-export const isDesktop = (tool: ShellTool): boolean => tool.downloads.length > 0;
+export const isDesktop = (tool: ShellTool): boolean => !tool.browser;
+
+/** A browser app that can also be installed: its downloads work without a connection. */
+export const hasDesktopVersion = (tool: ShellTool): boolean =>
+	tool.browser && tool.downloads.length > 0;
 
 /** Where an app's name leads: a browser app opens, a desktop app shows its downloads. */
 export const appHref = (tool: ShellTool): string =>

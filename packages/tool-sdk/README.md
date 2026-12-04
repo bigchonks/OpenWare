@@ -1,4 +1,4 @@
-# @suite/tool-sdk
+# @openware/tool-sdk
 
 The only way a tool reaches anything outside its own frame. A tool runs in a sandboxed iframe on its own origin. The SDK connects it to the shell, and the shell answers each call if the tool declared the capability in `tool.yaml`.
 
@@ -9,20 +9,20 @@ Tools use the SDK. They never change it. Its public interface only grows: existi
 Call `connect()` once, at startup:
 
 ```ts
-import { connect } from "@suite/tool-sdk";
+import { connect } from "@openware/tool-sdk";
 
-const suite = await connect();
+const openware = await connect();
 ```
 
 `connect()` applies the shell's theme tokens to the page and keeps them in sync. It fails with `UNAVAILABLE` when the page is not inside the shell. The shell covers the tool with a loading screen until `connect()` reaches it, and offers a reload when that takes more than 15 seconds.
 
 ## Theme tokens
 
-With the `ui.theme` capability, every token is set on the page as a `--suite-<name>` CSS custom property, for example `var(--suite-surface)`. The shell has one theme, dark, and a browser tool always receives it. Native tools and the subnet site also use the light theme. Style a tool only with these tokens so it matches the shell in both themes.
+With the `ui.theme` capability, every token is set on the page as a `--openware-<name>` CSS custom property, for example `var(--openware-surface)`. The shell has one theme, dark, and a browser tool always receives it. Native tools and the subnet site also use the light theme. Style a tool only with these tokens so it matches the shell in both themes.
 
 Token names are additive only: a name is never renamed or removed, and new names may be added. Values can change in any release, so do not copy them into a tool.
 
-Every browser tool also inherits the suite stylesheet, `styles/suite.css` (exported as `@suite/tool-sdk/styles.css`), which `@suite/tool-build` adds to the tool's entry. It styles the shared parts, such as buttons, the toolbar and menus, from these tokens, in the `suite` cascade layer, so a tool's own rules override it. [docs/styling.md](../../docs/styling.md) lists its classes.
+Every browser tool also inherits Openware stylesheet, `styles/openware.css` (exported as `@openware/tool-sdk/styles.css`), which `@openware/tool-build` adds to the tool's entry. It styles the shared parts, such as buttons, the toolbar and menus, from these tokens, in the `openware` cascade layer, so a tool's own rules override it. [docs/styling.md](../../docs/styling.md) lists its classes.
 
 Both themes pass WCAG 2.2 AA, checked by `src/theme.test.ts`. `text` and `text-muted` reach 4.5:1 on every surface, including `surface-hover` and `surface-active`. `accent` reaches 4.5:1 as link text on `bg`, `surface`, `surface-raised` and `surface-hover`, `accent-text` on `accent`, `accent-hover` and `accent-active`, and `accent-fill-text` on every `accent-fill` state, and `danger-fill-text` on every `danger-fill` state. Primary buttons use the `accent-fill` family, destructive buttons the `danger-fill` family. Each status colour reaches 4.5:1 on `bg`, `surface`, `surface-raised`, `surface-hover` and its own `-subtle` background. `border-strong` and `focus` reach 3:1 against `bg`, `surface`, `surface-raised`, `surface-sunken` and `surface-hover`. Use `surface-active` only as a fill behind `text` or `text-muted`: accent, status and outline colours are not checked on it.
 
@@ -110,16 +110,16 @@ Turn transitions off under `@media (prefers-reduced-motion: reduce)`.
 
 ## Text in the person's language
 
-A tool keeps its text in `locales/`, one catalog for each of the suite's languages, and makes its `t` in `src/text.ts` ([docs/languages.md](../../docs/languages.md)):
+A tool keeps its text in `locales/`, one catalog for each of Openware's languages, and makes its `t` in `src/text.ts` ([docs/languages.md](../../docs/languages.md)):
 
 ```ts
-import { createText } from "@suite/tool-sdk/text";
+import { createText } from "@openware/tool-sdk/text";
 import en from "../locales/en.json" with { type: "json" };
 
 export const t = createText(en);
 ```
 
-`t("edit.undo")` gives the text in the language the shell is shown in, and `t("tracks.count", { count: 3 })` fills a text's `{places}` and picks its plural form. `connect` follows the shell's language and fetches the catalog the build holds for it, so a tool does nothing more. `@suite/tool-sdk/text` also has `language()`, `direction()`, `LANGUAGES` and `pseudo(text)`; `suite.ui.language()` and `suite.ui.onLanguageChange` give the shell's choice to a tool that needs it for something else.
+`t("edit.undo")` gives the text in the language the shell is shown in, and `t("tracks.count", { count: 3 })` fills a text's `{places}` and picks its plural form. `connect` follows the shell's language and fetches the catalog the build holds for it, so a tool does nothing more. `@openware/tool-sdk/text` also has `language()`, `direction()`, `LANGUAGES` and `pseudo(text)`; `openware.ui.language()` and `openware.ui.onLanguageChange` give the shell's choice to a tool that needs it for something else.
 
 ## Capabilities
 
@@ -127,29 +127,30 @@ Declare each capability in `tool.yaml`. The project must allow it in `product/pr
 
 | Capability | Calls | Notes |
 |---|---|---|
-| `files.open` | `suite.files.open({ accept, multiple })` | Shows the file picker. Returns `[]` when the user cancels. `accept` lists extensions (`.pdf`), MIME types (`application/pdf`) and type families (`image/*`); case does not matter. A file the user handed to the tool from the Files page or another app comes back at once, without the picker, when it matches `accept`. |
-| `files.save` | `suite.files.save({ name, data, type })` | Downloads the file to the user's device. |
-| `storage.scratch` | `suite.scratch.read`, `write`, `delete`, `list`, `usage` | Private files for this tool: 50 MB in at most 2,000 files. A write over either limit fails with `QUOTA_EXCEEDED`; replacing or deleting a file always works. Paths use letters, digits, `.`, `_`, `-` and `/`. |
-| `ui.theme` | `suite.ui.theme()`, `suite.ui.onThemeChange(listener)` | Tokens are also set as `--suite-<name>` CSS custom properties. |
-| `ui.toast` | `suite.ui.toast(message, kind)` | `kind` is `info`, `success` or `error`. Errors stay until the user dismisses them; the others close after 5 seconds. |
-| `ui.dialog` | `suite.ui.dialog({ title, message, confirmLabel, cancelLabel, tone })` | Resolves to `true` when the user confirms. |
-| `telemetry.event` | `suite.telemetry.event(name, props)` | `name` must be listed in `telemetry_events` in `tool.yaml`. The shell sends up to 20 events at once and then one a second; events beyond that are dropped, and the call still resolves. Report what the user did, not every pointer move or frame. |
-| `user.current` | `suite.user.current()` | The signed-in account as `{ id, displayName, plan }`, or `null` when nobody is signed in. `plan` is `free` or `suite`. Never tokens. |
-| `entitlements.check` | `suite.entitlements.check(feature)` | Whether the user's plan includes a feature. |
-| `cloud.list` | `suite.cloud.list({ accept })` | The signed-in user's cloud files, most recently changed first. `accept` keeps the matching files, with the same entries as for `files.open`. |
-| `cloud.open` | `suite.cloud.open(id?)` | Without an id, the shell shows its own picker. Returns `null` when cancelled. |
-| `cloud.save` | `suite.cloud.save({ name, data, type, id })` | Returns the file id. Pass `id` to overwrite. Each account has 1 GB and at most 10,000 files, and a file can be at most 100 MB. |
-| `render.submit` | `suite.render.submit(kind, input, options)` | Queues a server render job. Returns the job id. |
+| `files.open` | `openware.files.open({ accept, multiple })`, `openware.files.onOffered(listener)` | Shows the file picker. Returns `[]` when the user cancels. `accept` lists extensions (`.pdf`), MIME types (`application/pdf`) and type families (`image/*`); case does not matter. Files the user handed to the tool from the Files page or another app come back at once, without the picker, when they match `accept`: every one with `multiple`, else the first, and the rest keep waiting. `onOffered` hears that such files arrived, with the first one's `name` and `type` and their `count`: call `open` in the listener to take them at once, so the user need not ask for them. An offer that came before the listener was registered still reaches it. |
+| `files.save` | `openware.files.save({ name, data, type })` | Downloads the file to the user's device. |
+| `files.send` | `openware.files.send([{ name, data, type }, ...])` | Sends 1 to 50 files the tool made to another app, which opens with them, such as a selection or each track of a project. Nothing is downloaded. The shell finds the apps that open every file (`opens` in their `tool.yaml`) and asks the user which one where there is a choice: on the website always, since the app opens in this tab in the tool's place, and in a desktop window when more than one installed app takes the files. Resolves with `{ sent, app }`: the name of the app the files went to, or `sent: false` and `app: null` when the user cancelled or no app opens them, which the shell says in a notice. |
+| `storage.scratch` | `openware.scratch.read`, `write`, `delete`, `list`, `usage` | Private files for this tool: 50 MB in at most 2,000 files. A write over either limit fails with `QUOTA_EXCEEDED`; replacing or deleting a file always works. Paths use letters, digits, `.`, `_`, `-` and `/`. |
+| `ui.theme` | `openware.ui.theme()`, `openware.ui.onThemeChange(listener)` | Tokens are also set as `--openware-<name>` CSS custom properties. |
+| `ui.toast` | `openware.ui.toast(message, kind)` | `kind` is `info`, `success` or `error`. Errors stay until the user dismisses them; the others close after 5 seconds. |
+| `ui.dialog` | `openware.ui.dialog({ title, message, confirmLabel, cancelLabel, tone })` | Resolves to `true` when the user confirms. |
+| `telemetry.event` | `openware.telemetry.event(name, props)` | `name` must be listed in `telemetry_events` in `tool.yaml`. The shell sends up to 20 events at once and then one a second; events beyond that are dropped, and the call still resolves. Report what the user did, not every pointer move or frame. |
+| `user.current` | `openware.user.current()` | The signed-in account as `{ id, displayName, plan }`, or `null` when nobody is signed in. `plan` is `free` or `openware`. Never tokens. |
+| `entitlements.check` | `openware.entitlements.check(feature)` | Whether the user's plan includes a feature. |
+| `cloud.list` | `openware.cloud.list({ accept })` | The signed-in user's cloud files, most recently changed first. `accept` keeps the matching files, with the same entries as for `files.open`. |
+| `cloud.open` | `openware.cloud.open(id?)` | Without an id, the shell shows its own picker. Returns `null` when cancelled. |
+| `cloud.save` | `openware.cloud.save({ name, data, type, id })` | Returns the file id. Pass `id` to overwrite. Each account has 1 GB and at most 10,000 files, and a file can be at most 100 MB. |
+| `render.submit` | `openware.render.submit(kind, input, options)` | Queues a server render job. Returns the job id. |
 
 Binary data can be an `ArrayBuffer`, a `Uint8Array` or a `Blob`. The shell copies it, so later changes in the tool do not affect what was sent.
 
-Check whether a capability was granted with `suite.has("cloud.save")`.
+Check whether a capability was granted with `openware.has("cloud.save")`.
 
-The shell answers `user.current` and `cloud.*` from real accounts: people sign in to the shell with a passkey, and cloud files are stored in their account. A tool never sees how they signed in. When nobody is signed in, `user.current` returns `null` and `cloud.*` calls fail with `UNAVAILABLE`. A full account fails `cloud.save` with `QUOTA_EXCEEDED`. In the harness, nobody is signed in unless a browser test signs in with `signIn` from `@suite/e2e`. The shell answers `entitlements.check` with `false` for every feature, and accepts `render.submit` jobs without running them.
+The shell answers `user.current` and `cloud.*` from real accounts: people sign in to the shell with a passkey, and cloud files are stored in their account. A tool never sees how they signed in. When nobody is signed in, `user.current` returns `null`. `cloud.save`, and `cloud.open` without an id, then offer the person Openware's sign-in first, so a tool needs no sign-in control and keeps its cloud commands enabled. A person who turns the offer down, and every other `cloud.*` call, gets `UNAVAILABLE`. Read `user.current` again after a cloud call: the person may have signed in. A full account fails `cloud.save` with `QUOTA_EXCEEDED`. In the harness, nobody is signed in unless a browser test signs in with `signIn` from `@openware/e2e`. The shell answers `entitlements.check` with `false` for every feature, and accepts `render.submit` jobs without running them.
 
 ## Errors
 
-Failed calls reject with a `SuiteError`. Its `code` is one of:
+Failed calls reject with an `OpenwareError`. Its `code` is one of:
 
 | Code | Meaning |
 |---|---|
@@ -159,44 +160,49 @@ Failed calls reject with a `SuiteError`. Its `code` is one of:
 | `NOT_FOUND` | The requested file does not exist. |
 | `QUOTA_EXCEEDED` | Scratch or cloud storage is full, a cloud file is too large, or the account holds too many cloud files. |
 | `UNAVAILABLE` | The shell cannot serve the call right now. |
-| `TIMEOUT` | The shell did not answer within 60 seconds. Calls that wait for the user or move a file never time out: `files.open`, `files.save`, `ui.dialog`, `cloud.open` and `cloud.save`. |
+| `TIMEOUT` | The shell did not answer within 60 seconds. Calls that wait for the user or move a file never time out: `files.open`, `files.save`, `files.send`, `ui.dialog`, `cloud.open` and `cloud.save`. |
 | `INTERNAL` | The shell failed. Details are not passed to the tool. |
 
 ```ts
-import { isSuiteError } from "@suite/tool-sdk";
+import { isOpenwareError } from "@openware/tool-sdk";
 
 try {
-	await suite.scratch.write("draft.json", bytes);
+	await openware.scratch.write("draft.json", bytes);
 } catch (error) {
-	if (isSuiteError(error) && error.code === "QUOTA_EXCEEDED") await suite.ui.toast("Storage is full", "error");
+	if (isOpenwareError(error) && error.code === "QUOTA_EXCEEDED") await openware.ui.toast("Storage is full", "error");
 	else throw error;
 }
 ```
 
 ## Unit tests
 
-`@suite/tool-sdk/testing` provides an in-memory shell. It applies the same capability and parameter checks as the real shell. Its cloud storage follows the shell's rules too: `cloud.*` calls fail with `UNAVAILABLE` while `user` is `null`, `cloud.list` puts the most recently changed file first, and `cloud.save` fails with `QUOTA_EXCEEDED` for a file over 100 MB or an account over 1 GB.
+`@openware/tool-sdk/testing` provides an in-memory shell. It applies the same capability and parameter checks as the real shell. Its cloud storage follows the shell's rules too: `cloud.*` calls fail with `UNAVAILABLE` while `user` is `null`, `cloud.list` puts the most recently changed file first, and `cloud.save` fails with `QUOTA_EXCEEDED` for a file over 100 MB or an account over 1 GB.
 
 ```ts
-import { createFakePlatform, fakeFile } from "@suite/tool-sdk/testing";
+import { createFakePlatform, fakeFile } from "@openware/tool-sdk/testing";
 
 const platform = createFakePlatform({ capabilities: ["files.open", "ui.toast"] });
 platform.queueFiles(fakeFile("a.txt", "hello", "text/plain"));
 
-const files = await platform.suite.files.open();
-await platform.suite.ui.toast("Opened");
+const files = await platform.openware.files.open();
+await platform.openware.ui.toast("Opened");
 
 expect(platform.toasts).toEqual([{ message: "Opened" }]);
 ```
 
-Options set the starting state: `capabilities` (default: all), `telemetryEvents` (default: any name), `user`, `entitlements`, `cloud`, `theme`, `scratchQuota` and `answerDialog`. The platform records `saved`, `toasts`, `dialogs`, `events`, `renderJobs` and every call in `calls`, and holds `scratch` and `cloud` as maps you can inspect or fill.
+`platform.offerFile(fakeFile(...))` hands the tool a file as another app does: the tool hears `onOffered`, and its next `files.open` call returns the file when `accept` takes it.
+`platform.offerFiles(first, second)` hands it several at once.
 
-Browser tests run against the real shell. See `tools/example/tests/e2e` and `@suite/e2e`, whose helpers are listed in the [miner guide](../../docs/guides/miner.md#browser-test-helpers). Its `signIn` and `addCloudFile` helpers work against the local stack and in the harness that runs a claim's tests.
+`files.send` goes to the app `sendsTo` names (default: `"Other app"`; `null` for none), which `platform.sendTo(name)` changes, and each call is kept in `platform.sent` with its `app` and its `files`.
+
+Options set the starting state: `capabilities` (default: all), `telemetryEvents` (default: any name), `user`, `entitlements`, `cloud`, `theme`, `scratchQuota`, `answerDialog` and `sendsTo`. The platform records `saved`, `sent`, `toasts`, `dialogs`, `events`, `renderJobs` and every call in `calls`, and holds `scratch` and `cloud` as maps you can inspect or fill.
+
+Browser tests run against the real shell. See `tools/example/tests/e2e` and `@openware/e2e`, whose helpers are listed in the [miner guide](../../docs/guides/miner.md#browser-test-helpers). Its `signIn` and `addCloudFile` helpers work against the local stack and in the harness that runs a claim's tests.
 
 ## Commands
 
 | Command | Does |
 |---|---|
-| `pnpm --filter @suite/tool-sdk test` | Runs the unit tests. |
-| `pnpm --filter @suite/tool-sdk api` | Regenerates the API reports after an intended change. |
-| `pnpm --filter @suite/tool-sdk api:check` | Fails if the public interface differs from the reports. |
+| `pnpm --filter @openware/tool-sdk test` | Runs the unit tests. |
+| `pnpm --filter @openware/tool-sdk api` | Regenerates the API reports after an intended change. |
+| `pnpm --filter @openware/tool-sdk api:check` | Fails if the public interface differs from the reports. |

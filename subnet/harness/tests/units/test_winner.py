@@ -2,9 +2,9 @@ from pathlib import Path
 
 import pytest
 
-from suite_harness.local import winner
-from suite_harness.local.browser import SuiteResult
-from suite_harness.local.winner import (
+from openware_harness.local import winner
+from openware_harness.local.browser import OpenwareResult
+from openware_harness.local.winner import (
     INTERFACE_SPEC,
     InterfaceInputs,
     InterfaceRun,
@@ -17,12 +17,12 @@ from suite_harness.local.winner import (
     verdict,
     winner_issues,
 )
-from suite_harness.sandbox.docker import KILLED, StepResult
-from suite_shared.errors import ErrorCode, HarnessError
-from suite_shared.projects import Project
-from suite_shared.repo import find_root
-from suite_shared.scoring import load_scoring
-from suite_shared.spec import parse_spec
+from openware_harness.sandbox.docker import KILLED, StepResult
+from openware_shared.errors import ErrorCode, HarnessError
+from openware_shared.projects import Project
+from openware_shared.repo import find_root
+from openware_shared.scoring import load_scoring
+from openware_shared.spec import parse_spec
 
 ROOT = find_root(Path(__file__))
 SCORING = load_scoring(ROOT)
@@ -234,11 +234,11 @@ def test_only_a_build_the_tree_fails_is_a_build_error(
     assert found.build_error == error.message and is_baseline(found)
 
 
-def test_a_stopped_run_is_carried_from_the_suite_and_through_its_file(
+def test_a_stopped_run_is_carried_from_the_openware_and_through_its_file(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    stopped = SuiteResult({_key("undo"): "passed"}, [], {}, timed_out=True, log="Stopped")
-    monkeypatch.setattr(winner, "run_suite", lambda *_, **__: stopped)
+    stopped = OpenwareResult({_key("undo"): "passed"}, [], {}, timed_out=True, log="Stopped")
+    monkeypatch.setattr(winner, "run_openware", lambda *_, **__: stopped)
     inputs = InterfaceInputs(tmp_path, PROJECT, SPEC, (4177, 4178), tmp_path / "out", 1800)
     found = winner.interface_run(inputs)
     assert found.ran and found.timed_out and found.outcomes == stopped.outcomes
@@ -330,13 +330,13 @@ def test_the_check_runs_the_owners_specs_and_no_test_a_miner_wrote(
     own.write_text("// a miner's test of its own tool")
     asked: list[list[str]] = []
 
-    def run_suite(
+    def run_openware(
         serve: Path, tests: Path, files: list[str], *_: object, **__: object
-    ) -> SuiteResult:
+    ) -> OpenwareResult:
         asked.append(files)
-        return SuiteResult({_key("undo"): "passed"}, [], {})
+        return OpenwareResult({_key("undo"): "passed"}, [], {})
 
-    monkeypatch.setattr(winner, "run_suite", run_suite)
+    monkeypatch.setattr(winner, "run_openware", run_openware)
     inputs = InterfaceInputs(tmp_path, PROJECT, SPEC, (4177, 4178), tmp_path / "out", 1800)
     assert winner.interface_run(inputs).ran
     assert asked == [[INTERFACE_SPEC]]

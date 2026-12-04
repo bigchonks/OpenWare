@@ -4,6 +4,7 @@ import type {
 	CloudSaveRequest,
 	DialogRequest,
 	DialogResult,
+	FileOffer,
 	OpenedCloudFile,
 	OpenedFile,
 	OpenOptions,
@@ -11,18 +12,20 @@ import type {
 	SaveRequest,
 	ScratchEntry,
 	ScratchUsage,
+	SendResult,
 	TelemetryEvent,
 	Theme,
 	ToastRequest,
 	User,
 } from "./types.ts";
 
-export const PROTOCOL = "suite-bridge";
+export const PROTOCOL = "openware-bridge";
 export const PROTOCOL_VERSION = 1;
 
 export const CAPABILITIES = [
 	"files.open",
 	"files.save",
+	"files.send",
 	"storage.scratch",
 	"render.submit",
 	"ui.theme",
@@ -41,6 +44,7 @@ export type Capability = (typeof CAPABILITIES)[number];
 export interface MethodMap {
 	"files.open": { params: OpenOptions; result: OpenedFile[] };
 	"files.save": { params: SaveRequest; result: { saved: boolean } };
+	"files.send": { params: { files: SaveRequest[] }; result: SendResult };
 	"storage.scratch.read": { params: { path: string }; result: ArrayBuffer | null };
 	"storage.scratch.write": { params: { path: string; data: SaveRequest["data"] }; result: null };
 	"storage.scratch.delete": { params: { path: string }; result: null };
@@ -64,6 +68,7 @@ export type Result<M extends Method> = MethodMap[M]["result"];
 export const METHOD_CAPABILITY: Readonly<Record<Method, Capability>> = {
 	"files.open": "files.open",
 	"files.save": "files.save",
+	"files.send": "files.send",
 	"storage.scratch.read": "storage.scratch",
 	"storage.scratch.write": "storage.scratch",
 	"storage.scratch.delete": "storage.scratch",
@@ -119,7 +124,7 @@ export interface ReadyMessage {
 	toolId: string;
 	capabilities: Capability[];
 	theme: Theme | null;
-	/** The language the shell is shown in: the code of one of the suite's languages. */
+	/** The language the shell is shown in: the code of one of Openware's languages. */
 	language: string;
 }
 
@@ -137,6 +142,8 @@ export type ResponseMessage =
 export interface EventMap {
 	"ui.theme.changed": Theme;
 	"ui.language.changed": string;
+	/** Another app, or the Files page, handed the app a file. Sent to apps that declare files.open. */
+	"files.offered": FileOffer;
 }
 
 export type EventName = keyof EventMap;

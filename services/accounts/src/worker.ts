@@ -1,6 +1,9 @@
 import postgres from "postgres";
-import { parseConfig } from "./config.ts";
-import { type Analytics, type FileBucket, handleAccounts } from "./handler.ts";
+import { googleSettings, mailSettings, parseConfig } from "./config.ts";
+import type { Analytics, FileBucket } from "./context.ts";
+import { handleAccounts } from "./handler.ts";
+import { cloudflareMailer } from "./mail.ts";
+import { breached } from "./password.ts";
 import { type ReleaseCache, remembered, siteRelease } from "./site-release.ts";
 import { AccountStore } from "./store.ts";
 
@@ -16,6 +19,19 @@ interface Env {
 	RP_NAME?: string;
 	ENVIRONMENTS: unknown;
 	SECURE_COOKIES?: string | boolean;
+	/** Google sign-in: an OAuth client's id and secret. Without both, it is not offered. */
+	GOOGLE_CLIENT_ID?: string;
+	GOOGLE_CLIENT_SECRET?: string;
+	/** Other addresses for Google's endpoints, for tests. */
+	GOOGLE_ENDPOINTS?: unknown;
+	/** Cloudflare Email Sending. Without all three, nothing that needs an email is offered. */
+	EMAIL_ACCOUNT_ID?: string;
+	EMAIL_API_TOKEN?: string;
+	EMAIL_FROM?: string;
+	/** Another address for the email API, for tests. */
+	EMAIL_API?: string;
+	/** A breached-password list in the Pwned Passwords range format. Without it, none is asked. */
+	PASSWORD_BREACH_API?: string;
 }
 
 const noAnalytics: Analytics = { writeDataPoint: () => {} };
@@ -27,6 +43,9 @@ export default {
 		const config = parseConfig(env);
 		const sql = postgres(env.HYPERDRIVE.connectionString, { max: 5, fetch_types: false });
 		const limiter = env.RATE_LIMIT;
+		const google = googleSettings(env);
+		const mail = mailSettings(env);
+		const breachApi = env.PASSWORD_BREACH_API;
 		try {
 			return await handleAccounts(request, {
 				config,
@@ -40,6 +59,11 @@ export default {
 				...(limiter === undefined
 					? {}
 					: { limit: async (key: string) => (await limiter.limit({ key })).success }),
+				...(google === undefined ? {} : { google }),
+				...(mail === undefined ? {} : { mail: cloudflareMailer(mail) }),
+				...(breachApi === undefined || breachApi === ""
+					? {}
+					: { breached: (password: string) => breached(breachApi, password) }),
 			});
 		} finally {
 			context.waitUntil(sql.end());

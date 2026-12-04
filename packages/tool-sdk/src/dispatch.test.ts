@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createDispatcher, type Handlers } from "./dispatch.ts";
-import { SuiteError } from "./errors.ts";
+import { OpenwareError } from "./errors.ts";
 
 const handlers = {
 	"ui.toast": () => null,
@@ -8,7 +8,7 @@ const handlers = {
 		throw new Error("secret detail");
 	},
 	"cloud.open": () => {
-		throw new SuiteError("NOT_FOUND", "missing");
+		throw new OpenwareError("NOT_FOUND", "missing");
 	},
 	"telemetry.event": () => null,
 } as unknown as Handlers;
@@ -47,7 +47,7 @@ describe("createDispatcher", () => {
 		});
 	});
 
-	it("passes SuiteError codes through", async () => {
+	it("passes OpenwareError codes through", async () => {
 		expect(await dispatch("cloud.open", {})).toMatchObject({
 			ok: false,
 			error: { code: "NOT_FOUND" },

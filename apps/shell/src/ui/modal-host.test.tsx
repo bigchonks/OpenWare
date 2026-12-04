@@ -36,12 +36,72 @@ describe("modal host", () => {
 	it("labels an app's dialog with the app's tile and name, whatever the app is called", () => {
 		void modalState.open({
 			kind: "confirm",
-			source: appSource({ name: "Suite", project: "impostor" }),
+			source: appSource({ name: "Openware", project: "impostor" }),
 			request: question,
 		});
 		const source = root.querySelector(".modal__source");
 		expect(source?.querySelector(".app-tile")).not.toBeNull();
-		expect(source?.textContent).toContain("Request from Suite");
+		expect(source?.textContent).toContain("Request from Openware");
+	});
+
+	it("lists cloud files without an account line on the website, whose header has the account", () => {
+		const source = appSource({ name: "Viewer", project: "viewer" });
+		const file = { id: "f1", name: "a.pdf", type: "application/pdf", size: 3, modifiedAt: 1 };
+		void modalState.open({ kind: "choose-cloud", source, files: [file] });
+		expect(button("a.pdf")).toBeDefined();
+		expect(root.querySelector(".cloud-account")).toBeNull();
+		expect(button("Sign out")).toBeUndefined();
+	});
+
+	it("shows the sign-in panel on the view asked for, named by its title", async () => {
+		const answer = modalState.open({ kind: "sign-in", view: "sign-up" });
+		const dialog = root.querySelector("dialog");
+		expect(dialog?.dataset.kind).toBe("sign-in");
+		expect(document.getElementById("modal-title")?.textContent).toBe("Create your account");
+		expect(document.getElementById("modal-message")).not.toBeNull();
+		expect(document.activeElement?.id).toBe("display-name");
+		root.querySelector<HTMLButtonElement>(".modal__close")?.click();
+		expect(await answer).toBe(false);
+	});
+
+	it("lists the apps installed on the computer that a file can go to, and answers with the one chosen", async () => {
+		const answer = modalState.open({
+			kind: "choose-app",
+			file: "mix.wav",
+			apps: [
+				{ id: "audio-native", name: "Audio editor (desktop)", project: "audio", installed: true },
+				{ id: "player", name: "Player", project: "player", installed: true },
+			],
+		});
+		const text = root.querySelector("dialog")?.textContent ?? "";
+		expect(text).toContain("Choose an app to open mix.wav. It opens in that app's own window.");
+		expect(text).not.toContain("stays in this browser");
+		const choices = [...root.querySelectorAll(".app-choice")];
+		expect(choices.map((choice) => choice.querySelector(".app-tile") !== null)).toEqual([
+			true,
+			true,
+		]);
+		expect(choices[0]?.querySelector(".app-choice__description")?.textContent).toBe(
+			"Installed on this computer.",
+		);
+		button("Player")?.click();
+		expect(await answer).toBe("player");
+	});
+
+	it("speaks of files when several go to another app, here or on the computer", () => {
+		const several = { kind: "choose-app" as const, file: "3 files", several: true };
+		void modalState.open({
+			...several,
+			apps: [{ id: "player", name: "Player", project: "player", installed: true }],
+		});
+		expect(root.querySelector("dialog")?.textContent).toContain(
+			"Choose an app to open 3 files. They open in that app's own window.",
+		);
+		modalState.cancel();
+		void modalState.open({ ...several, apps: [] });
+		expect(root.querySelector("dialog")?.textContent).toContain(
+			"Choose an app to open 3 files. The files stay in this browser.",
+		);
 	});
 
 	it("puts no sender on the shell's own dialogs", () => {

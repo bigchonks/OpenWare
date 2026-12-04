@@ -61,25 +61,25 @@ describe("the structure baseline", () => {
 });
 
 describe("the baseline on the command line", { timeout: 60_000 }, () => {
-	const suite = (cwd: string, ...args: string[]) =>
+	const openware = (cwd: string, ...args: string[]) =>
 		spawnSync(process.execPath, [CLI, ...args], { cwd, encoding: "utf8" });
 
 	it("writes the current findings and accepts them afterwards", () => {
 		const repo = exampleRepo();
 		oldCode(repo);
-		expect(suite(repo.root, "check").status).toBe(1);
-		const written = suite(repo.root, "baseline", "write");
+		expect(openware(repo.root, "check").status).toBe(1);
+		const written = openware(repo.root, "baseline", "write");
 		expect(written.stdout).toContain("Wrote 1 entry (2 findings) to structure-baseline.yaml.");
 		expect(parse(repo.read("structure-baseline.yaml"))).toEqual({
 			entries: [{ rule: "params", file: COMBINE, count: 2 }],
 		});
-		const check = suite(repo.root, "check", "--json");
+		const check = openware(repo.root, "check", "--json");
 		expect(check.status).toBe(0);
 		expect(JSON.parse(check.stdout)).toMatchObject({ findings: [], baselined: 2 });
-		expect(suite(repo.root, "check").stdout).toContain(
+		expect(openware(repo.root, "check").stdout).toContain(
 			"2 findings accepted by structure-baseline.yaml.",
 		);
-		expect(suite(repo.root, "check", "--no-baseline").status).toBe(1);
+		expect(openware(repo.root, "check", "--no-baseline").status).toBe(1);
 	});
 
 	it("reads changed paths from --changed", () => {
@@ -87,16 +87,16 @@ describe("the baseline on the command line", { timeout: 60_000 }, () => {
 		oldCode(repo);
 		baseline(repo, 2);
 		repo.write("changed.txt", `./${COMBINE}\n\n${tool("src/main.tsx")}\n`);
-		const result = suite(repo.root, "check", "--json", "--changed", "changed.txt");
+		const result = openware(repo.root, "check", "--json", "--changed", "changed.txt");
 		expect(result.status).toBe(1);
 		expect(JSON.parse(result.stdout)).toMatchObject({ baselined: 0 });
-		expect(suite(repo.root, "check", "--changed", "missing.txt").status).toBe(2);
+		expect(openware(repo.root, "check", "--changed", "missing.txt").status).toBe(2);
 	});
 
 	it("exits 2 on an invalid baseline file", () => {
 		const repo = exampleRepo();
 		repo.write("structure-baseline.yaml", `entries:\n  - { rule: params, file: ${COMBINE} }\n`);
-		const result = suite(repo.root, "check");
+		const result = openware(repo.root, "check");
 		expect(result.status).toBe(2);
 		expect(result.stderr).toContain("Invalid structure-baseline.yaml");
 	});

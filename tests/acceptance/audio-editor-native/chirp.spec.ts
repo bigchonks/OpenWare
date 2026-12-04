@@ -1,4 +1,4 @@
-import { rmsDb, zeroCrossingFrequency } from "@suite/e2e/audio";
+import { rmsDb, zeroCrossingFrequency } from "@openware/e2e/audio";
 import {
 	expect,
 	expectNear,

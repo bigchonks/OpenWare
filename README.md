@@ -1,4 +1,4 @@
-# Browser Software Suite Subnet
+# Openware Subnet
 
 A Bittensor subnet where miners build a suite of browser tools and the owner runs the platform that hosts them. [PLAN.md](PLAN.md) is the technical plan. [ROADMAP.md](ROADMAP.md) is the delivery schedule. [docs/architecture.md](docs/architecture.md) shows how the systems fit together and who runs each one.
 
@@ -7,16 +7,17 @@ A Bittensor subnet where miners build a suite of browser tools and the owner run
 | Path | Contents | Changed by |
 |---|---|---|
 | `apps/shell/` | The shell: landing page, app catalog and details pages, the app workspace that hosts tools, files on the device and in the cloud, settings, account, the bridge, dialogs, toasts | Owner |
-| `apps/desktop/` | The Suite app: the desktop program that lists every app, installs, opens, updates and removes the desktop apps, and opens browser apps in the browser ([guide](apps/desktop/README.md)) | Owner |
+| `apps/desktop/` | The Openware app: the desktop program that lists every app, installs, opens, updates and removes the desktop apps, and opens browser apps in the browser or installs them as desktop apps ([guide](apps/desktop/README.md)) | Owner |
+| `apps/window/` | The desktop window: the program every browser app's desktop version is made from. A download is this program with the app inside it, and runs without a connection ([guide](apps/window/README.md)) | Owner |
 | `apps/subnet-site/` | The subnet site: ledger, rounds, spec state, scores, guides, and the owner page with emergency and release controls ([guide](apps/subnet-site/README.md)) | Owner |
 | `services/platform/` | The platform's site and tools Workers: they read releases and serve the shell and every tool origin ([guide](docs/platform.md)) | Owner |
-| `services/accounts/` | The accounts Worker: passkey sign-in, sessions, recovery codes, cloud files and usage events. The site Worker forwards `/api/` to it ([guide](docs/platform.md#accounts)) | Owner |
+| `services/accounts/` | The accounts Worker: sign-in with Google, email and password or a passkey, sessions, recovery codes, cloud files and usage events. The site Worker forwards `/api/` to it ([guide](docs/platform.md#accounts)) | Owner |
 | `services/releases/` | The release service: the only writer of releases; staging, scheduled promotion, rollback, turned-off tools ([guide](docs/platform.md)) | Owner |
 | `packages/tool-sdk/` | Bridge client, theme tokens and test double for tools ([guide](packages/tool-sdk/README.md)) | Owner |
 | `packages/tool-build/` | Vite configuration, WebAssembly build, tool response headers | Owner |
-| `packages/structure/` | Manifest validation, structure checker and `suite new` scaffolding | Owner |
+| `packages/structure/` | Manifest validation, structure checker and `openware new` scaffolding | Owner |
 | `packages/e2e/` | Playwright helpers for tool browser tests, including `signIn`, which creates an account with a software passkey | Owner |
-| `packages/native-sdk/` | The `suite-native` Rust crate every native tool uses: its version and in-app updates ([guide](packages/native-sdk/README.md)) | Owner |
+| `packages/native-sdk/` | The `openware-native` Rust crate every native tool uses: its version and in-app updates ([guide](packages/native-sdk/README.md)) | Owner |
 | `tools/<tool-id>/` | One directory per tool, with a fixed layout ([docs/structure.md](docs/structure.md)) | Miners |
 | `tools/example/` | Template tool that uses every bridge capability. Not a product. | Owner |
 | `product/` | `projects.yaml` (projects, capabilities, packages), `spec/` (ranked features and criteria), `scoring.yaml` (scoring settings and limits), `rounds.yaml` (round clock, carry-over, upload price), `chain.yaml` (subnet hyperparameters), `audit-rubric.md` (post-merge security audit rubric), `fixtures/` (shared input files), `devsim.yaml` (the development sim's projects, round length and quality weights), `drafts/` (the sim's owner drafts of spec entries and validation tests, before they are pushed live) | Owner |
@@ -24,7 +25,7 @@ A Bittensor subnet where miners build a suite of browser tools and the owner run
 | `schemas/` | JSON Schemas for every owner and harness file format | Owner |
 | `tests/security/` | Sandbox and bridge security tests, with a hostile test tool | Owner |
 | `tests/platform/` | Browser tests for releases and update handling | Owner |
-| `tests/shell/`, `tests/accounts/`, `tests/accessibility/` | Browser tests for the shell's pages, files and handoffs between apps, for passkey accounts, and an accessibility scan of the shell | Owner |
+| `tests/shell/`, `tests/accounts/`, `tests/accessibility/` | Browser tests for the shell's pages, files and handoffs between apps, for accounts and every way to sign in, and an accessibility scan of the shell | Owner |
 | `tests/harness/` | What the harness runs in its sandbox: the Vitest config and support of the validation tests, the Playwright config, the interface check and accessibility scan of the winner check, and the server script | Owner |
 | `tests/validation/` | Validation tests: one Vitest test per spec criterion and bug, run against a tool's headless session. They decide which criteria a change meets, on the subnet and in the development sim ([guide](docs/validation.md)) | Owner |
 | `tests/acceptance/` | The interface tests, one per criterion, that [D50](docs/decisions/0050-validation-runs-code.md) replaced with `tests/validation/`. No check runs them. | Owner |
@@ -61,9 +62,9 @@ pnpm stack    # publishes the working tree's builds, then serves them
 
 Open http://app.localhost:4173 for production or http://staging.app.localhost:4173 for staging. Browsers resolve `*.localhost` to your own machine. See [docs/platform.md](docs/platform.md#run-locally).
 
-The stack starts a Postgres container for accounts, `suite-accounts-db` on port 5433, and applies the migrations. Docker must be running. Pass `--database <url>` to use another Postgres, `--accounts-port` to move the accounts service from port 4178, or `--without-accounts` to run without Docker and without accounts, for example `pnpm stack --without-accounts`.
+The stack starts a Postgres container for accounts, `openware-accounts-db` on port 5433, and applies the migrations. Docker must be running. Pass `--database <url>` to use another Postgres, `--accounts-port` to move the accounts service from port 4178, or `--without-accounts` to run without Docker and without accounts, for example `pnpm stack --without-accounts`.
 
-After rebuilding a tool, run `pnpm --filter @suite/releases publish:local --promote` and reload the page. For the subnet site, run `pnpm --filter @suite/subnet-site dev` and open http://localhost:5175.
+After rebuilding a tool, run `pnpm --filter @openware/releases publish:local --promote` and reload the page. For the subnet site, run `pnpm --filter @openware/subnet-site dev` and open http://localhost:5175.
 
 ## Commands
 
@@ -84,11 +85,12 @@ After rebuilding a tool, run `pnpm --filter @suite/releases publish:local --prom
 | `pnpm e2e` | Builds everything, starts the Worker stack with the security fixtures published and an empty accounts database of its own, then runs browser tests in Chromium, Firefox and WebKit. Needs Docker. |
 | `pnpm lighthouse` | Audits the landing page, the catalog and every app's workspace with Lighthouse, with the mobile and desktop presets, against a running stack. Fails when performance or accessibility is below 90 on any page. Saves the reports in `lighthouse-report/`. |
 | `pnpm check` | Lint, types, unit tests, structure, import rules, dependency policy, unused code and the security scan. |
-| `cd subnet && uv run suite-devsim <command>` | The development sim: rounds, git submissions, deterministic checks, staging and promotion on one server. See [docs/devsim.md](docs/devsim.md). |
-| `cd subnet && uv run --package suite-agent-miner agent-miner <command>` | The development sim's default miner: a coding agent (an API model or a command-line agent such as Claude Code), the sim's check and git push, on Windows, macOS or Linux, or in Docker. See [docs/guides/devsim-miner.md](docs/guides/devsim-miner.md). |
+| `cd subnet && uv run openware-devsim <command>` | The development sim: rounds, git submissions, deterministic checks, staging and promotion on one server. See [docs/devsim.md](docs/devsim.md). |
+| `cd subnet && uv run --package openware-agent-miner agent-miner <command>` | The development sim's default miner: a coding agent (an API model or a command-line agent such as Claude Code), the sim's check and git push, on Windows, macOS or Linux, or in Docker. See [docs/guides/devsim-miner.md](docs/guides/devsim-miner.md). |
 | `cargo test`, `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check` | Rust tests and lints. |
-| `cargo deny check` | Rust licences, advisories, bans and sources of the workspace's crates. For those of `packages/native-sdk` and `apps/desktop`, see their guides ([crate](packages/native-sdk/README.md#build-and-test), [Suite app](apps/desktop/README.md#build-and-test)). |
-| `scripts/suite-package.sh --environments <file> --key <file>` | Packages the Suite app for Windows and Linux into `apps/desktop/dist`. `pnpm --filter @suite/releases publish:local --only suite` then adds it to staging. See [the guide](apps/desktop/README.md#package-and-publish). |
+| `cargo deny check` | Rust licences, advisories, bans and sources of the workspace's crates. For those of `packages/native-sdk`, `apps/desktop` and `apps/window`, see their guides ([crate](packages/native-sdk/README.md#build-and-test), [Openware app](apps/desktop/README.md#build-and-test), [desktop window](apps/window/README.md#build-and-test)). |
+| `scripts/openware-package.sh --environments <file> --key <file>` | Packages the Openware app for Windows and Linux into `apps/desktop/dist`. `pnpm --filter @openware/releases publish:local --only openware` then adds it to staging. See [the guide](apps/desktop/README.md#package-and-publish). |
+| `scripts/window-runtime.sh --out <dir>`, then `scripts/window-package.sh <tool>` | Builds the desktop window for Windows and Linux, then packages a built browser tool in it: the downloads of the tool's desktop version go into `tools/<tool>/dist`. See [the guide](apps/window/README.md#package). |
 | `scripts/offline-build.sh` | Builds a clean copy with the network disabled. |
 | `cd subnet && uv run miner check --project <project>` | Runs the whole evaluation harness on your working tree. See [docs/harness.md](docs/harness.md). |
 | `cd subnet && uv run pytest` | Subnet unit and loop tests. `-m docker` adds sandbox and corpus tests. |
@@ -96,8 +98,8 @@ After rebuilding a tool, run `pnpm --filter @suite/releases publish:local --prom
 | `cd subnet && uv run pytest -m e2e e2e/test_round_loop.py` | The 20-round end-to-end test on a local chain in Docker, with scripted evidence. See [docs/subnet.md](docs/subnet.md). |
 | `cd subnet && uv run pytest -m full e2e/test_full_loop.py -s` | The round loop with the full harness and real PDF toolkit changes from simulated miners, for phase sign-off. About 40 minutes. See [docs/subnet.md](docs/subnet.md#full-mode). |
 | `cd subnet && uv run pytest -m e2e e2e/test_operations.py -s` | The deployments and guides on a local chain: owner stack, a validator, a miner's bug fix and a signed image update. See [docs/subnet.md](docs/subnet.md#operations). |
-| `cd subnet && uv run suite-simulator` | Replays synthetic miners through the scoring code. See [docs/incentives.md](docs/incentives.md). |
-| `cd subnet && uv run suite-subnet status --network test --wallet-name <wallet>` | Shows the owner's balance, the subnet registration price and any hyperparameter that differs from `product/chain.yaml`. `setup` registers and configures the subnet. See [docs/guides/operations.md](docs/guides/operations.md#1-subnet). |
+| `cd subnet && uv run openware-simulator` | Replays synthetic miners through the scoring code. See [docs/incentives.md](docs/incentives.md). |
+| `cd subnet && uv run openware-subnet status --network test --wallet-name <wallet>` | Shows the owner's balance, the subnet registration price and any hyperparameter that differs from `product/chain.yaml`. `setup` registers and configures the subnet. See [docs/guides/operations.md](docs/guides/operations.md#1-subnet). |
 | `cd subnet && uv run miner submit --project <project>` | Seals, uploads and commits a submission. `miner spec` and `miner status` show the spec and your results. |
 
 ## Dependencies

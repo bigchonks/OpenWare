@@ -1,4 +1,4 @@
-import { expect, test, testFile } from "@suite/e2e";
+import { expect, test, testFile } from "@openware/e2e";
 
 test("inspects a file, saves a report and keeps history across reloads", async ({
 	page,

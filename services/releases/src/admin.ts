@@ -4,7 +4,7 @@ import {
 	digestFile,
 	type FileDigest,
 	isBuildPath,
-} from "@suite/platform/build-id";
+} from "@openware/platform/build-id";
 import {
 	BUILD_ID,
 	COMMIT,
@@ -14,7 +14,7 @@ import {
 	TOOL_ID,
 	type ToolRelease,
 	toolListProblems,
-} from "@suite/platform/release";
+} from "@openware/platform/release";
 import { promote, publishStaging, Refusal, rollback, scheduleProblem } from "./operations.ts";
 import type { ReleaseStore, Schedule, StoredFile } from "./store.ts";
 

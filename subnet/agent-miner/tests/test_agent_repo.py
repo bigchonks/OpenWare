@@ -4,8 +4,8 @@ from pathlib import Path
 import pytest
 from agent_fixture import git
 
-import suite_agent_miner.repo as repo_module
-from suite_agent_miner.repo import (
+import openware_agent_miner.repo as repo_module
+from openware_agent_miner.repo import (
     REMOTE,
     TOKEN_CONFIG,
     GitError,
@@ -20,7 +20,7 @@ from suite_agent_miner.repo import (
     undo_outside,
     work_copy,
 )
-from suite_harness.local.changes import working_tree_patch
+from openware_harness.local.changes import working_tree_patch
 
 
 def test_changes_outside_the_tool_directory_are_undone(clone: Path) -> None:

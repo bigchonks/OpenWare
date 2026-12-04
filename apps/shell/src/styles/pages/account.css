@@ -3,28 +3,223 @@
 	margin: 0;
 }
 
-/* Signed out: two columns, sign in first. */
-.auth-grid {
+/* Signed out: the sign-in panel beside what an account gives. */
+.auth-layout {
 	display: grid;
-	grid-template-columns: repeat(2, minmax(0, 1fr));
-	gap: var(--suite-space-6);
-	align-items: stretch;
+	grid-template-columns: minmax(0, 440px) minmax(0, 1fr);
+	gap: var(--openware-space-12);
+	align-items: center;
 }
 
 .auth-card {
-	gap: var(--suite-space-4);
-	padding: var(--suite-space-8);
+	padding: var(--openware-space-8);
+	border-color: var(--openware-border-strong);
+	box-shadow: var(--openware-shadow-small);
 }
 
-.auth-card > h2,
-.recovery-card > h2 {
+/*
+ * The sign-in panel: one title, one main action and the ways to the other two views. The Account
+ * page shows it in a card and the sign-in dialog in its own panel.
+ */
+.auth {
+	display: grid;
+	gap: var(--openware-space-4);
+}
+
+.auth > * {
 	margin: 0;
-	font-size: var(--suite-font-size-xl);
 }
 
-.auth-card--primary {
-	border-color: var(--suite-border-strong);
-	box-shadow: var(--suite-shadow-small);
+.auth__mark {
+	display: inline-flex;
+}
+
+.auth .auth__title {
+	font-size: var(--openware-font-size-2xl);
+	letter-spacing: -0.02em;
+}
+
+.auth__lead {
+	color: var(--openware-text-muted);
+}
+
+.auth__footer {
+	display: grid;
+	gap: var(--openware-space-2);
+	padding-block-start: var(--openware-space-4);
+	border-block-start: 1px solid var(--openware-border);
+}
+
+.auth__switch {
+	margin: 0;
+	color: var(--openware-text-muted);
+}
+
+.auth__link {
+	padding: 2px 0;
+	border: 0;
+	border-radius: var(--openware-radius-small);
+	background: none;
+	color: var(--openware-accent);
+	font: inherit;
+	font-weight: var(--openware-font-weight-medium);
+	cursor: pointer;
+}
+
+.auth__link:hover {
+	color: var(--openware-accent-hover);
+	text-decoration: underline;
+}
+
+.auth__status {
+	position: absolute;
+	inline-size: 1px;
+	block-size: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+
+/* A step that went well, such as a code that was sent again. */
+.auth__notice {
+	color: var(--openware-text-muted);
+	font-size: var(--openware-font-size-sm);
+	text-align: center;
+}
+
+/* "or", between the buttons that sign in elsewhere and the form. */
+.auth__divider {
+	display: flex;
+	align-items: center;
+	gap: var(--openware-space-3);
+	color: var(--openware-text-muted);
+	font-size: var(--openware-font-size-sm);
+}
+
+.auth__divider::before,
+.auth__divider::after {
+	flex: 1;
+	border-block-start: 1px solid var(--openware-border);
+	content: "";
+}
+
+.auth-form {
+	align-items: stretch;
+	gap: var(--openware-space-2);
+}
+
+.auth-form :is(input, .password-input) {
+	max-inline-size: none;
+}
+
+.auth-form input {
+	min-block-size: var(--openware-control-height-large);
+}
+
+/* A field after another one stands a little apart from it. */
+.auth-form > :is(input, .password-input, .hint) + :is(label, .auth-form__label-row) {
+	margin-block-start: var(--openware-space-2);
+}
+
+/* A label with a link on its line, such as "Forgot password?". */
+.auth-form__label-row {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: var(--openware-space-3);
+}
+
+.auth-form__label-row .auth__link {
+	font-size: var(--openware-font-size-sm);
+}
+
+/* A password field with the button that shows what was typed inside its edge. */
+.password-input {
+	position: relative;
+	display: block;
+	inline-size: 100%;
+	max-inline-size: 28rem;
+}
+
+.password-input > input {
+	max-inline-size: none;
+	padding-inline-end: var(--openware-space-16);
+}
+
+.password-input__toggle {
+	position: absolute;
+	inset-block: 4px;
+	inset-inline-end: 4px;
+	min-inline-size: var(--openware-space-12);
+	padding: 0 var(--openware-space-2);
+	border: 0;
+	border-radius: var(--openware-radius-small);
+	background: none;
+	color: var(--openware-text-muted);
+	font: inherit;
+	font-size: var(--openware-font-size-sm);
+	font-weight: var(--openware-font-weight-medium);
+	cursor: pointer;
+}
+
+.password-input__toggle:hover {
+	color: var(--openware-text);
+}
+
+.auth-form__code {
+	font-family: var(--openware-font-mono);
+	letter-spacing: 0.04em;
+}
+
+/* The six digits of an emailed code. */
+.auth-form__code--digits {
+	font-size: var(--openware-font-size-xl);
+	letter-spacing: 0.3em;
+	text-align: center;
+}
+
+.auth-form > .hint {
+	margin-block-end: var(--openware-space-2);
+}
+
+.auth-form > .button {
+	margin-block-start: var(--openware-space-2);
+}
+
+/* On the accent fill the spinner takes the label's colour. */
+.button--primary .spinner {
+	border-color: color-mix(in srgb, currentColor 35%, transparent);
+	border-block-start-color: currentColor;
+}
+
+.auth-benefits {
+	display: grid;
+	gap: var(--openware-space-6);
+	max-inline-size: 420px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.auth-benefits > li {
+	display: flex;
+	align-items: flex-start;
+	gap: var(--openware-space-4);
+	margin: 0;
+}
+
+.auth-benefits__text {
+	display: grid;
+	gap: var(--openware-space-1);
+}
+
+.auth-benefits__title {
+	font-size: var(--openware-font-size-lg);
+	font-weight: var(--openware-font-weight-medium);
+}
+
+.auth-benefits__detail {
+	color: var(--openware-text-muted);
 }
 
 .auth-card__icon {
@@ -34,142 +229,63 @@
 	align-self: flex-start;
 	inline-size: 44px;
 	block-size: 44px;
-	border-radius: var(--suite-radius-large);
-	background: var(--suite-accent-subtle);
-	color: var(--suite-accent);
+	border-radius: var(--openware-radius-large);
+	background: var(--openware-accent-subtle);
+	color: var(--openware-accent);
 }
 
 .auth-card__icon--warning {
-	background: var(--suite-warning-subtle);
-	color: var(--suite-warning);
-}
-
-.auth-card__text {
-	color: var(--suite-text-muted);
-}
-
-.auth-form {
-	align-items: stretch;
-	gap: var(--suite-space-2);
-}
-
-.auth-form > input {
-	max-inline-size: none;
-	min-block-size: var(--suite-control-height-large);
-}
-
-/* As tall as the field above it. The label keeps its size, so it still fits a narrow card. */
-.auth-form > button {
-	min-block-size: var(--suite-control-height-large);
-	margin-block-start: var(--suite-space-2);
-}
-
-.benefits {
-	display: grid;
-	gap: var(--suite-space-2);
-	padding: 0;
-	list-style: none;
-	color: var(--suite-text-muted);
-}
-
-.benefits > li {
-	display: flex;
-	align-items: flex-start;
-	gap: var(--suite-space-2);
-	margin: 0;
-}
-
-.benefits .icon {
-	margin-block-start: 2px;
-	color: var(--suite-success);
-}
-
-/* "Lost your passkeys?" opens the recovery code form. */
-.disclosure {
-	margin-block-start: auto;
-	padding-block-start: var(--suite-space-4);
-	border-block-start: 1px solid var(--suite-border);
-}
-
-.disclosure__heading {
-	margin: 0;
-	font-size: var(--suite-font-size-md);
-}
-
-.disclosure__toggle {
-	display: inline-flex;
-	align-items: center;
-	gap: var(--suite-space-1);
-	min-block-size: var(--suite-control-height-small);
-	margin-inline-start: calc(-1 * var(--suite-space-1));
-	padding: 0 var(--suite-space-1);
-	border: 0;
-	border-radius: var(--suite-radius-small);
-	background: none;
-	color: var(--suite-text-muted);
-	font: inherit;
-	font-weight: var(--suite-font-weight-medium);
-	cursor: pointer;
-	transition: color var(--motion-fast) var(--suite-easing);
-}
-
-.disclosure__toggle:hover,
-.disclosure__toggle[aria-expanded="true"] {
-	color: var(--suite-text);
-}
-
-.disclosure__chevron {
-	transition: transform var(--motion-fast) var(--suite-easing);
-}
-
-.disclosure__toggle[aria-expanded="true"] .disclosure__chevron {
-	transform: rotate(90deg);
-}
-
-.disclosure__panel {
-	display: grid;
-	gap: var(--suite-space-3);
-	padding-block-start: var(--suite-space-3);
-}
-
-.disclosure__panel[hidden] {
-	display: none;
-}
-
-.disclosure__panel > * {
-	margin: 0;
+	background: var(--openware-warning-subtle);
+	color: var(--openware-warning);
 }
 
 /* New recovery codes, shown once. */
 .recovery-card {
-	gap: var(--suite-space-4);
+	gap: var(--openware-space-4);
 	max-inline-size: 640px;
-	padding: var(--suite-space-8);
+	padding: var(--openware-space-8);
+}
+
+.recovery-card > h2 {
+	margin: 0;
+	font-size: var(--openware-font-size-xl);
+}
+
+/* Inside the sign-in dialog, which draws the panel. */
+.recovery-card--plain {
+	display: flex;
+	flex-direction: column;
+	max-inline-size: none;
+	padding: 0;
+}
+
+.recovery-card--plain > * {
+	margin: 0;
 }
 
 .recovery-card__text {
-	color: var(--suite-text-muted);
+	color: var(--openware-text-muted);
 }
 
 .recovery-codes {
 	counter-reset: code;
 	display: grid;
 	grid-template-columns: repeat(2, minmax(0, 1fr));
-	gap: var(--suite-space-2) var(--suite-space-6);
-	padding: var(--suite-space-4) var(--suite-space-5);
-	border: 1px solid var(--suite-border);
-	border-radius: var(--suite-radius);
-	background: var(--suite-surface-sunken);
+	gap: var(--openware-space-2) var(--openware-space-6);
+	padding: var(--openware-space-4) var(--openware-space-5);
+	border: 1px solid var(--openware-border);
+	border-radius: var(--openware-radius);
+	background: var(--openware-surface-sunken);
 	list-style: none;
-	font-family: var(--suite-font-mono);
-	font-size: var(--suite-font-size-lg);
+	font-family: var(--openware-font-mono);
+	font-size: var(--openware-font-size-lg);
 	font-variant-numeric: tabular-nums;
 }
 
 .recovery-codes > li {
 	counter-increment: code;
 	display: flex;
-	gap: var(--suite-space-3);
+	gap: var(--openware-space-3);
 	margin: 0;
 	overflow-wrap: anywhere;
 }
@@ -177,16 +293,21 @@
 .recovery-codes > li::before {
 	content: counter(code);
 	min-inline-size: 2ch;
-	color: var(--suite-text-subtle);
+	color: var(--openware-text-subtle);
 	text-align: end;
 	user-select: none;
+}
+
+/* Each code stays on one line at the dialog's width. */
+.recovery-card--plain .recovery-codes {
+	font-size: var(--openware-font-size-md);
 }
 
 .recovery-card__actions {
 	display: flex;
 	flex-wrap: wrap;
-	gap: var(--suite-space-2);
-	margin-block-start: var(--suite-space-2);
+	gap: var(--openware-space-2);
+	margin-block-start: var(--openware-space-2);
 }
 
 .recovery-card__done {
@@ -197,7 +318,7 @@
 .account-layout {
 	display: grid;
 	grid-template-columns: repeat(2, minmax(0, 1fr));
-	gap: var(--suite-space-6);
+	gap: var(--openware-space-6);
 	align-items: stretch;
 }
 
@@ -208,8 +329,8 @@
 .profile-card {
 	flex-direction: row;
 	align-items: center;
-	gap: var(--suite-space-5);
-	padding: var(--suite-space-6);
+	gap: var(--openware-space-5);
+	padding: var(--openware-space-6);
 }
 
 .avatar {
@@ -219,12 +340,18 @@
 	justify-content: center;
 	inline-size: 64px;
 	block-size: 64px;
-	border-radius: var(--suite-radius-full);
-	background: var(--suite-accent-fill);
-	color: var(--suite-accent-fill-text);
-	font-size: var(--suite-font-size-2xl);
-	font-weight: var(--suite-font-weight-bold);
+	border-radius: var(--openware-radius-full);
+	background: var(--openware-accent-fill);
+	color: var(--openware-accent-fill-text);
+	font-size: var(--openware-font-size-2xl);
+	font-weight: var(--openware-font-weight-bold);
 	user-select: none;
+}
+
+.avatar.avatar--small {
+	inline-size: 32px;
+	block-size: 32px;
+	font-size: var(--openware-font-size-sm);
 }
 
 .profile-card__text {
@@ -233,8 +360,8 @@
 }
 
 .profile-card__text > h2 {
-	margin: 0 0 var(--suite-space-2);
-	font-size: var(--suite-font-size-2xl);
+	margin: 0 0 var(--openware-space-2);
+	font-size: var(--openware-font-size-2xl);
 	overflow-wrap: anywhere;
 }
 
@@ -243,8 +370,8 @@
 }
 
 .account-card {
-	gap: var(--suite-space-4);
-	padding: var(--suite-space-6);
+	gap: var(--openware-space-4);
+	padding: var(--openware-space-6);
 }
 
 .account-card__header {
@@ -252,11 +379,11 @@
 	flex-wrap: wrap;
 	align-items: center;
 	justify-content: space-between;
-	gap: var(--suite-space-3);
+	gap: var(--openware-space-3);
 }
 
 .account-card__text {
-	color: var(--suite-text-muted);
+	color: var(--openware-text-muted);
 }
 
 .account-card > :is(.account-card__link, .account-card__action) {
@@ -268,28 +395,28 @@
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
-	gap: var(--suite-space-2) var(--suite-space-4);
+	gap: var(--openware-space-2) var(--openware-space-4);
 }
 
 .codes-left__dots {
 	display: flex;
-	gap: var(--suite-space-1);
+	gap: var(--openware-space-1);
 }
 
 .codes-left__dots > span {
 	inline-size: 10px;
 	block-size: 10px;
-	border-radius: var(--suite-radius-full);
-	background: var(--suite-success);
+	border-radius: var(--openware-radius-full);
+	background: var(--openware-success);
 }
 
 .codes-left__dots > span[data-used] {
 	background: transparent;
-	box-shadow: inset 0 0 0 1.5px var(--suite-border-strong);
+	box-shadow: inset 0 0 0 1.5px var(--openware-border-strong);
 }
 
 .account-card > .loading {
-	padding-block: var(--suite-space-2);
+	padding-block: var(--openware-space-2);
 }
 
 .account-card > .load-error {
@@ -297,16 +424,16 @@
 }
 
 .codes-left__count {
-	font-weight: var(--suite-font-weight-medium);
+	font-weight: var(--openware-font-weight-medium);
 	font-variant-numeric: tabular-nums;
 }
 
 .key-row {
 	display: flex;
 	align-items: center;
-	gap: var(--suite-space-3);
+	gap: var(--openware-space-3);
 	margin: 0;
-	padding: var(--suite-space-3) var(--suite-space-4);
+	padding: var(--openware-space-3) var(--openware-space-4);
 }
 
 .key-row__text {
@@ -317,45 +444,134 @@
 }
 
 .key-row__name {
-	font-weight: var(--suite-font-weight-medium);
+	font-weight: var(--openware-font-weight-medium);
 }
 
 .key-row__meta {
-	color: var(--suite-text-muted);
-	font-size: var(--suite-font-size-sm);
+	color: var(--openware-text-muted);
+	font-size: var(--openware-font-size-sm);
+}
+
+/* A sign-in method: its row, and under it the form that changes it. */
+.method-row {
+	flex-wrap: wrap;
+}
+
+.method-form {
+	flex: 0 0 100%;
+	align-items: stretch;
+	padding-block: var(--openware-space-2);
+	padding-inline-start: calc(var(--openware-space-8) + var(--openware-space-3));
+}
+
+.method-form > * {
+	max-inline-size: 28rem;
+}
+
+.method-form > :is(input, .password-input) + label {
+	margin-block-start: var(--openware-space-2);
+}
+
+.method-form__buttons {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--openware-space-2);
+	margin-block-start: var(--openware-space-2);
+}
+
+.method-form .auth-form__code--digits {
+	max-inline-size: 14rem;
+	text-align: start;
 }
 
 .account-unavailable {
 	max-inline-size: 640px;
 }
 
+/* Where a sign-in with Google ends, in the window that was opened for it. */
+.auth-complete {
+	display: grid;
+	justify-items: start;
+	gap: var(--openware-space-4);
+}
+
+/* Where the Openware app sends the browser to sign in, and where that ends. */
+.app-sign-in {
+	display: grid;
+	justify-items: start;
+	gap: var(--openware-space-4);
+}
+
+.app-sign-in__panel,
+.app-consent {
+	inline-size: 100%;
+	max-inline-size: 440px;
+}
+
+.app-consent {
+	align-items: flex-start;
+	gap: var(--openware-space-4);
+	max-inline-size: 520px;
+	padding: var(--openware-space-8);
+	border-color: var(--openware-border-strong);
+	box-shadow: var(--openware-shadow-small);
+}
+
+.app-consent > * {
+	margin: 0;
+}
+
+.app-consent__text {
+	font-size: var(--openware-font-size-lg);
+	overflow-wrap: anywhere;
+}
+
+.app-consent__note {
+	color: var(--openware-text-muted);
+}
+
+.app-consent__buttons {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--openware-space-2);
+}
+
 @media (max-width: 799.98px) {
-	.auth-grid,
+	.auth-layout,
 	.account-layout {
 		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.auth-layout {
+		gap: var(--openware-space-8);
 	}
 }
 
 @media (max-width: 559.98px) {
 	.auth-card,
+	.app-consent,
 	.recovery-card {
-		padding: var(--suite-space-6) var(--suite-space-5);
+		padding: var(--openware-space-6) var(--openware-space-5);
 	}
 
 	.account-card,
 	.profile-card {
-		padding: var(--suite-space-5);
+		padding: var(--openware-space-5);
+	}
+
+	.method-form {
+		padding-inline-start: 0;
 	}
 
 	.profile-card {
 		flex-wrap: wrap;
-		gap: var(--suite-space-4);
+		gap: var(--openware-space-4);
 	}
 
 	.avatar {
 		inline-size: 48px;
 		block-size: 48px;
-		font-size: var(--suite-font-size-xl);
+		font-size: var(--openware-font-size-xl);
 	}
 
 	.profile-card > .button {
@@ -364,7 +580,7 @@
 
 	.recovery-codes {
 		grid-template-columns: minmax(0, 1fr);
-		font-size: var(--suite-font-size-md);
+		font-size: var(--openware-font-size-md);
 	}
 
 	.recovery-card__done {
@@ -374,5 +590,5 @@
 }
 
 .account-unavailable > .button {
-	margin-block-start: var(--suite-space-2);
+	margin-block-start: var(--openware-space-2);
 }

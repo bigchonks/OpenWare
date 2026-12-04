@@ -1,4 +1,4 @@
-import type { HeadlessFile } from "@suite/tool-sdk/headless";
+import type { HeadlessFile } from "@openware/tool-sdk/headless";
 import type { Commands } from "../../model/commands.ts";
 import { documentName, pages, sources } from "../../model/document.ts";
 import { selected } from "../../model/selection.ts";

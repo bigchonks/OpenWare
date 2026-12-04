@@ -1,6 +1,6 @@
+import { expect, test } from "@openware/e2e";
+import { isSilent, lengthSeconds } from "@openware/e2e/audio";
 import type { Page } from "@playwright/test";
-import { expect, test } from "@suite/e2e";
-import { isSilent, lengthSeconds } from "@suite/e2e/audio";
 import {
 	chooseFilesFromMenu,
 	expectNear,

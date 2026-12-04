@@ -1,4 +1,4 @@
-import { expect, test } from "@suite/e2e";
+import { expect, test } from "@openware/e2e";
 import { applyEffect, expectNear, openWith, selectAll, spans, trackNames } from "./support.ts";
 
 test("audio.beat-finder.pulses", async ({ page }) => {

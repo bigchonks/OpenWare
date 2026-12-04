@@ -17,11 +17,11 @@ catalog:
   '@simplewebauthn/browser': 14.0.0
   '@simplewebauthn/server': 14.0.3
   '@solidjs/testing-library': 0.8.10
-  '@suite/e2e': workspace:*
-  '@suite/platform': workspace:*
-  '@suite/structure': workspace:*
-  '@suite/tool-build': workspace:*
-  '@suite/tool-sdk': workspace:*
+  '@openware/e2e': workspace:*
+  '@openware/platform': workspace:*
+  '@openware/structure': workspace:*
+  '@openware/tool-build': workspace:*
+  '@openware/tool-sdk': workspace:*
   '@types/node': 26.6.6
   '@types/picomatch': 4.0.3
   '@wasm-audio-decoders/flac': 0.2.11

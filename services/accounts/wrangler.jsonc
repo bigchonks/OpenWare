@@ -1,10 +1,13 @@
-// The accounts service: passkey sign-in, sessions, recovery codes, cloud files and usage events
-// (D35 to D38). The site Worker forwards /api/* on each shell origin here through a service
-// binding. Values here are for the local stack; hosted environments set the Hyperdrive id,
-// RP_ID and ENVIRONMENTS for their origins, and SECURE_COOKIES stays true.
+// The accounts service: sign-in with passkeys, email and password or Google, sessions, recovery
+// codes, cloud files and usage events (D35 to D38, D60). The site Worker forwards /api/* on each
+// shell origin here through a service binding. Values here are for the local stack; hosted
+// environments set the Hyperdrive id, RP_ID and ENVIRONMENTS for their origins, and SECURE_COOKIES
+// stays true. Google sign-in and email are off until their secrets are set: GOOGLE_CLIENT_ID and
+// GOOGLE_CLIENT_SECRET; EMAIL_ACCOUNT_ID, EMAIL_API_TOKEN and EMAIL_FROM. PASSWORD_BREACH_API
+// names a breached-password list to check new passwords against.
 {
 	"$schema": "node_modules/wrangler/config-schema.json",
-	"name": "suite-accounts",
+	"name": "openware-accounts",
 	"main": "src/worker.ts",
 	"compatibility_date": "2026-11-01",
 	"compatibility_flags": ["nodejs_compat"],
@@ -12,15 +15,15 @@
 		{
 			"binding": "HYPERDRIVE",
 			"id": "local",
-			"localConnectionString": "postgres://suite:suite@127.0.0.1:5433/accounts"
+			"localConnectionString": "postgres://openware:openware@127.0.0.1:5433/accounts"
 		}
 	],
-	"r2_buckets": [{ "binding": "FILES", "bucket_name": "suite-user-files" }],
-	"services": [{ "binding": "SITE", "service": "suite-site" }],
-	"analytics_engine_datasets": [{ "binding": "ANALYTICS", "dataset": "suite_usage" }],
+	"r2_buckets": [{ "binding": "FILES", "bucket_name": "openware-user-files" }],
+	"services": [{ "binding": "SITE", "service": "openware-site" }],
+	"analytics_engine_datasets": [{ "binding": "ANALYTICS", "dataset": "openware_usage" }],
 	"vars": {
 		"RP_ID": "app.localhost",
-		"RP_NAME": "Suite",
+		"RP_NAME": "Openware",
 		"SECURE_COOKIES": "false",
 		"ENVIRONMENTS": [
 			{

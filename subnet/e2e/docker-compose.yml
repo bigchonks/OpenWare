@@ -1,10 +1,10 @@
 # The full round loop on a local chain: chain, Postgres, the coordinator (blobs in a shared directory),
 # the indexer and two validators. Scripted miners run from the test (e2e/test_round_loop.py).
 # Values in ${...} come from the .env file the test writes next to this file.
-name: suite-e2e
+name: openware-e2e
 
 x-subnet: &subnet
-  image: suite-subnet:e2e
+  image: openware-subnet:e2e
   build:
     context: ..
   volumes:
@@ -23,56 +23,56 @@ services:
   postgres:
     image: postgres:17-alpine@sha256:a77aa70e641402a21411b92b721c58d10f23b50ae5fdd2333efd22d166e1e5f7
     environment:
-      POSTGRES_USER: suite
-      POSTGRES_PASSWORD: suite
-      POSTGRES_DB: suite
+      POSTGRES_USER: openware
+      POSTGRES_PASSWORD: openware
+      POSTGRES_DB: openware
     healthcheck:
-      test: ["CMD", "pg_isready", "-U", "suite"]
+      test: ["CMD", "pg_isready", "-U", "openware"]
       interval: 1s
       retries: 30
     tmpfs: [/var/lib/postgresql/data]
 
   coordinator:
     <<: *subnet
-    command: ["suite-coordinator", "serve"]
+    command: ["openware-coordinator", "serve"]
     ports: ["127.0.0.1:${COORDINATOR_PORT:-8000}:8000"]
     environment: &common
-      SUITE_DATABASE_URL: postgresql+psycopg://suite:suite@postgres/suite
-      SUITE_CHAIN_URL: ws://chain:9944
-      SUITE_NETUID: ${NETUID}
-      SUITE_REPO: /scenario/repo/main.git
-      SUITE_BLOB_DIR: /scenario/blobs
-      SUITE_COORDINATOR_DEV_URI: //Owner
-      SUITE_ADMIN_TOKEN: e2e-admin
-      SUITE_MIN_VALIDATOR_STAKE: "100"
-      SUITE_EVIDENCE_SCRIPT: /scenario/evidence.json
-      SUITE_INDEXER_START_BLOCK: ${START_BLOCK}
+      OPENWARE_DATABASE_URL: postgresql+psycopg://openware:openware@postgres/openware
+      OPENWARE_CHAIN_URL: ws://chain:9944
+      OPENWARE_NETUID: ${NETUID}
+      OPENWARE_REPO: /scenario/repo/main.git
+      OPENWARE_BLOB_DIR: /scenario/blobs
+      OPENWARE_COORDINATOR_DEV_URI: //Owner
+      OPENWARE_ADMIN_TOKEN: e2e-admin
+      OPENWARE_MIN_VALIDATOR_STAKE: "100"
+      OPENWARE_EVIDENCE_SCRIPT: /scenario/evidence.json
+      OPENWARE_INDEXER_START_BLOCK: ${START_BLOCK}
 
   indexer:
     <<: *subnet
-    command: ["sh", "-c", "suite-coordinator migrate && exec suite-indexer"]
+    command: ["sh", "-c", "openware-coordinator migrate && exec openware-indexer"]
     environment: *common
 
   validator-1:
     <<: *subnet
-    command: ["suite-validator"]
+    command: ["openware-validator"]
     environment:
-      SUITE_COORDINATOR_URL: http://coordinator:8000
-      SUITE_CHAIN_URL: ws://chain:9944
-      SUITE_NETUID: ${NETUID}
-      SUITE_REPO_URL: /scenario/repo/main.git
-      SUITE_VALIDATOR_DEV_URI: //V1
-      SUITE_VALIDATOR_STATE: /state
-      SUITE_EVIDENCE_SCRIPT: /scenario/evidence.json
+      OPENWARE_COORDINATOR_URL: http://coordinator:8000
+      OPENWARE_CHAIN_URL: ws://chain:9944
+      OPENWARE_NETUID: ${NETUID}
+      OPENWARE_REPO_URL: /scenario/repo/main.git
+      OPENWARE_VALIDATOR_DEV_URI: //V1
+      OPENWARE_VALIDATOR_STATE: /state
+      OPENWARE_EVIDENCE_SCRIPT: /scenario/evidence.json
 
   validator-2:
     <<: *subnet
-    command: ["suite-validator"]
+    command: ["openware-validator"]
     environment:
-      SUITE_COORDINATOR_URL: http://coordinator:8000
-      SUITE_CHAIN_URL: ws://chain:9944
-      SUITE_NETUID: ${NETUID}
-      SUITE_REPO_URL: /scenario/repo/main.git
-      SUITE_VALIDATOR_DEV_URI: //V2
-      SUITE_VALIDATOR_STATE: /state
-      SUITE_EVIDENCE_SCRIPT: /scenario/evidence.json
+      OPENWARE_COORDINATOR_URL: http://coordinator:8000
+      OPENWARE_CHAIN_URL: ws://chain:9944
+      OPENWARE_NETUID: ${NETUID}
+      OPENWARE_REPO_URL: /scenario/repo/main.git
+      OPENWARE_VALIDATOR_DEV_URI: //V2
+      OPENWARE_VALIDATOR_STATE: /state
+      OPENWARE_EVIDENCE_SCRIPT: /scenario/evidence.json

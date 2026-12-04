@@ -1,10 +1,10 @@
-/* The suite stylesheet gives the page, headings, buttons, notices and focus rings. These rules are
+/* Openware stylesheet gives the page, headings, buttons, notices and focus rings. These rules are
    the example's own and win over it. */
 
 /* A section's header row is a bar with a divider below it. */
 .panel-header {
-	gap: var(--suite-space-2) var(--suite-space-4);
-	min-block-size: var(--suite-space-12);
-	padding: var(--suite-space-2) var(--suite-space-4);
-	box-shadow: inset 0 -1px 0 var(--suite-border);
+	gap: var(--openware-space-2) var(--openware-space-4);
+	min-block-size: var(--openware-space-12);
+	padding: var(--openware-space-2) var(--openware-space-4);
+	box-shadow: inset 0 -1px 0 var(--openware-border);
 }

@@ -1,5 +1,5 @@
-import { expect, test } from "@suite/e2e";
-import { type Audio, peakDb, sameSamples } from "@suite/e2e/audio";
+import { expect, test } from "@openware/e2e";
+import { type Audio, peakDb, sameSamples } from "@openware/e2e/audio";
 import {
 	applyEffect,
 	choose,

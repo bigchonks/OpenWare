@@ -1,4 +1,4 @@
-import type { ToastKind } from "@suite/tool-sdk";
+import type { ToastKind } from "@openware/tool-sdk";
 import { type Component, createEffect, For, onCleanup, Show, untrack } from "solid-js";
 import { Portal } from "solid-js/web";
 import { type Toast, toastState } from "../services/toasts.ts";

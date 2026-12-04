@@ -1,7 +1,7 @@
 import pytest
 
-from suite_harness.patch import check_safety, parse_patch
-from suite_shared.errors import ErrorCode, HarnessError
+from openware_harness.patch import check_safety, parse_patch
+from openware_shared.errors import ErrorCode, HarnessError
 
 PATCH = """diff --git a/tools/t/src/a.ts b/tools/t/src/a.ts
 index 1111111..2222222 100644

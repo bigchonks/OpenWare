@@ -1,13 +1,21 @@
-import type { CloudFile } from "@suite/tool-sdk";
-import { createEffect, createSignal, For, type JSX, Show } from "solid-js";
+import type { CloudFile } from "@openware/tool-sdk";
+import { createEffect, createSignal, For, type JSX, Match, Show, Switch } from "solid-js";
 import { formatBytes, formatDay } from "../format.ts";
-import type { ShellTool } from "../releases.ts";
+import { account } from "../services/account.ts";
+import { desktopWindow, OPENS_IN_BROWSER } from "../services/desktop-window.ts";
 import { type ModalRequest, modalState } from "../services/modal.ts";
+import { signOut } from "../services/sign-in.ts";
 import type { AppSource } from "../services/source.ts";
+import { program } from "../services/window-program.ts";
+import { windowSignIn } from "../services/window-sign-in.ts";
+import { RecoveryCodes } from "./account/recovery-codes.tsx";
+import { FormError, SignIn } from "./account/sign-in.tsx";
 import { fallbackDescription } from "./app-card.tsx";
 import { AppTile } from "./app-tile.tsx";
 import { restoreFocus } from "./focus.ts";
 import { ChevronRightIcon, CloseIcon, FileIcon } from "./icons.tsx";
+import { Link } from "./link.tsx";
+import { WindowAbout, WindowAboutActions } from "./window-about.tsx";
 
 type Of<K extends ModalRequest["kind"]> = Extract<ModalRequest, { kind: K }>;
 
@@ -16,7 +24,7 @@ const initialFocus = (when: boolean) => (when ? "" : undefined);
 
 /** The app that asked for a dialog. The shell's own dialogs have none. */
 function askingApp(request: ModalRequest): AppSource | undefined {
-	if (request.kind === "choose-app") return undefined;
+	if (!("source" in request)) return undefined;
 	return request.source.from === "app" ? request.source : undefined;
 }
 
@@ -46,15 +54,7 @@ function Frame(props: {
 						)}
 					</Show>
 				</div>
-				<button
-					type="button"
-					class="button button--quiet button--icon button--small modal__close"
-					aria-label="Close"
-					title="Close"
-					onClick={() => modalState.cancel(props.request)}
-				>
-					<CloseIcon />
-				</button>
+				<CloseButton request={props.request} />
 			</div>
 			<div class="modal__body">
 				<p id="modal-message">{props.description}</p>
@@ -62,6 +62,20 @@ function Frame(props: {
 			</div>
 			<div class="modal__actions">{props.actions}</div>
 		</div>
+	);
+}
+
+function CloseButton(props: { request: ModalRequest }) {
+	return (
+		<button
+			type="button"
+			class="button button--quiet button--icon button--small modal__close"
+			aria-label="Close"
+			title="Close"
+			onClick={() => modalState.cancel(props.request)}
+		>
+			<CloseIcon />
+		</button>
 	);
 }
 
@@ -154,6 +168,33 @@ function CloudFileRow(props: { request: Of<"choose-cloud">; file: CloudFile; ind
 	);
 }
 
+/**
+ * Whose cloud files these are, in a desktop window, which shows the account nowhere else: the
+ * person's name, the way to the account on the website, and Sign out, which also closes the
+ * dialog.
+ */
+function WindowAccount(props: { request: Of<"choose-cloud"> }) {
+	const leave = () => {
+		modalState.cancel(props.request);
+		void signOut();
+	};
+	return (
+		<Show when={account.state().user}>
+			{(user) => (
+				<div class="cloud-account">
+					<span class="cloud-account__who">Signed in as {user().displayName}</span>
+					<Link href="/account" class="button button--quiet" title={OPENS_IN_BROWSER}>
+						Manage account
+					</Link>
+					<button type="button" class="button button--quiet" onClick={leave}>
+						Sign out
+					</button>
+				</div>
+			)}
+		</Show>
+	);
+}
+
 function ChooseCloudBody(props: { request: Of<"choose-cloud"> }) {
 	const files = props.request.files;
 	return (
@@ -163,6 +204,9 @@ function ChooseCloudBody(props: { request: Of<"choose-cloud"> }) {
 			description={`Choose a file to open in ${props.request.source.name}.`}
 			actions={<CancelButton request={props.request} focus={files.length === 0} />}
 		>
+			<Show when={desktopWindow() !== null}>
+				<WindowAccount request={props.request} />
+			</Show>
 			<Show
 				when={files.length > 0}
 				fallback={<p class="empty-state empty-state--compact">No cloud files yet.</p>}
@@ -177,7 +221,15 @@ function ChooseCloudBody(props: { request: Of<"choose-cloud"> }) {
 	);
 }
 
-function AppChoice(props: { request: Of<"choose-app">; tool: ShellTool; index: number }) {
+type Choosable = Of<"choose-app">["apps"][number];
+
+/** What the dialog says under an app's name. */
+function choiceDescription(app: Choosable): string {
+	if ("installed" in app) return "Installed on this computer.";
+	return app.description === "" ? fallbackDescription(app) : app.description;
+}
+
+function AppChoice(props: { request: Of<"choose-app">; tool: Choosable; index: number }) {
 	const details = `app-choice-${props.index}`;
 	return (
 		<li class="app-choice">
@@ -193,7 +245,7 @@ function AppChoice(props: { request: Of<"choose-app">; tool: ShellTool; index: n
 					{props.tool.name}
 				</button>
 				<span id={details} class="app-choice__description">
-					{props.tool.description === "" ? fallbackDescription(props.tool) : props.tool.description}
+					{choiceDescription(props.tool)}
 				</span>
 			</span>
 			<ChevronRightIcon size={16} class="app-choice__arrow" />
@@ -203,11 +255,17 @@ function AppChoice(props: { request: Of<"choose-app">; tool: ShellTool; index: n
 
 function ChooseAppBody(props: { request: Of<"choose-app"> }) {
 	const apps = props.request.apps;
+	// Apps of the website open in this page; installed ones are programs of their own.
+	const several = props.request.several === true;
+	const installed = apps.some((app) => "installed" in app);
+	const stays = installed
+		? `${several ? "They open" : "It opens"} in that app's own window.`
+		: `The ${several ? "files stay" : "file stays"} in this browser.`;
 	return (
 		<Frame
 			request={props.request}
 			title="Open with"
-			description={`Choose an app to open ${props.request.file}. The file stays in this browser.`}
+			description={`Choose an app to open ${props.request.file}. ${stays}`}
 			actions={<CancelButton request={props.request} focus={apps.length === 0} />}
 		>
 			<Show
@@ -224,8 +282,115 @@ function ChooseAppBody(props: { request: Of<"choose-app"> }) {
 	);
 }
 
+/**
+ * Signing in over the current page. A new account's recovery codes are shown once, so from then
+ * on only "I have saved them" closes the dialog.
+ */
+function SignInBody(props: { request: Of<"sign-in"> }) {
+	const [codes, setCodes] = createSignal<string[] | null>(null);
+	const done = () => modalState.close(true, props.request);
+	return (
+		<div class="modal__panel modal__panel--auth">
+			<Switch>
+				<Match when={codes()}>
+					{(fresh) => (
+						<RecoveryCodes
+							codes={fresh()}
+							onDone={done}
+							titleId="modal-title"
+							textId="modal-message"
+							plain
+						/>
+					)}
+				</Match>
+				<Match when={codes() === null}>
+					<CloseButton request={props.request} />
+					<SignIn
+						view={props.request.view}
+						titleId="modal-title"
+						leadId="modal-message"
+						onSignedIn={done}
+						onSignedUp={(fresh) => {
+							modalState.hold(props.request);
+							setCodes(fresh);
+						}}
+					/>
+				</Match>
+			</Switch>
+		</div>
+	);
+}
+
+/**
+ * A desktop window's sign-in, while the system browser has it. The two buttons stay as they are
+ * through every step, so keyboard focus stays too: the first only looks disabled while the
+ * session is fetched.
+ */
+function WindowSignInBody(props: { request: Of<"window-sign-in"> }) {
+	const status = windowSignIn.status;
+	const failed = () => {
+		const now = status();
+		return now.step === "failed" ? now.message : null;
+	};
+	const finishing = () => status().step === "finishing";
+	return (
+		<Frame
+			request={props.request}
+			title="Finish signing in in your browser"
+			description="Your browser has opened Openware to sign you in. Come back to this window when you are done there."
+			actions={
+				<>
+					<CancelButton request={props.request} />
+					<button
+						type="button"
+						class="button button--primary modal__confirm"
+						data-autofocus=""
+						aria-disabled={finishing()}
+						aria-describedby={failed() === null ? undefined : "window-sign-in-error"}
+						onClick={() => windowSignIn.again()}
+					>
+						{failed() === null ? "Open browser again" : "Try again"}
+					</button>
+				</>
+			}
+		>
+			<FormError id="window-sign-in-error" message={failed()} />
+			<div role="status">
+				<Show when={failed() === null}>
+					<p class="loading">
+						<span class="spinner" aria-hidden="true" />
+						{finishing() ? "Signing in..." : "Waiting for your browser..."}
+					</p>
+				</Show>
+			</div>
+		</Frame>
+	);
+}
+
+/** A desktop window's About dialog: the app's version, its update channel and its updates. */
+function WindowAboutBody(props: { request: Of<"window-about"> }) {
+	const close = () => modalState.cancel(props.request);
+	return (
+		<Show when={program.state()}>
+			{(state) => (
+				<Frame
+					request={props.request}
+					title={`About ${state().name}`}
+					description={`Version ${state().version}`}
+					actions={<WindowAboutActions state={state()} onClose={close} />}
+				>
+					<WindowAbout state={state()} />
+				</Frame>
+			)}
+		</Show>
+	);
+}
+
 function Body(props: { request: ModalRequest }) {
 	const request = props.request;
+	if (request.kind === "sign-in") return <SignInBody request={request} />;
+	if (request.kind === "window-sign-in") return <WindowSignInBody request={request} />;
+	if (request.kind === "window-about") return <WindowAboutBody request={request} />;
 	if (request.kind === "confirm") return <ConfirmBody request={request} />;
 	if (request.kind === "choose-files") return <ChooseFilesBody request={request} />;
 	if (request.kind === "choose-app") return <ChooseAppBody request={request} />;
@@ -284,13 +449,17 @@ export function ModalHost() {
 			aria-describedby="modal-message"
 			onCancel={(event) => {
 				event.preventDefault();
-				modalState.cancel();
+				modalState.dismiss();
+			}}
+			onClose={() => {
+				// A browser may close the dialog on a second Escape even when the first was refused.
+				if (modalState.current() !== undefined && dialog?.open === false) dialog.showModal();
 			}}
 			onPointerDown={(event) => {
 				pressedBackdrop = event.target === dialog;
 			}}
 			onPointerUp={(event) => {
-				if (pressedBackdrop && event.target === dialog) modalState.cancel();
+				if (pressedBackdrop && event.target === dialog) modalState.dismiss();
 			}}
 		>
 			<Show when={modalState.current()} keyed>

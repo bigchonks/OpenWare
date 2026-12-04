@@ -1,4 +1,4 @@
-import { longestRunAtPeak, peakDb } from "@suite/e2e/audio";
+import { longestRunAtPeak, peakDb } from "@openware/e2e/audio";
 import {
 	applyEffect,
 	expect,

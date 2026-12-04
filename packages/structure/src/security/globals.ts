@@ -17,7 +17,7 @@ const GLOBAL_OBJECTS = new Set([
 const CONTAINERS = new Set([...GLOBAL_OBJECTS, "navigator", "document", "String"]);
 
 const BRIDGE =
-	"Load and save data through the bridge instead: `suite.files.open`, `suite.files.save`, `suite.scratch` or `suite.cloud`.";
+	"Load and save data through the bridge instead: `openware.files.open`, `openware.files.save`, `openware.scratch` or `openware.cloud`.";
 const DECODE = "to decode bytes, use `new TextDecoder().decode(bytes)`.";
 
 const network = (name: string): [string, string] => [
@@ -39,7 +39,7 @@ const windowObject = (name: string): [string, string] => [
 ];
 export const nodeApi = (name: string): [string, string] => [
 	"security:node",
-	`${code(name)} is a Node API, and tool code and its tests use none. Take data through the bridge, and read test fixtures with the helpers of \`@suite/e2e\` and \`@suite/tool-sdk/testing\`.`,
+	`${code(name)} is a Node API, and tool code and its tests use none. Take data through the bridge, and read test fixtures with the helpers of \`@openware/e2e\` and \`@openware/tool-sdk/testing\`.`,
 ];
 
 type Banned = Record<string, [rule: string, message: string]>;

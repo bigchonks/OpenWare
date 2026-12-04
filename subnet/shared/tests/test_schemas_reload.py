@@ -2,7 +2,7 @@ import json
 import os
 from pathlib import Path
 
-from suite_shared.schemas import problems
+from openware_shared.schemas import problems
 
 
 def test_a_schema_that_changes_in_the_same_folder_is_read_again(tmp_path: Path) -> None:

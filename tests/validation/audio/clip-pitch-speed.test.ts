@@ -1,4 +1,4 @@
-import { type Audio, lengthSeconds, zeroCrossingFrequency } from "@suite/e2e/audio";
+import { type Audio, lengthSeconds, zeroCrossingFrequency } from "@openware/e2e/audio";
 import { expect, test } from "vitest";
 import {
 	clipSpans,

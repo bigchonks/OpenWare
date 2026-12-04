@@ -1,4 +1,4 @@
-import type { Suite } from "@suite/tool-sdk";
+import type { Openware } from "@openware/tool-sdk";
 import { For, onMount, Show } from "solid-js";
 import { formatBytes } from "../../../shared/format-bytes.ts";
 import type { Inspection } from "../logic/build-report.ts";
@@ -67,8 +67,8 @@ function HistoryTable(props: { items: Inspection[] }) {
 	);
 }
 
-export function InspectPanel(props: { suite: Suite }) {
-	const state = createInspectState(props.suite);
+export function InspectPanel(props: { openware: Openware }) {
+	const state = createInspectState(props.openware);
 	const empty = () => state.history().length === 0;
 	onMount(() => void state.load());
 
@@ -88,6 +88,9 @@ export function InspectPanel(props: { suite: Suite }) {
 					</button>
 					<button type="button" onClick={() => void state.saveReport()} disabled={empty()}>
 						Save report
+					</button>
+					<button type="button" onClick={() => void state.sendReport()} disabled={empty()}>
+						Send report
 					</button>
 					<button type="button" class="quiet" onClick={() => void state.clear()} disabled={empty()}>
 						Clear

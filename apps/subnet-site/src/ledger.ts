@@ -18,6 +18,8 @@ export function describeRecord(record: LedgerRecord): string {
 		case "round":
 			return `Round finalized, ${Object.keys((body.merged as object | undefined) ?? {}).length} merges`;
 		case "control":
+			if (body.action === "owner_merge")
+				return `Owner merge into ${text(body.target)} as ${shortCommit(text(body.commit))}, ${count(body.criteria)} criteria and ${count(body.bugs)} bugs: ${text(body.reason)}`;
 			return `Owner control ${text(body.action)} ${text(body.target)}: ${text(body.reason)}`;
 	}
 }

@@ -1,4 +1,4 @@
-import { strongestFrequency } from "@suite/e2e/audio";
+import { strongestFrequency } from "@openware/e2e/audio";
 import { expect, test } from "vitest";
 import {
 	clipSpans,

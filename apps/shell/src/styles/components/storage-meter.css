@@ -2,7 +2,7 @@
 .storage-meter {
 	display: flex;
 	flex-direction: column;
-	gap: var(--suite-space-2);
+	gap: var(--openware-space-2);
 	min-inline-size: 0;
 }
 
@@ -11,14 +11,14 @@
 }
 
 .storage-meter__numbers {
-	color: var(--suite-text-muted);
+	color: var(--openware-text-muted);
 	font-variant-numeric: tabular-nums;
 }
 
 .storage-meter__used {
-	color: var(--suite-text);
-	font-size: var(--suite-font-size-2xl);
-	font-weight: var(--suite-font-weight-bold);
+	color: var(--openware-text);
+	font-size: var(--openware-font-size-2xl);
+	font-weight: var(--openware-font-weight-bold);
 	letter-spacing: -0.01em;
 }
 
@@ -27,22 +27,22 @@
 }
 
 .storage-meter__free {
-	color: var(--suite-text-muted);
-	font-size: var(--suite-font-size-sm);
+	color: var(--openware-text-muted);
+	font-size: var(--openware-font-size-sm);
 	font-variant-numeric: tabular-nums;
 }
 
 .storage-meter--compact {
-	gap: var(--suite-space-1);
+	gap: var(--openware-space-1);
 }
 
 .storage-meter--compact .storage-meter__numbers {
-	font-size: var(--suite-font-size-sm);
+	font-size: var(--openware-font-size-sm);
 }
 
 .storage-meter--compact .storage-meter__used {
-	font-size: var(--suite-font-size-md);
-	font-weight: var(--suite-font-weight-medium);
+	font-size: var(--openware-font-size-md);
+	font-weight: var(--openware-font-weight-medium);
 }
 
 .storage-meter--compact progress {

@@ -56,7 +56,7 @@ const CODE: MisplacedChange[] = [
 		'export const load = () => import("./logic/checksum.ts");',
 		/static `import`/,
 	),
-	rejects("fetch", "network", 'export const load = () => fetch("/x");', /`suite\.files\.open`/),
+	rejects("fetch", "network", 'export const load = () => fetch("/x");', /`openware\.files\.open`/),
 	rejects(
 		"fetch through globalThis",
 		"network",

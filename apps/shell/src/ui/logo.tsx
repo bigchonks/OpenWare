@@ -1,6 +1,6 @@
 import { createUniqueId } from "solid-js";
 
-/** The Suite mark: three app tiles and a dot on an accent square. Decorative; pair it with the name. */
+/** The Openware mark: three app tiles and a dot on an accent square. Decorative; pair it with the name. */
 export function Logo(props: { size?: number; class?: string }) {
 	const gradient = createUniqueId();
 	return (

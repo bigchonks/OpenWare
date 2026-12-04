@@ -1,4 +1,4 @@
-import type { HeadlessSession, PdfState } from "@suite/tool-sdk/headless";
+import type { HeadlessSession, PdfState } from "@openware/tool-sdk/headless";
 import { createSignal, For, onCleanup, onMount } from "solid-js";
 import { pages } from "../../../model/document.ts";
 import { clearSelection, isSelected } from "../../../model/selection.ts";

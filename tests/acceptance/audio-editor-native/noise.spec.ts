@@ -1,4 +1,4 @@
-import { bandDb, peakDb, rmsDb } from "@suite/e2e/audio";
+import { bandDb, peakDb, rmsDb } from "@openware/e2e/audio";
 import {
 	expect,
 	expectNear,

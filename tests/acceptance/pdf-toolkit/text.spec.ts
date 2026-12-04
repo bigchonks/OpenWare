@@ -1,5 +1,5 @@
+import { expect, fixtureFile, test } from "@openware/e2e";
 import type { Page } from "@playwright/test";
-import { expect, fixtureFile, test } from "@suite/e2e";
 import { addFromMenu, openToolkit, pages, savePdf, type Tool, texts } from "./support.ts";
 
 /** Adds notes.txt and checks the saved PDF holds its text on one page. */

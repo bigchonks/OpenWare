@@ -1,5 +1,5 @@
-import { expect, test } from "@suite/e2e";
-import { lengthSeconds, onsets } from "@suite/e2e/audio";
+import { expect, test } from "@openware/e2e";
+import { lengthSeconds, onsets } from "@openware/e2e/audio";
 import { expectNear, exportAudio, generate, openEditor, TOLERANCE } from "./support.ts";
 
 test("audio.rhythm-track.bars", async ({ page }) => {

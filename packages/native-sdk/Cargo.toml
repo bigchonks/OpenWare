@@ -1,12 +1,12 @@
 [package]
-name = "suite-native"
+name = "openware-native"
 version = "0.1.0"
 edition = "2024"
 license = "AGPL-3.0-only"
 publish = false
 
 [lib]
-name = "suite_native"
+name = "openware_native"
 
 # Its own Cargo workspace, like a native tool, so its tests build without one.
 [workspace]

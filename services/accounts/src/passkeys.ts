@@ -15,6 +15,12 @@ const uuidBytes = (id: string) =>
 
 const failed = (reason: string) => new HttpError(400, "VERIFICATION_FAILED", reason);
 
+/** The library's reason goes to the log; the user gets a sentence they can act on. */
+function refused(error: unknown): HttpError {
+	console.warn("Passkey refused:", error instanceof Error ? error.message : error);
+	return failed("The passkey was not accepted. Try again");
+}
+
 export function registrationOptions(
 	config: AccountsConfig,
 	user: { id: string; displayName: string },
@@ -48,9 +54,9 @@ export async function verifyRegistration(
 			requireUserVerification: false,
 		});
 	} catch (error) {
-		throw failed(error instanceof Error ? error.message : "The passkey was not accepted");
+		throw refused(error);
 	}
-	if (!result.verified) throw failed("The passkey was not accepted");
+	if (!result.verified) throw refused("not verified");
 	const { credential } = result.registrationInfo;
 	return {
 		id: credential.id,
@@ -93,8 +99,8 @@ export async function verifyAuthentication(
 			requireUserVerification: false,
 		});
 	} catch (error) {
-		throw failed(error instanceof Error ? error.message : "The passkey was not accepted");
+		throw refused(error);
 	}
-	if (!result.verified) throw failed("The passkey was not accepted");
+	if (!result.verified) throw refused("not verified");
 	return result.authenticationInfo.newCounter;
 }

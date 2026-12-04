@@ -2,7 +2,7 @@ import { createSignal } from "solid-js";
 import list from "./languages.json" with { type: "json" };
 
 // A tool's text in the person's language (docs/languages.md). A tool keeps one catalog for each of
-// the suite's languages in its `locales` folder: `en.json` is the source, which the tool imports,
+// Openware's languages in its `locales` folder: `en.json` is the source, which the tool imports,
 // and the others are fetched when the shell names one. `createText` gives the tool the function its
 // interface calls for every word it shows.
 
@@ -26,7 +26,7 @@ export const SOURCE: string = list.source;
  * catalog, which is how the interface check tells. */
 export const PSEUDO: string = list.pseudo;
 
-/** The suite's languages, the source first. */
+/** Openware's languages, the source first. */
 export const LANGUAGES: readonly Language[] = list.languages.map((each) => ({
 	code: each.code,
 	name: each.name,
@@ -62,7 +62,7 @@ export function language(): string {
 	return shown().code;
 }
 
-/** Whether `code` is one of the suite's languages, or the pseudo-language. */
+/** Whether `code` is one of Openware's languages, or the pseudo-language. */
 export function isLanguage(code: string): boolean {
 	return code === PSEUDO || LANGUAGES.some((each) => each.code === code);
 }
@@ -78,7 +78,7 @@ export function direction(): "ltr" | "rtl" {
  * in the language it was in, and the promise rejects.
  */
 export async function setLanguage(code: string, load: Loader): Promise<void> {
-	if (!isLanguage(code)) throw new Error(`${code} is not one of the suite's languages`);
+	if (!isLanguage(code)) throw new Error(`${code} is not one of Openware's languages`);
 	wanted = code;
 	const catalog = code === SOURCE || code === PSEUDO ? null : await load(code);
 	// A later call that settled first has the last word.

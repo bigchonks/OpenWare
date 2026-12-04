@@ -1,4 +1,4 @@
-import { type Audio, rmsDb, sameSamples, zeroCrossingFrequency } from "@suite/e2e/audio";
+import { type Audio, rmsDb, sameSamples, zeroCrossingFrequency } from "@openware/e2e/audio";
 import {
 	type App,
 	expect,

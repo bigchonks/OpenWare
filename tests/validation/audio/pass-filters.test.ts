@@ -1,4 +1,4 @@
-import { componentDb, rmsDb } from "@suite/e2e/audio";
+import { componentDb, rmsDb } from "@openware/e2e/audio";
 import { expect, test } from "vitest";
 import { exported, fixtureAudio, openEditor, selectAll } from "./support.ts";
 

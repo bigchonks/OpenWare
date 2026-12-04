@@ -1,5 +1,5 @@
+import { expectAccessible } from "@openware/e2e";
 import { expect, type Page, test } from "@playwright/test";
-import { expectAccessible } from "@suite/e2e";
 
 // Passkeys need an authenticator. Chromium provides a virtual one through the DevTools protocol;
 // Firefox and WebKit have no equivalent, so these tests run in Chromium only.
@@ -23,10 +23,14 @@ async function withPasskeys(page: Page): Promise<void> {
 	});
 }
 
+/** Creates a passkey account on the Account page, whose panel opens on signing in. */
 async function signUp(page: Page, name: string): Promise<string[]> {
 	await page.goto("/account");
+	await page.getByRole("button", { name: "Create an account" }).click();
+	await page.getByRole("button", { name: "Use a passkey instead" }).click();
+	await expect(page.getByLabel("Your name")).toBeFocused();
 	await page.getByLabel("Your name").fill(name);
-	await page.getByRole("button", { name: "Create account with a passkey" }).click();
+	await page.getByRole("button", { name: "Create account", exact: true }).click();
 	// The codes are shown once, so their heading takes focus and a screen reader announces them.
 	await expect(page.getByRole("heading", { name: "Save your recovery codes" })).toBeFocused();
 	const codes = await page.locator(".recovery-codes li").allTextContents();
@@ -38,9 +42,12 @@ async function signUp(page: Page, name: string): Promise<string[]> {
 const pageHeading = (page: Page) =>
 	page.getByRole("heading", { name: "Account", exact: true, level: 1 });
 
-/** Recovery code sign-in sits in the collapsed "Lost your passkeys?" section. */
+/** The signed-in user's menu in the header, named after them. */
+const accountMenu = (page: Page, name: string) =>
+	page.getByRole("banner").getByRole("button", { name: `Account: ${name}` });
+
 async function signInWithCode(page: Page, code: string): Promise<void> {
-	await page.getByRole("button", { name: "Lost your passkeys?" }).click();
+	await page.getByRole("button", { name: "Use a recovery code" }).click();
 	await page.getByLabel("Recovery code", { exact: true }).fill(code);
 	await page.getByRole("button", { name: "Sign in with a recovery code" }).click();
 }
@@ -51,19 +58,83 @@ test("a passkey account signs up, signs out and signs back in", async ({ page })
 	expect(codes).toHaveLength(10);
 	await expect(page.getByRole("heading", { name: "Ada" })).toBeVisible();
 	await expect(pageHeading(page)).toBeFocused();
-	await expect(page.getByText("Free plan")).toBeVisible();
-	await expect(page.getByRole("banner").getByRole("link", { name: "Account" })).toBeVisible();
+	await expect(page.getByRole("main").getByText("Free plan")).toBeVisible();
+	await expect(accountMenu(page, "Ada")).toBeVisible();
 	await expectAccessible(page);
 
-	await page.getByRole("button", { name: "Sign out" }).click();
+	await page.getByRole("main").getByRole("button", { name: "Sign out" }).click();
 	await expect(page.getByRole("button", { name: "Sign in with a passkey" })).toBeVisible();
 	await expect(pageHeading(page)).toBeFocused();
 	await expectAccessible(page);
 
-	await page.getByRole("button", { name: "Sign in with a passkey" }).click();
+	// On the Account page the header's Sign in leads to the panel already there.
+	await page.getByRole("banner").getByRole("button", { name: "Sign in" }).click();
+	await expect(page.getByRole("button", { name: "Continue with Google" })).toBeFocused();
+	await expect(page.getByRole("dialog")).toBeHidden();
+	await page.keyboard.press("Tab");
+	await expect(page.getByRole("button", { name: "Sign in with a passkey" })).toBeFocused();
+	await page.keyboard.press("Enter");
 	await expect(page.getByRole("heading", { name: "Ada" })).toBeVisible();
 	await page.reload();
 	await expect(page.getByRole("heading", { name: "Ada" })).toBeVisible();
+});
+
+test("an account is created and used from a dialog, without leaving the page", async ({ page }) => {
+	await withPasskeys(page);
+	await page.goto("/files?tab=cloud");
+	await page.getByRole("button", { name: "Create free account" }).click();
+	const dialog = page.getByRole("dialog");
+	await dialog.getByRole("button", { name: "Use a passkey instead" }).click();
+	await dialog.getByLabel("Your name").fill("Grace Hopper");
+	await expectAccessible(page);
+	await dialog.getByRole("button", { name: "Create account", exact: true }).click();
+
+	// The codes are shown once: Escape and the backdrop leave them on screen.
+	const codes = page.getByRole("dialog", { name: "Save your recovery codes" });
+	await expect(codes.locator(".recovery-codes li")).toHaveCount(10);
+	await page.keyboard.press("Escape");
+	await page.keyboard.press("Escape");
+	await page.mouse.click(5, 5);
+	await expect(codes).toBeVisible();
+	await expectAccessible(page);
+	await codes.getByRole("button", { name: "I have saved them" }).click();
+
+	await expect(dialog).toBeHidden();
+	await expect(page).toHaveURL(/\/files\?tab=cloud$/);
+	await expect(page.getByText("Signed in as Grace Hopper")).toBeVisible();
+	await expect(page.getByText("No files in your cloud yet.")).toBeVisible();
+
+	// The header menu signs out from any page, and the page follows.
+	await accountMenu(page, "Grace Hopper").click();
+	await expectAccessible(page);
+	await page.keyboard.press("Escape");
+	await expect(accountMenu(page, "Grace Hopper")).toBeFocused();
+	await accountMenu(page, "Grace Hopper").click();
+	await page.getByRole("banner").getByRole("button", { name: "Sign out" }).click();
+	await expect(
+		page.getByRole("heading", { name: "Sign in to see your cloud files" }),
+	).toBeVisible();
+
+	await page.getByRole("banner").getByRole("button", { name: "Sign in" }).click();
+	await page.getByRole("dialog").getByRole("button", { name: "Sign in with a passkey" }).click();
+	await expect(page.getByText("No files in your cloud yet.")).toBeVisible();
+	await expect(page).toHaveURL(/\/files\?tab=cloud$/);
+});
+
+test("signing in or out in one tab shows in the other", async ({ page, context }) => {
+	await withPasskeys(page);
+	await signUp(page, "Katherine");
+	const other = await context.newPage();
+	await other.goto("/files?tab=cloud");
+	await expect(accountMenu(other, "Katherine")).toBeVisible();
+
+	await page.getByRole("main").getByRole("button", { name: "Sign out" }).click();
+	await expect(
+		other.getByRole("heading", { name: "Sign in to see your cloud files" }),
+	).toBeVisible();
+
+	await page.getByRole("button", { name: "Sign in with a passkey" }).click();
+	await expect(accountMenu(other, "Katherine")).toBeVisible();
 });
 
 test("a recovery code signs in once without a passkey", async ({ page, browser }) => {
@@ -76,7 +147,7 @@ test("a recovery code signs in once without a passkey", async ({ page, browser }
 	await expect(elsewhere.getByRole("heading", { name: "Grace" })).toBeVisible();
 	await expect(elsewhere.getByText("9 of 10 unused")).toBeVisible();
 
-	await elsewhere.getByRole("button", { name: "Sign out" }).click();
+	await elsewhere.getByRole("main").getByRole("button", { name: "Sign out" }).click();
 	await expect(elsewhere.getByRole("button", { name: "Sign in with a passkey" })).toBeVisible();
 	await signInWithCode(elsewhere, code);
 	await expect(elsewhere.getByRole("alert")).toHaveText("That code does not work");

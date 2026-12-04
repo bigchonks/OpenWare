@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
+import { addCloudFile, signIn, testFile } from "@openware/e2e";
 import { expect, test } from "@playwright/test";
-import { addCloudFile, signIn, testFile } from "@suite/e2e";
 import { keepSample, openCloudFiles, SAMPLE } from "./helpers.ts";
 
 test("a device file is deleted only after the user confirms", async ({ page }) => {
@@ -53,9 +53,18 @@ test("the Cloud tab asks a signed-out visitor to sign in", async ({ page }) => {
 	await page.reload();
 	await expect(page.getByRole("tab", { name: "Cloud" })).toHaveAttribute("aria-selected", "true");
 
-	await panel.getByRole("link", { name: "Sign in" }).click();
-	await expect(page).toHaveURL(/\/account$/);
-	await expect(page.getByRole("button", { name: "Sign in with a passkey" })).toBeVisible();
+	// Signing in happens in a dialog over the page, which stays where it is.
+	await panel.getByRole("button", { name: "Sign in" }).click();
+	const dialog = page.getByRole("dialog", { name: "Sign in to Openware" });
+	await expect(dialog.getByRole("button", { name: "Continue with Google" })).toBeFocused();
+	await page.keyboard.press("Escape");
+	await expect(dialog).toBeHidden();
+	await expect(page).toHaveURL(/\/files\?tab=cloud$/);
+
+	await panel.getByRole("button", { name: "Create free account" }).click();
+	const signUp = page.getByRole("dialog", { name: "Create your account" });
+	await expect(signUp.getByRole("button", { name: "Continue with Google" })).toBeFocused();
+	await expect(signUp.getByLabel("Your name")).toBeVisible();
 });
 
 test.describe("signed in", () => {

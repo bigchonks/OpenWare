@@ -1,5 +1,5 @@
-import { type Audio, peakDb, sameSamples } from "@suite/e2e/audio";
-import type { NativeLocator, NodeRef } from "@suite/e2e/native";
+import { type Audio, peakDb, sameSamples } from "@openware/e2e/audio";
+import type { NativeLocator, NodeRef } from "@openware/e2e/native";
 import {
 	type App,
 	button,

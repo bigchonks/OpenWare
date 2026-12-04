@@ -3,12 +3,12 @@ import time
 from pathlib import Path
 from typing import cast
 
-from suite_chain.keys import dev_keys, verify
-from suite_coordinator.db import migrate, session_factory
-from suite_coordinator.ledger_store import append, records
-from suite_coordinator.service import Coordinator
-from suite_coordinator.worker import RoundWorker
-from suite_shared.ledger import chain_problems
+from openware_chain.keys import dev_keys, verify
+from openware_coordinator.db import migrate, session_factory
+from openware_coordinator.ledger_store import append, records
+from openware_coordinator.service import Coordinator
+from openware_coordinator.worker import RoundWorker
+from openware_shared.ledger import chain_problems
 
 
 def test_the_clock_keeps_ticking_while_an_evaluation_step_blocks() -> None:

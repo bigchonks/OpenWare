@@ -3,7 +3,7 @@ import { basename, dirname, join, resolve } from "node:path";
 import type { HeadlessFile, HeadlessSession } from "../../../tool-sdk/src/headless/index.ts";
 
 // One session of a browser tool for a script or an agent: files are paths here and bytes in the
-// tool, and the folders its files may be in are kept, as suite_native::agent keeps them.
+// tool, and the folders its files may be in are kept, as openware_native::agent keeps them.
 
 export class AgentSession {
 	private readonly tool: HeadlessSession;

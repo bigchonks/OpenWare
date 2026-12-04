@@ -127,13 +127,13 @@ const LIGHT: Record<keyof typeof DARK, string> = {
 
 const PALETTES: Record<ThemeMode, Record<keyof typeof DARK, string>> = { light: LIGHT, dark: DARK };
 
-export const TOKEN_PREFIX = "--suite-";
+export const TOKEN_PREFIX = "--openware-";
 
 export function themeFor(mode: ThemeMode): Theme {
 	return { mode, tokens: { ...SHARED, ...PALETTES[mode] } };
 }
 
-/** Sets every token as a `--suite-<name>` custom property and the `color-scheme` on `root`. */
+/** Sets every token as a `--openware-<name>` custom property and the `color-scheme` on `root`. */
 export function applyTheme(theme: Theme, root: HTMLElement): void {
 	for (const [name, value] of Object.entries(theme.tokens)) {
 		root.style.setProperty(`${TOKEN_PREFIX}${name}`, value);

@@ -7,9 +7,9 @@ import { publishWorkingTree } from "./publisher.ts";
 
 const { values: options } = parseArgs({
 	options: {
-		api: { type: "string", default: process.env.SUITE_RELEASE_API ?? "http://127.0.0.1:4176" },
-		token: { type: "string", default: process.env.SUITE_RELEASE_TOKEN ?? "local-admin" },
-		fixtures: { type: "boolean", default: process.env.SUITE_TEST_TOOLS === "1" },
+		api: { type: "string", default: process.env.OPENWARE_RELEASE_API ?? "http://127.0.0.1:4176" },
+		token: { type: "string", default: process.env.OPENWARE_RELEASE_TOKEN ?? "local-admin" },
+		fixtures: { type: "boolean", default: process.env.OPENWARE_TEST_TOOLS === "1" },
 		promote: { type: "boolean", default: false },
 		// Publishes this tool alone and keeps the rest of the staging release. May be repeated.
 		only: { type: "string", multiple: true },

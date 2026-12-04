@@ -60,7 +60,7 @@ export function QuickSearch() {
 		<dialog
 			ref={dialog}
 			class="quick-search"
-			aria-label="Search Suite"
+			aria-label="Search Openware"
 			onClose={quickSearch.hide}
 			onPointerDown={(event) => {
 				pressedBackdrop = event.target === dialog;
@@ -73,7 +73,7 @@ export function QuickSearch() {
 				<div class="quick-search__panel">
 					<AppSearch
 						id="quick-search"
-						label="Search Suite"
+						label="Search Openware"
 						placeholder="Search apps, or name software you know"
 						launcher
 						onOpen={quickSearch.hide}

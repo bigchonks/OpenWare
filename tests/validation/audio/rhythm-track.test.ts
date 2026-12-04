@@ -1,4 +1,4 @@
-import { lengthSeconds, onsets } from "@suite/e2e/audio";
+import { lengthSeconds, onsets } from "@openware/e2e/audio";
 import { expect, test } from "vitest";
 import { emptyEditor, expectNear, exported, TOLERANCE } from "./support.ts";
 

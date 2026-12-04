@@ -1,6 +1,6 @@
 import { createRoot, createSignal } from "solid-js";
 
-const STORAGE_KEY = "suite.recent";
+const STORAGE_KEY = "openware.recent";
 export const RECENT_LIMIT = 6;
 
 type Store = Pick<Storage, "getItem" | "setItem">;

@@ -1,7 +1,7 @@
 from pathlib import Path
 
-from suite_coordinator.merging import _note_refusals, pushed_merges, refusals
-from suite_harness.git import run_git
+from openware_coordinator.merging import _note_refusals, pushed_merges, refusals
+from openware_harness.git import run_git
 
 
 def test_merges_on_main_are_read_from_the_last_line_of_each_commit_message(tmp_path: Path) -> None:

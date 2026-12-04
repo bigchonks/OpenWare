@@ -4,7 +4,7 @@ Status: accepted.
 
 ## Context
 
-The shell opened on the tool catalog at `/`, so first-time visitors saw a list before learning what Suite is, and `/tools/<id>` was a tool's about page. Each app also needed something to recognise it by in the catalog and the workspace. Miners could supply icons, but that needs a new field in the manifest schema, and icons drawn by many miners would not look like one product.
+The shell opened on the tool catalog at `/`, so first-time visitors saw a list before learning what Openware is, and `/tools/<id>` was a tool's about page. Each app also needed something to recognise it by in the catalog and the workspace. Miners could supply icons, but that needs a new field in the manifest schema, and icons drawn by many miners would not look like one product.
 
 ## Decision
 

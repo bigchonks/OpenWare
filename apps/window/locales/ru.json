@@ -1,0 +1,9 @@
+{
+	"app.name": "Openware",
+	"save.title": "Сохранить файл",
+	"problem.app": "В этой программе нет приложения. Скачайте приложение с сайта Openware или установите его через приложение Openware.",
+	"problem.damaged": "Этот загруженный файл приложения повреждён ({reason}). Скачайте приложение снова с сайта Openware или установите его через приложение Openware.",
+	"problem.channel": "{channel} не является каналом обновлений.",
+	"problem.webview2": "Для показа приложения нужен Microsoft Edge WebView2. Установите его с https://go.microsoft.com/fwlink/p/?LinkId=2124703 и откройте приложение снова.",
+	"problem.engine": "Не удалось открыть окно приложения: {reason}"
+}

@@ -1,4 +1,4 @@
-import { expect, test } from "@suite/e2e";
+import { expect, test } from "@openware/e2e";
 import { alpha, alphaTiles, choose, expectPages, openPdf, savePdf, texts } from "./support.ts";
 
 test("pdf.reverse.all", async ({ page }) => {

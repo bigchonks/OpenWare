@@ -1,4 +1,4 @@
-export const SESSION_COOKIE = "suite_session";
+export const SESSION_COOKIE = "openware_session";
 const MAX_JSON_BYTES = 64 * 1024;
 
 export class HttpError extends Error {

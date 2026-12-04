@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from suite_shared.files import write_atomic
+from openware_shared.files import write_atomic
 
 
 def test_replaces_the_file_and_leaves_nothing_else(tmp_path: Path) -> None:
@@ -22,7 +22,7 @@ def test_a_write_that_fails_keeps_the_old_contents(
     def killed(_descriptor: int) -> None:
         raise OSError("power loss")
 
-    monkeypatch.setattr("suite_shared.files.os.fsync", killed)
+    monkeypatch.setattr("openware_shared.files.os.fsync", killed)
     with pytest.raises(OSError, match="power loss"):
         write_atomic(path, "new")
     assert path.read_text() == "old"

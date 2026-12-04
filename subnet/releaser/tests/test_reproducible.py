@@ -7,18 +7,18 @@ from pathlib import Path
 import pytest
 
 from e2e.scenario import build_full_repo
-from suite_harness.gates.build import (
+from openware_harness.gates.build import (
     DOCKER_PATHS,
     build_candidate_tree,
     candidate_steps,
     crate_names,
 )
-from suite_harness.gates.record import GateLog
-from suite_harness.sandbox.image import ensure_image
-from suite_harness.sandbox.trees import Tree, copy_tree
-from suite_releaser.build_id import build_id, digest_tree
-from suite_releaser.builder import build_main
-from suite_shared.scoring import load_scoring
+from openware_harness.gates.record import GateLog
+from openware_harness.sandbox.image import ensure_image
+from openware_harness.sandbox.trees import Tree, copy_tree
+from openware_releaser.build_id import build_id, digest_tree
+from openware_releaser.builder import build_main
+from openware_shared.scoring import load_scoring
 
 pytestmark = pytest.mark.docker
 

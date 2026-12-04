@@ -1,5 +1,5 @@
+import { openTool, signIn } from "@openware/e2e";
 import { expect, type Frame, type Page, test } from "@playwright/test";
-import { openTool, signIn } from "@suite/e2e";
 
 type WithBridge = { bridge: { connect(): Promise<unknown> } };
 
@@ -36,7 +36,7 @@ test("focus mode hides the app bar's chrome until it is turned off", async ({ pa
 	const toggle = bar.getByRole("button", { name: "Focus mode" });
 	const language = bar.getByRole("combobox", { name: "Language", exact: true });
 	const chrome = [
-		bar.getByRole("link", { name: "Suite home" }),
+		bar.getByRole("link", { name: "Openware home" }),
 		bar.getByRole("link", { name: "Details" }),
 	];
 	await expect(toggle).toHaveAttribute("aria-pressed", "false");

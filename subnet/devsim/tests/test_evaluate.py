@@ -4,12 +4,12 @@ import json
 from pathlib import Path
 
 from devsim.tests.sim_fixture import git
-from suite_devsim import gitrepo
-from suite_devsim.evaluate import Evaluator
-from suite_devsim.settings import Settings
-from suite_harness.local.base import BaseResults, BaseTree
+from openware_devsim import gitrepo
+from openware_devsim.evaluate import Evaluator
+from openware_devsim.settings import Settings
+from openware_harness.local.base import BaseResults, BaseTree
 
-LINKED = "tools/pdf-toolkit/node_modules/@suite/tool-build"
+LINKED = "tools/pdf-toolkit/node_modules/@openware/tool-build"
 OWNER_FILE = "packages/tool-build/src/index.ts"
 
 

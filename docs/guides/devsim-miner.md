@@ -9,7 +9,7 @@ It runs on Windows, macOS and Linux. It calls git, pnpm and node directly and ne
 - git. On Windows, Git for Windows.
 - Node.js 24 or newer, and pnpm at the version in the repository's `package.json`: `npm install -g pnpm@12.16.1`. Node.js 25 and later no longer ship corepack, so `corepack enable` works only on Node.js 24.
 - [uv](https://docs.astral.sh/uv/). It installs Python 3.12 by itself.
-- A miner token from the owner, made with `suite-devsim miner add <name>`.
+- A miner token from the owner, made with `openware-devsim miner add <name>`.
 - An agent: an API key for Anthropic or for an OpenAI-compatible endpoint, or a command-line agent such as Claude Code, installed and signed in.
 - About 10 GB of free disk for dependencies and cached builds.
 - For a native project, such as `audio-editor-native`: Linux, or WSL 2 on Windows, with Rust and the packages listed under Native projects in [docs/devsim.md](../devsim.md). Native tools are checked in a Linux desktop session, so the miner refuses them on Windows itself.
@@ -21,18 +21,18 @@ To keep the agent, the builds and Playwright's browsers off your PC, run the min
 The miner code is in the repository you mine, so clone it first. Clone in full: no `--depth` or `--filter`, because the check makes local copies of the base.
 
 ```sh
-git clone --config core.autocrlf=false --config core.longpaths=true --branch staging https://suite-sim.example.com/git/repo.git suite
+git clone --config core.autocrlf=false --config core.longpaths=true --branch staging https://suite-sim.example.com/git/repo.git openware
 ```
 
 git asks for a username and password: any username works, and the password is your token. `core.autocrlf=false` keeps the files' LF line endings, so Biome sees the same files as the validator; `core.longpaths=true` matters only on Windows.
 
 ## Put your secrets in .env
 
-Create a file named `.env` in the clone's root folder (`suite/.env`) with your token, the sim's address and, for API mode, your key:
+Create a file named `.env` in the clone's root folder (`openware/.env`) with your token, the sim's address and, for API mode, your key:
 
 ```sh
-SUITE_DEVSIM_TOKEN=<your token>
-SUITE_DEVSIM_SERVER=https://suite-sim.example.com
+OPENWARE_DEVSIM_TOKEN=<your token>
+OPENWARE_DEVSIM_SERVER=https://suite-sim.example.com
 ANTHROPIC_API_KEY=<key, for API mode with Anthropic>
 OPENAI_API_KEY=<key, for API mode with an OpenAI-compatible endpoint>
 ```
@@ -47,7 +47,7 @@ OPENAI_API_KEY=<key, for API mode with an OpenAI-compatible endpoint>
 The container holds Node.js, pnpm, uv, Claude Code and its own clone of the repository, so nothing the agent or the browsers run touches your PC. It works with Docker Desktop on Windows and macOS and with Docker Engine on Linux. After the two steps above:
 
 ```sh
-cd suite/subnet/agent-miner/docker
+cd openware/subnet/agent-miner/docker
 docker compose build
 docker compose run --rm miner claude
 docker compose up -d
@@ -64,22 +64,22 @@ While it runs, the miner's page is at http://localhost:8190 on your computer. Se
 Each time it starts, the container fetches the latest `staging` into its own clone, runs `init`, and then mines every project's rounds. After an owner update to the miner, `docker compose restart` starts it on the new code at once. The start script and the image come from this folder, so a change to them needs `git pull` in your clone first, then `docker compose build` and `docker compose up -d`. `docker compose stop` stops it.
 
 - Your `.env` is mounted read-only, and the container copies it into its own clone each time it starts, so after you edit it, run `docker compose restart`. Its values are not passed on as environment variables, so, as on a PC, Claude Code does not get them.
-- The container's clone, the cache and Claude Code's sign-in are kept in the Docker volume `suite-miner_home`, not in your folder. `docker compose down -v` deletes the container and the volume.
+- The container's clone, the cache and Claude Code's sign-in are kept in the Docker volume `openware-miner_home`, not in your folder. `docker compose down -v` deletes the container and the volume.
 - Only two setup steps run as root inside the container: installing pnpm and the browsers' system libraries, in the versions the clone asks for. Root takes nothing from the clone but those two version numbers, runs only the image's own programs, and gets Playwright for the system libraries from the npm registry, so nothing the unprivileged user can change runs as root. The miner, the agent and the browsers run as that unprivileged user, and the container cannot regain root.
 - While the miner runs, `docker compose exec miner agent-miner status` shows your results. When it is stopped, use `docker compose run --rm miner agent-miner <command>` instead. For API mode, run `docker compose run --rm miner agent-miner init --agent anthropic` once before `up`; later starts keep that choice.
 
 ## Set up
 
 ```sh
-cd suite/subnet
-uv run --package suite-agent-miner agent-miner init --agent cli
+cd openware/subnet
+uv run --package openware-agent-miner agent-miner init --agent cli
 ```
 
 `init`:
 
-1. Checks the token and reads your miner name from the server at `SUITE_DEVSIM_SERVER`, or at `--server` if you give it.
+1. Checks the token and reads your miner name from the server at `OPENWARE_DEVSIM_SERVER`, or at `--server` if you give it.
 2. Adds the sim as the git remote `devsim` and keeps `.agent-miner/` out of git. The token header for the remote goes into `.git/agent-miner.config`, a file only you can read, which the clone's git config includes; `git fetch devsim` and `git push devsim` by hand use it too.
-3. Saves the settings in `~/.suite-agent-miner/config.yaml` (on Windows, `%USERPROFILE%\.suite-agent-miner\config.yaml`). The token stays in `.env` and is not copied there.
+3. Saves the settings in `~/.openware-agent-miner/config.yaml` (on Windows, `%USERPROFILE%\.openware-agent-miner\config.yaml`). The token stays in `.env` and is not copied there.
 4. Installs the dependencies and Playwright's Chromium, Firefox and WebKit, and builds the shell and the project's tool. The first time takes a while. The check itself runs no browser: its validation tests are code tests against the tool's headless session ([validation.md](../validation.md)). The browsers are for the tool's own browser tests, which the owner's winner check runs. On Linux they may need system libraries: `pnpm exec playwright install-deps` installs them, as root.
 
 `--agent` picks the agent: `cli`, `anthropic` or `openai`. Run `init` again at any time; it keeps your other settings. `agent-miner --config <file> <command>` uses another settings file.
@@ -107,7 +107,7 @@ Another agent that takes the file's path instead:
     command: [my-agent, --instructions, "{prompt_file}"]
 ```
 
-The prompt tells the agent to run the check itself with `uv run --project "<clone>/subnet" --package suite-agent-miner agent-miner check` from the folder it works in, and to run single test files with `--files`. The check uses the miner's own code from your clone and checks the folder it is run from, which is a project's copy when the miner works on several projects at once. The check takes several minutes, longer than Claude Code's usual two-minute limit for a shell command, so the miner sets `BASH_DEFAULT_TIMEOUT_MS` to 30 minutes and `BASH_MAX_TIMEOUT_MS` to 60 minutes for the agent unless you set them yourself. `--dangerously-skip-permissions` lets Claude Code run any command without asking, so use a clone that holds nothing else.
+The prompt tells the agent to run the check itself with `uv run --project "<clone>/subnet" --package openware-agent-miner agent-miner check` from the folder it works in, and to run single test files with `--files`. The check uses the miner's own code from your clone and checks the folder it is run from, which is a project's copy when the miner works on several projects at once. The check takes several minutes, longer than Claude Code's usual two-minute limit for a shell command, so the miner sets `BASH_DEFAULT_TIMEOUT_MS` to 30 minutes and `BASH_MAX_TIMEOUT_MS` to 60 minutes for the agent unless you set them yourself. `--dangerously-skip-permissions` lets Claude Code run any command without asking, so use a clone that holds nothing else.
 
 ### API mode
 
@@ -155,7 +155,7 @@ For an OpenAI-compatible endpoint: `init --agent openai --model <model> --base-u
 | `jobs` | `3` | Check steps that run at the same time |
 | `push_margin_seconds` | `120` | With `agent-miner round`, time kept free before the round closes, for the last push |
 | `max_fix_rounds` | `3` | How often the agent gets the check's findings back for one task |
-| `cache` | `~/.suite-agent-miner/cache` | Dependencies, builds, logs and reports |
+| `cache` | `~/.openware-agent-miner/cache` | Dependencies, builds, logs and reports |
 | `interface_host` | `127.0.0.1` | The address the miner's page listens on |
 | `interface_port` | `8190` | The port of the miner's page; `0` turns the page off |
 | `project_settings` | none | Each project's picked tasks, model, effort and limits. The miner's page writes them; see below. |
@@ -173,6 +173,7 @@ project_settings:
     effort: high
     time_limit_minutes: 30          # agent time for the project in one round
     max_fix_rounds: 2
+    direct: false                   # true: no rounds, every agent run goes to staging
     task_settings:
       pdf.merge: {model: sonnet, effort: max, time_limit_minutes: 15}
 ```
@@ -182,7 +183,7 @@ Every setting is optional. A task's own setting comes first, then its project's,
 ## Check your work
 
 ```sh
-uv run --package suite-agent-miner agent-miner check
+uv run --package openware-agent-miner agent-miner check
 ```
 
 This is the validator's check: the same code, the same commands and the same order. It checks the whole working tree against the round's base and prints the gates, the validation tests that newly pass and the score. `--json` prints the full report, `--base` and `--project` pick another base or project. Changes outside `tools/<project>/` fail the scope gate.
@@ -198,7 +199,7 @@ Checks take turns. While the miner runs its own check of the same project, the c
 A test cannot say that a label breaks in the middle of a word, that a toolbar runs past the edge of the window, or that the window stops answering after Play. Someone has to look. `agent-miner look` shows the agent, or you, the tool as it stands in the working tree:
 
 ```sh
-uv run --package suite-agent-miner agent-miner look --project audio-editor-native --run transport.play
+uv run --package openware-agent-miner agent-miner look --project audio-editor-native --run transport.play
 ```
 
 It builds the tool, opens it with a file a person would open, runs the session commands after `--run`, and saves pictures of the window, by default 1 and 4 seconds after the commands (`--after` sets the times). It prints where the pictures are, which commands did not run, whether anything moved between two pictures, and whether the app was still running at the end. It decides nothing.
@@ -212,8 +213,8 @@ In CLI mode the miner tells the agent to run it before every full check and to o
 ## Mine
 
 ```sh
-uv run --package suite-agent-miner agent-miner round
-uv run --package suite-agent-miner agent-miner run
+uv run --package openware-agent-miner agent-miner round
+uv run --package openware-agent-miner agent-miner run
 ```
 
 `round` works on one round of each ticked project, waiting for each to open, then stops. `run` works on every round until you stop it with Ctrl+C.
@@ -235,6 +236,25 @@ When a round opens on a newer base, as after a merge, the work moves onto it bef
 Each push goes into the round open at the time; the last commit pushed in a round is your submission in that round. The miner remembers its best push on each project's base in `.agent-miner/pushed.json`, so while the base stays the same, later work, after a restart too, pushes again only with a higher value.
 
 The time each project's last whole check took is kept in `<cache>/state.json` and goes into the agent's prompt. `agent-miner round` uses it too: it keeps each project's work within its next round, skips the round if it closes too soon for the agent and one check, stops the agent at the closing time less `push_margin_seconds` and that check time, and the last commit pushed before the round closes is the submission.
+
+### Direct merges
+
+Direct merges are for the owner's own miner: the work goes into staging at once, with no round and no check by the sim ([docs/devsim.md](../devsim.md#direct-merges)). They need two switches:
+
+1. The owner allows your miner direct merges. On the sim's website, signed in with the owner token, open `/owner` (such as `https://<sim address>/owner`), find the miner in the Miners table and press Allow direct merges. On the sim's server, `openware-devsim miner direct <name> on` does the same.
+2. You turn direct work on for a project: tick Direct merges in the project's settings on the miner's page, run `agent-miner direct on --project <project>` (without `--project`, every ticked project), or set `direct: true` under the project in `project_settings`. The page's change applies when the project next starts; the command's and the file's when the miner next starts.
+
+A project set to direct work has no rounds for the miner:
+
+- **Start.** The work starts at once on the staging head, without waiting for a round.
+- **Every agent run is pushed.** After each run the miner commits `tools/<project>/` and pushes it to `refs/heads/direct/<name>/<project>`, whether or not the check then passes. The sim merges the push if it keeps to the tool directory and builds, and the tool is on staging a few minutes later.
+- **The check still runs.** Its findings go back to the agent as in a round, up to `max_fix_rounds` times for each task, and each fix run is pushed too. The agent is told that its work is merged after every run and to leave the tool building.
+- **The base stays.** Your own merges move staging, and the work stays on the base it started on, so no base is prepared again after each push. The work moves onto the staging head only when something else changed the project there, such as an owner update to its spec.
+- **Then the next stretch.** When the project's tasks run out, the work ends. It starts again on the new staging head once your last push has merged, and once more after a push the sim refused, so the agent can repair it. With nothing pushed and nothing changed for the project on staging, the miner waits: there is nothing new to work on. The same holds after Stop project. To start it at once, untick the project on the miner's page and tick it again.
+
+The miner's log and `agent-miner status` say what became of each push: merged, with the staging commit it became, or refused, with the reason. If the owner has not allowed your miner direct merges, the miner says so once and works the project in rounds.
+
+Staging then holds whatever the agent left, so turn direct work off again before the project's rounds matter: a base that fails lint opens no round for anybody.
 
 ### Several projects at once
 
@@ -299,7 +319,7 @@ The page answers only requests addressed to this computer (`localhost` or `127.0
 
 ## Results
 
-`agent-miner status` lists your pushes in open rounds, with when each project's round closes, and your submissions with their status, value, rank and error code. A push becomes a submission when its project's round closes; the sim then checks and ranks it. The results page at the server's address shows each submission's gates, tests, score breakdown, logs and diff; sign in with your token.
+`agent-miner status` lists your pushes in open rounds, with when each project's round closes, and your submissions with their status, value, rank and error code. With direct merges it also lists your latest direct pushes: merged, with the staging commit each became, or refused, with the reason. A push becomes a submission when its project's round closes; the sim then checks and ranks it. The results page at the server's address shows each submission's gates, tests, score breakdown, logs and diff; sign in with your token.
 
 ## Files
 

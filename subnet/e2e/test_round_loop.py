@@ -2,7 +2,7 @@
 a resubmission and a conflict, and both validators setting matching weights.
 
 Run with `uv run pytest -m e2e e2e/test_round_loop.py`. It builds the subnet image, starts the
-stack in Docker, and takes about 15 minutes. `SUITE_E2E_ROUNDS=5` runs a shorter loop.
+stack in Docker, and takes about 15 minutes. `OPENWARE_E2E_ROUNDS=5` runs a shorter loop.
 """
 
 import json
@@ -21,12 +21,12 @@ from bittensor import timelock
 from e2e import waiting
 from e2e.scenario import FAST_ROUNDS, change
 from e2e.stack import COORDINATOR_URL, MINERS, Stack, running
-from suite_chain.coordinator_client import CoordinatorClient
-from suite_chain.keys import dev_keys
-from suite_miner.submit import submit
-from suite_shared.incentives import miner_weights
-from suite_shared.ledger import Record, replay_scores
-from suite_shared.sealing import (
+from openware_chain.coordinator_client import CoordinatorClient
+from openware_chain.keys import dev_keys
+from openware_miner.submit import submit
+from openware_shared.incentives import miner_weights
+from openware_shared.ledger import Record, replay_scores
+from openware_shared.sealing import (
     Bundle,
     CommitmentEntry,
     decode_commitment,
@@ -37,7 +37,7 @@ from suite_shared.sealing import (
 pytestmark = pytest.mark.e2e
 # 20 for the Phase 3 exit criteria; fewer for a quick check, at least 5 so the conflict (third
 # round) and the resubmission (fifth round) still happen.
-ROUNDS = max(5, int(os.environ.get("SUITE_E2E_ROUNDS", "20")))
+ROUNDS = max(5, int(os.environ.get("OPENWARE_E2E_ROUNDS", "20")))
 MARGIN = 5.0
 # The rounds here are seconds long.
 wait_for = partial(waiting.wait_for, every=1)

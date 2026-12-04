@@ -1,4 +1,4 @@
-import { SuiteError } from "./errors.ts";
+import { OpenwareError } from "./errors.ts";
 import type { Capability, ReadyMessage } from "./protocol.ts";
 import type { Transport } from "./transport.ts";
 import type {
@@ -7,6 +7,7 @@ import type {
 	CloudListOptions,
 	CloudSaveRequest,
 	DialogRequest,
+	FileOffer,
 	JsonValue,
 	OpenedCloudFile,
 	OpenedFile,
@@ -14,19 +15,34 @@ import type {
 	SaveRequest,
 	ScratchEntry,
 	ScratchUsage,
+	SendResult,
 	TelemetryProps,
 	Theme,
 	ToastKind,
 	User,
 } from "./types.ts";
 
-export interface Suite {
+export interface Openware {
 	readonly toolId: string;
 	readonly capabilities: readonly Capability[];
 	has(capability: Capability): boolean;
 	files: {
 		open(options?: OpenOptions): Promise<OpenedFile[]>;
 		save(request: SaveRequest): Promise<boolean>;
+		/**
+		 * Sends files the app made to another app, which opens with them: 1 to 50 files, each as
+		 * `save` takes one. Openware finds the apps that open every file and asks the person
+		 * which one when there is a choice. Nothing is saved on the way. Resolves with whether the
+		 * files went, and the name of the app they went to.
+		 */
+		send(files: SaveRequest[]): Promise<SendResult>;
+		/**
+		 * Hears when another app, or the Files page, hands this app files. Call `open` then, with
+		 * the types the app takes and `multiple` when it takes several: it returns them at once,
+		 * without the picker. An offer that arrived before any listener was there reaches the first
+		 * one. Returns a function that stops listening.
+		 */
+		onOffered(listener: (file: FileOffer) => void): () => void;
 	};
 	scratch: {
 		read(path: string): Promise<ArrayBuffer | null>;
@@ -66,14 +82,36 @@ export interface Suite {
 
 const nothing = (): void => {};
 
-function filesApi(transport: Transport): Suite["files"] {
+function filesApi(transport: Transport): Openware["files"] {
+	const listeners = new Set<(file: FileOffer) => void>();
+	// An offer nobody has heard yet. The app's next open call settles it either way.
+	let unheard: FileOffer | null = null;
+	transport.on("files.offered", (file) => {
+		if (listeners.size === 0) unheard = file;
+		for (const listener of listeners) listener(file);
+	});
 	return {
-		open: (options = {}) => transport.request("files.open", options),
+		open: (options = {}) => {
+			unheard = null;
+			return transport.request("files.open", options);
+		},
 		save: async (request) => (await transport.request("files.save", request)).saved,
+		send: (files) => transport.request("files.send", { files }),
+		onOffered: (listener) => {
+			listeners.add(listener);
+			const waiting = unheard;
+			unheard = null;
+			if (waiting !== null) {
+				queueMicrotask(() => {
+					if (listeners.has(listener)) listener(waiting);
+				});
+			}
+			return () => listeners.delete(listener);
+		},
 	};
 }
 
-function scratchApi(transport: Transport): Suite["scratch"] {
+function scratchApi(transport: Transport): Openware["scratch"] {
 	return {
 		read: (path) => transport.request("storage.scratch.read", { path }),
 		write: (path, data) => transport.request("storage.scratch.write", { path, data }).then(nothing),
@@ -83,7 +121,7 @@ function scratchApi(transport: Transport): Suite["scratch"] {
 	};
 }
 
-function uiApi(transport: Transport, ready: ReadyMessage): Suite["ui"] {
+function uiApi(transport: Transport, ready: ReadyMessage): Openware["ui"] {
 	let theme = ready.theme;
 	let language = ready.language;
 	transport.on("ui.language.changed", (next) => {
@@ -94,7 +132,7 @@ function uiApi(transport: Transport, ready: ReadyMessage): Suite["ui"] {
 	});
 	return {
 		theme: () => {
-			if (theme === null) throw new SuiteError("CAPABILITY_DENIED", "ui.theme is not declared");
+			if (theme === null) throw new OpenwareError("CAPABILITY_DENIED", "ui.theme is not declared");
 			return theme;
 		},
 		onThemeChange: (listener) => transport.on("ui.theme.changed", listener),
@@ -108,7 +146,7 @@ function uiApi(transport: Transport, ready: ReadyMessage): Suite["ui"] {
 	};
 }
 
-function cloudApi(transport: Transport): Suite["cloud"] {
+function cloudApi(transport: Transport): Openware["cloud"] {
 	return {
 		list: (options = {}) => transport.request("cloud.list", options),
 		open: (id) => transport.request("cloud.open", id === undefined ? {} : { id }),
@@ -116,7 +154,7 @@ function cloudApi(transport: Transport): Suite["cloud"] {
 	};
 }
 
-function renderApi(transport: Transport): Suite["render"] {
+function renderApi(transport: Transport): Openware["render"] {
 	return {
 		submit: async (kind, input, options) => {
 			const params = options === undefined ? { kind, input } : { kind, input, options };
@@ -125,7 +163,7 @@ function renderApi(transport: Transport): Suite["render"] {
 	};
 }
 
-export function createSuite(transport: Transport, ready: ReadyMessage): Suite {
+export function createOpenware(transport: Transport, ready: ReadyMessage): Openware {
 	const granted = new Set(ready.capabilities);
 	return {
 		toolId: ready.toolId,

@@ -197,19 +197,19 @@ catalogs:
     '@solidjs/testing-library':
       specifier: 0.8.10
       version: 0.8.10
-    '@suite/e2e':
+    '@openware/e2e':
       specifier: workspace:*
       version: workspace:*
-    '@suite/platform':
+    '@openware/platform':
       specifier: workspace:*
       version: workspace:*
-    '@suite/structure':
+    '@openware/structure':
       specifier: workspace:*
       version: workspace:*
-    '@suite/tool-build':
+    '@openware/tool-build':
       specifier: workspace:*
       version: workspace:*
-    '@suite/tool-sdk':
+    '@openware/tool-sdk':
       specifier: workspace:*
       version: workspace:*
     '@types/node':
@@ -337,14 +337,14 @@ importers:
       '@simplewebauthn/browser':
         specifier: 'catalog:'
         version: 14.0.0
-      '@suite/tool-sdk':
+      '@openware/tool-sdk':
         specifier: 'catalog:'
         version: link:../../packages/tool-sdk
       solid-js:
         specifier: 'catalog:'
         version: 1.9.18
     devDependencies:
-      '@suite/platform':
+      '@openware/platform':
         specifier: 'catalog:'
         version: link:../../services/platform
       fake-indexeddb:
@@ -433,7 +433,7 @@ importers:
       '@jscpd/tokenizer':
         specifier: 'catalog:'
         version: 4.2.6
-      '@suite/tool-sdk':
+      '@openware/tool-sdk':
         specifier: 'catalog:'
         version: link:../tool-sdk
       ajv:
@@ -504,14 +504,14 @@ importers:
       '@simplewebauthn/server':
         specifier: 'catalog:'
         version: 14.0.3
-      '@suite/platform':
+      '@openware/platform':
         specifier: 'catalog:'
         version: link:../platform
       postgres:
         specifier: 'catalog:'
         version: 4.0.0
     devDependencies:
-      '@suite/e2e':
+      '@openware/e2e':
         specifier: 'catalog:'
         version: link:../../packages/e2e
       '@types/node':
@@ -529,13 +529,13 @@ importers:
 
   services/platform:
     dependencies:
-      '@suite/structure':
+      '@openware/structure':
         specifier: 'catalog:'
         version: link:../../packages/structure
-      '@suite/tool-build':
+      '@openware/tool-build':
         specifier: 'catalog:'
         version: link:../../packages/tool-build
-      '@suite/tool-sdk':
+      '@openware/tool-sdk':
         specifier: 'catalog:'
         version: link:../../packages/tool-sdk
     devDependencies:
@@ -554,7 +554,7 @@ importers:
 
   services/releases:
     dependencies:
-      '@suite/platform':
+      '@openware/platform':
         specifier: 'catalog:'
         version: link:../platform
     devDependencies:
@@ -579,7 +579,7 @@ importers:
       '@playwright/test':
         specifier: 'catalog:'
         version: 1.64.1
-      '@suite/e2e':
+      '@openware/e2e':
         specifier: 'catalog:'
         version: link:../packages/e2e
       '@types/node':
@@ -603,7 +603,7 @@ importers:
 
   tools/audio-editor:
     dependencies:
-      '@suite/tool-sdk':
+      '@openware/tool-sdk':
         specifier: 'catalog:'
         version: link:../../packages/tool-sdk
       fflate:
@@ -622,10 +622,10 @@ importers:
       '@solidjs/testing-library':
         specifier: 'catalog:'
         version: 0.8.10(solid-js@1.9.18)
-      '@suite/e2e':
+      '@openware/e2e':
         specifier: 'catalog:'
         version: link:../../packages/e2e
-      '@suite/tool-build':
+      '@openware/tool-build':
         specifier: 'catalog:'
         version: link:../../packages/tool-build
       jsdom:
@@ -643,7 +643,7 @@ importers:
 
   tools/example:
     dependencies:
-      '@suite/tool-sdk':
+      '@openware/tool-sdk':
         specifier: 'catalog:'
         version: link:../../packages/tool-sdk
       solid-js:
@@ -653,10 +653,10 @@ importers:
       '@solidjs/testing-library':
         specifier: 'catalog:'
         version: 0.8.10(solid-js@1.9.18)
-      '@suite/e2e':
+      '@openware/e2e':
         specifier: 'catalog:'
         version: link:../../packages/e2e
-      '@suite/tool-build':
+      '@openware/tool-build':
         specifier: 'catalog:'
         version: link:../../packages/tool-build
       jsdom:
@@ -674,7 +674,7 @@ importers:
 
   tools/pdf-toolkit:
     dependencies:
-      '@suite/tool-sdk':
+      '@openware/tool-sdk':
         specifier: 'catalog:'
         version: link:../../packages/tool-sdk
       fflate:
@@ -696,10 +696,10 @@ importers:
       '@solidjs/testing-library':
         specifier: 'catalog:'
         version: 0.8.10(solid-js@1.9.18)
-      '@suite/e2e':
+      '@openware/e2e':
         specifier: 'catalog:'
         version: link:../../packages/e2e
-      '@suite/tool-build':
+      '@openware/tool-build':
         specifier: 'catalog:'
         version: link:../../packages/tool-build
       jsdom:

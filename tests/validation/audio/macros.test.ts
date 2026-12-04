@@ -1,5 +1,5 @@
-import { decodeAudio, isSilent, lengthSeconds, peakDb, sameSamples } from "@suite/e2e/audio";
-import { zipEntries } from "@suite/e2e/documents";
+import { decodeAudio, isSilent, lengthSeconds, peakDb, sameSamples } from "@openware/e2e/audio";
+import { zipEntries } from "@openware/e2e/documents";
 import { expect, test } from "vitest";
 import {
 	type Editor,

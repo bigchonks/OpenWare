@@ -1,4 +1,4 @@
-import { expect, fixtureFile, test } from "@suite/e2e";
+import { expect, fixtureFile, test } from "@openware/e2e";
 
 test("adds the pages of more PDFs after the last page", async ({ page, openTool }) => {
 	const tool = await openTool("pdf-toolkit");

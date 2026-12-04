@@ -2,11 +2,11 @@ import json
 from pathlib import Path
 
 from devsim.tests.sim_fixture import git
-from suite_devsim import gitrepo
-from suite_devsim.changes import VERSIONS_LISTED, ChangeLog
-from suite_devsim.settings import Settings
-from suite_devsim.store import Store
-from suite_shared.spec import Bug, Criterion, Feature, Spec
+from openware_devsim import gitrepo
+from openware_devsim.changes import VERSIONS_LISTED, ChangeLog
+from openware_devsim.settings import Settings
+from openware_devsim.store import Store
+from openware_shared.spec import Bug, Criterion, Feature, Spec
 
 TOOL = "tools/pdf-toolkit"
 PROJECT = "pdf-toolkit"

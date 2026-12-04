@@ -3,9 +3,9 @@ from pathlib import Path
 
 import pytest
 
-from suite_harness.bench.fuel import TICK_NS, ProgramError, _FixedRandom, count
-from suite_harness.bench.runner import _executable
-from suite_harness.bench.stats import exact
+from openware_harness.bench.fuel import TICK_NS, ProgramError, _FixedRandom, count
+from openware_harness.bench.runner import _executable
+from openware_harness.bench.stats import exact
 
 IMPORTS = """
   (import "wasi_snapshot_preview1" "environ_sizes_get" (func $environ_sizes_get (param i32 i32) (result i32)))

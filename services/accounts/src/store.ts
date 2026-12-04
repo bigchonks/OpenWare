@@ -5,16 +5,55 @@ export const STORAGE_LIMIT = 1024 ** 3;
 /** Files of any size count here, so empty files cannot fill an account without end. */
 export const FILE_LIMIT = 10_000;
 export const SESSION_SECONDS = 30 * 24 * 3600;
+/** A session in use gets its full length back once this much of it has passed. */
+const SESSION_RENEW_SECONDS = 24 * 3600;
 export const CHALLENGE_SECONDS = 300;
+/** How long the Openware app has to exchange the code of a sign-in the user approved. */
+export const APP_SIGN_IN_SECONDS = 120;
+/**
+ * What a code starts with when it was approved for a desktop window. A token never holds a dot,
+ * so a code is for the Openware app or for a window and never passes for the other.
+ */
+const WINDOW_CODE = "w.";
+/** Computers one account keeps the Openware app signed in on. A further one ends the oldest. */
+export const APP_SESSIONS = 20;
+export const EMAIL_CODE_SECONDS = 600;
+/** Guesses a code takes before it stops working. */
+export const EMAIL_CODE_ATTEMPTS = 5;
+/** Codes one address can be sent in an hour. */
+export const EMAIL_CODES_PER_HOUR = 5;
+/** Wrong passwords in a row, within PASSWORD_LOCK_SECONDS, after which an account takes no more. */
+export const PASSWORD_ATTEMPTS = 5;
+export const PASSWORD_LOCK_SECONDS = 15 * 60;
 
-export type Plan = "free" | "suite";
+export type Plan = "free" | "openware";
 export type ChallengeKind = "register" | "login" | "add-passkey";
+export type EmailCodeKind = "sign-up" | "reset" | "email";
+export type Provider = "google";
 
 export interface User {
 	id: string;
 	displayName: string;
 	plan: Plan;
 	storageUsed: number;
+	/** A verified address, lower-cased, or null for an account without one. */
+	email: string | null;
+	hasPassword: boolean;
+}
+
+/** What an emailed code was sent for. */
+export interface EmailCode {
+	email: string;
+	userId: string | null;
+	displayName: string | null;
+	passwordHash: string | null;
+}
+
+/** The Openware app signed in on one computer. */
+export interface AppSession {
+	id: string;
+	device: string;
+	createdAt: string;
 }
 
 export interface Challenge {
@@ -63,6 +102,12 @@ export class QuotaError extends Error {
 /** A passkey some account already holds. */
 export class PasskeyTakenError extends Error {}
 
+/** An email address some account already holds. */
+export class EmailTakenError extends Error {}
+
+/** An identity another account holds, or a second identity of one provider for an account. */
+export class IdentityTakenError extends Error {}
+
 type Row = Record<string, unknown>;
 type Query = Sql | TransactionSql;
 
@@ -75,8 +120,13 @@ function toUser(row: Row): User {
 		displayName: String(row.display_name),
 		plan: row.plan as Plan,
 		storageUsed: Number(row.storage_used),
+		email: row.email == null ? null : String(row.email),
+		hasPassword: row.password_hash != null,
 	};
 }
+
+const isUniqueViolation = (error: unknown) =>
+	error instanceof postgres.PostgresError && error.code === UNIQUE_VIOLATION;
 
 function toPasskey(row: Row): Passkey {
 	return {
@@ -162,7 +212,7 @@ export class AccountStore {
 				VALUES (${passkey.id}, ${userId}, ${passkey.publicKey}, ${passkey.counter},
 					${passkey.transports})`;
 		} catch (error) {
-			if (error instanceof postgres.PostgresError && error.code === UNIQUE_VIOLATION)
+			if (isUniqueViolation(error))
 				throw new PasskeyTakenError("The passkey is already registered");
 			throw error;
 		}
@@ -176,6 +226,255 @@ export class AccountStore {
 	async user(id: string): Promise<User | null> {
 		const [row] = await this.sql`SELECT * FROM users WHERE id = ${id}`;
 		return row === undefined ? null : toUser(row);
+	}
+
+	async userByEmail(email: string): Promise<User | null> {
+		const [row] = await this.sql`SELECT * FROM users WHERE email = ${email}`;
+		return row === undefined ? null : toUser(row);
+	}
+
+	/**
+	 * The account an address signs in to, with its password hash, and whether it takes no password
+	 * for now because too many wrong ones came in a row.
+	 */
+	async passwordAccount(
+		email: string,
+	): Promise<{ user: User; hash: string | null; locked: boolean } | null> {
+		const [row] = await this.sql`
+			SELECT *, (password_failures >= ${PASSWORD_ATTEMPTS} AND password_failed_at >
+				now() - make_interval(secs => ${PASSWORD_LOCK_SECONDS})) AS locked
+			FROM users WHERE email = ${email}`;
+		if (row === undefined) return null;
+		return {
+			user: toUser(row),
+			hash: row.password_hash == null ? null : String(row.password_hash),
+			locked: row.locked === true,
+		};
+	}
+
+	/** Counts a wrong password. A count whose last one is older than the lock starts over. */
+	async passwordFailed(userId: string): Promise<void> {
+		await this.sql`
+			UPDATE users SET password_failed_at = now(), password_failures = CASE
+				WHEN password_failed_at > now() - make_interval(secs => ${PASSWORD_LOCK_SECONDS})
+				THEN password_failures + 1 ELSE 1 END
+			WHERE id = ${userId}`;
+	}
+
+	async passwordSucceeded(userId: string): Promise<void> {
+		await this.sql`
+			UPDATE users SET password_failures = 0 WHERE id = ${userId} AND password_failures > 0`;
+	}
+
+	/**
+	 * Records a code sent to an address and returns its id, or null when the address was sent
+	 * EMAIL_CODES_PER_HOUR codes in the last hour. Earlier codes of the same kind for the address
+	 * stop working. Without a `codeHash` the row only counts: no code completes it.
+	 */
+	async createEmailCode(
+		kind: EmailCodeKind,
+		email: string,
+		details: {
+			codeHash: string | null;
+			userId?: string;
+			displayName?: string;
+			passwordHash?: string;
+		},
+	): Promise<string | null> {
+		return this.sql.begin(async (tx) => {
+			await tx`DELETE FROM email_codes WHERE created_at < now() - interval '1 hour'`;
+			const [sent] = await tx`SELECT count(*) AS sent FROM email_codes WHERE email = ${email}`;
+			if (Number(sent?.sent ?? 0) >= EMAIL_CODES_PER_HOUR) return null;
+			await tx`
+				UPDATE email_codes SET code_hash = NULL, password_hash = NULL
+				WHERE email = ${email} AND kind = ${kind}`;
+			const [row] = await tx`
+				INSERT INTO email_codes
+					(kind, email, code_hash, user_id, display_name, password_hash, expires_at)
+				VALUES (${kind}, ${email}, ${details.codeHash}, ${details.userId ?? null},
+					${details.displayName ?? null}, ${details.passwordHash ?? null},
+					now() + make_interval(secs => ${EMAIL_CODE_SECONDS}))
+				RETURNING id`;
+			return String(row?.id);
+		});
+	}
+
+	/**
+	 * Checks a code against the one sent. The right code is spent and its details returned. A wrong
+	 * one counts as an attempt and answers "wrong", as does every code for a request that none
+	 * completes. Null stands for a code that is unknown, expired or out of attempts.
+	 */
+	async takeEmailCode(
+		id: string,
+		kind: EmailCodeKind,
+		codeHash: string,
+	): Promise<EmailCode | "wrong" | null> {
+		if (!UUID.test(id)) return null;
+		return this.sql.begin(async (tx) => {
+			const [row] = await tx`
+				UPDATE email_codes SET attempts = attempts + 1
+				WHERE id = ${id} AND kind = ${kind} AND expires_at > now()
+					AND attempts < ${EMAIL_CODE_ATTEMPTS}
+				RETURNING *`;
+			if (row === undefined) return null;
+			if (row.code_hash !== codeHash) return "wrong";
+			// The row stays, without its code, so it still counts towards the address's hourly limit.
+			await tx`UPDATE email_codes SET code_hash = NULL, password_hash = NULL WHERE id = ${id}`;
+			return {
+				email: String(row.email),
+				userId: row.user_id === null ? null : String(row.user_id),
+				displayName: row.display_name === null ? null : String(row.display_name),
+				passwordHash: row.password_hash === null ? null : String(row.password_hash),
+			};
+		});
+	}
+
+	/**
+	 * Creates an account that signs in with an address and a password, with a first session.
+	 * Throws EmailTakenError when an account already holds the address.
+	 */
+	async createEmailAccount(
+		account: { displayName: string; email: string; passwordHash: string },
+		replaces?: string,
+	): Promise<{ user: User; token: string }> {
+		const { displayName, email, passwordHash } = account;
+		try {
+			return await this.sql.begin(async (tx) => {
+				const [row] = await tx`
+					INSERT INTO users (display_name, email, password_hash)
+					VALUES (${displayName}, ${email}, ${passwordHash}) RETURNING *`;
+				const user = toUser(row as Row);
+				return { user, token: await this.insertSession(tx, user.id, replaces) };
+			});
+		} catch (error) {
+			if (isUniqueViolation(error)) throw new EmailTakenError("The address has an account");
+			throw error;
+		}
+	}
+
+	/**
+	 * Sets an account's password and ends its sessions, except the one with the token `keep`: a
+	 * browser that knew the old password does not stay signed in.
+	 */
+	async setPassword(userId: string, passwordHash: string, keep?: string): Promise<void> {
+		const kept = keep === undefined ? null : await sha256Hex(keep);
+		await this.sql.begin(async (tx) => {
+			await tx`
+				UPDATE users SET password_hash = ${passwordHash}, password_failures = 0
+				WHERE id = ${userId}`;
+			await tx`
+				DELETE FROM sessions WHERE user_id = ${userId} AND token_hash IS DISTINCT FROM ${kept}`;
+		});
+	}
+
+	/**
+	 * Sets a new password after a reset: ends every session of the account and starts one, whose
+	 * token it returns with the user. Null when the account is gone.
+	 */
+	async resetPassword(
+		userId: string,
+		passwordHash: string,
+		replaces?: string,
+	): Promise<{ user: User; token: string } | null> {
+		return this.sql.begin(async (tx) => {
+			const [row] = await tx`
+				UPDATE users SET password_hash = ${passwordHash}, password_failures = 0
+				WHERE id = ${userId} RETURNING *`;
+			if (row === undefined) return null;
+			await tx`DELETE FROM sessions WHERE user_id = ${userId}`;
+			return { user: toUser(row), token: await this.insertSession(tx, userId, replaces) };
+		});
+	}
+
+	/** Gives an account a verified address. Throws EmailTakenError when another account holds it. */
+	async setEmail(userId: string, email: string): Promise<void> {
+		try {
+			await this.sql`UPDATE users SET email = ${email} WHERE id = ${userId}`;
+		} catch (error) {
+			if (isUniqueViolation(error)) throw new EmailTakenError("The address has an account");
+			throw error;
+		}
+	}
+
+	async identityUser(provider: Provider, subject: string): Promise<User | null> {
+		const [row] = await this.sql`
+			SELECT users.* FROM identities JOIN users ON users.id = identities.user_id
+			WHERE identities.provider = ${provider} AND identities.subject = ${subject}`;
+		return row === undefined ? null : toUser(row);
+	}
+
+	/** The address of the identity an account holds with a provider, or null when it holds none. */
+	async identityEmail(userId: string, provider: Provider): Promise<string | null> {
+		const [row] = await this.sql`
+			SELECT email FROM identities WHERE user_id = ${userId} AND provider = ${provider}`;
+		return row === undefined ? null : String(row.email);
+	}
+
+	private async insertIdentity(
+		sql: Query,
+		userId: string,
+		identity: { provider: Provider; subject: string; email: string },
+	): Promise<void> {
+		try {
+			await sql`
+				INSERT INTO identities (provider, subject, user_id, email)
+				VALUES (${identity.provider}, ${identity.subject}, ${userId}, ${identity.email})`;
+		} catch (error) {
+			if (isUniqueViolation(error)) throw new IdentityTakenError("The identity is in use");
+			throw error;
+		}
+	}
+
+	/**
+	 * Lets an identity sign in to an account. Throws IdentityTakenError when an account already
+	 * holds it, or when this account holds another identity of the provider.
+	 */
+	async linkIdentity(
+		userId: string,
+		identity: { provider: Provider; subject: string; email: string },
+	): Promise<void> {
+		await this.insertIdentity(this.sql, userId, identity);
+	}
+
+	/**
+	 * Creates an account for an identity, with its verified address and a first session. Throws
+	 * EmailTakenError when an account already holds the address.
+	 */
+	async createIdentityAccount(
+		account: { displayName: string; provider: Provider; subject: string; email: string },
+		replaces?: string,
+	): Promise<{ user: User; token: string }> {
+		const { displayName, email } = account;
+		return this.sql.begin(async (tx) => {
+			let row: Row | undefined;
+			try {
+				[row] = await tx`
+					INSERT INTO users (display_name, email) VALUES (${displayName}, ${email}) RETURNING *`;
+			} catch (error) {
+				if (isUniqueViolation(error)) throw new EmailTakenError("The address has an account");
+				throw error;
+			}
+			const user = toUser(row as Row);
+			await this.insertIdentity(tx, user.id, account);
+			return { user, token: await this.insertSession(tx, user.id, replaces) };
+		});
+	}
+
+	/**
+	 * Removes an account's identity with a provider unless it is the last way to sign in: a passkey
+	 * or a password has to remain. Answers whether it removed one.
+	 */
+	async deleteIdentity(userId: string, provider: Provider): Promise<boolean> {
+		return this.sql.begin(async (tx) => {
+			await this.lockUser(tx, userId);
+			const rows = await tx`
+				DELETE FROM identities WHERE user_id = ${userId} AND provider = ${provider} AND (
+					EXISTS (SELECT 1 FROM passkeys WHERE user_id = ${userId})
+					OR EXISTS (SELECT 1 FROM users WHERE id = ${userId} AND password_hash IS NOT NULL)
+				)
+				RETURNING subject`;
+			return rows.length > 0;
+		});
 	}
 
 	async passkey(id: string): Promise<Passkey | null> {
@@ -195,8 +494,9 @@ export class AccountStore {
 	}
 
 	/**
-	 * Deletes a passkey unless it is the user's last one. The user row stays locked meanwhile, so two
-	 * removals at once cannot each see the other passkey and together remove both. Removing a passkey
+	 * Deletes a passkey unless it is the user's last way to sign in: another passkey, a password or
+	 * a Google identity has to remain. The user row stays locked meanwhile, so two removals at once
+	 * cannot each see the other way and together remove both. Removing a passkey
 	 * also ends the user's sessions, except the one with the token `keep`, so a browser that signed
 	 * in with the removed passkey does not stay signed in.
 	 */
@@ -205,8 +505,11 @@ export class AccountStore {
 		return this.sql.begin(async (tx) => {
 			await this.lockUser(tx, userId);
 			const rows = await tx`
-				DELETE FROM passkeys WHERE id = ${id} AND user_id = ${userId}
-					AND (SELECT count(*) FROM passkeys WHERE user_id = ${userId}) > 1
+				DELETE FROM passkeys WHERE id = ${id} AND user_id = ${userId} AND (
+					(SELECT count(*) FROM passkeys WHERE user_id = ${userId}) > 1
+					OR EXISTS (SELECT 1 FROM users WHERE id = ${userId} AND password_hash IS NOT NULL)
+					OR EXISTS (SELECT 1 FROM identities WHERE user_id = ${userId})
+				)
 				RETURNING id`;
 			if (rows.length === 0) return false;
 			await tx`
@@ -236,8 +539,8 @@ export class AccountStore {
 
 	/**
 	 * The removal never waits for a row lock, so it cannot deadlock with a transaction that holds
-	 * session rows and starts a session itself. Only a removal locks a session row, so a skipped row
-	 * is going away already, or, if that removal fails, is swept by a later sign-in once expired.
+	 * session rows and starts a session itself. A skipped row is being removed or renewed by another
+	 * request; one that stays is swept by a later sign-in once expired.
 	 */
 	private async insertSession(sql: Query, userId: string, replaces?: string): Promise<string> {
 		const token = newToken();
@@ -259,8 +562,130 @@ export class AccountStore {
 	async sessionUser(token: string): Promise<User | null> {
 		const [row] = await this.sql`
 			SELECT users.* FROM sessions JOIN users ON users.id = sessions.user_id
-			WHERE sessions.token_hash = ${await sha256Hex(token)} AND sessions.expires_at > now()`;
+			WHERE sessions.token_hash = ${await sha256Hex(token)} AND sessions.expires_at > now()
+				AND sessions.kind = 'browser'`;
 		return row === undefined ? null : toUser(row);
+	}
+
+	/** The user of a session of the Openware app. A browser's session is none: each kind stays its own. */
+	async appSessionUser(token: string): Promise<User | null> {
+		const [row] = await this.sql`
+			SELECT users.* FROM sessions JOIN users ON users.id = sessions.user_id
+			WHERE sessions.token_hash = ${await sha256Hex(token)} AND sessions.expires_at > now()
+				AND sessions.kind = 'app'`;
+		return row === undefined ? null : toUser(row);
+	}
+
+	/**
+	 * Records that the user approved signing the Openware app in on `device` and returns the code the
+	 * app exchanges. `challenge` is what the app has to answer with the code.
+	 */
+	async createAppSignIn(
+		userId: string,
+		challenge: string,
+		device: string,
+		forWindow = false,
+	): Promise<string> {
+		const code = `${forWindow ? WINDOW_CODE : ""}${newToken()}`;
+		await this.sql`
+			WITH gone AS (DELETE FROM app_sign_ins WHERE expires_at < now())
+			INSERT INTO app_sign_ins (code_hash, user_id, challenge, device, expires_at)
+			VALUES (${await sha256Hex(code)}, ${userId}, ${challenge}, ${device},
+				now() + make_interval(secs => ${APP_SIGN_IN_SECONDS}))`;
+		return code;
+	}
+
+	/**
+	 * Uses up an approved sign-in's code. When it is in time and `challenge` is the one it was
+	 * approved with, starts the app's session and returns its token. A code works once, whatever
+	 * came with it. An account keeps its newest APP_SESSIONS app sessions.
+	 */
+	async redeemAppSignIn(
+		code: string,
+		challenge: string,
+	): Promise<{ token: string; user: User } | null> {
+		const codeHash = await sha256Hex(code);
+		const token = newToken();
+		const tokenHash = await sha256Hex(token);
+		return this.sql.begin(async (tx) => {
+			const [approved] = await tx`
+				DELETE FROM app_sign_ins WHERE code_hash = ${codeHash}
+				RETURNING user_id, challenge, device, expires_at > now() AS in_time`;
+			if (approved === undefined || !approved.in_time || approved.challenge !== challenge)
+				return null;
+			if (code.startsWith(WINDOW_CODE)) return null;
+			await tx`
+				INSERT INTO sessions (token_hash, user_id, expires_at, kind, device)
+				VALUES (${tokenHash}, ${approved.user_id},
+					now() + make_interval(secs => ${SESSION_SECONDS}), 'app', ${approved.device})`;
+			await tx`
+				DELETE FROM sessions WHERE id IN (
+					SELECT id FROM sessions WHERE user_id = ${approved.user_id} AND kind = 'app'
+					ORDER BY created_at DESC, id OFFSET ${APP_SESSIONS})`;
+			const [user] = await tx`SELECT * FROM users WHERE id = ${approved.user_id}`;
+			return user === undefined ? null : { token, user: toUser(user) };
+		});
+	}
+
+	/**
+	 * Uses up a code that was approved for a desktop window. A window is a browser of its own, so
+	 * it gets a browser's session. `replaces` is as for `createSession`.
+	 */
+	async redeemWindowSignIn(
+		code: string,
+		challenge: string,
+		replaces?: string,
+	): Promise<{ token: string; user: User } | null> {
+		const codeHash = await sha256Hex(code);
+		return this.sql.begin(async (tx) => {
+			const [approved] = await tx`
+				DELETE FROM app_sign_ins WHERE code_hash = ${codeHash}
+				RETURNING user_id, challenge, expires_at > now() AS in_time`;
+			if (approved === undefined || !approved.in_time || approved.challenge !== challenge)
+				return null;
+			if (!code.startsWith(WINDOW_CODE)) return null;
+			const [user] = await tx`SELECT * FROM users WHERE id = ${approved.user_id}`;
+			if (user === undefined) return null;
+			const token = await this.insertSession(tx, String(approved.user_id), replaces);
+			return { token, user: toUser(user) };
+		});
+	}
+
+	/** Where the Openware app is signed in to the account, newest first. */
+	async appSessions(userId: string): Promise<AppSession[]> {
+		const rows = await this.sql`
+			SELECT id, device, created_at FROM sessions
+			WHERE user_id = ${userId} AND kind = 'app' AND expires_at > now()
+			ORDER BY created_at DESC, id`;
+		return rows.map((row) => ({
+			id: String(row.id),
+			device: String(row.device),
+			createdAt: (row.created_at as Date).toISOString(),
+		}));
+	}
+
+	/** Signs the Openware app out on one computer. Answers whether the account had that session. */
+	async deleteAppSession(userId: string, id: string): Promise<boolean> {
+		if (!UUID.test(id)) return false;
+		const rows = await this.sql`
+			DELETE FROM sessions WHERE id = ${id} AND user_id = ${userId} AND kind = 'app'
+			RETURNING id`;
+		return rows.length > 0;
+	}
+
+	/**
+	 * Gives a session its full length back once SESSION_RENEW_SECONDS of it have passed, so an
+	 * account in use stays signed in. Answers whether it did: the browser then needs the cookie
+	 * again, with the new lifetime.
+	 */
+	async renewSession(token: string): Promise<boolean> {
+		const renewable = SESSION_SECONDS - SESSION_RENEW_SECONDS;
+		const rows = await this.sql`
+			UPDATE sessions SET expires_at = now() + make_interval(secs => ${SESSION_SECONDS})
+			WHERE token_hash = ${await sha256Hex(token)} AND expires_at > now()
+				AND expires_at < now() + make_interval(secs => ${renewable})
+			RETURNING token_hash`;
+		return rows.length > 0;
 	}
 
 	async deleteSession(token: string): Promise<void> {

@@ -5,11 +5,11 @@ from typing import Any
 
 import pytest
 
-from suite_harness.bench.runner import BenchmarkError, BenchSession
-from suite_harness.sandbox.docker import StepResult
-from suite_shared.benchmark import Benchmark
-from suite_shared.errors import ErrorCode, HarnessError
-from suite_shared.scoring import PerfSettings
+from openware_harness.bench.runner import BenchmarkError, BenchSession
+from openware_harness.sandbox.docker import StepResult
+from openware_shared.benchmark import Benchmark
+from openware_shared.errors import ErrorCode, HarnessError
+from openware_shared.scoring import PerfSettings
 
 PERF = PerfSettings(
     min_speedup=1.05,
@@ -38,7 +38,7 @@ def report(failed: tuple[int, int] | None) -> str:
         if failed is not None and position > failed:
             tests.append({"projectName": name, "status": "skipped", "results": []})
             continue
-        note = {"type": "suite-measure", "description": '{"name": "merge", "ms": 5}'}
+        note = {"type": "openware-measure", "description": '{"name": "merge", "ms": 5}'}
         result = (
             {"status": "failed", "annotations": []}
             if position == failed

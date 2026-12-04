@@ -1,4 +1,4 @@
-import type { Suite } from "@suite/tool-sdk";
+import type { Openware } from "@openware/tool-sdk";
 import {
 	addSources,
 	changePages,
@@ -12,8 +12,8 @@ import { readPdf } from "../../model/read-pdf.ts";
 const PDF = [".pdf", "application/pdf"];
 
 /** Adds the pages of the chosen PDFs after the last page; the first starts a document if none is open. */
-export async function addPdfs(suite: Suite): Promise<void> {
-	const files = await suite.files.open({ accept: PDF, multiple: true });
+export async function addPdfs(openware: Openware): Promise<void> {
+	const files = await openware.files.open({ accept: PDF, multiple: true });
 	for (const file of files) {
 		const data = new Uint8Array(file.data);
 		const source: number = newKey("file");

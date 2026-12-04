@@ -4,7 +4,7 @@ import {
 	sameSamples,
 	sampleRange,
 	strongestFrequency,
-} from "@suite/e2e/audio";
+} from "@openware/e2e/audio";
 import {
 	audioPosition,
 	choose,

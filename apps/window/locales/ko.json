@@ -1,0 +1,9 @@
+{
+	"app.name": "Openware",
+	"save.title": "파일 저장",
+	"problem.app": "이 프로그램에는 앱이 들어 있지 않습니다. Openware 웹사이트에서 앱을 받거나 Openware 앱으로 설치하세요.",
+	"problem.damaged": "이 앱의 다운로드 파일이 손상되었습니다({reason}). Openware 웹사이트에서 앱을 다시 받거나 Openware 앱으로 설치하세요.",
+	"problem.channel": "{channel}은(는) 업데이트 채널이 아닙니다.",
+	"problem.webview2": "앱을 표시하려면 Microsoft Edge WebView2가 필요합니다. https://go.microsoft.com/fwlink/p/?LinkId=2124703 에서 설치한 다음 앱을 다시 여세요.",
+	"problem.engine": "앱의 창을 열 수 없습니다: {reason}"
+}

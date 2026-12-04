@@ -14,9 +14,9 @@ import type {
 } from "../../packages/tool-sdk/src/headless/index.ts";
 
 // Settings come from the environment, which the harness sets:
-// SUITE_PROJECT   the project, whose fixtures are in product/fixtures/<project>/
-// SUITE_TOOL      the tool's directory under tools/
-// SUITE_HEADLESS  a native tool's headless binary; without it the tool's src/headless.ts is loaded
+// OPENWARE_PROJECT   the project, whose fixtures are in product/fixtures/<project>/
+// OPENWARE_TOOL      the tool's directory under tools/
+// OPENWARE_HEADLESS  a native tool's headless binary; without it the tool's src/headless.ts is loaded
 
 export const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 
@@ -30,30 +30,32 @@ function setting(name: string): string {
 
 /** A fixture from product/fixtures/<project>/. */
 export function fixture(name: string): HeadlessFile {
-	const path = join(ROOT, "product/fixtures", setting("SUITE_PROJECT"), name);
+	const path = join(ROOT, "product/fixtures", setting("OPENWARE_PROJECT"), name);
 	return { name: basename(name), bytes: new Uint8Array(readFileSync(path)) };
 }
 
 /**
  * A new session of the tool under test, closed when the test finishes. `env` adds environment
- * variables for a native tool's headless binary, such as SUITE_UPDATE_TEST.
+ * variables for a native tool's headless binary, such as OPENWARE_UPDATE_TEST.
  */
 export async function session<State>(
 	env: Readonly<Record<string, string>> = {},
 ): Promise<HeadlessSession<State>> {
-	const binary = process.env.SUITE_HEADLESS;
+	const binary = process.env.OPENWARE_HEADLESS;
 	if (binary) {
 		const native = new NativeSession<State>(binary, [], env);
 		onTestFinished(() => native.close());
 		await native.load();
 		return native;
 	}
-	const entry = join(ROOT, "tools", setting("SUITE_TOOL"), "src/headless.ts");
+	const entry = join(ROOT, "tools", setting("OPENWARE_TOOL"), "src/headless.ts");
 	const module = (await import(pathToFileURL(entry).href)) as {
 		createSession?: CreateSession<State>;
 	};
 	if (typeof module.createSession !== "function") {
-		throw new Error(`tools/${setting("SUITE_TOOL")}/src/headless.ts does not export createSession`);
+		throw new Error(
+			`tools/${setting("OPENWARE_TOOL")}/src/headless.ts does not export createSession`,
+		);
 	}
 	return await module.createSession();
 }
@@ -70,10 +72,12 @@ const CHILD = fileURLToPath(new URL("./headless-child.ts", import.meta.url));
  * and not the test's, so the bad-input tests use it. The caller ends it with `close`.
  */
 export async function ownSession<State>(): Promise<OwnSession<State>> {
-	const binary = process.env.SUITE_HEADLESS;
+	const binary = process.env.OPENWARE_HEADLESS;
 	const own = binary
 		? new NativeSession<State>(binary, [], {})
-		: new NativeSession<State>(process.execPath, [CHILD], { SUITE_TOOL: setting("SUITE_TOOL") });
+		: new NativeSession<State>(process.execPath, [CHILD], {
+				OPENWARE_TOOL: setting("OPENWARE_TOOL"),
+			});
 	await own.load();
 	return own;
 }
@@ -123,7 +127,7 @@ const EXIT_GRACE_MS = 2000;
 /** A headless binary, or another program that speaks as one, with one line of JSON each way per request. */
 class NativeSession<State> implements HeadlessSession<State> {
 	private readonly child: ChildProcessWithoutNullStreams;
-	private readonly folder = mkdtempSync(join(tmpdir(), "suite-headless-"));
+	private readonly folder = mkdtempSync(join(tmpdir(), "openware-headless-"));
 	private readonly waiting = new Map<number, (response: NativeResponse) => void>();
 	private next = 1;
 	private cachedState: State | undefined;
@@ -136,7 +140,7 @@ class NativeSession<State> implements HeadlessSession<State> {
 		this.child = spawn(binary, args, {
 			stdio: "pipe",
 			// A session answers in English, whatever language the machine is in.
-			env: { SUITE_LANGUAGE: "en", ...process.env, ...env, ...homeEnvironment(home) },
+			env: { OPENWARE_LANGUAGE: "en", ...process.env, ...env, ...homeEnvironment(home) },
 		});
 		let stderr = "";
 		this.child.stderr.on("data", (chunk: Buffer) => {

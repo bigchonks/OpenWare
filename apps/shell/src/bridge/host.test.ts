@@ -1,12 +1,13 @@
-import { themeFor } from "@suite/tool-sdk";
+import { themeFor } from "@openware/tool-sdk";
 import {
 	type Handlers,
 	PROTOCOL,
 	PROTOCOL_VERSION,
 	type ResponseMessage,
-} from "@suite/tool-sdk/protocol";
+} from "@openware/tool-sdk/protocol";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ShellTool } from "../releases.ts";
+import { handoffState } from "../services/handoff.ts";
 import { type ModalOwner, modalState } from "../services/modal.ts";
 import { SHELL } from "../services/source.ts";
 import { hostTool, MAX_PENDING, type ToolHost, transferList } from "./host.ts";
@@ -189,6 +190,106 @@ describe("bridge host", () => {
 		modalState.close(true);
 		expect(await fromShell).toBe(true);
 		expect(await modalState.open({ kind: "confirm", source: SHELL, request }, session)).toBe(false);
+	});
+});
+
+describe("a file that waits for an app", () => {
+	const VIEWER = {
+		...TOOL,
+		id: "viewer",
+		capabilities: ["files.open"],
+	} as unknown as ShellTool;
+	const file = (name: string) => ({
+		name,
+		type: "audio/wav",
+		data: new ArrayBuffer(2),
+		lastModified: 0,
+	});
+	let frame: HTMLIFrameElement;
+	let host: ToolHost | undefined;
+	const ports: MessagePort[] = [];
+
+	beforeEach(() => {
+		bridge.handlers = {};
+		frame = document.createElement("iframe");
+		document.body.append(frame);
+	});
+	afterEach(() => {
+		host?.dispose();
+		host = undefined;
+		handoffState.discard();
+		for (const port of ports.splice(0)) port.close();
+		document.body.replaceChildren();
+	});
+
+	/** Connects the frame's page and collects the files the host tells it of. */
+	function connected(tool: ShellTool) {
+		host = hostTool(tool, frame, { theme: themeFor("dark"), language: () => "en" });
+		const channel = new MessageChannel();
+		ports.push(channel.port1, channel.port2);
+		const offers: unknown[] = [];
+		channel.port1.onmessage = (event) => {
+			if (event.data.type === "event" && event.data.name === "files.offered")
+				offers.push(event.data.data);
+		};
+		const event = new Event("message");
+		Object.defineProperties(event, {
+			data: { value: { protocol: PROTOCOL, version: PROTOCOL_VERSION, type: "connect" } },
+			source: { value: frame.contentWindow },
+			ports: { value: [channel.port2] },
+		});
+		window.dispatchEvent(event);
+		return offers;
+	}
+
+	it("is told to the app when it connects, and when one arrives later", async () => {
+		handoffState.offer("viewer", [file("first.wav")]);
+		const offers = connected(VIEWER);
+		await vi.waitFor(() =>
+			expect(offers).toEqual([{ name: "first.wav", type: "audio/wav", count: 1 }]),
+		);
+		handoffState.offer("viewer", [file("second.wav")]);
+		await vi.waitFor(() => expect(offers).toHaveLength(2));
+		expect(offers[1]).toEqual({ name: "second.wav", type: "audio/wav", count: 1 });
+	});
+
+	it("of several files is told once with the first and their number, and again for the rest", async () => {
+		const offers = connected(VIEWER);
+		handoffState.offer("viewer", [file("drums.wav"), file("bass.wav"), file("keys.wav")]);
+		await vi.waitFor(() => expect(offers).toHaveLength(1));
+		expect(offers[0]).toEqual({ name: "drums.wav", type: "audio/wav", count: 3 });
+		expect(handoffState.take("viewer", [".wav"])).toHaveLength(1);
+		await vi.waitFor(() => expect(offers).toHaveLength(2));
+		expect(offers[1]).toEqual({ name: "bass.wav", type: "audio/wav", count: 2 });
+		expect(handoffState.take("viewer", [".wav"], true)).toHaveLength(2);
+		await pause();
+		expect(offers).toHaveLength(2);
+	});
+
+	it("is told once, and not again once the app refused its type", async () => {
+		const offers = connected(VIEWER);
+		handoffState.offer("viewer", [file("notes.wav")]);
+		await vi.waitFor(() => expect(offers).toHaveLength(1));
+		expect(handoffState.take("viewer", [".pdf"])).toEqual([]);
+		expect(handoffState.waitingFor("viewer")?.rejected).toBe(true);
+		await pause();
+		expect(offers).toHaveLength(1);
+	});
+
+	it("is not told to another app, to one that opens no files, or after the session ended", async () => {
+		const offers = connected(VIEWER);
+		handoffState.offer("editor", [file("other.wav")]);
+		await pause();
+		expect(offers).toEqual([]);
+		host?.dispose();
+		handoffState.offer("viewer", [file("late.wav")]);
+		await pause();
+		expect(offers).toEqual([]);
+
+		handoffState.offer("example", [file("mine.wav")]);
+		const silent = connected(TOOL);
+		await pause();
+		expect(silent).toEqual([]);
 	});
 });
 

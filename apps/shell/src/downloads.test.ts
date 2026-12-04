@@ -4,6 +4,7 @@ import {
 	archName,
 	detectSystem,
 	downloadFor,
+	hasDesktopVersion,
 	isDesktop,
 	systemList,
 } from "./downloads.ts";
@@ -27,9 +28,11 @@ const tool = (downloads: ShellDownload[]): ShellTool => ({
 	build: "a".repeat(32),
 	commit: "b".repeat(40),
 	frameSrc: "",
+	browser: downloads.length === 0,
 	downloads,
 	version: null,
 	changes: [],
+	opens: [],
 });
 
 describe("desktop apps", () => {
@@ -39,6 +42,15 @@ describe("desktop apps", () => {
 		expect(appHref(desktop)).toBe("/apps/editor");
 		expect(isDesktop(tool([]))).toBe(false);
 		expect(appHref(tool([]))).toBe("/t/editor");
+	});
+
+	it("are not the browser apps that can also be installed, whose name still opens them", () => {
+		const both = { ...tool([download("windows")]), browser: true };
+		expect(isDesktop(both)).toBe(false);
+		expect(hasDesktopVersion(both)).toBe(true);
+		expect(appHref(both)).toBe("/t/editor");
+		expect(hasDesktopVersion(tool([download("windows")]))).toBe(false);
+		expect(hasDesktopVersion(tool([]))).toBe(false);
 	});
 
 	it("offer the download for the visitor's system", () => {

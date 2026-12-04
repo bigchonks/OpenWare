@@ -149,7 +149,7 @@ pub fn serve(
 ///
 /// ```ignore
 /// let args: Vec<String> = std::env::args().skip(1).collect();
-/// if let Some(code) = suite_native::agent::run("audio-editor", CATALOG, &args, &mut answer) {
+/// if let Some(code) = openware_native::agent::run("audio-editor", CATALOG, &args, &mut answer) {
 ///     return std::process::ExitCode::from(code);
 /// }
 /// ```

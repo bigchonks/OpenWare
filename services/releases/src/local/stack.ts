@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { type ChildProcess, spawn, spawnSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, rmSync, watchFile } from "node:fs";
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { publishWorkingTree } from "./publisher.ts";
@@ -15,17 +15,25 @@ import { renewBundleFolders, writeTokenFile } from "./stack-files.ts";
 //   --environments <file>   a JSON list of environments, replacing the local ones in wrangler.*.jsonc
 //   --allowed-origins <list>   comma-separated subnet site origins allowed to call the release API
 // The accounts service runs on --accounts-port (4178) with its own store, which --fresh keeps, and a
-// Postgres in the Docker container suite-accounts-db (volume suite-accounts-db), started and
+// Postgres in the Docker container openware-accounts-db (volume openware-accounts-db), started and
 // migrated here unless --database names another. --without-accounts leaves both out.
 //   --fresh-accounts   empty the accounts store and recreate the database, for throwaway test stacks
 //   --rp-id <domain>   the passkey domain when --environments uses other origins
 //   --secure-cookies   mark the session cookie Secure, for HTTPS origins
+//   --accounts-env <file>   an env file with the accounts service's credentials: GOOGLE_CLIENT_ID and
+//                           GOOGLE_CLIENT_SECRET for Google sign-in; EMAIL_ACCOUNT_ID, EMAIL_API_TOKEN
+//                           and EMAIL_FROM for email; PASSWORD_BREACH_API for the breached-password
+//                           list. A way to sign in without its credentials is not offered. The
+//                           accounts Worker starts again when the file changes.
+//   --identity-fixtures   serve stand-ins for Google, the email API and the breached-password list
+//                         on --fixtures-port (4179) and point the accounts service at them, so
+//                         a throwaway stack offers every way to sign in
 
 const PACKAGE = resolve(import.meta.dirname, "../..");
 const PLATFORM = resolve(PACKAGE, "../platform");
 const ACCOUNTS = resolve(PACKAGE, "../accounts");
-const LOCAL_DATABASE = "postgres://suite:suite@127.0.0.1:5433/accounts";
-const LOCAL_SERVER = "postgres://suite:suite@127.0.0.1:5433/";
+const LOCAL_DATABASE = "postgres://openware:openware@127.0.0.1:5433/accounts";
+const LOCAL_SERVER = "postgres://openware:openware@127.0.0.1:5433/";
 const ROOT = resolve(PACKAGE, "../..");
 const WRANGLER = resolve(PACKAGE, "node_modules/.bin/wrangler");
 
@@ -33,10 +41,10 @@ const { values: options } = parseArgs({
 	options: {
 		state: { type: "string", default: resolve(PACKAGE, ".wrangler/state") },
 		ip: { type: "string", default: "127.0.0.1" },
-		token: { type: "string", default: process.env.SUITE_RELEASE_TOKEN ?? "local-admin" },
+		token: { type: "string", default: process.env.OPENWARE_RELEASE_TOKEN ?? "local-admin" },
 		publish: { type: "boolean", default: false },
 		fresh: { type: "boolean", default: false },
-		fixtures: { type: "boolean", default: process.env.SUITE_TEST_TOOLS === "1" },
+		fixtures: { type: "boolean", default: process.env.OPENWARE_TEST_TOOLS === "1" },
 		environments: { type: "string" },
 		"allowed-origins": { type: "string" },
 		"site-port": { type: "string", default: "4173" },
@@ -46,13 +54,17 @@ const { values: options } = parseArgs({
 		"accounts-state": { type: "string", default: resolve(ACCOUNTS, ".wrangler/state") },
 		"without-accounts": { type: "boolean", default: false },
 		"fresh-accounts": { type: "boolean", default: false },
-		database: { type: "string", default: process.env.SUITE_ACCOUNTS_DATABASE ?? LOCAL_DATABASE },
+		database: { type: "string", default: process.env.OPENWARE_ACCOUNTS_DATABASE ?? LOCAL_DATABASE },
 		"rp-id": { type: "string" },
 		"secure-cookies": { type: "boolean", default: false },
+		"accounts-env": { type: "string" },
+		"identity-fixtures": { type: "boolean", default: false },
+		"fixtures-port": { type: "string", default: "4179" },
 	},
 });
 
 const children: ChildProcess[] = [];
+const replaced = new WeakSet<ChildProcess>();
 // Each stack keeps its own registry of running Workers, so service bindings never reach a Worker of
 // another stack on this machine through wrangler's shared one.
 const registry = resolve(options.state, "registry");
@@ -60,13 +72,18 @@ const sitePort = Number(options["site-port"]);
 const toolsPort = Number(options["tools-port"]);
 const releasePort = Number(options["release-port"]);
 const releaseUrl = `http://127.0.0.1:${releasePort}`;
+const environmentList: { shell_origin?: unknown }[] =
+	options.environments === undefined ? [] : JSON.parse(readFileSync(options.environments, "utf8"));
 const environments =
 	options.environments === undefined
 		? []
-		: [
-				"--var",
-				`ENVIRONMENTS:${JSON.stringify(JSON.parse(readFileSync(options.environments, "utf8")))}`,
-			];
+		: ["--var", `ENVIRONMENTS:${JSON.stringify(environmentList)}`];
+// Behind a tunnel or proxy that ends TLS the runtime listens on http, and wrangler rewrites every
+// header that names the request's host to the scheme the Worker sees. With HTTPS origins the
+// Workers therefore see https, or the Origin a browser sends would no longer match its shell.
+const upstream = environmentList.some((entry) => String(entry.shell_origin).startsWith("https://"))
+	? ["--upstream-protocol", "https"]
+	: [];
 const allowedOrigins =
 	options["allowed-origins"] === undefined
 		? []
@@ -77,10 +94,10 @@ function worker(
 	port: number,
 	extra: string[],
 	setup: { state?: string; env?: Record<string, string> } = {},
-): void {
+): ChildProcess {
 	const args = ["dev", "-c", config, "--port", String(port), "--ip", options.ip];
 	args.push("--inspector-port", String(port + 5000));
-	args.push("--persist-to", setup.state ?? options.state, ...extra);
+	args.push("--persist-to", setup.state ?? options.state, ...upstream, ...extra);
 	const child = spawn(WRANGLER, args, {
 		cwd: PACKAGE,
 		stdio: "inherit",
@@ -92,8 +109,21 @@ function worker(
 			...setup.env,
 		},
 	});
-	child.on("exit", () => stop(1));
+	child.on("exit", () => {
+		if (!replaced.has(child)) stop(1);
+	});
 	children.push(child);
+	return child;
+}
+
+/** Ends a Worker that another one takes the place of. The stack keeps running. */
+async function end(child: ChildProcess): Promise<void> {
+	replaced.add(child);
+	children.splice(children.indexOf(child), 1);
+	if (child.exitCode !== null || child.signalCode !== null) return;
+	const gone = new Promise((done) => child.once("exit", done));
+	child.kill("SIGTERM");
+	await gone;
 }
 
 async function ready(port: number): Promise<void> {
@@ -122,27 +152,27 @@ async function retry(step: () => boolean): Promise<boolean> {
 }
 
 function startLocalServer(): void {
-	if (run("docker", ["start", "suite-accounts-db"])) return;
+	if (run("docker", ["start", "openware-accounts-db"])) return;
 	const created = run("docker", [
 		"run",
 		"--detach",
 		"--name",
-		"suite-accounts-db",
+		"openware-accounts-db",
 		"--restart",
 		"unless-stopped",
 		"--publish",
 		"127.0.0.1:5433:5432",
 		"--volume",
-		"suite-accounts-db:/var/lib/postgresql/data",
+		"openware-accounts-db:/var/lib/postgresql/data",
 		"--env",
-		"POSTGRES_USER=suite",
+		"POSTGRES_USER=openware",
 		"--env",
-		"POSTGRES_PASSWORD=suite",
+		"POSTGRES_PASSWORD=openware",
 		"--env",
 		"POSTGRES_DB=accounts",
 		"postgres:17-alpine",
 	]);
-	if (!created) throw new Error("Could not start the suite-accounts-db container");
+	if (!created) throw new Error("Could not start the openware-accounts-db container");
 }
 
 /**
@@ -155,24 +185,51 @@ async function prepareDatabase(): Promise<void> {
 	const name = options.database.slice(LOCAL_SERVER.length);
 	if (local) startLocalServer();
 	if (options["fresh-accounts"]) {
-		if (!local) throw new Error("--fresh-accounts only recreates databases in suite-accounts-db");
-		const drop = ["exec", "suite-accounts-db", "dropdb", "-U", "suite", "--if-exists", "--force"];
+		if (!local)
+			throw new Error("--fresh-accounts only recreates databases in openware-accounts-db");
+		const drop = [
+			"exec",
+			"openware-accounts-db",
+			"dropdb",
+			"-U",
+			"openware",
+			"--if-exists",
+			"--force",
+		];
 		if (!(await retry(() => run("docker", [...drop, name])))) {
 			throw new Error(`Could not drop ${options.database}`);
 		}
 	}
 	const migrate = resolve(ACCOUNTS, "src/local/run-migrations.ts");
 	const migrated = await retry(() => {
-		if (local) run("docker", ["exec", "suite-accounts-db", "createdb", "-U", "suite", name]);
+		if (local) run("docker", ["exec", "openware-accounts-db", "createdb", "-U", "openware", name]);
 		return run("node", [migrate], { DATABASE_URL: options.database });
 	});
 	if (!migrated) throw new Error(`Could not migrate ${options.database}`);
 }
 
-function accountsVars(): string[] {
+/** Starts the stand-ins for Google, email and the breach list. Returns the settings that use them. */
+async function identityFixtures(): Promise<string[]> {
+	const server = resolve(ACCOUNTS, "src/local/fixture-server.ts");
+	const port = options["fixtures-port"];
+	const child = spawn("node", [server, "--port", port], { stdio: "inherit" });
+	child.on("exit", () => stop(1));
+	children.push(child);
+	await ready(Number(port));
+	const settings = spawnSync("node", [server, "--port", port, "--env"], { encoding: "utf8" });
+	return settings.stdout
+		.split("\n")
+		.filter((line) => line.includes("="))
+		.flatMap((line) => ["--var", line.replace("=", ":")]);
+}
+
+async function accountsVars(): Promise<string[]> {
 	const vars = [...environments];
 	if (options["rp-id"] !== undefined) vars.push("--var", `RP_ID:${options["rp-id"]}`);
 	vars.push("--var", `SECURE_COOKIES:${options["secure-cookies"]}`);
+	if (options["identity-fixtures"]) vars.push(...(await identityFixtures()));
+	if (options["accounts-env"] !== undefined)
+		vars.push("--env-file", resolve(options["accounts-env"]));
 	return vars;
 }
 
@@ -226,11 +283,30 @@ if (options.publish) {
 if (!options["without-accounts"]) {
 	await prepareDatabase();
 	const accountsPort = Number(options["accounts-port"]);
-	worker(resolve(ACCOUNTS, "wrangler.jsonc"), accountsPort, accountsVars(), {
-		state: options["accounts-state"],
-		env: { CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE: options.database },
-	});
-	await ready(accountsPort);
+	const vars = await accountsVars();
+	const start = async () => {
+		const child = worker(resolve(ACCOUNTS, "wrangler.jsonc"), accountsPort, vars, {
+			state: options["accounts-state"],
+			env: { CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE: options.database },
+		});
+		await ready(accountsPort);
+		return child;
+	};
+	let accounts = await start();
+	// wrangler reads the credentials when it starts and does not watch their file. The file is
+	// polled by its path, so one that is replaced, as editors and the sim's owner page do, counts.
+	if (options["accounts-env"] !== undefined) {
+		let restart = Promise.resolve();
+		watchFile(resolve(options["accounts-env"]), { interval: 1000 }, () => {
+			restart = restart
+				.then(async () => {
+					await end(accounts);
+					accounts = await start();
+					console.log("The accounts Worker started again with the changed credentials");
+				})
+				.catch(() => stop(1));
+		});
+	}
 }
 worker(resolve(PLATFORM, "wrangler.site.jsonc"), sitePort, environments);
 await ready(sitePort);

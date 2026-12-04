@@ -6,7 +6,7 @@ import list from "../../packages/tool-sdk/src/languages.json" with { type: "json
 
 // The checks of a tool's text (docs/languages.md), which the validation tests of every project's
 // languages feature call. They read the files of the tool in the folder they are given: its
-// catalogs, one for each of the suite's languages in its locales folder, and the source of its
+// catalogs, one for each of Openware's languages in its locales folder, and the source of its
 // interface. Each returns the problems it found, by file, so a test can show them all at once.
 
 const SOURCE = list.source;
@@ -84,7 +84,7 @@ function some(found: string[]): string {
 }
 
 /**
- * The problems of the tool's catalogs: a language of the suite with no file, a file that is not a
+ * The problems of the tool's catalogs: a language of Openware with no file, a file that is not a
  * catalog, a key the source has and a language lacks or the other way round, an empty text, and a
  * text that drops or invents a `{place}`.
  */
@@ -99,7 +99,7 @@ export function catalogProblems(tool: string): string[] {
 	const others = existsSync(folder(tool)) ? readdirSync(folder(tool)) : [];
 	const unknown = others.filter((name) => !CODES.includes(name.replace(/\.json$/, "")));
 	if (unknown.length > 0)
-		problems.push(`locales: not one of the suite's languages: ${some(unknown)}`);
+		problems.push(`locales: not one of Openware's languages: ${some(unknown)}`);
 	for (const code of CODES.filter((each) => each !== SOURCE)) {
 		const catalog = read(tool, code);
 		if (typeof catalog === "string") {
@@ -216,7 +216,7 @@ function fixedInTsx(path: string): { line: number; text: string }[] {
 	}));
 }
 
-/** The calls of a native tool that show their text argument: the suite's controls, their
+/** The calls of a native tool that show their text argument: Openware's controls, their
  * builders and a form's rows, and the toolkit's own labels. */
 const SHOWS =
 	/(?:\bui::\w+|\b(?:Number|Slider|TextField|RichText)::new|\bform\s*\.\s*\w+|\.\s*(?:label|heading|strong|small|weak|monospace|on_hover_text|on_disabled_hover_text|selected_text))\s*\(\s*(?:[\w.&:]+\s*,\s*){0,2}"((?:\\.|[^"\\])*)"/g;
@@ -269,17 +269,17 @@ const WIRING = {
 	browser: {
 		file: "src/text.ts",
 		uses: /\bcreateText\s*\(/,
-		how: "src/text.ts makes the tool's t with createText from @suite/tool-sdk/text",
+		how: "src/text.ts makes the tool's t with createText from @openware/tool-sdk/text",
 	},
 	native: {
 		file: "src/main.rs",
 		uses: /\btext::install\s*\(|\binstall\s*\([^)]*catalogs!/,
-		how: "src/main.rs calls suite_native::text::install with suite_native::catalogs!()",
+		how: "src/main.rs calls openware_native::text::install with openware_native::catalogs!()",
 	},
 };
 
 /**
- * Expects the tool in the folder `tool` to be in every language of the suite: its catalogs
+ * Expects the tool in the folder `tool` to be in every language of Openware: its catalogs
  * complete, its interface's text taken from them, and each catalog a translation. A failure
  * lists everything that is left, so the work can be seen whole.
  */
@@ -292,7 +292,7 @@ export function expectEveryLanguage(tool: string): void {
 		wiring.uses.test(wired) ? "" : `Not yet: ${wiring.how}.`,
 		report(
 			catalogProblems(tool),
-			"Each of the suite's languages (packages/tool-sdk/src/languages.json) has a catalog with every key of en.json:",
+			"Each of Openware's languages (packages/tool-sdk/src/languages.json) has a catalog with every key of en.json:",
 		),
 		report(
 			fixedTextProblems(tool),

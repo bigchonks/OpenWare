@@ -45,8 +45,8 @@ export type CreateSession<State = unknown> = () =>
 	| Promise<HeadlessSession<State>>;
 
 /** Where the interface's session and the ids of the commands it ran are kept for the interface check. */
-export const SESSION_GLOBAL = "__suiteSession";
-export const COMMAND_LOG_GLOBAL = "__suiteCommands";
+export const SESSION_GLOBAL = "__openwareSession";
+export const COMMAND_LOG_GLOBAL = "__openwareCommands";
 
 /**
  * The session the interface uses, with each command it runs recorded on `globalThis` for the
@@ -89,8 +89,8 @@ export function trackSession<State>(session: HeadlessSession<State>): HeadlessSe
  * folders from these variables, so there the binary sees the user's own.
  *
  * A native tool's interface appends the id of each command it runs, one per line, to the file
- * named by the SUITE_COMMAND_LOG environment variable when that is set, opens the files named on
- * its command line, and then runs the commands in the SUITE_SETUP environment variable (a JSON
+ * named by the OPENWARE_COMMAND_LOG environment variable when that is set, opens the files named on
+ * its command line, and then runs the commands in the OPENWARE_SETUP environment variable (a JSON
  * list of {"command", "args"}) that it implements before it shows its window.
  */
 export type NativeRequest =

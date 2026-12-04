@@ -522,6 +522,24 @@ export interface AudioWaveTrack {
 	readonly cutLines: readonly number[];
 }
 
+// audio.send-to
+/** A file file.send-to sent to another app. */
+export interface AudioSentFile {
+	/** The file's name, such as tone.wav. */
+	readonly name: string;
+	/** The length of its audio in seconds. */
+	readonly seconds: number;
+	/** Where the native editor wrote it. The browser editor has no path to give. */
+	readonly path?: string;
+}
+
+/** What file.send-to resolves with: the app that took the files, and the files. */
+export interface AudioSent {
+	/** The app's id, or null when no app took the files. */
+	readonly app: string | null;
+	readonly files: readonly AudioSentFile[];
+}
+
 // audio.cloud (browser)
 /** What file.save-to-cloud resolves with: the file it saved in the cloud storage. */
 export interface AudioCloudFile {
@@ -561,7 +579,7 @@ export interface AudioState {
 
 // audio.updates (native)
 //
-// The version and the updates come from the suite-native crate (packages/native-sdk): the tool
+// The version and the updates come from the openware-native crate (packages/native-sdk): the tool
 // shows what the crate gives and runs the check and the installation through it. The tests name
 // update sites of their own with the crate's test settings.
 export interface AudioState {
@@ -591,7 +609,7 @@ export interface AudioUpdates {
 /** One version in Software Update's What's new list. */
 export interface AudioUpdateChange {
 	readonly version: string;
-	/** The features the version added, in the suite's words. */
+	/** The features the version added, in Openware's words. */
 	readonly added: readonly string[];
 	/** The bugs it fixed. */
 	readonly fixed: readonly string[];

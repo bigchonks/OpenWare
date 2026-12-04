@@ -1,21 +1,26 @@
-//! One run of the Suite app: what the platform offers, what is installed and what is being done.
+//! One run of the Openware app: what the platform offers, what is installed and what is being done.
 //!
 //! Every call that reaches the network or waits for a program blocks until it is done, so the
 //! window makes them on worker threads. The state is only ever locked for a moment.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::process::Child;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::SystemTime;
 
-use suite_native::text::{t, t_with};
-use suite_native::updates::{Channel, Check, Listed, Progress, Update, UpdateError, Updater};
+use openware_native::handoff;
+use openware_native::text::{t, t_with};
+use openware_native::updates::{Channel, Check, Listed, Progress, Update, UpdateError, Updater};
 
+use super::account::{self, Account, Attempt, Checked, Kept, Problem};
+use super::catalog;
 use super::folders::{Folders, is_app_id};
 use super::library::{Installed, Library};
 use super::preferences::Preferences;
 use super::rows::{Row, Standing, rows};
-use super::{launch, probe, shortcuts};
+use super::shortcuts::Entry;
+use super::{launch, probe, shortcuts, window};
 
 /// What is being done to an app.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -24,7 +29,7 @@ pub enum Activity {
     Removing,
 }
 
-/// Where the Suite app's own update stands.
+/// Where the Openware app's own update stands.
 #[derive(Clone, Debug, Default)]
 pub enum Own {
     #[default]
@@ -34,8 +39,20 @@ pub enum Own {
     Failed(Update, String),
 }
 
+/// A sign-in that waits for the browser.
+struct Signing {
+    /// The page the browser was sent to, on `channel`'s site.
+    path: String,
+    address: String,
+    channel: Channel,
+    cancelled: Arc<AtomicBool>,
+}
+
 struct State {
     preferences: Preferences,
+    kept: Option<Kept>,
+    signing: Option<Signing>,
+    account_problem: Option<String>,
     library: Library,
     catalog: Option<Vec<Listed>>,
     rows: Arc<Vec<Row>>,
@@ -44,15 +61,33 @@ struct State {
     checked: Option<SystemTime>,
     busy: BTreeMap<String, Activity>,
     failures: BTreeMap<String, String>,
+    notices: BTreeMap<String, String>,
     own: Own,
     started: Vec<(String, Child)>,
+}
+
+impl State {
+    fn list(&mut self, folders: &Folders) {
+        self.rows = Arc::new(rows(self.catalog.as_deref(), &self.library, folders));
+    }
+
+    /// Lists the apps the platform last named on the person's channel, until it answers again.
+    fn recall(&mut self, folders: &Folders, own: &Updater) {
+        let channel = self.preferences.channel;
+        let site = own.shell(channel);
+        let kept = site.and_then(|site| catalog::load(&folders.state, channel, site));
+        let read = kept.and_then(|kept| Some((own.read_catalog(channel, &kept.body).ok()?, kept)));
+        let (apps, checked) = read.map(|(apps, kept)| (apps, kept.checked)).unzip();
+        self.catalog = apps;
+        self.checked = checked;
+    }
 }
 
 /// What the window draws a frame from.
 #[derive(Clone, Debug)]
 pub struct View {
     pub rows: Arc<Vec<Row>>,
-    /// Whether the platform is being asked what it offers.
+    /// Whether the platform is being asked what it offers and which version the Openware app is at.
     pub loading: bool,
     /// Why the platform's answer could not be had, when the last try failed.
     pub problem: Option<String>,
@@ -61,10 +96,18 @@ pub struct View {
     pub busy: BTreeMap<String, Activity>,
     /// Why the last thing asked of an app failed, until it is asked again.
     pub failures: BTreeMap<String, String>,
+    /// What an installed app still needs before it opens, until it is installed again.
+    pub notices: BTreeMap<String, String>,
     /// The apps started from this run that are still open.
     pub running: BTreeSet<String>,
     pub preferences: Preferences,
     pub own: Own,
+    /// Who is signed in.
+    pub account: Option<Account>,
+    /// The address the browser was sent to, while a sign-in waits for it.
+    pub signing_in: Option<String>,
+    /// Why the last sign-in failed, or that the session ended, until the person has read it.
+    pub account_problem: Option<String>,
 }
 
 pub struct Session {
@@ -102,22 +145,35 @@ impl Session {
     pub fn open(folders: Folders, wake: impl Fn() + Send + Sync + 'static) -> Self {
         let preferences = Preferences::load(&folders.state);
         let library = Library::load(&folders.state);
-        let rows = Arc::new(rows(None, &library, &folders));
+        let own = Updater::new(crate::ID);
+        // A session is only ever used at a site this build was made for.
+        let kept = account::load(&folders.state).filter(|kept| {
+            [Channel::Stable, Channel::Preview]
+                .iter()
+                .any(|channel| own.shell(*channel) == Some(kept.site()))
+        });
+        let mut state = State {
+            preferences,
+            kept,
+            signing: None,
+            account_problem: None,
+            library,
+            catalog: None,
+            rows: Arc::default(),
+            loading: false,
+            problem: None,
+            checked: None,
+            busy: BTreeMap::new(),
+            failures: BTreeMap::new(),
+            notices: BTreeMap::new(),
+            own: Own::Current,
+            started: Vec::new(),
+        };
+        state.recall(&folders, &own);
+        state.list(&folders);
         Self {
-            own: Updater::new(crate::ID),
-            state: Mutex::new(State {
-                preferences,
-                library,
-                catalog: None,
-                rows,
-                loading: false,
-                problem: None,
-                checked: None,
-                busy: BTreeMap::new(),
-                failures: BTreeMap::new(),
-                own: Own::Current,
-                started: Vec::new(),
-            }),
+            own,
+            state: Mutex::new(state),
             folders,
             wake: Box::new(wake),
         }
@@ -132,8 +188,7 @@ impl Session {
         let result = {
             let mut state = self.state();
             let result = change(&mut state);
-            let listed = rows(state.catalog.as_deref(), &state.library, &self.folders);
-            state.rows = Arc::new(listed);
+            state.list(&self.folders);
             result
         };
         (self.wake)();
@@ -144,7 +199,7 @@ impl Session {
         &self.folders
     }
 
-    /// The Suite app's own version.
+    /// The Openware app's own version.
     pub fn version(&self) -> &str {
         self.own.current_version()
     }
@@ -166,9 +221,13 @@ impl Session {
             checked: state.checked,
             busy: state.busy.clone(),
             failures: state.failures.clone(),
+            notices: state.notices.clone(),
             running: state.started.iter().map(|(id, _)| id.clone()).collect(),
             preferences: state.preferences.clone(),
             own: state.own.clone(),
+            account: state.kept.as_ref().map(|kept| kept.account.clone()),
+            signing_in: state.signing.as_ref().map(|s| s.address.clone()),
+            account_problem: state.account_problem.clone(),
         }
     }
 
@@ -181,25 +240,76 @@ impl Session {
             .ok_or_else(|| t_with("problem.unknown", &[("id", &id)]))
     }
 
-    /// Asks the platform what it offers on the person's channel, and the installed apps that
-    /// updated themselves which version they now are.
+    /// Asks the platform what it offers on the person's channel and whether it has a newer Openware
+    /// app, and the installed apps that updated themselves which version they now are. The three
+    /// are asked beside each other, so the apps are listed the moment the platform names them.
     pub fn refresh(&self) -> Result<(), String> {
         let (channel, changed) = self.change(|state| {
             state.loading = true;
             let changed = state.library.reconcile(&self.folders);
             (state.preferences.channel, changed)
         });
-        for id in changed {
-            let version = probe::version_of(&self.folders.app_file(&id));
-            self.change(|state| state.library.learn(&id, version));
+        let catalog = std::thread::scope(|scope| {
+            scope.spawn(|| self.check_own(channel));
+            scope.spawn(|| {
+                for id in changed {
+                    let version = probe::version_of(&self.folders.app_file(&id));
+                    self.change(|state| state.library.learn(&id, version));
+                }
+            });
+            self.ask_catalog(channel)
+        });
+        if let Ok(apps) = &catalog {
+            self.record_installed(apps);
         }
-        let catalog = self.own.catalog(channel);
+        self.change(|state| state.loading = false);
+        catalog.map(drop)
+    }
+
+    /// Asks the platform which apps it offers on `channel`, lists them and keeps the answer for
+    /// the next session.
+    fn ask_catalog(&self, channel: Channel) -> Result<Vec<Listed>, String> {
+        let fetched = self.own.fetch_catalog(channel);
+        let read = fetched.and_then(|body| Ok((self.own.read_catalog(channel, &body)?, body)));
+        let checked = SystemTime::now();
+        let listed = self.change(|state| {
+            // After the person changed the channel, the answer to that is on its way.
+            let asked = state.preferences.channel == channel;
+            match read {
+                Ok((apps, body)) => {
+                    if asked {
+                        state.catalog = Some(apps.clone());
+                        state.problem = None;
+                        state.checked = Some(checked);
+                    }
+                    Ok((apps, body))
+                }
+                Err(error) => {
+                    let problem = match error {
+                        UpdateError::Unsupported => t("problem.unpackaged"),
+                        other => other.to_string(),
+                    };
+                    if asked {
+                        state.problem = Some(problem.clone());
+                    }
+                    Err(problem)
+                }
+            }
+        });
+        let (apps, body) = listed?;
+        if let Some(site) = self.own.shell(channel) {
+            let kept = catalog::Kept { body, checked };
+            catalog::keep(&self.folders.state, channel, site, &kept);
+        }
+        Ok(apps)
+    }
+
+    /// Asks the platform whether it has a newer Openware app on `channel`.
+    fn check_own(&self, channel: Channel) {
         let own = self.own.check(channel);
         self.change(|state| {
-            state.loading = false;
             if state.preferences.channel != channel {
-                // The person changed the channel meanwhile: the answer to that is on its way.
-                return Ok(());
+                return;
             }
             if let Ok(Check::Available(update)) = own {
                 if !matches!(state.own, Own::Installing(..)) {
@@ -208,23 +318,36 @@ impl Session {
             } else if matches!(state.own, Own::Available(_)) {
                 state.own = Own::Current;
             }
-            match catalog {
-                Ok(apps) => {
-                    state.catalog = Some(apps);
-                    state.problem = None;
-                    state.checked = Some(SystemTime::now());
-                    Ok(())
-                }
-                Err(error) => {
-                    let problem = match error {
-                        UpdateError::Unsupported => t("problem.unpackaged"),
-                        other => other.to_string(),
-                    };
-                    state.problem = Some(problem.clone());
-                    Err(problem)
-                }
+        });
+    }
+
+    /// Leaves the app's record in its folder: its name and the files it opens, by which other
+    /// apps find it when they have a file for it. An install succeeds without one.
+    fn record(&self, id: &str, listed: &Listed, version: &str) {
+        let known = handoff::Record {
+            id,
+            name: &listed.name,
+            project: &listed.project,
+            version,
+            opens: &listed.opens,
+        };
+        let _ = handoff::record(&self.folders.app_folder(id), &known);
+    }
+
+    /// Brings the records of the installed apps up to what the catalog says of them now.
+    fn record_installed(&self, apps: &[Listed]) {
+        let installed: Vec<(String, String)> = {
+            let state = self.state();
+            let versions = state.library.iter();
+            versions
+                .map(|(id, app)| (id.clone(), app.version.clone().unwrap_or_default()))
+                .collect()
+        };
+        for (id, version) in installed {
+            if let Some(listed) = apps.iter().find(|listed| listed.id == id) {
+                self.record(&id, listed, &version);
             }
-        })
+        }
     }
 
     /// Marks the app as busy with `activity`, unless something is being done to it already.
@@ -234,6 +357,7 @@ impl Session {
                 return Err(named("problem.busy", &row.name));
             }
             state.failures.remove(&row.id);
+            state.notices.remove(&row.id);
             state.busy.insert(row.id.clone(), activity);
             Ok(())
         })
@@ -270,20 +394,25 @@ impl Session {
             .listed
             .as_ref()
             .ok_or_else(|| named("problem.withdrawn", &row.name))?;
-        if !listed.desktop() {
-            return Err(named("problem.browser", &row.name));
-        }
         let file = self.folders.app_file(&row.id);
         let kept = self.state().library.get(&row.id).cloned();
         let version = kept.as_ref().and_then(|app| app.version.as_deref());
+        // A browser app's desktop version is the app in a window of its own.
+        let window = listed.open.is_some();
+        let unavailable = if window {
+            "problem.browser"
+        } else {
+            "problem.elsewhere"
+        };
         let updater = Updater::managing(&row.id, &file, version);
         let update = match updater.offer(listed) {
             Check::Available(update) if update.installable() => update,
-            Check::Available(_) => return Err(named("problem.elsewhere", &row.name)),
             Check::Current { .. } if kept.is_some() => {
                 return Err(named("problem.current", &row.name));
             }
-            Check::Current { .. } => return Err(named("problem.elsewhere", &row.name)),
+            Check::Available(_) | Check::Current { .. } => {
+                return Err(named(unavailable, &row.name));
+            }
         };
         let mut shown = 0;
         let mut progress = |progress: Progress| {
@@ -300,22 +429,55 @@ impl Session {
         updater
             .install(&update, &mut progress)
             .map_err(|error| install_problem(&row.name, &error))?;
+        self.record(&row.id, listed, &update.version);
+        let mut notice = None;
+        if window {
+            // The window draws its app's tile for the menu, and follows the Openware app's channel.
+            // One that does neither is installed all the same: its entry then has no icon, and it
+            // follows the channel it followed before.
+            let _ = window::icon(&file);
+            let _ = window::follow(&file, self.state().preferences.channel);
+            if cfg!(target_os = "linux") && probe::version_of(&file).is_none() {
+                notice = Some(t("problem.webkit"));
+            }
+        }
         let mut app = Installed::of(&file, &row.name, Some(update.version.clone()))
             .map_err(|error| detailed("problem.record", &row.name, &error))?;
-        app.shortcut = self.shortcut(&row.id, &row.name, kept.as_ref());
-        self.change(|state| state.library.set(&row.id, app))
-            .map_err(|error| detailed("problem.record", &row.name, &error))?;
+        app.window = window;
+        app.shortcut = self.shortcut(&row.id, &app, kept.as_ref());
+        self.change(|state| {
+            if let Some(notice) = notice {
+                state.notices.insert(row.id.clone(), notice);
+            }
+            state.library.set(&row.id, app)
+        })
+        .map_err(|error| detailed("problem.record", &row.name, &error))?;
         Ok(update.version)
+    }
+
+    /// Adds the installed app to the application menu. A window gets the icon it drew, when it
+    /// drew one.
+    fn add_entry(&self, id: &str, app: &Installed) -> Option<String> {
+        let file = self.folders.app_file(id);
+        let icon = window::icon_file(&self.folders.app_folder(id));
+        let entry = Entry {
+            id,
+            name: &app.name,
+            file: &file,
+            icon: Some(icon.as_path()).filter(|icon| app.window && icon.is_file()),
+            window: app.window,
+        };
+        shortcuts::add(&self.folders, &entry).ok()
     }
 
     /// The app's entry in the application menu after an install: a new one where the person
     /// wants entries, replacing the one it had.
-    fn shortcut(&self, id: &str, name: &str, kept: Option<&Installed>) -> Option<String> {
+    fn shortcut(&self, id: &str, app: &Installed, kept: Option<&Installed>) -> Option<String> {
         let before = kept.and_then(|app| app.shortcut.clone());
         if !self.state().preferences.shortcuts {
             return before;
         }
-        let entry = shortcuts::add(&self.folders, id, name, &self.folders.app_file(id)).ok();
+        let entry = self.add_entry(id, app);
         if let Some(old) = before.as_ref().filter(|old| entry.as_ref() != Some(*old)) {
             shortcuts::remove(&self.folders, old);
         }
@@ -344,11 +506,15 @@ impl Session {
         if let Some(entry) = kept.and_then(|app| app.shortcut) {
             shortcuts::remove(&self.folders, &entry);
         }
-        self.change(|state| state.library.remove(&row.id))
-            .map_err(|error| detailed("problem.record", &row.name, &error))
+        self.change(|state| {
+            state.notices.remove(&row.id);
+            state.library.remove(&row.id)
+        })
+        .map_err(|error| detailed("problem.record", &row.name, &error))
     }
 
-    /// Opens the app: starts an installed desktop app, or opens a browser app in the browser.
+    /// Opens the app: starts an installed app, or opens a browser app that is not installed in
+    /// the browser.
     pub fn start(&self, id: &str) -> Result<(), String> {
         let row = self.known(id)?;
         let outcome = self.start_now(&row);
@@ -374,6 +540,16 @@ impl Session {
         Ok(())
     }
 
+    /// Opens a browser app in the browser, also when it is installed.
+    pub fn open_in_browser(&self, id: &str) -> Result<(), String> {
+        let row = self.known(id)?;
+        let listed = row.listed.as_ref().filter(|listed| listed.open.is_some());
+        let listed = listed.ok_or_else(|| named("problem.withdrawn", &row.name))?;
+        self.own
+            .open_in_browser(listed)
+            .map_err(|error| error.to_string())
+    }
+
     /// Opens the app's page on the platform, which has its downloads and what is new.
     pub fn open_page(&self, id: &str) -> Result<(), String> {
         let row = self.known(id)?;
@@ -386,14 +562,15 @@ impl Session {
             .map_err(|error| error.to_string())
     }
 
-    /// Follows another channel from now on. The apps it offers come with the next refresh.
+    /// Follows another channel from now on. The apps it last offered are listed until the next
+    /// refresh has the platform's answer.
+    /// The installed desktop versions of browser apps hear of it from [`Session::tell_channel`].
     pub fn set_channel(&self, channel: Channel) {
         self.change(|state| {
             if state.preferences.channel != channel {
                 state.preferences.channel = channel;
                 state.preferences.save();
-                state.catalog = None;
-                state.checked = None;
+                state.recall(&self.folders, &self.own);
                 if !matches!(state.own, Own::Installing(..)) {
                     state.own = Own::Current;
                 }
@@ -401,9 +578,28 @@ impl Session {
         });
     }
 
+    /// Tells every installed desktop version of a browser app to follow the person's channel:
+    /// its website for the account, and where its updates come from. Each program is waited for.
+    pub fn tell_channel(&self) {
+        let (channel, windows) = {
+            let state = self.state();
+            let windows = state.library.iter().filter(|(_, app)| app.window);
+            let ids: Vec<String> = windows.map(|(id, _)| id.clone()).collect();
+            (state.preferences.channel, ids)
+        };
+        for id in windows {
+            // A program that does not take it follows the channel it followed before, until
+            // its next install tells it again.
+            let _ = window::follow(&self.folders.app_file(&id), channel);
+        }
+    }
+
     /// Follows `channel` for this run only, as the command line does when it names one.
     pub fn follow(&self, channel: Channel) {
-        self.change(|state| state.preferences.channel = channel);
+        self.change(|state| {
+            state.preferences.channel = channel;
+            state.recall(&self.folders, &self.own);
+        });
     }
 
     /// Gives every installed app an entry in the application menu, or takes them all out.
@@ -422,8 +618,7 @@ impl Session {
                 shortcuts::remove(&self.folders, &entry);
             }
             if on {
-                let file = self.folders.app_file(&id);
-                app.shortcut = shortcuts::add(&self.folders, &id, &app.name, &file).ok();
+                app.shortcut = self.add_entry(&id, &app);
             }
             self.change(|state| {
                 // An app removed meanwhile gets no record back.
@@ -434,7 +629,7 @@ impl Session {
         }
     }
 
-    /// Installs the Suite app's own update and starts the new version, which ends this one. It
+    /// Installs the Openware app's own update and starts the new version, which ends this one. It
     /// returns only when that failed, or when the update can only be had from its page, which
     /// it then opens.
     pub fn update_own(&self) -> Result<(), String> {
@@ -481,5 +676,250 @@ impl Session {
             .install(update, &mut progress)
             .and_then(|()| self.own.restart())
             .map_err(|error| error.to_string())
+    }
+}
+
+/// Signing in to the person's Openware account. The Openware app alone holds the session: an installed
+/// app is never given it.
+impl Session {
+    /// Signs in through the browser: opens the website's page for it, waits until the person has
+    /// agreed there, and keeps the session. `announce` hears the address the browser was sent
+    /// to, for a person who has to open it themselves. Blocks until the sign-in ends, at most
+    /// five minutes.
+    pub fn sign_in(&self, announce: &mut dyn FnMut(&str)) -> Result<Account, String> {
+        let (attempt, channel, cancelled) = self.begin_sign_in()?;
+        announce(&attempt.address());
+        // A browser that does not open is no reason to stop: the address can be opened by hand.
+        let _ = self.own.open_site_page(channel, attempt.path());
+        let outcome = attempt.finish(&self.folders.state, &cancelled);
+        self.change(|state| {
+            state.signing = None;
+            match outcome {
+                Ok(kept) => {
+                    let account = kept.account.clone();
+                    state.kept = Some(kept);
+                    Ok(account)
+                }
+                Err(problem) => {
+                    if let Problem::Failed(reason) = &problem {
+                        state.account_problem = Some(reason.clone());
+                    }
+                    Err(problem.to_string())
+                }
+            }
+        })
+    }
+
+    fn begin_sign_in(&self) -> Result<(Attempt, Channel, Arc<AtomicBool>), String> {
+        let channel = {
+            let state = self.state();
+            if let Some(kept) = &state.kept {
+                return Err(named("account.problem.signed-in", &kept.account.user.name));
+            }
+            if state.signing.is_some() {
+                return Err(t("account.problem.busy"));
+            }
+            state.preferences.channel
+        };
+        let begun = match self.own.shell(channel) {
+            Some(site) => Attempt::begin(site).map_err(|problem| problem.to_string()),
+            None => Err(t("problem.unpackaged")),
+        };
+        self.change(|state| match begun {
+            Ok(attempt) => {
+                // Another sign-in may have begun while this one made its secrets.
+                if state.signing.is_some() || state.kept.is_some() {
+                    return Err(t("account.problem.busy"));
+                }
+                let cancelled = Arc::<AtomicBool>::default();
+                state.account_problem = None;
+                state.signing = Some(Signing {
+                    path: attempt.path().to_owned(),
+                    address: attempt.address(),
+                    channel,
+                    cancelled: cancelled.clone(),
+                });
+                Ok((attempt, channel, cancelled))
+            }
+            Err(problem) => {
+                state.account_problem = Some(problem.clone());
+                Err(problem)
+            }
+        })
+    }
+
+    /// Stops waiting for the browser.
+    pub fn cancel_sign_in(&self) {
+        if let Some(signing) = &self.state().signing {
+            signing.cancelled.store(true, Ordering::Relaxed);
+        }
+    }
+
+    /// Opens the browser again on the page of the sign-in that waits.
+    pub fn reopen_sign_in(&self) -> Result<(), String> {
+        let waiting = {
+            let state = self.state();
+            let signing = state.signing.as_ref();
+            signing.map(|signing| (signing.channel, signing.path.clone()))
+        };
+        let Some((channel, path)) = waiting else {
+            return Ok(());
+        };
+        self.browse(channel, &path)
+    }
+
+    /// Opens a page of the channel's site in the browser. Why it could not be opened is kept
+    /// for the window to show.
+    fn browse(&self, channel: Channel, path: &str) -> Result<(), String> {
+        let opened = self.own.open_site_page(channel, path);
+        opened.map_err(|_| {
+            let problem = t("account.problem.browser");
+            self.change(|state| state.account_problem = Some(problem.clone()));
+            problem
+        })
+    }
+
+    /// Signs out: forgets the session on this computer and ends it at the accounts service.
+    /// True when the service was told. When it could not be, the session there ends by itself.
+    pub fn sign_out(&self) -> Result<bool, String> {
+        let kept = self.change(|state| {
+            state.account_problem = None;
+            account::forget(&self.folders.state);
+            state.kept.take()
+        });
+        kept.map(|kept| account::end(&kept))
+            .ok_or_else(|| t("account.problem.nobody"))
+    }
+
+    /// Asks the accounts service whether the kept session still holds. One that ended is
+    /// forgotten; one that could not be asked about is kept, so the app works offline.
+    pub fn check_account(&self) {
+        let Some(kept) = self.state().kept.clone() else {
+            return;
+        };
+        let checked = account::check(&kept);
+        self.change(|state| {
+            // The person signed out, or in again, while the service was asked.
+            let Some(now) = state.kept.as_mut().filter(|now| now.same_session(&kept)) else {
+                return;
+            };
+            match checked {
+                Checked::Holds(account) if now.account != account => {
+                    now.account = account;
+                    let _ = account::keep(&self.folders.state, now);
+                }
+                Checked::Ended => {
+                    state.kept = None;
+                    account::forget(&self.folders.state);
+                    state.account_problem = Some(t("account.ended"));
+                }
+                Checked::Holds(_) | Checked::Unknown => {}
+            }
+        });
+    }
+
+    /// Opens the account's page on the website.
+    pub fn open_account_page(&self) -> Result<(), String> {
+        let channel = self.state().preferences.channel;
+        self.browse(channel, "/account")
+    }
+
+    /// The person has read why the sign-in failed.
+    pub fn dismiss_account_problem(&self) {
+        self.change(|state| state.account_problem = None);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A computer with the desktop version of the PDF toolkit and the wave editor installed.
+    fn computer(name: &str) -> Folders {
+        let root =
+            std::env::temp_dir().join(format!("openware-session-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let folders = Folders {
+            state: root.join("state"),
+            apps: root.join("apps"),
+            menu: root.join("menu"),
+        };
+        let mut library = Library::load(&folders.state);
+        for (id, name, window) in [
+            ("pdf-toolkit", "PDF toolkit", true),
+            ("wave-editor", "Wave editor", false),
+        ] {
+            let file = folders.app_file(id);
+            std::fs::create_dir_all(folders.app_folder(id)).unwrap();
+            #[cfg(unix)]
+            window::tests::stand_in(&file);
+            #[cfg(not(unix))]
+            std::fs::write(&file, b"program").unwrap();
+            let mut app = Installed::of(&file, name, Some("0.1.2".to_owned())).unwrap();
+            app.window = window;
+            library.set(id, app).unwrap();
+        }
+        let folder = folders.app_folder("pdf-toolkit");
+        std::fs::write(window::icon_file(&folder), b"icon").unwrap();
+        folders
+    }
+
+    /// The channel the stand-in of `id` was last told to follow.
+    #[cfg(unix)]
+    fn told(folders: &Folders, id: &str) -> Option<String> {
+        let noted = std::fs::read_to_string(folders.app_folder(id).join("channel")).ok()?;
+        Some(noted.trim().to_owned())
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn another_channel_is_told_to_every_installed_desktop_version_of_a_browser_app() {
+        let folders = computer("channel");
+        let session = Session::open(folders.clone(), || {});
+        let rows = session.view().rows;
+        let kinds: Vec<_> = rows
+            .iter()
+            .map(|row| (row.id.as_str(), row.browser))
+            .collect();
+        assert_eq!(kinds, [("pdf-toolkit", true), ("wave-editor", false)]);
+
+        session.set_channel(Channel::Preview);
+        assert_eq!(told(&folders, "pdf-toolkit"), None);
+        session.tell_channel();
+        assert_eq!(told(&folders, "pdf-toolkit").as_deref(), Some("preview"));
+        // A desktop app keeps its own channel, which the person chooses in the app.
+        assert_eq!(told(&folders, "wave-editor"), None);
+        session.set_channel(Channel::Stable);
+        session.tell_channel();
+        assert_eq!(told(&folders, "pdf-toolkit").as_deref(), Some("stable"));
+        std::fs::remove_dir_all(folders.apps.parent().unwrap()).unwrap();
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn a_window_s_menu_entry_has_the_icon_it_drew() {
+        let folders = computer("entries");
+        let session = Session::open(folders.clone(), || {});
+        session.set_shortcuts(true);
+        let entry = |id: &str| {
+            std::fs::read_to_string(folders.menu.join(format!("openware-{id}.desktop"))).unwrap()
+        };
+        let icon = window::icon_file(&folders.app_folder("pdf-toolkit"));
+        let pdf = entry("pdf-toolkit");
+        assert!(pdf.contains(&format!("Icon={}\n", icon.display())), "{pdf}");
+        assert!(
+            pdf.contains("StartupWMClass=openware-pdf-toolkit\n"),
+            "{pdf}"
+        );
+        let wave = entry("wave-editor");
+        assert!(
+            !wave.contains("Icon=") && !wave.contains("StartupWMClass"),
+            "{wave}"
+        );
+        assert!(wave.contains(" %F\n"), "{wave}");
+
+        session.set_shortcuts(false);
+        assert_eq!(std::fs::read_dir(&folders.menu).unwrap().count(), 0);
+        std::fs::remove_dir_all(folders.apps.parent().unwrap()).unwrap();
     }
 }

@@ -1,6 +1,6 @@
+import { expect, test } from "@openware/e2e";
+import { lengthSeconds, sameSamples, zeroCrossingFrequency } from "@openware/e2e/audio";
 import type { Page } from "@playwright/test";
-import { expect, test } from "@suite/e2e";
-import { lengthSeconds, sameSamples, zeroCrossingFrequency } from "@suite/e2e/audio";
 import {
 	choose,
 	drag,

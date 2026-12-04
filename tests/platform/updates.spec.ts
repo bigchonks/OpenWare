@@ -95,7 +95,7 @@ test("an open tool keeps its build after a release, and the next open loads the 
 	await expect(frame).toHaveAttribute("data-build", before ?? "");
 
 	// Back to the catalog without a page load: the workspace links home, the header links to Apps.
-	await page.getByRole("link", { name: "Suite home" }).click();
+	await page.getByRole("link", { name: "Openware home" }).click();
 	await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Apps" }).click();
 	await page.getByRole("link", { name: "Attacker", exact: true }).first().click();
 	await expect(frame).toHaveAttribute("data-build", after);

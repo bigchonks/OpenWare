@@ -39,7 +39,7 @@ jobs:
       - run: pnpm structure check:knip
       - run: pnpm structure check:security
       - run: pnpm turbo run typecheck test
-      - run: pnpm --filter @suite/tool-sdk api:check
+      - run: pnpm --filter @openware/tool-sdk api:check
 
   rust:
     name: Rust format, lints, tests and dependency audit
@@ -58,7 +58,7 @@ jobs:
       - run: cargo fmt --check --manifest-path packages/native-sdk/Cargo.toml
       - run: cargo clippy --config packages/native-sdk/.cargo/config.toml --offline --manifest-path packages/native-sdk/Cargo.toml --all-targets -- -D warnings
       - run: cargo test --config packages/native-sdk/.cargo/config.toml --offline --manifest-path packages/native-sdk/Cargo.toml
-      # The Suite app is its own workspace too. Its tests run its command line against a platform of their own.
+      # The Openware app is its own workspace too. Its tests run its command line against a platform of their own.
       - run: cargo fmt --check --manifest-path apps/desktop/Cargo.toml
       - run: cargo clippy --config apps/desktop/.cargo/config.toml --offline --manifest-path apps/desktop/Cargo.toml --all-targets -- -D warnings
       - run: cargo test --config apps/desktop/.cargo/config.toml --offline --manifest-path apps/desktop/Cargo.toml
@@ -139,7 +139,7 @@ jobs:
       - run: uv run ruff check .
       - run: uv run ruff format --check .
       - run: uv run mypy
-      - run: uv run mypy --platform win32 -p suite_agent_miner -p suite_harness -p suite_shared
+      - run: uv run mypy --platform win32 -p openware_agent_miner -p openware_harness -p openware_shared
       # A -m here replaces the one in addopts in subnet/pyproject.toml, so it must repeat every marker
       # that addopts excludes. `loop` is the only one added: it runs locally, not on runners.
       - run: uv run pytest -m "not docker and not model and not chain and not e2e and not full and not devsim and not loop"

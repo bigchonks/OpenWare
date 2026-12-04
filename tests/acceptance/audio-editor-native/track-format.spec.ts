@@ -1,4 +1,4 @@
-import { isSilent, lengthSeconds, peakDb, zeroCrossingFrequency } from "@suite/e2e/audio";
+import { isSilent, lengthSeconds, peakDb, zeroCrossingFrequency } from "@openware/e2e/audio";
 import {
 	type App,
 	button,

@@ -13,26 +13,26 @@ from typing import Any, ClassVar
 
 import pytest
 
-from suite_harness import pipeline
-from suite_harness.bench.runner import BenchmarkError
-from suite_harness.config import HarnessConfig
-from suite_harness.gates import validation
-from suite_harness.gates.build import BuildOutput, Step
-from suite_harness.local.validation import CODE, CodeResult
-from suite_harness.patch import Patch
-from suite_harness.pipeline import Evaluation, Submission, evaluate
-from suite_harness.sandbox.base import BaseWorkspace
-from suite_harness.sandbox.docker import StepResult, owner_of
-from suite_harness.sandbox.trees import Tree
-from suite_harness.workspace import Candidate
-from suite_shared.benchmark import Benchmark
-from suite_shared.context import EvaluationContext
-from suite_shared.errors import ErrorCode, HarnessError
-from suite_shared.manifest import Manifest
-from suite_shared.projects import load_project
-from suite_shared.repo import find_root
-from suite_shared.scoring import load_scoring
-from suite_shared.spec import Spec
+from openware_harness import pipeline
+from openware_harness.bench.runner import BenchmarkError
+from openware_harness.config import HarnessConfig
+from openware_harness.gates import validation
+from openware_harness.gates.build import BuildOutput, Step
+from openware_harness.local.validation import CODE, CodeResult
+from openware_harness.patch import Patch
+from openware_harness.pipeline import Evaluation, Submission, evaluate
+from openware_harness.sandbox.base import BaseWorkspace
+from openware_harness.sandbox.docker import StepResult, owner_of
+from openware_harness.sandbox.trees import Tree
+from openware_harness.workspace import Candidate
+from openware_shared.benchmark import Benchmark
+from openware_shared.context import EvaluationContext
+from openware_shared.errors import ErrorCode, HarnessError
+from openware_shared.manifest import Manifest
+from openware_shared.projects import load_project
+from openware_shared.repo import find_root
+from openware_shared.scoring import load_scoring
+from openware_shared.spec import Spec
 
 ROOT = find_root(Path(__file__))
 TOOL = "tools/pdf-toolkit"

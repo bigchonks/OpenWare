@@ -1,5 +1,5 @@
 {
-	"name": "@suite/accounts",
+	"name": "@openware/accounts",
 	"version": "0.0.0",
 	"private": true,
 	"type": "module",
@@ -11,11 +11,11 @@
 	},
 	"dependencies": {
 		"@simplewebauthn/server": "catalog:",
-		"@suite/platform": "catalog:",
+		"@openware/platform": "catalog:",
 		"postgres": "catalog:"
 	},
 	"devDependencies": {
-		"@suite/e2e": "catalog:",
+		"@openware/e2e": "catalog:",
 		"@types/node": "catalog:",
 		"typescript": "catalog:",
 		"vitest": "catalog:",

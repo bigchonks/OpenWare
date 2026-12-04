@@ -6,10 +6,10 @@ from pathlib import Path
 
 import pytest
 
-from suite_harness.sandbox import docker as sandbox
-from suite_harness.sandbox.docker import Container, Limits
-from suite_harness.sandbox.image import ensure_image
-from suite_shared.repo import find_root
+from openware_harness.sandbox import docker as sandbox
+from openware_harness.sandbox.docker import Container, Limits
+from openware_harness.sandbox.image import ensure_image
+from openware_shared.repo import find_root
 
 pytestmark = pytest.mark.docker
 ROOT = find_root(Path(__file__))

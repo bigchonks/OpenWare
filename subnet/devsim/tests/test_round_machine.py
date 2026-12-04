@@ -4,8 +4,8 @@ from typing import Any
 
 import pytest
 
-from suite_devsim.gitrepo import MinerRef
-from suite_devsim.rounds import (
+from openware_devsim.gitrepo import MinerRef
+from openware_devsim.rounds import (
     MAX_ATTEMPTS,
     RETRIES,
     RETRY_MINUTES,
@@ -13,8 +13,8 @@ from suite_devsim.rounds import (
     Outcome,
     RoundMachine,
 )
-from suite_devsim.store import Store
-from suite_shared.errors import ErrorCode, HarnessError
+from openware_devsim.store import Store
+from openware_shared.errors import ErrorCode, HarnessError
 
 PDF, AUDIO = "pdf-toolkit", "audio-editor"
 
@@ -295,6 +295,24 @@ def test_owner_updates_apply_at_once_and_open_rounds_keep_their_base(tmp_path: P
     settle(rounds)
     assert {store.current_round(p)["base_commit"] for p in (PDF, AUDIO)} == {"owner-commit"}
     assert sorted(ops.prepared) == [("owner-commit", AUDIO), ("owner-commit", PDF)]
+
+
+def test_a_head_that_left_an_open_round_behind_is_prepared_while_the_round_is_open(
+    tmp_path: Path,
+) -> None:
+    """As after a direct merge: the round keeps its base, and what the head fails shows at once."""
+    rounds, ops, _clock, store = machine(tmp_path)
+    settle(rounds)
+    assert ops.prepared == []
+    ops.head, ops.broken = "direct", {AUDIO}
+    settle(rounds)
+    assert sorted(ops.prepared) == [("direct", AUDIO), ("direct", PDF)]
+    assert {store.current_round(p)["base_commit"] for p in (PDF, AUDIO)} == {"base1"}
+    assert {store.current_round(p)["status"] for p in (PDF, AUDIO)} == {"open"}
+    assert "audio-editor: its next round cannot open" in rounds.problems[AUDIO]
+    ops.head, ops.broken = "repaired", set()
+    settle(rounds)
+    assert AUDIO not in rounds.problems and ("repaired", AUDIO) in ops.prepared
 
 
 def test_a_project_whose_base_fails_waits_for_staging_to_move(tmp_path: Path) -> None:

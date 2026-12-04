@@ -5,8 +5,8 @@ import {
 	peakDb,
 	sameSamples,
 	strongestFrequency,
-} from "@suite/e2e/audio";
-import { recordOutput } from "@suite/e2e/native";
+} from "@openware/e2e/audio";
+import { recordOutput } from "@openware/e2e/native";
 import {
 	type App,
 	button,

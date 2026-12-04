@@ -30,7 +30,7 @@ Deliverables:
 - [x] Shell: hosts each tool in a sandboxed cross-origin iframe with the CSP from `PLAN.md` section 10, and enforces each tool's declared capabilities
 - [x] Bridge, real implementations: `files.*`, `storage.scratch`, `ui.*`, `telemetry.event`. User, cloud and entitlement calls answer from the test double until Phases 7 and 8
 - [x] `structure.yaml` v1, the structure checker (ts-morph), generated `dependency-cruiser` rules, knip, Clippy and `#![forbid(unsafe_code)]` checks, and `docs/structure.md`
-- [x] Scaffolding commands: `suite new feature`, `suite new logic`, `suite new component`, `suite new crate`
+- [x] Scaffolding commands: `openware new feature`, `openware new logic`, `openware new component`, `openware new crate`
 - [x] Build pipeline: `build:wasm` (Cargo and wasm-bindgen) before `vite build`, ordered by Turborepo
 - [x] Dependency control: approved pnpm catalog, frozen lockfile with install scripts blocked, Cargo workspace dependencies with vendored crates and `cargo-deny`, per-project `allowed_packages`, Renovate configuration
 - [x] Example tool: a minimal template with one TypeScript feature and one Rust crate, used by the scaffolding commands and the checker tests (not a product)
@@ -172,7 +172,7 @@ Exit criteria:
 
 Deliverables:
 
-- [ ] Payments through a merchant of record in test mode, the Suite plan and one-click cancellation, replacing the shell's fixed "not included" answer to `entitlements.check`
+- [ ] Payments through a merchant of record in test mode, the Openware plan and one-click cancellation, replacing the shell's fixed "not included" answer to `entitlements.check`
 - [ ] Server tool services written in Rust, running in gVisor or Firecracker containers, with an external security audit of the container sandbox
 - [ ] GPU render workers that start per job, with render allowance and top-ups through `render.submit`
 - [ ] VMAF and SSIM correctness gates
@@ -207,7 +207,7 @@ Deliverables:
 
 - [ ] Mainnet subnet registration, identity and owner multisig
 - [ ] Hosting live on Cloudflare: the shell, the tool origins, staging and production
-- [ ] Public free tier and the Suite plan
+- [ ] Public free tier and the Openware plan
 - [ ] Landing pages for search traffic
 - [ ] Trademark search done, original names chosen, terms of service and privacy policy published
 - [ ] Project emission shares adjusted by usage and revenue
@@ -229,12 +229,12 @@ Deliverables, in order of user demand:
 - [ ] Spec projects opened to miners: audio editor, screen recorder, video editor, motion graphics; GPU validator requirement announced before it applies
 - [ ] Spec projects opened to miners: spreadsheets, presentations, notes, invoicing, forms, scheduling, CRM, website builder
 - [ ] User feature requests and votes adjusting spec ranks through a published formula
-- [ ] Tauri desktop wrapper
+- [x] Desktop version of browser apps: each app's own download, the desktop window (`apps/window`) with the app inside it, which runs without a connection ([D62](docs/decisions/0062-desktop-windows-for-browser-apps.md))
 
 ## Next steps
 
 Phase 6 is complete. On the local chain, `subnet/e2e/test_operations.py` follows the guides as written: the owner builds and pushes the subnet image, signs it with the subnet owner hotkey and starts `subnet/deploy/owner` with its blobs in an S3-compatible store; a validator sets up `subnet/deploy/validator`; a miner clones the public repository and fixes a bug listed in the spec. The fix merges and closes the bug, the validator reports and sets weights, and a second signed image rolls out through the updater, after which the updated validator keeps setting weights. The platform's Workers now only read releases; the release service and the subnet site hold every operating control. See [docs/architecture.md](docs/architecture.md) and [docs/subnet.md](docs/subnet.md#operations).
 
-Phase 7 is complete. The local stack runs the shell with the accounts Worker against real Postgres through Hyperdrive's local mode, local R2 for user files and Analytics Engine for telemetry, with no test double behind `user.current` or `cloud.*`. Passkey accounts, recovery codes, cloud files and cross-tool file handoff are covered by the Playwright suite, which passes in Chromium, Firefox and WebKit, and `pnpm lighthouse` scores the landing page, the catalog and every tool page 90 or more for performance and accessibility. The shell has a landing page, an app catalog and a full-height workspace, and tools follow the styling guidelines in [docs/styling.md](docs/styling.md). The harness sandbox serves the same accounts from Postgres in its image, so miners' tests can sign in ([D41](docs/decisions/0041-accounts-in-the-harness.md)).
+Phase 7 is complete. The local stack runs the shell with the accounts Worker against real Postgres through Hyperdrive's local mode, local R2 for user files and Analytics Engine for telemetry, with no test double behind `user.current` or `cloud.*`. Passkey accounts, recovery codes, cloud files and cross-tool file handoff are covered by the Playwright openware, which passes in Chromium, Firefox and WebKit, and `pnpm lighthouse` scores the landing page, the catalog and every tool page 90 or more for performance and accessibility. The shell has a landing page, an app catalog and a full-height workspace, and tools follow the styling guidelines in [docs/styling.md](docs/styling.md). The harness sandbox serves the same accounts from Postgres in its image, so miners' tests can sign in ([D41](docs/decisions/0041-accounts-in-the-harness.md)).
 
 Phase 8, payments and media, replaces the shell's placeholder answers to `entitlements.check`, which says no plan includes any feature, and `render.submit`, which returns a job id without keeping or running the job.

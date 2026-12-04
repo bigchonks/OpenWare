@@ -7,9 +7,9 @@ use eframe::egui::{
     Align, Align2, FontId, Frame, Label, Layout, Margin, RichText, ScrollArea, Sense, Shape,
     Stroke, StrokeKind, Ui, vec2,
 };
-use suite_native::text::{t, t_with};
-use suite_native::updates::Progress;
-use suite_native::{icons, ui};
+use openware_native::text::{t, t_with};
+use openware_native::updates::Progress;
+use openware_native::{icons, ui};
 
 use super::{Section, Window, format, paint, tile};
 use crate::model::rows::{Row, Standing};
@@ -80,6 +80,15 @@ impl Window {
                 .filter(|row| self.section.holds(row))
                 .collect();
             let found = search(listed.iter().copied(), &self.search);
+            if let Some(problem) = &view.account_problem {
+                ui.horizontal(|ui| {
+                    ui::notice(ui, ui::Notice::Danger, &t("account.problem.name"), problem);
+                    if ui::button(ui, &t("action.close")).clicked() {
+                        self.session.dismiss_account_problem();
+                    }
+                });
+                ui.add_space(ui::size("space-2"));
+            }
             self.heading(ui, view);
             if let Some(problem) = &view.problem {
                 ui.horizontal(|ui| {
@@ -234,6 +243,10 @@ impl Window {
                     let name = t_with("row.problem", &[("name", &row.name)]);
                     ui::notice(ui, ui::Notice::Danger, &name, problem);
                 }
+                if let Some(notice) = view.notices.get(&row.id) {
+                    let name = t_with("row.notice", &[("name", &row.name)]);
+                    ui::notice(ui, ui::Notice::Warning, &name, notice);
+                }
             });
             let rect = shown.response.rect;
             let [_, _, hue] = tile::palette(&row.project);
@@ -268,6 +281,8 @@ impl Window {
             None => {}
         }
         let (first, second) = match row.standing {
+            // A browser app opens in the browser, and can be installed as a desktop app beside.
+            Standing::Browser if row.installable() => ("action.open", Some("action.install")),
             Standing::Browser | Standing::Installed | Standing::Withdrawn => ("action.open", None),
             Standing::Available => ("action.install", None),
             Standing::Outdated => ("action.update", Some("action.open")),
@@ -290,7 +305,11 @@ impl Window {
             }
         } else if second.is_some_and(|second| ui::button(ui, &t(second)).clicked()) {
             let id = row.id.clone();
-            self.work(move |session| drop(session.start(&id)));
+            if row.standing == Standing::Browser {
+                self.work(move |session| drop(session.install(&id)));
+            } else {
+                self.work(move |session| drop(session.start(&id)));
+            }
         }
     }
 
@@ -309,6 +328,11 @@ impl Window {
             });
             if row.standing.on_disk() {
                 ui.separator();
+                let listed = row.browser && row.listed.is_some();
+                if listed && ui::menu_item(ui, &t("action.browser"), None).clicked() {
+                    let id = row.id.clone();
+                    self.work(move |session| drop(session.open_in_browser(&id)));
+                }
                 if ui::menu_item(ui, &t("action.folder"), None).clicked() {
                     let folder = self.session.folders().app_folder(&row.id);
                     let _ = crate::model::launch::reveal(&folder);
@@ -320,7 +344,7 @@ impl Window {
         });
     }
 
-    /// The Suite app's own update, above the apps while there is one.
+    /// The Openware app's own update, above the apps while there is one.
     fn own_update(&mut self, ui: &mut Ui, view: &View) {
         let (update, problem, progress) = match &view.own {
             Own::Current => return,

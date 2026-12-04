@@ -157,15 +157,15 @@ describe("architecture metrics", { timeout: 60_000 }, () => {
 	it("prints exactly the documented keys as JSON, and a table as text", () => {
 		const repo = exampleRepo();
 		writeDemo(repo);
-		const suite = (...args: string[]) =>
+		const openware = (...args: string[]) =>
 			spawnSync(process.execPath, [CLI, "metrics", ...args], { cwd: repo.root, encoding: "utf8" });
-		const json = suite("--json");
+		const json = openware("--json");
 		expect(json.status).toBe(0);
 		const { tools } = JSON.parse(json.stdout) as { tools: Record<string, object> };
 		expect(Object.keys(tools)).toEqual(["demo", "example"]);
 		for (const metrics of Object.values(tools)) expect(Object.keys(metrics)).toEqual(KEYS);
-		const text = suite("example");
+		const text = openware("example");
 		expect(text.stdout).toMatch(/^tool +duplicated_lines .*baseline_entries\nexample +0 /);
-		expect(suite("missing").status).toBe(2);
+		expect(openware("missing").status).toBe(2);
 	});
 });

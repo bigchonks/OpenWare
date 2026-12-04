@@ -1,6 +1,6 @@
 # D53: One set of controls for native tools
 
-Status: accepted. For native tools what [D48](0048-suite-stylesheet.md) is for browser tools.
+Status: accepted. For native tools what [D48](0048-openware-stylesheet.md) is for browser tools.
 
 ## Context
 
@@ -8,7 +8,7 @@ A native tool shared only the theme's tokens and the icons. Everything else it b
 
 ## Decision
 
-- **The controls are owner code.** `suite_native::ui`, in the `suite-native` crate ([`packages/native-sdk`](../../packages/native-sdk/README.md#controls)), holds the theme and every ordinary control: buttons, icon buttons, toolbars, menus and their items, dialogs, forms, number fields, sliders, text fields, dropdowns, checkboxes, radio buttons, tabs, groups, status text, notices, the empty state, progress and tables.
+- **The controls are owner code.** `openware_native::ui`, in the `openware-native` crate ([`packages/native-sdk`](../../packages/native-sdk/README.md#controls)), holds the theme and every ordinary control: buttons, icon buttons, toolbars, menus and their items, dialogs, forms, number fields, sliders, text fields, dropdowns, checkboxes, radio buttons, tabs, groups, status text, notices, the empty state, progress and tables.
 - **One call sets the look.** `ui::install` applies the tokens of `packages/tool-sdk/styles/theme.json` to egui in both themes, and registers the icons. A tool sets no colour, size or font of egui's itself.
 - **A control comes with its role, name and keys.** Each takes the name the spec gives it and exposes the role the spec lists, so a tool cannot give a control the wrong one.
 - **Proven with the check's own code.** The crate's gallery example shows every control. `tests/harness/native-controls.spec.ts` opens it and uses each control with the code the owner's interface check uses on a tool (`tests/harness/interface-native-support.ts`), so a tool built from the controls passes that check for them.
@@ -19,6 +19,6 @@ A native tool shared only the theme's tokens and the icons. Everything else it b
 
 The crate now depends on egui, at the version eframe brings to a tool, and its lockfile carries eframe for the gallery. A change to a control is a change to every native tool, so it is made with the gallery's test run.
 
-On Windows the text is set in Segoe UI, the system's interface font, which the suite's `font-sans` token names; elsewhere in egui's own font.
+On Windows the text is set in Segoe UI, the system's interface font, which Openware's `font-sans` token names; elsewhere in egui's own font.
 
-Not covered: the same set for browser tools, which still share a stylesheet and build their own controls ([D48](0048-suite-stylesheet.md)), and native tools running in a browser.
+Not covered: the same set for browser tools, which still share a stylesheet and build their own controls ([D48](0048-openware-stylesheet.md)), and native tools running in a browser.

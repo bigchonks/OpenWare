@@ -6,18 +6,18 @@ from typing import Any
 
 import pytest
 
-from suite_harness import pipeline
-from suite_harness.config import HarnessConfig
-from suite_harness.patch import Patch
-from suite_harness.pipeline import Evaluation, Submission
-from suite_harness.sandbox.base import BaseWorkspace
-from suite_harness.workspace import Candidate
-from suite_shared.context import EvaluationContext
-from suite_shared.manifest import Manifest
-from suite_shared.projects import load_project
-from suite_shared.repo import find_root
-from suite_shared.scoring import load_scoring
-from suite_shared.spec import PerfTarget, Spec
+from openware_harness import pipeline
+from openware_harness.config import HarnessConfig
+from openware_harness.patch import Patch
+from openware_harness.pipeline import Evaluation, Submission
+from openware_harness.sandbox.base import BaseWorkspace
+from openware_harness.workspace import Candidate
+from openware_shared.context import EvaluationContext
+from openware_shared.manifest import Manifest
+from openware_shared.projects import load_project
+from openware_shared.repo import find_root
+from openware_shared.scoring import load_scoring
+from openware_shared.spec import PerfTarget, Spec
 
 ROOT = find_root(Path(__file__))
 SCORING = load_scoring(ROOT)

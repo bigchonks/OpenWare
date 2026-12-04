@@ -1,4 +1,4 @@
-import { lengthSeconds, sameSamples, zeroCrossingFrequency } from "@suite/e2e/audio";
+import { lengthSeconds, sameSamples, zeroCrossingFrequency } from "@openware/e2e/audio";
 import {
 	type App,
 	choose,

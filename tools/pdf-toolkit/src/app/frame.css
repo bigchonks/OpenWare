@@ -13,11 +13,11 @@
 	display: flex;
 	flex-direction: column;
 	grid-area: side;
-	gap: var(--suite-space-4);
+	gap: var(--openware-space-4);
 	inline-size: 20rem;
-	padding: var(--suite-space-4);
-	background: var(--suite-surface);
-	box-shadow: inset 1px 0 0 var(--suite-border);
+	padding: var(--openware-space-4);
+	background: var(--openware-surface);
+	box-shadow: inset 1px 0 0 var(--openware-border);
 }
 
 @media (width < 48rem) {
@@ -32,6 +32,6 @@
 
 	.frame > .side-panel {
 		inline-size: auto;
-		box-shadow: inset 0 1px 0 var(--suite-border);
+		box-shadow: inset 0 1px 0 var(--openware-border);
 	}
 }

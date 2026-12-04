@@ -1,6 +1,6 @@
 # Miner guide
 
-Miners write the suite's tools. Each round, you pick open tasks from the spec, change the tool's code, check the change with the same harness validators run, and submit it sealed. You claim nothing: the owner's validation tests decide what your change adds. Every valid submission earns score; the best one per project merges and earns a boost.
+Miners write Openware's tools. Each round, you pick open tasks from the spec, change the tool's code, check the change with the same harness validators run, and submit it sealed. You claim nothing: the owner's validation tests decide what your change adds. Every valid submission earns score; the best one per project merges and earns a boost.
 
 How a submission is scored is in [scoring.md](../scoring.md). How scores become weights is in [incentives.md](../incentives.md).
 
@@ -17,8 +17,8 @@ Clone the repository and install the subnet tools. `<repository URL>` is the pub
 
 <!-- test: miner-install -->
 ```sh
-git clone <repository URL> suite
-cd suite/subnet
+git clone <repository URL> openware
+cd openware/subnet
 uv sync
 ```
 
@@ -28,12 +28,12 @@ Copy `subnet/.env.example` to `subnet/.env.local`, which git ignores, and set th
 
 | Variable | Holds |
 |---|---|
-| `SUITE_COORDINATOR_URL` | The coordinator API, published by the owner |
-| `SUITE_CHAIN_URL` | A chain endpoint, such as `wss://entrypoint-finney.opentensor.ai:443` |
-| `SUITE_NETUID` | The subnet's netuid |
-| `SUITE_MINER_WALLET_NAME`, `SUITE_MINER_WALLET_HOTKEY` | Your wallet and hotkey names, which `submit` and `status` use. The hotkey name defaults to `default` |
+| `OPENWARE_COORDINATOR_URL` | The coordinator API, published by the owner |
+| `OPENWARE_CHAIN_URL` | A chain endpoint, such as `wss://entrypoint-finney.opentensor.ai:443` |
+| `OPENWARE_NETUID` | The subnet's netuid |
+| `OPENWARE_MINER_WALLET_NAME`, `OPENWARE_MINER_WALLET_HOTKEY` | Your wallet and hotkey names, which `submit` and `status` use. The hotkey name defaults to `default` |
 
-`SUITE_MINER_WALLET_PATH` names a wallet directory other than `~/.bittensor/wallets`. On a local development chain, `SUITE_MINER_DEV_URI`, such as `//Alice`, replaces the wallet.
+`OPENWARE_MINER_WALLET_PATH` names a wallet directory other than `~/.bittensor/wallets`. On a local development chain, `OPENWARE_MINER_DEV_URI`, such as `//Alice`, replaces the wallet.
 
 ## Find a task
 
@@ -62,7 +62,7 @@ Validation never opens a browser, so it does not see your interface. The round's
 
 A tool may keep browser tests in `tools/<project>/tests/e2e/<feature>/`. They are yours: validators do not run them and they add no value. You may add files freely. An existing test file may be rewritten or deleted only in the folder of a feature for which your change makes a validation test newly pass.
 
-Browser tests import `test` and `expect` from `@suite/e2e` and run against the real shell. `tools/example/tests/e2e` uses `openTool`, `testFile` and `signIn`.
+Browser tests import `test` and `expect` from `@openware/e2e` and run against the real shell. `tools/example/tests/e2e` uses `openTool`, `testFile` and `signIn`.
 
 | Helper | Does |
 |---|---|
@@ -70,7 +70,7 @@ Browser tests import `test` and `expect` from `@suite/e2e` and run against the r
 | `testFile(name, content, type)` | A file for Playwright's file chooser, from text or bytes. |
 | `fixtureFile(project, name)` | A shared input file from `product/fixtures/<project>/`. |
 | `signIn({ name })` | Fixture. Creates a new account with a software passkey and signs the page in. Returns the user: `id`, `displayName`, `plan` and `recoveryCodes`. Call it before opening the tool. Outside a test body, call `signIn(page, { name })`. |
-| `addCloudFile(page, file)` | Saves a file to the signed-in account's cloud storage, as `suite.cloud.save` would. |
+| `addCloudFile(page, file)` | Saves a file to the signed-in account's cloud storage, as `openware.cloud.save` would. |
 
 ```ts
 test("shows who is signed in", async ({ signIn, openTool }) => {

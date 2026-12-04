@@ -1,11 +1,11 @@
-import type { FrameLocator, Locator, Page } from "@playwright/test";
-import { expect, fixtureFile, openTool } from "@suite/e2e";
+import { expect, fixtureFile, openTool } from "@openware/e2e";
 import {
 	downloadBytes,
 	type PdfPageSummary,
 	type PdfSummary,
 	pdfSummary,
-} from "@suite/e2e/documents";
+} from "@openware/e2e/documents";
+import type { FrameLocator, Locator, Page } from "@playwright/test";
 
 const PROJECT = "pdf-toolkit";
 // Longer than the 10 second action timeout, so a missing control fails on its click, whose error

@@ -2,12 +2,12 @@ from pathlib import Path
 
 import pytest
 
-from suite_harness.gates.scope import Scope, check_scope
-from suite_harness.patch import parse_patch
-from suite_shared.errors import ErrorCode, HarnessError
-from suite_shared.projects import load_project
-from suite_shared.repo import find_root
-from suite_shared.scoring import load_scoring
+from openware_harness.gates.scope import Scope, check_scope
+from openware_harness.patch import parse_patch
+from openware_shared.errors import ErrorCode, HarnessError
+from openware_shared.projects import load_project
+from openware_shared.repo import find_root
+from openware_shared.scoring import load_scoring
 
 ROOT = find_root(Path(__file__))
 PROJECT = load_project(ROOT, "pdf-toolkit")
@@ -77,9 +77,9 @@ def test_a_narrower_scope_refuses_the_rest_of_the_tool() -> None:
 @pytest.mark.parametrize(
     "path",
     [
-        f"{TOOL}/node_modules/@suite/tool-build/node_modules/@suite/structure/src/cli.ts",
-        f"{TOOL}/node_modules/@suite/tool-build/src/index.ts",
-        f"{TOOL}/node_modules/@suite/e2e/src/index.ts",
+        f"{TOOL}/node_modules/@openware/tool-build/node_modules/@openware/structure/src/cli.ts",
+        f"{TOOL}/node_modules/@openware/tool-build/src/index.ts",
+        f"{TOOL}/node_modules/@openware/e2e/src/index.ts",
         f"{TOOL}/dist/downloads.json",
         f"{TOOL}/dist/version.txt",
         f"{TOOL}/src/features/merge/dist/worker.ts",

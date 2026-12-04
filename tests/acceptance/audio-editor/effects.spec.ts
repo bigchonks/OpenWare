@@ -1,6 +1,6 @@
+import { expect, test } from "@openware/e2e";
+import { type Audio, clippedSamples, peakDb, sameSamples } from "@openware/e2e/audio";
 import type { Locator } from "@playwright/test";
-import { expect, test } from "@suite/e2e";
-import { type Audio, clippedSamples, peakDb, sameSamples } from "@suite/e2e/audio";
 import {
 	applyEffect,
 	button,

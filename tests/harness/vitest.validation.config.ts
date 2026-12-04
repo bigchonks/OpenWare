@@ -1,13 +1,13 @@
 import { defineConfig } from "vitest/config";
 
 // The validator's code tests. The harness runs this from the repository root with:
-// SUITE_FILES    comma-separated test files to run (default: every validation test)
-// SUITE_REPORT   JSON report path
-// SUITE_WORKERS  parallel workers (default 2)
+// OPENWARE_FILES    comma-separated test files to run (default: every validation test)
+// OPENWARE_REPORT   JSON report path
+// OPENWARE_WORKERS  parallel workers (default 2)
 // and the settings tests/harness/validation.ts reads.
 
-const files = (process.env.SUITE_FILES ?? "").split(",").filter((file) => file !== "");
-const workers = Number(process.env.SUITE_WORKERS ?? "2");
+const files = (process.env.OPENWARE_FILES ?? "").split(",").filter((file) => file !== "");
+const workers = Number(process.env.OPENWARE_WORKERS ?? "2");
 
 export default defineConfig({
 	test: {
@@ -19,7 +19,7 @@ export default defineConfig({
 		hookTimeout: 20_000,
 		reporters: [
 			"default",
-			["json", { outputFile: process.env.SUITE_REPORT ?? "validation-report.json" }],
+			["json", { outputFile: process.env.OPENWARE_REPORT ?? "validation-report.json" }],
 		],
 	},
 });

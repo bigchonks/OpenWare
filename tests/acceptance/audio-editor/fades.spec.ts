@@ -1,5 +1,5 @@
-import { expect, test } from "@suite/e2e";
-import { rmsDb } from "@suite/e2e/audio";
+import { expect, test } from "@openware/e2e";
+import { rmsDb } from "@openware/e2e/audio";
 import { choose, expectNear, exportAudio, openWith, selectAll, TOLERANCE } from "./support.ts";
 
 test("audio.fades.in", async ({ page }) => {

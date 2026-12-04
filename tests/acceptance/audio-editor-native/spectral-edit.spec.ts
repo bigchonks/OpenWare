@@ -1,4 +1,4 @@
-import { type Audio, componentDb, sameSamples } from "@suite/e2e/audio";
+import { type Audio, componentDb, sameSamples } from "@openware/e2e/audio";
 import {
 	type App,
 	applyEffect,

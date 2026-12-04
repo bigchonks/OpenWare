@@ -1,11 +1,11 @@
-import { expect, test } from "@suite/e2e";
+import { expect, test } from "@openware/e2e";
 import {
 	type Audio,
 	lengthSeconds,
 	rmsDb,
 	sameSamples,
 	zeroCrossingFrequency,
-} from "@suite/e2e/audio";
+} from "@openware/e2e/audio";
 import { expectNear, exportAudio, fixtureAudio, openWith, TOLERANCE } from "./support.ts";
 
 function expectMatches(actual: Audio, expected: Audio): void {

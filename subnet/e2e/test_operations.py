@@ -33,9 +33,9 @@ from bittensor import Wallet, sp_core, storage
 
 from e2e import waiting
 from e2e.scenario import ROOT, build_operations_repo, change_files, write_evidence
-from suite_chain.chain import Chain
-from suite_chain.keys import dev_keys
-from suite_chain.localnet import bootstrap, wait_for_permits
+from openware_chain.chain import Chain
+from openware_chain.keys import dev_keys
+from openware_chain.localnet import bootstrap, wait_for_permits
 
 pytestmark = pytest.mark.e2e
 
@@ -52,7 +52,7 @@ SUBMIT_SECONDS = 35.0
 uploads leave less than 20 s, and the rounds here are 45 s long."""
 NETWORK_OVERRIDE = """networks:
   default:
-    name: suite-operations
+    name: openware-operations
     external: true
 """
 
@@ -114,9 +114,9 @@ def fill_env(example: Path, values: dict[str, str], local_only: dict[str, str]) 
 
 
 def guide_variables(guide: str) -> set[str]:
-    """The SUITE_ variables named in the guide's .env table."""
+    """The OPENWARE_ variables named in the guide's .env table."""
     table = guide_block_table(guide)
-    return set(re.findall(r"`(SUITE_[A-Z0-9_]+)`", table))
+    return set(re.findall(r"`(OPENWARE_[A-Z0-9_]+)`", table))
 
 
 def guide_block_table(guide: str) -> str:
@@ -211,19 +211,19 @@ def deployment(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Deployment]
                 logs = subprocess.run(["docker", "compose", "logs", "--no-color"], cwd=directory,
                                       capture_output=True, text=True, check=False)  # fmt: skip
                 (root / f"{directory.name}.log").write_text(logs.stdout + logs.stderr)
-                if os.environ.get("SUITE_E2E_KEEP") != "1":
+                if os.environ.get("OPENWARE_E2E_KEEP") != "1":
                     subprocess.run(["docker", "compose", "down", "-v", "--remove-orphans"],
                                    cwd=directory, capture_output=True, check=False)  # fmt: skip
-        if os.environ.get("SUITE_E2E_KEEP") != "1":
+        if os.environ.get("OPENWARE_E2E_KEEP") != "1":
             subprocess.run(
                 [*INFRA, "down", "-v", "--remove-orphans"], capture_output=True, check=False
             )
 
 
 OWNER_ENV = {
-    "SUITE_OWNER_DEV_URI": "//Owner",
-    "SUITE_COORDINATOR_URL": COORDINATOR_URL,
-    "SUITE_ADMIN_TOKEN": ADMIN_TOKEN,
+    "OPENWARE_OWNER_DEV_URI": "//Owner",
+    "OPENWARE_COORDINATOR_URL": COORDINATOR_URL,
+    "OPENWARE_ADMIN_TOKEN": ADMIN_TOKEN,
 }
 
 
@@ -248,33 +248,33 @@ def start_owner(d: Deployment, image: str) -> None:
     fill_env(
         d.owner_dir / ".env.example",
         {
-            "SUITE_IMAGE": image,
-            "SUITE_DATA_DIR": str(d.owner_data),
-            "SUITE_POSTGRES_PASSWORD": "operations-postgres",
-            "SUITE_CHAIN_URL": "ws://chain:9944",
-            "SUITE_NETUID": str(d.netuid),
-            "SUITE_INDEXER_START_BLOCK": "-1",
-            "SUITE_WALLET_DIR": str(d.root / "owner-wallets"),
-            "SUITE_COORDINATOR_WALLET_NAME": "owner",
-            "SUITE_COORDINATOR_WALLET_HOTKEY": "coordinator",
-            "SUITE_PUBLIC_REMOTE": str(d.public),
-            "SUITE_ADMIN_TOKEN": ADMIN_TOKEN,
-            "SUITE_MIN_VALIDATOR_STAKE": "100",
-            "SUITE_S3_ENDPOINT": "s3:9000",
-            "SUITE_S3_BUCKET": "suite-blobs",
-            "SUITE_S3_ACCESS_KEY": "suiteaccess",
-            "SUITE_S3_SECRET_KEY": "suitesecret",
-            "SUITE_S3_REGION": "",
-            "SUITE_S3_SECURE": "false",
-            "SUITE_MODEL_URL": "",
-            "SUITE_MODEL": "",
-            "SUITE_MODEL_API_KEY": "",
-            "SUITE_RELEASE_API": "",
-            "SUITE_RELEASE_TOKEN": "",
+            "OPENWARE_IMAGE": image,
+            "OPENWARE_DATA_DIR": str(d.owner_data),
+            "OPENWARE_POSTGRES_PASSWORD": "operations-postgres",
+            "OPENWARE_CHAIN_URL": "ws://chain:9944",
+            "OPENWARE_NETUID": str(d.netuid),
+            "OPENWARE_INDEXER_START_BLOCK": "-1",
+            "OPENWARE_WALLET_DIR": str(d.root / "owner-wallets"),
+            "OPENWARE_COORDINATOR_WALLET_NAME": "owner",
+            "OPENWARE_COORDINATOR_WALLET_HOTKEY": "coordinator",
+            "OPENWARE_PUBLIC_REMOTE": str(d.public),
+            "OPENWARE_ADMIN_TOKEN": ADMIN_TOKEN,
+            "OPENWARE_MIN_VALIDATOR_STAKE": "100",
+            "OPENWARE_S3_ENDPOINT": "s3:9000",
+            "OPENWARE_S3_BUCKET": "openware-blobs",
+            "OPENWARE_S3_ACCESS_KEY": "openwareaccess",
+            "OPENWARE_S3_SECRET_KEY": "openwaresecret",
+            "OPENWARE_S3_REGION": "",
+            "OPENWARE_S3_SECURE": "false",
+            "OPENWARE_MODEL_URL": "",
+            "OPENWARE_MODEL": "",
+            "OPENWARE_MODEL_API_KEY": "",
+            "OPENWARE_RELEASE_API": "",
+            "OPENWARE_RELEASE_TOKEN": "",
         },
         local_only={
-            "SUITE_EVIDENCE_SCRIPT": str(d.owner_data / "evidence.json"),
-            "SUITE_MODEL_FAKE": str(d.owner_data / "audit-model.json"),
+            "OPENWARE_EVIDENCE_SCRIPT": str(d.owner_data / "evidence.json"),
+            "OPENWARE_MODEL_FAKE": str(d.owner_data / "audit-model.json"),
         },
     )
     mount = f"      - {d.public}:{d.public}\n"
@@ -304,18 +304,18 @@ def start_validator(d: Deployment, image: str) -> None:
     listed = fill_env(
         d.validator_dir / ".env",
         {
-            "SUITE_IMAGE": image,
-            "SUITE_DEPLOY_DIR": str(d.validator_dir),
-            "SUITE_DATA_DIR": str(d.validator_data),
-            "SUITE_CHAIN_URL": "ws://chain:9944",
-            "SUITE_NETUID": str(d.netuid),
-            "SUITE_COORDINATOR_URL": "http://coordinator:8000",
-            "SUITE_REPO_URL": str(d.public),
-            "SUITE_WALLET_DIR": str(d.root / "validator-wallets"),
-            "SUITE_VALIDATOR_WALLET_NAME": "validator",
-            "SUITE_VALIDATOR_WALLET_HOTKEY": "default",
+            "OPENWARE_IMAGE": image,
+            "OPENWARE_DEPLOY_DIR": str(d.validator_dir),
+            "OPENWARE_DATA_DIR": str(d.validator_data),
+            "OPENWARE_CHAIN_URL": "ws://chain:9944",
+            "OPENWARE_NETUID": str(d.netuid),
+            "OPENWARE_COORDINATOR_URL": "http://coordinator:8000",
+            "OPENWARE_REPO_URL": str(d.public),
+            "OPENWARE_WALLET_DIR": str(d.root / "validator-wallets"),
+            "OPENWARE_VALIDATOR_WALLET_NAME": "validator",
+            "OPENWARE_VALIDATOR_WALLET_HOTKEY": "default",
         },
-        local_only={"SUITE_EVIDENCE_SCRIPT": str(d.validator_data / "evidence.json")},
+        local_only={"OPENWARE_EVIDENCE_SCRIPT": str(d.validator_data / "evidence.json")},
     )
     assert guide_variables("validator.md") == listed
     mount = f"      - {d.public}:{d.public}\n"
@@ -359,11 +359,11 @@ def miner_env(home: Path, netuid: int) -> dict[str, str]:
     return {
         "HOME": str(home),
         "UV_CACHE_DIR": os.environ.get("UV_CACHE_DIR", str(Path.home() / ".cache/uv")),
-        "SUITE_COORDINATOR_URL": COORDINATOR_URL,
-        "SUITE_CHAIN_URL": CHAIN_URL,
-        "SUITE_MINER_WALLET_NAME": "miner",
-        "SUITE_MINER_WALLET_HOTKEY": "default",
-        "SUITE_NETUID": str(netuid),
+        "OPENWARE_COORDINATOR_URL": COORDINATOR_URL,
+        "OPENWARE_CHAIN_URL": CHAIN_URL,
+        "OPENWARE_MINER_WALLET_NAME": "miner",
+        "OPENWARE_MINER_WALLET_HOTKEY": "default",
+        "OPENWARE_NETUID": str(netuid),
     }
 
 
@@ -373,7 +373,7 @@ def fix_bug(d: Deployment) -> None:
     home.mkdir()
     env = miner_env(home, d.netuid)
     run_block("miner.md", "miner-install", home, env, {"repository URL": str(d.public)})
-    checkout = home / "suite"
+    checkout = home / "openware"
     write_wallet(home / ".bittensor/wallets", "miner", "default", "//M1")
     listing = run_block("miner.md", "miner-spec", checkout / "subnet", env)
     assert f"open  {BUG}" in listing
@@ -425,7 +425,7 @@ def test_operations_follow_the_guides(deployment: Deployment) -> None:
     wait_for(lambda: reported_round(validator, -1), 600, "a round with the validator's report")
     wait_for(lambda: weights_set(validator, d.netuid), 600, "the validator's weights", every=5)
 
-    marker = d.owner_work / "subnet/updater/src/suite_updater/__init__.py"
+    marker = d.owner_work / "subnet/updater/src/openware_updater/__init__.py"
     marker.write_text(marker.read_text() + "# second release\n")
     second = build_image(d, "2")
     assert second != first

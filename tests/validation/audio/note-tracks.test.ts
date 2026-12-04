@@ -1,4 +1,4 @@
-import { midiNotes } from "@suite/e2e/audio";
+import { midiNotes } from "@openware/e2e/audio";
 import { expect, test } from "vitest";
 import { type Editor, emptyEditor, expectNear, fixture, TOLERANCE, trackNames } from "./support.ts";
 

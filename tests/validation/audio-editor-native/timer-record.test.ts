@@ -1,4 +1,4 @@
-import { decodeAudio, lengthSeconds, strongestFrequency } from "@suite/e2e/audio";
+import { decodeAudio, lengthSeconds, strongestFrequency } from "@openware/e2e/audio";
 import { expect, test } from "vitest";
 import {
 	emptyEditor,

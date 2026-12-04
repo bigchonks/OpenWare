@@ -1,5 +1,5 @@
+import { createFakePlatform, fakeFile } from "@openware/tool-sdk/testing";
 import { fireEvent, render, screen, waitFor } from "@solidjs/testing-library";
-import { createFakePlatform, fakeFile } from "@suite/tool-sdk/testing";
 import { describe, expect, it } from "vitest";
 import { InspectPanel } from "./inspect-panel.tsx";
 
@@ -7,7 +7,7 @@ describe("InspectPanel", () => {
 	it("inspects opened files and keeps the history in scratch storage", async () => {
 		const platform = createFakePlatform({ telemetryEvents: ["file_inspected", "report_saved"] });
 		platform.queueFiles(fakeFile("wiki.txt", "Wikipedia", "text/plain"));
-		render(() => <InspectPanel suite={platform.suite} />);
+		render(() => <InspectPanel openware={platform.openware} />);
 
 		fireEvent.click(screen.getByRole("button", { name: "Open files" }));
 		expect(await screen.findByText("11e60398")).toBeTruthy();
@@ -21,13 +21,21 @@ describe("InspectPanel", () => {
 		fireEvent.click(screen.getByRole("button", { name: "Save report" }));
 		await waitFor(() => expect(platform.saved).toHaveLength(1));
 		expect(new TextDecoder().decode(platform.saved[0]?.data)).toContain("11e60398  9  wiki.txt");
+
+		fireEvent.click(screen.getByRole("button", { name: "Send report" }));
+		await waitFor(() => expect(platform.sent).toHaveLength(1));
+		expect(platform.sent[0]?.files.map((file) => [file.name, file.type])).toEqual([
+			["checksums.txt", "text/plain"],
+		]);
+		expect(new TextDecoder().decode(platform.sent[0]?.files[0]?.data)).toContain("wiki.txt");
+		expect(platform.saved).toHaveLength(1);
 	});
 
 	it("restores history and clears it after confirmation", async () => {
 		const platform = createFakePlatform();
 		const history = JSON.stringify([{ name: "old.bin", size: 2048, checksum: "abcdef01" }]);
 		platform.scratch.set("inspect/history.json", new TextEncoder().encode(history).buffer);
-		render(() => <InspectPanel suite={platform.suite} />);
+		render(() => <InspectPanel openware={platform.openware} />);
 
 		expect(await screen.findByText("old.bin")).toBeTruthy();
 		expect(screen.getByText("2.0 KB")).toBeTruthy();
@@ -39,7 +47,7 @@ describe("InspectPanel", () => {
 	it("shows a failed save in an alert and lists only what scratch storage holds", async () => {
 		const platform = createFakePlatform({ scratchQuota: 0 });
 		platform.queueFiles(fakeFile("wiki.txt", "Wikipedia", "text/plain"));
-		render(() => <InspectPanel suite={platform.suite} />);
+		render(() => <InspectPanel openware={platform.openware} />);
 
 		fireEvent.click(screen.getByRole("button", { name: "Open files" }));
 		expect((await screen.findByRole("alert")).textContent).toBe("Scratch storage quota exceeded");
@@ -58,7 +66,7 @@ describe("InspectPanel", () => {
 		const platform = createFakePlatform({ scratchQuota: 80 });
 		platform.queueFiles(fakeFile("wiki.txt", "Wikipedia", "text/plain"));
 		platform.queueFiles(fakeFile("more.txt", "Wikipedia", "text/plain"));
-		render(() => <InspectPanel suite={platform.suite} />);
+		render(() => <InspectPanel openware={platform.openware} />);
 
 		fireEvent.click(screen.getByRole("button", { name: "Open files" }));
 		expect(await screen.findByText("wiki.txt")).toBeTruthy();

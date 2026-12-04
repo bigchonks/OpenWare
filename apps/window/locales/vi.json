@@ -1,0 +1,9 @@
+{
+	"app.name": "Openware",
+	"save.title": "Lưu tệp",
+	"problem.app": "Chương trình này không chứa ứng dụng nào. Hãy tải ứng dụng từ trang web Openware hoặc cài đặt bằng ứng dụng Openware.",
+	"problem.damaged": "Bản tải xuống này của ứng dụng đã bị hỏng ({reason}). Hãy tải lại ứng dụng từ trang web Openware hoặc cài đặt bằng ứng dụng Openware.",
+	"problem.channel": "{channel} không phải là kênh cập nhật.",
+	"problem.webview2": "Cần Microsoft Edge WebView2 để hiển thị ứng dụng. Hãy cài từ https://go.microsoft.com/fwlink/p/?LinkId=2124703 rồi mở lại ứng dụng.",
+	"problem.engine": "Không thể mở cửa sổ của ứng dụng: {reason}"
+}

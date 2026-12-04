@@ -1,0 +1,9 @@
+{
+	"app.name": "Openware",
+	"save.title": "Guardar archivo",
+	"problem.app": "Este programa no contiene ninguna app. Descarga la app desde el sitio web de Openware o instálala con la app Openware.",
+	"problem.damaged": "Esta descarga de la app está dañada ({reason}). Vuelve a descargar la app desde el sitio web de Openware o instálala con la app Openware.",
+	"problem.channel": "{channel} no es un canal de actualizaciones.",
+	"problem.webview2": "Se necesita Microsoft Edge WebView2 para mostrar la aplicación. Instálalo desde https://go.microsoft.com/fwlink/p/?LinkId=2124703 y vuelve a abrir la aplicación.",
+	"problem.engine": "No se pudo abrir la ventana de la aplicación: {reason}"
+}

@@ -1,4 +1,4 @@
-//! The apps the Suite app has installed, kept in a file between sessions.
+//! The apps the Openware app has installed, kept in a file between sessions.
 
 use std::collections::BTreeMap;
 use std::io;
@@ -11,7 +11,7 @@ use super::folders::{Folders, is_app_id};
 
 const FILE: &str = "installed.json";
 
-/// An installed app, as it was when the Suite app last looked.
+/// An installed app, as it was when the Openware app last looked.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Installed {
     pub name: String,
@@ -22,6 +22,8 @@ pub struct Installed {
     pub modified: u64,
     /// The file name of the app's entry in the application menu, when it has one.
     pub shortcut: Option<String>,
+    /// Whether the program is the window that shows a browser app.
+    pub window: bool,
 }
 
 impl Installed {
@@ -34,6 +36,7 @@ impl Installed {
             size,
             modified,
             shortcut: None,
+            window: false,
         })
     }
 }
@@ -74,6 +77,10 @@ fn read(entry: &Value) -> Option<Installed> {
         size: number("size")?,
         modified: number("modified")?,
         shortcut: text("shortcut"),
+        window: entry
+            .get("window")
+            .and_then(Value::as_bool)
+            .unwrap_or(false),
     })
 }
 
@@ -84,6 +91,7 @@ fn written(app: &Installed) -> Value {
         "size": app.size,
         "modified": app.modified,
         "shortcut": app.shortcut,
+        "window": app.window,
     })
 }
 
@@ -137,7 +145,7 @@ impl Library {
     }
 
     /// Brings the list in line with the apps folder and returns the apps whose program changed
-    /// since the Suite app last looked: each has updated itself, so its version is no longer
+    /// since the Openware app last looked: each has updated itself, so its version is no longer
     /// known until [`Library::learn`] is told what the program says. An app whose program is
     /// gone, because the person removed its folder, leaves the list.
     pub fn reconcile(&mut self, folders: &Folders) -> Vec<String> {
@@ -180,7 +188,7 @@ mod tests {
 
     fn folders(name: &str) -> Folders {
         let root =
-            std::env::temp_dir().join(format!("suite-library-{}-{name}", std::process::id()));
+            std::env::temp_dir().join(format!("openware-library-{}-{name}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         Folders {
             state: root.join("state"),
@@ -203,7 +211,8 @@ mod tests {
         let mut library = Library::load(&folders.state);
         assert!(library.is_empty());
         let mut app = Installed::of(&file, "Wave editor", Some("0.2.1".to_owned())).unwrap();
-        app.shortcut = Some("suite-wave-editor.desktop".to_owned());
+        app.shortcut = Some("openware-wave-editor.desktop".to_owned());
+        app.window = true;
         library.set("wave-editor", app.clone()).unwrap();
         let again = Library::load(&folders.state);
         assert_eq!(again.get("wave-editor"), Some(&app));

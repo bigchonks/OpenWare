@@ -34,7 +34,7 @@ describe("${component}", () => {
 
 // Each template derives the export from the kebab-case file name, as the checker does.
 
-/** Files for `suite new feature`, relative to the feature directory. */
+/** Files for `openware new feature`, relative to the feature directory. */
 export function featureFiles(feature: string): Files {
 	const file = `${feature}-panel`;
 	const component = toPascal(file);
@@ -48,7 +48,7 @@ export function featureFiles(feature: string): Files {
 /** What the logic test imports from vitest. A logic function with one of these names would clash. */
 export const LOGIC_TEST_IMPORTS = ["describe", "expect", "it"];
 
-/** Files for `suite new logic`, relative to the feature directory. */
+/** Files for `openware new logic`, relative to the feature directory. */
 export function logicFiles(file: string): Files {
 	const name = toCamel(file);
 	return {
@@ -68,7 +68,7 @@ describe("${name}", () => {
 	};
 }
 
-/** Files for `suite new component`, relative to the feature directory. */
+/** Files for `openware new component`, relative to the feature directory. */
 export function componentFiles(file: string): Files {
 	const name = toPascal(file);
 	return {
@@ -90,7 +90,7 @@ describe("${name}", () => {
 	};
 }
 
-/** Files for `suite new crate`, relative to the crate directory. */
+/** Files for `openware new crate`, relative to the crate directory. */
 export function crateFiles(name: string): Files {
 	return {
 		"Cargo.toml": `[package]

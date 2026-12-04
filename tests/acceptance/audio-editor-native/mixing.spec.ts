@@ -1,5 +1,5 @@
 import { readdir } from "node:fs/promises";
-import { type Audio, isSilent, lengthSeconds, peakDb, sameSamples } from "@suite/e2e/audio";
+import { type Audio, isSilent, lengthSeconds, peakDb, sameSamples } from "@openware/e2e/audio";
 import {
 	type App,
 	button,

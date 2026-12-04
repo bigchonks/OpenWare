@@ -14,9 +14,11 @@ const tool = (id: string, name: string, downloads: ShellTool["downloads"] = []):
 	build: "0".repeat(32),
 	commit: "0".repeat(40),
 	frameSrc: "",
+	browser: downloads.length === 0,
 	downloads,
 	version: null,
 	changes: [],
+	opens: [],
 });
 
 const TOOLS = [

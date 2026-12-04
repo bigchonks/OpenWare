@@ -1,8 +1,8 @@
 import subprocess
 from pathlib import Path
 
-from suite_releaser.loop import release_entry
-from suite_releaser.version import packaged_version, tool_version
+from openware_releaser.loop import release_entry
+from openware_releaser.version import packaged_version, tool_version
 
 TOOL = {
     "id": "editor",
@@ -53,6 +53,16 @@ def test_a_version_is_the_manifest_major_and_minor_then_the_commits_that_changed
     assert tool_version(tmp_path, themed, "tools/none") == "0.0.0"
 
 
+def test_an_entry_names_the_files_its_tool_opens_when_the_manifest_names_any(
+    tmp_path: Path,
+) -> None:
+    plain = release_entry(TOOL, tmp_path, "b" * 32, "c" * 40)
+    assert "opens" not in plain
+    assert "opens" not in release_entry(TOOL | {"opens": []}, tmp_path, "b" * 32, "c" * 40)
+    opening = release_entry(TOOL | {"opens": [".wav", ".mp3"]}, tmp_path, "b" * 32, "c" * 40)
+    assert opening == plain | {"opens": [".wav", ".mp3"]}
+
+
 def test_a_desktop_entry_takes_the_version_packaging_compiled_in(tmp_path: Path) -> None:
     changes = [
         {"version": "0.1.2", "date": "2026-11-14T00:00:00+00:00", "added": ["A"], "fixed": []}
@@ -62,15 +72,22 @@ def test_a_desktop_entry_takes_the_version_packaging_compiled_in(tmp_path: Path)
     assert "version" not in release_entry(TOOL, tmp_path, "b" * 32, "c" * 40)
 
     (tmp_path / "downloads.json").write_text("[]")
-    unversioned = release_entry(TOOL, tmp_path, "b" * 32, "c" * 40, "0.1.3", native=True)
+    unversioned = release_entry(TOOL, tmp_path, "b" * 32, "c" * 40, "0.1.3", packaged=True)
     assert "version" not in unversioned, "a package without a version shows 0.0.0-dev"
     (tmp_path / "version.txt").write_text("0.1.2\n")
     assert packaged_version(tmp_path) == "0.1.2"
-    desktop = release_entry(TOOL, tmp_path, "b" * 32, "c" * 40, "0.1.3", native=True)
+    desktop = release_entry(TOOL, tmp_path, "b" * 32, "c" * 40, "0.1.3", packaged=True)
     assert desktop["version"] == "0.1.2" and desktop["downloads"] == []
-    browser = release_entry(TOOL, tmp_path, "b" * 32, "c" * 40, "0.1.3")
-    assert browser["version"] == "0.1.3" and "downloads" not in browser, (
-        "only a desktop tool's build output holds a download list and a version"
+    assert "browser" not in desktop, "a desktop tool has no browser app"
+    wrapped = release_entry(
+        TOOL, tmp_path, "b" * 32, "c" * 40, "0.1.3", packaged=True, browser=True
     )
+    assert wrapped == desktop | {"browser": True}, "the downloads are its desktop version"
+    for unpackaged in (
+        release_entry(TOOL, tmp_path, "b" * 32, "c" * 40, "0.1.3"),
+        release_entry(TOOL, tmp_path, "b" * 32, "c" * 40, "0.1.3", browser=True),
+    ):
+        assert unpackaged["version"] == "0.1.3", "only packaging decides a download list"
+        assert "downloads" not in unpackaged and "browser" not in unpackaged
     (tmp_path / "version.txt").write_text("0.1.2-dev\n")
     assert packaged_version(tmp_path) is None

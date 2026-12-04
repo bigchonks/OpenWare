@@ -90,7 +90,7 @@ test("a missing language, key, form or place is a problem, as is one the source 
 	expect(problems).toContain("tracks.count is missing");
 	expect(problems).toContain("locales/de.json: not in the source: extra");
 	expect(problems).toContain('tracks.count has no "other" form');
-	expect(problems).toContain("not one of the suite's languages: tlh.json");
+	expect(problems).toContain("not one of Openware's languages: tlh.json");
 	expect(problems).toContain("locales/ko.json: it is not JSON");
 	expect(catalogProblems(tool({}))).toEqual(["locales/en.json: the file is missing"]);
 });

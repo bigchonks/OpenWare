@@ -71,7 +71,7 @@ fn agent(url: &str, tool: &str, check: bool) -> Result<Agent, UpdateError> {
         .timeout_connect(Some(CONNECT))
         .timeout_global(check.then_some(CHECK))
         .timeout_per_read(Some(READ))
-        .user_agent(format!("suite-native/{} ({tool})", crate::version()))
+        .user_agent(format!("openware-native/{} ({tool})", crate::version()))
         .build();
     Ok(config.into())
 }

@@ -1,5 +1,5 @@
-import { expect, test } from "@suite/e2e";
-import { longestRunAtPeak, peakDb } from "@suite/e2e/audio";
+import { expect, test } from "@openware/e2e";
+import { longestRunAtPeak, peakDb } from "@openware/e2e/audio";
 import { applyEffect, exportAudio, openWith, selectAll } from "./support.ts";
 
 test("audio.clip-fix.peaks", async ({ page }) => {

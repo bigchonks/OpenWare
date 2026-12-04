@@ -1,16 +1,16 @@
-//! Every control of `suite_native::ui` in one window, laid out as a tool lays out its own: a menu
+//! Every control of `openware_native::ui` in one window, laid out as a tool lays out its own: a menu
 //! bar, toolbars, a side panel with a form, a workspace and a status bar.
 //!
-//! Run it to see the controls: `cargo run --offline --example gallery`. `SUITE_THEME=light` or
+//! Run it to see the controls: `cargo run --offline --example gallery`. `OPENWARE_THEME=light` or
 //! `dark` picks the theme. The crate's acceptance test drives it over the accessibility interface,
-//! and reads what each control did from the file SUITE_COMMAND_LOG names.
+//! and reads what each control did from the file OPENWARE_COMMAND_LOG names.
 
 use eframe::egui::{
     self, CentralPanel, Key, KeyboardShortcut, Modifiers, Panel, ScrollArea, Theme, Ui,
 };
+use openware_native::text::{Catalogs, t};
+use openware_native::{icons, text, ui};
 use std::io::Write;
-use suite_native::text::{Catalogs, t};
-use suite_native::{icons, text, ui};
 
 /// The gallery's own texts: the two that show a change of language.
 const TEXTS: Catalogs = Catalogs::new(&[
@@ -30,6 +30,7 @@ const TABS: [&str; 3] = ["Clips", "Messages", "Empty"];
 struct Gallery {
     playing: bool,
     looping: bool,
+    muted: bool,
     snap: bool,
     rate: usize,
     format: usize,
@@ -53,6 +54,7 @@ impl Gallery {
         Self {
             playing: false,
             looping: true,
+            muted: false,
             snap: true,
             rate: 0,
             format: 0,
@@ -75,7 +77,7 @@ impl Gallery {
     /// Notes what a control did, as a tool runs a command.
     fn ran(&mut self, command: &str) {
         self.last = command.to_owned();
-        let Some(path) = std::env::var_os("SUITE_COMMAND_LOG") else {
+        let Some(path) = std::env::var_os("OPENWARE_COMMAND_LOG") else {
             return;
         };
         let log = std::fs::OpenOptions::new()
@@ -314,6 +316,11 @@ impl Gallery {
                         self.gain = 0.0;
                         self.ran("mixer.reset");
                     }
+                    let mute = (icons::VOLUME_X, "Mute track");
+                    if ui::small_toggle_icon_button(ui, mute.0, mute.1, self.muted).clicked() {
+                        self.muted = !self.muted;
+                        self.ran("mixer.mute");
+                    }
                     ui::icon_menu(ui, icons::CHEVRON_DOWN, "Track menu", |ui| {
                         if ui::menu_item(ui, "Rename", None).clicked() {
                             self.ran("track.rename");
@@ -353,14 +360,14 @@ impl eframe::App for Gallery {
 fn main() -> eframe::Result {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_title("Suite controls")
+            .with_title("Openware controls")
             .with_inner_size([1024.0, 640.0]),
         ..Default::default()
     };
-    text::install("suite-gallery", TEXTS);
+    text::install("openware-gallery", TEXTS);
     let app = |creation: &eframe::CreationContext| {
         ui::install(&creation.egui_ctx);
-        match std::env::var("SUITE_THEME").as_deref() {
+        match std::env::var("OPENWARE_THEME").as_deref() {
             Ok("light") => creation.egui_ctx.set_theme(Theme::Light),
             Ok("dark") => creation.egui_ctx.set_theme(Theme::Dark),
             _ => {}
@@ -368,7 +375,7 @@ fn main() -> eframe::Result {
         Gallery::new()
     };
     eframe::run_native(
-        "Suite controls",
+        "Openware controls",
         options,
         Box::new(|c| Ok(Box::new(app(c)))),
     )

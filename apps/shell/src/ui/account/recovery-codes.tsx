@@ -7,7 +7,15 @@ import { CheckIcon, DownloadIcon, LifebuoyIcon } from "../icons.tsx";
  * New recovery codes, shown once: the account keeps only their hashes. The card replaces the form
  * or button that asked for the codes, so its heading takes focus and screen readers announce it.
  */
-export function RecoveryCodes(props: { codes: string[]; onDone?: () => void }) {
+export function RecoveryCodes(props: {
+	codes: string[];
+	onDone?: () => void;
+	/** Ids of the heading and the text under it, for a dialog that is named by them. */
+	titleId?: string;
+	textId?: string;
+	/** Without the card around it, inside a dialog that draws its own panel. */
+	plain?: boolean;
+}) {
 	const [copied, setCopied] = createSignal(false);
 	let heading: HTMLHeadingElement | undefined;
 	onMount(() => heading?.focus());
@@ -19,14 +27,17 @@ export function RecoveryCodes(props: { codes: string[]; onDone?: () => void }) {
 		});
 
 	return (
-		<section aria-labelledby="codes-heading" class="card recovery-card">
+		<section
+			aria-labelledby={props.titleId ?? "codes-heading"}
+			class={props.plain === true ? "recovery-card recovery-card--plain" : "card recovery-card"}
+		>
 			<span class="auth-card__icon auth-card__icon--warning">
 				<LifebuoyIcon />
 			</span>
-			<h2 ref={heading} id="codes-heading" tabindex="-1">
+			<h2 ref={heading} id={props.titleId ?? "codes-heading"} tabindex="-1">
 				Save your recovery codes
 			</h2>
-			<p class="recovery-card__text">
+			<p id={props.textId} class="recovery-card__text">
 				If you lose every passkey, each code signs you in once. This is the only time they are
 				shown, so keep them somewhere safe, such as a password manager.
 			</p>
@@ -44,7 +55,7 @@ export function RecoveryCodes(props: { codes: string[]; onDone?: () => void }) {
 					type="button"
 					class="button button--secondary"
 					onClick={() =>
-						downloadFile("suite-recovery-codes.txt", `${props.codes.join("\n")}\n`, "text/plain")
+						downloadFile("openware-recovery-codes.txt", `${props.codes.join("\n")}\n`, "text/plain")
 					}
 				>
 					<DownloadIcon />

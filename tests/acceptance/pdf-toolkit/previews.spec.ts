@@ -1,5 +1,5 @@
+import { expect, test } from "@openware/e2e";
 import type { Locator, Page } from "@playwright/test";
-import { expect, test } from "@suite/e2e";
 import { button, openPdf, pageTile, type Tool } from "./support.ts";
 
 const BANDS = 5;

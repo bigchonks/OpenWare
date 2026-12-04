@@ -15,47 +15,48 @@
 
 .app-search__field > .icon {
 	position: absolute;
-	inset-inline-start: var(--suite-space-5);
-	color: var(--suite-text-muted);
+	inset-inline-start: var(--openware-space-5);
+	color: var(--openware-text-muted);
 	pointer-events: none;
 }
 
 /* A hairline of the signature gradient around the field. */
 .app-search__field > input {
-	min-block-size: calc(var(--suite-control-height-large) + var(--suite-space-4));
+	min-block-size: calc(var(--openware-control-height-large) + var(--openware-space-4));
 	max-inline-size: none;
-	padding-inline: calc(var(--suite-space-5) + 20px + var(--suite-space-3)) var(--suite-space-5);
+	padding-inline: calc(var(--openware-space-5) + 20px + var(--openware-space-3))
+		var(--openware-space-5);
 	border: 1px solid transparent;
 	border-radius: var(--radius-panel);
 	background:
-		linear-gradient(var(--suite-surface), var(--suite-surface)) padding-box,
+		linear-gradient(var(--openware-surface), var(--openware-surface)) padding-box,
 		var(--aurora) border-box;
 	box-shadow:
-		0 0 0 4px color-mix(in srgb, var(--suite-accent) 10%, transparent),
-		0 24px 64px -28px var(--suite-accent-fill);
-	font-size: var(--suite-font-size-lg);
+		0 0 0 4px color-mix(in srgb, var(--openware-accent) 10%, transparent),
+		0 24px 64px -28px var(--openware-accent-fill);
+	font-size: var(--openware-font-size-lg);
 	text-overflow: ellipsis;
-	transition: box-shadow var(--motion) var(--suite-easing);
+	transition: box-shadow var(--motion) var(--openware-easing);
 }
 
 .app-search__field > input:focus-visible {
 	outline: none;
 	box-shadow:
-		0 0 0 4px color-mix(in srgb, var(--suite-accent) 32%, transparent),
-		0 24px 64px -24px var(--suite-accent-fill);
+		0 0 0 4px color-mix(in srgb, var(--openware-accent) 32%, transparent),
+		0 24px 64px -24px var(--openware-accent-fill);
 }
 
 .app-search__results {
 	position: absolute;
 	inset-inline: 0;
-	inset-block-start: calc(100% + var(--suite-space-2));
+	inset-block-start: calc(100% + var(--openware-space-2));
 	z-index: 2;
 	max-block-size: min(26rem, 60dvh);
-	padding: var(--suite-space-2);
-	border: 1px solid var(--suite-border);
+	padding: var(--openware-space-2);
+	border: 1px solid var(--openware-border);
 	border-radius: var(--radius-panel);
-	background: var(--suite-surface-raised);
-	box-shadow: var(--suite-shadow-large);
+	background: var(--openware-surface-raised);
+	box-shadow: var(--openware-shadow-large);
 	overflow-y: auto;
 	overscroll-behavior: contain;
 	text-align: start;
@@ -66,17 +67,17 @@
 }
 
 .app-search__group + .app-search__group {
-	margin-block-start: var(--suite-space-1);
-	padding-block-start: var(--suite-space-1);
-	border-block-start: 1px solid var(--suite-border);
+	margin-block-start: var(--openware-space-1);
+	padding-block-start: var(--openware-space-1);
+	border-block-start: 1px solid var(--openware-border);
 }
 
 .app-search__group-label {
 	margin: 0;
-	padding: var(--suite-space-2) var(--suite-space-3) var(--suite-space-1);
-	color: var(--suite-text-muted);
-	font-family: var(--suite-font-mono);
-	font-size: var(--suite-font-size-xs);
+	padding: var(--openware-space-2) var(--openware-space-3) var(--openware-space-1);
+	color: var(--openware-text-muted);
+	font-family: var(--openware-font-mono);
+	font-size: var(--openware-font-size-xs);
 	letter-spacing: 0.12em;
 	text-transform: uppercase;
 }
@@ -84,26 +85,26 @@
 .app-search__option {
 	display: flex;
 	align-items: center;
-	gap: var(--suite-space-3);
-	min-block-size: calc(var(--suite-control-height-large) + var(--suite-space-3));
-	padding: var(--suite-space-1) var(--suite-space-3);
-	border-radius: var(--suite-radius-large);
-	color: var(--suite-text);
+	gap: var(--openware-space-3);
+	min-block-size: calc(var(--openware-control-height-large) + var(--openware-space-3));
+	padding: var(--openware-space-1) var(--openware-space-3);
+	border-radius: var(--openware-radius-large);
+	color: var(--openware-text);
 	text-decoration: none;
 }
 
 .app-search__option:hover {
-	color: var(--suite-text);
+	color: var(--openware-text);
 }
 
 .app-search__option[aria-selected="true"] {
-	background: var(--suite-surface-active);
+	background: var(--openware-surface-active);
 }
 
 .app-search__option .app-tile {
 	--tile-size: 36px;
-	border-radius: var(--suite-radius);
-	font-size: var(--suite-font-size-md);
+	border-radius: var(--openware-radius);
+	font-size: var(--openware-font-size-md);
 }
 
 .app-search__glyph {
@@ -112,9 +113,9 @@
 	place-items: center;
 	inline-size: 36px;
 	block-size: 36px;
-	border: 1px solid var(--suite-border);
-	border-radius: var(--suite-radius);
-	color: var(--suite-text-muted);
+	border: 1px solid var(--openware-border);
+	border-radius: var(--openware-radius);
+	color: var(--openware-text-muted);
 }
 
 .app-search__text {
@@ -124,22 +125,22 @@
 }
 
 .app-search__name {
-	font-weight: var(--suite-font-weight-medium);
+	font-weight: var(--openware-font-weight-medium);
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
 
 .app-search__detail {
-	color: var(--suite-text-muted);
-	font-size: var(--suite-font-size-sm);
+	color: var(--openware-text-muted);
+	font-size: var(--openware-font-size-sm);
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
 
 .app-search__go {
-	color: var(--suite-text-muted);
+	color: var(--openware-text-muted);
 	opacity: 0;
 }
 
@@ -149,36 +150,36 @@
 
 .app-search__none {
 	margin: 0;
-	padding: var(--suite-space-3);
-	color: var(--suite-text-muted);
+	padding: var(--openware-space-3);
+	color: var(--openware-text-muted);
 }
 
 /* Quick search: the dialog is the panel, so the field and the results sit flat inside it. */
 .quick-search {
-	inline-size: min(100% - 2 * var(--suite-space-4), 40rem);
+	inline-size: min(100% - 2 * var(--openware-space-4), 40rem);
 	max-block-size: none;
 	margin-block: min(16dvh, 9rem) auto;
 	padding: 0;
-	border: 1px solid var(--suite-border);
+	border: 1px solid var(--openware-border);
 	border-radius: var(--radius-hero);
-	background: var(--suite-surface-raised);
-	color: var(--suite-text);
+	background: var(--openware-surface-raised);
+	color: var(--openware-text);
 	box-shadow:
-		var(--suite-shadow-large),
+		var(--openware-shadow-large),
 		0 0 0 1px var(--hairline),
-		0 40px 120px -40px var(--suite-accent-fill);
+		0 40px 120px -40px var(--openware-accent-fill);
 	overflow: hidden;
 }
 
 .quick-search::backdrop {
-	background: var(--suite-overlay);
+	background: var(--openware-overlay);
 	backdrop-filter: blur(6px);
 }
 
 .app-search--launcher .app-search__field > input {
-	min-block-size: calc(var(--suite-control-height-large) + var(--suite-space-6));
+	min-block-size: calc(var(--openware-control-height-large) + var(--openware-space-6));
 	border: 0;
-	border-block-end: 1px solid var(--suite-border);
+	border-block-end: 1px solid var(--openware-border);
 	border-radius: 0;
 	background: transparent;
 	box-shadow: none;
@@ -200,37 +201,37 @@
 .quick-search__hint {
 	display: flex;
 	flex-wrap: wrap;
-	gap: var(--suite-space-2) var(--suite-space-5);
+	gap: var(--openware-space-2) var(--openware-space-5);
 	margin: 0;
-	padding: var(--suite-space-3) var(--suite-space-5);
-	border-block-start: 1px solid var(--suite-border);
-	background: var(--suite-surface);
-	color: var(--suite-text-muted);
-	font-size: var(--suite-font-size-sm);
+	padding: var(--openware-space-3) var(--openware-space-5);
+	border-block-start: 1px solid var(--openware-border);
+	background: var(--openware-surface);
+	color: var(--openware-text-muted);
+	font-size: var(--openware-font-size-sm);
 }
 
 .quick-search__hint > span {
 	display: inline-flex;
 	align-items: center;
-	gap: var(--suite-space-1);
+	gap: var(--openware-space-1);
 }
 
 /* The button that opens quick search: it reads as a search field with its shortcut. */
 .search-button {
-	--button-bg: color-mix(in srgb, var(--suite-surface) 70%, transparent);
-	--button-bg-hover: var(--suite-surface-hover);
-	--button-bg-active: var(--suite-surface-active);
-	--button-fg: var(--suite-text-muted);
-	--button-border: var(--suite-border);
+	--button-bg: color-mix(in srgb, var(--openware-surface) 70%, transparent);
+	--button-bg-hover: var(--openware-surface-hover);
+	--button-bg-active: var(--openware-surface-active);
+	--button-fg: var(--openware-text-muted);
+	--button-border: var(--openware-border);
 	justify-content: flex-start;
 	min-inline-size: 14rem;
-	padding-inline: var(--suite-space-3) var(--suite-space-2);
-	font-weight: var(--suite-font-weight-regular);
+	padding-inline: var(--openware-space-3) var(--openware-space-2);
+	font-weight: var(--openware-font-weight-regular);
 }
 
 .search-button:hover {
-	--button-border: var(--suite-border-strong);
-	--button-fg: var(--suite-text);
+	--button-border: var(--openware-border-strong);
+	--button-fg: var(--openware-text);
 }
 
 .search-button__label {
@@ -244,7 +245,7 @@
 
 @media (max-width: 719.98px) {
 	.quick-search {
-		margin-block-start: var(--suite-space-4);
+		margin-block-start: var(--openware-space-4);
 	}
 
 	.quick-search__hint {

@@ -3,16 +3,16 @@ import type {
 	ShellManifest,
 	ToolRelease,
 	VersionChanges,
-} from "@suite/platform/manifest";
-import type { Capability } from "@suite/tool-sdk";
+} from "@openware/platform/manifest";
+import type { Capability } from "@openware/tool-sdk";
 import { createMemo, createRoot, createSignal } from "solid-js";
 
 const MANIFEST_PATH = "/releases/current.json";
 /**
- * The id of the Suite app's entry in a release, as the platform names it (a test keeps the two
+ * The id of the Openware app's entry in a release, as the platform names it (a test keeps the two
  * equal): the desktop program that installs every other app. It is not one of the apps.
  */
-export const SUITE_APP_ID = "suite";
+export const OPENWARE_APP_ID = "openware";
 const STALE_AFTER_MS = 10_000;
 /** How often a visible tab rereads the release when nothing else prompts it to. */
 export const POLL_MS = 60_000;
@@ -37,11 +37,21 @@ export interface ShellTool {
 	build: string;
 	commit: string;
 	frameSrc: string;
-	/** A desktop app's downloads; empty for an app that runs in the browser. */
+	/** Whether the app runs in the browser. A desktop app does not: it has only its downloads. */
+	browser: boolean;
+	/**
+	 * What people install: a desktop app's program, or a browser app's desktop version, which
+	 * works without a connection. Empty for an app that only runs in the browser.
+	 */
 	downloads: ShellDownload[];
 	version: string | null;
 	/** The latest versions with listed changes, newest first; empty when the release lists none. */
 	changes: VersionChanges[];
+	/**
+	 * The file name extensions the app opens when another app hands it a file, such as `.wav`.
+	 * Empty when the app names none: one that opens files then takes any.
+	 */
+	opens: string[];
 }
 
 function toShellTool(entry: ToolRelease, toolsOrigin: string): ShellTool {
@@ -56,6 +66,7 @@ function toShellTool(entry: ToolRelease, toolsOrigin: string): ShellTool {
 		build: entry.build,
 		commit: entry.commit,
 		frameSrc: base,
+		browser: (entry.downloads ?? []).length === 0 || entry.browser === true,
 		downloads: (entry.downloads ?? []).map((download) => ({
 			os: download.os,
 			arch: download.arch,
@@ -65,6 +76,7 @@ function toShellTool(entry: ToolRelease, toolsOrigin: string): ShellTool {
 		})),
 		version: entry.version ?? null,
 		changes: entry.changes ?? [],
+		opens: entry.opens ?? [],
 	};
 }
 
@@ -105,18 +117,18 @@ export const releases = createRoot(() => {
 			toShellTool(entry, current?.tools_origin ?? ""),
 		);
 	});
-	const tools = createMemo(() => entries().filter((tool) => tool.id !== SUITE_APP_ID));
-	const suiteApp = createMemo(() => entries().find((tool) => tool.id === SUITE_APP_ID));
+	const tools = createMemo(() => entries().filter((tool) => tool.id !== OPENWARE_APP_ID));
+	const openwareApp = createMemo(() => entries().find((tool) => tool.id === OPENWARE_APP_ID));
 
 	return {
 		status,
-		/** The apps of the release. The Suite app is not among them. */
+		/** The apps of the release. The Openware app is not among them. */
 		tools,
-		/** The Suite app, when the release has it. */
-		suiteApp,
+		/** The Openware app, when the release has it. */
+		openwareApp,
 		environment: () => manifest()?.environment ?? null,
 		release: () => manifest()?.release ?? null,
-		/** The app with this id, or the Suite app by its own. */
+		/** The app with this id, or the Openware app by its own. */
 		find: (id: string) => entries().find((tool) => tool.id === id),
 		load(): Promise<void> {
 			pending ??= fetchManifest();

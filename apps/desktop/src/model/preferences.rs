@@ -2,8 +2,8 @@
 
 use std::path::{Path, PathBuf};
 
+use openware_native::updates::Channel;
 use serde_json::{Value, json};
-use suite_native::updates::Channel;
 
 use super::library::write_whole;
 
@@ -55,7 +55,8 @@ mod tests {
 
     #[test]
     fn choices_are_kept_and_what_cannot_be_read_gives_the_defaults() {
-        let state = std::env::temp_dir().join(format!("suite-preferences-{}", std::process::id()));
+        let state =
+            std::env::temp_dir().join(format!("openware-preferences-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&state);
         let mut preferences = Preferences::load(&state);
         assert_eq!(preferences.channel, Channel::Stable);

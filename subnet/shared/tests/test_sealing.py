@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from suite_shared.sealing import (
+from openware_shared.sealing import (
     FIELD_PLAINTEXT_LIMIT,
     Bundle,
     CommitmentEntry,

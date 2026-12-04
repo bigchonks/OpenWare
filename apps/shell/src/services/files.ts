@@ -1,10 +1,24 @@
-import type { OpenedFile, OpenOptions, SaveRequest } from "@suite/tool-sdk";
+import {
+	type OpenedFile,
+	type OpenOptions,
+	OpenwareError,
+	type SaveRequest,
+	type SendResult,
+} from "@openware/tool-sdk";
 import { releases, type ShellTool } from "../releases.ts";
-import { handoffState, handoffTargets, typeFromName } from "./handoff.ts";
+import { desktopWindow } from "./desktop-window.ts";
+import {
+	filesLabel,
+	type HandoffFile,
+	handoffState,
+	handoffTargets,
+	typeFromName,
+} from "./handoff.ts";
 import { type ModalOwner, modalState } from "./modal.ts";
-import { openWith } from "./open-with.ts";
+import { openWith, openWithInstalled, sendToInstalledApp, sendWithin } from "./open-with.ts";
 import { appSource } from "./source.ts";
 import { toastState } from "./toasts.ts";
+import { installedTargets } from "./window-handoff.ts";
 
 type App = Pick<ShellTool, "id" | "name" | "project">;
 
@@ -56,10 +70,10 @@ export async function openFilesFor(
 	options: OpenOptions,
 	session?: ModalOwner,
 ): Promise<OpenedFile[]> {
-	const handed = handoffState.take(app.id, options.accept);
-	if (handed === null) return openFiles(app, options, session);
-	toastState.show(appSource(app), `Opened ${handed.name}`, "success");
-	return [handed];
+	const handed = handoffState.take(app.id, options.accept, options.multiple === true);
+	if (handed.length === 0) return openFiles(app, options, session);
+	toastState.show(appSource(app), `Opened ${filesLabel(handed)}`, "success");
+	return handed;
 }
 
 /** Starts a browser download of bytes the shell holds. */
@@ -72,6 +86,30 @@ export function downloadFile(name: string, data: BlobPart, type = "application/o
 	setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
+type Read = () => Promise<{ name: string; type: string; data: ArrayBuffer; lastModified: number }>;
+
+/**
+ * What the Saved notice offers for a file an app saved, or nothing when no other app takes it.
+ * In a browser the file goes to another app of the website. In a desktop window it goes to an
+ * app installed on the computer: the one there is by name, or one of several the person chooses.
+ */
+async function handoffAction(app: App, name: string, read: Read) {
+	if (desktopWindow() === null) {
+		if (handoffTargets(releases.tools(), app.id, name).length === 0) return undefined;
+		return {
+			label: "Open in another app",
+			run: () => void openWith({ name, source: app.id }, read),
+		};
+	}
+	const installed = await installedTargets(name);
+	const [only] = installed;
+	if (only === undefined) return undefined;
+	return {
+		label: installed.length === 1 ? `Open in ${only.name}` : "Open in another app",
+		run: () => void openWithInstalled({ name }, read, installed),
+	};
+}
+
 /**
  * Saves a file from an app as a download and offers to open it in another app. The bytes stay in
  * one Blob, which the download refers to; they are read into memory only for a handoff.
@@ -81,19 +119,63 @@ export async function saveFileFor(app: App, request: SaveRequest): Promise<boole
 	const blob = new Blob([request.data as BlobPart], { type });
 	downloadFile(request.name, blob, type);
 	const lastModified = Date.now();
-	const read = async () => ({
+	const read: Read = async () => ({
 		name: request.name,
 		type,
 		data: await blob.arrayBuffer(),
 		lastModified,
 	});
-	const canHandOff = handoffTargets(releases.tools(), app.id).length > 0;
-	const action = canHandOff
-		? {
-				label: "Open in another app",
-				run: () => void openWith({ name: request.name, source: app.id }, read),
-			}
-		: undefined;
+	const action = await handoffAction(app, request.name, read);
 	toastState.show(appSource(app), `Saved ${request.name}`, "success", { action });
 	return true;
+}
+
+const NOT_SENT: SendResult = { sent: false, app: null };
+
+async function toHandoffFile(file: SaveRequest, lastModified: number): Promise<HandoffFile> {
+	const type = file.type ?? typeFromName(file.name);
+	const data = await new Blob([file.data as BlobPart]).arrayBuffer();
+	return { name: file.name, type, data, lastModified };
+}
+
+/**
+ * Sends files an app made to another app, which opens with them. Nothing is saved on the way.
+ * On the website the person always chooses the app, since it opens in this tab in the sending
+ * app's place. In a desktop window the files go to an app installed on the computer: straight to
+ * the only one, or to the one the person chooses.
+ */
+export async function sendFilesFor(
+	app: App,
+	sent: readonly SaveRequest[],
+	session?: ModalOwner,
+): Promise<SendResult> {
+	const now = Date.now();
+	const files = await Promise.all(sent.map((file) => toHandoffFile(file, now)));
+	const names = files.map((file) => file.name);
+	const [first] = names;
+	const what = names.length === 1 && first !== undefined ? first : "these files";
+	const none = (text: string): SendResult => {
+		toastState.show(appSource(app), text, "info");
+		return NOT_SENT;
+	};
+	if (desktopWindow() === null) {
+		const apps = handoffTargets(releases.tools(), app.id, names);
+		if (apps.length === 0) return none(`No other app opens ${what}.`);
+		const chosen = await sendWithin(files, apps, session);
+		return chosen === null ? NOT_SENT : { sent: true, app: chosen };
+	}
+	const installed = await installedTargets(names);
+	if (installed.length === 0) return none(`No installed app opens ${what}.`);
+	try {
+		const sending = {
+			label: filesLabel(files),
+			several: files.length > 1,
+			load: async () => files,
+		};
+		const chosen = await sendToInstalledApp(sending, installed, session);
+		return chosen === null ? NOT_SENT : { sent: true, app: chosen };
+	} catch (error) {
+		const reason = error instanceof Error ? error.message : "The files could not be sent";
+		throw new OpenwareError("INTERNAL", reason);
+	}
 }

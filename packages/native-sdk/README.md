@@ -1,11 +1,11 @@
-# suite-native
+# openware-native
 
 The platform's crate for native tools. It gives a tool four things:
 
-- **The suite's controls.** `suite_native::ui` holds the theme and every ordinary control: buttons, toolbars, menus, dialogs, forms and fields, tabs, notices. A tool builds its interface from them. See [Controls](#controls).
-- **The suite's icons.** `suite_native::icons` holds the Lucide icons the browser tools show, as a font, with one constant for each icon. See [Icons](#icons).
-- **Its version.** `suite_native::version()` returns the version the build was packaged as, such as `0.1.47`. Show it in the About dialog.
-- **In-app updates.** `suite_native::updates::Updater` asks the platform for a newer version, verifies it, downloads it, replaces the running program and restarts it.
+- **Openware's controls.** `openware_native::ui` holds the theme and every ordinary control: buttons, toolbars, menus, dialogs, forms and fields, tabs, notices. A tool builds its interface from them. See [Controls](#controls).
+- **Openware's icons.** `openware_native::icons` holds the Lucide icons the browser tools show, as a font, with one constant for each icon. See [Icons](#icons).
+- **Its version.** `openware_native::version()` returns the version the build was packaged as, such as `0.1.47`. Show it in the About dialog.
+- **In-app updates.** `openware_native::updates::Updater` asks the platform for a newer version, verifies it, downloads it, replaces the running program and restarts it.
 
 The owner writes this crate. A tool builds only the interface around it: the About dialog, the update dialog and the channel setting. A tool never downloads or replaces files itself.
 
@@ -14,16 +14,16 @@ The owner writes this crate. A tool builds only the interface around it: the Abo
 Every native tool depends on the crate by path. The owner adds the line to the tool's `Cargo.toml`:
 
 ```toml
-suite-native = { path = "../../packages/native-sdk" }
+openware-native = { path = "../../packages/native-sdk" }
 ```
 
 Every call that reaches the network blocks until it is done. Call `check`, `install` and `restart` from a worker thread, never from the thread that draws the interface.
 
 ```rust
-use suite_native::updates::{Channel, Check, Updater};
+use openware_native::updates::{Channel, Check, Updater};
 
 // About dialog.
-let version = suite_native::version();
+let version = openware_native::version();
 
 // Help > Check for Updates, on a worker thread.
 let updater = Updater::new("audio-editor-native");
@@ -51,6 +51,7 @@ match updater.check(Channel::Stable) {
 | `version() -> &'static str` | The packaged version, or `0.0.0-dev` for a build that was not packaged. |
 | `updates::Channel` | `Stable` follows production, `Preview` follows staging. `as_str()` gives `"stable"` or `"preview"`, and `"stable".parse::<Channel>()` reads one back, so a tool can keep the user's choice in its settings. The default is `Stable`. |
 | `Updater::new(tool_id)` | An updater for the tool with this id, as in its `tool.yaml`. |
+| `Updater::with_version(tool_id, version)` | An updater for a program that runs a version it was not compiled with. The desktop window of a browser app uses it: its version is that of the app it carries. |
 | `Updater::supported()` | Whether this build can update itself: it was packaged with an update site and the key that verifies updates. When it is false, say that updates are not available in this build. |
 | `Updater::current_version()` | The same text as `version()`. |
 | `Updater::check(channel)` | Asks the channel's site which version it offers. Gives `Check::Current { version }` when the running version is the newest or newer, or `Check::Available(update)`. |
@@ -62,15 +63,18 @@ match updater.check(Channel::Stable) {
 | `Updater::open_page(&update)` | Opens the app's page in the browser. |
 | `UpdateError` | Why a check or an install did not finish. `to_string()` gives one sentence a dialog can show. |
 
-The Suite app ([`apps/desktop`](../../apps/desktop/README.md)) keeps other apps installed with the same checks:
+The Openware app ([`apps/desktop`](../../apps/desktop/README.md)) keeps other apps installed with the same checks:
 
 | Item | What it does |
 |---|---|
 | `Updater::catalog(channel)` | Every app of the channel's release, from `<site>/releases/apps.json`, as `Listed` entries. The program that asks is left out. |
+| `Updater::fetch_catalog(channel)`, `Updater::read_catalog(channel, body)` | The two halves of `catalog`: the document as the site sends it, and the apps it lists. A program that keeps the document between runs lists the apps before the site answers. |
 | `Listed` | `id`, `name`, `description`, `project`, `version`, `changes`, `page`, `open` (where a browser app opens), `systems` and `size`. `desktop()` says it has downloads, `for_this_system()` that one is for this computer. |
 | `Updater::managing(tool_id, target, installed)` | An updater for a copy of another app kept at `target`. `installed` is the copy's version, or `None` while there is no copy, when any version is offered. `install` writes the verified program to `target` and never touches the running program. |
 | `Updater::offer(&listed)` | What `check` gives, for an app of the catalog, without a request of its own. |
 | `Updater::open_listed_page(&listed)`, `Updater::open_in_browser(&listed)` | Opens the app's page, or a browser app, in the browser. |
+| `Updater::shell(channel)` | The address of the channel's site, without a slash at its end, or `None` when the build knows none or may not talk to it. |
+| `Updater::open_site_page(channel, path)` | Opens a page of the channel's site in the browser, such as `/account`. |
 
 `UpdateError` has these cases:
 
@@ -85,12 +89,12 @@ The Suite app ([`apps/desktop`](../../apps/desktop/README.md)) keeps other apps 
 
 ## Controls
 
-`suite_native::ui` is the suite's look for a native tool, and its controls. Build a tool's menus, toolbars, dialogs and settings from these, never from egui's widgets directly and never from widgets of the tool's own: each control here already has the suite's colours and sizes in both themes, the role and name the acceptance tests and screen readers find it by, and the keys a person expects. `tests/harness/native-controls.spec.ts` proves each one with the code the owner's interface check uses on a tool.
+`openware_native::ui` is Openware's look for a native tool, and its controls. Build a tool's menus, toolbars, dialogs and settings from these, never from egui's widgets directly and never from widgets of the tool's own: each control here already has Openware's colours and sizes in both themes, the role and name the acceptance tests and screen readers find it by, and the keys a person expects. `tests/harness/native-controls.spec.ts` proves each one with the code the owner's interface check uses on a tool.
 
 Call `ui::install` once, when the app is created. It sets the colours, sizes and spacing of both themes from `packages/tool-sdk/styles/theme.json`, the tokens browser tools read, and registers the icons:
 
 ```rust
-use suite_native::{icons, ui};
+use openware_native::{icons, ui};
 
 eframe::run_native("Audio editor", options, Box::new(|creation| {
     ui::install(&creation.egui_ctx);
@@ -134,12 +138,12 @@ if exporting {
 
 | Control | Spec role | What it is |
 |---|---|---|
-| `install(context)` | | The suite's theme for the window, in both themes. Once, at creation. |
+| `install(context)` | | Openware's theme for the window, in both themes. Once, at creation. |
 | `color(ui, token)`, `color_of(dark, token)`, `size(token)` | | A token's colour or length, for what the tool paints itself, such as a waveform. |
 | `button`, `primary_button`, `danger_button` | button | A pill button as wide as its name. One primary button at most in a dialog or a panel. |
 | `toggle_button(ui, name, on)` | button | Switches something on and off; reads as pressed while on. |
 | `icon_button(ui, icon, name, shortcut)`, `toggle_icon_button` | button | A 32 pixel square with an icon. Its name is the action alone; its tooltip adds the shortcut. |
-| `small_icon_button(ui, icon, name)` | button | A 24 pixel icon button for a crowded place, such as a track's panel or a clip's title bar. A toolbar takes `icon_button`. |
+| `small_icon_button(ui, icon, name)`, `small_toggle_icon_button(ui, icon, name, on)` | button | A 24 pixel icon button for a crowded place, such as a track's panel or a clip's title bar, and its toggle, such as a track's Mute. A toolbar takes `icon_button`. |
 | `toolbars(ui, add)`, `toolbar(ui, name, add)` | toolbar | The bar of toolbars. One that does not fit moves to the next row as a whole. |
 | `menu_bar`, `menu(ui, name, add)` | button | The menu bar and a menu of it. `menu` alone is a button that opens a menu. |
 | `icon_menu(ui, icon, name, add)` | button | A 24 pixel icon button that opens a menu, such as a track's or a clip's menu. |
@@ -168,7 +172,7 @@ A control goes where the layout puts it. To put one at a place the tool has work
 
 What a tool still draws itself is what only it has: the waveform, the timeline, the meters. Paint those in the tokens' colours, through `ui::color`, and give each the role and name its spec lists, as [docs/styling.md](../../docs/styling.md#native-tools) shows.
 
-The controls' colours and shapes are tested against the suite stylesheet for browser tools (`src/ui/look.rs`): each expectation there is written by hand from `packages/tool-sdk/styles/suite.css`, so a button looks the same in a native tool and a browser tool, and a control whose look changes fails until the reference is changed on purpose too.
+The controls' colours and shapes are tested against Openware stylesheet for browser tools (`src/ui/look.rs`): each expectation there is written by hand from `packages/tool-sdk/styles/openware.css`, so a button looks the same in a native tool and a browser tool, and a control whose look changes fails until the reference is changed on purpose too.
 
 `examples/gallery.rs` is a window with every control, laid out as a tool lays out its own. Run it to see them:
 
@@ -176,17 +180,17 @@ The controls' colours and shapes are tested against the suite stylesheet for bro
 cargo run --config packages/native-sdk/.cargo/config.toml --offline --manifest-path packages/native-sdk/Cargo.toml --example gallery
 ```
 
-On Windows the text is in Segoe UI, the system's interface font, which the suite's `font-sans` token names; elsewhere it is in egui's own font.
+On Windows the text is in Segoe UI, the system's interface font, which Openware's `font-sans` token names; elsewhere it is in egui's own font.
 
 ## Text in the person's language
 
-A tool keeps its text in `locales/`, one catalog for each of the suite's languages ([docs/languages.md](../../docs/languages.md)), and shows every word through this module:
+A tool keeps its text in `locales/`, one catalog for each of Openware's languages ([docs/languages.md](../../docs/languages.md)), and shows every word through this module:
 
 ```rust
 // In main, and in the headless binary, before anything is shown.
-suite_native::text::install("audio-editor", suite_native::catalogs!());
+openware_native::text::install("audio-editor", openware_native::catalogs!());
 
-use suite_native::text::{t, t_with};
+use openware_native::text::{t, t_with};
 ui::button(ui, &t("edit.undo"));
 ui::status(ui, &t("status.name"), &t_with("tracks.count", &[("count", &tracks.len())]));
 ```
@@ -196,15 +200,15 @@ ui::status(ui, &t("status.name"), &t_with("tracks.count", &[("count", &tracks.le
 | `catalogs!()` | The catalogs of the crate that calls it, compiled in from its `locales` folder. A language with no file stops the build. |
 | `text::install(tool, catalogs)` | Gives the program its texts and picks the language: the person's choice, kept in the tool's folder, or else their system's, or else English. |
 | `text::t(key)`, `text::t_with(key, values)` | The text for a key of `locales/en.json` in the shown language, with `{places}` filled and a plural form picked by `count`. A key the language lacks gives the English text. |
-| `text::set_language(code)` | Shows the program in that language from the next frame on and keeps the choice. A code the suite does not have is an `Err`. The tool's language command calls it. |
-| `text::language()`, `text::shown()`, `text::languages()` | The shown language's code, its entry, and all of the suite's languages. |
+| `text::set_language(code)` | Shows the program in that language from the next frame on and keeps the choice. A code Openware does not have is an `Err`. The tool's language command calls it. |
+| `text::language()`, `text::shown()`, `text::languages()` | The shown language's code, its entry, and all of Openware's languages. |
 | `ui::language_dropdown(ui, name)` | The control that chooses the language: each language by its own name. |
 
-The words of the suite's own controls, such as a dialog's Cancel and OK, are the crate's and follow the language. So do the fonts: `ui::install` adds the system's fonts for the scripts egui's own font lacks.
+The words of Openware's own controls, such as a dialog's Cancel and OK, are the crate's and follow the language. So do the fonts: `ui::install` adds the system's fonts for the scripts egui's own font lacks.
 
 ## Command line and MCP server
 
-`suite_native::agent` gives a tool its command line and its Model Context Protocol server, so a script or an AI agent uses it without its window ([docs/agents.md](../../docs/agents.md) lists the modes and the server's tools). A tool writes neither: it hands the module two things.
+`openware_native::agent` gives a tool its command line and its Model Context Protocol server, so a script or an AI agent uses it without its window ([docs/agents.md](../../docs/agents.md) lists the modes and the server's tools). A tool writes neither: it hands the module two things.
 
 - **Its description**, the text of `product/agents/<project>.json`, which the owner writes from the spec.
 - **Its answer to one request of the headless line protocol**: a line of JSON in, a line of JSON out, as its headless binary answers.
@@ -218,7 +222,7 @@ fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let mut session = start();
     let mut answer = |request: &str| respond(&mut session, request);
-    if let Some(code) = suite_native::agent::run("audio-editor", CATALOG, &args, &mut answer) {
+    if let Some(code) = openware_native::agent::run("audio-editor", CATALOG, &args, &mut answer) {
         return ExitCode::from(code);
     }
     // No mode: open the window.
@@ -234,7 +238,7 @@ While the person allows it, an agent works in the window they have open instead 
 - **Pump it in every frame.** Keep an `agent::Live` beside the session and call `pump` first thing in the frame, with the same answer the command line gets, on the window's own session:
 
 ```rust
-// In the app's state: live: suite_native::agent::Live::new("audio-editor")
+// In the app's state: live: openware_native::agent::Live::new("audio-editor")
 fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
     let session = &mut self.session;
     self.live.pump(ui.ctx(), &mut |request| respond(session, request));
@@ -246,9 +250,67 @@ fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
 
 Use the same tool name for `agent::run`, `Live::new` and the switch: it names the folder the three share.
 
+## Files between apps
+
+A tool sends a file it made to another installed Openware app, which opens with it ([D63](../../docs/decisions/0063-files-between-apps-on-the-computer.md), [platform.md](../../docs/platform.md#files-between-apps)). The installed apps are those the Openware app installed: it leaves a record in each app's folder that says which files the app opens, from `opens` in the app's `tool.yaml`.
+
+```rust
+use openware_native::handoff;
+
+let apps = handoff::targets("audio-editor-native", "mix.wav");
+if let Some(app) = apps.first() {
+    let file = handoff::file_for("audio-editor-native", "mix.wav")?;
+    export_to(&file)?;
+    handoff::send(app, &file)?;
+}
+```
+
+| Item | What it does |
+|---|---|
+| `handoff::targets(own_id, file_name)` | The installed apps that open a file with that name, by its extension, in the order of their names. The app that asks is never among them. Each `Target` has the app's `id`, `name` and `project` |
+| `handoff::targets_for(own_id, &file_names)` | The installed apps that open every one of several files, for files sent together |
+| `handoff::target(own_id, id, file_name)` | The installed app `id`, when it opens the file |
+| `handoff::file_for(own_id, file_name)` | A new place for the file in the tool's own folder, in a folder of its own, under a name that names nothing outside it. Files sent more than a week ago are removed |
+| `handoff::files_for(own_id, &file_names)` | New places for several files that go together, in one folder. Two files of one name get a number, such as `drums 2.wav` |
+| `handoff::send(&target, &file)` | Starts the app with the file. The file stays where it is |
+| `handoff::send_all(&target, &files)` | Starts the app once with several files, in that order, such as one for each track |
+| `handoff::apps_folder()` | Where the Openware app keeps the apps it installed. `OPENWARE_APPS_HOME` names another folder, for tests |
+| `handoff::record(folder, &Record { .. })` | Writes an installed app's record, `app.json`. The Openware app calls it |
+
+A tool receives a file as every program does: it is started with the file's path, and opens it. A tool with one window (next section) gets the file in the window that is open.
+
+In a debug build, `OPENWARE_HANDOFF_TEST` names a file: a send then starts nothing and adds a line to that file, the app's id and each file's path with tabs between them. Validation tests use it.
+
+## One window for each tool
+
+A tool has one window. Started again while that window is open, the tool hands the open window the files it was given and ends, and the window comes to the front. A file another app sends therefore lands in the project the person has open, not in a second window.
+
+```rust
+use openware_native::single;
+
+// In main, after the command line modes and before the window opens:
+let files: Vec<PathBuf> = given_files(); // whole paths
+let Some(window) = single::window("audio-editor-native", &files) else {
+    return Ok(()); // The open window has the files.
+};
+
+// In every frame:
+while let Some(files) = self.window.asked(ui.ctx()) {
+    // Add the files to what is open. A start without files gives an empty list.
+}
+```
+
+| Item | What it does |
+|---|---|
+| `single::window(tool, &files)` | Claims the tool for the window that is about to open. `None` when a window is open already: it was given the files and shown. A tool whose state folder cannot be written still gets a window, one that no later start reaches |
+| `Window::asked(context)` | What a later start gave since the last call, and brings the window to the front. Call it in every frame until it gives `None` |
+| `single::claim(folder, &files, started)` | The same for a program with an event loop of its own, such as the desktop window of a browser app: `started` runs on another thread for each later start |
+
+Give whole paths: the open window reads the files itself, and a path that is not whole is left out. The claim lives in the tool's state folder, the one `agent::live::home(tool)` names, so a test that sets `OPENWARE_AGENT_HOME` has a window of its own. Only a program that can read that folder reaches the window: the first program leaves a token there, for its owner alone, and a later start says it.
+
 ## Icons
 
-`suite_native::icons` is the Lucide icon set that browser tools take from `lucide-solid`, at the same version, so a native tool shows the same icons. Each icon is a constant holding its character, named as Lucide names it: `icons::PLAY`, `icons::SKIP_FORWARD`. `icons::named("skip-forward")` looks one up by Lucide's name.
+`openware_native::icons` is the Lucide icon set that browser tools take from `lucide-solid`, at the same version, so a native tool shows the same icons. Each icon is a constant holding its character, named as Lucide names it: `icons::PLAY`, `icons::SKIP_FORWARD`. `icons::named("skip-forward")` looks one up by Lucide's name.
 
 `ui::install` registers the icon font, so a tool does nothing to load it. Give a constant to `ui::icon_button`, or show an icon in a place of the tool's own as text: `RichText::new(icons::PLAY.to_string()).size(20.0)`.
 
@@ -275,12 +337,12 @@ Packaging (`scripts/native-package.sh`) sets these when it compiles the tool. A 
 
 | Setting | Holds |
 |---|---|
-| `SUITE_APP_VERSION` | The version, such as `0.1.47`. |
-| `SUITE_UPDATE_STABLE` | The production site, such as `https://suite.example`. |
-| `SUITE_UPDATE_PREVIEW` | The staging site. |
-| `SUITE_UPDATE_PUBLIC_KEY` | The Ed25519 public key that verifies updates: 32 bytes as 64 lowercase hexadecimal characters. |
+| `OPENWARE_APP_VERSION` | The version, such as `0.1.47`. |
+| `OPENWARE_UPDATE_STABLE` | The production site, such as `https://openware.example`. |
+| `OPENWARE_UPDATE_PREVIEW` | The staging site. |
+| `OPENWARE_UPDATE_PUBLIC_KEY` | The Ed25519 public key that verifies updates: 32 bytes as 64 lowercase hexadecimal characters. |
 
-The platform also serves every app's feed in one document at `<site>/releases/apps.json`, which `Updater::catalog` reads ([platform.md](../../docs/platform.md#the-suite-app)).
+The platform also serves every app's feed in one document at `<site>/releases/apps.json`, which `Updater::catalog` reads ([platform.md](../../docs/platform.md#the-openware-app)).
 
 The platform serves the feed at `<site>/releases/apps/<tool id>.json`:
 
@@ -288,7 +350,7 @@ The platform serves the feed at `<site>/releases/apps/<tool id>.json`:
 {
   "id": "audio-editor-native",
   "version": "0.1.47",
-  "page": "https://suite.example/apps/audio-editor-native",
+  "page": "https://openware.example/apps/audio-editor-native",
   "changes": [{ "version": "0.1.47", "date": "2026-11-14T18:35:20+00:00", "added": ["..."], "fixed": ["..."] }],
   "downloads": [{ "os": "windows", "arch": "x86_64", "url": "https://...", "size": 123, "sha256": "...", "signature": "..." }]
 }
@@ -297,7 +359,7 @@ The platform serves the feed at `<site>/releases/apps/<tool id>.json`:
 A signature is the Ed25519 signature, in hexadecimal, of this text, each line ending with a newline:
 
 ```
-suite-update-v1
+openware-update-v1
 <tool id>
 <version>
 <os>
@@ -307,7 +369,7 @@ suite-update-v1
 
 ## Test settings
 
-Tests need a site and a key of their own, and must not replace the program under test. A debug build reads the JSON file that the `SUITE_UPDATE_TEST` environment variable names, once, when the version or an updater is first used. A release build ignores the variable, so a packaged app trusts only the site and key it was compiled with.
+Tests need a site and a key of their own, and must not replace the program under test. A debug build reads the JSON file that the `OPENWARE_UPDATE_TEST` environment variable names, once, when the version or an updater is first used. A release build ignores the variable, so a packaged app trusts only the site and key it was compiled with.
 
 ```json
 {
@@ -344,8 +406,8 @@ The controls also have an acceptance test, which opens the gallery in a desktop 
 
 ```sh
 cargo build --config packages/native-sdk/.cargo/config.toml --offline --manifest-path packages/native-sdk/Cargo.toml --example gallery
-SUITE_NATIVE_APP=$PWD/target/native/debug/examples/gallery SUITE_BROWSERS=native \
-  SUITE_FILES=tests/harness/native-controls.spec.ts SUITE_REPORT=/tmp/native-controls.json \
+OPENWARE_NATIVE_APP=$PWD/target/native/debug/examples/gallery OPENWARE_BROWSERS=native \
+  OPENWARE_FILES=tests/harness/native-controls.spec.ts OPENWARE_REPORT=/tmp/native-controls.json \
   bash tests/harness/native-session.sh -- pnpm exec playwright test -c tests/harness/playwright.config.ts
 ```
 
@@ -361,4 +423,4 @@ The tests run a site on this computer and sign with a fixed test key. The crate'
 cargo build --config packages/native-sdk/.cargo/config.toml --offline --manifest-path packages/native-sdk/Cargo.toml --example headless
 ```
 
-Run the tests against it as [docs/validation.md](../../docs/validation.md) says, with `SUITE_HEADLESS` set to `target/native/debug/examples/headless` and `SUITE_FILES` to the project's `updates.test.ts`.
+Run the tests against it as [docs/validation.md](../../docs/validation.md) says, with `OPENWARE_HEADLESS` set to `target/native/debug/examples/headless` and `OPENWARE_FILES` to the project's `updates.test.ts`.

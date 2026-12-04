@@ -1,4 +1,4 @@
-//! The suite's controls for native tools: one look, and the roles and names the acceptance tests
+//! Openware's controls for native tools: one look, and the roles and names the acceptance tests
 //! and screen readers find them by. See the crate's README.
 
 mod button;
@@ -16,8 +16,8 @@ mod theme;
 mod toolbar;
 
 pub use button::{
-    button, danger_button, icon_button, primary_button, small_icon_button, toggle_button,
-    toggle_icon_button,
+    button, danger_button, icon_button, primary_button, small_icon_button,
+    small_toggle_icon_button, toggle_button, toggle_icon_button,
 };
 pub use dialog::{Choice, Shown, dialog, dialog_buttons, hint, message_dialog, window};
 pub use dropdown::{dropdown, language_dropdown};

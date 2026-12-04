@@ -2,7 +2,9 @@
 
 The development sim runs the development process on one server, without the chain, wallets, coordinator or Docker sandbox. The owner writes the spec, the validation tests and the docs; miners push changes during a round; the validator checks every change with fixed, deterministic rules and code tests; the owner's winner check runs the interface on the best one, which then merges into staging; the owner promotes staging to production. Validation and scoring use no AI. Hardening and security are out of scope.
 
-The code is in `subnet/devsim` (the server, validator and owner commands) and `subnet/harness/src/suite_harness/local` (the check that the validator and miners both run). The decision records are [D42](decisions/0042-development-sim.md) and [D50](decisions/0050-validation-runs-code.md); [validation.md](validation.md) covers the validation tests, the headless session and the winner check.
+The owner's own miner can skip all of that: a miner the owner marks as direct merges into staging without a round or a check ([Direct merges](#direct-merges)).
+
+The code is in `subnet/devsim` (the server, validator and owner commands) and `subnet/harness/src/openware_harness/local` (the check that the validator and miners both run). The decision records are [D42](decisions/0042-development-sim.md), [D50](decisions/0050-validation-runs-code.md) and [D59](decisions/0059-direct-merges.md); [validation.md](validation.md) covers the validation tests, the headless session and the winner check.
 
 ## Rounds
 
@@ -38,15 +40,36 @@ A step the server itself kept from running says nothing about the commit: a comm
 
 Results from before validation ran code tests are not read, so each project's first base after the change is prepared again.
 
+A project whose open round was left behind by a direct merge or an owner update has the staging head prepared too, when the worker has nothing else to do: the round's evaluation needs those results, and a head that no longer passes its base checks shows on the rounds page at once.
+
 ## Submitting
 
 Miners push a commit to `refs/heads/miners/<miner>/<project>` over git smart HTTP. The last commit there at closing time is the submission; `git push --force` replaces it during the round. A miner can push only to its own refs, only for a project of the sim, and only while that project's round is open. Miners cannot fetch each other's refs: the repository is served through git's smart protocol only, which lists a miner no ref but `staging`, `production` and, for a push, its own, and it answers in the protocol's first version, which hands out no commit that is asked for by its hash. So fetch `staging` by name. A git request longer than the repository accepts for a push (`receive.maxInputSize`, 64 MB: the server holds a request in memory, and no change to a tool's source comes near it) is refused with status 413, and the server runs 8 git requests at a time; more wait their turn. A request whose client goes away gives its turn back at once: its git process is ended, and one that was still waiting starts none. A git request is ended after an hour.
 
 Every request needs an owner or miner token: JSON routes take `Authorization: Bearer <token>`, git takes the same header or HTTP Basic with the token as the password, and the results pages take a session cookie from the sign-in page. A session lasts 30 days. A request that changes something with only the cookie, such as an owner's button, is refused with status 403 when a browser sends it from another site's page; requests with a token in the `Authorization` header are not affected.
 
+## Direct merges
+
+A miner the owner marks as direct can merge without a round ([D59](decisions/0059-direct-merges.md)). It is for the owner's own miner: to see what the miner builds within minutes, and to build out a new tool before its rounds matter.
+
+The miner pushes a commit to `refs/heads/direct/<miner>/<project>`, at any time, whether or not the project's round is open. The worker takes the push before any other work:
+
+1. **Apply.** The work the push adds is put on the staging head as one commit, `Direct merge: <project> from <miner>`. A push builds on staging or on an earlier push of the same miner to the same project; only the work since that earlier push is applied, so the miner goes on from its own commits and never has to fetch what they became. A push that conflicts with staging is refused.
+2. **Scope.** The change keeps to the project's tool directory, with no dependency, protected or binary file, as the check's scope gate has it. Owner files reach staging through the owner update.
+3. **Build.** The commit is built as a staging head is. A native project's headless binary has to compile.
+4. **Merge.** Staging moves to the commit and is published.
+
+Nothing else runs: no lint or other static step, no validation test, no ratchet, no score and no winner check. A push that is refused leaves staging as it was; its reason is on the rounds page, on the push's own page and in the miner's log. A build that this server could not run, such as one that was killed, runs once more before the push is refused, and a push cut short by the sim's stop stays queued for the next start.
+
+A push that arrives while an earlier one of the same miner and project is still queued takes its place. Once a push is merged or refused its ref is removed, so pushing the same commit again asks for it again.
+
+Staging can then hold work that fails lint or a validation test. The project's results on the new head are prepared as after any merge; while its base checks fail, the project opens no round and the rounds page says why, until a later push repairs it. An open round keeps its base: its submissions are checked on the new head when the round is evaluated. A direct merge is a version of the tool with nothing listed under What's new.
+
+`openware-devsim miner add <name> --direct` adds a direct miner, `openware-devsim miner direct <name> on` or `off` changes one, and the owner page (`/owner` on the sim's address, signed in with the owner token) has both: a checkbox on the form that adds a miner, and Allow direct merges or Stop direct merges in each miner's row. Revoking a miner ends it. A direct miner can still push to its round refs. The agent miner's side is in [the miner guide](guides/devsim-miner.md#direct-merges).
+
 ## The check
 
-`run_check` in `suite_harness.local.check` is the check. The validator and the miner's local check call it with the same commands in the same order:
+`run_check` in `openware_harness.local.check` is the check. The validator and the miner's local check call it with the same commands in the same order:
 
 | Gate | What it checks | Error code |
 |---|---|---|
@@ -82,7 +105,7 @@ The quality components each run from 0 to 1, where 1 means no problem:
 
 | Component | Measured by |
 |---|---|
-| complexity | The functions the change adds or modifies (those holding an added line), with their cognitive complexity from `suite metrics`, in TypeScript and in Rust: 1 less the share of them above `complexity_limit`. It depends only on the change, not on the size or history of the base. |
+| complexity | The functions the change adds or modifies (those holding an added line), with their cognitive complexity from `openware metrics`, in TypeScript and in Rust: 1 less the share of them above `complexity_limit`. It depends only on the change, not on the size or history of the base. |
 
 Duplicated code is not a quality component: the ratchet already fails any increase in duplicated lines. Accessibility needs a browser, so the winner check covers it. The weights and `complexity_limit` are in `product/devsim.yaml`. Any gate failure scores 0.
 
@@ -94,19 +117,28 @@ A native project ([D49](decisions/0049-native-tools.md)) builds with Cargo; its 
 
 When no round needs the worker, the sim packages each native project of the staging head for download ([D51](decisions/0051-desktop-downloads.md)) with `scripts/native-package.sh`, and publishes it with the staging release. `downloads.systems` in `product/devsim.yaml` names the systems it packages for, `windows`, `linux` or both; it is `[windows]`, so the sim builds the Windows download only. Downloads carry over from an earlier staging commit while the tool's folder, the theme, the toolchain, the packaging scripts and `product/devsim.yaml` are unchanged; otherwise packaging runs one release build for each system. The Windows download needs the `x86_64-pc-windows-gnu` Rust target (`rustup target add x86_64-pc-windows-gnu`) and `gcc-mingw-w64-x86-64` on the server. The outcome for each system is in `cache/bases/<commit>/package-<project>` and the output in `cache/bases/<commit>/logs/native-package-<project>.log`. A system that fails to build is left out of the release and logged as a warning. A native tool's `dist` folder is published only once that outcome names a packaged system: until then, or when no system could be packaged, staging keeps the tool's previous release, whatever the folder holds.
 
-Packaging compiles three things into a native tool ([D52](decisions/0052-versions-and-in-app-updates.md)):
+A browser project gets a desktop version too ([D62](decisions/0062-desktop-windows-for-browser-apps.md)): the built tool and the built shell inside the desktop window (`apps/window`), which runs without a connection. The downloads are written into the tool's own `dist` folder, beside the browser build, and the tool's release entry lists them with `"browser": true`.
+
+- **The desktop window is built once.** `scripts/window-runtime.sh` compiles it into `cache/window-runtime/<key>/`, for the systems of `downloads.systems`. The key names what the program is built from: `apps/window`, `packages/native-sdk`, `rust-toolchain.toml`, `scripts/window-runtime.sh` and `scripts/window-vendor.sh` as the staging commit has them, the update sites and key, and the systems. Commits that change none of these share the build. It needs the same Rust target and compiler as a native tool's Windows download, and the first build fetches the window's crates into `target/window-vendor`. The outcome is in `cache/window-runtime/<key>/outcome` and the output in `cache/bases/<commit>/logs/window-runtime.log`. A build that fails is kept with its key and is not made again until one of those files changes; removing the key's folder makes the sim try again. A build that was stopped, killed or ran over its time is not kept: the next staging commit tries again.
+- **Each browser project is packaged in it.** `scripts/window-package.sh` takes seconds, since nothing compiles. The output is in `cache/bases/<commit>/logs/window-package-<project>.log` and the outcome in `cache/bases/<commit>/package-<project>`, as for a native project. A project whose desktop window could not be built has the outcome `not packaged`.
+- **Packaging goes before publishing when it can.** When the desktop window is already built, the sim packages the staging head's browser projects right before it publishes the head, so a release never loses its downloads while the worker is busy. When the window has to compile first, the head is published without the desktop version, which follows as soon as no round needs the worker.
+- **The browser app never waits.** A browser project is published as soon as it is built. Its entry lists downloads only once packaging wrote them: a `downloads.json` that a tool's own build output holds is never read.
+- **Downloads carry over** from an earlier staging commit when nothing under the tool's folder, `apps/shell/`, `apps/window/`, `packages/native-sdk/`, `packages/tool-sdk/`, `packages/tool-build/src/headers.ts`, `services/platform/src/content-types.ts`, `rust-toolchain.toml`, `scripts/window-` and `product/devsim.yaml` changed, and the built files they are made from are the same, byte for byte. Only the downloads are copied; the browser build stays the commit's own.
+- **A commit without `apps/window` or `scripts/window-package.sh`** has no desktop versions, and nothing is reported.
+
+Packaging compiles three things into a native tool and into the desktop window ([D52](decisions/0052-versions-and-in-app-updates.md)). A browser project's desktop version takes its version from the files it carries, not from the program:
 
 | What | From |
 |---|---|
 | Its version | The staging commit, as below |
-| Where it looks for updates | The platform's environments file, `/root/.suite-dev/environments.json` or `--environments-file`, the same file the platform's stack reads: the production shell is the Stable channel and the staging shell the Preview channel |
-| The key it trusts | The signing key, `/root/.suite-dev/update-key.pem` or `--update-key-file`. `suite-devsim update-key` makes it once and prints its public half |
+| Where it looks for updates | The platform's environments file, `/root/.openware-dev/environments.json` or `--environments-file`, the same file the platform's stack reads: the production shell is the Stable channel and the staging shell the Preview channel |
+| The key it trusts | The signing key, `/root/.openware-dev/update-key.pem` or `--update-key-file`. `openware-devsim update-key` makes it once and prints its public half |
 
 Without the environments file a tool has no site to update from. Without the key its downloads are unsigned, and installed tools offer the download page instead of installing. Back the key up: installed tools accept only updates signed with it. When the file or the key changes, the staging head is packaged again. A sim started with `--no-publish` compiles in the version only.
 
 ### Versions and what's new
 
-Every tool the sim publishes has a version: `major.minor` from its `Cargo.toml` or `package.json`, then the number of staging commits that changed what it is built from, its folder and, for a native tool, the files listed above as deciding its downloads and `packages/native-sdk`. Raise `major.minor` in the manifest to start a new line of versions.
+Every tool the sim publishes has a version: `major.minor` from its `Cargo.toml` or `package.json`, then the number of staging commits that changed what it is built from: its folder and the files listed above as deciding its downloads. For a native tool those include `packages/native-sdk`; for a browser tool they are the shell and the desktop window, so a change to either is a new version of every browser tool. Raise `major.minor` in the manifest to start a new line of versions.
 
 The release entry also lists what the latest 10 versions changed. Each merge of the project is a version: the summaries of the features its submission completed are what it added, and those of the bugs it fixed are what it fixed, in the current spec's words. An owner update is a version with nothing listed. The platform shows the list as **What's new** on the app's page, and a native tool shows it in Software Update.
 
@@ -114,7 +146,7 @@ One app runs per session at a time. An app ends with the test process that launc
 
 ## Validation tests
 
-The owner writes one validation test per spec criterion and bug, titled with its id only, in the project's validation folders, and lists each feature's commands and what each control runs in the spec ([validation.md](validation.md)). The spec's optional `interface` section describes how the tool fits together as one piece of software, its layout and the rules every feature follows, and the miner's prompt shows it above the features. Miners can read and run these tests; they cannot change them, because `tests/**` is protected. `suite-devsim acceptance check --project <project>` lists the tests without running them and fails unless every criterion and bug has exactly one test and every title is a spec id.
+The owner writes one validation test per spec criterion and bug, titled with its id only, in the project's validation folders, and lists each feature's commands and what each control runs in the spec ([validation.md](validation.md)). The spec's optional `interface` section describes how the tool fits together as one piece of software, its layout and the rules every feature follows, and the miner's prompt shows it above the features. Miners can read and run these tests; they cannot change them, because `tests/**` is protected. `openware-devsim acceptance check --project <project>` lists the tests without running them and fails unless every criterion and bug has exactly one test and every title is a spec id.
 
 ## The winner check
 
@@ -128,7 +160,7 @@ The Drafts page, for the owner, takes feature requests and bugs in the owner's w
 
 The winning commit fast-forwards `staging`. As soon as it is built, the sim publishes staging's builds to the platform's release service, replacing only its own projects' tool entries. The merged project's results on it are prepared next, and other projects' results stand unless the merge changed something shared.
 
-`suite-devsim promote`, or the promote button on the owner page, runs the bigger test on a fresh clone of the staging head built without cache:
+`openware-devsim promote`, or the promote button on the owner page, runs the bigger test on a fresh clone of the staging head built without cache:
 
 - every check step with the shell build;
 - the repository-wide `pnpm lint`, `pnpm typecheck` and the unit tests (without the accounts tests, which need Docker), one at a time after the other checks;
@@ -139,21 +171,34 @@ It passes when every check passes, every validation test that passes on staging'
 
 ### After a platform restart
 
-The `suite-platform` unit starts the stack with `--publish --fresh`, which publishes the builds of `/root/saas-subnet` and replaces the sim's builds. The sim checks the release service every 60 seconds (`--reconcile-seconds`) and on start. When production does not show the builds of the sim's `production` commit, it publishes them to staging and promotes; then it republishes its staging builds. After a restart the sim's builds are back within a minute; `suite-devsim publish` restores them at once. `run-platform.sh` needs no change.
+The `openware-platform` unit starts the stack with `--publish --fresh`, which publishes the builds of `/root/saas-subnet` and replaces the sim's builds. The sim checks the release service every 60 seconds (`--reconcile-seconds`) and on start. When production does not show the builds of the sim's `production` commit, it publishes them to staging and promotes; then it republishes its staging builds. After a restart the sim's builds are back within a minute; `openware-devsim publish` restores them at once. `run-platform.sh` needs no change.
 
-The same check turns the release service's scheduled promotion off when it finds it on, as it is after a platform restart, and leaves its hours as they are: a promotion on the service's clock would put staging builds on production without the bigger test. While the sim is attached, production moves only through `suite-devsim promote`.
+The same check turns the release service's scheduled promotion off when it finds it on, as it is after a platform restart, and leaves its hours as they are: a promotion on the service's clock would put staging builds on production without the bigger test. While the sim is attached, production moves only through `openware-devsim promote`.
 
 A tool whose build output cannot be read, or holds a file name no build may have, is left out of the release and logged as a warning; staging keeps that tool's previous build and every other tool is published. Any other failure of the check is a notice on the rounds page and the owner page until a later check succeeds. A tool's entry names the commit its build was first published from, so a tool that a merge did not change keeps its commit.
 
+## Sign-in credentials
+
+The platform's accounts service offers Google sign-in and email with a password only once their credentials are set ([Accounts](platform.md#accounts)). On this deployment the owner sets them on the sim's Credentials page, `/owner/credentials` on the sim's address, signed in with the owner token. No account is needed, so it also works before anybody can create one.
+
+- **What it saves.** The values go into the env file the platform's stack was started with (`--accounts-env`), `/root/.openware-dev/accounts.env` or `--accounts-env-file`. Every other line of the file stays as it is, and the file stays readable by its owner only. The stack starts the accounts Worker again when the file changes, so a save is live within about 15 seconds and nothing is restarted by hand.
+- **Secrets.** The Google client secret and the email API token are never shown again. Their fields stay empty, and an empty field keeps the saved value.
+- **What the site offers.** The page asks each environment's shell (`GET <shell origin>/api/me`) which ways to sign in it offers. After a save it loads itself again every 3 seconds until every shell offers what was saved. If one still does not after 90 seconds, the page says so and names the platform's log.
+- **Checks.** A Google client ID and secret that Google does not know together are refused before anything is saved. Send test email sends one message with the saved email values, through the same Cloudflare request the accounts service uses, and shows Cloudflare's reason when it is refused.
+- **Turning a way off.** Turn off Google sign-in and Turn off email delete that way's values.
+
+A hosted deployment sets the same names as secrets of the accounts Worker instead.
+
 ## Owner commands
 
-From `subnet/`, `uv run suite-devsim [--data DIR] [--source PATH] [--server URL] <command> ...`. The three options come before the command. `--data` is the data folder, `--source` the owner's working tree (default `/root/saas-subnet`), and `--server` the running server for the commands that queue work (`round close`, `update`, `promote`, `publish`; default `http://127.0.0.1:8180`).
+From `subnet/`, `uv run openware-devsim [--data DIR] [--source PATH] [--server URL] <command> ...`. The three options come before the command. `--data` is the data folder, `--source` the owner's working tree (default `/root/saas-subnet`), and `--server` the running server for the commands that queue work (`round close`, `update`, `promote`, `publish`; default `http://127.0.0.1:8180`).
 
 | Command | Does |
 |---|---|
 | `init` | Creates the data folder: the repository from the `--source` working tree (files git tracks or would track, so ignored files such as `.env` stay out), the database and the owner token. |
-| `serve [--host 127.0.0.1] [--port 8180] [--public-url URL] [--serve-ports 8181,8182] [--release-api URL] [--release-token-file PATH] [--environments-file PATH] [--update-key-file PATH] [--no-publish] [--round-minutes N] [--reconcile-seconds 60] [--jobs 3]` | Runs the API, git, the results pages, the round clock and the worker. `--host` is the address it listens on, `--reconcile-seconds` how often it checks the release service, and `--jobs` how many check steps run at the same time. |
-| `miner add NAME`, `miner list`, `miner revoke NAME` | Miner tokens. A new token is printed once. |
+| `serve [--host 127.0.0.1] [--port 8180] [--public-url URL] [--serve-ports 8181,8182] [--release-api URL] [--release-token-file PATH] [--environments-file PATH] [--accounts-env-file PATH] [--update-key-file PATH] [--no-publish] [--round-minutes N] [--reconcile-seconds 60] [--jobs 3]` | Runs the API, git, the results pages, the round clock and the worker. `--host` is the address it listens on, `--reconcile-seconds` how often it checks the release service, and `--jobs` how many check steps run at the same time. |
+| `miner add NAME [--direct]`, `miner list`, `miner revoke NAME` | Miner tokens. A new token is printed once. `--direct` allows the miner [direct merges](#direct-merges). |
+| `miner direct NAME on\|off` | Allows or stops a miner's direct merges. |
 | `owner-token [--rotate]` | Prints or replaces the owner token. |
 | `update-key [--update-key-file PATH]` | Makes the key that signs desktop downloads if there is none, and prints its public half. It never replaces a key. |
 | `round status`, `round close [--project PROJECT]` | Each project's latest round; close every open round now, or one project's. |
@@ -162,9 +207,9 @@ From `subnet/`, `uv run suite-devsim [--data DIR] [--source PATH] [--server URL]
 | `publish` | Restores the sim's builds on the platform now. |
 | `acceptance check --project P [--commit REF]` | Checks that the validation tests cover the spec, in the owner's working tree. With `--commit`, checks that commit's own spec and tests instead, and also lists bug tests that pass on that commit, since a bug test must reproduce its bug. |
 | `acceptance run --project P --commit REF` | Runs the validation tests on a prepared commit and prints each outcome. |
-| `theme` | Rewrites the results pages' `theme.json` in `subnet/devsim/src/suite_devsim/` from the tool SDK's theme in the `--source` tree. |
+| `theme` | Rewrites the results pages' `theme.json` in `subnet/devsim/src/openware_devsim/` from the tool SDK's theme in the `--source` tree. |
 
-The data folder defaults to `/root/.suite-dev/sim` (`--data` or `SUITE_DEVSIM_DATA`). It holds `repo.git`, `devsim.db`, `owner-token`, `reports/<submission>/` (report, diff, logs, Playwright report), `promotions/<id>/`, `cache/` (built bases, the pnpm store, the turbo cache and work trees) and, while there is one, `pending-update.json` (the queued owner update) and `update-problem.txt` (why the last owner update was not applied).
+The data folder defaults to `/root/.openware-dev/sim` (`--data` or `OPENWARE_DEVSIM_DATA`). It holds `repo.git`, `devsim.db`, `owner-token`, `reports/<submission>/` (report, diff, logs, Playwright report), `promotions/<id>/`, `cache/` (built bases, the pnpm store, the turbo cache and work trees) and, while there is one, `pending-update.json` (the queued owner update) and `update-problem.txt` (why the last owner update was not applied).
 
 ### What the cache keeps
 
@@ -172,21 +217,21 @@ A built base is a full checkout with its dependencies and builds in `cache/bases
 
 - **Kept:** the built tree of the staging head, of production, and of the commit the staging head's downloads are still to be copied from.
 - **Removed at once:** every other built tree, with the markers that describe it (`built`, `headless-<project>`, `package-<project>`). A base's results in `projects/`, `interface/` and `failed-<project>.txt` stay, so later commits still take them over. A tree that is asked for again is built again.
-- **Removed after 30 days:** the rest of `cache/bases/<commit>` and `cache/config/<commit>`, unless a round builds on the commit.
+- **Removed after 30 days:** the rest of `cache/bases/<commit>` and `cache/config/<commit>`, unless a round builds on the commit, and every built desktop window in `cache/window-runtime/` but the staging head's.
 
 A base that is being built or checked, by the worker or by `acceptance run`, is left alone until it is free. Reports in `reports/` and `promotions/` are results and are never removed.
 
 ## Pages
 
-The pages need an owner or miner token: each project's latest round and every round's history, for every project or one chosen at the top of the page, each round's ranked submissions and winners, each submission's gates, tests (newly passing ones first, unchanged ones folded away), score breakdown, logs and diff, each project's spec with met and open criteria and what each criterion is worth, and for the owner the miners, promotions, refused owner updates and the platform's current releases.
+The pages need an owner or miner token: each project's latest round and every round's history, for every project or one chosen at the top of the page, the latest direct pushes with what became of each, each round's ranked submissions and winners, each submission's gates, tests (newly passing ones first, unchanged ones folded away), score breakdown, logs and diff, each project's spec with met and open criteria and what each criterion is worth, and for the owner the miners, promotions, refused owner updates and the platform's current releases.
 
-The rounds page and a round's page load themselves again every 15 seconds while a round they show is being evaluated; a draft's page does so every 5 seconds while it is built. The owner page never does, since a new miner's token is shown on it once. It says instead which owner update or republish is still queued, and when the last one ended.
+The rounds page and a round's page load themselves again every 15 seconds while a round they show is being evaluated or a direct push is still to merge; a draft's page does so every 5 seconds while it is built, and the Credentials page every 3 seconds while a save is being applied. The owner page never does, since a new miner's token is shown on it once. It says instead which owner update or republish is still queued, and when the last one ended.
 
-The pages run no script. An owner action that cannot be taken back (revoking a miner, closing the open rounds, promoting, pushing a draft live, deleting a draft) is folded behind its label: opening it shows what the action does and the button that runs it. Push live is a disabled button while the draft's checks fail.
+The pages run no script. An owner action that cannot be taken back or that changes who may merge (revoking a miner, allowing or stopping its direct merges, closing the open rounds, promoting, pushing a draft live, deleting a draft) is folded behind its label: opening it shows what the action does and the button that runs it. Push live is a disabled button while the draft's checks fail.
 
-An address with no page, an unknown round, submission, project or draft, and a refused form are answered with a page that has the site's header and the reason, under the error's status code (404 for an address that names nothing). A visitor who is not signed in is sent to the sign-in page. The JSON routes under `/api/` and git under `/git/` keep their JSON and plain-text errors. `/api/submissions/<id>` gives a submission with its check report and, under `winner`, what the winner check found when it had one, which the agent miner reads to tell its agent why a winner was not merged.
+An address with no page, an unknown round, submission, project or draft, and a refused form are answered with a page that has the site's header and the reason, under the error's status code (404 for an address that names nothing). A visitor who is not signed in is sent to the sign-in page. The JSON routes under `/api/` and git under `/git/` keep their JSON and plain-text errors. `/api/submissions/<id>` gives a submission with its check report and, under `winner`, what the winner check found when it had one, which the agent miner reads to tell its agent why a winner was not merged. `/api/direct` lists the direct pushes, and `/api/rounds/current` gives a direct miner the staging head and, for each project, its direct ref, whether a push is still to merge and what became of the last one.
 
-The pages take their colours, spacing and type from the theme tokens (`theme.json`, a copy of the tool SDK's that a test keeps equal). Their controls are their own, written to the suite stylesheet's meaning for the same words: a plain `button` is neutral, `class="primary"` marks the main action and `class="danger"` a destructive one, a disabled button is drawn as one, and an error is a `notice notice--danger`. The rules for buttons, fields, tables and badges, and the tone of each status badge, are in `subnet/shared/src/suite_shared/pagestyle.py`, which the agent miner's page uses too, so the same control and the same status look alike on both.
+The pages take their colours, spacing and type from the theme tokens (`theme.json`, a copy of the tool SDK's that a test keeps equal). Their controls are their own, written to Openware stylesheet's meaning for the same words: a plain `button` is neutral, `class="primary"` marks the main action and `class="danger"` a destructive one, a disabled button is drawn as one, and an error is a `notice notice--danger`. The rules for buttons, fields, tables and badges, and the tone of each status badge, are in `subnet/shared/src/openware_shared/pagestyle.py`, which the agent miner's page uses too, so the same control and the same status look alike on both.
 
 ## Tests
 

@@ -3,8 +3,8 @@ from pathlib import Path
 
 import pytest
 
-from suite_agent_miner.look import Request, Seen, _linux_script, describe, parse_run
-from suite_agent_miner.samples import samples
+from openware_agent_miner.look import Request, Seen, _linux_script, describe, parse_run
+from openware_agent_miner.samples import samples
 
 
 def test_commands_are_given_plain_or_with_json_arguments() -> None:

@@ -9,7 +9,7 @@ import { onTestFinished } from "vitest";
 
 // Update sites for a native tool's validation tests: local servers that answer as the platform's
 // shell does (docs/platform.md, Desktop tools), with downloads signed by a key made for the test.
-// The suite-native crate reads them through its test settings file, which debug builds honour.
+// The openware-native crate reads them through its test settings file, which debug builds honour.
 
 export interface ReleasedChange {
 	readonly version: string;
@@ -80,7 +80,7 @@ export async function updateSites(
 	installed: string,
 	released: { readonly stable?: Released | "unreachable"; readonly preview?: Released },
 ): Promise<UpdateSites> {
-	const folder = mkdtempSync(join(tmpdir(), "suite-updates-"));
+	const folder = mkdtempSync(join(tmpdir(), "openware-updates-"));
 	const { publicKey, privateKey } = generateKeyPairSync("ed25519");
 	const settings: Record<string, string> = {
 		version: installed,
@@ -108,7 +108,7 @@ export async function updateSites(
 			const file = os === "windows" ? `${tool}.exe` : `${tool}.tar.gz`;
 			const sha256 = createHash("sha256").update(bytes).digest("hex");
 			const signed = release.fault === "signature" ? "0.0.0" : release.version;
-			const message = `suite-update-v1\n${tool}\n${signed}\n${os}\n${ARCH}\n${sha256}\n`;
+			const message = `openware-update-v1\n${tool}\n${signed}\n${os}\n${ARCH}\n${sha256}\n`;
 			const signature = sign(null, Buffer.from(message), privateKey).toString("hex");
 			files.set(`/files/${file}`, release.fault === "file" ? Buffer.from("another file") : bytes);
 			return {
@@ -143,7 +143,7 @@ export async function updateSites(
 		rmSync(folder, { recursive: true, force: true });
 	});
 	return {
-		env: { SUITE_UPDATE_TEST: file },
+		env: { OPENWARE_UPDATE_TEST: file },
 		target: settings.target ?? "",
 		binary: (channel) => binaries.get(channel) ?? new Uint8Array(),
 	};

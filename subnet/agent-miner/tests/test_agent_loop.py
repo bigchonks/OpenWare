@@ -7,12 +7,12 @@ from typing import Any
 import pytest
 from agent_fixture import Step, StubModel
 
-from suite_agent_miner.agents import provider
-from suite_agent_miner.config import ApiSettings
-from suite_agent_miner.loop import MODEL_RETRIES, RESTARTED, STOPPED, ApiAgent
-from suite_agent_miner.providers.anthropic import FALLBACK_BETA
-from suite_agent_miner.tools import RepoTools
-from suite_agent_miner.turns import ModelError, ToolResult, ToolSpec
+from openware_agent_miner.agents import provider
+from openware_agent_miner.config import ApiSettings
+from openware_agent_miner.loop import MODEL_RETRIES, RESTARTED, STOPPED, ApiAgent
+from openware_agent_miner.providers.anthropic import FALLBACK_BETA
+from openware_agent_miner.tools import RepoTools
+from openware_agent_miner.turns import ModelError, ToolResult, ToolSpec
 
 MAIN = "tools/pdf-toolkit/src/main.tsx"
 

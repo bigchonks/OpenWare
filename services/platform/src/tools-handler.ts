@@ -1,4 +1,4 @@
-import { toolHeaders } from "@suite/tool-build/headers";
+import { toolHeaders } from "@openware/tool-build/headers";
 import { isBuildPath } from "./build-id.ts";
 import { contentType, isDownload } from "./content-types.ts";
 import { type EnvironmentConfig, toolForOrigin, toolOrigin } from "./environments.ts";

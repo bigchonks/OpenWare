@@ -1,15 +1,18 @@
 import { expect, test } from "@playwright/test";
 
-test("the hero says what Suite is and leads to the apps and to an account", async ({ page }) => {
+test("the hero says what Openware is and leads to the apps and to an account", async ({ page }) => {
 	await page.goto("/");
-	await expect(page).toHaveTitle("Suite");
+	await expect(page).toHaveTitle("Openware");
 	const main = page.getByRole("main");
 	await expect(main.getByRole("heading", { level: 1 })).toHaveText(/apps/i);
-	await main.getByRole("link", { name: "Create free account" }).click();
-	await expect(page).toHaveURL(/\/account$/);
-	await expect(page.getByRole("heading", { level: 1, name: "Account" })).toBeVisible();
+	await main.getByRole("button", { name: "Create free account" }).click();
+	const dialog = page.getByRole("dialog", { name: "Create your account" });
+	await expect(dialog.getByRole("button", { name: "Continue with Google" })).toBeFocused();
+	await expect(dialog.getByLabel("Your name")).toBeVisible();
+	await dialog.getByRole("button", { name: "Close" }).click();
+	await expect(dialog).toBeHidden();
+	await expect(page).toHaveURL(/\/$/);
 
-	await page.goBack();
 	await main.getByRole("link", { name: "Browse apps" }).first().click();
 	await expect(page).toHaveURL(/\/apps$/);
 	await expect(page.getByRole("heading", { level: 1, name: "Apps" })).toBeVisible();
@@ -33,7 +36,7 @@ test("featured apps open an app and See all apps opens the catalog", async ({ pa
 	await featured.getByRole("link", { name: "See all apps" }).click();
 	await expect(page).toHaveURL(/\/apps$/);
 	await expect(page.getByRole("heading", { level: 1, name: "Apps" })).toBeVisible();
-	await expect(page).toHaveTitle("Apps · Suite");
+	await expect(page).toHaveTitle("Apps · Openware");
 });
 
 test("with no apps published, the landing page and catalog say so", async ({ page }) => {

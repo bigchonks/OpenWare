@@ -30,7 +30,7 @@ from devsim.tests.test_end_to_end import (
     wait_for,
 )
 from e2e.miners import apply_recipe, recipe
-from suite_harness.local.serve import port_in_use
+from openware_harness.local.serve import port_in_use
 
 pytestmark = pytest.mark.devsim
 PORTS = (4177, 4178, 4179, 4180)
@@ -61,7 +61,7 @@ def agent_miner(work: Path, name: str, *args: str) -> str:
     argv = [
         sys.executable,
         "-m",
-        "suite_agent_miner.cli",
+        "openware_agent_miner.cli",
         "--config",
         str(work / f"{name}.yaml"),
         *args,
@@ -132,7 +132,7 @@ def test_agent_miners_check_push_and_win_in_a_real_round(work: Path) -> None:
         for name in ("cli-miner", "api-miner")
     }
     serve = [
-        sys.executable, "-m", "suite_devsim.cli", "--data", str(work / "sim"), "--source", str(ROOT), "serve",
+        sys.executable, "-m", "openware_devsim.cli", "--data", str(work / "sim"), "--source", str(ROOT), "serve",
         "--port", "4179", "--serve-ports", "4177,4178", "--no-publish", "--round-minutes", "600",
     ]  # fmt: skip
     server = Background(serve, ROOT / "subnet", work / "devsim.log")

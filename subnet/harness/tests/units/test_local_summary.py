@@ -1,4 +1,4 @@
-from suite_harness.local.summary import summary
+from openware_harness.local.summary import summary
 
 HOSTILE = "tests/validation/audio/hostile.test.ts"
 

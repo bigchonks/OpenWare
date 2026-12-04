@@ -1,6 +1,6 @@
-export type { Suite } from "./client.ts";
+export type { Openware } from "./client.ts";
 export { type ConnectOptions, connect } from "./connect.ts";
-export { isSuiteError, SuiteError } from "./errors.ts";
+export { isOpenwareError, OpenwareError } from "./errors.ts";
 export {
 	CAPABILITIES,
 	type Capability,

@@ -5,10 +5,10 @@ from pathlib import Path
 import pytest
 import yaml
 
-from suite_harness.local import validation
-from suite_harness.local.run import StepResult
-from suite_shared.projects import Project
-from suite_shared.repo import find_root
+from openware_harness.local import validation
+from openware_harness.local.run import StepResult
+from openware_shared.projects import Project
+from openware_shared.repo import find_root
 
 ROOT = find_root(Path(__file__))
 PROJECT = Project("demo", ("tools/demo/**",), 0, (), ())
@@ -45,7 +45,7 @@ def test_a_validation_run_is_given_the_specs_settings(
 
     def ran(argv: Sequence[str], cwd: Path, env: dict[str, str], *rest: object) -> StepResult:
         seen.update(env)
-        Path(env["SUITE_REPORT"]).write_text(json.dumps({"testResults": []}))
+        Path(env["OPENWARE_REPORT"]).write_text(json.dumps({"testResults": []}))
         return StepResult(0, "", False)
 
     monkeypatch.setattr(validation, "run_command", ran)
@@ -54,7 +54,7 @@ def test_a_validation_run_is_given_the_specs_settings(
         tree, PROJECT, ["tests/validation/demo/a.test.ts"], out, timeout=5
     )
     assert result.ran
-    assert json.loads(Path(seen["SUITE_SETTINGS"]).read_text()) == {
+    assert json.loads(Path(seen["OPENWARE_SETTINGS"]).read_text()) == {
         "demo.echo": [
             {
                 "command": "effect.echo",

@@ -4,14 +4,14 @@ from pathlib import Path
 import pytest
 
 from coordinator.tests.loop_fixture import Loop
-from suite_chain.keys import dev_keys
-from suite_coordinator.mirror import MirrorWorker
-from suite_harness.git import run_git
-from suite_shared.images import sign_release
+from openware_chain.keys import dev_keys
+from openware_coordinator.mirror import MirrorWorker
+from openware_harness.git import run_git
+from openware_shared.images import sign_release
 
 pytestmark = pytest.mark.loop
 
-IMAGE = "registry.test/suite-subnet@sha256:"
+IMAGE = "registry.test/openware-subnet@sha256:"
 ADMIN = {"authorization": "Bearer secret"}
 
 
@@ -66,14 +66,16 @@ def test_a_failed_push_is_logged_without_the_remotes_credentials(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
     loop = Loop(tmp_path, ["Alice"])
-    mirror = MirrorWorker(loop.coordinator, "http://owner:s3cret@127.0.0.1:1/suite.git")
+    mirror = MirrorWorker(loop.coordinator, "http://owner:s3cret@127.0.0.1:1/openware.git")
 
     def stop(_: float) -> bool:
         mirror.stopping.set()
         return True
 
     monkeypatch.setattr(mirror.stopping, "wait", stop)
-    with caplog.at_level(logging.WARNING, logger="suite_coordinator.mirror"):
+    with caplog.at_level(logging.WARNING, logger="openware_coordinator.mirror"):
         mirror.run()
-    assert "failed; retrying" in caplog.text and "http://***@127.0.0.1:1/suite.git" in caplog.text
+    assert (
+        "failed; retrying" in caplog.text and "http://***@127.0.0.1:1/openware.git" in caplog.text
+    )
     assert "s3cret" not in caplog.text

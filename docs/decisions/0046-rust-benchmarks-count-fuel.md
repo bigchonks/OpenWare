@@ -10,8 +10,8 @@ Rust benchmarks ran through Criterion: 30 timed runs on main and on the candidat
 
 A Rust benchmark counts fuel: the number of WebAssembly instructions its program runs.
 
-- **The program.** The owner writes a plain Rust program in `tools/<tool>/bench/`, a `[[bench]]` target of the crate with `harness = false`. It reads its inputs from the paths it gets as arguments, does its setup, returns when `SUITE_SETUP_ONLY` is set, then runs the work and prints what must stay the same.
-- **The count.** The harness builds the program for `wasm32-wasip1` in the release profile and runs it under wasmtime with fuel metering, once with `SUITE_SETUP_ONLY` and once without. The difference is the fuel of the work. WASI's random numbers and clocks are fixed, so a count is the same on every machine and every run.
+- **The program.** The owner writes a plain Rust program in `tools/<tool>/bench/`, a `[[bench]]` target of the crate with `harness = false`. It reads its inputs from the paths it gets as arguments, does its setup, returns when `OPENWARE_SETUP_ONLY` is set, then runs the work and prints what must stay the same.
+- **The count.** The harness builds the program for `wasm32-wasip1` in the release profile and runs it under wasmtime with fuel metering, once with `OPENWARE_SETUP_ONLY` and once without. The difference is the fuel of the work. WASI's random numbers and clocks are fixed, so a count is the same on every machine and every run.
 - **Copies count by size.** wasmtime charges one unit of fuel for a bulk memory copy or fill of any size, so a change that turned loops into copies would look almost free. Binaryen's `wasm-opt` turns them back into loops before the count.
 - **Functionality.** The program's output must be the same on main and on the candidate. A benchmark whose output changes is a regression.
 - **Scoring.** A count has no noise, so one run per side is enough and any difference is significant. Speedup is main's fuel divided by the candidate's, with the same `min_speedup` and `regression_tolerance` as timed benchmarks.

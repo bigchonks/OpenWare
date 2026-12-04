@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
-import type { ToolRelease } from "@suite/platform/release";
-import { localBuilds, readTree } from "@suite/platform/working-tree";
+import type { ToolRelease } from "@openware/platform/release";
+import { localBuilds, readTree } from "@openware/platform/working-tree";
 
 export interface PublishOptions {
 	root: string;

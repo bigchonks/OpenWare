@@ -4,8 +4,8 @@ from pathlib import Path
 
 import pytest
 
-import suite_agent_miner.tools as tools_module
-from suite_agent_miner.tools import RepoTools, ToolOutput, clip, pnpm_commands
+import openware_agent_miner.tools as tools_module
+from openware_agent_miner.tools import RepoTools, ToolOutput, clip, pnpm_commands
 
 FAR = time.monotonic() + 3600
 
@@ -119,13 +119,15 @@ def test_git_reads_only_the_repository(tools: RepoTools, clone: Path, tmp_path: 
 def test_commands_run_without_the_miners_secrets(
     clone: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setenv("SUITE_DEVSIM_TOKEN", "the-token")
-    monkeypatch.setenv("SUITE_TEST_KEPT", "kept")
+    monkeypatch.setenv("OPENWARE_DEVSIM_TOKEN", "the-token")
+    monkeypatch.setenv("OPENWARE_TEST_KEPT", "kept")
     tools = RepoTools(
         clone, "tools/pdf-toolkit", str, clone / ".agent-miner/c.log",
-        hidden=frozenset({"SUITE_DEVSIM_TOKEN"}),
+        hidden=frozenset({"OPENWARE_DEVSIM_TOKEN"}),
     )  # fmt: skip
-    script = "console.log(String(process.env.SUITE_DEVSIM_TOKEN), process.env.SUITE_TEST_KEPT)"
+    script = (
+        "console.log(String(process.env.OPENWARE_DEVSIM_TOKEN), process.env.OPENWARE_TEST_KEPT)"
+    )
     shown = call(tools, "run_command", argv=["node", "-e", script])
     assert shown.content.splitlines()[:2] == ["exit code 0", "undefined kept"]
 

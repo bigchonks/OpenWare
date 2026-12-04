@@ -1,4 +1,4 @@
-import { expect, test } from "@suite/e2e";
+import { expect, test } from "@openware/e2e";
 import { openPdf, savePdf, type Tool } from "./support.ts";
 
 function field(tool: Tool, name: string) {

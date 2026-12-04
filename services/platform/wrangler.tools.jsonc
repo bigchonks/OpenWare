@@ -2,10 +2,10 @@
 // local stack; hosted environments override ENVIRONMENTS to match the site Worker.
 {
 	"$schema": "node_modules/wrangler/config-schema.json",
-	"name": "suite-tools",
+	"name": "openware-tools",
 	"main": "src/workers/tools.ts",
 	"compatibility_date": "2026-11-01",
-	"r2_buckets": [{ "binding": "RELEASES", "bucket_name": "suite-releases" }],
+	"r2_buckets": [{ "binding": "RELEASES", "bucket_name": "openware-releases" }],
 	"vars": {
 		"ENVIRONMENTS": [
 			{

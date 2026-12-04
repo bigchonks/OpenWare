@@ -5,12 +5,12 @@
 # The coordinator listens on 127.0.0.1 only: publish it through HTTPS, such as a Cloudflare Tunnel or
 # a reverse proxy on this host.
 #
-# SUITE_DATA_DIR is mounted at the same path inside the containers: the harness starts sandbox
+# OPENWARE_DATA_DIR is mounted at the same path inside the containers: the harness starts sandbox
 # containers through the host's Docker daemon, which resolves bind mounts on the host.
-name: suite-owner
+name: openware-owner
 
 x-service: &service
-  image: ${SUITE_IMAGE:?set SUITE_IMAGE to the signed image digest}
+  image: ${OPENWARE_IMAGE:?set OPENWARE_IMAGE to the signed image digest}
   env_file: .env
   restart: unless-stopped
   depends_on:
@@ -21,31 +21,31 @@ services:
   postgres:
     image: postgres:17-alpine@sha256:a77aa70e641402a21411b92b721c58d10f23b50ae5fdd2333efd22d166e1e5f7
     environment:
-      POSTGRES_USER: suite
-      POSTGRES_PASSWORD: ${SUITE_POSTGRES_PASSWORD:?set SUITE_POSTGRES_PASSWORD}
-      POSTGRES_DB: suite
+      POSTGRES_USER: openware
+      POSTGRES_PASSWORD: ${OPENWARE_POSTGRES_PASSWORD:?set OPENWARE_POSTGRES_PASSWORD}
+      POSTGRES_DB: openware
     volumes:
       - postgres:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD", "pg_isready", "-U", "suite"]
+      test: ["CMD", "pg_isready", "-U", "openware"]
       interval: 2s
       retries: 30
     restart: unless-stopped
 
   coordinator:
     <<: *service
-    command: ["suite-coordinator", "serve"]
-    ports: ["127.0.0.1:${SUITE_COORDINATOR_PORT:-8000}:8000"]
+    command: ["openware-coordinator", "serve"]
+    ports: ["127.0.0.1:${OPENWARE_COORDINATOR_PORT:-8000}:8000"]
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
-      - ${SUITE_DATA_DIR:?set SUITE_DATA_DIR}:${SUITE_DATA_DIR}
-      - ${SUITE_WALLET_DIR:?set SUITE_WALLET_DIR}:/wallets:ro
+      - ${OPENWARE_DATA_DIR:?set OPENWARE_DATA_DIR}:${OPENWARE_DATA_DIR}
+      - ${OPENWARE_WALLET_DIR:?set OPENWARE_WALLET_DIR}:/wallets:ro
     environment: &paths
-      SUITE_DATABASE_URL: postgresql+psycopg://suite:${SUITE_POSTGRES_PASSWORD}@postgres/suite
-      SUITE_REPO: ${SUITE_DATA_DIR}/main.git
-      SUITE_HARNESS_CACHE: ${SUITE_DATA_DIR}/cache
-      SUITE_COORDINATOR_WORK: ${SUITE_DATA_DIR}/coordinator
-      SUITE_COORDINATOR_WALLET_PATH: /wallets
+      OPENWARE_DATABASE_URL: postgresql+psycopg://openware:${OPENWARE_POSTGRES_PASSWORD}@postgres/openware
+      OPENWARE_REPO: ${OPENWARE_DATA_DIR}/main.git
+      OPENWARE_HARNESS_CACHE: ${OPENWARE_DATA_DIR}/cache
+      OPENWARE_COORDINATOR_WORK: ${OPENWARE_DATA_DIR}/coordinator
+      OPENWARE_COORDINATOR_WALLET_PATH: /wallets
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/v1/info')"]
       interval: 5s
@@ -53,7 +53,7 @@ services:
 
   indexer:
     <<: *service
-    command: ["suite-indexer"]
+    command: ["openware-indexer"]
     environment: *paths
     depends_on:
       coordinator:
@@ -61,15 +61,15 @@ services:
 
   releaser:
     <<: *service
-    command: ["suite-releaser"]
+    command: ["openware-releaser"]
     # No wallets: the releaser signs nothing, and it reads files that build-time code wrote.
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
-      - ${SUITE_DATA_DIR:?set SUITE_DATA_DIR}:${SUITE_DATA_DIR}
+      - ${OPENWARE_DATA_DIR:?set OPENWARE_DATA_DIR}:${OPENWARE_DATA_DIR}
     environment:
-      SUITE_REPO_URL: ${SUITE_DATA_DIR}/main.git
-      SUITE_HARNESS_CACHE: ${SUITE_DATA_DIR}/cache
-      SUITE_RELEASER_STATE: ${SUITE_DATA_DIR}/releaser
+      OPENWARE_REPO_URL: ${OPENWARE_DATA_DIR}/main.git
+      OPENWARE_HARNESS_CACHE: ${OPENWARE_DATA_DIR}/cache
+      OPENWARE_RELEASER_STATE: ${OPENWARE_DATA_DIR}/releaser
     profiles: [releases]
 
 volumes:

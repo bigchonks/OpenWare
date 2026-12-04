@@ -4,7 +4,7 @@ import {
 	releaseId,
 	sortTools,
 	type ToolRelease,
-} from "@suite/platform/release";
+} from "@openware/platform/release";
 import type { ReleaseStore, Schedule } from "./store.ts";
 
 /** A refused operation, answered with `status`. */

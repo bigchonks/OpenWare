@@ -1,4 +1,4 @@
-import { NativeLocator } from "@suite/e2e/native";
+import { NativeLocator } from "@openware/e2e/native";
 import { type App, choose, dialog, expect, test } from "./support.ts";
 
 /**

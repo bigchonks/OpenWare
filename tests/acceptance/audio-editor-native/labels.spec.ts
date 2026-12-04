@@ -1,4 +1,4 @@
-import { lengthSeconds } from "@suite/e2e/audio";
+import { lengthSeconds } from "@openware/e2e/audio";
 import {
 	type App,
 	expect,

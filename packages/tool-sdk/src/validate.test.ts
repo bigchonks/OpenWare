@@ -46,6 +46,28 @@ describe("validateParams", () => {
 		expect(validateParams("files.save", { name: "a", data: "text" })).toMatch(/data must be/);
 	});
 
+	it("takes 1 to 50 well-formed files for files.send, and names the one that is not", () => {
+		const file = { name: "a.wav", data: new Uint8Array(1), type: "audio/wav" };
+		const send = (files: unknown) => validateParams("files.send", { files });
+		expect(send([file])).toBeNull();
+		expect(
+			send(Array.from({ length: 50 }, () => ({ name: "a.wav", data: new Blob([]) }))),
+		).toBeNull();
+		expect(send([])).toBe("files must be an array of 1 to 50 files");
+		expect(send(Array.from({ length: 51 }, () => file))).toMatch(/1 to 50 files/);
+		expect(send(file)).toMatch(/must be an array/);
+		expect(send([file, { name: "b.wav" }])).toBe(
+			"files file 2 data must be an ArrayBuffer, Uint8Array or Blob",
+		);
+		expect(send([{ ...file, name: "" }])).toMatch(/file 1 name must be a non-empty string/);
+		expect(send([{ ...file, type: "wav" }])).toBe("files file 1 type must be a MIME type");
+		expect(send([{ ...file, path: "/tmp/a.wav" }])).toBe(
+			'files file 1 has an unknown field "path"',
+		);
+		expect(send(["a.wav"])).toBe("files file 1 must be an object");
+		expect(validateParams("files.send", { files: [file], app: "x" })).toMatch(/unknown parameter/);
+	});
+
 	it("rejects malformed accept entries", () => {
 		expect(validateParams("files.open", { accept: ["pdf"] })).toMatch(/accept/);
 	});

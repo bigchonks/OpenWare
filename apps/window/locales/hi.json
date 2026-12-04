@@ -1,0 +1,9 @@
+{
+	"app.name": "Openware",
+	"save.title": "फ़ाइल सहेजें",
+	"problem.app": "इस प्रोग्राम में कोई ऐप नहीं है। ऐप को Openware वेबसाइट से प्राप्त करें या Openware ऐप से इंस्टॉल करें।",
+	"problem.damaged": "इस ऐप का डाउनलोड ख़राब है ({reason})। ऐप को Openware वेबसाइट से फिर से प्राप्त करें या Openware ऐप से इंस्टॉल करें।",
+	"problem.channel": "{channel} कोई अपडेट चैनल नहीं है।",
+	"problem.webview2": "ऐप दिखाने के लिए Microsoft Edge WebView2 चाहिए। इसे https://go.microsoft.com/fwlink/p/?LinkId=2124703 से इंस्टॉल करें और ऐप दोबारा खोलें।",
+	"problem.engine": "ऐप की विंडो नहीं खोली जा सकी: {reason}"
+}

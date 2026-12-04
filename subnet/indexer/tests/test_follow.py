@@ -5,8 +5,8 @@ from pathlib import Path
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session, sessionmaker
 
-from suite_chain.chain import ChainEvent, Neuron, as_bytes
-from suite_indexer.follow import (
+from openware_chain.chain import ChainEvent, Neuron, as_bytes
+from openware_indexer.follow import (
     BIGINT_MAX,
     catch_up,
     holder,
@@ -14,7 +14,7 @@ from suite_indexer.follow import (
     recorded_until,
     registered,
 )
-from suite_indexer.models import BurnRow, ChainBase, CommitmentRow, RegistrationRow, RevealRow
+from openware_indexer.models import BurnRow, ChainBase, CommitmentRow, RegistrationRow, RevealRow
 
 
 @dataclass

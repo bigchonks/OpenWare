@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use suite_native::text::{t, t_with};
+use openware_native::text::{t, t_with};
 
 /// A size in bytes, as the website writes it: `14 MB`, `1.5 GB`.
 pub fn bytes(bytes: u64) -> String {

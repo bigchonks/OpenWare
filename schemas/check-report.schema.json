@@ -1,7 +1,7 @@
 {
 	"$schema": "https://json-schema.org/draft/2020-12/schema",
 	"$id": "https://schemas.saas-subnet.dev/check-report.schema.json",
-	"title": "Development sim check report (suite_harness.local.check)",
+	"title": "Development sim check report (openware_harness.local.check)",
 	"type": "object",
 	"additionalProperties": false,
 	"required": [

@@ -14,7 +14,7 @@ describe("opening an app", () => {
 	it("records it in Recently used", () => {
 		expect(openApp("example")?.name).toBe("Example");
 		expect(recent.ids()).toEqual(["example"]);
-		expect(localStorage.getItem("suite.recent")).toBe(JSON.stringify(["example"]));
+		expect(localStorage.getItem("openware.recent")).toBe(JSON.stringify(["example"]));
 	});
 
 	it("records nothing for an app that is not in the release", () => {

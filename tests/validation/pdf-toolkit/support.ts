@@ -1,4 +1,4 @@
-import { type PdfPageSummary, type PdfSummary, pdfSummary } from "@suite/e2e/documents";
+import { type PdfPageSummary, type PdfSummary, pdfSummary } from "@openware/e2e/documents";
 import type {
 	HeadlessFile,
 	HeadlessSession,

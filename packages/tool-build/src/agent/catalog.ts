@@ -1,5 +1,5 @@
 // What a tool's spec says about each command, read from product/agents/<project>.json, and how
-// it reads as text. The same texts as suite_native::agent gives for a native tool.
+// it reads as text. The same texts as openware_native::agent gives for a native tool.
 
 export interface Described {
 	name: string;

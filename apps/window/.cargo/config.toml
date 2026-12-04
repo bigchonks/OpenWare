@@ -1,0 +1,10 @@
+# Builds offline from target/window-vendor, which scripts/window-vendor.sh fills from this crate's
+# lockfile, and builds into target/window.
+[source.crates-io]
+replace-with = "vendored-sources"
+
+[source.vendored-sources]
+directory = "../../target/window-vendor"
+
+[build]
+target-dir = "../../target/window"

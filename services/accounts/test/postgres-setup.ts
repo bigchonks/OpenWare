@@ -6,7 +6,7 @@ const IMAGE = "postgres:17-alpine";
 
 /** Starts a throwaway Postgres for the run and passes its URL to the tests. */
 export default async function setup(project: TestProject) {
-	const name = `suite-accounts-test-${process.pid}`;
+	const name = `openware-accounts-test-${process.pid}`;
 	execFileSync("docker", [
 		"run",
 		"--detach",

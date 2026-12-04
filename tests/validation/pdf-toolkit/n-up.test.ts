@@ -1,4 +1,4 @@
-import { pdfSummary } from "@suite/e2e/documents";
+import { pdfSummary } from "@openware/e2e/documents";
 import { expect, test } from "vitest";
 import { openPdf, runForFile, shownSize } from "./support.ts";
 

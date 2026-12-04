@@ -4,7 +4,7 @@ check, and the merged tool builds, passes its unit tests and meets the merged cr
 
 Run with `uv run pytest -m full e2e/test_full_loop.py -s`. It builds the subnet image and, once per
 set of lockfiles, the sandbox image, then runs for about 40 minutes; it is for phase sign-off.
-Both steps run by default and cover every event the loop checks; `SUITE_FULL_STEPS=1` runs one
+Both steps run by default and cover every event the loop checks; `OPENWARE_FULL_STEPS=1` runs one
 step, about 15 minutes. Only `rotate` and `reverse` complete a feature; the other recordings meet
 some of a feature's criteria, which is worth nothing, so they never merge.
 For harness or recipe changes, `e2e/test_recipes.py` is faster.
@@ -24,22 +24,22 @@ import pytest
 from e2e.miners import build_change, recipe
 from e2e.stack import COORDINATOR_URL, MINERS, Stack, running
 from e2e.waiting import wait_for
-from suite_chain.coordinator_client import CoordinatorClient
-from suite_chain.keys import dev_keys
-from suite_harness.gates.build import VITEST_FLAGS, sandbox_limits
-from suite_harness.gates.validation import run_validation
-from suite_harness.gates.verify import serving_tree
-from suite_harness.local.base import acceptance_outcomes
-from suite_harness.local.validation import validation_files
-from suite_harness.sandbox.base import ensure_built, ensure_clone
-from suite_harness.sandbox.docker import Container
-from suite_harness.sandbox.image import ensure_image
-from suite_harness.sandbox.trees import Tree
-from suite_miner.submit import submit
-from suite_shared.projects import load_project
-from suite_shared.scoring import load_scoring
-from suite_shared.sealing import Bundle
-from suite_shared.spec import load_spec
+from openware_chain.coordinator_client import CoordinatorClient
+from openware_chain.keys import dev_keys
+from openware_harness.gates.build import VITEST_FLAGS, sandbox_limits
+from openware_harness.gates.validation import run_validation
+from openware_harness.gates.verify import serving_tree
+from openware_harness.local.base import acceptance_outcomes
+from openware_harness.local.validation import validation_files
+from openware_harness.sandbox.base import ensure_built, ensure_clone
+from openware_harness.sandbox.docker import Container
+from openware_harness.sandbox.image import ensure_image
+from openware_harness.sandbox.trees import Tree
+from openware_miner.submit import submit
+from openware_shared.projects import load_project
+from openware_shared.scoring import load_scoring
+from openware_shared.sealing import Bundle
+from openware_shared.spec import load_spec
 
 pytestmark = pytest.mark.full
 MARGIN = 5.0
@@ -56,7 +56,7 @@ STEPS: list[dict[str, list[str]]] = [
     {"//M1": ["reverse"], "//M2": ["rotate"], "//M3": ["merge-bad-types"]},
     {"//M1": ["reverse"], "//M2": ["split"], "//M3": ["split", "merge-core"]},
 ]
-STEPS = STEPS[: max(1, int(os.environ.get("SUITE_FULL_STEPS", "2")))]
+STEPS = STEPS[: max(1, int(os.environ.get("OPENWARE_FULL_STEPS", "2")))]
 
 
 @pytest.fixture(scope="module")

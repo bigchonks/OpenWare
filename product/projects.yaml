@@ -11,8 +11,8 @@ projects:
     paths: [tools/audio-editor/**]
     emission_share: 0
     allowed_capabilities:
-      [files.open, files.save, storage.scratch, cloud.list, cloud.open, cloud.save, user.current,
-       ui.theme, ui.toast, ui.dialog, telemetry.event]
+      [files.open, files.save, files.send, storage.scratch, cloud.list, cloud.open, cloud.save,
+       user.current, ui.theme, ui.toast, ui.dialog, telemetry.event]
     allowed_packages: [wasm-media-encoders, fflate, lucide-solid]
     validation: [tests/validation/audio, tests/validation/audio-editor]  # audio is shared with the native editor
 
@@ -31,6 +31,7 @@ projects:
     paths: [tools/example/**]
     emission_share: 0
     allowed_capabilities:
-      [files.open, files.save, storage.scratch, render.submit, ui.theme, ui.toast, ui.dialog,
-       telemetry.event, user.current, entitlements.check, cloud.list, cloud.open, cloud.save]
+      [files.open, files.save, files.send, storage.scratch, render.submit, ui.theme, ui.toast,
+       ui.dialog, telemetry.event, user.current, entitlements.check, cloud.list, cloud.open,
+       cloud.save]
     allowed_packages: [lucide-solid]

@@ -1,4 +1,4 @@
-import { isSilent, lengthSeconds, sameSamples } from "@suite/e2e/audio";
+import { isSilent, lengthSeconds, sameSamples } from "@openware/e2e/audio";
 import {
 	type App,
 	button,

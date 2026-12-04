@@ -1,4 +1,4 @@
-import type { VersionChanges } from "@suite/platform/manifest";
+import type { VersionChanges } from "@openware/platform/manifest";
 
 /** One labelled list of a version's changes. */
 export interface ChangeGroup {

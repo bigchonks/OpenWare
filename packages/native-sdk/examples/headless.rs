@@ -5,8 +5,8 @@
 
 use std::io::{self, BufRead, Write};
 
+use openware_native::updates::{Channel, Check, Update, Updater};
 use serde_json::{Value, json};
-use suite_native::updates::{Channel, Check, Update, Updater};
 
 const COMMANDS: [&str; 4] = [
     "help.about",
@@ -100,7 +100,7 @@ impl Session {
     fn run(&mut self, command: &str, args: &Value) -> Result<Value, String> {
         self.problem = None;
         let result = match command {
-            "help.about" => Ok(json!({"name": self.tool, "version": suite_native::version()})),
+            "help.about" => Ok(json!({"name": self.tool, "version": openware_native::version()})),
             "help.check-for-updates" => self.check(),
             "updates.channel" => args["channel"]
                 .as_str()
@@ -134,7 +134,7 @@ impl Session {
 }
 
 fn main() -> io::Result<()> {
-    let tool = std::env::var("SUITE_TOOL").unwrap_or_else(|_| "example".to_owned());
+    let tool = std::env::var("OPENWARE_TOOL").unwrap_or_else(|_| "example".to_owned());
     let mut session = Session::new(tool);
     let mut output = io::stdout().lock();
     for line in io::stdin().lock().lines() {

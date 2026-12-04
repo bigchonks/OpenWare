@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from suite_harness.local.score import (
+from openware_harness.local.score import (
     Evidence,
     RankEntry,
     changed_functions,
@@ -8,10 +8,10 @@ from suite_harness.local.score import (
     rank,
     score,
 )
-from suite_harness.patch import parse_patch
-from suite_shared.repo import find_root
-from suite_shared.scoring import QualitySettings, load_scoring
-from suite_shared.spec import parse_spec
+from openware_harness.patch import parse_patch
+from openware_shared.repo import find_root
+from openware_shared.scoring import QualitySettings, load_scoring
+from openware_shared.spec import parse_spec
 
 ROOT = find_root(Path(__file__))
 SCORING = load_scoring(ROOT)

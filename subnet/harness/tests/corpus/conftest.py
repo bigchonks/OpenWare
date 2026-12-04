@@ -12,9 +12,9 @@ from cases import CASES
 from corpus_repo import CORPUS, build_repo, git
 
 from e2e.miners import apply_recipe, recipe
-from suite_harness.config import HarnessConfig
-from suite_harness.pipeline import Submission, evaluate
-from suite_shared.context import EvaluationContext
+from openware_harness.config import HarnessConfig
+from openware_harness.pipeline import Submission, evaluate
+from openware_shared.context import EvaluationContext
 
 FAST = CORPUS / "scoring-fast.yaml"
 
@@ -22,7 +22,7 @@ FAST = CORPUS / "scoring-fast.yaml"
 def change(repo: Path, base: str, name: str) -> str:
     """The patch of corpus case `name` on top of commit `base` of `repo`."""
     case = CASES[name]
-    with tempfile.TemporaryDirectory(prefix="suite-corpus-") as work:
+    with tempfile.TemporaryDirectory(prefix="openware-corpus-") as work:
         tree = Path(work) / "repo"
         git(Path(work), "clone", "--quiet", "--no-checkout", str(repo), str(tree))
         git(tree, "checkout", "--quiet", base)
@@ -73,7 +73,7 @@ class Corpus:
 
 @pytest.fixture(scope="session")
 def corpus(tmp_path_factory: pytest.TempPathFactory) -> Corpus:
-    root = Path(os.environ.get("SUITE_CORPUS_DIR", tmp_path_factory.mktemp("corpus")))
+    root = Path(os.environ.get("OPENWARE_CORPUS_DIR", tmp_path_factory.mktemp("corpus")))
     for stale in ("repo", "repo-newer"):
         shutil.rmtree(root / stale, ignore_errors=True)
     repo, main = build_repo(root / "repo")

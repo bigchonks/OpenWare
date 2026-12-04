@@ -7,6 +7,7 @@ export const LIMITS = {
 	titleLength: 120,
 	labelLength: 40,
 	acceptEntries: 50,
+	sendFiles: 50,
 	pathLength: 200,
 	pathDepth: 8,
 	telemetryNameLength: 60,
@@ -60,6 +61,35 @@ const accept: Check = (value) => {
 	return value.every((entry) => typeof entry === "string" && ACCEPT_ENTRY.test(entry))
 		? null
 		: 'entries must be extensions (".pdf"), MIME types or type families ("image/*")';
+};
+
+const SEND_FILE: Record<string, Check> = {
+	name: text(LIMITS.nameLength),
+	data: binary,
+	type: mimeType,
+};
+
+/** The first problem with one file of files.send, or null. */
+function sendFileProblem(file: unknown): string | null {
+	if (!isRecord(file)) return "must be an object";
+	const unknownKey = Object.keys(file).find((key) => !Object.hasOwn(SEND_FILE, key));
+	if (unknownKey !== undefined) return `has an unknown field "${unknownKey}"`;
+	for (const [key, check] of Object.entries(SEND_FILE)) {
+		const problem = check(file[key]);
+		if (problem !== null) return `${key} ${problem}`;
+	}
+	return null;
+}
+
+const sendFiles: Check = (value) => {
+	if (!Array.isArray(value) || value.length === 0 || value.length > LIMITS.sendFiles) {
+		return `must be an array of 1 to ${LIMITS.sendFiles} files`;
+	}
+	for (const [index, file] of value.entries()) {
+		const problem = sendFileProblem(file);
+		if (problem !== null) return `file ${index + 1} ${problem}`;
+	}
+	return null;
 };
 
 const scratchPath: Check = (value) => {
@@ -126,6 +156,7 @@ const renderOptions: Check = (value) => {
 const SCHEMAS: Record<Method, Record<string, Check> | null> = {
 	"files.open": { accept, multiple: optionalBoolean },
 	"files.save": { name: text(LIMITS.nameLength), data: binary, type: mimeType },
+	"files.send": { files: sendFiles },
 	"storage.scratch.read": { path: scratchPath },
 	"storage.scratch.write": { path: scratchPath, data: binary },
 	"storage.scratch.delete": { path: scratchPath },

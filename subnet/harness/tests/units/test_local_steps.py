@@ -1,7 +1,7 @@
 from pathlib import Path
 
-from suite_harness.gates.build import DOCKER_PATHS, candidate_steps
-from suite_harness.local.commands import local_steps, step_paths
+from openware_harness.gates.build import DOCKER_PATHS, candidate_steps
+from openware_harness.local.commands import local_steps, step_paths
 
 # What the Docker harness ran before the steps became argument lists, apart from Biome now running
 # through `pnpm exec`.
@@ -14,7 +14,7 @@ BEFORE = {
     "metrics": "node packages/structure/src/cli.ts metrics --json pdf-toolkit > .harness/metrics.json",
     "typecheck": "pnpm --filter @tools/pdf-toolkit typecheck",
     "unit-tests": "pnpm --filter @tools/pdf-toolkit test --fsModuleCachePath=/tmp/vitest-cache",
-    "build": "pnpm --filter @tools/pdf-toolkit build && pnpm --filter @suite/shell build",
+    "build": "pnpm --filter @tools/pdf-toolkit build && pnpm --filter @openware/shell build",
 }
 RUST = {
     "wasm": "pnpm --filter @tools/t build:wasm",

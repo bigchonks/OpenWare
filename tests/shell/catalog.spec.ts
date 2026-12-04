@@ -1,5 +1,5 @@
+import { openTool } from "@openware/e2e";
 import { expect, type Page, test } from "@playwright/test";
-import { openTool } from "@suite/e2e";
 
 const appLink = (page: Page, name: string) =>
 	page.getByRole("main").getByRole("link", { name, exact: true });
@@ -71,7 +71,7 @@ test("an app's details page describes it and opens it", async ({ page }) => {
 	await page.goto("/apps");
 	await page.getByRole("link", { name: "Details about Example" }).click();
 	await expect(page).toHaveURL(/\/apps\/example$/);
-	await expect(page).toHaveTitle("Example · Suite");
+	await expect(page).toHaveTitle("Example · Openware");
 	await expect(page.getByRole("heading", { level: 1, name: "Example" })).toBeFocused();
 	await expect(page.getByRole("heading", { name: "What it can do" })).toBeVisible();
 	await expect(page.getByRole("heading", { name: "Privacy" })).toBeVisible();

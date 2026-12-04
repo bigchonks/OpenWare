@@ -1,4 +1,4 @@
-import type { HeadlessFile } from "@suite/tool-sdk/headless";
+import type { HeadlessFile } from "@openware/tool-sdk/headless";
 import type { Commands } from "../../model/commands.ts";
 import {
 	addSources,

@@ -38,7 +38,7 @@ vi.mock("node:fs/promises", async (original) => {
 const APP: NodeRef = { bus: ":1.7", path: "/org/a11y/atspi/accessible/root" };
 const WINDOW: NodeRef = { bus: ":1.7", path: "/window" };
 
-// Made when the suite runs, so a machine that skips it is left nothing.
+// Made when Openware runs, so a machine that skips it is left nothing.
 let folder: string;
 let temporary: string;
 let pidFile: string;
@@ -55,7 +55,7 @@ async function launch(binary: string, home?: string): Promise<NativeApp> {
 
 describe.skipIf(process.platform === "win32")("NativeApp home folders", () => {
 	beforeAll(() => {
-		folder = mkdtempSync(join(tmpdir(), "suite-app-"));
+		folder = mkdtempSync(join(tmpdir(), "openware-app-"));
 		temporary = join(folder, "tmp");
 		pidFile = join(folder, "pid");
 		opens = join(folder, "opens");

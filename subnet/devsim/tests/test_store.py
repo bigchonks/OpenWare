@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from suite_devsim.store import SESSION_SECONDS, Store
+from openware_devsim.store import SESSION_SECONDS, Store
 
 
 def test_sessions_end_when_a_miner_is_revoked(tmp_path: Path) -> None:

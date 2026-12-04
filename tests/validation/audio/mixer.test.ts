@@ -1,4 +1,4 @@
-import { peakDb } from "@suite/e2e/audio";
+import { peakDb } from "@openware/e2e/audio";
 import { expect, test } from "vitest";
 import { expectNear, exported, openEditor, TOLERANCE, waveTrack } from "./support.ts";
 

@@ -5,10 +5,10 @@ from typing import Any
 import httpx
 import pytest
 
-from suite_chain.coordinator_client import CoordinatorError
-from suite_chain.keys import Keys, dev_keys
-from suite_miner.submit import SubmitError, submit
-from suite_shared.sealing import Bundle, decode_commitment, open_sealed, sha256
+from openware_chain.coordinator_client import CoordinatorError
+from openware_chain.keys import Keys, dev_keys
+from openware_miner.submit import SubmitError, submit
+from openware_shared.sealing import Bundle, decode_commitment, open_sealed, sha256
 
 
 @dataclass

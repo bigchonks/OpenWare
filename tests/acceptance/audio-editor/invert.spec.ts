@@ -1,5 +1,5 @@
-import { expect, test } from "@suite/e2e";
-import { sameSamples } from "@suite/e2e/audio";
+import { expect, test } from "@openware/e2e";
+import { sameSamples } from "@openware/e2e/audio";
 import { choose, exportAudio, fixtureAudio, openWith, selectAll } from "./support.ts";
 
 test("audio.invert.samples", async ({ page }) => {

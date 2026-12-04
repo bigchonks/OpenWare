@@ -1,4 +1,4 @@
-import { expect, test } from "@suite/e2e";
+import { expect, test } from "@openware/e2e";
 import { choose, openPdf, savePdf, texts } from "./support.ts";
 
 test("pdf.page-numbers.add", async ({ page }) => {

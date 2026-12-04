@@ -1,5 +1,15 @@
-import { type Environment, type Release, releaseStamp, releaseTime } from "@suite/platform/release";
-import { type Bucket, type BuildRecord, ReleaseReader, releaseKeys } from "@suite/platform/store";
+import {
+	type Environment,
+	type Release,
+	releaseStamp,
+	releaseTime,
+} from "@openware/platform/release";
+import {
+	type Bucket,
+	type BuildRecord,
+	ReleaseReader,
+	releaseKeys,
+} from "@openware/platform/store";
 
 /** The R2 bucket API with writes, which only the release service has. */
 export interface WritableBucket extends Bucket {

@@ -1,4 +1,4 @@
-import type { Box, NativeLocator } from "@suite/e2e/native";
+import type { Box, NativeLocator } from "@openware/e2e/native";
 import { button, choose, dialog, expect, importEach, menuItem, test } from "./support.ts";
 
 const EXTRA_SUBMENUS = [

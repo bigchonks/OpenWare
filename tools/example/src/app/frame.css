@@ -1,21 +1,21 @@
-/* The suite stylesheet lays out .frame, .toolbar, .workspace and .side-panel. These rules are the
+/* Openware stylesheet lays out .frame, .toolbar, .workspace and .side-panel. These rules are the
    example's own and win over it. */
 
 /* The toolbar holds the tool's h1 and a one-line description; actions would follow them. */
 .toolbar p {
 	margin: 0;
-	color: var(--suite-text-muted);
-	font-size: var(--suite-font-size-sm);
+	color: var(--openware-text-muted);
+	font-size: var(--openware-font-size-sm);
 }
 
 .side-panel > section {
 	display: flex;
 	flex-direction: column;
-	gap: var(--suite-space-4);
+	gap: var(--openware-space-4);
 }
 
 /* A section's header row runs the full width of its area. */
 .workspace > .panel-header,
 .side-panel > section > .panel-header {
-	margin: calc(-1 * var(--suite-space-4)) calc(-1 * var(--suite-space-4)) 0;
+	margin: calc(-1 * var(--openware-space-4)) calc(-1 * var(--openware-space-4)) 0;
 }

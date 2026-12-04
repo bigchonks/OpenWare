@@ -43,11 +43,15 @@ describe("toast region", () => {
 
 	it("names an app beside its tile, and leaves the shell's own toasts without a sender", () => {
 		const root = mount();
-		toastState.show(appSource({ name: "Suite", project: "impostor" }), "Session expired", "error");
+		toastState.show(
+			appSource({ name: "Openware", project: "impostor" }),
+			"Session expired",
+			"error",
+		);
 		toastState.show(SHELL, "Could not open notes.txt.", "error");
 		const [fromApp, fromShell] = root.querySelectorAll(".toast");
 		expect(fromApp?.querySelector(".toast__source .app-tile")).not.toBeNull();
-		expect(fromApp?.querySelector(".toast__source")?.textContent).toContain("Suite");
+		expect(fromApp?.querySelector(".toast__source")?.textContent).toContain("Openware");
 		expect(fromShell?.querySelector(".toast__source")).toBeNull();
 		expect(fromShell?.querySelector(".app-tile")).toBeNull();
 	});

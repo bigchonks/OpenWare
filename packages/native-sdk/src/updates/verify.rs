@@ -9,7 +9,7 @@ use super::feed::Download;
 /// The text a download's signature covers.
 pub(crate) fn signed_message(tool: &str, version: &str, download: &Download) -> String {
     format!(
-        "suite-update-v1\n{tool}\n{version}\n{}\n{}\n{}\n",
+        "openware-update-v1\n{tool}\n{version}\n{}\n{}\n{}\n",
         download.os, download.arch, download.sha256
     )
 }

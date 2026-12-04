@@ -18,7 +18,7 @@ export function SiteFooter() {
 				<div class="site-footer__about">
 					<span class="brand">
 						<Logo size={20} />
-						Suite
+						Openware
 					</span>
 					<p>Browser apps for everyday work with files.</p>
 				</div>

@@ -3,8 +3,8 @@ from pathlib import Path
 
 import pytest
 
-from suite_harness.sandbox.trees import copy_tree, overlay
-from suite_shared.errors import ErrorCode, HarnessError
+from openware_harness.sandbox.trees import copy_tree, overlay
+from openware_shared.errors import ErrorCode, HarnessError
 
 
 def test_copy_skips_build_output_only_at_the_root(tmp_path: Path) -> None:
@@ -46,7 +46,7 @@ def workspace_with_installed_packages(root: Path) -> Path:
         (root / path).parent.mkdir(parents=True, exist_ok=True)
         (root / path).write_text("owner")
     for owner, package in [("packages/tool-build", "structure"), ("tools/t", "tool-build")]:
-        scope = root / owner / "node_modules/@suite"
+        scope = root / owner / "node_modules/@openware"
         scope.mkdir(parents=True)
         (scope / package).symlink_to(
             os.path.relpath(root / "packages" / package, scope), target_is_directory=True
@@ -58,10 +58,10 @@ def workspace_with_installed_packages(root: Path) -> Path:
 @pytest.mark.parametrize(
     "path",
     [
-        "tools/t/node_modules/@suite/tool-build/node_modules/@suite/structure/src/cli.ts",
-        "tools/t/node_modules/@suite/tool-build/src/index.ts",
-        "tools/t/node_modules/@suite/tool-build/src/added.ts",
-        "tools/t/node_modules/@suite/tool-build",
+        "tools/t/node_modules/@openware/tool-build/node_modules/@openware/structure/src/cli.ts",
+        "tools/t/node_modules/@openware/tool-build/src/index.ts",
+        "tools/t/node_modules/@openware/tool-build/src/added.ts",
+        "tools/t/node_modules/@openware/tool-build",
         "tools/t/node_modules/missing/index.js",
     ],
 )
@@ -97,7 +97,7 @@ def test_overlay_does_not_delete_through_a_link(tmp_path: Path) -> None:
     target = copy_tree(base, tmp_path / "target")
     with pytest.raises(HarnessError) as error:
         overlay(
-            target, tmp_path / "source", ["tools/t/node_modules/@suite/tool-build/src/index.ts"]
+            target, tmp_path / "source", ["tools/t/node_modules/@openware/tool-build/src/index.ts"]
         )
     assert error.value.code is ErrorCode.MINER_PATCH_UNSAFE
     assert (target / "packages/tool-build/src/index.ts").is_file()

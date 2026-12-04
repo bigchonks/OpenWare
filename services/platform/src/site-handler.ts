@@ -1,4 +1,4 @@
-import { shellHeaders } from "@suite/tool-build/headers";
+import { shellHeaders } from "@openware/tool-build/headers";
 import {
 	type EnvironmentConfig,
 	environmentForShell,
@@ -7,8 +7,9 @@ import {
 } from "./environments.ts";
 import {
 	type DownloadSystem,
+	OPENWARE_APP_ID,
 	type Release,
-	SUITE_APP_ID,
+	runsInBrowser,
 	TOOL_ID,
 	type ToolRelease,
 	type VersionChanges,
@@ -49,17 +50,22 @@ export interface UpdateFeed {
 	downloads: FeedDownload[];
 }
 
-/** An app as the catalog lists it: its update feed, and what the Suite app shows beside it. */
+/** An app as the catalog lists it: its update feed, and what the Openware app shows beside it. */
 export interface CatalogApp extends UpdateFeed {
 	description: string;
 	project: string;
-	/** Where a browser app opens. A desktop app has none. */
+	/** The file name extensions the app opens when another app hands it a file. Empty when none. */
+	opens: string[];
+	/**
+	 * Where the app opens in a browser. A desktop tool has none. An app with this and downloads is
+	 * a browser app whose downloads are its desktop version.
+	 */
 	open?: string;
 }
 
 /**
- * What the Suite app reads to list every app, at /releases/apps.json: the environment's current
- * release without the Suite app itself. Installed copies read this address for as long as they
+ * What the Openware app reads to list every app, at /releases/apps.json: the environment's current
+ * release without the Openware app itself. Installed copies read this address for as long as they
  * exist, so its fields are only ever added to.
  */
 export interface AppCatalog {
@@ -114,12 +120,12 @@ function updateFeed(tool: ToolRelease, config: EnvironmentConfig): UpdateFeed {
 }
 
 function catalogApp(tool: ToolRelease, config: EnvironmentConfig): CatalogApp {
-	const desktop = (tool.downloads ?? []).length > 0;
 	return {
 		...updateFeed(tool, config),
 		description: tool.description,
 		project: tool.project,
-		...(desktop ? {} : { open: `${config.shell_origin}/t/${tool.id}` }),
+		opens: tool.opens ?? [],
+		...(runsInBrowser(tool) ? { open: `${config.shell_origin}/t/${tool.id}` } : {}),
 	};
 }
 
@@ -129,7 +135,7 @@ async function catalog(source: ReleaseSource, config: EnvironmentConfig): Promis
 		source.disabledTools(),
 	]);
 	const listed = (release?.tools ?? []).filter(
-		(tool) => tool.id !== SUITE_APP_ID && !disabled.includes(tool.id),
+		(tool) => tool.id !== OPENWARE_APP_ID && !disabled.includes(tool.id),
 	);
 	const body: AppCatalog = {
 		environment: config.name,

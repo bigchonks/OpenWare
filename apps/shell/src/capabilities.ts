@@ -1,12 +1,13 @@
-import type { Capability } from "@suite/tool-sdk";
+import type { Capability } from "@openware/tool-sdk";
 
 /** What each bridge capability lets a tool do, in words for users. */
 export const CAPABILITY_TEXT: Record<Capability, string> = {
 	"files.open": "Opens files you choose from your device",
 	"files.save": "Saves files to your device when you ask",
+	"files.send": "Sends files it made to another app when you ask",
 	"storage.scratch": "Keeps working files in this browser",
 	"render.submit": "Sends render jobs to the server",
-	"ui.theme": "Uses the Suite colours",
+	"ui.theme": "Uses the Openware colours",
 	"ui.toast": "Shows notifications",
 	"ui.dialog": "Asks for confirmation in dialogs",
 	"telemetry.event": "Sends anonymous usage counts",

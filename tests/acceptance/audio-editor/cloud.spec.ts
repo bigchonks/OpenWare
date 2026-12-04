@@ -1,5 +1,5 @@
+import { expect, signIn, test } from "@openware/e2e";
 import type { Page } from "@playwright/test";
-import { expect, signIn, test } from "@suite/e2e";
 import {
 	button,
 	choose,

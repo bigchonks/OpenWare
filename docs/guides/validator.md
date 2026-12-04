@@ -22,33 +22,33 @@ Both drive the host's Docker daemon through its socket: the harness starts a fre
 
 ## Set up
 
-Choose a directory for the deployment files, such as `/srv/suite-validator`, and one for data, such as `/srv/suite-validator-data`. The commands below name them `<deployment directory>` and `<data directory>`, and `<repository URL>` is the public repository, which the owner publishes.
+Choose a directory for the deployment files, such as `/srv/openware-validator`, and one for data, such as `/srv/openware-validator-data`. The commands below name them `<deployment directory>` and `<data directory>`, and `<repository URL>` is the public repository, which the owner publishes.
 
 Copy the deployment files from the repository:
 
 <!-- test: validator-install -->
 ```sh
-git clone --depth 1 <repository URL> suite-repository
+git clone --depth 1 <repository URL> openware-repository
 mkdir -p <deployment directory> <data directory>
-cp suite-repository/subnet/deploy/validator/docker-compose.yml <deployment directory>/
-cp suite-repository/subnet/deploy/validator/.env.example <deployment directory>/.env
+cp openware-repository/subnet/deploy/validator/docker-compose.yml <deployment directory>/
+cp openware-repository/subnet/deploy/validator/.env.example <deployment directory>/.env
 ```
 
 Edit `.env` in the deployment directory and set every value. Docker Compose reads that file, so nothing has to be set in the console:
 
 | Variable | Holds |
 |---|---|
-| `SUITE_IMAGE` | The image to start with, pinned by digest: the newest release at `<coordinator>/v1/image` |
-| `SUITE_DEPLOY_DIR`, `SUITE_DATA_DIR` | The two directories above, as absolute paths |
-| `SUITE_CHAIN_URL`, `SUITE_NETUID` | A chain endpoint and the subnet's netuid |
-| `SUITE_COORDINATOR_URL` | The coordinator API |
-| `SUITE_REPO_URL` | The public repository, which the validator mirrors |
-| `SUITE_WALLET_DIR` | The directory holding your wallets, usually `~/.bittensor/wallets` |
-| `SUITE_VALIDATOR_WALLET_NAME`, `SUITE_VALIDATOR_WALLET_HOTKEY` | Your wallet and hotkey names |
+| `OPENWARE_IMAGE` | The image to start with, pinned by digest: the newest release at `<coordinator>/v1/image` |
+| `OPENWARE_DEPLOY_DIR`, `OPENWARE_DATA_DIR` | The two directories above, as absolute paths |
+| `OPENWARE_CHAIN_URL`, `OPENWARE_NETUID` | A chain endpoint and the subnet's netuid |
+| `OPENWARE_COORDINATOR_URL` | The coordinator API |
+| `OPENWARE_REPO_URL` | The public repository, which the validator mirrors |
+| `OPENWARE_WALLET_DIR` | The directory holding your wallets, usually `~/.bittensor/wallets` |
+| `OPENWARE_VALIDATOR_WALLET_NAME`, `OPENWARE_VALIDATOR_WALLET_HOTKEY` | Your wallet and hotkey names |
 
 The validator signs with its hotkey only. Of your wallet, the server needs the hotkey file and `coldkeypub.txt`; the coldkey itself is never read, so keep it on another machine.
 
-On a local development chain, set `SUITE_VALIDATOR_DEV_URI`, such as `//Alice`, in place of the wallet.
+On a local development chain, set `OPENWARE_VALIDATOR_DEV_URI`, such as `//Alice`, in place of the wallet.
 
 Start both containers:
 
@@ -92,7 +92,7 @@ Put local changes, such as resource limits or an extra network, in `docker-compo
 
 | Variable | Default | Does |
 |---|---|---|
-| `SUITE_UPDATER_INTERVAL` | `60` | Seconds between update checks |
-| `SUITE_BENCHMARKS` | `true` | `false` turns benchmarks off. Leave it on: a validator that measures no benchmark reports other values than the rest |
+| `OPENWARE_UPDATER_INTERVAL` | `60` | Seconds between update checks |
+| `OPENWARE_BENCHMARKS` | `true` | `false` turns benchmarks off. Leave it on: a validator that measures no benchmark reports other values than the rest |
 
 Scoring is the same for everyone and is not configurable. See [docs/harness.md](../harness.md) for every harness setting.

@@ -1,4 +1,4 @@
-//! The suite's theme: the tokens of packages/tool-sdk/styles/theme.json, which browser tools read
+//! Openware's theme: the tokens of packages/tool-sdk/styles/theme.json, which browser tools read
 //! as CSS variables, applied to egui.
 
 use egui::epaint::Shadow;
@@ -83,7 +83,7 @@ fn shadow(dark: bool, name: &str) -> Shadow {
     }
 }
 
-/// Gives the window the suite's look in both themes: its colours, sizes, spacing and icons. Call it
+/// Gives the window Openware's look in both themes: its colours, sizes, spacing and icons. Call it
 /// once, when the app is created, before the first frame. The window then follows the system's
 /// theme, or the one set with `Context::set_theme`.
 pub fn install(context: &Context) {
@@ -93,7 +93,7 @@ pub fn install(context: &Context) {
     context.style_mut_of(Theme::Dark, |style| apply(style, true));
 }
 
-/// The window [`install`] gave the suite's look, which a change of language reaches.
+/// The window [`install`] gave Openware's look, which a change of language reaches.
 static WINDOW: Mutex<Option<Context>> = Mutex::new(None);
 
 /// Gives the window the fonts of the language the program is now shown in, and draws it again.
@@ -105,7 +105,7 @@ pub(crate) fn language_changed() {
     }
 }
 
-/// The window's fonts: the toolkit's own and the suite's icons, the system's interface font
+/// The window's fonts: the toolkit's own and Openware's icons, the system's interface font
 /// before them where its file is known, and after them the system's fonts for the scripts the
 /// toolkit's own font does not have, so that every language's name can be read in a list of
 /// languages. Chinese and Japanese share characters that each draws its own way: the font of
@@ -234,7 +234,7 @@ fn script_fonts(han: &str) -> Vec<(&'static [u8], u32)> {
         .collect()
 }
 
-/// The system's interface font, which the suite's `font-sans` token names first, on a system
+/// The system's interface font, which Openware's `font-sans` token names first, on a system
 /// where its file is known: Segoe UI on Windows. Elsewhere the toolkit's own font is used.
 fn system_font() -> Option<Vec<u8>> {
     if !cfg!(windows) {
@@ -339,11 +339,11 @@ mod tests {
     fn tokens_are_read_as_colours_and_lengths_in_both_themes() {
         assert_eq!(
             color_of(false, "accent"),
-            Color32::from_rgb(0x0b, 0x5e, 0xcb)
+            Color32::from_rgb(0x53, 0x41, 0xd6)
         );
         assert_eq!(
             color_of(true, "accent"),
-            Color32::from_rgb(0x5b, 0xa0, 0xf8)
+            Color32::from_rgb(0xa4, 0x97, 0xff)
         );
         assert_eq!(
             color_of(false, "overlay"),
@@ -352,8 +352,8 @@ mod tests {
         assert_eq!(size("control-height"), 32.0);
         assert_eq!(size("space-2"), 8.0);
         let large = shadow(true, "shadow-large");
-        assert_eq!((large.offset, large.blur), ([0, 12], 32));
-        assert_eq!(large.color, Color32::from_rgba_unmultiplied(0, 0, 0, 153));
+        assert_eq!((large.offset, large.blur), ([0, 20], 48));
+        assert_eq!(large.color, Color32::from_rgba_unmultiplied(0, 0, 0, 166));
     }
 
     #[test]
@@ -382,7 +382,7 @@ mod tests {
     }
 
     #[test]
-    fn installing_gives_both_themes_the_suite_sizes() {
+    fn installing_gives_both_themes_the_openware_sizes() {
         let context = Context::default();
         install(&context);
         for theme in [Theme::Light, Theme::Dark] {

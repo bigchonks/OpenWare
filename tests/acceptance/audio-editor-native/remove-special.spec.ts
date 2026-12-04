@@ -1,5 +1,5 @@
-import { isSilent, lengthSeconds } from "@suite/e2e/audio";
-import type { NativeLocator } from "@suite/e2e/native";
+import { isSilent, lengthSeconds } from "@openware/e2e/audio";
+import type { NativeLocator } from "@openware/e2e/native";
 import {
 	type App,
 	button,

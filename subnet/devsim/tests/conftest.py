@@ -3,7 +3,7 @@ from pathlib import Path
 import pytest
 
 from devsim.tests.sim_fixture import sim_settings
-from suite_devsim.settings import Settings
+from openware_devsim.settings import Settings
 
 
 @pytest.fixture

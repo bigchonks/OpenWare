@@ -1,5 +1,5 @@
 # Product spec for the native audio editor: a multitrack audio editor as a native desktop application, with the
-# features, menus and default shortcuts of a familiar desktop audio editor, built in the suite's frame and theme.
+# features, menus and default shortcuts of a familiar desktop audio editor, built in Openware's frame and theme.
 # Validated against schemas/spec.schema.json. Input files named in criteria are in product/fixtures/audio-editor-native/:
 #   tone.wav     mono, 44,100 Hz, 16-bit, 1.0 s of a 440 Hz sine at amplitude 0.5 (peak -6.02 dBFS)
 #   tone3.wav    the same tone, 3.0 s long
@@ -40,40 +40,44 @@
 #   silent      every sample is 0
 #   about       widens a tolerance to 2 % for lengths and frequencies, 1 dB for levels, and 1 % of the visible
 #               time range for times set with the mouse
-# Left out on purpose: cloud saving, until native tools can reach the suite's accounts, Nyquist and its prompt, LADSPA, VST2 and VST3 plug-ins, the scripting pipe, outside sharing
+# Left out on purpose: cloud saving, until native tools can reach Openware's accounts, Nyquist and its prompt, LADSPA, VST2 and VST3 plug-ins, the scripting pipe, outside sharing
 # services and effect stores, crash reports, interface languages
-# and themes (the suite's), toolbar docking, the formats that need FFmpeg (M4A, AC3, AMR, WMA), WavPack and MP2.
-# The command line and the MCP server come from the suite-native crate too (suite_native::agent, docs/agents.md):
+# and themes (Openware's), toolbar docking, the formats that need FFmpeg (M4A, AC3, AMR, WMA), WavPack and MP2.
+# The command line and the MCP server come from the openware-native crate too (openware_native::agent, docs/agents.md):
 # the tool gives it product/agents/audio-editor-native.json, which the owner writes from this spec, and its answer
 # to one request of the headless line protocol, in the session its window uses. The open window answers agents
-# through suite_native::agent::Live, which the editor pumps in every frame; the switch is agent::live::allow.
-# The version and the updates come from the suite-native crate (packages/native-sdk/README.md): the tool shows the
+# through openware_native::agent::Live, which the editor pumps in every frame; the switch is agent::live::allow.
+# The version and the updates come from the openware-native crate (packages/native-sdk/README.md): the tool shows the
 # version the crate gives and checks, downloads and installs through it. The update tests give the session sites
 # of their own (tests/harness/updates.ts): the installed version, what each channel has released, and a file that
 # an installed update is written to in place of the running binary.
 project: audio-editor-native
 interface:
-  - The audio editor is a native desktop application, one multitrack editor for one project at a time, with the commands, menus and default shortcuts of a familiar desktop audio editor, drawn in the suite's theme. A project holds audio, label, time and note tracks on one timeline, and every feature works on the open project.
+  - The audio editor is a native desktop application, one multitrack editor for one project at a time, with the commands, menus and default shortcuts of a familiar desktop audio editor, drawn in Openware's theme. A project holds audio, label, time and note tracks on one timeline, and every feature works on the open project.
+  - "The editor takes part in Openware's files between apps (docs/platform.md, Files between apps). Started with files, it opens them, which is how another app hands it one. File > Send To, a right-click on a track's audio and the Track menu hand audio to another installed app."
+  - "The editor has one window (openware_native::single, packages/native-sdk/README.md). Started while that window is open, it gives the window its files and ends. The window comes to the front, imports audio files as new tracks below the others, and opens a project file as File > Open does, asking about unsaved changes first."
+  - "Its tool.yaml lists under opens the extensions of the audio files File > Import > Audio takes, each in lower case with its dot, so that other apps offer it those files."
   - "The frame, top to bottom: the menu bar; a toolbar row with the Transport, Tools, Edit, Cut/Copy/Paste, Audio Setup, meter and Device toolbars; the Timeline ruler; the track area, which is the workspace; a bottom row with the Time Signature, Snapping, Time, Selection, Spectral Selection and Play-at-Speed toolbars; and the status bar. The side panel holds a track's realtime effects when opened."
-  - Each toolbar is a toolbar element named after it, such as Transport, and View > Toolbars shows or hides it. Its frequent actions are icon buttons with tooltips as in the suite styling guide, such as Play (Space). The chosen tool and Enable Looping are toggle buttons that read as pressed.
-  - The main window's menu bar holds, in order, the File, Edit, Select, View, Transport, Tracks, Generate, Effect, Analyze, Tools and Help menus, with Extra before Help while View > Extra Menus is on. Each is a menu button following the suite menu pattern. An item with a submenu opens it on Right Arrow, Enter or hovering, and Left Arrow or Escape closes the submenu.
+  - Each toolbar is a toolbar element named after it, such as Transport, and View > Toolbars shows or hides it. Its frequent actions are icon buttons with tooltips as in Openware styling guide, such as Play (Space). The chosen tool and Enable Looping are toggle buttons that read as pressed.
+  - The main window's menu bar holds, in order, the File, Edit, Select, View, Transport, Tracks, Generate, Effect, Analyze, Tools and Help menus, with Extra before Help while View > Extra Menus is on. Each is a menu button following Openware menu pattern. An item with a submenu shows an arrow at its end and opens it on Right Arrow, Enter or hovering; Left Arrow or Escape closes the submenu.
   - "A menu item shows its shortcut beside its name, such as Cut and Ctrl+X, and its accessible name is the name alone. An item that does not apply now is disabled, not hidden: most commands that change the project are disabled while playing. Items that switch something on or off are menuitemcheckbox, and a choice among several is a set of menuitemradio."
   - Every command this spec gives a shortcut answers to it while the main window has the focus and it is not in a text field. Shortcuts are written as on Windows and Linux; on macOS Ctrl is Command and the menus sit in the system's menu bar.
   - The track area stacks the tracks in project order. Each track is a group named after the track, holding a control panel on the left, a vertical scale and the track's content on the timeline. The area scrolls vertically, and horizontally along the timeline, and the Timeline ruler above lines up with every track.
   - An audio track's control panel holds its name as a toggle button that reads as pressed while the track is selected, the Track menu, Delete track and Collapse buttons, the Mute, Solo and Effects buttons, and the Gain and Pan sliders. Right-clicking the panel opens the Track menu.
+  - Mute, Solo and Effects are icon buttons with tooltips, as Delete track and Collapse are. A new track is tall enough for everything its control panel holds, and a track cannot be dragged shorter than its panel, so no control is hidden or covered by the track below it. Collapse is how a track becomes a thin row.
   - "Audio sits in clips: blocks on the track with a title bar along their top showing the clip's name and a Clip menu button. Each clip is a group named after the clip and its span in seconds, such as tone, 0.000 to 1.000 s. Clips on one track never overlap. Importing a file makes one track and one clip, both named after the file without its extension."
   - A selection is a time range on one or more selected tracks; when its start and end are equal it is the cursor, drawn as a line. The selected time shows in accent-subtle across the selected tracks. Importing into an empty project selects nothing, puts the cursor at 0 s and fits the whole project to the width of the track area.
   - Generators, effects and analyzers each open a dialog named after them with their settings, a Presets and settings menu, Preview, Cancel, and Apply (Generate for generators). Numeric settings are spinbuttons named by their label, such as Amplification (dB); where a slider sits beside one it has the same name and moves with it. Escape cancels a dialog.
   - Every change to the project is one step in the undo history, named after its command. Changes stay in the project until Save Project saves it as one project file; Export Audio saves the mixed audio. Starting or opening another project, or closing the window, with unsaved changes first asks whether to save them.
   - A message that needs only OK, such as a result or a reason an action cannot run, is a dialog named after the command, with its text and OK; Escape closes it. A prompt for a name is a dialog named after its command, such as Save Preset, with one textbox named after what it asks for, such as Preset name, and OK and Cancel. Tools menu dialogs follow the effect dialog pattern, with Apply.
   - A problem, such as a file that cannot be read, shows as an alert and leaves the project as it was. An operation that takes more than a moment shows a progress dialog with a Cancel button, and cancelling leaves the project as it was.
-  - "The tool takes the suite's theme tokens, as the browser tools do, in light and dark: the track area on surface-sunken, clips on surface-raised with title bars in accent-subtle, waveforms in accent, the selection in accent-subtle, the play head and clipped samples in danger. Spectrograms keep their own colour schemes, like pictures."
+  - "The tool takes Openware's theme tokens, as the browser tools do, in light and dark: the track area on surface-sunken, clips on surface-raised with title bars in accent-subtle, waveforms in accent, the selection in accent-subtle, the play head and clipped samples in danger. Spectrograms keep their own colour schemes, like pictures."
   - The main window opens at least 1,024 by 640 pixels and remembers its size and place. In a narrower window the toolbars wrap onto more rows and the track area keeps its width and scrolls.
   - Every control is exposed to the operating system's accessibility interface with the role and name this spec gives it, and the keyboard focus moves through the window in reading order. A status, readout, message dialog or alert carries the text it shows as its accessible description, such as Status reading Stopped., and a combobox the option it shows.
   - Opening, importing, saving and exporting use the system's file dialogs. Dialogs are modal windows over the main window; the Mixer, History, Label Editor, Macro Manager, Contrast Analysis and Frequency Analysis are windows that stay open beside it.
   - Playback and recording use the devices chosen in Audio Setup, with the buffer length and latency compensation set in Preferences.
-  - "Help > About names the tool and its version, the one the suite compiled into the build. Help > Check for Updates opens Software Update, which checks the chosen channel, lists what is new in each later version, and installs an update only when the user presses Update and Restart."
-  - Nothing is checked or downloaded unless the user asks. The version, the check and the installation come from the suite-native crate, never from code of the tool's own.
+  - "Help > About names the tool and its version, the one Openware compiled into the build. Help > Check for Updates opens Software Update, which checks the chosen channel, lists what is new in each later version, and installs an update only when the user presses Update and Restart."
+  - Nothing is checked or downloaded unless the user asks. The version, the check and the installation come from the openware-native crate, never from code of the tool's own.
   - "Playback starts at once, whatever the sample rates of the tracks and of the playback device: mixing and resampling never hold up the interface, which stays responsive while audio is prepared."
 features:
   - id: audio.workspace
@@ -132,11 +136,11 @@ features:
       - {role: menuitem, name: "Check for Updates", menu: ["Help"], opens: "Software Update", command: help.check-for-updates, note: "in the Help menu, above About; opens Software Update and checks"}
       - {role: dialog, name: "Software Update", note: "names the installed version, such as Audio editor 1.4.2; nothing is downloaded until Update and Restart"}
       - {role: status, name: "Update status", dialog: "Software Update", note: "reads Checking for updates., Audio editor 1.4.2 is up to date., Version 1.5.0 is available. or Version 1.5.0 is installed. Restart to use it."}
-      - {role: combobox, name: "Update channel", dialog: "Software Update", command: updates.channel, note: "Stable (the default), which follows the released suite, and Preview, which follows the newest builds"}
+      - {role: combobox, name: "Update channel", dialog: "Software Update", command: updates.channel, note: "Stable (the default), which follows the released openware, and Preview, which follows the newest builds"}
       - {role: button, name: "Check Now", dialog: "Software Update", command: help.check-for-updates, note: "checks the chosen channel again"}
       - {role: region, name: "What's new", dialog: "Software Update", note: "while a version is offered: each version after the installed one, newest first, with what it added under New and what it fixed under Fixed"}
       - {role: button, name: "Update and Restart", dialog: "Software Update", command: updates.install, note: "disabled until a version is offered; downloads it behind a progress bar named Download with Cancel, then starts the new version, first asking about unsaved changes as closing the window does"}
-      - {role: button, name: "Open Download Page", dialog: "Software Update", note: "in place of Update and Restart when the offered version cannot be installed in place; opens the tool's page on the suite's site"}
+      - {role: button, name: "Open Download Page", dialog: "Software Update", note: "in place of Update and Restart when the offered version cannot be installed in place; opens the tool's page on Openware's site"}
       - {role: alert, name: "", note: "says that updates could not be checked, or that the download could not be verified and nothing was installed"}
     criteria:
       - id: audio.updates.version
@@ -181,7 +185,7 @@ features:
       - {role: checkbox, name: "Let AI agents use this window", note: "in Preferences; off at first"}
     criteria:
       - id: audio.agents.commands
-        given: the editor's program and its headless binary pass their arguments to suite_native::agent before anything else
+        given: the editor's program and its headless binary pass their arguments to openware_native::agent before anything else
         when: either is run as commands fade, and as describe effect.amplify
         then: the first prints each implemented command with fade in its id or summary, one to a line, and the second prints the command's summary and arguments; started with files or with nothing, the program opens its window as before
       - id: audio.agents.run
@@ -196,6 +200,55 @@ features:
         given: the editor is open with tone.wav, and Preferences > Let AI agents use this window is off, as it is at first
         when: the person switches it on, and an MCP client started without --headless runs select.all and effect.fade-in and takes a screenshot
         then: both commands run in the open window, whose track shows the fade, and the screenshot is a picture of that window; the switch is kept between sessions, and while it is off a client gets a session of its own
+  - id: audio.send-to
+    priority: 1
+    depends_on: [audio.export]
+    directory: send-to
+    summary: Send the selected audio, the selected tracks or the whole project to another app, which opens with it
+    commands:
+      - id: file.send-to
+        summary: "Sends audio to an installed app, as File > Send To does: WAV files as Export Audio makes them by default, written where openware_native::handoff::files_for says, and the app started with them through handoff::send_all. Nothing to send, or an app handoff::targets_for does not list, is a problem"
+        args:
+          app: "the id of the installed app, as openware_native::handoff::targets_for gives it"
+          what: "project, the default, sends the mix of the whole project as one file under Export Audio's default name; selection sends the selected time of the selected tracks, mixed, as one file under that name; tracks sends each selected track whole as a file named after the track"
+          track: "the index of one audio track to send whole, as tracks sends a selected one, whether it is selected or not; given, what is left out or tracks, and the selection, Mute and Solo stay as they were"
+        result: "an AudioSent: the app's id, and each file's name, length in seconds and path"
+    controls:
+      - {role: menuitem, name: "Send To", menu: ["File"], note: "below Export Audio; a submenu with Selected Audio, Selected Tracks and Entire Project, each a submenu with one item for each installed Openware app that opens WAV files, named after the app, or one disabled item, No other Openware app installed"}
+      - {role: menuitem, name: "Selected Audio", menu: ["File", "Send To"], note: "sends what: selection; disabled without a selected time on a selected track"}
+      - {role: menuitem, name: "Selected Tracks", menu: ["File", "Send To"], note: "sends what: tracks; disabled while no track is selected"}
+      - {role: menuitem, name: "Entire Project", menu: ["File", "Send To"], note: "sends what: project; disabled while the project has no tracks"}
+      - {role: menu, name: "", note: "right-clicking a track's audio opens the Clip menu's items of the clip under the pointer, or Paste outside every clip, then Send Selected Audio To and Send Selected Tracks To, submenus of the installed apps, disabled as in File > Send To; inside the selection, which stays, Cut and Copy take it"}
+      - {role: menuitem, name: "Send Track To", menu: ["Track menu"], note: "in an audio track's Track menu, below the moves; a submenu of the installed apps, which sends that track with track; disabled while the track has no clip"}
+    criteria:
+      - id: audio.send-to.project
+        given: tone.wav and gap.wav are imported
+        when: the user sends Entire Project to the app wave-editor
+        then: one file, tone.wav, 3.000 s long, goes to wave-editor
+      - id: audio.send-to.selection
+        given: tone.wav is imported with 0.25 to 0.75 s selected
+        when: the user sends Selected Audio to the app wave-editor
+        then: one file, tone.wav, 0.500 s long, goes to wave-editor
+      - id: audio.send-to.tracks
+        given: tone.wav, gap.wav and stereo.wav are imported, with the tone and gap tracks selected and the tone track muted
+        when: the user sends Selected Tracks to the app wave-editor
+        then: two files go to wave-editor in track order, tone.wav, 1.000 s long, and gap.wav, 3.000 s long, each from 0 s to its track's end; a selected track is sent whether it is muted or not
+      - id: audio.send-to.track
+        given: tone.wav and gap.wav are imported, with 0.25 to 0.75 s selected on the tone track and the gap track muted
+        when: the user sends the gap track from its Track menu to the app wave-editor
+        then: one file, gap.wav, 3.000 s long, goes to wave-editor, and the selection stays as it was; a track that is not there, or that holds no audio, is a problem
+      - id: audio.send-to.nothing
+        given: the audio editor is open with an empty project, and then with tone.wav imported, the cursor at 0.5 s and no track selected
+        when: the user sends Entire Project from the empty project, and Selected Audio and Selected Tracks from the other
+        then: each is a problem and nothing is sent
+      - id: audio.send-to.starts
+        given: tone.wav is imported, and the Openware app has installed an app with the id wave-editor that opens .wav files
+        when: the user sends Entire Project to that app
+        then: tone.wav, 1.000 s long, is written in a folder of its own under the editor's handoff folder, and wave-editor is started with that file
+      - id: audio.send-to.unknown
+        given: tone.wav is imported, and no installed app with the id notes opens .wav files
+        when: file.send-to is run for the app notes
+        then: a problem names notes, no file is written and no app is started
   - id: audio.waveform
     priority: 1
     depends_on: [audio.workspace]
@@ -550,7 +603,7 @@ features:
       - {role: menuitem, name: "Expand Collapsed Tracks", menu: ["View", "Track Size"], command: view.expand-all, note: "in View > Track Size; Ctrl+Shift+X"}
       - {role: toolbar, name: "Edit", note: "icon buttons Zoom In, Zoom Out, Zoom to Selection, Fit to Width, Zoom Toggle, Trim audio outside selection, Silence audio selection, Undo and Redo"}
       - {role: button, name: "Collapse", command: track.collapse, note: "in each track's control panel; shrinks the track to a thin row and becomes Expand"}
-      - {role: region, name: "Track area", note: "the mouse wheel scrolls the tracks up and down, Shift and the wheel scrolls the timeline, and Ctrl and the wheel zooms the timeline about the pointer, in on wheel up; dragging a track's bottom edge resizes it"}
+      - {role: region, name: "Track area", note: "the mouse wheel scrolls the tracks up and down, Shift and the wheel scrolls the timeline, and Ctrl and the wheel zooms the timeline about the pointer, in on wheel up; dragging a track's bottom edge resizes it, no shorter than its control panel"}
     criteria:
       - id: audio.zoom.selection
         given: tone.wav is imported with 0.25 to 0.75 s selected
@@ -691,7 +744,7 @@ features:
       - {role: menuitem, name: "Detach at Silences", menu: ["Edit", "Audio Clips"], command: clip.detach-at-silences, note: "removes digital silence inside the selection, leaving the audio around it as separate clips"}
       - {role: menuitem, name: "Rename Clip", menu: ["Edit", "Audio Clips"], note: "edits the selected clip's name in its title bar"}
       - {role: textbox, name: "Clip name", note: "in the clip's title bar while renaming; Enter keeps the name and Escape cancels"}
-      - {role: button, name: "Clip menu", note: "in each clip's title bar; right-clicking the clip opens the same menu with Cut, Copy, Paste, Split Clip, Join Clips, Mute/Unmute Track, Rename Clip, Pitch and Speed and Render Pitch and Speed"}
+      - {role: button, name: "Clip menu", note: "in each clip's title bar; its menu holds Cut, Copy, Paste, Split Clip, Join Clips, Mute/Unmute Track, Rename Clip, Pitch and Speed and Render Pitch and Speed, and right-clicking the clip's audio opens the same items, with the Send items of audio.send-to below them"}
       - {role: menuitem, name: "Split Clip", menu: ["Clip menu"], command: clip.split, note: "in the Clip menu; splits that clip at the cursor or the selection's edges"}
       - {role: group, name: "<clip>, <start> to <end> s", command: select.clip, note: "a double-click inside the clip selects exactly its time on its track"}
     criteria:
@@ -958,8 +1011,8 @@ features:
       - id: tracks.pan-center
         summary: Pans the selected tracks to the centre
     controls:
-      - {role: button, name: "Mute", command: track.mute, note: "a toggle in each audio track's control panel, pressed while muted; Shift+U for the focused track; a muted track is silent in playback and export"}
-      - {role: button, name: "Solo", command: track.solo, note: "a toggle, pressed while soloed; Shift+S for the focused track; while any track is soloed only soloed tracks play and export"}
+      - {role: button, name: "Mute", command: track.mute, note: "an icon toggle in each audio track's control panel, pressed while muted; Shift+U for the focused track; a muted track is silent in playback and export"}
+      - {role: button, name: "Solo", command: track.solo, note: "an icon toggle, pressed while soloed; Shift+S for the focused track; while any track is soloed only soloed tracks play and export"}
       - {role: slider, name: "Gain", command: track.gain, note: "-36 to +36 dB, default 0, reading like +0.0 dB; arrow keys change it by 0.5 dB, Page Up and Page Down by 6 dB; a double-click resets it"}
       - {role: slider, name: "Pan", command: track.pan, note: "100% left to 100% right, default Center, reading like 50% Left; arrow keys move it by 10%; the far side keeps full level and the near side falls in proportion; a double-click resets it"}
       - {role: menuitem, name: "Mute/Unmute", menu: ["Tracks"], note: "in the Tracks menu; a submenu with Mute All Tracks (Ctrl+U), Unmute All Tracks (Ctrl+Shift+U), Mute Tracks (Ctrl+Alt+U) and Unmute Tracks (Ctrl+Alt+Shift+U), the last two for the selected tracks"}
@@ -3584,7 +3637,7 @@ features:
           track: the track's index; left out, the track the side panel shows
           on: true to switch it on, false to switch it off; left out, it flips
     controls:
-      - {role: button, name: "Effects", command: track.effects, note: "in each audio track's control panel; opens the side panel for that track; E, or Add Realtime Effects first in the Effect menu, opens it for the focused or first selected track"}
+      - {role: button, name: "Effects", command: track.effects, note: "an icon button in each audio track's control panel; opens the side panel for that track; E, or Add Realtime Effects first in the Effect menu, opens it for the focused or first selected track"}
       - {role: menuitem, name: "Add Realtime Effects", menu: ["Effect"], command: effect.add-realtime, note: "first in the Effect menu; E"}
       - {role: region, name: "Realtime effects", note: "the side panel, headed with the track's name, listing its effects in order with an Add effect button and Close"}
       - {role: button, name: "Add effect", note: "opens a menu of the effects that can run live, grouped as in the Effect menu; the chosen one joins the end of the stack and its settings open"}
@@ -3770,8 +3823,8 @@ features:
       - {role: group, name: "<track>", dialog: "Mixer", note: "a strip per audio track in project order, with Pan, Mute, Solo, a vertical Gain slider and a level meter; changes match the track's control panel both ways"}
       - {role: slider, name: "Gain", dialog: "Mixer", command: track.gain, note: "in each strip, vertical; Page Up and Page Down change it by 6 dB"}
       - {role: slider, name: "Pan", dialog: "Mixer", command: track.pan, note: "in each strip"}
-      - {role: button, name: "Mute", dialog: "Mixer", command: track.mute, note: "a toggle in each strip"}
-      - {role: button, name: "Solo", dialog: "Mixer", command: track.solo, note: "a toggle in each strip"}
+      - {role: button, name: "Mute", dialog: "Mixer", command: track.mute, note: "an icon toggle in each strip"}
+      - {role: button, name: "Solo", dialog: "Mixer", command: track.solo, note: "an icon toggle in each strip"}
     criteria:
       - id: audio.mixer.gain
         given: tone.wav is imported and the Mixer is open
@@ -4110,7 +4163,7 @@ features:
           <setting>: a key of state().preferences with its new value, in the key's unit, such as defaultAudioTrackName or shortSeekPeriod; a setting left out keeps its value
           projectSampleRate: Project sample rate on the Audio Settings page, in Hz, which sets project.rate
       - id: preferences.language
-        summary: Shows the editor in another of the suite's languages from then on, as Preferences > Interface > Language does (suite_native::text::set_language); the choice is kept between sessions, and state().language is its code
+        summary: Shows the editor in another of Openware's languages from then on, as Preferences > Interface > Language does (openware_native::text::set_language); the choice is kept between sessions, and state().language is its code
         args:
           language: "the language's code in packages/tool-sdk/src/languages.json, such as de, pt-BR or zh-Hans; a code that is not one of them is rejected"
       - id: app.restart
@@ -4131,12 +4184,12 @@ features:
       - {role: tabpanel, name: "Audio Settings", dialog: "Preferences", note: "Host, Playback device, Recording device, Recording channels (2 (Stereo) by default), Project sample rate, Default sample rate (44100 Hz), Default sample format (32-bit float), Buffer length (100 ms), Latency compensation (-130 ms)"}
       - {role: tabpanel, name: "Directories", dialog: "Preferences", note: "default folders for Open, Save, Import, Export and Macro output, each with Browse, and the folder for temporary files"}
       - {role: button, name: "OK", dialog: "Preferences", command: preferences.set, note: "keeps the changes on every page; Cancel drops them"}
-      - {role: combobox, name: "Language", dialog: "Preferences", note: "on the Interface page; the suite's languages, each by its own name (ui::language_dropdown); choosing one shows the editor in it at once, without OK"}
+      - {role: combobox, name: "Language", dialog: "Preferences", note: "on the Interface page; Openware's languages, each by its own name (ui::language_dropdown); choosing one shows the editor in it at once, without OK"}
     criteria:
       - id: audio.preferences.language
         given: the audio editor is open in English
         when: the user chooses Deutsch for Language on the Interface page of Preferences
-        then: the editor is shown in German at once and when it is opened again, and state().language is de; a language the suite does not have is rejected and changes nothing
+        then: the editor is shown in German at once and when it is opened again, and state().language is de; a language Openware does not have is rejected and changes nothing
       - id: audio.preferences.track-name
         given: the audio editor is open with an empty project
         when: the user sets Default audio track name to Voice on the Tracks page, presses OK and adds a mono track
@@ -4598,7 +4651,7 @@ features:
         result: "the rows in order, each an AudioShortcutRow: the menu it is grouped under, the command's name as its menu item reads, such as Trim Audio, and its shortcuts, such as Ctrl+T"
       - id: help.about
         summary: Gives what the About dialog shows, as opening it from the Help menu does
-        result: "an AudioAbout: the tool's name and its version number, such as 1.4.0, which suite_native::version() gives"
+        result: "an AudioAbout: the tool's name and its version number, such as 1.4.0, which openware_native::version() gives"
     controls:
       - {role: button, name: "Help", note: "in the menu bar; Quick Help, Keyboard Shortcuts, Diagnostics, Check for Updates and About"}
       - {role: menuitem, name: "Quick Help", menu: ["Help"], opens: "Quick Help", note: "in the Help menu"}
@@ -4673,14 +4726,14 @@ bugs:
     summary: The editor is in English only, with its text written into its source (docs/languages.md)
     given: the tool's catalogs in tools/audio-editor-native/locales and the source of its interface
     when: they are read
-    then: "every text the interface shows comes from the catalog through suite_native::text, and each of the suite's languages has a catalog with every key of en.json, translated, as the test's lines say"
+    then: "every text the interface shows comes from the catalog through openware_native::text, and each of Openware's languages has a catalog with every key of en.json, translated, as the test's lines say"
   - id: audio.workspace.bug-own-controls
     feature: audio.workspace
     severity: critical
-    summary: The interface is built from controls of the tool's own, not the suite's (packages/native-sdk/README.md, Controls)
+    summary: The interface is built from controls of the tool's own, not Openware's (packages/native-sdk/README.md, Controls)
     given: the tool's source in tools/audio-editor-native/src
     when: it is read
-    then: every control the suite has is its suite_native::ui one, every icon one of suite_native::icons, and ui::install alone sets the look, as the test's lines say
+    then: every control Openware has is its openware_native::ui one, every icon one of openware_native::icons, and ui::install alone sets the look, as the test's lines say
   - id: audio.tone.bug-huge-numbers
     feature: audio.tone
     severity: high

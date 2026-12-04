@@ -9,7 +9,7 @@ import {
 } from "solid-js";
 import { hostTool, type ToolHost } from "../bridge/host.ts";
 import { releases, type ShellTool } from "../releases.ts";
-import { handoffState } from "../services/handoff.ts";
+import { bannerText, handoffState } from "../services/handoff.ts";
 import { languageState } from "../services/language.ts";
 import { record } from "../services/telemetry.ts";
 import { SHELL_THEME } from "../services/theme.ts";
@@ -80,11 +80,7 @@ function HandoffBanner(props: { tool: ShellTool }) {
 					aria-live="polite"
 				>
 					<HandoffIcon size={16} class="handoff-banner__icon" />
-					<p class="handoff-banner__text">
-						{handoff().rejected
-							? `${props.tool.name} does not open this type of file, so ${handoff().name} was not handed over.`
-							: `${handoff().name} is ready to open in ${props.tool.name}. Use the app's open button.`}
-					</p>
+					<p class="handoff-banner__text">{bannerText(props.tool.name, handoff())}</p>
 					<button type="button" class="button button--small button--secondary" onClick={discard}>
 						Discard
 					</button>

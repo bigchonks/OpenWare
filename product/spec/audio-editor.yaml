@@ -1,5 +1,5 @@
 # Product spec for the audio editor: a multitrack audio editor for the browser with the features, menus and
-# default shortcuts of a familiar desktop audio editor, built in the suite's frame and theme.
+# default shortcuts of a familiar desktop audio editor, built in Openware's frame and theme.
 # Validated against schemas/spec.schema.json. Input files named in criteria are in product/fixtures/audio-editor/:
 #   tone.wav     mono, 44,100 Hz, 16-bit, 1.0 s of a 440 Hz sine at amplitude 0.5 (peak -6.02 dBFS)
 #   tone3.wav    the same tone, 3.0 s long
@@ -42,21 +42,25 @@
 # has them), toolbar docking, the formats that need FFmpeg (M4A, AC3, AMR, WMA), WavPack and MP2.
 project: audio-editor
 interface:
-  - The audio editor is one multitrack editor for one project at a time, with the commands, menus and default shortcuts of a familiar desktop audio editor, drawn in the suite's theme. A project holds audio, label, time and note tracks on one timeline, and every feature works on the open project.
+  - The audio editor is one multitrack editor for one project at a time, with the commands, menus and default shortcuts of a familiar desktop audio editor, drawn in Openware's theme. A project holds audio, label, time and note tracks on one timeline, and every feature works on the open project.
+  - "The editor takes part in Openware's files between apps (docs/platform.md, Files between apps). File > Import > Audio and the Import audio button ask Openware for the files, with files.open, the import types as the accept list and several files allowed, so a file another app hands over arrives without a chooser."
+  - "The editor listens with files.onOffered: a file Openware offers is imported at once, as File > Import > Audio imports it. Its tool.yaml lists files.open among its capabilities, and under opens the extensions of the audio files it imports, each in lower case with its dot."
+  - "File > Send To hands the selected audio, the selected tracks or the whole project to another app through Openware, with files.send, which tool.yaml lists among its capabilities. After an export Openware's Saved notice also offers the other apps that open the file."
   - "The frame, top to bottom: the menu bar; a toolbar row with the Transport, Tools, Edit, Cut/Copy/Paste and Playback Meter toolbars; the Timeline ruler; the track area, which is the workspace; a bottom row with the Time Signature, Snapping, Time, Selection, Spectral Selection and Play-at-Speed toolbars; and the status bar. The side panel holds a track's realtime effects when opened."
-  - Each toolbar is a toolbar element named after it, such as Transport, and View > Toolbars shows or hides it. Its frequent actions are icon buttons with tooltips as in the suite styling guide, such as Play (Space). The chosen tool and Enable Looping are toggle buttons that read as pressed.
-  - The menu bar holds, in order, the File, Edit, Select, View, Transport, Tracks, Generate, Effect, Analyze, Tools and Help menus, with Extra before Help while View > Extra Menus is on. Each is a menu button following the suite menu pattern. An item with a submenu opens it on Right Arrow, Enter or hovering, and Left Arrow or Escape closes the submenu.
+  - Each toolbar is a toolbar element named after it, such as Transport, and View > Toolbars shows or hides it. Its frequent actions are icon buttons with tooltips as in Openware styling guide, such as Play (Space). The chosen tool and Enable Looping are toggle buttons that read as pressed.
+  - The menu bar holds, in order, the File, Edit, Select, View, Transport, Tracks, Generate, Effect, Analyze, Tools and Help menus, with Extra before Help while View > Extra Menus is on. Each is a menu button following Openware menu pattern. An item with a submenu shows an arrow at its end and opens it on Right Arrow, Enter or hovering; Left Arrow or Escape closes the submenu.
   - "A menu item shows its shortcut beside its name, such as Cut and Ctrl+X, and its accessible name is the name alone. An item that does not apply now is disabled, not hidden: most commands that change the project are disabled while playing. Items that switch something on or off are menuitemcheckbox, and a choice among several is a set of menuitemradio."
   - Every command this spec gives a shortcut answers to it while the focus is in the tool and not in a text field. Shortcuts are written as on Windows and Linux; on macOS Ctrl is Command. Where the browser keeps a key for itself, such as Ctrl+N, Ctrl+T, Ctrl+W, Ctrl+Q, F6 or F11, the menu still shows it and the key works wherever the browser passes it on, such as in the desktop wrapper.
   - The track area stacks the tracks in project order. Each track is a group named after the track, holding a control panel on the left, a vertical scale and the track's content on the timeline. The area scrolls vertically, and horizontally along the timeline, and the Timeline ruler above lines up with every track.
   - An audio track's control panel holds its name as a toggle button that reads as pressed while the track is selected, the Track menu, Delete track and Collapse buttons, the Mute, Solo and Effects buttons, and the Gain and Pan sliders. Right-clicking the panel opens the Track menu.
+  - Mute, Solo and Effects are icon buttons with tooltips, as Delete track and Collapse are. A new track is tall enough for everything its control panel holds, and a track cannot be dragged shorter than its panel, so no control is hidden or covered by the track below it. Collapse is how a track becomes a thin row.
   - "Audio sits in clips: blocks on the track with a title bar along their top showing the clip's name and a Clip menu button. Each clip is a group named after the clip and its span in seconds, such as tone, 0.000 to 1.000 s. Clips on one track never overlap. Importing a file makes one track and one clip, both named after the file without its extension."
   - A selection is a time range on one or more selected tracks; when its start and end are equal it is the cursor, drawn as a line. The selected time shows in accent-subtle across the selected tracks. Importing into an empty project selects nothing, puts the cursor at 0 s and fits the whole project to the width of the track area.
   - Generators, effects and analyzers each open a dialog named after them with their settings, a Presets and settings menu, Preview, Cancel, and Apply (Generate for generators). Numeric settings are spinbuttons named by their label, such as Amplification (dB); where a slider sits beside one it has the same name and moves with it. Escape cancels a dialog.
   - Every change to the project is one step in the undo history, named after its command. Changes stay in the project until Save Project saves it as one project file; Export Audio saves the mixed audio. Starting or opening another project with unsaved changes first asks whether to save them.
   - A message that needs only OK, such as a result or a reason an action cannot run, is a dialog named after the command, with its text and OK; Escape closes it. A prompt for a name is a dialog named after its command, such as Save Preset, with one textbox named after what it asks for, such as Preset name, and OK and Cancel. Tools menu dialogs follow the effect dialog pattern, with Apply.
   - A problem, such as a file that cannot be read, shows as an alert and leaves the project as it was. An operation that takes more than a moment shows a progress dialog with a Cancel button, and cancelling leaves the project as it was.
-  - "The tool follows the suite theme in light and dark: the track area on surface-sunken, clips on surface-raised with title bars in accent-subtle, waveforms in accent, the selection in accent-subtle, the play head and clipped samples in danger. Spectrograms keep their own colour schemes, like pictures."
+  - "The tool follows Openware theme in light and dark: the track area on surface-sunken, clips on surface-raised with title bars in accent-subtle, waveforms in accent, the selection in accent-subtle, the play head and clipped samples in danger. Spectrograms keep their own colour schemes, like pictures."
   - The tool is made for a window at least 1,024 pixels wide. In a narrower window the toolbars wrap onto more rows and the track area keeps its width and scrolls.
   - "Playback starts at once, whatever the sample rates of the tracks and of the playback device: mixing and resampling never hold up the interface, which stays responsive while audio is prepared."
 features:
@@ -98,6 +102,47 @@ features:
         given: tone.wav is imported
         when: the user imports notes.txt
         then: an alert names notes.txt as not a readable audio file, and the project still has only the tone track
+  - id: audio.send-to
+    priority: 1
+    depends_on: [audio.export]
+    directory: send-to
+    summary: Send the selected audio, the selected tracks or the whole project to another app, which opens with it
+    commands:
+      - id: file.send-to
+        summary: "Sends audio to another app, as File > Send To does: WAV files as Export Audio makes them by default, handed to Openware with files.send, which asks the person which app takes them. Nothing to send is a problem"
+        args:
+          app: "left out, Openware asks which app takes the files (files.send); a headless session runs without the platform and resolves as if the app named here took them"
+          what: "project, the default, sends the mix of the whole project as one file under Export Audio's default name; selection sends the selected time of the selected tracks, mixed, as one file under that name; tracks sends each selected track whole as a file named after the track"
+          track: "the index of one audio track to send whole, as tracks sends a selected one, whether it is selected or not; given, what is left out or tracks, and the selection, Mute and Solo stay as they were"
+        result: "an AudioSent: the app's id, or null when no app took the files, and each file's name and length in seconds"
+    controls:
+      - {role: menuitem, name: "Send To", menu: ["File"], note: "below Export Audio; a submenu with Selected Audio, Selected Tracks and Entire Project, each of which runs file.send-to with its what"}
+      - {role: menuitem, name: "Selected Audio", menu: ["File", "Send To"], note: "sends what: selection; disabled without a selected time on a selected track"}
+      - {role: menuitem, name: "Selected Tracks", menu: ["File", "Send To"], note: "sends what: tracks; disabled while no track is selected"}
+      - {role: menuitem, name: "Entire Project", menu: ["File", "Send To"], note: "sends what: project; disabled while the project has no tracks"}
+      - {role: menu, name: "", note: "right-clicking a track's audio opens the Clip menu's items of the clip under the pointer, or Paste outside every clip, then Send Selected Audio and Send Selected Tracks, which send what: selection and tracks, disabled as in File > Send To; inside the selection, which stays, Cut and Copy take it"}
+      - {role: menuitem, name: "Send Track", menu: ["Track menu"], note: "in an audio track's Track menu, before its views; sends that track with track; disabled while the track has no clip"}
+    criteria:
+      - id: audio.send-to.project
+        given: tone.wav and gap.wav are imported
+        when: the user sends Entire Project to the app wave-editor
+        then: one file, tone.wav, 3.000 s long, goes to wave-editor
+      - id: audio.send-to.selection
+        given: tone.wav is imported with 0.25 to 0.75 s selected
+        when: the user sends Selected Audio to the app wave-editor
+        then: one file, tone.wav, 0.500 s long, goes to wave-editor
+      - id: audio.send-to.tracks
+        given: tone.wav, gap.wav and stereo.wav are imported, with the tone and gap tracks selected and the tone track muted
+        when: the user sends Selected Tracks to the app wave-editor
+        then: two files go to wave-editor in track order, tone.wav, 1.000 s long, and gap.wav, 3.000 s long, each from 0 s to its track's end; a selected track is sent whether it is muted or not
+      - id: audio.send-to.track
+        given: tone.wav and gap.wav are imported, with 0.25 to 0.75 s selected on the tone track and the gap track muted
+        when: the user sends the gap track from its Track menu to the app wave-editor
+        then: one file, gap.wav, 3.000 s long, goes to wave-editor, and the selection stays as it was; a track that is not there, or that holds no audio, is a problem
+      - id: audio.send-to.nothing
+        given: the audio editor is open with an empty project, and then with tone.wav imported, the cursor at 0.5 s and no track selected
+        when: the user sends Entire Project from the empty project, and Selected Audio and Selected Tracks from the other
+        then: each is a problem and nothing is sent
   - id: audio.waveform
     priority: 1
     depends_on: [audio.workspace]
@@ -451,7 +496,7 @@ features:
       - {role: menuitem, name: "Expand Collapsed Tracks", menu: ["View", "Track Size"], command: view.expand-all, note: "in View > Track Size; Ctrl+Shift+X"}
       - {role: toolbar, name: "Edit", note: "icon buttons Zoom In, Zoom Out, Zoom to Selection, Fit to Width, Zoom Toggle, Trim audio outside selection, Silence audio selection, Undo and Redo"}
       - {role: button, name: "Collapse", command: track.collapse, note: "in each track's control panel; shrinks the track to a thin row and becomes Expand"}
-      - {role: region, name: "Track area", note: "the mouse wheel scrolls the tracks up and down, Shift and the wheel scrolls the timeline, and Ctrl and the wheel zooms the timeline about the pointer, in on wheel up; dragging a track's bottom edge resizes it"}
+      - {role: region, name: "Track area", note: "the mouse wheel scrolls the tracks up and down, Shift and the wheel scrolls the timeline, and Ctrl and the wheel zooms the timeline about the pointer, in on wheel up; dragging a track's bottom edge resizes it, no shorter than its control panel"}
     criteria:
       - id: audio.zoom.selection
         given: tone.wav is imported with 0.25 to 0.75 s selected
@@ -591,7 +636,7 @@ features:
       - {role: menuitem, name: "Detach at Silences", menu: ["Edit", "Audio Clips"], command: clip.detach-at-silences, note: "removes digital silence inside the selection, leaving the audio around it as separate clips"}
       - {role: menuitem, name: "Rename Clip", menu: ["Edit", "Audio Clips"], note: "edits the selected clip's name in its title bar"}
       - {role: textbox, name: "Clip name", note: "in the clip's title bar while renaming; Enter keeps the name and Escape cancels"}
-      - {role: button, name: "Clip menu", note: "in each clip's title bar; right-clicking the clip opens the same menu with Cut, Copy, Paste, Split Clip, Join Clips, Mute/Unmute Track, Rename Clip, Pitch and Speed and Render Pitch and Speed"}
+      - {role: button, name: "Clip menu", note: "in each clip's title bar; its menu holds Cut, Copy, Paste, Split Clip, Join Clips, Mute/Unmute Track, Rename Clip, Pitch and Speed and Render Pitch and Speed, and right-clicking the clip's audio opens the same items, with the Send items of audio.send-to below them"}
       - {role: menuitem, name: "Split Clip", menu: ["Clip menu"], command: clip.split, note: "in the Clip menu; splits that clip at the cursor or the selection's edges"}
       - {role: group, name: "<clip>, <start> to <end> s", command: select.clip, note: "a double-click inside the clip selects exactly its time on its track"}
     criteria:
@@ -858,8 +903,8 @@ features:
       - id: tracks.pan-center
         summary: Pans the selected tracks to the centre
     controls:
-      - {role: button, name: "Mute", command: track.mute, note: "a toggle in each audio track's control panel, pressed while muted; Shift+U for the focused track; a muted track is silent in playback and export"}
-      - {role: button, name: "Solo", command: track.solo, note: "a toggle, pressed while soloed; Shift+S for the focused track; while any track is soloed only soloed tracks play and export"}
+      - {role: button, name: "Mute", command: track.mute, note: "an icon toggle in each audio track's control panel, pressed while muted; Shift+U for the focused track; a muted track is silent in playback and export"}
+      - {role: button, name: "Solo", command: track.solo, note: "an icon toggle, pressed while soloed; Shift+S for the focused track; while any track is soloed only soloed tracks play and export"}
       - {role: slider, name: "Gain", command: track.gain, note: "-36 to +36 dB, default 0, reading like +0.0 dB; arrow keys change it by 0.5 dB, Page Up and Page Down by 6 dB; a double-click resets it"}
       - {role: slider, name: "Pan", command: track.pan, note: "100% left to 100% right, default Center, reading like 50% Left; arrow keys move it by 10%; the far side keeps full level and the near side falls in proportion; a double-click resets it"}
       - {role: menuitem, name: "Mute/Unmute", menu: ["Tracks"], note: "in the Tracks menu; a submenu with Mute All Tracks (Ctrl+U), Unmute All Tracks (Ctrl+Shift+U), Mute Tracks (Ctrl+Alt+U) and Unmute Tracks (Ctrl+Alt+Shift+U), the last two for the selected tracks"}
@@ -3404,7 +3449,7 @@ features:
           track: the track's index; left out, the track the side panel shows
           on: true to switch it on, false to switch it off; left out, it flips
     controls:
-      - {role: button, name: "Effects", command: track.effects, note: "in each audio track's control panel; opens the side panel for that track; E, or Add Realtime Effects first in the Effect menu, opens it for the focused or first selected track"}
+      - {role: button, name: "Effects", command: track.effects, note: "an icon button in each audio track's control panel; opens the side panel for that track; E, or Add Realtime Effects first in the Effect menu, opens it for the focused or first selected track"}
       - {role: menuitem, name: "Add Realtime Effects", menu: ["Effect"], command: effect.add-realtime, note: "first in the Effect menu; E"}
       - {role: region, name: "Realtime effects", note: "the side panel, headed with the track's name, listing its effects in order with an Add effect button and Close"}
       - {role: button, name: "Add effect", note: "opens a menu of the effects that can run live, grouped as in the Effect menu; the chosen one joins the end of the stack and its settings open"}
@@ -3590,8 +3635,8 @@ features:
       - {role: group, name: "<track>", dialog: "Mixer", note: "a strip per audio track in project order, with Pan, Mute, Solo, a vertical Gain slider and a level meter; changes match the track's control panel both ways"}
       - {role: slider, name: "Gain", dialog: "Mixer", command: track.gain, note: "in each strip, vertical; Page Up and Page Down change it by 6 dB"}
       - {role: slider, name: "Pan", dialog: "Mixer", command: track.pan, note: "in each strip"}
-      - {role: button, name: "Mute", dialog: "Mixer", command: track.mute, note: "a toggle in each strip"}
-      - {role: button, name: "Solo", dialog: "Mixer", command: track.solo, note: "a toggle in each strip"}
+      - {role: button, name: "Mute", dialog: "Mixer", command: track.mute, note: "an icon toggle in each strip"}
+      - {role: button, name: "Solo", dialog: "Mixer", command: track.solo, note: "an icon toggle in each strip"}
     criteria:
       - id: audio.mixer.gain
         given: tone.wav is imported and the Mixer is open
@@ -4299,18 +4344,18 @@ features:
     priority: 4
     depends_on: [audio.project]
     directory: cloud
-    summary: Save projects to the suite's cloud storage and open them from it
+    summary: Save projects to Openware's cloud storage and open them from it
     commands:
       - id: file.save-to-cloud
-        summary: Saves the project file to the signed-in person's suite cloud storage, after which the project counts as saved. A headless session runs without the platform, so it keeps a cloud storage of its own, empty when the session starts
+        summary: Saves the project file to the signed-in person's Openware cloud storage, after which the project counts as saved. A headless session runs without the platform, so it keeps a cloud storage of its own, empty when the session starts
         result: "an AudioCloudFile: the file's id, which file.open-from-cloud takes, and its name, such as tone.audioproj"
       - id: file.open-from-cloud
-        summary: Opens a project file from the person's suite cloud storage, replacing the project as open() does
+        summary: Opens a project file from the person's Openware cloud storage, replacing the project as open() does
         args:
-          id: the file's id, as file.save-to-cloud gives it; left out, the suite's Open from cloud picker asks which
+          id: the file's id, as file.save-to-cloud gives it; left out, Openware's Open from cloud picker asks which
     controls:
-      - {role: menuitem, name: "Save To Cloud", menu: ["File"], command: file.save-to-cloud, note: "in the File menu; saves the project file to the signed-in person's suite cloud storage, after which it counts as saved"}
-      - {role: menuitem, name: "Open From Cloud", menu: ["File"], command: file.open-from-cloud, note: "in the File menu; shows the suite's Open from cloud picker and opens the chosen project"}
+      - {role: menuitem, name: "Save To Cloud", menu: ["File"], command: file.save-to-cloud, note: "in the File menu; saves the project file to the signed-in person's Openware cloud storage, after which it counts as saved"}
+      - {role: menuitem, name: "Open From Cloud", menu: ["File"], command: file.open-from-cloud, note: "in the File menu; shows Openware's Open from cloud picker and opens the chosen project"}
     criteria:
       - id: audio.cloud.round-trip
         given: a person is signed in, and tone.wav is imported with 0.25 to 0.75 s deleted
@@ -4356,7 +4401,7 @@ bugs:
     summary: The editor is in English only, with its text written into its source (docs/languages.md)
     given: the tool's catalogs in tools/audio-editor/locales and the source of its interface
     when: they are read
-    then: "every text the interface shows comes from the catalog through src/text.ts, and each of the suite's languages has a catalog with every key of en.json, translated, as the test's lines say"
+    then: "every text the interface shows comes from the catalog through src/text.ts, and each of Openware's languages has a catalog with every key of en.json, translated, as the test's lines say"
   - id: audio.pass-filters.bug-huge-numbers
     feature: audio.pass-filters
     severity: high

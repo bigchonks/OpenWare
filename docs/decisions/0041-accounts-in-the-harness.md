@@ -4,7 +4,7 @@ Status: accepted.
 
 ## Context
 
-Browser tests sign in with `signIn` from `@suite/e2e`, which creates an account through the accounts API with a software passkey. The harness served the shell through the platform's local server, which had no accounts service, so `/api/` answered 404 and every test that signs in failed there, on main and on every candidate. The example app's account tests are such tests. The sandbox has no network and a read-only root file system, and it runs as the host's uid, or 1000 when the host is root, which may have no entry in `/etc/passwd`.
+Browser tests sign in with `signIn` from `@openware/e2e`, which creates an account through the accounts API with a software passkey. The harness served the shell through the platform's local server, which had no accounts service, so `/api/` answered 404 and every test that signs in failed there, on main and on every candidate. The example app's account tests are such tests. The sandbox has no network and a read-only root file system, and it runs as the host's uid, or 1000 when the host is root, which may have no entry in `/etc/passwd`.
 
 ## Options considered
 

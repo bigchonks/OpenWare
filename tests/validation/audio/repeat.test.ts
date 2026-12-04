@@ -1,4 +1,4 @@
-import { lengthSeconds, zeroCrossingFrequency } from "@suite/e2e/audio";
+import { lengthSeconds, zeroCrossingFrequency } from "@openware/e2e/audio";
 import { expect, test } from "vitest";
 import { clipSpans, expectNear, exported, openEditor, selectAll, TOLERANCE } from "./support.ts";
 

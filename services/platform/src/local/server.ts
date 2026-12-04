@@ -21,7 +21,7 @@ const { values: options } = parseArgs({
 	options: {
 		"shell-port": { type: "string", default: "4173" },
 		"tools-port": { type: "string", default: "4174" },
-		fixtures: { type: "boolean", default: process.env.SUITE_TEST_TOOLS === "1" },
+		fixtures: { type: "boolean", default: process.env.OPENWARE_TEST_TOOLS === "1" },
 		"shell-dist": { type: "string" },
 		accounts: { type: "string" },
 	},
@@ -46,7 +46,7 @@ const site = async (request: Request): Promise<Response> => {
 	return serveSite(request, context);
 };
 if (options.accounts !== undefined) {
-	// By path, because @suite/accounts depends on this package. turbo.json lists it as an input.
+	// By path, because @openware/accounts depends on this package. turbo.json lists it as an input.
 	const { nodeAccountsApi } = await import("../../../accounts/src/local/node-api.ts");
 	context.api = await nodeAccountsApi(options.accounts, configs, site);
 }

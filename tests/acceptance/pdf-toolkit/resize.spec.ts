@@ -1,5 +1,5 @@
+import { expect, test } from "@openware/e2e";
 import type { Page } from "@playwright/test";
-import { expect, test } from "@suite/e2e";
 import { button, choose, openPdf, savePdf, texts } from "./support.ts";
 
 async function resized(page: Page, size: "A4" | "A5"): Promise<void> {

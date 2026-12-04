@@ -1,5 +1,5 @@
-import type { VersionChanges } from "@suite/platform/manifest";
-import type { Capability } from "@suite/tool-sdk";
+import type { VersionChanges } from "@openware/platform/manifest";
+import type { Capability } from "@openware/tool-sdk";
 import { type Component, For, Show } from "solid-js";
 import { Dynamic } from "solid-js/web";
 import { tileColours } from "../../app-tile.ts";
@@ -8,14 +8,20 @@ import { changeCount, changeGroups } from "../../changes.ts";
 import {
 	archName,
 	downloadFor,
+	hasDesktopVersion,
 	isDesktop,
 	SYSTEM_NAMES,
 	systemList,
 	visitorSystem,
 } from "../../downloads.ts";
 import { formatBytes, formatDate, formatDay } from "../../format.ts";
-import { releases, type ShellDownload, type ShellTool, SUITE_APP_ID } from "../../releases.ts";
-import { DesktopBadge, fallbackDescription, PrivacyBadge } from "../app-card.tsx";
+import { OPENWARE_APP_ID, releases, type ShellDownload, type ShellTool } from "../../releases.ts";
+import {
+	DesktopBadge,
+	DesktopVersionBadge,
+	fallbackDescription,
+	PrivacyBadge,
+} from "../app-card.tsx";
 import { AppTile } from "../app-tile.tsx";
 import {
 	AlertIcon,
@@ -26,6 +32,7 @@ import {
 	DeviceIcon,
 	DownloadIcon,
 	FileIcon,
+	HandoffIcon,
 	type IconProps,
 	InfoIcon,
 	PaletteIcon,
@@ -34,11 +41,12 @@ import {
 	UserIcon,
 } from "../icons.tsx";
 import { Link } from "../link.tsx";
-import { SuiteHint } from "../suite-download.tsx";
+import { OpenwareHint } from "../openware-download.tsx";
 
 const CAPABILITY_ICON: Record<Capability, Component<IconProps>> = {
 	"files.open": FileIcon,
 	"files.save": DownloadIcon,
+	"files.send": HandoffIcon,
 	"storage.scratch": DeviceIcon,
 	"render.submit": BoltIcon,
 	"ui.theme": PaletteIcon,
@@ -81,20 +89,37 @@ function AppHeader(props: { tool: ShellTool }) {
 	);
 }
 
+const downloadFacts = (download: ShellDownload) =>
+	`${archName(download.arch)}, ${formatBytes(download.size)}`;
+
+/**
+ * Opening the app in the browser, which is the page's first action. An app with a desktop
+ * version offers the download for the visitor's system beside it.
+ */
 function OpenActions(props: { tool: ShellTool }) {
+	const own = () =>
+		hasDesktopVersion(props.tool) ? downloadFor(props.tool, visitorSystem()) : undefined;
 	return (
 		<div class="app-details__actions">
 			<Link href={`/t/${props.tool.id}`} class="button button--primary button--large">
 				Open {props.tool.name}
 				<ArrowRightIcon />
 			</Link>
+			<Show when={own()}>
+				{(download) => (
+					<a href={download().url} class="button button--secondary button--large" download="">
+						<DownloadIcon />
+						Download for {SYSTEM_NAMES[download().os]}
+					</a>
+				)}
+			</Show>
 			<PrivacyBadge tool={props.tool} />
+			<Show when={hasDesktopVersion(props.tool)}>
+				<DesktopVersionBadge />
+			</Show>
 		</div>
 	);
 }
-
-const downloadFacts = (download: ShellDownload) =>
-	`${archName(download.arch)}, ${formatBytes(download.size)}`;
 
 /** The download for the visitor's system, or where the app is available when it has none. */
 function DownloadActions(props: { tool: ShellTool }) {
@@ -123,11 +148,24 @@ function DownloadActions(props: { tool: ShellTool }) {
 	);
 }
 
+/**
+ * What people install: a desktop app's downloads, or a browser app's desktop version, which the
+ * page presents as a second way to use the app.
+ */
 function Downloads(props: { tool: ShellTool }) {
 	const unsigned = () => props.tool.downloads.some((download) => download.os === "windows");
 	return (
 		<section class="app-details__downloads" aria-labelledby="app-downloads-heading">
-			<h2 id="app-downloads-heading">Downloads</h2>
+			<Show
+				when={hasDesktopVersion(props.tool)}
+				fallback={<h2 id="app-downloads-heading">Downloads</h2>}
+			>
+				<h2 id="app-downloads-heading">Desktop version</h2>
+				<p class="app-details__desktop-version">
+					Install {props.tool.name} on your computer to use it without a connection. It opens in a
+					window of its own. Signing in and cloud files still need a connection.
+				</p>
+			</Show>
 			<ul class="download-list">
 				<For each={props.tool.downloads}>
 					{(download) => (
@@ -158,8 +196,8 @@ function Downloads(props: { tool: ShellTool }) {
 					The Windows build is not signed yet, so Windows may ask before it runs the app.
 				</p>
 			</Show>
-			<Show when={props.tool.id !== SUITE_APP_ID && releases.suiteApp() !== undefined}>
-				<SuiteHint />
+			<Show when={props.tool.id !== OPENWARE_APP_ID && releases.openwareApp() !== undefined}>
+				<OpenwareHint />
 			</Show>
 		</section>
 	);
@@ -265,12 +303,12 @@ function DesktopPrivacyNote(props: { tool: ShellTool }) {
 				Privacy
 			</h2>
 			<Show
-				when={props.tool.id === SUITE_APP_ID}
+				when={props.tool.id === OPENWARE_APP_ID}
 				fallback={<p>{props.tool.name} runs on your computer. Files you open stay on it.</p>}
 			>
 				<p>
-					Suite runs on your computer. It asks this site which apps there are and downloads the ones
-					you install. It needs no account.
+					Openware runs on your computer. It asks this site which apps there are and downloads the
+					ones you install. It needs no account.
 				</p>
 			</Show>
 		</section>
@@ -299,7 +337,9 @@ function PrivacyNote(props: { tool: ShellTool }) {
 					are not uploaded.
 				</p>
 			</Show>
-			<p class="muted">Suite lets {props.tool.name} use only the features listed on this page.</p>
+			<p class="muted">
+				Openware lets {props.tool.name} use only the features listed on this page.
+			</p>
 		</section>
 	);
 }
@@ -358,6 +398,9 @@ export function AppDetailsPage(props: { tool: ShellTool }) {
 			<div class="app-details__body">
 				<div class="app-details__main">
 					<Show when={isDesktop(props.tool)} fallback={<Capabilities tool={props.tool} />}>
+						<Downloads tool={props.tool} />
+					</Show>
+					<Show when={hasDesktopVersion(props.tool)}>
 						<Downloads tool={props.tool} />
 					</Show>
 					<WhatsNew tool={props.tool} />

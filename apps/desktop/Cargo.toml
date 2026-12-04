@@ -1,19 +1,24 @@
 [package]
-name = "suite-desktop"
-version = "0.1.0"
+name = "openware-desktop"
+version = "0.4.0"
 edition = "2024"
 license = "AGPL-3.0-only"
 publish = false
 
-# The Suite app is its own Cargo workspace, like a native tool, and builds from the same vendored crates.
+# The Openware app is its own Cargo workspace, like a native tool, and builds from the same vendored crates.
 [workspace]
 
 [dependencies]
-suite-native = { path = "../../packages/native-sdk" }
+openware-native = { path = "../../packages/native-sdk" }
 eframe = { version = "=0.37.0", default-features = false, features = ["accesskit", "default_fonts", "glow", "wayland", "x11"] }
 serde_json = "=1.0.154"
+# Signing in: the requests to the accounts service, the challenge the browser carries and the
+# secrets of one sign-in. The versions are the ones openware-native builds with.
+ureq = { version = "=3.5.2", default-features = false, features = ["rustls"] }
+sha2 = "=0.11.1"
+getrandom = "=0.3.4"
 
-# A program the tests install in place of a real app. Packaging builds the Suite app alone.
+# A program the tests install in place of a real app. Packaging builds the Openware app alone.
 [[bin]]
 name = "stand-in"
 path = "tests/programs/stand_in.rs"
@@ -22,7 +27,6 @@ test = false
 # The tests sign downloads of their own, as packaging signs the real ones.
 [dev-dependencies]
 ed25519-dalek = { version = "=3.0.0", default-features = false }
-sha2 = "=0.11.1"
 
 [lints.rust]
 unsafe_code = "forbid"

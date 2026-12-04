@@ -1,10 +1,10 @@
 [project]
-name = "suite-subnet"
+name = "openware-subnet"
 version = "0.1.0"
 description = "Incentive infrastructure for the browser software suite subnet"
 requires-python = ">=3.12,<3.13"
 license = "MIT"
-dependencies = ["suite-shared", "suite-harness", "suite-miner", "suite-chain", "suite-indexer", "suite-coordinator", "suite-validator", "suite-simulator", "suite-releaser", "suite-updater", "suite-devsim", "suite-agent-miner"]
+dependencies = ["openware-shared", "openware-harness", "openware-miner", "openware-chain", "openware-indexer", "openware-coordinator", "openware-validator", "openware-simulator", "openware-releaser", "openware-updater", "openware-devsim", "openware-agent-miner"]
 
 [tool.uv]
 package = false
@@ -13,18 +13,18 @@ package = false
 members = ["shared", "harness", "miner", "chain", "indexer", "coordinator", "validator", "simulator", "releaser", "updater", "devsim", "agent-miner"]
 
 [tool.uv.sources]
-suite-shared = { workspace = true }
-suite-harness = { workspace = true }
-suite-miner = { workspace = true }
-suite-chain = { workspace = true }
-suite-indexer = { workspace = true }
-suite-coordinator = { workspace = true }
-suite-validator = { workspace = true }
-suite-simulator = { workspace = true }
-suite-releaser = { workspace = true }
-suite-updater = { workspace = true }
-suite-devsim = { workspace = true }
-suite-agent-miner = { workspace = true }
+openware-shared = { workspace = true }
+openware-harness = { workspace = true }
+openware-miner = { workspace = true }
+openware-chain = { workspace = true }
+openware-indexer = { workspace = true }
+openware-coordinator = { workspace = true }
+openware-validator = { workspace = true }
+openware-simulator = { workspace = true }
+openware-releaser = { workspace = true }
+openware-updater = { workspace = true }
+openware-devsim = { workspace = true }
+openware-agent-miner = { workspace = true }
 
 [tool.ruff]
 line-length = 100
@@ -35,11 +35,11 @@ select = ["E", "F", "W", "I", "N", "UP", "B", "A", "C4", "SIM", "RET", "PTH", "P
 ignore = ["PLR2004", "S603", "S607", "S101", "PLR0913", "PLR0917", "S108", "E501"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["suite_shared", "suite_harness", "suite_miner", "suite_chain", "suite_indexer", "suite_coordinator", "suite_validator", "suite_simulator", "suite_releaser", "suite_updater", "suite_devsim", "suite_agent_miner"]
+known-first-party = ["openware_shared", "openware_harness", "openware_miner", "openware_chain", "openware_indexer", "openware_coordinator", "openware_validator", "openware_simulator", "openware_releaser", "openware_updater", "openware_devsim", "openware_agent_miner"]
 
 [tool.ruff.lint.per-file-ignores]
 "**/tests/**" = ["PLR2004", "S"]
-"coordinator/src/suite_coordinator/api.py" = ["PLR0915"]
+"coordinator/src/openware_coordinator/api.py" = ["PLR0915"]
 "**/migrations/**" = ["N999", "E501", "I001"]
 "simulator/**" = ["S311"]
 
@@ -47,7 +47,7 @@ known-first-party = ["suite_shared", "suite_harness", "suite_miner", "suite_chai
 strict = true
 python_version = "3.12"
 mypy_path = ["shared/src", "harness/src", "miner/src", "chain/src", "indexer/src", "coordinator/src", "validator/src", "simulator/src", "releaser/src", "updater/src", "devsim/src", "agent-miner/src"]
-packages = ["suite_shared", "suite_harness", "suite_miner", "suite_chain", "suite_indexer", "suite_coordinator", "suite_validator", "suite_simulator", "suite_releaser", "suite_updater", "suite_devsim", "suite_agent_miner"]
+packages = ["openware_shared", "openware_harness", "openware_miner", "openware_chain", "openware_indexer", "openware_coordinator", "openware_validator", "openware_simulator", "openware_releaser", "openware_updater", "openware_devsim", "openware_agent_miner"]
 
 [tool.pytest.ini_options]
 testpaths = ["shared/tests", "harness/tests", "miner/tests", "chain/tests", "indexer/tests", "coordinator/tests", "validator/tests", "simulator/tests", "releaser/tests", "updater/tests", "devsim/tests", "agent-miner/tests", "e2e"]
@@ -75,6 +75,6 @@ dev = [
 ]
 
 [[tool.mypy.overrides]]
-# The SDK's blocking client is untyped; suite_chain is the only module that calls it.
-module = ["suite_chain.*"]
+# The SDK's blocking client is untyped; openware_chain is the only module that calls it.
+module = ["openware_chain.*"]
 disallow_untyped_calls = false

@@ -1,5 +1,5 @@
-import { lengthSeconds, zeroCrossingFrequency } from "@suite/e2e/audio";
-import type { NativeLocator } from "@suite/e2e/native";
+import { lengthSeconds, zeroCrossingFrequency } from "@openware/e2e/audio";
+import type { NativeLocator } from "@openware/e2e/native";
 import {
 	applyEffect,
 	button,

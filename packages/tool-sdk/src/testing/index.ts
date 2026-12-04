@@ -1,4 +1,4 @@
-export type { Suite } from "../client.ts";
+export type { Openware } from "../client.ts";
 export type { Handler, Handlers } from "../dispatch.ts";
 export type { CAPABILITIES, Capability, Method, MethodMap, Params, Result } from "../protocol.ts";
 export type * from "../types.ts";
@@ -8,6 +8,7 @@ export {
 	type FakePlatformOptions,
 	fakeFile,
 	type SavedFile,
+	type SentFiles,
 } from "./platform.ts";
 export {
 	createServiceHandlers,

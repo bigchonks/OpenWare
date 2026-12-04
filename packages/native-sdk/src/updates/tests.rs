@@ -129,7 +129,8 @@ impl Drop for Fixture {
 
 fn fixture(name: &str) -> Fixture {
     let site = Site::start();
-    let folder = std::env::temp_dir().join(format!("suite-native-{}-{name}", std::process::id()));
+    let folder =
+        std::env::temp_dir().join(format!("openware-native-{}-{name}", std::process::id()));
     let _ = fs::remove_dir_all(&folder);
     fs::create_dir_all(&folder).unwrap();
     let target = folder.join("app");
@@ -217,13 +218,13 @@ fn channels_parse_from_their_names() {
 
 #[test]
 fn plain_http_is_for_this_computer_only() {
-    assert!(fetch::allowed("https://suite.example/apps/x"));
+    assert!(fetch::allowed("https://openware.example/apps/x"));
     assert!(fetch::allowed("http://127.0.0.1:4173/x"));
     assert!(fetch::allowed("http://app.localhost:4173"));
     assert!(fetch::allowed("http://[::1]:8080/x"));
-    assert!(!fetch::allowed("http://suite.example/x"));
-    assert!(!fetch::allowed("http://localhost@suite.example/x"));
-    assert!(!fetch::allowed("http://localhost.suite.example/x"));
+    assert!(!fetch::allowed("http://openware.example/x"));
+    assert!(!fetch::allowed("http://localhost@openware.example/x"));
+    assert!(!fetch::allowed("http://localhost.openware.example/x"));
     assert!(!fetch::allowed("file:///etc/passwd"));
     assert!(!fetch::allowed("https://"));
 }
@@ -232,7 +233,7 @@ fn plain_http_is_for_this_computer_only() {
 fn a_site_over_plain_http_elsewhere_is_refused() {
     let settings = Settings {
         version: "0.1.5".to_owned(),
-        stable: Some("http://suite.example".to_owned()),
+        stable: Some("http://openware.example".to_owned()),
         ..Settings::default()
     };
     let outcome = Updater::with_settings(TOOL, settings).check(Channel::Stable);
@@ -243,12 +244,43 @@ fn a_site_over_plain_http_elsewhere_is_refused() {
 }
 
 #[test]
+fn a_channel_s_site_is_given_without_its_last_slash_and_only_when_it_may_be_talked_to() {
+    let settings = Settings {
+        stable: Some("https://openware.example/".to_owned()),
+        preview: Some("http://staging.openware.example".to_owned()),
+        target: Some(std::env::temp_dir().join("opens-no-browser")),
+        ..Settings::default()
+    };
+    let updater = Updater::with_settings(TOOL, settings);
+    assert_eq!(
+        updater.shell(Channel::Stable),
+        Some("https://openware.example")
+    );
+    assert_eq!(updater.shell(Channel::Preview), None);
+    assert_eq!(updater.open_site_page(Channel::Stable, "/account"), Ok(()));
+    assert_eq!(
+        updater.open_site_page(Channel::Preview, "/account"),
+        Err(UpdateError::Unsupported)
+    );
+}
+
+#[test]
 fn a_build_without_sites_is_unsupported() {
     let updater = Updater::with_settings(TOOL, Settings::default());
     assert!(!updater.supported());
     assert_eq!(
         updater.check(Channel::Stable).err(),
         Some(UpdateError::Unsupported)
+    );
+}
+
+#[test]
+fn an_updater_can_run_a_version_it_was_not_compiled_with() {
+    let updater = Updater::with_version("pdf-toolkit", "0.3.9");
+    assert_eq!(updater.current_version(), "0.3.9");
+    assert_eq!(
+        Updater::new("pdf-toolkit").current_version(),
+        crate::version()
     );
 }
 
@@ -275,7 +307,7 @@ fn a_newer_version_lists_what_changed_since_the_running_one() {
     let f = fixture("available");
     let change = |version: &str, added: &str| json!({"version": version, "date": "2026-11-14T18:35:20+00:00", "added": [added], "fixed": [], "extra": 1});
     f.site.feed(&json!({
-        "id": TOOL, "name": "Desk editor", "version": "0.1.7", "page": "https://suite.example/apps/desk-editor",
+        "id": TOOL, "name": "Desk editor", "version": "0.1.7", "page": "https://openware.example/apps/desk-editor",
         "changes": [change("0.1.5", "five"), change("0.1.6", "six"), change("0.1.7", "seven"), change("0.1.4", "four"), change("0.1.8", "eight")],
         "downloads": [f.site.download("0.1.7", "app.bin", b"new version")],
     }));
@@ -283,7 +315,7 @@ fn a_newer_version_lists_what_changed_since_the_running_one() {
         panic!("an update was expected");
     };
     assert_eq!(update.version, "0.1.7");
-    assert_eq!(update.page, "https://suite.example/apps/desk-editor");
+    assert_eq!(update.page, "https://openware.example/apps/desk-editor");
     assert_eq!(update.size, 11);
     assert!(update.installable());
     let listed: Vec<_> = update
@@ -544,12 +576,12 @@ fn a_scratch_file_is_made_anew_and_never_through_a_link() {
 #[test]
 fn a_feed_read_over_https_names_only_https_addresses() {
     assert!(fetch::allowed_from(true, "http://127.0.0.1:4173/x"));
-    assert!(fetch::allowed_from(true, "https://suite.example/x"));
-    assert!(fetch::allowed_from(false, "https://suite.example/x"));
+    assert!(fetch::allowed_from(true, "https://openware.example/x"));
+    assert!(fetch::allowed_from(false, "https://openware.example/x"));
     assert!(!fetch::allowed_from(false, "http://127.0.0.1:4173/x"));
-    assert!(!fetch::allowed_from(true, "http://suite.example/x"));
+    assert!(!fetch::allowed_from(true, "http://openware.example/x"));
     assert!(fetch::is_local("http://127.0.0.1:4173"));
-    assert!(!fetch::is_local("https://suite.example"));
+    assert!(!fetch::is_local("https://openware.example"));
 
     let f = fixture("https-site");
     let mut update = f.offer(vec![f.site.download("0.1.7", "app.bin", b"new version")]);
@@ -623,16 +655,16 @@ fn the_catalog_lists_every_app_but_the_one_that_asks() {
     let desktop = f
         .site
         .download_of(OTHER, "0.2.1", "wave.bin", b"desktop app");
-    let elsewhere = json!({"os": "plan9", "arch": ARCH, "url": "https://suite.example/x",
+    let elsewhere = json!({"os": "plan9", "arch": ARCH, "url": "https://openware.example/x",
         "size": 5, "sha256": "0".repeat(64)});
     let apps = f.listed(json!([
         {"id": TOOL, "name": "Desk editor", "version": "9.9.9"},
         {"id": OTHER, "name": "Wave editor", "description": "Edits sound.", "project": "audio",
-            "version": "0.2.1", "page": "https://suite.example/apps/wave-editor",
+            "version": "0.2.1", "page": "https://openware.example/apps/wave-editor",
             "changes": [{"version": "0.2.1", "date": "", "added": ["Fades"], "fixed": []}],
             "downloads": [desktop, elsewhere]},
         {"id": "pdf-toolkit", "name": "PDF toolkit", "project": "pdf-toolkit", "version": "0.1.3",
-            "page": "https://suite.example/apps/pdf-toolkit", "open": "https://suite.example/t/pdf-toolkit",
+            "page": "https://openware.example/apps/pdf-toolkit", "open": "https://openware.example/t/pdf-toolkit",
             "downloads": []},
         {"id": "broken", "version": "newest"},
         {"name": "No id"},
@@ -655,9 +687,36 @@ fn the_catalog_lists_every_app_but_the_one_that_asks() {
     assert!(!pdf.desktop() && !pdf.for_this_system());
     assert_eq!(
         pdf.open.as_deref(),
-        Some("https://suite.example/t/pdf-toolkit")
+        Some("https://openware.example/t/pdf-toolkit")
     );
     assert!(f.site.asked(CATALOG));
+}
+
+#[test]
+fn a_catalog_kept_as_the_site_sent_it_reads_as_the_same_apps() {
+    let f = fixture("kept-catalog");
+    let desktop = f
+        .site
+        .download_of(OTHER, "0.2.1", "wave.bin", b"desktop app");
+    let apps = json!([
+        {"id": TOOL, "name": "Desk editor", "version": "9.9.9"},
+        {"id": OTHER, "name": "Wave editor", "version": "0.2.1", "downloads": [desktop]},
+    ]);
+    f.site.serve(CATALOG, json!({"apps": apps}).to_string());
+    let body = f.updater.fetch_catalog(Channel::Stable).unwrap();
+    let read = f.updater.read_catalog(Channel::Stable, &body).unwrap();
+    let ids: Vec<_> = read.iter().map(|app| app.id.as_str()).collect();
+    assert_eq!(ids, [OTHER]);
+    let (keeper, _) = f.keeper(None);
+    assert!(matches!(keeper.offer(&read[0]), Check::Available(update) if update.installable()));
+    assert!(matches!(
+        f.updater.read_catalog(Channel::Stable, "not json"),
+        Err(UpdateError::Feed(_))
+    ));
+    assert_eq!(
+        f.updater.read_catalog(Channel::Preview, &body).err(),
+        Some(UpdateError::Unsupported)
+    );
 }
 
 #[test]

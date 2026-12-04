@@ -2,8 +2,8 @@
 .picker {
 	display: inline-flex;
 	align-items: center;
-	gap: var(--suite-space-2);
-	font-weight: var(--suite-font-weight-regular);
+	gap: var(--openware-space-2);
+	font-weight: var(--openware-font-weight-regular);
 }
 
 .picker__control {
@@ -17,37 +17,37 @@
 	inset-inline-start: 10px;
 	inline-size: 16px;
 	block-size: 16px;
-	color: var(--suite-text-muted);
+	color: var(--openware-text-muted);
 	pointer-events: none;
 }
 
 .picker__chevron {
 	position: absolute;
-	inset-inline-end: var(--suite-space-2);
-	color: var(--suite-text-muted);
+	inset-inline-end: var(--openware-space-2);
+	color: var(--openware-text-muted);
 	pointer-events: none;
 }
 
 .picker select {
 	--control-border: transparent;
 	field-sizing: content;
-	min-block-size: var(--suite-control-height);
-	padding-inline-start: calc(10px + 16px + var(--suite-space-2));
-	padding-inline-end: calc(var(--suite-space-2) + 16px + var(--suite-space-1));
-	border-radius: var(--suite-radius-full);
+	min-block-size: var(--openware-control-height);
+	padding-inline-start: calc(10px + 16px + var(--openware-space-2));
+	padding-inline-end: calc(var(--openware-space-2) + 16px + var(--openware-space-1));
+	border-radius: var(--openware-radius-full);
 	background-color: transparent;
-	color: var(--suite-text-muted);
-	font-weight: var(--suite-font-weight-medium);
+	color: var(--openware-text-muted);
+	font-weight: var(--openware-font-weight-medium);
 }
 
 .picker select:hover {
 	--control-border: transparent;
-	background-color: var(--suite-surface-hover);
-	color: var(--suite-text);
+	background-color: var(--openware-surface-hover);
+	color: var(--openware-text);
 }
 
 .picker__control:hover :is(.picker__icon, .picker__chevron) {
-	color: var(--suite-text);
+	color: var(--openware-text);
 }
 
 .picker--compact .picker__label {

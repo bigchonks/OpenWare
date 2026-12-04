@@ -14,10 +14,10 @@ import pytest
 
 from devsim.tests.sim_fixture import ROOT
 from e2e.waiting import wait_for
-from suite_devsim import drafts as drafts_module
-from suite_devsim.drafts import Draft, Drafts, build_prompt, read_events
-from suite_devsim.snapshot import owner_files
-from suite_shared.errors import ErrorCode, HarnessError
+from openware_devsim import drafts as drafts_module
+from openware_devsim.drafts import Draft, Drafts, build_prompt, read_events
+from openware_devsim.snapshot import owner_files
+from openware_shared.errors import ErrorCode, HarnessError
 
 SPEC = "product/spec/demo.yaml"
 FAKE = """
@@ -289,7 +289,7 @@ def test_a_session_may_run_the_coverage_check_of_its_own_copy_and_no_other_sim_c
     argv = json.loads((tmp_path / "argv.json").read_text())
     allowed = argv[argv.index("--allowedTools") + 1]
     check = (
-        f"uv run --project {source / 'subnet'} suite-devsim "
+        f"uv run --project {source / 'subnet'} openware-devsim "
         f"--data {tmp_path / 'cache/drafts' / draft_id / 'sim'} --source . "
         "acceptance check --project demo"
     )

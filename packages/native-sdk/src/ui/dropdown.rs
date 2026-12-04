@@ -6,7 +6,7 @@ use egui::accesskit::Role;
 use egui::{ComboBox, EventFilter, Id, Key, Modifiers, Ui};
 
 /// The dropdown that chooses the language the program is shown in, named `name`, such as
-/// Language: each of the suite's languages by its own name. Choosing one shows the program in it
+/// Language: each of Openware's languages by its own name. Choosing one shows the program in it
 /// from the next frame on and keeps the choice (`text::set_language`). Returns whether the
 /// person chose one in this frame.
 pub fn language_dropdown(ui: &mut Ui, name: &str) -> bool {

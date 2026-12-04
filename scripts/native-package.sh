@@ -1,18 +1,18 @@
 #!/usr/bin/env bash
 # Packages a native tool for download: its release build for each system this machine can build for,
-# in tools/<tool>/dist, with downloads.json listing them. The tool `suite` is the Suite app, whose
-# folder is apps/desktop (scripts/suite-package.sh gives it its version and update sites). A system that cannot be built is left out
+# in tools/<tool>/dist, with downloads.json listing them. The tool `openware` is the Openware app, whose
+# folder is apps/desktop (scripts/openware-package.sh gives it its version and update sites). A system that cannot be built is left out
 # and named on standard output; the script fails when none can. The dist folder a run finds is
 # removed first, so a run that fails leaves none. Windows needs the x86_64-pc-windows-gnu Rust
 # target and the MinGW compiler.
 # Usage: scripts/native-package.sh <tool> [windows] [linux]
 # Without a system, it packages for both.
 # The publisher sets these in the environment; each is compiled into the tool through the
-# suite-native crate (packages/native-sdk):
-#   SUITE_APP_VERSION     the version the tool shows, such as 0.1.47, also written to dist/version.txt
-#   SUITE_UPDATE_STABLE   the shell origin the tool's Stable update channel reads
-#   SUITE_UPDATE_PREVIEW  the shell origin its Preview channel reads
-#   SUITE_UPDATE_KEY      the Ed25519 private key file (PEM) that signs each download; it needs the
+# openware-native crate (packages/native-sdk):
+#   OPENWARE_APP_VERSION     the version the tool shows, such as 0.1.47, also written to dist/version.txt
+#   OPENWARE_UPDATE_STABLE   the shell origin the tool's Stable update channel reads
+#   OPENWARE_UPDATE_PREVIEW  the shell origin its Preview channel reads
+#   OPENWARE_UPDATE_KEY      the Ed25519 private key file (PEM) that signs each download; it needs the
 #                         version, and its public half is compiled in
 # Without them the tool reports 0.0.0-dev and offers no updates.
 set -euo pipefail
@@ -22,30 +22,30 @@ systems=" ${*:-windows linux} "
 wanted() { [[ "$systems" == *" $1 "* ]]; }
 cd "$(dirname "$0")/.."
 dir="tools/$tool"
-[ "$tool" != suite ] || dir="apps/desktop"
+[ "$tool" != openware ] || dir="apps/desktop"
 manifest="$dir/Cargo.toml"
 [ -f "$manifest" ] || { echo "$manifest: no such native tool" >&2; exit 2; }
 # Only this run's output is ever in dist: not an earlier run's, and not files that came with the tree.
 rm -rf "$dir/dist"
 bash scripts/native-vendor.sh
 name="$(sed -n '/^\[package\]/,/^\[/s/^name *= *"\(.*\)"/\1/p' "$manifest" | head -1)"
-# A tool's id is its folder's name, which the registry checks, and the Suite app's is suite. The signature names it, so it is not
+# A tool's id is its folder's name, which the registry checks, and the Openware app's is openware. The signature names it, so it is not
 # read from tool.yaml, where quotes or a line ending would change the signed text.
 id="$tool"
-version="${SUITE_APP_VERSION:-}"
-key="${SUITE_UPDATE_KEY:-}"
+version="${OPENWARE_APP_VERSION:-}"
+key="${OPENWARE_UPDATE_KEY:-}"
 if [ -n "$version" ] && ! [[ "$version" =~ ^[0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6}$ ]]; then
-	echo "SUITE_APP_VERSION must be major.minor.patch, not $version" >&2
+	echo "OPENWARE_APP_VERSION must be major.minor.patch, not $version" >&2
 	exit 2
 fi
 hex() { od -An -v -tx1 | tr -d ' \n'; }
 if [ -n "$key" ]; then
-	[ -n "$version" ] || { echo "SUITE_UPDATE_KEY needs SUITE_APP_VERSION: a signature names the version" >&2; exit 2; }
+	[ -n "$version" ] || { echo "OPENWARE_UPDATE_KEY needs OPENWARE_APP_VERSION: a signature names the version" >&2; exit 2; }
 	[ -f "$key" ] || { echo "$key: no such key file" >&2; exit 2; }
-	SUITE_UPDATE_PUBLIC_KEY="$(openssl pkey -in "$key" -pubout -outform DER | tail -c 32 | hex)"
-	export SUITE_UPDATE_PUBLIC_KEY
+	OPENWARE_UPDATE_PUBLIC_KEY="$(openssl pkey -in "$key" -pubout -outform DER | tail -c 32 | hex)"
+	export OPENWARE_UPDATE_PUBLIC_KEY
 else
-	unset SUITE_UPDATE_PUBLIC_KEY
+	unset OPENWARE_UPDATE_PUBLIC_KEY
 fi
 options=(--config "$dir/.cargo/config.toml" --offline --manifest-path "$manifest" --release)
 windows_target=x86_64-pc-windows-gnu
@@ -62,7 +62,7 @@ record() {
 	if [ -n "$key" ]; then
 		# What the tool checks before it installs an update: this file is this version of this tool.
 		# OpenSSL signs Ed25519 from a file only, not from a pipe.
-		printf 'suite-update-v1\n%s\n%s\n%s\nx86_64\n%s\n' "$id" "$version" "$system" "$sha" >"$out.message"
+		printf 'openware-update-v1\n%s\n%s\n%s\nx86_64\n%s\n' "$id" "$version" "$system" "$sha" >"$out.message"
 		signature="$(openssl pkeyutl -sign -inkey "$key" -rawin -in "$out.message" | hex)"
 		rm -f "$out.message"
 		[ ${#signature} -eq 128 ] || { echo "$system: signing $file failed" >&2; exit 1; }

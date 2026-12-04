@@ -1,5 +1,5 @@
 {
-	"name": "@suite/platform",
+	"name": "@openware/platform",
 	"version": "0.0.0",
 	"private": true,
 	"type": "module",
@@ -10,9 +10,9 @@
 		"serve:local": "node src/local/server.ts"
 	},
 	"dependencies": {
-		"@suite/structure": "catalog:",
-		"@suite/tool-build": "catalog:",
-		"@suite/tool-sdk": "catalog:"
+		"@openware/structure": "catalog:",
+		"@openware/tool-build": "catalog:",
+		"@openware/tool-sdk": "catalog:"
 	},
 	"devDependencies": {
 		"@types/node": "catalog:",
@@ -27,6 +27,7 @@
 		"./release": "./src/release.ts",
 		"./store": "./src/store.ts",
 		"./testing": "./src/testing.ts",
-		"./working-tree": "./src/local/working-tree.ts"
+		"./working-tree": "./src/local/working-tree.ts",
+		"./node-http": "./src/local/node-http.ts"
 	}
 }

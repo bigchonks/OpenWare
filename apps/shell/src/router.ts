@@ -1,4 +1,7 @@
 import { createMemo, createRoot, createSignal } from "solid-js";
+import type { AppSignInOutcome } from "./services/app-sign-in.ts";
+import { desktopWindow, staysInWindow, windowPath } from "./services/desktop-window.ts";
+import { openOutside } from "./services/window-program.ts";
 
 export type Route =
 	| { name: "landing" }
@@ -8,6 +11,9 @@ export type Route =
 	| { name: "files" }
 	| { name: "settings" }
 	| { name: "account" }
+	| { name: "auth-complete" }
+	| { name: "app-sign-in" }
+	| { name: "app-sign-in-end"; outcome: AppSignInOutcome }
 	| { name: "not-found" };
 
 const FIXED = new Map<string, Route>([
@@ -16,6 +22,12 @@ const FIXED = new Map<string, Route>([
 	["/files", { name: "files" }],
 	["/settings", { name: "settings" }],
 	["/account", { name: "account" }],
+	["/auth/complete", { name: "auth-complete" }],
+	["/account/app", { name: "app-sign-in" }],
+	["/account/app/done", { name: "app-sign-in-end", outcome: "done" }],
+	["/account/app/cancelled", { name: "app-sign-in-end", outcome: "cancelled" }],
+	["/account/app/failed", { name: "app-sign-in-end", outcome: "failed" }],
+	["/account/app/return", { name: "app-sign-in-end", outcome: "return" }],
 ]);
 const WITH_ID = /^\/(t|apps|tools)\/([a-z][a-z0-9-]*)$/;
 const LEGACY_APP = /^\/tools\/([a-z][a-z0-9-]*)\/?$/;
@@ -40,10 +52,10 @@ export function redirectFor(pathname: string): string | undefined {
 
 /** The document title for a route; `appName` is the app the route names, if it exists. */
 export function titleFor(route: Route, appName?: string): string {
-	const page = (name: string) => `${name} · Suite`;
+	const page = (name: string) => `${name} · Openware`;
 	switch (route.name) {
 		case "landing":
-			return "Suite";
+			return "Openware";
 		case "catalog":
 			return page("Apps");
 		case "app":
@@ -56,6 +68,17 @@ export function titleFor(route: Route, appName?: string): string {
 			return page("Settings");
 		case "account":
 			return page("Account");
+		case "auth-complete":
+			return page("Signing in");
+		case "app-sign-in":
+			return page(`Sign in to ${appName ?? "the Openware app"}`);
+		case "app-sign-in-end":
+			// Only a desktop window sends the browser to the return page, and may not say which app.
+			return page(
+				route.outcome === "return" && appName === undefined
+					? "Sign in"
+					: `Sign in to ${appName ?? "the Openware app"}`,
+			);
 		default:
 			return page("Page not found");
 	}
@@ -69,6 +92,11 @@ export const router = createRoot(() => {
 		const moved = redirectFor(location.pathname);
 		if (moved !== undefined) {
 			history.replaceState(history.state, "", `${moved}${location.search}${location.hash}`);
+		}
+		// A desktop window shows its one app, whatever address it was given.
+		const shown = desktopWindow();
+		if (shown !== null && !staysInWindow(shown, location.pathname)) {
+			history.replaceState(null, "", windowPath(shown));
 		}
 		setPath(location.pathname);
 		setSearch(location.search);
@@ -84,8 +112,15 @@ export const router = createRoot(() => {
 		search,
 		route: createMemo(() => parseRoute(path())),
 		param: (name: string) => new URLSearchParams(search()).get(name),
+		/** Moves to another page. In a desktop window, a page that is not its app opens in the browser. */
 		navigate(to: string): void {
 			const url = new URL(to, location.href);
+			const shown = desktopWindow();
+			const here = url.protocol === location.protocol && url.host === location.host;
+			if (shown !== null && !(here && staysInWindow(shown, url.pathname))) {
+				openOutside(here ? `${url.pathname}${url.search}${url.hash}` : url.href);
+				return;
+			}
 			if (url.pathname === location.pathname && url.search === location.search) return;
 			history.pushState(null, "", `${url.pathname}${url.search}${url.hash}`);
 			sync();

@@ -1,28 +1,28 @@
 [project]
-name = "suite-devsim"
+name = "openware-devsim"
 version = "0.1.0"
 requires-python = ">=3.12,<3.13"
 license = "MIT"
 dependencies = [
     "fastapi>=0.162.0",
     "httpx>=0.28.1",
-    "suite-harness",
-    "suite-releaser",
-    "suite-shared",
+    "openware-harness",
+    "openware-releaser",
+    "openware-shared",
     "uvicorn>=0.54.0",
 ]
 
 [project.scripts]
-suite-devsim = "suite_devsim.cli:main"
+openware-devsim = "openware_devsim.cli:main"
 
 [build-system]
 requires = ["uv_build>=0.9,<0.14"]
 build-backend = "uv_build"
 
 [tool.uv.build-backend]
-module-name = "suite_devsim"
+module-name = "openware_devsim"
 
 [tool.uv.sources]
-suite-shared = { workspace = true }
-suite-harness = { workspace = true }
-suite-releaser = { workspace = true }
+openware-shared = { workspace = true }
+openware-harness = { workspace = true }
+openware-releaser = { workspace = true }

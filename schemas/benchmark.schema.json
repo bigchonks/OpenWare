@@ -41,7 +41,7 @@
 				"runner": { "const": "fuel" },
 				"crate": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
 				"bench": {
-					"description": "A [[bench]] target of the crate with harness = false: a program built for wasm32-wasip1 that gets the input paths as arguments, returns after its setup when SUITE_SETUP_ONLY is set, and prints what must stay the same.",
+					"description": "A [[bench]] target of the crate with harness = false: a program built for wasm32-wasip1 that gets the input paths as arguments, returns after its setup when OPENWARE_SETUP_ONLY is set, and prints what must stay the same.",
 					"type": "string",
 					"pattern": "^[a-z][a-z0-9_-]*$"
 				}

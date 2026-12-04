@@ -32,6 +32,20 @@ describe("modal requests", () => {
 		expect(modalState.current()).toBeUndefined();
 	});
 
+	it("stay on screen through Escape once held, until their own control answers", async () => {
+		const signIn: ModalRequest = { kind: "sign-in", view: "sign-up" };
+		const answer = modalState.open(signIn);
+		modalState.hold(signIn);
+		modalState.dismiss();
+		expect(modalState.current()).toBe(signIn);
+		modalState.close(true, signIn);
+		expect(await answer).toBe(true);
+
+		const next = modalState.open({ kind: "sign-in", view: "sign-in" });
+		modalState.dismiss();
+		expect(await next).toBe(false);
+	});
+
 	it("drop an answer meant for a request that is no longer on screen", async () => {
 		const picker: ModalRequest = { kind: "choose-files", source: EXAMPLE, choose: async () => [] };
 		const files = modalState.open(picker);
@@ -99,4 +113,17 @@ describe("modal requests", () => {
 		).toBeNull();
 		expect(modalState.current()).toBeUndefined();
 	});
+});
+
+it("knows a request that is shown or waits from one that has left", async () => {
+	const first = { kind: "window-sign-in" } as const;
+	const second = { kind: "sign-in", view: "sign-in" } as const;
+	const answers = [modalState.open(first), modalState.open(second)];
+	expect(modalState.pending(first) && modalState.pending(second)).toBe(true);
+	modalState.cancel(first);
+	expect(modalState.pending(first)).toBe(false);
+	expect(modalState.pending(second)).toBe(true);
+	modalState.cancel(second);
+	expect(await Promise.all(answers)).toEqual([false, false]);
+	expect(modalState.pending(second)).toBe(false);
 });

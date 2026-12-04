@@ -1,4 +1,4 @@
-import { decodeAudio, detectFormat, lengthSeconds } from "@suite/e2e/audio";
+import { decodeAudio, detectFormat, lengthSeconds } from "@openware/e2e/audio";
 import { expect, test } from "vitest";
 import { emptyEditor, expectNear, openEditor, TOLERANCE } from "./support.ts";
 

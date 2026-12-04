@@ -1,0 +1,9 @@
+{
+	"app.name": "Openware",
+	"save.title": "บันทึกไฟล์",
+	"problem.app": "โปรแกรมนี้ไม่มีแอปอยู่ภายใน ดาวน์โหลดแอปจากเว็บไซต์ Openware หรือติดตั้งด้วยแอป Openware",
+	"problem.damaged": "ไฟล์ดาวน์โหลดของแอปนี้เสียหาย ({reason}) ดาวน์โหลดแอปอีกครั้งจากเว็บไซต์ Openware หรือติดตั้งด้วยแอป Openware",
+	"problem.channel": "{channel} ไม่ใช่ช่องทางอัปเดต",
+	"problem.webview2": "ต้องใช้ Microsoft Edge WebView2 เพื่อแสดงแอป ติดตั้งจาก https://go.microsoft.com/fwlink/p/?LinkId=2124703 แล้วเปิดแอปอีกครั้ง",
+	"problem.engine": "ไม่สามารถเปิดหน้าต่างของแอปได้: {reason}"
+}

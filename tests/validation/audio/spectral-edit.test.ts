@@ -1,4 +1,4 @@
-import { type Audio, componentDb } from "@suite/e2e/audio";
+import { type Audio, componentDb } from "@openware/e2e/audio";
 import { expect, test } from "vitest";
 import {
 	type Editor,

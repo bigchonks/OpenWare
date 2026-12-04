@@ -16,7 +16,7 @@ import { renewBundleFolders, writeTokenFile } from "../src/local/stack-files.ts"
 let directory: string;
 
 beforeEach(() => {
-	directory = mkdtempSync(join(tmpdir(), "suite-stack-files-"));
+	directory = mkdtempSync(join(tmpdir(), "openware-stack-files-"));
 });
 
 afterEach(() => {

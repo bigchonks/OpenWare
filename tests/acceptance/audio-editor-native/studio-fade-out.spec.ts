@@ -1,4 +1,4 @@
-import { rmsDb } from "@suite/e2e/audio";
+import { rmsDb } from "@openware/e2e/audio";
 import { choose, expect, exportAudio, importEach, selectAll, test } from "./support.ts";
 
 test("audio.studio-fade-out.fade", async ({ app }) => {

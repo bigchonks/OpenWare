@@ -322,7 +322,7 @@ fn the_mcp_server_keeps_files_inside_its_folders() {
 
 /// A folder of its own for one test's window.
 fn window_folder(name: &str) -> std::path::PathBuf {
-    let folder = std::env::temp_dir().join(format!("suite-agent-{name}-{}", std::process::id()));
+    let folder = std::env::temp_dir().join(format!("openware-agent-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&folder);
     folder
 }

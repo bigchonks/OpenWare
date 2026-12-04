@@ -1,4 +1,4 @@
-import { expect, test } from "@suite/e2e";
+import { expect, test } from "@openware/e2e";
 import { alphaTiles, button, openPdf, pageTile, savePdf, selectPages } from "./support.ts";
 
 test("pdf.rotate.selected", async ({ page }) => {

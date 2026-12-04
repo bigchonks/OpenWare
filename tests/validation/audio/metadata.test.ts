@@ -1,4 +1,4 @@
-import { flacComments, id3TextFrames, wavInfoTags } from "@suite/e2e/audio";
+import { flacComments, id3TextFrames, wavInfoTags } from "@openware/e2e/audio";
 import { expect, test } from "vitest";
 import { openEditor } from "./support.ts";
 

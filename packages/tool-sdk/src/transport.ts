@@ -1,4 +1,4 @@
-import { SuiteError } from "./errors.ts";
+import { OpenwareError } from "./errors.ts";
 import type {
 	EventMap,
 	EventName,
@@ -25,6 +25,7 @@ const DEFAULT_TIMEOUT_MS = 60_000;
 const UNTIMED: ReadonlySet<Method> = new Set([
 	"files.open",
 	"files.save",
+	"files.send",
 	"ui.dialog",
 	"cloud.open",
 	"cloud.save",
@@ -32,7 +33,7 @@ const UNTIMED: ReadonlySet<Method> = new Set([
 
 interface Pending {
 	resolve: (value: unknown) => void;
-	reject: (error: SuiteError) => void;
+	reject: (error: OpenwareError) => void;
 	timer: ReturnType<typeof setTimeout> | undefined;
 }
 
@@ -68,7 +69,7 @@ export function createPortTransport(
 		pending.delete(message.id);
 		clearTimeout(entry.timer);
 		if (message.ok) entry.resolve(message.result);
-		else entry.reject(SuiteError.fromWire(message.error));
+		else entry.reject(OpenwareError.fromWire(message.error));
 	}
 
 	port.onmessage = (event: MessageEvent<unknown>) => {
@@ -85,7 +86,9 @@ export function createPortTransport(
 					? undefined
 					: setTimeout(() => {
 							pending.delete(id);
-							reject(new SuiteError("TIMEOUT", `${method} did not answer within ${timeoutMs} ms`));
+							reject(
+								new OpenwareError("TIMEOUT", `${method} did not answer within ${timeoutMs} ms`),
+							);
 						}, timeoutMs);
 				pending.set(id, { resolve: resolve as (value: unknown) => void, reject, timer });
 				port.postMessage(message);
@@ -100,7 +103,7 @@ export function createPortTransport(
 		close() {
 			for (const entry of pending.values()) {
 				clearTimeout(entry.timer);
-				entry.reject(new SuiteError("UNAVAILABLE", "The bridge was closed"));
+				entry.reject(new OpenwareError("UNAVAILABLE", "The bridge was closed"));
 			}
 			pending.clear();
 			port.close();

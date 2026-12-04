@@ -1,5 +1,5 @@
-import { test } from "@suite/e2e";
-import { lengthSeconds, zeroCrossingFrequency } from "@suite/e2e/audio";
+import { test } from "@openware/e2e";
+import { lengthSeconds, zeroCrossingFrequency } from "@openware/e2e/audio";
 import { applyEffect, expectNear, exportAudio, openWith, selectAll, TOLERANCE } from "./support.ts";
 
 const CHANGE_SPEED: [string, ...string[]] = ["Effect", "Pitch and Tempo", "Change Speed and Pitch"];

@@ -1,5 +1,5 @@
 {
-	"name": "@suite/platform-tests",
+	"name": "@openware/platform-tests",
 	"version": "0.0.0",
 	"private": true,
 	"type": "module",
@@ -10,7 +10,7 @@
 	},
 	"devDependencies": {
 		"@playwright/test": "catalog:",
-		"@suite/e2e": "catalog:",
+		"@openware/e2e": "catalog:",
 		"@types/node": "catalog:",
 		"chrome-launcher": "catalog:",
 		"lighthouse": "catalog:",

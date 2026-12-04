@@ -1,4 +1,4 @@
-import type { ToastKind } from "@suite/tool-sdk";
+import type { ToastKind } from "@openware/tool-sdk";
 import { createRoot, createSignal } from "solid-js";
 import type { Source } from "./source.ts";
 

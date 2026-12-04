@@ -1,4 +1,4 @@
-import type { NativeLocator } from "@suite/e2e/native";
+import type { NativeLocator } from "@openware/e2e/native";
 import { type App, button, choose, expect, test } from "./support.ts";
 
 function toolbar(app: App, name: string): NativeLocator {

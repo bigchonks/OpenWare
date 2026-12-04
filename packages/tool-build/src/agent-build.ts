@@ -22,7 +22,7 @@ function entry(toolDir: string, catalog: string): string {
 	return `import { createSession } from ${path(join(toolDir, "src/headless.ts"))};
 import catalog from ${path(catalog)};
 import { main } from ${path(join(import.meta.dirname, "agent/stdio.ts"))};
-const version = ${JSON.stringify(process.env.SUITE_VERSION ?? "0.0.0-dev")};
+const version = ${JSON.stringify(process.env.OPENWARE_VERSION ?? "0.0.0-dev")};
 await main({ name: ${JSON.stringify(basename(toolDir))}, version, catalog, createSession }, process.argv.slice(2));
 `;
 }
@@ -37,7 +37,7 @@ export async function buildAgent(
 	const catalog = join(REPO_ROOT, "product/agents", `${basename(toolDir)}.json`);
 	if (!existsSync(join(toolDir, "src/headless.ts")) || !existsSync(catalog)) return false;
 	// The bundler takes its entry from a file, which is written where installed packages are.
-	const folder = join(toolDir, "node_modules/.suite");
+	const folder = join(toolDir, "node_modules/.openware");
 	const file = join(folder, "agent-entry.ts");
 	mkdirSync(folder, { recursive: true });
 	writeFileSync(file, entry(toolDir, catalog));
@@ -63,7 +63,7 @@ export async function buildAgent(
 /** Builds agent.mjs once the tool's own build has been written. */
 export function agentPlugin(toolDir: string, outDir: string, alias: Alias[]): Plugin {
 	return {
-		name: "suite-agent",
+		name: "openware-agent",
 		apply: "build",
 		async closeBundle() {
 			await buildAgent(toolDir, outDir, alias);

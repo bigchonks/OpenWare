@@ -1,4 +1,4 @@
-import { componentDb } from "@suite/e2e/audio";
+import { componentDb } from "@openware/e2e/audio";
 import {
 	applyEffect,
 	expect,

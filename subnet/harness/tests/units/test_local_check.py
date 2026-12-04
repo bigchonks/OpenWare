@@ -4,23 +4,23 @@ from pathlib import Path
 
 import pytest
 
-from suite_harness.local import browser, check
-from suite_harness.local.base import BaseResults, ProjectRun, acceptance_outcomes
-from suite_harness.local.browser import Rerun, SuiteResult, confirm_failures
-from suite_harness.local.check import (
+from openware_harness.local import browser, check
+from openware_harness.local.base import BaseResults, ProjectRun, acceptance_outcomes
+from openware_harness.local.browser import OpenwareResult, Rerun, confirm_failures
+from openware_harness.local.check import (
     CheckInputs,
     refused_replacements,
     replaced_tests,
     run_check,
 )
-from suite_harness.local.validation import CODE, CodeResult, coverage_problems
-from suite_harness.patch import parse_patch
-from suite_shared.devsim import DevsimSettings
-from suite_shared.errors import ErrorCode, HarnessError
-from suite_shared.projects import load_project
-from suite_shared.repo import find_root
-from suite_shared.scoring import load_scoring
-from suite_shared.spec import Spec, load_spec
+from openware_harness.local.validation import CODE, CodeResult, coverage_problems
+from openware_harness.patch import parse_patch
+from openware_shared.devsim import DevsimSettings
+from openware_shared.errors import ErrorCode, HarnessError
+from openware_shared.projects import load_project
+from openware_shared.repo import find_root
+from openware_shared.scoring import load_scoring
+from openware_shared.spec import Spec, load_spec
 
 ROOT = find_root(Path(__file__))
 EXISTING = "tools/pdf-toolkit/tests/e2e/merge/merge.spec.ts"
@@ -118,16 +118,16 @@ def test_a_browser_failure_counts_only_when_it_fails_again(
     flaky = ("tests/harness/interface-check.spec.ts", "edit.undo: Ctrl+Z", "chromium")
     broken = ("tests/harness/interface-check.spec.ts", "edit.redo: Ctrl+Y", "chromium")
     open_one = ("tools/p/tests/e2e/b.spec.ts", "b", "chromium")
-    first = SuiteResult(
+    first = OpenwareResult(
         {flaky: "failed", broken: "failed", open_one: "failed"}, [], {flaky: "x", broken: "y"}
     )
     calls: list[tuple[list[str], object]] = []
 
-    def again(*args: object, **options: object) -> SuiteResult:
+    def again(*args: object, **options: object) -> OpenwareResult:
         calls.append((list(args[2]), options["titles"]))  # type: ignore[call-overload]
-        return SuiteResult({flaky: "passed", broken: "failed"}, [], {broken: "y"})
+        return OpenwareResult({flaky: "passed", broken: "failed"}, [], {broken: "y"})
 
-    monkeypatch.setattr(browser, "run_suite", again)
+    monkeypatch.setattr(browser, "run_openware", again)
     rerun = Rerun(tmp_path, tmp_path, (4177, 4178), tmp_path / "again", "p", 60)
     result = confirm_failures(first, {flaky, broken}, rerun)
     assert calls == [(["tests/harness/interface-check.spec.ts"], {flaky[1], broken[1]})]

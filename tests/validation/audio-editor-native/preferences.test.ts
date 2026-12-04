@@ -1,4 +1,4 @@
-import { lengthSeconds, zeroCrossingFrequency } from "@suite/e2e/audio";
+import { lengthSeconds, zeroCrossingFrequency } from "@openware/e2e/audio";
 import { expect, test } from "vitest";
 import { expectNear, exported, openEditor, TOLERANCE } from "../audio/support.ts";
 
@@ -19,7 +19,7 @@ test("audio.preferences.language", async () => {
 	expect(tool.state().language, "the language chosen").toBe("de");
 	await expect(
 		tool.run("preferences.language", { language: "tlh" }),
-		"a language the suite does not have",
+		"a language Openware does not have",
 	).rejects.toThrow();
 	expect(tool.state().language, "the language after one that was rejected").toBe("de");
 	await tool.run("preferences.language", { language: "zh-Hans" });

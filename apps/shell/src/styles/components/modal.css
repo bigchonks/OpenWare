@@ -4,25 +4,38 @@
  * sit inside it while it is open.
  */
 .modal {
-	inline-size: min(440px, calc(100vw - 2 * var(--suite-space-4)));
-	max-block-size: calc(100dvh - 2 * var(--suite-space-4));
+	inline-size: min(440px, calc(100vw - 2 * var(--openware-space-4)));
+	max-block-size: calc(100dvh - 2 * var(--openware-space-4));
 	padding: 0;
 	border: 0;
 	background: transparent;
-	color: var(--suite-text);
+	color: var(--openware-text);
 	overflow: visible;
 }
 
 .modal:is([data-kind="choose-cloud"], [data-kind="choose-app"]) {
-	inline-size: min(520px, calc(100vw - 2 * var(--suite-space-4)));
+	inline-size: min(520px, calc(100vw - 2 * var(--openware-space-4)));
+}
+
+.modal[data-kind="window-about"] {
+	inline-size: min(480px, calc(100vw - 2 * var(--openware-space-4)));
+}
+
+.modal[data-kind="sign-in"] {
+	inline-size: min(420px, calc(100vw - 2 * var(--openware-space-4)));
+}
+
+/* A new account's recovery codes need the width of two columns. */
+.modal[data-kind="sign-in"]:has(.recovery-card) {
+	inline-size: min(600px, calc(100vw - 2 * var(--openware-space-4)));
 }
 
 .modal::backdrop {
-	background: var(--suite-overlay);
+	background: var(--openware-overlay);
 }
 
 .modal[open]::backdrop {
-	animation: modal-backdrop-in var(--motion) var(--suite-easing);
+	animation: modal-backdrop-in var(--motion) var(--openware-easing);
 }
 
 @keyframes modal-in {
@@ -42,22 +55,28 @@
 	display: flex;
 	flex-direction: column;
 	max-block-size: inherit;
-	padding: var(--suite-space-6);
-	border: 1px solid var(--suite-border);
-	border-radius: var(--suite-radius-large);
-	background: var(--suite-surface-raised);
-	box-shadow: var(--suite-shadow-large);
+	padding: var(--openware-space-6);
+	border: 1px solid var(--openware-border);
+	border-radius: var(--openware-radius-large);
+	background: var(--openware-surface-raised);
+	box-shadow: var(--openware-shadow-large);
+}
+
+.modal__panel--auth {
+	position: relative;
+	padding: var(--openware-space-8);
+	overflow-y: auto;
 }
 
 .modal[open] .modal__panel {
-	animation: modal-in var(--motion) var(--suite-easing);
+	animation: modal-in var(--motion) var(--openware-easing);
 }
 
 .modal__header {
 	display: flex;
 	align-items: flex-start;
-	gap: var(--suite-space-3);
-	margin-block-end: var(--suite-space-4);
+	gap: var(--openware-space-3);
+	margin-block-end: var(--openware-space-4);
 }
 
 .modal__heading {
@@ -67,22 +86,29 @@
 
 .modal h2 {
 	margin: 0;
-	font-size: var(--suite-font-size-xl);
+	font-size: var(--openware-font-size-xl);
 	overflow-wrap: anywhere;
 }
 
 .modal__source {
 	display: flex;
 	align-items: center;
-	gap: var(--suite-space-2);
-	margin: var(--suite-space-1) 0 0;
-	font-size: var(--suite-font-size-sm);
-	color: var(--suite-text-muted);
+	gap: var(--openware-space-2);
+	margin: var(--openware-space-1) 0 0;
+	font-size: var(--openware-font-size-sm);
+	color: var(--openware-text-muted);
 }
 
 .modal__close {
-	margin: calc(-1 * var(--suite-space-1)) calc(-1 * var(--suite-space-2)) 0 0;
-	color: var(--suite-text-muted);
+	margin: calc(-1 * var(--openware-space-1)) calc(-1 * var(--openware-space-2)) 0 0;
+	color: var(--openware-text-muted);
+}
+
+.modal__panel--auth > .modal__close {
+	position: absolute;
+	inset-block-start: var(--openware-space-4);
+	inset-inline-end: var(--openware-space-4);
+	margin: 0;
 }
 
 .modal__body {
@@ -95,13 +121,31 @@
 	display: flex;
 	flex-wrap: wrap;
 	justify-content: flex-end;
-	gap: var(--suite-space-2);
-	margin-block-start: var(--suite-space-6);
+	gap: var(--openware-space-2);
+	margin-block-start: var(--openware-space-6);
+}
+
+/* Whose cloud files the picker lists, in a desktop window: the name, then its two actions. */
+.cloud-account {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--openware-space-1);
+	margin-block-end: var(--openware-space-3);
+}
+
+.cloud-account__who {
+	flex: 1;
+	min-inline-size: 0;
+	overflow: hidden;
+	color: var(--openware-text-muted);
+	text-overflow: ellipsis;
+	white-space: nowrap;
 }
 
 /* The cloud picker: one row per file, the whole row opens it. */
 .cloud-files {
-	background: var(--suite-surface-sunken);
+	background: var(--openware-surface-sunken);
 }
 
 .cloud-file {
@@ -109,10 +153,10 @@
 	display: grid;
 	grid-template-columns: auto minmax(0, 1fr) auto;
 	align-items: center;
-	gap: var(--suite-space-3);
+	gap: var(--openware-space-3);
 	margin: 0;
-	padding: var(--suite-space-2) var(--suite-space-3);
-	transition: background-color var(--motion-fast) var(--suite-easing);
+	padding: var(--openware-space-2) var(--openware-space-3);
+	transition: background-color var(--motion-fast) var(--openware-easing);
 }
 
 .cloud-file:first-child {
@@ -126,29 +170,29 @@
 }
 
 .cloud-file:hover {
-	background: var(--suite-surface-hover);
+	background: var(--openware-surface-hover);
 }
 
 .cloud-file:has(:focus-visible) {
-	outline: 2px solid var(--suite-focus);
+	outline: 2px solid var(--openware-focus);
 	outline-offset: -2px;
 }
 
 .cloud-file__icon {
-	color: var(--suite-text-muted);
+	color: var(--openware-text-muted);
 }
 
 /* Long names wrap to a second line before they are cut; the full name is in the tooltip. */
 .cloud-file__open {
 	display: -webkit-box;
-	margin-block: var(--suite-space-2);
+	margin-block: var(--openware-space-2);
 	padding: 0;
 	border: 0;
 	background: none;
-	color: var(--suite-text);
+	color: var(--openware-text);
 	font: inherit;
-	font-weight: var(--suite-font-weight-medium);
-	line-height: var(--suite-line-height-tight);
+	font-weight: var(--openware-font-weight-medium);
+	line-height: var(--openware-line-height-tight);
 	text-align: start;
 	overflow: hidden;
 	overflow-wrap: anywhere;
@@ -171,9 +215,9 @@
 /* Fixed column widths keep sizes and dates aligned from row to row. */
 .cloud-file__details {
 	display: flex;
-	gap: var(--suite-space-4);
-	color: var(--suite-text-muted);
-	font-size: var(--suite-font-size-sm);
+	gap: var(--openware-space-4);
+	color: var(--openware-text-muted);
+	font-size: var(--openware-font-size-sm);
 	font-variant-numeric: tabular-nums;
 	white-space: nowrap;
 }
@@ -191,8 +235,8 @@
 /* The Open with picker: one row per app, the whole row chooses it. */
 .app-choices {
 	display: grid;
-	gap: var(--suite-space-2);
-	margin: var(--suite-space-4) 0 0;
+	gap: var(--openware-space-2);
+	margin: var(--openware-space-4) 0 0;
 	padding: 0;
 	list-style: none;
 }
@@ -202,24 +246,24 @@
 	display: grid;
 	grid-template-columns: auto minmax(0, 1fr) auto;
 	align-items: center;
-	gap: var(--suite-space-3);
+	gap: var(--openware-space-3);
 	margin: 0;
-	padding: var(--suite-space-3);
-	border: 1px solid var(--suite-border);
-	border-radius: var(--suite-radius);
-	background: var(--suite-surface);
+	padding: var(--openware-space-3);
+	border: 1px solid var(--openware-border);
+	border-radius: var(--openware-radius);
+	background: var(--openware-surface);
 	transition:
-		background-color var(--motion-fast) var(--suite-easing),
-		border-color var(--motion-fast) var(--suite-easing);
+		background-color var(--motion-fast) var(--openware-easing),
+		border-color var(--motion-fast) var(--openware-easing);
 }
 
 .app-choice:hover {
-	border-color: var(--suite-border-strong);
-	background: var(--suite-surface-hover);
+	border-color: var(--openware-border-strong);
+	background: var(--openware-surface-hover);
 }
 
 .app-choice:has(:focus-visible) {
-	outline: 2px solid var(--suite-focus);
+	outline: 2px solid var(--openware-focus);
 	outline-offset: 2px;
 }
 
@@ -234,9 +278,9 @@
 	padding: 0;
 	border: 0;
 	background: none;
-	color: var(--suite-text);
+	color: var(--openware-text);
 	font: inherit;
-	font-weight: var(--suite-font-weight-bold);
+	font-weight: var(--openware-font-weight-bold);
 	text-align: start;
 	cursor: pointer;
 	overflow-wrap: anywhere;
@@ -256,26 +300,26 @@
 .app-choice__description {
 	display: -webkit-box;
 	overflow: hidden;
-	color: var(--suite-text-muted);
-	font-size: var(--suite-font-size-sm);
+	color: var(--openware-text-muted);
+	font-size: var(--openware-font-size-sm);
 	-webkit-box-orient: vertical;
 	-webkit-line-clamp: 2;
 	line-clamp: 2;
 }
 
 .app-choice__arrow {
-	color: var(--suite-text-muted);
-	transition: transform var(--motion-fast) var(--suite-easing);
+	color: var(--openware-text-muted);
+	transition: transform var(--motion-fast) var(--openware-easing);
 }
 
 .app-choice:hover .app-choice__arrow {
 	transform: translateX(2px);
-	color: var(--suite-text);
+	color: var(--openware-text);
 }
 
 @media (max-width: 479.98px) {
 	.modal__panel {
-		padding: var(--suite-space-5);
+		padding: var(--openware-space-5);
 	}
 
 	.modal__actions > .button {
@@ -287,4 +331,75 @@
 		align-items: flex-end;
 		gap: 0;
 	}
+}
+
+/* A desktop window's About dialog: the update channel, then what the program says about updates. */
+.window-about {
+	display: grid;
+	gap: var(--openware-space-4);
+	margin-block-start: var(--openware-space-4);
+}
+
+.window-about p {
+	margin: 0;
+}
+
+.window-about__channel {
+	display: grid;
+	gap: var(--openware-space-2);
+}
+
+.window-about__field {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--openware-space-2) var(--openware-space-4);
+	font-weight: var(--openware-font-weight-medium);
+}
+
+.window-about__select {
+	position: relative;
+	display: inline-flex;
+	align-items: center;
+}
+
+.window-about__select select {
+	min-inline-size: 140px;
+	padding-inline-end: calc(var(--openware-space-2) + 16px + var(--openware-space-2));
+}
+
+.window-about__select .icon {
+	position: absolute;
+	inset-inline-end: var(--openware-space-2);
+	color: var(--openware-text-muted);
+	pointer-events: none;
+}
+
+.window-about__status:empty {
+	display: none;
+}
+
+.window-about__installing {
+	display: grid;
+	gap: var(--openware-space-2);
+}
+
+.window-about__changes {
+	display: grid;
+	gap: var(--openware-space-4);
+	padding: var(--openware-space-4);
+	border: 1px solid var(--openware-border);
+	border-radius: var(--openware-radius);
+	background: var(--openware-surface-sunken);
+}
+
+.window-about__changes > section {
+	display: grid;
+	gap: var(--openware-space-3);
+}
+
+.window-about__version {
+	margin: 0;
+	font-size: var(--openware-font-size-md);
 }

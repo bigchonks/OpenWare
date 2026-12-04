@@ -173,7 +173,7 @@ fn described(ui: &Ui, response: &Response, role: Role, (name, text): (&str, &str
 }
 
 /// What a part of the window shows while it has nothing in it: an icon of
-/// `suite_native::icons`, a title and a line that says what to do, centred in the room there is.
+/// `openware_native::icons`, a title and a line that says what to do, centred in the room there is.
 pub fn empty_state(ui: &mut Ui, icon: char, title: &str, hint: &str) {
     let (muted, text) = (color(ui, "text-muted"), color(ui, "text"));
     ui.vertical_centered(|ui| {

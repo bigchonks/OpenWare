@@ -1,5 +1,5 @@
-//! The look of the controls, checked against the suite stylesheet for browser tools
-//! (packages/tool-sdk/styles/suite.css). Each expectation here is written by hand from the
+//! The look of the controls, checked against Openware stylesheet for browser tools
+//! (packages/tool-sdk/styles/openware.css). Each expectation here is written by hand from the
 //! stylesheet's rules, not read from the controls' code, so a control whose look changes fails
 //! here until the reference is changed on purpose too. A native tool and a browser tool then
 //! show the same button in the same colours.
@@ -47,7 +47,7 @@ type Kind = (
     &'static str,
 );
 
-/// suite.css: `button`, `button.primary`, `button.danger`, `button[aria-pressed="true"]` and
+/// openware.css: `button`, `button.primary`, `button.danger`, `button[aria-pressed="true"]` and
 /// `button.quiet`, which an icon button is.
 fn kinds() -> [Kind; 5] {
     use Paint::{Clear, Mixed, Token};
@@ -145,7 +145,7 @@ fn buttons_take_the_stylesheets_colours_at_rest_under_the_pointer_and_held_down(
 
 #[test]
 fn a_button_is_a_pill_and_an_icon_button_a_rounded_square() {
-    // suite.css: min-block-size control-height (32) and radius-full for a button, a square of
+    // openware.css: min-block-size control-height (32) and radius-full for a button, a square of
     // control-height with radius (8) for an icon button, and no border on either.
     let window = window(Theme::Light);
     let places = Cell::new([Rect::NOTHING; 2]);
@@ -167,7 +167,7 @@ fn a_button_is_a_pill_and_an_icon_button_a_rounded_square() {
 
 #[test]
 fn a_control_with_the_focus_has_the_stylesheets_ring() {
-    // suite.css: `outline: 2px solid var(--suite-focus); outline-offset: 2px`.
+    // openware.css: `outline: 2px solid var(--openware-focus); outline-offset: 2px`.
     for theme in [Theme::Light, Theme::Dark] {
         let window = window(theme);
         let place = Cell::new(Rect::NOTHING);
@@ -187,7 +187,7 @@ fn a_control_with_the_focus_has_the_stylesheets_ring() {
 
 #[test]
 fn a_text_field_is_sunken_with_a_strong_edge() {
-    // suite.css: `border: 1px solid border-strong; border-radius: radius; background:
+    // openware.css: `border: 1px solid border-strong; border-radius: radius; background:
     // surface-sunken; min-block-size: control-height`.
     for theme in [Theme::Light, Theme::Dark] {
         let dark = theme == Theme::Dark;
@@ -206,7 +206,7 @@ fn a_text_field_is_sunken_with_a_strong_edge() {
 
 #[test]
 fn notices_are_tinted_boxes_in_their_own_colours() {
-    // suite.css: `.notice` and `.notice--success`, `--warning`, `--danger`: the subtle colour
+    // openware.css: `.notice` and `.notice--success`, `--warning`, `--danger`: the subtle colour
     // behind, the colour itself for the text, radius (8) at the corners.
     let kinds = [
         (Notice::Info, "info"),

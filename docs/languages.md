@@ -1,6 +1,6 @@
 # Languages
 
-Every tool is offered in every language of the suite, and a person switches between them without restarting anything. The decision is [D55](decisions/0055-languages.md).
+Every tool is offered in every language of Openware, and a person switches between them without restarting anything. The decision is [D55](decisions/0055-languages.md).
 
 ## The languages
 
@@ -31,7 +31,7 @@ The interface takes every word it shows from the catalog. Text written into the 
 `src/text.ts` makes the tool's `t` from its source catalog, and the rest of the tool imports it:
 
 ```ts
-import { createText } from "@suite/tool-sdk/text";
+import { createText } from "@openware/tool-sdk/text";
 import en from "../locales/en.json" with { type: "json" };
 
 export const t = createText(en);
@@ -51,21 +51,21 @@ Nothing else is needed. The shell has a Language select in the app bar and in Se
 The program and its headless binary give the crate their catalogs once, before anything is shown:
 
 ```rust
-suite_native::text::install("audio-editor", suite_native::catalogs!());
+openware_native::text::install("audio-editor", openware_native::catalogs!());
 ```
 
 `catalogs!` compiles in the files of the tool's `locales` folder, and a language with no file stops the build. Text then comes from `t`, or `t_with` for a text with places:
 
 ```rust
-use suite_native::text::{t, t_with};
+use openware_native::text::{t, t_with};
 
 ui::button(ui, &t("edit.undo"));
 ui::status(ui, &t("status.name"), &t_with("tracks.count", &[("count", &tracks.len())]));
 ```
 
-The language is the one the person chose, which the crate keeps between sessions, or else their system's. `ui::language_dropdown(ui, &t("preferences.language"))` is the control that chooses it, and `text::set_language(code)` is what the tool's language command calls. The window follows at once, with the system's fonts for the language's script. The words of the suite's own controls, such as a dialog's Cancel, are the crate's and follow too.
+The language is the one the person chose, which the crate keeps between sessions, or else their system's. `ui::language_dropdown(ui, &t("preferences.language"))` is the control that chooses it, and `text::set_language(code)` is what the tool's language command calls. The window follows at once, with the system's fonts for the language's script. The words of Openware's own controls, such as a dialog's Cancel, are the crate's and follow too.
 
-`SUITE_LANGUAGE` names a language to start in where the person has chosen none. The tests set it to `en`, since a test machine may be in any language.
+`OPENWARE_LANGUAGE` names a language to start in where the person has chosen none. The tests set it to `en`, since a test machine may be in any language.
 
 ## What is checked
 
@@ -77,7 +77,7 @@ Each project's spec lists the work as a bug, `<prefix>.workspace.bug-one-languag
 
 Once the test passes it has to keep passing, as every validation test: a change that adds a text adds it to every catalog.
 
-The owner's interface check opens a tool that has catalogs once more in the pseudo-language `en-XA`. No catalog is written for it: it is the English text with its letters accented and in brackets, `[Öþéñ]` for Open. Each control in view as the tool opens has to carry its name in that form, which only text taken from the catalog does. To see the same yourself, start a native tool with `SUITE_LANGUAGE=en-XA`, or set `suite.language` to `en-XA` in the shell's local storage.
+The owner's interface check opens a tool that has catalogs once more in the pseudo-language `en-XA`. No catalog is written for it: it is the English text with its letters accented and in brackets, `[Öþéñ]` for Open. Each control in view as the tool opens has to carry its name in that form, which only text taken from the catalog does. To see the same yourself, start a native tool with `OPENWARE_LANGUAGE=en-XA`, or set `openware.language` to `en-XA` in the shell's local storage.
 
 ## What is not covered
 

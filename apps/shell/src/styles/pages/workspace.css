@@ -7,18 +7,18 @@
 }
 
 .workspace-bar {
-	--bar-height: calc(var(--suite-control-height) + var(--suite-space-3));
+	--bar-height: calc(var(--openware-control-height) + var(--openware-space-3));
 	position: relative;
-	z-index: var(--suite-z-header);
+	z-index: var(--openware-z-header);
 	display: flex;
 	flex: none;
 	align-items: center;
-	gap: var(--suite-space-2);
+	gap: var(--openware-space-2);
 	block-size: var(--bar-height);
-	padding-inline: var(--suite-space-2);
-	background: var(--suite-surface-sunken);
-	border-block-end: 1px solid var(--suite-border);
-	transition: block-size var(--motion) var(--suite-easing);
+	padding-inline: var(--openware-space-2);
+	background: var(--openware-surface-sunken);
+	border-block-end: 1px solid var(--openware-border);
+	transition: block-size var(--motion) var(--openware-easing);
 }
 
 .workspace-bar__home {
@@ -26,35 +26,35 @@
 	flex: none;
 	align-items: center;
 	justify-content: center;
-	inline-size: var(--suite-control-height);
-	block-size: var(--suite-control-height);
-	border-radius: var(--suite-radius);
-	transition: background-color var(--motion-fast) var(--suite-easing);
+	inline-size: var(--openware-control-height);
+	block-size: var(--openware-control-height);
+	border-radius: var(--openware-radius);
+	transition: background-color var(--motion-fast) var(--openware-easing);
 }
 
 .workspace-bar__home:hover {
-	background: var(--suite-surface-hover);
+	background: var(--openware-surface-hover);
 }
 
 .workspace-bar__title {
 	display: flex;
 	align-items: center;
-	gap: var(--suite-space-2);
+	gap: var(--openware-space-2);
 	min-inline-size: 0;
 	margin: 0;
-	font-size: var(--suite-font-size-md);
-	font-weight: var(--suite-font-weight-medium);
+	font-size: var(--openware-font-size-md);
+	font-weight: var(--openware-font-weight-medium);
 	letter-spacing: 0;
 }
 
-/* A divider between the Suite mark and the app. */
+/* A divider between the Openware mark and the app. */
 .workspace-bar__title::before {
 	content: "";
 	flex: none;
 	inline-size: 1px;
-	block-size: var(--suite-space-5);
-	margin-inline-end: var(--suite-space-1);
-	background: var(--suite-border);
+	block-size: var(--openware-space-5);
+	margin-inline-end: var(--openware-space-1);
+	background: var(--openware-border);
 }
 
 .workspace-bar__name {
@@ -67,16 +67,16 @@
 	display: flex;
 	flex: none;
 	align-items: center;
-	gap: var(--suite-space-1);
+	gap: var(--openware-space-1);
 	margin-inline-start: auto;
 }
 
 .workspace-bar__actions .button {
-	padding-inline: var(--suite-space-3);
+	padding-inline: var(--openware-space-3);
 }
 
 .workspace-bar__actions .icon {
-	color: var(--suite-text-muted);
+	color: var(--openware-text-muted);
 }
 
 .workspace-bar__actions .button:hover .icon,
@@ -87,7 +87,7 @@
 /* Narrow screens keep the bar to icons; the labels stay as accessible names. */
 @media (max-width: 719.98px) {
 	.workspace-bar__actions .button {
-		inline-size: var(--suite-control-height);
+		inline-size: var(--openware-control-height);
 		padding: 0;
 	}
 
@@ -104,17 +104,17 @@
 	.workspace-bar .picker select,
 	.workspace-bar .picker select:hover {
 		field-sizing: fixed;
-		inline-size: var(--suite-control-height);
+		inline-size: var(--openware-control-height);
 		padding: 0;
 		color: transparent;
 	}
 
 	.workspace-bar .picker option {
-		color: var(--suite-text);
+		color: var(--openware-text);
 	}
 
 	.workspace-bar .picker__icon {
-		inset-inline-start: var(--suite-space-2);
+		inset-inline-start: var(--openware-space-2);
 	}
 
 	.workspace-bar .picker__chevron {
@@ -124,8 +124,8 @@
 
 /* Focus mode: a slim strip with the app name, the control that leaves it and the Language select. */
 .workspace[data-focus] .workspace-bar {
-	--bar-height: calc(var(--suite-control-height-small) + var(--suite-space-1));
-	padding-inline: var(--suite-space-3) var(--suite-space-2);
+	--bar-height: calc(var(--openware-control-height-small) + var(--openware-space-1));
+	padding-inline: var(--openware-space-3) var(--openware-space-2);
 }
 
 .workspace[data-focus]
@@ -141,18 +141,18 @@
 .workspace[data-focus] .picker select,
 .workspace[data-focus] .picker select:hover {
 	field-sizing: fixed;
-	inline-size: var(--suite-control-height-small);
-	min-block-size: var(--suite-control-height-small);
+	inline-size: var(--openware-control-height-small);
+	min-block-size: var(--openware-control-height-small);
 	padding: 0;
 	color: transparent;
 }
 
 .workspace[data-focus] .picker option {
-	color: var(--suite-text);
+	color: var(--openware-text);
 }
 
 .workspace[data-focus] .picker__icon {
-	inset-inline-start: var(--suite-space-1);
+	inset-inline-start: var(--openware-space-1);
 }
 
 .workspace[data-focus] .picker__chevron {
@@ -160,8 +160,8 @@
 }
 
 .workspace[data-focus] .workspace-bar__title {
-	font-size: var(--suite-font-size-xs);
-	color: var(--suite-text-muted);
+	font-size: var(--openware-font-size-xs);
+	color: var(--openware-text-muted);
 }
 
 .workspace[data-focus] .workspace-bar__title::before {
@@ -169,10 +169,10 @@
 }
 
 .workspace[data-focus] .workspace-bar__focus {
-	min-block-size: var(--suite-control-height-small);
-	padding-inline: var(--suite-space-2);
-	gap: var(--suite-space-1);
-	font-size: var(--suite-font-size-xs);
+	min-block-size: var(--openware-control-height-small);
+	padding-inline: var(--openware-space-2);
+	gap: var(--openware-space-1);
+	font-size: var(--openware-font-size-xs);
 }
 
 /* The strip is barely taller than the control, so its focus ring sits inside the button. */
@@ -182,7 +182,7 @@
 
 @media (max-width: 719.98px) {
 	.workspace[data-focus] .workspace-bar__focus {
-		inline-size: var(--suite-control-height-small);
+		inline-size: var(--openware-control-height-small);
 		padding: 0;
 	}
 }
@@ -210,34 +210,34 @@
 	flex-wrap: wrap;
 	align-items: center;
 	justify-content: center;
-	gap: var(--suite-space-2) var(--suite-space-4);
-	padding: var(--suite-space-2) var(--suite-space-4);
-	background: var(--suite-info-subtle);
-	border-block-end: 1px solid var(--suite-border);
-	font-size: var(--suite-font-size-sm);
+	gap: var(--openware-space-2) var(--openware-space-4);
+	padding: var(--openware-space-2) var(--openware-space-4);
+	background: var(--openware-info-subtle);
+	border-block-end: 1px solid var(--openware-border);
+	font-size: var(--openware-font-size-sm);
 }
 
 /* A file handed over from the Files page or another app, waiting for this app to open it. */
 .handoff-banner {
 	display: flex;
 	align-items: center;
-	gap: var(--suite-space-2) var(--suite-space-3);
-	padding: var(--suite-space-2) var(--suite-space-4);
-	background: var(--suite-accent-subtle);
-	border-block-end: 1px solid var(--suite-border);
-	font-size: var(--suite-font-size-sm);
+	gap: var(--openware-space-2) var(--openware-space-3);
+	padding: var(--openware-space-2) var(--openware-space-4);
+	background: var(--openware-accent-subtle);
+	border-block-end: 1px solid var(--openware-border);
+	font-size: var(--openware-font-size-sm);
 }
 
 .handoff-banner[data-rejected] {
-	background: var(--suite-warning-subtle);
+	background: var(--openware-warning-subtle);
 }
 
 .handoff-banner__icon {
-	color: var(--suite-accent);
+	color: var(--openware-accent);
 }
 
 .handoff-banner[data-rejected] .handoff-banner__icon {
-	color: var(--suite-warning);
+	color: var(--openware-warning);
 }
 
 .handoff-banner__text {
@@ -267,7 +267,7 @@
 	inline-size: 100%;
 	min-block-size: 0;
 	border: 0;
-	background: var(--suite-bg);
+	background: var(--openware-bg);
 }
 
 /* Shown instead of the frame when the app can no longer run, laid out like the start overlay. */
@@ -277,10 +277,10 @@
 	flex-direction: column;
 	align-items: center;
 	justify-content: center;
-	gap: var(--suite-space-3);
+	gap: var(--openware-space-3);
 	max-inline-size: 28rem;
 	margin: 0 auto;
-	padding: var(--suite-space-6);
+	padding: var(--openware-space-6);
 	text-align: center;
 }
 
@@ -294,18 +294,18 @@
 	inset-block-end: -6px;
 	inset-inline-end: -6px;
 	box-sizing: content-box;
-	padding: var(--suite-space-1);
-	border: 2px solid var(--suite-bg);
-	border-radius: var(--suite-radius-full);
-	background: var(--suite-danger-fill);
-	color: var(--suite-danger-fill-text);
+	padding: var(--openware-space-1);
+	border: 2px solid var(--openware-bg);
+	border-radius: var(--openware-radius-full);
+	background: var(--openware-danger-fill);
+	color: var(--openware-danger-fill-text);
 }
 
 .tool-page__alert {
-	margin: var(--suite-space-2) 0 var(--suite-space-2);
-	color: var(--suite-text);
-	font-size: var(--suite-font-size-lg);
-	font-weight: var(--suite-font-weight-bold);
+	margin: var(--openware-space-2) 0 var(--openware-space-2);
+	color: var(--openware-text);
+	font-size: var(--openware-font-size-lg);
+	font-weight: var(--openware-font-weight-bold);
 	overflow-wrap: anywhere;
 }
 
@@ -314,8 +314,8 @@
 	inset: 0;
 	display: grid;
 	place-items: center;
-	padding: var(--suite-space-6);
-	background: var(--suite-bg);
+	padding: var(--openware-space-6);
+	background: var(--openware-bg);
 	text-align: center;
 }
 
@@ -323,13 +323,13 @@
 	display: flex;
 	flex-direction: column;
 	align-items: center;
-	gap: var(--suite-space-3);
+	gap: var(--openware-space-3);
 	max-inline-size: 22rem;
 }
 
 /* Fast apps connect before the overlay's content shows, so a quick start does not flash. */
 .start-overlay[data-state="starting"] .start-overlay__content {
-	animation: start-overlay-in var(--motion) var(--suite-easing) 150ms both;
+	animation: start-overlay-in var(--motion) var(--openware-easing) 150ms both;
 }
 
 @keyframes start-overlay-in {
@@ -340,8 +340,8 @@
 }
 
 .start-overlay__message {
-	margin: var(--suite-space-2) 0 0;
-	color: var(--suite-text-muted);
+	margin: var(--openware-space-2) 0 0;
+	color: var(--openware-text-muted);
 }
 
 /* Focus lands here after a restart, so screen readers announce the new attempt; nothing to draw. */
@@ -350,9 +350,9 @@
 }
 
 .start-overlay[data-state="failed"] .start-overlay__message {
-	color: var(--suite-text);
-	font-size: var(--suite-font-size-lg);
-	font-weight: var(--suite-font-weight-bold);
+	color: var(--openware-text);
+	font-size: var(--openware-font-size-lg);
+	font-weight: var(--openware-font-weight-bold);
 }
 
 .start-overlay__progress {
@@ -361,6 +361,6 @@
 }
 
 .start-overlay__hint {
-	margin: 0 0 var(--suite-space-2);
-	color: var(--suite-text-muted);
+	margin: 0 0 var(--openware-space-2);
+	color: var(--openware-text-muted);
 }

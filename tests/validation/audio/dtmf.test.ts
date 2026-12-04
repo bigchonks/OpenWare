@@ -1,4 +1,4 @@
-import { type Audio, componentDb, lengthSeconds, spectrum } from "@suite/e2e/audio";
+import { type Audio, componentDb, lengthSeconds, spectrum } from "@openware/e2e/audio";
 import { expect, test } from "vitest";
 import { emptyEditor, expectNear, exported, TOLERANCE } from "./support.ts";
 

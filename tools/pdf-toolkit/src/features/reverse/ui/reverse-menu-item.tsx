@@ -1,4 +1,4 @@
-import type { HeadlessSession, PdfState } from "@suite/tool-sdk/headless";
+import type { HeadlessSession, PdfState } from "@openware/tool-sdk/headless";
 import { canReverse } from "../state.ts";
 
 export function ReverseMenuItem(props: { session: HeadlessSession<PdfState> }) {

@@ -1,5 +1,5 @@
 {
-	"name": "@suite/tool-sdk",
+	"name": "@openware/tool-sdk",
 	"version": "1.0.0",
 	"private": true,
 	"type": "module",
@@ -12,7 +12,7 @@
 		"./theme": "./src/theme.ts",
 		"./text": "./src/text.ts",
 		"./languages.json": "./src/languages.json",
-		"./styles.css": "./styles/suite.css",
+		"./styles.css": "./styles/openware.css",
 		"./theme.json": "./styles/theme.json"
 	},
 	"scripts": {

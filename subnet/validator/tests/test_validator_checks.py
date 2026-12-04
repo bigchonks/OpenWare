@@ -4,9 +4,9 @@ from dataclasses import dataclass
 
 import pytest
 
-from suite_chain.chain import Neuron
-from suite_shared.ledger import GENESIS, Record, digest, make_record
-from suite_shared.sealing import (
+from openware_chain.chain import Neuron
+from openware_shared.ledger import GENESIS, Record, digest, make_record
+from openware_shared.sealing import (
     Bundle,
     CommitmentEntry,
     SealError,
@@ -15,8 +15,8 @@ from suite_shared.sealing import (
     seal,
     sha256,
 )
-from suite_validator.tasks import Task, verify_task
-from suite_validator.weights import check_round, compute_weights
+from openware_validator.tasks import Task, verify_task
+from openware_validator.weights import check_round, compute_weights
 
 
 @dataclass

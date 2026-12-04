@@ -1,4 +1,4 @@
-import { expect, fixtureFile, test } from "@suite/e2e";
+import { expect, fixtureFile, test } from "@openware/e2e";
 
 test("opens a PDF, selects pages and saves it", async ({ page, openTool }) => {
 	const tool = await openTool("pdf-toolkit");

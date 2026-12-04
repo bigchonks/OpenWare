@@ -1,8 +1,9 @@
-import type { EnvironmentConfig } from "@suite/platform/environments";
-import { MemoryBucket } from "@suite/platform/testing";
+import type { EnvironmentConfig } from "@openware/platform/environments";
+import { MemoryBucket } from "@openware/platform/testing";
 import postgres from "postgres";
 import { parseConfig } from "../config.ts";
-import { type AccountsContext, handleAccounts } from "../handler.ts";
+import type { AccountsContext } from "../context.ts";
+import { handleAccounts } from "../handler.ts";
 import { siteRelease } from "../site-release.ts";
 import { AccountStore } from "../store.ts";
 import { migrate } from "./migrate.ts";

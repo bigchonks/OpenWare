@@ -1,4 +1,4 @@
-import { CAPABILITIES, type Capability } from "@suite/tool-sdk/protocol";
+import { CAPABILITIES, type Capability } from "@openware/tool-sdk/protocol";
 
 export const ENVIRONMENTS = ["staging", "production"] as const;
 export type Environment = (typeof ENVIRONMENTS)[number];
@@ -33,10 +33,24 @@ export interface ToolRelease {
 	project: string;
 	capabilities: Capability[];
 	telemetry_events: string[];
+	/**
+	 * The file name extensions the tool opens when another app hands it a file, such as `.wav`,
+	 * from its manifest. Left out when it names none.
+	 */
+	opens?: string[];
 	build: string;
 	commit: string;
-	/** A desktop tool's downloads, one per system. A browser tool has none and leaves this out. */
+	/**
+	 * The downloads people install, one per system: a desktop tool's program, or a browser tool's
+	 * desktop version. A tool that runs only in the browser leaves this out.
+	 */
 	downloads?: ToolDownload[];
+	/**
+	 * Says that a tool with downloads also runs in the browser: its build holds the browser app,
+	 * and each download is that app in a desktop window, for use without a connection. Left out
+	 * by a desktop tool, which has no browser app, and by a tool without downloads.
+	 */
+	browser?: true;
 	version?: string;
 	/** The latest versions with listed changes, newest first. */
 	changes?: VersionChanges[];
@@ -54,10 +68,14 @@ export interface Release {
 }
 
 /**
- * The id of the Suite app's entry in a release: the desktop program that installs every other
+ * The id of the Openware app's entry in a release: the desktop program that installs every other
  * app. It is released as a desktop tool is, and no tool may take this id.
  */
-export const SUITE_APP_ID = "suite";
+export const OPENWARE_APP_ID = "openware";
+
+/** Whether the tool's build holds an app the shell can show in a frame. */
+export const runsInBrowser = (tool: Pick<ToolRelease, "downloads" | "browser">): boolean =>
+	(tool.downloads ?? []).length === 0 || tool.browser === true;
 
 export const TOOL_ID = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
 export const BUILD_ID = /^[0-9a-f]{32}$/;
@@ -68,6 +86,8 @@ const MAX_CHANGES = 20;
 const MAX_CHANGE_ITEMS = 50;
 const MAX_CHANGE_TEXT = 300;
 const EVENT = /^[a-z][a-z0-9_]*$/;
+const EXTENSION = /^\.[a-z0-9]{1,10}$/;
+const MAX_OPENS = 100;
 const KNOWN_CAPABILITIES: ReadonlySet<string> = new Set(CAPABILITIES);
 
 export function isEnvironment(value: string): value is Environment {
@@ -161,8 +181,14 @@ function isChangeList(value: unknown): boolean {
 	return new Set((value as VersionChanges[]).map((entry) => entry.version)).size === value.length;
 }
 
+/** One to MAX_OPENS file name extensions, each listed once. */
+const isOpensList = (value: unknown): boolean =>
+	isUniqueList(value, matches(EXTENSION, 11)) && value.length > 0 && value.length <= MAX_OPENS;
+
 const OPTIONAL_CHECKS = {
+	opens: [isOpensList, "opens is invalid"],
 	downloads: [isDownloadList, "downloads are invalid"],
+	browser: [(value: unknown) => value === true, "browser is invalid"],
 	version: [isVersion, "version is invalid"],
 	changes: [isChangeList, "changes are invalid"],
 } as const satisfies Partial<Record<keyof ToolRelease, [(value: unknown) => boolean, string]>>;
@@ -186,6 +212,7 @@ function optionalProblem(tool: Record<string, unknown>): string | null {
 		if (tool[field] !== undefined && !check(tool[field])) return problem;
 	}
 	const downloads = (tool.downloads ?? []) as ToolDownload[];
+	if (tool.browser !== undefined && downloads.length === 0) return "browser needs downloads";
 	const signed = downloads.some((download) => download.signature !== undefined);
 	return signed && tool.version === undefined ? "a signed download needs a version" : null;
 }

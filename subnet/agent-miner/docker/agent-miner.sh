@@ -9,7 +9,7 @@ USER_FOLDER=/home/node/.local/bin
 CALLER_PATH=${PATH:-$SYSTEM_PATH}
 PATH=$SYSTEM_PATH
 export PATH
-cd /home/node/suite/subnet
+cd /home/node/openware/subnet
 if [ ! -x .venv/bin/agent-miner ]; then
     echo "agent-miner: not set up yet; start the miner with docker compose up -d first" >&2
     exit 2

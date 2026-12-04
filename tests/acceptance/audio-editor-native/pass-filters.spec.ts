@@ -1,4 +1,4 @@
-import { componentDb, rmsDb } from "@suite/e2e/audio";
+import { componentDb, rmsDb } from "@openware/e2e/audio";
 import {
 	applyEffect,
 	expect,

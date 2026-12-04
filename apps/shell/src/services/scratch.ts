@@ -1,9 +1,14 @@
-import { type BinaryData, type ScratchEntry, type ScratchUsage, SuiteError } from "@suite/tool-sdk";
-import { byteLength, SCRATCH_MAX_FILES, toArrayBuffer } from "@suite/tool-sdk/protocol";
+import {
+	type BinaryData,
+	OpenwareError,
+	type ScratchEntry,
+	type ScratchUsage,
+} from "@openware/tool-sdk";
+import { byteLength, SCRATCH_MAX_FILES, toArrayBuffer } from "@openware/tool-sdk/protocol";
 
 export const SCRATCH_QUOTA_BYTES = 50 * 1024 * 1024;
 
-const DB_NAME = "suite-scratch";
+const DB_NAME = "openware-scratch";
 const FILES = "files";
 const ENTRIES = "entries";
 
@@ -103,7 +108,7 @@ const entriesOf = (tx: IDBTransaction, tool: string): Promise<EntryRecord[]> =>
 const sum = (entries: EntryRecord[]): number =>
 	entries.reduce((total, entry) => total + entry.size, 0);
 
-const overQuota = () => new SuiteError("QUOTA_EXCEEDED", "Scratch storage quota exceeded");
+const overQuota = () => new OpenwareError("QUOTA_EXCEEDED", "Scratch storage quota exceeded");
 
 /**
  * Per-tool scratch storage in the shell's IndexedDB. Paths are validated by the dispatcher. A tool
@@ -130,7 +135,10 @@ export function createScratch(
 				const previous = entries.find((entry) => entry.path === path);
 				if (previous === undefined && entries.length >= maxFiles) {
 					tx.abort();
-					throw new SuiteError("QUOTA_EXCEEDED", `Scratch storage holds at most ${maxFiles} files`);
+					throw new OpenwareError(
+						"QUOTA_EXCEEDED",
+						`Scratch storage holds at most ${maxFiles} files`,
+					);
 				}
 				if (sum(entries) - (previous?.size ?? 0) + bytes.byteLength > quota) {
 					tx.abort();
@@ -139,9 +147,9 @@ export function createScratch(
 				tx.objectStore(FILES).put(bytes, [tool, path]);
 				tx.objectStore(ENTRIES).put({ tool, path, size: bytes.byteLength }, [tool, path]);
 			}).catch((error: unknown) => {
-				throw error instanceof SuiteError
+				throw error instanceof OpenwareError
 					? error
-					: new SuiteError("UNAVAILABLE", "Scratch storage is unavailable");
+					: new OpenwareError("UNAVAILABLE", "Scratch storage is unavailable");
 			});
 		},
 		delete: (path: string): Promise<void> =>

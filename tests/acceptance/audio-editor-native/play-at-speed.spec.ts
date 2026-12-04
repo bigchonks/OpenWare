@@ -1,5 +1,5 @@
-import { sameSamples } from "@suite/e2e/audio";
-import type { NativeLocator } from "@suite/e2e/native";
+import { sameSamples } from "@openware/e2e/audio";
+import type { NativeLocator } from "@openware/e2e/native";
 import {
 	button,
 	expect,

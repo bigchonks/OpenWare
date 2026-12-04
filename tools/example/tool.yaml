@@ -4,6 +4,7 @@ description: Template tool that exercises every bridge capability. Used by the s
 capabilities:
   - files.open
   - files.save
+  - files.send
   - storage.scratch
   - render.submit
   - ui.theme

@@ -1,6 +1,6 @@
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
-import { peakDb } from "@suite/e2e/audio";
+import { peakDb } from "@openware/e2e/audio";
 import { expect, test } from "vitest";
 import type { AudioPlugin } from "../../../packages/tool-sdk/src/headless/index.ts";
 import { ROOT } from "../../harness/validation.ts";
@@ -20,7 +20,7 @@ const BUNDLE = "eg-amp.lv2";
 
 /** Puts eg-amp.lv2 in a plug-in folder and scans for it, as the criteria's given means. */
 async function installPlugin(tool: Editor): Promise<void> {
-	const folder = join(ROOT, "product/fixtures", process.env.SUITE_PROJECT ?? "", BUNDLE);
+	const folder = join(ROOT, "product/fixtures", process.env.OPENWARE_PROJECT ?? "", BUNDLE);
 	const files = readdirSync(folder).map((name) => fixture(`${BUNDLE}/${name}`));
 	await tool.run("plugins.install", { bundle: BUNDLE, files });
 	await tool.run("plugins.rescan");

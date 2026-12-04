@@ -1,4 +1,4 @@
-import type { Release } from "@suite/platform/release";
+import type { Release } from "@openware/platform/release";
 import type { AccountsConfig } from "./config.ts";
 
 /**

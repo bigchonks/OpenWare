@@ -1,5 +1,5 @@
-import { expect, test } from "@suite/e2e";
-import { pdfSummary, zipEntries } from "@suite/e2e/documents";
+import { expect, test } from "@openware/e2e";
+import { pdfSummary, zipEntries } from "@openware/e2e/documents";
 import {
 	alpha,
 	alphaTiles,

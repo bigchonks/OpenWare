@@ -1,26 +1,43 @@
-//! The command line: list the apps, install, update, remove and open them, without the window.
+//! The command line: list the apps, install, update, remove and open them, and sign in and out,
+//! without the window.
 
 use std::io::Write;
 
+use openware_native::text::{t, t_with};
+use openware_native::updates::Channel;
 use serde_json::{Value, json};
-use suite_native::text::{t, t_with};
-use suite_native::updates::Channel;
 
+use crate::model::account::Account;
 use crate::model::folders::Folders;
 use crate::model::rows::{Row, Standing};
 use crate::model::session::Session;
 
-const MODES: [&str; 6] = ["list", "install", "update", "uninstall", "open", "version"];
+const MODES: [&str; 9] = [
+    "list",
+    "install",
+    "update",
+    "uninstall",
+    "open",
+    "version",
+    "sign-in",
+    "sign-out",
+    "account",
+];
+/// The modes of the person's account, which name no app and need no catalog.
+const ACCOUNT_MODES: [&str; 3] = ["sign-in", "sign-out", "account"];
 
 pub fn usage(name: &str) -> String {
     format!(
-        "{name}                          opens the Suite app's window
+        "{name}                          opens the Openware app's window
 {name} list                     lists every app and where it stands on this computer
-{name} install APP...           installs each app, or updates it when it is installed
+{name} install APP...           installs each app, a browser app as a desktop app, or updates it
 {name} update [APP...]          updates each app, or every installed app when none is named
 {name} uninstall APP...         removes each app
 {name} open APP                 starts an installed app, or opens a browser app in the browser
-{name} version                  the Suite app's version
+{name} version                  the Openware app's version
+{name} sign-in                  signs in to your Openware account through the browser
+{name} sign-out                 signs out on this computer
+{name} account                  who is signed in
 An APP is an app's id, as list shows it. Options, before or after the APPs:
   --json                        prints one JSON document in place of text
   --channel stable|preview      follows that channel for this run"
@@ -61,6 +78,9 @@ fn asked(args: &[String]) -> Result<Asked, String> {
             app => asked.apps.push(app.to_owned()),
         }
     }
+    if ACCOUNT_MODES.contains(&asked.mode.as_str()) && !asked.apps.is_empty() {
+        return Err(t_with("cli.extra", &[("mode", &asked.mode)]));
+    }
     let needs_app = matches!(asked.mode.as_str(), "install" | "uninstall" | "open");
     let one_app = asked.mode == "open" && asked.apps.len() != 1;
     if (needs_app && asked.apps.is_empty()) || one_app {
@@ -80,10 +100,11 @@ fn listed(row: &Row, session: &Session) -> Value {
     json!({
         "id": row.id,
         "name": row.name,
-        "kind": if row.standing == Standing::Browser { "browser" } else { "desktop" },
+        "kind": if row.browser { "browser" } else { "desktop" },
         "state": row.standing.as_str(),
         "installed": row.installed,
         "version": row.version,
+        "installable": row.standing == Standing::Available || row.installable(),
         "size": row.size,
         "file": row.standing.on_disk().then(|| file.to_string_lossy().into_owned()),
     })
@@ -103,13 +124,18 @@ fn line(row: &Row) -> String {
 struct Outcome {
     id: String,
     result: Result<Option<String>, String>,
+    /// What the installed app still needs before it opens.
+    notice: Option<String>,
 }
 
 impl Outcome {
     fn json(&self) -> Value {
-        match &self.result {
-            Ok(version) => json!({"id": self.id, "ok": true, "version": version}),
-            Err(problem) => json!({"id": self.id, "ok": false, "problem": problem}),
+        match (&self.result, &self.notice) {
+            (Ok(version), Some(notice)) => {
+                json!({"id": self.id, "ok": true, "version": version, "notice": notice})
+            }
+            (Ok(version), None) => json!({"id": self.id, "ok": true, "version": version}),
+            (Err(problem), _) => json!({"id": self.id, "ok": false, "problem": problem}),
         }
     }
 
@@ -117,10 +143,14 @@ impl Outcome {
         match &self.result {
             Ok(version) => {
                 let version = version.as_deref().unwrap_or_default();
-                t_with(
+                let done = t_with(
                     &format!("cli.done.{mode}"),
                     &[("id", &self.id), ("version", &version)],
-                )
+                );
+                match &self.notice {
+                    Some(notice) => format!("{done}\n{}: {notice}", self.id),
+                    None => done,
+                }
             }
             Err(problem) => format!("{}: {problem}", self.id),
         }
@@ -133,17 +163,127 @@ fn act(session: &Session, mode: &str, id: &str) -> Outcome {
         "open" => session.start(id).map(|()| None),
         _ => session.install(id).map(Some),
     };
+    let installs = !matches!(mode, "uninstall" | "open");
     Outcome {
         id: id.to_owned(),
+        notice: session.view().notices.remove(id).filter(|_| installs),
         result,
+    }
+}
+
+fn account_json(account: &Account) -> Value {
+    let user = &account.user;
+    json!({
+        "user": {"id": user.id, "displayName": user.name, "plan": user.plan},
+        "email": account.email,
+    })
+}
+
+/// Prints what an account mode ended with: `document` with `--json`, else `text`.
+fn say(asked: &Asked, out: &mut dyn Write, document: &Value, text: &str) -> std::io::Result<()> {
+    if asked.json {
+        writeln!(out, "{document}")
+    } else {
+        writeln!(out, "{text}")
+    }
+}
+
+/// Signs in through the browser. The address is printed too, for a computer whose browser
+/// does not open: with `--json` on the error stream, so the output stays one document.
+fn sign_in(
+    asked: &Asked,
+    session: &Session,
+    out: &mut dyn Write,
+    errors: &mut dyn Write,
+) -> std::io::Result<u8> {
+    let mut said = Ok(());
+    let mut announce = |address: &str| {
+        let to: &mut dyn Write = if asked.json { errors } else { out };
+        said = writeln!(to, "{}\n{address}", t("cli.sign-in.open")).and_then(|()| to.flush());
+    };
+    let outcome = session.sign_in(&mut announce);
+    said?;
+    match outcome {
+        Ok(account) => {
+            let mut document = account_json(&account);
+            document["ok"] = Value::Bool(true);
+            let (name, plan) = (&account.user.name, account.user.plan_name());
+            let text = t_with("cli.signed-in", &[("name", name), ("plan", &plan)]);
+            say(asked, out, &document, &text).map(|()| 0)
+        }
+        Err(problem) => say(
+            asked,
+            out,
+            &json!({"ok": false, "problem": problem}),
+            &problem,
+        )
+        .map(|()| 1),
+    }
+}
+
+/// Runs a mode of the person's account: signing in, signing out, and who is signed in.
+fn run_account(
+    asked: &Asked,
+    session: &Session,
+    out: &mut dyn Write,
+    errors: &mut dyn Write,
+) -> std::io::Result<u8> {
+    match asked.mode.as_str() {
+        "sign-in" => sign_in(asked, session, out, errors),
+        "sign-out" => match session.sign_out() {
+            Ok(told) => {
+                let key = if told {
+                    "cli.signed-out"
+                } else {
+                    "cli.signed-out-here"
+                };
+                say(asked, out, &json!({"ok": true, "told": told}), &t(key)).map(|()| 0)
+            }
+            Err(problem) => say(
+                asked,
+                out,
+                &json!({"ok": false, "problem": problem}),
+                &problem,
+            )
+            .map(|()| 1),
+        },
+        _ => {
+            session.check_account();
+            let view = session.view();
+            let Some(account) = view.account else {
+                let nobody = || t("account.problem.nobody");
+                let problem = view.account_problem.unwrap_or_else(nobody);
+                let document = json!({"signedIn": false, "problem": problem});
+                return say(asked, out, &document, &problem).map(|()| 1);
+            };
+            let mut document = account_json(&account);
+            document["signedIn"] = Value::Bool(true);
+            let (name, plan) = (&account.user.name, account.user.plan_name());
+            let text = match &account.email {
+                Some(email) => t_with(
+                    "cli.account-email",
+                    &[("name", name), ("plan", &plan), ("email", email)],
+                ),
+                None => t_with("cli.account", &[("name", name), ("plan", &plan)]),
+            };
+            say(asked, out, &document, &text).map(|()| 0)
+        }
     }
 }
 
 /// Runs the mode the arguments name and returns the exit code: 0 when everything asked for was
 /// done, 1 when something was not, 2 when the arguments make no sense.
-fn run_mode(asked: &Asked, session: &Session, out: &mut dyn Write) -> std::io::Result<u8> {
+fn run_mode(
+    asked: &Asked,
+    session: &Session,
+    out: &mut dyn Write,
+    errors: &mut dyn Write,
+) -> std::io::Result<u8> {
     if let Some(channel) = asked.channel {
         session.follow(channel);
+    }
+    if ACCOUNT_MODES.contains(&asked.mode.as_str()) {
+        return run_account(asked, session, out, errors);
     }
     // Opening and removing an installed app need no answer from the platform.
     let offline_ok = matches!(asked.mode.as_str(), "uninstall" | "open");
@@ -204,15 +344,15 @@ pub fn run(args: &[String], out: &mut dyn Write, errors: &mut dyn Write) -> Opti
     if !wanted(args) {
         return None;
     }
-    let name = "suite";
+    let name = "openware";
     let first = args.first().map(String::as_str).unwrap_or_default();
     let code = match first {
         "help" | "--help" | "-h" => writeln!(out, "{}", usage(name)).map(|()| 0),
-        "version" | "--version" => writeln!(out, "{}", suite_native::version()).map(|()| 0),
+        "version" | "--version" => writeln!(out, "{}", openware_native::version()).map(|()| 0),
         _ => match asked(args) {
             Ok(asked) => {
                 let session = Session::open(Folders::of_person(), || {});
-                run_mode(&asked, &session, out)
+                run_mode(&asked, &session, out, errors)
             }
             Err(problem) => writeln!(errors, "{problem}\n{}", usage(name)).map(|()| 2),
         },
@@ -231,7 +371,15 @@ mod tests {
 
     #[test]
     fn only_a_mode_s_name_asks_for_the_command_line() {
-        for words in [&["list"][..], &["install", "x"], &["--help"], &["version"]] {
+        for words in [
+            &["list"][..],
+            &["install", "x"],
+            &["--help"],
+            &["version"],
+            &["sign-in"],
+            &["sign-out", "--json"],
+            &["account"],
+        ] {
             assert!(wanted(&args(words)), "{words:?}");
         }
         for words in [&[][..], &["song.wav"], &["--json"], &["List"]] {
@@ -269,6 +417,8 @@ mod tests {
             &["list", "--channel", "beta"],
             &["list", "--channel"],
             &["list", "--fast"],
+            &["sign-in", "wave"],
+            &["account", "wave"],
         ] {
             assert!(asked(&args(words)).is_err(), "{words:?}");
         }
@@ -280,14 +430,14 @@ mod tests {
         assert_eq!(run(&args(&["version"]), &mut out, &mut errors), Some(0));
         assert_eq!(
             String::from_utf8(out).unwrap().trim(),
-            suite_native::version()
+            openware_native::version()
         );
         let mut out = Vec::new();
         assert_eq!(run(&args(&["help"]), &mut out, &mut errors), Some(0));
         assert!(
             String::from_utf8(out)
                 .unwrap()
-                .contains("suite install APP...")
+                .contains("openware install APP...")
         );
         let mut out = Vec::new();
         assert_eq!(run(&args(&["install"]), &mut out, &mut errors), Some(2));

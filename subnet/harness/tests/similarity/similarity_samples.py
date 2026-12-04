@@ -1,4 +1,4 @@
-from suite_harness.similarity.fingerprint import Fingerprints, fingerprint
+from openware_harness.similarity.fingerprint import Fingerprints, fingerprint
 
 
 def added(path: str, text: str, first_line: int = 1) -> dict[str, list[tuple[int, str]]]:
@@ -396,13 +396,13 @@ CSS_ORIGINAL = """\
 .page-grid__list {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
-    gap: var(--suite-space-3);
+    gap: var(--openware-space-3);
     padding: 0;
     list-style: none;
 }
 
 .page-grid__page[aria-pressed="true"] {
-    outline: 2px solid var(--suite-focus);
+    outline: 2px solid var(--openware-focus);
     outline-offset: 2px;
 }
 """
@@ -412,11 +412,11 @@ CSS_UNRELATED = """\
     display: flex;
     justify-content: flex-end;
     align-items: center;
-    margin-block-start: var(--suite-space-4);
+    margin-block-start: var(--openware-space-4);
 }
 
 .merge-panel__file:hover {
-    background: var(--suite-surface-raised);
+    background: var(--openware-surface-raised);
     cursor: grab;
 }
 """

@@ -1,4 +1,4 @@
-import { integratedLoudness, rmsDb } from "@suite/e2e/audio";
+import { integratedLoudness, rmsDb } from "@openware/e2e/audio";
 import {
 	applyEffect,
 	expectNear,

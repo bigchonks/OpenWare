@@ -6,25 +6,25 @@
 .settings-layout {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr) minmax(17rem, 22rem);
-	gap: var(--suite-space-6);
+	gap: var(--openware-space-6);
 	align-items: start;
 }
 
 .settings-layout__main {
 	display: grid;
-	gap: var(--suite-space-6);
+	gap: var(--openware-space-6);
 	min-inline-size: 0;
 }
 
 .settings-card {
-	gap: var(--suite-space-5);
-	padding: var(--suite-space-6);
+	gap: var(--openware-space-5);
+	padding: var(--openware-space-6);
 }
 
 .settings-card__header {
 	display: flex;
 	align-items: flex-start;
-	gap: var(--suite-space-3);
+	gap: var(--openware-space-3);
 }
 
 .settings-card__heading {
@@ -33,13 +33,13 @@
 
 .settings-card__heading > h2 {
 	margin: 0;
-	font-size: var(--suite-font-size-lg);
-	line-height: var(--suite-control-height);
+	font-size: var(--openware-font-size-lg);
+	line-height: var(--openware-control-height);
 }
 
 .settings-card__description {
 	margin: 0;
-	color: var(--suite-text-muted);
+	color: var(--openware-text-muted);
 }
 
 .settings-card > .settings-card__link {
@@ -51,14 +51,14 @@
 	display: grid;
 	grid-template-columns: auto minmax(0, 1fr) auto;
 	align-items: center;
-	gap: var(--suite-space-4);
+	gap: var(--openware-space-4);
 	margin: 0;
-	padding: var(--suite-space-3) var(--suite-space-4);
+	padding: var(--openware-space-3) var(--openware-space-4);
 }
 
 .usage-row__main {
 	display: grid;
-	gap: var(--suite-space-1);
+	gap: var(--openware-space-1);
 	min-inline-size: 0;
 }
 
@@ -67,18 +67,18 @@
 	flex-wrap: wrap;
 	align-items: baseline;
 	justify-content: space-between;
-	gap: 0 var(--suite-space-3);
+	gap: 0 var(--openware-space-3);
 }
 
 .usage-row__name {
-	font-weight: var(--suite-font-weight-medium);
+	font-weight: var(--openware-font-weight-medium);
 	overflow-wrap: anywhere;
 }
 
 .usage-row__amount,
 .usage-row__files {
-	color: var(--suite-text-muted);
-	font-size: var(--suite-font-size-sm);
+	color: var(--openware-text-muted);
+	font-size: var(--openware-font-size-sm);
 	font-variant-numeric: tabular-nums;
 }
 
@@ -90,7 +90,7 @@
 .settings-facts > div {
 	display: grid;
 	gap: 2px;
-	padding-block: var(--suite-space-3);
+	padding-block: var(--openware-space-3);
 }
 
 .settings-facts > div:first-child {
@@ -102,12 +102,12 @@
 }
 
 .settings-facts > div + div {
-	border-block-start: 1px solid var(--suite-border);
+	border-block-start: 1px solid var(--openware-border);
 }
 
 .settings-facts dt {
-	color: var(--suite-text-muted);
-	font-size: var(--suite-font-size-sm);
+	color: var(--openware-text-muted);
+	font-size: var(--openware-font-size-sm);
 }
 
 .settings-facts dd {
@@ -123,13 +123,13 @@
 
 @media (max-width: 559.98px) {
 	.settings-card {
-		padding: var(--suite-space-5) var(--suite-space-4);
+		padding: var(--openware-space-5) var(--openware-space-4);
 	}
 
 	.usage-row {
 		grid-template-columns: minmax(0, 1fr) auto;
-		gap: var(--suite-space-3);
-		padding-inline: var(--suite-space-3);
+		gap: var(--openware-space-3);
+		padding-inline: var(--openware-space-3);
 	}
 
 	.usage-row > .app-tile {

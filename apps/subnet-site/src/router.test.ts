@@ -20,12 +20,12 @@ describe("parseRoute", () => {
 
 describe("titleFor", () => {
 	it.each<[Route, string]>([
-		[{ page: "overview" }, "Suite subnet"],
-		[{ page: "rounds" }, "Rounds · Suite subnet"],
-		[{ page: "round", number: 12 }, "Round 12 · Suite subnet"],
-		[{ page: "ledger" }, "Ledger · Suite subnet"],
-		[{ page: "owner" }, "Owner · Suite subnet"],
-		[{ page: "missing" }, "Page not found · Suite subnet"],
+		[{ page: "overview" }, "Openware subnet"],
+		[{ page: "rounds" }, "Rounds · Openware subnet"],
+		[{ page: "round", number: 12 }, "Round 12 · Openware subnet"],
+		[{ page: "ledger" }, "Ledger · Openware subnet"],
+		[{ page: "owner" }, "Owner · Openware subnet"],
+		[{ page: "missing" }, "Page not found · Openware subnet"],
 	])("names %j", (route, title) => {
 		expect(titleFor(route)).toBe(title);
 	});

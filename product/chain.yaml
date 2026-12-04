@@ -1,6 +1,6 @@
-# Subnet hyperparameters the owner sets, from PLAN.md section 3. `suite-subnet setup` applies them
-# and `suite-subnet status` reports any difference from the chain (docs/guides/operations.md).
-# weights_version is not listed: it is WEIGHTS_VERSION in subnet/shared/src/suite_shared/incentives.py,
+# Subnet hyperparameters the owner sets, from PLAN.md section 3. `openware-subnet setup` applies them
+# and `openware-subnet status` reports any difference from the chain (docs/guides/operations.md).
+# weights_version is not listed: it is WEIGHTS_VERSION in subnet/shared/src/openware_shared/incentives.py,
 # bumped with every scoring code change. Validated against schemas/chain.schema.json.
 hyperparameters:
   tempo: 360                              # blocks per epoch, about 72 minutes

@@ -4,7 +4,7 @@ import { type Served, serve as serveMcp } from "./mcp.ts";
 import { AgentSession } from "./session.ts";
 
 // A browser tool's command line and its Model Context Protocol server, over the headless session
-// its src/headless.ts creates in Node: what suite_native::agent is for a native tool, with the
+// its src/headless.ts creates in Node: what openware_native::agent is for a native tool, with the
 // same modes, tools and words (docs/agents.md).
 
 export type { Catalog } from "./catalog.ts";

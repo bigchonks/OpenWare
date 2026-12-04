@@ -2,15 +2,15 @@ from pathlib import Path
 
 import pytest
 
-from suite_harness.quality import quality_factor
-from suite_harness.scoring import (
+from openware_harness.quality import quality_factor
+from openware_harness.scoring import (
     maintenance_value,
     perf_value,
     submission_score,
     submission_value,
 )
-from suite_shared.repo import find_root
-from suite_shared.scoring import QualitySettings, load_scoring
+from openware_shared.repo import find_root
+from openware_shared.scoring import QualitySettings, load_scoring
 
 SCORING = load_scoring(find_root(Path(__file__)))
 

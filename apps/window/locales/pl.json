@@ -1,0 +1,9 @@
+{
+	"app.name": "Openware",
+	"save.title": "Zapisz plik",
+	"problem.app": "Ten program nie zawiera żadnej aplikacji. Pobierz aplikację ze strony Openware lub zainstaluj ją za pomocą aplikacji Openware.",
+	"problem.damaged": "To pobranie aplikacji jest uszkodzone ({reason}). Pobierz aplikację ponownie ze strony Openware lub zainstaluj ją za pomocą aplikacji Openware.",
+	"problem.channel": "{channel} nie jest kanałem aktualizacji.",
+	"problem.webview2": "Do wyświetlenia aplikacji potrzebny jest Microsoft Edge WebView2. Zainstaluj go ze strony https://go.microsoft.com/fwlink/p/?LinkId=2124703 i otwórz aplikację ponownie.",
+	"problem.engine": "Nie udało się otworzyć okna aplikacji: {reason}"
+}

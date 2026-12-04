@@ -1,11 +1,11 @@
-//! What the Suite app paints itself, in the theme's colours: the signature gradient of accent,
+//! What the Openware app paints itself, in the theme's colours: the signature gradient of accent,
 //! info and success, as the website draws it, and the glows behind the page and the tiles.
 
 use eframe::egui::epaint::{Mesh, PathShape, PathStroke, RectShape, Shadow};
 use eframe::egui::{
     Color32, CornerRadius, Painter, Pos2, Rect, Shape, Stroke, StrokeKind, Ui, pos2, vec2,
 };
-use suite_native::ui;
+use openware_native::ui;
 
 /// A colour between two, `part` of the way from `from` to `to`.
 fn between(from: Color32, to: Color32, part: f32) -> Color32 {
@@ -117,7 +117,7 @@ pub fn halo(painter: &Painter, rect: Rect, radius: CornerRadius, color: Color32)
     painter.add(light.as_shape(rect, radius));
 }
 
-/// The Suite mark, as the website draws it: three app tiles and a dot on an accent square.
+/// The Openware mark, as the website draws it: three app tiles and a dot on an accent square.
 pub fn mark(ui: &mut Ui, side: f32) {
     let (rect, _) = ui.allocate_exact_size(vec2(side, side), eframe::egui::Sense::hover());
     let [fill, ink] = ["accent-fill", "accent-fill-text"].map(|token| ui::color(ui, token));

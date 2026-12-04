@@ -1,4 +1,4 @@
-import { lengthSeconds, rmsDb, zeroCrossingFrequency } from "@suite/e2e/audio";
+import { lengthSeconds, rmsDb, zeroCrossingFrequency } from "@openware/e2e/audio";
 import { expect, test } from "vitest";
 import type { AudioSaveOptions } from "../../../packages/tool-sdk/src/headless/index.ts";
 import {

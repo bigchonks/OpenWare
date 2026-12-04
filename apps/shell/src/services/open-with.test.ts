@@ -12,7 +12,14 @@ vi.mock("../router.ts", () => ({
 const navigate = page.navigate;
 vi.mock("../releases.ts", () => ({
 	releases: {
-		tools: () => [{ id: "viewer", name: "Viewer", capabilities: ["files.open"] } as ShellTool],
+		tools: () => [
+			{
+				id: "viewer",
+				name: "Viewer",
+				capabilities: ["files.open"],
+				opens: [],
+			} as unknown as ShellTool,
+		],
 	},
 }));
 
@@ -41,7 +48,7 @@ describe("open with", () => {
 		resolve(FILE);
 		await opening;
 		expect(toastState.isLeaving(toastState.toasts()[0]?.id ?? 0)).toBe(true);
-		expect(handoffState.waitingFor("viewer")?.name).toBe("notes.txt");
+		expect(handoffState.waitingFor("viewer")?.files[0]?.name).toBe("notes.txt");
 		expect(navigate).toHaveBeenCalledWith("/t/viewer");
 	});
 
@@ -67,7 +74,7 @@ describe("open with", () => {
 		resolve(FILE);
 		await opening;
 		expect(navigate).not.toHaveBeenCalled();
-		expect(handoffState.waitingFor("viewer")?.name).toBe("notes.txt");
+		expect(handoffState.waitingFor("viewer")?.files[0]?.name).toBe("notes.txt");
 		const offer = toastState.toasts().at(-1);
 		expect(offer).toMatchObject({
 			source: { from: "shell" },
@@ -109,13 +116,13 @@ describe("open with", () => {
 
 		it("when the app takes the file", async () => {
 			await offerFromAnotherPage();
-			expect(handoffState.take("viewer")?.name).toBe("notes.txt");
+			expect(handoffState.take("viewer")[0]?.name).toBe("notes.txt");
 			await expectWithdrawn();
 		});
 
 		it("when the app does not open that type of file", async () => {
 			await offerFromAnotherPage();
-			expect(handoffState.take("viewer", ["application/pdf"])).toBeNull();
+			expect(handoffState.take("viewer", ["application/pdf"])).toEqual([]);
 			await expectWithdrawn();
 		});
 
@@ -127,9 +134,9 @@ describe("open with", () => {
 
 		it("when another file takes its place", async () => {
 			await offerFromAnotherPage();
-			handoffState.offer("viewer", { ...FILE, name: "later.txt" });
+			handoffState.offer("viewer", [{ ...FILE, name: "later.txt" }]);
 			await expectWithdrawn();
-			expect(handoffState.waitingFor("viewer")?.name).toBe("later.txt");
+			expect(handoffState.waitingFor("viewer")?.files[0]?.name).toBe("later.txt");
 		});
 	});
 
@@ -143,7 +150,7 @@ describe("open with", () => {
 		await opening;
 		expect(navigate).not.toHaveBeenCalled();
 		expect(messages()).toEqual([]);
-		expect(handoffState.waitingFor("viewer")?.name).toBe("notes.txt");
+		expect(handoffState.waitingFor("viewer")?.files[0]?.name).toBe("notes.txt");
 	});
 
 	it("says the file could not be opened and stays on the page when loading fails", async () => {

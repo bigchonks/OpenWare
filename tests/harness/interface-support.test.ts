@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { expectRuns, headlessCommands, used, within } from "./interface-support.ts";
 
-const folder = mkdtempSync(join(tmpdir(), "suite-interface-support-"));
+const folder = mkdtempSync(join(tmpdir(), "openware-interface-support-"));
 afterAll(() => rmSync(folder, { recursive: true, force: true }));
 
 /** A stand-in for a headless binary: a shell script that notes its process id, then runs `body`. */

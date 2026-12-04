@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { handleAccounts, ROUTE_NAMES } from "../src/handler.ts";
+import { SESSION_SECONDS } from "../src/store.ts";
 import { Browser, ORIGIN, STAGING, type TestApi, testApi } from "./api.ts";
 
 let api: TestApi;
@@ -168,6 +169,28 @@ describe("sign-in", () => {
 			response: forged,
 		});
 		expect(refused.status).toBe(400);
+		expect((await refused.json()).error.code).toBe("UNKNOWN_PASSKEY");
+	});
+
+	it("renews a session in use, and sends the cookie again with its new lifetime", async () => {
+		const browser = new Browser(api);
+		const { user } = await (await browser.signUp("Radia")).json();
+		const cookie = browser.cookie;
+		const fresh = await browser.request("GET", "/api/me");
+		expect(fresh.headers.get("Set-Cookie")).toBeNull();
+
+		await api.sql`
+			UPDATE sessions SET expires_at = now() + interval '20 days' WHERE user_id = ${user.id}`;
+		const renewed = await browser.request("GET", "/api/me");
+		expect(renewed.headers.get("Set-Cookie")).toBe(
+			`${cookie}; Path=/api; HttpOnly; SameSite=Lax; Max-Age=${SESSION_SECONDS}`,
+		);
+		expect((await renewed.json()).user.displayName).toBe("Radia");
+		const [session] = await api.sql`
+			SELECT expires_at > now() + interval '29 days' AS renewed FROM sessions
+			WHERE user_id = ${user.id}`;
+		expect(session?.renewed).toBe(true);
+		expect((await browser.request("GET", "/api/me")).headers.get("Set-Cookie")).toBeNull();
 	});
 });
 
@@ -290,7 +313,7 @@ describe("signed out", () => {
 			(name) =>
 				name === "GET /api/me" || name === "POST /api/telemetry" || name.includes(" /api/auth/"),
 		);
-		expect(open).toHaveLength(8);
+		expect(open).toHaveLength(18);
 		const browser = new Browser(api);
 		for (const name of ROUTE_NAMES.filter((route) => !open.includes(route))) {
 			const [method = "", path = ""] = name.split(" ");

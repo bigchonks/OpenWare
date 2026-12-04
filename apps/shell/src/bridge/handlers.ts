@@ -1,16 +1,29 @@
-import type { Handlers } from "@suite/tool-sdk/protocol";
+import type { Handlers } from "@openware/tool-sdk/protocol";
 import type { ShellTool } from "../releases.ts";
 import { account } from "../services/account.ts";
 import { listCloudFiles, openCloudFile, saveCloudFile } from "../services/cloud.ts";
-import { openFilesFor, saveFileFor } from "../services/files.ts";
+import { openFilesFor, saveFileFor, sendFilesFor } from "../services/files.ts";
 import { type ModalOwner, modalState } from "../services/modal.ts";
 import { createScratch } from "../services/scratch.ts";
+import { openSignIn } from "../services/sign-in.ts";
 import { appSource } from "../services/source.ts";
 import { record, send } from "../services/telemetry.ts";
 import { toastState } from "../services/toasts.ts";
 
 // Until Phase 8 no plan includes a feature, and render jobs get an id but are neither kept nor run.
 let renderJobs = 0;
+
+/**
+ * Offers sign-in to a signed-out person before an app saves to the cloud or opens the cloud's
+ * files, so an app needs no sign-in control of its own and a page without Openware's header
+ * still leads to the account. An account that gave no answer is asked for once more first.
+ * Whatever the person does, the call that follows says how it went.
+ */
+async function offerSignIn(): Promise<void> {
+	await account.currentUser();
+	if (account.state().status === "unavailable") await account.refresh();
+	if (account.state().status === "signed-out") await openSignIn();
+}
 
 /**
  * Answers one app's bridge calls. `session` marks the dialogs the app asks for, so the host can
@@ -22,6 +35,7 @@ export function createHandlers(tool: ShellTool, session: ModalOwner = {}): Handl
 	return {
 		"files.open": (options) => openFilesFor(tool, options, session),
 		"files.save": async (request) => ({ saved: await saveFileFor(tool, request) }),
+		"files.send": ({ files }) => sendFilesFor(tool, files, session),
 		"storage.scratch.read": ({ path }) => scratch.read(path),
 		"storage.scratch.write": async ({ path, data }) => {
 			await scratch.write(path, data);
@@ -52,9 +66,13 @@ export function createHandlers(tool: ShellTool, session: ModalOwner = {}): Handl
 		},
 		"user.current": () => account.currentUser(),
 		"cloud.list": ({ accept }) => listCloudFiles(accept),
-		"cloud.save": (request) => saveCloudFile(request),
+		"cloud.save": async (request) => {
+			await offerSignIn();
+			return saveCloudFile(request);
+		},
 		"cloud.open": async ({ id }) => {
 			if (id !== undefined) return openCloudFile(id);
+			await offerSignIn();
 			const files = await listCloudFiles();
 			const chosen = await modalState.open({ kind: "choose-cloud", source, files }, session);
 			return chosen === null ? null : openCloudFile(chosen);

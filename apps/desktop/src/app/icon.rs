@@ -17,9 +17,9 @@ fn cover(x: usize, y: usize, (left, top): (f32, f32), side: f32, radius: f32) ->
 
 pub fn icon() -> IconData {
     let (side, gap, margin) = (24.0, 6.0, 5.0);
-    // The suite's accent, and its lighter shade for the square that marks one app of the four.
+    // Openware's accent, and its lighter shade for the square that marks one app of the four.
     let [accent, mark] =
-        ["accent-fill", "accent"].map(|token| suite_native::ui::color_of(true, token));
+        ["accent-fill", "accent"].map(|token| openware_native::ui::color_of(true, token));
     let mut rgba = vec![0u8; SIDE * SIDE * 4];
     for (index, pixel) in rgba.as_chunks_mut::<4>().0.iter_mut().enumerate() {
         let (x, y) = (index % SIDE, index / SIDE);

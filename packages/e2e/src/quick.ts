@@ -11,10 +11,10 @@ export const QUICK_TIMEOUT_MS = 2_000;
 
 let listed: Set<string> | undefined;
 
-/** The harness's list of tests that failed on the base, from SUITE_QUICK_TESTS. */
+/** The harness's list of tests that failed on the base, from OPENWARE_QUICK_TESTS. */
 function quickTests(): Set<string> {
 	if (listed === undefined) {
-		const path = process.env.SUITE_QUICK_TESTS;
+		const path = process.env.OPENWARE_QUICK_TESTS;
 		const rows = path ? (JSON.parse(readFileSync(path, "utf8")) as string[][]) : [];
 		listed = new Set(rows.map((row) => row.join("\n")));
 	}

@@ -16,7 +16,7 @@ from typing import Any
 
 import yaml
 
-from suite_shared.repo import working_tree_files
+from openware_shared.repo import working_tree_files
 
 ROOT = Path(__file__).resolve().parents[2]
 KEEP = ("product/", "schemas/", "tools/pdf-toolkit/", "tools/example/")

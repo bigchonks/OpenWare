@@ -1,5 +1,5 @@
+import { signIn } from "@openware/e2e";
 import { expect, type Page, test } from "@playwright/test";
-import { signIn } from "@suite/e2e";
 import { colorScheme, openPage, PAGES } from "./helpers.ts";
 
 test("navigation sets the title and moves focus to the new page's heading", async ({ page }) => {
@@ -9,7 +9,7 @@ test("navigation sets the title and moves focus to the new page's heading", asyn
 
 	await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Files" }).click();
 	await expect(page).toHaveURL(/\/files$/);
-	await expect(page).toHaveTitle("Files · Suite");
+	await expect(page).toHaveTitle("Files · Openware");
 	await expect(page.getByRole("heading", { level: 1, name: "Files" })).toBeFocused();
 });
 
@@ -26,7 +26,7 @@ for (const path of ["/nowhere", "/apps/no-such-app", "/t/no-such-app"]) {
 	test(`${path} shows the not-found page`, async ({ page }) => {
 		await page.goto(path);
 		await expect(page.getByRole("heading", { level: 1, name: "Page not found" })).toBeVisible();
-		await expect(page).toHaveTitle("Page not found · Suite");
+		await expect(page).toHaveTitle("Page not found · Openware");
 		await expect(page.getByRole("banner").getByRole("button", { name: "Search" })).toBeVisible();
 		await page.getByRole("main").getByRole("link", { name: "Browse apps" }).click();
 		await expect(page.getByRole("heading", { level: 1, name: "Apps" })).toBeVisible();

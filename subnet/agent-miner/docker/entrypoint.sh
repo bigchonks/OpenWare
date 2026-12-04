@@ -12,9 +12,9 @@ USER_PATH=/home/node/.local/bin:$SYSTEM_PATH
 PATH=$SYSTEM_PATH
 export PATH
 
-REPO=/home/node/suite
+REPO=/home/node/openware
 SECRETS=/run/miner.env
-MARKER=/var/lib/suite-miner/browser-libraries
+MARKER=/var/lib/openware-miner/browser-libraries
 
 fail() {
     echo "miner: $*" >&2
@@ -38,10 +38,10 @@ value() {
 
 secrets() {
     [ -f "$SECRETS" ] || fail "no .env file: compose mounts the one in your clone's root folder"
-    token=$(value SUITE_DEVSIM_TOKEN)
-    server=$(value SUITE_DEVSIM_SERVER)
-    [ -n "$token" ] || fail "put SUITE_DEVSIM_TOKEN=<your token> in the .env file in your clone's root folder"
-    [ -n "$server" ] || fail "put SUITE_DEVSIM_SERVER=<sim address> in the .env file in your clone's root folder"
+    token=$(value OPENWARE_DEVSIM_TOKEN)
+    server=$(value OPENWARE_DEVSIM_SERVER)
+    [ -n "$token" ] || fail "put OPENWARE_DEVSIM_TOKEN=<your token> in the .env file in your clone's root folder"
+    [ -n "$server" ] || fail "put OPENWARE_DEVSIM_SERVER=<sim address> in the .env file in your clone's root folder"
     as_node mkdir -p "$REPO"
     install -o node -g node -m 600 "$SECRETS" "$REPO/.env"
 }
@@ -99,7 +99,7 @@ browser_libraries() {
 
 agent_miner() {
     cd "$REPO/subnet"
-    as_node uv run --package suite-agent-miner agent-miner "$@"
+    as_node uv run --package openware-agent-miner agent-miner "$@"
 }
 
 case "${1:-run}" in

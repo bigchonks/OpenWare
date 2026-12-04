@@ -7,9 +7,9 @@ import threading
 import time
 from pathlib import Path
 
-from suite_agent_miner.agents import with_choices
-from suite_agent_miner.cli_agent import STOPPED, CliAgent, command_line
-from suite_agent_miner.config import CLAUDE
+from openware_agent_miner.agents import with_choices
+from openware_agent_miner.cli_agent import STOPPED, CliAgent, command_line
+from openware_agent_miner.config import CLAUDE
 
 FAKE = """
 import json, pathlib, subprocess, sys, time

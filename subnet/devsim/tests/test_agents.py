@@ -3,7 +3,7 @@
 import json
 
 from devsim.tests.sim_fixture import ROOT
-from suite_devsim import agents
+from openware_devsim import agents
 
 SOURCE = """
 /** The options of save(). Each is optional. */
@@ -29,7 +29,7 @@ export interface AudioSaveOptions {
 
 
 def test_every_projects_file_is_what_the_specs_say_now() -> None:
-    assert agents.stale(ROOT) == [], "run `uv run suite-devsim agents` and commit the files"
+    assert agents.stale(ROOT) == [], "run `uv run openware-devsim agents` and commit the files"
 
 
 def test_save_options_come_from_every_block_of_the_state_module() -> None:

@@ -4,14 +4,14 @@ from pathlib import Path
 from typing import Any
 
 from devsim.tests.sim_fixture import GIT
-from suite_devsim import gitrepo
-from suite_devsim.promote import Promoter
-from suite_devsim.publish import Publisher
-from suite_devsim.settings import Settings
-from suite_devsim.store import Store
-from suite_harness.local.base import PACKAGE_INPUTS
-from suite_releaser.build_id import build_id, digest_tree
-from suite_releaser.version import tool_version
+from openware_devsim import gitrepo
+from openware_devsim.promote import Promoter
+from openware_devsim.publish import Publisher
+from openware_devsim.settings import Settings
+from openware_devsim.store import Store
+from openware_harness.local.base import PACKAGE_INPUTS, WINDOW_INPUTS
+from openware_releaser.build_id import build_id, digest_tree
+from openware_releaser.version import tool_version
 
 OTHER = {
     "id": "example",
@@ -199,8 +199,52 @@ def test_a_browser_tool_cannot_name_downloads_or_its_version_in_its_build(
     )
     publisher.ensure_staging(staging)
     entry = api.current["staging"][0]
-    assert "downloads" not in entry
-    assert entry["version"] == tool_version(settings.repo, staging, "tools/pdf-toolkit")
+    assert "downloads" not in entry and "browser" not in entry
+    version = tool_version(settings.repo, staging, "tools/pdf-toolkit", WINDOW_INPUTS)
+    assert entry["version"] == version
+
+
+def test_a_browser_tool_gets_its_desktop_version_once_packaging_wrote_the_downloads(
+    settings: Settings, tmp_path: Path
+) -> None:
+    staging = gitrepo.head(settings.repo, "staging")
+    tree = built(tmp_path / "stag", "new")
+    dist = tree / "tools/pdf-toolkit/dist"
+    api = FakeReleases([], [])
+    packaged: set[tuple[str, str]] = set()
+    publisher = Publisher(
+        settings.repo,
+        Store(settings.db),
+        lambda: ("pdf-toolkit",),
+        {staging: tree}.get,
+        api,
+        packaged=lambda commit, project: (commit, project) in packaged,
+    )
+    publisher.ensure_staging(staging)
+    alone = api.current["staging"][0]
+    assert "downloads" not in alone and "browser" not in alone, "the browser app does not wait"
+
+    downloads = [
+        {"os": "windows", "arch": "x86_64", "file": "pdf-toolkit-windows-x86_64.exe", "size": 3,
+         "sha256": "a" * 64, "signature": "b" * 128}
+    ]  # fmt: skip
+    (dist / "pdf-toolkit-windows-x86_64.exe").write_text("app")
+    (dist / "downloads.json").write_text(json.dumps(downloads))
+    (dist / "version.txt").write_text("0.0.7\n")
+    packaged.add((staging, "pdf-toolkit"))
+    publisher.ensure_staging(staging)
+    entry = api.current["staging"][0]
+    assert entry["downloads"] == downloads and entry["browser"] is True
+    assert entry["version"] == "0.0.7", "the version the downloads were signed with"
+    assert entry["build"] == build_id(digest_tree(dist)) != alone["build"]
+    assert api.calls == [
+        "upload pdf-toolkit",
+        f"publish {staging[:6]}",
+        "upload pdf-toolkit",
+        f"publish {staging[:6]}",
+    ]
+    publisher.ensure_staging(staging)
+    assert len(api.calls) == 4, "a packaged head is published once more and then stands"
 
 
 def test_an_entry_carries_the_tools_version_and_its_latest_changes(
@@ -228,10 +272,11 @@ def test_an_entry_carries_the_tools_version_and_its_latest_changes(
     )
     publisher.ensure_staging(staging)
     entry = api.current["staging"][0]
-    expected = tool_version(settings.repo, staging, "tools/pdf-toolkit")
+    expected = tool_version(settings.repo, staging, "tools/pdf-toolkit", WINDOW_INPUTS)
     assert entry["version"] == expected and expected.count(".") == 2
     assert entry["changes"] == changes
-    assert asked[0] == ("pdf-toolkit", "tools/pdf-toolkit", (), staging)
+    assert asked[0] == ("pdf-toolkit", "tools/pdf-toolkit", WINDOW_INPUTS, staging)
+    assert publisher.inputs("pdf-toolkit") == WINDOW_INPUTS, "the shell and the desktop window"
 
     native = Publisher(
         settings.repo, Store(settings.db), lambda: (), lambda _: None, api, None, lambda _: True
@@ -289,7 +334,8 @@ def test_an_unchanged_build_keeps_the_commit_it_was_first_made_from(
     assert published(first)["commit"] == first
     entry = published(second)
     assert entry["commit"] == first, "the build is the one made from the first commit"
-    assert entry["version"] == tool_version(settings.repo, second, "tools/pdf-toolkit")
+    version = tool_version(settings.repo, second, "tools/pdf-toolkit", WINDOW_INPUTS)
+    assert entry["version"] == version
     assert published(third)["commit"] == third
 
     api.current["staging"][0]["commit"] = second
@@ -356,3 +402,26 @@ def test_a_promotion_that_fails_in_any_way_is_ended_and_says_why(
     assert found is not None
     assert (found["status"], found["message"]) == ("error", "KeyError: 'priority'")
     assert found["finished_at"] is not None
+
+
+def test_an_entry_another_publisher_adds_during_the_uploads_stays_in_the_release(
+    settings: Settings, tmp_path: Path
+) -> None:
+    staging = gitrepo.head(settings.repo, "staging")
+    tree = built(tmp_path / "stag", "new")
+    openware = OTHER | {"id": "openware", "project": "openware", "build": "5" * 32}
+
+    class Restarted(FakeReleases):
+        """A release service that started empty: the platform puts the Openware app back while
+        the sim uploads its own builds."""
+
+        def upload_build(self, tool: str, build: str, root: Path) -> None:
+            super().upload_build(tool, build, root)
+            self.current["staging"] = [*self.current["staging"], openware]
+
+    api = Restarted([], [])
+    publisher = Publisher(
+        settings.repo, Store(settings.db), lambda: ("pdf-toolkit",), {staging: tree}.get, api
+    )
+    publisher.ensure_staging(staging)
+    assert {t["id"] for t in api.current["staging"]} == {"pdf-toolkit", "openware"}

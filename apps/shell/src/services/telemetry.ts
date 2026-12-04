@@ -1,4 +1,5 @@
-import type { TelemetryProps } from "@suite/tool-sdk";
+import type { TelemetryProps } from "@openware/tool-sdk";
+import { windowHeaders } from "./desktop-window.ts";
 
 interface TelemetryRecord {
 	at: number;
@@ -49,7 +50,7 @@ export function send(source: string, name: string, props: TelemetryProps = {}): 
 		method: "POST",
 		credentials: "omit",
 		keepalive: true,
-		headers: { "Content-Type": "application/json" },
+		headers: { "Content-Type": "application/json", ...windowHeaders() },
 		body: JSON.stringify({ tool: source, name, props }),
 	}).catch(() => {});
 }
@@ -66,8 +67,8 @@ function telemetryLog(): readonly TelemetryRecord[] {
 
 declare global {
 	interface Window {
-		suiteTelemetry?: () => readonly TelemetryRecord[];
+		openwareTelemetry?: () => readonly TelemetryRecord[];
 	}
 }
 
-window.suiteTelemetry = telemetryLog;
+window.openwareTelemetry = telemetryLog;

@@ -27,34 +27,34 @@ import {
 } from "./scaffold/scaffold.ts";
 import { checkSecurity } from "./security/index.ts";
 
-const USAGE = `Usage: suite <command> [options]
+const USAGE = `Usage: openware <command> [options]
 
 Checks:
-  suite check [paths...] [--json]   Structure checker for tools/ (or only the tools of the given
+  openware check [paths...] [--json]   Structure checker for tools/ (or only the tools of the given
                                     paths, reporting those paths)
         [--changed <file>]          Findings in the paths listed in <file> ignore the baseline
         [--no-baseline]             Report findings that structure-baseline.yaml accepts
-  suite check:deps [--json]         Generated dependency-cruiser import rules
-  suite check:policy [--json]       Pinned versions, catalog references and per-project allowlists
-  suite check:knip [--json]         Unused files and exports, unlisted packages (knip)
-  suite check:security [paths...] [--json]
+  openware check:deps [--json]         Generated dependency-cruiser import rules
+  openware check:policy [--json]       Pinned versions, catalog references and per-project allowlists
+  openware check:knip [--json]         Unused files and exports, unlisted packages (knip)
+  openware check:security [paths...] [--json]
                                     Static security scan of tools/ (parsed, never run), or only of
                                     the tools of the given paths
-  suite check:rust                  cargo clippy (warnings are errors) and cargo fmt --check
+  openware check:rust                  cargo clippy (warnings are errors) and cargo fmt --check
 
 Ratchet:
-  suite metrics [tools...] [--json] Architecture metrics per tool
-  suite baseline write              Record the current findings of suite check in structure-baseline.yaml
+  openware metrics [tools...] [--json] Architecture metrics per tool
+  openware baseline write              Record the current findings of openware check in structure-baseline.yaml
 
 Releases:
-  suite registry                    Every tool's manifest entry, as JSON, for release builds
+  openware registry                    Every tool's manifest entry, as JSON, for release builds
 
 Scaffolding:
-  suite new feature <tool> <feature>
-  suite new logic <tool> <feature> <name>
-  suite new component <tool> <feature> <Name>
-  suite new tool <tool> "<Name>"    Owner files for a new tool
-  suite new crate <tool> <name>     Owner command: a WebAssembly crate with its Cargo.toml`;
+  openware new feature <tool> <feature>
+  openware new logic <tool> <feature> <name>
+  openware new component <tool> <feature> <Name>
+  openware new tool <tool> "<Name>"    Owner files for a new tool
+  openware new crate <tool> <name>     Owner command: a WebAssembly crate with its Cargo.toml`;
 
 class UsageError extends Error {}
 
@@ -184,6 +184,7 @@ function registry({ root }: Options): number {
 		project: tool.project,
 		capabilities: tool.capabilities,
 		telemetry_events: tool.telemetryEvents,
+		opens: tool.opens,
 		dir: tool.dir,
 	}));
 	console.log(JSON.stringify({ tools }));

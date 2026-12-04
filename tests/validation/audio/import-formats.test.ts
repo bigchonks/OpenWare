@@ -1,4 +1,4 @@
-import { type Audio, rmsDb, zeroCrossingFrequency } from "@suite/e2e/audio";
+import { type Audio, rmsDb, zeroCrossingFrequency } from "@openware/e2e/audio";
 import { expect, test } from "vitest";
 import {
 	clipSpans,

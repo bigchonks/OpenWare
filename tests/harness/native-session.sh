@@ -92,6 +92,6 @@ ctl.!default { type pulse }
 pcm."Test Output" { type pulse; device test_output; hint { show on; description "Test Output" } }
 pcm."Test Input" { type pulse; device test_input; hint { show on; description "Test Input" } }
 EOF
-export SUITE_ALSA_CONFIG="$session/asoundrc"
+export OPENWARE_ALSA_CONFIG="$session/asoundrc"
 
 "$@"

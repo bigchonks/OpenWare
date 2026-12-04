@@ -1,4 +1,4 @@
-//! Buttons: the suite's pill buttons and its square icon buttons.
+//! Buttons: Openware's pill buttons and its square icon buttons.
 
 use super::theme::{color, size};
 use egui::{
@@ -63,7 +63,7 @@ pub fn toggle_button(ui: &mut Ui, name: &str, on: bool) -> Response {
     response
 }
 
-/// A square button that shows an icon of `suite_native::icons`. Its accessible name is `name`
+/// A square button that shows an icon of `openware_native::icons`. Its accessible name is `name`
 /// alone, and its tooltip is `name` with the shortcut, as `Play (Space)`.
 pub fn icon_button(
     ui: &mut Ui,
@@ -98,6 +98,16 @@ pub fn toggle_icon_button(
 ) -> Response {
     let tone = [Tone::Quiet, Tone::Pressed][usize::from(on)];
     let response = square_button(ui, icon, (name, shortcut), tone, size("control-height"));
+    pressed(ui, &response, on);
+    response
+}
+
+/// A [`small_icon_button`] that switches something on and off, such as a track's Mute. It reads
+/// as pressed while `on`.
+pub fn small_toggle_icon_button(ui: &mut Ui, icon: char, name: &str, on: bool) -> Response {
+    let tone = [Tone::Quiet, Tone::Pressed][usize::from(on)];
+    let side = size("control-height-small");
+    let response = square_button(ui, icon, (name, None), tone, side);
     pressed(ui, &response, on);
     response
 }
@@ -170,7 +180,7 @@ fn colors(ui: &Ui, tone: Tone) -> (Color32, Color32) {
     (fill, color(ui, ink))
 }
 
-/// The suite's focus outline around a control that has the keyboard focus: 2 pixels wide, 2
+/// Openware's focus outline around a control that has the keyboard focus: 2 pixels wide, 2
 /// pixels out.
 pub(super) fn focus_ring(ui: &Ui, response: &Response, radius: f32) {
     if response.has_focus() {
@@ -248,6 +258,20 @@ mod tests {
         assert_eq!(find(&seen, Role::Button, "Mute").pressed, Some(true));
         assert_eq!(find(&seen, Role::Button, "Solo").pressed, Some(false));
         assert_eq!(find(&seen, Role::Button, "Loop").pressed, Some(true));
+    }
+
+    #[test]
+    fn a_small_toggle_icon_button_is_small_and_reads_as_pressed_while_it_is_on() {
+        let window = Window::new();
+        let mut sides = Vec::new();
+        let seen = window.show(|ui| {
+            let muted = small_toggle_icon_button(ui, icons::VOLUME_X, "Mute", true);
+            let solo = small_toggle_icon_button(ui, icons::HEADPHONES, "Solo", false);
+            sides = vec![muted.rect.size(), solo.rect.size()];
+        });
+        assert_eq!(sides, [vec2(24.0, 24.0); 2]);
+        assert_eq!(find(&seen, Role::Button, "Mute").pressed, Some(true));
+        assert_eq!(find(&seen, Role::Button, "Solo").pressed, Some(false));
     }
 
     #[test]

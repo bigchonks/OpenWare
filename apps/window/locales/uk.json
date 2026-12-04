@@ -1,0 +1,9 @@
+{
+	"app.name": "Openware",
+	"save.title": "Зберегти файл",
+	"problem.app": "У цій програмі немає застосунку. Завантажте застосунок із сайту Openware або встановіть його через застосунок Openware.",
+	"problem.damaged": "Цей завантажений файл застосунку пошкоджено ({reason}). Завантажте застосунок знову із сайту Openware або встановіть його через застосунок Openware.",
+	"problem.channel": "{channel} не є каналом оновлень.",
+	"problem.webview2": "Для показу застосунку потрібен Microsoft Edge WebView2. Установіть його з https://go.microsoft.com/fwlink/p/?LinkId=2124703 і відкрийте застосунок знову.",
+	"problem.engine": "Не вдалося відкрити вікно застосунку: {reason}"
+}

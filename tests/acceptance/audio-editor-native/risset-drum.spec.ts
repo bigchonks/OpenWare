@@ -1,4 +1,4 @@
-import { lengthSeconds, rmsDb } from "@suite/e2e/audio";
+import { lengthSeconds, rmsDb } from "@openware/e2e/audio";
 import { expect, expectNear, exportAudio, generate, TOLERANCE, test } from "./support.ts";
 
 test("audio.risset-drum.decay", async ({ app }) => {

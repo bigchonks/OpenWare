@@ -77,7 +77,7 @@ describe("scaffolding", () => {
 		[
 			"logic for a missing feature",
 			(root: string) => newLogic(root, "example", "merge", "x"),
-			/suite new feature example merge/,
+			/openware new feature example merge/,
 		],
 		[
 			"a logic name that is not camelCase",
@@ -217,17 +217,17 @@ describe("scaffolding a tool", () => {
 		});
 	});
 
-	it("starts the tool with a short stylesheet that adds to the suite stylesheet", () => {
+	it("starts the tool with a short stylesheet that adds to Openware stylesheet", () => {
 		const repo = exampleRepo();
 		newTool(repo.root, "image-kit", "Image Kit");
 		addProject(repo, "image-kit");
 		const css = repo.read("tools/image-kit/src/main.css");
 		expect(css.split("\n").length).toBeLessThan(40);
 		expect(css).toContain("main > h1 {");
-		expect(css).toContain("var(--suite-surface)");
+		expect(css).toContain("var(--openware-surface)");
 		expect(css).not.toContain("button {");
 		repo.edit("tools/image-kit/src/main.css", (text) =>
-			text.replace("var(--suite-surface)", "#1b1b1b"),
+			text.replace("var(--openware-surface)", "#1b1b1b"),
 		);
 		expect(repo.findings()).toEqual([
 			expect.objectContaining({
@@ -259,23 +259,23 @@ describe("scaffolding a tool", () => {
 	});
 });
 
-describe("the suite CLI", { timeout: 60_000 }, () => {
-	const suite = (cwd: string, ...args: string[]) =>
+describe("Openware CLI", { timeout: 60_000 }, () => {
+	const openware = (cwd: string, ...args: string[]) =>
 		spawnSync(process.execPath, [CLI, ...args], { cwd, encoding: "utf8" });
 
 	it("scaffolds from the command line and checks the result", () => {
 		const repo = exampleRepo();
-		const feature = suite(repo.root, "new", "feature", "example", "merge-pages");
+		const feature = openware(repo.root, "new", "feature", "example", "merge-pages");
 		expect(feature.status).toBe(0);
 		expect(feature.stdout).toContain(
 			"Next: place the feature's parts in the tool's frame in src/app/",
 		);
 		expect(feature.stdout).not.toContain("panel in src/main.tsx");
 		expect(
-			suite(join(repo.root, "tools"), "new", "logic", "example", "merge-pages", "parseRange")
+			openware(join(repo.root, "tools"), "new", "logic", "example", "merge-pages", "parseRange")
 				.status,
 		).toBe(0);
-		const result = suite(repo.root, "check");
+		const result = openware(repo.root, "check");
 		expect(result.stdout).toMatch(/^Structure check passed: \d+ files, no problems\./);
 		expect(result.status).toBe(0);
 	});
@@ -283,11 +283,11 @@ describe("the suite CLI", { timeout: 60_000 }, () => {
 	it("exits 1 with readable and JSON findings", () => {
 		const repo = exampleRepo();
 		repo.write(tool("src/utils/helpers.ts"), "export function helper() {}\n");
-		const text = suite(repo.root, "check");
+		const text = openware(repo.root, "check");
 		expect(text.status).toBe(1);
 		expect(text.stdout).toContain("tools/example/src/utils/helpers.ts  [unknown-file]");
 		expect(text.stdout).toContain("1 problem in 1 file.");
-		const json = suite(repo.root, "check", "--json");
+		const json = openware(repo.root, "check", "--json");
 		expect(json.status).toBe(1);
 		expect(JSON.parse(json.stdout).findings[0]).toMatchObject({ rule: "unknown-file" });
 	});
@@ -295,36 +295,36 @@ describe("the suite CLI", { timeout: 60_000 }, () => {
 	it("only reports the paths it is given", () => {
 		const repo = exampleRepo();
 		repo.write(tool("src/utils/helpers.ts"), "export function helper() {}\n");
-		expect(suite(repo.root, "check", "tools/example/src/features").status).toBe(0);
-		expect(suite(repo.root, "check", "tools/example/src/utils").status).toBe(1);
+		expect(openware(repo.root, "check", "tools/example/src/features").status).toBe(0);
+		expect(openware(repo.root, "check", "tools/example/src/utils").status).toBe(1);
 	});
 
 	it("scaffolds a tool without touching projects.yaml", () => {
 		const repo = exampleRepo();
 		const projects = readFileSync(join(repo.root, "product/projects.yaml"), "utf8");
-		const result = suite(repo.root, "new", "tool", "image-kit", "Image Kit");
+		const result = openware(repo.root, "new", "tool", "image-kit", "Image Kit");
 		expect(result.status).toBe(0);
 		expect(result.stdout).toContain("tools/image-kit/tool.yaml");
 		expect(result.stdout).toMatch(/Next: add the project .* to product\/projects\.yaml/);
 		expect(repo.read("product/projects.yaml")).toBe(projects);
-		expect(suite(repo.root, "new", "tool", "image-kit", "Image Kit").status).toBe(2);
+		expect(openware(repo.root, "new", "tool", "image-kit", "Image Kit").status).toBe(2);
 	});
 
 	it("says how a new crate reaches Cargo.lock", () => {
 		const repo = exampleRepo();
-		const result = suite(repo.root, "new", "crate", "example", "pdf-core");
+		const result = openware(repo.root, "new", "crate", "example", "pdf-core");
 		expect(result.status).toBe(0);
 		expect(result.stdout).toContain("Next: run cargo check --offline -p pdf-core");
-		const refused = suite(repo.root, "new", "crate", "../tools/example", "page-core");
+		const refused = openware(repo.root, "new", "crate", "../tools/example", "page-core");
 		expect(refused.status).toBe(2);
 		expect(refused.stderr).toContain("kebab-case");
 	});
 
 	it("exits 2 on usage errors", () => {
 		const repo = exampleRepo();
-		expect(suite(repo.root, "new", "logic", "example").status).toBe(2);
-		expect(suite(repo.root, "unknown").status).toBe(2);
-		expect(suite(repo.root, "check", "--wrong").status).toBe(2);
+		expect(openware(repo.root, "new", "logic", "example").status).toBe(2);
+		expect(openware(repo.root, "unknown").status).toBe(2);
+		expect(openware(repo.root, "check", "--wrong").status).toBe(2);
 	});
 });
 

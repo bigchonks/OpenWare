@@ -1,4 +1,4 @@
-import { lengthSeconds, peakDb } from "@suite/e2e/audio";
+import { lengthSeconds, peakDb } from "@openware/e2e/audio";
 import { expect, test } from "vitest";
 import {
 	emptyEditor,

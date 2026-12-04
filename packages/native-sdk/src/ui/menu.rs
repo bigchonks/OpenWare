@@ -10,7 +10,7 @@ use egui::{
     vec2,
 };
 
-/// egui's menu style, with the suite's room around an item's text.
+/// egui's menu style, with Openware's room around an item's text.
 fn style(style: &mut Style) {
     menu_style(style);
     style.spacing.button_padding = vec2(size("space-3"), size("space-1"));

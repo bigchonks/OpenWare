@@ -5,15 +5,15 @@ from pathlib import Path
 
 import pytest
 
-from suite_harness.bench.runner import BenchmarkError, BenchSession, Measurement
-from suite_harness.bench.session import HARNESS_PATH
-from suite_harness.sandbox.docker import Container, Limits, Mount
-from suite_harness.sandbox.image import ensure_image
-from suite_harness.sandbox.source import harness_source
-from suite_harness.sandbox.trees import Tree
-from suite_shared.benchmark import Benchmark
-from suite_shared.repo import find_root
-from suite_shared.scoring import PerfSettings
+from openware_harness.bench.runner import BenchmarkError, BenchSession, Measurement
+from openware_harness.bench.session import HARNESS_PATH
+from openware_harness.sandbox.docker import Container, Limits, Mount
+from openware_harness.sandbox.image import ensure_image
+from openware_harness.sandbox.source import harness_source
+from openware_harness.sandbox.trees import Tree
+from openware_shared.benchmark import Benchmark
+from openware_shared.repo import find_root
+from openware_shared.scoring import PerfSettings
 
 pytestmark = pytest.mark.docker
 PERF = PerfSettings(

@@ -1,7 +1,7 @@
 import { accepts } from "../accept.ts";
 import { byteLength, toArrayBuffer } from "../binary.ts";
 import type { Handlers } from "../dispatch.ts";
-import { SuiteError } from "../errors.ts";
+import { OpenwareError } from "../errors.ts";
 import type { CloudFile, OpenedCloudFile, RenderJob, User } from "../types.ts";
 
 export type ServiceMethods =
@@ -52,7 +52,7 @@ function listed(state: ServiceState): CloudFile[] {
 }
 
 function requireUser(state: ServiceState): void {
-	if (state.user === null) throw new SuiteError("UNAVAILABLE", "Sign in to use cloud storage");
+	if (state.user === null) throw new OpenwareError("UNAVAILABLE", "Sign in to use cloud storage");
 }
 
 /**
@@ -73,20 +73,20 @@ export function createServiceHandlers(state: ServiceState): Pick<Handlers, Servi
 			const chosen = id ?? state.pickCloudFile(listed(state));
 			if (chosen === null) return null;
 			const file = state.cloud.get(chosen);
-			if (file === undefined) throw new SuiteError("NOT_FOUND", `No cloud file "${chosen}"`);
+			if (file === undefined) throw new OpenwareError("NOT_FOUND", `No cloud file "${chosen}"`);
 			return file;
 		},
 		"cloud.save": async ({ name, data, type, id }) => {
 			requireUser(state);
 			const size = byteLength(data);
 			if (size > MAX_FILE_BYTES)
-				throw new SuiteError("QUOTA_EXCEEDED", "Files can be at most 100 MB");
+				throw new OpenwareError("QUOTA_EXCEEDED", "Files can be at most 100 MB");
 			const previous = id === undefined ? undefined : state.cloud.get(id);
 			if (id !== undefined && previous === undefined)
-				throw new SuiteError("NOT_FOUND", `No cloud file "${id}"`);
+				throw new OpenwareError("NOT_FOUND", `No cloud file "${id}"`);
 			const used = [...state.cloud.values()].reduce((sum, file) => sum + file.size, 0);
 			if (used - (previous?.size ?? 0) + size > STORAGE_LIMIT)
-				throw new SuiteError("QUOTA_EXCEEDED", "Your 1 GB of cloud storage is full");
+				throw new OpenwareError("QUOTA_EXCEEDED", "Your 1 GB of cloud storage is full");
 			const fileId = id ?? `cloud-${nextId++}`;
 			const bytes = await toArrayBuffer(data);
 			// A replaced file moves to the end, so the map stays in the order of the saves.

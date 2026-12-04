@@ -14,6 +14,16 @@ export interface OpenOptions {
 	multiple?: boolean;
 }
 
+/**
+ * A file that waits for the app, which its next files.open call returns without the picker. When
+ * several files wait, this is the first, and `count` says how many there are.
+ */
+export interface FileOffer {
+	name: string;
+	type: string;
+	count?: number;
+}
+
 export interface OpenedFile {
 	name: string;
 	type: string;
@@ -26,6 +36,13 @@ export interface SaveRequest {
 	name: string;
 	data: BinaryData;
 	type?: string;
+}
+
+/** What files.send answers: whether the files went to another app, and that app's name. */
+export interface SendResult {
+	sent: boolean;
+	/** The app the files went to, or null when the person cancelled or no app opens the files. */
+	app: string | null;
 }
 
 export interface ScratchEntry {
@@ -64,7 +81,7 @@ export interface TelemetryEvent {
 	props?: TelemetryProps;
 }
 
-export type Plan = "free" | "suite";
+export type Plan = "free" | "openware";
 
 export interface User {
 	id: string;

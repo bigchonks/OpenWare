@@ -5,11 +5,11 @@ from pathlib import Path
 import pytest
 from conftest import Repo
 
-from suite_harness.git import GitError
-from suite_harness.patch import parse_patch
-from suite_harness.sandbox import base
-from suite_harness.workspace import build_candidate
-from suite_shared.errors import ErrorCode, HarnessError
+from openware_harness.git import GitError
+from openware_harness.patch import parse_patch
+from openware_harness.sandbox import base
+from openware_harness.workspace import build_candidate
+from openware_shared.errors import ErrorCode, HarnessError
 
 MAIN = "tools/pdf-toolkit/src/main.tsx"
 
@@ -65,16 +65,18 @@ def test_leaves_the_source_repository_unchanged(repo: Repo, tmp_path: Path) -> N
 
 
 def test_a_git_error_carries_no_url_credentials() -> None:
-    remote = "https://owner:s3cret@example.test/suite.git"
+    remote = "https://owner:s3cret@example.test/openware.git"
     error = GitError(
         ("push", "--quiet", remote, "refs/heads/main:refs/heads/main"),
         f"fatal: unable to access '{remote}/': Could not resolve host: example.test",
     )
     assert "s3cret" not in str(error) + error.message + error.output
-    assert error.message.startswith("git push --quiet https://***@example.test/suite.git refs/")
-    assert error.output.startswith("fatal: unable to access 'https://***@example.test/suite.git/'")
-    unencoded = GitError(("fetch", "https://owner:s3@cret@example.test/suite.git"), "")
-    assert unencoded.message.startswith("git fetch https://***@example.test/suite.git failed")
+    assert error.message.startswith("git push --quiet https://***@example.test/openware.git refs/")
+    assert error.output.startswith(
+        "fatal: unable to access 'https://***@example.test/openware.git/'"
+    )
+    unencoded = GitError(("fetch", "https://owner:s3@cret@example.test/openware.git"), "")
+    assert unencoded.message.startswith("git fetch https://***@example.test/openware.git failed")
 
 
 def test_a_carriage_return_in_a_file_stays_inside_its_line(repo: Repo, tmp_path: Path) -> None:

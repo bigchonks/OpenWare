@@ -14,7 +14,7 @@ from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 
 from devsim.tests.test_publish import FakeReleases
-from suite_devsim.api import (
+from openware_devsim.api import (
     FORM_BYTES,
     FORM_FIELDS,
     LOGIN_BYTES,
@@ -22,18 +22,18 @@ from suite_devsim.api import (
     AppContext,
     create_app,
 )
-from suite_devsim.auth import (
+from openware_devsim.auth import (
     Auth,
     issue_miner_token,
     new_token,
     read_owner_token,
     session_cookie,
 )
-from suite_devsim.drafts import Drafts
-from suite_devsim.settings import Settings
-from suite_devsim.store import SESSION_SECONDS, Store
-from suite_devsim.worker import Operations, Worker
-from suite_shared.devsim import load_devsim
+from openware_devsim.drafts import Drafts
+from openware_devsim.settings import Settings
+from openware_devsim.store import SESSION_SECONDS, Store
+from openware_devsim.worker import Operations, Worker
+from openware_shared.devsim import load_devsim
 
 PUBLIC = {("GET", "/login"), ("POST", "/login"), ("POST", "/logout")}
 """The requests that are answered without a key: signing in and signing out."""
@@ -46,6 +46,7 @@ SAMPLES = {
     "step": "lint",
     "name": "pc",
     "promotion_id": "1",
+    "direct_id": "1",
     "path": "repo.git/info/refs",
 }
 """A value for each name in a route's path. A route with a new name needs one here."""

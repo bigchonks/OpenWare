@@ -3,7 +3,7 @@ import { type Catalog, describe, list } from "./catalog.ts";
 import type { AgentSession } from "./session.ts";
 
 // The command line: list and describe commands, run some, or run a list of steps. The same modes
-// and the same words as suite_native::agent gives a native tool (docs/agents.md).
+// and the same words as openware_native::agent gives a native tool (docs/agents.md).
 
 /** Where a mode reads its input and writes what it has to say. */
 export interface Io {

@@ -15,23 +15,23 @@ from typing import Any
 import pytest
 
 from e2e.waiting import wait_for
-from suite_agent_miner.activity import TaskRecord
-from suite_agent_miner.config import Config, load_config, save_config
-from suite_agent_miner.controls import (
+from openware_agent_miner.activity import TaskRecord
+from openware_agent_miner.config import Config, load_config, save_config
+from openware_agent_miner.controls import (
     NATIVE_ON_WINDOWS,
     RESULTS_PENDING,
     RESULTS_SECONDS,
     SIM_TIMEOUT,
     MinerControls,
 )
-from suite_agent_miner.interface import TOKEN_HEADER, Interface
-from suite_agent_miner.transcript import call_line, readable
-from suite_agent_miner.workflow import Miner, Outcome, RoundInfo
-from suite_shared.devsim import load_devsim
-from suite_shared.errors import ErrorCode, HarnessError
-from suite_shared.projects import load_projects
-from suite_shared.repo import find_root
-from suite_shared.spec import load_spec
+from openware_agent_miner.interface import TOKEN_HEADER, Interface
+from openware_agent_miner.transcript import call_line, readable
+from openware_agent_miner.workflow import Miner, Outcome, RoundInfo
+from openware_shared.devsim import load_devsim
+from openware_shared.errors import ErrorCode, HarnessError
+from openware_shared.projects import load_projects
+from openware_shared.repo import find_root
+from openware_shared.spec import load_spec
 
 
 class FakeChecker:
@@ -296,7 +296,7 @@ def api(tmp_path: Path) -> Iterator[Api]:
 def test_the_api_answers_only_this_computer_and_changes_need_its_token(api: Api) -> None:
     status, html, headers = api.request("GET", "/")
     nonce = headers["Content-Security-Policy"].split("'nonce-")[1].split("'")[0]
-    assert status == 200 and f'<script nonce="{nonce}">' in html and "--suite-bg" in html
+    assert status == 200 and f'<script nonce="{nonce}">' in html and "--openware-bg" in html
     assert f'<meta name="miner-token" content="{api.page.token}">' in html
     assert api.request("GET", "/api/state", host="evil.example")[0] == 421
     status, state, _ = api.request("GET", "/api/state")
@@ -326,6 +326,16 @@ def test_settings_and_actions_from_the_page_reach_the_config_and_the_miner(api: 
     nope = {"settings": {"tasks": ["nope"]}}
     status, problem, _ = api.request("POST", "/api/projects/pdf-toolkit", nope)
     assert status == 400 and "no task named nope" in problem["error"]
+    direct = {"settings": settings | {"direct": True}}
+    assert api.request("POST", "/api/projects/pdf-toolkit", direct)[0] == 200
+    assert load_config(api.path).project_settings["pdf-toolkit"].direct is True
+    assert miner.settings["pdf-toolkit"].direct is True
+    status, problem, _ = api.request(
+        "POST", "/api/projects/pdf-toolkit", {"settings": settings | {"direct": "yes"}}
+    )
+    assert status == 400 and problem["error"] == "Direct merges are on or off"
+    assert api.request("POST", "/api/projects/pdf-toolkit", {"settings": settings})[0] == 200
+    assert miner.settings["pdf-toolkit"] == saved
     status, problem, _ = api.request(
         "POST", "/api/projects/pdf-toolkit/action", {"action": "cancel"}
     )

@@ -1,4 +1,4 @@
-import { rmsDb } from "@suite/e2e/audio";
+import { rmsDb } from "@openware/e2e/audio";
 import { expect, test } from "vitest";
 import {
 	expectSameAudio,

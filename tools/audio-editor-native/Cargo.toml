@@ -11,7 +11,7 @@ publish = false
 # Every crate the tool may use, pinned. The owner manages this list, as package.json for a browser tool.
 [dependencies]
 # The platform's crate for native tools: the version and in-app updates. See packages/native-sdk.
-suite-native = { path = "../../packages/native-sdk" }
+openware-native = { path = "../../packages/native-sdk" }
 eframe = { version = "=0.37.0", default-features = false, features = ["accesskit", "default_fonts", "glow", "wayland", "x11"] }
 cpal = "=0.18.2"
 rfd = { version = "=0.18.0", default-features = false, features = ["gtk3"] }

@@ -13,21 +13,21 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 
 from e2e.scenario import build_repo, change, write_evidence
-from suite_chain.chain import Neuron
-from suite_chain.coordinator_client import CoordinatorClient
-from suite_chain.keys import Keys, dev_keys
-from suite_coordinator.api import create_app
-from suite_coordinator.blobs import DirectoryBlobs
-from suite_coordinator.db import migrate, session_factory
-from suite_coordinator.models import Round
-from suite_coordinator.service import Coordinator
-from suite_coordinator.settings import Settings
-from suite_coordinator.uploads import accept_upload
-from suite_coordinator.worker import RoundWorker
-from suite_indexer.models import BurnRow, CommitmentRow, Cursor, RegistrationRow, RevealRow
-from suite_miner.submit import seal_bundle
-from suite_shared.sealing import Bundle, encode_commitment
-from suite_validator.loop import Validator, ValidatorSettings
+from openware_chain.chain import Neuron
+from openware_chain.coordinator_client import CoordinatorClient
+from openware_chain.keys import Keys, dev_keys
+from openware_coordinator.api import create_app
+from openware_coordinator.blobs import DirectoryBlobs
+from openware_coordinator.db import migrate, session_factory
+from openware_coordinator.models import Round
+from openware_coordinator.service import Coordinator
+from openware_coordinator.settings import Settings
+from openware_coordinator.uploads import accept_upload
+from openware_coordinator.worker import RoundWorker
+from openware_indexer.models import BurnRow, CommitmentRow, Cursor, RegistrationRow, RevealRow
+from openware_miner.submit import seal_bundle
+from openware_shared.sealing import Bundle, encode_commitment
+from openware_validator.loop import Validator, ValidatorSettings
 
 
 @dataclass

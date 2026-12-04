@@ -3,7 +3,7 @@ import { expect, test } from "vitest";
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
 
-// The suite theme, as @suite/tool-sdk publishes it for surfaces that are not built with the SDK.
+// Openware theme, as @openware/tool-sdk publishes it for surfaces that are not built with the SDK.
 const theme = JSON.parse(read("../../../packages/tool-sdk/styles/theme.json")) as Record<
 	"light" | "dark",
 	Record<string, string>
@@ -13,13 +13,15 @@ const styles = read("./styles.css");
 const DARK = "@media (prefers-color-scheme: dark) {";
 
 function declared(source: string): Record<string, string> {
-	const declarations = source.matchAll(/--suite-([a-z0-9-]+):\s*([^;]+);/g);
+	const declarations = source.matchAll(/--openware-([a-z0-9-]+):\s*([^;]+);/g);
 	return Object.fromEntries([...declarations].map((match) => [match[1], match[2]?.trim()]));
 }
 
 const light = declared(tokens.split(DARK)[0] ?? "");
 const dark = declared(tokens.split(DARK)[1] ?? "");
-const used = new Set([...styles.matchAll(/var\(--suite-([a-z0-9-]+)\)/g)].map((match) => match[1]));
+const used = new Set(
+	[...styles.matchAll(/var\(--openware-([a-z0-9-]+)\)/g)].map((match) => match[1]),
+);
 
 test("the stylesheet takes every colour from a token", () => {
 	expect(styles).not.toMatch(/:[^;{}]*(#[0-9a-f]{3,8}\b|rgb\(|hsl\()[^;{}]*;/i);

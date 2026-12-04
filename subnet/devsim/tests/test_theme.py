@@ -1,12 +1,12 @@
 import json
 
 from devsim.tests.sim_fixture import ROOT
-from suite_devsim.theme import THEME_FILE, css, generate
+from openware_devsim.theme import THEME_FILE, css, generate
 
 
 def test_the_page_tokens_equal_the_sdk_theme() -> None:
     assert json.loads(THEME_FILE.read_text()) == generate(ROOT), (
-        "Run `uv run suite-devsim theme` to regenerate theme.json"
+        "Run `uv run openware-devsim theme` to regenerate theme.json"
     )
 
 

@@ -1,4 +1,4 @@
-import { LANGUAGES } from "@suite/tool-sdk/text";
+import { LANGUAGES } from "@openware/tool-sdk/text";
 import { For } from "solid-js";
 import { languageState } from "../services/language.ts";
 import { ChevronDownIcon, LanguageIcon } from "./icons.tsx";

@@ -1,4 +1,4 @@
-"""suite-subnet against a local chain: the same command the owner runs on testnet and mainnet."""
+"""openware-subnet against a local chain: the same command the owner runs on testnet and mainnet."""
 
 import subprocess
 import time
@@ -9,12 +9,12 @@ import bittensor as bt
 import httpx
 import pytest
 
-from suite_chain.keys import Keys, dev_keys
-from suite_chain.localnet import SUDO_URI, _ok, _sudo
-from suite_chain.subnet_cli import main
-from suite_chain.subnet_setup import SubnetOwner, drift
-from suite_shared.chain_settings import load_hyperparameters
-from suite_shared.repo import find_root
+from openware_chain.keys import Keys, dev_keys
+from openware_chain.localnet import SUDO_URI, _ok, _sudo
+from openware_chain.subnet_cli import main
+from openware_chain.subnet_setup import SubnetOwner, drift
+from openware_shared.chain_settings import load_hyperparameters
+from openware_shared.repo import find_root
 
 pytestmark = pytest.mark.chain
 
@@ -37,7 +37,7 @@ def _ready() -> bool:
 
 @pytest.fixture(scope="module")
 def client() -> Iterator[Any]:
-    name = f"suite-subnet-setup-{PORT}"
+    name = f"openware-subnet-setup-{PORT}"
     subprocess.run(["docker", "rm", "-f", name], capture_output=True, check=False)
     subprocess.run(
         ["docker", "run", "-d", "--rm", "--name", name, "-p", f"127.0.0.1:{PORT}:9944", IMAGE, "True"],
@@ -86,7 +86,7 @@ def test_setup_registers_configures_and_is_safe_to_rerun(
     assert capsys.readouterr().out.splitlines() == [
         f"subnet {netuid} already owned",
         "hyperparameters match product/chain.yaml",
-        f"SUITE_NETUID={netuid}",
+        f"OPENWARE_NETUID={netuid}",
     ]
     assert owner.owned_subnets() == [netuid] and owner.balance() == pytest.approx(balance)
 

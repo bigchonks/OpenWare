@@ -1,5 +1,5 @@
-import { expect, test } from "@suite/e2e";
-import { rmsDb, zeroCrossingFrequency } from "@suite/e2e/audio";
+import { expect, test } from "@openware/e2e";
+import { rmsDb, zeroCrossingFrequency } from "@openware/e2e/audio";
 import { expectNear, exportAudio, generate, openWith, selectAll } from "./support.ts";
 
 test("audio.chirp.default", async ({ page }) => {

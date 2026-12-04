@@ -6,29 +6,29 @@
 }
 
 .file-table :is(th, td) {
-	padding: var(--suite-space-2) var(--suite-space-3);
-	border-block-end: 1px solid var(--suite-border);
+	padding: var(--openware-space-2) var(--openware-space-3);
+	border-block-end: 1px solid var(--openware-border);
 	text-align: start;
 	vertical-align: middle;
 }
 
 .file-table th {
-	font-size: var(--suite-font-size-sm);
-	font-weight: var(--suite-font-weight-medium);
-	color: var(--suite-text-muted);
+	font-size: var(--openware-font-size-sm);
+	font-weight: var(--openware-font-weight-medium);
+	color: var(--openware-text-muted);
 	white-space: nowrap;
 }
 
 .file-table td {
-	block-size: var(--suite-control-height-large);
+	block-size: var(--openware-control-height-large);
 }
 
 .file-table tbody tr {
-	transition: background-color var(--motion-fast) var(--suite-easing);
+	transition: background-color var(--motion-fast) var(--openware-easing);
 }
 
 .file-table tbody tr:hover {
-	background: var(--suite-surface-hover);
+	background: var(--openware-surface-hover);
 }
 
 .table__number {
@@ -38,12 +38,12 @@
 .facts {
 	display: grid;
 	grid-template-columns: max-content minmax(0, 1fr);
-	gap: var(--suite-space-2) var(--suite-space-6);
+	gap: var(--openware-space-2) var(--openware-space-6);
 	align-items: baseline;
 }
 
 .facts dt {
-	color: var(--suite-text-muted);
+	color: var(--openware-text-muted);
 }
 
 .facts dd {
@@ -52,12 +52,12 @@
 }
 
 .facts--muted {
-	font-size: var(--suite-font-size-sm);
-	color: var(--suite-text-muted);
+	font-size: var(--openware-font-size-sm);
+	color: var(--openware-text-muted);
 }
 
 .facts--muted dd {
-	color: var(--suite-text-muted);
+	color: var(--openware-text-muted);
 }
 
 @media (max-width: 479.98px) {
@@ -67,6 +67,6 @@
 	}
 
 	.facts dd + dt {
-		margin-block-start: var(--suite-space-3);
+		margin-block-start: var(--openware-space-3);
 	}
 }

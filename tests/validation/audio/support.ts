@@ -1,5 +1,7 @@
-import { readFileSync } from "node:fs";
-import { type Audio, componentDb, decodeAudio, sameSamples } from "@suite/e2e/audio";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { type Audio, componentDb, decodeAudio, sameSamples } from "@openware/e2e/audio";
 import { expect } from "vitest";
 import type {
 	AudioEffectSettings,
@@ -202,12 +204,12 @@ interface CommandSettings {
 	presets: string[];
 }
 
-/** The spec's settings of each feature, which the harness writes for a validation run (SUITE_SETTINGS). */
+/** The spec's settings of each feature, which the harness writes for a validation run (OPENWARE_SETTINGS). */
 function specSettings(feature: string): CommandSettings[] {
-	const path = process.env.SUITE_SETTINGS;
+	const path = process.env.OPENWARE_SETTINGS;
 	if (!path) {
 		throw new Error(
-			"SUITE_SETTINGS is not set: run the validation tests through the harness, which writes the spec's settings for them",
+			"OPENWARE_SETTINGS is not set: run the validation tests through the harness, which writes the spec's settings for them",
 		);
 	}
 	const all = JSON.parse(readFileSync(path, "utf8")) as Record<string, CommandSettings[]>;
@@ -287,4 +289,34 @@ export async function componentChanges(
 ): Promise<(frequency: number) => number> {
 	const [audio, before] = await Promise.all([exported(tool), fixtureAudio(original)]);
 	return (frequency) => componentDb(audio, frequency) - componentDb(before, frequency);
+}
+
+// Files between apps
+
+const EXECUTABLE = process.platform === "win32" ? ".exe" : "";
+
+/**
+ * The audio editor beside the apps a test installed, as the Openware app installs them: a folder
+ * named by each app's id with its program and app.json, which says what the app opens. The native
+ * editor reads them (OPENWARE_APPS_HOME), and OPENWARE_HANDOFF_TEST makes it write the app it would
+ * start and the files to `sent`, one line for each send, and start nothing. The browser editor's
+ * session runs without the platform and needs neither.
+ */
+export async function editorBeside(
+	installed: Record<string, string[]>,
+): Promise<{ tool: Editor; sent: string }> {
+	const folder = mkdtempSync(join(tmpdir(), "openware-send-to-"));
+	const apps = join(folder, "apps");
+	for (const [id, opens] of Object.entries(installed)) {
+		mkdirSync(join(apps, id), { recursive: true });
+		writeFileSync(join(apps, id, `${id}${EXECUTABLE}`), "stand-in");
+		const record = { id, name: `The ${id}`, project: id, version: "1.0.0", opens };
+		writeFileSync(join(apps, id, "app.json"), JSON.stringify(record));
+	}
+	const sent = join(folder, "sent.txt");
+	const tool: Editor = await session<AudioState>({
+		OPENWARE_APPS_HOME: apps,
+		OPENWARE_HANDOFF_TEST: sent,
+	});
+	return { tool, sent };
 }

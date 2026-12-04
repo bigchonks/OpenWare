@@ -51,7 +51,7 @@ const PROMPT_MS = 20_000;
 const MOST_CASES = 12;
 
 /** A command no tool has, to ask whether the session still answers. */
-const PROBE = "suite.still-answering";
+const PROBE = "openware.still-answering";
 
 const LONG_TEXT = "x".repeat(10_000);
 
@@ -125,7 +125,7 @@ async function problem(action: () => Promise<unknown>): Promise<string | undefin
 }
 
 function spec(): Spec {
-	const project = process.env.SUITE_PROJECT ?? "";
+	const project = process.env.OPENWARE_PROJECT ?? "";
 	return parse(readFileSync(join(ROOT, "product/spec", `${project}.yaml`), "utf8")) as Spec;
 }
 
@@ -152,7 +152,7 @@ class Host {
 	 * setup commands run, as far as this build implements them. A browser tool's process makes
 	 * a new session; a native tool's is replaced, as its binary holds one session. */
 	async renew(start: Start): Promise<void> {
-		if (this.used && process.env.SUITE_HEADLESS) {
+		if (this.used && process.env.OPENWARE_HEADLESS) {
 			this.current.close();
 			this.current = await ownSession();
 		} else if (this.used) {

@@ -2,11 +2,11 @@ from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from suite_agent_miner.prompt import PromptFacts, fix_prompt, next_prompt, task_prompt
-from suite_shared.devsim import DevsimSettings
-from suite_shared.repo import find_root
-from suite_shared.scoring import load_scoring
-from suite_shared.spec import Spec, parse_spec
+from openware_agent_miner.prompt import PromptFacts, fix_prompt, next_prompt, task_prompt
+from openware_shared.devsim import DevsimSettings
+from openware_shared.repo import find_root
+from openware_shared.scoring import load_scoring
+from openware_shared.spec import Spec, parse_spec
 
 SCORING = load_scoring(find_root(Path(__file__)))
 DEVSIM = DevsimSettings(("pdf-toolkit",), 60, {"complexity": 1}, 8)
@@ -161,16 +161,16 @@ def test_work_that_carries_into_the_next_round_has_no_stop_time_unless_limited()
     assert "minutes are left" not in next_prompt({"score": {"value": 2.5}}, None)
 
 
-def test_a_native_tool_takes_its_version_and_updates_from_the_suite_crate() -> None:
+def test_a_native_tool_takes_its_version_and_updates_from_the_openware_crate() -> None:
     native = task_prompt(replace(facts(frozenset()), native=True), NOW)
     assert "packages/native-sdk/README.md" in native
-    assert "`suite_native::version()`" in native and "`suite_native::updates`" in native
-    assert "built from the suite's controls, `suite_native::ui`" in native
+    assert "`openware_native::version()`" in native and "`openware_native::updates`" in native
+    assert "built from Openware's controls, `openware_native::ui`" in native
     assert "replace it with the library's" in native
     assert "Never paint an icon" in native
     assert "A control is as wide as its text" in native
     assert "Nothing slow runs while a frame is drawn" in native
-    assert "suite_native" not in task_prompt(facts(frozenset()), NOW)
+    assert "openware_native" not in task_prompt(facts(frozenset()), NOW)
 
 
 def _wide_spec(count: int) -> Spec:

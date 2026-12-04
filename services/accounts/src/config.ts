@@ -2,8 +2,10 @@ import {
 	type EnvironmentConfig,
 	environmentForShell,
 	parseEnvironments,
-} from "@suite/platform/environments";
+} from "@openware/platform/environments";
+import { GOOGLE_ENDPOINTS, type GoogleEndpoints, type GoogleSettings } from "./google.ts";
 import { HttpError } from "./http.ts";
+import type { MailSettings } from "./mail.ts";
 
 export interface AccountsConfig {
 	/** The WebAuthn relying party: a domain every shell origin is on, such as example.com. */
@@ -28,10 +30,45 @@ export function parseConfig(vars: {
 	}
 	return {
 		rpId: vars.RP_ID,
-		rpName: typeof vars.RP_NAME === "string" ? vars.RP_NAME : "Suite",
+		rpName: typeof vars.RP_NAME === "string" ? vars.RP_NAME : "Openware",
 		environments,
 		secureCookies: vars.SECURE_COOKIES !== false && vars.SECURE_COOKIES !== "false",
 	};
+}
+
+const text = (value: unknown) => (typeof value === "string" && value !== "" ? value : undefined);
+
+/** Google sign-in is on once both the client id and its secret are set. */
+export function googleSettings(vars: {
+	GOOGLE_CLIENT_ID?: unknown;
+	GOOGLE_CLIENT_SECRET?: unknown;
+	GOOGLE_ENDPOINTS?: unknown;
+}): GoogleSettings | undefined {
+	const clientId = text(vars.GOOGLE_CLIENT_ID);
+	const clientSecret = text(vars.GOOGLE_CLIENT_SECRET);
+	if (clientId === undefined || clientSecret === undefined) return undefined;
+	const custom = text(vars.GOOGLE_ENDPOINTS);
+	const endpoints = custom === undefined ? vars.GOOGLE_ENDPOINTS : JSON.parse(custom);
+	return {
+		clientId,
+		clientSecret,
+		endpoints: { ...GOOGLE_ENDPOINTS, ...(endpoints as Partial<GoogleEndpoints> | undefined) },
+	};
+}
+
+/** Email is on once the Cloudflare account, its API token and the sender are all set. */
+export function mailSettings(vars: {
+	EMAIL_ACCOUNT_ID?: unknown;
+	EMAIL_API_TOKEN?: unknown;
+	EMAIL_FROM?: unknown;
+	EMAIL_API?: unknown;
+}): MailSettings | undefined {
+	const accountId = text(vars.EMAIL_ACCOUNT_ID);
+	const apiToken = text(vars.EMAIL_API_TOKEN);
+	const from = text(vars.EMAIL_FROM);
+	if (accountId === undefined || apiToken === undefined || from === undefined) return undefined;
+	const api = text(vars.EMAIL_API);
+	return { accountId, apiToken, from, ...(api === undefined ? {} : { api }) };
 }
 
 /**

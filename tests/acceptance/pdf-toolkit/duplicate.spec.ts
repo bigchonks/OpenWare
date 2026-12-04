@@ -1,4 +1,4 @@
-import { expect, test } from "@suite/e2e";
+import { expect, test } from "@openware/e2e";
 import { alpha, button, expectPages, openPdf, pageTile, savePdf, texts } from "./support.ts";
 
 test("pdf.duplicate.selected", async ({ page }) => {

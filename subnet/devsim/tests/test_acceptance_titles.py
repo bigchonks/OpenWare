@@ -7,9 +7,9 @@ from pathlib import Path
 import pytest
 
 from devsim.tests.sim_fixture import ROOT
-from suite_harness.local.validation import coverage_problems, list_titles, validation_files
-from suite_shared.projects import load_projects
-from suite_shared.spec import load_spec
+from openware_harness.local.validation import coverage_problems, list_titles, validation_files
+from openware_shared.projects import load_projects
+from openware_shared.spec import load_spec
 
 
 @pytest.mark.parametrize("name", ["pdf-toolkit", "audio-editor", "audio-editor-native"])

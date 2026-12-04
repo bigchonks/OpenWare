@@ -1,0 +1,9 @@
+{
+	"app.name": "Openware",
+	"save.title": "Simpan file",
+	"problem.app": "Program ini tidak berisi aplikasi. Unduh aplikasi dari situs web Openware atau pasang dengan aplikasi Openware.",
+	"problem.damaged": "Unduhan aplikasi ini rusak ({reason}). Unduh lagi aplikasi dari situs web Openware atau pasang dengan aplikasi Openware.",
+	"problem.channel": "{channel} bukan saluran pembaruan.",
+	"problem.webview2": "Microsoft Edge WebView2 diperlukan untuk menampilkan aplikasi. Pasang dari https://go.microsoft.com/fwlink/p/?LinkId=2124703 lalu buka aplikasi lagi.",
+	"problem.engine": "Jendela aplikasi tidak dapat dibuka: {reason}"
+}

@@ -1,7 +1,7 @@
 import { Show } from "solid-js";
 import { Dynamic } from "solid-js/web";
 import { tileColours } from "../app-tile.ts";
-import { appHref, isDesktop, systemList } from "../downloads.ts";
+import { appHref, hasDesktopVersion, isDesktop, systemList } from "../downloads.ts";
 import type { ShellTool } from "../releases.ts";
 import { AppTile } from "./app-tile.tsx";
 import { ArrowRightIcon, CloudIcon, DeviceIcon, ShieldIcon, SparkIcon } from "./icons.tsx";
@@ -37,6 +37,16 @@ export function DesktopBadge() {
 		<span class="badge badge--info">
 			<DeviceIcon />
 			Desktop app
+		</span>
+	);
+}
+
+/** Marks a browser app that can also be installed, for use without a connection. */
+export function DesktopVersionBadge() {
+	return (
+		<span class="badge badge--info">
+			<DeviceIcon />
+			Desktop version
 		</span>
 	);
 }
@@ -81,6 +91,9 @@ export function AppCard(props: {
 				<div class="app-card__badges">
 					<Show when={isDesktop(props.tool)} fallback={<PrivacyBadge tool={props.tool} />}>
 						<DesktopBadge />
+					</Show>
+					<Show when={hasDesktopVersion(props.tool)}>
+						<DesktopVersionBadge />
 					</Show>
 				</div>
 				<Link href={`/apps/${props.tool.id}`} class="quiet-link app-card__details">

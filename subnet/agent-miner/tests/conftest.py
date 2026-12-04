@@ -24,7 +24,7 @@ def clone(tmp_path: Path) -> Path:
         "const a = 1;\nconst b = 2;\nconst a2 = 1;\n"
     )
     (repo / "tools/pdf-toolkit/tests/e2e/merge/merge.spec.ts").write_text("test();\n")
-    (repo / "docs/guide.md").write_text("# Guide\nUse var(--suite-space).\n")
+    (repo / "docs/guide.md").write_text("# Guide\nUse var(--openware-space).\n")
     (repo / ".gitignore").write_text("node_modules/\n.env\n")
     (repo / ".env").write_text("SECRET=1\n")
     git(tmp_path, "init", "-q", "-b", "main", str(repo))

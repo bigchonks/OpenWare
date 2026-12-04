@@ -1,4 +1,4 @@
-import type { CloudFile, Suite } from "@suite/tool-sdk";
+import type { CloudFile, Openware } from "@openware/tool-sdk";
 import { For, onMount, Show } from "solid-js";
 import { formatBytes } from "../../../shared/format-bytes.ts";
 import { planLabel } from "../logic/plan-label.ts";
@@ -62,8 +62,8 @@ function CloudFiles(props: { files: CloudFile[]; signedIn: boolean }) {
 	);
 }
 
-export function AccountPanel(props: { suite: Suite }) {
-	const state = createAccountState(props.suite);
+export function AccountPanel(props: { openware: Openware }) {
+	const state = createAccountState(props.openware);
 	onMount(() => void state.load());
 
 	return (
@@ -82,15 +82,15 @@ export function AccountPanel(props: { suite: Suite }) {
 			</div>
 			<Show
 				when={state.renderAllowed()}
-				fallback={<p class="notice">Server rendering needs the Suite plan.</p>}
+				fallback={<p class="notice">Server rendering needs the Openware plan.</p>}
 			>
 				<p class="notice notice--success">Server rendering is included in your plan.</p>
 			</Show>
 			<div class="account-panel__actions">
-				<button type="button" onClick={() => void state.saveNote()} disabled={state.signedOut()}>
+				<button type="button" onClick={() => void state.saveNote()}>
 					Save note to cloud
 				</button>
-				<button type="button" onClick={() => void state.openNote()} disabled={state.signedOut()}>
+				<button type="button" onClick={() => void state.openNote()}>
 					Open from cloud
 				</button>
 				<button type="button" onClick={() => void state.render()}>

@@ -1,4 +1,4 @@
-//! The Suite app's window: the sections at the side, the apps of the chosen section, and the
+//! The Openware app's window: the sections at the side, the apps of the chosen section, and the
 //! dialogs over them.
 
 mod dialogs;
@@ -15,8 +15,8 @@ use std::time::{Duration, Instant};
 use eframe::egui::{
     self, CentralPanel, Frame, Key, KeyboardShortcut, Margin, Modifiers, Panel, ThemePreference, Ui,
 };
-use suite_native::text::{t, t_with};
-use suite_native::ui;
+use openware_native::text::{t, t_with};
+use openware_native::ui;
 
 use crate::model::folders::Folders;
 use crate::model::launch;
@@ -64,8 +64,8 @@ impl Section {
     pub(crate) fn holds(self, row: &Row) -> bool {
         match self {
             Self::All => true,
-            Self::Desktop => row.standing != Standing::Browser,
-            Self::Browser => row.standing == Standing::Browser,
+            Self::Desktop => !row.browser,
+            Self::Browser => row.browser,
             Self::Installed => row.standing.on_disk(),
             Self::Updates => row.standing == Standing::Outdated,
         }
@@ -114,6 +114,21 @@ impl Window {
     fn refresh(&self) {
         // Why it failed is kept by the session, which the window shows.
         self.work(|session| drop(session.refresh()));
+        // The account is asked about beside the catalog, so neither waits for the other.
+        self.work(Session::check_account);
+    }
+
+    /// Signs in through the browser. The dialog that waits shows while the session does.
+    pub(crate) fn sign_in(&self) {
+        self.work(|session| drop(session.sign_in(&mut |_| {})));
+    }
+
+    pub(crate) fn sign_out(&self) {
+        self.work(|session| drop(session.sign_out()));
+    }
+
+    pub(crate) fn open_account_page(&self) {
+        self.work(|session| drop(session.open_account_page()));
     }
 
     /// Installs every update, one after the other.
@@ -188,6 +203,21 @@ impl Window {
                     self.show_preferences();
                 }
                 ui.separator();
+                if view.account.is_some() {
+                    if ui::menu_item(ui, &t("account.page"), None).clicked() {
+                        self.open_account_page();
+                    }
+                    if ui::menu_item(ui, &t("account.sign-out"), None).clicked() {
+                        self.sign_out();
+                    }
+                } else {
+                    ui.add_enabled_ui(view.signing_in.is_none(), |ui| {
+                        if ui::menu_item(ui, &t("account.sign-in"), None).clicked() {
+                            self.sign_in();
+                        }
+                    });
+                }
+                ui.separator();
                 if ui::menu_item(ui, &t("menu.quit"), Some(&QUIT_KEYS)).clicked() {
                     ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
                 }
@@ -257,7 +287,7 @@ pub fn run() -> eframe::Result {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title(&name)
-            .with_app_id("suite")
+            .with_app_id("openware")
             .with_inner_size([1120.0, 720.0])
             .with_min_inner_size([760.0, 480.0])
             .with_icon(icon::icon()),
@@ -268,7 +298,7 @@ pub fn run() -> eframe::Result {
         options,
         Box::new(|creation| {
             ui::install(&creation.egui_ctx);
-            // The Suite app is dark only, as the website is.
+            // The Openware app is dark only, as the website is.
             creation.egui_ctx.set_theme(ThemePreference::Dark);
             Ok(Box::new(Window::new(&creation.egui_ctx)))
         }),
@@ -279,15 +309,17 @@ pub fn run() -> eframe::Result {
 mod tests {
     use super::*;
 
-    fn row(name: &str, standing: Standing) -> Row {
+    fn row(name: &str, standing: Standing, browser: bool) -> Row {
         Row {
             id: name.to_lowercase().replace(' ', "-"),
             name: name.to_owned(),
             description: "Edits sound files.".to_owned(),
             project: "audio".to_owned(),
             standing,
+            browser,
             installed: None,
             version: None,
+            offered: false,
             size: 0,
             changes: Vec::new(),
             listed: None,
@@ -297,10 +329,27 @@ mod tests {
     #[test]
     fn a_section_holds_the_apps_that_stand_as_it_says() {
         let held = |standing| {
-            let row = row("Wave editor", standing);
+            let row = row("Wave editor", standing, false);
             Section::EACH.map(|section| section.holds(&row))
         };
-        assert_eq!(held(Standing::Browser), [true, false, true, false, false]);
+        // A browser app stays a browser app when its window is installed.
+        let browser = |standing| {
+            let row = row("PDF toolkit", standing, true);
+            Section::EACH.map(|section| section.holds(&row))
+        };
+        assert_eq!(
+            browser(Standing::Browser),
+            [true, false, true, false, false]
+        );
+        assert_eq!(
+            browser(Standing::Installed),
+            [true, false, true, true, false]
+        );
+        assert_eq!(browser(Standing::Outdated), [true, false, true, true, true]);
+        assert_eq!(
+            browser(Standing::Withdrawn),
+            [true, false, true, true, false]
+        );
         assert_eq!(held(Standing::Available), [true, true, false, false, false]);
         assert_eq!(held(Standing::Installed), [true, true, false, true, false]);
         assert_eq!(held(Standing::Outdated), [true, true, false, true, true]);

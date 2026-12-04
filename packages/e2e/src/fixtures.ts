@@ -39,9 +39,10 @@ export function fixtureFile(project: string, name: string): FilePayload {
 	return payload(join(REPO_ROOT, "product/fixtures", project, name));
 }
 
-/** The input files the harness chose for this benchmark run, from SUITE_BENCH_INPUTS. */
+/** The input files the harness chose for this benchmark run, from OPENWARE_BENCH_INPUTS. */
 export function benchInputs(): FilePayload[] {
-	const paths = JSON.parse(process.env.SUITE_BENCH_INPUTS ?? "[]") as string[];
-	if (paths.length === 0) throw new Error("SUITE_BENCH_INPUTS is not set; run through the harness");
+	const paths = JSON.parse(process.env.OPENWARE_BENCH_INPUTS ?? "[]") as string[];
+	if (paths.length === 0)
+		throw new Error("OPENWARE_BENCH_INPUTS is not set; run through the harness");
 	return paths.map(payload);
 }

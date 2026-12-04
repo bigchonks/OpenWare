@@ -5,7 +5,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import type { HeadlessSession } from "../../../tool-sdk/src/headless/index.ts";
 import { type Catalog, type Io, serve } from "./index.ts";
 
-// The same behaviour suite_native::agent's tests expect of a native tool, from a stand-in for a
+// The same behaviour openware_native::agent's tests expect of a native tool, from a stand-in for a
 // browser tool's session.
 
 const CATALOG: Catalog = {
@@ -62,7 +62,7 @@ function createSession(): HeadlessSession<State> {
 	};
 }
 
-const folder = mkdtempSync(join(tmpdir(), "suite-agent-test-"));
+const folder = mkdtempSync(join(tmpdir(), "openware-agent-test-"));
 const here = process.cwd();
 process.chdir(folder);
 writeFileSync(join(folder, "a.txt"), "1 2");

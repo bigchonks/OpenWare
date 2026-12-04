@@ -1,10 +1,10 @@
 //! What opens over the apps: an app's details, the question before an app is removed, the
-//! preferences and the About box.
+//! preferences, the wait for the browser while signing in, and the About box.
 
 use eframe::egui::{self, Align, Layout, RichText, ScrollArea, Ui, vec2};
-use suite_native::text::{t, t_with};
-use suite_native::ui;
-use suite_native::updates::{Change, Channel};
+use openware_native::text::{t, t_with};
+use openware_native::ui;
+use openware_native::updates::{Change, Channel};
 
 use super::{Window, format, tile};
 use crate::model::rows::Row;
@@ -108,6 +108,7 @@ impl Window {
         self.details_window(context, view);
         self.removal(context, view);
         self.preferences_window(context, view);
+        self.signing_in(context, view);
         if self.about {
             let text = t_with("about.text", &[("version", &self.session.version())]);
             if ui::message_dialog(context, &t("menu.about"), &text) {
@@ -150,6 +151,38 @@ impl Window {
         }
     }
 
+    /// While a sign-in waits for the browser: what to do there, and the ways on when the
+    /// browser did not open.
+    fn signing_in(&mut self, context: &egui::Context, view: &View) {
+        let Some(address) = &view.signing_in else {
+            return;
+        };
+        let shown = ui::dialog(context, &t("account.waiting.title"), |ui| {
+            ui.set_max_width(400.0);
+            ui.label(t("account.waiting.text"));
+            ui.add_space(ui::size("space-2"));
+            ui::hint(ui, &t("account.waiting.hint"));
+            ui.add_space(ui::size("space-2"));
+            ui.horizontal(|ui| {
+                // The field only shows the link: what is typed into it is not kept.
+                let mut link = address.clone();
+                ui::TextField::new(&t("account.waiting.link"), &mut link)
+                    .width(250.0)
+                    .show(ui);
+                if ui::button(ui, &t("account.waiting.copy")).clicked() {
+                    ui.ctx().copy_text(address.clone());
+                }
+            });
+            ui::dialog_buttons(ui, &t("account.waiting.reopen"), true)
+        });
+        match shown.inner {
+            Some(ui::Choice::Apply) => self.work(|session| drop(session.reopen_sign_in())),
+            Some(ui::Choice::Cancel) => self.session.cancel_sign_in(),
+            None if shown.dismissed => self.session.cancel_sign_in(),
+            None => {}
+        }
+    }
+
     fn preferences_window(&mut self, context: &egui::Context, view: &View) {
         let mut open = self.preferences;
         let chosen = &view.preferences;
@@ -174,6 +207,7 @@ impl Window {
                 {
                     self.session.set_channel(CHANNELS[picked]);
                     self.refresh();
+                    self.work(|session| session.tell_channel());
                 }
             });
             ui::hint(ui, &t("preferences.channel-hint"));

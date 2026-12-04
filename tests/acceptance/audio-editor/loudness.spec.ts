@@ -1,5 +1,5 @@
-import { test } from "@suite/e2e";
-import { integratedLoudness, rmsDb } from "@suite/e2e/audio";
+import { test } from "@openware/e2e";
+import { integratedLoudness, rmsDb } from "@openware/e2e/audio";
 import { applyEffect, expectNear, exportAudio, openWith, selectAll, TOLERANCE } from "./support.ts";
 
 const LOUDNESS_NORMALIZATION: [string, ...string[]] = [

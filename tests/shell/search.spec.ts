@@ -68,8 +68,8 @@ test("quick search opens from the keyboard and opens the chosen app", async ({ p
 	await page.goto("/files");
 	await expect(page.getByRole("heading", { level: 1, name: "Files" })).toBeVisible();
 	await page.keyboard.press("Control+k");
-	const dialog = page.getByRole("dialog", { name: "Search Suite" });
-	const search = dialog.getByRole("combobox", { name: "Search Suite" });
+	const dialog = page.getByRole("dialog", { name: "Search Openware" });
+	const search = dialog.getByRole("combobox", { name: "Search Openware" });
 	await expect(search).toBeFocused();
 	await expect(dialog.getByRole("option", { name: "Settings" })).toBeVisible();
 
@@ -88,7 +88,7 @@ test("quick search opens from the header, moves with the arrow keys and closes",
 	await page.goto("/apps");
 	const button = page.getByRole("banner").getByRole("button", { name: "Search" });
 	await button.click();
-	const dialog = page.getByRole("dialog", { name: "Search Suite" });
+	const dialog = page.getByRole("dialog", { name: "Search Openware" });
 	const search = dialog.getByRole("combobox");
 	await search.fill("settings");
 	await expect(dialog.getByRole("option").first()).toHaveText(/Settings/);
@@ -107,7 +107,7 @@ test("quick search opens from the header, moves with the arrow keys and closes",
 test("quick search opens from an app's workspace", async ({ page }) => {
 	await page.goto("/t/example");
 	await page.getByRole("banner").getByRole("button", { name: "Search" }).click();
-	const dialog = page.getByRole("dialog", { name: "Search Suite" });
+	const dialog = page.getByRole("dialog", { name: "Search Openware" });
 	await dialog.getByRole("option", { name: "All apps" }).click();
 	await expect(page).toHaveURL(/\/apps$/);
 });

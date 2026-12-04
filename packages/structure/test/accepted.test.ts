@@ -54,8 +54,10 @@ describe("accepted code", () => {
 
 	it("holds the example tool's stylesheets to the style rules", () => {
 		const repo = exampleRepo();
-		const uses = repo.read(tool("src/main.css")).split("var(--suite-").length - 1;
-		repo.edit(tool("src/main.css"), (text) => text.replaceAll("var(--suite-", "var(--suite-x-"));
+		const uses = repo.read(tool("src/main.css")).split("var(--openware-").length - 1;
+		repo.edit(tool("src/main.css"), (text) =>
+			text.replaceAll("var(--openware-", "var(--openware-x-"),
+		);
 		const unknown = repo.findings().filter((item) => item.rule === "style-unknown-token");
 		expect(uses).toBeGreaterThan(0);
 		expect(unknown).toHaveLength(uses);
@@ -74,18 +76,18 @@ describe("accepted code", () => {
 		repo.write(tool("src/shared/ui/file-badge.css"), ".file-badge {\n\tfont-weight: 600;\n}\n");
 		repo.write(
 			tool("src/app/frame.tsx"),
-			`import type { Suite } from "@suite/tool-sdk";
+			`import type { Openware } from "@openware/tool-sdk";
 import { AccountPanel } from "../features/account/index.ts";
 import { InspectPanel } from "../features/inspect/index.ts";
 import { FileBadge } from "../shared/ui/file-badge.tsx";
 import "./frame.css";
 
-export function Frame(props: { suite: Suite }) {
+export function Frame(props: { openware: Openware }) {
 	return (
 		<div class="frame">
 			<FileBadge />
-			<InspectPanel suite={props.suite} />
-			<AccountPanel suite={props.suite} />
+			<InspectPanel openware={props.openware} />
+			<AccountPanel openware={props.openware} />
 		</div>
 	);
 }
@@ -223,7 +225,7 @@ export function describeRequest(fetch: (url: string) => string, options: Options
 				repo.write(tool("bench/inspect.yaml"), "name: inspect\n");
 				repo.write(
 					tool("bench/inspect.spec.ts"),
-					'import { expect, test } from "@suite/e2e";\n\ntest("opens", async ({ openTool }) => {\n\tconst page = await openTool("example");\n\tawait expect(page.getByRole("heading", { name: "Example" })).toBeVisible();\n});\n',
+					'import { expect, test } from "@openware/e2e";\n\ntest("opens", async ({ openTool }) => {\n\tconst page = await openTool("example");\n\tawait expect(page.getByRole("heading", { name: "Example" })).toBeVisible();\n});\n',
 				);
 				repo.write(
 					tool("bench/checksum_bench.rs"),

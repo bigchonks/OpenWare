@@ -7,7 +7,7 @@ import { onTestFinished } from "vitest";
 import { ROOT } from "./validation.ts";
 
 /** A tool answers in English, whatever language the machine is in. */
-const ENGLISH = { SUITE_LANGUAGE: "en", ...process.env };
+const ENGLISH = { OPENWARE_LANGUAGE: "en", ...process.env };
 
 // The tool's command line and MCP server, as a script or an AI agent starts them (docs/agents.md):
 // a native tool's program with a mode as its first argument. The tests of each project's agents
@@ -15,16 +15,17 @@ const ENGLISH = { SUITE_LANGUAGE: "en", ...process.env };
 
 /** The program and the arguments that come before a mode. */
 function program(): { command: string; args: string[] } {
-	const binary = process.env.SUITE_HEADLESS;
-	if (!binary) throw new Error("SUITE_HEADLESS is not set: only a native tool has a program yet");
+	const binary = process.env.OPENWARE_HEADLESS;
+	if (!binary)
+		throw new Error("OPENWARE_HEADLESS is not set: only a native tool has a program yet");
 	return { command: binary, args: [] };
 }
 
 /** A new folder holding copies of the named fixtures, removed when the test finishes. */
 export function folderWith(...fixtures: string[]): string {
-	const folder = mkdtempSync(join(tmpdir(), "suite-agent-"));
+	const folder = mkdtempSync(join(tmpdir(), "openware-agent-"));
 	onTestFinished(() => rmSync(folder, { recursive: true, force: true }));
-	const from = join(ROOT, "product/fixtures", process.env.SUITE_PROJECT ?? "");
+	const from = join(ROOT, "product/fixtures", process.env.OPENWARE_PROJECT ?? "");
 	for (const name of fixtures) copyFileSync(join(from, name), join(folder, name));
 	return folder;
 }

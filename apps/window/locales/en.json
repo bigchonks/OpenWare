@@ -1,0 +1,9 @@
+{
+	"app.name": "Openware",
+	"save.title": "Save file",
+	"problem.app": "This program holds no app. Get the app from the Openware website or with the Openware app.",
+	"problem.damaged": "This download of the app is damaged ({reason}). Get the app again from the Openware website or with the Openware app.",
+	"problem.channel": "{channel} is not an update channel.",
+	"problem.webview2": "Microsoft Edge WebView2 is needed to show the app. Install it from https://go.microsoft.com/fwlink/p/?LinkId=2124703 and open the app again.",
+	"problem.engine": "The app's window could not be opened: {reason}"
+}

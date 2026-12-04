@@ -4,13 +4,13 @@ The subnet runs as these programs, all in [`subnet/`](../subnet). The guides for
 
 | Program | Run by | Does |
 |---|---|---|
-| `suite-coordinator` | Owner | Round clock, signed uploads, blob store, screener, spec state, ledger, merge queues with the winner check, post-merge security audit, mirroring main to the public repository, signed image releases, emergency controls, HTTP API |
-| `suite-indexer` | Owner | Records commitments, reveals, registrations and `AlphaBurned` events from finalized blocks into the coordinator database |
-| `suite-validator` | Each validator | Checks each revealed submission against the chain, runs the harness, posts signed score reports, verifies the ledger, sets weights |
-| `suite-releaser` | Owner | Builds every new commit on main in the sandbox image and publishes changed tools to staging ([platform.md](platform.md)) |
-| `suite-updater` | Each validator; the owner signs | `run` keeps a validator on the newest image the subnet owner signed; `sign` and `publish` make and publish a signed release |
-| `suite-subnet` | Owner | `setup` registers and activates the subnet and applies `product/chain.yaml`; `status` shows the balance, the registration price and any setting that differs ([operations guide](guides/operations.md#1-subnet)) |
-| `miner` | Each miner | `check`, `spec`, `submit`, `status` |
+| `openware-coordinator` | Owner | Round clock, signed uploads, blob store, screener, spec state, ledger, merge queues with the winner check, [owner merges](#owner-merges), post-merge security audit, mirroring main to the public repository, signed image releases, emergency controls, HTTP API |
+| `openware-indexer` | Owner | Records commitments, reveals, registrations and `AlphaBurned` events from finalized blocks into the coordinator database |
+| `openware-validator` | Each validator | Checks each revealed submission against the chain, runs the harness, posts signed score reports, verifies the ledger, sets weights |
+| `openware-releaser` | Owner | Builds every new commit on main in the sandbox image and publishes changed tools to staging ([platform.md](platform.md)) |
+| `openware-updater` | Each validator; the owner signs | `run` keeps a validator on the newest image the subnet owner signed; `sign` and `publish` make and publish a signed release |
+| `openware-subnet` | Owner | `setup` registers and activates the subnet and applies `product/chain.yaml`; `status` shows the balance, the registration price and any setting that differs ([operations guide](guides/operations.md#1-subnet)) |
+| `miner` | Each miner; the owner for `merge` | `check`, `spec`, `submit`, `status`, and the owner's `merge` |
 
 How submissions are sealed is in [formats.md](formats.md). How they are scored is in [scoring.md](scoring.md), and how scores become weights is in [incentives.md](incentives.md).
 
@@ -32,35 +32,35 @@ Each of these steps can stop anywhere, for example when the coordinator restarts
 
 ```sh
 cd subnet
-uv run suite-coordinator serve     # migrates the database, then runs the round loop and the API on port 8000
-uv run suite-coordinator migrate   # migrations only
+uv run openware-coordinator serve     # migrates the database, then runs the round loop and the API on port 8000
+uv run openware-coordinator migrate   # migrations only
 ```
 
-`serve` takes `--host` and `--port`. The default host is `0.0.0.0`, every interface, which the container image relies on. Run by hand, outside a container, pass `--host 127.0.0.1` unless other machines should reach the API. The owner's Compose file publishes the port on 127.0.0.1 only; `SUITE_COORDINATOR_PORT` in its `.env` changes that host port from 8000.
+`serve` takes `--host` and `--port`. The default host is `0.0.0.0`, every interface, which the container image relies on. Run by hand, outside a container, pass `--host 127.0.0.1` unless other machines should reach the API. The owner's Compose file publishes the port on 127.0.0.1 only; `OPENWARE_COORDINATOR_PORT` in its `.env` changes that host port from 8000.
 
 | Variable | Holds |
 |---|---|
-| `SUITE_DATABASE_URL` | Postgres, for example `postgresql+psycopg://user:pass@host/db`. SQLite works for development. |
-| `SUITE_CHAIN_URL`, `SUITE_NETUID` | Chain endpoint and subnet |
-| `SUITE_REPO` | Bare git repository holding `main`. Merges and reverts are pushed here. |
-| `SUITE_COORDINATOR_DEV_URI` or `SUITE_COORDINATOR_WALLET_NAME`, `_WALLET_HOTKEY`, `_WALLET_PATH` | The hotkey that signs the ledger and receives signed requests |
-| `SUITE_S3_ENDPOINT`, `SUITE_S3_BUCKET`, `SUITE_S3_ACCESS_KEY`, `SUITE_S3_SECRET_KEY`, `SUITE_S3_SECURE`, `SUITE_S3_REGION` | S3-compatible blob store, such as Cloudflare R2 (region `auto`) |
-| `SUITE_PUBLIC_REMOTE` | Git URL of the public repository; main is pushed there after each change, fast-forward only. A failed push is logged without the URL's user and password. |
-| `SUITE_BLOB_DIR` | A directory for blobs instead of S3, for development |
-| `SUITE_ADMIN_TOKEN` | Bearer token for the subnet site's owner page and emergency controls |
-| `SUITE_MIN_VALIDATOR_STAKE` | Stake a permit holder needs to be expected to report. Default 1000. |
-| `SUITE_ROUNDS` | Round settings to use instead of main's `product/rounds.yaml` |
-| `SUITE_HARNESS_CACHE`, `SUITE_COORDINATOR_WORK` | Harness cache and scratch space |
-| `SUITE_MODEL_URL`, `SUITE_MODEL`, `SUITE_MODEL_API_KEY`, `SUITE_MODEL_SETTINGS` | The model for the [post-merge audit](#post-merge-security-audit): the base URL of a chat-completions endpoint, ending before `/chat/completions`, the model name, the API key, and optional JSON merged into every request. Nothing else uses a model: the screener, the merge check, validators and miners need none. |
-| `SUITE_BENCHMARKS`, `SUITE_BENCH_INPUTS` | `false` turns benchmarks off; a directory of hidden benchmark inputs ([harness.md](harness.md#commands)) |
-| `SUITE_EVIDENCE_SCRIPT` | Switches the harness to scripted evidence, for loop tests: validation outcomes come from markers in the trees and no sandbox stage runs ([harness.md](harness.md#scripted-evidence)). Never set in production. |
-| `SUITE_MODEL_FAKE` | A file with a scripted audit reply used in place of the audit model, for tests. Never set in production: every audit would come from the script. |
+| `OPENWARE_DATABASE_URL` | Postgres, for example `postgresql+psycopg://user:pass@host/db`. SQLite works for development. |
+| `OPENWARE_CHAIN_URL`, `OPENWARE_NETUID` | Chain endpoint and subnet |
+| `OPENWARE_REPO` | Bare git repository holding `main`. Merges and reverts are pushed here. |
+| `OPENWARE_COORDINATOR_DEV_URI` or `OPENWARE_COORDINATOR_WALLET_NAME`, `_WALLET_HOTKEY`, `_WALLET_PATH` | The hotkey that signs the ledger and receives signed requests |
+| `OPENWARE_S3_ENDPOINT`, `OPENWARE_S3_BUCKET`, `OPENWARE_S3_ACCESS_KEY`, `OPENWARE_S3_SECRET_KEY`, `OPENWARE_S3_SECURE`, `OPENWARE_S3_REGION` | S3-compatible blob store, such as Cloudflare R2 (region `auto`) |
+| `OPENWARE_PUBLIC_REMOTE` | Git URL of the public repository; main is pushed there after each change, fast-forward only. A failed push is logged without the URL's user and password. |
+| `OPENWARE_BLOB_DIR` | A directory for blobs instead of S3, for development |
+| `OPENWARE_ADMIN_TOKEN` | Bearer token for the subnet site's owner page and emergency controls |
+| `OPENWARE_MIN_VALIDATOR_STAKE` | Stake a permit holder needs to be expected to report. Default 1000. |
+| `OPENWARE_ROUNDS` | Round settings to use instead of main's `product/rounds.yaml` |
+| `OPENWARE_HARNESS_CACHE`, `OPENWARE_COORDINATOR_WORK` | Harness cache and scratch space |
+| `OPENWARE_MODEL_URL`, `OPENWARE_MODEL`, `OPENWARE_MODEL_API_KEY`, `OPENWARE_MODEL_SETTINGS` | The model for the [post-merge audit](#post-merge-security-audit): the base URL of a chat-completions endpoint, ending before `/chat/completions`, the model name, the API key, and optional JSON merged into every request. Nothing else uses a model: the screener, the merge check, validators and miners need none. |
+| `OPENWARE_BENCHMARKS`, `OPENWARE_BENCH_INPUTS` | `false` turns benchmarks off; a directory of hidden benchmark inputs ([harness.md](harness.md#commands)) |
+| `OPENWARE_EVIDENCE_SCRIPT` | Switches the harness to scripted evidence, for loop tests: validation outcomes come from markers in the trees and no sandbox stage runs ([harness.md](harness.md#scripted-evidence)). Never set in production. |
+| `OPENWARE_MODEL_FAKE` | A file with a scripted audit reply used in place of the audit model, for tests. Never set in production: every audit would come from the script. |
 
 The coordinator signs with its hotkey only. Its wallet folder needs the hotkey file and `coldkeypub.txt`; the coldkey is never read, so it does not have to be on the server.
 
 ### API
 
-Reads are public. Uploads and reports are signed with the sender's hotkey (btauth/1) and addressed to the coordinator's hotkey. Admin calls need `Authorization: Bearer <SUITE_ADMIN_TOKEN>`.
+Reads are public. Uploads and reports are signed with the sender's hotkey (btauth/1) and addressed to the coordinator's hotkey. Admin calls need `Authorization: Bearer <OPENWARE_ADMIN_TOKEN>`.
 
 | Method and path | Returns or does |
 |---|---|
@@ -80,37 +80,51 @@ Reads are public. Uploads and reports are signed with the sender's hotkey (btaut
 | `GET /v1/scores` | Miner scores and weights replayed from the ledger |
 | `GET /v1/controls` | Paused projects and banned coldkeys |
 | `GET /v1/image`, `GET /v1/images` | The newest owner-signed image release, which validators' updaters run; every release |
-| `GET /v1/dashboard` | Admin: merges ranked by risk and impact, the post-merge audits, round results |
+| `GET /v1/dashboard` | Admin: merges ranked by risk and impact, the post-merge audits, round results, the newest owner merges |
 | `POST /v1/admin/revert` | Admin: revert a merged submission and reopen the criteria and bugs it closed |
 | `POST /v1/admin/controls/{pause,ban}` | Admin: `{target, on, reason}`. Pausing a name that is not a project on main is answered with 409 and not recorded; lifting takes any target |
 | `POST /v1/admin/image` | Admin: publish a signed image release. Refused unless the subnet owner hotkey signed it and it is newer than the last one |
+| `POST /v1/admin/merges` | Admin: `{project, base_commit, patch, reason}` queues an [owner merge](#owner-merges) and returns its `id`. A project that is not on main is answered with 409 |
+| `GET /v1/admin/merges/{id}` | Admin: an owner merge's `status` (`queued`, `running`, `merged` or `refused`), its `reason`, `message` (why it was refused), `main_before`, `commit`, whether it is `recorded`, and the criteria and bugs it met or opened again |
 
-A request body may be at most `uploads.max_blob_kb` KB of [`product/rounds.yaml`](../product/rounds.yaml) for an upload, 8 MiB for a report and 64 KiB for anything else. A larger one is answered with 413 before it is read or its signature is checked.
+A request body may be at most `uploads.max_blob_kb` KB of [`product/rounds.yaml`](../product/rounds.yaml) for an upload or an owner merge, 8 MiB for a report and 64 KiB for anything else. A larger one is answered with 413 before it is read or its signature is checked.
 
-`POST /v1/reports` stores a report only while the round is evaluating and its consensus is not yet written; after that it answers 409, so the published reports are exactly the ones the ledger's result was combined from. Every report must hold only finite numbers. A report with a result (status `scored` or `failed`) must also follow [`score-report.schema.json`](../schemas/score-report.schema.json) at the round's main commit and name the submission and the main commit it is posted for, which the validator's signature covers. Otherwise the answer is 400 with the reasons. A report with status `error` is otherwise stored as sent, because consensus leaves it out. Validators apply the same rule to the published reports: one that was signed for another submission or another main commit is not counted, and one consensus cannot read is left out by the coordinator and every validator alike ([`consensus.py`](../subnet/shared/src/suite_shared/consensus.py)).
+`POST /v1/reports` stores a report only while the round is evaluating and its consensus is not yet written; after that it answers 409, so the published reports are exactly the ones the ledger's result was combined from. Every report must hold only finite numbers. A report with a result (status `scored` or `failed`) must also follow [`score-report.schema.json`](../schemas/score-report.schema.json) at the round's main commit and name the submission and the main commit it is posted for, which the validator's signature covers. Otherwise the answer is 400 with the reasons. A report with status `error` is otherwise stored as sent, because consensus leaves it out. Validators apply the same rule to the published reports: one that was signed for another submission or another main commit is not counted, and one consensus cannot read is left out by the coordinator and every validator alike ([`consensus.py`](../subnet/shared/src/openware_shared/consensus.py)).
 
 The [subnet site](../apps/subnet-site) uses these endpoints. Releases of the tools are managed by the release service, not the coordinator ([platform.md](platform.md)).
 
+### Owner merges
+
+The owner can send a project's change straight to main, for example to build the foundation of a new tool before miners work on it ([D59](decisions/0059-direct-merges.md)). `miner merge` sends it ([Miner](#miner)), and a thread in the coordinator makes the queued merges one at a time, oldest first:
+
+1. **Check.** The change must keep to the project's tool directory, with no dependency, protected or binary file, apply on main as it is now, and build in the sandbox. Nothing else runs: no lint or other static gate, no validation test or benchmark as a gate, no validator and no winner check. A change that fails is `refused` with the harness's error code and message, and main stays as it was. A check that could not run runs once more.
+2. **Merge.** The change becomes one commit on main, authored by `Owner`, whose message ends with `Owner-merge: <id>`. If main moved in another project during the check, the commit is moved onto it; if it moved in the same project, the change is checked again. The mirror pushes main to the public repository and the releaser publishes it to staging, as after any merge.
+3. **Record.** The coordinator reads main's own validation test outcomes for the project before and after the commit. Criteria and bugs whose test newly passes are listed as met and fixed in `GET /v1/spec`, and those whose test no longer passes are open again. The ledger gets one `control` record with the action `owner_merge` ([incentives.md](incentives.md#the-ledger)). If this step fails, the merge stands and the step is tried again after 10 minutes, then after twice as long each time, up to 6 hours; the owner page says why it waits.
+
+An owner merge is no submission: it has no score, earns no weight and is not audited. Validators replay scores from the ledger as before, and the `control` record changes nothing they compute. A paused project still takes an owner merge, since a pause stops miners' submissions only. A round that is being evaluated keeps the main it started on; its winner is checked on main as it is when it merges, as after any other change to main.
+
+A merge that was running when the coordinator stopped is queued again at the next start, and one that had already reached main is found there by its `Owner-merge:` line and not made twice. With `OPENWARE_EVIDENCE_SCRIPT` set, no sandbox stage runs and the outcomes come from the markers in the trees, as in every loop test. Code: [`owner_merges.py`](../subnet/coordinator/src/openware_coordinator/owner_merges.py).
+
 ### Post-merge security audit
 
-After each merge, a thread in the coordinator sends the merged diff to the audit model 3 times with [`product/audit-rubric.md`](../product/audit-rubric.md). The audit's severity is the median of each run's highest finding; its findings are those of a run at that severity. A diff longer than 120,000 characters is audited in parts, cut between files where they fit: the severity is then the highest of the parts and the findings are all of theirs, and an audit with a part the model gave no valid reply for fails as a whole. Audits never block a merge, and findings never become tasks: they appear on the owner page, and each finding's severity raises the merge's risk. The owner decides whether to list a bug, revert or turn off the tool. An audit that could not reach the model, or met a model that was overloaded, runs again 10 minutes later; any other failed audit stays failed. Without model settings, merges wait for their audit and the coordinator's log says so; nothing else waits on it. Code: [`audit.py`](../subnet/coordinator/src/suite_coordinator/audit.py).
+After each merge, a thread in the coordinator sends the merged diff to the audit model 3 times with [`product/audit-rubric.md`](../product/audit-rubric.md). The audit's severity is the median of each run's highest finding; its findings are those of a run at that severity. A diff longer than 120,000 characters is audited in parts, cut between files where they fit: the severity is then the highest of the parts and the findings are all of theirs, and an audit with a part the model gave no valid reply for fails as a whole. Audits never block a merge, and findings never become tasks: they appear on the owner page, and each finding's severity raises the merge's risk. The owner decides whether to list a bug, revert or turn off the tool. An audit that could not reach the model, or met a model that was overloaded, runs again 10 minutes later; any other failed audit stays failed. Without model settings, merges wait for their audit and the coordinator's log says so; nothing else waits on it. Code: [`audit.py`](../subnet/coordinator/src/openware_coordinator/audit.py).
 
 ## Indexer
 
 ```sh
-uv run suite-indexer   # reads SUITE_DATABASE_URL, SUITE_CHAIN_URL, SUITE_NETUID, SUITE_INDEXER_START_BLOCK
+uv run openware-indexer   # reads OPENWARE_DATABASE_URL, OPENWARE_CHAIN_URL, OPENWARE_NETUID, OPENWARE_INDEXER_START_BLOCK
 ```
 
-It follows finalized blocks and needs the state of each block it reads, so it must run close to the head. With each block it records the block's time, and the coordinator starts a closed round only once that time has passed the round's close: while the indexer is stopped or behind, rounds wait, and the coordinator's log says so. On an empty database it starts at `SUITE_INDEXER_START_BLOCK` (`-1`, the default, is the current block) and first records the neurons that hold a UID at the block before, so miners and validators registered earlier are known without replaying the chain. A node prunes old state, so a start block more than a few minutes old, or downtime longer than the node's pruning window, needs an archive node.
+It follows finalized blocks and needs the state of each block it reads, so it must run close to the head. With each block it records the block's time, and the coordinator starts a closed round only once that time has passed the round's close: while the indexer is stopped or behind, rounds wait, and the coordinator's log says so. On an empty database it starts at `OPENWARE_INDEXER_START_BLOCK` (`-1`, the default, is the current block) and first records the neurons that hold a UID at the block before, so miners and validators registered earlier are known without replaying the chain. A node prunes old state, so a start block more than a few minutes old, or downtime longer than the node's pruning window, needs an archive node.
 
 ## Validator
 
 ```sh
-uv run suite-validator   # SUITE_COORDINATOR_URL, SUITE_CHAIN_URL, SUITE_NETUID, SUITE_REPO_URL,
-                         # SUITE_VALIDATOR_DEV_URI or SUITE_VALIDATOR_WALLET_*, SUITE_VALIDATOR_STATE
+uv run openware-validator   # OPENWARE_COORDINATOR_URL, OPENWARE_CHAIN_URL, OPENWARE_NETUID, OPENWARE_REPO_URL,
+                         # OPENWARE_VALIDATOR_DEV_URI or OPENWARE_VALIDATOR_WALLET_*, OPENWARE_VALIDATOR_STATE
 ```
 
-The validator keeps a mirror of the repository, its verified copy of the ledger, and the submissions it has reported, in `SUITE_VALIDATOR_STATE`. It refuses to evaluate any task whose keys or digests differ from the chain's reveal, or whose bundle is for another project than the task. The harness needs Docker ([harness.md](harness.md)) and no model. The validator signs with its hotkey only: its wallet folder needs the hotkey file and `coldkeypub.txt`, never the coldkey.
+The validator keeps a mirror of the repository, its verified copy of the ledger, and the submissions it has reported, in `OPENWARE_VALIDATOR_STATE`. It refuses to evaluate any task whose keys or digests differ from the chain's reveal, or whose bundle is for another project than the task. The harness needs Docker ([harness.md](harness.md)) and no model. The validator signs with its hotkey only: its wallet folder needs the hotkey file and `coldkeypub.txt`, never the coldkey.
 
 Each pass first brings its copy of the ledger up to date and sets weights for newly finalized rounds, then posts reports and evaluates open tasks; a failure in one half does not stop the other. After a failed pass it waits twice as long before the next, up to a minute. A round's main that the repository does not hold yet is waited for the same way, with a warning in place of an error: the coordinator pushes main there a few seconds after the ledger names it.
 
@@ -120,10 +134,10 @@ Each pass first brings its copy of the ledger up to date and sets weights for ne
 
 | Variable | Holds |
 |---|---|
-| `SUITE_HARNESS_CACHE` | Base builds and the staged harness source. Default `~/.cache/suite-harness`. |
-| `SUITE_VALIDATOR_WORK` | Scratch space for evaluations. Default: `validator-work` in the cache. Set it when several validators share one cache. |
-| `SUITE_BENCHMARKS`, `SUITE_BENCH_INPUTS` | As for the coordinator |
-| `SUITE_EVIDENCE_SCRIPT` | As for the coordinator: a test switch. Never set in production. |
+| `OPENWARE_HARNESS_CACHE` | Base builds and the staged harness source. Default `~/.cache/openware-harness`. |
+| `OPENWARE_VALIDATOR_WORK` | Scratch space for evaluations. Default: `validator-work` in the cache. Set it when several validators share one cache. |
+| `OPENWARE_BENCHMARKS`, `OPENWARE_BENCH_INPUTS` | As for the coordinator |
+| `OPENWARE_EVIDENCE_SCRIPT` | As for the coordinator: a test switch. Never set in production. |
 
 ### Running in a container
 
@@ -137,24 +151,24 @@ Access to the Docker socket gives the container control of the host's Docker dae
 ## Releaser
 
 ```sh
-uv run suite-releaser   # SUITE_REPO_URL, SUITE_RELEASE_API, SUITE_RELEASE_TOKEN,
-                        # SUITE_RELEASER_STATE, SUITE_HARNESS_CACHE
+uv run openware-releaser   # OPENWARE_REPO_URL, OPENWARE_RELEASE_API, OPENWARE_RELEASE_TOKEN,
+                        # OPENWARE_RELEASER_STATE, OPENWARE_HARNESS_CACHE
 ```
 
-The releaser keeps a mirror of the repository in `SUITE_RELEASER_STATE` and polls main every `SUITE_RELEASER_INTERVAL` seconds (default 15). For each new commit, it builds main as the harness builds its base, uploads the tool builds that changed to the release service at `SUITE_RELEASE_API`, and publishes the staging release. It runs in the same image as the coordinator and needs the same Docker access, but no wallet. `--once` releases main once and exits. See [platform.md](platform.md).
+The releaser keeps a mirror of the repository in `OPENWARE_RELEASER_STATE` and polls main every `OPENWARE_RELEASER_INTERVAL` seconds (default 15). For each new commit, it builds main as the harness builds its base, uploads the tool builds that changed to the release service at `OPENWARE_RELEASE_API`, and publishes the staging release. It runs in the same image as the coordinator and needs the same Docker access, but no wallet. `--once` releases main once and exits. See [platform.md](platform.md).
 
 Build output is written by build-time code in the sandbox and read outside it, so the releaser reads only `tools/<id>/dist` inside its clone and refuses output that holds a link or anything else that is not a folder or a regular file. A tool whose output is refused, by the releaser or by the release service (400, 404 or 413), stays at the build staging already has, or is left out when staging has none; the other tools are released and the log names the tool. Any other failure fails the whole attempt. The same commit is then tried again after 30 seconds, doubling up to 10 minutes; a new commit on main is tried at once, and an unreachable release service on the next poll.
 
 ## Updater
 
 ```sh
-uv run suite-updater run                   # validators: SUITE_COORDINATOR_URL, SUITE_CHAIN_URL, SUITE_NETUID,
-                                           # SUITE_UPDATER_COMPOSE_DIR, SUITE_UPDATER_STATE
-uv run suite-updater sign <image@digest>   # owner: SUITE_OWNER_WALLET_* or SUITE_OWNER_DEV_URI
-uv run suite-updater publish release.json  # owner: SUITE_COORDINATOR_URL, SUITE_ADMIN_TOKEN
+uv run openware-updater run                   # validators: OPENWARE_COORDINATOR_URL, OPENWARE_CHAIN_URL, OPENWARE_NETUID,
+                                           # OPENWARE_UPDATER_COMPOSE_DIR, OPENWARE_UPDATER_STATE
+uv run openware-updater sign <image@digest>   # owner: OPENWARE_OWNER_WALLET_* or OPENWARE_OWNER_DEV_URI
+uv run openware-updater publish release.json  # owner: OPENWARE_COORDINATOR_URL, OPENWARE_ADMIN_TOKEN
 ```
 
-An image release is `{image, weights_version, created_at}`, signed by the subnet owner hotkey over the SHA-256 of its canonical JSON ([`images.py`](../subnet/shared/src/suite_shared/images.py)). The image must be pinned by digest. `run` reads the owner hotkey from the chain, checks the newest release at `GET /v1/image`, refuses one older than the release it applied, pulls the image and recreates the `validator` service of the Compose project in `SUITE_UPDATER_COMPOSE_DIR` with `SUITE_IMAGE` set to it. It restores the applied image if the service runs anything else, also when the published release cannot be fetched, verified, pulled or started. `SUITE_UPDATER_SERVICE` names another service than `validator`, and `SUITE_UPDATER_INTERVAL` sets the seconds between checks (default 60). See the [validator guide](guides/validator.md#updates).
+An image release is `{image, weights_version, created_at}`, signed by the subnet owner hotkey over the SHA-256 of its canonical JSON ([`images.py`](../subnet/shared/src/openware_shared/images.py)). The image must be pinned by digest. `run` reads the owner hotkey from the chain, checks the newest release at `GET /v1/image`, refuses one older than the release it applied, pulls the image and recreates the `validator` service of the Compose project in `OPENWARE_UPDATER_COMPOSE_DIR` with `OPENWARE_IMAGE` set to it. It restores the applied image if the service runs anything else, also when the published release cannot be fetched, verified, pulled or started. `OPENWARE_UPDATER_SERVICE` names another service than `validator`, and `OPENWARE_UPDATER_INTERVAL` sets the seconds between checks (default 60). See the [validator guide](guides/validator.md#updates).
 
 `sign` and `publish` run on the owner's machine and read their variables from `subnet/.env.local`, as the harness does ([harness.md](harness.md#settings-file)); variables already set take precedence. `sign` uses the owner hotkey only and needs the wallet's `coldkeypub.txt`, not its coldkey.
 
@@ -165,11 +179,14 @@ uv run miner spec                                      # open criteria and the c
 uv run miner check --project pdf-toolkit               # the whole harness on your working tree
 uv run miner submit --project pdf-toolkit --project example
 uv run miner status
+uv run miner merge --project pdf-toolkit --reason "Foundation"   # the owner only
 ```
 
 `check` and `submit` build the same patch for a project: the working tree against where the branch left `origin/main` (`--main` names another ref), or against the commit `--base` names, limited to the project's tool directory. The manifest a submission carries holds the project and that base commit, and the commands write it. `check` lists changed paths outside that directory, which a submission never carries.
 
-`submit` seals one such patch per project, burns alpha if the coldkey's credit is short, uploads every blob, and makes one commitment. It reads the open round again before the uploads and before the commitment, and stops when the round has closed or closes within 20 seconds, so a commitment never lands late; it says whether the uploads were already charged. A second `submit` in the same round replaces the first commitment, so it needs `--replace` and every project again. Only `submit` unlocks the coldkey, for the burn; `status` needs the hotkey and `coldkeypub.txt`. Network options: `--coordinator`, `--chain`, `--netuid`, and either `--wallet-name` with `--wallet-hotkey`, or `--dev-uri` on a local chain. Without them the values come from `subnet/.env.local`: `SUITE_COORDINATOR_URL`, `SUITE_CHAIN_URL`, `SUITE_NETUID`, and `SUITE_MINER_WALLET_NAME` with `SUITE_MINER_WALLET_HOTKEY`, or `SUITE_MINER_DEV_URI` ([miner guide](guides/miner.md#set-up)).
+`submit` seals one such patch per project, burns alpha if the coldkey's credit is short, uploads every blob, and makes one commitment. It reads the open round again before the uploads and before the commitment, and stops when the round has closed or closes within 20 seconds, so a commitment never lands late; it says whether the uploads were already charged. A second `submit` in the same round replaces the first commitment, so it needs `--replace` and every project again. Only `submit` unlocks the coldkey, for the burn; `status` needs the hotkey and `coldkeypub.txt`. Network options: `--coordinator`, `--chain`, `--netuid`, and either `--wallet-name` with `--wallet-hotkey`, or `--dev-uri` on a local chain. Without them the values come from `subnet/.env.local`: `OPENWARE_COORDINATOR_URL`, `OPENWARE_CHAIN_URL`, `OPENWARE_NETUID`, and `OPENWARE_MINER_WALLET_NAME` with `OPENWARE_MINER_WALLET_HOTKEY`, or `OPENWARE_MINER_DEV_URI` ([miner guide](guides/miner.md#set-up)).
+
+`merge` is the owner's command. It builds the same patch for one project and sends it to the coordinator as an [owner merge](#owner-merges), with the admin token. It then waits, for `--wait-minutes` (60 unless you say otherwise), and prints the commit and the criteria and bugs that main meets or no longer meets, or why the change was refused; it exits with 0 only when the change merged. The coordinator goes on with a merge the command stopped waiting for, and the subnet site's owner page lists it. `merge` reads `OPENWARE_COORDINATOR_URL` and `OPENWARE_ADMIN_TOKEN` from `subnet/.env.local` and needs no wallet. Options: `--base`, `--repo`, `--main`, `--coordinator` and `--reason`, which goes into the commit message and the ledger.
 
 ## Which test to run
 
@@ -177,25 +194,25 @@ Run the cheapest test that exercises a change. The full loop is for phase sign-o
 
 | Change | Test, from `subnet/` | Time |
 |---|---|---|
-| Coordinator, validator or round logic | `uv run pytest -m loop`, then `uv run pytest` | Seconds to a minute |
+| Coordinator, validator, round logic or owner merges | `uv run pytest -m loop`, then `uv run pytest` | A few minutes |
 | Harness stages, sandbox or recipes | `uv run pytest -m docker e2e/test_recipes.py -k <recipe>` | A few minutes per recipe |
-| Chain, commitments, services wiring | `SUITE_E2E_ROUNDS=5 uv run pytest -m e2e e2e/test_round_loop.py` | About 5 minutes |
-| Services running the real harness together | `SUITE_FULL_STEPS=1 uv run pytest -m full e2e/test_full_loop.py -s` | About 15 minutes |
-| Releaser, platform Workers or the release service | `uv run pytest releaser/tests` and `pnpm --filter @suite/releases test`, then `uv run pytest -m full e2e/test_platform.py -s` | Seconds, then about 20 minutes |
+| Chain, commitments, services wiring | `OPENWARE_E2E_ROUNDS=5 uv run pytest -m e2e e2e/test_round_loop.py` | About 5 minutes |
+| Services running the real harness together | `OPENWARE_FULL_STEPS=1 uv run pytest -m full e2e/test_full_loop.py -s` | About 15 minutes |
+| Releaser, platform Workers or the release service | `uv run pytest releaser/tests` and `pnpm --filter @openware/releases test`, then `uv run pytest -m full e2e/test_platform.py -s` | Seconds, then about 20 minutes |
 | Deployment files, guides, the updater or image releases | `uv run pytest updater/tests chain/tests && uv run pytest -m loop coordinator/tests/test_publishing.py`, then `uv run pytest -m e2e e2e/test_operations.py -s` | Seconds, then about 5 minutes |
-| `suite-subnet` or `product/chain.yaml` | `uv run pytest chain/tests`, then `uv run pytest -m chain chain/tests` on its own local chain | Seconds, then about 2 minutes |
+| `openware-subnet` or `product/chain.yaml` | `uv run pytest chain/tests`, then `uv run pytest -m chain chain/tests` on its own local chain | Seconds, then about 2 minutes |
 | Phase sign-off | The scripted loop, the full loop at its defaults, the platform test and the operations test | About 15, 40, 20 and 5 minutes |
 
 ## Local chain and end-to-end test
 
-`suite_chain.localnet.bootstrap` creates a subnet on a local development chain with fast settings: weights in plain text, no weight rate limit, tempo 20. It then funds, registers and stakes the given validator and miner keys.
+`openware_chain.localnet.bootstrap` creates a subnet on a local development chain with fast settings: weights in plain text, no weight rate limit, tempo 20. It then funds, registers and stakes the given validator and miner keys.
 
 ```sh
 cd subnet
 uv run pytest -m e2e e2e/test_round_loop.py
 ```
 
-The test starts [`e2e/docker-compose.yml`](../subnet/e2e/docker-compose.yml): the local chain (pinned by digest), Postgres, the coordinator, the indexer and two validators, built from [`subnet/Dockerfile`](../subnet/Dockerfile). Three scripted miners run 20 consecutive rounds (`SUITE_E2E_ROUNDS` sets fewer, at least 5) on the PDF toolkit and the example tool, with parallel merges, carry-over, a resubmission and a conflict. The test checks the ledger and that both validators set matching weights. The harness runs with scripted evidence, so no builds or browsers run: each generated change says what it meets with `// meets: <id>` lines in its code. Blobs are kept in a shared directory. Set `SUITE_E2E_KEEP=1` to leave the stack running.
+The test starts [`e2e/docker-compose.yml`](../subnet/e2e/docker-compose.yml): the local chain (pinned by digest), Postgres, the coordinator, the indexer and two validators, built from [`subnet/Dockerfile`](../subnet/Dockerfile). Three scripted miners run 20 consecutive rounds (`OPENWARE_E2E_ROUNDS` sets fewer, at least 5) on the PDF toolkit and the example tool, with parallel merges, carry-over, a resubmission and a conflict. The test checks the ledger and that both validators set matching weights. The harness runs with scripted evidence, so no builds or browsers run: each generated change says what it meets with `// meets: <id>` lines in its code. Blobs are kept in a shared directory. Set `OPENWARE_E2E_KEEP=1` to leave the stack running.
 
 The chain fetches drand pulses from public drand endpoints, so the chain container needs outbound internet access.
 
@@ -210,7 +227,7 @@ The same stack with [`e2e/docker-compose.full.yml`](../subnet/e2e/docker-compose
 
 Three simulated miners submit real PDF toolkit changes through `submit`. Each change comes from a recipe in [`e2e/submissions/`](../subnet/e2e/submissions): the files a miner writes, applied to main as it is at that moment and diffed into a patch ([`e2e/miners.py`](../subnet/e2e/miners.py)). Each recipe that runs on the starter brings the document workspace the PDF features build on. The recipes' interface runs every command through the tracked session, as the winner check requires of a tool that meets a criterion ([validation.md](validation.md#controls-the-winner-check-can-use)). The steps cover two such changes competing for one merge, a submission the screener stops, carry-over, a replaced commitment, a carry-over that conflicts with a merge, and a miner resubmitting its work on the new main, which merges.
 
-The test checks the Phase 4 exit criteria: real changes merge through the winner check, the merged tool builds, passes its unit tests and meets the merged criteria by the validation tests, validator scores agree within 10% of the median, and validators pick the same winner. It writes the measurements to `summary.json` in the test's scenario directory. It runs both steps, which cover every event above, in about 40 minutes; `SUITE_FULL_STEPS=1` runs only the first. It runs on this machine only, never on CI runners.
+The test checks the Phase 4 exit criteria: real changes merge through the winner check, the merged tool builds, passes its unit tests and meets the merged criteria by the validation tests, validator scores agree within 10% of the median, and validators pick the same winner. It writes the measurements to `summary.json` in the test's scenario directory. It runs both steps, which cover every event above, in about 40 minutes; `OPENWARE_FULL_STEPS=1` runs only the first. It runs on this machine only, never on CI runners.
 
 [`e2e/test_platform.py`](../subnet/e2e/test_platform.py) adds [`e2e/docker-compose.platform.yml`](../subnet/e2e/docker-compose.platform.yml): the site and tools Workers under Cloudflare's local runtime, on host ports 4173 and 4174, and the releaser. One simulated miner's change merges; the test checks the Phase 5 exit criteria: the merge reaches staging with no manual step and the updated tool loads in the shell, a scheduled promotion moves it to production, and a rollback restores the previous production in one step. It needs Node, the repository's `node_modules` and Playwright's Chromium on this machine.
 
@@ -223,4 +240,4 @@ uv run pytest -m e2e e2e/test_operations.py -s
 
 The Phase 6 exit criteria, following the guides as written. [`e2e/docker-compose.operations.yml`](../subnet/e2e/docker-compose.operations.yml) starts the local chain, an S3-compatible store (RustFS, standing in for R2) and a container registry. The owner then builds and pushes the image and starts [`subnet/deploy/owner`](../subnet/deploy/owner); a validator sets up [`subnet/deploy/validator`](../subnet/deploy/validator); a miner clones the public repository and fixes a bug listed in the spec. The command blocks the guides mark with `<!-- test: name -->` run as written, with a value in place of each `<placeholder>` a block names, and the test fills each `.env` with a value for every key its `.env.example` lists. It checks that the bug fix merges and closes the bug, that the validator reports and sets weights, and that a second owner-signed image rolls out through the updater and the updated validator keeps setting weights. The harness runs with scripted evidence, the audit with a scripted reply, and every guide block has a time limit, so a stuck step fails with its output. It builds the image twice and runs on this machine only.
 
-[`e2e/test_recipes.py`](../subnet/e2e/test_recipes.py) runs each recipe through the full harness without the chain or services. It checks that the validation tests newly pass for the criteria the recipe meets, that the recipe built to fail fails with its intended code, and that one winner passes the winner check in every browser.
+[`e2e/test_recipes.py`](../subnet/e2e/test_recipes.py) runs each recipe through the full harness without the chain or services. It checks that the validation tests newly pass for the criteria the recipe meets, that the recipe built to fail fails with its intended code, that one winner passes the winner check in every browser, and that an owner merge's check runs the build alone (`-k owner_merge`, about 5 minutes).

@@ -1,4 +1,4 @@
-import { isSilent, lengthSeconds, sameSamples, strongestFrequency } from "@suite/e2e/audio";
+import { isSilent, lengthSeconds, sameSamples, strongestFrequency } from "@openware/e2e/audio";
 import {
 	type App,
 	choose,

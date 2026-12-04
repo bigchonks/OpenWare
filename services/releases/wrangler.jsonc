@@ -4,10 +4,10 @@
 // secret and lists the subnet site's origin in ALLOWED_ORIGINS.
 {
 	"$schema": "node_modules/wrangler/config-schema.json",
-	"name": "suite-releases",
+	"name": "openware-releases",
 	"main": "src/worker.ts",
 	"compatibility_date": "2026-11-01",
-	"r2_buckets": [{ "binding": "RELEASES", "bucket_name": "suite-releases" }],
+	"r2_buckets": [{ "binding": "RELEASES", "bucket_name": "openware-releases" }],
 	"triggers": { "crons": ["0 * * * *"] },
 	"vars": {
 		"ALLOWED_ORIGINS": ["http://localhost:5175", "http://127.0.0.1:4177"]

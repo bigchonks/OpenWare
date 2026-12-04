@@ -1,4 +1,4 @@
-import { pdfSummary, zipEntries } from "@suite/e2e/documents";
+import { pdfSummary, zipEntries } from "@openware/e2e/documents";
 import { expect, test } from "vitest";
 import {
 	alpha,

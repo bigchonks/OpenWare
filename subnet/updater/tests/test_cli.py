@@ -6,19 +6,19 @@ from typing import Any
 import httpx
 import pytest
 
-from suite_chain.keys import dev_keys
-from suite_shared.images import sign_release
-from suite_shared.local_env import load_local_env
-from suite_updater import cli
+from openware_chain.keys import dev_keys
+from openware_shared.images import sign_release
+from openware_shared.local_env import load_local_env
+from openware_updater import cli
 
 OWNER = dev_keys("//Owner")
-IMAGE = "registry.test/suite-subnet@sha256:" + "1" * 64
+IMAGE = "registry.test/openware-subnet@sha256:" + "1" * 64
 
 
 @pytest.fixture
 def release_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """A signed release on disk, with the owner's settings unset for the test and put back after it."""
-    for name in ("SUITE_COORDINATOR_URL", "SUITE_ADMIN_TOKEN"):
+    for name in ("OPENWARE_COORDINATOR_URL", "OPENWARE_ADMIN_TOKEN"):
         monkeypatch.setenv(name, "")
         del os.environ[name]
     release = sign_release(IMAGE, 1, "2026-11-05T09:00:00+00:00", OWNER.hotkey_ss58, OWNER.sign)
@@ -32,7 +32,7 @@ def test_publish_reads_the_coordinator_and_the_token_from_the_env_file(
 ) -> None:
     env_file = tmp_path / ".env.local"
     env_file.write_text(
-        "SUITE_COORDINATOR_URL=https://coordinator.test/\nSUITE_ADMIN_TOKEN=secret\n"
+        "OPENWARE_COORDINATOR_URL=https://coordinator.test/\nOPENWARE_ADMIN_TOKEN=secret\n"
     )
     monkeypatch.setattr(cli, "load_local_env", lambda: load_local_env(env_file))
     posted: list[dict[str, Any]] = []
@@ -54,8 +54,8 @@ def test_publish_without_a_coordinator_or_token_says_what_to_set(
 ) -> None:
     monkeypatch.setattr(cli, "load_local_env", lambda: None)
     monkeypatch.setattr(cli.httpx, "post", lambda *a, **k: pytest.fail("nothing is sent"))
-    with pytest.raises(SystemExit, match="SUITE_COORDINATOR_URL and SUITE_ADMIN_TOKEN"):
+    with pytest.raises(SystemExit, match="OPENWARE_COORDINATOR_URL and OPENWARE_ADMIN_TOKEN"):
         cli.main(["publish", str(release_file)])
-    monkeypatch.setenv("SUITE_COORDINATOR_URL", "https://coordinator.test")
+    monkeypatch.setenv("OPENWARE_COORDINATOR_URL", "https://coordinator.test")
     with pytest.raises(SystemExit, match=r"subnet/\.env\.local"):
         cli.main(["publish", str(release_file)])

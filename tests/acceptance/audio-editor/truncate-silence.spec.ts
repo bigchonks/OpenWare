@@ -1,5 +1,5 @@
-import { test } from "@suite/e2e";
-import { lengthSeconds, peakDb } from "@suite/e2e/audio";
+import { test } from "@openware/e2e";
+import { lengthSeconds, peakDb } from "@openware/e2e/audio";
 import { applyEffect, expectNear, exportAudio, openWith, selectAll, TOLERANCE } from "./support.ts";
 
 const TRUNCATE: [string, ...string[]] = ["Effect", "Special", "Truncate Silence"];

@@ -9,10 +9,10 @@ from cases import CASES, TOOL
 from conftest import Corpus, an_hour_ago, change
 from corpus_repo import advance_main, build_repo, replace_in
 
-from suite_harness.patch import parse_patch
-from suite_harness.workspace import build_candidate
-from suite_shared.context import Comparison
-from suite_shared.errors import ErrorCode, HarnessError
+from openware_harness.patch import parse_patch
+from openware_harness.workspace import build_candidate
+from openware_shared.context import Comparison
+from openware_shared.errors import ErrorCode, HarnessError
 
 VERDICTS = sorted(name for name in CASES if name != "copy")
 REPRODUCED = ["good", "partial", "bad-regression", "bad-scope", "faster"]

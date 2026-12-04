@@ -5,10 +5,10 @@ from statistics import mean
 
 import pytest
 
-from suite_shared.repo import find_root
-from suite_shared.scoring import load_scoring
-from suite_simulator.population import population
-from suite_simulator.sim import Outcome, Simulation
+from openware_shared.repo import find_root
+from openware_shared.scoring import load_scoring
+from openware_simulator.population import population
+from openware_simulator.sim import Outcome, Simulation
 
 ROUNDS = 240
 

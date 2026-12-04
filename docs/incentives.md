@@ -41,7 +41,7 @@ The penalty comes from the owner's winner check, which a round's best submission
 
 An example. A miner's best submission scores 0.6, wins the round and fails the winner check with a medium issue. Its result for the round is 0.6 - 0.5 = 0.1, without the winner boost, because it did not merge.
 
-Code: [`incentives.py`](../subnet/shared/src/suite_shared/incentives.py) (`update_scores`), [`ledger.py`](../subnet/shared/src/suite_shared/ledger.py) (`round_penalties`, `round_results`, `replay_scores`).
+Code: [`incentives.py`](../subnet/shared/src/openware_shared/incentives.py) (`update_scores`), [`ledger.py`](../subnet/shared/src/openware_shared/ledger.py) (`round_penalties`, `round_results`, `replay_scores`).
 
 ## Weights
 
@@ -55,7 +55,7 @@ w_i = sum over projects of share_p * S_ip / sum_j S_jp
 - The owner hotkey and banned coldkeys get no weight.
 - If a hotkey is deregistered, its scores move to another registered hotkey of the same coldkey, which keeps the higher score in each project. Otherwise they are dropped.
 
-Validators set weights after every finalized round, with `version_key` set to `WEIGHTS_VERSION`, which changes with every change to the scoring code. Code: [`incentives.py`](../subnet/shared/src/suite_shared/incentives.py) (`miner_weights`, `follow_coldkeys`), [`validator/weights.py`](../subnet/validator/src/suite_validator/weights.py).
+Validators set weights after every finalized round, with `version_key` set to `WEIGHTS_VERSION`, which changes with every change to the scoring code. Code: [`incentives.py`](../subnet/shared/src/openware_shared/incentives.py) (`miner_weights`, `follow_coldkeys`), [`validator/weights.py`](../subnet/validator/src/openware_validator/weights.py).
 
 ## The ledger
 
@@ -66,9 +66,9 @@ The coordinator writes one signed, hash-chained record for each:
 | `submission` | A submission is rejected at intake, fails the screener, or is scored in a round | Submission id, project, hotkey, coldkey, status, error code, value, submission score, similarity, the criteria it newly meets and the bugs it fixes, the hashes of every validator report. A rejection at intake holds only the project, hotkey, status, error code and message, with no submission id |
 | `merge` | A winner merges | Project, submission id, commit, criteria and bugs it closed |
 | `round` | A round is finalized | Times, length, validators and stakes, main before and after, winners, merges, the next round's length, `half_life_hours`, `winner_boost`, and the refused merges: each submission the merge queue passed over, with the reason. One that failed the winner check also has the `severity` of its worst issue and the `penalty` its miner's result loses |
-| `control` | The owner uses an emergency control | Action, target, reason |
+| `control` | The owner uses an emergency control or makes an [owner merge](subnet.md#owner-merges) | Action, target, reason. An owner merge (action `owner_merge`, target the project) also has its id, the commit, main before it, and the criteria and bugs it met and opened again. It is no submission and changes no score |
 
-Each record's hash covers its sequence number, kind, round, body and the previous record's hash, and the coordinator's hotkey signs it. Validators check the whole chain, recompute each round's consensus from the signed reports, and use their own result wherever it differs. Merges and winner check penalties are the coordinator's own records: validators read them from the signed round and merge records. Code: [`ledger.py`](../subnet/shared/src/suite_shared/ledger.py), [`validator/loop.py`](../subnet/validator/src/suite_validator/loop.py).
+Each record's hash covers its sequence number, kind, round, body and the previous record's hash, and the coordinator's hotkey signs it. Validators check the whole chain, recompute each round's consensus from the signed reports, and use their own result wherever it differs. Merges and winner check penalties are the coordinator's own records: validators read them from the signed round and merge records. Code: [`ledger.py`](../subnet/shared/src/openware_shared/ledger.py), [`validator/loop.py`](../subnet/validator/src/openware_validator/loop.py).
 
 ## Anti-gaming rules
 
@@ -86,10 +86,10 @@ Each record's hash covers its sequence number, kind, round, body and the previou
 The simulator replays synthetic miners through the production code: the harness's value and similarity functions, consensus, ranking, ledger records, moving averages and weights. Only the harness's measurements are simulated: a feature counts when the work implements it.
 
 ```sh
-cd subnet && uv run suite-simulator --rounds 240
+cd subnet && uv run openware-simulator --rounds 240
 ```
 
-Results over 240 one-hour rounds, two projects with equal shares, seed 1 ([`population.py`](../subnet/simulator/src/suite_simulator/population.py)):
+Results over 240 one-hour rounds, two projects with equal shares, seed 1 ([`population.py`](../subnet/simulator/src/openware_simulator/population.py)):
 
 | Agent | Behaviour | Share of emission | Rounds won |
 |---|---|---|---|

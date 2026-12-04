@@ -1,8 +1,10 @@
-import { type JSX, Show } from "solid-js";
+import { type JSX, Match, Show, Switch } from "solid-js";
 import { releases } from "../../releases.ts";
 import { router } from "../../router.ts";
 import { account } from "../../services/account.ts";
-import { AppsIcon, FileIcon, HomeIcon, SettingsIcon, UserIcon } from "../icons.tsx";
+import { openSignIn } from "../../services/sign-in.ts";
+import { AccountMenu } from "../account/account-menu.tsx";
+import { AppsIcon, FileIcon, HomeIcon, SettingsIcon } from "../icons.tsx";
 import { Link } from "../link.tsx";
 import { Logo } from "../logo.tsx";
 import { QuickSearchButton } from "../quick-search.tsx";
@@ -24,19 +26,32 @@ function NavLink(props: { href: string; class?: string; children: JSX.Element })
 	);
 }
 
-function AccountLink() {
-	const signedIn = () => account.state().status === "signed-in";
+/**
+ * The account in the header: a Sign in button, or the signed-in user's menu. While the first
+ * account check is on its way it holds the place, so a signed-in user never sees Sign in flash.
+ */
+function AccountControl() {
+	const status = () => account.state().status;
+	// The Account page shows the sign-in panel itself, so there the button leads to it.
+	const signIn = () => {
+		const panel = document.querySelector<HTMLElement>(".account-page .auth [data-autofocus]");
+		if (panel === null) void openSignIn();
+		else panel.focus();
+	};
 	return (
-		<Link
-			href="/account"
-			class={signedIn() ? "button button--quiet" : "button button--secondary"}
-			current={isAt("/account")}
-		>
-			<Show when={signedIn()} fallback="Sign in">
-				<UserIcon />
-				Account
-			</Show>
-		</Link>
+		<Switch>
+			<Match when={status() === "loading"}>
+				<span class="account-placeholder" aria-hidden="true" />
+			</Match>
+			<Match when={status() === "signed-in"}>
+				<AccountMenu />
+			</Match>
+			<Match when={status() !== "signed-in"}>
+				<button type="button" class="button button--secondary" onClick={signIn}>
+					Sign in
+				</button>
+			</Match>
+		</Switch>
 	);
 }
 
@@ -50,7 +65,7 @@ export function SiteHeader() {
 			<div class="site-header__bar">
 				<Link href="/" class="brand">
 					<Logo />
-					Suite
+					Openware
 				</Link>
 				<Show when={releases.environment() === "staging"}>
 					<span class="badge badge--warning">Staging</span>
@@ -75,7 +90,7 @@ export function SiteHeader() {
 				</nav>
 				<div class="site-header__actions">
 					<QuickSearchButton class="site-header__search" />
-					<AccountLink />
+					<AccountControl />
 				</div>
 			</div>
 		</header>

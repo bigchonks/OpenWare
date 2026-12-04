@@ -102,7 +102,7 @@ function colorProblems(property: string, tokens: ValueToken[], settings: StyleSe
 	return tokens.flatMap((token) => {
 		if (!isColorLiteral(token, keywords, settings)) return [];
 		const literal = token.kind === "function" ? `${token.text})` : token.text;
-		const message = `${code(literal)} in ${code(property)} is a colour literal. Use a colour token such as ${code("var(--suite-text)")} or ${code("var(--suite-accent)")}, so the tool follows the light and dark themes. ${DOCS}`;
+		const message = `${code(literal)} in ${code(property)} is a colour literal. Use a colour token such as ${code("var(--openware-text)")} or ${code("var(--openware-accent)")}, so the tool follows the light and dark themes. ${DOCS}`;
 		return [{ rule: "style-color-literal", offset: token.offset, message }];
 	});
 }

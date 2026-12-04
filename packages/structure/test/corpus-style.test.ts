@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { themeFor } from "@suite/tool-sdk/theme";
+import { themeFor } from "@openware/tool-sdk/theme";
 import { afterAll, describe, expect, it } from "vitest";
 import { blankComments, cssDeclarations } from "../src/check/css.ts";
 import { checkStructure } from "../src/check/index.ts";
@@ -81,7 +81,7 @@ const COLORS: MisplacedChange[] = [
 		message: /`white` in `background`/,
 		apply: css(
 			MAIN_CSS,
-			"main {\n\tbackground: color-mix(in srgb, var(--suite-bg), white 10%);\n}",
+			"main {\n\tbackground: color-mix(in srgb, var(--openware-bg), white 10%);\n}",
 		),
 	},
 	{
@@ -104,7 +104,7 @@ const COLORS: MisplacedChange[] = [
 		file: SWATCH,
 		message: /`white` in `background-color`/,
 		apply: component(
-			'<span style={{ "background-color": props.on ? "var(--suite-accent)" : "white" }} />',
+			'<span style={{ "background-color": props.on ? "var(--openware-accent)" : "white" }} />',
 		),
 	},
 	{
@@ -157,7 +157,9 @@ const COLORS: MisplacedChange[] = [
 		name: "an unknown token in an SVG fill attribute",
 		rule: "style-unknown-token",
 		file: SWATCH,
-		apply: component('<svg viewBox="0 0 8 8" fill="var(--suite-nope)"><path d="M0 0h8" /></svg>'),
+		apply: component(
+			'<svg viewBox="0 0 8 8" fill="var(--openware-nope)"><path d="M0 0h8" /></svg>',
+		),
 	},
 	{
 		name: "a named colour in a backdrop filter",
@@ -228,8 +230,8 @@ const FONTS: MisplacedChange[] = [
 		name: "a token family with a fallback font",
 		rule: "style-font",
 		file: MAIN_CSS,
-		message: /var\(--suite-font-sans\)/,
-		apply: css(MAIN_CSS, "h1 {\n\tfont-family: var(--suite-font-sans), Arial;\n}"),
+		message: /var\(--openware-font-sans\)/,
+		apply: css(MAIN_CSS, "h1 {\n\tfont-family: var(--openware-font-sans), Arial;\n}"),
 	},
 	{
 		name: "a font size in pixels",
@@ -257,14 +259,14 @@ const FONTS: MisplacedChange[] = [
 		rule: "style-font",
 		file: MAIN_CSS,
 		message: /`Georgia` in `font`/,
-		apply: css(MAIN_CSS, "h1 {\n\tfont: bold var(--suite-font-size-lg) Georgia;\n}"),
+		apply: css(MAIN_CSS, "h1 {\n\tfont: bold var(--openware-font-size-lg) Georgia;\n}"),
 	},
 	{
 		name: "a font shorthand with a size from another token",
 		rule: "style-font",
 		file: MAIN_CSS,
-		message: /`--suite-space-6` in `font`/,
-		apply: css(MAIN_CSS, "h1 {\n\tfont: var(--suite-space-6) var(--suite-font-sans);\n}"),
+		message: /`--openware-space-6` in `font`/,
+		apply: css(MAIN_CSS, "h1 {\n\tfont: var(--openware-space-6) var(--openware-font-sans);\n}"),
 	},
 	{
 		name: "a web font",
@@ -294,22 +296,22 @@ const TOKENS: MisplacedChange[] = [
 		name: "a misspelt token",
 		rule: "style-unknown-token",
 		file: MAIN_CSS,
-		message: /`--suite-acent` is not a theme token.*Did you mean `--suite-accent`\?/,
-		apply: css(MAIN_CSS, "a {\n\tcolor: var(--suite-acent);\n}"),
+		message: /`--openware-acent` is not a theme token.*Did you mean `--openware-accent`\?/,
+		apply: css(MAIN_CSS, "a {\n\tcolor: var(--openware-acent);\n}"),
 	},
 	{
 		name: "a token that does not exist",
 		rule: "style-unknown-token",
 		file: PANEL_CSS,
-		message: /`--suite-brand-gradient` is not a theme token/,
-		apply: css(PANEL_CSS, ".inspect-panel {\n\tbackground: var(--suite-brand-gradient);\n}"),
+		message: /`--openware-brand-gradient` is not a theme token/,
+		apply: css(PANEL_CSS, ".inspect-panel {\n\tbackground: var(--openware-brand-gradient);\n}"),
 	},
 	{
 		name: "an unknown token in a JSX style",
 		rule: "style-unknown-token",
 		file: SWATCH,
-		message: /`--suite-colour`/,
-		apply: component('<span style={{ color: "var(--suite-colour)" }} />'),
+		message: /`--openware-colour`/,
+		apply: component('<span style={{ color: "var(--openware-colour)" }} />'),
 	},
 	{
 		name: "!important in a stylesheet",
@@ -328,7 +330,7 @@ const TOKENS: MisplacedChange[] = [
 		name: "!important in a style attribute of index.html",
 		rule: "style-important",
 		file: INDEX_HTML,
-		apply: onBody("style='background: var(--suite-bg) !important'"),
+		apply: onBody("style='background: var(--openware-bg) !important'"),
 	},
 	{
 		name: "a manifest without ui.theme",
@@ -354,16 +356,16 @@ describe.each([
 const ACCEPTED_CSS = `/* Colours such as #fff, red or rgb(0 0 0) in comments are fine. */
 #toolbar,
 [data-tone="red"] {
-	background: var(--suite-surface);
-	color: var(--suite-text);
+	background: var(--openware-surface);
+	color: var(--openware-text);
 	border: 1px solid transparent;
 	outline-color: currentColor;
 	fill: currentColor;
-	box-shadow: var(--suite-shadow-small);
+	box-shadow: var(--openware-shadow-small);
 }
 
 .row:hover {
-	background: color-mix(in oklch, var(--suite-accent) 12%, transparent);
+	background: color-mix(in oklch, var(--openware-accent) 12%, transparent);
 	color: inherit;
 }
 
@@ -381,13 +383,13 @@ const ACCEPTED_CSS = `/* Colours such as #fff, red or rgb(0 0 0) in comments are
 }
 
 h1 {
-	font: var(--suite-font-weight-bold) var(--suite-font-size-xl) / var(--suite-line-height-tight)
-		var(--suite-font-sans);
+	font: var(--openware-font-weight-bold) var(--openware-font-size-xl) / var(--openware-line-height-tight)
+		var(--openware-font-sans);
 }
 
 code {
-	font-family: var(--suite-font-mono);
-	font-size: calc(var(--suite-font-size-sm) * 1.1);
+	font-family: var(--openware-font-mono);
+	font-size: calc(var(--openware-font-size-sm) * 1.1);
 }
 
 button {
@@ -396,13 +398,13 @@ button {
 }
 
 h2 {
-	font: oblique 10deg semi-condensed var(--suite-font-size-md) / var(--suite-line-height)
-		var(--suite-font-sans);
+	font: oblique 10deg semi-condensed var(--openware-font-size-md) / var(--openware-line-height)
+		var(--openware-font-sans);
 }
 
 @media (prefers-color-scheme: dark) and (min-width: 40em) {
 	.grid {
-		gap: var(--suite-space-4);
+		gap: var(--openware-space-4);
 	}
 }
 `;
@@ -413,9 +415,9 @@ const RUNTIME_STYLES = `export function Swatch(props: { tone: string; size: numb
 			style={{
 				width: \`\${props.size}px\`,
 				color: props.color,
-				background: \`var(--suite-\${props.tone})\`,
+				background: \`var(--openware-\${props.tone})\`,
 				"font-size": \`\${props.size}em\`,
-				"font-family": "var(--suite-font-mono)",
+				"font-family": "var(--openware-font-mono)",
 			}}
 		/>
 	);
@@ -444,7 +446,7 @@ const HARMLESS: [string, (repo: Repo) => void][] = [
 				...Object.keys(themeFor("light").tokens),
 				...Object.keys(themeFor("dark").tokens),
 			]);
-			const lines = [...names].map((name, index) => `\t--t${index}: var(--suite-${name});`);
+			const lines = [...names].map((name, index) => `\t--t${index}: var(--openware-${name});`);
 			repo.write(MAIN_CSS, `:root {\n${lines.join("\n")}\n}\n`);
 		},
 	],
@@ -453,25 +455,25 @@ const HARMLESS: [string, (repo: Repo) => void][] = [
 		"token styles in index.html, and colours in its comments",
 		(repo) => {
 			inHead("<!-- <style>body { color: red; }</style> -->")(repo);
-			inHead("<style>body { background: var(--suite-bg); }</style>")(repo);
-			onBody('style="color: var(--suite-text)"')(repo);
+			inHead("<style>body { background: var(--openware-bg); }</style>")(repo);
+			onBody('style="color: var(--openware-text)"')(repo);
 		},
 	],
 	[
 		"token styles in both branches of a condition",
 		component(
-			'<span style={(props.on ? { color: "var(--suite-accent)" } : { color: "inherit" }) as never} />',
+			'<span style={(props.on ? { color: "var(--openware-accent)" } : { color: "inherit" }) as never} />',
 		),
 	],
 	[
 		"SVG attributes that take the text colour, a token, a gradient or no paint",
 		component(`(
-		<svg viewBox="0 0 8 8" fill="none" stroke="currentColor" color="var(--suite-accent)">
+		<svg viewBox="0 0 8 8" fill="none" stroke="currentColor" color="var(--openware-accent)">
 			<linearGradient id="fade">
-				<stop stop-color="var(--suite-accent)" />
+				<stop stop-color="var(--openware-accent)" />
 			</linearGradient>
 			<path d="M0 0h8v8H0z" fill="url(#fade)" stroke={props.on ? "currentColor" : "none"} />
-			<circle r="2" fill="var(--suite-text)">
+			<circle r="2" fill="var(--openware-text)">
 				<animate attributeName="r" from="1" to="2" dur="1s" fill="freeze" />
 			</circle>
 		</svg>
@@ -503,10 +505,13 @@ describe("accepted styles", () => {
 		expect(repo.findings()).toEqual([]);
 	});
 
-	it("accepts the suite stylesheet that every tool inherits", () => {
+	it("accepts Openware stylesheet that every tool inherits", () => {
 		const repo = exampleRepo();
-		const suite = readFileSync(new URL("../../tool-sdk/styles/suite.css", import.meta.url), "utf8");
-		repo.write(PANEL_CSS, suite);
+		const openware = readFileSync(
+			new URL("../../tool-sdk/styles/openware.css", import.meta.url),
+			"utf8",
+		);
+		repo.write(PANEL_CSS, openware);
 		expect(repo.findings().filter((finding) => finding.rule.startsWith("style-"))).toEqual([]);
 	});
 
@@ -514,7 +519,7 @@ describe("accepted styles", () => {
 		const repo = exampleRepo();
 		repo.write(
 			PANEL_CSS,
-			"/* first\n   second */\n.a {\n\tcolor: var(--suite-text);\n\tbackground:\n\t\t#fff;\n}\n",
+			"/* first\n   second */\n.a {\n\tcolor: var(--openware-text);\n\tbackground:\n\t\t#fff;\n}\n",
 		);
 		repo.write(
 			SWATCH,
@@ -577,7 +582,7 @@ describe("CSS scanning", () => {
 	});
 
 	it("reads the rules after a stray closing brace", () => {
-		const text = ".b { color: var(--suite-text) } }\n.c { margin: 0 }\n.d { color: blue }";
+		const text = ".b { color: var(--openware-text) } }\n.c { margin: 0 }\n.d { color: blue }";
 		const found = cssDeclarations(text).map(({ property, value }) => [property, value.trim()]);
 		expect(found).toContainEqual(["color", "blue"]);
 	});

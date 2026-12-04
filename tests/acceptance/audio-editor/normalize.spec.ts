@@ -1,5 +1,5 @@
-import { expect, test } from "@suite/e2e";
-import { isSilent, peakDb } from "@suite/e2e/audio";
+import { expect, test } from "@openware/e2e";
+import { isSilent, peakDb } from "@openware/e2e/audio";
 import { applyEffect, expectNear, exportAudio, openWith, selectAll, TOLERANCE } from "./support.ts";
 
 const NORMALIZE: [string, ...string[]] = ["Effect", "Volume and Compression", "Normalize"];

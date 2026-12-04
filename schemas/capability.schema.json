@@ -6,6 +6,7 @@
 	"enum": [
 		"files.open",
 		"files.save",
+		"files.send",
 		"storage.scratch",
 		"render.submit",
 		"ui.theme",

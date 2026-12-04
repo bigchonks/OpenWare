@@ -1,5 +1,5 @@
 project: pdf-toolkit
 builds_on: workspace
 parts:
-  - {slot: document-menu, feature: reverse, component: ReverseMenuItem, suite: false}
+  - {slot: document-menu, feature: reverse, component: ReverseMenuItem, openware: false}
 meets: [pdf.reverse.all]

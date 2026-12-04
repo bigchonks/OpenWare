@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from suite_harness.locking import AbandonedError, exclusive, try_exclusive
+from openware_harness.locking import AbandonedError, exclusive, try_exclusive
 
 
 def test_a_held_lock_calls_waiting_before_it_is_taken(tmp_path: Path) -> None:

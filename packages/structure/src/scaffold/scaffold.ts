@@ -37,7 +37,7 @@ function requireTool(root: string, tool: string): string {
 	}
 	if (projectOf(readProjects(root), tool)?.kind === "native") {
 		throw new ScaffoldError(
-			`${tool} is a native tool, and suite new writes files for browser tools only. docs/structure.md lists where a native tool's Rust files go.`,
+			`${tool} is a native tool, and openware new writes files for browser tools only. docs/structure.md lists where a native tool's Rust files go.`,
 		);
 	}
 	return dir;
@@ -48,7 +48,7 @@ function requireFeature(root: string, tool: string, feature: string): string {
 	const dir = `${requireTool(root, tool)}/src/features/${feature}`;
 	if (!existsSync(join(root, dir, "index.ts"))) {
 		throw new ScaffoldError(
-			`Feature ${feature} does not exist. Create it first: suite new feature ${tool} ${feature}`,
+			`Feature ${feature} does not exist. Create it first: openware new feature ${tool} ${feature}`,
 		);
 	}
 	return dir;

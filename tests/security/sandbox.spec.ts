@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
+import { SINK_ORIGIN } from "@openware/e2e";
 import { expect, type Frame, type Page, test } from "@playwright/test";
-import { SINK_ORIGIN } from "@suite/e2e";
 
 const SINK_HITS = "http://127.0.0.1:4175/__hits";
 
@@ -217,7 +217,7 @@ test("the shell ignores connection attempts from windows other than the tool fra
 			channel.port1.onmessage = () => resolve(true);
 			setTimeout(() => resolve(false), 500);
 		});
-		window.postMessage({ protocol: "suite-bridge", version: 1, type: "connect" }, "*", [
+		window.postMessage({ protocol: "openware-bridge", version: 1, type: "connect" }, "*", [
 			channel.port2,
 		]);
 		return reply;
@@ -245,7 +245,9 @@ test("a tool cannot navigate itself to another origin", async ({ page }) => {
 	expect(await sink.hits()).toEqual([]);
 
 	const incidents = await page.evaluate(() =>
-		(window.suiteTelemetry?.() ?? []).filter((entry) => entry.name === "security.frame_navigated"),
+		(window.openwareTelemetry?.() ?? []).filter(
+			(entry) => entry.name === "security.frame_navigated",
+		),
 	);
 	if (incidents.length > 0) {
 		await expect(page.getByRole("alert")).toContainText("Attacker was stopped");
@@ -277,7 +279,7 @@ test("the shell serves only the first bridge connection of a tool frame", async 
 				channel.port1.onmessage = () => resolve(true);
 				setTimeout(() => resolve(false), 500);
 			});
-			window.parent.postMessage({ protocol: "suite-bridge", version: 1, type: "connect" }, "*", [
+			window.parent.postMessage({ protocol: "openware-bridge", version: 1, type: "connect" }, "*", [
 				channel.port2,
 			]);
 			return reply;
@@ -292,6 +294,6 @@ test("the shell serves only the first bridge connection of a tool frame", async 
 
 declare global {
 	interface Window {
-		suiteTelemetry?: () => readonly { name: string }[];
+		openwareTelemetry?: () => readonly { name: string }[];
 	}
 }

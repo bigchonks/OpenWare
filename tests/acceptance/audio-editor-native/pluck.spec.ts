@@ -1,4 +1,4 @@
-import { rmsDb, zeroCrossingFrequency } from "@suite/e2e/audio";
+import { rmsDb, zeroCrossingFrequency } from "@openware/e2e/audio";
 import { expect, expectNear, exportAudio, generate, TOLERANCE, test } from "./support.ts";
 
 test("audio.pluck.middle-c", async ({ app }) => {

@@ -19,14 +19,14 @@ import pytest
 from devsim.tests.sim_fixture import git as owner_git
 from devsim.tests.sim_fixture import served, sim_settings
 from e2e.waiting import wait_for
-from suite_agent_miner import workflow
-from suite_agent_miner.checking import Prepared, WorkTree
-from suite_agent_miner.cli_agent import CliAgent
-from suite_agent_miner.client import SimClient, SimError
-from suite_agent_miner.config import Config, ProjectSettings, TaskSettings
-from suite_agent_miner.loop import AgentRun
-from suite_agent_miner.repo import GitError, changed_paths, configure, git, push
-from suite_agent_miner.workflow import (
+from openware_agent_miner import workflow
+from openware_agent_miner.checking import Prepared, WorkTree
+from openware_agent_miner.cli_agent import CliAgent
+from openware_agent_miner.client import SimClient, SimError
+from openware_agent_miner.config import Config, ProjectSettings, TaskSettings
+from openware_agent_miner.loop import AgentRun
+from openware_agent_miner.repo import GitError, changed_paths, configure, git, push
+from openware_agent_miner.workflow import (
     Agent,
     AgentJob,
     Attempt,
@@ -37,17 +37,17 @@ from suite_agent_miner.workflow import (
     open_rounds,
     write_round_file,
 )
-from suite_devsim import gitrepo
-from suite_devsim.auth import issue_miner_token
-from suite_devsim.settings import Settings
-from suite_devsim.store import Store
-from suite_harness.local.base import BaseResults, ProjectRun
-from suite_harness.local.check import CheckReport
-from suite_shared.devsim import DevsimSettings
-from suite_shared.projects import load_project
-from suite_shared.repo import find_root
-from suite_shared.scoring import load_scoring
-from suite_shared.spec import load_spec
+from openware_devsim import gitrepo
+from openware_devsim.auth import issue_miner_token
+from openware_devsim.settings import Settings
+from openware_devsim.store import Store
+from openware_harness.local.base import BaseResults, ProjectRun
+from openware_harness.local.check import CheckReport
+from openware_shared.devsim import DevsimSettings
+from openware_shared.projects import load_project
+from openware_shared.repo import find_root
+from openware_shared.scoring import load_scoring
+from openware_shared.spec import load_spec
 
 ROOT = find_root(Path(__file__))
 FAKE_AGENT = """

@@ -7,9 +7,9 @@ from typing import Any
 import httpx
 import pytest
 
-from suite_agent_miner import cli
-from suite_agent_miner.client import SimClient, SimError
-from suite_agent_miner.config import (
+from openware_agent_miner import cli
+from openware_agent_miner.client import SimClient, SimError
+from openware_agent_miner.config import (
     CLAUDE,
     Config,
     ConfigError,
@@ -129,23 +129,23 @@ def test_the_earlier_claude_command_streams_its_steps(tmp_path: Path) -> None:
 
 def test_token_from_the_environment(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     config = Config("http://s", "pc", tmp_path)
-    monkeypatch.delenv("SUITE_DEVSIM_TOKEN", raising=False)
+    monkeypatch.delenv("OPENWARE_DEVSIM_TOKEN", raising=False)
     with pytest.raises(ConfigError):
         config.secret()
-    monkeypatch.setenv("SUITE_DEVSIM_TOKEN", "from-env")
+    monkeypatch.setenv("OPENWARE_DEVSIM_TOKEN", "from-env")
     assert config.secret() == "from-env"
 
 
 def test_secrets_from_the_clones_env_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    for name in ("SUITE_DEVSIM_TOKEN", "ANTHROPIC_API_KEY"):
+    for name in ("OPENWARE_DEVSIM_TOKEN", "ANTHROPIC_API_KEY"):
         monkeypatch.delenv(name, raising=False)
     (tmp_path / ".env").write_text(
-        "# miner\nSUITE_DEVSIM_TOKEN=from-file\nANTHROPIC_API_KEY='sk-file'\n"
+        "# miner\nOPENWARE_DEVSIM_TOKEN=from-file\nANTHROPIC_API_KEY='sk-file'\n"
     )
     assert Config("http://s", "pc", tmp_path).secret() == "from-file"
     assert env_value(tmp_path, "ANTHROPIC_API_KEY") == "sk-file"
     assert "ANTHROPIC_API_KEY" not in os.environ
-    monkeypatch.setenv("SUITE_DEVSIM_TOKEN", "from-env")
+    monkeypatch.setenv("OPENWARE_DEVSIM_TOKEN", "from-env")
     assert Config("http://s", "pc", tmp_path).secret() == "from-env"
 
 
@@ -165,7 +165,7 @@ def test_openai_needs_a_model(tmp_path: Path) -> None:
 def test_init_takes_the_server_from_the_env_file(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    for name in ("SUITE_DEVSIM_TOKEN", "SUITE_DEVSIM_SERVER"):
+    for name in ("OPENWARE_DEVSIM_TOKEN", "OPENWARE_DEVSIM_SERVER"):
         monkeypatch.delenv(name, raising=False)
     servers: list[str] = []
 
@@ -181,14 +181,14 @@ def test_init_takes_the_server_from_the_env_file(
     monkeypatch.setattr(cli.git_repo, "remote", lambda *args: "")
     settings = tmp_path / "config.yaml"
     command = ["--config", str(settings), "init", "--repo", str(tmp_path), "--skip-install"]
-    (tmp_path / ".env").write_text("SUITE_DEVSIM_TOKEN=t\n")
-    with pytest.raises(ConfigError, match="SUITE_DEVSIM_SERVER"):
+    (tmp_path / ".env").write_text("OPENWARE_DEVSIM_TOKEN=t\n")
+    with pytest.raises(ConfigError, match="OPENWARE_DEVSIM_SERVER"):
         cli.init(cli._parser().parse_args(command))
     (tmp_path / ".env").write_text(
-        "SUITE_DEVSIM_TOKEN=t\r\nSUITE_DEVSIM_SERVER=https://sim.example\r\n"
+        "OPENWARE_DEVSIM_TOKEN=t\r\nOPENWARE_DEVSIM_SERVER=https://sim.example\r\n"
     )
     assert cli.init(cli._parser().parse_args(command)) == 0
-    (tmp_path / ".env").write_text("SUITE_DEVSIM_TOKEN=t\n")
+    (tmp_path / ".env").write_text("OPENWARE_DEVSIM_TOKEN=t\n")
     assert cli.init(cli._parser().parse_args(command)) == 0
     assert servers == ["https://sim.example", "https://sim.example"]
     assert load_config(settings).server == "https://sim.example"
@@ -204,10 +204,21 @@ def test_status_shows_this_rounds_push(
                 "commit": "5f388beed0",
                 "pushed_at": "2026-11-07T18:05:00+00:00",
             }
-            return {"name": "pc", "pushes": [push], "submissions": []}
+            return {"name": "pc", "direct": True, "pushes": [push], "submissions": []}
 
         def current_round(self) -> dict[str, Any]:
             return {"projects": {"pdf-toolkit": {"closes_at": "2026-11-07T18:56:00+00:00"}}}
+
+        def direct_merges(self) -> list[dict[str, Any]]:
+            row = {"project": "pdf-toolkit", "pushed_at": "2026-11-07T18:10:00+00:00"}
+            return [
+                row | {"miner": "pc", "commit": "a" * 40, "status": "refused",
+                       "staging_after": None, "reason": "The push does not build. TS2304"},
+                row | {"miner": "pc", "commit": "b" * 40, "status": "merged",
+                       "staging_after": "c" * 40, "reason": None},
+                row | {"miner": "other", "commit": "d" * 40, "status": "merged",
+                       "staging_after": "e" * 40, "reason": None},
+            ]  # fmt: skip
 
     settings = tmp_path / "config.yaml"
     save_config(Config("https://sim.example", "pc", tmp_path), settings)
@@ -217,6 +228,26 @@ def test_status_shows_this_rounds_push(
     assert "checked and ranked when each project's round closes" in out
     assert "pdf-toolkit    5f388beed at 18:05 UTC, closes at 18:56 UTC" in out
     assert "No checked submissions yet" in out
+    assert "Direct merges: allowed" in out and "ddddddddd" not in out
+    assert "aaaaaaaaa at 18:10 UTC, refused: The push does not build. TS2304" in out
+    assert "bbbbbbbbb at 18:10 UTC, merged as ccccccccc" in out
+
+
+def test_the_direct_command_turns_direct_work_on_and_off(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    settings = tmp_path / "config.yaml"
+    config = Config("https://sim.example", "pc", tmp_path, projects=("pdf-toolkit", "audio-editor"))
+    save_config(config, settings)
+    run = ["--config", str(settings), "direct"]
+    assert cli.main([*run, "on", "--project", "audio-editor"]) == 0
+    saved = load_config(settings).project_settings
+    assert saved["audio-editor"].direct and "pdf-toolkit" not in saved
+    assert "Direct merges are on for audio-editor" in capsys.readouterr().out
+    assert cli.main([*run, "on"]) == 0
+    assert all(load_config(settings).project_settings[p].direct for p in config.projects)
+    assert cli.main([*run, "off"]) == 0
+    assert load_config(settings).project_settings == {}
 
 
 def test_project_and_task_settings_are_checked_and_kept(tmp_path: Path) -> None:

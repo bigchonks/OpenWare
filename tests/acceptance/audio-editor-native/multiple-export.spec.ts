@@ -1,4 +1,4 @@
-import { type Audio, decodeAudio, lengthSeconds, zeroCrossingFrequency } from "@suite/e2e/audio";
+import { type Audio, decodeAudio, lengthSeconds, zeroCrossingFrequency } from "@openware/e2e/audio";
 import {
 	choose,
 	chooseFiles,

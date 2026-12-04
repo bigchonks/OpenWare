@@ -12,13 +12,13 @@ import uvicorn
 import yaml
 
 from e2e.waiting import wait_for
-from suite_devsim import gitrepo
-from suite_devsim.api import AppContext, create_app
-from suite_devsim.auth import Auth, write_owner_token
-from suite_devsim.settings import Settings
-from suite_devsim.store import Store
-from suite_devsim.worker import Operations
-from suite_shared.repo import find_root
+from openware_devsim import gitrepo
+from openware_devsim.api import AppContext, create_app
+from openware_devsim.auth import Auth, write_owner_token
+from openware_devsim.settings import Settings
+from openware_devsim.store import Store
+from openware_devsim.worker import Operations
+from openware_shared.repo import find_root
 
 ROOT = find_root(Path(__file__))
 PUSH_KB = 8 * 1024
@@ -94,6 +94,7 @@ def sim_settings(folder: Path, **changes: Any) -> Settings:
         "serve_ports": (4177, 4178),
         "release_token_file": folder / "admin-token",
         "environments_file": folder / "environments.json",
+        "accounts_env_file": folder / "accounts.env",
         "update_key_file": folder / "update-key.pem",
     }
     sim = Settings(**values | changes)

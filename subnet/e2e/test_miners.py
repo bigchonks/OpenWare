@@ -17,7 +17,7 @@ from e2e.miners import (
     recipe,
 )
 from e2e.scenario import ROOT
-from suite_shared.spec import load_spec
+from openware_shared.spec import load_spec
 
 STARTER = ROOT / "tools/pdf-toolkit"
 TOOLBAR = (LIBRARY / "workspace/tool/src/app/toolbar.tsx").read_text()
@@ -37,8 +37,8 @@ def test_parts_go_into_their_slots_with_sorted_imports() -> None:
         TOOLBAR,
         [
             Part("file-menu", "split", "ExtractMenuItem"),
-            Part("document-menu", "reverse", "ReverseMenuItem", suite=False),
-            Part("page-actions", "rotate", "RotateButtons", suite=False),
+            Part("document-menu", "reverse", "ReverseMenuItem", openware=False),
+            Part("page-actions", "rotate", "RotateButtons", openware=False),
         ],
     )
     toolbar = place_parts(toolbar, [Part("file-menu", "merge", "AddPdfsMenuItem")])
@@ -55,9 +55,9 @@ def test_parts_go_into_their_slots_with_sorted_imports() -> None:
     body = [line.strip() for line in toolbar.splitlines() if line.startswith("\t\t\t")]
     assert body == [
         '<Menu label="File">',
-        "<OpenMenuItem suite={props.suite} session={props.session} />",
-        "<ExtractMenuItem suite={props.suite} session={props.session} />",
-        "<AddPdfsMenuItem suite={props.suite} session={props.session} />",
+        "<OpenMenuItem openware={props.openware} session={props.session} />",
+        "<ExtractMenuItem openware={props.openware} session={props.session} />",
+        "<AddPdfsMenuItem openware={props.openware} session={props.session} />",
         "</Menu>",
         '<Menu label="Document">',
         "<ReverseMenuItem session={props.session} />",
@@ -65,7 +65,7 @@ def test_parts_go_into_their_slots_with_sorted_imports() -> None:
         '<div class="toolbar__actions">',
         "<RotateButtons session={props.session} />",
         "</div>",
-        "<SaveButton suite={props.suite} session={props.session} />",
+        "<SaveButton openware={props.openware} session={props.session} />",
     ]
 
 
@@ -106,7 +106,7 @@ def test_a_recipe_on_the_starter_brings_its_base(repo: Path) -> None:
         assert f"+++ b/tools/pdf-toolkit/{path}" in patch, path
     assert "+++ b/tools/pdf-toolkit/src/features/split/ui/extract-menu-item.tsx" in patch
     assert '+import { Frame } from "./app/frame.tsx";' in patch
-    assert "+\t\t\t\t<ExtractMenuItem suite={props.suite} session={props.session} />" in patch
+    assert "+\t\t\t\t<ExtractMenuItem openware={props.openware} session={props.session} />" in patch
     assert "+capabilities: [files.open, files.save, ui.theme]" in patch
 
 

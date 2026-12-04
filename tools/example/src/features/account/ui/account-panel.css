@@ -6,56 +6,56 @@
 .account-panel__profile {
 	display: grid;
 	grid-template-columns: auto minmax(0, 1fr);
-	column-gap: var(--suite-space-3);
+	column-gap: var(--openware-space-3);
 	align-items: center;
 }
 
 .account-panel__profile svg {
 	grid-row: span 2;
-	inline-size: var(--suite-control-height-large);
-	block-size: var(--suite-control-height-large);
-	padding: var(--suite-space-2);
-	border-radius: var(--suite-radius-full);
-	background: var(--suite-accent-subtle);
-	color: var(--suite-accent);
+	inline-size: var(--openware-control-height-large);
+	block-size: var(--openware-control-height-large);
+	padding: var(--openware-space-2);
+	border-radius: var(--openware-radius-full);
+	background: var(--openware-accent-subtle);
+	color: var(--openware-accent);
 }
 
 .account-panel__plan {
-	font-weight: var(--suite-font-weight-medium);
+	font-weight: var(--openware-font-weight-medium);
 }
 
 .account-panel__theme {
-	font-size: var(--suite-font-size-sm);
-	color: var(--suite-text-muted);
+	font-size: var(--openware-font-size-sm);
+	color: var(--openware-text-muted);
 }
 
 .account-panel__actions {
 	display: grid;
-	gap: var(--suite-space-2);
+	gap: var(--openware-space-2);
 }
 
 .account-panel__group {
 	display: grid;
-	gap: var(--suite-space-2);
+	gap: var(--openware-space-2);
 }
 
 .account-panel h3 {
-	font-size: var(--suite-font-size-sm);
-	font-weight: var(--suite-font-weight-medium);
-	color: var(--suite-text-muted);
+	font-size: var(--openware-font-size-sm);
+	font-weight: var(--openware-font-weight-medium);
+	color: var(--openware-text-muted);
 }
 
 .account-panel__hint {
-	color: var(--suite-text-muted);
+	color: var(--openware-text-muted);
 }
 
 .account-panel__opened {
-	font-family: var(--suite-font-mono);
-	font-size: var(--suite-font-size-sm);
+	font-family: var(--openware-font-mono);
+	font-size: var(--openware-font-size-sm);
 	overflow-wrap: anywhere;
 }
 
-/* The list sits in a .well from the suite stylesheet, and its rows run to the well's edges. */
+/* The list sits in a .well from Openware stylesheet, and its rows run to the well's edges. */
 .account-panel__files {
 	margin: 0;
 	padding: 0;
@@ -65,8 +65,8 @@
 .account-panel__files li {
 	display: flex;
 	justify-content: space-between;
-	gap: var(--suite-space-3);
-	padding: var(--suite-space-2) var(--suite-space-3);
+	gap: var(--openware-space-3);
+	padding: var(--openware-space-2) var(--openware-space-3);
 }
 
 /* Safari only reads a list as a list when its items show a marker, so each item gets an invisible one. */
@@ -76,7 +76,7 @@
 }
 
 .account-panel__files li + li {
-	border-block-start: 1px solid var(--suite-border);
+	border-block-start: 1px solid var(--openware-border);
 }
 
 .account-panel__file-name {
@@ -85,7 +85,7 @@
 }
 
 .account-panel__file-size {
-	color: var(--suite-text-muted);
+	color: var(--openware-text-muted);
 	font-variant-numeric: tabular-nums;
 	white-space: nowrap;
 }

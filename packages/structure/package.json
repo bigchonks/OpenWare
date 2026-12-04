@@ -1,11 +1,11 @@
 {
-	"name": "@suite/structure",
+	"name": "@openware/structure",
 	"version": "1.0.0",
 	"private": true,
 	"type": "module",
 	"license": "AGPL-3.0-only",
 	"bin": {
-		"suite": "./src/cli.ts"
+		"openware": "./src/cli.ts"
 	},
 	"exports": {
 		"./manifests": "./src/manifests.ts"
@@ -18,7 +18,7 @@
 		"@babel/core": "catalog:",
 		"@jscpd/core": "catalog:",
 		"@jscpd/tokenizer": "catalog:",
-		"@suite/tool-sdk": "catalog:",
+		"@openware/tool-sdk": "catalog:",
 		"ajv": "catalog:",
 		"dependency-cruiser": "catalog:",
 		"knip": "catalog:",

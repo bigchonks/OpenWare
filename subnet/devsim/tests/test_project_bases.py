@@ -13,23 +13,25 @@ import pytest
 
 from devsim.tests.sim_fixture import git
 from devsim.tests.test_publish import FakeReleases
-from suite_devsim import evaluate, merge, worker
-from suite_devsim.evaluate import WINNER_RUN, Evaluator
-from suite_devsim.merge import Merger
-from suite_devsim.rounds import CheckDidNotRunError, Outcome
-from suite_devsim.settings import Settings
-from suite_devsim.store import Store
-from suite_devsim.worker import Operations, Worker
-from suite_harness.local.base import (
+from openware_devsim import evaluate, merge, worker
+from openware_devsim.evaluate import WINNER_RUN, Evaluator
+from openware_devsim.merge import Merger
+from openware_devsim.rounds import CheckDidNotRunError, Outcome
+from openware_devsim.settings import Settings
+from openware_devsim.store import Store
+from openware_devsim.worker import Operations, Worker
+from openware_harness.local.base import (
     BaseResults,
     BaseTree,
     PackageSettings,
     ProjectRun,
     load_base,
+    package_outcome,
+    runtime_folder,
     save_project,
 )
-from suite_harness.local.validation import CODE
-from suite_harness.local.winner import (
+from openware_harness.local.validation import CODE
+from openware_harness.local.winner import (
     InterfaceRun,
     Issue,
     Verdict,
@@ -37,8 +39,8 @@ from suite_harness.local.winner import (
     load_run,
     save_run,
 )
-from suite_harness.workspace import build_candidate
-from suite_shared.errors import ErrorCode, HarnessError
+from openware_harness.workspace import build_candidate
+from openware_shared.errors import ErrorCode, HarnessError
 
 PDF, AUDIO = "pdf-toolkit", "audio-editor"
 NATIVE = "audio-editor-native"
@@ -272,7 +274,7 @@ def test_an_owner_update_that_changes_nothing_checks_read_needs_no_build(
     for project in ops.projects():
         save_project(settings.cache, first, project, project, ProjectRun(MET, []), {})
         store.open_round(project, first, *TIMES)
-    update = staging.commit("docs/devsim.md", "subnet/devsim/src/suite_devsim/rounds.py")
+    update = staging.commit("docs/devsim.md", "subnet/devsim/src/openware_devsim/rounds.py")
     found = ops.prepare(update, build=False)
     assert set(found.results.projects) == set(ops.projects())
     assert not (settings.cache / "bases" / update / "built").exists()
@@ -328,8 +330,8 @@ def test_downloads_are_built_once_and_stand_until_the_tool_changes(
     )
 
     environments = [
-        {"name": "production", "shell_origin": "https://suite.example"},
-        {"name": "staging", "shell_origin": "https://staging.suite.example"},
+        {"name": "production", "shell_origin": "https://openware.example"},
+        {"name": "staging", "shell_origin": "https://staging.openware.example"},
     ]
     listed = settings.data / "environments.json"
     listed.write_text(json.dumps(environments))
@@ -339,13 +341,16 @@ def test_downloads_are_built_once_and_stand_until_the_tool_changes(
     ops.publisher.api = FakeReleases([], [])
     outcomes.append("windows: packaged app, 1 bytes")
     assert ops.package() and packaged == [first, changed, changed], "new update settings"
-    sites = (("stable", "https://suite.example"), ("preview", "https://staging.suite.example"))
+    sites = (
+        ("stable", "https://openware.example"),
+        ("preview", "https://staging.openware.example"),
+    )
     assert seen[-1] == PackageSettings("0.0.2", sites, key)
     assert seen[-1].env() == {
-        "SUITE_APP_VERSION": "0.0.2",
-        "SUITE_UPDATE_STABLE": "https://suite.example",
-        "SUITE_UPDATE_PREVIEW": "https://staging.suite.example",
-        "SUITE_UPDATE_KEY": str(key),
+        "OPENWARE_APP_VERSION": "0.0.2",
+        "OPENWARE_UPDATE_STABLE": "https://openware.example",
+        "OPENWARE_UPDATE_PREVIEW": "https://staging.openware.example",
+        "OPENWARE_UPDATE_KEY": str(key),
     }
     assert not ops.package()
     moved = built(staging.commit("docs/a.md"))
@@ -842,3 +847,193 @@ def test_an_update_queued_while_another_is_applied_stays_queued(
     assert json.loads(settings.pending_update_file.read_text())["retire"] == [
         "tools/pdf-toolkit/tests/e2e/old.spec.ts"
     ]
+
+
+WINDOW_FILES = (
+    "apps/window/src/main.rs",
+    "packages/native-sdk/src/lib.rs",
+    "rust-toolchain.toml",
+    "scripts/window-runtime.sh",
+    "scripts/window-vendor.sh",
+    "scripts/window-package.sh",
+)
+WINDOW_BUILT = "windows: built openware-window-windows-x86_64.exe"
+WINDOW_FAILED = "windows: the build failed\nnot built"
+PACKAGED = "windows: packaged app, 1 bytes"
+
+
+class Packaging:
+    """The sim's packaging with stand-ins for the scripts: what was built and packaged, in order."""
+
+    def __init__(self, ops: Operations, staging: Staging, cache: Path) -> None:
+        self.ops, self.staging, self.cache = ops, staging, cache
+        self.windows: list[str] = []
+        """The commits the desktop window was built on."""
+        self.packaged: list[tuple[str, str]] = []
+        self.versions: dict[tuple[str, str], str] = {}
+        self.outcome = WINDOW_BUILT
+        """What the next build of the desktop window gives."""
+
+    def _marked(self, commit: str, project: str, given: PackageSettings, inputs: str) -> str:
+        directory = self.cache / "bases" / commit
+        (directory / f"package-{project}.settings").write_text(given.fingerprint)
+        (directory / f"package-{project}.inputs").write_text(inputs)
+        (directory / f"package-{project}").write_text(PACKAGED)
+        return PACKAGED
+
+    def dist(self, commit: str, project: str) -> Path:
+        return self.cache / "bases" / commit / "repo/tools" / project / "dist"
+
+    def build(
+        self, _cache: Path, commit: str, key: str, systems: tuple[str, ...], given: PackageSettings
+    ) -> str:
+        assert systems == ("windows",) and not given.version
+        self.windows.append(commit)
+        runtime_folder(self.cache, key).mkdir(parents=True)
+        (runtime_folder(self.cache, key) / "outcome").write_text(self.outcome)
+        return self.outcome
+
+    def package(
+        self, _cache: Path, commit: str, project: str, systems: tuple[str, ...],
+        given: PackageSettings, runtime: Path, inputs: str,
+    ) -> str:  # fmt: skip
+        assert systems == ("windows",) and (runtime / "outcome").read_text() == WINDOW_BUILT
+        self.packaged.append((commit, project))
+        self.versions[commit, project] = given.version
+        (self.dist(commit, project) / f"{project}-windows-x86_64.exe").write_text(commit)
+        (self.dist(commit, project) / "downloads.json").write_text("[]")
+        return self._marked(commit, project, given, inputs)
+
+    def native(
+        self, _cache: Path, commit: str, project: str, _systems: Any, given: PackageSettings
+    ) -> str:
+        self.dist(commit, project).mkdir(parents=True, exist_ok=True)
+        (self.dist(commit, project) / "app").write_text(commit)
+        return self._marked(commit, project, given, "")
+
+    def built(self, commit: str, **pages: str) -> str:
+        """The commit's tree as built, with each browser project's page and the shell's."""
+        for project, name in ((PDF, "pdf"), (AUDIO, "audio")):
+            self.dist(commit, project).mkdir(parents=True)
+            (self.dist(commit, project) / "index.html").write_text(pages.get(name, "page"))
+        shell = self.cache / "bases" / commit / "repo/apps/shell/dist"
+        shell.mkdir(parents=True)
+        (shell / "index.html").write_text("shell")
+        (self.cache / "bases" / commit / "built").write_text(commit)
+        return commit
+
+    def download(self, commit: str, project: str) -> str:
+        """The commit the project's download on `commit` was packaged on."""
+        return (self.dist(commit, project) / f"{project}-windows-x86_64.exe").read_text()
+
+    def all(self, ready: bool = False) -> int:
+        """Packages until nothing is left to package, and gives how many projects that were."""
+        step = self.ops.package_ready if ready else self.ops.package
+        count = 0
+        while step():
+            count += 1
+        return count
+
+    def windowed(self) -> str:
+        """A staging head with the desktop window, built and with every project packaged."""
+        window = self.built(self.staging.commit(*WINDOW_FILES))
+        assert self.all() == 3
+        return window
+
+
+@pytest.fixture
+def packaging(
+    sim: tuple[Operations, Store, Staging], settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> Packaging:
+    ops, _store, staging = sim
+    found = Packaging(ops, staging, settings.cache)
+    monkeypatch.setattr(worker, "build_runtime", found.build)
+    monkeypatch.setattr(worker, "package_window", found.package)
+    monkeypatch.setattr(worker, "package_native", found.native)
+    return found
+
+
+def test_a_browser_projects_desktop_version_is_packaged_in_a_window_that_is_built_once(
+    packaging: Packaging,
+) -> None:
+    ops = packaging.ops
+    first = packaging.built(ops.staging_head())
+    assert packaging.all() == 1 and not ops.package_ready()
+    assert not packaging.windows and not packaging.packaged, "no desktop window, no desktop version"
+    assert ops.needed_trees() == {first}
+
+    window = packaging.built(packaging.staging.commit(*WINDOW_FILES))
+    assert not ops.package_ready(), "the window is still to compile, which no publishing waits for"
+    assert ops.package() and not packaging.windows, "the native project is packaged first"
+    assert ops.package() and packaging.packaged == [(window, PDF)]
+    assert ops.package() and packaging.packaged == [(window, PDF), (window, AUDIO)]
+    assert not ops.package() and packaging.windows == [window], "built once"
+    version = ops.publisher.version(window, PDF, "tools/pdf-toolkit")
+    assert packaging.versions[window, PDF] == version == "0.0.2", "the window is a new version"
+    assert ops.publisher.packaged(window, PDF) and ops.package_problems() == []
+
+
+def test_desktop_downloads_are_there_before_staging_is_published_and_stand_while_their_files_do(
+    packaging: Packaging, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ops, staging = packaging.ops, packaging.staging
+    first, window = ops.staging_head(), packaging.windowed()
+    ops.publisher.api = FakeReleases([], [])
+    changed = packaging.built(staging.commit("tools/pdf-toolkit/src/a.ts"), pdf="new page")
+    assert ops.needed_trees() == {changed, first, window}, "downloads are copied from it"
+    seen: list[list[bool]] = []
+
+    def reconcile() -> list[str]:
+        seen.append([ops.publisher.packaged(changed, name) for name in (PDF, AUDIO)])
+        return []
+
+    monkeypatch.setattr(ops.publisher, "reconcile", reconcile)
+    assert ops.reconcile() == [] and seen == [[True, True]], "packaged before it is published"
+    assert ops.release_problem == ""
+    assert packaging.packaged[2:] == [(changed, PDF)], "only the app that changed"
+    assert packaging.windows == [window], "and nothing compiles"
+    assert packaging.download(changed, AUDIO) == window, "the other app's downloads stand"
+    assert packaging.versions[changed, PDF] == "0.0.3"
+    page = packaging.dist(changed, AUDIO) / "index.html"
+    assert page.read_text() == "page", "the browser build is the commit's own"
+    assert packaging.all() == 1, "the native project's downloads stand too"
+
+    rebuilt = packaging.built(staging.commit("docs/a.md"), pdf="new page", audio="other bytes")
+    assert packaging.all(ready=True) == 2
+    assert packaging.packaged[3:] == [(rebuilt, AUDIO)], "other files, whatever git says"
+    assert packaging.download(rebuilt, PDF) == changed
+    assert packaging.versions[rebuilt, AUDIO] == packaging.versions[window, AUDIO]
+
+
+def test_a_desktop_window_that_does_not_build_leaves_the_browser_apps_without_downloads(
+    packaging: Packaging, settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ops, staging, cache = packaging.ops, packaging.staging, settings.cache
+    window = packaging.windowed()
+    packaging.outcome = WINDOW_FAILED
+    broken = packaging.built(staging.commit("apps/window/src/window.rs"))
+    assert not ops.package_ready()
+    assert packaging.all() == 3 and packaging.windows == [window, broken]
+    assert len(packaging.packaged) == 2 and not ops.publisher.packaged(broken, PDF)
+    assert package_outcome(cache, broken, AUDIO) == "windows: the build failed\nnot packaged"
+    assert ops.package_problems() == [
+        f"Downloads of {name} on {broken[:9]} are incomplete: windows: the build failed; "
+        "not packaged"
+        for name in (PDF, AUDIO)
+    ]
+    after = packaging.built(staging.commit("tools/audio-editor/src/a.ts"))
+    assert packaging.all(ready=True) == 2, "each is recorded as not packaged"
+    assert len(packaging.windows) == 2, "a build that failed is not made again"
+    assert not ops.publisher.packaged(after, AUDIO)
+
+    packaging.outcome = WINDOW_BUILT
+    fixed = packaging.built(staging.commit("apps/window/src/cli.rs"))
+
+    def stopped(*given: Any) -> str:
+        ops.stopping.set()
+        return packaging.package(*given)
+
+    monkeypatch.setattr(worker, "package_window", stopped)
+    assert ops.package(), "the native project"
+    assert not ops.package() and package_outcome(cache, fixed, PDF) is None, "a stop is no outcome"
+    assert packaging.windows == [window, broken, fixed]

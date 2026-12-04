@@ -3,9 +3,9 @@ import { join } from "node:path";
 import { expect, test } from "vitest";
 
 // The bug's test reads the tool's source, as the headless binary has no interface to ask. A native
-// tool builds its interface from the suite's controls (packages/native-sdk/README.md, Controls),
+// tool builds its interface from Openware's controls (packages/native-sdk/README.md, Controls),
 // so its own source names none of egui's: this lists every line that still does, with the
-// control of suite_native::ui that takes its place.
+// control of openware_native::ui that takes its place.
 
 const SOURCE = "tools/audio-editor-native/src";
 
@@ -93,7 +93,7 @@ function calls(text: string): Found[] {
 		const instead = METHODS[call[1] ?? ""];
 		return instead ? [[call.index, `calls egui's ${call[1]}: use ${instead}`]] : [];
 	});
-	// egui's checkbox takes its value first; the form's, which is the suite's, takes its name.
+	// egui's checkbox takes its value first; the form's, which is Openware's, takes its name.
 	const checkboxes = [...text.matchAll(/\.\s*checkbox\s*\(\s*&mut\b/g)].map(
 		(call): Found => [call.index, "calls egui's checkbox: use ui::checkbox"],
 	);
@@ -115,14 +115,14 @@ test("audio.workspace.bug-own-controls", () => {
 	);
 	const shown = left.slice(0, 40).join("\n");
 	const more = left.length > 40 ? `\nand ${left.length - 40} more` : "";
-	expect(left.length, `Controls of the tool's own, not the suite's:\n${shown}${more}`).toBe(0);
+	expect(left.length, `Controls of the tool's own, not Openware's:\n${shown}${more}`).toBe(0);
 	const all = sources.join("\n");
-	expect(all, "suite_native::ui::install sets the colours, sizes and fonts").toMatch(
+	expect(all, "openware_native::ui::install sets the colours, sizes and fonts").toMatch(
 		/\bui::install\s*\(|\bui::\{[^}]*\binstall\b/,
 	);
 	expect(
 		all,
 		"the theme's tokens come from ui::color and ui::size, not the theme file",
 	).not.toMatch(/theme\.json/);
-	expect(all, "the icons are suite_native::icons").toMatch(/\bicons::[A-Z]|\bicons::\{/);
+	expect(all, "the icons are openware_native::icons").toMatch(/\bicons::[A-Z]|\bicons::\{/);
 });

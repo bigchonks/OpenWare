@@ -5,7 +5,7 @@ import {
 	onsets,
 	sameSamples,
 	zeroCrossingFrequency,
-} from "@suite/e2e/audio";
+} from "@openware/e2e/audio";
 import {
 	type App,
 	button,

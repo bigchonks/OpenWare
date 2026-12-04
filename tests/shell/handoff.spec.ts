@@ -1,5 +1,5 @@
+import { addCloudFile, openTool, signIn, testFile } from "@openware/e2e";
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { addCloudFile, openTool, signIn, testFile } from "@suite/e2e";
 import { keepSample, openCloudFiles, SAMPLE, toast } from "./helpers.ts";
 
 const banner = (page: Page, text: string) => page.getByRole("main").getByText(text);
@@ -132,4 +132,34 @@ test("a file an app saves can be opened in another app", async ({ page }) => {
 	const receiver = page.frameLocator('iframe[data-tool="receiver"]');
 	await receiver.getByRole("button", { name: "Open a file" }).click();
 	await expect(receiver.getByText("Opened checksums.txt (text/plain)")).toBeVisible();
+});
+
+test("an app sends a file it made to another app, without saving it first", async ({ page }) => {
+	let downloaded = false;
+	page.on("download", () => {
+		downloaded = true;
+	});
+	const example = await openTool(page, "example");
+	const chooser = page.waitForEvent("filechooser");
+	await example.getByRole("button", { name: "Open files" }).click();
+	await (await chooser).setFiles(testFile("wiki.txt", "Wikipedia", "text/plain"));
+	await expect(example.getByRole("cell", { name: "wiki.txt" })).toBeVisible();
+
+	// Cancel sends nothing and leaves the person in the app.
+	await example.getByRole("button", { name: "Send report" }).click();
+	const dialog = page.getByRole("dialog", { name: "Open with" });
+	await expectChoices(dialog, ["Receiver"]);
+	await expect(dialog).toContainText("Choose an app to open checksums.txt.");
+	await dialog.getByRole("button", { name: "Cancel" }).click();
+	await expect(dialog).toBeHidden();
+	await expect(page).toHaveURL(/\/t\/example$/);
+
+	await example.getByRole("button", { name: "Send report" }).click();
+	await dialog.getByRole("button", { name: "Receiver", exact: true }).click();
+	await expect(page).toHaveURL(/\/t\/receiver$/);
+	await expect(banner(page, "checksums.txt is ready to open in Receiver.")).toBeVisible();
+	const receiver = page.frameLocator('iframe[data-tool="receiver"]');
+	await receiver.getByRole("button", { name: "Open a file" }).click();
+	await expect(receiver.getByText("Opened checksums.txt (text/plain)")).toBeVisible();
+	expect(downloaded).toBe(false);
 });

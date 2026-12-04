@@ -1,4 +1,4 @@
-import { isSilent, lengthSeconds, peakDb, zeroCrossingFrequency } from "@suite/e2e/audio";
+import { isSilent, lengthSeconds, peakDb, zeroCrossingFrequency } from "@openware/e2e/audio";
 import { expect, test } from "vitest";
 import { expectNear, exported, openEditor, selectAll, TOLERANCE } from "./support.ts";
 

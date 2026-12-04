@@ -20,7 +20,7 @@ const TEXT: u32 = 4;
 const TYPO: u32 = 3;
 const TOPIC: u32 = 2;
 
-/// A letter without its accent, for the accented letters of the suite's languages that are
+/// A letter without its accent, for the accented letters of Openware's languages that are
 /// written in Latin script. The website drops the same accents.
 fn plain(letter: char) -> char {
     const ACCENTED: [(&str, char); 14] = [
@@ -365,8 +365,10 @@ mod tests {
             description: description.to_owned(),
             project: project.to_owned(),
             standing: Standing::Browser,
+            browser: true,
             installed: None,
             version: None,
+            offered: false,
             size: 0,
             changes: Vec::new(),
             listed: None,

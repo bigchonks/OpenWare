@@ -47,7 +47,7 @@ describe("the layers of a native tool", () => {
 
 	it("keep interface code out of the headless binary", () => {
 		const found = layerFindings({
-			"bin/headless.rs": "use beta::app::commands;\nuse suite_native::ui;\n",
+			"bin/headless.rs": "use beta::app::commands;\nuse openware_native::ui;\n",
 		});
 		expect(found).toEqual(["bin/headless.rs: rust-layer"]);
 	});

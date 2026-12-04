@@ -30,7 +30,7 @@ export function parseRoute(hash: string): Route {
 
 export const href = (path: string) => `#/${path}`;
 
-export const SITE_NAME = "Suite subnet";
+export const SITE_NAME = "Openware subnet";
 
 const PAGE_NAMES: Record<Exclude<Route["page"], "overview" | "round">, string> = {
 	spec: "Spec",

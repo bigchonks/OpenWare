@@ -1,4 +1,4 @@
-import { flacComments, id3TextFrames, wavInfoTags } from "@suite/e2e/audio";
+import { flacComments, id3TextFrames, wavInfoTags } from "@openware/e2e/audio";
 import {
 	type App,
 	button,

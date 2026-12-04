@@ -48,7 +48,7 @@ export async function removeHome(home: string): Promise<boolean> {
 }
 
 export interface LaunchOptions {
-	/** The app's binary; defaults to SUITE_NATIVE_APP, which the harness sets. */
+	/** The app's binary; defaults to OPENWARE_NATIVE_APP, which the harness sets. */
 	binary?: string;
 	/** The app's home folder, where it keeps settings and autosaves; a new one by default. */
 	home?: string;
@@ -73,23 +73,25 @@ export class NativeApp {
 	}
 
 	static async launch(options: LaunchOptions = {}): Promise<NativeApp> {
-		const binary = options.binary ?? process.env.SUITE_NATIVE_APP;
+		const binary = options.binary ?? process.env.OPENWARE_NATIVE_APP;
 		if (binary === undefined)
-			throw new Error("SUITE_NATIVE_APP is not set; run through the harness");
-		const home = options.home ?? (await mkdtemp(join(tmpdir(), "suite-native-")));
+			throw new Error("OPENWARE_NATIVE_APP is not set; run through the harness");
+		const home = options.home ?? (await mkdtemp(join(tmpdir(), "openware-native-")));
 		if (options.home === undefined) homes.set(home, []);
 		// The session's ALSA devices, Test Output and Test Input, as the app finds them in its home.
-		const alsa = process.env.SUITE_ALSA_CONFIG;
+		const alsa = process.env.OPENWARE_ALSA_CONFIG;
 		if (alsa !== undefined) await copyFile(alsa, join(home, ".asoundrc"));
 		const child = spawn(binary, options.args ?? [], {
 			env: {
 				// The specs name controls in English, whatever language the machine is in.
-				SUITE_LANGUAGE: "en",
+				OPENWARE_LANGUAGE: "en",
 				...process.env,
 				...options.env,
 				HOME: home,
 				XDG_CONFIG_HOME: join(home, ".config"),
 				XDG_DATA_HOME: join(home, ".local/share"),
+				// A tool has one window for each state folder: this app's is its own.
+				XDG_STATE_HOME: join(home, ".local/state"),
 			},
 			stdio: "ignore",
 		});

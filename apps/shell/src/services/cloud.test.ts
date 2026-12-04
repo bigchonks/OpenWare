@@ -1,4 +1,4 @@
-import { SuiteError } from "@suite/tool-sdk";
+import { OpenwareError } from "@openware/tool-sdk";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { account } from "./account.ts";
 import {
@@ -32,6 +32,24 @@ afterEach(() => {
 });
 
 describe("cloud files", () => {
+	it("posts a file as bytes from a desktop window, whose web engine cannot post a Blob", async () => {
+		vi.stubGlobal(
+			"openwareWindow",
+			Object.freeze({ app: "viewer", version: "1.0.0", token: "t0" }),
+		);
+		const calls = stubFetch(answer(201, { id: "f2" }));
+		const data = new Blob(["abc"], { type: "text/plain" });
+		expect(await saveCloudFile({ name: "b.txt", data, type: "text/plain" })).toEqual({ id: "f2" });
+		const sent = calls[0]?.init;
+		expect(sent?.body).toBeInstanceOf(ArrayBuffer);
+		expect(new TextDecoder().decode(sent?.body as ArrayBuffer)).toBe("abc");
+		const headers = new Headers(sent?.headers);
+		expect([headers.get("X-Openware-Window"), headers.get("Content-Type")]).toEqual([
+			"t0",
+			"text/plain",
+		]);
+	});
+
 	it("lists with the accept filter, opens with the stored name and type, and saves", async () => {
 		const calls = stubFetch(
 			answer(200, [{ id: "f1", name: "a.pdf", type: "application/pdf", size: 3, modifiedAt: 1 }]),
@@ -84,7 +102,7 @@ describe("cloud files", () => {
 			answer(status, { error: { code, message: code } });
 		stubFetch(error("SIGNED_OUT", 401), error("QUOTA_EXCEEDED", 413), error("NOT_FOUND", 404));
 		const signedOut = await listCloudFiles().catch((e: unknown) => e);
-		expect(signedOut).toBeInstanceOf(SuiteError);
+		expect(signedOut).toBeInstanceOf(OpenwareError);
 		expect(signedOut).toMatchObject({
 			code: "UNAVAILABLE",
 			message: "Sign in to use cloud storage",
@@ -93,6 +111,38 @@ describe("cloud files", () => {
 			code: "QUOTA_EXCEEDED",
 		});
 		await expect(openCloudFile("gone")).rejects.toMatchObject({ code: "NOT_FOUND" });
+	});
+
+	it("says in a desktop window that cloud files need a connection, and sends its token", async () => {
+		const down = () => answer(503, { error: { code: "UNAVAILABLE", message: "No connection" } });
+		// In a browser the words stay as they were.
+		stubFetch(down());
+		await expect(listCloudFiles()).rejects.toMatchObject({
+			code: "UNAVAILABLE",
+			message: "Cloud storage is not available",
+		});
+
+		vi.stubGlobal("openwareWindow", Object.freeze({ app: "viewer", token: "c0ffee" }));
+		const calls = stubFetch(down(), down(), answer(401, { error: { code: "SIGNED_OUT" } }));
+		const needs = {
+			code: "UNAVAILABLE",
+			message: "Cloud files need a connection. Check your connection and try again.",
+		};
+		await expect(listCloudFiles()).rejects.toMatchObject(needs);
+		await expect(saveCloudFile({ name: "a.pdf", data: new ArrayBuffer(1) })).rejects.toMatchObject(
+			needs,
+		);
+		await expect(openCloudFile("f1")).rejects.toMatchObject({
+			code: "UNAVAILABLE",
+			message: "Sign in to use cloud storage",
+		});
+		// A request that reached nothing at all reads the same.
+		await expect(deleteCloudFile("f1")).rejects.toMatchObject(needs);
+		for (const call of calls)
+			expect(new Headers(call.init.headers).get("X-Openware-Window")).toBe("c0ffee");
+		const saved = new Headers(calls[1]?.init.headers);
+		expect(saved.get("X-File-Name")).toBe("a.pdf");
+		expect(saved.get("Content-Type")).toBe("application/octet-stream");
 	});
 
 	it("deletes a file by id, and reports one that is already gone", async () => {

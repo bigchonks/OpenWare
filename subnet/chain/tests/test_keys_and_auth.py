@@ -3,9 +3,9 @@ from pathlib import Path
 import pytest
 from bittensor import Wallet, sp_core
 
-from suite_chain import subnet_cli
-from suite_chain.auth import AuthError, RequestVerifier, is_signed, sign_request
-from suite_chain.keys import dev_keys, keys_from_env, verify, wallet_keys
+from openware_chain import subnet_cli
+from openware_chain.auth import AuthError, RequestVerifier, is_signed, sign_request
+from openware_chain.keys import dev_keys, keys_from_env, verify, wallet_keys
 
 
 def test_dev_keys_sign_and_verify() -> None:
@@ -39,13 +39,13 @@ def test_a_wallet_without_its_coldkey_signs_with_the_hotkey(
     headers = sign_request(keys, "POST", "/v1/reports", b"{}", expected.hotkey_ss58)
     assert RequestVerifier(expected.hotkey_ss58).caller(headers, b"{}", "POST", "/v1/reports")
 
-    monkeypatch.setenv("SUITE_VALIDATOR_WALLET_NAME", "validator")
-    monkeypatch.setenv("SUITE_VALIDATOR_WALLET_PATH", str(tmp_path))
-    monkeypatch.delenv("SUITE_VALIDATOR_DEV_URI", raising=False)
-    monkeypatch.delenv("SUITE_VALIDATOR_WALLET_HOTKEY", raising=False)
-    assert keys_from_env("SUITE_VALIDATOR").hotkey_ss58 == expected.hotkey_ss58
+    monkeypatch.setenv("OPENWARE_VALIDATOR_WALLET_NAME", "validator")
+    monkeypatch.setenv("OPENWARE_VALIDATOR_WALLET_PATH", str(tmp_path))
+    monkeypatch.delenv("OPENWARE_VALIDATOR_DEV_URI", raising=False)
+    monkeypatch.delenv("OPENWARE_VALIDATOR_WALLET_HOTKEY", raising=False)
+    assert keys_from_env("OPENWARE_VALIDATOR").hotkey_ss58 == expected.hotkey_ss58
     with pytest.raises(FileNotFoundError, match="coldkey"):
-        keys_from_env("SUITE_VALIDATOR", coldkey=True)
+        keys_from_env("OPENWARE_VALIDATOR", coldkey=True)
 
 
 def test_a_wallet_without_coldkeypub_says_which_file_is_missing(tmp_path: Path) -> None:

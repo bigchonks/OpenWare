@@ -1,5 +1,5 @@
-import { expect, test } from "@suite/e2e";
-import { pdfSummary } from "@suite/e2e/documents";
+import { expect, test } from "@openware/e2e";
+import { pdfSummary } from "@openware/e2e/documents";
 import { button, choose, downloadAfter, openPdf, shownSize } from "./support.ts";
 
 test("pdf.n-up.two", async ({ page }) => {

@@ -1,4 +1,4 @@
-import { expect, test } from "@suite/e2e";
+import { expect, test } from "@openware/e2e";
 import { addFromMenu, expectPages, openToolkit, savePdf, shownSize } from "./support.ts";
 
 test("pdf.images.png", async ({ page }) => {

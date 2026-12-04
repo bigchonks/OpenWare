@@ -5,10 +5,10 @@ from typing import Any
 
 import pytest
 
-from suite_releaser.build_id import build_id, digest_tree
-from suite_releaser.builder import BuiltMain
-from suite_releaser.client import ReleaseApi, ReleaseApiError
-from suite_releaser.loop import Releaser, ReleaserSettings
+from openware_releaser.build_id import build_id, digest_tree
+from openware_releaser.builder import BuiltMain
+from openware_releaser.client import ReleaseApi, ReleaseApiError
+from openware_releaser.loop import Releaser, ReleaserSettings
 
 TOOL_FIELDS = {"description": "", "capabilities": ["ui.theme"], "telemetry_events": []}
 BUILT: list[str] = []
@@ -192,7 +192,7 @@ def test_a_failure_that_is_not_about_a_build_holds_no_tool_back_and_is_tried_aga
         raise OSError("Cannot allocate memory")
 
     with monkeypatch.context() as patched:
-        patched.setattr("suite_releaser.loop.tool_version", no_git)
+        patched.setattr("openware_releaser.loop.tool_version", no_git)
         with pytest.raises(OSError, match="allocate"):
             loop.run_once()
     assert api.staging is None, "nothing is released without the tool"

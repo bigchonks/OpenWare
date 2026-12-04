@@ -1,6 +1,6 @@
 # Submission formats
 
-A miner seals each project's submission into a bundle, encrypts it into a blob, uploads the blob to the coordinator, and commits the keys to the chain under a timelock. This page defines each format byte by byte. Test vectors are in [`subnet/shared/tests/vectors/sealing.json`](../subnet/shared/tests/vectors/sealing.json), and the code is in [`sealing.py`](../subnet/shared/src/suite_shared/sealing.py).
+A miner seals each project's submission into a bundle, encrypts it into a blob, uploads the blob to the coordinator, and commits the keys to the chain under a timelock. This page defines each format byte by byte. Test vectors are in [`subnet/shared/tests/vectors/sealing.json`](../subnet/shared/tests/vectors/sealing.json), and the code is in [`sealing.py`](../subnet/shared/src/openware_shared/sealing.py).
 
 ## Bundle
 
@@ -22,7 +22,7 @@ UTF-8 JSON with sorted keys and no whitespace (`separators=(",", ":")`), non-ASC
 ## Blob
 
 ```
-blob = "SUITEB1\0" || nonce (12 bytes) || AES-256-GCM(key, nonce, bundle, associated data = "SUITEB1\0")
+blob = "OPENWAREB1\0" || nonce (12 bytes) || AES-256-GCM(key, nonce, bundle, associated data = "OPENWAREB1\0")
 ```
 
 The key `K` is 32 random bytes, new for every submission. The GCM tag (16 bytes) ends the ciphertext. `blob_sha256` is the SHA-256 of the whole blob.

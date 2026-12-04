@@ -9,19 +9,19 @@ function packageJson(id: string): string {
 	"type": "module",
 	"license": "AGPL-3.0-only",
 	"scripts": {
-		"build:wasm": "suite-tool wasm",
+		"build:wasm": "openware-tool wasm",
 		"build": "vite build",
 		"typecheck": "tsc",
 		"test": "vitest run --passWithNoTests"
 	},
 	"dependencies": {
-		"@suite/tool-sdk": "catalog:",
+		"@openware/tool-sdk": "catalog:",
 		"solid-js": "catalog:"
 	},
 	"devDependencies": {
 		"@solidjs/testing-library": "catalog:",
-		"@suite/e2e": "catalog:",
-		"@suite/tool-build": "catalog:",
+		"@openware/e2e": "catalog:",
+		"@openware/tool-build": "catalog:",
 		"jsdom": "catalog:",
 		"typescript": "catalog:",
 		"vite": "catalog:",
@@ -41,7 +41,7 @@ const TSCONFIG = `{
 }
 `;
 
-const VITE_CONFIG = `import { toolConfig } from "@suite/tool-build";
+const VITE_CONFIG = `import { toolConfig } from "@openware/tool-build";
 
 export default toolConfig(import.meta.dirname);
 `;
@@ -63,7 +63,7 @@ function indexHtml(name: string): string {
 `;
 }
 
-const MAIN_TSX = `import { connect } from "@suite/tool-sdk";
+const MAIN_TSX = `import { connect } from "@openware/tool-sdk";
 import { render } from "solid-js/web";
 import { t } from "./text.ts";
 import "./main.css";
@@ -84,15 +84,15 @@ if (root !== null) {
 `;
 
 /** The function the interface shows every word with (docs/languages.md). */
-const TEXT_TS = `import { createText } from "@suite/tool-sdk/text";
+const TEXT_TS = `import { createText } from "@openware/tool-sdk/text";
 import en from "../locales/en.json" with { type: "json" };
 
 /** The tool's text for a key of locales/en.json, in the language the shell is shown in. */
 export const t = createText(en);
 `;
 
-/** A starter that adds to the suite stylesheet, which every tool inherits (docs/styling.md). */
-const MAIN_CSS = `/* The suite stylesheet gives the page, headings, buttons, inputs, notices and focus rings
+/** A starter that adds to Openware stylesheet, which every tool inherits (docs/styling.md). */
+const MAIN_CSS = `/* Openware stylesheet gives the page, headings, buttons, inputs, notices and focus rings
    (docs/styling.md). Rules here are the tool's own and win over it. */
 
 /* The page: the tool's name across the top. The first feature replaces it with the frame in src/app/:
@@ -104,18 +104,18 @@ main {
 main > h1 {
 	position: sticky;
 	inset-block-start: 0;
-	z-index: var(--suite-z-header);
+	z-index: var(--openware-z-header);
 	display: flex;
 	align-items: center;
-	min-block-size: var(--suite-control-height-large);
-	padding: var(--suite-space-1) var(--suite-space-4);
-	background: var(--suite-surface);
-	box-shadow: inset 0 -1px 0 var(--suite-border);
-	font-size: var(--suite-font-size-lg);
+	min-block-size: var(--openware-control-height-large);
+	padding: var(--openware-space-1) var(--openware-space-4);
+	background: var(--openware-surface);
+	box-shadow: inset 0 -1px 0 var(--openware-border);
+	font-size: var(--openware-font-size-lg);
 }
 `;
 
-/** Owner-managed files for `suite new tool`, relative to the tool directory. */
+/** Owner-managed files for `openware new tool`, relative to the tool directory. */
 export function toolFiles(id: string, name: string): Files {
 	return {
 		"tool.yaml": `id: ${id}\nname: ${stringify(name).trim()}\ncapabilities: [ui.theme]\n`,

@@ -19,12 +19,12 @@ from typing import Any
 import pytest
 from test_agent_interface import Api, FakeClient, agents_own_task, base_of, controls
 
-from suite_agent_miner import page as page_module
-from suite_agent_miner.interface import Interface
-from suite_agent_miner.page import SCRIPT, STYLE, THEME, page_html
-from suite_shared.pagestyle import BASE, TONES
-from suite_shared.repo import find_root
-from suite_shared.spec import load_spec
+from openware_agent_miner import page as page_module
+from openware_agent_miner.interface import Interface
+from openware_agent_miner.page import SCRIPT, STYLE, THEME, page_html
+from openware_shared.pagestyle import BASE, TONES
+from openware_shared.repo import find_root
+from openware_shared.spec import load_spec
 
 DRIVER = Path(__file__).with_name("page_driver.mjs")
 JSDOM_FROM = "apps/shell/package.json"
@@ -117,15 +117,15 @@ def page(browser: Browser, tmp_path: Path) -> Iterator[Page]:
     interface.stop()
 
 
-def test_the_page_is_styled_from_what_it_shares_with_the_dev_sim_and_the_suites_tokens() -> None:
+def test_the_page_is_styled_from_what_it_shares_with_the_dev_sim_and_the_openwares_tokens() -> None:
     html = page_html(title="pc", repo=find_root(), token="t", nonce="n")
     assert STYLE.startswith(BASE) and BASE in html
-    assert "button.danger{background:var(--suite-danger-fill)" in BASE
-    assert "button:hover:enabled{background:var(--suite-surface-hover)}" in BASE
+    assert "button.danger{background:var(--openware-danger-fill)" in BASE
+    assert "button:hover:enabled{background:var(--openware-surface-hover)}" in BASE
     tokens = json.loads((find_root() / THEME).read_text(encoding="utf-8"))["light"]
-    assert set(re.findall(r"var\(--suite-([a-z0-9-]+)", STYLE)) <= set(tokens)
-    assert "rgb" not in STYLE and "box-shadow:var(--suite-shadow)" in STYLE
-    assert STYLE.count("z-index:var(--suite-z-") == STYLE.count("z-index:") == 2
+    assert set(re.findall(r"var\(--openware-([a-z0-9-]+)", STYLE)) <= set(tokens)
+    assert "rgb" not in STYLE and "box-shadow:var(--openware-shadow)" in STYLE
+    assert STYLE.count("z-index:var(--openware-z-") == STYLE.count("z-index:") == 2
     assert "style:" not in SCRIPT and "secondary" not in SCRIPT
     assert f'<meta name="status-tones" content="{escape(json.dumps(TONES))}">' in html
     assert (TONES["error"], TONES["scored"], TONES["queued"]) == ("bad", "good", "warn")

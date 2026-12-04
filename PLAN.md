@@ -1,4 +1,4 @@
-# Browser Software Suite Subnet: Technical Plan
+# Openware Subnet: Technical Plan
 
 This is the technical plan for the subnet and its platform. The owner builds the platform that hosts the software, the integration tooling miners use (accounts, storage, billing, the bridge) and the incentive system. Miners build all of the software. The plan covers the chain mechanics, the product spec, the miner and validator loop, the platform, and the decisions made so far. The delivery schedule lives in [ROADMAP.md](ROADMAP.md).
 
@@ -102,7 +102,7 @@ The layout and its enforcement are described in [section 11](#11-code-structure)
 | Owner hotkey | Never receives miner weight | See [section 9](#9-weights-and-rewards) |
 | Owner keys | Proxy and multisig per `docs/guides/proxies.mdx` | The owner coldkey also holds buyback funds |
 
-The owner-set values live in `product/chain.yaml`; `suite-subnet setup` applies them and `suite-subnet status` reports drift. Owner hyperparameter changes are rate limited (once per 2 tempos per parameter) and blocked in the last 10 blocks of each tempo, so changes need scheduling.
+The owner-set values live in `product/chain.yaml`; `openware-subnet setup` applies them and `openware-subnet status` reports drift. Owner hyperparameter changes are rate limited (once per 2 tempos per parameter) and blocked in the last 10 blocks of each tempo, so changes need scheduling.
 
 ## 4. Product spec
 
@@ -110,7 +110,7 @@ The owner keeps a product spec under `product/`, with features in priority group
 
 ### Projects
 
-A project is a unit of the suite with its own spec file, its own paths in the repository, its own emission share and its own winner each round. Most projects are tools, such as a PDF toolkit or a photo editor. Projects own disjoint paths, so their winners merge in parallel without conflicts.
+A project is a unit of Openware with its own spec file, its own paths in the repository, its own emission share and its own winner each round. Most projects are tools, such as a PDF toolkit or a photo editor. Projects own disjoint paths, so their winners merge in parallel without conflicts.
 
 ```yaml
 # product/projects.yaml
@@ -187,7 +187,7 @@ Priority groups let several features matter equally: every priority 1 feature is
 
 ### Spec state
 
-A criterion is open until a merged contribution meets it, and a feature is open until all its criteria are met. Until then, every valid submission that completes the feature counts toward the miner's score (see [Submission score](#submission-score)). Once complete, it is worth nothing to later submissions, and the tests merged with it join the regression suite, so a later change that breaks it fails the full-suite gate. The state is derived from the ledger and published with the spec.
+A criterion is open until a merged contribution meets it, and a feature is open until all its criteria are met. Until then, every valid submission that completes the feature counts toward the miner's score (see [Submission score](#submission-score)). Once complete, it is worth nothing to later submissions, and the tests merged with it join the regression openware, so a later change that breaks it fails the full-openware gate. The state is derived from the ledger and published with the spec.
 
 ### Spec changes and proposals
 
@@ -432,7 +432,7 @@ A tool declares the capabilities it needs in `tool.yaml`. The shell refuses call
 ### Platform services for heavy work
 
 - Server render workers (Phase 8) run heavy jobs that a browser cannot, such as full-quality video export, billed against the user's render allowance through `render.submit`.
-- A desktop wrapper (Phase 11) can package the same web build for users who want an installed app.
+- The desktop window (`apps/window`, D62) carries the same web app in a download of its own, for users who want an installed app that works without a connection.
 
 How each tool is built inside these rules is up to its miners. The platform judges the result through validation tests, benchmarks and the winner check (sections 6 to 8).
 
@@ -452,7 +452,7 @@ How each tool is built inside these rules is up to its miners. The platform judg
 | Plan | Price | Includes |
 |---|---|---|
 | Free | £0 | All local utilities, no account; 1 GB storage with an account |
-| Suite | £6 per month, £60 per year | Every tool, 100 GB storage, cross-tool files, monthly render allowance |
+| Openware | £6 per month, £60 per year | Every tool, 100 GB storage, cross-tool files, monthly render allowance |
 | Render top-up | Pay as you go | Server render minutes beyond the allowance |
 
 Cancel at any time from settings in one click, with no retention flow.
@@ -526,9 +526,9 @@ roles:
   crate-api:   {path: "tools/*/crates/*/src/lib.rs", exports: reexport-only}
   crate-module: {path: "tools/*/crates/*/src/*.rs", max_lines: 300}
 imports:
-  entry:       [feature-api, "@suite/tool-sdk"]
-  component:   [component, logic, state, tool-shared, "@suite/tool-sdk"]
-  state:       [logic, tool-shared, "@suite/tool-sdk"]
+  entry:       [feature-api, "@openware/tool-sdk"]
+  component:   [component, logic, state, tool-shared, "@openware/tool-sdk"]
+  state:       [logic, tool-shared, "@openware/tool-sdk"]
   logic:       [logic, tool-shared, crate-api]
   tool-shared: [tool-shared]
 # external packages are allowed per project through allowed_packages in projects.yaml
@@ -566,12 +566,12 @@ When the owner tightens `structure.yaml`, existing code that breaks the new rule
 
 ### Platform SDK
 
-The only code the owner gives miners is the platform SDK (`packages/tool-sdk`): the bridge client, theme tokens that match the shell, and a test double. Tools follow the styling guidelines in [docs/styling.md](docs/styling.md), which `suite check` enforces like the structure rules. Everything inside a tool, including its helpers and UI, belongs to its project and is written by miners.
+The only code the owner gives miners is the platform SDK (`packages/tool-sdk`): the bridge client, theme tokens that match the shell, and a test double. Tools follow the styling guidelines in [docs/styling.md](docs/styling.md), which `openware check` enforces like the structure rules. Everything inside a tool, including its helpers and UI, belongs to its project and is written by miners.
 
 - Miners use the SDK but never change it. All of `packages/` is protected by the scope gate.
 - Interfaces are small and stable. A tool gets the signed-in user, checks the user's plan, or opens a cloud file with one call (see the bridge table in [section 10](#10-platform)).
 - The SDK's public interface is recorded in an API report (API Extractor). Changes are additive only. A breaking change ships as a new major version next to the old one.
-- The test double (`@suite/tool-sdk/testing`) lets miners' unit tests run without the real shell. Browser tests run against the real shell.
+- The test double (`@openware/tool-sdk/testing`) lets miners' unit tests run without the real shell. Browser tests run against the real shell.
 
 Each project keeps its own helpers. Projects never share code with each other, so the same helper existing in two projects is expected and not penalised.
 
@@ -582,7 +582,7 @@ The owner controls every external package and version. Miners cannot add, remove
 - **Approved set:** every npm version lives in one pnpm catalog in `pnpm-workspace.yaml`, next to the lockfile. Every Rust crate version lives in `[workspace.dependencies]` in the root `Cargo.toml`, next to `Cargo.lock`. All four files are protected. Each tool's `package.json` may only reference catalog entries, and each crate's `Cargo.toml` may only reference workspace dependencies.
 - **Per-project allowlist:** `allowed_packages` in `projects.yaml` lists which approved packages each project may import. The generated import rules reject anything else, including packages installed for another tool.
 - **Installs:** validators and CI install npm packages with `--frozen-lockfile`, so every package must match its integrity hash in the lockfile, and dependency install scripts stay blocked (the pnpm 10 default). The harness sandbox installs offline, from a package store filled from the lockfile when its image is built. Rust crates are vendored into the repository with `cargo vendor` and built offline with `--locked`. Crate build scripts run only inside the network-isolated sandbox, and `cargo-deny` checks licences and advisories.
-- **Updates:** the owner updates monthly, plus urgent security fixes, through Renovate pull requests that must pass the full test and benchmark suite. Vulnerability alerts from `pnpm audit` appear on the dashboard.
+- **Updates:** the owner updates monthly, plus urgent security fixes, through Renovate pull requests that must pass the full test and benchmark openware. Vulnerability alerts from `pnpm audit` appear on the dashboard.
 - **Requests:** a miner who needs a package or crate files a proposal. Nothing changes until the owner adds it.
 
 This policy works best with three habits:
@@ -593,7 +593,7 @@ This policy works best with three habits:
 
 ### Making the right shape easy
 
-- `suite new feature <tool> <feature>`, `suite new logic <tool> <feature> <name>` and `suite new component <tool> <feature> <Name>` generate files in the right place from templates. `suite new crate <tool> <name>` is an owner command, as `Cargo.toml` and `Cargo.lock` are owner files.
+- `openware new feature <tool> <feature>`, `openware new logic <tool> <feature> <name>` and `openware new component <tool> <feature> <Name>` generate files in the right place from templates. `openware new crate <tool> <name>` is an owner command, as `Cargo.toml` and `Cargo.lock` are owner files.
 - `miner check` runs the structure checker, the ratchet and every other gate locally before a miner submits.
 - `docs/structure.md` and `llms.txt` explain the layout with examples.
 
@@ -640,7 +640,7 @@ The key metric is the share of monthly net revenue used for buybacks, published 
 
 - **Code licence:** AGPL-3.0 for the repository, set by the root `LICENSE`. Forks that offer a hosted copy must publish their changes, which protects the moat while keeping the code open. `subnet/` carries its own MIT `LICENSE` so validators and miners can reuse it freely.
 - **Contributor terms:** a signed commitment is a licence grant under the project licence plus a Developer Certificate of Origin. The miner CLI shows the terms and stores acceptance, signed by the hotkey.
-- **Names:** original names for the suite and every tool, with a trademark search in the UK, EU and US before launch.
+- **Names:** original names for Openware and every tool, with a trademark search in the UK, EU and US before launch.
 - **Data protection:** UK GDPR and EU GDPR. Local-first processing reduces the personal data held. A data processing agreement is needed with each processor.
 - **Payments:** confirm that the chosen merchant of record accepts a business whose profits fund crypto token buybacks.
 
@@ -665,7 +665,7 @@ The difference here is an owned product, spec-driven competition on one codebase
 | Rounds too short for evaluation | Rounds overrun | Pipelined rounds; `R` extends automatically when evaluation runs late |
 | Seen as centralised | Staker distrust | Public ledger, validators verify independently, timelock prevents owner peeking |
 | Render costs (Phase 8) | Margin erosion | Render allowances, workers that start per job, GPU job pricing set above cost |
-| Browser limits | Heavy media is hard | Hybrid rendering; desktop wrapper (Phase 11) |
+| Browser limits | Heavy media is hard | Hybrid rendering; native desktop tools (D49) |
 | Platform becomes a bottleneck | Miners wait on the owner for interfaces or packages | Small, stable interfaces designed up front; generous approved package set; requests filed as proposals and ranked on the dashboard |
 | Architecture drift | Code scattered across random files | `structure.yaml` gates, reimplementation check, ratchet, paid maintenance ([section 11](#11-code-structure)) |
 
@@ -711,3 +711,4 @@ Every decision so far, with its outcome. Full records live in [docs/decisions](d
 | D34 | Audit findings | The post-merge audit reports to the owner page and never creates tasks |
 | D50 | Validation runs code | One owner-written code test per criterion and bug decides a submission, with no browser; the owner's winner check runs the interface in browsers once per round, with penalties by severity |
 | D58 | The public subnet validates with code | The subnet's validators run the same validation tests in the sandbox; a submission claims nothing; no model takes part; the coordinator's merge queue runs the winner check and records its penalty in the ledger |
+| D59 | The owner's own work merges without a round | An owner merge puts the owner's change for a project on main at once, checked only for scope and for building; the ledger records it and it earns nothing. The development sim has the same path for a miner the owner marks as direct |

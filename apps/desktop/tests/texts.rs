@@ -1,4 +1,4 @@
-//! The Suite app's catalogs: every text the source asks for is in the English catalog, and every
+//! The Openware app's catalogs: every text the source asks for is in the English catalog, and every
 //! language has the same texts with the same places.
 
 #![cfg(test)]
@@ -11,8 +11,9 @@ use serde_json::Value;
 
 const ROOT: &str = env!("CARGO_MANIFEST_DIR");
 /// What a key of the catalog starts with.
-const FAMILIES: [&str; 18] = [
+const FAMILIES: [&str; 19] = [
     "about.",
+    "account.",
     "action.",
     "app.",
     "apps.",

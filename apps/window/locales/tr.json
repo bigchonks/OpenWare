@@ -1,0 +1,9 @@
+{
+	"app.name": "Openware",
+	"save.title": "Dosyayı kaydet",
+	"problem.app": "Bu program bir uygulama içermiyor. Uygulamayı Openware web sitesinden indirin veya Openware uygulamasıyla yükleyin.",
+	"problem.damaged": "Uygulamanın bu indirmesi bozuk ({reason}). Uygulamayı Openware web sitesinden yeniden indirin veya Openware uygulamasıyla yükleyin.",
+	"problem.channel": "{channel} bir güncelleme kanalı değil.",
+	"problem.webview2": "Uygulamayı göstermek için Microsoft Edge WebView2 gerekir. https://go.microsoft.com/fwlink/p/?LinkId=2124703 adresinden yükleyin ve uygulamayı yeniden açın.",
+	"problem.engine": "Uygulamanın penceresi açılamadı: {reason}"
+}

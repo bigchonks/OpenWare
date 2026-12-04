@@ -1,0 +1,9 @@
+{
+	"app.name": "Openware",
+	"save.title": "保存文件",
+	"problem.app": "此程序不包含任何应用。请从 Openware 网站获取应用，或使用 Openware 应用安装。",
+	"problem.damaged": "此应用的下载文件已损坏（{reason}）。请从 Openware 网站重新获取应用，或使用 Openware 应用安装。",
+	"problem.channel": "{channel} 不是更新通道。",
+	"problem.webview2": "显示该应用需要 Microsoft Edge WebView2。请从 https://go.microsoft.com/fwlink/p/?LinkId=2124703 安装，然后重新打开应用。",
+	"problem.engine": "无法打开应用的窗口：{reason}"
+}

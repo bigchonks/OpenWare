@@ -1,4 +1,4 @@
-import { TOKEN_PREFIX, themeFor } from "@suite/tool-sdk/theme";
+import { TOKEN_PREFIX, themeFor } from "@openware/tool-sdk/theme";
 import { parse } from "yaml";
 import { cssDeclarations } from "./css.ts";
 import { htmlDeclarations } from "./style-html.ts";

@@ -65,7 +65,7 @@ export function encodedLiteralFindings(path: string, source: SourceFile): Findin
 		const text = literalText(node);
 		if (text !== undefined && looksEncoded(text)) {
 			const line = compiled.getLineAndCharacterOfPosition(node.getStart(compiled)).line + 1;
-			const message = `This ${text.length}-character string looks like base64 or hex data, which hides what it holds. Keep code and data readable: build the data in code, or let the user open a file through \`suite.files.open\`.`;
+			const message = `This ${text.length}-character string looks like base64 or hex data, which hides what it holds. Keep code and data readable: build the data in code, or let the user open a file through \`openware.files.open\`.`;
 			found.push(finding("security:encoded-string", path, message, line));
 		}
 		ts.forEachChild(node, visit);

@@ -39,7 +39,7 @@ pub fn message_dialog(context: &Context, name: &str, text: &str) -> bool {
         let room = vec2(ui.min_rect().width(), size("control-height"));
         let row = Layout::right_to_left(Align::Center);
         ui.allocate_ui_with_layout(room, row, |ui| {
-            primary_button(ui, &crate::text::t("suite.ok")).clicked()
+            primary_button(ui, &crate::text::t("openware.ok")).clicked()
         })
         .inner
     });
@@ -65,7 +65,7 @@ pub fn dialog_buttons(ui: &mut Ui, apply: &str, enabled: bool) -> Option<Choice>
         let applied = ui
             .add_enabled_ui(enabled, |ui| primary_button(ui, apply).clicked())
             .inner;
-        let cancelled = button(ui, &crate::text::t("suite.cancel")).clicked();
+        let cancelled = button(ui, &crate::text::t("openware.cancel")).clicked();
         (applied, cancelled)
     });
     match pressed.inner {

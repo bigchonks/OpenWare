@@ -33,7 +33,7 @@ const load = async (code: string) => {
 const t = createText(en);
 
 describe("a tool's text", () => {
-	it("lists the suite's languages, the source first, each with a script", () => {
+	it("lists Openware's languages, the source first, each with a script", () => {
 		expect(LANGUAGES[0]?.code).toBe(SOURCE);
 		expect(new Set(LANGUAGES.map((each) => each.code)).size).toBe(LANGUAGES.length);
 		expect(LANGUAGES.length).toBeGreaterThanOrEqual(20);
@@ -72,7 +72,7 @@ describe("a tool's text", () => {
 	it("stays in its language when another's catalog cannot be fetched or is not offered", async () => {
 		await setLanguage("de", load);
 		await expect(setLanguage("ja", load)).rejects.toThrow("no catalog");
-		await expect(setLanguage("tlh", load)).rejects.toThrow("not one of the suite's languages");
+		await expect(setLanguage("tlh", load)).rejects.toThrow("not one of Openware's languages");
 		expect([language(), t("edit.undo")]).toEqual(["de", "Rückgängig"]);
 	});
 
@@ -87,9 +87,9 @@ describe("a tool's text", () => {
 
 	it("reaches a tool through the platform", () => {
 		const platform = createFakePlatform({ language: "fr" });
-		expect(platform.suite.ui.language()).toBe("fr");
+		expect(platform.openware.ui.language()).toBe("fr");
 		const heard: string[] = [];
-		platform.suite.ui.onLanguageChange((next) => heard.push(next));
+		platform.openware.ui.onLanguageChange((next) => heard.push(next));
 		platform.setLanguage("ja");
 		expect(heard).toEqual(["ja"]);
 	});

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Fills target/native-vendor with the crates that the native tools' Cargo.lock files name, and those of
-# the platform's crate for native tools in packages/native-sdk and of the Suite app in apps/desktop, so
+# the platform's crate for native tools in packages/native-sdk and of the Openware app in apps/desktop, so
 # they build offline (see
-# tools/<tool>/.cargo/config.toml). With SUITE_NATIVE_VENDOR set to a filled folder, as in
+# tools/<tool>/.cargo/config.toml). With OPENWARE_NATIVE_VENDOR set to a filled folder, as in
 # the harness sandbox image, it links that folder instead of fetching. Does nothing when the lockfiles
 # have not changed since the last fill.
 set -euo pipefail
@@ -10,8 +10,8 @@ root="$(cd "$(dirname "$0")/.." && pwd)"
 dest="$root/target/native-vendor"
 mkdir -p "$root/target"
 
-if [ -n "${SUITE_NATIVE_VENDOR:-}" ] && [ -d "$SUITE_NATIVE_VENDOR" ]; then
-	ln -sfn "$SUITE_NATIVE_VENDOR" "$dest"
+if [ -n "${OPENWARE_NATIVE_VENDOR:-}" ] && [ -d "$OPENWARE_NATIVE_VENDOR" ]; then
+	ln -sfn "$OPENWARE_NATIVE_VENDOR" "$dest"
 	exit 0
 fi
 

@@ -1,7 +1,7 @@
+import { expect, fixtureFile, openTool } from "@openware/e2e";
+import { type Audio, decodeAudio } from "@openware/e2e/audio";
+import { downloadBytes, type ZipEntry, zipEntries } from "@openware/e2e/documents";
 import type { FrameLocator, Locator, Page } from "@playwright/test";
-import { expect, fixtureFile, openTool } from "@suite/e2e";
-import { type Audio, decodeAudio } from "@suite/e2e/audio";
-import { downloadBytes, type ZipEntry, zipEntries } from "@suite/e2e/documents";
 
 export const PROJECT = "audio-editor";
 // Longer than the 10 second action timeout, so a missing control fails on its click, whose error
@@ -676,7 +676,7 @@ export function hasColour(
 export async function themeColour(tool: Tool, token: string): Promise<[number, number, number]> {
 	return tool.locator(":root").evaluate((root, name) => {
 		const probe = root.ownerDocument.createElement("span");
-		probe.style.color = `var(--suite-${name})`;
+		probe.style.color = `var(--openware-${name})`;
 		root.ownerDocument.body.append(probe);
 		const match = /(\d+), (\d+), (\d+)/.exec(getComputedStyle(probe).color);
 		probe.remove();

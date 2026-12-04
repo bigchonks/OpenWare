@@ -1,9 +1,13 @@
 import { type JSX, splitProps } from "solid-js";
 import { router } from "../router.ts";
+import { windowHref } from "../services/window-program.ts";
 
 type AnchorProps = Omit<JSX.AnchorHTMLAttributes<HTMLAnchorElement>, "href" | "onClick">;
 
-/** An in-app link: plain left clicks navigate without a page load; other clicks behave as usual. */
+/**
+ * An in-app link: plain left clicks navigate without a page load; other clicks behave as usual.
+ * In a desktop window a link to another page carries that page's address on the website.
+ */
 export function Link(props: AnchorProps & { href: string; current?: boolean }) {
 	const [own, rest] = splitProps(props, ["href", "current", "children"]);
 	function follow(event: MouseEvent): void {
@@ -22,7 +26,7 @@ export function Link(props: AnchorProps & { href: string; current?: boolean }) {
 	return (
 		<a
 			{...rest}
-			href={own.href}
+			href={windowHref(own.href)}
 			aria-current={own.current === true ? "page" : rest["aria-current"]}
 			onClick={follow}
 		>

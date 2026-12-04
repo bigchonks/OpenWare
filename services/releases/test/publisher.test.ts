@@ -6,9 +6,9 @@ import { publishWorkingTree } from "../src/local/publisher.ts";
 
 const REPO = resolve(import.meta.dirname, "../../..");
 
-/** A repository with a built tool, `demo`, and a packaged Suite app. */
+/** A repository with a built tool, `demo`, and a packaged Openware app. */
 function tree(): string {
-	const root = mkdtempSync(join(tmpdir(), "suite-publish-"));
+	const root = mkdtempSync(join(tmpdir(), "openware-publish-"));
 	onTestFinished(() => rmSync(root, { recursive: true, force: true }));
 	cpSync(join(REPO, "schemas"), join(root, "schemas"), { recursive: true });
 	mkdirSync(join(root, "product"));
@@ -21,7 +21,7 @@ function tree(): string {
 	);
 	writeFileSync(join(root, "tools/demo/tool.yaml"), "id: demo\nname: Demo\ncapabilities: []\n");
 	writeFileSync(join(root, "tools/demo/dist/index.html"), "<!doctype html>");
-	writeFileSync(join(root, "apps/desktop/dist/suite-linux-x86_64.tar.gz"), "app");
+	writeFileSync(join(root, "apps/desktop/dist/openware-linux-x86_64.tar.gz"), "app");
 	writeFileSync(join(root, "apps/desktop/dist/downloads.json"), "[]");
 	return root;
 }
@@ -52,27 +52,27 @@ describe("publishing the working tree", () => {
 
 	it("replaces the whole staging release with the tree's builds", async () => {
 		const sent = service([{ id: "other" }]);
-		expect(await publishWorkingTree({ ...options, root: tree() })).toEqual(["demo", "suite"]);
+		expect(await publishWorkingTree({ ...options, root: tree() })).toEqual(["demo", "openware"]);
 		expect(sent.filter((call) => call.method === "PUT").map((call) => call.path)).toEqual([
 			expect.stringMatching(/^\/admin\/builds\/demo\/[0-9a-f]{32}$/),
-			expect.stringMatching(/^\/admin\/builds\/suite\/[0-9a-f]{32}$/),
+			expect.stringMatching(/^\/admin\/builds\/openware\/[0-9a-f]{32}$/),
 		]);
 		const release = sent.find((call) => call.path === "/admin/releases")?.body as {
 			tools: { id: string }[];
 		};
-		expect(release.tools.map((tool) => tool.id)).toEqual(["demo", "suite"]);
+		expect(release.tools.map((tool) => tool.id)).toEqual(["demo", "openware"]);
 		expect(sent.some((call) => call.path === "/admin/promote")).toBe(false);
 	});
 
 	it("publishes one tool alone and keeps every other entry of staging", async () => {
-		const sent = service([{ id: "other" }, { id: "suite" }, { id: "demo" }]);
-		const published = await publishWorkingTree({ ...options, root: tree(), only: ["suite"] });
-		expect(published).toEqual(["suite"]);
+		const sent = service([{ id: "other" }, { id: "openware" }, { id: "demo" }]);
+		const published = await publishWorkingTree({ ...options, root: tree(), only: ["openware"] });
+		expect(published).toEqual(["openware"]);
 		expect(sent.filter((call) => call.method === "PUT")).toHaveLength(1);
 		const release = sent.find((call) => call.path === "/admin/releases")?.body as {
 			tools: { id: string; build?: string }[];
 		};
-		expect(release.tools.map((tool) => tool.id)).toEqual(["other", "demo", "suite"]);
+		expect(release.tools.map((tool) => tool.id)).toEqual(["other", "demo", "openware"]);
 		expect(release.tools[2]?.build).toMatch(/^[0-9a-f]{32}$/);
 		expect(release.tools[1]).toEqual({ id: "demo" });
 	});

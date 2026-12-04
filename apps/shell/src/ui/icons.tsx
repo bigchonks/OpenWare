@@ -189,3 +189,33 @@ export const LifebuoyIcon = icon(() => (
 		<path d="m7.9 7.9-3.03-3.03M12.1 7.9l3.03-3.03M7.9 12.1l-3.03 3.03M12.1 12.1l3.03 3.03" />
 	</>
 ));
+
+export const SignOutIcon = icon(() => (
+	<>
+		<path d="M8 3.25H5a1.25 1.25 0 0 0-1.25 1.25v11A1.25 1.25 0 0 0 5 16.75h3" />
+		<path d="M13 6.5 16.5 10 13 13.5M16.25 10H8" />
+	</>
+));
+
+export const MailIcon = icon(() => (
+	<>
+		<rect x="2.75" y="4.25" width="14.5" height="11.5" rx="1.5" />
+		<path d="m3.25 5.5 6.75 5.25 6.75-5.25" />
+	</>
+));
+
+export const LockIcon = icon(() => (
+	<>
+		<rect x="4.25" y="8.75" width="11.5" height="8.5" rx="1.5" />
+		<path d="M6.75 8.75V6.5a3.25 3.25 0 0 1 6.5 0v2.25" />
+	</>
+));
+
+/** Marks a link that leaves for the browser. */
+export const ExternalIcon = icon(() => (
+	<>
+		<path d="M8.5 4.5h-3a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1v-3" />
+		<path d="M11.5 4.5h4v4" />
+		<path d="m15.5 4.5-6 6" />
+	</>
+));

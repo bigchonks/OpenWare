@@ -3,13 +3,13 @@ from pathlib import Path
 import httpx
 import pytest
 
-from suite_chain.keys import Keys, dev_keys
-from suite_shared.images import ImageRelease, sign_release
-from suite_updater.loop import Updater, UpdaterSettings
+from openware_chain.keys import Keys, dev_keys
+from openware_shared.images import ImageRelease, sign_release
+from openware_updater.loop import Updater, UpdaterSettings
 
 OWNER = dev_keys("//Owner")
-OLD = "registry.test/suite-subnet@sha256:" + "1" * 64
-NEW = "registry.test/suite-subnet@sha256:" + "2" * 64
+OLD = "registry.test/openware-subnet@sha256:" + "1" * 64
+NEW = "registry.test/openware-subnet@sha256:" + "2" * 64
 
 
 class FakeService:
@@ -50,7 +50,7 @@ def published(monkeypatch: pytest.MonkeyPatch) -> list[ImageRelease]:
             return httpx.Response(404, request=request)
         return httpx.Response(200, json=releases[-1].to_json(), request=request)
 
-    monkeypatch.setattr("suite_updater.loop.httpx.get", get)
+    monkeypatch.setattr("openware_updater.loop.httpx.get", get)
     return releases
 
 
@@ -121,7 +121,7 @@ def test_restores_the_applied_image_when_the_published_release_cannot_be_applied
     assert service.running == NEW, "restored although the published release is refused"
 
     service.running = OLD
-    newest = "registry.test/suite-subnet@sha256:" + "3" * 64
+    newest = "registry.test/openware-subnet@sha256:" + "3" * 64
     service.unpullable = {newest}
     published.append(signed(newest, "2026-11-07T09:00:00+00:00"))
     with pytest.raises(RuntimeError, match="docker pull"):
@@ -143,10 +143,10 @@ def test_a_save_that_is_interrupted_keeps_the_applied_release(
     def killed(_descriptor: int) -> None:
         raise OSError("power loss")
 
-    newest = "registry.test/suite-subnet@sha256:" + "3" * 64
+    newest = "registry.test/openware-subnet@sha256:" + "3" * 64
     published.append(signed(newest, "2026-11-07T09:00:00+00:00"))
     with monkeypatch.context() as patch, pytest.raises(OSError, match="power loss"):
-        patch.setattr("suite_shared.files.os.fsync", killed)
+        patch.setattr("openware_shared.files.os.fsync", killed)
         loop.step()
     assert loop.applied() == first, "applied.json still holds a whole release"
     assert updater(tmp_path, service).step() is True

@@ -1,4 +1,4 @@
-import type { BuildFile } from "@suite/platform/build-id";
+import type { BuildFile } from "@openware/platform/build-id";
 
 export const TOKEN = "test-token";
 

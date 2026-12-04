@@ -1,5 +1,5 @@
+import { openTool } from "@openware/e2e";
 import { expect, type FrameLocator, type Locator, type Page } from "@playwright/test";
-import { openTool } from "@suite/e2e";
 
 /** The scratch file the Receiver test fixture keeps, and its text. */
 export const SAMPLE = { path: "samples/note.txt", name: "note.txt", text: "A note from Receiver" };

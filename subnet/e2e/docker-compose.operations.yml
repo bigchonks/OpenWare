@@ -1,7 +1,7 @@
 # What the operations test needs besides the owner and validator deployments in subnet/deploy: the
 # local chain, an S3-compatible store standing in for Cloudflare R2, and a container registry. They
-# share the suite-operations network, which the deployments join through docker-compose.override.yml.
-name: suite-operations
+# share the openware-operations network, which the deployments join through docker-compose.override.yml.
+name: openware-operations
 
 services:
   chain:
@@ -12,8 +12,8 @@ services:
   s3:
     image: rustfs/rustfs@sha256:1803faef57627e2d9c2e7d89d655d712ddded5389040054987163043fecb6a3c
     environment:
-      RUSTFS_ACCESS_KEY: suiteaccess
-      RUSTFS_SECRET_KEY: suitesecret
+      RUSTFS_ACCESS_KEY: openwareaccess
+      RUSTFS_SECRET_KEY: openwaresecret
 
   registry:
     image: registry@sha256:a3d8aaa63ed8681a604f1dea0aa03f100d5895b6a58ace528858a7b332415373
@@ -21,4 +21,4 @@ services:
 
 networks:
   default:
-    name: suite-operations
+    name: openware-operations

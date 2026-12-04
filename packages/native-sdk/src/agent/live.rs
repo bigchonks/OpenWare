@@ -28,10 +28,10 @@ const MOST_LOG: u64 = 1_000_000;
 const ANSWER: Duration = Duration::from_secs(120);
 
 /// The folder the tool keeps its agent files in: the person's own, which no other user reads.
-/// `SUITE_AGENT_HOME` names another, for tests.
+/// `OPENWARE_AGENT_HOME` names another, for tests.
 pub fn home(tool: &str) -> PathBuf {
     let var = |name: &str| std::env::var_os(name).filter(|value| !value.is_empty());
-    if let Some(folder) = var("SUITE_AGENT_HOME") {
+    if let Some(folder) = var("OPENWARE_AGENT_HOME") {
         return PathBuf::from(folder);
     }
     let base = if cfg!(windows) {
@@ -99,7 +99,7 @@ fn proof(key: &str, message: &str) -> String {
 }
 
 fn said(side: &str, client: &str, server: &str) -> String {
-    format!("suite-agent-v1 {side}\n{client}\n{server}")
+    format!("openware-agent-v1 {side}\n{client}\n{server}")
 }
 
 /// The window's token: the one its folder holds, or a new one that only its owner can read.

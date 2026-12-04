@@ -1,4 +1,4 @@
-import { isSilent, peakDb } from "@suite/e2e/audio";
+import { isSilent, peakDb } from "@openware/e2e/audio";
 import { expect, test } from "vitest";
 import { expectNear, exported, openEditor, selectAll, TOLERANCE } from "./support.ts";
 

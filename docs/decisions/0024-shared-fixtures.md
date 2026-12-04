@@ -8,7 +8,7 @@ Criteria name input files, such as alpha.pdf. Miner tests, the browser agent and
 
 ## Decision
 
-Each project has owner-maintained input files in `product/fixtures/<project>/`. Miner tests load them with `fixtureFile()` from `@suite/e2e`, the browser agent offers them in file pickers, and benchmarks fall back to them when no hidden input set is configured.
+Each project has owner-maintained input files in `product/fixtures/<project>/`. Miner tests load them with `fixtureFile()` from `@openware/e2e`, the browser agent offers them in file pickers, and benchmarks fall back to them when no hidden input set is configured.
 
 ## Consequences
 
