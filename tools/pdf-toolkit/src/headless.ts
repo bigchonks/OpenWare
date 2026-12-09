@@ -1,6 +1,7 @@
 import type { HeadlessFile, HeadlessSession, PdfState } from "@openware/tool-sdk/headless";
 import { commands as reverse } from "./features/reverse/state.ts";
 import { commands as rotate } from "./features/rotate/state.ts";
+import { commands as split } from "./features/split/state.ts";
 import { openPdf, commands as workspace } from "./features/workspace/state.ts";
 import type { Command, Commands } from "./model/commands.ts";
 import { documentName, openDocument, pages, sources } from "./model/document.ts";
@@ -9,7 +10,7 @@ import { clearSelection, selected } from "./model/selection.ts";
 import { toPdf } from "./model/to-pdf.ts";
 
 /** Every feature's commands: each feature's state.ts exports its own as `commands`. */
-const FEATURES: Commands[] = [reverse, rotate, workspace];
+const FEATURES: Commands[] = [reverse, rotate, split, workspace];
 const COMMANDS = new Map<string, Command>(FEATURES.flatMap((feature) => Object.entries(feature)));
 /** The tiles show no picture of their page and there is no Thumbnail size slider yet. */
 const NO_PICTURE = { width: 0, height: 0 };
