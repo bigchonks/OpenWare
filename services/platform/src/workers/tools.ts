@@ -9,6 +9,7 @@ let source: ReleaseSource | undefined;
 export default {
 	fetch(request: Request, env: WorkerEnv): Promise<Response> {
 		source ??= cached(new ReleaseReader(env.RELEASES));
-		return serveTool(request, source, parseEnvironments(env.ENVIRONMENTS));
+		const toOrigin = env.OTHER_HOSTS === "origin" ? (other: Request) => fetch(other) : undefined;
+		return serveTool(request, source, parseEnvironments(env.ENVIRONMENTS), toOrigin);
 	},
 };

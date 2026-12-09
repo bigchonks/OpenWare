@@ -39,6 +39,10 @@ class ReleaseClient(Protocol):
 
     def set_schedule(self, enabled: bool, hours_utc: list[int]) -> dict[str, Any]: ...
 
+    def signing_key(self) -> str | None: ...
+
+    def sign(self, tool: str, version: str, system: str, sha256: str) -> str: ...
+
 
 @dataclass(frozen=True, slots=True)
 class Build:

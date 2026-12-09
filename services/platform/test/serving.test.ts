@@ -260,6 +260,16 @@ describe("tool origins", () => {
 		expect((await tool(`${staging}/${build}/%2e%2e/%2e%2e/build.json`)).status).toBe(404);
 		expect((await tool(`http://demo.example.com/${build}/`)).status).toBe(404);
 	});
+
+	it("hands a host that is no tool origin to the given answer, and keeps tool origins", async () => {
+		const origin = vi.fn(async (request: Request) => new Response(`origin ${request.url}`));
+		const routed = (url: string) => serveTool(new Request(url), store, CONFIGS, origin);
+		const other = await routed("http://sim.example.com/health");
+		expect(await other.text()).toBe("origin http://sim.example.com/health");
+		expect((await routed(`${staging}/${build}/`)).status).toBe(200);
+		expect((await routed(`${staging}/${"0".repeat(32)}/`)).status).toBe(404);
+		expect(origin).toHaveBeenCalledTimes(1);
+	});
 });
 
 describe("shell site", () => {

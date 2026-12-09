@@ -13,3 +13,6 @@ lighthouse-report/
 .env
 .env.*
 !.env.example
+
+# Hosted wrangler configurations the deploy writes and removes (services/releases/src/hosting).
+wrangler.*.hosted.json

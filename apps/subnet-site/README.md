@@ -43,6 +43,8 @@ pnpm --filter @openware/subnet-site preview   # http://127.0.0.1:4177
 
 Set them at build time in an env file, which Vite reads: `apps/subnet-site/.env.local` for work on this machine (see `.env.example`), and `apps/subnet-site/.env.production.local`, which only a production build reads, for the public URLs of the published site ([operations guide](../../docs/guides/operations.md#7-subnet-site)). The owner page's connection form overrides both URLs; they are kept in local storage. The release service accepts browser calls only from origins in its `ALLOWED_ORIGINS` setting, which lists both local addresses above.
 
+Hosted, the Cloudflare deploy ([platform.md](../../docs/platform.md#hosting)) builds the site with the addresses its hosting file names, which win over any env file, and serves `dist/` from a Worker that holds only static files (`wrangler.jsonc`). The live site is https://subnet.openware.app.
+
 ## Commands
 
 | Command | Does |

@@ -85,10 +85,10 @@ A desktop tool is released like a browser tool ([D51](decisions/0051-desktop-dow
 |---|---|
 | `<tool>-windows-x86_64.exe` | Windows, 64-bit. Not signed yet. |
 | `<tool>-linux-x86_64.tar.gz` | Linux, 64-bit: the app's binary in an archive, which keeps it executable |
-| `downloads.json` | Each download's `os`, `arch`, `file`, `size` and `sha256`, and its `signature` when packaging had a key |
+| `downloads.json` | Each download's `os`, `arch`, `file`, `size` and `sha256`, and its `signature` once the release service has signed it |
 | `version.txt` | The version compiled into the downloads, when packaging was given one |
 
-A publisher copies `downloads.json` into the tool's release entry as `downloads`, and `version.txt` as `version`, for a tool it has packaged itself. A browser tool's desktop version is packaged the same way, into the same build as the browser app, and its entry also gets `"browser": true` ([Desktop versions of browser apps](#desktop-versions-of-browser-apps)); `downloads.json` or `version.txt` that a tool's own build brought along mean nothing and are replaced. The releaser that builds main does not package desktop tools and leaves them out of its releases. The release service refuses a download that is not a file of the uploaded build with that size and hash, a signed download without a version, and `browser` on an entry without downloads. The tool origin answers a download with `Content-Disposition: attachment`, also when a tab opens it. Every file of a tool origin carries `Accept-Ranges: bytes` and its build id as `ETag`, and a request with one `Range` is answered with that part of the file (206), so a browser can resume a download that broke off. A request whose `If-None-Match` names the build id is answered with 304 and no file. In the shell, the tool's page at `/apps/<id>` has the downloads.
+A publisher copies `downloads.json` into the tool's release entry as `downloads`, and `version.txt` as `version`, for a tool it has packaged itself. A browser tool's desktop version is packaged the same way, into the same build as the browser app, and its entry also gets `"browser": true` ([Desktop versions of browser apps](#desktop-versions-of-browser-apps)); `downloads.json` or `version.txt` that a tool's own build brought along mean nothing and are replaced. The releaser that builds main packages desktop tools and desktop versions when it is given update sites ([Signing](#signing)), and otherwise leaves desktop tools out of its releases. The release service refuses a download that is not a file of the uploaded build with that size and hash, a signed download without a version, and `browser` on an entry without downloads. The tool origin answers a download with `Content-Disposition: attachment`, also when a tab opens it. Every file of a tool origin carries `Accept-Ranges: bytes` and its build id as `ETag`, and a request with one `Range` is answered with that part of the file (206), so a browser can resume a download that broke off. A request whose `If-None-Match` names the build id is answered with 304 and no file. In the shell, the tool's page at `/apps/<id>` has the downloads.
 
 ### Versions and updates
 
@@ -98,7 +98,7 @@ A desktop tool shows its version and updates from inside ([D52](decisions/0052-v
 |---|---|
 | `OPENWARE_APP_VERSION` | The version the tool shows. Without it the tool reports `0.0.0-dev` |
 | `OPENWARE_UPDATE_STABLE`, `OPENWARE_UPDATE_PREVIEW` | The shell origins of the Stable and Preview update channels: production and staging |
-| `OPENWARE_UPDATE_KEY` | A file with the Ed25519 private key, in PEM. Its public half is compiled in, and each download is signed |
+| `OPENWARE_UPDATE_PUBLIC_KEY` | The public half of the Ed25519 key the release service signs with, as 64 hex digits, which the tool checks every update against |
 
 A signature covers the text `openware-update-v1`, the tool's id, the version, the system, the architecture and the file's SHA-256, one per line, and is written in hex.
 
@@ -117,7 +117,18 @@ Each shell origin answers `GET /releases/apps/<tool>.json` for a tool of its cur
 
 `version` is `null` for an entry without one. A tool offers the feed's version when it is greater than its own. It installs a download only after checking its signature with the compiled-in key and its SHA-256, and otherwise offers the app's page. A feed read over HTTPS can name only HTTPS addresses for `page` and a download's `url`; plain HTTP is for a site on the same computer, as the local stack is. Installed tools read this address for as long as they exist, so its fields are only ever added to.
 
-Packaging for Windows needs the `x86_64-pc-windows-gnu` Rust target and the MinGW compiler (`gcc-mingw-w64-x86-64`). Without them the script packages Linux alone. `scripts/native-package.sh <tool> windows` packages one system. The script removes the tool's `dist` folder before it builds, so the folder only ever holds what the last run packaged, and a run that packages no system leaves none. It signs each download for the tool's folder name, which is its id.
+Packaging for Windows needs the `x86_64-pc-windows-gnu` Rust target and the MinGW compiler (`gcc-mingw-w64-x86-64`). Without them the script packages Linux alone. `scripts/native-package.sh <tool> windows` packages one system. The script removes the tool's `dist` folder before it builds, so the folder only ever holds what the last run packaged, and a run that packages no system leaves none. It lists each download unsigned.
+
+### Signing
+
+Packaging compiles code that miners wrote, which could copy any file it can read into the program, a private key included. So packaging and signing happen apart:
+
+1. **Compiling, in the packaging sandbox.** The releaser and the development sim run the packaging scripts in the packaging image (`subnet/harness/src/openware_harness/sandbox/Packaging.Dockerfile`), as the harness runs miners' code in its sandbox: no network, the repository and the folders packaging writes as the only mounts, and nothing in the environment but the version, the update sites and the public key. The image holds the Rust toolchain with the Windows target, MinGW, WebKitGTK and the crates of the native tools and the desktop window, vendored from their lockfiles, and is built once for each set of them.
+2. **Signing, in the release service.** The release service holds the private key as its `UPDATE_SIGNING_KEY` secret and never hands it out. `POST /admin/sign` with a download's `tool`, `version`, `os`, `arch` and `sha256` answers its signature, and logs each one; `GET /admin/signing-key` answers the public half that packaging compiles in. The packager checks each file against `downloads.json`, has the service sign it, and writes the signatures in before the build is uploaded. Downloads that could not be signed are not kept, and packaging runs again.
+
+The hosted release service's key is set once, by the Cloudflare deploy's `--signing-key-file` ([Hosting](#hosting)), after which it lives only in Cloudflare. The development sim's release service on the local stack signs with its own key (`pnpm stack --signing-key-file <pem>`), so a key of the sim's machine never signs what the hosted platform offers.
+
+The releaser packages when its settings name `OPENWARE_DOWNLOADS=true`, the update sites `OPENWARE_UPDATE_STABLE` and `OPENWARE_UPDATE_PREVIEW`, and optionally `OPENWARE_DOWNLOAD_SYSTEMS` (`windows linux`). A tool's downloads are packaged again only when what they are built from changes, which its version counts: for a desktop tool, its folder, the native SDK, the toolchain and the packaging scripts; for a browser tool's desktop version, also the shell and the desktop window. Otherwise the entry staging has stands. A desktop tool that could not be packaged keeps the entry staging has, and a browser tool is released without its desktop version.
 
 ## The Openware app
 
@@ -164,10 +175,10 @@ Each app is its update feed with its `description`, its `project` and `opens`, t
 
 In the shell, the Openware app is not one of the apps: the catalog, the featured apps and **Open with** leave it out. The landing page has **Openware for desktop** with the download for the visitor's system, `/apps/openware` has every download and what is new, and a desktop app's page names the Openware app under its downloads.
 
-Packaging and publishing are two commands, run where the signing key is:
+Packaging and publishing are two commands. The first compiles in the release service's public key, which `GET /admin/signing-key` answers; the second has the service sign the downloads, then uploads them:
 
 ```sh
-scripts/openware-package.sh --environments <environments.json> --key <update-key.pem>
+scripts/openware-package.sh --environments <environments.json> --public-key <public key>
 pnpm --filter @openware/releases publish:local --only openware
 ```
 
@@ -416,18 +427,46 @@ Browser tests that need an account use `signIn` from `@openware/e2e` (`packages/
 
 ## Hosting
 
-Nothing is hosted before mainnet ([ROADMAP.md](../ROADMAP.md)). To host, each platform Worker needs its `ENVIRONMENTS` set to the real origins and the `openware-releases` bucket, and the tool origin pattern needs a wildcard route to the tools Worker. The release service needs the same bucket, the `ADMIN_TOKEN` secret and the subnet site's origin in `ALLOWED_ORIGINS` ([operations guide](guides/operations.md#6-release-service-and-releaser)).
+The testnet is hosted as production will be: the four Workers and the subnet site run on Cloudflare at openware.app ([ROADMAP.md](../ROADMAP.md)). One command sets everything up from a hosting file, and running it again changes only what differs:
 
-The accounts Worker, `openware-accounts`, needs these, set in `services/accounts/wrangler.jsonc` or for each hosted environment:
+```sh
+node services/releases/src/hosting/deploy.ts \
+  --hosting services/releases/hosting/openware.app.json \
+  --settings <settings file> --release-token-file <release token file>
+```
+
+The hosting file, `services/releases/hosting/openware.app.json`, names the zone, the environments, the passkey domain, the release service's host, the subnet site's host and the coordinator it reads, the tool route, the hosts under that route that other servers answer, the accounts Worker's rate limit and the name of the Hyperdrive configuration. The settings file holds `KEY=VALUE` lines and nothing prints them:
+
+| Setting | What it holds |
+|---|---|
+| `CLOUDFLARE_API_TOKEN` | A token made from the "Edit Cloudflare Workers" template, with Account · Hyperdrive · Edit, Account · Workers R2 Storage · Edit and Zone · DNS · Edit added |
+| `NEON_DATABASE_URL` | The accounts database's connection string, without connection pooling |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google sign-in. Left empty, it is off |
+| `EMAIL_ACCOUNT_ID`, `EMAIL_API_TOKEN`, `EMAIL_FROM` | Email sign-in through Cloudflare Email Sending. Left empty, it is off |
+
+The command:
+
+1. Builds the shell, and the subnet site with the hosting's coordinator and release service addresses.
+2. Creates the R2 buckets the Workers bind and the Hyperdrive configuration, and applies the accounts migrations to the database.
+3. Writes each Worker's hosted configuration from its wrangler file in the repository, next to it, deploys the Worker and removes the file. Each keeps its code and bindings and gets the hosting's origins; none has a `workers.dev` address.
+4. Sets the release service's `ADMIN_TOKEN` and the accounts Worker's sign-in secrets. A sign-in secret left empty is removed, which turns that way of signing in off.
+5. Puts each shell origin, the release service and the subnet site on a custom domain, after removing a DNS record the host already had, such as a tunnel's. Routes the tool route to the tools Worker and each other host to no Worker.
+6. Checks `/api/me` on each shell, the release service's `/health` and the subnet site.
+
+`--only <worker>` deploys one part (`releases`, `site`, `accounts`, `tools` or `subnet-site`), and `--skip-build` deploys the builds already in `dist/`. The first deploy puts the site Worker up without its binding to the accounts Worker, which does not exist yet, and binds it once the accounts Worker is up.
+
+Tool origins may share the shell's registrable domain, as openware.app's do (`https://tool-<tool>.openware.app`). The session cookie has the `__Host-` prefix, so a tool page cannot set or replace it, a request that carries two session cookies is refused, and the accounts Worker refuses every request whose `Origin` is not a shell origin. The tools Worker is routed on `*.openware.app/*`, which also matches names other servers answer, such as the coordinator. Hosted, its `OTHER_HOSTS` setting is `origin`: a request for a host that is no tool origin goes on to that host's own origin, as if no Worker were routed there. The hosts the hosting file lists in `other_hosts` are routed to no Worker at all, so their traffic never passes through it.
+
+The accounts Worker, `openware-accounts`, gets these from the deploy:
 
 | Setting | What it needs |
 |---|---|
-| `hyperdrive` | A Hyperdrive configuration for the production Postgres, Neon ([D36](decisions/0036-serverless-postgres.md)), in place of the `local` id. Apply the migrations first with `DATABASE_URL=<url> pnpm --filter @openware/accounts migrate`. |
+| `hyperdrive` | A Hyperdrive configuration for the production Postgres, Neon ([D36](decisions/0036-serverless-postgres.md)), in place of the `local` id. The deploy applies the migrations first, as `DATABASE_URL=<url> pnpm --filter @openware/accounts migrate` does. |
 | `r2_buckets` | The `openware-user-files` bucket, bound as `FILES`, for cloud file contents. |
 | `analytics_engine_datasets` | The `openware_usage` dataset, bound as `ANALYTICS`, for usage events. |
 | `ratelimits` | A rate limiter bound as `RATE_LIMIT`, such as `{ "name": "RATE_LIMIT", "namespace_id": "<a number unused in the account>", "simple": { "limit": 300, "period": 60 } }`. The limit holds for each address's sign-in requests, each address's usage events and each account's file saves alike, so keep it above the 80 usage events a minute the shell sends for one tool. `wrangler.jsonc` has none, so the local stack is not limited; without the binding nothing is. |
 | `services` | `SITE`, bound to the site Worker. The site Worker binds back to `openware-accounts` as `ACCOUNTS`, which forwards `/api/`. |
-| `RP_ID` | The passkey domain: a domain every shell origin is on, such as `example.com`. Every request fails when a shell origin is not on it. Passkeys belong to this domain, so changing it later makes existing passkeys stop working. Put tool origins on a different registrable domain from the shell, such as `example-tools.com`, so tool pages are never on the shell's site. |
+| `RP_ID` | The passkey domain: a domain every shell origin is on, such as `example.com`. Every request fails when a shell origin is not on it. Passkeys belong to this domain, so changing it later makes existing passkeys stop working. |
 | `RP_NAME` | The name passkey prompts show. |
 | `SECURE_COOKIES` | `true`, or left out, so the session cookie is only sent over HTTPS. Only the local stack sets `false`. |
 | `ENVIRONMENTS` | The same shell and tool origins as the platform Workers. Requests that change something must come from one of these shell origins. |

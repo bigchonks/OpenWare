@@ -1,14 +1,18 @@
 import argparse
 import logging
+import os
 import sys
 import threading
+from pathlib import Path
 
 import uvicorn
+from minio import Minio
 
 from openware_chain.chain import Chain
 from openware_chain.keys import keys_from_env
 from openware_coordinator.api import create_app
 from openware_coordinator.audit import AuditWorker
+from openware_coordinator.backups import S3Bucket, back_up, utc_now
 from openware_coordinator.blobs import BlobStore, DirectoryBlobs, S3Blobs
 from openware_coordinator.db import migrate, session_factory
 from openware_coordinator.mirror import MirrorWorker
@@ -43,6 +47,25 @@ def build(settings: Settings) -> Coordinator:
     )
 
 
+def run_backup(keep_days: int) -> int:
+    """Backs up to OPENWARE_BACKUP_BUCKET with the blob store's S3 settings."""
+    env = os.environ
+    bucket = env.get("OPENWARE_BACKUP_BUCKET", "")
+    if not (bucket and env.get("OPENWARE_S3_ENDPOINT")):
+        raise SystemExit("Set OPENWARE_BACKUP_BUCKET and the OPENWARE_S3_* settings")
+    client = Minio(
+        env["OPENWARE_S3_ENDPOINT"],
+        access_key=env.get("OPENWARE_S3_ACCESS_KEY", ""),
+        secret_key=env.get("OPENWARE_S3_SECRET_KEY", ""),
+        secure=env.get("OPENWARE_S3_SECURE", "true") == "true",
+        region=env.get("OPENWARE_S3_REGION") or None,
+    )
+    back_up(
+        S3Bucket(client, bucket), sys.stdin.buffer, Path(env["OPENWARE_REPO"]), keep_days, utc_now()
+    )
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="openware-coordinator", description="Run the subnet coordinator"
@@ -54,8 +77,16 @@ def main(argv: list[str] | None = None) -> int:
     serve.add_argument("--host", default="0.0.0.0")  # noqa: S104
     serve.add_argument("--port", type=int, default=8000)
     commands.add_parser("migrate", help="Apply database migrations")
+    backup = commands.add_parser(
+        "backup",
+        help="Store a Postgres dump read from standard input and a bundle of main in the backup "
+        "bucket, and remove backups older than --keep-days",
+    )
+    backup.add_argument("--keep-days", type=int, default=30)
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
+    if args.command == "backup":
+        return run_backup(args.keep_days)
     settings = Settings.from_env()
     migrate(settings.database_url)
     if args.command == "migrate":

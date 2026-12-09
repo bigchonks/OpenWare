@@ -16,6 +16,7 @@ import {
 	toolListProblems,
 } from "@openware/platform/release";
 import { promote, publishStaging, Refusal, rollback, scheduleProblem } from "./operations.ts";
+import { signingRequest, type UpdateSigner } from "./signing.ts";
 import type { ReleaseStore, Schedule, StoredFile } from "./store.ts";
 
 export const MAX_BUILD_BYTES = 64 * 1024 * 1024;
@@ -26,6 +27,8 @@ export interface AdminContext {
 	store: ReleaseStore;
 	token: string | undefined;
 	now: () => Date;
+	/** Signs downloads, when a signing key is set. */
+	signer?: () => Promise<UpdateSigner | undefined>;
 	/** The most bytes one build upload may have: MAX_BUILD_BYTES unless a test sets less. */
 	maxBuildBytes?: number;
 }
@@ -193,20 +196,52 @@ async function schedule(context: AdminContext, request: Request): Promise<Respon
 	return json(200, { schedule: await context.store.schedule() });
 }
 
+async function configuredSigner(context: AdminContext): Promise<UpdateSigner> {
+	const signer = await context.signer?.();
+	if (signer === undefined) throw new Refusal(404, "No signing key is set");
+	return signer;
+}
+
+/** Signs one download. Each signature is logged, so every one the key ever made can be traced. */
+async function sign(context: AdminContext, request: Request): Promise<Response> {
+	const signer = await configuredSigner(context);
+	const download = signingRequest(await readBody(request));
+	const signature = await signer.sign(download);
+	console.log(`signed ${download.tool} ${download.version} ${download.os} ${download.sha256}`);
+	return json(200, { signature });
+}
+
+type Endpoint = (context: AdminContext, request: Request, rest: string[]) => Promise<Response>;
+
+/** Each endpoint under /admin/, by its first path segment and method. */
+const ENDPOINTS: Record<string, Partial<Record<string, Endpoint>>> = {
+	builds: { GET: build, HEAD: build, PUT: build },
+	state: { GET: (context) => state(context) },
+	releases: { POST: (context, request) => release(context, request) },
+	promote: {
+		POST: (context) =>
+			promote(context.store, context.now(), false).then((outcome) => json(200, outcome)),
+	},
+	environments: {
+		POST: (context, request, rest) =>
+			rest[1] === "rollback"
+				? rollBack(context, request, rest[0] ?? "")
+				: Promise.reject(new Refusal(404, "Unknown admin endpoint")),
+	},
+	disabled: { PUT: (context, request) => disabled(context, request) },
+	schedule: { PUT: (context, request) => schedule(context, request) },
+	sign: { POST: (context, request) => sign(context, request) },
+	"signing-key": {
+		GET: (context) =>
+			configuredSigner(context).then((signer) => json(200, { public_key: signer.publicKey })),
+	},
+};
+
 function route(context: AdminContext, request: Request, path: string[]): Promise<Response> {
-	const [section, ...rest] = path;
-	const method = request.method;
-	if (section === "builds" && ["GET", "HEAD", "PUT"].includes(method))
-		return build(context, request, rest);
-	if (section === "state" && method === "GET") return state(context);
-	if (section === "releases" && method === "POST") return release(context, request);
-	if (section === "promote" && method === "POST")
-		return promote(context.store, context.now(), false).then((outcome) => json(200, outcome));
-	if (section === "environments" && rest[1] === "rollback" && method === "POST")
-		return rollBack(context, request, rest[0] ?? "");
-	if (section === "disabled" && method === "PUT") return disabled(context, request);
-	if (section === "schedule" && method === "PUT") return schedule(context, request);
-	throw new Refusal(404, "Unknown admin endpoint");
+	const [section = "", ...rest] = path;
+	const endpoint = ENDPOINTS[section]?.[request.method];
+	if (endpoint === undefined) throw new Refusal(404, "Unknown admin endpoint");
+	return endpoint(context, request, rest);
 }
 
 /** The release API under /admin/, behind the ADMIN_TOKEN bearer token. */

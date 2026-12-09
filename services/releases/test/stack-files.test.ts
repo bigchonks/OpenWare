@@ -55,6 +55,17 @@ describe("the release service's token file", () => {
 		},
 	);
 
+	it("puts a signing key on one line", () => {
+		const pem =
+			"-----BEGIN PRIVATE KEY-----\nMC4CAQAwBQYDK2VwBCIEIA==\n-----END PRIVATE KEY-----\n";
+		const file = writeTokenFile(directory, "local-admin", pem);
+		expect(readFileSync(file, "utf8")).toBe(
+			"ADMIN_TOKEN=local-admin\n" +
+				"UPDATE_SIGNING_KEY=-----BEGIN PRIVATE KEY-----MC4CAQAwBQYDK2VwBCIEIA==-----END PRIVATE KEY-----\n",
+		);
+		expect(() => writeTokenFile(directory, "local-admin", "a=b c#")).toThrow("PEM private key");
+	});
+
 	it("refuses an empty token, and says so", () => {
 		expect(() => writeTokenFile(directory, "")).toThrow("The release token is empty");
 	});

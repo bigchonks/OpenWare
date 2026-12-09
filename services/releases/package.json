@@ -8,7 +8,8 @@
 		"typecheck": "tsc",
 		"test": "vitest run",
 		"stack": "node src/local/stack.ts",
-		"publish:local": "node src/local/publish.ts"
+		"publish:local": "node src/local/publish.ts",
+		"deploy:cloudflare": "node src/hosting/deploy.ts"
 	},
 	"dependencies": {
 		"@openware/platform": "catalog:"

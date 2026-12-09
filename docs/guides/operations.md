@@ -7,11 +7,12 @@ How the owner runs the subnet in public: the coordinator and indexer, signed ima
 | Part | Where | From |
 |---|---|---|
 | Coordinator, indexer, Postgres | One server with Docker | [`subnet/deploy/owner`](../../subnet/deploy/owner) |
-| Submission blobs | An S3-compatible bucket, such as Cloudflare R2 | |
-| Images | A public container registry | [`subnet/Dockerfile`](../../subnet/Dockerfile) |
+| Submission blobs and backups | An S3-compatible bucket, such as Hippius or Cloudflare R2 | |
+| Images | A public container registry, such as `registry.hippius.com` | [`subnet/Dockerfile`](../../subnet/Dockerfile) |
 | Releaser | The same server, with the `releases` profile | [`subnet/deploy/owner`](../../subnet/deploy/owner) |
-| Release service | A Cloudflare Worker with the releases R2 bucket | [`services/releases`](../../services/releases) |
-| Subnet site | Any static host | [`apps/subnet-site`](../../apps/subnet-site) |
+| Platform, release service, subnet site | Cloudflare Workers, deployed by one command ([platform.md](../platform.md#hosting)) | [`services/releases/src/hosting`](../../services/releases/src/hosting) |
+
+The testnet runs this way: the platform on Cloudflare at openware.app, the owner services and a validator on one server, and the image, blobs and backups on Hippius.
 
 The coordinator needs Docker access: its screener and merge queue run the harness. The merge queue also runs the winner check, which serves a round's winner in the sandbox and uses its interface in Chromium, Firefox and WebKit before it merges ([validation.md](../validation.md#the-winner-check)). Give the server the validator hardware in [validator.md](validator.md#requirements).
 
@@ -38,7 +39,10 @@ To change a hyperparameter later, edit `product/chain.yaml` and run `setup` agai
 
 ## 2. Blob bucket
 
-Create a bucket for submission blobs, and an access key that can read and write it. For Cloudflare R2, create the bucket in the Cloudflare dashboard, then an R2 API token with Object Read and Write on that bucket. The endpoint is `<account id>.r2.cloudflarestorage.com` and the region is `auto`.
+Create a bucket for submission blobs and one for backups, and an access key that can read and write both.
+
+- **Hippius.** At https://console.hippius.com, open **Object Storage → Buckets** and click **+ Create Bucket** for each. Then click **Manage**, **Sub Tokens** and **+ New Token**, with **Object Read & Write** on both buckets. The endpoint is `s3.hippius.com` and the region is `decentralized`.
+- **Cloudflare R2.** Create the buckets in the Cloudflare dashboard, then an R2 API token with Object Read and Write on them. The endpoint is `<account id>.r2.cloudflarestorage.com` and the region is `auto`.
 
 ## 3. Image
 
@@ -52,6 +56,8 @@ docker inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' <registry>/
 ```
 
 `image.txt` now holds the image pinned by digest, such as `ghcr.io/owner/openware-subnet@sha256:...`. Everything runs that exact image.
+
+On Hippius, `<registry>` is `registry.hippius.com/<namespace>`, where the namespace is the one created under **Hub** at https://console.hippius.com. Log in with an Object Storage master token, written as `<access key id>:<secret key>`, on standard input: `docker login registry.hippius.com -u hippius --password-stdin`. A new image repository starts private. Make it public once, so validators pull it without a login, with the same token as a bearer token: `PUT https://hub.hippius.com/api/images/<namespace>/openware-subnet/settings` with the body `{"private": false}`.
 
 ## 4. Coordinator and indexer
 
@@ -75,7 +81,7 @@ The coordinator listens on 127.0.0.1 only. Put it behind HTTPS, for example a Cl
 
 `main.git` is the only place main changes: the coordinator merges and reverts there, and the owner pushes spec changes there, for example `git push <server>:<OPENWARE_DATA_DIR>/main.git main`. With `OPENWARE_PUBLIC_REMOTE` set to the public repository's git URL, including credentials that may push, the coordinator pushes main there within seconds of each change. It only fast-forwards, so a public main that moved on its own is logged, never overwritten. Validators and miners read the public repository.
 
-Postgres keeps its data in the `postgres` Docker volume. Back it up with `docker compose exec postgres pg_dump -U openware openware`.
+Postgres keeps its data in the `postgres` Docker volume. See [Backups](#backups) for the daily copy.
 
 ## 5. Sign and publish the image
 
@@ -96,14 +102,19 @@ When scoring code changes, bump `WEIGHTS_VERSION` in `subnet/shared/src/openware
 
 ## 6. Release service and releaser
 
-The release service is the only writer of the releases bucket. The platform's Workers only read it.
+The release service is the only writer of the releases bucket. The platform's Workers only read it. The Cloudflare deploy ([platform.md](../platform.md#hosting)) creates the bucket, deploys the service on the hosting file's `release_host`, allows the subnet site's origin and sets `ADMIN_TOKEN` from the file given as `--release-token-file`, which holds a long random string.
+
+The service also signs every desktop download. Make its key once, where nothing keeps it, and give it to the deploy, which stores it as the service's secret; then destroy the file:
 
 ```sh
-cd services/releases
-npx wrangler r2 bucket create openware-releases
-npx wrangler secret put ADMIN_TOKEN
-npx wrangler deploy --var ALLOWED_ORIGINS:'["https://subnet.example"]'
+umask 077
+openssl genpkey -algorithm ed25519 -out /dev/shm/update-key.pem
+node services/releases/src/hosting/deploy.ts <the usual options> --only releases --skip-build \
+  --signing-key-file /dev/shm/update-key.pem
+shred -u /dev/shm/update-key.pem
 ```
+
+Every installed desktop app checks updates against the public half, so a new key means installing every app again. For the releaser to package desktop apps, add `OPENWARE_DOWNLOADS=true`, `OPENWARE_UPDATE_STABLE=<production shell origin>` and `OPENWARE_UPDATE_PREVIEW=<staging shell origin>` to the server's `.env`.
 
 Set `OPENWARE_RELEASE_API` to the service's URL and `OPENWARE_RELEASE_TOKEN` to its `ADMIN_TOKEN` in the server's `.env`, then start the releaser:
 
@@ -114,11 +125,11 @@ docker compose --profile releases up --detach
 The Openware app, the desktop program that installs every desktop app, is packaged and published by hand after a change to it ([platform.md](../platform.md#the-openware-app)):
 
 ```sh
-scripts/openware-package.sh --environments <environments.json> --key <update-key.pem>
+scripts/openware-package.sh --environments <environments.json> --public-key <public key>
 pnpm --filter @openware/releases publish:local --only openware --api <release service URL> --token <ADMIN_TOKEN>
 ```
 
-Sign it with the key the desktop tools are signed with. It reaches production with the next promotion.
+The public key is what `GET <release service URL>/admin/signing-key` answers. Publishing has the release service sign the downloads ([platform.md](../platform.md#signing)). It reaches production with the next promotion. The releaser builds only main's tools, so each staging release it makes keeps the Openware app's entry from the one before.
 
 The releaser builds every new commit on main and publishes changed tools to staging. Promotion, rollback, the schedule and turned-off tools are on the subnet site's owner page. See [docs/platform.md](../platform.md).
 
@@ -138,7 +149,30 @@ Build the site, then upload `apps/subnet-site/dist` to any static host:
 pnpm --filter @openware/subnet-site build
 ```
 
+The Cloudflare deploy does both for the hosting file's `subnet_site`: it builds the site with the coordinator address the file names and the release service's address, and serves it from a Worker that holds only the static files (`apps/subnet-site/wrangler.jsonc`).
+
 The site's public pages read the coordinator's public API. The owner page asks for the admin and release tokens and keeps them only in the browser tab.
+
+## Backups
+
+`openware-coordinator backup` reads a Postgres dump on standard input and stores it in `OPENWARE_BACKUP_BUCKET` as `postgres/<date>.sql.gz`, beside a git bundle of every branch of main as `main/<date>.bundle`, with the blob store's endpoint and key. It then removes backups older than `--keep-days` (30), and refuses an empty dump. Run it daily on the server, for example from a systemd timer, through the coordinator's own image and settings:
+
+```sh
+#!/usr/bin/env bash
+set -euo pipefail
+cd <deployment directory>
+dump=$(mktemp)
+trap 'rm -f "$dump"' EXIT
+docker compose exec -T postgres pg_dump -U openware openware | gzip > "$dump"
+docker compose run --rm -T --no-deps coordinator openware-coordinator backup < "$dump"
+```
+
+To restore, create the database again from the dump, and the repository from the bundle:
+
+```sh
+gunzip -c <date>.sql.gz | docker compose exec -T postgres psql -U openware openware
+git clone --bare <date>.bundle <data directory>/main.git
+```
 
 ## Day to day
 

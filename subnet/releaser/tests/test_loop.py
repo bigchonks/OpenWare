@@ -182,6 +182,26 @@ def test_a_desktop_tool_is_left_out_whatever_its_dist_folder_holds(
     assert api.uploads == ["alpha"]
 
 
+def test_the_openware_app_the_owner_published_stays_in_each_release(
+    tmp_path: Path, origin: Path
+) -> None:
+    api = FakeApi()
+    versions = {"alpha": "1"}
+    loop = releaser(tmp_path, origin, api, versions)
+    app = {"id": "openware", "build": "a" * 32, "commit": "c" * 40, "downloads": []}
+    api.builds[("openware", app["build"])] = []
+    api.staging = {"id": "by-hand", "commit": "c" * 40, "tools": [app]}
+
+    loop.run_once()
+    versions["alpha"] = "2"
+    commit(origin, "two")
+    loop.run_once()
+
+    assert api.staging is not None
+    assert [tool["id"] for tool in api.staging["tools"]] == ["alpha", "openware"]
+    assert api.staging["tools"][1] is app
+
+
 def test_a_failure_that_is_not_about_a_build_holds_no_tool_back_and_is_tried_again(
     tmp_path: Path, origin: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

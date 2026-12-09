@@ -12,9 +12,11 @@
 #   OPENWARE_APP_VERSION     the version the tool shows, such as 0.1.47, also written to dist/version.txt
 #   OPENWARE_UPDATE_STABLE   the shell origin the tool's Stable update channel reads
 #   OPENWARE_UPDATE_PREVIEW  the shell origin its Preview channel reads
-#   OPENWARE_UPDATE_KEY      the Ed25519 private key file (PEM) that signs each download; it needs the
-#                         version, and its public half is compiled in
-# Without them the tool reports 0.0.0-dev and offers no updates.
+#   OPENWARE_UPDATE_PUBLIC_KEY  the public half of the Ed25519 key that signs downloads, as 64 hex
+#                         digits, which the tool checks every update against; it needs the version
+# Without them the tool reports 0.0.0-dev and offers no updates. Nothing here signs: downloads.json
+# lists each file without a signature, and the release service signs them afterwards, so the
+# private key is never where a tool's code is compiled.
 set -euo pipefail
 tool="${1:?usage: $0 <tool> [windows] [linux]}"
 shift
@@ -29,23 +31,15 @@ manifest="$dir/Cargo.toml"
 rm -rf "$dir/dist"
 bash scripts/native-vendor.sh
 name="$(sed -n '/^\[package\]/,/^\[/s/^name *= *"\(.*\)"/\1/p' "$manifest" | head -1)"
-# A tool's id is its folder's name, which the registry checks, and the Openware app's is openware. The signature names it, so it is not
-# read from tool.yaml, where quotes or a line ending would change the signed text.
-id="$tool"
 version="${OPENWARE_APP_VERSION:-}"
-key="${OPENWARE_UPDATE_KEY:-}"
+public_key="${OPENWARE_UPDATE_PUBLIC_KEY:-}"
 if [ -n "$version" ] && ! [[ "$version" =~ ^[0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6}$ ]]; then
 	echo "OPENWARE_APP_VERSION must be major.minor.patch, not $version" >&2
 	exit 2
 fi
-hex() { od -An -v -tx1 | tr -d ' \n'; }
-if [ -n "$key" ]; then
-	[ -n "$version" ] || { echo "OPENWARE_UPDATE_KEY needs OPENWARE_APP_VERSION: a signature names the version" >&2; exit 2; }
-	[ -f "$key" ] || { echo "$key: no such key file" >&2; exit 2; }
-	OPENWARE_UPDATE_PUBLIC_KEY="$(openssl pkey -in "$key" -pubout -outform DER | tail -c 32 | hex)"
-	export OPENWARE_UPDATE_PUBLIC_KEY
-else
-	unset OPENWARE_UPDATE_PUBLIC_KEY
+if [ -n "$public_key" ]; then
+	[[ "$public_key" =~ ^[0-9a-f]{64}$ ]] || { echo "OPENWARE_UPDATE_PUBLIC_KEY must be 64 lowercase hex digits" >&2; exit 2; }
+	[ -n "$version" ] || { echo "OPENWARE_UPDATE_PUBLIC_KEY needs OPENWARE_APP_VERSION: a signature names the version" >&2; exit 2; }
 fi
 options=(--config "$dir/.cargo/config.toml" --offline --manifest-path "$manifest" --release)
 windows_target=x86_64-pc-windows-gnu
@@ -58,17 +52,7 @@ record() {
 	local system="$1" file="$2" size sha
 	size="$(stat -c %s "$out/$file")"
 	sha="$(sha256sum "$out/$file" | cut -d' ' -f1)"
-	local signature=""
-	if [ -n "$key" ]; then
-		# What the tool checks before it installs an update: this file is this version of this tool.
-		# OpenSSL signs Ed25519 from a file only, not from a pipe.
-		printf 'openware-update-v1\n%s\n%s\n%s\nx86_64\n%s\n' "$id" "$version" "$system" "$sha" >"$out.message"
-		signature="$(openssl pkeyutl -sign -inkey "$key" -rawin -in "$out.message" | hex)"
-		rm -f "$out.message"
-		[ ${#signature} -eq 128 ] || { echo "$system: signing $file failed" >&2; exit 1; }
-		signature=",\"signature\":\"$signature\""
-	fi
-	entries+=("{\"os\":\"$system\",\"arch\":\"x86_64\",\"file\":\"$file\",\"size\":$size,\"sha256\":\"$sha\"$signature}")
+	entries+=("{\"os\":\"$system\",\"arch\":\"x86_64\",\"file\":\"$file\",\"size\":$size,\"sha256\":\"$sha\"}")
 	echo "$system: packaged $file, $size bytes"
 }
 

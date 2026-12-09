@@ -1,0 +1,33 @@
+{
+	"zone": "openware.app",
+	"environments": [
+		{
+			"name": "production",
+			"shell_origin": "https://openware.app",
+			"tools_origin": "https://tool-{tool}.openware.app"
+		},
+		{
+			"name": "staging",
+			"shell_origin": "https://staging.openware.app",
+			"tools_origin": "https://staging-tool-{tool}.openware.app"
+		}
+	],
+	"rp_id": "openware.app",
+	"rp_name": "Openware",
+	"release_host": "releases.openware.app",
+	"subnet_site": {
+		"host": "subnet.openware.app",
+		"coordinator_url": "https://coordinator.openware.app"
+	},
+	"tool_routes": ["*.openware.app/*"],
+	"other_hosts": [
+		"coordinator.openware.app",
+		"sim.openware.app",
+		"dev.openware.app",
+		"dev-staging.openware.app",
+		"www.openware.app"
+	],
+	"rate_limit": { "namespace_id": "1001", "limit": 300, "period": 60 },
+	"password_breach_api": "https://api.pwnedpasswords.com/range",
+	"hyperdrive": "openware-accounts"
+}

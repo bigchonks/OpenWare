@@ -1,0 +1,182 @@
+import { readFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { describe, expect, it } from "vitest";
+import {
+	customDomains,
+	hostedConfigs,
+	hyperdriveOrigin,
+	parseHosting,
+	parseJsonc,
+	parseSettings,
+	subnetSiteBuild,
+	WORKERS,
+	type WorkerName,
+	workerRoutes,
+} from "../src/hosting/hosting.ts";
+
+const ROOT = resolve(import.meta.dirname, "../../..");
+const HOSTING_FILE = join(ROOT, "services/releases/hosting/openware.app.json");
+const hostingText = readFileSync(HOSTING_FILE, "utf8");
+const hosting = parseHosting(hostingText);
+const LOCAL: Record<WorkerName, string> = {
+	releases: "services/releases/wrangler.jsonc",
+	site: "services/platform/wrangler.site.jsonc",
+	accounts: "services/accounts/wrangler.jsonc",
+	tools: "services/platform/wrangler.tools.jsonc",
+	"subnet-site": "apps/subnet-site/wrangler.jsonc",
+};
+const local = Object.fromEntries(
+	WORKERS.map((name) => {
+		const path = join(ROOT, LOCAL[name]);
+		return [name, parseJsonc(path, readFileSync(path, "utf8"))];
+	}),
+) as Record<WorkerName, Record<string, unknown>>;
+
+const edited = (change: (value: Record<string, unknown>) => void) => {
+	const value = JSON.parse(hostingText);
+	change(value);
+	return JSON.stringify(value);
+};
+
+describe("the settings file", () => {
+	it("takes everything after the first = as the value, and one pair of quotes off", () => {
+		const settings = parseSettings(
+			[
+				"# a comment",
+				"",
+				"EMAIL_FROM=Openware <no-reply@openware.app>",
+				'QUOTED="a b"',
+				"URL=postgres://u:p@h/db?sslmode=require&x=y",
+				"EMPTY=",
+				"not a setting",
+			].join("\n"),
+		);
+		expect(settings).toEqual({
+			EMAIL_FROM: "Openware <no-reply@openware.app>",
+			QUOTED: "a b",
+			URL: "postgres://u:p@h/db?sslmode=require&x=y",
+			EMPTY: "",
+		});
+	});
+});
+
+describe("wrangler.jsonc", () => {
+	it("is read without its comments, keeping // inside strings", () => {
+		const text = '// head\n{\n\t"a": "https://x//y", /* note */ "b": [1, 2,], // tail\n}\n';
+		expect(parseJsonc("x.jsonc", text)).toEqual({ a: "https://x//y", b: [1, 2] });
+		expect(() => parseJsonc("x.jsonc", "{ /* open")).toThrow(/unclosed comment/);
+	});
+});
+
+describe("the hosting file", () => {
+	it("reads the openware.app hosting", () => {
+		expect(hosting.environments.map((environment) => environment.name)).toEqual([
+			"production",
+			"staging",
+		]);
+	});
+
+	it("refuses hosts off the zone, plain http shells and a shell off the passkey domain", () => {
+		expect(() => parseHosting(edited((h) => (h.release_host = "releases.example.com")))).toThrow(
+			/not on openware.app/,
+		);
+		expect(() =>
+			parseHosting(
+				edited((h) => {
+					const [production] = h.environments as { shell_origin: string }[];
+					if (production !== undefined) production.shell_origin = "http://openware.app";
+				}),
+			),
+		).toThrow(/https origin/);
+		expect(() => parseHosting(edited((h) => (h.rp_id = "staging.openware.app")))).toThrow(
+			/not on staging.openware.app/,
+		);
+		expect(() => parseHosting(edited((h) => delete h.rate_limit))).toThrow(/rate_limit/);
+	});
+});
+
+describe("hosted Worker configurations", () => {
+	const configs = hostedConfigs(hosting, local, "hyperdrive-id");
+
+	it("keep each Worker's code and bindings and set the hosting's origins", () => {
+		expect(configs.site).toMatchObject({
+			name: "openware-site",
+			main: "src/workers/site.ts",
+			r2_buckets: local.site.r2_buckets,
+			services: [{ binding: "ACCOUNTS", service: "openware-accounts" }],
+			vars: { ENVIRONMENTS: hosting.environments },
+			workers_dev: false,
+			preview_urls: false,
+		});
+		expect(configs.tools.vars).toEqual({
+			ENVIRONMENTS: hosting.environments,
+			OTHER_HOSTS: "origin",
+		});
+		expect(configs.releases).toMatchObject({
+			triggers: { crons: ["0 * * * *"] },
+			vars: { ALLOWED_ORIGINS: ["https://subnet.openware.app"] },
+		});
+		expect(configs["subnet-site"]).toMatchObject({ assets: { directory: "./dist" } });
+	});
+
+	it("give the accounts Worker its database, rate limiter and passkey domain, with no local values", () => {
+		expect(configs.accounts.hyperdrive).toEqual([{ binding: "HYPERDRIVE", id: "hyperdrive-id" }]);
+		expect(configs.accounts.ratelimits).toEqual([
+			{ name: "RATE_LIMIT", namespace_id: "1001", simple: { limit: 300, period: 60 } },
+		]);
+		expect(configs.accounts.vars).toEqual({
+			RP_ID: "openware.app",
+			RP_NAME: "Openware",
+			SECURE_COOKIES: "true",
+			ENVIRONMENTS: hosting.environments,
+			PASSWORD_BREACH_API: "https://api.pwnedpasswords.com/range",
+		});
+		expect(JSON.stringify(configs)).not.toContain("localhost");
+		expect(JSON.stringify(configs)).not.toContain("localConnectionString");
+	});
+
+	it("leave out the site's binding to the accounts Worker for the very first deploy", () => {
+		expect(hostedConfigs(hosting, local, "id", true).site.services).toEqual([]);
+	});
+});
+
+describe("names and routes", () => {
+	it("put each shell, the release service and the subnet site on its own custom domain", () => {
+		expect(customDomains(hosting)).toEqual([
+			{ hostname: "openware.app", worker: "site" },
+			{ hostname: "staging.openware.app", worker: "site" },
+			{ hostname: "releases.openware.app", worker: "releases" },
+			{ hostname: "subnet.openware.app", worker: "subnet-site" },
+		]);
+	});
+
+	it("route the tool wildcard to the tools Worker and the other hosts to no Worker", () => {
+		const routes = workerRoutes(hosting);
+		expect(routes[0]).toEqual({ pattern: "*.openware.app/*", worker: "tools" });
+		expect(routes).toContainEqual({ pattern: "coordinator.openware.app/*", worker: null });
+		expect(routes).toContainEqual({ pattern: "sim.openware.app/*", worker: null });
+	});
+
+	it("build the subnet site against the public coordinator and release service", () => {
+		expect(subnetSiteBuild(hosting)).toEqual({
+			VITE_COORDINATOR_URL: "https://coordinator.openware.app",
+			VITE_RELEASE_URL: "https://releases.openware.app",
+		});
+	});
+});
+
+describe("the Hyperdrive origin", () => {
+	it("is read from the database URL, with encoded characters decoded", () => {
+		expect(
+			hyperdriveOrigin("postgresql://owner:p%40ss@ep-x.neon.tech/neondb?sslmode=require"),
+		).toEqual({
+			scheme: "postgres",
+			host: "ep-x.neon.tech",
+			port: 5432,
+			database: "neondb",
+			user: "owner",
+			password: "p@ss",
+		});
+		expect(() => hyperdriveOrigin("mysql://a@b/c")).toThrow(/postgres/);
+	});
+});

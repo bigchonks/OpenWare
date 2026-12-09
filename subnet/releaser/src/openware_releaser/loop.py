@@ -11,9 +11,16 @@ from pathlib import Path
 from typing import Any
 
 from openware_harness.git import GitError, run_git
+from openware_harness.local.base import PackageSettings
 from openware_releaser.build_id import build_id, digest_tree
 from openware_releaser.builder import BuiltMain, build_main
 from openware_releaser.client import ReleaseApi, ReleaseApiError
+from openware_releaser.downloads import (
+    NATIVE_INPUTS,
+    WINDOW_TOOL_INPUTS,
+    Downloads,
+    Packager,
+)
 from openware_releaser.version import packaged_version, tool_version
 from openware_shared.files import write_atomic
 
@@ -22,6 +29,9 @@ log = logging.getLogger("openware_releaser")
 RELEASE_FIELDS = ("id", "name", "description", "project", "capabilities", "telemetry_events")
 DOWNLOADS_FILE = "downloads.json"
 """The list of downloads that packaging leaves in a tool's build output."""
+OPENWARE_APP_ID = "openware"
+"""The Openware app's entry, which the owner packages and publishes by hand (docs/platform.md#the-
+openware-app). Main never builds it, so each release keeps the entry staging has."""
 BUILD_REFUSALS = (400, 404, 413)
 """What the release service answers when it will not take a build, however often it is sent."""
 MAX_RETRY_SECONDS = 600.0
@@ -89,6 +99,9 @@ class ReleaserSettings:
     state: Path
     cache: Path
     interval_seconds: float = 15
+    downloads: Downloads | None = None
+    """Where installed apps look for updates and the systems to build for. Without it, desktop
+    tools are left out and browser tools have no desktop version."""
 
 
 class Releaser:
@@ -109,6 +122,13 @@ class Releaser:
         """The commit whose release failed last, which is not tried again before `retry_at`."""
         self.retry_seconds = 0.0
         self.retry_at = 0.0
+        self.packager = (
+            Packager(settings.downloads, api, self.mirror, settings.cache)
+            if settings.downloads is not None
+            else None
+        )
+        self.package_settings: PackageSettings | None = None
+        """The update sites and public key this release packages with; None packages nothing."""
 
     def _saved(self) -> dict[str, Any]:
         if not self.state_file.is_file():
@@ -145,14 +165,32 @@ class Releaser:
         self, built: BuiltMain, tool: dict[str, Any], earlier: dict[str, Any] | None
     ) -> dict[str, Any] | None:
         """The tool's entry for the release of `built`, after uploading its build if staging
-        does not hold it yet. None when the tool has no build output. Raises UnreleasableError."""
+        does not hold it yet. None when the tool has no build output. Raises UnreleasableError.
+
+        With packaging on, a tool's downloads are made when what they are built from changed,
+        which its version counts; otherwise the entry staging has stands, downloads and all."""
+        native = tool["dir"] in built.native
+        settings = self.package_settings
+        if native and settings is None:
+            # Nothing packages a desktop tool then, so whatever its dist folder holds came with
+            # the commit and was never built.
+            log.info("%s is a desktop tool, and nothing is packaged", tool["id"])
+            return None
+        packaged, version = False, None
+        if settings is not None and self.packager is not None:
+            inputs = NATIVE_INPUTS if native else WINDOW_TOOL_INPUTS
+            version = tool_version(self.mirror, built.commit, tool["dir"], inputs)
+            if (
+                earlier is not None
+                and earlier.get("version") == version
+                and earlier.get("downloads")
+            ):
+                return earlier
+            packaged = self.packager.package(built.commit, built.root, tool, version, settings)
+            if native and not packaged:
+                raise UnreleasableError(f"{tool['id']} could not be packaged")
         with _build_output():
             dist = built.dist(tool)
-            if tool["dir"] in built.native:
-                # Nothing here packages a desktop tool, so whatever its dist folder holds came
-                # with the commit and was never built.
-                log.info("%s is a desktop tool, which is not packaged here", tool["id"])
-                return None
             if not dist.is_dir():
                 log.warning("%s has no build output at %s; leaving it out", tool["id"], dist)
                 return None
@@ -164,9 +202,11 @@ class Releaser:
         if earlier is not None and unchanged and self._on_main(earlier.get("commit"), commit):
             # An unchanged build keeps the commit that made it, and with it its version.
             commit = earlier["commit"]
-        version = tool_version(self.mirror, commit, tool["dir"])
+        version = version or tool_version(self.mirror, commit, tool["dir"])
         with _build_output():
-            return release_entry(tool, dist, build, commit, version)
+            return release_entry(
+                tool, dist, build, commit, version, packaged=packaged, browser=not native
+            )
 
     def release(self, built: BuiltMain) -> dict[str, Any]:
         """Uploads builds that changed and makes the staging release for `built`.
@@ -178,6 +218,7 @@ class Releaser:
         """
         staging = self.api.state()["environments"]["staging"]["current"]
         previous = {tool["id"]: tool for tool in (staging or {}).get("tools", [])}
+        self.package_settings = self.packager.settings() if self.packager is not None else None
         entries = []
         for tool in built.tools:
             earlier = previous.get(tool["id"])
@@ -189,6 +230,9 @@ class Releaser:
                 entry = earlier
             if entry is not None:
                 entries.append(entry)
+        app = previous.get(OPENWARE_APP_ID)
+        if app is not None and all(entry["id"] != OPENWARE_APP_ID for entry in entries):
+            entries.append(app)
         return self.api.publish(built.commit, entries)
 
     def _wait_before_retrying(self, main: str, error: Exception) -> None:

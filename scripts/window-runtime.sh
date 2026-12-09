@@ -9,8 +9,8 @@
 # These are compiled into the program through the openware-native crate (packages/native-sdk):
 #   OPENWARE_UPDATE_STABLE   the shell origin of the Stable channel: its accounts and updates
 #   OPENWARE_UPDATE_PREVIEW  the shell origin of the Preview channel
-#   OPENWARE_UPDATE_KEY      the Ed25519 private key file (PEM) that signs each download; only its
-#                         public half is compiled in
+#   OPENWARE_UPDATE_PUBLIC_KEY  the public half of the Ed25519 key that signs downloads, as 64 hex
+#                         digits, which the program checks every update against
 # The program has no version of its own: it shows the version of the app that follows it.
 set -euo pipefail
 out=""
@@ -29,13 +29,9 @@ mkdir -p "$out"
 out="$(cd "$out" && pwd)"
 cd "$(dirname "$0")/.."
 bash scripts/window-vendor.sh
-key="${OPENWARE_UPDATE_KEY:-}"
-if [ -n "$key" ]; then
-	[ -f "$key" ] || { echo "$key: no such key file" >&2; exit 2; }
-	OPENWARE_UPDATE_PUBLIC_KEY="$(openssl pkey -in "$key" -pubout -outform DER | tail -c 32 | od -An -v -tx1 | tr -d ' \n')"
-	export OPENWARE_UPDATE_PUBLIC_KEY
-else
-	unset OPENWARE_UPDATE_PUBLIC_KEY
+if [ -n "${OPENWARE_UPDATE_PUBLIC_KEY:-}" ] && ! [[ "$OPENWARE_UPDATE_PUBLIC_KEY" =~ ^[0-9a-f]{64}$ ]]; then
+	echo "OPENWARE_UPDATE_PUBLIC_KEY must be 64 lowercase hex digits" >&2
+	exit 2
 fi
 unset OPENWARE_APP_VERSION
 options=(--config apps/window/.cargo/config.toml --offline --manifest-path apps/window/Cargo.toml --release)

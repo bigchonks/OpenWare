@@ -182,14 +182,20 @@ async function serveFile(
  * Serves https://<tool>.<tools-domain>/<build>/<path> from the tool's stored build. Every build
  * of a served tool stays reachable, so open sessions keep loading their own files after an update.
  */
+/**
+ * Answers a request to a tool origin. `otherHost` answers a request for a host that is no tool
+ * origin of any environment; without it, such a request gets 404.
+ */
 export async function serveTool(
 	request: Request,
 	source: ReleaseSource,
 	configs: EnvironmentConfig[],
+	otherHost?: (request: Request) => Promise<Response>,
 ): Promise<Response> {
 	const url = new URL(request.url);
-	if (url.pathname === "/health") return new Response("ok");
 	const target = toolForOrigin(configs, url);
+	if (target === undefined && otherHost !== undefined) return otherHost(request);
+	if (url.pathname === "/health") return new Response("ok");
 	const parts = splitPath(url);
 	if (target === undefined) return notFound();
 	// A tool runs inside the shell, so its bare origin, or any page of it opened in a tab, sends

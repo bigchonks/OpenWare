@@ -140,7 +140,7 @@ OPENWARE_NATIVE_APP=$PWD/target/native/debug/openware-desktop OPENWARE_BROWSERS=
 ## Package and publish
 
 ```sh
-scripts/openware-package.sh --environments <environments.json> --key <update-key.pem>
+scripts/openware-package.sh --environments <environments.json> --public-key <public key>
 pnpm --filter @openware/releases publish:local --only openware
 ```
 

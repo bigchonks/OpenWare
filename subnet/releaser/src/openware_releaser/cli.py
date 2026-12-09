@@ -7,6 +7,7 @@ from pathlib import Path
 from openware_harness.cli import default_cache
 from openware_harness.local_env import load_local_env
 from openware_releaser.client import ReleaseApi
+from openware_releaser.downloads import Downloads
 from openware_releaser.loop import Releaser, ReleaserSettings
 
 
@@ -39,6 +40,7 @@ def main(argv: list[str] | None = None) -> int:
         state=args.state,
         cache=args.cache,
         interval_seconds=args.interval,
+        downloads=Downloads.from_env(os.environ),
     )
     releaser = Releaser(settings, ReleaseApi(args.api, token))
     if args.once:

@@ -76,6 +76,21 @@ class ReleaseApi:
         result: dict[str, Any] = self._call("POST", "/promote")
         return result
 
+    def signing_key(self) -> str | None:
+        """The public half of the key the service signs downloads with, as 64 hex digits; None
+        when it holds no key."""
+        response = self._request("GET", "/signing-key")
+        if response.status_code == 404:
+            return None
+        if response.status_code >= 400:
+            raise ReleaseApiError(response.status_code, "Cannot read the signing key")
+        return str(response.json()["public_key"])
+
+    def sign(self, tool: str, version: str, system: str, sha256: str) -> str:
+        """The service's signature of one download, as 128 hex digits."""
+        body = {"tool": tool, "version": version, "os": system, "arch": "x86_64", "sha256": sha256}
+        return str(self._call("POST", "/sign", json=body)["signature"])
+
     def set_schedule(self, enabled: bool, hours_utc: list[int]) -> dict[str, Any]:
         """Turns the scheduled promotion on or off, at the given hours of the day (UTC)."""
         result: dict[str, Any] = self._call(

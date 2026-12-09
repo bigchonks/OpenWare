@@ -20,6 +20,7 @@ import { renewBundleFolders, writeTokenFile } from "./stack-files.ts";
 //   --fresh-accounts   empty the accounts store and recreate the database, for throwaway test stacks
 //   --rp-id <domain>   the passkey domain when --environments uses other origins
 //   --secure-cookies   mark the session cookie Secure, for HTTPS origins
+//   --signing-key-file <pem>   the Ed25519 private key the release service signs downloads with
 //   --accounts-env <file>   an env file with the accounts service's credentials: GOOGLE_CLIENT_ID and
 //                           GOOGLE_CLIENT_SECRET for Google sign-in; EMAIL_ACCOUNT_ID, EMAIL_API_TOKEN
 //                           and EMAIL_FROM for email; PASSWORD_BREACH_API for the breached-password
@@ -58,6 +59,7 @@ const { values: options } = parseArgs({
 		"rp-id": { type: "string" },
 		"secure-cookies": { type: "boolean", default: false },
 		"accounts-env": { type: "string" },
+		"signing-key-file": { type: "string" },
 		"identity-fixtures": { type: "boolean", default: false },
 		"fixtures-port": { type: "string", default: "4179" },
 	},
@@ -267,7 +269,11 @@ if (options["fresh-accounts"]) empty(options["accounts-state"]);
 rmSync(registry, { recursive: true, force: true });
 // A command line can be read by every user of the machine, so the release service gets its token
 // from a file only this user can read.
-secrets = writeTokenFile(options.state, options.token);
+const signingKey =
+	options["signing-key-file"] === undefined
+		? undefined
+		: readFileSync(options["signing-key-file"], "utf8");
+secrets = writeTokenFile(options.state, options.token, signingKey);
 // The runtimes share one SQLite-backed store, so the others start once the first has created it.
 worker("wrangler.jsonc", releasePort, ["--env-file", secrets, ...allowedOrigins]);
 await ready(releasePort);

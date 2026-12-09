@@ -21,7 +21,7 @@ To keep the agent, the builds and Playwright's browsers off your PC, run the min
 The miner code is in the repository you mine, so clone it first. Clone in full: no `--depth` or `--filter`, because the check makes local copies of the base.
 
 ```sh
-git clone --config core.autocrlf=false --config core.longpaths=true --branch staging https://suite-sim.example.com/git/repo.git openware
+git clone --config core.autocrlf=false --config core.longpaths=true --branch staging https://sim.openware.app/git/repo.git openware
 ```
 
 git asks for a username and password: any username works, and the password is your token. `core.autocrlf=false` keeps the files' LF line endings, so Biome sees the same files as the validator; `core.longpaths=true` matters only on Windows.
@@ -32,7 +32,7 @@ Create a file named `.env` in the clone's root folder (`openware/.env`) with you
 
 ```sh
 OPENWARE_DEVSIM_TOKEN=<your token>
-OPENWARE_DEVSIM_SERVER=https://suite-sim.example.com
+OPENWARE_DEVSIM_SERVER=https://sim.openware.app
 ANTHROPIC_API_KEY=<key, for API mode with Anthropic>
 OPENAI_API_KEY=<key, for API mode with an OpenAI-compatible endpoint>
 ```

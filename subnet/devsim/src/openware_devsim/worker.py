@@ -31,6 +31,7 @@ from openware_harness.local.base import (
     WINDOW_INPUTS,
     BaseTree,
     PackageSettings,
+    Signer,
     affected,
     build_runtime,
     built_tree,
@@ -66,6 +67,10 @@ log = logging.getLogger("openware_devsim.worker")
 CONFIGS_KEPT = 50
 PACKAGES_BACK = 50
 """How many staging commits back a tool's downloads are looked for before building them."""
+PACKAGE_RETRY_SECONDS = 60
+SIGNING_KEY_SECONDS = 300
+"""How long the release service's public key is kept before it is read again."""
+"""How long packaging that this machine cut short waits before it runs again."""
 RUNS_BACK = 50
 """How many staging commits back a project's interface run is looked for before making it."""
 PRUNE_SECONDS = 60
@@ -123,6 +128,15 @@ class Operations:
         self._config_lock = threading.Lock()
         self._window_keys: dict[tuple[str, str], str | None] = {}
         """The desktop window of each commit and update settings asked about, read from git once."""
+        self._package_retry: dict[tuple[str, str], float] = {}
+        """When packaging a project of the staging head that was cut short runs again, by (head,
+        project). The project "" is building the head for its downloads, and a desktop window's
+        key is building that window."""
+        self._downloads_held: tuple[str, str] | None = None
+        """The unbuilt staging head and update settings whose downloads all hold from earlier
+        commits, so the check is not made every second."""
+        self._signing_key: tuple[str, float] | None = None
+        """The release service's public key and when it was read."""
 
     def config(self, commit: str | None = None) -> OwnerConfig:
         """The owner's settings at a commit, read once: the round clock asks every second."""
@@ -239,12 +253,33 @@ class Operations:
         return tuple((channel, origins[name]) for channel, name in channels if name in origins)
 
     def update_settings(self) -> PackageSettings:
-        """Where downloads look for updates and the key that signs them, which no commit decides.
-        A sim that publishes nowhere gives its downloads neither."""
+        """Where downloads look for updates and the public half of the key the release service
+        signs them with, which no commit decides. A sim that publishes nowhere gives its downloads
+        neither."""
         if self.publisher.api is None:
             return PackageSettings()
-        key = self.settings.update_key_file
-        return PackageSettings("", self.update_sites(), key if key.is_file() else None)
+        return PackageSettings("", self.update_sites(), self.signing_key())
+
+    def signing_key(self) -> str:
+        """The release service's public key, read again every SIGNING_KEY_SECONDS: empty when it
+        holds none. While the service cannot be reached the key read last stands."""
+        api = self.publisher.api
+        if api is None:
+            return ""
+        read = self._signing_key
+        if read is None or time.monotonic() - read[1] > SIGNING_KEY_SECONDS:
+            try:
+                key = api.signing_key() or ""
+            except ReleaseApiError as error:
+                log.warning("The release service's signing key could not be read: %s", error)
+                key = read[0] if read is not None else ""
+            self._signing_key = (key, time.monotonic())
+        return self._signing_key[0] if self._signing_key else ""
+
+    def signer(self) -> Signer | None:
+        """Has the release service sign downloads, when it holds a key."""
+        api = self.publisher.api
+        return api.sign if api is not None and self.signing_key() else None
 
     def package_settings(self, head: str, project: str, tool_dir: str) -> PackageSettings:
         """What packaging compiles in: the update settings and the tool's version on `head`."""
@@ -262,6 +297,26 @@ class Operations:
             self._window_keys[asked] = window_key(self.settings.repo, head, systems, update)
         return self._window_keys[asked]
 
+    def _earlier_outcome(
+        self,
+        head: str,
+        project: str,
+        tool_dir: str,
+        wanted: str,
+        inputs: tuple[str, ...] = PACKAGE_INPUTS,
+    ) -> str | None:
+        """The newest earlier staging commit whose packaging of the project still holds on
+        `head`, whether it gave downloads or failed: nothing it is built from changed since, and
+        it had the update settings `wanted`."""
+        repo, cache = self.settings.repo, self.settings.cache
+        earlier = run_git(repo, "rev-list", "--first-parent", f"--max-count={PACKAGES_BACK}", head)
+        for older in earlier.split()[1:]:
+            if package_affected(tool_dir, gitrepo.changed_paths(repo, older, head), inputs):
+                return None
+            if package_outcome(cache, older, project) is not None:
+                return older if package_settings(cache, older, project) == wanted else None
+        return None
+
     def _earlier_package(
         self,
         head: str,
@@ -270,25 +325,57 @@ class Operations:
         wanted: str,
         inputs: tuple[str, ...] = PACKAGE_INPUTS,
     ) -> str | None:
-        """The newest earlier staging commit whose downloads of the project still hold on `head`:
-        nothing they are built from changed since, and they have the update settings `wanted`.
-        None too when that commit's packaging failed, which left no downloads to take."""
-        repo, cache = self.settings.repo, self.settings.cache
-        earlier = run_git(repo, "rev-list", "--first-parent", f"--max-count={PACKAGES_BACK}", head)
-        for older in earlier.split()[1:]:
-            if package_affected(tool_dir, gitrepo.changed_paths(repo, older, head), inputs):
-                return None
-            outcome = package_outcome(cache, older, project)
-            if outcome is not None:
-                same = package_settings(cache, older, project) == wanted
-                return older if same and has_downloads(outcome) else None
-        return None
+        """The newest earlier staging commit whose downloads of the project still hold on `head`.
+        None when that commit's packaging failed, which left no downloads to take."""
+        older = self._earlier_outcome(head, project, tool_dir, wanted, inputs)
+        outcome = None if older is None else package_outcome(self.settings.cache, older, project)
+        return older if has_downloads(outcome) else None
+
+    def _build_for_downloads(self, head: str, update: PackageSettings) -> bool:
+        """Builds the unbuilt staging head when a project's packaging on it would not be the
+        same as on an earlier commit: an owner update whose results all stood moved staging to
+        it without a build, and the packaging before it was cut short or had other update
+        settings. True when the head is built now."""
+        asked = (head, update.fingerprint)
+        if asked == self._downloads_held or self._retry_waits(head, ""):
+            return False
+        config = self.config(head)
+        missing = []
+        for name in config.devsim.projects:
+            project = config.known[name]
+            if not project.native and self.window_key(head, update) is None:
+                continue
+            inputs = PACKAGE_INPUTS if project.native else WINDOW_INPUTS
+            wanted = update.fingerprint
+            if self._earlier_outcome(head, name, project.tool_dir, wanted, inputs) is None:
+                missing.append(name)
+        if not missing:
+            self._downloads_held = asked
+            return False
+        log.info("Building staging %s for the downloads of %s", head[:9], ", ".join(missing))
+        try:
+            built_tree(self.settings.repo, head, self.settings.cache, ())
+        except HarnessError as error:
+            if not self.stopping.is_set():
+                log.warning("Staging %s did not build: %s", head[:9], error.message[-2000:])
+                self._retry_later(head, "")
+            return False
+        return not self.stopping.is_set()
+
+    def _retry_waits(self, head: str, project: str) -> bool:
+        return self._package_retry.get((head, project), 0.0) > time.monotonic()
+
+    def _retry_later(self, head: str, project: str) -> None:
+        kept = {key: at for key, at in self._package_retry.items() if key[0] == head}
+        self._package_retry = {**kept, (head, project): time.monotonic() + PACKAGE_RETRY_SECONDS}
 
     def package(self) -> bool:
         """Packages one project of the staging head for download, once its tree is built: a
         native project's programs, or a browser project's desktop version. It takes the downloads
-        of an earlier commit when nothing they are built from changed since, else makes new ones.
-        True when a project was packaged, so staging has builds to publish."""
+        of an earlier commit when nothing they are built from changed since, else makes new ones,
+        building a staging head that an owner update left unbuilt first. Packaging this machine
+        cut short is not kept and runs again after PACKAGE_RETRY_SECONDS. True when a project was
+        packaged, so staging has builds to publish."""
         return self._package(build=True)
 
     def package_ready(self) -> bool:
@@ -300,12 +387,13 @@ class Operations:
 
     def _package(self, build: bool) -> bool:
         head = self.staging_head()
-        if self.built_tree(head) is None:
-            return False
-        cache, config = self.settings.cache, self.config(head)
         # The version takes git to work out, so it is left until a project is packaged: this
         # runs every second, and a packaged head needs only the fingerprint.
         update = self.update_settings()
+        unbuilt = self.built_tree(head) is None
+        if unbuilt and not (build and self._build_for_downloads(head, update)):
+            return False
+        cache, config = self.settings.cache, self.config(head)
         wanted = update.fingerprint
         # Native projects first: a browser project may wait for the desktop window to compile.
         names = sorted(config.devsim.projects, key=lambda name: not config.known[name].native)
@@ -313,7 +401,7 @@ class Operations:
             project = config.known[name]
             # A native project compiles, and a browser project needs a commit with the window.
             left = not build if project.native else self.window_key(head, update) is None
-            if left:
+            if left or self._retry_waits(head, name):
                 continue
             if package_outcome(cache, head, name) is not None:
                 if package_settings(cache, head, name) == wanted:
@@ -327,6 +415,9 @@ class Operations:
             if self.stopping.is_set():
                 forget_package(cache, head, name)
                 return False
+            if package_outcome(cache, head, name) is None:
+                self._retry_later(head, name)
+                return False
             return True
         return False
 
@@ -338,7 +429,8 @@ class Operations:
             return
         systems = self.config(head).devsim.download_systems
         settings = self.package_settings(head, name, tool_dir)
-        self._log_downloads(name, head, package_native(cache, head, name, systems, settings))
+        outcome = package_native(cache, head, name, systems, settings, self.signer())
+        self._log_downloads(name, head, outcome)
 
     def _package_window(
         self, head: str, name: str, tool_dir: str, update: PackageSettings, build: bool
@@ -361,19 +453,25 @@ class Operations:
             return True
         systems = self.config(head).devsim.download_systems
         if runtime is None:
-            if not build:
+            if not build or self._retry_waits(head, key):
                 return False
             runtime = build_runtime(cache, head, key, systems, update)
+            kept = runtime_outcome(cache, key) is not None
             if not self.stopping.is_set():
                 log.log(
                     logging.INFO if has_runtime(runtime) else logging.WARNING,
-                    "The desktop window on %s: %s",
+                    "The desktop window on %s: %s%s",
                     head[:9],
                     "; ".join(runtime.splitlines()),
+                    "" if kept else f" (cut short, built again in {PACKAGE_RETRY_SECONDS} s)",
                 )
+            if not kept:
+                self._retry_later(head, key)
+                return True
         if has_runtime(runtime):
             folder = runtime_folder(cache, key)
-            outcome = package_window(cache, head, name, systems, settings, folder, inputs)
+            signer = self.signer()
+            outcome = package_window(cache, head, name, systems, settings, folder, inputs, signer)
         else:
             outcome = unpackaged(cache, head, name, settings, runtime)
         self._log_downloads(name, head, outcome)
@@ -382,12 +480,14 @@ class Operations:
     def _log_downloads(self, name: str, head: str, outcome: str) -> None:
         if self.stopping.is_set():
             return
+        kept = package_outcome(self.settings.cache, head, name) is not None
         log.log(
             logging.INFO if _packaged(outcome) else logging.WARNING,
-            "%s: downloads on %s: %s",
+            "%s: downloads on %s: %s%s",
             name,
             head[:9],
             "; ".join(outcome.splitlines()),
+            "" if kept else f" (cut short, packaged again in {PACKAGE_RETRY_SECONDS} s)",
         )
 
     def package_problems(self) -> list[str]:

@@ -1,0 +1,9 @@
+// The subnet site as a Cloudflare Worker that serves only its static build. Pages are routed in
+// the URL hash, so every path is a file of dist/. The hosted deploy (services/releases/src/hosting)
+// builds the site with the hosting's coordinator and release service addresses first.
+{
+	"$schema": "../../services/releases/node_modules/wrangler/config-schema.json",
+	"name": "openware-subnet-site",
+	"compatibility_date": "2026-11-01",
+	"assets": { "directory": "./dist" }
+}

@@ -1,9 +1,10 @@
 import hashlib
 import json
+import logging
 import os
 import shutil
 import threading
-from collections.abc import Iterable, Iterator, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -27,12 +28,14 @@ from openware_harness.local.run import command_env, machine_fault, run_command, 
 from openware_harness.local.validation import CODE, run_validation, validation_files
 from openware_harness.locking import exclusive, try_exclusive
 from openware_harness.sandbox.docker import StepResult
+from openware_harness.sandbox.packaging import run_packaging as packaging_step
 from openware_harness.workspace import clone
 from openware_shared.errors import ErrorCode, HarnessError
 from openware_shared.projects import Project, load_projects
 from openware_shared.scoring import load_scoring
 
 INSTALL_SECONDS = 1800
+logger = logging.getLogger("openware.harness")
 BUILD_SECONDS = 3600
 LOG_NATIVE = "native-build.log"
 UNREAD_BY_CHECKS = ("subnet/", "docs/")
@@ -269,6 +272,11 @@ def package_settings(cache: Path, commit: str, project: str) -> str:
     return marker.read_text(encoding="utf-8") if marker.is_file() else ""
 
 
+Signer = Callable[[str, str, str, str], str]
+"""Signs one download: its tool, version, system and SHA-256 to the signature, 128 hex digits.
+The release service holds the key (services/releases/src/signing.ts); packaging never does."""
+
+
 @dataclass(frozen=True, slots=True)
 class PackageSettings:
     """What packaging compiles into a native tool besides its source."""
@@ -276,24 +284,24 @@ class PackageSettings:
     version: str = ""
     sites: tuple[tuple[str, str], ...] = ()
     """The shell origin of each update channel, such as ("stable", "https://openware.example")."""
-    key: Path | None = None
-    """The Ed25519 private key that signs the downloads, as PEM."""
+    public_key: str = ""
+    """The public half of the key the release service signs downloads with, as 64 hex digits,
+    which every program checks its updates against."""
 
     @property
     def fingerprint(self) -> str:
         """Names the sites and key, which no commit records, so a change to them is noticed."""
-        if not self.sites and self.key is None:
+        if not self.sites and not self.public_key:
             return ""
-        key = self.key.read_bytes() if self.key is not None else b""
-        text = json.dumps([list(self.sites), hashlib.sha256(key).hexdigest()])
+        text = json.dumps([list(self.sites), self.public_key])
         return hashlib.sha256(text.encode()).hexdigest()[:16]
 
     def env(self) -> dict[str, str]:
         found = {f"OPENWARE_UPDATE_{channel.upper()}": origin for channel, origin in self.sites}
         if self.version:
             found["OPENWARE_APP_VERSION"] = self.version
-        if self.key is not None:
-            found["OPENWARE_UPDATE_KEY"] = str(self.key)
+        if self.public_key:
+            found["OPENWARE_UPDATE_PUBLIC_KEY"] = self.public_key
         return found
 
 
@@ -303,34 +311,89 @@ def package_native(
     project: str,
     systems: tuple[str, ...] = (),
     settings: PackageSettings | None = None,
+    signer: Signer | None = None,
 ) -> str:
     """Packages a native project of the built base for download, once: the tool's dist folder gets
     its release build for each of `systems`, or for every system this machine can build for, with
-    the version, update sites and signatures `settings` gives. Returns the outcome per system. A
-    failure is an outcome too, and is not tried again on this commit."""
+    the version, update sites and public key `settings` gives, compiled in the packaging sandbox.
+    `signer` then signs each download. Returns the outcome per system. A failure is an outcome
+    too, and is not tried again on this commit, unless it says nothing about the tool
+    (`inconclusive`), or signing failed: that one is not kept, so packaging runs again."""
     done = package_outcome(cache, commit, project)
     if done is not None:
         return done
     settings = settings or PackageSettings()
     directory = cache / "bases" / commit
     repo = directory / "repo"
-    tool = load_projects(repo)[project].tool_dir.removeprefix("tools/")
-    log = directory / "logs" / f"native-package-{project}.log"
-    env = command_env(settings.env())
-    result, lines = _run_packaging(native_package(tool, systems), repo, env, log)
+    tool_dir = load_projects(repo)[project].tool_dir
+    tool = tool_dir.removeprefix("tools/")
+    logged = directory / "logs" / f"native-package-{project}.log"
+    command = native_package(tool, systems)
+    result, lines = _run_packaging(command, repo, settings.env(), logged, (repo / tool_dir,))
     outcome = "\n".join(lines if result.ok else [*lines, "not packaged"])
+    if inconclusive(result):
+        return outcome
+    if result.ok and signer is not None and not _signed(repo / tool_dir / "dist", tool, signer):
+        return f"{outcome}\nnot signed"
     return _record_package(cache, commit, project, settings, outcome)
 
 
+def inconclusive(result: StepResult) -> bool:
+    """Whether a failed packaging or desktop window build says nothing about what it built: it ran
+    over its time, or this machine stopped or killed it or a compiler in it, could not start it
+    or left it without disk."""
+    return not result.ok and (
+        result.timed_out or machine_fault(result) is not None or COMPILER_KILLED in result.output
+    )
+
+
 def _run_packaging(
-    command: tuple[str, ...], repo: Path, env: dict[str, str], log: Path
+    command: tuple[str, ...],
+    repo: Path,
+    env: dict[str, str],
+    logged: Path,
+    writes: tuple[Path, ...] = (),
+    reads: tuple[Path, ...] = (),
 ) -> tuple[StepResult, list[str]]:
-    """Runs a packaging script and gives what it said about each system."""
-    log.unlink(missing_ok=True)
-    result = run_command(command, repo, env, BUILD_SECONDS, log)
-    written = log.read_text(encoding="utf-8", errors="replace") if log.is_file() else ""
+    """Runs a packaging script in the packaging sandbox, with `env` as its only settings, and
+    gives what it said about each system. A sandbox this machine could not build or start says
+    nothing about the tool, so it counts as not started."""
+    logged.unlink(missing_ok=True)
+    try:
+        result = packaging_step(command, repo, env, logged, BUILD_SECONDS, writes, reads)
+    except HarnessError as error:
+        result = StepResult(1, error.message, not_started=True)
+        logged.parent.mkdir(parents=True, exist_ok=True)
+        logged.write_text(error.message, encoding="utf-8")
+    written = logged.read_text(encoding="utf-8", errors="replace") if logged.is_file() else ""
     lines = [line for line in written.splitlines() if line.startswith(("windows: ", "linux: "))]
     return result, lines
+
+
+def sign_downloads(dist: Path, tool: str, signer: Signer) -> None:
+    """Has `signer` sign each download that packaging listed in `dist` without a signature, after
+    checking that the file is the one listed, and writes the signatures into downloads.json."""
+    listing = dist / "downloads.json"
+    downloads = json.loads(listing.read_text(encoding="utf-8"))
+    version = (dist / "version.txt").read_text(encoding="utf-8").strip()
+    for download in downloads:
+        if "signature" in download:
+            continue
+        digest = hashlib.sha256((dist / download["file"]).read_bytes()).hexdigest()
+        if digest != download["sha256"]:
+            raise ValueError(f"{download['file']} is not the file downloads.json lists")
+        download["signature"] = signer(tool, version, download["os"], digest)
+    listing.write_text(json.dumps(downloads) + "\n", encoding="utf-8")
+
+
+def _signed(dist: Path, tool: str, signer: Signer) -> bool:
+    """Signs the downloads in `dist`; False, after logging why, when they could not be."""
+    try:
+        sign_downloads(dist, tool, signer)
+    except Exception as error:
+        logger.warning("The downloads of %s could not be signed: %s", tool, error)
+        return False
+    return True
 
 
 def _record_package(
@@ -393,8 +456,8 @@ def build_runtime(
     """Builds the desktop window `key` in the built base `commit`, once: the cache gets a folder
     with the program for each of `systems` and the update sites and key of `settings` compiled
     in. Returns the outcome per system. A build that fails is an outcome too, kept with the key,
-    so it runs again only when what the program is built from changes. A build this machine
-    stopped, killed or left without disk, or one that ran over its time, is not kept."""
+    so it runs again only when what the program is built from changes, unless it says nothing
+    about the program (`inconclusive`): that one is not kept."""
     done = runtime_outcome(cache, key)
     if done is not None:
         return done
@@ -403,13 +466,12 @@ def build_runtime(
     scratch = folder.with_name(f"{key}.new")
     shutil.rmtree(scratch, ignore_errors=True)
     scratch.mkdir(parents=True)
-    env = command_env(replace(settings or PackageSettings(), version="").env())
+    env = replace(settings or PackageSettings(), version="").env()
     command = window_runtime(str(scratch), systems)
-    result, lines = _run_packaging(
-        command, directory / "repo", env, directory / "logs" / "window-runtime.log"
-    )
+    logged = directory / "logs" / "window-runtime.log"
+    result, lines = _run_packaging(command, directory / "repo", env, logged, (scratch,))
     outcome = "\n".join(lines if result.ok else [*lines, NO_RUNTIME])
-    if not result.ok and (result.timed_out or machine_fault(result) is not None):
+    if inconclusive(result):
         shutil.rmtree(scratch, ignore_errors=True)
         return outcome
     (scratch / "outcome").write_text(outcome, encoding="utf-8")
@@ -470,22 +532,29 @@ def package_window(
     settings: PackageSettings,
     runtime: Path,
     inputs: str = "",
+    signer: Signer | None = None,
 ) -> str:
     """Packages a browser project of the built base as a desktop app for download, once: its dist
     folder gets, beside the browser build, the desktop window from `runtime` holding the built
-    tool and shell, for each of `systems`, with the version and signatures `settings` gives.
-    Returns the outcome per system, as `package_native` does. `inputs` names what the downloads
-    are made from (`window_inputs`), for a later base to take them over."""
+    tool and shell, for each of `systems`, with the version `settings` gives, which `signer` then
+    signs. Returns the outcome per system, and keeps it, as `package_native` does. `inputs` names
+    what the downloads are made from (`window_inputs`), for a later base to take them over."""
     done = package_outcome(cache, commit, project)
     if done is not None:
         return done
     directory = cache / "bases" / commit
     repo = directory / "repo"
-    tool = load_projects(repo)[project].tool_dir.removeprefix("tools/")
-    log = directory / "logs" / f"window-package-{project}.log"
-    env = command_env({**settings.env(), "OPENWARE_WINDOW_RUNTIME": str(runtime)})
-    result, lines = _run_packaging(window_package(tool, systems), repo, env, log)
+    tool_dir = load_projects(repo)[project].tool_dir
+    tool = tool_dir.removeprefix("tools/")
+    logged = directory / "logs" / f"window-package-{project}.log"
+    env = {**settings.env(), "OPENWARE_WINDOW_RUNTIME": str(runtime)}
+    command = window_package(tool, systems)
+    result, lines = _run_packaging(command, repo, env, logged, (repo / tool_dir,), (runtime,))
     outcome = "\n".join(lines if result.ok else [*lines, "not packaged"])
+    if inconclusive(result):
+        return outcome
+    if result.ok and signer is not None and not _signed(repo / tool_dir / "dist", tool, signer):
+        return f"{outcome}\nnot signed"
     return _record_package(cache, commit, project, settings, outcome, inputs)
 
 
@@ -527,9 +596,11 @@ def reuse_window_package(
 def has_downloads(outcome: str | None) -> bool:
     """Whether packaging ran to its end and gave a download for at least one system. Only then
     does the tool have a dist folder that packaging wrote: a run removes the folder it finds
-    before it builds, so one that failed leaves none."""
+    before it builds, so one that failed leaves none. Downloads that could not be signed are
+    none either."""
     lines = (outcome or "").splitlines()
-    return "not packaged" not in lines and any(": packaged " in line for line in lines)
+    unfinished = "not packaged" in lines or "not signed" in lines
+    return not unfinished and any(": packaged " in line for line in lines)
 
 
 def reuse_package(cache: Path, project: str, tool_dir: str, source: str, commit: str) -> bool:

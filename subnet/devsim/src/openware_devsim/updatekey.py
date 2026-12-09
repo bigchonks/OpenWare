@@ -1,5 +1,6 @@
-"""The key that signs desktop downloads: an Ed25519 private key in PEM, made and read with OpenSSL,
-as scripts/native-package.sh reads it."""
+"""The key that signs the dev site's desktop downloads: an Ed25519 private key in PEM, made and read
+with OpenSSL. The local stack's release service signs with it (--signing-key-file); packaging
+never reads it."""
 
 import subprocess
 from pathlib import Path

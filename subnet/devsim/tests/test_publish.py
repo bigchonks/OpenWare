@@ -26,8 +26,15 @@ OTHER = {
 
 
 class FakeReleases:
-    def __init__(self, staging: list[dict[str, Any]], production: list[dict[str, Any]]) -> None:
+    def __init__(
+        self,
+        staging: list[dict[str, Any]],
+        production: list[dict[str, Any]],
+        public_key: str | None = None,
+    ) -> None:
         self.current = {"staging": staging, "production": production}
+        self.public_key = public_key
+        """The public half of the service's signing key, when it holds one."""
         self.builds: set[tuple[str, str]] = set()
         self.calls: list[str] = []
         self.schedule: dict[str, Any] | None = None
@@ -63,6 +70,13 @@ class FakeReleases:
         self.current["production"] = list(self.current["staging"])
         self.calls.append("promote")
         return {"release": {"id": "p"}, "promoted": True}
+
+    def signing_key(self) -> str | None:
+        return self.public_key
+
+    def sign(self, tool: str, version: str, system: str, sha256: str) -> str:
+        self.calls.append(f"sign {tool} {version} {system}")
+        return "ab" * 64
 
 
 def built(root: Path, content: str) -> Path:

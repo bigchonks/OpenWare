@@ -169,14 +169,14 @@ The lockfile changes outside the repository when a crate is added, since the rep
 ## Package
 
 ```sh
-OPENWARE_UPDATE_STABLE=<production shell> OPENWARE_UPDATE_PREVIEW=<staging shell> OPENWARE_UPDATE_KEY=<update-key.pem> \
+OPENWARE_UPDATE_STABLE=<production shell> OPENWARE_UPDATE_PREVIEW=<staging shell> OPENWARE_UPDATE_PUBLIC_KEY=<public key> \
   scripts/window-runtime.sh --out target/window/runtime
-OPENWARE_APP_VERSION=<version> OPENWARE_UPDATE_KEY=<update-key.pem> OPENWARE_WINDOW_RUNTIME=target/window/runtime \
+OPENWARE_APP_VERSION=<version> OPENWARE_WINDOW_RUNTIME=target/window/runtime \
   scripts/window-package.sh <tool>
 ```
 
-The first command compiles the program for Windows and Linux, with the two websites and the public half of the key in it. The second needs the tool's built app in `tools/<tool>/dist` and the built shell in `apps/shell/dist`. It puts the bundle after the program and writes the downloads into `tools/<tool>/dist`, with `downloads.json` and `version.txt`, as packaging a native tool does. It compiles nothing.
+The first command compiles the program for Windows and Linux, with the two websites and the public half of the release service's key in it. The second needs the tool's built app in `tools/<tool>/dist` and the built shell in `apps/shell/dist`. It puts the bundle after the program and writes the downloads into `tools/<tool>/dist`, unsigned, with `downloads.json` and `version.txt`, as packaging a native tool does. It compiles nothing. The release service then signs them ([platform.md](../../docs/platform.md#signing)).
 
-The sim does both for its browser projects ([devsim](../../docs/devsim.md)). Sign with the key the Openware app was packaged with: the Openware app installs only what that key signed.
+The sim and the releaser do both for their browser projects, in the packaging sandbox ([devsim](../../docs/devsim.md)). The Openware app installs only what the key it was packaged with signed, so each website's apps are signed by that website's release service.
 
 The Windows download is one file. Building refuses a Windows program that would need the engine's loader library beside it when it starts.

@@ -6,17 +6,27 @@ const PLAIN_TOKEN = /^[A-Za-z0-9._~+/=-]+$/;
 
 /**
  * Writes the env file wrangler loads for the release service into `stateDir`, readable by this
- * user only, and returns its path. A file left there by an earlier stack is replaced.
+ * user only, and returns its path. A file left there by an earlier stack is replaced. With a
+ * signing key, a PEM private key, the service also signs downloads: the key goes on one line,
+ * which the service reads as it reads a PEM's lines.
  */
-export function writeTokenFile(stateDir: string, token: string): string {
+export function writeTokenFile(stateDir: string, token: string, signingKey?: string): string {
 	if (token === "") throw new Error("The release token is empty");
 	if (!PLAIN_TOKEN.test(token))
 		throw new Error("The release token may only hold letters, digits and . _ ~ + / = -");
+	const lines = [`ADMIN_TOKEN=${token}`];
+	if (signingKey !== undefined) {
+		const key = signingKey.replace(/\s+/g, "").replaceAll("-----BEGINPRIVATEKEY-----", "");
+		const body = key.replaceAll("-----ENDPRIVATEKEY-----", "");
+		if (!/^[A-Za-z0-9+/=]+$/.test(body))
+			throw new Error("The signing key must be a PEM private key");
+		lines.push(`UPDATE_SIGNING_KEY=-----BEGIN PRIVATE KEY-----${body}-----END PRIVATE KEY-----`);
+	}
 	const file = resolve(stateDir, "release-service.env");
 	mkdirSync(stateDir, { recursive: true });
 	// The mode applies only to a file that is created.
 	rmSync(file, { force: true });
-	writeFileSync(file, `ADMIN_TOKEN=${token}\n`, { mode: 0o600 });
+	writeFileSync(file, `${lines.join("\n")}\n`, { mode: 0o600 });
 	return file;
 }
 

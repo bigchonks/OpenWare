@@ -1,11 +1,14 @@
 import { handleAdmin } from "./admin.ts";
 import { scheduledPromotion } from "./operations.ts";
+import { UpdateSigner } from "./signing.ts";
 import { ReleaseStore, type WritableBucket } from "./store.ts";
 
-/** Bindings and settings from wrangler.jsonc. ADMIN_TOKEN is a secret. */
+/** Bindings and settings from wrangler.jsonc. ADMIN_TOKEN and UPDATE_SIGNING_KEY are secrets. */
 interface Env {
 	RELEASES: WritableBucket;
 	ADMIN_TOKEN?: string;
+	/** The Ed25519 private key, as PEM, that signs every download. Without it nothing is signed. */
+	UPDATE_SIGNING_KEY?: string;
 	/** Origins of the subnet site, which may call this API from a browser. */
 	ALLOWED_ORIGINS?: unknown;
 }
@@ -25,6 +28,15 @@ function withCors(response: Response, origin: string): Response {
 	return new Response(response.body, { status: response.status, headers });
 }
 
+let signer: { pem: string; made: Promise<UpdateSigner> } | undefined;
+
+/** The signer for the key now set, made once for each key. */
+function signerFor(pem: string | undefined): Promise<UpdateSigner | undefined> {
+	if (pem === undefined || pem === "") return Promise.resolve(undefined);
+	if (signer?.pem !== pem) signer = { pem, made: UpdateSigner.fromPem(pem) };
+	return signer.made;
+}
+
 export default {
 	async fetch(request: Request, env: Env): Promise<Response> {
 		if (new URL(request.url).pathname === "/health") return new Response("ok");
@@ -36,7 +48,12 @@ export default {
 				: new Response(null, { status: 403 });
 		const store = new ReleaseStore(env.RELEASES);
 		const response = await handleAdmin(
-			{ store, token: env.ADMIN_TOKEN, now: () => new Date() },
+			{
+				store,
+				token: env.ADMIN_TOKEN,
+				now: () => new Date(),
+				signer: () => signerFor(env.UPDATE_SIGNING_KEY),
+			},
 			request,
 		);
 		return cors && origin !== null ? withCors(response, origin) : response;

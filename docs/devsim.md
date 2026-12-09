@@ -132,9 +132,9 @@ Packaging compiles three things into a native tool and into the desktop window (
 |---|---|
 | Its version | The staging commit, as below |
 | Where it looks for updates | The platform's environments file, `/root/.openware-dev/environments.json` or `--environments-file`, the same file the platform's stack reads: the production shell is the Stable channel and the staging shell the Preview channel |
-| The key it trusts | The signing key, `/root/.openware-dev/update-key.pem` or `--update-key-file`. `openware-devsim update-key` makes it once and prints its public half |
+| The key it trusts | The public half of the release service's signing key, which `GET /admin/signing-key` answers. The service on the local stack signs with `/root/.openware-dev/update-key.pem` (`pnpm stack --signing-key-file`); `openware-devsim update-key` makes that key once and prints its public half |
 
-Without the environments file a tool has no site to update from. Without the key its downloads are unsigned, and installed tools offer the download page instead of installing. Back the key up: installed tools accept only updates signed with it. When the file or the key changes, the staging head is packaged again. A sim started with `--no-publish` compiles in the version only.
+Packaging runs in the packaging sandbox, with no network and no secret, and the release service then signs each download ([platform.md](platform.md#signing)): the sim never reads the private key. Without the environments file a tool has no site to update from. While the release service holds no key the downloads are unsigned, and installed tools offer the download page instead of installing. Back the key up: installed tools accept only updates signed with it. When the file or the key changes, the staging head is packaged again. A sim started with `--no-publish` compiles in the version only.
 
 ### Versions and what's new
 
@@ -196,11 +196,11 @@ From `subnet/`, `uv run openware-devsim [--data DIR] [--source PATH] [--server U
 | Command | Does |
 |---|---|
 | `init` | Creates the data folder: the repository from the `--source` working tree (files git tracks or would track, so ignored files such as `.env` stay out), the database and the owner token. |
-| `serve [--host 127.0.0.1] [--port 8180] [--public-url URL] [--serve-ports 8181,8182] [--release-api URL] [--release-token-file PATH] [--environments-file PATH] [--accounts-env-file PATH] [--update-key-file PATH] [--no-publish] [--round-minutes N] [--reconcile-seconds 60] [--jobs 3]` | Runs the API, git, the results pages, the round clock and the worker. `--host` is the address it listens on, `--reconcile-seconds` how often it checks the release service, and `--jobs` how many check steps run at the same time. |
+| `serve [--host 127.0.0.1] [--port 8180] [--public-url URL] [--serve-ports 8181,8182] [--release-api URL] [--release-token-file PATH] [--environments-file PATH] [--accounts-env-file PATH] [--no-publish] [--round-minutes N] [--reconcile-seconds 60] [--jobs 3]` | Runs the API, git, the results pages, the round clock and the worker. `--host` is the address it listens on, `--reconcile-seconds` how often it checks the release service, and `--jobs` how many check steps run at the same time. |
 | `miner add NAME [--direct]`, `miner list`, `miner revoke NAME` | Miner tokens. A new token is printed once. `--direct` allows the miner [direct merges](#direct-merges). |
 | `miner direct NAME on\|off` | Allows or stops a miner's direct merges. |
 | `owner-token [--rotate]` | Prints or replaces the owner token. |
-| `update-key [--update-key-file PATH]` | Makes the key that signs desktop downloads if there is none, and prints its public half. It never replaces a key. |
+| `update-key [--update-key-file PATH]` | Makes the key the local stack's release service signs desktop downloads with if there is none, and prints its public half. It never replaces a key. |
 | `round status`, `round close [--project PROJECT]` | Each project's latest round; close every open round now, or one project's. |
 | `update [--retire PATH ...] [--reset PROJECT ...]` | As soon as the worker is free, copies the owner's files (spec, validation tests, docs, everything outside the sim's tool directories but the spec drafts, and the files miners may not change inside them, such as `package.json` and `bench/`) on top of staging, and deletes the browser tests given with `--retire` (files under `tools/<tool>/tests/e2e/`). `--reset` puts a project's tool directory back to the owner's copy too, dropping everything miners merged into it, for a spec that starts the tool over. The server prepares that commit for every project first, and moves staging to it only if it builds and passes the static steps. Open rounds keep their base; each project's next round opens on the update. A refused update is shown on the owner and rounds pages, also after a restart, and staging stays as it was. A queued update outlives a restart. The owner page has the same action. |
 | `promote [--no-wait]` | The bigger test, then production. |

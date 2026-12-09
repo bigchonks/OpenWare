@@ -255,9 +255,6 @@ def parser() -> argparse.ArgumentParser:
         help="the accounts service's credentials, as the platform stack's --accounts-env; the owner page writes it",
     )
     serve_args.add_argument(
-        "--update-key-file", help="the Ed25519 private key that signs desktop downloads"
-    )
-    serve_args.add_argument(
         "--no-publish", action="store_true", help="do not publish to a release service"
     )
     serve_args.add_argument("--round-minutes", type=float)
@@ -280,7 +277,9 @@ def parser() -> argparse.ArgumentParser:
         "--rotate", action="store_true"
     )
     commands.add_parser(
-        "update-key", help="create the key that signs desktop downloads, and print its public half"
+        "update-key",
+        help="create the key the local stack's release service signs desktop downloads with, "
+        "and print its public half",
     ).add_argument("--update-key-file")
     rounds = commands.add_parser("round").add_subparsers(dest="round_command", required=True)
     rounds.add_parser("status", help="each project's latest round")

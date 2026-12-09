@@ -321,7 +321,7 @@ def _parser() -> argparse.ArgumentParser:
     setup.add_argument(
         "--server",
         default=None,
-        help="Sim server, such as https://openware-sim.example.com; or OPENWARE_DEVSIM_SERVER in .env",
+        help="Sim server, such as https://sim.openware.app; or OPENWARE_DEVSIM_SERVER in .env",
     )
     setup.add_argument(
         "--token", default=None, help="Miner token; or OPENWARE_DEVSIM_TOKEN in the clone's .env"

@@ -10,8 +10,8 @@
 # on standard output; the script fails when none can. Needs tools/<tool>/dist and apps/shell/dist.
 # The publisher sets these in the environment:
 #   OPENWARE_APP_VERSION     the version the download shows, such as 0.1.47
-#   OPENWARE_UPDATE_KEY      the Ed25519 private key file (PEM) that signs each download; it needs the
-#                         version
+#   (nothing signs here: downloads.json lists each file without a signature, and the release
+#   service signs them afterwards)
 #   OPENWARE_WINDOW_RUNTIME  a folder that holds the desktop window as scripts/window-runtime.sh
 #                         leaves it. Without it the script builds the window into
 #                         target/window/runtime, with OPENWARE_UPDATE_STABLE and OPENWARE_UPDATE_PREVIEW
@@ -33,14 +33,9 @@ for name in "${written[@]}"; do rm -f "$dist/$name"; done
 [ -f "$dist/index.html" ] || { echo "$dist: no built browser app" >&2; exit 2; }
 [ -f apps/shell/dist/index.html ] || { echo "apps/shell/dist: the shell is not built" >&2; exit 2; }
 version="${OPENWARE_APP_VERSION:-0.0.0}"
-key="${OPENWARE_UPDATE_KEY:-}"
 if ! [[ "$version" =~ ^[0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6}$ ]]; then
 	echo "OPENWARE_APP_VERSION must be major.minor.patch, not $version" >&2
 	exit 2
-fi
-if [ -n "$key" ]; then
-	[ -n "${OPENWARE_APP_VERSION:-}" ] || { echo "OPENWARE_UPDATE_KEY needs OPENWARE_APP_VERSION: a signature names the version" >&2; exit 2; }
-	[ -f "$key" ] || { echo "$key: no such key file" >&2; exit 2; }
 fi
 
 runtime="${OPENWARE_WINDOW_RUNTIME:-}"
@@ -51,7 +46,6 @@ fi
 
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
-hex() { od -An -v -tx1 | tr -d ' \n'; }
 entries=()
 
 bundle() {
@@ -61,19 +55,11 @@ bundle() {
 		--tool "$tool" --system "$1" --version "$version" --out "$work/bundle" "${leave[@]}"
 }
 
-# The same text scripts/native-package.sh signs, which the app checks before it installs an update.
 record() {
 	local system="$1" file="$2" size sha
 	size="$(stat -c %s "$work/$file")"
 	sha="$(sha256sum "$work/$file" | cut -d' ' -f1)"
-	local signature=""
-	if [ -n "$key" ]; then
-		printf 'openware-update-v1\n%s\n%s\n%s\nx86_64\n%s\n' "$tool" "$version" "$system" "$sha" >"$work/message"
-		signature="$(openssl pkeyutl -sign -inkey "$key" -rawin -in "$work/message" | hex)"
-		[ ${#signature} -eq 128 ] || { echo "$system: signing $file failed" >&2; exit 1; }
-		signature=",\"signature\":\"$signature\""
-	fi
-	entries+=("{\"os\":\"$system\",\"arch\":\"x86_64\",\"file\":\"$file\",\"size\":$size,\"sha256\":\"$sha\"$signature}")
+	entries+=("{\"os\":\"$system\",\"arch\":\"x86_64\",\"file\":\"$file\",\"size\":$size,\"sha256\":\"$sha\"}")
 	echo "$system: packaged $file, $size bytes"
 }
 

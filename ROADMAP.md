@@ -16,7 +16,7 @@ This roadmap delivers [PLAN.md](PLAN.md) in phases, ordered by dependency: each 
 | 10 | Mainnet and launch | Phase 9 | Subnet on mainnet, product hosted, free and paid plans public |
 | 11 | Expansion | Phase 10 | More projects, user-driven spec, desktop app |
 
-Phases 4 to 8 run on a local chain, with simulated miners making real changes to the PDF toolkit. Nothing is hosted until Phase 10.
+Phases 4 to 8 run on a local chain, with simulated miners making real changes to the PDF toolkit. The testnet of Phase 9 is hosted as production will be: the platform on Cloudflare at openware.app, the owner services and a validator on one server, and the image, blobs and backups on Hippius.
 
 ## Phase 1: Tool platform
 
@@ -188,7 +188,8 @@ Exit criteria:
 
 Deliverables:
 
-- [ ] Subnet registered on testnet, hyperparameters set as in `PLAN.md` section 3
+- [x] Subnet registered on testnet, hyperparameters set as in `PLAN.md` section 3
+- [x] Hosted as production: the shell, the tool origins, accounts, staging and production on Cloudflare, the subnet services on one server, the subnet image and blobs on Hippius, daily backups ([platform.md](docs/platform.md#hosting), [operations guide](docs/guides/operations.md))
 - [ ] The PDF toolkit spec opened to miners
 - [ ] 5 to 10 invited miners and 2 external validators
 - [ ] Red-team exercise: invite miners to attack scope rules, sandbox and scoring for bounties
@@ -206,7 +207,7 @@ Exit criteria:
 Deliverables:
 
 - [ ] Mainnet subnet registration, identity and owner multisig
-- [ ] Hosting live on Cloudflare: the shell, the tool origins, staging and production
+- [x] Hosting live on Cloudflare: the shell, the tool origins, staging and production (since the testnet)
 - [ ] Public free tier and the Openware plan
 - [ ] Landing pages for search traffic
 - [ ] Trademark search done, original names chosen, terms of service and privacy policy published

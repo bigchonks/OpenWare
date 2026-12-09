@@ -7,6 +7,7 @@ import time
 from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -25,6 +26,7 @@ from openware_harness.local.base import (
     BaseTree,
     PackageSettings,
     ProjectRun,
+    forget_package,
     load_base,
     package_outcome,
     runtime_folder,
@@ -288,11 +290,19 @@ def test_downloads_are_built_once_and_stand_until_the_tool_changes(
     packaged: list[str] = []
     outcomes = ["linux: packaged app, 1 bytes", "windows: the build failed\nlinux: packaged app, 1"]
 
+    signers: list[Any] = []
+
     def package(
-        _cache: Path, commit: str, project: str, systems: tuple[str, ...], given: PackageSettings
+        _cache: Path,
+        commit: str,
+        project: str,
+        systems: tuple[str, ...],
+        given: PackageSettings,
+        signer: Any = None,
     ) -> str:
         assert systems == ops.config(commit).devsim.download_systems == ("windows",)
         seen.append(given)
+        signers.append(signer)
         packaged.append(commit)
         (cache / "bases" / commit / f"package-{project}.settings").write_text(given.fingerprint)
         dist = cache / "bases" / commit / "repo/tools" / project / "dist"
@@ -306,12 +316,17 @@ def test_downloads_are_built_once_and_stand_until_the_tool_changes(
         (cache / "bases" / commit / "built").write_text(commit)
         return commit
 
+    builds: list[str] = []
+
+    def build_tree(_repo: Path, commit: str, _cache: Path, _projects: Any = None) -> Path:
+        builds.append(built(commit))
+        return cache / "bases" / commit / "repo"
+
     monkeypatch.setattr(worker, "package_native", package)
+    monkeypatch.setattr(worker, "built_tree", build_tree)
     first = ops.staging_head()
     seen: list[PackageSettings] = []
-    assert not ops.package(), "a tree that is not built yet has nothing to package"
-    built(first)
-    assert ops.package() and packaged == [first]
+    assert ops.package() and builds == packaged == [first], "an unbuilt head is built for them"
     assert not ops.package()
     assert ops.package_problems() == []
 
@@ -335,23 +350,24 @@ def test_downloads_are_built_once_and_stand_until_the_tool_changes(
     ]
     listed = settings.data / "environments.json"
     listed.write_text(json.dumps(environments))
-    key = settings.data / "update-key.pem"
-    key.write_text("key")
-    ops.settings = replace(settings, environments_file=listed, update_key_file=key)
-    ops.publisher.api = FakeReleases([], [])
+    ops.settings = replace(settings, environments_file=listed)
+    ops.publisher.api = releases = FakeReleases([], [], public_key="cd" * 32)
     outcomes.append("windows: packaged app, 1 bytes")
     assert ops.package() and packaged == [first, changed, changed], "new update settings"
     sites = (
         ("stable", "https://openware.example"),
         ("preview", "https://staging.openware.example"),
     )
-    assert seen[-1] == PackageSettings("0.0.2", sites, key)
+    assert seen[-1] == PackageSettings("0.0.2", sites, "cd" * 32)
     assert seen[-1].env() == {
         "OPENWARE_APP_VERSION": "0.0.2",
         "OPENWARE_UPDATE_STABLE": "https://openware.example",
         "OPENWARE_UPDATE_PREVIEW": "https://staging.openware.example",
-        "OPENWARE_UPDATE_KEY": str(key),
+        "OPENWARE_UPDATE_PUBLIC_KEY": "cd" * 32,
     }
+    assert [*signers[:2], signers[-1]] == [None, None, releases.sign], (
+        "a sim that publishes nowhere signs nothing; else the release service signs"
+    )
     assert not ops.package()
     moved = built(staging.commit("docs/a.md"))
     assert ops.package() and packaged == [first, changed, changed], "signed downloads carry over"
@@ -895,7 +911,7 @@ class Packaging:
 
     def package(
         self, _cache: Path, commit: str, project: str, systems: tuple[str, ...],
-        given: PackageSettings, runtime: Path, inputs: str,
+        given: PackageSettings, runtime: Path, inputs: str, signer: Any = None,
     ) -> str:  # fmt: skip
         assert systems == ("windows",) and (runtime / "outcome").read_text() == WINDOW_BUILT
         self.packaged.append((commit, project))
@@ -905,7 +921,13 @@ class Packaging:
         return self._marked(commit, project, given, inputs)
 
     def native(
-        self, _cache: Path, commit: str, project: str, _systems: Any, given: PackageSettings
+        self,
+        _cache: Path,
+        commit: str,
+        project: str,
+        _systems: Any,
+        given: PackageSettings,
+        _signer: Any = None,
     ) -> str:
         self.dist(commit, project).mkdir(parents=True, exist_ok=True)
         (self.dist(commit, project) / "app").write_text(commit)
@@ -1003,6 +1025,71 @@ def test_desktop_downloads_are_there_before_staging_is_published_and_stand_while
     assert packaging.packaged[3:] == [(rebuilt, AUDIO)], "other files, whatever git says"
     assert packaging.download(rebuilt, PDF) == changed
     assert packaging.versions[rebuilt, AUDIO] == packaging.versions[window, AUDIO]
+
+
+def test_an_unbuilt_staging_head_is_built_only_for_downloads_it_cannot_take_over(
+    packaging: Packaging, settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ops, staging, cache = packaging.ops, packaging.staging, settings.cache
+    builds: list[str] = []
+
+    def build_tree(_repo: Path, commit: str, _cache: Path, _projects: Any = None) -> Path:
+        builds.append(packaging.built(commit))
+        return cache / "bases" / commit / "repo"
+
+    monkeypatch.setattr(worker, "built_tree", build_tree)
+    window = packaging.windowed()
+    staging.commit("docs/a.md")
+    assert not ops.package() and builds == [], "every download stands from the commit before"
+
+    forget_package(cache, window, NATIVE)
+    later = staging.commit("docs/b.md")
+    assert packaging.all() == 3 and builds == [later], "its packaging there was cut short"
+    assert (packaging.dist(later, NATIVE) / "app").read_text() == later
+    assert packaging.download(later, PDF) == window, "the desktop versions are taken over"
+
+    (cache / "bases" / later / f"package-{NATIVE}").write_text(
+        "linux: the build failed\nnot packaged"
+    )
+    staging.commit("docs/c.md")
+    assert not ops.package() and builds == [later], "a failure that holds is not made again"
+
+
+def test_packaging_this_machine_cut_short_runs_again_after_a_pause(
+    packaging: Packaging, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ops, staging = packaging.ops, packaging.staging
+    clock = [time.monotonic()]
+    monkeypatch.setattr(worker, "time", SimpleNamespace(monotonic=lambda: clock[0], time=time.time))
+    window = packaging.windowed()
+    head = packaging.built(staging.commit(f"tools/{NATIVE}/src/main.rs"))
+    calls: list[str] = []
+
+    def cut_short(_cache: Path, commit: str, *_: Any) -> str:
+        calls.append(commit)
+        return "linux: packaged app, 1 bytes\nnot packaged"
+
+    monkeypatch.setattr(worker, "package_native", cut_short)
+    assert not ops.package() and calls == [head], "nothing new to publish"
+    assert packaging.all() == 2 and calls == [head], "the other apps go on, and it waits"
+    clock[0] += worker.PACKAGE_RETRY_SECONDS + 1
+    monkeypatch.setattr(worker, "package_native", packaging.native)
+    assert ops.package() and package_outcome(packaging.cache, head, NATIVE) == PACKAGED
+
+    def window_cut_short(_cache: Path, commit: str, *_: Any) -> str:
+        packaging.windows.append(commit)
+        return "windows: the build failed\nnot built"
+
+    monkeypatch.setattr(worker, "build_runtime", window_cut_short)
+    moved = packaging.built(staging.commit("apps/window/src/cli.rs"))
+    assert ops.package(), "the native project"
+    assert not ops.package() and not ops.package()
+    assert packaging.windows == [window, moved], "the window is built once for both apps"
+    assert package_outcome(packaging.cache, moved, PDF) is None
+    assert package_outcome(packaging.cache, moved, AUDIO) is None, "neither is recorded as failed"
+    clock[0] += worker.PACKAGE_RETRY_SECONDS + 1
+    monkeypatch.setattr(worker, "build_runtime", packaging.build)
+    assert packaging.all() == 2 and packaging.windows == [window, moved, moved]
 
 
 def test_a_desktop_window_that_does_not_build_leaves_the_browser_apps_without_downloads(

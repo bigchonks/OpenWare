@@ -1,3 +1,4 @@
+import hashlib
 import json
 import shutil
 import subprocess
@@ -9,6 +10,7 @@ import pytest
 from openware_harness.gates.build import Step, native_headless
 from openware_harness.local import base
 from openware_harness.local.browser import title_filter
+from openware_harness.local.run import run_command
 from openware_harness.local.validation import CODE, CodeResult
 from openware_harness.sandbox.docker import KILLED, StepResult
 from openware_shared.errors import ErrorCode, HarnessError
@@ -27,6 +29,20 @@ RUSTC_KILLED = """error: could not compile `app` (bin "headless")
 Caused by:
   process didn't exit successfully: `rustc --crate-name headless` (signal: 9, SIGKILL: kill)
 """
+
+
+@pytest.fixture(autouse=True)
+def packaging_on_this_machine(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, str]]:
+    """The packaging scripts here are stand-ins, run on this machine instead of in the packaging
+    sandbox, which needs Docker. Each run's settings are noted: they are all it gets."""
+    given: list[dict[str, str]] = []
+
+    def step(command, repo, env, log, timeout, writes=(), reads=()):  # type: ignore[no-untyped-def]
+        given.append(env)
+        return run_command(command, repo, {"PATH": "/usr/bin:/bin", **env}, timeout, log)
+
+    monkeypatch.setattr(base, "packaging_step", step)
+    return given
 
 
 def test_the_title_filter_matches_whole_titles_at_the_end() -> None:
@@ -221,6 +237,8 @@ def test_a_bases_static_steps_fail_it_only_by_its_own_fault_and_a_native_tools_r
 
 PACKAGE_SCRIPT = """#!/usr/bin/env bash
 echo "run${2:+ $2}" >>"$(dirname "$0")/../runs.txt"
+[ -f "$(dirname "$0")/../stopped" ] && kill -TERM $$
+[ -f "$(dirname "$0")/../compiler-killed" ] && { echo "rustc (signal: 9, SIGKILL: kill)"; exit 101; }
 echo "windows: skipped, the MinGW compiler is not installed"
 [ -f "$(dirname "$0")/../broken" ] && { echo "linux: the build failed"; exit 1; }
 mkdir -p "tools/$1/dist"
@@ -257,6 +275,70 @@ def test_a_native_tool_is_packaged_once_and_its_downloads_carry_over(tmp_path: P
     assert not base.reuse_package(tmp_path, "app", "tools/app", "c0", "c2")
 
 
+SIGNED = "ab" * 64
+
+
+def _signer(calls: list[tuple[str, str, str, str]], fails: bool = False) -> base.Signer:
+    def sign(tool: str, version: str, system: str, sha256: str) -> str:
+        calls.append((tool, version, system, sha256))
+        if fails:
+            raise ConnectionError("the release service is unreachable")
+        return SIGNED
+
+    return sign
+
+
+def test_packaging_gets_only_its_settings_and_the_service_signs_each_download(
+    tmp_path: Path, packaging_on_this_machine: list[dict[str, str]]
+) -> None:
+    repo = _built_base(tmp_path, "c1")
+    (repo / "scripts/native-package.sh").write_text(
+        PACKAGE_SCRIPT
+        + 'sha=$(sha256sum "tools/$1/dist/$1-linux-x86_64.tar.gz" | cut -d" " -f1)\n'
+        + 'echo "[{\\"os\\":\\"linux\\",\\"arch\\":\\"x86_64\\",\\"file\\":\\"$1-linux-x86_64.tar.gz\\",'
+        + '\\"size\\":4,\\"sha256\\":\\"$sha\\"}]" >"tools/$1/dist/downloads.json"\n'
+        + 'echo "$OPENWARE_APP_VERSION" >"tools/$1/dist/version.txt"\n'
+    )
+    settings = base.PackageSettings("0.1.4", (("stable", "https://o.example"),), "cd" * 32)
+    calls: list[tuple[str, str, str, str]] = []
+    outcome = base.package_native(tmp_path, "c1", "app", ("linux",), settings, _signer(calls))
+    assert base.has_downloads(outcome)
+    assert packaging_on_this_machine == [
+        {
+            "OPENWARE_UPDATE_STABLE": "https://o.example",
+            "OPENWARE_APP_VERSION": "0.1.4",
+            "OPENWARE_UPDATE_PUBLIC_KEY": "cd" * 32,
+        }
+    ], "no key, token or other setting of this machine reaches the code it compiles"
+    dist = repo / "tools/app/dist"
+    sha = hashlib.sha256((dist / "app-linux-x86_64.tar.gz").read_bytes()).hexdigest()
+    assert calls == [("app", "0.1.4", "linux", sha)]
+    assert json.loads((dist / "downloads.json").read_text())[0]["signature"] == SIGNED
+
+
+def test_downloads_the_service_could_not_sign_are_not_kept(tmp_path: Path) -> None:
+    repo = _built_base(tmp_path, "c1")
+    dist = repo / "tools/app/dist"
+    script = repo / "scripts/native-package.sh"
+    script.write_text(
+        PACKAGE_SCRIPT
+        + 'echo "[{\\"os\\":\\"linux\\",\\"file\\":\\"$1-linux-x86_64.tar.gz\\",\\"sha256\\":\\"0\\"}]"'
+        + ' >"tools/$1/dist/downloads.json"\necho 0.1.4 >"tools/$1/dist/version.txt"\n'
+    )
+    calls: list[tuple[str, str, str, str]] = []
+    outcome = base.package_native(tmp_path, "c1", "app", settings=None, signer=_signer(calls))
+    assert outcome.splitlines()[-1] == "not signed", "a file other than the one listed"
+    assert calls == [] and base.package_outcome(tmp_path, "c1", "app") is None
+    sha = hashlib.sha256(b"app\n").hexdigest()
+    script.write_text(
+        script.read_text().replace('\\"sha256\\":\\"0\\"', f'\\"sha256\\":\\"{sha}\\"')
+    )
+    failing = base.package_native(tmp_path, "c1", "app", signer=_signer(calls, fails=True))
+    assert failing.splitlines()[-1] == "not signed" and len(calls) == 1
+    assert base.package_outcome(tmp_path, "c1", "app") is None, "packaged again once it can sign"
+    assert "signature" not in json.loads((dist / "downloads.json").read_text())[0]
+
+
 def test_a_package_that_fails_is_recorded_and_not_tried_again(tmp_path: Path) -> None:
     repo = _built_base(tmp_path, "c1")
     (repo / "broken").touch()
@@ -265,6 +347,25 @@ def test_a_package_that_fails_is_recorded_and_not_tried_again(tmp_path: Path) ->
     assert base.package_native(tmp_path, "c1", "app", ("windows",)) == outcome
     assert (repo / "runs.txt").read_text().splitlines() == ["run windows"], "the systems are passed"
     assert not base.reuse_package(tmp_path, "app", "tools/app", "c1", "c2")
+
+
+def test_a_package_this_machine_cut_short_is_not_kept_and_runs_again(tmp_path: Path) -> None:
+    repo = _built_base(tmp_path, "c1")
+    for cause in ("stopped", "compiler-killed"):
+        (repo / cause).touch()
+        assert base.package_native(tmp_path, "c1", "app").splitlines()[-1] == "not packaged"
+        assert base.package_outcome(tmp_path, "c1", "app") is None, cause
+        (repo / cause).unlink()
+    assert base.has_downloads(base.package_native(tmp_path, "c1", "app"))
+    assert (repo / "runs.txt").read_text().splitlines() == ["run"] * 3
+
+    window = _window_base(tmp_path, "c2")
+    base.build_runtime(tmp_path, "c2", "k1")
+    runtime = base.runtime_folder(tmp_path, "k1")
+    (window / "stopped").touch()
+    base.package_window(tmp_path, "c2", "web", (), base.PackageSettings(), runtime, "made-from")
+    assert base.package_outcome(tmp_path, "c2", "web") is None
+    assert not (tmp_path / "bases/c2/package-web.settings").exists()
 
 
 def test_a_failed_package_is_not_carried_over_though_an_older_download_is_still_there(
@@ -424,6 +525,7 @@ dist="tools/$tool/dist"
 for written in "$tool-linux-x86_64.tar.gz" downloads.json version.txt; do
 	rm -f "${dist:?}/${written:?}"
 done
+[ -f "$root/stopped" ] && kill -TERM $$
 echo "windows: skipped, the runtime has no program for it"
 [ -f "$root/unpackable" ] && { echo "linux: the build failed"; exit 1; }
 cat "$OPENWARE_WINDOW_RUNTIME/openware-window-linux-x86_64" "$dist/index.html" >"$dist/$tool-linux-x86_64.tar.gz"

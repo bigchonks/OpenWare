@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import type { ToolRelease } from "@openware/platform/release";
 import { localBuilds, readTree } from "@openware/platform/working-tree";
+import { signWorkingTree } from "./sign-downloads.ts";
 
 export interface PublishOptions {
 	root: string;
@@ -51,6 +52,8 @@ export async function publishWorkingTree(options: PublishOptions): Promise<strin
 		return response.json();
 	};
 	const only = options.only;
+	const signed = await signWorkingTree(options.root, call, only);
+	if (signed.length > 0) console.log(`Signed ${signed.join(", ")}`);
 	const built = await localBuilds(options.root, options.fixtures);
 	const builds = only === undefined ? built : built.filter(({ tool }) => only.includes(tool.id));
 	const missing = (only ?? []).filter((id) => !builds.some(({ tool }) => tool.id === id));
