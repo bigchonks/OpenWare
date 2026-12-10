@@ -1,0 +1,28 @@
+/* Fills the vertical scale, out to its edges, so each key is level with its row of notes. */
+.note-keys {
+	display: flex;
+	flex: 1;
+	flex-direction: column-reverse;
+	margin: calc(-1 * var(--openware-space-1));
+	background: var(--openware-surface-raised);
+}
+
+.note-keys--lanes {
+	block-size: 100%;
+	margin: 0;
+}
+
+.note-keys__key {
+	flex: 1;
+	border-block-start: 1px solid var(--openware-border);
+}
+
+/* A black key covers part of the keyboard's width, and the whole width of its lane. */
+.note-keys__key--black {
+	inline-size: 60%;
+	background: var(--openware-surface-sunken);
+}
+
+.note-keys--lanes .note-keys__key--black {
+	inline-size: auto;
+}

@@ -1,0 +1,13 @@
+/* Shares the clip with the waveform in Multi-view, below it by the track's split. */
+.spectrogram-picture {
+	position: relative;
+	flex: calc(1 - var(--split, 0));
+	min-block-size: 0;
+}
+
+.spectrogram-picture__canvas {
+	position: absolute;
+	inset: 0;
+	inline-size: 100%;
+	block-size: 100%;
+}

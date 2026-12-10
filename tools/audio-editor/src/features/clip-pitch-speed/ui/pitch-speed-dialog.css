@@ -1,0 +1,20 @@
+.pitch-speed-dialog {
+	display: grid;
+	gap: var(--openware-space-3);
+	min-inline-size: 18rem;
+}
+
+.pitch-speed-dialog h2 {
+	margin: 0;
+}
+
+.pitch-speed-dialog__actions {
+	display: flex;
+	justify-content: flex-end;
+}
+
+.pitch-speed-dialog__check {
+	display: flex;
+	align-items: center;
+	gap: var(--openware-space-2);
+}

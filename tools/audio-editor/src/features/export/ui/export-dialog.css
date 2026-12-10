@@ -1,0 +1,43 @@
+.export-dialog {
+	display: grid;
+	gap: var(--openware-space-3);
+	min-inline-size: 22rem;
+}
+
+.export-dialog h2 {
+	margin: 0;
+}
+
+.export-dialog__group {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--openware-space-1) var(--openware-space-4);
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+
+.export-dialog__group legend {
+	inline-size: 100%;
+	padding: 0;
+	margin-block-end: var(--openware-space-1);
+	font-size: var(--openware-font-size-sm);
+	font-weight: var(--openware-font-weight-medium);
+}
+
+.export-dialog__choice {
+	display: flex;
+	align-items: center;
+	gap: var(--openware-space-2);
+}
+
+.export-dialog__actions {
+	display: flex;
+	justify-content: flex-end;
+	gap: var(--openware-space-2);
+}
+
+/* Edit Metadata stands apart from Cancel and Export, at the start. */
+.export-dialog__metadata {
+	margin-inline-end: auto;
+}

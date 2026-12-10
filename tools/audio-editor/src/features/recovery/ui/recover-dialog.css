@@ -1,0 +1,17 @@
+.recover-dialog {
+	display: grid;
+	gap: var(--openware-space-3);
+	max-inline-size: 30rem;
+}
+
+.recover-dialog h2,
+.recover-dialog p,
+.recover-dialog ul {
+	margin: 0;
+}
+
+.recover-dialog__actions {
+	display: flex;
+	justify-content: flex-end;
+	gap: var(--openware-space-2);
+}

@@ -1,0 +1,11 @@
+/* A thin marker across the track's content where Cut removed audio. */
+.cut-line {
+	position: absolute;
+	inset-block: 0;
+	inline-size: var(--openware-space-1);
+	margin-inline-start: calc(var(--openware-space-1) / -2);
+	padding: 0;
+	border: 0;
+	background: var(--openware-danger);
+	cursor: pointer;
+}

@@ -7,7 +7,7 @@ import os
 import shlex
 import shutil
 import tempfile
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from contextlib import suppress
 from datetime import datetime
 from pathlib import Path
@@ -100,21 +100,25 @@ def run_packaging(
     reads: Sequence[Path] = (),
 ) -> StepResult:
     """Runs a packaging script in the packaging image for `repo`, with `env` as its only settings.
-    The repository, and each of `writes` outside it, are mounted where they are on this machine,
-    so paths in the command and in `env` hold inside, as are `reads`, read-only. `writes` and the
-    repository's target folder are given to the sandbox user, who writes them. The output goes to
-    `log`."""
+    The repository is mounted at /w/repo, each of `writes` outside it at /w/write-<n> and each
+    of `reads`, read-only, at /w/read-<n>; this machine's paths in the command and in `env` are
+    given as those. The repository and `writes` are given to the sandbox user, who writes them:
+    build scripts write beside their own sources too. The output goes to `log`."""
     image = ensure_packaging_image(repo)
-    target = repo / "target"
-    for path in (target, *writes):
+    (repo / "target").mkdir(exist_ok=True)
+    _give(repo)
+    for path in writes:
         path.mkdir(parents=True, exist_ok=True)
-        _give(path)
+        give_to_sandbox(path)
     outside = [path for path in writes if not path.resolve().is_relative_to(repo.resolve())]
-    mounts = [Mount(path, str(path), read_only=False) for path in (repo, *outside)]
-    mounts += [Mount(path, str(path)) for path in reads]
-    settings = {**env, "TMPDIR": str(target / "tmp")}
-    script = f"mkdir -p {shlex.quote(settings['TMPDIR'])} && cd {shlex.quote(str(repo))} && "
-    script += shlex.join(command)
+    places = [(repo, "/w/repo", False)]
+    places += [(path, f"/w/write-{n}", False) for n, path in enumerate(outside)]
+    places += [(path, f"/w/read-{n}", True) for n, path in enumerate(reads)]
+    mounts = [Mount(path, inside, read_only) for path, inside, read_only in places]
+    inside = _translator([(path, mounted) for path, mounted, _ in places])
+    settings = {name: inside(value) for name, value in env.items()}
+    settings["TMPDIR"] = "/w/repo/target/tmp"
+    script = "mkdir -p /w/repo/target/tmp && cd /w/repo && " + shlex.join(map(inside, command))
     log.parent.mkdir(parents=True, exist_ok=True)
     with Container(image, packaging_limits(), mounts=mounts, env=settings) as container:
         result = container.run(script, timeout)
@@ -122,8 +126,28 @@ def run_packaging(
     return result
 
 
+def _translator(places: list[tuple[Path, str]]) -> Callable[[str], str]:
+    """Gives a value with each of this machine's paths in `places`, as written or resolved,
+    replaced by where it is mounted. The longest paths go first, so a folder inside another is
+    not taken for it."""
+    pairs = sorted(
+        {(str(form), mounted) for path, mounted in places for form in (path, path.resolve())},
+        key=lambda pair: len(pair[0]),
+        reverse=True,
+    )
+
+    def inside(value: str) -> str:
+        for host, mounted in pairs:
+            if value == host or value.startswith(f"{host}/"):
+                return mounted + value[len(host) :]
+        return value
+
+    return inside
+
+
 def _give(path: Path) -> None:
     """Gives `path` to the sandbox user, unless it already is: what packaging writes in it later
-    is the sandbox user's, so a folder given once needs no walk through its files again."""
+    is the sandbox user's, so a tree given once needs no walk through its files again. `writes`,
+    which this machine may have filled since, are given every time."""
     if path.stat().st_uid != sandbox_user()[0]:
         give_to_sandbox(path)

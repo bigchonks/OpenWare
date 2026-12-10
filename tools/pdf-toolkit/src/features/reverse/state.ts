@@ -1,18 +1,7 @@
-import type { Commands } from "../../model/commands.ts";
-import { changePages, pages } from "../../model/document.ts";
-import { reversed } from "./logic/reversed.ts";
+import type { Commands } from "../../model/command.ts";
+import { arrangePages } from "../../model/document.ts";
 
-/** Whether the document has pages to reverse. */
-export function canReverse(): boolean {
-	return pages().length > 1;
-}
-
-/** Reverses the order of every page. */
-function reverseDocument(): void {
-	changePages(reversed(pages()));
-}
-
-/** Reverse page order, for the headless session. */
+/** Reversing the order of every page in the document. */
 export const commands: Commands = {
-	"document.reverse": { run: reverseDocument, enabled: canReverse },
+	"document.reverse": { run: () => arrangePages((current) => [...current].reverse()) },
 };

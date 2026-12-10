@@ -1,0 +1,33 @@
+.graphic-eq {
+	display: grid;
+	gap: var(--openware-space-2);
+}
+
+/* The sliders stand side by side, scrolling in a narrow dialog. */
+.graphic-eq__bands {
+	display: flex;
+	gap: var(--openware-space-1);
+	overflow-x: auto;
+	padding-block-end: var(--openware-space-1);
+}
+
+.graphic-eq__band {
+	display: grid;
+	justify-items: center;
+	gap: var(--openware-space-1);
+	font-size: var(--openware-font-size-xs);
+	color: var(--openware-text-muted);
+}
+
+/* Upright, with 20 dB at the top. */
+.graphic-eq__slider {
+	block-size: 8rem;
+	inline-size: var(--openware-space-6);
+	writing-mode: vertical-lr;
+	direction: rtl;
+}
+
+.graphic-eq__actions {
+	display: flex;
+	gap: var(--openware-space-2);
+}

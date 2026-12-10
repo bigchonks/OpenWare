@@ -1,0 +1,13 @@
+.time-toolbar {
+	display: flex;
+	align-items: center;
+}
+
+.time-toolbar__position {
+	padding: 0 var(--openware-space-2);
+	border-radius: var(--openware-radius-small);
+	background: var(--openware-surface-sunken);
+	font-family: var(--openware-font-mono);
+	font-size: var(--openware-font-size-lg);
+	font-variant-numeric: tabular-nums;
+}

@@ -56,7 +56,7 @@ class FakeContainer:
 def test_a_step_sees_the_repository_its_folders_and_its_settings_and_nothing_else(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    repo, runtime, given = tmp_path / "repo", tmp_path / "runtime", []
+    repo, runtime, scratch, given = tmp_path / "repo", tmp_path / "runtime", tmp_path / "new", []
     (repo / "tools/app").mkdir(parents=True)
     runtime.mkdir()
     monkeypatch.setattr(packaging, "ensure_packaging_image", lambda _: "openware-packaging:x")
@@ -65,23 +65,29 @@ def test_a_step_sees_the_repository_its_folders_and_its_settings_and_nothing_els
     monkeypatch.setattr(packaging, "sandbox_user", lambda: (-1, -1))
     log = tmp_path / "logs/step.log"
     result = packaging.run_packaging(
-        ("bash", "scripts/native-package.sh", "app"),
+        ("bash", "scripts/window-runtime.sh", "--out", str(scratch), "linux"),
         repo,
-        {"OPENWARE_APP_VERSION": "0.1.2"},
+        {"OPENWARE_APP_VERSION": "0.1.2", "OPENWARE_WINDOW_RUNTIME": f"{runtime}/"},
         log,
         60,
-        writes=(repo / "tools/app",),
+        writes=(repo / "tools/app", scratch),
         reads=(runtime,),
     )
     assert result.ok and log.read_text().startswith("linux: packaged")
     container = FakeContainer.made[-1]
     assert container.image == "openware-packaging:x"
     assert container.mounts == [
-        Mount(repo, str(repo), read_only=False),
-        Mount(runtime, str(runtime)),
-    ]
-    assert container.env == {"OPENWARE_APP_VERSION": "0.1.2", "TMPDIR": str(repo / "target/tmp")}
+        Mount(repo, "/w/repo", read_only=False),
+        Mount(scratch, "/w/write-0", read_only=False),
+        Mount(runtime, "/w/read-0"),
+    ], "this machine's paths, wherever they are, are not where the sandbox sees them"
+    assert container.env == {
+        "OPENWARE_APP_VERSION": "0.1.2",
+        "OPENWARE_WINDOW_RUNTIME": "/w/read-0/",
+        "TMPDIR": "/w/repo/target/tmp",
+    }
     assert container.scripts == [
-        f"mkdir -p {repo}/target/tmp && cd {repo} && bash scripts/native-package.sh app"
+        "mkdir -p /w/repo/target/tmp && cd /w/repo && "
+        "bash scripts/window-runtime.sh --out /w/write-0 linux"
     ]
-    assert given == [repo / "target", repo / "tools/app"]
+    assert given == [repo, repo / "tools/app", scratch], "build scripts write beside their sources"

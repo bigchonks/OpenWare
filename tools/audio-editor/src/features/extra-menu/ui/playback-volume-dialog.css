@@ -1,0 +1,32 @@
+.playback-volume {
+	display: grid;
+	gap: var(--openware-space-3);
+	min-inline-size: 20rem;
+}
+
+.playback-volume h2 {
+	margin: 0;
+}
+
+.playback-volume__field {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) 3rem;
+	gap: var(--openware-space-1) var(--openware-space-2);
+	align-items: center;
+}
+
+/* The label spans the row above the slider and its reading. */
+.playback-volume__field label {
+	grid-column: 1 / -1;
+}
+
+.playback-volume__field output {
+	text-align: end;
+	font-variant-numeric: tabular-nums;
+}
+
+.playback-volume__actions {
+	display: flex;
+	justify-content: flex-end;
+	gap: var(--openware-space-2);
+}

@@ -1,0 +1,19 @@
+.progress-dialog {
+	display: grid;
+	gap: var(--openware-space-3);
+	min-inline-size: 22rem;
+}
+
+.progress-dialog h2,
+.progress-dialog p {
+	margin: 0;
+}
+
+.progress-dialog progress {
+	inline-size: 100%;
+}
+
+.progress-dialog__actions {
+	display: flex;
+	justify-content: flex-end;
+}

@@ -1,0 +1,27 @@
+.raw-import {
+	display: grid;
+	gap: var(--openware-space-3);
+	min-inline-size: 24rem;
+}
+
+.raw-import h2 {
+	margin: 0;
+}
+
+/* Two columns of fields, each its label above its control. */
+.raw-import__fields {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: var(--openware-space-2) var(--openware-space-3);
+}
+
+.raw-import__fields label {
+	display: grid;
+	gap: var(--openware-space-1);
+}
+
+.raw-import__actions {
+	display: flex;
+	justify-content: flex-end;
+	gap: var(--openware-space-2);
+}

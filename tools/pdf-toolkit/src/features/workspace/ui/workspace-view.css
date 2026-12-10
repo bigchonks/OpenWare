@@ -1,0 +1,36 @@
+.workspace {
+	display: flex;
+	flex-direction: column;
+	grid-area: workspace;
+	gap: var(--openware-space-4);
+	padding: var(--openware-space-4);
+	min-inline-size: 0;
+}
+
+.workspace__chooser {
+	display: none;
+}
+
+.workspace__empty {
+	display: grid;
+	place-items: center;
+	gap: var(--openware-space-4);
+	padding: var(--openware-space-12) var(--openware-space-4);
+	color: var(--openware-text-muted);
+	text-align: center;
+}
+
+.workspace__status {
+	margin: 0;
+	color: var(--openware-text-muted);
+}
+
+.workspace__pages {
+	display: grid;
+	grid-template-columns: repeat(
+			auto-fill,
+			minmax(calc(var(--tile-size, 10rem) + 2 * var(--openware-space-2)), 1fr)
+		);
+	gap: var(--openware-space-4);
+	align-items: start;
+}

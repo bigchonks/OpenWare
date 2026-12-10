@@ -1,0 +1,130 @@
+.frame {
+	display: flex;
+	flex-direction: column;
+	block-size: 100dvh;
+	--track-panel-width: 14rem;
+	--realtime-panel-width: 16rem;
+}
+
+/* The realtime effects side panel docks at the right, beside the rest of the frame. */
+.frame:has(> .realtime-panel) {
+	padding-inline-end: var(--realtime-panel-width);
+}
+.realtime-panel {
+	position: fixed;
+	inset-block: 0;
+	inset-inline-end: 0;
+	display: flex;
+	flex-direction: column;
+	gap: var(--openware-space-2);
+	inline-size: var(--realtime-panel-width);
+	padding: var(--openware-space-2);
+	overflow-y: auto;
+	background: var(--openware-surface);
+	box-shadow: inset 1px 0 0 var(--openware-border);
+}
+.realtime-panel__effect {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--openware-space-1);
+	cursor: grab;
+}
+.realtime-panel [aria-pressed="true"] {
+	--button-bg: var(--openware-accent-subtle);
+}
+.realtime-panel .menu__list {
+	position: fixed;
+	inset: auto;
+}
+
+.frame__menu-bar {
+	display: flex;
+	gap: var(--openware-space-1);
+	padding: var(--openware-space-1) var(--openware-space-2);
+	background: var(--openware-surface);
+	box-shadow: inset 0 -1px 0 var(--openware-border);
+}
+
+.frame__menu-bar [role="menuitem"] > [aria-hidden="true"] {
+	margin-inline-start: auto;
+	padding-inline-start: var(--openware-space-4);
+	color: var(--openware-text-muted);
+}
+
+.frame__bottom-row {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--openware-space-2) var(--openware-space-4);
+	padding: var(--openware-space-1) var(--openware-space-2);
+	background: var(--openware-surface);
+	box-shadow: inset 0 1px 0 var(--openware-border);
+}
+
+.frame__toolbar-row {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--openware-space-1) var(--openware-space-4);
+	padding: var(--openware-space-1) var(--openware-space-2);
+	background: var(--openware-surface);
+	box-shadow: inset 0 -1px 0 var(--openware-border);
+}
+
+.frame__toolbar {
+	display: flex;
+	align-items: center;
+	gap: var(--openware-space-1);
+}
+
+/* A submenu opens beside the item that holds it. */
+.frame__menu-bar .menu__list .menu__list {
+	inset-block-start: calc(-1 * var(--openware-space-1));
+	inset-inline-start: 100%;
+}
+
+/* A submenu without room after its item opens before it. */
+.frame__menu-bar .menu__list .menu__list--before {
+	inset-inline: auto 100%;
+}
+
+.frame__toolbar .toolbar__divider {
+	margin-inline: var(--openware-space-1);
+	border: 0;
+}
+
+/* A clip's Clip menu sits in its title bar and opens below it, outside the track's clipped content. */
+.frame .track-view__title .menu > button {
+	min-block-size: 0;
+	block-size: var(--clip-title-height);
+	padding-inline: var(--openware-space-1);
+}
+
+/* Track menus open below their buttons too, and a right-click menu where the pointer is. */
+.frame .track-view__title .menu__list,
+.frame .track-view__panel .menu__list,
+.frame__context-menu {
+	position: fixed;
+	inset: auto;
+	font-size: var(--openware-font-size-md);
+}
+
+/* The mark of a checked switch or choice, which stays a menuitem; its menu keeps the mark's room. */
+.menu__list:has([data-checked]) [role="menuitem"]::before {
+	content: "";
+	flex: none;
+	inline-size: 0.375em;
+	block-size: 0.75em;
+	margin-inline: 0.3125em;
+	rotate: 45deg;
+	translate: 0 -0.125em;
+}
+
+.menu__list [data-checked="true"]::before {
+	border: solid currentColor;
+	border-width: 0 2px 2px 0;
+}
+
+/* WebKit keeps the style of a select from before the page first drew; main.tsx then marks the
+ * root, which restyles every select. */
+[data-drawn] select {
+	color: var(--openware-text);
+}

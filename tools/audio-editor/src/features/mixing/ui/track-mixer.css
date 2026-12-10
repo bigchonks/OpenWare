@@ -1,0 +1,16 @@
+/* Mute, Solo and Effects in a row, then the Gain and Pan sliders, each across the control panel. */
+.track-mixer {
+	display: grid;
+	grid-column: 1 / -1;
+	gap: var(--openware-space-1);
+}
+.track-mixer__buttons {
+	display: flex;
+	gap: var(--openware-space-1);
+}
+.track-mixer__slider {
+	min-inline-size: 0;
+	block-size: var(--openware-control-height-small);
+	margin: 0;
+	accent-color: var(--openware-accent);
+}

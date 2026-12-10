@@ -1,27 +1,26 @@
 import type { HeadlessSession, PdfState } from "@openware/tool-sdk/headless";
-import { canRotate } from "../state.ts";
+import { RotateCcw, RotateCw } from "lucide-solid";
+import { IconButton } from "../../../shared/ui/icon-button.tsx";
+import { t } from "../../../text.ts";
 
-/** Rotate left and Rotate right, which turn the selected pages a quarter turn. */
+/** The toolbar buttons that turn the selected pages a quarter turn either way, through `session`. */
 export function RotateButtons(props: { session: HeadlessSession<PdfState> }) {
-	const run = (command: string) => void props.session.run(command);
 	return (
 		<>
-			<button
-				type="button"
-				class="quiet"
-				disabled={!canRotate()}
-				onClick={() => run("pages.rotate-left")}
+			<IconButton
+				label={t("pages.rotate-left")}
+				session={props.session}
+				command="pages.rotate-left"
 			>
-				Rotate left
-			</button>
-			<button
-				type="button"
-				class="quiet"
-				disabled={!canRotate()}
-				onClick={() => run("pages.rotate-right")}
+				<RotateCcw aria-hidden="true" />
+			</IconButton>
+			<IconButton
+				label={t("pages.rotate-right")}
+				session={props.session}
+				command="pages.rotate-right"
 			>
-				Rotate right
-			</button>
+				<RotateCw aria-hidden="true" />
+			</IconButton>
 		</>
 	);
 }

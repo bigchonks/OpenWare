@@ -1,3 +1,4 @@
 id: audio-editor
 name: Audio editor
-capabilities: [ui.theme]
+capabilities: [files.open, files.save, files.send, storage.scratch, cloud.open, cloud.save, ui.theme]
+opens: [.wav, .aif, .aiff, .aifc, .au, .snd, .mp3, .ogg, .oga, .opus, .flac]

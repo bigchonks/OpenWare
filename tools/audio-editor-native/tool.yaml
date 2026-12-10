@@ -1,3 +1,4 @@
 id: audio-editor-native
 name: Audio editor (desktop)
 capabilities: [ui.theme]
+opens: [".wav", ".aif", ".aiff", ".aifc", ".mp3", ".ogg", ".oga", ".opus", ".flac"]

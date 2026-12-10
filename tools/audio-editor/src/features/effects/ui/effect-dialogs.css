@@ -1,0 +1,38 @@
+.effect-dialog {
+	display: flex;
+	flex-direction: column;
+	gap: var(--openware-space-3);
+	min-inline-size: 24rem;
+}
+.effect-dialog > h2,
+.effect-dialog > p {
+	margin: 0;
+}
+/* A spinbutton and its slider, a checkbox and its label, and the buttons each sit in a row. */
+.effect-dialog__number,
+.effect-dialog__check,
+.effect-dialog__actions {
+	display: flex;
+	align-items: end;
+	gap: var(--openware-space-2);
+}
+.effect-dialog__actions {
+	justify-content: end;
+}
+.effect-dialog__radios {
+	display: flex;
+	gap: var(--openware-space-3);
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+/* Presets and settings opens below its button, outside the dialog's scrolling box, and its submenus beside it. */
+.effect-dialog .menu__list {
+	position: fixed;
+	inset: auto;
+}
+.effect-dialog .menu__list .menu__list {
+	position: absolute;
+	inset-block-start: calc(-1 * var(--openware-space-1));
+	inset-inline-start: 100%;
+}

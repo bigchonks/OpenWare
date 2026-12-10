@@ -1,0 +1,28 @@
+/* A window that stays beside the tracks while the user selects audio, like History. */
+.contrast-dialog {
+	position: fixed;
+	inset: var(--openware-space-16) var(--openware-space-4) auto auto;
+	z-index: var(--openware-z-modal);
+	margin: 0;
+	max-inline-size: 28rem;
+}
+
+.contrast-dialog h2 {
+	margin: 0 0 var(--openware-space-2);
+}
+
+.contrast-dialog__group {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: var(--openware-space-2);
+	align-items: end;
+	margin: 0 0 var(--openware-space-3);
+	border: 1px solid var(--openware-border);
+	border-radius: var(--openware-radius);
+}
+
+.contrast-dialog__actions {
+	display: flex;
+	justify-content: flex-end;
+	gap: var(--openware-space-2);
+}

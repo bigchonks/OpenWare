@@ -1,0 +1,11 @@
+/* Below the waveform's scale in Multi-view, by the track's split. */
+.spectrogram-scale {
+	display: flex;
+	flex: calc(1 - var(--split, 0)) 1 0;
+	flex-direction: column;
+	justify-content: space-between;
+	min-block-size: 0;
+	padding: var(--openware-space-1);
+	box-shadow: inset 0 1px 0 var(--openware-border);
+	touch-action: none;
+}

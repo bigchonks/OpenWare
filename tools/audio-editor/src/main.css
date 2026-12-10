@@ -1,21 +1,5 @@
 /* Openware stylesheet gives the page, headings, buttons, inputs, notices and focus rings
    (docs/styling.md). Rules here are the tool's own and win over it. */
-
-/* The page: the tool's name across the top. The first feature replaces it with the frame in src/app/:
-   a .toolbar, the .workspace and a .side-panel. */
-main {
-	min-block-size: 100dvh;
-}
-
-main > h1 {
-	position: sticky;
-	inset-block-start: 0;
-	z-index: var(--openware-z-header);
-	display: flex;
-	align-items: center;
-	min-block-size: var(--openware-control-height-large);
-	padding: var(--openware-space-1) var(--openware-space-4);
-	background: var(--openware-surface);
-	box-shadow: inset 0 -1px 0 var(--openware-border);
-	font-size: var(--openware-font-size-lg);
+body {
+	margin: 0;
 }

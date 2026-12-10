@@ -24,16 +24,6 @@ h3 {
 	line-height: var(--openware-line-height-tight);
 }
 
-/* Read by assistive technology, not shown. */
-.visually-hidden {
-	position: absolute;
-	inline-size: 1px;
-	block-size: 1px;
-	overflow: hidden;
-	clip-path: inset(50%);
-	white-space: nowrap;
-}
-
 :where(input:not([type="checkbox"], [type="radio"], [type="range"])),
 select,
 textarea {
@@ -44,6 +34,15 @@ textarea {
 	background: var(--openware-surface-sunken);
 	color: var(--openware-text);
 	font: inherit;
+}
+
+::placeholder {
+	color: var(--openware-text-subtle);
+}
+
+.field {
+	display: grid;
+	gap: var(--openware-space-1);
 }
 
 /* Buttons, like the shell's: neutral by default, .primary for the main action, .quiet for minor ones. */
@@ -103,6 +102,11 @@ button.primary:disabled {
 	border-radius: var(--openware-radius);
 	background: var(--openware-info-subtle);
 	color: var(--openware-info);
+}
+
+.notice--success {
+	background: var(--openware-success-subtle);
+	color: var(--openware-success);
 }
 
 .notice--danger {

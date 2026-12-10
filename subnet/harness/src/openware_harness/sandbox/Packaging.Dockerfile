@@ -2,7 +2,9 @@
 # it runs as the sandbox does: no network, no secret, and only the repository it packages mounted.
 # Built from the repository's Rust toolchain file and the lockfiles of the native tools and the
 # desktop window, whose crates it vendors, so every build of a commit compiles offline alike.
-FROM node:26-bookworm-slim@sha256:bc0a2afd3b74ce12222fc8bab99271e66257f021078f5f4a5d687a77d280c1d9
+# Debian trixie, for MinGW-w64 12: C code compiled with stack protection, as Opus is, links against
+# the functions it calls, which bookworm's MinGW lacks.
+FROM node:26-trixie-slim@sha256:0266f6c9d930c7e62881a56f737231ea23fc02b0e96703da0784a09032f71389
 
 ENV RUSTUP_HOME=/opt/rustup \
     CARGO_HOME=/opt/cargo \

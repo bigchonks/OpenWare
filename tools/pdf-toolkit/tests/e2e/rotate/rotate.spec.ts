@@ -1,21 +1,28 @@
 import { expect, fixtureFile, test } from "@openware/e2e";
+import { downloadBytes, pdfSummary } from "@openware/e2e/documents";
 
-test("rotates the selected page", async ({ page, openTool }) => {
+test("rotates only the selected pages and saves the rotation", async ({ page, openTool }) => {
 	const tool = await openTool("pdf-toolkit");
-	const chooser = page.waitForEvent("filechooser");
-	await tool.getByRole("button", { name: "File", exact: true }).click();
-	await tool.getByRole("menuitem", { name: "Open PDF", exact: true }).click();
-	await (await chooser).setFiles([fixtureFile("pdf-toolkit", "beta.pdf")]);
+	const pages = tool.getByRole("listbox", { name: "Pages" });
+	const tile = (n: number) => pages.getByRole("option", { name: `alpha.pdf page ${n}` });
+	const left = tool.getByRole("button", { name: "Rotate left" });
+	const right = tool.getByRole("button", { name: "Rotate right" });
 
-	const right = tool.getByRole("button", { name: "Rotate right", exact: true });
+	const chooser = page.waitForEvent("filechooser");
+	await tool.getByRole("button", { name: "Open PDF" }).click();
+	await (await chooser).setFiles(fixtureFile("pdf-toolkit", "alpha.pdf"));
+	await expect(pages.getByRole("option")).toHaveCount(3);
+	await expect(left).toBeDisabled();
 	await expect(right).toBeDisabled();
-	const first = tool.getByRole("option", { name: "beta.pdf page 1", exact: true });
-	const sheet = first.locator(".page-tile__sheet");
-	const before = await sheet.boundingBox();
-	await first.click();
+
+	await tile(1).click();
+	await left.click();
+	await tile(3).click();
 	await right.click();
-	const after = await sheet.boundingBox();
-	expect(
-		before !== null && after !== null && after.width > after.height && before.height > before.width,
-	).toBe(true);
+	await right.click();
+
+	const download = page.waitForEvent("download");
+	await tool.getByRole("button", { name: "Save PDF" }).click();
+	const summary = await pdfSummary(await downloadBytes(await download));
+	expect(summary.pages.map((p) => p.rotation)).toEqual([270, 0, 180]);
 });

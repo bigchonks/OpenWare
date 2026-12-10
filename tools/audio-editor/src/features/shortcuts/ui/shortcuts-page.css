@@ -1,0 +1,22 @@
+.shortcuts {
+	display: grid;
+	gap: var(--openware-space-2);
+	inline-size: 100%;
+}
+
+.shortcuts__row {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: end;
+	gap: var(--openware-space-2);
+	margin: 0;
+	border: 0;
+	padding: 0;
+}
+
+/* The commands scroll while the rest of the page stays in view. */
+.shortcuts__list {
+	block-size: 16rem;
+	overflow: auto;
+	border: 1px solid var(--openware-border);
+}

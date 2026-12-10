@@ -1,0 +1,13 @@
+.clip-title__name {
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.clip-title__input {
+	flex: 1;
+	min-inline-size: 0;
+	block-size: var(--clip-title-height);
+	min-block-size: 0;
+	padding-inline: var(--openware-space-1);
+	font-size: var(--openware-font-size-xs);
+}

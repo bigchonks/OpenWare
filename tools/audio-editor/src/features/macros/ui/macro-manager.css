@@ -1,0 +1,49 @@
+.macro-manager {
+	inline-size: min(60rem, 100%);
+}
+
+.macro-manager h2 {
+	margin: 0 0 var(--openware-space-3);
+}
+
+/* The macros on the left, the chosen macro's steps on the right, each list with its buttons beside it. */
+.macro-manager__columns {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+	gap: var(--openware-space-4);
+}
+
+.macro-manager__columns--one {
+	grid-template-columns: minmax(0, 1fr);
+}
+
+.macro-manager__column {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	align-items: start;
+	gap: var(--openware-space-2);
+}
+
+.macro-manager__buttons {
+	display: grid;
+	gap: var(--openware-space-2);
+}
+
+.macro-manager__row {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: flex-end;
+	gap: var(--openware-space-2);
+	margin-block-start: var(--openware-space-3);
+}
+
+/* Select Command: the commands, then their parameters across the dialog. */
+.macro-manager__select {
+	display: grid;
+	gap: var(--openware-space-2);
+	inline-size: min(36rem, 90vw);
+}
+
+.macro-manager__select h2 {
+	margin: 0;
+}

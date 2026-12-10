@@ -1,0 +1,36 @@
+.label-editor {
+	display: grid;
+	gap: var(--openware-space-3);
+	min-inline-size: 40rem;
+}
+
+.label-editor h2 {
+	margin: 0;
+}
+
+/* The rows scroll while the buttons stay in view. */
+.label-editor__rows {
+	display: grid;
+	gap: var(--openware-space-2);
+	max-block-size: 50vh;
+	overflow: auto;
+}
+
+.label-editor__row {
+	display: grid;
+	grid-template-columns: repeat(6, minmax(0, 1fr));
+	gap: var(--openware-space-2);
+	margin: 0;
+	padding: var(--openware-space-2);
+	border: 1px solid var(--openware-border);
+	border-radius: var(--openware-radius);
+}
+
+.label-editor__actions {
+	display: flex;
+	gap: var(--openware-space-2);
+}
+
+.label-editor__gap {
+	flex: 1;
+}

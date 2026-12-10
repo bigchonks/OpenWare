@@ -1,0 +1,26 @@
+/* Lies over the note track's content, letting presses through to select time. */
+.note-track {
+	position: absolute;
+	inset: 0;
+	pointer-events: none;
+}
+
+.note-track__notes {
+	position: absolute;
+	inset: 0;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.note-track__note {
+	position: absolute;
+	overflow: hidden;
+	padding-inline: var(--openware-space-1);
+	border-radius: var(--openware-radius-small);
+	background: var(--openware-accent-fill);
+	color: var(--openware-accent-fill-text);
+	font-size: var(--openware-font-size-sm);
+	line-height: 1;
+	white-space: nowrap;
+}

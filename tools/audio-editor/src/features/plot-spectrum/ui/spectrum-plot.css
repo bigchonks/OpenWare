@@ -1,0 +1,32 @@
+.spectrum-plot {
+	display: grid;
+	gap: var(--openware-space-1);
+}
+
+.spectrum-plot__drawing {
+	inline-size: 100%;
+	block-size: 15rem;
+	background: var(--openware-surface-sunken);
+	border: 1px solid var(--openware-border);
+	border-radius: var(--openware-radius-small);
+}
+
+.spectrum-plot__grid {
+	stroke: var(--openware-border);
+	stroke-width: 1;
+	vector-effect: non-scaling-stroke;
+}
+
+.spectrum-plot__line {
+	fill: none;
+	stroke: var(--openware-accent);
+	stroke-width: 1.5;
+	vector-effect: non-scaling-stroke;
+}
+
+.spectrum-plot__readout {
+	margin: 0;
+	font-family: var(--openware-font-mono);
+	font-size: var(--openware-font-size-sm);
+	white-space: pre;
+}

@@ -1,45 +1,51 @@
-import type { DocumentPage } from "../../../model/document.ts";
-import { tileRatio } from "../logic/tile-ratio.ts";
+import type { JSX } from "solid-js";
+import type { PageItem, SelectMode } from "../../../model/document.ts";
+import { pageName, pageSource } from "../../../model/page-name.ts";
 import "./page-tile.css";
 
-interface TileProps {
-	page: DocumentPage;
-	selected: boolean;
-	focusable: boolean;
-	onPick: (event: MouseEvent) => void;
-	onToggle: () => void;
-	onFocus: () => void;
+function keyMode(event: KeyboardEvent): SelectMode | null {
+	if (event.key !== " " && event.key !== "Enter") return null;
+	return event.ctrlKey || event.metaKey ? "toggle" : "single";
 }
 
-/** One page in the Pages list: its shape, its position in the document, drawn by the stylesheet,
- * and its file. Space or Enter adds it to the selection or takes it out. */
-export function PageTile(props: TileProps) {
-	const shape = () => tileRatio(props.page);
-	const onKeyDown = (event: KeyboardEvent) => {
-		if (event.key !== " " && event.key !== "Enter") return;
-		event.preventDefault();
-		props.onToggle();
-	};
+function clickMode(event: MouseEvent): SelectMode {
+	if (event.shiftKey) return "range";
+	return event.ctrlKey || event.metaKey ? "toggle" : "single";
+}
+
+/** One page in the Pages list: its position, its file and its shape, turned with its rotation.
+ * A click, or Space or Enter, selects it through `onSelect`. */
+export function PageTile(props: {
+	page: PageItem;
+	position: number;
+	selected: boolean;
+	onSelect: (mode: SelectMode) => void;
+	children: JSX.Element;
+}) {
 	return (
 		<div
-			role="option"
 			class="page-tile"
-			data-key={props.page.key}
-			aria-label={props.page.label}
+			role="option"
+			tabIndex={0}
+			draggable={true}
+			data-page-id={props.page.id}
 			aria-selected={props.selected}
-			tabIndex={props.focusable ? 0 : -1}
-			onClick={(event) => props.onPick(event)}
-			onKeyDown={onKeyDown}
-			onFocus={() => props.onFocus()}
+			onClick={(event) => props.onSelect(clickMode(event))}
+			onKeyDown={(event) => {
+				const mode = keyMode(event);
+				if (mode === null) return;
+				event.preventDefault();
+				props.onSelect(mode);
+			}}
 		>
-			<span class="page-tile__frame">
-				<span
-					class="page-tile__sheet"
-					classList={{ "page-tile__sheet--wide": shape().wide }}
-					style={{ "aspect-ratio": shape().ratio }}
-				/>
+			{props.children}
+			<span class="page-tile__position" aria-hidden="true">
+				{props.position}
 			</span>
-			<span class="page-tile__name">{props.page.label}</span>
+			<span class="page-tile__file" aria-hidden="true">
+				{pageSource(props.page)}
+			</span>
+			<span class="visually-hidden">{pageName(props.page)}</span>
 		</div>
 	);
 }
