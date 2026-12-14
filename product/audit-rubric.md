@@ -1,14 +1,23 @@
-# Security audit rubric
+# Security review rubric
 
-After every merge, a pinned model reviews the merged diff against this rubric. Findings go to the owner page on the subnet site. They never block a merge and never become tasks by themselves: the owner decides whether to list a bug in the spec, revert the merge or turn off the tool.
+A model reviews each change against this rubric, 3 times, at two points before it reaches users:
 
-Tools run in a sandboxed, cross-origin iframe. They reach the platform only through the bridge, and the network only on their own origin. Report a change that weakens these rules, or that would harm users if the tool were compromised.
+- **Winner check.** The change of each round's winner, before it merges. A high or critical finding fails the winner check: the change is not merged and the miner loses the winner check penalty for a high issue (`winner_check.penalty` in [`scoring.yaml`](scoring.yaml)).
+- **Before production.** What changed in a tool between production and staging, before its new build goes to production. A high or critical finding holds that tool at the build production has; every other tool is promoted as usual.
+
+Medium and low findings are shown on the owner page and block nothing.
+
+Browser tools run in a sandboxed, cross-origin iframe. They reach the platform only through the bridge, and the network only on their own origin. Native tools are desktop programs: they open and save only the files the user chooses, and use no network and no other program. Report a change that weakens these rules, or that would harm users if the tool were compromised.
 
 Report each problem once, with the file it is in and one of these severities:
 
-- **critical**: user data can leave the browser, or code from outside the build can run. Examples: requests to other origins, `eval` or `new Function`, building script URLs from input, loading remote code.
-- **high**: the tool can be tricked into acting against the user. Examples: rendering untrusted file content as HTML, writing files the user did not choose, using bridge capabilities the feature does not need.
-- **medium**: weak handling that could become a high finding. Examples: unbounded memory or CPU on large inputs, parsing untrusted input without size limits, secrets or tokens in source.
+- **critical**: user data can leave the computer, or code from outside the build can run.
+  - Browser tools: requests to other origins, `eval` or `new Function`, building script URLs from input, loading remote code.
+  - Native tools: opening network connections, starting other programs (`std::process::Command` or a shell), loading libraries or code at run time.
+- **high**: the tool can be tricked into acting against the user.
+  - Browser tools: rendering untrusted file content as HTML, writing files the user did not choose, using bridge capabilities the feature does not need.
+  - Native tools: reading, writing or deleting files the user did not choose, paths built from file content that leave the folder the user chose, `unsafe` code that handles file content.
+- **medium**: weak handling that could become a high finding. Examples: unbounded memory or CPU on large inputs, parsing untrusted input without size limits, a crash on a malformed file, secrets or tokens in source.
 - **low**: hygiene problems with no direct harm. Examples: logging file contents, overly broad error messages.
 
-Do not report style, naming, test quality or missing features. A diff with no security problem has no findings.
+Do not report style, naming, test quality or missing features. A change with no security problem has no findings.
