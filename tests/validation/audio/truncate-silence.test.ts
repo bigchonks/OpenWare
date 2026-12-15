@@ -1,20 +1,36 @@
 import { lengthSeconds, peakDb } from "@openware/e2e/audio";
 import { test } from "vitest";
-import { expectNear, exported, openEditor, selectAll, TOLERANCE } from "./support.ts";
+import {
+	db,
+	expectNear,
+	exported,
+	makeGap,
+	openFiles,
+	random,
+	selectAll,
+	TOLERANCE,
+} from "./support.ts";
 
 test("audio.truncate-silence.default", async () => {
-	const tool = await openEditor("gap.wav");
+	const gap = makeGap(random("audio.truncate-silence.default"));
+	const tool = await openFiles(gap.file);
 	await selectAll(tool);
 	await tool.run("effect.truncate-silence");
 	const audio = await exported(tool);
-	expectNear(lengthSeconds(audio), 1.5, TOLERANCE.length, "length");
-	expectNear(peakDb(audio), -6.02, TOLERANCE.level, "peak");
+	// The silence is truncated to 0.5 s.
+	const length = gap.ends + 0.5 + (gap.seconds - gap.resumes);
+	expectNear(lengthSeconds(audio), length, TOLERANCE.length, "length");
+	expectNear(peakDb(audio), db(gap.amplitude), TOLERANCE.level, "peak");
 });
 
 test("audio.truncate-silence.compress", async () => {
-	const tool = await openEditor("gap.wav");
+	const gap = makeGap(random("audio.truncate-silence.compress"));
+	const tool = await openFiles(gap.file);
 	await selectAll(tool);
 	await tool.run("effect.truncate-silence", { action: "compress", compressTo: 50 });
 	const audio = await exported(tool);
-	expectNear(lengthSeconds(audio), 2.25, 2.25 * TOLERANCE.aboutLength, "length");
+	// The silence keeps 0.5 s and half of the rest.
+	const silence = gap.resumes - gap.ends;
+	const length = gap.ends + 0.5 + (silence - 0.5) / 2 + (gap.seconds - gap.resumes);
+	expectNear(lengthSeconds(audio), length, length * TOLERANCE.aboutLength, "length");
 });

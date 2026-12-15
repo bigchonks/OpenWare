@@ -1,6 +1,14 @@
 import { type Audio, decodeAudio, strongestFrequency } from "@openware/e2e/audio";
 import { expect, test } from "vitest";
-import { emptyEditor, expectNear, openEditor, TOLERANCE, wait } from "../audio/support.ts";
+import {
+	emptyEditor,
+	expectNear,
+	makeTone,
+	openFiles,
+	random,
+	TOLERANCE,
+	wait,
+} from "../audio/support.ts";
 
 /** The span in seconds from the first to the last sample of the first channel louder than -30 dBFS. */
 function sounding(audio: Audio): { start: number; end: number } {
@@ -24,18 +32,25 @@ test("audio.devices.list", async () => {
 });
 
 test("audio.devices.output", async () => {
-	const tool = await openEditor("tone.wav");
+	const tone = makeTone(random("audio.devices.output"));
+	const tool = await openFiles(tone.file);
 	await tool.run("transport.play");
-	await wait(tool, 1.5);
+	await wait(tool, tone.seconds + 0.5);
 	expect(tool.state().transport.state, "playback has ended").toBe("stopped");
 	const heard = await decodeAudio((await tool.save({ format: "output" })).bytes);
-	const tone = sounding(heard);
-	expectNear(tone.end - tone.start, 1, TOLERANCE.aboutLength, "seconds of tone received");
+	const span = sounding(heard);
+	const seconds = span.end - span.start;
 	expectNear(
-		strongestFrequency(heard, tone) / 440,
+		seconds,
+		tone.seconds,
+		tone.seconds * TOLERANCE.aboutLength,
+		"seconds of tone received",
+	);
+	expectNear(
+		strongestFrequency(heard, span) / tone.frequency,
 		1,
 		TOLERANCE.aboutFrequency,
-		"frequency received over 440 Hz",
+		`frequency received over the tone's ${tone.frequency.toFixed(1)} Hz`,
 	);
 });
 

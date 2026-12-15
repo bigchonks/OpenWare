@@ -3,7 +3,11 @@ import {
 	detachAtSilences,
 	expectSelection,
 	exported,
-	openEditor,
+	hundredths,
+	makeGap,
+	makeTone,
+	openFiles,
+	random,
 	select,
 	selectAll,
 	selectedTracks,
@@ -11,36 +15,52 @@ import {
 } from "./support.ts";
 
 test("audio.select-commands.all-tracks", async () => {
-	const tool = await openEditor("tone.wav", "gap.wav");
-	await select(tool, 0.2, 0.8);
+	const values = random("audio.select-commands.all-tracks");
+	const [tone, gap] = [makeTone(values), makeGap(values)];
+	const [start, end] = [hundredths(values, 0.1, 0.4), hundredths(values, 0.5, 0.85)];
+	const tool = await openFiles(tone.file, gap.file);
+	await select(tool, start, end);
 	await tool.run("select.all-tracks");
 	expect(selectedTracks(tool)).toEqual([0, 1]);
-	expectSelection(tool, 0.2, 0.8);
+	expectSelection(tool, start, end);
 });
 
 test("audio.select-commands.to-ends", async () => {
-	const tool = await openEditor("gap.wav");
-	await setCursor(tool, 1);
+	const values = random("audio.select-commands.to-ends");
+	const gap = makeGap(values);
+	const [first, second] = [hundredths(values, 0.2, 1.2), hundredths(values, 0.2, 2.3)];
+	const tool = await openFiles(gap.file);
+	await setCursor(tool, first);
 	await tool.run("select.cursor-to-track-end");
-	expectSelection(tool, 1, 3);
-	await setCursor(tool, 2);
+	expectSelection(tool, first, gap.seconds);
+	await setCursor(tool, second);
 	await tool.run("select.track-start-to-cursor");
-	expectSelection(tool, 0, 2);
+	expectSelection(tool, 0, second);
 });
 
 test("audio.select-commands.store", async () => {
-	const tool = await openEditor("gap.wav");
-	await select(tool, 0.2, 0.4);
+	const values = random("audio.select-commands.store");
+	const gap = makeGap(values);
+	const [start, end] = [hundredths(values, 0.1, 1), hundredths(values, 1.1, 2.3)];
+	const tool = await openFiles(gap.file);
+	await select(tool, start, end);
 	await tool.run("select.store");
 	await selectAll(tool);
-	expectSelection(tool, 0, 3);
+	expectSelection(tool, 0, gap.seconds);
 	await tool.run("select.retrieve");
-	expectSelection(tool, 0.2, 0.4);
+	expectSelection(tool, start, end);
 });
 
 test("audio.select-commands.zero", async () => {
-	const tool = await openEditor("tone.wav");
-	await select(tool, 0.001, 0.5);
+	const values = random("audio.select-commands.zero");
+	// No louder than tone.wav and at most 480 Hz, in whole cycles, so that a sample next to a zero
+	// crossing is as near 0 as tone.wav's are.
+	const seconds = hundredths(values, 0.9, 1.5);
+	const frequency = Math.round(values.int(380, 480) * seconds) / seconds;
+	const tone = makeTone(values, { amplitude: values.int(300, 500) / 1000, frequency, seconds });
+	const [start, end] = [values.int(1, 50) / 1000, hundredths(values, 0.4, tone.seconds - 0.2)];
+	const tool = await openFiles(tone.file);
+	await select(tool, start, end);
 	await tool.run("select.zero-crossings");
 	const samples = (await exported(tool, { range: "selection" })).channels[0] ?? new Float32Array();
 	expect(samples.length, "samples exported").toBeGreaterThan(0);
@@ -49,12 +69,13 @@ test("audio.select-commands.zero", async () => {
 });
 
 test("audio.select-commands.next-clip", async () => {
-	const tool = await openEditor("gap.wav");
-	await detachAtSilences(tool);
+	const gap = makeGap(random("audio.select-commands.next-clip"));
+	const tool = await openFiles(gap.file);
+	await detachAtSilences(tool, gap);
 	await tool.run("select.clip", { track: 0, clip: 0 });
-	expectSelection(tool, 0, 0.5);
+	expectSelection(tool, 0, gap.ends);
 	await tool.run("select.next-clip");
-	expectSelection(tool, 2.5, 3);
+	expectSelection(tool, gap.resumes, gap.seconds);
 	await tool.run("select.previous-clip");
-	expectSelection(tool, 0, 0.5);
+	expectSelection(tool, 0, gap.ends);
 });

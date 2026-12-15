@@ -1,14 +1,24 @@
 import { expect, test } from "vitest";
 import type { AudioAnalysis } from "../../../packages/tool-sdk/src/headless/index.ts";
-import { labelTrack, openEditor, selectAll, trackNames } from "./support.ts";
+import {
+	labelTrack,
+	makeClipped,
+	openEditor,
+	openFiles,
+	random,
+	selectAll,
+	trackNames,
+} from "./support.ts";
 
 test("audio.find-clipping.runs", async () => {
-	const tool = await openEditor("clipped.wav");
+	const clipped = makeClipped(random("audio.find-clipping.runs"));
+	const tool = await openFiles(clipped.file);
 	await selectAll(tool);
 	await tool.run("analyze.find-clipping");
 	expect(trackNames(tool)).toEqual(["clipped", "Clipping"]);
+	// Every half cycle of the tone is clipped at its peak.
 	const labels = labelTrack(tool, 1).labels;
-	expect(labels).toHaveLength(880);
+	expect(labels).toHaveLength(2 * clipped.cycles);
 	expect(
 		labels.every((label) => label.text === "Clipped"),
 		"every label is Clipped",

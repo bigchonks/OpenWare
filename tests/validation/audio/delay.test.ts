@@ -1,21 +1,45 @@
 import { lengthSeconds, peakDb, zeroCrossingFrequency } from "@openware/e2e/audio";
 import { test } from "vitest";
-import { expectNear, exported, openEditor, selectAll, TOLERANCE } from "./support.ts";
+import {
+	db,
+	expectNear,
+	exported,
+	makeTone,
+	openFiles,
+	random,
+	selectAll,
+	TOLERANCE,
+} from "./support.ts";
 
 test("audio.delay.default", async () => {
-	const tool = await openEditor("tone.wav");
+	const tone = makeTone(random("audio.delay.default"));
+	const tool = await openFiles(tone.file);
 	await selectAll(tool);
 	await tool.run("effect.delay");
 	const audio = await exported(tool);
-	const tail = { start: 2.25, end: 2.5 };
-	expectNear(lengthSeconds(audio), 2.5, TOLERANCE.length, "length");
-	expectNear(peakDb(audio, tail), -36, TOLERANCE.aboutLevel, "peak of 2.25 to 2.5 s");
-	expectNear(zeroCrossingFrequency(audio, tail), 440, 440 * TOLERANCE.frequency, "tail frequency");
+	// Five echoes 0.3 s apart, each 6 dB below the one before: the last 0.25 s holds only the fifth.
+	const end = tone.seconds + 1.5;
+	const tail = { start: end - 0.25, end };
+	expectNear(lengthSeconds(audio), end, TOLERANCE.length, "length");
+	expectNear(
+		peakDb(audio, tail),
+		db(tone.amplitude) - 30,
+		TOLERANCE.aboutLevel,
+		"peak of the tail",
+	);
+	const { frequency } = tone;
+	expectNear(
+		zeroCrossingFrequency(audio, tail),
+		frequency,
+		frequency * TOLERANCE.frequency,
+		"tail frequency",
+	);
 });
 
 test("audio.delay.fixed", async () => {
-	const tool = await openEditor("tone.wav");
+	const tone = makeTone(random("audio.delay.fixed"));
+	const tool = await openFiles(tone.file);
 	await selectAll(tool);
 	await tool.run("effect.delay", { allowDurationToChange: false });
-	expectNear(lengthSeconds(await exported(tool)), 1, TOLERANCE.length, "length");
+	expectNear(lengthSeconds(await exported(tool)), tone.seconds, TOLERANCE.length, "length");
 });

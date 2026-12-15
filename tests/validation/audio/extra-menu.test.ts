@@ -1,6 +1,6 @@
 import { decodeAudio, detectFormat, lengthSeconds } from "@openware/e2e/audio";
 import { expect, test } from "vitest";
-import { emptyEditor, expectNear, openEditor, TOLERANCE } from "./support.ts";
+import { emptyEditor, expectNear, makeTone, openFiles, random, TOLERANCE } from "./support.ts";
 
 test("audio.extra-menu.show", async () => {
 	const tool = await emptyEditor();
@@ -10,10 +10,16 @@ test("audio.extra-menu.show", async () => {
 });
 
 test("audio.extra-menu.export", async () => {
-	const tool = await openEditor("tone.wav");
+	const tone = makeTone(random("audio.extra-menu.export"));
+	const tool = await openFiles(tone.file);
 	await tool.run("view.extra-menus", { on: true });
 	// Export as FLAC opens Export Audio with FLAC chosen, whose Export saves as save() does.
 	const file = await tool.save({ format: "flac" });
 	expect(detectFormat(file.bytes)).toBe("flac");
-	expectNear(lengthSeconds(await decodeAudio(file.bytes)), 1, TOLERANCE.length, "length");
+	expectNear(
+		lengthSeconds(await decodeAudio(file.bytes)),
+		tone.seconds,
+		TOLERANCE.length,
+		"length",
+	);
 });

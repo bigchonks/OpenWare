@@ -2,58 +2,82 @@ import { lengthSeconds, peakDb } from "@openware/e2e/audio";
 import { expect, test } from "vitest";
 import {
 	clipSpans,
+	db,
 	detachAtSilences,
 	expectNear,
 	exported,
+	hundredths,
 	labelSpans,
+	makeGap,
+	makeTone,
 	openEditor,
+	openFiles,
+	random,
 	select,
 	selectAll,
 	setCursor,
+	spanName,
 	TOLERANCE,
 	trackNames,
 	waveTrack,
+	word,
 } from "./support.ts";
 
 test("audio.edit-behaviours.select-all", async () => {
-	const tool = await openEditor("tone.wav");
+	const values = random("audio.edit-behaviours.select-all");
+	const tone = makeTone(values);
+	const amplification = values.int(-9, -3);
+	const tool = await openFiles(tone.file);
 	await tool.run("preferences.set", { selectAllAudioIfSelectionRequired: true });
-	await tool.run("effect.amplify", { amplification: -6 });
+	await tool.run("effect.amplify", { amplification });
 	expect(tool.state().problem, "no message").toBeNull();
-	expectNear(peakDb(await exported(tool)), -12.04, TOLERANCE.level, "peak");
+	const peak = db(tone.amplitude) + amplification;
+	expectNear(peakDb(await exported(tool)), peak, TOLERANCE.level, "peak");
 });
 
 test("audio.edit-behaviours.move-clips", async () => {
-	const tool = await openEditor("gap.wav");
-	await detachAtSilences(tool);
+	const gap = makeGap(random("audio.edit-behaviours.move-clips"));
+	const tool = await openFiles(gap.file);
+	await detachAtSilences(tool, gap);
 	await tool.run("preferences.set", { editingAClipCanMoveOtherClips: true });
 	await tool.run("select.clip", { track: 0, clip: 0 });
 	await tool.run("edit.delete");
-	expect(clipSpans(tool)).toEqual(["gap, 0.000 to 0.500 s"]);
-	expectNear(lengthSeconds(await exported(tool)), 0.5, TOLERANCE.length, "length");
+	// The second clip moves up to where the deleted one started.
+	const length = gap.seconds - gap.resumes;
+	expect(clipSpans(tool)).toEqual([spanName("gap", 0, length)]);
+	expectNear(lengthSeconds(await exported(tool)), length, TOLERANCE.length, "length");
 });
 
 test("audio.edit-behaviours.new-clips", async () => {
-	const tool = await openEditor("tone.wav");
+	const values = random("audio.edit-behaviours.new-clips");
+	const tone = makeTone(values);
+	const at = hundredths(values, 0.2, tone.seconds - 0.2);
+	const tool = await openFiles(tone.file);
 	await tool.run("preferences.set", { alwaysPasteAudioAsNewClips: true });
 	await selectAll(tool);
 	await tool.run("edit.copy");
-	await setCursor(tool, 0.5);
+	await setCursor(tool, at);
 	await tool.run("edit.paste");
 	const [before, pasted, after, ...more] = clipSpans(tool);
 	expect(more, "three clips").toEqual([]);
-	expect(before).toBe("tone, 0.000 to 0.500 s");
-	expect(pasted, "the pasted clip").toMatch(/, 0\.500 to 1\.500 s$/);
-	expect(after).toBe("tone, 1.500 to 2.000 s");
+	expect(before).toBe(spanName("tone", 0, at));
+	const span = spanName("", at, at + tone.seconds);
+	expect(pasted?.endsWith(span), `the pasted clip, ${pasted}, ends with "${span}"`).toBe(true);
+	expect(after).toBe(spanName("tone", at + tone.seconds, 2 * tone.seconds));
 });
 
 test("audio.edit-behaviours.type-label", async () => {
-	const tool = await openEditor("tone.wav");
+	const values = random("audio.edit-behaviours.type-label");
+	const tone = makeTone(values);
+	const start = hundredths(values, 0.1, 0.4);
+	const end = hundredths(values, start + 0.1, tone.seconds - 0.1);
+	const text = word(values);
+	const tool = await openFiles(tone.file);
 	await tool.run("preferences.set", { typeToCreateALabel: true });
-	await select(tool, 0.2, 0.4);
-	await tool.run("label.type", { text: "Go" });
+	await select(tool, start, end);
+	await tool.run("label.type", { text });
 	expect(trackNames(tool)).toEqual(["tone", "Labels 1"]);
-	expect(labelSpans(tool, 1)).toEqual(["Go, 0.200 to 0.400 s"]);
+	expect(labelSpans(tool, 1)).toEqual([spanName(text, start, end)]);
 });
 
 test("audio.edit-behaviours.solo", async () => {

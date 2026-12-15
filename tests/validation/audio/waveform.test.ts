@@ -4,7 +4,12 @@ import {
 	type Editor,
 	emptyEditor,
 	expectNear,
-	importAudio,
+	importFiles,
+	makeGap,
+	makeRamp,
+	makeStereo,
+	makeTone,
+	random,
 	waveform,
 	waveTrack,
 } from "./support.ts";
@@ -47,42 +52,52 @@ function expectExtent(
 }
 
 test("audio.waveform.tone", async () => {
+	const tone = makeTone(random("audio.waveform.tone"));
 	const tool = await emptyEditor();
-	await importAudio(tool, "tone.wav");
+	await importFiles(tool, tone.file);
 	const drawn = await waveform(tool, 0);
+	const { amplitude } = tone;
 	for (let i = 0; i < 20; i++) {
 		const from = 0.01 + i * 0.049;
 		const where = `the waveform from ${Math.round(from * 100)} % of its width`;
-		expectExtent(extentAt(drawn, 0, [from, from + 0.049]), [-0.5, 0.5], 0.1, where);
+		expectExtent(extentAt(drawn, 0, [from, from + 0.049]), [-amplitude, amplitude], 0.1, where);
 	}
 	expect(waveTrack(tool).scale).toEqual({ bottom: -1, top: 1 });
 });
 
 test("audio.waveform.shape", async () => {
+	const ramp = makeRamp(random("audio.waveform.shape"));
 	const tool = await emptyEditor();
-	await importAudio(tool, "ramp.wav");
+	await importFiles(tool, ramp.file);
 	const drawn = await waveform(tool, 0);
 	let previous = Number.NEGATIVE_INFINITY;
 	for (let i = 0; i < 10; i++) {
 		const from = i / 10;
 		const extent = extentAt(drawn, 0, [from + 0.01, from + 0.09]);
 		const level = (extent.low + extent.high) / 2;
+		const expected = ramp.low + (ramp.high - ramp.low) * (from + 0.05);
 		expect(extent.drawn, `the waveform at ${i * 10} % is drawn`).toBe(true);
-		expectNear(level, from + 0.05 - 0.5, 0.1, `level at ${Math.round((from + 0.05) * 100)} %`);
+		expectNear(level, expected, 0.1, `level at ${Math.round((from + 0.05) * 100)} %`);
 		expect(level, "the waveform rises from left to right").toBeGreaterThan(previous);
 		previous = level;
 	}
 });
 
 test("audio.waveform.gaps", async () => {
+	const values = random("audio.waveform.gaps");
+	const [gap, stereo] = [makeGap(values), makeStereo(values)];
 	const tool = await emptyEditor();
-	await importAudio(tool, "gap.wav", "stereo.wav");
+	await importFiles(tool, gap.file, stereo.file);
 	const at = (from: number, to: number): [number, number] => [share(tool, from), share(tool, to)];
-	const gap = await waveform(tool, 0);
-	expectExtent(extentAt(gap, 0, at(0.05, 0.45)), [-0.5, 0.5], 0.12, "gap from 0 s");
-	expectExtent(extentAt(gap, 0, at(0.6, 2.4)), [0, 0], 0.06, "gap's silence");
-	expectExtent(extentAt(gap, 0, at(2.55, 2.95)), [-0.5, 0.5], 0.12, "gap from 2.5 s");
-	const stereo = await waveform(tool, 1);
-	expectExtent(extentAt(stereo, 0, at(0.1, 0.9)), [-0.5, 0.5], 0.12, "stereo's upper row");
-	expectExtent(extentAt(stereo, 1, at(0.1, 0.9)), [0, 0], 0.06, "stereo's lower row");
+	const [first, second] = [gap.amplitude, stereo.amplitude];
+	const drawn = await waveform(tool, 0);
+	const { ends, resumes, seconds } = gap;
+	expectExtent(extentAt(drawn, 0, at(0.05, ends - 0.05)), [-first, first], 0.12, "gap from 0 s");
+	expectExtent(extentAt(drawn, 0, at(ends + 0.1, resumes - 0.1)), [0, 0], 0.06, "gap's silence");
+	const last = at(resumes + 0.05, seconds - 0.05);
+	expectExtent(extentAt(drawn, 0, last), [-first, first], 0.12, `gap from ${resumes} s`);
+	const rows = await waveform(tool, 1);
+	const middle = at(0.1, stereo.seconds - 0.1);
+	expectExtent(extentAt(rows, 0, middle), [-second, second], 0.12, "stereo's upper row");
+	expectExtent(extentAt(rows, 1, middle), [0, 0], 0.06, "stereo's lower row");
 });

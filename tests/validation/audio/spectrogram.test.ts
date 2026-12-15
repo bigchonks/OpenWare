@@ -1,6 +1,15 @@
 import { expect, test } from "vitest";
 import type { AudioSpectrogram } from "../../../packages/tool-sdk/src/headless/index.ts";
-import { type Editor, expectNear, openEditor, waveform, waveTrack } from "./support.ts";
+import {
+	type Editor,
+	expectNear,
+	makeTone,
+	openEditor,
+	openFiles,
+	random,
+	waveform,
+	waveTrack,
+} from "./support.ts";
 
 /** What the spectrogram of the track at `index` draws. */
 async function spectrogram(tool: Editor, index = 0): Promise<AudioSpectrogram> {
@@ -28,7 +37,8 @@ test("audio.spectrogram.view", async () => {
 });
 
 test("audio.spectrogram.linear", async () => {
-	const tool = await openEditor("tone.wav");
+	const tone = makeTone(random("audio.spectrogram.linear"));
+	const tool = await openFiles(tone.file);
 	await tool.run("track.view", { track: 0, view: "spectrogram" });
 	await tool.run("track.spectrogram-settings", {
 		track: 0,
@@ -44,7 +54,7 @@ test("audio.spectrogram.linear", async () => {
 	const drawn = await spectrogram(tool);
 	expectScale(drawn, 0, 8000);
 	const row = brightestRow(drawn.channels[0] ?? []);
-	expectNear(row, 440 / 8000, 0.02, "the brightest row's height from the bottom");
+	expectNear(row, tone.frequency / 8000, 0.02, "the brightest row's height from the bottom");
 });
 
 test("audio.spectrogram.multi", async () => {

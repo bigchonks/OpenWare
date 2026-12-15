@@ -1,57 +1,72 @@
 import { expect, test } from "vitest";
 import {
-	alpha,
-	alphaTiles,
-	fixture,
-	openPdf,
+	type Document,
+	linesOf,
+	makeDocument,
+	numbers,
+	openDocument,
 	pageNames,
 	problemAfter,
+	random,
 	savePdf,
 	texts,
+	tilesOf,
+	word,
 } from "./support.ts";
 
-const BETA_TILES = ["beta.pdf page 1", "beta.pdf page 2"];
-const BETA = ["Beta page 1", "Beta page 2"];
+/** Documents drawn for `id`, each with another word: the open one first, then `added` more. */
+function documents(id: string, added: number): Document[] {
+	const values = random(id);
+	const made: Document[] = [];
+	for (let i = 0; i <= added; i++) {
+		const pages = values.int(i === 0 ? 2 : 1, 4);
+		made.push(makeDocument(values, { pages, taken: made.map((document) => document.word) }));
+	}
+	return made;
+}
+
+const allTiles = (all: Document[]): string[] =>
+	all.flatMap((document) => tilesOf(document, ...numbers(document.pages)));
+const allLines = (all: Document[]): string[] =>
+	all.flatMap((document) => linesOf(document, ...numbers(document.pages)));
 
 test("pdf.merge.add", async () => {
-	const tool = await openPdf();
-	await tool.run("file.add-pdfs", { files: [fixture("beta.pdf"), fixture("gamma.pdf")] });
-	expect(pageNames(tool)).toEqual([...alphaTiles(1, 2, 3), ...BETA_TILES, "gamma.pdf page 1"]);
-	expect(texts(await savePdf(tool))).toEqual([...alpha(1, 2, 3), ...BETA, "Gamma page 1"]);
+	const all = documents("pdf.merge.add", 2);
+	const [open, ...added] = all as [Document, ...Document[]];
+	const tool = await openDocument(open);
+	await tool.run("file.add-pdfs", { files: added.map((document) => document.file) });
+	expect(pageNames(tool)).toEqual(allTiles(all));
+	expect(texts(await savePdf(tool))).toEqual(allLines(all));
 });
 
 test("pdf.merge.bookmarks", async () => {
-	const tool = await openPdf();
-	await tool.run("file.add-pdfs", { files: [fixture("beta.pdf")] });
+	const [open, added] = documents("pdf.merge.bookmarks", 1) as [Document, Document];
+	const tool = await openDocument(open);
+	await tool.run("file.add-pdfs", { files: [added.file] });
 	const saved = await savePdf(tool);
 	const bookmarks = saved.bookmarks.map((file) => ({
 		title: file.title,
 		children: file.children.map(({ title, page }) => ({ title, page })),
 	}));
-	expect(bookmarks).toEqual([
-		{
-			title: "alpha.pdf",
-			children: [
-				{ title: "Alpha 1", page: 1 },
-				{ title: "Alpha 2", page: 2 },
-				{ title: "Alpha 3", page: 3 },
-			],
-		},
-		{
-			title: "beta.pdf",
-			children: [
-				{ title: "Beta 1", page: 4 },
-				{ title: "Beta 2", page: 5 },
-			],
-		},
-	]);
+	const expected = (document: Document, before: number) => ({
+		title: document.file.name,
+		children: document.bookmarks.map((title, index) => ({ title, page: before + index + 1 })),
+	});
+	expect(bookmarks).toEqual([expected(open, 0), expected(added, open.pages)]);
 });
 
 test("pdf.merge.invalid", async () => {
-	const tool = await openPdf();
-	const files = [fixture("notes.txt"), fixture("beta.pdf")];
+	const all = documents("pdf.merge.invalid", 1);
+	const [open, added] = all as [Document, Document];
+	const values = random("pdf.merge.invalid notes");
+	const notes = {
+		name: `${word(values, [open.word, added.word]).toLowerCase()}.txt`,
+		bytes: new TextEncoder().encode(`${word(values)} ${word(values)}, not a PDF.\n`),
+	};
+	const tool = await openDocument(open);
+	const files = [notes, added.file];
 	const problem = await problemAfter(tool, () => tool.run("file.add-pdfs", { files }));
-	expect(problem).toContain("notes.txt");
-	expect(pageNames(tool)).toEqual([...alphaTiles(1, 2, 3), ...BETA_TILES]);
-	expect(texts(await savePdf(tool))).toEqual([...alpha(1, 2, 3), ...BETA]);
+	expect(problem).toContain(notes.name);
+	expect(pageNames(tool)).toEqual(allTiles(all));
+	expect(texts(await savePdf(tool))).toEqual(allLines(all));
 });

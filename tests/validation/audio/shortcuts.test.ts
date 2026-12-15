@@ -1,12 +1,15 @@
 import { rmsDb } from "@openware/e2e/audio";
 import { expect, test } from "vitest";
 import {
+	db,
 	type Editor,
 	emptyEditor,
 	expectNear,
 	exported,
-	openEditor,
+	makeTone,
+	openFiles,
 	problemAfter,
+	random,
 	selectAll,
 	TOLERANCE,
 } from "./support.ts";
@@ -33,15 +36,21 @@ async function moveCutKeyToFadeIn(tool: Editor): Promise<void> {
 }
 
 test("audio.shortcuts.set", async () => {
-	const tool = await openEditor("tone.wav");
+	const tone = makeTone(random("audio.shortcuts.set"));
+	const tool = await openFiles(tone.file);
 	await selectAll(tool);
 	await tool.run("shortcut.set", { command: "effect.fade-in", shortcut: "Ctrl+Alt+F" });
 	expect(keysOf(tool, "effect.fade-in")).toEqual(["Ctrl+Alt+F"]);
 	await press(tool, "Ctrl+Alt+F");
 	const audio = await exported(tool);
 	expect(audio.channels[0]?.[0], "the first sample").toBe(0);
-	expectNear(rmsDb(audio, "first 10 %"), -33.8, TOLERANCE.aboutLevel, "first 10 % RMS");
-	expectNear(rmsDb(audio, "last 10 %"), -9.5, TOLERANCE.aboutLevel, "last 10 % RMS");
+	// Faded in: a linear fade's gain has a mean square of 0.1² / 3 over the first tenth and
+	// (1 - 0.9³) / 0.3 over the last.
+	const rms = db(tone.amplitude / Math.SQRT2);
+	const first = rms + 10 * Math.log10(0.01 / 3);
+	const last = rms + 10 * Math.log10((1 - 0.9 ** 3) / 0.3);
+	expectNear(rmsDb(audio, "first 10 %"), first, TOLERANCE.aboutLevel, "first 10 % RMS");
+	expectNear(rmsDb(audio, "last 10 %"), last, TOLERANCE.aboutLevel, "last 10 % RMS");
 });
 
 test("audio.shortcuts.conflict", async () => {

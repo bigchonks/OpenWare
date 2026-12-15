@@ -1,31 +1,49 @@
 import { expect, test } from "vitest";
-import { alpha, alphaTiles, openPdf, type Pdf, pageNames, savePdf, texts } from "./support.ts";
+import {
+	type Document,
+	linesOf,
+	makeDocument,
+	numbers,
+	openDocument,
+	type Pdf,
+	pageNames,
+	random,
+	savePdf,
+	texts,
+	tilesOf,
+} from "./support.ts";
 
-async function deletePage(tool: Pdf, position: number): Promise<void> {
-	await tool.run("pages.select", { position });
+/** A document drawn for `id` open, with one of its pages, also drawn, deleted. */
+async function withDeletedPage(
+	id: string,
+): Promise<{ tool: Pdf; document: Document; deleted: number }> {
+	const values = random(id);
+	const document = makeDocument(values);
+	const deleted = values.int(1, document.pages);
+	const tool = await openDocument(document);
+	await tool.run("pages.select", { position: deleted });
 	await tool.run("pages.delete");
-	expect(tool.state().pages).toHaveLength(2);
+	expect(tool.state().pages).toHaveLength(document.pages - 1);
+	return { tool, document, deleted };
 }
 
 test("pdf.history.undo", async () => {
-	const tool = await openPdf();
-	await deletePage(tool, 2);
+	const { tool, document } = await withDeletedPage("pdf.history.undo");
 	await tool.run("history.undo");
-	expect(pageNames(tool)).toEqual(alphaTiles(1, 2, 3));
-	expect(texts(await savePdf(tool))).toEqual(alpha(1, 2, 3));
+	expect(pageNames(tool)).toEqual(tilesOf(document, ...numbers(document.pages)));
+	expect(texts(await savePdf(tool))).toEqual(linesOf(document, ...numbers(document.pages)));
 });
 
 test("pdf.history.redo", async () => {
-	const tool = await openPdf();
-	await deletePage(tool, 2);
+	const { tool, document, deleted } = await withDeletedPage("pdf.history.redo");
 	await tool.run("history.undo");
 	await tool.run("history.redo");
-	expect(texts(await savePdf(tool))).toEqual(alpha(1, 3));
+	const kept = numbers(document.pages).filter((page) => page !== deleted);
+	expect(texts(await savePdf(tool))).toEqual(linesOf(document, ...kept));
 });
 
 test("pdf.history.keyboard", async () => {
-	const tool = await openPdf();
-	await deletePage(tool, 1);
+	const { tool, document } = await withDeletedPage("pdf.history.keyboard");
 	await tool.run("history.undo");
-	expect(pageNames(tool)).toEqual(alphaTiles(1, 2, 3));
+	expect(pageNames(tool)).toEqual(tilesOf(document, ...numbers(document.pages)));
 });

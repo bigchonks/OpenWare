@@ -8,10 +8,14 @@ import {
 } from "@openware/e2e/audio";
 import { expect, test } from "vitest";
 import {
+	db,
 	type Editor,
 	emptyEditor,
 	expectNear,
-	openEditor,
+	makeGap,
+	makeTone,
+	openFiles,
+	random,
 	TOLERANCE,
 	trackNames,
 	waveTrack,
@@ -32,24 +36,28 @@ async function heard(tool: Editor): Promise<Audio> {
 
 test("audio.record-options.naming", async () => {
 	const tool = await emptyEditor();
-	await feedTestInput(tool);
+	await feedTestInput(tool, random("audio.record-options.naming"));
 	await tool.run("preferences.set", { customTrackName: true, with: "Take", trackNumber: true });
 	await recordForASecond(tool);
 	expect(trackNames(tool)).toEqual(["Take_1"]);
 });
 
 test("audio.record-options.overdub", async () => {
-	const tool = await openEditor("gap.wav");
-	await feedTestInput(tool);
+	const values = random("audio.record-options.overdub");
+	const gap = makeGap(values);
+	const tool = await openFiles(gap.file);
+	await feedTestInput(tool, values);
 	await tool.run("transport.hear-other-tracks", { on: true });
 	await recordForASecond(tool, "transport.record-new-track");
 	const first = await heard(tool);
-	expectNear(peakDb(first), -6.02, TOLERANCE.aboutLevel, "peak sent during the first recording");
+	// The gap's playback.
+	const peak = db(gap.amplitude);
+	expectNear(peakDb(first), peak, TOLERANCE.aboutLevel, "peak sent during the first recording");
 	expectNear(
-		strongestFrequency(first, "whole") / 440,
+		strongestFrequency(first, "whole") / gap.frequency,
 		1,
 		TOLERANCE.aboutFrequency,
-		"frequency sent during the first recording over 440 Hz",
+		"frequency sent during the first recording over the gap's",
 	);
 	await tool.run("transport.hear-other-tracks", { on: false });
 	await tool.run("cursor.project-start");
@@ -66,8 +74,10 @@ test("audio.record-options.overdub", async () => {
 });
 
 test("audio.record-options.new-track", async () => {
-	const tool = await openEditor("tone.wav");
-	await feedTestInput(tool);
+	const values = random("audio.record-options.new-track");
+	const tone = makeTone(values);
+	const tool = await openFiles(tone.file);
+	await feedTestInput(tool, values);
 	await tool.run("track.select", { track: 0 });
 	await recordMono(tool);
 	await tool.run("preferences.set", { recordOnANewTrack: true });
@@ -78,5 +88,5 @@ test("audio.record-options.new-track", async () => {
 	const { clips } = waveTrack(tool, 1);
 	expect(clips, "clips on the new track").toHaveLength(1);
 	expectLength(clips[0], ABOUT_ONE_SECOND);
-	await expectToneUnchanged(tool);
+	await expectToneUnchanged(tool, tone);
 });

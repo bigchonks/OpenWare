@@ -1,19 +1,38 @@
 import { expect, test } from "vitest";
-import { openPdf, pageNames, savePdf, texts } from "./support.ts";
+import {
+	linesOf,
+	makeDocument,
+	numbers,
+	openDocument,
+	pageNames,
+	random,
+	savePdf,
+	texts,
+	tilesOf,
+} from "./support.ts";
 
 test("pdf.blank.insert", async () => {
-	const tool = await openPdf();
-	await tool.run("pages.select", { position: 1 });
+	const values = random("pdf.blank.insert");
+	const document = makeDocument(values);
+	const selected = values.int(1, document.pages);
+	const tool = await openDocument(document);
+	await tool.run("pages.select", { position: selected });
 	await tool.run("pages.insert-blank");
+	const all = numbers(document.pages);
+	const [before, after] = [all.slice(0, selected), all.slice(selected)];
 	expect(pageNames(tool)).toEqual([
-		"alpha.pdf page 1",
+		...tilesOf(document, ...before),
 		"Blank page 1",
-		"alpha.pdf page 2",
-		"alpha.pdf page 3",
+		...tilesOf(document, ...after),
 	]);
 	const saved = await savePdf(tool);
-	expect(texts(saved)).toEqual(["Alpha page 1", "", "Alpha page 2", "Alpha page 3"]);
-	const [first, blank] = saved.pages;
+	expect(texts(saved)).toEqual([
+		...linesOf(document, ...before),
+		"",
+		...linesOf(document, ...after),
+	]);
+	const blank = saved.pages[selected];
 	expect(blank?.marks).toBe(0);
-	expect([blank?.width, blank?.height]).toEqual([first?.width, first?.height]);
+	const [width, height] = document.sizes[selected - 1] ?? [];
+	expect([blank?.width, blank?.height]).toEqual([width, height]);
 });

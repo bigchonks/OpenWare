@@ -1,49 +1,70 @@
 import { expect, test } from "vitest";
-import { emptyToolkit, fixture, openPdf, outline, savePdf } from "./support.ts";
+import {
+	emptyToolkit,
+	makeDocument,
+	openDocument,
+	outline,
+	random,
+	savePdf,
+	word,
+} from "./support.ts";
 
 test("pdf.bookmarks.view", async () => {
+	const document = makeDocument(random("pdf.bookmarks.view"));
 	const tool = await emptyToolkit();
-	await tool.open([fixture("alpha.pdf")]);
-	expect(tool.state().bookmarks).toEqual(["Alpha 1", "Alpha 2", "Alpha 3"]);
+	await tool.open([document.file]);
+	expect(tool.state().bookmarks).toEqual(document.bookmarks);
 });
 
 test("pdf.bookmarks.go-to", async () => {
-	const tool = await openPdf();
-	await tool.run("bookmarks.go-to", { bookmark: 3 });
-	expect(tool.state().selected).toEqual([3]);
+	const values = random("pdf.bookmarks.go-to");
+	const document = makeDocument(values);
+	const chosen = values.int(1, document.pages);
+	const tool = await openDocument(document);
+	await tool.run("bookmarks.go-to", { bookmark: chosen });
+	expect(tool.state().selected).toEqual([chosen]);
 });
 
 test("pdf.bookmarks.add", async () => {
-	const tool = await openPdf();
-	await tool.run("pages.select", { position: 2 });
+	const values = random("pdf.bookmarks.add");
+	const document = makeDocument(values);
+	const page = values.int(1, document.pages);
+	const title = word(values, [document.word]);
+	const tool = await openDocument(document);
+	await tool.run("pages.select", { position: page });
 	await tool.run("bookmarks.add");
-	await tool.run("bookmarks.rename", { title: "Summary" });
-	expect(outline(await savePdf(tool))).toEqual([
-		{ title: "Alpha 1", page: 1 },
-		{ title: "Alpha 2", page: 2 },
-		{ title: "Summary", page: 2 },
-		{ title: "Alpha 3", page: 3 },
-	]);
+	await tool.run("bookmarks.rename", { title });
+	const expected = document.bookmarks.map((mark, index) => ({ title: mark, page: index + 1 }));
+	expected.splice(page, 0, { title, page });
+	expect(outline(await savePdf(tool))).toEqual(expected);
 });
 
 test("pdf.bookmarks.rename", async () => {
-	const tool = await openPdf();
-	await tool.run("bookmarks.go-to", { bookmark: 2 });
-	await tool.run("bookmarks.rename", { title: "Overview" });
-	expect(outline(await savePdf(tool))).toEqual([
-		{ title: "Alpha 1", page: 1 },
-		{ title: "Overview", page: 2 },
-		{ title: "Alpha 3", page: 3 },
-	]);
+	const values = random("pdf.bookmarks.rename");
+	const document = makeDocument(values);
+	const chosen = values.int(1, document.pages);
+	const title = word(values, [document.word]);
+	const tool = await openDocument(document);
+	await tool.run("bookmarks.go-to", { bookmark: chosen });
+	await tool.run("bookmarks.rename", { title });
+	expect(outline(await savePdf(tool))).toEqual(
+		document.bookmarks.map((mark, index) => ({
+			title: index + 1 === chosen ? title : mark,
+			page: index + 1,
+		})),
+	);
 });
 
 test("pdf.bookmarks.delete", async () => {
-	const tool = await openPdf();
-	await tool.run("bookmarks.go-to", { bookmark: 2 });
+	const values = random("pdf.bookmarks.delete");
+	const document = makeDocument(values);
+	const chosen = values.int(1, document.pages);
+	const tool = await openDocument(document);
+	await tool.run("bookmarks.go-to", { bookmark: chosen });
 	await tool.run("bookmarks.delete");
-	expect(tool.state().bookmarks).toEqual(["Alpha 1", "Alpha 3"]);
-	expect(outline(await savePdf(tool))).toEqual([
-		{ title: "Alpha 1", page: 1 },
-		{ title: "Alpha 3", page: 3 },
-	]);
+	const kept = document.bookmarks
+		.map((title, index) => ({ title, page: index + 1 }))
+		.filter(({ page }) => page !== chosen);
+	expect(tool.state().bookmarks).toEqual(kept.map(({ title }) => title));
+	expect(outline(await savePdf(tool))).toEqual(kept);
 });

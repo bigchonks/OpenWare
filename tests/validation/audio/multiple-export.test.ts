@@ -5,9 +5,14 @@ import type { AudioSaveOptions } from "../../../packages/tool-sdk/src/headless/i
 import {
 	type Editor,
 	expectNear,
-	importLabels,
+	importLabelFile,
+	labelNames,
 	labelSpans,
-	openEditor,
+	makeGap,
+	makeLabels,
+	makeTone,
+	openFiles,
+	random,
 	TOLERANCE,
 } from "./support.ts";
 
@@ -27,22 +32,38 @@ function file(files: Map<string, Audio>, name: string): Audio {
 }
 
 test("audio.multiple-export.labels", async () => {
-	const tool = await openEditor("tone.wav");
-	await importLabels(tool);
-	expect(labelSpans(tool, 1)).toEqual(["Intro, 0.200 s", "Verse, 0.500 to 0.800 s"]);
+	const values = random("audio.multiple-export.labels");
+	const [tone, labels] = [makeTone(values), makeLabels(values)];
+	const tool = await openFiles(tone.file);
+	await importLabelFile(tool, labels);
+	expect(labelSpans(tool, 1)).toEqual(labelNames(labels));
 	const files = await exportedFiles(tool, { split: "labels" });
-	expect([...files.keys()].sort()).toEqual(["Intro.wav", "Verse.wav"]);
-	for (const name of ["Intro.wav", "Verse.wav"]) {
-		const audio = file(files, name);
-		expectNear(lengthSeconds(audio), 0.3, TOLERANCE.length, `${name} length`);
-		expectNear(zeroCrossingFrequency(audio), 440, 440 * TOLERANCE.frequency, `${name} frequency`);
+	const { point, region } = labels;
+	// A point label's file runs on to the next label.
+	const lengths = {
+		[point.text]: region.start - point.at,
+		[region.text]: region.end - region.start,
+	};
+	expect([...files.keys()].sort()).toEqual([`${point.text}.wav`, `${region.text}.wav`].sort());
+	for (const [text, length] of Object.entries(lengths)) {
+		const audio = file(files, `${text}.wav`);
+		expectNear(lengthSeconds(audio), length, TOLERANCE.length, `${text}.wav length`);
+		const { frequency } = tone;
+		const found = zeroCrossingFrequency(audio);
+		expectNear(found, frequency, frequency * TOLERANCE.frequency, `${text}.wav frequency`);
 	}
 });
 
 test("audio.multiple-export.tracks", async () => {
-	const tool = await openEditor("tone.wav", "gap.wav");
+	const values = random("audio.multiple-export.tracks");
+	const [tone, gap] = [makeTone(values), makeGap(values)];
+	const tool = await openFiles(tone.file, gap.file);
 	const files = await exportedFiles(tool, { split: "tracks" });
 	expect([...files.keys()].sort()).toEqual(["gap.wav", "tone.wav"]);
-	expectNear(lengthSeconds(file(files, "tone.wav")), 1, TOLERANCE.length, "tone.wav length");
-	expectNear(lengthSeconds(file(files, "gap.wav")), 3, TOLERANCE.length, "gap.wav length");
+	const [toneLength, gapLength] = [
+		lengthSeconds(file(files, "tone.wav")),
+		lengthSeconds(file(files, "gap.wav")),
+	];
+	expectNear(toneLength, tone.seconds, TOLERANCE.length, "tone.wav length");
+	expectNear(gapLength, gap.seconds, TOLERANCE.length, "gap.wav length");
 });

@@ -1,12 +1,23 @@
-import { rmsDb, zeroCrossingFrequency } from "@openware/e2e/audio";
+import { lengthSeconds, rmsDb, zeroCrossingFrequency } from "@openware/e2e/audio";
 import { expect, test } from "vitest";
-import { expectNear, exported, openEditor, selectAll } from "./support.ts";
+import {
+	expectNear,
+	exported,
+	makeTone,
+	openFiles,
+	random,
+	selectAll,
+	TOLERANCE,
+} from "./support.ts";
 
 test("audio.chirp.default", async () => {
-	const tool = await openEditor("tone.wav");
+	const tone = makeTone(random("audio.chirp.default"));
+	const tool = await openFiles(tone.file);
 	await selectAll(tool);
 	await tool.run("generate.chirp");
 	const audio = await exported(tool);
+	// The chirp fills the selection, whose length the tone drawn for the run sets.
+	expectNear(lengthSeconds(audio), tone.seconds, TOLERANCE.length, "length");
 	const start = zeroCrossingFrequency(audio, "first 10 %");
 	const end = zeroCrossingFrequency(audio, "last 10 %");
 	expectNear(start, 480, 480 * 0.03, "first 10 % frequency");

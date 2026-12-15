@@ -1,10 +1,11 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { decodeAudio, lengthSeconds } from "@openware/e2e/audio";
 import { expect, test } from "vitest";
 import type { AudioState } from "../../../packages/tool-sdk/src/headless/index.ts";
 import { folderWith, McpServer, tool } from "../../harness/agent.ts";
 import { session } from "../../harness/validation.ts";
+import { makeTone, random, type Tone } from "../audio/support.ts";
 
 // The editor without its window, as a script or an AI agent uses it (docs/agents.md).
 
@@ -14,14 +15,23 @@ function level(samples: Float32Array, rate: number, start: number): number {
 	return Math.max(...part.map(Math.abs));
 }
 
-/** Expects `file` to be tone.wav faded in: as long, quiet at its start and at full level at its end. */
-async function expectFadedIn(file: string): Promise<void> {
+/** A folder holding a tone.wav drawn for `id`, as folderWith("tone.wav") holds the fixture. */
+function folderWithTone(id: string): { folder: string; tone: Tone } {
+	const tone = makeTone(random(id));
+	const folder = folderWith();
+	writeFileSync(join(folder, "tone.wav"), tone.file.bytes);
+	return { folder, tone };
+}
+
+/** Expects `file` to be `tone` faded in: as long, quiet at its start and at full level at its end. */
+async function expectFadedIn(file: string, tone: Tone): Promise<void> {
 	expect(existsSync(file), `${file} was written`).toBe(true);
 	const audio = await decodeAudio(new Uint8Array(readFileSync(file)));
 	const samples = audio.channels[0] ?? new Float32Array();
-	expect(lengthSeconds(audio), "its length in seconds").toBeCloseTo(1, 2);
+	expect(lengthSeconds(audio), "its length in seconds").toBeCloseTo(tone.seconds, 2);
 	expect(level(samples, audio.sampleRate, 0), "the level at the start").toBeLessThan(0.1);
-	expect(level(samples, audio.sampleRate, 0.9), "the level at the end").toBeGreaterThan(0.4);
+	const end = level(samples, audio.sampleRate, tone.seconds - 0.1);
+	expect(end, "the level at the end").toBeGreaterThan(0.8 * tone.amplitude);
 }
 
 test("audio.agents.commands", async () => {
@@ -48,11 +58,11 @@ test("audio.agents.commands", async () => {
 });
 
 test("audio.agents.run", async () => {
-	const folder = folderWith("tone.wav");
+	const { folder, tone } = folderWithTone("audio.agents.run");
 	const args = ["run", "--open", "tone.wav", "--save", "faded.wav", "select.all", "effect.fade-in"];
 	const faded = await tool(args, folder);
 	expect([faded.code, faded.errors]).toEqual([0, ""]);
-	await expectFadedIn(join(folder, "faded.wav"));
+	await expectFadedIn(join(folder, "faded.wav"), tone);
 
 	const refused = await tool(["run", "--open", "tone.wav", "effect.fade-in"], folder);
 	expect(refused.code, "a command that cannot run").toBe(1);
@@ -77,7 +87,7 @@ test("audio.agents.run", async () => {
 });
 
 test("audio.agents.mcp", async () => {
-	const folder = folderWith("tone.wav");
+	const { folder, tone } = folderWithTone("audio.agents.mcp");
 	const server = new McpServer(folder);
 	const hello = (await server.request("initialize", {
 		protocolVersion: "2025-06-18",
@@ -116,7 +126,7 @@ test("audio.agents.mcp", async () => {
 	const name = await server.call("state", { path: ["tracks", 0, "name"] });
 	expect(name).toEqual({ text: "tone", failed: false });
 	expect((await server.call("save", { path: "faded.wav" })).failed).toBe(false);
-	await expectFadedIn(join(folder, "faded.wav"));
+	await expectFadedIn(join(folder, "faded.wav"), tone);
 
 	const outside = await server.call("save", { path: "../outside.wav" });
 	expect(outside.failed, "a file outside the server's folder").toBe(true);

@@ -1,6 +1,15 @@
 import { type Audio, correlation, lengthSeconds, windowLevelsDb } from "@openware/e2e/audio";
 import { expect, test } from "vitest";
-import { expectNear, exported, fixtureAudio, openEditor, selectAll, TOLERANCE } from "./support.ts";
+import {
+	decoded,
+	expectNear,
+	exported,
+	makeTone,
+	openFiles,
+	random,
+	selectAll,
+	TOLERANCE,
+} from "./support.ts";
 
 /** How many times a second a series of window levels rises through its middle value. */
 function risesPerSecond(levels: number[], windowSeconds: number): number {
@@ -22,28 +31,34 @@ const samples = (audio: Audio): Float32Array => audio.channels[0] ?? new Float32
 const range = (levels: number[]): number => Math.max(...levels) - Math.min(...levels);
 
 test("audio.modulation.phaser", async () => {
-	const tool = await openEditor("tone.wav");
+	const tone = makeTone(random("audio.modulation.phaser"));
+	const tool = await openFiles(tone.file);
 	await selectAll(tool);
 	await tool.run("effect.phaser");
-	const [audio, original] = await Promise.all([exported(tool), fixtureAudio("tone.wav")]);
-	expectNear(lengthSeconds(audio), 1, TOLERANCE.length, "length");
+	const [audio, original] = await Promise.all([exported(tool), decoded(tone.file)]);
+	expectNear(lengthSeconds(audio), tone.seconds, TOLERANCE.length, "length");
 	expect(correlation(samples(audio), samples(original)), "correlation").toBeLessThan(0.95);
 });
 
 test("audio.modulation.tremolo", async () => {
-	const tool = await openEditor("tone.wav");
+	const tone = makeTone(random("audio.modulation.tremolo"));
+	const tool = await openFiles(tone.file);
 	await selectAll(tool);
 	await tool.run("effect.tremolo");
-	const levels = windowLevelsDb(await exported(tool), 0.01);
+	const audio = await exported(tool);
+	// The modulated tone is the one drawn for the run, as long as it.
+	expectNear(lengthSeconds(audio), tone.seconds, TOLERANCE.length, "length");
+	const levels = windowLevelsDb(audio, 0.01);
 	expectNear(risesPerSecond(levels, 0.01), 4, 4 * TOLERANCE.aboutFrequency, "rises a second");
 	expect(range(levels), "level range (dB)").toBeGreaterThanOrEqual(3);
 });
 
 test("audio.modulation.wahwah", async () => {
-	const tool = await openEditor("tone.wav");
+	const tone = makeTone(random("audio.modulation.wahwah"));
+	const tool = await openFiles(tone.file);
 	await selectAll(tool);
 	await tool.run("effect.wahwah");
 	const audio = await exported(tool);
-	expectNear(lengthSeconds(audio), 1, TOLERANCE.length, "length");
+	expectNear(lengthSeconds(audio), tone.seconds, TOLERANCE.length, "length");
 	expect(range(windowLevelsDb(audio, 0.01)), "level range (dB)").toBeGreaterThanOrEqual(3);
 });

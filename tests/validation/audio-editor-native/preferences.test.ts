@@ -1,15 +1,25 @@
 import { lengthSeconds, zeroCrossingFrequency } from "@openware/e2e/audio";
 import { expect, test } from "vitest";
-import { expectNear, exported, openEditor, TOLERANCE } from "../audio/support.ts";
+import {
+	expectNear,
+	exported,
+	makeTone,
+	openEditor,
+	openFiles,
+	random,
+	TOLERANCE,
+} from "../audio/support.ts";
 
 test("audio.preferences.rate", async () => {
-	const tool = await openEditor("tone.wav");
+	const tone = makeTone(random("audio.preferences.rate"));
+	const tool = await openFiles(tone.file);
 	await tool.run("preferences.set", { projectSampleRate: 48000 });
 	expect(tool.state().project.rate, "the project rate").toBe(48000);
 	const audio = await exported(tool);
 	expect(audio.sampleRate).toBe(48000);
-	expectNear(lengthSeconds(audio), 1, TOLERANCE.length, "length");
-	expectNear(zeroCrossingFrequency(audio), 440, 440 * TOLERANCE.frequency, "frequency");
+	expectNear(lengthSeconds(audio), tone.seconds, TOLERANCE.length, "length");
+	const { frequency } = tone;
+	expectNear(zeroCrossingFrequency(audio), frequency, frequency * TOLERANCE.frequency, "frequency");
 });
 
 test("audio.preferences.language", async () => {

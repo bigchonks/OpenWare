@@ -1,15 +1,31 @@
 import { expect, test } from "vitest";
-import { clipSpans, emptyEditor, importAudio, openEditor, select, trackNames } from "./support.ts";
+import {
+	clipSpans,
+	emptyEditor,
+	hundredths,
+	importAudio,
+	makeTone,
+	openFiles,
+	random,
+	select,
+	spanName,
+	trackNames,
+} from "./support.ts";
 
 test("audio.recovery.recover", async () => {
-	const tool = await openEditor("tone.wav");
-	await select(tool, 0.25, 0.75);
+	const values = random("audio.recovery.recover");
+	const tone = makeTone(values);
+	const start = hundredths(values, 0.15, 0.4);
+	const end = hundredths(values, start + 0.2, tone.seconds - 0.2);
+	const tool = await openFiles(tone.file);
+	await select(tool, start, end);
 	await tool.run("edit.delete");
 	await tool.run("app.restart", { crash: true });
 	expect(tool.state().recoverProjects, "the Recover projects dialog opens").toBe(true);
 	await tool.run("recovery.recover");
 	expect(tool.state().recoverProjects, "the dialog closes").toBe(false);
-	expect(clipSpans(tool)).toEqual(["tone, 0.000 to 0.250 s", "tone, 0.250 to 0.500 s"]);
+	const left = tone.seconds - (end - start);
+	expect(clipSpans(tool)).toEqual([spanName("tone", 0, start), spanName("tone", start, left)]);
 });
 
 test("audio.recovery.discard", async () => {

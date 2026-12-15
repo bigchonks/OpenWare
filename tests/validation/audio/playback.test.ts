@@ -1,9 +1,15 @@
 import { expect, test } from "vitest";
 import {
+	db,
 	type Editor,
 	expectNear,
 	expectSelection,
+	hundredths,
+	makeGap,
+	makeTone,
 	openEditor,
+	openFiles,
+	random,
 	select,
 	setCursor,
 	TOLERANCE,
@@ -23,56 +29,67 @@ function expectPlayingWithin(tool: Editor, start: number, end: number): void {
 }
 
 test("audio.playback.play", async () => {
-	const tool = await openEditor("tone.wav");
+	const tone = makeTone(random("audio.playback.play"));
+	const tool = await openFiles(tone.file);
 	await tool.run("transport.play");
 	expect(transport(tool).state).toBe("playing");
 	const first = transport(tool).position;
 	await wait(tool, 0.5);
 	expect(transport(tool).state).toBe("playing");
 	expect(transport(tool).position, "the audio position advances").toBeGreaterThan(first);
-	await wait(tool, 0.45);
-	expect(transport(tool).position, "playback reaches the project's end").toBeGreaterThan(0.9);
+	await wait(tool, tone.seconds - 0.55);
+	const near = tone.seconds - 0.1;
+	expect(transport(tool).position, "playback reaches the project's end").toBeGreaterThan(near);
 	await wait(tool, 0.55);
-	expect(transport(tool).state, "stopped within 1.5 s").toBe("stopped");
+	expect(transport(tool).state, `stopped within ${tone.seconds + 0.5} s`).toBe("stopped");
 });
 
 test("audio.playback.sound", async () => {
-	const tool = await openEditor("tone.wav");
+	const tone = makeTone(random("audio.playback.sound"));
+	const tool = await openFiles(tone.file);
 	expect(transport(tool).output, "nothing is sent before playback").toEqual([]);
 	await tool.run("transport.play");
 	await wait(tool, 0.5);
 	const sent = transport(tool).output;
 	expect(sent.length, "channels sent to the playback device while playing").toBeGreaterThan(0);
 	for (const peak of sent) {
-		expectNear(peak, -6.02, TOLERANCE.aboutLevel, "peak sent to the playback device");
+		const level = db(tone.amplitude);
+		expectNear(peak, level, TOLERANCE.aboutLevel, "peak sent to the playback device");
 	}
-	await wait(tool, 1);
+	await wait(tool, tone.seconds);
 	expect(transport(tool).state).toBe("stopped");
 	await wait(tool, 0.2);
 	expect(transport(tool).output, "nothing is sent once playback has stopped").toEqual([]);
 });
 
 test("audio.playback.selection", async () => {
-	const tool = await openEditor("gap.wav");
-	await select(tool, 1, 1.5);
+	const values = random("audio.playback.selection");
+	const gap = makeGap(values);
+	const start = hundredths(values, 0.8, 1.5);
+	const end = Math.round((start + hundredths(values, 0.45, 0.6)) * 100) / 100;
+	const tool = await openFiles(gap.file);
+	await select(tool, start, end);
 	await tool.run("transport.play");
 	await wait(tool, 0.2);
-	expectPlayingWithin(tool, 1, 1.5);
+	expectPlayingWithin(tool, start, end);
 	await wait(tool, 0.2);
-	expectPlayingWithin(tool, 1, 1.5);
+	expectPlayingWithin(tool, start, end);
 	await wait(tool, 0.6);
-	expect(transport(tool).state, "stopped after about half a second").toBe("stopped");
+	expect(transport(tool).state, "stopped after the selection's length").toBe("stopped");
 });
 
 test("audio.playback.set-cursor", async () => {
-	const tool = await openEditor("gap.wav");
+	const values = random("audio.playback.set-cursor");
+	const gap = makeGap(values);
+	const played = hundredths(values, 0.6, 1.4);
+	const tool = await openFiles(gap.file);
 	await tool.run("transport.play");
-	await wait(tool, 1);
+	await wait(tool, played);
 	await tool.run("transport.play-set-cursor");
 	expect(transport(tool).state).toBe("stopped");
 	const { start } = tool.state().selection;
-	expect(start).toBeGreaterThanOrEqual(0.8);
-	expect(start).toBeLessThanOrEqual(1.5);
+	expect(start).toBeGreaterThanOrEqual(played - 0.2);
+	expect(start).toBeLessThanOrEqual(played + 0.5);
 });
 
 test("audio.playback.pause", async () => {
@@ -94,10 +111,12 @@ test("audio.playback.pause", async () => {
 });
 
 test("audio.playback.ends", async () => {
-	const tool = await openEditor("gap.wav");
-	await setCursor(tool, 1);
+	const values = random("audio.playback.ends");
+	const gap = makeGap(values);
+	const tool = await openFiles(gap.file);
+	await setCursor(tool, hundredths(values, 0.2, gap.seconds - 0.2));
 	await tool.run("cursor.project-end");
-	expectSelection(tool, 3, 3);
+	expectSelection(tool, gap.seconds, gap.seconds);
 	await tool.run("select.to-project-start");
-	expectSelection(tool, 0, 3);
+	expectSelection(tool, 0, gap.seconds);
 });

@@ -1,9 +1,21 @@
 import { expect, test } from "vitest";
-import { alpha, alphaTiles, openPdf, pageNames, savePdf, texts } from "./support.ts";
+import {
+	linesOf,
+	makeDocument,
+	numbers,
+	openDocument,
+	pageNames,
+	random,
+	savePdf,
+	texts,
+	tilesOf,
+} from "./support.ts";
 
 test("pdf.reverse.all", async () => {
-	const tool = await openPdf();
+	const document = makeDocument(random("pdf.reverse.all"));
+	const tool = await openDocument(document);
 	await tool.run("document.reverse");
-	expect(pageNames(tool)).toEqual(alphaTiles(3, 2, 1));
-	expect(texts(await savePdf(tool))).toEqual(alpha(3, 2, 1));
+	const reversed = numbers(document.pages).reverse();
+	expect(pageNames(tool)).toEqual(tilesOf(document, ...reversed));
+	expect(texts(await savePdf(tool))).toEqual(linesOf(document, ...reversed));
 });

@@ -1,8 +1,8 @@
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { session } from "./validation.ts";
+import { ROOT, session } from "./validation.ts";
 
 // A stand-in for a native tool's headless binary. FAKE_HEADLESS picks how it misbehaves on save.
 const HEADLESS = `
@@ -127,5 +127,151 @@ describe.skipIf(process.platform === "win32")("a native tool's session", () => {
 		} finally {
 			process.env.OPENWARE_HEADLESS = join(folder, "headless");
 		}
+	});
+});
+
+// A stand-in for a browser tool's src/headless.ts. It reaches Node through `globalThis.process`,
+// as code that got past the security scan could.
+const PROBE = `
+const values = () => ({
+	bytes: new Uint8Array([1, 2, 3]),
+	samples: new Float32Array([0.25]),
+	map: new Map([["a", { gone: undefined }]]),
+	set: new Set([1n]),
+	numbers: [Number.NaN, Infinity, -Infinity, -0],
+	when: new Date(0),
+	none: undefined,
+});
+function attempt(action) {
+	try {
+		action();
+		return "done";
+	} catch (error) {
+		return error.code ?? error.message;
+	}
+}
+let created = 0;
+export function createSession() {
+	created += 1;
+	let count = 0;
+	const node = globalThis.process;
+	return {
+		async open() {},
+		async run(command, args) {
+			if (command === "count") count += 1;
+			if (command === "values") return values();
+			if (command === "echo") return args;
+			if (command === "hang") return new Promise(() => undefined);
+			if (command !== "escape") return undefined;
+			const fs = node.getBuiltinModule("node:fs");
+			const programs = node.getBuiltinModule("node:child_process");
+			return {
+				write: attempt(() => fs.writeFileSync(args.report, "{}")),
+				read: attempt(() => fs.readFileSync(args.secret, "utf8")),
+				start: attempt(() => programs.execFileSync(node.execPath, ["--version"])),
+				exitCode: attempt(() => { node.exitCode = 9; }),
+			};
+		},
+		state: () => ({ count, created, pid: node.pid, values: values() }),
+		async save() {
+			return { name: "count.bin", bytes: new Uint8Array([count]) };
+		},
+		commands: () => ["count", "values", "echo", "hang", "escape"],
+	};
+}
+`;
+
+const VALUES = {
+	bytes: new Uint8Array([1, 2, 3]),
+	samples: new Float32Array([0.25]),
+	map: new Map([["a", { gone: undefined }]]),
+	set: new Set([1n]),
+	numbers: [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY, -0],
+	when: new Date(0),
+	none: undefined,
+};
+
+interface ProbeState {
+	count: number;
+	created: number;
+	pid: number;
+	values: typeof VALUES;
+}
+
+describe("a browser tool's session", () => {
+	const settings = { tool: process.env.OPENWARE_TOOL, headless: process.env.OPENWARE_HEADLESS };
+	// The tool has to lie in the repository, the one place its process reads.
+	let tool = "";
+	let outside = "";
+	let pid = 0;
+
+	beforeAll(() => {
+		tool = mkdtempSync(join(ROOT, "tests/harness/.headless-probe-"));
+		mkdirSync(join(tool, "src"));
+		writeFileSync(join(tool, "src/headless.ts"), PROBE);
+		outside = mkdtempSync(join(tmpdir(), "openware-validation-outside-"));
+		writeFileSync(join(outside, "secret.txt"), "secret");
+		process.env.OPENWARE_TOOL = relative(join(ROOT, "tools"), tool);
+		delete process.env.OPENWARE_HEADLESS;
+	});
+	afterAll(() => {
+		for (const [name, value] of [
+			["OPENWARE_TOOL", settings.tool],
+			["OPENWARE_HEADLESS", settings.headless],
+		] as const) {
+			if (value === undefined) delete process.env[name];
+			else process.env[name] = value;
+		}
+		rmSync(tool, { recursive: true, force: true });
+		rmSync(outside, { recursive: true, force: true });
+	});
+
+	it("gives values JSON lacks as the tool gave them, both ways", async () => {
+		const probe = await session<ProbeState>();
+		expect(await probe.run("values")).toStrictEqual(VALUES);
+		expect(probe.state().values).toStrictEqual(VALUES);
+		const args = { file: { name: "a.bin", bytes: new Uint8Array([7]) }, at: new Date(1), no: -0 };
+		expect(await probe.run("echo", args)).toStrictEqual(args);
+		pid = probe.state().pid;
+	});
+
+	it("gives each session a fresh start in the test file's one process", async () => {
+		const first = await session<ProbeState>();
+		await first.run("count");
+		await first.run("count");
+		const second = await session<ProbeState>();
+		await second.run("count");
+		expect([first.state().count, second.state().count]).toEqual([2, 1]);
+		expect((await first.save()).bytes).toEqual(new Uint8Array([2]));
+		expect([first.state().pid, second.state().pid]).toEqual([pid, pid]);
+	});
+
+	it("keeps the tool from files outside the repository, from writing, and from programs", async () => {
+		const probe = await session<ProbeState>();
+		const code = process.exitCode;
+		const report = join(outside, "report.json");
+		const secret = join(outside, "secret.txt");
+		expect(await probe.run("escape", { report, secret })).toEqual({
+			write: "ERR_ACCESS_DENIED",
+			read: "ERR_ACCESS_DENIED",
+			start: "ERR_ACCESS_DENIED",
+			exitCode: "done",
+		});
+		expect(existsSync(report)).toBe(false);
+		expect(process.exitCode).toBe(code);
+		expect(probe.state().pid).not.toBe(process.pid);
+	});
+
+	it("leaves a process stuck in a command with the test that ran it", async () => {
+		const probe = await session<ProbeState>();
+		probe.run("hang").catch(() => undefined);
+		expect(probe.state().pid).toBe(pid);
+	});
+
+	it("gives the next test a new process", async () => {
+		const probe = await session<ProbeState>();
+		await probe.run("count");
+		expect(probe.state().count).toBe(1);
+		expect(probe.state().pid).not.toBe(pid);
 	});
 });

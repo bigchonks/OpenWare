@@ -4,8 +4,12 @@ import {
 	type Editor,
 	expectNear,
 	expectSelection,
-	openEditor,
+	hundredths,
+	makeTone,
+	openFiles,
+	random,
 	select,
+	spanName,
 	TOLERANCE,
 } from "./support.ts";
 
@@ -16,22 +20,29 @@ function aboutTime(tool: Editor): number {
 }
 
 test("audio.multi-tool.select", async () => {
-	const tool = await openEditor("tone.wav");
+	const values = random("audio.multi-tool.select");
+	const tone = makeTone(values);
+	const start = hundredths(values, 0.1, 0.4);
+	const end = hundredths(values, start + 0.2, tone.seconds - 0.1);
+	const tool = await openFiles(tone.file);
 	await tool.run("tool.multi");
 	expect(tool.state().tool, "Multi-Tool reads as pressed").toBe("multi");
-	await select(tool, 0.25, 0.75);
-	expectSelection(tool, 0.25, 0.75, aboutTime(tool));
+	await select(tool, start, end);
+	expectSelection(tool, start, end, aboutTime(tool));
 	expect(tool.state().tool).toBe("multi");
 });
 
 test("audio.multi-tool.move", async () => {
-	const tool = await openEditor("tone.wav");
+	const values = random("audio.multi-tool.move");
+	const tone = makeTone(values);
+	const by = hundredths(values, 0.2, tone.seconds - 0.2);
+	const tool = await openFiles(tone.file);
 	await tool.run("view.zoom-out");
 	const { start, end } = tool.state().view;
 	expectNear(start, 0, TOLERANCE.time, "Timeline start");
-	expectNear(end, 2, TOLERANCE.time, "Timeline end");
+	expectNear(end, 2 * tone.seconds, TOLERANCE.time, "Timeline end");
 	await tool.run("tool.multi");
-	// Ctrl and a drag right by 0.5 s moves the track's clips.
-	await tool.run("clip.move", { track: 0, clip: 0, by: 0.5 });
-	expect(clipSpans(tool)).toEqual(["tone, 0.500 to 1.500 s"]);
+	// Ctrl and a drag right moves the track's clips.
+	await tool.run("clip.move", { track: 0, clip: 0, by });
+	expect(clipSpans(tool)).toEqual([spanName("tone", by, by + tone.seconds)]);
 });

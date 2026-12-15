@@ -1,14 +1,25 @@
 import { lengthSeconds, zeroCrossingFrequency } from "@openware/e2e/audio";
 import { expect, test } from "vitest";
-import { expectNear, exported, openEditor, selectAll, TOLERANCE } from "./support.ts";
+import {
+	expectNear,
+	exported,
+	makeShortTone,
+	openFiles,
+	random,
+	selectAll,
+	TOLERANCE,
+} from "./support.ts";
 
 test("audio.paulstretch.ten", async () => {
-	const tool = await openEditor("tone.wav");
+	const tone = makeShortTone(random("audio.paulstretch.ten"));
+	const tool = await openFiles(tone.file);
 	await selectAll(tool);
 	await tool.run("effect.paulstretch");
 	const audio = await exported(tool);
-	expect(lengthSeconds(audio), "length").toBeGreaterThanOrEqual(9.5);
-	expect(lengthSeconds(audio), "length").toBeLessThanOrEqual(10.5);
+	// Ten times as long, within half the tone's own length.
+	expect(lengthSeconds(audio), "length").toBeGreaterThanOrEqual(9.5 * tone.seconds);
+	expect(lengthSeconds(audio), "length").toBeLessThanOrEqual(10.5 * tone.seconds);
 	const frequency = zeroCrossingFrequency(audio, "middle half");
-	expectNear(frequency, 440, 440 * TOLERANCE.aboutFrequency, "middle-half frequency");
+	const expected = tone.frequency;
+	expectNear(frequency, expected, expected * TOLERANCE.aboutFrequency, "middle-half frequency");
 });

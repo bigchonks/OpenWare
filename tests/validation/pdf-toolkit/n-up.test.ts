@@ -1,17 +1,28 @@
 import { pdfSummary } from "@openware/e2e/documents";
 import { expect, test } from "vitest";
-import { openPdf, runForFile, shownSize } from "./support.ts";
+import {
+	linesOf,
+	makeDocument,
+	numbers,
+	openDocument,
+	random,
+	runForFile,
+	shownSize,
+} from "./support.ts";
 
 test("pdf.n-up.two", async () => {
-	const tool = await openPdf();
+	const document = makeDocument(random("pdf.n-up.two"));
+	const tool = await openDocument(document);
 	const sheets = await runForFile(tool, "file.save-per-sheet", { pages: 2 });
 	const saved = await pdfSummary(sheets.bytes);
-	expect(saved.pages).toHaveLength(2);
+	expect(saved.pages).toHaveLength(Math.ceil(document.pages / 2));
 	for (const sheet of saved.pages.map(shownSize)) expect(sheet.width).toBeGreaterThan(sheet.height);
-	const [first, second] = saved.pages.map((sheet) => sheet.text);
-	expect(first).toContain("Alpha page 1");
-	expect(first).toContain("Alpha page 2");
-	expect(first).not.toContain("Alpha page 3");
-	expect(second).toContain("Alpha page 3");
-	expect(second).not.toMatch(/Alpha page [12]\b/);
+	for (const [index, sheet] of saved.pages.entries()) {
+		const on = [2 * index + 1, 2 * index + 2].filter((page) => page <= document.pages);
+		for (const page of numbers(document.pages)) {
+			const [line = ""] = linesOf(document, page);
+			if (on.includes(page)) expect(sheet.text, `sheet ${index + 1}`).toContain(line);
+			else expect(sheet.text, `sheet ${index + 1}`).not.toContain(line);
+		}
+	}
 });

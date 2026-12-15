@@ -7,10 +7,12 @@ import {
 } from "@openware/e2e/audio";
 import { expect, test } from "vitest";
 import {
+	decoded,
 	expectNear,
 	exported,
-	fixtureAudio,
-	openEditor,
+	makeGap,
+	openFiles,
+	random,
 	setCursor,
 	TOLERANCE,
 	wait,
@@ -18,8 +20,10 @@ import {
 import { feedTestInput, recordMono } from "./support.ts";
 
 test("audio.punch-and-roll.replace", async () => {
-	const tool = await openEditor("gap.wav");
-	await feedTestInput(tool);
+	const values = random("audio.punch-and-roll.replace");
+	const gap = makeGap(values);
+	const tool = await openFiles(gap.file);
+	const input = await feedTestInput(tool, values);
 	await recordMono(tool);
 	await setCursor(tool, 2);
 	await tool.run("transport.punch-and-roll");
@@ -30,23 +34,24 @@ test("audio.punch-and-roll.replace", async () => {
 	expect(position, "the audio position has passed 3.0 s").toBeGreaterThan(3);
 	await tool.run("transport.play");
 	expect(tool.state().transport.state).toBe("stopped");
-	const [audio, gap] = [await exported(tool), await fixtureAudio("gap.wav")];
-	const [from, to] = sampleRange(gap, { start: 0, end: 0.5 });
+	const [audio, original] = [await exported(tool), await decoded(gap.file)];
+	const [from, to] = sampleRange(original, { start: 0, end: gap.ends });
 	expect(
 		sameSamples(
 			(audio.channels[0] ?? new Float32Array()).subarray(from, to),
-			(gap.channels[0] ?? new Float32Array()).subarray(from, to),
+			(original.channels[0] ?? new Float32Array()).subarray(from, to),
 		),
-		"0 to 0.5 s still holds gap's tone",
+		`0 to ${gap.ends} s still holds gap's tone`,
 	).toBe(true);
-	expect(isSilent(audio, { start: 0.5, end: 1.95 }), "0.5 to 1.95 s is still silent").toBe(true);
+	const silent = { start: gap.ends, end: 1.95 };
+	expect(isSilent(audio, silent), `${gap.ends} to 1.95 s is still silent`).toBe(true);
 	expect(lengthSeconds(audio), "the recording runs past 3.0 s").toBeGreaterThan(3);
 	for (const span of [{ start: 2.05, end: 2.5 }, { start: 2.05 }]) {
 		expectNear(
-			strongestFrequency(audio, span) / 440,
+			strongestFrequency(audio, span) / input.frequency,
 			1,
 			TOLERANCE.frequency,
-			`frequency from ${span.start} to ${span.end ?? "the end"} s over 440 Hz`,
+			`frequency from ${span.start} to ${span.end ?? "the end"} s over Test Input's`,
 		);
 	}
 });

@@ -1,12 +1,15 @@
 import { peakDb, rmsDb } from "@openware/e2e/audio";
 import { expect, test } from "vitest";
-import { expectNear, exported, openEditor, selectAll } from "./support.ts";
+import { db, expectNear, exported, makeClicks, openFiles, random, selectAll } from "./support.ts";
 
 test("audio.click-removal.clicks", async () => {
-	const tool = await openEditor("clicks.wav");
+	const clicks = makeClicks(random("audio.click-removal.clicks"));
+	const tool = await openFiles(clicks.file);
 	await selectAll(tool);
 	await tool.run("effect.click-removal");
 	const audio = await exported(tool);
-	expect(peakDb(audio), "peak").toBeLessThan(-5.5);
-	expectNear(rmsDb(audio), -9.03, 0.5, "RMS");
+	// Without its clicks the tone peaks at its own level, and its RMS is 3.01 dB lower.
+	const level = db(clicks.amplitude);
+	expect(peakDb(audio), "peak").toBeLessThan(level + 0.52);
+	expectNear(rmsDb(audio), level - 3.01, 0.5, "RMS");
 });

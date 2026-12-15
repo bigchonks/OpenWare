@@ -1,23 +1,49 @@
 import { lengthSeconds, peakDb, rmsDb } from "@openware/e2e/audio";
 import { expect, test } from "vitest";
-import { expectNear, exported, openEditor, selectAll, TOLERANCE } from "./support.ts";
+import {
+	db,
+	expectNear,
+	exported,
+	makeTone,
+	openFiles,
+	random,
+	selectAll,
+	TOLERANCE,
+} from "./support.ts";
 
 test("audio.adjustable-fade.partial", async () => {
-	const tool = await openEditor("tone.wav");
+	const values = random("audio.adjustable-fade.partial");
+	const tone = makeTone(values);
+	const start = values.int(30, 70);
+	const tool = await openFiles(tone.file);
 	await selectAll(tool);
-	await tool.run("effect.adjustable-fade", { fadeType: "fade-up", start: 50, end: 100 });
+	await tool.run("effect.adjustable-fade", { fadeType: "fade-up", start, end: 100 });
 	const audio = await exported(tool);
 	const end = lengthSeconds(audio);
-	expectNear(peakDb(audio, { start: 0, end: 0.01 }), -12, TOLERANCE.aboutLevel, "first 10 ms peak");
-	expectNear(peakDb(audio, { start: end - 0.01 }), -6, TOLERANCE.aboutLevel, "last 10 ms peak");
+	const first = db((tone.amplitude * start) / 100);
+	expectNear(
+		peakDb(audio, { start: 0, end: 0.01 }),
+		first,
+		TOLERANCE.aboutLevel,
+		"first 10 ms peak",
+	);
+	expectNear(
+		peakDb(audio, { start: end - 0.01 }),
+		db(tone.amplitude),
+		TOLERANCE.aboutLevel,
+		"last 10 ms peak",
+	);
 });
 
 test("audio.adjustable-fade.preset", async () => {
-	const tool = await openEditor("tone.wav");
+	const tone = makeTone(random("audio.adjustable-fade.preset"));
+	const tool = await openFiles(tone.file);
 	await selectAll(tool);
 	await tool.run("effect.adjustable-fade", { handyPresets: "linear-out" });
 	const audio = await exported(tool);
-	expectNear(rmsDb(audio, "first 10 %"), -9.5, TOLERANCE.aboutLevel, "first 10 % RMS");
+	// A linear fade out keeps a share of the level whose mean square over the first tenth is (1 - 0.9³) / 0.3.
+	const first = db(tone.amplitude / Math.SQRT2) + 10 * Math.log10((1 - 0.9 ** 3) / 0.3);
+	expectNear(rmsDb(audio, "first 10 %"), first, TOLERANCE.aboutLevel, "first 10 % RMS");
 	expect(Math.abs(audio.channels[0]?.at(-1) ?? Number.NaN), "last sample").toBeLessThanOrEqual(
 		0.001,
 	);

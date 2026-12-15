@@ -1,24 +1,36 @@
 import { lengthSeconds, zeroCrossingFrequency } from "@openware/e2e/audio";
 import { expect, test } from "vitest";
-import { expectNear, exported, openEditor, selectAll, TOLERANCE } from "./support.ts";
+import {
+	expectNear,
+	exported,
+	makeShortTone,
+	openFiles,
+	random,
+	selectAll,
+	TOLERANCE,
+} from "./support.ts";
 
 test("audio.sliding-stretch.pitch", async () => {
-	const tool = await openEditor("tone.wav");
+	const tone = makeShortTone(random("audio.sliding-stretch.pitch"));
+	const tool = await openFiles(tone.file);
 	await selectAll(tool);
 	await tool.run("effect.sliding-stretch", { initialPitchShift: 12, finalPitchShift: 12 });
 	const audio = await exported(tool);
-	expectNear(lengthSeconds(audio), 1, TOLERANCE.aboutLength, "length");
+	expectNear(lengthSeconds(audio), tone.seconds, TOLERANCE.aboutLength, "length");
 	const frequency = zeroCrossingFrequency(audio, "middle half");
-	expectNear(frequency, 880, 880 * TOLERANCE.aboutFrequency, "middle-half frequency");
+	const octave = 2 * tone.frequency;
+	expectNear(frequency, octave, octave * TOLERANCE.aboutFrequency, "middle-half frequency");
 });
 
 test("audio.sliding-stretch.tempo", async () => {
-	const tool = await openEditor("tone.wav");
+	const tone = makeShortTone(random("audio.sliding-stretch.tempo"));
+	const tool = await openFiles(tone.file);
 	await selectAll(tool);
 	await tool.run("effect.sliding-stretch", { finalTempoChange: 100 });
 	const audio = await exported(tool);
-	expect(lengthSeconds(audio), "length").toBeGreaterThanOrEqual(0.6);
-	expect(lengthSeconds(audio), "length").toBeLessThanOrEqual(0.85);
+	expect(lengthSeconds(audio), "length").toBeGreaterThanOrEqual(0.6 * tone.seconds);
+	expect(lengthSeconds(audio), "length").toBeLessThanOrEqual(0.85 * tone.seconds);
 	const frequency = zeroCrossingFrequency(audio, "middle half");
-	expectNear(frequency, 440, 440 * TOLERANCE.aboutFrequency, "middle-half frequency");
+	const { frequency: expected } = tone;
+	expectNear(frequency, expected, expected * TOLERANCE.aboutFrequency, "middle-half frequency");
 });

@@ -1,17 +1,36 @@
 import { expect, test } from "vitest";
-import { alpha, alphaTiles, openPdf, pageNames, savePdf, selectPages, texts } from "./support.ts";
+import {
+	linesOf,
+	makeDocument,
+	numbers,
+	openDocument,
+	pageNames,
+	random,
+	savePdf,
+	selectPages,
+	texts,
+	tilesOf,
+} from "./support.ts";
 
 test("pdf.delete.selected", async () => {
-	const tool = await openPdf();
-	await tool.run("pages.select", { position: 2 });
+	const values = random("pdf.delete.selected");
+	const document = makeDocument(values);
+	const deleted = values.int(1, document.pages);
+	const tool = await openDocument(document);
+	await tool.run("pages.select", { position: deleted });
 	await tool.run("pages.delete");
-	expect(pageNames(tool)).toEqual(alphaTiles(1, 3));
-	expect(texts(await savePdf(tool))).toEqual(alpha(1, 3));
+	const kept = numbers(document.pages).filter((page) => page !== deleted);
+	expect(pageNames(tool)).toEqual(tilesOf(document, ...kept));
+	expect(texts(await savePdf(tool))).toEqual(linesOf(document, ...kept));
 });
 
 test("pdf.delete.keyboard", async () => {
-	const tool = await openPdf();
-	await selectPages(tool, 1, 3);
+	const values = random("pdf.delete.keyboard");
+	const document = makeDocument(values);
+	const deleted = values.shuffle(numbers(document.pages)).slice(0, document.pages - 1);
+	const tool = await openDocument(document);
+	await selectPages(tool, ...deleted.sort((a, b) => a - b));
 	await tool.run("pages.delete");
-	expect(texts(await savePdf(tool))).toEqual(alpha(2));
+	const kept = numbers(document.pages).filter((page) => !deleted.includes(page));
+	expect(texts(await savePdf(tool))).toEqual(linesOf(document, ...kept));
 });

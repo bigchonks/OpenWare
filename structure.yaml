@@ -59,6 +59,8 @@ roles:
   native-features: { path: "tools/*/src/features/mod.rs", kind: native }
   native-feature: { path: "tools/*/src/features/*/*.rs", kind: native }
   native-shared: { path: "tools/*/src/shared/*.rs", kind: native }
+  # Clippy's settings for every tool's crates, an owner file (tools/clippy.toml says what it bans).
+  tool-lints: { path: "tools/clippy.toml" }
 
 imports:
   entry: [app, feature-api, model, entry-style, headless, text, "@openware/tool-sdk", solid-js]

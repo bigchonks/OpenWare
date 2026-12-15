@@ -1,5 +1,18 @@
 import { expect, test } from "vitest";
-import { type Editor, importLabels, labelSpans, openEditor } from "./support.ts";
+import {
+	type Editor,
+	hundredths,
+	importLabelFile,
+	type Labels,
+	labelNames,
+	labelSpans,
+	makeLabels,
+	makeTone,
+	openFiles,
+	random,
+	spanName,
+	word,
+} from "./support.ts";
 
 /** A row of the Label Editor, as edit.label-editor takes it. */
 interface Row {
@@ -9,12 +22,14 @@ interface Row {
 	end: number;
 }
 
-/** tone.wav and labels.txt imported. */
-async function toneWithLabels(): Promise<Editor> {
-	const tool = await openEditor("tone.wav");
-	await importLabels(tool);
-	expect(labelSpans(tool, 1)).toEqual(["Intro, 0.200 s", "Verse, 0.500 to 0.800 s"]);
-	return tool;
+/** A tone and a label file drawn for `id`, imported. */
+async function toneWithLabels(id: string): Promise<{ tool: Editor; labels: Labels }> {
+	const values = random(id);
+	const [tone, labels] = [makeTone(values), makeLabels(values)];
+	const tool = await openFiles(tone.file);
+	await importLabelFile(tool, labels);
+	expect(labelSpans(tool, 1)).toEqual(labelNames(labels));
+	return { tool, labels };
 }
 
 /** The Label Editor's rows as it opens: every label, with the index of its track. */
@@ -29,17 +44,21 @@ function rows(tool: Editor): Row[] {
 }
 
 test("audio.label-editor.edit", async () => {
-	const tool = await toneWithLabels();
+	const { tool, labels } = await toneWithLabels("audio.label-editor.edit");
+	const values = random("audio.label-editor.edit changes");
+	const text = word(values, [labels.point.text.toLowerCase(), labels.region.text.toLowerCase()]);
+	const end = hundredths(values, labels.region.end + 0.02, 0.88);
 	const [first, second] = rows(tool);
 	if (first === undefined || second === undefined) throw new Error("the Label Editor has two rows");
-	await tool.run("edit.label-editor", {
-		labels: [first, { ...second, text: "Chorus", end: 0.9 }],
-	});
-	expect(labelSpans(tool, 1)).toEqual(["Intro, 0.200 s", "Chorus, 0.500 to 0.900 s"]);
+	await tool.run("edit.label-editor", { labels: [first, { ...second, text, end }] });
+	expect(labelSpans(tool, 1)).toEqual([
+		labelNames(labels)[0],
+		spanName(text, labels.region.start, end),
+	]);
 });
 
 test("audio.label-editor.delete", async () => {
-	const tool = await toneWithLabels();
+	const { tool, labels } = await toneWithLabels("audio.label-editor.delete");
 	await tool.run("edit.label-editor", { labels: rows(tool).slice(1) });
-	expect(labelSpans(tool, 1)).toEqual(["Verse, 0.500 to 0.800 s"]);
+	expect(labelSpans(tool, 1)).toEqual(labelNames(labels).slice(1));
 });

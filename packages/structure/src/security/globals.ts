@@ -3,10 +3,11 @@ import { isGlobalReference } from "../check/globals.ts";
 import { buildUrl, isWrapper, unwrapNode } from "../check/syntax.ts";
 import { code, type Finding, finding } from "../check/types.ts";
 
-/** Names for the global object, and for the windows around the tool's frame. */
+/** Names for the global object, Node's included, and for the windows around the tool's frame. */
 const GLOBAL_OBJECTS = new Set([
 	"window",
 	"globalThis",
+	"global",
 	"self",
 	"frames",
 	"top",

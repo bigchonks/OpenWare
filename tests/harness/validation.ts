@@ -1,22 +1,23 @@
 import { type ChildProcessWithoutNullStreams, spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { createInterface } from "node:readline";
-import { fileURLToPath, pathToFileURL } from "node:url";
-import { onTestFinished } from "vitest";
+import { fileURLToPath } from "node:url";
+import { afterAll, onTestFinished } from "vitest";
 import type {
-	CreateSession,
 	HeadlessFile,
 	HeadlessSession,
 	NativeRequest,
 	NativeResponse,
 } from "../../packages/tool-sdk/src/headless/index.ts";
+import { decode, END_SESSION, encode, isPlainObject, NEW_SESSION } from "./headless-protocol.ts";
 
 // Settings come from the environment, which the harness sets:
 // OPENWARE_PROJECT   the project, whose fixtures are in product/fixtures/<project>/
 // OPENWARE_TOOL      the tool's directory under tools/
-// OPENWARE_HEADLESS  a native tool's headless binary; without it the tool's src/headless.ts is loaded
+// OPENWARE_HEADLESS  a native tool's headless binary; without it the tool's src/headless.ts runs
+//                    in a Node process of its own (headless-child.ts)
 
 export const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 
@@ -34,37 +35,90 @@ export function fixture(name: string): HeadlessFile {
 	return { name: basename(name), bytes: new Uint8Array(readFileSync(path)) };
 }
 
+/** The process that hosts the browser tool's sessions of this test file, started by the first. */
+let shared: HeadlessProcess | undefined;
+let sessionCount = 0;
+
+// Each test file loads this module afresh, so this ends the file's process after its tests.
+afterAll(() => {
+	shared?.close();
+	shared = undefined;
+});
+
 /**
- * A new session of the tool under test, closed when the test finishes. `env` adds environment
- * variables for a native tool's headless binary, such as OPENWARE_UPDATE_TEST.
+ * A new session of the tool under test, closed when the test finishes. A native tool's runs in a
+ * headless binary of its own; a browser tool's in the Node process this test file's browser
+ * sessions share (headless-child.ts). `env` adds environment variables for a native tool's headless
+ * binary, such as OPENWARE_UPDATE_TEST.
  */
 export async function session<State>(
 	env: Readonly<Record<string, string>> = {},
 ): Promise<HeadlessSession<State>> {
 	const binary = process.env.OPENWARE_HEADLESS;
 	if (binary) {
-		const native = new NativeSession<State>(binary, [], env);
+		const native = new NativeSession<State>(nativeProcess(binary, env));
 		onTestFinished(() => native.close());
 		await native.load();
 		return native;
 	}
-	const entry = join(ROOT, "tools", setting("OPENWARE_TOOL"), "src/headless.ts");
-	const module = (await import(pathToFileURL(entry).href)) as {
-		createSession?: CreateSession<State>;
-	};
-	if (typeof module.createSession !== "function") {
-		throw new Error(
-			`tools/${setting("OPENWARE_TOOL")}/src/headless.ts does not export createSession`,
-		);
+	if (shared === undefined || shared.exited !== undefined) {
+		shared?.close();
+		shared = browserProcess();
 	}
-	return await module.createSession();
+	const host = shared;
+	sessionCount += 1;
+	const browser = new NativeSession<State>(host, sessionCount);
+	onTestFinished(async () => {
+		// A test that ended with a request of its own unanswered may have left the process stuck
+		// in a command, so the file's next test gets a new one.
+		if (!browser.busy) return await browser.end();
+		host.close();
+		if (shared === host) shared = undefined;
+	});
+	await browser.restart();
+	return browser;
 }
 
 /** A session that runs in a process of its own, which the test that started it ends. */
 export type OwnSession<State> = HeadlessSession<State> & { close(): void };
 
-/** The module that hosts a browser tool's session in a Node process, speaking as a headless binary does. */
+/** The module that hosts a browser tool's sessions in a Node process, speaking as a headless binary does. */
 const CHILD = fileURLToPath(new URL("./headless-child.ts", import.meta.url));
+
+/**
+ * Node running headless-child.ts for the browser tool under test, under Node's permission model:
+ * it reads the repository and its own folder, writes only that folder, and starts no process or
+ * worker, loads no addon and reaches no network. The paths are real ones, as the model checks
+ * those.
+ */
+function browserProcess(): HeadlessProcess {
+	const folder = sessionFolder();
+	const flags = [
+		"--permission",
+		`--allow-fs-read=${realpathSync(ROOT)}`,
+		`--allow-fs-read=${folder}`,
+		`--allow-fs-write=${folder}`,
+	];
+	const program = process.execPath;
+	const args = [...flags, realpathSync(CHILD)];
+	// NODE_OPTIONS could loosen the flags, so the process gets none, and of the validator's own
+	// environment only what formats dates and text.
+	const kept = ["TZ", "LANG", "LC_ALL"].flatMap((name) => {
+		const value = process.env[name];
+		return value === undefined ? [] : [[name, value] as const];
+	});
+	const env = {
+		...Object.fromEntries(kept),
+		OPENWARE_TOOL: setting("OPENWARE_TOOL"),
+		NODE_OPTIONS: "",
+	};
+	return new HeadlessProcess({ program, args, env, codec: TAGGED, inherit: false }, folder);
+}
+
+/** A native tool's headless binary, with `env` added to its environment. */
+function nativeProcess(binary: string, env: Readonly<Record<string, string>>): HeadlessProcess {
+	return new HeadlessProcess({ program: binary, args: [], env, codec: PLAIN, inherit: true });
+}
 
 /**
  * A new session in a process of its own: a native tool's headless binary, or Node running a
@@ -73,11 +127,8 @@ const CHILD = fileURLToPath(new URL("./headless-child.ts", import.meta.url));
  */
 export async function ownSession<State>(): Promise<OwnSession<State>> {
 	const binary = process.env.OPENWARE_HEADLESS;
-	const own = binary
-		? new NativeSession<State>(binary, [], {})
-		: new NativeSession<State>(process.execPath, [CHILD], {
-				OPENWARE_TOOL: setting("OPENWARE_TOOL"),
-			});
+	const host = binary ? nativeProcess(binary, {}) : browserProcess();
+	const own = new NativeSession<State>(host);
 	await own.load();
 	return own;
 }
@@ -106,6 +157,11 @@ function homeEnvironment(home: string): Record<string, string> {
 	};
 }
 
+/** A new, empty folder for the files a process takes and gives, by its real path. */
+function sessionFolder(): string {
+	return realpathSync(mkdtempSync(join(tmpdir(), "openware-headless-")));
+}
+
 /** A line of a headless binary's output as the response it is, or undefined for anything else. */
 function parseResponse(line: string): NativeResponse | undefined {
 	try {
@@ -118,6 +174,25 @@ function parseResponse(line: string): NativeResponse | undefined {
 	}
 }
 
+/** How values travel to a process and back: as plain JSON, or with what JSON lacks encoded. */
+interface Codec {
+	encode(value: unknown): unknown;
+	decode(value: unknown): unknown;
+}
+
+const PLAIN: Codec = { encode: (value) => value, decode: (value) => value };
+const TAGGED: Codec = { encode, decode };
+
+/** How a headless process starts, and how values travel to it and back. */
+interface Launch {
+	program: string;
+	args: readonly string[];
+	env: Readonly<Record<string, string>>;
+	codec: Codec;
+	/** Whether the process also gets the validator's own environment. */
+	inherit: boolean;
+}
+
 /**
  * How long a failed write to the binary waits for the binary's exit to say why it failed. Only a
  * failing session pays this wait, so it is long enough for a busy machine to report the exit.
@@ -125,22 +200,28 @@ function parseResponse(line: string): NativeResponse | undefined {
 const EXIT_GRACE_MS = 2000;
 
 /** A headless binary, or another program that speaks as one, with one line of JSON each way per request. */
-class NativeSession<State> implements HeadlessSession<State> {
+class HeadlessProcess {
 	private readonly child: ChildProcessWithoutNullStreams;
-	private readonly folder = mkdtempSync(join(tmpdir(), "openware-headless-"));
 	private readonly waiting = new Map<number, (response: NativeResponse) => void>();
 	private next = 1;
-	private cachedState: State | undefined;
-	private cachedCommands: string[] = [];
-	private exited: string | undefined;
+	private readonly codec: Codec;
+	readonly folder: string;
+	exited: string | undefined;
 
-	constructor(binary: string, args: readonly string[], env: Readonly<Record<string, string>>) {
-		const home = join(this.folder, "home");
+	constructor({ program, args, env, codec, inherit }: Launch, folder = sessionFolder()) {
+		this.codec = codec;
+		this.folder = folder;
+		const home = join(folder, "home");
 		mkdirSync(home);
-		this.child = spawn(binary, args, {
+		this.child = spawn(program, args, {
 			stdio: "pipe",
 			// A session answers in English, whatever language the machine is in.
-			env: { OPENWARE_LANGUAGE: "en", ...process.env, ...env, ...homeEnvironment(home) },
+			env: {
+				OPENWARE_LANGUAGE: "en",
+				...(inherit ? process.env : {}),
+				...env,
+				...homeEnvironment(home),
+			},
 		});
 		let stderr = "";
 		this.child.stderr.on("data", (chunk: Buffer) => {
@@ -175,6 +256,11 @@ class NativeSession<State> implements HeadlessSession<State> {
 		});
 	}
 
+	/** A path in the folder that no other file has. */
+	file(name: string): string {
+		return join(this.folder, `${this.next++}-${name}`);
+	}
+
 	/** Answers every request still waiting with a failure. */
 	private failWaiting(error: string): void {
 		for (const answer of this.waiting.values()) {
@@ -183,58 +269,97 @@ class NativeSession<State> implements HeadlessSession<State> {
 		this.waiting.clear();
 	}
 
-	private async request(body: Record<string, unknown>): Promise<unknown> {
+	async request(body: Record<string, unknown>): Promise<unknown> {
 		if (this.exited) {
 			throw new Error(this.exited);
 		}
 		const id = this.next++;
+		const line = JSON.stringify(this.codec.encode({ id, ...body } as NativeRequest));
 		const response = await new Promise<NativeResponse>((resolve) => {
 			this.waiting.set(id, resolve);
-			this.child.stdin.write(`${JSON.stringify({ id, ...body } as NativeRequest)}\n`);
+			this.child.stdin.write(`${line}\n`);
 		});
 		if (!response.ok) {
 			throw new Error(response.error);
 		}
-		return response.result;
+		return this.codec.decode(response.result);
+	}
+
+	close(): void {
+		this.child.stdin.end();
+		this.child.kill();
+		// The binary may still be writing to its home while it exits.
+		rmSync(this.folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+	}
+}
+
+/** A session in a headless process: the process's only one, or the numbered one of several. */
+class NativeSession<State> implements HeadlessSession<State> {
+	private readonly host: HeadlessProcess;
+	private readonly number: number | undefined;
+	private cachedState: State | undefined;
+	private cachedCommands: string[] = [];
+	private unanswered = 0;
+
+	constructor(host: HeadlessProcess, number?: number) {
+		this.host = host;
+		this.number = number;
+	}
+
+	private async request(body: Record<string, unknown>): Promise<unknown> {
+		this.unanswered += 1;
+		try {
+			return await this.host.request(
+				this.number === undefined ? body : { ...body, session: this.number },
+			);
+		} finally {
+			this.unanswered -= 1;
+		}
+	}
+
+	/** Whether a request of this session has no answer yet. */
+	get busy(): boolean {
+		return this.unanswered > 0;
 	}
 
 	private async refresh(): Promise<void> {
 		this.cachedState = (await this.request({ op: "state" })) as State;
 	}
 
+	/** A request that may change the state, after which the state is read, whether it failed or not. */
+	private async changing(body: Record<string, unknown>): Promise<unknown> {
+		try {
+			return await this.request(body);
+		} finally {
+			if (!this.host.exited) {
+				await this.refresh();
+			}
+		}
+	}
+
 	async open(files: readonly HeadlessFile[]): Promise<void> {
 		const paths = files.map((file) => {
-			const path = join(this.folder, `${this.next}-${file.name}`);
+			const path = this.host.file(file.name);
 			writeFileSync(path, file.bytes);
 			return { name: file.name, path };
 		});
-		await this.request({ op: "open", files: paths });
-		await this.refresh();
+		await this.changing({ op: "open", files: paths });
 	}
 
 	/** `value` with each file in it written to the session folder and given as {name, path}. */
 	private paths(value: unknown): unknown {
 		if (Array.isArray(value)) return value.map((item) => this.paths(item));
-		if (value !== null && typeof value === "object") {
-			const record = value as Record<string, unknown>;
-			if (record.bytes instanceof Uint8Array && typeof record.name === "string") {
-				const path = join(this.folder, `${this.next++}-${record.name}`);
-				writeFileSync(path, record.bytes);
-				return { name: record.name, path };
-			}
-			return Object.fromEntries(Object.entries(record).map(([k, v]) => [k, this.paths(v)]));
+		if (!isPlainObject(value)) return value;
+		if (value.bytes instanceof Uint8Array && typeof value.name === "string") {
+			const path = this.host.file(value.name);
+			writeFileSync(path, value.bytes);
+			return { name: value.name, path };
 		}
-		return value;
+		return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, this.paths(v)]));
 	}
 
 	async run(command: string, args: Readonly<Record<string, unknown>> = {}): Promise<unknown> {
-		try {
-			return await this.request({ op: "run", command, args: this.paths(args) });
-		} finally {
-			if (!this.exited) {
-				await this.refresh();
-			}
-		}
+		return await this.changing({ op: "run", command, args: this.paths(args) });
 	}
 
 	state(): State {
@@ -245,15 +370,9 @@ class NativeSession<State> implements HeadlessSession<State> {
 	}
 
 	async save(options: Readonly<Record<string, unknown>> = {}): Promise<HeadlessFile> {
-		const path = join(this.folder, `saved-${this.next}`);
-		try {
-			const name = (await this.request({ op: "save", path, options })) as string;
-			return { name, bytes: new Uint8Array(readFileSync(path)) };
-		} finally {
-			if (!this.exited) {
-				await this.refresh();
-			}
-		}
+		const path = this.host.file("saved");
+		const name = (await this.changing({ op: "save", path, options })) as string;
+		return { name, bytes: new Uint8Array(readFileSync(path)) };
 	}
 
 	commands(): string[] {
@@ -265,10 +384,19 @@ class NativeSession<State> implements HeadlessSession<State> {
 		await this.refresh();
 	}
 
+	/** Starts this session afresh in its process, then reads what `load` reads. */
+	async restart(): Promise<void> {
+		await this.request({ op: "run", command: NEW_SESSION, args: {} });
+		await this.load();
+	}
+
+	/** Ends this session in a process that hosts others. */
+	async end(): Promise<void> {
+		await this.request({ op: "run", command: END_SESSION, args: {} }).catch(() => undefined);
+	}
+
+	/** Ends the session's process. */
 	close(): void {
-		this.child.stdin.end();
-		this.child.kill();
-		// The binary may still be writing to its home while it exits.
-		rmSync(this.folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+		this.host.close();
 	}
 }

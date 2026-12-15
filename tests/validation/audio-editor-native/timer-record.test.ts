@@ -3,6 +3,7 @@ import { expect, test } from "vitest";
 import {
 	emptyEditor,
 	expectNear,
+	random,
 	TOLERANCE,
 	trackNames,
 	wait,
@@ -12,7 +13,7 @@ import { ABOUT_ONE_SECOND, feedTestInput } from "./support.ts";
 
 test("audio.timer-record.export", async () => {
 	const tool = await emptyEditor();
-	await feedTestInput(tool);
+	const input = await feedTestInput(tool, random("audio.timer-record.export"));
 	await tool.run("transport.timer-record", {
 		start: 2,
 		duration: 1,
@@ -32,10 +33,10 @@ test("audio.timer-record.export", async () => {
 	expect(lengthSeconds(audio), "seconds recorded").toBeGreaterThanOrEqual(ABOUT_ONE_SECOND[0]);
 	expect(lengthSeconds(audio), "seconds recorded").toBeLessThanOrEqual(ABOUT_ONE_SECOND[1]);
 	expectNear(
-		strongestFrequency(audio, "whole") / 440,
+		strongestFrequency(audio, "whole") / input.frequency,
 		1,
 		TOLERANCE.aboutFrequency,
-		"frequency over 440 Hz",
+		`frequency over Test Input's ${input.frequency.toFixed(1)} Hz`,
 	);
 	expect(trackNames(tool), "the recorded track").toHaveLength(1);
 	expect(waveTrack(tool, 0).clips.length, "clips on the recorded track").toBeGreaterThan(0);
@@ -43,7 +44,7 @@ test("audio.timer-record.export", async () => {
 
 test("audio.timer-record.cancel", async () => {
 	const tool = await emptyEditor();
-	await feedTestInput(tool);
+	await feedTestInput(tool, random("audio.timer-record.cancel"));
 	await tool.run("transport.timer-record", { start: 10, duration: 1 });
 	expect(tool.state().timer, "counting down to the start").toBe("waiting");
 	await tool.run("timer.cancel");

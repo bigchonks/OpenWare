@@ -21,6 +21,11 @@ const NODE_META = new Set(["dirname", "filename", "resolve"]);
 
 type Problem = [rule: string, message: string];
 
+const CONSTRUCTOR: Problem = [
+	"security:function-constructor",
+	'`constructor`, as a member or as the text `"constructor"`, reaches the `Function` constructor, which builds a function from a string. Write a normal function instead.',
+];
+
 export interface SinkOptions {
 	/** Whether a repository-relative path is a file of the scanned file's own tool with a role. */
 	isOwnFile: (path: string) => boolean;
@@ -103,17 +108,38 @@ function memberProblem(node: ts.Node): Problem | undefined {
 	const defined = definedMember(node);
 	const name = read ?? defined ?? "";
 	if (Object.hasOwn(BANNED_MEMBERS, name)) return BANNED_MEMBERS[name];
-	if (read === "constructor") {
-		return [
-			"security:function-constructor",
-			"`.constructor` can build a `Function` from a string. Write a normal function instead.",
-		];
-	}
+	if (read === "constructor") return CONSTRUCTOR;
 	if (read !== undefined && HTML_METHODS.has(read)) {
 		return ["security:html-injection", `${code(read)} injects HTML. ${RENDER_FIX}`];
 	}
 	const written = accessed !== undefined && isAssignmentTarget(node) ? accessed : defined;
 	return written !== undefined && HTML_PROPERTIES.has(written) ? settingHtml(written) : undefined;
+}
+
+/** The text an expression always has: a string literal, or literals joined by `+` or a template. */
+function fixedText(node: ts.Node): string | undefined {
+	const inner = unwrap(node);
+	if (ts.isStringLiteralLike(inner)) return inner.text;
+	if (ts.isBinaryExpression(inner) && inner.operatorToken.kind === ts.SyntaxKind.PlusToken) {
+		const left = fixedText(inner.left);
+		const right = fixedText(inner.right);
+		return left === undefined || right === undefined ? undefined : left + right;
+	}
+	if (!ts.isTemplateExpression(inner)) return undefined;
+	let text = inner.head.text;
+	for (const span of inner.templateSpans) {
+		const part = fixedText(span.expression);
+		if (part === undefined) return undefined;
+		text += part + span.literal.text;
+	}
+	return text;
+}
+
+/** The text `"constructor"`, which `Reflect.get` or a property descriptor turns into the member. */
+function constructorText(node: ts.Node): Problem | undefined {
+	const isText =
+		ts.isStringLiteralLike(node) || ts.isBinaryExpression(node) || ts.isTemplateExpression(node);
+	return isText && fixedText(node) === "constructor" ? CONSTRUCTOR : undefined;
 }
 
 function jsxProblem(node: ts.Node): Problem | undefined {
@@ -223,6 +249,7 @@ function importMetaProblem(node: ts.Node, options: SinkOptions): Problem | undef
 function nodeProblem(node: ts.Node, path: string, options: SinkOptions): Problem | undefined {
 	return (
 		memberProblem(node) ??
+		constructorText(node) ??
 		jsxProblem(node) ??
 		callProblem(node, path, options) ??
 		importMetaProblem(node, options)
@@ -230,8 +257,8 @@ function nodeProblem(node: ts.Node, path: string, options: SinkOptions): Problem
 }
 
 /**
- * Sinks that count on any object: HTML injection, script elements, members no tool may read,
- * `import()`, and the `import.meta` forms that load or locate files.
+ * Sinks that count on any object: HTML injection, script elements, members no tool may read, the
+ * text `"constructor"`, `import()`, and the `import.meta` forms that load or locate files.
  */
 export function sinkFindings(path: string, source: SourceFile, options: SinkOptions): Finding[] {
 	const file = source.compilerNode;

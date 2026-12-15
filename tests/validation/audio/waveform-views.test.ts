@@ -1,5 +1,15 @@
 import { expect, test } from "vitest";
-import { type Editor, expectNear, openEditor, waveform, waveTrack } from "./support.ts";
+import {
+	db,
+	type Editor,
+	expectNear,
+	makeTone,
+	openEditor,
+	openFiles,
+	random,
+	waveform,
+	waveTrack,
+} from "./support.ts";
 
 /** Expects the vertical scale to read `bottom` to `top`, to the digit it shows. */
 function expectScale(tool: Editor, bottom: number, top: number, tolerance = 0.05): void {
@@ -27,14 +37,16 @@ test("audio.waveform-views.zoom", async () => {
 });
 
 test("audio.waveform-views.db", async () => {
-	const tool = await openEditor("tone.wav");
+	const tone = makeTone(random("audio.waveform-views.db"));
+	const tool = await openFiles(tone.file);
 	await tool.run("track.scale-type", { track: 0, type: "logarithmic-db" });
 	expect(waveTrack(tool).scaleType).toBe("logarithmic-db");
 	expectScale(tool, -60, 0, 0.5);
 	const { bottom, top } = waveTrack(tool).scale;
 	const reach = (20 * Math.log10(await typicalPeak(tool, 0)) - bottom) / (top - bottom);
-	// About: 1 dB of the 60 dB scale.
-	expectNear(reach, 0.9, 1 / 60, "the waveform's reach from the centre to the edges");
+	// About: 1 dB of the 60 dB scale, on which the tone's peak lies its level above -60 dB.
+	const expected = (db(tone.amplitude) + 60) / 60;
+	expectNear(reach, expected, 1 / 60, "the waveform's reach from the centre to the edges");
 });
 
 test("audio.waveform-views.half-wave", async () => {

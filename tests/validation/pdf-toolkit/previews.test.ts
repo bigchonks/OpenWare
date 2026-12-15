@@ -1,5 +1,16 @@
 import { expect, test } from "vitest";
-import { emptyToolkit, fixture, openPdf, type Pdf } from "./support.ts";
+import {
+	emptyToolkit,
+	makeDocument,
+	numbers,
+	openDocument,
+	openPdf,
+	type Pdf,
+	random,
+} from "./support.ts";
+
+/** A US Letter page, as alpha.pdf has: the size a picture's least width is for. */
+const LETTER: [number, number] = [612, 792];
 
 function picture(tool: Pdf, position: number): { width: number; height: number } {
 	const page = tool.state().pages[position - 1];
@@ -8,10 +19,11 @@ function picture(tool: Pdf, position: number): { width: number; height: number }
 }
 
 test("pdf.previews.pages", async () => {
+	const document = makeDocument(random("pdf.previews.pages"), { size: LETTER });
 	const tool = await emptyToolkit();
-	await tool.open([fixture("alpha.pdf")]);
-	expect(tool.state().pages).toHaveLength(3);
-	for (const position of [1, 2, 3]) {
+	await tool.open([document.file]);
+	expect(tool.state().pages).toHaveLength(document.pages);
+	for (const position of numbers(document.pages)) {
 		const { width, height } = picture(tool, position);
 		expect(width, `page ${position}'s picture width`).toBeGreaterThanOrEqual(120);
 		expect(height, `page ${position}'s picture is a portrait page`).toBeGreaterThan(width);
@@ -19,12 +31,15 @@ test("pdf.previews.pages", async () => {
 });
 
 test("pdf.previews.rotate", async () => {
-	const tool = await openPdf();
-	await tool.run("pages.select", { position: 1 });
+	const values = random("pdf.previews.rotate");
+	const document = makeDocument(values, { size: LETTER });
+	const turned = values.int(1, document.pages);
+	const tool = await openDocument(document);
+	await tool.run("pages.select", { position: turned });
 	await tool.run("pages.rotate-right");
-	expect(tool.state().pages[0]?.rotation).toBe(90);
-	const { width, height } = picture(tool, 1);
-	expect(width, "page 1's picture is turned").toBeGreaterThan(height);
+	expect(tool.state().pages[turned - 1]?.rotation).toBe(90);
+	const { width, height } = picture(tool, turned);
+	expect(width, `page ${turned}'s picture is turned`).toBeGreaterThan(height);
 });
 
 test("pdf.previews.size", async () => {

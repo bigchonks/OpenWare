@@ -1,55 +1,75 @@
 import { expect, test } from "vitest";
 import {
-	alpha,
-	alphaTiles,
 	emptyToolkit,
-	fixture,
-	openPdf,
+	linesOf,
+	makeDocument,
+	numbers,
+	openDocument,
 	pageNames,
 	problemAfter,
+	random,
 	savePdf,
 	texts,
+	tilesOf,
+	word,
 } from "./support.ts";
 
 test("pdf.workspace.open", async () => {
+	const document = makeDocument(random("pdf.workspace.open"));
 	const tool = await emptyToolkit();
-	await tool.open([fixture("alpha.pdf")]);
-	expect(pageNames(tool)).toEqual(alphaTiles(1, 2, 3));
+	await tool.open([document.file]);
+	expect(pageNames(tool)).toEqual(tilesOf(document, ...numbers(document.pages)));
 	expect(tool.state().selected).toEqual([]);
-	expect(tool.state().name).toBe("alpha.pdf");
+	expect(tool.state().name).toBe(document.file.name);
 });
 
 test("pdf.workspace.start", async () => {
+	const document = makeDocument(random("pdf.workspace.start"), { pages: 1 });
 	const tool = await emptyToolkit();
-	await tool.open([fixture("gamma.pdf")]);
-	expect(pageNames(tool)).toEqual(["gamma.pdf page 1"]);
-	expect(tool.state().name).toBe("gamma.pdf");
+	await tool.open([document.file]);
+	expect(pageNames(tool)).toEqual(tilesOf(document, 1));
+	expect(tool.state().name).toBe(document.file.name);
 });
 
 test("pdf.workspace.save", async () => {
-	const tool = await openPdf();
-	expect(texts(await savePdf(tool))).toEqual(alpha(1, 2, 3));
+	const document = makeDocument(random("pdf.workspace.save"));
+	const tool = await openDocument(document);
+	expect(texts(await savePdf(tool))).toEqual(linesOf(document, ...numbers(document.pages)));
 });
 
 test("pdf.workspace.select", async () => {
-	const tool = await openPdf();
-	await tool.run("pages.select", { position: 1 });
-	await tool.run("pages.select", { position: 3, mode: "range" });
-	await tool.run("pages.select", { position: 2, mode: "toggle" });
-	expect(tool.state().selected).toEqual([1, 3]);
+	const values = random("pdf.workspace.select");
+	const document = makeDocument(values, { pages: values.int(4, 6) });
+	const first = values.int(1, document.pages - 2);
+	const last = values.int(first + 2, document.pages);
+	const toggled = values.int(first + 1, last - 1);
+	const tool = await openDocument(document);
+	await tool.run("pages.select", { position: first });
+	await tool.run("pages.select", { position: last, mode: "range" });
+	await tool.run("pages.select", { position: toggled, mode: "toggle" });
+	const range = numbers(document.pages).filter((page) => page >= first && page <= last);
+	expect(tool.state().selected).toEqual(range.filter((page) => page !== toggled));
 });
 
 test("pdf.workspace.select-all", async () => {
-	const tool = await openPdf();
-	await tool.run("pages.select", { position: 1 });
+	const values = random("pdf.workspace.select-all");
+	const document = makeDocument(values);
+	const tool = await openDocument(document);
+	await tool.run("pages.select", { position: values.int(1, document.pages) });
 	await tool.run("pages.select-all");
-	expect(tool.state().selected).toEqual([1, 2, 3]);
+	expect(tool.state().selected).toEqual(numbers(document.pages));
 });
 
 test("pdf.workspace.invalid", async () => {
-	const tool = await openPdf();
-	const problem = await problemAfter(tool, () => tool.open([fixture("notes.txt")]));
-	expect(problem).toContain("notes.txt");
-	expect(pageNames(tool)).toEqual(alphaTiles(1, 2, 3));
-	expect(tool.state().name).toBe("alpha.pdf");
+	const values = random("pdf.workspace.invalid");
+	const document = makeDocument(values);
+	const notes = {
+		name: `${word(values, [document.word]).toLowerCase()}.txt`,
+		bytes: new TextEncoder().encode(`${word(values)} ${word(values)}, not a PDF.\n`),
+	};
+	const tool = await openDocument(document);
+	const problem = await problemAfter(tool, () => tool.open([notes]));
+	expect(problem).toContain(notes.name);
+	expect(pageNames(tool)).toEqual(tilesOf(document, ...numbers(document.pages)));
+	expect(tool.state().name).toBe(document.file.name);
 });

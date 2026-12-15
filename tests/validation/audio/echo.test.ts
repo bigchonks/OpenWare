@@ -1,15 +1,42 @@
 import { isSilent, lengthSeconds, peakDb, zeroCrossingFrequency } from "@openware/e2e/audio";
 import { expect, test } from "vitest";
-import { expectNear, exported, openEditor, selectAll, TOLERANCE } from "./support.ts";
+import {
+	db,
+	expectNear,
+	exported,
+	hundredths,
+	makeGap,
+	openFiles,
+	random,
+	selectAll,
+	TOLERANCE,
+} from "./support.ts";
 
 test("audio.echo.decay", async () => {
-	const tool = await openEditor("gap.wav");
+	const values = random("audio.echo.decay");
+	const gap = makeGap(values);
+	// The first tone's echo falls in the silence, ending at least 0.2 s before the second tone.
+	const delayTime = hundredths(values, gap.ends + 0.2, gap.resumes - gap.ends - 0.2);
+	const decayFactor = values.int(30, 70) / 100;
+	const tool = await openFiles(gap.file);
 	await selectAll(tool);
-	await tool.run("effect.echo", { delayTime: 1, decayFactor: 0.5 });
+	await tool.run("effect.echo", { delayTime, decayFactor });
 	const audio = await exported(tool);
-	const echo = { start: 1, end: 1.5 };
-	expectNear(lengthSeconds(audio), 3, TOLERANCE.length, "length");
-	expect(isSilent(audio, { start: 0.5, end: 1 }), "0.5 to 1.0 s is silent").toBe(true);
-	expectNear(zeroCrossingFrequency(audio, echo), 440, 440 * TOLERANCE.frequency, "echo frequency");
-	expectNear(peakDb(audio, echo), -12, TOLERANCE.aboutLevel, "echo peak");
+	const echo = { start: delayTime, end: delayTime + gap.ends };
+	expectNear(lengthSeconds(audio), gap.seconds, TOLERANCE.length, "length");
+	const silent = { start: gap.ends, end: delayTime };
+	expect(isSilent(audio, silent), "the silence before the echo").toBe(true);
+	const { frequency } = gap;
+	expectNear(
+		zeroCrossingFrequency(audio, echo),
+		frequency,
+		frequency * TOLERANCE.frequency,
+		"echo frequency",
+	);
+	expectNear(
+		peakDb(audio, echo),
+		db(gap.amplitude * decayFactor),
+		TOLERANCE.aboutLevel,
+		"echo peak",
+	);
 });

@@ -4,17 +4,25 @@ import {
 	emptyEditor,
 	expectSameAudio,
 	exported,
-	fixture,
+	hundredths,
 	importAudio,
-	openEditor,
+	makeGap,
+	makeTone,
+	openFiles,
 	problemAfter,
+	random,
 	select,
+	spanName,
 	trackNames,
 } from "./support.ts";
 
 test("audio.project.round-trip", async () => {
-	const tool = await openEditor("tone.wav", "gap.wav");
-	await select(tool, 0.25, 0.75);
+	const values = random("audio.project.round-trip");
+	const [tone, gap] = [makeTone(values), makeGap(values)];
+	const start = hundredths(values, 0.15, 0.4);
+	const end = hundredths(values, start + 0.2, tone.seconds - 0.2);
+	const tool = await openFiles(tone.file, gap.file);
+	await select(tool, start, end);
 	await tool.run("edit.delete");
 	const before = await exported(tool);
 	const saved = await tool.save({ format: "project" });
@@ -22,8 +30,9 @@ test("audio.project.round-trip", async () => {
 	expect(trackNames(tool)).toEqual([]);
 	await tool.open([saved]);
 	expect(trackNames(tool)).toEqual(["tone", "gap"]);
-	expect(clipSpans(tool, 0)).toEqual(["tone, 0.000 to 0.250 s", "tone, 0.250 to 0.500 s"]);
-	expect(clipSpans(tool, 1)).toEqual(["gap, 0.000 to 3.000 s"]);
+	const left = tone.seconds - (end - start);
+	expect(clipSpans(tool, 0)).toEqual([spanName("tone", 0, start), spanName("tone", start, left)]);
+	expect(clipSpans(tool, 1)).toEqual([spanName("gap", 0, gap.seconds)]);
 	expectSameAudio(await exported(tool), before);
 });
 
@@ -40,8 +49,9 @@ test("audio.project.ask", async () => {
 });
 
 test("audio.project.open-audio", async () => {
+	const tone = makeTone(random("audio.project.open-audio"));
 	const tool = await emptyEditor();
-	await tool.open([fixture("tone.wav")]);
+	await tool.open([tone.file]);
 	expect(trackNames(tool)).toEqual(["tone"]);
-	expect(clipSpans(tool)).toEqual(["tone, 0.000 to 1.000 s"]);
+	expect(clipSpans(tool)).toEqual([spanName("tone", 0, tone.seconds)]);
 });

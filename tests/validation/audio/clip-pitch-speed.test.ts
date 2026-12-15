@@ -5,16 +5,21 @@ import {
 	type Editor,
 	expectNear,
 	exported,
-	openEditor,
+	makeShortTone,
+	openFiles,
+	random,
+	spanName,
 	TOLERANCE,
+	type Tone,
 	waveTrack,
 } from "./support.ts";
 
-/** tone.wav open with its clip selected, as a double-click inside it does. */
-async function toneClipSelected(): Promise<Editor> {
-	const tool = await openEditor("tone.wav");
+/** A tone drawn for `id` open with its clip selected, as a double-click inside it does. */
+async function toneClipSelected(id: string): Promise<{ tool: Editor; tone: Tone }> {
+	const tone = makeShortTone(random(id));
+	const tool = await openFiles(tone.file);
 	await tool.run("select.clip", { track: 0, clip: 0 });
-	return tool;
+	return { tool, tone };
 }
 
 function middleFrequency(audio: Audio): number {
@@ -22,37 +27,51 @@ function middleFrequency(audio: Audio): number {
 }
 
 test("audio.clip-pitch-speed.pitch", async () => {
-	const tool = await toneClipSelected();
+	const { tool, tone } = await toneClipSelected("audio.clip-pitch-speed.pitch");
 	await tool.run("clip.pitch-speed", { semitones: 12 });
 	const audio = await exported(tool);
-	expectNear(lengthSeconds(audio), 1, TOLERANCE.length, "length");
-	expectNear(middleFrequency(audio), 880, 880 * TOLERANCE.frequency, "middle-half frequency");
+	expectNear(lengthSeconds(audio), tone.seconds, TOLERANCE.length, "length");
+	const octave = 2 * tone.frequency;
+	expectNear(middleFrequency(audio), octave, octave * TOLERANCE.frequency, "middle-half frequency");
 });
 
 test("audio.clip-pitch-speed.speed", async () => {
-	const tool = await toneClipSelected();
+	const { tool, tone } = await toneClipSelected("audio.clip-pitch-speed.speed");
 	await tool.run("clip.pitch-speed", { speed: 200 });
-	expect(clipSpans(tool)).toEqual(["tone, 0.000 to 0.500 s"]);
+	expect(clipSpans(tool)).toEqual([spanName("tone", 0, tone.seconds / 2)]);
 	const audio = await exported(tool);
-	expectNear(lengthSeconds(audio), 0.5, TOLERANCE.length, "length");
-	expectNear(zeroCrossingFrequency(audio), 440, 440 * TOLERANCE.aboutFrequency, "frequency");
+	expectNear(lengthSeconds(audio), tone.seconds / 2, TOLERANCE.length, "length");
+	const { frequency } = tone;
+	expectNear(
+		zeroCrossingFrequency(audio),
+		frequency,
+		frequency * TOLERANCE.aboutFrequency,
+		"frequency",
+	);
 });
 
 test("audio.clip-pitch-speed.keys", async () => {
-	const tool = await toneClipSelected();
+	const { tool, tone } = await toneClipSelected("audio.clip-pitch-speed.keys");
 	for (let i = 0; i < 3; i++) await tool.run("clip.pitch-up");
 	expect(waveTrack(tool).clips[0]?.pitch, "the Clip pitch button reads +3").toBe(3);
 	const audio = await exported(tool);
-	expectNear(middleFrequency(audio), 523, 523 * TOLERANCE.aboutFrequency, "middle-half frequency");
+	const raised = tone.frequency * 2 ** (3 / 12);
+	expectNear(
+		middleFrequency(audio),
+		raised,
+		raised * TOLERANCE.aboutFrequency,
+		"middle-half frequency",
+	);
 });
 
 test("audio.clip-pitch-speed.render", async () => {
-	const tool = await toneClipSelected();
+	const { tool, tone } = await toneClipSelected("audio.clip-pitch-speed.render");
 	await tool.run("clip.pitch-speed", { semitones: 12 });
 	expect(waveTrack(tool).clips[0]?.pitch).toBe(12);
 	await tool.run("clip.render-pitch-speed");
 	const audio = await exported(tool);
-	expectNear(middleFrequency(audio), 880, 880 * TOLERANCE.frequency, "middle-half frequency");
+	const octave = 2 * tone.frequency;
+	expectNear(middleFrequency(audio), octave, octave * TOLERANCE.frequency, "middle-half frequency");
 	expect(waveTrack(tool).clips[0]?.pitch, "the Clip pitch button is gone").toBe(0);
 	expect(tool.state().disabled).toContain("clip.render-pitch-speed");
 });

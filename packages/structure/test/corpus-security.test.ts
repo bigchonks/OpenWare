@@ -328,6 +328,39 @@ const CODE: MisplacedChange[] = [
 		"export const { constructor: build } = Math.abs;",
 	),
 	rejects(
+		"the constructor through Reflect.get",
+		"function-constructor",
+		'export const make = (fn: () => void) => Reflect.get(Object.getPrototypeOf(fn), "constructor");',
+		/the text `"constructor"`/,
+	),
+	rejects(
+		"the constructor through a property descriptor",
+		"function-constructor",
+		'export const make = (fn: () => void) =>\n\tObject.getOwnPropertyDescriptor(Object.getPrototypeOf(fn), "constructor");',
+	),
+	rejects(
+		"the constructor named by a template",
+		"function-constructor",
+		"export const NAME = `constructor`;",
+	),
+	rejects(
+		"the constructor named by joined text",
+		"function-constructor",
+		'export const NAME = "constr" + `uct$' + '{"or"}`;',
+	),
+	rejects(
+		"the constructor as a computed member name",
+		"function-constructor",
+		'export const make = { ["constructor"]: 1 };',
+	),
+	rejects(
+		"process through global",
+		"node",
+		"export const version = global.process.version;",
+		/`process` is a Node API/,
+	),
+	rejects("storing global", "global-access", "export const scope = global;"),
+	rejects(
 		"setTimeout with a variable that holds a string",
 		"string-timer",
 		'const code = "refresh()";\nsetTimeout(code, 0);',
@@ -652,6 +685,12 @@ export function label(el: Element, wait: () => void, frame?: FrameWindow): numbe
 	el.setAttribute("aria-label", frame === undefined ? "Count" : "Framed count");
 	const { innerHTML, textContent } = el;
 	return new Counter(innerHTML.length + (textContent ?? "").length).count;
+}`),
+	],
+	[
+		"text that only contains constructor and a member named global",
+		stateCode(`export function describe(pattern: RegExp): string {
+	return \`\${pattern.global} constructors, "constructor" \${"construct" + "ion"}\`;
 }`),
 	],
 	[

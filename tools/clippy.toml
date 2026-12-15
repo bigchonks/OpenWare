@@ -1,0 +1,15 @@
+# Clippy settings for every tool's crates: Clippy reads the nearest clippy.toml above a crate, so
+# these apply under tools/, and the root clippy.toml to the owner's crates, which may start
+# programs. Miners cannot add a clippy.toml of their own (the scope gate protects the name).
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-panic-in-tests = true
+disallowed-types = [
+    { path = "std::process::Command", reason = "a tool starts no other program" },
+    { path = "std::net::TcpStream", reason = "a tool opens no network connection" },
+    { path = "std::net::TcpListener", reason = "a tool opens no network connection" },
+    { path = "std::net::UdpSocket", reason = "a tool opens no network connection" },
+]
+disallowed-methods = [
+    { path = "std::process::Command::new", reason = "a tool starts no other program" },
+]

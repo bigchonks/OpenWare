@@ -1,5 +1,16 @@
 import { expect, test } from "vitest";
-import { type Editor, expectNear, openEditor, select, TOLERANCE } from "./support.ts";
+import {
+	type Editor,
+	expectNear,
+	hundredths,
+	makeGap,
+	makeTone,
+	openEditor,
+	openFiles,
+	random,
+	select,
+	TOLERANCE,
+} from "./support.ts";
 
 /** Expects the Timeline to read `start` to `end`. */
 function expectVisible(tool: Editor, start: number, end: number): void {
@@ -9,39 +20,53 @@ function expectVisible(tool: Editor, start: number, end: number): void {
 }
 
 test("audio.zoom.selection", async () => {
-	const tool = await openEditor("tone.wav");
-	await select(tool, 0.25, 0.75);
+	const values = random("audio.zoom.selection");
+	const tone = makeTone(values);
+	const start = hundredths(values, 0.1, 0.4);
+	const end = hundredths(values, start + 0.2, tone.seconds - 0.1);
+	const tool = await openFiles(tone.file);
+	await select(tool, start, end);
 	await tool.run("view.zoom-selection");
-	expectVisible(tool, 0.25, 0.75);
+	expectVisible(tool, start, end);
 });
 
 test("audio.zoom.in-out", async () => {
-	const tool = await openEditor("tone.wav");
+	const tone = makeTone(random("audio.zoom.in-out"));
+	const tool = await openFiles(tone.file);
 	await tool.run("view.zoom-in");
 	await tool.run("view.zoom-in");
-	expectVisible(tool, 0, 0.25);
+	expectVisible(tool, 0, tone.seconds / 4);
 	await tool.run("view.zoom-out");
-	expectVisible(tool, 0, 0.5);
+	expectVisible(tool, 0, tone.seconds / 2);
 });
 
 test("audio.zoom.fit", async () => {
-	const tool = await openEditor("gap.wav");
+	const gap = makeGap(random("audio.zoom.fit"));
+	const tool = await openFiles(gap.file);
 	for (let i = 0; i < 3; i++) await tool.run("view.zoom-in");
-	expectVisible(tool, 0, 0.375);
+	expectVisible(tool, 0, gap.seconds / 8);
 	await tool.run("view.fit-width");
-	expectVisible(tool, 0, 3);
+	expectVisible(tool, 0, gap.seconds);
 });
 
 test("audio.zoom.wheel", async () => {
-	const tool = await openEditor("gap.wav");
+	const values = random("audio.zoom.wheel");
+	const gap = makeGap(values);
+	const time = hundredths(values, 0.5, gap.seconds - 0.5);
+	const tool = await openFiles(gap.file);
 	const before = tool.state().view;
-	const share = (1.5 - before.start) / (before.end - before.start);
-	await tool.run("view.zoom-about", { time: 1.5, steps: 1 });
+	const share = (time - before.start) / (before.end - before.start);
+	await tool.run("view.zoom-about", { time, steps: 1 });
 	const { start, end } = tool.state().view;
-	expect(end - start, "seconds shown").toBeLessThan(3);
-	expect(start).toBeLessThanOrEqual(1.5);
-	expect(end).toBeGreaterThanOrEqual(1.5);
-	expectNear((1.5 - start) / (end - start), share, 0.01, "position of 1.5 s across the track area");
+	expect(end - start, "seconds shown").toBeLessThan(gap.seconds);
+	expect(start).toBeLessThanOrEqual(time);
+	expect(end).toBeGreaterThanOrEqual(time);
+	expectNear(
+		(time - start) / (end - start),
+		share,
+		0.01,
+		`position of ${time} s across the track area`,
+	);
 });
 
 test("audio.zoom.collapse", async () => {

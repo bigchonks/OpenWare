@@ -1,43 +1,72 @@
 import { isSilent, lengthSeconds } from "@openware/e2e/audio";
 import { expect, test } from "vitest";
-import { clipSpans, expectNear, exported, openEditor, select, TOLERANCE } from "./support.ts";
+import type { Random } from "../../harness/seed.ts";
+import {
+	clipSpans,
+	expectNear,
+	exported,
+	hundredths,
+	makeTone,
+	openFiles,
+	random,
+	select,
+	spanName,
+	TOLERANCE,
+} from "./support.ts";
+
+/** A stretch of a tone `seconds` long drawn from `values`, at least 0.15 s from its ends. */
+function middle(values: Random, seconds: number): [number, number] {
+	const start = hundredths(values, 0.15, 0.4);
+	return [start, hundredths(values, start + 0.2, seconds - 0.15)];
+}
 
 test("audio.remove-special.leave-gap", async () => {
-	const tool = await openEditor("tone.wav");
-	await select(tool, 0.25, 0.75);
+	const values = random("audio.remove-special.leave-gap");
+	const tone = makeTone(values);
+	const [start, end] = middle(values, tone.seconds);
+	const tool = await openFiles(tone.file);
+	await select(tool, start, end);
 	await tool.run("edit.delete-leave-gap");
-	expect(clipSpans(tool)).toEqual(["tone, 0.000 to 0.250 s", "tone, 0.750 to 1.000 s"]);
+	const length = tone.seconds;
+	expect(clipSpans(tool)).toEqual([spanName("tone", 0, start), spanName("tone", end, length)]);
 	const audio = await exported(tool);
-	expectNear(lengthSeconds(audio), 1, TOLERANCE.length, "length");
-	expect(isSilent(audio, { start: 0.25, end: 0.75 }), "0.25 to 0.75 s is silent").toBe(true);
+	expectNear(lengthSeconds(audio), length, TOLERANCE.length, "length");
+	expect(isSilent(audio, { start, end }), `${start} to ${end} s is silent`).toBe(true);
 });
 
 test("audio.remove-special.cut-gap", async () => {
-	const tool = await openEditor("tone.wav");
-	await select(tool, 0, 0.5);
+	const values = random("audio.remove-special.cut-gap");
+	const tone = makeTone(values);
+	const cut = hundredths(values, 0.2, tone.seconds - 0.2);
+	const tool = await openFiles(tone.file);
+	await select(tool, 0, cut);
 	await tool.run("edit.cut-leave-gap");
-	expect(clipSpans(tool)).toEqual(["tone, 0.500 to 1.000 s"]);
+	expect(clipSpans(tool)).toEqual([spanName("tone", cut, tone.seconds)]);
 	const audio = await exported(tool);
-	expectNear(lengthSeconds(audio), 1, TOLERANCE.length, "length");
-	expect(isSilent(audio, { start: 0, end: 0.5 }), "the first half is silent").toBe(true);
+	expectNear(lengthSeconds(audio), tone.seconds, TOLERANCE.length, "length");
+	expect(isSilent(audio, { start: 0, end: cut }), `the first ${cut} s is silent`).toBe(true);
 });
 
 test("audio.remove-special.silence", async () => {
-	const tool = await openEditor("tone.wav");
-	await select(tool, 0, 1);
+	const tone = makeTone(random("audio.remove-special.silence"));
+	const tool = await openFiles(tone.file);
+	await select(tool, 0, tone.seconds);
 	await tool.run("edit.silence");
 	const audio = await exported(tool);
-	expectNear(lengthSeconds(audio), 1, TOLERANCE.length, "length");
+	expectNear(lengthSeconds(audio), tone.seconds, TOLERANCE.length, "length");
 	expect(isSilent(audio), "the file is silent").toBe(true);
-	expect(clipSpans(tool)).toEqual(["tone, 0.000 to 1.000 s"]);
+	expect(clipSpans(tool)).toEqual([spanName("tone", 0, tone.seconds)]);
 });
 
 test("audio.remove-special.trim", async () => {
-	const tool = await openEditor("tone.wav");
-	await select(tool, 0.25, 0.75);
+	const values = random("audio.remove-special.trim");
+	const tone = makeTone(values);
+	const [start, end] = middle(values, tone.seconds);
+	const tool = await openFiles(tone.file);
+	await select(tool, start, end);
 	await tool.run("edit.trim");
-	expect(clipSpans(tool)).toEqual(["tone, 0.250 to 0.750 s"]);
+	expect(clipSpans(tool)).toEqual([spanName("tone", start, end)]);
 	const audio = await exported(tool);
-	expectNear(lengthSeconds(audio), 0.75, TOLERANCE.length, "length");
-	expect(isSilent(audio, { start: 0, end: 0.25 }), "the first 0.25 s is silent").toBe(true);
+	expectNear(lengthSeconds(audio), end, TOLERANCE.length, "length");
+	expect(isSilent(audio, { start: 0, end: start }), `the first ${start} s is silent`).toBe(true);
 });

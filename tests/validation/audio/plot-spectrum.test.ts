@@ -1,5 +1,5 @@
 import { test } from "vitest";
-import { expectNear, openEditor, selectAll, TOLERANCE, text } from "./support.ts";
+import { expectNear, makeTone, openFiles, random, selectAll, TOLERANCE, text } from "./support.ts";
 
 /** The frequency of the highest level in an exported spectrum, one frequency and level pair per line. */
 function loudestFrequency(spectrum: string): number {
@@ -17,8 +17,15 @@ function loudestFrequency(spectrum: string): number {
 }
 
 test("audio.plot-spectrum.export", async () => {
-	const tool = await openEditor("tone.wav");
+	const tone = makeTone(random("audio.plot-spectrum.export"));
+	const tool = await openFiles(tone.file);
 	await selectAll(tool);
 	const file = await tool.save({ format: "spectrum", size: 16384 });
-	expectNear(loudestFrequency(text(file)), 440, 440 * TOLERANCE.frequency, "loudest frequency");
+	const { frequency } = tone;
+	expectNear(
+		loudestFrequency(text(file)),
+		frequency,
+		frequency * TOLERANCE.frequency,
+		"loudest frequency",
+	);
 });
