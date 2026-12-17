@@ -4,7 +4,7 @@ The subnet runs as these programs, all in [`subnet/`](../subnet). The guides for
 
 | Program | Run by | Does |
 |---|---|---|
-| `openware-coordinator` | Owner | Round clock, signed uploads, blob store, screener, spec state, ledger, merge queues with the winner check, [owner merges](#owner-merges), post-merge security audit, mirroring main to the public repository, signed image releases, emergency controls, HTTP API |
+| `openware-coordinator` | Owner | Round clock, signed uploads, blob store, screener, spec state, ledger, merge queues with the winner check, [owner merges](#owner-merges), the [security reviews](#security-reviews), mirroring main to the public repository, signed image releases, emergency controls, HTTP API |
 | `openware-indexer` | Owner | Records commitments, reveals, registrations and `AlphaBurned` events from finalized blocks into the coordinator database |
 | `openware-validator` | Each validator | Checks each revealed submission against the chain, runs the harness, posts signed score reports, verifies the ledger, sets weights |
 | `openware-releaser` | Owner | Builds every new commit on main in the sandbox image and publishes changed tools to staging ([platform.md](platform.md)) |
@@ -51,10 +51,10 @@ uv run openware-coordinator migrate   # migrations only
 | `OPENWARE_MIN_VALIDATOR_STAKE` | Stake a permit holder needs to be expected to report. Default 1000. |
 | `OPENWARE_ROUNDS` | Round settings to use instead of main's `product/rounds.yaml` |
 | `OPENWARE_HARNESS_CACHE`, `OPENWARE_COORDINATOR_WORK` | Harness cache and scratch space |
-| `OPENWARE_MODEL_URL`, `OPENWARE_MODEL`, `OPENWARE_MODEL_API_KEY`, `OPENWARE_MODEL_SETTINGS` | The model for the [post-merge audit](#post-merge-security-audit): the base URL of a chat-completions endpoint, ending before `/chat/completions`, the model name, the API key, and optional JSON merged into every request. Nothing else uses a model: the screener, the merge check, validators and miners need none. |
 | `OPENWARE_BENCHMARKS`, `OPENWARE_BENCH_INPUTS` | `false` turns benchmarks off; a directory of hidden benchmark inputs ([harness.md](harness.md#commands)) |
 | `OPENWARE_EVIDENCE_SCRIPT` | Switches the harness to scripted evidence, for loop tests: validation outcomes come from markers in the trees and no sandbox stage runs ([harness.md](harness.md#scripted-evidence)). Never set in production. |
-| `OPENWARE_MODEL_FAKE` | A file with a scripted audit reply used in place of the audit model, for tests. Never set in production: every audit would come from the script. |
+| `OPENWARE_MODEL_FAKE` | A file with a scripted reply used in place of the [AI model](#the-ai-model), for tests. Never set in production: every security review would come from the script. |
+| `OPENWARE_RELEASE_API`, `OPENWARE_RELEASE_TOKEN` | The release service and its admin token, for the [staging review](#the-staging-review). Without them, no staging build gets a review, so a scheduled promotion takes no tool's new build. |
 
 The coordinator signs with its hotkey only. Its wallet folder needs the hotkey file and `coldkeypub.txt`; the coldkey is never read, so it does not have to be on the server.
 
@@ -80,7 +80,9 @@ Reads are public. Uploads and reports are signed with the sender's hotkey (btaut
 | `GET /v1/scores` | Miner scores and weights replayed from the ledger |
 | `GET /v1/controls` | Paused projects and banned coldkeys |
 | `GET /v1/image`, `GET /v1/images` | The newest owner-signed image release, which validators' updaters run; every release |
-| `GET /v1/dashboard` | Admin: merges ranked by risk and impact, the post-merge audits, round results, the newest owner merges |
+| `GET /v1/dashboard` | Admin: merges ranked by risk and impact, the security reviews of round winners, round results, the newest owner merges, and the [AI model](#the-ai-model) without its key |
+| `POST /v1/admin/audit-model` | Admin: `{api, url, model, api_key, settings}` sets the [AI model](#the-ai-model) once it answers one short request. A model that does not answer is answered with 409, and nothing is saved |
+| `POST /v1/admin/audit-model/remove` | Admin: removes the AI model; winners then merge without a security review, and no tool's new build is promoted on schedule |
 | `POST /v1/admin/revert` | Admin: revert a merged submission and reopen the criteria and bugs it closed |
 | `POST /v1/admin/controls/{pause,ban}` | Admin: `{target, on, reason}`. Pausing a name that is not a project on main is answered with 409 and not recorded; lifting takes any target |
 | `POST /v1/admin/image` | Admin: publish a signed image release. Refused unless the subnet owner hotkey signed it and it is newer than the last one |
@@ -101,13 +103,35 @@ The owner can send a project's change straight to main, for example to build the
 2. **Merge.** The change becomes one commit on main, authored by `Owner`, whose message ends with `Owner-merge: <id>`. If main moved in another project during the check, the commit is moved onto it; if it moved in the same project, the change is checked again. The mirror pushes main to the public repository and the releaser publishes it to staging, as after any merge.
 3. **Record.** The coordinator reads main's own validation test outcomes for the project before and after the commit. Criteria and bugs whose test newly passes are listed as met and fixed in `GET /v1/spec`, and those whose test no longer passes are open again. The ledger gets one `control` record with the action `owner_merge` ([incentives.md](incentives.md#the-ledger)). If this step fails, the merge stands and the step is tried again after 10 minutes, then after twice as long each time, up to 6 hours; the owner page says why it waits.
 
-An owner merge is no submission: it has no score, earns no weight and is not audited. Validators replay scores from the ledger as before, and the `control` record changes nothing they compute. A paused project still takes an owner merge, since a pause stops miners' submissions only. A round that is being evaluated keeps the main it started on; its winner is checked on main as it is when it merges, as after any other change to main.
+An owner merge is no submission: it has no score, earns no weight and gets no winner check, so it has no security review until the [staging review](#the-staging-review) before production. Validators replay scores from the ledger as before, and the `control` record changes nothing they compute. A paused project still takes an owner merge, since a pause stops miners' submissions only. A round that is being evaluated keeps the main it started on; its winner is checked on main as it is when it merges, as after any other change to main.
 
 A merge that was running when the coordinator stopped is queued again at the next start, and one that had already reached main is found there by its `Owner-merge:` line and not made twice. With `OPENWARE_EVIDENCE_SCRIPT` set, no sandbox stage runs and the outcomes come from the markers in the trees, as in every loop test. Code: [`owner_merges.py`](../subnet/coordinator/src/openware_coordinator/owner_merges.py).
 
-### Post-merge security audit
+### Security reviews
 
-After each merge, a thread in the coordinator sends the merged diff to the audit model 3 times with [`product/audit-rubric.md`](../product/audit-rubric.md). The audit's severity is the median of each run's highest finding; its findings are those of a run at that severity. A diff longer than 120,000 characters is audited in parts, cut between files where they fit: the severity is then the highest of the parts and the findings are all of theirs, and an audit with a part the model gave no valid reply for fails as a whole. Audits never block a merge, and findings never become tasks: they appear on the owner page, and each finding's severity raises the merge's risk. The owner decides whether to list a bug, revert or turn off the tool. An audit that could not reach the model, or met a model that was overloaded, runs again 10 minutes later; any other failed audit stays failed. Without model settings, merges wait for their audit and the coordinator's log says so; nothing else waits on it. Code: [`audit.py`](../subnet/coordinator/src/openware_coordinator/audit.py).
+The AI model reviews changes against [`product/audit-rubric.md`](../product/audit-rubric.md) at two points, so no change reaches users unreviewed. Each review sends the change to the model 3 times. Its severity is the median of each run's highest finding, and its findings are those of a run at that severity. A change longer than 120,000 characters is reviewed in parts, cut between files where they fit: the severity is then the highest of the parts, and a part the model gave no valid reply for fails the review as a whole. Only high and critical findings block anything; medium and low findings are shown on the owner page. The model reads each changed file's diff followed by the whole file after the change, so a change that connects code merged earlier to file content is judged with that code in view. The tool's own tests (`tools/<tool>/tests/` and `*.test.ts` files) are left out, since no user receives them and no shipped code may import them. When no run gives a valid reply, the model reviews a known clean change once: if it answers that one, the change itself kept the review from answering, which is a critical finding; if not, the model is at fault and the review could not run. Code: [`review.py`](../subnet/harness/src/openware_harness/review.py).
+
+#### The winner check's review
+
+The last step of the [winner check](validation.md#the-winner-check), run only once everything else in it passed: the winner's change, rebased onto main. Each high or critical finding is a high issue, so the winner is not merged, loses the penalty for a high issue and the next best submission goes through the check. A model that cannot be reached, or gives no valid reply, is a check that could not run: it runs once more, and then the project merges nothing that round and nobody is penalised. Without an AI model set, the review is skipped. The owner page lists every review under **Security review**, with whether the winner merged. Validators never run it: validation stays code.
+
+#### The staging review
+
+Before a tool's new build goes from staging to production. Every minute, a thread in the coordinator asks the release service which staging builds wait for a review: each tool whose staging build differs from production's. It reviews what changed in the project's paths between the commit production's build came from and the commit staging's came from, and stores the verdict with the release service: `held` for a high or critical finding, `passed` otherwise. A tool whose own files did not change passes without a model call, and the Openware app, the owner's own program, passes unreviewed. The release service's scheduled promotion takes a tool's new build only once its review passed; a held or waiting tool stays at the build production has, and every other tool is promoted as usual ([platform.md](platform.md#release-flow)). **Promote now** on the owner page sends staging to production as it is. A review that could not reach the model runs again 10 minutes later. Code: [`staging_review.py`](../subnet/coordinator/src/openware_coordinator/staging_review.py).
+
+#### The AI model
+
+The owner sets the AI model on the owner page of the subnet site, under **AI model**. Both security reviews use it, and nothing else in the subnet uses a model: the screener, validation, validators and miners need none.
+
+| Field | What it is |
+| --- | --- |
+| Endpoint style | **OpenAI-compatible**: chat completions, sent to `<URL>/chat/completions`. **Anthropic-compatible**: the Messages API, sent to `<URL>/v1/messages` through Anthropic's SDK, streamed. Any model works with either style, as long as its provider offers that style. |
+| Endpoint URL | The part of the address before `/chat/completions` or `/v1/messages`. Empty with the Anthropic style means Anthropic's API. |
+| Model | The model name the provider uses. |
+| API key | Sent to the endpoint and nowhere else. An Anthropic-style endpoint needs one; an OpenAI-compatible one without a key, such as a local server, is sent none. Left empty, the saved key is kept, unless the style or URL changed: a saved key is never sent to another endpoint. |
+| Request settings | Optional JSON merged into every request. With the Anthropic style each request has `max_tokens` 32000 and adaptive thinking unless a setting replaces them; a setting of `null` removes one, for an endpoint that does not accept it. |
+
+Saving sends the model one short request with these settings, and saves them only if it answers. The coordinator keeps them in `audit-model.json` in its work folder (`OPENWARE_COORDINATOR_WORK`), readable by its own user only. They are not in the database, so the key is in no backup, and the page never gets the key back, only its last 4 characters. Each audit pass reads the file again, so a change applies without a restart. Code: [`audit_model.py`](../subnet/coordinator/src/openware_coordinator/audit_model.py), [`model/`](../subnet/harness/src/openware_harness/model).
 
 ## Indexer
 

@@ -37,30 +37,16 @@ test("the slash key moves focus to the catalog's search", async ({ page }) => {
 	await expect(search).toHaveValue("a/b");
 });
 
-test("the landing page's search lists apps and opens the catalog's results", async ({ page }) => {
+test("quick search lists similar apps and opens the catalog's results", async ({ page }) => {
 	await page.goto("/");
-	const search = page.getByRole("combobox", { name: "Search apps" });
-	await expect(search).toHaveAttribute("aria-expanded", "false");
-	await search.fill("acrobat");
-	await expect(search).toHaveAttribute("aria-expanded", "true");
-	const results = page.getByRole("listbox", { name: "Results" });
-	await expect(results.getByRole("option", { name: /PDF toolkit/ })).toContainText(
+	await page.keyboard.press("Control+k");
+	const dialog = page.getByRole("dialog", { name: "Search Openware" });
+	await dialog.getByRole("combobox", { name: "Search Openware" }).fill("acrobat");
+	await expect(dialog.getByRole("option", { name: /PDF toolkit/ })).toContainText(
 		"Similar to Adobe Acrobat",
 	);
-	await page.keyboard.press("Escape");
-	await expect(search).toHaveValue("");
-	await expect(results).toBeHidden();
-
-	await search.fill("acrobat");
-	await page.keyboard.press("Enter");
+	await dialog.getByRole("option", { name: "Search the catalog for “acrobat”" }).click();
 	await expect(page).toHaveURL(/\/apps\?q=acrobat$/);
-	await expect(appLink(page, "PDF toolkit")).toBeVisible();
-});
-
-test("the landing page offers programs to try the search with", async ({ page }) => {
-	await page.goto("/");
-	await page.getByRole("main").getByRole("link", { name: "Adobe Acrobat" }).click();
-	await expect(page).toHaveURL(/\/apps\?q=Adobe%20Acrobat$/);
 	await expect(appLink(page, "PDF toolkit")).toBeVisible();
 });
 
@@ -78,7 +64,7 @@ test("quick search opens from the keyboard and opens the chosen app", async ({ p
 	await expect(first).toContainText("PDF toolkit");
 	await expect(first).toHaveAttribute("aria-selected", "true");
 	await page.keyboard.press("Enter");
-	await expect(page).toHaveURL(/\/t\/pdf-toolkit$/);
+	await expect(page).toHaveURL(/\/t\/pdf-toolkit\?session=[\w-]+$/);
 	await expect(dialog).toBeHidden();
 });
 
@@ -106,7 +92,8 @@ test("quick search opens from the header, moves with the arrow keys and closes",
 
 test("quick search opens from an app's workspace", async ({ page }) => {
 	await page.goto("/t/example");
-	await page.getByRole("banner").getByRole("button", { name: "Search" }).click();
+	await expect(page.getByRole("banner").getByRole("heading", { level: 1 })).toBeVisible();
+	await page.keyboard.press("Control+k");
 	const dialog = page.getByRole("dialog", { name: "Search Openware" });
 	await dialog.getByRole("option", { name: "All apps" }).click();
 	await expect(page).toHaveURL(/\/apps$/);

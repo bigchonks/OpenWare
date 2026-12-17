@@ -1,6 +1,5 @@
 /*
- * The app search (AppSearch): a field with its results. On a page the results open as a panel
- * below the field; in quick search they fill the dialog.
+ * The app search (AppSearch): quick search's field with its results, which fill the dialog.
  */
 .app-search {
 	position: relative;
@@ -20,30 +19,30 @@
 	pointer-events: none;
 }
 
-/* A hairline of the signature gradient around the field. */
 .app-search__field > input {
 	min-block-size: calc(var(--openware-control-height-large) + var(--openware-space-4));
 	max-inline-size: none;
 	padding-inline: calc(var(--openware-space-5) + 20px + var(--openware-space-3))
 		var(--openware-space-5);
-	border: 1px solid transparent;
+	border: 1px solid var(--field-border);
 	border-radius: var(--radius-panel);
-	background:
-		linear-gradient(var(--openware-surface), var(--openware-surface)) padding-box,
-		var(--aurora) border-box;
-	box-shadow:
-		0 0 0 4px color-mix(in srgb, var(--openware-accent) 10%, transparent),
-		0 24px 64px -28px var(--openware-accent-fill);
+	background: var(--openware-surface);
+	box-shadow: var(--openware-shadow-small);
 	font-size: var(--openware-font-size-lg);
 	text-overflow: ellipsis;
-	transition: box-shadow var(--motion) var(--openware-easing);
+	transition:
+		border-color var(--motion-fast) var(--openware-easing),
+		box-shadow var(--motion-fast) var(--openware-easing);
+}
+
+.app-search__field > input:hover {
+	border-color: var(--openware-border-strong);
 }
 
 .app-search__field > input:focus-visible {
 	outline: none;
-	box-shadow:
-		0 0 0 4px color-mix(in srgb, var(--openware-accent) 32%, transparent),
-		0 24px 64px -24px var(--openware-accent-fill);
+	border-color: var(--openware-accent);
+	box-shadow: 0 0 0 3px color-mix(in srgb, var(--openware-accent) 25%, transparent);
 }
 
 .app-search__results {
@@ -75,10 +74,10 @@
 .app-search__group-label {
 	margin: 0;
 	padding: var(--openware-space-2) var(--openware-space-3) var(--openware-space-1);
-	color: var(--openware-text-muted);
-	font-family: var(--openware-font-mono);
+	color: var(--openware-text-subtle);
 	font-size: var(--openware-font-size-xs);
-	letter-spacing: 0.12em;
+	font-weight: var(--openware-font-weight-medium);
+	letter-spacing: 0.06em;
 	text-transform: uppercase;
 }
 
@@ -166,8 +165,7 @@
 	color: var(--openware-text);
 	box-shadow:
 		var(--openware-shadow-large),
-		0 0 0 1px var(--hairline),
-		0 40px 120px -40px var(--openware-accent-fill);
+		0 0 0 1px var(--hairline);
 	overflow: hidden;
 }
 
@@ -176,7 +174,7 @@
 	backdrop-filter: blur(6px);
 }
 
-.app-search--launcher .app-search__field > input {
+.quick-search .app-search__field > input {
 	min-block-size: calc(var(--openware-control-height-large) + var(--openware-space-6));
 	border: 0;
 	border-block-end: 1px solid var(--openware-border);
@@ -185,11 +183,11 @@
 	box-shadow: none;
 }
 
-.app-search--launcher .app-search__field > input:focus-visible {
+.quick-search .app-search__field > input:focus-visible {
 	box-shadow: none;
 }
 
-.app-search--launcher .app-search__results {
+.quick-search .app-search__results {
 	position: static;
 	max-block-size: min(28rem, 60dvh);
 	border: 0;

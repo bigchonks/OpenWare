@@ -5,8 +5,8 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from agent_fixture import Step, StubModel
 
+from harness.tests.model_stub import Step, StubModel
 from openware_agent_miner.agents import provider
 from openware_agent_miner.config import ApiSettings
 from openware_agent_miner.loop import MODEL_RETRIES, RESTARTED, STOPPED, ApiAgent

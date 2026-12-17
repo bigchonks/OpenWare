@@ -1,6 +1,8 @@
 from dataclasses import dataclass
 from pathlib import Path
 
+from openware_harness.model.config import ModelConfig
+
 
 @dataclass(frozen=True, slots=True)
 class HarnessConfig:
@@ -14,6 +16,9 @@ class HarnessConfig:
     evidence_script: Path | None = None
     screen_only: bool = False
     merge_check: bool = False
+    model: ModelConfig | None = None
+    """The owner's AI model, for the security review in the winner check. Without one the
+    review does not run."""
 
     @property
     def mode(self) -> str:

@@ -6,27 +6,22 @@ import { SearchIcon } from "./icons.tsx";
 
 const SHORTCUT = shortcutLabel(navigator.platform);
 
-/** Opens quick search. `compact` shows only the icon; the name stays as the tooltip. */
-export function QuickSearchButton(props: { compact?: boolean; class?: string }) {
-	const compact = () => props.compact === true;
+/** Opens quick search: it reads as a search field with its shortcut. */
+export function QuickSearchButton(props: { class?: string }) {
 	return (
 		<button
 			type="button"
-			class={["button", compact() ? "button--quiet" : "search-button", props.class]
-				.filter(Boolean)
-				.join(" ")}
+			class={["button", "search-button", props.class].filter(Boolean).join(" ")}
 			aria-haspopup="dialog"
 			aria-keyshortcuts="Control+K Meta+K"
 			title={`Search (${SHORTCUT})`}
 			onClick={quickSearch.show}
 		>
 			<SearchIcon />
-			<span class={compact() ? "visually-hidden" : "search-button__label"}>Search</span>
-			<Show when={!compact()}>
-				<span class="search-button__keys" aria-hidden="true">
-					<kbd>{SHORTCUT}</kbd>
-				</span>
-			</Show>
+			<span class="search-button__label">Search</span>
+			<span class="search-button__keys" aria-hidden="true">
+				<kbd>{SHORTCUT}</kbd>
+			</span>
 		</button>
 	);
 }
@@ -75,7 +70,6 @@ export function QuickSearch() {
 						id="quick-search"
 						label="Search Openware"
 						placeholder="Search apps, or name software you know"
-						launcher
 						onOpen={quickSearch.hide}
 					/>
 					<p class="quick-search__hint" aria-hidden="true">

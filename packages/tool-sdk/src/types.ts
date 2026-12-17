@@ -120,6 +120,13 @@ export interface RenderJob {
 	options?: Record<string, JsonValue>;
 }
 
+/** What session.state.save hands the shell: the session's state, and its name in the sessions sidebar. */
+export interface SessionSave {
+	state: JsonValue;
+	/** 1 to 120 characters, not counting spaces at either end, such as the document's name. */
+	title?: string;
+}
+
 export type ThemeMode = "light" | "dark";
 
 export interface Theme {

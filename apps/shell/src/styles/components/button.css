@@ -16,7 +16,7 @@
 	min-block-size: var(--openware-control-height);
 	padding: 0 var(--openware-space-4);
 	border: 1px solid var(--button-border);
-	border-radius: var(--openware-radius-full);
+	border-radius: var(--openware-radius);
 	background: var(--button-bg);
 	color: var(--button-fg);
 	font: inherit;
@@ -48,9 +48,7 @@
 	--button-bg-hover: var(--openware-accent-fill-hover);
 	--button-bg-active: var(--openware-accent-fill-active);
 	--button-fg: var(--openware-accent-fill-text);
-	box-shadow:
-		inset 0 1px 0 color-mix(in srgb, var(--openware-accent-fill-text) 24%, transparent),
-		0 8px 24px -10px var(--openware-accent-fill);
+	box-shadow: inset 0 1px 0 color-mix(in srgb, var(--openware-accent-fill-text) 20%, transparent);
 }
 
 .button--primary:is(:disabled, [aria-disabled="true"]) {
@@ -85,9 +83,10 @@
 }
 
 .button--large {
-	min-block-size: var(--openware-control-height-large);
+	min-block-size: calc(var(--openware-control-height-large) + var(--openware-space-1));
 	padding: 0 var(--openware-space-5);
-	font-size: var(--openware-font-size-lg);
+	border-radius: 10px;
+	font-size: 15px;
 }
 
 .button--icon {

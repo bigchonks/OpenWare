@@ -3,7 +3,7 @@ import { test as base, expect, type Frame, type FrameLocator, type Page } from "
 import { PSEUDO, pseudo } from "../../packages/tool-sdk/src/text.ts";
 import { expectRuns, soon, used, within } from "./interface-support.ts";
 
-// The owner's interface check of a browser tool, run on a round's winner and in the promotion test,
+// The owner's interface check of a browser tool, run on a round's winner and in the sim's full test,
 // never in validation. It reads a plan that the harness writes from the spec (OPENWARE_INTERFACE_PLAN):
 // for each control that runs a command, and each shortcut, one test that sets the tool up through
 // its headless session, uses the control or presses the keys, and expects the command to run.
@@ -176,11 +176,14 @@ function byRole(scope: Scope, role: string, name: string) {
 		.or(scope.getByRole("menuitemradio", named));
 }
 
-/** Opens the menus on the way to a control and returns it. */
+/**
+ * Opens the menus on the way to a control and returns it. A menu each track or item has, such as a
+ * Track menu, is opened on the first one.
+ */
 async function reach(tool: FrameLocator, target: Target) {
 	const [first, ...submenus] = target.menu;
 	if (first !== undefined) {
-		await tool.getByRole("button", { name: first, exact: true }).click();
+		await tool.getByRole("button", { name: first, exact: true }).first().click();
 		for (const name of submenus) await byRole(tool, "menuitem", name).click();
 	}
 	const scope = target.dialog

@@ -31,7 +31,7 @@ flowchart TB
         end
 
         subgraph owner["Owner server"]
-            coord["Coordinator<br/>rounds, uploads, screener, ledger,<br/>merge queues, winner check, audit, image releases"]
+            coord["Coordinator<br/>rounds, uploads, screener, ledger,<br/>merge queues, winner check, security reviews, image releases"]
             indexer["Indexer"]
             db[("Postgres")]
             repo[("main.git")]
@@ -69,7 +69,7 @@ flowchart TB
     coord -- "sealed blobs" --> blobs
     coord -- "merges" --> repo
     repo -- "mirror" --> public
-    coord -- "audit" --> model
+    coord -- "security reviews" --> model
     validator -- "tasks, signed reports" --> coord
     validator -- "reveals, weights" --> chain
     validator -- "mirror" --> public
@@ -91,7 +91,7 @@ flowchart TB
 
 ## The programs
 
-**Coordinator** (owner). The central service of the subnet. It runs the round clock, accepts sealed uploads, runs the cheap screener, publishes evaluation tasks, collects validators' score reports, writes the consensus to the public signed ledger, and runs one merge queue per project. Before a round's winner merges, the queue runs the winner check on it: the tool's interface is used in three browsers, in a sandbox container. It is the only program that merges into main, and it mirrors main to the public repository. It also audits each merged diff with a model, which only reports to the owner, and publishes the owner's signed image releases. It cannot read submissions before a round closes, because the chain timelock holds the keys. It cannot fake scores either: validators recompute everything that affects rewards and check every ledger entry against the chain and their own reports.
+**Coordinator** (owner). The central service of the subnet. It runs the round clock, accepts sealed uploads, runs the cheap screener, publishes evaluation tasks, collects validators' score reports, writes the consensus to the public signed ledger, and runs one merge queue per project. Before a round's winner merges, the queue runs the winner check on it: the tool's interface is used in three browsers, in a sandbox container. It is the only program that merges into main, and it mirrors main to the public repository. The winner check ends with an AI security review of the change, and the coordinator reviews each changed tool again before its build goes to production. It also publishes the owner's signed image releases. It cannot read submissions before a round closes, because the chain timelock holds the keys. It cannot fake scores either: validators recompute everything that affects rewards and check every ledger entry against the chain and their own reports.
 
 **Indexer** (owner). Follows the chain and copies commitments, reveals, registrations and burn events into the coordinator's Postgres database.
 
@@ -105,7 +105,7 @@ flowchart TB
 
 **Release service** (owner, on Cloudflare). The only writer of the releases bucket. It stores builds, publishes staging, promotes staging to production on the owner's schedule, rolls back and turns tools off.
 
-**Subnet site** (owner, static hosting). Public pages for the ledger, rounds, spec state, scores and guides, and the owner page: merges ranked by risk, audit findings, emergency controls and release controls.
+**Subnet site** (owner, static hosting). Public pages for the ledger, rounds, spec state, scores and guides, and the owner page: merges ranked by risk, security reviews, the AI model, emergency controls and release controls.
 
 **Site and tools Workers** (owner, on Cloudflare). The platform. The site Worker serves the shell and the current release; the tools Worker serves each tool on its own origin, so tool code cannot touch the shell or other tools. Both only read the releases bucket. The site Worker also forwards `/api/` to the accounts Worker.
 
@@ -197,7 +197,7 @@ flowchart LR
 
 ## Tasks
 
-The owner writes every task in `product/spec/<project>.yaml`: features with acceptance criteria, and bugs, each naming its feature and severity ([D32](decisions/0032-bugs-in-the-spec.md)). Miners choose which open tasks to work on. Validators never choose tasks; they only check submissions against them. The post-merge security audit reports findings to the owner and never adds tasks itself ([D34](decisions/0034-audit-reports-to-the-owner.md)).
+The owner writes every task in `product/spec/<project>.yaml`: features with acceptance criteria, and bugs, each naming its feature and severity ([D32](decisions/0032-bugs-in-the-spec.md)). Miners choose which open tasks to work on. Validators never choose tasks; they only check submissions against them. The AI security review can stop a merge or hold a tool back from production, but it never adds tasks itself ([D66](decisions/0066-ai-security-review-in-the-owner-checks.md)).
 
 ## Signed updates
 

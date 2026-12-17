@@ -36,6 +36,9 @@ class Settings:
     model_fake: Path | None = None
     run_benchmarks: bool = True
     bench_inputs: Path | None = None
+    release_api: str = ""
+    """The release service, for the staging review before production; empty turns it off."""
+    release_token: str = ""
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -63,4 +66,6 @@ class Settings:
             model_fake=_path("OPENWARE_MODEL_FAKE"),
             run_benchmarks=env.get("OPENWARE_BENCHMARKS", "true") == "true",
             bench_inputs=_path("OPENWARE_BENCH_INPUTS"),
+            release_api=env.get("OPENWARE_RELEASE_API", ""),
+            release_token=env.get("OPENWARE_RELEASE_TOKEN", ""),
         )

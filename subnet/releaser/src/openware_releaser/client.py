@@ -71,6 +71,12 @@ class ReleaseApi:
         )
         return result
 
+    def review(self, tool: str, build: str, review: dict[str, Any]) -> dict[str, Any]:
+        """Stores the security review of a tool's staging build: a scheduled promotion takes a
+        new build only once its review passed."""
+        result: dict[str, Any] = self._call("PUT", f"/reviews/{tool}/{build}", json=review)
+        return result
+
     def promote(self) -> dict[str, Any]:
         """Copies the current staging release to production."""
         result: dict[str, Any] = self._call("POST", "/promote")

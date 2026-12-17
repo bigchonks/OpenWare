@@ -1,10 +1,10 @@
 # Development sim
 
-The development sim runs the development process on one server, without the chain, wallets, coordinator or Docker sandbox. The owner writes the spec, the validation tests and the docs; miners push changes during a round; the validator checks every change with fixed, deterministic rules and code tests; the owner's winner check runs the interface on the best one, which then merges into staging; the owner promotes staging to production. Validation and scoring use no AI. Hardening and security are out of scope.
+The development sim runs the development process on one server, without the chain, wallets, coordinator or Docker sandbox. The owner writes the spec, the validation tests and the docs; miners push changes during a round; the validator checks every change with fixed, deterministic rules and code tests; the owner's winner check runs the interface on the best one, which then merges into staging; the site shows staging as soon as it is built. Validation and scoring use no AI; the owner's winner check adds an [AI security review](#the-ai-security-review) once the owner sets a model. The commands of every check run in a sandbox, as an unprivileged user with no network ([Sandbox](#sandbox)).
 
 The owner's own miner can skip all of that: a miner the owner marks as direct merges into staging without a round or a check ([Direct merges](#direct-merges)).
 
-The code is in `subnet/devsim` (the server, validator and owner commands) and `subnet/harness/src/openware_harness/local` (the check that the validator and miners both run). The decision records are [D42](decisions/0042-development-sim.md), [D50](decisions/0050-validation-runs-code.md) and [D59](decisions/0059-direct-merges.md); [validation.md](validation.md) covers the validation tests, the headless session and the winner check.
+The code is in `subnet/devsim` (the server, validator and owner commands) and `subnet/harness/src/openware_harness/local` (the check that the validator and miners both run). The decision records are [D42](decisions/0042-development-sim.md), [D50](decisions/0050-validation-runs-code.md), [D59](decisions/0059-direct-merges.md) and [D68](decisions/0068-dev-sim-has-one-site.md); [validation.md](validation.md) covers the validation tests, the headless session and the winner check.
 
 ## Rounds
 
@@ -44,7 +44,7 @@ A project whose open round was left behind by a direct merge or an owner update 
 
 ## Submitting
 
-Miners push a commit to `refs/heads/miners/<miner>/<project>` over git smart HTTP. The last commit there at closing time is the submission; `git push --force` replaces it during the round. A miner can push only to its own refs, only for a project of the sim, and only while that project's round is open. Miners cannot fetch each other's refs: the repository is served through git's smart protocol only, which lists a miner no ref but `staging`, `production` and, for a push, its own, and it answers in the protocol's first version, which hands out no commit that is asked for by its hash. So fetch `staging` by name. A git request longer than the repository accepts for a push (`receive.maxInputSize`, 64 MB: the server holds a request in memory, and no change to a tool's source comes near it) is refused with status 413, and the server runs 8 git requests at a time; more wait their turn. A request whose client goes away gives its turn back at once: its git process is ended, and one that was still waiting starts none. A git request is ended after an hour.
+Miners push a commit to `refs/heads/miners/<miner>/<project>` over git smart HTTP. The last commit there at closing time is the submission; `git push --force` replaces it during the round. A miner can push only to its own refs, only for a project of the sim, and only while that project's round is open. Miners cannot fetch each other's refs: the repository is served through git's smart protocol only, which lists a miner no ref but `staging` and, for a push, its own, and it answers in the protocol's first version, which hands out no commit that is asked for by its hash. So fetch `staging` by name. A git request longer than the repository accepts for a push (`receive.maxInputSize`, 64 MB: the server holds a request in memory, and no change to a tool's source comes near it) is refused with status 413, and the server runs 8 git requests at a time; more wait their turn. A request whose client goes away gives its turn back at once: its git process is ended, and one that was still waiting starts none. A git request is ended after an hour.
 
 Every request needs an owner or miner token: JSON routes take `Authorization: Bearer <token>`, git takes the same header or HTTP Basic with the token as the password, and the results pages take a session cookie from the sign-in page. A session lasts 30 days. A request that changes something with only the cookie, such as an owner's button, is refused with status 403 when a browser sends it from another site's page; requests with a token in the `Authorization` header are not affected.
 
@@ -84,6 +84,23 @@ A miner runs the same check on its own machine before pushing. The commands are 
 ### Existing browser tests
 
 Files under `tools/<project>/tests/e2e/` that exist on the base record merged behaviour, and the winner check expects their tests to keep passing. A change may rewrite or delete such a file only in a feature directory where it also makes one of that feature's validation tests newly pass, a criterion or a bug, so the owner's tests take precedence over a miner's. Any other change to these files fails with `MINER_PROTECTED_FILE`. The owner can also retire a test with `update --retire`.
+
+## Sandbox
+
+Every command the sim runs in a tree it built, such as a build, a unit test, a validation test, the platform server or a browser of the winner check, runs as the user `openware-sandbox`. Each command gets:
+
+- **No access to the owner's files.** The user is not root and belongs to no group but its own. `/root` is mode 700, so the keys, tokens, wallets and the sim's own data folder are out of reach.
+- **No network.** The commands share a network namespace, `openware-sandbox`, with loopback only, so a check's platform server and its browsers still reach each other. Installing dependencies (`pnpm install`) and fetching native crates (`scripts/native-vendor.sh`) run with the machine's network, as the same user. Neither runs code from the tree.
+- **Its own processes only.** A process namespace per command ends every process the command leaves behind, and its `/proc` shows only its own.
+- **Private temporary folders.** `/tmp`, `/var/tmp` and `/dev/shm` are empty and its own.
+- **Writes to its own folders only.** A command can write the tree it runs in, the folder of its log, and the folders its check names for its output, such as Vitest's cache. The rest of the work folder is read-only to it: built bases, the pnpm store, the turbo cache, the desktop windows, kept interface runs, other submissions' folders, a submission's own rebased repository, which is what merges, and the full tests. A command without the network gets an empty home folder of its own; only installing dependencies and fetching native crates write the sandbox user's home and the store.
+- **No privileges.** No capabilities, and `no_new_privs`, so `sudo` and other set-user-ID programs cannot raise it.
+
+The sim turns the sandbox on when its data folder holds `sandbox.json`, which names the user and the work folder: `cache/` and `full-tests/` move there, since the sandbox user cannot reach the data folder. Reports, the database, tokens and the owner's drafts stay in the data folder. Commands outside the work folder, such as a draft's Claude Code session, run as root as before. The sim writes in the work folder with its group's write permission, so the sandbox user can build in what the sim lays out. What is finished becomes root's and read-only to the sandbox user: a base's installed dependencies as soon as the install is done (the install copies packages out of the store, so this changes no file of the store; the caches tools keep beside them, `.cache`, `.vite`, `.vitest-cache` and `.pnpm-task-run-state-v1`, stay writable), its native tools' vendored crates once its headless builds have fetched them, each entry a build adds to the turbo cache (the folder takes new entries, and its sticky bit keeps the ones there), and each built desktop window. A base's own steps (its static steps, validation tests, staging's interface run and packaging) still write the rest of its tree; nothing else does. Full test reports are written to `full-tests/<id>/report.json` in the data folder; the test's tree and its checks' logs stay in the work folder.
+
+`scripts/devsim-sandbox.sh`, run once as root while the sim is stopped, sets this up: the user, the work folder `/srv/openware-sim`, the moves of the sim's caches, and `sandbox.json`. It also moves the Rust toolchain and the Playwright browsers out of `/root` to `/opt/openware-toolchains`, with links left where root's own commands look for them. It is safe to run again. A new Rust toolchain, such as one `rust-toolchain.toml` asks for, must be installed by root with `rustup toolchain install`, because the sandbox user cannot write to the toolchains.
+
+The packaging sandbox (Docker) runs as the same user, so both write the same trees. A miner's own check and the tests have no `sandbox.json` and run every command as the caller.
 
 ## Mining
 
@@ -131,7 +148,7 @@ Packaging compiles three things into a native tool and into the desktop window (
 | What | From |
 |---|---|
 | Its version | The staging commit, as below |
-| Where it looks for updates | The platform's environments file, `/root/.openware-dev/environments.json` or `--environments-file`, the same file the platform's stack reads: the production shell is the Stable channel and the staging shell the Preview channel |
+| Where it looks for updates | The platform's environments file, `/root/.openware-dev/environments.json` or `--environments-file`, the same file the platform's stack reads: the production shell is the Stable channel, and a staging shell, when the file lists one, the Preview channel. On this server it lists only `https://dev.openware.app` |
 | The key it trusts | The public half of the release service's signing key, which `GET /admin/signing-key` answers. The service on the local stack signs with `/root/.openware-dev/update-key.pem` (`pnpm stack --signing-key-file`); `openware-devsim update-key` makes that key once and prints its public half |
 
 Packaging runs in the packaging sandbox, with no network and no secret, and the release service then signs each download ([platform.md](platform.md#signing)): the sim never reads the private key. Without the environments file a tool has no site to update from. While the release service holds no key the downloads are unsigned, and installed tools offer the download page instead of installing. Back the key up: installed tools accept only updates signed with it. When the file or the key changes, the staging head is packaged again. A sim started with `--no-publish` compiles in the version only.
@@ -150,30 +167,49 @@ The owner writes one validation test per spec criterion and bug, titled with its
 
 ## The winner check
 
-The best submission of a round goes through the winner check before it merges, on the sim's server: the interface check and the accessibility spec, in Chromium, Firefox and WebKit or the native session, against the same run on the staging commit it builds on. New problems are issues: high for a security finding, medium for something that stopped working, low for a new accessibility violation. A winner with an issue is not merged; its score loses `winner_check.penalty` for its worst issue (`product/scoring.yaml`), and the next best goes through the check. Staging's run is kept in `cache/bases/<commit>/interface/<project>.json`; a merged winner's own run is kept as the run of the commit it became, and a kept run is taken over by later commits that change nothing the check reads. A run that reached its time limit, or ended before any test ran, is not kept: on the winner it is a medium issue, and on staging the check counts as one that could not run. A build the server stopped or could not start is not kept either, nor is a run made while the sim was being stopped, nor a check that could not start, such as one whose ports are taken: the check counts as one that could not run. The round and submission pages show each check's result, issues, failing tests and logs. [validation.md](validation.md) has the details.
+The best submission of a round goes through the winner check before it merges, on the sim's server: the interface check and the accessibility spec, in Chromium, Firefox and WebKit or the native session, against the same run on the staging commit it builds on. New problems are issues: high for a security finding, medium for something that stopped working, low for a new accessibility violation. A winner with an issue is not merged; its score loses `winner_check.penalty` for its worst issue (`product/scoring.yaml`), and the next best goes through the check. Staging's run is kept in `cache/bases/<commit>/interface/<project>.json`; a merged winner's own run is kept as the run of the commit it became, and a kept run is taken over by later commits that change nothing the check reads. A run that reached its time limit, or ended before any test ran, is not kept: on the winner it is a medium issue, and on staging the check counts as one that could not run. A build the server stopped or could not start is not kept either, nor is a run made while the sim was being stopped, nor a check that could not start, such as one whose ports are taken: the check counts as one that could not run. Once all of that passed, the [AI security review](#the-ai-security-review) reads the winner's change. The round and submission pages show each check's result, issues, failing tests, security review and logs. [validation.md](validation.md) has the details.
+
+### The AI security review
+
+A model reads a change against `product/audit-rubric.md` of the staging commit, 3 times, and gives each problem it finds a severity: critical, high, medium or low. It runs only in the owner's winner check, never in validation or scoring.
+
+After everything else in the winner check passed, the model reviews the winner's change on the staging head. Each high or critical finding is a high issue of the kind `security review`, so the winner is not merged and loses the penalty of a high issue, and the next best goes through the check. Medium and low findings block nothing; they are listed with the winner check on the submission's page. A winner that failed an earlier part of the check is not reviewed.
+
+Without a model the review is skipped: the submission's page says the change was not reviewed because no AI model is set. A model that cannot be reached, or gives no valid reply, is a winner check that could not run: nothing merges that round and nobody is penalised.
+
+The owner sets the model on the owner page (`/owner` on the sim's address, signed in with the owner token), under AI security review:
+
+- **Endpoint style.** OpenAI-compatible chat completions, or an Anthropic-compatible Messages API.
+- **Endpoint URL.** The part before `/chat/completions` or `/v1/messages`. Left empty with the Anthropic style, it is Anthropic's own API.
+- **Model** and **API key.** The key is never shown again: the page shows its last 4 characters at most. An empty key keeps the saved one, unless the style or the URL changed.
+- **Request settings.** Optional JSON sent with every request, such as `{"temperature": 0}`.
+
+Check and save sends the model one short request and saves only if it answers; Remove model deletes it. The model is kept in `audit-model.json` in the data folder, readable by its owner only and out of the sandbox user's reach. A save takes effect with the next review, with no restart.
 
 ## Spec drafts
 
 The Drafts page, for the owner, takes feature requests and bugs in the owner's words. Build with Claude starts a Claude Code session that writes the spec entries and validation tests in a copy of the owner's files; the sim checks the result, and the owner can edit its files, send notes back to the session and push it live, which merges it into the working tree and queues an owner update. Saving an edited file runs the sim's checks again, which takes minutes; until they are done every other action on that draft is refused with "The draft's checks are still running". Drafts are kept in `product/drafts/`, which the owner update never copies. [validation.md](validation.md) has the details.
 
-## Staging, promotion and publishing
+## Staging and the site
 
-The winning commit fast-forwards `staging`. As soon as it is built, the sim publishes staging's builds to the platform's release service, replacing only its own projects' tool entries. The merged project's results on it are prepared next, and other projects' results stand unless the merge changed something shared.
+The sim has one site, `https://dev.openware.app`, and it always shows staging. The winning commit fast-forwards `staging`. As soon as it is built, the sim publishes staging's builds to the platform's release service, replacing only its own projects' tool entries, and promotes that release at once, so the site shows it. The release service keeps a staging and a production release, as it does for openware.app, but here no host shows its staging release: it is only the step a publish goes through. The merged project's results on it are prepared next, and other projects' results stand unless the merge changed something shared.
 
-`openware-devsim promote`, or the promote button on the owner page, runs the bigger test on a fresh clone of the staging head built without cache:
+### The full test
+
+`openware-devsim full-test`, or Run the full test on the owner page, runs every check on a fresh clone of the staging head built without cache:
 
 - every check step with the shell build;
 - the repository-wide `pnpm lint`, `pnpm typecheck` and the unit tests (without the accounts tests, which need Docker), one at a time after the other checks;
 - the project's validation tests;
 - the interface check, every tool browser test and the accessibility spec, in Chromium, Firefox and WebKit, or the native session.
 
-It passes when every check passes, every validation test that passes on staging's base passes, and nothing in the interface check or the accessibility spec fails. A failing test is run once more before it counts. Then the sim publishes staging if needed, promotes it to production through the release service, and moves `production`. A failed promotion changes nothing and shows its report on the owner page.
+It passes when every check passes, every validation test that passes on staging's base passes, and nothing in the interface check or the accessibility spec fails. A failing test is run once more before it counts. The full test reports what it found and changes nothing: the site already shows staging. Its result and message are on the owner page, the whole report is in `full-tests/<id>/report.json`, and `GET /api/owner/full-tests/<id>` returns it. A full test that a restart cut short is marked failed, and queued ones run after the restart.
 
 ### After a platform restart
 
-The `openware-platform` unit starts the stack with `--publish --fresh`, which publishes the builds of `/root/saas-subnet` and replaces the sim's builds. The sim checks the release service every 60 seconds (`--reconcile-seconds`) and on start. When production does not show the builds of the sim's `production` commit, it publishes them to staging and promotes; then it republishes its staging builds. After a restart the sim's builds are back within a minute; `openware-devsim publish` restores them at once. `run-platform.sh` needs no change.
+The `openware-platform` unit starts the stack with `--publish --fresh`, which publishes the builds of `/root/saas-subnet` and replaces the sim's builds. The sim checks the release service every 60 seconds (`--reconcile-seconds`) and on start. When the release service does not show the builds of the staging head, the sim publishes them and promotes them; when only production lost them, it promotes again. After a restart the sim's builds are back within a minute; `openware-devsim publish` restores them at once. `run-platform.sh` needs no change.
 
-The same check turns the release service's scheduled promotion off when it finds it on, as it is after a platform restart, and leaves its hours as they are: a promotion on the service's clock would put staging builds on production without the bigger test. While the sim is attached, production moves only through `openware-devsim promote`.
+The same check turns the release service's scheduled promotion off when it finds it on, as it is after a platform restart, and leaves its hours as they are. That promotion takes only builds whose security review passed, which only the coordinator records, so on this server it would hold the sim's builds back.
 
 A tool whose build output cannot be read, or holds a file name no build may have, is left out of the release and logged as a warning; staging keeps that tool's previous build and every other tool is published. Any other failure of the check is a notice on the rounds page and the owner page until a later check succeeds. A tool's entry names the commit its build was first published from, so a tool that a merge did not change keeps its commit.
 
@@ -191,7 +227,7 @@ A hosted deployment sets the same names as secrets of the accounts Worker instea
 
 ## Owner commands
 
-From `subnet/`, `uv run openware-devsim [--data DIR] [--source PATH] [--server URL] <command> ...`. The three options come before the command. `--data` is the data folder, `--source` the owner's working tree (default `/root/saas-subnet`), and `--server` the running server for the commands that queue work (`round close`, `update`, `promote`, `publish`; default `http://127.0.0.1:8180`).
+From `subnet/`, `uv run openware-devsim [--data DIR] [--source PATH] [--server URL] <command> ...`. The three options come before the command. `--data` is the data folder, `--source` the owner's working tree (default `/root/saas-subnet`), and `--server` the running server for the commands that queue work (`round close`, `update`, `full-test`, `publish`; default `http://127.0.0.1:8180`).
 
 | Command | Does |
 |---|---|
@@ -203,33 +239,33 @@ From `subnet/`, `uv run openware-devsim [--data DIR] [--source PATH] [--server U
 | `update-key [--update-key-file PATH]` | Makes the key the local stack's release service signs desktop downloads with if there is none, and prints its public half. It never replaces a key. |
 | `round status`, `round close [--project PROJECT]` | Each project's latest round; close every open round now, or one project's. |
 | `update [--retire PATH ...] [--reset PROJECT ...]` | As soon as the worker is free, copies the owner's files (spec, validation tests, docs, everything outside the sim's tool directories but the spec drafts, and the files miners may not change inside them, such as `package.json` and `bench/`) on top of staging, and deletes the browser tests given with `--retire` (files under `tools/<tool>/tests/e2e/`). `--reset` puts a project's tool directory back to the owner's copy too, dropping everything miners merged into it, for a spec that starts the tool over. The server prepares that commit for every project first, and moves staging to it only if it builds and passes the static steps. Open rounds keep their base; each project's next round opens on the update. A refused update is shown on the owner and rounds pages, also after a restart, and staging stays as it was. A queued update outlives a restart. The owner page has the same action. |
-| `promote [--no-wait]` | The bigger test, then production. |
+| `full-test [--no-wait]` | Runs [the full test](#the-full-test) on staging and waits for its result, unless `--no-wait`. Exits with 1 when it did not pass. |
 | `publish` | Restores the sim's builds on the platform now. |
 | `acceptance check --project P [--commit REF]` | Checks that the validation tests cover the spec, in the owner's working tree. With `--commit`, checks that commit's own spec and tests instead, and also lists bug tests that pass on that commit, since a bug test must reproduce its bug. |
 | `acceptance run --project P --commit REF` | Runs the validation tests on a prepared commit and prints each outcome. |
 | `theme` | Rewrites the results pages' `theme.json` in `subnet/devsim/src/openware_devsim/` from the tool SDK's theme in the `--source` tree. |
 
-The data folder defaults to `/root/.openware-dev/sim` (`--data` or `OPENWARE_DEVSIM_DATA`). It holds `repo.git`, `devsim.db`, `owner-token`, `reports/<submission>/` (report, diff, logs, Playwright report), `promotions/<id>/`, `cache/` (built bases, the pnpm store, the turbo cache and work trees) and, while there is one, `pending-update.json` (the queued owner update) and `update-problem.txt` (why the last owner update was not applied).
+The data folder defaults to `/root/.openware-dev/sim` (`--data` or `OPENWARE_DEVSIM_DATA`). It holds `repo.git`, `devsim.db`, `owner-token`, `reports/<submission>/` (report, diff, logs, Playwright report), `full-tests/<id>/`, `cache/` (built bases, the pnpm store, the turbo cache, work trees and the owner's drafts), `audit-model.json` while an [AI model](#the-ai-security-review) is set, `sandbox.json` when the [sandbox](#sandbox) is on (then `full-tests/` and all of `cache/` but the drafts are in its work folder) and, while there is one, `pending-update.json` (the queued owner update) and `update-problem.txt` (why the last owner update was not applied).
 
 ### What the cache keeps
 
 A built base is a full checkout with its dependencies and builds in `cache/bases/<commit>/repo`, several gigabytes for a commit with a native tool. The worker removes the ones no later step reads, once a minute while it has no other work:
 
-- **Kept:** the built tree of the staging head, of production, and of the commit the staging head's downloads are still to be copied from.
+- **Kept:** the built tree of the staging head, and of the commit the staging head's downloads are still to be copied from.
 - **Removed at once:** every other built tree, with the markers that describe it (`built`, `headless-<project>`, `package-<project>`). A base's results in `projects/`, `interface/` and `failed-<project>.txt` stay, so later commits still take them over. A tree that is asked for again is built again.
 - **Removed after 30 days:** the rest of `cache/bases/<commit>` and `cache/config/<commit>`, unless a round builds on the commit, and every built desktop window in `cache/window-runtime/` but the staging head's.
 
-A base that is being built or checked, by the worker or by `acceptance run`, is left alone until it is free. Reports in `reports/` and `promotions/` are results and are never removed.
+A base that is being built or checked, by the worker or by `acceptance run`, is left alone until it is free. Reports in `reports/` and `full-tests/` are results and are never removed.
 
 ## Pages
 
-The pages need an owner or miner token: each project's latest round and every round's history, for every project or one chosen at the top of the page, the latest direct pushes with what became of each, each round's ranked submissions and winners, each submission's gates, tests (newly passing ones first, unchanged ones folded away), score breakdown, logs and diff, each project's spec with met and open criteria and what each criterion is worth, and for the owner the miners, promotions, refused owner updates and the platform's current releases.
+The pages need an owner or miner token: each project's latest round and every round's history, for every project or one chosen at the top of the page, the latest direct pushes with what became of each, each round's ranked submissions and winners, each submission's gates, tests (newly passing ones first, unchanged ones folded away), score breakdown, logs and diff, each project's spec with met and open criteria and what each criterion is worth, and for the owner the miners, the full tests, the AI model, refused owner updates and what the site shows.
 
 The rounds page and a round's page load themselves again every 15 seconds while a round they show is being evaluated or a direct push is still to merge; a draft's page does so every 5 seconds while it is built, and the Credentials page every 3 seconds while a save is being applied. The owner page never does, since a new miner's token is shown on it once. It says instead which owner update or republish is still queued, and when the last one ended.
 
-The pages run no script. An owner action that cannot be taken back or that changes who may merge (revoking a miner, allowing or stopping its direct merges, closing the open rounds, promoting, pushing a draft live, deleting a draft) is folded behind its label: opening it shows what the action does and the button that runs it. Push live is a disabled button while the draft's checks fail.
+The pages run no script. An owner action that cannot be taken back or that changes who may merge (revoking a miner, allowing or stopping its direct merges, closing the open rounds, pushing a draft live, deleting a draft, removing the AI model) is folded behind its label: opening it shows what the action does and the button that runs it. Push live is a disabled button while the draft's checks fail.
 
-An address with no page, an unknown round, submission, project or draft, and a refused form are answered with a page that has the site's header and the reason, under the error's status code (404 for an address that names nothing). A visitor who is not signed in is sent to the sign-in page. The JSON routes under `/api/` and git under `/git/` keep their JSON and plain-text errors. `/api/submissions/<id>` gives a submission with its check report and, under `winner`, what the winner check found when it had one, which the agent miner reads to tell its agent why a winner was not merged. `/api/direct` lists the direct pushes, and `/api/rounds/current` gives a direct miner the staging head and, for each project, its direct ref, whether a push is still to merge and what became of the last one.
+An address with no page, an unknown round, submission, project or draft, and a refused form are answered with a page that has the site's header and the reason, under the error's status code (404 for an address that names nothing). A visitor who is not signed in is sent to the sign-in page. The JSON routes under `/api/` and git under `/git/` keep their JSON and plain-text errors. `/api/submissions/<id>` gives a submission with its check report and, under `winner`, what the winner check found when it had one, with its security review under `security_review`, which the agent miner reads to tell its agent why a winner was not merged. `/api/direct` lists the direct pushes, and `/api/rounds/current` gives a direct miner the staging head and, for each project, its direct ref, whether a push is still to merge and what became of the last one.
 
 The pages take their colours, spacing and type from the theme tokens (`theme.json`, a copy of the tool SDK's that a test keeps equal). Their controls are their own, written to Openware stylesheet's meaning for the same words: a plain `button` is neutral, `class="primary"` marks the main action and `class="danger"` a destructive one, a disabled button is drawn as one, and an error is a `notice notice--danger`. The rules for buttons, fields, tables and badges, and the tone of each status badge, are in `subnet/shared/src/openware_shared/pagestyle.py`, which the agent miner's page uses too, so the same control and the same status look alike on both.
 

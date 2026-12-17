@@ -1,9 +1,29 @@
+import type { JsonValue, SessionSave } from "../../packages/tool-sdk/src/types.ts";
+
 /** The command headless-child.ts takes besides a tool's own: it gives the request's session a fresh
- * start, as closing the tool and opening it again does. */
+ * start, as closing the tool and opening it again does. Its `platform` arg, a PlatformStart, is what
+ * the session finds on its platform; without it, a new session on an empty device. */
 export const NEW_SESSION = "openware.new-session";
 
 /** The command that ends the request's session in headless-child.ts, freeing what it holds. */
 export const END_SESSION = "openware.end-session";
+
+/** The command that gives what the request's session in headless-child.ts has handed its platform: a PlatformRecord. */
+export const PLATFORM = "openware.platform";
+
+/** What a browser tool's session finds on its platform as it starts (HeadlessPlatform in the SDK's headless module). */
+export interface PlatformStart {
+	/** What session.state.load answers: the state the session was last saved with, or null for a new session. */
+	readonly state: JsonValue | null;
+	/** The tool's scratch files on this device, by path. */
+	readonly scratch: Readonly<Record<string, Uint8Array>>;
+}
+
+/** What a browser tool's session has handed its platform: `state` is what session.state.load answers now, and `scratch` the files now. */
+export interface PlatformRecord extends PlatformStart {
+	/** Every session.state.save call of the session, in order, each with its state and title. */
+	readonly saves: readonly SessionSave[];
+}
 
 /** Binary data the encoding carries, by the name of its type. */
 const BINARY = new Set([

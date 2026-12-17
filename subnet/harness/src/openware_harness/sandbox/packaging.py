@@ -6,6 +6,7 @@ import hashlib
 import os
 import shlex
 import shutil
+import sys
 import tempfile
 from collections.abc import Callable, Sequence
 from contextlib import suppress
@@ -22,7 +23,7 @@ from openware_harness.sandbox.docker import (
     image_exists,
     sandbox_user,
 )
-from openware_shared.errors import HarnessError
+from openware_shared.errors import ErrorCode, HarnessError
 
 DOCKERFILE = Path(__file__).with_name("Packaging.Dockerfile")
 REPOSITORY = "openware-packaging"
@@ -81,6 +82,8 @@ def _prune(built: str) -> None:
 
 def packaging_limits() -> Limits:
     """Most of this machine: release builds of a desktop app take memory and every core."""
+    if sys.platform == "win32":
+        raise HarnessError(ErrorCode.VALIDATOR_DOCKER, "Packaging runs on Linux and macOS only")
     total_mb = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") // (1024 * 1024)
     return Limits(
         memory_mb=min(8192, total_mb * 3 // 4),

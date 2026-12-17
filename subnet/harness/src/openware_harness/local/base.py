@@ -14,6 +14,7 @@ from openware_harness.gates.build import native_package, window_package, window_
 from openware_harness.gates.playwright_report import TestKey
 from openware_harness.gates.record import GateLog
 from openware_harness.git import run_git
+from openware_harness.local import sandbox
 from openware_harness.local.commands import (
     METRICS,
     build_command,
@@ -25,6 +26,7 @@ from openware_harness.local.commands import (
     step_paths,
 )
 from openware_harness.local.run import command_env, machine_fault, run_command, run_static
+from openware_harness.local.tree import OWN_STATE
 from openware_harness.local.validation import CODE, run_validation, validation_files
 from openware_harness.locking import exclusive, try_exclusive
 from openware_harness.sandbox.docker import StepResult
@@ -38,6 +40,8 @@ INSTALL_SECONDS = 1800
 logger = logging.getLogger("openware.harness")
 BUILD_SECONDS = 3600
 LOG_NATIVE = "native-build.log"
+VENDOR = "target/native-vendor"
+"""The native tools' vendored crates in a tree (scripts/native-vendor.sh)."""
 UNREAD_BY_CHECKS = ("subnet/", "docs/")
 """Python and documents that no check reads: the validator's own code runs them."""
 PACKAGE_INPUTS = (
@@ -357,8 +361,9 @@ def _run_packaging(
 ) -> tuple[StepResult, list[str]]:
     """Runs a packaging script in the packaging sandbox, with `env` as its only settings, and
     gives what it said about each system. A sandbox this machine could not build or start says
-    nothing about the tool, so it counts as not started."""
+    nothing about the tool, so it counts as not started. The tree's dependencies stay read-only."""
     logged.unlink(missing_ok=True)
+    seal_dependencies(repo)
     try:
         result = packaging_step(command, repo, env, logged, BUILD_SECONDS, writes, reads)
     except HarnessError as error:
@@ -477,6 +482,7 @@ def build_runtime(
     (scratch / "outcome").write_text(outcome, encoding="utf-8")
     shutil.rmtree(folder, ignore_errors=True)
     scratch.rename(folder)
+    sandbox.seal(folder)
     return outcome
 
 
@@ -638,10 +644,26 @@ def _failure(what: str, result: StepResult, commit: str, kept: int = 6000) -> Ha
     )
 
 
-def _run_or_fail(argv: tuple[str, ...], repo: Path, timeout: int, log: Path, commit: str) -> None:
-    result = run_command(argv, repo, command_env(), timeout, log)
+def _run_or_fail(
+    argv: tuple[str, ...],
+    repo: Path,
+    timeout: int,
+    log: Path,
+    commit: str,
+    writes: tuple[Path, ...] = (),
+) -> None:
+    result = run_command(argv, repo, command_env(), timeout, log, writes=writes)
     if not result.ok:
         raise _failure(" ".join(argv[:3]), result, commit)
+
+
+def seal_dependencies(repo: Path) -> None:
+    """With the sim's sandbox, makes a tree's installed dependencies read-only to every command
+    once the install is done: the tree's own steps, its candidates and their checks read them,
+    and none may change them. The caches that tools keep beside them stay writable. The tree's
+    folder becomes the sandbox user's, so packaging leaves the dependencies as they are."""
+    sandbox.seal(repo / "node_modules", OWN_STATE)
+    sandbox.hand_over(repo)
 
 
 def build_tree(
@@ -654,12 +676,23 @@ def build_tree(
     projects: tuple[str, ...] | None = None,
 ) -> None:
     """Installs dependencies from the shared store and builds with the shared turbo cache, then
-    builds the native tools among `projects`, by default the sim's."""
+    builds the native tools among `projects`, by default the sim's. Only the install writes the
+    store, and only the build the turbo cache. With the sim's sandbox the install copies packages
+    out of the store, and what each adds is sealed when it is done, so no later command changes
+    it."""
     log_dir.mkdir(parents=True, exist_ok=True)
-    install = install_command(cache / "pnpm-store")
-    _run_or_fail(install, repo, INSTALL_SECONDS, log_dir / "install.log", commit)
-    build = build_command(repo, None if force else cache / "turbo", force=force)
-    _run_or_fail(build, repo, BUILD_SECONDS, log_dir / "build.log", commit)
+    store = cache / "pnpm-store"
+    install = install_command(store, copy=sandbox.active() is not None)
+    _run_or_fail(install, repo, INSTALL_SECONDS, log_dir / "install.log", commit, (store,))
+    seal_dependencies(repo)
+    turbo = None if force else cache / "turbo"
+    build = build_command(repo, turbo, force=force)
+    try:
+        writes = () if turbo is None else (turbo,)
+        _run_or_fail(build, repo, BUILD_SECONDS, log_dir / "build.log", commit, writes)
+    finally:
+        if turbo is not None:
+            sandbox.seal_entries(turbo)
     build_native(repo, log_dir, commit, projects)
 
 
@@ -700,7 +733,11 @@ def check_static(
         ]
         at_once = static_jobs(jobs, native=known[name].native)
         try:
-            run_static(steps, repo, command_env(), timeouts, work / "logs", GateLog(), at_once)
+            writes = (work / "vitest-cache",)
+            logs = work / "logs"
+            run_static(
+                steps, repo, command_env(), timeouts, logs, GateLog(), at_once, writes=writes
+            )
         except HarnessError as error:
             if not error.code.is_miner_fault:
                 raise
@@ -753,7 +790,8 @@ def built_tree(
 ) -> Path:
     """`commit` cloned, installed and built once in bases/<commit>/repo. Each native tool among
     `projects` (by default the sim's) has its headless binary built the first time it is asked for,
-    so a computer without Cargo can still check the browser projects.
+    so a computer without Cargo can still check the browser projects. With the sim's sandbox, the
+    installed dependencies and the native tools' vendored crates are sealed once they are there.
 
     A miner uses this as the base tree when the server already published the base's results.
     """
@@ -765,10 +803,14 @@ def built_tree(
             clone(source, repo, commit)
             build_tree(repo, cache, logs, commit, projects=())
             (directory / "built").write_text(commit)
+        # A base built before its dependencies were sealed is sealed now, before a check reads it.
+        seal_dependencies(repo)
         for name in native_projects(repo, projects):
             marker = directory / f"headless-{name}"
             if not marker.is_file():
                 marker.write_text(_headless(repo, logs, commit, name))
+        # The native tools' crates, fetched by the first headless build: candidates link them.
+        sandbox.seal(repo / VENDOR)
     return repo
 
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ShellTool } from "./releases.ts";
-import { exampleSearches, fold, inWords, near, searchApps, similarityNote } from "./search.ts";
+import { fold, inWords, near, searchApps, similarityNote } from "./search.ts";
 import shared from "./search-cases.json" with { type: "json" };
 
 const tool = (id: string, name: string, description = "", project = id): ShellTool => ({
@@ -140,13 +140,5 @@ describe("inWords", () => {
 		expect(inWords([])).toBe("");
 		expect(inWords(["A"])).toBe("A");
 		expect(inWords(["A", "B", "C"])).toBe("A, B and C");
-	});
-});
-
-describe("exampleSearches", () => {
-	it("offers one well-known program for each topic the apps cover", () => {
-		expect(exampleSearches(TOOLS, 4)).toEqual(["Audacity", "Adobe Acrobat", "Notepad"]);
-		expect(exampleSearches(TOOLS, 1)).toEqual(["Audacity"]);
-		expect(exampleSearches([tool("example", "Example")], 4)).toEqual([]);
 	});
 });

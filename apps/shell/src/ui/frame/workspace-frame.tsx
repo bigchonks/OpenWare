@@ -1,73 +1,151 @@
-import { createEffect, createMemo, createSignal, type JSX, Show } from "solid-js";
-import { releases, type ShellTool } from "../../releases.ts";
-import { account } from "../../services/account.ts";
-import { desktopWindow } from "../../services/desktop-window.ts";
+import { createEffect, For, type JSX, Show } from "solid-js";
+import type { SessionLink } from "../../bridge/session-link.ts";
 import { modalState } from "../../services/modal.ts";
-import { openSignIn } from "../../services/sign-in.ts";
+import { keepsWork, type OpenSession, type SaveStatus, sessions } from "../../services/sessions.ts";
+import { sidebar } from "../../services/sidebar.ts";
 import { SHELL } from "../../services/source.ts";
 import { toastState } from "../../services/toasts.ts";
 import { program } from "../../services/window-program.ts";
 import { AppTile } from "../app-tile.tsx";
-import { InfoIcon, MaximizeIcon, MinimizeIcon, UserIcon } from "../icons.tsx";
-import { LanguageSwitch } from "../language-switch.tsx";
-import { Link } from "../link.tsx";
-import { Logo } from "../logo.tsx";
-import { QuickSearchButton } from "../quick-search.tsx";
+import { SidebarIcon } from "../icons.tsx";
+import { ReleaseGate } from "../release-gate.tsx";
+import { ToolPage } from "../tool-page.tsx";
+import { SessionsSidebar } from "./sessions-sidebar.tsx";
 
-function AppTitle(props: { tool: ShellTool }) {
-	return (
-		<h1 class="workspace-bar__title">
-			<AppTile name={props.tool.name} project={props.tool.project} size="small" />
-			<span class="workspace-bar__name">{props.tool.name}</span>
-		</h1>
-	);
-}
+const SAVE_TEXT: Partial<Record<SaveStatus, { text: string; hint: string }>> = {
+	unsaved: {
+		text: "Not saved",
+		hint: "Sign in to save this session to your account",
+	},
+	saving: { text: "Saving...", hint: "Saving this session to your account" },
+	saved: { text: "Saved", hint: "This session is saved to your account" },
+};
 
-function FocusToggle(props: { pressed: boolean; onToggle: () => void }) {
-	return (
-		<button
-			type="button"
-			class="button button--quiet workspace-bar__focus"
-			aria-pressed={props.pressed}
-			title={props.pressed ? "Exit focus mode" : "Focus mode"}
-			onClick={() => props.onToggle()}
-		>
-			<Show when={props.pressed} fallback={<MaximizeIcon />}>
-				<MinimizeIcon />
-			</Show>
-			<span class="workspace-bar__label">Focus mode</span>
-		</button>
-	);
-}
+const NOT_KEPT = {
+	text: "Not saved",
+	hint: "This app does not save its work to sessions yet, so its work is lost when the page reloads or the session closes",
+	status: "unsaved",
+};
 
-function AccountPageLink() {
+/** Where the session's state is, or that the app cannot keep its work in a session at all. */
+function SaveState(props: { session: OpenSession }) {
+	const shown = () => {
+		if (!keepsWork(props.session.tool)) return NOT_KEPT;
+		const status = props.session.status();
+		if (status === "failed") return { text: "Not saved", hint: props.session.problem(), status };
+		const known = SAVE_TEXT[status];
+		return known === undefined ? undefined : { ...known, status };
+	};
 	return (
-		<Link href="/account" class="button button--quiet" title="Account">
-			<UserIcon />
-			<span class="workspace-bar__label">Account</span>
-		</Link>
-	);
-}
-
-/** Signing in opens a dialog over the app, so the app and its unsaved work stay open. */
-function AccountLink() {
-	return (
-		<Show
-			when={account.state().status === "signed-in"}
-			fallback={
-				<button
-					type="button"
-					class="button button--quiet"
-					title="Sign in"
-					onClick={() => void openSignIn()}
-				>
-					<UserIcon />
-					<span class="workspace-bar__label">Sign in</span>
-				</button>
-			}
-		>
-			<AccountPageLink />
+		<Show when={shown()}>
+			{(state) => (
+				<span class="workspace-bar__save" data-status={state().status} title={state().hint}>
+					{state().text}
+				</span>
+			)}
 		</Show>
+	);
+}
+
+function SessionTitle(props: { session: OpenSession }) {
+	const named = () => props.session.title() !== props.session.tool.name;
+	return (
+		<div class="workspace-bar__title">
+			<h1 class="workspace-bar__heading">
+				<AppTile name={props.session.tool.name} project={props.session.tool.project} size="small" />
+				<span class="workspace-bar__name">{props.session.title()}</span>
+			</h1>
+			<Show when={named()}>
+				<span class="workspace-bar__app">{props.session.tool.name}</span>
+			</Show>
+			<SaveState session={props.session} />
+		</div>
+	);
+}
+
+/** One session's app. Sessions not on screen keep running out of sight. */
+function SessionStage(props: { session: OpenSession; shown: boolean }) {
+	const link: SessionLink = {
+		load: async () => props.session.current(),
+		save: (state, title) => props.session.save(state, title),
+		shown: () => props.shown,
+	};
+	return (
+		<div
+			class="workspace__session"
+			data-shown={props.shown ? "" : undefined}
+			inert={props.shown ? undefined : true}
+		>
+			<ToolPage tool={props.session.tool} link={link} />
+		</div>
+	);
+}
+
+/** Opens the sidebar; shown while the sidebar is closed, or always when it opens over the app. */
+function SidebarToggle() {
+	return (
+		<Show when={!sidebar.open() || sidebar.narrow()}>
+			<button
+				type="button"
+				class="button button--quiet button--icon workspace-bar__toggle"
+				aria-label="Open sidebar"
+				title="Open sidebar"
+				aria-controls="sessions-sidebar"
+				aria-expanded={sidebar.open()}
+				onClick={() => sidebar.setOpen(!sidebar.open())}
+			>
+				<SidebarIcon />
+			</button>
+		</Show>
+	);
+}
+
+/**
+ * The app workspace: the sessions sidebar beside a bar that names the session on screen, and every
+ * session open in this tab. The workspace stays mounted, out of sight, while the site's pages show,
+ * so the sessions keep running.
+ */
+export function WorkspaceFrame(props: { visible: boolean }) {
+	const current = () => {
+		const id = sessions.active();
+		return id === undefined ? undefined : sessions.find(id);
+	};
+
+	return (
+		<div
+			class="workspace"
+			data-hidden={props.visible ? undefined : ""}
+			data-sidebar={sidebar.open() ? "open" : "closed"}
+			inert={props.visible ? undefined : true}
+		>
+			<SessionsSidebar />
+			<Show when={sidebar.narrow() && sidebar.open()}>
+				<div class="workspace__scrim" aria-hidden="true" onClick={() => sidebar.setOpen(false)} />
+			</Show>
+			<div class="workspace__column">
+				<header class="workspace-bar">
+					<SidebarToggle />
+					<Show when={current()}>{(session) => <SessionTitle session={session()} />}</Show>
+				</header>
+				<main id={props.visible ? "content" : undefined} class="workspace__main">
+					<ReleaseGate>
+						<For each={sessions.open()}>
+							{(session) => (
+								<SessionStage session={session} shown={sessions.active() === session.id} />
+							)}
+						</For>
+						<Show when={props.visible && current() === undefined}>
+							<div class="page">
+								<p class="loading">
+									<span class="spinner" aria-hidden="true" />
+									Opening session...
+								</p>
+							</div>
+						</Show>
+					</ReleaseGate>
+				</main>
+			</div>
+		</div>
 	);
 }
 
@@ -94,7 +172,7 @@ function UpdateNotice() {
  * A desktop window shows its app and nothing else: no bar. The account shows when the app uses
  * cloud files, a newer version as a notice, and the language is the system's.
  */
-function WindowFrame(props: { name: string | undefined; children: JSX.Element }) {
+export function WindowFrame(props: { name: string | undefined; children: JSX.Element }) {
 	return (
 		<div class="workspace" data-window="">
 			<h1 class="visually-hidden">{props.name}</h1>
@@ -103,55 +181,5 @@ function WindowFrame(props: { name: string | undefined; children: JSX.Element })
 				{props.children}
 			</main>
 		</div>
-	);
-}
-
-/**
- * The app workspace: a compact app bar and the app below it, also while the app list loads or
- * fails. Focus mode collapses the bar to a slim strip that keeps the app name and the way out.
- * Narrow screens show the bar's actions as icons, so each carries its label as a tooltip.
- * A desktop window has no bar.
- */
-export function WorkspaceFrame(props: { id: string; children: JSX.Element }) {
-	const [focusRequested, setFocus] = createSignal(false);
-	const live = () => releases.find(props.id);
-	// The last known entry, so the title keeps the app's name when a release turns the app off.
-	const tool = createMemo<ShellTool | undefined>((last) => live() ?? last);
-	// Focus mode and the Details link only make sense while the app is in the release.
-	const focus = () => focusRequested() && live() !== undefined;
-
-	return (
-		<Show
-			when={desktopWindow() === null}
-			fallback={<WindowFrame name={tool()?.name}>{props.children}</WindowFrame>}
-		>
-			<div class="workspace" data-focus={focus() ? "" : undefined}>
-				<header class="workspace-bar">
-					<Link href="/" class="workspace-bar__home" aria-label="Openware home">
-						<Logo />
-					</Link>
-					<Show when={tool()}>{(app) => <AppTitle tool={app()} />}</Show>
-					<div class="workspace-bar__actions">
-						<Show when={live()}>
-							{(app) => (
-								<>
-									<Link href={`/apps/${app().id}`} class="button button--quiet" title="Details">
-										<InfoIcon />
-										<span class="workspace-bar__label">Details</span>
-									</Link>
-									<FocusToggle pressed={focus()} onToggle={() => setFocus(!focus())} />
-								</>
-							)}
-						</Show>
-						<QuickSearchButton compact />
-						<LanguageSwitch compact />
-						<AccountLink />
-					</div>
-				</header>
-				<main id="content" class="workspace__main">
-					{props.children}
-				</main>
-			</div>
-		</Show>
 	);
 }

@@ -1,5 +1,5 @@
 # The owner's subnet services: the coordinator (round clock, uploads, ledger, merge queues and the
-# post-merge audit), the indexer, the releaser and Postgres. Blobs go to an S3-compatible bucket such
+# security reviews), the indexer, the releaser and Postgres. Blobs go to an S3-compatible bucket such
 # as Cloudflare R2. Every value comes from .env next to this file; see docs/guides/operations.md.
 #
 # The coordinator listens on 127.0.0.1 only: publish it through HTTPS, such as a Cloudflare Tunnel or

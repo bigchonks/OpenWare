@@ -1,4 +1,8 @@
-/* Landing page: a centred hero around the app search, then sections of cards. */
+/*
+ * Landing page: the headline beside the release's apps circling the Openware mark, then the apps,
+ * the workspace and a closing call. Sections rise into view as the page scrolls where the browser
+ * supports scroll-driven animation.
+ */
 .landing {
 	display: flex;
 	flex-direction: column;
@@ -6,422 +10,340 @@
 
 .hero {
 	position: relative;
-	z-index: 1;
-	padding-block: clamp(var(--openware-space-12), 9vw, 7rem)
-		clamp(var(--openware-space-10), 6vw, 4.5rem);
-	text-align: center;
-}
-
-/* A dot grid that fades out around the heading. */
-.hero::before {
-	content: "";
-	position: absolute;
-	inset: 0;
-	z-index: -1;
-	background-image: radial-gradient(
-		circle at 1px 1px,
-		color-mix(in srgb, var(--openware-text) 16%, transparent) 1px,
-		transparent 0
-	);
-	background-size: 28px 28px;
-	mask-image: radial-gradient(ellipse 62% 78% at 50% 26%, #000 12%, transparent 74%);
-	pointer-events: none;
-}
-
-.hero__inner {
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	gap: var(--openware-space-6);
-}
-
-.hero__inner > * {
-	margin: 0;
-}
-
-.hero__pill {
-	display: inline-flex;
-	align-items: center;
-	gap: var(--openware-space-2);
-	min-block-size: var(--openware-control-height-small);
-	padding: var(--openware-space-1) var(--openware-space-3);
-	border: 1px solid var(--hairline);
-	border-radius: var(--openware-radius-full);
-	background: color-mix(in srgb, var(--openware-surface) 70%, transparent);
-	color: var(--openware-text-muted);
-	font-size: var(--openware-font-size-sm);
-	font-weight: var(--openware-font-weight-medium);
-}
-
-.hero__pulse {
-	position: relative;
-	inline-size: var(--openware-space-2);
-	block-size: var(--openware-space-2);
-	border-radius: 50%;
-	background: var(--openware-success);
-}
-
-/* The ring grows by transform and opacity alone, so the browser animates it off the main thread. */
-.hero__pulse::after {
-	content: "";
-	position: absolute;
-	inset: 0;
-	border-radius: inherit;
-	background: inherit;
-	animation: hero-pulse 2.4s var(--openware-easing) infinite;
-}
-
-@keyframes hero-pulse {
-	from {
-		opacity: 0.6;
-		transform: scale(1);
-	}
-	70%,
-	to {
-		opacity: 0;
-		transform: scale(3.5);
-	}
-}
-
-.hero__title {
-	max-inline-size: 16ch;
-	font-size: clamp(2.5rem, 7.4vw, 5.25rem);
-	line-height: 1.02;
-	letter-spacing: -0.045em;
-}
-
-.hero__title > .aurora-text {
-	display: block;
-	padding-block-end: 0.08em;
-}
-
-.hero__lead {
-	max-inline-size: 36em;
-	color: var(--openware-text-muted);
-	font-size: clamp(var(--openware-font-size-lg), 1.7vw, var(--openware-font-size-xl));
-}
-
-.hero__search {
-	display: grid;
-	gap: var(--openware-space-3);
-	inline-size: min(100%, 40rem);
-	margin-block-start: var(--openware-space-2);
-}
-
-.hero__examples {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	justify-content: center;
-	gap: var(--openware-space-2);
-	margin: 0;
-	color: var(--openware-text-muted);
-	font-size: var(--openware-font-size-sm);
-}
-
-.hero__examples > .chip {
-	min-block-size: var(--openware-control-height-small);
-	font-size: var(--openware-font-size-sm);
-}
-
-.hero__actions {
-	display: flex;
-	flex-wrap: wrap;
-	justify-content: center;
-	gap: var(--openware-space-3);
-}
-
-.landing-section {
-	padding-block: clamp(var(--openware-space-10), 6vw, 5rem);
-}
-
-.landing-section__header {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: flex-end;
-	justify-content: space-between;
-	gap: var(--openware-space-3) var(--openware-space-6);
-	margin-block-end: var(--openware-space-8);
-}
-
-.section-header > h2 {
-	margin: 0 0 var(--openware-space-2);
-	font-size: clamp(var(--openware-font-size-2xl), 3.4vw, 2.5rem);
-	letter-spacing: -0.03em;
-}
-
-.section-header > p:last-child {
-	margin: 0;
-	color: var(--openware-text-muted);
-	font-size: var(--openware-font-size-lg);
-}
-
-.landing-section__header > .arrow-link {
-	min-block-size: var(--openware-control-height);
-}
-
-/* Why Openware: four cards of two widths, each lit in a colour of its own. */
-.bento {
-	display: grid;
-	grid-template-columns: repeat(12, minmax(0, 1fr));
-	gap: var(--openware-space-4);
-	margin: 0;
-	padding: 0;
-	list-style: none;
-}
-
-.bento__card {
-	--bento-hue: var(--openware-accent);
-	position: relative;
-	display: flex;
-	flex-direction: column;
-	grid-column: span 7;
-	min-block-size: 15rem;
-	margin: 0;
-	padding: var(--openware-space-8);
-	border: 1px solid var(--openware-border);
-	border-radius: var(--radius-hero);
-	background: var(--panel);
+	padding-block: clamp(var(--openware-space-8), 5vw, var(--openware-space-16))
+		clamp(var(--openware-space-8), 4vw, var(--openware-space-12));
 	overflow: hidden;
 }
 
-.bento__card:nth-child(4n + 2),
-.bento__card:nth-child(4n + 3) {
-	grid-column: span 5;
-}
-
-.bento__card:nth-child(4n + 2) {
-	--bento-hue: var(--openware-info);
-}
-
-.bento__card:nth-child(4n + 3) {
-	--bento-hue: var(--openware-success);
-}
-
-.bento__card:nth-child(4n + 4) {
-	--bento-hue: var(--openware-warning);
-}
-
-.bento__card::before {
+/* The accent's light behind the apps. */
+.hero::before {
 	content: "";
 	position: absolute;
-	inset-block-start: -45%;
-	inset-inline-end: -15%;
-	inline-size: 65%;
-	aspect-ratio: 1;
+	inset: -20% -10% 0 40%;
 	background: radial-gradient(
 		closest-side,
-		color-mix(in srgb, var(--bento-hue) 22%, transparent),
+		color-mix(in srgb, var(--openware-accent-fill) 26%, transparent),
 		transparent
 	);
 	pointer-events: none;
 }
 
-.bento__icon {
-	display: grid;
-	place-items: center;
-	inline-size: var(--openware-space-12);
-	block-size: var(--openware-space-12);
-	margin-block-end: auto;
-	border: 1px solid color-mix(in srgb, var(--bento-hue) 40%, transparent);
-	border-radius: var(--radius-panel);
-	background: color-mix(in srgb, var(--bento-hue) 12%, transparent);
-	color: var(--bento-hue);
-}
-
-.bento__card > h3 {
-	margin: var(--openware-space-8) 0 var(--openware-space-2);
-	font-size: var(--openware-font-size-xl);
-}
-
-.bento__card > p {
-	max-inline-size: 34em;
-	margin: 0;
-	color: var(--openware-text-muted);
-	font-size: var(--openware-font-size-lg);
-}
-
-/* The Openware app's download: a wide card with a gradient hairline. */
-.desktop-call {
+.hero__inner {
 	position: relative;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+	align-items: center;
+	gap: var(--openware-space-12);
+}
+
+.hero__title {
+	margin: 0;
+	font-size: clamp(2.75rem, 5vw, 4.5rem);
+	font-weight: 720;
+	line-height: 1.03;
+	letter-spacing: -0.045em;
+}
+
+.hero__lead {
+	max-inline-size: 30em;
+	margin: var(--openware-space-6) 0 0;
+	color: var(--openware-text-muted);
+	font-size: clamp(var(--openware-font-size-lg), 1.4vw, 19px);
+	line-height: 1.6;
+}
+
+.landing-actions {
 	display: flex;
 	flex-wrap: wrap;
-	align-items: center;
+	gap: var(--openware-space-3);
+	margin-block-start: var(--openware-space-8);
+}
+
+.hero__note {
+	margin: var(--openware-space-4) 0 0;
+	color: var(--openware-text-subtle);
+	font-size: 13px;
+}
+
+.hero__note a {
+	color: var(--openware-text-muted);
+	text-decoration: underline;
+	text-underline-offset: 3px;
+}
+
+.hero__note a:hover {
+	color: var(--openware-text);
+}
+
+/*
+ * The orbit: two rings tilted away from the viewer, turning together around the Openware mark.
+ * Each tile turns back by the ring's turn and tilt, so it always faces the viewer, and fades as it
+ * passes behind the mark.
+ */
+@property --spin {
+	syntax: "<angle>";
+	inherits: true;
+	initial-value: 0deg;
+}
+
+.orbit {
+	--tilt: 60deg;
+	--tile: 58px;
+	position: relative;
+	justify-self: center;
+	inline-size: min(100%, 600px);
+	aspect-ratio: 1;
+	margin-block: -12%;
+	perspective: 1600px;
+	transform-style: preserve-3d;
+	animation: orbit-spin 54s linear infinite;
+}
+
+.orbit__core {
+	position: absolute;
+	top: 50%;
+	left: 50%;
+	display: grid;
+	translate: -50% -50%;
+	filter: drop-shadow(0 24px 48px color-mix(in srgb, var(--openware-accent-fill) 60%, transparent));
+}
+
+.orbit__plane {
+	position: absolute;
+	inset: 0;
+	transform-style: preserve-3d;
+	transform: rotateX(var(--tilt)) rotateZ(var(--spin));
+}
+
+.orbit__plane[data-ring="0"] {
+	--r: 30%;
+}
+
+.orbit__plane[data-ring="1"] {
+	--r: 47%;
+	--tile: 68px;
+}
+
+.orbit__path {
+	position: absolute;
+	inset: calc(50% - var(--r));
+	border: 1px solid color-mix(in srgb, var(--openware-accent) 24%, transparent);
+	border-radius: 50%;
+}
+
+.orbit__slot {
+	position: absolute;
+	top: calc(50% + sin(var(--turn) * 1turn) * var(--r));
+	left: calc(50% + cos(var(--turn) * 1turn) * var(--r));
+	translate: -50% -50%;
+	transform-style: preserve-3d;
+}
+
+.orbit__face {
+	display: block;
+	opacity: calc(0.62 + 0.38 * sin(var(--turn) * 1turn + var(--spin)));
+	transform: rotateZ(calc(-1 * var(--spin))) rotateX(calc(-1 * var(--tilt)));
+}
+
+.orbit .orbit__tile {
+	--tile-size: var(--tile);
+	display: flex;
+	border-radius: 24%;
+	font-size: calc(var(--tile) * 0.34);
+	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tile-letters) 40%, transparent);
+}
+
+@keyframes orbit-spin {
+	to {
+		--spin: 360deg;
+	}
+}
+
+/* The page's sections. */
+.landing-section {
+	padding-block-start: clamp(var(--openware-space-12), 7vw, 6.5rem);
+}
+
+.landing-section__head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: flex-end;
 	justify-content: space-between;
-	gap: var(--openware-space-6) var(--openware-space-10);
-	padding: clamp(var(--openware-space-6), 4vw, var(--openware-space-12));
-	border: 1px solid transparent;
-	border-radius: var(--radius-hero);
-	background:
-		radial-gradient(
-			50rem 18rem at 100% 0%,
-			color-mix(in srgb, var(--openware-accent-fill) 22%, transparent),
-			transparent 70%
-		)
-		padding-box,
-		linear-gradient(var(--openware-surface), var(--openware-surface)) padding-box,
-		var(--aurora) border-box;
+	gap: var(--openware-space-4) var(--openware-space-12);
+	margin-block-end: var(--openware-space-10);
 }
 
-.desktop-call__copy {
-	flex: 1 1 22em;
+.landing-section__head h2 {
+	margin: 0 0 var(--openware-space-3);
+	font-size: clamp(2rem, 3.6vw, 3rem);
+	font-weight: 700;
+	letter-spacing: -0.04em;
 }
 
-.desktop-call__copy > h2 {
-	margin: 0 0 var(--openware-space-2);
-	font-size: clamp(var(--openware-font-size-2xl), 3vw, var(--openware-font-size-3xl));
-	letter-spacing: -0.03em;
-}
-
-.desktop-call__copy > p:last-child {
-	max-inline-size: 36em;
+.landing-section__head p {
+	max-inline-size: 36rem;
 	margin: 0;
 	color: var(--openware-text-muted);
-	font-size: var(--openware-font-size-lg);
+	font-size: 17px;
 }
 
-.openware-download {
-	display: flex;
-	flex-direction: column;
-	align-items: flex-start;
-	gap: var(--openware-space-3);
+.landing-section__head--centred {
+	justify-content: center;
+	text-align: center;
 }
 
-.openware-download__availability {
-	margin: 0;
-	font-weight: var(--openware-font-weight-medium);
+.landing-section__head--centred p {
+	margin-inline: auto;
 }
 
-/* How it works: three steps on one rule, each starting with a gradient segment. */
-.steps {
+/* The workspace picture leans back and settles flat as it scrolls into view. */
+.landing-shot {
+	perspective: 1800px;
+}
+
+.points {
 	display: grid;
 	grid-template-columns: repeat(3, minmax(0, 1fr));
-	gap: var(--openware-space-8);
-	margin: 0;
+	gap: var(--openware-space-10);
+	margin: var(--openware-space-16) 0 0;
 	padding: 0;
 	list-style: none;
 }
 
-.step {
-	position: relative;
+.point {
 	margin: 0;
-	padding-block-start: var(--openware-space-6);
-	border-block-start: 1px solid var(--openware-border);
 }
 
-.step::before {
-	content: "";
-	position: absolute;
-	inset-block-start: -1px;
-	inset-inline-start: 0;
-	inline-size: var(--openware-space-12);
-	block-size: 2px;
-	border-radius: var(--openware-radius-full);
-	background: var(--aurora);
-}
-
-.step__number {
-	display: block;
-	margin-block-end: var(--openware-space-3);
+.point > .icon {
+	margin-block-end: var(--openware-space-4);
 	color: var(--openware-accent);
-	font-family: var(--openware-font-mono);
-	font-size: var(--openware-font-size-sm);
-	font-weight: var(--openware-font-weight-medium);
-	letter-spacing: 0.14em;
 }
 
-.step > h3 {
+.point > h3 {
 	margin: 0 0 var(--openware-space-2);
-	font-size: var(--openware-font-size-xl);
+	font-size: 17px;
+	font-weight: 650;
 }
 
-.step > p {
+.point > p {
 	margin: 0;
 	color: var(--openware-text-muted);
-	font-size: var(--openware-font-size-lg);
-}
-
-.landing-section--closing {
-	padding-block-end: clamp(var(--openware-space-12), 8vw, 6rem);
 }
 
 .closing {
+	padding-block-end: clamp(var(--openware-space-16), 10vw, 9rem);
+}
+
+.closing__inner {
 	display: flex;
 	flex-direction: column;
 	align-items: center;
-	gap: var(--openware-space-4);
-	padding: clamp(var(--openware-space-10), 7vw, 5rem) var(--openware-space-6);
-	border: 1px solid transparent;
-	border-radius: var(--radius-hero);
-	background:
-		radial-gradient(
-			44rem 16rem at 50% 0%,
-			color-mix(in srgb, var(--openware-accent-fill) 30%, transparent),
-			transparent 70%
-		)
-		padding-box,
-		linear-gradient(var(--openware-surface), var(--openware-surface)) padding-box,
-		var(--aurora) border-box;
 	text-align: center;
 }
 
-.closing > * {
+.closing__inner > h2 {
+	margin: 0 0 var(--openware-space-4);
+	font-size: clamp(2.25rem, 4.4vw, 3.5rem);
+	font-weight: 720;
+	letter-spacing: -0.045em;
+}
+
+.closing__inner > p {
 	margin: 0;
-}
-
-.closing > h2 {
-	font-size: clamp(var(--openware-font-size-2xl), 4vw, 2.75rem);
-	letter-spacing: -0.035em;
-}
-
-.closing > p {
-	max-inline-size: 34em;
 	color: var(--openware-text-muted);
-	font-size: var(--openware-font-size-lg);
+	font-size: 17px;
 }
 
-.closing > .button {
-	margin-block-start: var(--openware-space-2);
+.closing .landing-actions {
+	justify-content: center;
 }
 
-@media (max-width: 899.98px) {
-	.bento__card,
-	.bento__card:nth-child(n) {
-		grid-column: span 6;
-		min-block-size: 0;
-		padding: var(--openware-space-6);
-	}
+.closing__inner > .closing__account {
+	margin: var(--openware-space-6) 0 0;
+	color: var(--openware-text-muted);
+}
 
-	.steps {
-		grid-template-columns: minmax(0, 1fr);
-		gap: var(--openware-space-6);
+.closing__account > :is(a, button) {
+	padding: 0;
+	border: 0;
+	background: none;
+	color: var(--openware-text);
+	font: inherit;
+	font-weight: var(--openware-font-weight-medium);
+	text-decoration: underline;
+	text-underline-offset: 3px;
+	cursor: pointer;
+}
+
+@supports (animation-timeline: view()) {
+	@media (prefers-reduced-motion: no-preference) {
+		.landing-section__head,
+		.landing-section .app-grid,
+		.points,
+		.closing__inner {
+			animation: section-rise linear both;
+			animation-timeline: view();
+			animation-range: entry 0% entry 40%;
+		}
+
+		.landing-shot > .shot {
+			transform-origin: 50% 0;
+			animation: shot-settle linear both;
+			animation-timeline: view();
+			animation-range: entry 0% cover 45%;
+		}
 	}
 }
 
-@media (max-width: 599.98px) {
-	.bento__card,
-	.bento__card:nth-child(n) {
-		grid-column: span 12;
+@keyframes section-rise {
+	from {
+		translate: 0 48px;
 	}
+}
 
-	.bento__card > h3 {
-		margin-block-start: var(--openware-space-5);
-	}
-
-	.hero__actions {
-		flex-direction: column;
-		align-self: stretch;
-	}
-
-	.desktop-call .openware-download,
-	.desktop-call .openware-download > .button {
-		inline-size: 100%;
+@keyframes shot-settle {
+	from {
+		transform: rotateX(24deg) scale(0.92);
 	}
 }
 
 @media (prefers-reduced-motion: reduce) {
-	.hero__pulse::after {
-		animation: none;
-		opacity: 0;
+	.orbit {
+		animation-play-state: paused;
+	}
+}
+
+@media (max-width: 899.98px) {
+	.hero__inner {
+		grid-template-columns: minmax(0, 1fr);
+		gap: var(--openware-space-4);
+	}
+
+	.hero::before {
+		inset: 30% -30% -10%;
+	}
+
+	.orbit {
+		inline-size: min(100%, 420px);
+		margin-block: -14% -10%;
+	}
+
+	.points {
+		grid-template-columns: minmax(0, 1fr);
+		gap: var(--openware-space-8);
+	}
+}
+
+@media (max-width: 599.98px) {
+	.orbit {
+		--tile: 44px;
+	}
+
+	.orbit__plane[data-ring="1"] {
+		--tile: 50px;
+	}
+
+	.landing-actions {
+		flex-direction: column;
 	}
 }

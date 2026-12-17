@@ -1,4 +1,4 @@
-"""The development sim's bare repository: staging, production and one ref per miner and project."""
+"""The development sim's bare repository: staging and one ref per miner and project."""
 
 import io
 import os
@@ -35,18 +35,11 @@ class MinerRef:
 
 
 def create(repo: Path, work: Path, max_input_kb: int) -> str:
-    """A bare repository with staging and production at the work tree's single commit."""
+    """A bare repository with staging at the work tree's single commit."""
     repo.parent.mkdir(parents=True, exist_ok=True)
     run_git(repo.parent, "init", "--quiet", "--bare", "--initial-branch=staging", repo.name)
     commit = run_git(work, "rev-parse", "HEAD").strip()
-    run_git(
-        work,
-        "push",
-        "--quiet",
-        str(repo),
-        f"{commit}:refs/heads/staging",
-        f"{commit}:refs/heads/production",
-    )
+    run_git(work, "push", "--quiet", str(repo), f"{commit}:refs/heads/staging")
     configure(repo, max_input_kb)
     install_hook(repo)
     return commit

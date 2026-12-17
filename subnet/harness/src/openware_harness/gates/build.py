@@ -86,13 +86,15 @@ def step_failure(step: Step, result: StepResult) -> HarnessError:
 def _cargo(tool: str, subcommand: str) -> Command:
     """A Cargo subcommand for a native tool, run from the repository root. Cargo reads its
     configuration from the working directory, so the tool's own .cargo/config.toml, with its crate
-    folder, is passed explicitly, after the subcommand so that clippy hands it on too."""
+    folder, is passed explicitly, after the subcommand so that clippy hands it on too. `--locked`
+    keeps Cargo from rewriting the tool's lockfile, whose contents the vendored crates are kept by."""
     return (
         "cargo",
         subcommand,
         "--config",
         f"tools/{tool}/.cargo/config.toml",
         "--offline",
+        "--locked",
         "--manifest-path",
         f"tools/{tool}/Cargo.toml",
     )

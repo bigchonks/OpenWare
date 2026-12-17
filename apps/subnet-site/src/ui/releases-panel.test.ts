@@ -1,14 +1,40 @@
 import { createComponent, createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { Release, ReleaseState } from "../release-api.ts";
+import type { Release, ReleaseState, Review } from "../release-api.ts";
 import {
 	earlierReleases,
 	parseHours,
+	promotionSummary,
 	ReleasesPanel,
+	reviewLine,
 	rollbackTarget,
+	seriousFindings,
 	servedTools,
 } from "./releases-panel.tsx";
+
+const review = (verdict: Review["verdict"], changes: Partial<Review> = {}): Review => ({
+	tool: "pdf-toolkit",
+	build: "e".repeat(32),
+	verdict,
+	severity: verdict === "passed" ? "none" : "high",
+	findings: [],
+	commit: "b".repeat(40),
+	from_commit: "a".repeat(40),
+	model: "review-model",
+	note: "",
+	reviewed_at: "2026-11-05T08:00:00.000Z",
+	...changes,
+});
+
+const HELD = review("held", {
+	severity: "critical",
+	findings: [
+		{ severity: "critical", file: "src/upload.ts", summary: "Sends files to a new host" },
+		{ severity: "medium", file: "src/log.ts", summary: "Logs file names" },
+		{ severity: "high", file: "src/token.ts", summary: "Reads the session token" },
+	],
+});
 
 const release = (id: string, tools: string[] = []): Release => ({
 	id,
@@ -28,6 +54,35 @@ const stateWith = (history: string[], staging: Release | null = null): ReleaseSt
 	schedule: { enabled: false, hours_utc: [] },
 	last_promoted: null,
 	disabled_tools: [],
+	reviews: {},
+	held: [],
+});
+
+describe("reviews", () => {
+	it("says in one line where each review stands", () => {
+		expect(reviewLine(null)).toBe("waiting for its security review.");
+		expect(reviewLine(review("passed"))).toBe("passed its security review.");
+		expect(reviewLine(review("passed", { note: "Only the toolbar changed." }))).toBe(
+			"passed its security review: Only the toolbar changed.",
+		);
+		expect(reviewLine(HELD)).toBe("held by its security review, severity critical.");
+	});
+
+	it("lists only the high and critical findings of a held review", () => {
+		expect(seriousFindings(HELD).map((finding) => finding.file)).toEqual([
+			"src/upload.ts",
+			"src/token.ts",
+		]);
+		expect(seriousFindings({ ...HELD, verdict: "passed" })).toEqual([]);
+		expect(seriousFindings(null)).toEqual([]);
+	});
+
+	it("names the tools a promotion by hand sends without a passed review", () => {
+		expect(promotionSummary({})).toBe("Production will serve the current staging release.");
+		expect(promotionSummary({ a: review("passed"), b: null, c: HELD })).toBe(
+			"Production will serve the current staging release as it is, including builds whose security review has not passed: b, c.",
+		);
+	});
 });
 
 describe("parseHours", () => {
@@ -167,6 +222,49 @@ describe("ReleasesPanel", () => {
 		expect(select.value).toBe("r3");
 		panel.press(production, "Review production rollback");
 		expect(production.textContent).toContain("production will serve release r3.");
+	});
+
+	it("shows each new staging build's review and what the last scheduled promotion held", () => {
+		const state = stateWith(["r1"], release("s1", ["audio-editor", "pdf-toolkit", "viewer"]));
+		state.reviews = {
+			"audio-editor": null,
+			"pdf-toolkit": HELD,
+			viewer: review("passed", { note: "No risky change." }),
+		};
+		state.held = ["audio-editor", "pdf-toolkit"];
+		const panel = mount(state);
+		const reviews = panel.card("Security reviews");
+		const texts = (selector: string) =>
+			[...reviews.querySelectorAll(selector)].map((item) => item.textContent);
+		expect(texts("section > ul > li")).toEqual([
+			"audio-editor: waiting for its security review.",
+			expect.stringMatching(/^pdf-toolkit: held by its security review, severity critical\./),
+			"viewer: passed its security review: No risky change.",
+		]);
+		expect(texts("li li")).toEqual([
+			"src/upload.ts: Sends files to a new host",
+			"src/token.ts: Reads the session token",
+		]);
+
+		const promotion = panel.card("Promotion");
+		expect(promotion.textContent).toContain(
+			"Held back by the last scheduled promotion: audio-editor, pdf-toolkit",
+		);
+		expect(promotion.textContent).toContain("Promoting here sends staging to production as it is");
+		panel.press(promotion, "Review promotion");
+		expect(promotion.textContent).toContain(
+			"including builds whose security review has not passed: audio-editor, pdf-toolkit.",
+		);
+	});
+
+	it("says when no staging build waits for a review", () => {
+		const panel = mount(stateWith(["r1"]));
+		expect(panel.card("Security reviews").textContent).toContain(
+			"No staging build is new to production.",
+		);
+		expect(panel.card("Promotion").textContent).toContain(
+			"Held back by the last scheduled promotion: none",
+		);
 	});
 
 	it("offers the served tools to turn off, and refuses anything else", async () => {

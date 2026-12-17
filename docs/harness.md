@@ -229,7 +229,7 @@ Every evaluation produces one report, validated against [`schemas/score-report.s
 
 ## Error codes
 
-`MINER_*` codes are the submission's fault and score it zero. `VALIDATOR_*` codes are infrastructure faults: `VALIDATOR_DOCKER`, `VALIDATOR_REPO`, `VALIDATOR_BASE_BROKEN` (main itself does not build, or its own tests or interface check do not run), `VALIDATOR_CONFIG` and `VALIDATOR_INTERNAL`. `VALIDATOR_MODEL` and `VALIDATOR_MODEL_BUDGET` belong to the owner's audit model, which no evaluation uses. The full list is in [`errors.py`](../subnet/shared/src/openware_shared/errors.py).
+`MINER_*` codes are the submission's fault and score it zero. `VALIDATOR_*` codes are infrastructure faults: `VALIDATOR_DOCKER`, `VALIDATOR_REPO`, `VALIDATOR_BASE_BROKEN` (main itself does not build, or its own tests or interface check do not run), `VALIDATOR_CONFIG` and `VALIDATOR_INTERNAL`. `VALIDATOR_MODEL` and `VALIDATOR_MODEL_BUDGET` belong to the owner's AI model: the security review at the end of the winner check, which validation never runs. The full list is in [`errors.py`](../subnet/shared/src/openware_shared/errors.py).
 
 ## Sandbox
 
@@ -258,13 +258,13 @@ Each report records its mode in `harness.mode`.
 
 ### The winner check
 
-In `merge` mode the last gate is `winner-check`. The built winner is served in the sandbox and the owner's interface check and accessibility spec run against it in Chromium, Firefox and WebKit. The same run on main, kept per commit and project, says what is new. [validation.md](validation.md#the-winner-check) lists what the check uses and how an issue gets its severity.
+In `merge` mode the last gate is `winner-check`. The built winner is served in the sandbox and the owner's interface check and accessibility spec run against it in Chromium, Firefox and WebKit. The same run on main, kept per commit and project, says what is new. [validation.md](validation.md#the-winner-check) lists what the check uses and how an issue gets its severity. When that run finds nothing new and the harness config has an AI model, the change is security reviewed last ([`review.py`](../subnet/harness/src/openware_harness/review.py)): its high and critical findings are issues, and the whole review goes to `security-review.json` in the evaluation's work directory, beside the report, for the coordinator to keep.
 
 | Result | Report | What the merge queue does |
 |---|---|---|
 | No new issue | `status: scored`, `winner_check.status: passed` | Merges the winner |
 | A new issue | `status: failed` with `MINER_WINNER_CHECK`; `winner_check` holds the issues, the severity of the worst one and its penalty | Does not merge it, records the penalty and checks the next best submission |
-| The check could not run, on main or on the winner | `status: error` with `VALIDATOR_BASE_BROKEN` or `VALIDATOR_DOCKER` | Runs the check once more. If it cannot run then either, the project merges nothing that round and nobody is penalised |
+| The check could not run, on main or on the winner | `status: error` with `VALIDATOR_BASE_BROKEN` or `VALIDATOR_DOCKER`, or `VALIDATOR_MODEL` when the AI model cannot be reached or gives no valid reply | Runs the check once more. If it cannot run then either, the project merges nothing that round and nobody is penalised |
 
 A failure in the check runs once more before it counts. A winner's run that is stopped at the time limit (`interface` in `limits.step_seconds`) is an issue of medium severity. Main's own run stopped at the limit, or ended before any test ran, is no baseline: the check then counts as one that could not run.
 
@@ -280,7 +280,7 @@ Scripted mode exists so the round loop can be tested in seconds. Never use it in
 
 ## Without Docker
 
-`openware_harness.local` runs the harness's gates without Docker, for the [development sim](devsim.md). Its validator and its miners call the same `run_check` with the same commands. The steps come from `candidate_steps` in `gates/build.py`, which holds each step as argument lists: the Docker path renders them as one bash script, and the local runner runs them without a shell, so they also run on Windows. A submission cannot change the shell, so neither path builds it for one; the sim's promotion test does. The local check runs the same validation tests and scores them the same way. It leaves out copy detection and benchmarks and counts no speedup or maintenance value, and it reads its quality weights from `product/devsim.yaml`.
+`openware_harness.local` runs the harness's gates without Docker, for the [development sim](devsim.md). Its validator and its miners call the same `run_check` with the same commands. The steps come from `candidate_steps` in `gates/build.py`, which holds each step as argument lists: the Docker path renders them as one bash script, and the local runner runs them without a shell, so they also run on Windows. A submission cannot change the shell, so neither path builds it for one; the sim's full test does. The local check runs the same validation tests and scores them the same way. It leaves out copy detection and benchmarks and counts no speedup or maintenance value, and it reads its quality weights from `product/devsim.yaml`. On the sim's server, `openware_harness.local.sandbox` runs each command as an unprivileged user with no network, in namespaces of its own ([devsim.md](devsim.md#sandbox)); a miner's own check runs commands as the miner.
 
 Nothing limits a step's memory or disk there, so the local runner reads some failures differently from the sandbox. A command that could not be started, that was killed from outside (as by the system when memory runs out) or that found the disk full is a fault of the machine: the check ends with `VALIDATOR_INTERNAL` and status `error`, and is run again. The local runner cannot tell such a fault from a submission that imitates one: a test that exits with code 137 or prints `No space left on device` ends its check the same way, and in the sim that includes the second check before a merge, which stops the project's merge for the round when it cannot run twice ([devsim.md](devsim.md)). Validation tests that leave no report run once more before the change is blamed. Each command may write 64 MB to its log and its output file together; past that it is stopped and the step fails with `MINER_RESOURCE_LIMIT`. Unlike the sandbox, the local check runs unit tests beside the other static steps and reads the metrics afterwards. A native project's static steps run one at a time, so no step spends its time limit waiting for Cargo's lock on the build directory.
 
@@ -291,7 +291,7 @@ A native project ([D49](decisions/0049-native-tools.md)) has its own steps in `n
 ## Known limits
 
 - **Similar work in later rounds counts as reuse.** Submissions in the same round are sealed until it closes, so miners who reach the same solution in one round are all its original authors, and none of them is scored down. A submission in a later round that matches an earlier high-scoring one is scored down, even if its author wrote it independently. Coding agents running the same model can converge.
-- **Validation tests run beside submitted code.** A validation test imports the tool's headless session, so the tool's code runs in the test's process. The tests run in a container of their own, after the metrics and the build have left the build container, and the import rules and the security scan limit what a tool's code may load.
+- **Validation tests run apart from submitted code.** A browser tool's headless session runs in a Node process of its own under Node's permission model, so the tool's code cannot reach the test runner, the results or the report ([validation.md](validation.md#the-headless-session)). The tests run in a container of their own, after the metrics and the build have left the build container, and the import rules and the security scan limit what a tool's code may load.
 - **Unit tests run beside submitted code.** A submission could tamper with its own unit test results. That decides nothing: the unit tests carry no value, and the validation tests run in separate containers.
 - **Memory is not benchmarked.** Benchmarks measure time, fuel and output size, not memory use. Fuel counts instructions, not the time each one takes.
 - **Benchmarks with the `playwright` runner drive a browser.** Validation tests run no browser, but a project that has such a benchmark still runs Chromium for it in every evaluation.

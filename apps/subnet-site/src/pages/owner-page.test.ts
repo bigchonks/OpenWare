@@ -8,7 +8,21 @@ const NO_TOKENS = { coordinatorUrl: "", adminToken: "", releaseUrl: "", releaseT
 const ANSWERS: Record<string, unknown> = {
 	"/v1/controls": { paused_projects: ["retired"], banned_coldkeys: [] },
 	"/v1/spec": { main_commit: "a".repeat(40), projects: { "pdf-toolkit": {}, "audio-editor": {} } },
-	"/v1/dashboard": { merges: [], rounds: [], audits: [], owner_merges: [] },
+	"/v1/dashboard": {
+		merges: [],
+		rounds: [],
+		audits: [],
+		owner_merges: [],
+		audit_model: {
+			configured: false,
+			api: "openai",
+			url: "",
+			model: "",
+			settings: {},
+			key_set: false,
+			key_ending: "",
+		},
+	},
 	"/admin/state": {
 		environments: {
 			staging: { current: null, history: [] },
@@ -17,6 +31,8 @@ const ANSWERS: Record<string, unknown> = {
 		schedule: { enabled: false, hours_utc: [] },
 		last_promoted: null,
 		disabled_tools: [],
+		reviews: {},
+		held: [],
 	},
 };
 
@@ -100,7 +116,7 @@ it("lists owner merges with what each came to", async () => {
 	};
 	const merged = { ...merge, id: 1, status: "merged", recorded: true, criteria: ["pdf.merge.add"] };
 	const previous = ANSWERS["/v1/dashboard"];
-	ANSWERS["/v1/dashboard"] = { merges: [], rounds: [], audits: [], owner_merges: [merge, merged] };
+	ANSWERS["/v1/dashboard"] = { ...(previous as object), owner_merges: [merge, merged] };
 	try {
 		settings.save({ ...NO_TOKENS, adminToken: "admin" });
 		mount();

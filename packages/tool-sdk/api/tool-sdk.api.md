@@ -11,7 +11,7 @@ export function applyTheme(theme: Theme, root: HTMLElement): void;
 export type BinaryData = ArrayBuffer | Uint8Array | Blob;
 
 // @public (undocumented)
-export const CAPABILITIES: readonly ["files.open", "files.save", "files.send", "storage.scratch", "render.submit", "ui.theme", "ui.toast", "ui.dialog", "telemetry.event", "user.current", "entitlements.check", "cloud.list", "cloud.open", "cloud.save"];
+export const CAPABILITIES: readonly ["files.open", "files.save", "files.send", "storage.scratch", "render.submit", "ui.theme", "ui.toast", "ui.dialog", "telemetry.event", "user.current", "entitlements.check", "cloud.list", "cloud.open", "cloud.save", "session.state"];
 
 // @public (undocumented)
 export type Capability = (typeof CAPABILITIES)[number];
@@ -127,6 +127,79 @@ export interface OpenOptions {
 }
 
 // @public (undocumented)
+export interface Openware {
+    // (undocumented)
+    readonly capabilities: readonly Capability[];
+    // (undocumented)
+    cloud: {
+        list(options?: CloudListOptions): Promise<CloudFile[]>;
+        open(id?: string): Promise<OpenedCloudFile | null>;
+        save(request: CloudSaveRequest): Promise<string>;
+    };
+    // (undocumented)
+    entitlements: {
+        check(feature: string): Promise<boolean>;
+    };
+    // (undocumented)
+    files: {
+        open(options?: OpenOptions): Promise<OpenedFile[]>;
+        save(request: SaveRequest): Promise<boolean>;
+        send(files: SaveRequest[]): Promise<SendResult>;
+        onOffered(listener: (file: FileOffer) => void): () => void;
+    };
+    // (undocumented)
+    has(capability: Capability): boolean;
+    // (undocumented)
+    render: {
+        submit(kind: string, input: BinaryData, options?: Record<string, JsonValue>): Promise<string>;
+    };
+    // (undocumented)
+    scratch: {
+        read(path: string): Promise<ArrayBuffer | null>;
+        write(path: string, data: BinaryData): Promise<void>;
+        delete(path: string): Promise<void>;
+        list(): Promise<ScratchEntry[]>;
+        usage(): Promise<ScratchUsage>;
+    };
+    session: {
+        load(): Promise<JsonValue | null>;
+        save(state: JsonValue, options?: {
+            title?: string;
+        }): Promise<void>;
+    };
+    // (undocumented)
+    telemetry: {
+        event(name: string, props?: TelemetryProps): Promise<void>;
+    };
+    // (undocumented)
+    readonly toolId: string;
+    // (undocumented)
+    ui: {
+        theme(): Theme;
+        onThemeChange(listener: (theme: Theme) => void): () => void;
+        language(): string;
+        onLanguageChange(listener: (language: string) => void): () => void;
+        toast(message: string, kind?: ToastKind): Promise<void>;
+        dialog(request: DialogRequest): Promise<boolean>;
+    };
+    // (undocumented)
+    user: {
+        current(): Promise<User | null>;
+    };
+}
+
+// @public (undocumented)
+export class OpenwareError extends Error {
+    constructor(code: ErrorCode, message: string);
+    // (undocumented)
+    readonly code: ErrorCode;
+    // (undocumented)
+    static fromWire(error: unknown): OpenwareError;
+    // (undocumented)
+    toWire(): WireError;
+}
+
+// @public (undocumented)
 export type Plan = "free" | "openware";
 
 // @public (undocumented)
@@ -172,71 +245,11 @@ export interface SendResult {
     sent: boolean;
 }
 
-// @public (undocumented)
-export interface Openware {
+// @public
+export interface SessionSave {
     // (undocumented)
-    readonly capabilities: readonly Capability[];
-    // (undocumented)
-    cloud: {
-        list(options?: CloudListOptions): Promise<CloudFile[]>;
-        open(id?: string): Promise<OpenedCloudFile | null>;
-        save(request: CloudSaveRequest): Promise<string>;
-    };
-    // (undocumented)
-    entitlements: {
-        check(feature: string): Promise<boolean>;
-    };
-    // (undocumented)
-    files: {
-        open(options?: OpenOptions): Promise<OpenedFile[]>;
-        save(request: SaveRequest): Promise<boolean>;
-        send(files: SaveRequest[]): Promise<SendResult>;
-        onOffered(listener: (file: FileOffer) => void): () => void;
-    };
-    // (undocumented)
-    has(capability: Capability): boolean;
-    // (undocumented)
-    render: {
-        submit(kind: string, input: BinaryData, options?: Record<string, JsonValue>): Promise<string>;
-    };
-    // (undocumented)
-    scratch: {
-        read(path: string): Promise<ArrayBuffer | null>;
-        write(path: string, data: BinaryData): Promise<void>;
-        delete(path: string): Promise<void>;
-        list(): Promise<ScratchEntry[]>;
-        usage(): Promise<ScratchUsage>;
-    };
-    // (undocumented)
-    telemetry: {
-        event(name: string, props?: TelemetryProps): Promise<void>;
-    };
-    // (undocumented)
-    readonly toolId: string;
-    // (undocumented)
-    ui: {
-        theme(): Theme;
-        onThemeChange(listener: (theme: Theme) => void): () => void;
-        language(): string;
-        onLanguageChange(listener: (language: string) => void): () => void;
-        toast(message: string, kind?: ToastKind): Promise<void>;
-        dialog(request: DialogRequest): Promise<boolean>;
-    };
-    // (undocumented)
-    user: {
-        current(): Promise<User | null>;
-    };
-}
-
-// @public (undocumented)
-export class OpenwareError extends Error {
-    constructor(code: ErrorCode, message: string);
-    // (undocumented)
-    readonly code: ErrorCode;
-    // (undocumented)
-    static fromWire(error: unknown): OpenwareError;
-    // (undocumented)
-    toWire(): WireError;
+    state: JsonValue;
+    title?: string;
 }
 
 // @public (undocumented)

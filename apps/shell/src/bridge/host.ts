@@ -15,6 +15,7 @@ import type { ShellTool } from "../releases.ts";
 import { type Handoff, handoffState } from "../services/handoff.ts";
 import { type ModalOwner, modalState } from "../services/modal.ts";
 import { createHandlers } from "./handlers.ts";
+import { NO_SESSION, type SessionLink } from "./session-link.ts";
 
 /** The requests one app may have in flight; more are refused until one is answered. */
 export const MAX_PENDING = 32;
@@ -68,11 +69,13 @@ function serve(port: MessagePort, dispatch: Dispatcher): void {
 	};
 }
 
-export interface HostEvents {
+export interface HostOptions {
 	/** The app's page connected. */
 	connected?: () => void;
 	/** A second page connected from the frame, so the frame left the app's page. */
 	navigated?: () => void;
+	/** The session the app runs in. */
+	session?: SessionLink;
 }
 
 /**
@@ -91,13 +94,14 @@ export function hostTool(
 	tool: ShellTool,
 	frame: HTMLIFrameElement,
 	shown: Shown,
-	events: HostEvents = {},
+	events: HostOptions = {},
 ): ToolHost {
+	const link = events.session ?? NO_SESSION;
 	const session: ModalOwner = {};
 	const dispatch = createDispatcher({
 		capabilities: tool.capabilities,
 		telemetryEvents: tool.telemetryEvents,
-		handlers: createHandlers(tool, session),
+		handlers: createHandlers(tool, session, link),
 	});
 	const themed = tool.capabilities.includes("ui.theme");
 	const opensFiles = tool.capabilities.includes("files.open");
@@ -119,7 +123,10 @@ export function hostTool(
 		port.postMessage(message);
 	}
 	const stopOffering = createRoot((stop) => {
-		createEffect(() => offer(handoffState.pending()));
+		createEffect(() => {
+			const waiting = handoffState.pending();
+			if (link.shown()) offer(waiting);
+		});
 		return stop;
 	});
 
@@ -144,7 +151,7 @@ export function hostTool(
 			language: shown.language(),
 		};
 		port.postMessage(ready);
-		offer(handoffState.pending());
+		if (link.shown()) offer(handoffState.pending());
 		events.connected?.();
 	}
 

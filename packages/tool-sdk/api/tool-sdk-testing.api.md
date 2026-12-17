@@ -8,7 +8,7 @@
 export type BinaryData = ArrayBuffer | Uint8Array | Blob;
 
 // @public (undocumented)
-export const CAPABILITIES: readonly ["files.open", "files.save", "files.send", "storage.scratch", "render.submit", "ui.theme", "ui.toast", "ui.dialog", "telemetry.event", "user.current", "entitlements.check", "cloud.list", "cloud.open", "cloud.save"];
+export const CAPABILITIES: readonly ["files.open", "files.save", "files.send", "storage.scratch", "render.submit", "ui.theme", "ui.toast", "ui.dialog", "telemetry.event", "user.current", "entitlements.check", "cloud.list", "cloud.open", "cloud.save", "session.state"];
 
 // @public (undocumented)
 export type Capability = (typeof CAPABILITIES)[number];
@@ -88,6 +88,8 @@ export interface FakePlatform extends ServiceState {
     events: TelemetryEvent[];
     offerFile(file: OpenedFile): void;
     offerFiles(...files: OpenedFile[]): void;
+    // (undocumented)
+    openware: Openware;
     queueFiles(...files: OpenedFile[]): void;
     // (undocumented)
     saved: SavedFile[];
@@ -95,12 +97,12 @@ export interface FakePlatform extends ServiceState {
     scratch: Map<string, ArrayBuffer>;
     sendTo(app: string | null): void;
     sent: SentFiles[];
+    sessionSaves: SessionSave[];
+    sessionState: JsonValue | null;
     // (undocumented)
     setLanguage(language: string): void;
     // (undocumented)
     setTheme(theme: Theme): void;
-    // (undocumented)
-    openware: Openware;
     // (undocumented)
     toasts: ToastRequest[];
 }
@@ -113,6 +115,7 @@ export interface FakePlatformOptions extends Partial<ServiceState> {
     // (undocumented)
     scratchQuota?: number;
     sendsTo?: string | null;
+    sessionState?: JsonValue | null;
     telemetryEvents?: string[];
     // (undocumented)
     theme?: Theme;
@@ -203,6 +206,16 @@ export interface MethodMap {
         };
     };
     // (undocumented)
+    "session.state.load": {
+        params: null;
+        result: JsonValue | null;
+    };
+    // (undocumented)
+    "session.state.save": {
+        params: SessionSave;
+        result: null;
+    };
+    // (undocumented)
     "storage.scratch.delete": {
         params: {
             path: string;
@@ -281,6 +294,68 @@ export interface OpenOptions {
     accept?: string[];
     // (undocumented)
     multiple?: boolean;
+}
+
+// @public (undocumented)
+export interface Openware {
+    // (undocumented)
+    readonly capabilities: readonly Capability[];
+    // (undocumented)
+    cloud: {
+        list(options?: CloudListOptions): Promise<CloudFile[]>;
+        open(id?: string): Promise<OpenedCloudFile | null>;
+        save(request: CloudSaveRequest): Promise<string>;
+    };
+    // (undocumented)
+    entitlements: {
+        check(feature: string): Promise<boolean>;
+    };
+    // (undocumented)
+    files: {
+        open(options?: OpenOptions): Promise<OpenedFile[]>;
+        save(request: SaveRequest): Promise<boolean>;
+        send(files: SaveRequest[]): Promise<SendResult>;
+        onOffered(listener: (file: FileOffer) => void): () => void;
+    };
+    // (undocumented)
+    has(capability: Capability): boolean;
+    // (undocumented)
+    render: {
+        submit(kind: string, input: BinaryData, options?: Record<string, JsonValue>): Promise<string>;
+    };
+    // (undocumented)
+    scratch: {
+        read(path: string): Promise<ArrayBuffer | null>;
+        write(path: string, data: BinaryData): Promise<void>;
+        delete(path: string): Promise<void>;
+        list(): Promise<ScratchEntry[]>;
+        usage(): Promise<ScratchUsage>;
+    };
+    session: {
+        load(): Promise<JsonValue | null>;
+        save(state: JsonValue, options?: {
+            title?: string;
+        }): Promise<void>;
+    };
+    // (undocumented)
+    telemetry: {
+        event(name: string, props?: TelemetryProps): Promise<void>;
+    };
+    // (undocumented)
+    readonly toolId: string;
+    // (undocumented)
+    ui: {
+        theme(): Theme;
+        onThemeChange(listener: (theme: Theme) => void): () => void;
+        language(): string;
+        onLanguageChange(listener: (language: string) => void): () => void;
+        toast(message: string, kind?: ToastKind): Promise<void>;
+        dialog(request: DialogRequest): Promise<boolean>;
+    };
+    // (undocumented)
+    user: {
+        current(): Promise<User | null>;
+    };
 }
 
 // @public (undocumented)
@@ -369,60 +444,11 @@ export interface ServiceState {
     user: User | null;
 }
 
-// @public (undocumented)
-export interface Openware {
+// @public
+export interface SessionSave {
     // (undocumented)
-    readonly capabilities: readonly Capability[];
-    // (undocumented)
-    cloud: {
-        list(options?: CloudListOptions): Promise<CloudFile[]>;
-        open(id?: string): Promise<OpenedCloudFile | null>;
-        save(request: CloudSaveRequest): Promise<string>;
-    };
-    // (undocumented)
-    entitlements: {
-        check(feature: string): Promise<boolean>;
-    };
-    // (undocumented)
-    files: {
-        open(options?: OpenOptions): Promise<OpenedFile[]>;
-        save(request: SaveRequest): Promise<boolean>;
-        send(files: SaveRequest[]): Promise<SendResult>;
-        onOffered(listener: (file: FileOffer) => void): () => void;
-    };
-    // (undocumented)
-    has(capability: Capability): boolean;
-    // (undocumented)
-    render: {
-        submit(kind: string, input: BinaryData, options?: Record<string, JsonValue>): Promise<string>;
-    };
-    // (undocumented)
-    scratch: {
-        read(path: string): Promise<ArrayBuffer | null>;
-        write(path: string, data: BinaryData): Promise<void>;
-        delete(path: string): Promise<void>;
-        list(): Promise<ScratchEntry[]>;
-        usage(): Promise<ScratchUsage>;
-    };
-    // (undocumented)
-    telemetry: {
-        event(name: string, props?: TelemetryProps): Promise<void>;
-    };
-    // (undocumented)
-    readonly toolId: string;
-    // (undocumented)
-    ui: {
-        theme(): Theme;
-        onThemeChange(listener: (theme: Theme) => void): () => void;
-        language(): string;
-        onLanguageChange(listener: (language: string) => void): () => void;
-        toast(message: string, kind?: ToastKind): Promise<void>;
-        dialog(request: DialogRequest): Promise<boolean>;
-    };
-    // (undocumented)
-    user: {
-        current(): Promise<User | null>;
-    };
+    state: JsonValue;
+    title?: string;
 }
 
 // @public (undocumented)

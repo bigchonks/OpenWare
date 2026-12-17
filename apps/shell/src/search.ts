@@ -239,11 +239,11 @@ export function similarityNote(search: AppSearch, query: string): string {
 		: `Related to “${query.trim()}”`;
 }
 
-/** Well-known programs to try a search with, one for each topic the apps cover, at most `limit`. */
-export function exampleSearches(tools: readonly ShellTool[], limit: number): string[] {
-	const covered = new Set(tools.flatMap((tool) => [...subjectOf(tool).topics]));
-	return TOPICS.filter((topic) => covered.has(topic.id))
-		.map((topic) => (topic.software[0] ?? "").split("|")[0] ?? "")
+/** Well-known programs an app does the work of, such as "Audacity", for its card. */
+export function knownAlternatives(tool: ShellTool, limit: number): string[] {
+	const { topics } = subjectOf(tool);
+	return TOPICS.filter((topic) => topics.has(topic.id))
+		.flatMap((topic) => topic.software.map((name) => name.split("|")[0] ?? ""))
 		.filter((name) => name !== "")
 		.slice(0, limit);
 }

@@ -20,7 +20,7 @@ async function handSampleToExample(page: Page): Promise<void> {
 	await expect(dialog).not.toContainText("Request from");
 	await expectChoices(dialog, ["Example"]);
 	await dialog.getByRole("button", { name: "Example", exact: true }).click();
-	await expect(page).toHaveURL(/\/t\/example$/);
+	await expect(page).toHaveURL(/\/t\/example\?session=[\w-]+$/);
 }
 
 /** Opens files in Example through the native picker. */
@@ -89,7 +89,7 @@ test("a cloud file waits while the app asks for another type", async ({ page }) 
 	const dialog = page.getByRole("dialog", { name: "Open with" });
 	await expectChoices(dialog, ["Example", "Receiver"]);
 	await dialog.getByRole("button", { name: "Receiver", exact: true }).click();
-	await expect(page).toHaveURL(/\/t\/receiver$/);
+	await expect(page).toHaveURL(/\/t\/receiver\?session=[\w-]+$/);
 	await expect(
 		banner(page, "report.txt is ready to open in Receiver. Use the app's open button."),
 	).toBeVisible();
@@ -128,7 +128,7 @@ test("a file an app saves can be opened in another app", async ({ page }) => {
 	await expectChoices(dialog, ["Receiver"]);
 	await dialog.getByRole("button", { name: "Receiver", exact: true }).click();
 
-	await expect(page).toHaveURL(/\/t\/receiver$/);
+	await expect(page).toHaveURL(/\/t\/receiver\?session=[\w-]+$/);
 	const receiver = page.frameLocator('iframe[data-tool="receiver"]');
 	await receiver.getByRole("button", { name: "Open a file" }).click();
 	await expect(receiver.getByText("Opened checksums.txt (text/plain)")).toBeVisible();
@@ -152,11 +152,11 @@ test("an app sends a file it made to another app, without saving it first", asyn
 	await expect(dialog).toContainText("Choose an app to open checksums.txt.");
 	await dialog.getByRole("button", { name: "Cancel" }).click();
 	await expect(dialog).toBeHidden();
-	await expect(page).toHaveURL(/\/t\/example$/);
+	await expect(page).toHaveURL(/\/t\/example\?session=[\w-]+$/);
 
 	await example.getByRole("button", { name: "Send report" }).click();
 	await dialog.getByRole("button", { name: "Receiver", exact: true }).click();
-	await expect(page).toHaveURL(/\/t\/receiver$/);
+	await expect(page).toHaveURL(/\/t\/receiver\?session=[\w-]+$/);
 	await expect(banner(page, "checksums.txt is ready to open in Receiver.")).toBeVisible();
 	const receiver = page.frameLocator('iframe[data-tool="receiver"]');
 	await receiver.getByRole("button", { name: "Open a file" }).click();

@@ -1,6 +1,6 @@
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 
 @dataclass(frozen=True, slots=True)
@@ -13,6 +13,8 @@ class ModelConfig:
     api_key: str = ""
     settings: dict[str, Any] = field(default_factory=dict)
     fake: Path | None = None
+    api: Literal["openai", "anthropic"] = "openai"
+    """The endpoint's style: OpenAI chat completions, or Anthropic's Messages API."""
 
     @property
     def label(self) -> str:
@@ -20,4 +22,6 @@ class ModelConfig:
 
     @property
     def configured(self) -> bool:
-        return self.fake is not None or bool(self.url and self.name)
+        if self.fake is not None:
+            return True
+        return bool(self.name and (self.url or self.api == "anthropic"))

@@ -96,6 +96,29 @@ describe("validateParams", () => {
 		);
 	});
 
+	it("takes a JSON value as a session's state, with an optional title of 1 to 120 characters", () => {
+		const save = (params: unknown) => validateParams("session.state.save", params);
+		expect(validateParams("session.state.load", null)).toBeNull();
+		expect(validateParams("session.state.load", { id: "x" })).toMatch(/no parameters/);
+		for (const state of [null, 0, "draft", false, [1, { pages: [] }], { tracks: [{ gain: -6 }] }]) {
+			expect(save({ state })).toBeNull();
+		}
+		expect(save({ state: {}, title: "alpha.pdf" })).toBeNull();
+		expect(save({ state: {}, title: ` ${"x".repeat(120)} ` })).toBeNull();
+
+		const cycle: Record<string, unknown> = {};
+		cycle.self = cycle;
+		for (const state of [undefined, new Uint8Array(4), new Blob(["x"]), Number.NaN, cycle]) {
+			expect(save({ state })).toMatch(/state must hold only JSON values/);
+			expect(save({ state: { nested: [state] } })).toMatch(/JSON/);
+		}
+		expect(save({})).toMatch(/state must hold only JSON values/);
+		for (const title of ["", "   ", "x".repeat(121), 7]) {
+			expect(save({ state: {}, title })).toMatch(/title must be a string of 1 to 120/);
+		}
+		expect(save({ state: {}, name: "x" })).toMatch(/unknown parameter/);
+	});
+
 	it("takes only JSON values in render options, so the size limit cannot be bypassed", () => {
 		const submit = (options: unknown) =>
 			validateParams("render.submit", { kind: "v", input: new Blob(), options });

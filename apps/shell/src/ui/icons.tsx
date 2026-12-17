@@ -106,14 +106,6 @@ export const TrashIcon = icon(() => (
 	<path d="M3.75 5.5h12.5M8 5.5V4a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v1.5M5.25 5.5l.7 10.1a1 1 0 0 0 1 .9h6.1a1 1 0 0 0 1-.9l.7-10.1M8.5 8.75v4.5M11.5 8.75v4.5" />
 ));
 
-export const MaximizeIcon = icon(() => (
-	<path d="M3.75 7.75v-4h4M12.25 3.75h4v4M16.25 12.25v4h-4M7.75 16.25h-4v-4" />
-));
-
-export const MinimizeIcon = icon(() => (
-	<path d="M7.75 3.75v4h-4M16.25 7.75h-4v-4M12.25 16.25v-4h4M3.75 12.25h4v4" />
-));
-
 export const RefreshIcon = icon(() => (
 	<path d="M16.25 10a6.25 6.25 0 1 1-1.83-4.42M16.25 3.5v3.75H12.5" />
 ));
@@ -123,6 +115,13 @@ export const ChevronDownIcon = icon(() => <path d="m5.5 7.75 4.5 4.5 4.5-4.5" />
 export const ChevronRightIcon = icon(() => <path d="m7.75 5.5 4.5 4.5-4.5 4.5" />);
 
 export const PlusIcon = icon(() => <path d="M10 4.25v11.5M4.25 10h11.5" />);
+
+export const SidebarIcon = icon(() => (
+	<>
+		<rect x="3" y="3.75" width="14" height="12.5" rx="2" />
+		<path d="M8 3.75v12.5M5.25 7h0.5M5.25 9.5h0.5" />
+	</>
+));
 
 export const DeviceIcon = icon(() => (
 	<>
@@ -169,6 +168,10 @@ export const BrowserIcon = icon(() => (
 		<rect x="2.75" y="3.75" width="14.5" height="12.5" rx="1.5" />
 		<path d="M2.75 7.25h14.5M5.5 5.5h.1M7.5 5.5h.1" />
 	</>
+));
+
+export const CodeIcon = icon(() => (
+	<path d="M7 5.75 2.75 10 7 14.25M13 5.75 17.25 10 13 14.25M11.25 3.75l-2.5 12.5" />
 ));
 
 export const HandoffIcon = icon(() => (

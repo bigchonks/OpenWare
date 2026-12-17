@@ -18,7 +18,6 @@ from typing import Any
 
 import pytest
 import yaml
-from agent_fixture import Step, serving
 
 from devsim.tests.sim_fixture import ROOT
 from devsim.tests.test_end_to_end import (
@@ -30,6 +29,7 @@ from devsim.tests.test_end_to_end import (
     wait_for,
 )
 from e2e.miners import apply_recipe, recipe
+from harness.tests.model_stub import Step, serving
 from openware_harness.local.serve import port_in_use
 
 pytestmark = pytest.mark.devsim

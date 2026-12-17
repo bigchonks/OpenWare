@@ -9,7 +9,7 @@ validator from subnet/deploy/validator. The command blocks the guides mark with 
 run as written; the test supplies only what a reader would type: a value for each `<placeholder>`
 a block names, the values in .env, and the miner's and the owner's settings, which it sets as
 variables where the guides put them in subnet/.env.local (variables take precedence over that
-file). The harness runs with scripted evidence, and the owner's audit with a scripted model, so no
+file). The harness runs with scripted evidence, and the security review with a scripted model, so no
 tool builds, browsers or model calls run. Run with `uv run pytest -m e2e e2e/test_operations.py -s`;
 it builds the subnet image twice.
 """
@@ -266,9 +266,6 @@ def start_owner(d: Deployment, image: str) -> None:
             "OPENWARE_S3_SECRET_KEY": "openwaresecret",
             "OPENWARE_S3_REGION": "",
             "OPENWARE_S3_SECURE": "false",
-            "OPENWARE_MODEL_URL": "",
-            "OPENWARE_MODEL": "",
-            "OPENWARE_MODEL_API_KEY": "",
             "OPENWARE_RELEASE_API": "",
             "OPENWARE_RELEASE_TOKEN": "",
         },

@@ -23,7 +23,7 @@
 	],
 	"properties": {
 		"schema_version": { "const": 1 },
-		"mode": { "enum": ["check", "promotion"] },
+		"mode": { "enum": ["check", "full"] },
 		"project": { "type": "string", "minLength": 1 },
 		"base_commit": { "type": "string", "pattern": "^[0-9a-f]{7,40}$" },
 		"status": { "enum": ["passed", "failed", "error"] },

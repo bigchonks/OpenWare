@@ -10,6 +10,7 @@ import {
 	ReleaseReader,
 	releaseKeys,
 } from "@openware/platform/store";
+import type { Review } from "./reviews.ts";
 
 /** The R2 bucket API with writes, which only the release service has. */
 export interface WritableBucket extends Bucket {
@@ -26,6 +27,8 @@ export const DEFAULT_SCHEDULE: Schedule = { enabled: true, hours_utc: [9] };
 
 const SCHEDULE_KEY = "config/schedule.json";
 const PROMOTED_KEY = "releases/production/promoted";
+const HELD_KEY = "releases/production/held";
+const reviewKey = (tool: string, build: string) => `reviews/${tool}/${build}.json`;
 /** How far back the first, short listing of an environment's history reaches. */
 const RECENT_MS = 30 * 24 * 3_600_000;
 
@@ -37,7 +40,8 @@ export interface StoredFile {
 
 /**
  * Reads and writes the releases bucket. On top of the layout the platform reads
- * (`releaseKeys`), it keeps the promotion schedule and the id of the staging release last promoted.
+ * (`releaseKeys`), it keeps the promotion schedule, the id of the staging release last promoted, the
+ * tools the last scheduled promotion held back and the security reviews of staging builds.
  */
 export class ReleaseStore extends ReleaseReader {
 	private readonly bucket: WritableBucket;
@@ -105,6 +109,24 @@ export class ReleaseStore extends ReleaseReader {
 
 	async setLastPromoted(id: string): Promise<void> {
 		await this.bucket.put(PROMOTED_KEY, id);
+	}
+
+	/** The ids of the tools whose new build the last scheduled promotion did not take. */
+	async held(): Promise<string[]> {
+		return (await this.json<string[]>(HELD_KEY)) ?? [];
+	}
+
+	async setHeld(tools: string[]): Promise<void> {
+		await this.bucket.put(HELD_KEY, JSON.stringify(tools));
+	}
+
+	review(tool: string, build: string): Promise<Review | null> {
+		return this.json<Review>(reviewKey(tool, build));
+	}
+
+	/** Stores a review, in place of any earlier review of the same build. */
+	async saveReview(review: Review): Promise<void> {
+		await this.bucket.put(reviewKey(review.tool, review.build), JSON.stringify(review));
 	}
 
 	buildRecord(tool: string, build: string): Promise<BuildRecord | null> {

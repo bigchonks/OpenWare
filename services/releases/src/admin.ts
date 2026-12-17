@@ -8,14 +8,23 @@ import {
 import {
 	BUILD_ID,
 	COMMIT,
-	ENVIRONMENTS,
+	type Environment,
 	isEnvironment,
 	RELEASE_ID,
+	type Release,
 	TOOL_ID,
 	type ToolRelease,
 	toolListProblems,
 } from "@openware/platform/release";
-import { promote, publishStaging, Refusal, rollback, scheduleProblem } from "./operations.ts";
+import {
+	changedTools,
+	promote,
+	publishStaging,
+	Refusal,
+	rollback,
+	scheduleProblem,
+} from "./operations.ts";
+import { type Review, reviewFrom, reviewProblem } from "./reviews.ts";
 import { signingRequest, type UpdateSigner } from "./signing.ts";
 import type { ReleaseStore, Schedule, StoredFile } from "./store.ts";
 
@@ -135,29 +144,56 @@ async function build(context: AdminContext, request: Request, path: string[]) {
 	return json(200, record);
 }
 
+/** The review of each staging build production does not serve, by tool id: null until one is stored. */
+async function pendingReviews(
+	store: ReleaseStore,
+	staging: Release | null,
+	production: Release | null,
+): Promise<Record<string, Review | null>> {
+	const changed = changedTools(staging?.tools ?? [], production?.tools ?? []);
+	const reviews = await Promise.all(changed.map((tool) => store.review(tool.id, tool.build)));
+	return Object.fromEntries(changed.map((tool, index) => [tool.id, reviews[index] ?? null]));
+}
+
 async function state(context: AdminContext): Promise<Response> {
 	const { store } = context;
 	const now = context.now();
-	const [environments, schedule, lastPromoted, disabledTools] = await Promise.all([
-		Promise.all(
-			ENVIRONMENTS.map(async (environment) => {
-				const [current, history] = await Promise.all([
-					store.current(environment),
-					store.latest(environment, HISTORY_SHOWN, now),
-				]);
-				return [environment, { current, history }] as const;
-			}),
-		),
+	const environment = async (name: Environment) => {
+		const [current, history] = await Promise.all([
+			store.current(name),
+			store.latest(name, HISTORY_SHOWN, now),
+		]);
+		return { current, history };
+	};
+	const [staging, production, schedule, lastPromoted, disabledTools, held] = await Promise.all([
+		environment("staging"),
+		environment("production"),
 		store.schedule(),
 		store.lastPromoted(),
 		store.disabledTools(),
+		store.held(),
 	]);
 	return json(200, {
-		environments: Object.fromEntries(environments),
+		environments: { staging, production },
 		schedule,
 		last_promoted: lastPromoted,
 		disabled_tools: disabledTools,
+		reviews: await pendingReviews(store, staging.current, production.current),
+		held,
 	});
+}
+
+async function putReview(context: AdminContext, request: Request, path: string[]) {
+	const [tool = "", build = ""] = path;
+	if (!TOOL_ID.test(tool)) throw new Refusal(400, "tool must be a tool id");
+	if (!BUILD_ID.test(build)) throw new Refusal(400, "build must be a build id");
+	if (path.length > 2) throw new Refusal(404, "Unknown admin endpoint");
+	const body = await readBody(request);
+	const problem = reviewProblem(body);
+	if (problem !== null) throw new Refusal(400, problem);
+	const review = reviewFrom(tool, build, body, context.now());
+	await context.store.saveReview(review);
+	return json(200, { review });
 }
 
 async function release(context: AdminContext, request: Request): Promise<Response> {
@@ -229,6 +265,7 @@ const ENDPOINTS: Record<string, Partial<Record<string, Endpoint>>> = {
 				: Promise.reject(new Refusal(404, "Unknown admin endpoint")),
 	},
 	disabled: { PUT: (context, request) => disabled(context, request) },
+	reviews: { PUT: putReview },
 	schedule: { PUT: (context, request) => schedule(context, request) },
 	sign: { POST: (context, request) => sign(context, request) },
 	"signing-key": {

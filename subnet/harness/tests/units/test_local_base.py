@@ -60,7 +60,7 @@ def test_a_base_builds_a_native_tools_headless_binary_only_for_a_native_project_
         shutil.copytree(SCHEMAS, target / "schemas")
         return target
 
-    def run_command(argv: tuple[str, ...], *_: object) -> StepResult:
+    def run_command(argv: tuple[str, ...], *_: object, **__: object) -> StepResult:
         ran.append(argv)
         return StepResult(0, "")
 
@@ -77,6 +77,54 @@ def test_a_base_builds_a_native_tools_headless_binary_only_for_a_native_project_
     assert ran[before:] == list(native_headless("app"))
 
 
+def test_with_the_sandbox_an_install_copies_and_is_sealed_and_only_the_build_writes_turbo(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ran: list[tuple[str, tuple[Path, ...]]] = []
+    sealed: list[tuple[str, Path]] = []
+
+    def run_command(argv: tuple[str, ...], *_: object, writes: tuple[Path, ...] = ()) -> StepResult:
+        ran.append((" ".join(argv[:3]), writes))
+        return StepResult(0 if argv[1] == "install" else 1, "")
+
+    monkeypatch.setattr(base, "run_command", run_command)
+    monkeypatch.setattr(base, "build_command", lambda *_, **__: ("pnpm", "turbo", "build"))
+    monkeypatch.setattr(base.sandbox, "active", object)
+    monkeypatch.setattr(base.sandbox, "seal", lambda path, keep=(): sealed.append(("seal", path)))
+    monkeypatch.setattr(base.sandbox, "hand_over", lambda path: sealed.append(("hand over", path)))
+    monkeypatch.setattr(base.sandbox, "seal_entries", lambda path: sealed.append(("entries", path)))
+    repo, cache = tmp_path / "repo", tmp_path / "cache"
+    with pytest.raises(HarnessError):
+        base.build_tree(repo, cache, tmp_path / "logs", "c" * 40, projects=())
+    install = base.install_command(cache / "pnpm-store", copy=True)
+    assert "--package-import-method=copy" in install
+    assert ran == [
+        (" ".join(install[:3]), (cache / "pnpm-store",)),
+        ("pnpm turbo build", (cache / "turbo",)),
+    ]
+    assert sealed == [
+        ("seal", repo / "node_modules"),
+        ("hand over", repo),
+        ("entries", cache / "turbo"),
+    ], "a build that fails still has what it added to the cache sealed"
+
+
+def test_a_built_base_has_its_dependencies_and_vendored_crates_sealed_before_it_is_read(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    commit, cache = "c" * 40, tmp_path / "cache"
+    repo = cache / "bases" / commit / "repo"
+    (repo / "product").mkdir(parents=True)
+    (repo / "product/projects.yaml").write_text(PROJECTS)
+    shutil.copytree(SCHEMAS, repo / "schemas")
+    (repo.parent / "built").write_text(commit)
+    (repo.parent / "headless-app").write_text(commit)
+    sealed: list[Path] = []
+    monkeypatch.setattr(base.sandbox, "seal", lambda path, keep=(): sealed.append(path))
+    base.built_tree(tmp_path, commit, cache, ("app",))
+    assert sealed == [repo / "node_modules", repo / "target/native-vendor"]
+
+
 def test_only_a_tool_that_does_not_compile_is_recorded_as_having_no_headless_binary(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -89,7 +137,7 @@ def test_only_a_tool_that_does_not_compile_is_recorded_as_having_no_headless_bin
     marker = directory / "headless-app"
     results: dict[str, StepResult] = {}
 
-    def run_command(argv: tuple[str, ...], *_: object) -> StepResult:
+    def run_command(argv: tuple[str, ...], *_: object, **__: object) -> StepResult:
         return results.get(argv[0], StepResult(0, ""))
 
     monkeypatch.setattr(base, "run_command", run_command)
@@ -215,7 +263,7 @@ def test_a_bases_static_steps_fail_it_only_by_its_own_fault_and_a_native_tools_r
     jobs: list[int] = []
     errors: list[HarnessError] = []
 
-    def run_static(steps: list[Step], *args: object) -> None:
+    def run_static(steps: list[Step], *args: object, **_: object) -> None:
         jobs.append(args[-1])  # type: ignore[arg-type]
         assert "rust-lint" not in [step.name for step in steps] or args[-1] == 1
         if errors:

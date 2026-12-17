@@ -17,6 +17,7 @@
 		"entitlements.check",
 		"cloud.list",
 		"cloud.open",
-		"cloud.save"
+		"cloud.save",
+		"session.state"
 	]
 }

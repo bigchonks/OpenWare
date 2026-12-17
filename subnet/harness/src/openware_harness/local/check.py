@@ -2,7 +2,7 @@
 
 It runs the static steps, the build and the project's validation tests: code tests, one per spec
 criterion and bug, run in Node against the tool's headless session. No browser runs. The owner's
-winner check (winner.py) covers the interface, once per round and only on the winner; the promotion
+winner check (winner.py) covers the interface, once per round and only on the winner; the sim's full
 test runs it on staging as well.
 """
 
@@ -67,7 +67,7 @@ class CheckInputs:
     ports: tuple[int, int]
     work: Path
     jobs: int = 3
-    mode: Literal["check", "promotion"] = "check"
+    mode: Literal["check", "full"] = "check"
 
 
 @dataclass(frozen=True, slots=True)
@@ -167,7 +167,7 @@ def _steps(run: _Run) -> tuple[list[Step], list[Step], list[Step]]:
         crates,
         any("/crates/" in p for p in touched),
         step_paths(inputs.work),
-        promotion=inputs.mode == "promotion",
+        full=inputs.mode == "full",
         native=inputs.project.native,
     )
     first = [s for s in steps if s.name in ("wasm", "vendor")]
@@ -183,22 +183,27 @@ def _static_and_build(run: _Run) -> None:
     timeouts = inputs.scoring.limits.step_seconds
     logs = inputs.work / "logs"
     env = command_env()
-    run_sequence(first, inputs.tree, env, timeouts, logs, run.gates)
+    # Beside the tree and the logs, the steps write only Vitest's cache: the metrics file is
+    # standard output, which the check writes itself.
+    writes = (Path(step_paths(inputs.work).vitest_cache),)
+    run_sequence(first, inputs.tree, env, timeouts, logs, run.gates, writes=writes)
     failure: HarnessError | None = None
     jobs = static_jobs(inputs.jobs, native=inputs.project.native)
     try:
-        run_static(static, inputs.tree, env, timeouts, logs, run.gates, jobs)
+        run_static(static, inputs.tree, env, timeouts, logs, run.gates, jobs, writes=writes)
     except HarnessError as error:
         failure = error
-    if inputs.mode == "promotion":
+    if inputs.mode == "full":
         # One at a time: the repository's own test run is parallel and would starve the others.
         try:
-            run_static(REPOSITORY_STEPS, inputs.tree, env, timeouts, logs, run.gates, 1)
+            run_static(
+                REPOSITORY_STEPS, inputs.tree, env, timeouts, logs, run.gates, 1, writes=writes
+            )
         except HarnessError as error:
             failure = failure or error
     if failure is not None:
         raise failure
-    run_sequence(build, inputs.tree, env, timeouts, logs, run.gates)
+    run_sequence(build, inputs.tree, env, timeouts, logs, run.gates, writes=writes)
     run.metrics = json.loads((inputs.work / "metrics.json").read_text(encoding="utf-8"))
 
 
@@ -256,7 +261,7 @@ def _newly_and_replacements(run: _Run) -> None:
 
 
 def _interface(run: _Run) -> None:
-    """The promotion test's interface check on staging itself, in every browser: every check of an
+    """The full test's interface check on staging itself, in every browser: every check of an
     implemented command, every tool browser test and the accessibility spec must pass."""
     inputs = run.inputs
     outcomes = acceptance_outcomes(run.code.outcomes if run.code else {}, inputs.project.id)
@@ -265,7 +270,7 @@ def _interface(run: _Run) -> None:
     found = check_tree(
         InterfaceInputs(
             inputs.tree, inputs.project, inputs.spec, inputs.ports, inputs.work / "interface",
-            limit, inputs.jobs, promotion=True, met=met,
+            limit, inputs.jobs, met=met,
         ),
         inputs.scoring,
         build=inputs.project.native,
@@ -303,7 +308,7 @@ def _gates(run: _Run) -> None:
     if inputs.mode == "check":
         run.gates.run("scope", lambda: _scope(run))
     else:
-        run.gates.skip("scope", "The promotion test checks the whole staging commit")
+        run.gates.skip("scope", "The full test checks the whole staging commit")
     _static_and_build(run)
     if inputs.mode == "check":
         base_metrics = tool_metrics(inputs.base.metrics, run.tool)
@@ -312,7 +317,7 @@ def _gates(run: _Run) -> None:
             "ratchet", lambda: check_ratchet(base_metrics, candidate, inputs.scoring.ratchet)
         )
     else:
-        run.gates.skip("ratchet", "The promotion test runs on the staging commit itself")
+        run.gates.skip("ratchet", "The full test runs on the staging commit itself")
     run.gates.run("tests", lambda: _validation(run))
     if inputs.mode == "check":
         _score(run)

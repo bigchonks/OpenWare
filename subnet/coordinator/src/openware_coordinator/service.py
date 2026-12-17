@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from openware_chain.chain import Neuron
 from openware_chain.keys import Keys
+from openware_coordinator import audit_model
 from openware_coordinator.blobs import BlobStore
 from openware_coordinator.repo import main_commit
 from openware_coordinator.settings import Settings
@@ -101,6 +102,7 @@ class Coordinator:
             evidence_script=self.settings.evidence_script,
             screen_only=screen_only,
             merge_check=merge_check,
+            model=audit_model.load(self.settings) if merge_check else None,
         )
 
     def validators(self) -> list[dict[str, float | str]]:

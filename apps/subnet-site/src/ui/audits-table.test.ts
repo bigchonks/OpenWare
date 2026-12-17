@@ -15,6 +15,7 @@ const audit = (
 	severity,
 	findings: [],
 	message: "",
+	merged: true,
 	created_at: `2026-11-05T0${id}:00:00+00:00`,
 });
 

@@ -27,7 +27,7 @@ SERVER = ("node", "services/platform/src/local/server.ts")
 METRICS = (*OPENWARE, "metrics", "--json")
 REGISTRY = (*OPENWARE, "registry")
 
-# The promotion test adds the repository-wide checks of `pnpm check`, without the accounts tests,
+# The sim's full test adds the repository-wide checks of `pnpm check`, without the accounts tests,
 # which start their own Postgres in Docker. One package's tests run at a time, so jsdom tests are not
 # starved into Vitest's time limit on a small host.
 REPOSITORY_STEPS = [
@@ -64,16 +64,16 @@ def local_steps(
     crates_changed: bool,
     paths: StepPaths,
     *,
-    promotion: bool = False,
+    full: bool = False,
     native: bool = False,
 ) -> list[Step]:
-    """The harness's candidate steps. The shell build is left out, except in the promotion test:
+    """The harness's candidate steps. The shell build is left out, except in the sim's full test:
     the shell is protected, so a candidate carries the base's build. The security scan runs in
-    every check, so nothing that fails it reaches staging and then blocks promotion. A native tool
+    every check, so nothing that fails it reaches staging and then fails the full test. A native tool
     has its own steps, with no shell to build."""
     if native:
         return native_steps(tool, paths)
-    return candidate_steps(tool, crates, crates_changed, paths, security=True, shell=promotion)
+    return candidate_steps(tool, crates, crates_changed, paths, security=True, shell=full)
 
 
 def static_jobs(jobs: int, *, native: bool) -> int:
@@ -83,9 +83,13 @@ def static_jobs(jobs: int, *, native: bool) -> int:
     return 1 if native else jobs
 
 
-def install_command(store: Path | None) -> Command:
+def install_command(store: Path | None, *, copy: bool = False) -> Command:
+    """Installs from the lockfile, with the packages in `store`. With `copy`, the installed files
+    are copies, not links to the store's own files, so a tree's dependencies can be made
+    read-only without making the store's files so."""
     store_args = (f"--store-dir={store}",) if store else ()
-    return ("pnpm", "install", "--frozen-lockfile", "--prefer-offline", *store_args)
+    copy_args = ("--package-import-method=copy",) if copy else ()
+    return ("pnpm", "install", "--frozen-lockfile", "--prefer-offline", *store_args, *copy_args)
 
 
 def build_command(repo: Path, turbo_cache: Path | None, *, force: bool = False) -> Command:

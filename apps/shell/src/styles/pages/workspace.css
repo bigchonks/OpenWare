@@ -1,13 +1,31 @@
-/* The app workspace at /t/<id>: a compact app bar, and the app filling the rest of the viewport. */
+/*
+ * The app workspace at /t/<id>: the sessions sidebar beside a compact bar and the sessions open in
+ * this tab, one on screen. It stays in place out of sight while the site's pages show, so the
+ * sessions keep running.
+ */
 .workspace {
+	--sidebar-width: 264px;
+	--chrome: color-mix(in srgb, var(--openware-surface-sunken) 55%, var(--openware-surface));
+	--bar-height: 48px;
+	position: fixed;
+	inset: 0;
 	display: flex;
-	flex-direction: column;
-	block-size: 100dvh;
 	min-block-size: 0;
+	background: var(--openware-bg);
+}
+
+.workspace[data-hidden] {
+	visibility: hidden;
+}
+
+.workspace__column {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	min-inline-size: 0;
 }
 
 .workspace-bar {
-	--bar-height: calc(var(--openware-control-height) + var(--openware-space-3));
 	position: relative;
 	z-index: var(--openware-z-header);
 	display: flex;
@@ -15,46 +33,35 @@
 	align-items: center;
 	gap: var(--openware-space-2);
 	block-size: var(--bar-height);
-	padding-inline: var(--openware-space-2);
-	background: var(--openware-surface-sunken);
+	padding-inline: var(--openware-space-4) var(--openware-space-3);
+	background: var(--chrome);
 	border-block-end: 1px solid var(--openware-border);
-	transition: block-size var(--motion) var(--openware-easing);
 }
 
-.workspace-bar__home {
-	display: inline-flex;
+.workspace[data-sidebar="closed"] .workspace-bar {
+	padding-inline-start: var(--openware-space-2);
+}
+
+.workspace-bar__toggle {
 	flex: none;
-	align-items: center;
-	justify-content: center;
-	inline-size: var(--openware-control-height);
-	block-size: var(--openware-control-height);
-	border-radius: var(--openware-radius);
-	transition: background-color var(--motion-fast) var(--openware-easing);
-}
-
-.workspace-bar__home:hover {
-	background: var(--openware-surface-hover);
 }
 
 .workspace-bar__title {
+	display: flex;
+	align-items: center;
+	gap: var(--openware-space-3);
+	min-inline-size: 0;
+}
+
+.workspace-bar__heading {
 	display: flex;
 	align-items: center;
 	gap: var(--openware-space-2);
 	min-inline-size: 0;
 	margin: 0;
 	font-size: var(--openware-font-size-md);
-	font-weight: var(--openware-font-weight-medium);
-	letter-spacing: 0;
-}
-
-/* A divider between the Openware mark and the app. */
-.workspace-bar__title::before {
-	content: "";
-	flex: none;
-	inline-size: 1px;
-	block-size: var(--openware-space-5);
-	margin-inline-end: var(--openware-space-1);
-	background: var(--openware-border);
+	font-weight: 600;
+	letter-spacing: -0.005em;
 }
 
 .workspace-bar__name {
@@ -63,35 +70,51 @@
 	white-space: nowrap;
 }
 
-.workspace-bar__actions {
-	display: flex;
+.workspace-bar__app {
+	flex: none;
+	color: var(--openware-text-subtle);
+	font-size: var(--openware-font-size-sm);
+	white-space: nowrap;
+}
+
+/* Where the session's state is: a dot and a word, amber while it is kept only in this tab. */
+.workspace-bar__save {
+	display: inline-flex;
 	flex: none;
 	align-items: center;
-	gap: var(--openware-space-1);
-	margin-inline-start: auto;
+	gap: 6px;
+	color: var(--openware-text-subtle);
+	font-size: var(--openware-font-size-sm);
+	white-space: nowrap;
 }
 
-.workspace-bar__actions .button {
-	padding-inline: var(--openware-space-3);
+.workspace-bar__save::before {
+	content: "";
+	inline-size: 6px;
+	block-size: 6px;
+	border-radius: 50%;
+	background: var(--openware-success);
 }
 
-.workspace-bar__actions .icon {
-	color: var(--openware-text-muted);
+.workspace-bar__save[data-status="saving"]::before {
+	background: var(--openware-info);
 }
 
-.workspace-bar__actions .button:hover .icon,
-.workspace-bar__actions .button[aria-pressed="true"] .icon {
-	color: currentColor;
+.workspace-bar__save:is([data-status="unsaved"], [data-status="failed"]) {
+	color: var(--openware-warning);
 }
 
-/* Narrow screens keep the bar to icons; the labels stay as accessible names. */
+.workspace-bar__save:is([data-status="unsaved"], [data-status="failed"])::before {
+	background: currentColor;
+}
+
+/* Narrow screens keep the bar to the session's name; the save state stays as accessible text. */
 @media (max-width: 719.98px) {
-	.workspace-bar__actions .button {
-		inline-size: var(--openware-control-height);
-		padding: 0;
+	.workspace-bar__app {
+		display: none;
 	}
 
-	.workspace-bar__label {
+	.workspace-bar__save {
 		position: absolute;
 		inline-size: 1px;
 		block-size: 1px;
@@ -99,99 +122,27 @@
 		clip-path: inset(50%);
 		white-space: nowrap;
 	}
-
-	/* The Language select shows only its icon; the native picker still lists the choices. */
-	.workspace-bar .picker select,
-	.workspace-bar .picker select:hover {
-		field-sizing: fixed;
-		inline-size: var(--openware-control-height);
-		padding: 0;
-		color: transparent;
-	}
-
-	.workspace-bar .picker option {
-		color: var(--openware-text);
-	}
-
-	.workspace-bar .picker__icon {
-		inset-inline-start: var(--openware-space-2);
-	}
-
-	.workspace-bar .picker__chevron {
-		display: none;
-	}
-}
-
-/* Focus mode: a slim strip with the app name, the control that leaves it and the Language select. */
-.workspace[data-focus] .workspace-bar {
-	--bar-height: calc(var(--openware-control-height-small) + var(--openware-space-1));
-	padding-inline: var(--openware-space-3) var(--openware-space-2);
-}
-
-.workspace[data-focus]
-	:is(
-		.workspace-bar__home,
-		.workspace-bar__title .app-tile,
-		.workspace-bar__actions > :not(.workspace-bar__focus, .picker)
-	) {
-	display: none;
-}
-
-/* The Language select stays reachable as an icon the height of the strip. */
-.workspace[data-focus] .picker select,
-.workspace[data-focus] .picker select:hover {
-	field-sizing: fixed;
-	inline-size: var(--openware-control-height-small);
-	min-block-size: var(--openware-control-height-small);
-	padding: 0;
-	color: transparent;
-}
-
-.workspace[data-focus] .picker option {
-	color: var(--openware-text);
-}
-
-.workspace[data-focus] .picker__icon {
-	inset-inline-start: var(--openware-space-1);
-}
-
-.workspace[data-focus] .picker__chevron {
-	display: none;
-}
-
-.workspace[data-focus] .workspace-bar__title {
-	font-size: var(--openware-font-size-xs);
-	color: var(--openware-text-muted);
-}
-
-.workspace[data-focus] .workspace-bar__title::before {
-	display: none;
-}
-
-.workspace[data-focus] .workspace-bar__focus {
-	min-block-size: var(--openware-control-height-small);
-	padding-inline: var(--openware-space-2);
-	gap: var(--openware-space-1);
-	font-size: var(--openware-font-size-xs);
-}
-
-/* The strip is barely taller than the control, so its focus ring sits inside the button. */
-.workspace[data-focus] .workspace-bar__focus:focus-visible {
-	outline-offset: -2px;
-}
-
-@media (max-width: 719.98px) {
-	.workspace[data-focus] .workspace-bar__focus {
-		inline-size: var(--openware-control-height-small);
-		padding: 0;
-	}
 }
 
 .workspace__main {
+	position: relative;
 	display: flex;
 	flex: 1;
 	flex-direction: column;
 	min-block-size: 0;
+}
+
+/* Every open session fills the workspace; those not on screen keep their size, out of sight. */
+.workspace__session {
+	position: absolute;
+	inset: 0;
+	display: flex;
+	flex-direction: column;
+	visibility: hidden;
+}
+
+.workspace__session[data-shown] {
+	visibility: inherit;
 }
 
 .workspace__main > .page {

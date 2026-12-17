@@ -5,7 +5,6 @@ from typing import Any
 
 from devsim.tests.sim_fixture import GIT
 from openware_devsim import gitrepo
-from openware_devsim.promote import Promoter
 from openware_devsim.publish import Publisher
 from openware_devsim.settings import Settings
 from openware_devsim.store import Store
@@ -97,49 +96,33 @@ def built(root: Path, content: str) -> Path:
     return tree
 
 
-def test_reconcile_restores_production_through_staging_then_staging(
+def test_reconcile_publishes_the_staging_head_and_the_site_shows_it(
     settings: Settings, tmp_path: Path
 ) -> None:
-    production = gitrepo.head(settings.repo, "production")
-    clone = tmp_path / "clone"
-    subprocess.run(
-        [*GIT, "clone", "-q", "--branch", "staging", str(settings.repo), str(clone)], check=True
-    )
-    subprocess.run([*GIT, "commit", "-q", "--allow-empty", "-m", "merge"], cwd=clone, check=True)
-    subprocess.run([*GIT, "push", "-q", "origin", "HEAD:staging"], cwd=clone, check=True)
-    staging = gitrepo.head(settings.repo, "staging")
-    trees = {production: built(tmp_path / "prod", "old"), staging: built(tmp_path / "stag", "new")}
+    staging = _next_commit(settings, tmp_path)
+    tree = built(tmp_path / "stag", "new")
     stale = OTHER | {"id": "pdf-toolkit", "project": "pdf-toolkit", "build": "f" * 32}
     api = FakeReleases([OTHER, stale], [OTHER, stale])
     store = Store(settings.db)
-    publisher = Publisher(settings.repo, store, lambda: ("pdf-toolkit",), trees.get, api)
+    publisher = Publisher(settings.repo, store, lambda: ("pdf-toolkit",), {staging: tree}.get, api)
 
-    actions = publisher.reconcile()
+    assert publisher.reconcile() == [f"published {staging[:9]}"]
 
-    prod_build = build_id(digest_tree(trees[production] / "tools/pdf-toolkit/dist"))
-    staging_build = build_id(digest_tree(trees[staging] / "tools/pdf-toolkit/dist"))
-    assert actions == [
-        f"production restored to {production[:9]}",
-        f"staging published at {staging[:9]}",
-    ]
-    assert api.calls == [
-        "upload pdf-toolkit",
-        f"publish {production[:6]}",
-        "promote",
-        "upload pdf-toolkit",
-        f"publish {staging[:6]}",
-    ]
+    staging_build = build_id(digest_tree(tree / "tools/pdf-toolkit/dist"))
+    assert api.calls == ["upload pdf-toolkit", f"publish {staging[:6]}", "promote"]
+    assert api.current["production"] == api.current["staging"]
     assert {t["id"]: t["build"] for t in api.current["production"]} == {
-        "example": OTHER["build"],
-        "pdf-toolkit": prod_build,
-    }
-    assert {t["id"]: t["build"] for t in api.current["staging"]} == {
         "example": OTHER["build"],
         "pdf-toolkit": staging_build,
     }
     assert next(t for t in api.current["staging"] if t["id"] == "pdf-toolkit")["commit"] == staging
     assert publisher.reconcile() == []
-    assert [row["environment"] for row in store.published("staging")] == ["staging", "staging"]
+    assert [row["build"] for row in store.published("production")] == [staging_build]
+
+    api.current["production"] = [OTHER]  # as after a platform restart that promoted its own tree
+    assert publisher.reconcile() == [f"published {staging[:9]}"]
+    assert api.calls[3:] == ["promote"], "staging still shows the builds, so only the site moves"
+    assert api.current["production"] == api.current["staging"]
 
 
 def test_without_a_build_nothing_is_published(settings: Settings) -> None:
@@ -174,29 +157,29 @@ def test_a_packaged_desktop_tool_is_published_with_the_downloads_its_build_lists
         packaged=lambda commit, project: (commit, project) in packaged,
     )
 
-    publisher.ensure_staging(staging)
+    publisher.reconcile()
     assert [t["id"] for t in api.current["staging"]] == ["pdf-toolkit"]
 
     (tree / "tools/editor/dist").mkdir(parents=True)
     (tree / "tools/editor/dist/editor.tar.gz").write_text("app")
     (tree / "tools/editor/dist/downloads.json").write_text(json.dumps(downloads))
-    publisher.ensure_staging(staging)
+    publisher.reconcile()
     assert [t["id"] for t in api.current["staging"]] == ["pdf-toolkit"], (
         "a dist folder that packaging did not write came with the commit"
     )
 
     packaged.add((staging, "editor"))
-    publisher.ensure_staging(staging)
+    publisher.reconcile()
 
-    entries = {t["id"]: t for t in api.current["staging"]}
+    entries = {t["id"]: t for t in api.current["production"]}
     assert entries["editor"]["downloads"] == downloads
     assert "downloads" not in entries["pdf-toolkit"]
-    assert api.calls[-2:] == ["upload editor", f"publish {staging[:6]}"]
+    assert api.calls[-3:] == ["upload editor", f"publish {staging[:6]}", "promote"]
     assert "version" not in entries["editor"], "packaged without a version"
 
     (tree / "tools/editor/dist/version.txt").write_text("0.3.7\n")
-    publisher.ensure_staging(staging)
-    assert next(t for t in api.current["staging"] if t["id"] == "editor")["version"] == "0.3.7"
+    publisher.reconcile()
+    assert next(t for t in api.current["production"] if t["id"] == "editor")["version"] == "0.3.7"
 
 
 def test_a_browser_tool_cannot_name_downloads_or_its_version_in_its_build(
@@ -211,7 +194,7 @@ def test_a_browser_tool_cannot_name_downloads_or_its_version_in_its_build(
     publisher = Publisher(
         settings.repo, Store(settings.db), lambda: ("pdf-toolkit",), {staging: tree}.get, api
     )
-    publisher.ensure_staging(staging)
+    publisher.reconcile()
     entry = api.current["staging"][0]
     assert "downloads" not in entry and "browser" not in entry
     version = tool_version(settings.repo, staging, "tools/pdf-toolkit", WINDOW_INPUTS)
@@ -234,7 +217,7 @@ def test_a_browser_tool_gets_its_desktop_version_once_packaging_wrote_the_downlo
         api,
         packaged=lambda commit, project: (commit, project) in packaged,
     )
-    publisher.ensure_staging(staging)
+    publisher.reconcile()
     alone = api.current["staging"][0]
     assert "downloads" not in alone and "browser" not in alone, "the browser app does not wait"
 
@@ -246,19 +229,14 @@ def test_a_browser_tool_gets_its_desktop_version_once_packaging_wrote_the_downlo
     (dist / "downloads.json").write_text(json.dumps(downloads))
     (dist / "version.txt").write_text("0.0.7\n")
     packaged.add((staging, "pdf-toolkit"))
-    publisher.ensure_staging(staging)
-    entry = api.current["staging"][0]
+    publisher.reconcile()
+    entry = api.current["production"][0]
     assert entry["downloads"] == downloads and entry["browser"] is True
     assert entry["version"] == "0.0.7", "the version the downloads were signed with"
     assert entry["build"] == build_id(digest_tree(dist)) != alone["build"]
-    assert api.calls == [
-        "upload pdf-toolkit",
-        f"publish {staging[:6]}",
-        "upload pdf-toolkit",
-        f"publish {staging[:6]}",
-    ]
-    publisher.ensure_staging(staging)
-    assert len(api.calls) == 4, "a packaged head is published once more and then stands"
+    assert api.calls == ["upload pdf-toolkit", f"publish {staging[:6]}", "promote"] * 2
+    publisher.reconcile()
+    assert len(api.calls) == 6, "a packaged head is published once more and then stands"
 
 
 def test_an_entry_carries_the_tools_version_and_its_latest_changes(
@@ -284,7 +262,7 @@ def test_an_entry_carries_the_tools_version_and_its_latest_changes(
         api,
         Changes(),  # type: ignore[arg-type]
     )
-    publisher.ensure_staging(staging)
+    publisher.reconcile()
     entry = api.current["staging"][0]
     expected = tool_version(settings.repo, staging, "tools/pdf-toolkit", WINDOW_INPUTS)
     assert entry["version"] == expected and expected.count(".") == 2
@@ -298,7 +276,7 @@ def test_an_entry_carries_the_tools_version_and_its_latest_changes(
     assert native.inputs("editor") == PACKAGE_INPUTS
 
 
-def test_the_sim_turns_scheduled_promotion_off_since_it_promotes_after_its_own_test(
+def test_the_sim_turns_scheduled_promotion_off_since_it_promotes_every_publish_itself(
     settings: Settings,
 ) -> None:
     api = FakeReleases([OTHER], [OTHER])
@@ -389,7 +367,7 @@ def test_a_tool_whose_build_output_cannot_be_read_is_left_out_and_keeps_its_entr
     (tree / "tools/pdf-toolkit/dist/a b.txt").unlink()
     (tree / "tools/editor/dist/downloads.json").write_text('{"os": "linux"}')
     assert set(publisher.builds(staging) or {}) == {"pdf-toolkit"}, "a list of downloads is a list"
-    publisher.ensure_staging(staging)
+    publisher.reconcile()
     entries = {t["id"]: t for t in api.current["staging"]}
     assert entries["editor"] == earlier, "the tool that cannot be read keeps what it had"
     assert entries["pdf-toolkit"]["commit"] == staging and set(entries) == {
@@ -397,25 +375,6 @@ def test_a_tool_whose_build_output_cannot_be_read_is_left_out_and_keeps_its_entr
         "editor",
         "pdf-toolkit",
     }
-
-
-def test_a_promotion_that_fails_in_any_way_is_ended_and_says_why(
-    settings: Settings, monkeypatch: Any
-) -> None:
-    store = Store(settings.db)
-    publisher = Publisher(settings.repo, store, lambda: (), lambda _: None, None)
-    promoter = Promoter(settings, store, lambda _: None, publisher)  # type: ignore[arg-type,return-value]
-
-    def unreadable(commit: str, work: Path) -> dict[str, Any]:
-        raise KeyError("priority")
-
-    monkeypatch.setattr(promoter, "bigger_test", unreadable)
-    promotion = store.add_promotion()
-    promoter.run(promotion)
-    found = store.promotion(promotion)
-    assert found is not None
-    assert (found["status"], found["message"]) == ("error", "KeyError: 'priority'")
-    assert found["finished_at"] is not None
 
 
 def test_an_entry_another_publisher_adds_during_the_uploads_stays_in_the_release(
@@ -437,5 +396,5 @@ def test_an_entry_another_publisher_adds_during_the_uploads_stays_in_the_release
     publisher = Publisher(
         settings.repo, Store(settings.db), lambda: ("pdf-toolkit",), {staging: tree}.get, api
     )
-    publisher.ensure_staging(staging)
-    assert {t["id"] for t in api.current["staging"]} == {"pdf-toolkit", "openware"}
+    publisher.reconcile()
+    assert {t["id"] for t in api.current["production"]} == {"pdf-toolkit", "openware"}

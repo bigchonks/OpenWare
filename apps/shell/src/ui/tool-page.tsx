@@ -8,6 +8,7 @@ import {
 	untrack,
 } from "solid-js";
 import { hostTool, type ToolHost } from "../bridge/host.ts";
+import { NO_SESSION, type SessionLink } from "../bridge/session-link.ts";
 import { releases, type ShellTool } from "../releases.ts";
 import { bannerText, handoffState } from "../services/handoff.ts";
 import { languageState } from "../services/language.ts";
@@ -97,7 +98,7 @@ interface Session {
 	restarted: boolean;
 }
 
-function ToolFrame(props: { session: Session; onReload: () => void }) {
+function ToolFrame(props: { session: Session; link: SessionLink; onReload: () => void }) {
 	const tool = props.session.tool;
 	const [stopped, setStopped] = createSignal(false);
 	const start = createStartWatch();
@@ -125,7 +126,11 @@ function ToolFrame(props: { session: Session; onReload: () => void }) {
 	function attach(element: HTMLIFrameElement): void {
 		frame = element;
 		const shown = { theme: SHELL_THEME, language: languageState.language };
-		host = hostTool(tool, element, shown, { connected: reveal, navigated: stop });
+		host = hostTool(tool, element, shown, {
+			connected: reveal,
+			navigated: stop,
+			session: props.link,
+		});
 	}
 
 	function onLoad(): void {
@@ -168,9 +173,10 @@ function ToolFrame(props: { session: Session; onReload: () => void }) {
 
 /**
  * Runs the build that was current when the tool was opened. A newer release does not replace an
- * open session; the next open loads it, or the user loads it now from the notice.
+ * open session; the next open loads it, or the user loads it now from the notice. `link` is the
+ * session the app keeps its state in.
  */
-export function ToolPage(props: { tool: ShellTool }) {
+export function ToolPage(props: { tool: ShellTool; link?: SessionLink }) {
 	const [opened, setOpened] = createSignal(untrack(() => props.tool));
 	const [attempt, setAttempt] = createSignal(0);
 	// A new session object remounts the frame: a newer build, or a reload after a failed start.
@@ -208,7 +214,11 @@ export function ToolPage(props: { tool: ShellTool }) {
 				<HandoffBanner tool={opened()} />
 				<Show when={session()} keyed>
 					{(current) => (
-						<ToolFrame session={current} onReload={() => setAttempt(current.attempt + 1)} />
+						<ToolFrame
+							session={current}
+							link={props.link ?? NO_SESSION}
+							onReload={() => setAttempt(current.attempt + 1)}
+						/>
 					)}
 				</Show>
 			</Show>

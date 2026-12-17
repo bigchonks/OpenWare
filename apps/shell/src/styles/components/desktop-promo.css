@@ -1,0 +1,54 @@
+/* The Openware app on the Apps page: one slim line with its download. */
+.desktop-strip {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--openware-space-3) var(--openware-space-4);
+	padding: var(--openware-space-3) var(--openware-space-4);
+	border: 1px solid var(--hairline);
+	border-radius: var(--openware-radius-large);
+	background: color-mix(in srgb, var(--openware-surface) 70%, transparent);
+}
+
+.desktop-strip > .logo {
+	flex: none;
+}
+
+.desktop-strip__text {
+	display: flex;
+	flex: 1 1 18rem;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 0 var(--openware-space-2);
+	margin: 0;
+	min-inline-size: 0;
+}
+
+.desktop-strip__text > strong {
+	font-weight: 650;
+}
+
+.desktop-strip__text > span {
+	color: var(--openware-text-muted);
+}
+
+.desktop-strip__actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--openware-space-2) var(--openware-space-4);
+}
+
+.desktop-strip__download .icon {
+	inline-size: 16px;
+	block-size: 16px;
+}
+
+.desktop-strip__availability {
+	color: var(--openware-text-muted);
+	font-size: var(--openware-font-size-sm);
+}
+
+.desktop-strip__all {
+	font-size: var(--openware-font-size-sm);
+}

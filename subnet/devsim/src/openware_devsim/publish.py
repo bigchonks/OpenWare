@@ -1,7 +1,8 @@
-"""Publishing the sim's staging and production builds to a platform release service.
+"""Publishing the sim's staging builds to a platform release service, on the one site the sim has.
 
-A restart of the dev platform republishes its own working tree, so `reconcile` puts the sim's
-builds back: production first (through staging, since promotion copies staging), then staging.
+The release service takes a release on staging and copies it to production, which the site shows,
+so every publish is followed by a promotion. A restart of the dev platform republishes its own
+working tree, and `reconcile` puts the sim's builds back.
 """
 
 import json
@@ -61,7 +62,9 @@ def registry(tree: Path) -> list[dict[str, Any]]:
         tools: list[dict[str, Any]] = json.loads(cached.read_text())
         return tools
     out = tree.parent / "registry.out"
-    result = run_command(REGISTRY, tree, command_env(), 120, tree.parent / "registry.log", out)
+    # The log goes with the base's logs: a command may write the folder of its log.
+    log = tree.parent / "logs" / "registry.log"
+    result = run_command(REGISTRY, tree, command_env(), 120, log, out)
     if not result.ok:
         raise RuntimeError(f"openware registry failed: {result.output[-2000:]}")
     tools = json.loads(out.read_text())["tools"]
@@ -204,44 +207,40 @@ class Publisher:
         return {**entry, "commit": earlier}
 
     def promote(self, commit: str) -> None:
+        """Copies the staging release, which holds `commit`'s builds, to production as it is."""
         assert self.api is not None
         outcome = self.api.promote()
         release = outcome.get("release") or {}
         expected = self.expected(commit) or {}
         self.store.record_published("production", commit, expected, release.get("id"))
 
-    def ensure_staging(self, commit: str) -> None:
-        """Republishes `commit` to staging unless the release service already shows its builds."""
-        assert self.api is not None
-        expected = self.expected(commit)
-        state = self.api.state()
-        if expected is not None and self.shown(state, "staging", expected) != expected:
-            self.publish_staging(commit, state)
-
     def reconcile(self) -> list[str]:
-        """Restores production, then staging, when the release service no longer shows their builds."""
+        """Publishes the staging head and promotes it whenever the site does not show its builds."""
         if self.api is None:
             return []
         actions = []
         state = self.api.state()
         schedule = state.get("schedule") or {}
         if schedule.get("enabled"):
-            # Only the sim promotes, after its own test. A promotion on the service's clock
-            # would put untested staging builds on production until the next check here.
+            # The sim promotes every publish itself, as it is. The service's own promotion would
+            # hold back every build without a passing security review, and only the coordinator
+            # writes those reviews, which does not run here.
             self.api.set_schedule(False, list(schedule.get("hours_utc", [])))
             actions.append("scheduled promotion turned off")
-        production = gitrepo.head(self.repo, "production")
-        wanted = self.expected(production)
-        if wanted is not None and self.shown(state, "production", wanted) != wanted:
-            self.publish_staging(production, state)
-            self.promote(production)
-            actions.append(f"production restored to {production[:9]}")
-            state = self.api.state()
         staging = gitrepo.head(self.repo, "staging")
         wanted = self.expected(staging)
-        if wanted is not None and self.shown(state, "staging", wanted) != wanted:
+        if wanted is None:
+            return self._log(actions)
+        if self.shown(state, "staging", wanted) != wanted:
             self.publish_staging(staging, state)
-            actions.append(f"staging published at {staging[:9]}")
+            state = self.api.state()
+        if self.shown(state, "production", wanted) != wanted:
+            self.promote(staging)
+            actions.append(f"published {staging[:9]}")
+        return self._log(actions)
+
+    @staticmethod
+    def _log(actions: list[str]) -> list[str]:
         for action in actions:
             log.info("Releases: %s", action)
         return actions

@@ -41,14 +41,18 @@ from openware_harness.local.winner import (
     InterfaceRun,
     Issue,
     Verdict,
+    fresh_seed,
     is_baseline,
     kept_run,
     load_run,
+    newly_passing_tests,
     save_run,
+    seed_issues,
     verdict,
     winner_issues,
 )
 from openware_harness.locking import exclusive
+from openware_harness.model.connect import direct_client
 from openware_harness.patch import Patch, check_safety, parse_patch
 from openware_harness.report import (
     HARNESS_VERSION,
@@ -59,6 +63,7 @@ from openware_harness.report import (
     sha256,
     status_of,
 )
+from openware_harness.review import REVIEW_FILE, RUBRIC, files_in, review_change, review_issues
 from openware_harness.sandbox.base import BaseWorkspace, ensure_built, ensure_clone
 from openware_harness.sandbox.docker import Mount, owner_of, remove_owned
 from openware_harness.sandbox.image import ensure_image
@@ -672,6 +677,43 @@ def _interface_verdict(run: Evaluation) -> Verdict:
     return result
 
 
+def _security_review(run: Evaluation) -> list[Issue]:
+    """The AI security review of the winner's change, the last step of the winner check, run only
+    once everything else in the check passed. Its high and critical findings are its issues. The
+    whole review goes to REVIEW_FILE beside the report, whose schema main fixes. A model that
+    cannot be reached, or gives no valid reply even for a known clean change, means the check
+    could not run."""
+    model, base, candidate = run.config.model, run.need()[4], run.need()[5]
+    if model is None or not model.configured:
+        return []
+    rubric = (base.repo / RUBRIC).read_text()
+    try:
+        review = review_change(
+            direct_client(model), candidate.diff, rubric, files_in(candidate.repo)
+        )
+    except ValueError as error:
+        raise HarnessError(ErrorCode.VALIDATOR_MODEL, str(error)) from error
+    record = {"model": model.label, "main_commit": run.main_commit, **review.to_dict()}
+    (run.config.work / REVIEW_FILE).write_text(json.dumps(record))
+    return review_issues(review)
+
+
+def _seed_rerun(run: Evaluation) -> list[Issue]:
+    """The winner's newly passing validation tests run again, in a container of their own, with a
+    seed drawn now instead of the tests' public one: a test that then fails is an issue, as the
+    tool returned results prepared for the public inputs (`seed_issues`)."""
+    _, project, scoring, spec, _, _, _ = run.need()
+    assert run.code is not None
+    seed, limits = fresh_seed(), scoring.limits
+
+    def again(files: list[str]) -> CodeResult:
+        tree = _tree(run, "repo", _built_candidate(run, "validation-seed"))
+        return run_validation(tree, run.image, limits, project, spec, files, run.owner, seed)
+
+    tests = newly_passing_tests(run.base_tests, run.code.outcomes)
+    return seed_issues(tests, seed, again, limits.step_seconds["validation"])
+
+
 def _winner_check(run: Evaluation) -> None:
     """The owner's check of a round's winner before it merges. A winner with an issue fails with
     MINER_WINNER_CHECK and the report says what its worst issue costs; a check that could not run
@@ -683,6 +725,10 @@ def _winner_check(run: Evaluation) -> None:
         result = verdict(issues, scoring)
     else:
         result = _interface_verdict(run)
+        if result.status == "passed":
+            result = verdict(_seed_rerun(run), scoring)
+    if result.status == "passed":
+        result = verdict(_security_review(run), scoring)
     run.report["winner_check"] = result.to_dict()
     if result.status == "failed":
         lines = [f"{issue.severity}: {issue.kind}: {issue.detail}" for issue in result.issues]

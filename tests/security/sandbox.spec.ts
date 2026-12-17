@@ -260,7 +260,7 @@ test("a tool cannot navigate itself to another origin", async ({ page }) => {
 test("a tool page opened in a tab of its own goes to the app's workspace", async ({ page }) => {
 	const frame = await attackerFrame(page);
 	await page.goto(frame.url());
-	await expect(page).toHaveURL(/\/t\/attacker$/);
+	await expect(page).toHaveURL(/\/t\/attacker\?session=[\w-]+$/);
 	await expect(page.locator('iframe[data-tool="attacker"]')).toHaveCount(1);
 });
 

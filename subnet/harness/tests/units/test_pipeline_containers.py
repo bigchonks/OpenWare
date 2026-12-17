@@ -19,6 +19,7 @@ from openware_harness.config import HarnessConfig
 from openware_harness.gates import validation
 from openware_harness.gates.build import BuildOutput, Step
 from openware_harness.local.validation import CODE, CodeResult
+from openware_harness.local.winner import Issue, Verdict
 from openware_harness.patch import Patch
 from openware_harness.pipeline import Evaluation, Submission, evaluate
 from openware_harness.sandbox.base import BaseWorkspace
@@ -278,3 +279,69 @@ def test_a_submissions_build_leaves_out_the_shell_it_cannot_change(
     pipeline._sandbox_gates(run)
     commands = next(step.commands for step in built[0] if step.name == "build")
     assert commands == (("pnpm", "--filter", "@tools/pdf-toolkit", "build"),)
+
+
+def test_only_the_winner_checks_rerun_gives_the_validation_tests_a_seed(
+    run: Evaluation, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    scripts: list[str] = []
+
+    class Seen(Box):
+        def run(self, script: str, timeout: float) -> StepResult:
+            scripts.append(script)
+            return super().run(script, timeout)
+
+    monkeypatch.setattr(validation, "Container", Seen)
+    assert run.project and run.scoring and run.spec
+    tree = Tree("repo", tmp_path / "tree", tmp_path / "node_modules", 64)
+    for seed in (None, "beef"):
+        Box.answers = [OK, OK, OK, OK]
+        validation.run_validation(
+            tree, "image", run.scoring.limits, run.project, run.spec, FILES, seed=seed
+        )
+    validated, seeded = (script for script in scripts if "vitest" in script)
+    assert "unset OPENWARE_SEED\n" in validated and "OPENWARE_SEED=" not in validated
+    assert "OPENWARE_SEED=beef" in seeded and "unset" not in seeded
+
+
+def winner_checked(
+    run: Evaluation, monkeypatch: pytest.MonkeyPatch, interface: Verdict, made: list[Any]
+) -> None:
+    """Runs the winner check on a winner that newly passes one validation test, which fails when
+    it runs again with any seed, after an interface check that ends as `interface`. Adds the files
+    and seed of each validation run the check makes to `made`."""
+    run.base_tests = {KEY: "failed", ("tests/validation/x.test.ts", "kept", CODE): "passed"}
+    run.code = CodeResult({**run.base_tests, KEY: "passed"}, {})
+
+    def again(*args: Any, **kwargs: Any) -> CodeResult:
+        made.append((args[5], args[7] if len(args) > 7 else kwargs.get("seed")))
+        return CodeResult({KEY: "failed"}, {KEY: "AssertionError: expected 4 pages"})
+
+    monkeypatch.setattr(pipeline, "_interface_verdict", lambda _run: interface)
+    monkeypatch.setattr(pipeline, "_built_candidate", lambda *_: Path("candidate-tree"))
+    monkeypatch.setattr(pipeline, "run_validation", again)
+    pipeline._winner_check(run)
+
+
+def test_a_winner_whose_new_tests_fail_with_another_seed_fails_the_winner_check(
+    run: Evaluation, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    made: list[tuple[list[str], str | None]] = []
+    with pytest.raises(HarnessError, match=r"unpredictable values: pdf\.merge\.add") as error:
+        winner_checked(run, monkeypatch, Verdict("passed"), made)
+    assert error.value.code is ErrorCode.MINER_WINNER_CHECK
+    [(files, seed), (again, same)] = made
+    assert files == again == FILES, "only the newly passing test's file runs, twice when it fails"
+    assert seed is not None and seed == same
+    [issue] = run.report["winner_check"]["issues"]
+    assert issue["severity"] == "medium" and "passes with the public seed" in issue["detail"]
+
+
+def test_a_winner_that_failed_its_interface_check_runs_no_test_again(
+    run: Evaluation, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    made: list[tuple[list[str], str | None]] = []
+    broken = Verdict("failed", [Issue("medium", "stopped working", "Undo")], "medium", 0.5)
+    with pytest.raises(HarnessError, match="stopped working"):
+        winner_checked(run, monkeypatch, broken, made)
+    assert made == [], "the check already failed"

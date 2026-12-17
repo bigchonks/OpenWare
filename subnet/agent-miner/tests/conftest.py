@@ -4,7 +4,9 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
-from agent_fixture import StubModel, git, serving
+from agent_fixture import git
+
+from harness.tests.model_stub import StubModel, serving
 
 
 @pytest.fixture

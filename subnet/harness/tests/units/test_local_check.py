@@ -1,6 +1,8 @@
+import json
 import shutil
 from dataclasses import replace
 from pathlib import Path
+from typing import get_args, get_type_hints
 
 import pytest
 
@@ -24,6 +26,12 @@ from openware_shared.spec import Spec, load_spec
 
 ROOT = find_root(Path(__file__))
 EXISTING = "tools/pdf-toolkit/tests/e2e/merge/merge.spec.ts"
+
+
+def test_the_report_schema_takes_every_mode_a_check_runs_in() -> None:
+    schema = json.loads((ROOT / "schemas/check-report.schema.json").read_text())
+    modes = get_args(get_type_hints(CheckInputs)["mode"])
+    assert schema["properties"]["mode"]["enum"] == list(modes)
 
 
 def patch_for(path: str, status: str) -> str:
@@ -253,8 +261,8 @@ def test_a_native_tools_static_steps_run_one_at_a_time(
     inputs: CheckInputs, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     at_once: list[object] = []
-    monkeypatch.setattr(check, "run_sequence", lambda *_: None)
-    monkeypatch.setattr(check, "run_static", lambda *args: at_once.append(args[-1]))
+    monkeypatch.setattr(check, "run_sequence", lambda *_, **__: None)
+    monkeypatch.setattr(check, "run_static", lambda *args, **_: at_once.append(args[-1]))
     inputs.work.mkdir(parents=True)
     (inputs.work / "metrics.json").write_text("{}")
     native = replace(inputs.project, kind="native")

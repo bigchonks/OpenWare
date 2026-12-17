@@ -11,8 +11,9 @@
 		"test": "vitest run"
 	},
 	"dependencies": {
-		"@simplewebauthn/browser": "catalog:",
+		"@fontsource-variable/inter": "catalog:",
 		"@openware/tool-sdk": "catalog:",
+		"@simplewebauthn/browser": "catalog:",
 		"solid-js": "catalog:"
 	},
 	"devDependencies": {

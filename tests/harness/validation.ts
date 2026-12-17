@@ -11,7 +11,18 @@ import type {
 	NativeRequest,
 	NativeResponse,
 } from "../../packages/tool-sdk/src/headless/index.ts";
-import { decode, END_SESSION, encode, isPlainObject, NEW_SESSION } from "./headless-protocol.ts";
+import {
+	decode,
+	END_SESSION,
+	encode,
+	isPlainObject,
+	NEW_SESSION,
+	PLATFORM,
+	type PlatformRecord,
+	type PlatformStart,
+} from "./headless-protocol.ts";
+
+export type { PlatformRecord, PlatformStart };
 
 // Settings come from the environment, which the harness sets:
 // OPENWARE_PROJECT   the project, whose fixtures are in product/fixtures/<project>/
@@ -45,17 +56,23 @@ afterAll(() => {
 	shared = undefined;
 });
 
+const NO_BRIDGE = "A native tool's session has no bridge: no session state and no scratch storage";
+
 /**
  * A new session of the tool under test, closed when the test finishes. A native tool's runs in a
  * headless binary of its own; a browser tool's in the Node process this test file's browser
  * sessions share (headless-child.ts). `env` adds environment variables for a native tool's headless
- * binary, such as OPENWARE_UPDATE_TEST.
+ * binary, such as OPENWARE_UPDATE_TEST. `platform` is what a browser tool's session finds on its
+ * platform as it starts, as when the sessions sidebar reopens a session; by default a new session
+ * on an empty device.
  */
 export async function session<State>(
 	env: Readonly<Record<string, string>> = {},
+	platform?: PlatformStart,
 ): Promise<HeadlessSession<State>> {
 	const binary = process.env.OPENWARE_HEADLESS;
 	if (binary) {
+		if (platform !== undefined) throw new Error(NO_BRIDGE);
 		const native = new NativeSession<State>(nativeProcess(binary, env));
 		onTestFinished(() => native.close());
 		await native.load();
@@ -75,8 +92,42 @@ export async function session<State>(
 		host.close();
 		if (shared === host) shared = undefined;
 	});
-	await browser.restart();
+	await browser.restart(platform);
 	return browser;
+}
+
+/** What a browser tool's session has handed its platform so far: its session state, every save and its scratch files. */
+export async function platformOf(tool: HeadlessSession<unknown>): Promise<PlatformRecord> {
+	if (!(tool instanceof NativeSession)) {
+		throw new Error("platformOf takes a session that session(), opened() or ownSession() started");
+	}
+	return await tool.platform();
+}
+
+/**
+ * A new session started as the sessions sidebar reopens the session `tool` runs: with the state it
+ * saved last and its scratch files, as on the same device, unless `changes` gives others, such as
+ * no scratch files for another device.
+ */
+export async function reopen<State>(
+	tool: HeadlessSession<unknown>,
+	changes: Partial<PlatformStart> = {},
+): Promise<HeadlessSession<State>> {
+	const { state, scratch } = await platformOf(tool);
+	return await session<State>({}, { state, scratch, ...changes });
+}
+
+/** The strings in `record`'s session state that name one of its scratch files holding exactly `file`'s bytes. */
+export function scratchReferences(record: PlatformRecord, file: HeadlessFile): string[] {
+	const strings = (value: unknown): string[] => {
+		if (typeof value === "string") return [value];
+		return typeof value === "object" && value !== null ? Object.values(value).flatMap(strings) : [];
+	};
+	const expected = Buffer.from(file.bytes);
+	return strings(record.state).filter((path) => {
+		const kept = Object.hasOwn(record.scratch, path) ? record.scratch[path] : undefined;
+		return kept !== undefined && Buffer.from(kept).equals(expected);
+	});
 }
 
 /** A session that runs in a process of its own, which the test that started it ends. */
@@ -112,12 +163,14 @@ function browserProcess(): HeadlessProcess {
 		OPENWARE_TOOL: setting("OPENWARE_TOOL"),
 		NODE_OPTIONS: "",
 	};
-	return new HeadlessProcess({ program, args, env, codec: TAGGED, inherit: false }, folder);
+	const launch = { program, args, env, codec: TAGGED, inherit: false, bridge: true };
+	return new HeadlessProcess(launch, folder);
 }
 
 /** A native tool's headless binary, with `env` added to its environment. */
 function nativeProcess(binary: string, env: Readonly<Record<string, string>>): HeadlessProcess {
-	return new HeadlessProcess({ program: binary, args: [], env, codec: PLAIN, inherit: true });
+	const launch = { program: binary, args: [], env, codec: PLAIN, inherit: true, bridge: false };
+	return new HeadlessProcess(launch);
 }
 
 /**
@@ -191,6 +244,8 @@ interface Launch {
 	codec: Codec;
 	/** Whether the process also gets the validator's own environment. */
 	inherit: boolean;
+	/** Whether its sessions have a platform with the bridge's session state and scratch storage, as a browser tool's do. */
+	bridge: boolean;
 }
 
 /**
@@ -206,11 +261,13 @@ class HeadlessProcess {
 	private next = 1;
 	private readonly codec: Codec;
 	readonly folder: string;
+	readonly bridge: boolean;
 	exited: string | undefined;
 
-	constructor({ program, args, env, codec, inherit }: Launch, folder = sessionFolder()) {
+	constructor({ program, args, env, codec, inherit, bridge }: Launch, folder = sessionFolder()) {
 		this.codec = codec;
 		this.folder = folder;
+		this.bridge = bridge;
 		const home = join(folder, "home");
 		mkdirSync(home);
 		this.child = spawn(program, args, {
@@ -384,10 +441,17 @@ class NativeSession<State> implements HeadlessSession<State> {
 		await this.refresh();
 	}
 
-	/** Starts this session afresh in its process, then reads what `load` reads. */
-	async restart(): Promise<void> {
-		await this.request({ op: "run", command: NEW_SESSION, args: {} });
+	/** Starts this session afresh in its process, with `platform` when given, then reads what `load` reads. */
+	async restart(platform?: PlatformStart): Promise<void> {
+		const args = platform === undefined ? {} : { platform };
+		await this.request({ op: "run", command: NEW_SESSION, args });
 		await this.load();
+	}
+
+	/** What the session has handed its platform so far. */
+	async platform(): Promise<PlatformRecord> {
+		if (!this.host.bridge) throw new Error(NO_BRIDGE);
+		return (await this.request({ op: "run", command: PLATFORM, args: {} })) as PlatformRecord;
 	}
 
 	/** Ends this session in a process that hosts others. */

@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import IO
 
+from openware_harness.local import sandbox as local_sandbox
 from openware_shared.errors import ErrorCode, HarnessError
 
 OUTPUT_LIMIT = 64_000
@@ -124,9 +125,13 @@ def run_bounded(
 
 
 def sandbox_user() -> tuple[int, int]:
-    """The host user, so files written to bind mounts belong to it. Never root inside the sandbox."""
+    """The host user, so files written to bind mounts belong to it. Never root inside the sandbox.
+    With the sim's own sandbox on, its user, so both write the same trees."""
     if sys.platform == "win32":
         raise HarnessError(ErrorCode.VALIDATOR_DOCKER, "The Docker sandbox runs on Linux only")
+    local = local_sandbox.active()
+    if local is not None:
+        return local.uid, local.gid
     uid, gid = os.getuid(), os.getgid()
     return (uid, gid) if uid != 0 else (1000, 1000)
 

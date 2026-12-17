@@ -55,31 +55,140 @@ export async function publishStaging(
 	return { release, created: true };
 }
 
+/** The staging tools whose build production does not serve: changed ones, and ones new to it. */
+export function changedTools(staging: ToolRelease[], production: ToolRelease[]): ToolRelease[] {
+	const served = new Map(production.map((tool) => [tool.id, tool.build]));
+	return staging.filter((tool) => served.get(tool.id) !== tool.build);
+}
+
+/** What a promotion did: the release production serves, whether it is new, the tools held back. */
+export interface Promotion {
+	release: Release | null;
+	promoted: boolean;
+	held: string[];
+}
+
+/** The tool list a promotion picked, and the tools whose new build it did not take. */
+interface Selection {
+	tools: ToolRelease[];
+	held: string[];
+}
+
+/** Whether production may take this staging entry: production has its build, or its review passed. */
+async function cleared(
+	store: ReleaseStore,
+	tool: ToolRelease,
+	served: ToolRelease | undefined,
+): Promise<boolean> {
+	return (
+		served?.build === tool.build || (await store.review(tool.id, tool.build))?.verdict === "passed"
+	);
+}
+
+/** Staging's tools, where a tool not cleared keeps production's entry, or is left out without one. */
+async function reviewedStaging(
+	store: ReleaseStore,
+	staging: ToolRelease[],
+	production: ToolRelease[],
+): Promise<Selection> {
+	const served = new Map(production.map((tool) => [tool.id, tool]));
+	const selection: Selection = { tools: [], held: [] };
+	for (const tool of staging) {
+		const current = served.get(tool.id);
+		if (await cleared(store, tool, current)) selection.tools.push(tool);
+		else {
+			selection.held.push(tool.id);
+			if (current !== undefined) selection.tools.push(current);
+		}
+	}
+	return selection;
+}
+
+/** Production's tools, with each held tool that is cleared now taken from staging. */
+async function releasedHeld(
+	store: ReleaseStore,
+	staging: ToolRelease[],
+	production: ToolRelease[],
+	held: string[],
+): Promise<Selection> {
+	const tools = new Map(production.map((tool) => [tool.id, tool]));
+	const selection: Selection = { tools: [], held: [] };
+	for (const id of held) {
+		const tool = staging.find((entry) => entry.id === id);
+		if (tool === undefined) continue;
+		if (await cleared(store, tool, tools.get(id))) tools.set(id, tool);
+		else selection.held.push(id);
+	}
+	selection.tools = [...tools.values()];
+	return selection;
+}
+
+async function saveProduction(
+	store: ReleaseStore,
+	staging: Release,
+	tools: ToolRelease[],
+	now: Date,
+): Promise<Release> {
+	const release: Release = {
+		id: await releaseId(now, tools),
+		environment: "production",
+		created_at: now.toISOString(),
+		commit: staging.commit,
+		origin: "promotion",
+		from: staging.id,
+		tools,
+	};
+	await store.saveRelease(release);
+	await store.setCurrent("production", release.id);
+	return release;
+}
+
 /**
- * Copies the current staging release to production. A scheduled promotion skips a staging release
- * that was already promoted, so a rollback holds until staging changes; an owner's promotion does not.
+ * A new staging release goes to production tool by tool: a tool's new build only once its security
+ * review passed. While staging stays the same, later runs take only the held tools whose review has
+ * passed since, and leave the rest of production as it is, so a rollback holds.
+ */
+async function promoteReviewed(
+	store: ReleaseStore,
+	staging: Release,
+	now: Date,
+): Promise<Promotion> {
+	const [production, lastPromoted, held] = await Promise.all([
+		store.current("production"),
+		store.lastPromoted(),
+		store.held(),
+	]);
+	if (lastPromoted === staging.id && held.length === 0)
+		return { release: production, promoted: false, held };
+	const current = production?.tools ?? [];
+	const selection =
+		lastPromoted === staging.id
+			? await releasedHeld(store, staging.tools, current, held)
+			: await reviewedStaging(store, staging.tools, current);
+	const tools = sortTools(selection.tools);
+	const promoted = !sameTools(tools, current);
+	const release = promoted ? await saveProduction(store, staging, tools, now) : production;
+	await store.setLastPromoted(staging.id);
+	await store.setHeld(selection.held);
+	return { release, promoted, held: selection.held };
+}
+
+/**
+ * Promotes the current staging release. The owner's promotion copies it to production as it is
+ * and empties the held list; a scheduled one takes only what the security reviews cleared.
  */
 export async function promote(
 	store: ReleaseStore,
 	now: Date,
 	scheduled: boolean,
-): Promise<{ release: Release | null; promoted: boolean }> {
+): Promise<Promotion> {
 	const staging = await store.current("staging");
-	if (staging === null) return { release: null, promoted: false };
-	if (scheduled && (await store.lastPromoted()) === staging.id)
-		return { release: await store.current("production"), promoted: false };
-	const release: Release = {
-		...staging,
-		id: await releaseId(now, staging.tools),
-		environment: "production",
-		created_at: now.toISOString(),
-		origin: "promotion",
-		from: staging.id,
-	};
-	await store.saveRelease(release);
-	await store.setCurrent("production", release.id);
+	if (staging === null) return { release: null, promoted: false, held: [] };
+	if (scheduled) return promoteReviewed(store, staging, now);
+	const release = await saveProduction(store, staging, sortTools(staging.tools), now);
 	await store.setLastPromoted(staging.id);
-	return { release, promoted: true };
+	await store.setHeld([]);
+	return { release, promoted: true, held: [] };
 }
 
 /** Points the environment at an earlier release: `target`, or the one before the current release. */
@@ -107,6 +216,7 @@ export function isDue(schedule: Schedule, time: Date): boolean {
 /**
  * Runs from the hourly cron: promotes when the owner's schedule includes the hour of `time`. The
  * release is named from `now`, so it sorts after anything the owner did before the cron ran.
+ * Returns whether production got a new release.
  */
 export async function scheduledPromotion(
 	store: ReleaseStore,

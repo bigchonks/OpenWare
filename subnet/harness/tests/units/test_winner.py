@@ -45,6 +45,8 @@ SPEC = parse_spec(
                     {"role": "menuitem", "name": "Watermark", "menu": ["Document"], "opens": "Watermark"},
                     {"role": "button", "name": "Apply", "dialog": "Watermark", "command": "pages.watermark"},
                     {"role": "option", "name": "<file> page <n>", "command": "pages.select-all"},
+                    {"role": "menuitem", "name": "Rename", "menu": ["Document"], "opens": "Rename <file>"},
+                    {"role": "button", "name": "Rename", "dialog": "Rename <file>", "command": "pages.add"},
                     {"role": "button", "name": "Save PDF", "command": "save"},
                     {"role": "status", "name": "Document"},
                 ],
@@ -65,7 +67,7 @@ def test_the_plan_checks_each_control_that_runs_a_command_and_each_shortcut() ->
         'pages.watermark: button "Apply"',
         'save: button "Save PDF"',
         "pages.select-all: Ctrl+A",
-    }, "controls with a placeholder name or no command are left out"
+    }, "controls with a placeholder in their name or their dialog's, or no command, are left out"
     assert by_title['pages.add: menuitem "File > Add PDFs"']["chooser"] is True
     assert by_title['pages.watermark: button "Apply"']["opener"] == {
         "role": "menuitem",
@@ -121,7 +123,7 @@ def test_only_what_is_new_on_the_winner_is_an_issue_and_the_worst_sets_the_penal
     assert verdict([], SCORING).status == "passed"
 
 
-def test_a_build_that_breaks_is_an_issue_and_promotion_counts_every_failure() -> None:
+def test_a_build_that_breaks_is_an_issue_and_the_full_test_counts_every_failure() -> None:
     broken = InterfaceRun({}, {}, [], [], build_error="cargo: error[E0425]")
     issues = winner_issues(InterfaceRun({}, {}, [], []), broken)
     assert [(i.severity, i.kind) for i in issues] == [("medium", "build")]
@@ -340,3 +342,37 @@ def test_the_check_runs_the_owners_specs_and_no_test_a_miner_wrote(
     inputs = InterfaceInputs(tmp_path, PROJECT, SPEC, (4177, 4178), tmp_path / "out", 1800)
     assert winner.interface_run(inputs).ran
     assert asked == [[INTERFACE_SPEC]]
+
+
+def test_a_native_tools_connections_and_programs_are_high_issues_and_so_is_a_tampered_record(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    record = tmp_path / "security.jsonl"
+    record.write_text(
+        '{"test": "native app", "findings": [{"kind": "connection", "detail": "203.0.113.7 port 443"},'
+        ' {"kind": "program", "detail": "/usr/bin/uname -a"}]}\n'
+        '{"test": "native app", "findings": "none"}\n'
+        "\n"
+        "not json\n"
+    )
+    found = winner._security(record)
+    staging = InterfaceRun({_key("undo"): "passed"}, {}, [], [])
+    issues = winner_issues(staging, InterfaceRun({_key("undo"): "passed"}, {}, [], found))
+    assert [(issue.severity, issue.kind, issue.detail) for issue in issues] == [
+        ("high", "security", "connection: 203.0.113.7 port 443"),
+        ("high", "security", "program: /usr/bin/uname -a"),
+        ("high", "security", "record: a line that is no finding: not json"),
+        (
+            "high",
+            "security",
+            'record: a line that is no finding: {"test": "native app", "findings": "none"}',
+        ),
+    ]
+    ran = {_key("undo"): "passed"}
+    assert winner_issues(InterfaceRun(ran, {}, [], found), InterfaceRun(ran, {}, [], found)) == []
+
+    monkeypatch.setattr(winner, "SECURITY_BYTES", 40)
+    longest = winner._security(record)[-1]["findings"]
+    assert longest == [
+        {"kind": "record", "detail": "the record is longer than 0 MB; the rest is not read"}
+    ]

@@ -1,6 +1,6 @@
 # D34: Audit findings go to the owner
 
-Status: accepted. Refines [D4](0004-human-review.md).
+Status: replaced by [D66](0066-ai-security-review-in-the-owner-checks.md), which makes the review part of the winner check and of the promotion to production. Refines [D4](0004-human-review.md).
 
 ## Context
 

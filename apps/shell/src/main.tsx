@@ -1,3 +1,4 @@
+import "@fontsource-variable/inter";
 import "./styles/tokens.css";
 import "./styles/index.css";
 import { render } from "solid-js/web";

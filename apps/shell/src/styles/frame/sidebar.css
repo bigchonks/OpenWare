@@ -1,0 +1,314 @@
+/*
+ * The workspace's sidebar: beside the app on a wide window, over it on a narrow one. Its head lines
+ * up with the app bar, its sessions scroll, and the account sits at its foot.
+ */
+.sidebar {
+	display: flex;
+	flex: none;
+	flex-direction: column;
+	inline-size: var(--sidebar-width);
+	min-block-size: 0;
+	border-inline-end: 1px solid var(--openware-border);
+	background: var(--chrome);
+	transition:
+		margin-inline-start var(--motion) var(--openware-easing),
+		visibility var(--motion);
+}
+
+.workspace[data-sidebar="closed"] .sidebar {
+	margin-inline-start: calc(-1 * var(--sidebar-width));
+	visibility: hidden;
+}
+
+.sidebar__head {
+	display: flex;
+	flex: none;
+	align-items: center;
+	justify-content: space-between;
+	block-size: var(--bar-height);
+	padding-inline: var(--openware-space-4) var(--openware-space-2);
+}
+
+.sidebar__brand {
+	display: inline-flex;
+	align-items: center;
+	gap: 10px;
+	color: var(--openware-text);
+	font-size: 15px;
+	font-weight: 650;
+	letter-spacing: -0.015em;
+	text-decoration: none;
+}
+
+.sidebar__brand:hover {
+	color: var(--openware-text);
+}
+
+.new-session {
+	position: relative;
+	flex: none;
+	padding: var(--openware-space-2) var(--openware-space-3) var(--openware-space-3);
+	border-block-end: 1px solid var(--openware-border);
+}
+
+.new-session__toggle {
+	--button-bg: var(--openware-surface-raised);
+	--button-bg-hover: var(--openware-surface-hover);
+	--button-border: var(--openware-border);
+	justify-content: flex-start;
+	inline-size: 100%;
+	min-block-size: 36px;
+	padding-inline: var(--openware-space-3) var(--openware-space-2);
+	box-shadow: var(--openware-shadow-small);
+}
+
+.new-session__label {
+	flex: 1;
+	text-align: start;
+}
+
+.new-session__chevron {
+	color: var(--openware-text-subtle);
+	transition: transform var(--motion-fast) var(--openware-easing);
+}
+
+.new-session__toggle[aria-expanded="true"] .new-session__chevron {
+	transform: rotate(180deg);
+}
+
+.new-session__panel {
+	position: absolute;
+	inset-inline: var(--openware-space-3);
+	inset-block-start: calc(100% - var(--openware-space-2));
+	z-index: 5;
+	display: grid;
+	gap: 2px;
+	padding: 6px;
+	border: 1px solid var(--openware-border);
+	border-radius: var(--openware-radius-large);
+	background: var(--openware-surface-raised);
+	box-shadow: var(--openware-shadow-large);
+	animation: new-session-in var(--motion-fast) var(--openware-easing);
+}
+
+.new-session__panel[hidden] {
+	display: none;
+}
+
+@keyframes new-session-in {
+	from {
+		opacity: 0;
+		transform: translateY(-4px);
+	}
+}
+
+.new-session__hint {
+	margin: 0;
+	padding: 6px var(--openware-space-2) var(--openware-space-1);
+	color: var(--openware-text-subtle);
+	font-size: var(--openware-font-size-sm);
+}
+
+.new-session__app {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	min-block-size: 36px;
+	padding-inline: var(--openware-space-2);
+	border-radius: var(--openware-radius);
+	color: var(--openware-text);
+	text-decoration: none;
+}
+
+.new-session__app:hover {
+	background: var(--openware-surface-hover);
+	color: var(--openware-text);
+}
+
+.sidebar__sessions {
+	display: grid;
+	flex: 1;
+	align-content: start;
+	gap: var(--openware-space-5);
+	padding: var(--openware-space-4) var(--openware-space-3);
+	overflow-y: auto;
+}
+
+.sidebar__heading {
+	margin: 0 0 var(--openware-space-1);
+	padding-inline: var(--openware-space-2);
+	color: var(--openware-text-subtle);
+	font-size: var(--openware-font-size-sm);
+	font-weight: var(--openware-font-weight-medium);
+	letter-spacing: 0;
+}
+
+.sidebar__list {
+	display: grid;
+	gap: 1px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.sidebar-row {
+	position: relative;
+	display: flex;
+	align-items: center;
+	border-radius: var(--openware-radius);
+}
+
+.sidebar-row:hover {
+	background: var(--openware-surface-hover);
+}
+
+.sidebar-row[data-current] {
+	background: var(--openware-surface-active);
+}
+
+.sidebar-row__link {
+	display: flex;
+	flex: 1;
+	align-items: center;
+	gap: 10px;
+	min-inline-size: 0;
+	min-block-size: 34px;
+	padding-inline: var(--openware-space-2)
+		calc(var(--openware-control-height-small) + var(--openware-space-2));
+	border-radius: inherit;
+	color: var(--openware-text-muted);
+	text-decoration: none;
+}
+
+.sidebar-row__link:hover,
+.sidebar-row[data-current] .sidebar-row__link {
+	color: var(--openware-text);
+}
+
+.sidebar-row .app-tile {
+	--tile-size: 20px;
+	border-radius: 5px;
+	font-size: 9px;
+}
+
+.sidebar-row__title {
+	flex: 1;
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* A session whose work is kept only in this tab, or on its way to the account. */
+.sidebar-row__state {
+	flex: none;
+	inline-size: 6px;
+	block-size: 6px;
+	border-radius: 50%;
+	background: var(--openware-warning);
+}
+
+.sidebar-row__state[data-status="saving"] {
+	background: var(--openware-info);
+}
+
+.sidebar-row__action {
+	position: absolute;
+	inset-inline-end: var(--openware-space-1);
+	opacity: 0;
+}
+
+.sidebar-row:is(:hover, :focus-within) .sidebar-row__action {
+	opacity: 1;
+}
+
+.sidebar-row:is(:hover, :focus-within) .sidebar-row__state {
+	visibility: hidden;
+}
+
+@media (hover: none) {
+	.sidebar-row__action {
+		opacity: 1;
+	}
+}
+
+.sidebar__foot {
+	flex: none;
+	padding: var(--openware-space-3);
+	border-block-start: 1px solid var(--openware-border);
+}
+
+.sidebar__account {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	padding: 6px var(--openware-space-2);
+	border-radius: var(--openware-radius);
+	color: var(--openware-text);
+	text-decoration: none;
+}
+
+.sidebar__account:hover {
+	background: var(--openware-surface-hover);
+	color: var(--openware-text);
+}
+
+.sidebar__who {
+	display: grid;
+	min-inline-size: 0;
+}
+
+.sidebar__name {
+	overflow: hidden;
+	font-weight: var(--openware-font-weight-medium);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.sidebar__plan {
+	color: var(--openware-text-subtle);
+	font-size: var(--openware-font-size-sm);
+}
+
+.sidebar__sign-in {
+	display: grid;
+	gap: var(--openware-space-3);
+	padding: var(--openware-space-1);
+}
+
+.sidebar__sign-in > p {
+	margin: 0;
+	color: var(--openware-text-muted);
+	font-size: var(--openware-font-size-sm);
+}
+
+/* On a narrow window the sidebar opens over the app, with a scrim that closes it. */
+@media (max-width: 899.98px) {
+	.sidebar {
+		position: fixed;
+		inset-block: 0;
+		inset-inline-start: 0;
+		z-index: calc(var(--openware-z-header) + 2);
+		inline-size: min(300px, 86vw);
+		box-shadow: var(--openware-shadow-large);
+		transition:
+			transform var(--motion) var(--openware-easing),
+			visibility var(--motion);
+	}
+
+	.workspace[data-sidebar="closed"] .sidebar {
+		margin-inline-start: 0;
+		transform: translateX(-100%);
+	}
+
+	.workspace__scrim {
+		position: fixed;
+		inset: 0;
+		z-index: calc(var(--openware-z-header) + 1);
+		background: var(--openware-overlay);
+	}
+
+	.workspace .workspace-bar {
+		padding-inline-start: var(--openware-space-2);
+	}
+}

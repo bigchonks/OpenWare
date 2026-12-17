@@ -17,7 +17,7 @@ export type BinaryData = ArrayBuffer | Uint8Array | Blob;
 export function byteLength(data: BinaryData): number;
 
 // @public (undocumented)
-export const CAPABILITIES: readonly ["files.open", "files.save", "files.send", "storage.scratch", "render.submit", "ui.theme", "ui.toast", "ui.dialog", "telemetry.event", "user.current", "entitlements.check", "cloud.list", "cloud.open", "cloud.save"];
+export const CAPABILITIES: readonly ["files.open", "files.save", "files.send", "storage.scratch", "render.submit", "ui.theme", "ui.toast", "ui.dialog", "telemetry.event", "user.current", "entitlements.check", "cloud.list", "cloud.open", "cloud.save", "session.state"];
 
 // @public (undocumented)
 export type Capability = (typeof CAPABILITIES)[number];
@@ -238,6 +238,16 @@ export interface MethodMap {
         };
     };
     // (undocumented)
+    "session.state.load": {
+        params: null;
+        result: JsonValue | null;
+    };
+    // (undocumented)
+    "session.state.save": {
+        params: SessionSave;
+        result: null;
+    };
+    // (undocumented)
     "storage.scratch.delete": {
         params: {
             path: string;
@@ -420,6 +430,13 @@ export interface SendResult {
     app: string | null;
     // (undocumented)
     sent: boolean;
+}
+
+// @public
+export interface SessionSave {
+    // (undocumented)
+    state: JsonValue;
+    title?: string;
 }
 
 // @public (undocumented)

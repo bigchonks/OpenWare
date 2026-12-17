@@ -102,6 +102,8 @@ def running(scenario: Path, full: bool = False, platform: bool = False) -> Itera
         _bare, base = build_repo(scenario / "repo")
         write_evidence(scenario / "evidence.json")
     _write_env(scenario, 0, 0)
+    if platform:
+        (scenario / "review-model.json").write_text(json.dumps({"audit": {"findings": []}}))
     compose("down", "-v", "--remove-orphans")
     compose("build", "coordinator")
     compose("up", "-d", "chain", "postgres")

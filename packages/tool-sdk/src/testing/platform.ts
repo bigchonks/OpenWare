@@ -14,9 +14,11 @@ import { themeFor } from "../theme.ts";
 import type { Transport } from "../transport.ts";
 import type {
 	DialogRequest,
+	JsonValue,
 	OpenedFile,
 	SaveRequest,
 	ScratchEntry,
+	SessionSave,
 	TelemetryEvent,
 	Theme,
 	ToastRequest,
@@ -40,6 +42,8 @@ export interface FakePlatformOptions extends Partial<ServiceState> {
 	 * opens them or the person cancels. Defaults to "Other app".
 	 */
 	sendsTo?: string | null;
+	/** The state session.state.load answers: what the session was last saved with. Defaults to null, a new session. */
+	sessionState?: JsonValue | null;
 }
 
 export interface SavedFile {
@@ -79,6 +83,10 @@ export interface FakePlatform extends ServiceState {
 	dialogs: DialogRequest[];
 	events: TelemetryEvent[];
 	scratch: Map<string, ArrayBuffer>;
+	/** What session.state.load answers: the state last saved, or the one the options gave. */
+	sessionState: JsonValue | null;
+	/** Every session.state.save call so far, in order, each with its state and title. */
+	sessionSaves: SessionSave[];
 	calls: { method: string; params: unknown }[];
 }
 
@@ -185,6 +193,12 @@ function platformHandlers(
 			platform.events.push(event);
 			return null;
 		},
+		"session.state.load": () => platform.sessionState,
+		"session.state.save": (save) => {
+			platform.sessionSaves.push(save);
+			platform.sessionState = save.state;
+			return null;
+		},
 		...createServiceHandlers(platform),
 	};
 }
@@ -234,6 +248,8 @@ export function createFakePlatform(options: FakePlatformOptions = {}): FakePlatf
 		dialogs: [],
 		events: [],
 		scratch: new Map(),
+		sessionState: options.sessionState ?? null,
+		sessionSaves: [],
 		calls: [],
 	} as unknown as FakePlatform;
 

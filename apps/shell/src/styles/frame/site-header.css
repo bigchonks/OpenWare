@@ -80,7 +80,7 @@
 	gap: var(--openware-space-2);
 	min-block-size: var(--openware-control-height);
 	padding: 0 var(--openware-space-3);
-	border-radius: var(--openware-radius-full);
+	border-radius: var(--openware-radius);
 	color: var(--openware-text-muted);
 	font-weight: var(--openware-font-weight-medium);
 	text-decoration: none;
@@ -111,6 +111,37 @@
 	align-items: center;
 	gap: var(--openware-space-2);
 	margin-inline-start: auto;
+}
+
+/* Back to the sessions running in this tab, with how many there are. */
+.site-header__sessions {
+	padding-inline: var(--openware-space-3) var(--openware-space-2);
+}
+
+.site-header__count {
+	display: inline-grid;
+	place-items: center;
+	min-inline-size: 20px;
+	block-size: 20px;
+	padding-inline: var(--openware-space-1);
+	border-radius: var(--openware-radius-full);
+	background: var(--openware-surface-active);
+	color: var(--openware-text);
+	font-size: var(--openware-font-size-xs);
+	font-weight: var(--openware-font-weight-bold);
+	font-variant-numeric: tabular-nums;
+}
+
+/* The desktop app's downloads, always one click away. Phones have no use for it. */
+.site-header__download .icon {
+	inline-size: 16px;
+	block-size: 16px;
+}
+
+@media (max-width: 719.98px) {
+	.site-header__download {
+		display: none;
+	}
 }
 
 /* Holds the account's place until the first account check answers. */
@@ -227,6 +258,7 @@
 		padding: 0;
 	}
 
+	.site-header__sessions-label,
 	.site-header__search > :is(.search-button__label, .search-button__keys) {
 		position: absolute;
 		inline-size: 1px;

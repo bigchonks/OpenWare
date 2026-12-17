@@ -1,6 +1,7 @@
 """Server-rendered results pages. Every value goes through html.escape; styles use the SDK tokens."""
 
-from collections.abc import Iterable, Sequence
+import json
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from html import escape
 from typing import Any
@@ -583,7 +584,7 @@ def submission_page(
     return layout(f"Submission {submission['id']}", body, viewer, info["projects"])
 
 
-SEVERITY_TONE = {"high": "bad", "medium": "warn", "low": "info"}
+SEVERITY_TONE = {"critical": "bad", "high": "bad", "medium": "warn", "low": "info"}
 
 
 def winner_badge(submission: dict[str, Any]) -> str:
@@ -619,6 +620,8 @@ def _winner_block(winner: dict[str, Any] | None) -> str:
         if t["outcome"] == "failed"
     ]
     message = f"<pre>{e(winner['message'][-4000:])}</pre>" if winner.get("message") else ""
+    review = winner.get("security_review")
+    findings = review_findings(review)
     return (
         "<h2>Winner check</h2><section>"
         + facts([
@@ -627,12 +630,49 @@ def _winner_block(winner: dict[str, Any] | None) -> str:
             ("Penalty", number(float(winner.get("penalty") or 0.0))),
             ("Staging", short(winner.get("staging"))),
             ("Checks", e(winner.get("checks", 0))),
+            *([("Security review", review_text(review))] if review else []),
         ])
         + message
         + "</section>"
         + (table(["Severity", "Kind", "Detail"], issues) if issues else "")
+        + (f"<h2>Security review findings</h2>{table(['Severity', 'File', 'Finding'], findings)}" if findings else "")
         + (f"<details><summary>{len(failed)} failing tests</summary>" + table(["Test", "Browser", "File", "Error"], failed) + "</details>" if failed else "")
     )  # fmt: skip
+
+
+def review_text(review: dict[str, Any]) -> str:
+    """What an AI security review of a winner check came to."""
+    status = str(review.get("status") or "")
+    if status == "skipped":
+        return f'<span class="muted">{e(review.get("reason"))}</span>'
+    if status == "error":
+        return f"{badge('error')} {e(review.get('reason'))}"
+    count = len(review.get("findings") or [])
+    found = (
+        "High or critical findings: the change is held back."
+        if status == "failed"
+        else f"No high or critical finding. Lesser findings: {count}."
+        if count
+        else "No findings."
+    )
+    return f"{badge(status)} Reviewed by {e(review.get('model'))}. {found}"
+
+
+def review_findings(review: dict[str, Any] | None) -> list[list[str]]:
+    """An AI security review's findings, worst first, as table rows."""
+    order = list(SEVERITY_TONE)
+    findings = sorted(
+        (review or {}).get("findings") or [],
+        key=lambda f: order.index(f["severity"]) if f.get("severity") in order else len(order),
+    )
+    return [
+        [
+            badge(f.get("severity"), SEVERITY_TONE.get(f.get("severity", ""), "")),
+            f"<code>{e(f.get('file'))}</code>",
+            e(f.get("summary")),
+        ]
+        for f in findings
+    ]
 
 
 @dataclass(frozen=True, slots=True)
@@ -766,16 +806,96 @@ def _jobs_block(jobs: OwnerJobs) -> tuple[str, str]:
     )
 
 
+API_STYLES = {
+    "openai": "OpenAI-compatible: chat completions",
+    "anthropic": "Anthropic-compatible: Messages API",
+}
+SETTINGS_EXAMPLE = '{"temperature": 0}'
+
+
+def _model_block(model: Mapping[str, Any], posted: Mapping[str, str] | None) -> str:
+    """The AI model of the security reviews: what is set, and the form that checks and saves one.
+    `posted` holds what a refused form sent, so it is not typed again; never the key."""
+    on = bool(model.get("configured"))
+    settings = model.get("settings") or {}
+    values = posted or {
+        "api": str(model.get("api") or "openai"),
+        "url": str(model.get("url") or ""),
+        "model": str(model.get("model") or "") if on else "",
+        "settings": json.dumps(settings) if settings else "",
+    }
+    key_ending = str(model.get("key_ending") or "")
+    shown = (
+        facts([
+            ("Endpoint style", e(API_STYLES.get(str(model.get("api")), model.get("api")))),
+            ("Endpoint URL", f"<code>{e(model['url'])}</code>" if model.get("url") else "Anthropic's API"),
+            ("Model", e(model.get("model"))),
+            ("API key", f"Saved, ending in <code>{e(key_ending)}</code>" if key_ending else "Saved" if model.get("key_set") else "None"),
+            ("Request settings", f"<code>{e(json.dumps(settings))}</code>" if settings else "None"),
+        ])
+        if on
+        else "<p>No AI model is set, so winner checks are not reviewed.</p>"
+    )  # fmt: skip
+    hint = (
+        f"Saved, ending in {key_ending}. Leave empty to keep it."
+        if key_ending
+        else "Saved. Leave empty to keep it."
+        if model.get("key_set")
+        else ""
+    )
+    options = "".join(
+        f'<option value="{value}"{" selected" if values.get("api") == value else ""}>{label}</option>'
+        for value, label in API_STYLES.items()
+    )
+    remove = (
+        confirm(
+            "/owner/model/remove",
+            "Remove model",
+            "The model and its API key are deleted from this server. Winner checks are not "
+            "reviewed until a model is set again.",
+            "Remove model",
+        )
+        if on or model.get("key_set")
+        else ""
+    )
+    return (
+        "<h2>AI security review</h2><section>"
+        "<p>Once the rest of a winner check passed, a model reviews the winner's change against "
+        "<code>product/audit-rubric.md</code>. A high or critical finding fails the winner check. "
+        "Check and save sends the model one short request and saves it only if it answers. The "
+        "API key stays on this server and is not shown again.</p>"
+        f"{shown}"
+        '<form class="stack" method="post" action="/owner/model">'
+        f'<label for="model-api">Endpoint style</label><select id="model-api" name="api">{options}</select>'
+        '<label for="model-url">Endpoint URL</label>'
+        f'<input id="model-url" name="url" value="{e(values.get("url"))}" placeholder="https://api.example.com/v1" autocomplete="off" spellcheck="false" aria-describedby="model-url-hint">'
+        '<p id="model-url-hint" class="muted">The part before <code>/chat/completions</code> or '
+        "<code>/v1/messages</code>. Leave it empty with the Anthropic style for Anthropic's own API.</p>"
+        '<label for="model-name">Model</label>'
+        f'<input id="model-name" name="model" value="{e(values.get("model"))}" autocomplete="off" spellcheck="false" required>'
+        '<label for="model-key">API key</label>'
+        f'<input id="model-key" name="api_key" type="password" autocomplete="new-password" spellcheck="false" placeholder="{e(hint)}">'
+        '<label for="model-settings">Request settings, as JSON (optional)</label>'
+        f'<textarea id="model-settings" name="settings" rows="2" spellcheck="false" placeholder="{e(SETTINGS_EXAMPLE)}">{e(values.get("settings"))}</textarea>'
+        '<div><button class="primary" type="submit">Check and save</button></div></form>'
+        f"{remove}</section>"
+    )  # fmt: skip
+
+
 def owner_page(
     info: dict[str, Any],
     miners: list[dict[str, Any]],
-    promotions: list[dict[str, Any]],
+    full_tests: list[dict[str, Any]],
     releases: dict[str, Any],
     issued: tuple[str, str] | None,
     messages: Sequence[str],
     problem: str = "",
     jobs: OwnerJobs | None = None,
+    model: Mapping[str, Any] | None = None,
+    posted: Mapping[str, str] | None = None,
 ) -> str:
+    """`model` is the AI model as a page may show it (`store.public`), and `posted` what a refused
+    model form sent."""
     issued_block = (
         f'<div class="notice" role="status">Token for <strong>{e(issued[0])}</strong>, shown once: <code>{e(issued[1])}</code></div>'
         if issued
@@ -824,16 +944,16 @@ def owner_page(
          "" if m["revoked_at"] else direct(m) + revoke(m["name"])]
         for m in miners
     ]  # fmt: skip
-    promotion_rows = [
+    full_test_rows = [
         [
-            e(p["id"]),
-            badge(p["status"]),
-            short(p["staging_commit"]),
-            when(p["queued_at"]),
-            when(p["finished_at"]),
-            e((p["message"] or "")[:300]),
+            e(t["id"]),
+            badge(t["status"]),
+            short(t["commit_sha"]),
+            when(t["queued_at"]),
+            when(t["finished_at"]),
+            e((t["message"] or "")[:300]),
         ]
-        for p in promotions
+        for t in full_tests
     ]
     release_rows = [
         [e(env), e(item.get("commit", "")[:9]), e(item.get("builds", ""))]
@@ -842,15 +962,7 @@ def owner_page(
     body = (
         f"<h1>Owner</h1>{alert}{issued_block}{queued}"
         "<section><h2>Actions</h2>"
-        + confirm(
-            "/owner/promote",
-            "Promote staging to production",
-            "The bigger test runs on the staging head. If it passes, staging is published and "
-            "production moves to it.",
-            "Promote to production",
-            "primary",
-        )
-        + '<form class="inline" method="post" action="/owner/republish"><button type="submit">Republish releases</button></form>'
+        '<form class="inline" method="post" action="/owner/republish"><button type="submit">Republish releases</button></form>'
         + confirm(
             "/owner/close",
             "Close the open rounds",
@@ -867,9 +979,15 @@ def owner_page(
         '<label><input type="checkbox" name="direct" value="1"> Direct merges</label>'
         '<button class="primary" type="submit">Add</button></form>'
         + table(["Miner", "Added", "State", "Direct merges", "Actions"], miner_rows)
-        + "<h2>Promotions</h2>"
-        + table(["Id", "Status", "Staging", "Queued", "Finished", "Message"], promotion_rows)
-        + "<h2>Releases on the platform</h2>"
-        + table(["Environment", "Commit", "Sim builds"], release_rows)
+        + "<h2>Full tests</h2><section>"
+        "<p>The full test runs every check, the repository's own checks and each project's "
+        "browser tests in Chromium, Firefox and WebKit on a clean build of staging, which the "
+        "site shows. It reports what it finds and changes nothing.</p>"
+        '<form class="inline" method="post" action="/owner/full-test">'
+        '<button class="primary" type="submit">Run the full test</button></form></section>'
+        + table(["Id", "Status", "Commit", "Queued", "Finished", "Message"], full_test_rows)
+        + _model_block(model or {}, posted)
+        + "<h2>On the site</h2>"
+        + table(["Site", "Commit", "Sim builds"], release_rows)
     )
     return layout("Owner", body, OWNER, info["projects"])

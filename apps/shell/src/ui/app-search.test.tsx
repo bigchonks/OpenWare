@@ -52,9 +52,9 @@ afterEach(() => {
 	navigate.mockClear();
 });
 
-function mount(launcher: boolean) {
+function mount() {
 	dispose = render(
-		() => <AppSearch id="s" label="Search apps" placeholder="Search" launcher={launcher} />,
+		() => <AppSearch id="s" label="Search apps" placeholder="Search" />,
 		document.body,
 	);
 	const input = document.querySelector("input") as HTMLInputElement;
@@ -73,58 +73,9 @@ function mount(launcher: boolean) {
 	};
 }
 
-describe("the app search on a page", () => {
-	it("lists nothing until something is typed", () => {
-		const search = mount(false);
-		expect(search.names()).toEqual([]);
-		expect(search.input.getAttribute("aria-expanded")).toBe("false");
-		expect(search.press("Enter")).toBe(true);
-		expect(navigate).not.toHaveBeenCalled();
-	});
-
-	it("lists similar apps with the reason, then the catalog's results", () => {
-		const search = mount(false);
-		search.type("audacity");
-		expect(search.names()).toEqual([
-			"Audio editor",
-			"Audio editor (desktop)",
-			"Search the catalog for “audacity”",
-		]);
-		expect(document.querySelector(".app-search__detail")?.textContent).toBe("Similar to Audacity");
-		expect(search.input.getAttribute("aria-expanded")).toBe("true");
-		expect(search.selected()).toBe(-1);
-	});
-
-	it("opens the catalog's results on Enter, or the result the arrow keys chose", () => {
-		const search = mount(false);
-		search.type("audacity");
-		search.press("Enter");
-		expect(navigate).toHaveBeenLastCalledWith("/apps?q=audacity");
-
-		search.type("audacity");
-		search.press("ArrowDown");
-		search.press("ArrowDown");
-		expect(search.selected()).toBe(1);
-		expect(search.input.getAttribute("aria-activedescendant")).toBe("s-option-1");
-		search.press("Enter");
-		expect(navigate).toHaveBeenLastCalledWith("/apps/audio-editor-native");
-		expect(search.input.value).toBe("");
-	});
-
-	it("says when no app matches and clears on Escape", () => {
-		const search = mount(false);
-		search.type("photoshop");
-		expect(search.names()).toEqual(["Search the catalog for “photoshop”"]);
-		expect(document.querySelector(".app-search__none")?.textContent).toContain("No apps match");
-		search.press("Escape");
-		expect(search.input.value).toBe("");
-		expect(search.names()).toEqual([]);
-	});
-});
-
-describe("the app search as a launcher", () => {
+describe("the app search", () => {
 	it("starts with recently used apps, then the others, then the pages", () => {
-		const search = mount(true);
+		const search = mount();
 		expect(search.names()).toEqual([
 			"PDF toolkit",
 			"Audio editor",
@@ -140,7 +91,7 @@ describe("the app search as a launcher", () => {
 	});
 
 	it("opens the first result on Enter and finds pages by name", () => {
-		const search = mount(true);
+		const search = mount();
 		search.type("pdf");
 		search.press("Enter");
 		expect(navigate).toHaveBeenLastCalledWith("/t/pdf-toolkit");

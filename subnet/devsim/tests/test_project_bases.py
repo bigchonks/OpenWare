@@ -32,7 +32,7 @@ from openware_harness.local.base import (
     runtime_folder,
     save_project,
 )
-from openware_harness.local.validation import CODE
+from openware_harness.local.validation import CODE, CodeResult
 from openware_harness.local.winner import (
     InterfaceRun,
     Issue,
@@ -420,24 +420,23 @@ def test_only_the_trees_a_later_step_reads_are_kept(
         then = time.time() - days * 86400
         os.utime(path, (then, then))
 
-    production = ops.staging_head()
-    built(production)
+    first = ops.staging_head()
+    built(first)
     earlier = staging.commit(f"tools/{NATIVE}/src/main.rs")
     store.open_round(PDF, earlier, *TIMES)
     built(earlier, packaged=True)
     refused = built("f" * 40)
     head = staging.commit("tools/pdf-toolkit/src/a.ts")
 
-    assert ops.needed_trees() == {head, production, earlier}, "the downloads are copied from it"
-    assert ops.prune() == ["f" * 40]
+    assert ops.needed_trees() == {head, earlier}, "the downloads are copied from it"
+    assert ops.prune() == sorted([first, "f" * 40]), "an older staging head is not published again"
     assert sorted(path.name for path in refused.iterdir()) == ["build.lock", "projects"]
 
     built(head, packaged=True)
-    assert ops.needed_trees() == {head, production}
+    assert ops.needed_trees() == {head}
     assert ops.prune() == [earlier]
     found = load_base(cache, earlier)
     assert found is not None and found.results.projects[PDF].tests == MET, "its results stay"
-    assert (cache / "bases" / production / "repo").is_dir()
     assert (cache / "bases" / head / "repo").is_dir()
     assert ops.prune() == []
 
@@ -999,10 +998,10 @@ def test_desktop_downloads_are_there_before_staging_is_published_and_stand_while
     packaging: Packaging, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     ops, staging = packaging.ops, packaging.staging
-    first, window = ops.staging_head(), packaging.windowed()
+    window = packaging.windowed()
     ops.publisher.api = FakeReleases([], [])
     changed = packaging.built(staging.commit("tools/pdf-toolkit/src/a.ts"), pdf="new page")
-    assert ops.needed_trees() == {changed, first, window}, "downloads are copied from it"
+    assert ops.needed_trees() == {changed, window}, "downloads are copied from it"
     seen: list[list[bool]] = []
 
     def reconcile() -> list[str]:
@@ -1124,3 +1123,68 @@ def test_a_desktop_window_that_does_not_build_leaves_the_browser_apps_without_do
     assert ops.package(), "the native project"
     assert not ops.package() and package_outcome(cache, fixed, PDF) is None, "a stop is no outcome"
     assert packaging.windows == [window, broken, fixed]
+
+
+NEW_TEST = ("tests/validation/pdf-toolkit/merge.test.ts", "pdf.merge.add", CODE)
+Rerun = Callable[[CodeResult], tuple[Verdict, list[tuple[list[str], str | None]]]]
+
+
+def _seeded_winner(
+    sim: tuple[Operations, Store, Staging],
+    settings: Settings,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> Rerun:
+    """The winner check of a submission whose check newly passed one validation test, after an
+    interface check that passes, as a function of what each validation run gives. It gives the
+    verdict and the files and seed of each validation run."""
+    ops, store, staging = sim
+    row = _submission(ops, store, settings, staging, tmp_path)
+    tests = [
+        {"file": NEW_TEST[0], "title": NEW_TEST[1], "project": CODE, "base": "failed",
+         "candidate": "passed"},
+        {"file": NEW_TEST[0], "title": "pdf.merge.kept", "project": CODE, "base": "passed",
+         "candidate": "passed"},
+    ]  # fmt: skip
+    report = tmp_path / "check-report.json"
+    report.write_text(json.dumps({"tests": tests}))
+    row = {**row, "report_path": str(report)}
+    _interface_runs(monkeypatch, tmp_path, {"staging": WHOLE, "candidate": WHOLE})
+    evaluator = _evaluator(ops, settings, tmp_path)
+
+    def check(answer: CodeResult) -> tuple[Verdict, list[tuple[list[str], str | None]]]:
+        made: list[tuple[list[str], str | None]] = []
+
+        def run_validation(_tree: Path, _project: Any, files: list[str], *_: Any, **kw: Any) -> Any:
+            made.append((files, kw.get("seed")))
+            return answer
+
+        monkeypatch.setattr(evaluate, "run_validation", run_validation)
+        result, _ = evaluator.winner(row, str(Path(row["work_path"])), ops.staging_head())
+        return result, made
+
+    return check
+
+
+def test_a_winners_new_tests_run_again_with_a_seed_drawn_for_the_check(
+    sim: tuple[Operations, Store, Staging],
+    settings: Settings,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    check = _seeded_winner(sim, settings, tmp_path, monkeypatch)
+    failing = CodeResult({NEW_TEST: "failed"}, {NEW_TEST: "AssertionError: 4 pages, not 3"})
+    result, made = check(failing)
+    assert (result.status, result.severity) == ("failed", "medium")
+    [issue] = result.issues
+    assert issue.kind == "unpredictable values" and "pdf.merge.add" in issue.detail
+    [(files, seed), (again, same)] = made
+    assert files == again == [NEW_TEST[0]] and seed is not None and seed == same
+    assert f"fails with seed {seed}" in issue.detail
+
+    result, made = check(CodeResult({NEW_TEST: "passed"}, {}))
+    assert result.status == "passed" and len(made) == 1
+    assert made[0][1] != seed, "each check draws a seed of its own"
+
+    result, _ = check(CodeResult({}, {}, ran=False, log="Cannot find module vitest"))
+    assert result.status == "error" and "Cannot find module vitest" in result.message

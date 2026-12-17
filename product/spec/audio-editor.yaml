@@ -58,6 +58,7 @@ interface:
   - A selection is a time range on one or more selected tracks; when its start and end are equal it is the cursor, drawn as a line. The selected time shows in accent-subtle across the selected tracks. Importing into an empty project selects nothing, puts the cursor at 0 s and fits the whole project to the width of the track area.
   - Generators, effects and analyzers each open a dialog named after them with their settings, a Presets and settings menu, Preview, Cancel, and Apply (Generate for generators). Numeric settings are spinbuttons named by their label, such as Amplification (dB); where a slider sits beside one it has the same name and moves with it. Escape cancels a dialog.
   - Every change to the project is one step in the undo history, named after its command. Changes stay in the project until Save Project saves it as one project file; Export Audio saves the mixed audio. Starting or opening another project with unsaved changes first asks whether to save them.
+  - "The editor keeps its work in the Openware session it runs in, through session.state: whenever the project changes it saves the project's state, titled with the name Save Project gives its file, and at start it restores the state the session was last saved with. The state refers to each audio file imported, and to audio the editor made, by its path in the tool's scratch storage, and holds no audio."
   - A message that needs only OK, such as a result or a reason an action cannot run, is a dialog named after the command, with its text and OK; Escape closes it. A prompt for a name is a dialog named after its command, such as Save Preset, with one textbox named after what it asks for, such as Preset name, and OK and Cancel. Tools menu dialogs follow the effect dialog pattern, with Apply.
   - A problem, such as a file that cannot be read, shows as an alert and leaves the project as it was. An operation that takes more than a moment shows a progress dialog with a Cancel button, and cancelling leaves the project as it was.
   - "The tool follows Openware theme in light and dark: the track area on surface-sunken, clips on surface-raised with title bars in accent-subtle, waveforms in accent, the selection in accent-subtle, the play head and clipped samples in danger. Spectrograms keep their own colour schemes, like pictures."
@@ -2043,6 +2044,26 @@ features:
         given: tone.wav is imported with 0.25 to 0.75 s selected
         when: the user generates Silence and exports
         then: the file is 1.000 s long and 0.25 to 0.75 s is silent
+  - id: audio.session
+    priority: 2
+    depends_on: [audio.project, audio.effects]
+    directory: session
+    summary: Keep the project in Openware's session, so the sessions sidebar reopens it as it was
+    controls:
+      - {role: alert, name: "", note: "names each file the reopened session refers to that the tool's scratch storage on this device does not hold"}
+    criteria:
+      - id: audio.session.save
+        given: the audio editor is open with an empty project
+        when: the user imports tone.wav, then deletes 0.25 to 0.75 s
+        then: "after each change the editor has handed Openware the project's state with session.state, titled tone; the state refers to tone.wav by its path in the tool's scratch storage, which holds the file as imported, and holds no audio"
+      - id: audio.session.restore
+        given: tone.wav and gap.wav are imported, 0.25 to 0.75 s of tone is deleted, all of gap is amplified by -6 dB, and the session saved its state
+        when: the user reopens the session from Openware's sessions sidebar on the same device
+        then: "the editor starts with the project as it was, without a file chooser: the tracks are tone and gap with the same clips, and an export matches one made before"
+      - id: audio.session.missing
+        given: tone.wav is imported and the session saved its state
+        when: the user reopens the session from Openware's sessions sidebar on another device, whose scratch storage does not hold tone.wav
+        then: an alert names tone.wav
   - id: audio.loudness
     priority: 3
     depends_on: [audio.effects]

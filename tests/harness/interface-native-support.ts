@@ -16,11 +16,14 @@ export interface Target {
 	dialog?: string | null;
 }
 
-/** Opens the menus on the way to a control and returns it. */
+/**
+ * Opens the menus on the way to a control and returns it. A menu each track or item has, such as a
+ * Track menu, is opened on the first one.
+ */
 export async function reach(app: NativeApp, target: Target): Promise<NativeLocator> {
 	const [first, ...submenus] = target.menu;
 	if (first !== undefined) {
-		await app.getByRole("button", { name: first }).click();
+		await app.getByRole("button", { name: first }).first().click();
 		for (const name of submenus) await app.getByRole("menuitem", { name }).click();
 	}
 	const scope = target.dialog ? app.getByRole("dialog", { name: target.dialog }) : app;

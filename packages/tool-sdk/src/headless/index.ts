@@ -12,6 +12,8 @@
  * (`src/bin/headless.rs`) that speaks the line protocol described in NativeRequest.
  */
 
+import type { Openware } from "../client.ts";
+
 export type * from "./audio.ts";
 export type * from "./pdf-toolkit.ts";
 
@@ -39,10 +41,24 @@ export interface HeadlessSession<State = unknown> {
 	commands(): string[];
 }
 
-/** What `tools/<tool>/src/headless.ts` exports. */
-export type CreateSession<State = unknown> = () =>
-	| HeadlessSession<State>
-	| Promise<HeadlessSession<State>>;
+/**
+ * The part of the bridge a browser tool's session may use: the state of the Openware session the
+ * tool runs in (session.state) and the tool's scratch storage. The interface passes the Openware
+ * that connect() gave it, so the session saves and restores its work through the shell. The
+ * validation tests pass an in-memory shell that grants what the tool's tool.yaml declares, start
+ * it with a saved state and scratch files of their choosing, and read what the session saved.
+ */
+export type HeadlessPlatform = Pick<Openware, "session" | "scratch">;
+
+/**
+ * What `tools/<tool>/src/headless.ts` exports. A session that keeps its work in session.state
+ * restores the state the platform's load gives before it resolves; a problem it meets there, such
+ * as a file that is missing, is the session's problem, as one of open's is. Without a platform, as
+ * the tool's command line for agents runs it, a session starts new and keeps nothing.
+ */
+export type CreateSession<State = unknown> = (
+	platform?: HeadlessPlatform,
+) => HeadlessSession<State> | Promise<HeadlessSession<State>>;
 
 /** Where the interface's session and the ids of the commands it ran are kept for the interface check. */
 export const SESSION_GLOBAL = "__openwareSession";

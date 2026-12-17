@@ -14,9 +14,10 @@ import httpx
 
 from openware_devsim import agents, gitrepo, theme, updatekey
 from openware_devsim.auth import issue_miner_token, read_owner_token, write_owner_token
-from openware_devsim.settings import DEFAULT_DATA, DEFAULT_SOURCE, Settings, ports
+from openware_devsim.settings import DEFAULT_DATA, DEFAULT_SOURCE, SANDBOX_FILE, Settings, ports
 from openware_devsim.snapshot import snapshot
 from openware_devsim.store import Store
+from openware_harness.local import sandbox
 from openware_harness.local.base import prepare_base
 from openware_harness.local.validation import coverage_problems, list_titles
 from openware_shared.devsim import load_devsim
@@ -49,7 +50,16 @@ def settings_from(args: argparse.Namespace) -> Settings:
             values[name] = Path(getattr(args, name))
     if getattr(args, "no_publish", False):
         values["release_api"] = None
+    values.update(sandbox_values(values["data"] / SANDBOX_FILE))
     return Settings(**values)
+
+
+def sandbox_values(path: Path) -> dict[str, Any]:
+    """The sandbox's user and work folder, when the data folder has a sandbox.json."""
+    if not path.is_file():
+        return {}
+    data = json.loads(path.read_text(encoding="utf-8"))
+    return {"sandbox_user": str(data["user"]), "work": Path(data["work"])}
 
 
 def init(settings: Settings) -> int:
@@ -65,7 +75,7 @@ def init(settings: Settings) -> int:
     write_owner_token(settings.owner_token_file)
     for path in refused:
         print(f"Left out {path}")
-    print(f"Created {settings.repo} with staging and production at {commit[:12]}")
+    print(f"Created {settings.repo} with staging at {commit[:12]}")
     print(f"Owner token: {settings.owner_token_file}")
     return 0
 
@@ -85,7 +95,7 @@ def serve(settings: Settings) -> int:
     auth = Auth(store, settings.owner_token_file, session_cookie(settings.secure_cookies))
     context = AppContext(
         settings, store, auth, ops, Worker(settings, store, ops),
-        Drafts(settings.source, settings.cache),
+        Drafts(settings.source, settings.drafts_cache),
     )  # fmt: skip
     uvicorn.run(
         create_app(context),
@@ -168,11 +178,11 @@ def _call(
     return data
 
 
-def promote(settings: Settings, server: str | None, wait: bool) -> int:
-    promotion = _call(settings, server, "POST", "/api/owner/promote")["id"]
-    print(f"Promotion {promotion} queued")
+def full_test(settings: Settings, server: str | None, wait: bool) -> int:
+    test_id = _call(settings, server, "POST", "/api/owner/full-tests")["id"]
+    print(f"Full test {test_id} queued")
     while wait:
-        status = _call(settings, server, "GET", f"/api/owner/promotions/{promotion}")
+        status = _call(settings, server, "GET", f"/api/owner/full-tests/{test_id}")
         if status["status"] not in ("queued", "running"):
             print(f"{status['status']}: {status.get('message') or ''}")
             return 0 if status["status"] == "passed" else 1
@@ -303,9 +313,9 @@ def parser() -> argparse.ArgumentParser:
         metavar="PROJECT",
         help="sim projects whose tool directory goes back to the owner's copy, dropping merged work",
     )
-    commands.add_parser("promote", help="the bigger test, then production").add_argument(
-        "--no-wait", action="store_true"
-    )
+    commands.add_parser(
+        "full-test", help="every check and browser test on a clean build of staging"
+    ).add_argument("--no-wait", action="store_true")
     commands.add_parser("publish", help="restore the sim's builds on the platform now")
     tests = commands.add_parser("acceptance").add_subparsers(
         dest="acceptance_command", required=True
@@ -354,7 +364,7 @@ COMMANDS: dict[str, Callable[[Settings, argparse.Namespace], int]] = {
     "update-key": lambda settings, _: update_key(settings),
     "round": round_command,
     "update": _update,
-    "promote": lambda settings, args: promote(settings, args.server, not args.no_wait),
+    "full-test": lambda settings, args: full_test(settings, args.server, not args.no_wait),
     "publish": lambda settings, args: _queue(settings, args, "/api/owner/republish"),
     "acceptance": acceptance,
     "theme": lambda settings, _: _theme(settings),
@@ -364,7 +374,10 @@ COMMANDS: dict[str, Callable[[Settings, argparse.Namespace], int]] = {
 
 def main(argv: list[str] | None = None) -> int:
     args = parser().parse_args(argv)
-    return COMMANDS[args.command](settings_from(args), args)
+    settings = settings_from(args)
+    if settings.sandbox_user is not None and settings.work is not None:
+        sandbox.configure(settings.sandbox_user, settings.work)
+    return COMMANDS[args.command](settings, args)
 
 
 if __name__ == "__main__":

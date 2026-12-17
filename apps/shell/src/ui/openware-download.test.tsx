@@ -1,7 +1,7 @@
 import { render } from "solid-js/web";
 import { afterEach, describe, expect, it } from "vitest";
 import type { ShellDownload, ShellTool } from "../releases.ts";
-import { OpenwareDownload, OpenwareHint } from "./openware-download.tsx";
+import { DesktopStrip, downloadFacts, OpenwareHint } from "./openware-download.tsx";
 
 const download = (os: ShellDownload["os"]): ShellDownload => ({
 	os,
@@ -39,27 +39,33 @@ describe("the Openware app's download", () => {
 		Object.defineProperty(navigator, "platform", { value: platform, configurable: true });
 		const root = document.createElement("div");
 		document.body.append(root);
-		dispose = render(() => <OpenwareDownload openware={shown} />, root);
+		dispose = render(() => <DesktopStrip openware={shown} />, root);
 		return root;
 	}
 
-	it("offers the download for the visitor's system, with its version and size", () => {
-		const root = mount(openware([download("windows"), download("linux")]), "Win32");
-		const button = root.querySelector<HTMLAnchorElement>("a.button--primary");
+	it("offers the download for the visitor's system on one line", () => {
+		const shown = openware([download("windows"), download("linux")]);
+		const root = mount(shown, "Win32");
+		expect(root.querySelector(".desktop-strip__text")?.textContent).toBe(
+			"Openware for desktopInstalls every app and keeps them up to date.",
+		);
+		const button = root.querySelector<HTMLAnchorElement>("a.desktop-strip__download");
 		expect(button?.textContent).toBe("Download for Windows");
 		expect(button?.getAttribute("href")).toBe(
 			"https://openware.tools.example/build/openware-windows",
 		);
 		expect(button?.hasAttribute("download")).toBe(true);
-		expect(root.querySelector(".muted")?.textContent).toBe("Version 0.1.3, 64-bit, 12 MB");
+		expect(downloadFacts(shown)).toBe("Version 0.1.3, 64-bit, 12 MB");
 		expect(root.querySelector("a.arrow-link")?.getAttribute("href")).toBe("/apps/openware");
 	});
 
 	it("says where it is available when the visitor's system has no download", () => {
-		const root = mount(openware([download("windows")], null), "MacIntel");
-		expect(root.querySelector("a.button--primary")).toBeNull();
-		expect(root.querySelector(".openware-download__availability")?.textContent).toBe(
-			"Available for Windows.",
+		const shown = openware([download("windows")], null);
+		const root = mount(shown, "MacIntel");
+		expect(root.querySelector("a.desktop-strip__download")).toBeNull();
+		expect(downloadFacts(shown)).toBeUndefined();
+		expect(root.querySelector(".desktop-strip__availability")?.textContent).toBe(
+			"Available for Windows",
 		);
 		expect(root.querySelector("a.arrow-link")?.textContent).toBe("All downloads");
 	});

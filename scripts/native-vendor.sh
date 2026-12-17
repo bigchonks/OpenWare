@@ -4,26 +4,30 @@
 # they build offline (see
 # tools/<tool>/.cargo/config.toml). With OPENWARE_NATIVE_VENDOR set to a filled folder, as in
 # the harness sandbox image, it links that folder instead of fetching. Does nothing when the lockfiles
-# have not changed since the last fill.
+# have not changed since the last fill: those crates stay, even when they have become read-only.
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 dest="$root/target/native-vendor"
 mkdir -p "$root/target"
 
-if [ -n "${OPENWARE_NATIVE_VENDOR:-}" ] && [ -d "$OPENWARE_NATIVE_VENDOR" ]; then
-	ln -sfn "$OPENWARE_NATIVE_VENDOR" "$dest"
-	exit 0
-fi
-
 shopt -s nullglob
 manifests=("$root"/tools/*/Cargo.toml)
-[ ${#manifests[@]} -gt 0 ] || exit 0
-manifests+=("$root"/packages/native-sdk/Cargo.toml)
-[ ! -f "$root/apps/desktop/Cargo.toml" ] || manifests+=("$root"/apps/desktop/Cargo.toml)
-stamp="$(cat "${manifests[@]/%.toml/.lock}" | sha256sum | cut -d' ' -f1)"
-if [ -f "$dest/.lockfiles" ] && [ "$(cat "$dest/.lockfiles")" = "$stamp" ]; then
+stamp=""
+if [ ${#manifests[@]} -gt 0 ]; then
+	manifests+=("$root"/packages/native-sdk/Cargo.toml)
+	[ ! -f "$root/apps/desktop/Cargo.toml" ] || manifests+=("$root"/apps/desktop/Cargo.toml)
+	stamp="$(cat "${manifests[@]/%.toml/.lock}" | sha256sum | cut -d' ' -f1)"
+	if [ -f "$dest/.lockfiles" ] && [ "$(cat "$dest/.lockfiles")" = "$stamp" ]; then
+		exit 0
+	fi
+fi
+
+if [ -n "${OPENWARE_NATIVE_VENDOR:-}" ] && [ -d "$OPENWARE_NATIVE_VENDOR" ]; then
+	rm -rf "$dest"
+	ln -s "$OPENWARE_NATIVE_VENDOR" "$dest"
 	exit 0
 fi
+[ -n "$stamp" ] || exit 0
 
 sync=()
 for manifest in "${manifests[@]:1}"; do sync+=(--sync "$manifest"); done

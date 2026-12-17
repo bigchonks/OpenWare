@@ -9,13 +9,14 @@ from pathlib import Path
 from typing import Any
 
 from openware_coordinator.intake import bundle_of
-from openware_coordinator.models import Submission
+from openware_coordinator.models import Audit, Submission
 from openware_coordinator.service import Coordinator
 from openware_harness.git import GitError, run_git
 from openware_harness.local.winner import kept_run, load_run, save_run
 from openware_harness.merge import MergeRefusedError, push_merge
 from openware_harness.pipeline import WINNER_RUN, evaluate
 from openware_harness.pipeline import Submission as HarnessSubmission
+from openware_harness.review import REVIEW_FILE
 from openware_shared.context import EvaluationContext
 from openware_shared.errors import ErrorCode
 from openware_shared.sealing import SealError
@@ -128,6 +129,31 @@ def _keep_winner_run(coordinator: Coordinator, name: str, project: str, commit: 
         log.warning("The winner's run was not kept for main %s: %s", commit[:9], error)
 
 
+def _record_review(
+    coordinator: Coordinator, submission: Submission, round_number: int, work: Path
+) -> None:
+    """Keeps the security review of the winner check that just ran, for the owner page. A check
+    that stopped before the review left none."""
+    try:
+        found = json.loads((work / REVIEW_FILE).read_text())
+    except (OSError, ValueError):
+        return
+    row = Audit(
+        submission_id=submission.id,
+        project=submission.project,
+        commit=found["main_commit"],
+        round=round_number,
+        status="done",
+        severity=found["severity"],
+        findings=found["findings"],
+        runs=found["runs"],
+        message="",
+        created_at=datetime.now(UTC),
+    )
+    with coordinator.sessions.begin() as session:
+        session.merge(row)
+
+
 def merge_project(
     coordinator: Coordinator, round_number: int, project: str, ranked: list[Submission]
 ) -> MergeOutcome:
@@ -150,6 +176,7 @@ def merge_project(
         except SealError as error:
             refused.append({"submission_id": submission.id, "reason": str(error)})
             continue
+        _record_review(coordinator, submission, round_number, work / name)
         if report["status"] != "scored":
             refused.append(_refusal(submission, report))
             _note_refusals(work, round_number, project, refused)

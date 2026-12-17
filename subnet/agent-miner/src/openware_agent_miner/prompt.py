@@ -349,7 +349,7 @@ def _commands(f: PromptFacts) -> str:
         else ""
     )
     quicker = (
-        f"`cargo clippy --config {f.tool_dir}/.cargo/config.toml --offline --manifest-path\n"
+        f"`cargo clippy --config {f.tool_dir}/.cargo/config.toml --offline --locked --manifest-path\n"
         f"  {f.tool_dir}/Cargo.toml`, the same with `test`, `cargo fmt --manifest-path {f.tool_dir}/Cargo.toml`,\n"
         f"  `pnpm structure check {f.tool_dir}`"
         if f.native

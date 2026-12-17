@@ -14,6 +14,7 @@
 		var(--openware-success) 100%
 	);
 	--hairline: color-mix(in srgb, var(--openware-text) 9%, transparent);
+	--field-border: color-mix(in srgb, var(--openware-text) 16%, transparent);
 	--glass: color-mix(in srgb, var(--openware-bg) 80%, transparent);
 	--panel: linear-gradient(
 		180deg,
@@ -63,7 +64,8 @@ body {
 	min-block-size: 100dvh;
 	display: flex;
 	flex-direction: column;
-	font-family: var(--openware-font-sans);
+	font-family: "Inter Variable", var(--openware-font-sans);
+	font-feature-settings: "cv11", "ss01";
 	font-size: var(--openware-font-size-md);
 	line-height: var(--openware-line-height);
 	background: var(--openware-bg);
@@ -76,23 +78,17 @@ body {
 	display: contents;
 }
 
-/* A glow behind the site's pages, fixed to the top of the window. The workspace has none. */
+/* A faint light at the top of the site's pages, fixed to the window. The workspace has none. */
 body:has(.site-header)::before {
 	content: "";
 	position: fixed;
 	inset: 0;
 	z-index: -1;
-	background:
-		radial-gradient(
-			64rem 30rem at 50% -10rem,
-			color-mix(in srgb, var(--openware-accent-fill) 26%, transparent),
-			transparent 72%
-		),
-		radial-gradient(
-			36rem 22rem at 100% -4rem,
-			color-mix(in srgb, var(--openware-info) 10%, transparent),
-			transparent 70%
-		);
+	background: radial-gradient(
+		72rem 28rem at 50% -14rem,
+		color-mix(in srgb, var(--openware-accent-fill) 12%, transparent),
+		transparent 70%
+	);
 	pointer-events: none;
 }
 
@@ -111,14 +107,15 @@ h3,
 h4 {
 	margin: 0 0 var(--openware-space-3);
 	line-height: var(--openware-line-height-tight);
-	font-weight: var(--openware-font-weight-bold);
+	font-weight: 650;
 	letter-spacing: -0.015em;
 	text-wrap: balance;
 }
 
 h1 {
 	font-size: clamp(var(--openware-font-size-3xl), 4vw, var(--openware-font-size-4xl));
-	letter-spacing: -0.03em;
+	font-weight: 700;
+	letter-spacing: -0.035em;
 	margin-block-end: var(--openware-space-4);
 }
 
@@ -295,28 +292,6 @@ svg {
 
 .muted {
 	color: var(--openware-text-muted);
-}
-
-/* A small label above a heading, in the mono font, after a short gradient rule. */
-.eyebrow {
-	display: flex;
-	align-items: center;
-	gap: var(--openware-space-2);
-	margin: 0 0 var(--openware-space-3);
-	color: var(--openware-text-muted);
-	font-family: var(--openware-font-mono);
-	font-size: var(--openware-font-size-xs);
-	font-weight: var(--openware-font-weight-medium);
-	letter-spacing: 0.14em;
-	text-transform: uppercase;
-}
-
-.eyebrow::before {
-	content: "";
-	inline-size: var(--openware-space-5);
-	block-size: 2px;
-	border-radius: var(--openware-radius-full);
-	background: var(--aurora);
 }
 
 /* Text filled with the signature gradient. The accent colour shows where a browser cannot clip it. */

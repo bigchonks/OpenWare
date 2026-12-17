@@ -11,8 +11,24 @@ import {
 } from "@openware/platform/testing";
 import { beforeEach, describe, expect, it } from "vitest";
 import { handleAdmin } from "../src/admin.ts";
+import { promote } from "../src/operations.ts";
 import { ReleaseStore } from "../src/store.ts";
 import { TOKEN, uploadForm } from "./helpers.ts";
+
+const FINDING = {
+	severity: "high",
+	file: "src/upload.ts",
+	summary: "Sends the file to a new host",
+};
+const REVIEW = {
+	verdict: "held",
+	severity: "high",
+	findings: [FINDING],
+	commit: COMMIT_B,
+	from_commit: COMMIT_A,
+	model: "review-model",
+	note: "One high finding",
+};
 
 let bucket: MemoryBucket;
 let store: ReleaseStore;
@@ -268,6 +284,144 @@ describe("admin API", () => {
 		const response = await call("POST", "/admin/environments/staging/rollback", { release: first });
 		expect(response.status).toBe(200);
 		expect(await store.currentId("staging")).toBe(first);
+	});
+
+	it("stores a tool's review with the time it arrived, and replaces it when sent again", async () => {
+		const build = "1".repeat(32);
+		const sent = await call("PUT", `/admin/reviews/demo/${build}`, {
+			...REVIEW,
+			findings: [{ ...FINDING, extra: "dropped" }],
+			unknown: true,
+		});
+		expect(sent.status).toBe(200);
+		const stored = {
+			tool: "demo",
+			build,
+			...REVIEW,
+			findings: [FINDING],
+			reviewed_at: clock.toISOString(),
+		};
+		expect(await sent.json()).toEqual({ review: stored });
+		expect(await store.review("demo", build)).toEqual(stored);
+		expect([...bucket.objects.keys()]).toEqual([`reviews/demo/${build}.json`]);
+
+		clock = new Date("2026-11-05T09:00:00Z");
+		const passed = { ...REVIEW, verdict: "passed", severity: "none", findings: [], note: "" };
+		expect((await call("PUT", `/admin/reviews/demo/${build}`, passed)).status).toBe(200);
+		expect(await store.review("demo", build)).toEqual({
+			tool: "demo",
+			build,
+			...passed,
+			reviewed_at: "2026-11-05T09:00:00.000Z",
+		});
+	});
+
+	it("refuses a malformed review, and stores nothing", async () => {
+		const build = "1".repeat(32);
+		const refused = async (path: string, body: unknown) => {
+			const response = await call("PUT", path, body);
+			return [response.status, (await response.json()).error];
+		};
+		const send = (changes: Record<string, unknown>) =>
+			refused(`/admin/reviews/demo/${build}`, { ...REVIEW, ...changes });
+		const finding = (changes: Record<string, unknown>) =>
+			send({ findings: [{ ...FINDING, ...changes }] });
+		expect(await refused(`/admin/reviews/Demo/${build}`, REVIEW)).toEqual([
+			400,
+			"tool must be a tool id",
+		]);
+		expect(await refused("/admin/reviews/demo/abc", REVIEW)).toEqual([
+			400,
+			"build must be a build id",
+		]);
+		expect(await refused("/admin/reviews/demo", REVIEW)).toEqual([400, "build must be a build id"]);
+		expect(await refused(`/admin/reviews/demo/${build}`, "text")).toEqual([
+			400,
+			"The body must be a JSON object",
+		]);
+		expect(await send({ verdict: "failed" })).toEqual([400, "verdict must be one of passed, held"]);
+		expect(await send({ severity: undefined })).toEqual([
+			400,
+			"severity must be one of none, low, medium, high, critical",
+		]);
+		expect(await send({ findings: "none" })).toEqual([
+			400,
+			"findings must be a list of at most 100",
+		]);
+		expect(await send({ findings: Array(101).fill(FINDING) })).toEqual([
+			400,
+			"findings must be a list of at most 100",
+		]);
+		expect(await send({ findings: [FINDING, "x"] })).toEqual([400, "finding 2 must be an object"]);
+		expect(await finding({ severity: "none" })).toEqual([
+			400,
+			"finding 1: severity must be one of low, medium, high, critical",
+		]);
+		expect(await finding({ file: "f".repeat(301) })).toEqual([
+			400,
+			"finding 1: file must be text of at most 300 characters",
+		]);
+		expect(await finding({ summary: "s".repeat(501) })).toEqual([
+			400,
+			"finding 1: summary must be text of at most 500 characters",
+		]);
+		expect(await send({ commit: "abc" })).toEqual([400, "commit must be a full commit hash"]);
+		expect(await send({ from_commit: undefined })).toEqual([
+			400,
+			"from_commit must be a full commit hash or null",
+		]);
+		expect(await send({ model: "m".repeat(201) })).toEqual([
+			400,
+			"model must be text of at most 200 characters",
+		]);
+		expect(await send({ note: 5 })).toEqual([400, "note must be text of at most 500 characters"]);
+		expect([...bucket.objects.keys()]).toEqual([]);
+	});
+
+	it("takes text at its limits, counted in characters", async () => {
+		const build = "1".repeat(32);
+		const limits = {
+			findings: Array(100).fill({ ...FINDING, file: "é".repeat(300), summary: "🔒".repeat(500) }),
+			model: "m".repeat(200),
+			note: "🔒".repeat(500),
+			from_commit: null,
+		};
+		const response = await call("PUT", `/admin/reviews/demo/${build}`, { ...REVIEW, ...limits });
+		expect(response.status).toBe(200);
+	});
+
+	it("reports the review of each staging build production lacks, and the held tools", async () => {
+		const empty = await (await call("GET", "/admin/state")).json();
+		expect(empty).toMatchObject({ reviews: {}, held: [] });
+
+		const [same, old] = [await upload("same", "v1"), await upload("demo", "v1")];
+		await call("POST", "/admin/releases", {
+			commit: COMMIT_A,
+			tools: [toolEntry("demo", old), toolEntry("same", same)],
+		});
+		await call("POST", "/admin/promote");
+		const [changed, fresh] = [await upload("demo", "v2"), await upload("fresh", "v1")];
+		await call("POST", "/admin/releases", {
+			commit: COMMIT_B,
+			tools: [toolEntry("demo", changed), toolEntry("fresh", fresh), toolEntry("same", same)],
+		});
+		await call("PUT", `/admin/reviews/demo/${changed}`, REVIEW);
+		await call("PUT", `/admin/reviews/demo/${old}`, { ...REVIEW, verdict: "passed" });
+
+		const state = await (await call("GET", "/admin/state")).json();
+		expect(state.reviews).toEqual({
+			demo: await store.review("demo", changed),
+			fresh: null,
+		});
+		expect(state.reviews.demo.verdict).toBe("held");
+		expect(state.held).toEqual([]);
+
+		await promote(store, clock, true);
+		expect((await (await call("GET", "/admin/state")).json()).held).toEqual(["demo", "fresh"]);
+		const owner = await (await call("POST", "/admin/promote")).json();
+		expect(owner).toMatchObject({ promoted: true, held: [] });
+		const after = await (await call("GET", "/admin/state")).json();
+		expect(after).toMatchObject({ reviews: {}, held: [] });
 	});
 
 	it("sets the schedule and the turned-off tools, and reports state", async () => {

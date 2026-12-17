@@ -15,7 +15,7 @@ That pipeline needed a model key on every validator and every miner. Without one
 - **Value is measured.** The features the tests newly complete, the bugs they newly fix, significant speedups on the spec's performance targets and maintenance shown by the metrics. Quality is the complexity component alone, measured from the functions a change adds or modifies. Copy detection is unchanged.
 - **What main meets is read from main.** Main's own test outcomes, kept per commit, say which criteria are met and which bugs are fixed. The evaluation context no longer lists them.
 - **The winner check runs on the coordinator.** The merge queue runs the interface check and the accessibility spec on a project's best submission, in Chromium, Firefox and WebKit, in sandbox containers, and compares the run with main's. A winner with a new issue is not merged, ends with `MINER_WINNER_CHECK` and is not carried over. The penalty of its worst issue goes into the round's ledger record and comes off its miner's result for that round, which can fall below 0.
-- **No model in validation.** No validator and no miner needs a model key. The owner's post-merge audit is the only use of a model; it reports to the owner and decides nothing ([D34](0034-audit-reports-to-the-owner.md)).
+- **No model in validation.** No validator and no miner needs a model key. The owner's security reviews are the only use of a model, in the winner check and before production ([D66](0066-ai-security-review-in-the-owner-checks.md)).
 - **Loop tests.** Scripted evidence reads `// meets: <id>` lines from the trees in place of the sandbox, so main's outcomes follow what merged ([D27](0027-loop-tests.md)).
 
 ## Consequences

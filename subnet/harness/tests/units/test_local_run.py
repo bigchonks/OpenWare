@@ -225,3 +225,23 @@ def test_a_server_left_by_a_killed_check_is_stopped(tmp_path: Path) -> None:
     finally:
         for process in (leftover, other):
             kill_tree(process)
+
+
+def test_a_step_writes_its_tree_its_logs_and_the_folders_it_is_given(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    asked: list[tuple[Path, ...]] = []
+    real = local_run.sandbox.command
+
+    def command(
+        argv: tuple[str, ...], cwd: Path, env: dict[str, str], access: object, writes: object
+    ) -> tuple[list[str], dict[str, str]]:
+        asked.append(tuple(writes))  # type: ignore[arg-type]
+        return real(argv, cwd, env)
+
+    monkeypatch.setattr(local_run.sandbox, "command", command)
+    step = Step("unit-tests", ((PY, "-c", "pass"),), ErrorCode.MINER_UNIT_TESTS, "unit_tests")
+    cache, tree = tmp_path / "vitest-cache", tmp_path / "tree"
+    tree.mkdir()
+    result = run_step(step, tree, command_env(), {"unit_tests": 30}, tmp_path / "logs", (cache,))
+    assert result.ok and asked == [(tmp_path / "logs", cache)]

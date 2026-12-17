@@ -6,7 +6,7 @@ import threading
 from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import FastAPI, HTTPException, Query, Request, Response
 from fastapi.concurrency import run_in_threadpool
@@ -20,6 +20,8 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from openware_chain.auth import AuthError, RequestVerifier, is_signed
 from openware_chain.keys import verify
+from openware_coordinator.audit_model import load as load_model
+from openware_coordinator.audit_model import model_file
 from openware_coordinator.context import controls, fixed_bugs, met_criteria
 from openware_coordinator.controls import revert_merge, set_control
 from openware_coordinator.dashboard import audits, merge_risks, round_summaries
@@ -42,7 +44,9 @@ from openware_coordinator.uploads import (
     credit_rao,
     current_price_rao,
 )
+from openware_harness.model import store as model_store
 from openware_shared.consensus import usable
+from openware_shared.errors import HarnessError
 from openware_shared.images import ImageRelease as SignedImage
 from openware_shared.images import check_release
 from openware_shared.incentives import miner_weights
@@ -74,6 +78,15 @@ class MergeRequest(BaseModel):
     base_commit: str = Field(pattern=r"^[0-9a-f]{7,40}$")
     patch: str = Field(min_length=1)
     reason: str = ""
+
+
+class AuditModelRequest(BaseModel):
+    api: Literal["openai", "anthropic"]
+    url: str = Field(default="", max_length=500)
+    model: str = Field(min_length=1, max_length=200)
+    api_key: str = Field(default="", max_length=2000)
+    """Empty keeps the saved key."""
+    settings: dict[str, Any] = Field(default_factory=dict)
 
 
 class ImageRequest(BaseModel):
@@ -605,7 +618,33 @@ def create_app(coordinator: Coordinator) -> FastAPI:
             "rounds": summaries,
             "audits": audit_rows,
             "owner_merges": owner_merges,
+            "audit_model": model_store.public(load_model(coordinator.settings)),
         }
+
+    @app.post("/v1/admin/audit-model")
+    def save_audit_model(posted: AuditModelRequest, request: Request) -> dict[str, Any]:
+        """Sets the model of the AI security reviews, once it has answered one short request."""
+        admin(request)
+        saved = load_model(coordinator.settings)
+        try:
+            config = model_store.updated(
+                saved, posted.api, posted.url, posted.model, posted.api_key, posted.settings
+            )
+            model_store.check(config)
+        except ValueError as error:
+            raise HTTPException(422, str(error)) from error
+        except HarnessError as error:
+            raise HTTPException(
+                409, f"The model did not answer, so nothing was saved. {error.message}"
+            ) from error
+        model_store.save(model_file(coordinator.settings), config)
+        return model_store.public(config)
+
+    @app.post("/v1/admin/audit-model/remove")
+    def remove_audit_model(request: Request) -> dict[str, str]:
+        admin(request)
+        model_store.remove(model_file(coordinator.settings))
+        return {"status": "ok"}
 
     @app.post("/v1/admin/controls/{action}")
     def control(action: str, posted: ControlRequest, request: Request) -> dict[str, str]:

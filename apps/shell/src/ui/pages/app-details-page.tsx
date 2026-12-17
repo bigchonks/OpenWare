@@ -38,6 +38,7 @@ import {
 	PaletteIcon,
 	ShareIcon,
 	ShieldIcon,
+	SidebarIcon,
 	UserIcon,
 } from "../icons.tsx";
 import { Link } from "../link.tsx";
@@ -58,6 +59,7 @@ const CAPABILITY_ICON: Record<Capability, Component<IconProps>> = {
 	"cloud.list": CloudIcon,
 	"cloud.open": CloudIcon,
 	"cloud.save": CloudIcon,
+	"session.state": SidebarIcon,
 };
 
 /** Capabilities in one fixed order, so every details page lists them the same way. */

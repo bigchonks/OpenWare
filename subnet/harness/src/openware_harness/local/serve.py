@@ -8,6 +8,7 @@ from pathlib import Path
 
 import httpx
 
+from openware_harness.local import sandbox
 from openware_harness.local.commands import serve_command
 from openware_harness.local.run import (
     command_env,
@@ -15,7 +16,6 @@ from openware_harness.local.run import (
     kill_group,
     kill_tree,
     new_group,
-    resolve,
     tracked,
 )
 from openware_harness.locking import exclusive
@@ -37,13 +37,14 @@ def _healthy(port: int) -> bool:
         return False
 
 
-def _wait(process: subprocess.Popen[bytes], ports: tuple[int, int], log: Path) -> None:
+def _wait(process: subprocess.Popen[bytes], ports: tuple[int, int], log: Path, tree: Path) -> None:
     deadline = time.monotonic() + START_SECONDS
     while time.monotonic() < deadline:
         if process.poll() is not None:
             break
-        if all(_healthy(port) for port in ports):
-            return
+        with sandbox.network_of(tree):
+            if all(_healthy(port) for port in ports):
+                return
         time.sleep(0.2)
     kill_tree(process)
     tail = log.read_text(errors="replace")[-3000:] if log.is_file() else ""
@@ -78,7 +79,8 @@ def served(tree: Path, ports: tuple[int, int], log: Path) -> Iterator[None]:
     pid_file = stem.with_suffix(".pid")
     with exclusive(stem.with_suffix(".lock")):
         _stop_leftover(pid_file)
-        busy = [port for port in ports if port_in_use(port)]
+        with sandbox.network_of(tree):
+            busy = [port for port in ports if port_in_use(port)]
         if busy:
             raise HarnessError(
                 ErrorCode.VALIDATOR_CONFIG,
@@ -86,11 +88,12 @@ def served(tree: Path, ports: tuple[int, int], log: Path) -> Iterator[None]:
                 "choose other serve ports",
             )
         log.parent.mkdir(parents=True, exist_ok=True)
+        program, settings = sandbox.command(serve_command(ports), tree, command_env())
         with log.open("wb") as output:
             process = subprocess.Popen(
-                resolve(serve_command(ports)),
+                program,
                 cwd=tree,
-                env=command_env(),
+                env=settings,
                 stdin=subprocess.DEVNULL,
                 stdout=output,
                 stderr=subprocess.STDOUT,
@@ -99,7 +102,7 @@ def served(tree: Path, ports: tuple[int, int], log: Path) -> Iterator[None]:
         pid_file.write_text(str(process.pid))
         with tracked(process):
             try:
-                _wait(process, ports, log)
+                _wait(process, ports, log, tree)
                 yield
             finally:
                 kill_tree(process)

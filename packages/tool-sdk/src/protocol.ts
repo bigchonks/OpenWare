@@ -5,6 +5,7 @@ import type {
 	DialogRequest,
 	DialogResult,
 	FileOffer,
+	JsonValue,
 	OpenedCloudFile,
 	OpenedFile,
 	OpenOptions,
@@ -13,6 +14,7 @@ import type {
 	ScratchEntry,
 	ScratchUsage,
 	SendResult,
+	SessionSave,
 	TelemetryEvent,
 	Theme,
 	ToastRequest,
@@ -37,6 +39,7 @@ export const CAPABILITIES = [
 	"cloud.list",
 	"cloud.open",
 	"cloud.save",
+	"session.state",
 ] as const;
 
 export type Capability = (typeof CAPABILITIES)[number];
@@ -59,6 +62,8 @@ export interface MethodMap {
 	"cloud.open": { params: { id?: string }; result: OpenedCloudFile | null };
 	"cloud.save": { params: CloudSaveRequest; result: { id: string } };
 	"render.submit": { params: RenderJob; result: { jobId: string } };
+	"session.state.load": { params: null; result: JsonValue | null };
+	"session.state.save": { params: SessionSave; result: null };
 }
 
 export type Method = keyof MethodMap;
@@ -83,6 +88,8 @@ export const METHOD_CAPABILITY: Readonly<Record<Method, Capability>> = {
 	"cloud.open": "cloud.open",
 	"cloud.save": "cloud.save",
 	"render.submit": "render.submit",
+	"session.state.load": "session.state",
+	"session.state.save": "session.state",
 };
 
 export const METHODS = Object.keys(METHOD_CAPABILITY) as Method[];

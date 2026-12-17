@@ -27,9 +27,10 @@ test("the catalog's search results are accessible", async ({ page }) => {
 	await expectAccessible(page);
 });
 
-test("the landing page's search results are accessible", async ({ page }) => {
+test("quick search's results are accessible", async ({ page }) => {
 	await page.goto("/");
-	await page.getByRole("combobox", { name: "Search apps" }).fill("pdf");
+	await page.keyboard.press("Control+k");
+	await page.getByRole("combobox", { name: "Search Openware" }).fill("pdf");
 	await expect(page.getByRole("listbox", { name: "Results" })).toBeVisible();
 	await expectAccessible(page);
 });

@@ -1,6 +1,6 @@
 # D22: Model interface
 
-Status: accepted
+Status: accepted. [D65](0065-audit-model-on-the-owner-page.md) adds Anthropic's Messages API beside chat completions, and moves the audit model's settings from environment variables to the owner page.
 
 ## Context
 

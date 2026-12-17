@@ -141,6 +141,7 @@ Declare each capability in `tool.yaml`. The project must allow it in `product/pr
 | `cloud.open` | `openware.cloud.open(id?)` | Without an id, the shell shows its own picker. Returns `null` when cancelled. |
 | `cloud.save` | `openware.cloud.save({ name, data, type, id })` | Returns the file id. Pass `id` to overwrite. Each account has 1 GB and at most 10,000 files, and a file can be at most 100 MB. |
 | `render.submit` | `openware.render.submit(kind, input, options)` | Queues a server render job. Returns the job id. |
+| `session.state` | `openware.session.load()`, `openware.session.save(state, { title })` | The state of the session the app runs in: a small JSON document that describes the work, which the shell keeps so that its sessions sidebar can reopen the session, for a signed-in person on any computer. `load` gives the state the session was last saved with, or `null` for a new session: call it once, at start. Call `save` whenever the work changes; the shell keeps the latest and uploads it after changes settle, so calling often is fine. Keep the state small and reference assets instead of embedding their bytes: a cloud file id from `cloud.save`, a scratch path or a file name. `title`, 1 to 120 characters, names the session in the sidebar, such as the document's name. |
 
 Binary data can be an `ArrayBuffer`, a `Uint8Array` or a `Blob`. The shell copies it, so later changes in the tool do not affect what was sent.
 
@@ -195,7 +196,9 @@ expect(platform.toasts).toEqual([{ message: "Opened" }]);
 
 `files.send` goes to the app `sendsTo` names (default: `"Other app"`; `null` for none), which `platform.sendTo(name)` changes, and each call is kept in `platform.sent` with its `app` and its `files`.
 
-Options set the starting state: `capabilities` (default: all), `telemetryEvents` (default: any name), `user`, `entitlements`, `cloud`, `theme`, `scratchQuota`, `answerDialog` and `sendsTo`. The platform records `saved`, `sent`, `toasts`, `dialogs`, `events`, `renderJobs` and every call in `calls`, and holds `scratch` and `cloud` as maps you can inspect or fill.
+`session.state.load` answers `sessionState` (default: `null`, a new session), and each `session.state.save` is kept in `platform.sessionSaves` with its `state` and `title` and becomes what `load` answers next.
+
+Options set the starting state: `capabilities` (default: all), `telemetryEvents` (default: any name), `user`, `entitlements`, `cloud`, `theme`, `scratchQuota`, `answerDialog`, `sendsTo` and `sessionState`. The platform records `saved`, `sent`, `toasts`, `dialogs`, `events`, `renderJobs`, `sessionSaves` and every call in `calls`, and holds `scratch` and `cloud` as maps you can inspect or fill.
 
 Browser tests run against the real shell. See `tools/example/tests/e2e` and `@openware/e2e`, whose helpers are listed in the [miner guide](../../docs/guides/miner.md#browser-test-helpers). Its `signIn` and `addCloudFile` helpers work against the local stack and in the harness that runs a claim's tests.
 

@@ -48,7 +48,7 @@ def test_local_steps_keep_security_and_leave_out_the_shell_build(tmp_path: Path)
     assert str(tmp_path / "changed.txt") in structure.commands[0]
 
 
-def test_the_promotion_steps_keep_security_and_the_shell_build(tmp_path: Path) -> None:
-    steps = local_steps("pdf-toolkit", [], False, step_paths(tmp_path), promotion=True)
+def test_the_full_test_steps_keep_security_and_the_shell_build(tmp_path: Path) -> None:
+    steps = local_steps("pdf-toolkit", [], False, step_paths(tmp_path), full=True)
     assert "security" in [step.name for step in steps]
     assert len(next(step for step in steps if step.name == "build").commands) == 2

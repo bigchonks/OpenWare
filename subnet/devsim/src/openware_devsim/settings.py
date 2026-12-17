@@ -4,6 +4,7 @@ from pathlib import Path
 
 DEFAULT_DATA = Path(os.environ.get("OPENWARE_DEVSIM_DATA", "/root/.openware-dev/sim"))
 DEFAULT_SOURCE = Path("/root/saas-subnet")
+SANDBOX_FILE = "sandbox.json"
 
 
 @dataclass(frozen=True, slots=True)
@@ -25,6 +26,11 @@ class Settings:
     round_minutes: float | None = None
     reconcile_seconds: float = 60
     jobs: int = 3
+    sandbox_user: str | None = None
+    """The user the checks' commands run as, from sandbox.json in the data folder."""
+    work: Path | None = None
+    """Where the checks build and run, from sandbox.json: a folder the sandbox user can reach,
+    unlike the data folder. Without it, the data folder."""
 
     @property
     def repo(self) -> Path:
@@ -36,6 +42,11 @@ class Settings:
 
     @property
     def cache(self) -> Path:
+        return (self.work or self.data) / "cache"
+
+    @property
+    def drafts_cache(self) -> Path:
+        """The owner's drafts and their Claude sessions, which stay in the data folder."""
         return self.data / "cache"
 
     @property
@@ -43,8 +54,14 @@ class Settings:
         return self.data / "reports"
 
     @property
-    def promotions(self) -> Path:
-        return self.data / "promotions"
+    def full_tests(self) -> Path:
+        """Each full test's working tree and its checks' logs, where the checks' commands run."""
+        return (self.work or self.data) / "full-tests"
+
+    @property
+    def full_test_reports(self) -> Path:
+        """Each full test's report, in the data folder, out of the sandbox user's reach."""
+        return self.data / "full-tests"
 
     @property
     def owner_token_file(self) -> Path:

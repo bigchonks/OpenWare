@@ -1,4 +1,8 @@
-/* App catalog. */
+/* App catalog: the Openware app's download first, then the search and the apps. */
+.catalog > .desktop-strip {
+	margin-block-end: var(--openware-space-10);
+}
+
 .catalog__header {
 	margin-block-end: var(--openware-space-10);
 }
@@ -25,25 +29,28 @@
 	block-size: 20px;
 }
 
-/* The field wears a hairline of the signature gradient, as the search on the landing page does. */
 .catalog-search .input-icon > input {
 	min-block-size: calc(var(--openware-control-height-large) + var(--openware-space-3));
 	padding-inline: calc(var(--openware-space-5) + 20px + var(--openware-space-3))
 		calc(var(--openware-space-10) + var(--openware-space-2));
-	border: 1px solid transparent;
+	border: 1px solid var(--field-border);
 	border-radius: var(--radius-panel);
-	background:
-		linear-gradient(var(--openware-surface), var(--openware-surface)) padding-box,
-		var(--aurora) border-box;
-	box-shadow: 0 0 0 4px color-mix(in srgb, var(--openware-accent) 10%, transparent);
+	background: var(--openware-surface);
 	font-size: var(--openware-font-size-lg);
 	text-overflow: ellipsis;
-	transition: box-shadow var(--motion) var(--openware-easing);
+	transition:
+		border-color var(--motion-fast) var(--openware-easing),
+		box-shadow var(--motion-fast) var(--openware-easing);
+}
+
+.catalog-search .input-icon > input:hover {
+	border-color: var(--openware-border-strong);
 }
 
 .catalog-search .input-icon > input:focus-visible {
 	outline: none;
-	box-shadow: 0 0 0 4px color-mix(in srgb, var(--openware-accent) 32%, transparent);
+	border-color: var(--openware-accent);
+	box-shadow: 0 0 0 3px color-mix(in srgb, var(--openware-accent) 25%, transparent);
 }
 
 .catalog-search__key {
@@ -95,7 +102,7 @@
 		var(--openware-space-2);
 	border: 1px solid var(--openware-border);
 	border-radius: var(--radius-panel);
-	background: var(--panel);
+	background: var(--openware-surface);
 	transition:
 		background-color var(--motion-fast) var(--openware-easing),
 		border-color var(--motion-fast) var(--openware-easing);

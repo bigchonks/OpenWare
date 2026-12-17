@@ -16,6 +16,7 @@ interface:
   - Page actions work on the selected pages and are disabled while no page is selected. Document actions work on every page.
   - Actions that need options, such as a watermark's text, open a dialog with the options, an Apply button and a Cancel button; Escape cancels.
   - Changes stay in the workspace until Save PDF downloads the document with all of them.
+  - "The toolkit keeps its work in the Openware session it runs in, through session.state: whenever the document changes it saves the document's state, titled with the document's name, and at start it restores the state the session was last saved with. The state refers to each file opened or added by its path in the tool's scratch storage, where the toolkit keeps the file, and holds no file's bytes."
   - A problem, such as a file that cannot be read, shows as an alert in the workspace and leaves the open document as it was.
 features:
   - id: pdf.workspace
@@ -403,6 +404,26 @@ features:
         given: alpha.pdf is open
         when: the user adds page numbers and saves the PDF
         then: each page of the downloaded PDF shows the text Page N of 3, where N is its page number
+  - id: pdf.session
+    priority: 2
+    depends_on: [pdf.workspace, pdf.merge, pdf.arrange, pdf.rotate]
+    directory: session
+    summary: Keep the open document in Openware's session, so the sessions sidebar reopens it as it was
+    controls:
+      - {role: alert, name: "", note: "in the workspace; names each file the reopened session refers to that the tool's scratch storage on this device does not hold"}
+    criteria:
+      - id: pdf.session.save
+        given: the PDF toolkit is open with no document
+        when: the user opens alpha.pdf, then selects page 2 and rotates it right
+        then: "after each change the toolkit has handed Openware the document's state with session.state, titled alpha.pdf; the state refers to alpha.pdf by its path in the tool's scratch storage, which holds the file as opened, and does not hold its bytes"
+      - id: pdf.session.restore
+        given: alpha.pdf is open, beta.pdf is added, the last page is moved before page 1, page 1 is rotated right, and the session saved its state
+        when: the user reopens the session from Openware's sessions sidebar on the same device
+        then: "the toolkit starts with alpha.pdf open as it was, without a file chooser: the Pages list shows the same pages in the same order with the same rotations, and the downloaded PDF has the same pages"
+      - id: pdf.session.missing
+        given: alpha.pdf is open and the session saved its state
+        when: the user reopens the session from Openware's sessions sidebar on another device, whose scratch storage does not hold alpha.pdf
+        then: an alert names alpha.pdf
   - id: pdf.resize
     priority: 3
     depends_on: [pdf.workspace, pdf.reverse]

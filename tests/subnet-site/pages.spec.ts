@@ -105,6 +105,7 @@ const COORDINATOR: Record<string, unknown> = {
 					{ severity: "medium", file: "tools/pdf-toolkit/src/a.ts", summary: "No size limit" },
 				],
 				message: "",
+				merged: true,
 				created_at: "2026-11-05T09:20:00+00:00",
 			},
 		],
@@ -124,6 +125,15 @@ const COORDINATOR: Record<string, unknown> = {
 				created_at: "2026-11-05T09:10:00+00:00",
 			},
 		],
+		audit_model: {
+			configured: true,
+			api: "anthropic",
+			url: "",
+			model: "claude-opus-5-5",
+			settings: {},
+			key_set: true,
+			key_ending: "cdef",
+		},
 	},
 };
 const RELEASES = {
@@ -134,6 +144,8 @@ const RELEASES = {
 	schedule: { enabled: true, hours_utc: [9] },
 	last_promoted: null,
 	disabled_tools: [],
+	reviews: {},
+	held: [],
 };
 
 async function stubApis(page: Page): Promise<void> {

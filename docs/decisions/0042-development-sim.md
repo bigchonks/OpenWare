@@ -1,6 +1,6 @@
 # D42: Development sim
 
-Status: accepted. [D50](0050-validation-runs-code.md) replaces the browser acceptance tests with code tests, and adds the winner check.
+Status: accepted. [D50](0050-validation-runs-code.md) replaces the browser acceptance tests with code tests, and adds the winner check. [D68](0068-dev-sim-has-one-site.md) drops promotion: the sim has one site, and the bigger test runs on demand.
 
 ## Context
 

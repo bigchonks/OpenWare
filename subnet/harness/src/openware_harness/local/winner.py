@@ -9,8 +9,8 @@ It runs, in every browser or in the native session:
 - for a browser tool, the accessibility spec.
 
 The same run on the staging commit the winner builds on decides what is new. Each new problem is an
-issue: high for a security finding (a request to an origin outside the platform, or a blocked
-policy violation), medium for something that stopped working or does not work (the build, an
+issue: high for a security finding (a request to an origin outside the platform, a blocked policy
+violation, or a native tool's connection attempt or program start), medium for something that stopped working or does not work (the build, an
 interface check, a browser test, a run stopped at its time limit before every test ran, or a run
 that ended before any test ran), low for a new accessibility violation. A winner with an issue is
 not merged, and its score loses the penalty for its worst issue's severity. Staging's own run
@@ -21,6 +21,7 @@ not run. So does a build this machine stopped or could not start, on staging or 
 import json
 import os
 import re
+import secrets
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
@@ -43,6 +44,7 @@ from openware_harness.local.browser import (
 )
 from openware_harness.local.commands import local_steps, step_paths
 from openware_harness.local.run import command_env, machine_fault, run_command, run_sequence
+from openware_harness.local.validation import BAD_INPUT, CodeResult
 from openware_shared.errors import ErrorCode, HarnessError
 from openware_shared.projects import Project
 from openware_shared.scoring import Scoring
@@ -69,7 +71,6 @@ class InterfaceInputs:
     out: Path
     timeout: int
     workers: int = 2
-    promotion: bool = False
     met: frozenset[str] = frozenset()
     """The criteria and bugs the build meets, by its validation tests."""
 
@@ -165,7 +166,8 @@ def interface_plan(
     spec: Spec, project: Project, met: frozenset[str] = frozenset()
 ) -> dict[str, Any]:
     """What the interface check does, from the spec: one check per control that runs a command and
-    one per shortcut. Controls whose name holds a placeholder, such as <file>, are left out.
+    one per shortcut. Controls whose name, or whose dialog's name, holds a placeholder, such as
+    <file>, are left out: fixed words cannot find them.
 
     A check runs once its feature is built: one of the feature's criteria or bugs is in `met`
     (`built`), or the build implements one of the feature's commands (`requires`). A control that
@@ -186,7 +188,7 @@ def interface_plan(
         }
         built = bool(items & met)
         for control in feature.controls:
-            if control.command is None or "<" in control.name:
+            if control.command is None or "<" in control.name or "<" in (control.dialog or ""):
                 continue
             where = " > ".join([*control.menu, control.name])
             check: dict[str, Any] = {
@@ -281,10 +283,47 @@ def _files(inputs: InterfaceInputs, native: bool) -> list[str]:
     return files
 
 
+SECURITY_BYTES = 4 * 1024 * 1024
+"""How much of a run's security record is read."""
+
+
+def _unreadable(detail: str) -> dict[str, Any]:
+    return {"test": "security record", "findings": [{"kind": "record", "detail": detail}]}
+
+
+def _security_entry(line: str) -> dict[str, Any]:
+    """One line of the record: the test or the traced program, and its findings, each a kind and a
+    detail. Any other line is a finding of its own."""
+    try:
+        entry = json.loads(line)
+    except ValueError:
+        entry = None
+    findings = entry.get("findings") if isinstance(entry, dict) else None
+    if not isinstance(findings, list) or not all(
+        isinstance(f, dict) and isinstance(f.get("kind"), str) and isinstance(f.get("detail"), str)
+        for f in findings
+    ):
+        return _unreadable(f"a line that is no finding: {line[:200]}")
+    return {"test": str(entry.get("test", "")), "findings": findings}
+
+
 def _security(path: Path) -> list[dict[str, Any]]:
+    """What a run recorded in its security record: a browser tool's requests to other origins and
+    its policy violations, and a native tool's connections and program starts (native-session.sh).
+    A native tool runs as the session's user and can write the record too, so a line that is not a
+    well-formed entry is a finding, and so is a record too long to read whole."""
     if not path.is_file():
         return []
-    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line]
+    with path.open("rb") as record:
+        data = record.read(SECURITY_BYTES + 1)
+    text = data[:SECURITY_BYTES].decode("utf-8", errors="replace")
+    entries = [_security_entry(line) for line in text.splitlines() if line.strip()]
+    if len(data) > SECURITY_BYTES:
+        megabytes = SECURITY_BYTES // (1024 * 1024)
+        entries.append(
+            _unreadable(f"the record is longer than {megabytes} MB; the rest is not read")
+        )
+    return entries
 
 
 def interface_run(inputs: InterfaceInputs) -> InterfaceRun:
@@ -350,7 +389,9 @@ def winner_issues(
     an issue even when the base's did not either. A candidate run stopped at its time limit, of
     `limit` seconds, is an issue beside the failures it did record: the tests it never reached
     have no outcome to compare. So is a run that ended before any test ran: every real run has
-    the session test, so nothing of the candidate was tested."""
+    the session test, so nothing of the candidate was tested. Each security finding the base's run
+    does not have is a high issue: a browser tool's request to another origin or policy violation,
+    a native tool's connection or program start, or a security record that cannot be read."""
     issues: list[Issue] = []
     if candidate.build_error:
         if not base.build_error:
@@ -405,7 +446,7 @@ def verdict(issues: list[Issue], scoring: Scoring) -> Verdict:
 def absolute_failures(
     run: InterfaceRun, *, needs_session: bool = False, limit: int | None = None
 ) -> list[str]:
-    """For the promotion test: everything that fails, with nothing to compare against. A run
+    """For the sim's full test: everything that fails, with nothing to compare against. A run
     stopped at its time limit, of `limit` seconds, fails too, and so does one without a test."""
     if not run.ran:
         return [f"The interface check did not run:\n{run.log}"]
@@ -455,3 +496,61 @@ def cached_run(path: Path, produce: Callable[[], InterfaceRun]) -> InterfaceRun:
     if is_baseline(found):
         save_run(path, found)
     return found
+
+
+UNPREDICTABLE = "unpredictable values"
+"""The kind of the issue of a validation test that passes with the tests' public seed and fails
+with the seed the winner check draws (tests/harness/seed.ts)."""
+
+
+def fresh_seed() -> str:
+    """A seed for the winner check's rerun, drawn as the check runs, so that no tool can know it."""
+    return secrets.token_hex(8)
+
+
+def newly_passing_tests(base: dict[TestKey, str], candidate: dict[TestKey, str]) -> list[TestKey]:
+    """The validation tests that pass on the candidate and do not on the base, as the rerun takes
+    them. The bad-input tests are left out: their inputs come from the spec, not from a seed."""
+    return sorted(
+        key
+        for key, outcome in candidate.items()
+        if outcome == "passed" and base.get(key) != "passed" and not key[1].endswith(BAD_INPUT)
+    )
+
+
+def _seed_detail(key: TestKey, seed: str, error: str) -> str:
+    file, title, _ = key
+    lines = error.strip().splitlines()
+    detail = f"{title} in {file} passes with the public seed and fails with seed {seed}"
+    return detail + (f": {lines[0][:300]}" if lines else "")
+
+
+def seed_issues(
+    tests: list[TestKey], seed: str, run: Callable[[list[str]], CodeResult], limit: int
+) -> list[Issue]:
+    """The winner check's rerun of `tests`, the validation tests the winner newly passes, with
+    `seed`, drawn at check time: `run` runs the test files it is given with that seed. A test that
+    passed with the public seed and fails with this one, and again when its file runs once more,
+    is a medium issue, as the tool returned results prepared for the public inputs. So is a rerun
+    stopped at its time limit of `limit` seconds. A rerun that left no result raises HarnessError:
+    the check could not run."""
+    if not tests:
+        return []
+    found = run(sorted({key[0] for key in tests}))
+    if found.timed_out:
+        detail = f"the rerun of the newly passing validation tests with seed {seed} ran over {limit} seconds"
+        return [Issue("medium", UNPREDICTABLE, detail)]
+    if not found.ran:
+        raise HarnessError(
+            ErrorCode.VALIDATOR_INTERNAL,
+            f"The newly passing validation tests did not run again with seed {seed}:\n{found.log}",
+        )
+    held = ("passed", "skipped")
+    failing = [key for key in tests if found.outcomes.get(key) not in held]
+    if failing:
+        again = run(sorted({key[0] for key in failing}))
+        failing = [key for key in failing if again.outcomes.get(key) not in held]
+    return [
+        Issue("medium", UNPREDICTABLE, _seed_detail(key, seed, found.errors.get(key, "")))
+        for key in failing
+    ]

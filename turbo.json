@@ -12,7 +12,8 @@
 				"$TURBO_ROOT$/.cargo/config.toml",
 				"$TURBO_ROOT$/packages/tool-build/src/**"
 			],
-			"outputs": ["crates/*/pkg/**"]
+			"outputs": ["crates/*/pkg/**"],
+			"passThroughEnv": ["CARGO_HOME", "RUSTUP_HOME"]
 		},
 		"build": {
 			"dependsOn": ["^build", "build:wasm"],

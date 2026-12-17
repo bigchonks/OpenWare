@@ -5,6 +5,8 @@ import {
 	promoteStaging,
 	type Release,
 	type ReleaseState,
+	type Review,
+	type ReviewFinding,
 	rollBack,
 	type Schedule,
 	setDisabledTools,
@@ -260,6 +262,100 @@ function DisabledToolsForm(props: { disabled: string[]; served: string[]; onDone
 	);
 }
 
+/** What the security review of a tool's new staging build says, in one plain line. */
+export function reviewLine(review: Review | null): string {
+	if (review === null) return "waiting for its security review.";
+	if (review.verdict === "passed")
+		return review.note === ""
+			? "passed its security review."
+			: `passed its security review: ${review.note}`;
+	return `held by its security review, severity ${review.severity}.`;
+}
+
+/** The high and critical findings of a review that held a build. */
+export function seriousFindings(review: Review | null): ReviewFinding[] {
+	if (review?.verdict !== "held") return [];
+	return review.findings.filter(
+		(finding) => finding.severity === "high" || finding.severity === "critical",
+	);
+}
+
+/** What promoting by hand does, naming the tools whose new build has not passed its review. */
+export function promotionSummary(reviews: ReleaseState["reviews"]): string {
+	const unpassed = Object.entries(reviews)
+		.filter(([, review]) => review?.verdict !== "passed")
+		.map(([tool]) => tool);
+	return unpassed.length === 0
+		? "Production will serve the current staging release."
+		: `Production will serve the current staging release as it is, including builds whose security review has not passed: ${unpassed.join(", ")}.`;
+}
+
+function ReviewsCard(props: { reviews: ReleaseState["reviews"] }) {
+	const entries = () => Object.entries(props.reviews);
+	return (
+		<section class="card" aria-labelledby="release-reviews">
+			<h3 id="release-reviews">Security reviews</h3>
+			<p>
+				A scheduled promotion takes a tool's new staging build only after its security review
+				passes. Until then production keeps the build it has, and a tool new to production stays out
+				of it.
+			</p>
+			<Show when={entries().length > 0} fallback={<p>No staging build is new to production.</p>}>
+				<ul>
+					<For each={entries()}>
+						{([tool, review]) => (
+							<li>
+								<code>{tool}</code>: {reviewLine(review)}
+								<Show when={seriousFindings(review).length > 0}>
+									<ul>
+										<For each={seriousFindings(review)}>
+											{(finding) => (
+												<li>
+													<code>{finding.file}</code>: {finding.summary}
+												</li>
+											)}
+										</For>
+									</ul>
+								</Show>
+							</li>
+						)}
+					</For>
+				</ul>
+			</Show>
+		</section>
+	);
+}
+
+function PromotionCard(props: { state: ReleaseState; onDone: () => void }) {
+	return (
+		<section class="card" aria-labelledby="release-promotion">
+			<h3 id="release-promotion">Promotion</h3>
+			<p>Last promoted staging release: {props.state.last_promoted ?? "none"}</p>
+			<p>Held back by the last scheduled promotion: {props.state.held.join(", ") || "none"}</p>
+			<p>
+				Promoting here sends staging to production as it is, without waiting for security reviews,
+				and empties the held-back list.
+			</p>
+			<ConfirmForm
+				id="promote"
+				reviewLabel="Review promotion"
+				confirmLabel="Promote staging to production"
+				summary={() => promotionSummary(props.state.reviews)}
+				run={async () => {
+					const outcome = await promoteStaging(settings.releases());
+					return outcome.promoted
+						? `Production now serves ${outcome.release?.id}.`
+						: "Nothing to promote.";
+				}}
+				onDone={props.onDone}
+				connection={settings.releases}
+				needsReason={false}
+			/>
+			<ScheduleForm schedule={props.state.schedule} onDone={props.onDone} />
+		</section>
+	);
+}
+
 export function ReleasesPanel(props: { state: ReleaseState; onDone: () => void }) {
 	return (
 		<div class="release-grid">
@@ -284,26 +380,8 @@ export function ReleasesPanel(props: { state: ReleaseState; onDone: () => void }
 					</section>
 				)}
 			</For>
-			<section class="card" aria-labelledby="release-promotion">
-				<h3 id="release-promotion">Promotion</h3>
-				<p>Last promoted staging release: {props.state.last_promoted ?? "none"}</p>
-				<ConfirmForm
-					id="promote"
-					reviewLabel="Review promotion"
-					confirmLabel="Promote staging to production"
-					summary={() => "Production will serve the current staging release."}
-					run={async () => {
-						const outcome = await promoteStaging(settings.releases());
-						return outcome.promoted
-							? `Production now serves ${outcome.release?.id}.`
-							: "Nothing to promote.";
-					}}
-					onDone={props.onDone}
-					connection={settings.releases}
-					needsReason={false}
-				/>
-				<ScheduleForm schedule={props.state.schedule} onDone={props.onDone} />
-			</section>
+			<PromotionCard state={props.state} onDone={props.onDone} />
+			<ReviewsCard reviews={props.state.reviews} />
 			<DisabledToolsForm
 				disabled={props.state.disabled_tools}
 				served={servedTools(props.state)}

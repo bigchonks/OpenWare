@@ -1,154 +1,84 @@
 import { type Component, For, Show } from "solid-js";
-import { Dynamic } from "solid-js/web";
 import { releases } from "../../releases.ts";
-import { exampleSearches } from "../../search.ts";
 import { account } from "../../services/account.ts";
 import { openSignIn } from "../../services/sign-in.ts";
 import { AppCard } from "../app-card.tsx";
-import { AppSearch } from "../app-search.tsx";
 import {
 	AppsIcon,
 	ArrowRightIcon,
 	BrowserIcon,
-	CloudIcon,
-	HandoffIcon,
+	CodeIcon,
 	type IconProps,
 	ShieldIcon,
 } from "../icons.tsx";
 import { Link } from "../link.tsx";
-import { OpenwareDownload } from "../openware-download.tsx";
+import { DownloadButton, downloadFacts, OPENWARE_PAGE } from "../openware-download.tsx";
+import { Orbit, ProductShot } from "./landing-visuals.tsx";
 
 const FEATURED = 6;
-const EXAMPLES = 4;
 
-const REASONS: { icon: Component<IconProps>; title: string; text: string }[] = [
+const POINTS: { icon: Component<IconProps>; title: string; text: string }[] = [
+	{
+		icon: CodeIcon,
+		title: "Open source",
+		text: "Every app is open source, licensed under the AGPL.",
+	},
 	{
 		icon: ShieldIcon,
 		title: "Private by default",
-		text: "Files are processed in your browser. Nothing is uploaded unless you save it to the cloud.",
+		text: "Files are processed on your device. Nothing is uploaded unless you save it to your account.",
 	},
 	{
 		icon: BrowserIcon,
-		title: "Nothing to install",
-		text: "Apps open in a browser tab on any computer, and updates arrive on their own.",
-	},
-	{
-		icon: CloudIcon,
-		title: "One account, 1 GB of storage",
-		text: "A free account keeps 1 GB of files in the cloud, so you can pick up on another computer.",
-	},
-	{
-		icon: HandoffIcon,
-		title: "Apps work together",
-		text: "Send a file from one app straight to another, without downloading it first.",
+		title: "In a tab or on your desktop",
+		text: "Open an app in the browser with nothing to install, or install it and work without a connection.",
 	},
 ];
 
-const STEPS: { title: string; text: string }[] = [
-	{
-		title: "Open an app",
-		text: "Pick an app from the catalog. It opens in your browser in moments.",
-	},
-	{
-		title: "Add your files",
-		text: "Choose files from your device, or from your cloud storage when you are signed in.",
-	},
-	{
-		title: "Save the result",
-		text: "Download it, keep it in the cloud, or open it in another app.",
-	},
-];
-
-function HeroActions() {
-	const signedIn = () => account.state().status === "signed-in";
+/** The desktop app's download first, then the catalog; the catalog alone on a release without it. */
+function Actions() {
+	const openware = () => releases.openwareApp();
 	return (
-		<div class="hero__actions">
-			<Link href="/apps" class="button button--primary button--large">
+		<div class="landing-actions">
+			<Show when={openware()}>
+				{(app) => <DownloadButton openware={app()} class="button button--primary button--large" />}
+			</Show>
+			<Link
+				href="/apps"
+				class={`button button--large ${openware() === undefined ? "button--primary" : "button--secondary"}`}
+			>
 				Browse apps
 				<ArrowRightIcon />
 			</Link>
-			<Show
-				when={!signedIn()}
-				fallback={
-					<Link href="/files" class="button button--secondary button--large">
-						Go to your files
-					</Link>
-				}
-			>
-				<button
-					type="button"
-					class="button button--secondary button--large"
-					onClick={() => void openSignIn("sign-up")}
-				>
-					Create free account
-				</button>
-			</Show>
-		</div>
-	);
-}
-
-/** The search over the apps, with well-known programs to try it with. */
-function HeroSearch() {
-	const examples = () => exampleSearches(releases.tools(), EXAMPLES);
-	return (
-		<div class="hero__search">
-			<AppSearch
-				id="hero-search"
-				label="Search apps"
-				placeholder="Search apps, or name software you know"
-			/>
-			<Show when={examples().length > 0}>
-				<p class="hero__examples">
-					<span>Try</span>
-					<For each={examples()}>
-						{(name) => (
-							<Link href={`/apps?q=${encodeURIComponent(name)}`} class="chip">
-								{name}
-							</Link>
-						)}
-					</For>
-				</p>
-			</Show>
 		</div>
 	);
 }
 
 function Hero() {
-	const count = () => releases.tools().length;
 	return (
 		<section class="hero" aria-labelledby="landing-heading">
 			<div class="container hero__inner">
-				<Show when={count() > 0}>
-					<p class="hero__pill">
-						<span class="hero__pulse" />
-						{count() === 1 ? "1 app" : `${count()} apps`} ready to use
+				<div class="hero__copy">
+					<h1 id="landing-heading" class="hero__title">
+						Open source apps for everyday work
+					</h1>
+					<p class="hero__lead">
+						Edit audio, PDFs and more in your browser, or install the apps on your desktop. Free to
+						use, with no account needed to start.
 					</p>
-				</Show>
-				<h1 id="landing-heading" class="hero__title">
-					Apps for every file, <span class="aurora-text">one tab away</span>
-				</h1>
-				<p class="hero__lead">
-					Open an app in a tab and get to work. Nothing to install, and your files stay on your
-					device unless you choose the cloud.
-				</p>
-				<Show when={count() > 0}>
-					<HeroSearch />
-				</Show>
-				<HeroActions />
+					<Actions />
+					<Show when={releases.openwareApp()}>
+						{(app) => (
+							<p class="hero__note">
+								<Show when={downloadFacts(app())}>{(facts) => <>{facts()}. </>}</Show>
+								<Link href={OPENWARE_PAGE}>All downloads</Link>
+							</p>
+						)}
+					</Show>
+				</div>
+				<Orbit tools={releases.tools()} />
 			</div>
 		</section>
-	);
-}
-
-function SectionHeader(props: { id: string; eyebrow: string; title: string; text: string }) {
-	return (
-		<div class="section-header">
-			<p class="eyebrow" aria-hidden="true">
-				{props.eyebrow}
-			</p>
-			<h2 id={props.id}>{props.title}</h2>
-			<p>{props.text}</p>
-		</div>
 	);
 }
 
@@ -157,13 +87,11 @@ function FeaturedApps() {
 	return (
 		<section class="landing-section" aria-labelledby="featured-heading">
 			<div class="container">
-				<div class="landing-section__header">
-					<SectionHeader
-						id="featured-heading"
-						eyebrow="Catalog"
-						title="Apps"
-						text="Pick an app and start working. Every app runs in your browser."
-					/>
+				<div class="landing-section__head">
+					<div>
+						<h2 id="featured-heading">Apps</h2>
+						<p>Professional tools for audio, documents and more. Each one opens in seconds.</p>
+					</div>
 					<Show when={featured().length > 0}>
 						<Link href="/apps" class="arrow-link">
 							See all apps
@@ -196,54 +124,29 @@ function FeaturedApps() {
 	);
 }
 
-/** The Openware app's download, on a release that has it. */
-function DesktopOpenware() {
+function Workspace() {
 	return (
-		<Show when={releases.openwareApp()}>
-			{(openware) => (
-				<section class="landing-section" aria-labelledby="desktop-heading">
-					<div class="container">
-						<div class="desktop-call">
-							<div class="desktop-call__copy">
-								<p class="eyebrow" aria-hidden="true">
-									Desktop
-								</p>
-								<h2 id="desktop-heading">Openware for desktop</h2>
-								<p>
-									Install the Openware app to get every desktop app in one place. It installs them,
-									opens them and keeps them up to date.
-								</p>
-							</div>
-							<OpenwareDownload openware={openware()} />
-						</div>
-					</div>
-				</section>
-			)}
-		</Show>
-	);
-}
-
-function WhyOpenware() {
-	return (
-		<section class="landing-section" aria-labelledby="why-heading">
+		<section class="landing-section" aria-labelledby="workspace-heading">
 			<div class="container">
-				<div class="landing-section__header">
-					<SectionHeader
-						id="why-heading"
-						eyebrow="Principles"
-						title="Why Openware"
-						text="Made for quick work with files, on any computer."
-					/>
+				<div class="landing-section__head landing-section__head--centred">
+					<div>
+						<h2 id="workspace-heading">Every app is a session</h2>
+						<p>
+							Open as many as you need and switch between them in the sidebar. Sign in and your
+							sessions are saved to your account, ready on any computer.
+						</p>
+					</div>
 				</div>
-				<ul class="bento">
-					<For each={REASONS}>
-						{(reason) => (
-							<li class="bento__card">
-								<span class="bento__icon">
-									<Dynamic component={reason.icon} size={24} />
-								</span>
-								<h3>{reason.title}</h3>
-								<p>{reason.text}</p>
+				<div class="landing-shot">
+					<ProductShot />
+				</div>
+				<ul class="points">
+					<For each={POINTS}>
+						{(point) => (
+							<li class="point">
+								<point.icon size={20} />
+								<h3>{point.title}</h3>
+								<p>{point.text}</p>
 							</li>
 						)}
 					</For>
@@ -253,62 +156,46 @@ function WhyOpenware() {
 	);
 }
 
-function HowItWorks() {
+function AccountLine() {
 	return (
-		<section class="landing-section" aria-labelledby="how-heading">
-			<div class="container">
-				<div class="landing-section__header">
-					<SectionHeader
-						id="how-heading"
-						eyebrow="Workflow"
-						title="How it works"
-						text="Three steps, and no setup."
-					/>
-				</div>
-				<ol class="steps">
-					<For each={STEPS}>
-						{(step, index) => (
-							<li class="step">
-								<span class="step__number" aria-hidden="true">
-									{String(index() + 1).padStart(2, "0")}
-								</span>
-								<h3>{step.title}</h3>
-								<p>{step.text}</p>
-							</li>
-						)}
-					</For>
-				</ol>
-			</div>
-		</section>
+		<Show
+			when={account.state().status !== "signed-in"}
+			fallback={
+				<p class="closing__account">
+					<Link href="/files">Go to your files</Link>
+				</p>
+			}
+		>
+			<p class="closing__account">
+				Want your sessions on every computer?{" "}
+				<button type="button" onClick={() => void openSignIn("sign-up")}>
+					Create free account
+				</button>
+			</p>
+		</Show>
 	);
 }
 
 function ClosingCall() {
 	return (
-		<section class="landing-section landing-section--closing" aria-labelledby="closing-heading">
-			<div class="container">
-				<div class="closing">
-					<h2 id="closing-heading">Start with an app</h2>
-					<p>Apps work without an account. Create one when you want your files in the cloud.</p>
-					<Link href="/apps" class="button button--primary button--large">
-						Browse apps
-						<ArrowRightIcon />
-					</Link>
-				</div>
+		<section class="landing-section closing" aria-labelledby="closing-heading">
+			<div class="container closing__inner">
+				<h2 id="closing-heading">Start working in seconds</h2>
+				<p>Every app works without an account, in the browser or on your desktop.</p>
+				<Actions />
+				<AccountLine />
 			</div>
 		</section>
 	);
 }
 
-/** The landing page at /. */
+/** The landing page at /: the apps circling the Openware mark, the apps, the workspace and a start. */
 export function LandingPage() {
 	return (
 		<div class="landing">
 			<Hero />
 			<FeaturedApps />
-			<WhyOpenware />
-			<DesktopOpenware />
-			<HowItWorks />
+			<Workspace />
 			<ClosingCall />
 		</div>
 	);

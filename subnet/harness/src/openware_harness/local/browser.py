@@ -127,7 +127,9 @@ def run_openware(
     native binary in desktop sessions instead. The tests among `quick` give up on a missing control
     sooner. `env` adds settings for the tests.
 
-    The trees differ only when a miner's new tests run against the base build.
+    The trees differ only when a miner's new tests run against the base build. With the sim's
+    sandbox, the tests write their reports in `out` and the folder that holds it, where the check
+    keeps what they record beside the runs, such as its security findings.
     """
     if not files or (titles is not None and not titles):
         return OpenwareResult({}, [], {}, ran=False)
@@ -141,7 +143,9 @@ def run_openware(
     env = {**_openware_env(files, out, tool, ports, browsers, workers, quick), **(env or {})}
     argv = PLAYWRIGHT if titles is None else (*PLAYWRIGHT, *title_filter(titles))
     with served(serve_tree, ports, out / "platform.log"):
-        step = run_command(argv, test_tree, env, timeout, out / "playwright.log")
+        step = run_command(
+            argv, test_tree, env, timeout, out / "playwright.log", writes=(out.parent,)
+        )
     text = report.read_text(encoding="utf-8", errors="replace") if report.is_file() else None
     lines = axe.read_text(encoding="utf-8", errors="replace").splitlines() if axe.is_file() else []
     if text is None and not step.timed_out:
@@ -194,6 +198,7 @@ def _native_openware(
             env,
             options.timeout,
             out / f"playwright-{index}.log",
+            writes=(out.parent,),
         )
         text = report.read_text(encoding="utf-8", errors="replace") if report.is_file() else None
         return text, step

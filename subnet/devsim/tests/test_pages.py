@@ -221,14 +221,13 @@ def test_owner_actions_that_cannot_be_taken_back_ask_first() -> None:
     assert '<button class="danger" type="submit">Revoke pc</button>' in revoke
     assert "/owner/miners/old/revoke" not in page
     assert '<th scope="col">Actions</th>' in page and '<th scope="col"></th>' not in page
-    promote = folded(page, "/owner/promote")
-    assert "<summary>Promote staging to production</summary>" in promote
-    assert '<button class="primary" type="submit">Promote to production</button>' in promote
+    assert "/owner/promote" not in page and "production" not in page.lower()
+    assert '<button class="primary" type="submit">Run the full test</button>' in page
     close = folded(page, "/owner/close")
     assert "<summary>Close the open rounds</summary>" in close
     assert '<button class="danger" type="submit">Close the rounds now</button>' in close
     assert "details.confirm{display:inline-block" in page
-    for at_once in ("/owner/republish", "/owner/update", "/owner/miners"):
+    for at_once in ("/owner/republish", "/owner/update", "/owner/miners", "/owner/full-test"):
         before = page[: page.index(f'action="{at_once}"')]
         assert before.count("<details") == before.count("</details>"), at_once
 

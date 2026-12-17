@@ -10,7 +10,7 @@ from pathlib import Path
 
 from openware_harness.gates.build import VITEST_FLAGS, sandbox_limits
 from openware_harness.gates.playwright_report import TestKey
-from openware_harness.local.validation import CodeResult, parse_report
+from openware_harness.local.validation import SEED, CodeResult, parse_report
 from openware_harness.locking import exclusive
 from openware_harness.sandbox.docker import Container
 from openware_harness.sandbox.trees import Tree
@@ -38,9 +38,11 @@ def run_validation(
     spec: Spec,
     files: list[str],
     owner: str = "",
+    seed: str | None = None,
 ) -> CodeResult:
     """Runs `files`, validation tests of `project`, against the tool in `tree`, in a fresh
-    container. The spec's settings go into the tree, where the settings tests read them."""
+    container. The spec's settings go into the tree, where the settings tests read them. The tests
+    take their public seed, or `seed` for the winner check's rerun."""
     if not files:
         return CodeResult({}, {}, ran=False)
     settings = tree.source / SETTINGS
@@ -54,8 +56,13 @@ def run_validation(
         "OPENWARE_TOOL": project.tool_dir.removeprefix("tools/"),
         "OPENWARE_WORKERS": str(workers(limits)),
     }
+    if seed is not None:
+        env[SEED] = seed
     exports = " ".join(f"{key}={shlex.quote(value)}" for key, value in env.items())
-    script = f"cd {tree.path}\nexport {exports}\n{VITEST} {VITEST_FLAGS} > {LOG} 2>&1 || true\n"
+    unset = "" if seed is not None else f"unset {SEED}\n"
+    script = (
+        f"cd {tree.path}\n{unset}export {exports}\n{VITEST} {VITEST_FLAGS} > {LOG} 2>&1 || true\n"
+    )
     timeout = limits.step_seconds["validation"]
     container = Container(
         image, sandbox_limits(limits), mounts=tree.mounts(), tmpfs=[tree.tmpfs()], owner=owner

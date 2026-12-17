@@ -31,6 +31,38 @@ describe("InspectPanel", () => {
 		expect(platform.saved).toHaveLength(1);
 	});
 
+	it("saves each change to the session, titled after the newest file", async () => {
+		const platform = createFakePlatform();
+		platform.queueFiles(fakeFile("wiki.txt", "Wikipedia", "text/plain"));
+		render(() => <InspectPanel openware={platform.openware} />);
+
+		fireEvent.click(screen.getByRole("button", { name: "Open files" }));
+		// The list shows a row only once the session holds it.
+		expect(await screen.findByText("wiki.txt")).toBeTruthy();
+		expect(platform.sessionSaves).toEqual([
+			{
+				state: { inspected: [{ name: "wiki.txt", size: 9, checksum: "11e60398" }] },
+				title: "wiki.txt",
+			},
+		]);
+
+		fireEvent.click(screen.getByRole("button", { name: "Clear" }));
+		await waitFor(() => expect(platform.sessionSaves).toHaveLength(2));
+		expect(platform.sessionSaves[1]).toEqual({ state: { inspected: [] } });
+	});
+
+	it("starts a reopened session from its own state, not from the device's history", async () => {
+		const kept = { name: "kept.bin", size: 4, checksum: "00000004" };
+		const platform = createFakePlatform({ sessionState: { inspected: [kept] } });
+		const history = JSON.stringify([{ name: "old.bin", size: 2048, checksum: "abcdef01" }]);
+		platform.scratch.set("inspect/history.json", new TextEncoder().encode(history).buffer);
+		render(() => <InspectPanel openware={platform.openware} />);
+
+		expect(await screen.findByText("kept.bin")).toBeTruthy();
+		expect(screen.queryByText("old.bin")).toBeNull();
+		expect(platform.sessionSaves).toEqual([]);
+	});
+
 	it("restores history and clears it after confirmation", async () => {
 		const platform = createFakePlatform();
 		const history = JSON.stringify([{ name: "old.bin", size: 2048, checksum: "abcdef01" }]);

@@ -11,29 +11,39 @@ from typing import Any
 from openware_devsim import gitrepo
 from openware_devsim.config import config_at
 from openware_devsim.rounds import Outcome
+from openware_devsim.security import NO_MODEL, NOT_REACHED, load_model, record, review_change
 from openware_devsim.settings import Settings
+from openware_harness.gates.build import native_headless
+from openware_harness.gates.playwright_report import TestKey
 from openware_harness.gates.record import GateLog
 from openware_harness.git import run_git
 from openware_harness.local.base import BaseTree
 from openware_harness.local.check import CheckInputs, CheckReport, failure_report, run_check
+from openware_harness.local.run import command_env, run_command
 from openware_harness.local.tree import candidate_tree
+from openware_harness.local.validation import CodeResult, run_validation
 from openware_harness.local.winner import (
     InterfaceInputs,
     InterfaceRun,
     Verdict,
     cached_run,
     check_tree,
+    fresh_seed,
     interface_plan,
     is_baseline,
     kept_run,
     load_run,
+    newly_passing_tests,
     save_run,
+    seed_issues,
     verdict,
     winner_issues,
 )
 from openware_harness.patch import parse_patch
+from openware_harness.review import files_in, review_issues
 from openware_harness.workspace import Candidate, build_candidate
 from openware_shared.errors import ErrorCode, HarnessError
+from openware_shared.projects import Project
 from openware_shared.scoring import Scoring
 
 log = logging.getLogger("openware_devsim.evaluate")
@@ -167,14 +177,17 @@ class Evaluator:
     def winner(self, submission: dict[str, Any], work: str, head: str) -> tuple[Verdict, str]:
         """The owner's winner check of a submission whose candidate in `work` builds on staging's
         `head`: the interface check, the tool's browser tests and the accessibility spec, on the
-        candidate and on staging, whose run is kept for every winner on that commit."""
+        candidate and on staging, whose run is kept for every winner on that commit; then, once
+        those passed, the AI security review of the change."""
         name = submission["project"]
         base: BaseTree = self.base(head, name)
         config = config_at(self.settings.repo, head, self.settings.cache)
         project, spec, scoring = config.project(name), config.specs[name], config.scoring
-        candidate = Path(work) / "candidate"
+        # Resolved, so a folder recorded before the sim's work folder moved still names a real path.
+        work_folder = Path(work).resolve()
+        candidate = work_folder / "candidate"
         changed = run_git(candidate, "diff", "--name-only", "--no-renames", head, "HEAD")
-        folder = Path(work) / "winner"
+        folder = work_folder / "winner"
         shutil.rmtree(folder, ignore_errors=True)
         tree = candidate_tree(
             base.repo, candidate, [p for p in changed.splitlines() if p], folder / "tree"
@@ -234,7 +247,10 @@ class Evaluator:
                 result = Verdict("error", message=f"The check did not run:\n{found.log}")
             else:
                 issues = winner_issues(staging, found, needs_session=bool(met), limit=timeout)
-                result = verdict(issues, scoring)
+                result = self._seed_rerun(
+                    verdict(issues, scoring), submission, tree, project, scoring, folder / "seed"
+                )
+        result, review = self._security_review(result, candidate, head, scoring)
         if self.stopping():
             # The stop can end staging's commands before this process is told of it, so its run
             # may have been kept as a whole one. One made during this check goes again.
@@ -243,9 +259,9 @@ class Evaluator:
             shutil.rmtree(tree, ignore_errors=True)
             return Verdict("error", message="The sim was stopped during the winner check"), ""
         if result.status == "passed" and is_baseline(found) and found.build_error is None:
-            save_run(Path(work) / WINNER_RUN, found)
+            save_run(work_folder / WINNER_RUN, found)
         plan = interface_plan(spec, project, met)
-        report = self._winner_report(submission, head, result, found, plan)
+        report = self._winner_report(submission, head, result, found, plan, review)
         for source, name_ in (
             (folder / "candidate" / "run", "winner"),
             (folder / "candidate" / "again", "winner-again"),
@@ -255,6 +271,93 @@ class Evaluator:
                 shutil.copyfile(played, report.parent / f"{name_}.log")
         shutil.rmtree(tree, ignore_errors=True)
         return result, str(report)
+
+    def _seed_rerun(
+        self,
+        result: Verdict,
+        submission: dict[str, Any],
+        tree: Path,
+        project: Project,
+        scoring: Scoring,
+        out: Path,
+    ) -> Verdict:
+        """Once the interface check gave `result` and it passed: the winner's newly passing
+        validation tests run again on `tree` with a seed drawn now instead of the tests' public one,
+        and a test that then fails is an issue (`seed_issues`). A rerun that cannot run, as when a
+        native tool's headless binary cannot be built for it, means the check could not run."""
+        tests = self._newly_passing(submission)
+        if result.status != "passed" or not tests or self.stopping():
+            return result
+        seed = fresh_seed()
+        timeout = scoring.limits.step_seconds.get("validation", 600)
+        runs: list[Path] = []
+
+        def run(files: list[str]) -> CodeResult:
+            runs.append(out / ("again" if runs else "run"))
+            return run_validation(
+                tree, project, files, runs[-1], timeout=timeout, workers=self.settings.jobs,
+                seed=seed,
+            )  # fmt: skip
+
+        try:
+            self._headless(tree, project, out)
+            issues = seed_issues(tests, seed, run, timeout)
+        except HarnessError as error:
+            message = f"The validation tests could not run again with a new seed: {error.message}"
+            return Verdict("error", message=message)
+        return verdict(issues, scoring)
+
+    @staticmethod
+    def _headless(tree: Path, project: Project, out: Path) -> None:
+        """Builds a native tool's headless binary in `tree` for its validation tests, as the
+        check's headless step does; the interface check built only its release binaries. The
+        submission's check built it from the same source, so a build that fails is this machine's
+        and raises HarnessError."""
+        if not project.native:
+            return
+        for argv in native_headless(project.tool_dir.removeprefix("tools/")):
+            built = run_command(argv, tree, command_env(), 3600, out / "headless.log")
+            if not built.ok:
+                raise HarnessError(
+                    ErrorCode.VALIDATOR_INTERNAL,
+                    f"The headless binary did not build:\n{built.output[-3000:]}",
+                )
+
+    @staticmethod
+    def _newly_passing(submission: dict[str, Any]) -> list[TestKey]:
+        """The validation tests that passed in the submission's check and not on staging, as the
+        rerun takes them (`newly_passing_tests`)."""
+        path = submission.get("report_path")
+        try:
+            report = json.loads(Path(path).read_text()) if path else {}
+        except (OSError, ValueError):
+            return []
+        rows = report.get("tests", [])
+        keys = [(str(row["file"]), str(row["title"]), str(row["project"])) for row in rows]
+        base = {key: str(row.get("base")) for key, row in zip(keys, rows, strict=True)}
+        candidate = {key: str(row.get("candidate")) for key, row in zip(keys, rows, strict=True)}
+        return newly_passing_tests(base, candidate)
+
+    def _security_review(
+        self, result: Verdict, candidate: Path, head: str, scoring: Scoring
+    ) -> tuple[Verdict, dict[str, Any]]:
+        """The last step of the winner check, once the rest gave `result` and it passed: the AI
+        security review of the winner's change on `head`. Gives the check's verdict and the review
+        as the report keeps it. The review's high and critical findings are issues. Without a model
+        it is skipped; a model that cannot be reached or gives no valid reply means the check could
+        not run."""
+        if result.status != "passed" or self.stopping():
+            return result, {"status": "skipped", "reason": NOT_REACHED}
+        try:
+            model = load_model(self.settings)
+            if not model.configured:
+                return result, {"status": "skipped", "reason": NO_MODEL}
+            diff = run_git(candidate, "diff", "--no-renames", head, "HEAD")
+            review = review_change(model, self.settings.repo, head, diff, files_in(candidate))
+        except HarnessError as error:
+            message = f"The security review could not run: {error.message}"
+            return Verdict("error", message=message), {"status": "error", "reason": message}
+        return verdict(review_issues(review), scoring), record(model, review)
 
     @staticmethod
     def _checked(inputs: InterfaceInputs, scoring: Scoring, *, build: bool = True) -> InterfaceRun:
@@ -299,6 +402,7 @@ class Evaluator:
         result: Verdict,
         found: InterfaceRun,
         plan: dict[str, Any],
+        review: dict[str, Any],
     ) -> Path:
         folder = self.settings.reports / str(submission["id"]) / "winner"
         folder.mkdir(parents=True, exist_ok=True)
@@ -318,6 +422,7 @@ class Evaluator:
             "checks": len(plan["checks"]),
             "tests": rows,
             "build_error": found.build_error,
+            "security_review": review,
         }
         path = folder / "report.json"
         path.write_text(json.dumps(data, indent=1))

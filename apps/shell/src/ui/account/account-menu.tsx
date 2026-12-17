@@ -1,6 +1,7 @@
-import { createEffect, createSignal, onCleanup } from "solid-js";
+import { createSignal } from "solid-js";
 import { account } from "../../services/account.ts";
 import { signOut } from "../../services/sign-in.ts";
+import { dismissOn } from "../dismiss.ts";
 import { CloudIcon, SignOutIcon, UserIcon } from "../icons.tsx";
 import { Link } from "../link.tsx";
 import { Avatar } from "./avatar.tsx";
@@ -16,37 +17,7 @@ export function AccountMenu() {
 	let root: HTMLDivElement | undefined;
 	let toggle: HTMLButtonElement | undefined;
 
-	const outside = (event: Event) => {
-		if (event.target instanceof Node && root?.contains(event.target) !== true) setOpen(false);
-	};
-	const onEscape = (event: KeyboardEvent) => {
-		if (event.key !== "Escape") return;
-		event.stopPropagation();
-		setOpen(false);
-		toggle?.focus();
-	};
-	const followed = (event: Event) => {
-		if (event.target instanceof Element && event.target.closest("a") !== null) setOpen(false);
-	};
-	// A press inside an app's frame reaches no listener here: the page only loses focus to it.
-	const leftForFrame = () => {
-		if (document.activeElement instanceof HTMLIFrameElement) setOpen(false);
-	};
-	createEffect(() => {
-		if (!open()) return;
-		document.addEventListener("pointerdown", outside);
-		document.addEventListener("focusin", outside);
-		window.addEventListener("blur", leftForFrame);
-		root?.addEventListener("keydown", onEscape);
-		root?.addEventListener("click", followed);
-		onCleanup(() => {
-			document.removeEventListener("pointerdown", outside);
-			document.removeEventListener("focusin", outside);
-			window.removeEventListener("blur", leftForFrame);
-			root?.removeEventListener("keydown", onEscape);
-			root?.removeEventListener("click", followed);
-		});
-	});
+	dismissOn(open, () => setOpen(false), { root: () => root, toggle: () => toggle });
 
 	return (
 		<div ref={root} class="account-menu">

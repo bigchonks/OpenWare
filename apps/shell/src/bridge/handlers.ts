@@ -9,6 +9,7 @@ import { openSignIn } from "../services/sign-in.ts";
 import { appSource } from "../services/source.ts";
 import { record, send } from "../services/telemetry.ts";
 import { toastState } from "../services/toasts.ts";
+import { NO_SESSION, type SessionLink } from "./session-link.ts";
 
 // Until Phase 8 no plan includes a feature, and render jobs get an id but are neither kept nor run.
 let renderJobs = 0;
@@ -27,9 +28,13 @@ async function offerSignIn(): Promise<void> {
 
 /**
  * Answers one app's bridge calls. `session` marks the dialogs the app asks for, so the host can
- * cancel them when the app's frame goes.
+ * cancel them when the app's frame goes; `link` keeps the state of the session the app runs in.
  */
-export function createHandlers(tool: ShellTool, session: ModalOwner = {}): Handlers {
+export function createHandlers(
+	tool: ShellTool,
+	session: ModalOwner = {},
+	link: SessionLink = NO_SESSION,
+): Handlers {
 	const scratch = createScratch(tool.id);
 	const source = appSource(tool);
 	return {
@@ -69,6 +74,11 @@ export function createHandlers(tool: ShellTool, session: ModalOwner = {}): Handl
 		"cloud.save": async (request) => {
 			await offerSignIn();
 			return saveCloudFile(request);
+		},
+		"session.state.load": () => link.load(),
+		"session.state.save": ({ state, title }) => {
+			link.save(state, title);
+			return null;
 		},
 		"cloud.open": async ({ id }) => {
 			if (id !== undefined) return openCloudFile(id);

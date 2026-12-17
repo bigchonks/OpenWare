@@ -45,7 +45,7 @@ SAMPLES = {
     "submission_id": "1",
     "step": "lint",
     "name": "pc",
-    "promotion_id": "1",
+    "test_id": "1",
     "direct_id": "1",
     "path": "repo.git/info/refs",
 }
@@ -65,9 +65,11 @@ class Sim(NamedTuple):
 
     def state(self) -> tuple[Any, ...]:
         """What an owner's routes change."""
-        queued = [kind for kind in ("update", "promote", "republish") if self.worker.pending(kind)]
+        queued = [
+            kind for kind in ("update", "full-test", "republish") if self.worker.pending(kind)
+        ]
         drafts = [draft.id for draft in self.drafts.all()]
-        return self.store.miners(), self.store.promotions(), drafts, queued
+        return self.store.miners(), self.store.full_tests(), drafts, queued
 
 
 @pytest.fixture
@@ -84,7 +86,7 @@ def sim(settings: Settings) -> Sim:
     for route in app.routes:
         assert isinstance(route, APIRoute), f"{route} is not a route this test knows how to ask"
         # The draft's action that an unguarded route would show most plainly.
-        action = "delete" if "{draft_id}" in route.path else "promote"
+        action = "delete" if "{draft_id}" in route.path else "full-test"
         path = re.sub(
             r"{(\w+)(?::\w+)?}",
             lambda name, action=action: (values | {"action": action})[name[1]],  # type: ignore[misc]
@@ -122,12 +124,12 @@ def test_the_routes_asked_are_the_apps_own(sim: Sim) -> None:
     assert asked > PUBLIC, "the requests that need no key are still routes"
     owners = {(method, path) for method, path in asked if path.startswith(OWNER_PATHS)}
     assert {
-        ("POST", "/api/owner/promote"),
+        ("POST", "/api/owner/full-tests"),
         ("DELETE", "/api/owner/miners/pc"),
         ("POST", "/owner/miners"),
         ("POST", "/owner/miners/pc/revoke"),
         ("POST", "/owner/update"),
-        ("POST", "/owner/promote"),
+        ("POST", "/owner/full-test"),
         ("POST", "/owner/drafts"),
         ("POST", f"/owner/drafts/{sim.drafts.all()[0].id}/delete"),
     } <= owners
@@ -224,7 +226,7 @@ def test_the_login_cookie_opens_pages(client: tuple[TestClient, str, str]) -> No
     assert "httponly" in response.headers["set-cookie"].lower()
     assert "samesite=strict" in response.headers["set-cookie"].lower()
     page = app.get("/owner")
-    assert page.status_code == 200 and "Promote staging to production" in page.text
+    assert page.status_code == 200 and "Run the full test" in page.text
     spec_page = app.get("/spec/pdf-toolkit")
     assert spec_page.status_code == 200
     assert "How the tool fits together" in spec_page.text

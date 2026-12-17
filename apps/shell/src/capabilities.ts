@@ -16,4 +16,5 @@ export const CAPABILITY_TEXT: Record<Capability, string> = {
 	"cloud.list": "Lists files in your cloud storage",
 	"cloud.open": "Opens files from your cloud storage",
 	"cloud.save": "Saves files to your cloud storage and can replace files already there",
+	"session.state": "Saves your work as a session in your account, which reopens where you left off",
 };

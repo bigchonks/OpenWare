@@ -52,10 +52,9 @@ function appOption(tool: ShellTool, note?: string): Option {
 	return { href: appHref(tool), label: tool.name, detail: note ?? kind, tool };
 }
 
-function groupsFor(query: string, withPages: boolean): Group[] {
+function groupsFor(query: string): Group[] {
 	const words = query.trim();
 	if (words === "") {
-		if (!withPages) return [];
 		return [
 			{
 				label: "Apps",
@@ -71,7 +70,7 @@ function groupsFor(query: string, withPages: boolean): Group[] {
 	const apps = search.matches
 		.slice(0, APP_LIMIT)
 		.map((match) => appOption(match.tool, match.similar ? note : undefined));
-	const pages = withPages ? PAGES.filter((page) => fold(page.label).includes(fold(words))) : [];
+	const pages = PAGES.filter((page) => fold(page.label).includes(fold(words)));
 	const catalog: Option = {
 		href: `/apps?q=${encodeURIComponent(words)}`,
 		label: `Search the catalog for “${words}”`,
@@ -160,23 +159,20 @@ function ResultList(props: {
 }
 
 /**
- * A search field over the apps with its results below it, as a combobox: the arrow keys move
- * through the results and Enter opens the chosen one. `launcher` also lists the apps and pages
- * before anything is typed and starts on the first result; without it Enter opens the catalog's
- * results until a result is chosen.
+ * Quick search's field over the apps and pages, with its results below it, as a combobox. Before
+ * anything is typed it lists the apps and pages; the arrow keys move through the results, starting
+ * on the first, and Enter opens the chosen one.
  */
 export function AppSearch(props: {
 	id: string;
 	label: string;
 	placeholder: string;
-	launcher?: boolean;
 	onOpen?: () => void;
 }) {
 	const [query, setQuery] = createSignal("");
 	const [index, setIndex] = createSignal(-1);
-	const launcher = () => props.launcher === true;
 	const typed = () => query().trim() !== "";
-	const groups = createMemo(() => groupsFor(query(), launcher()));
+	const groups = createMemo(() => groupsFor(query()));
 	const options = createMemo(() => groups().flatMap((group) => group.options));
 	const active = () => options()[index()];
 	const idOf = (option: Option) => `${props.id}-option-${options().indexOf(option)}`;
@@ -185,7 +181,7 @@ export function AppSearch(props: {
 		return option === undefined ? undefined : idOf(option);
 	};
 
-	createEffect(on(options, () => setIndex(launcher() && options().length > 0 ? 0 : -1)));
+	createEffect(on(options, () => setIndex(options().length > 0 ? 0 : -1)));
 
 	function open(option: Option): void {
 		setQuery("");
@@ -200,28 +196,20 @@ export function AppSearch(props: {
 		return true;
 	}
 
-	/** Without a chosen result, Enter opens the last one: the catalog's results for what was typed. */
 	function openChosen(): boolean {
-		const chosen = active() ?? (typed() ? options().at(-1) : undefined);
+		const chosen = active();
 		if (chosen !== undefined) open(chosen);
 		return chosen !== undefined;
-	}
-
-	function clear(): boolean {
-		if (launcher() || query() === "") return false;
-		setQuery("");
-		return true;
 	}
 
 	const KEYS: Record<string, () => boolean> = {
 		ArrowDown: () => move(1),
 		ArrowUp: () => move(-1),
 		Enter: openChosen,
-		Escape: clear,
 	};
 
 	return (
-		<div class="app-search" classList={{ "app-search--launcher": launcher() }}>
+		<div class="app-search">
 			<div class="app-search__field">
 				<SearchIcon />
 				<label class="visually-hidden" for={props.id}>
@@ -239,7 +227,7 @@ export function AppSearch(props: {
 					aria-controls={`${props.id}-results`}
 					aria-autocomplete="list"
 					aria-activedescendant={activeId()}
-					data-autofocus={launcher() ? "" : undefined}
+					data-autofocus=""
 					value={query()}
 					onInput={(event) => setQuery(event.currentTarget.value)}
 					onKeyDown={(event) => {

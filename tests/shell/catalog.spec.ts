@@ -79,7 +79,7 @@ test("an app's details page describes it and opens it", async ({ page }) => {
 	await expect(page.getByRole("heading", { name: "What's new" })).toHaveCount(0);
 
 	await page.getByRole("link", { name: "Open Example" }).click();
-	await expect(page).toHaveURL(/\/t\/example$/);
+	await expect(page).toHaveURL(/\/t\/example\?session=[\w-]+$/);
 	await expect(page.locator('iframe[data-tool="example"]')).toBeVisible();
 	await expect(page).toHaveTitle("Example");
 });

@@ -9,6 +9,7 @@ dependencies = [
     "pypdf==6.21.4",
     "openware-shared",
     "wasmtime==50.0.1",
+    "anthropic>=2.6.0",
 ]
 
 [project.scripts]

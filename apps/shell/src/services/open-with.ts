@@ -3,6 +3,7 @@ import { releases } from "../releases.ts";
 import { router } from "../router.ts";
 import { filesLabel, type HandoffFile, handoffState, handoffTargets } from "./handoff.ts";
 import { type ModalOwner, modalState } from "./modal.ts";
+import { sessions } from "./sessions.ts";
 import { SHELL } from "./source.ts";
 import { toastState } from "./toasts.ts";
 import { type InstalledApp, sendToInstalled } from "./window-handoff.ts";
@@ -66,11 +67,10 @@ export async function openWith(
 		toastState.show(SHELL, `Could not open ${file.name}.${reason}`, "error");
 		return;
 	}
-	const destination = `/t/${target}`;
-	const open = () => router.navigate(destination);
+	const open = () => router.navigate(sessions.hrefFor(target));
 	if (router.path() === chosenOn) return open();
 	// Already in the app: its banner says the file is ready.
-	if (router.path() === destination) return;
+	if (router.path() === `/t/${target}`) return;
 	const app = apps.find((tool) => tool.id === target)?.name ?? target;
 	const notice = toastState.show(SHELL, `${file.name} is ready to open in ${app}.`, "success", {
 		sticky: true,
@@ -100,7 +100,7 @@ export async function sendWithin(
 	const app = apps.find((tool) => tool.id === target);
 	if (app === undefined) return null;
 	handoffState.offer(app.id, files);
-	setTimeout(() => router.navigate(`/t/${app.id}`), 0);
+	setTimeout(() => router.navigate(sessions.hrefFor(app.id)), 0);
 	return app.name;
 }
 

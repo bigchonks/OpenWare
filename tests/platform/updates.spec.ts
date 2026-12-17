@@ -94,12 +94,15 @@ test("an open tool keeps its build after a release, and the next open loads the 
 	await expect(page.getByText("A new version of Attacker is available.")).toBeVisible();
 	await expect(frame).toHaveAttribute("data-build", before ?? "");
 
-	// Back to the catalog without a page load: the workspace links home, the header links to Apps.
-	await page.getByRole("link", { name: "Openware home" }).click();
-	await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Apps" }).click();
-	await page.getByRole("link", { name: "Attacker", exact: true }).first().click();
-	await expect(frame).toHaveAttribute("data-build", after);
-	await page.frameLocator('iframe[data-tool="attacker"]').locator("#status").waitFor();
+	// A new session from the sessions sidebar, without a page load, loads the new version, and the
+	// session already open keeps the one it started with.
+	const sidebar = page.getByRole("complementary", { name: "Sessions" });
+	await sidebar.getByRole("button", { name: "New session" }).click();
+	await sidebar.getByRole("link", { name: "New Attacker session" }).click();
+	const shown = '.workspace__session[data-shown] iframe[data-tool="attacker"]';
+	await expect(page.locator(shown)).toHaveAttribute("data-build", after);
+	await expect(frame.first()).toHaveAttribute("data-build", before ?? "");
+	await page.frameLocator(shown).locator("#status").waitFor();
 });
 
 test("the update feed answers an app's release entry at absolute addresses", async ({

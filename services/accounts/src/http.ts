@@ -62,14 +62,15 @@ export async function readLimited(
 	}
 }
 
-export async function readJson(request: Request): Promise<Record<string, unknown>> {
+/** A JSON object body of at most `max` bytes, 64 KB unless given. */
+export async function readJson(
+	request: Request,
+	max = MAX_JSON_BYTES,
+	tooLarge = () => new HttpError(413, "INVALID_REQUEST", "Request too large"),
+): Promise<Record<string, unknown>> {
 	if (!request.headers.get("Content-Type")?.startsWith("application/json"))
 		throw new HttpError(415, "INVALID_REQUEST", "Send JSON");
-	const bytes = await readLimited(
-		request,
-		MAX_JSON_BYTES,
-		() => new HttpError(413, "INVALID_REQUEST", "Request too large"),
-	);
+	const bytes = await readLimited(request, max, tooLarge);
 	try {
 		const body: unknown = JSON.parse(new TextDecoder().decode(bytes));
 		if (typeof body !== "object" || body === null || Array.isArray(body)) throw new Error();

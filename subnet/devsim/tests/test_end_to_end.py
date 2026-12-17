@@ -1,6 +1,7 @@
 """The whole development loop on this machine: scripted miners push recorded submissions over git,
-the sim checks and merges them, publishes staging to a throwaway platform stack, promotes, and
-restores its releases after the stack restarts with the working tree's builds.
+the sim checks and merges them, publishes each staging head to the site of a throwaway platform
+stack, runs the full test, which changes nothing, and puts its builds back on the site after the
+stack restarts with the working tree's builds.
 
 Run with `uv run pytest -m devsim devsim/tests/test_end_to_end.py -s`. It builds the repository
 and runs browsers, so it takes a long time. Ports: the stack on 4173, 4174 and 4176, browser runs
@@ -226,7 +227,7 @@ def finish_round(owner: Owner, number: int) -> str:
     owner.post("/api/owner/rounds/close?project=pdf-toolkit")
     wait_for(lambda: owner.round_done(number), 7200, f"round {number} to finish")
     staging: str = owner.get(f"/api/rounds/pdf-toolkit/{number}")["merges"][0]["staging_after"]
-    wait_for(lambda: pdf_build("staging")[1] == staging, 300, f"staging to show round {number}")
+    wait_for(lambda: pdf_build("production")[1] == staging, 300, f"the site to show round {number}")
     return staging
 
 
@@ -298,19 +299,20 @@ def round_two(owner: Owner, miners: dict[str, Miner], first: tuple[int, str]) ->
     return staging
 
 
-def promote(owner: Owner) -> None:
-    promotion = owner.post("/api/owner/promote")["id"]
+def full_test(owner: Owner) -> None:
+    shown = pdf_build("production")
+    test_id = owner.post("/api/owner/full-tests")["id"]
 
     def finished() -> dict[str, Any] | None:
-        row: dict[str, Any] = owner.get(f"/api/owner/promotions/{promotion}")
+        row: dict[str, Any] = owner.get(f"/api/owner/full-tests/{test_id}")
         return row if row["status"] not in ("queued", "running") else None
 
-    result = wait_for(finished, 7200, "the promotion")
+    result = wait_for(finished, 7200, "the full test")
     assert result["status"] == "passed", json.dumps(result, indent=1)[:4000]
-    assert pdf_build("production") == pdf_build("staging")
+    assert pdf_build("production") == shown, "the full test changes nothing"
 
 
-def test_rounds_merge_publish_promote_and_survive_a_platform_restart(work: Path) -> None:
+def test_rounds_merge_publish_to_the_site_and_survive_a_platform_restart(work: Path) -> None:
     (work / "token").write_text(ADMIN)
     platform = stack(work)
     server: Background | None = None
@@ -319,14 +321,19 @@ def test_rounds_merge_publish_promote_and_survive_a_platform_restart(work: Path)
         nothing_without_a_key()
         miners = {name: Miner(name, token, work) for name, token in tokens.items()}
         staging = round_two(owner, miners, round_one(owner, miners))
-        promote(owner)
+        full_test(owner)
+        published = f"published {staging[:9]}"
+        before = (work / "devsim.log").read_text().count(published)
         platform.stop()
         shutil.rmtree(work / "wrangler", ignore_errors=True)
         platform = stack(work)
         # The restarted stack publishes the working tree's builds; the sim checks every 5 seconds
-        # and restores its own, so the log line, not a race with that check, shows the restore.
-        restored = f"production restored to {staging[:9]}"
-        wait_for(lambda: restored in (work / "devsim.log").read_text(), 300, "the sim's restore")
+        # and puts its own back, so a new log line, not a race with that check, shows it did.
+        wait_for(
+            lambda: (work / "devsim.log").read_text().count(published) > before,
+            300,
+            "the sim's builds back on the site",
+        )
         owner.post("/api/owner/republish")
         wait_for(
             lambda: pdf_build("production")[1] == pdf_build("staging")[1] == staging,

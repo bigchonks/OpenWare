@@ -11,7 +11,6 @@ from minio import Minio
 from openware_chain.chain import Chain
 from openware_chain.keys import keys_from_env
 from openware_coordinator.api import create_app
-from openware_coordinator.audit import AuditWorker
 from openware_coordinator.backups import S3Bucket, back_up, utc_now
 from openware_coordinator.blobs import BlobStore, DirectoryBlobs, S3Blobs
 from openware_coordinator.db import migrate, session_factory
@@ -19,6 +18,7 @@ from openware_coordinator.mirror import MirrorWorker
 from openware_coordinator.owner_merges import OwnerMergeWorker
 from openware_coordinator.service import Coordinator
 from openware_coordinator.settings import Settings
+from openware_coordinator.staging_review import StagingReviewWorker
 from openware_coordinator.worker import RoundWorker
 
 
@@ -94,7 +94,9 @@ def main(argv: list[str] | None = None) -> int:
     coordinator = build(settings)
     worker = RoundWorker(coordinator)
     threading.Thread(target=worker.run, name="rounds", daemon=True).start()
-    threading.Thread(target=AuditWorker(coordinator).run, name="audit", daemon=True).start()
+    threading.Thread(
+        target=StagingReviewWorker(coordinator).run, name="staging-review", daemon=True
+    ).start()
     threading.Thread(
         target=OwnerMergeWorker(coordinator).run, name="owner-merges", daemon=True
     ).start()

@@ -19,3 +19,13 @@ export function formatDate(iso: string): string {
 export function formatDay(value: number | string): string {
 	return new Date(value).toLocaleDateString(undefined, { dateStyle: "medium" });
 }
+
+/** When something last changed: the time when it was today, Yesterday, or the date. */
+export function formatEdited(value: number, now = Date.now()): string {
+	const day = (time: number) => new Date(time).toDateString();
+	if (day(value) === day(now)) {
+		return new Date(value).toLocaleTimeString(undefined, { timeStyle: "short" });
+	}
+	if (day(value) === day(now - 86_400_000)) return "Yesterday";
+	return formatDay(value);
+}

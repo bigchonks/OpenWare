@@ -54,8 +54,17 @@ def _security(audit: Audit | None) -> float:
 
 
 def audits(session: Session, limit: int = 50) -> list[dict[str, Any]]:
-    """The newest audits, so the owner sees findings and audits that failed."""
-    rows = session.scalars(select(Audit).order_by(Audit.created_at.desc()).limit(limit))
+    """The newest security reviews of round winners, with whether each winner merged: one with a
+    high or critical finding did not."""
+    rows = list(session.scalars(select(Audit).order_by(Audit.created_at.desc()).limit(limit)))
+    merged = set(
+        session.scalars(
+            select(Submission.id).where(
+                Submission.id.in_([a.submission_id for a in rows]),
+                Submission.merged_commit.is_not(None),
+            )
+        )
+    )
     return [
         {
             "submission_id": a.submission_id,
@@ -66,6 +75,7 @@ def audits(session: Session, limit: int = 50) -> list[dict[str, Any]]:
             "severity": a.severity,
             "findings": a.findings,
             "message": a.message,
+            "merged": a.submission_id in merged,
             "created_at": a.created_at.isoformat(),
         }
         for a in rows

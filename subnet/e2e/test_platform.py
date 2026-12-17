@@ -1,5 +1,6 @@
 """Phase 5 exit criteria on a local chain: a merge reaches local staging with no manual step and the
-updated tool loads in the shell; a scheduled promotion moves staging to production; a rollback
+updated tool loads in the shell; once the coordinator's security review passes the new build, a
+scheduled promotion moves staging to production; a rollback
 restores the previous production in one step.
 
 Run with `uv run pytest -m full e2e/test_platform.py -s`. It runs the full harness for one merge,
@@ -101,6 +102,13 @@ def shell_loads(environment: str, build: str) -> None:
     assert result.returncode == 0, result.stdout[-3000:] + result.stderr[-2000:]
 
 
+def review_passed() -> bool:
+    """Whether the coordinator's security review let the tool's staging build go to production."""
+    state = httpx.get(f"{RELEASE_URL}/admin/state", headers=RELEASE_ADMIN, timeout=30).json()
+    review = (state.get("reviews") or {}).get(TOOL)
+    return review is not None and review["verdict"] == "passed"
+
+
 def scheduled_time() -> int:
     """09:00 UTC today, in the default promotion schedule, in epoch milliseconds."""
     now = datetime.now(UTC)
@@ -120,6 +128,7 @@ def test_merges_reach_staging_promote_and_roll_back(stack: Stack) -> None:
     assert build_of(release("production"), TOOL) == build_of(first, TOOL)
     shell_loads("staging", new_build)
 
+    wait_for(review_passed, 300, "the staging review", every=5)
     scheduled = httpx.get(
         f"{RELEASE_URL}/cdn-cgi/local/scheduled", params={"time": scheduled_time()}, timeout=30
     )

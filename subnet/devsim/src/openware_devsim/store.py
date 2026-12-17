@@ -45,8 +45,8 @@ CREATE TABLE IF NOT EXISTS direct_merges (
     reason TEXT, staging_before TEXT, staging_after TEXT, finished_at TEXT,
     attempts INTEGER NOT NULL DEFAULT 0
 );
-CREATE TABLE IF NOT EXISTS promotions (
-    id INTEGER PRIMARY KEY AUTOINCREMENT, staging_commit TEXT, status TEXT NOT NULL,
+CREATE TABLE IF NOT EXISTS full_tests (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, commit_sha TEXT, status TEXT NOT NULL,
     message TEXT, queued_at TEXT NOT NULL, started_at TEXT, finished_at TEXT, report_path TEXT
 );
 CREATE TABLE IF NOT EXISTS published (
@@ -391,7 +391,7 @@ class Store:
     def requeue_running(self) -> None:
         self._run("UPDATE submissions SET status = 'queued' WHERE status = 'running'")
 
-    # Merges, promotions and releases
+    # Merges, full tests and releases
 
     def add_merge(
         self, round_id: int, project: str, submission_id: int, before: str, after: str
@@ -474,38 +474,31 @@ class Store:
             miner, project, limit,
         )  # fmt: skip
 
-    def add_promotion(self) -> int:
-        return self._run("INSERT INTO promotions (status, queued_at) VALUES ('queued', ?)", now())
+    def add_full_test(self) -> int:
+        return self._run("INSERT INTO full_tests (status, queued_at) VALUES ('queued', ?)", now())
 
-    def update_promotion(self, promotion_id: int, **fields: Any) -> None:
-        allowed = {
-            "staging_commit",
-            "status",
-            "message",
-            "started_at",
-            "finished_at",
-            "report_path",
-        }
+    def update_full_test(self, test_id: int, **fields: Any) -> None:
+        allowed = {"commit_sha", "status", "message", "started_at", "finished_at", "report_path"}
         if set(fields) - allowed:
-            raise ValueError(f"Unknown promotion fields: {sorted(set(fields) - allowed)}")
+            raise ValueError(f"Unknown full test fields: {sorted(set(fields) - allowed)}")
         columns = ", ".join(f"{name} = ?" for name in fields)
-        self._run(f"UPDATE promotions SET {columns} WHERE id = ?", *fields.values(), promotion_id)  # noqa: S608
+        self._run(f"UPDATE full_tests SET {columns} WHERE id = ?", *fields.values(), test_id)  # noqa: S608
 
-    def promotion(self, promotion_id: int) -> dict[str, Any] | None:
-        return self._one("SELECT * FROM promotions WHERE id = ?", promotion_id)
+    def full_test(self, test_id: int) -> dict[str, Any] | None:
+        return self._one("SELECT * FROM full_tests WHERE id = ?", test_id)
 
-    def promotions(self, limit: int = 20) -> list[dict[str, Any]]:
-        return self._all("SELECT * FROM promotions ORDER BY id DESC LIMIT ?", limit)
+    def full_tests(self, limit: int = 20) -> list[dict[str, Any]]:
+        return self._all("SELECT * FROM full_tests ORDER BY id DESC LIMIT ?", limit)
 
-    def interrupted_promotions(self) -> list[int]:
-        """Marks promotions a restart cut short as failed and returns the queued ones to run again."""
+    def interrupted_full_tests(self) -> list[int]:
+        """Marks full tests a restart cut short as failed and returns the queued ones to run again."""
         self._run(
-            "UPDATE promotions SET status = 'failed', message = 'The server restarted during the promotion', finished_at = ? WHERE status = 'running'",
+            "UPDATE full_tests SET status = 'failed', message = 'The server restarted during the test', finished_at = ? WHERE status = 'running'",
             now(),
         )  # fmt: skip
         return [
             int(row["id"])
-            for row in self._all("SELECT id FROM promotions WHERE status = 'queued' ORDER BY id")
+            for row in self._all("SELECT id FROM full_tests WHERE status = 'queued' ORDER BY id")
         ]
 
     def record_published(

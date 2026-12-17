@@ -7,7 +7,6 @@ from pathlib import Path
 
 from openware_harness.config import HarnessConfig
 from openware_harness.local_env import load_local_env
-from openware_harness.model.config import ModelConfig
 from openware_harness.pipeline import Submission, evaluate
 from openware_harness.sandbox.image import ensure_image
 from openware_shared.context import EvaluationContext, load_context
@@ -16,19 +15,6 @@ from openware_shared.repo import find_root, read_yaml
 
 def default_cache() -> Path:
     return Path(os.environ.get("OPENWARE_HARNESS_CACHE", Path.home() / ".cache/openware-harness"))
-
-
-def model_from_env(fake: Path | None) -> ModelConfig:
-    """The owner's audit model from OPENWARE_MODEL_URL, OPENWARE_MODEL, OPENWARE_MODEL_API_KEY and
-    OPENWARE_MODEL_SETTINGS. No evaluation uses a model."""
-    load_local_env()
-    return ModelConfig(
-        url=os.environ.get("OPENWARE_MODEL_URL", ""),
-        name=os.environ.get("OPENWARE_MODEL", ""),
-        api_key=os.environ.get("OPENWARE_MODEL_API_KEY", ""),
-        settings=json.loads(os.environ.get("OPENWARE_MODEL_SETTINGS", "{}")),
-        fake=fake,
-    )
 
 
 def local_context(submission_id: str) -> EvaluationContext:

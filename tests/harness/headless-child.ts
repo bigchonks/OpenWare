@@ -2,12 +2,27 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { parse } from "yaml";
 import type {
 	CreateSession,
 	HeadlessSession,
 	NativeRequest,
 } from "../../packages/tool-sdk/src/headless/index.ts";
-import { decode, END_SESSION, encode, isPlainObject, NEW_SESSION } from "./headless-protocol.ts";
+import type { Capability } from "../../packages/tool-sdk/src/protocol.ts";
+import {
+	createFakePlatform,
+	type FakePlatform,
+} from "../../packages/tool-sdk/src/testing/platform.ts";
+import {
+	decode,
+	END_SESSION,
+	encode,
+	isPlainObject,
+	NEW_SESSION,
+	PLATFORM,
+	type PlatformRecord,
+	type PlatformStart,
+} from "./headless-protocol.ts";
 
 // A browser tool's headless sessions in a process of their own, speaking as a native tool's headless
 // binary does: one JSON request per line on standard input, one response per line on standard
@@ -19,6 +34,10 @@ import { decode, END_SESSION, encode, isPlainObject, NEW_SESSION } from "./headl
 // A request names its session with `session`, a number, or goes to session 0. A session starts
 // with the first request that names it; NEW_SESSION starts it again and END_SESSION ends it
 // (headless-protocol.ts).
+//
+// Each session gets a platform of its own: the SDK's in-memory shell, which answers the bridge's
+// session state and scratch storage as far as the tool's tool.yaml declares them. NEW_SESSION may
+// say what it starts with, and PLATFORM gives what the session handed it.
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const TOOL = process.env.OPENWARE_TOOL ?? "";
@@ -45,30 +64,69 @@ function files(value: unknown): unknown {
 	return Object.fromEntries(keys.map((key) => [key, files(value[key])]));
 }
 
+/** Of `usable`, the capabilities the tool's tool.yaml declares, which the shell would grant it. */
+function declared(usable: readonly Capability[]): Capability[] {
+	try {
+		const manifest = parse(readFileSync(join(ROOT, "tools", TOOL, "tool.yaml"), "utf8")) as {
+			capabilities?: unknown;
+		} | null;
+		const listed = manifest?.capabilities;
+		return usable.filter((capability) => Array.isArray(listed) && listed.includes(capability));
+	} catch {
+		return [];
+	}
+}
+
+/** What a session's platform answers: the capabilities of HeadlessPlatform the tool declares. */
+const GRANTED = declared(["session.state", "storage.scratch"]);
+const NEW_DEVICE: PlatformStart = { state: null, scratch: {} };
+
 const entry = join(ROOT, "tools", TOOL, "src/headless.ts");
 const module = (await import(pathToFileURL(entry).href)) as { createSession?: CreateSession };
-const sessions = new Map<number, HeadlessSession>();
 
-async function started(number: number): Promise<HeadlessSession> {
+interface Running {
+	session: HeadlessSession;
+	platform: FakePlatform;
+}
+
+const sessions = new Map<number, Running>();
+
+async function started(number: number, start: PlatformStart = NEW_DEVICE): Promise<Running> {
 	if (typeof module.createSession !== "function") {
 		throw new Error(`tools/${TOOL}/src/headless.ts does not export createSession`);
 	}
-	const session = await module.createSession();
-	sessions.set(number, session);
-	return session;
+	const platform = createFakePlatform({
+		toolId: TOOL,
+		capabilities: GRANTED,
+		sessionState: start.state,
+	});
+	for (const [path, bytes] of Object.entries(start.scratch)) {
+		platform.scratch.set(path, bytes.slice().buffer);
+	}
+	const bridge = platform.openware;
+	const session = await module.createSession({ session: bridge.session, scratch: bridge.scratch });
+	const running = { session, platform };
+	sessions.set(number, running);
+	return running;
+}
+
+function record({ sessionState, sessionSaves, scratch }: FakePlatform): PlatformRecord {
+	const files = [...scratch].map(([path, data]) => [path, new Uint8Array(data)]);
+	return { state: sessionState, saves: sessionSaves, scratch: Object.fromEntries(files) };
 }
 
 async function answer(request: Request): Promise<unknown> {
 	const number = request.session ?? 0;
 	if (request.op === "run" && request.command === NEW_SESSION) {
-		await started(number);
+		await started(number, (request.args as { platform?: PlatformStart }).platform);
 		return undefined;
 	}
 	if (request.op === "run" && request.command === END_SESSION) {
 		sessions.delete(number);
 		return undefined;
 	}
-	const current = sessions.get(number) ?? (await started(number));
+	const { session: current, platform } = sessions.get(number) ?? (await started(number));
+	if (request.op === "run" && request.command === PLATFORM) return record(platform);
 	if (request.op === "open") {
 		await current.open(files(request.files) as { name: string; bytes: Uint8Array }[]);
 		return undefined;

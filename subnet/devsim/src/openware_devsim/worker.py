@@ -18,8 +18,8 @@ from openware_devsim.changes import ChangeLog
 from openware_devsim.config import OwnerConfig, config_at
 from openware_devsim.direct import DirectMerger
 from openware_devsim.evaluate import Evaluator
+from openware_devsim.full_test import FullTester
 from openware_devsim.merge import Merger
-from openware_devsim.promote import Promoter
 from openware_devsim.publish import Publisher
 from openware_devsim.rounds import Outcome, RoundMachine
 from openware_devsim.settings import Settings
@@ -503,11 +503,11 @@ class Operations:
         return found
 
     def needed_trees(self) -> set[str]:
-        """The commits whose built tree a later step reads: staging, which every check and
-        download builds on, production, which is published again after a platform restart, and
-        the commit the staging head's downloads are still to be copied from."""
+        """The commits whose built tree a later step reads: staging, which every check, download
+        and publish builds on, and the commit the staging head's downloads are still to be copied
+        from."""
         head = self.staging_head()
-        needed = {head, gitrepo.head(self.settings.repo, "production")}
+        needed = {head}
         config = self.config(head)
         update = self.update_settings()
         for name in config.devsim.projects:
@@ -743,7 +743,7 @@ class Worker:
         self.ops = ops
         self.stopping = ops.stopping
         self.machine = RoundMachine(store, ops, ops.round_minutes, stopping=self.stopping.is_set)
-        self.promoter = Promoter(settings, store, ops.prepare, ops.publisher)
+        self.full_tester = FullTester(settings, store, ops.prepare)
         self.jobs: queue.Queue[tuple[str, int]] = queue.Queue()
         self.wake = threading.Event()
         self.ticks = threading.Event()
@@ -780,8 +780,8 @@ class Worker:
 
     def start(self) -> None:
         self.store.requeue_running()
-        for promotion in self.store.interrupted_promotions():
-            self.submit("promote", promotion)
+        for test_id in self.store.interrupted_full_tests():
+            self.submit("full-test", test_id)
         if self.ops.resume_update():
             self.submit("update")
         # The worker's own check of the releases: nobody asked for it, so it is not counted.
@@ -830,8 +830,8 @@ class Worker:
             self.ops.reconcile()
             return kind
         try:
-            if kind == "promote":
-                self.promoter.run(argument)
+            if kind == "full-test":
+                self.full_tester.run(argument)
             elif kind == "republish":
                 self.ops.reconcile()
             elif kind == "close":

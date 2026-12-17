@@ -139,6 +139,8 @@ export interface Audit {
 	severity: AuditSeverity;
 	findings: { severity: AuditSeverity; file: string; summary: string }[];
 	message: string;
+	/** Whether the winner merged: one with a high or critical finding did not. */
+	merged: boolean;
 	created_at: string;
 }
 
@@ -160,11 +162,35 @@ export interface OwnerMerge {
 	created_at: string;
 }
 
+export type ModelApi = "openai" | "anthropic";
+
+/** The AI model of the security reviews, as the coordinator shows it: never the key itself. */
+export interface AuditModel {
+	configured: boolean;
+	api: ModelApi;
+	url: string;
+	model: string;
+	settings: Record<string, unknown>;
+	key_set: boolean;
+	/** The key's last characters, or empty for a key too short to show any of. */
+	key_ending: string;
+}
+
+export interface AuditModelChange {
+	api: ModelApi;
+	url: string;
+	model: string;
+	/** Empty keeps the saved key, for the same endpoint. */
+	api_key: string;
+	settings: Record<string, unknown>;
+}
+
 export interface Dashboard {
 	merges: Merge[];
 	rounds: RoundSummary[];
 	audits: Audit[];
 	owner_merges: OwnerMerge[];
+	audit_model: AuditModel;
 }
 
 export type ControlAction = "pause" | "ban";
@@ -214,6 +240,16 @@ export function revertMerge(
 		body: { submission_id: submissionId, reason },
 	});
 }
+
+/** Saved only once the model answers one short request; refused with 409 otherwise. */
+export const saveAuditModel = (connection: Connection, change: AuditModelChange) =>
+	request<AuditModel>(connection, "/v1/admin/audit-model", { admin: true, body: change });
+
+export const removeAuditModel = (connection: Connection) =>
+	request<{ status: string }>(connection, "/v1/admin/audit-model/remove", {
+		admin: true,
+		body: {},
+	});
 
 export function setControl(
 	connection: Connection,

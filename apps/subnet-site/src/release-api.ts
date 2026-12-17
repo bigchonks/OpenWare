@@ -23,21 +23,51 @@ export interface Schedule {
 	hours_utc: number[];
 }
 
+export type Severity = "none" | "low" | "medium" | "high" | "critical";
+
+export interface ReviewFinding {
+	severity: Exclude<Severity, "none">;
+	file: string;
+	summary: string;
+}
+
+/** The security review of a tool's staging build, which a scheduled promotion waits for. */
+export interface Review {
+	tool: string;
+	build: string;
+	verdict: "passed" | "held";
+	severity: Severity;
+	findings: ReviewFinding[];
+	commit: string;
+	from_commit: string | null;
+	model: string;
+	note: string;
+	reviewed_at: string;
+}
+
 export interface ReleaseState {
 	environments: Record<Environment, { current: Release | null; history: string[] }>;
 	schedule: Schedule;
 	last_promoted: string | null;
 	disabled_tools: string[];
+	/** By tool id, each staging build production does not serve: its review, or null until there is one. */
+	reviews: Record<string, Review | null>;
+	/** The tools whose new build the last scheduled promotion did not take. */
+	held: string[];
 }
 
 export const getReleaseState = (connection: Connection) =>
 	request<ReleaseState>(connection, "/admin/state", { admin: true });
 
+/** What a promotion did; the owner's promotion holds nothing back, so `held` is empty. */
+export interface Promotion {
+	promoted: boolean;
+	release: Release | null;
+	held: string[];
+}
+
 export const promoteStaging = (connection: Connection) =>
-	request<{ promoted: boolean; release: Release | null }>(connection, "/admin/promote", {
-		admin: true,
-		method: "POST",
-	});
+	request<Promotion>(connection, "/admin/promote", { admin: true, method: "POST" });
 
 export const rollBack = (connection: Connection, environment: Environment, release: string) =>
 	request<{ release: Release }>(connection, `/admin/environments/${environment}/rollback`, {

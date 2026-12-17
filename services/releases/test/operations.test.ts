@@ -1,3 +1,4 @@
+import type { Release } from "@openware/platform/release";
 import {
 	COMMIT_A,
 	COMMIT_B,
@@ -8,6 +9,7 @@ import {
 } from "@openware/platform/testing";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { isDue, promote, publishStaging, rollback, scheduledPromotion } from "../src/operations.ts";
+import type { Review } from "../src/reviews.ts";
 import { ReleaseStore } from "../src/store.ts";
 
 let bucket: MemoryBucket;
@@ -19,6 +21,50 @@ async function stage(version: string, at: string, commit = COMMIT_A) {
 	return (await publishStaging(store, commit, [toolEntry("demo", build, commit)], new Date(at)))
 		.release;
 }
+
+/** Publishes a staging release of each tool at its version. */
+async function stageTools(at: string, versions: Record<string, string>, commit = COMMIT_A) {
+	const tools = [];
+	for (const [tool, version] of Object.entries(versions)) {
+		const buildFiles = files(`${tool} ${version}`);
+		const build = await idOf(buildFiles);
+		await store.putBuild(tool, build, buildFiles, { created_at: at, files: [] });
+		tools.push(toolEntry(tool, build, commit));
+	}
+	return (await publishStaging(store, commit, tools, new Date(at))).release;
+}
+
+const buildOf = async (tool: string, version: string) => idOf(files(`${tool} ${version}`));
+
+const reviewOf = (tool: string, build: string, verdict: Review["verdict"]): Review => ({
+	tool,
+	build,
+	verdict,
+	severity: verdict === "passed" ? "none" : "high",
+	findings: [],
+	commit: COMMIT_A,
+	from_commit: null,
+	model: "test-model",
+	note: "",
+	reviewed_at: "2026-11-05T08:00:00.000Z",
+});
+
+async function review(tool: string, version: string, verdict: Review["verdict"]) {
+	await store.saveReview(reviewOf(tool, await buildOf(tool, version), verdict));
+}
+
+const passAll = (release: Release) =>
+	Promise.all(
+		release.tools.map((tool) => store.saveReview(reviewOf(tool.id, tool.build, "passed"))),
+	);
+
+/** The build production serves for each tool, by tool id. */
+async function productionBuilds(): Promise<Record<string, string>> {
+	const tools = (await store.current("production"))?.tools ?? [];
+	return Object.fromEntries(tools.map((tool) => [tool.id, tool.build]));
+}
+
+const nine = (day: number) => new Date(`2026-11-${String(day).padStart(2, "0")}T09:00:00Z`);
 
 beforeEach(() => {
 	bucket = new MemoryBucket();
@@ -35,8 +81,10 @@ describe("scheduled promotion", () => {
 
 	it("promotes once per staging release, and holds a rollback until staging changes", async () => {
 		const first = await stage("v1", "2026-11-04T12:00:00Z");
+		await passAll(first);
 		expect(await scheduledPromotion(store, new Date("2026-11-04T09:00:00Z"))).toBe(true);
 		const second = await stage("v2", "2026-11-05T08:00:00Z", COMMIT_B);
+		await passAll(second);
 		expect(await scheduledPromotion(store, new Date("2026-11-05T08:00:00Z"))).toBe(false);
 		expect(await scheduledPromotion(store, new Date("2026-11-05T09:00:00Z"))).toBe(true);
 		expect((await store.current("production"))?.from).toBe(second.id);
@@ -53,7 +101,7 @@ describe("scheduled promotion", () => {
 	it("rolls back past a scheduled promotion that runs after an owner's promotion", async () => {
 		const first = await stage("v1", "2026-11-05T09:00:10Z");
 		await promote(store, new Date("2026-11-05T09:00:20Z"), false);
-		await stage("v2", "2026-11-05T09:00:30Z", COMMIT_B);
+		await passAll(await stage("v2", "2026-11-05T09:00:30Z", COMMIT_B));
 		const cron = new Date("2026-11-05T09:00:00Z");
 		expect(await scheduledPromotion(store, cron, new Date("2026-11-05T09:00:40Z"))).toBe(true);
 
@@ -64,6 +112,139 @@ describe("scheduled promotion", () => {
 	it("does nothing without a staging release", async () => {
 		expect(await scheduledPromotion(store, new Date("2026-11-05T09:00:00Z"))).toBe(false);
 		expect(await store.current("production")).toBeNull();
+		expect(await promote(store, nine(5), true)).toEqual({
+			release: null,
+			promoted: false,
+			held: [],
+		});
+	});
+});
+
+describe("security reviews in a scheduled promotion", () => {
+	it("takes a passed build, keeps production's build for a held one, and waits for a new tool", async () => {
+		await stageTools("2026-11-04T08:00:00Z", { alpha: "v1", beta: "v1" });
+		await promote(store, new Date("2026-11-04T08:30:00Z"), false);
+		const staging = await stageTools("2026-11-05T08:00:00Z", {
+			alpha: "v2",
+			beta: "v2",
+			gamma: "v1",
+		});
+		await review("alpha", "v2", "passed");
+		await review("beta", "v2", "held");
+
+		const outcome = await promote(store, nine(5), true);
+		expect(outcome).toMatchObject({ promoted: true, held: ["beta", "gamma"] });
+		expect(outcome.release).toMatchObject({
+			environment: "production",
+			origin: "promotion",
+			from: staging.id,
+			commit: staging.commit,
+		});
+		expect(await productionBuilds()).toEqual({
+			alpha: await buildOf("alpha", "v2"),
+			beta: await buildOf("beta", "v1"),
+		});
+		expect(await store.held()).toEqual(["beta", "gamma"]);
+		expect(await store.lastPromoted()).toBe(staging.id);
+	});
+
+	it("takes each held tool once its review passes, until none is held", async () => {
+		await stageTools("2026-11-04T08:00:00Z", { alpha: "v1", beta: "v1" });
+		await promote(store, new Date("2026-11-04T08:30:00Z"), false);
+		await stageTools("2026-11-05T08:00:00Z", { alpha: "v2", beta: "v2", gamma: "v1" });
+		await review("alpha", "v2", "passed");
+		await review("beta", "v2", "held");
+		expect(await scheduledPromotion(store, nine(5))).toBe(true);
+		const before = await store.currentId("production");
+
+		expect(await scheduledPromotion(store, nine(6))).toBe(false);
+		expect(await store.currentId("production")).toBe(before);
+		expect(await store.held()).toEqual(["beta", "gamma"]);
+
+		await review("gamma", "v1", "passed");
+		expect(await scheduledPromotion(store, nine(7))).toBe(true);
+		expect(await productionBuilds()).toEqual({
+			alpha: await buildOf("alpha", "v2"),
+			beta: await buildOf("beta", "v1"),
+			gamma: await buildOf("gamma", "v1"),
+		});
+		expect(await store.held()).toEqual(["beta"]);
+
+		await review("beta", "v2", "passed");
+		expect(await scheduledPromotion(store, nine(8))).toBe(true);
+		expect((await productionBuilds()).beta).toBe(await buildOf("beta", "v2"));
+		expect(await store.held()).toEqual([]);
+		expect(await scheduledPromotion(store, nine(9))).toBe(false);
+	});
+
+	it("keeps a rollback of the other tools when it later takes a held tool", async () => {
+		await stageTools("2026-11-04T08:00:00Z", { alpha: "v1", beta: "v1" });
+		await promote(store, new Date("2026-11-04T08:30:00Z"), false);
+		await stageTools("2026-11-05T08:00:00Z", { alpha: "v2", beta: "v2" });
+		await review("alpha", "v2", "passed");
+		expect(await scheduledPromotion(store, nine(5))).toBe(true);
+		expect((await productionBuilds()).alpha).toBe(await buildOf("alpha", "v2"));
+
+		await rollback(store, "production");
+		expect((await productionBuilds()).alpha).toBe(await buildOf("alpha", "v1"));
+		await review("beta", "v2", "passed");
+		expect(await scheduledPromotion(store, nine(6))).toBe(true);
+		expect(await productionBuilds()).toEqual({
+			alpha: await buildOf("alpha", "v1"),
+			beta: await buildOf("beta", "v2"),
+		});
+		expect(await store.held()).toEqual([]);
+	});
+
+	it("makes no release while every new build waits, and promotes once a review passes", async () => {
+		const staging = await stageTools("2026-11-05T08:00:00Z", { alpha: "v1" });
+		expect(await promote(store, nine(5), true)).toEqual({
+			release: null,
+			promoted: false,
+			held: ["alpha"],
+		});
+		expect(await store.current("production")).toBeNull();
+		expect(await store.lastPromoted()).toBe(staging.id);
+
+		await review("alpha", "v1", "held");
+		expect(await scheduledPromotion(store, nine(6))).toBe(false);
+		await review("alpha", "v1", "passed");
+		expect(await scheduledPromotion(store, nine(7))).toBe(true);
+		expect((await store.current("production"))?.tools).toEqual(staging.tools);
+	});
+
+	it("takes a changed entry whose build production serves, and drops tools staging left", async () => {
+		await stageTools("2026-11-04T08:00:00Z", { alpha: "v1", beta: "v1" });
+		await promote(store, new Date("2026-11-04T08:30:00Z"), false);
+		const staging = await stageTools("2026-11-05T08:00:00Z", { alpha: "v1" }, COMMIT_B);
+		expect(await scheduledPromotion(store, nine(5))).toBe(true);
+		expect((await store.current("production"))?.tools).toEqual(staging.tools);
+		expect(await store.held()).toEqual([]);
+	});
+
+	it("makes no release when nothing it may take changed, but remembers what it held", async () => {
+		await stageTools("2026-11-04T08:00:00Z", { alpha: "v1" });
+		await promote(store, new Date("2026-11-04T08:30:00Z"), false);
+		const before = await store.currentId("production");
+		const staging = await stageTools("2026-11-05T08:00:00Z", { alpha: "v2" });
+		expect(await scheduledPromotion(store, nine(5))).toBe(false);
+		expect(await store.currentId("production")).toBe(before);
+		expect(await store.lastPromoted()).toBe(staging.id);
+		expect(await store.held()).toEqual(["alpha"]);
+	});
+
+	it("leaves the owner's promotion as it was: staging as it is, and nothing held", async () => {
+		const staging = await stageTools("2026-11-05T08:00:00Z", { alpha: "v1", beta: "v1" });
+		await review("alpha", "v1", "passed");
+		await review("beta", "v1", "held");
+		await scheduledPromotion(store, nine(5));
+		expect(await store.held()).toEqual(["beta"]);
+
+		const outcome = await promote(store, new Date("2026-11-05T10:00:00Z"), false);
+		expect(outcome).toMatchObject({ promoted: true, held: [] });
+		expect((await store.current("production"))?.tools).toEqual(staging.tools);
+		expect(await store.held()).toEqual([]);
+		expect(await scheduledPromotion(store, nine(6))).toBe(false);
 	});
 });
 

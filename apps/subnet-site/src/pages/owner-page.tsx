@@ -3,6 +3,7 @@ import { getControls, getDashboard, getSpec } from "../api.ts";
 import { createPolled } from "../polled.ts";
 import { getReleaseState } from "../release-api.ts";
 import { settings } from "../settings.ts";
+import { AuditModelSection } from "../ui/audit-model-form.tsx";
 import { AuditsTable } from "../ui/audits-table.tsx";
 import { ControlsSection } from "../ui/controls-section.tsx";
 import { Loaded, Section, Updated } from "../ui/loaded.tsx";
@@ -66,9 +67,16 @@ export function OwnerPage() {
 					</Loaded>
 				</NeedsToken>
 			</Section>
-			<Section id="audits" title="Security audit">
+			<Section id="audits" title="Security review">
 				<NeedsToken token={settings.coordinator().token} service="coordinator admin">
 					<Loaded polled={dashboard}>{(loaded) => <AuditsTable audits={loaded().audits} />}</Loaded>
+				</NeedsToken>
+			</Section>
+			<Section id="audit-model" title="AI model">
+				<NeedsToken token={settings.coordinator().token} service="coordinator admin">
+					<Loaded polled={dashboard}>
+						{(loaded) => <AuditModelSection saved={loaded().audit_model} onDone={refresh} />}
+					</Loaded>
 				</NeedsToken>
 			</Section>
 			<Section id="owner-rounds" title="Round results">

@@ -78,6 +78,23 @@ export interface Openware {
 	render: {
 		submit(kind: string, input: BinaryData, options?: Record<string, JsonValue>): Promise<string>;
 	};
+	/**
+	 * The state of the session the app runs in: a small JSON document that describes the work, which
+	 * the shell keeps so that its sessions sidebar can reopen the session, for a signed-in person on
+	 * any computer.
+	 */
+	session: {
+		/** The state this session was last saved with, or null for a new session. Call it once, at start. */
+		load(): Promise<JsonValue | null>;
+		/**
+		 * Saves the session's state. Call it whenever the work changes: the shell keeps the latest
+		 * and uploads it after changes settle, so calling often is fine. Keep the state small and
+		 * reference assets instead of embedding their bytes: a cloud file id from `cloud.save`, a
+		 * scratch path or a file name. `title` names the session in the sidebar, for example the
+		 * document's name.
+		 */
+		save(state: JsonValue, options?: { title?: string }): Promise<void>;
+	};
 }
 
 const nothing = (): void => {};
@@ -163,6 +180,19 @@ function renderApi(transport: Transport): Openware["render"] {
 	};
 }
 
+function sessionApi(transport: Transport): Openware["session"] {
+	return {
+		load: () => transport.request("session.state.load", null),
+		save: (state, options = {}) =>
+			transport
+				.request(
+					"session.state.save",
+					options.title === undefined ? { state } : { state, title: options.title },
+				)
+				.then(nothing),
+	};
+}
+
 export function createOpenware(transport: Transport, ready: ReadyMessage): Openware {
 	const granted = new Set(ready.capabilities);
 	return {
@@ -185,5 +215,6 @@ export function createOpenware(transport: Transport, ready: ReadyMessage): Openw
 		},
 		cloud: cloudApi(transport),
 		render: renderApi(transport),
+		session: sessionApi(transport),
 	};
 }

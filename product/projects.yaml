@@ -4,15 +4,17 @@ projects:
   - id: pdf-toolkit
     paths: [tools/pdf-toolkit/**]
     emission_share: 1.0
-    allowed_capabilities: [files.open, files.save, storage.scratch, ui.theme, ui.toast, ui.dialog, telemetry.event]
+    allowed_capabilities:
+      [files.open, files.save, storage.scratch, session.state, ui.theme, ui.toast, ui.dialog,
+       telemetry.event]
     allowed_packages: [pdf-lib, fflate, pdfjs-dist, lucide-solid]
 
   - id: audio-editor
     paths: [tools/audio-editor/**]
     emission_share: 0
     allowed_capabilities:
-      [files.open, files.save, files.send, storage.scratch, cloud.list, cloud.open, cloud.save,
-       user.current, ui.theme, ui.toast, ui.dialog, telemetry.event]
+      [files.open, files.save, files.send, storage.scratch, session.state, cloud.list, cloud.open,
+       cloud.save, user.current, ui.theme, ui.toast, ui.dialog, telemetry.event]
     allowed_packages: [wasm-media-encoders, fflate, lucide-solid]
     validation: [tests/validation/audio, tests/validation/audio-editor]  # audio is shared with the native editor
 
@@ -33,5 +35,5 @@ projects:
     allowed_capabilities:
       [files.open, files.save, files.send, storage.scratch, render.submit, ui.theme, ui.toast,
        ui.dialog, telemetry.event, user.current, entitlements.check, cloud.list, cloud.open,
-       cloud.save]
+       cloud.save, session.state]
     allowed_packages: [lucide-solid]

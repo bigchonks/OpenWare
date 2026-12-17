@@ -110,12 +110,12 @@ def test_submissions_rank_and_twins(tmp_path: Path) -> None:
         store.update_submission(first, miner="someone else")
 
 
-def test_interrupted_promotions_fail_and_queued_ones_come_back(tmp_path: Path) -> None:
+def test_interrupted_full_tests_fail_and_queued_ones_come_back(tmp_path: Path) -> None:
     store = Store(tmp_path / "db.sqlite")
-    running, queued = store.add_promotion(), store.add_promotion()
-    store.update_promotion(running, status="running")
-    assert store.interrupted_promotions() == [queued]
-    assert store.promotion(running)["status"] == "failed"
+    running, queued = store.add_full_test(), store.add_full_test()
+    store.update_full_test(running, status="running")
+    assert store.interrupted_full_tests() == [queued]
+    assert store.full_test(running)["status"] == "failed"
 
 
 def test_published_builds_are_listed_newest_first(tmp_path: Path) -> None:

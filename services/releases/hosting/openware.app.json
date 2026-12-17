@@ -24,7 +24,6 @@
 		"coordinator.openware.app",
 		"sim.openware.app",
 		"dev.openware.app",
-		"dev-staging.openware.app",
 		"www.openware.app"
 	],
 	"rate_limit": { "namespace_id": "1001", "limit": 300, "period": 60 },

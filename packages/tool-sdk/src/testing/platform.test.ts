@@ -302,6 +302,25 @@ describe("createFakePlatform", () => {
 		expect(state.cloud.size).toBe(1);
 	});
 
+	it("answers session.state with the preset state, then keeps each save with its title", async () => {
+		const platform = createFakePlatform({ sessionState: { pages: [1, 2] } });
+		const { session } = platform.openware;
+		expect(await session.load()).toEqual({ pages: [1, 2] });
+		await session.save({ pages: [2, 1] }, { title: "alpha.pdf" });
+		await session.save({ pages: [2] });
+		expect(platform.sessionSaves).toEqual([
+			{ state: { pages: [2, 1] }, title: "alpha.pdf" },
+			{ state: { pages: [2] } },
+		]);
+		expect(await session.load()).toEqual({ pages: [2] });
+		expect(await createFakePlatform().openware.session.load()).toBeNull();
+
+		expect(await codeOf(session.save({ pages: [] }, { title: " " }))).toBe("INVALID_REQUEST");
+		const denied = createFakePlatform({ capabilities: ["storage.scratch"] });
+		expect(await codeOf(denied.openware.session.load())).toBe("CAPABILITY_DENIED");
+		expect(platform.sessionSaves).toHaveLength(2);
+	});
+
 	it("pushes theme changes", () => {
 		const platform = createFakePlatform();
 		let mode = "";

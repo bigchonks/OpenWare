@@ -2,7 +2,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } 
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { ROOT, session } from "./validation.ts";
+import { platformOf, ROOT, reopen, scratchReferences, session } from "./validation.ts";
 
 // A stand-in for a native tool's headless binary. FAKE_HEADLESS picks how it misbehaves on save.
 const HEADLESS = `
@@ -151,14 +151,20 @@ function attempt(action) {
 	}
 }
 let created = 0;
-export function createSession() {
+export async function createSession(platform) {
 	created += 1;
-	let count = 0;
+	const saved = platform === undefined ? null : await platform.session.load();
+	let count = saved?.count ?? 0;
 	const node = globalThis.process;
 	return {
 		async open() {},
 		async run(command, args) {
 			if (command === "count") count += 1;
+			if (command === "keep") {
+				await platform.session.save({ count, file: "kept.bin" }, { title: "Count " + count });
+				const write = platform.scratch.write("count.bin", new Uint8Array([count]));
+				return await write.then(() => "written", (error) => error.code);
+			}
 			if (command === "values") return values();
 			if (command === "echo") return args;
 			if (command === "hang") return new Promise(() => undefined);
@@ -176,7 +182,7 @@ export function createSession() {
 		async save() {
 			return { name: "count.bin", bytes: new Uint8Array([count]) };
 		},
-		commands: () => ["count", "values", "echo", "hang", "escape"],
+		commands: () => ["count", "keep", "values", "echo", "hang", "escape"],
 	};
 }
 `;
@@ -209,6 +215,8 @@ describe("a browser tool's session", () => {
 		tool = mkdtempSync(join(ROOT, "tests/harness/.headless-probe-"));
 		mkdirSync(join(tool, "src"));
 		writeFileSync(join(tool, "src/headless.ts"), PROBE);
+		// The probe declares session.state and not storage.scratch.
+		writeFileSync(join(tool, "tool.yaml"), "capabilities: [session.state, ui.theme]\n");
 		outside = mkdtempSync(join(tmpdir(), "openware-validation-outside-"));
 		writeFileSync(join(outside, "secret.txt"), "secret");
 		process.env.OPENWARE_TOOL = relative(join(ROOT, "tools"), tool);
@@ -244,6 +252,28 @@ describe("a browser tool's session", () => {
 		expect([first.state().count, second.state().count]).toEqual([2, 1]);
 		expect((await first.save()).bytes).toEqual(new Uint8Array([2]));
 		expect([first.state().pid, second.state().pid]).toEqual([pid, pid]);
+	});
+
+	it("starts a session with the platform's state and files, and gives what the session saved", async () => {
+		const kept = { name: "kept.bin", bytes: new Uint8Array([5]) };
+		const start = { state: { count: 2 }, scratch: { "kept.bin": kept.bytes } };
+		const probe = await session<ProbeState>({}, start);
+		expect(probe.state().count).toBe(2);
+		await probe.run("count");
+		expect(await probe.run("keep"), "storage.scratch is not declared").toBe("CAPABILITY_DENIED");
+		const record = await platformOf(probe);
+		expect(record).toStrictEqual({
+			state: { count: 3, file: "kept.bin" },
+			saves: [{ state: { count: 3, file: "kept.bin" }, title: "Count 3" }],
+			scratch: { "kept.bin": new Uint8Array([5]) },
+		});
+		expect(scratchReferences(record, kept)).toEqual(["kept.bin"]);
+		expect(scratchReferences(record, { ...kept, bytes: new Uint8Array([6]) })).toEqual([]);
+
+		expect((await reopen<ProbeState>(probe)).state().count).toBe(3);
+		const fresh = await session<ProbeState>();
+		expect(fresh.state().count).toBe(0);
+		expect(await platformOf(fresh)).toStrictEqual({ state: null, saves: [], scratch: {} });
 	});
 
 	it("keeps the tool from files outside the repository, from writing, and from programs", async () => {

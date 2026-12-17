@@ -24,6 +24,10 @@ VITEST = (
     "-c",
     "tests/harness/vitest.validation.config.ts",
 )
+SEED = "OPENWARE_SEED"
+"""The variable that gives the validation tests the seed of their inputs (tests/harness/seed.ts).
+Validation never sets it, so the tests take their public default and a miner runs exactly what a
+validator runs; only the winner check's rerun gives a seed of its own."""
 TITLE = re.compile(r"""\btest\(\s*["'`]([^"'`]+)["'`]""")
 STATUSES = {"passed": "passed", "failed": "failed", "skipped": "skipped", "pending": "skipped"}
 
@@ -170,8 +174,10 @@ def run_validation(
     *,
     timeout: int,
     workers: int = 2,
+    seed: str | None = None,
 ) -> CodeResult:
-    """Runs `files`, validation tests of `project`, against the tool built in `tree`."""
+    """Runs `files`, validation tests of `project`, against the tool built in `tree`, with the
+    tests' public seed, or with `seed` for the winner check's rerun."""
     if not files:
         return CodeResult({}, {}, ran=False)
     out.mkdir(parents=True, exist_ok=True)
@@ -190,7 +196,11 @@ def run_validation(
     }
     if binary is not None:
         env["OPENWARE_HEADLESS"] = str(binary)
-    step = run_command(VITEST, tree, command_env(env), timeout, out / "validation.log")
+    environment = command_env(env)
+    environment.pop(SEED, None)
+    if seed is not None:
+        environment[SEED] = seed
+    step = run_command(VITEST, tree, environment, timeout, out / "validation.log")
     if not report.is_file():
         return CodeResult(
             {}, {}, ran=False, timed_out=step.timed_out, log=step.output[-4000:],

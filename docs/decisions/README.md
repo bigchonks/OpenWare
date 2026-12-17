@@ -37,7 +37,7 @@ Each record states the context, the decision and its consequences. The table in 
 | [D31](0031-platform-and-development.md) | Platform and development side |
 | [D32](0032-bugs-in-the-spec.md) | Bugs in the spec |
 | [D33](0033-signed-image-updates.md) | Signed image updates |
-| [D34](0034-audit-reports-to-the-owner.md) | Audit findings go to the owner |
+| [D34](0034-audit-reports-to-the-owner.md) | Audit findings go to the owner. Replaced by D66 |
 | [D35](0035-passkey-accounts.md) | Passkey accounts in our own Worker (other ways to sign in added by D60) |
 | [D36](0036-serverless-postgres.md) | Neon Postgres through Hyperdrive |
 | [D37](0037-recovery-codes.md) | Recovery codes, no email (email addresses added by D60) |
@@ -68,3 +68,7 @@ Each record states the context, the decision and its consequences. The table in 
 | [D62](0062-desktop-windows-for-browser-apps.md) | A browser app has a desktop version that works without a connection: its own signed download, one owner program with the shell and the app inside it, shown in the system's web engine, with accounts through the program when there is a connection |
 | [D63](0063-files-between-apps-on-the-computer.md) | A file goes from one installed app to another: apps declare the files they open, the Openware app records each installed app, and the platform's code sends a file by starting the other app with it; an app hears at once that a file waits for it |
 | [D64](0064-product-name-openware.md) | The product is named Openware, on `openware.app`: every shown name and every identifier in code carries the name |
+| [D65](0065-audit-model-on-the-owner-page.md) | The audit model is set on the owner page, in the OpenAI-compatible or the Anthropic style, checked with one request before it is saved, and kept in a file only the coordinator reads, out of the database backups |
+| [D66](0066-ai-security-review-in-the-owner-checks.md) | The AI security review is the last step of the winner check, where a high or critical finding blocks the merge and costs the high penalty, and it reviews each changed tool before production, where a finding holds that tool back. Replaces D34 |
+| [D67](0067-checks-hold-against-cheating-and-escape.md) | The checks hold against cheating and escape: browser sessions run apart from the tests under Node's permission model, seeded inputs with a fresh-seed rerun in the winner check, Clippy bans program starts in tools, the native winner check records connections and program starts, the AI review reads whole files and cannot be stalled, and dev sim checks write only their own folders |
+| [D68](0068-dev-sim-has-one-site.md) | The dev sim has one site, dev.openware.app, which always shows staging: each publish is promoted at once, the sim keeps no production branch, and the bigger test is a full test the owner runs on demand that changes nothing |

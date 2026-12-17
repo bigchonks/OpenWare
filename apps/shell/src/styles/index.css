@@ -11,13 +11,16 @@
 @import "./components/storage-meter.css";
 @import "./components/app-tile.css";
 @import "./components/app-card.css";
+@import "./components/desktop-promo.css";
 @import "./components/picker.css";
 @import "./components/search.css";
 @import "./components/toast.css";
 @import "./components/modal.css";
 @import "./frame/site-header.css";
 @import "./frame/site-footer.css";
+@import "./frame/sidebar.css";
 @import "./pages/landing.css";
+@import "./pages/landing-visuals.css";
 @import "./pages/catalog.css";
 @import "./pages/app-details.css";
 @import "./pages/workspace.css";

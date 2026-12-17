@@ -1,4 +1,4 @@
-import { createMemo, createRoot, createSignal } from "solid-js";
+import { batch, createMemo, createRoot, createSignal } from "solid-js";
 import type { AppSignInOutcome } from "./services/app-sign-in.ts";
 import { desktopWindow, staysInWindow, windowPath } from "./services/desktop-window.ts";
 import { openOutside } from "./services/window-program.ts";
@@ -98,8 +98,11 @@ export const router = createRoot(() => {
 		if (shown !== null && !staysInWindow(shown, location.pathname)) {
 			history.replaceState(null, "", windowPath(shown));
 		}
-		setPath(location.pathname);
-		setSearch(location.search);
+		// One update, so nothing sees the new path with the old query.
+		batch(() => {
+			setPath(location.pathname);
+			setSearch(location.search);
+		});
 	}
 
 	sync();

@@ -1,5 +1,4 @@
 import os
-import shutil
 import signal
 import subprocess
 import sys
@@ -13,6 +12,7 @@ from typing import IO, Any
 
 from openware_harness.gates.build import Step, step_failure
 from openware_harness.gates.record import GateLog
+from openware_harness.local import sandbox
 from openware_harness.sandbox.docker import KILLED, OUTPUT_LIMIT, TAIL_BYTES, StepResult
 from openware_shared.errors import ErrorCode, HarnessError
 
@@ -39,10 +39,7 @@ def command_env(extra: dict[str, str] | None = None) -> dict[str, str]:
 
 def resolve(argv: Sequence[str]) -> list[str]:
     """argv with its program found on PATH, so `pnpm` finds pnpm.cmd on Windows."""
-    found = shutil.which(argv[0])
-    if found is None:
-        raise HarnessError(ErrorCode.VALIDATOR_CONFIG, f"{argv[0]} is not installed or not on PATH")
-    return [found, *argv[1:]]
+    return sandbox.find_program(argv)
 
 
 def new_group() -> dict[str, Any]:
@@ -164,14 +161,19 @@ def run_command(
     timeout: float,
     log: Path,
     stdout: Path | None = None,
+    access: sandbox.Access | None = None,
+    writes: Sequence[Path] = (),
 ) -> StepResult:
     """Runs one command without a shell. Output is appended to `log`, standard output goes to
-    `stdout` instead if given.
+    `stdout` instead if given. With the sim's sandbox on, the command runs as `access` says, or
+    as the sandbox decides from `cwd` when it is None, and writes only in `cwd`, in the folder of
+    its log, where its own output files go, and in `writes`.
 
     On timeout the whole process tree is killed, and also once the command has written more than
     OUTPUT_BYTES.
     """
     started = time.monotonic()
+    program, settings = sandbox.command(argv, cwd, env, access, (log.parent, *writes))
     with ExitStack() as stack:
         log.parent.mkdir(parents=True, exist_ok=True)
         sink = stack.enter_context(log.open("a+b"))
@@ -184,9 +186,9 @@ def run_command(
 
         try:
             process = subprocess.Popen(
-                resolve(argv),
+                program,
                 cwd=cwd,
-                env=env,
+                env=settings,
                 stdin=subprocess.DEVNULL,
                 stdout=out,
                 stderr=sink,
@@ -243,9 +245,15 @@ def failure(step: Step, result: StepResult) -> HarnessError:
 
 
 def run_step(
-    step: Step, cwd: Path, env: dict[str, str], timeouts: dict[str, int], log_dir: Path
+    step: Step,
+    cwd: Path,
+    env: dict[str, str],
+    timeouts: dict[str, int],
+    log_dir: Path,
+    writes: Sequence[Path] = (),
 ) -> StepResult:
-    """Runs a step's commands in order, stopping at the first failure. The log keeps all output."""
+    """Runs a step's commands in order, stopping at the first failure. The log keeps all output.
+    The commands write in `cwd`, in `log_dir` and in `writes`."""
     log_dir.mkdir(parents=True, exist_ok=True)
     log = log_dir / f"{step.name}.log"
     log.write_bytes(b"")
@@ -260,7 +268,7 @@ def run_step(
         remaining = max(1.0, limit - (time.monotonic() - started))
         with log.open("ab") as handle:
             handle.write(f"$ {' '.join(command)}\n".encode())
-        result = run_command(command, cwd, env, remaining, log, stdout)
+        result = run_command(command, cwd, env, remaining, log, stdout, writes=writes)
         if not result.ok:
             break
     return replace(result, seconds=time.monotonic() - started)
@@ -274,13 +282,16 @@ def run_static(
     log_dir: Path,
     gates: GateLog,
     jobs: int,
+    writes: Sequence[Path] = (),
 ) -> None:
     """Runs independent steps `jobs` at a time and records every one in table order.
 
     Every step runs even when another fails; the first failure in table order is raised.
     """
     with ThreadPoolExecutor(max_workers=max(1, jobs)) as pool:
-        results = list(pool.map(lambda step: run_step(step, cwd, env, timeouts, log_dir), steps))
+        results = list(
+            pool.map(lambda step: run_step(step, cwd, env, timeouts, log_dir, writes), steps)
+        )
     failures = []
     for step, result in zip(steps, results, strict=True):
         error = None if result.ok else failure(step, result)
@@ -298,10 +309,11 @@ def run_sequence(
     timeouts: dict[str, int],
     log_dir: Path,
     gates: GateLog,
+    writes: Sequence[Path] = (),
 ) -> None:
     """Runs steps one after another and stops at the first failure."""
     for step in steps:
-        result = run_step(step, cwd, env, timeouts, log_dir)
+        result = run_step(step, cwd, env, timeouts, log_dir, writes)
         error = None if result.ok else failure(step, result)
         gates.add(step.name, result.seconds, error)
         if error is not None:

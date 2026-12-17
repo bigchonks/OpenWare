@@ -8,6 +8,7 @@ import { AppCard } from "../app-card.tsx";
 import { AppTile } from "../app-tile.tsx";
 import { AppsIcon, ArrowRightIcon, SearchIcon } from "../icons.tsx";
 import { Link } from "../link.tsx";
+import { DesktopStrip } from "../openware-download.tsx";
 
 const SEARCH_ID = "catalog-search";
 
@@ -185,10 +186,10 @@ export function CatalogPage() {
 	const published = () => releases.tools().length > 0;
 	return (
 		<section class="page catalog" aria-labelledby="catalog-heading">
+			<Show when={releases.openwareApp()}>
+				{(openware) => <DesktopStrip openware={openware()} />}
+			</Show>
 			<header class="catalog__header">
-				<p class="eyebrow" aria-hidden="true">
-					Catalog
-				</p>
 				<h1 id="catalog-heading">Apps</h1>
 				<p class="lead">Apps for everyday work with files. Open one to start.</p>
 				<Show when={published()}>

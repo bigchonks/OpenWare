@@ -35,12 +35,16 @@ from openware_devsim.direct import direct_ref
 from openware_devsim.drafts import Draft, Drafts, read_events
 from openware_devsim.githook import rounds_text
 from openware_devsim.gitserve import git_limits, request_config, serve_git
+from openware_devsim.security import load_model, model_file, save_model
 from openware_devsim.settings import Settings
 from openware_devsim.snapshot import retirable
 from openware_devsim.store import SESSION_SECONDS, Store, now
 from openware_devsim.worker import Operations, Worker
 from openware_harness.local.base import load_base
+from openware_harness.model import store as model_store
+from openware_harness.model.config import ModelConfig
 from openware_releaser.client import ReleaseApiError
+from openware_shared.errors import HarnessError
 
 STEP = re.compile(r"^[a-z0-9-]{1,40}$")
 LOGIN_BYTES = 4096
@@ -292,7 +296,18 @@ def _build_text(tool: dict[str, Any]) -> str:
     return f"{tool['id']} {tool['build'][:8]} ({tool['commit'][:9]}{'; ' + systems if systems else ''})"
 
 
+def _site(ctx: AppContext) -> str:
+    """The site that shows the sim's builds: the platform's production shell, by its host."""
+    listed = ctx.settings.environments_file
+    if listed.is_file():
+        for entry in json.loads(listed.read_text(encoding="utf-8")):
+            if entry.get("name") == "production":
+                return str(entry["shell_origin"]).split("://", 1)[-1]
+    return "production"
+
+
 def _releases(ctx: AppContext) -> dict[str, Any]:
+    """What the site shows of the sim's builds."""
     api = ctx.ops.publisher.api
     if api is None:
         return {"publishing": {"commit": "", "builds": "off"}}
@@ -300,15 +315,14 @@ def _releases(ctx: AppContext) -> dict[str, Any]:
         state = api.state()
     except ReleaseApiError as error:
         return {"release service": {"commit": "", "builds": str(error)}}
-    found = {}
-    for environment in ("staging", "production"):
-        release = state["environments"][environment]["current"] or {}
-        tools = [t for t in release.get("tools", []) if t.get("project") in ctx.ops.projects()]
-        found[environment] = {
+    release = state["environments"]["production"]["current"] or {}
+    tools = [t for t in release.get("tools", []) if t.get("project") in ctx.ops.projects()]
+    return {
+        _site(ctx): {
             "commit": release.get("commit", ""),
             "builds": ", ".join(_build_text(tool) for tool in tools) or "none",
         }
-    return found
+    }
 
 
 def _context(request: Request) -> AppContext:
@@ -471,17 +485,17 @@ def _owner_api(app: FastAPI, ctx: AppContext) -> None:
             "reset": sorted(ctx.ops.reset),
         }
 
-    @app.post("/api/owner/promote")
-    def promote(_: Owner) -> dict[str, int]:
-        promotion = ctx.store.add_promotion()
-        queue("promote", promotion)
-        return {"id": promotion}
+    @app.post("/api/owner/full-tests")
+    def start_full_test(_: Owner) -> dict[str, int]:
+        test_id = ctx.store.add_full_test()
+        queue("full-test", test_id)
+        return {"id": test_id}
 
-    @app.get("/api/owner/promotions/{promotion_id}")
-    def promotion(promotion_id: int, _: Owner) -> dict[str, Any]:
-        row = ctx.store.promotion(promotion_id)
+    @app.get("/api/owner/full-tests/{test_id}")
+    def full_test(test_id: int, _: Owner) -> dict[str, Any]:
+        row = ctx.store.full_test(test_id)
         if row is None:
-            raise HTTPException(404, "Unknown promotion")
+            raise HTTPException(404, "Unknown full test")
         path = row.get("report_path")
         report = json.loads(Path(path).read_text()) if path and Path(path).is_file() else None
         return {**{k: v for k, v in row.items() if k != "report_path"}, "report": report}
@@ -903,6 +917,41 @@ def _owner_jobs(ctx: AppContext) -> pages.OwnerJobs:
     )
 
 
+def _model_routes(
+    app: FastAPI,
+    ctx: AppContext,
+    who: Callable[..., Identity | None],
+    to_login: Callable[[], RedirectResponse],
+    render: Callable[..., HTMLResponse],
+) -> None:
+    """The AI model of the security reviews, set on the owner page. Registered before the owner's
+    other actions, whose catch-all path would take /owner/model."""
+
+    def change(form: dict[str, str]) -> Response:
+        try:
+            save_model(ctx.settings, form)
+        except ValueError as error:
+            posted = {name: form.get(name, "") for name in ("api", "url", "model", "settings")}
+            return render(problem=str(error), posted=posted)
+        return RedirectResponse("/owner", 303)
+
+    @app.post("/owner/model")
+    async def set_model(request: Request) -> Response:
+        """Saves the model once it answers one short request, which the owner waits for, so off
+        the event loop."""
+        if not who(request, "owner"):
+            return to_login()
+        form = _form(await read_body(request, FORM_BYTES))
+        return await run_in_threadpool(change, form)
+
+    @app.post("/owner/model/remove")
+    def remove_model(request: Request) -> Response:
+        if not who(request, "owner"):
+            return to_login()
+        model_store.remove(model_file(ctx.settings))
+        return RedirectResponse("/owner", 303)
+
+
 def _owner_pages(
     app: FastAPI,
     ctx: AppContext,
@@ -912,22 +961,28 @@ def _owner_pages(
     _draft_routes(app, ctx, who, to_login)
     _credential_routes(app, ctx, who, to_login)
 
-    def render(issued: tuple[str, str] | None = None, problem: str = "") -> HTMLResponse:
+    def render(
+        issued: tuple[str, str] | None = None,
+        problem: str = "",
+        posted: dict[str, str] | None = None,
+    ) -> HTMLResponse:
+        messages = notices(ctx)
+        try:
+            model = model_store.public(load_model(ctx.settings))
+        except HarnessError as error:
+            model = model_store.public(ModelConfig())
+            messages.append(error.message)
         page = pages.owner_page(
-            ctx.info(),
-            ctx.store.miners(),
-            ctx.store.promotions(),
-            _releases(ctx),
-            issued,
-            notices(ctx),
-            problem,
-            _owner_jobs(ctx),
-        )
+            ctx.info(), ctx.store.miners(), ctx.store.full_tests(), _releases(ctx), issued, messages, problem,
+            _owner_jobs(ctx), model, posted,
+        )  # fmt: skip
         return HTMLResponse(page, 409 if problem else 200)
 
     @app.get("/owner", response_class=HTMLResponse)
     def owner_page(request: Request) -> Response:
         return render() if who(request, "owner") else to_login()
+
+    _model_routes(app, ctx, who, to_login, render)
 
     # The owner page asks the release service for its state, which can take as long as that
     # service takes to answer, so the handlers that read a body render it off the event loop.
@@ -975,10 +1030,10 @@ def _owner_pages(
     def action(action: str, request: Request) -> Response:
         if not who(request, "owner"):
             return to_login()
-        if ctx.worker is None or action not in ("promote", "republish", "close"):
+        if ctx.worker is None or action not in ("full-test", "republish", "close"):
             raise HTTPException(404, "Unknown action")
-        if action == "promote":
-            ctx.worker.submit("promote", ctx.store.add_promotion())
+        if action == "full-test":
+            ctx.worker.submit("full-test", ctx.store.add_full_test())
         elif action == "close":
             ctx.worker.close_now()
         else:

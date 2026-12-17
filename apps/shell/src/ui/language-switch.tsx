@@ -5,9 +5,9 @@ import { ChevronDownIcon, LanguageIcon } from "./icons.tsx";
 
 /** The native Language select: the language the apps are shown in. Each language is named in
  * itself, so a person can find their own whatever the page is in. */
-export function LanguageSwitch(props: { compact?: boolean }) {
+export function LanguageSwitch() {
 	return (
-		<label class={props.compact === true ? "picker picker--compact" : "picker"}>
+		<label class="picker">
 			<span class="picker__label">Language</span>
 			<span class="picker__control">
 				<LanguageIcon class="picker__icon" />

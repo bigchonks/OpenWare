@@ -31,11 +31,12 @@ RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --pr
     && chmod -R a+rX /opt/rustup /opt/cargo
 
 # Native tools: a desktop session for their tests (a virtual display, a window manager, the
-# accessibility bus, PulseAudio with ALSA routed to it, xdotool and a screen grabber), and the
-# libraries their crates build against. tests/harness/native-session.sh starts the session.
+# accessibility bus, PulseAudio with ALSA routed to it, xdotool and a screen grabber, and strace,
+# which watches the tool's connections and programs in the winner check), and the libraries their
+# crates build against. tests/harness/native-session.sh starts the session.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends xvfb x11-utils openbox dbus-x11 at-spi2-core xdotool \
-        imagemagick pulseaudio pulseaudio-utils libasound2-plugins libgl1-mesa-dri libegl1 \
+        imagemagick pulseaudio pulseaudio-utils libasound2-plugins libgl1-mesa-dri libegl1 strace \
         pkg-config cmake libasound2-dev libgtk-3-dev libwayland-dev libxkbcommon-dev libopus-dev \
         liblilv-dev \
     && rm -rf /var/lib/apt/lists/*

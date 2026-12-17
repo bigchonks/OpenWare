@@ -111,7 +111,7 @@ async function mount() {
 	vi.resetModules();
 	const [
 		{ render },
-		{ WorkspaceFrame },
+		{ WindowFrame },
 		{ ModalHost },
 		{ account },
 		{ modalState },
@@ -129,7 +129,7 @@ async function mount() {
 	dispose = render(
 		() => (
 			<>
-				<WorkspaceFrame id="viewer">app</WorkspaceFrame>
+				<WindowFrame name="Viewer">app</WindowFrame>
 				<ModalHost />
 			</>
 		),

@@ -3,6 +3,7 @@ import { Dynamic } from "solid-js/web";
 import { tileColours } from "../app-tile.ts";
 import { appHref, hasDesktopVersion, isDesktop, systemList } from "../downloads.ts";
 import type { ShellTool } from "../releases.ts";
+import { inWords, knownAlternatives } from "../search.ts";
 import { AppTile } from "./app-tile.tsx";
 import { ArrowRightIcon, CloudIcon, DeviceIcon, ShieldIcon, SparkIcon } from "./icons.tsx";
 import { Link } from "./link.tsx";
@@ -56,27 +57,43 @@ export function fallbackDescription(tool: ShellTool): string {
 	return isDesktop(tool) ? `Desktop app for ${systemList(tool)}.` : "Opens in a browser tab.";
 }
 
+/** "Alternative to Audacity and Reaper", for an app that does the work of well-known programs. */
+function alternativesLine(tool: ShellTool): string | undefined {
+	const names = knownAlternatives(tool, 2);
+	return names.length === 0 ? undefined : `Alternative to ${inWords(names)}`;
+}
+
 /**
- * An app in a grid: its tile, a link that opens it, its description and a link to its details. The
- * whole card opens the app. `note` says why a search lists the app when its own text does not.
+ * An app in a grid: its tile, a link that opens it, the programs it stands in for, its description
+ * and a link to its details. The whole card opens the app. `note` says why a search lists the app
+ * when its own text does not.
  */
 export function AppCard(props: {
 	tool: ShellTool;
 	headingLevel?: 2 | 3;
 	note?: string | undefined;
 }) {
-	const hue = () => {
-		const tile = tileColours(props.tool.project);
-		return { "--app-hue": tile.letters, "--app-edge": tile.border };
-	};
+	const hue = () => ({ "--app-hue": tileColours(props.tool.project).letters });
+	const alternatives = () => alternativesLine(props.tool);
+	const description = () =>
+		props.tool.description !== ""
+			? props.tool.description
+			: alternatives() === undefined
+				? fallbackDescription(props.tool)
+				: "";
 	return (
 		<article class="card app-card" style={hue()}>
 			<div class="app-card__head">
-				<AppTile name={props.tool.name} project={props.tool.project} />
+				<AppTile name={props.tool.name} project={props.tool.project} size="large" />
+				<ArrowRightIcon size={18} class="app-card__go" />
+			</div>
+			<div class="app-card__text">
 				<Dynamic component={`h${props.headingLevel ?? 2}`} class="app-card__name">
 					<Link href={appHref(props.tool)}>{props.tool.name}</Link>
 				</Dynamic>
-				<ArrowRightIcon size={16} class="app-card__go" />
+				<Show when={alternatives()}>
+					{(line) => <p class="app-card__alternatives">{line()}</p>}
+				</Show>
 			</div>
 			<Show when={props.note}>
 				<p class="app-card__note">
@@ -84,9 +101,9 @@ export function AppCard(props: {
 					{props.note}
 				</p>
 			</Show>
-			<p class="app-card__description">
-				{props.tool.description === "" ? fallbackDescription(props.tool) : props.tool.description}
-			</p>
+			<Show when={description() !== ""}>
+				<p class="app-card__description">{description()}</p>
+			</Show>
 			<div class="app-card__footer">
 				<div class="app-card__badges">
 					<Show when={isDesktop(props.tool)} fallback={<PrivacyBadge tool={props.tool} />}>

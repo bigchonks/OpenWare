@@ -35,6 +35,17 @@ function text(max: number, optional = false): Check {
 	};
 }
 
+/** A string of 1 to `max` characters, not counting spaces at either end. */
+function trimmedText(max: number, optional = false): Check {
+	return (value) => {
+		if (value === undefined && optional) return null;
+		const length = typeof value === "string" ? value.trim().length : 0;
+		return length >= 1 && length <= max
+			? null
+			: `must be a string of 1 to ${max} characters, not counting spaces at either end`;
+	};
+}
+
 function oneOf(values: readonly string[]): Check {
 	return (value) =>
 		value === undefined || values.includes(value as string)
@@ -153,6 +164,16 @@ const renderOptions: Check = (value) => {
 	}
 };
 
+const jsonValue: Check = (value) => {
+	try {
+		// Serialising first refuses cycles before the walk below.
+		JSON.stringify(value);
+		return isJson(value) ? null : NOT_JSON;
+	} catch {
+		return NOT_JSON;
+	}
+};
+
 const SCHEMAS: Record<Method, Record<string, Check> | null> = {
 	"files.open": { accept, multiple: optionalBoolean },
 	"files.save": { name: text(LIMITS.nameLength), data: binary, type: mimeType },
@@ -185,6 +206,8 @@ const SCHEMAS: Record<Method, Record<string, Check> | null> = {
 		id: text(80, true),
 	},
 	"render.submit": { kind: text(80), input: binary, options: renderOptions },
+	"session.state.load": null,
+	"session.state.save": { state: jsonValue, title: trimmedText(LIMITS.titleLength, true) },
 };
 
 /** Returns a description of the first problem with `params`, or null when they are valid. */

@@ -4,39 +4,39 @@ import { formatBytes } from "../format.ts";
 import { OPENWARE_APP_ID, type ShellTool } from "../releases.ts";
 import { ArrowRightIcon, DownloadIcon } from "./icons.tsx";
 import { Link } from "./link.tsx";
+import { Logo } from "./logo.tsx";
 
 /** The page that presents the Openware app and its downloads. */
 export const OPENWARE_PAGE = `/apps/${OPENWARE_APP_ID}`;
 
-/** The Openware app's download for the visitor's system, or where it is available, and its page. */
-export function OpenwareDownload(props: { openware: ShellTool }) {
+/** "Version 0.4.20, 64-bit, 6.7 MB": the facts of the download for the visitor's system. */
+export function downloadFacts(openware: ShellTool): string | undefined {
+	const own = downloadFor(openware, visitorSystem());
+	if (own === undefined) return undefined;
+	const version = openware.version === null ? "" : `Version ${openware.version}, `;
+	return `${version}${archName(own.arch)}, ${formatBytes(own.size)}`;
+}
+
+/** The Openware app's download for the visitor's system, or the page with every download. */
+export function DownloadButton(props: { openware: ShellTool; class: string }) {
 	const own = () => downloadFor(props.openware, visitorSystem());
 	return (
-		<div class="openware-download">
-			<Show
-				when={own()}
-				fallback={
-					<p class="openware-download__availability">Available for {systemList(props.openware)}.</p>
-				}
-			>
-				{(download) => (
-					<>
-						<a href={download().url} class="button button--primary button--large" download="">
-							<DownloadIcon />
-							Download for {SYSTEM_NAMES[download().os]}
-						</a>
-						<span class="muted">
-							<Show when={props.openware.version}>{(version) => <>Version {version()}, </>}</Show>
-							{archName(download().arch)}, {formatBytes(download().size)}
-						</span>
-					</>
-				)}
-			</Show>
-			<Link href={OPENWARE_PAGE} class="arrow-link">
-				All downloads
-				<ArrowRightIcon />
-			</Link>
-		</div>
+		<Show
+			when={own()}
+			fallback={
+				<Link href={OPENWARE_PAGE} class={props.class}>
+					<DownloadIcon />
+					Get the desktop app
+				</Link>
+			}
+		>
+			{(download) => (
+				<a href={download().url} class={props.class} download="">
+					<DownloadIcon />
+					Download for {SYSTEM_NAMES[download().os]}
+				</a>
+			)}
+		</Show>
 	);
 }
 
@@ -47,5 +47,38 @@ export function OpenwareHint() {
 			The <Link href={OPENWARE_PAGE}>Openware app</Link> installs desktop apps and keeps them up to
 			date.
 		</p>
+	);
+}
+
+/** One line at the top of the Apps page: the Openware app and its download for the visitor's system. */
+export function DesktopStrip(props: { openware: ShellTool }) {
+	const own = () => downloadFor(props.openware, visitorSystem());
+	return (
+		<aside class="desktop-strip" aria-label="Openware for desktop">
+			<Logo size={28} />
+			<p class="desktop-strip__text">
+				<strong>Openware for desktop</strong>
+				<span>Installs every app and keeps them up to date.</span>
+			</p>
+			<div class="desktop-strip__actions">
+				<Show
+					when={own()}
+					fallback={
+						<span class="desktop-strip__availability">
+							Available for {systemList(props.openware)}
+						</span>
+					}
+				>
+					<DownloadButton
+						openware={props.openware}
+						class="button button--primary button--small desktop-strip__download"
+					/>
+				</Show>
+				<Link href={OPENWARE_PAGE} class="arrow-link desktop-strip__all">
+					All downloads
+					<ArrowRightIcon />
+				</Link>
+			</div>
+		</aside>
 	);
 }

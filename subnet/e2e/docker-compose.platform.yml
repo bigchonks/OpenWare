@@ -1,10 +1,18 @@
 # The platform and its releases, layered over docker-compose.yml and docker-compose.full.yml: the
 # platform's site and tools Workers and the release service under Cloudflare's local runtime, and the
 # releaser, which builds every new commit on main in the sandbox image and publishes changed tools to
-# staging through the release service. Ports 4173, 4174 and 4176 are published on the host, so
+# staging through the release service. The coordinator reviews staging builds for production. Ports 4173, 4174 and 4176 are published on the host, so
 # http://app.localhost:4173 and http://staging.app.localhost:4173 open in a browser.
 
 services:
+  coordinator:
+    # Reviews each staging build new to production with a scripted model that finds nothing, so a
+    # scheduled promotion takes it.
+    environment:
+      OPENWARE_RELEASE_API: http://platform:4176
+      OPENWARE_RELEASE_TOKEN: e2e-release
+      OPENWARE_MODEL_FAKE: /scenario/review-model.json
+
   platform:
     # The harness sandbox image: Node and CA certificates, which the Workers runtime needs.
     image: ${SANDBOX_IMAGE}

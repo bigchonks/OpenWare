@@ -179,7 +179,8 @@ class OwnerMerge(Base):
 
 
 class Audit(Base):
-    """The post-merge security audit of one merged submission. Status: done or error."""
+    """The AI security review of one round winner, from its winner check before it merges. Rows
+    from before the review joined the winner check are audits made after the merge."""
 
     __tablename__ = "audits"
     submission_id: Mapped[str] = mapped_column(String(160), primary_key=True)
