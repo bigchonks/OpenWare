@@ -8,7 +8,7 @@ import {
 	textList,
 	wholeNumber,
 } from "../../model/arguments.ts";
-import type { Arguments, Command, Commands } from "../../model/command.ts";
+import type { Arguments, Commands } from "../../model/command.ts";
 import {
 	currentPosition,
 	currentSlide,
@@ -25,6 +25,7 @@ import {
 	selectText,
 } from "../../model/object-selection.ts";
 import type { DrawnObject } from "../../model/objects.ts";
+import { onSlide } from "../../model/slide-command.ts";
 import { plainText } from "../../model/text.ts";
 import { typeText } from "../../model/type-text.ts";
 import { t } from "../../text.ts";
@@ -148,11 +149,6 @@ export function listen<Type extends keyof Events>(
 		element.addEventListener(type, answer);
 		onCleanup(() => element.removeEventListener(type, answer));
 	});
-}
-
-/** A command that acts on the current slide, and so is disabled while there is none. */
-function onSlide(run: Command["run"]): Command {
-	return { run, disabled: () => currentSlide() === undefined };
 }
 
 export const commands: Commands = {

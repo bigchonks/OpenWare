@@ -1,0 +1,14 @@
+/* Only its events matter: what it holds is laid out as if it were not there. */
+.slide-dragging {
+	display: contents;
+}
+
+/* Lies in the gap between two thumbnails, and lets the drag through to the pane below it. */
+.slide-dragging__line {
+	position: fixed;
+	z-index: var(--openware-z-header);
+	block-size: 2px;
+	translate: 0 -50%;
+	background: var(--openware-accent);
+	pointer-events: none;
+}

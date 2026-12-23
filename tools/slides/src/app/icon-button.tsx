@@ -2,7 +2,7 @@ import type { LucideProps } from "lucide-solid";
 import { type Component, createSignal, createUniqueId } from "solid-js";
 import { Dynamic } from "solid-js/web";
 import { t } from "../text.ts";
-import type { MenuAction } from "./menu-button.tsx";
+import type { MenuAction } from "./menu-list.tsx";
 
 /** A toolbar button showing an action's icon, with a tooltip giving its name and shortcut. */
 export function IconButton(props: { action: MenuAction; icon: Component<LucideProps> }) {

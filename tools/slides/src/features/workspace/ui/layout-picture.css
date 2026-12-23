@@ -1,0 +1,15 @@
+.layout-picture {
+	display: block;
+	flex: none;
+	border: 1px solid var(--openware-border-strong);
+}
+
+/* Text this small cannot be read, so each placeholder shows its frame instead, in the slide's own text colour. */
+.layout-picture .slide-view__page > .object-view {
+	outline: 12px solid currentColor;
+	opacity: 0.6;
+}
+
+.layout-picture .slide-view__page > .object-view .object-text {
+	visibility: hidden;
+}

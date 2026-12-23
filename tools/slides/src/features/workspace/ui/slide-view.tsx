@@ -2,7 +2,7 @@ import { For, Index, type JSX } from "solid-js";
 import { themeColour } from "../../../model/colour.ts";
 import { presentation } from "../../../model/document.ts";
 import type { DrawnFill } from "../../../model/fill.ts";
-import type { DrawnSlide } from "../../../model/presentation.ts";
+import type { SlideDrawing } from "../../../model/presentation.ts";
 import { findChild } from "../../../model/xml.ts";
 import { cssColour } from "../logic/css-colour.ts";
 import { cssGradient } from "../logic/css-gradient.ts";
@@ -19,7 +19,7 @@ function backgroundStyle({ colour, gradient, image }: DrawnFill): JSX.CSSPropert
 }
 
 /** The colour of the frames that empty placeholders show: that of the slide's text, as its master maps it. */
-function textColour({ master }: DrawnSlide): string {
+function textColour({ master }: SlideDrawing): string {
 	const map = findChild(master.root, "p:clrMap")?.attributes ?? {};
 	return cssColour(themeColour("tx1", { theme: master.theme, map, images: new Map() }));
 }
@@ -28,7 +28,7 @@ function textColour({ master }: DrawnSlide): string {
  * A slide as the show draws it, `scale` pixels per point. With `editing` it shows the prompts of
  * its empty placeholders too, and its objects can be selected and edited; without, it is a picture.
  */
-export function SlideView(props: { slide: DrawnSlide; scale: number; editing?: boolean }) {
+export function SlideView(props: { slide: SlideDrawing; scale: number; editing?: boolean }) {
 	const size = () => presentation()?.size ?? { width: 0, height: 0 };
 	return (
 		<div

@@ -5,6 +5,7 @@ import {
 	childrenNamed,
 	element,
 	withChildren,
+	withoutElements,
 	writeXml,
 	type XmlElement,
 } from "./xml.ts";
@@ -86,9 +87,13 @@ export function readPart(pack: OfficePackage, path: string): XmlElement {
 	return root;
 }
 
-/** The package with `root` as the content of the part at `path`. */
-export function withPart(pack: OfficePackage, path: string, root: XmlElement): OfficePackage {
-	return { parts: new Map(pack.parts).set(path, root) };
+/** The package with `content`, such as a root element, as the content of the part at `path`. */
+export function withPart(
+	pack: OfficePackage,
+	path: string,
+	content: Uint8Array | XmlElement,
+): OfficePackage {
+	return { parts: new Map(pack.parts).set(path, content) };
 }
 
 /** The path of the part holding the relationships of the part at `path`, or of the package for "". */
@@ -171,10 +176,24 @@ export function withContentType(pack: OfficePackage, path: string, type: string)
 	return withPart(pack, CONTENT_TYPES, withChildren(root, [...others, own]));
 }
 
+/** The package without the parts at `paths`, their relationships and their content types. */
+export function withoutParts(pack: OfficePackage, paths: ReadonlySet<string>): OfficePackage {
+	const parts = new Map(pack.parts);
+	for (const path of paths) {
+		parts.delete(path);
+		parts.delete(relationshipsPath(path));
+	}
+	const types = withoutElements(readPart(pack, CONTENT_TYPES), ({ attributes }) =>
+		paths.has(attributes.PartName?.slice(1) ?? ""),
+	);
+	return { parts: parts.set(CONTENT_TYPES, types) };
+}
+
 /** The first free path for a new part, such as ppt/slides/slide4.xml for the prefix ppt/slides/slide. */
-export function freePartPath(pack: OfficePackage, prefix: string): string {
-	const taken = new Set([...pack.parts.keys()].map((path) => path.replace(/\.xml$/, "")));
-	return `${firstFree(prefix, taken)}.xml`;
+export function freePartPath(pack: OfficePackage, prefix: string, extension = ".xml"): string {
+	const paths = [...pack.parts.keys()].filter((path) => path.endsWith(extension));
+	const taken = new Set(paths.map((path) => path.slice(0, path.length - extension.length)));
+	return `${firstFree(prefix, taken)}${extension}`;
 }
 
 /** A package with no parts but its content types. */

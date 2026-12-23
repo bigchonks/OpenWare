@@ -3,8 +3,10 @@ import type { HeadlessSession } from "@openware/tool-sdk/headless";
 import { Save, SquarePlus } from "lucide-solid";
 import { createMemo, createSignal, onMount } from "solid-js";
 import { runCommand, SelectionLayer } from "../features/selection/index.ts";
+import { layoutsNow } from "../features/slides/index.ts";
 import {
 	type Host,
+	LayoutPicture,
 	ProblemAlert,
 	requestNew,
 	requestOpen,
@@ -13,19 +15,20 @@ import {
 	StatusBar,
 	saveFile,
 	startWorkspace,
-	ThumbnailPane,
 } from "../features/workspace/index.ts";
 import type { SlidesSessionState } from "../headless.ts";
-import { documentName } from "../model/document.ts";
+import { currentSlide, documentName } from "../model/document.ts";
 import { selectedObjects } from "../model/object-selection.ts";
 import { t } from "../text.ts";
 import { IconButton } from "./icon-button.tsx";
-import { type MenuAction, MenuButton } from "./menu-button.tsx";
+import { MenuButton } from "./menu-button.tsx";
+import type { MenuAction, MenuEntry } from "./menu-list.tsx";
 import { type Shortcut, Shortcuts } from "./shortcuts.tsx";
+import { SlidesPane } from "./slides-pane.tsx";
 import "./frame.css";
 
-/** The actions of the menus and toolbars, by name. `isDisabled` tells whether a command does not apply now. */
-function frameActions(host: Host, isDisabled: (command: string) => boolean) {
+/** The actions of the File menu, by name. `isDisabled` tells whether a command does not apply now. */
+function fileActions(host: Host, isDisabled: (command: string) => boolean) {
 	const start: MenuAction = {
 		label: t("file.new"),
 		shortcut: "Ctrl+N",
@@ -42,13 +45,37 @@ function frameActions(host: Host, isDisabled: (command: string) => boolean) {
 		disabled: isDisabled("save"),
 		run: () => void saveFile(host),
 	};
-	const newSlide: MenuAction = {
-		label: t("slide.new"),
-		shortcut: "Ctrl+M",
+	return { start, open, save };
+}
+
+/** The actions on slides, by name, as the Slide menu, the Slides toolbar and a thumbnail's menu show them. */
+function slideActions({ session }: Host, isDisabled: (command: string) => boolean) {
+	const action = (command: string) => ({
+		disabled: isDisabled(command),
+		run: () => runCommand(session, command),
+	});
+	const add = { label: t("slide.new"), shortcut: "Ctrl+M", ...action("slide.new") };
+	const addWithLayout: MenuEntry = {
+		label: t("slide.new-with-layout"),
 		disabled: isDisabled("slide.new"),
-		run: () => void host.session.run("slide.new"),
+		items: layoutsNow().map((layout) => ({
+			label: layout.name,
+			picture: () => <LayoutPicture layout={layout} />,
+			run: () => runCommand(session, "slide.new", { layout: layout.name }),
+		})),
 	};
-	return { start, open, save, newSlide };
+	const duplicate = {
+		label: t("slide.duplicate"),
+		shortcut: "Ctrl+D",
+		...action("slide.duplicate"),
+	};
+	const remove = { label: t("slide.delete"), shortcut: "Delete", ...action("slide.delete") };
+	const hide = {
+		label: t("slide.hide"),
+		checked: currentSlide()?.hidden ?? false,
+		...action("slide.hide"),
+	};
+	return { add, addWithLayout, duplicate, remove, hide };
 }
 
 /** The keys of the frame that no menu shows: moving between slides, and editing the selected object's text. */
@@ -75,7 +102,9 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Slid
 		},
 	};
 	const disabled = createMemo(() => new Set(props.session.state().disabled));
-	const actions = createMemo(() => frameActions(host, (command) => disabled().has(command)));
+	const isDisabled = (command: string) => disabled().has(command);
+	const files = createMemo(() => fileActions(host, isDisabled));
+	const slides = createMemo(() => slideActions(host, isDisabled));
 	// Which part of the workspace had the focus last, as opening a menu takes it away.
 	const [inThumbnails, setInThumbnails] = createSignal(false);
 	const selectAll = (): MenuAction => {
@@ -83,7 +112,7 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Slid
 		return {
 			label: t("edit.select-all"),
 			shortcut: "Ctrl+A",
-			disabled: disabled().has(command),
+			disabled: isDisabled(command),
 			run: () => runCommand(props.session, command),
 		};
 	};
@@ -92,21 +121,18 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Slid
 		<main class="slides-frame">
 			<h1 class="visually-hidden">{t("tool.name")}</h1>
 			<div class="slides-frame__menus">
-				<MenuButton
-					label={t("menu.file")}
-					actions={[actions().start, actions().open, actions().save]}
-				/>
-				<MenuButton label={t("menu.edit")} actions={[selectAll()]} />
-				<MenuButton label={t("menu.slide")} actions={[actions().newSlide]} />
+				<MenuButton label={t("menu.file")} entries={Object.values(files())} />
+				<MenuButton label={t("menu.edit")} entries={[selectAll()]} />
+				<MenuButton label={t("menu.slide")} entries={Object.values(slides())} />
 				<p class="slides-frame__document">{documentName()}</p>
 			</div>
 			<div class="slides-frame__toolbars">
 				<div role="toolbar" aria-label={t("toolbar.quick-access")}>
-					<IconButton action={actions().save} icon={Save} />
+					<IconButton action={files().save} icon={Save} />
 				</div>
 				<span class="toolbar__divider" aria-hidden="true" />
 				<div role="toolbar" aria-label={t("toolbar.slides")}>
-					<IconButton action={actions().newSlide} icon={SquarePlus} />
+					<IconButton action={slides().add} icon={SquarePlus} />
 				</div>
 			</div>
 			<ProblemAlert />
@@ -114,7 +140,11 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Slid
 				class="slides-frame__workspace"
 				onFocusIn={(event) => setInThumbnails(event.target.closest("[role='listbox']") !== null)}
 			>
-				<ThumbnailPane session={props.session} />
+				<SlidesPane
+					session={props.session}
+					entries={[slides().add, slides().duplicate, slides().remove, slides().hide]}
+					isDisabled={isDisabled}
+				/>
 				<SlideEditor
 					overlay={(scale, region) => (
 						<SelectionLayer session={props.session} region={region()} scale={scale()} />
@@ -123,7 +153,9 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Slid
 			</div>
 			<StatusBar />
 			<SaveChangesDialog host={host} />
-			<Shortcuts actions={[...Object.values(actions()), selectAll(), ...frameKeys(host)]} />
+			<Shortcuts
+				actions={[...Object.values(files()), slides().add, selectAll(), ...frameKeys(host)]}
+			/>
 		</main>
 	);
 }

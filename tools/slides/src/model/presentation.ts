@@ -9,7 +9,7 @@ import {
 	relationshipsOf,
 	relationshipsPath,
 } from "./package.ts";
-import { placeholderOf, shapesOf } from "./placeholder.ts";
+import { isFooter, placeholderOf, shapesOf } from "./placeholder.ts";
 import { plainText } from "./text.ts";
 import { readTheme, type Theme } from "./theme.ts";
 import { pointsOf } from "./units.ts";
@@ -213,13 +213,30 @@ function showsBehind(root: XmlElement): boolean {
 	return booleanAttribute(root, "showMasterSp") ?? true;
 }
 
-/** The master's and layout's objects, other than placeholders, that a slide shows behind its own. */
-function objectsBehind(root: XmlElement, layout: Layout, master: Master): DrawnObject[] {
-	if (!showsBehind(root)) return [];
+/** The objects of a layout or master that slides show: those that are no placeholders. */
+function ownObjects(pattern: Pattern): DrawnObject[] {
+	return pattern.objects.filter((object) => object.placeholder === null);
+}
+
+/** The master's and layout's own objects that a slide with the layout has behind it. */
+function objectsBehind(layout: Layout, master: Master): DrawnObject[] {
 	const patterns = showsBehind(layout.root) ? [master, layout] : [layout];
-	return patterns
-		.flatMap((pattern) => pattern.objects)
-		.filter((object) => object.placeholder === null);
+	return patterns.flatMap(ownObjects);
+}
+
+/** What drawing a slide takes. */
+export type SlideDrawing = Pick<DrawnSlide, "master" | "objects" | "behind" | "background">;
+
+/** A layout of `master` drawn as a slide, with the placeholders that a new slide gets. */
+export function drawnLayout(layout: Layout, master: Master): SlideDrawing {
+	return {
+		master,
+		objects: layout.objects.filter(
+			({ placeholder }) => placeholder !== null && !isFooter({ type: placeholder }),
+		),
+		behind: objectsBehind(layout, master),
+		background: layout.background ?? master.background ?? NO_FILL,
+	};
 }
 
 function slideTitle(objects: readonly DrawnObject[]): string {
@@ -268,7 +285,7 @@ function readSlide(pack: OfficePackage, place: SlidePlace): DrawnSlide {
 			title: slideTitle(objects),
 			notes: notesText(notes),
 			objects,
-			behind: objectsBehind(root, layout, master),
+			behind: showsBehind(root) ? objectsBehind(layout, master) : [],
 			background:
 				readBackground(root, context) ?? layout.background ?? master.background ?? NO_FILL,
 		};

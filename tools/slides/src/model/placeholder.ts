@@ -39,7 +39,7 @@ export function isTitle(placeholder: Placeholder): boolean {
 	return TITLES.has(placeholder.type);
 }
 
-export function isFooter(placeholder: Placeholder): boolean {
+export function isFooter(placeholder: Pick<Placeholder, "type">): boolean {
 	return FOOTERS.has(placeholder.type);
 }
 

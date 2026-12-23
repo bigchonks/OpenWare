@@ -35,19 +35,54 @@ function keyTarget(key: string): number | undefined {
 	return targets[key];
 }
 
-/** The slides' pictures in order. A click selects one, with Ctrl or Shift more; the arrow keys, Home and End move between them. */
-export function ThumbnailPane(props: { session: HeadlessSession }) {
+/** A slide's picture, which a click selects, and from which keys move to another. */
+function Thumbnail(props: {
+	slide: DrawnSlide;
+	position: number;
+	scale: number;
+	onSelect: (position: number, mode: SelectMode) => void;
+}) {
+	const onKeyDown = (event: KeyboardEvent) => {
+		const target = keyTarget(event.key);
+		if (target === undefined || event.ctrlKey || event.metaKey) return;
+		event.preventDefault();
+		props.onSelect(target, event.shiftKey ? "range" : "single");
+	};
+	// The picture lies over its option, not in it, as the texts it draws are no part of the option's name.
+	return (
+		<div
+			class="thumbnail-pane__slide"
+			classList={{ "thumbnail-pane__slide--hidden": props.slide.hidden }}
+			role="none"
+		>
+			<div
+				class="thumbnail-pane__option"
+				role="option"
+				aria-label={slideName(props.slide, props.position)}
+				aria-selected={isSelected(props.slide)}
+				draggable="true"
+				tabIndex={props.slide.path === currentSlide()?.path ? 0 : -1}
+				onClick={(event) => props.onSelect(props.position, clickMode(event))}
+				onKeyDown={onKeyDown}
+			/>
+			<SlideView slide={props.slide} scale={props.scale} />
+		</div>
+	);
+}
+
+/**
+ * The slides' pictures in order. A click selects one, with Ctrl or Shift more; the arrow keys, Home
+ * and End move between them. `ref` is given the listbox, which passes the focus on to the current slide.
+ */
+export function ThumbnailPane(props: {
+	session: HeadlessSession;
+	ref: (list: HTMLDivElement) => void;
+}) {
 	const [width, setWidth] = createSignal(0);
 	let list: HTMLDivElement | undefined;
 
 	const select = (slide: number, mode: SelectMode) =>
 		void props.session.run("slide.select", { slide, mode });
-	const onKeyDown = (event: KeyboardEvent) => {
-		const target = keyTarget(event.key);
-		if (target === undefined || slides().length === 0 || event.ctrlKey || event.metaKey) return;
-		event.preventDefault();
-		select(target, event.shiftKey ? "range" : "single");
-	};
 	const focusCurrent = () => list?.querySelector<HTMLElement>('[tabindex="0"]')?.focus();
 	const scale = () => {
 		const slideWidth = presentation()?.size.width ?? 0;
@@ -68,29 +103,12 @@ export function ThumbnailPane(props: { session: HeadlessSession }) {
 		}),
 	);
 
-	// The picture lies over its option, not in it, as the texts it draws are no part of the option's name.
-	const thumbnail = (slide: DrawnSlide, position: () => number) => (
-		<div
-			class="thumbnail-pane__slide"
-			classList={{ "thumbnail-pane__slide--hidden": slide.hidden }}
-			role="none"
-		>
-			<div
-				class="thumbnail-pane__option"
-				role="option"
-				aria-label={slideName(slide, position())}
-				aria-selected={isSelected(slide)}
-				tabIndex={slide.path === currentSlide()?.path ? 0 : -1}
-				onClick={(event) => select(position(), clickMode(event))}
-				onKeyDown={onKeyDown}
-			/>
-			<SlideView slide={slide} scale={scale()} />
-		</div>
-	);
-
 	return (
 		<div
-			ref={list}
+			ref={(element) => {
+				list = element;
+				props.ref(element);
+			}}
 			class="thumbnail-pane"
 			role="listbox"
 			aria-label={t("slides.name")}
@@ -98,7 +116,11 @@ export function ThumbnailPane(props: { session: HeadlessSession }) {
 			tabindex="-1"
 			onFocus={focusCurrent}
 		>
-			<For each={slides()}>{(slide, index) => thumbnail(slide, () => index() + 1)}</For>
+			<For each={slides()}>
+				{(slide, index) => (
+					<Thumbnail slide={slide} position={index() + 1} scale={scale()} onSelect={select} />
+				)}
+			</For>
 		</div>
 	);
 }

@@ -23,6 +23,24 @@ export function offsetNumber(args: Arguments, name: string): number {
 	return value;
 }
 
+/** The whole number from `least` to `most` that an argument holds. Throws when it holds anything else. */
+export function numberFrom(
+	args: Arguments,
+	name: string,
+	{ least, most }: { least: number; most: number },
+): number {
+	const value = wholeNumber(args, name);
+	if (value >= least && value <= most) return value;
+	throw new Error(t("problem.range", { name, least, most }));
+}
+
+/** Whether an argument is true, or undefined when it is left out. Throws when it holds anything else. */
+export function optionalFlag(args: Arguments, name: string): boolean | undefined {
+	const value = args[name];
+	if (value === undefined || typeof value === "boolean") return value;
+	throw new Error(t("problem.flag", { name }));
+}
+
 /** The number an argument holds. Throws when it holds anything else. */
 export function finiteNumber(args: Arguments, name: string): number {
 	return numberWhere(args, name, { isValid: Number.isFinite, problem: "problem.number" });

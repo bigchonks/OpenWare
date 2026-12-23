@@ -1,0 +1,29 @@
+/* A menu longer than the window scrolls; one that holds a submenu cannot, as it would cut it off. */
+.menu-list .menu-list {
+	max-block-size: calc(100dvh - 10rem);
+	overflow-y: auto;
+}
+
+/* Openware leaves room for check marks in every submenu of a menu that has them. One without any needs none. */
+.menu-list
+	.menu-list:not(:has([role="menuitemcheckbox"], [role="menuitemradio"]))
+	> .menu-list__item::before {
+	content: none;
+}
+
+.menu-list__item {
+	white-space: nowrap;
+}
+
+/* An item with a picture is as high as the picture. */
+.menu-list__item:has(> :first-child:not(.menu-list__shortcut)) {
+	block-size: auto;
+	padding-block: var(--openware-space-1);
+}
+
+.menu-list__shortcut {
+	margin-inline-start: auto;
+	padding-inline-start: var(--openware-space-6);
+	color: var(--openware-text-muted);
+	font-size: var(--openware-font-size-sm);
+}

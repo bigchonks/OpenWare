@@ -86,6 +86,21 @@ export function replaceElement(
 	return isChanged ? withChildren(parent, children) : parent;
 }
 
+/** `parent` without the elements anywhere inside it that `matches` holds for. */
+export function withoutElements(
+	parent: XmlElement,
+	matches: (element: XmlElement) => boolean,
+): XmlElement {
+	const kept = parent.children.filter((node) => typeof node === "string" || !matches(node));
+	const children = kept.map((node) =>
+		typeof node === "string" ? node : withoutElements(node, matches),
+	);
+	const isChanged =
+		children.length !== parent.children.length ||
+		children.some((node, index) => node !== parent.children[index]);
+	return isChanged ? withChildren(parent, children) : parent;
+}
+
 const ESCAPES: Readonly<Record<string, string>> = {
 	"&": "&amp;",
 	"<": "&lt;",

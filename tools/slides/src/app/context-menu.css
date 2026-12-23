@@ -1,0 +1,10 @@
+/* Only its events matter: what it holds is laid out as if it were not there. */
+.context-menu {
+	display: contents;
+}
+
+/* Lies where the pointer was, which the component gives in the window's own coordinates. */
+.context-menu > .menu__list {
+	position: fixed;
+	inset: auto;
+}

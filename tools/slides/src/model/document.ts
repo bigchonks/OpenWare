@@ -1,7 +1,12 @@
 import { batch, createSignal } from "solid-js";
 import { t } from "../text.ts";
 import type { OfficePackage } from "./package.ts";
-import { type DrawnSlide, type Presentation, readPresentation } from "./presentation.ts";
+import {
+	type DrawnSlide,
+	type Master,
+	type Presentation,
+	readPresentation,
+} from "./presentation.ts";
 
 /** How a click on a thumbnail changes the selection. */
 export type SelectMode = "single" | "toggle" | "range";
@@ -66,6 +71,11 @@ export function currentSlide(): DrawnSlide | undefined {
 	return slides().find((slide) => slide.path === current);
 }
 
+/** The current slide's master, or the first one while there are no slides. New slides take its layouts. */
+export function currentMaster(): Master | undefined {
+	return currentSlide()?.master ?? presentation()?.masters[0];
+}
+
 export function isSelected(slide: DrawnSlide): boolean {
 	return slideSelection().selected.has(slide.path);
 }
@@ -83,10 +93,10 @@ function showSlides(selection: SlideSelection): void {
 	});
 }
 
-/** Selects one slide alone and makes it the current one. */
-function selectOnly(path: string | null): void {
-	const selected = new Set(path === null ? [] : [path]);
-	showSlides({ selected, current: path, anchor: path });
+/** Selects the slides at `paths` and no other, and makes the first of them the current one. */
+function selectOnly(...paths: readonly string[]): void {
+	const [first = null] = paths;
+	showSlides({ selected: new Set(paths), current: first, anchor: first });
 }
 
 function selectRange(path: string): void {
@@ -163,7 +173,7 @@ export function openPresentation(name: string, pack: OfficePackage): void {
 		setDocumentPackage(pack);
 		setSavedPackage(pack);
 		setSelectionPane("slides");
-		selectOnly(first?.path ?? null);
+		selectOnly(...(first === undefined ? [] : [first.path]));
 	});
 }
 
@@ -179,13 +189,19 @@ export function closePresentation(): void {
 	});
 }
 
-/** Changes the open presentation to `pack`, with the slide at `path` current and selected alone. */
-export function changePresentation(pack: OfficePackage, path: string): void {
+/** Changes the open presentation to `pack`, with the slides at `paths` selected and the first of them current. */
+export function changePresentation(pack: OfficePackage, paths: readonly string[]): void {
 	readPresentation(pack);
 	batch(() => {
 		setDocumentPackage(pack);
-		selectOnly(path);
+		selectOnly(...paths);
 	});
+}
+
+/** Changes the presentation to `pack`, which holds the same slides. What is selected stays. */
+export function changeSlides(pack: OfficePackage): void {
+	readPresentation(pack);
+	setDocumentPackage(pack);
 }
 
 /** Changes the presentation to `pack`, and what is selected on the current slide to `selection`. */
