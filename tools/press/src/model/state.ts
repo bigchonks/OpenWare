@@ -16,7 +16,7 @@ import {
 	selection,
 	undoNames,
 } from "./document.ts";
-import type { Drawing } from "./drawing.ts";
+import { type Drawing, holdsObject } from "./drawing.ts";
 import { shownLooks } from "./format-text.ts";
 import { readInline } from "./inline.ts";
 import { type Layout, layOut, type PlacedLine, type PlacedObject } from "./layout.ts";
@@ -234,12 +234,8 @@ function selectedPage(layout: Layout, selected: Selection): number {
 		return (lineAt(layout, { in: where, ...head })?.page ?? 0) + 1;
 	}
 	const [name] = selected.names;
-	const placed = layout.objects.find((each) => holds(each.drawing, name));
+	const placed = layout.objects.find((each) => holdsObject(each.drawing, name));
 	return (placed?.page ?? 0) + 1;
-}
-
-function holds(drawing: Drawing, name: string | undefined): boolean {
-	return drawing.name === name || drawing.children.some((child) => holds(child, name));
 }
 
 function selectionState(layout: Layout, selected: Selection) {

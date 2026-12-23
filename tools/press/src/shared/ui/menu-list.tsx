@@ -47,10 +47,11 @@ interface ItemProps {
 	readonly onChoose: (action: MenuAction) => void;
 }
 
-/** What tells an item that switches something on and off from a plain one. */
-function itemRole({ checked }: MenuAction) {
+/** What tells an item that switches something on and off, or is one of several choices, from a plain one. */
+function itemRole({ checked, isChoice }: MenuAction) {
 	if (checked === undefined) return { role: "menuitem" } as const;
-	return { role: "menuitemcheckbox", "aria-checked": checked } as const;
+	const role = isChoice ? "menuitemradio" : "menuitemcheckbox";
+	return { role, "aria-checked": checked } as const;
 }
 
 function Item(props: ItemProps) {

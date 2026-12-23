@@ -284,3 +284,8 @@ export function readDrawing(drawing: XmlElement, context: DrawingContext): Drawi
 		children: holds ? readChildren(graphic, scale, { outer, context, trail }) : [],
 	};
 }
+
+/** Whether an object has a name, or one inside it does. */
+export function holdsObject(drawing: Drawing, name: string | undefined): boolean {
+	return drawing.name === name || drawing.children.some((child) => holdsObject(child, name));
+}

@@ -4,6 +4,7 @@ import { createSignal } from "solid-js";
 import { optionalFlag, optionalText } from "../../model/arguments.ts";
 import { changeParagraphs, type ParagraphChange } from "../../model/change-paragraphs.ts";
 import type { Command, Commands } from "../../model/command.ts";
+import { type CommandState, commandActions, runCommand } from "../../model/command-actions.ts";
 import { applyEdit, currentDocument, selection } from "../../model/document.ts";
 import { LEAST_SIZE, largerSize, MOST_SIZE, smallerSize } from "../../model/font-sizes.ts";
 import {
@@ -259,9 +260,7 @@ export const commands: Commands = {
 };
 
 /** What the interface shows of the session's state for the font. */
-export interface FontState {
-	readonly disabled: readonly string[];
-	readonly pressed: readonly string[];
+export interface FontState extends CommandState {
 	readonly fontBoxes: { readonly font: string; readonly size: number | null };
 }
 
@@ -280,15 +279,6 @@ export { colourRequest };
 /** Closes the Colours dialog. */
 export function closeColours(): void {
 	setColourRequest(null);
-}
-
-/** Runs a command; the alert shows any problem it meets. */
-export async function runCommand(
-	session: HeadlessSession,
-	command: string,
-	args?: Readonly<Record<string, unknown>>,
-): Promise<void> {
-	await session.run(command, args).catch(() => undefined);
 }
 
 /** A theme colour's name in the language of the interface. */
@@ -341,16 +331,7 @@ export function setSizeBox(box: HTMLInputElement): void {
 
 /** The actions of the Font toolbar, the Format menu and the keys, as the session's state has them now. */
 export function fontActions(session: HeadlessSession, state: FontState) {
-	const plain = (command: string, label: string, ...shortcuts: readonly string[]): MenuAction => ({
-		label,
-		shortcuts,
-		disabled: state.disabled.includes(command),
-		run: () => void runCommand(session, command),
-	});
-	const toggle = (command: string, label: string, ...shortcuts: readonly string[]) => ({
-		...plain(command, label, ...shortcuts),
-		checked: state.pressed.includes(label),
-	});
+	const { plain, toggle } = commandActions(session, state);
 	const colour = plain("text.font-colour", t("font.colour"));
 	const sizing = {
 		increase: plain("text.increase-size", t("font.increase"), "Ctrl+Shift+>", "Ctrl+Shift+."),

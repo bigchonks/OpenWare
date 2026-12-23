@@ -12,18 +12,12 @@ import {
 	Underline,
 } from "lucide-solid";
 import { createMemo } from "solid-js";
+import { runCommand } from "../../../model/command-actions.ts";
 import { FONT_SIZES } from "../../../model/font-sizes.ts";
 import { IconButton } from "../../../shared/ui/icon-button.tsx";
 import { MenuButton } from "../../../shared/ui/menu-button.tsx";
 import { t } from "../../../text.ts";
-import {
-	type FontState,
-	fontActions,
-	fontGroups,
-	runCommand,
-	setSizeBox,
-	showFontSamples,
-} from "../state.ts";
+import { type FontState, fontActions, fontGroups, setSizeBox, showFontSamples } from "../state.ts";
 import { ComboBox } from "./combo-box.tsx";
 import "./font-toolbar.css";
 

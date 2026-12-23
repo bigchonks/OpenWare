@@ -6,6 +6,8 @@ export interface MenuAction {
 	readonly disabled?: boolean | undefined;
 	/** Whether what it switches is on, for an action that switches something on and off. */
 	readonly checked?: boolean;
+	/** Whether it is one of several choices, of which `checked` marks the one that is on. */
+	readonly isChoice?: boolean;
 	/** The colour it chooses, as #RRGGBB, for one that shows as that colour alone. */
 	readonly colour?: string;
 	/** The colours of the group it only names. */

@@ -1,10 +1,20 @@
 import type { OpenDocument } from "./open-document.ts";
 import { type OfficePackage, readPart, withPart } from "./package.ts";
 import type { ParagraphBlock } from "./stories.ts";
-import { withChildren, type XmlElement } from "./xml.ts";
+import { childElements, element, findChild, withChildren, type XmlElement } from "./xml.ts";
 
 /** What a command makes of a paragraph. */
 export type ParagraphChange = (paragraph: XmlElement) => XmlElement;
+
+/** A paragraph with its own properties, a w:pPr, changed. */
+export function changeProperties(
+	paragraph: XmlElement,
+	change: (own: XmlElement) => XmlElement,
+): XmlElement {
+	const own = change(findChild(paragraph, "w:pPr") ?? element("w:pPr"));
+	const content = childElements(paragraph).filter((each) => each.name !== "w:pPr");
+	return withChildren(paragraph, own.children.length === 0 ? content : [own, ...content]);
+}
 
 /**
  * An element with some of those inside it changed, the innermost first. An alternative whose

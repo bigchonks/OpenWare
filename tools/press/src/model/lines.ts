@@ -31,6 +31,8 @@ export interface Segment {
 	readonly shift: number;
 	/** The width added to each of its spaces to fill a justified line. */
 	readonly wordSpacing: number;
+	/** The width added to each of its characters to fill a distributed line. */
+	readonly letterSpacing: number;
 	/** What fills a tab, such as dot, or none. */
 	readonly leader: string;
 	readonly object: InlineObject | undefined;
@@ -133,7 +135,8 @@ function textToken(look: TextLook, start: number, text: string, small = false): 
 	const isSpace = /^[ \u3000]/.test(text);
 	return {
 		...{ start, text: shown, advances, kind: "text", look, face, size, shift, isSpace },
-		...{ width: sum(advances), wordSpacing: 0, leader: "none", object: undefined, end: undefined },
+		...{ width: sum(advances), leader: "none", object: undefined, end: undefined },
+		...{ wordSpacing: 0, letterSpacing: 0 },
 		breaks: isSpace || BREAKING_END.test(text),
 	};
 }
@@ -178,22 +181,25 @@ function tokensOf(source: LineSource): Token[] {
 	});
 }
 
+/** The characters of a token from one index up to another. */
+function tokenPart(token: Token, from: number, to: number): Token {
+	const advances = token.advances.slice(from, to);
+	return {
+		...token,
+		start: token.start + from,
+		text: token.text.slice(from, to),
+		advances,
+		width: sum(advances),
+	};
+}
+
 /** The parts of a token that is wider than a line, each as wide as fits. */
 function cutToken(token: Token, room: number): Token[] {
 	const parts: Token[] = [];
 	let from = 0;
 	let width = 0;
 	const add = (to: number) => {
-		const advances = token.advances.slice(from, to);
-		const text = token.text.slice(from, to);
-		parts.push({
-			...token,
-			start: token.start + from,
-			text,
-			advances,
-			width: sum(advances),
-			breaks: true,
-		});
+		parts.push({ ...tokenPart(token, from, to), breaks: true });
 		from = to;
 		width = 0;
 	};
@@ -239,6 +245,57 @@ interface OpenTab {
 function alignedShare(align: ParagraphData["look"]["align"]): number {
 	if (align === "right") return 1;
 	return align === "centre" ? 0.5 : 0;
+}
+
+/** How many of a token's characters take room, which are those that spacing widens. */
+function widthCount({ advances }: Token): number {
+	return advances.filter((advance) => advance > 0).length;
+}
+
+/** A token with each of its characters that takes room widened. */
+function widened(token: Token, by: number): Token {
+	const advances = token.advances.map((advance) => (advance > 0 ? advance + by : advance));
+	return { ...token, advances, width: sum(advances) };
+}
+
+/** The index after a line's last token that shows, which leaves out the spaces and the break at its end. */
+function shownEnd(line: readonly Token[]): number {
+	return line.findLastIndex((token) => !token.isSpace && token.end === undefined) + 1;
+}
+
+/** The tokens of a line in three: up to its last tab, those that fill it, and the spaces and the break at its end. */
+function fillingParts(line: readonly Token[]) {
+	const from = line.findLastIndex((token) => token.kind === "tab") + 1;
+	const to = Math.max(from, shownEnd(line));
+	return { before: line.slice(0, from), filling: line.slice(from, to), after: line.slice(to) };
+}
+
+/** A line spread over spare room by widening its spaces. */
+function justified(line: readonly Token[], spare: number): readonly Token[] {
+	const { before, filling, after } = fillingParts(line);
+	const count = sum(filling.filter((token) => token.isSpace).map(widthCount));
+	if (count === 0) return line;
+	const each = spare / count;
+	const spread = filling.map((token) =>
+		token.isSpace ? { ...widened(token, each), wordSpacing: each } : token,
+	);
+	return [...before, ...spread, ...after];
+}
+
+/** A line spread over spare room by widening all its characters but the last, which ends at the edge. */
+function distributed(line: readonly Token[], spare: number): readonly Token[] {
+	const { before, filling, after } = fillingParts(line);
+	const last = filling.findLast((token) => widthCount(token) > 0);
+	if (last === undefined) return line;
+	const at = filling.indexOf(last);
+	const end = last.advances.findLastIndex((advance) => advance > 0);
+	const inner = [...filling.slice(0, at), ...(end > 0 ? [tokenPart(last, 0, end)] : [])];
+	const count = sum(inner.map(widthCount));
+	if (count === 0) return line;
+	const each = spare / count;
+	const spread = inner.map((token) => ({ ...widened(token, each), letterSpacing: each }));
+	const rest = [tokenPart(last, end, last.advances.length), ...filling.slice(at + 1)];
+	return [...before, ...spread, ...rest, ...after];
 }
 
 /** Fills the lines of one paragraph. */
@@ -337,32 +394,25 @@ class LineFiller {
 		this.x = tab.left + width + following;
 	}
 
-	/** The width added to each space that text is spread over, up to the spaces at the line's end. */
-	private stretch(ended: LineEnd, spare: number): { from: number; to: number; each: number } {
+	/** The line's tokens as its paragraph's alignment spreads them. The last line of justified text keeps its width. */
+	private spread(ended: LineEnd, spare: number): readonly Token[] {
 		const { align } = this.source.data.look;
-		const to = this.line.findLastIndex((token) => !token.isSpace) + 1;
-		const from = this.line.findLastIndex((token) => token.kind === "tab") + 1;
-		const fills = align === "distributed" || (align === "justified" && ended === "wrap");
-		const spaces = this.line.slice(from, to).filter((token) => token.isSpace);
-		const count = sum(spaces.map((token) => token.text.length));
-		return { from, to, each: fills && count > 0 ? Math.max(0, spare) / count : 0 };
+		if (align === "distributed") return distributed(this.line, spare);
+		const isSpread = align === "justified" && (ended === "wrap" || ended === "break");
+		return isSpread ? justified(this.line, spare) : this.line;
 	}
 
 	finish(ended: LineEnd): void {
 		const { data } = this.source;
-		const shown = this.line.slice(0, this.line.findLastIndex((token) => !token.isSpace) + 1);
+		const shown = this.line.slice(0, shownEnd(this.line));
 		const spare = this.right - this.left - sum(shown.map((token) => token.width));
-		const { from, to, each } = this.stretch(ended, spare);
 		const left = this.left + Math.max(0, spare) * alignedShare(data.look.align);
 		const segments: Segment[] = [];
 		let x = left;
-		this.line.forEach((token, index) => {
-			const spread = token.isSpace && index >= from && index < to ? each : 0;
-			const advances = spread === 0 ? token.advances : token.advances.map((one) => one + spread);
-			const width = token.width + spread * token.text.length;
-			addSegment(segments, { ...token, advances, width, left: x, wordSpacing: spread });
-			x += width;
-		});
+		for (const token of this.spread(ended, Math.max(0, spare))) {
+			addSegment(segments, { ...token, left: x });
+			x += token.width;
+		}
 		const last = segments.at(-1);
 		const end = last === undefined ? this.start : last.start + last.text.length;
 		const mark = { look: data.mark, face: faceFor(data.mark), object: undefined };
@@ -396,6 +446,7 @@ function addSegment(segments: Segment[], added: Segment): void {
 		last.look === added.look &&
 		last.size === added.size &&
 		last.wordSpacing === added.wordSpacing &&
+		last.letterSpacing === added.letterSpacing &&
 		last.start + last.text.length === added.start;
 	if (!joins) {
 		segments.push(added);

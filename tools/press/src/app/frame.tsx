@@ -1,6 +1,7 @@
 import type { Openware } from "@openware/tool-sdk";
 import type { HeadlessSession } from "@openware/tool-sdk/headless";
 import { createMemo, onCleanup, onMount, Show } from "solid-js";
+import { alignmentActions } from "../features/alignment/index.ts";
 import { ColoursDialog, FontToolbar, fontActions } from "../features/font/index.ts";
 import { openSaveAs, requestSave, SaveAsDialog, savingAs } from "../features/save/index.ts";
 import { PointerSurface, SelectionLayer } from "../features/selection/index.ts";
@@ -21,6 +22,7 @@ import { documentName } from "../model/document.ts";
 import type { MenuAction } from "../model/menu-action.ts";
 import { MenuButton } from "../shared/ui/menu-button.tsx";
 import { t } from "../text.ts";
+import { ParagraphToolbar } from "./paragraph-toolbar.tsx";
 import { Shortcuts } from "./shortcuts.tsx";
 import "./frame.css";
 
@@ -50,7 +52,10 @@ function fileActions(host: Host) {
 }
 
 /** The Format menu's items. */
-function formatMenu(font: ReturnType<typeof fontActions>): MenuAction[] {
+function formatMenu(
+	font: ReturnType<typeof fontActions>,
+	alignment: ReturnType<typeof alignmentActions>,
+): MenuAction[] {
 	const text = [
 		...[font.bold, font.italic, font.underline, font.strikethrough],
 		...[font.subscript, font.superscript, font.increase, font.decrease],
@@ -58,6 +63,10 @@ function formatMenu(font: ReturnType<typeof fontActions>): MenuAction[] {
 	];
 	return [
 		{ label: t("font.text"), submenu: text },
+		{
+			label: t("align.menu"),
+			submenu: Object.values(alignment).map((action) => ({ ...action, isChoice: true })),
+		},
 		{ ...font.clear, label: t("font.clear-menu") },
 	];
 }
@@ -81,6 +90,7 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Pres
 		run: () => void props.session.run("select.all"),
 	};
 	const font = createMemo(() => fontActions(props.session, state()));
+	const alignment = createMemo(() => alignmentActions(props.session, state()));
 	const select: MenuAction = { label: t("edit.select"), submenu: [selectAll] };
 	onMount(() => onCleanup(props.openware.files.onOffered(() => void requestOpen(host))));
 	return (
@@ -89,7 +99,7 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Pres
 			<div class="press-frame__menus">
 				<MenuButton label={t("menu.file")} actions={Object.values(file())} />
 				<MenuButton label={t("menu.edit")} actions={[...undoing().menu, select]} />
-				<MenuButton label={t("menu.format")} actions={formatMenu(font())} />
+				<MenuButton label={t("menu.format")} actions={formatMenu(font(), alignment())} />
 				<p class="press-frame__document">{documentName()}</p>
 			</div>
 			<div class="press-frame__toolbars">
@@ -98,6 +108,8 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Pres
 				</div>
 				<hr class="toolbar__divider" aria-orientation="vertical" />
 				<FontToolbar session={props.session} state={state()} />
+				<hr class="toolbar__divider" aria-orientation="vertical" />
+				<ParagraphToolbar session={props.session} state={state()} />
 				<div class="press-frame__end">
 					<ModeSelect session={props.session} />
 					<button
@@ -125,7 +137,7 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Pres
 			<SaveAsDialog host={host} />
 			<ColoursDialog />
 			<Shortcuts
-				actions={[file(), undoing().run, { selectAll }, font()].flatMap((each) =>
+				actions={[file(), undoing().run, { selectAll }, font(), alignment()].flatMap((each) =>
 					Object.values<MenuAction>(each),
 				)}
 			/>

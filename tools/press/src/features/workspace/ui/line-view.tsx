@@ -14,13 +14,13 @@ function shownText({ kind, object, text }: Segment): string {
 
 function SegmentView(props: { segment: Segment }) {
 	const style = () => {
-		const { look, face, size, shift, wordSpacing, width } = props.segment;
+		const { look, face, size, shift, wordSpacing, letterSpacing, width } = props.segment;
 		return {
 			...segmentStyle(look, face, FALLBACKS),
 			width: points(width),
 			top: points(-shift),
 			"font-size": points(size),
-			"letter-spacing": points(look.spacing),
+			"letter-spacing": points(look.spacing + letterSpacing),
 			"word-spacing": points(wordSpacing),
 		};
 	};

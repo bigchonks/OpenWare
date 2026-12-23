@@ -1,4 +1,4 @@
-import { changeParagraphs, type ParagraphChange } from "./change-paragraphs.ts";
+import { changeParagraphs, changeProperties, type ParagraphChange } from "./change-paragraphs.ts";
 import {
 	applyEdit,
 	currentDocument,
@@ -57,11 +57,10 @@ function changeIn(
 
 /** A paragraph with its mark's properties changed. */
 function withMark(paragraph: XmlElement, change: PropertiesChange): XmlElement {
-	const own = findChild(paragraph, "w:pPr") ?? element("w:pPr");
-	const mark = change(findChild(own, "w:rPr"));
-	const changed = mark === undefined ? withoutProperties(own, "w:rPr") : withProperty(own, mark);
-	const content = childElements(paragraph).filter((each) => each.name !== "w:pPr");
-	return withChildren(paragraph, changed.children.length === 0 ? content : [changed, ...content]);
+	return changeProperties(paragraph, (own) => {
+		const mark = change(findChild(own, "w:rPr"));
+		return mark === undefined ? withoutProperties(own, "w:rPr") : withProperty(own, mark);
+	});
 }
 
 function withText(paragraph: XmlElement, part: TextPart, change: PropertiesChange): XmlElement {

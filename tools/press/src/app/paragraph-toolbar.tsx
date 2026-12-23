@@ -1,0 +1,14 @@
+import type { HeadlessSession } from "@openware/tool-sdk/headless";
+import { AlignmentButtons } from "../features/alignment/index.ts";
+import type { CommandState } from "../model/command-actions.ts";
+import { t } from "../text.ts";
+import "./paragraph-toolbar.css";
+
+/** The Paragraph toolbar, which the features that format paragraphs put their buttons in. */
+export function ParagraphToolbar(props: { session: HeadlessSession; state: CommandState }) {
+	return (
+		<div role="toolbar" aria-label={t("toolbar.paragraph")} class="paragraph-toolbar">
+			<AlignmentButtons session={props.session} state={props.state} />
+		</div>
+	);
+}
