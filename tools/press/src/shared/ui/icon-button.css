@@ -1,0 +1,9 @@
+/* The colour the button applies, over the line under the icon's letter. */
+.icon-button__colour {
+	position: absolute;
+	inset-block-end: var(--openware-space-1);
+	inset-inline: 20%;
+	block-size: var(--openware-space-1);
+	border-radius: var(--openware-radius-small);
+	box-shadow: 0 0 0 1px var(--openware-border-strong);
+}

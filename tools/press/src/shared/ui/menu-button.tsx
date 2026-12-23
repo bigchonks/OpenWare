@@ -1,10 +1,20 @@
-import { createSignal, createUniqueId, onCleanup, onMount } from "solid-js";
-import { focusDocument } from "../shared/focus-document.ts";
-import { type MenuAction, MenuList } from "../shared/ui/menu-list.tsx";
+import { ChevronDown } from "lucide-solid";
+import { createSignal, createUniqueId, onCleanup, onMount, Show } from "solid-js";
+import type { MenuAction } from "../../model/menu-action.ts";
+import { focusDocument } from "../focus-document.ts";
+import { MenuList } from "./menu-list.tsx";
 import "./menu-button.css";
 
-/** A menu of the menu bar: a button that opens a list of actions (the WAI-ARIA menu button). */
-export function MenuButton(props: { label: string; actions: readonly MenuAction[] }) {
+/**
+ * A button that opens a list of actions (the WAI-ARIA menu button): a menu of the menu bar, or with
+ * `isArrow` the arrow beside a toolbar's button, which shows no name.
+ */
+export function MenuButton(props: {
+	label: string;
+	actions: readonly MenuAction[];
+	isArrow?: boolean;
+	disabled?: boolean | undefined;
+}) {
 	const [open, setOpen] = createSignal(false);
 	const id = createUniqueId();
 	let root: HTMLDivElement | undefined;
@@ -36,12 +46,18 @@ export function MenuButton(props: { label: string; actions: readonly MenuAction[
 				ref={trigger}
 				type="button"
 				class="quiet menu-button"
+				classList={{ "menu-button--arrow": props.isArrow }}
+				aria-label={props.isArrow ? props.label : undefined}
+				title={props.isArrow ? props.label : undefined}
+				disabled={props.disabled}
 				aria-haspopup="menu"
 				aria-expanded={open()}
 				aria-controls={id}
 				onClick={() => (open() ? close() : setOpen(true))}
 			>
-				{props.label}
+				<Show when={props.isArrow} fallback={props.label}>
+					<ChevronDown size={16} strokeWidth={1.5} aria-hidden="true" />
+				</Show>
 			</button>
 			<MenuList
 				id={id}

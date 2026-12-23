@@ -41,6 +41,8 @@ export interface Looks {
 	readonly lists: Lists;
 	/** How a paragraph looks. */
 	paragraph(block: ParagraphBlock): ParagraphData;
+	/** How text with the character properties `own` looks in a paragraph. */
+	textIn(block: ParagraphBlock, own: Properties): TextLook;
 	/** The object a w:drawing of the part at `part` holds. */
 	drawing(element: XmlElement, part: string): Drawing | undefined;
 }
@@ -81,6 +83,10 @@ class DocumentLooks implements Looks {
 		const data = known.get(block.element) ?? this.readParagraph(block);
 		known.set(block.element, data);
 		return data;
+	}
+
+	textIn(block: ParagraphBlock, own: Properties): TextLook {
+		return this.textLook(own, this.paragraph(block).styleId, block.story);
 	}
 
 	drawing(element: XmlElement, part: string): Drawing | undefined {

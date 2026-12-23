@@ -1,0 +1,16 @@
+/** An action of the menus and toolbars. */
+export interface MenuAction {
+	readonly label: string;
+	/** Its keys as the spec writes them, such as Ctrl+O; menus and tooltips show the first. */
+	readonly shortcuts?: readonly string[];
+	readonly disabled?: boolean | undefined;
+	/** Whether what it switches is on, for an action that switches something on and off. */
+	readonly checked?: boolean;
+	/** The colour it chooses, as #RRGGBB, for one that shows as that colour alone. */
+	readonly colour?: string;
+	/** The colours of the group it only names. */
+	readonly colours?: readonly MenuAction[];
+	/** The actions of the submenu it opens instead of running. */
+	readonly submenu?: readonly MenuAction[];
+	run?(): void;
+}

@@ -1,0 +1,10 @@
+.font-toolbar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+}
+
+/* Font Colour and its arrow are one control with two parts. */
+.font-toolbar__colour {
+	display: inline-flex;
+}

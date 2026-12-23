@@ -17,6 +17,7 @@ import {
 	undoNames,
 } from "./document.ts";
 import type { Drawing } from "./drawing.ts";
+import { shownLooks } from "./format-text.ts";
 import { readInline } from "./inline.ts";
 import { type Layout, layOut, type PlacedLine, type PlacedObject } from "./layout.ts";
 import type { LookedPiece } from "./looks.ts";
@@ -254,6 +255,20 @@ function nameText(story: Story): { in: PressIn; story: Story }[] {
 	return story.where === null ? [] : [{ in: story.where, story }];
 }
 
+/** The value that all of a list hold, or undefined when they differ or there are none. */
+function sameValue<Value>([first, ...others]: readonly Value[]): Value | undefined {
+	return others.every((each) => each === first) ? first : undefined;
+}
+
+/** What the Font and Font Size boxes show. */
+function fontBoxes() {
+	const looks = shownLooks();
+	return {
+		font: sameValue(looks.map((look) => look.font)) ?? "",
+		size: sameValue(looks.map((look) => look.size)) ?? null,
+	};
+}
+
 /** The state of the document that is open. */
 export function documentState() {
 	const layout = currentLayout();
@@ -273,6 +288,7 @@ export function documentState() {
 		objects: orderedObjects(layout).map(objectState),
 		pages: pageStates(layout),
 		selection: selectionState(layout, selection()),
+		fontBoxes: fontBoxes(),
 		undo: undoNames(),
 		redo: redoNames(),
 	};

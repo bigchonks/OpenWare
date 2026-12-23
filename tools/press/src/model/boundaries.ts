@@ -53,6 +53,13 @@ export function wordAround(text: string, offset: number): readonly [number, numb
 	return around(wordStarts(text), text, offset);
 }
 
+/** The word that an offset is inside, or undefined at its edges and outside words. */
+export function wordInside(text: string, offset: number): readonly [number, number] | undefined {
+	const around = words.segment(text).containing(offset);
+	if (around === undefined || !around.isWordLike || around.index === offset) return undefined;
+	return [around.index, around.index + around.segment.length];
+}
+
 /** The sentence at `offset` with the spaces after it. */
 export function sentenceAround(text: string, offset: number): readonly [number, number] {
 	return around(startsIn(sentences, text), text, offset);

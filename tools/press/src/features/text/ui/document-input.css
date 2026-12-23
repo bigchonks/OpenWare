@@ -11,7 +11,8 @@
 }
 
 /* Holds only what an input method is composing, shown over the page at the cursor. Without a height the
-   browser would keep no cursor in it. */
+   browser would keep no cursor in it. The pointer goes through it to the text, or the second press of a
+   double-click would miss the word that the first put the cursor in. */
 .document-input__sink {
 	position: absolute;
 	z-index: 1;
@@ -19,6 +20,7 @@
 	min-inline-size: 1px;
 	min-block-size: 1em;
 	white-space: pre;
+	pointer-events: none;
 	user-select: text;
 }
 

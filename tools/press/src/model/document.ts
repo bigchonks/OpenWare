@@ -2,6 +2,7 @@ import { batch, createSignal } from "solid-js";
 import { type OpenDocument, openDocument } from "./open-document.ts";
 import type { OfficePackage } from "./package.ts";
 import { cursorAt, type Selection } from "./selection.ts";
+import type { XmlElement } from "./xml.ts";
 
 /** The types a document is saved as. */
 export type DocumentFormat = "docx" | "dotx";
@@ -39,6 +40,8 @@ const [selection, setSelection] = createSignal<Selection>(START);
 const [undoSteps, setUndoSteps] = createSignal<readonly Step[]>([]);
 const [redoSteps, setRedoSteps] = createSignal<readonly Step[]>([]);
 const [mode, setMode] = createSignal<EditingMode>("Editing");
+/** The w:rPr that a command chose at the cursor for what is typed next, or null for that of the text beside it. */
+const [typingFormat, setTypingFormat] = createSignal<XmlElement | null>(null);
 /** How many documents have been opened, each of which the interface shows from its start. */
 const [openings, setOpenings] = createSignal(0);
 const [problem, setProblem] = createSignal<string | null>(null);
@@ -52,6 +55,8 @@ export {
 	selection,
 	setMode,
 	setProblem,
+	setTypingFormat,
+	typingFormat,
 };
 
 /** The document that is open. Throws before one is. */
@@ -77,7 +82,7 @@ export function openPackage(
 		setFormat(type);
 		setPack(opened);
 		setSavedPack(opened);
-		setSelection(START);
+		select(START);
 		setUndoSteps([]);
 		setRedoSteps([]);
 		setMode("Editing");
@@ -97,7 +102,10 @@ export function markSaved(file: string, type: DocumentFormat, saved: OfficePacka
 
 /** Selects something else; what comes next is then a change of its own. */
 export function select(next: Selection): void {
-	setSelection(next);
+	batch(() => {
+		setSelection(next);
+		setTypingFormat(null);
+	});
 }
 
 function stepBack(name: string): Step | undefined {
@@ -114,7 +122,7 @@ export function applyEdit(edit: Edit): void {
 		if (!joins) setUndoSteps([...undoSteps(), step].slice(-MOST_STEPS));
 		setRedoSteps([]);
 		setPack(edit.pack);
-		setSelection(edit.selection);
+		select(edit.selection);
 	});
 }
 
@@ -144,7 +152,7 @@ function travel(
 		from.set(from.steps.slice(0, -1));
 		to.set([...to.steps, back]);
 		setPack(step.pack);
-		setSelection(step.selection);
+		select(step.selection);
 	});
 }
 

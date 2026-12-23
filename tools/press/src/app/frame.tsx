@@ -2,6 +2,7 @@ import type { Openware } from "@openware/tool-sdk";
 import type { HeadlessSession } from "@openware/tool-sdk/headless";
 import { Redo2, Undo2 } from "lucide-solid";
 import { createMemo, onCleanup, onMount, Show } from "solid-js";
+import { ColoursDialog, FontToolbar, fontActions } from "../features/font/index.ts";
 import { openSaveAs, requestSave, SaveAsDialog, savingAs } from "../features/save/index.ts";
 import { PointerSurface, SelectionLayer } from "../features/selection/index.ts";
 import { DocumentInput } from "../features/text/index.ts";
@@ -17,10 +18,10 @@ import {
 } from "../features/workspace/index.ts";
 import type { PressSessionState } from "../headless.ts";
 import { documentName, redoNames, undoNames } from "../model/document.ts";
-import type { MenuAction } from "../shared/ui/menu-list.tsx";
+import type { MenuAction } from "../model/menu-action.ts";
+import { IconButton } from "../shared/ui/icon-button.tsx";
+import { MenuButton } from "../shared/ui/menu-button.tsx";
 import { t } from "../text.ts";
-import { IconButton } from "./icon-button.tsx";
-import { MenuButton } from "./menu-button.tsx";
 import { Shortcuts } from "./shortcuts.tsx";
 import "./frame.css";
 
@@ -73,6 +74,19 @@ function editActions({ session }: Host, isDisabled: (command: string) => boolean
 	return { undo, redo, selectAll };
 }
 
+/** The Format menu's items. */
+function formatMenu(font: ReturnType<typeof fontActions>): MenuAction[] {
+	const text = [
+		...[font.bold, font.italic, font.underline, font.strikethrough],
+		...[font.subscript, font.superscript, font.increase, font.decrease],
+		...[font.chooseColour, font.reset],
+	];
+	return [
+		{ label: t("font.text"), submenu: text },
+		{ ...font.clear, label: t("font.clear-menu") },
+	];
+}
+
 /** The whole tool, from the menu bar down to the status bar. Every command it runs goes through `session`. */
 export function Frame(props: { openware: Openware; session: HeadlessSession<PressSessionState> }) {
 	const host: Host = {
@@ -89,6 +103,7 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Pres
 		const disabled = new Set(state().disabled);
 		return editActions(host, (command) => disabled.has(command));
 	});
+	const font = createMemo(() => fontActions(props.session, state()));
 	const select = (): MenuAction => ({ label: t("edit.select"), submenu: [edit().selectAll] });
 	onMount(() => onCleanup(props.openware.files.onOffered(() => void requestOpen(host))));
 	return (
@@ -97,6 +112,7 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Pres
 			<div class="press-frame__menus">
 				<MenuButton label={t("menu.file")} actions={Object.values(file())} />
 				<MenuButton label={t("menu.edit")} actions={[edit().undo, edit().redo, select()]} />
+				<MenuButton label={t("menu.format")} actions={formatMenu(font())} />
 				<p class="press-frame__document">{documentName()}</p>
 			</div>
 			<div class="press-frame__toolbars">
@@ -104,6 +120,8 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Pres
 					<IconButton name={t("edit.undo")} action={edit().undo} icon={Undo2} />
 					<IconButton name={t("edit.redo")} action={edit().redo} icon={Redo2} />
 				</div>
+				<hr class="toolbar__divider" aria-orientation="vertical" />
+				<FontToolbar session={props.session} state={state()} />
 				<div class="press-frame__end">
 					<ModeSelect session={props.session} />
 					<button
@@ -129,7 +147,10 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Pres
 			<StatusBar status={state().status} />
 			<SaveChangesDialog onSave={(next) => requestSave(host, next)} />
 			<SaveAsDialog host={host} />
-			<Shortcuts actions={[...Object.values(file()), ...Object.values(edit())]} />
+			<ColoursDialog />
+			<Shortcuts
+				actions={[file(), edit(), font()].flatMap((each) => Object.values<MenuAction>(each))}
+			/>
 		</main>
 	);
 }

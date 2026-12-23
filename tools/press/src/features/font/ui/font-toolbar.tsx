@@ -1,0 +1,90 @@
+import type { HeadlessSession } from "@openware/tool-sdk/headless";
+import {
+	AArrowDown,
+	AArrowUp,
+	Baseline,
+	Bold,
+	Italic,
+	RemoveFormatting,
+	Strikethrough,
+	Subscript,
+	Superscript,
+	Underline,
+} from "lucide-solid";
+import { createMemo } from "solid-js";
+import { FONT_SIZES } from "../../../model/font-sizes.ts";
+import { IconButton } from "../../../shared/ui/icon-button.tsx";
+import { MenuButton } from "../../../shared/ui/menu-button.tsx";
+import { t } from "../../../text.ts";
+import {
+	type FontState,
+	fontActions,
+	fontGroups,
+	runCommand,
+	setSizeBox,
+	showFontSamples,
+} from "../state.ts";
+import { ComboBox } from "./combo-box.tsx";
+import "./font-toolbar.css";
+
+/** The number typed into the Font Size box, with a point or a comma. */
+function typedSize(text: string): number {
+	return Number.parseFloat(text.trim().replace(",", "."));
+}
+
+const SIZE_GROUPS = [
+	{ label: "", choices: FONT_SIZES.map((size) => ({ value: String(size), label: String(size) })) },
+];
+
+/** The Font toolbar: the font, size, style, script and colour of the selected text. */
+export function FontToolbar(props: { session: HeadlessSession; state: FontState }) {
+	const actions = createMemo(() => fontActions(props.session, props.state));
+	const fonts = createMemo(fontGroups);
+	const isDisabled = (command: string) => props.state.disabled.includes(command);
+	const run = (command: string, args: Readonly<Record<string, unknown>>) =>
+		void runCommand(props.session, command, args);
+	return (
+		<div role="toolbar" aria-label={t("font.font")} class="font-toolbar">
+			<ComboBox
+				label={t("font.font")}
+				value={props.state.fontBoxes.font}
+				groups={fonts()}
+				disabled={isDisabled("text.font")}
+				completes={true}
+				onOpen={() => void showFontSamples()}
+				onChoose={(font) => run("text.font", { font })}
+			/>
+			<ComboBox
+				label={t("font.size")}
+				value={String(props.state.fontBoxes.size ?? "")}
+				groups={SIZE_GROUPS}
+				disabled={isDisabled("text.font-size")}
+				isNarrow={true}
+				onReady={setSizeBox}
+				onChoose={(size) => run("text.font-size", { size: typedSize(size) })}
+			/>
+			<IconButton name={t("font.increase")} action={actions().increase} icon={AArrowUp} />
+			<IconButton name={t("font.decrease")} action={actions().decrease} icon={AArrowDown} />
+			<IconButton name={t("font.bold")} action={actions().bold} icon={Bold} />
+			<IconButton name={t("font.italic")} action={actions().italic} icon={Italic} />
+			<IconButton name={t("font.underline")} action={actions().underline} icon={Underline} />
+			<IconButton
+				name={t("font.strikethrough")}
+				action={actions().strikethrough}
+				icon={Strikethrough}
+			/>
+			<IconButton name={t("font.subscript")} action={actions().subscript} icon={Subscript} />
+			<IconButton name={t("font.superscript")} action={actions().superscript} icon={Superscript} />
+			<span class="font-toolbar__colour">
+				<IconButton name={t("font.colour")} action={actions().lastColour} icon={Baseline} />
+				<MenuButton
+					label={t("font.choose-colour")}
+					actions={actions().chooseColour.submenu}
+					disabled={actions().chooseColour.disabled}
+					isArrow={true}
+				/>
+			</span>
+			<IconButton name={t("font.clear")} action={actions().clear} icon={RemoveFormatting} />
+		</div>
+	);
+}

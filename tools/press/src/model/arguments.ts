@@ -21,11 +21,16 @@ export function choice<Choice extends string, Usual extends Choice | undefined>(
 	throw new Error(t("problem.choice", { name, choices: choices.join(", ") }));
 }
 
+/** Whether an argument is true, or undefined when it is left out. Throws when it holds anything else. */
+export function optionalFlag(args: Arguments, name: string): boolean | undefined {
+	const value = args[name];
+	if (value === undefined || typeof value === "boolean") return value;
+	throw new Error(t("problem.true-false", { name }));
+}
+
 /** Whether an argument is true; left out it is not. Throws when it holds anything but true or false. */
 export function flag(args: Arguments, name: string): boolean {
-	const value = args[name];
-	if (value === undefined || typeof value === "boolean") return value ?? false;
-	throw new Error(t("problem.true-false", { name }));
+	return optionalFlag(args, name) ?? false;
 }
 
 /** The text an argument holds, or undefined when it is left out. Throws when it holds anything else. */

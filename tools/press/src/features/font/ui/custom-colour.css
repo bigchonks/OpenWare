@@ -1,0 +1,13 @@
+.custom-colour {
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	gap: var(--openware-space-3);
+}
+
+.custom-colour > .field:is(:first-child, :last-child) {
+	grid-column: 1 / -1;
+}
+
+.custom-colour :is(input, select) {
+	inline-size: 100%;
+}

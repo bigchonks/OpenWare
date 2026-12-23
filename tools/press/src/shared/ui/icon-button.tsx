@@ -1,10 +1,11 @@
 import type { LucideProps } from "lucide-solid";
-import { type Component, createSignal, createUniqueId } from "solid-js";
+import { type Component, createSignal, createUniqueId, Show } from "solid-js";
 import { Dynamic } from "solid-js/web";
-import type { MenuAction } from "../shared/ui/menu-list.tsx";
-import { t } from "../text.ts";
+import type { MenuAction } from "../../model/menu-action.ts";
+import { t } from "../../text.ts";
+import "./icon-button.css";
 
-/** A toolbar button showing an icon, with a tooltip telling what its action does now and its shortcut. */
+/** A toolbar button showing an icon, with a tooltip telling what its action does now and its shortcut. It reads as pressed while its action is on, and shows the colour it applies, if any. */
 export function IconButton(props: {
 	name: string;
 	action: MenuAction;
@@ -28,6 +29,7 @@ export function IconButton(props: {
 				class="icon-button__control"
 				aria-label={props.name}
 				aria-describedby={tip}
+				aria-pressed={props.action.checked}
 				disabled={props.action.disabled}
 				onMouseDown={(event) => event.preventDefault()}
 				onClick={() => props.action.run?.()}
@@ -36,6 +38,11 @@ export function IconButton(props: {
 				onKeyDown={(event) => event.key === "Escape" && setShown(false)}
 			>
 				<Dynamic component={props.icon} size={20} strokeWidth={1.5} aria-hidden="true" />
+				<Show when={props.action.colour}>
+					{(colour) => (
+						<span class="icon-button__colour" style={{ "background-color": colour() }} />
+					)}
+				</Show>
 			</button>
 			<span id={tip} role="tooltip" class="icon-button__tooltip" hidden={!shown()}>
 				{tipText()}

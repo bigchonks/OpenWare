@@ -7,3 +7,8 @@
 .menu-button[aria-expanded="true"] {
 	background: var(--openware-surface-hover);
 }
+
+.menu-button--arrow {
+	inline-size: var(--openware-space-6);
+	padding: 0;
+}

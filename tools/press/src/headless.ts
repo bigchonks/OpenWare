@@ -1,4 +1,5 @@
 import type { HeadlessSession } from "@openware/tool-sdk/headless";
+import { commands as formatting, startFontChoices } from "./features/font/state.ts";
 import { saveDocument, saveSettings } from "./features/save/state.ts";
 import { commands as selecting } from "./features/selection/state.ts";
 import { commands as text } from "./features/text/state.ts";
@@ -16,6 +17,8 @@ export type PressSessionState = ReturnType<typeof documentState> & {
 	/** What the status bar's Status reads. */
 	readonly status: string;
 	readonly disabled: readonly string[];
+	/** The names of the toggle buttons that read as pressed. */
+	readonly pressed: readonly string[];
 	readonly problem: string | null;
 	readonly menus: readonly string[];
 };
@@ -26,6 +29,7 @@ const COMMANDS = new Map<string, Command>(
 		...workspace,
 		...selecting,
 		...text,
+		...formatting,
 		...undoing,
 		...tracking,
 		"dialog.settings": { run: dialogSettings },
@@ -54,6 +58,11 @@ function disabledCommands(): string[] {
 	return [...COMMANDS].flatMap(([id, command]) => (command.disabled?.() ? [id] : []));
 }
 
+/** The names of the toggle buttons that read as pressed now. */
+function pressedButtons(): string[] {
+	return [...COMMANDS.values()].flatMap((command) => command.pressed?.() ?? []);
+}
+
 /** What the status bar's Status reads. */
 export function statusText(state: Pick<PressSessionState, "selection" | "pages">): string {
 	return t("status.page", { page: state.selection.page, count: state.pages.length });
@@ -65,8 +74,9 @@ function state(): PressSessionState {
 		...document,
 		status: statusText(document),
 		disabled: disabledCommands(),
+		pressed: pressedButtons(),
 		problem: problem(),
-		menus: [t("menu.file"), t("menu.edit")],
+		menus: [t("menu.file"), t("menu.edit"), t("menu.format")],
 	};
 }
 
@@ -100,6 +110,7 @@ function runCommand(id: string, args: Arguments): unknown {
 /** Press without its interface. The open document is the tool's one model, so a new session starts with an empty one. */
 export async function createSession(): Promise<HeadlessSession<PressSessionState>> {
 	startSession();
+	startFontChoices();
 	await settleLayout();
 	return {
 		open: ([file]) =>

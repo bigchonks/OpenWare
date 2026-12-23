@@ -1,36 +1,29 @@
-import { createEffect, createSignal, For, Show } from "solid-js";
+import { createEffect, createSignal, For, Match, Show, Switch } from "solid-js";
+import type { MenuAction } from "../../model/menu-action.ts";
+import { moveInRows } from "../move-in-rows.ts";
 import "./menu-list.css";
-
-/** An action of the menus and toolbars. */
-export interface MenuAction {
-	readonly label: string;
-	/** Its keys as the spec writes them, such as Ctrl+O; menus and tooltips show the first. */
-	readonly shortcuts?: readonly string[];
-	readonly disabled?: boolean;
-	/** The actions of the submenu it opens instead of running. */
-	readonly submenu?: readonly MenuAction[];
-	run?(): void;
-}
 
 /** The items of a list that can be chosen, without those of its submenus. */
 function itemsOf(list: HTMLElement): HTMLElement[] {
-	const items = ":scope > [role='menuitem']:enabled, :scope > .menu > [role='menuitem']:enabled";
-	return [...list.querySelectorAll<HTMLElement>(items)];
+	const holders = [":scope", ":scope > .menu", ":scope > .menu-list__colours"];
+	const items = holders.map((holder) => `${holder} > [role^='menuitem']:enabled`);
+	return [...list.querySelectorAll<HTMLElement>(items.join())];
 }
 
-/** Moves the focus among a menu's items on the arrow keys, Home and End. */
-function moveFocus(list: HTMLElement, key: string): boolean {
-	const items = itemsOf(list);
-	const at = items.findIndex((item) => item.matches(":focus"));
-	const targets = new Map([
-		["ArrowDown", (at + 1) % items.length],
-		["ArrowUp", (Math.max(at, 0) - 1 + items.length) % items.length],
-		["Home", 0],
-		["End", items.length - 1],
-	]);
-	const target = targets.get(key);
-	if (target !== undefined) items[target]?.focus();
-	return target !== undefined;
+/** Moves a list that just opened back inside the window: a submenu before its item where it has room. */
+function keepInWindow(list: HTMLElement, isSubmenu: boolean): void {
+	list.classList.remove("menu__list--before");
+	list.style.translate = "";
+	const { clientWidth, clientHeight } = document.documentElement;
+	const past = (box: DOMRect) => box.right > clientWidth;
+	if (isSubmenu && past(list.getBoundingClientRect())) {
+		list.classList.add("menu__list--before");
+		if (list.getBoundingClientRect().left < 0) list.classList.remove("menu__list--before");
+	}
+	const { left, right, top, bottom } = list.getBoundingClientRect();
+	const x = Math.min(left, Math.max(0, right - clientWidth));
+	const y = Math.min(top, Math.max(0, bottom - clientHeight));
+	if (x > 0 || y > 0) list.style.translate = `${-x}px ${-y}px`;
 }
 
 /** Names an action, its shortcut shown beside the name and left out of the accessible name. */
@@ -54,11 +47,17 @@ interface ItemProps {
 	readonly onChoose: (action: MenuAction) => void;
 }
 
+/** What tells an item that switches something on and off from a plain one. */
+function itemRole({ checked }: MenuAction) {
+	if (checked === undefined) return { role: "menuitem" } as const;
+	return { role: "menuitemcheckbox", "aria-checked": checked } as const;
+}
+
 function Item(props: ItemProps) {
 	return (
 		<button
 			type="button"
-			role="menuitem"
+			{...itemRole(props.action)}
 			tabindex="-1"
 			disabled={props.action.disabled}
 			aria-keyshortcuts={props.action.shortcuts?.join(" ").replaceAll("Ctrl", "Control")}
@@ -68,6 +67,39 @@ function Item(props: ItemProps) {
 		>
 			<ItemText action={props.action} />
 		</button>
+	);
+}
+
+/** An item that shows as nothing but the colour it chooses, whose name its tooltip tells. */
+function ColourItem(props: ItemProps) {
+	return (
+		<button
+			type="button"
+			role="menuitem"
+			tabindex="-1"
+			class="menu-list__colour"
+			aria-label={props.action.label}
+			title={props.action.label}
+			style={{ "background-color": props.action.colour }}
+			onMouseDown={(event) => event.preventDefault()}
+			onClick={() => props.onChoose(props.action)}
+		/>
+	);
+}
+
+/** Colours in rows under the name of their group. */
+function ColourGroup(props: ItemProps) {
+	return (
+		<>
+			<p class="menu-list__heading" aria-hidden="true">
+				{props.action.label}
+			</p>
+			<fieldset class="menu-list__colours" aria-label={props.action.label}>
+				<For each={props.action.colours}>
+					{(colour) => <ColourItem action={colour} onChoose={props.onChoose} />}
+				</For>
+			</fieldset>
+		</>
 	);
 }
 
@@ -129,13 +161,16 @@ export function MenuList(props: {
 }) {
 	let list: HTMLDivElement | undefined;
 	createEffect(() => {
-		if (props.open && list !== undefined) (itemsOf(list)[0] ?? list).focus();
+		if (!props.open || list === undefined) return;
+		keepInWindow(list, props.isSubmenu === true);
+		(itemsOf(list)[0] ?? list).focus();
 	});
 	const closingKeys = () => (props.isSubmenu ? ["Escape", "ArrowLeft"] : ["Escape"]);
 	const onKeyDown = (event: KeyboardEvent & { currentTarget: HTMLElement }) => {
 		if (event.defaultPrevented) return;
-		if (closingKeys().includes(event.key)) props.onClose();
-		else if (!moveFocus(event.currentTarget, event.key)) return;
+		const hasMoved = moveInRows(itemsOf(event.currentTarget), event.key);
+		if (!hasMoved && !closingKeys().includes(event.key)) return;
+		if (!hasMoved) props.onClose();
 		event.preventDefault();
 	};
 	return (
@@ -149,15 +184,20 @@ export function MenuList(props: {
 			hidden={!props.open}
 			onKeyDown={onKeyDown}
 		>
-			<For each={props.actions}>
-				{(action) =>
-					action.submenu === undefined ? (
-						<Item action={action} onChoose={props.onChoose} />
-					) : (
-						<SubmenuItem action={action} onChoose={props.onChoose} />
-					)
-				}
-			</For>
+			<Show when={props.open}>
+				<For each={props.actions}>
+					{(action) => (
+						<Switch fallback={<Item action={action} onChoose={props.onChoose} />}>
+							<Match when={action.submenu !== undefined}>
+								<SubmenuItem action={action} onChoose={props.onChoose} />
+							</Match>
+							<Match when={action.colours !== undefined}>
+								<ColourGroup action={action} onChoose={props.onChoose} />
+							</Match>
+						</Switch>
+					)}
+				</For>
+			</Show>
 		</div>
 	);
 }

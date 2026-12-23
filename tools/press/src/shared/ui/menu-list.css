@@ -4,3 +4,32 @@
 	color: var(--openware-text-muted);
 	font-size: var(--openware-font-size-sm);
 }
+
+.menu-list__heading {
+	margin: 0;
+	padding: var(--openware-space-2) var(--openware-space-3) var(--openware-space-1);
+	color: var(--openware-text-muted);
+	font-size: var(--openware-font-size-sm);
+}
+
+.menu-list__colours {
+	display: grid;
+	grid-template-columns: repeat(10, var(--openware-space-5));
+	gap: var(--openware-space-1);
+	min-inline-size: max-content;
+	margin: 0;
+	padding: var(--openware-space-1) var(--openware-space-3);
+	border: 0;
+}
+
+.menu__list .menu-list__colours .menu-list__colour {
+	min-block-size: 0;
+	block-size: var(--openware-space-5);
+	padding: 0;
+	box-shadow: inset 0 0 0 1px var(--openware-border-strong);
+}
+
+/* A coloured item is no item with a text, which would keep room for a check mark. */
+.menu__list .menu-list__colours .menu-list__colour::before {
+	content: none;
+}

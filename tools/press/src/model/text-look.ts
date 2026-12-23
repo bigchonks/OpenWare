@@ -91,6 +91,11 @@ export function themeColour(
 	};
 }
 
+/** The name a w:themeColor gives a colour that the picker names `title`. */
+export function themeColourId(title: string): string | undefined {
+	return Object.keys(THEME_COLOURS).find((id) => THEME_COLOURS[id]?.[1] === title);
+}
+
 /** The colour that attributes such as w:color's give, or undefined for the automatic one. */
 export function readColour(
 	holder: XmlElement | undefined,

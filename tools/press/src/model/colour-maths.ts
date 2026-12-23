@@ -2,7 +2,7 @@
 export type Rgb = readonly [number, number, number];
 
 /** A colour as hue in degrees, and saturation and luminance from 0 to 1. */
-type Hsl = readonly [number, number, number];
+export type Hsl = readonly [number, number, number];
 
 function clamp(value: number): number {
 	return Math.min(1, Math.max(0, value));
@@ -32,7 +32,8 @@ function hueOf([red, green, blue]: Rgb, most: number, spread: number): number {
 	return 60 * ((red - green) / spread) + 240;
 }
 
-function hslOf(colour: Rgb): Hsl {
+/** A colour's hue in degrees, and its saturation and luminance from 0 to 1. */
+export function hslOf(colour: Rgb): Hsl {
 	const most = Math.max(...colour);
 	const spread = most - Math.min(...colour);
 	const luminance = most - spread / 2;

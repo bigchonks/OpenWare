@@ -11,6 +11,12 @@ const PARAGRAPH_ORDER =
 		" ",
 	);
 
+/** The order the schema gives the children of w:rPr. */
+const TEXT_ORDER =
+	"ins del moveFrom moveTo rStyle rFonts b bCs i iCs caps smallCaps strike dstrike outline shadow emboss imprint noProof snapToGrid vanish webHidden color spacing w kern position sz szCs highlight u effect bdr shd fitText vertAlign rtl cs em lang eastAsianLayout specVanish oMath".split(
+		" ",
+	);
+
 /** The properties whose attributes a later layer changes one by one. */
 const MERGED = new Set(["w:rFonts", "w:ind", "w:spacing", "w:lang"]);
 
@@ -69,9 +75,14 @@ export function toggled(paragraph: Properties, character: Properties): Propertie
 	return new Map([...layered(paragraph, character), ...off]);
 }
 
-/** A w:pPr with `property` in place of the one of its name, where the schema has it. */
+/** A w:pPr or w:rPr with `property` in place of the one of its name, where the schema has it. */
 export function withProperty(holder: XmlElement, property: XmlElement): XmlElement {
-	const place = (each: XmlElement) => PARAGRAPH_ORDER.indexOf(each.name.replace("w:", ""));
+	const order = holder.name === "w:rPr" ? TEXT_ORDER : PARAGRAPH_ORDER;
+	/** What the order does not name, such as w14:glow and w:rPrChange, comes last. */
+	const place = (each: XmlElement) => {
+		const at = order.indexOf(each.name.replace("w:", ""));
+		return at < 0 ? order.length : at;
+	};
 	const others = childElements(holder).filter((each) => each.name !== property.name);
 	const after = others.findIndex((each) => place(each) > place(property));
 	const at = after < 0 ? others.length : after;

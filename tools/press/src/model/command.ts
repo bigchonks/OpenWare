@@ -7,6 +7,8 @@ export interface Command {
 	run(args: Arguments): unknown;
 	/** Whether the command's control is disabled now; a disabled command changes nothing. */
 	disabled?(): boolean;
+	/** The name of the command's toggle button while that reads as pressed. */
+	pressed?(): string | undefined;
 	/** The values the command's dialog shows as it opens, then after `typed` is typed into it. */
 	dialog?(typed: Arguments): Arguments;
 }

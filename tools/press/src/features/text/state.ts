@@ -8,7 +8,14 @@ import {
 	previousWord,
 } from "../../model/boundaries.ts";
 import type { Command, Commands } from "../../model/command.ts";
-import { applyEdit, currentDocument, mode, select, selection } from "../../model/document.ts";
+import {
+	applyEdit,
+	currentDocument,
+	mode,
+	select,
+	selection,
+	typingFormat,
+} from "../../model/document.ts";
 import type { Drawing } from "../../model/drawing.ts";
 import { cleanText } from "../../model/edit-inline.ts";
 import {
@@ -87,7 +94,8 @@ function typeText(document: OpenDocument, selected: TextSelection, text: string)
 		return;
 	}
 	const change =
-		keyChange(document, selected, text) ?? replaceRange(document, rangeOf(selected), text);
+		keyChange(document, selected, text) ??
+		replaceRange(document, rangeOf(selected), text, typingFormat());
 	applyEdit({ ...change, name: t("change.typing"), joins: goesOn(selected, text) });
 	const after = selection();
 	const isLetter = after.kind === "text" && /^[^\n]$/u.test(text);

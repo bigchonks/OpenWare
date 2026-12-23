@@ -43,3 +43,8 @@
 	flex: 1;
 	min-block-size: 0;
 }
+
+.press-frame__toolbars .toolbar__divider {
+	margin: 0 var(--openware-space-1);
+	border: 0;
+}

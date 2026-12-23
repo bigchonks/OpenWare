@@ -193,6 +193,43 @@ export function replaceStretch(
 	return [...before.slice(0, -1), ...joinRuns(edges), ...after.slice(1)];
 }
 
+/** Whether a stretch holds any of an element's characters, or for one without any goes on around it. */
+function isTouched({ start, end }: Span, { from, to }: Stretch): boolean {
+	return start === end ? from < start && end < to : start < to && from < end;
+}
+
+/** A run with other properties of its own. */
+function withOwnProperties(run: XmlElement, own: XmlElement | undefined): XmlElement {
+	return withChildren(run, [...(own === undefined ? [] : [own]), ...runContent(run)]);
+}
+
+/** What a change makes of a run's own properties, undefined standing for none. */
+export type PropertiesChange = (own: XmlElement | undefined) => XmlElement | undefined;
+
+/** The parts of a run before, in and after a stretch, the one in it with other properties. */
+function formatRun(span: Span, { from, to }: Stretch, change: PropertiesChange): XmlElement[] {
+	const changed = change(findChild(span.element, "w:rPr"));
+	const [before, rest] = splitSpans([span], from);
+	const [inside, after] = splitSpans(readElements(rest).spans, to - Math.max(from, span.start));
+	return [...before, ...inside.map((run) => withOwnProperties(run, changed)), ...after];
+}
+
+/** What stands in a paragraph with the own properties of the runs of a stretch changed. */
+export function formatStretch(
+	spans: readonly Span[],
+	stretch: Stretch,
+	change: PropertiesChange,
+): XmlElement[] {
+	const formatted = spans.flatMap((span) => {
+		const { element: whole, children } = span;
+		if (!isTouched(span, stretch)) return [whole];
+		if (whole.name === "w:r") return formatRun(span, stretch, change);
+		if (children.length === 0 || whole.name === "mc:AlternateContent") return [whole];
+		return [withChildren(whole, formatStretch(children, stretch, change))];
+	});
+	return joinRuns(formatted);
+}
+
 /** Text without the characters a file cannot hold. */
 export function cleanText(text: string): string {
 	return text

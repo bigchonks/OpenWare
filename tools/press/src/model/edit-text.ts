@@ -66,6 +66,13 @@ function followingProperties(properties: XmlElement, data: ParagraphData, docume
 	return element("w:pPr", {}, [element("w:pStyle", { "w:val": next })]);
 }
 
+/** A paragraph's properties with a mark formatted as the text before it, so that typing goes on in that. */
+function withMarkOf(properties: XmlElement, text: XmlElement | undefined): XmlElement {
+	return text === undefined
+		? withoutProperties(properties, "w:rPr")
+		: withProperty(properties, text);
+}
+
 /** What is left of the first and the last paragraph of a range without the text in it. */
 interface Ends {
 	readonly first: ParagraphBlock;
@@ -115,7 +122,9 @@ function typedParagraphs(
 	const isAtEnd = readElements(after).text === "";
 	const plain = withoutProperties(own, "w:sectPr", "w:pageBreakBefore");
 	const data = document.looks.paragraph(first);
-	const following = isAtEnd ? followingProperties(plain, data, document) : plain;
+	const following = isAtEnd
+		? followingProperties(withMarkOf(plain, runProperties), data, document)
+		: plain;
 	const middle = lines.slice(1, -1).map((line) => paragraphWith({}, { ...following }, runs(line)));
 	return [
 		paragraphWith(attributes, withoutProperties(own, "w:sectPr"), [...before, ...runs(lines[0])]),
@@ -125,7 +134,7 @@ function typedParagraphs(
 }
 
 /** The formatting that text typed in place of a range takes. */
-function typingProperties(story: Story, range: PressRange): XmlElement | undefined {
+export function typingProperties(story: Story, range: PressRange): XmlElement | undefined {
 	const { element: paragraph } = paragraphIn(story, range.paragraph);
 	const inline = readInline(paragraph);
 	if (inline.text === "") return plainProperties(findChild(propertiesIn(paragraph), "w:rPr"));
@@ -144,12 +153,17 @@ function typedInside(
 	return paragraphWith(paragraph.attributes, propertiesIn(paragraph), content);
 }
 
-/** Types text in place of a range, each "\n" in it starting a paragraph. */
-export function replaceRange(document: OpenDocument, range: PressRange, text: string): Change {
+/** Types text in place of a range, each "\n" in it starting a paragraph, in the formatting `format` or else that beside it. */
+export function replaceRange(
+	document: OpenDocument,
+	range: PressRange,
+	text: string,
+	format: XmlElement | null = null,
+): Change {
 	const story = storyAt(document, range.in);
 	const ends = cutRange(story, range);
 	const lines = text.split("\n");
-	const properties = typingProperties(story, range);
+	const properties = format === null ? typingProperties(story, range) : plainProperties(format);
 	const isInside = ends.first === ends.last && lines.length === 1;
 	const typed = isInside
 		? [typedInside(ends.first, range, textRuns(text, properties))]
