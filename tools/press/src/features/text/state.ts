@@ -41,8 +41,10 @@ type Target = (typeof TARGETS)[number];
 /** How long after a letter the next one still belongs to the same change, in milliseconds. */
 const TYPING_PAUSE = 1000;
 
-/** Where and when the last letter was typed. */
-let lastLetter: { readonly at: TextSelection; readonly time: number } | undefined;
+/** Where and when the last letter was typed, and all that was typed in its change. */
+let lastLetter:
+	| { readonly at: TextSelection; readonly time: number; readonly typed: string }
+	| undefined;
 
 function paragraphOf(document: OpenDocument, selected: TextSelection): ParagraphBlock {
 	return paragraphAt(document, { in: selected.in, ...selected.head });
@@ -82,10 +84,16 @@ function keyChange(
 	return indents ? indentParagraph(document, paragraph) : undefined;
 }
 
-/** Whether a letter goes on with the change that typed the one before it. */
-function goesOn(selected: TextSelection, text: string): boolean {
-	if (lastLetter?.at !== selected || !/^[^\n]$/u.test(text)) return false;
-	return Date.now() - lastLetter.time < TYPING_PAUSE;
+/** What the change that a letter goes on with has typed so far, or undefined for one that starts its own. */
+function typedBefore(selected: TextSelection, text: string): string | undefined {
+	if (lastLetter?.at !== selected || !/^[^\n]$/u.test(text)) return undefined;
+	return Date.now() - lastLetter.time < TYPING_PAUSE ? lastLetter.typed : undefined;
+}
+
+/** Types what an earlier change typed, as a change of its own. */
+function typeAgain(text: string): void {
+	lastLetter = undefined;
+	typeOverSelection(text);
 }
 
 function typeText(document: OpenDocument, selected: TextSelection, text: string): void {
@@ -96,10 +104,17 @@ function typeText(document: OpenDocument, selected: TextSelection, text: string)
 	const change =
 		keyChange(document, selected, text) ??
 		replaceRange(document, rangeOf(selected), text, typingFormat());
-	applyEdit({ ...change, name: t("change.typing"), joins: goesOn(selected, text) });
+	const before = typedBefore(selected, text);
+	const typed = `${before ?? ""}${text}`;
+	applyEdit({
+		...change,
+		name: t("change.typing"),
+		joins: before !== undefined,
+		repeat: () => typeAgain(typed),
+	});
 	const after = selection();
 	const isLetter = after.kind === "text" && /^[^\n]$/u.test(text);
-	lastLetter = isLetter ? { at: after, time: Date.now() } : undefined;
+	lastLetter = isLetter ? { at: after, time: Date.now(), typed } : undefined;
 }
 
 /** The object with a name and the one it is in, if any. */
@@ -132,20 +147,24 @@ function textOfObject({ stories, paragraph, offset, drawing }: AnchoredDrawing, 
 	};
 }
 
+/** Types text at the cursor, in place of the selected text, or into the object selected. */
+function typeOverSelection(text: string): void {
+	const document = currentDocument();
+	const selected = selection();
+	if (selected.kind === "text") {
+		typeText(document, selected, text);
+		return;
+	}
+	const [name = "", ...others] = selected.names;
+	const found = others.length === 0 ? objectNamed(document, name) : undefined;
+	const place = found && textOfObject(found.anchored, name);
+	if (place !== undefined) typeText(document, { kind: "text", ...place }, text);
+}
+
 const type: Command = {
 	run(args) {
 		const text = cleanText(optionalText(args, "text") ?? "");
-		if (text === "") return;
-		const document = currentDocument();
-		const selected = selection();
-		if (selected.kind === "text") {
-			typeText(document, selected, text);
-			return;
-		}
-		const [name = "", ...others] = selected.names;
-		const found = others.length === 0 ? objectNamed(document, name) : undefined;
-		const place = found && textOfObject(found.anchored, name);
-		if (place !== undefined) typeText(document, { kind: "text", ...place }, text);
+		if (text !== "") typeOverSelection(text);
 	},
 	disabled: () => mode() === "Viewing",
 };
@@ -209,27 +228,31 @@ function deletion(
 }
 
 /** Deletes the objects named, one after another, as one change. */
-function deleteObjects(names: readonly string[]): void {
+function deleteObjects(names: readonly string[], repeat: () => void): void {
 	let change: Change | undefined;
 	names.forEach((name, index) => {
 		const found = objectNamed(currentDocument(), name);
 		if (found === undefined) return;
 		change = deleteObject(currentDocument(), found.anchored, found.drawing.element);
-		applyEdit({ ...change, name: t("change.delete"), joins: index > 0 });
+		applyEdit({ ...change, name: t("change.delete"), joins: index > 0, repeat });
 	});
 }
 
+/** Deletes what is selected, or `target` at a cursor. */
+function deleteSelection(target: Target): void {
+	const selected = selection();
+	const repeat = () => deleteSelection(target);
+	if (selected.kind === "objects") {
+		deleteObjects(selected.names, repeat);
+		return;
+	}
+	const change = deletion(currentDocument(), selected, target);
+	if (change !== undefined) applyEdit({ ...change, name: t("change.delete"), repeat });
+}
+
 const remove: Command = {
-	run(args) {
-		const target = choice(args, "what", { choices: TARGETS, usual: "character-after" });
-		const selected = selection();
-		if (selected.kind === "objects") {
-			deleteObjects(selected.names);
-			return;
-		}
-		const change = deletion(currentDocument(), selected, target);
-		if (change !== undefined) applyEdit({ ...change, name: t("change.delete") });
-	},
+	run: (args) =>
+		deleteSelection(choice(args, "what", { choices: TARGETS, usual: "character-after" })),
 	disabled: () => mode() === "Viewing",
 };
 

@@ -1,0 +1,23 @@
+.undo-history__arrow {
+	inline-size: var(--openware-space-6);
+	padding: 0;
+	border-radius: var(--openware-radius);
+}
+
+.undo-history__arrow[aria-expanded="true"] {
+	background: var(--openware-surface-hover);
+}
+
+.undo-history__list {
+	max-block-size: min(24rem, 60dvh);
+	overflow-y: auto;
+}
+
+.undo-history__change {
+	padding: var(--openware-space-1) var(--openware-space-3);
+}
+
+/* Every change that choosing the active one takes back is lit with it. */
+.undo-history__list .undo-history__change--taken {
+	background: var(--openware-accent-subtle);
+}

@@ -17,7 +17,7 @@ test("types, deletes, undoes and redoes with the keyboard", async ({ page, openT
 	const redo = tool.getByRole("button", { name: "Redo", exact: true });
 	await redo.click();
 	await expect(line("Three")).toHaveCount(0);
-	await expect(redo).toBeDisabled();
+	await expect(redo).toHaveAccessibleDescription("Repeat Delete (Ctrl+Y)");
 	await expect(pages).toBeFocused();
 
 	await tool.getByRole("button", { name: "Edit", exact: true }).click();

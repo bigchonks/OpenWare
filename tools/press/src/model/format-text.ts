@@ -110,7 +110,10 @@ export function formatSelection(name: string, change: FormatChange): void {
 	const parts = selectedParts(document, selected);
 	if (parts.length > 0) {
 		const pack = changeParagraphs(document, formatChanges(document, parts, change));
-		applyEdit({ name, pack, selection: selected });
+		const repeat = () => {
+			if (!hasNoTextToFormat()) formatSelection(name, change);
+		};
+		applyEdit({ name, pack, selection: selected, repeat });
 	} else if (selected.kind === "text") formatTyping(selected, change);
 }
 

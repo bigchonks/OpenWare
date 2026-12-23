@@ -1,12 +1,12 @@
 import type { Openware } from "@openware/tool-sdk";
 import type { HeadlessSession } from "@openware/tool-sdk/headless";
-import { Redo2, Undo2 } from "lucide-solid";
 import { createMemo, onCleanup, onMount, Show } from "solid-js";
 import { ColoursDialog, FontToolbar, fontActions } from "../features/font/index.ts";
 import { openSaveAs, requestSave, SaveAsDialog, savingAs } from "../features/save/index.ts";
 import { PointerSurface, SelectionLayer } from "../features/selection/index.ts";
 import { DocumentInput } from "../features/text/index.ts";
 import { ModeSelect } from "../features/track-changes/index.ts";
+import { UndoButtons, undoActions } from "../features/undo/index.ts";
 import {
 	DocumentPages,
 	type Host,
@@ -17,9 +17,8 @@ import {
 	StatusBar,
 } from "../features/workspace/index.ts";
 import type { PressSessionState } from "../headless.ts";
-import { documentName, redoNames, undoNames } from "../model/document.ts";
+import { documentName } from "../model/document.ts";
 import type { MenuAction } from "../model/menu-action.ts";
-import { IconButton } from "../shared/ui/icon-button.tsx";
 import { MenuButton } from "../shared/ui/menu-button.tsx";
 import { t } from "../text.ts";
 import { Shortcuts } from "./shortcuts.tsx";
@@ -50,30 +49,6 @@ function fileActions(host: Host) {
 	return { start, open, save, saveUnder };
 }
 
-/** The Edit menu's actions. `isDisabled` tells whether a command does not apply now. */
-function editActions({ session }: Host, isDisabled: (command: string) => boolean) {
-	const [undoable] = undoNames();
-	const [redoable] = redoNames();
-	const undo: MenuAction = {
-		label: undoable === undefined ? t("edit.undo") : t("edit.undo-change", { change: undoable }),
-		shortcuts: ["Ctrl+Z", "Alt+Backspace"],
-		disabled: isDisabled("edit.undo"),
-		run: () => void session.run("edit.undo"),
-	};
-	const redo: MenuAction = {
-		label: redoable === undefined ? t("edit.redo") : t("edit.redo-change", { change: redoable }),
-		shortcuts: ["Ctrl+Y", "Alt+Shift+Backspace"],
-		disabled: isDisabled("edit.redo"),
-		run: () => void session.run("edit.redo"),
-	};
-	const selectAll: MenuAction = {
-		label: t("edit.select-all"),
-		shortcuts: ["Ctrl+A"],
-		run: () => void session.run("select.all"),
-	};
-	return { undo, redo, selectAll };
-}
-
 /** The Format menu's items. */
 function formatMenu(font: ReturnType<typeof fontActions>): MenuAction[] {
 	const text = [
@@ -99,26 +74,27 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Pres
 	};
 	const state = createMemo(() => props.session.state());
 	const file = createMemo(() => fileActions(host));
-	const edit = createMemo(() => {
-		const disabled = new Set(state().disabled);
-		return editActions(host, (command) => disabled.has(command));
-	});
+	const undoing = createMemo(() => undoActions(props.session, state()));
+	const selectAll: MenuAction = {
+		label: t("edit.select-all"),
+		shortcuts: ["Ctrl+A"],
+		run: () => void props.session.run("select.all"),
+	};
 	const font = createMemo(() => fontActions(props.session, state()));
-	const select = (): MenuAction => ({ label: t("edit.select"), submenu: [edit().selectAll] });
+	const select: MenuAction = { label: t("edit.select"), submenu: [selectAll] };
 	onMount(() => onCleanup(props.openware.files.onOffered(() => void requestOpen(host))));
 	return (
 		<main class="press-frame">
 			<h1 class="visually-hidden">{t("tool.name")}</h1>
 			<div class="press-frame__menus">
 				<MenuButton label={t("menu.file")} actions={Object.values(file())} />
-				<MenuButton label={t("menu.edit")} actions={[edit().undo, edit().redo, select()]} />
+				<MenuButton label={t("menu.edit")} actions={[...undoing().menu, select]} />
 				<MenuButton label={t("menu.format")} actions={formatMenu(font())} />
 				<p class="press-frame__document">{documentName()}</p>
 			</div>
 			<div class="press-frame__toolbars">
 				<div role="toolbar" aria-label={t("toolbar.quick-access")}>
-					<IconButton name={t("edit.undo")} action={edit().undo} icon={Undo2} />
-					<IconButton name={t("edit.redo")} action={edit().redo} icon={Redo2} />
+					<UndoButtons session={props.session} state={state()} />
 				</div>
 				<hr class="toolbar__divider" aria-orientation="vertical" />
 				<FontToolbar session={props.session} state={state()} />
@@ -149,7 +125,9 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Pres
 			<SaveAsDialog host={host} />
 			<ColoursDialog />
 			<Shortcuts
-				actions={[file(), edit(), font()].flatMap((each) => Object.values<MenuAction>(each))}
+				actions={[file(), undoing().run, { selectAll }, font()].flatMap((each) =>
+					Object.values<MenuAction>(each),
+				)}
 			/>
 		</main>
 	);

@@ -1,6 +1,7 @@
 import { ChevronDown } from "lucide-solid";
 import { createEffect, createMemo, createSignal, createUniqueId, For, Show } from "solid-js";
 import { focusDocument } from "../../../shared/focus-document.ts";
+import { ListOption } from "../../../shared/ui/list-option.tsx";
 import { completedText } from "../logic/completed-text.ts";
 import "./combo-box.css";
 
@@ -135,28 +136,16 @@ function drawnIn(font: string | undefined): Record<string, string> {
 
 function Option(props: { choice: Choice; state: BoxState; onChoose: () => void }) {
 	const number = () => props.state.choices().indexOf(props.choice);
-	const isActive = () => number() === props.state.active();
-	let option: HTMLDivElement | undefined;
-	createEffect(() => {
-		if (isActive()) option?.scrollIntoView({ block: "nearest" });
-	});
-	const onMouseDown = (event: MouseEvent) => {
-		event.preventDefault();
-		if (event.button === 0) props.onChoose();
-	};
 	return (
-		<div
-			ref={option}
+		<ListOption
 			id={`${props.state.id}-${number()}`}
-			role="option"
-			tabIndex={-1}
 			class="combo-box__option"
-			aria-selected={isActive()}
+			isActive={number() === props.state.active()}
 			style={drawnIn(props.choice.font)}
-			onMouseDown={onMouseDown}
+			onChoose={props.onChoose}
 		>
 			{props.choice.label}
-		</div>
+		</ListOption>
 	);
 }
 

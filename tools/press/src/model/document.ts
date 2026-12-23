@@ -16,6 +16,8 @@ interface Step {
 	readonly name: string;
 	readonly pack: OfficePackage;
 	readonly selection: Selection;
+	/** Makes the same change again on what is selected now. */
+	repeat(): void;
 }
 
 /** A change to the document and what is selected after it. */
@@ -25,6 +27,8 @@ export interface Edit {
 	readonly selection: Selection;
 	/** Whether it goes on with the change before it, as each letter of a typed word does. */
 	readonly joins?: boolean;
+	/** Makes the same change again on what is selected then, with all that it goes on with. */
+	repeat(): void;
 }
 
 /** The most changes Undo keeps. */
@@ -108,18 +112,24 @@ export function select(next: Selection): void {
 	});
 }
 
-function stepBack(name: string): Step | undefined {
+/** The step over a change that goes back to the document as it is now. */
+function stepBack({ name, repeat }: Pick<Step, "name" | "repeat">): Step | undefined {
 	const open = pack();
-	return open === null ? undefined : { name, pack: open, selection: selection() };
+	return open === null ? undefined : { name, repeat, pack: open, selection: selection() };
 }
 
 /** Changes the document. */
 export function applyEdit(edit: Edit): void {
-	const step = stepBack(edit.name);
+	const step = stepBack(edit);
 	if (step === undefined) return;
-	const joins = edit.joins === true && undoSteps().at(-1)?.name === edit.name;
+	const last = undoSteps().at(-1);
+	const joined = edit.joins === true && last?.name === edit.name ? last : undefined;
+	const steps =
+		joined === undefined
+			? [...undoSteps(), step].slice(-MOST_STEPS)
+			: [...undoSteps().slice(0, -1), { ...joined, repeat: edit.repeat }];
 	batch(() => {
-		if (!joins) setUndoSteps([...undoSteps(), step].slice(-MOST_STEPS));
+		setUndoSteps(steps);
 		setRedoSteps([]);
 		setPack(edit.pack);
 		select(edit.selection);
@@ -146,7 +156,7 @@ function travel(
 	to: { steps: readonly Step[]; set: (steps: readonly Step[]) => void },
 ): void {
 	const step = from.steps.at(-1);
-	const back = step && stepBack(step.name);
+	const back = step && stepBack(step);
 	if (step === undefined || back === undefined) return;
 	batch(() => {
 		from.set(from.steps.slice(0, -1));
@@ -156,12 +166,21 @@ function travel(
 	});
 }
 
-/** Takes the last change back. */
-export function undo(): void {
-	travel({ steps: undoSteps(), set: setUndoSteps }, { steps: redoSteps(), set: setRedoSteps });
+/** Takes the last `count` changes back, the newest first. */
+export function undo(count = 1): void {
+	batch(() => {
+		for (let taken = 0; taken < count; taken += 1) {
+			travel({ steps: undoSteps(), set: setUndoSteps }, { steps: redoSteps(), set: setRedoSteps });
+		}
+	});
 }
 
 /** Brings back the change taken back last. */
 export function redo(): void {
 	travel({ steps: redoSteps(), set: setRedoSteps }, { steps: undoSteps(), set: setUndoSteps });
+}
+
+/** Makes the last change again on what is selected now. */
+export function repeatLast(): void {
+	undoSteps().at(-1)?.repeat();
 }

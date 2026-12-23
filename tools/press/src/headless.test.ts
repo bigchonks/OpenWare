@@ -104,6 +104,56 @@ describe("typing", () => {
 	});
 });
 
+describe("undoing and repeating", () => {
+	it("repeats all that a change typed as a change of its own", async () => {
+		for (const text of ["P", "l", "a", "n"]) await session.run("text.type", { text });
+		await session.run("edit.repeat");
+		expect(paragraphs(session)).toEqual(["PlanPlan"]);
+		await session.run("text.type", { text: "\n" });
+		await session.run("text.type", { text: "a" });
+		await session.run("edit.repeat");
+		expect(paragraphs(session)).toEqual(["PlanPlan", "aa"]);
+		expect(session.state().undo).toHaveLength(5);
+	});
+
+	it("repeats a formatting the way it went, not the other way", async () => {
+		await session.open([FOX]);
+		await session.run("text.select", { start: 4, end: 9 });
+		await session.run("text.bold");
+		await session.run("edit.repeat");
+		expect(session.state().pressed).toContain("Bold");
+	});
+
+	it("repeats a change that was undone and redone", async () => {
+		await session.open([FOX]);
+		await session.run("text.delete", { what: "word-after" });
+		await session.run("edit.undo");
+		await session.run("edit.repeat");
+		expect(session.state().redo).toEqual([]);
+		await session.run("edit.repeat");
+		expect(paragraphs(session)).toEqual(["brown fox jumps over the lazy dog."]);
+	});
+
+	it("refuses a place that the Undo list does not have", async () => {
+		await session.run("text.type", { text: "Plan" });
+		for (const step of [0, -1, 2, 1e308]) {
+			await expect(session.run("edit.undo-to", { step })).rejects.toThrow("There is no change");
+		}
+		await expect(session.run("edit.undo-to")).rejects.toThrow("step must be a whole number.");
+		expect(paragraphs(session)).toEqual(["Plan"]);
+	});
+
+	it("repeats nothing while Viewing", async () => {
+		await session.run("text.type", { text: "Plan" });
+		await session.run("tracking.mode", { mode: "Viewing" });
+		for (const command of ["edit.undo", "edit.redo", "edit.repeat", "edit.undo-to"]) {
+			await session.run(command, { step: 1 });
+			expect(session.state().disabled).toContain(command);
+		}
+		expect(paragraphs(session)).toEqual(["Plan"]);
+	});
+});
+
 describe("problems", () => {
 	it("rejects with what is wrong and changes nothing", async () => {
 		await session.open([FOX]);

@@ -215,24 +215,24 @@ function clearedParagraphs(
 	return parts.filter(isWhole).map(({ paragraph }) => paragraph);
 }
 
-const clearFormatting: Command = {
-	run() {
-		const document = currentDocument();
-		const selected = selection();
-		const parts = selectedParts(document, selected);
-		const clear = (formatting: TextFormatting) => clearedText(document, formatting);
-		const changes: Map<ParagraphBlock, ParagraphChange> = formatChanges(document, parts, clear);
-		for (const block of clearedParagraphs(document, selected, parts)) {
-			const clearText = changes.get(block);
-			changes.set(block, (before) => clearedParagraph(clearText?.(before) ?? before));
-		}
-		if (changes.size === 0) return;
-		const pack = changeParagraphs(document, changes);
-		applyEdit({ name: t("font.clear"), pack, selection: selected });
-		if (parts.length === 0 && selected.kind === "text") formatTyping(selected, clear);
-	},
-	disabled: isTextLocked,
-};
+/** Clears the formatting of the selected text, or of the cursor's paragraph and what is typed next there. */
+function clearSelection(): void {
+	const document = currentDocument();
+	const selected = selection();
+	const parts = selectedParts(document, selected);
+	const clear = (formatting: TextFormatting) => clearedText(document, formatting);
+	const changes: Map<ParagraphBlock, ParagraphChange> = formatChanges(document, parts, clear);
+	for (const block of clearedParagraphs(document, selected, parts)) {
+		const clearText = changes.get(block);
+		changes.set(block, (before) => clearedParagraph(clearText?.(before) ?? before));
+	}
+	if (changes.size === 0) return;
+	const pack = changeParagraphs(document, changes);
+	applyEdit({ name: t("font.clear"), pack, selection: selected, repeat: clearSelection });
+	if (parts.length === 0 && selected.kind === "text") formatTyping(selected, clear);
+}
+
+const clearFormatting: Command = { run: clearSelection, disabled: isTextLocked };
 
 const resetCharacter: Command = {
 	run: () => formatSelection(t("font.reset"), resetText),
