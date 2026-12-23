@@ -11,10 +11,10 @@ import { type Shortcut, Shortcuts } from "./shortcuts.tsx";
 const KEYS: Readonly<Record<string, string>> = {
 	"Ctrl+D": "slide.duplicate",
 	Delete: "slide.delete",
-	"Ctrl+ArrowUp": "slide.move-up",
-	"Ctrl+ArrowDown": "slide.move-down",
-	"Ctrl+Shift+ArrowUp": "slide.move-to-start",
-	"Ctrl+Shift+ArrowDown": "slide.move-to-end",
+	"Ctrl+Up": "slide.move-up",
+	"Ctrl+Down": "slide.move-down",
+	"Ctrl+Shift+Up": "slide.move-to-start",
+	"Ctrl+Shift+Down": "slide.move-to-end",
 };
 
 /** The thumbnail pane with its keys, its dragging and the menu, holding `entries`, that a right-click on a thumbnail opens. */

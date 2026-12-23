@@ -70,7 +70,10 @@ export function ObjectView(props: {
 		<Show when={!props.object.hidden}>
 			<fieldset
 				class="object-view"
-				classList={{ "object-view--empty": ownPrompt() !== null }}
+				classList={{
+					"object-view--empty": ownPrompt() !== null,
+					"object-view--line": props.object.kind === "connector",
+				}}
 				aria-label={props.object.name}
 				data-object={props.editing ? props.object.name : undefined}
 				style={objectPlace(props.object, groups()[0])}

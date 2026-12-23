@@ -1,5 +1,6 @@
 import { batch, createSignal } from "solid-js";
 import { t } from "../text.ts";
+import { withoutEmptyTextBox } from "./empty-text-box.ts";
 import type { OfficePackage } from "./package.ts";
 import {
 	type DrawnSlide,
@@ -104,12 +105,30 @@ export function slideName(slide: DrawnSlide, position: number): string {
 	return slide.title === "" ? t("slide.untitled", { number: position }) : slide.title;
 }
 
+/** The object of the current slide whose text is being edited: its slide's path and its name. */
+function editedPlace(): { path: string; name: string } | undefined {
+	const { names, text } = objectSelection();
+	const [name] = names;
+	const path = slideSelection().current;
+	return text === null || name === undefined || path === null ? undefined : { path, name };
+}
+
+/** Changes which objects are selected or edited, and which slides when `slides` is given. A text box left empty goes as its editing ends. */
+function changeSelection(objects: ObjectSelection, slides = slideSelection()): void {
+	const [before, pack] = [editedPlace(), documentPackage()];
+	batch(() => {
+		setSlideSelection(slides);
+		setObjectSelection(objects);
+		const after = editedPlace();
+		const isStillEdited = before?.path === after?.path && before?.name === after?.name;
+		if (before === undefined || pack === null || isStillEdited) return;
+		setDocumentPackage(withoutEmptyTextBox(pack, before.path, before.name));
+	});
+}
+
 /** Changes which slides are selected, which leaves no object selected. */
 function showSlides(selection: SlideSelection): void {
-	batch(() => {
-		setSlideSelection(selection);
-		setObjectSelection(NO_OBJECTS);
-	});
+	changeSelection(NO_OBJECTS, selection);
 }
 
 /** Selects the slides at `paths` and no other, and makes the first of them the current one. */
@@ -175,7 +194,7 @@ export function stepSlide(steps: number): void {
 export function selectOnSlide(selection: ObjectSelection): void {
 	batch(() => {
 		setSelectionPane("editor");
-		setObjectSelection(selection);
+		changeSelection(selection);
 	});
 }
 
@@ -188,6 +207,8 @@ export function hasUnsavedChanges(): boolean {
 export function openPresentation(name: string, pack: OfficePackage, origin: "file" | "new"): void {
 	const [first] = readPresentation(pack).slides;
 	batch(() => {
+		// The object being edited is the open presentation's, not one of the new one's.
+		setObjectSelection(NO_OBJECTS);
 		setDocumentName(name);
 		setDocumentPackage(pack);
 		setSavedPackage(pack);
@@ -200,6 +221,7 @@ export function openPresentation(name: string, pack: OfficePackage, origin: "fil
 /** Closes the presentation, leaving nothing open and no problem showing. */
 export function closePresentation(): void {
 	batch(() => {
+		setObjectSelection(NO_OBJECTS);
 		setDocumentName("");
 		setDocumentPackage(null);
 		setSavedPackage(null);

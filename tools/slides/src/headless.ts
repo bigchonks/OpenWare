@@ -7,16 +7,18 @@ import { commands as paragraph, pressedAlignments } from "./features/paragraph/s
 import { commands as rotate } from "./features/rotate/state.ts";
 import { commands as save, savePresentation } from "./features/save/state.ts";
 import { commands as selection } from "./features/selection/state.ts";
+import { commands as shapes } from "./features/shapes/state.ts";
 import { commands as slides } from "./features/slides/state.ts";
-import { commands as text } from "./features/text/state.ts";
+import { fitChangedText, commands as text, textBodies } from "./features/text/state.ts";
 import {
 	openFile,
 	resetNumbering,
 	statusText,
 	commands as workspace,
 } from "./features/workspace/state.ts";
+import { resetShapes } from "./model/chosen-shape.ts";
 import { type Arguments, type Command, Question } from "./model/command.ts";
-import { closePresentation, setProblem } from "./model/document.ts";
+import { closePresentation, documentPackage, setProblem } from "./model/document.ts";
 import { recentColours } from "./model/recent-colours.ts";
 import { type DocumentState, documentState } from "./model/state.ts";
 import { closeTaskPane } from "./model/task-pane.ts";
@@ -43,6 +45,7 @@ const COMMANDS = new Map<string, Command>(
 		...fill,
 		...formatPane,
 		...rotate,
+		...shapes,
 		"dialog.settings": { run: dialogSettings },
 	}),
 );
@@ -68,7 +71,14 @@ function state(): SlidesSessionState {
 	return {
 		...documentState(statusText()),
 		disabled: disabledCommands(),
-		menus: [t("menu.file"), t("menu.edit"), t("menu.slide"), t("menu.format"), t("menu.arrange")],
+		menus: [
+			t("menu.file"),
+			t("menu.edit"),
+			t("menu.slide"),
+			t("menu.format"),
+			t("menu.arrange"),
+			t("menu.insert"),
+		],
 		recentColours: recentColours(),
 		fontBoxes,
 		pressed: [...pressed, ...pressedAlignments(), ...pressedLists()],
@@ -92,18 +102,27 @@ function runCommand(id: string, args: Arguments): unknown {
 	return command.disabled?.() ? undefined : command.run(args);
 }
 
+/** Runs a command, then fits the text boxes whose text it changed. A font that does not load leaves them as they are. */
+async function runAndFit(id: string, args: Arguments): Promise<unknown> {
+	const [pack, bodies] = [documentPackage(), textBodies()];
+	const result = await runCommand(id, args);
+	if (documentPackage() !== pack) await fitChangedText(bodies).catch(() => undefined);
+	return result;
+}
+
 /** Slides without its interface. The open presentation is the tool's one model, so a new session starts with none. */
 export function createSession(): HeadlessSession<SlidesSessionState> {
 	closePresentation();
 	resetNumbering();
 	resetColours();
 	closeTaskPane();
+	resetShapes();
 	return {
 		open: ([file]) =>
 			answer(() => {
 				if (file !== undefined) openFile(file);
 			}),
-		run: (id, args = {}) => answer(() => runCommand(id, args)),
+		run: (id, args = {}) => answer(() => runAndFit(id, args)),
 		state,
 		save: (options = {}) => answer(() => savePresentation(options)),
 		commands: () => ["open", ...COMMANDS.keys()],

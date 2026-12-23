@@ -1,0 +1,19 @@
+/* While a shape is chosen, the layer over the slide takes every press on it. */
+.shape-drawing {
+	position: absolute;
+	inset: 0;
+	direction: ltr;
+	cursor: crosshair;
+}
+
+/* The shape that letting go of the pointer would draw. */
+.shape-drawing__shape {
+	position: absolute;
+	min-inline-size: 1px;
+	min-block-size: 1px;
+	overflow: visible;
+	fill: none;
+	stroke: var(--openware-accent);
+	stroke-width: 1.5px;
+	pointer-events: none;
+}

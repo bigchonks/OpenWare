@@ -3,19 +3,34 @@ import fontkit, { type Font } from "@pdf-lib/fontkit";
 import { createSignal } from "solid-js";
 import { choice, optionalFlag } from "../../model/arguments.ts";
 import { listKind } from "../../model/bullet.ts";
+import { changeObjects } from "../../model/change-objects.ts";
 import type { Arguments, Commands } from "../../model/command.ts";
-import { setProblem, type TextRange, type TextSelection } from "../../model/document.ts";
-import { editedObject, editedText, selectText } from "../../model/object-selection.ts";
+import {
+	currentSlide,
+	setProblem,
+	type TextRange,
+	type TextSelection,
+} from "../../model/document.ts";
+import { type Frame, withFrame } from "../../model/object-frame.ts";
+import {
+	editedObject,
+	editedText,
+	findObject,
+	selectText,
+	textObjects,
+} from "../../model/object-selection.ts";
 import type { DrawnObject } from "../../model/objects.ts";
 import { runCommand, type Session } from "../../model/session.ts";
 import { onSlide } from "../../model/slide-command.ts";
 import { type DrawnParagraph, type DrawnText, plainText } from "../../model/text.ts";
 import { typeText } from "../../model/type-text.ts";
+import { findChild, type XmlElement } from "../../model/xml.ts";
 import { fontFamily } from "../../shared/font-family.ts";
 import { t } from "../../text.ts";
 import { characterWidths } from "./logic/character-widths.ts";
 import { cursorAfter } from "./logic/cursor-after.ts";
 import { cursorInLines } from "./logic/cursor-in-lines.ts";
+import { fittedSize } from "./logic/fitted-size.ts";
 import { type MeasuredParagraph, type TextLine, textLines } from "./logic/text-lines.ts";
 
 const DIRECTIONS = ["forward", "back"] as const;
@@ -93,6 +108,67 @@ function lineRoom({ width, height }: DrawnObject, { wraps, direction, margins }:
 async function linesOf({ object, text }: Editing): Promise<TextLine[]> {
 	const measured = text.paragraphs.map((paragraph) => measureParagraph(paragraph, text.scale));
 	return textLines(await Promise.all(measured), lineRoom(object, text));
+}
+
+/** The room that a text takes in an object, its margins around it. */
+async function roomFor(
+	object: DrawnObject,
+	text: DrawnText,
+): Promise<Pick<Frame, "width" | "height">> {
+	const { margins, scale } = text;
+	const paragraphs = await Promise.all(
+		text.paragraphs.map(async (paragraph) => ({
+			...paragraph,
+			lines: textLines([await measureParagraph(paragraph, scale)], lineRoom(object, text)),
+			sizes: paragraph.runs.flatMap((run) => Array(run.text.length).fill(run.size * scale)),
+			endSize: paragraph.end.size * scale,
+		})),
+	);
+	const { width, height } = fittedSize(paragraphs);
+	return {
+		width: width + margins.left + margins.right,
+		height: height + margins.top + margins.bottom,
+	};
+}
+
+/** How much of the width that a text box gains goes to its left, by how its text is aligned. */
+const GROWS_LEFT: Readonly<Record<string, number>> = { ctr: 0.5, r: 1 };
+
+/** The frame of an object that is as high as its text, and as wide too unless its lines wrap. */
+async function fittedFrame(object: DrawnObject, text: DrawnText): Promise<Frame> {
+	const { left, top, width } = object;
+	const room = await roomFor(object, text);
+	if (text.wraps) return { left, top, width, height: room.height };
+	const share = GROWS_LEFT[text.paragraphs[0]?.align ?? "l"] ?? 0;
+	return { left: left - (room.width - width) * share, top, ...room };
+}
+
+function bodyOf({ source }: DrawnObject): XmlElement | undefined {
+	return findChild(source, "p:txBody");
+}
+
+/** The texts of the current slide's objects, for `fitChangedText` to tell which a command changed. */
+export function textBodies(): ReadonlySet<XmlElement | undefined> {
+	return new Set((currentSlide()?.objects ?? []).map(bodyOf));
+}
+
+async function fitObject(object: DrawnObject): Promise<void> {
+	const { text } = object;
+	if (text === null || text.direction !== "horz") return;
+	const frame = await fittedFrame(object, text);
+	// The object may have changed again while its fonts loaded, and is then fitted for that change.
+	if (findObject(object.name)?.source !== object.source) return;
+	changeObjects([{ object }], (shape) => withFrame(shape, frame));
+}
+
+/** Fits the selected objects that follow the size of their text to it, where it is none of `before`. Those in groups keep their size. */
+export async function fitChangedText(before: ReadonlySet<XmlElement | undefined>): Promise<void> {
+	const onSlide = new Set(currentSlide()?.objects ?? []);
+	for (const object of textObjects().filter((each) => onSlide.has(each))) {
+		const body = bodyOf(object);
+		const follows = findChild(body, "a:bodyPr/a:spAutoFit") !== undefined;
+		if (follows && !before.has(body)) await fitObject(object);
+	}
 }
 
 /** Puts the text cursor at `cursor`, or extends the selected text to there from where it started. */

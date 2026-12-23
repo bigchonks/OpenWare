@@ -3,6 +3,17 @@
 	inset: 0;
 	inline-size: 100%;
 	block-size: 100%;
+	/* Browsers draw nothing in an image without a width or height, as a level line has none. */
+	min-inline-size: 1px;
+	min-block-size: 1px;
 	max-inline-size: none;
 	overflow: visible;
+}
+
+/* A line takes the pointer where it runs and a little beside it, not in all of its frame. */
+.object-shape__reach {
+	fill: none;
+	stroke: transparent;
+	stroke-width: 12px;
+	pointer-events: stroke;
 }

@@ -7,6 +7,7 @@ import {
 	textList,
 	wholeNumber,
 } from "../../model/arguments.ts";
+import { chosenShape, forgetChosenShape } from "../../model/chosen-shape.ts";
 import type { Arguments, Commands } from "../../model/command.ts";
 import {
 	currentPosition,
@@ -124,7 +125,12 @@ function selectAll(): void {
 	else selectText(edited.name, { start: 0, end: textLength(edited) });
 }
 
+/** Escape: takes back the choice of a shape to draw, or ends the editing of text, or selects nothing. */
 function selectNone(): void {
+	if (chosenShape() !== null) {
+		forgetChosenShape();
+		return;
+	}
 	const edited = editedObject();
 	selectObjects(edited === undefined ? [] : [edited.name]);
 }

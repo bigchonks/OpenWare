@@ -11,6 +11,10 @@
 	outline: 1px dashed currentColor;
 }
 
+.object-view--line {
+	pointer-events: none;
+}
+
 /* The place of an object that Slides keeps but does not draw. */
 .object-view__place {
 	display: grid;

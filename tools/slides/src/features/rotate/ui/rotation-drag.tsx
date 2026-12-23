@@ -4,6 +4,7 @@ import { editedText } from "../../../model/object-selection.ts";
 import { runCommand, type Session } from "../../../model/session.ts";
 import type { Point } from "../../../model/turn-point.ts";
 import { objectPlace } from "../../../shared/object-place.ts";
+import { pointOnLayer } from "../../../shared/point-on-layer.ts";
 import { handlePoint, placesTurned } from "../state.ts";
 import "./rotation-drag.css";
 
@@ -22,12 +23,6 @@ const NO_DROP: Omit<Drag, "name"> = { point: null, snaps: false };
 function pressedHandle({ button, target }: MouseEvent): string | undefined {
 	if (button !== 0 || !(target instanceof Element)) return undefined;
 	return target.closest<HTMLElement>("[data-rotates]")?.dataset.rotates;
-}
-
-/** Where the pointer is on the slide that `layer` covers, in points from its corner. */
-function pointOnSlide(event: MouseEvent, layer: HTMLElement, scale: number): Point {
-	const corner = layer.getBoundingClientRect();
-	return { x: (event.clientX - corner.left) / scale, y: (event.clientY - corner.top) / scale };
 }
 
 /** The outlines of the selected objects where the drag would leave them. */
@@ -70,7 +65,7 @@ export function RotationDrag(props: {
 	const move = (event: MouseEvent) => {
 		const name = drag()?.name;
 		if (name === undefined) return;
-		const point = handlePoint(name, pointOnSlide(event, layer, props.scale));
+		const point = handlePoint(name, pointOnLayer(event, layer, props.scale));
 		setDrag({ name, point, snaps: event.shiftKey });
 	};
 	const release = () => {

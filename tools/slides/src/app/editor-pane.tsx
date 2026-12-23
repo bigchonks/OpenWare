@@ -2,6 +2,7 @@ import { Eyedropper } from "../features/font/index.ts";
 import { paragraphDialog } from "../features/paragraph/index.ts";
 import { RotationDrag } from "../features/rotate/index.ts";
 import { SelectionLayer } from "../features/selection/index.ts";
+import { ShapeDrawing } from "../features/shapes/index.ts";
 import {
 	copySelected,
 	focusText,
@@ -64,6 +65,7 @@ export function EditorPane(props: { session: Session; lists: readonly MenuEntry[
 						<SelectionLayer session={props.session} region={region()} scale={scale()} />
 						<RotationDrag session={props.session} region={region()} scale={scale()} />
 						<TextCopying session={props.session} region={region()} />
+						<ShapeDrawing session={props.session} region={region()} scale={scale()} />
 						<Eyedropper region={region()} scale={scale()} />
 					</>
 				)}

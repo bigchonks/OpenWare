@@ -2,8 +2,9 @@ import type { JSX } from "solid-js";
 import { presentation } from "../../../model/document.ts";
 import type { DrawnFill } from "../../../model/fill.ts";
 import type { DrawnObject } from "../../../model/objects.ts";
+import { pathData } from "../../../model/outline-path.ts";
+import { presetOutline } from "../../../model/preset-outline.ts";
 import { backgroundStyle } from "../logic/background-style.ts";
-import { shapePath } from "../logic/shape-path.ts";
 import { slideUnder } from "../logic/slide-under.ts";
 import { imageUrl } from "../state.ts";
 import "./background-fill.css";
@@ -16,8 +17,10 @@ export function BackgroundFill(props: {
 }) {
 	const outline = (): JSX.CSSProperties => {
 		const { object } = props;
+		const filled = presetOutline({ ...object.geometry, ...object }).filter((part) => part.isFilled);
+		const outlines = filled.map((part) => pathData(part.path)).join("");
 		return {
-			"clip-path": `path("${shapePath({ ...object.geometry, ...object })}")`,
+			"clip-path": `path("${outlines}")`,
 			transform: `scale(${object.flipH ? -1 : 1}, ${object.flipV ? -1 : 1})`,
 		};
 	};

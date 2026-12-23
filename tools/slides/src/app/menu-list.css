@@ -1,5 +1,5 @@
 /* A menu longer than the window scrolls; one that holds a submenu cannot, as it would cut it off. */
-.menu-list .menu-list {
+.menu-list .menu-list:not(:has(> .menu)) {
 	max-block-size: calc(100dvh - 10rem);
 	overflow-y: auto;
 }

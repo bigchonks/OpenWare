@@ -30,11 +30,23 @@ export interface DrawnFill extends SlidesFill {
 	readonly image: string | null;
 }
 
+/** An arrow at an end of a line, as a:headEnd or a:tailEnd gives it. */
+export interface LineArrow {
+	/** Its type, such as triangle. */
+	readonly type: string;
+	/** How wide and how long it is: sm, med or lg. */
+	readonly width: string;
+	readonly length: string;
+}
+
 /** A line as the state tells it, with what drawing it takes. */
 export interface DrawnLine extends SlidesLine {
 	readonly gradient: Gradient | null;
 	/** Its a:prstDash, such as dash; solid for an unbroken line. */
 	readonly dash: string;
+	/** The arrows where it starts and where it ends, or null for an end without one. */
+	readonly startArrow: LineArrow | null;
+	readonly endArrow: LineArrow | null;
 }
 
 export const NO_FILL: DrawnFill = { kind: "none", colour: null, gradient: null, image: null };
@@ -45,6 +57,8 @@ const NO_LINE: DrawnLine = {
 	gradient: null,
 	width: 0,
 	dash: "solid",
+	startArrow: null,
+	endArrow: null,
 };
 
 function readGradient(fill: XmlElement, context: DrawingContext): Gradient {
@@ -131,6 +145,11 @@ export function shapeFill(
 	return ownFill(properties, context);
 }
 
+function readArrow(end: XmlElement | undefined): LineArrow | null {
+	const { type = "none", w: width = "med", len: length = "med" } = end?.attributes ?? {};
+	return type === "none" ? null : { type, width, length };
+}
+
 /** The line that an object's a:ln gives over the one its style's a:lnRef names. */
 export function readLine(
 	own: XmlElement | undefined,
@@ -149,5 +168,7 @@ export function readLine(
 		gradient: fill.gradient,
 		width: pointsOf(numberAttribute(own, "w", numberAttribute(format, "w", 9525))),
 		dash: dash?.attributes.val ?? "solid",
+		startArrow: readArrow(findChild(own, "a:headEnd") ?? findChild(format, "a:headEnd")),
+		endArrow: readArrow(findChild(own, "a:tailEnd") ?? findChild(format, "a:tailEnd")),
 	};
 }

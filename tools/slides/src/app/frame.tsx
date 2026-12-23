@@ -18,6 +18,7 @@ import {
 	paragraphDialog,
 } from "../features/paragraph/index.ts";
 import { requestSaveAs, SaveAsDialog, saveFile } from "../features/save/index.ts";
+import { ShapePicture } from "../features/shapes/index.ts";
 import { layoutsNow } from "../features/slides/index.ts";
 import { focusText } from "../features/text/index.ts";
 import {
@@ -31,6 +32,7 @@ import {
 	startWorkspace,
 } from "../features/workspace/index.ts";
 import type { SlidesSessionState } from "../headless.ts";
+import { chosenShape, recentShapes } from "../model/chosen-shape.ts";
 import { type ChosenColour, type ColourRequest, requestColour } from "../model/colour-request.ts";
 import { currentSlide, documentName } from "../model/document.ts";
 import { formatsNow } from "../model/format-text.ts";
@@ -38,6 +40,7 @@ import { selectedObjects } from "../model/object-selection.ts";
 import { type PaletteColour, standardPalette, themePalette } from "../model/palette.ts";
 import { recentColours } from "../model/recent-colours.ts";
 import { runCommand } from "../model/session.ts";
+import { GALLERY, galleryName, type ShapeId } from "../model/shape-gallery.ts";
 import { taskPane } from "../model/task-pane.ts";
 import { t } from "../text.ts";
 import { DrawingToolbar } from "./drawing-toolbar.tsx";
@@ -331,7 +334,7 @@ function paragraphMenus(
 }
 
 /** What the Format menu offers for shapes, last in it. */
-function shapeMenus(
+function shapeFormats(
 	{ session }: Host,
 	fills: readonly MenuEntry[],
 	hasNoObject: boolean,
@@ -406,14 +409,107 @@ function arrangeMenu({ session }: Host, isDisabled: (command: string) => boolean
 	];
 }
 
-/** The keys of the frame that no menu shows: moving between slides, editing the selected object's text, and turning the selected objects. */
+/** An item whose feature Slides does not have yet, so it never applies. */
+function unavailable(label: string): MenuAction {
+	return { label, disabled: true, run: () => undefined };
+}
+
+/** The item that chooses a shape to draw. */
+function shapeAction(
+	{ session }: Host,
+	id: ShapeId,
+	isDisabled: (command: string) => boolean,
+): MenuAction {
+	const label = galleryName(id);
+	return {
+		label,
+		disabled: isDisabled("shape.choose"),
+		picture: () => <ShapePicture id={id} />,
+		run: () => runCommand(session, "shape.choose", { shape: label }),
+	};
+}
+
+/** The action that chooses the text box to draw. */
+function textBoxAction(host: Host, isDisabled: (command: string) => boolean): MenuAction {
+	const { picture: _, ...action } = shapeAction(host, "text-box", isDisabled);
+	return action;
+}
+
+/** The Shapes gallery: the shapes used last, then every category. */
+function shapeMenus(host: Host, isDisabled: (command: string) => boolean): MenuEntry[] {
+	const items = (shapes: readonly ShapeId[]) =>
+		shapes.map((id) => shapeAction(host, id, isDisabled));
+	const recent = recentShapes();
+	const paths = [t("shape.curve"), t("shape.freeform-shape"), t("shape.freeform-scribble")];
+	return [
+		{ label: t("shapes.recent"), disabled: recent.length === 0, items: items(recent) },
+		...GALLERY.map(({ name, shapes }) => ({
+			label: t(`shapes.${name}`),
+			items: [...items(shapes), ...(name === "lines" ? paths.map(unavailable) : [])],
+		})),
+	];
+}
+
+/** The actions that format text and shapes. */
+interface FormatActions {
+	readonly text: ReturnType<typeof textActions>;
+	readonly alignments: ReturnType<typeof alignmentActions>;
+	readonly fills: ReturnType<typeof fillActions>;
+}
+
+/** What the Format menu offers, from the actions that the toolbars show too. */
+function formatMenu(
+	host: Host,
+	{ text, alignments, fills }: FormatActions,
+	isDisabled: (command: string) => boolean,
+): MenuEntry[] {
+	const hasNoText = isDisabled("text.font");
+	return [
+		{ label: t("font.text"), disabled: hasNoText, items: Object.values(text.font) },
+		{ label: t("font.colour"), disabled: hasNoText, items: fontColours(host) },
+		...paragraphMenus(host, Object.values(alignments), isDisabled("format.paragraph")),
+		...galleryMenus(host, isDisabled("paragraph.bullets")),
+		...listMenu(text.lists, isDisabled("format.bullets-numbering")),
+		...shapeFormats(host, fillMenu(fills), isDisabled("format.shape-pane")),
+	];
+}
+
+/** What the Insert menu offers. */
+function insertMenu(shapes: readonly MenuEntry[], textBox: MenuAction): MenuEntry[] {
+	return [
+		unavailable(t("insert.table")),
+		unavailable(t("insert.pictures")),
+		unavailable(t("insert.photo-album")),
+		{ label: t("insert.shapes"), disabled: textBox.disabled ?? false, items: shapes },
+		unavailable(t("insert.smartart")),
+		unavailable(t("insert.chart")),
+		unavailable(t("insert.zoom")),
+		unavailable(t("insert.link")),
+		unavailable(t("insert.action")),
+		unavailable(t("insert.comment")),
+		textBox,
+		unavailable(t("insert.header-footer")),
+		unavailable(t("insert.wordart")),
+		unavailable(t("insert.date-time")),
+		unavailable(t("insert.slide-number")),
+		unavailable(t("insert.equation")),
+		unavailable(t("insert.symbol")),
+		unavailable(t("insert.video")),
+		unavailable(t("insert.audio")),
+	];
+}
+
+/** The keys of the frame that no menu shows: moving between slides, editing the selected object's text, taking back the choice of a shape, and turning the selected objects. */
 function frameKeys({ session }: Host, isDisabled: (command: string) => boolean): Shortcut[] {
 	const turn = (shortcut: string, direction: "right" | "left"): Shortcut => ({
 		shortcut,
 		disabled: isDisabled("object.rotate-step"),
 		run: () => runCommand(session, "object.rotate-step", { direction }),
 	});
+	const takeBack = { shortcut: "Escape", run: () => runCommand(session, "select.none") };
 	return [
+		// Takes the choice back wherever the focus is. Else the part that has the focus answers it.
+		...(chosenShape() === null ? [] : [takeBack]),
 		turn("Alt+Right", "right"),
 		turn("Alt+Left", "left"),
 		{ shortcut: "PageDown", run: () => runCommand(session, "slide.next") },
@@ -446,8 +542,73 @@ function Dialogs(props: { host: Host }) {
 	);
 }
 
-/** The whole tool, from the menu bar down to the status bar. Every command it runs goes through `session`. */
-export function Frame(props: { openware: Openware; session: HeadlessSession<SlidesSessionState> }) {
+/** The menu bar, given what each menu offers. */
+function MenuBar(props: {
+	menus: Record<"file" | "edit" | "slide" | "format" | "arrange" | "insert", readonly MenuEntry[]>;
+}) {
+	return (
+		<div class="slides-frame__menus">
+			<MenuButton label={t("menu.file")} entries={props.menus.file} />
+			<MenuButton label={t("menu.edit")} entries={props.menus.edit} />
+			<MenuButton label={t("menu.slide")} entries={props.menus.slide} />
+			<MenuButton label={t("menu.format")} entries={props.menus.format} />
+			<MenuButton label={t("menu.arrange")} entries={props.menus.arrange} />
+			<MenuButton label={t("menu.insert")} entries={props.menus.insert} />
+			<p class="slides-frame__document">{documentName()}</p>
+		</div>
+	);
+}
+
+/** The toolbars, given the actions that menus show too. */
+function Toolbars(props: {
+	host: Host;
+	fontBoxes: SlidesSessionState["fontBoxes"];
+	save: MenuAction;
+	add: MenuAction;
+	text: ReturnType<typeof textActions>;
+	alignments: ReturnType<typeof alignmentActions>;
+	shapes: readonly MenuEntry[];
+	textBox: MenuAction;
+	fills: readonly MenuEntry[];
+	isDisabled: (command: string) => boolean;
+}) {
+	const applyColour = (): MenuAction => ({
+		label: t("font.colour"),
+		disabled: props.isDisabled("text.font"),
+		run: () => runCommand(props.host.session, "text.font-colour"),
+	});
+	return (
+		<div class="slides-frame__toolbars">
+			<div role="toolbar" aria-label={t("toolbar.quick-access")}>
+				<IconButton action={props.save} icon={Save} />
+			</div>
+			<span class="toolbar__divider" aria-hidden="true" />
+			<div role="toolbar" aria-label={t("toolbar.slides")}>
+				<IconButton action={props.add} icon={SquarePlus} />
+			</div>
+			<span class="toolbar__divider" aria-hidden="true" />
+			<FontToolbar
+				session={props.host.session}
+				boxes={props.fontBoxes}
+				disabled={props.isDisabled("text.font")}
+				actions={{ ...props.text.font, colour: applyColour() }}
+				colours={fontColours(props.host)}
+			/>
+			<span class="toolbar__divider" aria-hidden="true" />
+			<ParagraphToolbar lists={props.text.lists} alignments={props.alignments} />
+			<span class="toolbar__divider" aria-hidden="true" />
+			<DrawingToolbar
+				shapes={props.shapes}
+				textBox={props.textBox}
+				fills={props.fills}
+				disabled={props.isDisabled("shape.fill")}
+			/>
+		</div>
+	);
+}
+
+/** What the parts of the frame work with, which follows the frame's own properties. */
+function hostOf(props: { openware: Openware; session: Host["session"] }): Host {
 	const host: Host = {
 		get openware() {
 			return props.openware;
@@ -457,6 +618,12 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Slid
 		},
 		save: () => saveFile(host),
 	};
+	return host;
+}
+
+/** The whole tool, from the menu bar down to the status bar. Every command it runs goes through `session`. */
+export function Frame(props: { openware: Openware; session: HeadlessSession<SlidesSessionState> }) {
+	const host = hostOf(props);
 	const state = createMemo(() => props.session.state());
 	const disabled = createMemo(() => new Set(state().disabled));
 	const isDisabled = (command: string) => disabled().has(command);
@@ -466,20 +633,10 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Slid
 	const alignments = createMemo(() => alignmentActions(host, new Set(state().pressed), isDisabled));
 	const galleries = () => galleryMenus(host, isDisabled("paragraph.bullets"));
 	const fills = createMemo(() => fillActions(host, isDisabled));
-	const hasNoText = () => isDisabled("text.font");
-	const formats = (): MenuEntry[] => [
-		{ label: t("font.text"), disabled: hasNoText(), items: Object.values(text().font) },
-		{ label: t("font.colour"), disabled: hasNoText(), items: fontColours(host) },
-		...paragraphMenus(host, Object.values(alignments()), isDisabled("format.paragraph")),
-		...galleries(),
-		...listMenu(text().lists, isDisabled("format.bullets-numbering")),
-		...shapeMenus(host, fillMenu(fills()), isDisabled("format.shape-pane")),
-	];
-	const applyColour = (): MenuAction => ({
-		label: t("font.colour"),
-		disabled: hasNoText(),
-		run: () => runCommand(props.session, "text.font-colour"),
-	});
+	const shapes = createMemo(() => shapeMenus(host, isDisabled));
+	const textBox = () => textBoxAction(host, isDisabled);
+	const formats = () =>
+		formatMenu(host, { text: text(), alignments: alignments(), fills: fills() }, isDisabled);
 	// Which part of the workspace had the focus last, as opening a menu takes it away.
 	const [inThumbnails, setInThumbnails] = createSignal(false);
 	const selectAll = () => selectAllAction(host, inThumbnails(), isDisabled);
@@ -487,35 +644,28 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Slid
 	return (
 		<main class="slides-frame">
 			<h1 class="visually-hidden">{t("tool.name")}</h1>
-			<div class="slides-frame__menus">
-				<MenuButton label={t("menu.file")} entries={Object.values(files())} />
-				<MenuButton label={t("menu.edit")} entries={[selectAll()]} />
-				<MenuButton label={t("menu.slide")} entries={Object.values(slides())} />
-				<MenuButton label={t("menu.format")} entries={formats()} />
-				<MenuButton label={t("menu.arrange")} entries={arrangeMenu(host, isDisabled)} />
-				<p class="slides-frame__document">{documentName()}</p>
-			</div>
-			<div class="slides-frame__toolbars">
-				<div role="toolbar" aria-label={t("toolbar.quick-access")}>
-					<IconButton action={files().save} icon={Save} />
-				</div>
-				<span class="toolbar__divider" aria-hidden="true" />
-				<div role="toolbar" aria-label={t("toolbar.slides")}>
-					<IconButton action={slides().add} icon={SquarePlus} />
-				</div>
-				<span class="toolbar__divider" aria-hidden="true" />
-				<FontToolbar
-					session={props.session}
-					boxes={state().fontBoxes}
-					disabled={hasNoText()}
-					actions={{ ...text().font, colour: applyColour() }}
-					colours={fontColours(host)}
-				/>
-				<span class="toolbar__divider" aria-hidden="true" />
-				<ParagraphToolbar lists={text().lists} alignments={alignments()} />
-				<span class="toolbar__divider" aria-hidden="true" />
-				<DrawingToolbar fills={fillMenu(fills())} disabled={isDisabled("shape.fill")} />
-			</div>
+			<MenuBar
+				menus={{
+					file: Object.values(files()),
+					edit: [selectAll()],
+					slide: Object.values(slides()),
+					format: formats(),
+					arrange: arrangeMenu(host, isDisabled),
+					insert: insertMenu(shapes(), textBox()),
+				}}
+			/>
+			<Toolbars
+				host={host}
+				fontBoxes={state().fontBoxes}
+				save={files().save}
+				add={slides().add}
+				text={text()}
+				alignments={alignments()}
+				shapes={shapes()}
+				textBox={textBox()}
+				fills={fillMenu(fills())}
+				isDisabled={isDisabled}
+			/>
 			<ProblemAlert />
 			<div
 				class="slides-frame__workspace"
