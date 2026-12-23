@@ -1,0 +1,33 @@
+.object-frames__place {
+	position: absolute;
+}
+
+.object-frames__place--selected {
+	outline: 1px solid var(--openware-accent);
+}
+
+.object-frames__handle {
+	position: absolute;
+	inline-size: 0.625rem;
+	block-size: 0.625rem;
+	translate: -50% -50%;
+	background: var(--openware-surface);
+	border: 1px solid var(--openware-accent);
+	border-radius: var(--openware-radius-full);
+}
+
+/* The rotation handle stands above the frame, on a stem. */
+.object-frames__handle--rotation {
+	inset-block-start: -1.5rem;
+	inset-inline-start: 50%;
+	background: var(--openware-accent);
+}
+
+.object-frames__handle--rotation::after {
+	content: "";
+	position: absolute;
+	inset-block-start: 100%;
+	inset-inline-start: 50%;
+	block-size: 0.875rem;
+	border-inline-start: 1px solid var(--openware-accent);
+}

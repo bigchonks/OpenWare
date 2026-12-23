@@ -1,0 +1,5 @@
+.marquee {
+	position: absolute;
+	background: color-mix(in srgb, var(--openware-accent) 16%, transparent);
+	border: 1px solid var(--openware-accent);
+}

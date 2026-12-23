@@ -50,7 +50,7 @@ function state(): SlidesSessionState {
 	return {
 		...documentState(statusText()),
 		disabled: disabledCommands(),
-		menus: [t("menu.file"), t("menu.slide")],
+		menus: [t("menu.file"), t("menu.edit"), t("menu.slide")],
 	};
 }
 

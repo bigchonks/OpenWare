@@ -1,0 +1,39 @@
+import { currentSlide, objectSelection, selectOnSlide, type TextRange } from "./document.ts";
+import type { DrawnObject } from "./objects.ts";
+
+/** The objects and those of the groups among them, back to front, each group before what it holds. */
+function everyObject(objects: readonly DrawnObject[]): DrawnObject[] {
+	return objects.flatMap((object) => [object, ...everyObject(object.children)]);
+}
+
+/** The object of the current slide named `name`, in a group or not. */
+export function findObject(name: string): DrawnObject | undefined {
+	return everyObject(currentSlide()?.objects ?? []).find((object) => object.name === name);
+}
+
+/** The selected objects of the current slide, back to front. */
+export function selectedObjects(): DrawnObject[] {
+	const { names } = objectSelection();
+	if (names.size === 0) return [];
+	return everyObject(currentSlide()?.objects ?? []).filter((object) => names.has(object.name));
+}
+
+/** The object whose text is being edited, or undefined while none is. */
+export function editedObject(): DrawnObject | undefined {
+	return objectSelection().text === null ? undefined : selectedObjects()[0];
+}
+
+/** The selected text of the object being edited, or null while none is. */
+export function editedText(): TextRange | null {
+	return editedObject() === undefined ? null : objectSelection().text;
+}
+
+/** Selects the objects named, and no other. Text is no longer edited. */
+export function selectObjects(names: Iterable<string>): void {
+	selectOnSlide({ names: new Set(names), text: null });
+}
+
+/** Edits the text of the object named, with `text` selected. */
+export function selectText(name: string, text: TextRange): void {
+	selectOnSlide({ names: new Set([name]), text });
+}

@@ -1,0 +1,199 @@
+import type { TextRange } from "./document.ts";
+import { RUNS, readRunText } from "./text.ts";
+import {
+	childElements,
+	childrenNamed,
+	element,
+	findChild,
+	numberAttribute,
+	withChildren,
+	type XmlElement,
+} from "./xml.ts";
+
+/** An element of a paragraph with the text it shows, empty for one that shows none. */
+interface Piece {
+	readonly node: XmlElement;
+	readonly text: string;
+}
+
+/** A paragraph being put together: its a:pPr and what it holds. */
+interface Line {
+	properties: XmlElement | undefined;
+	readonly pieces: Piece[];
+}
+
+/** Text to put in place of some of an object's text. */
+export interface TextEdit extends TextRange {
+	/** "\n" ends a paragraph, "\v" breaks the line, and "\t" at a paragraph's start raises its list level. */
+	readonly typed: string;
+	/** The slide's position, which a slide number field shows. */
+	readonly slideNumber: number;
+}
+
+/** The highest a:pPr lvl, which counts from 0. */
+const HIGHEST_LEVEL = 8;
+
+/** The elements of a paragraph that are its formatting. */
+const FORMATTING: ReadonlySet<string> = new Set(["a:pPr", "a:endParaRPr"]);
+
+function piecesOf(paragraph: XmlElement, slideNumber: number): Piece[] {
+	return childElements(paragraph)
+		.filter((node) => !FORMATTING.has(node.name))
+		.map((node) => ({ node, text: RUNS.has(node.name) ? readRunText(node, slideNumber) : "" }));
+}
+
+function lengthOf(pieces: readonly Piece[]): number {
+	return pieces.reduce((total, piece) => total + piece.text.length, 0);
+}
+
+function textPiece(text: string, format: XmlElement | undefined): Piece {
+	const content = element("a:t", {}, [text]);
+	return { node: element("a:r", {}, format === undefined ? [content] : [format, content]), text };
+}
+
+function breakPiece(format: XmlElement | undefined): Piece {
+	return { node: element("a:br", {}, format === undefined ? [] : [format]), text: "\v" };
+}
+
+function formatOf(piece: Piece | undefined): XmlElement | undefined {
+	return findChild(piece?.node, "a:rPr");
+}
+
+/** The pieces before `offset` and those after it. A field that is cut becomes plain text. */
+function cut(pieces: readonly Piece[], offset: number): [Piece[], Piece[]] {
+	const before: Piece[] = [];
+	const after: Piece[] = [];
+	let left = offset;
+	for (const piece of pieces) {
+		if (left >= piece.text.length) before.push(piece);
+		else if (left <= 0) after.push(piece);
+		else {
+			before.push(textPiece(piece.text.slice(0, left), formatOf(piece)));
+			after.push(textPiece(piece.text.slice(left), formatOf(piece)));
+		}
+		left -= piece.text.length;
+	}
+	return [before, after];
+}
+
+/** The paragraph that `offset` of the whole text is in, by index, and the offset in it. */
+function placeAt(lengths: readonly number[], offset: number): { index: number; offset: number } {
+	let left = offset;
+	for (const [index, length] of lengths.entries()) {
+		if (left <= length) return { index, offset: left };
+		left -= length + 1;
+	}
+	throw new Error("The offset is past the end of the text");
+}
+
+/** The text without the characters XML cannot hold, each line end as "\n". */
+function cleanText(text: string): string {
+	const isKept = (character: string) => character >= " " || "\n\v\t".includes(character);
+	return [...text.replace(/\r\n?/g, "\n")].filter(isKept).join("");
+}
+
+/** The formatting typed text takes: that of the text it replaces, else of the text before it, after it, or of the paragraph's end. */
+function typingFormat(
+	paragraph: XmlElement,
+	[before, after]: readonly [Piece[], Piece[]],
+	replaces: boolean,
+): XmlElement | undefined {
+	const last = before.findLast((piece) => piece.text !== "");
+	const next = after.find((piece) => piece.text !== "");
+	const source = replaces ? (next ?? last) : (last ?? next);
+	if (source !== undefined) return formatOf(source);
+	const end = findChild(paragraph, "a:endParaRPr");
+	return end === undefined ? undefined : { ...end, name: "a:rPr" };
+}
+
+function raisedLevel(properties: XmlElement | undefined): XmlElement {
+	const { attributes, children } = properties ?? element("a:pPr");
+	const level = Math.min(HIGHEST_LEVEL, numberAttribute(properties, "lvl", 0) + 1);
+	return element("a:pPr", { ...attributes, lvl: level }, children);
+}
+
+/** Types characters without a paragraph's end into the end of a line. */
+function typeInLine(line: Line, text: string, format: XmlElement | undefined): void {
+	for (const token of text.split(/([\v\t])/).filter((each) => each !== "")) {
+		if (token === "\t" && lengthOf(line.pieces) === 0) {
+			line.properties = raisedLevel(line.properties);
+		} else {
+			line.pieces.push(token === "\v" ? breakPiece(format) : textPiece(token, format));
+		}
+	}
+}
+
+/** The paragraphs that typing `text` at the end of `first` leaves. */
+function typeAfter(first: Line, text: string, format: XmlElement | undefined): Line[] {
+	const lines: Line[] = [];
+	let line = first;
+	for (const typed of text.split("\n")) {
+		if (lines.length > 0) line = { properties: line.properties, pieces: [] };
+		lines.push(line);
+		typeInLine(line, typed, format);
+	}
+	return lines;
+}
+
+function isRun(piece: Piece | undefined): boolean {
+	return piece?.node.name === "a:r";
+}
+
+/** The pieces with neighbouring runs of the same formatting as one, so typing makes no run for each character. */
+function joinRuns(pieces: readonly Piece[]): Piece[] {
+	const joined: Piece[] = [];
+	for (const piece of pieces) {
+		const last = joined.at(-1);
+		const format = formatOf(piece);
+		const joins = isRun(last) && isRun(piece) && formatOf(last) === format;
+		if (joins) joined.pop();
+		joined.push(joins ? textPiece(`${last?.text}${piece.text}`, format) : piece);
+	}
+	return joined;
+}
+
+/** A paragraph's a:p. An empty one keeps the formatting for the text typed into it next. */
+function writeLine(
+	{ properties, pieces }: Line,
+	format: XmlElement | undefined,
+	end: XmlElement | undefined,
+): XmlElement {
+	const isEmpty = lengthOf(pieces) === 0;
+	const kept = isEmpty && format !== undefined ? { ...format, name: "a:endParaRPr" } : end;
+	const nodes = joinRuns(pieces).map((piece) => piece.node);
+	return element(
+		"a:p",
+		{},
+		[properties, ...nodes, kept].filter((node) => node !== undefined),
+	);
+}
+
+/** Replaces some of the text of a p:txBody. Gives where the text cursor is then too. */
+export function replaceText(
+	body: XmlElement,
+	{ start, end, typed, slideNumber }: TextEdit,
+): { body: XmlElement; cursor: number } {
+	const found = childrenNamed(body, "a:p");
+	const paragraphs = found.length === 0 ? [element("a:p")] : found;
+	const pieces = paragraphs.map((paragraph) => piecesOf(paragraph, slideNumber));
+	const lengths = pieces.map(lengthOf);
+	const [from, to] = [placeAt(lengths, start), placeAt(lengths, end)];
+	const first = paragraphs[from.index] ?? element("a:p");
+	const opening = cut(pieces[from.index] ?? [], from.offset);
+	const [, tail] = cut(pieces[to.index] ?? [], to.offset);
+	const format = typingFormat(first, opening, end > start);
+
+	const line = { properties: findChild(first, "a:pPr"), pieces: opening[0] };
+	const lines = typeAfter(line, cleanText(typed), format);
+	const typedLength = lines.reduce((total, each) => total + lengthOf(each.pieces) + 1, -1);
+	lines.at(-1)?.pieces.push(...tail);
+
+	const last = findChild(first, "a:endParaRPr");
+	const written = lines.map((each) => writeLine(each, format, last));
+	const others = childElements(body).filter((each) => each.name !== "a:p");
+	const kept = paragraphs.toSpliced(from.index, to.index - from.index + 1, ...written);
+	return {
+		body: withChildren(body, [...others, ...kept]),
+		cursor: start - from.offset + typedLength,
+	};
+}

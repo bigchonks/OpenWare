@@ -1,11 +1,31 @@
 import { t } from "../text.ts";
 import type { Arguments } from "./command.ts";
 
+function numberWhere(
+	args: Arguments,
+	name: string,
+	{ isValid, problem }: { isValid: (value: number) => boolean; problem: Parameters<typeof t>[0] },
+): number {
+	const value = args[name];
+	if (typeof value === "number" && isValid(value)) return value;
+	throw new Error(t(problem, { name }));
+}
+
 /** The whole number an argument holds. Throws when it holds anything else. */
 export function wholeNumber(args: Arguments, name: string): number {
-	const value = args[name];
-	if (typeof value === "number" && Number.isInteger(value)) return value;
-	throw new Error(t("problem.whole-number", { name }));
+	return numberWhere(args, name, { isValid: Number.isInteger, problem: "problem.whole-number" });
+}
+
+/** The whole number from 0 that an argument holds. Throws when it holds anything else. */
+export function offsetNumber(args: Arguments, name: string): number {
+	const value = wholeNumber(args, name);
+	if (value < 0) throw new Error(t("problem.offset", { name }));
+	return value;
+}
+
+/** The number an argument holds. Throws when it holds anything else. */
+export function finiteNumber(args: Arguments, name: string): number {
+	return numberWhere(args, name, { isValid: Number.isFinite, problem: "problem.number" });
 }
 
 /** The one of `choices` an argument holds, or `usual` when it is left out. Throws when it holds anything else. */
@@ -19,6 +39,13 @@ export function choice<Choice extends string, Usual extends Choice | undefined>(
 	const chosen = choices.find((each) => each === value);
 	if (chosen !== undefined) return chosen;
 	throw new Error(t("problem.choice", { name, choices: choices.join(", ") }));
+}
+
+/** The texts of the list an argument holds. Throws when it holds anything else. */
+export function textList(args: Arguments, name: string): readonly string[] {
+	const value = args[name];
+	if (Array.isArray(value) && value.every((each) => typeof each === "string")) return value;
+	throw new Error(t("problem.text-list", { name }));
 }
 
 /** The text an argument holds, or undefined when it is left out. Throws when it holds anything else. */

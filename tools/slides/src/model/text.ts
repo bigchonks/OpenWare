@@ -73,6 +73,9 @@ const LEVELS = [1, 2, 3, 4, 5, 6, 7, 8, 9];
 const BULLETS: ReadonlySet<string> = new Set(["a:buNone", "a:buChar", "a:buAutoNum", "a:buBlip"]);
 const DEFAULT_SIZE = 18;
 
+/** The elements of a paragraph that hold its text. */
+export const RUNS: ReadonlySet<string> = new Set(["a:r", "a:br", "a:fld"]);
+
 /** The first of `sources` in which `read` finds something. */
 function firstFound<Source, Found>(
 	sources: readonly Source[],
@@ -161,7 +164,8 @@ function levelProperties(
 	return [findChild(paragraph, "a:pPr"), ...inherited].filter((each) => each !== undefined);
 }
 
-function readRunText(run: XmlElement, slideNumber: number): string {
+/** The text a run, line break or field shows. */
+export function readRunText(run: XmlElement, slideNumber: number): string {
 	if (run.name === "a:br") return "\v";
 	const isNumber = run.name === "a:fld" && run.attributes.type === "slidenum";
 	return isNumber ? String(slideNumber) : textInside(findChild(run, "a:t"));
@@ -173,7 +177,7 @@ function readRuns(
 	{ colours, slideNumber }: TextSources,
 ): SlidesRun[] {
 	return childElements(paragraph)
-		.filter((each) => ["a:r", "a:br", "a:fld"].includes(each.name))
+		.filter((each) => RUNS.has(each.name))
 		.map((run) => {
 			const own = findChild(run, "a:rPr") ?? element("a:rPr");
 			return {

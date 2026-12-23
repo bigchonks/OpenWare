@@ -39,8 +39,29 @@ function TextRun(props: { run: Run; scale: number }) {
 	);
 }
 
-/** An object's text, laid out in its frame. `prompt` shows in its place while it is empty, and is no part of the text. */
-export function ObjectText(props: { text: DrawnText; prompt: string | undefined }) {
+/** Whether a paragraph needs a line drawn for the text cursor after its last character. */
+function endsInEmptyLine({ runs }: DrawnParagraph): boolean {
+	return runs.length === 0 || (runs.at(-1)?.text.endsWith("\v") ?? false);
+}
+
+/**
+ * An object's text, laid out in its frame. `prompt` shows in its place while it is empty, and is no
+ * part of the text. While the text is edited it takes typing, named `editedName` after its object.
+ */
+export function ObjectText(props: {
+	text: DrawnText;
+	prompt: string | undefined;
+	editedName: string | undefined;
+}) {
+	const editing = (): JSX.HTMLAttributes<HTMLDivElement> => {
+		if (props.editedName === undefined) return {};
+		return {
+			contenteditable: "true",
+			role: "textbox",
+			"aria-multiline": "true",
+			"aria-label": props.editedName,
+		};
+	};
 	const layout = (): JSX.CSSProperties => {
 		const { left, right, top, bottom } = props.text.margins;
 		return {
@@ -58,6 +79,7 @@ export function ObjectText(props: { text: DrawnText; prompt: string | undefined 
 			classList={{ "object-text--unwrapped": !props.text.wraps }}
 			data-direction={props.text.direction}
 			style={layout()}
+			{...editing()}
 		>
 			<For each={props.text.paragraphs}>
 				{(paragraph, index) => (
@@ -75,6 +97,7 @@ export function ObjectText(props: { text: DrawnText; prompt: string | undefined 
 								style={promptStyle(paragraph)}
 							/>
 						)}
+						{endsInEmptyLine(paragraph) && <br />}
 					</p>
 				)}
 			</For>

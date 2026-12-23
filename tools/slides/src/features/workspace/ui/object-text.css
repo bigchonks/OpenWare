@@ -7,6 +7,12 @@
 	overflow-wrap: break-word;
 }
 
+/* The object's own frame shows that its text is being edited. */
+.object-text[contenteditable] {
+	outline: none;
+	cursor: text;
+}
+
 .object-text--unwrapped {
 	white-space: pre;
 }

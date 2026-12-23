@@ -72,6 +72,20 @@ export function withChildren(parent: XmlElement, children: readonly XmlNode[]): 
 	return { ...parent, children };
 }
 
+/** `parent` with `replacement` in place of `target`, which is `parent` itself or an element somewhere inside it. */
+export function replaceElement(
+	parent: XmlElement,
+	target: XmlElement,
+	replacement: XmlElement,
+): XmlElement {
+	if (parent === target) return replacement;
+	const children = parent.children.map((node) =>
+		typeof node === "string" ? node : replaceElement(node, target, replacement),
+	);
+	const isChanged = children.some((node, index) => node !== parent.children[index]);
+	return isChanged ? withChildren(parent, children) : parent;
+}
+
 const ESCAPES: Readonly<Record<string, string>> = {
 	"&": "&amp;",
 	"<": "&lt;",

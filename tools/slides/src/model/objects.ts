@@ -1,4 +1,5 @@
 import type { SlidesObjectKind } from "@openware/tool-sdk/headless";
+import { t } from "../text.ts";
 import type { DrawingContext } from "./colour.ts";
 import {
 	type DrawnFill,
@@ -45,7 +46,10 @@ interface Geometry {
 
 /** An object of a slide, layout or master as the state tells it, with what drawing it takes. */
 export interface DrawnObject extends Frame {
+	/** Its name, which no other object of the slide has. */
 	readonly name: string;
+	/** The element it was read from. */
+	readonly source: XmlElement;
 	readonly kind: SlidesObjectKind;
 	/** Its placeholder's type as p:ph names it, or null for an object that is no placeholder. */
 	readonly placeholder: string | null;
@@ -269,6 +273,7 @@ function readObject(given: XmlElement, sheet: Sheet, mapping: Mapping): DrawnObj
 	const members = kind === "group" ? membersOf(shape) : [];
 	return {
 		name: identity?.attributes.name ?? "",
+		source: shape,
 		kind,
 		placeholder: placeholder?.type ?? null,
 		...frame,
@@ -285,7 +290,22 @@ function readObject(given: XmlElement, sheet: Sheet, mapping: Mapping): DrawnObj
 	};
 }
 
+/** The objects with a name each, as a file may give several objects one name, or an object none. `used` counts the objects that wanted each name. */
+function withOwnNames(objects: readonly DrawnObject[], used: Map<string, number>): DrawnObject[] {
+	const ownName = (wanted: string): string => {
+		const count = (used.get(wanted) ?? 0) + 1;
+		used.set(wanted, count);
+		return count === 1 ? wanted : ownName(`${wanted} (${count})`);
+	};
+	return objects.map((object) => ({
+		...object,
+		name: ownName(object.name || t("object.unnamed")),
+		children: withOwnNames(object.children, used),
+	}));
+}
+
 /** The objects of a slide, layout or master, back to front. */
 export function readObjects(sheet: Sheet): DrawnObject[] {
-	return shapesOf(sheet.root).map((shape) => readObject(shape, sheet, ON_SLIDE));
+	const objects = shapesOf(sheet.root).map((shape) => readObject(shape, sheet, ON_SLIDE));
+	return withOwnNames(objects, new Map());
 }

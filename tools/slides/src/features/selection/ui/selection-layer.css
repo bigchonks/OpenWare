@@ -1,0 +1,7 @@
+/* The layer lies over the slide and lets the pointer through to its objects. */
+.selection-layer {
+	position: absolute;
+	inset: 0;
+	direction: ltr;
+	pointer-events: none;
+}

@@ -11,6 +11,10 @@
 	outline-offset: -2px;
 }
 
-.slide-editor > .slide-view {
+.slide-editor__slide {
+	position: relative;
+}
+
+.slide-editor__slide > .slide-view {
 	box-shadow: var(--openware-shadow);
 }

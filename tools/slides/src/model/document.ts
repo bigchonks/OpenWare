@@ -15,15 +15,33 @@ interface SlideSelection {
 	readonly anchor: string | null;
 }
 
+/** Characters of a text, as offsets from 0 with its paragraphs joined by "\n"; start and end are equal for a cursor. */
+export interface TextRange {
+	readonly start: number;
+	readonly end: number;
+}
+
+/** What is selected on the current slide. */
+interface ObjectSelection {
+	/** The names of the selected objects. */
+	readonly names: ReadonlySet<string>;
+	/** The selected text of the one object whose text is being edited, or null while none is. */
+	readonly text: TextRange | null;
+}
+
+const NO_OBJECTS: ObjectSelection = { names: new Set(), text: null };
 const NO_SLIDES: SlideSelection = { selected: new Set(), current: null, anchor: null };
 
 const [documentName, setDocumentName] = createSignal("");
 const [documentPackage, setDocumentPackage] = createSignal<OfficePackage | null>(null);
 const [savedPackage, setSavedPackage] = createSignal<OfficePackage | null>(null);
 const [slideSelection, setSlideSelection] = createSignal(NO_SLIDES);
+const [objectSelection, setObjectSelection] = createSignal(NO_OBJECTS);
+/** Where the last selection was made: slides in the thumbnail pane, or editor in the slide editor. */
+const [selectionPane, setSelectionPane] = createSignal<"slides" | "editor">("slides");
 const [problem, setProblem] = createSignal<string | null>(null);
 
-export { documentName, documentPackage, problem, setProblem };
+export { documentName, documentPackage, objectSelection, problem, selectionPane, setProblem };
 
 /** The open presentation, or null while none is open. */
 export function presentation(): Presentation | null {
@@ -57,10 +75,18 @@ export function slideName(slide: DrawnSlide, position: number): string {
 	return slide.title === "" ? t("slide.untitled", { number: position }) : slide.title;
 }
 
+/** Changes which slides are selected, which leaves no object selected. */
+function showSlides(selection: SlideSelection): void {
+	batch(() => {
+		setSlideSelection(selection);
+		setObjectSelection(NO_OBJECTS);
+	});
+}
+
 /** Selects one slide alone and makes it the current one. */
 function selectOnly(path: string | null): void {
 	const selected = new Set(path === null ? [] : [path]);
-	setSlideSelection({ selected, current: path, anchor: path });
+	showSlides({ selected, current: path, anchor: path });
 }
 
 function selectRange(path: string): void {
@@ -69,14 +95,14 @@ function selectRange(path: string): void {
 	const from = anchor === null ? -1 : paths.indexOf(anchor);
 	const ends = [from === -1 ? paths.indexOf(path) : from, paths.indexOf(path)];
 	const selected = new Set(paths.slice(Math.min(...ends), Math.max(...ends) + 1));
-	setSlideSelection({ selected, current: path, anchor });
+	showSlides({ selected, current: path, anchor });
 }
 
 /** Adds a slide to the selection or removes it; the only selected slide stays. */
 function toggleSlide(path: string): void {
 	const { selected } = slideSelection();
 	if (!selected.has(path)) {
-		setSlideSelection({ selected: new Set([...selected, path]), current: path, anchor: path });
+		showSlides({ selected: new Set([...selected, path]), current: path, anchor: path });
 		return;
 	}
 	const left = slides()
@@ -84,7 +110,7 @@ function toggleSlide(path: string): void {
 		.filter((each) => each !== path && selected.has(each));
 	const last = left.at(-1);
 	if (last !== undefined) {
-		setSlideSelection({ selected: new Set(left), current: last, anchor: path });
+		showSlides({ selected: new Set(left), current: last, anchor: path });
 	}
 }
 
@@ -92,9 +118,36 @@ function toggleSlide(path: string): void {
 export function selectSlide(position: number, mode: SelectMode): void {
 	const slide = slides()[position - 1];
 	if (slide === undefined) throw new Error(t("problem.no-slide", { number: position }));
-	if (mode === "range") selectRange(slide.path);
-	else if (mode === "toggle") toggleSlide(slide.path);
-	else selectOnly(slide.path);
+	batch(() => {
+		setSelectionPane("slides");
+		if (mode === "range") selectRange(slide.path);
+		else if (mode === "toggle") toggleSlide(slide.path);
+		else selectOnly(slide.path);
+	});
+}
+
+/** Selects every slide; the current one stays. */
+export function selectAllSlides(): void {
+	const selected = new Set(slides().map((slide) => slide.path));
+	batch(() => {
+		setSelectionPane("slides");
+		showSlides({ ...slideSelection(), selected });
+	});
+}
+
+/** Selects the slide `steps` after the current one alone, or before it for a negative number. Past the ends it does nothing. */
+export function stepSlide(steps: number): void {
+	const position = currentPosition();
+	const slide = position === null ? undefined : slides()[position - 1 + steps];
+	if (slide !== undefined) selectOnly(slide.path);
+}
+
+/** Changes what is selected on the current slide. */
+export function selectOnSlide(selection: ObjectSelection): void {
+	batch(() => {
+		setSelectionPane("editor");
+		setObjectSelection(selection);
+	});
 }
 
 /** Whether the presentation has changes that no save has written. */
@@ -109,6 +162,7 @@ export function openPresentation(name: string, pack: OfficePackage): void {
 		setDocumentName(name);
 		setDocumentPackage(pack);
 		setSavedPackage(pack);
+		setSelectionPane("slides");
 		selectOnly(first?.path ?? null);
 	});
 }
@@ -119,7 +173,8 @@ export function closePresentation(): void {
 		setDocumentName("");
 		setDocumentPackage(null);
 		setSavedPackage(null);
-		setSlideSelection(NO_SLIDES);
+		setSelectionPane("slides");
+		showSlides(NO_SLIDES);
 		setProblem(null);
 	});
 }
@@ -130,6 +185,15 @@ export function changePresentation(pack: OfficePackage, path: string): void {
 	batch(() => {
 		setDocumentPackage(pack);
 		selectOnly(path);
+	});
+}
+
+/** Changes the presentation to `pack`, and what is selected on the current slide to `selection`. */
+export function changeSlide(pack: OfficePackage, selection: ObjectSelection): void {
+	readPresentation(pack);
+	batch(() => {
+		setDocumentPackage(pack);
+		selectOnSlide(selection);
 	});
 }
 

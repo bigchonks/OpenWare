@@ -18,9 +18,11 @@ import {
 	isSelected,
 	presentation,
 	problem,
+	selectionPane,
 	slideName,
 	slides,
 } from "./document.ts";
+import { editedObject, editedText, selectedObjects } from "./object-selection.ts";
 import type { DrawnObject } from "./objects.ts";
 import type { DrawnSlide, Layout, Master } from "./presentation.ts";
 import type { DrawnText } from "./text.ts";
@@ -150,7 +152,13 @@ export function documentState(status: string): DocumentState {
 		},
 		slides: slides().map((slide, index) => slideState(slide, index, masters)),
 		current: currentPosition(),
-		selection: { slides: selected, objects: [], editing: null, text: null, pane: "slides" },
+		selection: {
+			slides: selected,
+			objects: selectedObjects().map((object) => object.name),
+			editing: editedObject()?.name ?? null,
+			text: editedText(),
+			pane: selectionPane(),
+		},
 		view: "normal",
 		problem: problem(),
 		taskPane: null,

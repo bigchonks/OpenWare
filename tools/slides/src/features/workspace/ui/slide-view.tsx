@@ -1,4 +1,4 @@
-import { For, type JSX } from "solid-js";
+import { For, Index, type JSX } from "solid-js";
 import { themeColour } from "../../../model/colour.ts";
 import { presentation } from "../../../model/document.ts";
 import type { DrawnFill } from "../../../model/fill.ts";
@@ -26,7 +26,7 @@ function textColour({ master }: DrawnSlide): string {
 
 /**
  * A slide as the show draws it, `scale` pixels per point. With `editing` it shows the prompts of
- * its empty placeholders too and names its objects for assistive technology; without, it is a picture.
+ * its empty placeholders too, and its objects can be selected and edited; without, it is a picture.
  */
 export function SlideView(props: { slide: DrawnSlide; scale: number; editing?: boolean }) {
 	const size = () => presentation()?.size ?? { width: 0, height: 0 };
@@ -51,12 +51,13 @@ export function SlideView(props: { slide: DrawnSlide; scale: number; editing?: b
 			>
 				<div aria-hidden="true">
 					<For each={props.slide.behind}>
-						{(object) => <ObjectView object={object} prompts={false} />}
+						{(object) => <ObjectView object={object} editing={false} />}
 					</For>
 				</div>
-				<For each={props.slide.objects}>
-					{(object) => <ObjectView object={object} prompts={props.editing ?? false} />}
-				</For>
+				{/* By index, so that an object keeps its element, and the focus in it, as its text changes. */}
+				<Index each={props.slide.objects}>
+					{(object) => <ObjectView object={object()} editing={props.editing ?? false} />}
+				</Index>
 			</div>
 		</div>
 	);

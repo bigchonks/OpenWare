@@ -48,6 +48,7 @@ export function ThumbnailPane(props: { session: HeadlessSession }) {
 		event.preventDefault();
 		select(target, event.shiftKey ? "range" : "single");
 	};
+	const focusCurrent = () => list?.querySelector<HTMLElement>('[tabindex="0"]')?.focus();
 	const scale = () => {
 		const slideWidth = presentation()?.size.width ?? 0;
 		return slideWidth === 0 ? 0 : Math.max(0, width() - AROUND_PICTURE) / slideWidth;
@@ -94,6 +95,8 @@ export function ThumbnailPane(props: { session: HeadlessSession }) {
 			role="listbox"
 			aria-label={t("slides.name")}
 			aria-multiselectable="true"
+			tabindex="-1"
+			onFocus={focusCurrent}
 		>
 			<For each={slides()}>{(slide, index) => thumbnail(slide, () => index() + 1)}</For>
 		</div>
