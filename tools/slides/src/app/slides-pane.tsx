@@ -1,7 +1,7 @@
 import type { HeadlessSession } from "@openware/tool-sdk/headless";
-import { runCommand } from "../features/selection/index.ts";
 import { SlideDragging } from "../features/slides/index.ts";
 import { ThumbnailPane } from "../features/workspace/index.ts";
+import { runCommand } from "../model/session.ts";
 import { t } from "../text.ts";
 import { ContextMenu } from "./context-menu.tsx";
 import type { MenuEntry } from "./menu-list.tsx";

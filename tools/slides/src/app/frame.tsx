@@ -3,7 +3,6 @@ import type { HeadlessSession } from "@openware/tool-sdk/headless";
 import { Save, SquarePlus } from "lucide-solid";
 import { createMemo, createSignal, onMount } from "solid-js";
 import { requestSaveAs, SaveAsDialog, saveFile } from "../features/save/index.ts";
-import { runCommand, SelectionLayer } from "../features/selection/index.ts";
 import { layoutsNow } from "../features/slides/index.ts";
 import {
 	type Host,
@@ -12,14 +11,15 @@ import {
 	requestNew,
 	requestOpen,
 	SaveChangesDialog,
-	SlideEditor,
 	StatusBar,
 	startWorkspace,
 } from "../features/workspace/index.ts";
 import type { SlidesSessionState } from "../headless.ts";
 import { currentSlide, documentName } from "../model/document.ts";
 import { selectedObjects } from "../model/object-selection.ts";
+import { runCommand } from "../model/session.ts";
 import { t } from "../text.ts";
+import { EditorPane } from "./editor-pane.tsx";
 import { IconButton } from "./icon-button.tsx";
 import { MenuButton } from "./menu-button.tsx";
 import type { MenuAction, MenuEntry } from "./menu-list.tsx";
@@ -152,11 +152,7 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Slid
 					entries={[slides().add, slides().duplicate, slides().remove, slides().hide]}
 					isDisabled={isDisabled}
 				/>
-				<SlideEditor
-					overlay={(scale, region) => (
-						<SelectionLayer session={props.session} region={region()} scale={scale()} />
-					)}
-				/>
+				<EditorPane session={props.session} />
 			</div>
 			<StatusBar />
 			<SaveChangesDialog host={host} />

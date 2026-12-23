@@ -1,4 +1,4 @@
-import { currentSlide, objectSelection, selectOnSlide, type TextRange } from "./document.ts";
+import { currentSlide, objectSelection, selectOnSlide, type TextSelection } from "./document.ts";
 import type { DrawnObject } from "./objects.ts";
 
 /** The objects and those of the groups among them, back to front, each group before what it holds. */
@@ -24,7 +24,7 @@ export function editedObject(): DrawnObject | undefined {
 }
 
 /** The selected text of the object being edited, or null while none is. */
-export function editedText(): TextRange | null {
+export function editedText(): TextSelection | null {
 	return editedObject() === undefined ? null : objectSelection().text;
 }
 
@@ -34,6 +34,6 @@ export function selectObjects(names: Iterable<string>): void {
 }
 
 /** Edits the text of the object named, with `text` selected. */
-export function selectText(name: string, text: TextRange): void {
+export function selectText(name: string, text: TextSelection): void {
 	selectOnSlide({ names: new Set([name]), text });
 }

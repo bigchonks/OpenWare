@@ -1,4 +1,10 @@
-import { changeSlide, currentPosition, currentSlide, documentPackage } from "./document.ts";
+import {
+	changeSlide,
+	currentPosition,
+	currentSlide,
+	documentPackage,
+	type TextRange,
+} from "./document.ts";
 import { editedObject, editedText } from "./object-selection.ts";
 import { readPart, withPart } from "./package.ts";
 import { replaceText } from "./text-edit.ts";
@@ -14,20 +20,16 @@ function withText(shape: XmlElement, body: XmlElement): XmlElement {
 	return { ...shape, children: others.toSpliced(place, 0, body) };
 }
 
-/** Types over the selected text, or at the text cursor, which goes after what was typed. Does nothing while no text is edited. */
-export function typeText(typed: string): void {
-	const [pack, slide, object, range] = [
-		documentPackage(),
-		currentSlide(),
-		editedObject(),
-		editedText(),
-	];
+/** Types over `range` of the edited text, which is the selected text or the text cursor unless given. The cursor goes after what was typed. Does nothing while no text is edited. */
+export function typeText(typed: string, range: TextRange | null = editedText()): void {
+	const [pack, slide, object] = [documentPackage(), currentSlide(), editedObject()];
 	if (pack === null || slide === undefined || object === undefined || range === null) return;
 	if (typed === "" && range.start === range.end) return;
 	const shape = object.source;
 	const empty = element("p:txBody", {}, [element("a:bodyPr"), element("a:lstStyle")]);
 	const { body, cursor } = replaceText(findChild(shape, "p:txBody") ?? empty, {
-		...range,
+		start: range.start,
+		end: range.end,
 		typed,
 		slideNumber: currentPosition() ?? 0,
 	});

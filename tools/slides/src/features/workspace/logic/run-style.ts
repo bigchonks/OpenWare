@@ -1,5 +1,5 @@
+import { fontFamily } from "../../../shared/font-family.ts";
 import { cssColour } from "./css-colour.ts";
-import { fontFamily } from "./font-family.ts";
 
 interface Format {
 	readonly font: string;

@@ -1,8 +1,9 @@
+import { listen } from "../../../model/listen.ts";
 import { findObject, selectedObjects } from "../../../model/object-selection.ts";
-import { plainText } from "../../../model/text.ts";
+import { promptOf } from "../../../model/prompt.ts";
+import { runCommand, type Session } from "../../../model/session.ts";
 import { clickMode } from "../logic/click-mode.ts";
 import { clickedName } from "../logic/clicked-name.ts";
-import { listen, runCommand, type Session } from "../state.ts";
 
 /** The names of the objects at an element of the slide, from the innermost to the group around them all. */
 function objectsAt(target: Element | null): string[] {
@@ -15,8 +16,7 @@ function objectsAt(target: Element | null): string[] {
 function startsEditing(name: string, target: Element): boolean {
 	const object = findObject(name);
 	if (object === undefined || object.text === null) return false;
-	const isEmptyPlaceholder = object.placeholder !== null && plainText(object.text) === "";
-	return isEmptyPlaceholder || target.closest("p") !== null;
+	return promptOf(object) !== null || target.closest("p") !== null;
 }
 
 /** Whether the browser handles a press itself: with another button, or inside the text being edited, where it moves the cursor and selects text. */

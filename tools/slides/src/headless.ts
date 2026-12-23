@@ -2,6 +2,7 @@ import type { HeadlessSession } from "@openware/tool-sdk/headless";
 import { commands as save, savePresentation } from "./features/save/state.ts";
 import { commands as selection } from "./features/selection/state.ts";
 import { commands as slides } from "./features/slides/state.ts";
+import { commands as text } from "./features/text/state.ts";
 import {
 	openFile,
 	resetNumbering,
@@ -26,6 +27,7 @@ const COMMANDS = new Map<string, Command>(
 		...workspace,
 		...selection,
 		...slides,
+		...text,
 		"dialog.settings": { run: dialogSettings },
 	}),
 );
@@ -55,10 +57,10 @@ function state(): SlidesSessionState {
 }
 
 /** Does what a call asks. A problem it meets shows until the next call; a question is the interface's to ask. */
-async function answer<Result>(action: () => Result): Promise<Result> {
+async function answer<Result>(action: () => Result | Promise<Result>): Promise<Result> {
 	setProblem(null);
 	try {
-		return action();
+		return await action();
 	} catch (error) {
 		if (!(error instanceof Question) && error instanceof Error) setProblem(error.message);
 		throw error;

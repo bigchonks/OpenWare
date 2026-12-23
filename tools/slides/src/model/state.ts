@@ -21,10 +21,12 @@ import {
 	selectionPane,
 	slideName,
 	slides,
+	type TextRange,
 } from "./document.ts";
 import { editedObject, editedText, selectedObjects } from "./object-selection.ts";
 import type { DrawnObject } from "./objects.ts";
 import type { DrawnSlide, Layout, Master } from "./presentation.ts";
+import { promptOf } from "./prompt.ts";
 import type { DrawnText } from "./text.ts";
 
 // The part of Slides' state type that this build answers. Each type names the fields it has; a
@@ -49,6 +51,7 @@ type ObjectNow = Pick<
 	| "hidden"
 	| "fill"
 	| "line"
+	| "prompt"
 > & { readonly text: TextNow | null; readonly children: readonly ObjectNow[] };
 
 type SlideNow = Pick<Slide, "master" | "layout" | "name" | "hidden" | "section" | "notes"> & {
@@ -109,6 +112,7 @@ function objectState(object: DrawnObject): ObjectNow {
 		hidden: object.hidden,
 		fill: fillState(object.fill),
 		line: lineState(object.line),
+		prompt: promptOf(object),
 		text: object.text === null ? null : textState(object.text),
 		children: object.children.map(objectState),
 	};
@@ -139,10 +143,15 @@ function slideState(slide: DrawnSlide, index: number, masters: readonly Master[]
 	};
 }
 
+function rangeState({ start, end }: TextRange): TextRange {
+	return { start, end };
+}
+
 /** The state of the open presentation as plain data. `status` is what the status bar reads. */
 export function documentState(status: string): DocumentState {
 	const open = presentation();
 	const masters = open?.masters ?? [];
+	const text = editedText();
 	const selected = slides().flatMap((slide, index) => (isSelected(slide) ? [index + 1] : []));
 	return {
 		presentation: {
@@ -156,7 +165,7 @@ export function documentState(status: string): DocumentState {
 			slides: selected,
 			objects: selectedObjects().map((object) => object.name),
 			editing: editedObject()?.name ?? null,
-			text: editedText(),
+			text: text === null ? null : rangeState(text),
 			pane: selectionPane(),
 		},
 		view: "normal",

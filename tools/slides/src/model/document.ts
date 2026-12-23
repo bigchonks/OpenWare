@@ -26,12 +26,18 @@ export interface TextRange {
 	readonly end: number;
 }
 
+/** Selected text, or the text cursor. */
+export interface TextSelection extends TextRange {
+	/** Whether the text cursor is at the start of the selected text, as after selecting leftwards; it is at the end otherwise. */
+	readonly isBackward?: boolean;
+}
+
 /** What is selected on the current slide. */
 interface ObjectSelection {
 	/** The names of the selected objects. */
 	readonly names: ReadonlySet<string>;
 	/** The selected text of the one object whose text is being edited, or null while none is. */
-	readonly text: TextRange | null;
+	readonly text: TextSelection | null;
 }
 
 const NO_OBJECTS: ObjectSelection = { names: new Set(), text: null };

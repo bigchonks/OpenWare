@@ -1,8 +1,11 @@
 import { createEffect, on } from "solid-js";
-import { currentSlide, type TextRange } from "../../../model/document.ts";
+import { currentSlide, type TextRange, type TextSelection } from "../../../model/document.ts";
+import { listen } from "../../../model/listen.ts";
 import { editedText } from "../../../model/object-selection.ts";
+import { runCommand, type Session } from "../../../model/session.ts";
+import { keyDeletion } from "../logic/key-deletion.ts";
+import { keyMove } from "../logic/key-move.ts";
 import { typedText } from "../logic/typed-text.ts";
-import { listen, runCommand, type Session } from "../state.ts";
 
 type Place = readonly [node: Node, offset: number];
 
@@ -55,21 +58,32 @@ function charactersIn(text: Element, range: AbstractRange | undefined): TextRang
 	};
 }
 
-/** The characters the browser shows as selected. */
-function shownRange(text: Element): TextRange | undefined {
-	const selection = document.getSelection();
-	return charactersIn(text, selection?.rangeCount ? selection.getRangeAt(0) : undefined);
+/** Whether the browser's text cursor is at the start of what is selected. */
+function isBackward({ anchorNode, anchorOffset, isCollapsed }: Selection, range: Range): boolean {
+	const startsAtEnd = anchorNode === range.endContainer && anchorOffset === range.endOffset;
+	return startsAtEnd && !isCollapsed;
 }
 
-function isSame(one: TextRange | undefined, other: TextRange | null): boolean {
-	return one?.start === other?.start && one?.end === other?.end;
+/** The characters the browser shows as selected. */
+function shownRange(text: Element): TextSelection | undefined {
+	const selection = document.getSelection();
+	if (selection === null || selection.rangeCount === 0) return undefined;
+	const range = selection.getRangeAt(0);
+	const characters = charactersIn(text, range);
+	return characters && { ...characters, isBackward: isBackward(selection, range) };
+}
+
+function isSame(one: TextSelection | undefined, other: TextSelection | null): boolean {
+	const isSameWay = (one?.isBackward ?? false) === (other?.isBackward ?? false);
+	return one?.start === other?.start && one?.end === other?.end && isSameWay;
 }
 
 /** Moves the browser's text cursor and selection to a range of the editable text, unless they are there. */
-function showRange(text: Element, range: TextRange): void {
+function showRange(text: Element, range: TextSelection): void {
 	if (isSame(shownRange(text), range)) return;
 	const [start, end] = [placeOf(text, range.start), placeOf(text, range.end)];
-	document.getSelection()?.setBaseAndExtent(...start, ...end);
+	const [from, to] = range.isBackward ? [end, start] : [start, end];
+	document.getSelection()?.setBaseAndExtent(...from, ...to);
 }
 
 /** The text an input brings, such as typed characters or pasted text. */
@@ -88,9 +102,10 @@ class TextInput {
 		this.editedElement = editedElement;
 	}
 
-	private select(range: TextRange | undefined): void {
+	private select(range: TextSelection | undefined): void {
 		if (range === undefined || isSame(range, editedText())) return;
-		runCommand(this.session, "text.select", { ...range });
+		const { start, end, isBackward: backward = false } = range;
+		runCommand(this.session, "text.select", { start, end, backward });
 	}
 
 	private type(text: string): void {
@@ -103,14 +118,34 @@ class TextInput {
 		this.select(shownRange(text));
 	};
 
+	/** The browser tells of a selection it changed only later, when a menu may have the focus. */
+	readonly noteSelection = (): void => {
+		const text = this.editedElement();
+		if (text !== undefined) this.select(shownRange(text));
+	};
+
 	readonly input = (event: InputEvent): void => {
 		const text = this.editedElement();
 		if (text === undefined || this.isComposing) return;
 		event.preventDefault();
+		const deletion = keyDeletion(event.inputType);
+		if (deletion !== undefined) {
+			this.noteSelection();
+			runCommand(this.session, "text.delete", { ...deletion });
+			return;
+		}
 		const typed = typedText({ inputType: event.inputType, text: broughtText(event) });
 		if (typed === undefined) return;
 		this.select(charactersIn(text, event.getTargetRanges()[0]));
 		this.type(typed);
+	};
+
+	readonly press = (event: KeyboardEvent): void => {
+		const move = keyMove(event);
+		if (this.editedElement() === undefined || move === undefined || event.isComposing) return;
+		event.preventDefault();
+		this.noteSelection();
+		runCommand(this.session, "text.move", { ...move });
 	};
 
 	/** While an input method composes, the browser changes the page itself. What it ends with is typed then. */
@@ -136,12 +171,12 @@ function isFocusElsewhere(): boolean {
 
 /**
  * Lets a person type in the object whose text is edited. The browser draws the text cursor and
- * moves it; each change to the text runs as a command, which draws the text again.
+ * moves it by characters and lines; each change to the text runs as a command, which draws the text again.
  */
 export function TextEditing(props: { session: Session; region: HTMLElement | undefined }) {
 	const editedElement = () =>
 		props.region?.querySelector<HTMLElement>("[contenteditable]") ?? undefined;
-	const showCursor = (range: TextRange) => {
+	const showCursor = (range: TextSelection) => {
 		const text = editedElement();
 		if (text === undefined) return;
 		text.focus({ preventScroll: true });
@@ -154,8 +189,16 @@ export function TextEditing(props: { session: Session; region: HTMLElement | und
 			else if (before?.[0] && !isFocusElsewhere()) props.region?.focus({ preventScroll: true });
 		}),
 	);
+	/** Shows the selection again where the focus comes back from a menu, as the browser may have lost it. */
+	const showAgain = () => {
+		const range = editedText();
+		if (range !== null) showCursor(range);
+	};
 	const input = new TextInput(props.session, editedElement);
 	listen(() => document, "selectionchange", input.followSelection);
+	listen(() => props.region, "focusin", showAgain);
+	listen(() => props.region, "contextmenu", input.noteSelection);
+	listen(() => props.region, "keydown", input.press);
 	listen(() => props.region, "beforeinput", input.input);
 	listen(() => props.region, "compositionstart", input.startComposing);
 	listen(() => props.region, "compositionend", input.endComposing);

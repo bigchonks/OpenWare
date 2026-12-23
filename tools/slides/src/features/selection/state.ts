@@ -1,9 +1,8 @@
-import type { HeadlessSession } from "@openware/tool-sdk/headless";
-import { createEffect, onCleanup } from "solid-js";
 import {
 	choice,
 	finiteNumber,
 	offsetNumber,
+	optionalFlag,
 	optionalText,
 	textList,
 	wholeNumber,
@@ -107,13 +106,15 @@ function editedNow(): DrawnObject {
 	return object;
 }
 
+/** Selects characters. With `backward`, as when a person selects leftwards, the text cursor is at their start. */
 function selectCharacters(args: Arguments): void {
 	const name = optionalText(args, "object");
 	const object = name === undefined ? editedNow() : objectNamed(name);
 	const start = offsetIn(object, args, "start");
 	const end = offsetIn(object, args, "end");
 	if (end < start) throw new Error(t("problem.text-range"));
-	selectText(object.name, { start, end });
+	const isBackward = optionalFlag(args, "backward") ?? false;
+	selectText(object.name, { start, end, isBackward });
 }
 
 function selectAll(): void {
@@ -125,30 +126,6 @@ function selectAll(): void {
 function selectNone(): void {
 	const edited = editedObject();
 	selectObjects(edited === undefined ? [] : [edited.name]);
-}
-
-/** The session that the interface runs its commands through. */
-export type Session = Pick<HeadlessSession, "run">;
-
-/** Runs a command for the interface; the alert already shows any problem it met. */
-export function runCommand(session: Session, command: string, args: Arguments = {}): void {
-	session.run(command, args).catch(() => undefined);
-}
-
-type Events = GlobalEventHandlersEventMap;
-
-/** Answers an event of an element, or of the page, for as long as the component calling this is shown. */
-export function listen<Type extends keyof Events>(
-	target: () => Pick<HTMLElement, "addEventListener" | "removeEventListener"> | undefined,
-	type: Type,
-	answer: (event: Events[Type]) => void,
-): void {
-	createEffect(() => {
-		const element = target();
-		if (element === undefined) return;
-		element.addEventListener(type, answer);
-		onCleanup(() => element.removeEventListener(type, answer));
-	});
 }
 
 export const commands: Commands = {

@@ -1,10 +1,8 @@
 import { Index, Show } from "solid-js";
 import { editedObject } from "../../../model/object-selection.ts";
 import type { DrawnObject } from "../../../model/objects.ts";
-import { plainText } from "../../../model/text.ts";
+import { promptOf } from "../../../model/prompt.ts";
 import { objectPlace } from "../../../shared/object-place.ts";
-import { t } from "../../../text.ts";
-import { promptKey } from "../logic/prompt-key.ts";
 import { ObjectShape } from "./object-shape.tsx";
 import { ObjectText } from "./object-text.tsx";
 import "./object-view.css";
@@ -19,10 +17,6 @@ const PLACES: ReadonlySet<string> = new Set([
 	"ink",
 	"other",
 ]);
-
-function isEmptyPlaceholder({ placeholder, text }: DrawnObject): boolean {
-	return placeholder !== null && text !== null && plainText(text) === "";
-}
 
 /** What an object shows inside its frame, other than the objects of a group. */
 function ObjectContent(props: {
@@ -60,17 +54,13 @@ export function ObjectView(props: {
 	origin?: { left: number; top: number };
 }) {
 	const isEdited = () => props.editing && editedObject()?.name === props.object.name;
-	const isEmpty = () => props.editing && isEmptyPlaceholder(props.object);
-	const prompt = () => {
-		const { placeholder } = props.object;
-		const shows = placeholder !== null && isEmpty() && !isEdited();
-		return shows ? t(promptKey(placeholder)) : undefined;
-	};
+	const ownPrompt = () => (props.editing ? promptOf(props.object) : null);
+	const prompt = () => (isEdited() ? undefined : (ownPrompt() ?? undefined));
 	return (
 		<Show when={!props.object.hidden}>
 			<fieldset
 				class="object-view"
-				classList={{ "object-view--empty": isEmpty() }}
+				classList={{ "object-view--empty": ownPrompt() !== null }}
 				aria-label={props.object.name}
 				data-object={props.editing ? props.object.name : undefined}
 				style={objectPlace(props.object, props.origin)}

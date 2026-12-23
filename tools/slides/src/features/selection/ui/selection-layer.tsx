@@ -1,16 +1,16 @@
 import { currentSlide } from "../../../model/document.ts";
 import { selectedObjects } from "../../../model/object-selection.ts";
-import type { Session } from "../state.ts";
+import type { Session } from "../../../model/session.ts";
 import { EditorKeys } from "./editor-keys.tsx";
 import { Marquee } from "./marquee.tsx";
 import { ObjectClicks } from "./object-clicks.tsx";
 import { ObjectFrames } from "./object-frames.tsx";
-import { TextEditing } from "./text-editing.tsx";
 import "./selection-layer.css";
 
 /**
  * What the slide editor shows over the slide, `scale` pixels per point: the frames of the selected
- * objects. In `region`, the slide editor, it makes clicks, drags and keys select objects and text.
+ * objects. In `region`, the slide editor, it makes clicks, drags and keys select objects and put the text cursor
+ * in their text.
  */
 export function SelectionLayer(props: {
 	session: Session;
@@ -28,7 +28,6 @@ export function SelectionLayer(props: {
 			<ObjectClicks session={props.session} region={props.region} />
 			<Marquee session={props.session} region={props.region} scale={props.scale} />
 			<EditorKeys session={props.session} region={props.region} />
-			<TextEditing session={props.session} region={props.region} />
 		</div>
 	);
 }

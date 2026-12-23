@@ -1,8 +1,9 @@
 import { createSignal, Show } from "solid-js";
+import { listen } from "../../../model/listen.ts";
+import { runCommand, type Session } from "../../../model/session.ts";
 import { objectPlace } from "../../../shared/object-place.ts";
 import { clickMode } from "../logic/click-mode.ts";
 import { draggedArea } from "../logic/dragged-area.ts";
-import { listen, runCommand, type Session } from "../state.ts";
 import "./marquee.css";
 
 function pointOf(event: MouseEvent): { x: number; y: number } {

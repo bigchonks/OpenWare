@@ -1,5 +1,6 @@
+import { listen } from "../../../model/listen.ts";
 import { editedText, selectedObjects } from "../../../model/object-selection.ts";
-import { listen, runCommand, type Session } from "../state.ts";
+import { runCommand, type Session } from "../../../model/session.ts";
 
 type Keys = Readonly<Record<string, (session: Session) => void>>;
 

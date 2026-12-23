@@ -1,7 +1,7 @@
 import { loadFont } from "@openware/typesetting";
 import { For, type JSX } from "solid-js";
 import type { DrawnParagraph, DrawnText } from "../../../model/text.ts";
-import { fontFamily } from "../logic/font-family.ts";
+import { fontFamily } from "../../../shared/font-family.ts";
 import { paragraphStyle } from "../logic/paragraph-style.ts";
 import { runStyle } from "../logic/run-style.ts";
 import "./object-text.css";
