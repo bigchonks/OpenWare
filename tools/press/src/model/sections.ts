@@ -18,7 +18,9 @@ interface Column {
 /** A section's page setup and which of the body's paragraphs are in it. */
 export interface Section
 	extends Pick<PressSection, "width" | "height" | "orientation" | "margins"> {
-	/** The number of its last paragraph. */
+	/** The w:sectPr that holds its page setup, or undefined for a body without one. */
+	readonly element: XmlElement | undefined;
+	/** The number of its last paragraph, infinity for the last section. */
 	readonly last: number;
 	/** How it starts: nextPage, continuous, nextColumn, evenPage or oddPage. */
 	readonly start: string;
@@ -87,6 +89,7 @@ function readSection(section: XmlElement | undefined, last: number): Section {
 	};
 	const text = Math.max(LEAST_WIDTH, width - margins.left - margins.right);
 	return {
+		element: section,
 		width,
 		height,
 		orientation: size?.attributes["w:orient"] === "landscape" ? "landscape" : "portrait",

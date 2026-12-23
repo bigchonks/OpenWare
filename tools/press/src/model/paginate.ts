@@ -46,6 +46,42 @@ function groupBoxes(boxes: readonly Box[]): Box[][] {
 	return groups;
 }
 
+/** Boxes in columns of a height, those that stay together in one, or undefined when they take more columns or height. */
+function fillColumns(
+	boxes: readonly Box[],
+	{ count, height }: { count: number; height: number },
+): Box[][] | undefined {
+	const fits = (column: readonly Box[]) =>
+		stackHeight(stackBoxes(column)) - (column.at(-1)?.after ?? 0) <= height + 0.01;
+	const columns: Box[][] = [];
+	for (const group of groupBoxes(boxes)) {
+		const joined = [...(columns.at(-1) ?? []), ...group];
+		if (columns.length > 0 && fits(joined)) columns[columns.length - 1] = joined;
+		else if (columns.length < count && fits(group)) columns.push(group);
+		else return undefined;
+	}
+	return columns;
+}
+
+/** How often the height of level columns is halved in on, to less than a tenth of a point on any page. */
+const LEVEL_STEPS = 16;
+
+/** Boxes in the lowest columns that hold them, or undefined when none within `height` do. */
+function levelColumns(
+	boxes: readonly Box[],
+	{ count, height }: { count: number; height: number },
+): Box[][] | undefined {
+	let level = fillColumns(boxes, { count, height });
+	let [low, high] = [0, height];
+	for (let step = 0; step < LEVEL_STEPS && level !== undefined; step += 1) {
+		const middle = (low + high) / 2;
+		const lower = fillColumns(boxes, { count, height: middle });
+		if (lower === undefined) low = middle;
+		else [level, high] = [lower, middle];
+	}
+	return level;
+}
+
 /** The part of a row's cells that fits in `room`, and the rest. */
 function cutRow(row: RowBox, room: number): [RowBox, RowBox | undefined] {
 	const part = (cells: readonly CellBox[], height: number): RowBox => ({ ...row, cells, height });
@@ -76,6 +112,8 @@ export class Paginator {
 	private readonly laid: { section: number; regions: Region[] }[] = [];
 	private section = 0;
 	private column = 0;
+	/** The place of the section's first region on the page. */
+	private firstRegion = 0;
 	/** Where the columns of the section start on the page, below what is on it already. */
 	private top = 0;
 	private bottom = 0;
@@ -93,6 +131,7 @@ export class Paginator {
 			this.section = index;
 			this.startSection(setup);
 			this.fillSection(setup, index);
+			if (setup.columns.length > 1 && this.continuesPage(index + 1)) this.levelSection();
 		});
 		return this.laid;
 	}
@@ -103,12 +142,19 @@ export class Paginator {
 		return setup;
 	}
 
+	/** Whether the section at a place starts on the page that the one before it ends on. */
+	private continuesPage(index: number): boolean {
+		const before = this.document.sections[index - 1];
+		const setup = this.document.sections[index];
+		const samePaper = before?.width === setup?.width && before?.height === setup?.height;
+		return before !== undefined && setup?.start === "continuous" && samePaper;
+	}
+
 	private startSection(setup: OpenSection): void {
-		const before = this.document.sections[this.section - 1];
-		const samePaper = before?.width === setup.width && before.height === setup.height;
-		if (setup.start === "continuous" && samePaper && this.laid.length > 0) {
+		if (this.continuesPage(this.section)) {
 			this.top = this.lowest;
 			this.column = 0;
+			this.firstRegion = this.laid.at(-1)?.regions.length ?? 0;
 			this.openRegion();
 			return;
 		}
@@ -134,6 +180,24 @@ export class Paginator {
 
 	private fillSection(setup: OpenSection, index: number): void {
 		for (const group of groupBoxes(this.boxesOf(setup, index))) this.addGroup(group);
+	}
+
+	/** Makes the section's columns on the page end level, unless a column break ends one of them. */
+	private levelSection(): void {
+		const regions = this.laid.at(-1)?.regions ?? [];
+		const own = regions.slice(this.firstRegion);
+		const boxes = own.flatMap((region) => region.boxes.map(({ box }) => box));
+		if (boxes.some((box) => box.kind === "line" && box.line.ended === "column")) return;
+		const count = this.setup.columns.length;
+		const level = levelColumns(boxes, { count, height: this.bottom - this.top });
+		if (level === undefined) return;
+		regions.splice(this.firstRegion);
+		this.lowest = this.top;
+		level.forEach((column, index) => {
+			this.column = index;
+			this.openRegion();
+			for (const box of column) this.place(box);
+		});
 	}
 
 	private addGroup(group: readonly Box[]): void {
@@ -212,6 +276,7 @@ export class Paginator {
 		const { height, margins, distance } = this.setup;
 		this.laid.push({ section: this.section, regions: [] });
 		this.column = 0;
+		this.firstRegion = 0;
 		this.top = Math.max(margins.top, distance.header + this.headerHeight("header"));
 		const foot = Math.max(margins.bottom, distance.footer + this.headerHeight("footer"));
 		this.bottom = Math.max(this.top + LEAST_HEIGHT, height - foot);

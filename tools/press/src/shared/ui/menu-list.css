@@ -22,6 +22,14 @@
 	border: 0;
 }
 
+.menu-list__group {
+	display: grid;
+	min-inline-size: max-content;
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+
 .menu__list .menu-list__colours .menu-list__colour {
 	min-block-size: 0;
 	block-size: var(--openware-space-5);

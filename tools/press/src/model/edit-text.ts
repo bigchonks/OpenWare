@@ -7,6 +7,7 @@ import {
 	splitSpans,
 	textRuns,
 } from "./edit-inline.ts";
+import { keepShownHeaders } from "./edit-sections.ts";
 import { listProperty, movedIn, movedOut, withIndent, withLevelMoved } from "./indents.ts";
 import { contentOf, readElements, readInline } from "./inline.ts";
 import type { ParagraphData } from "./looks.ts";
@@ -150,11 +151,12 @@ function typedInside(
 
 /** Types text in place of a range, each "\n" in it starting a paragraph, in the formatting `format` or else that beside it. */
 export function replaceRange(
-	document: OpenDocument,
+	before: OpenDocument,
 	range: PressRange,
 	text: string,
 	format: XmlElement | null = null,
 ): Change {
+	const document = keepShownHeaders(before, range);
 	const story = storyAt(document, range.in);
 	const ends = cutRange(story, range);
 	const lines = text.split("\n");

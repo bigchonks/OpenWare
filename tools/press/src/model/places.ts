@@ -30,6 +30,11 @@ export function isCell(where: Where): where is Extract<PressIn, { table: number 
 	return where !== null && "table" in where;
 }
 
+/** Whether a text is the body or a cell of one of its tables, however deep. */
+export function isInBody(where: Where): boolean {
+	return where === null || (isCell(where) && isInBody(where.in ?? null));
+}
+
 /** The text that `in` names, however it was given. Throws when the document has none there. */
 function findStory(document: OpenDocument, where: unknown, depth = 0): Story {
 	if (where === undefined || where === null) return document.body;

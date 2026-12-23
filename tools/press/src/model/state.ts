@@ -23,7 +23,7 @@ import { readInline } from "./inline.ts";
 import { type Layout, layOut, type PlacedLine, type PlacedObject } from "./layout.ts";
 import type { LookedPiece } from "./looks.ts";
 import { lineAt } from "./movement.ts";
-import type { OpenDocument, OpenSection } from "./open-document.ts";
+import type { OpenDocument } from "./open-document.ts";
 import { storyAt } from "./places.ts";
 import { rangeOf, type Selection } from "./selection.ts";
 import { type ParagraphBlock, paragraphsWithin, type Story, type TableBlock } from "./stories.ts";
@@ -129,8 +129,12 @@ function blockStates(layout: Layout, story: Story): BlockState[] {
 	);
 }
 
-function sectionState({ width, height, orientation, margins }: OpenSection) {
-	return { width, height, orientation, margins };
+function sectionStates({ body, sections }: OpenDocument) {
+	return sections.map(({ width, height, orientation, margins, last }, index) => ({
+		...{ width, height, orientation, margins },
+		first: (sections[index - 1]?.last ?? 0) + 1,
+		last: Math.min(last, body.paragraphs.length),
+	}));
 }
 
 /** The text of a page's lines, "\n" between paragraphs, without breaks and the hidden text that does not show. */
@@ -276,7 +280,7 @@ export function documentState() {
 			name: documentName(),
 			unsaved: hasUnsavedChanges(),
 			theme: { name, colours, fonts },
-			sections: document.sections.map(sectionState),
+			sections: sectionStates(document),
 		},
 		body: blockStates(layout, document.body),
 		texts: document.stories

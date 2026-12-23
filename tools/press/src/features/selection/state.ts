@@ -1,5 +1,5 @@
 import type { PressPlace } from "@openware/tool-sdk/headless";
-import { choice, flag } from "../../model/arguments.ts";
+import { choice, flag, requiredChoice } from "../../model/arguments.ts";
 import { sentenceAround, wordAround } from "../../model/boundaries.ts";
 import type { Arguments, Command, Commands } from "../../model/command.ts";
 import { currentDocument, select, selection } from "../../model/document.ts";
@@ -123,10 +123,8 @@ function collapsed(selected: TextSelection, to: string): TextSelection | undefin
 
 const move: Command = {
 	run(args) {
-		const to = choice(args, "to", { choices: MOVES, usual: undefined });
+		const to = requiredChoice(args, "to", MOVES);
 		const extend = flag(args, "extend");
-		if (to === undefined)
-			throw new Error(t("problem.choice", { name: "to", choices: MOVES.join(", ") }));
 		const selected = selection();
 		if (selected.kind === "objects") return;
 		const edge = extend ? undefined : collapsed(selected, to);

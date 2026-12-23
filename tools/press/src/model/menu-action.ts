@@ -12,6 +12,8 @@ export interface MenuAction {
 	readonly colour?: string;
 	/** The colours of the group it only names. */
 	readonly colours?: readonly MenuAction[];
+	/** The actions of the group it only names, one below another. */
+	readonly group?: readonly MenuAction[];
 	/** The actions of the submenu it opens instead of running. */
 	readonly submenu?: readonly MenuAction[];
 	run?(): void;

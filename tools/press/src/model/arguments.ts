@@ -21,6 +21,17 @@ export function choice<Choice extends string, Usual extends Choice | undefined>(
 	throw new Error(t("problem.choice", { name, choices: choices.join(", ") }));
 }
 
+/** The one of `choices` an argument holds. Throws when it holds anything else or is left out. */
+export function requiredChoice<Choice extends string>(
+	args: Arguments,
+	name: string,
+	choices: readonly Choice[],
+): Choice {
+	const chosen = choice(args, name, { choices, usual: undefined });
+	if (chosen !== undefined) return chosen;
+	throw new Error(t("problem.choice", { name, choices: choices.join(", ") }));
+}
+
 /** Whether an argument is true, or undefined when it is left out. Throws when it holds anything else. */
 export function optionalFlag(args: Arguments, name: string): boolean | undefined {
 	const value = args[name];

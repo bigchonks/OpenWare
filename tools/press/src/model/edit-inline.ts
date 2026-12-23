@@ -239,15 +239,25 @@ export function cleanText(text: string): string {
 		);
 }
 
+/** The codes that breaks are typed as. Text from outside never holds the last two, which cleanText leaves out. */
+export const PAGE_BREAK = "\f";
+export const COLUMN_BREAK = "\u000E";
+export const WRAPPING_BREAK = "\u000F";
+
 const BREAKS: Readonly<Record<string, XmlElement>> = {
 	"\t": element("w:tab"),
 	"\v": element("w:br"),
-	"\f": element("w:br", { "w:type": "page" }),
+	[PAGE_BREAK]: element("w:br", { "w:type": "page" }),
+	[COLUMN_BREAK]: element("w:br", { "w:type": "column" }),
+	[WRAPPING_BREAK]: element("w:br", { "w:type": "textWrapping", "w:clear": "all" }),
 };
+
+/** Finds each code of BREAKS as a part of its own. */
+const BREAK_CODES = new RegExp(`([${Object.keys(BREAKS).join("")}])`);
 
 /** A run of one line of text with the formatting `properties`, or none for no text. */
 export function textRuns(text: string, properties: XmlElement | undefined): XmlElement[] {
-	const parts = text.split(/([\t\v\f])/).filter((part) => part !== "");
+	const parts = text.split(BREAK_CODES).filter((part) => part !== "");
 	if (parts.length === 0) return [];
 	const content = parts.map((part) => BREAKS[part] ?? textElement(part));
 	const own = properties === undefined ? [] : [properties];

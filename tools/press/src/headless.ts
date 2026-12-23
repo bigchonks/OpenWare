@@ -1,5 +1,6 @@
 import type { HeadlessSession } from "@openware/tool-sdk/headless";
 import { commands as aligning } from "./features/alignment/state.ts";
+import { commands as breaking } from "./features/breaks/state.ts";
 import { commands as formatting, startFontChoices } from "./features/font/state.ts";
 import { commands as marking } from "./features/formatting-marks/state.ts";
 import { commands as indenting } from "./features/indents/state.ts";
@@ -38,6 +39,7 @@ const COMMANDS = new Map<string, Command>(
 		...spacing,
 		...indenting,
 		...marking,
+		...breaking,
 		...undoing,
 		...tracking,
 		"dialog.settings": { run: dialogSettings },
@@ -84,7 +86,10 @@ function state(): PressSessionState {
 		disabled: disabledCommands(),
 		pressed: pressedButtons(),
 		problem: problem(),
-		menus: [t("menu.file"), t("menu.edit"), t("menu.format"), t("menu.view")],
+		menus: [
+			...[t("menu.file"), t("menu.edit"), t("menu.insert")],
+			...[t("menu.format"), t("menu.layout"), t("menu.view")],
+		],
 	};
 }
 

@@ -5,7 +5,7 @@ import "./menu-list.css";
 
 /** The items of a list that can be chosen, without those of its submenus. */
 function itemsOf(list: HTMLElement): HTMLElement[] {
-	const holders = [":scope", ":scope > .menu", ":scope > .menu-list__colours"];
+	const holders = [":scope", ":scope > .menu", ":scope > fieldset"];
 	const items = holders.map((holder) => `${holder} > [role^='menuitem']:enabled`);
 	return [...list.querySelectorAll<HTMLElement>(items.join())];
 }
@@ -88,16 +88,22 @@ function ColourItem(props: ItemProps) {
 	);
 }
 
-/** Colours in rows under the name of their group. */
-function ColourGroup(props: ItemProps) {
+/** Items under the name of their group: colours in rows, others one below another. */
+function ItemGroup(props: ItemProps) {
 	return (
 		<>
 			<p class="menu-list__heading" aria-hidden="true">
 				{props.action.label}
 			</p>
-			<fieldset class="menu-list__colours" aria-label={props.action.label}>
+			<fieldset
+				class={props.action.group === undefined ? "menu-list__colours" : "menu-list__group"}
+				aria-label={props.action.label}
+			>
 				<For each={props.action.colours}>
 					{(colour) => <ColourItem action={colour} onChoose={props.onChoose} />}
+				</For>
+				<For each={props.action.group}>
+					{(action) => <Item action={action} onChoose={props.onChoose} />}
 				</For>
 			</fieldset>
 		</>
@@ -128,6 +134,7 @@ function SubmenuItem(props: ItemProps) {
 				type="button"
 				role="menuitem"
 				tabindex="-1"
+				disabled={props.action.disabled}
 				aria-haspopup="menu"
 				aria-expanded={open()}
 				onMouseDown={(event) => event.preventDefault()}
@@ -192,8 +199,8 @@ export function MenuList(props: {
 							<Match when={action.submenu !== undefined}>
 								<SubmenuItem action={action} onChoose={props.onChoose} />
 							</Match>
-							<Match when={action.colours !== undefined}>
-								<ColourGroup action={action} onChoose={props.onChoose} />
+							<Match when={(action.colours ?? action.group) !== undefined}>
+								<ItemGroup action={action} onChoose={props.onChoose} />
 							</Match>
 						</Switch>
 					)}
