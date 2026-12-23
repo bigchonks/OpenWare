@@ -1,0 +1,291 @@
+import type { SlidesObjectKind } from "@openware/tool-sdk/headless";
+import type { DrawingContext } from "./colour.ts";
+import {
+	type DrawnFill,
+	type DrawnLine,
+	imageOf,
+	NO_FILL,
+	ownFill,
+	readLine,
+	referencedFill,
+} from "./fill.ts";
+import {
+	identityOf,
+	isTitle,
+	layoutPlaceholder,
+	masterPlaceholder,
+	membersOf,
+	type Placeholder,
+	placeholderOf,
+	shapesOf,
+} from "./placeholder.ts";
+import { type DrawnText, fontReferenceStyle, readText } from "./text.ts";
+import { pointsOf } from "./units.ts";
+import {
+	booleanAttribute,
+	childElements,
+	childrenNamed,
+	findChild,
+	numberAttribute,
+	type XmlElement,
+} from "./xml.ts";
+
+interface Frame {
+	readonly left: number;
+	readonly top: number;
+	readonly width: number;
+	readonly height: number;
+}
+
+/** A preset geometry: its a:prstGeom name, and the values of its adjustments by name. */
+interface Geometry {
+	readonly preset: string;
+	readonly adjustments: Readonly<Record<string, number>>;
+}
+
+/** An object of a slide, layout or master as the state tells it, with what drawing it takes. */
+export interface DrawnObject extends Frame {
+	readonly name: string;
+	readonly kind: SlidesObjectKind;
+	/** Its placeholder's type as p:ph names it, or null for an object that is no placeholder. */
+	readonly placeholder: string | null;
+	readonly rotation: number;
+	readonly flipH: boolean;
+	readonly flipV: boolean;
+	readonly hidden: boolean;
+	readonly fill: DrawnFill;
+	readonly line: DrawnLine;
+	readonly text: DrawnText | null;
+	readonly children: readonly DrawnObject[];
+	readonly geometry: Geometry;
+	/** The path of a picture's image. */
+	readonly image: string | null;
+}
+
+/** A slide, layout or master part with what its objects take their formatting from. */
+export interface Sheet {
+	readonly root: XmlElement;
+	/** The layout its placeholders follow; undefined for a layout or master. */
+	readonly layout: XmlElement | undefined;
+	/** The master its placeholders follow; undefined for a master. */
+	readonly master: XmlElement | undefined;
+	readonly context: DrawingContext;
+	/** The master's p:txStyles. */
+	readonly textStyles: XmlElement | undefined;
+	/** The presentation's p:defaultTextStyle. */
+	readonly defaultStyle: XmlElement | undefined;
+	/** The slide's position, from 1. */
+	readonly number: number;
+}
+
+/** How a group's own coordinates lie on the slide: scaled, then moved, in points. */
+interface Mapping {
+	readonly scaleX: number;
+	readonly scaleY: number;
+	readonly left: number;
+	readonly top: number;
+}
+
+const ON_SLIDE: Mapping = { scaleX: 1, scaleY: 1, left: 0, top: 0 };
+const RECTANGLE: Geometry = { preset: "rect", adjustments: {} };
+
+/** What a graphic frame holds, by the last word of its a:graphicData's uri. */
+const GRAPHICS: Readonly<Record<string, SlidesObjectKind>> = {
+	table: "table",
+	chart: "chart",
+	chartex: "chart",
+	diagram: "smartart",
+};
+
+function pictureKind(shape: XmlElement): SlidesObjectKind {
+	const properties = findChild(identityOf(shape), "p:nvPr");
+	if (findChild(properties, "a:videoFile") !== undefined) return "video";
+	return findChild(properties, "a:audioFile") === undefined ? "picture" : "audio";
+}
+
+function objectKind(shape: XmlElement): SlidesObjectKind {
+	switch (shape.name) {
+		case "p:sp": {
+			const box = findChild(shape, "p:nvSpPr/p:cNvSpPr");
+			return booleanAttribute(box, "txBox") ? "text-box" : "shape";
+		}
+		case "p:cxnSp":
+			return "connector";
+		case "p:pic":
+			return pictureKind(shape);
+		case "p:grpSp":
+			return "group";
+		case "p:graphicFrame": {
+			const uri = findChild(shape, "a:graphic/a:graphicData")?.attributes.uri ?? "";
+			return GRAPHICS[uri.split("/").at(-1) ?? ""] ?? "other";
+		}
+		default:
+			return "other";
+	}
+}
+
+/** The shape to read: itself, or the one that an mc:AlternateContent offers first. */
+function chosenShape(shape: XmlElement): XmlElement {
+	if (shape.name !== "mc:AlternateContent") return shape;
+	const offered = childElements(shape).flatMap(childElements);
+	return offered.find((each) => identityOf(each) !== undefined) ?? shape;
+}
+
+/** The element holding a shape's frame, fill and geometry. */
+function propertiesOf(shape: XmlElement | undefined): XmlElement | undefined {
+	return findChild(shape, shape?.name === "p:grpSp" ? "p:grpSpPr" : "p:spPr");
+}
+
+/** An object's a:xfrm: its own, or the one of the first placeholder it follows that has one. */
+function transformOf(followed: readonly XmlElement[]): XmlElement | undefined {
+	for (const shape of followed) {
+		const transform = findChild(propertiesOf(shape), "a:xfrm") ?? findChild(shape, "p:xfrm");
+		if (transform !== undefined) return transform;
+	}
+	return undefined;
+}
+
+function readFrame(transform: XmlElement | undefined, mapping: Mapping): Frame {
+	const [offset, extent] = [findChild(transform, "a:off"), findChild(transform, "a:ext")];
+	return {
+		left: mapping.left + pointsOf(numberAttribute(offset, "x", 0)) * mapping.scaleX,
+		top: mapping.top + pointsOf(numberAttribute(offset, "y", 0)) * mapping.scaleY,
+		width: pointsOf(numberAttribute(extent, "cx", 0)) * mapping.scaleX,
+		height: pointsOf(numberAttribute(extent, "cy", 0)) * mapping.scaleY,
+	};
+}
+
+/** How the coordinates of the objects inside a group lie on the slide. */
+function childMapping(transform: XmlElement | undefined, frame: Frame): Mapping {
+	const [offset, extent] = [findChild(transform, "a:chOff"), findChild(transform, "a:chExt")];
+	const width = pointsOf(numberAttribute(extent, "cx", 0));
+	const height = pointsOf(numberAttribute(extent, "cy", 0));
+	const scaleX = width === 0 ? 1 : frame.width / width;
+	const scaleY = height === 0 ? 1 : frame.height / height;
+	return {
+		scaleX,
+		scaleY,
+		left: frame.left - pointsOf(numberAttribute(offset, "x", 0)) * scaleX,
+		top: frame.top - pointsOf(numberAttribute(offset, "y", 0)) * scaleY,
+	};
+}
+
+/** A guide's value when its formula is a plain number, as an adjustment's is. */
+function adjustment(guide: XmlElement): readonly [string, number] | undefined {
+	const value = /^val (-?\d+)$/.exec(guide.attributes.fmla ?? "")?.[1];
+	return value === undefined ? undefined : [guide.attributes.name ?? "", Number(value)];
+}
+
+function readGeometry(followed: readonly XmlElement[]): Geometry {
+	for (const shape of followed) {
+		const preset = findChild(propertiesOf(shape), "a:prstGeom");
+		if (preset === undefined) continue;
+		const guides = childrenNamed(findChild(preset, "a:avLst"), "a:gd");
+		return {
+			preset: preset.attributes.prst ?? "rect",
+			adjustments: Object.fromEntries(guides.map(adjustment).filter((each) => each !== undefined)),
+		};
+	}
+	return RECTANGLE;
+}
+
+function readFill(followed: readonly XmlElement[], sheet: Sheet): DrawnFill {
+	for (const shape of followed) {
+		const fill = ownFill(propertiesOf(shape), sheet.context);
+		if (fill !== undefined) return fill;
+	}
+	const reference = findChild(followed[0], "p:style/a:fillRef");
+	return reference === undefined ? NO_FILL : referencedFill(reference, sheet.context);
+}
+
+function lineOf(followed: readonly XmlElement[], sheet: Sheet): DrawnLine {
+	const lines = followed.map((shape) => findChild(propertiesOf(shape), "a:ln"));
+	const own = lines.find((line) => line !== undefined);
+	return readLine(own, findChild(followed[0], "p:style/a:lnRef"), sheet.context);
+}
+
+/** The master's text style for an object: the title's, the body's or other text's. */
+function masterStyle(placeholder: Placeholder | null, sheet: Sheet): XmlElement | undefined {
+	if (placeholder === null) return findChild(sheet.textStyles, "p:otherStyle");
+	const isBody = !isTitle(placeholder) && !["dt", "ftr", "sldNum"].includes(placeholder.type);
+	const kind = isBody ? "p:bodyStyle" : "p:otherStyle";
+	return findChild(sheet.textStyles, isTitle(placeholder) ? "p:titleStyle" : kind);
+}
+
+/** The list styles that apply to an object's text, the closest first. */
+function stylesFor(
+	followed: readonly XmlElement[],
+	placeholder: Placeholder | null,
+	sheet: Sheet,
+): XmlElement[] {
+	const [own, ...inherited] = followed.map((shape) => findChild(shape, "p:txBody/a:lstStyle"));
+	const reference = findChild(followed[0], "p:style/a:fontRef");
+	const styles = [
+		own,
+		reference === undefined ? undefined : fontReferenceStyle(reference),
+		...inherited,
+		masterStyle(placeholder, sheet),
+		sheet.defaultStyle,
+	];
+	return styles.filter((style) => style !== undefined);
+}
+
+function textOf(
+	followed: readonly XmlElement[],
+	placeholder: Placeholder | null,
+	sheet: Sheet,
+): DrawnText | null {
+	if (followed[0]?.name !== "p:sp") return null;
+	return readText(findChild(followed[0], "p:txBody"), {
+		colours: sheet.context,
+		styles: stylesFor(followed, placeholder, sheet),
+		bodies: followed.flatMap((shape) => childrenNamed(findChild(shape, "p:txBody"), "a:bodyPr")),
+		slideNumber: sheet.number,
+	});
+}
+
+/** A shape, then the layout's and master's placeholders that it follows. */
+function followedShapes(
+	shape: XmlElement,
+	placeholder: Placeholder | null,
+	sheet: Sheet,
+): XmlElement[] {
+	if (placeholder === null) return [shape];
+	const onLayout = layoutPlaceholder(sheet.layout, placeholder);
+	const layoutKind = onLayout === undefined ? placeholder : placeholderOf(onLayout);
+	const onMaster = masterPlaceholder(sheet.master, layoutKind ?? placeholder);
+	return [shape, onLayout, onMaster].filter((each) => each !== undefined);
+}
+
+function readObject(given: XmlElement, sheet: Sheet, mapping: Mapping): DrawnObject {
+	const shape = chosenShape(given);
+	const identity = findChild(identityOf(shape), "p:cNvPr");
+	const placeholder = placeholderOf(shape);
+	const followed = followedShapes(shape, placeholder, sheet);
+	const transform = transformOf(followed);
+	const frame = readFrame(transform, mapping);
+	const kind = objectKind(shape);
+	const inside = kind === "group" ? childMapping(transform, frame) : mapping;
+	const members = kind === "group" ? membersOf(shape) : [];
+	return {
+		name: identity?.attributes.name ?? "",
+		kind,
+		placeholder: placeholder?.type ?? null,
+		...frame,
+		rotation: (((numberAttribute(transform, "rot", 0) / 60_000) % 360) + 360) % 360,
+		flipH: booleanAttribute(transform, "flipH") ?? false,
+		flipV: booleanAttribute(transform, "flipV") ?? false,
+		hidden: booleanAttribute(identity, "hidden") ?? false,
+		fill: readFill(followed, sheet),
+		line: lineOf(followed, sheet),
+		text: textOf(followed, placeholder, sheet),
+		children: members.map((member) => readObject(member, sheet, inside)),
+		geometry: readGeometry(followed),
+		image: imageOf(findChild(shape, "p:blipFill"), sheet.context),
+	};
+}
+
+/** The objects of a slide, layout or master, back to front. */
+export function readObjects(sheet: Sheet): DrawnObject[] {
+	return shapesOf(sheet.root).map((shape) => readObject(shape, sheet, ON_SLIDE));
+}

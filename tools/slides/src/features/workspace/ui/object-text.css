@@ -1,0 +1,37 @@
+.object-text {
+	position: absolute;
+	inset: 0;
+	display: flex;
+	flex-direction: column;
+	white-space: pre-wrap;
+	overflow-wrap: break-word;
+}
+
+.object-text--unwrapped {
+	white-space: pre;
+}
+
+.object-text:is([data-direction="vert"], [data-direction="eaVert"], [data-direction="vert270"]) {
+	writing-mode: vertical-rl;
+}
+
+.object-text[data-direction="vert270"] {
+	rotate: 180deg;
+}
+
+/* A paragraph is a line high while it is empty. */
+.object-text p {
+	min-block-size: 1lh;
+}
+
+/* A bullet or number hangs before its paragraph. It is drawn, not text, as it is no part of what the object holds. */
+.object-text p[data-label]::before {
+	content: attr(data-label);
+	display: inline-block;
+	min-inline-size: var(--label-size);
+	text-indent: 0;
+}
+
+.object-text__prompt::before {
+	content: attr(data-prompt);
+}

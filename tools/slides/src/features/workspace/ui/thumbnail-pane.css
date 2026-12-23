@@ -1,0 +1,54 @@
+.thumbnail-pane {
+	display: flex;
+	flex-direction: column;
+	gap: var(--openware-space-1);
+	min-block-size: 0;
+	padding: var(--openware-space-2);
+	overflow-y: auto;
+	scrollbar-gutter: stable;
+	background: var(--openware-surface);
+	box-shadow: inset -1px 0 0 var(--openware-border);
+	counter-reset: slide;
+}
+
+.thumbnail-pane__slide {
+	position: relative;
+	display: flex;
+	flex: none;
+	align-items: start;
+	gap: var(--openware-space-2);
+	padding: var(--openware-space-2);
+	color: var(--openware-text-muted);
+	font-size: var(--openware-font-size-sm);
+	counter-increment: slide;
+}
+
+/* The slide's number is decoration, not part of its name. */
+.thumbnail-pane__slide::before {
+	content: counter(slide);
+	flex: none;
+	inline-size: var(--openware-space-5);
+	text-align: end;
+}
+
+.thumbnail-pane__slide--hidden::before {
+	color: var(--openware-text-subtle);
+	text-decoration: line-through;
+}
+
+/* The option fills its slide's place, and the number and picture let clicks through to it. */
+.thumbnail-pane__option {
+	position: absolute;
+	inset: 0;
+}
+
+.thumbnail-pane__option:focus-visible {
+	outline-offset: -2px;
+}
+
+.thumbnail-pane__slide::before,
+.thumbnail-pane__slide > .slide-view {
+	position: relative;
+	z-index: 1;
+	pointer-events: none;
+}

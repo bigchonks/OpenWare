@@ -1,0 +1,265 @@
+import type {
+	SlidesColour,
+	SlidesParagraph,
+	SlidesRun,
+	SlidesText,
+	SlidesTextFormat,
+} from "@openware/tool-sdk/headless";
+import { colourInside, type DrawingContext, themeColour } from "./colour.ts";
+import { listLabels } from "./list-labels.ts";
+import type { Theme } from "./theme.ts";
+import { pointsOf } from "./units.ts";
+import {
+	booleanAttribute,
+	childElements,
+	childrenNamed,
+	element,
+	findChild,
+	numberAttribute,
+	textInside,
+	type XmlElement,
+} from "./xml.ts";
+
+/** A space between lines or paragraphs: a share of a line's height, or points. */
+interface Spacing {
+	readonly unit: "lines" | "points";
+	readonly value: number;
+}
+
+/** A paragraph as the state tells it, with what laying it out takes. Lengths are points. */
+export interface DrawnParagraph extends SlidesParagraph {
+	/** Its number or bullet, or empty. */
+	readonly label: string;
+	/** Its a:pPr's algn, such as ctr. */
+	readonly align: string;
+	readonly marginLeft: number;
+	readonly indent: number;
+	readonly lineSpacing: Spacing;
+	readonly spaceBefore: Spacing;
+	readonly spaceAfter: Spacing;
+}
+
+/** An object's text as the state tells it, with what laying it out takes. */
+export interface DrawnText extends SlidesText {
+	readonly paragraphs: readonly DrawnParagraph[];
+	/** The text margins in points. */
+	readonly margins: {
+		readonly left: number;
+		readonly right: number;
+		readonly top: number;
+		readonly bottom: number;
+	};
+	/** Where the text sits in the object: t, ctr or b. */
+	readonly anchor: string;
+	/** Its a:bodyPr's vert, such as eaVert; horz for horizontal text. */
+	readonly direction: string;
+	readonly wraps: boolean;
+	/** What shrinking the text to fit its object leaves of its size, 1 for text that is not shrunk. */
+	readonly scale: number;
+}
+
+/** What gives a text the formatting it has not of its own, the closest first. */
+export interface TextSources {
+	readonly colours: DrawingContext;
+	/** The list styles that apply to it: its object's, its placeholder's on the layout and master, and the master's. */
+	readonly styles: readonly XmlElement[];
+	/** The a:bodyPr elements that apply to it, its own first. */
+	readonly bodies: readonly XmlElement[];
+	/** The slide's position, which a slide number field shows. */
+	readonly slideNumber: number;
+}
+
+const LEVELS = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+const BULLETS: ReadonlySet<string> = new Set(["a:buNone", "a:buChar", "a:buAutoNum", "a:buBlip"]);
+const DEFAULT_SIZE = 18;
+
+/** The first of `sources` in which `read` finds something. */
+function firstFound<Source, Found>(
+	sources: readonly Source[],
+	read: (source: Source) => Found | undefined,
+): Found | undefined {
+	for (const source of sources) {
+		const found = read(source);
+		if (found !== undefined) return found;
+	}
+	return undefined;
+}
+
+function firstAttribute(sources: readonly XmlElement[], name: string): string | undefined {
+	return firstFound(sources, (source) => source.attributes[name]);
+}
+
+function firstNumber(sources: readonly XmlElement[], name: string, fallback: number): number {
+	const value = Number.parseFloat(firstAttribute(sources, name) ?? "");
+	return Number.isFinite(value) ? value : fallback;
+}
+
+/** A theme font's name behind +mj-lt or +mn-lt; any other typeface is the font's own name. */
+function fontName(typeface: string, theme: Theme): string {
+	if (typeface.startsWith("+mj")) return theme.fonts.heading;
+	return typeface.startsWith("+mn") ? theme.fonts.body : typeface;
+}
+
+function textColour(source: XmlElement, context: DrawingContext): SlidesColour | undefined {
+	const gradient = findChild(source, "a:gradFill/a:gsLst/a:gs");
+	return colourInside(findChild(source, "a:solidFill") ?? gradient, context);
+}
+
+/** Text with a link is drawn in the theme's hyperlink colour and underlined. */
+function linkFormat(context: DrawingContext): Partial<SlidesTextFormat> {
+	return { colour: themeColour("hlink", context), underline: "sng" };
+}
+
+/** The formatting that run properties give, the closest first. */
+function readFormat(properties: readonly XmlElement[], context: DrawingContext): SlidesTextFormat {
+	const typeface = firstFound(
+		properties,
+		(each) => findChild(each, "a:latin")?.attributes.typeface || undefined,
+	);
+	const isOn = (name: string) =>
+		firstFound(properties, (each) => booleanAttribute(each, name)) ?? false;
+	const links = findChild(properties[0], "a:hlinkClick") !== undefined;
+	return {
+		font: fontName(typeface ?? "+mn-lt", context.theme),
+		size: firstNumber(properties, "sz", DEFAULT_SIZE * 100) / 100,
+		bold: isOn("b"),
+		italic: isOn("i"),
+		underline: firstAttribute(properties, "u") ?? "none",
+		strike: firstAttribute(properties, "strike") ?? "noStrike",
+		colour:
+			firstFound(properties, (each) => textColour(each, context)) ?? themeColour("tx1", context),
+		...(links ? linkFormat(context) : {}),
+	};
+}
+
+/** The list style that a shape style's a:fontRef amounts to: its font and colour at every level. */
+export function fontReferenceStyle(reference: XmlElement): XmlElement {
+	const kind = reference.attributes.idx === "major" ? "mj" : "mn";
+	const colour = childElements(reference);
+	const fill = colour.length === 0 ? [] : [element("a:solidFill", {}, colour)];
+	const defaults = element("a:defRPr", {}, [
+		...fill,
+		element("a:latin", { typeface: `+${kind}-lt` }),
+	]);
+	return element(
+		"a:lstStyle",
+		{},
+		LEVELS.map((level) => element(`a:lvl${level}pPr`, {}, [defaults])),
+	);
+}
+
+/** The paragraph properties that apply at a list level, its paragraph's own first. */
+function levelProperties(
+	paragraph: XmlElement,
+	level: number,
+	styles: readonly XmlElement[],
+): XmlElement[] {
+	const inherited = styles.flatMap((style) => [
+		findChild(style, `a:lvl${level}pPr`),
+		findChild(style, "a:defPPr"),
+	]);
+	return [findChild(paragraph, "a:pPr"), ...inherited].filter((each) => each !== undefined);
+}
+
+function readRunText(run: XmlElement, slideNumber: number): string {
+	if (run.name === "a:br") return "\v";
+	const isNumber = run.name === "a:fld" && run.attributes.type === "slidenum";
+	return isNumber ? String(slideNumber) : textInside(findChild(run, "a:t"));
+}
+
+function readRuns(
+	paragraph: XmlElement,
+	defaults: readonly XmlElement[],
+	{ colours, slideNumber }: TextSources,
+): SlidesRun[] {
+	return childElements(paragraph)
+		.filter((each) => ["a:r", "a:br", "a:fld"].includes(each.name))
+		.map((run) => {
+			const own = findChild(run, "a:rPr") ?? element("a:rPr");
+			return {
+				text: readRunText(run, slideNumber),
+				...readFormat([own, ...defaults], colours),
+			};
+		})
+		.filter((run) => run.text !== "");
+}
+
+function readSpacing(properties: readonly XmlElement[], name: string, fallback: Spacing): Spacing {
+	const spacing = firstFound(properties, (each) => findChild(each, name));
+	const [value] = childElements(spacing);
+	if (value === undefined) return fallback;
+	return value.name === "a:spcPts"
+		? { unit: "points", value: numberAttribute(value, "val", 0) / 100 }
+		: { unit: "lines", value: numberAttribute(value, "val", 100_000) / 100_000 };
+}
+
+function paragraphLevel(paragraph: XmlElement): number {
+	const level = numberAttribute(findChild(paragraph, "a:pPr"), "lvl", 0) + 1;
+	return Math.min(LEVELS.length, Math.max(1, Math.trunc(level)));
+}
+
+function readParagraph(paragraph: XmlElement, label: string, sources: TextSources): DrawnParagraph {
+	const level = paragraphLevel(paragraph);
+	const properties = levelProperties(paragraph, level, sources.styles);
+	const defaults = properties.flatMap((each) => childrenNamed(each, "a:defRPr"));
+	const runs = readRuns(paragraph, defaults, sources);
+	const lastRun = childrenNamed(paragraph, "a:r").at(-1);
+	const end = findChild(lastRun, "a:rPr") ?? findChild(paragraph, "a:endParaRPr");
+	const none: Spacing = { unit: "points", value: 0 };
+	return {
+		runs,
+		level,
+		end: readFormat(end === undefined ? defaults : [end, ...defaults], sources.colours),
+		label,
+		align: firstAttribute(properties, "algn") ?? "l",
+		marginLeft: pointsOf(firstNumber(properties, "marL", 0)),
+		indent: pointsOf(firstNumber(properties, "indent", 0)),
+		lineSpacing: readSpacing(properties, "a:lnSpc", { unit: "lines", value: 1 }),
+		spaceBefore: readSpacing(properties, "a:spcBef", none),
+		spaceAfter: readSpacing(properties, "a:spcAft", none),
+	};
+}
+
+function bulletOf(paragraph: XmlElement, styles: readonly XmlElement[]): XmlElement | undefined {
+	const properties = levelProperties(paragraph, paragraphLevel(paragraph), styles);
+	return firstFound(properties, (each) =>
+		childElements(each).find((child) => BULLETS.has(child.name)),
+	);
+}
+
+/** The paragraphs of a p:txBody; one empty paragraph for an object that has none yet. */
+function paragraphsIn(body: XmlElement | undefined): XmlElement[] {
+	const paragraphs = childrenNamed(body, "a:p");
+	return paragraphs.length === 0 ? [element("a:p")] : paragraphs;
+}
+
+/** Reads an object's text, its formatting taken from its sources where it has none of its own. */
+export function readText(body: XmlElement | undefined, sources: TextSources): DrawnText {
+	const { styles, bodies } = sources;
+	const paragraphs = paragraphsIn(body);
+	const labels = listLabels(
+		paragraphs.map((each) => ({ level: paragraphLevel(each), bullet: bulletOf(each, styles) })),
+	);
+	const fit = firstFound(bodies, (each) => findChild(each, "a:normAutofit"));
+	const margin = (name: string, usual: number) => pointsOf(firstNumber(bodies, name, usual));
+	return {
+		paragraphs: paragraphs.map((each, index) => readParagraph(each, labels[index] ?? "", sources)),
+		margins: {
+			left: margin("lIns", 91_440),
+			right: margin("rIns", 91_440),
+			top: margin("tIns", 45_720),
+			bottom: margin("bIns", 45_720),
+		},
+		anchor: firstAttribute(bodies, "anchor") ?? "t",
+		direction: firstAttribute(bodies, "vert") ?? "horz",
+		wraps: firstAttribute(bodies, "wrap") !== "none",
+		scale: numberAttribute(fit, "fontScale", 100_000) / 100_000,
+	};
+}
+
+/** A text's characters, its paragraphs joined by "\n", as the text commands count offsets. */
+export function plainText(text: SlidesText | null): string {
+	return (text?.paragraphs ?? [])
+		.map((paragraph) => paragraph.runs.map((run) => run.text).join(""))
+		.join("\n");
+}

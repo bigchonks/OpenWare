@@ -1,3 +1,4 @@
 id: slides
 name: Slides
-capabilities: [ui.theme]
+capabilities: [files.open, files.save, ui.theme]
+opens: [.pptx, .potx, .ppsx]

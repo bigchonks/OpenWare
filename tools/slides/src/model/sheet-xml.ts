@@ -1,0 +1,62 @@
+import { element, type XmlElement } from "./xml.ts";
+
+/** The namespaces of a PresentationML part's root element. */
+export const SHEET_NAMESPACES = {
+	"xmlns:a": "http://schemas.openxmlformats.org/drawingml/2006/main",
+	"xmlns:r": "http://schemas.openxmlformats.org/officeDocument/2006/relationships",
+	"xmlns:p": "http://schemas.openxmlformats.org/presentationml/2006/main",
+} as const;
+
+/** A shape tree holding `shapes`, back to front. */
+export function shapeTree(shapes: readonly XmlElement[]): XmlElement {
+	const origin = { x: 0, y: 0 };
+	const extent = { cx: 0, cy: 0 };
+	return element("p:spTree", {}, [
+		element("p:nvGrpSpPr", {}, [
+			element("p:cNvPr", { id: 1, name: "" }),
+			element("p:cNvGrpSpPr"),
+			element("p:nvPr"),
+		]),
+		element("p:grpSpPr", {}, [
+			element("a:xfrm", {}, [
+				element("a:off", origin),
+				element("a:ext", extent),
+				element("a:chOff", origin),
+				element("a:chExt", extent),
+			]),
+		]),
+		...shapes,
+	]);
+}
+
+interface PlaceholderShape {
+	/** Its id on the slide, from 2; its name ends in the number before. */
+	readonly id: number;
+	/** Its name without the number, such as Title. */
+	readonly name: string;
+	/** Its p:ph. */
+	readonly mark: XmlElement;
+	/** What its p:spPr holds, such as its frame; nothing to follow its layout. */
+	readonly properties?: readonly XmlElement[];
+	/** What its p:txBody holds. */
+	readonly text: readonly XmlElement[];
+}
+
+/** A placeholder's p:sp. */
+export function placeholderShape(shape: PlaceholderShape): XmlElement {
+	const { id, name, mark, properties = [], text } = shape;
+	return element("p:sp", {}, [
+		element("p:nvSpPr", {}, [
+			element("p:cNvPr", { id, name: `${name} ${id - 1}` }),
+			element("p:cNvSpPr", {}, [element("a:spLocks", { noGrp: 1 })]),
+			element("p:nvPr", {}, [mark]),
+		]),
+		element("p:spPr", {}, properties),
+		element("p:txBody", {}, text),
+	]);
+}
+
+/** The p:clrMapOvr of a layout or slide that keeps its master's colours. */
+export function masterColours(): XmlElement {
+	return element("p:clrMapOvr", {}, [element("a:masterClrMapping")]);
+}

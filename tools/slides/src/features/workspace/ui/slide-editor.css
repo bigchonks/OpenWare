@@ -1,0 +1,16 @@
+.slide-editor {
+	display: grid;
+	place-content: center;
+	min-inline-size: 0;
+	min-block-size: 0;
+	overflow: hidden;
+	background: var(--openware-surface-sunken);
+}
+
+.slide-editor:focus-visible {
+	outline-offset: -2px;
+}
+
+.slide-editor > .slide-view {
+	box-shadow: var(--openware-shadow);
+}

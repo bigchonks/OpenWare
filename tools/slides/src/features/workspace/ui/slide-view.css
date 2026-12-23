@@ -1,0 +1,12 @@
+.slide-view {
+	flex: none;
+	overflow: hidden;
+}
+
+.slide-view__page {
+	position: relative;
+	overflow: hidden;
+	direction: ltr;
+	transform-origin: 0 0;
+	background-size: 100% 100%;
+}

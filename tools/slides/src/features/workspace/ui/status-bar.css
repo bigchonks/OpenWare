@@ -1,0 +1,14 @@
+.status-bar {
+	display: flex;
+	align-items: center;
+	min-block-size: var(--openware-control-height);
+	padding: 0 var(--openware-space-4);
+	color: var(--openware-text-muted);
+	font-size: var(--openware-font-size-sm);
+	background: var(--openware-surface);
+	box-shadow: inset 0 1px 0 var(--openware-border);
+}
+
+.status-bar p {
+	margin: 0;
+}
