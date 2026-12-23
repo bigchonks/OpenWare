@@ -1,39 +1,42 @@
 import type { LucideProps } from "lucide-solid";
-import { type Component, createSignal, createUniqueId } from "solid-js";
+import { type Component, Show } from "solid-js";
 import { Dynamic } from "solid-js/web";
 import { t } from "../text.ts";
 import type { MenuAction } from "./menu-list.tsx";
+import { Tooltip } from "./tooltip.tsx";
+import "./icon-button.css";
 
-/** A toolbar button showing an action's icon, with a tooltip giving its name and shortcut. */
-export function IconButton(props: { action: MenuAction; icon: Component<LucideProps> }) {
-	const [shown, setShown] = createSignal(false);
-	const tip = createUniqueId();
+/** A toolbar button showing an action's icon, with a tooltip giving its name and shortcut. One that switches something reads as pressed while it is on. */
+export function IconButton(props: {
+	action: MenuAction;
+	icon: Component<LucideProps>;
+	/** The colour the action applies, as #RRGGBB, drawn under the icon. */
+	colour?: string;
+}) {
 	const tipText = () => {
 		const { label: name, shortcut } = props.action;
 		return shortcut === undefined ? name : t("button.tip", { name, shortcut });
 	};
 	return (
-		<span
-			class="icon-button"
-			onPointerEnter={() => setShown(true)}
-			onPointerLeave={() => setShown(false)}
-		>
-			<button
-				type="button"
-				class="icon-button__control"
-				aria-label={props.action.label}
-				aria-describedby={tip}
-				disabled={props.action.disabled}
-				onClick={() => props.action.run()}
-				onFocus={() => setShown(true)}
-				onBlur={() => setShown(false)}
-				onKeyDown={(event) => event.key === "Escape" && setShown(false)}
-			>
-				<Dynamic component={props.icon} size={20} strokeWidth={1.5} aria-hidden="true" />
-			</button>
-			<span id={tip} role="tooltip" class="icon-button__tooltip" hidden={!shown()}>
-				{tipText()}
-			</span>
-		</span>
+		<Tooltip text={tipText()}>
+			{(tip) => (
+				<button
+					type="button"
+					class="icon-button__control"
+					aria-label={props.action.label}
+					aria-describedby={tip}
+					aria-pressed={props.action.checked}
+					disabled={props.action.disabled}
+					onClick={() => props.action.run()}
+				>
+					<Dynamic component={props.icon} size={20} strokeWidth={1.5} aria-hidden="true" />
+					<Show when={props.colour}>
+						{(colour) => (
+							<span class="icon-button__colour" style={{ "background-color": colour() }} />
+						)}
+					</Show>
+				</button>
+			)}
+		</Tooltip>
 	);
 }

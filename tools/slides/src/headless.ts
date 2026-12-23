@@ -1,4 +1,5 @@
 import type { HeadlessSession } from "@openware/tool-sdk/headless";
+import { commands as font, fontState, resetColours } from "./features/font/state.ts";
 import { commands as save, savePresentation } from "./features/save/state.ts";
 import { commands as selection } from "./features/selection/state.ts";
 import { commands as slides } from "./features/slides/state.ts";
@@ -11,6 +12,7 @@ import {
 } from "./features/workspace/state.ts";
 import { type Arguments, type Command, Question } from "./model/command.ts";
 import { closePresentation, setProblem } from "./model/document.ts";
+import { recentColours } from "./model/recent-colours.ts";
 import { type DocumentState, documentState } from "./model/state.ts";
 import { t } from "./text.ts";
 
@@ -18,7 +20,8 @@ import { t } from "./text.ts";
 export type SlidesSessionState = DocumentState & {
 	readonly disabled: readonly string[];
 	readonly menus: readonly string[];
-};
+	readonly recentColours: readonly string[];
+} & ReturnType<typeof fontState>;
 
 /** Every command this build implements, by id: each feature's state.ts exports its own. */
 const COMMANDS = new Map<string, Command>(
@@ -28,6 +31,7 @@ const COMMANDS = new Map<string, Command>(
 		...selection,
 		...slides,
 		...text,
+		...font,
 		"dialog.settings": { run: dialogSettings },
 	}),
 );
@@ -52,7 +56,9 @@ function state(): SlidesSessionState {
 	return {
 		...documentState(statusText()),
 		disabled: disabledCommands(),
-		menus: [t("menu.file"), t("menu.edit"), t("menu.slide")],
+		menus: [t("menu.file"), t("menu.edit"), t("menu.slide"), t("menu.format")],
+		recentColours: recentColours(),
+		...fontState(),
 	};
 }
 
@@ -77,6 +83,7 @@ function runCommand(id: string, args: Arguments): unknown {
 export function createSession(): HeadlessSession<SlidesSessionState> {
 	closePresentation();
 	resetNumbering();
+	resetColours();
 	return {
 		open: ([file]) =>
 			answer(() => {

@@ -5,6 +5,7 @@ import {
 	childrenNamed,
 	element,
 	findChild,
+	isSameElement,
 	numberAttribute,
 	withChildren,
 	type XmlElement,
@@ -28,6 +29,15 @@ export interface TextEdit extends TextRange {
 	readonly typed: string;
 	/** The slide's position, which a slide number field shows. */
 	readonly slideNumber: number;
+	/** The a:rPr the typed text takes; unless given, that of the text around it. */
+	readonly format?: XmlElement | undefined;
+}
+
+/** A change to the formatting of some of an object's text. */
+interface FormatEdit extends TextRange {
+	readonly slideNumber: number;
+	/** Gives the run properties to put in place of some. */
+	readonly change: (properties: XmlElement) => XmlElement;
 }
 
 /** The highest a:pPr lvl, which counts from 0. */
@@ -139,13 +149,18 @@ function isRun(piece: Piece | undefined): boolean {
 	return piece?.node.name === "a:r";
 }
 
+function isSameFormat(one: XmlElement | undefined, other: XmlElement | undefined): boolean {
+	if (one === undefined || other === undefined) return one === other;
+	return isSameElement(one, other);
+}
+
 /** The pieces with neighbouring runs of the same formatting as one, so typing makes no run for each character. */
 function joinRuns(pieces: readonly Piece[]): Piece[] {
 	const joined: Piece[] = [];
 	for (const piece of pieces) {
 		const last = joined.at(-1);
 		const format = formatOf(piece);
-		const joins = isRun(last) && isRun(piece) && formatOf(last) === format;
+		const joins = isRun(last) && isRun(piece) && isSameFormat(formatOf(last), format);
 		if (joins) joined.pop();
 		joined.push(joins ? textPiece(`${last?.text}${piece.text}`, format) : piece);
 	}
@@ -168,20 +183,31 @@ function writeLine(
 	);
 }
 
+/** The paragraphs of a p:txBody; one empty paragraph for one that holds none. */
+function paragraphsIn(body: XmlElement): XmlElement[] {
+	const found = childrenNamed(body, "a:p");
+	return found.length === 0 ? [element("a:p")] : found;
+}
+
+/** A p:txBody with `paragraphs` in place of its own. */
+function withParagraphs(body: XmlElement, paragraphs: readonly XmlElement[]): XmlElement {
+	const others = childElements(body).filter((each) => each.name !== "a:p");
+	return withChildren(body, [...others, ...paragraphs]);
+}
+
 /** Replaces some of the text of a p:txBody. Gives where the text cursor is then too. */
 export function replaceText(
 	body: XmlElement,
-	{ start, end, typed, slideNumber }: TextEdit,
+	{ start, end, typed, slideNumber, format: given }: TextEdit,
 ): { body: XmlElement; cursor: number } {
-	const found = childrenNamed(body, "a:p");
-	const paragraphs = found.length === 0 ? [element("a:p")] : found;
+	const paragraphs = paragraphsIn(body);
 	const pieces = paragraphs.map((paragraph) => piecesOf(paragraph, slideNumber));
 	const lengths = pieces.map(lengthOf);
 	const [from, to] = [placeAt(lengths, start), placeAt(lengths, end)];
 	const first = paragraphs[from.index] ?? element("a:p");
 	const opening = cut(pieces[from.index] ?? [], from.offset);
 	const [, tail] = cut(pieces[to.index] ?? [], to.offset);
-	const format = typingFormat(first, opening, end > start);
+	const format = given ?? typingFormat(first, opening, end > start);
 
 	const line = { properties: findChild(first, "a:pPr"), pieces: opening[0] };
 	const lines = typeAfter(line, cleanText(typed), format);
@@ -190,10 +216,71 @@ export function replaceText(
 
 	const last = findChild(first, "a:endParaRPr");
 	const written = lines.map((each) => writeLine(each, format, last));
-	const others = childElements(body).filter((each) => each.name !== "a:p");
 	const kept = paragraphs.toSpliced(from.index, to.index - from.index + 1, ...written);
 	return {
-		body: withChildren(body, [...others, ...kept]),
+		body: withParagraphs(body, kept),
 		cursor: start - from.offset + typedLength,
 	};
+}
+
+/** The a:rPr that text typed at `start` of a p:txBody takes, or undefined when nothing around it has one. */
+export function typedFormat(
+	body: XmlElement,
+	{ start, slideNumber }: Pick<TextEdit, "start" | "slideNumber">,
+): XmlElement | undefined {
+	const paragraphs = paragraphsIn(body);
+	const pieces = paragraphs.map((paragraph) => piecesOf(paragraph, slideNumber));
+	const { index, offset } = placeAt(pieces.map(lengthOf), start);
+	const sides = cut(pieces[index] ?? [], offset);
+	return typingFormat(paragraphs[index] ?? element("a:p"), sides, false);
+}
+
+/** A piece of text with its run properties changed. */
+function changePiece(piece: Piece, change: FormatEdit["change"]): Piece {
+	if (piece.text === "") return piece;
+	const others = childElements(piece.node).filter((each) => each.name !== "a:rPr");
+	const format = change(formatOf(piece) ?? element("a:rPr"));
+	return { node: withChildren(piece.node, [format, ...others]), text: piece.text };
+}
+
+/** The a:endParaRPr of a paragraph, changed. An empty paragraph gets one, as it keeps the format for what is typed into it. */
+function changeEnd(
+	end: XmlElement | undefined,
+	isEmpty: boolean,
+	change: FormatEdit["change"],
+): XmlElement | undefined {
+	if (end === undefined && !isEmpty) return undefined;
+	return { ...change({ ...(end ?? element("a:rPr")), name: "a:rPr" }), name: "a:endParaRPr" };
+}
+
+/** Formats a paragraph from `start` to `end` of its own characters. */
+function formatParagraph(
+	paragraph: XmlElement,
+	{ start, end, slideNumber, change }: FormatEdit,
+): XmlElement {
+	const pieces = piecesOf(paragraph, slideNumber);
+	const length = lengthOf(pieces);
+	if (end < 0 || start > length) return paragraph;
+	const from = Math.max(0, start);
+	const [before, rest] = cut(pieces, from);
+	const [inside, after] = cut(rest, end - from);
+	const changed = inside.map((piece) => changePiece(piece, change));
+	const ownEnd = findChild(paragraph, "a:endParaRPr");
+	const isToEnd = end >= length;
+	return writeLine(
+		{ properties: findChild(paragraph, "a:pPr"), pieces: [...before, ...changed, ...after] },
+		undefined,
+		isToEnd ? changeEnd(ownEnd, length === 0, change) : ownEnd,
+	);
+}
+
+/** Changes the formatting of some of the text of a p:txBody. */
+export function changeFormat(body: XmlElement, { start, end, ...edit }: FormatEdit): XmlElement {
+	let offset = 0;
+	const paragraphs = paragraphsIn(body).map((paragraph) => {
+		const place = { start: start - offset, end: end - offset };
+		offset += lengthOf(piecesOf(paragraph, edit.slideNumber)) + 1;
+		return formatParagraph(paragraph, { ...edit, ...place });
+	});
+	return withParagraphs(body, paragraphs);
 }

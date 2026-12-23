@@ -2,7 +2,7 @@ import { currentSlide, objectSelection, selectOnSlide, type TextSelection } from
 import type { DrawnObject } from "./objects.ts";
 
 /** The objects and those of the groups among them, back to front, each group before what it holds. */
-function everyObject(objects: readonly DrawnObject[]): DrawnObject[] {
+export function everyObject(objects: readonly DrawnObject[]): DrawnObject[] {
 	return objects.flatMap((object) => [object, ...everyObject(object.children)]);
 }
 

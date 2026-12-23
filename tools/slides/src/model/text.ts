@@ -113,24 +113,39 @@ function linkFormat(context: DrawingContext): Partial<SlidesTextFormat> {
 	return { colour: themeColour("hlink", context), underline: "sng" };
 }
 
-/** The formatting that run properties give, the closest first. */
-function readFormat(properties: readonly XmlElement[], context: DrawingContext): SlidesTextFormat {
+/** The formatting of text that nothing gives any. */
+function plainFormat(context: DrawingContext): SlidesTextFormat {
+	return {
+		font: context.theme.fonts.body,
+		size: DEFAULT_SIZE,
+		bold: false,
+		italic: false,
+		underline: "none",
+		strike: "noStrike",
+		colour: themeColour("tx1", context),
+	};
+}
+
+/** The formatting that run properties give, the closest first, or `usual` where they give none. */
+export function readFormat(
+	properties: readonly XmlElement[],
+	context: DrawingContext,
+	usual: SlidesTextFormat = plainFormat(context),
+): SlidesTextFormat {
 	const typeface = firstFound(
 		properties,
 		(each) => findChild(each, "a:latin")?.attributes.typeface || undefined,
 	);
-	const isOn = (name: string) =>
-		firstFound(properties, (each) => booleanAttribute(each, name)) ?? false;
+	const isOn = (name: "b" | "i") => firstFound(properties, (each) => booleanAttribute(each, name));
 	const links = findChild(properties[0], "a:hlinkClick") !== undefined;
 	return {
-		font: fontName(typeface ?? "+mn-lt", context.theme),
-		size: firstNumber(properties, "sz", DEFAULT_SIZE * 100) / 100,
-		bold: isOn("b"),
-		italic: isOn("i"),
-		underline: firstAttribute(properties, "u") ?? "none",
-		strike: firstAttribute(properties, "strike") ?? "noStrike",
-		colour:
-			firstFound(properties, (each) => textColour(each, context)) ?? themeColour("tx1", context),
+		font: typeface === undefined ? usual.font : fontName(typeface, context.theme),
+		size: firstNumber(properties, "sz", usual.size * 100) / 100,
+		bold: isOn("b") ?? usual.bold,
+		italic: isOn("i") ?? usual.italic,
+		underline: firstAttribute(properties, "u") ?? usual.underline,
+		strike: firstAttribute(properties, "strike") ?? usual.strike,
+		colour: firstFound(properties, (each) => textColour(each, context)) ?? usual.colour,
 		...(links ? linkFormat(context) : {}),
 	};
 }

@@ -59,6 +59,8 @@ export interface DrawnSlide {
 	/** The master's and layout's objects that it shows behind its own. */
 	readonly behind: readonly DrawnObject[];
 	readonly background: DrawnFill;
+	/** What its colours are read against. */
+	readonly colours: DrawingContext;
 }
 
 /** The open presentation, read from its package. */
@@ -288,6 +290,7 @@ function readSlide(pack: OfficePackage, place: SlidePlace): DrawnSlide {
 			behind: showsBehind(root) ? objectsBehind(layout, master) : [],
 			background:
 				readBackground(root, context) ?? layout.background ?? master.background ?? NO_FILL,
+			colours: context,
 		};
 	});
 }

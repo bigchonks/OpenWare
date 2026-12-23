@@ -7,3 +7,9 @@
 .menu-button[aria-expanded="true"] {
 	background: var(--openware-surface-hover);
 }
+
+/* The arrow beside a toolbar button, which opens more of what the button does. */
+.menu-button--arrow {
+	inline-size: 1.25rem;
+	padding: 0;
+}

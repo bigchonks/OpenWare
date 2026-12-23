@@ -4,10 +4,12 @@
 	overflow-y: auto;
 }
 
-/* Openware leaves room for check marks in every submenu of a menu that has them. One without any needs none. */
-.menu-list
-	.menu-list:not(:has([role="menuitemcheckbox"], [role="menuitemradio"]))
-	> .menu-list__item::before {
+/* Openware leaves room for check marks in every menu that has them in it or in a submenu. One without any of its own needs none. */
+.menu-list:not(:has(> [role="menuitemcheckbox"], > [role="menuitemradio"]))
+	> .menu-list__item::before,
+.menu-list:not(:has(> [role="menuitemcheckbox"], > [role="menuitemradio"]))
+	> .menu
+	> [role="menuitem"]::before {
 	content: none;
 }
 
@@ -24,6 +26,17 @@
 .menu-list__shortcut {
 	margin-inline-start: auto;
 	padding-inline-start: var(--openware-space-6);
+	color: var(--openware-text-muted);
+	font-size: var(--openware-font-size-sm);
+}
+
+.menu-list__colours {
+	padding: var(--openware-space-1) var(--openware-space-3);
+}
+
+.menu-list__heading {
+	margin: 0;
+	padding-block-end: var(--openware-space-1);
 	color: var(--openware-text-muted);
 	font-size: var(--openware-font-size-sm);
 }

@@ -1,0 +1,31 @@
+.swatch-grid {
+	display: grid;
+	min-inline-size: 0;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	gap: 2px;
+	justify-items: center;
+}
+
+.swatch-grid__row {
+	display: flex;
+	gap: 2px;
+}
+
+/* A swatch is its colour, which forced colours would hide. */
+.swatch-grid .swatch-grid__swatch {
+	inline-size: 1.5rem;
+	min-block-size: 0;
+	block-size: 1.5rem;
+	padding: 0;
+	border: 1px solid var(--openware-border-strong);
+	border-radius: var(--openware-radius-small);
+	forced-color-adjust: none;
+}
+
+.swatch-grid .swatch-grid__swatch:is(:hover, :focus-visible) {
+	position: relative;
+	outline: 2px solid var(--openware-focus);
+	outline-offset: 0;
+}

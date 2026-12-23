@@ -67,6 +67,25 @@ export function booleanAttribute(
 	return value === undefined ? undefined : value === "1" || value === "true" || value === "on";
 }
 
+/** Whether two nodes write the same XML, but for the order of attributes. */
+function isSameNode(one: XmlNode | undefined, other: XmlNode | undefined): boolean {
+	if (one === other) return true;
+	if (typeof one !== "object" || typeof other !== "object") return false;
+	return isSameElement(one, other);
+}
+
+/** Whether two elements write the same XML, but for the order of attributes. */
+export function isSameElement(one: XmlElement, other: XmlElement): boolean {
+	const names = Object.keys(one.attributes);
+	return (
+		one.name === other.name &&
+		names.length === Object.keys(other.attributes).length &&
+		names.every((name) => one.attributes[name] === other.attributes[name]) &&
+		one.children.length === other.children.length &&
+		one.children.every((child, index) => isSameNode(child, other.children[index]))
+	);
+}
+
 /** `parent` holding `children` in place of its own. */
 export function withChildren(parent: XmlElement, children: readonly XmlNode[]): XmlElement {
 	return { ...parent, children };

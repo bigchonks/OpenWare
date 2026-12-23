@@ -1,9 +1,25 @@
-import { createSignal, createUniqueId, onCleanup, onMount } from "solid-js";
+import type { LucideProps } from "lucide-solid";
+import {
+	type Component,
+	createSignal,
+	createUniqueId,
+	type JSX,
+	onCleanup,
+	onMount,
+	Show,
+} from "solid-js";
+import { Dynamic } from "solid-js/web";
 import { type MenuAction, type MenuEntry, MenuList } from "./menu-list.tsx";
+import { Tooltip } from "./tooltip.tsx";
 import "./menu-button.css";
 
-/** A menu of the menu bar: a button that opens a list of actions (the WAI-ARIA menu button). */
-export function MenuButton(props: { label: string; entries: readonly MenuEntry[] }) {
+/** A menu of the menu bar, or with `icon` of a toolbar: a button that opens a list of actions (the WAI-ARIA menu button). */
+export function MenuButton(props: {
+	label: string;
+	icon?: Component<LucideProps>;
+	disabled?: boolean;
+	entries: readonly MenuEntry[];
+}) {
 	const [open, setOpen] = createSignal(false);
 	const id = createUniqueId();
 	let root: HTMLDivElement | undefined;
@@ -23,6 +39,20 @@ export function MenuButton(props: { label: string; entries: readonly MenuEntry[]
 	onMount(() => document.addEventListener("pointerdown", onOutside));
 	onCleanup(() => document.removeEventListener("pointerdown", onOutside));
 
+	const button = (content: JSX.Element, own: JSX.ButtonHTMLAttributes<HTMLButtonElement>) => (
+		<button
+			ref={trigger}
+			type="button"
+			disabled={props.disabled}
+			aria-haspopup="menu"
+			aria-expanded={open()}
+			aria-controls={open() ? id : undefined}
+			onClick={() => (open() ? close() : setOpen(true))}
+			{...own}
+		>
+			{content}
+		</button>
+	);
 	return (
 		<div
 			ref={root}
@@ -30,25 +60,32 @@ export function MenuButton(props: { label: string; entries: readonly MenuEntry[]
 			role="none"
 			onKeyDown={(event) => event.key === "Tab" && setOpen(false)}
 		>
-			<button
-				ref={trigger}
-				type="button"
-				class="quiet menu-button"
-				aria-haspopup="menu"
-				aria-expanded={open()}
-				aria-controls={id}
-				onClick={() => (open() ? close() : setOpen(true))}
-			>
-				{props.label}
-			</button>
-			<MenuList
-				id={id}
-				label={props.label}
-				entries={props.entries}
-				open={open()}
-				onChoose={choose}
-				onClose={close}
-			/>
+			<Show when={props.icon} fallback={button(props.label, { class: "quiet menu-button" })}>
+				{(icon) => (
+					<Tooltip text={props.label}>
+						{(tip) =>
+							button(
+								<Dynamic component={icon()} size={16} strokeWidth={1.5} aria-hidden="true" />,
+								{
+									class: "icon-button__control menu-button menu-button--arrow",
+									"aria-label": props.label,
+									"aria-describedby": tip,
+								},
+							)
+						}
+					</Tooltip>
+				)}
+			</Show>
+			<Show when={open()}>
+				<MenuList
+					id={id}
+					label={props.label}
+					entries={props.entries}
+					open
+					onChoose={choose}
+					onClose={close}
+				/>
+			</Show>
 		</div>
 	);
 }

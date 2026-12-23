@@ -1,0 +1,14 @@
+/* The colour that an action applies, along the foot of its icon. */
+.icon-button__colour {
+	position: absolute;
+	inset-inline: var(--openware-space-2);
+	inset-block-end: 0.1875rem;
+	block-size: 0.25rem;
+	border-radius: var(--openware-radius-small);
+	box-shadow: 0 0 0 1px var(--openware-border);
+	forced-color-adjust: none;
+}
+
+.icon-button__control:disabled .icon-button__colour {
+	opacity: 0.4;
+}

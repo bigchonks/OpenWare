@@ -4,17 +4,27 @@ import type { MenuAction } from "./menu-list.tsx";
 /** An action that keys run, whether or not a menu holds it. */
 export type Shortcut = Pick<MenuAction, "shortcut" | "disabled" | "run">;
 
+/** The keys whose character changes with Shift, by their places on the keyboard, as the spec writes their shortcuts. */
+const SHIFTED: Readonly<Record<string, string>> = { Period: ">", Comma: "<" };
+
 /** The keys of a key press as the spec writes a shortcut, such as Ctrl+Shift+Z, with Command on macOS as Ctrl. */
 function pressedKeys(event: KeyboardEvent): string {
-	const key = event.key.length === 1 ? event.key.toUpperCase() : event.key;
+	const shifted = event.shiftKey ? SHIFTED[event.code] : undefined;
+	const key = shifted ?? (event.key.length === 1 ? event.key.toUpperCase() : event.key);
 	const held = { Ctrl: event.ctrlKey || event.metaKey, Alt: event.altKey, Shift: event.shiftKey };
 	const names = Object.entries(held).flatMap(([name, isHeld]) => (isHeld ? [name] : []));
 	return [...names, key].join("+");
 }
 
-/** Whether something else answers a key press: a part of the tool that did already, or an open dialog. */
+/** Whether a key press selects all of what is typed in a box, such as the Font box. */
+function selectsTyped({ target, key, ctrlKey, metaKey }: KeyboardEvent): boolean {
+	return target instanceof HTMLInputElement && (ctrlKey || metaKey) && key.toLowerCase() === "a";
+}
+
+/** Whether something else answers a key press: a part of the tool that did already, a box being typed in, or an open dialog. */
 function isTaken(event: KeyboardEvent): boolean {
-	return event.defaultPrevented || document.querySelector("dialog[open]") !== null;
+	if (event.defaultPrevented || selectsTyped(event)) return true;
+	return document.querySelector("dialog[open]") !== null;
 }
 
 /** Runs the action whose shortcut is pressed, unless it is disabled. */

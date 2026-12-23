@@ -1,0 +1,34 @@
+.eyedropper {
+	position: absolute;
+	inset: 0;
+	cursor: crosshair;
+}
+
+.eyedropper:focus-visible {
+	outline: none;
+}
+
+/* Beside the pointer, which it follows. */
+.eyedropper__colour {
+	position: absolute;
+	display: flex;
+	align-items: center;
+	gap: var(--openware-space-2);
+	margin: var(--openware-space-4);
+	padding: var(--openware-space-1) var(--openware-space-2);
+	color: var(--openware-text);
+	font-family: var(--openware-font-mono);
+	font-size: var(--openware-font-size-sm);
+	background: var(--openware-surface-raised);
+	border-radius: var(--openware-radius);
+	box-shadow: var(--openware-shadow);
+	pointer-events: none;
+}
+
+.eyedropper__swatch {
+	inline-size: 1.25rem;
+	block-size: 1.25rem;
+	border: 1px solid var(--openware-border-strong);
+	border-radius: var(--openware-radius-small);
+	forced-color-adjust: none;
+}

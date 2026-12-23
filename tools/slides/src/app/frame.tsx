@@ -2,6 +2,7 @@ import type { Openware } from "@openware/tool-sdk";
 import type { HeadlessSession } from "@openware/tool-sdk/headless";
 import { Save, SquarePlus } from "lucide-solid";
 import { createMemo, createSignal, onMount } from "solid-js";
+import { ColoursDialog } from "../features/font/index.ts";
 import { requestSaveAs, SaveAsDialog, saveFile } from "../features/save/index.ts";
 import { layoutsNow } from "../features/slides/index.ts";
 import {
@@ -15,11 +16,16 @@ import {
 	startWorkspace,
 } from "../features/workspace/index.ts";
 import type { SlidesSessionState } from "../headless.ts";
+import { requestColour } from "../model/colour-request.ts";
 import { currentSlide, documentName } from "../model/document.ts";
+import { formatsNow } from "../model/format-text.ts";
 import { selectedObjects } from "../model/object-selection.ts";
+import { type PaletteColour, standardPalette, themePalette } from "../model/palette.ts";
+import { recentColours } from "../model/recent-colours.ts";
 import { runCommand } from "../model/session.ts";
 import { t } from "../text.ts";
 import { EditorPane } from "./editor-pane.tsx";
+import { FontToolbar } from "./font-toolbar.tsx";
 import { IconButton } from "./icon-button.tsx";
 import { MenuButton } from "./menu-button.tsx";
 import type { MenuAction, MenuEntry } from "./menu-list.tsx";
@@ -84,6 +90,58 @@ function slideActions({ session }: Host, isDisabled: (command: string) => boolea
 	return { add, addWithLayout, duplicate, remove, hide };
 }
 
+/** The actions on characters, by name, as the Font toolbar and Format > Text show them. */
+function fontActions(
+	{ session }: Host,
+	pressed: ReadonlySet<string>,
+	isDisabled: (command: string) => boolean,
+) {
+	const action = (label: string, command: string, shortcut?: string) => ({
+		label,
+		...(shortcut === undefined ? {} : { shortcut }),
+		disabled: isDisabled(command),
+		run: () => runCommand(session, command),
+	});
+	const toggle = (...given: Parameters<typeof action>) => ({
+		...action(...given),
+		checked: pressed.has(given[0]),
+	});
+	return {
+		bold: toggle(t("font.bold"), "text.bold", "Ctrl+B"),
+		italic: toggle(t("font.italic"), "text.italic", "Ctrl+I"),
+		underline: toggle(t("font.underline"), "text.underline", "Ctrl+U"),
+		strikethrough: toggle(t("font.strikethrough"), "text.strikethrough"),
+		increase: action(t("font.increase-size"), "text.increase-size", "Ctrl+Shift+>"),
+		decrease: action(t("font.decrease-size"), "text.decrease-size", "Ctrl+Shift+<"),
+	};
+}
+
+/** What Format > Font Colour and the arrow beside Font Colour offer. */
+function fontColours({ session }: Host): MenuEntry[] {
+	const give = (args: { colour: string; transparency?: number }) =>
+		runCommand(session, "text.font-colour", args);
+	const swatch = ({ name, label, hex }: PaletteColour) => ({
+		label,
+		hex,
+		run: () => give({ colour: name }),
+	});
+	const recent = recentColours().map((hex) => swatch({ name: hex, label: hex, hex }));
+	const request = (tool: "dialog" | "eyedropper") => {
+		const current = formatsNow()[0]?.colour.hex ?? "#000000";
+		requestColour({ tool, current, choose: give });
+	};
+	const slide = currentSlide();
+	const theme = slide === undefined ? [] : themePalette(slide.colours);
+	return [
+		{ label: t("colour.automatic"), run: () => give({ colour: "Automatic" }) },
+		{ label: t("colour.theme"), rows: theme.map((row) => row.map(swatch)) },
+		{ label: t("colour.standard"), rows: [standardPalette().map(swatch)] },
+		...(recent.length === 0 ? [] : [{ label: t("colour.recent"), rows: [recent] }]),
+		{ label: t("colour.more"), run: () => request("dialog") },
+		{ label: t("colour.eyedropper"), run: () => request("eyedropper") },
+	];
+}
+
 /** The keys of the frame that no menu shows: moving between slides, and editing the selected object's text. */
 function frameKeys({ session }: Host): Shortcut[] {
 	return [
@@ -108,10 +166,22 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Slid
 		},
 		save: () => saveFile(host),
 	};
-	const disabled = createMemo(() => new Set(props.session.state().disabled));
+	const state = createMemo(() => props.session.state());
+	const disabled = createMemo(() => new Set(state().disabled));
 	const isDisabled = (command: string) => disabled().has(command);
 	const files = createMemo(() => fileActions(host, isDisabled));
 	const slides = createMemo(() => slideActions(host, isDisabled));
+	const font = createMemo(() => fontActions(host, new Set(state().pressed), isDisabled));
+	const hasNoText = () => isDisabled("text.font");
+	const formats = (): MenuEntry[] => [
+		{ label: t("font.text"), disabled: hasNoText(), items: Object.values(font()) },
+		{ label: t("font.colour"), disabled: hasNoText(), items: fontColours(host) },
+	];
+	const applyColour = (): MenuAction => ({
+		label: t("font.colour"),
+		disabled: hasNoText(),
+		run: () => runCommand(props.session, "text.font-colour"),
+	});
 	// Which part of the workspace had the focus last, as opening a menu takes it away.
 	const [inThumbnails, setInThumbnails] = createSignal(false);
 	const selectAll = (): MenuAction => {
@@ -131,6 +201,7 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Slid
 				<MenuButton label={t("menu.file")} entries={Object.values(files())} />
 				<MenuButton label={t("menu.edit")} entries={[selectAll()]} />
 				<MenuButton label={t("menu.slide")} entries={Object.values(slides())} />
+				<MenuButton label={t("menu.format")} entries={formats()} />
 				<p class="slides-frame__document">{documentName()}</p>
 			</div>
 			<div class="slides-frame__toolbars">
@@ -141,6 +212,14 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Slid
 				<div role="toolbar" aria-label={t("toolbar.slides")}>
 					<IconButton action={slides().add} icon={SquarePlus} />
 				</div>
+				<span class="toolbar__divider" aria-hidden="true" />
+				<FontToolbar
+					session={props.session}
+					boxes={state().fontBoxes}
+					disabled={hasNoText()}
+					actions={{ ...font(), colour: applyColour() }}
+					colours={fontColours(host)}
+				/>
 			</div>
 			<ProblemAlert />
 			<div
@@ -157,8 +236,15 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Slid
 			<StatusBar />
 			<SaveChangesDialog host={host} />
 			<SaveAsDialog host={host} />
+			<ColoursDialog />
 			<Shortcuts
-				actions={[...Object.values(files()), slides().add, selectAll(), ...frameKeys(host)]}
+				actions={[
+					...Object.values(files()),
+					slides().add,
+					selectAll(),
+					...Object.values(font()),
+					...frameKeys(host),
+				]}
 			/>
 		</main>
 	);

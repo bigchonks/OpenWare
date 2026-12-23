@@ -32,7 +32,7 @@ function hueOf([red, green, blue]: Rgb, most: number, spread: number): number {
 	return 60 * ((red - green) / spread) + 240;
 }
 
-function hslOf(colour: Rgb): Hsl {
+export function hslOf(colour: Rgb): Hsl {
 	const most = Math.max(...colour);
 	const spread = most - Math.min(...colour);
 	const luminance = most - spread / 2;

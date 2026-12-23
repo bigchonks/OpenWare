@@ -7,6 +7,7 @@ import {
 	type Presentation,
 	readPresentation,
 } from "./presentation.ts";
+import type { XmlElement } from "./xml.ts";
 
 /** How a click on a thumbnail changes the selection. */
 export type SelectMode = "single" | "toggle" | "range";
@@ -30,6 +31,8 @@ export interface TextRange {
 export interface TextSelection extends TextRange {
 	/** Whether the text cursor is at the start of the selected text, as after selecting leftwards; it is at the end otherwise. */
 	readonly isBackward?: boolean;
+	/** The a:rPr that text typed at the cursor takes, where a text command set it there. */
+	readonly typing?: XmlElement;
 }
 
 /** What is selected on the current slide. */

@@ -1,0 +1,4 @@
+.standard-colours {
+	display: grid;
+	gap: var(--openware-space-3);
+}

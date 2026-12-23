@@ -1,4 +1,5 @@
 import { createEffect, createSignal, For, type JSX, Show } from "solid-js";
+import { type Swatch, SwatchGrid } from "../shared/ui/swatch-grid.tsx";
 import "./menu-list.css";
 
 /** An action of the menus and toolbars. */
@@ -18,22 +19,36 @@ export interface MenuAction {
 interface Submenu {
 	readonly label: string;
 	readonly disabled?: boolean;
-	readonly items: readonly MenuAction[];
+	readonly items: readonly MenuEntry[];
 }
 
-export type MenuEntry = MenuAction | Submenu;
+/** Colours to choose one of, under their name. */
+interface Colours {
+	readonly label: string;
+	readonly rows: readonly (readonly Swatch[])[];
+}
 
-/** The items of a menu that can be chosen now, without those of the submenus in it. */
+export type MenuEntry = MenuAction | Submenu | Colours;
+
+/** The items of a menu that the focus moves between: those that can be chosen now, and the first of each group of colours. */
 function itemsOf(list: HTMLElement | undefined): HTMLElement[] {
 	const item = "[role^='menuitem']:enabled";
-	const items = list?.querySelectorAll<HTMLElement>(`:scope > ${item}, :scope > .menu > ${item}`);
-	return [...(items ?? [])];
+	return [...(list?.children ?? [])].flatMap((part) => {
+		const first = part.matches(item) ? part : part.querySelector(item);
+		return first instanceof HTMLElement ? [first] : [];
+	});
+}
+
+/** The place among a menu's items of the one that has the focus, or that leads the group that has it. */
+function focusedItem(list: HTMLElement, items: readonly HTMLElement[]): number {
+	const part = [...list.children].find((each) => each.contains(document.activeElement));
+	return items.findIndex((item) => part?.contains(item));
 }
 
 /** Moves the focus among a menu's items on the arrow keys, Home and End. Gives whether the key is one of them. */
 function moveFocus(list: HTMLElement, key: string): boolean {
 	const items = itemsOf(list);
-	const at = items.indexOf(document.activeElement as HTMLElement);
+	const at = focusedItem(list, items);
 	const targets: Readonly<Record<string, number>> = {
 		ArrowDown: (at + 1) % items.length,
 		ArrowUp: (Math.max(at, 0) - 1 + items.length) % items.length,
@@ -121,9 +136,27 @@ function SubmenuItem(props: { submenu: Submenu; onChoose: (action: MenuAction) =
 	);
 }
 
-/** An item of a menu: an action, or a submenu. */
+/** Colours to choose one of. */
+function ColourItems(props: { colours: Colours; onChoose: (action: MenuAction) => void }) {
+	return (
+		<div class="menu-list__colours" role="none">
+			<p class="menu-list__heading" aria-hidden="true">
+				{props.colours.label}
+			</p>
+			<SwatchGrid
+				label={props.colours.label}
+				rows={props.colours.rows}
+				isMenu
+				onChoose={props.onChoose}
+			/>
+		</div>
+	);
+}
+
+/** An item of a menu: an action, a submenu, or a group of colours. */
 function MenuItem(props: { entry: MenuEntry; onChoose: (action: MenuAction) => void }) {
 	const { entry } = props;
+	if ("rows" in entry) return <ColourItems colours={entry} onChoose={props.onChoose} />;
 	if ("items" in entry) return <SubmenuItem submenu={entry} onChoose={props.onChoose} />;
 	return <ActionItem action={entry} onChoose={props.onChoose} />;
 }

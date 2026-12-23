@@ -1,5 +1,5 @@
-import { loadFont } from "@openware/typesetting";
 import { For, type JSX } from "solid-js";
+import { requestFont } from "../../../model/request-font.ts";
 import type { DrawnParagraph, DrawnText } from "../../../model/text.ts";
 import { fontFamily } from "../../../shared/font-family.ts";
 import { paragraphStyle } from "../logic/paragraph-style.ts";
@@ -8,32 +8,12 @@ import "./object-text.css";
 
 type Run = DrawnParagraph["runs"][number];
 
-/** The fonts asked for so far, by family and style. */
-const asked = new Set<string>();
-
-/** Loads the font a run is drawn in, once; the browser draws the text again when it arrives. */
-function requestFont({ font, bold, italic }: Pick<Run, "font" | "bold" | "italic">): void {
-	const family = fontFamily(font);
-	const key = `${family} ${bold} ${italic}`;
-	if (asked.has(key)) return;
-	asked.add(key);
-	loadFont(family, { bold, italic })
-		.then((bytes) => {
-			const descriptors = {
-				weight: bold ? "bold" : "normal",
-				style: italic ? "italic" : "normal",
-			};
-			document.fonts.add(new FontFace(family, bytes, descriptors));
-		})
-		.catch(() => asked.delete(key));
-}
-
 /** Where the text sits between the object's top and bottom edges. */
 const ANCHORS: Readonly<Record<string, string>> = { t: "start", ctr: "center", b: "end" };
 
 /** A run of text; a line break draws as the line feed that CSS breaks the line at. */
 function TextRun(props: { run: Run; scale: number }) {
-	requestFont(props.run);
+	requestFont(fontFamily(props.run.font), props.run);
 	return (
 		<span style={runStyle(props.run, props.scale)}>{props.run.text.replaceAll("\v", "\n")}</span>
 	);
@@ -70,7 +50,7 @@ export function ObjectText(props: {
 		};
 	};
 	const promptStyle = (paragraph: DrawnParagraph) => {
-		requestFont(paragraph.end);
+		requestFont(fontFamily(paragraph.end.font), paragraph.end);
 		return runStyle(paragraph.end, props.text.scale);
 	};
 	return (
