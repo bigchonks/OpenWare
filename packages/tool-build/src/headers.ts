@@ -72,16 +72,18 @@ export function toolHeaders(toolOrigin: string, shellOrigin: string): Headers {
 
 /**
  * Response headers for the shell, served at `shellOrigin`. `toolSources` are the CSP sources of the
- * tool origins it may frame, such as https://*.tools.example, or several origins separated by spaces.
+ * tool origins it may frame, such as https://*.tools.example, several origins separated by spaces, or
+ * 'none'. Next to them it frames its own blobs: a PDF an app prints (apps/shell/src/services/print.ts).
  */
 export function shellHeaders(toolSources: string, shellOrigin: string): Headers {
+	const frames = toolSources === "'none'" ? toolSources : `${toolSources} blob:`;
 	const csp = [
 		"default-src 'self'",
 		"script-src 'self'",
 		"style-src 'self'",
 		"img-src 'self' data: blob:",
 		"connect-src 'self'",
-		`frame-src ${toolSources}`,
+		`frame-src ${frames}`,
 		"object-src 'none'",
 		"form-action 'none'",
 		"base-uri 'none'",

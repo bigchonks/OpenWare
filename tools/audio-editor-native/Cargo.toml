@@ -11,14 +11,12 @@ publish = false
 # Every crate the tool may use, pinned. The owner manages this list, as package.json for a browser tool.
 [dependencies]
 # The platform's crate for native tools: the version and in-app updates. See packages/native-sdk.
-openware-native = { path = "../../packages/native-sdk" }
+openware-native = { path = "../../packages/native-sdk", features = ["app", "audio", "files"] }
 eframe = { version = "=0.37.0", default-features = false, features = ["accesskit", "default_fonts", "glow", "wayland", "x11"] }
-cpal = "=0.18.2"
-rfd = { version = "=0.18.0", default-features = false, features = ["gtk3"] }
 hound = "=3.5.1"
 claxon = "=0.4.3"
 lewton = "=0.10.2"
-minimp3 = "=0.6.1"
+symphonia = { version = "=0.5.5", default-features = false, features = ["mp1", "mp2", "mp3"] }
 ogg = "=0.9.2"
 opus = "=0.4.0"
 flacenc = "=0.5.1"
@@ -27,6 +25,10 @@ vorbis_rs = "=0.5.6"
 rubato = "=5.0.1"
 realfft = "=3.5.1"
 midly = "=0.5.3"
+
+# Vorbis draws its stream numbers from this crate, which asks a browser page for them.
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+getrandom = { version = "=0.4.3", features = ["wasm_js"] }
 
 # LV2 plug-in hosting links the system's lilv library, which only Linux has. Code that uses livi sits
 # behind cfg(target_os = "linux"), so the tool still builds for Windows.

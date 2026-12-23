@@ -14,6 +14,7 @@ A Bittensor subnet where miners build a suite of browser tools and the owner run
 | `services/accounts/` | The accounts Worker: sign-in with Google, email and password or a passkey, sessions, recovery codes, cloud files and usage events. The site Worker forwards `/api/` to it ([guide](docs/platform.md#accounts)) | Owner |
 | `services/releases/` | The release service: the only writer of releases; staging, scheduled promotion, rollback, turned-off tools ([guide](docs/platform.md)) | Owner |
 | `packages/tool-sdk/` | Bridge client, theme tokens and test double for tools ([guide](packages/tool-sdk/README.md)) | Owner |
+| `packages/typesetting/` | Fonts, spelling and hyphenation for apps that work on documents ([guide](packages/typesetting/README.md)) | Owner |
 | `packages/tool-build/` | Vite configuration, WebAssembly build, tool response headers | Owner |
 | `packages/structure/` | Manifest validation, structure checker and `openware new` scaffolding | Owner |
 | `packages/e2e/` | Playwright helpers for tool browser tests, including `signIn`, which creates an account with a software passkey | Owner |

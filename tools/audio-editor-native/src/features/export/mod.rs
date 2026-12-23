@@ -19,17 +19,19 @@ mod wav;
 
 pub use dialog::{ExportDialog, Outcome, export_as};
 pub use metadata::{editing_tags, metadata_dialog, start_editing_tags};
-pub use sample_data::{SAMPLE_DATA_EXPORT, save_sample_data};
+pub use sample_data::{SAMPLE_DATA_EXPORT, SampleDataFile};
+pub use sample_data::{ask_sample_data_file, save_sample_data};
 
 use crate::model::session::Command;
 use crate::model::{mixing::audible, project::Project, project::Track, spectrum};
 use crate::shared::{json::Json, mix};
+use openware_native::files;
 use wav::FLOAT32;
 
 /// Save, which writes the file its options describe to the path it is given.
 /// Also edit.metadata and Sample Data Export.
 pub const COMMANDS: [Command; 3] = [
-    Command::new("save", save),
+    Command::saves("save", save, made),
     Command::new("edit.metadata", metadata::edit_metadata),
     Command::applies(&SAMPLE_DATA_EXPORT),
 ];
@@ -65,21 +67,32 @@ fn save(project: &mut Project, args: &Json) -> Result<Json, String> {
         "spectrum" => spectrum::text(project, spectrum::Settings::read(options)?)?.into_bytes(),
         "sample-data" => sample_data::text(project, options)?.into_bytes(),
         "macro-files" => macro_files(project)?,
-        _ => {
-            // Opus codes at 48 kHz only.
-            let rate = (format == "opus").then_some(lossy::OPUS_RATE);
-            let (audio, rate) = mixed(project, range(project, options)?, options, rate)?;
-            let dither = project.preferences.text("highQualityDither");
-            let file = formats::encode(format, &audio, (rate, dither), options)?;
-            metadata::tagged(file, format, &project.tags)
-        }
+        _ => audio_file(project, format, options)?,
     };
-    std::fs::write(path, bytes).map_err(|error| format!("{path} cannot be written: {error}"))?;
+    files::write(path, &bytes).map_err(|error| format!("{path} cannot be written: {error}"))?;
     let name = name.map_or_else(
         || format!("{}.{}", project.title(), extension(format)),
         str::to_string,
     );
     Ok(name.as_str().into())
+}
+
+/// The audio file `options` describe, which save writes to its path.
+fn audio_file(project: &Project, format: &str, options: &Json) -> Result<Vec<u8>, String> {
+    // Opus codes at 48 kHz only.
+    let rate = (format == "opus").then_some(lossy::OPUS_RATE);
+    let (audio, rate) = mixed(project, range(project, options)?, options, rate)?;
+    let dither = project.preferences.text("highQualityDither");
+    let file = formats::encode(format, &audio, (rate, dither), options)?;
+    Ok(metadata::tagged(file, format, &project.tags))
+}
+
+/// The audio file save makes with `options`, named after the project, for a macro to keep.
+fn made(project: &Project, options: &Json) -> Result<(String, Vec<u8>), String> {
+    let format = options.get("format").and_then(Json::as_str);
+    let format = format.unwrap_or("wav");
+    let file = audio_file(project, format, options)?;
+    Ok((format!("{}.{}", project.title(), extension(format)), file))
 }
 
 /// The files the last run of a macro on files made, in one ZIP.

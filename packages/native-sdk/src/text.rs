@@ -8,7 +8,6 @@
 
 use std::collections::HashMap;
 use std::fmt::Display;
-use std::path::PathBuf;
 use std::sync::{OnceLock, PoisonError, RwLock};
 
 use serde_json::Value;
@@ -28,6 +27,7 @@ pub const PSEUDO: &str = "en-XA";
 /// test's machine may be in any language, and the specs name controls in English.
 const LANGUAGE_VAR: &str = "OPENWARE_LANGUAGE";
 /// The file in the tool's folder that keeps the person's choice.
+#[cfg(not(target_arch = "wasm32"))]
 const CHOICE: &str = "language";
 
 const PLAIN: &str = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
@@ -334,9 +334,28 @@ fn with<R>(read: impl FnOnce(&Texts) -> R) -> R {
     }
 }
 
-fn choice_file(tool: &str) -> PathBuf {
-    crate::agent::live::home(tool).join(CHOICE)
+/// The language the person chose for the tool in an earlier session. In a browser Openware says it.
+#[cfg(not(target_arch = "wasm32"))]
+fn kept_choice(tool: &str) -> Option<String> {
+    let file = crate::agent::live::home(tool).join(CHOICE);
+    std::fs::read_to_string(file).ok()
 }
+
+#[cfg(not(target_arch = "wasm32"))]
+fn keep_choice(tool: &str, code: &str) {
+    let folder = crate::agent::live::home(tool);
+    // A choice that cannot be kept still holds for this session.
+    let _ = std::fs::create_dir_all(&folder);
+    let _ = std::fs::write(folder.join(CHOICE), code);
+}
+
+#[cfg(target_arch = "wasm32")]
+fn kept_choice(_tool: &str) -> Option<String> {
+    crate::page::language()
+}
+
+#[cfg(target_arch = "wasm32")]
+fn keep_choice(_tool: &str, _code: &str) {}
 
 /// The language of the person's system, where it says: the Unix variables, or what Windows or
 /// macOS keep for the person.
@@ -390,8 +409,9 @@ fn asked() -> Option<String> {
 /// or else the source. `OPENWARE_LANGUAGE` names one to use in place of the system's.
 pub fn install(tool: &str, catalogs: Catalogs) {
     let offered = |code: String| Some(code).filter(|code| is_language(code));
-    let kept = std::fs::read_to_string(choice_file(tool)).ok();
-    let chosen = kept.map(|text| text.trim().to_owned()).and_then(offered);
+    let chosen = kept_choice(tool)
+        .map(|text| text.trim().to_owned())
+        .and_then(offered);
     let named = || std::env::var(LANGUAGE_VAR).ok().and_then(offered);
     let code = chosen
         .or_else(named)
@@ -440,10 +460,7 @@ pub fn set_language(code: &str) -> Result<(), String> {
         installed.tool.clone()
     };
     if let Some(tool) = tool {
-        let file = choice_file(&tool);
-        // A choice that cannot be kept still holds for this session.
-        let _ = file.parent().map(std::fs::create_dir_all);
-        let _ = std::fs::write(file, code);
+        keep_choice(&tool, code);
     }
     // The window reads the language for its fonts, so nothing here still holds the texts.
     crate::ui::language_changed();

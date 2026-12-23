@@ -9,6 +9,7 @@ use crate::model::session::Request;
 use crate::shared::keys::shown;
 use crate::shared::text::translate;
 use eframe::egui::{Key, KeyboardShortcut, Modifiers, Ui};
+use openware_native::app::CAN_CLOSE;
 use openware_native::text::t;
 use openware_native::ui;
 
@@ -24,7 +25,8 @@ const EXPORT_AUDIO: KeyboardShortcut =
 /// shortcut and what it opens.
 type FileItem = (&'static str, &'static str, Option<KeyboardShortcut>, Opens);
 
-/// The items of the project: those before Export Audio, then Exit, last.
+/// The items of the project: those before Export Audio, then Exit, last, which a page of a browser
+/// has not.
 const PROJECT: [FileItem; 7] = [
     ("New", "file.new", ctrl(Key::N), project(Action::New)),
     ("Open", "file.open", ctrl(Key::O), project(Action::Open)),
@@ -95,7 +97,8 @@ pub fn file_menu(ui: &mut Ui, project: &Project, requests: &mut Vec<Request>) ->
     ui::submenu(ui, &t("Import"), |ui| {
         chosen = import_items(ui, project).or(chosen);
     });
-    project_items(ui, &PROJECT[6..]).or(chosen)
+    let exit = if CAN_CLOSE { &PROJECT[6..] } else { &[] };
+    project_items(ui, exit).or(chosen)
 }
 
 /// File > Export Other: Export Labels, disabled while the project has no labels, and Export
@@ -152,7 +155,10 @@ fn project_items(ui: &mut Ui, items: &[FileItem]) -> Option<Opens> {
 
 /// The File menu's items that open something, in menu order, each with its place in the menus.
 pub(super) fn file_items() -> impl Iterator<Item = (&'static str, FileItem)> {
-    let project = PROJECT.into_iter().map(|item| ("File", item));
+    let offered = PROJECT
+        .into_iter()
+        .filter(|item| CAN_CLOSE || item.1 != "file.exit");
+    let project = offered.map(|item| ("File", item));
     project.chain([("File", EXPORT), ("File > Import", IMPORT)])
 }
 

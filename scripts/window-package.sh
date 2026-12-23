@@ -49,7 +49,7 @@ trap 'rm -rf "$work"' EXIT
 entries=()
 
 bundle() {
-	local leave=()
+	local leave=(--leave-out agent.mjs)
 	for name in "${written[@]}"; do leave+=(--leave-out "$name"); done
 	node services/platform/src/local/window-bundle-cli.ts \
 		--tool "$tool" --system "$1" --version "$version" --out "$work/bundle" "${leave[@]}"

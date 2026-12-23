@@ -17,7 +17,7 @@ export type BinaryData = ArrayBuffer | Uint8Array | Blob;
 export function byteLength(data: BinaryData): number;
 
 // @public (undocumented)
-export const CAPABILITIES: readonly ["files.open", "files.save", "files.send", "storage.scratch", "render.submit", "ui.theme", "ui.toast", "ui.dialog", "telemetry.event", "user.current", "entitlements.check", "cloud.list", "cloud.open", "cloud.save", "session.state"];
+export const CAPABILITIES: readonly ["files.open", "files.save", "files.send", "files.print", "storage.scratch", "render.submit", "ui.theme", "ui.toast", "ui.dialog", "telemetry.event", "user.current", "entitlements.check", "cloud.list", "cloud.open", "cloud.save", "session.state"];
 
 // @public (undocumented)
 export type Capability = (typeof CAPABILITIES)[number];
@@ -165,6 +165,9 @@ export function isConnectMessage(value: unknown): value is ConnectMessage;
 export function isMethod(value: unknown): value is Method;
 
 // @public (undocumented)
+export function isPdf(data: ArrayBuffer): boolean;
+
+// @public (undocumented)
 export function isRequestMessage(value: unknown): value is RequestMessage;
 
 // @public (undocumented)
@@ -215,6 +218,11 @@ export interface MethodMap {
     "files.open": {
         params: OpenOptions;
         result: OpenedFile[];
+    };
+    // (undocumented)
+    "files.print": {
+        params: PrintRequest;
+        result: null;
     };
     // (undocumented)
     "files.save": {
@@ -304,6 +312,9 @@ export interface MethodMap {
 // @public (undocumented)
 export const METHODS: Method[];
 
+// @public
+export const NOT_A_PDF = "data must be a PDF";
+
 // @public (undocumented)
 export interface OpenedCloudFile extends CloudFile {
     // (undocumented)
@@ -336,6 +347,13 @@ export type Params<M extends Method> = MethodMap[M]["params"];
 
 // @public (undocumented)
 export type Plan = "free" | "openware";
+
+// @public
+export interface PrintRequest {
+    // (undocumented)
+    data: BinaryData;
+    name: string;
+}
 
 // @public (undocumented)
 export const PROTOCOL = "openware-bridge";

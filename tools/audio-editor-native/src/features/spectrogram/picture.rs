@@ -7,9 +7,9 @@ use crate::model::spectrogram::Settings;
 use crate::shared::part::{rows, sensing_region};
 use eframe::egui::{Color32, ColorImage, Context, Id, Rect, Response, Sense};
 use eframe::egui::{TextureHandle, TextureOptions, Ui, pos2};
+use openware_native::clock::{Duration, Instant};
 use openware_native::text::t;
 use std::hash::{DefaultHasher, Hash, Hasher};
-use std::time::{Duration, Instant};
 
 /// How long the pictures of one frame may spend working out their columns.
 const FRAME_BUDGET: Duration = Duration::from_millis(8);

@@ -11,13 +11,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { isDue, promote, publishStaging, rollback, scheduledPromotion } from "../src/operations.ts";
 import type { Review } from "../src/reviews.ts";
 import { ReleaseStore } from "../src/store.ts";
+import { storeBuild } from "./helpers.ts";
 
 let bucket: MemoryBucket;
 let store: ReleaseStore;
 
 async function stage(version: string, at: string, commit = COMMIT_A) {
 	const build = await idOf(files(version));
-	await store.putBuild("demo", build, files(version), { created_at: at, files: [] });
+	await storeBuild(store, { tool: "demo", build }, files(version), at);
 	return (await publishStaging(store, commit, [toolEntry("demo", build, commit)], new Date(at)))
 		.release;
 }
@@ -28,7 +29,7 @@ async function stageTools(at: string, versions: Record<string, string>, commit =
 	for (const [tool, version] of Object.entries(versions)) {
 		const buildFiles = files(`${tool} ${version}`);
 		const build = await idOf(buildFiles);
-		await store.putBuild(tool, build, buildFiles, { created_at: at, files: [] });
+		await storeBuild(store, { tool, build }, buildFiles, at);
 		tools.push(toolEntry(tool, build, commit));
 	}
 	return (await publishStaging(store, commit, tools, new Date(at))).release;

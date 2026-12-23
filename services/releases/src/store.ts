@@ -1,3 +1,4 @@
+import type { FileDigest } from "@openware/platform/build-id";
 import {
 	type Environment,
 	type Release,
@@ -14,7 +15,12 @@ import type { Review } from "./reviews.ts";
 
 /** The R2 bucket API with writes, which only the release service has. */
 export interface WritableBucket extends Bucket {
-	put(key: string, value: ArrayBuffer | Uint8Array<ArrayBuffer> | string): Promise<unknown>;
+	/** With `sha256`, refuses a value whose bytes do not have that hash. */
+	put(
+		key: string,
+		value: ReadableStream | Uint8Array<ArrayBuffer> | string,
+		options?: { sha256?: string },
+	): Promise<unknown>;
 }
 
 /** Hours (UTC) at which the hourly cron promotes staging to production. */
@@ -31,12 +37,13 @@ const HELD_KEY = "releases/production/held";
 const reviewKey = (tool: string, build: string) => `reviews/${tool}/${build}.json`;
 /** How far back the first, short listing of an environment's history reaches. */
 const RECENT_MS = 30 * 24 * 3_600_000;
+/** Workers open at most six connections at once. */
+const HEADS_AT_ONCE = 6;
+/** What R2 says of bytes that do not have the hash given: "The SHA-256 checksum you specified did not match". */
+const WRONG_HASH = /checksum.*did not match/;
 
-/** A build file to store: its bytes, or a blob that is read when its turn comes. */
-export interface StoredFile {
-	path: string;
-	data: Uint8Array<ArrayBuffer> | Blob;
-}
+const hex = (bytes: ArrayBuffer): string =>
+	Array.from(new Uint8Array(bytes), (byte) => byte.toString(16).padStart(2, "0")).join("");
 
 /**
  * Reads and writes the releases bucket. On top of the layout the platform reads
@@ -137,17 +144,42 @@ export class ReleaseStore extends ReleaseReader {
 		return (await this.bucket.head(releaseKeys.buildRecord(tool, build))) !== null;
 	}
 
-	/** Stores the files one at a time, then the record that makes the build exist. */
-	async putBuild(
-		tool: string,
-		build: string,
-		files: StoredFile[],
-		record: BuildRecord,
-	): Promise<void> {
-		for (const file of files) {
-			const data = file.data instanceof Blob ? await file.data.arrayBuffer() : file.data;
-			await this.bucket.put(releaseKeys.buildFile(tool, build, file.path), data);
+	/** Stores one file of a build that has no record yet. False when its bytes do not have `sha256`. */
+	async putBuildFile(
+		{ tool, build, path }: { tool: string; build: string; path: string },
+		body: ReadableStream | Uint8Array<ArrayBuffer>,
+		sha256: string,
+	): Promise<boolean> {
+		try {
+			await this.bucket.put(releaseKeys.buildFile(tool, build, path), body, { sha256 });
+			return true;
+		} catch (error) {
+			if (error instanceof Error && WRONG_HASH.test(error.message)) return false;
+			throw error;
 		}
+	}
+
+	private async holds(key: string, { sha256, size }: FileDigest): Promise<boolean> {
+		const stored = await this.bucket.head(key);
+		const checksum = stored?.checksums?.sha256;
+		return checksum !== undefined && hex(checksum) === sha256 && stored?.size === size;
+	}
+
+	/** The listed files that are not stored, or not with the hash and size listed. */
+	async missingFiles(tool: string, build: string, files: FileDigest[]): Promise<string[]> {
+		const missing: string[] = [];
+		for (let from = 0; from < files.length; from += HEADS_AT_ONCE) {
+			const batch = files.slice(from, from + HEADS_AT_ONCE);
+			const held = await Promise.all(
+				batch.map((file) => this.holds(releaseKeys.buildFile(tool, build, file.path), file)),
+			);
+			missing.push(...batch.filter((_, index) => !held[index]).map((file) => file.path));
+		}
+		return missing;
+	}
+
+	/** Stores the record that makes a build exist, once all its files are stored. */
+	async putBuildRecord(tool: string, build: string, record: BuildRecord): Promise<void> {
 		await this.bucket.put(releaseKeys.buildRecord(tool, build), JSON.stringify(record));
 	}
 

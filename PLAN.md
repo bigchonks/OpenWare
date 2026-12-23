@@ -59,6 +59,7 @@ product/rounds.yaml    round length, carry-over, upload price and evaluation dea
 apps/shell/            owner-maintained: routing, auth UI, file browser, billing UI
 apps/subnet-site/      the subnet site: ledger, rounds, spec state, scores, guides, and the owner page
 packages/tool-sdk/     owner-built: bridge client, theme tokens and test double
+packages/typesetting/  owner-built: fonts, spelling and hyphenation for document apps
 packages/structure/    owner-built: structure checker and scaffolding commands
 services/              platform Workers, accounts, storage, billing, render workers; the release service (owner-maintained)
 tools/<tool-id>/       one directory per tool, with a fixed layout (section 11); the only paths miners change

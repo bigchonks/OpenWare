@@ -2,8 +2,10 @@
 
 use crate::model::effect::{Effect, Field, Process, number};
 use crate::model::{process::selected_audio, project::Project, session::Request};
+use crate::shared::chosen_files::Asked;
 use crate::shared::json::{Json, set};
 use crate::shared::text::translate;
+use openware_native::files::{self, Ask};
 use openware_native::text::t;
 
 const NAME: &str = "Sample Data Export";
@@ -153,17 +155,22 @@ fn header(audio: &[Vec<f32>], rate: f64, linear: bool) -> [String; 4] {
     ]
 }
 
-/// Apply at `at` of `requests` becomes a save to the dialog's file; cancel drops it.
-pub fn save_sample_data(requests: &mut Vec<Request>, at: usize) {
-    if requests.len() <= at {
-        return;
-    }
-    let (_, mut options) = requests.remove(at);
-    let dialog = rfd::FileDialog::new().set_title(translate(NAME));
-    let dialog = dialog.add_filter(t("Text files"), &["txt"]);
-    if let Some(path) = dialog.set_file_name("sample-data.txt").save_file() {
-        set(&mut options, "format", "sample-data".into());
-        let path = path.to_string_lossy().as_ref().into();
-        requests.push(("save", Json::object([("path", path), ("options", options)])));
-    }
+/// The save dialog Apply opens, with the options of the save.
+pub type SampleDataFile = Asked<Json>;
+
+/// Apply at `at` of `requests` asks for the file of a save with its options instead.
+pub fn ask_sample_data_file(requests: &mut Vec<Request>, at: usize) -> Option<SampleDataFile> {
+    let (_, options) = (at < requests.len()).then(|| requests.remove(at))?;
+    let ask = Ask::new(translate(NAME)).kind(t("Text files"), &["txt"]);
+    let picking = files::save(&ask.named("sample-data.txt"));
+    Some(Asked::new(picking, options))
+}
+
+/// The save to the file chosen in `asked`, once it is; cancel drops it.
+pub fn save_sample_data(asked: &mut Option<SampleDataFile>) -> Option<Request> {
+    let (paths, mut options) = Asked::answered(asked)?;
+    set(&mut options, "format", "sample-data".into());
+    let path = paths.first()?.to_string_lossy().as_ref().into();
+    let args = [("path", path), ("options", options)];
+    Some(("save", Json::object(args)))
 }

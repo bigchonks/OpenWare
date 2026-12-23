@@ -3,8 +3,7 @@
 use crate::model::macros::Step;
 use crate::model::{project::Project, session::Session};
 use crate::shared::json::{Json, set};
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::{env, fs, path::Path, process};
+use std::path::Path;
 
 /// The command of a step that exports the project, as Export Audio does, with the export's
 /// options as its arguments.
@@ -12,9 +11,6 @@ const EXPORT: &str = "save";
 
 /// The audio formats an export step can save.
 const FORMATS: [&str; 6] = ["wav", "aiff", "flac", "mp3", "ogg", "opus"];
-
-/// How many exports of macros this process has made, which names each one's temporary file.
-static EXPORTS: AtomicUsize = AtomicUsize::new(0);
 
 /// Runs `steps` on the session's project in order; the files its export steps made, each by its
 /// name. A step that needs audio selected acts on all of it when none is. The first step that
@@ -61,7 +57,7 @@ fn resolved(project: &Project, step: &Step) -> Json {
 
 /// Exports the project's audio as Export Audio does with the options `options`, named after the
 /// project; the file's name and bytes.
-fn export(session: &mut Session, options: &Json) -> Result<(String, Vec<u8>), String> {
+fn export(session: &Session, options: &Json) -> Result<(String, Vec<u8>), String> {
     let format = options
         .get("format")
         .and_then(Json::as_str)
@@ -74,16 +70,8 @@ fn export(session: &mut Session, options: &Json) -> Result<(String, Vec<u8>), St
     };
     let own = |(key, _): &&(String, Json)| !matches!(key.as_str(), "name" | "split");
     let options = Json::Object(members.iter().filter(own).cloned().collect());
-    let count = EXPORTS.fetch_add(1, Ordering::Relaxed);
-    let path = env::temp_dir().join(format!("macro-export-{}-{count}", process::id()));
-    let path_text = path.to_string_lossy().to_string();
-    let args = Json::object([("path", path_text.as_str().into()), ("options", options)]);
-    let saved = session.run_step(EXPORT, &args);
-    let bytes = fs::read(&path);
-    let _ = fs::remove_file(&path);
-    let saved = saved?;
-    let name = Path::new(saved.as_str().unwrap_or_default()).file_name();
+    let (saved, bytes) = session.export(&options)?;
+    let name = Path::new(&saved).file_name();
     let name = name.map_or("export".into(), |name| name.to_string_lossy().to_string());
-    let bytes = bytes.map_err(|error| format!("The export cannot be read back: {error}"))?;
     Ok((name, bytes))
 }

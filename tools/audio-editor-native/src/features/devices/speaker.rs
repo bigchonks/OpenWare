@@ -1,12 +1,10 @@
 //! Sending what plays to the chosen playback device, with the input audible input monitoring
 //! sends on while recording.
 
-use super::system::{playback_device, stream_config};
 use crate::model::transport::{Sends, State};
 use crate::model::{devices::Devices, project::Project};
 use crate::shared::mix;
-use cpal::traits::{DeviceTrait, StreamTrait};
-use cpal::{OutputCallbackInfo, SampleFormat, Stream};
+use openware_native::audio::{self, Format, Playback, Wanted};
 use std::collections::VecDeque;
 use std::iter;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -18,7 +16,7 @@ const LONGEST_MONITORED: f64 = 1.0;
 /// The playback the device is sent: its stream, or None when the device could not be opened, the
 /// start and end of the time it plays, whether it is paused, and the input it adds.
 struct Playing {
-    stream: Option<Stream>,
+    stream: Option<Playback>,
     /// Start, end and Playback volume.
     span: (f64, f64, f32),
     paused: bool,
@@ -88,11 +86,7 @@ impl Speaker {
         });
         let paused = transport.state == State::Paused;
         if let Some(stream) = playing.stream.as_ref().filter(|_| paused != playing.paused) {
-            let _ = if paused {
-                stream.pause()
-            } else {
-                stream.play()
-            };
+            let _ = stream.pause(paused);
             playing.paused = paused;
         }
     }
@@ -117,13 +111,13 @@ fn sending(project: &Project) -> bool {
 /// A playing stream on the chosen playback device of the heard tracks' mix from the play head to
 /// where playback stops, at the speed it plays at, with the Buffer length of Preferences, and the
 /// input it adds to that mix; None when the device cannot play it.
-fn open(project: &Project, devices: &Devices) -> Option<(Stream, Monitored)> {
-    let device = playback_device(devices.playback.as_deref()?)?;
-    let mut ranges = device.supported_output_configs().ok()?;
-    let range = ranges.find(|range| range.sample_format() == SampleFormat::F32)?;
-    let buffer = project.preferences.number("bufferLength");
-    let config = stream_config(range, project.rate, buffer);
-    let (rate, channels) = (config.sample_rate, usize::from(config.channels));
+fn open(project: &Project, devices: &Devices) -> Option<(Playback, Monitored)> {
+    let device = devices.playback.as_deref()?;
+    let wanted = Wanted {
+        rate: project.rate,
+        buffer: project.preferences.number("bufferLength"),
+    };
+    let Format { rate, channels } = audio::playback_format(device, wanted).ok()?;
     let samples = interleaved(project, rate, channels);
     // Playback that repeats the loop region sends it over and over.
     let rounds = if project.transport.repeats {
@@ -138,15 +132,11 @@ fn open(project: &Project, devices: &Devices) -> Option<(Stream, Monitored)> {
         channels,
     };
     let added = Arc::clone(&monitored.samples);
-    let send = move |data: &mut [f32], _: &OutputCallbackInfo| {
+    let send = move |data: &mut [f32], _: Format| {
         let mut added = added.lock().unwrap_or_else(PoisonError::into_inner);
         data.fill_with(|| next.next().unwrap_or(0.0) + added.pop_front().unwrap_or(0.0));
     };
-    let failed = |error| eprintln!("Playback stopped: {error}");
-    let stream = device
-        .build_output_stream(config, send, failed, None)
-        .ok()?;
-    stream.play().ok()?;
+    let stream = audio::play(device, wanted, send).ok()?;
     Some((stream, monitored))
 }
 

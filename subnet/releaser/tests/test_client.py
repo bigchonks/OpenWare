@@ -1,4 +1,6 @@
+import hashlib
 import json
+from pathlib import Path
 
 import httpx
 import pytest
@@ -25,6 +27,34 @@ def test_an_error_carries_the_status_and_what_the_api_said() -> None:
     with pytest.raises(ReleaseApiError, match="too big") as raised:
         api(refusal).publish("c" * 40, [])
     assert raised.value.status == 413
+
+
+def test_a_build_is_sent_file_by_file_and_then_listed(tmp_path: Path) -> None:
+    (tmp_path / "assets").mkdir()
+    (tmp_path / "assets" / "app.js").write_bytes(b"run()")
+    (tmp_path / "index.html").write_bytes(b"")
+    sent: list[httpx.Request] = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        sent.append(request)
+        return httpx.Response(201, json={"created": True})
+
+    api(httpx.MockTransport(answer)).upload_build("demo", "b" * 32, tmp_path)
+    *files, listed = sent
+    base = f"/admin/builds/demo/{'b' * 32}"
+    assert [(r.method, r.url.path, r.content) for r in files] == [
+        ("PUT", f"{base}/files/assets/app.js", b"run()"),
+        ("PUT", f"{base}/files/index.html", b""),
+    ]
+    digests = [hashlib.sha256(r.content).hexdigest() for r in files]
+    assert [r.url.params["sha256"] for r in files] == digests
+    assert (listed.method, listed.url.path) == ("PUT", base)
+    assert json.loads(listed.content) == {
+        "files": [
+            {"path": "assets/app.js", "sha256": digests[0], "size": 5},
+            {"path": "index.html", "sha256": digests[1], "size": 0},
+        ]
+    }
 
 
 def test_the_schedule_is_sent_with_its_two_fields_only() -> None:

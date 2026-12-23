@@ -5,6 +5,7 @@ export const CAPABILITY_TEXT: Record<Capability, string> = {
 	"files.open": "Opens files you choose from your device",
 	"files.save": "Saves files to your device when you ask",
 	"files.send": "Sends files it made to another app when you ask",
+	"files.print": "Opens the print dialog on documents it made when you ask",
 	"storage.scratch": "Keeps working files in this browser",
 	"render.submit": "Sends render jobs to the server",
 	"ui.theme": "Uses the Openware colours",

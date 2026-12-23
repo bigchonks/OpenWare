@@ -43,7 +43,8 @@ fi
 
 inputs=(apps/desktop packages/native-sdk packages/tool-sdk/styles/theme.json
 	apps/shell/src/search-topics.json rust-toolchain.toml
-	scripts/native-package.sh scripts/native-vendor.sh scripts/openware-package.sh)
+	scripts/native-package.sh scripts/native-vendor.sh scripts/native-vendor-patch.sh
+	scripts/openware-package.sh)
 base="$(sed -n '/^\[package\]/,/^\[/s/^version *= *"\([0-9]*\.[0-9]*\).*"/\1/p' apps/desktop/Cargo.toml | head -1)"
 count="$(git rev-list --count --first-parent HEAD -- "${inputs[@]}")"
 export OPENWARE_APP_VERSION="$base.$count"

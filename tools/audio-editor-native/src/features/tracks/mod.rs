@@ -32,7 +32,7 @@ pub use dialogs::{start_resample, start_volume, track_dialog_open};
 pub use focus::{FOCUS_COMMANDS, track_focus};
 pub use format::{FORMAT_COMMANDS, wave_color};
 pub use label_editor::start_label_editor;
-pub use label_files::{LabelFile, choose_label_file};
+pub use label_files::{LabelFile, choose_label_file, take_chosen_labels};
 pub use label_lane::label_lane;
 pub use label_text::{begin_label_text, type_to_label, typing_item};
 pub use labels::LABEL_COMMANDS;

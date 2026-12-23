@@ -6,17 +6,21 @@ mod tests;
 
 use crate::model::project::{Project, Track};
 use crate::model::session::{Command, Request, Session};
-use crate::model::updates::TOOL;
+use crate::model::tool::TOOL;
 use crate::shared::decode;
 use crate::shared::json::Json;
 use eframe::egui::{Id, Ui};
+use openware_native::clock::{Duration, Instant};
+use openware_native::files;
 use openware_native::handoff::{self, Target};
 use openware_native::text::t;
 use openware_native::ui;
 use std::path::Path;
-use std::time::{Duration, Instant};
 
 pub const COMMANDS: [Command; 1] = [Command::on_session("file.send-to", send_to)];
+
+/// Whether the menus have items that send.
+pub const SENDS: bool = true;
 
 /// How long the open Send To menu keeps the apps it read from the disk.
 const FRESH: Duration = Duration::from_secs(1);
@@ -189,9 +193,7 @@ fn write(session: &mut Session, piece: &Piece, path: &str) -> Result<(), String>
 
 /// A sent file as the command's result lists it: its name, the length of its audio and its path.
 fn listed(file: &Path) -> Json {
-    let audio = std::fs::read(file)
-        .ok()
-        .and_then(|bytes| decode::wav(&bytes));
+    let audio = files::read(file).ok().and_then(|bytes| decode::wav(&bytes));
     let seconds = audio.map_or(0.0, |audio| {
         let frames = audio.channels.first().map_or(0, Vec::len);
         frames as f64 / f64::from(audio.rate.max(1))

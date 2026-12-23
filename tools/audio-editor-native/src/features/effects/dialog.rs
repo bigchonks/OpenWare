@@ -4,11 +4,15 @@
 use super::fields::{factory_presets, settings_form};
 use crate::model::effect::{Effect, set};
 use crate::model::{presets, project::Project, session::Request};
-use crate::shared::{json::Json, text::translate};
+use crate::shared::{chosen_files::picked_file, json::Json, text::translate};
 use eframe::egui::{Key, Ui};
+use openware_native::files::{self, Ask};
 use openware_native::text::t;
 use openware_native::ui::{self, Choice, Notice};
-use std::fs;
+
+/// The dialogs Import and Export open, by the names they are kept under.
+const IMPORT: &str = "effect.import";
+const EXPORT: &str = "effect.export";
 
 /// An effect's dialog while it is open.
 pub struct EffectDialog {
@@ -44,6 +48,9 @@ impl EffectDialog {
         let shown = ui::dialog(ui.ctx(), &name, |ui| self.contents(ui, project, requests));
         let open = shown.inner && !shown.dismissed;
         self.save_preset(ui, requests);
+        if !open {
+            [IMPORT, EXPORT].into_iter().for_each(files::give_up);
+        }
         open
     }
 
@@ -58,6 +65,8 @@ impl EffectDialog {
         }
         let preview = ui.horizontal(|ui| {
             self.presets_menu(ui, project);
+            self.import(project);
+            self.export();
             ui::button(ui, &t("Preview")).clicked()
         });
         let choice = self.closing_row(ui, project);
@@ -146,37 +155,33 @@ impl EffectDialog {
         if let Some(values) = factory_presets(ui, effect) {
             self.settings = effect.settings(project, None, &values);
         }
+        let ask = |title| Ask::new(title).kind(t("Effect parameters"), &["txt"]);
         if ui::menu_item(ui, &t("Import"), None).clicked() {
-            self.import(project);
+            let ask = ask(t("Import Effect Parameters"));
+            files::ask(IMPORT, files::open(&ask));
         }
         if ui::menu_item(ui, &t("Export"), None).clicked() {
-            self.export();
+            let ask = ask(t("Export Effect Parameters"));
+            let ask = ask.named(format!("{}.txt", effect.name));
+            files::ask(EXPORT, files::save(&ask));
         }
     }
 
-    /// Types in the settings of a file Export wrote, chosen in the system's file dialog.
+    /// Types in the settings of the file chosen for Import, one Export wrote, once it is.
     fn import(&mut self, project: &Project) {
-        let dialog = rfd::FileDialog::new().set_title(t("Import Effect Parameters"));
-        let path = dialog
-            .add_filter(t("Effect parameters"), &["txt"])
-            .pick_file();
-        let text = path.and_then(|path| fs::read_to_string(path).ok());
+        let text = picked_file(IMPORT).and_then(|path| files::read_text(path).ok());
         if let Some(values) = text.and_then(|text| Json::parse(&text).ok()) {
             self.effect.type_in(project, &mut self.settings, &values);
         }
     }
 
-    /// Writes the settings to a file named in the system's save dialog.
+    /// Writes the settings to the file named for Export, once it is.
     fn export(&self) {
-        let dialog = rfd::FileDialog::new().set_title(t("Export Effect Parameters"));
-        let dialog = dialog.set_file_name(format!("{}.txt", self.effect.name));
-        let Some(path) = dialog
-            .add_filter(t("Effect parameters"), &["txt"])
-            .save_file()
-        else {
+        let Some(path) = picked_file(EXPORT) else {
             return;
         };
-        if let Err(error) = fs::write(&path, self.effect.kept(&self.settings).to_string()) {
+        let settings = self.effect.kept(&self.settings).to_string();
+        if let Err(error) = files::write(path, settings.as_bytes()) {
             eprintln!("The effect parameters cannot be written: {error}");
         }
     }

@@ -165,6 +165,13 @@ def _dependency_rule(f: PromptFacts) -> str:
             "  a colour, a size or a font yourself: paint the tool's own parts, such as a waveform,\n"
             "  in `ui::color`'s tokens. When you work on a part of the tool that still has a control\n"
             "  or an icon of its own where the library has one, replace it with the library's.\n"
+            "- The tool runs on the desktop and in a browser from the same code. It reaches the computer\n"
+            "  only through `openware_native`: `files` for files and their dialogs, `audio` for sound,\n"
+            "  `store` for settings, `clock` for the time, `task` for long work and `app` for the\n"
+            "  window (the crate's guide, Reaching the computer). Never use `std::fs`, `std::thread`,\n"
+            "  `std::time::Instant`, `rfd` or `cpal`: the structure check refuses them. Never wait for\n"
+            "  an answer: ask, and take it on a later frame. What a browser cannot do is behind\n"
+            '  `#[cfg(not(target_arch = "wasm32"))]` and shows as unavailable there.\n'
             "- Icons are `openware_native::icons`, shown with `ui::icon_button`. Never paint an icon.\n"
             "- The tool's command line and MCP server are `openware_native::agent` (the crate's guide,\n"
             "  Command line and MCP server): the program and the headless binary call `agent::run`\n"
@@ -197,7 +204,7 @@ def _gates(f: PromptFacts) -> str:
     if f.native:
         return (
             "the scope rules above, the structure rules, Rust lints (clippy with warnings as errors,\n"
-            "and rustfmt), unit tests (cargo test), the offline headless build, the architecture\n"
+            "and rustfmt), that it compiles for a browser (wasm32), unit tests (cargo test), the offline headless build, the architecture\n"
             "ratchet, and the validation tests"
         )
     return (

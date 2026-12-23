@@ -1,7 +1,7 @@
 //! The Help menu, with its dialogs.
 
 use super::menus::Opens;
-use crate::features::help::Dialog;
+use crate::features::{help::Dialog, updates};
 use crate::model::session::Request;
 use crate::shared::json::Json;
 use crate::shared::text::translate;
@@ -34,6 +34,10 @@ pub(super) fn help_menu(ui: &mut Ui, requests: &mut Vec<Request>) -> Option<Open
                 let info = ui::menu_item(ui, &t("Audio Device Info"), None).clicked();
                 opens = info.then_some(Opens::Help(Dialog::DeviceInfo)).or(opens);
             });
+        }
+        // A page of a browser is always the newest version, so it has no Software Update.
+        if updates::COMMANDS.is_empty() && matches!(dialog, Opens::SoftwareUpdate) {
+            continue;
         }
         if ui::menu_item(ui, &translate(name), None).clicked() {
             requests.extend(command.map(|command| (command, Json::Null)));

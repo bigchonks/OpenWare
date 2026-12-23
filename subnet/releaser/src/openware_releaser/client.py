@@ -1,11 +1,12 @@
 """Client for the release service API (services/releases/src/admin.ts)."""
 
+from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
 import httpx
 
-from openware_releaser.build_id import tree_files
+from openware_releaser.build_id import digest_tree
 
 
 class ReleaseApiError(RuntimeError):
@@ -59,11 +60,18 @@ class ReleaseApi:
         return True
 
     def upload_build(self, tool: str, build: str, root: Path) -> None:
-        files = [
-            (path.relative_to(root).as_posix(), (path.name, path.read_bytes()))
-            for path in tree_files(root)
-        ]
-        self._call("PUT", f"/builds/{tool}/{build}", files=files)
+        """Sends each file of a build, then the list that makes the build exist."""
+        digests = digest_tree(root)
+        for digest in digests:
+            self._call(
+                "PUT",
+                f"/builds/{tool}/{build}/files/{digest.path}",
+                params={"sha256": digest.sha256},
+                content=(root / digest.path).read_bytes(),
+            )
+        self._call(
+            "PUT", f"/builds/{tool}/{build}", json={"files": [asdict(digest) for digest in digests]}
+        )
 
     def publish(self, commit: str, tools: list[dict[str, Any]]) -> dict[str, Any]:
         result: dict[str, Any] = self._call(

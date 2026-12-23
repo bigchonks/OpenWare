@@ -1,0 +1,31 @@
+/* What services/print.ts prints: a PDF in the browser's own viewer, or its pages as pictures. */
+.print-frame {
+	position: fixed;
+	width: 0;
+	height: 0;
+	border: 0;
+	visibility: hidden;
+}
+
+.print-pages {
+	display: none;
+}
+
+@media print {
+	body:has(> .print-pages) > :is(#root, :not(.print-pages)) {
+		display: none;
+	}
+
+	.print-pages {
+		display: block;
+	}
+
+	.print-pages__page {
+		display: block;
+		break-inside: avoid;
+	}
+
+	.print-pages__page:not(:last-child) {
+		break-after: page;
+	}
+}

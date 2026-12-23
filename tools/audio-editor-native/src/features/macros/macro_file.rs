@@ -2,32 +2,44 @@
 //! command and then its arguments as JSON.
 
 use crate::model::macros::{MOST, Macro, Step};
-use crate::shared::chosen_files::track_name;
+use crate::shared::chosen_files::{picked_file, track_name};
 use crate::shared::json::Json;
+use openware_native::files::{self, Ask};
 use openware_native::text::{t, t_with};
-use std::{fs, path::Path};
+use std::path::Path;
 
 /// The largest macro file Import reads, in bytes.
 const LARGEST: u64 = 1 << 20;
 
-/// Import: the name and steps of the macro file chosen in the system's dialog, named after the
-/// file; None when no file was chosen.
-pub fn import_macro() -> Option<Result<(String, Vec<Step>), String>> {
-    let path = rfd::FileDialog::new()
-        .set_title(t("Import Macro"))
-        .add_filter(t("Text files"), &["txt"])
-        .pick_file()?;
-    Some(read_macro(&path))
+/// The dialogs Import and Export open, by the names they are kept under.
+const IMPORT: &str = "macro.import";
+const EXPORT: &str = "macro.export";
+
+/// Import: asks for a macro file.
+pub fn ask_import() {
+    let ask = Ask::new(t("Import Macro")).kind(t("Text files"), &["txt"]);
+    files::ask(IMPORT, files::open(&ask));
+}
+
+/// The name and steps of the macro file chosen for Import, named after the file; None until one
+/// is.
+pub fn imported() -> Option<Result<(String, Vec<Step>), String>> {
+    Some(read_macro(&picked_file(IMPORT)?))
+}
+
+/// Gives up the dialogs still open, as the Macro Manager closes.
+pub fn give_up() {
+    [IMPORT, EXPORT].into_iter().for_each(files::give_up);
 }
 
 /// The name and steps of the macro file at `path`.
 fn read_macro(path: &Path) -> Result<(String, Vec<Step>), String> {
     let unreadable =
         |error: std::io::Error| t_with("The macro cannot be read: {error}", &[("error", &error)]);
-    if fs::metadata(path).map_err(unreadable)?.len() > LARGEST {
+    if files::size(path).map_err(unreadable)? > LARGEST {
         return Err(t("The file is too large to be a macro."));
     }
-    let text = fs::read_to_string(path).map_err(unreadable)?;
+    let text = files::read_text(path).map_err(unreadable)?;
     let lines = text.lines().map(str::trim).filter(|line| !line.is_empty());
     let steps: Option<Vec<Step>> = lines.take(MOST).map(read_step).collect();
     let steps = steps.ok_or_else(|| t("The file is not a macro that Export saved."))?;
@@ -44,17 +56,19 @@ fn read_step(line: &str) -> Option<Step> {
     matches!(args, Json::Object(_)).then(|| Step::new(command, args))
 }
 
-/// Export: saves `chosen` as a macro file where the system's dialog says; the problem, if the
-/// file cannot be written.
-pub fn export_macro(chosen: &Macro) -> Option<String> {
-    let path = rfd::FileDialog::new()
-        .set_title(t("Export Macro"))
-        .add_filter(t("Text files"), &["txt"])
-        .set_file_name(format!("{}.txt", chosen.name))
-        .save_file()?;
+/// Export: asks where to save the macro called `name`.
+pub fn ask_export(name: &str) {
+    let ask = Ask::new(t("Export Macro")).kind(t("Text files"), &["txt"]);
+    files::ask(EXPORT, files::save(&ask.named(format!("{name}.txt"))));
+}
+
+/// Saves `chosen` as the macro file named for Export, once it is; the problem, if the file cannot
+/// be written.
+pub fn exported(chosen: &Macro) -> Option<String> {
+    let path = picked_file(EXPORT)?;
     let line = |step: &Step| format!("{} {}\n", step.command, step.args);
     let text: String = chosen.steps.iter().map(line).collect();
-    let written = fs::write(&path, text);
+    let written = files::write(&path, text.as_bytes());
     written
         .err()
         .map(|error| t_with("The macro cannot be saved: {error}", &[("error", &error)]))

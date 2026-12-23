@@ -15,7 +15,8 @@ use crate::model::macros::{MOST, Macro, Step};
 use crate::model::{project::Project, session::Command, session::Session};
 use crate::shared::chosen_files::files;
 use crate::shared::json::Json;
-use std::{fs, path::PathBuf};
+use openware_native::files as disk;
+use std::path::PathBuf;
 use steps::run_steps;
 
 pub const COMMANDS: [Command; 3] = [
@@ -144,9 +145,9 @@ fn write_files(project: &Project, made: &[(String, Vec<u8>)]) -> Result<(), Stri
     let folder = output_folder(project);
     let problem =
         |error: std::io::Error| format!("{} cannot be written: {error}", folder.display());
-    fs::create_dir_all(&folder).map_err(problem)?;
+    disk::create_folder(&folder).map_err(problem)?;
     for (name, bytes) in made {
-        fs::write(folder.join(name), bytes).map_err(problem)?;
+        disk::write(folder.join(name), bytes).map_err(problem)?;
     }
     Ok(())
 }
@@ -155,10 +156,5 @@ fn write_files(project: &Project, made: &[(String, Vec<u8>)]) -> Result<(), Stri
 /// while it is empty.
 fn output_folder(project: &Project) -> PathBuf {
     let chosen = project.preferences.folder("macroOutputFolder");
-    let home = || {
-        let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE"));
-        home.map_or_else(std::env::temp_dir, PathBuf::from)
-            .join("macro-output")
-    };
-    chosen.map_or_else(home, PathBuf::from)
+    chosen.map_or_else(|| disk::home().join("macro-output"), PathBuf::from)
 }

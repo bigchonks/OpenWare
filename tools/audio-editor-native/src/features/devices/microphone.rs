@@ -1,15 +1,13 @@
 //! Taking what the chosen recording device hears into the recording under way, with silence for
 //! the input the device dropped while Detect dropouts is on.
 
-use super::system::{recording_device, stream_config};
 use crate::model::preferences::DETECT_DROPOUTS;
 use crate::model::recording::{Input, Take};
 use crate::model::transport::State;
 use crate::model::{devices::Devices, meters::peak, project::Project};
-use cpal::traits::{DeviceTrait, StreamTrait};
-use cpal::{InputCallbackInfo, SampleFormat, Stream, StreamInstant};
+use openware_native::audio::{self, Format, Recording, Wanted};
+use openware_native::clock::Duration;
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::Duration;
 
 /// How much later than expected input may be captured, in seconds, before the input in between
 /// counts as dropped; it also has to be later than the last piece of input lasted.
@@ -40,7 +38,7 @@ impl Heard {
 /// A stream open on the recording device, its channels, what it heard since it was last read,
 /// and how many of the frames it hears first are left out.
 struct Hearing {
-    _stream: Stream,
+    _stream: Recording,
     channels: usize,
     heard: Arc<Mutex<Heard>>,
     skipped: usize,
@@ -152,50 +150,44 @@ impl Microphone {
 /// input the device drops with silence while `detects` is true; None when the device cannot
 /// record.
 fn open(devices: &Devices, rate: &mut u32, buffer: f64, detects: bool) -> Option<Hearing> {
-    let device = recording_device(devices.recording.as_deref()?)?;
-    let mut ranges = device.supported_input_configs().ok()?;
-    let range = ranges.find(|range| range.sample_format() == SampleFormat::F32)?;
-    let config = stream_config(range, *rate, buffer);
-    let (hearing_rate, channels) = (config.sample_rate, usize::from(config.channels));
+    let device = devices.recording.as_deref()?;
+    let wanted = Wanted {
+        rate: *rate,
+        buffer,
+    };
     let heard = Arc::new(Mutex::new(Heard::default()));
-    let keep = Arc::clone(&heard);
-    let hear = listener(keep, (channels, hearing_rate), detects);
-    let failed = |error| eprintln!("Recording stopped: {error}");
-    let stream = device.build_input_stream(config, hear, failed, None).ok()?;
-    stream.play().ok()?;
-    *rate = hearing_rate;
+    let stream = audio::record(device, wanted, listener(Arc::clone(&heard), detects)).ok()?;
+    let format = stream.format();
+    *rate = format.rate;
     Some(Hearing {
         _stream: stream,
-        channels,
+        channels: format.channels,
         heard,
         skipped: 0,
     })
 }
 
-/// What a recording stream does with each piece of input of `channels` channels at `rate` Hz:
-/// keeps it in `kept`, after silence in place of the input the device dropped before it while
-/// `detects` is true.
+/// What a recording stream does with each piece of input: keeps it in `kept`, after silence in
+/// place of the input the device dropped before it while `detects` is true.
 fn listener(
     kept: Arc<Mutex<Heard>>,
-    (channels, rate): (usize, u32),
     detects: bool,
-) -> impl FnMut(&[f32], &InputCallbackInfo) + Send + 'static {
+) -> impl FnMut(audio::Heard<'_>, Format) + Send + 'static {
     // When the next piece of input should be captured, and how long the last one lasted.
-    let mut expected: Option<(StreamInstant, Duration)> = None;
-    move |data, info| {
-        let captured = info.timestamp().capture;
+    let mut expected: Option<(Duration, Duration)> = None;
+    move |piece, Format { rate, channels }| {
         let mut kept = kept.lock().unwrap_or_else(PoisonError::into_inner);
-        let late = |(at, _): (StreamInstant, Duration)| captured.duration_since(at);
+        let late = |(at, _): (Duration, Duration)| piece.at.saturating_sub(at);
         let lasted = expected.map_or(Duration::ZERO, |(_, lasted)| lasted);
         let dropped = expected.filter(|_| detects).map(late);
         let frames = dropped.map_or(0, |late| dropped_frames(late, lasted, rate));
         if frames > 0 {
             kept.fill_dropped(frames, channels);
         }
-        kept.samples.extend_from_slice(data);
-        let seconds = (data.len() / channels.max(1)) as f64 / f64::from(rate);
+        kept.samples.extend_from_slice(piece.samples);
+        let seconds = (piece.samples.len() / channels.max(1)) as f64 / f64::from(rate);
         let lasted = Duration::from_secs_f64(seconds);
-        expected = captured.checked_add(lasted).map(|at| (at, lasted));
+        expected = piece.at.checked_add(lasted).map(|at| (at, lasted));
     }
 }
 

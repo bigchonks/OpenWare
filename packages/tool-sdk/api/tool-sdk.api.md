@@ -11,7 +11,7 @@ export function applyTheme(theme: Theme, root: HTMLElement): void;
 export type BinaryData = ArrayBuffer | Uint8Array | Blob;
 
 // @public (undocumented)
-export const CAPABILITIES: readonly ["files.open", "files.save", "files.send", "storage.scratch", "render.submit", "ui.theme", "ui.toast", "ui.dialog", "telemetry.event", "user.current", "entitlements.check", "cloud.list", "cloud.open", "cloud.save", "session.state"];
+export const CAPABILITIES: readonly ["files.open", "files.save", "files.send", "files.print", "storage.scratch", "render.submit", "ui.theme", "ui.toast", "ui.dialog", "telemetry.event", "user.current", "entitlements.check", "cloud.list", "cloud.open", "cloud.save", "session.state"];
 
 // @public (undocumented)
 export type Capability = (typeof CAPABILITIES)[number];
@@ -145,6 +145,7 @@ export interface Openware {
         open(options?: OpenOptions): Promise<OpenedFile[]>;
         save(request: SaveRequest): Promise<boolean>;
         send(files: SaveRequest[]): Promise<SendResult>;
+        print(request: PrintRequest): Promise<void>;
         onOffered(listener: (file: FileOffer) => void): () => void;
     };
     // (undocumented)
@@ -201,6 +202,13 @@ export class OpenwareError extends Error {
 
 // @public (undocumented)
 export type Plan = "free" | "openware";
+
+// @public
+export interface PrintRequest {
+    // (undocumented)
+    data: BinaryData;
+    name: string;
+}
 
 // @public (undocumented)
 export interface RenderJob {

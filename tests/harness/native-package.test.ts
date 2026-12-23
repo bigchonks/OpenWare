@@ -74,6 +74,10 @@ describe.skipIf(!runs)("scripts/native-package.sh", () => {
 		}
 		copyFileSync(SCRIPT, join(root, "scripts/native-package.sh"));
 		writeFileSync(join(root, "scripts/native-vendor.sh"), "");
+		writeFileSync(
+			join(root, "scripts/native-web.sh"),
+			`[ "$FAKE_WEB" = fails ] && exit 1\nmkdir -p "$3/assets"; echo page >"$3/index.html"\n`,
+		);
 		executable(join(root, "bin/cargo"), CARGO);
 		executable(join(root, "bin/rustup"), "#!/bin/sh\n");
 		writeFileSync(join(root, "tools/demo/Cargo.toml"), '[package]\nname = "demo-app"\n');
@@ -117,5 +121,17 @@ describe.skipIf(!runs)("scripts/native-package.sh", () => {
 			encoding: "utf8",
 		});
 		expect(archive.stdout).toBe(`the program ${PUBLIC_KEY}`);
+	});
+
+	it("puts the browser page beside the downloads, and goes without one that does not build", () => {
+		const made = pack({ OPENWARE_APP_VERSION: "0.1.7" });
+		expect(made.stdout).toMatch(/^browser: packaged the page, \d+ bytes$/m);
+		expect(readFileSync(join(dist, "index.html"), "utf8")).toBe("page\n");
+		expect(existsSync(join(dist, "downloads.json"))).toBe(true);
+		const without = pack({ OPENWARE_APP_VERSION: "0.1.7", FAKE_WEB: "fails" });
+		expect(without.status).toBe(0);
+		expect(without.stdout).toContain("browser: the build failed");
+		expect(existsSync(join(dist, "index.html"))).toBe(false);
+		expect(existsSync(join(dist, "downloads.json"))).toBe(true);
 	});
 });

@@ -4,7 +4,6 @@ import {
 	COMMIT_A,
 	desktopEntry,
 	desktopFiles,
-	digestFiles,
 	files,
 	idOf,
 	MemoryBucket,
@@ -14,6 +13,7 @@ import { Ajv2020 } from "ajv/dist/2020.js";
 import { describe, expect, it } from "vitest";
 import { promote, publishStaging } from "../src/operations.ts";
 import { ReleaseStore } from "../src/store.ts";
+import { storeBuild } from "./helpers.ts";
 
 const SCHEMAS = resolve(import.meta.dirname, "../../../schemas");
 const schema = (name: string) => JSON.parse(readFileSync(resolve(SCHEMAS, name), "utf8"));
@@ -25,7 +25,7 @@ describe("release manifests", () => {
 		const validate = ajv.compile(schema("release.schema.json"));
 		const store = new ReleaseStore(new MemoryBucket());
 		const build = await idOf(files("v1"));
-		await store.putBuild("demo", build, files("v1"), { created_at: "", files: [] });
+		await storeBuild(store, { tool: "demo", build }, files("v1"));
 		const plain = await desktopEntry("desk", desktopFiles("v1"));
 		const version = "0.1.47";
 		const desktop = {
@@ -37,10 +37,7 @@ describe("release manifests", () => {
 				signature: "c".repeat(128),
 			})),
 		};
-		await store.putBuild("desk", desktop.build, desktopFiles("v1"), {
-			created_at: "",
-			files: await digestFiles(desktopFiles("v1")),
-		});
+		await storeBuild(store, { tool: "desk", build: desktop.build }, desktopFiles("v1"));
 		const { release } = await publishStaging(
 			store,
 			COMMIT_A,

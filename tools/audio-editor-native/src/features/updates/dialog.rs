@@ -2,14 +2,15 @@
 //! since, the Update channel, Check Now, and Update and Restart with its Download progress bar.
 
 use crate::model::session::{Request, Session};
-use crate::model::updates::{NAME, Status, TOOL, Updates};
+use crate::model::tool::{NAME, TOOL};
+use crate::model::updates::{Status, Updates};
 use crate::shared::{json::Json, text::translate};
 use eframe::egui::{ScrollArea, Ui, ViewportCommand};
+use openware_native::clock::Duration;
 use openware_native::text::{t, t_with};
 use openware_native::ui::{self, Notice};
 use openware_native::updates::{Change, Channel, Progress, Update, Updater};
 use std::fmt::Display;
-use std::time::Duration;
 
 /// The channels the Update channel offers, in its order.
 const CHANNELS: [(Channel, &str); 2] = [(Channel::Stable, "Stable"), (Channel::Preview, "Preview")];
@@ -27,7 +28,7 @@ impl SoftwareUpdate {
         (self.open, self.problem) = (true, None);
     }
 
-    /// Takes up the result of the command of Software Update running on a worker thread: a
+    /// Takes up the result of the command of Software Update running as a task: a
     /// problem shows in the alert, and an installed update closes the window to start the new
     /// version, asking first about unsaved changes as closing it does.
     pub fn finish(&mut self, ui: &Ui, session: &mut Session) {
@@ -42,7 +43,7 @@ impl SoftwareUpdate {
     }
 
     /// Shows the dialog over the main window while it is open; then the command one of its
-    /// controls asks for, while `busy` names the command running on a worker thread, if one is.
+    /// controls asks for, while `busy` names the command running as a task, if one is.
     /// Close and Escape close it.
     pub fn show(&mut self, ui: &Ui, updates: &Updates, busy: Option<&str>) -> Option<Request> {
         if !self.open {
@@ -113,7 +114,7 @@ impl SoftwareUpdate {
     }
 }
 
-/// What Update status reads, while `busy` names the command running on a worker thread.
+/// What Update status reads, while `busy` names the command running as a task.
 pub fn status(updates: &Updates, busy: Option<&str>) -> String {
     let version = updates
         .offered

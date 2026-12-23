@@ -6,7 +6,8 @@
 # removed first, so a run that fails leaves none. Windows needs the x86_64-pc-windows-gnu Rust
 # target and the MinGW compiler.
 # Usage: scripts/native-package.sh <tool> [windows] [linux]
-# Without a system, it packages for both.
+# Without a system, it packages for both. Every run also builds the tool for the browser
+# (scripts/native-web.sh), into the same folder.
 # The publisher sets these in the environment; each is compiled into the tool through the
 # openware-native crate (packages/native-sdk):
 #   OPENWARE_APP_VERSION     the version the tool shows, such as 0.1.47, also written to dist/version.txt
@@ -88,6 +89,18 @@ if [ ${#entries[@]} -eq 0 ]; then
 	rm -rf "$out"
 	echo "no system could be built" >&2
 	exit 1
+fi
+# The same program for the browser: its page goes beside the downloads, and the release entry says
+# that the tool opens in the browser too. The Openware app installs programs, so it has none.
+if [ "$tool" != openware ]; then
+	web="$(mktemp -d)"
+	if bash scripts/native-web.sh "$tool" --out "$web"; then
+		cp -r "$web/." "$out/"
+		echo "browser: packaged the page, $(du -sb "$web" | cut -f1) bytes"
+	else
+		echo "browser: the build failed"
+	fi
+	rm -rf "$web"
 fi
 (IFS=,; printf '[%s]\n' "${entries[*]}") >"$out/downloads.json"
 [ -z "$version" ] || echo "$version" >"$out/version.txt"

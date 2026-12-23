@@ -41,7 +41,7 @@ limits:
   cpus: 4
   pids: 1024
   # validation covers a project's validation tests; interface covers the winner check's browser run.
-  step_seconds: {checks: 1200, unit_tests: 1800, build: 1800, benchmark: 1800, validation: 1200, interface: 1800}
+  step_seconds: {checks: 1200, unit_tests: 1800, build: 1800, benchmark: 1800, validation: 3600, interface: 1800}
 winner_check:
   # A round's winner goes through the owner's interface check before it merges. A winner with an issue
   # is not merged, the next best goes through the check, and the winner's score loses the penalty of its

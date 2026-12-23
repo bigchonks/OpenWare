@@ -1,0 +1,3 @@
+id: press
+name: Press
+capabilities: [ui.theme]

@@ -60,7 +60,12 @@ describe("publishing the working tree", () => {
 		const sent = service([{ id: "other" }]);
 		expect(await publishWorkingTree({ ...options, root: tree() })).toEqual(["demo", "openware"]);
 		expect(sent.filter((call) => call.method === "PUT").map((call) => call.path)).toEqual([
+			expect.stringMatching(/^\/admin\/builds\/demo\/[0-9a-f]{32}\/files\/index\.html$/),
 			expect.stringMatching(/^\/admin\/builds\/demo\/[0-9a-f]{32}$/),
+			expect.stringMatching(/^\/admin\/builds\/openware\/[0-9a-f]{32}\/files\/downloads\.json$/),
+			expect.stringMatching(
+				/^\/admin\/builds\/openware\/[0-9a-f]{32}\/files\/openware-linux-x86_64\.tar\.gz$/,
+			),
 			expect.stringMatching(/^\/admin\/builds\/openware\/[0-9a-f]{32}$/),
 		]);
 		const release = sent.find((call) => call.path === "/admin/releases")?.body as {
@@ -74,7 +79,8 @@ describe("publishing the working tree", () => {
 		const sent = service([{ id: "other" }, { id: "openware" }, { id: "demo" }]);
 		const published = await publishWorkingTree({ ...options, root: tree(), only: ["openware"] });
 		expect(published).toEqual(["openware"]);
-		expect(sent.filter((call) => call.method === "PUT")).toHaveLength(1);
+		const uploads = sent.filter((call) => call.method === "PUT");
+		expect(uploads.every((call) => call.path.startsWith("/admin/builds/openware/"))).toBe(true);
 		const release = sent.find((call) => call.path === "/admin/releases")?.body as {
 			tools: { id: string; build?: string }[];
 		};

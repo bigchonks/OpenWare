@@ -15,7 +15,11 @@ import {
 } from "pdf-lib";
 
 export interface PdfPageSummary {
-	/** Text shown on the page, from its content and the forms it draws, with spaces collapsed. */
+	/**
+	 * Text shown on the page, from its content and the forms it draws, with spaces collapsed. Text
+	 * in a font with a ToUnicode CMap is mapped through it, so an embedded font's glyph codes read
+	 * as the characters they show; text in a font without one is its string's bytes as Latin-1.
+	 */
 	text: string;
 	/** Clockwise rotation in degrees: 0, 90, 180 or 270. */
 	rotation: number;
@@ -61,7 +65,7 @@ export async function pdfSummary(bytes: Uint8Array): Promise<PdfSummary> {
 	const document = await PDFDocument.load(bytes, { updateMetadata: false });
 	const pages = document.getPages();
 	const numbers = new Map(pages.map((page, index) => [page.ref.toString(), index + 1]));
-	const reading: Reading = { formTexts: new Map(), formsLeft: MAX_FORMS_READ };
+	const reading: Reading = { formTexts: new Map(), formsLeft: MAX_FORMS_READ, fonts: new Map() };
 	return {
 		pages: pages.map((page) => summarizePage(page, reading)),
 		title: document.getTitle(),
@@ -73,7 +77,8 @@ export async function pdfSummary(bytes: Uint8Array): Promise<PdfSummary> {
 function summarizePage(page: PDFPage, reading: Reading): PdfPageSummary {
 	const { width, height } = page.getSize();
 	const drawn: Drawn = { pieces: [], marks: 0 };
-	const scope: Scope = { resources: page.node.Resources(), drawn, depth: 0, reading };
+	const text: TextState = { font: null, saved: [] };
+	const scope: Scope = { resources: page.node.Resources(), drawn, text, depth: 0, reading };
 	readContent(streamText(page.node.Contents()), scope);
 	return {
 		text: drawn.pieces.join(" ").replace(/\s+/g, " ").trim(),
@@ -95,7 +100,8 @@ function streamText(contents: PDFObject | undefined): string {
 }
 
 // Content stream reading: just enough of the PDF operator syntax to collect shown text and count
-// drawing operations, following forms drawn with Do.
+// drawing operations, following forms drawn with Do and the font Tf selects, which q and Q save
+// and restore.
 
 interface Drawn {
 	pieces: string[];
@@ -108,6 +114,15 @@ interface Reading {
 	formTexts: Map<PDFRawStream, string>;
 	/** How many more forms are read; past it a Do still counts as a mark. */
 	formsLeft: number;
+	/** Each font selected so far and its ToUnicode CMap, read once; null for a font without one. */
+	fonts: Map<PDFDict, ToUnicode | null>;
+}
+
+/** The text state the reading follows: the current font's ToUnicode CMap, and those q saved. */
+interface TextState {
+	/** Null for no font selected, or a font without a ToUnicode CMap, whose text stays as it is. */
+	font: ToUnicode | null;
+	saved: (ToUnicode | null)[];
 }
 
 type Token =
@@ -116,45 +131,86 @@ type Token =
 	| { type: "op"; value: string }
 	| { type: "[" | "]" | "other" };
 
+/** An operand: a token, or an array's strings, such as the text TJ shows. */
+type Operand = Token | { type: "array"; value: string[] };
+
 const SHOWS_TEXT = new Set(["Tj", "'", '"', "TJ"]);
 const PAINTS = new Set(["S", "s", "f", "F", "f*", "B", "B*", "b", "b*", "sh", "EI"]);
 const MAX_FORM_DEPTH = 8;
 // Forms can draw forms, so a file of a few hundred bytes can ask for billions of reads. The limit
 // is far above a real document's: one laid out many pages to a sheet reads one form for each page.
 const MAX_FORMS_READ = 100_000;
+/** The operands kept before an operator: Tf, the one that needs most, reads the last two. */
+const OPERANDS_KEPT = 2;
 
 function readContent(source: string, scope: Scope): void {
-	let last: Token | undefined;
+	const operands: Operand[] = [];
 	let array: string[] | null = null;
 	for (const token of lex(source)) {
 		if (token.type === "[") array = [];
 		else if (token.type === "]") {
-			last = { type: "string", value: (array ?? []).join("") };
+			operands.push({ type: "array", value: array ?? [] });
 			array = null;
 		} else if (token.type === "string" && array !== null) array.push(token.value);
 		else if (token.type === "op") {
-			apply(token.value, last, scope);
-			last = undefined;
-		} else last = token;
+			apply(token.value, operands, scope);
+			operands.length = 0;
+		} else operands.push(token);
+		if (operands.length > OPERANDS_KEPT) operands.shift();
 	}
 }
 
 interface Scope {
 	resources: PDFDict | undefined;
 	drawn: Drawn;
+	text: TextState;
 	depth: number;
 	reading: Reading;
 }
 
-function apply(operator: string, operand: Token | undefined, scope: Scope): void {
-	if (SHOWS_TEXT.has(operator) && operand?.type === "string") {
-		scope.drawn.pieces.push(operand.value);
+function apply(operator: string, operands: readonly Operand[], scope: Scope): void {
+	const last = operands.at(-1);
+	if (SHOWS_TEXT.has(operator)) showText(last, scope);
+	else if (PAINTS.has(operator)) scope.drawn.marks++;
+	else if (operator === "Do" && last?.type === "name") {
 		scope.drawn.marks++;
-	} else if (PAINTS.has(operator)) scope.drawn.marks++;
-	else if (operator === "Do" && operand?.type === "name") {
-		scope.drawn.marks++;
-		drawForm(operand.value, scope);
+		drawForm(last.value, scope);
+	} else if (operator === "Tf") selectFont(operands.at(-2), scope);
+	else if (operator === "q") scope.text.saved.push(scope.text.font);
+	else if (operator === "Q" && scope.text.saved.length > 0) {
+		scope.text.font = scope.text.saved.pop() ?? null;
 	}
+}
+
+/** Text shown by Tj, ', " or TJ, each string mapped through the current font's ToUnicode CMap. */
+function showText(operand: Operand | undefined, scope: Scope): void {
+	const strings =
+		operand?.type === "string" ? [operand.value] : operand?.type === "array" ? operand.value : null;
+	if (strings === null) return;
+	const { font } = scope.text;
+	scope.drawn.pieces.push(strings.map((each) => (font ? unicodeOf(each, font) : each)).join(""));
+	scope.drawn.marks++;
+}
+
+/** Tf: the font the resources name becomes the current one. */
+function selectFont(operand: Operand | undefined, scope: Scope): void {
+	if (operand?.type !== "name") return;
+	const fonts = scope.resources?.lookup(PDFName.of("Font"));
+	const font = fonts instanceof PDFDict ? fonts.lookup(PDFName.of(operand.value)) : undefined;
+	scope.text.font = font instanceof PDFDict ? toUnicodeOf(font, scope.reading) : null;
+}
+
+function toUnicodeOf(font: PDFDict, reading: Reading): ToUnicode | null {
+	if (reading.fonts.has(font)) return reading.fonts.get(font) ?? null;
+	const stream = font.lookup(PDFName.of("ToUnicode"));
+	let cmap: ToUnicode | null = null;
+	try {
+		cmap = stream instanceof PDFRawStream ? readCMap(streamText(stream)) : null;
+	} catch {
+		// A CMap that cannot be decoded maps nothing: the font's text stays as it is.
+	}
+	reading.fonts.set(font, cmap);
+	return cmap;
 }
 
 function drawForm(name: string, scope: Scope): void {
@@ -166,9 +222,11 @@ function drawForm(name: string, scope: Scope): void {
 	if (reading.formsLeft <= 0) return;
 	reading.formsLeft--;
 	const own = form.dict.lookup(PDFName.of("Resources"));
+	// A form starts with the text state it is drawn in, and what it changes ends with it.
 	readContent(formText(form, reading), {
 		...scope,
 		resources: own instanceof PDFDict ? own : resources,
+		text: { font: scope.text.font, saved: [] },
 		depth: depth + 1,
 	});
 }
@@ -274,6 +332,155 @@ function readHex(cursor: Cursor): string {
 	cursor.at = stop + 1;
 	const pairs = (digits.length % 2 === 0 ? digits : `${digits}0`).match(/../g) ?? [];
 	return pairs.map((pair) => String.fromCharCode(Number.parseInt(pair, 16))).join("");
+}
+
+// ToUnicode CMaps: what a font's character codes show, read with the content stream's lexer. Codes
+// and the strings they map from are byte strings, each byte one character, as the lexer reads them.
+
+/** A range of codes, lowest and highest, as byte strings of one length. */
+interface CodeRange {
+	readonly low: string;
+	readonly high: string;
+}
+
+/** A bfrange: its codes map to `to` counted up from `low`, or to each of an array's strings in turn. */
+interface CodeSpan extends CodeRange {
+	readonly to: string | readonly string[];
+}
+
+interface ToUnicode {
+	/** The codespace ranges, which say how many bytes each code takes. */
+	readonly codespace: CodeRange[];
+	/** The length of the shortest codespace range's codes, which a code in none of them takes. */
+	shortest: number;
+	/** The text of each code bfchar maps, and of each code a bfrange mapped once it is looked up. */
+	readonly codes: Map<string, string>;
+	readonly spans: CodeSpan[];
+}
+
+type CMapEntry = string | readonly string[];
+
+/** A section of the CMap that is read: its end operator and how many entries each of its lines has. */
+interface Section {
+	readonly kind: "codespace" | "char" | "range";
+	readonly end: string;
+	readonly size: number;
+}
+
+const SECTIONS: Record<string, Section> = {
+	begincodespacerange: { kind: "codespace", end: "endcodespacerange", size: 2 },
+	beginbfchar: { kind: "char", end: "endbfchar", size: 2 },
+	beginbfrange: { kind: "range", end: "endbfrange", size: 3 },
+};
+
+function readCMap(source: string): ToUnicode {
+	const cmap: ToUnicode = { codespace: [], shortest: 1, codes: new Map(), spans: [] };
+	let section: Section | undefined;
+	let entries: CMapEntry[] = [];
+	let array: string[] | null = null;
+	for (const token of lex(source)) {
+		if (token.type === "op") {
+			if (token.value === section?.end) addEntries(cmap, section, entries);
+			section = SECTIONS[token.value];
+			entries = [];
+		} else if (token.type === "[") array = [];
+		else if (token.type === "]") {
+			entries.push(array ?? []);
+			array = null;
+		} else if (token.type === "string") (array ?? entries).push(token.value);
+	}
+	if (cmap.codespace.length === 0) cmap.codespace.push(impliedCodespace(cmap));
+	cmap.shortest = cmap.codespace.reduce(
+		(least, range) => Math.min(least, range.low.length),
+		Number.POSITIVE_INFINITY,
+	);
+	return cmap;
+}
+
+function addEntries(cmap: ToUnicode, section: Section, entries: readonly CMapEntry[]): void {
+	for (let at = 0; at + section.size <= entries.length; at += section.size) {
+		const [low, high, to] = entries.slice(at, at + section.size);
+		// A code is one or more bytes; an empty one, or a range whose ends differ in length, is no code.
+		if (typeof low !== "string" || typeof high !== "string" || low === "") continue;
+		if (section.kind === "char") cmap.codes.set(low, utf16(high));
+		else if (high.length !== low.length) continue;
+		else if (section.kind === "codespace") cmap.codespace.push({ low, high });
+		else if (to !== undefined) cmap.spans.push({ low, high, to });
+	}
+}
+
+/** Without codespace ranges, codes are as long as those the CMap maps from: two bytes for <0041>. */
+function impliedCodespace(cmap: ToUnicode): CodeRange {
+	const length = (cmap.codes.keys().next().value ?? cmap.spans[0]?.low ?? "\0").length;
+	return { low: "\0".repeat(length), high: "\xff".repeat(length) };
+}
+
+/** A shown string's text: its codes as the codespace splits it, each mapped, or its own bytes when unmapped. */
+function unicodeOf(bytes: string, cmap: ToUnicode): string {
+	let text = "";
+	let at = 0;
+	while (at < bytes.length) {
+		const code = bytes.slice(at, at + codeLength(bytes, at, cmap));
+		text += lookUp(code, cmap) ?? code;
+		at += code.length;
+	}
+	return text;
+}
+
+/** The length of the code at `at`: that of the codespace range it falls in, else the shortest range's. */
+function codeLength(bytes: string, at: number, cmap: ToUnicode): number {
+	const found = cmap.codespace.find((range) =>
+		inCodespace(bytes.slice(at, at + range.low.length), range),
+	);
+	return found?.low.length ?? cmap.shortest;
+}
+
+/** Whether each byte of `code` is between the range's bytes in its place, as codespace ranges count. */
+function inCodespace(code: string, range: CodeRange): boolean {
+	if (code.length !== range.low.length) return false;
+	for (let index = 0; index < code.length; index++) {
+		const byte = code.charCodeAt(index);
+		if (byte < range.low.charCodeAt(index) || byte > range.high.charCodeAt(index)) return false;
+	}
+	return true;
+}
+
+function lookUp(code: string, cmap: ToUnicode): string | undefined {
+	const known = cmap.codes.get(code);
+	if (known !== undefined) return known;
+	// Byte strings of one length compare as the numbers they are.
+	const span = cmap.spans.find(
+		(each) => code.length === each.low.length && each.low <= code && code <= each.high,
+	);
+	if (span === undefined) return undefined;
+	const offset = codeNumber(code) - codeNumber(span.low);
+	const to = typeof span.to === "string" ? span.to : span.to[offset];
+	if (to === undefined) return undefined;
+	const text = typeof span.to === "string" ? countedUp(utf16(to), offset) : utf16(to);
+	cmap.codes.set(code, text);
+	return text;
+}
+
+function codeNumber(code: string): number {
+	let number = 0;
+	for (let index = 0; index < code.length; index++) number = number * 256 + code.charCodeAt(index);
+	return number;
+}
+
+/** `text` with its last UTF-16 unit counted up by `offset`, as a bfrange's codes after its first map. */
+function countedUp(text: string, offset: number): string {
+	if (text === "") return text;
+	return text.slice(0, -1) + String.fromCharCode(text.charCodeAt(text.length - 1) + offset);
+}
+
+/** Big-endian UTF-16 bytes as text; an odd number of bytes, which is no UTF-16, as the bytes themselves. */
+function utf16(bytes: string): string {
+	if (bytes.length % 2 !== 0) return bytes;
+	let text = "";
+	for (let at = 0; at < bytes.length; at += 2) {
+		text += String.fromCharCode(bytes.charCodeAt(at) * 256 + bytes.charCodeAt(at + 1));
+	}
+	return text;
 }
 
 // Bookmarks: the outline tree, with each item's destination resolved to a page number.

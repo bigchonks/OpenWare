@@ -5,15 +5,26 @@
 use super::shortcut_file::{export_shortcuts, import_shortcuts};
 use crate::model::session::Request;
 use crate::model::shortcuts::{Binding, InUse, Shortcuts};
+use crate::shared::chosen_files::picked_file;
 use crate::shared::json::Json;
 use crate::shared::keys::{read, written};
 use crate::shared::text::{translate, translate_path};
 use eframe::egui::{Context, Event, Id, Key, KeyboardShortcut, Ui};
+use openware_native::files::{self, Ask};
 use openware_native::text::{t, t_with};
 use openware_native::ui::{self, Choice, Notice};
 
 /// The name of the page: its tab and its tabpanel.
 pub const SHORTCUTS: &str = "Shortcuts";
+
+/// The dialogs Import and Export open, by the names they are kept under.
+const IMPORT: &str = "shortcuts.import";
+const EXPORT: &str = "shortcuts.export";
+
+/// Gives up the dialogs still open, as Preferences closes.
+pub fn give_up() {
+    [IMPORT, EXPORT].into_iter().for_each(files::give_up);
+}
 
 /// How Commands orders the commands.
 #[derive(Clone, Copy, PartialEq)]
@@ -148,13 +159,10 @@ impl ShortcutsPage {
         }
     }
 
-    /// Import: the shortcuts of a file Export saved, each set as Set and Clear do.
+    /// The shortcuts of the file chosen for Import, one Export saved, once it is: each is set as
+    /// Set and Clear do.
     fn import(&mut self) {
-        let Some(path) = rfd::FileDialog::new()
-            .set_title(t("Import Shortcuts"))
-            .add_filter(t("XML files"), &["xml"])
-            .pick_file()
-        else {
+        let Some(path) = picked_file(IMPORT) else {
             return;
         };
         match import_shortcuts(&path) {
@@ -182,14 +190,9 @@ impl ShortcutsPage {
         self.keys.clear();
     }
 
-    /// Export: saves every command's name and shortcut as an XML file.
+    /// Saves every command's name and shortcut as the XML file named for Export, once it is.
     fn export(&mut self) {
-        let Some(path) = rfd::FileDialog::new()
-            .set_title(t("Export Shortcuts"))
-            .add_filter(t("XML files"), &["xml"])
-            .set_file_name("shortcuts.xml")
-            .save_file()
-        else {
+        let Some(path) = picked_file(EXPORT) else {
             return;
         };
         self.problem = export_shortcuts(&path, self.shortcuts.bindings()).err();
@@ -292,12 +295,16 @@ fn edit_buttons(ui: &mut Ui, page: &mut ShortcutsPage) {
 fn file_buttons(ui: &mut Ui, page: &mut ShortcutsPage) {
     ui.horizontal(|ui| {
         if ui::button(ui, &t("Import")).clicked() {
-            page.import();
+            let ask = Ask::new(t("Import Shortcuts")).kind(t("XML files"), &["xml"]);
+            files::ask(IMPORT, files::open(&ask));
         }
         if ui::button(ui, &t("Export")).clicked() {
-            page.export();
+            let ask = Ask::new(t("Export Shortcuts")).kind(t("XML files"), &["xml"]);
+            files::ask(EXPORT, files::save(&ask.named("shortcuts.xml")));
         }
     });
+    page.import();
+    page.export();
 }
 
 fn field_id() -> Id {

@@ -117,6 +117,10 @@ rust:
   forbidden_paths:
     [std::net, std::os::unix::net, TcpStream, TcpListener, UdpSocket, UnixStream, UnixListener,
      UnixDatagram, ToSocketAddrs]
+  # What a native tool reaches only through openware_native, which has a desktop and a browser side
+  # for each. Its unit tests may use them.
+  platform_only:
+    [rfd, cpal, "std::fs", "std::thread", "std::time::Instant", "std::time::SystemTime"]
   # Macros no Rust file may call. include! pastes code from a file the checker does not read.
   forbidden_macros: [include]
   # The layers of a native tool: what the files of a role may not use. The model and the headless

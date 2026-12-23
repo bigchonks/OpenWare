@@ -43,7 +43,9 @@ fn items(ui: &mut Ui, project: &Project, clicked: Clicked) -> Vec<Request> {
         Some(clip) => clips::clip_items(ui, clip, clicked.selected),
         None => Vec::from_iter(clips::paste_item(ui)),
     };
-    ui.separator();
+    if send_to::SENDS {
+        ui.separator();
+    }
     requests.extend(send_to::selection_items(ui, project));
     requests
 }

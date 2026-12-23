@@ -20,6 +20,18 @@ export async function toArrayBuffer(data: BinaryData): Promise<ArrayBuffer> {
 	return data.arrayBuffer();
 }
 
+/** The error for bytes files.print cannot take. */
+export const NOT_A_PDF = "data must be a PDF";
+
+const PDF_MARK = "%PDF-";
+/** Readers accept a PDF whose mark comes a little later than its first byte. */
+const PDF_MARK_WITHIN = 1024;
+
+export function isPdf(data: ArrayBuffer): boolean {
+	const start = new Uint8Array(data, 0, Math.min(data.byteLength, PDF_MARK_WITHIN));
+	return new TextDecoder("latin1").decode(start).includes(PDF_MARK);
+}
+
 export function byteLength(data: BinaryData): number {
 	return isBlob(data) ? data.size : data.byteLength;
 }

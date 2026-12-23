@@ -137,6 +137,13 @@ export const PaletteIcon = icon(() => (
 	</>
 ));
 
+export const PrinterIcon = icon(() => (
+	<>
+		<path d="M6 7V3.25h8V7M6 14H4.25a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1h11.5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H14" />
+		<path d="M6 11.5h8v5.25H6z" />
+	</>
+));
+
 export const HomeIcon = icon(() => (
 	<path d="M3.25 9.25 10 3.25l6.75 6M5 8v7.75a1 1 0 0 0 1 1h2.25V12.5h3.5v4.25H14a1 1 0 0 0 1-1V8" />
 ));

@@ -8,7 +8,8 @@ mod tests;
 pub use dialog::{SoftwareUpdate, restart};
 
 use crate::model::session::Command;
-use crate::model::updates::{Status, TOOL, Updates};
+use crate::model::tool::TOOL;
+use crate::model::updates::{Status, Updates};
 use crate::shared::json::Json;
 use openware_native::updates::{Channel, Check, Updater};
 

@@ -26,6 +26,7 @@ const UNTIMED: ReadonlySet<Method> = new Set([
 	"files.open",
 	"files.save",
 	"files.send",
+	"files.print",
 	"ui.dialog",
 	"cloud.open",
 	"cloud.save",

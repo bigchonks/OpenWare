@@ -44,6 +44,34 @@ match updater.check(Channel::Stable) {
 }
 ```
 
+## Reaching the computer
+
+A tool reaches files, sound, its settings and background work through this crate, never by itself. Each part has a desktop and a browser side, so the same tool runs in both ([D69](../../docs/decisions/0069-native-tools-in-the-browser.md)). `examples/services.rs` uses all of them.
+
+| Part | Cargo feature | What it does |
+|---|---|---|
+| `app::run(window, make)` | `app` | Opens the tool's window, or takes the page's canvas, with Openware's look in place. |
+| `files::open`, `files::save`, `files::folder` | `files` | Ask the person. Each takes an `Ask` and gives a `Picking`. `Ask::any` offers files of every kind too. `Picking::poll` gives the chosen paths once they answer, none when they chose nothing. |
+| `files::read`, `files::read_text`, `files::write` | `files` | Read and write a file by its path. In a browser, writing to a path from `save` or `folder` gives the person the file. |
+| `files::size`, `files::append` | `files` | How long a file is, and adding to the end of one. A page has nothing to add to, so `append` is for the desktop only. |
+| `files::home`, `files::is_folder`, `files::create_folder`, `files::HAS_FOLDERS` | `files` | The person's home folder, and folders for several files. A browser has no folders: `HAS_FOLDERS` is false there, and a tool leaves out its folder settings. |
+| `files::ask`, `files::picked`, `files::give_up` | `files` | Keep a dialog under a name and take its answer on a later frame, for code with nowhere to keep a `Picking`. |
+| `app::CAN_CLOSE`, `app::TEXT_KEYS_COME` | `app` | Whether the tool can close its window, and whether the clipboard's keys come to it as text as well as keys. |
+| `clock::now`, `clock::Instant` | | The time. `std::time` stops a page's program. |
+| `store::Store` | | Small files kept between sessions, such as settings. |
+| `audio::devices`, `audio::play`, `audio::playback_format`, `audio::record` | `audio` | List the devices, play to one, learn the format it will play in, record from one. A stream stops when it is dropped. |
+| `task::start(step)` | | Long work. `step` does a few milliseconds of it at a time. Call `Task::poll` on every frame while it runs. |
+
+Three rules keep a tool working in a browser:
+
+- **Never wait.** A page that waits for an answer stops. Ask, keep the `Picking` or `Task`, and look at it on the next frame.
+- **Ask for another frame** with `request_repaint` while something is under way.
+- **Expect less.** A page records no sound yet, lists one playback device, and has no folders. `agent`, `handoff`, `single` and `updates` do not exist there: put their use behind `#[cfg(not(target_arch = "wasm32"))]`.
+
+`scripts/native-web.sh <tool> --out DIR` builds a tool's browser page.
+
+A crate written in C works in a browser too. The tool's `.cargo/config.toml` compiles it with clang and the headers of wasi-libc, and `native-web.sh` links wasi-libc with [`web/libc.c`](web/libc.c), which stands in for what would call a system: a crate can print nothing, open no file and read no variable there. `scripts/native-vendor-patch.sh` makes the one Rust crate compile that refuses a system without `errno`.
+
 ## API
 
 | Item | What it does |

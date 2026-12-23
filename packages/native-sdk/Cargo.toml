@@ -11,18 +11,42 @@ name = "openware_native"
 # Its own Cargo workspace, like a native tool, so its tests build without one.
 [workspace]
 
+[features]
+# What a tool with a window uses, left out of programs that have no use for it.
+files = ["dep:rfd"]
+audio = ["dep:cpal"]
+app = ["dep:eframe"]
+
 [dependencies]
+serde_json = "=1.0.154"
+# The interface toolkit the controls in src/ui are built on: the version eframe brings to a tool.
+egui = { version = "=0.37.0", default-features = false, features = ["default_fonts"] }
+# The window, behind `app`, and sound, behind `audio`. Both run on the desktop and in a browser.
+eframe = { version = "=0.37.0", default-features = false, features = ["accesskit", "default_fonts", "glow", "wayland", "x11"], optional = true }
+cpal = { version = "=0.18.2", optional = true }
+# The clock, which a browser page has under another name than an installed program.
+web-time = "=1.1.0"
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+# Its sound for a browser page is behind this feature; the desktop takes cpal as it is.
+cpal = { version = "=0.18.2", features = ["wasm-bindgen"], optional = true }
+js-sys = "=0.3.107"
+wasm-bindgen = "=0.2.130"
+wasm-bindgen-futures = "=0.4.80"
+
+# What only an installed program uses: updates, its one window and its command line. A browser page
+# has none of them.
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 ureq = { version = "=3.5.2", default-features = false, features = ["rustls"] }
 ed25519-dalek = { version = "=3.0.0", default-features = false }
 sha2 = "=0.11.1"
-serde_json = "=1.0.154"
 flate2 = "=1.1.11"
 # The token that guards an open window from other programs on the machine.
 getrandom = "=0.3.4"
 tar = { version = "=0.4.46", default-features = false }
 self-replace = "=1.5.1"
-# The interface toolkit the controls in src/ui are built on: the version eframe brings to a tool.
-egui = { version = "=0.37.0", default-features = false, features = ["default_fonts"] }
+# The system's file dialogs, behind `files`.
+rfd = { version = "=0.18.0", default-features = false, features = ["gtk3"], optional = true }
 
 # The gallery example opens a window, as a tool does.
 [dev-dependencies]
@@ -38,3 +62,11 @@ expect_used = "deny"
 panic = "deny"
 dbg_macro = "deny"
 print_stdout = "deny"
+
+[[example]]
+name = "gallery"
+required-features = ["app"]
+
+[[example]]
+name = "services"
+required-features = ["app", "audio", "files"]

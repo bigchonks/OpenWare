@@ -106,6 +106,24 @@ describe("createFakePlatform", () => {
 		expect(createFakePlatform({ sendsTo: null }).sent).toEqual([]);
 	});
 
+	it("records what a tool prints, and prints only PDFs", async () => {
+		const platform = createFakePlatform();
+		const pdf = new TextEncoder().encode("%PDF-1.7\n");
+		await platform.openware.files.print({ name: "report.pdf", data: pdf });
+		expect(platform.printed.map((file) => [file.name, file.type])).toEqual([
+			["report.pdf", "application/pdf"],
+		]);
+		const page = new Blob(["<h1>Report</h1>"]);
+		expect(await codeOf(platform.openware.files.print({ name: "a.pdf", data: page }))).toBe(
+			"INVALID_REQUEST",
+		);
+		expect(platform.printed).toHaveLength(1);
+		const denied = createFakePlatform({ capabilities: ["files.save"] });
+		expect(await codeOf(denied.openware.files.print({ name: "a.pdf", data: pdf }))).toBe(
+			"CAPABILITY_DENIED",
+		);
+	});
+
 	it("refuses files.send without files, with too many or with a file that is none", async () => {
 		const platform = createFakePlatform();
 		const file = { name: "a.wav", data: new Uint8Array(1) };

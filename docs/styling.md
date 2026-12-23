@@ -435,7 +435,7 @@ ui.ctx().accesskit_node_builder(response.id, |node| {
 | status, alert, dialog | `status`, `notice`, `dialog`, `message_dialog`, `window` | `Status`, `Alert`, `Dialog` |
 | toolbar, tablist, tab, tabpanel | `toolbar`, `tabs`, `tab_panel` | `Toolbar`, `TabList`, `Tab`, `TabPanel` |
 
-A status, readout, message dialog or alert keeps its spec name and carries the text it shows as its description, which `status`, `notice` and `message_dialog` do. File dialogs come from the system, through `rfd`, and audio devices through `cpal`, by the names the system gives them.
+A status, readout, message dialog or alert keeps its spec name and carries the text it shows as its description, which `status`, `notice` and `message_dialog` do. File dialogs and audio devices come from `openware_native::files` and `openware_native::audio`, by the names the system gives them.
 
 ### Sizes and text in a native tool
 

@@ -13,7 +13,7 @@ import { windowBundle } from "./window-bundle.ts";
 //        [--leave-out NAME]... [--shell DIR]
 // --shell names a built shell other than apps/shell/dist, which a test uses.
 // --leave-out names a file at the top of the tool's build that is no part of the app: a download
-// an earlier packaging left there.
+// an earlier packaging left there, or agent.mjs, which only Node runs.
 
 const { values: options } = parseArgs({
 	options: {

@@ -2,11 +2,14 @@
 
 use super::timer::{audio_file, keep_in_step, project_file};
 use crate::model::{project::Project, session::Request, timer::Timer};
+use crate::shared::chosen_files::picked_file;
 use crate::shared::date_time::{date_time, now, parse_date_time};
 use crate::shared::json::Json;
 use crate::shared::text::translate;
 use crate::shared::time::{format_time, parse_time};
 use eframe::egui::{Id, Key, KeyboardShortcut, Modifiers, Ui, ViewportCommand};
+use openware_native::app::CAN_CLOSE;
+use openware_native::files::{self, Ask};
 use openware_native::text::{t, t_with};
 use openware_native::ui::{self, Choice, Form};
 use std::path::Path;
@@ -18,9 +21,21 @@ const TIMER_KEYS: KeyboardShortcut = KeyboardShortcut::new(Modifiers::SHIFT, Key
 
 const TIMES: [&str; 3] = ["Start Date and Time", "End Date and Time", "Duration"];
 
-const AUTOMATIC: [(&str, &str); 2] = [
-    ("Enable Automatic Save", "Save Project As"),
-    ("Enable Automatic Export", "Export Audio"),
+/// Each automatic file: its checkbox, its dialog's title, the name it suggests, and the name the
+/// dialog is kept under.
+const AUTOMATIC: [(&str, &str, &str, &str); 2] = [
+    (
+        "Enable Automatic Save",
+        "Save Project As",
+        "recording.audioproj",
+        "timer.save",
+    ),
+    (
+        "Enable Automatic Export",
+        "Export Audio",
+        "recording.wav",
+        "timer.export",
+    ),
 ];
 
 /// Dialog fields.
@@ -117,7 +132,9 @@ fn planning_dialog(ui: &Ui) -> Option<Request> {
     let shown = ui::dialog(ui.ctx(), &title, |ui| {
         ui::form(ui, &title, |form| {
             times(form, &mut planning.times);
-            planning.exit = after_recording(form, planning.exit);
+            if CAN_CLOSE {
+                planning.exit = after_recording(form, planning.exit);
+            }
         });
         automatic(ui, &mut planning);
         let plan = plan(&planning);
@@ -132,6 +149,9 @@ fn planning_dialog(ui: &Ui) -> Option<Request> {
         return None;
     }
     ui.data_mut(|data| data.remove::<Planning>(id));
+    AUTOMATIC
+        .into_iter()
+        .for_each(|(.., dialog)| files::give_up(dialog));
     let (args, after) = plan?;
     ui.data_mut(|data| data.insert_temp(id.with("afterwards"), after));
     Some(("transport.timer-record", args))
@@ -154,15 +174,15 @@ fn times(form: &mut Form, times: &mut [String; 3]) {
 
 /// Save/export checkboxes and Select.
 fn automatic(ui: &mut Ui, planning: &mut Planning) {
-    for (index, (name, title)) in AUTOMATIC.into_iter().enumerate() {
+    for (index, (name, title, file, dialog)) in AUTOMATIC.into_iter().enumerate() {
         ui.horizontal(|ui| {
             ui::checkbox(ui, &translate(name), &mut planning.enabled[index]);
             if ui::button(ui, &t("Select")).clicked() {
-                let chosen = rfd::FileDialog::new()
-                    .set_title(translate(title))
-                    .save_file();
-                let chosen = chosen.map(|path| path.to_string_lossy().into_owned());
-                planning.files[index] = chosen.or(planning.files[index].take());
+                let ask = Ask::new(translate(title)).named(file);
+                files::ask(dialog, files::save(&ask));
+            }
+            if let Some(path) = picked_file(dialog) {
+                planning.files[index] = Some(path.to_string_lossy().into_owned());
             }
             ui.label(planning.files[index].as_deref().unwrap_or_default());
         });

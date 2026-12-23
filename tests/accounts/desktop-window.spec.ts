@@ -716,6 +716,31 @@ test.describe("the desktop version of a browser app", () => {
 		expect(baseURL).toBeDefined();
 	});
 
+	test("prints what the app prints: its pages alone, drawn for the printer", async ({
+		baseURL,
+	}, testInfo) => {
+		test.setTimeout(3 * SLOW);
+		const home = testInfo.outputPath("home");
+		mkdirSync(home, { recursive: true });
+		const file = join(home, "notes.txt");
+		writeFileSync(file, "Notes");
+		desktop = await DesktopWindow.open(home, { app: FILES_APP, args: [file] });
+		await shown(desktop, FILES_APP);
+		await desktop.clickInFrame("Open files");
+		await expect.poll(() => desktop?.frameText(), { timeout: SLOW }).toContain("notes.txt");
+
+		// The system's print dialog would hold the page until somebody answers it.
+		await desktop.run("window.print = () => document.body.setAttribute('data-printed', '')");
+		await desktop.clickInFrame("Print report");
+		const printed = () =>
+			desktop?.run<number[]>(
+				"return document.body.hasAttribute('data-printed')" +
+					" ? [...document.querySelectorAll('.print-pages img')].map((sheet) => sheet.naturalWidth) : []",
+			);
+		await expect.poll(printed, { timeout: SLOW }).toEqual([2480]);
+		expect(baseURL).toBeDefined();
+	});
+
 	test("sends a file the app saved to another installed app", async ({ baseURL }, testInfo) => {
 		const home = testInfo.outputPath("home");
 		const [apps, sent, note] = [join(home, "apps"), join(home, "sent.txt"), join(home, "note.txt")];

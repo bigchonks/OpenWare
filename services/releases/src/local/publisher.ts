@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { type BuildFile, digestFiles } from "@openware/platform/build-id";
 import type { ToolRelease } from "@openware/platform/release";
 import { localBuilds, readTree } from "@openware/platform/working-tree";
 import { signWorkingTree } from "./sign-downloads.ts";
@@ -31,6 +32,20 @@ function headCommit(root: string): string {
 
 type Call = (path: string, init?: RequestInit) => Promise<unknown>;
 
+/** Sends each file of a build, then the list that makes the build exist. */
+export async function uploadBuild(call: Call, build: string, files: BuildFile[]): Promise<void> {
+	const digests = await digestFiles(files);
+	const hashes = new Map(digests.map(({ path, sha256 }) => [path, sha256]));
+	for (const { path, data } of files) {
+		await call(`${build}/files/${path}?sha256=${hashes.get(path)}`, { method: "PUT", body: data });
+	}
+	await call(build, {
+		method: "PUT",
+		headers: { "Content-Type": "application/json" },
+		body: JSON.stringify({ files: digests }),
+	});
+}
+
 /** The entries of the current staging release, without those of the tools in `replaced`. */
 async function stagingTools(call: Call, replaced: string[]): Promise<ToolRelease[]> {
 	const state = (await call("/admin/state")) as {
@@ -59,9 +74,7 @@ export async function publishWorkingTree(options: PublishOptions): Promise<strin
 	const missing = (only ?? []).filter((id) => !builds.some(({ tool }) => tool.id === id));
 	if (missing.length > 0) throw new Error(`No build in the working tree for ${missing.join(", ")}`);
 	for (const { tool, dir } of builds) {
-		const form = new FormData();
-		for (const file of readTree(dir)) form.append(file.path, new Blob([file.data]), file.path);
-		await call(`/admin/builds/${tool.id}/${tool.build}`, { method: "PUT", body: form });
+		await uploadBuild(call, `/admin/builds/${tool.id}/${tool.build}`, readTree(dir));
 	}
 	const commit = headCommit(options.root);
 	const entries = builds.map(({ tool }) => ({ ...tool, commit }));

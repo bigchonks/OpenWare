@@ -43,7 +43,7 @@ The site Worker picks the environment from the request's host. Hosts are compare
 
 The shell's files carry `Cross-Origin-Opener-Policy: same-origin`. The shell opens no windows, and with this header a page that opened the shell keeps no reference to its window, so a tool's frame cannot post data to that page through `opener`. When an environment's configured origins are `https`, the shell's files and every tool file also carry `Strict-Transport-Security: max-age=31536000`, so a browser that has visited them uses only HTTPS for those hosts for a year. The header names no subdomains, because a deployment may share its domain with other services, and a local stack on `http` origins sends none. `/api/`, the manifest and the update feeds are answered before these headers are added.
 
-The shell's `frame-src` uses a wildcard when `{tool}` is a whole leftmost label, as in `https://{tool}.tools.example`. A pattern such as `https://tool-{tool}.example` has no valid CSP wildcard, so `frame-src` lists each tool in the current release instead; a newly added tool then opens after the shell page reloads.
+The shell's `frame-src` uses a wildcard when `{tool}` is a whole leftmost label, as in `https://{tool}.tools.example`. A pattern such as `https://tool-{tool}.example` has no valid CSP wildcard, so `frame-src` lists each tool in the current release instead; a newly added tool then opens after the shell page reloads. It also holds `blob:`, for a PDF being [printed](#printing).
 
 ## Build ids
 
@@ -89,6 +89,9 @@ A desktop tool is released like a browser tool ([D51](decisions/0051-desktop-dow
 | `<tool>-linux-x86_64.tar.gz` | Linux, 64-bit: the app's binary in an archive, which keeps it executable |
 | `downloads.json` | Each download's `os`, `arch`, `file`, `size` and `sha256`, and its `signature` once the release service has signed it |
 | `version.txt` | The version compiled into the downloads, when packaging was given one |
+| `index.html`, `assets/` | The same app as a browser page, built by `scripts/native-web.sh` ([D69](decisions/0069-native-tools-in-the-browser.md)) |
+
+With a page in its build the release entry gets `"browser": true`, and the app opens on the website as a browser app does. A tool that does not build for the browser is released with its downloads alone, and the packaging log says why. The page connects to Openware through the tool SDK (`packages/tool-sdk/src/native`), gives the program its canvas and passes on what it asks for: files, scratch storage, the language and the theme.
 
 A publisher copies `downloads.json` into the tool's release entry as `downloads`, and `version.txt` as `version`, for a tool it has packaged itself. A browser tool's desktop version is packaged the same way, into the same build as the browser app, and its entry also gets `"browser": true` ([Desktop versions of browser apps](#desktop-versions-of-browser-apps)); `downloads.json` or `version.txt` that a tool's own build brought along mean nothing and are replaced. The releaser that builds main packages desktop tools and desktop versions when it is given update sites ([Signing](#signing)), and otherwise leaves desktop tools out of its releases. The release service refuses a download that is not a file of the uploaded build with that size and hash, a signed download without a version, and `browser` on an entry without downloads. The tool origin answers a download with `Content-Disposition: attachment`, also when a tab opens it. Every file of a tool origin carries `Accept-Ranges: bytes` and its build id as `ETag`, and a request with one `Range` is answered with that part of the file (206), so a browser can resume a download that broke off. A request whose `If-None-Match` names the build id is answered with 304 and no file. In the shell, the tool's page at `/apps/<id>` has the downloads.
 
@@ -294,6 +297,15 @@ A file moves from one app to another without the person saving it somewhere and 
 - **The desktop version of a browser app** takes the files it is started with, and a second start gives its files to the window that is open. The program hands them to the shell (`/window/files`), which offers them to the app together, as on the website. When the app sends files, or after it saves one, the choices are the installed apps that open them, which the program lists (`/window/handoff/targets`): after a save the notice reads **Open in <app>** when there is one and **Open in another app** with the chooser when there are several. The program writes the files and starts the app once with all of them ([guide](../apps/window/README.md#files-between-apps)).
 - **A browser tab reaches no desktop program.** It cannot start one, so on the website only browser apps are offered.
 
+## Printing
+
+An app's frame may open none of the browser's own dialogs, so an app prints through Openware ([D70](decisions/0070-printing.md)). With the capability `files.print` it hands the shell a PDF (`openware.files.print`), and the shell opens the browser's print dialog on it (`apps/shell/src/services/print.ts`):
+
+- **Chrome, Edge and Firefox** print the PDF itself, from the browser's viewer in a hidden frame. The shell's `frame-src` allows `blob:` for this frame.
+- **Safari, a browser without a PDF viewer and the desktop windows** print pictures of the pages, which pdf.js draws at 300 dots per inch (`print-pages.ts`). Only they show in print, each on paper of its page's size.
+
+The print job carries the document's name, which the tab shows for a few seconds. The document leaves the page with the next print or when the app's session ends.
+
 ## Signing in
 
 Users sign in with Google, with an email address and a password, or with a passkey. All three open the same account, and an account can hold all of them ([D60](decisions/0060-email-password-google-sign-in.md)). The shell offers the ways the accounts service is set up for: passkeys always, Google and email only when their credentials are set (see [Accounts](#accounts)). With neither, the panel shows passkeys alone.
@@ -380,7 +392,8 @@ Served by the release service under `/admin/`, with `Authorization: Bearer <ADMI
 |---|---|
 | `GET /admin/state` | Each environment's current release and last 20 release ids, the schedule, the last promoted id, turned-off tools, `reviews` and `held` (below) |
 | `GET /admin/builds/<tool>/<build>` | The build's file list, or 404 |
-| `PUT /admin/builds/<tool>/<build>` | Uploads a build as `multipart/form-data`, one part per file named by its path. Refused unless the files hash to `<build>`, and with 413 once the body passes 64 MB. Never overwrites |
+| `PUT /admin/builds/<tool>/<build>/files/<path>?sha256=<hash>` | Stores one file of a build, sent as the body. Refused unless the bytes have that hash. A file streams into storage, so a build can be of any size; Cloudflare takes up to 100 MB in one file |
+| `PUT /admin/builds/<tool>/<build>` | `{files: [{path, sha256, size}]}`: makes the build exist. Refused unless the list hashes to `<build>`, and with 409 naming the files that are not stored. A build that exists never changes |
 | `POST /admin/releases` | `{commit, tools}`: a new staging release. Every build must already be uploaded |
 | `POST /admin/promote` | Copies staging to production now, as it is, and empties the held-back list |
 | `PUT /admin/reviews/<tool>/<build>` | `{verdict, severity, findings, commit, from_commit, model, note}`: the security review of a tool's staging build (below). Replaces an earlier review of the same build |

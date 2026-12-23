@@ -2,6 +2,10 @@ pub mod app;
 pub mod model;
 pub mod shared;
 pub mod features {
+    #[cfg(not(target_arch = "wasm32"))]
+    pub mod agents;
+    #[cfg(target_arch = "wasm32")]
+    #[path = "agents/page.rs"]
     pub mod agents;
     #[path = "bass-treble/mod.rs"]
     pub mod bass_treble;
@@ -62,7 +66,11 @@ pub mod features {
     #[path = "risset-drum/mod.rs"]
     pub mod risset_drum;
     pub mod selection;
+    #[cfg(not(target_arch = "wasm32"))]
     #[path = "send-to/mod.rs"]
+    pub mod send_to;
+    #[cfg(target_arch = "wasm32")]
+    #[path = "send-to/page.rs"]
     pub mod send_to;
     pub mod shelf;
     pub mod shortcuts;
@@ -76,6 +84,10 @@ pub mod features {
     pub mod tracks;
     #[path = "truncate-silence/mod.rs"]
     pub mod truncate_silence;
+    #[cfg(not(target_arch = "wasm32"))]
+    pub mod updates;
+    #[cfg(target_arch = "wasm32")]
+    #[path = "updates/page.rs"]
     pub mod updates;
     pub mod waveform;
     pub mod workspace;

@@ -5,11 +5,12 @@ use super::{format_options::FormatOptions, multiple::Range};
 use crate::model::project::Project;
 use crate::model::session::Request;
 use crate::shared::resample::RATES;
-use crate::shared::{json::Json, mix};
+use crate::shared::{chosen_files::picked_file, json::Json, mix};
 use eframe::egui::{Id, Ui};
+use openware_native::files::{self, Ask};
 use openware_native::text::{t, t_with};
 use openware_native::ui::{self, Choice, Form};
-use std::{env, path::PathBuf};
+use std::path::PathBuf;
 
 /// What the person did with the Export Audio dialog this frame.
 pub enum Outcome {
@@ -22,6 +23,9 @@ pub enum Outcome {
 
 /// Temp-data key for the Format and selection-range choice Extra > Export's items set.
 const EXPORT_AS: &str = "Export as";
+
+/// The dialog Browse opens, by the name it is kept under.
+const BROWSE: &str = "export.folder";
 
 /// Has the next Export Audio dialog pick `format`, and Current selection if `selection`.
 pub fn export_as(ui: &Ui, chosen: (&'static str, bool)) {
@@ -71,10 +75,14 @@ impl ExportDialog {
     /// Shows the dialog over the main window; Escape cancels it.
     pub fn show(&mut self, ui: &Ui) -> Outcome {
         let shown = ui::dialog(ui.ctx(), &t("Export Audio"), |ui| self.contents(ui));
-        match shown.dismissed {
+        let outcome = match shown.dismissed {
             true => Outcome::Cancel,
             false => shown.inner,
+        };
+        if !matches!(outcome, Outcome::Open) {
+            files::give_up(BROWSE);
         }
+        outcome
     }
 
     fn contents(&mut self, ui: &mut Ui) -> Outcome {
@@ -106,13 +114,8 @@ impl ExportDialog {
     /// The settings, a row each, named by its label.
     fn settings(&mut self, form: &mut Form) {
         form.text(&t("File name"), &mut self.name);
-        let folder = t("Folder");
-        let browsed = form.row(&folder, |ui| {
-            ui::text_field(ui, &folder, &mut self.folder);
-            ui::button(ui, &t("Browse")).clicked()
-        });
-        if browsed {
-            browse(&mut self.folder);
+        if files::HAS_FOLDERS {
+            self.folder_row(form);
         }
         self.format.show(form);
         let channels = [t("Mono"), t("Stereo")];
@@ -120,6 +123,22 @@ impl ExportDialog {
         let rates: Vec<String> = self.rates.iter().map(hertz).collect();
         choice(form, &t("Sample rate"), &rates, &mut self.rate);
         self.range.show(form);
+    }
+
+    /// Folder, with Browse beside it, which opens the system's folder dialog on the folder typed.
+    fn folder_row(&mut self, form: &mut Form) {
+        let folder = t("Folder");
+        let browsed = form.row(&folder, |ui| {
+            ui::text_field(ui, &folder, &mut self.folder);
+            ui::button(ui, &t("Browse")).clicked()
+        });
+        if browsed {
+            let ask = Ask::new(t("Choose a Folder")).starting_in(&self.folder);
+            files::ask(BROWSE, files::folder(&ask));
+        }
+        if let Some(chosen) = picked_file(BROWSE) {
+            self.folder = chosen.to_string_lossy().into_owned();
+        }
     }
 
     /// Gives the file name the extension of the format chosen.
@@ -174,19 +193,14 @@ pub(super) fn radios(form: &mut Form, label: &str, chosen: &mut usize, names: &[
     }
 }
 
-/// The system's folder dialog, opening on `folder`, which becomes the folder chosen.
-fn browse(folder: &mut String) {
-    let dialog = rfd::FileDialog::new().set_title(t("Choose a Folder"));
-    if let Some(chosen) = dialog.set_directory(&*folder).pick_folder() {
-        *folder = chosen.to_string_lossy().into_owned();
-    }
-}
-
 /// The Documents folder in the home folder, or without one the home folder itself.
 fn documents() -> String {
-    let home = env::var_os("HOME").or_else(|| env::var_os("USERPROFILE"));
-    let home = PathBuf::from(home.unwrap_or_default());
+    let home = files::home();
     let documents = home.join("Documents");
-    let folder = if documents.is_dir() { documents } else { home };
+    let folder = if files::is_folder(&documents) {
+        documents
+    } else {
+        home
+    };
     folder.to_string_lossy().into_owned()
 }

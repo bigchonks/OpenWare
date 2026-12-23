@@ -57,6 +57,11 @@ def _build_output() -> Iterator[None]:
         raise UnreleasableError(str(error)) from error
 
 
+def has_page(dist: Path) -> bool:
+    """Whether a packaged native tool's build holds its browser page beside its downloads."""
+    return (dist / "index.html").is_file()
+
+
 def release_entry(
     tool: dict[str, Any],
     dist: Path,
@@ -205,7 +210,13 @@ class Releaser:
         version = version or tool_version(self.mirror, commit, tool["dir"])
         with _build_output():
             return release_entry(
-                tool, dist, build, commit, version, packaged=packaged, browser=not native
+                tool,
+                dist,
+                build,
+                commit,
+                version,
+                packaged=packaged,
+                browser=not native or has_page(dist),
             )
 
     def release(self, built: BuiltMain) -> dict[str, Any]:

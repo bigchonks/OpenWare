@@ -7,7 +7,7 @@ mod tests;
 
 pub use dialogs::{Dialog, Window};
 
-use crate::model::updates::NAME;
+use crate::model::tool::NAME;
 use crate::model::{project::Project, session::Command};
 use crate::shared::{json::Json, text::translate};
 use eframe::egui::{KeyboardShortcut, ModifierNames};

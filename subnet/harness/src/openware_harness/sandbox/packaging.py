@@ -23,6 +23,7 @@ from openware_harness.sandbox.docker import (
     image_exists,
     sandbox_user,
 )
+from openware_harness.sandbox.image import VENDOR_PATCH
 from openware_shared.errors import ErrorCode, HarnessError
 
 DOCKERFILE = Path(__file__).with_name("Packaging.Dockerfile")
@@ -33,7 +34,8 @@ WINDOW_MANIFESTS = ("apps/window/Cargo.toml", "packages/native-sdk/Cargo.toml")
 
 
 def _context_files(root: Path) -> dict[str, Path]:
-    files = {"rust-toolchain.toml": root / "rust-toolchain.toml", "Dockerfile": DOCKERFILE}
+    files = {name: root / name for name in ("rust-toolchain.toml", VENDOR_PATCH)}
+    files["Dockerfile"] = DOCKERFILE
     for folder, patterns in (("native", NATIVE_MANIFESTS), ("window", WINDOW_MANIFESTS)):
         for manifest in sorted(path for pattern in patterns for path in root.glob(pattern)):
             for path in (manifest, manifest.with_name("Cargo.lock")):

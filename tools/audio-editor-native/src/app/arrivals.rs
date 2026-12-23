@@ -2,10 +2,10 @@
 //! sends: audio files join the project as new tracks, and a project file opens as File > Open
 //! opens it.
 
+use super::system::Window;
 use crate::features::workspace;
 use crate::model::session::{Request, Session};
 use eframe::egui::Context;
-use openware_native::single::Window;
 use std::path::{Path, PathBuf};
 
 /// What the files of one later start ask for: the import of audio files or the open of a

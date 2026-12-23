@@ -9,7 +9,7 @@ use eframe::egui::{
     self, CentralPanel, Key, KeyboardShortcut, Modifiers, Panel, ScrollArea, Theme, Ui,
 };
 use openware_native::text::{Catalogs, t};
-use openware_native::{icons, text, ui};
+use openware_native::{app, icons, text, ui};
 use std::io::Write;
 
 /// The gallery's own texts: the two that show a change of language.
@@ -357,26 +357,19 @@ impl eframe::App for Gallery {
     }
 }
 
-fn main() -> eframe::Result {
-    let options = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default()
-            .with_title("Openware controls")
-            .with_inner_size([1024.0, 640.0]),
-        ..Default::default()
-    };
+fn main() -> Result<(), String> {
     text::install("openware-gallery", TEXTS);
-    let app = |creation: &eframe::CreationContext| {
-        ui::install(&creation.egui_ctx);
+    let window = app::Window {
+        title: "Openware controls".to_owned(),
+        size: [1024.0, 640.0],
+        clipboard_shortcuts: true,
+    };
+    app::run(window, |context| {
         match std::env::var("OPENWARE_THEME").as_deref() {
-            Ok("light") => creation.egui_ctx.set_theme(Theme::Light),
-            Ok("dark") => creation.egui_ctx.set_theme(Theme::Dark),
+            Ok("light") => context.set_theme(Theme::Light),
+            Ok("dark") => context.set_theme(Theme::Dark),
             _ => {}
         }
         Gallery::new()
-    };
-    eframe::run_native(
-        "Openware controls",
-        options,
-        Box::new(|c| Ok(Box::new(app(c)))),
-    )
+    })
 }

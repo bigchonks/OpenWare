@@ -1,5 +1,5 @@
 import { accepts } from "../accept.ts";
-import { toArrayBuffer } from "../binary.ts";
+import { isPdf, NOT_A_PDF, toArrayBuffer } from "../binary.ts";
 import { createOpenware, type Openware } from "../client.ts";
 import { createDispatcher, type Handlers } from "../dispatch.ts";
 import { OpenwareError } from "../errors.ts";
@@ -76,6 +76,8 @@ export interface FakePlatform extends ServiceState {
 	sendTo(app: string | null): void;
 	/** Every files.send call so far, in order. */
 	sent: SentFiles[];
+	/** Every PDF the tool printed so far, in order. */
+	printed: SavedFile[];
 	setTheme(theme: Theme): void;
 	setLanguage(language: string): void;
 	saved: SavedFile[];
@@ -180,6 +182,12 @@ function platformHandlers(
 			platform.sent.push({ app, files: await Promise.all(files.map(savedFile)) });
 			return { sent: app !== null, app };
 		},
+		"files.print": async ({ name, data }) => {
+			const file = await savedFile({ name, data, type: "application/pdf" });
+			if (!isPdf(file.data)) throw new OpenwareError("INVALID_REQUEST", NOT_A_PDF);
+			platform.printed.push(file);
+			return null;
+		},
 		...scratchHandlers(platform, options.scratchQuota ?? 50 * 1024 * 1024),
 		"ui.toast": (request) => {
 			platform.toasts.push(request);
@@ -241,6 +249,7 @@ export function createFakePlatform(options: FakePlatformOptions = {}): FakePlatf
 			offered.sendsTo = app;
 		},
 		sent: [],
+		printed: [],
 		setTheme: (theme: Theme) => tell("ui.theme.changed", theme),
 		setLanguage: (language: string) => tell("ui.language.changed", language),
 		saved: [],

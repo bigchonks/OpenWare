@@ -574,7 +574,7 @@ describe("shell site", () => {
 		const script = await get("/assets/index-abc123.js", "text/javascript");
 		expect(script.headers.get("Content-Security-Policy")).toContain("frame-src 'none';");
 		expect(read).not.toHaveBeenCalled();
-		const framed = "frame-src https://openware-staging-tool-demo.example.com;";
+		const framed = "frame-src https://openware-staging-tool-demo.example.com blob:;";
 		for (const status of [200, 304]) {
 			const page = await get("/t/demo", "text/html; charset=utf-8", status);
 			expect(page.headers.get("Content-Security-Policy")).toContain(framed);
@@ -655,7 +655,7 @@ describe("behind a tunnel that ends TLS", () => {
 				new Response("<!doctype html>", { headers: { "Content-Type": "text/html" } }),
 		});
 		expect(response.headers.get("Content-Security-Policy")).toContain(
-			"frame-src https://openware-staging-tool-demo.example.com;",
+			"frame-src https://openware-staging-tool-demo.example.com blob:;",
 		);
 	});
 

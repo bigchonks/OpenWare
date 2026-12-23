@@ -22,18 +22,34 @@ projects:
     kind: native
     paths: [tools/audio-editor-native/**]
     emission_share: 0
-    allowed_capabilities: [ui.theme]
+    allowed_capabilities: [files.open, files.save, storage.scratch, ui.theme]
     allowed_packages:
-      [eframe, cpal, rfd, hound, claxon, lewton, minimp3, ogg, opus, flacenc, mp3lame-encoder, vorbis_rs,
+      [eframe, getrandom, hound, claxon, lewton, symphonia, ogg, opus, flacenc, mp3lame-encoder, vorbis_rs,
        rubato, realfft, midly, livi]
     validation: [tests/validation/audio, tests/validation/audio-editor-native]
+
+  - id: slides
+    paths: [tools/slides/**]
+    emission_share: 0
+    allowed_capabilities:
+      [files.open, files.save, files.send, files.print, storage.scratch, session.state, user.current,
+       ui.theme, ui.toast, ui.dialog, telemetry.event]
+    allowed_packages: ["@openware/typesetting", "@pdf-lib/fontkit", fflate, pdf-lib, lucide-solid]
+
+  - id: press
+    paths: [tools/press/**]
+    emission_share: 0
+    allowed_capabilities:
+      [files.open, files.save, files.send, files.print, storage.scratch, session.state, user.current,
+       ui.theme, ui.toast, ui.dialog, telemetry.event]
+    allowed_packages: ["@openware/typesetting", "@pdf-lib/fontkit", fflate, pdf-lib, lucide-solid]
 
   # Template used by the scaffolding commands and platform tests. Not a product, earns no emission.
   - id: example
     paths: [tools/example/**]
     emission_share: 0
     allowed_capabilities:
-      [files.open, files.save, files.send, storage.scratch, render.submit, ui.theme, ui.toast,
+      [files.open, files.save, files.send, files.print, storage.scratch, render.submit, ui.theme, ui.toast,
        ui.dialog, telemetry.event, user.current, entitlements.check, cloud.list, cloud.open,
        cloud.save, session.state]
     allowed_packages: [lucide-solid]

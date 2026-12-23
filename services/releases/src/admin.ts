@@ -1,10 +1,4 @@
-import {
-	buildId,
-	byPath,
-	digestFile,
-	type FileDigest,
-	isBuildPath,
-} from "@openware/platform/build-id";
+import { buildId, byPath, type FileDigest, isBuildPath } from "@openware/platform/build-id";
 import {
 	BUILD_ID,
 	COMMIT,
@@ -26,10 +20,10 @@ import {
 } from "./operations.ts";
 import { type Review, reviewFrom, reviewProblem } from "./reviews.ts";
 import { signingRequest, type UpdateSigner } from "./signing.ts";
-import type { ReleaseStore, Schedule, StoredFile } from "./store.ts";
+import type { ReleaseStore, Schedule } from "./store.ts";
 
-export const MAX_BUILD_BYTES = 64 * 1024 * 1024;
 const MAX_BUILD_FILES = 2000;
+const SHA256 = /^[0-9a-f]{64}$/;
 const HISTORY_SHOWN = 20;
 
 export interface AdminContext {
@@ -38,8 +32,6 @@ export interface AdminContext {
 	now: () => Date;
 	/** Signs downloads, when a signing key is set. */
 	signer?: () => Promise<UpdateSigner | undefined>;
-	/** The most bytes one build upload may have: MAX_BUILD_BYTES unless a test sets less. */
-	maxBuildBytes?: number;
 }
 
 function json(status: number, body: unknown): Response {
@@ -72,72 +64,66 @@ async function readBody(request: Request): Promise<Record<string, unknown>> {
 	throw new Refusal(400, "The body must be a JSON object");
 }
 
-/**
- * Reads the upload as a form. The bytes are counted as they arrive, so a body that is longer than
- * `limit` is refused once it passes it, whatever its Content-Length says or leaves out.
- */
-async function readForm(request: Request, limit: number): Promise<FormData> {
-	const tooLarge = new Refusal(413, "The build is too large");
-	if (Number(request.headers.get("Content-Length") ?? "0") > limit) throw tooLarge;
-	let received = 0;
-	const counted = request.body?.pipeThrough(
-		new TransformStream<Uint8Array, Uint8Array>({
-			transform(chunk, controller) {
-				received += chunk.byteLength;
-				if (received > limit) controller.error(tooLarge);
-				else controller.enqueue(chunk);
-			},
-		}),
-	);
-	const type = request.headers.get("Content-Type") ?? "";
-	try {
-		return await new Response(counted ?? null, { headers: { "Content-Type": type } }).formData();
-	} catch {
-		throw received > limit ? tooLarge : new Refusal(400, "The body must be multipart/form-data");
-	}
+/** Stores one file of a build. The bytes stream into storage, so a file of any size fits. */
+async function putBuildFile(
+	context: AdminContext,
+	request: Request,
+	file: { tool: string; build: string; path: string },
+): Promise<Response> {
+	if (!isBuildPath(file.path)) throw new Refusal(400, `${file.path} is not an allowed build path`);
+	const sha256 = new URL(request.url).searchParams.get("sha256") ?? "";
+	if (!SHA256.test(sha256)) throw new Refusal(400, "sha256 must be the file's SHA-256");
+	if (await context.store.hasBuild(file.tool, file.build)) return json(200, { created: false });
+	const stored = await context.store.putBuildFile(file, request.body ?? new Uint8Array(0), sha256);
+	if (!stored) throw new Refusal(400, `${file.path} does not hash to ${sha256}`);
+	return json(201, { created: true });
 }
 
-async function uploadedFiles(request: Request, limit: number): Promise<StoredFile[]> {
-	const form = await readForm(request, limit);
-	const files: StoredFile[] = [];
-	for (const [path, value] of form.entries()) {
-		if (typeof value === "string") throw new Refusal(400, `${path} is not a file`);
-		if (!isBuildPath(path)) throw new Refusal(400, `${path} is not an allowed build path`);
-		files.push({ path, data: value });
-	}
+function isFileDigest(value: unknown): value is FileDigest {
+	const { path, sha256, size } = (value ?? {}) as Partial<Record<keyof FileDigest, unknown>>;
+	return (
+		typeof path === "string" &&
+		isBuildPath(path) &&
+		typeof sha256 === "string" &&
+		SHA256.test(sha256) &&
+		Number.isSafeInteger(size)
+	);
+}
+
+async function listedFiles(request: Request): Promise<FileDigest[]> {
+	const { files } = await readBody(request);
+	if (!Array.isArray(files) || !files.every(isFileDigest))
+		throw new Refusal(400, "files must list each file's path, sha256 and size");
 	if (files.length === 0 || files.length > MAX_BUILD_FILES)
 		throw new Refusal(400, `A build has 1 to ${MAX_BUILD_FILES} files`);
 	if (new Set(files.map((file) => file.path)).size !== files.length)
 		throw new Refusal(400, "File paths repeat");
-	return files;
+	return files.map(({ path, sha256, size }) => ({ path, sha256, size })).sort(byPath);
 }
 
-/** Hashes the files one after another, so only one of them is held a second time. */
-async function digestsOf(files: StoredFile[]): Promise<FileDigest[]> {
-	const digests: FileDigest[] = [];
-	for (const { path, data } of files) {
-		const bytes = data instanceof Blob ? new Uint8Array(await data.arrayBuffer()) : data;
-		digests.push(await digestFile({ path, data: bytes }));
-	}
-	return digests.sort(byPath);
-}
-
+/** Makes a build exist once every file it lists is stored. */
 async function putBuild(context: AdminContext, request: Request, tool: string, build: string) {
 	if (await context.store.hasBuild(tool, build)) return json(200, { created: false });
-	const files = await uploadedFiles(request, context.maxBuildBytes ?? MAX_BUILD_BYTES);
-	const digests = await digestsOf(files);
-	const actual = await buildId(digests);
+	const files = await listedFiles(request);
+	const actual = await buildId(files);
 	if (actual !== build) throw new Refusal(400, `The files hash to ${actual}, not ${build}`);
-	await context.store.putBuild(tool, build, files, {
+	const missing = await context.store.missingFiles(tool, build, files);
+	if (missing.length > 0) throw new Refusal(409, `Not uploaded: ${missing.join(", ")}`);
+	await context.store.putBuildRecord(tool, build, {
 		created_at: context.now().toISOString(),
-		files: digests,
+		files,
 	});
 	return json(201, { created: true });
 }
 
 async function build(context: AdminContext, request: Request, path: string[]) {
-	const [tool = "", id = ""] = path;
+	const [tool = "", id = "", folder, ...file] = path;
 	if (!TOOL_ID.test(tool) || !BUILD_ID.test(id)) throw new Refusal(404, "Unknown build");
+	if (folder !== undefined) {
+		if (folder !== "files" || request.method !== "PUT")
+			throw new Refusal(404, "Unknown admin endpoint");
+		return putBuildFile(context, request, { tool, build: id, path: file.join("/") });
+	}
 	if (request.method === "PUT") return putBuild(context, request, tool, id);
 	const record = await context.store.buildRecord(tool, id);
 	if (record === null) throw new Refusal(404, "Unknown build");

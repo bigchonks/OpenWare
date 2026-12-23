@@ -17,7 +17,7 @@ pub use crate::shared::chosen_files::files_argument;
 use crate::shared::chosen_files::{file_dialog, files, name_and_path, track_name};
 use crate::shared::json::Json;
 use crate::shared::text::translate;
-use openware_native::text::t;
+use openware_native::{files as disk, text::t};
 pub use raw::{choose_raw, choose_sample_data, import_dialogs, importing};
 
 /// File > Open with audio files, and File > Import > Audio.
@@ -65,7 +65,7 @@ fn add_tracks(project: &mut Project, tracks: Vec<(&str, Track)>) -> Result<Json,
 /// The project a project file holds, named after the file; None for a file of another kind.
 fn read_project(file: &Json) -> Option<Project> {
     let (name, path) = name_and_path(file);
-    let mut project = Project::from_file(&std::fs::read(path).ok()?)?;
+    let mut project = Project::from_file(&disk::read(path).ok()?)?;
     (project.name, project.path) = (track_name(name), Some(path.to_string()));
     Some(project)
 }
@@ -77,7 +77,7 @@ fn read_files(args: &Json) -> Result<Vec<(&str, Track)>, String> {
 
 fn read_file(file: &Json) -> Result<(&str, Track), String> {
     let (name, path) = name_and_path(file);
-    let audio = std::fs::read(path)
+    let audio = disk::read(path)
         .ok()
         .and_then(|bytes| formats::read(&bytes));
     let audio = audio.ok_or_else(|| format!("{name} is not a readable audio file."))?;
@@ -87,15 +87,14 @@ fn read_file(file: &Json) -> Result<(&str, Track), String> {
     ))
 }
 
+/// The command each file dialog here is for, whose id the dialog is kept under.
+const CHOOSING: [&str; 2] = ["file.import-audio", "open"];
+
 /// File > Import > Audio in the interface: the system's file dialog on the Import folder of
-/// Preferences, then the import.
+/// Preferences. [`take_chosen`] then imports the files.
 pub fn choose_and_import(session: &mut Session) {
-    choose(
-        session,
-        (&t("Import Audio"), "importFolder"),
-        "file.import-audio",
-        &[],
-    );
+    let title = t("Import Audio");
+    choose(session, (&title, "importFolder"), CHOOSING[0], &[]);
 }
 
 /// Whether `file` is named as a project file, which opens as a project and is not imported.
@@ -104,28 +103,36 @@ pub fn is_project(file: &std::path::Path) -> bool {
     extension.is_some_and(|extension| extension.eq_ignore_ascii_case(PROJECT_EXTENSION))
 }
 
-/// File > Open in the interface: the system's file dialog on the Open folder of Preferences, then
-/// the open of a project file or audio files.
+/// File > Open in the interface: the system's file dialog on the Open folder of Preferences.
+/// [`take_chosen`] then opens the project file or audio files.
 pub fn choose_and_open(session: &mut Session) {
     let other = [PROJECT_EXTENSION];
-    choose(session, (&t("Open"), "openFolder"), "open", &other);
+    choose(session, (&t("Open"), "openFolder"), CHOOSING[1], &other);
+}
+
+/// Imports or opens the files chosen in the dialogs of File > Import > Audio and File > Open since
+/// the last frame. A problem shows as the project's alert.
+pub fn take_chosen(session: &mut Session) {
+    for command in CHOOSING {
+        if let Some(paths) = disk::picked(command) {
+            let _ = session.run(command, &files_argument(&paths));
+        }
+    }
 }
 
 /// The system's file dialog titled `title`, on the folder of Preferences `folder` names,
-/// offering every kind of audio file and files with `other` extensions, then `command` on the
-/// files chosen. A problem shows as the project's alert.
-fn choose(session: &mut Session, (title, folder): (&str, &str), command: &str, other: &[&str]) {
+/// offering every kind of audio file and files with `other` extensions, for `command`.
+fn choose(session: &Session, (title, folder): (&str, &str), command: &'static str, other: &[&str]) {
     let audio = formats::FILTERS
         .iter()
         .flat_map(|(_, extensions)| *extensions);
     let supported: Vec<&str> = audio.chain(other).copied().collect();
     let folder = session.project.preferences.folder(folder);
     let all = t("All supported files");
-    let mut dialog = file_dialog(title, folder).add_filter(all, &formats::cased(&supported));
+    let mut dialog = file_dialog(title, folder).kind(all, &formats::cased(&supported));
     for (name, extensions) in formats::FILTERS {
-        dialog = dialog.add_filter(translate(name), &formats::cased(extensions));
+        dialog = dialog.kind(translate(name), &formats::cased(extensions));
     }
-    if let Some(paths) = dialog.add_filter(t("All files"), &["*"]).pick_files() {
-        let _ = session.run(command, &files_argument(&paths));
-    }
+    let dialog = dialog.any(t("All files")).several();
+    disk::ask(command, disk::open(&dialog));
 }

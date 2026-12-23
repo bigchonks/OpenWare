@@ -73,3 +73,16 @@ export class Random {
 export function random(label: string, from: string = seed()): Random {
 	return new Random(label, from);
 }
+
+const CONSONANTS = "bdfgklmnprstvz";
+const VOWELS = "aeiou";
+
+/** A made-up word of three syllables, such as Kovami, unlike the words of `taken` in any case. */
+export function word(values: Random, taken: readonly string[] = []): string {
+	for (;;) {
+		let made = "";
+		for (let i = 0; i < 3; i++) made += values.pick([...CONSONANTS]) + values.pick([...VOWELS]);
+		const found = made.charAt(0).toUpperCase() + made.slice(1);
+		if (!taken.some((other) => other.toLowerCase() === found.toLowerCase())) return found;
+	}
+}

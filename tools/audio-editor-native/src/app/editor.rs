@@ -2,7 +2,7 @@
 //! toolbars and the status bar, with a dialog or an alert over them while one is open.
 
 use super::{arrivals, effect_menu::EffectWindows, menus, menus::Opens, toolbars::*};
-use super::{message::message, shortcut_rows, track_area};
+use super::{message::message, shortcut_rows, system, track_area};
 use crate::features::export::{self, ExportDialog, Outcome};
 use crate::features::macros::MacroManager;
 use crate::features::updates::{self, SoftwareUpdate};
@@ -12,10 +12,10 @@ use crate::features::{edit_behaviours, record_options, spectral_edit, spectrogra
 use crate::model::{project::Project, session::Request, session::Session};
 use crate::shared::keys::show_shortcuts;
 use eframe::egui::{self, Context, Event, Id, Key, OutputCommand, RawInput, Ui};
-use openware_native::{single, ui};
+use openware_native::{app::TEXT_KEYS_COME, ui};
 use std::path::PathBuf;
 
-pub struct Editor {
+pub(super) struct Editor {
     session: Session,
     /// The Export Audio dialog while it is open.
     export: Option<ExportDialog>,
@@ -27,6 +27,8 @@ pub struct Editor {
     mixer: bool,
     /// What the Save changes? dialog asks about while it is open.
     asking: Option<project::Action>,
+    /// The project's save dialog, while one is open.
+    saving: project::Saving,
     software_update: SoftwareUpdate,
     /// The dialog of the Help menu, while one is open.
     help: help::Window,
@@ -42,13 +44,13 @@ pub struct Editor {
     /// The Macro Manager and the Macros Palette, while open.
     macros: MacroManager,
     /// The editor's one window, as later starts of the editor reach it.
-    window: single::Window,
+    window: system::Window,
     /// The project file a later start gave, while Save changes? asks before it opens.
     arrived: Option<PathBuf>,
 }
 
 impl Editor {
-    pub fn new(session: Session, window: single::Window, context: &egui::Context) -> Editor {
+    pub(super) fn new(session: Session, window: system::Window, context: &Context) -> Editor {
         ui::install(context);
         Editor {
             session,
@@ -57,12 +59,13 @@ impl Editor {
             history: false,
             mixer: false,
             asking: None,
+            saving: project::Saving::default(),
             software_update: SoftwareUpdate::default(),
             help: help::Window::default(),
             effect: EffectWindows::default(),
             clock: None,
             streams: devices::Streams::default(),
-            live: agents::live(),
+            live: agents::Live::default(),
             macros: MacroManager::default(),
             window,
             arrived: None,
@@ -72,9 +75,9 @@ impl Editor {
 
 impl eframe::App for Editor {
     /// Hands Ctrl+X, Ctrl+C and Ctrl+V to the text field with the keyboard focus as a cut, copy and
-    /// paste of text; elsewhere they cut, copy and paste audio.
+    /// paste of text; elsewhere they cut, copy and paste audio. A browser hands the text on itself.
     fn raw_input_hook(&mut self, context: &egui::Context, input: &mut RawInput) {
-        if context.text_edit_focused() && !preferences::capturing_keys(context) {
+        if !TEXT_KEYS_COME && context.text_edit_focused() && !preferences::capturing_keys(context) {
             let copied = &copied_text(context);
             input
                 .events
@@ -84,10 +87,7 @@ impl eframe::App for Editor {
     }
 
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
-        let session = &mut self.session;
-        let mut answer = |request: &str| agents::respond(session, request, super::session);
-        self.live
-            .pump(ui.ctx(), &mut |request| answer(request).to_string());
+        self.live.pump(ui.ctx(), &mut self.session, system::session);
         // While a dialog is open, the main window's shortcuts wait.
         let pressed = !self.dialog_open(ui) && !tracks::track_dialog_open(ui.ctx());
         let session = &mut self.session;
@@ -130,7 +130,9 @@ impl eframe::App for Editor {
         requests.extend(self.macros.show(ui, session));
         alert(ui, &mut session.project);
         project::recover_dialog(ui, session);
-        let answered = project::save_changes_dialog(ui, session, &mut self.asking);
+        let answered =
+            project::save_changes_dialog(ui, session, &mut self.asking, &mut self.saving);
+        let answered = answered.or(self.saving.finish(session));
         project::ask_before_closing(ui, &session.project, &mut self.asking);
         before_running(ui, &session.project, &mut requests);
         requests.extend(edit_behaviours::label_name_dialog(ui));
@@ -142,7 +144,9 @@ impl eframe::App for Editor {
         self.software_update.finish(ui, session);
         playback::run_clock(ui, &mut session.project, &mut self.clock);
         self.streams.follow(&mut session.project, &session.devices);
-        let arrived = self.arrived.take_if(|_| self.asking.is_none());
+        let arrived = self
+            .arrived
+            .take_if(|_| self.asking.is_none() && !self.saving.holds_action());
         match (answered, arrived) {
             (Some(project::Action::Open), Some(file)) => arrivals::open(session, &file),
             (Some(action), _) => project::go_ahead(session, action, ui, workspace::choose_and_open),
@@ -151,6 +155,7 @@ impl eframe::App for Editor {
         if let Some(opens) = pressed.flatten().or(chosen).or(clicked) {
             self.open(opens, ui);
         }
+        self.take_chosen(ui);
     }
 
     /// Starts the version Update and Restart installed, as the window closes.
@@ -160,12 +165,23 @@ impl eframe::App for Editor {
 }
 
 impl Editor {
+    /// Takes up what the person chose in the system's file dialogs that [`Editor::open`] opened.
+    fn take_chosen(&mut self, ui: &Ui) {
+        let session = &mut self.session;
+        if let Some(action) = self.saving.finish(session) {
+            project::go_ahead(session, action, ui, workspace::choose_and_open);
+        }
+        workspace::take_chosen(session);
+        tracks::take_chosen_labels(session);
+        note_tracks::take_chosen_midi(session);
+    }
+
     /// Opens what a menu item, shortcut or track-area click asks for.
     fn open(&mut self, opens: Opens, ui: &Ui) {
         let session = &mut self.session;
         match opens {
             Opens::ImportAudio => workspace::choose_and_import(session),
-            Opens::LabelFile(file) => tracks::choose_label_file(session, file),
+            Opens::LabelFile(file) => tracks::choose_label_file(file),
             Opens::MidiFile(file) => note_tracks::choose_midi_file(session, file),
             Opens::ExportAudio => {
                 let folder = self.export_folder.as_deref();
@@ -185,8 +201,8 @@ impl Editor {
             Opens::MacroManager => self.macros.open(),
             Opens::MacroPalette => self.macros.open_palette(),
             Opens::Project(action) => {
-                let open = workspace::choose_and_open;
-                self.asking = project::carry_out(session, action, ui, open);
+                let dialogs = (workspace::choose_and_open as fn(&mut _), &mut self.saving);
+                self.asking = project::carry_out(session, action, ui, dialogs);
             }
         }
     }

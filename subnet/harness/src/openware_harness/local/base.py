@@ -42,6 +42,8 @@ BUILD_SECONDS = 3600
 LOG_NATIVE = "native-build.log"
 VENDOR = "target/native-vendor"
 """The native tools' vendored crates in a tree (scripts/native-vendor.sh)."""
+PACKAGED = ("windows: ", "linux: ", "browser: ")
+"""How a packaging script begins what it says about each thing it makes."""
 UNREAD_BY_CHECKS = ("subnet/", "docs/")
 """Python and documents that no check reads: the validator's own code runs them."""
 PACKAGE_INPUTS = (
@@ -49,6 +51,8 @@ PACKAGE_INPUTS = (
     "packages/native-sdk/",
     "rust-toolchain.toml",
     "scripts/native-",
+    "packages/tool-sdk/src/",
+    "packages/tool-build/src/native-page.ts",
     "product/devsim.yaml",
 )
 """Path prefixes outside a native tool's folder that decide its downloads: what they are built
@@ -371,7 +375,7 @@ def _run_packaging(
         logged.parent.mkdir(parents=True, exist_ok=True)
         logged.write_text(error.message, encoding="utf-8")
     written = logged.read_text(encoding="utf-8", errors="replace") if logged.is_file() else ""
-    lines = [line for line in written.splitlines() if line.startswith(("windows: ", "linux: "))]
+    lines = [line for line in written.splitlines() if line.startswith(PACKAGED)]
     return result, lines
 
 

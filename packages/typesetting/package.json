@@ -1,0 +1,47 @@
+{
+	"name": "@openware/typesetting",
+	"version": "1.0.0",
+	"private": true,
+	"type": "module",
+	"license": "AGPL-3.0-only",
+	"exports": {
+		".": "./src/index.ts",
+		"./spelling": "./src/spelling.ts",
+		"./hyphenation": "./src/hyphenation.ts"
+	},
+	"scripts": {
+		"typecheck": "tsc",
+		"test": "vitest run"
+	},
+	"dependencies": {
+		"@expo-google-fonts/caladea": "catalog:",
+		"@expo-google-fonts/carlito": "catalog:",
+		"@expo-google-fonts/inter": "catalog:",
+		"@expo-google-fonts/lato": "catalog:",
+		"@expo-google-fonts/merriweather": "catalog:",
+		"@expo-google-fonts/montserrat": "catalog:",
+		"@expo-google-fonts/noto-sans": "catalog:",
+		"@expo-google-fonts/noto-serif": "catalog:",
+		"@expo-google-fonts/open-sans": "catalog:",
+		"@expo-google-fonts/playfair-display": "catalog:",
+		"@expo-google-fonts/roboto": "catalog:",
+		"@expo-google-fonts/roboto-mono": "catalog:",
+		"@expo-google-fonts/source-sans-3": "catalog:",
+		"@expo-google-fonts/source-serif-4": "catalog:",
+		"@expo-google-fonts/stix-two-math": "catalog:",
+		"dictionary-de": "catalog:",
+		"dictionary-en": "catalog:",
+		"dictionary-en-gb": "catalog:",
+		"dictionary-es": "catalog:",
+		"dictionary-fr": "catalog:",
+		"dictionary-it": "catalog:",
+		"dictionary-nl": "catalog:",
+		"dictionary-pt": "catalog:",
+		"hunspell-wasm": "catalog:",
+		"hyphen": "catalog:"
+	},
+	"devDependencies": {
+		"@pdf-lib/fontkit": "catalog:",
+		"vitest": "catalog:"
+	}
+}

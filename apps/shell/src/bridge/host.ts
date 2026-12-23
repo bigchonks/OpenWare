@@ -14,6 +14,7 @@ import { createEffect, createRoot } from "solid-js";
 import type { ShellTool } from "../releases.ts";
 import { type Handoff, handoffState } from "../services/handoff.ts";
 import { type ModalOwner, modalState } from "../services/modal.ts";
+import { endPrinting } from "../services/print.ts";
 import { createHandlers } from "./handlers.ts";
 import { NO_SESSION, type SessionLink } from "./session-link.ts";
 
@@ -161,6 +162,7 @@ export function hostTool(
 		stopOffering();
 		port?.close();
 		modalState.cancelFor(session);
+		endPrinting(session);
 	}
 
 	window.addEventListener("message", onMessage);

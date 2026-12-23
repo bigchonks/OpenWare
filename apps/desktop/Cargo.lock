@@ -2120,11 +2120,15 @@ dependencies = [
  "egui",
  "flate2",
  "getrandom 0.3.4",
+ "js-sys",
  "self-replace",
  "serde_json",
  "sha2",
  "tar",
  "ureq",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-time",
 ]
 
 [[package]]

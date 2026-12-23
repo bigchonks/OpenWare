@@ -7,6 +7,9 @@ use openware_native::agent::live;
 /// their agent files.
 pub const AGENT_NAME: &str = "audio-editor";
 
+/// Whether there is a switch for agents to offer.
+pub const AGENTS_OFFERED: bool = true;
+
 /// Whether the person lets agents use the open window; off until they switch it on.
 pub fn agents_allowed() -> bool {
     live::allowed(AGENT_NAME)

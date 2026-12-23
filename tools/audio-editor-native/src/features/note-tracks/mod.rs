@@ -17,7 +17,7 @@ use eframe::egui::Ui;
 use openware_native::ui;
 
 pub use lane::note_lane;
-pub use midi_file::{MidiFile, choose_midi_file};
+pub use midi_file::{MidiFile, choose_midi_file, take_chosen_midi};
 
 pub const COMMANDS: [Command; 3] = [
     Command::new("file.import-midi", import_midi),
@@ -51,7 +51,8 @@ fn import_midi(project: &mut Project, args: &Json) -> Result<Json, String> {
 /// The name of a MIDI file and the note track it makes at `rate`.
 fn note_track(file: &Json, rate: u32) -> Result<(&str, Track), String> {
     let (name, path) = name_and_path(file);
-    let bytes = std::fs::read(path).map_err(|_| format!("{name} cannot be read."))?;
+    let bytes =
+        openware_native::files::read(path).map_err(|_| format!("{name} cannot be read."))?;
     let notes = read_midi(&bytes).map_err(|reason| format!("{name} cannot be read: {reason}."))?;
     Ok((name, Track::note_track(&track_name(name), rate, notes)))
 }

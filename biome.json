@@ -16,7 +16,8 @@
 			"!**/*.md",
 			"!**/*.yaml",
 			"!**/*.yml",
-			"!product/agents"
+			"!product/agents",
+			"!product/fixtures"
 		]
 	},
 	"formatter": {

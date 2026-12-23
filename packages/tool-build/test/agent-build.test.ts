@@ -1,9 +1,11 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { AGENT_FILE, buildAgent } from "../src/agent-build.ts";
+
+const TYPESETTING = resolve(import.meta.dirname, "../../typesetting/src");
 
 const HEADLESS = `
 export function createSession() {
@@ -51,5 +53,30 @@ describe("the file a build holds for agents", () => {
 			{ ok: true, result: null },
 			{ ok: true, result: 1 },
 		]);
+	}, 60_000);
+
+	it("holds the fonts and dictionaries its session loads", async () => {
+		const [tool, out] = [join(root, "fonts/example"), join(root, "fonts/dist")];
+		mkdirSync(join(tool, "src"), { recursive: true });
+		const run = `{
+			const font = await loadFont("Lato");
+			const dictionary = await openDictionary("en-GB");
+			return [font.length, dictionary.isCorrect("colour"), dictionary.isCorrect("color")];
+		}`;
+		writeFileSync(
+			join(tool, "src/headless.ts"),
+			`import { loadFont } from "${TYPESETTING}/index.ts";
+			import { openDictionary } from "${TYPESETTING}/spelling.ts";
+			${HEADLESS.replace(/run: async \(command\) => \{.*\}/, `run: async () => ${run}`)}`,
+		);
+		expect(await buildAgent(tool, out, [])).toBe(true);
+		const file = join(mkdtempSync(join(root, "alone-")), AGENT_FILE);
+		copyFileSync(join(out, AGENT_FILE), file);
+		const answer = execFileSync(process.execPath, [file, "run", "example.open"], {
+			encoding: "utf8",
+		});
+		const [size, right, wrong] = JSON.parse(answer);
+		expect(size).toBeGreaterThan(50_000);
+		expect([right, wrong]).toEqual([true, false]);
 	}, 60_000);
 });

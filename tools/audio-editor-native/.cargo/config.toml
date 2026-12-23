@@ -5,3 +5,10 @@ directory = "../../target/native-vendor"
 
 [build]
 target-dir = "../../target/native"
+
+# The C code of some crates, compiled for a browser page: clang with the C library's headers of
+# wasi-libc. scripts/native-web.sh links the library itself.
+[env]
+CC_wasm32_unknown_unknown = "clang"
+AR_wasm32_unknown_unknown = "llvm-ar"
+CFLAGS_wasm32_unknown_unknown = "-isystem /usr/include/wasm32-wasi -D__wasi__ -D_WASI_EMULATED_SIGNAL -D_WASI_EMULATED_PROCESS_CLOCKS"

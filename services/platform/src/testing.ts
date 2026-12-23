@@ -1,10 +1,11 @@
 import { type BuildFile, buildId, digestFiles } from "./build-id.ts";
-import type { DownloadSystem, ToolRelease } from "./release.ts";
+import { type DownloadSystem, sha256Hex, type ToolRelease } from "./release.ts";
 import type { Bucket, ByteRange } from "./store.ts";
 
 /** An in-memory stand-in for an R2 bucket, with R2's sorted, paged listing. */
 export class MemoryBucket implements Bucket {
 	readonly objects = new Map<string, Uint8Array<ArrayBuffer>>();
+	private readonly checksums = new Map<string, ArrayBuffer>();
 	pageSize = 1000;
 
 	async get(key: string, options?: { range: ByteRange }) {
@@ -22,17 +23,31 @@ export class MemoryBucket implements Bucket {
 
 	async head(key: string) {
 		const data = this.objects.get(key);
-		return data === undefined ? null : { size: data.length };
+		if (data === undefined) return null;
+		const sha256 = this.checksums.get(key);
+		return { size: data.length, checksums: sha256 === undefined ? {} : { sha256 } };
 	}
 
-	/** Like R2, keeps what the key held before when a stream fails part-way. Answers the stored size. */
-	async put(key: string, value: ArrayBuffer | Uint8Array<ArrayBuffer> | ReadableStream | string) {
+	/**
+	 * Like R2, keeps what the key held before when a stream fails part-way or its bytes do not have
+	 * the SHA-256 given. Answers the stored size.
+	 */
+	async put(
+		key: string,
+		value: ArrayBuffer | Uint8Array<ArrayBuffer> | ReadableStream | string,
+		options: { sha256?: string } = {},
+	) {
 		const data =
 			typeof value === "string"
 				? new TextEncoder().encode(value)
 				: new Uint8Array(
 						value instanceof ReadableStream ? await new Response(value).arrayBuffer() : value,
 					);
+		if (options.sha256 !== undefined) {
+			if ((await sha256Hex(data)) !== options.sha256)
+				throw new Error("put: The SHA-256 checksum you specified did not match what we received.");
+			this.checksums.set(key, await crypto.subtle.digest("SHA-256", data));
+		}
 		this.objects.set(key, data);
 		return { size: data.length };
 	}

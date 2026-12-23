@@ -3,11 +3,16 @@
 use crate::model::contrast::{Contrast, Measured};
 use crate::model::project::{Project, Selection};
 use crate::model::{process::selected_audio, session::Request};
+use crate::shared::chosen_files::picked_file;
 use crate::shared::typed_text::TIME_WIDTH;
 use crate::shared::{json::Json, text::translate, time::format_time, time::parse_time};
 use eframe::egui::Ui;
+use openware_native::files::{self, Ask};
 use openware_native::{text::t, text::t_with, ui};
 use std::fmt::Display;
+
+/// The dialog Export opens, by the name it is kept under.
+const EXPORT: &str = "contrast.export";
 
 /// Analyze menu item.
 pub const NAME: &str = "Contrast";
@@ -117,7 +122,11 @@ impl ContrastWindow {
     /// Queues commands; false once closed.
     pub fn show(&mut self, ui: &Ui, project: &Project, requests: &mut Vec<Request>) -> bool {
         let title = t("Contrast Analysis");
-        beside(ui, &title, |ui| self.contents(ui, project, requests))
+        let open = beside(ui, &title, |ui| self.contents(ui, project, requests));
+        if !open {
+            files::give_up(EXPORT);
+        }
+        open
     }
 
     /// True on Close.
@@ -136,10 +145,11 @@ impl ContrastWindow {
         ui::status(ui, &t("Contrast result"), &result_text(contrast));
         ui.horizontal(|ui| {
             if ui::button(ui, &t("Export")).clicked() {
-                let options = Json::object([("format", "contrast".into())]);
-                let title = t("Export Contrast Result");
-                requests.extend(export(&title, "contrast.txt", options));
+                let ask = Ask::new(t("Export Contrast Result"));
+                files::ask(EXPORT, files::save(&ask.named("contrast.txt")));
             }
+            let options = Json::object([("format", "contrast".into())]);
+            requests.extend(export(EXPORT, options));
             if ui::button(ui, &t("Reset")).clicked() {
                 requests.push(("analyze.contrast-reset", Json::Null));
             }
@@ -221,10 +231,8 @@ pub(super) fn beside(ui: &Ui, title: &str, contents: impl FnOnce(&mut Ui) -> boo
     open && closed != Some(true)
 }
 
-/// Saves with `options` to a file picked in dialog `title`.
-pub(super) fn export(title: &str, file: &str, options: Json) -> Option<Request> {
-    let path = rfd::FileDialog::new().set_title(title);
-    let path = path.set_file_name(file).save_file()?;
-    let path = Json::from(path.to_string_lossy().as_ref());
+/// Saves with `options` to the file named in the dialog kept under `name`, once it is.
+pub(super) fn export(name: &str, options: Json) -> Option<Request> {
+    let path = Json::from(picked_file(name)?.to_string_lossy().as_ref());
     Some(("save", Json::object([("path", path), ("options", options)])))
 }

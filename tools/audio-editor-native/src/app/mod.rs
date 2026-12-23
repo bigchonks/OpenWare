@@ -2,6 +2,8 @@
 
 mod arrivals;
 mod audio_menu;
+#[cfg(not(target_arch = "wasm32"))]
+mod desktop;
 mod edit_menu;
 mod editor;
 mod effect_menu;
@@ -11,6 +13,8 @@ mod help_menu;
 mod lane;
 mod menus;
 mod message;
+#[cfg(target_arch = "wasm32")]
+mod page;
 mod pen;
 mod select_menu;
 mod shortcut_rows;
@@ -20,7 +24,13 @@ mod track_area;
 mod tracks_menu;
 mod transport_menu;
 
-pub use editor::Editor;
+#[cfg(not(target_arch = "wasm32"))]
+use desktop as system;
+#[cfg(target_arch = "wasm32")]
+use page as system;
+
+use editor::Editor;
+pub use system::launch;
 
 use crate::features::record_options;
 use crate::features::risset_drum;
@@ -37,19 +47,20 @@ use crate::features::{
     clips, cursor, devices, help, looping, mixing, noise, pass_filters, play_at_speed, preferences,
     remove_special, silence, tone, tracks, updates, workspace, zoom,
 };
-use crate::model::session::{Command, Session};
-use crate::shared::json::Json;
-use std::{env, path::PathBuf};
+use crate::model::session::{Command, Log, Session};
+use openware_native::app::{self, Window};
+use openware_native::text::t;
 
-/// The files named on the command line, each as a whole path, which another window of the
-/// editor that is open already can read as well.
-pub fn given_files() -> Vec<PathBuf> {
-    let whole = |file: PathBuf| std::path::absolute(&file).unwrap_or(file);
-    env::args_os()
-        .skip(1)
-        .map(PathBuf::from)
-        .map(whole)
-        .collect()
+/// Shows the editor, on a session `start` makes, and the files later starts hand to `window`.
+/// Returns when the window closes, at once in a browser.
+fn show(start: impl FnOnce() -> Session + 'static, window: system::Window) -> Result<(), String> {
+    let frame = Window {
+        title: t("Audio editor"),
+        size: [1024.0, 640.0],
+        // Ctrl+X, Ctrl+C and Ctrl+V cut, copy and paste audio; the editor hands them to text fields.
+        clipboard_shortcuts: false,
+    };
+    app::run(frame, |context| Editor::new(start(), window, context))
 }
 
 /// Every command the tool implements, which the interface runs and the headless session answers.
@@ -143,38 +154,9 @@ fn effect_commands() -> Vec<Command> {
     lists.concat()
 }
 
-/// The interface's session, as [session] makes it, with the files named on the command line open
-/// and then the commands in OPENWARE_SETUP run that this build implements.
-pub fn start() -> Session {
-    let mut session = session();
-    let files = given_files();
-    if !files.is_empty() {
-        let _ = session.run("open", &workspace::files_argument(&files));
-    }
-    let setup = env::var("OPENWARE_SETUP").map_or(Json::Null, |setup| {
-        Json::parse(&setup).unwrap_or(Json::Null)
-    });
-    for step in setup.as_array() {
-        let command = step.get("command").and_then(Json::as_str);
-        if let Some(command) = command.filter(|command| session.implements(command)) {
-            let _ = session.run(command, step.get("args").unwrap_or(&Json::Null));
-        }
-    }
-    session
-}
-
-/// The session the window uses before it opens anything: it records each command run in the file
-/// OPENWARE_COMMAND_LOG names and plays and records on the system's audio devices.
-pub fn session() -> Session {
-    let log = env::var_os("OPENWARE_COMMAND_LOG").map(PathBuf::from);
-    let mut session = new_session(log);
-    session.devices = devices::system();
-    session
-}
-
 /// A session of every command the tool implements, with the shortcuts the menus give them and
-/// the changes an earlier session kept, recording each command run in `log` when it is given.
-pub fn new_session(log: Option<PathBuf>) -> Session {
+/// the changes an earlier session kept, recording each command run with `log` when it is given.
+pub fn new_session(log: Option<Log>) -> Session {
     let session = Session::new(commands(), log);
     let factory = shortcut_rows::factory(&session.effects());
     session.with_shortcuts(factory)

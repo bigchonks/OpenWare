@@ -34,6 +34,8 @@ pub(super) struct EffectWindows {
     message: Option<(&'static str, String)>,
     contrast: Option<ContrastWindow>,
     spectrum: Option<FrequencyWindow>,
+    /// The file Sample Data Export asks for once Apply closed its dialog.
+    sample_data: Option<export::SampleDataFile>,
 }
 
 impl EffectWindows {
@@ -81,11 +83,12 @@ impl EffectWindows {
                 let applied = requests.get(asked);
                 self.message = applied.and_then(|(_, args)| report(dialog.effect, project, args));
                 if dialog.effect == &export::SAMPLE_DATA_EXPORT {
-                    export::save_sample_data(requests, asked);
+                    self.sample_data = export::ask_sample_data_file(requests, asked);
                 }
                 self.dialog = None;
             }
         }
+        requests.extend(export::save_sample_data(&mut self.sample_data));
         if let Some((title, text)) = &self.message
             && message(ui, Some(title), text)
         {

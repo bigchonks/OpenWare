@@ -89,6 +89,9 @@ export function InspectPanel(props: { openware: Openware }) {
 					<button type="button" onClick={() => void state.saveReport()} disabled={empty()}>
 						Save report
 					</button>
+					<button type="button" onClick={() => void state.printReport()} disabled={empty()}>
+						Print report
+					</button>
 					<button type="button" onClick={() => void state.sendReport()} disabled={empty()}>
 						Send report
 					</button>

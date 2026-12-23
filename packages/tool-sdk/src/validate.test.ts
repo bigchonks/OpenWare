@@ -68,6 +68,16 @@ describe("validateParams", () => {
 		expect(validateParams("files.send", { files: [file], app: "x" })).toMatch(/unknown parameter/);
 	});
 
+	it("takes a named file for files.print, and no type, since only a PDF prints", () => {
+		const data = new Uint8Array(1);
+		expect(validateParams("files.print", { name: "a.pdf", data })).toBeNull();
+		expect(validateParams("files.print", { name: "", data })).toMatch(/^name must be/);
+		expect(validateParams("files.print", { name: "a.pdf", data: "%PDF-" })).toMatch(/^data must/);
+		expect(validateParams("files.print", { name: "a.pdf", data, type: "text/html" })).toBe(
+			'unknown parameter "type"',
+		);
+	});
+
 	it("rejects malformed accept entries", () => {
 		expect(validateParams("files.open", { accept: ["pdf"] })).toMatch(/accept/);
 	});

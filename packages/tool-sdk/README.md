@@ -130,6 +130,7 @@ Declare each capability in `tool.yaml`. The project must allow it in `product/pr
 | `files.open` | `openware.files.open({ accept, multiple })`, `openware.files.onOffered(listener)` | Shows the file picker. Returns `[]` when the user cancels. `accept` lists extensions (`.pdf`), MIME types (`application/pdf`) and type families (`image/*`); case does not matter. Files the user handed to the tool from the Files page or another app come back at once, without the picker, when they match `accept`: every one with `multiple`, else the first, and the rest keep waiting. `onOffered` hears that such files arrived, with the first one's `name` and `type` and their `count`: call `open` in the listener to take them at once, so the user need not ask for them. An offer that came before the listener was registered still reaches it. |
 | `files.save` | `openware.files.save({ name, data, type })` | Downloads the file to the user's device. |
 | `files.send` | `openware.files.send([{ name, data, type }, ...])` | Sends 1 to 50 files the tool made to another app, which opens with them, such as a selection or each track of a project. Nothing is downloaded. The shell finds the apps that open every file (`opens` in their `tool.yaml`) and asks the user which one where there is a choice: on the website always, since the app opens in this tab in the tool's place, and in a desktop window when more than one installed app takes the files. Resolves with `{ sent, app }`: the name of the app the files went to, or `sent: false` and `app: null` when the user cancelled or no app opens them, which the shell says in a notice. |
+| `files.print` | `openware.files.print({ name, data })` | Opens the browser's print dialog on a PDF the tool made, each page at its own size. `name` is what the print job is called. A tool's own `window.print()` does nothing in its frame. Resolves once the dialog was asked for: no browser tells whether the user printed or cancelled. Data that is no PDF, or a PDF that is damaged or has a password, fails with `INVALID_REQUEST`, and a call while another document is being prepared with `UNAVAILABLE`. Preparing a long document can take a while in some browsers, so show progress until the call resolves. |
 | `storage.scratch` | `openware.scratch.read`, `write`, `delete`, `list`, `usage` | Private files for this tool: 50 MB in at most 2,000 files. A write over either limit fails with `QUOTA_EXCEEDED`; replacing or deleting a file always works. Paths use letters, digits, `.`, `_`, `-` and `/`. |
 | `ui.theme` | `openware.ui.theme()`, `openware.ui.onThemeChange(listener)` | Tokens are also set as `--openware-<name>` CSS custom properties. |
 | `ui.toast` | `openware.ui.toast(message, kind)` | `kind` is `info`, `success` or `error`. Errors stay until the user dismisses them; the others close after 5 seconds. |
@@ -161,7 +162,7 @@ Failed calls reject with an `OpenwareError`. Its `code` is one of:
 | `NOT_FOUND` | The requested file does not exist. |
 | `QUOTA_EXCEEDED` | Scratch or cloud storage is full, a cloud file is too large, or the account holds too many cloud files. |
 | `UNAVAILABLE` | The shell cannot serve the call right now. |
-| `TIMEOUT` | The shell did not answer within 60 seconds. Calls that wait for the user or move a file never time out: `files.open`, `files.save`, `files.send`, `ui.dialog`, `cloud.open` and `cloud.save`. |
+| `TIMEOUT` | The shell did not answer within 60 seconds. Calls that wait for the user or move a file never time out: `files.open`, `files.save`, `files.send`, `files.print`, `ui.dialog`, `cloud.open` and `cloud.save`. |
 | `INTERNAL` | The shell failed. Details are not passed to the tool. |
 
 ```ts
@@ -196,9 +197,11 @@ expect(platform.toasts).toEqual([{ message: "Opened" }]);
 
 `files.send` goes to the app `sendsTo` names (default: `"Other app"`; `null` for none), which `platform.sendTo(name)` changes, and each call is kept in `platform.sent` with its `app` and its `files`.
 
+`files.print` keeps each PDF in `platform.printed` with its `name`, and refuses anything else as the shell does.
+
 `session.state.load` answers `sessionState` (default: `null`, a new session), and each `session.state.save` is kept in `platform.sessionSaves` with its `state` and `title` and becomes what `load` answers next.
 
-Options set the starting state: `capabilities` (default: all), `telemetryEvents` (default: any name), `user`, `entitlements`, `cloud`, `theme`, `scratchQuota`, `answerDialog`, `sendsTo` and `sessionState`. The platform records `saved`, `sent`, `toasts`, `dialogs`, `events`, `renderJobs`, `sessionSaves` and every call in `calls`, and holds `scratch` and `cloud` as maps you can inspect or fill.
+Options set the starting state: `capabilities` (default: all), `telemetryEvents` (default: any name), `user`, `entitlements`, `cloud`, `theme`, `scratchQuota`, `answerDialog`, `sendsTo` and `sessionState`. The platform records `saved`, `sent`, `printed`, `toasts`, `dialogs`, `events`, `renderJobs`, `sessionSaves` and every call in `calls`, and holds `scratch` and `cloud` as maps you can inspect or fill.
 
 Browser tests run against the real shell. See `tools/example/tests/e2e` and `@openware/e2e`, whose helpers are listed in the [miner guide](../../docs/guides/miner.md#browser-test-helpers). Its `signIn` and `addCloudFile` helpers work against the local stack and in the harness that runs a claim's tests.
 

@@ -1,10 +1,14 @@
 //! Autosave for recovery; Skip keeps the work for the next start.
 
 use crate::model::{preferences::Preferences, project::Project, settings};
-use std::{fs, path::Path, path::PathBuf};
+use openware_native::clock;
+use openware_native::store::Store;
 
-/// The session's autosave file.
-const CURRENT: &str = "current.audioproj";
+/// What the names of all work kept for recovery begin with.
+const WORK: &str = "autosave-";
+
+/// The session's own work.
+const CURRENT: &str = "autosave-current.audioproj";
 
 /// History length and step, and unsaved, to spot changes.
 pub type Mark = (usize, usize, bool);
@@ -14,64 +18,71 @@ pub fn mark(project: &Project) -> Mark {
     (history.steps.len(), history.current, project.modified)
 }
 
-/// Autosave folder: `folder`, else the Temporary files folder of Preferences, else the tool's
-/// (none in tests).
-fn folder(folder: Option<&Path>) -> Option<PathBuf> {
-    let chosen = || temporary_files().map(PathBuf::from);
-    let own = || settings::file().map(|file| file.with_file_name("autosave"));
-    folder.map(Path::to_path_buf).or_else(chosen).or_else(own)
-}
-
-/// The Temporary files folder of Preferences, unless it is empty.
-fn temporary_files() -> Option<String> {
+/// Where work is kept: the Temporary files folder of Preferences, else the tool's own store (none
+/// in tests).
+fn store() -> Option<Store> {
     let preferences = Preferences::default();
-    preferences
-        .folder("temporaryFilesFolder")
-        .map(str::to_string)
+    let chosen = preferences.folder("temporaryFilesFolder");
+    chosen.map(Store::in_folder).or_else(settings::store)
 }
 
 /// Saves a changed unsaved `project`, else removes it; not if recovering.
-pub fn autosave(project: &Project, before: Mark, folder: Option<&Path>) {
-    if mark(project) == before {
+pub fn autosave(project: &Project, before: Mark) {
+    if mark(project) == before || project.recovering {
         return;
     }
-    let Some(folder) = self::folder(folder) else {
+    let Some(store) = store() else {
         return;
     };
-    let path = folder.join(CURRENT);
     let kept = match project.modified {
-        _ if project.recovering => Ok(()),
-        true => fs::create_dir_all(&folder).and_then(|()| fs::write(&path, project.to_file())),
-        false => fs::remove_file(&path).or(Ok(())),
+        true => store.write(CURRENT, &project.to_file()),
+        false => store.remove(CURRENT),
     };
     if let Err(error) = kept {
         eprintln!("The work cannot be kept for recovery: {error}");
     }
 }
 
-/// The newest autosave file in `folder`.
-pub fn offered(folder: Option<&Path>) -> Option<PathBuf> {
-    let modified = |path: &PathBuf| fs::metadata(path).and_then(|data| data.modified()).ok();
-    let files = fs::read_dir(self::folder(folder)?).ok()?.flatten();
-    files.map(|entry| entry.path()).max_by_key(modified)
+/// The name of the newest work in `store`: the last session's own, else the last one skipped,
+/// whose name ends with the time.
+fn newest(store: &Store) -> Option<String> {
+    let mut names = store.names();
+    names.retain(|name| name.starts_with(WORK));
+    let current = names.iter().position(|name| name == CURRENT);
+    match current {
+        Some(at) => Some(names.swap_remove(at)),
+        None => names.pop(),
+    }
+}
+
+/// Whether there is work to recover.
+pub fn offered() -> bool {
+    store().is_some_and(|store| newest(&store).is_some())
 }
 
 /// The project after `choice`; recover reopens the work, unsaved.
-pub fn resolve(choice: &str, folder: Option<&Path>) -> Project {
-    let Some(path) = offered(folder) else {
+pub fn resolve(choice: &str) -> Project {
+    match store() {
+        Some(store) => resolve_in(&store, choice),
+        None => Project::default(),
+    }
+}
+
+/// As resolve, with the work in `store`.
+fn resolve_in(store: &Store, choice: &str) -> Project {
+    let Some(name) = newest(store) else {
         return Project::default();
     };
-    let recovered = fs::read(&path).ok().and_then(|x| Project::from_file(&x));
-    let aside = path.with_file_name(format!("kept-{}.audioproj", std::process::id()));
+    let work = store.read(&name).unwrap_or_default();
     let done = match choice {
-        "skip" if path.ends_with(CURRENT) => fs::rename(&path, aside),
+        "skip" if name == CURRENT => set_aside(store, &work),
         "skip" => Ok(()),
-        _ => fs::remove_file(&path),
+        _ => store.remove(&name),
     };
     if let Err(error) = done {
         eprintln!("The work to recover cannot be changed: {error}");
     }
-    match recovered.filter(|_| choice == "recover") {
+    match Project::from_file(&work).filter(|_| choice == "recover") {
         Some(project) => Project {
             modified: true,
             ..project
@@ -80,9 +91,45 @@ pub fn resolve(choice: &str, folder: Option<&Path>) -> Project {
     }
 }
 
-/// Removes the session's autosave file.
+/// Keeps `work` under a name of its own, so that the session's work does not replace it.
+fn set_aside(store: &Store, work: &[u8]) -> std::io::Result<()> {
+    let aside = format!("{WORK}kept-{:015}.audioproj", clock::now().as_millis());
+    store.write(&aside, work)?;
+    store.remove(CURRENT)
+}
+
+/// Removes the session's own work.
 pub fn close() {
-    if let Some(folder) = folder(None) {
-        let _ = fs::remove_file(folder.join(CURRENT));
+    if let Some(store) = store() {
+        let _ = store.remove(CURRENT);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::project::Track;
+
+    #[test]
+    fn skipped_work_is_offered_again_after_newer_work_is_recovered() {
+        let folder = std::env::temp_dir().join(format!("recovery-{}", std::process::id()));
+        let store = Store::in_folder(&folder);
+        store.write("settings.json", b"{}").unwrap();
+        assert_eq!(newest(&store), None);
+        let mut project = Project::default();
+        for name in ["old", "new"] {
+            project.tracks = vec![Track::new(name, 10, vec![vec![0.5]])];
+            store.write(CURRENT, &project.to_file()).unwrap();
+            if name == "old" {
+                assert!(resolve_in(&store, "skip").tracks.is_empty());
+            }
+        }
+        for name in ["new", "old"] {
+            let recovered = resolve_in(&store, "recover");
+            assert_eq!(recovered.tracks[0].name, name);
+            assert!(recovered.modified);
+        }
+        assert_eq!(newest(&store), None);
+        let _ = std::fs::remove_dir_all(&folder);
     }
 }

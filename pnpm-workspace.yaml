@@ -22,6 +22,7 @@ catalog:
   '@openware/structure': workspace:*
   '@openware/tool-build': workspace:*
   '@openware/tool-sdk': workspace:*
+  '@openware/typesetting': workspace:*
   '@types/node': 26.6.6
   '@types/picomatch': 4.0.3
   '@wasm-audio-decoders/flac': 0.2.11
@@ -54,6 +55,32 @@ catalog:
   wrangler: 4.157.0
   yaml: 2.9.1
   '@fontsource-variable/inter': 5.3.2
+  '@expo-google-fonts/inter': 0.4.3
+  '@expo-google-fonts/lato': 0.4.1
+  '@expo-google-fonts/merriweather': 0.4.2
+  '@expo-google-fonts/montserrat': 0.4.2
+  '@expo-google-fonts/noto-sans': 0.4.2
+  '@expo-google-fonts/noto-serif': 0.4.2
+  '@expo-google-fonts/open-sans': 0.4.2
+  '@expo-google-fonts/playfair-display': 0.4.2
+  '@expo-google-fonts/roboto': 0.4.3
+  '@expo-google-fonts/roboto-mono': 0.4.2
+  '@expo-google-fonts/source-sans-3': 0.4.2
+  '@expo-google-fonts/source-serif-4': 0.4.2
+  '@expo-google-fonts/carlito': 0.4.1
+  '@expo-google-fonts/caladea': 0.4.2
+  '@expo-google-fonts/stix-two-math': 0.4.0
+  dictionary-de: 3.0.0
+  dictionary-en: 4.0.0
+  dictionary-en-gb: 3.0.0
+  dictionary-es: 4.0.0
+  dictionary-fr: 3.0.0
+  dictionary-it: 2.0.0
+  dictionary-nl: 2.0.0
+  dictionary-pt: 4.0.0
+  hunspell-wasm: 0.3.0
+  hyphen: 1.14.1
+  '@pdf-lib/fontkit': 1.1.1
 
 catalogMode: strict
 savePrefix: ''

@@ -16,6 +16,8 @@ import type { Openware } from "../client.ts";
 
 export type * from "./audio.ts";
 export type * from "./pdf-toolkit.ts";
+export type * from "./press.ts";
+export type * from "./slides.ts";
 
 /** A file given to a tool or made by it. */
 export interface HeadlessFile {

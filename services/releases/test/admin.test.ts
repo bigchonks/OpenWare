@@ -1,3 +1,4 @@
+import type { BuildFile } from "@openware/platform/build-id";
 import {
 	COMMIT_A,
 	COMMIT_B,
@@ -13,7 +14,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { handleAdmin } from "../src/admin.ts";
 import { promote } from "../src/operations.ts";
 import { ReleaseStore } from "../src/store.ts";
-import { TOKEN, uploadForm } from "./helpers.ts";
+import { TOKEN } from "./helpers.ts";
 
 const FINDING = {
 	severity: "high",
@@ -36,7 +37,7 @@ let clock: Date;
 
 function call(method: string, path: string, body?: unknown, token = TOKEN) {
 	const init: RequestInit = { method, headers: { Authorization: `Bearer ${token}` } };
-	if (body instanceof FormData) init.body = body;
+	if (body instanceof Uint8Array) init.body = body as Uint8Array<ArrayBuffer>;
 	else if (body !== undefined) init.body = JSON.stringify(body);
 	return handleAdmin(
 		{ store, token: TOKEN, now: () => clock },
@@ -44,11 +45,26 @@ function call(method: string, path: string, body?: unknown, token = TOKEN) {
 	);
 }
 
+async function sendFiles(tool: string, build: string, buildFiles: BuildFile[]): Promise<void> {
+	for (const { path, sha256 } of await digestFiles(buildFiles)) {
+		const data = buildFiles.find((file) => file.path === path)?.data;
+		const sent = await call(
+			"PUT",
+			`/admin/builds/${tool}/${build}/files/${path}?sha256=${sha256}`,
+			data,
+		);
+		expect(sent.status).toBe(201);
+	}
+}
+
+async function send(tool: string, build: string, buildFiles: BuildFile[]): Promise<Response> {
+	await sendFiles(tool, build, buildFiles);
+	return call("PUT", `/admin/builds/${tool}/${build}`, { files: await digestFiles(buildFiles) });
+}
+
 async function upload(tool: string, version: string): Promise<string> {
 	const build = await idOf(files(version));
-	expect((await call("PUT", `/admin/builds/${tool}/${build}`, uploadForm(files(version)))).ok).toBe(
-		true,
-	);
+	expect((await send(tool, build, files(version))).status).toBe(201);
 	return build;
 }
 
@@ -68,47 +84,69 @@ describe("admin API", () => {
 		expect(unconfigured.status).toBe(404);
 	});
 
-	it("stores a build only when its files hash to its name, and never overwrites it", async () => {
+	it("makes a build exist only when the files it lists hash to its name", async () => {
 		const build = await idOf(files("v1"));
-		const wrong = await call("PUT", `/admin/builds/demo/${build}`, uploadForm(files("v2")));
+		const wrong = await send("demo", build, files("v2"));
 		expect(wrong.status).toBe(400);
-		expect((await call("PUT", `/admin/builds/demo/${build}`, uploadForm(files("v1")))).status).toBe(
-			201,
-		);
-		const again = await call("PUT", `/admin/builds/demo/${build}`, uploadForm(files("v2")));
-		expect(again.status).toBe(200);
-		expect(await (await store.buildFile("demo", build, "assets/app.js"))?.size).toBe(
-			files("v1")[1]?.data.length,
-		);
+		expect((await wrong.json()).error).toMatch(/^The files hash to [0-9a-f]{32}, not /);
+		expect((await call("GET", `/admin/builds/demo/${build}`)).status).toBe(404);
+		expect((await send("demo", build, files("v1"))).status).toBe(201);
 		expect((await call("GET", `/admin/builds/demo/${build}`)).status).toBe(200);
 	});
 
-	it("refuses a build over the size limit by the bytes it sends, whatever its headers say", async () => {
-		const build = await idOf(files("v1"));
-		const sent = (limit: number, headers: Record<string, string> = {}) =>
-			handleAdmin(
-				{ store, token: TOKEN, now: () => clock, maxBuildBytes: limit },
-				new Request(`http://x/admin/builds/demo/${build}`, {
-					method: "PUT",
-					headers: { Authorization: `Bearer ${TOKEN}`, ...headers },
-					body: uploadForm(files("v1")),
-				}),
-			);
-		const unannounced = await sent(100);
-		expect(unannounced.status).toBe(413);
-		expect(await unannounced.json()).toEqual({ error: "The build is too large" });
-		expect((await sent(100, { "Content-Length": "50" })).status).toBe(413);
-		expect((await sent(100_000, { "Content-Length": "100001" })).status).toBe(413);
-		expect(await store.hasBuild("demo", build)).toBe(false);
-		expect((await sent(100_000)).status).toBe(201);
+	it("never changes a build that exists", async () => {
+		const build = await upload("demo", "v1");
+		const [page] = files("v2");
+		const [digest] = await digestFiles(page === undefined ? [] : [page]);
+		const path = `/admin/builds/demo/${build}`;
+		const file = await call("PUT", `${path}/files/index.html?sha256=${digest?.sha256}`, page?.data);
+		expect([file.status, await file.json()]).toEqual([200, { created: false }]);
+		const again = await call("PUT", path, { files: await digestFiles(files("v2")) });
+		expect([again.status, await again.json()]).toEqual([200, { created: false }]);
+		expect(await (await store.buildFile("demo", build, "index.html"))?.size).toBe(
+			files("v1")[0]?.data.length,
+		);
 	});
 
-	it("answers a body that is not a form, or has none, with 400", async () => {
+	it("refuses a file whose bytes do not have the hash it is sent with", async () => {
 		const build = await idOf(files("v1"));
-		for (const body of ["not a form", undefined]) {
-			const response = await call("PUT", `/admin/builds/demo/${build}`, body);
+		const path = `/admin/builds/demo/${build}/files/index.html`;
+		const data = new TextEncoder().encode("x");
+		const wrong = await call("PUT", `${path}?sha256=${"0".repeat(64)}`, data);
+		expect(wrong.status).toBe(400);
+		expect(await wrong.json()).toEqual({ error: `index.html does not hash to ${"0".repeat(64)}` });
+		expect(bucket.objects.size).toBe(0);
+		expect((await call("PUT", path, data)).status).toBe(400);
+	});
+
+	it("refuses a build until every file it lists is stored as listed", async () => {
+		const build = await idOf(files("v1"));
+		const digests = await digestFiles(files("v1"));
+		const finish = () => call("PUT", `/admin/builds/demo/${build}`, { files: digests });
+		const none = await finish();
+		expect([none.status, await none.json()]).toEqual([
+			409,
+			{ error: "Not uploaded: assets/app.js, index.html" },
+		]);
+		await sendFiles("demo", build, files("v1").slice(0, 1));
+		expect(await (await finish()).json()).toEqual({ error: "Not uploaded: assets/app.js" });
+		await sendFiles("demo", build, files("v1").slice(1));
+		expect((await finish()).status).toBe(201);
+	});
+
+	it("refuses a list that is empty, malformed or repeats a path", async () => {
+		const build = await idOf(files("v1"));
+		const [first] = await digestFiles(files("v1"));
+		const lists = [
+			undefined,
+			[],
+			[{ ...first, size: "1" }],
+			[{ ...first, path: "../a" }],
+			[first, first],
+		];
+		for (const list of lists) {
+			const response = await call("PUT", `/admin/builds/demo/${build}`, { files: list });
 			expect(response.status).toBe(400);
-			expect(await response.json()).toEqual({ error: "The body must be multipart/form-data" });
 		}
 	});
 
@@ -125,9 +163,16 @@ describe("admin API", () => {
 	});
 
 	it("refuses unsafe build paths", async () => {
-		const unsafe = [{ path: "../escape.js", data: new TextEncoder().encode("x") }];
-		const build = await idOf(unsafe);
-		expect((await call("PUT", `/admin/builds/demo/${build}`, uploadForm(unsafe))).status).toBe(400);
+		const build = await idOf(files("v1"));
+		for (const path of ["%2e%2e%2fescape.js", ".hidden", ""]) {
+			const response = await call(
+				"PUT",
+				`/admin/builds/demo/${build}/files/${path}?sha256=${"0".repeat(64)}`,
+				new TextEncoder().encode("x"),
+			);
+			expect(response.status, path).toBe(400);
+		}
+		expect(bucket.objects.size).toBe(0);
 	});
 
 	it("publishes staging only from uploaded builds, and skips an unchanged tool list", async () => {
@@ -152,8 +197,7 @@ describe("admin API", () => {
 
 	it("publishes a desktop tool's downloads only when they are files of its build", async () => {
 		const desktop = await desktopEntry("demo", desktopFiles("v1"));
-		const form = uploadForm(desktopFiles("v1"));
-		expect((await call("PUT", `/admin/builds/demo/${desktop.build}`, form)).status).toBe(201);
+		expect((await send("demo", desktop.build, desktopFiles("v1"))).status).toBe(201);
 		const [first, ...rest] = desktop.downloads ?? [];
 		const publish = (downloads: unknown) =>
 			call("POST", "/admin/releases", { commit: COMMIT_A, tools: [{ ...desktop, downloads }] });
@@ -181,7 +225,7 @@ describe("admin API", () => {
 	it("carries a version, its changes and signatures through publishing, promotion and rollback", async () => {
 		const versioned = async (label: string, version: string) => {
 			const desktop = await desktopEntry("demo", desktopFiles(label));
-			await call("PUT", `/admin/builds/demo/${desktop.build}`, uploadForm(desktopFiles(label)));
+			await send("demo", desktop.build, desktopFiles(label));
 			return {
 				...desktop,
 				version,
@@ -223,7 +267,7 @@ describe("admin API", () => {
 
 	it("refuses a version, changes or a signature that is malformed", async () => {
 		const desktop = await desktopEntry("demo", desktopFiles("v1"));
-		await call("PUT", `/admin/builds/demo/${desktop.build}`, uploadForm(desktopFiles("v1")));
+		await send("demo", desktop.build, desktopFiles("v1"));
 		const publish = async (extra: Record<string, unknown>) => {
 			const response = await call("POST", "/admin/releases", {
 				commit: COMMIT_A,

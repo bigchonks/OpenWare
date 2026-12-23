@@ -10,6 +10,7 @@ from openware_harness.sandbox.docker import Mount, StepResult
 def _tree(root: Path) -> Path:
     for name, text in {
         "rust-toolchain.toml": '[toolchain]\nchannel = "stable"\n',
+        "scripts/native-vendor-patch.sh": "one",
         "tools/app/Cargo.toml": "[package]\n",
         "tools/app/Cargo.lock": "one",
         "packages/native-sdk/Cargo.toml": "[package]\n",
@@ -22,13 +23,20 @@ def _tree(root: Path) -> Path:
     return root
 
 
-def test_the_image_is_named_by_the_toolchain_and_the_lockfiles_only(tmp_path: Path) -> None:
+def test_the_image_is_named_by_the_toolchain_the_lockfiles_and_the_crate_patch(
+    tmp_path: Path,
+) -> None:
     root = _tree(tmp_path)
     tag = packaging.packaging_tag(root)
     assert tag.startswith("openware-packaging:")
     (root / "tools/app/src/main.rs").write_text("fn main() { changed() }")
     assert packaging.packaging_tag(root) == tag, "a tool's code is no input of the image"
-    for name in ("tools/app/Cargo.lock", "apps/window/Cargo.lock", "rust-toolchain.toml"):
+    for name in (
+        "tools/app/Cargo.lock",
+        "apps/window/Cargo.lock",
+        "rust-toolchain.toml",
+        "scripts/native-vendor-patch.sh",
+    ):
         (root / name).write_text((root / name).read_text() + "\n# changed")
         assert packaging.packaging_tag(root) != tag, name
         tag = packaging.packaging_tag(root)

@@ -6,7 +6,7 @@
 use audio_editor_native::app::new_session;
 use audio_editor_native::features::agents;
 use audio_editor_native::model::session::Session;
-use audio_editor_native::model::updates::TOOL;
+use audio_editor_native::model::tool::TOOL;
 use std::io::{self, BufRead, Write};
 use std::process::ExitCode;
 

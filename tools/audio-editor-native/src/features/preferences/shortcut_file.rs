@@ -3,8 +3,9 @@
 //! What goes wrong is told in the language the editor is shown in.
 
 use crate::model::shortcuts::Binding;
+use openware_native::files;
 use openware_native::text::{t, t_with};
-use std::{fs, path::Path};
+use std::path::Path;
 
 /// The largest shortcuts file Import reads, in bytes.
 const LARGEST: u64 = 1 << 20;
@@ -28,7 +29,7 @@ pub fn export_shortcuts(path: &Path, bindings: &[Binding]) -> Result<(), String>
             &[("error", &error)],
         )
     };
-    fs::write(path, text).map_err(unsaved)
+    files::write(path, text.as_bytes()).map_err(unsaved)
 }
 
 /// The commands of the XML file at `path`, in order, each by its id with its shortcut, None for
@@ -40,11 +41,11 @@ pub fn import_shortcuts(path: &Path) -> Result<Vec<(String, Option<String>)>, St
             &[("error", &error)],
         )
     };
-    let size = fs::metadata(path).map_err(unreadable)?.len();
+    let size = files::size(path).map_err(unreadable)?;
     if size > LARGEST {
         return Err(t("The file is too large to be a shortcuts file."));
     }
-    let text = fs::read_to_string(path).map_err(unreadable)?;
+    let text = files::read_text(path).map_err(unreadable)?;
     if !text.contains("<shortcuts>") {
         return Err(t("The file is not a shortcuts file that Export saved."));
     }

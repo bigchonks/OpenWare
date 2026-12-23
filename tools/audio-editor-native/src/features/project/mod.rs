@@ -5,7 +5,7 @@ mod dialog;
 #[cfg(test)]
 mod tests;
 
-pub use dialog::{Action, ask_before_closing, carry_out, go_ahead, save_changes_dialog};
+pub use dialog::{Action, Saving, ask_before_closing, carry_out, go_ahead, save_changes_dialog};
 
 use crate::model::{project::Project, recovery, session::Command, session::Session};
 use crate::shared::json::Json;
@@ -70,7 +70,7 @@ fn choose(project: &mut Project, choice: &str) -> Result<Json, String> {
     if !project.recovering {
         return Err("The Recover projects dialog is not open.".to_string());
     }
-    *project = recovery::resolve(choice, None);
+    *project = recovery::resolve(choice);
     Ok(Json::Null)
 }
 

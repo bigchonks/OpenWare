@@ -14,9 +14,8 @@ use crate::model::agents::{AGENT_NAME, allow_agents};
 use crate::model::project::Project;
 use crate::model::session::{Command, Session};
 use crate::shared::json::Json;
+use eframe::egui::Context;
 use openware_native::agent;
-
-pub use openware_native::agent::Live;
 
 pub const COMMANDS: [Command; 1] = [Command::new("agents.allow", allow)];
 
@@ -35,8 +34,21 @@ pub fn run(args: &[String], start: fn() -> Session) -> Option<u8> {
 }
 
 /// The open window's link to agents, which follows the person's switch.
-pub fn live() -> Live {
-    Live::new(AGENT_NAME)
+pub struct Live(agent::Live);
+
+impl Default for Live {
+    fn default() -> Live {
+        Live(agent::Live::new(AGENT_NAME))
+    }
+}
+
+impl Live {
+    /// Answers what agents have asked of `session` since the last frame. `start` makes the session
+    /// app.restart opens.
+    pub fn pump(&mut self, context: &Context, session: &mut Session, start: fn() -> Session) {
+        let mut answer = |request: &str| respond(session, request, start).to_string();
+        self.0.pump(context, &mut answer);
+    }
 }
 
 /// Lets AI agents use the open window, or stops them, as Preferences > Let AI agents use this

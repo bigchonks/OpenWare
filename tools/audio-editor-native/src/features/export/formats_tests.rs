@@ -7,6 +7,12 @@ use crate::model::session::Session;
 use crate::shared::signal::{self, frequency, peak, rms, sines};
 use crate::shared::{dither::dithered, json::Json};
 use std::io::Cursor;
+use symphonia::core::audio::SampleBuffer;
+use symphonia::core::codecs::{Decoder, DecoderOptions};
+use symphonia::core::formats::{FormatOptions, FormatReader};
+use symphonia::core::io::MediaSourceStream;
+use symphonia::default::codecs::MpaDecoder;
+use symphonia::default::formats::MpaReader;
 
 /// A session of one track holding a second of a 440 Hz tone at 44,100 Hz peaking at 0.25.
 fn tone() -> Session {
@@ -19,10 +25,9 @@ fn exported(session: &mut Session, file: &str, options: &str) -> (Json, Vec<u8>)
     (name, std::fs::read(path).unwrap())
 }
 
-/// The middle half of a second of 16-bit `samples` at 44,100 Hz, which holds the 440 Hz tone.
-fn plays_the_tone(samples: &[i16]) -> Vec<f32> {
-    let middle = samples[11_025..33_075].iter();
-    let middle: Vec<f32> = middle.map(|sample| f32::from(*sample) / 32768.0).collect();
+/// The middle half of a second of `samples` at 44,100 Hz, which holds the 440 Hz tone.
+fn plays_the_tone(samples: &[f32]) -> Vec<f32> {
+    let middle = samples[11_025..33_075].to_vec();
     assert!(
         (frequency(&middle) - 440.0).abs() < 5.0,
         "{}",
@@ -128,14 +133,20 @@ fn a_constant_mp3_carries_its_lame_tag_and_plays_the_tone() {
         first.windows(4).any(|word| word == b"Info")
             && first.windows(4).any(|word| word == b"LAME")
     );
-    let mut decoder = minimp3::Decoder::new(Cursor::new(file));
+    let source = MediaSourceStream::new(Box::new(Cursor::new(file)), Default::default());
+    let mut reader = MpaReader::try_new(source, &FormatOptions::default()).unwrap();
+    let parameters = &reader.default_track().unwrap().codec_params;
+    let mut decoder = MpaDecoder::try_new(parameters, &DecoderOptions::default()).unwrap();
     let mut samples = Vec::new();
-    while let Ok(frame) = decoder.next_frame() {
-        assert_eq!(
-            (frame.sample_rate, frame.channels, frame.bitrate),
-            (44_100, 1, 128)
-        );
-        samples.extend(&frame.data);
+    while let Ok(packet) = reader.next_packet() {
+        // The third byte of a frame starts with its bit rate, the tenth of which is 128 kbps.
+        assert_eq!(packet.data[2] >> 4, 9);
+        let decoded = decoder.decode(&packet).unwrap();
+        let spec = *decoded.spec();
+        assert_eq!((spec.rate, spec.channels.count()), (44_100, 1));
+        let mut frame = SampleBuffer::<f32>::new(decoded.capacity() as u64, spec);
+        frame.copy_interleaved_ref(decoded);
+        samples.extend_from_slice(frame.samples());
     }
     let middle = plays_the_tone(&samples);
     assert!((peak(&middle) - 0.25).abs() < 0.02, "{}", peak(&middle));
@@ -194,7 +205,7 @@ fn ogg_vorbis_plays_the_tone_at_its_rate() {
     );
     let mut samples = Vec::new();
     while let Some(packet) = reader.read_dec_packet_itl().unwrap() {
-        samples.extend(packet);
+        samples.extend(packet.iter().map(|sample| f32::from(*sample) / 32768.0));
     }
     let middle = plays_the_tone(&samples);
     // A sine peaking at 0.25 has an RMS of -15.05 dB.

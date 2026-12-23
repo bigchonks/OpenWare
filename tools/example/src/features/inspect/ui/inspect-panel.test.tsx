@@ -22,6 +22,11 @@ describe("InspectPanel", () => {
 		await waitFor(() => expect(platform.saved).toHaveLength(1));
 		expect(new TextDecoder().decode(platform.saved[0]?.data)).toContain("11e60398  9  wiki.txt");
 
+		fireEvent.click(screen.getByRole("button", { name: "Print report" }));
+		await waitFor(() => expect(platform.printed).toHaveLength(1));
+		expect(platform.printed[0]?.name).toBe("checksums.pdf");
+		expect(new TextDecoder().decode(platform.printed[0]?.data)).toContain("wiki.txt");
+
 		fireEvent.click(screen.getByRole("button", { name: "Send report" }));
 		await waitFor(() => expect(platform.sent).toHaveLength(1));
 		expect(platform.sent[0]?.files.map((file) => [file.name, file.type])).toEqual([

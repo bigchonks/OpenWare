@@ -9,6 +9,7 @@ use crate::model::sample_format::{FLOAT32, SampleFormat};
 use crate::model::spectrogram::{TrackView, changed_settings};
 use crate::model::{history::History, label::Label, mixing::Mix, note::Note};
 use crate::shared::json::Json::{self, Bool, Number};
+use openware_native::files;
 
 /// The first line of every project file.
 const FORMAT: &[u8] = b"audioproj 1\n";
@@ -40,7 +41,7 @@ impl Project {
     /// project, which then takes the file's name and path; resolves with the file's name.
     pub fn save_file(&mut self, path: &str, name: Option<&str>) -> Result<Json, String> {
         let name = name.map_or_else(|| format!("{}.audioproj", self.title()), str::to_string);
-        let written = std::fs::write(path, self.to_file());
+        let written = files::write(path, &self.to_file());
         written.map_err(|error| format!("{path} cannot be written: {error}"))?;
         self.name = name.trim_end_matches(".audioproj").to_string();
         (self.path, self.modified) = (Some(path.to_string()), false);

@@ -7,6 +7,7 @@ use crate::shared::json::{Json, number, set};
 use crate::shared::text::translate;
 use crate::shared::{decode::Audio, decode::interleaved_audio};
 use eframe::egui::{Id, Ui};
+use openware_native::files::{self as disk, Ask};
 use openware_native::text::{t, t_with};
 use openware_native::ui::{self, Choice, Form};
 
@@ -65,7 +66,7 @@ pub(super) fn import_raw(project: &mut Project, args: &Json) -> Result<Json, Str
 
 fn read<'a>(file: &'a Json, settings: &Json) -> Result<(&'a str, Track), String> {
     let (name, path) = name_and_path(file);
-    let audio = decode(&std::fs::read(path).unwrap_or_default(), settings);
+    let audio = decode(&disk::read(path).unwrap_or_default(), settings);
     let audio = audio.ok_or_else(|| format!("{name} holds no audio with these settings."))?;
     let track = Track::new(&track_name(name), audio.rate, audio.channels);
     Ok((name, track))
@@ -75,7 +76,7 @@ fn read<'a>(file: &'a Json, settings: &Json) -> Result<(&'a str, Track), String>
 pub(super) fn import_sample_data(project: &mut Project, args: &Json) -> Result<Json, String> {
     let file = files(args).first().map(name_and_path);
     let (name, path) = file.ok_or("Choose a text file of sample values.")?;
-    let text = std::fs::read_to_string(path).map_err(|_| format!("{name} cannot be read."))?;
+    let text = disk::read_text(path).map_err(|_| format!("{name} cannot be read."))?;
     let zero = args.get("invalidDataHandling").and_then(Json::as_str) == Some("zero");
     let lines = text.lines().map(str::trim).enumerate();
     let samples = lines
@@ -140,33 +141,35 @@ fn companded(byte: u8, mu: bool) -> f32 {
     magnitude as f32 / if negative { -32768.0 } else { 32768.0 }
 }
 
-/// Picks files, then opens Import Raw Data with its guess at `rate`.
+/// Asks for files, which Import Raw Data opens on with its guess at `rate`.
 pub fn choose_raw(ui: &Ui, rate: u32) {
-    let dialog = rfd::FileDialog::new().set_title(t("Select any uncompressed audio file"));
-    choose(
-        ui,
-        NAME,
-        dialog.add_filter(t("All files"), &["*"]),
-        guess(rate),
-    );
+    let dialog = Ask::new(t("Select any uncompressed audio file"));
+    choose(ui, NAME, dialog.any(t("All files")), guess(rate));
 }
 
-/// Tools > Sample Data Import: picks a text file, then opens its dialog.
+/// Tools > Sample Data Import: asks for a text file, which its dialog opens on.
 pub fn choose_sample_data(ui: &Ui) {
-    let dialog = rfd::FileDialog::new().set_title(translate(SAMPLE_DATA));
+    let dialog = Ask::new(translate(SAMPLE_DATA)).kind(t("Text files"), &["txt"]);
     let handling = Json::object([("invalidDataHandling", HANDLING[0].0.into())]);
-    choose(
-        ui,
-        SAMPLE_DATA,
-        dialog.add_filter(t("Text files"), &["txt"]),
-        handling,
-    );
+    choose(ui, SAMPLE_DATA, dialog, handling);
 }
 
-/// Picks files with `dialog`, then opens dialog `name` on them with `settings`.
-fn choose(ui: &Ui, name: &str, dialog: rfd::FileDialog, settings: Json) {
-    if let Some(paths) = dialog.pick_files() {
-        let args = files_argument(&paths).over(Some(&settings));
+/// Where the settings dialog `name` opens with are kept until its files are chosen.
+fn settings_id(name: &str) -> Id {
+    Id::unique(name).with("settings")
+}
+
+/// Asks for files with `dialog`, on which dialog `name` then opens with `settings`.
+fn choose(ui: &Ui, name: &'static str, dialog: Ask, settings: Json) {
+    ui.data_mut(|data| data.insert_temp(settings_id(name), settings));
+    disk::ask(name, disk::open(&dialog.several()));
+}
+
+/// Opens dialog `name` on the files chosen for it, once they are.
+fn open_on_chosen(ui: &Ui, name: &str) {
+    if let Some(paths) = disk::picked(name) {
+        let settings = ui.data(|data| data.get_temp::<Json>(settings_id(name)));
+        let args = files_argument(&paths).over(settings.as_ref());
         ui.data_mut(|data| data.insert_temp(Id::unique(name), args));
     }
 }
@@ -179,6 +182,9 @@ pub fn importing(ui: &Ui) -> bool {
 
 /// The open import dialog; file.import-raw on Import, tools.sample-data-import on Apply.
 pub fn import_dialogs(ui: &Ui) -> Option<Request> {
+    [NAME, SAMPLE_DATA]
+        .into_iter()
+        .for_each(|name| open_on_chosen(ui, name));
     let raw = settings_dialog(ui, (NAME, &t("Import")), raw_settings);
     let handling = t("Invalid data handling");
     let sample = settings_dialog(ui, (SAMPLE_DATA, &t("Apply")), |form, args| {

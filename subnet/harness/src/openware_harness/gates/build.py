@@ -102,8 +102,9 @@ def _cargo(tool: str, subcommand: str) -> Command:
 
 def native_steps(tool: str, paths: StepPaths) -> list[Step]:
     """A native tool's steps: its crates linked or fetched into target/native-vendor, then the
-    structure check, metrics, Rust lints, unit tests and the headless binary the validation tests
-    drive, all offline. The release build runs only in the winner check."""
+    structure check, metrics, Rust lints, the check that it compiles for a browser, unit tests and
+    the headless binary the validation tests drive, all offline. The release build runs only in
+    the winner check."""
     clippy = (*_cargo(tool, "clippy"), "--all-targets", "--", "-D", "warnings")
     rustfmt = ("cargo", "fmt", "--check", "--manifest-path", f"tools/{tool}/Cargo.toml")
     return [
@@ -111,9 +112,16 @@ def native_steps(tool: str, paths: StepPaths) -> list[Step]:
         Step("structure", ((*OPENWARE, "check", "--changed", paths.changed, f"tools/{tool}"),), ErrorCode.MINER_STRUCTURE, "checks"),
         Step("metrics", ((*OPENWARE, "metrics", "--json", tool),), ErrorCode.MINER_STRUCTURE, "checks", paths.metrics),
         Step("rust-lint", (clippy, rustfmt), ErrorCode.MINER_RUST_LINT, "checks"),
+        Step("browser", (native_browser_check(tool),), ErrorCode.MINER_BUILD, "build"),
         Step("unit-tests", (_cargo(tool, "test"),), ErrorCode.MINER_UNIT_TESTS, "unit_tests"),
         Step("headless", native_headless(tool)[1:], ErrorCode.MINER_BUILD, "build"),
     ]  # fmt: skip
+
+
+def native_browser_check(tool: str) -> Command:
+    """What shows that a native tool also compiles for a browser page, where it runs as well
+    (docs/decisions/0069-native-tools-in-the-browser.md). Packaging makes the page itself."""
+    return (*_cargo(tool, "check"), "--target", "wasm32-unknown-unknown", "--lib", "--bin", tool)
 
 
 def native_build(tool: str) -> tuple[Command, ...]:

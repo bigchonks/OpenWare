@@ -93,6 +93,16 @@ use crate::features::fades::Fade;
 use crate::model::fade::Fade;
 ```
 
+A native tool reaches the computer only through `openware_native`, which has a desktop and a browser side for each part, so the same tool runs in both ([D69](decisions/0069-native-tools-in-the-browser.md)): files and their dialogs, sound, settings, the clock and background work. `rust.platform_only` in `structure.yaml` lists what it may not use itself, such as `std::fs`, `rfd` and `cpal` `[rust-platform-only]`. Its unit tests may.
+
+```rust
+// Bad
+let audio = std::fs::read(path)?;
+
+// Good
+let audio = openware_native::files::read(path)?;
+```
+
 A feature folder is named in kebab-case and a Rust module in snake_case, so a module whose folder has a hyphen is declared with `#[path]`. The path is a plain string that stays in the folder of the file or below it, so the checker reads the file the compiler loads `[rust-module-path]`. That holds for every `path =` in the attribute, also inside `#[cfg_attr(...)]`:
 
 ```rust

@@ -20,7 +20,7 @@ from openware_harness.local.base import PACKAGE_INPUTS, WINDOW_INPUTS
 from openware_harness.local.commands import REGISTRY
 from openware_harness.local.run import command_env, run_command
 from openware_releaser.build_id import build_id, digest_tree
-from openware_releaser.loop import DOWNLOADS_FILE, release_entry
+from openware_releaser.loop import DOWNLOADS_FILE, has_page, release_entry
 from openware_releaser.version import tool_version
 
 log = logging.getLogger("openware_devsim.publish")
@@ -143,7 +143,7 @@ class Publisher:
                     build = build_id(digest_tree(dist))
                     entry = release_entry(
                         tool, dist, build, commit, version, changes,
-                        packaged=packaged, browser=not native,
+                        packaged=packaged, browser=not native or has_page(dist),
                     )  # fmt: skip
                     if not isinstance(entry.get("downloads", []), list):
                         raise ValueError(f"{DOWNLOADS_FILE} is not a list")

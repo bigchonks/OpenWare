@@ -1,6 +1,7 @@
 import type { JsonValue, OpenedFile, Openware } from "@openware/tool-sdk";
 import { createSignal } from "solid-js";
 import { attempt } from "../../shared/attempt.ts";
+import { buildPdf } from "./logic/build-pdf.ts";
 import { buildReport, type Inspection } from "./logic/build-report.ts";
 import { checksum } from "./logic/checksum.ts";
 import { parseHistory } from "./logic/parse-history.ts";
@@ -93,6 +94,14 @@ export function createInspectState(openware: Openware) {
 		sendReport: () =>
 			attempt(async () => {
 				await openware.files.send([report()]);
+			}, setError),
+		/** Prints the report, laid out as pages. */
+		printReport: () =>
+			attempt(async () => {
+				await openware.files.print({
+					name: "checksums.pdf",
+					data: buildPdf(buildReport(history())),
+				});
 			}, setError),
 		clear: () =>
 			attempt(async () => {

@@ -3,6 +3,12 @@
 
 use crate::shared::decode::{self, Audio};
 use std::io::Cursor;
+use symphonia::core::audio::SampleBuffer;
+use symphonia::core::codecs::{Decoder, DecoderOptions};
+use symphonia::core::formats::{FormatOptions, FormatReader};
+use symphonia::core::io::MediaSourceStream;
+use symphonia::default::codecs::MpaDecoder;
+use symphonia::default::formats::MpaReader;
 
 /// The samples an MP3 decoder puts out before the first one the encoder was given, besides the
 /// encoder's own delay.
@@ -14,36 +20,40 @@ const OPUS_RATE: u32 = 48_000;
 /// The most samples per channel one Opus packet holds: 120 ms at 48 kHz.
 const OPUS_PACKET_FRAMES: usize = 5760;
 
-/// An MP3 file's audio. When its first frame is a Xing or Info frame with a LAME tag, that frame
-/// is left out and the encoder's delay and padding are trimmed away.
+/// An MP3 file's audio. When its first frame is a Xing or Info frame with a LAME tag, that frame,
+/// which the reader leaves out, says the encoder's delay and padding, which are trimmed away.
 pub fn mp3(bytes: &[u8]) -> Option<Audio> {
     let bytes = after_id3(bytes);
-    let gapless = lame_tag(bytes);
-    let frames = mp3_frames(bytes)?;
-    let (rate, count) = frames
-        .last()
-        .map(|last| (last.sample_rate, last.channels))?;
-    let heard = frames.iter().skip(usize::from(gapless.is_some()));
-    let samples = heard.flat_map(|frame| &frame.data);
-    let mut samples: Vec<f32> = samples.map(|&sample| f32::from(sample) / 32768.0).collect();
-    if let Some((delay, padding)) = gapless {
+    let (rate, count, mut samples) = mp3_samples(bytes)?;
+    if let Some((delay, padding)) = lame_tag(bytes) {
         samples = trimmed(samples, count, delay, padding);
     }
-    decode::interleaved_audio(u32::try_from(rate).ok()?, count, samples)
+    decode::interleaved_audio(rate, count, samples)
 }
 
-/// Every frame of an MP3 stream, decoded; None when the stream cannot be read.
-fn mp3_frames(bytes: &[u8]) -> Option<Vec<minimp3::Frame>> {
-    let mut decoder = minimp3::Decoder::new(bytes);
-    let mut frames = Vec::new();
-    loop {
-        match decoder.next_frame() {
-            Ok(frame) => frames.push(frame),
-            Err(minimp3::Error::SkippedData) => {}
-            Err(minimp3::Error::Eof | minimp3::Error::InsufficientData) => return Some(frames),
-            Err(minimp3::Error::Io(_)) => return None,
-        }
+/// Every frame of an MP3 stream decoded, its samples interleaved, none trimmed away: symphonia
+/// trims only where it is asked to. With its rate and channels; None when it holds no frame. A
+/// frame that is damaged is left out.
+fn mp3_samples(bytes: &[u8]) -> Option<(u32, usize, Vec<f32>)> {
+    let source = MediaSourceStream::new(Box::new(Cursor::new(bytes.to_vec())), Default::default());
+    let mut reader = MpaReader::try_new(source, &FormatOptions::default()).ok()?;
+    let parameters = &reader.default_track()?.codec_params;
+    let mut decoder = MpaDecoder::try_new(parameters, &DecoderOptions::default()).ok()?;
+    let mut samples = Vec::new();
+    let mut heard = None;
+    // The end of the file is an error too: the only one of a file that is all in memory.
+    while let Ok(packet) = reader.next_packet() {
+        let Ok(decoded) = decoder.decode(&packet) else {
+            continue;
+        };
+        let spec = *decoded.spec();
+        let mut frame = SampleBuffer::<f32>::new(decoded.capacity() as u64, spec);
+        frame.copy_interleaved_ref(decoded);
+        samples.extend_from_slice(frame.samples());
+        heard = Some((spec.rate, spec.channels.count()));
     }
+    let (rate, count) = heard?;
+    Some((rate, count, samples))
 }
 
 /// The bytes after an ID3v2 tag at the start, whose size is written in 7-bit bytes.

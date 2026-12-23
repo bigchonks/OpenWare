@@ -14,6 +14,7 @@ The owner writes this program. Packaging makes one download for each browser app
 - **Signs in through the browser.** See [Signing in](#signing-in).
 - **Updates itself.** It looks for a newer version of the app on its channel's site, and installs it when the person says so. See [Updates and the channel](#updates-and-the-channel).
 - **Saves downloads.** On Linux a dialog asks where a file goes. On Windows the engine saves it to the Downloads folder and shows it.
+- **Prints.** What the app prints opens in the system's print dialog, as pictures of its pages ([platform.md](../../docs/platform.md#printing)).
 - **Opens once.** A second start of an app that is open brings its window to the front, and gives it the files the second start was given.
 - **Takes and sends files.** Started with files, it gives them to the app. A file the app saved can go on to another installed Openware app. See [Files between apps](#files-between-apps).
 - **Remembers its size.**

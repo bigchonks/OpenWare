@@ -1,4 +1,5 @@
 import json
+import shutil
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
@@ -13,6 +14,8 @@ from openware_shared.projects import Project
 from releaser.tests.test_loop import FakeApi, fake_build, git
 
 KEY = "cd" * 32
+PAGES: set[str] = set()
+"""The native tools whose packaging also makes a browser page."""
 SITES = (("stable", "https://openware.example"), ("preview", "https://staging.openware.example"))
 
 
@@ -47,7 +50,13 @@ def packaging(
     def write(commit: str, name: str, settings: PackageSettings, signer: Any) -> str:
         made.append((commit, name, settings))
         dist = tmp_path / "builds" / commit / "tools" / name / "dist"
+        if name == "app":
+            # As the script does: nothing that came with the commit is left, and the page is made
+            # beside the downloads when the tool also builds for the browser.
+            shutil.rmtree(dist, ignore_errors=True)
         dist.mkdir(parents=True, exist_ok=True)
+        if name in PAGES:
+            (dist / "index.html").write_text("page")
         (dist / f"{name}-linux-x86_64.tar.gz").write_text(f"{name} {settings.version}")
         signature = signer(name, settings.version, "linux", "0" * 64)
         listed = [{"os": "linux", "file": f"{name}-linux-x86_64.tar.gz", "signature": signature}]
@@ -104,6 +113,20 @@ def origin(tmp_path: Path) -> Path:
     git(work, "add", ".")
     git(work, "commit", "--quiet", "-m", "one")
     return work
+
+
+def test_a_native_tool_with_a_browser_page_is_released_for_both(
+    tmp_path: Path,
+    origin: Path,
+    packaging: list[tuple[str, str, PackageSettings]],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setitem(globals(), "PAGES", {"app"})
+    api = SigningApi()
+    assert releaser(tmp_path, origin, api).run_once()
+    assert api.staging is not None
+    app = next(tool for tool in api.staging["tools"] if tool["id"] == "app")
+    assert app["browser"] is True and app["downloads"]
 
 
 def test_desktop_tools_and_desktop_versions_are_packaged_signed_and_released(

@@ -3,6 +3,7 @@ use crate::model::session::Session;
 use crate::model::settings;
 use crate::model::updates::{Status, Updates};
 use crate::shared::json::Json;
+use openware_native::store::Store;
 use std::{env, fs, process};
 
 fn session() -> Session {
@@ -70,7 +71,7 @@ fn a_build_without_an_update_site_cannot_check() {
 }
 
 #[test]
-fn the_interface_runs_a_command_of_software_update_on_a_worker() {
+fn the_interface_runs_a_command_of_software_update_as_a_task() {
     let mut session = session();
     session.start("updates.channel", &channel("preview"));
     assert_eq!(session.busy(), Some("updates.channel"));
@@ -100,11 +101,11 @@ fn update_status_reads_what_the_last_check_found() {
 #[test]
 fn a_kept_setting_survives_other_settings() {
     let folder = env::temp_dir().join(format!("audio-editor-settings-{}", process::id()));
-    let file = folder.join("settings.json");
-    settings::write(&file, "updateChannel", "stable");
-    settings::write(&file, "other", "kept");
-    settings::write(&file, "updateChannel", "preview");
-    let kept = settings::read(&file);
+    let store = Store::in_folder(&folder);
+    settings::write(&store, "updateChannel", "stable");
+    settings::write(&store, "other", "kept");
+    settings::write(&store, "updateChannel", "preview");
+    let kept = settings::read(&store);
     let _ = fs::remove_dir_all(&folder);
     assert_eq!(
         kept.get("updateChannel").and_then(Json::as_str),

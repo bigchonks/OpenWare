@@ -7,12 +7,6 @@ use crate::shared::json::Json::{self, Bool, Null};
 use openware_native::updates::{Change, Channel, Progress, Update};
 use std::sync::{Arc, Mutex, PoisonError};
 
-/// The tool's id on the platform, as in its tool.yaml.
-pub const TOOL: &str = "audio-editor-native";
-
-/// The editor's name, as About and Software Update show it with the version.
-pub const NAME: &str = "Audio editor";
-
 /// The setting that keeps the chosen channel between sessions.
 const CHANNEL: &str = "updateChannel";
 
@@ -49,8 +43,8 @@ pub struct Updates {
     pub status: Status,
     /// The version the last check offered, until a check finds this build current.
     pub offered: Option<Update>,
-    /// How much of the offered version's download has arrived, shared with the worker thread
-    /// that downloads it.
+    /// How much of the offered version's download has arrived, shared with the task that
+    /// downloads it.
     pub progress: Arc<Mutex<Option<Progress>>>,
 }
 

@@ -38,6 +38,13 @@ export interface SaveRequest {
 	type?: string;
 }
 
+/** A PDF to print. Every page prints at its own size. */
+export interface PrintRequest {
+	/** The document's name, such as `report.pdf`: what the print job is called. */
+	name: string;
+	data: BinaryData;
+}
+
 /** What files.send answers: whether the files went to another app, and that app's name. */
 export interface SendResult {
 	sent: boolean;

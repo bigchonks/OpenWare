@@ -5,8 +5,12 @@ use crate::model::spectrum::{ALGORITHMS, FUNCTIONS, SIZES, Settings, plot};
 use crate::model::{project::Project, session::Request};
 use crate::shared::text::translate;
 use eframe::egui::{Align2, Pos2, Rect, Sense, Shape, Stroke, TextStyle, Ui, vec2};
+use openware_native::files::{self, Ask};
 use openware_native::{text::t, text::t_with, ui};
 use std::fmt::Display;
+
+/// The dialog Export opens, by the name it is kept under.
+const EXPORT: &str = "spectrum.export";
 
 /// Analyze menu item.
 pub const NAME: &str = "Plot Spectrum";
@@ -57,6 +61,9 @@ impl FrequencyWindow {
         let title = t("Frequency Analysis");
         let open = beside(ui, &title, |ui| self.contents(ui, project, &mut saved));
         requests.extend(saved);
+        if !open {
+            files::give_up(EXPORT);
+        }
         open
     }
 
@@ -73,9 +80,10 @@ impl FrequencyWindow {
             self.plotted = plot(project, self.settings);
         }
         if exported && self.plotted.is_ok() {
-            let title = t("Export Spectral Data As");
-            *saved = export(&title, "spectrum.txt", self.settings.options());
+            let ask = Ask::new(t("Export Spectral Data As"));
+            files::ask(EXPORT, files::save(&ask.named("spectrum.txt")));
         }
+        *saved = export(EXPORT, self.settings.options());
         closed
     }
 

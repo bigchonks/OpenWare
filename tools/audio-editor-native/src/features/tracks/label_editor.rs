@@ -2,13 +2,19 @@
 
 use crate::model::label_file::{self, extended_labels};
 use crate::model::{label::Label, project::Project, session::Request};
+use crate::shared::chosen_files::picked_file;
 use crate::shared::text::translate;
 use crate::shared::time::{format_time, parse_time};
 use crate::shared::typed_text::TIME_WIDTH;
 use crate::shared::{json::Json, json::set};
 use eframe::egui::{Id, ScrollArea, Ui};
+use openware_native::files::{self, Ask};
 use openware_native::text::{t, t_with};
 use openware_native::ui::{self, Choice};
+
+/// The dialogs Import and Export open, by the names they are kept under.
+const IMPORT: &str = "label-editor.import";
+const EXPORT: &str = "label-editor.export";
 
 /// Textbox columns after Track.
 const COLUMNS: [&str; 5] = [
@@ -31,6 +37,8 @@ pub(super) struct Row {
 pub(super) struct Editing {
     pub(super) rows: Vec<Row>,
     pub(super) focused: usize,
+    /// The track Import adds to, once its file is chosen.
+    importing: usize,
 }
 
 fn editor_id() -> Id {
@@ -74,6 +82,7 @@ pub fn label_editor(ui: &Ui, project: &Project) -> Option<Request> {
         return None;
     }
     ui.data_mut(|data| data.remove::<Editing>(id));
+    [IMPORT, EXPORT].into_iter().for_each(files::give_up);
     pressed.filter(|ok| *ok).map(|_| editing.kept())
 }
 
@@ -84,7 +93,10 @@ impl Editing {
         let labels =
             tracks.flat_map(|(at, t)| t.labels.iter().flatten().cloned().map(move |l| (at, l)));
         let rows = sorted_rows(labels.collect());
-        Editing { rows, focused: 0 }
+        Editing {
+            rows,
+            ..Editing::default()
+        }
     }
 
     fn rows_ui(&mut self, ui: &mut Ui, project: &Project) {
@@ -116,12 +128,18 @@ impl Editing {
                 self.delete();
             }
             if button(ui, track.is_some(), &t("Import")) {
-                self.import(track.unwrap_or_default());
+                self.importing = track.unwrap_or_default();
+                let ask = Ask::new(t("Import Labels"));
+                let ask = ask.kind(t("Label files"), &["txt", "srt", "vtt"]);
+                files::ask(IMPORT, files::open(&ask));
             }
             if ui::button(ui, &t("Export")).clicked() {
-                self.export(extended_labels(project));
+                let ask = Ask::new(t("Export Labels")).named("labels.txt");
+                files::ask(EXPORT, files::save(&ask));
             }
         });
+        self.import();
+        self.export(extended_labels(project));
         let choice = ui::dialog_buttons(ui, &t("OK"), true)?;
         Some(choice == Choice::Apply)
     }
@@ -144,30 +162,29 @@ impl Editing {
         self.focused = self.focused.min(self.rows.len().saturating_sub(1));
     }
 
-    /// Imports labels onto `track`, sorted.
-    fn import(&mut self, track: usize) {
-        let dialog = rfd::FileDialog::new().set_title(t("Import Labels"));
-        let dialog = dialog.add_filter(t("Label files"), &["txt", "srt", "vtt"]);
-        let Some(text) = dialog.pick_file().and_then(|path| std::fs::read(path).ok()) else {
+    /// Imports the labels of the file chosen, once it is, onto its track, sorted.
+    fn import(&mut self) {
+        let Some(text) = picked_file(IMPORT).and_then(|path| files::read(path).ok()) else {
             return;
         };
+        let track = self.importing;
         let read = label_file::read(&String::from_utf8_lossy(&text));
         let read = read.into_iter().map(|label| (track, label));
         let kept = self.rows.iter().map(|row| (row.track, label_of(row)));
         self.rows = sorted_rows(kept.chain(read).collect());
     }
 
-    /// Exports text, SubRip or WebVTT by extension; text in the extended style when `extended`.
+    /// Exports to the file named, once it is: text, SubRip or WebVTT by extension; text in the
+    /// extended style when `extended`.
     fn export(&self, extended: bool) {
-        let dialog = rfd::FileDialog::new().set_title(t("Export Labels"));
-        let Some(path) = dialog.set_file_name("labels.txt").save_file() else {
+        let Some(path) = picked_file(EXPORT) else {
             return;
         };
         let extension = path.extension().map(|e| e.to_string_lossy());
         let labels: Vec<_> = self.rows.iter().map(label_of).collect();
         let extension = extension.as_deref().unwrap_or("txt");
         let text = label_file::write(labels.iter(), extension, extended);
-        let _ = std::fs::write(path, text);
+        let _ = files::write(path, text.as_bytes());
     }
 
     /// The edit.label-editor keeping the rows.

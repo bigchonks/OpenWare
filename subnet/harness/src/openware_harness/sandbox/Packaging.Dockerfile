@@ -11,11 +11,12 @@ ENV RUSTUP_HOME=/opt/rustup \
     PATH=/opt/cargo/bin:$PATH
 
 # Native tools' libraries, as in the sandbox image, WebKitGTK for the desktop window on Linux, and
-# MinGW for both on Windows.
+# MinGW for both on Windows. clang and wasi-libc compile their C code for the browser.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates curl git build-essential \
         pkg-config cmake libasound2-dev libgtk-3-dev libwayland-dev libxkbcommon-dev libopus-dev \
         liblilv-dev libwebkit2gtk-4.1-dev gcc-mingw-w64-x86-64 g++-mingw-w64-x86-64 \
+        clang lld llvm wasi-libc \
     && rm -rf /var/lib/apt/lists/*
 
 COPY rust-toolchain.toml /opt/build/rust-toolchain.toml
@@ -26,7 +27,15 @@ RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --pr
     && rm -rf /opt/cargo/registry /opt/cargo/git \
     && chmod -R a+rX /opt/rustup /opt/cargo
 
+# What writes the script around a program compiled for the browser, in the version its crates name.
+COPY native/packages/native-sdk/Cargo.lock /opt/build/Cargo.lock
+RUN version="$(sed -n '/^name = "wasm-bindgen"$/{n;s/^version = "\(.*\)"/\1/p}' /opt/build/Cargo.lock)" \
+    && cargo install wasm-bindgen-cli --version "$version" --locked \
+    && rm -rf /opt/cargo/registry /opt/cargo/git \
+    && chmod -R a+rX /opt/cargo
+
 # A crate tree for cargo vendor: each manifest with empty sources beside it.
+COPY scripts/ /opt/build/scripts/
 COPY native/ /opt/build/native/
 COPY window/ /opt/build/window/
 RUN set -e; \
@@ -42,6 +51,7 @@ RUN set -e; \
     done; \
     if [ -n "$manifests" ]; then \
         CARGO_HOME=/tmp/vendor-home cargo vendor --quiet --locked $manifests /opt/native-vendor > /dev/null; \
+        bash /opt/build/scripts/native-vendor-patch.sh /opt/native-vendor; \
     fi; \
     if [ -f /opt/build/window/apps/window/Cargo.toml ]; then \
         CARGO_HOME=/tmp/vendor-home cargo vendor --quiet --locked \

@@ -178,6 +178,7 @@ const SCHEMAS: Record<Method, Record<string, Check> | null> = {
 	"files.open": { accept, multiple: optionalBoolean },
 	"files.save": { name: text(LIMITS.nameLength), data: binary, type: mimeType },
 	"files.send": { files: sendFiles },
+	"files.print": { name: text(LIMITS.nameLength), data: binary },
 	"storage.scratch.read": { path: scratchPath },
 	"storage.scratch.write": { path: scratchPath, data: binary },
 	"storage.scratch.delete": { path: scratchPath },

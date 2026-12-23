@@ -14,7 +14,8 @@ export interface Bucket {
 		key: string,
 		options?: { range: ByteRange },
 	): Promise<{ body: ReadableStream; size: number; text(): Promise<string> } | null>;
-	head(key: string): Promise<{ size: number } | null>;
+	/** `checksums` holds the SHA-256 the object was stored with, when it was given one. */
+	head(key: string): Promise<{ size: number; checksums?: { sha256?: ArrayBuffer } } | null>;
 	/** Keys in order. `startAfter` leaves out that key and every key before it. */
 	list(options: {
 		prefix: string;

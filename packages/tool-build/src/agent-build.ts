@@ -1,5 +1,6 @@
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
-import { basename, join, resolve } from "node:path";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { basename, dirname, join, resolve } from "node:path";
+import { gzipSync } from "node:zlib";
 import { build, normalizePath, type Plugin } from "vite";
 
 // Writes agent.mjs into a tool's build: the tool's headless session, the description of its
@@ -14,6 +15,25 @@ const REPO_ROOT = resolve(import.meta.dirname, "../../..");
 export interface Alias {
 	find: string;
 	replacement: string;
+}
+
+const TYPESETTING = normalizePath(join(REPO_ROOT, "packages/typesetting/src/"));
+const FILE_URL = /new URL\(\s*"([^"]+)"\s*,\s*import\.meta\.url\s*,?\s*\)/g;
+
+/** Puts the fonts and dictionaries of @openware/typesetting inside agent.mjs, which has no files
+ * beside it. Its readFile unpacks them. */
+function inlineTypesettingPlugin(): Plugin {
+	return {
+		name: "openware-inline-typesetting",
+		transform(code, id) {
+			if (!normalizePath(id).startsWith(TYPESETTING)) return null;
+			const inlined = code.replace(FILE_URL, (_, file: string) => {
+				const data = gzipSync(readFileSync(join(dirname(id), file))).toString("base64");
+				return `new URL("data:application/gzip;base64,${data}")`;
+			});
+			return inlined === code ? null : { code: inlined, map: null };
+		},
+	};
 }
 
 /** The module agent.mjs is built from. */
@@ -45,6 +65,7 @@ export async function buildAgent(
 		configFile: false,
 		root: toolDir,
 		logLevel: "warn",
+		plugins: [inlineTypesettingPlugin()],
 		resolve: { alias },
 		// Everything the session imports goes into the one file: nothing is installed beside it.
 		ssr: { noExternal: true },

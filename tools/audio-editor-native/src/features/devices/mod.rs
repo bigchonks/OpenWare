@@ -123,7 +123,7 @@ fn test_input(devices: &mut Devices, _: &mut Project, args: &Json) -> Result<Jso
     let path = file
         .and_then(|file| file.get("path"))
         .and_then(Json::as_str);
-    let bytes = path.and_then(|path| std::fs::read(path).ok());
+    let bytes = path.and_then(|path| openware_native::files::read(path).ok());
     let audio = bytes.and_then(|bytes| decode::wav(&bytes));
     let audio = audio.ok_or("Test Input plays one readable audio file.")?;
     devices.input = Some((audio.rate, audio.channels));

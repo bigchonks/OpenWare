@@ -2,17 +2,19 @@
 //! them, and OK, which keeps the changes on every page, and Cancel, which drops them. Language, on
 //! the Interface page, shows the editor in the language chosen at once.
 
-use super::shortcuts_page::{SHORTCUTS, ShortcutsPage, shortcuts_page};
-use crate::model::agents::agents_allowed;
+use super::shortcuts_page::{self, SHORTCUTS, ShortcutsPage, shortcuts_page};
+use crate::model::agents::{AGENTS_OFFERED, agents_allowed};
 use crate::model::devices::{CHANNELS, Devices};
 use crate::model::field::{Field, Kind, set};
 use crate::model::preferences::{PAGES, PROJECT_RATE, Page};
 use crate::model::{project::Project, session::Request, shortcuts::Shortcuts};
+use crate::shared::chosen_files::picked_file;
 use crate::shared::field_controls::field_control;
 use crate::shared::json::Json;
 use crate::shared::preferences_page::{open_preferences, take_asked};
 use crate::shared::text::translate;
 use eframe::egui::{Context, Id, Key, KeyboardShortcut, Modifiers, Ui};
+use openware_native::files::{self, Ask};
 use openware_native::text::{self, t, t_with};
 use openware_native::ui::{self, Choice, Form};
 
@@ -131,10 +133,19 @@ pub fn preferences_dialog(
         return requests;
     }
     ui.data_mut(|data| data.remove::<Editing>(editing_id()));
+    give_up_dialogs();
     if outcome == Outcome::Kept {
         requests.extend(kept(&editing, devices));
     }
     requests
+}
+
+/// Gives up the file dialogs the pages asked for, as the dialog closes.
+fn give_up_dialogs() {
+    let browsing = PAGES.iter().filter(|page| page.browses());
+    let folders = browsing.flat_map(|page| page.fields);
+    folders.for_each(|field| files::give_up(field.arg));
+    shortcuts_page::give_up();
 }
 
 /// The command that shows the editor in the language `code`, as Language does.
@@ -279,9 +290,11 @@ fn first_column_rows(
     setting_rows(form, fields, editing, page.browses());
     if page.shows_agents_switch() {
         language_row(form, editing);
-        form.row("", |ui| {
-            ui::checkbox(ui, &translate(AGENTS_SWITCH), &mut editing.agents)
-        });
+        if AGENTS_OFFERED {
+            form.row("", |ui| {
+                ui::checkbox(ui, &translate(AGENTS_SWITCH), &mut editing.agents)
+            });
+        }
     }
 }
 
@@ -322,7 +335,8 @@ fn setting_rows(form: &mut Form, fields: &[Field], editing: &mut Editing, browse
 }
 
 /// The row of the setting `field`: its label, unless it is a checkbox, then its control, with a
-/// Browse button beside a folder when `browse` is true. What is typed or chosen goes into `values`.
+/// Browse button beside a folder when `browse` is true. A folder is disabled where
+/// there are none to choose, as in a browser. What is typed or chosen goes into `values`.
 fn setting_row(form: &mut Form, field: &Field, values: &mut Json, browse: bool) {
     let switch = matches!(field.kind, Kind::Switch);
     let label = if switch {
@@ -331,6 +345,9 @@ fn setting_row(form: &mut Form, field: &Field, values: &mut Json, browse: bool) 
         translate(field.label)
     };
     form.row(&label, |ui| {
+        if browse && !files::HAS_FOLDERS {
+            ui.disable();
+        }
         let typed = field_control(ui, field, values);
         let chosen = browse.then(|| browse_button(ui, field)).flatten();
         if let Some(value) = typed.or(chosen) {
@@ -339,14 +356,14 @@ fn setting_row(form: &mut Form, field: &Field, values: &mut Json, browse: bool) 
     });
 }
 
-/// The Browse button beside a folder: the folder chosen in the system's dialog, if one was.
+/// The Browse button beside a folder: the folder chosen in the system's dialog, once one is.
+/// The dialog is kept under the setting's argument.
 fn browse_button(ui: &mut Ui, field: &Field) -> Option<Json> {
-    if !ui::button(ui, &t("Browse")).clicked() {
-        return None;
+    if ui::button(ui, &t("Browse")).clicked() {
+        let ask = Ask::new(translate(field.label));
+        files::ask(field.arg, files::folder(&ask));
     }
-    let folder = rfd::FileDialog::new()
-        .set_title(translate(field.label))
-        .pick_folder()?;
+    let folder = picked_file(field.arg)?;
     Some(folder.to_string_lossy().as_ref().into())
 }
 

@@ -18,6 +18,8 @@ IMAGES_KEPT = 3
 makes a new one. More than the newest stay, because a round that began on an earlier main, or a
 working tree beside it, still runs in its own."""
 NATIVE_SDK = "packages/native-sdk"
+VENDOR_PATCH = "scripts/native-vendor-patch.sh"
+"""What makes the vendored crates compile for a browser."""
 _PYTHON_FILES = (
     "pyproject.toml",
     "uv.lock",
@@ -42,7 +44,7 @@ def _versions(root: Path) -> dict[str, str]:
 def _context_files(root: Path) -> dict[str, Path]:
     files = {
         name: root / name
-        for name in ("pnpm-lock.yaml", "pnpm-workspace.yaml", "rust-toolchain.toml")
+        for name in ("pnpm-lock.yaml", "pnpm-workspace.yaml", "rust-toolchain.toml", VENDOR_PATCH)
     }
     files |= {f"python/{name}": root / "subnet" / name for name in _PYTHON_FILES}
     # Native tools' manifests and lockfiles, whose crates the image vendors for offline builds.

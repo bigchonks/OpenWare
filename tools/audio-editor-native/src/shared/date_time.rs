@@ -2,12 +2,11 @@
 //! them, such as 2026-11-18 20:30:00, in UTC.
 
 use crate::shared::time::parse_time;
-use std::time::{SystemTime, UNIX_EPOCH};
+use openware_native::clock;
 
 /// The time now, in seconds since the Unix epoch.
 pub fn now() -> f64 {
-    let since = SystemTime::now().duration_since(UNIX_EPOCH);
-    since.map_or(0.0, |since| since.as_secs_f64())
+    clock::now().as_secs_f64()
 }
 
 /// Unix `seconds` as UTC 2026-11-18 20:30:00.

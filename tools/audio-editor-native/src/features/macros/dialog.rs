@@ -1,13 +1,15 @@
 //! The Macro Manager: the macros, the chosen one's steps, and the buttons that act on them;
 //! the Macros Palette; and Tools > Apply Macro.
 
-use super::macro_file::{export_macro, import_macro};
+use super::macro_file::{self, ask_export, ask_import, exported, imported};
 use super::select_command::{SelectCommand, command_name};
 use crate::model::macros::{Macros, Step};
 use crate::model::session::{Request, Session};
+use crate::shared::chosen_files::{Asked, files_argument};
 use crate::shared::json::Json;
 use crate::shared::text::translate;
 use eframe::egui::Ui;
+use openware_native::files::{self, Ask, Picking};
 use openware_native::text::t;
 use openware_native::ui::{self, Choice, Notice};
 
@@ -38,6 +40,8 @@ pub struct MacroManager {
     made: Option<String>,
     /// Why Import or Export failed, until the next try.
     problem: Option<String>,
+    /// The dialog Files opens, with the index of the macro to run on the files chosen.
+    files: Option<Asked<Json>>,
 }
 
 impl MacroManager {
@@ -74,6 +78,8 @@ impl MacroManager {
         });
         if shown.dismissed || shown.inner {
             self.open = false;
+            self.files = None;
+            macro_file::give_up();
         }
         self.naming_dialog(ui, &mut session.macros, &mut requests);
         self.select_dialog(ui, session);
@@ -179,15 +185,20 @@ impl MacroManager {
     /// Import, which reads a macro from a text file, and Export, which saves the chosen one.
     fn file_buttons(&mut self, ui: &mut Ui, macros: &Macros, requests: &mut Vec<Request>) {
         if ui::button(ui, &t("Import")).clicked() {
-            match import_macro() {
-                Some(Ok((name, steps))) => requests.push(save_request(&name, &steps)),
-                Some(Err(problem)) => self.problem = Some(problem),
-                None => {}
-            }
+            ask_import();
         }
+        match imported() {
+            Some(Ok((name, steps))) => requests.push(save_request(&name, &steps)),
+            Some(Err(problem)) => self.problem = Some(problem),
+            None => {}
+        }
+        let chosen = macros.at(self.chosen);
         if ui::button(ui, &t("Export")).clicked() {
-            let chosen = macros.at(self.chosen);
-            self.problem = chosen.and_then(export_macro);
+            self.problem = None;
+            chosen.inspect(|chosen| ask_export(&chosen.name));
+        }
+        if let Some(problem) = chosen.and_then(exported) {
+            self.problem = Some(problem);
         }
     }
 
@@ -236,8 +247,9 @@ impl MacroManager {
                 ));
             }
             if ui::button(ui, &t("Files")).clicked() {
-                requests.extend(files_request(chosen));
+                self.files = Some(Asked::new(ask_files(), chosen));
             }
+            requests.extend(files_request(&mut self.files));
             ui::primary_button(ui, &t("Close")).clicked()
         })
         .inner
@@ -376,17 +388,21 @@ fn save_request(name: &str, steps: &[Step]) -> Request {
     )
 }
 
-/// The command Files runs once files are chosen in the system's dialog: macro.files on them,
-/// writing what it makes into the macro output folder.
-fn files_request(chosen: Json) -> Option<Request> {
-    let paths = rfd::FileDialog::new()
-        .set_title(t("Select files for batch processing"))
-        .add_filter(
-            t("Audio files"),
-            &["wav", "mp3", "ogg", "opus", "flac", "aif", "aiff"],
-        )
-        .pick_files()?;
-    let files = crate::shared::chosen_files::files_argument(&paths);
+/// Asks for the audio files Files runs the macro on.
+fn ask_files() -> Picking {
+    let audio = ["wav", "mp3", "ogg", "opus", "flac", "aif", "aiff"];
+    let ask = Ask::new(t("Select files for batch processing"));
+    files::open(&ask.kind(t("Audio files"), &audio).several())
+}
+
+/// The command Files runs once files are chosen in the dialog it `asked` with: macro.files on
+/// them, writing what it makes into the macro output folder.
+fn files_request(asked: &mut Option<Asked<Json>>) -> Option<Request> {
+    let (paths, chosen) = Asked::answered(asked)?;
+    if paths.is_empty() {
+        return None;
+    }
+    let files = files_argument(&paths);
     let files = files
         .get("files")
         .cloned()

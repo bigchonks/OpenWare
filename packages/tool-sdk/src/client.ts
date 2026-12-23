@@ -12,6 +12,7 @@ import type {
 	OpenedCloudFile,
 	OpenedFile,
 	OpenOptions,
+	PrintRequest,
 	SaveRequest,
 	ScratchEntry,
 	ScratchUsage,
@@ -36,6 +37,12 @@ export interface Openware {
 		 * files went, and the name of the app they went to.
 		 */
 		send(files: SaveRequest[]): Promise<SendResult>;
+		/**
+		 * Prints a PDF the app made: the browser's print dialog opens on it, where the person
+		 * chooses the printer, the copies and the pages. Resolves once the dialog was asked for;
+		 * no browser tells whether the person printed or cancelled.
+		 */
+		print(request: PrintRequest): Promise<void>;
 		/**
 		 * Hears when another app, or the Files page, hands this app files. Call `open` then, with
 		 * the types the app takes and `multiple` when it takes several: it returns them at once,
@@ -114,6 +121,7 @@ function filesApi(transport: Transport): Openware["files"] {
 		},
 		save: async (request) => (await transport.request("files.save", request)).saved,
 		send: (files) => transport.request("files.send", { files }),
+		print: (request) => transport.request("files.print", request).then(nothing),
 		onOffered: (listener) => {
 			listeners.add(listener);
 			const waiting = unheard;

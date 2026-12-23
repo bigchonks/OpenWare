@@ -233,7 +233,9 @@ fn control_panel(
 /// the command the item chosen asks for.
 fn audio_items(ui: &mut Ui, project: &Project, index: usize) -> Option<Request> {
     let sent = send_to::track_item(ui, project, index);
-    ui.separator();
+    if send_to::SENDS {
+        ui.separator();
+    }
     sent.or(spectrogram::view_items(ui, &project.tracks[index], index))
 }
 

@@ -9,7 +9,7 @@ use crate::model::{session::Session, timer::Timer, transport::State, updates::Up
 use crate::shared::json::Json::{self, Bool, Null, Number};
 
 /// The state of the session's project, Software Update and devices, while `busy` names the
-/// command of Software Update running on a worker thread, if one is.
+/// command of Software Update running as a task, if one is.
 pub fn state(session: &Session, busy: Option<&str>) -> Json {
     let (project, updates) = (&session.project, &session.updates);
     let (selection, transport, grid) = (project.selection, project.transport, project.grid);

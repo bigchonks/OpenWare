@@ -225,6 +225,72 @@ function pathPattern(path: string): RegExp {
 	return new RegExp(`${WORD_START}${path.split("::").join("\\s*::\\s*")}${WORD_END}`, "g");
 }
 
+const TEST_MODULE = /#\[\s*cfg\s*\(\s*test\s*\)\s*\]\s*(?:pub\s*(?:\([^)]*\)\s*)?)?mod\s+\w+\s*\{/g;
+
+/** The source with its test modules blanked, so that what is left keeps its offsets. */
+function withoutTests(stripped: string): string {
+	let left = stripped;
+	for (const match of stripped.matchAll(TEST_MODULE)) {
+		const open = match.index + match[0].length - 1;
+		const end = matchingBracket(stripped, open, "{", "}");
+		const blank = stripped.slice(match.index, end).replace(/[^\n]/g, " ");
+		left = left.slice(0, match.index) + blank + left.slice(end);
+	}
+	return left;
+}
+
+/** Every path a `use` names, with its braces written out: `std::{env, fs}` is two paths. */
+function usedPaths(tree: string): string[] {
+	const open = tree.indexOf("{");
+	if (open === -1) return [tree.replace(/\s+as\s.*$/s, "").replace(/\s/g, "")];
+	const before = tree.slice(0, open);
+	const inside = tree.slice(open + 1, matchingBracket(tree, open, "{", "}") - 1);
+	const parts: string[] = [];
+	let [depth, from] = [0, 0];
+	for (let index = 0; index <= inside.length; index += 1) {
+		if (inside[index] === "{") depth += 1;
+		if (inside[index] === "}") depth -= 1;
+		if (index === inside.length || (inside[index] === "," && depth === 0)) {
+			parts.push(inside.slice(from, index));
+			from = index + 1;
+		}
+	}
+	return parts
+		.filter((part) => part.trim() !== "")
+		.flatMap((part) => usedPaths(`${before}${part.trim()}`));
+}
+
+const USE = new RegExp(`${WORD_START}use\\s+([^;]+);`, "g");
+const TEST_FILE = /(^|[/_])tests\.rs$/;
+
+/** What a native tool may reach only through the platform's crate: `rust.platform_only`. */
+function checkPlatformOnly(
+	file: ToolFile,
+	text: string,
+	stripped: string,
+	platformOnly: string[],
+): Finding[] {
+	if (!file.role?.id.startsWith("native-") || TEST_FILE.test(file.path)) return [];
+	const source = withoutTests(stripped);
+	const places = platformOnly.flatMap((path) =>
+		[...source.matchAll(pathPattern(path))].map((match) => ({ path, at: match.index })),
+	);
+	for (const use of source.matchAll(USE)) {
+		if (!use[1]?.includes("{")) continue;
+		const used = usedPaths(use[1]).map((path) => `${path.replace(/::self$/, "")}::`);
+		const named = platformOnly.filter((path) => used.some((name) => name.startsWith(`${path}::`)));
+		places.push(...named.map((path) => ({ path, at: use.index })));
+	}
+	return places.map(({ path, at }) =>
+		finding(
+			"rust-platform-only",
+			file.path,
+			`${code(path)} is not for a tool to use; ${code("rust.platform_only")} in structure.yaml lists it. Reach files, sound, settings, the clock and background work through ${code("openware_native")}, which runs on the desktop and in a browser (packages/native-sdk/README.md, Reaching the computer).`,
+			lineOf(text, at),
+		),
+	);
+}
+
 /** What a file may not use because of its place in a native tool: `rust.layers` by role. */
 function checkLayers(
 	file: ToolFile,
@@ -338,6 +404,7 @@ export function checkRust(context: Context): Finding[] {
 			...checkForbiddenPaths(file, text, stripped, rust.forbiddenPaths),
 			...checkForbiddenMacros(file, text, stripped, rust.forbiddenMacros),
 			...checkLayers(file, text, stripped, rust.layers),
+			...checkPlatformOnly(file, text, stripped, rust.platformOnly),
 			...(context.structure.crossFeatureImports === "deny"
 				? checkCrossFeature(file, text, stripped)
 				: []),

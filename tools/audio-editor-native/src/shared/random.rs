@@ -1,7 +1,7 @@
 //! Random numbers for generated noise, from a xorshift generator seeded by the clock, so each
 //! generation differs.
 
-use std::time::{SystemTime, UNIX_EPOCH};
+use openware_native::clock;
 
 /// A generator of random numbers.
 pub struct Random(u64);
@@ -9,8 +9,7 @@ pub struct Random(u64);
 impl Random {
     /// A generator seeded by the clock.
     pub fn seeded() -> Random {
-        let now = SystemTime::now().duration_since(UNIX_EPOCH);
-        let nanos = now.map_or(0, |since| since.as_nanos() as u64);
+        let nanos = clock::now().as_nanos() as u64;
         Random((nanos ^ 0x9E37_79B9_7F4A_7C15) | 1)
     }
 

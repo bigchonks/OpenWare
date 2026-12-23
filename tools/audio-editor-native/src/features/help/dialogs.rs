@@ -1,9 +1,10 @@
 //! The Help menu's dialogs: Quick Help, Keyboard Shortcuts, Audio Device Info and About.
 
 use super::{Row, searched};
-use crate::model::{devices::Devices, updates::NAME};
-use crate::shared::text::translate;
+use crate::model::{devices::Devices, tool::NAME};
+use crate::shared::{chosen_files::picked_file, text::translate};
 use eframe::egui::{ScrollArea, Ui};
+use openware_native::files::{self, Ask};
 use openware_native::{text::t, text::t_with, ui};
 
 /// What Quick Help explains, step by step, a line for each step.
@@ -94,6 +95,9 @@ impl Window {
     }
 }
 
+/// The dialog Save of Audio Device Info opens, by the name it is kept under.
+const SAVE: &str = "help.devices";
+
 /// Audio Device Info, showing `text`, with a Save button that writes the text to a file the
 /// system's save dialog names, and OK. True once OK or Escape closes it.
 fn device_info(ui: &Ui, text: &str) -> bool {
@@ -101,23 +105,21 @@ fn device_info(ui: &Ui, text: &str) -> bool {
         ui.label(text);
         ui.horizontal(|ui| {
             if ui::button(ui, &t("Save")).clicked() {
-                save_report(text);
+                let ask = Ask::new(t("Save")).named("audio-devices.txt");
+                files::ask(SAVE, files::save(&ask));
+            }
+            if let Some(path) = picked_file(SAVE) {
+                let _ = files::write(path, text.as_bytes());
             }
             ui::primary_button(ui, &t("OK")).clicked()
         })
         .inner
     });
-    shown.inner || shown.dismissed
-}
-
-/// Writes `text` to a file the system's save dialog names.
-fn save_report(text: &str) {
-    let chosen = rfd::FileDialog::new()
-        .set_title(t("Save"))
-        .set_file_name("audio-devices.txt");
-    if let Some(path) = chosen.save_file() {
-        let _ = std::fs::write(path, text);
+    let closed = shown.inner || shown.dismissed;
+    if closed {
+        files::give_up(SAVE);
     }
+    closed
 }
 
 /// What Audio Device Info says: the audio host, and its devices, the chosen ones marked, and how

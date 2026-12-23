@@ -37,9 +37,13 @@ describe("toolHeaders", () => {
 describe("shellHeaders", () => {
 	const headers = shellHeaders("https://*.tools.example", "https://app.example");
 
-	it("frames tool origins only and cannot itself be framed", () => {
+	it("frames tool origins and its own blobs, and cannot itself be framed", () => {
 		const csp = directives(headers["Content-Security-Policy"]);
-		expect(csp.get("frame-src")).toBe("https://*.tools.example");
+		expect(csp.get("frame-src")).toBe("https://*.tools.example blob:");
+		const closed = directives(
+			shellHeaders("'none'", "https://app.example")["Content-Security-Policy"],
+		);
+		expect(closed.get("frame-src")).toBe("'none'");
 		expect(csp.get("frame-ancestors")).toBe("'none'");
 		expect(csp.get("script-src")).toBe("'self'");
 	});

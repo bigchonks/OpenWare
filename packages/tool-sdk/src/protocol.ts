@@ -9,6 +9,7 @@ import type {
 	OpenedCloudFile,
 	OpenedFile,
 	OpenOptions,
+	PrintRequest,
 	RenderJob,
 	SaveRequest,
 	ScratchEntry,
@@ -28,6 +29,7 @@ export const CAPABILITIES = [
 	"files.open",
 	"files.save",
 	"files.send",
+	"files.print",
 	"storage.scratch",
 	"render.submit",
 	"ui.theme",
@@ -48,6 +50,7 @@ export interface MethodMap {
 	"files.open": { params: OpenOptions; result: OpenedFile[] };
 	"files.save": { params: SaveRequest; result: { saved: boolean } };
 	"files.send": { params: { files: SaveRequest[] }; result: SendResult };
+	"files.print": { params: PrintRequest; result: null };
 	"storage.scratch.read": { params: { path: string }; result: ArrayBuffer | null };
 	"storage.scratch.write": { params: { path: string; data: SaveRequest["data"] }; result: null };
 	"storage.scratch.delete": { params: { path: string }; result: null };
@@ -74,6 +77,7 @@ export const METHOD_CAPABILITY: Readonly<Record<Method, Capability>> = {
 	"files.open": "files.open",
 	"files.save": "files.save",
 	"files.send": "files.send",
+	"files.print": "files.print",
 	"storage.scratch.read": "storage.scratch",
 	"storage.scratch.write": "storage.scratch",
 	"storage.scratch.delete": "storage.scratch",
@@ -195,7 +199,7 @@ export function isShellMessage(value: unknown): value is ShellMessage {
 }
 
 export { accepts } from "./accept.ts";
-export { byteLength, isBinaryData, toArrayBuffer } from "./binary.ts";
+export { byteLength, isBinaryData, isPdf, NOT_A_PDF, toArrayBuffer } from "./binary.ts";
 export {
 	createDispatcher,
 	type Dispatcher,

@@ -2,15 +2,46 @@
 
 use crate::shared::json::Json;
 use crate::shared::text::translate;
+use openware_native::files::{self, Ask, Picking};
 use std::path::PathBuf;
 
-/// The system's file dialog titled `title`, in the language the editor is shown in, opening on
+/// What a file dialog titled `title` asks, in the language the editor is shown in, opening on
 /// `folder` when one is given.
-pub fn file_dialog(title: &str, folder: Option<&str>) -> rfd::FileDialog {
-    let dialog = rfd::FileDialog::new().set_title(translate(title));
+pub fn file_dialog(title: &str, folder: Option<&str>) -> Ask {
+    let ask = Ask::new(translate(title));
     match folder {
-        Some(folder) => dialog.set_directory(folder),
-        None => dialog,
+        Some(folder) => ask.starting_in(folder),
+        None => ask,
+    }
+}
+
+/// The one file chosen in the dialog kept under `name`, once the person has chosen it.
+pub fn picked_file(name: &str) -> Option<PathBuf> {
+    files::picked(name)?.into_iter().next()
+}
+
+/// A file dialog under way, with what its answer is for: a dialog the person cancels gives that
+/// back too, unlike one kept under a name.
+pub struct Asked<T> {
+    picking: Picking,
+    purpose: T,
+}
+
+impl<T> Asked<T> {
+    pub fn new(picking: Picking, purpose: T) -> Asked<T> {
+        Asked { picking, purpose }
+    }
+
+    /// What the answer is for.
+    pub fn purpose(&self) -> &T {
+        &self.purpose
+    }
+
+    /// The files chosen in the dialog `asked` holds, none when the person cancelled it, with what
+    /// they are for, once the person has answered; `asked` is then empty.
+    pub fn answered(asked: &mut Option<Asked<T>>) -> Option<(Vec<PathBuf>, T)> {
+        let paths = asked.as_mut()?.picking.poll()?;
+        Some((paths, asked.take()?.purpose))
     }
 }
 

@@ -4,9 +4,10 @@ use super::{dialog::radios, extension, formats, heard, lossy::OPUS_RATE, metadat
 use crate::model::project::{Project, Track};
 use crate::shared::json::{Json, checked};
 use crate::shared::text::translate;
+use openware_native::files as disk;
 use openware_native::text::t;
 use openware_native::ui::Form;
-use std::{fs, path::Path};
+use std::path::Path;
 
 /// Export file: name sans extension, tracks, span.
 type Piece<'a> = (String, Vec<&'a Track>, (f64, f64));
@@ -39,10 +40,10 @@ pub(super) fn save_multiple(
         files.push((format!("{name}.{}", extension(format)), bytes));
     }
     let folder = Path::new(path);
-    let write = |(name, bytes): &(String, Vec<u8>)| fs::write(folder.join(name), bytes);
-    let written = match folder.is_dir() {
+    let write = |(name, bytes): &(String, Vec<u8>)| disk::write(folder.join(name), bytes);
+    let written = match disk::is_folder(folder) {
         true => files.iter().try_for_each(write),
-        false => fs::write(path, zip(&files)),
+        false => disk::write(path, &zip(&files)),
     };
     written.map_err(|error| format!("{path} cannot be written: {error}"))?;
     Ok(format!("{}.zip", project.title()).as_str().into())

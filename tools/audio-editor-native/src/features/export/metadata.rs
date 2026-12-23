@@ -2,13 +2,19 @@
 
 use crate::model::tags::{STANDARD, Tags};
 use crate::model::{project::Project, session::Request};
+use crate::shared::chosen_files::picked_file;
 use crate::shared::json::Json;
 use crate::shared::text::translate;
 use eframe::egui::{Context, Id, Response, Ui};
+use openware_native::files::{self, Ask};
 use openware_native::text::t;
 use openware_native::ui::{self, Choice};
 
 const DIALOG: &str = "Edit Metadata Tags";
+
+/// The dialogs Load and Save open, by the names they are kept under.
+const LOAD: &str = "metadata.load";
+const SAVE: &str = "metadata.save";
 
 /// A filled tag: STANDARD ids (None if custom), name, value.
 type Tag<'a> = (Option<&'a [&'a str; 5]>, &'a str, &'a str);
@@ -118,6 +124,7 @@ pub fn metadata_dialog(ui: &Ui, project: &Project) -> Option<Request> {
         return None;
     }
     ui.data_mut(|data| data.remove::<Editing>(id));
+    [LOAD, SAVE].into_iter().for_each(files::give_up);
     (shown.inner == Some(Choice::Apply)).then(|| ("edit.metadata", Tags(editing.rows).to_json()))
 }
 
@@ -165,20 +172,22 @@ impl Editing {
     fn templates(&mut self, ui: &mut Ui) {
         let [load, save, default] =
             [t("Load"), t("Save"), t("Set Default")].map(|name| ui::button(ui, &name));
-        let dialog = rfd::FileDialog::new().add_filter(t("Metadata templates"), &["json"]);
-        if load.clicked()
-            && let Some(path) = dialog.clone().pick_file()
-        {
-            let text = std::fs::read_to_string(path).unwrap_or_default();
+        let ask = Ask::default().kind(t("Metadata templates"), &["json"]);
+        if load.clicked() {
+            files::ask(LOAD, files::open(&ask));
+        }
+        if let Some(path) = picked_file(LOAD) {
+            let text = files::read_text(path).unwrap_or_default();
             let mut tags = Tags(self.rows.clone());
             tags.set(&Json::parse(&text).unwrap_or(Json::Null));
             self.rows = tags.0;
         }
         let tags = Tags(self.rows.clone());
-        if save.clicked()
-            && let Some(path) = dialog.set_file_name("tags.json").save_file()
-        {
-            let _ = std::fs::write(path, tags.to_json().to_string());
+        if save.clicked() {
+            files::ask(SAVE, files::save(&ask.named("tags.json")));
+        }
+        if let Some(path) = picked_file(SAVE) {
+            let _ = files::write(path, tags.to_json().to_string().as_bytes());
         }
         if default.clicked() {
             tags.keep_as_default();

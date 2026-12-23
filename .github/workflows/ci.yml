@@ -56,8 +56,10 @@ jobs:
       # The platform's crate for native tools is its own workspace and builds from target/native-vendor.
       - run: scripts/native-vendor.sh
       - run: cargo fmt --check --manifest-path packages/native-sdk/Cargo.toml
-      - run: cargo clippy --config packages/native-sdk/.cargo/config.toml --offline --manifest-path packages/native-sdk/Cargo.toml --all-targets -- -D warnings
-      - run: cargo test --config packages/native-sdk/.cargo/config.toml --offline --manifest-path packages/native-sdk/Cargo.toml
+      - run: cargo clippy --config packages/native-sdk/.cargo/config.toml --offline --manifest-path packages/native-sdk/Cargo.toml --all-targets --features app,audio,files -- -D warnings
+      # A browser page is the crate's other home.
+      - run: cargo clippy --config packages/native-sdk/.cargo/config.toml --offline --manifest-path packages/native-sdk/Cargo.toml --lib --example gallery --example services --features app,audio,files --target wasm32-unknown-unknown -- -D warnings
+      - run: cargo test --config packages/native-sdk/.cargo/config.toml --offline --manifest-path packages/native-sdk/Cargo.toml --features app,audio,files
       # The Openware app is its own workspace too. Its tests run its command line against a platform of their own.
       - run: cargo fmt --check --manifest-path apps/desktop/Cargo.toml
       - run: cargo clippy --config apps/desktop/.cargo/config.toml --offline --manifest-path apps/desktop/Cargo.toml --all-targets -- -D warnings

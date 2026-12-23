@@ -5,6 +5,7 @@ capabilities:
   - files.open
   - files.save
   - files.send
+  - files.print
   - storage.scratch
   - render.submit
   - ui.theme

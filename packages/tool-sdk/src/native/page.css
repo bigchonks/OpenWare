@@ -1,0 +1,40 @@
+html,
+body {
+	margin: 0;
+	height: 100%;
+	overflow: hidden;
+	background: var(--openware-surface);
+}
+
+#tool {
+	display: block;
+	width: 100%;
+	height: 100%;
+}
+
+/* The controls are for screen readers: the canvas below draws them and takes the pointer. */
+#controls {
+	position: absolute;
+	inset: 0;
+	overflow: hidden;
+	color: transparent;
+	pointer-events: none;
+	user-select: none;
+}
+
+#problem {
+	position: absolute;
+	inset: 0;
+	display: grid;
+	place-content: center;
+	margin: 0;
+	padding: var(--openware-space-4);
+	background: var(--openware-surface);
+	color: var(--openware-text);
+	font-family: var(--openware-font-sans);
+	text-align: center;
+}
+
+#problem[hidden] {
+	display: none;
+}

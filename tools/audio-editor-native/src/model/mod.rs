@@ -1,7 +1,14 @@
 //! State the features share: the open project, how its tracks mix, the effects that change it and
 //! the generators that add to it, Software Update's state, the settings kept between sessions, and
 //! the session that runs commands on them.
+//!
+//! What only an installed program has is in a module of its own, with another of the same name for
+//! a browser page: Software Update and the switch for AI agents.
 
+#[cfg(not(target_arch = "wasm32"))]
+pub mod agents;
+#[cfg(target_arch = "wasm32")]
+#[path = "agents_page.rs"]
 pub mod agents;
 pub mod band;
 pub mod behaviours;
@@ -41,6 +48,11 @@ pub mod spectrum;
 pub mod state;
 pub mod tags;
 pub mod timer;
+pub mod tool;
 pub mod transport;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod updates;
+#[cfg(target_arch = "wasm32")]
+#[path = "updates_page.rs"]
 pub mod updates;
 pub mod view;

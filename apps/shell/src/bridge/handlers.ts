@@ -4,6 +4,7 @@ import { account } from "../services/account.ts";
 import { listCloudFiles, openCloudFile, saveCloudFile } from "../services/cloud.ts";
 import { openFilesFor, saveFileFor, sendFilesFor } from "../services/files.ts";
 import { type ModalOwner, modalState } from "../services/modal.ts";
+import { printFor } from "../services/print.ts";
 import { createScratch } from "../services/scratch.ts";
 import { openSignIn } from "../services/sign-in.ts";
 import { appSource } from "../services/source.ts";
@@ -41,6 +42,10 @@ export function createHandlers(
 		"files.open": (options) => openFilesFor(tool, options, session),
 		"files.save": async (request) => ({ saved: await saveFileFor(tool, request) }),
 		"files.send": ({ files }) => sendFilesFor(tool, files, session),
+		"files.print": async (request) => {
+			await printFor(request, session);
+			return null;
+		},
 		"storage.scratch.read": ({ path }) => scratch.read(path),
 		"storage.scratch.write": async ({ path, data }) => {
 			await scratch.write(path, data);
