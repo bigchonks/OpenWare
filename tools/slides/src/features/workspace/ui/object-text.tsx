@@ -46,7 +46,7 @@ export function ObjectText(props: {
 		const { left, right, top, bottom } = props.text.margins;
 		return {
 			padding: `${top}px ${right}px ${bottom}px ${left}px`,
-			"justify-content": ANCHORS[props.text.anchor] ?? "start",
+			"--anchor": ANCHORS[props.text.anchor] ?? "start",
 		};
 	};
 	const promptStyle = (paragraph: DrawnParagraph) => {
@@ -56,7 +56,10 @@ export function ObjectText(props: {
 	return (
 		<div
 			class="object-text"
-			classList={{ "object-text--unwrapped": !props.text.wraps }}
+			classList={{
+				"object-text--unwrapped": !props.text.wraps,
+				"object-text--centred": props.text.isCentred,
+			}}
 			data-direction={props.text.direction}
 			style={layout()}
 			{...editing()}

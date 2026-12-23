@@ -1,6 +1,14 @@
 import { t } from "../text.ts";
 import type { Arguments } from "./command.ts";
 
+/** A dialog's field for a number, with the numbers it takes. */
+interface NumberField {
+	readonly label: string;
+	readonly least: number;
+	readonly most: number;
+	readonly problem: "problem.range" | "problem.range-points";
+}
+
 function numberWhere(
 	args: Arguments,
 	name: string,
@@ -34,6 +42,18 @@ export function numberFrom(
 	throw new Error(t("problem.range", { name, least, most }));
 }
 
+/** The number that an argument holds for a field of a dialog, or undefined when it is left out. Throws when it holds anything else. */
+export function optionalNumberFrom(
+	args: Arguments,
+	name: string,
+	{ label, least, most, problem }: NumberField,
+): number | undefined {
+	const value = args[name];
+	if (value === undefined) return undefined;
+	if (typeof value === "number" && value >= least && value <= most) return value;
+	throw new Error(t(problem, { name: label, least, most }));
+}
+
 /** Whether an argument is true, or undefined when it is left out. Throws when it holds anything else. */
 export function optionalFlag(args: Arguments, name: string): boolean | undefined {
 	const value = args[name];
@@ -46,17 +66,24 @@ export function finiteNumber(args: Arguments, name: string): number {
 	return numberWhere(args, name, { isValid: Number.isFinite, problem: "problem.number" });
 }
 
+/** The one of `choices` an argument holds. Throws when it holds anything else or is left out. */
+export function givenChoice<Choice extends string>(
+	args: Arguments,
+	name: string,
+	choices: readonly Choice[],
+): Choice {
+	const chosen = choices.find((each) => each === args[name]);
+	if (chosen !== undefined) return chosen;
+	throw new Error(t("problem.choice", { name, choices: choices.join(", ") }));
+}
+
 /** The one of `choices` an argument holds, or `usual` when it is left out. Throws when it holds anything else. */
 export function choice<Choice extends string, Usual extends Choice | undefined>(
 	args: Arguments,
 	name: string,
 	{ choices, usual }: { choices: readonly Choice[]; usual: Usual },
 ): Choice | Usual {
-	const value = args[name];
-	if (value === undefined) return usual;
-	const chosen = choices.find((each) => each === value);
-	if (chosen !== undefined) return chosen;
-	throw new Error(t("problem.choice", { name, choices: choices.join(", ") }));
+	return args[name] === undefined ? usual : givenChoice(args, name, choices);
 }
 
 /** The texts of the list an argument holds. Throws when it holds anything else. */

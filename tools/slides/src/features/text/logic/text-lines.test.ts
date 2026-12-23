@@ -40,6 +40,8 @@ describe("textLines", () => {
 		const places = (options: Partial<MeasuredParagraph>, width: number) =>
 			textLines([measured("ab", options)], width)[0]?.places;
 		expect(places({ marginLeft: 20, indent: 5 }, 100)).toEqual([25, 35, 45]);
+		const mirrored = { marginLeft: 20, align: "r", isRightToLeft: true };
+		expect(places(mirrored, 100)).toEqual([60, 70, 80]);
 		expect(places({ align: "ctr" }, 100)).toEqual([40, 50, 60]);
 		expect(places({ align: "r" }, Number.POSITIVE_INFINITY)).toEqual([-20, -10, 0]);
 	});

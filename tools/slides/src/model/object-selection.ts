@@ -2,7 +2,7 @@ import { currentSlide, objectSelection, selectOnSlide, type TextSelection } from
 import type { DrawnObject } from "./objects.ts";
 
 /** The objects and those of the groups among them, back to front, each group before what it holds. */
-export function everyObject(objects: readonly DrawnObject[]): DrawnObject[] {
+function everyObject(objects: readonly DrawnObject[]): DrawnObject[] {
 	return objects.flatMap((object) => [object, ...everyObject(object.children)]);
 }
 
@@ -26,6 +26,14 @@ export function editedObject(): DrawnObject | undefined {
 /** The selected text of the object being edited, or null while none is. */
 export function editedText(): TextSelection | null {
 	return editedObject() === undefined ? null : objectSelection().text;
+}
+
+/** The objects that text commands act on: the one being edited, else those that hold text among the selected ones and in the selected groups. */
+export function textObjects(): DrawnObject[] {
+	const edited = editedObject();
+	if (edited !== undefined) return [edited];
+	const objects = new Set(everyObject(selectedObjects()));
+	return [...objects].filter((object) => object.text !== null);
 }
 
 /** Selects the objects named, and no other. Text is no longer edited. */

@@ -1,4 +1,4 @@
-import { createEffect, createSignal, For, Show, untrack } from "solid-js";
+import { createEffect, createSignal, Show, untrack } from "solid-js";
 import {
 	answerColour,
 	type ColourRequest,
@@ -7,7 +7,8 @@ import {
 } from "../../../model/colour-request.ts";
 import { type CustomColour, customColour } from "../../../model/custom-colour.ts";
 import { hexColour } from "../../../model/named-colour.ts";
-import { DialogButtons } from "../../../shared/ui/dialog-buttons.tsx";
+import { OkCancel } from "../../../shared/ui/ok-cancel.tsx";
+import { TabList } from "../../../shared/ui/tab-list.tsx";
 import { t } from "../../../text.ts";
 import { CustomColourFields } from "./custom-colour-fields.tsx";
 import { StandardColours } from "./standard-colours.tsx";
@@ -16,43 +17,6 @@ import "./colours-dialog.css";
 const TABS = ["standard", "custom"] as const;
 
 type Tab = (typeof TABS)[number];
-
-/** The dialog's tabs; the arrow keys go from one to the other. */
-function TabList(props: { tab: Tab; onSelect: (tab: Tab) => void }) {
-	let list: HTMLDivElement | undefined;
-	const press = (event: KeyboardEvent) => {
-		if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
-		event.preventDefault();
-		props.onSelect(props.tab === "standard" ? "custom" : "standard");
-		list?.querySelector<HTMLElement>("[aria-selected='true']")?.focus();
-	};
-	return (
-		<div
-			ref={list}
-			class="colours-dialog__tabs"
-			role="tablist"
-			aria-label={t("colours.title")}
-			onKeyDown={press}
-		>
-			<For each={TABS}>
-				{(tab) => (
-					<button
-						type="button"
-						role="tab"
-						id={`colours-tab-${tab}`}
-						class="quiet colours-dialog__tab"
-						aria-selected={props.tab === tab}
-						aria-controls="colours-panel"
-						tabindex={props.tab === tab ? 0 : -1}
-						onClick={() => props.onSelect(tab)}
-					>
-						{t(`colours.${tab}`)}
-					</button>
-				)}
-			</For>
-		</div>
-	);
-}
 
 /** How transparent the colour is, as a slider and a number that move together. */
 function TransparencyField(props: { value: number; onChange: (value: number) => void }) {
@@ -125,12 +89,18 @@ function ColourSettings(props: { request: ColourRequest }) {
 	};
 	return (
 		<div class="colours-dialog__settings">
-			<TabList tab={tab()} onSelect={setTab} />
+			<TabList
+				label={t("colours.title")}
+				tabs={TABS.map((id) => ({ id, label: t(`colours.${id}`) }))}
+				selected={tab()}
+				panel="colours-panel"
+				onSelect={setTab}
+			/>
 			<div
 				id="colours-panel"
 				class="colours-dialog__panel"
 				role="tabpanel"
-				aria-labelledby={`colours-tab-${tab()}`}
+				aria-labelledby={`colours-panel-${tab()}`}
 			>
 				<Show
 					when={tab() === "custom"}
@@ -151,14 +121,7 @@ function ColourSettings(props: { request: ColourRequest }) {
 				<Preview label={t("colours.new")} hex={colour().hex} transparency={transparency()} />
 				<Preview label={t("colours.current")} hex={current} transparency={0} />
 			</div>
-			<DialogButtons>
-				<button type="button" class="primary" onClick={accept}>
-					{t("dialog.ok")}
-				</button>
-				<button type="button" onClick={dismissColour}>
-					{t("dialog.cancel")}
-				</button>
-			</DialogButtons>
+			<OkCancel onOk={accept} onCancel={dismissColour} />
 		</div>
 	);
 }

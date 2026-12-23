@@ -195,6 +195,20 @@ function withParagraphs(body: XmlElement, paragraphs: readonly XmlElement[]): Xm
 	return withChildren(body, [...others, ...paragraphs]);
 }
 
+/** Gives each paragraph of a p:txBody the a:pPr that `change` makes of its own, or leaves the paragraph as it is where that gives undefined. */
+export function changeParagraphs(
+	body: XmlElement,
+	change: (properties: XmlElement, index: number) => XmlElement | undefined,
+): XmlElement {
+	const paragraphs = paragraphsIn(body).map((paragraph, index) => {
+		const changed = change(findChild(paragraph, "a:pPr") ?? element("a:pPr"), index);
+		if (changed === undefined) return paragraph;
+		const others = childElements(paragraph).filter((each) => each.name !== "a:pPr");
+		return withChildren(paragraph, [changed, ...others]);
+	});
+	return withParagraphs(body, paragraphs);
+}
+
 /** Replaces some of the text of a p:txBody. Gives where the text cursor is then too. */
 export function replaceText(
 	body: XmlElement,

@@ -10,6 +10,8 @@ export interface MenuAction {
 	readonly disabled?: boolean;
 	/** For an action that switches something on or off, whether it is on now. */
 	readonly checked?: boolean;
+	/** Whether it is one of several choices, of which one is on, instead of switched by itself. */
+	readonly isChoice?: boolean;
 	/** Draws a picture before the action's name, such as the one of a layout. */
 	picture?(): JSX.Element;
 	run(): void;
@@ -61,10 +63,11 @@ function moveFocus(list: HTMLElement, key: string): boolean {
 	return true;
 }
 
-/** What an item is to assistive technologies: one that switches something also tells whether it is on. */
-function itemRole({ checked }: MenuAction) {
+/** What an item is to assistive technologies: one that switches something, or is one of several choices, also tells whether it is on. */
+function itemRole({ checked, isChoice }: MenuAction) {
 	if (checked === undefined) return { role: "menuitem" } as const;
-	return { role: "menuitemcheckbox", "aria-checked": checked } as const;
+	const role = isChoice ? "menuitemradio" : "menuitemcheckbox";
+	return { role, "aria-checked": checked } as const;
 }
 
 /** An item, its shortcut shown beside its name and left out of its accessible name. */
@@ -103,9 +106,13 @@ function SubmenuItem(props: { submenu: Submenu; onChoose: (action: MenuAction) =
 		trigger?.focus();
 	};
 	const onKeyDown = (event: KeyboardEvent) => {
-		if (event.key !== "ArrowRight") return;
+		const isClosing = open() && ["Escape", "ArrowLeft"].includes(event.key);
+		if (!isClosing && event.key !== "ArrowRight") return;
 		event.preventDefault();
-		show();
+		// The menu that holds the item would close too.
+		event.stopPropagation();
+		if (isClosing) close();
+		else show();
 	};
 	return (
 		<div class="menu" role="none" onPointerEnter={show} onPointerLeave={close}>

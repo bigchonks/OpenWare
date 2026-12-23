@@ -1,0 +1,46 @@
+.paragraph-dialog {
+	inline-size: min(34rem, calc(100vw - 2 * var(--openware-space-4)));
+}
+
+.paragraph-dialog h2 {
+	margin-block: 0 var(--openware-space-3);
+	font-size: var(--openware-font-size-lg);
+}
+
+.paragraph-dialog__settings,
+.paragraph-dialog__panel {
+	display: grid;
+	gap: var(--openware-space-4);
+}
+
+/* Each setting takes one of three columns, so that those of all the sections line up. */
+.paragraph-dialog__section {
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	gap: var(--openware-space-3) var(--openware-space-4);
+	min-inline-size: 0;
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+
+.paragraph-dialog__section legend {
+	margin-block-end: var(--openware-space-2);
+	padding: 0;
+	font-weight: var(--openware-font-weight-bold);
+}
+
+/* The line spacing and its number start a row of their own, in the section's columns. */
+.paragraph-dialog__lines {
+	display: grid;
+	grid-column: 1 / -1;
+	grid-template-columns: subgrid;
+}
+
+.paragraph-dialog__settings .notice {
+	margin: 0;
+}
+
+.paragraph-dialog__tabs {
+	margin-inline-end: auto;
+}

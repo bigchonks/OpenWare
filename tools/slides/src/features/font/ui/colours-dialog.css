@@ -12,21 +12,6 @@
 	gap: var(--openware-space-4);
 }
 
-.colours-dialog__tabs {
-	display: flex;
-	gap: var(--openware-space-1);
-	box-shadow: inset 0 -1px 0 var(--openware-border);
-}
-
-.colours-dialog__tab {
-	border-radius: var(--openware-radius) var(--openware-radius) 0 0;
-}
-
-.colours-dialog__tab[aria-selected="true"] {
-	color: var(--openware-accent);
-	box-shadow: inset 0 -2px 0 var(--openware-accent);
-}
-
 /* As high as the taller tab, so that the dialog keeps its size between them. */
 .colours-dialog__panel {
 	min-block-size: 24rem;

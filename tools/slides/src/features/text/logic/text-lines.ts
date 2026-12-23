@@ -4,6 +4,8 @@ export interface MeasuredParagraph {
 	/** The width of each of its characters. */
 	readonly widths: readonly number[];
 	readonly align: string;
+	/** Whether its lines start at the right, where the margin and indent are then too. */
+	readonly isRightToLeft?: boolean;
 	/** Where its lines start, and how much further in its first one does. */
 	readonly marginLeft: number;
 	readonly indent: number;
@@ -50,11 +52,12 @@ function paragraphLines(paragraph: MeasuredParagraph, offset: number, width: num
 	const lines: TextLine[] = [];
 	let start = 0;
 	while (start <= paragraph.text.length) {
-		const left = paragraph.marginLeft + (start === 0 ? paragraph.indent : 0);
-		const next = nextStart(paragraph, start, width - left);
+		const inset = paragraph.marginLeft + (start === 0 ? paragraph.indent : 0);
+		const next = nextStart(paragraph, start, width - inset);
 		const places = placesOf(paragraph.widths.slice(start, next - 1));
 		// Text that does not wrap has no width to lie in: its lines are aligned with each other alone.
-		const free = (Number.isFinite(width) ? width - left : 0) - (places.at(-1) ?? 0);
+		const free = (Number.isFinite(width) ? width - inset : 0) - (places.at(-1) ?? 0);
+		const left = paragraph.isRightToLeft ? 0 : inset;
 		const before = left + free * (FREE_BEFORE[paragraph.align] ?? 0);
 		lines.push({
 			start: offset + start,

@@ -1,0 +1,10 @@
+.number-field__box {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) 1.5em;
+	align-items: center;
+	gap: var(--openware-space-2);
+}
+
+.number-field__unit {
+	color: var(--openware-text-muted);
+}

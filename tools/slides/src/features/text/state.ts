@@ -66,7 +66,7 @@ async function measureParagraph(
 	paragraph: DrawnParagraph,
 	scale: number,
 ): Promise<MeasuredParagraph> {
-	const { runs, align, marginLeft, indent, label } = paragraph;
+	const { runs, align, isRightToLeft, marginLeft, indent, label } = paragraph;
 	const widths = await Promise.all(
 		runs.map(async (run) => characterWidths(run.text, await fontOf(run), run.size * scale)),
 	);
@@ -74,6 +74,7 @@ async function measureParagraph(
 		text: runs.map((run) => run.text).join(""),
 		widths: widths.flat(),
 		align,
+		isRightToLeft,
 		marginLeft,
 		// A bullet or number fills the space that a hanging indent leaves before the text.
 		indent: label === "" ? indent : Math.max(0, indent),

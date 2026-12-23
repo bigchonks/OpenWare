@@ -13,7 +13,9 @@ import {
 import { hexColour, namedColour } from "../../model/named-colour.ts";
 import { shownColour } from "../../model/palette.ts";
 import { clearRecentColours, noteRecentColour } from "../../model/recent-colours.ts";
-import { withAttribute, withFont, withTextColour } from "../../model/run-properties.ts";
+import { withFont, withTextColour } from "../../model/run-properties.ts";
+import { withAttribute } from "../../model/xml.ts";
+import { commonValue } from "../../shared/common-value.ts";
 import { t } from "../../text.ts";
 import { stepSize } from "./logic/step-size.ts";
 
@@ -161,20 +163,14 @@ function setColour(args: Arguments): void {
 	formatText((properties) => withTextColour(properties, colour));
 }
 
-/** The one value that all of `values` are, or undefined where they differ or there are none. */
-function shared<Value>(values: readonly Value[]): Value | undefined {
-	const [first, ...others] = new Set(values);
-	return others.length === 0 ? first : undefined;
-}
-
 /** What the Font toolbar shows of the text that its commands act on. */
 export function fontState() {
 	const formats = formatsNow();
 	const pressed = Object.values(TOGGLES).filter((toggle) => isOnThroughout(toggle, formats));
 	return {
 		fontBoxes: {
-			font: shared(formats.map((format) => format.font)) ?? "",
-			size: shared(formats.map((format) => format.size)) ?? null,
+			font: commonValue(formats.map((format) => format.font)) ?? "",
+			size: commonValue(formats.map((format) => format.size)) ?? null,
 		},
 		pressed: pressed.map((toggle) => t(toggle.label)),
 	};

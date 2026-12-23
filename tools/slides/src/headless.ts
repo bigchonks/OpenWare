@@ -1,5 +1,6 @@
 import type { HeadlessSession } from "@openware/tool-sdk/headless";
 import { commands as font, fontState, resetColours } from "./features/font/state.ts";
+import { commands as paragraph, pressedAlignments } from "./features/paragraph/state.ts";
 import { commands as save, savePresentation } from "./features/save/state.ts";
 import { commands as selection } from "./features/selection/state.ts";
 import { commands as slides } from "./features/slides/state.ts";
@@ -32,6 +33,7 @@ const COMMANDS = new Map<string, Command>(
 		...slides,
 		...text,
 		...font,
+		...paragraph,
 		"dialog.settings": { run: dialogSettings },
 	}),
 );
@@ -53,12 +55,14 @@ function disabledCommands(): string[] {
 }
 
 function state(): SlidesSessionState {
+	const { fontBoxes, pressed } = fontState();
 	return {
 		...documentState(statusText()),
 		disabled: disabledCommands(),
 		menus: [t("menu.file"), t("menu.edit"), t("menu.slide"), t("menu.format")],
 		recentColours: recentColours(),
-		...fontState(),
+		fontBoxes,
+		pressed: [...pressed, ...pressedAlignments()],
 	};
 }
 

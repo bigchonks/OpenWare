@@ -3,8 +3,15 @@ import type { HeadlessSession } from "@openware/tool-sdk/headless";
 import { Save, SquarePlus } from "lucide-solid";
 import { createMemo, createSignal, onMount } from "solid-js";
 import { ColoursDialog } from "../features/font/index.ts";
+import {
+	LINES,
+	layoutShown,
+	ParagraphDialog,
+	requestParagraph,
+} from "../features/paragraph/index.ts";
 import { requestSaveAs, SaveAsDialog, saveFile } from "../features/save/index.ts";
 import { layoutsNow } from "../features/slides/index.ts";
+import { focusText } from "../features/text/index.ts";
 import {
 	type Host,
 	LayoutPicture,
@@ -29,6 +36,7 @@ import { FontToolbar } from "./font-toolbar.tsx";
 import { IconButton } from "./icon-button.tsx";
 import { MenuButton } from "./menu-button.tsx";
 import type { MenuAction, MenuEntry } from "./menu-list.tsx";
+import { ParagraphToolbar } from "./paragraph-toolbar.tsx";
 import { type Shortcut, Shortcuts } from "./shortcuts.tsx";
 import { SlidesPane } from "./slides-pane.tsx";
 import "./frame.css";
@@ -142,6 +150,82 @@ function fontColours({ session }: Host): MenuEntry[] {
 	];
 }
 
+/** The alignments, by name, as the Paragraph toolbar and Format > Alignment show them. */
+function alignmentActions(
+	{ session }: Host,
+	pressed: ReadonlySet<string>,
+	isDisabled: (command: string) => boolean,
+) {
+	const action = (label: string, command: string, shortcut: string): MenuAction => ({
+		label,
+		shortcut,
+		checked: pressed.has(label),
+		isChoice: true,
+		disabled: isDisabled(command),
+		run: () => runCommand(session, command),
+	});
+	return {
+		left: action(t("paragraph.align-left"), "paragraph.align-left", "Ctrl+L"),
+		centre: action(t("paragraph.align-centre"), "paragraph.align-centre", "Ctrl+E"),
+		right: action(t("paragraph.align-right"), "paragraph.align-right", "Ctrl+R"),
+		justify: action(t("paragraph.justify"), "paragraph.justify", "Ctrl+J"),
+	};
+}
+
+/** What the Format menu offers for paragraphs, and for where their text sits in its object. */
+function paragraphMenus(
+	{ session }: Host,
+	alignments: readonly MenuAction[],
+	disabled: boolean,
+): MenuEntry[] {
+	const shown = layoutShown();
+	const choice = (label: string, checked: boolean, run: () => void) => ({
+		label,
+		checked,
+		isChoice: true,
+		run,
+	});
+	const direction = (label: string, isRightToLeft: boolean) =>
+		choice(label, shown.isRightToLeft === isRightToLeft, () =>
+			runCommand(session, "paragraph.direction", {
+				direction: isRightToLeft ? "right-to-left" : "left-to-right",
+			}),
+		);
+	const position = (name: "top" | "middle" | "bottom") =>
+		choice(t(`paragraph.${name}`), shown.position === name, () =>
+			runCommand(session, "text.align-text", { position: name }),
+		);
+	const spacings = LINES.map((lines) =>
+		choice(lines.toFixed(1), shown.lines === lines, () =>
+			runCommand(session, "paragraph.line-spacing", { lines }),
+		),
+	);
+	const directions = [
+		direction(t("paragraph.left-to-right"), false),
+		direction(t("paragraph.right-to-left"), true),
+	];
+	// The Format Shape pane, which More Options opens, is not part of Slides yet.
+	const moreOptions = {
+		label: t("paragraph.more-options"),
+		disabled: true,
+		run: () => undefined,
+	};
+	return [
+		{ label: t("format.paragraph"), disabled, run: requestParagraph },
+		{ label: t("paragraph.alignment"), disabled, items: [...alignments, ...directions] },
+		{
+			label: t("paragraph.align-text"),
+			disabled,
+			items: [position("top"), position("middle"), position("bottom"), moreOptions],
+		},
+		{
+			label: t("paragraph.line-spacing"),
+			disabled,
+			items: [...spacings, { label: t("paragraph.line-spacing-options"), run: requestParagraph }],
+		},
+	];
+}
+
 /** The keys of the frame that no menu shows: moving between slides, and editing the selected object's text. */
 function frameKeys({ session }: Host): Shortcut[] {
 	return [
@@ -172,10 +256,12 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Slid
 	const files = createMemo(() => fileActions(host, isDisabled));
 	const slides = createMemo(() => slideActions(host, isDisabled));
 	const font = createMemo(() => fontActions(host, new Set(state().pressed), isDisabled));
+	const alignments = createMemo(() => alignmentActions(host, new Set(state().pressed), isDisabled));
 	const hasNoText = () => isDisabled("text.font");
 	const formats = (): MenuEntry[] => [
 		{ label: t("font.text"), disabled: hasNoText(), items: Object.values(font()) },
 		{ label: t("font.colour"), disabled: hasNoText(), items: fontColours(host) },
+		...paragraphMenus(host, Object.values(alignments()), isDisabled("format.paragraph")),
 	];
 	const applyColour = (): MenuAction => ({
 		label: t("font.colour"),
@@ -220,6 +306,8 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Slid
 					actions={{ ...font(), colour: applyColour() }}
 					colours={fontColours(host)}
 				/>
+				<span class="toolbar__divider" aria-hidden="true" />
+				<ParagraphToolbar actions={alignments()} />
 			</div>
 			<ProblemAlert />
 			<div
@@ -237,12 +325,14 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Slid
 			<SaveChangesDialog host={host} />
 			<SaveAsDialog host={host} />
 			<ColoursDialog />
+			<ParagraphDialog session={props.session} onClosed={focusText} />
 			<Shortcuts
 				actions={[
 					...Object.values(files()),
 					slides().add,
 					selectAll(),
 					...Object.values(font()),
+					...Object.values(alignments()),
 					...frameKeys(host),
 				]}
 			/>

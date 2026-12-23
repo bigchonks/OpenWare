@@ -91,6 +91,34 @@ export function withChildren(parent: XmlElement, children: readonly XmlNode[]): 
 	return { ...parent, children };
 }
 
+/** `parent` with an attribute set to `value`. */
+export function withAttribute(parent: XmlElement, name: string, value: string): XmlElement {
+	return { ...parent, attributes: { ...parent.attributes, [name]: value } };
+}
+
+/** Elements to put into a parent whose children Office Open XML wants in an order. */
+interface OrderedElements {
+	/** The names of the parent's children, in order. Any other goes last. */
+	readonly order: readonly string[];
+	/** The names of the children to take out. */
+	readonly replaced: readonly string[];
+	readonly added: readonly XmlElement[];
+}
+
+/** `parent` holding `added` in place of its children named in `replaced`, all of them in `order`. */
+export function withElements(
+	parent: XmlElement,
+	{ order, replaced, added }: OrderedElements,
+): XmlElement {
+	const placeOf = ({ name }: XmlElement) => {
+		const place = order.indexOf(name);
+		return place === -1 ? order.length : place;
+	};
+	const kept = childElements(parent).filter((each) => !replaced.includes(each.name));
+	const children = [...kept, ...added].sort((one, other) => placeOf(one) - placeOf(other));
+	return withChildren(parent, children);
+}
+
 /** `parent` with `replacement` in place of `target`, which is `parent` itself or an element somewhere inside it. */
 export function replaceElement(
 	parent: XmlElement,

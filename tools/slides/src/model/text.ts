@@ -21,7 +21,7 @@ import {
 } from "./xml.ts";
 
 /** A space between lines or paragraphs: a share of a line's height, or points. */
-interface Spacing {
+export interface Spacing {
 	readonly unit: "lines" | "points";
 	readonly value: number;
 }
@@ -32,6 +32,7 @@ export interface DrawnParagraph extends SlidesParagraph {
 	readonly label: string;
 	/** Its a:pPr's algn, such as ctr. */
 	readonly align: string;
+	readonly isRightToLeft: boolean;
 	readonly marginLeft: number;
 	readonly indent: number;
 	readonly lineSpacing: Spacing;
@@ -51,6 +52,8 @@ export interface DrawnText extends SlidesText {
 	};
 	/** Where the text sits in the object: t, ctr or b. */
 	readonly anchor: string;
+	/** Whether the text, as wide as its longest line, is centred across the object. */
+	readonly isCentred: boolean;
 	/** Its a:bodyPr's vert, such as eaVert; horz for horizontal text. */
 	readonly direction: string;
 	readonly wraps: boolean;
@@ -231,6 +234,7 @@ function readParagraph(paragraph: XmlElement, label: string, sources: TextSource
 		end: readFormat(end === undefined ? defaults : [end, ...defaults], sources.colours),
 		label,
 		align: firstAttribute(properties, "algn") ?? "l",
+		isRightToLeft: firstFound(properties, (each) => booleanAttribute(each, "rtl")) ?? false,
 		marginLeft: pointsOf(firstNumber(properties, "marL", 0)),
 		indent: pointsOf(firstNumber(properties, "indent", 0)),
 		lineSpacing: readSpacing(properties, "a:lnSpc", { unit: "lines", value: 1 }),
@@ -270,6 +274,7 @@ export function readText(body: XmlElement | undefined, sources: TextSources): Dr
 			bottom: margin("bIns", 45_720),
 		},
 		anchor: firstAttribute(bodies, "anchor") ?? "t",
+		isCentred: firstFound(bodies, (each) => booleanAttribute(each, "anchorCtr")) ?? false,
 		direction: firstAttribute(bodies, "vert") ?? "horz",
 		wraps: firstAttribute(bodies, "wrap") !== "none",
 		scale: numberAttribute(fit, "fontScale", 100_000) / 100_000,

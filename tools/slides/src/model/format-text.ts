@@ -1,25 +1,11 @@
 import type { SlidesTextFormat } from "@openware/tool-sdk/headless";
-import {
-	changeSlides,
-	currentPosition,
-	currentSlide,
-	documentPackage,
-	type TextRange,
-	type TextSelection,
-} from "./document.ts";
-import {
-	editedObject,
-	editedText,
-	everyObject,
-	selectedObjects,
-	selectText,
-} from "./object-selection.ts";
+import { currentPosition, currentSlide, type TextRange, type TextSelection } from "./document.ts";
+import { editedObject, editedText, selectText, textObjects } from "./object-selection.ts";
 import type { DrawnObject } from "./objects.ts";
-import { readPart, withPart } from "./package.ts";
 import { type DrawnText, plainText, readFormat } from "./text.ts";
-import { textBody, withTextBody } from "./text-body.ts";
+import { changeBodies, textBody } from "./text-body.ts";
 import { changeFormat, typedFormat } from "./text-edit.ts";
-import { element, replaceElement, type XmlElement } from "./xml.ts";
+import { element, type XmlElement } from "./xml.ts";
 
 /** Characters that are formatted alike; an empty paragraph has none, only the format typed into it. */
 interface FormattedPart extends TextRange {
@@ -99,22 +85,16 @@ function editedParts(object: DrawnObject, text: DrawnText, selection: TextSelect
 	return { object, parts: [{ ...selection, format }], cursor: selection };
 }
 
-/** The objects whose text is formatted while none is edited: the selected ones and those in the selected groups. */
-function objectsWithText(): DrawnObject[] {
-	const objects = new Set(everyObject(selectedObjects()));
-	return [...objects].filter((object) => object.text !== null);
-}
-
 /** Whether text commands have anything to act on. */
 export function hasFormattedText(): boolean {
-	return editedObject() !== undefined || objectsWithText().length > 0;
+	return textObjects().length > 0;
 }
 
 /** The text that text commands act on: that of the object being edited, or all the text of the selected objects. */
 function formattedTexts(): FormattedText[] {
 	const [edited, selection] = [editedObject(), editedText()];
 	if (edited?.text && selection !== null) return [editedParts(edited, edited.text, selection)];
-	return objectsWithText().map((object) => ({
+	return textObjects().map((object) => ({
 		object,
 		parts: object.text === null ? [] : partsOf(object.text),
 	}));
@@ -127,11 +107,10 @@ export function formatsNow(): SlidesTextFormat[] {
 	return (filled.length > 0 ? filled : parts).map((part) => part.format);
 }
 
-/** A shape with some of its text formatted. */
-function formatShape({ object, parts }: FormattedText, change: FormatChange): XmlElement {
-	const shape = object.source;
+/** A p:txBody with some of its text formatted. */
+function formatParts(body: XmlElement, { parts }: FormattedText, change: FormatChange): XmlElement {
 	const slideNumber = currentPosition() ?? 0;
-	const body = parts.reduce(
+	return parts.reduce(
 		(current, { start, end, format }) =>
 			changeFormat(current, {
 				start,
@@ -139,9 +118,8 @@ function formatShape({ object, parts }: FormattedText, change: FormatChange): Xm
 				slideNumber,
 				change: (properties) => change(properties, format),
 			}),
-		textBody(shape),
+		body,
 	);
-	return withTextBody(shape, body);
 }
 
 /** Changes the formatting of the text typed next at the cursor. */
@@ -166,11 +144,5 @@ export function formatText(change: FormatChange): void {
 		formatTyping(only, only.cursor, change);
 		return;
 	}
-	const [pack, slide] = [documentPackage(), currentSlide()];
-	if (pack === null || slide === undefined || only === undefined) return;
-	const root = texts.reduce(
-		(current, text) => replaceElement(current, text.object.source, formatShape(text, change)),
-		readPart(pack, slide.path),
-	);
-	changeSlides(withPart(pack, slide.path, root));
+	changeBodies(texts, (body, text) => formatParts(body, text, change));
 }

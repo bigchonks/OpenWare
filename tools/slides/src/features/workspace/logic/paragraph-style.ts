@@ -6,6 +6,7 @@ interface Spacing {
 interface Paragraph {
 	readonly label: string;
 	readonly align: string;
+	readonly isRightToLeft: boolean;
 	readonly marginLeft: number;
 	readonly indent: number;
 	readonly lineSpacing: Spacing;
@@ -46,7 +47,9 @@ export function paragraphStyle(
 	return {
 		"font-size": points(size),
 		"line-height": height ?? points(lineSpacing.value),
+		direction: paragraph.isRightToLeft ? "rtl" : "ltr",
 		"text-align": ALIGNMENTS[paragraph.align] ?? "left",
+		"text-align-last": paragraph.align === "dist" ? "justify" : "auto",
 		"text-indent": points(paragraph.indent),
 		"margin-inline-start": points(paragraph.marginLeft),
 		"margin-block-start": isFirst ? "0" : space(paragraph.spaceBefore, size),

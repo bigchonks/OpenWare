@@ -1,4 +1,5 @@
 import { Eyedropper } from "../features/font/index.ts";
+import { requestParagraph } from "../features/paragraph/index.ts";
 import { SelectionLayer } from "../features/selection/index.ts";
 import {
 	copySelected,
@@ -37,7 +38,7 @@ function textActions(session: Session): MenuAction[] {
 		},
 		{ label: t("edit.paste"), shortcut: "Ctrl+V", run: () => pasteCopied(session) },
 		unavailable(t("format.font")),
-		unavailable(t("format.paragraph")),
+		{ label: t("format.paragraph"), run: requestParagraph },
 		unavailable(t("format.bullets")),
 		unavailable(t("format.numbering")),
 		unavailable(t("insert.link")),

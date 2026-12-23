@@ -11,6 +11,9 @@ beforeEach(async () => {
 
 const runs = () =>
 	(tool.state().slides[0]?.objects[0]?.text?.paragraphs ?? []).flatMap((each) => each.runs);
+/** The buttons that read as pressed of those that switch formatting on and off, without the text's alignment. */
+const pressedToggles = () =>
+	tool.state().pressed.filter((name) => !["Align Left", "Centre"].includes(name));
 const boldness = () => runs().map((run) => [run.text, run.bold]);
 
 describe("the font commands", () => {
@@ -18,7 +21,7 @@ describe("the font commands", () => {
 		await tool.run("text.type", { text: "One " });
 		await tool.run("text.bold");
 		expect(boldness()).toEqual([["One ", false]]);
-		expect(tool.state().pressed).toEqual(["Bold"]);
+		expect(pressedToggles()).toEqual(["Bold"]);
 		await tool.run("text.font-size", { size: 20 });
 		expect(tool.state().fontBoxes.size).toBe(20);
 		await tool.run("text.type", { text: "two" });
@@ -34,13 +37,13 @@ describe("the font commands", () => {
 		await tool.run("text.type", { text: "One " });
 		await tool.run("text.bold");
 		await tool.run("text.move", { direction: "back" });
-		expect(tool.state().pressed).toEqual([]);
+		expect(pressedToggles()).toEqual([]);
 	});
 
 	it("formats an empty placeholder for what is typed into it", async () => {
 		await tool.run("select.none");
 		await tool.run("text.italic");
-		expect(tool.state().pressed).toEqual(["Italic"]);
+		expect(pressedToggles()).toEqual(["Italic"]);
 		await tool.run("text.edit", { object: "Title 1" });
 		await tool.run("text.type", { text: "Plan" });
 		expect(runs().map((run) => run.italic)).toEqual([true]);
