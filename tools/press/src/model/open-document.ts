@@ -5,7 +5,8 @@ import { findPart, type OfficePackage, readPart, relatedPart, relationshipsOf } 
 import { isOn } from "./properties.ts";
 import { readSections, type Section } from "./sections.ts";
 import { type ParagraphBlock, paragraphsWithin, readStory, type Story } from "./stories.ts";
-import { findChild } from "./xml.ts";
+import { pointsFromTwips } from "./units.ts";
+import { findChild, numberAttribute, type XmlElement } from "./xml.ts";
 
 /** A section with the headers and footers its pages show, those it takes from the one before among them. */
 export interface OpenSection extends Section {
@@ -35,9 +36,14 @@ export interface OpenDocument {
 	readonly sections: readonly OpenSection[];
 	/** Every text but the cells', the body first, as the state lists them. */
 	readonly stories: readonly Story[];
+	/** How far apart the default tab stops are, in points. */
+	readonly defaultTab: number;
 	/** The objects of every text, in the order of the text. */
 	readonly drawings: readonly AnchoredDrawing[];
 }
+
+/** How far apart the default tab stops are when the settings do not tell, in points. */
+const USUAL_TAB = 36;
 
 const HEADER_KINDS: readonly PressHeaderKind[] = ["primary", "first", "even"];
 
@@ -52,12 +58,10 @@ class SectionReader {
 	private readonly targets: ReadonlyMap<string, string>;
 	private readonly evenDiffers: boolean;
 
-	constructor(pack: OfficePackage, main: string) {
-		const settings = relatedPart(pack, main, "settings");
-		const root = settings === undefined ? undefined : findPart(pack, settings);
+	constructor(pack: OfficePackage, main: string, settings: XmlElement | undefined) {
 		this.pack = pack;
 		this.targets = new Map(relationshipsOf(pack, main).map(({ id, target }) => [id, target]));
-		this.evenDiffers = isOn(findChild(root, "w:evenAndOddHeaders"));
+		this.evenDiffers = isOn(findChild(settings, "w:evenAndOddHeaders"));
 	}
 
 	read(sections: readonly Section[]): OpenSection[] {
@@ -167,6 +171,18 @@ function holdersOf({ element, story }: ParagraphBlock): Story["trail"] {
 	return [...story.trail, ...pathTo(root, element)];
 }
 
+/** The root of a document's settings, or undefined for one without any. */
+function settingsOf(pack: OfficePackage, main: string): XmlElement | undefined {
+	const part = relatedPart(pack, main, "settings");
+	return part === undefined ? undefined : findPart(pack, part);
+}
+
+/** How far apart the settings put the default tab stops. */
+function readDefaultTab(settings: XmlElement | undefined): number {
+	const twips = numberAttribute(findChild(settings, "w:defaultTabStop"), "w:val", 0);
+	return twips > 0 ? pointsFromTwips(twips) : USUAL_TAB;
+}
+
 function readDocument(pack: OfficePackage): OpenDocument {
 	const main = relatedPart(pack, "", "officeDocument") ?? "";
 	const root = readPart(pack, main);
@@ -175,7 +191,9 @@ function readDocument(pack: OfficePackage): OpenDocument {
 	const looks = readLooks(pack, main);
 	const plain = { tableStyle: undefined, automatic: undefined };
 	const body = readStory({ where: null, part: main, trail: [root, holder], ...plain });
-	const sections = new SectionReader(pack, main).read(readSections(holder, body.paragraphs));
+	const settings = settingsOf(pack, main);
+	const reader = new SectionReader(pack, main, settings);
+	const sections = reader.read(readSections(holder, body.paragraphs));
 	const outside = sections.flatMap(({ shown }) => [
 		...Object.values(shown.header),
 		...Object.values(shown.footer),
@@ -186,7 +204,9 @@ function readDocument(pack: OfficePackage): OpenDocument {
 	const names = new Set<string>();
 	const drawings = [body, ...parts].flatMap((story) => drawingsIn(story, looks, names));
 	const texts = drawings.flatMap(({ stories }) => [...stories.values()]);
-	return { pack, main, looks, body, sections, stories: [body, ...outside, ...texts], drawings };
+	const stories = [body, ...outside, ...texts];
+	const defaultTab = readDefaultTab(settings);
+	return { pack, main, looks, body, sections, stories, defaultTab, drawings };
 }
 
 const documents = new WeakMap<OfficePackage, OpenDocument>();

@@ -2,6 +2,7 @@ import type { Drawing } from "./drawing.ts";
 import { advanceIn, type FontFace, faceFor } from "./fonts.ts";
 import type { LookedPiece, ParagraphData } from "./looks.ts";
 import type { TabStop } from "./paragraph-look.ts";
+import { nextStop } from "./tab-stops.ts";
 import type { TextLook } from "./text-look.ts";
 
 /** An object, an equation or a note's mark in a line. */
@@ -73,6 +74,8 @@ export interface LineSource {
 	readonly data: ParagraphData;
 	/** The width of the column it is in. */
 	readonly width: number;
+	/** How far apart the tab stops are past those the paragraph sets. */
+	readonly defaultTab: number;
 	readonly label: { readonly text: string; readonly align: string } | undefined;
 	/** Whether it is the last paragraph of its text, whose mark a page break before it moves to the next page. */
 	readonly isLast: boolean;
@@ -90,8 +93,6 @@ type Token = Omit<Segment, "left"> & {
 /** How large raised and lowered text, and small capitals, are drawn. */
 const RAISED_SIZE = 0.65;
 const SMALL_CAPITAL_SIZE = 0.8;
-/** The tab stops of a line past those its paragraph sets. */
-const USUAL_STOP = 36;
 /** The room a tab takes in a line that has no other stop left. */
 const LEAST_TAB = 1;
 
@@ -362,7 +363,7 @@ class LineFiller {
 		const { tabs, indent } = this.source.data.look;
 		const own = tabs.find((tab) => tab.position > this.x + 0.01 && tab.kind !== "bar");
 		if (own !== undefined) return own;
-		const position = (Math.floor((this.x + 0.01) / USUAL_STOP) + 1) * USUAL_STOP;
+		const position = nextStop(this.x, this.source.defaultTab);
 		const hanging = indent.firstLine < 0 && this.x < indent.left - 0.01;
 		const next = hanging ? Math.min(position, indent.left) : position;
 		return { position: next, kind: "left", leader: "none" };
@@ -461,7 +462,10 @@ function addSegment(segments: Segment[], added: Segment): void {
 }
 
 /** Where a list paragraph's label and the text after it start. */
-function placeLabel({ data, label }: LineSource): { label: Label | undefined; left: number } {
+function placeLabel({ data, label, defaultTab }: LineSource): {
+	label: Label | undefined;
+	left: number;
+} {
 	const { indent } = data.look;
 	const left = indent.left + indent.firstLine;
 	if (label === undefined || label.text === "") return { label: undefined, left };
@@ -470,7 +474,7 @@ function placeLabel({ data, label }: LineSource): { label: Label | undefined; le
 	const share = { right: 1, end: 1, center: 0.5 }[label.align] ?? 0;
 	const start = left - width * share;
 	const after = start + width;
-	const next = (Math.floor(after / USUAL_STOP) + 1) * USUAL_STOP;
+	const next = nextStop(after, defaultTab);
 	return {
 		label: { text: label.text, left: start, width, look: data.label, face },
 		left: after <= indent.left ? indent.left : next,

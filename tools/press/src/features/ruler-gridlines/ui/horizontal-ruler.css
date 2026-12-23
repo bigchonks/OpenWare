@@ -1,0 +1,43 @@
+.horizontal-ruler {
+	flex: none;
+	overflow: hidden;
+	/* The document's pages stand inside the focus ring, 2px from the workspace's edge. */
+	padding-inline: 2px;
+	background: var(--openware-surface);
+	box-shadow: inset 0 -1px 0 var(--openware-border);
+}
+
+.horizontal-ruler__room {
+	display: flex;
+	justify-content: center;
+}
+
+/* The page's width, its margins darker than the column of text. */
+.horizontal-ruler__page {
+	position: relative;
+	flex: none;
+	block-size: var(--openware-control-height-large);
+	background: var(--openware-surface-sunken);
+}
+
+.horizontal-ruler__column {
+	position: absolute;
+	inset-block: 0;
+	background: var(--openware-surface-active);
+}
+
+.horizontal-ruler__mark {
+	position: absolute;
+	inset-block-start: 50%;
+	translate: -50% -50%;
+	color: var(--openware-text-muted);
+	font-size: var(--openware-font-size-xs);
+	line-height: 1;
+	user-select: none;
+}
+
+.horizontal-ruler__mark--half {
+	inline-size: 1px;
+	block-size: var(--openware-space-1);
+	background: var(--openware-text-subtle);
+}

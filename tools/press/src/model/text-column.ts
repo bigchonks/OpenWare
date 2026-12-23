@@ -1,0 +1,36 @@
+import { currentDocument, selection } from "./document.ts";
+import { holdsObject } from "./drawing.ts";
+import type { Layout, PlacedLine } from "./layout.ts";
+import { lineAt } from "./movement.ts";
+import type { Selection } from "./selection.ts";
+import { currentLayout, selectedPage } from "./state.ts";
+
+/** The column of text that the cursor is in, across its page. Lengths are in points. */
+export interface TextColumn {
+	readonly pageWidth: number;
+	/** How far its left edge is from the page's. */
+	readonly left: number;
+	readonly width: number;
+}
+
+/** The line with the cursor, or the one that the first selected object stands in or is anchored to. */
+function selectedLine(layout: Layout, selected: Selection): PlacedLine | undefined {
+	if (selected.kind === "text") return lineAt(layout, { in: selected.in, ...selected.head });
+	const [name] = selected.names;
+	const anchored = currentDocument().drawings.find(({ drawing }) => holdsObject(drawing, name));
+	return anchored && layout.lines.get(anchored.paragraph)?.[0];
+}
+
+/** The column that the ruler measures: the one of the cursor or the selected object. */
+export function currentColumn(): TextColumn {
+	const layout = currentLayout();
+	const selected = selection();
+	const line = selectedLine(layout, selected);
+	const page = layout.pages[selectedPage(layout, selected) - 1];
+	const { width: pageWidth = 0, margins = { left: 0, right: 0 } } = page ?? {};
+	return {
+		pageWidth,
+		left: line?.left ?? margins.left,
+		width: line?.box.columnWidth ?? pageWidth - margins.left - margins.right,
+	};
+}

@@ -1,4 +1,4 @@
-import { changeParagraphs, changeProperties } from "./change-paragraphs.ts";
+import { changeParagraphs, changeProperties, type ParagraphChange } from "./change-paragraphs.ts";
 import {
 	applyEdit,
 	currentDocument,
@@ -8,16 +8,17 @@ import {
 	typingFormat,
 } from "./document.ts";
 import { holdsObject } from "./drawing.ts";
+import type { ParagraphData } from "./looks.ts";
 import type { OpenDocument } from "./open-document.ts";
 import type { ParagraphLook } from "./paragraph-look.ts";
 import { paragraphAt } from "./places.ts";
 import { isEmpty, type Selection } from "./selection.ts";
 import type { ParagraphBlock } from "./stories.ts";
 import { selectedParts } from "./text-parts.ts";
-import type { XmlElement } from "./xml.ts";
+import { element, findChild, type XmlElement } from "./xml.ts";
 
-/** What a command makes of a paragraph's own properties, a w:pPr. */
-type OwnChange = (own: XmlElement) => XmlElement;
+/** What a command makes of a paragraph's own properties, a w:pPr: the same ones where it changes nothing. */
+type OwnChange = (own: XmlElement, data: ParagraphData) => XmlElement;
 
 /** The paragraphs that hold objects in line, or none when one of the objects floats. */
 function paragraphsOfObjects(
@@ -63,12 +64,29 @@ export function isEveryParagraph(test: (look: ParagraphLook) => boolean): boolea
 	return paragraphs.length > 0 && paragraphs.every((block) => test(looks.paragraph(block).look));
 }
 
-/** Changes the formatting of the selected paragraphs. What the cursor types next keeps the look chosen for it. */
+/** How the first of the paragraphs that a command acts on looks, or undefined when there is none. */
+export function firstParagraphLook(): ParagraphLook | undefined {
+	const [first] = selectedParagraphs();
+	return first && currentDocument().looks.paragraph(first).look;
+}
+
+/** What a command changes in the selected paragraphs, without those it leaves as they are. */
+function changesOf({ looks }: OpenDocument, change: OwnChange) {
+	const changes = new Map<ParagraphBlock, ParagraphChange>();
+	for (const block of selectedParagraphs()) {
+		const own = findChild(block.element, "w:pPr") ?? element("w:pPr");
+		const next = change(own, looks.paragraph(block));
+		if (next !== own) changes.set(block, (before) => changeProperties(before, () => next));
+	}
+	return changes;
+}
+
+/** Changes the formatting of the selected paragraphs, where there is anything to change. What the cursor types next keeps the look chosen for it. */
 export function formatParagraphs(name: string, change: OwnChange): void {
 	const document = currentDocument();
 	const typed = typingFormat();
-	const changeParagraph = (before: XmlElement) => changeProperties(before, change);
-	const changes = new Map(selectedParagraphs().map((block) => [block, changeParagraph]));
+	const changes = changesOf(document, change);
+	if (changes.size === 0) return;
 	const repeat = () => {
 		if (!hasNoParagraph()) formatParagraphs(name, change);
 	};

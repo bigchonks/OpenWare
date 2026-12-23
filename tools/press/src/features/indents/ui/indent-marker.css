@@ -1,0 +1,53 @@
+/* Three markers share a place while a paragraph has no indent, so they stand under one another, each
+   as wide as a target for the pointer should be and as high as the ruler has room for. */
+.indent-marker {
+	position: absolute;
+	inline-size: 24px;
+	translate: -50%;
+	color: var(--openware-text);
+	outline-offset: -1px;
+	cursor: ew-resize;
+	touch-action: none;
+}
+
+.indent-marker svg {
+	display: block;
+	inline-size: 12px;
+	margin-inline: auto;
+	stroke: var(--openware-surface);
+}
+
+.indent-marker:hover {
+	color: var(--openware-accent);
+}
+
+.indent-marker[aria-disabled="true"] {
+	color: var(--openware-text-subtle);
+	cursor: default;
+}
+
+.indent-marker--first-line {
+	inset-block-start: 0;
+	block-size: 16px;
+}
+
+/* The lower marker stands on the block that moves both. */
+.indent-marker--hanging {
+	inset-block-end: 9px;
+	block-size: 13px;
+}
+
+.indent-marker--left {
+	inset-block-end: 0;
+	block-size: 9px;
+	overflow: hidden;
+}
+
+.indent-marker--right {
+	inset-block-end: 0;
+	block-size: 16px;
+}
+
+.indent-marker--right svg {
+	margin-block-start: 3px;
+}

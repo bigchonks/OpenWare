@@ -1,5 +1,6 @@
 import type { HeadlessSession } from "@openware/tool-sdk/headless";
 import { AlignmentButtons } from "../features/alignment/index.ts";
+import { IndentButtons } from "../features/indents/index.ts";
 import { SpacingButton } from "../features/spacing/index.ts";
 import type { CommandState } from "../model/command-actions.ts";
 import { t } from "../text.ts";
@@ -9,6 +10,7 @@ import "./paragraph-toolbar.css";
 export function ParagraphToolbar(props: { session: HeadlessSession; state: CommandState }) {
 	return (
 		<div role="toolbar" aria-label={t("toolbar.paragraph")} class="paragraph-toolbar">
+			<IndentButtons session={props.session} state={props.state} />
 			<AlignmentButtons session={props.session} state={props.state} />
 			<SpacingButton session={props.session} state={props.state} />
 		</div>

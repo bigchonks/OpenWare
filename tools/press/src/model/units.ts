@@ -14,3 +14,5 @@ export function pointsFromTwips(twips: number): number {
 export function twipsOf(points: number): number {
 	return Math.round(points * 20);
 }
+
+export const POINTS_PER_CENTIMETRE = 72 / 2.54;

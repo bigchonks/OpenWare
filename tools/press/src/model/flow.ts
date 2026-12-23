@@ -39,6 +39,8 @@ export interface LineBox extends BoxPlace {
 	/** The bullet or number before a paragraph's first line. */
 	readonly label: Label | undefined;
 	readonly startsPage: boolean;
+	/** The width of the column it is in. */
+	readonly columnWidth: number;
 }
 
 export interface RowBox extends BoxPlace {
@@ -86,6 +88,7 @@ function keepsNext(look: ParagraphLook, at: number, last: number): boolean {
 /** Breaks the texts of a document into lines and rows. */
 export class Flow {
 	private readonly looks: Looks;
+	private readonly defaultTab: number;
 	private readonly labels = new Map<ParagraphBlock, { text: string; align: string }>();
 	/** The numbers of the notes that the marks in the body stand for. */
 	private readonly notes = new Map<XmlElement, string>();
@@ -93,6 +96,7 @@ export class Flow {
 
 	constructor(document: OpenDocument) {
 		this.looks = document.looks;
+		this.defaultTab = document.defaultTab;
 		const next = this.looks.lists.counter();
 		for (const story of document.stories) {
 			for (const paragraph of paragraphsWithin(story)) this.count(paragraph, next);
@@ -130,15 +134,16 @@ export class Flow {
 	}
 
 	private breakParagraph(block: ParagraphBlock, width: number): BrokenParagraph {
+		const { defaultTab } = this;
 		const data = this.looks.paragraph(block);
 		const label = this.labels.get(block);
 		const isLast = block.story.blocks.at(-1) === block;
 		const marks = data.pieces.map((piece) => this.notes.get(piece.element) ?? "").join(" ");
-		const key = `${fontVersion()} ${width} ${label?.text} ${isLast} ${marks.trim()}`;
+		const key = `${fontVersion()} ${width} ${defaultTab} ${label?.text} ${isLast} ${marks.trim()}`;
 		const known = broken.get(data);
 		if (known?.key === key) return known;
 		const object = (piece: LookedPiece) => this.objectOf(piece, block.story.part);
-		const lines = { ...breakLines({ data, width, label, isLast, object }), key };
+		const lines = { ...breakLines({ data, width, defaultTab, label, isLast, object }), key };
 		broken.set(data, lines);
 		return lines;
 	}
@@ -156,6 +161,7 @@ export class Flow {
 			after: at === last ? spacing.after : 0,
 			keepsNext: keepsNext(look, at, last),
 			startsPage: at === 0 && look.pageBreakBefore,
+			columnWidth: width,
 		}));
 	}
 

@@ -3,6 +3,8 @@ import type { HeadlessSession } from "@openware/tool-sdk/headless";
 import { createMemo, onCleanup, onMount, Show } from "solid-js";
 import { alignmentActions } from "../features/alignment/index.ts";
 import { ColoursDialog, FontToolbar, fontActions } from "../features/font/index.ts";
+import { IndentMarkers, indentActions } from "../features/indents/index.ts";
+import { HorizontalRuler, rulerAction, rulerShown } from "../features/ruler-gridlines/index.ts";
 import { openSaveAs, requestSave, SaveAsDialog, savingAs } from "../features/save/index.ts";
 import { PointerSurface, SelectionLayer } from "../features/selection/index.ts";
 import { spacingActions } from "../features/spacing/index.ts";
@@ -57,6 +59,7 @@ function formatMenu(
 	font: ReturnType<typeof fontActions>,
 	alignment: ReturnType<typeof alignmentActions>,
 	spacing: readonly MenuAction[],
+	indents: ReturnType<typeof indentActions>,
 ): MenuAction[] {
 	const text = [
 		...[font.bold, font.italic, font.underline, font.strikethrough],
@@ -70,6 +73,7 @@ function formatMenu(
 			submenu: Object.values(alignment).map((action) => ({ ...action, isChoice: true })),
 		},
 		{ label: t("spacing.menu"), submenu: spacing },
+		{ label: t("indents.menu"), submenu: Object.values(indents) },
 		{ ...font.clear, label: t("font.clear-menu") },
 	];
 }
@@ -95,6 +99,8 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Pres
 	const font = createMemo(() => fontActions(props.session, state()));
 	const alignment = createMemo(() => alignmentActions(props.session, state()));
 	const spacing = createMemo(() => spacingActions(props.session, state()));
+	const indents = createMemo(() => indentActions(props.session, state()));
+	const format = () => formatMenu(font(), alignment(), spacing(), indents());
 	const select: MenuAction = { label: t("edit.select"), submenu: [selectAll] };
 	onMount(() => onCleanup(props.openware.files.onOffered(() => void requestOpen(host))));
 	return (
@@ -103,7 +109,8 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Pres
 			<div class="press-frame__menus">
 				<MenuButton label={t("menu.file")} actions={Object.values(file())} />
 				<MenuButton label={t("menu.edit")} actions={[...undoing().menu, select]} />
-				<MenuButton label={t("menu.format")} actions={formatMenu(font(), alignment(), spacing())} />
+				<MenuButton label={t("menu.format")} actions={format()} />
+				<MenuButton label={t("menu.view")} actions={[rulerAction()]} />
 				<p class="press-frame__document">{documentName()}</p>
 			</div>
 			<div class="press-frame__toolbars">
@@ -129,6 +136,11 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Pres
 			<Show when={!savingAs()}>
 				<ProblemAlert />
 			</Show>
+			<Show when={rulerShown()}>
+				<HorizontalRuler>
+					<IndentMarkers session={props.session} />
+				</HorizontalRuler>
+			</Show>
 			<div class="press-frame__workspace">
 				<DocumentInput session={props.session}>
 					<PointerSurface session={props.session}>
@@ -141,9 +153,15 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Pres
 			<SaveAsDialog host={host} />
 			<ColoursDialog />
 			<Shortcuts
-				actions={[file(), undoing().run, { selectAll }, font(), alignment(), spacing()].flatMap(
-					(each) => Object.values<MenuAction>(each),
-				)}
+				actions={[
+					file(),
+					undoing().run,
+					{ selectAll },
+					font(),
+					alignment(),
+					spacing(),
+					indents(),
+				].flatMap((each) => Object.values<MenuAction>(each))}
 			/>
 		</main>
 	);

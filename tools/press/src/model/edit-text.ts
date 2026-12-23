@@ -7,6 +7,7 @@ import {
 	splitSpans,
 	textRuns,
 } from "./edit-inline.ts";
+import { listProperty, movedIn, movedOut, withIndent, withLevelMoved } from "./indents.ts";
 import { contentOf, readElements, readInline } from "./inline.ts";
 import type { ParagraphData } from "./looks.ts";
 import type { AnchoredDrawing, OpenDocument } from "./open-document.ts";
@@ -15,16 +16,10 @@ import { lengthOf, paragraphIn, storyAt } from "./places.ts";
 import { withoutProperties, withProperty } from "./properties.ts";
 import { cursorAt } from "./selection.ts";
 import { type ParagraphBlock, replaceBlocks, type Story } from "./stories.ts";
-import { twipsOf } from "./units.ts";
 import { childElements, element, findChild, withChildren, type XmlElement } from "./xml.ts";
 
 /** The document's package and where the cursor goes. */
 export type Change = Pick<Edit, "pack" | "selection">;
-
-/** How far Tab and Backspace move a paragraph's indent, in points. */
-const INDENT_STEP = 36;
-/** The deepest level of a list, from 0. */
-const DEEPEST_LEVEL = 8;
 
 const NO_PROPERTIES = element("w:pPr");
 
@@ -197,32 +192,6 @@ function changeProperties(
 	};
 }
 
-/** Properties with an indent of their own for the sides given, in points. */
-function withIndent(
-	properties: XmlElement,
-	{ left, firstLine }: { left?: number; firstLine?: number },
-): XmlElement {
-	const { attributes = {} } = findChild(properties, "w:ind") ?? {};
-	const replaced = [
-		...(left === undefined ? [] : ["w:left", "w:start"]),
-		...(firstLine === undefined ? [] : ["w:firstLine", "w:hanging"]),
-	];
-	const kept = Object.entries(attributes).filter(([name]) => !replaced.includes(name));
-	const set = {
-		"w:left": left === undefined ? undefined : twipsOf(left),
-		"w:firstLine": firstLine === undefined ? undefined : twipsOf(firstLine),
-	};
-	return withProperty(properties, element("w:ind", { ...Object.fromEntries(kept), ...set }));
-}
-
-/** The place of a paragraph in a list, as its own property. */
-function listProperty(list: string, level: number): XmlElement {
-	return element("w:numPr", {}, [
-		element("w:ilvl", { "w:val": level }),
-		element("w:numId", { "w:val": list }),
-	]);
-}
-
 /** Whether a paragraph's style puts it in a list, without its own property. */
 function isListedByStyle(document: OpenDocument, block: ParagraphBlock): boolean {
 	const own = withoutProperties(propertiesIn(block.element), "w:numPr");
@@ -266,7 +235,7 @@ export function loosenParagraph(document: OpenDocument, block: ParagraphBlock): 
 	if (style === "List Paragraph") {
 		return changeProperties(document, block, withoutListStyle(document, block));
 	}
-	const stop = Math.max(0, Math.ceil(left / INDENT_STEP - 0.01) - 1) * INDENT_STEP;
+	const stop = movedOut(left, document.defaultTab);
 	return changeProperties(document, block, withIndent(own, { left: stop }));
 }
 
@@ -284,11 +253,11 @@ export function indentParagraph(document: OpenDocument, block: ParagraphBlock): 
 	const own = propertiesIn(block.element);
 	const { list, look } = document.looks.paragraph(block);
 	if (list !== undefined) {
-		const level = Math.min(DEEPEST_LEVEL, list.level + 1);
-		return changeProperties(document, block, withProperty(own, listProperty(list.list, level)));
+		return changeProperties(document, block, withLevelMoved(own, list, 1));
 	}
 	const { left, firstLine } = look.indent;
-	const indent = firstLine === 0 ? { firstLine: INDENT_STEP } : { left: left + INDENT_STEP };
+	const stop = movedIn(left, document.defaultTab);
+	const indent = firstLine === 0 ? { firstLine: stop - left } : { left: stop };
 	return changeProperties(document, block, withIndent(own, indent));
 }
 

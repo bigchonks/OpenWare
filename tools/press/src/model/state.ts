@@ -228,7 +228,7 @@ export function rangeText(document: OpenDocument, range: PressRange): string {
 }
 
 /** The place whose page the status tells: the cursor's, or the first selected object's. */
-function selectedPage(layout: Layout, selected: Selection): number {
+export function selectedPage(layout: Layout, selected: Selection): number {
 	if (selected.kind === "text") {
 		const { in: where, head } = selected;
 		return (lineAt(layout, { in: where, ...head })?.page ?? 0) + 1;
