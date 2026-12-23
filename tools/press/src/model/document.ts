@@ -1,0 +1,159 @@
+import { batch, createSignal } from "solid-js";
+import { type OpenDocument, openDocument } from "./open-document.ts";
+import type { OfficePackage } from "./package.ts";
+import { cursorAt, type Selection } from "./selection.ts";
+
+/** The types a document is saved as. */
+export type DocumentFormat = "docx" | "dotx";
+
+/** Whether the document may be changed: Editing changes it and Viewing does not. */
+export type EditingMode = "Editing" | "Viewing";
+
+/** A change as Undo and Redo go back and forth over it: the document on its other side. */
+interface Step {
+	/** What the Undo list calls it. */
+	readonly name: string;
+	readonly pack: OfficePackage;
+	readonly selection: Selection;
+}
+
+/** A change to the document and what is selected after it. */
+export interface Edit {
+	readonly name: string;
+	readonly pack: OfficePackage;
+	readonly selection: Selection;
+	/** Whether it goes on with the change before it, as each letter of a typed word does. */
+	readonly joins?: boolean;
+}
+
+/** The most changes Undo keeps. */
+const MOST_STEPS = 1000;
+
+const START = cursorAt({ in: null, paragraph: 1, offset: 0 });
+
+const [name, setName] = createSignal("");
+const [format, setFormat] = createSignal<DocumentFormat | null>(null);
+const [pack, setPack] = createSignal<OfficePackage | null>(null);
+const [savedPack, setSavedPack] = createSignal<OfficePackage | null>(null);
+const [selection, setSelection] = createSignal<Selection>(START);
+const [undoSteps, setUndoSteps] = createSignal<readonly Step[]>([]);
+const [redoSteps, setRedoSteps] = createSignal<readonly Step[]>([]);
+const [mode, setMode] = createSignal<EditingMode>("Editing");
+/** How many documents have been opened, each of which the interface shows from its start. */
+const [openings, setOpenings] = createSignal(0);
+const [problem, setProblem] = createSignal<string | null>(null);
+
+export {
+	format as documentFormat,
+	mode,
+	name as documentName,
+	openings,
+	problem,
+	selection,
+	setMode,
+	setProblem,
+};
+
+/** The document that is open. Throws before one is. */
+export function currentDocument(): OpenDocument {
+	const open = pack();
+	if (open === null) throw new Error("No document is open");
+	return openDocument(open);
+}
+
+export function hasUnsavedChanges(): boolean {
+	return pack() !== savedPack();
+}
+
+/** Opens a package in place of the document, as the file `file` or as one never saved. */
+export function openPackage(
+	file: string,
+	type: DocumentFormat | null,
+	opened: OfficePackage,
+): void {
+	openDocument(opened);
+	batch(() => {
+		setName(file);
+		setFormat(type);
+		setPack(opened);
+		setSavedPack(opened);
+		setSelection(START);
+		setUndoSteps([]);
+		setRedoSteps([]);
+		setMode("Editing");
+		setOpenings(openings() + 1);
+	});
+}
+
+/** Notes that the document as it is now was saved as the file `file`. */
+export function markSaved(file: string, type: DocumentFormat, saved: OfficePackage): void {
+	batch(() => {
+		setName(file);
+		setFormat(type);
+		setPack(saved);
+		setSavedPack(saved);
+	});
+}
+
+/** Selects something else; what comes next is then a change of its own. */
+export function select(next: Selection): void {
+	setSelection(next);
+}
+
+function stepBack(name: string): Step | undefined {
+	const open = pack();
+	return open === null ? undefined : { name, pack: open, selection: selection() };
+}
+
+/** Changes the document. */
+export function applyEdit(edit: Edit): void {
+	const step = stepBack(edit.name);
+	if (step === undefined) return;
+	const joins = edit.joins === true && undoSteps().at(-1)?.name === edit.name;
+	batch(() => {
+		if (!joins) setUndoSteps([...undoSteps(), step].slice(-MOST_STEPS));
+		setRedoSteps([]);
+		setPack(edit.pack);
+		setSelection(edit.selection);
+	});
+}
+
+/** The names of the changes Undo can take back, the newest first. */
+export function undoNames(): string[] {
+	return undoSteps()
+		.map((step) => step.name)
+		.reverse();
+}
+
+/** The names of the changes Redo can bring back, the next one first. */
+export function redoNames(): string[] {
+	return redoSteps()
+		.map((step) => step.name)
+		.reverse();
+}
+
+/** Moves the last step of one list to the other, and shows the document it kept. */
+function travel(
+	from: { steps: readonly Step[]; set: (steps: readonly Step[]) => void },
+	to: { steps: readonly Step[]; set: (steps: readonly Step[]) => void },
+): void {
+	const step = from.steps.at(-1);
+	const back = step && stepBack(step.name);
+	if (step === undefined || back === undefined) return;
+	batch(() => {
+		from.set(from.steps.slice(0, -1));
+		to.set([...to.steps, back]);
+		setPack(step.pack);
+		setSelection(step.selection);
+	});
+}
+
+/** Takes the last change back. */
+export function undo(): void {
+	travel({ steps: undoSteps(), set: setUndoSteps }, { steps: redoSteps(), set: setRedoSteps });
+}
+
+/** Brings back the change taken back last. */
+export function redo(): void {
+	travel({ steps: redoSteps(), set: setRedoSteps }, { steps: undoSteps(), set: setUndoSteps });
+}

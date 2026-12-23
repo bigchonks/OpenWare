@@ -1,0 +1,462 @@
+import type { Drawing } from "./drawing.ts";
+import { advanceIn, type FontFace, faceFor } from "./fonts.ts";
+import type { LookedPiece, ParagraphData } from "./looks.ts";
+import type { TabStop } from "./paragraph-look.ts";
+import type { TextLook } from "./text-look.ts";
+
+/** An object, an equation or a note's mark in a line. */
+export interface InlineObject {
+	readonly width: number;
+	readonly height: number;
+	readonly drawing: Drawing | undefined;
+	/** The text drawn in its place, such as a note's number. */
+	readonly text: string;
+}
+
+/** Characters of one look that stand next to each other in a line. */
+export interface Segment {
+	/** The offset of its first character in the paragraph. */
+	readonly start: number;
+	/** The text drawn, one character for each it counts in the paragraph. */
+	readonly text: string;
+	readonly left: number;
+	readonly width: number;
+	/** How far the pen moves on for each character. */
+	readonly advances: readonly number[];
+	readonly kind: "text" | "tab" | "object";
+	readonly look: TextLook;
+	readonly face: FontFace;
+	/** The size it is drawn at, and how far above the baseline. */
+	readonly size: number;
+	readonly shift: number;
+	/** The width added to each of its spaces to fill a justified line. */
+	readonly wordSpacing: number;
+	/** What fills a tab, such as dot, or none. */
+	readonly leader: string;
+	readonly object: InlineObject | undefined;
+}
+
+/** What ends a line: no more room, a line break, a page or column break, or the paragraph's end. */
+type LineEnd = "wrap" | "break" | "page" | "column" | "paragraph";
+
+/** A line of a paragraph. Lengths are points from the left edge of the column and from its own top. */
+export interface Line {
+	readonly start: number;
+	/** The offset after its last character, spaces and breaks included. */
+	readonly end: number;
+	readonly left: number;
+	readonly width: number;
+	readonly height: number;
+	readonly baseline: number;
+	readonly ended: LineEnd;
+	readonly segments: readonly Segment[];
+}
+
+/** A paragraph's bullet or number, drawn before its first line. */
+export interface Label {
+	readonly text: string;
+	readonly left: number;
+	readonly width: number;
+	readonly look: TextLook;
+	readonly face: FontFace;
+}
+
+export interface BrokenParagraph {
+	readonly lines: readonly Line[];
+	readonly label: Label | undefined;
+}
+
+/** What a paragraph is broken into lines with. */
+export interface LineSource {
+	readonly data: ParagraphData;
+	/** The width of the column it is in. */
+	readonly width: number;
+	readonly label: { readonly text: string; readonly align: string } | undefined;
+	/** Whether it is the last paragraph of its text, whose mark a page break before it moves to the next page. */
+	readonly isLast: boolean;
+	/** The object that a piece which counts as one stands for. */
+	object(piece: LookedPiece): InlineObject;
+}
+
+type Token = Omit<Segment, "left"> & {
+	/** Whether a line may end after it. */
+	readonly breaks: boolean;
+	readonly end: LineEnd | undefined;
+	readonly isSpace: boolean;
+};
+
+/** How large raised and lowered text, and small capitals, are drawn. */
+const RAISED_SIZE = 0.65;
+const SMALL_CAPITAL_SIZE = 0.8;
+/** The tab stops of a line past those its paragraph sets. */
+const USUAL_STOP = 36;
+/** The room a tab takes in a line that has no other stop left. */
+const LEAST_TAB = 1;
+
+const PARTS = /[ \u3000]+|[\t\v\f\uFFFC]|[^ \u3000\t\v\f\uFFFC]+/g;
+/** Where a line may end inside text without spaces: after hyphens and dashes, and between East Asian characters. */
+const BREAKS =
+	"-\u2010\u2012-\u2014\u00AD\u3000-\u303F\uFF00-\uFFEF\\p{sc=Han}\\p{sc=Hira}\\p{sc=Kana}\\p{sc=Hang}\\p{sc=Bopo}";
+const WORD_PARTS = new RegExp(`[^${BREAKS}]*[${BREAKS}]|[^${BREAKS}]+`, "gu");
+const BREAKING_END = new RegExp(`[${BREAKS}]$`, "u");
+const CASED = /\p{Ll}+|\P{Ll}+/gu;
+
+function capital(text: string): string {
+	return [...text]
+		.map((each) => (each.toUpperCase().length === each.length ? each.toUpperCase() : each))
+		.join("");
+}
+
+function advancesOf(text: string, face: FontFace, size: number, spacing: number): number[] {
+	return [...text].flatMap((character) => {
+		const width = character === "\u00AD" ? 0 : advanceIn(face, character) * size + spacing;
+		return character.length === 1 ? [width] : [width, 0];
+	});
+}
+
+function sum(values: readonly number[]): number {
+	return values.reduce((total, value) => total + value, 0);
+}
+
+/** The size of a look's text, and how far it is raised above the baseline. */
+function placing({ size, raised }: TextLook): { size: number; shift: number } {
+	if (raised === "none") return { size, shift: 0 };
+	return { size: size * RAISED_SIZE, shift: size * (raised === "superscript" ? 0.35 : -0.14) };
+}
+
+function textToken(look: TextLook, start: number, text: string, small = false): Token {
+	const face = faceFor(look);
+	const { size: whole, shift } = placing(look);
+	const size = small ? whole * SMALL_CAPITAL_SIZE : whole;
+	const shown = small || look.capitals === "all" ? capital(text) : text;
+	const advances = advancesOf(shown, face, size, look.spacing);
+	const isSpace = /^[ \u3000]/.test(text);
+	return {
+		...{ start, text: shown, advances, kind: "text", look, face, size, shift, isSpace },
+		...{ width: sum(advances), wordSpacing: 0, leader: "none", object: undefined, end: undefined },
+		breaks: isSpace || BREAKING_END.test(text),
+	};
+}
+
+/** The tokens of text without spaces or tabs, cut where a line may end and, in small capitals, where the case changes. */
+function wordTokens(look: TextLook, start: number, word: string): Token[] {
+	const tokens: Token[] = [];
+	let at = start;
+	for (const part of word.match(WORD_PARTS) ?? []) {
+		const cased = look.capitals === "small" ? (part.match(CASED) ?? []) : [part];
+		for (const each of cased) {
+			tokens.push(textToken(look, at, each, look.capitals === "small" && /^\p{Ll}/u.test(each)));
+			at += each.length;
+		}
+	}
+	return tokens;
+}
+
+/** The token of a character that is no text: a tab, a break or an object. */
+function markToken(piece: LookedPiece, start: number, source: LineSource): Token {
+	const { element, look } = piece;
+	const character = piece.text.charAt(start - piece.start);
+	const plain = { ...textToken(look, start, ""), text: character, advances: [0], breaks: true };
+	if (character === "\t") return { ...plain, kind: "tab" };
+	if (character === "\v") return { ...plain, end: "break" };
+	if (character === "\f") {
+		return { ...plain, end: element.attributes["w:type"] === "column" ? "column" : "page" };
+	}
+	const object = source.object(piece);
+	return { ...plain, kind: "object", object, width: object.width, advances: [object.width] };
+}
+
+function tokensOf(source: LineSource): Token[] {
+	return source.data.pieces.flatMap((piece) => {
+		if (piece.look.hidden) return [];
+		return [...piece.text.matchAll(PARTS)].flatMap(({ 0: part, index }) => {
+			const start = piece.start + index;
+			if (/^[\t\v\f\uFFFC]/.test(part)) return [markToken(piece, start, source)];
+			if (/^[ \u3000]/.test(part)) return [textToken(piece.look, start, part)];
+			return wordTokens(piece.look, start, part);
+		});
+	});
+}
+
+/** The parts of a token that is wider than a line, each as wide as fits. */
+function cutToken(token: Token, room: number): Token[] {
+	const parts: Token[] = [];
+	let from = 0;
+	let width = 0;
+	const add = (to: number) => {
+		const advances = token.advances.slice(from, to);
+		const text = token.text.slice(from, to);
+		parts.push({
+			...token,
+			start: token.start + from,
+			text,
+			advances,
+			width: sum(advances),
+			breaks: true,
+		});
+		from = to;
+		width = 0;
+	};
+	token.advances.forEach((advance, index) => {
+		if (width + advance > room && index > from && advance > 0) add(index);
+		width += advance;
+	});
+	add(token.advances.length);
+	return parts;
+}
+
+/** How far a line reaches above and below its baseline, before its spacing. */
+interface Extent {
+	readonly above: number;
+	readonly below: number;
+}
+
+function extentOf(token: Pick<Token, "face" | "look" | "object">): Extent {
+	if (token.object?.drawing !== undefined) return { above: token.object.height, below: 0 };
+	const { ascent, descent, gap } = token.face;
+	const { size } = token.look;
+	return { above: (ascent + gap / 2) * size, below: (descent + gap / 2) * size };
+}
+
+function measureHeight(extents: readonly Extent[], look: ParagraphData["look"]) {
+	const above = Math.max(...extents.map((each) => each.above));
+	const below = Math.max(...extents.map((each) => each.below));
+	const { rule, value } = look.spacing.line;
+	if (rule === "exactly") return { height: value, baseline: value * 0.8 };
+	const natural = above + below;
+	const height = rule === "multiple" ? natural * Math.max(0.06, value) : Math.max(natural, value);
+	return { height, baseline: height - below };
+}
+
+/** A tab whose width depends on the text after it, as before a right or centred stop. */
+interface OpenTab {
+	readonly index: number;
+	readonly left: number;
+	readonly stop: TabStop;
+}
+
+/** The share of a line's spare room that goes before its text. */
+function alignedShare(align: ParagraphData["look"]["align"]): number {
+	if (align === "right") return 1;
+	return align === "centre" ? 0.5 : 0;
+}
+
+/** Fills the lines of one paragraph. */
+class LineFiller {
+	readonly lines: Line[] = [];
+	private readonly source: LineSource;
+	private readonly firstLeft: number;
+	private line: Token[] = [];
+	private openTab: OpenTab | undefined;
+	private start = 0;
+	private x: number;
+
+	constructor(source: LineSource, firstLeft: number) {
+		this.source = source;
+		this.firstLeft = firstLeft;
+		this.x = firstLeft;
+	}
+
+	private get left(): number {
+		return this.lines.length === 0 ? this.firstLeft : this.source.data.look.indent.left;
+	}
+
+	private get right(): number {
+		return Math.max(this.left + 1, this.source.width - this.source.data.look.indent.right);
+	}
+
+	/** Whether nothing follows a page or column break. */
+	get endedByPage(): boolean {
+		const ended = this.lines.at(-1)?.ended;
+		return this.line.length === 0 && (ended === "page" || ended === "column");
+	}
+
+	/** Adds tokens that stay together on a line, but for the spaces at their end. */
+	addWord(word: readonly Token[]): void {
+		const wide = sum(word.filter((token) => !token.isSpace).map((token) => token.width));
+		if (this.line.length > 0 && this.x + wide > this.right + 0.01) this.finish("wrap");
+		for (const token of word) this.addFitting(token);
+	}
+
+	private addFitting(token: Token): void {
+		const room = this.right - this.x;
+		const parts =
+			token.kind === "text" && !token.isSpace && token.width > room + 0.01
+				? cutToken(token, Math.max(1, this.right - this.left))
+				: [token];
+		parts.forEach((part, index) => {
+			if (index > 0) this.finish("wrap");
+			this.add(part);
+		});
+	}
+
+	private add(token: Token): void {
+		if (token.kind === "tab") {
+			this.addTab(token);
+			return;
+		}
+		this.line.push(token);
+		this.x += token.width;
+		this.settleTab();
+		if (token.end !== undefined) this.finish(token.end);
+	}
+
+	private nextStop(): TabStop {
+		const { tabs, indent } = this.source.data.look;
+		const own = tabs.find((tab) => tab.position > this.x + 0.01 && tab.kind !== "bar");
+		if (own !== undefined) return own;
+		const position = (Math.floor((this.x + 0.01) / USUAL_STOP) + 1) * USUAL_STOP;
+		const hanging = indent.firstLine < 0 && this.x < indent.left - 0.01;
+		const next = hanging ? Math.min(position, indent.left) : position;
+		return { position: next, kind: "left", leader: "none" };
+	}
+
+	private addTab(token: Token): void {
+		if (this.nextStop().position > this.right + 0.01 && this.line.length > 0) this.finish("wrap");
+		const stop = this.nextStop();
+		const isOpen = ["right", "center", "decimal", "end"].includes(stop.kind);
+		const width = isOpen
+			? 0
+			: Math.max(LEAST_TAB, Math.min(stop.position, Math.max(this.right, this.x)) - this.x);
+		this.openTab = isOpen ? { index: this.line.length, left: this.x, stop } : undefined;
+		this.line.push({ ...token, width, advances: [width], leader: stop.leader });
+		this.x += width;
+		this.settleTab();
+	}
+
+	/** Gives the open tab the width that puts the text after it at its stop. */
+	private settleTab(): void {
+		const tab = this.openTab;
+		if (tab === undefined) return;
+		const token = this.line[tab.index];
+		if (token === undefined) return;
+		const following = sum(this.line.slice(tab.index + 1).map((each) => each.width));
+		const share = tab.stop.kind === "center" ? following / 2 : following;
+		const width = Math.max(0, tab.stop.position - tab.left - share);
+		this.line[tab.index] = { ...token, width, advances: [width] };
+		this.x = tab.left + width + following;
+	}
+
+	/** The width added to each space that text is spread over, up to the spaces at the line's end. */
+	private stretch(ended: LineEnd, spare: number): { from: number; to: number; each: number } {
+		const { align } = this.source.data.look;
+		const to = this.line.findLastIndex((token) => !token.isSpace) + 1;
+		const from = this.line.findLastIndex((token) => token.kind === "tab") + 1;
+		const fills = align === "distributed" || (align === "justified" && ended === "wrap");
+		const spaces = this.line.slice(from, to).filter((token) => token.isSpace);
+		const count = sum(spaces.map((token) => token.text.length));
+		return { from, to, each: fills && count > 0 ? Math.max(0, spare) / count : 0 };
+	}
+
+	finish(ended: LineEnd): void {
+		const { data } = this.source;
+		const shown = this.line.slice(0, this.line.findLastIndex((token) => !token.isSpace) + 1);
+		const spare = this.right - this.left - sum(shown.map((token) => token.width));
+		const { from, to, each } = this.stretch(ended, spare);
+		const left = this.left + Math.max(0, spare) * alignedShare(data.look.align);
+		const segments: Segment[] = [];
+		let x = left;
+		this.line.forEach((token, index) => {
+			const spread = token.isSpace && index >= from && index < to ? each : 0;
+			const advances = spread === 0 ? token.advances : token.advances.map((one) => one + spread);
+			const width = token.width + spread * token.text.length;
+			addSegment(segments, { ...token, advances, width, left: x, wordSpacing: spread });
+			x += width;
+		});
+		const last = segments.at(-1);
+		const end = last === undefined ? this.start : last.start + last.text.length;
+		const mark = { look: data.mark, face: faceFor(data.mark), object: undefined };
+		const measured =
+			this.line.length === 0 || ended === "paragraph" ? [...this.line, mark] : this.line;
+		const { height, baseline } = measureHeight(measured.map(extentOf), data.look);
+		this.lines.push({
+			start: this.start,
+			end,
+			left,
+			width: x - left,
+			height,
+			baseline,
+			ended,
+			segments,
+		});
+		this.start = end;
+		this.line = [];
+		this.openTab = undefined;
+		this.x = this.left;
+	}
+}
+
+/** Adds a segment to a line, to the one before it where they look the same. */
+function addSegment(segments: Segment[], added: Segment): void {
+	const last = segments.at(-1);
+	const joins =
+		last !== undefined &&
+		last.kind === "text" &&
+		added.kind === "text" &&
+		last.look === added.look &&
+		last.size === added.size &&
+		last.wordSpacing === added.wordSpacing &&
+		last.start + last.text.length === added.start;
+	if (!joins) {
+		segments.push(added);
+		return;
+	}
+	segments[segments.length - 1] = {
+		...last,
+		text: last.text + added.text,
+		width: last.width + added.width,
+		advances: [...last.advances, ...added.advances],
+	};
+}
+
+/** Where a list paragraph's label and the text after it start. */
+function placeLabel({ data, label }: LineSource): { label: Label | undefined; left: number } {
+	const { indent } = data.look;
+	const left = indent.left + indent.firstLine;
+	if (label === undefined || label.text === "") return { label: undefined, left };
+	const face = faceFor(data.label);
+	const width = sum(advancesOf(label.text, face, data.label.size, data.label.spacing));
+	const share = { right: 1, end: 1, center: 0.5 }[label.align] ?? 0;
+	const start = left - width * share;
+	const after = start + width;
+	const next = (Math.floor(after / USUAL_STOP) + 1) * USUAL_STOP;
+	return {
+		label: { text: label.text, left: start, width, look: data.label, face },
+		left: after <= indent.left ? indent.left : next,
+	};
+}
+
+/** Breaks a paragraph into lines, one at least. */
+export function breakLines(source: LineSource): BrokenParagraph {
+	const { label, left } = placeLabel(source);
+	const filler = new LineFiller(source, left);
+	let word: Token[] = [];
+	for (const token of tokensOf(source)) {
+		word.push(token);
+		if (!token.breaks) continue;
+		filler.addWord(word);
+		word = [];
+	}
+	if (word.length > 0) filler.addWord(word);
+	if (source.isLast || !filler.endedByPage) filler.finish("paragraph");
+	return { lines: filler.lines, label };
+}
+
+/** How far a place in a line is from the column's left edge. */
+export function offsetToX(line: Line, offset: number): number {
+	const segment = line.segments.findLast((each) => each.start <= offset);
+	if (segment === undefined) return line.left;
+	return segment.left + sum(segment.advances.slice(0, offset - segment.start));
+}
+
+/** The place in a line nearest to a distance from the column's left edge. */
+export function xToOffset(line: Line, x: number): number {
+	const segment = line.segments.findLast((each) => each.left <= x) ?? line.segments[0];
+	if (segment === undefined) return line.start;
+	let left = segment.left;
+	for (const [index, advance] of segment.advances.entries()) {
+		if (x < left + advance / 2) return segment.start + index;
+		left += advance;
+	}
+	return segment.start + segment.text.length;
+}

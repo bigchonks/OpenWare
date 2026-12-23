@@ -1,0 +1,94 @@
+import { Index, Show } from "solid-js";
+import { FALLBACKS } from "../../../model/fonts.ts";
+import type { PlacedLine } from "../../../model/layout.ts";
+import type { Label, Segment } from "../../../model/lines.ts";
+import { points } from "../../../shared/points.ts";
+import { segmentStyle } from "../logic/segment-style.ts";
+import "./line-view.css";
+
+/** The text of an object in line that is not drawn, which leaves its room to the page's objects. */
+function shownText({ kind, object, text }: Segment): string {
+	if (kind === "text") return text;
+	return kind === "object" ? (object?.text ?? "") : "";
+}
+
+function SegmentView(props: { segment: Segment }) {
+	const style = () => {
+		const { look, face, size, shift, wordSpacing, width } = props.segment;
+		return {
+			...segmentStyle(look, face, FALLBACKS),
+			width: points(width),
+			top: points(-shift),
+			"font-size": points(size),
+			"letter-spacing": points(look.spacing),
+			"word-spacing": points(wordSpacing),
+		};
+	};
+	return (
+		<span
+			class="line-view__text"
+			classList={{ "line-view__text--led": props.segment.leader !== "none" }}
+			style={style()}
+		>
+			{shownText(props.segment)}
+		</span>
+	);
+}
+
+/** A paragraph's bullet or number, on the baseline of its first line. */
+function LabelView(props: { label: Label }) {
+	const style = () => {
+		const { look, face, left } = props.label;
+		return {
+			...segmentStyle(look, face, FALLBACKS),
+			left: points(left),
+			"font-size": points(look.size),
+		};
+	};
+	return (
+		<span class="line-view__text line-view__label" style={style()}>
+			{props.label.text}
+		</span>
+	);
+}
+
+/** A line of text in its place on the page. */
+export function LineView(props: { placed: PlacedLine }) {
+	const line = () => props.placed.box.line;
+	const marked = () => line().segments.filter((segment) => segment.look.background !== null);
+	return (
+		<div
+			class="line-view"
+			style={{
+				left: points(props.placed.left),
+				top: points(props.placed.top),
+				height: points(line().height),
+			}}
+		>
+			<Index each={marked()}>
+				{(segment) => (
+					<span
+						class="line-view__mark"
+						style={{
+							left: points(segment().left),
+							width: points(segment().width),
+							"background-color": segment().look.background ?? undefined,
+						}}
+					/>
+				)}
+			</Index>
+			<Show when={props.placed.box.label}>
+				{(label) => (
+					<span class="line-view__row">
+						<span class="line-view__strut" style={{ height: points(line().baseline) }} />
+						<LabelView label={label()} />
+					</span>
+				)}
+			</Show>
+			<span class="line-view__row" style={{ left: points(line().left) }}>
+				<span class="line-view__strut" style={{ height: points(line().baseline) }} />
+				<Index each={line().segments}>{(segment) => <SegmentView segment={segment()} />}</Index>
+			</span>
+		</div>
+	);
+}

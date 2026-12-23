@@ -1,0 +1,231 @@
+import {
+	type Box,
+	type CellBox,
+	type Flow,
+	type PlacedBox,
+	type RowBox,
+	stackBoxes,
+	stackHeight,
+} from "./flow.ts";
+import type { OpenDocument, OpenSection } from "./open-document.ts";
+
+/** A column of a page, or the part of one that a section on it takes, with what stands in it. */
+interface Region {
+	readonly left: number;
+	readonly top: number;
+	readonly boxes: PlacedBox[];
+}
+
+/** A page of the body's text. */
+export interface TextPage {
+	/** The place of its section, from 0. */
+	readonly section: number;
+	readonly regions: readonly Region[];
+}
+
+/** The most pages a document is laid out on, so that a damaged one cannot fill the memory. */
+const MOST_PAGES = 20_000;
+
+/** The least height a page's text has, whatever its margins and headers. */
+const LEAST_HEIGHT = 24;
+
+/** Whether a page has to end before a box, and whether it may. */
+function startsPage(box: Box | undefined): boolean {
+	return box?.kind === "line" && box.startsPage;
+}
+
+/** Boxes that stay on one page, as far as one holds them. */
+function groupBoxes(boxes: readonly Box[]): Box[][] {
+	const groups: Box[][] = [[]];
+	for (const box of boxes) {
+		const group = groups.at(-1);
+		const last = group?.at(-1);
+		if (last === undefined || (last.keepsNext && !startsPage(box))) group?.push(box);
+		else groups.push([box]);
+	}
+	return groups;
+}
+
+/** The part of a row's cells that fits in `room`, and the rest. */
+function cutRow(row: RowBox, room: number): [RowBox, RowBox | undefined] {
+	const part = (cells: readonly CellBox[], height: number): RowBox => ({ ...row, cells, height });
+	const split = row.cells.map(({ frame, boxes }) => {
+		const inside = room - frame.margins.top - frame.margins.bottom;
+		const fits = (each: PlacedBox) => each.top + each.box.height <= inside;
+		const cut = boxes.findIndex((each) => !fits(each));
+		const at = cut < 0 ? boxes.length : Math.max(cut, boxes.length > 0 ? 1 : 0);
+		const rest = stackBoxes(boxes.slice(at).map(({ box }) => box));
+		return { first: { frame, boxes: boxes.slice(0, at) }, rest: { frame, boxes: rest } };
+	});
+	const first = part(
+		split.map((each) => each.first),
+		room,
+	);
+	const rest = split.map((each) => each.rest);
+	if (rest.every(({ boxes }) => boxes.length === 0)) return [first, undefined];
+	const heights = rest.map(
+		({ frame, boxes }) => stackHeight(boxes) + frame.margins.top + frame.margins.bottom,
+	);
+	return [first, part(rest, Math.max(...heights))];
+}
+
+/** Puts the lines and rows of a document's body on its pages. */
+export class Paginator {
+	private readonly document: OpenDocument;
+	private readonly flow: Flow;
+	private readonly laid: { section: number; regions: Region[] }[] = [];
+	private section = 0;
+	private column = 0;
+	/** Where the columns of the section start on the page, below what is on it already. */
+	private top = 0;
+	private bottom = 0;
+	/** Where the next box goes, from the page's top. */
+	private y = 0;
+	private lowest = 0;
+
+	constructor(document: OpenDocument, flow: Flow) {
+		this.document = document;
+		this.flow = flow;
+	}
+
+	pages(): TextPage[] {
+		this.document.sections.forEach((setup, index) => {
+			this.section = index;
+			this.startSection(setup);
+			this.fillSection(setup, index);
+		});
+		return this.laid;
+	}
+
+	private get setup(): OpenSection {
+		const setup = this.document.sections[this.section];
+		if (setup === undefined) throw new Error("The document has no such section");
+		return setup;
+	}
+
+	private startSection(setup: OpenSection): void {
+		const before = this.document.sections[this.section - 1];
+		const samePaper = before?.width === setup.width && before.height === setup.height;
+		if (setup.start === "continuous" && samePaper && this.laid.length > 0) {
+			this.top = this.lowest;
+			this.column = 0;
+			this.openRegion();
+			return;
+		}
+		const parity = { evenPage: 0, oddPage: 1 }[setup.start];
+		if (this.laid.length > 0 && parity !== undefined && (this.laid.length + 1) % 2 !== parity) {
+			this.laid.push({ section: this.section - 1, regions: [] });
+		}
+		this.newPage();
+	}
+
+	/** The boxes of the body's blocks that belong to a section, each column's width being the first one's. */
+	private boxesOf(setup: OpenSection, index: number): Box[] {
+		const { body, sections } = this.document;
+		const after = sections[index - 1]?.last ?? 0;
+		let paragraph = 0;
+		const blocks = body.blocks.filter((block) => {
+			if (block.kind === "paragraph") paragraph = block.number;
+			const at = block.kind === "paragraph" ? paragraph : paragraph + 1;
+			return at > after && at <= setup.last;
+		});
+		return this.flow.boxes({ ...body, blocks }, setup.columns[0]?.width ?? LEAST_HEIGHT);
+	}
+
+	private fillSection(setup: OpenSection, index: number): void {
+		for (const group of groupBoxes(this.boxesOf(setup, index))) this.addGroup(group);
+	}
+
+	private addGroup(group: readonly Box[]): void {
+		const [first] = group;
+		if (startsPage(first) && !this.isPageEmpty()) this.newPage();
+		const height = stackHeight(stackBoxes(group)) - (group.at(-1)?.after ?? 0);
+		const wholeHeight = this.bottom - this.top;
+		if (height <= wholeHeight && this.y + height > this.bottom + 0.01) this.nextColumn();
+		for (const box of group) this.addBox(box);
+	}
+
+	private addBox(box: Box): void {
+		const isFull = this.y + box.before + box.height > this.bottom + 0.01;
+		if (isFull && !this.isColumnEmpty()) this.nextColumn();
+		if (box.kind === "row" && box.height > this.bottom - this.y + 0.01) this.addTallRow(box);
+		else this.place(box);
+		if (box.kind !== "line") return;
+		if (box.line.ended === "page") this.newPage();
+		if (box.line.ended === "column") this.nextColumn();
+	}
+
+	/** Puts a row that is taller than a page on as many as it takes. */
+	private addTallRow(row: RowBox): void {
+		let rest: RowBox | undefined = row;
+		while (rest !== undefined && this.laid.length < MOST_PAGES) {
+			const room = this.bottom - this.y;
+			if (rest.height <= room) break;
+			const [first, after] = cutRow(rest, room);
+			this.place(first);
+			rest = after;
+			if (rest !== undefined) this.nextColumn();
+		}
+		if (rest !== undefined) this.place(rest);
+	}
+
+	private place(box: Box): void {
+		const region = this.laid.at(-1)?.regions.at(-1);
+		if (region === undefined) return;
+		const top = this.y + (this.dropsSpace(box) ? 0 : box.before);
+		region.boxes.push({ box, top: top - region.top });
+		this.y = top + box.height + box.after;
+		this.lowest = Math.max(this.lowest, this.y);
+	}
+
+	/** Whether the space before a paragraph is left out, as at the top of a page it runs on to. */
+	private dropsSpace(box: Box): boolean {
+		return this.isColumnEmpty() && this.laid.length > 1 && !startsPage(box) && this.y === this.top;
+	}
+
+	private isColumnEmpty(): boolean {
+		return (this.laid.at(-1)?.regions.at(-1)?.boxes.length ?? 0) === 0;
+	}
+
+	private isPageEmpty(): boolean {
+		return this.laid.at(-1)?.regions.every((region) => region.boxes.length === 0) ?? true;
+	}
+
+	private nextColumn(): void {
+		if (this.column + 1 >= this.setup.columns.length) {
+			this.newPage();
+			return;
+		}
+		this.column += 1;
+		this.openRegion();
+	}
+
+	private openRegion(): void {
+		const { margins, columns } = this.setup;
+		const left = margins.left + (columns[this.column]?.left ?? 0);
+		this.y = this.top;
+		this.laid.at(-1)?.regions.push({ left, top: this.top, boxes: [] });
+	}
+
+	private newPage(): void {
+		if (this.laid.length >= MOST_PAGES) return;
+		const { height, margins, distance } = this.setup;
+		this.laid.push({ section: this.section, regions: [] });
+		this.column = 0;
+		this.top = Math.max(margins.top, distance.header + this.headerHeight("header"));
+		const foot = Math.max(margins.bottom, distance.footer + this.headerHeight("footer"));
+		this.bottom = Math.max(this.top + LEAST_HEIGHT, height - foot);
+		this.lowest = this.top;
+		this.openRegion();
+	}
+
+	/** The height of the tallest header or footer that the section shows. */
+	private headerHeight(side: "header" | "footer"): number {
+		const { width, margins, shown } = this.setup;
+		const room = Math.max(1, width - margins.left - margins.right);
+		const heights = Object.values(shown[side]).map((story) =>
+			stackHeight(stackBoxes(this.flow.boxes(story, room))),
+		);
+		return Math.max(0, ...heights);
+	}
+}

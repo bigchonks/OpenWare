@@ -1,0 +1,43 @@
+.selection-layer {
+	position: absolute;
+	inset: 0;
+	pointer-events: none;
+}
+
+.selection-layer > span {
+	position: absolute;
+}
+
+.selection-layer__text {
+	background: color-mix(in srgb, var(--openware-accent) 30%, transparent);
+}
+
+.selection-layer__object {
+	outline: 2px solid var(--openware-accent);
+}
+
+/* In the colour of the page's text, whatever the theme, and only while typing reaches the document. */
+.selection-layer__cursor {
+	inline-size: 0;
+	margin-inline-start: -0.5px;
+	border-inline-start: 1.5px solid currentColor;
+	scroll-margin: 2rem;
+	visibility: hidden;
+}
+
+:focus .selection-layer__cursor {
+	visibility: visible;
+	animation: selection-layer-blink 1.1s step-end infinite;
+}
+
+@keyframes selection-layer-blink {
+	50% {
+		opacity: 0;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	:focus .selection-layer__cursor {
+		animation: none;
+	}
+}

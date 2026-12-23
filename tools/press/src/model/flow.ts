@@ -1,0 +1,235 @@
+import { fontVersion } from "./fonts.ts";
+import {
+	type BrokenParagraph,
+	breakLines,
+	type InlineObject,
+	type Label,
+	type Line,
+} from "./lines.ts";
+import type { LookedPiece, Looks, ParagraphData } from "./looks.ts";
+import type { OpenDocument } from "./open-document.ts";
+import type { ParagraphLook } from "./paragraph-look.ts";
+import {
+	type Block,
+	type ParagraphBlock,
+	paragraphsWithin,
+	type Story,
+	type TableBlock,
+	type TableCell,
+} from "./stories.ts";
+import { type CellFrame, readTableFrame, type TableFrame } from "./table-frame.ts";
+import { childElements, textInside, type XmlElement } from "./xml.ts";
+
+/** One line of a paragraph, or one row of a table, as it stands in a column. */
+export type Box = LineBox | RowBox;
+
+interface BoxPlace {
+	/** The space before it, left out at the top of a page unless something starts the page there. */
+	readonly before: number;
+	readonly height: number;
+	readonly after: number;
+	/** Whether a page may end after it. */
+	readonly keepsNext: boolean;
+}
+
+export interface LineBox extends BoxPlace {
+	readonly kind: "line";
+	readonly block: ParagraphBlock;
+	readonly line: Line;
+	/** The bullet or number before a paragraph's first line. */
+	readonly label: Label | undefined;
+	readonly startsPage: boolean;
+}
+
+export interface RowBox extends BoxPlace {
+	readonly kind: "row";
+	readonly table: TableBlock;
+	/** Its place in the table, from 0. */
+	readonly row: number;
+	readonly frame: TableFrame;
+	readonly cells: readonly CellBox[];
+}
+
+/** A cell with what stands in it. Lengths are points from the table's left edge and the row's top. */
+export interface CellBox {
+	readonly frame: CellFrame;
+	readonly boxes: readonly PlacedBox[];
+}
+
+/** A box where it stands, from the top of what holds it. */
+export interface PlacedBox {
+	readonly box: Box;
+	readonly top: number;
+}
+
+interface Broken extends BrokenParagraph {
+	readonly key: string;
+}
+
+/** The blocks next to one. */
+interface Beside {
+	readonly before: Block | undefined;
+	readonly after: Block | undefined;
+}
+
+/** Tables deeper in one another than this are not laid out. */
+const MOST_NESTED = 8;
+
+const broken = new WeakMap<ParagraphData, Broken>();
+
+/** Whether a paragraph's line stays on the page of the one after it: the last with the next paragraph, and without widows no line alone. */
+function keepsNext(look: ParagraphLook, at: number, last: number): boolean {
+	if (at === last) return look.keepNext;
+	return look.keepLines || (look.widowControl && (at === 0 || at === last - 1));
+}
+
+/** Breaks the texts of a document into lines and rows. */
+export class Flow {
+	private readonly looks: Looks;
+	private readonly labels = new Map<ParagraphBlock, { text: string; align: string }>();
+	/** The numbers of the notes that the marks in the body stand for. */
+	private readonly notes = new Map<XmlElement, string>();
+	private readonly noteCounts = new Map<string, number>();
+
+	constructor(document: OpenDocument) {
+		this.looks = document.looks;
+		const next = this.looks.lists.counter();
+		for (const story of document.stories) {
+			for (const paragraph of paragraphsWithin(story)) this.count(paragraph, next);
+		}
+	}
+
+	/** The label of a paragraph's bullet or number, or undefined for one in no list. */
+	labelOf(paragraph: ParagraphBlock): string | undefined {
+		return this.labels.get(paragraph)?.text;
+	}
+
+	private count(paragraph: ParagraphBlock, next: ReturnType<Looks["lists"]["counter"]>): void {
+		const { list, pieces } = this.looks.paragraph(paragraph);
+		if (list !== undefined) {
+			const align = this.looks.lists.levelAt(list)?.align ?? "left";
+			this.labels.set(paragraph, { text: next(list).label, align });
+		}
+		for (const { element } of pieces) {
+			if (!/^w:(foot|end)noteReference$/.test(element.name)) continue;
+			const number = (this.noteCounts.get(element.name) ?? 0) + 1;
+			this.noteCounts.set(element.name, number);
+			this.notes.set(element, String(number));
+		}
+	}
+
+	/** The object that a piece which counts as one character stands for. */
+	private objectOf(piece: LookedPiece, part: string): InlineObject {
+		const { element, look } = piece;
+		const drawing = element.name === "w:drawing" ? this.looks.drawing(element, part) : undefined;
+		if (drawing !== undefined) {
+			return { width: drawing.width, height: drawing.height, drawing, text: "" };
+		}
+		const text = this.notes.get(element) ?? mathText(element);
+		return { width: text.length * look.size * 0.5, height: look.size, drawing: undefined, text };
+	}
+
+	private breakParagraph(block: ParagraphBlock, width: number): BrokenParagraph {
+		const data = this.looks.paragraph(block);
+		const label = this.labels.get(block);
+		const isLast = block.story.blocks.at(-1) === block;
+		const marks = data.pieces.map((piece) => this.notes.get(piece.element) ?? "").join(" ");
+		const key = `${fontVersion()} ${width} ${label?.text} ${isLast} ${marks.trim()}`;
+		const known = broken.get(data);
+		if (known?.key === key) return known;
+		const object = (piece: LookedPiece) => this.objectOf(piece, block.story.part);
+		const lines = { ...breakLines({ data, width, label, isLast, object }), key };
+		broken.set(data, lines);
+		return lines;
+	}
+
+	private paragraphBoxes(block: ParagraphBlock, beside: Beside, width: number): LineBox[] {
+		const { look } = this.looks.paragraph(block);
+		const { lines, label } = this.breakParagraph(block, width);
+		const spacing = this.spacingOf(block, beside);
+		const last = lines.length - 1;
+		return lines.map((line, at) => ({
+			...{ kind: "line", block, line },
+			label: at === 0 ? label : undefined,
+			before: at === 0 ? spacing.before : 0,
+			height: line.height,
+			after: at === last ? spacing.after : 0,
+			keepsNext: keepsNext(look, at, last),
+			startsPage: at === 0 && look.pageBreakBefore,
+		}));
+	}
+
+	/** The space around a paragraph, without what neighbours of one style leave out between them. */
+	private spacingOf(block: ParagraphBlock, beside: Beside): { before: number; after: number } {
+		const { look, styleId } = this.looks.paragraph(block);
+		const joins = (other: Block | undefined) => {
+			if (!look.contextualSpacing || other?.kind !== "paragraph") return false;
+			return this.looks.paragraph(other).styleId === styleId;
+		};
+		return {
+			before: joins(beside.before) ? 0 : look.spacing.before,
+			after: joins(beside.after) ? 0 : look.spacing.after,
+		};
+	}
+
+	private cellBox(cell: TableCell, frame: CellFrame, depth: number): CellBox {
+		if (cell.continues) return { frame, boxes: [] };
+		const { left, right } = frame.margins;
+		const boxes = this.boxes(cell.story, Math.max(1, frame.width - left - right), depth + 1);
+		return { frame, boxes: stackBoxes(boxes) };
+	}
+
+	private rowBoxes(table: TableBlock, width: number, depth: number): RowBox[] {
+		const frame = readTableFrame(table, this.looks, width);
+		return table.rows.map((row, index) => {
+			const cells = row.cells.map((cell, at) => {
+				const place = frame.rows[index]?.cells[at];
+				if (place === undefined) throw new Error("A cell has no frame");
+				return this.cellBox(cell, place, depth);
+			});
+			const filled = cells.map(
+				({ frame: each, boxes }) => stackHeight(boxes) + each.margins.top + each.margins.bottom,
+			);
+			const least = frame.rows[index]?.height ?? { value: 0, exact: false };
+			const height = least.exact ? least.value : Math.max(least.value, ...filled);
+			const place = { before: 0, height, after: 0, keepsNext: false };
+			return { kind: "row", table, row: index, frame, cells, ...place };
+		});
+	}
+
+	/** The lines and rows of a text in a column `width` wide. */
+	boxes(story: Story, width: number, depth = 0): Box[] {
+		if (depth > MOST_NESTED) return [];
+		return story.blocks.flatMap((block, index): Box[] =>
+			block.kind === "paragraph"
+				? this.paragraphBoxes(
+						block,
+						{ before: story.blocks[index - 1], after: story.blocks[index + 1] },
+						width,
+					)
+				: this.rowBoxes(block, width, depth),
+		);
+	}
+}
+
+/** The text of an equation in one line. */
+function mathText(element: XmlElement): string {
+	if (element.name === "m:t") return textInside(element);
+	return childElements(element).map(mathText).join("");
+}
+
+/** Boxes under one another. */
+export function stackBoxes(boxes: readonly Box[]): PlacedBox[] {
+	let bottom = 0;
+	return boxes.map((box) => {
+		const top = bottom + box.before;
+		bottom = top + box.height + box.after;
+		return { box, top };
+	});
+}
+
+/** The height that boxes under one another take. */
+export function stackHeight(boxes: readonly PlacedBox[]): number {
+	const last = boxes.at(-1);
+	return last === undefined ? 0 : last.top + last.box.height + last.box.after;
+}

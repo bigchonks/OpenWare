@@ -1,0 +1,6 @@
+.menu-list__shortcut {
+	margin-inline-start: auto;
+	padding-inline-start: var(--openware-space-6);
+	color: var(--openware-text-muted);
+	font-size: var(--openware-font-size-sm);
+}

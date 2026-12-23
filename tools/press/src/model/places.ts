@@ -1,0 +1,112 @@
+import type { PressIn, PressPlace, PressRange } from "@openware/tool-sdk/headless";
+import { t } from "../text.ts";
+import { wholeNumber } from "./arguments.ts";
+import type { Arguments } from "./command.ts";
+import { readInline } from "./inline.ts";
+import type { OpenDocument } from "./open-document.ts";
+import type { ParagraphBlock, Story } from "./stories.ts";
+
+/** Which text something is in, or null for the body. */
+export type Where = PressIn | null;
+
+/** How deep a place's `in` may name texts inside one another. */
+const MOST_NESTED = 24;
+
+/** Whether two values of `in` name the same text. */
+export function sameWhere(one: unknown, other: unknown, depth = 0): boolean {
+	if (one === other) return true;
+	if (typeof one !== "object" || typeof other !== "object") return false;
+	if (one === null || other === null || depth > MOST_NESTED) return false;
+	const mine = new Map<string, unknown>(Object.entries(one));
+	const theirs = new Map<string, unknown>(Object.entries(other));
+	return (
+		mine.size === theirs.size &&
+		[...mine].every(([key, value]) => sameWhere(value, theirs.get(key), depth + 1))
+	);
+}
+
+/** Whether a text is a cell of a table. */
+export function isCell(where: Where): where is Extract<PressIn, { table: number }> {
+	return where !== null && "table" in where;
+}
+
+/** The text that `in` names, however it was given. Throws when the document has none there. */
+function findStory(document: OpenDocument, where: unknown, depth = 0): Story {
+	if (where === undefined || where === null) return document.body;
+	if (typeof where !== "object" || depth > MOST_NESTED) throw new Error(t("problem.no-text"));
+	const given: Arguments = { ...where };
+	if (given.table === undefined) {
+		const found = document.stories.find((story) => sameWhere(story.where, where));
+		if (found === undefined) throw new Error(t("problem.no-text"));
+		return found;
+	}
+	const around = findStory(document, given.in, depth + 1);
+	const number = wholeNumber(given, "table");
+	const table = around.tables[number - 1];
+	if (table === undefined) throw new Error(t("problem.no-table", { number }));
+	const row = table.rows[wholeNumber(given, "row") - 1];
+	const cell = row?.cells[wholeNumber(given, "column") - 1];
+	if (cell === undefined || cell.continues) throw new Error(t("problem.no-text"));
+	return cell.story;
+}
+
+/** The text a place is in. Throws when the document has none there. */
+export function storyAt(document: OpenDocument, where: Where): Story {
+	return findStory(document, where);
+}
+
+export function lengthOf(paragraph: ParagraphBlock): number {
+	return readInline(paragraph.element).text.length;
+}
+
+/** The paragraph with a number in a text. Throws when it has none. */
+export function paragraphIn(story: Story, number: number): ParagraphBlock {
+	const paragraph = story.paragraphs[number - 1];
+	if (paragraph === undefined) throw new Error(t("problem.no-paragraph", { number }));
+	return paragraph;
+}
+
+/** The paragraph a place is in. */
+export function paragraphAt(document: OpenDocument, place: PressPlace): ParagraphBlock {
+	return paragraphIn(storyAt(document, place.in), place.paragraph);
+}
+
+/** Checks that a paragraph holds an offset, and returns it. */
+function checkOffset(paragraph: ParagraphBlock, offset: number): number {
+	const characters = lengthOf(paragraph);
+	if (offset < 0) throw new Error(t("problem.negative-offset"));
+	if (offset > characters) {
+		throw new Error(t("problem.short-paragraph", { number: paragraph.number, characters }));
+	}
+	return offset;
+}
+
+function numberOr(args: Arguments, name: string, usual: number): number {
+	return args[name] === undefined ? usual : wholeNumber(args, name);
+}
+
+/** The place that a command's paragraph, offset and in name, each left out as `usual` has it. */
+export function placeArgument(
+	document: OpenDocument,
+	args: Arguments,
+	usual: PressPlace = { in: null, paragraph: 1, offset: 0 },
+): PressPlace {
+	const story = findStory(document, args.in === undefined ? usual.in : args.in);
+	const isUsual = args.in === undefined && args.paragraph === undefined;
+	const number = numberOr(args, "paragraph", isUsual ? usual.paragraph : 1);
+	const paragraph = paragraphIn(story, number);
+	const offset = checkOffset(paragraph, numberOr(args, "offset", isUsual ? usual.offset : 0));
+	return { in: story.where, paragraph: number, offset };
+}
+
+/** The range that text.select's arguments name, its end before its start when they are so given. */
+export function rangeArgument(document: OpenDocument, args: Arguments): PressRange {
+	const story = findStory(document, args.in);
+	const paragraph = numberOr(args, "paragraph", 1);
+	const first = paragraphIn(story, paragraph);
+	const start = checkOffset(first, numberOr(args, "start", 0));
+	const to = numberOr(args, "to", paragraph);
+	const last = paragraphIn(story, to);
+	const end = checkOffset(last, numberOr(args, "end", lengthOf(last)));
+	return { in: story.where, paragraph, start, to, end };
+}

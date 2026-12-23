@@ -1,0 +1,114 @@
+import type { HeadlessSession } from "@openware/tool-sdk/headless";
+import { saveDocument, saveSettings } from "./features/save/state.ts";
+import { commands as selecting } from "./features/selection/state.ts";
+import { commands as text } from "./features/text/state.ts";
+import { commands as tracking } from "./features/track-changes/state.ts";
+import { commands as undoing } from "./features/undo/state.ts";
+import { openFile, startSession, commands as workspace } from "./features/workspace/state.ts";
+import { type Arguments, type Command, Question } from "./model/command.ts";
+import { problem, setProblem } from "./model/document.ts";
+import { loadWantedFonts } from "./model/fonts.ts";
+import { currentLayout, documentState } from "./model/state.ts";
+import { t } from "./text.ts";
+
+/** Press's state as this build answers it. */
+export type PressSessionState = ReturnType<typeof documentState> & {
+	/** What the status bar's Status reads. */
+	readonly status: string;
+	readonly disabled: readonly string[];
+	readonly problem: string | null;
+	readonly menus: readonly string[];
+};
+
+/** Every command this build implements, by id: each feature's state.ts exports its own. */
+const COMMANDS = new Map<string, Command>(
+	Object.entries({
+		...workspace,
+		...selecting,
+		...text,
+		...undoing,
+		...tracking,
+		"dialog.settings": { run: dialogSettings },
+	}),
+);
+
+/** What the dialog of each command that has one shows, `save` being no command of its own. */
+const DIALOGS = new Map<string, (typed: Arguments) => Arguments>([["save", saveSettings]]);
+
+/** How often the fonts a layout asks for are loaded and it is made again. */
+const MOST_LAYOUTS = 6;
+
+/** The values that the dialog of the command `args` names shows, with the settings given typed into it. */
+function dialogSettings({ command, settings = {} }: Arguments): Arguments {
+	if (typeof command !== "string") throw new Error(t("problem.text", { name: "command" }));
+	const dialog = DIALOGS.get(command);
+	if (dialog === undefined) throw new Error(t("problem.no-dialog", { command }));
+	if (typeof settings !== "object" || settings === null || Array.isArray(settings)) {
+		throw new Error(t("problem.settings"));
+	}
+	return dialog({ ...settings });
+}
+
+/** The ids of the commands whose controls are disabled now. */
+function disabledCommands(): string[] {
+	return [...COMMANDS].flatMap(([id, command]) => (command.disabled?.() ? [id] : []));
+}
+
+/** What the status bar's Status reads. */
+export function statusText(state: Pick<PressSessionState, "selection" | "pages">): string {
+	return t("status.page", { page: state.selection.page, count: state.pages.length });
+}
+
+function state(): PressSessionState {
+	const document = documentState();
+	return {
+		...document,
+		status: statusText(document),
+		disabled: disabledCommands(),
+		problem: problem(),
+		menus: [t("menu.file"), t("menu.edit")],
+	};
+}
+
+/** Loads the fonts that the document's layout is measured with. */
+async function settleLayout(): Promise<void> {
+	for (let count = 0; count < MOST_LAYOUTS; count += 1) {
+		currentLayout();
+		if (!(await loadWantedFonts())) return;
+	}
+}
+
+/** Does what a call asks. A problem it meets shows until the next call; a question is the interface's to ask. */
+async function answer<Result>(action: () => Result): Promise<Result> {
+	setProblem(null);
+	try {
+		const result = action();
+		await settleLayout();
+		return result;
+	} catch (error) {
+		if (!(error instanceof Question) && error instanceof Error) setProblem(error.message);
+		throw error;
+	}
+}
+
+function runCommand(id: string, args: Arguments): unknown {
+	const command = COMMANDS.get(id);
+	if (command === undefined) throw new Error(t("problem.no-command", { command: id }));
+	return command.disabled?.() ? undefined : command.run(args);
+}
+
+/** Press without its interface. The open document is the tool's one model, so a new session starts with an empty one. */
+export async function createSession(): Promise<HeadlessSession<PressSessionState>> {
+	startSession();
+	await settleLayout();
+	return {
+		open: ([file]) =>
+			answer(() => {
+				if (file !== undefined) openFile(file);
+			}),
+		run: (id, args = {}) => answer(() => runCommand(id, args)),
+		state,
+		save: (options = {}) => answer(() => saveDocument(options)),
+		commands: () => ["open", "save", ...COMMANDS.keys()],
+	};
+}

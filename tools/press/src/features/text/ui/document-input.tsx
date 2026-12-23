@@ -1,0 +1,136 @@
+import type { HeadlessSession } from "@openware/tool-sdk/headless";
+import { createEffect, createSignal, type JSX, on, onMount } from "solid-js";
+import { mode, openings, selection } from "../../../model/document.ts";
+import { focusDocument } from "../../../shared/focus-document.ts";
+import { pressedKeys } from "../../../shared/pressed-keys.ts";
+import { t } from "../../../text.ts";
+import { inputCommand } from "../logic/input-command.ts";
+import { keyCommand } from "../logic/key-command.ts";
+import { copySelection, hasSelectedText } from "../state.ts";
+import { TextMenu } from "./text-menu.tsx";
+import "./document-input.css";
+
+/** What makes the element that holds the pages a text box, as no text field can hold them. */
+function textBox() {
+	return {
+		role: "textbox",
+		tabindex: 0,
+		contenteditable: true,
+		"aria-multiline": true,
+		"aria-label": t("document.label"),
+		"aria-readonly": mode() === "Viewing",
+	} as const;
+}
+
+/** Puts the sink where the document's cursor is drawn, for an input method to open its list beside. */
+function placeSink(host: HTMLElement, sink: HTMLElement): void {
+	const cursor = host.querySelector("[data-cursor]")?.getBoundingClientRect();
+	const corner = host.getBoundingClientRect();
+	if (cursor === undefined) return;
+	sink.style.left = `${cursor.left - corner.left + host.scrollLeft}px`;
+	sink.style.top = `${cursor.top - corner.top + host.scrollTop}px`;
+}
+
+/** How many frames a starting Press tries to take the keyboard focus. */
+const MOST_FRAMES = 60;
+
+/** Focuses the document as Press starts, which Openware lets it do only some frames after it connects. */
+function focusOnceShown(frames: number): void {
+	focusDocument();
+	if (document.hasFocus() || frames === 0) return;
+	requestAnimationFrame(() => focusOnceShown(frames - 1));
+}
+
+/** What copying and cutting put on the clipboard, and pasting types. */
+function clipboardHandlers(session: HeadlessSession) {
+	const onCopy = (event: ClipboardEvent) => {
+		event.preventDefault();
+		const text = copySelection();
+		if (text !== "") event.clipboardData?.setData("text/plain", text);
+	};
+	const onCut = (event: ClipboardEvent) => {
+		onCopy(event);
+		if (hasSelectedText()) void session.run("text.delete");
+	};
+	const onPaste = (event: ClipboardEvent) => {
+		event.preventDefault();
+		const text = event.clipboardData?.getData("text/plain") ?? "";
+		if (text !== "") void session.run("text.type", { text });
+	};
+	return { onCopy, onCut, onPaste };
+}
+
+/** The commands that keys and the browser's other inputs run. */
+function typingHandlers(session: HeadlessSession) {
+	const onKeyDown = (event: KeyboardEvent) => {
+		const command = event.isComposing ? undefined : keyCommand(pressedKeys(event));
+		if (command === undefined) return;
+		event.preventDefault();
+		void session.run(command.command, command.args);
+	};
+	const onBeforeInput = (event: InputEvent) => {
+		if (event.inputType === "insertCompositionText") return;
+		event.preventDefault();
+		const command = inputCommand(event.inputType, event.data);
+		if (command !== undefined) void session.run(command.command, command.args);
+	};
+	return { onKeyDown, "on:beforeinput": onBeforeInput };
+}
+
+/**
+ * The document as a text box. The browser changes none of the pages, its children: a key or an
+ * input runs a command, and what an input method composes goes through an empty element, the sink.
+ */
+export function DocumentInput(props: { session: HeadlessSession; children: JSX.Element }) {
+	const [menuAt, setMenuAt] = createSignal<{ x: number; y: number } | null>(null);
+	let host: HTMLDivElement | undefined;
+	let sink: HTMLSpanElement | undefined;
+	const catchInput = () => {
+		if (sink !== undefined) document.getSelection()?.collapse(sink, 0);
+	};
+	const followCursor = () => {
+		if (host !== undefined && sink !== undefined) placeSink(host, sink);
+	};
+	const onCompositionEnd = (event: CompositionEvent) => {
+		if (sink !== undefined) sink.textContent = "";
+		catchInput();
+		if (event.data !== "") void props.session.run("text.type", { text: event.data });
+	};
+	const onContextMenu = (event: MouseEvent) => {
+		event.preventDefault();
+		setMenuAt({ x: event.clientX, y: event.clientY });
+	};
+	const onDrop = (event: DragEvent) => event.preventDefault();
+	const ownHandlers = { onFocus: catchInput, onCompositionEnd, onContextMenu, onDrop };
+	// The cursor is drawn by the time a microtask runs, which the effects of its page have not yet done.
+	createEffect(on(selection, () => queueMicrotask(followCursor)));
+	const showStart = () => {
+		host?.scrollTo(0, 0);
+		focusDocument();
+	};
+	createEffect(on(openings, showStart, { defer: true }));
+	onMount(() => {
+		// A browser asks this before it lets the menu's Cut and Copy run without a selection of its own.
+		for (const name of ["beforecopy", "beforecut"]) {
+			host?.addEventListener(name, (event) => event.preventDefault());
+		}
+		focusOnceShown(MOST_FRAMES);
+	});
+	return (
+		<>
+			<div
+				ref={host}
+				class="document-input"
+				spellcheck={false}
+				{...textBox()}
+				{...ownHandlers}
+				{...typingHandlers(props.session)}
+				{...clipboardHandlers(props.session)}
+			>
+				<span ref={sink} class="document-input__sink" />
+				<div contenteditable={false}>{props.children}</div>
+			</div>
+			<TextMenu session={props.session} at={menuAt()} onClose={() => setMenuAt(null)} />
+		</>
+	);
+}

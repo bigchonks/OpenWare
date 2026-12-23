@@ -1,0 +1,86 @@
+import type { PressParagraph } from "@openware/tool-sdk/headless";
+import { isOn, type Properties } from "./properties.ts";
+import { pointsFromTwips } from "./units.ts";
+import { childrenNamed, numberAttribute, type XmlElement } from "./xml.ts";
+
+/** A tab stop at a place in points from the text's left edge. */
+export interface TabStop {
+	readonly position: number;
+	/** w:tab's w:val, such as left, center, right or decimal. */
+	readonly kind: string;
+	/** w:tab's w:leader, such as dot, or none. */
+	readonly leader: string;
+}
+
+/** How a paragraph looks: what the state tells of it, and what else placing it takes. */
+export interface ParagraphLook extends Pick<PressParagraph, "align" | "indent" | "spacing"> {
+	readonly tabs: readonly TabStop[];
+	readonly pageBreakBefore: boolean;
+	readonly keepNext: boolean;
+	readonly keepLines: boolean;
+	readonly widowControl: boolean;
+	/** No space between it and a neighbour of the same style. */
+	readonly contextualSpacing: boolean;
+}
+
+const ALIGNMENTS: Readonly<Record<string, PressParagraph["align"]>> = {
+	center: "centre",
+	right: "right",
+	end: "right",
+	both: "justified",
+	distribute: "distributed",
+};
+
+function twips(holder: XmlElement | undefined, ...names: readonly string[]): number {
+	const name = names.find((each) => holder?.attributes[each] !== undefined);
+	return name === undefined ? 0 : pointsFromTwips(numberAttribute(holder, name, 0));
+}
+
+function lineSpacing(spacing: XmlElement | undefined): PressParagraph["spacing"]["line"] {
+	const written = numberAttribute(spacing, "w:line", 240);
+	const rule = spacing?.attributes["w:lineRule"] ?? "auto";
+	if (rule === "auto") return { rule: "multiple", value: written / 240 };
+	return { rule: rule === "exact" ? "exactly" : "at-least", value: pointsFromTwips(written) };
+}
+
+/** The space before or after, which the spacing web pages have may set in place of a length. */
+function spaceBeside(spacing: XmlElement | undefined, side: "before" | "after"): number {
+	const automatic = spacing?.attributes[`w:${side}Autospacing`];
+	return automatic === "1" || automatic === "true" ? 14 : twips(spacing, `w:${side}`);
+}
+
+function tabStops(tabs: XmlElement | undefined): TabStop[] {
+	return childrenNamed(tabs, "w:tab")
+		.filter((tab) => tab.attributes["w:val"] !== "clear")
+		.map((tab) => ({
+			position: twips(tab, "w:pos"),
+			kind: tab.attributes["w:val"] ?? "left",
+			leader: tab.attributes["w:leader"] ?? "none",
+		}))
+		.sort((a, b) => a.position - b.position);
+}
+
+/** How a paragraph with the paragraph properties in force looks. */
+export function readParagraphLook(properties: Properties): ParagraphLook {
+	const indent = properties.get("w:ind");
+	const spacing = properties.get("w:spacing");
+	return {
+		align: ALIGNMENTS[properties.get("w:jc")?.attributes["w:val"] ?? ""] ?? "left",
+		indent: {
+			left: twips(indent, "w:left", "w:start"),
+			right: twips(indent, "w:right", "w:end"),
+			firstLine: twips(indent, "w:firstLine") - twips(indent, "w:hanging"),
+		},
+		spacing: {
+			before: spaceBeside(spacing, "before"),
+			after: spaceBeside(spacing, "after"),
+			line: lineSpacing(spacing),
+		},
+		tabs: tabStops(properties.get("w:tabs")),
+		pageBreakBefore: isOn(properties.get("w:pageBreakBefore")),
+		keepNext: isOn(properties.get("w:keepNext")),
+		keepLines: isOn(properties.get("w:keepLines")),
+		widowControl: !properties.has("w:widowControl") || isOn(properties.get("w:widowControl")),
+		contextualSpacing: isOn(properties.get("w:contextualSpacing")),
+	};
+}

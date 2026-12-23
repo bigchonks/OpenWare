@@ -1,0 +1,28 @@
+/* The pages scroll in the space the frame leaves them, inside the focus ring, which they would hide. */
+.document-input {
+	position: absolute;
+	inset: 2px;
+	overflow: auto;
+	background: var(--openware-surface-sunken);
+	outline-offset: 0;
+	caret-color: transparent;
+	cursor: text;
+	user-select: none;
+}
+
+/* Holds only what an input method is composing, shown over the page at the cursor. Without a height the
+   browser would keep no cursor in it. */
+.document-input__sink {
+	position: absolute;
+	z-index: 1;
+	display: inline-block;
+	min-inline-size: 1px;
+	min-block-size: 1em;
+	white-space: pre;
+	user-select: text;
+}
+
+.document-input__sink:not(:empty) {
+	color: var(--openware-text);
+	background: var(--openware-surface);
+}

@@ -1,0 +1,6 @@
+.page-view {
+	position: relative;
+	flex: none;
+	overflow: hidden;
+	box-shadow: var(--openware-shadow);
+}

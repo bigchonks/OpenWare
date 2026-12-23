@@ -1,0 +1,41 @@
+/* The places in a line are worked out from the widths of its characters, so the browser may not
+   change them by kerning or ligatures. */
+.line-view {
+	position: absolute;
+	inline-size: 0;
+	font-kerning: none;
+	font-variant-ligatures: none;
+	line-height: 0;
+	text-rendering: geometricPrecision;
+	white-space: pre;
+}
+
+.line-view__row {
+	position: absolute;
+	inset-block-start: 0;
+	inset-inline-start: 0;
+}
+
+/* Puts the baseline of the row's text where the line has it. */
+.line-view__strut {
+	display: inline-block;
+	inline-size: 0;
+}
+
+/* As high as its text, so that it can be pointed at, but its margins keep it from moving the baseline. */
+.line-view__text {
+	position: relative;
+	display: inline-block;
+	margin-block: -2em;
+	line-height: 1.2;
+}
+
+/* A tab filled with a leader, such as the dots of a table of contents. */
+.line-view__text--led {
+	border-block-end: 1px dotted currentColor;
+}
+
+.line-view__mark {
+	position: absolute;
+	inset-block: 0;
+}

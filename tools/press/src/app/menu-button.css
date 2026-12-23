@@ -1,0 +1,9 @@
+.menu-button {
+	padding: 0 var(--openware-space-3);
+	font-weight: var(--openware-font-weight-regular);
+	border-radius: var(--openware-radius);
+}
+
+.menu-button[aria-expanded="true"] {
+	background: var(--openware-surface-hover);
+}

@@ -1,0 +1,22 @@
+.object-view {
+	position: absolute;
+	min-inline-size: 0;
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+
+/* The lines of an object's text have their places on the page, so they are measured from its corner. */
+.object-view__text {
+	position: absolute;
+}
+
+/* The place of an object that Press keeps but does not draw. */
+.object-view__place {
+	display: grid;
+	place-items: center;
+	block-size: 100%;
+	margin: 0;
+	overflow: hidden;
+	border: 1px dashed currentColor;
+}

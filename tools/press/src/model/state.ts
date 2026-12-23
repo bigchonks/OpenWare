@@ -1,0 +1,279 @@
+import type {
+	PressIn,
+	PressObject,
+	PressPage,
+	PressParagraph,
+	PressPlace,
+	PressRange,
+	PressRun,
+	PressTable,
+} from "@openware/tool-sdk/headless";
+import {
+	currentDocument,
+	documentName,
+	hasUnsavedChanges,
+	redoNames,
+	selection,
+	undoNames,
+} from "./document.ts";
+import type { Drawing } from "./drawing.ts";
+import { readInline } from "./inline.ts";
+import { type Layout, layOut, type PlacedLine, type PlacedObject } from "./layout.ts";
+import type { LookedPiece } from "./looks.ts";
+import { lineAt } from "./movement.ts";
+import type { OpenDocument, OpenSection } from "./open-document.ts";
+import { storyAt } from "./places.ts";
+import { rangeOf, type Selection } from "./selection.ts";
+import { type ParagraphBlock, paragraphsWithin, type Story, type TableBlock } from "./stories.ts";
+import { type TextFormat, textFormat } from "./text-look.ts";
+
+// The state as this build answers it: the core's fields, without those that features still to come add.
+
+interface ParagraphState
+	extends Pick<
+		PressParagraph,
+		"kind" | "style" | "align" | "indent" | "spacing" | "list" | "page"
+	> {
+	readonly runs: readonly (TextFormat & Pick<PressRun, "text" | "style">)[];
+	readonly mark: TextFormat;
+}
+
+interface TableState extends Pick<PressTable, "kind" | "style" | "page"> {
+	readonly rows: readonly { readonly cells: readonly CellState[] }[];
+}
+
+interface CellState {
+	readonly blocks: readonly BlockState[];
+}
+
+export type BlockState = ParagraphState | TableState;
+
+type ObjectState = Pick<
+	PressObject,
+	| "name"
+	| "kind"
+	| "anchor"
+	| "page"
+	| "left"
+	| "top"
+	| "width"
+	| "height"
+	| "rotation"
+	| "flipH"
+	| "flipV"
+	| "wrapping"
+	| "fill"
+	| "line"
+> & { readonly children: readonly ObjectState[] };
+
+/** The layout of the document that is open. */
+export function currentLayout(): Layout {
+	return layOut(currentDocument());
+}
+
+/** The first page that shows a paragraph, from 1. */
+function pageOf(layout: Layout, paragraph: ParagraphBlock | undefined): number {
+	const line = paragraph && layout.lines.get(paragraph)?.[0];
+	return (line?.page ?? 0) + 1;
+}
+
+/** Pieces of one run as one, but where a field stands between them. */
+function runStates(pieces: readonly LookedPiece[]): ParagraphState["runs"] {
+	const runs: { piece: LookedPiece; text: string }[] = [];
+	for (const piece of pieces) {
+		const last = runs.at(-1);
+		if (piece.text === "") continue;
+		if (last !== undefined && last.piece.run === piece.run) last.text += piece.text;
+		else runs.push({ piece, text: piece.text });
+	}
+	return runs.map(({ piece, text }) => ({ ...textFormat(piece.look), text, style: piece.style }));
+}
+
+function paragraphState(layout: Layout, block: ParagraphBlock): ParagraphState {
+	const { look, style, pieces, mark, list } = layout.document.looks.paragraph(block);
+	const label = layout.labelOf(block);
+	return {
+		kind: "paragraph",
+		style,
+		align: look.align,
+		indent: look.indent,
+		spacing: look.spacing,
+		list: list === undefined || label === undefined ? null : { label, level: list.level + 1 },
+		runs: runStates(pieces),
+		mark: textFormat(mark),
+		page: pageOf(layout, block),
+	};
+}
+
+function tableState(layout: Layout, table: TableBlock): TableState {
+	const { styles } = layout.document.looks;
+	const [first] = table.rows.flatMap((row) => row.cells);
+	const name = styles.nameOf(first?.story.tableStyle);
+	return {
+		kind: "table",
+		style: name === undefined || name === "Normal Table" ? "Table Normal" : name,
+		rows: table.rows.map((row) => ({
+			cells: row.cells.map((cell) => ({
+				blocks: cell.continues ? [] : blockStates(layout, cell.story),
+			})),
+		})),
+		page: pageOf(layout, first?.story.paragraphs[0]),
+	};
+}
+
+function blockStates(layout: Layout, story: Story): BlockState[] {
+	return story.blocks.map((block) =>
+		block.kind === "paragraph" ? paragraphState(layout, block) : tableState(layout, block),
+	);
+}
+
+function sectionState({ width, height, orientation, margins }: OpenSection) {
+	return { width, height, orientation, margins };
+}
+
+/** The text of a page's lines, "\n" between paragraphs, without hidden text and breaks. */
+function textOf(layout: Layout, lines: readonly PlacedLine[]): string {
+	const parts: string[] = [];
+	let block: ParagraphBlock | undefined;
+	for (const { box } of lines) {
+		const { pieces } = layout.document.looks.paragraph(box.block);
+		const { start, end } = box.line;
+		const text = pieces
+			.filter((piece) => !piece.look.hidden)
+			.map((piece) =>
+				piece.text.slice(Math.max(0, start - piece.start), Math.max(0, end - piece.start)),
+			)
+			.join("")
+			.replaceAll("\f", "");
+		if (block === box.block) parts[parts.length - 1] += text;
+		else parts.push(text);
+		({ block } = box);
+	}
+	return parts.join("\n");
+}
+
+function pageStates(layout: Layout): Pick<PressPage, "section" | "width" | "height" | "text">[] {
+	return layout.pages.map(({ section, width, height, lines, bodyLines }) => {
+		const text = textOf(layout, lines.slice(0, bodyLines));
+		return { section, width, height, text };
+	});
+}
+
+/** The objects in line in the order of the text, then the floating ones from back to front. */
+export function orderedObjects({ objects }: Layout): PlacedObject[] {
+	const layer = ({ drawing }: PlacedObject) => {
+		if (drawing.wrapping === "in-line") return 0;
+		return drawing.wrapping === "behind" ? 1 : 2;
+	};
+	const inOrder = (one: PlacedObject, other: PlacedObject) => {
+		if (layer(one) !== layer(other)) return layer(one) - layer(other);
+		return one.drawing.wrapping === "in-line" ? 0 : one.drawing.order - other.drawing.order;
+	};
+	return [...objects].sort(inOrder);
+}
+
+function objectState(placed: PlacedObject): ObjectState {
+	const { anchored, drawing, page, left, top } = placed;
+	const { paragraph, offset } = anchored;
+	const { name, kind, width, height, rotation, flipH, flipV, wrapping, fill, line } = drawing;
+	const colour = (each: Drawing["fill"]["colour"]) =>
+		each === null ? null : { hex: each.hex, theme: each.theme };
+	const at = wrapping === "in-line" ? offset : null;
+	return {
+		...{ name, kind, width, height, rotation, flipH, flipV, wrapping },
+		anchor: { in: paragraph.story.where, paragraph: paragraph.number, offset: at },
+		...{ page: page + 1, left, top },
+		fill: { kind: fill.kind, colour: colour(fill.colour) },
+		line: { kind: line.kind, colour: colour(line.colour), width: line.width },
+		children: drawing.children.map((child) =>
+			objectState({
+				...placed,
+				drawing: child,
+				left: left + child.left - drawing.left,
+				top: top + child.top - drawing.top,
+			}),
+		),
+	};
+}
+
+/** The text of a table, its cells joined by tabs and its rows by line ends. */
+function tableText(table: TableBlock): string {
+	return table.rows
+		.map(({ cells }) =>
+			cells.map(({ story }) => paragraphsWithin(story).map(plainText).join(" ")).join("\t"),
+		)
+		.join("\n");
+}
+
+function plainText({ element }: ParagraphBlock): string {
+	return readInline(element).text;
+}
+
+/** The text of a range as it is copied. */
+export function rangeText(document: OpenDocument, range: PressRange): string {
+	const { blocks, paragraphs } = storyAt(document, range.in);
+	const first = paragraphs[range.paragraph - 1];
+	const last = paragraphs[range.to - 1];
+	if (first === undefined || last === undefined) return "";
+	const inside = blocks.slice(blocks.indexOf(first), blocks.indexOf(last) + 1);
+	return inside
+		.map((block) => {
+			if (block.kind === "table") return tableText(block);
+			const text = plainText(block);
+			const end = block === last ? range.end : text.length;
+			return text.slice(block === first ? range.start : 0, end);
+		})
+		.join("\n");
+}
+
+/** The place whose page the status tells: the cursor's, or the first selected object's. */
+function selectedPage(layout: Layout, selected: Selection): number {
+	if (selected.kind === "text") {
+		const { in: where, head } = selected;
+		return (lineAt(layout, { in: where, ...head })?.page ?? 0) + 1;
+	}
+	const [name] = selected.names;
+	const placed = layout.objects.find((each) => holds(each.drawing, name));
+	return (placed?.page ?? 0) + 1;
+}
+
+function holds(drawing: Drawing, name: string | undefined): boolean {
+	return drawing.name === name || drawing.children.some((child) => holds(child, name));
+}
+
+function selectionState(layout: Layout, selected: Selection) {
+	const page = selectedPage(layout, selected);
+	const none = { cursor: null, ranges: [], text: "", cells: [], objects: [], page };
+	if (selected.kind === "objects") return { ...none, objects: selected.names };
+	const cursor: PressPlace = { in: selected.in, ...selected.head };
+	const range = rangeOf(selected);
+	return { ...none, cursor, ranges: [range], text: rangeText(layout.document, range) };
+}
+
+function nameText(story: Story): { in: PressIn; story: Story }[] {
+	return story.where === null ? [] : [{ in: story.where, story }];
+}
+
+/** The state of the document that is open. */
+export function documentState() {
+	const layout = currentLayout();
+	const { document } = layout;
+	const { name, colours, fonts } = document.looks.theme;
+	return {
+		document: {
+			name: documentName(),
+			unsaved: hasUnsavedChanges(),
+			theme: { name, colours, fonts },
+			sections: document.sections.map(sectionState),
+		},
+		body: blockStates(layout, document.body),
+		texts: document.stories
+			.flatMap(nameText)
+			.map(({ in: where, story }) => ({ in: where, blocks: blockStates(layout, story) })),
+		objects: orderedObjects(layout).map(objectState),
+		pages: pageStates(layout),
+		selection: selectionState(layout, selection()),
+		undo: undoNames(),
+		redo: redoNames(),
+	};
+}

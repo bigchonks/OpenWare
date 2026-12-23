@@ -1,18 +1,14 @@
 import { connect } from "@openware/tool-sdk";
+import { trackSession } from "@openware/tool-sdk/headless";
 import { render } from "solid-js/web";
-import { t } from "./text.ts";
+import { Frame } from "./app/frame.tsx";
+import { createSession } from "./headless.ts";
 import "./main.css";
 
-await connect();
+const openware = await connect();
+const session = trackSession(await createSession());
 const root = document.getElementById("root");
 
 if (root !== null) {
-	render(
-		() => (
-			<main>
-				<h1>{t("tool.name")}</h1>
-			</main>
-		),
-		root,
-	);
+	render(() => <Frame openware={openware} session={session} />, root);
 }

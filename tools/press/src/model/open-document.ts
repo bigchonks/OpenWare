@@ -1,0 +1,201 @@
+import type { PressHeaderKind } from "@openware/tool-sdk/headless";
+import type { Drawing } from "./drawing.ts";
+import { type Looks, readLooks } from "./looks.ts";
+import { findPart, type OfficePackage, readPart, relatedPart, relationshipsOf } from "./package.ts";
+import { isOn } from "./properties.ts";
+import { readSections, type Section } from "./sections.ts";
+import { type ParagraphBlock, paragraphsWithin, readStory, type Story } from "./stories.ts";
+import { findChild } from "./xml.ts";
+
+/** A section with the headers and footers its pages show, those it takes from the one before among them. */
+export interface OpenSection extends Section {
+	readonly shown: {
+		readonly header: Readonly<Partial<Record<PressHeaderKind, Story>>>;
+		readonly footer: Readonly<Partial<Record<PressHeaderKind, Story>>>;
+	};
+}
+
+/** An object where it is anchored in the text. */
+export interface AnchoredDrawing {
+	readonly drawing: Drawing;
+	readonly paragraph: ParagraphBlock;
+	/** The offset of its character in line, or of its anchor. */
+	readonly offset: number;
+	/** The text of the object, and of those inside it that hold one, by their names. */
+	readonly stories: ReadonlyMap<string, Story>;
+}
+
+/** What an open package holds, read as a document. */
+export interface OpenDocument {
+	readonly pack: OfficePackage;
+	/** The path of its main part. */
+	readonly main: string;
+	readonly looks: Looks;
+	readonly body: Story;
+	readonly sections: readonly OpenSection[];
+	/** Every text but the cells', the body first, as the state lists them. */
+	readonly stories: readonly Story[];
+	/** The objects of every text, in the order of the text. */
+	readonly drawings: readonly AnchoredDrawing[];
+}
+
+const HEADER_KINDS: readonly PressHeaderKind[] = ["primary", "first", "even"];
+
+/** How deep texts may be inside one another, as a text box in a cell of a text box is. */
+const MOST_NESTED = 12;
+
+type Shown = Partial<Record<PressHeaderKind, Story>>;
+
+/** Reads the headers and footers of the sections, each taking what it lacks from the one before. */
+class SectionReader {
+	private readonly pack: OfficePackage;
+	private readonly targets: ReadonlyMap<string, string>;
+	private readonly evenDiffers: boolean;
+
+	constructor(pack: OfficePackage, main: string) {
+		const settings = relatedPart(pack, main, "settings");
+		const root = settings === undefined ? undefined : findPart(pack, settings);
+		this.pack = pack;
+		this.targets = new Map(relationshipsOf(pack, main).map(({ id, target }) => [id, target]));
+		this.evenDiffers = isOn(findChild(root, "w:evenAndOddHeaders"));
+	}
+
+	read(sections: readonly Section[]): OpenSection[] {
+		let before: { header: Shown; footer: Shown } = { header: {}, footer: {} };
+		return sections.map((section, index) => {
+			const number = index + 1;
+			before = {
+				header: { ...before.header, ...this.own(section, "header") },
+				footer: { ...before.footer, ...this.own(section, "footer") },
+			};
+			const shown = {
+				header: this.used(before.header, section, (kind) => ({ header: kind, section: number })),
+				footer: this.used(before.footer, section, (kind) => ({ footer: kind, section: number })),
+			};
+			return { ...section, shown };
+		});
+	}
+
+	private own(section: Section, side: "header" | "footer"): Shown {
+		const ids = side === "header" ? section.headers : section.footers;
+		return Object.fromEntries(
+			Object.entries(ids).flatMap(([kind, id]) => {
+				const part = this.targets.get(id);
+				const root = part === undefined ? undefined : findPart(this.pack, part);
+				if (part === undefined || root === undefined) return [];
+				const plain = { tableStyle: undefined, automatic: undefined };
+				return [[kind, readStory({ where: null, part, trail: [root], ...plain })]];
+			}),
+		);
+	}
+
+	/** The kinds a section shows, each named as that section's. */
+	private used(
+		all: Shown,
+		section: Section,
+		where: (kind: PressHeaderKind) => NonNullable<Story["where"]>,
+	): Shown {
+		const on = { primary: true, first: section.firstDiffers, even: this.evenDiffers };
+		return Object.fromEntries(
+			HEADER_KINDS.flatMap((kind) => {
+				const story = all[kind];
+				if (story === undefined || !on[kind]) return [];
+				return [[kind, readStory({ ...story, where: where(kind) })]];
+			}),
+		);
+	}
+}
+
+function textsOf(drawing: Drawing, story: Story, trail: Story["trail"]): [string, Story][] {
+	const own = drawing.text;
+	const inside = drawing.children.flatMap((child) => textsOf(child, story, trail));
+	if (own === undefined) return inside;
+	const text = readStory({
+		where: { object: drawing.name },
+		part: story.part,
+		trail: [...trail, ...own.trail],
+		tableStyle: undefined,
+		automatic: own.automatic,
+	});
+	return [[drawing.name, text], ...inside];
+}
+
+/** The elements from `from` down to `to`, without either; empty when `to` is not in `from`. */
+function pathTo(from: Story["trail"][number], to: Story["trail"][number]): Story["trail"] {
+	for (const child of from.children) {
+		if (typeof child === "string") continue;
+		if (child === to) return [];
+		const below = pathTo(child, to);
+		if (below.length > 0 || child.children.includes(to)) return [child, ...below];
+	}
+	return [];
+}
+
+/** An object with names that no other object of the document has, its children's too. */
+function withOwnNames(drawing: Drawing, taken: Set<string>): Drawing {
+	let name = drawing.name;
+	for (let number = 2; taken.has(name); number += 1) name = `${drawing.name} (${number})`;
+	taken.add(name);
+	const children = drawing.children.map((child) => withOwnNames(child, taken));
+	return { ...drawing, name, children };
+}
+
+/** The objects anchored in a text and in the texts of those objects. */
+function drawingsIn(story: Story, looks: Looks, taken: Set<string>, depth = 0): AnchoredDrawing[] {
+	if (depth > MOST_NESTED) return [];
+	return paragraphsWithin(story).flatMap((paragraph) =>
+		looks.paragraph(paragraph).pieces.flatMap((piece) => {
+			if (piece.element.name !== "w:drawing") return [];
+			const { story: around, element } = paragraph;
+			const read = looks.drawing(piece.element, around.part);
+			if (read === undefined) return [];
+			const drawing = withOwnNames(read, taken);
+			const holder = [...holdersOf(paragraph), element, ...pathTo(element, piece.element)];
+			const stories = new Map(textsOf(drawing, around, holder));
+			const inside = [...stories.values()].flatMap((each) =>
+				drawingsIn(each, looks, taken, depth + 1),
+			);
+			return [{ drawing, paragraph, offset: piece.start, stories }, ...inside];
+		}),
+	);
+}
+
+/** The elements from a part's root down to the one that holds a paragraph. */
+function holdersOf({ element, story }: ParagraphBlock): Story["trail"] {
+	const root = story.trail.at(-1);
+	if (root === undefined || root.children.includes(element)) return story.trail;
+	return [...story.trail, ...pathTo(root, element)];
+}
+
+function readDocument(pack: OfficePackage): OpenDocument {
+	const main = relatedPart(pack, "", "officeDocument") ?? "";
+	const root = readPart(pack, main);
+	const holder = findChild(root, "w:body");
+	if (root.name !== "w:document" || holder === undefined) throw new Error("It is no document");
+	const looks = readLooks(pack, main);
+	const plain = { tableStyle: undefined, automatic: undefined };
+	const body = readStory({ where: null, part: main, trail: [root, holder], ...plain });
+	const sections = new SectionReader(pack, main).read(readSections(holder, body.paragraphs));
+	const outside = sections.flatMap(({ shown }) => [
+		...Object.values(shown.header),
+		...Object.values(shown.footer),
+	]);
+	const parts = outside.filter(
+		(one, at) => outside.findIndex((each) => each.part === one.part) === at,
+	);
+	const names = new Set<string>();
+	const drawings = [body, ...parts].flatMap((story) => drawingsIn(story, looks, names));
+	const texts = drawings.flatMap(({ stories }) => [...stories.values()]);
+	return { pack, main, looks, body, sections, stories: [body, ...outside, ...texts], drawings };
+}
+
+const documents = new WeakMap<OfficePackage, OpenDocument>();
+
+/** Reads a package as a document. Throws when it is none. */
+export function openDocument(pack: OfficePackage): OpenDocument {
+	const known = documents.get(pack);
+	if (known !== undefined) return known;
+	const read = readDocument(pack);
+	documents.set(pack, read);
+	return read;
+}

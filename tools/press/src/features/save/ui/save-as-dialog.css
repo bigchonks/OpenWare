@@ -1,0 +1,20 @@
+.save-as-dialog {
+	inline-size: min(28rem, 100%);
+}
+
+.save-as-dialog__form {
+	display: grid;
+	gap: var(--openware-space-3);
+}
+
+.save-as-dialog :is(h2, p) {
+	margin: 0;
+	overflow-wrap: anywhere;
+}
+
+.save-as-dialog__buttons {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: flex-end;
+	gap: var(--openware-space-2);
+}

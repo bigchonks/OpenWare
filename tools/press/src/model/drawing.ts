@@ -1,0 +1,286 @@
+import type { PressObject, PressObjectKind, PressWrapping } from "@openware/tool-sdk/headless";
+import { colourInside, type DrawingContext, type DrawnColour } from "./drawing-colour.ts";
+import {
+	type DrawnFill,
+	type DrawnLine,
+	imageOf,
+	NO_FILL,
+	ownFill,
+	readLine,
+	referencedFill,
+} from "./fill.ts";
+import { pointsOf } from "./units.ts";
+import {
+	booleanAttribute,
+	childElements,
+	findChild,
+	numberAttribute,
+	textInside,
+	type XmlElement,
+} from "./xml.ts";
+
+/** Where one axis of a floating object is measured from. */
+interface AxisPosition {
+	/** Its relativeFrom, such as page, margin, column or paragraph. */
+	readonly from: string;
+	readonly offset: number;
+	/** Its wp:align, such as right, in place of the offset. */
+	readonly align: string | undefined;
+}
+
+/** The text of an object. */
+interface ObjectText {
+	/** The elements from the drawing down to the w:txbxContent. */
+	readonly trail: readonly XmlElement[];
+	readonly insets: { left: number; top: number; right: number; bottom: number };
+	/** Its wps:bodyPr's anchor: t, ctr or b. */
+	readonly anchor: string;
+	/** The colour its shape style gives its automatic text. */
+	readonly automatic: DrawnColour | undefined;
+}
+
+/** An object as the state tells it, but for where it stands, with what drawing it takes. */
+export interface Drawing
+	extends Pick<PressObject, "name" | "kind" | "width" | "height" | "rotation" | "flipH" | "flipV"> {
+	/** The w:drawing, or in a group the element that draws it. */
+	readonly element: XmlElement;
+	readonly wrapping: PressWrapping;
+	readonly fill: DrawnFill;
+	readonly line: DrawnLine;
+	/** Its a:prstGeom's prst, such as rect or ellipse. */
+	readonly geometry: string;
+	/** The path of the picture it shows. */
+	readonly image: string | null;
+	readonly altText: string;
+	readonly hidden: boolean;
+	readonly text: ObjectText | undefined;
+	/** Its place among the floating objects, the larger ones in front. */
+	readonly order: number;
+	readonly horizontal: AxisPosition;
+	readonly vertical: AxisPosition;
+	/** Its corner measured from the outermost object's, in a group. */
+	readonly left: number;
+	readonly top: number;
+	readonly children: readonly Drawing[];
+}
+
+const KINDS: Readonly<Record<string, PressObjectKind>> = {
+	"pic:pic": "picture",
+	"wpg:wgp": "group",
+	"wpg:grpSp": "group",
+	"wpc:wpc": "canvas",
+	"c:chart": "chart",
+	"dgm:relIds": "smartart",
+	"w14:contentPart": "ink",
+};
+
+/** The path to the properties and to the names of each element that draws an object. */
+const PATHS: Readonly<Record<string, { properties: string; names: string }>> = {
+	"wps:wsp": { properties: "wps:spPr", names: "wps:cNvPr" },
+	"pic:pic": { properties: "pic:spPr", names: "pic:nvPicPr/pic:cNvPr" },
+	"wpg:wgp": { properties: "wpg:grpSpPr", names: "wpg:cNvPr" },
+	"wpg:grpSp": { properties: "wpg:grpSpPr", names: "wpg:cNvPr" },
+	"wpg:graphicFrame": { properties: "", names: "wpg:cNvPr" },
+	"w14:contentPart": { properties: "", names: "w14:nvContentPartPr/w14:cNvPr" },
+};
+
+const CONNECTORS = /^(line|straightConnector|bentConnector|curvedConnector)/;
+
+const WRAPS: Readonly<Record<string, PressWrapping>> = {
+	"wp:wrapSquare": "square",
+	"wp:wrapTight": "tight",
+	"wp:wrapThrough": "through",
+	"wp:wrapTopAndBottom": "top-and-bottom",
+};
+
+/** How a group places what it holds. */
+interface Scale {
+	readonly left: number;
+	readonly top: number;
+	readonly fromX: number;
+	readonly fromY: number;
+	readonly x: number;
+	readonly y: number;
+}
+
+function kindOf(graphic: XmlElement): PressObjectKind {
+	const known = KINDS[graphic.name];
+	if (known !== undefined) return known;
+	if (graphic.name !== "wps:wsp") return "other";
+	if (booleanAttribute(findChild(graphic, "wps:cNvSpPr"), "txBox")) return "text-box";
+	const preset = findChild(graphic, "wps:spPr/a:prstGeom")?.attributes.prst ?? "";
+	const connects = findChild(graphic, "wps:cNvCnPr") !== undefined;
+	return connects || CONNECTORS.test(preset) ? "connector" : "shape";
+}
+
+function length(holder: XmlElement | undefined, name: string, usual = 0): number {
+	return pointsOf(numberAttribute(holder, name, usual));
+}
+
+/** Reads the text of the object that the last element of `trail` draws. */
+function readText(trail: readonly XmlElement[], context: DrawingContext): ObjectText | undefined {
+	const graphic = trail.at(-1);
+	const box = findChild(graphic, "wps:txbx");
+	const content = findChild(box, "w:txbxContent");
+	if (box === undefined || content === undefined) return undefined;
+	const body = findChild(graphic, "wps:bodyPr");
+	return {
+		trail: [...trail, box, content],
+		insets: {
+			left: length(body, "lIns", 91_440),
+			top: length(body, "tIns", 45_720),
+			right: length(body, "rIns", 91_440),
+			bottom: length(body, "bIns", 45_720),
+		},
+		anchor: body?.attributes.anchor ?? "t",
+		automatic: colourInside(findChild(graphic, "wps:style/a:fontRef"), context),
+	};
+}
+
+/** What an element that draws an object says of its look; `trail` leads from the drawing to it. */
+function readLook(graphic: XmlElement, trail: readonly XmlElement[], context: DrawingContext) {
+	const properties = findChild(graphic, PATHS[graphic.name]?.properties ?? "");
+	const frame = findChild(properties, "a:xfrm");
+	const style = findChild(graphic, "wps:style");
+	const isPicture = graphic.name === "pic:pic";
+	const turned = numberAttribute(frame, "rot", 0) / 60_000;
+	return {
+		kind: kindOf(graphic),
+		rotation: ((turned % 360) + 360) % 360,
+		flipH: booleanAttribute(frame, "flipH") ?? false,
+		flipV: booleanAttribute(frame, "flipV") ?? false,
+		fill:
+			ownFill(properties, context) ??
+			(isPicture ? NO_FILL : referencedFill(findChild(style, "a:fillRef"), context)),
+		line: readLine(findChild(properties, "a:ln"), findChild(style, "a:lnRef"), context),
+		geometry: findChild(properties, "a:prstGeom")?.attributes.prst ?? "rect",
+		image: isPicture ? imageOf(findChild(graphic, "pic:blipFill"), context) : null,
+		text: readText(trail, context),
+	};
+}
+
+function scaleOf(frame: XmlElement | undefined, corner: { left: number; top: number }): Scale {
+	const outer = findChild(frame, "a:ext");
+	const origin = findChild(frame, "a:chOff");
+	const inner = findChild(frame, "a:chExt");
+	const ratio = (name: string) => {
+		const inside = numberAttribute(inner, name, 0);
+		return inside === 0 ? 1 : numberAttribute(outer, name, 0) / inside;
+	};
+	const from = { fromX: length(origin, "x"), fromY: length(origin, "y") };
+	return { ...corner, ...from, x: ratio("cx"), y: ratio("cy") };
+}
+
+/** The names of an object and whether it is hidden. */
+function readNames(names: XmlElement | undefined) {
+	return {
+		name: names?.attributes.name ?? "",
+		altText: names?.attributes.descr ?? "",
+		hidden: booleanAttribute(names, "hidden") ?? false,
+	};
+}
+
+type Outer = Pick<Drawing, "wrapping" | "order" | "horizontal" | "vertical">;
+
+function readChild(graphic: XmlElement, scale: Scale, around: Around): Drawing {
+	const paths = PATHS[graphic.name];
+	const frame =
+		findChild(graphic, `${paths?.properties}/a:xfrm`) ??
+		findChild(graphic, "wpg:xfrm") ??
+		findChild(graphic, "w14:xfrm");
+	const corner = {
+		left: scale.left + (length(findChild(frame, "a:off"), "x") - scale.fromX) * scale.x,
+		top: scale.top + (length(findChild(frame, "a:off"), "y") - scale.fromY) * scale.y,
+	};
+	const inner = scaleOf(frame, corner);
+	const nested = { ...inner, x: inner.x * scale.x, y: inner.y * scale.y };
+	const trail = [...around.trail, graphic];
+	const isGroup = kindOf(graphic) === "group";
+	return {
+		...readLook(graphic, trail, around.context),
+		...readNames(findChild(graphic, paths?.names ?? "")),
+		...around.outer,
+		...corner,
+		element: graphic,
+		width: length(findChild(frame, "a:ext"), "cx") * scale.x,
+		height: length(findChild(frame, "a:ext"), "cy") * scale.y,
+		children: isGroup ? readChildren(graphic, nested, { ...around, trail }) : [],
+	};
+}
+
+interface Around {
+	readonly outer: Outer;
+	readonly context: DrawingContext;
+	/** The elements from the drawing down to the group. */
+	readonly trail: readonly XmlElement[];
+}
+
+function readChildren(group: XmlElement, scale: Scale, around: Around): Drawing[] {
+	return childElements(group).flatMap((child) => {
+		if (child.name === "mc:AlternateContent") {
+			const choice = findChild(child, "mc:Choice");
+			if (choice === undefined) return [];
+			return readChildren(choice, scale, { ...around, trail: [...around.trail, child, choice] });
+		}
+		return Object.hasOwn(PATHS, child.name) ? [readChild(child, scale, around)] : [];
+	});
+}
+
+function readPosition(frame: XmlElement, axis: "H" | "V"): AxisPosition {
+	const position = findChild(frame, `wp:position${axis}`);
+	const align = findChild(position, "wp:align");
+	const offset = Number.parseFloat(textInside(findChild(position, "wp:posOffset")));
+	return {
+		from: position?.attributes.relativeFrom ?? "page",
+		offset: Number.isFinite(offset) ? pointsOf(offset) : 0,
+		align: align === undefined ? undefined : textInside(align).trim(),
+	};
+}
+
+function wrappingOf(frame: XmlElement): PressWrapping {
+	if (frame.name === "wp:inline") return "in-line";
+	const wrap = childElements(frame).find((child) => WRAPS[child.name] !== undefined);
+	if (wrap !== undefined) return WRAPS[wrap.name] ?? "square";
+	return booleanAttribute(frame, "behindDoc") ? "behind" : "in-front";
+}
+
+/** The elements from a drawing down to the one that draws its object. */
+function graphicTrail(drawing: XmlElement): XmlElement[] {
+	const trail = [drawing];
+	for (const step of ["", "a:graphic", "a:graphicData", "", "mc:Choice", ""]) {
+		const parent = trail.at(-1);
+		const next = step === "" ? childElements(parent)[0] : findChild(parent, step);
+		if (next === undefined) break;
+		trail.push(next);
+		if (parent?.name === "a:graphicData" && next.name !== "mc:AlternateContent") break;
+	}
+	return trail;
+}
+
+/** Reads the object of a w:drawing, or undefined when it holds none. */
+export function readDrawing(drawing: XmlElement, context: DrawingContext): Drawing | undefined {
+	const trail = graphicTrail(drawing);
+	const [, frame] = trail;
+	const graphic = trail.at(-1);
+	if (frame === undefined || graphic === undefined) return undefined;
+	const look = readLook(graphic, trail, context);
+	const outer: Outer = {
+		wrapping: wrappingOf(frame),
+		order: numberAttribute(frame, "relativeHeight", 0),
+		horizontal: readPosition(frame, "H"),
+		vertical: readPosition(frame, "V"),
+	};
+	const scale = scaleOf(findChild(graphic, "wpg:grpSpPr/a:xfrm"), { left: 0, top: 0 });
+	const holds = look.kind === "group" || look.kind === "canvas";
+	return {
+		...look,
+		...readNames(findChild(frame, "wp:docPr")),
+		...outer,
+		element: drawing,
+		left: 0,
+		top: 0,
+		width: length(findChild(frame, "wp:extent"), "cx"),
+		height: length(findChild(frame, "wp:extent"), "cy"),
+		children: holds ? readChildren(graphic, scale, { outer, context, trail }) : [],
+	};
+}

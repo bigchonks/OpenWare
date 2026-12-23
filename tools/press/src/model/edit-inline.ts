@@ -1,0 +1,244 @@
+import { type Inline, OBJECT, type Piece, readElements, type Span, takesText } from "./inline.ts";
+import {
+	childElements,
+	element,
+	findChild,
+	textInside,
+	withChildren,
+	type XmlElement,
+} from "./xml.ts";
+
+/** A stretch of a paragraph's characters. */
+export interface Stretch {
+	readonly from: number;
+	readonly to: number;
+}
+
+type Halves = readonly [XmlElement[], XmlElement[]];
+
+/** The marks that end something, which stay with the text before them. */
+const ENDS = new Set(["w:bookmarkEnd", "w:commentRangeEnd", "w:permEnd", "w:proofErr"]);
+/** The elements without text that deleting the text around them keeps. */
+const KEPT = new Set([
+	"w:bookmarkStart",
+	"w:bookmarkEnd",
+	"w:commentRangeStart",
+	"w:commentRangeEnd",
+	"w:permStart",
+	"w:permEnd",
+]);
+const FIELD_PARTS = new Set(["w:fldChar", "w:instrText", "w:delInstrText"]);
+/** The elements of a run that are nothing but characters. */
+const PLAIN = new Set(["w:t", "w:tab", "w:br", "w:cr", "w:noBreakHyphen", "w:softHyphen"]);
+
+/** A w:t holding `text`. */
+function textElement(text: string, name = "w:t"): XmlElement {
+	return element(name, { "xml:space": "preserve" }, [text]);
+}
+
+function isProperties(name: string): boolean {
+	return name.endsWith("Pr");
+}
+
+/** The elements of a run without its properties. */
+function runContent(run: XmlElement): XmlElement[] {
+	return childElements(run).filter((each) => each.name !== "w:rPr");
+}
+
+function endsSomething({ element: each }: Span): boolean {
+	if (ENDS.has(each.name)) return true;
+	if (each.name !== "w:r") return false;
+	return runContent(each).every(
+		(part) => part.name === "w:commentReference" || part.attributes["w:fldCharType"] === "end",
+	);
+}
+
+/** Splits an element whose characters stand on both sides of `offset`. */
+function splitSpan(span: Span, offset: number): Halves {
+	const { element: whole, start, children } = span;
+	if (children.length === 0) {
+		if (whole.name !== "w:t" && whole.name !== "w:delText") return [[whole], []];
+		const text = textInside(whole);
+		const at = offset - start;
+		return [
+			[textElement(text.slice(0, at), whole.name)],
+			[textElement(text.slice(at), whole.name)],
+		];
+	}
+	if (whole.name === "mc:AlternateContent") return [[whole], []];
+	const properties = children.filter((each) => isProperties(each.element.name));
+	const shared = properties.map((each) => each.element);
+	const rest = children.filter((each) => !properties.includes(each));
+	const [before, after] = splitSpans(rest, offset);
+	return [
+		[withChildren(whole, [...shared, ...before])],
+		[withChildren(whole, [...shared, ...after])],
+	];
+}
+
+/** Splits what stands in a paragraph at an offset. */
+export function splitSpans(spans: readonly Span[], offset: number): Halves {
+	const before: XmlElement[] = [];
+	const after: XmlElement[] = [];
+	for (const span of spans) {
+		const empty = span.start === span.end;
+		const isBefore = empty
+			? span.end < offset || (endsSomething(span) && after.length === 0 && span.end === offset)
+			: span.end <= offset;
+		if (isBefore) before.push(span.element);
+		else if (span.start >= offset) after.push(span.element);
+		else {
+			const [left, right] = splitSpan(span, offset);
+			before.push(...left);
+			after.push(...right);
+		}
+	}
+	return [before, after];
+}
+
+function sameProperties(one: XmlElement, other: XmlElement): boolean {
+	const written = (run: XmlElement) => JSON.stringify(findChild(run, "w:rPr")?.children ?? []);
+	return written(one) === written(other);
+}
+
+function isPlainRun(run: XmlElement): boolean {
+	return run.name === "w:r" && runContent(run).every((each) => PLAIN.has(each.name));
+}
+
+function joinTexts(parts: readonly XmlElement[]): XmlElement[] {
+	const joined: XmlElement[] = [];
+	for (const part of parts) {
+		const last = joined.at(-1);
+		if (last?.name === "w:t" && part.name === "w:t") {
+			joined[joined.length - 1] = textElement(textInside(last) + textInside(part));
+		} else joined.push(part);
+	}
+	return joined;
+}
+
+/** Runs of the same formatting next to each other as one run. */
+function joinRuns(elements: readonly XmlElement[]): XmlElement[] {
+	const joined: XmlElement[] = [];
+	for (const each of elements) {
+		const last = joined.at(-1);
+		const fits = last !== undefined && isPlainRun(last) && isPlainRun(each);
+		if (fits && sameProperties(last, each)) {
+			const own = childElements(last).filter((part) => part.name === "w:rPr");
+			const content = joinTexts([...runContent(last), ...runContent(each)]);
+			joined[joined.length - 1] = withChildren(last, [...own, ...content]);
+		} else joined.push(each);
+	}
+	return joined;
+}
+
+function descendants(parent: XmlElement): XmlElement[] {
+	return childElements(parent).flatMap((each) => [each, ...descendants(each)]);
+}
+
+/** Whether every field that begins in the elements ends in them. */
+function holdsWholeFields(elements: readonly XmlElement[]): boolean {
+	const marks = elements.flatMap(descendants).map((each) => each.attributes["w:fldCharType"]);
+	const count = (kind: string) => marks.filter((each) => each === kind).length;
+	return count("begin") === count("end");
+}
+
+/** What is left of deleted elements: marks, comments, anchors of floating objects, and parts of fields that go on outside. */
+function remains(elements: readonly XmlElement[], keepFields: boolean): XmlElement[] {
+	return elements.flatMap((each) => {
+		if (KEPT.has(each.name)) return [each];
+		if (each.name !== "w:r") return remains(childElements(each), keepFields);
+		const anchors = readElements([each]).pieces.filter((piece) => piece.text === "");
+		const kept = runContent(each).filter(
+			(part) =>
+				part.name === "w:commentReference" ||
+				(keepFields && FIELD_PARTS.has(part.name)) ||
+				anchors.some(
+					(anchor) => anchor.element === part || descendants(part).includes(anchor.element),
+				),
+		);
+		const own = childElements(each).filter((part) => part.name === "w:rPr");
+		return kept.length === 0 ? [] : [withChildren(each, [...own, ...kept])];
+	});
+}
+
+/** The element that a change to a stretch stays inside, such as a link with more text than the stretch. */
+function enclosing(spans: readonly Span[], { from, to }: Stretch): Span | undefined {
+	return spans.find((span) => {
+		if (!takesText(span)) return false;
+		if (from === to) return span.start < from && to < span.end;
+		return span.start <= from && to <= span.end && to - from < span.end - span.start;
+	});
+}
+
+/** What stands in a paragraph with `added` in place of a stretch of its characters. */
+export function replaceStretch(
+	spans: readonly Span[],
+	stretch: Stretch,
+	added: readonly XmlElement[],
+): XmlElement[] {
+	const holder = enclosing(spans, stretch);
+	if (holder !== undefined) {
+		const own = holder.children.filter((each) => isProperties(each.element.name));
+		const rest = holder.children.filter((each) => !own.includes(each));
+		const inside = [...own.map((each) => each.element), ...replaceStretch(rest, stretch, added)];
+		return spans.map((span) =>
+			span === holder ? withChildren(span.element, inside) : span.element,
+		);
+	}
+	const [before, rest] = splitSpans(spans, stretch.from);
+	const length = stretch.to - stretch.from;
+	const [removed, after] = length === 0 ? [[], rest] : splitSpans(readElements(rest).spans, length);
+	const left = remains(removed, !holdsWholeFields(removed));
+	const edges = [...before.slice(-1), ...added, ...left, ...after.slice(0, 1)];
+	return [...before.slice(0, -1), ...joinRuns(edges), ...after.slice(1)];
+}
+
+/** Text without the characters a file cannot hold. */
+export function cleanText(text: string): string {
+	return text
+		.replace(/\r\n?/g, "\n")
+		.replace(/\p{Cc}|[\uFFFE\uFFFF]/gu, (character) =>
+			/[\t\n\v\f]/.test(character) ? character : "",
+		);
+}
+
+const BREAKS: Readonly<Record<string, XmlElement>> = {
+	"\t": element("w:tab"),
+	"\v": element("w:br"),
+	"\f": element("w:br", { "w:type": "page" }),
+};
+
+/** A run of one line of text with the formatting `properties`, or none for no text. */
+export function textRuns(text: string, properties: XmlElement | undefined): XmlElement[] {
+	const parts = text.split(/([\t\v\f])/).filter((part) => part !== "");
+	if (parts.length === 0) return [];
+	const content = parts.map((part) => BREAKS[part] ?? textElement(part));
+	const own = properties === undefined ? [] : [properties];
+	return [element("w:r", {}, [...own, ...content])];
+}
+
+/** A run's own properties without the changes tracked in them, or undefined when that leaves none. */
+export function plainProperties(properties: XmlElement | undefined): XmlElement | undefined {
+	const kept = childElements(properties).filter(
+		(each) => !["w:rPrChange", "w:ins", "w:del", "w:moveFrom", "w:moveTo"].includes(each.name),
+	);
+	return kept.length === 0 ? undefined : element("w:rPr", {}, kept);
+}
+
+/** Whether typing next to a piece goes on in its formatting, as it does not after a link or a note's mark. */
+function passesOn(piece: Piece): boolean {
+	return !piece.inLink && piece.text !== OBJECT && piece.text !== "";
+}
+
+/** The properties of the run that text typed in place of a stretch takes them from. */
+export function propertiesFor({ pieces }: Inline, { from, to }: Stretch): XmlElement | undefined {
+	const isAt = (piece: Piece, offset: number) =>
+		piece.start <= offset && offset < piece.start + piece.text.length;
+	const inLink = pieces.find((piece) => piece.inLink && piece.start < from && isAt(piece, from));
+	const usable = pieces.filter(passesOn);
+	const before = usable.findLast((piece) => piece.start < from);
+	const after = usable.find((piece) => piece.start + piece.text.length > from);
+	const selected = usable.find((piece) => isAt(piece, from));
+	const source = from === to ? (inLink ?? before ?? after) : (selected ?? before ?? after);
+	return plainProperties(findChild(source?.run, "w:rPr"));
+}
