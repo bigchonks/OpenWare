@@ -18,6 +18,7 @@ import {
 } from "./document.ts";
 import { type Drawing, holdsObject } from "./drawing.ts";
 import { shownLooks } from "./format-text.ts";
+import { formattingMarks } from "./formatting-marks.ts";
 import { readInline } from "./inline.ts";
 import { type Layout, layOut, type PlacedLine, type PlacedObject } from "./layout.ts";
 import type { LookedPiece } from "./looks.ts";
@@ -67,9 +68,9 @@ type ObjectState = Pick<
 	| "line"
 > & { readonly children: readonly ObjectState[] };
 
-/** The layout of the document that is open. */
+/** The layout of the document that is open, as it is looked at now. */
 export function currentLayout(): Layout {
-	return layOut(currentDocument());
+	return layOut(currentDocument(), formattingMarks());
 }
 
 /** The first page that shows a paragraph, from 1. */
@@ -132,7 +133,7 @@ function sectionState({ width, height, orientation, margins }: OpenSection) {
 	return { width, height, orientation, margins };
 }
 
-/** The text of a page's lines, "\n" between paragraphs, without hidden text and breaks. */
+/** The text of a page's lines, "\n" between paragraphs, without breaks and the hidden text that does not show. */
 function textOf(layout: Layout, lines: readonly PlacedLine[]): string {
 	const parts: string[] = [];
 	let block: ParagraphBlock | undefined;
@@ -140,7 +141,7 @@ function textOf(layout: Layout, lines: readonly PlacedLine[]): string {
 		const { pieces } = layout.document.looks.paragraph(box.block);
 		const { start, end } = box.line;
 		const text = pieces
-			.filter((piece) => !piece.look.hidden)
+			.filter((piece) => !piece.look.hidden || layout.showsMarks)
 			.map((piece) =>
 				piece.text.slice(Math.max(0, start - piece.start), Math.max(0, end - piece.start)),
 			)
@@ -285,6 +286,7 @@ export function documentState() {
 		pages: pageStates(layout),
 		selection: selectionState(layout, selection()),
 		fontBoxes: fontBoxes(),
+		formattingMarks: formattingMarks(),
 		undo: undoNames(),
 		redo: redoNames(),
 	};

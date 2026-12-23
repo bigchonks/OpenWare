@@ -3,6 +3,7 @@ import type { HeadlessSession } from "@openware/tool-sdk/headless";
 import { createMemo, onCleanup, onMount, Show } from "solid-js";
 import { alignmentActions } from "../features/alignment/index.ts";
 import { ColoursDialog, FontToolbar, fontActions } from "../features/font/index.ts";
+import { formattingMarksAction, LineMarks } from "../features/formatting-marks/index.ts";
 import { IndentMarkers, indentActions } from "../features/indents/index.ts";
 import { HorizontalRuler, rulerAction, rulerShown } from "../features/ruler-gridlines/index.ts";
 import { openSaveAs, requestSave, SaveAsDialog, savingAs } from "../features/save/index.ts";
@@ -54,13 +55,17 @@ function fileActions(host: Host) {
 	return { start, open, save, saveUnder };
 }
 
+/** What the Format menu is put together from. */
+interface FormatActions {
+	readonly font: ReturnType<typeof fontActions>;
+	readonly alignment: ReturnType<typeof alignmentActions>;
+	readonly spacing: readonly MenuAction[];
+	readonly indents: ReturnType<typeof indentActions>;
+	readonly marks: MenuAction;
+}
+
 /** The Format menu's items. */
-function formatMenu(
-	font: ReturnType<typeof fontActions>,
-	alignment: ReturnType<typeof alignmentActions>,
-	spacing: readonly MenuAction[],
-	indents: ReturnType<typeof indentActions>,
-): MenuAction[] {
+function formatMenu({ font, alignment, spacing, indents, marks }: FormatActions): MenuAction[] {
 	const text = [
 		...[font.bold, font.italic, font.underline, font.strikethrough],
 		...[font.subscript, font.superscript, font.increase, font.decrease],
@@ -75,6 +80,7 @@ function formatMenu(
 		{ label: t("spacing.menu"), submenu: spacing },
 		{ label: t("indents.menu"), submenu: Object.values(indents) },
 		{ ...font.clear, label: t("font.clear-menu") },
+		marks,
 	];
 }
 
@@ -100,7 +106,15 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Pres
 	const alignment = createMemo(() => alignmentActions(props.session, state()));
 	const spacing = createMemo(() => spacingActions(props.session, state()));
 	const indents = createMemo(() => indentActions(props.session, state()));
-	const format = () => formatMenu(font(), alignment(), spacing(), indents());
+	const marks = createMemo(() => formattingMarksAction(props.session, state()));
+	const format = () =>
+		formatMenu({
+			font: font(),
+			alignment: alignment(),
+			spacing: spacing(),
+			indents: indents(),
+			marks: marks(),
+		});
 	const select: MenuAction = { label: t("edit.select"), submenu: [selectAll] };
 	onMount(() => onCleanup(props.openware.files.onOffered(() => void requestOpen(host))));
 	return (
@@ -144,7 +158,10 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Pres
 			<div class="press-frame__workspace">
 				<DocumentInput session={props.session}>
 					<PointerSurface session={props.session}>
-						<DocumentPages layer={(page) => <SelectionLayer page={page} />} />
+						<DocumentPages
+							layer={(page) => <SelectionLayer page={page} />}
+							lineLayer={(placed) => <LineMarks placed={placed()} />}
+						/>
 					</PointerSurface>
 				</DocumentInput>
 			</div>
@@ -161,6 +178,7 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Pres
 					alignment(),
 					spacing(),
 					indents(),
+					{ marks: marks() },
 				].flatMap((each) => Object.values<MenuAction>(each))}
 			/>
 		</main>

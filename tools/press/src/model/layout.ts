@@ -55,6 +55,8 @@ export interface LaidPage {
 
 export interface Layout {
 	readonly document: OpenDocument;
+	/** Whether hidden text and optional hyphens take the room that formatting marks show them in. */
+	readonly showsMarks: boolean;
 	readonly pages: readonly LaidPage[];
 	/** The first page that shows each line of a paragraph, by the paragraph. */
 	readonly lines: ReadonlyMap<ParagraphBlock, readonly PlacedLine[]>;
@@ -90,15 +92,17 @@ interface Corner {
 /** Places the texts and objects of a document on its pages. */
 class LayoutBuilder {
 	private readonly document: OpenDocument;
+	private readonly showsMarks: boolean;
 	private readonly flow: Flow;
 	private readonly drafts: DraftPage[] = [];
 	private readonly byParagraph = new Map<ParagraphBlock, PlacedLine[]>();
 	private readonly byObject = new Map<AnchoredDrawing, PlacedObject>();
 	private readonly anchored = new Map<ParagraphBlock, AnchoredDrawing[]>();
 
-	constructor(document: OpenDocument) {
+	constructor(document: OpenDocument, showsMarks: boolean) {
 		this.document = document;
-		this.flow = new Flow(document);
+		this.showsMarks = showsMarks;
+		this.flow = new Flow(document, showsMarks);
 		for (const each of document.drawings) {
 			const same = this.anchored.get(each.paragraph) ?? [];
 			this.anchored.set(each.paragraph, [...same, each]);
@@ -106,7 +110,7 @@ class LayoutBuilder {
 	}
 
 	build(): Layout {
-		const { document, flow } = this;
+		const { document, showsMarks, flow } = this;
 		const paginator = new Paginator(document, flow);
 		for (const { section, regions } of paginator.pages()) {
 			const setup = document.sections[section];
@@ -121,6 +125,7 @@ class LayoutBuilder {
 		}
 		return {
 			document,
+			showsMarks,
 			pages: this.drafts.map((draft) => this.finishPage(draft)),
 			lines: this.byParagraph,
 			objects: [...this.byObject.values()],
@@ -321,12 +326,12 @@ function floatingCorner(
 
 const layouts = new WeakMap<OpenDocument, { version: number; layout: Layout }>();
 
-/** Lays a document out on its pages with the fonts loaded now. */
-export function layOut(document: OpenDocument): Layout {
+/** Lays a document out on its pages with the fonts loaded now, with room for its formatting marks or as it prints. */
+export function layOut(document: OpenDocument, showsMarks: boolean): Layout {
 	const version = fontVersion();
 	const known = layouts.get(document);
-	if (known?.version === version) return known.layout;
-	const layout = new LayoutBuilder(document).build();
+	if (known?.version === version && known.layout.showsMarks === showsMarks) return known.layout;
+	const layout = new LayoutBuilder(document, showsMarks).build();
 	layouts.set(document, { version, layout });
 	return layout;
 }

@@ -1,6 +1,7 @@
 import type { HeadlessSession } from "@openware/tool-sdk/headless";
 import { commands as aligning } from "./features/alignment/state.ts";
 import { commands as formatting, startFontChoices } from "./features/font/state.ts";
+import { commands as marking } from "./features/formatting-marks/state.ts";
 import { commands as indenting } from "./features/indents/state.ts";
 import { saveDocument, saveSettings } from "./features/save/state.ts";
 import { commands as selecting } from "./features/selection/state.ts";
@@ -36,6 +37,7 @@ const COMMANDS = new Map<string, Command>(
 		...aligning,
 		...spacing,
 		...indenting,
+		...marking,
 		...undoing,
 		...tracking,
 		"dialog.settings": { run: dialogSettings },

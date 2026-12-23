@@ -1,0 +1,135 @@
+import type { HeadlessSession } from "@openware/tool-sdk/headless";
+import { optionalFlag } from "../../model/arguments.ts";
+import type { Commands } from "../../model/command.ts";
+import { type CommandState, commandActions } from "../../model/command-actions.ts";
+import { currentDocument } from "../../model/document.ts";
+import { formattingMarks, setFormattingMarks } from "../../model/formatting-marks.ts";
+import type { PlacedLine } from "../../model/layout.ts";
+import type { Line } from "../../model/lines.ts";
+import type { MenuAction } from "../../model/menu-action.ts";
+import { isCell } from "../../model/places.ts";
+import { currentLayout } from "../../model/state.ts";
+import type { ParagraphBlock } from "../../model/stories.ts";
+import { t } from "../../text.ts";
+import { type CharacterMark, characterMarks } from "./logic/character-marks.ts";
+
+export const commands: Commands = {
+	"view.formatting-marks": {
+		run(args) {
+			setFormattingMarks(optionalFlag(args, "on") ?? !formattingMarks());
+		},
+		pressed: () => (formattingMarks() ? t("marks.show") : undefined),
+	},
+};
+
+/** The action of the Paragraph toolbar, the Format menu and the keys, as the session's state has it now. */
+export function formattingMarksAction(session: HeadlessSession, state: CommandState): MenuAction {
+	const { toggle } = commandActions(session, state);
+	return toggle("view.formatting-marks", t("marks.show"), "Ctrl+Shift+8");
+}
+
+/** A part of a line, in points from the left edge of its column. */
+interface Span {
+	readonly left: number;
+	readonly width: number;
+}
+
+/** The mark of a break that starts a page, a column or a section, drawn across the rest of its line. */
+interface BreakMark extends Span {
+	readonly name: string;
+	readonly isSection: boolean;
+}
+
+/** The marks of one line of text. */
+interface MarkedLine {
+	readonly characters: readonly CharacterMark[];
+	/** Where its hidden text stands. */
+	readonly hidden: readonly Span[];
+	readonly breaks: readonly BreakMark[];
+	/** Whether a floating object is anchored to the paragraph that it starts. */
+	readonly hasAnchor: boolean;
+}
+
+/** The least width a break is drawn in, past the column's edge where the text leaves less: room for the name of a page or column break. */
+const LEAST_BREAK = 72;
+
+/** The width of a paragraph's mark in sizes of its text. */
+const END_WIDTH = 0.6;
+
+/** The rest of a column from a place on. */
+function restOfColumn(left: number, columnWidth: number): Span {
+	return { left, width: Math.max(LEAST_BREAK, columnWidth - left) };
+}
+
+/** The page or column break that ends a line, or undefined for a line that ends otherwise. */
+function lineBreak(line: Line, columnWidth: number): BreakMark | undefined {
+	if (line.ended !== "page" && line.ended !== "column") return undefined;
+	return {
+		...restOfColumn(line.left + line.width, columnWidth),
+		name: line.ended === "page" ? t("marks.page-break") : t("marks.column-break"),
+		isSection: false,
+	};
+}
+
+/** The name of a section break by how the section after it starts. */
+function sectionBreakName(start: string): string {
+	switch (start) {
+		case "continuous":
+			return t("marks.section-continuous");
+		case "evenPage":
+			return t("marks.section-even-page");
+		case "oddPage":
+			return t("marks.section-odd-page");
+		case "nextColumn":
+			return t("marks.section-next-column");
+		default:
+			return t("marks.section-next-page");
+	}
+}
+
+/** The name of the section break that a paragraph's end holds, or undefined when it holds none. */
+function sectionBreakAt({ story, number }: ParagraphBlock): string | undefined {
+	if (story.where !== null) return undefined;
+	const { sections } = currentDocument();
+	const at = sections.findIndex(({ last }) => last === number);
+	const next = at < 0 ? undefined : sections[at + 1];
+	return next && sectionBreakName(next.start);
+}
+
+/** The mark of a paragraph's end, or of its cell's end after the last paragraph there. */
+function endMark(block: ParagraphBlock, left: number): CharacterMark {
+	const { story } = block;
+	const endsCell = isCell(story.where) && story.blocks.at(-1) === block;
+	const { size } = currentLayout().document.looks.paragraph(block).mark;
+	return { symbol: endsCell ? "¤" : "¶", left, width: size * END_WIDTH, size, shift: 0 };
+}
+
+/** The marks that a paragraph's last line ends with, from `left` on. */
+function endMarks(block: ParagraphBlock, left: number, columnWidth: number) {
+	const mark = endMark(block, left);
+	const name = sectionBreakAt(block);
+	const rest = restOfColumn(left + mark.width, columnWidth);
+	return { mark, section: name === undefined ? [] : [{ ...rest, name, isSection: true }] };
+}
+
+function hasFloatingObject(block: ParagraphBlock): boolean {
+	return currentDocument().drawings.some(
+		({ paragraph, drawing }) => paragraph === block && drawing.wrapping !== "in-line",
+	);
+}
+
+/** The formatting marks of a line of text. */
+export function marksOfLine({ box }: PlacedLine): MarkedLine {
+	const { block, line, columnWidth } = box;
+	const lines = currentLayout().lines.get(block) ?? [];
+	const ownBreak = lineBreak(line, columnWidth);
+	const textEnd = line.left + line.width + (ownBreak?.width ?? 0);
+	const isLast = lines.at(-1)?.box.line === line;
+	const end = isLast ? endMarks(block, textEnd, columnWidth) : undefined;
+	return {
+		characters: [...characterMarks(line.segments), ...(end === undefined ? [] : [end.mark])],
+		hidden: line.segments.filter(({ look }) => look.hidden),
+		breaks: [...(ownBreak === undefined ? [] : [ownBreak]), ...(end?.section ?? [])],
+		hasAnchor: lines[0]?.box.line === line && hasFloatingObject(block),
+	};
+}

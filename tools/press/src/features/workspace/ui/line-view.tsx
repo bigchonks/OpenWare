@@ -1,4 +1,4 @@
-import { Index, Show } from "solid-js";
+import { type Accessor, Index, type JSX, Show } from "solid-js";
 import { FALLBACKS } from "../../../model/fonts.ts";
 import type { PlacedLine } from "../../../model/layout.ts";
 import type { Label, Segment } from "../../../model/lines.ts";
@@ -6,9 +6,9 @@ import { points } from "../../../shared/points.ts";
 import { segmentStyle } from "../logic/segment-style.ts";
 import "./line-view.css";
 
-/** The text of an object in line that is not drawn, which leaves its room to the page's objects. */
+/** The text without the characters that end lines, which some fonts draw as boxes. An object that is drawn leaves its room to the page's objects. */
 function shownText({ kind, object, text }: Segment): string {
-	if (kind === "text") return text;
+	if (kind === "text") return text.replaceAll("\v", "").replaceAll("\f", "");
 	return kind === "object" ? (object?.text ?? "") : "";
 }
 
@@ -52,8 +52,11 @@ function LabelView(props: { label: Label }) {
 	);
 }
 
+/** Draws on top of a line of text, from the left edge of its column and its own top. */
+export type LineLayer = (placed: Accessor<PlacedLine>) => JSX.Element;
+
 /** A line of text in its place on the page. */
-export function LineView(props: { placed: PlacedLine }) {
+export function LineView(props: { placed: PlacedLine; layer: LineLayer }) {
 	const line = () => props.placed.box.line;
 	const marked = () => line().segments.filter((segment) => segment.look.background !== null);
 	return (
@@ -89,6 +92,7 @@ export function LineView(props: { placed: PlacedLine }) {
 				<span class="line-view__strut" style={{ height: points(line().baseline) }} />
 				<Index each={line().segments}>{(segment) => <SegmentView segment={segment()} />}</Index>
 			</span>
+			{props.layer(() => props.placed)}
 		</div>
 	);
 }

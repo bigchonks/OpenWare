@@ -1,0 +1,60 @@
+/* Marks lie over the text and let the pointer through to it. */
+.line-marks {
+	color: var(--openware-text-subtle);
+	pointer-events: none;
+}
+
+.line-marks__row,
+.line-marks__hidden,
+.line-marks__break,
+.line-marks__anchor {
+	position: absolute;
+}
+
+.line-marks__row {
+	inset-block-start: 0;
+	left: 0;
+}
+
+/* Puts the baseline of the marks where the line's text has it. */
+.line-marks__strut {
+	display: inline-block;
+	inline-size: 0;
+}
+
+/* Takes no room in its row, as the margin on its right takes back its width, so each mark is placed from the row's start. */
+.line-marks__character {
+	position: relative;
+	display: inline-flex;
+	justify-content: center;
+	margin-block: -2em;
+	line-height: 1.2;
+}
+
+.line-marks__hidden {
+	border-block-end: 1px dotted currentColor;
+}
+
+/* A dotted line, double for a section break, on both sides of the break's name, which stays whole and reaches into the margin after a full line. */
+.line-marks__break {
+	display: flex;
+	align-items: center;
+	gap: 0.5em;
+	inset-block-start: 0;
+	min-inline-size: max-content;
+	line-height: 1.2;
+}
+
+.line-marks__break::before,
+.line-marks__break::after {
+	flex: 1 1 0.5em;
+	min-inline-size: 0.5em;
+	border-block-start: 1px dotted currentColor;
+	content: "";
+}
+
+.line-marks__break--section::before,
+.line-marks__break--section::after {
+	block-size: 2px;
+	border-block-end: 1px dotted currentColor;
+}

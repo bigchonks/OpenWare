@@ -10,6 +10,7 @@ import {
 	openPackage,
 } from "../../model/document.ts";
 import { fontVersion, loadedFonts } from "../../model/fonts.ts";
+import { setFormattingMarks } from "../../model/formatting-marks.ts";
 import { newDocumentPackage } from "../../model/new-document.ts";
 import { openDocument } from "../../model/open-document.ts";
 import { contentTypeOf, type OfficePackage, readPackage } from "../../model/package.ts";
@@ -18,9 +19,10 @@ import { t } from "../../text.ts";
 /** How many documents the session has started, which numbers the next one's name. */
 let started = 0;
 
-/** Starts a session: with an empty document that the numbering of new ones does not count. */
+/** Starts a session: with an empty document that the numbering of new ones does not count, and no formatting marks. */
 export function startSession(): void {
 	started = 0;
+	setFormattingMarks(false);
 	openPackage(t("file.new-name", { number: 1 }), null, newDocumentPackage());
 }
 

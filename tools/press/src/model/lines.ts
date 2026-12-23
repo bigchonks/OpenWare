@@ -24,7 +24,7 @@ export interface Segment {
 	readonly width: number;
 	/** How far the pen moves on for each character. */
 	readonly advances: readonly number[];
-	readonly kind: "text" | "tab" | "object";
+	readonly kind: "text" | "tab" | "object" | "hyphen";
 	readonly look: TextLook;
 	readonly face: FontFace;
 	/** The size it is drawn at, and how far above the baseline. */
@@ -79,6 +79,8 @@ export interface LineSource {
 	readonly label: { readonly text: string; readonly align: string } | undefined;
 	/** Whether it is the last paragraph of its text, whose mark a page break before it moves to the next page. */
 	readonly isLast: boolean;
+	/** Whether hidden text shows, and optional hyphens take the room of their mark. */
+	readonly showsMarks: boolean;
 	/** The object that a piece which counts as one stands for. */
 	object(piece: LookedPiece): InlineObject;
 }
@@ -96,7 +98,20 @@ const SMALL_CAPITAL_SIZE = 0.8;
 /** The room a tab takes in a line that has no other stop left. */
 const LEAST_TAB = 1;
 
-const PARTS = /[ \u3000]+|[\t\v\f\uFFFC]|[^ \u3000\t\v\f\uFFFC]+/g;
+const OPTIONAL_HYPHEN = "\u00AD";
+/** What an optional hyphen shows as among formatting marks. */
+const HYPHEN_MARK = "¬";
+/** The tabs, breaks and objects, each a part of its own. */
+const LONE_CHARACTERS = "\t\v\f\uFFFC";
+
+/** Finds the parts of a text: spaces, each of the characters that stand alone, and what is between. */
+function partsPattern(alone: string): RegExp {
+	return new RegExp(`[ \u3000]+|[${alone}]|[^ \u3000${alone}]+`, "g");
+}
+
+const PARTS = partsPattern(LONE_CHARACTERS);
+/** The parts of a text whose optional hyphens stand alone too, as each takes the room of its mark. */
+const MARKED_PARTS = partsPattern(LONE_CHARACTERS + OPTIONAL_HYPHEN);
 /** Where a line may end inside text without spaces: after hyphens and dashes, and between East Asian characters. */
 const BREAKS =
 	"-\u2010\u2012-\u2014\u00AD\u3000-\u303F\uFF00-\uFFEF\\p{sc=Han}\\p{sc=Hira}\\p{sc=Kana}\\p{sc=Hang}\\p{sc=Bopo}";
@@ -112,7 +127,7 @@ function capital(text: string): string {
 
 function advancesOf(text: string, face: FontFace, size: number, spacing: number): number[] {
 	return [...text].flatMap((character) => {
-		const width = character === "\u00AD" ? 0 : advanceIn(face, character) * size + spacing;
+		const width = character === OPTIONAL_HYPHEN ? 0 : advanceIn(face, character) * size + spacing;
 		return character.length === 1 ? [width] : [width, 0];
 	});
 }
@@ -156,6 +171,17 @@ function wordTokens(look: TextLook, start: number, word: string): Token[] {
 	return tokens;
 }
 
+/** Whether a piece of text takes other room in its line while formatting marks show. */
+export function needsMarkRoom({ look, text }: LookedPiece): boolean {
+	return look.hidden || text.includes(OPTIONAL_HYPHEN);
+}
+
+/** The token of an optional hyphen, as wide as its mark. */
+function hyphenToken(look: TextLook, start: number): Token {
+	const mark = textToken(look, start, HYPHEN_MARK);
+	return { ...mark, text: OPTIONAL_HYPHEN, kind: "hyphen", breaks: true };
+}
+
 /** The token of a character that is no text: a tab, a break or an object. */
 function markToken(piece: LookedPiece, start: number, source: LineSource): Token {
 	const { element, look } = piece;
@@ -170,16 +196,23 @@ function markToken(piece: LookedPiece, start: number, source: LineSource): Token
 	return { ...plain, kind: "object", object, width: object.width, advances: [object.width] };
 }
 
+/** The tokens of one part of a piece's text, which starts at `start` in the paragraph. */
+function partTokens(piece: LookedPiece, start: number, part: string, source: LineSource): Token[] {
+	if (/^[\t\v\f\uFFFC]/.test(part)) return [markToken(piece, start, source)];
+	if (/^[ \u3000]/.test(part)) return [textToken(piece.look, start, part)];
+	if (source.showsMarks && part === OPTIONAL_HYPHEN) return [hyphenToken(piece.look, start)];
+	return wordTokens(piece.look, start, part);
+}
+
 function tokensOf(source: LineSource): Token[] {
-	return source.data.pieces.flatMap((piece) => {
-		if (piece.look.hidden) return [];
-		return [...piece.text.matchAll(PARTS)].flatMap(({ 0: part, index }) => {
-			const start = piece.start + index;
-			if (/^[\t\v\f\uFFFC]/.test(part)) return [markToken(piece, start, source)];
-			if (/^[ \u3000]/.test(part)) return [textToken(piece.look, start, part)];
-			return wordTokens(piece.look, start, part);
-		});
-	});
+	const { data, showsMarks } = source;
+	const pattern = showsMarks ? MARKED_PARTS : PARTS;
+	const shown = data.pieces.filter(({ look }) => showsMarks || !look.hidden);
+	return shown.flatMap((piece) =>
+		[...piece.text.matchAll(pattern)].flatMap(({ 0: part, index }) =>
+			partTokens(piece, piece.start + index, part, source),
+		),
+	);
 }
 
 /** The characters of a token from one index up to another. */

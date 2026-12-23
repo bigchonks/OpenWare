@@ -5,13 +5,33 @@ import { pressedKeys } from "../shared/pressed-keys.ts";
 /** The keys that a text field keeps for its own text. */
 const FIELD_KEYS = ["A", "C", "V", "X", "Y", "Z"].map((key) => `Ctrl+${key}`);
 
+/** The keys with a digit named by its key, as the sign it types with Shift differs between keyboards. Not with Alt, since AltGr types signs of its own. */
+function digitKeys(event: KeyboardEvent): string | undefined {
+	const [, digit] = /^Digit(\d)$/.exec(event.code) ?? [];
+	return digit === undefined || event.altKey ? undefined : pressedKeys(event, digit);
+}
+
+/** The action whose shortcut a key press is: by what it types, or else by the digit on its key. */
+function pressedAction(
+	actions: readonly MenuAction[],
+	event: KeyboardEvent,
+): MenuAction | undefined {
+	const actionOf = (keys: string) => actions.find((each) => each.shortcuts?.includes(keys));
+	const digit = digitKeys(event);
+	return actionOf(pressedKeys(event)) ?? (digit === undefined ? undefined : actionOf(digit));
+}
+
+/** Whether a key press is for the text field it is made in. */
+function isForField(event: KeyboardEvent): boolean {
+	return event.target instanceof HTMLInputElement && FIELD_KEYS.includes(pressedKeys(event));
+}
+
 /** Runs the action whose shortcut is pressed anywhere in the tool, except while a dialog waits for its answer. */
 export function Shortcuts(props: { actions: readonly MenuAction[] }) {
 	const onKeyDown = (event: KeyboardEvent) => {
 		if (event.defaultPrevented || document.querySelector("dialog[open]") !== null) return;
-		const keys = pressedKeys(event);
-		if (event.target instanceof HTMLInputElement && FIELD_KEYS.includes(keys)) return;
-		const action = props.actions.find((each) => each.shortcuts?.includes(keys));
+		if (isForField(event)) return;
+		const action = pressedAction(props.actions, event);
 		if (action === undefined) return;
 		event.preventDefault();
 		if (!action.disabled) action.run?.();

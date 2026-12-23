@@ -1,5 +1,6 @@
 import type { HeadlessSession } from "@openware/tool-sdk/headless";
 import { AlignmentButtons } from "../features/alignment/index.ts";
+import { FormattingMarksButton } from "../features/formatting-marks/index.ts";
 import { IndentButtons } from "../features/indents/index.ts";
 import { SpacingButton } from "../features/spacing/index.ts";
 import type { CommandState } from "../model/command-actions.ts";
@@ -13,6 +14,7 @@ export function ParagraphToolbar(props: { session: HeadlessSession; state: Comma
 			<IndentButtons session={props.session} state={props.state} />
 			<AlignmentButtons session={props.session} state={props.state} />
 			<SpacingButton session={props.session} state={props.state} />
+			<FormattingMarksButton session={props.session} state={props.state} />
 		</div>
 	);
 }

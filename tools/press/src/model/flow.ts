@@ -5,6 +5,7 @@ import {
 	type InlineObject,
 	type Label,
 	type Line,
+	needsMarkRoom,
 } from "./lines.ts";
 import type { LookedPiece, Looks, ParagraphData } from "./looks.ts";
 import type { OpenDocument } from "./open-document.ts";
@@ -89,14 +90,16 @@ function keepsNext(look: ParagraphLook, at: number, last: number): boolean {
 export class Flow {
 	private readonly looks: Looks;
 	private readonly defaultTab: number;
+	private readonly showsMarks: boolean;
 	private readonly labels = new Map<ParagraphBlock, { text: string; align: string }>();
 	/** The numbers of the notes that the marks in the body stand for. */
 	private readonly notes = new Map<XmlElement, string>();
 	private readonly noteCounts = new Map<string, number>();
 
-	constructor(document: OpenDocument) {
+	constructor(document: OpenDocument, showsMarks: boolean) {
 		this.looks = document.looks;
 		this.defaultTab = document.defaultTab;
+		this.showsMarks = showsMarks;
 		const next = this.looks.lists.counter();
 		for (const story of document.stories) {
 			for (const paragraph of paragraphsWithin(story)) this.count(paragraph, next);
@@ -139,11 +142,13 @@ export class Flow {
 		const label = this.labels.get(block);
 		const isLast = block.story.blocks.at(-1) === block;
 		const marks = data.pieces.map((piece) => this.notes.get(piece.element) ?? "").join(" ");
-		const key = `${fontVersion()} ${width} ${defaultTab} ${label?.text} ${isLast} ${marks.trim()}`;
+		const showsMarks = this.showsMarks && data.pieces.some(needsMarkRoom);
+		const key = `${fontVersion()} ${width} ${defaultTab} ${label?.text} ${isLast} ${showsMarks} ${marks.trim()}`;
 		const known = broken.get(data);
 		if (known?.key === key) return known;
 		const object = (piece: LookedPiece) => this.objectOf(piece, block.story.part);
-		const lines = { ...breakLines({ data, width, defaultTab, label, isLast, object }), key };
+		const source = { data, width, defaultTab, label, isLast, showsMarks, object };
+		const lines = { ...breakLines(source), key };
 		broken.set(data, lines);
 		return lines;
 	}

@@ -3,7 +3,7 @@ import type { Drawing } from "../../../model/drawing.ts";
 import type { PlacedObject } from "../../../model/layout.ts";
 import { points } from "../../../shared/points.ts";
 import { CellView } from "./cell-view.tsx";
-import { LineView } from "./line-view.tsx";
+import { type LineLayer, LineView } from "./line-view.tsx";
 import { ObjectShape } from "./object-shape.tsx";
 import "./object-view.css";
 
@@ -58,7 +58,7 @@ function DrawingView(props: { drawing: Drawing; origin: Corner; children?: JSX.E
 }
 
 /** An object in its place on the page, with its text. */
-export function ObjectView(props: { placed: PlacedObject }) {
+export function ObjectView(props: { placed: PlacedObject; lineLayer: LineLayer }) {
 	return (
 		<DrawingView drawing={props.placed.drawing} origin={props.placed}>
 			<div
@@ -66,7 +66,9 @@ export function ObjectView(props: { placed: PlacedObject }) {
 				style={{ left: points(-props.placed.left), top: points(-props.placed.top) }}
 			>
 				<Index each={props.placed.cells}>{(cell) => <CellView cell={cell()} />}</Index>
-				<Index each={props.placed.lines}>{(line) => <LineView placed={line()} />}</Index>
+				<Index each={props.placed.lines}>
+					{(line) => <LineView placed={line()} layer={props.lineLayer} />}
+				</Index>
 			</div>
 		</DrawingView>
 	);
