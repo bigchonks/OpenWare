@@ -29,8 +29,13 @@
 	writing-mode: vertical-rl;
 }
 
-.object-text[data-direction="vert270"] {
+.object-text[data-direction="vert270"],
+.object-text--upside-down {
 	rotate: 180deg;
+}
+
+.object-text--upside-down[data-direction="vert270"] {
+	rotate: none;
 }
 
 /* A paragraph is a line high while it is empty. */

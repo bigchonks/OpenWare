@@ -1,5 +1,6 @@
 import { Eyedropper } from "../features/font/index.ts";
 import { requestParagraph } from "../features/paragraph/index.ts";
+import { RotationDrag } from "../features/rotate/index.ts";
 import { SelectionLayer } from "../features/selection/index.ts";
 import {
 	copySelected,
@@ -60,6 +61,7 @@ export function EditorPane(props: { session: Session }) {
 				overlay={(scale, region) => (
 					<>
 						<SelectionLayer session={props.session} region={region()} scale={scale()} />
+						<RotationDrag session={props.session} region={region()} scale={scale()} />
 						<TextEditing session={props.session} region={region()} />
 						<TextCopying session={props.session} region={region()} />
 						<Eyedropper region={region()} scale={scale()} />

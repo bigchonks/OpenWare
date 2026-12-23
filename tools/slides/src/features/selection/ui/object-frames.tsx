@@ -1,5 +1,6 @@
 import { For, Show } from "solid-js";
 import type { DrawnObject } from "../../../model/objects.ts";
+import { canTurn } from "../../../model/turn-objects.ts";
 import { objectPlace } from "../../../shared/object-place.ts";
 import { holdsSelection } from "../logic/holds-selection.ts";
 import "./object-frames.css";
@@ -38,7 +39,12 @@ export function ObjectFrames(props: {
 						<For each={HANDLES}>
 							{([left, top]) => <span class="object-frames__handle" style={{ left, top }} />}
 						</For>
-						<span class="object-frames__handle object-frames__handle--rotation" />
+						<Show when={canTurn(object)}>
+							<span
+								class="object-frames__handle object-frames__handle--rotation"
+								data-rotates={object.name}
+							/>
+						</Show>
 					</Show>
 					<ObjectFrames
 						objects={object.children}

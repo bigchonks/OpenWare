@@ -312,9 +312,40 @@ function shapeMenus(
 	];
 }
 
-/** The keys of the frame that no menu shows: moving between slides, and editing the selected object's text. */
-function frameKeys({ session }: Host): Shortcut[] {
+/** What the Arrange menu offers. */
+function arrangeMenu({ session }: Host, isDisabled: (command: string) => boolean): MenuEntry[] {
+	const action = (label: string, command: string): MenuAction => ({
+		label,
+		disabled: isDisabled(command),
+		run: () => runCommand(session, command),
+	});
+	const moreOptions: MenuAction = {
+		label: t("arrange.more-rotation-options"),
+		disabled: isDisabled("format.shape-pane"),
+		run: () => runCommand(session, "format.shape-pane", { section: "size" }),
+	};
+	const rotations = [
+		action(t("arrange.rotate-right"), "arrange.rotate-right"),
+		action(t("arrange.rotate-left"), "arrange.rotate-left"),
+		action(t("arrange.flip-vertical"), "arrange.flip-vertical"),
+		action(t("arrange.flip-horizontal"), "arrange.flip-horizontal"),
+		moreOptions,
+	];
 	return [
+		{ label: t("arrange.rotate"), disabled: isDisabled("arrange.rotate-right"), items: rotations },
+	];
+}
+
+/** The keys of the frame that no menu shows: moving between slides, editing the selected object's text, and turning the selected objects. */
+function frameKeys({ session }: Host, isDisabled: (command: string) => boolean): Shortcut[] {
+	const turn = (shortcut: string, direction: "right" | "left"): Shortcut => ({
+		shortcut,
+		disabled: isDisabled("object.rotate-step"),
+		run: () => runCommand(session, "object.rotate-step", { direction }),
+	});
+	return [
+		turn("Alt+ArrowRight", "right"),
+		turn("Alt+ArrowLeft", "left"),
 		{ shortcut: "PageDown", run: () => runCommand(session, "slide.next") },
 		{ shortcut: "PageUp", run: () => runCommand(session, "slide.previous") },
 		{
@@ -368,6 +399,7 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Slid
 				<MenuButton label={t("menu.edit")} entries={[selectAll()]} />
 				<MenuButton label={t("menu.slide")} entries={Object.values(slides())} />
 				<MenuButton label={t("menu.format")} entries={formats()} />
+				<MenuButton label={t("menu.arrange")} entries={arrangeMenu(host, isDisabled)} />
 				<p class="slides-frame__document">{documentName()}</p>
 			</div>
 			<div class="slides-frame__toolbars">
@@ -420,7 +452,7 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Slid
 					selectAll(),
 					...Object.values(font()),
 					...Object.values(alignments()),
-					...frameKeys(host),
+					...frameKeys(host, isDisabled),
 				]}
 			/>
 		</main>

@@ -11,6 +11,15 @@ export function findObject(name: string): DrawnObject | undefined {
 	return everyObject(currentSlide()?.objects ?? []).find((object) => object.name === name);
 }
 
+/** The groups that hold the object of the current slide named `name`, from the innermost out. */
+export function groupsAround(name: string): DrawnObject[] {
+	const holds = (group: DrawnObject) =>
+		everyObject(group.children).some((object) => object.name === name);
+	return everyObject(currentSlide()?.objects ?? [])
+		.filter(holds)
+		.toReversed();
+}
+
 /** The selected objects of the current slide, back to front. */
 export function selectedObjects(): DrawnObject[] {
 	const { names } = objectSelection();

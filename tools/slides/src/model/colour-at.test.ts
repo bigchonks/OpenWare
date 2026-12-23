@@ -22,6 +22,7 @@ function shape(fill: DrawnFill, changes: Partial<DrawnObject> = {}): DrawnObject
 		rotation: 0,
 		flipH: false,
 		flipV: false,
+		isMirrored: false,
 		hidden: false,
 		fill,
 		line: { kind: "none", colour: null, gradient: null, width: 0, dash: "solid" },

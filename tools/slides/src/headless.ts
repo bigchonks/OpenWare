@@ -3,6 +3,7 @@ import { commands as fill } from "./features/fill/state.ts";
 import { commands as font, fontState, resetColours } from "./features/font/state.ts";
 import { commands as formatPane } from "./features/format-pane/state.ts";
 import { commands as paragraph, pressedAlignments } from "./features/paragraph/state.ts";
+import { commands as rotate } from "./features/rotate/state.ts";
 import { commands as save, savePresentation } from "./features/save/state.ts";
 import { commands as selection } from "./features/selection/state.ts";
 import { commands as slides } from "./features/slides/state.ts";
@@ -39,6 +40,7 @@ const COMMANDS = new Map<string, Command>(
 		...paragraph,
 		...fill,
 		...formatPane,
+		...rotate,
 		"dialog.settings": { run: dialogSettings },
 	}),
 );
@@ -64,7 +66,7 @@ function state(): SlidesSessionState {
 	return {
 		...documentState(statusText()),
 		disabled: disabledCommands(),
-		menus: [t("menu.file"), t("menu.edit"), t("menu.slide"), t("menu.format")],
+		menus: [t("menu.file"), t("menu.edit"), t("menu.slide"), t("menu.format"), t("menu.arrange")],
 		recentColours: recentColours(),
 		fontBoxes,
 		pressed: [...pressed, ...pressedAlignments()],

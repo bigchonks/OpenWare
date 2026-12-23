@@ -1,13 +1,14 @@
 import type { SlidesColour, SlidesFill } from "@openware/tool-sdk/headless";
 import { finiteNumber, optionalText, transparencyOf } from "../../model/arguments.ts";
 import { changeObjects } from "../../model/change-objects.ts";
-import { colourAt, type Point } from "../../model/colour-at.ts";
+import { colourAt } from "../../model/colour-at.ts";
 import type { Arguments, Command, Commands } from "../../model/command.ts";
 import { currentSlide, presentation } from "../../model/document.ts";
 import { hexColour, namedColour } from "../../model/named-colour.ts";
 import { selectedShapes } from "../../model/object-selection.ts";
 import { noteRecentColour } from "../../model/recent-colours.ts";
 import { withBackgroundFill, withFill } from "../../model/shape-fill.ts";
+import type { Point } from "../../model/turn-point.ts";
 import { element, type XmlElement } from "../../model/xml.ts";
 import { commonValue } from "../../shared/common-value.ts";
 import { t } from "../../text.ts";

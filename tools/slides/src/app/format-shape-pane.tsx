@@ -1,5 +1,6 @@
 import { Show } from "solid-js";
 import { FillSection } from "../features/fill/index.ts";
+import { SizeSection } from "../features/format-pane/index.ts";
 import { focusText } from "../features/text/index.ts";
 import type { Session } from "../model/session.ts";
 import { closeTaskPane, taskPane } from "../model/task-pane.ts";
@@ -24,6 +25,7 @@ export function FormatShapePane(props: { session: Session; colours: readonly Men
 					session={props.session}
 					colourMenu={<MenuButton label={t("fill.colour")} hasArrow entries={props.colours} />}
 				/>
+				<SizeSection session={props.session} />
 			</TaskPane>
 		</Show>
 	);

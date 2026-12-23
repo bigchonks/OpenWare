@@ -43,6 +43,7 @@ function ObjectContent(props: {
 						text={text()}
 						prompt={props.prompt}
 						editedName={props.isEdited ? props.object.name : undefined}
+						isUpsideDown={props.object.flipV}
 					/>
 				)}
 			</Show>

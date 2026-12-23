@@ -32,6 +32,8 @@ export function ObjectText(props: {
 	text: DrawnText;
 	prompt: string | undefined;
 	editedName: string | undefined;
+	/** Whether it is drawn upside down, as in an object flipped top to bottom. */
+	isUpsideDown: boolean;
 }) {
 	const editing = (): JSX.HTMLAttributes<HTMLDivElement> => {
 		if (props.editedName === undefined) return {};
@@ -59,6 +61,7 @@ export function ObjectText(props: {
 			classList={{
 				"object-text--unwrapped": !props.text.wraps,
 				"object-text--centred": props.text.isCentred,
+				"object-text--upside-down": props.isUpsideDown,
 			}}
 			data-direction={props.text.direction}
 			style={layout()}

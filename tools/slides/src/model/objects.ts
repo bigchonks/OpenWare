@@ -21,6 +21,7 @@ import {
 	shapesOf,
 } from "./placeholder.ts";
 import { type DrawnText, fontReferenceStyle, readText } from "./text.ts";
+import { withinTurn } from "./turn-point.ts";
 import { pointsOf } from "./units.ts";
 import {
 	booleanAttribute,
@@ -56,6 +57,8 @@ export interface DrawnObject extends Frame {
 	readonly rotation: number;
 	readonly flipH: boolean;
 	readonly flipV: boolean;
+	/** Whether the groups holding it mirror it, so that its file's angle turns it the other way. */
+	readonly isMirrored: boolean;
 	readonly hidden: boolean;
 	readonly fill: DrawnFill;
 	readonly line: DrawnLine;
@@ -82,7 +85,7 @@ export interface Sheet {
 	readonly number: number;
 }
 
-/** How a group's own coordinates lie on the slide: scaled, then moved, in points. */
+/** How a group's own coordinates lie on the slide: scaled, then moved, in points. A scale below 0 mirrors them, as in a flipped group. */
 interface Mapping {
 	readonly scaleX: number;
 	readonly scaleY: number;
@@ -151,26 +154,52 @@ function transformOf(followed: readonly XmlElement[]): XmlElement | undefined {
 
 function readFrame(transform: XmlElement | undefined, mapping: Mapping): Frame {
 	const [offset, extent] = [findChild(transform, "a:off"), findChild(transform, "a:ext")];
+	const x = mapping.left + pointsOf(numberAttribute(offset, "x", 0)) * mapping.scaleX;
+	const y = mapping.top + pointsOf(numberAttribute(offset, "y", 0)) * mapping.scaleY;
+	const across = pointsOf(numberAttribute(extent, "cx", 0)) * mapping.scaleX;
+	const down = pointsOf(numberAttribute(extent, "cy", 0)) * mapping.scaleY;
 	return {
-		left: mapping.left + pointsOf(numberAttribute(offset, "x", 0)) * mapping.scaleX,
-		top: mapping.top + pointsOf(numberAttribute(offset, "y", 0)) * mapping.scaleY,
-		width: pointsOf(numberAttribute(extent, "cx", 0)) * mapping.scaleX,
-		height: pointsOf(numberAttribute(extent, "cy", 0)) * mapping.scaleY,
+		left: Math.min(x, x + across),
+		top: Math.min(y, y + down),
+		width: Math.abs(across),
+		height: Math.abs(down),
+	};
+}
+
+/** How an object is turned and flipped as it is drawn, in groups that may mirror it. */
+function readTurn(
+	transform: XmlElement | undefined,
+	{ scaleX, scaleY }: Mapping,
+): Pick<DrawnObject, "rotation" | "flipH" | "flipV" | "isMirrored"> {
+	const degrees = numberAttribute(transform, "rot", 0) / 60_000;
+	const [mirrorsAcross, mirrorsDown] = [scaleX < 0, scaleY < 0];
+	const isMirrored = mirrorsAcross !== mirrorsDown;
+	return {
+		rotation: withinTurn(isMirrored ? -degrees : degrees),
+		flipH: (booleanAttribute(transform, "flipH") ?? false) !== mirrorsAcross,
+		flipV: (booleanAttribute(transform, "flipV") ?? false) !== mirrorsDown,
+		isMirrored,
 	};
 }
 
 /** How the coordinates of the objects inside a group lie on the slide. */
-function childMapping(transform: XmlElement | undefined, frame: Frame): Mapping {
+function childMapping(
+	transform: XmlElement | undefined,
+	frame: Frame,
+	{ flipH, flipV }: Pick<DrawnObject, "flipH" | "flipV">,
+): Mapping {
 	const [offset, extent] = [findChild(transform, "a:chOff"), findChild(transform, "a:chExt")];
 	const width = pointsOf(numberAttribute(extent, "cx", 0));
 	const height = pointsOf(numberAttribute(extent, "cy", 0));
-	const scaleX = width === 0 ? 1 : frame.width / width;
-	const scaleY = height === 0 ? 1 : frame.height / height;
+	const scaleX = (width === 0 ? 1 : frame.width / width) * (flipH ? -1 : 1);
+	const scaleY = (height === 0 ? 1 : frame.height / height) * (flipV ? -1 : 1);
+	const startX = flipH ? frame.left + frame.width : frame.left;
+	const startY = flipV ? frame.top + frame.height : frame.top;
 	return {
 		scaleX,
 		scaleY,
-		left: frame.left - pointsOf(numberAttribute(offset, "x", 0)) * scaleX,
-		top: frame.top - pointsOf(numberAttribute(offset, "y", 0)) * scaleY,
+		left: startX - pointsOf(numberAttribute(offset, "x", 0)) * scaleX,
+		top: startY - pointsOf(numberAttribute(offset, "y", 0)) * scaleY,
 	};
 }
 
@@ -268,8 +297,9 @@ function readObject(given: XmlElement, sheet: Sheet, mapping: Mapping): DrawnObj
 	const followed = followedShapes(shape, placeholder, sheet);
 	const transform = transformOf(followed);
 	const frame = readFrame(transform, mapping);
+	const turn = readTurn(transform, mapping);
 	const kind = objectKind(shape);
-	const inside = kind === "group" ? childMapping(transform, frame) : mapping;
+	const inside = kind === "group" ? childMapping(transform, frame, turn) : mapping;
 	const members = kind === "group" ? membersOf(shape) : [];
 	return {
 		name: identity?.attributes.name ?? "",
@@ -277,9 +307,7 @@ function readObject(given: XmlElement, sheet: Sheet, mapping: Mapping): DrawnObj
 		kind,
 		placeholder: placeholder?.type ?? null,
 		...frame,
-		rotation: (((numberAttribute(transform, "rot", 0) / 60_000) % 360) + 360) % 360,
-		flipH: booleanAttribute(transform, "flipH") ?? false,
-		flipV: booleanAttribute(transform, "flipV") ?? false,
+		...turn,
 		hidden: booleanAttribute(identity, "hidden") ?? false,
 		fill: readFill(followed, sheet),
 		line: lineOf(followed, sheet),

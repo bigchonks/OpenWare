@@ -1,0 +1,23 @@
+import { groupsAround } from "./object-selection.ts";
+import type { DrawnObject } from "./objects.ts";
+import { centreOf, turnPoint, withinTurn } from "./turn-point.ts";
+
+/** Where an object lies on the slide: its frame before it is turned about its centre, and that turn. */
+export type Place = Pick<DrawnObject, "left" | "top" | "width" | "height" | "rotation">;
+
+/** A place inside a group, as the slide sees it once the group is turned. */
+function turnedWith(place: Place, group: DrawnObject): Place {
+	const { x, y } = turnPoint(centreOf(place), centreOf(group), group.rotation);
+	return {
+		...place,
+		left: x - place.width / 2,
+		top: y - place.height / 2,
+		rotation: withinTurn(place.rotation + group.rotation),
+	};
+}
+
+/** Where an object of the current slide lies on it, with the turns of the groups holding it. */
+export function placeOnSlide(object: DrawnObject): Place {
+	const { left, top, width, height, rotation } = object;
+	return groupsAround(object.name).reduce(turnedWith, { left, top, width, height, rotation });
+}

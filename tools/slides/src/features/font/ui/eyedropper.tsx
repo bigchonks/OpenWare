@@ -1,8 +1,9 @@
 import { createEffect, createSignal, Show } from "solid-js";
-import { colourAt, type Point } from "../../../model/colour-at.ts";
+import { colourAt } from "../../../model/colour-at.ts";
 import { answerColour, colourRequest, dismissColour } from "../../../model/colour-request.ts";
 import { currentSlide, setProblem } from "../../../model/document.ts";
 import { listen } from "../../../model/listen.ts";
+import type { Point } from "../../../model/turn-point.ts";
 import { t } from "../../../text.ts";
 import "./eyedropper.css";
 

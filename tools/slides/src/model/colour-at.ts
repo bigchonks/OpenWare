@@ -2,11 +2,7 @@ import { hexOf, rgbOf } from "./colour-maths.ts";
 import type { DrawnFill, Gradient } from "./fill.ts";
 import type { DrawnObject } from "./objects.ts";
 import type { SlideDrawing } from "./presentation.ts";
-
-export interface Point {
-	readonly x: number;
-	readonly y: number;
-}
+import { centreOf, type Point, turnPoint } from "./turn-point.ts";
 
 /** What paints a point: a colour as #RRGGBB, or null for a picture, which has no one colour. */
 type Paint = string | null;
@@ -16,14 +12,8 @@ const RADIAL_REACH = 0.71;
 const PAPER = "#FFFFFF";
 
 /** A point as an object that is turned sees it. */
-function seenFrom({ left, top, width, height, rotation }: DrawnObject, { x, y }: Point): Point {
-	const centre = { x: left + width / 2, y: top + height / 2 };
-	const angle = (-rotation * Math.PI) / 180;
-	const [across, down] = [x - centre.x, y - centre.y];
-	return {
-		x: centre.x + across * Math.cos(angle) - down * Math.sin(angle),
-		y: centre.y + across * Math.sin(angle) + down * Math.cos(angle),
-	};
+function seenFrom(object: DrawnObject, point: Point): Point {
+	return turnPoint(point, centreOf(object), -object.rotation);
 }
 
 /** Whether a point from 0 to 1 across and down an object's frame is inside it. Ovals follow their outline, other shapes their frame. */

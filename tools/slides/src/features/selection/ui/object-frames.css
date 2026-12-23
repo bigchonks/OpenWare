@@ -16,11 +16,20 @@
 	border-radius: var(--openware-radius-full);
 }
 
-/* The rotation handle stands above the frame, on a stem. */
+/* The rotation handle stands above the frame, on a stem, and is dragged where the others only show. */
 .object-frames__handle--rotation {
 	inset-block-start: -1.5rem;
 	inset-inline-start: 50%;
 	background: var(--openware-accent);
+	cursor: var(--rotate-cursor);
+	pointer-events: auto;
+}
+
+/* Room around the handle that takes the pointer too. */
+.object-frames__handle--rotation::before {
+	content: "";
+	position: absolute;
+	inset: -0.375rem;
 }
 
 .object-frames__handle--rotation::after {

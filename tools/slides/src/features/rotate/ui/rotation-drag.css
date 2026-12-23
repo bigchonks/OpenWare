@@ -1,0 +1,16 @@
+.rotation-drag {
+	position: absolute;
+	inset: 0;
+	pointer-events: none;
+}
+
+/* While a handle is dragged, the pointer keeps its cursor wherever it is over the slide. */
+.rotation-drag--active {
+	cursor: var(--rotate-cursor);
+	pointer-events: auto;
+}
+
+.rotation-drag__place {
+	position: absolute;
+	border: 1px dashed var(--openware-accent);
+}

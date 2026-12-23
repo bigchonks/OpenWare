@@ -1,5 +1,5 @@
 import { createSignal } from "solid-js";
-import type { Point } from "./colour-at.ts";
+import type { Point } from "./turn-point.ts";
 
 /** A colour as a person chose it: #RRGGBB, and how transparent it is as a share of 100 percent. */
 export interface ChosenColour {
