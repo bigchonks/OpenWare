@@ -24,6 +24,10 @@
 	forced-color-adjust: none;
 }
 
+.swatch-grid .swatch-grid__swatch:disabled {
+	opacity: 0.4;
+}
+
 .swatch-grid .swatch-grid__swatch:is(:hover, :focus-visible) {
 	position: relative;
 	outline: 2px solid var(--openware-focus);

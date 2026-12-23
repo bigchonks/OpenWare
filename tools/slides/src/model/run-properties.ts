@@ -1,12 +1,10 @@
+import { FILL_ELEMENTS } from "./fill.ts";
 import { element, withElements, type XmlElement } from "./xml.ts";
-
-/** The elements that fill text. */
-const FILLS = ["a:noFill", "a:solidFill", "a:gradFill", "a:blipFill", "a:pattFill", "a:grpFill"];
 
 /** What a:rPr may hold, in the order Office Open XML wants it. */
 const ORDER = [
 	"a:ln",
-	...FILLS,
+	...FILL_ELEMENTS,
 	"a:effectLst",
 	"a:effectDag",
 	"a:highlight",
@@ -27,7 +25,7 @@ const ORDER = [
 /** Run properties for text filled with a colour element, such as a:srgbClr, or that has no fill of its own. */
 export function withTextColour(properties: XmlElement, colour: XmlElement | null): XmlElement {
 	const added = colour === null ? [] : [element("a:solidFill", {}, [colour])];
-	return withElements(properties, { order: ORDER, replaced: FILLS, added });
+	return withElements(properties, { order: ORDER, replaced: FILL_ELEMENTS, added });
 }
 
 /** Run properties for text in a font, or in the theme's font for headings or body text. */

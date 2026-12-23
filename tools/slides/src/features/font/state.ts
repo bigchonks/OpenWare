@@ -1,7 +1,7 @@
 import type { SlidesTextFormat } from "@openware/tool-sdk/headless";
 import { FONT_FAMILIES } from "@openware/typesetting";
 import { createSignal } from "solid-js";
-import { optionalFlag, optionalText } from "../../model/arguments.ts";
+import { optionalFlag, optionalText, transparencyOf } from "../../model/arguments.ts";
 import type { Arguments, Command, Commands } from "../../model/command.ts";
 import { currentSlide } from "../../model/document.ts";
 import {
@@ -138,13 +138,6 @@ function stepCommand(direction: "up" | "down"): Command {
 			withSize(properties, stepSize(SIZES, format.size, direction)),
 		),
 	);
-}
-
-/** The transparency an argument holds, a share of 100 percent, or 0 when it is left out. */
-function transparencyOf({ transparency = 0 }: Arguments): number {
-	const isShare = typeof transparency === "number" && transparency >= 0 && transparency <= 100;
-	if (isShare) return transparency;
-	throw new Error(t("problem.range", { name: "transparency", least: 0, most: 100 }));
 }
 
 function setColour(args: Arguments): void {

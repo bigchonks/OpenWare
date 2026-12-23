@@ -1,0 +1,6 @@
+.transparency-field {
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr) 5rem auto;
+	align-items: center;
+	gap: var(--openware-space-2);
+}

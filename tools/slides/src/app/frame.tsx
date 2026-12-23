@@ -2,6 +2,7 @@ import type { Openware } from "@openware/tool-sdk";
 import type { HeadlessSession } from "@openware/tool-sdk/headless";
 import { Save, SquarePlus } from "lucide-solid";
 import { createMemo, createSignal, onMount } from "solid-js";
+import { fillShown } from "../features/fill/index.ts";
 import { ColoursDialog } from "../features/font/index.ts";
 import {
 	LINES,
@@ -23,16 +24,19 @@ import {
 	startWorkspace,
 } from "../features/workspace/index.ts";
 import type { SlidesSessionState } from "../headless.ts";
-import { requestColour } from "../model/colour-request.ts";
+import { type ChosenColour, type ColourRequest, requestColour } from "../model/colour-request.ts";
 import { currentSlide, documentName } from "../model/document.ts";
 import { formatsNow } from "../model/format-text.ts";
 import { selectedObjects } from "../model/object-selection.ts";
 import { type PaletteColour, standardPalette, themePalette } from "../model/palette.ts";
 import { recentColours } from "../model/recent-colours.ts";
 import { runCommand } from "../model/session.ts";
+import { taskPane } from "../model/task-pane.ts";
 import { t } from "../text.ts";
+import { DrawingToolbar } from "./drawing-toolbar.tsx";
 import { EditorPane } from "./editor-pane.tsx";
 import { FontToolbar } from "./font-toolbar.tsx";
+import { FormatShapePane } from "./format-shape-pane.tsx";
 import { IconButton } from "./icon-button.tsx";
 import { MenuButton } from "./menu-button.tsx";
 import type { MenuAction, MenuEntry } from "./menu-list.tsx";
@@ -98,6 +102,21 @@ function slideActions({ session }: Host, isDisabled: (command: string) => boolea
 	return { add, addWithLayout, duplicate, remove, hide };
 }
 
+/** Selects all the slides while the thumbnail pane has the focus, and else all there is on the slide or in its text. */
+function selectAllAction(
+	{ session }: Host,
+	inThumbnails: boolean,
+	isDisabled: (command: string) => boolean,
+): MenuAction {
+	const command = inThumbnails ? "slide.select-all" : "select.all";
+	return {
+		label: t("edit.select-all"),
+		shortcut: "Ctrl+A",
+		disabled: isDisabled(command),
+		run: () => runCommand(session, command),
+	};
+}
+
 /** The actions on characters, by name, as the Font toolbar and Format > Text show them. */
 function fontActions(
 	{ session }: Host,
@@ -124,30 +143,80 @@ function fontActions(
 	};
 }
 
-/** What Format > Font Colour and the arrow beside Font Colour offer. */
-function fontColours({ session }: Host): MenuEntry[] {
-	const give = (args: { colour: string; transparency?: number }) =>
-		runCommand(session, "text.font-colour", args);
+/** The theme's, the standard and the recent colours, which every colour menu offers. `give` takes the name of the one chosen. */
+function colourGroups(give: (colour: string) => void, disabled = false): MenuEntry[] {
 	const swatch = ({ name, label, hex }: PaletteColour) => ({
 		label,
 		hex,
-		run: () => give({ colour: name }),
+		disabled,
+		run: () => give(name),
 	});
 	const recent = recentColours().map((hex) => swatch({ name: hex, label: hex, hex }));
-	const request = (tool: "dialog" | "eyedropper") => {
-		const current = formatsNow()[0]?.colour.hex ?? "#000000";
-		requestColour({ tool, current, choose: give });
-	};
 	const slide = currentSlide();
 	const theme = slide === undefined ? [] : themePalette(slide.colours);
 	return [
-		{ label: t("colour.automatic"), run: () => give({ colour: "Automatic" }) },
 		{ label: t("colour.theme"), rows: theme.map((row) => row.map(swatch)) },
 		{ label: t("colour.standard"), rows: [standardPalette().map(swatch)] },
 		...(recent.length === 0 ? [] : [{ label: t("colour.recent"), rows: [recent] }]),
+	];
+}
+
+/** What Format > Font Colour and the arrow beside Font Colour offer. */
+function fontColours({ session }: Host): MenuEntry[] {
+	const give = ({ colour, transparency = 0 }: { colour: string; transparency?: number }) =>
+		runCommand(session, "text.font-colour", { colour, transparency });
+	const request = (tool: "dialog" | "eyedropper") => {
+		const { hex, transparency } = formatsNow()[0]?.colour ?? { hex: "#000000", transparency: 0 };
+		requestColour({ tool, current: { colour: hex, transparency }, choose: give });
+	};
+	return [
+		{ label: t("colour.automatic"), run: () => give({ colour: "Automatic" }) },
+		...colourGroups((colour) => give({ colour })),
 		{ label: t("colour.more"), run: () => request("dialog") },
 		{ label: t("colour.eyedropper"), run: () => request("eyedropper") },
 	];
+}
+
+/** The ways to give the selected shapes a fill, by name, as Shape Fill and the Format Shape pane show them. */
+function fillActions({ session }: Host, isDisabled: (command: string) => boolean) {
+	const disabled = isDisabled("shape.fill");
+	const fill = (args: ChosenColour) => runCommand(session, "shape.fill", { ...args });
+	const request = (tool: "dialog" | "eyedropper", choose: ColourRequest["choose"]) => {
+		const { hex, transparency } = fillShown().colour ?? { hex: "#FFFFFF", transparency: 0 };
+		requestColour({ tool, current: { colour: hex, transparency }, choose });
+	};
+	const colours = colourGroups((colour) => fill({ colour, transparency: 0 }), disabled);
+	const none: MenuAction = {
+		label: t("fill.no-fill"),
+		disabled: isDisabled("shape.no-fill"),
+		run: () => runCommand(session, "shape.no-fill"),
+	};
+	const more: MenuAction = {
+		label: t("fill.more-colours"),
+		disabled,
+		run: () => request("dialog", fill),
+	};
+	const eyedropper: MenuAction = {
+		label: t("colour.eyedropper"),
+		disabled: isDisabled("shape.fill-eyedropper"),
+		run: () =>
+			request("eyedropper", (_, point) =>
+				runCommand(session, "shape.fill-eyedropper", { ...point }),
+			),
+	};
+	return { colours, none, more, eyedropper };
+}
+
+/** What Format > Shape Fill and the Drawing toolbar's Shape Fill offer. */
+function fillMenu({ colours, none, more, eyedropper }: ReturnType<typeof fillActions>) {
+	// Fills other than colours are not part of Slides yet.
+	const picture: MenuAction = { label: t("fill.picture"), disabled: true, run: () => undefined };
+	const later: MenuEntry[] = [
+		picture,
+		{ label: t("fill.gradient"), disabled: true, items: [] },
+		{ label: t("fill.texture"), disabled: true, items: [] },
+	];
+	return [...colours, none, more, eyedropper, ...later];
 }
 
 /** The alignments, by name, as the Paragraph toolbar and Format > Alignment show them. */
@@ -204,7 +273,7 @@ function paragraphMenus(
 		direction(t("paragraph.left-to-right"), false),
 		direction(t("paragraph.right-to-left"), true),
 	];
-	// The Format Shape pane, which More Options opens, is not part of Slides yet.
+	// The Format Shape pane has no Text Box section yet, which More Options opens.
 	const moreOptions = {
 		label: t("paragraph.more-options"),
 		disabled: true,
@@ -222,6 +291,23 @@ function paragraphMenus(
 			label: t("paragraph.line-spacing"),
 			disabled,
 			items: [...spacings, { label: t("paragraph.line-spacing-options"), run: requestParagraph }],
+		},
+	];
+}
+
+/** What the Format menu offers for shapes, last in it. */
+function shapeMenus(
+	{ session }: Host,
+	fills: readonly MenuEntry[],
+	hasNoObject: boolean,
+): MenuEntry[] {
+	return [
+		// Never disabled itself, so that its colours can be seen while nothing takes a fill.
+		{ label: t("fill.shape"), items: fills },
+		{
+			label: t("format-shape.title"),
+			disabled: hasNoObject,
+			run: () => runCommand(session, "format.shape-pane"),
 		},
 	];
 }
@@ -257,11 +343,13 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Slid
 	const slides = createMemo(() => slideActions(host, isDisabled));
 	const font = createMemo(() => fontActions(host, new Set(state().pressed), isDisabled));
 	const alignments = createMemo(() => alignmentActions(host, new Set(state().pressed), isDisabled));
+	const fills = createMemo(() => fillActions(host, isDisabled));
 	const hasNoText = () => isDisabled("text.font");
 	const formats = (): MenuEntry[] => [
 		{ label: t("font.text"), disabled: hasNoText(), items: Object.values(font()) },
 		{ label: t("font.colour"), disabled: hasNoText(), items: fontColours(host) },
 		...paragraphMenus(host, Object.values(alignments()), isDisabled("format.paragraph")),
+		...shapeMenus(host, fillMenu(fills()), isDisabled("format.shape-pane")),
 	];
 	const applyColour = (): MenuAction => ({
 		label: t("font.colour"),
@@ -270,15 +358,7 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Slid
 	});
 	// Which part of the workspace had the focus last, as opening a menu takes it away.
 	const [inThumbnails, setInThumbnails] = createSignal(false);
-	const selectAll = (): MenuAction => {
-		const command = inThumbnails() ? "slide.select-all" : "select.all";
-		return {
-			label: t("edit.select-all"),
-			shortcut: "Ctrl+A",
-			disabled: isDisabled(command),
-			run: () => runCommand(props.session, command),
-		};
-	};
+	const selectAll = () => selectAllAction(host, inThumbnails(), isDisabled);
 	onMount(() => startWorkspace(host));
 	return (
 		<main class="slides-frame">
@@ -308,10 +388,13 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Slid
 				/>
 				<span class="toolbar__divider" aria-hidden="true" />
 				<ParagraphToolbar actions={alignments()} />
+				<span class="toolbar__divider" aria-hidden="true" />
+				<DrawingToolbar fills={fillMenu(fills())} disabled={isDisabled("shape.fill")} />
 			</div>
 			<ProblemAlert />
 			<div
 				class="slides-frame__workspace"
+				classList={{ "slides-frame__workspace--with-pane": taskPane() !== null }}
 				onFocusIn={(event) => setInThumbnails(event.target.closest("[role='listbox']") !== null)}
 			>
 				<SlidesPane
@@ -320,6 +403,10 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Slid
 					isDisabled={isDisabled}
 				/>
 				<EditorPane session={props.session} />
+				<FormatShapePane
+					session={props.session}
+					colours={[...fills().colours, fills().more, fills().eyedropper]}
+				/>
 			</div>
 			<StatusBar />
 			<SaveChangesDialog host={host} />

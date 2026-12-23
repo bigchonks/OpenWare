@@ -3,6 +3,7 @@ import { colourInside, type DrawingContext } from "./colour.ts";
 import type { Theme } from "./theme.ts";
 import { pointsOf } from "./units.ts";
 import {
+	booleanAttribute,
 	childElements,
 	childrenNamed,
 	findChild,
@@ -37,6 +38,7 @@ export interface DrawnLine extends SlidesLine {
 }
 
 export const NO_FILL: DrawnFill = { kind: "none", colour: null, gradient: null, image: null };
+const BACKGROUND_FILL: DrawnFill = { ...NO_FILL, kind: "background" };
 const NO_LINE: DrawnLine = {
 	kind: "none",
 	colour: null,
@@ -79,6 +81,9 @@ const FILLS: Readonly<
 	"a:grpFill": () => ({ kind: "group" }),
 };
 
+/** The names of the elements that fill a shape, a line or text. */
+export const FILL_ELEMENTS: readonly string[] = Object.keys(FILLS);
+
 /** The fill element among an element's children, such as a:solidFill in p:spPr. */
 function fillElement(properties: XmlElement | undefined): XmlElement | undefined {
 	return childElements(properties).find((each) => Object.hasOwn(FILLS, each.name));
@@ -114,6 +119,16 @@ export function ownFill(
 ): DrawnFill | undefined {
 	const fill = fillElement(properties);
 	return fill === undefined ? undefined : drawFill(fill, context);
+}
+
+/** The fill that a shape's p:sp gives it, with its p:spPr as `properties`: the slide's background, its own fill, or undefined when it gives none. */
+export function shapeFill(
+	shape: XmlElement,
+	properties: XmlElement | undefined,
+	context: DrawingContext,
+): DrawnFill | undefined {
+	if (booleanAttribute(shape, "useBgFill")) return BACKGROUND_FILL;
+	return ownFill(properties, context);
 }
 
 /** The line that an object's a:ln gives over the one its style's a:lnRef names. */

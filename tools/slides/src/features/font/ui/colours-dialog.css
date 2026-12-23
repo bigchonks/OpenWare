@@ -17,13 +17,6 @@
 	min-block-size: 24rem;
 }
 
-.colours-dialog__transparency {
-	display: grid;
-	grid-template-columns: auto minmax(0, 1fr) 5rem auto;
-	align-items: center;
-	gap: var(--openware-space-2);
-}
-
 .colours-dialog__previews {
 	display: grid;
 	grid-template-columns: 1fr 1fr;

@@ -1,4 +1,4 @@
-import type { LucideProps } from "lucide-solid";
+import { ChevronDown, type LucideProps } from "lucide-solid";
 import {
 	type Component,
 	createSignal,
@@ -13,10 +13,37 @@ import { type MenuAction, type MenuEntry, MenuList } from "./menu-list.tsx";
 import { Tooltip } from "./tooltip.tsx";
 import "./menu-button.css";
 
+/** What a menu's button shows: its icon, or its name without one, then the arrow it may have. */
+function ButtonFace(props: {
+	label: string;
+	icon: Component<LucideProps> | undefined;
+	hasArrow: boolean | undefined;
+}) {
+	return (
+		<>
+			<Show when={props.icon} fallback={props.label}>
+				{(icon) => (
+					<Dynamic
+						component={icon()}
+						size={props.hasArrow ? 20 : 16}
+						strokeWidth={1.5}
+						aria-hidden="true"
+					/>
+				)}
+			</Show>
+			<Show when={props.hasArrow}>
+				<ChevronDown size={12} strokeWidth={1.5} aria-hidden="true" />
+			</Show>
+		</>
+	);
+}
+
 /** A menu of the menu bar, or with `icon` of a toolbar: a button that opens a list of actions (the WAI-ARIA menu button). */
 export function MenuButton(props: {
 	label: string;
 	icon?: Component<LucideProps>;
+	/** Whether an arrow follows the icon or name, for a button outside the menu bar that does no more than open its menu. */
+	hasArrow?: boolean;
 	disabled?: boolean;
 	entries: readonly MenuEntry[];
 }) {
@@ -39,7 +66,7 @@ export function MenuButton(props: {
 	onMount(() => document.addEventListener("pointerdown", onOutside));
 	onCleanup(() => document.removeEventListener("pointerdown", onOutside));
 
-	const button = (content: JSX.Element, own: JSX.ButtonHTMLAttributes<HTMLButtonElement>) => (
+	const button = (own: JSX.ButtonHTMLAttributes<HTMLButtonElement>) => (
 		<button
 			ref={trigger}
 			type="button"
@@ -50,7 +77,7 @@ export function MenuButton(props: {
 			onClick={() => (open() ? close() : setOpen(true))}
 			{...own}
 		>
-			{content}
+			<ButtonFace label={props.label} icon={props.icon} hasArrow={props.hasArrow} />
 		</button>
 	);
 	return (
@@ -60,21 +87,19 @@ export function MenuButton(props: {
 			role="none"
 			onKeyDown={(event) => event.key === "Tab" && setOpen(false)}
 		>
-			<Show when={props.icon} fallback={button(props.label, { class: "quiet menu-button" })}>
-				{(icon) => (
-					<Tooltip text={props.label}>
-						{(tip) =>
-							button(
-								<Dynamic component={icon()} size={16} strokeWidth={1.5} aria-hidden="true" />,
-								{
-									class: "icon-button__control menu-button menu-button--arrow",
-									"aria-label": props.label,
-									"aria-describedby": tip,
-								},
-							)
-						}
-					</Tooltip>
-				)}
+			<Show
+				when={props.icon}
+				fallback={button({ class: `menu-button ${props.hasArrow ? "" : "quiet"}` })}
+			>
+				<Tooltip text={props.label}>
+					{(tip) =>
+						button({
+							class: `icon-button__control menu-button menu-button--${props.hasArrow ? "icon" : "arrow"}`,
+							"aria-label": props.label,
+							"aria-describedby": tip,
+						})
+					}
+				</Tooltip>
 			</Show>
 			<Show when={open()}>
 				<MenuList

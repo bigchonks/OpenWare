@@ -13,3 +13,10 @@
 	inline-size: 1.25rem;
 	padding: 0;
 }
+
+/* A toolbar button that only opens its menu: an icon with an arrow after it. */
+.menu-button--icon {
+	gap: 0;
+	inline-size: 2.75rem;
+	padding: 0;
+}

@@ -1,39 +1,36 @@
 import { createEffect, createSignal, Show } from "solid-js";
-import { colourAt } from "../../../model/colour-at.ts";
+import { colourAt, type Point } from "../../../model/colour-at.ts";
 import { answerColour, colourRequest, dismissColour } from "../../../model/colour-request.ts";
 import { currentSlide, setProblem } from "../../../model/document.ts";
 import { listen } from "../../../model/listen.ts";
 import { t } from "../../../text.ts";
 import "./eyedropper.css";
 
-/** Where the pointer is over the slide, in pixels from its corner. */
-interface Point {
-	readonly x: number;
-	readonly y: number;
-}
-
 /** Lies over the slide while a colour is picked: shows the colour under the pointer, and gives it on a click. Escape, or a click elsewhere, picks none. */
 function PickingLayer(props: { scale: number; onDone: () => void }) {
+	/** Where the pointer is over the slide, in pixels from its corner. */
 	const [pointer, setPointer] = createSignal<Point | null>(null);
 	let layer: HTMLDivElement | undefined;
 	const pointOf = (event: MouseEvent): Point => {
 		const corner = layer?.getBoundingClientRect() ?? { left: 0, top: 0 };
 		return { x: event.clientX - corner.left, y: event.clientY - corner.top };
 	};
-	const colourUnder = ({ x, y }: Point) => {
+	const onSlide = ({ x, y }: Point): Point => ({ x: x / props.scale, y: y / props.scale });
+	const colourUnder = (point: Point) => {
 		const slide = currentSlide();
-		return slide === undefined ? null : colourAt(slide, { x: x / props.scale, y: y / props.scale });
+		return slide === undefined ? null : colourAt(slide, onSlide(point));
 	};
 	const pick = (event: MouseEvent) => {
 		// The slide under the layer would select what is clicked.
 		event.preventDefault();
 		event.stopPropagation();
 		if (event.button !== 0) return;
-		const colour = colourUnder(pointOf(event));
+		const point = pointOf(event);
+		const colour = colourUnder(point);
 		if (colour === null) {
 			dismissColour();
 			setProblem(t("problem.colour-picture"));
-		} else answerColour({ colour, transparency: 0 });
+		} else answerColour({ colour, transparency: 0 }, onSlide(point));
 		props.onDone();
 	};
 	const press = (event: KeyboardEvent) => {

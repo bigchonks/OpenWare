@@ -9,6 +9,7 @@ import { type CustomColour, customColour } from "../../../model/custom-colour.ts
 import { hexColour } from "../../../model/named-colour.ts";
 import { OkCancel } from "../../../shared/ui/ok-cancel.tsx";
 import { TabList } from "../../../shared/ui/tab-list.tsx";
+import { TransparencyField } from "../../../shared/ui/transparency-field.tsx";
 import { t } from "../../../text.ts";
 import { CustomColourFields } from "./custom-colour-fields.tsx";
 import { StandardColours } from "./standard-colours.tsx";
@@ -17,36 +18,6 @@ import "./colours-dialog.css";
 const TABS = ["standard", "custom"] as const;
 
 type Tab = (typeof TABS)[number];
-
-/** How transparent the colour is, as a slider and a number that move together. */
-function TransparencyField(props: { value: number; onChange: (value: number) => void }) {
-	const change = (input: HTMLInputElement) => {
-		const value = input.valueAsNumber;
-		if (value >= 0 && value <= 100) props.onChange(value);
-	};
-	return (
-		<div class="colours-dialog__transparency">
-			<span aria-hidden="true">{t("colours.transparency")}</span>
-			<input
-				type="range"
-				min="0"
-				max="100"
-				aria-label={t("colours.transparency")}
-				value={props.value}
-				onInput={(event) => change(event.currentTarget)}
-			/>
-			<input
-				type="number"
-				min="0"
-				max="100"
-				aria-label={t("colours.transparency")}
-				value={props.value}
-				onInput={(event) => change(event.currentTarget)}
-			/>
-			<span aria-hidden="true">%</span>
-		</div>
-	);
-}
 
 /** A colour with its name beside it. */
 function Preview(props: { label: string; hex: string; transparency: number }) {
@@ -65,10 +36,10 @@ function Preview(props: { label: string; hex: string; transparency: number }) {
 function ColourSettings(props: { request: ColourRequest }) {
 	const current = untrack(() => props.request.current);
 	const [tab, setTab] = createSignal<Tab>("standard");
-	const [colour, setColour] = createSignal(customColour(current));
+	const [colour, setColour] = createSignal(customColour(current.colour));
 	/** What Hex reads while it is no colour yet. */
 	const [typed, setTyped] = createSignal<string | null>(null);
-	const [transparency, setTransparency] = createSignal(0);
+	const [transparency, setTransparency] = createSignal(current.transparency);
 	const [hasProblem, setHasProblem] = createSignal(false);
 	const change = (changed: CustomColour) => {
 		setColour(changed);
@@ -116,10 +87,14 @@ function ColourSettings(props: { request: ColourRequest }) {
 					/>
 				</Show>
 			</div>
-			<TransparencyField value={transparency()} onChange={setTransparency} />
+			<TransparencyField value={transparency()} onInput={setTransparency} />
 			<div class="colours-dialog__previews">
 				<Preview label={t("colours.new")} hex={colour().hex} transparency={transparency()} />
-				<Preview label={t("colours.current")} hex={current} transparency={0} />
+				<Preview
+					label={t("colours.current")}
+					hex={current.colour}
+					transparency={current.transparency}
+				/>
 			</div>
 			<OkCancel onOk={accept} onCancel={dismissColour} />
 		</div>

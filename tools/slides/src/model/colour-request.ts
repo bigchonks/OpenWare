@@ -1,4 +1,5 @@
 import { createSignal } from "solid-js";
+import type { Point } from "./colour-at.ts";
 
 /** A colour as a person chose it: #RRGGBB, and how transparent it is as a share of 100 percent. */
 export interface ChosenColour {
@@ -10,9 +11,10 @@ export interface ChosenColour {
 export interface ColourRequest {
 	/** The Colours dialog, or the eyedropper that a click on the slide answers. */
 	readonly tool: "dialog" | "eyedropper";
-	/** The colour in use now, as #RRGGBB. */
-	readonly current: string;
-	choose(chosen: ChosenColour): void;
+	/** The colour in use now. */
+	readonly current: ChosenColour;
+	/** Takes the colour chosen, and for one picked with the eyedropper the point of the slide it was picked at. */
+	choose(chosen: ChosenColour, point?: Point): void;
 }
 
 /** The colour a person is asked for now, or null while none is. */
@@ -29,9 +31,9 @@ export function dismissColour(): void {
 	setColourRequest(null);
 }
 
-/** Ends the request with the colour a person chose. */
-export function answerColour(chosen: ChosenColour): void {
+/** Ends the request with the colour a person chose, and the point of the slide it was picked at, if any. */
+export function answerColour(chosen: ChosenColour, point?: Point): void {
 	const request = colourRequest();
 	setColourRequest(null);
-	request?.choose(chosen);
+	request?.choose(chosen, point);
 }

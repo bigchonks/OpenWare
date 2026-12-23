@@ -1,8 +1,10 @@
 import { Index, Show } from "solid-js";
+import type { DrawnFill } from "../../../model/fill.ts";
 import { editedObject } from "../../../model/object-selection.ts";
 import type { DrawnObject } from "../../../model/objects.ts";
 import { promptOf } from "../../../model/prompt.ts";
 import { objectPlace } from "../../../shared/object-place.ts";
+import { BackgroundFill } from "./background-fill.tsx";
 import { ObjectShape } from "./object-shape.tsx";
 import { ObjectText } from "./object-text.tsx";
 import "./object-view.css";
@@ -21,6 +23,8 @@ const PLACES: ReadonlySet<string> = new Set([
 /** What an object shows inside its frame, other than the objects of a group. */
 function ObjectContent(props: {
 	object: DrawnObject;
+	background: DrawnFill;
+	groups: readonly DrawnObject[];
 	prompt: string | undefined;
 	isEdited: boolean;
 }) {
@@ -29,6 +33,9 @@ function ObjectContent(props: {
 			when={!PLACES.has(props.object.kind)}
 			fallback={<p class="object-view__place">{props.object.name}</p>}
 		>
+			<Show when={props.object.fill.kind === "background"}>
+				<BackgroundFill object={props.object} background={props.background} groups={props.groups} />
+			</Show>
 			<ObjectShape object={props.object} />
 			<Show when={props.object.text}>
 				{(text) => (
@@ -44,15 +51,17 @@ function ObjectContent(props: {
 }
 
 /**
- * An object of a slide in its place, at one pixel per point from `origin`, the corner of the group
- * holding it. With `editing`, as in the slide editor, it can be selected and its text edited, and
+ * An object of a slide in its place, at one pixel per point. `background` is the slide's, and `groups`
+ * are the groups holding the object, from the innermost out. With `editing`, as in the slide editor, it can be selected and its text edited, and
  * an empty placeholder shows its prompt until then.
  */
 export function ObjectView(props: {
 	object: DrawnObject;
+	background: DrawnFill;
 	editing: boolean;
-	origin?: { left: number; top: number };
+	groups?: readonly DrawnObject[];
 }) {
+	const groups = () => props.groups ?? [];
 	const isEdited = () => props.editing && editedObject()?.name === props.object.name;
 	const ownPrompt = () => (props.editing ? promptOf(props.object) : null);
 	const prompt = () => (isEdited() ? undefined : (ownPrompt() ?? undefined));
@@ -63,15 +72,28 @@ export function ObjectView(props: {
 				classList={{ "object-view--empty": ownPrompt() !== null }}
 				aria-label={props.object.name}
 				data-object={props.editing ? props.object.name : undefined}
-				style={objectPlace(props.object, props.origin)}
+				style={objectPlace(props.object, groups()[0])}
 			>
 				<Show
 					when={props.object.kind === "group"}
-					fallback={<ObjectContent object={props.object} prompt={prompt()} isEdited={isEdited()} />}
+					fallback={
+						<ObjectContent
+							object={props.object}
+							background={props.background}
+							groups={groups()}
+							prompt={prompt()}
+							isEdited={isEdited()}
+						/>
+					}
 				>
 					<Index each={props.object.children}>
 						{(child) => (
-							<ObjectView object={child()} editing={props.editing} origin={props.object} />
+							<ObjectView
+								object={child()}
+								background={props.background}
+								editing={props.editing}
+								groups={[props.object, ...groups()]}
+							/>
 						)}
 					</Index>
 				</Show>

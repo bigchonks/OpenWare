@@ -6,9 +6,9 @@ import {
 	type DrawnLine,
 	imageOf,
 	NO_FILL,
-	ownFill,
 	readLine,
 	referencedFill,
+	shapeFill,
 } from "./fill.ts";
 import {
 	identityOf,
@@ -195,7 +195,7 @@ function readGeometry(followed: readonly XmlElement[]): Geometry {
 
 function readFill(followed: readonly XmlElement[], sheet: Sheet): DrawnFill {
 	for (const shape of followed) {
-		const fill = ownFill(propertiesOf(shape), sheet.context);
+		const fill = shapeFill(shape, propertiesOf(shape), sheet.context);
 		if (fill !== undefined) return fill;
 	}
 	const reference = findChild(followed[0], "p:style/a:fillRef");

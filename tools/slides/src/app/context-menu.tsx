@@ -7,15 +7,6 @@ interface Point {
 	readonly y: number;
 }
 
-/** Moves an open menu back into the window where it runs off its end or bottom. */
-function keepInWindow(menu: HTMLElement): void {
-	const box = menu.getBoundingClientRect();
-	const { clientWidth, clientHeight } = document.documentElement;
-	const x = Math.min(0, clientWidth - box.right);
-	const y = Math.min(0, clientHeight - box.bottom);
-	menu.style.translate = `${x}px ${y}px`;
-}
-
 /**
  * Opens a menu where a right-click falls on what it holds, for the targets that `opensAt` accepts.
  * `onClose` puts the focus back when the menu closes for a choice or on Escape.
@@ -34,8 +25,6 @@ export function ContextMenu(props: {
 		if (!props.opensAt(event.target as Element)) return;
 		event.preventDefault();
 		setPoint({ x: event.clientX, y: event.clientY });
-		const list = menu?.querySelector<HTMLElement>("[role='menu']");
-		if (list) keepInWindow(list);
 	};
 	const close = () => {
 		setPoint(null);

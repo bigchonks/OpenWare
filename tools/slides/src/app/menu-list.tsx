@@ -1,4 +1,4 @@
-import { createEffect, createSignal, For, type JSX, Show } from "solid-js";
+import { createEffect, createSignal, For, type JSX, on, Show } from "solid-js";
 import { type Swatch, SwatchGrid } from "../shared/ui/swatch-grid.tsx";
 import "./menu-list.css";
 
@@ -182,6 +182,16 @@ function answerKey(
 	if (isClosing) close();
 }
 
+/** Moves an open menu back into the window where it runs off its end or bottom. */
+function keepInWindow(menu: HTMLElement): void {
+	menu.style.translate = "none";
+	const box = menu.getBoundingClientRect();
+	const { clientWidth, clientHeight } = document.documentElement;
+	const x = Math.min(0, clientWidth - box.right);
+	const y = Math.max(-box.top, Math.min(0, clientHeight - box.bottom));
+	menu.style.translate = `${x}px ${y}px`;
+}
+
 /**
  * The items of a menu, the first of which has the focus once it is open. The arrow keys, Home and
  * End move between them, and Escape closes the menu, or Left Arrow a submenu.
@@ -198,6 +208,12 @@ export function MenuList(props: {
 	onClose: () => void;
 }) {
 	let list: HTMLDivElement | undefined;
+	// Anew when a menu that no button opens is moved, as its style tells.
+	createEffect(
+		on([() => props.open, () => props.style], ([open]) => {
+			if (open && list !== undefined) keepInWindow(list);
+		}),
+	);
 	createEffect(() => {
 		if (props.open) itemsOf(list)[0]?.focus({ preventScroll: true });
 	});

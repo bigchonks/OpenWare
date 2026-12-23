@@ -36,6 +36,12 @@ export function textObjects(): DrawnObject[] {
 	return [...objects].filter((object) => object.text !== null);
 }
 
+/** The shapes that shape commands act on, text boxes and placeholders among them: those selected and those in the selected groups. */
+export function selectedShapes(): DrawnObject[] {
+	const objects = new Set(everyObject(selectedObjects()));
+	return [...objects].filter(({ kind }) => kind === "shape" || kind === "text-box");
+}
+
 /** Selects the objects named, and no other. Text is no longer edited. */
 export function selectObjects(names: Iterable<string>): void {
 	selectOnSlide({ names: new Set(names), text: null });

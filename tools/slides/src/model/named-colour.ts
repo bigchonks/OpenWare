@@ -1,3 +1,4 @@
+import type { SlidesColour } from "@openware/tool-sdk/headless";
 import type { t } from "../text.ts";
 import { element, type XmlElement } from "./xml.ts";
 
@@ -76,4 +77,11 @@ export function namedColour(name: string, transparency = 0): XmlElement | undefi
 	if (colour === undefined || transparency === 0) return colour;
 	const alpha = element("a:alpha", { val: percentage(100 - transparency) });
 	return { ...colour, children: [...colour.children, alpha] };
+}
+
+/** The name that gives a colour the state tells, without its transparency: a theme colour's, a standard colour's or its #RRGGBB. */
+export function nameOfColour({ theme, hex }: SlidesColour): string {
+	if (theme !== null && themeElement(theme) !== undefined) return theme;
+	const standard = Object.entries(STANDARD_COLOURS).find(([, colour]) => colour.hex === hex);
+	return standard?.[0] ?? hex;
 }

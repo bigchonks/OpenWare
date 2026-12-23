@@ -54,6 +54,13 @@ export function optionalNumberFrom(
 	throw new Error(t(problem, { name: label, least, most }));
 }
 
+/** The transparency an argument holds, a share of 100 percent, or 0 when it is left out. Throws when it holds anything else. */
+export function transparencyOf({ transparency = 0 }: Arguments): number {
+	const isShare = typeof transparency === "number" && transparency >= 0 && transparency <= 100;
+	if (isShare) return transparency;
+	throw new Error(t("problem.range", { name: "transparency", least: 0, most: 100 }));
+}
+
 /** Whether an argument is true, or undefined when it is left out. Throws when it holds anything else. */
 export function optionalFlag(args: Arguments, name: string): boolean | undefined {
 	const value = args[name];

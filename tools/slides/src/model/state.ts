@@ -12,6 +12,7 @@ import type {
 	SlidesText,
 	SlidesTheme,
 } from "@openware/tool-sdk/headless";
+import { t } from "../text.ts";
 import {
 	currentPosition,
 	documentName,
@@ -27,6 +28,7 @@ import { editedObject, editedText, selectedObjects } from "./object-selection.ts
 import type { DrawnObject } from "./objects.ts";
 import type { DrawnSlide, Layout, Master } from "./presentation.ts";
 import { promptOf } from "./prompt.ts";
+import { taskPane } from "./task-pane.ts";
 import type { DrawnText } from "./text.ts";
 
 // The part of Slides' state type that this build answers. Each type names the fields it has; a
@@ -170,7 +172,7 @@ export function documentState(status: string): DocumentState {
 		},
 		view: "normal",
 		problem: problem(),
-		taskPane: null,
+		taskPane: taskPane() === null ? null : t("format-shape.title"),
 		taskPaneTab: null,
 		status,
 	};

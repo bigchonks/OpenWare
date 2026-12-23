@@ -6,6 +6,7 @@ export interface Swatch {
 	readonly label: string;
 	/** As #RRGGBB. */
 	readonly hex: string;
+	readonly disabled?: boolean;
 	run(): void;
 }
 
@@ -67,6 +68,7 @@ export function SwatchGrid(props: {
 									style={{ "background-color": swatch.hex }}
 									aria-label={swatch.label}
 									title={swatch.label}
+									disabled={swatch.disabled}
 									tabindex={isCurrent(rowIndex(), column()) ? 0 : -1}
 									onFocus={() => setCurrent({ row: rowIndex(), column: column() })}
 									onClick={() => props.onChoose(swatch)}

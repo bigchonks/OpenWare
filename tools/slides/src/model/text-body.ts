@@ -1,14 +1,6 @@
-import { changeSlides, currentSlide, documentPackage } from "./document.ts";
+import { changeObjects } from "./change-objects.ts";
 import type { DrawnObject } from "./objects.ts";
-import { readPart, withPart } from "./package.ts";
-import {
-	childElements,
-	element,
-	findChild,
-	replaceElement,
-	withChildren,
-	type XmlElement,
-} from "./xml.ts";
+import { childElements, element, findChild, withChildren, type XmlElement } from "./xml.ts";
 
 /** The elements that come after p:txBody in p:sp. */
 const AFTER_TEXT: ReadonlySet<string> = new Set(["p:extLst"]);
@@ -31,16 +23,7 @@ export function changeBodies<Item extends { readonly object: DrawnObject }>(
 	items: readonly Item[],
 	change: (body: XmlElement, item: Item) => XmlElement,
 ): void {
-	const [pack, slide] = [documentPackage(), currentSlide()];
-	if (pack === null || slide === undefined || items.length === 0) return;
-	const root = items.reduce(
-		(current, item) => {
-			const shape = item.object.source;
-			return replaceElement(current, shape, withTextBody(shape, change(textBody(shape), item)));
-		},
-		readPart(pack, slide.path),
-	);
-	changeSlides(withPart(pack, slide.path, root));
+	changeObjects(items, (shape, item) => withTextBody(shape, change(textBody(shape), item)));
 }
 
 /** A p:txBody with its a:bodyPr changed. */

@@ -1,0 +1,24 @@
+.task-pane {
+	display: flex;
+	flex-direction: column;
+	gap: var(--openware-space-4);
+	min-inline-size: 0;
+	padding: var(--openware-space-4);
+	overflow-y: auto;
+	background: var(--openware-surface);
+	box-shadow: inset 1px 0 0 var(--openware-border);
+}
+
+/* A menu opened in the panel is not cut off by it: fixed, it lies where it would, below its button. */
+.task-pane .menu__list {
+	position: fixed;
+	inset: auto;
+	margin-block-start: var(--openware-space-1);
+}
+
+/* In a narrow window the panel lies below the workspace. */
+@media (width < 1024px) {
+	.task-pane {
+		box-shadow: inset 0 1px 0 var(--openware-border);
+	}
+}

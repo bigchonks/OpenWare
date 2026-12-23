@@ -1,5 +1,7 @@
 import type { HeadlessSession } from "@openware/tool-sdk/headless";
+import { commands as fill } from "./features/fill/state.ts";
 import { commands as font, fontState, resetColours } from "./features/font/state.ts";
+import { commands as formatPane } from "./features/format-pane/state.ts";
 import { commands as paragraph, pressedAlignments } from "./features/paragraph/state.ts";
 import { commands as save, savePresentation } from "./features/save/state.ts";
 import { commands as selection } from "./features/selection/state.ts";
@@ -15,6 +17,7 @@ import { type Arguments, type Command, Question } from "./model/command.ts";
 import { closePresentation, setProblem } from "./model/document.ts";
 import { recentColours } from "./model/recent-colours.ts";
 import { type DocumentState, documentState } from "./model/state.ts";
+import { closeTaskPane } from "./model/task-pane.ts";
 import { t } from "./text.ts";
 
 /** Slides' state as this build answers it. */
@@ -34,6 +37,8 @@ const COMMANDS = new Map<string, Command>(
 		...text,
 		...font,
 		...paragraph,
+		...fill,
+		...formatPane,
 		"dialog.settings": { run: dialogSettings },
 	}),
 );
@@ -88,6 +93,7 @@ export function createSession(): HeadlessSession<SlidesSessionState> {
 	closePresentation();
 	resetNumbering();
 	resetColours();
+	closeTaskPane();
 	return {
 		open: ([file]) =>
 			answer(() => {
