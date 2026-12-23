@@ -369,7 +369,7 @@ def _run_browser_files(
             return f"The build failed:\n{built.output[-6000:]}"
     native = native_run(repo, project)
     result = run_openware(
-        repo, repo, files, tree.ports, work / "browser", tool=tool, timeout=seconds["e2e"],
+        repo, repo, files, tree.ports, work / "browser", tool=tool, timeout=seconds["interface"],
         workers=config.jobs, browsers=first_browsers(native), native=native,
     )  # fmt: skip
     if not result.ran:

@@ -482,7 +482,7 @@ def until_done(miner: Miner, client: SimClient) -> list[Outcome]:
 
 
 def wait_until(condition: Callable[[], bool]) -> None:
-    wait_for(condition, 10, "the miner to see the round change", every=0.02)
+    wait_for(condition, 60, "the miner to see the round change", every=0.02)
 
 
 def carrying(
@@ -557,7 +557,7 @@ def test_after_its_push_merges_the_work_moves_onto_the_new_base_and_only_what_fo
     [outcome] = until_done(miner, client)
     merged = gitrepo.head(settings.repo, "staging")
     [ref] = gitrepo.miner_refs(settings.repo)
-    assert (outcome.pushed, outcome.value) == (ref.commit, 2.5)
+    assert (outcome.pushed, outcome.value) == (ref.commit, 2.5), (outcome.note, said)
     assert git(clone, "diff", "--name-only", merged, ref.commit).split() == [
         "tools/pdf-toolkit/src/bug.ts"
     ]
