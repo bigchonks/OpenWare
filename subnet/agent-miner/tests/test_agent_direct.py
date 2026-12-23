@@ -6,12 +6,14 @@ import shutil
 import sys
 from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 
 import pytest
-from test_agent_round import FAKE_AGENT, ScriptedChecker
+from test_agent_round import FAKE_AGENT, ScriptedChecker, report
 
 from devsim.tests.sim_fixture import git as owner_git
 from devsim.tests.sim_fixture import served, sim_settings
+from openware_agent_miner.checking import CheckReport, Prepared
 from openware_agent_miner.cli_agent import CliAgent
 from openware_agent_miner.client import SimClient
 from openware_agent_miner.config import (
@@ -22,6 +24,7 @@ from openware_agent_miner.config import (
     save_config,
 )
 from openware_agent_miner.direct import WAITING, DirectSessions, direct_ref
+from openware_agent_miner.loop import AgentRun
 from openware_agent_miner.repo import configure, git
 from openware_agent_miner.workflow import Agent, AgentJob, Miner
 from openware_devsim import direct as sim_direct
@@ -241,3 +244,77 @@ def test_the_direct_setting_is_saved_and_checked(tmp_path: Path) -> None:
     (tmp_path / "config.yaml").write_text(text)
     with pytest.raises(ConfigError, match="direct must be true or false"):
         load_config(tmp_path / "config.yaml")
+
+
+class CountingAgent:
+    """Adds one more file to its project at every run, and notes whose run it was and which of the
+    project's files it found."""
+
+    def __init__(self, job: AgentJob, runs: list[tuple[str, int]]) -> None:
+        self.job, self.runs = job, runs
+
+    def stop(self) -> None:
+        pass
+
+    def work(self, task: str, fix: str | None, deadline: float) -> AgentRun:
+        src = self.job.tree.path / self.job.tool_dir / "src"
+        src.mkdir(parents=True, exist_ok=True)
+        found = len(list(src.iterdir()))
+        self.runs.append((self.job.project, found))
+        (src / f"file{found}.ts").write_text(f"export const file{found} = 1;\n")
+        return AgentRun("", "The agent finished")
+
+
+class CountingChecker(ScriptedChecker):
+    """Passes every change; each file is worth 2.5."""
+
+    def check(self, prepared: Prepared, base_tree: Path, patch: str, *_: object) -> CheckReport:
+        return report(True, 2.5 * patch.count(f"+++ b/{prepared.project.tool_dir}/src/"))
+
+
+def test_projects_take_turns_after_each_task_when_there_are_more_than_places(
+    sim: Sim, tmp_path: Path
+) -> None:
+    audio, runs, said = "audio-editor", list[tuple[str, int]](), list[str]()
+    miner = Miner(
+        repo=sim.clone, name="pc", projects=(PDF, audio), push_margin=5, max_fix_rounds=1,
+        time_budget=None, checker=CountingChecker(), make_agent=lambda j: CountingAgent(j, runs),
+        check_hint="", say=said.append, poll_seconds=0.05, records=tmp_path / "records",
+        settings={PDF: ProjectSettings(direct=True), audio: ProjectSettings(direct=True)},
+    )  # fmt: skip
+    changed = False
+
+    def fetch() -> dict[str, Any]:
+        nonlocal changed
+        if len(runs) >= 7:
+            raise KeyboardInterrupt
+        if len(runs) >= 3 and not changed:
+            # Something else changes one project between its turns, so its work moves.
+            sim.merge()
+            sim.owner_commit("tools/audio-editor/owner.ts", "export const owner = 1;\n")
+            changed = True
+        return sim.client.current_round()
+
+    with pytest.raises(KeyboardInterrupt):
+        miner.mine(fetch)
+    assert [project for project, _ in runs[:6]] == [PDF, audio] * 3, said
+    assert [found for project, found in runs[:6] if project == PDF] == [0, 1, 2], said
+    assert [found for project, found in runs[:6] if project == audio] == [0, 1, 2], said
+    assert any("Moved the work" in text for text in said), said
+    tasks = dict(miner.activity.view().projects)[PDF].tasks
+    assert [task.number for task in tasks][:3] == [1, 2, 3]
+    sim.merge()
+    for tool in (PDF, audio):
+        listed = owner_git(
+            sim.settings.repo, "ls-tree", "-r", "--name-only", "staging", f"tools/{tool}/src"
+        )
+        assert "file2.ts" in listed, listed
+
+
+def test_one_project_alone_keeps_its_place(sim: Sim) -> None:
+    miner = Miner(
+        repo=sim.clone, name="pc", projects=(PDF, "audio-editor"), push_margin=5, max_fix_rounds=0,
+        time_budget=None, checker=CountingChecker(), make_agent=lambda j: CountingAgent(j, []),
+        check_hint="", say=lambda _: None, settings=dict(DIRECT),
+    )  # fmt: skip
+    assert not miner.another_waits(PDF), "the other project has no round to work in"

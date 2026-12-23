@@ -13,6 +13,9 @@ A project's work is a series of tasks. Features and bugs picked on the miner's p
 one at a time and each with its own model, effort and limits; without picks, or after them if the
 project says so, the agent chooses the next open feature itself after each push.
 
+With more projects at work than `parallel` allows, they take turns: after each task a project gives
+its place to the one that has waited longest, and later goes on from where it was.
+
 With `parallel` above 1, that many projects are worked on at once, each in its own copy of the
 clone with its own ports. Checks take turns; within one round, the project in a higher slot stops
 its agent a check earlier, so its last check is done before the next project's.
@@ -54,6 +57,7 @@ from openware_agent_miner.repo import (
     NETWORK_TRIES,
     WORK_DIR,
     GitError,
+    changed_paths,
     clear_index,
     commit,
     discard,
@@ -190,6 +194,8 @@ class Outcome:
     pushed: str | None
     value: float
     note: str
+    resting: bool = False
+    """The project gave its place to another one and goes on at its next turn."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -337,6 +343,10 @@ class Miner:
     """Each project's open round as last polled."""
     _attempts: dict[str, "Attempt"] = field(default_factory=dict, init=False, repr=False)
     """The work going on in each running project, which hears of the project's later rounds."""
+    _resting: dict[str, "Attempt"] = field(default_factory=dict, init=False, repr=False)
+    """The work of each project that gave its place to another, until its next turn."""
+    _turns: dict[str, int] = field(default_factory=dict, init=False, repr=False)
+    """When each project last gave its place away; the lowest goes first."""
     _running: dict[str, "Future[Outcome]"] = field(default_factory=dict, init=False, repr=False)
     """Each project at work and its outcome to come, kept from one `mine` call to the next."""
     carry: bool = field(default=True, init=False)
@@ -435,7 +445,11 @@ class Miner:
             while True:
                 self._wake.clear()
                 for ended in [p for p, f in running.items() if f.done()]:
-                    self._done(outcomes, running.pop(ended).result())
+                    outcome = running.pop(ended).result()
+                    if outcome.resting:
+                        self._rested(outcome)
+                    else:
+                        self._done(outcomes, outcome)
                 if self.clock() - polled >= self.poll_seconds:
                     rounds, polled = self._poll(fetch, rounds), self.clock()
                     with self._lock:
@@ -520,6 +534,31 @@ class Miner:
             if self._waiting.get(project):
                 self.activity.waiting(project, self._waiting[project])
 
+    def _open_to(self, project: str, rounds: dict[str, RoundInfo]) -> bool:
+        """Whether the project has work it could start now."""
+        info = rounds.get(project)
+        held_back = (
+            self.control.paused
+            or self.control.project_paused(project)
+            or self.control.is_skipped(project)
+        )
+        return info is not None and self._ended.get(project) != info.number and not held_back
+
+    def another_waits(self, project: str) -> bool:
+        """Whether another project waits for the place this one holds."""
+        if not self.carry or len(self._running) < self.parallel:
+            return False
+        with self._lock:
+            rounds = dict(self._rounds)
+        waiting = (p for p in self.projects if p != project and p not in self._running)
+        return any(self._open_to(p, rounds) for p in waiting)
+
+    def _rested(self, outcome: Outcome) -> None:
+        self._turns[outcome.project] = max(self._turns.values(), default=0) + 1
+        with self._lock:
+            self._started.pop(outcome.project, None)
+        self.activity.finished(outcome.project, outcome.note, "Waiting")
+
     def _done(self, outcomes: list[Outcome], outcome: Outcome, stage: str = "Done") -> None:
         """A project's round is over for the miner: its outcome, and its skip and requests end."""
         self.activity.finished(outcome.project, outcome.note, stage)
@@ -543,7 +582,7 @@ class Miner:
         """Starts each ticked project whose round is open and not yet worked on, while slots are
         free and nothing holds it back, and tells running work of its project's later rounds. When
         work ends with its round, a project held back until the round closes ends there."""
-        for project in self._selected():
+        for project in sorted(self._selected(), key=lambda p: self._turns.get(p, 0)):
             info = rounds.get(project)
             if project in running:
                 if info is not None and self.carry:
@@ -642,7 +681,13 @@ class Miner:
             shutil.rmtree(old, ignore_errors=True)
 
     def _project(self, info: RoundInfo, project: str) -> Outcome:
-        self._keep_records(project, info.number)
+        earlier = self._resting.pop(project, None)
+        if earlier is not None and earlier.direct == info.direct:
+            # Taken up on the base it was left on; the work itself moves onto a newer one.
+            info = replace(info, base=earlier.prepared.commit)
+        else:
+            earlier = None
+            self._keep_records(project, info.number)
         pushed = Pushed.read(self.repo, info.base, project)
         start = pushed.commit if pushed and has_commit(self.repo, pushed.commit) else None
         tree, branch = self._tree(project)
@@ -655,11 +700,18 @@ class Miner:
                 f"{project}: Continuing from the value {pushed.value:.2f} pushed earlier on this base"
             )
         prepared, base = self.prepare(tree, project, info)
-        attempt = Attempt(self, info, prepared, base, tree, pushed, branch)
+        if earlier is None:
+            attempt = Attempt(self, info, prepared, base, tree, pushed, branch)
+        else:
+            attempt = earlier
+            attempt.take_up(prepared, base, tree, branch)
         with self._lock:
             self._attempts[project] = attempt
         try:
-            return attempt.run()
+            outcome = attempt.run()
+            if outcome.resting:
+                self._resting[project] = attempt
+            return outcome
         finally:
             with self._lock:
                 self._attempts.pop(project, None)
@@ -776,6 +828,26 @@ class Attempt:
         self._told = 0
         """The round a failed push was last reported in, so each round reports it once."""
         self._pushing = threading.Lock()
+        self._rested_at = 0.0
+
+    def take_up(
+        self, prepared: Prepared, base: "Future[Path]", tree: WorkTree, branch: str | None
+    ) -> None:
+        """Goes on after another project's turn, which does not count as this one's time."""
+        if tree.path != self.repo:
+            self.chooser = None
+        self.prepared, self.base = prepared, base
+        self.tree, self.repo, self.branch = tree, tree.path, branch
+        self.started += self.m.clock() - self._rested_at
+
+    def _gives_way(self) -> bool:
+        """Whether another project gets the next turn: only once all of this one's work is in its
+        last push, as the other may work in the same tree."""
+        if self.choosing_over or self.held is not None or not self.m.another_waits(self.project):
+            return False
+        if self.next_task() is None or changed_paths(self.repo):
+            return False
+        return head(self.repo) == (self.pushed or self.prepared.commit)
 
     def say(self, text: str) -> None:
         self.m.say(f"{self.project}: {text}")
@@ -1155,6 +1227,10 @@ class Attempt:
             note = end.note
             if end.stop:
                 break
+            if self._gives_way():
+                self._rested_at = self.m.clock()
+                note = "Waiting for its next turn"
+                return Outcome(self.project, self.pushed, self.sent, note, resting=True)
         if self.m.carry and note != STOPPED:
             self._settle()
         elif note != STOPPED:

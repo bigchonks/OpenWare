@@ -150,7 +150,7 @@ For an OpenAI-compatible endpoint: `init --agent openai --model <model> --base-u
 | Setting | Default | Meaning |
 |---|---|---|
 | `projects` | `[pdf-toolkit]` | The projects to work on in a round, such as `[pdf-toolkit, audio-editor]`. The miner's page changes this for you. |
-| `parallel` | `1` | How many projects to work on at the same time. See [Several projects at once](#several-projects-at-once). The miner's page changes this for you. |
+| `parallel` | `1` | How many projects to work on at the same time; more than that take turns, one task each. See [Several projects at once](#several-projects-at-once). The miner's page changes this for you. |
 | `serve_ports` | `[4173, 4174]` | Two free local ports the check serves the platform on. With `parallel` above 1, the second project uses the next two, and so on. |
 | `jobs` | `3` | Check steps that run at the same time |
 | `push_margin_seconds` | `120` | With `agent-miner round`, time kept free before the round closes, for the last push |
@@ -257,6 +257,8 @@ The miner's log and `agent-miner status` say what became of each push: merged, w
 Staging then holds whatever the agent left, so turn direct work off again before the project's rounds matter: a base that fails lint opens no round for anybody.
 
 ### Several projects at once
+
+With more ticked projects than `parallel` allows, they take turns. After each task a project gives its place to the one that has waited longest, so with `parallel: 1` and two projects the miner does one task of the first, one of the second, and so on. A project goes on from where it was at its next turn. It keeps its place while its work is not yet in its last push, and when no other project has anything to work on.
 
 Set `parallel` to 2 or more, or change Projects at once on the miner's page, to work on that many projects at the same time. Then:
 
