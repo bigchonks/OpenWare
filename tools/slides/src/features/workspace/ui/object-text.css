@@ -44,14 +44,27 @@
 }
 
 /* A bullet or number hangs before its paragraph. It is drawn, not text, as it is no part of what the object holds. */
-.object-text p[data-label]::before {
-	content: attr(data-label);
+.object-text__label {
 	display: inline-block;
 	min-inline-size: var(--label-size);
 	/* At the start of its room, however the paragraph is aligned. */
 	text-align: start;
 	text-align-last: auto;
 	text-indent: 0;
+	white-space: pre;
+	user-select: none;
+}
+
+.object-text__label::before {
+	content: attr(data-label);
+}
+
+/* A picture is as high as a character would be. */
+.object-text__label--picture {
+	min-inline-size: max(var(--label-size), 1em);
+	block-size: 1em;
+	background: no-repeat left / contain;
+	vertical-align: -0.125em;
 }
 
 .object-text__prompt::before {

@@ -5,9 +5,11 @@ import type {
 	SlidesText,
 	SlidesTextFormat,
 } from "@openware/tool-sdk/headless";
+import { BULLET_PARTS, type DrawnBullet, readBullet } from "./bullet.ts";
 import { colourInside, type DrawingContext, themeColour } from "./colour.ts";
 import { listLabels } from "./list-labels.ts";
-import type { Theme } from "./theme.ts";
+import { symbolText } from "./symbol-text.ts";
+import { fontName } from "./theme.ts";
 import { pointsOf } from "./units.ts";
 import {
 	booleanAttribute,
@@ -26,10 +28,18 @@ export interface Spacing {
 	readonly value: number;
 }
 
+/** What an object gives the paragraphs of a list level that have no formatting of their own. Lengths are points. */
+interface LevelLayout {
+	readonly marginLeft: number;
+	readonly indent: number;
+	readonly bullet: DrawnBullet;
+}
+
 /** A paragraph as the state tells it, with what laying it out takes. Lengths are points. */
 export interface DrawnParagraph extends SlidesParagraph {
 	/** Its number or bullet, or empty. */
 	readonly label: string;
+	readonly bullet: DrawnBullet;
 	/** Its a:pPr's algn, such as ctr. */
 	readonly align: string;
 	readonly isRightToLeft: boolean;
@@ -38,6 +48,8 @@ export interface DrawnParagraph extends SlidesParagraph {
 	readonly lineSpacing: Spacing;
 	readonly spaceBefore: Spacing;
 	readonly spaceAfter: Spacing;
+	/** What its object gives a list level, counting from 1. */
+	levelLayout(level: number): LevelLayout;
 }
 
 /** An object's text as the state tells it, with what laying it out takes. */
@@ -73,7 +85,6 @@ export interface TextSources {
 }
 
 const LEVELS = [1, 2, 3, 4, 5, 6, 7, 8, 9];
-const BULLETS: ReadonlySet<string> = new Set(["a:buNone", "a:buChar", "a:buAutoNum", "a:buBlip"]);
 const DEFAULT_SIZE = 18;
 
 /** The elements of a paragraph that hold its text. */
@@ -98,12 +109,6 @@ function firstAttribute(sources: readonly XmlElement[], name: string): string | 
 function firstNumber(sources: readonly XmlElement[], name: string, fallback: number): number {
 	const value = Number.parseFloat(firstAttribute(sources, name) ?? "");
 	return Number.isFinite(value) ? value : fallback;
-}
-
-/** A theme font's name behind +mj-lt or +mn-lt; any other typeface is the font's own name. */
-function fontName(typeface: string, theme: Theme): string {
-	if (typeface.startsWith("+mj")) return theme.fonts.heading;
-	return typeface.startsWith("+mn") ? theme.fonts.body : typeface;
 }
 
 function textColour(source: XmlElement, context: DrawingContext): SlidesColour | undefined {
@@ -169,17 +174,24 @@ export function fontReferenceStyle(reference: XmlElement): XmlElement {
 	);
 }
 
-/** The paragraph properties that apply at a list level, its paragraph's own first. */
-function levelProperties(
-	paragraph: XmlElement,
-	level: number,
-	styles: readonly XmlElement[],
-): XmlElement[] {
-	const inherited = styles.flatMap((style) => [
-		findChild(style, `a:lvl${level}pPr`),
-		findChild(style, "a:defPPr"),
-	]);
-	return [findChild(paragraph, "a:pPr"), ...inherited].filter((each) => each !== undefined);
+/** The paragraph properties that list styles give a list level. */
+function levelProperties(level: number, styles: readonly XmlElement[]): XmlElement[] {
+	return styles
+		.flatMap((style) => [findChild(style, `a:lvl${level}pPr`), findChild(style, "a:defPPr")])
+		.filter((each) => each !== undefined);
+}
+
+/** A paragraph's margin and first-line indent, in points. */
+function readIndents(properties: readonly XmlElement[]) {
+	return {
+		marginLeft: pointsOf(firstNumber(properties, "marL", 0)),
+		indent: pointsOf(firstNumber(properties, "indent", 0)),
+	};
+}
+
+function readLevelLayout(level: number, { styles, colours }: TextSources): LevelLayout {
+	const properties = levelProperties(level, styles);
+	return { ...readIndents(properties), bullet: readBullet(undefined, properties, colours) };
 }
 
 /** The text a run, line break or field shows. */
@@ -222,31 +234,36 @@ function paragraphLevel(paragraph: XmlElement): number {
 
 function readParagraph(paragraph: XmlElement, label: string, sources: TextSources): DrawnParagraph {
 	const level = paragraphLevel(paragraph);
-	const properties = levelProperties(paragraph, level, sources.styles);
+	const own = findChild(paragraph, "a:pPr");
+	const inherited = levelProperties(level, sources.styles);
+	const properties = own === undefined ? inherited : [own, ...inherited];
 	const defaults = properties.flatMap((each) => childrenNamed(each, "a:defRPr"));
 	const runs = readRuns(paragraph, defaults, sources);
 	const lastRun = childrenNamed(paragraph, "a:r").at(-1);
 	const end = findChild(lastRun, "a:rPr") ?? findChild(paragraph, "a:endParaRPr");
 	const none: Spacing = { unit: "points", value: 0 };
+	const bullet = readBullet(own, inherited, sources.colours);
 	return {
 		runs,
 		level,
 		end: readFormat(end === undefined ? defaults : [end, ...defaults], sources.colours),
-		label,
+		label: bullet.mark?.name === "a:buChar" ? symbolText(label, bullet.font) : label,
+		bullet,
 		align: firstAttribute(properties, "algn") ?? "l",
 		isRightToLeft: firstFound(properties, (each) => booleanAttribute(each, "rtl")) ?? false,
-		marginLeft: pointsOf(firstNumber(properties, "marL", 0)),
-		indent: pointsOf(firstNumber(properties, "indent", 0)),
+		...readIndents(properties),
 		lineSpacing: readSpacing(properties, "a:lnSpc", { unit: "lines", value: 1 }),
 		spaceBefore: readSpacing(properties, "a:spcBef", none),
 		spaceAfter: readSpacing(properties, "a:spcAft", none),
+		levelLayout: (other) => readLevelLayout(other, sources),
 	};
 }
 
 function bulletOf(paragraph: XmlElement, styles: readonly XmlElement[]): XmlElement | undefined {
-	const properties = levelProperties(paragraph, paragraphLevel(paragraph), styles);
+	const own = childrenNamed(paragraph, "a:pPr");
+	const properties = [...own, ...levelProperties(paragraphLevel(paragraph), styles)];
 	return firstFound(properties, (each) =>
-		childElements(each).find((child) => BULLETS.has(child.name)),
+		childElements(each).find((child) => BULLET_PARTS.mark.includes(child.name)),
 	);
 }
 

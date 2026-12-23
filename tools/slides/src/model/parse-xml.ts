@@ -1,3 +1,4 @@
+import { characterAt } from "./character-code.ts";
 import type { XmlElement, XmlNode } from "./xml.ts";
 
 /** Elements nested deeper than this are refused: no presentation needs them, and reading them could run out of stack. */
@@ -19,19 +20,6 @@ const ENTITIES: Readonly<Record<string, string>> = {
 	quot: '"',
 	apos: "'",
 };
-
-/** The character with a code point, as UTF-16 writes it. */
-function characterAt(code: number): string {
-	const units =
-		code < 0x10000
-			? [code]
-			: [0xd800 + ((code - 0x10000) >> 10), 0xdc00 + ((code - 0x10000) & 0x3ff)];
-	const view = new DataView(new ArrayBuffer(units.length * 2));
-	units.forEach((unit, index) => {
-		view.setUint16(index * 2, unit, true);
-	});
-	return new TextDecoder("utf-16le", { ignoreBOM: true }).decode(view);
-}
 
 function decodeEntity(whole: string, name: string): string {
 	if (!name.startsWith("#")) return ENTITIES[name] ?? whole;

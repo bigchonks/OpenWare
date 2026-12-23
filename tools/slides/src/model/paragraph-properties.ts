@@ -1,5 +1,7 @@
+import { BULLET_PARTS } from "./bullet.ts";
 import type { Spacing } from "./text.ts";
-import { element, withElements, type XmlElement } from "./xml.ts";
+import { emuOf } from "./units.ts";
+import { element, withAttribute, withElements, type XmlElement } from "./xml.ts";
 
 /** What a:pPr may hold, in the order Office Open XML wants it. */
 const ORDER = [
@@ -37,4 +39,26 @@ export function withSpacing(
 ): XmlElement {
 	const added = [element(name, {}, [spacingValue(spacing)])];
 	return withElements(properties, { order: ORDER, replaced: [name], added });
+}
+
+/** Paragraph properties with an element of their bullet, such as its a:buClr, in place of the one that says the same. */
+export function withBulletPart(properties: XmlElement, part: XmlElement): XmlElement {
+	const kinds = Object.values(BULLET_PARTS);
+	const replaced = kinds.find((names) => names.includes(part.name)) ?? [];
+	return withElements(properties, { order: ORDER, replaced, added: [part] });
+}
+
+/** Paragraph properties with their margin and first-line indent, in points. */
+export function withIndents(
+	properties: XmlElement,
+	{ marginLeft, indent }: { readonly marginLeft: number; readonly indent: number },
+): XmlElement {
+	const moved = withAttribute(properties, "marL", String(emuOf(marginLeft)));
+	return withAttribute(moved, "indent", String(emuOf(indent)));
+}
+
+/** Paragraph properties without a margin and first-line indent of their own, so with those of their level. */
+export function withoutIndents(properties: XmlElement): XmlElement {
+	const { marL: _, indent: __, ...attributes } = properties.attributes;
+	return { ...properties, attributes };
 }

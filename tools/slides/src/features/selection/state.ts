@@ -16,6 +16,7 @@ import {
 	selectSlide,
 	stepSlide,
 } from "../../model/document.ts";
+import { isAtParagraphStart, stepLevel } from "../../model/lists.ts";
 import {
 	editedObject,
 	findObject,
@@ -169,7 +170,8 @@ export const commands: Commands = {
 		const text = optionalText(args, "text");
 		editedNow();
 		if (text === undefined) throw new Error(t("problem.text", { name: "text" }));
-		typeText(text);
+		if (text === "\t" && isAtParagraphStart()) stepLevel(1);
+		else typeText(text);
 	}),
 	"text.select": onSlide(selectCharacters),
 };

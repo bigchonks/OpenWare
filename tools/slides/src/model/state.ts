@@ -35,7 +35,7 @@ import type { DrawnText } from "./text.ts";
 // feature that needs another adds it to the type and to the function below that makes it.
 
 type TextNow = Omit<SlidesText, "paragraphs" | "margins"> & {
-	readonly paragraphs: readonly Pick<SlidesParagraph, "runs" | "level" | "end">[];
+	readonly paragraphs: readonly Pick<SlidesParagraph, "runs" | "level" | "end" | "label">[];
 };
 
 type ObjectNow = Pick<
@@ -96,7 +96,9 @@ function lineState({ kind, colour, width }: SlidesLine): SlidesLine {
 }
 
 function textState(text: DrawnText): TextNow {
-	return { paragraphs: text.paragraphs.map(({ runs, level, end }) => ({ runs, level, end })) };
+	return {
+		paragraphs: text.paragraphs.map(({ runs, level, end, label }) => ({ runs, level, end, label })),
+	};
 }
 
 function objectState(object: DrawnObject): ObjectNow {

@@ -1,11 +1,9 @@
-import { createSignal } from "solid-js";
 import { choice, givenChoice, optionalNumberFrom } from "../../model/arguments.ts";
 import type { Arguments, Command, Commands } from "../../model/command.ts";
-import { problem, setProblem } from "../../model/document.ts";
+import { commandDialog } from "../../model/command-dialog.ts";
 import { formatParagraphs, paragraphsNow } from "../../model/format-paragraphs.ts";
 import { textObjects } from "../../model/object-selection.ts";
 import { withSpacing } from "../../model/paragraph-properties.ts";
-import type { Session } from "../../model/session.ts";
 import type { Spacing } from "../../model/text.ts";
 import { changeBodies, withBodyProperties } from "../../model/text-body.ts";
 import { emuOf } from "../../model/units.ts";
@@ -262,32 +260,8 @@ export function layoutShown() {
 	};
 }
 
-/** Whether the Paragraph dialog is open, and the problem it shows. */
-const [isParagraphAsked, setParagraphAsked] = createSignal(false);
-const [paragraphProblem, setParagraphProblem] = createSignal<string | null>(null);
-
-export { isParagraphAsked, paragraphProblem };
-
-/** Opens the Paragraph dialog. */
-export function requestParagraph(): void {
-	setParagraphProblem(null);
-	setParagraphAsked(true);
-}
-
-export function closeParagraph(): void {
-	setParagraphAsked(false);
-}
-
-/** Does what the Paragraph dialog's OK does. The dialog shows a problem itself, and stays open while there is one. */
-export async function submitParagraph(session: Session, typed: TypedSettings): Promise<void> {
-	try {
-		await session.run("format.paragraph", { ...typed });
-		closeParagraph();
-	} catch {
-		setParagraphProblem(problem());
-		setProblem(null);
-	}
-}
+/** The Paragraph dialog, which any part of the interface may open. */
+export const paragraphDialog = commandDialog();
 
 export const commands: Commands = {
 	"paragraph.align-left": alignCommand("Left"),

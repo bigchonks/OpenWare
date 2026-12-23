@@ -81,7 +81,7 @@ test("cuts, copies and pastes from the menu of the text", async ({ page, openToo
 	const title = paragraphs(tool, "Title 1");
 	const words = title.getByText("Quarterly");
 	await words.click({ button: "right" });
-	for (const name of ["Font", "Bullets", "Numbering", "Link", "New Comment"]) {
+	for (const name of ["Font", "Link", "New Comment"]) {
 		await expect(item(tool, name)).toBeDisabled();
 	}
 	await expect(item(tool, "Paste")).toBeEnabled();

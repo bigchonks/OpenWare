@@ -5,7 +5,7 @@ import "./menu-list.css";
 /** An action of the menus and toolbars. */
 export interface MenuAction {
 	readonly label: string;
-	/** Its keys as the spec writes them, such as Ctrl+N. */
+	/** Its keys as menus show them, such as Ctrl+N or Alt+Left. */
 	readonly shortcut?: string;
 	readonly disabled?: boolean;
 	/** For an action that switches something on or off, whether it is on now. */
@@ -70,6 +70,11 @@ function itemRole({ checked, isChoice }: MenuAction) {
 	return { role, "aria-checked": checked } as const;
 }
 
+/** A shortcut as ARIA writes it, such as Alt+ArrowLeft for Alt+Left. */
+function ariaKeys(shortcut: string | undefined): string | undefined {
+	return shortcut?.replace("Ctrl", "Control").replace(/(Left|Right|Up|Down)$/, "Arrow$1");
+}
+
 /** An item, its shortcut shown beside its name and left out of its accessible name. */
 function ActionItem(props: { action: MenuAction; onChoose: (action: MenuAction) => void }) {
 	return (
@@ -79,7 +84,7 @@ function ActionItem(props: { action: MenuAction; onChoose: (action: MenuAction) 
 			{...itemRole(props.action)}
 			tabindex="-1"
 			disabled={props.action.disabled}
-			aria-keyshortcuts={props.action.shortcut?.replace("Ctrl", "Control")}
+			aria-keyshortcuts={ariaKeys(props.action.shortcut)}
 			onClick={() => props.onChoose(props.action)}
 		>
 			{props.action.picture?.()}

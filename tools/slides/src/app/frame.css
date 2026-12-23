@@ -28,6 +28,12 @@
 	gap: var(--openware-space-1);
 }
 
+/* The bullets of a menu take the same room each, so that their names line up. */
+.slides-frame__bullet {
+	inline-size: 1.25em;
+	text-align: center;
+}
+
 .slides-frame__toolbars {
 	box-shadow: inset 0 -1px 0 var(--openware-border);
 }

@@ -2,13 +2,20 @@ import type { Openware } from "@openware/tool-sdk";
 import type { HeadlessSession } from "@openware/tool-sdk/headless";
 import { Save, SquarePlus } from "lucide-solid";
 import { createMemo, createSignal, onMount } from "solid-js";
+import {
+	AUTOMATIC,
+	BulletsDialog,
+	bulletsDialog,
+	galleryStyles,
+	shownList,
+} from "../features/bullets/index.ts";
 import { fillShown } from "../features/fill/index.ts";
 import { ColoursDialog } from "../features/font/index.ts";
 import {
 	LINES,
 	layoutShown,
 	ParagraphDialog,
-	requestParagraph,
+	paragraphDialog,
 } from "../features/paragraph/index.ts";
 import { requestSaveAs, SaveAsDialog, saveFile } from "../features/save/index.ts";
 import { layoutsNow } from "../features/slides/index.ts";
@@ -117,8 +124,11 @@ function selectAllAction(
 	};
 }
 
-/** The actions on characters, by name, as the Font toolbar and Format > Text show them. */
-function fontActions(
+/**
+ * The actions on characters and on lists, by name, as the Font and Paragraph toolbars and the Format
+ * menu show them. A toggle is on while its name is among those `pressed`.
+ */
+function textActions(
 	{ session }: Host,
 	pressed: ReadonlySet<string>,
 	isDisabled: (command: string) => boolean,
@@ -133,7 +143,7 @@ function fontActions(
 		...action(...given),
 		checked: pressed.has(given[0]),
 	});
-	return {
+	const font = {
 		bold: toggle(t("font.bold"), "text.bold", "Ctrl+B"),
 		italic: toggle(t("font.italic"), "text.italic", "Ctrl+I"),
 		underline: toggle(t("font.underline"), "text.underline", "Ctrl+U"),
@@ -141,6 +151,13 @@ function fontActions(
 		increase: action(t("font.increase-size"), "text.increase-size", "Ctrl+Shift+>"),
 		decrease: action(t("font.decrease-size"), "text.decrease-size", "Ctrl+Shift+<"),
 	};
+	const lists = {
+		bullets: toggle(t("format.bullets"), "paragraph.bullets"),
+		numbering: toggle(t("format.numbering"), "paragraph.numbering"),
+		decrease: action(t("list.decrease-level"), "paragraph.decrease-level", "Alt+Shift+Left"),
+		increase: action(t("list.increase-level"), "paragraph.increase-level", "Alt+Shift+Right"),
+	};
+	return { font, lists };
 }
 
 /** The theme's, the standard and the recent colours, which every colour menu offers. `give` takes the name of the one chosen. */
@@ -174,6 +191,21 @@ function fontColours({ session }: Host): MenuEntry[] {
 		...colourGroups((colour) => give({ colour })),
 		{ label: t("colour.more"), run: () => request("dialog") },
 		{ label: t("colour.eyedropper"), run: () => request("eyedropper") },
+	];
+}
+
+/** What Colour offers in the Bullets and Numbering dialog, whose bullets have the colour `current`, as #RRGGBB. */
+function bulletColours(current: string, choose: (colour: string) => void): MenuEntry[] {
+	const request = () =>
+		requestColour({
+			tool: "dialog",
+			current: { colour: current || "#000000", transparency: 0 },
+			choose: ({ colour }) => choose(colour),
+		});
+	return [
+		{ label: t("colour.automatic"), run: () => choose(AUTOMATIC) },
+		...colourGroups(choose),
+		{ label: t("colour.more"), run: request },
 	];
 }
 
@@ -280,7 +312,7 @@ function paragraphMenus(
 		run: () => undefined,
 	};
 	return [
-		{ label: t("format.paragraph"), disabled, run: requestParagraph },
+		{ label: t("format.paragraph"), disabled, run: paragraphDialog.open },
 		{ label: t("paragraph.alignment"), disabled, items: [...alignments, ...directions] },
 		{
 			label: t("paragraph.align-text"),
@@ -290,7 +322,10 @@ function paragraphMenus(
 		{
 			label: t("paragraph.line-spacing"),
 			disabled,
-			items: [...spacings, { label: t("paragraph.line-spacing-options"), run: requestParagraph }],
+			items: [
+				...spacings,
+				{ label: t("paragraph.line-spacing-options"), run: paragraphDialog.open },
+			],
 		},
 	];
 }
@@ -310,6 +345,41 @@ function shapeMenus(
 			run: () => runCommand(session, "format.shape-pane"),
 		},
 	];
+}
+
+/** The galleries of bullets and of numbering, as the Format menu and the menu of text being edited offer them. */
+function galleryMenus({ session }: Host, disabled: boolean): MenuEntry[] {
+	const { style } = shownList();
+	const gallery = (kind: "bullet" | "number", command: string) =>
+		galleryStyles(kind).map(({ name, label, sample }) => ({
+			label,
+			checked: style === name,
+			isChoice: true,
+			// A numbering's name shows its numbers already.
+			...(kind === "bullet" ? { picture: () => <BulletSample text={sample} /> } : {}),
+			run: () => runCommand(session, command, { style: name }),
+		}));
+	return [
+		{ label: t("format.bullets"), disabled, items: gallery("bullet", "paragraph.bullets") },
+		{ label: t("format.numbering"), disabled, items: gallery("number", "paragraph.numbering") },
+	];
+}
+
+/** What the Format menu offers for lists after the galleries. */
+function listMenu(
+	{ increase, decrease }: ReturnType<typeof textActions>["lists"],
+	disabled: boolean,
+) {
+	return [{ label: t("list.title"), disabled, run: bulletsDialog.open }, increase, decrease];
+}
+
+/** A bullet beside its name in a menu. */
+function BulletSample(props: { text: string }) {
+	return (
+		<span class="slides-frame__bullet" aria-hidden="true">
+			{props.text}
+		</span>
+	);
 }
 
 /** What the Arrange menu offers. */
@@ -344,8 +414,8 @@ function frameKeys({ session }: Host, isDisabled: (command: string) => boolean):
 		run: () => runCommand(session, "object.rotate-step", { direction }),
 	});
 	return [
-		turn("Alt+ArrowRight", "right"),
-		turn("Alt+ArrowLeft", "left"),
+		turn("Alt+Right", "right"),
+		turn("Alt+Left", "left"),
 		{ shortcut: "PageDown", run: () => runCommand(session, "slide.next") },
 		{ shortcut: "PageUp", run: () => runCommand(session, "slide.previous") },
 		{
@@ -354,6 +424,26 @@ function frameKeys({ session }: Host, isDisabled: (command: string) => boolean):
 			run: () => runCommand(session, "text.edit"),
 		},
 	];
+}
+
+/** The dialogs that commands and questions open. */
+function Dialogs(props: { host: Host }) {
+	return (
+		<>
+			<SaveChangesDialog host={props.host} />
+			<SaveAsDialog host={props.host} />
+			<ColoursDialog />
+			<ParagraphDialog session={props.host.session} onClosed={focusText} />
+			<BulletsDialog
+				openware={props.host.openware}
+				session={props.host.session}
+				colourMenu={(current, choose) => (
+					<MenuButton label={t("list.colour")} hasArrow entries={bulletColours(current, choose)} />
+				)}
+				onClosed={focusText}
+			/>
+		</>
+	);
 }
 
 /** The whole tool, from the menu bar down to the status bar. Every command it runs goes through `session`. */
@@ -372,14 +462,17 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Slid
 	const isDisabled = (command: string) => disabled().has(command);
 	const files = createMemo(() => fileActions(host, isDisabled));
 	const slides = createMemo(() => slideActions(host, isDisabled));
-	const font = createMemo(() => fontActions(host, new Set(state().pressed), isDisabled));
+	const text = createMemo(() => textActions(host, new Set(state().pressed), isDisabled));
 	const alignments = createMemo(() => alignmentActions(host, new Set(state().pressed), isDisabled));
+	const galleries = () => galleryMenus(host, isDisabled("paragraph.bullets"));
 	const fills = createMemo(() => fillActions(host, isDisabled));
 	const hasNoText = () => isDisabled("text.font");
 	const formats = (): MenuEntry[] => [
-		{ label: t("font.text"), disabled: hasNoText(), items: Object.values(font()) },
+		{ label: t("font.text"), disabled: hasNoText(), items: Object.values(text().font) },
 		{ label: t("font.colour"), disabled: hasNoText(), items: fontColours(host) },
 		...paragraphMenus(host, Object.values(alignments()), isDisabled("format.paragraph")),
+		...galleries(),
+		...listMenu(text().lists, isDisabled("format.bullets-numbering")),
 		...shapeMenus(host, fillMenu(fills()), isDisabled("format.shape-pane")),
 	];
 	const applyColour = (): MenuAction => ({
@@ -415,11 +508,11 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Slid
 					session={props.session}
 					boxes={state().fontBoxes}
 					disabled={hasNoText()}
-					actions={{ ...font(), colour: applyColour() }}
+					actions={{ ...text().font, colour: applyColour() }}
 					colours={fontColours(host)}
 				/>
 				<span class="toolbar__divider" aria-hidden="true" />
-				<ParagraphToolbar actions={alignments()} />
+				<ParagraphToolbar lists={text().lists} alignments={alignments()} />
 				<span class="toolbar__divider" aria-hidden="true" />
 				<DrawingToolbar fills={fillMenu(fills())} disabled={isDisabled("shape.fill")} />
 			</div>
@@ -434,24 +527,22 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Slid
 					entries={[slides().add, slides().duplicate, slides().remove, slides().hide]}
 					isDisabled={isDisabled}
 				/>
-				<EditorPane session={props.session} />
+				<EditorPane session={props.session} lists={galleries()} />
 				<FormatShapePane
 					session={props.session}
 					colours={[...fills().colours, fills().more, fills().eyedropper]}
 				/>
 			</div>
 			<StatusBar />
-			<SaveChangesDialog host={host} />
-			<SaveAsDialog host={host} />
-			<ColoursDialog />
-			<ParagraphDialog session={props.session} onClosed={focusText} />
+			<Dialogs host={host} />
 			<Shortcuts
 				actions={[
 					...Object.values(files()),
 					slides().add,
 					selectAll(),
-					...Object.values(font()),
+					...Object.values(text().font),
 					...Object.values(alignments()),
+					...Object.values(text().lists),
 					...frameKeys(host, isDisabled),
 				]}
 			/>

@@ -1,9 +1,9 @@
 import type { SlidesTextFormat } from "@openware/tool-sdk/headless";
-import { FONT_FAMILIES } from "@openware/typesetting";
 import { createSignal } from "solid-js";
 import { optionalFlag, optionalText, transparencyOf } from "../../model/arguments.ts";
 import type { Arguments, Command, Commands } from "../../model/command.ts";
 import { currentSlide } from "../../model/document.ts";
+import { fontArgument } from "../../model/fonts.ts";
 import {
 	type FormatChange,
 	formatsNow,
@@ -24,15 +24,11 @@ export const SIZES: readonly number[] = [
 	8, 9, 10, 10.5, 11, 12, 14, 16, 18, 20, 24, 28, 32, 36, 40, 44, 48, 54, 60, 66, 72, 80, 88, 96,
 ];
 
-/** The fonts the Font box lists after the theme's, in alphabetical order. The one for equations is not for text. */
-export const FONTS = FONT_FAMILIES.filter((family) => family !== "STIX Two Math").toSorted();
-
 /** The names that stand for the theme's fonts, with what a:latin calls them. */
 const THEME_FONTS = { "+Heading": "mj", "+Body": "mn" } as const;
 
 const SMALLEST = 1;
 const LARGEST = 4000;
-const LONGEST_NAME = 255;
 const FIRST_COLOUR = "#FF0000";
 
 /** A toggle of the Font toolbar: how run properties write it, and how to tell whether text has it. */
@@ -110,10 +106,7 @@ function toggleCommand(toggle: Toggle): Command {
 }
 
 function setFont(args: Arguments): void {
-	const name = (optionalText(args, "font") ?? "").trim();
-	if (name === "" || name.length > LONGEST_NAME || /\p{Cc}/u.test(name)) {
-		throw new Error(t("problem.font-name", { most: LONGEST_NAME }));
-	}
+	const name = fontArgument(args);
 	const theme = name === "+Heading" || name === "+Body" ? THEME_FONTS[name] : undefined;
 	const font = theme === undefined ? { name } : { theme };
 	formatText((properties) => withFont(properties, font));

@@ -1,0 +1,41 @@
+/* The colours open past the dialog's edge. */
+.bullets-dialog {
+	inline-size: min(34rem, calc(100vw - 2 * var(--openware-space-4)));
+	overflow: visible;
+}
+
+.bullets-dialog__settings {
+	display: grid;
+	gap: var(--openware-space-4);
+}
+
+.bullets-dialog__look {
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	align-items: end;
+	gap: var(--openware-space-4);
+}
+
+.bullets-dialog__colour,
+.bullets-dialog__others {
+	display: flex;
+	align-items: center;
+	gap: var(--openware-space-2);
+}
+
+/* A swatch is its colour, which forced colours would hide. */
+.bullets-dialog__swatch {
+	inline-size: 1.5rem;
+	block-size: 1.5rem;
+	border: 1px solid var(--openware-border-strong);
+	border-radius: var(--openware-radius-small);
+	forced-color-adjust: none;
+}
+
+.bullets-dialog__character {
+	font-size: var(--openware-font-size-lg);
+}
+
+.bullets-dialog__reset {
+	margin-inline-end: auto;
+}

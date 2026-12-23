@@ -2,6 +2,7 @@ import { loadFont } from "@openware/typesetting";
 import fontkit, { type Font } from "@pdf-lib/fontkit";
 import { createSignal } from "solid-js";
 import { choice, optionalFlag } from "../../model/arguments.ts";
+import { listKind } from "../../model/bullet.ts";
 import type { Arguments, Commands } from "../../model/command.ts";
 import { setProblem, type TextRange, type TextSelection } from "../../model/document.ts";
 import { editedObject, editedText, selectText } from "../../model/object-selection.ts";
@@ -66,7 +67,7 @@ async function measureParagraph(
 	paragraph: DrawnParagraph,
 	scale: number,
 ): Promise<MeasuredParagraph> {
-	const { runs, align, isRightToLeft, marginLeft, indent, label } = paragraph;
+	const { runs, align, isRightToLeft, marginLeft, indent, bullet } = paragraph;
 	const widths = await Promise.all(
 		runs.map(async (run) => characterWidths(run.text, await fontOf(run), run.size * scale)),
 	);
@@ -77,7 +78,7 @@ async function measureParagraph(
 		isRightToLeft,
 		marginLeft,
 		// A bullet or number fills the space that a hanging indent leaves before the text.
-		indent: label === "" ? indent : Math.max(0, indent),
+		indent: listKind(bullet) === "none" ? indent : Math.max(0, indent),
 	};
 }
 

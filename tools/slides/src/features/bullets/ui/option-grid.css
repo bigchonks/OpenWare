@@ -1,0 +1,33 @@
+.option-grid {
+	display: grid;
+	grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
+	gap: var(--openware-space-1);
+	max-block-size: 16rem;
+	padding: var(--openware-space-1);
+	overflow-y: auto;
+	border: 1px solid var(--openware-border);
+	border-radius: var(--openware-radius);
+	background: var(--openware-surface-sunken);
+}
+
+.option-grid__option {
+	display: grid;
+	place-content: center;
+	justify-items: center;
+	min-block-size: var(--openware-control-height);
+}
+
+.option-grid--labelled .option-grid__option {
+	grid-template-rows: 2rem auto;
+	align-content: start;
+	gap: var(--openware-space-1);
+	padding: var(--openware-space-2) var(--openware-space-1);
+	font-size: var(--openware-font-size-sm);
+	text-align: center;
+}
+
+.option-grid__sample {
+	align-self: center;
+	min-block-size: 1lh;
+	font-size: var(--openware-font-size-lg);
+}

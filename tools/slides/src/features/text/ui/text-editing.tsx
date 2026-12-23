@@ -140,11 +140,12 @@ class TextInput {
 		this.type(typed);
 	};
 
+	/** Each key, a shortcut too, acts where the text cursor is now, which the browser may not have told of yet. */
 	readonly press = (event: KeyboardEvent): void => {
+		this.followSelection();
 		const move = keyMove(event);
 		if (this.editedElement() === undefined || move === undefined || event.isComposing) return;
 		event.preventDefault();
-		this.noteSelection();
 		runCommand(this.session, "text.move", { ...move });
 	};
 
@@ -180,7 +181,8 @@ export function TextEditing(props: { session: Session; region: HTMLElement | und
 		const text = editedElement();
 		if (text === undefined) return;
 		text.focus({ preventScroll: true });
-		showRange(text, range);
+		// Behind an open dialog the text takes no focus, and WebKit would forget a selection made then.
+		if (document.activeElement === text) showRange(text, range);
 	};
 	// Follows the slide too, as each change draws its text again, which loses the browser's selection.
 	createEffect(

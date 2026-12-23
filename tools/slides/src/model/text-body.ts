@@ -1,5 +1,6 @@
 import { changeObjects } from "./change-objects.ts";
 import type { DrawnObject } from "./objects.ts";
+import type { OfficePackage } from "./package.ts";
 import { childElements, element, findChild, withChildren, type XmlElement } from "./xml.ts";
 
 /** The elements that come after p:txBody in p:sp. */
@@ -18,12 +19,13 @@ export function withTextBody(shape: XmlElement, body: XmlElement): XmlElement {
 	return { ...shape, children: others.toSpliced(place, 0, body) };
 }
 
-/** Changes the p:txBody of objects of the current slide, each given in one of `items`, in one change to the presentation. */
+/** Changes the p:txBody of objects of the current slide, each given in one of `items`, in one change to the presentation, or to `from`, which has parts added that the change needs. */
 export function changeBodies<Item extends { readonly object: DrawnObject }>(
 	items: readonly Item[],
 	change: (body: XmlElement, item: Item) => XmlElement,
+	from?: OfficePackage,
 ): void {
-	changeObjects(items, (shape, item) => withTextBody(shape, change(textBody(shape), item)));
+	changeObjects(items, (shape, item) => withTextBody(shape, change(textBody(shape), item)), from);
 }
 
 /** A p:txBody with its a:bodyPr changed. */

@@ -7,10 +7,11 @@ export type Shortcut = Pick<MenuAction, "shortcut" | "disabled" | "run">;
 /** The keys whose character changes with Shift, by their places on the keyboard, as the spec writes their shortcuts. */
 const SHIFTED: Readonly<Record<string, string>> = { Period: ">", Comma: "<" };
 
-/** The keys of a key press as the spec writes a shortcut, such as Ctrl+Shift+Z, with Command on macOS as Ctrl. */
+/** The keys of a key press as menus show a shortcut, such as Ctrl+Shift+Z or Alt+Left, with Command on macOS as Ctrl. */
 function pressedKeys(event: KeyboardEvent): string {
 	const shifted = event.shiftKey ? SHIFTED[event.code] : undefined;
-	const key = shifted ?? (event.key.length === 1 ? event.key.toUpperCase() : event.key);
+	const named = event.key.replace(/^Arrow/, "");
+	const key = shifted ?? (named.length === 1 ? named.toUpperCase() : named);
 	const held = { Ctrl: event.ctrlKey || event.metaKey, Alt: event.altKey, Shift: event.shiftKey };
 	const names = Object.entries(held).flatMap(([name, isHeld]) => (isHeld ? [name] : []));
 	return [...names, key].join("+");

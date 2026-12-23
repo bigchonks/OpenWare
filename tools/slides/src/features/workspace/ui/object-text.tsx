@@ -2,8 +2,10 @@ import { For, type JSX } from "solid-js";
 import { requestFont } from "../../../model/request-font.ts";
 import type { DrawnParagraph, DrawnText } from "../../../model/text.ts";
 import { fontFamily } from "../../../shared/font-family.ts";
+import { labelStyle } from "../logic/label-style.ts";
 import { paragraphStyle } from "../logic/paragraph-style.ts";
 import { runStyle } from "../logic/run-style.ts";
+import { imageUrl } from "../state.ts";
 import "./object-text.css";
 
 type Run = DrawnParagraph["runs"][number];
@@ -16,6 +18,25 @@ function TextRun(props: { run: Run; scale: number }) {
 	requestFont(fontFamily(props.run.font), props.run);
 	return (
 		<span style={runStyle(props.run, props.scale)}>{props.run.text.replaceAll("\v", "\n")}</span>
+	);
+}
+
+/** The bullet or number before a paragraph, which an empty one does not show. Typing never changes it. */
+function ParagraphLabel(props: { paragraph: DrawnParagraph; scale: number; isEdited: boolean }) {
+	const { bullet, label, runs } = props.paragraph;
+	const [first] = runs;
+	if (first === undefined || (label === "" && bullet.image === null)) return null;
+	requestFont(fontFamily(bullet.font ?? first.font));
+	const url = bullet.image === null ? undefined : imageUrl(bullet.image);
+	return (
+		<span
+			class="object-text__label"
+			classList={{ "object-text__label--picture": bullet.image !== null }}
+			contenteditable={props.isEdited ? "false" : undefined}
+			aria-hidden="true"
+			data-label={label}
+			style={labelStyle(bullet, first, props.scale, url)}
+		/>
 	);
 }
 
@@ -69,10 +90,12 @@ export function ObjectText(props: {
 		>
 			<For each={props.text.paragraphs}>
 				{(paragraph, index) => (
-					<p
-						data-label={paragraph.runs.length === 0 ? undefined : paragraph.label || undefined}
-						style={paragraphStyle(paragraph, props.text.scale, index() === 0)}
-					>
+					<p style={paragraphStyle(paragraph, props.text.scale, index() === 0)}>
+						<ParagraphLabel
+							paragraph={paragraph}
+							scale={props.text.scale}
+							isEdited={props.editedName !== undefined}
+						/>
 						<For each={paragraph.runs}>
 							{(run) => <TextRun run={run} scale={props.text.scale} />}
 						</For>

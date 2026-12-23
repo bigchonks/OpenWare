@@ -1,7 +1,15 @@
 import { createEffect, createSignal } from "solid-js";
-import { t } from "../../../text.ts";
-import type { LengthUnit } from "../logic/length-unit.ts";
+import { t } from "../../text.ts";
 import "./number-field.css";
+
+/** What a field's number counts. */
+interface Unit {
+	readonly name: "cm" | "in" | "pt" | "percent";
+	/** How many of what the field holds it is, such as points for a length. */
+	readonly points: number;
+	/** What one press of a field's arrows adds, in the unit. */
+	readonly step: number;
+}
 
 /** A number as its field reads, with two decimals at most. */
 function written(value: number | null): string {
@@ -9,14 +17,17 @@ function written(value: number | null): string {
 }
 
 /**
- * A field for a number from 0 to `most`, blank for null. A length is in points and shows in `unit`;
- * a number without a unit shows as it is. What is being typed stays as typed until the focus leaves.
+ * A field for a number from `least`, or 0, to `most`, blank for null. A length is in points and shows in
+ * `unit`; a number without a unit shows as it is. What is being typed stays as typed until the focus leaves.
  */
 export function NumberField(props: {
 	label: string;
 	value: number | null;
+	least?: number;
 	most: number;
-	unit?: LengthUnit | undefined;
+	unit?: Unit | undefined;
+	/** What one press of the arrows adds to a number without a unit. */
+	step?: number;
 	disabled?: boolean;
 	onChange: (value: number | undefined) => void;
 }) {
@@ -40,9 +51,9 @@ export function NumberField(props: {
 				<input
 					ref={input}
 					type="number"
-					min="0"
+					min={written((props.least ?? 0) / size())}
 					max={written(props.most / size())}
-					step={props.unit?.step ?? 0.1}
+					step={props.unit?.step ?? props.step ?? 0.1}
 					disabled={props.disabled}
 					onInput={(event) => type(event.currentTarget.valueAsNumber)}
 					onBlur={() => setTyping(false)}

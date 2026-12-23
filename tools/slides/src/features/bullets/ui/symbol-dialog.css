@@ -1,0 +1,21 @@
+.symbol-dialog {
+	inline-size: min(28rem, calc(100vw - 2 * var(--openware-space-4)));
+}
+
+.symbol-dialog__settings {
+	display: grid;
+	gap: var(--openware-space-4);
+}
+
+.symbol-dialog__code {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) 4rem;
+	align-items: end;
+	gap: var(--openware-space-4);
+}
+
+.symbol-dialog__sample {
+	min-block-size: 1lh;
+	font-size: var(--openware-font-size-2xl);
+	text-align: center;
+}

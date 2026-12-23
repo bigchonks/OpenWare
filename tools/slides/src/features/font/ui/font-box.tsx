@@ -1,9 +1,9 @@
 import { currentSlide } from "../../../model/document.ts";
+import { FONTS } from "../../../model/fonts.ts";
 import { requestFont } from "../../../model/request-font.ts";
 import { runCommand, type Session } from "../../../model/session.ts";
 import { fontFamily } from "../../../shared/font-family.ts";
 import { t } from "../../../text.ts";
-import { FONTS } from "../state.ts";
 import { type Choice, ChoiceBox } from "./choice-box.tsx";
 
 /** A font as the box lists it, drawn in itself. */

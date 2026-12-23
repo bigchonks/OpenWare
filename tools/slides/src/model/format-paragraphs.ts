@@ -1,6 +1,7 @@
 import type { TextRange } from "./document.ts";
 import { editedText, textObjects } from "./object-selection.ts";
 import type { DrawnObject } from "./objects.ts";
+import type { OfficePackage } from "./package.ts";
 import type { DrawnParagraph } from "./text.ts";
 import { changeBodies } from "./text-body.ts";
 import { changeParagraphs } from "./text-edit.ts";
@@ -46,12 +47,15 @@ export function paragraphsNow(): DrawnParagraph[] {
 	return chosenParagraphs().flatMap(({ paragraphs }) => [...paragraphs.values()]);
 }
 
-/** Changes the properties of the paragraphs that paragraph commands act on. */
-export function formatParagraphs(change: ParagraphChange): void {
-	changeBodies(chosenParagraphs(), (body, { paragraphs }) =>
-		changeParagraphs(body, (properties, index) => {
-			const paragraph = paragraphs.get(index);
-			return paragraph && change(properties, paragraph);
-		}),
+/** Changes the properties of the paragraphs that paragraph commands act on, in the open presentation or in `from`, which has parts added that the change needs. */
+export function formatParagraphs(change: ParagraphChange, from?: OfficePackage): void {
+	changeBodies(
+		chosenParagraphs(),
+		(body, { paragraphs }) =>
+			changeParagraphs(body, (properties, index) => {
+				const paragraph = paragraphs.get(index);
+				return paragraph && change(properties, paragraph);
+			}),
+		from,
 	);
 }

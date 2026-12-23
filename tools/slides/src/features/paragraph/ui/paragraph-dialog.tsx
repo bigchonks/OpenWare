@@ -1,5 +1,9 @@
-import { createEffect, createMemo, createSignal, type JSX, Show } from "solid-js";
+import { createMemo, createSignal, type JSX } from "solid-js";
 import type { Session } from "../../../model/session.ts";
+import { ChoiceField } from "../../../shared/ui/choice-field.tsx";
+import { DialogProblem } from "../../../shared/ui/dialog-problem.tsx";
+import { ModalDialog } from "../../../shared/ui/modal-dialog.tsx";
+import { NumberField } from "../../../shared/ui/number-field.tsx";
 import { OkCancel } from "../../../shared/ui/ok-cancel.tsx";
 import { TabList } from "../../../shared/ui/tab-list.tsx";
 import { t } from "../../../text.ts";
@@ -7,20 +11,15 @@ import { type LengthUnit, lengthUnit } from "../logic/length-unit.ts";
 import type { LineSpacing, TypedSettings } from "../logic/paragraph-settings.ts";
 import {
 	ALIGNMENT_NAMES,
-	closeParagraph,
-	isParagraphAsked,
 	LINE_SPACINGS,
 	MOST_INDENT,
 	MOST_LINES,
 	MOST_SPACE,
-	paragraphProblem,
+	paragraphDialog,
 	type ShownSettings,
 	SPECIALS,
 	shownSettings,
-	submitParagraph,
 } from "../state.ts";
-import { ChoiceField } from "./choice-field.tsx";
-import { NumberField } from "./number-field.tsx";
 import "./paragraph-dialog.css";
 
 /** Spacing is in points, as the size of text is. */
@@ -139,7 +138,7 @@ function Settings(props: { session: Session }) {
 	const [typed, setTyped] = createSignal<TypedSettings>({});
 	const settings = createMemo(() => shownSettings(typed()));
 	const type = (changed: TypedSettings) => setTyped((before) => ({ ...before, ...changed }));
-	const accept = () => void submitParagraph(props.session, typed());
+	const accept = () => void paragraphDialog.run(props.session, "format.paragraph", { ...typed() });
 	const press = (event: KeyboardEvent) => {
 		if (event.key === "Enter" && event.target instanceof HTMLInputElement) accept();
 	};
@@ -169,14 +168,8 @@ function Settings(props: { session: Session }) {
 				<IndentationSection settings={settings()} onType={type} />
 				<SpacingSection settings={settings()} onType={type} />
 			</div>
-			<Show when={paragraphProblem()}>
-				{(message) => (
-					<p role="alert" class="notice notice--danger">
-						{message()}
-					</p>
-				)}
-			</Show>
-			<OkCancel onOk={accept} onCancel={closeParagraph}>
+			<DialogProblem text={paragraphDialog.problem()} />
+			<OkCancel onOk={accept} onCancel={paragraphDialog.close}>
 				<button type="button" class="paragraph-dialog__tabs" disabled>
 					{t("paragraph.tabs")}
 				</button>
@@ -187,27 +180,16 @@ function Settings(props: { session: Session }) {
 
 /** Asks for the alignment, indentation and spacing of the paragraphs. `onClosed` puts the focus back where it was. */
 export function ParagraphDialog(props: { session: Session; onClosed: () => void }) {
-	let dialog: HTMLDialogElement | undefined;
-	createEffect(() => {
-		if (!isParagraphAsked()) {
-			dialog?.close();
-			return;
-		}
-		dialog?.showModal();
-		dialog?.querySelector("select")?.focus();
-	});
 	return (
-		<dialog
-			ref={dialog}
+		<ModalDialog
+			title={t("paragraph.title")}
 			class="paragraph-dialog"
-			aria-labelledby="paragraph-title"
-			onCancel={closeParagraph}
-			onClose={() => props.onClosed()}
+			isOpen={paragraphDialog.isOpen()}
+			firstField="select"
+			onCancel={paragraphDialog.close}
+			onClosed={props.onClosed}
 		>
-			<h2 id="paragraph-title">{t("paragraph.title")}</h2>
-			<Show when={isParagraphAsked()}>
-				<Settings session={props.session} />
-			</Show>
-		</dialog>
+			<Settings session={props.session} />
+		</ModalDialog>
 	);
 }

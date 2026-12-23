@@ -44,6 +44,12 @@ function readFont(root: XmlElement, kind: "major" | "minor"): string {
 	return findChild(root, path)?.attributes.typeface ?? "";
 }
 
+/** A theme font's name behind +mj-lt or +mn-lt; any other typeface is the font's own name. */
+export function fontName(typeface: string, theme: Theme): string {
+	if (typeface.startsWith("+mj")) return theme.fonts.heading;
+	return typeface.startsWith("+mn") ? theme.fonts.body : typeface;
+}
+
 const themes = new WeakMap<XmlElement, Theme>();
 
 /** Reads a theme part's root element. */

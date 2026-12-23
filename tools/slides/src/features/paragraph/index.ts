@@ -1,2 +1,2 @@
-export { LINES, layoutShown, requestParagraph } from "./state.ts";
+export { LINES, layoutShown, paragraphDialog } from "./state.ts";
 export { ParagraphDialog } from "./ui/paragraph-dialog.tsx";

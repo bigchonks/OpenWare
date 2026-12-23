@@ -1,4 +1,5 @@
 import { listen } from "../../../model/listen.ts";
+import { isAtParagraphStart } from "../../../model/lists.ts";
 import { editedText, selectedObjects } from "../../../model/object-selection.ts";
 import { runCommand, type Session } from "../../../model/session.ts";
 
@@ -19,10 +20,12 @@ const OBJECT_KEYS: Keys = {
 	Enter: editAll,
 };
 
-/** The keys while text is edited. Shift+Tab does nothing, so that it does not take the focus out of the text. */
+/** The keys while text is edited. Shift+Tab inside a paragraph does nothing, so that it does not take the focus out of the text. */
 const TEXT_KEYS: Keys = {
 	Tab: (session) => runCommand(session, "text.type", { text: "\t" }),
-	"Shift+Tab": () => undefined,
+	"Shift+Tab": (session) => {
+		if (isAtParagraphStart()) runCommand(session, "paragraph.decrease-level");
+	},
 	Escape: (session) => runCommand(session, "select.none"),
 };
 

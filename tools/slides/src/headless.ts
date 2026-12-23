@@ -1,4 +1,5 @@
 import type { HeadlessSession } from "@openware/tool-sdk/headless";
+import { commands as bullets, pressedLists } from "./features/bullets/state.ts";
 import { commands as fill } from "./features/fill/state.ts";
 import { commands as font, fontState, resetColours } from "./features/font/state.ts";
 import { commands as formatPane } from "./features/format-pane/state.ts";
@@ -38,6 +39,7 @@ const COMMANDS = new Map<string, Command>(
 		...text,
 		...font,
 		...paragraph,
+		...bullets,
 		...fill,
 		...formatPane,
 		...rotate,
@@ -69,7 +71,7 @@ function state(): SlidesSessionState {
 		menus: [t("menu.file"), t("menu.edit"), t("menu.slide"), t("menu.format"), t("menu.arrange")],
 		recentColours: recentColours(),
 		fontBoxes,
-		pressed: [...pressed, ...pressedAlignments()],
+		pressed: [...pressed, ...pressedAlignments(), ...pressedLists()],
 	};
 }
 
