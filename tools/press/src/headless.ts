@@ -4,6 +4,7 @@ import { commands as breaking } from "./features/breaks/state.ts";
 import { commands as formatting, startFontChoices } from "./features/font/state.ts";
 import { commands as marking } from "./features/formatting-marks/state.ts";
 import { commands as indenting } from "./features/indents/state.ts";
+import { commands as pageSetup } from "./features/margins/state.ts";
 import { saveDocument, saveSettings } from "./features/save/state.ts";
 import { commands as selecting } from "./features/selection/state.ts";
 import { commands as spacing } from "./features/spacing/state.ts";
@@ -40,6 +41,7 @@ const COMMANDS = new Map<string, Command>(
 		...indenting,
 		...marking,
 		...breaking,
+		...pageSetup,
 		...undoing,
 		...tracking,
 		"dialog.settings": { run: dialogSettings },

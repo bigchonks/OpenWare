@@ -1,8 +1,16 @@
+.menu-list__detail,
 .menu-list__shortcut {
 	margin-inline-start: auto;
 	padding-inline-start: var(--openware-space-6);
 	color: var(--openware-text-muted);
 	font-size: var(--openware-font-size-sm);
+}
+
+/* A long detail has a line end of its own, so that a submenu fits beside its item in a narrow window. */
+.menu-list__detail {
+	padding-block: var(--openware-space-1);
+	text-align: end;
+	white-space: pre;
 }
 
 .menu-list__heading {

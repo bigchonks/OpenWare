@@ -8,6 +8,7 @@ import {
 	stackHeight,
 } from "./flow.ts";
 import type { OpenDocument, OpenSection } from "./open-document.ts";
+import { drawnMargins } from "./sections.ts";
 
 /** A column of a page, or the part of one that a section on it takes, with what stands in it. */
 interface Region {
@@ -266,7 +267,8 @@ export class Paginator {
 
 	private openRegion(): void {
 		const { margins, columns } = this.setup;
-		const left = margins.left + (columns[this.column]?.left ?? 0);
+		const drawn = drawnMargins(margins, this.laid.length, this.document.mirrorMargins);
+		const left = drawn.left + (columns[this.column]?.left ?? 0);
 		this.y = this.top;
 		this.laid.at(-1)?.regions.push({ left, top: this.top, boxes: [] });
 	}

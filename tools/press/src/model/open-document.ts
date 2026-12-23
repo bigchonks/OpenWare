@@ -4,6 +4,7 @@ import { type Looks, readLooks } from "./looks.ts";
 import { findPart, type OfficePackage, readPart, relatedPart, relationshipsOf } from "./package.ts";
 import { isOn } from "./properties.ts";
 import { readSections, type Section } from "./sections.ts";
+import { settingsOf } from "./settings.ts";
 import { type ParagraphBlock, paragraphsWithin, readStory, type Story } from "./stories.ts";
 import { pointsFromTwips } from "./units.ts";
 import { findChild, numberAttribute, type XmlElement } from "./xml.ts";
@@ -34,6 +35,8 @@ export interface OpenDocument {
 	readonly looks: Looks;
 	readonly body: Story;
 	readonly sections: readonly OpenSection[];
+	/** Whether a section's left margin is the inside one of facing pages and its right the outside one. */
+	readonly mirrorMargins: boolean;
 	/** Every text but the cells', the body first, as the state lists them. */
 	readonly stories: readonly Story[];
 	/** How far apart the default tab stops are, in points. */
@@ -171,12 +174,6 @@ function holdersOf({ element, story }: ParagraphBlock): Story["trail"] {
 	return [...story.trail, ...pathTo(root, element)];
 }
 
-/** The root of a document's settings, or undefined for one without any. */
-function settingsOf(pack: OfficePackage, main: string): XmlElement | undefined {
-	const part = relatedPart(pack, main, "settings");
-	return part === undefined ? undefined : findPart(pack, part);
-}
-
 /** How far apart the settings put the default tab stops. */
 function readDefaultTab(settings: XmlElement | undefined): number {
 	const twips = numberAttribute(findChild(settings, "w:defaultTabStop"), "w:val", 0);
@@ -206,7 +203,8 @@ function readDocument(pack: OfficePackage): OpenDocument {
 	const texts = drawings.flatMap(({ stories }) => [...stories.values()]);
 	const stories = [body, ...outside, ...texts];
 	const defaultTab = readDefaultTab(settings);
-	return { pack, main, looks, body, sections, stories, defaultTab, drawings };
+	const mirrorMargins = isOn(findChild(settings, "w:mirrorMargins"));
+	return { pack, main, looks, body, sections, mirrorMargins, stories, defaultTab, drawings };
 }
 
 const documents = new WeakMap<OfficePackage, OpenDocument>();

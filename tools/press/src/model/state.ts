@@ -158,10 +158,12 @@ function textOf(layout: Layout, lines: readonly PlacedLine[]): string {
 	return parts.join("\n");
 }
 
-function pageStates(layout: Layout): Pick<PressPage, "section" | "width" | "height" | "text">[] {
-	return layout.pages.map(({ section, width, height, lines, bodyLines }) => {
+type PageState = Pick<PressPage, "section" | "width" | "height" | "margins" | "text">;
+
+function pageStates(layout: Layout): PageState[] {
+	return layout.pages.map(({ section, width, height, margins, lines, bodyLines }) => {
 		const text = textOf(layout, lines.slice(0, bodyLines));
-		return { section, width, height, text };
+		return { section, width, height, margins, text };
 	});
 }
 
@@ -281,6 +283,7 @@ export function documentState() {
 			unsaved: hasUnsavedChanges(),
 			theme: { name, colours, fonts },
 			sections: sectionStates(document),
+			mirrorMargins: document.mirrorMargins,
 		},
 		body: blockStates(layout, document.body),
 		texts: document.stories

@@ -12,7 +12,8 @@ import { element, type XmlElement } from "./xml.ts";
 
 const WORD = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 const RELATIONSHIPS = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
-const WORD_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml";
+/** How the content types of WordprocessingML's parts start. */
+export const WORD_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml";
 const THEME_TYPE = "application/vnd.openxmlformats-officedocument.theme+xml";
 const MAIN = "word/document.xml";
 

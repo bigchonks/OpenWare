@@ -4,6 +4,7 @@ import { type Box, Flow, type LineBox, type PlacedBox, stackBoxes, stackHeight }
 import { fontVersion } from "./fonts.ts";
 import type { AnchoredDrawing, OpenDocument, OpenSection } from "./open-document.ts";
 import { Paginator } from "./paginate.ts";
+import { drawnMargins } from "./sections.ts";
 import { type ParagraphBlock, paragraphsWithin, type Story } from "./stories.ts";
 
 /** A line where it stands on its page, in points from the page's top-left corner. */
@@ -71,6 +72,8 @@ const PAPER = { background: "#FFFFFF", text: "#000000" };
 interface DraftPage {
 	readonly section: OpenSection;
 	readonly number: number;
+	/** Its margins as they are drawn, the mirrored ones of an even page having traded sides. */
+	readonly margins: PressMargins;
 	readonly lines: PlacedLine[];
 	readonly cells: PlacedCell[];
 	readonly objects: PlacedObject[];
@@ -134,15 +137,17 @@ class LayoutBuilder {
 	}
 
 	private addPage(section: OpenSection, number: number): DraftPage {
-		const draft = { section, number, lines: [], cells: [], objects: [], bodyLines: 0 };
+		const page = this.drafts.length + 1;
+		const margins = drawnMargins(section.margins, page, this.document.mirrorMargins);
+		const draft = { section, number, margins, lines: [], cells: [], objects: [], bodyLines: 0 };
 		this.drafts.push(draft);
 		return draft;
 	}
 
 	private finishPage({ section, number, ...drawn }: DraftPage): LaidPage {
-		const { width, height, margins } = section;
+		const { width, height } = section;
 		const objects = drawn.objects.sort((a, b) => layerOf(a) - layerOf(b));
-		return { section: number, width, height, margins, paper: PAPER, ...drawn, objects };
+		return { section: number, width, height, paper: PAPER, ...drawn, objects };
 	}
 
 	private placeBoxes(boxes: readonly PlacedBox[], target: Target, corner: Corner): void {
@@ -232,13 +237,13 @@ class LayoutBuilder {
 		for (const anchored of this.anchored.get(paragraph) ?? []) {
 			if (anchored.drawing.wrapping === "in-line") continue;
 			const line = this.byParagraph.get(paragraph)?.[0];
-			this.placeObject(anchored, draft, floatingCorner(anchored.drawing, draft.section, line));
+			this.placeObject(anchored, draft, floatingCorner(anchored.drawing, draft, line));
 		}
 	}
 
 	private placeHeaders(draft: DraftPage): void {
-		const { section } = draft;
-		const { distance, height, margins, width } = section;
+		const { section, margins } = draft;
+		const { distance, height, width } = section;
 		const kind = this.headerKind(draft);
 		const room = Math.max(1, width - margins.left - margins.right);
 		const header = section.shown.header[kind];
@@ -280,8 +285,9 @@ function anchoredShare(anchor: string): number {
 /** The start and length of what one axis of a floating object is measured from. */
 type Range = readonly [start: number, length: number];
 
-function rangeAcross(from: string, section: OpenSection, line: PlacedLine | undefined): Range {
-	const { width, margins } = section;
+function rangeAcross(from: string, page: DraftPage, line: PlacedLine | undefined): Range {
+	const { margins } = page;
+	const { width } = page.section;
 	if (from === "page") return [0, width];
 	if (from === "leftMargin" || from === "insideMargin") return [0, margins.left];
 	if (from === "rightMargin" || from === "outsideMargin")
@@ -292,8 +298,9 @@ function rangeAcross(from: string, section: OpenSection, line: PlacedLine | unde
 	return [margins.left, width - margins.left - margins.right];
 }
 
-function rangeDown(from: string, section: OpenSection, line: PlacedLine | undefined): Range {
-	const { height, margins } = section;
+function rangeDown(from: string, page: DraftPage, line: PlacedLine | undefined): Range {
+	const { margins } = page;
+	const { height } = page.section;
 	if (from === "page") return [0, height];
 	if (from === "topMargin" || from === "insideMargin") return [0, margins.top];
 	if (from === "bottomMargin" || from === "outsideMargin") {
@@ -315,12 +322,12 @@ function positionIn(
 
 function floatingCorner(
 	{ horizontal, vertical, width, height }: Drawing,
-	section: OpenSection,
+	page: DraftPage,
 	line: PlacedLine | undefined,
 ): Corner {
 	return {
-		left: positionIn(rangeAcross(horizontal.from, section, line), horizontal, width),
-		top: positionIn(rangeDown(vertical.from, section, line), vertical, height),
+		left: positionIn(rangeAcross(horizontal.from, page, line), horizontal, width),
+		top: positionIn(rangeDown(vertical.from, page, line), vertical, height),
 	};
 }
 

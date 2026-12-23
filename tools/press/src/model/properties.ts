@@ -17,6 +17,30 @@ const TEXT_ORDER =
 		" ",
 	);
 
+/** The order the schema gives the children of w:sectPr. */
+const SECTION_ORDER =
+	"headerReference footerReference footnotePr endnotePr type pgSz pgMar paperSrc pgBorders lnNumType pgNumType cols formProt vAlign noEndnote titlePg textDirection bidi rtlGutter docGrid printerSettings sectPrChange".split(
+		" ",
+	);
+
+/** The order the schema gives the children of w:settings. */
+const SETTINGS_ORDER = [
+	"writeProtection view zoom removePersonalInformation removeDateAndTime doNotDisplayPageBoundaries displayBackgroundShape printPostScriptOverText printFractionalCharacterWidth printFormsData embedTrueTypeFonts embedSystemFonts saveSubsetFonts saveFormsData mirrorMargins alignBordersAndEdges",
+	"bordersDoNotSurroundHeader bordersDoNotSurroundFooter gutterAtTop hideSpellingErrors hideGrammaticalErrors activeWritingStyle proofState formsDesign attachedTemplate linkStyles stylePaneFormatFilter stylePaneSortMethod documentType mailMerge revisionView trackRevisions doNotTrackMoves doNotTrackFormatting",
+	"documentProtection autoFormatOverride styleLockTheme styleLockQFSet defaultTabStop autoHyphenation consecutiveHyphenLimit hyphenationZone doNotHyphenateCaps showEnvelope summaryLength clickAndTypeStyle defaultTableStyle evenAndOddHeaders bookFoldRevPrinting bookFoldPrinting bookFoldPrintingSheets",
+	"drawingGridHorizontalSpacing drawingGridVerticalSpacing displayHorizontalDrawingGridEvery displayVerticalDrawingGridEvery doNotUseMarginsForDrawingGridOrigin drawingGridHorizontalOrigin drawingGridVerticalOrigin doNotShadeFormData noPunctuationKerning characterSpacingControl printTwoOnOne",
+	"strictFirstAndLastChars noLineBreaksAfter noLineBreaksBefore savePreviewPicture doNotValidateAgainstSchema saveInvalidXml ignoreMixedContent alwaysShowPlaceholderText doNotDemarcateInvalidXml saveXmlDataOnly useXSLTWhenSaving saveThroughXslt showXMLTags alwaysMergeEmptyNamespace updateFields",
+	"hdrShapeDefaults footnotePr endnotePr compat docVars rsids mathPr attachedSchema themeFontLang clrSchemeMapping doNotIncludeSubdocsInStats doNotAutoCompressPictures forceUpgrade captions readModeInkLockDown smartTagType schemaLibrary shapeDefaults doNotEmbedSmartTags decimalSymbol listSeparator",
+].flatMap((names) => names.split(" "));
+
+/** The order of the children of each element that properties are set in, by its name. */
+const ORDERS: Readonly<Record<string, readonly string[]>> = {
+	"w:pPr": PARAGRAPH_ORDER,
+	"w:rPr": TEXT_ORDER,
+	"w:sectPr": SECTION_ORDER,
+	"w:settings": SETTINGS_ORDER,
+};
+
 /** The properties whose attributes a later layer changes one by one. */
 const MERGED = new Set(["w:rFonts", "w:ind", "w:spacing", "w:lang"]);
 
@@ -75,12 +99,12 @@ export function toggled(paragraph: Properties, character: Properties): Propertie
 	return new Map([...layered(paragraph, character), ...off]);
 }
 
-/** A w:pPr or w:rPr with `property` in place of the one of its name, where the schema has it. */
+/** An element that holds properties, such as a w:pPr, with `property` in place of the one of its name, where the schema has it. */
 export function withProperty(holder: XmlElement, property: XmlElement): XmlElement {
-	const order = holder.name === "w:rPr" ? TEXT_ORDER : PARAGRAPH_ORDER;
+	const order = ORDERS[holder.name] ?? PARAGRAPH_ORDER;
 	/** What the order does not name, such as w14:glow and w:rPrChange, comes last. */
 	const place = (each: XmlElement) => {
-		const at = order.indexOf(each.name.replace("w:", ""));
+		const at = order.indexOf(each.name.replace(/^[wm]:/, ""));
 		return at < 0 ? order.length : at;
 	};
 	const others = childElements(holder).filter((each) => each.name !== property.name);
@@ -89,7 +113,7 @@ export function withProperty(holder: XmlElement, property: XmlElement): XmlEleme
 	return withChildren(holder, [...others.slice(0, at), property, ...others.slice(at)]);
 }
 
-/** A w:pPr or w:rPr without the properties named. */
+/** An element that holds properties, such as a w:pPr, without those named. */
 export function withoutProperties(holder: XmlElement, ...names: readonly string[]): XmlElement {
 	return withChildren(
 		holder,

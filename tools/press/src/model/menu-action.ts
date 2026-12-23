@@ -3,6 +3,8 @@ export interface MenuAction {
 	readonly label: string;
 	/** Its keys as the spec writes them, such as Ctrl+O; menus and tooltips show the first. */
 	readonly shortcuts?: readonly string[];
+	/** What it shows beside its name to tell more of it, such as the size of a paper. */
+	readonly detail?: string;
 	readonly disabled?: boolean | undefined;
 	/** Whether what it switches is on, for an action that switches something on and off. */
 	readonly checked?: boolean;

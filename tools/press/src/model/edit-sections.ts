@@ -42,6 +42,19 @@ function withSetups(
 		: withPart(pack, main, withLastSetup(readPart(pack, main), last));
 }
 
+/** The document's package with the page setup of some of its sections, each a w:sectPr, changed. */
+export function changeSections(
+	document: OpenDocument,
+	sections: readonly Section[],
+	change: (setup: XmlElement, section: Section) => XmlElement,
+): OfficePackage {
+	const setups = sections.map((section) => {
+		const setup = section.element ?? element("w:sectPr");
+		return [section.last, change(setup, section)] as const;
+	});
+	return withSetups(document, new Map(setups));
+}
+
 /** The setup of a section that goes on after one with `setup`: its headers linked to that one's and its page numbers going on. */
 function followingSetup(setup: XmlElement, start: string): XmlElement {
 	const own = childElements(setup).filter(

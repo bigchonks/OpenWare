@@ -1,4 +1,4 @@
-import type { PressHeaderKind, PressSection } from "@openware/tool-sdk/headless";
+import type { PressHeaderKind, PressMargins, PressSection } from "@openware/tool-sdk/headless";
 import type { ParagraphBlock } from "./stories.ts";
 import { pointsFromTwips } from "./units.ts";
 import {
@@ -102,6 +102,16 @@ function readSection(section: XmlElement | undefined, last: number): Section {
 		headers: references(section, "w:headerReference"),
 		footers: references(section, "w:footerReference"),
 	};
+}
+
+/** The margins drawn on a page, by its number from 1: mirrored ones trade sides on the even pages. */
+export function drawnMargins(
+	margins: PressMargins,
+	page: number,
+	isMirrored: boolean,
+): PressMargins {
+	if (!isMirrored || page % 2 === 1) return margins;
+	return { ...margins, left: margins.right, right: margins.left };
 }
 
 /** The sections of a body: those its paragraphs end, then the last one. */

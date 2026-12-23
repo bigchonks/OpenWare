@@ -1,4 +1,4 @@
-import { createEffect, createSignal, For, Match, Show, Switch } from "solid-js";
+import { createEffect, createSignal, createUniqueId, For, Match, Show, Switch } from "solid-js";
 import type { MenuAction } from "../../model/menu-action.ts";
 import { moveInRows } from "../move-in-rows.ts";
 import "./menu-list.css";
@@ -26,11 +26,16 @@ function keepInWindow(list: HTMLElement, isSubmenu: boolean): void {
 	if (x > 0 || y > 0) list.style.translate = `${-x}px ${-y}px`;
 }
 
-/** Names an action, its shortcut shown beside the name and left out of the accessible name. */
-function ItemText(props: { action: MenuAction }) {
+/** Names an action, its detail and shortcut shown beside the name and left out of the accessible name. */
+function ItemText(props: { action: MenuAction; detailId?: string }) {
 	return (
 		<>
 			{props.action.label}
+			<Show when={props.action.detail}>
+				<span class="menu-list__detail" id={props.detailId} aria-hidden="true">
+					{props.action.detail}
+				</span>
+			</Show>
 			<Show when={props.action.shortcuts?.[0]}>
 				{(shortcut) => (
 					<span class="menu-list__shortcut" aria-hidden="true">
@@ -55,18 +60,20 @@ function itemRole({ checked, isChoice }: MenuAction) {
 }
 
 function Item(props: ItemProps) {
+	const detailId = createUniqueId();
 	return (
 		<button
 			type="button"
 			{...itemRole(props.action)}
 			tabindex="-1"
 			disabled={props.action.disabled}
+			aria-describedby={props.action.detail === undefined ? undefined : detailId}
 			aria-keyshortcuts={props.action.shortcuts?.join(" ").replaceAll("Ctrl", "Control")}
 			onMouseDown={(event) => event.preventDefault()}
 			onPointerEnter={(event) => event.currentTarget.focus()}
 			onClick={() => props.onChoose(props.action)}
 		>
-			<ItemText action={props.action} />
+			<ItemText action={props.action} detailId={detailId} />
 		</button>
 	);
 }

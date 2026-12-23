@@ -6,6 +6,7 @@ import { breakActions } from "../features/breaks/index.ts";
 import { ColoursDialog, FontToolbar, fontActions } from "../features/font/index.ts";
 import { formattingMarksAction, LineMarks } from "../features/formatting-marks/index.ts";
 import { IndentMarkers, indentActions } from "../features/indents/index.ts";
+import { pageSetupActions } from "../features/margins/index.ts";
 import { HorizontalRuler, rulerAction, rulerShown } from "../features/ruler-gridlines/index.ts";
 import { openSaveAs, requestSave, SaveAsDialog, savingAs } from "../features/save/index.ts";
 import { PointerSurface, SelectionLayer } from "../features/selection/index.ts";
@@ -109,6 +110,7 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Pres
 	const indents = createMemo(() => indentActions(props.session, state()));
 	const marks = createMemo(() => formattingMarksAction(props.session, state()));
 	const breaks = createMemo(() => breakActions(props.session, state()));
+	const pageSetup = createMemo(() => pageSetupActions(props.session, state()));
 	const format = () =>
 		formatMenu({
 			font: font(),
@@ -127,7 +129,7 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Pres
 				<MenuButton label={t("menu.edit")} actions={[...undoing().menu, select]} />
 				<MenuButton label={t("menu.insert")} actions={[breaks().insert]} />
 				<MenuButton label={t("menu.format")} actions={format()} />
-				<MenuButton label={t("menu.layout")} actions={[breaks().menu]} />
+				<MenuButton label={t("menu.layout")} actions={[breaks().menu, ...pageSetup()]} />
 				<MenuButton label={t("menu.view")} actions={[rulerAction()]} />
 				<p class="press-frame__document">{documentName()}</p>
 			</div>
