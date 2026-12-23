@@ -127,8 +127,9 @@ class DirectMerger:
                 f"work onto it. {error.message}"
             ) from error
 
-    def _merge(self, row: dict[str, Any], head: str, work: Path) -> str:
-        name, miner = str(row["project"]), str(row["miner"])
+    def _checked(self, row: dict[str, Any], head: str, work: Path) -> Candidate:
+        """The push applied on staging, once it is known to keep to its project's tool directory."""
+        name = str(row["project"])
         config = self.config(head)
         if name not in config.projects:
             raise Refused(f"{name} is not a project of this sim")
@@ -143,6 +144,11 @@ class DirectMerger:
             check_scope(patch, project, Scope((f"{project.tool_dir}/**",)), config.scoring)
         except HarnessError as error:
             raise Refused(f"{error.code.value}: {error.message}") from error
+        return candidate
+
+    def _merge(self, row: dict[str, Any], head: str, work: Path) -> str:
+        name, miner = str(row["project"]), str(row["miner"])
+        candidate = self._checked(row, head, work)
         author = gitrepo.author(self.repo, str(row["commit_sha"]))
         message = f"Direct merge: {name} from {miner}"
         run_git(

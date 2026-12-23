@@ -1,5 +1,6 @@
 """CLI mode: a configured agent command, run in the clone with the prompt file, stopped at the deadline."""
 
+import itertools
 import math
 import signal
 import subprocess
@@ -19,6 +20,8 @@ from openware_shared.errors import HarnessError
 PROMPT_FILE = ".agent-miner/prompt.md"
 PLACEHOLDER = "{prompt_file}"
 STOPPED = "The agent was stopped from the miner's page"
+RETRY_SECONDS = (60, 300, 900, 1800)
+"""The waits before a failed command is run again; the last one repeats."""
 
 
 def command_line(command: tuple[str, ...], prompt_file: Path) -> tuple[list[str], bool]:
@@ -52,13 +55,17 @@ class CliAgent:
         *,
         echo: bool = True,
         label: str = "",
+        retry: bool = False,
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
         """`label`, the project, goes before each line in the terminal, where agents working at
-        once share the output."""
+        once share the output. With `retry`, a command that fails, as Claude Code does at its usage
+        limit, is run again after a wait; its work so far is in the tree."""
         self.command, self.repo, self.log, self.env = command, repo, log, env
         self.echo, self.clock = (f"[{label}] " if label else "") if echo else None, clock
+        self.retry = retry
         self._lock = threading.Lock()
+        self._stop = threading.Event()
         self._process: subprocess.Popen[bytes] | None = None
         self._stopped = False
 
@@ -66,6 +73,7 @@ class CliAgent:
         """Ends the running command and everything it started, from another thread."""
         with self._lock:
             self._stopped = True
+            self._stop.set()
             process = self._process
         if process is not None and process.poll() is None:
             kill_group(process.pid, signal.SIGTERM)
@@ -73,23 +81,42 @@ class CliAgent:
     def _consume_stop(self) -> bool:
         with self._lock:
             stopped, self._stopped = self._stopped, False
+            self._stop.clear()
             return stopped
 
     def work(self, task: str, fix: str | None, deadline: float) -> AgentRun:
         """Each run starts the command afresh, so a fix run gets the task and the check's findings."""
+        for tries in itertools.count():
+            run, failed = self._run(task, fix, deadline)
+            wait = RETRY_SECONDS[min(tries, len(RETRY_SECONDS) - 1)]
+            if not (failed and self.retry) or self.clock() + wait >= deadline:
+                return run
+            self._tell(f"{run.note}; running it again in {wait // 60} min")
+            if self._stop.wait(wait) and self._consume_stop():
+                return AgentRun("", STOPPED)
+        raise AssertionError("unreachable")
+
+    def _tell(self, text: str) -> None:
+        with self.log.open("a", encoding="utf-8") as log:
+            log.write(f"{text}\n")
+        if self.echo is not None:
+            print(f"{self.echo}{text}", flush=True)
+
+    def _run(self, task: str, fix: str | None, deadline: float) -> tuple[AgentRun, bool]:
+        """One run of the command, and whether it failed by itself."""
         if self._consume_stop():
-            return AgentRun("", STOPPED)
+            return AgentRun("", STOPPED), False
         prompt_file = self.repo / PROMPT_FILE
         prompt_file.parent.mkdir(parents=True, exist_ok=True)
         prompt_file.write_bytes((f"{task}\n\n{fix}" if fix else task).encode("utf-8"))
         argv, use_stdin = command_line(self.command, prompt_file)
         timeout = None if math.isinf(deadline) else deadline - self.clock()
         if timeout is not None and timeout <= 1:
-            return AgentRun("", "No time is left for the agent")
+            return AgentRun("", "No time is left for the agent"), False
         try:
             program = resolve(argv)
         except HarnessError as error:
-            return AgentRun("", error.message)
+            return AgentRun("", error.message), False
         self.log.parent.mkdir(parents=True, exist_ok=True)
         with self.log.open("ab") as log, prompt_file.open("rb") as prompt:
             log.write(f"{started_line(datetime.now(UTC))}\n".encode())
@@ -113,9 +140,11 @@ class CliAgent:
                 target=_pump, args=(process.stdout, log, self.echo), daemon=True
             )
             pump.start()
+            failed = False
             with tracked(process):
                 try:
-                    note = f"The agent exited with code {process.wait(timeout=timeout)}"
+                    code = process.wait(timeout=timeout)
+                    note, failed = f"The agent exited with code {code}", code != 0
                 except subprocess.TimeoutExpired:
                     note = "The agent was stopped at the deadline"
             kill_tree(process)
@@ -123,4 +152,6 @@ class CliAgent:
             process.stdout.close()
             with self._lock:
                 self._process = None
-        return AgentRun("", STOPPED if self._consume_stop() else note)
+        if self._consume_stop():
+            return AgentRun("", STOPPED), False
+        return AgentRun("", note), failed

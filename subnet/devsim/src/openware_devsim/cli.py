@@ -5,8 +5,10 @@ import json
 import logging
 import shutil
 import sys
+import threading
 import time
 from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -104,6 +106,33 @@ def serve(settings: Settings) -> int:
         log_level="info",
         proxy_headers=True,
     )
+    return 0
+
+
+def testnet_gateway(settings: Settings, args: argparse.Namespace) -> int:
+    """Serves the subnet's main to the owner's own miner and merges its direct pushes there."""
+    import uvicorn  # noqa: PLC0415
+
+    from openware_devsim.api import AppContext, create_app  # noqa: PLC0415
+    from openware_devsim.auth import Auth  # noqa: PLC0415
+    from openware_devsim.testnet import Gateway, follow_main  # noqa: PLC0415
+    from openware_devsim.worker import Operations  # noqa: PLC0415
+    from openware_miner.merge import AdminClient  # noqa: PLC0415
+
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
+    logging.getLogger("httpx").setLevel(logging.WARNING)
+    settings = replace(settings, release_api=None)
+    follow_main(settings.repo, args.main)
+    store = Store(settings.db)
+    ops = Operations(settings, store)
+    admin = AdminClient(args.coordinator, Path(args.admin_token_file).read_text().strip())
+    gateway = Gateway(settings, store, ops.config, admin, args.main)
+    thread = threading.Thread(target=gateway.run, name="gateway", daemon=True)
+    thread.start()
+    context = AppContext(settings, store, Auth(store, settings.owner_token_file), ops)
+    uvicorn.run(create_app(context), host=settings.host, port=settings.port, log_level="warning")
+    gateway.stopping.set()
+    thread.join(timeout=30)
     return 0
 
 
@@ -236,6 +265,19 @@ def acceptance(settings: Settings, args: argparse.Namespace) -> int:
     return 0
 
 
+def _gateway_options(commands: Any) -> None:
+    gateway = commands.add_parser(
+        "testnet-gateway",
+        help="let the owner's own miner merge directly into the public subnet's main",
+    )
+    gateway.add_argument("--host")
+    gateway.add_argument("--port", type=int)
+    gateway.add_argument("--public-url")
+    gateway.add_argument("--coordinator", required=True, help="the coordinator's URL")
+    gateway.add_argument("--admin-token-file", required=True)
+    gateway.add_argument("--main", required=True, help="the git URL of the subnet's main.git")
+
+
 def parser() -> argparse.ArgumentParser:
     root = argparse.ArgumentParser(prog="openware-devsim", description=__doc__)
     root.add_argument(
@@ -270,6 +312,7 @@ def parser() -> argparse.ArgumentParser:
     serve_args.add_argument("--round-minutes", type=float)
     serve_args.add_argument("--reconcile-seconds", type=float)
     serve_args.add_argument("--jobs", type=int)
+    _gateway_options(commands)
     miners = commands.add_parser("miner", help="miner tokens").add_subparsers(
         dest="miner_command", required=True
     )
@@ -359,6 +402,7 @@ def _agents(settings: Settings) -> int:
 COMMANDS: dict[str, Callable[[Settings, argparse.Namespace], int]] = {
     "init": lambda settings, _: init(settings),
     "serve": lambda settings, _: serve(settings),
+    "testnet-gateway": testnet_gateway,
     "miner": miner,
     "owner-token": lambda settings, args: owner_token(settings, args.rotate),
     "update-key": lambda settings, _: update_key(settings),

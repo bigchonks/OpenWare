@@ -1,12 +1,16 @@
 """CLI mode with a fake agent: the prompt by file or standard input, the clone as the working
 directory, and the deadline."""
 
+import math
 import os
 import sys
 import threading
 import time
 from pathlib import Path
 
+import pytest
+
+from openware_agent_miner import cli_agent
 from openware_agent_miner.agents import with_choices
 from openware_agent_miner.cli_agent import STOPPED, CliAgent, command_line
 from openware_agent_miner.config import CLAUDE
@@ -98,3 +102,39 @@ def test_claude_code_gets_the_chosen_model_and_effort() -> None:
         "high",
     )
     assert with_choices(("codex", "exec"), "opus", "max") == ("codex", "exec")
+
+
+FAILS_ONCE = """
+import pathlib, sys
+seen = pathlib.Path("seen")
+count = int(seen.read_text()) + 1 if seen.exists() else 1
+seen.write_text(str(count))
+sys.exit(1 if count == 1 else 0)
+"""
+
+
+def test_a_failed_command_runs_again_after_a_wait_when_asked(
+    clone: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(cli_agent, "RETRY_SECONDS", (0,))
+    log, env = tmp_path / "a.log", dict(os.environ)
+    command = (sys.executable, "-c", FAILS_ONCE)
+    once = CliAgent(command, clone, log, env, echo=False)
+    assert once.work("task", None, math.inf).note == "The agent exited with code 1"
+    (clone / "seen").unlink()
+    again = CliAgent(command, clone, log, env, echo=False, retry=True)
+    assert again.work("task", None, math.inf).note == "The agent exited with code 0"
+    assert "exited with code 1; running it again" in log.read_text()
+
+
+def test_a_wait_after_a_failure_ends_with_a_stop_and_never_passes_the_deadline(
+    clone: Path, tmp_path: Path
+) -> None:
+    command = (sys.executable, "-c", "raise SystemExit(1)")
+    agent = CliAgent(command, clone, tmp_path / "a.log", dict(os.environ), echo=False, retry=True)
+    note = agent.work("task", None, time.monotonic() + 30).note
+    assert note == "The agent exited with code 1"
+    threading.Timer(2, agent.stop).start()
+    started = time.monotonic()
+    assert agent.work("task", None, math.inf).note == cli_agent.STOPPED
+    assert time.monotonic() - started < 15

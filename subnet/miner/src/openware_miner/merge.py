@@ -17,7 +17,7 @@ class MergeError(RuntimeError):
     def __init__(self, message: str, unreachable: bool = False) -> None:
         super().__init__(message)
         self.unreachable = unreachable
-        """The coordinator did not answer, which can pass by itself."""
+        """The coordinator did not answer, or failed to, which can pass by itself."""
 
 
 class Admin(Protocol):
@@ -40,10 +40,11 @@ class AdminClient:
             raise MergeError(f"Cannot reach {self.url}: {error}", unreachable=True) from error
         if response.status_code >= 400:
             try:
-                detail = response.json().get("detail", response.text)
+                detail = str(response.json().get("detail", response.text))
             except (ValueError, AttributeError):
                 detail = response.text
-            raise MergeError(f"{response.status_code}: {detail}")
+            down = response.status_code >= 500
+            raise MergeError(f"{response.status_code}: {detail[:500]}", unreachable=down)
         return response.json()
 
 

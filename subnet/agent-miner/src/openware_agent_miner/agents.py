@@ -138,7 +138,10 @@ def agent_factory(config: Config, config_path: Path, *, echo: bool = True) -> Ag
         if config.agent.mode == "cli":
             env = CLI_ENV | dict(os.environ) | {CONFIG_ENV: str(config_path)}
             command = with_choices(config.agent.cli.command, job.model, job.effort)
-            return CliAgent(command, job.tree.path, log, env, echo=echo, label=job.project)
+            return CliAgent(
+                command, job.tree.path, log, env,
+                echo=echo, label=job.project, retry=is_claude(command),
+            )  # fmt: skip
         tools = RepoTools(
             job.tree.path, job.tool_dir, job.run_checks, logs / f"commands-{job.project}.log",
             tests=lambda files: run_files(config, job.tree, job.tool_dir, files),

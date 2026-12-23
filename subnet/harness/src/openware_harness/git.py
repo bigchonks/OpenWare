@@ -10,6 +10,7 @@ _SAFE_CONFIG = [
     "-c", "core.autocrlf=false",
     "-c", "core.fsmonitor=false",
     "-c", "commit.gpgsign=false",
+    "-c", "gc.autoDetach=false",
     "-c", "user.name=harness",
     "-c", "user.email=harness@localhost",
 ]  # fmt: skip
