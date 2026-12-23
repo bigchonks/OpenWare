@@ -12,3 +12,8 @@
 	inline-size: var(--openware-space-6);
 	padding: 0;
 }
+
+.menu-button--icon {
+	inline-size: var(--openware-control-height);
+	padding: 0;
+}

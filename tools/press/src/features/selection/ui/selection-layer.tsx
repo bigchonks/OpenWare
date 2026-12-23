@@ -13,12 +13,27 @@ function placeOf(area: PageArea): JSX.CSSProperties {
 	};
 }
 
-/** The cursor, which scrolls into view as it moves and starts blinking anew. */
+/** Whether all of the cursor's line shows in the part of the document that is scrolled to. */
+function isInView(line: HTMLElement): boolean {
+	const view = line.closest("[role='textbox']");
+	if (view === null) return false;
+	const { left, top } = view.getBoundingClientRect();
+	const area = line.getBoundingClientRect();
+	const isAcross = area.left >= left && area.right <= left + view.clientWidth;
+	return isAcross && area.top >= top && area.bottom <= top + view.clientHeight;
+}
+
+/**
+ * The cursor, which scrolls into view as it moves and starts blinking anew. One in view already
+ * scrolls nothing, or the text would move away under a pointer that is about to press again.
+ */
 function Cursor(props: { area: PageArea }) {
 	let line: HTMLSpanElement | undefined;
 	createEffect(() => {
 		const { left, top, height } = props.area;
-		line?.scrollIntoView({ block: "nearest", inline: "nearest" });
+		if (line !== undefined && !isInView(line)) {
+			line.scrollIntoView({ block: "nearest", inline: "nearest" });
+		}
 		for (const blinking of line?.getAnimations() ?? []) blinking.currentTime = 0;
 		return [left, top, height];
 	});

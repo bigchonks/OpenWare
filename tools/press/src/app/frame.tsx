@@ -5,6 +5,7 @@ import { alignmentActions } from "../features/alignment/index.ts";
 import { ColoursDialog, FontToolbar, fontActions } from "../features/font/index.ts";
 import { openSaveAs, requestSave, SaveAsDialog, savingAs } from "../features/save/index.ts";
 import { PointerSurface, SelectionLayer } from "../features/selection/index.ts";
+import { spacingActions } from "../features/spacing/index.ts";
 import { DocumentInput } from "../features/text/index.ts";
 import { ModeSelect } from "../features/track-changes/index.ts";
 import { UndoButtons, undoActions } from "../features/undo/index.ts";
@@ -55,6 +56,7 @@ function fileActions(host: Host) {
 function formatMenu(
 	font: ReturnType<typeof fontActions>,
 	alignment: ReturnType<typeof alignmentActions>,
+	spacing: readonly MenuAction[],
 ): MenuAction[] {
 	const text = [
 		...[font.bold, font.italic, font.underline, font.strikethrough],
@@ -67,6 +69,7 @@ function formatMenu(
 			label: t("align.menu"),
 			submenu: Object.values(alignment).map((action) => ({ ...action, isChoice: true })),
 		},
+		{ label: t("spacing.menu"), submenu: spacing },
 		{ ...font.clear, label: t("font.clear-menu") },
 	];
 }
@@ -91,6 +94,7 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Pres
 	};
 	const font = createMemo(() => fontActions(props.session, state()));
 	const alignment = createMemo(() => alignmentActions(props.session, state()));
+	const spacing = createMemo(() => spacingActions(props.session, state()));
 	const select: MenuAction = { label: t("edit.select"), submenu: [selectAll] };
 	onMount(() => onCleanup(props.openware.files.onOffered(() => void requestOpen(host))));
 	return (
@@ -99,7 +103,7 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Pres
 			<div class="press-frame__menus">
 				<MenuButton label={t("menu.file")} actions={Object.values(file())} />
 				<MenuButton label={t("menu.edit")} actions={[...undoing().menu, select]} />
-				<MenuButton label={t("menu.format")} actions={formatMenu(font(), alignment())} />
+				<MenuButton label={t("menu.format")} actions={formatMenu(font(), alignment(), spacing())} />
 				<p class="press-frame__document">{documentName()}</p>
 			</div>
 			<div class="press-frame__toolbars">
@@ -137,8 +141,8 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Pres
 			<SaveAsDialog host={host} />
 			<ColoursDialog />
 			<Shortcuts
-				actions={[file(), undoing().run, { selectAll }, font(), alignment()].flatMap((each) =>
-					Object.values<MenuAction>(each),
+				actions={[file(), undoing().run, { selectAll }, font(), alignment(), spacing()].flatMap(
+					(each) => Object.values<MenuAction>(each),
 				)}
 			/>
 		</main>

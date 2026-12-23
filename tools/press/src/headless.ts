@@ -3,6 +3,7 @@ import { commands as aligning } from "./features/alignment/state.ts";
 import { commands as formatting, startFontChoices } from "./features/font/state.ts";
 import { saveDocument, saveSettings } from "./features/save/state.ts";
 import { commands as selecting } from "./features/selection/state.ts";
+import { commands as spacing } from "./features/spacing/state.ts";
 import { commands as text } from "./features/text/state.ts";
 import { commands as tracking } from "./features/track-changes/state.ts";
 import { commands as undoing } from "./features/undo/state.ts";
@@ -32,6 +33,7 @@ const COMMANDS = new Map<string, Command>(
 		...text,
 		...formatting,
 		...aligning,
+		...spacing,
 		...undoing,
 		...tracking,
 		"dialog.settings": { run: dialogSettings },
