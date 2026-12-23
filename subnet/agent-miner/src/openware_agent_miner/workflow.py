@@ -13,8 +13,9 @@ A project's work is a series of tasks. Features and bugs picked on the miner's p
 one at a time and each with its own model, effort and limits; without picks, or after them if the
 project says so, the agent chooses the next open feature itself after each push.
 
-With more projects at work than `parallel` allows, they take turns: after each task a project gives
-its place to the one that has waited longest, and later goes on from where it was.
+With more projects at work than `parallel` allows, the miner chooses again after each task: the
+project whose next task earns the most goes on, by the task's worth times the project's emission
+share, and equal ones take turns. A project that gave its place away later goes on from where it was.
 
 With `parallel` above 1, that many projects are worked on at once, each in its own copy of the
 clone with its own ports. Checks take turns; within one round, the project in a higher slot stops
@@ -73,6 +74,7 @@ from openware_agent_miner.repo import (
     undo_outside,
     work_copy,
 )
+from openware_agent_miner.tasks import next_worth, owner_files
 from openware_harness.local.base import BaseResults
 from openware_harness.local.changes import working_tree_patch
 from openware_harness.local.check import CheckReport
@@ -80,7 +82,7 @@ from openware_harness.local.run import stop_running
 from openware_harness.local.summary import summary
 from openware_harness.locking import AbandonedError
 from openware_shared.errors import HarnessError
-from openware_shared.projects import load_project
+from openware_shared.projects import load_project, load_projects
 
 MIN_AGENT_SECONDS = 60
 MIN_NEXT_SECONDS = 5 * 60
@@ -346,7 +348,9 @@ class Miner:
     _resting: dict[str, "Attempt"] = field(default_factory=dict, init=False, repr=False)
     """The work of each project that gave its place to another, until its next turn."""
     _turns: dict[str, int] = field(default_factory=dict, init=False, repr=False)
-    """When each project last gave its place away; the lowest goes first."""
+    """When each project last gave its place away; of equal projects the lowest goes first."""
+    _worths: dict[str, float] = field(default_factory=dict, init=False, repr=False)
+    """What each project's next task is worth, once its base's results are known."""
     _running: dict[str, "Future[Outcome]"] = field(default_factory=dict, init=False, repr=False)
     """Each project at work and its outcome to come, kept from one `mine` call to the next."""
     carry: bool = field(default=True, init=False)
@@ -544,14 +548,46 @@ class Miner:
         )
         return info is not None and self._ended.get(project) != info.number and not held_back
 
-    def another_waits(self, project: str) -> bool:
-        """Whether another project waits for the place this one holds."""
+    def shares(self) -> dict[str, float]:
+        """Each ticked project's emission share. When none of them earns, all count the same."""
+        known = load_projects(self.repo)
+        found = {p: known[p].emission_share for p in self.projects if p in known}
+        return found if any(found.values()) else dict.fromkeys(found, 1.0)
+
+    def earns(self, project: str) -> float:
+        """What the project's next task brings in: its worth times the project's share. Until its
+        base's results are known, none of the project's tasks counts as done."""
+        try:
+            share = self.shares().get(project, 0.0)
+            worth = self._worths.get(project)
+            if worth is None:
+                with self._lock:
+                    info = self._rounds.get(project)
+                spec, scoring = owner_files(self.repo, info.base if info else None, project)
+                picked = next(iter(self.project_settings(project).tasks), None)
+                worth = self._worths[project] = next_worth(spec, scoring, frozenset(), picked)
+        except HarnessError:
+            return 0.0
+        return share * worth
+
+    def another_waits(self, project: str, worth: float) -> bool:
+        """Whether another project waits for the place this one holds, with a next task that earns
+        at least as much as this one's, which is worth `worth`."""
+        self._worths[project] = worth
         if not self.carry or len(self._running) < self.parallel:
             return False
         with self._lock:
             rounds = dict(self._rounds)
         waiting = (p for p in self.projects if p != project and p not in self._running)
-        return any(self._open_to(p, rounds) for p in waiting)
+        own = self.earns(project)
+        return any(self._open_to(p, rounds) and self.earns(p) >= own for p in waiting)
+
+    def _in_order(self, running: Collection[str]) -> list[str]:
+        """The ticked projects, the one to start next first."""
+        projects = list(self._selected())
+        if self.carry and len(projects) > 1 and len(running) < self.parallel:
+            projects.sort(key=lambda p: (-self.earns(p), self._turns.get(p, 0)))
+        return projects
 
     def _rested(self, outcome: Outcome) -> None:
         self._turns[outcome.project] = max(self._turns.values(), default=0) + 1
@@ -568,6 +604,7 @@ class Miner:
             latest = self._rounds.get(outcome.project) if self.carry else None
             # Work that went on into later rounds ended in the latest; it starts again in the next.
             self._ended[outcome.project] = max(started, latest.number if latest else 0)
+        self._worths.pop(outcome.project, None)
         self.direct.ended(outcome.project)
         self.control.round_over(outcome.project)
         if self.on_outcome is not None:
@@ -582,7 +619,7 @@ class Miner:
         """Starts each ticked project whose round is open and not yet worked on, while slots are
         free and nothing holds it back, and tells running work of its project's later rounds. When
         work ends with its round, a project held back until the round closes ends there."""
-        for project in sorted(self._selected(), key=lambda p: self._turns.get(p, 0)):
+        for project in self._in_order(running):
             info = rounds.get(project)
             if project in running:
                 if info is not None and self.carry:
@@ -843,9 +880,11 @@ class Attempt:
     def _gives_way(self) -> bool:
         """Whether another project gets the next turn: only once all of this one's work is in its
         last push, as the other may work in the same tree."""
-        if self.choosing_over or self.held is not None or not self.m.another_waits(self.project):
+        task = None if self.choosing_over or self.held is not None else self.next_task()
+        if task is None or changed_paths(self.repo):
             return False
-        if self.next_task() is None or changed_paths(self.repo):
+        met, p = self.met(self.pushed_report), self.prepared
+        if not self.m.another_waits(self.project, next_worth(p.spec, p.scoring, met, task.id)):
             return False
         return head(self.repo) == (self.pushed or self.prepared.commit)
 

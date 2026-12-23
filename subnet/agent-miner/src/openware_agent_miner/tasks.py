@@ -1,6 +1,6 @@
-"""A project's tasks for the miner's page: every spec feature and bug, with its worth, priority,
-what it depends on, and whether it is complete, read from the spec at the round's base so they
-match what the agent is told."""
+"""A project's tasks for the miner's page and for choosing between projects: every spec feature and
+bug, with its worth, priority, what it depends on, and whether it is complete, read from the spec at
+the round's base so they match what the agent is told."""
 
 from dataclasses import dataclass
 from pathlib import Path
@@ -90,3 +90,17 @@ def task_list(
             )
         )
     return tasks
+
+
+def next_worth(
+    spec: Spec, scoring: Scoring, met: frozenset[str], picked: str | None = None
+) -> float:
+    """What the project's next task is worth: the picked one, or the best that can be done now."""
+    return max(
+        (
+            task.worth
+            for task in task_list(spec, scoring, met, frozenset())
+            if task.id == picked or (picked is None and not task.complete and not task.waiting_on)
+        ),
+        default=0.0,
+    )

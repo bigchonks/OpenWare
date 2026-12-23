@@ -5,7 +5,10 @@ import os
 import shutil
 import sys
 from collections.abc import Iterator
+from concurrent.futures import Future
+from datetime import UTC, datetime
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -13,6 +16,7 @@ from test_agent_round import FAKE_AGENT, ScriptedChecker, report
 
 from devsim.tests.sim_fixture import git as owner_git
 from devsim.tests.sim_fixture import served, sim_settings
+from openware_agent_miner import workflow
 from openware_agent_miner.checking import CheckReport, Prepared
 from openware_agent_miner.cli_agent import CliAgent
 from openware_agent_miner.client import SimClient
@@ -26,7 +30,8 @@ from openware_agent_miner.config import (
 from openware_agent_miner.direct import WAITING, DirectSessions, direct_ref
 from openware_agent_miner.loop import AgentRun
 from openware_agent_miner.repo import configure, git
-from openware_agent_miner.workflow import Agent, AgentJob, Miner
+from openware_agent_miner.tasks import next_worth, owner_files
+from openware_agent_miner.workflow import Agent, AgentJob, Miner, RoundInfo
 from openware_devsim import direct as sim_direct
 from openware_devsim import gitrepo
 from openware_devsim.auth import issue_miner_token
@@ -272,9 +277,10 @@ class CountingChecker(ScriptedChecker):
         return report(True, 2.5 * patch.count(f"+++ b/{prepared.project.tool_dir}/src/"))
 
 
-def test_projects_take_turns_after_each_task_when_there_are_more_than_places(
-    sim: Sim, tmp_path: Path
+def test_projects_that_earn_the_same_take_turns_after_each_task(
+    sim: Sim, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    monkeypatch.setattr(Miner, "earns", lambda *_: 1.0)
     audio, runs, said = "audio-editor", list[tuple[str, int]](), list[str]()
     miner = Miner(
         repo=sim.clone, name="pc", projects=(PDF, audio), push_margin=5, max_fix_rounds=1,
@@ -311,10 +317,52 @@ def test_projects_take_turns_after_each_task_when_there_are_more_than_places(
         assert "file2.ts" in listed, listed
 
 
+def test_the_next_task_goes_to_the_project_where_it_earns_the_most(
+    sim: Sim, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    audio, shares = "audio-editor", {PDF: 0.0, "audio-editor": 0.0}
+    known = {p: SimpleNamespace(emission_share=0.0) for p in shares}
+    monkeypatch.setattr(workflow, "load_projects", lambda _: known)
+    miner = Miner(
+        repo=sim.clone, name="pc", projects=(PDF, audio), push_margin=5, max_fix_rounds=0,
+        time_budget=None, checker=CountingChecker(), make_agent=lambda j: CountingAgent(j, []),
+        check_hint="", say=lambda _: None,
+        settings={PDF: ProjectSettings(direct=True), audio: ProjectSettings(direct=True)},
+    )  # fmt: skip
+    assert not miner.another_waits(PDF, 1.0), "nothing is known to be open yet"
+    now, base = datetime.now(UTC), sim.staging()
+    miner._rounds = {p: RoundInfo(1, p, base, now, 0.0, direct=True) for p in shares}
+    miner._running = {PDF: Future()}
+    miner._worths[audio] = 50.0
+    assert not miner.another_waits(PDF, 100.0), "its own next task is worth more"
+    assert miner.another_waits(PDF, 50.0), "equal ones take turns"
+    assert miner.another_waits(PDF, 33.3)
+    known[PDF].emission_share, known[audio].emission_share = 0.75, 0.25
+    assert not miner.another_waits(PDF, 33.3), "a share weighs the worth"
+    assert miner.another_waits(PDF, 10.0)
+    miner._running = {}
+    miner._worths[PDF] = 10.0
+    assert miner._in_order(()) == [audio, PDF]
+    known[audio].emission_share = 0.0
+    assert miner._in_order(()) == [PDF, audio], "a project that earns nothing comes last"
+
+
+def test_the_worth_of_the_next_task_leaves_out_what_is_done_or_still_waits(sim: Sim) -> None:
+    spec, scoring = owner_files(sim.clone, None, PDF)
+    feature = spec.by_priority()[0]
+    assert next_worth(spec, scoring, frozenset()) == feature.value(scoring.value.feature_base)
+    everything = frozenset(spec.items())
+    assert next_worth(spec, scoring, everything) == 0.0
+    bug = spec.bugs[0]
+    worth = scoring.value.bug_severity[bug.severity]
+    assert next_worth(spec, scoring, everything - {bug.id}) == worth
+    assert next_worth(spec, scoring, frozenset(), bug.id) == worth
+
+
 def test_one_project_alone_keeps_its_place(sim: Sim) -> None:
     miner = Miner(
         repo=sim.clone, name="pc", projects=(PDF, "audio-editor"), push_margin=5, max_fix_rounds=0,
         time_budget=None, checker=CountingChecker(), make_agent=lambda j: CountingAgent(j, []),
         check_hint="", say=lambda _: None, settings=dict(DIRECT),
     )  # fmt: skip
-    assert not miner.another_waits(PDF), "the other project has no round to work in"
+    assert not miner.another_waits(PDF, 0.0), "the other project has no round to work in"
