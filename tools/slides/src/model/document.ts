@@ -40,13 +40,23 @@ const NO_SLIDES: SlideSelection = { selected: new Set(), current: null, anchor: 
 const [documentName, setDocumentName] = createSignal("");
 const [documentPackage, setDocumentPackage] = createSignal<OfficePackage | null>(null);
 const [savedPackage, setSavedPackage] = createSignal<OfficePackage | null>(null);
+/** Whether the presentation is a file: one it was opened from or saved as. */
+const [hasFile, setHasFile] = createSignal(false);
 const [slideSelection, setSlideSelection] = createSignal(NO_SLIDES);
 const [objectSelection, setObjectSelection] = createSignal(NO_OBJECTS);
 /** Where the last selection was made: slides in the thumbnail pane, or editor in the slide editor. */
 const [selectionPane, setSelectionPane] = createSignal<"slides" | "editor">("slides");
 const [problem, setProblem] = createSignal<string | null>(null);
 
-export { documentName, documentPackage, objectSelection, problem, selectionPane, setProblem };
+export {
+	documentName,
+	documentPackage,
+	hasFile,
+	objectSelection,
+	problem,
+	selectionPane,
+	setProblem,
+};
 
 /** The open presentation, or null while none is open. */
 export function presentation(): Presentation | null {
@@ -165,13 +175,14 @@ export function hasUnsavedChanges(): boolean {
 	return documentPackage() !== savedPackage();
 }
 
-/** Makes `pack` the open presentation, without unsaved changes and with its first slide current. Throws, leaving the open one as it was, when `pack` holds no presentation. */
-export function openPresentation(name: string, pack: OfficePackage): void {
+/** Makes `pack` the open presentation, from a file or a new one, without unsaved changes and with its first slide current. Throws, leaving the open one as it was, when `pack` holds no presentation. */
+export function openPresentation(name: string, pack: OfficePackage, origin: "file" | "new"): void {
 	const [first] = readPresentation(pack).slides;
 	batch(() => {
 		setDocumentName(name);
 		setDocumentPackage(pack);
 		setSavedPackage(pack);
+		setHasFile(origin === "file");
 		setSelectionPane("slides");
 		selectOnly(...(first === undefined ? [] : [first.path]));
 	});
@@ -183,6 +194,7 @@ export function closePresentation(): void {
 		setDocumentName("");
 		setDocumentPackage(null);
 		setSavedPackage(null);
+		setHasFile(false);
 		setSelectionPane("slides");
 		showSlides(NO_SLIDES);
 		setProblem(null);
@@ -219,5 +231,34 @@ export function markSaved(name: string, pack: OfficePackage): void {
 		setDocumentName(name);
 		setDocumentPackage(pack);
 		setSavedPackage(pack);
+		setHasFile(true);
+	});
+}
+
+/** The file the presentation goes on as, and what it held when it was last saved. */
+interface SaveRecord {
+	readonly name: string;
+	readonly hasFile: boolean;
+	readonly current: OfficePackage | null;
+	readonly saved: OfficePackage | null;
+}
+
+/** What a save is about to replace, for `takeBackSave`. */
+export function saveRecord(): SaveRecord {
+	return {
+		name: documentName(),
+		hasFile: hasFile(),
+		current: documentPackage(),
+		saved: savedPackage(),
+	};
+}
+
+/** Takes back the save made since `before`, whose file was never written. Changes made since then stay. */
+export function takeBackSave(before: SaveRecord): void {
+	batch(() => {
+		if (!hasUnsavedChanges()) setDocumentPackage(before.current);
+		setDocumentName(before.name);
+		setSavedPackage(before.saved);
+		setHasFile(before.hasFile);
 	});
 }

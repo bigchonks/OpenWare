@@ -11,8 +11,6 @@ import {
 	hasUnsavedChanges,
 	openPresentation,
 	presentation,
-	problem,
-	setProblem,
 	slides,
 } from "../../model/document.ts";
 import { newPresentationPackage } from "../../model/new-presentation.ts";
@@ -42,7 +40,7 @@ function firstPackage(): OfficePackage {
 
 function startPresentation(): void {
 	const pack = firstPackage();
-	openPresentation(t("file.new-name", { number: started + 1 }), pack);
+	openPresentation(t("file.new-name", { number: started + 1 }), pack, "new");
 	started += 1;
 }
 
@@ -58,7 +56,7 @@ function readFile({ name, bytes }: HeadlessFile): OfficePackage {
 
 /** Opens a file in place of the open presentation. Throws, leaving that one as it was, when it is no presentation. */
 export function openFile(file: HeadlessFile): void {
-	openPresentation(file.name, readFile(file));
+	openPresentation(file.name, readFile(file), "file");
 }
 
 /** What the status bar's Status reads. */
@@ -82,6 +80,8 @@ const newPresentation: Command = {
 export interface Host {
 	readonly openware: Openware;
 	readonly session: HeadlessSession;
+	/** Saves the presentation as File > Save does. Resolves with whether its file was written. */
+	save(): Promise<boolean>;
 }
 
 /** The files Slides opens for editing. */
@@ -91,17 +91,6 @@ const PRESENTATIONS = [".pptx", ".potx", ".ppsx"];
 const [asked, setAsked] = createSignal<(() => Promise<unknown>) | null>(null);
 
 export { asked };
-
-/** Writes the presentation as File > Save does and hands the file to the user. Resolves with whether that worked. */
-export async function saveFile({ openware, session }: Host): Promise<boolean> {
-	try {
-		const { name, bytes } = await session.save();
-		return await openware.files.save({ name, data: bytes, type: "application/octet-stream" });
-	} catch {
-		if (problem() === null) setProblem(t("problem.cannot-save", { file: documentName() }));
-		return false;
-	}
-}
 
 /** Runs one of the interface's actions; the alert already shows any problem it met. */
 async function attempt(action: () => Promise<unknown>): Promise<void> {
@@ -116,7 +105,7 @@ export async function answerUnsaved(
 	const proceed = asked();
 	setAsked(null);
 	if (proceed === null || reply === "cancel") return;
-	if (reply === "save" && !(await saveFile(host))) return;
+	if (reply === "save" && !(await host.save())) return;
 	await attempt(proceed);
 }
 

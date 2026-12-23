@@ -2,6 +2,7 @@ import type { Openware } from "@openware/tool-sdk";
 import type { HeadlessSession } from "@openware/tool-sdk/headless";
 import { Save, SquarePlus } from "lucide-solid";
 import { createMemo, createSignal, onMount } from "solid-js";
+import { requestSaveAs, SaveAsDialog, saveFile } from "../features/save/index.ts";
 import { runCommand, SelectionLayer } from "../features/selection/index.ts";
 import { layoutsNow } from "../features/slides/index.ts";
 import {
@@ -13,7 +14,6 @@ import {
 	SaveChangesDialog,
 	SlideEditor,
 	StatusBar,
-	saveFile,
 	startWorkspace,
 } from "../features/workspace/index.ts";
 import type { SlidesSessionState } from "../headless.ts";
@@ -43,9 +43,15 @@ function fileActions(host: Host, isDisabled: (command: string) => boolean) {
 		label: t("file.save"),
 		shortcut: "Ctrl+S",
 		disabled: isDisabled("save"),
-		run: () => void saveFile(host),
+		run: () => void host.save(),
 	};
-	return { start, open, save };
+	const saveAs: MenuAction = {
+		label: t("file.save-as"),
+		shortcut: "F12",
+		disabled: isDisabled("save"),
+		run: () => void requestSaveAs(),
+	};
+	return { start, open, save, saveAs };
 }
 
 /** The actions on slides, by name, as the Slide menu, the Slides toolbar and a thumbnail's menu show them. */
@@ -100,6 +106,7 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Slid
 		get session() {
 			return props.session;
 		},
+		save: () => saveFile(host),
 	};
 	const disabled = createMemo(() => new Set(props.session.state().disabled));
 	const isDisabled = (command: string) => disabled().has(command);
@@ -153,6 +160,7 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Slid
 			</div>
 			<StatusBar />
 			<SaveChangesDialog host={host} />
+			<SaveAsDialog host={host} />
 			<Shortcuts
 				actions={[...Object.values(files()), slides().add, selectAll(), ...frameKeys(host)]}
 			/>

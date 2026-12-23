@@ -5,10 +5,3 @@
 .save-changes-dialog p {
 	overflow-wrap: anywhere;
 }
-
-.save-changes-dialog__buttons {
-	display: flex;
-	flex-wrap: wrap;
-	justify-content: flex-end;
-	gap: var(--openware-space-2);
-}

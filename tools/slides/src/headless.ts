@@ -1,5 +1,5 @@
 import type { HeadlessSession } from "@openware/tool-sdk/headless";
-import { savePresentation } from "./features/save/state.ts";
+import { commands as save, savePresentation } from "./features/save/state.ts";
 import { commands as selection } from "./features/selection/state.ts";
 import { commands as slides } from "./features/slides/state.ts";
 import {
@@ -9,7 +9,7 @@ import {
 	commands as workspace,
 } from "./features/workspace/state.ts";
 import { type Arguments, type Command, Question } from "./model/command.ts";
-import { closePresentation, presentation, setProblem } from "./model/document.ts";
+import { closePresentation, setProblem } from "./model/document.ts";
 import { type DocumentState, documentState } from "./model/state.ts";
 import { t } from "./text.ts";
 
@@ -22,6 +22,7 @@ export type SlidesSessionState = DocumentState & {
 /** Every command this build implements, by id: each feature's state.ts exports its own. */
 const COMMANDS = new Map<string, Command>(
 	Object.entries({
+		...save,
 		...workspace,
 		...selection,
 		...slides,
@@ -42,8 +43,7 @@ function dialogSettings(args: Arguments): Arguments {
 
 /** The ids of the commands whose controls are disabled now. */
 function disabledCommands(): string[] {
-	const off = [...COMMANDS].flatMap(([id, command]) => (command.disabled?.() ? [id] : []));
-	return presentation() === null ? ["save", ...off] : off;
+	return [...COMMANDS].flatMap(([id, command]) => (command.disabled?.() ? [id] : []));
 }
 
 function state(): SlidesSessionState {
@@ -83,6 +83,6 @@ export function createSession(): HeadlessSession<SlidesSessionState> {
 		run: (id, args = {}) => answer(() => runCommand(id, args)),
 		state,
 		save: (options = {}) => answer(() => savePresentation(options)),
-		commands: () => ["open", "save", ...COMMANDS.keys()],
+		commands: () => ["open", ...COMMANDS.keys()],
 	};
 }

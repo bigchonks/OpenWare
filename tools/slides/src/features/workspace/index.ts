@@ -1,4 +1,4 @@
-export { type Host, requestNew, requestOpen, saveFile, startWorkspace } from "./state.ts";
+export { type Host, requestNew, requestOpen, startWorkspace } from "./state.ts";
 export { LayoutPicture } from "./ui/layout-picture.tsx";
 export { ProblemAlert } from "./ui/problem-alert.tsx";
 export { SaveChangesDialog } from "./ui/save-changes-dialog.tsx";

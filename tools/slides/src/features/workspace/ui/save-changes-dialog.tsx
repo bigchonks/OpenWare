@@ -1,4 +1,5 @@
 import { createEffect } from "solid-js";
+import { DialogButtons } from "../../../shared/ui/dialog-buttons.tsx";
 import { t } from "../../../text.ts";
 import { answerUnsaved, asked, type Host, unsavedQuestion } from "../state.ts";
 import "./save-changes-dialog.css";
@@ -21,7 +22,7 @@ export function SaveChangesDialog(props: { host: Host }) {
 		>
 			<h2 id="save-changes-title">{t("unsaved.title")}</h2>
 			<p id="save-changes-question">{unsavedQuestion()}</p>
-			<div class="save-changes-dialog__buttons">
+			<DialogButtons>
 				<button type="button" class="primary" onClick={() => answer("save")}>
 					{t("unsaved.save")}
 				</button>
@@ -31,7 +32,7 @@ export function SaveChangesDialog(props: { host: Host }) {
 				<button type="button" onClick={() => answer("cancel")}>
 					{t("dialog.cancel")}
 				</button>
-			</div>
+			</DialogButtons>
 		</dialog>
 	);
 }

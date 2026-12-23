@@ -1,0 +1,18 @@
+.save-as-dialog {
+	inline-size: min(28rem, calc(100vw - 2 * var(--openware-space-4)));
+}
+
+.save-as-dialog h2 {
+	margin-block: 0 var(--openware-space-4);
+	font-size: var(--openware-font-size-lg);
+}
+
+.save-as-dialog__settings {
+	display: grid;
+	gap: var(--openware-space-4);
+}
+
+.save-as-dialog__settings .notice {
+	margin: 0;
+	overflow-wrap: anywhere;
+}
