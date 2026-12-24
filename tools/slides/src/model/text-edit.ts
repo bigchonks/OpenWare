@@ -214,10 +214,14 @@ export function changeParagraphs(
 	return withParagraphs(body, paragraphs);
 }
 
-/** Replaces some of the text of a p:txBody. Gives where the text cursor is then too. */
-export function replaceText(
+/** Where text is replaced, and the a:rPr that the text in its place takes. */
+type Replacement = Pick<TextEdit, "start" | "end" | "slideNumber" | "format">;
+
+/** Replaces some of the text of a p:txBody by what `write` puts after the line it is given, in the formatting of the text around it. Gives where the text cursor is then too. */
+function replaceLines(
 	body: XmlElement,
-	{ start, end, typed, slideNumber, keepsTabs = false, format: given }: TextEdit,
+	{ start, end, slideNumber, format: given }: Replacement,
+	write: (first: Line, format: XmlElement | undefined) => Line[],
 ): { body: XmlElement; cursor: number } {
 	const paragraphs = paragraphsIn(body);
 	const pieces = paragraphs.map((paragraph) => piecesOf(paragraph, slideNumber));
@@ -228,9 +232,8 @@ export function replaceText(
 	const [, tail] = cut(pieces[to.index] ?? [], to.offset);
 	const format = given ?? typingFormat(first, opening, end > start);
 
-	const line = { properties: findChild(first, "a:pPr"), pieces: opening[0] };
-	const lines = typeAfter(line, cleanText(typed), { format, keepsTabs });
-	const typedLength = lines.reduce((total, each) => total + lengthOf(each.pieces) + 1, -1);
+	const lines = write({ properties: findChild(first, "a:pPr"), pieces: opening[0] }, format);
+	const writtenLength = lines.reduce((total, each) => total + lengthOf(each.pieces) + 1, -1);
 	lines.at(-1)?.pieces.push(...tail);
 
 	const last = findChild(first, "a:endParaRPr");
@@ -238,8 +241,64 @@ export function replaceText(
 	const kept = paragraphs.toSpliced(from.index, to.index - from.index + 1, ...written);
 	return {
 		body: withParagraphs(body, kept),
-		cursor: start - from.offset + typedLength,
+		cursor: start - from.offset + writtenLength,
 	};
+}
+
+/** Types over some of the text of a p:txBody. Gives where the text cursor is then too. */
+export function replaceText(
+	body: XmlElement,
+	{ typed, keepsTabs = false, ...replacement }: TextEdit,
+): { body: XmlElement; cursor: number } {
+	return replaceLines(body, replacement, (first, format) =>
+		typeAfter(first, cleanText(typed), { format, keepsTabs }),
+	);
+}
+
+/** The paragraphs, as a:p, that some of the text of a p:txBody is in, holding that text alone. */
+export function copyParagraphs(
+	body: XmlElement,
+	{ start, end, slideNumber }: Pick<TextEdit, "start" | "end" | "slideNumber">,
+): XmlElement[] {
+	let offset = 0;
+	return paragraphsIn(body).flatMap((paragraph) => {
+		const pieces = piecesOf(paragraph, slideNumber);
+		const [from, to] = [start - offset, end - offset];
+		const length = lengthOf(pieces);
+		offset += length + 1;
+		if (to < 0 || from > length) return [];
+		const [upToEnd] = cut(pieces, to);
+		const [, inside] = cut(upToEnd, Math.max(0, from));
+		return [
+			writeLine(
+				{ properties: findChild(paragraph, "a:pPr"), pieces: inside },
+				undefined,
+				undefined,
+			),
+		];
+	});
+}
+
+/** The lines that the paragraphs `pasted` leave after `first`, which keeps its own properties unless it is empty. */
+function pasteAfter(first: Line, pasted: readonly XmlElement[], slideNumber: number): Line[] {
+	return pasted.map((paragraph, index) => {
+		const own = findChild(paragraph, "a:pPr") ?? first.properties;
+		const pieces = piecesOf(paragraph, slideNumber);
+		if (index > 0) return { properties: own, pieces };
+		const isEmpty = lengthOf(first.pieces) === 0;
+		return { properties: isEmpty ? own : first.properties, pieces: [...first.pieces, ...pieces] };
+	});
+}
+
+/** Puts copied paragraphs, with the formatting of their own that they have, in place of some of the text of a p:txBody. Gives where the text cursor is then too. */
+export function replaceWithParagraphs(
+	body: XmlElement,
+	replacement: Replacement,
+	pasted: readonly XmlElement[],
+): { body: XmlElement; cursor: number } {
+	return replaceLines(body, replacement, (first) =>
+		pasteAfter(first, pasted, replacement.slideNumber),
+	);
 }
 
 /** The a:rPr that text typed at `start` of a p:txBody takes, or undefined when nothing around it has one. */

@@ -5,14 +5,7 @@ import { paragraphDialog } from "../features/paragraph/index.ts";
 import { RotationDrag } from "../features/rotate/index.ts";
 import { SelectionLayer } from "../features/selection/index.ts";
 import { ShapeDrawing } from "../features/shapes/index.ts";
-import {
-	copySelected,
-	focusText,
-	hasSelectedText,
-	pasteCopied,
-	TextCopying,
-	TextEditing,
-} from "../features/text/index.ts";
+import { focusText, TextEditing } from "../features/text/index.ts";
 import { SlideEditor } from "../features/workspace/index.ts";
 import { selectedObjects } from "../model/object-selection.ts";
 import { runCommand, type Session } from "../model/session.ts";
@@ -26,28 +19,21 @@ export type OrderActions = Readonly<
 	Record<"toFront" | "forward" | "toBack" | "backward", MenuAction>
 >;
 
+/** The actions that cut, copy and paste, in the order of the menus. */
+export type ClipboardActions = Readonly<Record<"cut" | "copy" | "paste", MenuAction>>;
+
+/** What a right-click in the slide editor falls on. */
+type Place = "text" | "object" | "slide";
+
 /** An item whose feature Slides does not have yet, so it never applies. */
 function unavailable(label: string): MenuAction {
 	return { label, disabled: true, run: () => undefined };
 }
 
 /** What a right-click on text being edited offers. */
-function textActions(session: Session, lists: readonly MenuEntry[]): MenuEntry[] {
-	const isEmpty = !hasSelectedText();
+function textActions(clipboard: ClipboardActions, lists: readonly MenuEntry[]): MenuEntry[] {
 	return [
-		{
-			label: t("edit.cut"),
-			shortcut: "Ctrl+X",
-			disabled: isEmpty,
-			run: () => copySelected("cut"),
-		},
-		{
-			label: t("edit.copy"),
-			shortcut: "Ctrl+C",
-			disabled: isEmpty,
-			run: () => copySelected("copy"),
-		},
-		{ label: t("edit.paste"), shortcut: "Ctrl+V", run: () => pasteCopied(session) },
+		...Object.values(clipboard),
 		unavailable(t("format.font")),
 		{ label: t("format.paragraph"), run: paragraphDialog.open },
 		...lists,
@@ -57,8 +43,12 @@ function textActions(session: Session, lists: readonly MenuEntry[]): MenuEntry[]
 }
 
 /** What a right-click on an object offers. */
-function objectActions({ toFront, forward, toBack, backward }: OrderActions): MenuEntry[] {
+function objectActions(
+	clipboard: ClipboardActions,
+	{ toFront, forward, toBack, backward }: OrderActions,
+): MenuEntry[] {
 	return [
+		...Object.values(clipboard),
 		{ label: toFront.label, items: [toFront, forward] },
 		{ label: toBack.label, items: [toBack, backward] },
 	];
@@ -77,34 +67,38 @@ function pickObject(session: Session, target: Element): boolean {
 
 /**
  * The slide editor, where clicks, drags and keys select objects and edit their text, with the menus
- * of the text being edited and of objects. `lists` are what the text's menu offers for bullets and
- * numbering, and `order` what an object's does for the drawing order.
+ * of the text being edited, of objects and of an empty part of the slide. `clipboard` is what they start with, `lists` what the text's menu offers for bullets
+ * and numbering, and `order` what an object's does for the drawing order.
  */
 export function EditorPane(props: {
 	session: Session;
+	clipboard: ClipboardActions;
 	lists: readonly MenuEntry[];
 	order: OrderActions;
 }) {
-	const [isOnText, setIsOnText] = createSignal(false);
+	const [place, setPlace] = createSignal<Place>("slide");
 	let editor: HTMLElement | null = null;
 	const opensAt = (target: Element) => {
 		editor = target.closest("section");
-		setIsOnText(target.closest("[contenteditable]") !== null);
-		return isOnText() || pickObject(props.session, target);
+		if (target.closest("[contenteditable]") !== null) setPlace("text");
+		else if (pickObject(props.session, target)) setPlace("object");
+		else {
+			runCommand(props.session, "select.none");
+			setPlace("slide");
+		}
+		return true;
 	};
 	const focus = () => {
-		if (isOnText()) focusText();
+		if (place() === "text") focusText();
 		else editor?.focus({ preventScroll: true });
 	};
-	const entries = () =>
-		isOnText() ? textActions(props.session, props.lists) : objectActions(props.order);
+	const entries = (): readonly MenuEntry[] => {
+		if (place() === "text") return textActions(props.clipboard, props.lists);
+		if (place() === "object") return objectActions(props.clipboard, props.order);
+		return [props.clipboard.paste];
+	};
 	return (
-		<ContextMenu
-			label={isOnText() ? t("menu.text") : t("menu.object")}
-			entries={entries()}
-			opensAt={opensAt}
-			onClose={focus}
-		>
+		<ContextMenu label={t(`menu.${place()}`)} entries={entries()} opensAt={opensAt} onClose={focus}>
 			<SlideEditor
 				overlay={(scale, region) => (
 					<>
@@ -113,7 +107,6 @@ export function EditorPane(props: {
 						<SelectionLayer session={props.session} region={region()} scale={scale()} />
 						<MoveResize session={props.session} region={region()} scale={scale()} />
 						<RotationDrag session={props.session} region={region()} scale={scale()} />
-						<TextCopying session={props.session} region={region()} />
 						<ShapeDrawing session={props.session} region={region()} scale={scale()} />
 						<Eyedropper region={region()} scale={scale()} />
 					</>

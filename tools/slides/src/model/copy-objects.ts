@@ -19,7 +19,7 @@ import {
 type Identities = ReadonlyMap<string, { readonly id: string; readonly name: string }>;
 
 /** The ends of a connector that is glued to an object. */
-const GLUED_ENDS: ReadonlySet<string> = new Set(["a:stCxn", "a:endCxn"]);
+export const GLUED_ENDS: ReadonlySet<string> = new Set(["a:stCxn", "a:endCxn"]);
 
 /** The id of an object on its slide, as the file writes it. */
 export function idOf({ source }: DrawnObject): string {
@@ -36,18 +36,22 @@ function kindName({ name, kind, source, geometry }: DrawnObject): string {
 	return shape === undefined ? name.replace(/ \d+$/, "") : shapeObjectName(shape);
 }
 
-/** Names copies of `copied`, and of what the groups among them hold, as new objects of a slide that holds `objects`. */
+/** Names copies of `copied`, and of what the groups among them hold, as new objects of a slide that holds `objects`. Those `kept` keep their names. */
 function newIdentities(
 	copied: readonly DrawnObject[],
 	objects: readonly DrawnObject[],
 	highest: number,
+	kept: ReadonlySet<DrawnObject> = new Set(),
 ): Identities {
 	const identities = new Map<string, { id: string; name: string }>();
 	const used = new Set<number>();
-	for (const [index, object] of everyObject(copied).entries()) {
-		const number = freeNumber(objects, used);
+	const newName = (object: DrawnObject) => {
+		const number = freeNumber([...objects, ...kept], used);
 		used.add(number);
-		const name = `${kindName(object)} ${number}`;
+		return `${kindName(object)} ${number}`;
+	};
+	for (const [index, object] of everyObject(copied).entries()) {
+		const name = kept.has(object) ? object.name : newName(object);
 		identities.set(idOf(object), { id: String(highest + 1 + index), name });
 	}
 	return identities;
@@ -71,6 +75,35 @@ function copyOf(source: XmlElement, identities: Identities): XmlElement {
 	const isLoose = ({ name, attributes }: XmlElement) =>
 		GLUED_ENDS.has(name) && !identities.has(attributes.id ?? "");
 	return withIdentities(withoutElements(source, isLoose), identities);
+}
+
+/** An object copied from a slide. */
+export interface CopiedObject {
+	readonly object: DrawnObject;
+	/** Its element as it is outside of any group. */
+	readonly element: XmlElement;
+}
+
+/** The element that holds an object of the slide whose root element is `root`: its own, or the mc:AlternateContent that offers it. */
+export function wrapperOf(root: XmlElement, { source }: DrawnObject): XmlElement {
+	const members = containersOf(root, currentSlide()?.objects ?? []).flatMap(membersOf);
+	return members.find((member) => chosenShape(member) === source) ?? source;
+}
+
+/** The elements of copied objects as new ones of a slide that holds `objects`, whose highest id is `highest`, and their names. They keep a name that the slide does not have. */
+export function newCopies(
+	copied: readonly CopiedObject[],
+	objects: readonly DrawnObject[],
+	highest: number,
+): { elements: XmlElement[]; names: string[] } {
+	const originals = copied.map(({ object }) => object);
+	const taken = new Set(everyObject(objects).map(({ name }) => name));
+	const kept = new Set(everyObject(originals).filter(({ name }) => !taken.has(name)));
+	const identities = newIdentities(originals, objects, highest, kept);
+	return {
+		elements: copied.map((each) => copyOf(each.element, identities)),
+		names: originals.map((object) => identities.get(idOf(object))?.name ?? object.name),
+	};
 }
 
 /** Copies objects of the current slide where they are, in front of the others on the slide or in the group that holds them, in one change. The copies are named as new objects, and are what is selected after. */

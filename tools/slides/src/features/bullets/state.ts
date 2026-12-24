@@ -1,5 +1,4 @@
 import type { Openware } from "@openware/tool-sdk";
-import type { HeadlessFile } from "@openware/tool-sdk/headless";
 import { choice, optionalNumberFrom, optionalText } from "../../model/arguments.ts";
 import { type DrawnBullet, listKind } from "../../model/bullet.ts";
 import { characterCode, codedCharacter } from "../../model/character-code.ts";
@@ -11,21 +10,15 @@ import { formatParagraphs, paragraphsNow } from "../../model/format-paragraphs.t
 import { canStepLevel, stepLevel, withListMark } from "../../model/lists.ts";
 import { hexColour, namedColour, nameOfColour } from "../../model/named-colour.ts";
 import { textObjects } from "../../model/object-selection.ts";
-import {
-	freePartPath,
-	type OfficePackage,
-	relateParts,
-	withContentType,
-	withPart,
-} from "../../model/package.ts";
 import { withBulletPart } from "../../model/paragraph-properties.ts";
+import { addPicture, pictureArgument } from "../../model/picture-file.ts";
+import type { PictureType } from "../../model/picture-type.ts";
 import { noteRecentColour } from "../../model/recent-colours.ts";
 import type { Session } from "../../model/session.ts";
 import { symbolText } from "../../model/symbol-text.ts";
 import { element, numberAttribute, type XmlElement } from "../../model/xml.ts";
 import { commonValue } from "../../shared/common-value.ts";
 import { t } from "../../text.ts";
-import { type PictureType, pictureType } from "./logic/picture-type.ts";
 
 /** The least and most that the dialog's numbers take. */
 export const SIZE_RANGE = { least: 25, most: 400 };
@@ -332,17 +325,8 @@ export function placeholderList(): ListSettings {
 	return { ...mark, size: size ?? undefined, colour, startAt: startAt ?? undefined };
 }
 
-/** The one picture that the argument files holds, with its kind. Throws when there is none that can be a bullet. */
-function pictureArgument({ files }: Arguments): { file: HeadlessFile; type: PictureType } {
-	const [file] = Array.isArray(files) ? (files as readonly Partial<HeadlessFile>[]) : [];
-	const { name, bytes } = file ?? {};
-	if (typeof name !== "string" || !(bytes instanceof Uint8Array)) {
-		throw new Error(t("problem.no-picture"));
-	}
-	const type = pictureType(bytes);
-	if (type === undefined) throw new Error(t("problem.picture-bullet", { file: name }));
-	return { file: { name, bytes }, type };
-}
+/** The kinds of picture that a bullet can be, by the extensions of their files. */
+const BULLET_PICTURES = [".png", ".jpeg", ".gif", ".bmp", ".svg"];
 
 /** The a:buBlip showing the image that the slide has a relationship `id` to. An SVG is named as one too, for the readers that draw them. */
 function pictureMark(id: string, { extension }: PictureType): XmlElement {
@@ -355,19 +339,8 @@ function pictureMark(id: string, { extension }: PictureType): XmlElement {
 	return element("a:buBlip", {}, [element("a:blip", embedded, extension === ".svg" ? [svg] : [])]);
 }
 
-/** Adds a picture to the presentation for the slide at `slide`, with the id of the slide's relationship to it. */
-function addPicture(
-	pack: OfficePackage,
-	slide: string,
-	{ file, type }: ReturnType<typeof pictureArgument>,
-): { pack: OfficePackage; id: string } {
-	const path = freePartPath(pack, "ppt/media/image", type.extension);
-	const added = withContentType(withPart(pack, path, file.bytes), path, type.mediaType);
-	return relateParts(added, slide, "image", path);
-}
-
 function usePicture(args: Arguments): void {
-	const picture = pictureArgument(args);
+	const picture = pictureArgument(args, "problem.picture-bullet", BULLET_PICTURES);
 	const [pack, slide] = [documentPackage(), currentSlide()];
 	if (pack === null || slide === undefined) return;
 	const added = addPicture(pack, slide.path, picture);

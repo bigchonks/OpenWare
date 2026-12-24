@@ -9,6 +9,7 @@ import {
 	galleryStyles,
 	shownList,
 } from "../features/bullets/index.ts";
+import { copyFromMenu, pasteFromMenu } from "../features/clipboard/index.ts";
 import { fillShown } from "../features/fill/index.ts";
 import { ColoursDialog } from "../features/font/index.ts";
 import {
@@ -45,7 +46,7 @@ import { type ChosenColour, type ColourRequest, requestColour } from "../model/c
 import { currentSlide, documentName } from "../model/document.ts";
 import { formatsNow } from "../model/format-text.ts";
 import type { GivenLineSettings } from "../model/line-settings.ts";
-import { selectedObjects } from "../model/object-selection.ts";
+import { editedText, selectedObjects } from "../model/object-selection.ts";
 import { type PaletteColour, standardPalette, themePalette } from "../model/palette.ts";
 import { recentColours } from "../model/recent-colours.ts";
 import { runCommand } from "../model/session.ts";
@@ -53,7 +54,7 @@ import { GALLERY, galleryName, type ShapeId } from "../model/shape-gallery.ts";
 import { type View, view } from "../model/view.ts";
 import { t } from "../text.ts";
 import { DrawingToolbar } from "./drawing-toolbar.tsx";
-import type { OrderActions } from "./editor-pane.tsx";
+import type { ClipboardActions, OrderActions } from "./editor-pane.tsx";
 import { FontToolbar } from "./font-toolbar.tsx";
 import { IconButton } from "./icon-button.tsx";
 import { MenuButton } from "./menu-button.tsx";
@@ -125,6 +126,56 @@ function slideActions(host: Host, isDisabled: (command: string) => boolean) {
 		...action("slide.hide"),
 	};
 	return { add, addWithLayout, duplicate, remove, hide };
+}
+
+/** Cut, Copy and Paste, as the Edit menu and the menus of a right-click show them. The browser answers their keys. */
+function clipboardActions(
+	{ session }: Host,
+	isDisabled: (command: string) => boolean,
+): ClipboardActions {
+	return {
+		cut: {
+			label: t("edit.cut"),
+			shortcut: "Ctrl+X",
+			disabled: isDisabled("edit.cut"),
+			run: () => copyFromMenu(session, "cut"),
+		},
+		copy: {
+			label: t("edit.copy"),
+			shortcut: "Ctrl+C",
+			disabled: isDisabled("edit.copy"),
+			run: () => copyFromMenu(session, "copy"),
+		},
+		paste: {
+			label: t("edit.paste"),
+			shortcut: "Ctrl+V",
+			disabled: isDisabled("edit.paste"),
+			run: () => pasteFromMenu(session),
+		},
+	};
+}
+
+/** The other actions on what is selected, by name, as the Edit menu shows them. */
+function selectionActions(host: Host, isDisabled: (command: string) => boolean) {
+	const action = commandRunner(host, isDisabled);
+	return {
+		duplicate: { label: t("edit.duplicate"), shortcut: "Ctrl+D", ...action("edit.duplicate") },
+		remove: { label: t("edit.delete"), shortcut: "Delete", ...action("edit.delete") },
+	};
+}
+
+/** What the Edit menu offers but for Select All. */
+function editActions(host: Host, isDisabled: (command: string) => boolean) {
+	return {
+		clipboard: clipboardActions(host, isDisabled),
+		selection: selectionActions(host, isDisabled),
+	};
+}
+
+/** The keys that copy and delete what is selected. In text being edited, Delete and Backspace delete characters instead. */
+function selectionKeys({ duplicate, remove }: ReturnType<typeof selectionActions>): Shortcut[] {
+	if (editedText() !== null) return [duplicate];
+	return [duplicate, remove, { ...remove, shortcut: "Backspace" }];
 }
 
 /** Selects all the slides in Slide Sorter or while the thumbnail pane has the focus, and else all there is on the slide or in its text. */
@@ -527,6 +578,11 @@ function groupActions({ session }: Host, isDisabled: (command: string) => boolea
 	};
 }
 
+/** The actions of the Arrange menu that have shortcuts. */
+function arrangeActions(host: Host, isDisabled: (command: string) => boolean) {
+	return { order: orderActions(host, isDisabled), groups: groupActions(host, isDisabled) };
+}
+
 /** Lining objects up and spacing them, and what they are lined up with. `action` makes the item of a command. */
 function alignMenu(
 	action: (label: string, command: string) => MenuAction,
@@ -561,7 +617,7 @@ function alignMenu(
 /** What the Arrange menu offers, from the actions on the drawing order and on groups, which have shortcuts. */
 function arrangeMenu(
 	{ session }: Host,
-	actions: readonly MenuAction[],
+	{ order, groups }: ReturnType<typeof arrangeActions>,
 	alignTo: SlidesSessionState["alignTo"],
 	isDisabled: (command: string) => boolean,
 ): MenuEntry[] {
@@ -583,7 +639,7 @@ function arrangeMenu(
 		moreOptions,
 	];
 	return [
-		...actions,
+		...actionsIn(order, groups),
 		alignMenu(action, alignTo),
 		{ label: t("arrange.rotate"), disabled: isDisabled("arrange.rotate-right"), items: rotations },
 		unavailable(t("arrange.selection-pane")),
@@ -761,8 +817,19 @@ function moveKeys(session: Host["session"]): Shortcut[] {
 	];
 }
 
-/** The keys of the frame that no menu shows: moving between slides, editing the selected object's text, taking back the choice of a shape, and turning the selected objects. */
-function frameKeys({ session }: Host, isDisabled: (command: string) => boolean): Shortcut[] {
+/** The actions on what is selected and on the zoom. */
+interface KeyedActions {
+	readonly arranging: ReturnType<typeof arrangeActions>;
+	readonly edits: ReturnType<typeof editActions>;
+	readonly zoom: ReturnType<typeof zoomActions>;
+}
+
+/** The keys of the frame besides those of menus as they are: of actions that wait for a selection or have several keys, and those that no menu shows, for moving between slides, editing the selected object's text, taking back the choice of a shape, and turning the selected objects. */
+function frameKeys(
+	{ session }: Host,
+	{ arranging, edits, zoom }: KeyedActions,
+	isDisabled: (command: string) => boolean,
+): Shortcut[] {
 	const turn = (shortcut: string, direction: "right" | "left"): Shortcut => ({
 		shortcut,
 		disabled: isDisabled("object.rotate-step"),
@@ -772,6 +839,9 @@ function frameKeys({ session }: Host, isDisabled: (command: string) => boolean):
 	return [
 		// Takes the choice back wherever the focus is. Else the part that has the focus answers it.
 		...(chosenShape() === null ? [] : [takeBack]),
+		...actionsIn(arranging.order, arranging.groups),
+		...selectionKeys(edits.selection),
+		...zoomKeys(zoom),
 		turn("Alt+Right", "right"),
 		turn("Alt+Left", "left"),
 		...moveKeys(session),
@@ -920,10 +990,10 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Slid
 	const isDisabled = (command: string) => disabled().has(command);
 	const files = createMemo(() => fileActions(host, isDisabled));
 	const slides = createMemo(() => slideActions(host, isDisabled));
+	const edits = createMemo(() => editActions(host, isDisabled));
 	const text = createMemo(() => textActions(host, new Set(state().pressed), isDisabled));
 	const alignments = createMemo(() => alignmentActions(host, new Set(state().pressed), isDisabled));
-	const order = createMemo(() => orderActions(host, isDisabled));
-	const groups = createMemo(() => groupActions(host, isDisabled));
+	const arranging = createMemo(() => arrangeActions(host, isDisabled));
 	const paints = createMemo(() => paintMenus(host, isDisabled));
 	const shapes = createMemo(() => shapeMenus(host, isDisabled));
 	const textBox = () => textBoxAction(host, isDisabled);
@@ -941,10 +1011,10 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Slid
 			<MenuBar
 				menus={{
 					file: Object.values(files()),
-					edit: [selectAll()],
+					edit: [...actionsIn(edits().clipboard, edits().selection), selectAll()],
 					slide: Object.values(slides()),
 					format: formats(),
-					arrange: arrangeMenu(host, actionsIn(order(), groups()), state().alignTo, isDisabled),
+					arrange: arrangeMenu(host, arranging(), state().alignTo, isDisabled),
 					insert: insertMenu(shapes(), textBox()),
 					view: viewMenu(host, { notes: notes(), zoom: zoom() }, isDisabled),
 				}}
@@ -966,7 +1036,8 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Slid
 				session={props.session}
 				slides={[slides().add, slides().duplicate, slides().remove, slides().hide]}
 				lists={galleryMenus(host, isDisabled("paragraph.bullets"))}
-				order={order()}
+				order={arranging().order}
+				clipboard={edits().clipboard}
 				paints={paints()}
 				isDisabled={isDisabled}
 				onFocusIn={({ target }) => setInThumbnails(target.closest("[role='listbox']") !== null)}
@@ -975,12 +1046,11 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Slid
 			<Dialogs host={host} />
 			<Shortcuts
 				actions={[
-					...actionsIn(files(), text().font, alignments(), text().lists, order(), groups()),
+					...actionsIn(files(), text().font, text().lists, alignments()),
+					...frameKeys(host, { arranging: arranging(), edits: edits(), zoom: zoom() }, isDisabled),
 					slides().add,
 					selectAll(),
 					notes(),
-					...zoomKeys(zoom()),
-					...frameKeys(host, isDisabled),
 				]}
 			/>
 		</main>

@@ -68,9 +68,11 @@ test("selects the object right-clicked and offers its order", async ({ page, ope
 	await openDeck(page, tool);
 	await object(tool, "Box").click({ button: "right", position: { x: 8, y: 8 } });
 	const menu = tool.getByRole("menu", { name: "Object", exact: true });
-	await expect(menu.getByRole("menuitem")).toHaveText(["Bring to Front", "Send to Back"]);
-	await expect(menu.getByRole("menuitem").first()).toBeFocused();
-	await page.keyboard.press("ArrowDown");
+	for (const name of ["Cut", "Copy", "Paste", "Bring to Front", "Send to Back"]) {
+		const choice = menu.getByRole("menuitem", { name, exact: true });
+		await expect(choice).toBeFocused();
+		if (name !== "Send to Back") await page.keyboard.press("ArrowDown");
+	}
 	await page.keyboard.press("ArrowRight");
 	const submenu = tool.getByRole("menu", { name: "Send to Back", exact: true });
 	await submenu.getByRole("menuitem", { name: "Send Backward", exact: true }).click();

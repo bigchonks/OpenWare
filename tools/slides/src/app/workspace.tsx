@@ -1,5 +1,6 @@
 import type { HeadlessSession } from "@openware/tool-sdk/headless";
 import { createSignal, Match, Show, Switch } from "solid-js";
+import { ClipboardKeys } from "../features/clipboard/index.ts";
 import { NotesText } from "../features/notes/index.ts";
 import {
 	hasNotesPane,
@@ -11,7 +12,7 @@ import {
 import { ObjectText, SlideView } from "../features/workspace/index.ts";
 import { WheelZoom } from "../features/zoom/index.ts";
 import { view } from "../model/view.ts";
-import { EditorPane, type OrderActions } from "./editor-pane.tsx";
+import { type ClipboardActions, EditorPane, type OrderActions } from "./editor-pane.tsx";
 import { FormatShapePane } from "./format-shape-pane.tsx";
 import type { MenuEntry } from "./menu-list.tsx";
 import { SlidesPane } from "./slides-pane.tsx";
@@ -25,6 +26,8 @@ export function Workspace(props: {
 	/** What the menu of text being edited offers for bullets and numbering. */
 	lists: readonly MenuEntry[];
 	order: OrderActions;
+	/** Cut, Copy and Paste, which each menu starts with. */
+	clipboard: ClipboardActions;
 	/** What the Colour buttons of the Format Shape pane offer. */
 	paints: Readonly<Record<"fillColours" | "lineColours", readonly MenuEntry[]>>;
 	isDisabled: (command: string) => boolean;
@@ -34,7 +37,7 @@ export function Workspace(props: {
 	const slidesPane = (isSorter: boolean) => (
 		<SlidesPane
 			session={props.session}
-			entries={props.slides}
+			entries={[...Object.values(props.clipboard), ...props.slides]}
 			isDisabled={props.isDisabled}
 			isSorter={isSorter}
 		/>
@@ -68,7 +71,12 @@ export function Workspace(props: {
 						<Outline session={props.session} />
 					</Show>
 					<div class="slides-workspace__editor">
-						<EditorPane session={props.session} lists={props.lists} order={props.order} />
+						<EditorPane
+							session={props.session}
+							clipboard={props.clipboard}
+							lists={props.lists}
+							order={props.order}
+						/>
 						<Show when={hasNotesPane()}>
 							<NotesText session={props.session} />
 						</Show>
@@ -76,6 +84,7 @@ export function Workspace(props: {
 				</Match>
 			</Switch>
 			<WheelZoom session={props.session} region={region()} />
+			<ClipboardKeys session={props.session} />
 			<Show when={hasTaskPane()}>
 				<FormatShapePane
 					session={props.session}

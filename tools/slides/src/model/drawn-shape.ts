@@ -103,3 +103,16 @@ export function lineElement(shape: NewShape): XmlElement {
 		lineStyle(),
 	]);
 }
+
+/** A new picture's p:pic, showing all of the image that the slide has the relationship `image` to. */
+export function pictureElement(shape: NewShape, image: string): XmlElement {
+	const locks = element("a:picLocks", { noChangeAspect: 1 });
+	return element("p:pic", {}, [
+		identityElement("p:nvPicPr", shape, element("p:cNvPicPr", {}, [locks])),
+		element("p:blipFill", {}, [
+			element("a:blip", { "r:embed": image }),
+			element("a:stretch", {}, [element("a:fillRect")]),
+		]),
+		properties(shape),
+	]);
+}

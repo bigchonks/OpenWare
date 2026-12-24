@@ -1,4 +1,4 @@
-import { onCleanup, onMount } from "solid-js";
+import { listen } from "../model/listen.ts";
 import type { MenuAction } from "./menu-list.tsx";
 
 /** An action that keys run, whether or not a menu holds it. */
@@ -29,14 +29,17 @@ function inOrder(shortcut: string | undefined): string | undefined {
 	return shortcut?.split("+").sort().join("+");
 }
 
-/** Whether a key press selects all of what is typed in a box, such as the Font box. */
-function selectsTyped({ target, key, ctrlKey, metaKey }: KeyboardEvent): boolean {
-	return target instanceof HTMLInputElement && (ctrlKey || metaKey) && key.toLowerCase() === "a";
+/** Whether a key press edits what is typed in a box, such as the Font box, or in the notes. */
+function editsTyped({ target, key, ctrlKey, metaKey }: KeyboardEvent): boolean {
+	if (!(target instanceof HTMLElement)) return false;
+	const isBox = target instanceof HTMLInputElement;
+	if (key === "Delete" || key === "Backspace") return isBox || target.isContentEditable;
+	return isBox && (ctrlKey || metaKey) && key.toLowerCase() === "a";
 }
 
 /** Whether something else answers a key press: a part of the tool that did already, a box being typed in, or an open dialog. */
 function isTaken(event: KeyboardEvent): boolean {
-	if (event.defaultPrevented || selectsTyped(event)) return true;
+	if (event.defaultPrevented || editsTyped(event)) return true;
 	return document.querySelector("dialog[open]") !== null;
 }
 
@@ -57,12 +60,10 @@ export function Shortcuts(props: {
 	actions: readonly Shortcut[];
 	within?: () => HTMLElement | undefined;
 }) {
-	const isOutside = (target: EventTarget | null) =>
-		props.within !== undefined && !props.within()?.contains(target as Node | null);
-	const onKeyDown = (event: KeyboardEvent) => {
-		if (!isTaken(event) && !isOutside(event.target)) runPressed(event, props.actions);
-	};
-	onMount(() => document.addEventListener("keydown", onKeyDown));
-	onCleanup(() => document.removeEventListener("keydown", onKeyDown));
+	// The keys of a part answer first, as events reach it before the whole page.
+	const target = () => (props.within === undefined ? document : props.within());
+	listen(target, "keydown", (event) => {
+		if (!isTaken(event)) runPressed(event, props.actions);
+	});
 	return null;
 }

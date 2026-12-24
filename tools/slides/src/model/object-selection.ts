@@ -27,6 +27,13 @@ export function selectedObjects(): DrawnObject[] {
 	return everyObject(currentSlide()?.objects ?? []).filter((object) => names.has(object.name));
 }
 
+/** The selected objects that are not inside another selected one, back to front. */
+export function outermostSelected(): DrawnObject[] {
+	const selected = selectedObjects();
+	const names = new Set(selected.map(({ name }) => name));
+	return selected.filter(({ name }) => !groupsAround(name).some((group) => names.has(group.name)));
+}
+
 /** The object whose text is being edited, or undefined while none is. */
 export function editedObject(): DrawnObject | undefined {
 	return objectSelection().text === null ? undefined : selectedObjects()[0];

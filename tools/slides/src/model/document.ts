@@ -61,6 +61,8 @@ const [selectionPane, setSelectionPane] = createSignal<"slides" | "editor">("sli
 /** The selected text of the current slide's notes, or null while they are not being edited. */
 const [notesSelection, setNotesSelection] = createSignal<TextSelection | null>(null);
 const [problem, setProblem] = createSignal<string | null>(null);
+/** How many presentations were opened, which tells the open one from those before it. */
+const [presentationNumber, setPresentationNumber] = createSignal(0);
 
 export {
 	documentName,
@@ -68,6 +70,7 @@ export {
 	hasFile,
 	notesSelection,
 	objectSelection,
+	presentationNumber,
 	problem,
 	selectionPane,
 	setProblem,
@@ -232,6 +235,7 @@ export function openPresentation(name: string, pack: OfficePackage, origin: "fil
 		// The object being edited is the open presentation's, not one of the new one's.
 		setObjectSelection(NO_OBJECTS);
 		setUngrouped([]);
+		setPresentationNumber((number) => number + 1);
 		setDocumentName(name);
 		setDocumentPackage(pack);
 		setSavedPackage(pack);

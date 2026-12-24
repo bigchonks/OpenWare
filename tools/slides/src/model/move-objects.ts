@@ -1,5 +1,5 @@
 import { changeTransforms, hasTransform } from "./change-transforms.ts";
-import { groupsAround, selectedObjects } from "./object-selection.ts";
+import { groupsAround, outermostSelected } from "./object-selection.ts";
 import type { DrawnObject } from "./objects.ts";
 import { type Point, turnPoint } from "./turn-point.ts";
 import { emuOf } from "./units.ts";
@@ -16,9 +16,7 @@ const ORIGIN: Point = { x: 0, y: 0 };
 
 /** The selected objects that can be moved, back to front. One inside a selected group moves with the group. */
 export function movingObjects(): DrawnObject[] {
-	const selected = selectedObjects().filter(hasTransform);
-	const names = new Set(selected.map(({ name }) => name));
-	return selected.filter(({ name }) => !groupsAround(name).some((group) => names.has(group.name)));
+	return outermostSelected().filter(hasTransform);
 }
 
 /** A length on the slide as one in a group drawn `scale` times larger. A group of no size moves nothing in it. */

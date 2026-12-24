@@ -1,18 +1,15 @@
 import { freeNumber, highestId, withInFront } from "../../model/add-object.ts";
-import { angleUnits } from "../../model/change-transforms.ts";
 import type { Commands } from "../../model/command.ts";
 import { idOf } from "../../model/copy-objects.ts";
 import { changeSlide, currentSlide, documentPackage } from "../../model/document.ts";
-import { FILL_ELEMENTS } from "../../model/fill.ts";
-import { fittedGroup, placeOutside } from "../../model/group-frame.ts";
+import { fittedGroup } from "../../model/group-frame.ts";
 import { movingObjects } from "../../model/move-objects.ts";
-import { frameElements } from "../../model/object-frame.ts";
 import { namesOf } from "../../model/object-names.ts";
 import { groupsAround, selectedObjects } from "../../model/object-selection.ts";
 import { chosenShape, type DrawnObject } from "../../model/objects.ts";
 import { readPart, withPart } from "../../model/package.ts";
 import { membersOf } from "../../model/placeholder.ts";
-import { propertiesOf, transformOf } from "../../model/read-transform.ts";
+import { releasedShape } from "../../model/released-shape.ts";
 import { groupHead } from "../../model/sheet-xml.ts";
 import { setUngrouped, type Ungrouped, ungrouped } from "../../model/ungrouped.ts";
 import {
@@ -125,37 +122,11 @@ function selectedGroups(): DrawnObject[] {
 	return movingObjects().filter(({ kind }) => kind === "group");
 }
 
-/** An object's element with the fill of its group for one that takes it from there. */
-function withOwnFill(shape: XmlElement, groupProperties: XmlElement | undefined): XmlElement {
-	const taken = findChild(propertiesOf(shape), "a:grpFill");
-	if (taken === undefined) return shape;
-	const fill = childElements(groupProperties).find(({ name }) => FILL_ELEMENTS.includes(name));
-	return replaceElement(shape, taken, fill ?? element("a:noFill"));
-}
-
-/** An object's element with the transform that keeps it where it is drawn once its group is gone. */
-function withOwnPlace(shape: XmlElement, groupTransform: XmlElement | undefined): XmlElement {
-	const transform = transformOf([shape]);
-	if (transform === undefined || groupTransform === undefined) return shape;
-	const { flipH, flipV, ...place } = placeOutside(groupTransform, transform);
-	const attributes = {
-		rot: angleUnits(place.rotation) || undefined,
-		flipH: flipH ? 1 : undefined,
-		flipV: flipV ? 1 : undefined,
-	};
-	const others = childElements(transform).filter(({ name }) => !["a:off", "a:ext"].includes(name));
-	const moved = element(transform.name, attributes, [...frameElements(place), ...others]);
-	return replaceElement(shape, transform, moved);
-}
-
 /** The elements of a group's objects as they are outside of it. */
 function releasedMembers(source: XmlElement): XmlElement[] {
-	const properties = propertiesOf(source);
-	const transform = transformOf([source]);
 	return membersOf(source).map((member) => {
 		const shape = chosenShape(member);
-		const released = withOwnPlace(withOwnFill(shape, properties), transform);
-		return replaceElement(member, shape, released);
+		return replaceElement(member, shape, releasedShape(shape, source));
 	});
 }
 

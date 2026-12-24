@@ -5,6 +5,7 @@ import type {
 } from "@openware/tool-sdk/headless";
 import { type AlignTo, commands as align, alignTo, resetAlignTo } from "./features/align/state.ts";
 import { commands as bullets, pressedLists } from "./features/bullets/state.ts";
+import { commands as clipboard, resetClipboard } from "./features/clipboard/state.ts";
 import { commands as fill } from "./features/fill/state.ts";
 import { commands as font, fontState, resetColours } from "./features/font/state.ts";
 import { commands as formatPane } from "./features/format-pane/state.ts";
@@ -64,6 +65,7 @@ const COMMANDS = new Map<string, Command>(
 		...save,
 		...workspace,
 		...selection,
+		...clipboard,
 		...slides,
 		...text,
 		...font,
@@ -166,6 +168,7 @@ export function createSession(): HeadlessSession<SlidesSessionState> {
 	closeTaskPane();
 	resetShapes();
 	resetAlignTo();
+	resetClipboard();
 	setNotesShown(true);
 	return {
 		open: ([file]) =>

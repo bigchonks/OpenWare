@@ -1,7 +1,6 @@
 import { addSlide } from "../../model/add-slide.ts";
 import { numberFrom, optionalFlag, optionalText } from "../../model/arguments.ts";
 import type { Arguments, Commands } from "../../model/command.ts";
-import { copySlides } from "../../model/copy-slides.ts";
 import {
 	changePresentation,
 	changeSlides,
@@ -14,7 +13,12 @@ import {
 } from "../../model/document.ts";
 import { hideSlides } from "../../model/hide-slides.ts";
 import type { Layout } from "../../model/presentation.ts";
-import { removeSlides } from "../../model/remove-slides.ts";
+import {
+	copySelectedSlides,
+	deleteSelectedSlides,
+	duplicateSelectedSlides,
+	selectedPaths,
+} from "../../model/selected-slides.ts";
 import { onSlide } from "../../model/slide-command.ts";
 import { orderSlides } from "../../model/slide-list.ts";
 import { t } from "../../text.ts";
@@ -55,31 +59,6 @@ function slidePaths(): string[] {
 	return slides().map((slide) => slide.path);
 }
 
-/** The paths of the selected slides, in order. */
-function selectedPaths(): string[] {
-	return slides()
-		.filter(isSelected)
-		.map((slide) => slide.path);
-}
-
-/** Copies the selected slides so that the first copy is at `index`, counting from 0, and selects the copies. */
-function copySelected(index: number): void {
-	const pack = documentPackage();
-	if (pack === null) return;
-	const copied = copySlides(pack, selectedPaths(), index);
-	changePresentation(copied.pack, copied.paths);
-}
-
-function deleteSelected(): void {
-	const pack = documentPackage();
-	if (pack === null) return;
-	const all = slides();
-	const after = all.slice(all.findLastIndex(isSelected) + 1);
-	const next = after[0] ?? all.findLast((slide) => !isSelected(slide));
-	const left = removeSlides(pack, new Set(selectedPaths()));
-	changePresentation(left, next === undefined ? [] : [next.path]);
-}
-
 function hideSelected(args: Arguments): void {
 	const pack = documentPackage();
 	const isHidden = optionalFlag(args, "on") ?? !currentSlide()?.hidden;
@@ -111,14 +90,14 @@ function moveOrCopy(args: Arguments): void {
 	const count = slides().length;
 	const staying = copies ? count : count - selectedPaths().length;
 	const index = numberFrom(args, "to", { least: 1, most: staying + 1 }) - 1;
-	if (copies) copySelected(index);
+	if (copies) copySelectedSlides(index);
 	else moveSelected(index);
 }
 
 export const commands: Commands = {
 	"slide.new": { run: newSlide, disabled: () => layoutsNow().length === 0 },
-	"slide.duplicate": onSlide(() => copySelected(slides().findLastIndex(isSelected) + 1)),
-	"slide.delete": onSlide(deleteSelected),
+	"slide.duplicate": onSlide(duplicateSelectedSlides),
+	"slide.delete": onSlide(deleteSelectedSlides),
 	"slide.hide": onSlide(hideSelected),
 	"slide.move-up": onSlide(() => arrange(moveUp(slidePaths(), new Set(selectedPaths())))),
 	"slide.move-down": onSlide(moveSelectedDown),

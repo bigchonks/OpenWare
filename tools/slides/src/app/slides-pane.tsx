@@ -11,6 +11,7 @@ import { type Shortcut, Shortcuts } from "./shortcuts.tsx";
 const KEYS: Readonly<Record<string, string>> = {
 	"Ctrl+D": "slide.duplicate",
 	Delete: "slide.delete",
+	Backspace: "slide.delete",
 	"Ctrl+Up": "slide.move-up",
 	"Ctrl+Down": "slide.move-down",
 	"Ctrl+Shift+Up": "slide.move-to-start",

@@ -25,6 +25,9 @@ export interface Relationship {
 	readonly kind: string;
 	/** The path of the part it leads to, or an address outside the package. */
 	readonly target: string;
+	/** Its whole type, as the file writes it. */
+	readonly type: string;
+	readonly isExternal: boolean;
 }
 
 const CONTENT_TYPES = "[Content_Types].xml";
@@ -114,11 +117,14 @@ function resolveTarget(source: string, target: string): string {
 }
 
 function readRelationship(source: string, { attributes }: XmlElement): Relationship {
-	const target = attributes.Target ?? "";
+	const { Target: target = "", Type: type = "" } = attributes;
+	const isExternal = attributes.TargetMode === "External";
 	return {
 		id: attributes.Id ?? "",
-		kind: (attributes.Type ?? "").split("/").at(-1) ?? "",
-		target: attributes.TargetMode === "External" ? target : resolveTarget(source, target),
+		kind: type.split("/").at(-1) ?? "",
+		target: isExternal ? target : resolveTarget(source, target),
+		type,
+		isExternal,
 	};
 }
 
@@ -146,12 +152,11 @@ function firstFree(prefix: string, taken: ReadonlySet<string>): string {
 	return `${prefix}${number}`;
 }
 
-/** The package with a relationship from the part at `source` to the one at `target`, and its id. */
-export function relateParts(
+/** The package with another relationship of the part at `source`, and its id. */
+export function addRelationship(
 	pack: OfficePackage,
 	source: string,
-	kind: string,
-	target: string,
+	{ type, target, isExternal }: Pick<Relationship, "type" | "target" | "isExternal">,
 ): { pack: OfficePackage; id: string } {
 	const path = relationshipsPath(source);
 	const root = findPart(pack, path) ?? element("Relationships", { xmlns: RELATIONSHIPS_NAMESPACE });
@@ -159,10 +164,22 @@ export function relateParts(
 	const id = firstFree("rId", taken);
 	const added = element("Relationship", {
 		Id: id,
-		Type: `${OFFICE_RELATIONSHIPS}/${kind}`,
-		Target: `/${target}`,
+		Type: type,
+		Target: isExternal ? target : `/${target}`,
+		TargetMode: isExternal ? "External" : undefined,
 	});
 	return { pack: withPart(pack, path, withChildren(root, [...root.children, added])), id };
+}
+
+/** The package with a relationship from the part at `source` to the one at `target`, and its id. */
+export function relateParts(
+	pack: OfficePackage,
+	source: string,
+	kind: string,
+	target: string,
+): { pack: OfficePackage; id: string } {
+	const type = `${OFFICE_RELATIONSHIPS}/${kind}`;
+	return addRelationship(pack, source, { type, target, isExternal: false });
 }
 
 /** The content type of the part at `path`, its own or its extension's. */

@@ -1,16 +1,10 @@
 import { loadFont } from "@openware/typesetting";
 import fontkit, { type Font } from "@pdf-lib/fontkit";
-import { createSignal } from "solid-js";
 import { choice, optionalFlag } from "../../model/arguments.ts";
 import { listKind } from "../../model/bullet.ts";
 import { changeObjects } from "../../model/change-objects.ts";
 import type { Arguments, Commands } from "../../model/command.ts";
-import {
-	currentSlide,
-	setProblem,
-	type TextRange,
-	type TextSelection,
-} from "../../model/document.ts";
+import { currentSlide, type TextRange, type TextSelection } from "../../model/document.ts";
 import { type Frame, withFrame } from "../../model/object-frame.ts";
 import {
 	editedObject,
@@ -21,7 +15,6 @@ import {
 	textObjects,
 } from "../../model/object-selection.ts";
 import type { DrawnObject } from "../../model/objects.ts";
-import { runCommand, type Session } from "../../model/session.ts";
 import { onSlide } from "../../model/slide-command.ts";
 import { type DrawnParagraph, type DrawnText, plainText } from "../../model/text.ts";
 import { typeText } from "../../model/type-text.ts";
@@ -29,7 +22,6 @@ import { findChild, type XmlElement } from "../../model/xml.ts";
 import { cursorAfter } from "../../shared/cursor-after.ts";
 import { deletedRange } from "../../shared/deleted-range.ts";
 import { fontFamily } from "../../shared/font-family.ts";
-import { t } from "../../text.ts";
 import { characterWidths } from "./logic/character-widths.ts";
 import { cursorInLines } from "./logic/cursor-in-lines.ts";
 import { fittedSize } from "./logic/fitted-size.ts";
@@ -131,12 +123,13 @@ async function roomFor(
 /** How much of the width that a text box gains goes to its left, by how its text is aligned. */
 const GROWS_LEFT: Readonly<Record<string, number>> = { ctr: 0.5, r: 1 };
 
-/** The frame of an object that is as high as its text, and as wide too unless its lines wrap. */
+/** The frame of an object that is as high as its text, and as wide too unless its lines wrap. A side without a length, as a pasted text box has, grows from its middle. */
 async function fittedFrame(object: DrawnObject, text: DrawnText): Promise<Frame> {
-	const { left, top, width } = object;
+	const { left, width, height } = object;
 	const room = await roomFor(object, text);
+	const top = height === 0 ? object.top - room.height / 2 : object.top;
 	if (text.wraps) return { left, top, width, height: room.height };
-	const share = GROWS_LEFT[text.paragraphs[0]?.align ?? "l"] ?? 0;
+	const share = width === 0 ? 0.5 : (GROWS_LEFT[text.paragraphs[0]?.align ?? "l"] ?? 0);
 	return { left: left - (room.width - width) * share, top, ...room };
 }
 
@@ -233,46 +226,11 @@ function deleteText(args: Arguments): void {
 	typeText("", deletedRange(plainText(text), selection, { unit, direction }));
 }
 
-/** The text copied last while the window has had the focus, or null when there is none. A frame may not read the clipboard itself. */
-const [copiedText, setCopiedText] = createSignal<string | null>(null);
-
-export function keepCopied(text: string): void {
-	setCopiedText(text);
-}
-
-export function forgetCopied(): void {
-	setCopiedText(null);
-}
-
-/** The selected text of the object being edited, empty while none is selected. */
-export function selectedText(): string {
-	const editing = editingNow();
-	if (editing === undefined) return "";
-	return plainText(editing.text).slice(editing.selection.start, editing.selection.end);
-}
-
-export function hasSelectedText(): boolean {
-	return selectedText() !== "";
-}
-
 /** Puts the focus back in the text being edited, after a menu had it. */
 export function focusText(): void {
 	document
 		.querySelector<HTMLElement>(".object-text[contenteditable]")
 		?.focus({ preventScroll: true });
-}
-
-/** Has the browser cut or copy the selected text, which only its own command puts on the clipboard here. */
-export function copySelected(command: "cut" | "copy"): void {
-	focusText();
-	document.execCommand(command);
-}
-
-/** Types the text copied last at the text cursor. Without any, tells how to paste what another app copied. */
-export function pasteCopied(session: Session): void {
-	const text = copiedText();
-	if (text === null) setProblem(t("problem.paste"));
-	else runCommand(session, "text.type", { text });
 }
 
 export const commands: Commands = {

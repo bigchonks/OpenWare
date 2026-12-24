@@ -45,13 +45,14 @@ export function withInFront(container: XmlElement, added: readonly XmlElement[])
 	return withChildren(container, children.toSpliced(end, 0, ...added));
 }
 
-/** Puts a new object in front of the others on the current slide, in one change. `make` gives its element, and it is named `kind` and the next free number. Selects it alone, with the cursor in its text when `isEdited`. Gives its name. */
+/** Puts a new object in front of the others on the current slide, in one change. `make` gives its element, and it is named `kind` and the next free number. Selects it alone, with the cursor in its text when `isEdited`. Gives its name. `from` is the presentation with parts that the object needs added to it. */
 export function addObject(
 	kind: string,
 	make: (identity: NewIdentity) => XmlElement,
 	isEdited = false,
+	from = documentPackage(),
 ): string | undefined {
-	const [pack, slide] = [documentPackage(), currentSlide()];
+	const [pack, slide] = [from, currentSlide()];
 	if (pack === null || slide === undefined) return undefined;
 	const root = readPart(pack, slide.path);
 	const tree = findChild(root, "p:cSld/p:spTree");

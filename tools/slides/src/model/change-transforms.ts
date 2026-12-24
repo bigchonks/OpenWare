@@ -50,16 +50,26 @@ function withChangedTransform(part: XmlElement, object: DrawnObject, change: Cha
 	return withChildren(part, [change(inheritedTransform(object)), ...part.children]);
 }
 
+/** An object's element with its transform changed. */
+function withTransform(object: DrawnObject, change: Change): XmlElement {
+	const { source } = object;
+	const parts = childElements(source).map((part) => withChangedTransform(part, object, change));
+	return withChildren(source, parts);
+}
+
+/** An object's element with a transform of its own, also for a placeholder that lies where its layout puts it. */
+export function withOwnTransform(object: DrawnObject): XmlElement {
+	return withTransform(object, (transform) => transform);
+}
+
 /** Changes the transforms of objects of the current slide, each as `changeFor` tells, in one change to the presentation. The frames of the groups holding them follow. */
 export function changeTransforms(
 	objects: readonly DrawnObject[],
 	changeFor: (object: DrawnObject) => Change,
 ): void {
 	const changed = new Set<XmlElement>();
-	const changeObject = (source: XmlElement, { object }: { readonly object: DrawnObject }) => {
-		const change = changeFor(object);
-		const parts = childElements(source).map((part) => withChangedTransform(part, object, change));
-		const made = withChildren(source, parts);
+	const changeObject = (_: XmlElement, { object }: { readonly object: DrawnObject }) => {
+		const made = withTransform(object, changeFor(object));
 		changed.add(made);
 		return made;
 	};

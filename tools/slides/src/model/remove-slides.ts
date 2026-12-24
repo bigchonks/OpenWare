@@ -24,6 +24,13 @@ function reachableParts(pack: OfficePackage): Set<string> {
 	return reached;
 }
 
+/** The package without the parts that relationships led to in `before` and no longer do. */
+export function withoutUnusedParts(pack: OfficePackage, before: OfficePackage): OfficePackage {
+	const left = reachableParts(pack);
+	const unused = [...reachableParts(before)].filter((path) => !left.has(path));
+	return withoutParts(pack, new Set(unused));
+}
+
 function withoutElementsIn(pack: OfficePackage, path: string, matches: Matches): OfficePackage {
 	const root = findPart(pack, path);
 	return root === undefined ? pack : withPart(pack, path, withoutElements(root, matches));
@@ -64,6 +71,5 @@ export function removeSlides(start: OfficePackage, paths: ReadonlySet<string>): 
 	for (const source of used) {
 		if (!paths.has(source)) pack = withoutLinks(pack, source, paths);
 	}
-	const left = reachableParts(pack);
-	return withoutParts(pack, new Set([...used].filter((path) => !left.has(path))));
+	return withoutUnusedParts(pack, start);
 }
