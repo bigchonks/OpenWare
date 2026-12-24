@@ -1,0 +1,24 @@
+/* Sections follow each other closely, so that closed ones read as a list. */
+.pane-section + .pane-section {
+	margin-block-start: calc(-1 * var(--openware-space-3));
+}
+
+.pane-section__title {
+	margin: 0;
+}
+
+.pane-section__toggle {
+	display: flex;
+	align-items: center;
+	justify-content: flex-start;
+	gap: var(--openware-space-2);
+	inline-size: 100%;
+	padding-inline: var(--openware-space-1);
+	font-weight: var(--openware-font-weight-regular);
+}
+
+.pane-section__content:not([hidden]) {
+	display: grid;
+	gap: var(--openware-space-3);
+	padding-block-start: var(--openware-space-1);
+}

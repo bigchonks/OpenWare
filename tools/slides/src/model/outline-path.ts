@@ -117,3 +117,8 @@ function digits(value: number): string {
 export function pathData(path: OutlinePath): string {
 	return path.map(({ command, points }) => command + points.flat().map(digits).join(" ")).join("");
 }
+
+/** Whether a path ends somewhere else than it closes, so that its ends can have arrows. */
+export function isOpenPath(path: OutlinePath): boolean {
+	return !path.some(({ command }) => command === "Z");
+}

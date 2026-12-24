@@ -64,7 +64,8 @@ export function RotationDrag(props: {
 		return point === null ? [] : placesTurned(point, snaps);
 	};
 	listen(() => props.region, "mousedown", press);
-	listen(() => document, "mousemove", move);
+	// Unlike a mouse event, which gives whole pixels, a pointer event tells just where the pointer is.
+	listen(() => document, "pointermove", move);
 	listen(() => document, "mouseup", release);
 	return (
 		<div

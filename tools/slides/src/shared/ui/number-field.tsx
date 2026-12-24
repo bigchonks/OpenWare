@@ -19,6 +19,7 @@ function written(value: number | null): string {
 /**
  * A field for a number from `least`, or 0, to `most`, blank for null. A length is in points and shows in
  * `unit`; a number without a unit shows as it is. What is being typed stays as typed until the focus leaves.
+ * `onChange` is told each number as it is typed, and `onCommit` the one a person settles on.
  */
 export function NumberField(props: {
 	label: string;
@@ -29,7 +30,8 @@ export function NumberField(props: {
 	/** What one press of the arrows adds to a number without a unit. */
 	step?: number;
 	disabled?: boolean;
-	onChange: (value: number | undefined) => void;
+	onChange?: (value: number | undefined) => void;
+	onCommit?: (value: number | undefined) => void;
 }) {
 	const [isTyping, setTyping] = createSignal(false);
 	let input: HTMLInputElement | undefined;
@@ -38,11 +40,14 @@ export function NumberField(props: {
 		const text = written(props.value === null ? null : props.value / size());
 		if (!isTyping() && input !== undefined) input.value = text;
 	});
-	const type = (shown: number) => {
-		setTyping(true);
+	const held = (shown: number) => {
 		// Rounded, as a length turned into points is off by the smallest fraction.
 		const value = Math.round(shown * size() * 1000) / 1000;
-		props.onChange(Number.isNaN(value) ? undefined : value);
+		return Number.isNaN(value) ? undefined : value;
+	};
+	const type = (shown: number) => {
+		setTyping(true);
+		props.onChange?.(held(shown));
 	};
 	return (
 		<label class="field number-field">
@@ -56,6 +61,7 @@ export function NumberField(props: {
 					step={props.unit?.step ?? props.step ?? 0.1}
 					disabled={props.disabled}
 					onInput={(event) => type(event.currentTarget.valueAsNumber)}
+					onChange={(event) => props.onCommit?.(held(event.currentTarget.valueAsNumber))}
 					onBlur={() => setTyping(false)}
 				/>
 				<span class="number-field__unit" aria-hidden="true">

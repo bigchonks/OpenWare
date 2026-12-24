@@ -4,9 +4,8 @@ import { changeObjects } from "../../model/change-objects.ts";
 import { colourAt } from "../../model/colour-at.ts";
 import type { Arguments, Command, Commands } from "../../model/command.ts";
 import { currentSlide, presentation } from "../../model/document.ts";
-import { hexColour, namedColour } from "../../model/named-colour.ts";
+import { givenColour } from "../../model/given-colour.ts";
 import { selectedShapes } from "../../model/object-selection.ts";
-import { noteRecentColour } from "../../model/recent-colours.ts";
 import { withBackgroundFill, withFill } from "../../model/shape-fill.ts";
 import type { Point } from "../../model/turn-point.ts";
 import { element, type XmlElement } from "../../model/xml.ts";
@@ -25,11 +24,7 @@ function changeShapes(change: (shape: XmlElement) => XmlElement): void {
 
 /** Fills the selected shapes with the colour that commands call `name`. */
 function fillWith(name: string, transparency: number): void {
-	const colour = namedColour(name, transparency);
-	if (colour === undefined) throw new Error(t("problem.colour", { name }));
-	const hex = hexColour(name);
-	if (hex !== undefined) noteRecentColour(hex);
-	const fill = element("a:solidFill", {}, [colour]);
+	const fill = element("a:solidFill", {}, [givenColour(name, transparency)]);
 	changeShapes((shape) => withFill(shape, fill));
 }
 

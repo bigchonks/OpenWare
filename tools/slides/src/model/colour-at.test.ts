@@ -9,6 +9,8 @@ const solid = (hex: string): DrawnFill => ({
 	colour: { hex, theme: null, transparency: 0 },
 });
 
+const NO_ARROW = { type: "none", width: "med", length: "med" };
+
 function shape(fill: DrawnFill, changes: Partial<DrawnObject> = {}): DrawnObject {
 	return {
 		name: "Shape",
@@ -32,8 +34,14 @@ function shape(fill: DrawnFill, changes: Partial<DrawnObject> = {}): DrawnObject
 			gradient: null,
 			width: 0,
 			dash: "solid",
-			startArrow: null,
-			endArrow: null,
+			compound: "sng",
+			cap: "flat",
+			join: "a:miter",
+			sketch: "lineSketchNone",
+			startArrow: NO_ARROW,
+			endArrow: NO_ARROW,
+			source: undefined,
+			colourElement: undefined,
 		},
 		text: null,
 		children: [],

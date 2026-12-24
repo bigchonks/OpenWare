@@ -1,5 +1,11 @@
 import { FILL_ELEMENTS } from "./fill.ts";
-import { childElements, withChildren, withElements, type XmlElement } from "./xml.ts";
+import {
+	childElements,
+	type OrderedElements,
+	withChildren,
+	withElements,
+	type XmlElement,
+} from "./xml.ts";
 
 /** What p:spPr may hold, in the order Office Open XML wants it. */
 const ORDER = [
@@ -15,15 +21,21 @@ const ORDER = [
 	"a:extLst",
 ];
 
+/** An object's element with elements of its p:spPr put in place of others there. */
+function withProperties(
+	object: XmlElement,
+	change: Pick<OrderedElements, "replaced" | "added">,
+): XmlElement {
+	const children = childElements(object).map((each) =>
+		each.name === "p:spPr" ? withElements(each, { order: ORDER, ...change }) : each,
+	);
+	return withChildren(object, children);
+}
+
 /** A shape's p:sp with `fills` as the fill elements of its p:spPr, and no longer filled with the slide's background. */
 function withOwnFills(shape: XmlElement, fills: readonly XmlElement[]): XmlElement {
 	const { useBgFill: _, ...attributes } = shape.attributes;
-	const children = childElements(shape).map((each) =>
-		each.name === "p:spPr"
-			? withElements(each, { order: ORDER, replaced: FILL_ELEMENTS, added: fills })
-			: each,
-	);
-	return withChildren({ ...shape, attributes }, children);
+	return withProperties({ ...shape, attributes }, { replaced: FILL_ELEMENTS, added: fills });
 }
 
 /** A shape's p:sp filled with a fill element, such as a:solidFill or a:noFill. */
@@ -35,4 +47,9 @@ export function withFill(shape: XmlElement, fill: XmlElement): XmlElement {
 export function withBackgroundFill(shape: XmlElement): XmlElement {
 	const { attributes, ...others } = withOwnFills(shape, []);
 	return { ...others, attributes: { ...attributes, useBgFill: "1" } };
+}
+
+/** An object's element with an a:ln as its outline. */
+export function withOutline(object: XmlElement, line: XmlElement): XmlElement {
+	return withProperties(object, { replaced: ["a:ln"], added: [line] });
 }

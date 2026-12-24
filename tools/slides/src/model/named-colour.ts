@@ -1,6 +1,6 @@
 import type { SlidesColour } from "@openware/tool-sdk/headless";
 import type { t } from "../text.ts";
-import { element, type XmlElement } from "./xml.ts";
+import { childElements, element, withChildren, type XmlElement } from "./xml.ts";
 
 type TextKey = Parameters<typeof t>[0];
 
@@ -65,6 +65,13 @@ export function hexColour(text: string): string | undefined {
 	return /^#[0-9a-f]{6}$/i.test(text) ? text.toUpperCase() : undefined;
 }
 
+/** A colour's element with a transparency, a share of 100 percent, in place of the one it has. */
+export function withTransparency(colour: XmlElement, transparency: number): XmlElement {
+	const kept = childElements(colour).filter((each) => !each.name.startsWith("a:alpha"));
+	const alpha = element("a:alpha", { val: percentage(100 - transparency) });
+	return withChildren(colour, transparency === 0 ? kept : [...kept, alpha]);
+}
+
 /**
  * The element of the colour named `name`: a theme colour with an optional tint or shade, such as
  * Accent 2, Lighter 40%, a standard colour, or #RRGGBB. `transparency` is a share of 100 percent.
@@ -74,9 +81,7 @@ export function namedColour(name: string, transparency = 0): XmlElement | undefi
 	const hex = isStandardColour(name) ? STANDARD_COLOURS[name].hex : hexColour(name);
 	const colour =
 		hex === undefined ? themeElement(name) : element("a:srgbClr", { val: hex.slice(1) });
-	if (colour === undefined || transparency === 0) return colour;
-	const alpha = element("a:alpha", { val: percentage(100 - transparency) });
-	return { ...colour, children: [...colour.children, alpha] };
+	return colour === undefined ? undefined : withTransparency(colour, transparency);
 }
 
 /** The name that gives a colour the state tells, without its transparency: a theme colour's, a standard colour's or its #RRGGBB. */

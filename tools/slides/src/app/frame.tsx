@@ -12,6 +12,13 @@ import {
 import { fillShown } from "../features/fill/index.ts";
 import { ColoursDialog } from "../features/font/index.ts";
 import {
+	ARROW_STYLES,
+	choicesOf,
+	LinePicture,
+	outlineShown,
+	WEIGHTS,
+} from "../features/outline/index.ts";
+import {
 	LINES,
 	layoutShown,
 	ParagraphDialog,
@@ -36,6 +43,7 @@ import { chosenShape, recentShapes } from "../model/chosen-shape.ts";
 import { type ChosenColour, type ColourRequest, requestColour } from "../model/colour-request.ts";
 import { currentSlide, documentName } from "../model/document.ts";
 import { formatsNow } from "../model/format-text.ts";
+import type { GivenLineSettings } from "../model/line-settings.ts";
 import { selectedObjects } from "../model/object-selection.ts";
 import { type PaletteColour, standardPalette, themePalette } from "../model/palette.ts";
 import { recentColours } from "../model/recent-colours.ts";
@@ -212,34 +220,108 @@ function bulletColours(current: string, choose: (colour: string) => void): MenuE
 	];
 }
 
-/** The ways to give the selected shapes a fill, by name, as Shape Fill and the Format Shape pane show them. */
-function fillActions({ session }: Host, isDisabled: (command: string) => boolean) {
-	const disabled = isDisabled("shape.fill");
-	const fill = (args: ChosenColour) => runCommand(session, "shape.fill", { ...args });
-	const request = (tool: "dialog" | "eyedropper", choose: ColourRequest["choose"]) => {
-		const { hex, transparency } = fillShown().colour ?? { hex: "#FFFFFF", transparency: 0 };
-		requestColour({ tool, current: { colour: hex, transparency }, choose });
-	};
-	const colours = colourGroups((colour) => fill({ colour, transparency: 0 }), disabled);
+/** What the menus that paint the selected shapes' fill or outline need to know of it. */
+interface Paint {
+	readonly command: "shape.fill" | "shape.outline";
+	readonly noneCommand: "shape.no-fill" | "shape.no-outline";
+	readonly noneLabel: string;
+	readonly moreLabel: string;
+	/** The colour the Colours dialog starts with. */
+	current(): ChosenColour;
+}
+
+/** The colours to paint the selected shapes with, by name, and the ways to choose another or none. */
+function paintActions(
+	{ session }: Host,
+	isDisabled: (command: string) => boolean,
+	{ command, noneCommand, noneLabel, moreLabel, current }: Paint,
+) {
+	const disabled = isDisabled(command);
+	const paint = (args: ChosenColour) => runCommand(session, command, { ...args });
 	const none: MenuAction = {
-		label: t("fill.no-fill"),
-		disabled: isDisabled("shape.no-fill"),
-		run: () => runCommand(session, "shape.no-fill"),
+		label: noneLabel,
+		disabled: isDisabled(noneCommand),
+		run: () => runCommand(session, noneCommand),
 	};
 	const more: MenuAction = {
-		label: t("fill.more-colours"),
+		label: moreLabel,
 		disabled,
-		run: () => request("dialog", fill),
+		run: () => requestColour({ tool: "dialog", current: current(), choose: paint }),
 	};
+	const colours = colourGroups((colour) => paint({ colour, transparency: 0 }), disabled);
+	return { colours, none, more };
+}
+
+/** The ways to give the selected shapes a fill, by name, as Shape Fill and the Format Shape pane show them. */
+function fillActions(host: Host, isDisabled: (command: string) => boolean) {
+	const current = () => {
+		const { hex, transparency } = fillShown().colour ?? { hex: "#FFFFFF", transparency: 0 };
+		return { colour: hex, transparency };
+	};
+	const paints = paintActions(host, isDisabled, {
+		command: "shape.fill",
+		noneCommand: "shape.no-fill",
+		noneLabel: t("fill.no-fill"),
+		moreLabel: t("fill.more-colours"),
+		current,
+	});
+	const pick: ColourRequest["choose"] = (_, point) =>
+		runCommand(host.session, "shape.fill-eyedropper", { ...point });
 	const eyedropper: MenuAction = {
 		label: t("colour.eyedropper"),
 		disabled: isDisabled("shape.fill-eyedropper"),
-		run: () =>
-			request("eyedropper", (_, point) =>
-				runCommand(session, "shape.fill-eyedropper", { ...point }),
-			),
+		run: () => requestColour({ tool: "eyedropper", current: current(), choose: pick }),
 	};
-	return { colours, none, more, eyedropper };
+	return { ...paints, eyedropper };
+}
+
+/** The ways to give the selected objects an outline colour, by name, as Shape Outline and the Format Shape pane show them. */
+function outlineActions(host: Host, isDisabled: (command: string) => boolean) {
+	return paintActions(host, isDisabled, {
+		command: "shape.outline",
+		noneCommand: "shape.no-outline",
+		noneLabel: t("outline.no-outline"),
+		moreLabel: t("outline.more-colours"),
+		current: () => {
+			const { hex, transparency } = outlineShown().colour ?? { hex: "#000000", transparency: 0 };
+			return { colour: hex, transparency };
+		},
+	});
+}
+
+/** The submenus of Shape Outline that set how the outline is drawn. */
+function lineMenus({ session }: Host): MenuEntry[] {
+	const { kind, settings, takesArrows } = outlineShown();
+	const shown: Readonly<Record<string, unknown>> = kind === "none" ? {} : settings;
+	const choice = (label: string, given: GivenLineSettings): MenuAction => ({
+		label,
+		isChoice: true,
+		checked: Object.entries(given).every(([name, value]) => shown[name] === value),
+		picture: () => <LinePicture settings={given} />,
+		run: () => runCommand(session, "shape.line", { ...given }),
+	});
+	const more = (label: string): MenuAction => ({
+		label,
+		run: () => runCommand(session, "format.shape-pane", { section: "line" }),
+	});
+	const weights = WEIGHTS.map(([written, width]) =>
+		choice(t("outline.points", { width: written }), { width }),
+	);
+	const sketches = choicesOf("sketch").map(({ value, label }) => choice(label, { sketch: value }));
+	const dashes = choicesOf("dash").map(({ value, label }) => choice(label, { dash: value }));
+	const arrows = ARROW_STYLES.map((style, index) =>
+		choice(t("outline.arrow-style", { number: index + 1 }), style),
+	);
+	return [
+		{ label: t("outline.weight"), items: [...weights, more(t("outline.more-lines"))] },
+		{ label: t("outline.sketched"), items: sketches },
+		{ label: t("outline.dashes"), items: [...dashes, more(t("outline.more-lines"))] },
+		{
+			label: t("outline.arrows"),
+			disabled: !takesArrows,
+			items: [...arrows, more(t("outline.more-arrows"))],
+		},
+	];
 }
 
 /** What Format > Shape Fill and the Drawing toolbar's Shape Fill offer. */
@@ -252,6 +334,27 @@ function fillMenu({ colours, none, more, eyedropper }: ReturnType<typeof fillAct
 		{ label: t("fill.texture"), disabled: true, items: [] },
 	];
 	return [...colours, none, more, eyedropper, ...later];
+}
+
+/** What the menus that paint the selected objects offer. */
+interface PaintMenus {
+	/** What Shape Fill and Shape Outline offer. */
+	readonly fills: readonly MenuEntry[];
+	readonly outlines: readonly MenuEntry[];
+	/** What the Colour buttons of the Format Shape pane do. */
+	readonly fillColours: readonly MenuEntry[];
+	readonly lineColours: readonly MenuEntry[];
+}
+
+function paintMenus(host: Host, isDisabled: (command: string) => boolean): PaintMenus {
+	const fills = fillActions(host, isDisabled);
+	const { colours, none, more } = outlineActions(host, isDisabled);
+	return {
+		fills: fillMenu(fills),
+		outlines: [...colours, none, more, ...lineMenus(host)],
+		fillColours: [...fills.colours, fills.more, fills.eyedropper],
+		lineColours: [...colours, more],
+	};
 }
 
 /** The alignments, by name, as the Paragraph toolbar and Format > Alignment show them. */
@@ -336,15 +439,16 @@ function paragraphMenus(
 /** What the Format menu offers for shapes, last in it. */
 function shapeFormats(
 	{ session }: Host,
-	fills: readonly MenuEntry[],
-	hasNoObject: boolean,
+	{ fills, outlines }: PaintMenus,
+	isDisabled: (command: string) => boolean,
 ): MenuEntry[] {
 	return [
 		// Never disabled itself, so that its colours can be seen while nothing takes a fill.
 		{ label: t("fill.shape"), items: fills },
+		{ label: t("outline.shape"), disabled: isDisabled("shape.outline"), items: outlines },
 		{
 			label: t("format-shape.title"),
-			disabled: hasNoObject,
+			disabled: isDisabled("format.shape-pane"),
 			run: () => runCommand(session, "format.shape-pane"),
 		},
 	];
@@ -512,13 +616,13 @@ function shapeMenus(host: Host, isDisabled: (command: string) => boolean): MenuE
 interface FormatActions {
 	readonly text: ReturnType<typeof textActions>;
 	readonly alignments: ReturnType<typeof alignmentActions>;
-	readonly fills: ReturnType<typeof fillActions>;
+	readonly paints: PaintMenus;
 }
 
 /** What the Format menu offers, from the actions that the toolbars show too. */
 function formatMenu(
 	host: Host,
-	{ text, alignments, fills }: FormatActions,
+	{ text, alignments, paints }: FormatActions,
 	isDisabled: (command: string) => boolean,
 ): MenuEntry[] {
 	const hasNoText = isDisabled("text.font");
@@ -528,7 +632,7 @@ function formatMenu(
 		...paragraphMenus(host, Object.values(alignments), isDisabled("format.paragraph")),
 		...galleryMenus(host, isDisabled("paragraph.bullets")),
 		...listMenu(text.lists, isDisabled("format.bullets-numbering")),
-		...shapeFormats(host, fillMenu(fills), isDisabled("format.shape-pane")),
+		...shapeFormats(host, paints, isDisabled),
 	];
 }
 
@@ -632,7 +736,7 @@ function Toolbars(props: {
 	alignments: ReturnType<typeof alignmentActions>;
 	shapes: readonly MenuEntry[];
 	textBox: MenuAction;
-	fills: readonly MenuEntry[];
+	paints: PaintMenus;
 	isDisabled: (command: string) => boolean;
 }) {
 	const applyColour = (): MenuAction => ({
@@ -663,8 +767,9 @@ function Toolbars(props: {
 			<DrawingToolbar
 				shapes={props.shapes}
 				textBox={props.textBox}
-				fills={props.fills}
-				disabled={props.isDisabled("shape.fill")}
+				fills={props.paints.fills}
+				outlines={props.paints.outlines}
+				isDisabled={props.isDisabled}
 			/>
 		</div>
 	);
@@ -696,11 +801,11 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Slid
 	const alignments = createMemo(() => alignmentActions(host, new Set(state().pressed), isDisabled));
 	const order = createMemo(() => orderActions(host, isDisabled));
 	const galleries = () => galleryMenus(host, isDisabled("paragraph.bullets"));
-	const fills = createMemo(() => fillActions(host, isDisabled));
+	const paints = createMemo(() => paintMenus(host, isDisabled));
 	const shapes = createMemo(() => shapeMenus(host, isDisabled));
 	const textBox = () => textBoxAction(host, isDisabled);
 	const formats = () =>
-		formatMenu(host, { text: text(), alignments: alignments(), fills: fills() }, isDisabled);
+		formatMenu(host, { text: text(), alignments: alignments(), paints: paints() }, isDisabled);
 	// Which part of the workspace had the focus last, as opening a menu takes it away.
 	const [inThumbnails, setInThumbnails] = createSignal(false);
 	const selectAll = () => selectAllAction(host, inThumbnails(), isDisabled);
@@ -727,7 +832,7 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Slid
 				alignments={alignments()}
 				shapes={shapes()}
 				textBox={textBox()}
-				fills={fillMenu(fills())}
+				paints={paints()}
 				isDisabled={isDisabled}
 			/>
 			<ProblemAlert />
@@ -744,7 +849,8 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Slid
 				<EditorPane session={props.session} lists={galleries()} order={order()} />
 				<FormatShapePane
 					session={props.session}
-					colours={[...fills().colours, fills().more, fills().eyedropper]}
+					fillColours={paints().fillColours}
+					lineColours={paints().lineColours}
 				/>
 			</div>
 			<StatusBar />

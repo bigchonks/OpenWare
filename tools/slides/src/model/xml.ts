@@ -97,7 +97,7 @@ export function withAttribute(parent: XmlElement, name: string, value: string): 
 }
 
 /** Elements to put into a parent whose children Office Open XML wants in an order. */
-interface OrderedElements {
+export interface OrderedElements {
 	/** The names of the parent's children, in order. Any other goes last. */
 	readonly order: readonly string[];
 	/** The names of the children to take out. */

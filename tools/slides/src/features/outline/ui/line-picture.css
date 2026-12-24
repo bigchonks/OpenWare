@@ -1,0 +1,7 @@
+.line-picture {
+	flex: none;
+	inline-size: 4rem;
+	block-size: 1rem;
+	margin-inline-end: var(--openware-space-2);
+	overflow: visible;
+}

@@ -1,4 +1,4 @@
-import { PaintBucket, Shapes, TextCursorInput } from "lucide-solid";
+import { PaintBucket, PencilLine, Shapes, TextCursorInput } from "lucide-solid";
 import { t } from "../text.ts";
 import { IconButton } from "./icon-button.tsx";
 import { MenuButton } from "./menu-button.tsx";
@@ -9,8 +9,9 @@ export function DrawingToolbar(props: {
 	shapes: readonly MenuEntry[];
 	textBox: MenuAction;
 	fills: readonly MenuEntry[];
-	/** Whether no shape is selected that takes a fill. */
-	disabled: boolean;
+	outlines: readonly MenuEntry[];
+	/** Tells whether a command does not apply now. */
+	isDisabled: (command: string) => boolean;
 }) {
 	return (
 		<div role="toolbar" aria-label={t("toolbar.drawing")} class="slides-frame__toolbar">
@@ -26,8 +27,15 @@ export function DrawingToolbar(props: {
 				label={t("fill.shape")}
 				icon={PaintBucket}
 				hasArrow
-				disabled={props.disabled}
+				disabled={props.isDisabled("shape.fill")}
 				entries={props.fills}
+			/>
+			<MenuButton
+				label={t("outline.shape")}
+				icon={PencilLine}
+				hasArrow
+				disabled={props.isDisabled("shape.outline")}
+				entries={props.outlines}
 			/>
 		</div>
 	);

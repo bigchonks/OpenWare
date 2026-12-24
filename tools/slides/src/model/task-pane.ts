@@ -4,7 +4,7 @@ import { batch, createSignal } from "solid-js";
 type TaskPane = "format-shape";
 
 /** The sections the Format Shape pane has so far. */
-export const PANE_SECTIONS = ["fill", "size"] as const;
+export const PANE_SECTIONS = ["fill", "line", "size"] as const;
 
 type PaneSection = (typeof PANE_SECTIONS)[number];
 

@@ -1,15 +1,8 @@
 import type { SlidesObjectKind } from "@openware/tool-sdk/headless";
 import { t } from "../text.ts";
 import type { DrawingContext } from "./colour.ts";
-import {
-	type DrawnFill,
-	type DrawnLine,
-	imageOf,
-	NO_FILL,
-	readLine,
-	referencedFill,
-	shapeFill,
-} from "./fill.ts";
+import { type DrawnFill, imageOf, NO_FILL, referencedFill, shapeFill } from "./fill.ts";
+import { type DrawnLine, readLine } from "./line.ts";
 import {
 	identityOf,
 	isTitle,

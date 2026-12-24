@@ -1,0 +1,20 @@
+.kind-section__kinds {
+	display: grid;
+	min-inline-size: 0;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	/* One column in the side panel, and more where the panel lies below the workspace. */
+	grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+	gap: var(--openware-space-2);
+}
+
+.kind-section__kind {
+	display: flex;
+	align-items: center;
+	gap: var(--openware-space-2);
+}
+
+.kind-section__kind:has(:disabled) {
+	color: var(--openware-text-subtle);
+}

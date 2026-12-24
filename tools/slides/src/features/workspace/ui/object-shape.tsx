@@ -1,13 +1,15 @@
 import { createUniqueId, For, type JSX, Show } from "solid-js";
 import type { Gradient } from "../../../model/fill.ts";
+import type { DrawnLine } from "../../../model/line.ts";
 import type { DrawnObject } from "../../../model/objects.ts";
-import { pathData } from "../../../model/outline-path.ts";
+import { isOpenPath, pathData } from "../../../model/outline-path.ts";
 import { presetOutline } from "../../../model/preset-outline.ts";
 import type { OutlinePart } from "../../../model/shape-outline.ts";
+import { LineEnd } from "../../../shared/ui/line-end.tsx";
 import { cssColour } from "../logic/css-colour.ts";
-import { dashArray } from "../logic/dash-array.ts";
+import { strokeStyle } from "../logic/stroke-style.ts";
 import { imageUrl } from "../state.ts";
-import { LineEnd } from "./line-end.tsx";
+import { CraftedStroke } from "./crafted-stroke.tsx";
 import "./object-shape.css";
 
 /** A gradient that fills and lines name by `id`. */
@@ -50,6 +52,27 @@ function mirrored({ flipH, flipV, width, height }: DrawnObject): JSX.CSSProperti
 	};
 }
 
+/** An arrow and the end of the line it is at. */
+interface LineArrowEnd {
+	readonly end: "start" | "end";
+	readonly arrow: DrawnLine["startArrow"];
+}
+
+/** The arrows that a line shows. */
+function arrowsOf({ kind, startArrow, endArrow }: DrawnLine): LineArrowEnd[] {
+	const ends: LineArrowEnd[] = [
+		{ end: "start", arrow: startArrow },
+		{ end: "end", arrow: endArrow },
+	];
+	return ends.filter(({ arrow }) => kind !== "none" && arrow.type !== "none");
+}
+
+/** Whether a line takes more than one plain stroke along its path to draw. One with arrows stops short under them. */
+function isCrafted(line: DrawnLine): boolean {
+	const isPlain = line.compound === "sng" && line.sketch === "lineSketchNone";
+	return line.kind !== "none" && (!isPlain || arrowsOf(line).length > 0);
+}
+
 /** An object's shape, filled and outlined, and the image it shows, if any. */
 export function ObjectShape(props: { object: DrawnObject }) {
 	const id = createUniqueId();
@@ -59,17 +82,16 @@ export function ObjectShape(props: { object: DrawnObject }) {
 	const partStyle = ({ isFilled, isStroked, brightness }: OutlinePart): JSX.CSSProperties => ({
 		fill: isFilled ? paint(props.object.fill, `${id}-fill`) : "none",
 		filter: brightness === 1 ? "none" : `brightness(${brightness})`,
-		stroke: isStroked ? linePaint() : "none",
-		"stroke-width": `${props.object.line.width}px`,
-		"stroke-dasharray": dashArray(props.object.line.dash, props.object.line.width),
+		...strokeStyle(props.object.line),
+		stroke: isStroked && !isCrafted(props.object.line) ? linePaint() : "none",
 	});
 	const isConnector = () => props.object.kind === "connector";
-	const arrowAt = (end: "start" | "end") => {
-		const arrow = end === "start" ? props.object.line.startArrow : props.object.line.endArrow;
-		return isConnector() ? arrow : null;
-	};
-	const arrowUrl = (end: "start" | "end") =>
-		arrowAt(end) === null ? undefined : `url(#${id}-${end})`;
+	const arrows = () => arrowsOf(props.object.line);
+	/** The arrow at an end of a part, which only the ends of an open line show. */
+	const arrowUrl = (end: LineArrowEnd["end"], { path, isStroked }: OutlinePart) =>
+		isStroked && isOpenPath(path) && arrows().some((arrow) => arrow.end === end)
+			? `url(#${id}-${end})`
+			: undefined;
 	return (
 		<svg class="object-shape" aria-hidden="true" style={mirrored(props.object)}>
 			<Show when={props.object.fill.gradient}>
@@ -88,18 +110,14 @@ export function ObjectShape(props: { object: DrawnObject }) {
 					/>
 				)}
 			</Show>
-			<For each={["start", "end"] as const}>
-				{(end) => (
-					<Show when={arrowAt(end)}>
-						{(arrow) => (
-							<LineEnd
-								id={`${id}-${end}`}
-								arrow={arrow()}
-								lineWidth={props.object.line.width}
-								paint={linePaint()}
-							/>
-						)}
-					</Show>
+			<For each={arrows()}>
+				{({ end, arrow }) => (
+					<LineEnd
+						id={`${id}-${end}`}
+						arrow={arrow}
+						lineWidth={props.object.line.width}
+						paint={linePaint()}
+					/>
 				)}
 			</For>
 			<For each={parts()}>
@@ -108,10 +126,13 @@ export function ObjectShape(props: { object: DrawnObject }) {
 						<path
 							d={pathData(part.path)}
 							fill-rule="evenodd"
-							marker-start={arrowUrl("start")}
-							marker-end={arrowUrl("end")}
+							marker-start={arrowUrl("start", part)}
+							marker-end={arrowUrl("end", part)}
 							style={partStyle(part)}
 						/>
+						<Show when={part.isStroked && isCrafted(props.object.line)}>
+							<CraftedStroke path={part.path} line={props.object.line} paint={linePaint()} />
+						</Show>
 						<Show when={isConnector()}>
 							<path class="object-shape__reach" d={pathData(part.path)} />
 						</Show>

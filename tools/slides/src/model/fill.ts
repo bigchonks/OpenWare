@@ -1,7 +1,6 @@
-import type { SlidesColour, SlidesFill, SlidesLine } from "@openware/tool-sdk/headless";
+import type { SlidesColour, SlidesFill } from "@openware/tool-sdk/headless";
 import { colourInside, type DrawingContext } from "./colour.ts";
 import type { Theme } from "./theme.ts";
-import { pointsOf } from "./units.ts";
 import {
 	booleanAttribute,
 	childElements,
@@ -30,36 +29,8 @@ export interface DrawnFill extends SlidesFill {
 	readonly image: string | null;
 }
 
-/** An arrow at an end of a line, as a:headEnd or a:tailEnd gives it. */
-export interface LineArrow {
-	/** Its type, such as triangle. */
-	readonly type: string;
-	/** How wide and how long it is: sm, med or lg. */
-	readonly width: string;
-	readonly length: string;
-}
-
-/** A line as the state tells it, with what drawing it takes. */
-export interface DrawnLine extends SlidesLine {
-	readonly gradient: Gradient | null;
-	/** Its a:prstDash, such as dash; solid for an unbroken line. */
-	readonly dash: string;
-	/** The arrows where it starts and where it ends, or null for an end without one. */
-	readonly startArrow: LineArrow | null;
-	readonly endArrow: LineArrow | null;
-}
-
 export const NO_FILL: DrawnFill = { kind: "none", colour: null, gradient: null, image: null };
 const BACKGROUND_FILL: DrawnFill = { ...NO_FILL, kind: "background" };
-const NO_LINE: DrawnLine = {
-	kind: "none",
-	colour: null,
-	gradient: null,
-	width: 0,
-	dash: "solid",
-	startArrow: null,
-	endArrow: null,
-};
 
 function readGradient(fill: XmlElement, context: DrawingContext): Gradient {
 	const stops = childrenNamed(findChild(fill, "a:gsLst"), "a:gs").flatMap((stop) => {
@@ -108,7 +79,7 @@ function drawFill(fill: XmlElement, context: DrawingContext): DrawnFill {
 }
 
 /** The format a style reference names by its idx, counting from 1, in one of the theme's lists. */
-function themeFormat(theme: Theme, list: string, index: number): XmlElement | undefined {
+export function themeFormat(theme: Theme, list: string, index: number): XmlElement | undefined {
 	return childElements(findChild(theme.formats, list))[index - 1];
 }
 
@@ -143,32 +114,4 @@ export function shapeFill(
 ): DrawnFill | undefined {
 	if (booleanAttribute(shape, "useBgFill")) return BACKGROUND_FILL;
 	return ownFill(properties, context);
-}
-
-function readArrow(end: XmlElement | undefined): LineArrow | null {
-	const { type = "none", w: width = "med", len: length = "med" } = end?.attributes ?? {};
-	return type === "none" ? null : { type, width, length };
-}
-
-/** The line that an object's a:ln gives over the one its style's a:lnRef names. */
-export function readLine(
-	own: XmlElement | undefined,
-	reference: XmlElement | undefined,
-	context: DrawingContext,
-): DrawnLine {
-	const index = numberAttribute(reference, "idx", 0);
-	const format = themeFormat(context.theme, "a:lnStyleLst", index);
-	const passed = colourInside(reference, context);
-	const fill = ownFill(own, context) ?? ownFill(format, { ...context, passed }) ?? NO_FILL;
-	if (fill.kind !== "solid" && fill.kind !== "gradient") return NO_LINE;
-	const dash = findChild(own, "a:prstDash") ?? findChild(format, "a:prstDash");
-	return {
-		kind: fill.kind,
-		colour: fill.colour,
-		gradient: fill.gradient,
-		width: pointsOf(numberAttribute(own, "w", numberAttribute(format, "w", 9525))),
-		dash: dash?.attributes.val ?? "solid",
-		startArrow: readArrow(findChild(own, "a:headEnd") ?? findChild(format, "a:headEnd")),
-		endArrow: readArrow(findChild(own, "a:tailEnd") ?? findChild(format, "a:tailEnd")),
-	};
 }

@@ -45,10 +45,20 @@ export function textObjects(): DrawnObject[] {
 	return [...objects].filter((object) => object.text !== null);
 }
 
+/** The selected objects of some kinds, and those in the selected groups. */
+function selectedOfKinds(...kinds: readonly DrawnObject["kind"][]): DrawnObject[] {
+	const objects = new Set(everyObject(selectedObjects()));
+	return [...objects].filter(({ kind }) => kinds.includes(kind));
+}
+
 /** The shapes that shape commands act on, text boxes and placeholders among them: those selected and those in the selected groups. */
 export function selectedShapes(): DrawnObject[] {
-	const objects = new Set(everyObject(selectedObjects()));
-	return [...objects].filter(({ kind }) => kind === "shape" || kind === "text-box");
+	return selectedOfKinds("shape", "text-box");
+}
+
+/** The objects that outline commands act on: the shapes that shape commands do, and lines and connectors. */
+export function outlinedObjects(): DrawnObject[] {
+	return selectedOfKinds("shape", "text-box", "connector");
 }
 
 /** Selects the objects named, and no other. Text is no longer edited. */

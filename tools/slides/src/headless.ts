@@ -6,6 +6,7 @@ import { commands as font, fontState, resetColours } from "./features/font/state
 import { commands as formatPane } from "./features/format-pane/state.ts";
 import { commands as moveResize } from "./features/move-resize/state.ts";
 import { commands as order } from "./features/order/state.ts";
+import { commands as outline } from "./features/outline/state.ts";
 import { commands as paragraph, pressedAlignments } from "./features/paragraph/state.ts";
 import { commands as rotate } from "./features/rotate/state.ts";
 import { commands as save, savePresentation } from "./features/save/state.ts";
@@ -48,6 +49,7 @@ const COMMANDS = new Map<string, Command>(
 		...paragraph,
 		...bullets,
 		...fill,
+		...outline,
 		...formatPane,
 		...moveResize,
 		...rotate,

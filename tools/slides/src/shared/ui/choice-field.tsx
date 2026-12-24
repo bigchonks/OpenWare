@@ -6,6 +6,7 @@ export function ChoiceField<Choice extends string>(props: {
 	value: Choice | "";
 	/** The choices with the names they show. */
 	choices: readonly { readonly value: Choice; readonly label: string }[];
+	disabled?: boolean;
 	onChange: (value: Choice) => void;
 }) {
 	const choose = (value: string) => {
@@ -15,7 +16,7 @@ export function ChoiceField<Choice extends string>(props: {
 	return (
 		<label class="field">
 			{props.label}
-			<select onChange={(event) => choose(event.currentTarget.value)}>
+			<select disabled={props.disabled} onChange={(event) => choose(event.currentTarget.value)}>
 				<option value="" hidden selected={props.value === ""} />
 				<For each={props.choices}>
 					{({ value, label }) => (

@@ -3,6 +3,7 @@ import { runCommand, type Session } from "../../../model/session.ts";
 import { paneSection } from "../../../model/task-pane.ts";
 import { turningObjects } from "../../../model/turn-objects.ts";
 import { commonValue } from "../../../shared/common-value.ts";
+import { PaneSection } from "../../../shared/ui/pane-section.tsx";
 import { t } from "../../../text.ts";
 import "./size-section.css";
 
@@ -28,8 +29,7 @@ export function SizeSection(props: { session: Session }) {
 		if (paneSection() === "size") input?.focus();
 	});
 	return (
-		<section class="size-section" aria-labelledby="size-section-title">
-			<h3 id="size-section-title">{t("format-shape.size")}</h3>
+		<PaneSection name="size" title={t("format-shape.size")}>
 			<label class="size-section__field">
 				{t("format-shape.rotation")}
 				<input
@@ -41,6 +41,6 @@ export function SizeSection(props: { session: Session }) {
 				/>
 				<span aria-hidden="true">°</span>
 			</label>
-		</section>
+		</PaneSection>
 	);
 }
