@@ -7,7 +7,7 @@ import {
 	type Stretch,
 	splitSpans,
 } from "./edit-inline.ts";
-import { ensureStyle } from "./ensure-style.ts";
+import { ensureBuiltInStyle } from "./ensure-built-in-style.ts";
 import { readElements, readInline } from "./inline.ts";
 import { type LinkTarget, linkText } from "./link-target.ts";
 import type { FoundObject, TextLink } from "./links.ts";
@@ -25,22 +25,6 @@ const LINK_STYLES = [LINK_STYLE, "Followed Hyperlink"];
 
 const DRAWING = "http://schemas.openxmlformats.org/drawingml/2006/main";
 const RELATIONSHIPS = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
-
-/** Writes the Hyperlink style: underlined, in the theme's colour for links. */
-function linkStyle(document: OpenDocument) {
-	const hex = document.looks.theme.colours.hyperlink.slice(1);
-	return (id: string, base: string | undefined): XmlElement =>
-		element("w:style", { "w:type": "character", "w:styleId": id }, [
-			element("w:name", { "w:val": LINK_STYLE }),
-			...(base === undefined ? [] : [element("w:basedOn", { "w:val": base })]),
-			element("w:uiPriority", { "w:val": 99 }),
-			element("w:unhideWhenUsed"),
-			element("w:rPr", {}, [
-				element("w:color", { "w:val": hex, "w:themeColor": "hyperlink" }),
-				element("w:u", { "w:val": "single" }),
-			]),
-		]);
-}
 
 /** The declaration of the prefix r where a part's root has none. */
 function relationshipPrefix(pack: OfficePackage, part: string) {
@@ -88,11 +72,7 @@ export function linkRange(
 		head: { paragraph: to, offset: end },
 	}).filter((each) => each.from < each.to);
 	const { part } = storyAt(document, where);
-	const styled = ensureStyle(document, {
-		name: LINK_STYLE,
-		type: "character",
-		write: linkStyle(document),
-	});
+	const styled = ensureBuiltInStyle(document, LINK_STYLE);
 	const related =
 		target.address === null ? undefined : relateLink(styled.pack, part, target.address);
 	const pack = related?.pack ?? styled.pack;

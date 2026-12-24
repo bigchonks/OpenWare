@@ -1,28 +1,17 @@
 import { changeProperties, type ParagraphChange } from "./change-paragraphs.ts";
 import { currentDocument, selection } from "./document.ts";
 import { outsideList } from "./edit-text.ts";
-import { ensureStyle } from "./ensure-style.ts";
+import { ensureBuiltInStyle } from "./ensure-built-in-style.ts";
 import { applyParagraphs, selectedParagraphs } from "./format-paragraphs.ts";
 import { listProperty, withListIndent } from "./indents.ts";
-import { LIST_PARAGRAPH } from "./list-paragraph-style.ts";
-import { addList, LEVELS, newLevel, replaceLevel, withLabel } from "./new-list.ts";
+import { addList, type ListFormat, newLevels, replaceLevel, withLabel } from "./new-list.ts";
 import type { ListLevel, ListPlace } from "./numbering.ts";
 import type { OpenDocument } from "./open-document.ts";
 import type { OfficePackage } from "./package.ts";
 import { withProperty } from "./properties.ts";
 import { isEmpty } from "./selection.ts";
 import { type Block, type ParagraphBlock, paragraphsWithin, type Story } from "./stories.ts";
-import { element, type XmlElement } from "./xml.ts";
-
-/** What a command makes of the bullets or numbers of paragraphs. */
-export interface ListFormat {
-	/** The elements of a w:lvl that make its label at a level from 0, such as w:numFmt and w:lvlText. */
-	labelAt(level: number): readonly XmlElement[];
-	/** A level of a new list with it, a w:lvl, below the first and one that has another label. */
-	lowerLevel(level: number): XmlElement;
-	/** Whether a level has this format already: its items stay as they are, and paragraphs beside them join their list. */
-	isIn(level: ListLevel): boolean;
-}
+import { element } from "./xml.ts";
 
 /** The change of a list format as Undo names and repeats it. */
 interface ListCommand {
@@ -121,13 +110,6 @@ function listBeside(
 	return lists.find((list) => [...depths].every((level) => hasFormat(list, level)));
 }
 
-/** The levels of a new list whose first level, and each that `depths` names, has the format's label. */
-function newLevels(format: ListFormat, depths: ReadonlySet<number>): XmlElement[] {
-	return Array.from({ length: LEVELS }, (_, at) =>
-		at === 0 || depths.has(at) ? newLevel(at, format.labelAt(at)) : format.lowerLevel(at),
-	);
-}
-
 /** Puts paragraphs in the list beside them that has the format, or else in one new list. */
 function putInLists(
 	document: OpenDocument,
@@ -223,7 +205,7 @@ function applyPlaces({ name, repeat }: ListCommand, document: OpenDocument, plac
 	const isNormal = (block: ParagraphBlock) =>
 		looks.paragraph(block).styleId === looks.styles.paragraphDefault;
 	const styled = [...placed.places.keys()].some(isNormal)
-		? ensureStyle({ ...document, pack: placed.pack }, LIST_PARAGRAPH)
+		? ensureBuiltInStyle({ ...document, pack: placed.pack }, "List Paragraph")
 		: { pack: placed.pack, id: undefined };
 	const changes = [...placed.places].map(([block, place]) => {
 		const style = isNormal(block) ? styled.id : undefined;

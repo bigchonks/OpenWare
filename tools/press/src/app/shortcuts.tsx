@@ -5,10 +5,11 @@ import { pressedKeys } from "../shared/pressed-keys.ts";
 /** The keys that a text field keeps for its own text. */
 const FIELD_KEYS = ["A", "C", "V", "X", "Y", "Z"].map((key) => `Ctrl+${key}`);
 
-/** The keys with a digit named by its key, as the sign it types with Shift differs between keyboards. Not with Alt, since AltGr types signs of its own. */
+/** The keys with a digit named by its key, as the sign it types with Shift differs between keyboards. Not with AltGr, which types signs of its own; Firefox takes Option on macOS for it. */
 function digitKeys(event: KeyboardEvent): string | undefined {
 	const [, digit] = /^Digit(\d)$/.exec(event.code) ?? [];
-	return digit === undefined || event.altKey ? undefined : pressedKeys(event, digit);
+	const typesSign = event.getModifierState("AltGraph") && !event.metaKey;
+	return digit === undefined || typesSign ? undefined : pressedKeys(event, digit);
 }
 
 /** The action whose shortcut a key press is: by what it types, or else by the digit on its key. */

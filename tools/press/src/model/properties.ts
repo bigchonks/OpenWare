@@ -127,6 +127,14 @@ export function withProperty(holder: XmlElement, property: XmlElement): XmlEleme
 	return withChildren(holder, [...others.slice(0, at), property, ...others.slice(at)]);
 }
 
+/** An element that holds properties, such as a w:pPr, with those named alone. */
+export function withOnly(holder: XmlElement, names: readonly string[]): XmlElement {
+	return withChildren(
+		holder,
+		childElements(holder).filter((each) => names.includes(each.name)),
+	);
+}
+
 /** An element that holds properties, such as a w:pPr, without those named. */
 export function withoutProperties(holder: XmlElement, ...names: readonly string[]): XmlElement {
 	return withChildren(

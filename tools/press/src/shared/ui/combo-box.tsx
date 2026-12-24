@@ -1,21 +1,26 @@
 import { ChevronDown } from "lucide-solid";
 import { createEffect, createMemo, createSignal, createUniqueId, For, Show } from "solid-js";
-import { focusDocument } from "../../../shared/focus-document.ts";
-import { ListOption } from "../../../shared/ui/list-option.tsx";
-import { completedText } from "../logic/completed-text.ts";
+import { completedText } from "../completed-text.ts";
+import { focusDocument } from "../focus-document.ts";
 import "./combo-box.css";
+import { ListOption } from "./list-option.tsx";
 
-/** Something a box lists: what choosing it gives, the text shown, and the font it is drawn in. */
+/** Something a box lists: what choosing it gives, the text shown, and how that is drawn. */
 interface Choice {
 	readonly value: string;
 	readonly label: string;
-	readonly font?: string;
+	/** The CSS properties its text is drawn with. */
+	readonly sample?: Readonly<Record<string, string>>;
+	/** Whether its text stands on a colour of its own. */
+	readonly isOnPaper?: boolean;
 }
 
 interface ComboBoxProps {
 	readonly label: string;
 	/** The value of the selection, "" when it is mixed. */
 	readonly value: string;
+	/** What the box reads for the value where that is not the value itself. */
+	readonly shown?: string;
 	readonly groups: readonly { readonly label: string; readonly choices: readonly Choice[] }[];
 	readonly disabled: boolean;
 	readonly isNarrow?: boolean;
@@ -129,11 +134,6 @@ class BoxControl {
 	}
 }
 
-/** Draws a font's name in the font. */
-function drawnIn(font: string | undefined): Record<string, string> {
-	return font === undefined ? {} : { "font-family": `"${font}"` };
-}
-
 function Option(props: { choice: Choice; state: BoxState; onChoose: () => void }) {
 	const number = () => props.state.choices().indexOf(props.choice);
 	return (
@@ -141,10 +141,15 @@ function Option(props: { choice: Choice; state: BoxState; onChoose: () => void }
 			id={`${props.state.id}-${number()}`}
 			class="combo-box__option"
 			isActive={number() === props.state.active()}
-			style={drawnIn(props.choice.font)}
 			onChoose={props.onChoose}
 		>
-			{props.choice.label}
+			<span
+				class="combo-box__sample"
+				classList={{ "combo-box__sample--paper": props.choice.isOnPaper }}
+				style={props.choice.sample}
+			>
+				{props.choice.label}
+			</span>
 		</ListOption>
 	);
 }
@@ -189,7 +194,8 @@ function OptionList(props: { box: ComboBoxProps; state: BoxState; control: BoxCo
 export function ComboBox(props: ComboBoxProps) {
 	const state = createBoxState(props);
 	const control = new BoxControl(props, state);
-	createEffect(() => control.showValue(props.value));
+	const shown = () => props.shown ?? props.value;
+	createEffect(() => control.showValue(shown()));
 	const onKeyDown = (event: KeyboardEvent) => {
 		const act = event.isComposing ? undefined : control.actionOf(event.key);
 		if (act === undefined) return;
@@ -198,9 +204,10 @@ export function ComboBox(props: ComboBoxProps) {
 	};
 	const onBlur = () => {
 		state.setOpen(false);
-		control.showValue(props.value);
+		control.showValue(shown());
 	};
-	const activeId = () => (state.active() < 0 ? undefined : `${state.id}-${state.active()}`);
+	const activeId = () =>
+		state.open() && state.active() >= 0 ? `${state.id}-${state.active()}` : undefined;
 	return (
 		<span class="combo-box" classList={{ "combo-box--narrow": props.isNarrow }}>
 			<input

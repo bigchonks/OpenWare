@@ -20,6 +20,20 @@ const FONT_ATTRIBUTES = [
 /** The names that text.font gives the theme's fonts, and what w:rFonts writes for them. */
 const THEME_FONTS: Readonly<Record<string, string>> = { "+Heading": "major", "+Body": "minor" };
 
+/** What clearing formatting and other styles leave of text's properties: its highlight, and what is no formatting. */
+export const KEPT_FORMATTING: readonly string[] = [
+	"w:highlight",
+	"w:lang",
+	"w:rtl",
+	"w:cs",
+	"w:noProof",
+	"w:ins",
+	"w:del",
+	"w:moveFrom",
+	"w:moveTo",
+	"w:rPrChange",
+];
+
 /** A property that is on, or one that turns off what a style turns on. */
 export function switchElement(name: string, on: boolean): XmlElement {
 	return element(name, on ? {} : { "w:val": 0 });

@@ -1,5 +1,11 @@
-import { layered, type Properties, propertiesOf, toggled } from "./properties.ts";
-import { booleanAttribute, childrenNamed, findChild, type XmlElement } from "./xml.ts";
+import { isOn, layered, type Properties, propertiesOf, toggled } from "./properties.ts";
+import {
+	booleanAttribute,
+	childrenNamed,
+	findChild,
+	numberAttribute,
+	type XmlElement,
+} from "./xml.ts";
 
 /** What the styles of a document give its paragraphs, text and tables. */
 export interface StyleSheet {
@@ -7,6 +13,8 @@ export interface StyleSheet {
 	nameOf(id: string | undefined): string | undefined;
 	/** The id of the style with a name as Press shows it. */
 	idNamed(name: string): string | undefined;
+	/** Every style, in the order of the file. */
+	readonly entries: readonly StyleEntry[];
 	/** The id of the style of paragraphs that name none. */
 	readonly paragraphDefault: string | undefined;
 	/** The id of the style that a paragraph after one in the style `id` gets. */
@@ -17,6 +25,27 @@ export interface StyleSheet {
 	text(own: Properties, around: TextAround): Properties;
 	/** What a table style sets of an element such as w:tblPr. */
 	table(id: string | undefined, part: string): Properties;
+}
+
+/** What a style is, but for its formatting. */
+export interface StyleEntry {
+	readonly id: string;
+	/** Its name as Press shows it. */
+	readonly name: string;
+	/** Its w:type, such as paragraph, character or table. */
+	readonly type: string;
+	/** The id of the character style that goes with a paragraph style, or the other way round. */
+	readonly link: string | undefined;
+	/** Whether what names no style of its type has it. */
+	readonly isDefault: boolean;
+	/** Whether the Styles gallery holds it. */
+	readonly isQuick: boolean;
+	/** Whether it is the user's own and no built-in one. */
+	readonly isCustom: boolean;
+	/** Its place in lists of styles, the smaller first. */
+	readonly priority: number;
+	/** When lists show it. */
+	readonly shown: "always" | "once used" | "never";
 }
 
 interface ParagraphAround {
@@ -60,9 +89,34 @@ function childValue(style: XmlElement | undefined, name: string): string | undef
 	return findChild(style, name)?.attributes["w:val"];
 }
 
+/** The place in lists of a style of the user's own that tells none: after the built-in ones. */
+const CUSTOM_PRIORITY = 99;
+
+function shownWhen(style: XmlElement): StyleEntry["shown"] {
+	if (isOn(findChild(style, "w:unhideWhenUsed"))) return "once used";
+	return isOn(findChild(style, "w:semiHidden")) ? "never" : "always";
+}
+
+function readEntry(style: XmlElement): StyleEntry {
+	const isCustom = booleanAttribute(style, "w:customStyle") ?? false;
+	const usualPriority = isCustom ? CUSTOM_PRIORITY : 0;
+	return {
+		id: style.attributes["w:styleId"] ?? "",
+		name: shownName(childValue(style, "w:name") ?? ""),
+		type: style.attributes["w:type"] ?? "paragraph",
+		link: childValue(style, "w:link"),
+		isDefault: booleanAttribute(style, "w:default") ?? false,
+		isQuick: isOn(findChild(style, "w:qFormat")),
+		isCustom,
+		priority: numberAttribute(findChild(style, "w:uiPriority"), "w:val", usualPriority),
+		shown: shownWhen(style),
+	};
+}
+
 /** The styles of a document's styles part, those based on others followed as they are asked for. */
 class WrittenStyles implements StyleSheet {
 	readonly paragraphDefault: string | undefined;
+	readonly entries: readonly StyleEntry[];
 	private readonly written: ReadonlyMap<string, XmlElement>;
 	private readonly names: ReadonlyMap<string, string>;
 	private readonly chains = new Map<string, Properties>();
@@ -75,9 +129,8 @@ class WrittenStyles implements StyleSheet {
 			style.attributes["w:type"] === "paragraph" && booleanAttribute(style, "w:default");
 		const defaults = findChild(root, "w:docDefaults");
 		this.written = new Map(styles.map((style) => [style.attributes["w:styleId"] ?? "", style]));
-		this.names = new Map(
-			[...this.written].map(([id, style]) => [id, shownName(childValue(style, "w:name") ?? "")]),
-		);
+		this.entries = [...this.written.values()].map(readEntry);
+		this.names = new Map(this.entries.map(({ id, name }) => [id, name]));
 		this.paragraphDefault = styles.find(isDefault)?.attributes["w:styleId"];
 		this.paragraphBase = propertiesOf(findChild(defaults, "w:pPrDefault/w:pPr"));
 		this.textBase = propertiesOf(findChild(defaults, "w:rPrDefault/w:rPr"));

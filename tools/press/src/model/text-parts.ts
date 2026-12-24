@@ -1,7 +1,8 @@
 import type { PressRange } from "@openware/tool-sdk/headless";
 import { wordInside } from "./boundaries.ts";
 import type { Drawing } from "./drawing.ts";
-import { readInline } from "./inline.ts";
+import { OBJECT, readInline } from "./inline.ts";
+import type { LookedPiece, Looks } from "./looks.ts";
 import type { OpenDocument } from "./open-document.ts";
 import { lengthOf, paragraphIn, storyAt } from "./places.ts";
 import {
@@ -23,13 +24,21 @@ export interface TextPart {
 }
 
 /** All of a paragraph. */
-function wholePart(paragraph: ParagraphBlock): TextPart {
+export function wholePart(paragraph: ParagraphBlock): TextPart {
 	return { paragraph, from: 0, to: lengthOf(paragraph), mark: true };
 }
 
 /** Whether a part holds all the text of its paragraph. */
 export function isWhole({ paragraph, from, to }: TextPart): boolean {
 	return from === 0 && to === lengthOf(paragraph);
+}
+
+/** The pieces of text that a part holds any of, without its objects. */
+export function piecesOf(looks: Looks, { paragraph, from, to }: TextPart): LookedPiece[] {
+	return looks
+		.paragraph(paragraph)
+		.pieces.filter(({ start, text }) => start < to && from < start + text.length)
+		.filter(({ text }) => text !== OBJECT);
 }
 
 /** The parts of a range that is not empty, the tables in it whole. */

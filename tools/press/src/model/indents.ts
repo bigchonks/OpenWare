@@ -23,7 +23,7 @@ const SIDE_ATTRIBUTES: Readonly<Record<keyof Indent, readonly string[]>> = {
 };
 
 /** The attributes of w:ind for the sides given. */
-function writtenSides({ left, right, firstLine }: Partial<Indent>): Record<string, number> {
+export function writtenSides({ left, right, firstLine }: Partial<Indent>): Record<string, number> {
 	const written: Record<string, number> = {};
 	if (left !== undefined) written["w:left"] = twipsOf(left);
 	if (right !== undefined) written["w:right"] = twipsOf(right);

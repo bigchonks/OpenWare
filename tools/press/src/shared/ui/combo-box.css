@@ -54,3 +54,13 @@
 	padding: var(--openware-space-1) var(--openware-space-2);
 	white-space: nowrap;
 }
+
+.combo-box__sample {
+	display: block;
+}
+
+/* A sample on the document's paper leaves an edge of the option free to show which one is active. */
+.combo-box__sample--paper {
+	padding: var(--openware-space-1) var(--openware-space-2);
+	border-radius: var(--openware-radius-small);
+}

@@ -20,7 +20,7 @@ import {
 import type { MenuAction } from "../../model/menu-action.ts";
 import type { OpenDocument } from "../../model/open-document.ts";
 import { paragraphAt } from "../../model/places.ts";
-import { withProperty } from "../../model/properties.ts";
+import { withOnly, withProperty } from "../../model/properties.ts";
 import { isEmpty, type Selection } from "../../model/selection.ts";
 import type { ParagraphBlock } from "../../model/stories.ts";
 import {
@@ -34,6 +34,7 @@ import {
 import type { TextLook } from "../../model/text-look.ts";
 import { isWhole, selectedParts, type TextPart } from "../../model/text-parts.ts";
 import {
+	KEPT_FORMATTING,
 	withBold,
 	withFont,
 	withItalic,
@@ -159,39 +160,21 @@ const fontColour: Command = {
 	disabled: isTextLocked,
 };
 
-/** What clearing its formatting leaves of text's properties: its highlight, and what is no formatting. */
-const KEPT = [
-	"w:highlight",
-	"w:lang",
-	"w:rtl",
-	"w:cs",
-	"w:noProof",
-	"w:ins",
-	"w:del",
-	"w:moveFrom",
-	"w:moveTo",
-	"w:rPrChange",
-];
-
 /** The character styles that make links and the marks of notes what they are. */
 const KEPT_STYLES = ["Hyperlink", "Followed Hyperlink", "Footnote Reference", "Endnote Reference"];
 
-function withOnly(holder: XmlElement, names: readonly string[]): XmlElement {
-	return withChildren(
-		holder,
-		childElements(holder).filter((each) => names.includes(each.name)),
-	);
-}
-
 /** Text's own properties with its character style as its only formatting. */
 function resetText({ own }: TextFormatting): XmlElement {
-	return withOnly(own, ["w:rStyle", ...KEPT]);
+	return withOnly(own, ["w:rStyle", ...KEPT_FORMATTING]);
 }
 
 /** Text's own properties without formatting and character style. */
 function clearedText({ looks }: OpenDocument, { own }: TextFormatting): XmlElement {
 	const style = looks.styles.nameOf(findChild(own, "w:rStyle")?.attributes["w:val"]);
-	return withOnly(own, KEPT_STYLES.includes(style ?? "") ? ["w:rStyle", ...KEPT] : KEPT);
+	return withOnly(
+		own,
+		KEPT_STYLES.includes(style ?? "") ? ["w:rStyle", ...KEPT_FORMATTING] : KEPT_FORMATTING,
+	);
 }
 
 /** A paragraph back in Normal with no formatting of its own, the end of a section staying in it. */
@@ -199,7 +182,7 @@ function clearedParagraph(paragraph: XmlElement): XmlElement {
 	const own = findChild(paragraph, "w:pPr");
 	if (own === undefined) return paragraph;
 	const content = childElements(paragraph).filter((each) => each !== own);
-	const mark = withOnly(findChild(own, "w:rPr") ?? withOnly(own, []), KEPT);
+	const mark = withOnly(findChild(own, "w:rPr") ?? withOnly(own, []), KEPT_FORMATTING);
 	const plain = withOnly(own, ["w:sectPr", "w:pPrChange"]);
 	const kept = mark.children.length === 0 ? plain : withProperty(plain, mark);
 	return withChildren(paragraph, kept.children.length === 0 ? content : [kept, ...content]);
@@ -373,23 +356,32 @@ export async function showFontSamples(): Promise<void> {
 	);
 }
 
-/** A choice of the Font box: what text.font takes, the name shown, and the font it is drawn in. */
+/** A choice of the Font box: what text.font takes, the name shown, and how it is drawn. */
 export interface FontChoice {
 	readonly value: string;
 	readonly label: string;
-	readonly font: string;
+	readonly sample: Readonly<Record<string, string>>;
+}
+
+/** Draws a name in a font. */
+function drawnIn(font: string): Record<string, string> {
+	return { "font-family": `"${font}"` };
 }
 
 /** The fonts that the Font box lists, in groups: the theme's, those used recently, then all. */
 export function fontGroups(): { label: string; choices: FontChoice[] }[] {
 	const { heading, body } = currentDocument().looks.theme.fonts;
-	const own = (font: string): FontChoice => ({ value: font, label: font, font });
+	const own = (font: string): FontChoice => ({ value: font, label: font, sample: drawnIn(font) });
 	const groups = [
 		{
 			label: t("font.theme-fonts"),
 			choices: [
-				{ value: "+Heading", label: t("font.heading-font", { font: heading }), font: heading },
-				{ value: "+Body", label: t("font.body-font", { font: body }), font: body },
+				{
+					value: "+Heading",
+					label: t("font.heading-font", { font: heading }),
+					sample: drawnIn(heading),
+				},
+				{ value: "+Body", label: t("font.body-font", { font: body }), sample: drawnIn(body) },
 			],
 		},
 		{ label: t("font.recent-fonts"), choices: recentFonts().map(own) },

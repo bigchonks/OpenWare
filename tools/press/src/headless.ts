@@ -12,6 +12,7 @@ import { commands as numbering, startNumberChoices } from "./features/numbering/
 import { saveDocument, saveSettings } from "./features/save/state.ts";
 import { commands as selecting } from "./features/selection/state.ts";
 import { commands as spacing } from "./features/spacing/state.ts";
+import { styleBox, commands as styling } from "./features/styles/state.ts";
 import { commands as changingTables } from "./features/table-rows/state.ts";
 import { commands as selectingCells } from "./features/table-select/state.ts";
 import { isInTable, startTableChoices, commands as tables } from "./features/tables/state.ts";
@@ -36,6 +37,8 @@ export type PressSessionState = ReturnType<typeof documentState> & {
 	readonly status: string;
 	/** What the status bar's word count reads. */
 	readonly wordCount: string;
+	/** What the Style box reads, empty while the selection holds several styles. */
+	readonly styleBox: string;
 	readonly disabled: readonly string[];
 	/** The names of the toggle buttons that read as pressed. */
 	readonly pressed: readonly string[];
@@ -54,6 +57,7 @@ const COMMANDS = new Map<string, Command>(
 		...aligning,
 		...spacing,
 		...indenting,
+		...styling,
 		...bulleting,
 		...numbering,
 		...marking,
@@ -106,6 +110,7 @@ function state(): PressSessionState {
 		...document,
 		status: statusText(document),
 		wordCount: wordCountText(),
+		styleBox: styleBox(),
 		disabled: disabledCommands(),
 		pressed: pressedButtons(),
 		problem: problem(),

@@ -24,9 +24,10 @@ function itemsOf(list: HTMLElement): HTMLElement[] {
 
 /** Moves a list that just opened back inside the window: a submenu before its item where it has room. */
 function keepInWindow(list: HTMLElement, isSubmenu: boolean): void {
-	list.classList.remove("menu__list--before");
+	list.classList.remove("menu__list--before", "menu__list--tall");
 	list.style.translate = "";
 	const { clientWidth, clientHeight } = document.documentElement;
+	if (list.offsetHeight > clientHeight) list.classList.add("menu__list--tall");
 	const past = (box: DOMRect) => box.right > clientWidth;
 	if (isSubmenu && past(list.getBoundingClientRect())) {
 		list.classList.add("menu__list--before");

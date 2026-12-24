@@ -4,7 +4,7 @@ import { imageUrl } from "../../../model/image-url.ts";
 import type { PlacedLine } from "../../../model/layout.ts";
 import type { Label, Segment } from "../../../model/lines.ts";
 import { points } from "../../../shared/points.ts";
-import { segmentStyle } from "../logic/segment-style.ts";
+import { segmentStyle } from "../../../shared/segment-style.ts";
 import "./line-view.css";
 
 /** The text without the characters that end lines, which some fonts draw as boxes. An object that is drawn leaves its room to the page's objects. */

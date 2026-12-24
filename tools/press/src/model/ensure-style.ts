@@ -1,3 +1,4 @@
+import { usualId } from "./built-in-styles.ts";
 import { ensurePart } from "./ensure-part.ts";
 import type { OpenDocument } from "./open-document.ts";
 import { type OfficePackage, readPart, withPart } from "./package.ts";
@@ -13,16 +14,16 @@ export interface NeededStyle {
 }
 
 /** The id of the style that paragraphs, text or tables have when they name none. */
-function defaultStyle(styles: readonly XmlElement[], type: string): string | undefined {
+export function defaultStyle(styles: readonly XmlElement[], type: string): string | undefined {
 	return styles.find(
 		(style) => style.attributes["w:type"] === type && booleanAttribute(style, "w:default"),
 	)?.attributes["w:styleId"];
 }
 
 /** An id for a style named `name` that no style has yet. */
-function freeId(styles: readonly XmlElement[], name: string): string {
+export function freeId(styles: readonly XmlElement[], name: string): string {
 	const taken = new Set(styles.map((style) => style.attributes["w:styleId"]));
-	const usual = name.replaceAll(" ", "");
+	const usual = usualId(name);
 	let id = usual;
 	for (let number = 1; taken.has(id); number += 1) id = `${usual}${number}`;
 	return id;

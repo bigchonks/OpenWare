@@ -3,9 +3,10 @@ import { t } from "../text.ts";
 import { optionalText } from "./arguments.ts";
 import type { Command } from "./command.ts";
 import { currentDocument } from "./document.ts";
-import { applyListFormat, type ListFormat, removeLists } from "./format-lists.ts";
+import { applyListFormat, removeLists } from "./format-lists.ts";
 import { hasNoParagraph } from "./format-paragraphs.ts";
 import { areAllListed, commonKey, findLevel, type KeyOf } from "./list-levels.ts";
+import type { ListFormat } from "./new-list.ts";
 import type { ListLevel } from "./numbering.ts";
 
 /** The style that takes the bullets or numbers away. */

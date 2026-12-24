@@ -9,14 +9,14 @@ import {
 } from "./document.ts";
 import { formatStretch, type PropertiesChange } from "./edit-inline.ts";
 import { typingProperties } from "./edit-text.ts";
-import { OBJECT, readInline } from "./inline.ts";
+import { readInline } from "./inline.ts";
 import type { OpenDocument } from "./open-document.ts";
 import { paragraphIn, storyAt } from "./places.ts";
 import { type Properties, propertiesOf, withoutProperties, withProperty } from "./properties.ts";
 import { isEmpty, rangeOf, type Selection, type TextSelection } from "./selection.ts";
 import type { ParagraphBlock } from "./stories.ts";
 import type { TextLook } from "./text-look.ts";
-import { selectedParts, type TextPart } from "./text-parts.ts";
+import { piecesOf, selectedParts, type TextPart } from "./text-parts.ts";
 import { childElements, element, findChild, withChildren, type XmlElement } from "./xml.ts";
 
 /** The formatting of a piece of text, for a command to change. */
@@ -88,7 +88,7 @@ export function formatChanges(
 }
 
 /** The paragraph a cursor is in, and the own properties of what is typed next there. */
-function typingAt(document: OpenDocument, selected: TextSelection) {
+export function typingAt(document: OpenDocument, selected: TextSelection) {
 	const story = storyAt(document, selected.in);
 	const block = paragraphIn(story, selected.head.paragraph);
 	const own = typingFormat() ?? typingProperties(story, rangeOf(selected));
@@ -118,13 +118,7 @@ export function formatSelection(name: string, change: FormatChange): void {
 
 /** How the text of parts looks, or where they hold none, how their paragraphs' marks do. */
 function looksOf({ looks }: OpenDocument, parts: readonly TextPart[]): TextLook[] {
-	const texts = parts.flatMap(({ paragraph, from, to }) =>
-		looks
-			.paragraph(paragraph)
-			.pieces.filter(({ start, text }) => start < to && from < start + text.length)
-			.filter(({ text }) => text !== OBJECT)
-			.map((piece) => piece.look),
-	);
+	const texts = parts.flatMap((part) => piecesOf(looks, part).map((piece) => piece.look));
 	return texts.length > 0 ? texts : parts.map(({ paragraph }) => looks.paragraph(paragraph).mark);
 }
 

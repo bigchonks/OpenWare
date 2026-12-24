@@ -1,6 +1,5 @@
 import { FILLED_ROUND, type LibraryBullet, LOWER_BULLETS } from "./bullet-library.ts";
-import type { ListFormat } from "./format-lists.ts";
-import { labelElements, newLevel } from "./new-list.ts";
+import { type ListFormat, labelElements, newLevel } from "./new-list.ts";
 import { bulletLabel, type ListLevel } from "./numbering.ts";
 import { element, type XmlElement } from "./xml.ts";
 

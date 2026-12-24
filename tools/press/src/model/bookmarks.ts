@@ -1,6 +1,7 @@
 import type { PressPlace, PressRange } from "@openware/tool-sdk/headless";
 import { changeParagraphs, type ParagraphChange } from "./change-paragraphs.ts";
 import { replaceStretch } from "./edit-inline.ts";
+import { findNamed } from "./find-named.ts";
 import { contentOf, readElements, readInline, spansWithin } from "./inline.ts";
 import type { OpenDocument } from "./open-document.ts";
 import { type OfficePackage, readPart } from "./package.ts";
@@ -94,11 +95,7 @@ export function bookmarksIn(document: OpenDocument): readonly Bookmark[] {
 
 /** The bookmark with a name, whose letters may be capitals or not as in Word. */
 export function bookmarkNamed(document: OpenDocument, name: string): Bookmark | undefined {
-	const all = bookmarksIn(document);
-	const lower = name.toLowerCase();
-	return (
-		all.find((each) => each.name === name) ?? all.find((each) => each.name.toLowerCase() === lower)
-	);
+	return findNamed(bookmarksIn(document), name);
 }
 
 function markIds(parent: XmlElement): string[] {

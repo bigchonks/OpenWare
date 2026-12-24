@@ -1,3 +1,9 @@
+/* A menu with more items than the window has room for scrolls. */
+.menu__list--tall {
+	max-block-size: 100dvh;
+	overflow-y: auto;
+}
+
 .menu-list__detail,
 .menu-list__shortcut {
 	margin-inline-start: auto;

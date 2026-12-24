@@ -1,12 +1,22 @@
 import { ensurePart } from "./ensure-part.ts";
-import type { ListPlace } from "./numbering.ts";
+import type { ListLevel, ListPlace } from "./numbering.ts";
 import { type OfficePackage, readPart, withPart } from "./package.ts";
 import { withoutProperties, withProperty } from "./properties.ts";
 import { twipsOf } from "./units.ts";
 import { childElements, childrenNamed, element, withChildren, type XmlElement } from "./xml.ts";
 
+/** What a command makes of the bullets or numbers of paragraphs. */
+export interface ListFormat {
+	/** The elements of a w:lvl that make its label at a level from 0, such as w:numFmt and w:lvlText. */
+	labelAt(level: number): readonly XmlElement[];
+	/** A level of a new list with it, a w:lvl, below the first and one that has another label. */
+	lowerLevel(level: number): XmlElement;
+	/** Whether a level has this format already: its items stay as they are, and paragraphs beside them join their list. */
+	isIn(level: ListLevel): boolean;
+}
+
 /** How many levels a list has. */
-export const LEVELS = 9;
+const LEVELS = 9;
 /** How much further in each level of a new list has its text, and how far its label stands before that, in points. */
 const LEVEL_STEP = 36;
 const HANGING = 18;
@@ -48,6 +58,13 @@ export function newLevel(
 		element("w:pPr", {}, [element("w:ind", indent)]),
 	]);
 	return withLabel(level, label);
+}
+
+/** The levels of a new list whose first level, and each that `depths` names, has the format's label. */
+export function newLevels(format: ListFormat, depths: ReadonlySet<number>): XmlElement[] {
+	return Array.from({ length: LEVELS }, (_, at) =>
+		at === 0 || depths.has(at) ? newLevel(at, format.labelAt(at)) : format.lowerLevel(at),
+	);
 }
 
 /** The root of a numbering part with one more of what it holds, at the end of those of its kind. */

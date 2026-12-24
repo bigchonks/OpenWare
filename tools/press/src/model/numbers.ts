@@ -1,5 +1,4 @@
-import type { ListFormat } from "./format-lists.ts";
-import { labelElements, newLevel } from "./new-list.ts";
+import { type ListFormat, labelElements, newLevel } from "./new-list.ts";
 import {
 	formatElement,
 	type LibraryNumber,

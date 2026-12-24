@@ -14,11 +14,11 @@ import {
 import { createMemo } from "solid-js";
 import { runCommand } from "../../../model/command-actions.ts";
 import { FONT_SIZES } from "../../../model/font-sizes.ts";
+import { ComboBox } from "../../../shared/ui/combo-box.tsx";
 import { IconButton } from "../../../shared/ui/icon-button.tsx";
 import { MenuButton } from "../../../shared/ui/menu-button.tsx";
 import { t } from "../../../text.ts";
 import { type FontState, fontActions, fontGroups, setSizeBox, showFontSamples } from "../state.ts";
-import { ComboBox } from "./combo-box.tsx";
 import "./font-toolbar.css";
 
 /** The number typed into the Font Size box, with a point or a comma. */

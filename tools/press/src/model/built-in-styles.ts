@@ -1,109 +1,17 @@
+import { writtenSides } from "./indents.ts";
+import {
+	BODY_LEVEL,
+	type BuiltInStyle,
+	GALLERY_STYLES,
+	STYLES_ON_USE,
+	type StyleLook,
+	type ThemedColour,
+} from "./style-catalog.ts";
+import { readStyles, type StyleSheet } from "./styles.ts";
 import { partKept, themeColour } from "./text-look.ts";
 import type { Theme } from "./theme.ts";
 import { twipsOf } from "./units.ts";
 import { element, type XmlElement } from "./xml.ts";
-
-/** A colour of the theme, lighter by a tint or darker by a shade, each two hex digits as files write them. */
-interface StyleColour {
-	readonly theme: string;
-	readonly tint?: string;
-	readonly shade?: string;
-}
-
-/** What a built-in style sets. Lengths are points. */
-interface StyleLook {
-	readonly headingFont?: boolean;
-	readonly size?: number;
-	readonly bold?: boolean;
-	readonly italic?: boolean;
-	readonly smallCaps?: boolean;
-	readonly colour?: StyleColour;
-	/** The space added between characters. */
-	readonly spread?: number;
-	/** The size from which pairs of characters are kerned. */
-	readonly kerned?: number;
-	readonly before?: number;
-	readonly after?: number;
-	readonly lines?: number;
-	readonly indent?: { readonly left: number; readonly right?: number };
-	readonly centred?: boolean;
-	/** Lines above and below it, in its colour. */
-	readonly ruled?: boolean;
-	/** No space between paragraphs of the style. */
-	readonly joined?: boolean;
-	/** Its outline level, from 0; it stays with the next paragraph then. */
-	readonly outline?: number;
-}
-
-interface BuiltInStyle extends StyleLook {
-	readonly name: string;
-	/** Its name in files where that differs. */
-	readonly written?: string;
-	/** A linked style is a paragraph style with a character style of the same look. */
-	readonly kind: "paragraph" | "character" | "linked";
-	/** The name of the style a paragraph after it gets. */
-	readonly next?: string;
-	/** Based on no other style. */
-	readonly alone?: boolean;
-	/** Its place in lists of styles, the smaller first. */
-	readonly priority: number;
-}
-
-const ACCENT: StyleColour = { theme: "accent1", shade: "BF" };
-const grey = (tint: string): StyleColour => ({ theme: "text1", tint });
-
-const HEADINGS: readonly StyleLook[] = [
-	{ headingFont: true, size: 20, colour: ACCENT, before: 18, after: 4 },
-	{ headingFont: true, size: 16, colour: ACCENT, before: 8, after: 4 },
-	{ headingFont: true, size: 14, colour: ACCENT, before: 8, after: 4 },
-	{ italic: true, colour: ACCENT, before: 4, after: 2 },
-	{ colour: ACCENT, before: 4, after: 2 },
-	{ italic: true, colour: grey("A6"), before: 2, after: 0 },
-	{ colour: grey("A6"), before: 2, after: 0 },
-	{ italic: true, colour: grey("D9"), after: 0 },
-	{ colour: grey("D9"), after: 0 },
-];
-
-const LINKED = { kind: "linked", next: "Normal" } as const;
-
-/** The styles every new document has besides Normal, as the Styles gallery lists them. */
-const STYLES: readonly BuiltInStyle[] = [
-	{ name: "No Spacing", kind: "paragraph", alone: true, priority: 1, after: 0, lines: 1 },
-	...HEADINGS.map((look, index) => ({
-		...{ ...LINKED, ...look, outline: index, priority: 9 },
-		...{ name: `Heading ${index + 1}`, written: `heading ${index + 1}` },
-	})),
-	{
-		...{ ...LINKED, name: "Title", priority: 10, headingFont: true, size: 28 },
-		...{ spread: -0.5, kerned: 14, after: 4, lines: 1, joined: true },
-	},
-	{ ...LINKED, name: "Subtitle", priority: 11, size: 14, colour: grey("A6"), spread: 0.75 },
-	{
-		...{ ...LINKED, name: "Quote", priority: 29, italic: true, colour: grey("BF") },
-		...{ before: 8, after: 8, centred: true },
-	},
-	{
-		...{ ...LINKED, name: "Intense Quote", priority: 30, italic: true, colour: ACCENT },
-		...{ before: 18, after: 18, centred: true, ruled: true, indent: { left: 43.2, right: 43.2 } },
-	},
-	{ name: "List Paragraph", kind: "paragraph", priority: 34, indent: { left: 36 }, joined: true },
-	{ name: "Subtle Emphasis", kind: "character", priority: 19, italic: true, colour: grey("BF") },
-	{ name: "Emphasis", kind: "character", priority: 20, italic: true },
-	{ name: "Intense Emphasis", kind: "character", priority: 21, italic: true, colour: ACCENT },
-	{ name: "Strong", kind: "character", priority: 22, bold: true },
-	{
-		name: "Subtle Reference",
-		kind: "character",
-		priority: 31,
-		smallCaps: true,
-		colour: grey("A6"),
-	},
-	{
-		...{ name: "Intense Reference", kind: "character", priority: 32, bold: true },
-		...{ smallCaps: true, colour: ACCENT, spread: 0.25 },
-	},
-	{ name: "Book Title", kind: "character", priority: 33, bold: true, italic: true, spread: 0.25 },
-];
 
 const HEADING_FONTS = {
 	"w:asciiTheme": "majorHAnsi",
@@ -117,11 +25,25 @@ function setting(name: string, value?: string | number): XmlElement {
 	return element(name, { "w:val": value });
 }
 
-function idOf(name: string): string {
-	return name.replaceAll(" ", "");
+/** An element that names a style by its id, or none for a style that is not there. */
+function naming(name: string, id: string | undefined): XmlElement[] {
+	return id === undefined ? [] : [setting(name, id)];
 }
 
-function colourAttributes({ theme: name, tint, shade }: StyleColour, theme: Theme) {
+/** The id that Word gives a built-in style. */
+export function usualId(name: string): string {
+	return name.replace(/[ ()]/g, "");
+}
+
+/** The name of the character style that goes with a linked style. */
+export function twinName(name: string): string {
+	return `${name} Char`;
+}
+
+/** A colour's value as six hex digits, and the attributes that tie it to the theme. */
+function colourAttributes(colour: ThemedColour | string, theme: Theme) {
+	if (typeof colour === "string") return { hex: colour, attributes: {} };
+	const { theme: name, tint, shade } = colour;
 	const kept = { tint: partKept(tint), shade: partKept(shade) };
 	const hex = themeColour(name, kept, theme)?.hex ?? "#000000";
 	return {
@@ -130,29 +52,60 @@ function colourAttributes({ theme: name, tint, shade }: StyleColour, theme: Them
 	};
 }
 
+function colours({ colour }: StyleLook, theme: Theme): XmlElement[] {
+	if (colour === undefined) return [];
+	const { hex, attributes } = colourAttributes(colour, theme);
+	return [element("w:color", { "w:val": hex, ...attributes })];
+}
+
+function fonts({ headingFont, font }: StyleLook): XmlElement[] {
+	if (headingFont) return [element("w:rFonts", HEADING_FONTS)];
+	if (font === undefined) return [];
+	return [element("w:rFonts", { "w:ascii": font, "w:hAnsi": font, "w:cs": font })];
+}
+
 function sizes(points: number): XmlElement[] {
 	return [setting("w:sz", points * 2), setting("w:szCs", points * 2)];
 }
 
-function textProperties(look: StyleLook, theme: Theme): XmlElement {
-	const { headingFont, bold, italic, smallCaps, colour, spread, kerned, size } = look;
-	const drawn = colour && colourAttributes(colour, theme);
-	return element("w:rPr", {}, [
-		...(headingFont ? [element("w:rFonts", HEADING_FONTS)] : []),
+/** The formatting that is on or off, for complex scripts too where they have their own. */
+function switches({ bold, italic, smallCaps }: StyleLook): XmlElement[] {
+	return [
 		...(bold ? [setting("w:b"), setting("w:bCs")] : []),
 		...(italic ? [setting("w:i"), setting("w:iCs")] : []),
 		...(smallCaps ? [setting("w:smallCaps")] : []),
-		...(drawn ? [element("w:color", { "w:val": drawn.hex, ...drawn.attributes })] : []),
+	];
+}
+
+function textProperties(look: StyleLook, theme: Theme): XmlElement {
+	const { spread, kerned, size, underlined, superscript } = look;
+	return element("w:rPr", {}, [
+		...fonts(look),
+		...switches(look),
+		...colours(look, theme),
 		...(spread === undefined ? [] : [setting("w:spacing", twipsOf(spread))]),
 		...(kerned === undefined ? [] : [setting("w:kern", kerned * 2)]),
 		...(size === undefined ? [] : sizes(size)),
+		...(underlined ? [setting("w:u", "single")] : []),
+		...(superscript ? [setting("w:vertAlign", "superscript")] : []),
 	]);
 }
 
-function rules(colour: StyleColour, theme: Theme): XmlElement {
+function borders({ rules, colour }: StyleLook, theme: Theme): XmlElement[] {
+	if (rules === undefined || colour === undefined) return [];
 	const { hex, attributes } = colourAttributes(colour, theme);
-	const line = { "w:val": "single", "w:sz": 4, "w:space": 10, "w:color": hex, ...attributes };
-	return element("w:pBdr", {}, [element("w:top", line), element("w:bottom", line)]);
+	const width = { "w:val": "single", "w:sz": rules.width * 8, "w:space": 10 };
+	const line = { ...width, "w:color": hex, ...attributes };
+	const lines = rules.sides.map((side) => element(`w:${side}`, line));
+	return [element("w:pBdr", {}, lines)];
+}
+
+function tabStops({ tabs }: StyleLook): XmlElement[] {
+	if (tabs === undefined) return [];
+	const stops = tabs.map(([kind, position]) =>
+		element("w:tab", { "w:val": kind, "w:pos": twipsOf(position) }),
+	);
+	return [element("w:tabs", {}, stops)];
 }
 
 function spacing({ before, after, lines }: StyleLook): XmlElement[] {
@@ -166,14 +119,21 @@ function spacing({ before, after, lines }: StyleLook): XmlElement[] {
 	return [element("w:spacing", attributes)];
 }
 
-function paragraphProperties(look: StyleLook, theme: Theme): XmlElement {
-	const { outline, ruled, colour, indent, joined, centred } = look;
-	const right = indent?.right === undefined ? undefined : twipsOf(indent.right);
+/** Puts all the paragraphs of a style in the list with the id `list`. */
+function listed(list: string | undefined): XmlElement[] {
+	return list === undefined ? [] : [element("w:numPr", {}, [setting("w:numId", list)])];
+}
+
+function paragraphProperties(look: StyleLook, theme: Theme, list?: string): XmlElement {
+	const { outline, indent, joined, centred } = look;
+	const isHeading = outline !== undefined && outline < BODY_LEVEL;
 	return element("w:pPr", {}, [
-		...(outline === undefined ? [] : [setting("w:keepNext"), setting("w:keepLines")]),
-		...(ruled && colour ? [rules(colour, theme)] : []),
+		...(isHeading ? [setting("w:keepNext"), setting("w:keepLines")] : []),
+		...listed(list),
+		...borders(look, theme),
+		...tabStops(look),
 		...spacing(look),
-		...(indent ? [element("w:ind", { "w:left": twipsOf(indent.left), "w:right": right })] : []),
+		...(indent === undefined ? [] : [element("w:ind", writtenSides(indent))]),
 		...(joined ? [setting("w:contextualSpacing")] : []),
 		...(centred ? [setting("w:jc", "center")] : []),
 		...(outline === undefined ? [] : [setting("w:outlineLvl", outline)]),
@@ -184,35 +144,58 @@ function filled(...properties: readonly XmlElement[]): XmlElement[] {
 	return properties.filter((each) => each.children.length > 0);
 }
 
-function characterTwin(style: BuiltInStyle, text: XmlElement): XmlElement {
-	const id = idOf(style.name);
-	const attributes = { "w:type": "character", "w:customStyle": 1, "w:styleId": `${id}Char` };
+/** The ids that a document gives a style and those it names, undefined for one it does not have. */
+interface StyleIds {
+	readonly own: string;
+	/** Its character style's, for a linked one. */
+	readonly twin: string;
+	readonly base: string | undefined;
+	/** The one that its character style is based on. */
+	readonly twinBase: string | undefined;
+	readonly next: string | undefined;
+	/** The list that its paragraphs are in. */
+	readonly list?: string | undefined;
+}
+
+function characterTwin(style: BuiltInStyle, ids: StyleIds, text: XmlElement): XmlElement {
+	const attributes = { "w:type": "character", "w:customStyle": 1, "w:styleId": ids.twin };
 	return element("w:style", attributes, [
-		setting("w:name", `${style.name} Char`),
-		setting("w:basedOn", "DefaultParagraphFont"),
-		setting("w:link", id),
+		setting("w:name", twinName(style.name)),
+		...naming("w:basedOn", ids.twinBase),
+		setting("w:link", ids.own),
 		setting("w:uiPriority", style.priority),
 		...filled(text),
 	]);
 }
 
-function writeStyle(style: BuiltInStyle, theme: Theme): XmlElement[] {
-	const { name, kind, next, alone, priority } = style;
-	const id = idOf(name);
-	const isCharacter = kind === "character";
-	const base = isCharacter ? "DefaultParagraphFont" : "Normal";
+/** A built-in style as a document's styles part holds it, a linked one's character style after it. */
+export function writeStyle(style: BuiltInStyle, ids: StyleIds, theme: Theme): XmlElement[] {
+	const { name, written = name, kind, priority } = style;
+	const isLinked = kind === "linked";
+	const type = kind === "character" ? "character" : "paragraph";
 	const text = textProperties(style, theme);
-	const type = isCharacter ? "character" : "paragraph";
-	const own = element("w:style", { "w:type": type, "w:styleId": id }, [
-		setting("w:name", style.written ?? name),
-		...(alone ? [] : [setting("w:basedOn", base)]),
-		...(next === undefined ? [] : [setting("w:next", idOf(next))]),
-		...(kind === "linked" ? [setting("w:link", `${id}Char`)] : []),
+	const own = element("w:style", { "w:type": type, "w:styleId": ids.own }, [
+		setting("w:name", written),
+		...naming("w:basedOn", ids.base),
+		...naming("w:next", ids.next),
+		...(isLinked ? [setting("w:link", ids.twin)] : []),
 		setting("w:uiPriority", priority),
-		setting("w:qFormat"),
-		...filled(paragraphProperties(style, theme), text),
+		setting(GALLERY_STYLES.includes(style) ? "w:qFormat" : "w:unhideWhenUsed"),
+		...filled(paragraphProperties(style, theme, ids.list), text),
 	]);
-	return kind === "linked" ? [own, characterTwin(style, text)] : [own];
+	return isLinked ? [own, characterTwin(style, ids, text)] : [own];
+}
+
+/** The ids of a style and those it names in a document that Press makes. */
+function usualIds({ name, kind, basedOn, next, alone }: BuiltInStyle): StyleIds {
+	const usualBase = kind === "character" ? "Default Paragraph Font" : "Normal";
+	return {
+		own: usualId(name),
+		twin: usualId(twinName(name)),
+		base: alone ? undefined : usualId(basedOn ?? usualBase),
+		twinBase: usualId("Default Paragraph Font"),
+		next: next === undefined ? undefined : usualId(next),
+	};
 }
 
 /** What text and paragraphs look like where no style says otherwise. */
@@ -234,7 +217,7 @@ function defaults(): XmlElement {
 
 function defaultStyle(
 	type: string,
-	{ name, id = idOf(name) }: { name: string; id?: string },
+	{ name, id = usualId(name) }: { name: string; id?: string },
 	own: readonly XmlElement[],
 ): XmlElement {
 	const attributes = { "w:type": type, "w:default": 1, "w:styleId": id };
@@ -272,6 +255,26 @@ export function builtInStyles(theme: Theme, namespace: string): XmlElement {
 	return element("w:styles", { "xmlns:w": namespace }, [
 		defaults(),
 		...defaultStyles(),
-		...STYLES.flatMap((style) => writeStyle(style, theme)),
+		...GALLERY_STYLES.flatMap((style) => writeStyle(style, usualIds(style), theme)),
 	]);
+}
+
+const BUILT_IN: readonly BuiltInStyle[] = [...GALLERY_STYLES, ...STYLES_ON_USE];
+
+const sheets = new WeakMap<Theme, StyleSheet>();
+
+/** All the built-in styles as they look in a theme, whether a document has them or not. */
+export function builtInSheet(theme: Theme): StyleSheet {
+	const known = sheets.get(theme);
+	if (known !== undefined) return known;
+	const written = BUILT_IN.flatMap((style) => writeStyle(style, usualIds(style), theme));
+	const root = element("w:styles", {}, [defaults(), ...defaultStyles(), ...written]);
+	const sheet = readStyles(root);
+	sheets.set(theme, sheet);
+	return sheet;
+}
+
+/** The built-in style with a name as Press shows it. Normal and the other default ones are not among them. */
+export function builtInStyle(name: string): BuiltInStyle | undefined {
+	return BUILT_IN.find((style) => style.name === name);
 }
