@@ -97,5 +97,6 @@ export const commands: Commands = {
 	"slide.move-down": onSlide(moveSelectedDown),
 	"slide.move-to-start": onSlide(() => moveSelected(0)),
 	"slide.move-to-end": onSlide(() => moveSelected(slides().length)),
-	"slide.move": onSlide(moveOrCopy),
+	// Its place is one among the slides as they were.
+	"slide.move": { ...onSlide(moveOrCopy), repeats: () => null },
 };

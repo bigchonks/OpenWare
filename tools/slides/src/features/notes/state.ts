@@ -78,5 +78,6 @@ export const commands: Commands = {
 		run: (args) => setNotesShown(optionalFlag(args, "on") ?? !notesShown()),
 		disabled: () => view() !== "normal",
 	},
-	"slide.notes": onSlide(setNotes),
+	// It gives the whole notes of one slide.
+	"slide.notes": { ...onSlide(setNotes), repeats: () => null },
 };

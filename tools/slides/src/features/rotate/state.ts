@@ -57,7 +57,8 @@ function turnStep(args: Arguments): void {
 }
 
 export const commands: Commands = {
-	"object.rotate-drag": onTurning(dragHandle),
+	// A drag goes to a point that fits the objects it was made on alone.
+	"object.rotate-drag": { ...onTurning(dragHandle), repeats: () => null },
 	"object.rotate-step": onTurning(turnStep),
 	"arrange.rotate-right": onTurning(() => turnObjects(() => QUARTER_TURN)),
 	"arrange.rotate-left": onTurning(() => turnObjects(() => -QUARTER_TURN)),

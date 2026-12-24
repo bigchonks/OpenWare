@@ -1,5 +1,6 @@
 import type {
 	HeadlessSession,
+	SlidesHistory,
 	SlidesViewZoom,
 	SlidesWindowPart,
 } from "@openware/tool-sdk/headless";
@@ -22,6 +23,7 @@ import { commands as selection } from "./features/selection/state.ts";
 import { commands as shapes } from "./features/shapes/state.ts";
 import { commands as slides } from "./features/slides/state.ts";
 import { fitChangedText, commands as text, textFrames } from "./features/text/state.ts";
+import { historyCommands, historyState, type Runner, runAsStep } from "./features/undo/state.ts";
 import {
 	showNotesPage,
 	shownParts,
@@ -58,7 +60,17 @@ export type SlidesSessionState = DocumentState & {
 	readonly notesPrompt: string;
 	/** The zoom of the view that shows now. */
 	readonly zoom: SlidesViewZoom;
+	readonly history: SlidesHistory;
 } & ReturnType<typeof fontState>;
+
+/** How Repeat runs the last command again. */
+const RUNNER: Runner = {
+	isDisabled(id) {
+		const command = COMMANDS.get(id);
+		return command === undefined || isDisabled(id, command);
+	},
+	run: runAndFit,
+};
 
 /** Every command this build implements, by id: each feature's state.ts exports its own. */
 const COMMANDS = new Map<string, Command>(
@@ -85,6 +97,7 @@ const COMMANDS = new Map<string, Command>(
 		...views,
 		...notes,
 		...zoom,
+		...historyCommands(RUNNER),
 		"dialog.settings": { run: dialogSettings },
 	}),
 );
@@ -129,6 +142,7 @@ function state(): SlidesSessionState {
 		shown: shownParts(),
 		notesPrompt: notesPrompt(),
 		zoom: currentZoom(),
+		history: historyState(RUNNER),
 		fontBoxes,
 		pressed: [...pressed, ...pressedAlignments(), ...pressedLists()],
 	};
@@ -149,16 +163,20 @@ function runCommand(id: string, args: Arguments): unknown {
 	const command = COMMANDS.get(id);
 	if (command === undefined) throw new Error(t("problem.no-command", { command: id }));
 	if (isDisabled(id, command)) return undefined;
-	const result = command.run(args);
+	const result = runAsStep(id, command, args);
 	showNotesPage();
 	return result;
 }
+
+/** The commands that bring back what was fitted before. What Repeat runs is fitted as it runs. */
+const RESTORING = new Set(["edit.undo", "edit.redo", "edit.undo-to"]);
 
 /** Runs a command, then fits the text boxes whose text or size it changed. A font that does not load leaves them as they are. */
 async function runAndFit(id: string, args: Arguments): Promise<unknown> {
 	const [pack, frames] = [documentPackage(), textFrames()];
 	const result = await runCommand(id, args);
-	if (documentPackage() !== pack) await fitChangedText(frames).catch(() => undefined);
+	const isChanged = documentPackage() !== pack && !RESTORING.has(id);
+	if (isChanged) await fitChangedText(frames).catch(() => undefined);
 	return result;
 }
 

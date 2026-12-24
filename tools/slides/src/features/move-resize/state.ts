@@ -326,25 +326,28 @@ function resizeByKey(args: Arguments): void {
 	resizeTo(new Map(places));
 }
 
+function dropHandle(args: Arguments): void {
+	const drop = {
+		handle: givenChoice(args, "handle", HANDLES),
+		to: { x: slideCoordinate(args, "toX"), y: slideCoordinate(args, "toY") },
+		shift: optionalFlag(args, "shift") ?? false,
+		ctrl: optionalFlag(args, "ctrl") ?? false,
+	};
+	resizeTo(resizedPlaces(drop));
+}
+
 /** A command that acts on the selected objects that move, and so is disabled while there are none. */
 function onMoving(run: Command["run"]): Command {
 	return { run, disabled: () => movingObjects().length === 0 };
 }
 
+// A drag goes from and to points that fit the objects it was made on alone, so Repeat has no use for it.
 export const commands: Commands = {
-	"object.drag": onSlide(dragObjects),
+	"object.drag": { ...onSlide(dragObjects), repeats: () => null },
 	"object.nudge": onMoving((args) => {
 		const step = keyStep(args);
 		moveObjects(movingObjects(), () => step);
 	}),
-	"object.resize": onMoving((args) => {
-		const drop = {
-			handle: givenChoice(args, "handle", HANDLES),
-			to: { x: slideCoordinate(args, "toX"), y: slideCoordinate(args, "toY") },
-			shift: optionalFlag(args, "shift") ?? false,
-			ctrl: optionalFlag(args, "ctrl") ?? false,
-		};
-		resizeTo(resizedPlaces(drop));
-	}),
+	"object.resize": { ...onMoving(dropHandle), repeats: () => null },
 	"object.resize-key": onMoving(resizeByKey),
 };

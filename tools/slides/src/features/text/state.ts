@@ -5,6 +5,7 @@ import { listKind } from "../../model/bullet.ts";
 import { changeObjects } from "../../model/change-objects.ts";
 import type { Arguments, Commands } from "../../model/command.ts";
 import { currentSlide, type TextRange, type TextSelection } from "../../model/document.ts";
+import { withoutStep } from "../../model/history.ts";
 import { type Frame, withFrame } from "../../model/object-frame.ts";
 import {
 	editedObject,
@@ -152,7 +153,7 @@ async function fitObject(object: DrawnObject): Promise<void> {
 	const frame = await fittedFrame(object, text);
 	// The object may have changed again while its fonts loaded, and is then fitted for that change.
 	if (findObject(object.name)?.source !== object.source) return;
-	changeObjects([{ object }], (shape) => withFrame(shape, frame));
+	withoutStep(() => changeObjects([{ object }], (shape) => withFrame(shape, frame)));
 }
 
 /** Fits the selected objects that follow the size of their text to it, where the text or the object's size is not as `before`. Those in groups keep their size. */

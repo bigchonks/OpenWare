@@ -7,6 +7,8 @@ export interface Command {
 	run(args: Arguments): unknown;
 	/** Whether the command's control is disabled now; a disabled command changes nothing. */
 	disabled?(): boolean;
+	/** What Repeat runs the command with after it ran with `args`, or null when it cannot be repeated. Asked before it runs; left out, the same arguments. */
+	repeats?(args: Arguments): Arguments | null;
 	/** The values the command's dialog shows as it opens, then after `typed` is typed into it. */
 	dialog?(typed: Arguments): Arguments;
 }

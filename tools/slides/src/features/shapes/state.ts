@@ -10,6 +10,7 @@ import {
 } from "../../model/drawn-shape.ts";
 import {
 	type GalleryShape,
+	galleryName,
 	galleryShape,
 	type ShapeId,
 	shapeNamed,
@@ -96,11 +97,17 @@ function drawShape(args: Arguments): string | undefined {
 	return insertShape(id, frame, to !== undefined);
 }
 
+/** The arguments of shape.draw with the shape it draws, as the choice of it ends then. */
+function withChosenShape(args: Arguments): Arguments {
+	const id = chosenShape();
+	return id === null ? args : { shape: galleryName(id), ...args };
+}
+
 export const commands: Commands = {
 	"shape.choose": onSlide((args) => {
 		const id = givenShape(args);
 		if (id === undefined) throw new Error(t("problem.text", { name: "shape" }));
 		chooseShape(id);
 	}),
-	"shape.draw": onSlide(drawShape),
+	"shape.draw": { ...onSlide(drawShape), repeats: withChosenShape },
 };

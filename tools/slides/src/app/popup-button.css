@@ -1,21 +1,21 @@
-.menu-button {
+.popup-button {
 	padding: 0 var(--openware-space-3);
 	font-weight: var(--openware-font-weight-regular);
 	border-radius: var(--openware-radius);
 }
 
-.menu-button[aria-expanded="true"] {
+.popup-button[aria-expanded="true"] {
 	background: var(--openware-surface-hover);
 }
 
 /* The arrow beside a toolbar button, which opens more of what the button does. */
-.menu-button--arrow {
+.popup-button--arrow {
 	inline-size: 1.25rem;
 	padding: 0;
 }
 
-/* A toolbar button that only opens its menu: an icon with an arrow after it. */
-.menu-button--icon {
+/* A toolbar button that only opens its popup: an icon with an arrow after it. */
+.popup-button--icon {
 	gap: 0;
 	inline-size: 2.75rem;
 	padding: 0;

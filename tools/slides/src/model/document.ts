@@ -1,50 +1,24 @@
 import { batch, createSignal } from "solid-js";
 import { t } from "../text.ts";
 import { withoutEmptyTextBox } from "./empty-text-box.ts";
-import type { OfficePackage } from "./package.ts";
+import { clearHistory, dropLastStep, type Moment, past, recordChange } from "./history.ts";
+import { contentTypeOf, type OfficePackage, withContentType } from "./package.ts";
+import type { ObjectSelection, Place, SlideSelection, TextSelection } from "./place.ts";
 import {
 	type DrawnSlide,
 	type Master,
+	mainPart,
 	type Presentation,
 	readPresentation,
 } from "./presentation.ts";
-import { setUngrouped } from "./ungrouped.ts";
-import { resetZooms, savedView, setView } from "./view.ts";
-import type { XmlElement } from "./xml.ts";
+import { isSameContent } from "./same-content.ts";
+import { setUngrouped, ungrouped } from "./ungrouped.ts";
+import { resetZooms, savedView, setView, view } from "./view.ts";
+
+export type { TextRange, TextSelection } from "./place.ts";
 
 /** How a click on a thumbnail changes the selection. */
 export type SelectMode = "single" | "toggle" | "range";
-
-/** The slides selected in the thumbnail pane, by the paths of their parts, which stay as slides move. */
-interface SlideSelection {
-	readonly selected: ReadonlySet<string>;
-	/** The slide the slide editor shows. */
-	readonly current: string | null;
-	/** The slide clicked last, where a range starts. */
-	readonly anchor: string | null;
-}
-
-/** Characters of a text, as offsets from 0 with its paragraphs joined by "\n"; start and end are equal for a cursor. */
-export interface TextRange {
-	readonly start: number;
-	readonly end: number;
-}
-
-/** Selected text, or the text cursor. */
-export interface TextSelection extends TextRange {
-	/** Whether the text cursor is at the start of the selected text, as after selecting leftwards; it is at the end otherwise. */
-	readonly isBackward?: boolean;
-	/** The a:rPr that text typed at the cursor takes, where a text command set it there. */
-	readonly typing?: XmlElement;
-}
-
-/** What is selected on the current slide. */
-interface ObjectSelection {
-	/** The names of the selected objects. */
-	readonly names: ReadonlySet<string>;
-	/** The selected text of the one object whose text is being edited, or null while none is. */
-	readonly text: TextSelection | null;
-}
 
 const NO_OBJECTS: ObjectSelection = { names: new Set(), text: null };
 const NO_SLIDES: SlideSelection = { selected: new Set(), current: null, anchor: null };
@@ -121,6 +95,16 @@ function editedPlace(): { path: string; name: string } | undefined {
 	return text === null || name === undefined || path === null ? undefined : { path, name };
 }
 
+/** Leaves out the text box that was edited at `path` if it is empty. Drawing one and typing nothing is no change to undo. */
+function dropEmptyTextBox(pack: OfficePackage, { path, name }: { path: string; name: string }) {
+	const left = withoutEmptyTextBox(pack, path, name);
+	if (left === pack) return;
+	const start = past().at(-1)?.before.pack;
+	const cameToNothing = start !== undefined && isSameContent(start, left);
+	if (cameToNothing) dropLastStep();
+	setDocumentPackage(cameToNothing ? start : left);
+}
+
 /** Changes which objects are selected or edited, and which slides when `slides` is given. A text box left empty goes as its editing ends. */
 function changeSelection(objects: ObjectSelection, slides = slideSelection()): void {
 	const [before, pack] = [editedPlace(), documentPackage()];
@@ -131,7 +115,7 @@ function changeSelection(objects: ObjectSelection, slides = slideSelection()): v
 		const after = editedPlace();
 		const isStillEdited = before?.path === after?.path && before?.name === after?.name;
 		if (before === undefined || pack === null || isStillEdited) return;
-		setDocumentPackage(withoutEmptyTextBox(pack, before.path, before.name));
+		dropEmptyTextBox(pack, before);
 	});
 }
 
@@ -235,6 +219,7 @@ export function openPresentation(name: string, pack: OfficePackage, origin: "fil
 		// The object being edited is the open presentation's, not one of the new one's.
 		setObjectSelection(NO_OBJECTS);
 		setUngrouped([]);
+		clearHistory();
 		setPresentationNumber((number) => number + 1);
 		setDocumentName(name);
 		setDocumentPackage(pack);
@@ -252,6 +237,7 @@ export function closePresentation(): void {
 	batch(() => {
 		setObjectSelection(NO_OBJECTS);
 		setUngrouped([]);
+		clearHistory();
 		setDocumentName("");
 		setDocumentPackage(null);
 		setSavedPackage(null);
@@ -264,11 +250,50 @@ export function closePresentation(): void {
 	});
 }
 
+/** What is selected now. */
+export function placeNow(): Place {
+	return {
+		slides: slideSelection(),
+		objects: objectSelection(),
+		notes: notesSelection(),
+		pane: selectionPane(),
+		view: view(),
+		ungrouped: ungrouped(),
+	};
+}
+
+/** Changes the open presentation to `pack`, as part of the running command's step of the undo history. */
+function setChanged(pack: OfficePackage): void {
+	const now = documentPackage();
+	if (now !== null) recordChange({ pack: now, place: placeNow() });
+	setDocumentPackage(pack);
+}
+
+/** The package as the type of file that the presentation goes on as, which Save As may have changed since. */
+function asCurrentType(pack: OfficePackage): OfficePackage {
+	const [now, main] = [documentPackage(), mainPart(pack)];
+	const type = contentTypeOf(now ?? pack, main);
+	return contentTypeOf(pack, main) === type ? pack : withContentType(pack, main, type);
+}
+
+/** Brings back the presentation of a moment, and what was selected then. Another view than the one it was selected in shows its slide alone. */
+export function restoreMoment({ pack, place }: Moment): void {
+	const isSameView = place.view === view();
+	batch(() => {
+		setDocumentPackage(asCurrentType(pack));
+		setUngrouped(place.ungrouped);
+		setSlideSelection(place.slides);
+		setObjectSelection(isSameView ? place.objects : NO_OBJECTS);
+		setNotesSelection(isSameView ? place.notes : null);
+		setSelectionPane(isSameView ? place.pane : "slides");
+	});
+}
+
 /** Changes the open presentation to `pack`, with the slides at `paths` selected and the first of them current. */
 export function changePresentation(pack: OfficePackage, paths: readonly string[]): void {
 	readPresentation(pack);
 	batch(() => {
-		setDocumentPackage(pack);
+		setChanged(pack);
 		selectOnly(...paths);
 	});
 }
@@ -276,7 +301,7 @@ export function changePresentation(pack: OfficePackage, paths: readonly string[]
 /** Changes the presentation to `pack`, which holds the same slides. What is selected stays. */
 export function changeSlides(pack: OfficePackage): void {
 	readPresentation(pack);
-	setDocumentPackage(pack);
+	batch(() => setChanged(pack));
 }
 
 /** Adds to the presentation what a view needs to show it, which is no change of the person's to save. What is selected stays. */
@@ -292,7 +317,7 @@ export function completePresentation(pack: OfficePackage): void {
 export function changeSlide(pack: OfficePackage, selection: ObjectSelection): void {
 	readPresentation(pack);
 	batch(() => {
-		setDocumentPackage(pack);
+		setChanged(pack);
 		selectOnSlide(selection);
 	});
 }

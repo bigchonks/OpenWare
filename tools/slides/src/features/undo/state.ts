@@ -1,0 +1,263 @@
+import type { SlidesHistory } from "@openware/tool-sdk/headless";
+import { batch } from "solid-js";
+import { numberFrom } from "../../model/arguments.ts";
+import type { Arguments, Command, Commands } from "../../model/command.ts";
+import {
+	currentSlide,
+	documentPackage,
+	notesSelection,
+	objectSelection,
+	placeNow,
+	restoreMoment,
+	selectSlide,
+} from "../../model/document.ts";
+import { bringBack, past, type Step, startStep, takeBack, undone } from "../../model/history.ts";
+import { editedObject, editedText } from "../../model/object-selection.ts";
+import type { OfficePackage } from "../../model/package.ts";
+import type { Place } from "../../model/place.ts";
+import { readPresentation } from "../../model/presentation.ts";
+import { plainText } from "../../model/text.ts";
+import { isSameRange } from "../../shared/is-same-range.ts";
+import { t } from "../../text.ts";
+
+type TextKey = Parameters<typeof t>[0];
+
+/** What the commands that change the presentation are called in the Undo list, by their ids: as their controls are, where they have one. */
+const STEP_NAMES: ReadonlyMap<string, TextKey> = new Map<string, TextKey>([
+	["edit.cut", "edit.cut"],
+	["edit.paste", "edit.paste"],
+	["edit.duplicate", "edit.duplicate"],
+	["edit.delete", "edit.delete"],
+	["slide.new", "slide.new"],
+	["slide.duplicate", "slide.duplicate"],
+	["slide.delete", "slide.delete"],
+	["slide.hide", "slide.hide"],
+	["slide.layout", "slide.layout"],
+	["slide.reset", "slide.reset"],
+	["slide.move", "undo.move-slide"],
+	["slide.move-up", "undo.move-slide"],
+	["slide.move-down", "undo.move-slide"],
+	["slide.move-to-start", "undo.move-slide"],
+	["slide.move-to-end", "undo.move-slide"],
+	["slide.notes", "notes.name"],
+	["text.type", "undo.typing"],
+	["text.delete", "edit.delete"],
+	["text.bold", "font.bold"],
+	["text.italic", "font.italic"],
+	["text.underline", "font.underline"],
+	["text.strikethrough", "font.strikethrough"],
+	["text.font", "format.font"],
+	["text.font-size", "font.size"],
+	["text.increase-size", "font.increase-size"],
+	["text.decrease-size", "font.decrease-size"],
+	["text.font-colour", "font.colour"],
+	["text.align-text", "paragraph.align-text"],
+	["paragraph.align-left", "paragraph.align-left"],
+	["paragraph.align-centre", "paragraph.align-centre"],
+	["paragraph.align-right", "paragraph.align-right"],
+	["paragraph.justify", "paragraph.justify"],
+	["paragraph.direction", "undo.text-direction"],
+	["paragraph.line-spacing", "paragraph.line-spacing"],
+	["format.paragraph", "format.paragraph"],
+	["paragraph.bullets", "format.bullets"],
+	["paragraph.numbering", "format.numbering"],
+	["paragraph.increase-level", "list.increase-level"],
+	["paragraph.decrease-level", "list.decrease-level"],
+	["paragraph.picture-bullet", "format.bullets"],
+	["format.bullets-numbering", "list.title"],
+	["shape.draw", "undo.insert-shape"],
+	["shape.fill", "fill.shape"],
+	["shape.no-fill", "fill.shape"],
+	["shape.fill-eyedropper", "fill.shape"],
+	["shape.fill-background", "fill.shape"],
+	["shape.outline", "outline.shape"],
+	["shape.no-outline", "outline.shape"],
+	["shape.line", "outline.shape"],
+	["object.drag", "undo.move"],
+	["object.nudge", "undo.move"],
+	["object.resize", "undo.resize"],
+	["object.resize-key", "undo.resize"],
+	["object.size", "undo.resize"],
+	["object.rotate-drag", "arrange.rotate"],
+	["object.rotate-step", "arrange.rotate"],
+	["arrange.rotate-right", "arrange.rotate-right"],
+	["arrange.rotate-left", "arrange.rotate-left"],
+	["arrange.flip-vertical", "arrange.flip-vertical"],
+	["arrange.flip-horizontal", "arrange.flip-horizontal"],
+	["arrange.bring-to-front", "arrange.bring-to-front"],
+	["arrange.bring-forward", "arrange.bring-forward"],
+	["arrange.send-to-back", "arrange.send-to-back"],
+	["arrange.send-backward", "arrange.send-backward"],
+	["arrange.group", "arrange.group"],
+	["arrange.ungroup", "arrange.ungroup"],
+	["arrange.regroup", "arrange.regroup"],
+	["arrange.align-left", "align.left"],
+	["arrange.align-centre", "align.centre"],
+	["arrange.align-right", "align.right"],
+	["arrange.align-top", "align.top"],
+	["arrange.align-middle", "align.middle"],
+	["arrange.align-bottom", "align.bottom"],
+	["arrange.distribute-horizontally", "align.distribute-horizontally"],
+	["arrange.distribute-vertically", "align.distribute-vertically"],
+]);
+
+/** The commands that a person runs key by key at the text cursor. Those that follow each other in a word are one step. */
+const KEYED = new Set(["text.type", "text.delete", "slide.notes"]);
+
+/** How the session runs its commands, for Repeat. */
+export interface Runner {
+	isDisabled(command: string): boolean;
+	run(command: string, args: Arguments): unknown;
+}
+
+function stepName({ command }: Step): string {
+	return t(STEP_NAMES.get(command) ?? "undo.change");
+}
+
+/** Whether the text cursor is where it was at `place`, in the same text. */
+function isCursorAt({ slides, objects, notes }: Place): boolean {
+	const { names, text } = objectSelection();
+	const isSameObject = [...names].every((name) => objects.names.has(name));
+	const isSameSlide = slides.current === currentSlide()?.path;
+	const isCursor = [text, notesSelection()].some(
+		(each) => each !== null && each.start === each.end,
+	);
+	const isUnmoved =
+		isSameRange(text ?? undefined, objects.text) &&
+		isSameRange(notesSelection() ?? undefined, notes);
+	return isSameSlide && isSameObject && isCursor && isUnmoved;
+}
+
+/** Whether the text cursor is at the start of its text, or after a space or a line's end there. */
+function isBetweenWords(): boolean {
+	const notes = notesSelection();
+	const text = notes === null ? plainText(editedObject()?.text ?? null) : currentSlide()?.notes;
+	const cursor = (notes ?? editedText())?.start ?? 0;
+	return cursor === 0 || /\s/.test(text?.[cursor - 1] ?? "");
+}
+
+/** Whether a command, about to run, goes on with the word that the last step typed or deleted. */
+function goesOnWith(last: Step | undefined, command: string): boolean {
+	if (last === undefined || last.command !== command || !KEYED.has(command)) return false;
+	return undone().length === 0 && isCursorAt(last.after) && !isBetweenWords();
+}
+
+/** The arguments that repeat a step: for one that goes on with `last`, all that was typed in both. */
+function repeatedArguments(args: Arguments | null, last: Step | undefined): Arguments | null {
+	const [before, typed] = [last?.repeats?.text, args?.text];
+	if (typeof before !== "string" || typeof typed !== "string") return args;
+	return { ...args, text: before + typed };
+}
+
+/** Runs a command so that what it changes becomes one step of the undo history. */
+export function runAsStep(id: string, command: Command, args: Arguments): unknown {
+	const last = past().at(-1);
+	const goesOn = goesOnWith(last, id);
+	const repeats = command.repeats === undefined ? args : command.repeats(args);
+	const finish = startStep({
+		command: id,
+		repeats: repeatedArguments(repeats, goesOn ? last : undefined),
+		goesOn,
+	});
+	const end = (): void => finish(placeNow());
+	let result: unknown;
+	try {
+		result = command.run(args);
+	} catch (error) {
+		end();
+		throw error;
+	}
+	if (result instanceof Promise) return result.finally(end);
+	end();
+	return result;
+}
+
+/** The position of the first slide that differs between two states of the presentation, or undefined when none does or the current one is among them. */
+function changedPosition(before: OfficePackage, after: OfficePackage): number | undefined {
+	const others = new Map(readPresentation(before).slides.map((slide) => [slide.path, slide]));
+	const changed = readPresentation(after).slides.flatMap(({ path, notes }, index) => {
+		const other = others.get(path);
+		const isSame = before.parts.get(path) === after.parts.get(path) && other?.notes === notes;
+		return other === undefined || isSame ? [] : [{ path, position: index + 1 }];
+	});
+	const isCurrent = changed.some(({ path }) => path === currentSlide()?.path);
+	return isCurrent ? undefined : changed[0]?.position;
+}
+
+/** Shows the slide that a step changed, where its command was run on another one. */
+function showChange(from: OfficePackage, to: OfficePackage): void {
+	const position = changedPosition(from, to);
+	if (position !== undefined) selectSlide(position, "single");
+}
+
+function undoSteps(count: number): void {
+	const now = documentPackage();
+	if (now === null) return;
+	batch(() => {
+		const oldest = takeBack(count, now);
+		if (oldest === undefined) return;
+		restoreMoment(oldest.step.before);
+		showChange(oldest.pack, oldest.step.before.pack);
+	});
+}
+
+function redoStep(): void {
+	batch(() => {
+		const next = bringBack();
+		if (next === undefined) return;
+		restoreMoment({ pack: next.pack, place: next.step.after });
+		showChange(next.step.before.pack, next.pack);
+	});
+}
+
+/** The last change, where Repeat can make it again on what is selected now. */
+function repeatable({ isDisabled }: Runner): Step | undefined {
+	const last = past().at(-1);
+	if (last === undefined || last.repeats === null || undone().length > 0) return undefined;
+	const waitsForCursor = KEYED.has(last.command) && editedText() === null;
+	return waitsForCursor || isDisabled(last.command) ? undefined : last;
+}
+
+function redoOrRepeat(runner: Runner): unknown {
+	if (undone().length > 0) {
+		redoStep();
+		return undefined;
+	}
+	const last = repeatable(runner);
+	return last === undefined ? undefined : runner.run(last.command, last.repeats ?? {});
+}
+
+/** The commands of the undo history. Repeat runs the last change again through `runner`. */
+export function historyCommands(runner: Runner): Commands {
+	return {
+		"edit.undo": { run: () => undoSteps(1), disabled: () => past().length === 0 },
+		"edit.redo": {
+			run: () => redoOrRepeat(runner),
+			disabled: () => undone().length === 0 && repeatable(runner) === undefined,
+		},
+		"edit.undo-to": {
+			run: (args) => undoSteps(numberFrom(args, "step", { least: 1, most: past().length })),
+			disabled: () => past().length === 0,
+		},
+	};
+}
+
+/** What the Edit menu's second item reads. */
+function redoItem(runner: Runner): string {
+	const [next] = undone();
+	if (next !== undefined) return t("undo.redo-action", { action: stepName(next.step) });
+	const last = repeatable(runner);
+	if (last !== undefined) return t("undo.repeat-action", { action: stepName(last) });
+	return t("undo.redo");
+}
+
+/** The undo history as the Edit menu, Quick Access and the Undo list show it. */
+export function historyState(runner: Runner): SlidesHistory {
+	const steps = past().toReversed().map(stepName);
+	const [last] = steps;
+	return {
+		undo: steps,
+		undoItem: last === undefined ? t("undo.undo") : t("undo.undo-action", { action: last }),
+		redoItem: redoItem(runner),
+	};
+}

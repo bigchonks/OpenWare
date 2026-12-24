@@ -10,11 +10,14 @@ import "./icon-button.css";
 export function IconButton(props: {
 	action: MenuAction;
 	icon: Component<LucideProps>;
+	/** What the tooltip calls the action, where that tells more than the button's name. */
+	tip?: string;
 	/** The colour the action applies, as #RRGGBB, drawn under the icon. */
 	colour?: string;
 }) {
 	const tipText = () => {
-		const { label: name, shortcut } = props.action;
+		const { label, shortcut } = props.action;
+		const name = props.tip ?? label;
 		return shortcut === undefined ? name : t("button.tip", { name, shortcut });
 	};
 	return (

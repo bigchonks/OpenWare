@@ -1,6 +1,6 @@
 import type { Openware } from "@openware/tool-sdk";
 import type { HeadlessSession } from "@openware/tool-sdk/headless";
-import { LayoutTemplate, Save, SquarePlus } from "lucide-solid";
+import { LayoutTemplate, SquarePlus } from "lucide-solid";
 import { createMemo, createSignal, onMount } from "solid-js";
 import {
 	AUTOMATIC,
@@ -45,6 +45,7 @@ import { chosenShape, recentShapes } from "../model/chosen-shape.ts";
 import { type ChosenColour, type ColourRequest, requestColour } from "../model/colour-request.ts";
 import { currentSlide, documentName } from "../model/document.ts";
 import { formatsNow } from "../model/format-text.ts";
+import { undone } from "../model/history.ts";
 import type { GivenLineSettings } from "../model/line-settings.ts";
 import { editedText, selectedObjects } from "../model/object-selection.ts";
 import { type PaletteColour, standardPalette, themePalette } from "../model/palette.ts";
@@ -60,6 +61,7 @@ import { IconButton } from "./icon-button.tsx";
 import { MenuButton } from "./menu-button.tsx";
 import type { MenuAction, MenuEntry, Submenu } from "./menu-list.tsx";
 import { ParagraphToolbar } from "./paragraph-toolbar.tsx";
+import { type HistoryActions, QuickAccess } from "./quick-access.tsx";
 import { type Shortcut, Shortcuts } from "./shortcuts.tsx";
 import { ViewButtons } from "./view-buttons.tsx";
 import { Workspace } from "./workspace.tsx";
@@ -170,6 +172,21 @@ function clipboardActions(
 	};
 }
 
+/** Undo, and Redo or Repeat, named after the changes that they are for. */
+function historyActions(
+	host: Host,
+	{ undo, undoItem, redoItem }: SlidesSessionState["history"],
+	isDisabled: (command: string) => boolean,
+): HistoryActions {
+	const action = commandRunner(host, isDisabled);
+	return {
+		undo: { label: undoItem, shortcut: "Ctrl+Z", ...action("edit.undo") },
+		redo: { label: redoItem, shortcut: "Ctrl+Y", ...action("edit.redo") },
+		changes: undo,
+		isRepeat: undone().length === 0 && !isDisabled("edit.redo"),
+	};
+}
+
 /** The other actions on what is selected, by name, as the Edit menu shows them. */
 function selectionActions(host: Host, isDisabled: (command: string) => boolean) {
 	const action = commandRunner(host, isDisabled);
@@ -179,12 +196,45 @@ function selectionActions(host: Host, isDisabled: (command: string) => boolean) 
 	};
 }
 
-/** What the Edit menu offers but for Select All. */
-function editActions(host: Host, isDisabled: (command: string) => boolean) {
+/** The actions of the Edit menu but for Select All, by name. */
+function editActions(
+	host: Host,
+	history: SlidesSessionState["history"],
+	isDisabled: (command: string) => boolean,
+) {
 	return {
+		history: historyActions(host, history, isDisabled),
 		clipboard: clipboardActions(host, isDisabled),
 		selection: selectionActions(host, isDisabled),
 	};
+}
+
+/** What the Edit menu offers. */
+function editMenu(
+	{ history, clipboard, selection }: ReturnType<typeof editActions>,
+	selectAll: MenuAction,
+): MenuEntry[] {
+	return [
+		history.undo,
+		history.redo,
+		...Object.values(clipboard),
+		unavailable(t("edit.paste-options")),
+		unavailable(t("edit.paste-special")),
+		...Object.values(selection),
+		selectAll,
+		unavailable(t("edit.format-painter")),
+		unavailable(t("edit.lock-format-painter")),
+		unavailable(t("edit.copy-formatting")),
+		unavailable(t("edit.paste-formatting")),
+		unavailable(t("edit.find")),
+		unavailable(t("edit.replace")),
+		unavailable(t("edit.replace-fonts")),
+	];
+}
+
+/** The keys that undo and redo, wherever the focus is. */
+function historyKeys({ undo, redo }: HistoryActions): Shortcut[] {
+	return [undo, redo, { ...redo, shortcut: "F4" }];
 }
 
 /** The keys that copy and delete what is selected. In text being edited, Delete and Backspace delete characters instead. */
@@ -855,6 +905,7 @@ function frameKeys(
 		// Takes the choice back wherever the focus is. Else the part that has the focus answers it.
 		...(chosenShape() === null ? [] : [takeBack]),
 		...actionsIn(arranging.order, arranging.groups),
+		...historyKeys(edits.history),
 		...selectionKeys(edits.selection),
 		...zoomKeys(zoom),
 		turn("Alt+Right", "right"),
@@ -924,7 +975,7 @@ function MenuBar(props: {
 function Toolbars(props: {
 	host: Host;
 	fontBoxes: SlidesSessionState["fontBoxes"];
-	save: MenuAction;
+	quickAccess: { save: MenuAction; history: HistoryActions };
 	slides: ReturnType<typeof slideActions>;
 	text: ReturnType<typeof textActions>;
 	alignments: ReturnType<typeof alignmentActions>;
@@ -940,9 +991,7 @@ function Toolbars(props: {
 	});
 	return (
 		<div class="slides-frame__toolbars">
-			<div role="toolbar" aria-label={t("toolbar.quick-access")}>
-				<IconButton action={props.save} icon={Save} />
-			</div>
+			<QuickAccess session={props.host.session} {...props.quickAccess} />
 			<span class="toolbar__divider" aria-hidden="true" />
 			<div role="toolbar" aria-label={t("toolbar.slides")} class="slides-frame__toolbar">
 				<IconButton action={props.slides.add} icon={SquarePlus} />
@@ -1012,7 +1061,7 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Slid
 	const isDisabled = (command: string) => disabled().has(command);
 	const files = createMemo(() => fileActions(host, isDisabled));
 	const slides = createMemo(() => slideActions(host, isDisabled));
-	const edits = createMemo(() => editActions(host, isDisabled));
+	const edits = createMemo(() => editActions(host, state().history, isDisabled));
 	const text = createMemo(() => textActions(host, new Set(state().pressed), isDisabled));
 	const alignments = createMemo(() => alignmentActions(host, new Set(state().pressed), isDisabled));
 	const arranging = createMemo(() => arrangeActions(host, isDisabled));
@@ -1033,7 +1082,7 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Slid
 			<MenuBar
 				menus={{
 					file: Object.values(files()),
-					edit: [...actionsIn(edits().clipboard, edits().selection), selectAll()],
+					edit: editMenu(edits(), selectAll()),
 					slide: Object.values(slides()),
 					format: formats(),
 					arrange: arrangeMenu(host, arranging(), state().alignTo, isDisabled),
@@ -1044,7 +1093,7 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Slid
 			<Toolbars
 				host={host}
 				fontBoxes={state().fontBoxes}
-				save={files().save}
+				quickAccess={{ save: files().save, history: edits().history }}
 				slides={slides()}
 				text={text()}
 				alignments={alignments()}
