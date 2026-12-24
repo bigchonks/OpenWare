@@ -1,0 +1,6 @@
+.word-count-button {
+	padding-inline: var(--openware-space-2);
+	color: inherit;
+	font-size: inherit;
+	font-variant-numeric: tabular-nums;
+}

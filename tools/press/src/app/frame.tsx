@@ -17,6 +17,7 @@ import { tableSelectMenu } from "../features/table-select/index.ts";
 import { insertingTable, isInTable, tableActions } from "../features/tables/index.ts";
 import { ModeSelect } from "../features/track-changes/index.ts";
 import { UndoButtons, undoActions } from "../features/undo/index.ts";
+import { WordCountButton, wordCountAction } from "../features/word-count/index.ts";
 import {
 	type Host,
 	ProblemAlert,
@@ -139,6 +140,7 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Pres
 			indents: indents(),
 			marks: marks(),
 		});
+	const wordCount = createMemo(() => wordCountAction(props.session, state()));
 	const select: MenuAction = { label: t("edit.select"), submenu: [selectAll] };
 	onMount(() => onCleanup(props.openware.files.onOffered(() => void requestOpen(host))));
 	return (
@@ -156,6 +158,7 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Pres
 				/>
 				<MenuButton label={t("menu.format")} actions={format()} />
 				<MenuButton label={t("menu.layout")} actions={[breaks().menu, ...pageSetup()]} />
+				<MenuButton label={t("menu.review")} actions={[wordCount()]} />
 				<MenuButton label={t("menu.view")} actions={[rulerAction()]} />
 				<Show when={isInTable()}>
 					<MenuButton label={t("tables.menu")} actions={tableMenu()} />
@@ -186,7 +189,9 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Pres
 				<ProblemAlert />
 			</Show>
 			<DocumentArea session={props.session} state={state()} menu={contextMenu()} />
-			<StatusBar status={state().status} />
+			<StatusBar status={state().status}>
+				<WordCountButton text={state().wordCount} action={wordCount()} />
+			</StatusBar>
 			<Dialogs host={host} />
 			<Shortcuts
 				actions={[
@@ -201,6 +206,7 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Pres
 					{ marks: marks() },
 					breaks().keys,
 					links().keys,
+					{ wordCount: wordCount() },
 				].flatMap((each) => Object.values<MenuAction>(each))}
 			/>
 		</main>

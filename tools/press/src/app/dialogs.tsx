@@ -3,6 +3,7 @@ import { LinkDialog } from "../features/links/index.ts";
 import { requestSave, SaveAsDialog } from "../features/save/index.ts";
 import { CellsDialog } from "../features/table-rows/index.ts";
 import { InsertTableDialog } from "../features/tables/index.ts";
+import { WordCountDialog } from "../features/word-count/index.ts";
 import { type Host, SaveChangesDialog } from "../features/workspace/index.ts";
 
 /** The dialogs of every feature, each shown while its feature asks for something. */
@@ -15,6 +16,7 @@ export function Dialogs(props: { host: Host }) {
 			<InsertTableDialog session={props.host.session} />
 			<CellsDialog session={props.host.session} />
 			<LinkDialog session={props.host.session} />
+			<WordCountDialog session={props.host.session} />
 		</>
 	);
 }

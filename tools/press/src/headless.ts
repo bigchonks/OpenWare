@@ -16,6 +16,11 @@ import { isInTable, startTableChoices, commands as tables } from "./features/tab
 import { commands as text } from "./features/text/state.ts";
 import { commands as tracking } from "./features/track-changes/state.ts";
 import { commands as undoing } from "./features/undo/state.ts";
+import {
+	startWordCount,
+	commands as wordCounting,
+	wordCountText,
+} from "./features/word-count/state.ts";
 import { openFile, startSession, commands as workspace } from "./features/workspace/state.ts";
 import { type Arguments, type Command, Question } from "./model/command.ts";
 import { problem, setProblem } from "./model/document.ts";
@@ -27,6 +32,8 @@ import { t } from "./text.ts";
 export type PressSessionState = ReturnType<typeof documentState> & {
 	/** What the status bar's Status reads. */
 	readonly status: string;
+	/** What the status bar's word count reads. */
+	readonly wordCount: string;
 	readonly disabled: readonly string[];
 	/** The names of the toggle buttons that read as pressed. */
 	readonly pressed: readonly string[];
@@ -55,6 +62,7 @@ const COMMANDS = new Map<string, Command>(
 		...undoing,
 		...finding,
 		...tracking,
+		...wordCounting,
 		"dialog.settings": { run: dialogSettings },
 	}),
 );
@@ -93,12 +101,14 @@ function state(): PressSessionState {
 	return {
 		...document,
 		status: statusText(document),
+		wordCount: wordCountText(),
 		disabled: disabledCommands(),
 		pressed: pressedButtons(),
 		problem: problem(),
 		menus: [
 			...[t("menu.file"), t("menu.edit"), t("menu.insert")],
-			...[t("menu.format"), t("menu.layout"), t("menu.view")],
+			...[t("menu.format"), t("menu.layout")],
+			...[t("menu.review"), t("menu.view")],
 			...(isInTable() ? [t("tables.menu")] : []),
 		],
 		search: searchState(),
@@ -138,6 +148,7 @@ export async function createSession(): Promise<HeadlessSession<PressSessionState
 	startFontChoices();
 	startTableChoices();
 	startSearch();
+	startWordCount();
 	await settleLayout();
 	return {
 		open: ([file]) =>
