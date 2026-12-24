@@ -1,8 +1,7 @@
 import { currentDocument, selection } from "./document.ts";
 import { holdsObject } from "./drawing.ts";
-import type { OpenDocument } from "./open-document.ts";
+import type { OpenDocument, OpenSection } from "./open-document.ts";
 import { isCell, storyAt, type Where } from "./places.ts";
-import type { Section } from "./sections.ts";
 import { rangeOf, type Selection } from "./selection.ts";
 
 /** The place, from 0, of the section that a paragraph of a text is in, or undefined in a text box or a note. */
@@ -42,7 +41,7 @@ function touchedPlaces(document: OpenDocument, selected: Selection): Set<number 
  * The sections that the selection touches: the cursor's, a selected object's or that of the header
  * being edited. None while the cursor is in a text box or a note.
  */
-export function selectedSections(): Section[] {
+export function selectedSections(): OpenSection[] {
 	const document = currentDocument();
 	const places = touchedPlaces(document, selection());
 	return document.sections.filter((_, place) => places.has(place));

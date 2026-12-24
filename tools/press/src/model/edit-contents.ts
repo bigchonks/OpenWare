@@ -1,14 +1,16 @@
 import type { PressPlace } from "@openware/tool-sdk/headless";
 import { t } from "../text.ts";
 import { bookmarkNamed } from "./bookmarks.ts";
+import { buildingBlock } from "./building-block.ts";
 import { changeParagraphs } from "./change-paragraphs.ts";
 import { CONTENTS_GALLERY, type ContentsTable, contentsAt, contentsTables } from "./contents.ts";
 import { contentsParagraphs, entryParagraph, entryStyle, withStyles } from "./contents-entries.ts";
 import { splitSpans, textRuns } from "./edit-inline.ts";
 import { type Change, replaceRange } from "./edit-text.ts";
+import { resultChanges } from "./field-results.ts";
 import type { DocumentField } from "./fields.ts";
 import { formattingMarks } from "./formatting-marks.ts";
-import { type Piece, readElements, readInline } from "./inline.ts";
+import { readElements, readInline } from "./inline.ts";
 import { type Layout, layOut } from "./layout.ts";
 import { lineAt } from "./movement.ts";
 import { type OpenDocument, openDocument } from "./open-document.ts";
@@ -98,18 +100,6 @@ function blocksOf({ control, paragraphs, field }: ContentsTable) {
 	}
 	const blocks = control === undefined ? [] : [control];
 	return { blocks, kept: { before: [], after: paragraphs.flatMap(sectionEnd) } };
-}
-
-/** The content control of a table of contents. */
-function contentsControl(content: readonly XmlElement[]): XmlElement {
-	const kind = element("w:docPartObj", {}, [
-		element("w:docPartGallery", { "w:val": CONTENTS_GALLERY }),
-		element("w:docPartUnique"),
-	]);
-	return element("w:sdt", {}, [
-		element("w:sdtPr", {}, [kind]),
-		element("w:sdtContent", {}, content),
-	]);
 }
 
 /** A text that typing takes the place of. */
@@ -203,7 +193,7 @@ export function insertContents(
 		...textRuns(headingOf(design), undefined),
 	]);
 	const { paragraph, blocks, kept } = site.roomIn(document);
-	const control = contentsControl([heading, ...listed.paragraphs]);
+	const control = buildingBlock(CONTENTS_GALLERY, [heading, ...listed.paragraphs]);
 	const added = [...kept.before, control, ...kept.after];
 	const written = withBlocksReplaced(document, paragraph.story, blocks, added);
 	const number = paragraph.number + kept.before.length;
@@ -244,21 +234,13 @@ function pageReferences({ element: whole }: ParagraphBlock) {
 	});
 }
 
-/** What makes the pieces of a field's result read another text, in the formatting of the first. */
-function textChanges(story: Story, pieces: readonly Piece[], text: string) {
-	return pieces.map(({ element: written }, at) => {
-		const own = element("w:t", { "xml:space": "preserve" }, [text]);
-		return [{ element: written, story }, () => (at === 0 ? [own] : [])] as const;
-	});
-}
-
 /** The changes to the page numbers of a table that are not those of the layout. */
 function numberChanges(layout: Layout, { paragraphs }: ContentsTable) {
 	return paragraphs.flatMap((paragraph) =>
 		pageReferences(paragraph).flatMap(({ mark, pieces }) => {
 			const page = String(pageOfMark(layout, mark) ?? "");
 			const isSame = pieces.map(({ text }) => text).join("") === page;
-			return page === "" || isSame ? [] : textChanges(paragraph.story, pieces, page);
+			return page === "" || isSame ? [] : resultChanges(paragraph.story, pieces, page);
 		}),
 	);
 }

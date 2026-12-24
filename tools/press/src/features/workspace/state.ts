@@ -3,6 +3,7 @@ import type { HeadlessFile, HeadlessSession } from "@openware/tool-sdk/headless"
 import { createSignal } from "solid-js";
 import { choice } from "../../model/arguments.ts";
 import { type Command, type Commands, Question } from "../../model/command.ts";
+import { withClock } from "../../model/date-fields.ts";
 import { documentName, hasUnsavedChanges, openPackage } from "../../model/document.ts";
 import { fontVersion, loadedFonts } from "../../model/fonts.ts";
 import { setFormattingMarks } from "../../model/formatting-marks.ts";
@@ -41,7 +42,8 @@ function readFile({ name, bytes }: HeadlessFile): OfficePackage {
 export function openFile(file: HeadlessFile): void {
 	const pack = readFile(file);
 	const type = contentTypeOf(pack, openDocument(pack).main);
-	openPackage(file.name, type.includes(".template.") ? "dotx" : "docx", pack);
+	const current = withClock(openDocument(pack), new Date());
+	openPackage(file.name, type.includes(".template.") ? "dotx" : "docx", current);
 }
 
 const newDocument: Command = {

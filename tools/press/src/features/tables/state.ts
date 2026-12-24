@@ -7,7 +7,7 @@ import { applyEdit, currentDocument, mode, selection, typingFormat } from "../..
 import { replaceRange } from "../../model/edit-text.ts";
 import { type AutoFit, insertTable } from "../../model/insert-table.ts";
 import type { MenuAction } from "../../model/menu-action.ts";
-import { isCell, type Where } from "../../model/places.ts";
+import { objectAround } from "../../model/places.ts";
 import { isEmpty, rangeOf } from "../../model/selection.ts";
 import { cursorCell, goToNextCell, goToPreviousCell } from "../../model/table-cells.ts";
 import { MOST_CELLS, MOST_COLUMNS, MOST_ROWS } from "../../model/table-limits.ts";
@@ -90,17 +90,11 @@ function tableSettings(args: Arguments): TableSettings {
 	};
 }
 
-/** Whether a text is an object's, or a cell of a table in one. */
-function isInObject(where: Where): boolean {
-	if (where === null) return false;
-	return isCell(where) ? isInObject(where.in ?? null) : "object" in where;
-}
-
 /** Whether no table can go where the selection is: while Viewing, with something selected, and in objects. */
 function hasNoPlace(): boolean {
 	const selected = selection();
 	if (mode() === "Viewing" || selected.kind !== "text") return true;
-	return !isEmpty(selected) || isInObject(selected.in);
+	return !isEmpty(selected) || objectAround(selected.in) !== undefined;
 }
 
 function insertAtCursor(settings: TableSettings): void {

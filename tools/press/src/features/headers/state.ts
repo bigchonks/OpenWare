@@ -4,6 +4,8 @@ import { wholeNumber } from "../../model/arguments.ts";
 import { withHeaderAt } from "../../model/blank-headers.ts";
 import type { Arguments, Command, Commands } from "../../model/command.ts";
 import { type CommandState, commandActions, runCommand } from "../../model/command-actions.ts";
+import { cursorPage, laidPageAt } from "../../model/cursor-page.ts";
+import { designSample } from "../../model/design-sample.ts";
 import {
 	applyEdit,
 	bodySelection,
@@ -17,10 +19,8 @@ import {
 import { editedHeader } from "../../model/edited-header.ts";
 import { ensureBuiltInStyle } from "../../model/ensure-built-in-style.ts";
 import {
-	DESIGN_COLOURS,
 	designContent,
 	designProperties,
-	designText,
 	HEADER_DESIGNS,
 	type HeaderDesign,
 	type HeaderDesignName,
@@ -33,18 +33,16 @@ import {
 	isSameHeader,
 } from "../../model/header-place.ts";
 import { readElements, spansWithin } from "../../model/inline.ts";
-import type { LaidPage } from "../../model/layout.ts";
 import type { MenuAction } from "../../model/menu-action.ts";
 import { isBlank } from "../../model/open-document.ts";
 import { type OfficePackage, readPart, withPart } from "../../model/package.ts";
 import { lengthOf, storyAt } from "../../model/places.ts";
 import { cursorAt, cursorPlace, type Selection } from "../../model/selection.ts";
-import { currentLayout, firstPageOf, linkedKinds, selectedPage } from "../../model/state.ts";
+import { currentLayout, firstPageOf, linkedKinds } from "../../model/state.ts";
 import { paragraphsWithin } from "../../model/stories.ts";
 import { watermarkRuns } from "../../model/watermarks.ts";
 import { element, findChild, withChildren, type XmlElement } from "../../model/xml.ts";
 import { t } from "../../text.ts";
-import { samplePicture } from "./logic/sample-picture.ts";
 
 const EDIT = { header: "header.edit", footer: "header.edit-footer" } as const;
 const INSERT = { header: "header.insert", footer: "header.insert-footer" } as const;
@@ -59,17 +57,6 @@ const ORDER = ["first", "primary", "even"] as const;
 /** Whether the cursor is in a header or footer. */
 export function isInHeader(): boolean {
 	return editedHeader() !== undefined;
-}
-
-/** The place, from 0, of the page that the cursor is on. */
-function cursorPage(): number {
-	return selectedPage(currentLayout(), selection()) - 1;
-}
-
-function pageAt(index: number): LaidPage {
-	const page = currentLayout().pages[index];
-	if (page === undefined) throw new Error(t("problem.no-page", { number: index + 1 }));
-	return page;
 }
 
 /** Puts the cursor at the start of a header or footer, on the page given. */
@@ -88,7 +75,7 @@ function editCommand(side: HeaderSide): Command {
 	return {
 		run: (args) => {
 			const page = args.page === undefined ? cursorPage() : wholeNumber(args, "page") - 1;
-			enter(pageAt(page)[side].place, page);
+			enter(laidPageAt(page)[side].place, page);
 		},
 	};
 }
@@ -180,7 +167,7 @@ function firstPrompt(place: HeaderPlace, content: readonly XmlElement[]): Select
 
 function insertDesign(side: HeaderSide, design: HeaderDesign): void {
 	const page = cursorPage();
-	const { place } = pageAt(page)[side];
+	const { place } = laidPageAt(page)[side];
 	let content: readonly XmlElement[] = [];
 	const pack = withOnly(place, (styled, style) => {
 		content = designContent(design, styled, currentLayout().pages.length);
@@ -204,7 +191,7 @@ function isMissing({ kind, section, side }: HeaderPlace): boolean {
 }
 
 function removeText(side: HeaderSide): void {
-	const { place } = pageAt(cursorPage())[side];
+	const { place } = laidPageAt(cursorPage())[side];
 	if (isMissing(place)) return;
 	const isEdited = isSameHeader(editedHeader(), place);
 	const start = cursorAt({ in: headerIn(place), paragraph: 1, offset: 0 });
@@ -256,25 +243,6 @@ export function editHeader(session: HeadlessSession, { side, page }: PointedHead
 	void runCommand(session, EDIT[side], { page: page + 1 });
 }
 
-/** A design drawn with the document's colours. */
-function sampleOf({ parts, look, line, fill }: HeaderDesign, side: HeaderSide): string {
-	const { colours } = currentDocument().looks.theme;
-	const colourOf = (colour: keyof typeof DESIGN_COLOURS) => colours[DESIGN_COLOURS[colour]];
-	return samplePicture({
-		texts: parts.map(({ at, pieces }) => ({
-			at,
-			pieces: pieces.map((piece) => {
-				const own = { ...look, ...piece.look };
-				const text = designText(piece, 1, currentLayout().pages.length);
-				return { ...own, text, colour: colourOf(own.colour) };
-			}),
-		})),
-		line: line && { ...line, colour: colourOf(line.colour) },
-		fill: fill && colourOf(fill),
-		isLineAbove: side === "footer",
-	});
-}
-
 /** The items of Insert > Header or Insert > Footer. */
 function sideMenu(session: HeadlessSession, state: CommandState, side: HeaderSide): MenuAction {
 	const { plain } = commandActions(session, state);
@@ -284,7 +252,7 @@ function sideMenu(session: HeadlessSession, state: CommandState, side: HeaderSid
 		...plain(INSERT[side], HEADER_DESIGNS[design].name()),
 		// Drawn only once the menu is open.
 		get picture() {
-			return sampleOf(HEADER_DESIGNS[design], side);
+			return designSample(HEADER_DESIGNS[design], side);
 		},
 		run: () => void runCommand(session, INSERT[side], { design }),
 	}));

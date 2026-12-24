@@ -1,3 +1,4 @@
+import { textRuns } from "./edit-inline.ts";
 import { element, type XmlElement } from "./xml.ts";
 
 /** A run that holds one mark of a field, or its code. */
@@ -18,4 +19,9 @@ export function fieldStart(code: string, look?: XmlElement): XmlElement[] {
 /** The run after the result of a field. */
 export function fieldEnd(look?: XmlElement): XmlElement {
 	return fieldMark("end", look);
+}
+
+/** The runs of a field that reads `result` until it is updated. */
+export function fieldRuns(code: string, result: string, look?: XmlElement): XmlElement[] {
+	return [...fieldStart(code, look), ...textRuns(result, look), fieldEnd(look)];
 }

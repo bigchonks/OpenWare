@@ -6,6 +6,8 @@ interface SampleText {
 	readonly bold?: boolean;
 	readonly capitals?: boolean;
 	readonly spread?: number;
+	/** The colour behind it. */
+	readonly background?: string | undefined;
 }
 
 /** A header or footer as its sample shows it. */
@@ -29,6 +31,10 @@ const BASELINE = 20;
 const LINE_EDGE = 5;
 /** How much smaller than in the document the text is. */
 const SCALE = 0.9;
+/** About how wide a character is, and how far what is behind it reaches above and below the baseline, in sizes of the text. */
+const CHARACTER = 0.45;
+const ABOVE = 1;
+const BELOW = 0.35;
 
 const ENTITIES: Readonly<Record<string, string>> = { "&": "&amp;", "<": "&lt;", ">": "&gt;" };
 
@@ -47,6 +53,18 @@ function pieceMarkup({ text, size, colour, bold, capitals, spread = 0 }: SampleT
 	const weight = bold ? "bold" : "normal";
 	const look = `font-size="${size * SCALE}" font-weight="${weight}" letter-spacing="${spread}"`;
 	return `<tspan ${look} fill="${colour}">${shown}</tspan>`;
+}
+
+/** What is drawn behind a text whose pieces all have one background. */
+function backgroundMarkup({ at, pieces }: Sample["texts"][number]): string {
+	const [first] = pieces;
+	if (first?.background === undefined) return "";
+	const size = first.size * SCALE;
+	const width = pieces.map(({ text }) => text).join("").length * CHARACTER * size;
+	const { x, anchor } = PLACES[at];
+	const left = x - { start: 0, middle: width / 2, end: width }[anchor];
+	const box = `x="${left}" y="${BASELINE - ABOVE * size}" width="${width}"`;
+	return `<rect ${box} height="${(ABOVE + BELOW) * size}" fill="${first.background}"/>`;
 }
 
 function lineMarkup({ line, isLineAbove }: Sample): string {
@@ -68,7 +86,8 @@ export function samplePicture(sample: Sample): string {
 	const texts = sample.texts.map(({ at, pieces }) => {
 		const { x, anchor } = PLACES[at];
 		const place = `x="${x}" y="${BASELINE}" text-anchor="${anchor}" xml:space="preserve"`;
-		return `<text ${place}>${pieces.map(pieceMarkup).join("")}</text>`;
+		const text = `<text ${place}>${pieces.map(pieceMarkup).join("")}</text>`;
+		return `${backgroundMarkup({ at, pieces })}${text}`;
 	});
 	const drawn = sample.fill === undefined ? lineMarkup(sample) : fillMarkup(sample);
 	const markup = [

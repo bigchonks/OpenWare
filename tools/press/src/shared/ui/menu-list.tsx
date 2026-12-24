@@ -5,6 +5,7 @@ import {
 	For,
 	Index,
 	Match,
+	onMount,
 	Show,
 	Switch,
 } from "solid-js";
@@ -37,6 +38,11 @@ function keepInWindow(list: HTMLElement, isSubmenu: boolean): void {
 	const x = Math.min(left, Math.max(0, right - clientWidth));
 	const y = Math.min(top, Math.max(0, bottom - clientHeight));
 	if (x > 0 || y > 0) list.style.translate = `${-x}px ${-y}px`;
+}
+
+/** Keeps a list inside the window as its pictures load, which have no height before. Their loading tells only those who listen on the way down. */
+function keepWithPictures(list: HTMLElement | undefined, isSubmenu: boolean): void {
+	list?.addEventListener("load", () => keepInWindow(list, isSubmenu), { capture: true });
 }
 
 /** Names an action, its sample, detail and shortcut shown beside the name and left out of the accessible name. */
@@ -264,6 +270,7 @@ export function MenuList(props: {
 		keepInWindow(list, props.isSubmenu === true);
 		(itemsOf(list)[0] ?? list).focus();
 	});
+	onMount(() => keepWithPictures(list, props.isSubmenu === true));
 	const closingKeys = () => (props.isSubmenu ? ["Escape", "ArrowLeft"] : ["Escape"]);
 	const onKeyDown = (event: KeyboardEvent & { currentTarget: HTMLElement }) => {
 		if (event.defaultPrevented) return;

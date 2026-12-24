@@ -1,10 +1,11 @@
+import { galleryOf } from "./building-block.ts";
 import { type DocumentField, fieldsIn } from "./fields.ts";
 import type { OpenDocument } from "./open-document.ts";
 import { paragraphAt } from "./places.ts";
 import { remembered } from "./remembered.ts";
 import { cursorPlace, type Selection } from "./selection.ts";
 import { type ParagraphBlock, paragraphsWithin } from "./stories.ts";
-import { childElements, findChild, type XmlElement } from "./xml.ts";
+import { childElements, type XmlElement } from "./xml.ts";
 
 /** What files call the kind of content control that a table of contents is in. */
 export const CONTENTS_GALLERY = "Table of Contents";
@@ -20,8 +21,7 @@ export interface ContentsTable {
 }
 
 function isContentsControl(holder: XmlElement): boolean {
-	const gallery = findChild(holder, "w:sdtPr/w:docPartObj/w:docPartGallery");
-	return holder.name === "w:sdt" && gallery?.attributes["w:val"] === CONTENTS_GALLERY;
+	return galleryOf(holder) === CONTENTS_GALLERY;
 }
 
 /** Whether a field lists the document's headings. One with \a or \c lists its captions. */

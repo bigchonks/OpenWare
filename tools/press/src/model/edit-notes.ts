@@ -1,10 +1,10 @@
 import type { PressPlace } from "@openware/tool-sdk/headless";
 import { changeParagraphs } from "./change-paragraphs.ts";
-import { replaceStretch, textRuns } from "./edit-inline.ts";
+import { textRuns } from "./edit-inline.ts";
 import type { Change } from "./edit-text.ts";
 import { ensureBuiltInStyle } from "./ensure-built-in-style.ts";
 import { ensurePart } from "./ensure-part.ts";
-import { readInline } from "./inline.ts";
+import { insertedAt } from "./insert-runs.ts";
 import type { NoteKind } from "./note-place.ts";
 import { noteStart } from "./notes.ts";
 import { type OpenDocument, openDocument } from "./open-document.ts";
@@ -102,12 +102,7 @@ function addNote(document: OpenDocument, kind: NoteKind) {
 export function insertNote(document: OpenDocument, place: PressPlace, kind: NoteKind): Change {
 	const { id, pack: holder, reference } = addNote(document, kind);
 	const block = paragraphAt(document, place);
-	const stretch = { from: place.offset, to: place.offset };
-	const marked = (paragraph: XmlElement) => {
-		const own = childElements(paragraph).filter(({ name }) => name === "w:pPr");
-		const content = replaceStretch(readInline(paragraph).spans, stretch, [reference]);
-		return withChildren(paragraph, [...own, ...content]);
-	};
+	const marked = insertedAt(place.offset, [reference]);
 	const pack = changeParagraphs({ pack: holder }, new Map([[block, marked]]));
 	const added = openDocument(pack).notes[kind].find((note) => note.id === id);
 	if (added === undefined) throw new Error("The new note has no mark in the text");

@@ -1,6 +1,6 @@
 import type { OpenDocument } from "./open-document.ts";
 import { type OfficePackage, readPart, withPart } from "./package.ts";
-import type { ParagraphBlock } from "./stories.ts";
+import type { Story } from "./stories.ts";
 import {
 	childElements,
 	element,
@@ -25,6 +25,12 @@ export function changeProperties(
 	const own = change(findChild(holder, name) ?? element(name));
 	const content = childElements(holder).filter((each) => each.name !== name);
 	return withChildren(holder, own.children.length === 0 ? content : [own, ...content]);
+}
+
+/** An element of a package that changes, and the text whose part holds it. */
+interface Changed {
+	readonly element: XmlElement;
+	readonly story: Pick<Story, "part">;
 }
 
 /**
@@ -52,7 +58,7 @@ function rewritten(
 /** The document's package with some of its paragraphs or cells changed, whichever texts they are in. */
 export function changeParagraphs(
 	{ pack }: Pick<OpenDocument, "pack">,
-	changes: ReadonlyMap<Pick<ParagraphBlock, "element" | "story">, ParagraphReplacement>,
+	changes: ReadonlyMap<Changed, ParagraphReplacement>,
 ): OfficePackage {
 	const byPart = Map.groupBy(changes, ([{ story }]) => story.part);
 	return [...byPart].reduce((changed, [part, each]) => {

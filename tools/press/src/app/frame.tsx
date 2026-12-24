@@ -14,6 +14,7 @@ import { indentActions } from "../features/indents/index.ts";
 import { linkActions, linking } from "../features/links/index.ts";
 import { pageSetupActions } from "../features/margins/index.ts";
 import { definingNumber, numberingActions } from "../features/numbering/index.ts";
+import { pageNumberActions } from "../features/page-numbers/index.ts";
 import { rulerAction } from "../features/ruler-gridlines/index.ts";
 import { openSaveAs, requestSave, savingAs } from "../features/save/index.ts";
 import { spacingActions } from "../features/spacing/index.ts";
@@ -114,6 +115,17 @@ function tableMenus(session: HeadlessSession, state: PressSessionState) {
 	};
 }
 
+/** The actions for headers and footers, and for the page numbers that go into them and the text. */
+function headerMenus(session: HeadlessSession, state: PressSessionState) {
+	const headers = headerActions(session, state);
+	const numbers = pageNumberActions(session, state);
+	return {
+		...headers,
+		insert: [...headers.insert, numbers.menu],
+		keys: { ...headers.keys, ...numbers.keys },
+	};
+}
+
 function selectAllAction(session: HeadlessSession): MenuAction {
 	return {
 		label: t("edit.select-all"),
@@ -151,7 +163,7 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Pres
 	const links = createMemo(() => linkActions(props.session, state()));
 	const contents = createMemo(() => contentsActions(props.session, state()));
 	const footnotes = createMemo(() => footnoteActions(props.session, state()));
-	const headers = createMemo(() => headerActions(props.session, state()));
+	const headers = createMemo(() => headerMenus(props.session, state()));
 	const contextMenu = () => [...links().context(), ...footnotes().context(), ...tables().context];
 	const wordCount = createMemo(() => wordCountAction(props.session, state()));
 	const spelling = createMemo(() => spellingActions(props.session, state()));

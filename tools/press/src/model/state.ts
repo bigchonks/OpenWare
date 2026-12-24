@@ -7,7 +7,6 @@ import type {
 	PressLink,
 	PressNote,
 	PressObject,
-	PressPage,
 	PressParagraph,
 	PressRange,
 	PressRun,
@@ -27,14 +26,13 @@ import { shownLooks } from "./format-text.ts";
 import { formattingMarks } from "./formatting-marks.ts";
 import { type HeaderPlace, type HeaderSide, headerPlace, isSameHeader } from "./header-place.ts";
 import { readInline } from "./inline.ts";
-import { type Layout, layOut, type PlacedLine, type PlacedObject } from "./layout.ts";
-import type { Line } from "./lines.ts";
+import { type Layout, layOut, type PlacedObject } from "./layout.ts";
 import { linksIn } from "./links.ts";
 import type { LookedPiece } from "./looks.ts";
 import { lineAt } from "./movement.ts";
 import { markPlace, type Note, noteText } from "./notes.ts";
 import type { OpenDocument, OpenSection } from "./open-document.ts";
-import { type PageNumbers, pageFieldText } from "./page-fields.ts";
+import { pageStates } from "./page-states.ts";
 import { storyAt } from "./places.ts";
 import { type CellSelection, cursorPlace, rangeOf, type Selection } from "./selection.ts";
 import { type ParagraphBlock, paragraphsWithin, type Story, type TableBlock } from "./stories.ts";
@@ -172,48 +170,6 @@ function sectionStates({ body, sections }: OpenDocument) {
 		linkedHeaders: linkedKinds(section, index + 1, "header"),
 		linkedFooters: linkedKinds(section, index + 1, "footer"),
 	}));
-}
-
-/** The part of a piece of text that a line shows, a field that tells of pages reading as it does on that page. */
-function shownPart(piece: LookedPiece, { start, end }: Line, numbers?: PageNumbers): string {
-	const field = pageFieldText(piece, numbers);
-	if (field !== undefined) return start <= piece.start && piece.start < end ? field : "";
-	return piece.text.slice(Math.max(0, start - piece.start), Math.max(0, end - piece.start));
-}
-
-/** The text of a page's lines, "\n" between paragraphs, without breaks and the hidden text that does not show. */
-function textOf(layout: Layout, lines: readonly PlacedLine[], numbers?: PageNumbers): string {
-	const parts: string[] = [];
-	let block: ParagraphBlock | undefined;
-	for (const { box } of lines) {
-		const { pieces } = layout.document.looks.paragraph(box.block);
-		const text = pieces
-			.filter((piece) => !piece.look.hidden || layout.showsMarks)
-			.map((piece) => shownPart(piece, box.line, numbers))
-			.join("")
-			.replaceAll("\f", "");
-		if (block === box.block) parts[parts.length - 1] += text;
-		else parts.push(text);
-		({ block } = box);
-	}
-	return parts.join("\n");
-}
-
-type PageState = Pick<
-	PressPage,
-	"section" | "width" | "height" | "margins" | "text" | "header" | "footer"
->;
-
-function pageStates(layout: Layout): PageState[] {
-	return layout.pages.map(({ section, width, height, margins, body, header, footer }, page) => {
-		const numbers = layout.numbersOn(page);
-		return {
-			...{ section, width, height, margins },
-			text: textOf(layout, body.lines),
-			header: textOf(layout, header.lines, numbers),
-			footer: textOf(layout, footer.lines, numbers),
-		};
-	});
 }
 
 /** The objects in line in the order of the text, then the floating ones from back to front. */

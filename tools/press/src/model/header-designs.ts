@@ -1,6 +1,7 @@
 import { t } from "../text.ts";
 import { coreProperty } from "./core-properties.ts";
-import { fieldEnd, fieldStart } from "./field-runs.ts";
+import { textRuns } from "./edit-inline.ts";
+import { fieldRuns } from "./field-runs.ts";
 import type { HeaderSide } from "./header-place.ts";
 import type { OfficePackage } from "./package.ts";
 import { twipsOf } from "./units.ts";
@@ -24,10 +25,12 @@ interface DesignLook {
 	readonly capitals?: boolean;
 	/** Points added between its characters. */
 	readonly spread?: number;
+	/** The colour behind its characters. */
+	readonly shade?: DesignColour;
 }
 
 /** A piece of a design's text: words of its own, something to fill in, or a field. */
-type DesignPiece = { readonly look?: Partial<DesignLook> } & (
+export type DesignPiece = { readonly look?: Partial<DesignLook> } & (
 	| { readonly kind: "text"; readonly text: () => string }
 	| { readonly kind: "prompt"; readonly prompt: Prompt }
 	| { readonly kind: "field"; readonly code: "PAGE" | "NUMPAGES" }
@@ -181,7 +184,13 @@ function setting(name: string, value?: string | number): XmlElement {
 	return element(name, { "w:val": value });
 }
 
-function runProperties({ size, colour, bold, capitals, spread }: DesignLook): XmlElement {
+/** The shading in a theme colour of text or a paragraph. */
+function shading(colour: DesignColour): XmlElement {
+	const plain = { "w:val": "clear", "w:color": "auto", "w:fill": "auto" };
+	return element("w:shd", { ...plain, "w:themeFill": colour });
+}
+
+function runProperties({ size, colour, bold, capitals, spread, shade }: DesignLook): XmlElement {
 	return element("w:rPr", {}, [
 		...(bold ? [setting("w:b"), setting("w:bCs")] : []),
 		...(capitals ? [setting("w:caps")] : []),
@@ -189,16 +198,8 @@ function runProperties({ size, colour, bold, capitals, spread }: DesignLook): Xm
 		...(spread === undefined ? [] : [setting("w:spacing", twipsOf(spread))]),
 		setting("w:sz", size * 2),
 		setting("w:szCs", size * 2),
+		...(shade === undefined ? [] : [shading(shade)]),
 	]);
-}
-
-function textRun(text: string, look: XmlElement): XmlElement {
-	return element("w:r", {}, [look, element("w:t", { "xml:space": "preserve" }, [text])]);
-}
-
-/** The runs of a field that reads `result` until its page is laid out. */
-function fieldRuns(code: string, result: string, look: XmlElement): XmlElement[] {
-	return [...fieldStart(code, look), textRun(result, look), fieldEnd(look)];
 }
 
 /** The content control of a prompt, which shows the document's property where that is set. */
@@ -225,8 +226,18 @@ function promptControl(prompt: Prompt, pack: OfficePackage, look: XmlElement): X
 		...(property === undefined ? [] : [element("w:dataBinding", binding)]),
 		prompt === "date" ? date : element("w:text"),
 	]);
-	const content = element("w:sdtContent", {}, [textRun(value || text(), look)]);
+	const content = element("w:sdtContent", {}, textRuns(value || text(), look));
 	return element("w:sdt", {}, [properties, content]);
+}
+
+/** The runs of a piece of a design that is no prompt, its fields reading as on the first page of `pages`. */
+export function pieceRuns(
+	piece: Exclude<DesignPiece, { kind: "prompt" }>,
+	pages: number,
+	look: XmlElement | undefined,
+): XmlElement[] {
+	const text = designText(piece, 1, pages);
+	return piece.kind === "text" ? textRuns(text, look) : fieldRuns(piece.code, text, look);
 }
 
 /** What stands in the paragraph of a design, the page count of its fields being `pages`. */
@@ -235,7 +246,6 @@ export function designContent(
 	pack: OfficePackage,
 	pages: number,
 ): XmlElement[] {
-	const plain = runProperties(look);
 	return parts.flatMap(({ at, pieces }) => {
 		const tab = element("w:ptab", {
 			"w:relativeTo": "margin",
@@ -245,10 +255,9 @@ export function designContent(
 		const content = pieces.flatMap((piece) => {
 			const own = runProperties({ ...look, ...piece.look });
 			if (piece.kind === "prompt") return [promptControl(piece.prompt, pack, own)];
-			const text = designText(piece, 1, pages);
-			return piece.kind === "text" ? [textRun(text, own)] : fieldRuns(piece.code, text, own);
+			return pieceRuns(piece, pages, own);
 		});
-		return at === "left" ? content : [element("w:r", {}, [plain, tab]), ...content];
+		return at === "left" ? content : [element("w:r", {}, [runProperties(look), tab]), ...content];
 	});
 }
 
@@ -272,9 +281,6 @@ export function designProperties(
 		const lines = sides.map((each) => element(`w:${each}`, attributes));
 		own.push(element("w:pBdr", {}, lines));
 	}
-	if (fill !== undefined) {
-		const shading = { "w:val": "clear", "w:color": "auto", "w:fill": "auto" };
-		own.push(element("w:shd", { ...shading, "w:themeFill": fill }));
-	}
+	if (fill !== undefined) own.push(shading(fill));
 	return element("w:pPr", {}, own);
 }

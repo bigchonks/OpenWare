@@ -159,6 +159,16 @@ export function applyEdit(edit: Edit): void {
 	});
 }
 
+/** Puts a package in place of the document's in which only what its fields read is new. That is no change of the user's: there is nothing to undo or to save. */
+export function refreshPackage(refreshed: OfficePackage, selected: Selection): void {
+	batch(() => {
+		if (!hasUnsavedChanges()) setSavedPack(refreshed);
+		setPack(refreshed);
+		if (isJustChanged()) setChangedAt(selected);
+		setSelection(selected);
+	});
+}
+
 /** The names of the changes Undo can take back, the newest first. */
 export function undoNames(): string[] {
 	return undoSteps()

@@ -35,6 +35,13 @@ export function isInBody(where: Where): boolean {
 	return where === null || (isCell(where) && isInBody(where.in ?? null));
 }
 
+/** The object that a text, or the table it is a cell of, is in, or undefined for any other. */
+export function objectAround(where: Where): string | undefined {
+	if (where === null) return undefined;
+	if (isCell(where)) return objectAround(where.in ?? null);
+	return "object" in where ? where.object : undefined;
+}
+
 /** The text that `in` names, however it was given. Throws when the document has none there. */
 function findStory(document: OpenDocument, where: unknown, depth = 0): Story {
 	if (where === undefined || where === null) return document.body;

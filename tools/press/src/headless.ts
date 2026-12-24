@@ -12,6 +12,7 @@ import { commands as indenting } from "./features/indents/state.ts";
 import { commands as linking } from "./features/links/state.ts";
 import { commands as pageSetup } from "./features/margins/state.ts";
 import { commands as numbering, startNumberChoices } from "./features/numbering/state.ts";
+import { commands as numberingPages } from "./features/page-numbers/state.ts";
 import { saveDocument, saveSettings } from "./features/save/state.ts";
 import { commands as selecting } from "./features/selection/state.ts";
 import { commands as spacing } from "./features/spacing/state.ts";
@@ -36,6 +37,7 @@ import { openFile, startSession, commands as workspace } from "./features/worksp
 import { type Arguments, type Command, Question } from "./model/command.ts";
 import { loadWantedDictionaries } from "./model/dictionaries.ts";
 import { problem, setProblem } from "./model/document.ts";
+import { followPages } from "./model/follow-pages.ts";
 import { loadWantedFonts } from "./model/fonts.ts";
 import { currentLayout, documentState } from "./model/state.ts";
 import { t } from "./text.ts";
@@ -73,6 +75,7 @@ const COMMANDS = new Map<string, Command>(
 		...marking,
 		...breaking,
 		...editingHeaders,
+		...numberingPages,
 		...pageSetup,
 		...tables,
 		...selectingCells,
@@ -89,7 +92,7 @@ const COMMANDS = new Map<string, Command>(
 	}),
 );
 
-/** How often the fonts a layout asks for are loaded and it is made again. */
+/** How often a layout is made again, for the fonts it asks for or the page numbers in its text. */
 const MOST_LAYOUTS = 6;
 
 /** The values that the dialog of the command `args` names shows, with the settings given typed into it. */
@@ -140,11 +143,11 @@ function state(): PressSessionState {
 	};
 }
 
-/** Loads the fonts that the document's layout is measured with. */
+/** Loads the fonts that the document's layout is measured with, and has its page numbers follow it. */
 async function settleLayout(): Promise<void> {
 	for (let count = 0; count < MOST_LAYOUTS; count += 1) {
 		currentLayout();
-		if (!(await loadWantedFonts())) return;
+		if (!(await loadWantedFonts()) && !followPages()) return;
 	}
 }
 

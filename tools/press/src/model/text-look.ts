@@ -23,7 +23,7 @@ export interface TextLook extends TextFormat {
 }
 
 /** The language of text that names none. */
-const USUAL_LANGUAGE = "en-GB";
+export const USUAL_LANGUAGE = "en-GB";
 
 /** The scheme colour and the picker's name of each name a w:themeColor gives. */
 const THEME_COLOURS: Readonly<Record<string, readonly [keyof typeof SCHEME_COLOURS, string]>> = {

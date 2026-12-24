@@ -15,6 +15,14 @@ function pageValue(code: string, { page, pages }: PageNumbers): number | undefin
 	return name.toUpperCase() === "NUMPAGES" ? pages : undefined;
 }
 
+/** The codes of fields that tell of pages in plain numbers, whatever formatting they keep. */
+const PLAIN_CODE = /^\w+(\s+\\\*\s*MERGEFORMAT)?$/i;
+
+/** What a field that tells of pages in plain numbers reads on a page, or undefined for another field. */
+export function plainPageText(code: string, numbers: PageNumbers): string | undefined {
+	return PLAIN_CODE.test(code) ? pageValue(code, numbers)?.toString() : undefined;
+}
+
 /** What a piece of text reads on a page where it is the result of a field that tells of pages, all of it in the field's first piece, or undefined for other text. */
 export function pageFieldText(
 	{ field, start }: Pick<Piece, "field" | "start">,
