@@ -1,4 +1,5 @@
 import { changeObjects } from "./change-objects.ts";
+import { withFittedGroups } from "./group-frame.ts";
 import { frameElements } from "./object-frame.ts";
 import type { DrawnObject } from "./objects.ts";
 import { withinTurn } from "./turn-point.ts";
@@ -49,15 +50,19 @@ function withChangedTransform(part: XmlElement, object: DrawnObject, change: Cha
 	return withChildren(part, [change(inheritedTransform(object)), ...part.children]);
 }
 
-/** Changes the transforms of objects of the current slide, each as `changeFor` tells, in one change to the presentation. */
+/** Changes the transforms of objects of the current slide, each as `changeFor` tells, in one change to the presentation. The frames of the groups holding them follow. */
 export function changeTransforms(
 	objects: readonly DrawnObject[],
 	changeFor: (object: DrawnObject) => Change,
 ): void {
-	const items = objects.map((object) => ({ object }));
-	changeObjects(items, (source, { object }) => {
+	const changed = new Set<XmlElement>();
+	const changeObject = (source: XmlElement, { object }: { readonly object: DrawnObject }) => {
 		const change = changeFor(object);
 		const parts = childElements(source).map((part) => withChangedTransform(part, object, change));
-		return withChildren(source, parts);
-	});
+		const made = withChildren(source, parts);
+		changed.add(made);
+		return made;
+	};
+	const items = objects.map((object) => ({ object }));
+	changeObjects(items, changeObject, undefined, (root) => withFittedGroups(root, changed));
 }

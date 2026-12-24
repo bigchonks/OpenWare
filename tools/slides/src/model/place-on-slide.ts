@@ -6,7 +6,7 @@ import { centreOf, turnPoint, withinTurn } from "./turn-point.ts";
 export type Place = Pick<DrawnObject, "left" | "top" | "width" | "height" | "rotation">;
 
 /** A place inside a group, as the slide sees it once the group is turned. */
-function turnedWith(place: Place, group: DrawnObject): Place {
+export function turnedWith(place: Place, group: Place): Place {
 	const { x, y } = turnPoint(centreOf(place), centreOf(group), group.rotation);
 	return {
 		...place,

@@ -15,6 +15,7 @@ import { type Frame, withFrame } from "../../model/object-frame.ts";
 import {
 	editedObject,
 	editedText,
+	everyObject,
 	findObject,
 	selectText,
 	textObjects,
@@ -152,7 +153,8 @@ type TextFrames = ReadonlyMap<XmlElement | undefined, Pick<Frame, "width" | "hei
 
 /** The texts of the current slide's objects and the sizes they are in, for `fitChangedText` to tell which a command changed. */
 export function textFrames(): TextFrames {
-	return new Map((currentSlide()?.objects ?? []).map((object) => [bodyOf(object), object]));
+	const objects = everyObject(currentSlide()?.objects ?? []);
+	return new Map(objects.map((object) => [bodyOf(object), object]));
 }
 
 async function fitObject(object: DrawnObject): Promise<void> {

@@ -6,6 +6,11 @@
 	outline: 1px solid var(--openware-accent);
 }
 
+/* A group around a selected object. */
+.object-frames__place--around {
+	outline: 1px dashed var(--openware-accent);
+}
+
 .object-frames__handle {
 	position: absolute;
 	inline-size: 0.625rem;

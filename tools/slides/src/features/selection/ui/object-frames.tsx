@@ -47,7 +47,7 @@ function SizingHandles(props: { object: DrawnObject; scale: number }) {
 	);
 }
 
-/** The frames and handles of the selected objects among `objects` and inside the groups among them. */
+/** The frames and handles of the selected objects among `objects` and inside the groups among them, with the dashed frames of the groups around those. */
 export function ObjectFrames(props: {
 	objects: readonly DrawnObject[];
 	selected: ReadonlySet<string>;
@@ -62,7 +62,10 @@ export function ObjectFrames(props: {
 			{(object) => (
 				<div
 					class="object-frames__place"
-					classList={{ "object-frames__place--selected": props.selected.has(object.name) }}
+					classList={{
+						"object-frames__place--selected": props.selected.has(object.name),
+						"object-frames__place--around": !props.selected.has(object.name),
+					}}
 					style={objectPlace(object, props.origin, props.scale)}
 				>
 					<Show when={props.selected.has(object.name)}>

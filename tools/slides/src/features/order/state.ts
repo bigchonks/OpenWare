@@ -6,11 +6,11 @@ import {
 	objectSelection,
 } from "../../model/document.ts";
 import { containersOf } from "../../model/object-containers.ts";
-import { everyObject, selectedObjects } from "../../model/object-selection.ts";
-import { chosenShape, type DrawnObject } from "../../model/objects.ts";
-import { type OfficePackage, readPart, withPart } from "../../model/package.ts";
-import { identityOf, membersOf } from "../../model/placeholder.ts";
-import { readPresentation } from "../../model/presentation.ts";
+import { namesOf } from "../../model/object-names.ts";
+import { selectedObjects } from "../../model/object-selection.ts";
+import { chosenShape } from "../../model/objects.ts";
+import { readPart, withPart } from "../../model/package.ts";
+import { membersOf } from "../../model/placeholder.ts";
 import { replaceElement, withChildren, type XmlElement } from "../../model/xml.ts";
 import { movedInOrder, type OrderMove } from "./logic/moved-in-order.ts";
 
@@ -30,16 +30,6 @@ function withMoved(
 	return withChildren(container, children);
 }
 
-/** The names that `objects` have on the slide at `path` of `pack`. Objects that share a name in the file are told apart by their order, so a move can change them. */
-function namesIn(pack: OfficePackage, path: string, objects: readonly DrawnObject[]): Set<string> {
-	const identities = new Set(objects.map(({ source }) => identityOf(source)));
-	const slide = readPresentation(pack).slides.find((each) => each.path === path);
-	const found = everyObject(slide?.objects ?? []).filter(({ source }) =>
-		identities.has(identityOf(source)),
-	);
-	return new Set(found.map(({ name }) => name));
-}
-
 /** Moves the selected objects in the drawing order of the slide, or of the group that holds them. */
 function moveSelected(move: OrderMove): void {
 	const [pack, slide, selected] = [documentPackage(), currentSlide(), selectedObjects()];
@@ -52,7 +42,7 @@ function moveSelected(move: OrderMove): void {
 	);
 	if (changed === root) return;
 	const next = withPart(pack, slide.path, changed);
-	const names = namesIn(next, slide.path, selected);
+	const names = namesOf(next, slide.path, [...moved]);
 	changeSlide(next, { names, text: objectSelection().text });
 }
 

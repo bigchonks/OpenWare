@@ -7,13 +7,13 @@ export const SHEET_NAMESPACES = {
 	"xmlns:p": "http://schemas.openxmlformats.org/presentationml/2006/main",
 } as const;
 
-/** A shape tree holding `shapes`, back to front. */
-export function shapeTree(shapes: readonly XmlElement[]): XmlElement {
+/** What a shape tree or group starts with: its identity, and a transform that leaves what it holds where it is. */
+export function groupHead(identity: { readonly id: number; readonly name: string }): XmlElement[] {
 	const origin = { x: 0, y: 0 };
 	const extent = { cx: 0, cy: 0 };
-	return element("p:spTree", {}, [
+	return [
 		element("p:nvGrpSpPr", {}, [
-			element("p:cNvPr", { id: 1, name: "" }),
+			element("p:cNvPr", { ...identity }),
 			element("p:cNvGrpSpPr"),
 			element("p:nvPr"),
 		]),
@@ -25,8 +25,12 @@ export function shapeTree(shapes: readonly XmlElement[]): XmlElement {
 				element("a:chExt", extent),
 			]),
 		]),
-		...shapes,
-	]);
+	];
+}
+
+/** A shape tree holding `shapes`, back to front. */
+export function shapeTree(shapes: readonly XmlElement[]): XmlElement {
+	return element("p:spTree", {}, [...groupHead({ id: 1, name: "" }), ...shapes]);
 }
 
 interface PlaceholderShape {

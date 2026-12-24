@@ -8,6 +8,7 @@ import {
 	type Presentation,
 	readPresentation,
 } from "./presentation.ts";
+import { setUngrouped } from "./ungrouped.ts";
 import type { XmlElement } from "./xml.ts";
 
 /** How a click on a thumbnail changes the selection. */
@@ -209,6 +210,7 @@ export function openPresentation(name: string, pack: OfficePackage, origin: "fil
 	batch(() => {
 		// The object being edited is the open presentation's, not one of the new one's.
 		setObjectSelection(NO_OBJECTS);
+		setUngrouped([]);
 		setDocumentName(name);
 		setDocumentPackage(pack);
 		setSavedPackage(pack);
@@ -222,6 +224,7 @@ export function openPresentation(name: string, pack: OfficePackage, origin: "fil
 export function closePresentation(): void {
 	batch(() => {
 		setObjectSelection(NO_OBJECTS);
+		setUngrouped([]);
 		setDocumentName("");
 		setDocumentPackage(null);
 		setSavedPackage(null);

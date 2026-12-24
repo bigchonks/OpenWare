@@ -1,5 +1,5 @@
 import { listen } from "../../../model/listen.ts";
-import { findObject, selectedObjects } from "../../../model/object-selection.ts";
+import { findObject, groupsAround, selectedObjects } from "../../../model/object-selection.ts";
 import { promptOf } from "../../../model/prompt.ts";
 import { runCommand, type Session } from "../../../model/session.ts";
 import type { Point } from "../../../model/turn-point.ts";
@@ -19,10 +19,11 @@ interface Press {
 	readonly hasSelected: boolean;
 }
 
-/** Whether a click on `target` puts the text cursor in the object: on one of its lines, or anywhere in an empty placeholder. */
-function startsEditing(name: string, target: Element): boolean {
+/** Whether a click on `target` puts the text cursor in the object: on one of its lines, or anywhere in an empty placeholder. In a group, clicks first select the group and then the object. */
+function startsEditing(name: string, target: Element, selected: ReadonlySet<string>): boolean {
 	const object = findObject(name);
 	if (object === undefined || object.text === null) return false;
+	if (groupsAround(name).length > 0 && !selected.has(name)) return false;
 	return promptOf(object) !== null || target.closest("p") !== null;
 }
 
@@ -73,7 +74,7 @@ export function ObjectClicks(props: { session: Session; region: HTMLElement | un
 		const isSingle = clickMode(event) === "single";
 		const selected = selectedNames();
 		const hasSelected = isSingle && !under.some((name) => selected.has(name));
-		const edits = isSingle && startsEditing(object, target) ? object : undefined;
+		const edits = isSingle && startsEditing(object, target, selected) ? object : undefined;
 		pressed = { at: { x: event.clientX, y: event.clientY }, under, edits, hasSelected };
 		if (hasSelected) select(event, under);
 	};

@@ -21,7 +21,8 @@ type Identities = ReadonlyMap<string, { readonly id: string; readonly name: stri
 /** The ends of a connector that is glued to an object. */
 const GLUED_ENDS: ReadonlySet<string> = new Set(["a:stCxn", "a:endCxn"]);
 
-function idOf({ source }: DrawnObject): string {
+/** The id of an object on its slide, as the file writes it. */
+export function idOf({ source }: DrawnObject): string {
 	return findChild(identityOf(source), "p:cNvPr")?.attributes.id ?? "";
 }
 

@@ -505,6 +505,20 @@ function orderActions({ session }: Host, isDisabled: (command: string) => boolea
 	};
 }
 
+/** The actions that make and break up groups, as the Arrange menu shows them. */
+function groupActions({ session }: Host, isDisabled: (command: string) => boolean) {
+	const action = (label: string, command: string): MenuAction => ({
+		label,
+		disabled: isDisabled(command),
+		run: () => runCommand(session, command),
+	});
+	return {
+		group: { ...action(t("arrange.group"), "arrange.group"), shortcut: "Ctrl+G" },
+		ungroup: { ...action(t("arrange.ungroup"), "arrange.ungroup"), shortcut: "Ctrl+Shift+G" },
+		regroup: action(t("arrange.regroup"), "arrange.regroup"),
+	};
+}
+
 /** Lining objects up and spacing them, and what they are lined up with. `action` makes the item of a command. */
 function alignMenu(
 	action: (label: string, command: string) => MenuAction,
@@ -536,10 +550,10 @@ function alignMenu(
 	};
 }
 
-/** What the Arrange menu offers, from the actions on the drawing order that an object's menu shows too. */
+/** What the Arrange menu offers, from the actions on the drawing order and on groups, which have shortcuts. */
 function arrangeMenu(
 	{ session }: Host,
-	order: OrderActions,
+	actions: readonly MenuAction[],
 	alignTo: SlidesSessionState["alignTo"],
 	isDisabled: (command: string) => boolean,
 ): MenuEntry[] {
@@ -561,10 +575,7 @@ function arrangeMenu(
 		moreOptions,
 	];
 	return [
-		...Object.values(order),
-		unavailable(t("arrange.group")),
-		unavailable(t("arrange.ungroup")),
-		unavailable(t("arrange.regroup")),
+		...actions,
 		alignMenu(action, alignTo),
 		{ label: t("arrange.rotate"), disabled: isDisabled("arrange.rotate-right"), items: rotations },
 		unavailable(t("arrange.selection-pane")),
@@ -800,6 +811,7 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Slid
 	const text = createMemo(() => textActions(host, new Set(state().pressed), isDisabled));
 	const alignments = createMemo(() => alignmentActions(host, new Set(state().pressed), isDisabled));
 	const order = createMemo(() => orderActions(host, isDisabled));
+	const groups = createMemo(() => groupActions(host, isDisabled));
 	const galleries = () => galleryMenus(host, isDisabled("paragraph.bullets"));
 	const paints = createMemo(() => paintMenus(host, isDisabled));
 	const shapes = createMemo(() => shapeMenus(host, isDisabled));
@@ -819,7 +831,7 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Slid
 					edit: [selectAll()],
 					slide: Object.values(slides()),
 					format: formats(),
-					arrange: arrangeMenu(host, order(), state().alignTo, isDisabled),
+					arrange: arrangeMenu(host, actionsIn(order(), groups()), state().alignTo, isDisabled),
 					insert: insertMenu(shapes(), textBox()),
 				}}
 			/>
@@ -857,7 +869,7 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Slid
 			<Dialogs host={host} />
 			<Shortcuts
 				actions={[
-					...actionsIn(files(), text().font, alignments(), text().lists, order()),
+					...actionsIn(files(), text().font, alignments(), text().lists, order(), groups()),
 					slides().add,
 					selectAll(),
 					...frameKeys(host, isDisabled),

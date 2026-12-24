@@ -3,6 +3,7 @@ import { createSession } from "../../headless.ts";
 import { changeSlides, currentSlide, documentPackage } from "../../model/document.ts";
 import { readPart, withPart } from "../../model/package.ts";
 import { parseXml } from "../../model/parse-xml.ts";
+import { centreOf, turnPoint } from "../../model/turn-point.ts";
 import { findChild, replaceElement, withChildren } from "../../model/xml.ts";
 
 let tool: ReturnType<typeof createSession>;
@@ -60,13 +61,19 @@ describe("the align commands", () => {
 		await select("Part");
 		await tool.run("arrange.align-top");
 		await tool.run("arrange.align-left");
-		// The group's centre is 400,300, and a quarter turn brings the part's centre to 100 pt right of
-		// the left edge and 50 pt below the top one: before the turn, 250 pt left of the group's
-		// centre and 300 pt below it.
-		const part = objects()[1]?.children[0];
+		const [, pair] = objects();
+		const [part, other] = pair?.children ?? [];
+		if (pair === undefined || part === undefined || other === undefined)
+			throw new Error("No group");
 		expect(part).toMatchObject({ width: 100, height: 200 });
-		expect((part?.left ?? 0) + 50).toBeCloseTo(150);
-		expect((part?.top ?? 0) + 100).toBeCloseTo(600);
+		// The group's quarter turn lays the part on its side: 200 pt across the slide and 100 pt down it.
+		const drawn = turnPoint(centreOf(part), centreOf(pair), pair.rotation);
+		expect(drawn.x).toBeCloseTo(100);
+		expect(drawn.y).toBeCloseTo(50);
+		// The group's frame follows, and leaves the other object where it was drawn.
+		const still = turnPoint(centreOf(other), centreOf(pair), pair.rotation);
+		expect(still.x).toBeCloseTo(400);
+		expect(still.y).toBeCloseTo(200);
 	});
 
 	it("moves what a selected group holds once, with the group", async () => {

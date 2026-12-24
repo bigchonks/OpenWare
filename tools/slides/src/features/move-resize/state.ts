@@ -1,5 +1,6 @@
 import { batch } from "solid-js";
 import { givenChoice, optionalFlag, slideCoordinate } from "../../model/arguments.ts";
+import { boundsAround } from "../../model/bounds-around.ts";
 import { changeObjects } from "../../model/change-objects.ts";
 import type { Arguments, Command, Commands } from "../../model/command.ts";
 import { copyObjects } from "../../model/copy-objects.ts";
@@ -66,15 +67,6 @@ export interface HandleDrop {
 interface Guides {
 	readonly x: number | null;
 	readonly y: number | null;
-}
-
-/** The rectangle around several, of which there is at least one. */
-function boundsAround(bounds: readonly Bounds[]): Bounds {
-	const left = Math.min(...bounds.map((each) => each.left));
-	const top = Math.min(...bounds.map((each) => each.top));
-	const right = Math.max(...bounds.map((each) => each.left + each.width));
-	const bottom = Math.max(...bounds.map((each) => each.top + each.height));
-	return { left, top, width: right - left, height: bottom - top };
 }
 
 /** The shown objects that stay as `moving` move: of a group that holds one of these, the others in it. */

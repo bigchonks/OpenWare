@@ -4,6 +4,7 @@ import { commands as bullets, pressedLists } from "./features/bullets/state.ts";
 import { commands as fill } from "./features/fill/state.ts";
 import { commands as font, fontState, resetColours } from "./features/font/state.ts";
 import { commands as formatPane } from "./features/format-pane/state.ts";
+import { commands as group } from "./features/group/state.ts";
 import { commands as moveResize } from "./features/move-resize/state.ts";
 import { commands as order } from "./features/order/state.ts";
 import { commands as outline } from "./features/outline/state.ts";
@@ -54,6 +55,7 @@ const COMMANDS = new Map<string, Command>(
 		...moveResize,
 		...rotate,
 		...order,
+		...group,
 		...align,
 		...shapes,
 		"dialog.settings": { run: dialogSettings },
