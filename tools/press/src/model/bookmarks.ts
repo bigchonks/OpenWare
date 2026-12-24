@@ -3,7 +3,7 @@ import { changeParagraphs, type ParagraphChange } from "./change-paragraphs.ts";
 import { replaceStretch } from "./edit-inline.ts";
 import { findNamed } from "./find-named.ts";
 import { contentOf, readElements, readInline, spansWithin } from "./inline.ts";
-import type { OpenDocument } from "./open-document.ts";
+import { isBlank, type OpenDocument } from "./open-document.ts";
 import { type OfficePackage, readPart } from "./package.ts";
 import { lengthOf, paragraphIn, storyAt } from "./places.ts";
 import { type ParagraphBlock, paragraphsWithin, type Story } from "./stories.ts";
@@ -107,7 +107,8 @@ function markIds(parent: XmlElement): string[] {
 
 /** An id that no bookmark of the document has yet. */
 function freeId({ pack, stories }: OpenDocument): number {
-	const parts = new Set(stories.map(({ part }) => part));
+	const filled = stories.filter((story) => !isBlank(story));
+	const parts = new Set(filled.map(({ part }) => part));
 	const taken = new Set([...parts].flatMap((part) => markIds(readPart(pack, part))));
 	let id = 0;
 	while (taken.has(String(id))) id += 1;

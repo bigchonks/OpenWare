@@ -14,6 +14,8 @@ export interface MenuAction {
 	readonly colour?: string;
 	/** The bullet it chooses, drawn before its name: a character, or a picture at an address. */
 	readonly sample?: { readonly text: string; readonly image?: string | undefined };
+	/** The address of a picture that shows what it inserts, drawn above its name. */
+	readonly picture?: string;
 	/** The colours of the group it only names. */
 	readonly colours?: readonly MenuAction[];
 	/** The sizes of a table in the grid it only names, ten in a row, from one column and row up. */

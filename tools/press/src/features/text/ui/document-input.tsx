@@ -98,10 +98,14 @@ function typingHandlers(session: HeadlessSession, askWhatToDelete: () => void) {
  */
 export function DocumentInput(props: {
 	session: HeadlessSession;
+	/** What its menu holds alone for the place that was clicked, unless there is nothing. */
+	aloneInMenu: readonly MenuAction[];
 	/** What its menu holds before Cut for the place that was clicked. */
 	firstInMenu: readonly MenuAction[];
 	/** What its menu holds after Paste for the place that was clicked. */
 	menu: readonly MenuAction[];
+	/** Forgets the place that the menu was opened on. */
+	onMenuClose: () => void;
 	/** Asks what to delete, as Backspace does with some cells of a table selected. */
 	onDeleteCells: () => void;
 	children: JSX.Element;
@@ -123,6 +127,11 @@ export function DocumentInput(props: {
 	const onContextMenu = (event: MouseEvent) => {
 		event.preventDefault();
 		setMenuAt({ x: event.clientX, y: event.clientY });
+	};
+	const closeMenu = () => {
+		if (menuAt() === null) return;
+		setMenuAt(null);
+		props.onMenuClose();
 	};
 	const openMenuAtCursor = () => {
 		const cursor = host?.querySelector("[data-cursor]")?.getBoundingClientRect();
@@ -162,9 +171,10 @@ export function DocumentInput(props: {
 			<TextMenu
 				session={props.session}
 				at={menuAt()}
+				instead={props.aloneInMenu}
 				first={props.firstInMenu}
 				more={props.menu}
-				onClose={() => setMenuAt(null)}
+				onClose={closeMenu}
 			/>
 		</>
 	);

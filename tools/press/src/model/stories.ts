@@ -13,6 +13,8 @@ export interface Story {
 	readonly tableStyle: string | undefined;
 	/** The colour of its automatic text, or undefined for black. */
 	readonly automatic: PressColour | undefined;
+	/** The name of the style of a header or footer that the file has none of yet, whose part is "". */
+	readonly blankStyle?: string;
 	readonly blocks: readonly Block[];
 	/** Its paragraphs without those of its tables. */
 	readonly paragraphs: readonly ParagraphBlock[];
@@ -51,7 +53,10 @@ export interface TableCell {
 
 export type Block = ParagraphBlock | TableBlock;
 
-type StorySource = Pick<Story, "where" | "part" | "trail" | "tableStyle" | "automatic">;
+type StorySource = Pick<
+	Story,
+	"where" | "part" | "trail" | "tableStyle" | "automatic" | "blankStyle"
+>;
 
 /** The elements whose blocks count as those of the text around them. */
 const HOLDERS = new Set([
@@ -130,9 +135,8 @@ export function readStory(source: StorySource): Story {
 	const blocks: Block[] = [];
 	const paragraphs: ParagraphBlock[] = [];
 	const tables: TableBlock[] = [];
-	const { where, part, trail, tableStyle, automatic } = source;
-	const story = { where, part, trail, tableStyle, automatic, blocks, paragraphs, tables };
-	for (const { element, within } of blocksInside(storyElement(story), ["w:p", "w:tbl"])) {
+	const story = { ...source, blocks, paragraphs, tables };
+	for (const { element, within } of blocksInside(storyElement(source), ["w:p", "w:tbl"])) {
 		if (element.name === "w:p") {
 			const number = paragraphs.length + 1;
 			const paragraph: ParagraphBlock = { kind: "paragraph", element, story, number };

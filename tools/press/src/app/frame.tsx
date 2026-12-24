@@ -7,6 +7,7 @@ import { bulletActions, definingBullet } from "../features/bullets/index.ts";
 import { findActions, findTab } from "../features/find/index.ts";
 import { FontToolbar, fontActions } from "../features/font/index.ts";
 import { formattingMarksAction } from "../features/formatting-marks/index.ts";
+import { headerActions, isInHeader } from "../features/headers/index.ts";
 import { indentActions } from "../features/indents/index.ts";
 import { linkActions, linking } from "../features/links/index.ts";
 import { pageSetupActions } from "../features/margins/index.ts";
@@ -135,6 +136,7 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Pres
 	const pageSetup = createMemo(() => pageSetupActions(props.session, state()));
 	const tables = createMemo(() => tableActions(props.session, state()));
 	const links = createMemo(() => linkActions(props.session, state()));
+	const headers = createMemo(() => headerActions(props.session, state()));
 	const contextMenu = () => [...links().context(), ...(isInTable() ? tableRows().context() : [])];
 	const tableSelect = tableSelectMenu(props.session);
 	const tableRows = createMemo(() => tableRowActions(props.session, state()));
@@ -154,12 +156,15 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Pres
 				/>
 				<MenuButton
 					label={t("menu.insert")}
-					actions={[breaks().insert, tables().insert, links().insert]}
+					actions={[breaks().insert, tables().insert, links().insert, ...headers().insert]}
 				/>
 				<MenuButton label={t("menu.format")} actions={format().menu} />
 				<MenuButton label={t("menu.layout")} actions={[breaks().menu, ...pageSetup()]} />
 				<MenuButton label={t("menu.review")} actions={[spelling().menu, wordCount()]} />
 				<MenuButton label={t("menu.view")} actions={[rulerAction()]} />
+				<Show when={isInHeader()}>
+					<MenuButton label={t("headers.menu")} actions={headers().menu} />
+				</Show>
 				<Show when={isInTable()}>
 					<MenuButton label={t("tables.menu")} actions={tableMenu()} />
 				</Show>
@@ -194,6 +199,7 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Pres
 				<DocumentArea
 					session={props.session}
 					state={state()}
+					onHeader={headers().onPage()}
 					proofing={spelling().context()}
 					menu={contextMenu()}
 				/>
@@ -215,6 +221,7 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Pres
 					...format().keys,
 					breaks().keys,
 					links().keys,
+					headers().keys,
 					{ wordCount: wordCount() },
 					spelling().keys,
 				].flatMap((each) => Object.values<MenuAction>(each))}

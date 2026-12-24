@@ -5,6 +5,7 @@ import type { PlacedLine } from "../../../model/layout.ts";
 import type { Label, Segment } from "../../../model/lines.ts";
 import { points } from "../../../shared/points.ts";
 import { segmentStyle } from "../../../shared/segment-style.ts";
+import { ParagraphFrameView } from "./paragraph-frame-view.tsx";
 import "./line-view.css";
 
 /** The text without the characters that end lines, which some fonts draw as boxes. An object that is drawn leaves its room to the page's objects. */
@@ -85,6 +86,9 @@ export function LineView(props: { placed: PlacedLine; layer: LineLayer }) {
 				height: points(line().height),
 			}}
 		>
+			<Show when={props.placed.box.frame}>
+				{(frame) => <ParagraphFrameView frame={frame()} height={line().height} />}
+			</Show>
 			<Index each={marked()}>
 				{(segment) => (
 					<span

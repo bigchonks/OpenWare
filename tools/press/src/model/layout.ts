@@ -2,8 +2,15 @@ import type { PressMargins } from "@openware/tool-sdk/headless";
 import type { Drawing } from "./drawing.ts";
 import { type Box, Flow, type LineBox, type PlacedBox, stackBoxes, stackHeight } from "./flow.ts";
 import { fontVersion } from "./fonts.ts";
-import type { AnchoredDrawing, OpenDocument, OpenSection } from "./open-document.ts";
-import { Paginator } from "./paginate.ts";
+import type { HeaderPlace } from "./header-place.ts";
+import {
+	type AnchoredDrawing,
+	isBlank,
+	type OpenDocument,
+	type OpenSection,
+} from "./open-document.ts";
+import type { PageNumbers } from "./page-fields.ts";
+import { Paginator, type TextPage } from "./paginate.ts";
 import { drawnMargins } from "./sections.ts";
 import { type ParagraphBlock, paragraphsWithin, type Story, type TableBlock } from "./stories.ts";
 import type { TableFrame } from "./table-frame.ts";
@@ -49,7 +56,19 @@ export interface PlacedObject {
 	readonly cells: readonly PlacedCell[];
 }
 
-export interface LaidPage {
+/** A text where it stands on a page. */
+interface PlacedText {
+	readonly lines: readonly PlacedLine[];
+	readonly cells: readonly PlacedCell[];
+}
+
+/** The header or footer that a page shows, which may be blank. */
+interface PlacedHeader extends PlacedText {
+	readonly place: HeaderPlace;
+}
+
+/** A page with the lines and cells of its body, then those of its header and footer. */
+export interface LaidPage extends PlacedText {
 	/** The number of its section, from 1. */
 	readonly section: number;
 	readonly width: number;
@@ -57,17 +76,20 @@ export interface LaidPage {
 	readonly margins: PressMargins;
 	/** The colour of the paper, and of what is drawn on it that has none of its own. */
 	readonly paper: { readonly background: string; readonly text: string };
-	/** The lines of its text, its tables' among them, then those of its header and footer. */
-	readonly lines: readonly PlacedLine[];
-	readonly cells: readonly PlacedCell[];
+	readonly body: PlacedText;
+	readonly header: PlacedHeader;
+	readonly footer: PlacedHeader;
+	/** Where the room for the text starts below the header, and where it ends above the footer. */
+	readonly top: number;
+	readonly bottom: number;
 	/** Its objects from back to front, those in line first. */
 	readonly objects: readonly PlacedObject[];
-	/** How many of the lines are the body's. */
-	readonly bodyLines: number;
 }
 
 export interface Layout {
 	readonly document: OpenDocument;
+	/** What the fields that tell of pages read on a page, by its place from 0. */
+	numbersOn(page: number): PageNumbers;
 	/** Whether hidden text and optional hyphens take the room that formatting marks show them in. */
 	readonly showsMarks: boolean;
 	readonly pages: readonly LaidPage[];
@@ -81,23 +103,34 @@ export interface Layout {
 
 const PAPER = { background: "#FFFFFF", text: "#000000" };
 
+/** A text while its lines are placed. */
+interface DraftText {
+	readonly lines: PlacedLine[];
+	readonly cells: PlacedCell[];
+}
+
 /** A page while things are added to it. */
 interface DraftPage {
 	readonly section: OpenSection;
 	readonly number: number;
 	/** Its margins as they are drawn, the mirrored ones of an even page having traded sides. */
 	readonly margins: PressMargins;
-	readonly lines: PlacedLine[];
-	readonly cells: PlacedCell[];
+	readonly body: DraftText;
+	readonly header: DraftText & PlacedHeader;
+	readonly footer: DraftText & PlacedHeader;
+	readonly top: number;
+	readonly bottom: number;
 	readonly objects: PlacedObject[];
-	bodyLines: number;
+	readonly numbers: PageNumbers;
 }
 
-/** What boxes are placed on: a page, or an object on it. */
-interface Target {
-	readonly lines: PlacedLine[];
-	readonly cells: PlacedCell[];
+/** What boxes are placed on: the text of a page, or of an object on it. */
+interface Target extends DraftText {
 	readonly draft: DraftPage;
+}
+
+function emptyText(): DraftText {
+	return { lines: [], cells: [] };
 }
 
 interface Corner {
@@ -128,19 +161,20 @@ class LayoutBuilder {
 
 	build(): Layout {
 		const { document, showsMarks, flow } = this;
-		const paginator = new Paginator(document, flow);
-		for (const { section, regions } of paginator.pages()) {
-			const setup = document.sections[section];
+		const paginated = new Paginator(document, flow).pages();
+		const pages = paginated.length;
+		for (const page of paginated) {
+			const setup = document.sections[page.section];
 			if (setup === undefined) continue;
-			const draft = this.addPage(setup, section + 1);
-			for (const { left, top, boxes } of regions) {
-				this.placeBoxes(boxes, { ...draft, draft }, { left, top });
+			const draft = this.addPage(setup, page, pages);
+			for (const { left, top, boxes } of page.regions) {
+				this.placeBoxes(boxes, { ...draft.body, draft }, { left, top });
 			}
-			draft.bodyLines = draft.lines.length;
 			this.placeBodyObjects(draft);
 			this.placeHeaders(draft);
 		}
 		return {
+			numbersOn: (page) => ({ page: page + 1, pages }),
 			document,
 			showsMarks,
 			pages: this.drafts.map((draft) => this.finishPage(draft)),
@@ -151,18 +185,28 @@ class LayoutBuilder {
 		};
 	}
 
-	private addPage(section: OpenSection, number: number): DraftPage {
+	private addPage(section: OpenSection, { section: at, top, bottom }: TextPage, pages: number) {
 		const page = this.drafts.length + 1;
-		const margins = drawnMargins(section.margins, page, this.document.mirrorMargins);
-		const draft = { section, number, margins, lines: [], cells: [], objects: [], bodyLines: 0 };
+		const number = at + 1;
+		const kind = this.headerKind(section, number);
+		const draft: DraftPage = {
+			...{ section, number, top, bottom, objects: [], numbers: { page, pages } },
+			margins: drawnMargins(section.margins, page, this.document.mirrorMargins),
+			body: emptyText(),
+			header: { ...emptyText(), place: { side: "header", kind, section: number } },
+			footer: { ...emptyText(), place: { side: "footer", kind, section: number } },
+		};
 		this.drafts.push(draft);
 		return draft;
 	}
 
-	private finishPage({ section, number, ...drawn }: DraftPage): LaidPage {
+	private finishPage({ section, number, numbers: _, ...drawn }: DraftPage): LaidPage {
 		const { width, height } = section;
 		const objects = drawn.objects.sort((a, b) => layerOf(a) - layerOf(b));
-		return { section: number, width, height, paper: PAPER, ...drawn, objects };
+		const texts = [drawn.body, drawn.header, drawn.footer];
+		const lines = texts.flatMap((text) => text.lines);
+		const cells = texts.flatMap((text) => text.cells);
+		return { section: number, width, height, paper: PAPER, ...drawn, lines, cells, objects };
 	}
 
 	private placeBoxes(boxes: readonly PlacedBox[], target: Target, corner: Corner): void {
@@ -178,7 +222,7 @@ class LayoutBuilder {
 		target.lines.push(line);
 		const { block } = box;
 		const lines = this.byParagraph.get(block) ?? [];
-		if (!lines.some((each) => each.box.line === box.line)) lines.push(line);
+		if (!lines.some((each) => each.box.line.start === box.line.start)) lines.push(line);
 		this.byParagraph.set(block, lines);
 		for (const segment of box.line.segments) {
 			if (segment.object?.drawing === undefined) continue;
@@ -209,7 +253,7 @@ class LayoutBuilder {
 
 	private placeObject(anchored: AnchoredDrawing, draft: DraftPage, corner: Corner): void {
 		const page = this.drafts.length - 1;
-		const target = { lines: [], cells: [], draft };
+		const target = { ...emptyText(), draft };
 		const { lines, cells } = target;
 		const placed = { anchored, drawing: anchored.drawing, page, lines, cells, ...corner };
 		draft.objects.push(placed);
@@ -225,7 +269,7 @@ class LayoutBuilder {
 		if (story !== undefined && text !== undefined) {
 			const { insets, anchor } = text;
 			const width = Math.max(1, drawing.width - insets.left - insets.right);
-			const boxes = stackBoxes(this.flow.boxes(story, width));
+			const boxes = stackBoxes(this.flow.boxes(story, width, { numbers: target.draft.numbers }));
 			const spare = drawing.height - insets.top - insets.bottom - stackHeight(boxes);
 			const top = placed.top + insets.top + Math.max(0, spare) * anchoredShare(anchor);
 			this.placeBoxes(boxes, target, { left: placed.left + insets.left, top });
@@ -241,7 +285,7 @@ class LayoutBuilder {
 	}
 
 	private placeBodyObjects(draft: DraftPage): void {
-		const blocks = new Set(draft.lines.map((line) => line.box.block));
+		const blocks = new Set(draft.body.lines.map((line) => line.box.block));
 		for (const block of blocks) {
 			if (this.byParagraph.get(block)?.[0]?.page === this.drafts.length - 1) {
 				this.placeAnchored(block, draft);
@@ -263,31 +307,32 @@ class LayoutBuilder {
 	}
 
 	private placeHeaders(draft: DraftPage): void {
-		const { section, margins } = draft;
-		const { distance, height, width } = section;
-		const kind = this.headerKind(draft);
-		const room = Math.max(1, width - margins.left - margins.right);
-		const header = section.shown.header[kind];
-		if (header !== undefined) {
-			const boxes = stackBoxes(this.flow.boxes(header, room));
-			this.placeBoxes(boxes, { ...draft, draft }, { left: margins.left, top: distance.header });
-			this.placeFloating(header, draft);
-		}
-		const footer = section.shown.footer[kind];
-		if (footer !== undefined) {
-			const boxes = stackBoxes(this.flow.boxes(footer, room));
-			const top = height - distance.footer - stackHeight(boxes);
-			this.placeBoxes(boxes, { ...draft, draft }, { left: margins.left, top });
-			this.placeFloating(footer, draft);
-		}
+		const { distance, height } = draft.section;
+		this.placeHeader(draft, "header", () => distance.header);
+		this.placeHeader(draft, "footer", (own) => height - distance.footer - own);
 	}
 
-	private headerKind({ section, number }: DraftPage): "primary" | "first" | "even" {
-		const isFirst = this.drafts.filter((each) => each.number === number).length === 1;
+	/** Places the header or footer that a page shows, `topOf` telling from its height where it starts. */
+	private placeHeader(
+		draft: DraftPage,
+		side: HeaderPlace["side"],
+		topOf: (height: number) => number,
+	): void {
+		const { section, margins, numbers } = draft;
+		const story = section.shown[side][draft[side].place.kind];
+		if (story === undefined || isBlank(story)) return;
+		const room = Math.max(1, section.width - margins.left - margins.right);
+		const boxes = stackBoxes(this.flow.boxes(story, room, { numbers }));
+		const corner = { left: margins.left, top: topOf(stackHeight(boxes)) };
+		this.placeBoxes(boxes, { ...draft[side], draft }, corner);
+		this.placeFloating(story, draft);
+	}
+
+	/** Which of its section's headers and footers the next page shows. */
+	private headerKind(section: OpenSection, number: number): HeaderPlace["kind"] {
+		const isFirst = !this.drafts.some((each) => each.number === number);
 		if (section.firstDiffers && isFirst) return "first";
-		const { even } = section.shown.header;
-		const differs = even !== undefined || section.shown.footer.even !== undefined;
-		return differs && this.drafts.length % 2 === 0 ? "even" : "primary";
+		return this.document.evenDiffers && this.drafts.length % 2 === 1 ? "even" : "primary";
 	}
 }
 

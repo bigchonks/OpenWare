@@ -1,9 +1,19 @@
 import type { PressPlace } from "@openware/tool-sdk/headless";
 import { nextCharacter, nextWord, previousCharacter, previousWord } from "./boundaries.ts";
+import { headerPage } from "./document.ts";
+import { headerPlace, isSameHeader } from "./header-place.ts";
 import { readInline } from "./inline.ts";
 import type { Layout, PlacedLine } from "./layout.ts";
 import { offsetToX, xToOffset } from "./lines.ts";
-import { isCell, lengthOf, paragraphAt, sameWhere, storyAt, type Where } from "./places.ts";
+import {
+	isCell,
+	isInBody,
+	lengthOf,
+	paragraphAt,
+	sameWhere,
+	storyAt,
+	type Where,
+} from "./places.ts";
 import { type ParagraphBlock, paragraphsWithin, type Story } from "./stories.ts";
 
 /** Where a movement key takes the cursor, as text.move names it. */
@@ -78,9 +88,19 @@ function stepThrough(
 	return { ...from, offset: step(text, from.offset) };
 }
 
+/** The lines of a paragraph: in the header or footer that is edited those on the page it is edited on, and else those on the first page that shows each. */
+export function linesOf(layout: Layout, block: ParagraphBlock): readonly PlacedLine[] {
+	const place = headerPlace(block.story.where);
+	const page = layout.pages[headerPage() ?? -1];
+	if (place !== undefined && page !== undefined && isSameHeader(page[place.side].place, place)) {
+		return page[place.side].lines.filter(({ box }) => box.block === block);
+	}
+	return layout.lines.get(block) ?? [];
+}
+
 /** The line a place is on: at the start of a wrapped line that one, not the one before. */
 export function lineAt(layout: Layout, place: PressPlace): PlacedLine | undefined {
-	const lines = layout.lines.get(paragraphAt(layout.document, place)) ?? [];
+	const lines = linesOf(layout, paragraphAt(layout.document, place));
 	return lines.findLast(({ box }) => box.line.start <= place.offset) ?? lines[0];
 }
 
@@ -107,7 +127,7 @@ export function placeToX(layout: Layout, place: PressPlace): number {
 /** The lines of the texts that a cursor in a line moves through, from the top of the first page down. */
 function linesAround(journey: Journey, line: PlacedLine): PlacedLine[] {
 	const paragraph = line.box.block;
-	return pathOf(journey, paragraph).flatMap((each) => journey.layout.lines.get(each) ?? []);
+	return pathOf(journey, paragraph).flatMap((each) => linesOf(journey.layout, each));
 }
 
 function sideDistance({ box, left }: PlacedLine, x: number): number {
@@ -137,7 +157,7 @@ function moveLine(journey: Journey, direction: Direction): PressPlace {
 	const { layout, from, goal } = journey;
 	const line = lineAt(layout, from);
 	if (line === undefined) return from;
-	const beside = layout.lines.get(line.box.block) ?? [];
+	const beside = linesOf(layout, line.box.block);
 	const inParagraph = beside[beside.indexOf(line) + direction];
 	if (inParagraph !== undefined) return placeOnLine(inParagraph, goal);
 	const past = linesAround(journey, line)
@@ -152,10 +172,10 @@ function moveLine(journey: Journey, direction: Direction): PressPlace {
 	return closest === undefined ? from : placeOnLine(closest, goal);
 }
 
-/** The body's lines on a page, without those of its tables unless it has no others. */
-function linesOnPage({ layout }: Journey, page: number): PlacedLine[] {
-	const laid = layout.pages[page];
-	const lines = laid?.lines.slice(0, laid.bodyLines) ?? [];
+/** The body's lines on a page, without those of its tables unless it has no others. None for a move in another text, which it does not leave. */
+function linesOnPage({ layout, from }: Journey, page: number): readonly PlacedLine[] {
+	if (!isInBody(from.in)) return [];
+	const lines = layout.pages[page]?.body.lines ?? [];
 	const own = lines.filter(({ box }) => box.block.story.where === null);
 	return own.length > 0 ? own : lines;
 }

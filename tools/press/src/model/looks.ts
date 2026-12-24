@@ -4,6 +4,7 @@ import type { DrawingContext } from "./drawing-colour.ts";
 import { type Inline, type Piece, readInline } from "./inline.ts";
 import { type Lists, readLists } from "./numbering.ts";
 import { type OfficePackage, readPart, relatedPart, relationshipsOf } from "./package.ts";
+import { type ParagraphFrame, readParagraphFrame } from "./paragraph-frame.ts";
 import { type ParagraphLook, readParagraphLook } from "./paragraph-look.ts";
 import { type Properties, propertiesOf } from "./properties.ts";
 import type { ParagraphBlock, Story } from "./stories.ts";
@@ -23,6 +24,8 @@ export interface LookedPiece extends Piece {
 export interface ParagraphData {
 	readonly inline: Inline;
 	readonly look: ParagraphLook;
+	/** Its borders and shading, or undefined for one without any. */
+	readonly frame: ParagraphFrame | undefined;
 	/** The id of its style. */
 	readonly styleId: string | undefined;
 	readonly style: string;
@@ -139,9 +142,13 @@ class DocumentLooks implements Looks {
 		return {
 			inline,
 			look: readParagraphLook(properties),
+			frame: readParagraphFrame(properties, this.theme),
 			styleId,
 			style:
-				this.styles.nameOf(styleId) ?? this.styles.nameOf(this.styles.paragraphDefault) ?? "Normal",
+				this.styles.nameOf(styleId) ??
+				story.blankStyle ??
+				this.styles.nameOf(this.styles.paragraphDefault) ??
+				"Normal",
 			pieces,
 			mark: text(mark),
 			list,

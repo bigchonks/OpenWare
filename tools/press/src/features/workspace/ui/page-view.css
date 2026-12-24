@@ -4,3 +4,8 @@
 	overflow: hidden;
 	box-shadow: var(--openware-shadow);
 }
+
+/* The body while a header or footer is edited, as faint as text may be to stay readable. */
+.page-view__dimmed {
+	opacity: 0.8;
+}

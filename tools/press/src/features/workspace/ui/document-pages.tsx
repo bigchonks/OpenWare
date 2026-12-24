@@ -2,6 +2,7 @@ import { createEffect, createMemo, Index, type JSX, onCleanup, onMount } from "s
 import { pointSize, setPageRoom } from "../../../model/page-scale.ts";
 import { currentLayout } from "../../../model/state.ts";
 import { showFonts } from "../state.ts";
+import type { EditedHeader } from "./edited-region.tsx";
 import type { LineLayer } from "./line-view.tsx";
 import { PageView } from "./page-view.tsx";
 import "./document-pages.css";
@@ -10,6 +11,8 @@ import "./document-pages.css";
 export function DocumentPages(props: {
 	layer: (page: number) => JSX.Element;
 	lineLayer: LineLayer;
+	/** The header or footer that is edited, or undefined while the body is. */
+	edited: EditedHeader | undefined;
 }) {
 	const layout = createMemo(currentLayout);
 	let area: HTMLDivElement | undefined;
@@ -24,7 +27,7 @@ export function DocumentPages(props: {
 		<div ref={area} class="document-pages" style={{ "--press-point": `${pointSize()}px` }}>
 			<Index each={layout().pages}>
 				{(page, index) => (
-					<PageView page={page()} number={index} lineLayer={props.lineLayer}>
+					<PageView page={page()} number={index} lineLayer={props.lineLayer} edited={props.edited}>
 						{props.layer(index)}
 					</PageView>
 				)}

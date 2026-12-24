@@ -1,5 +1,6 @@
 import type { PressHeaderKind } from "@openware/tool-sdk/headless";
 import type { Drawing } from "./drawing.ts";
+import { type HeaderSide, headerIn, headerStyle } from "./header-place.ts";
 import { type Looks, readLooks } from "./looks.ts";
 import { findPart, type OfficePackage, readPart, relatedPart, relationshipsOf } from "./package.ts";
 import { isOn } from "./properties.ts";
@@ -7,9 +8,9 @@ import { readSections, type Section } from "./sections.ts";
 import { settingsOf } from "./settings.ts";
 import { type ParagraphBlock, paragraphsWithin, readStory, type Story } from "./stories.ts";
 import { pointsFromTwips } from "./units.ts";
-import { findChild, numberAttribute, type XmlElement } from "./xml.ts";
+import { element, findChild, numberAttribute, type XmlElement } from "./xml.ts";
 
-/** A section with the headers and footers its pages show, those it takes from the one before among them. */
+/** A section with the headers and footers of the kinds its pages use, those it takes from the one before among them. One that the file has none of is blank. */
 export interface OpenSection extends Section {
 	readonly shown: {
 		readonly header: Readonly<Partial<Record<PressHeaderKind, Story>>>;
@@ -35,6 +36,8 @@ export interface OpenDocument {
 	readonly looks: Looks;
 	readonly body: Story;
 	readonly sections: readonly OpenSection[];
+	/** Whether even pages have headers and footers of their own. */
+	readonly evenDiffers: boolean;
 	/** Whether a section's left margin is the inside one of facing pages and its right the outside one. */
 	readonly mirrorMargins: boolean;
 	/** Every text but the cells', the body first, as the state lists them. */
@@ -55,16 +58,34 @@ const MOST_NESTED = 12;
 
 type Shown = Partial<Record<PressHeaderKind, Story>>;
 
+function blankRoot(side: HeaderSide): XmlElement {
+	const style = element("w:pStyle", { "w:val": headerStyle(side) });
+	return element("w:hdr", {}, [element("w:p", {}, [element("w:pPr", {}, [style])])]);
+}
+
+const BLANK_ROOTS = { header: blankRoot("header"), footer: blankRoot("footer") };
+
+/** A header or footer that the file has none of: one empty paragraph, in no part. */
+function blankStory(side: HeaderSide): Story {
+	const plain = { where: null, part: "", tableStyle: undefined, automatic: undefined };
+	return readStory({ ...plain, trail: [BLANK_ROOTS[side]], blankStyle: headerStyle(side) });
+}
+
+/** Whether a header or footer is one that the file has none of, for which pages keep no room. */
+export function isBlank({ part }: Story): boolean {
+	return part === "";
+}
+
 /** Reads the headers and footers of the sections, each taking what it lacks from the one before. */
 class SectionReader {
 	private readonly pack: OfficePackage;
 	private readonly targets: ReadonlyMap<string, string>;
 	private readonly evenDiffers: boolean;
 
-	constructor(pack: OfficePackage, main: string, settings: XmlElement | undefined) {
+	constructor(pack: OfficePackage, main: string, evenDiffers: boolean) {
 		this.pack = pack;
 		this.targets = new Map(relationshipsOf(pack, main).map(({ id, target }) => [id, target]));
-		this.evenDiffers = isOn(findChild(settings, "w:evenAndOddHeaders"));
+		this.evenDiffers = evenDiffers;
 	}
 
 	read(sections: readonly Section[]): OpenSection[] {
@@ -76,14 +97,14 @@ class SectionReader {
 				footer: { ...before.footer, ...this.own(section, "footer") },
 			};
 			const shown = {
-				header: this.used(before.header, section, (kind) => ({ header: kind, section: number })),
-				footer: this.used(before.footer, section, (kind) => ({ footer: kind, section: number })),
+				header: this.used(before.header, section, { side: "header", number }),
+				footer: this.used(before.footer, section, { side: "footer", number }),
 			};
 			return { ...section, shown };
 		});
 	}
 
-	private own(section: Section, side: "header" | "footer"): Shown {
+	private own(section: Section, side: HeaderSide): Shown {
 		const ids = side === "header" ? section.headers : section.footers;
 		return Object.fromEntries(
 			Object.entries(ids).flatMap(([kind, id]) => {
@@ -96,18 +117,18 @@ class SectionReader {
 		);
 	}
 
-	/** The kinds a section shows, each named as that section's. */
+	/** The kinds a section uses, each named as that section's. */
 	private used(
 		all: Shown,
 		section: Section,
-		where: (kind: PressHeaderKind) => NonNullable<Story["where"]>,
+		{ side, number }: { side: HeaderSide; number: number },
 	): Shown {
 		const on = { primary: true, first: section.firstDiffers, even: this.evenDiffers };
 		return Object.fromEntries(
 			HEADER_KINDS.flatMap((kind) => {
-				const story = all[kind];
-				if (story === undefined || !on[kind]) return [];
-				return [[kind, readStory({ ...story, where: where(kind) })]];
+				if (!on[kind]) return [];
+				const where = headerIn({ side, kind, section: number });
+				return [[kind, readStory({ ...(all[kind] ?? blankStory(side)), where })]];
 			}),
 		);
 	}
@@ -189,14 +210,16 @@ function readDocument(pack: OfficePackage): OpenDocument {
 	const plain = { tableStyle: undefined, automatic: undefined };
 	const body = readStory({ where: null, part: main, trail: [root, holder], ...plain });
 	const settings = settingsOf(pack, main);
-	const reader = new SectionReader(pack, main, settings);
+	const evenDiffers = isOn(findChild(settings, "w:evenAndOddHeaders"));
+	const reader = new SectionReader(pack, main, evenDiffers);
 	const sections = reader.read(readSections(holder, body.paragraphs));
 	const outside = sections.flatMap(({ shown }) => [
 		...Object.values(shown.header),
 		...Object.values(shown.footer),
 	]);
-	const parts = outside.filter(
-		(one, at) => outside.findIndex((each) => each.part === one.part) === at,
+	const filled = outside.filter((story) => !isBlank(story));
+	const parts = filled.filter(
+		(one, at) => filled.findIndex((each) => each.part === one.part) === at,
 	);
 	const names = new Set<string>();
 	const drawings = [body, ...parts].flatMap((story) => drawingsIn(story, looks, names));
@@ -204,7 +227,8 @@ function readDocument(pack: OfficePackage): OpenDocument {
 	const stories = [body, ...outside, ...texts];
 	const defaultTab = readDefaultTab(settings);
 	const mirrorMargins = isOn(findChild(settings, "w:mirrorMargins"));
-	return { pack, main, looks, body, sections, mirrorMargins, stories, defaultTab, drawings };
+	const own = { pack, main, looks, body, sections, stories, defaultTab, drawings };
+	return { ...own, evenDiffers, mirrorMargins };
 }
 
 const documents = new WeakMap<OfficePackage, OpenDocument>();

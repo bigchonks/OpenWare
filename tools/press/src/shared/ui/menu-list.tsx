@@ -43,6 +43,9 @@ function keepInWindow(list: HTMLElement, isSubmenu: boolean): void {
 function ItemText(props: { action: MenuAction; detailId?: string }) {
 	return (
 		<>
+			<Show when={props.action.picture}>
+				{(picture) => <img class="menu-list__drawing" alt="" src={picture()} />}
+			</Show>
 			<Show when={props.action.sample}>
 				{(sample) => (
 					<span class="menu-list__sample" aria-hidden="true">
@@ -88,6 +91,7 @@ function Item(props: ItemProps) {
 			type="button"
 			{...itemRole(props.action)}
 			tabindex="-1"
+			classList={{ "menu-list__drawn": props.action.picture !== undefined }}
 			disabled={props.action.disabled}
 			aria-describedby={props.action.detail === undefined ? undefined : detailId}
 			aria-keyshortcuts={props.action.shortcuts?.join(" ").replaceAll("Ctrl", "Control")}

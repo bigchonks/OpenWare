@@ -1,3 +1,4 @@
+import { type Border, readBorder } from "./border.ts";
 import { fittedColumns } from "./fitted-columns.ts";
 import type { Looks } from "./looks.ts";
 import { layered, type Properties, propertiesOf } from "./properties.ts";
@@ -10,20 +11,12 @@ import { childrenNamed, findChild, numberAttribute, type XmlElement } from "./xm
 type Side = "top" | "bottom" | "left" | "right";
 type Sides<Value> = Readonly<Record<Side, Value>>;
 
-/** A line at the edge of a cell. */
-interface CellBorder {
-	/** Its w:val, such as single or dotted. */
-	readonly style: string;
-	readonly width: number;
-	readonly colour: string;
-}
-
 export interface CellFrame {
 	/** From the table's left edge. */
 	readonly left: number;
 	readonly width: number;
 	readonly margins: Sides<number>;
-	readonly borders: Sides<CellBorder | null>;
+	readonly borders: Sides<Border | null>;
 	readonly fill: string | null;
 	/** Where its text stands: top, center or bottom. */
 	readonly anchor: string;
@@ -78,14 +71,6 @@ function isAutomatic(width: XmlElement | undefined): boolean {
 
 function sideOf(holder: XmlElement | undefined, side: Side): XmlElement | undefined {
 	return findChild(holder, `w:${side}`) ?? findChild(holder, `w:${OTHER_NAMES[side]}`);
-}
-
-function readBorder(border: XmlElement | undefined, theme: Theme): CellBorder | null {
-	const style = border?.attributes["w:val"] ?? "nil";
-	if (style === "nil" || style === "none") return null;
-	const colour = readColour(border, { value: "color", theme: "themeColor" }, theme);
-	const width = Math.max(0.25, numberAttribute(border, "w:sz", 4) / 8);
-	return { style, width, colour: colour?.hex ?? "#000000" };
 }
 
 function bySide<Value>(value: (side: Side) => Value): Sides<Value> {
@@ -167,7 +152,7 @@ class FrameReader {
 		});
 	}
 
-	private borders(cell: XmlElement, edges: Sides<boolean>): Sides<CellBorder | null> {
+	private borders(cell: XmlElement, edges: Sides<boolean>): Sides<Border | null> {
 		const own = findChild(cell, "w:tcPr/w:tcBorders");
 		const shared = this.properties.get("w:tblBorders");
 		return bySide((side) => {

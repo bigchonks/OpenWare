@@ -1,8 +1,11 @@
 import type { HeadlessSession, PressCellIn, PressPlace } from "@openware/tool-sdk/headless";
 import { type JSX, onCleanup, onMount } from "solid-js";
-import { currentDocument, selection } from "../../../model/document.ts";
+import { currentDocument, selection, setHeaderPage } from "../../../model/document.ts";
+import { editedHeader, headerAround } from "../../../model/edited-header.ts";
+import { type HeaderSide, isSameHeader } from "../../../model/header-place.ts";
 import {
 	characterUnder,
+	headerSideAt,
 	nearestCell,
 	type PagePoint,
 	placeAtPoint,
@@ -31,20 +34,22 @@ function pointUnder(surface: HTMLElement, event: MouseEvent): PagePoint | undefi
 	return { page, x: (event.clientX - area.left) / point, y: (event.clientY - area.top) / point };
 }
 
-/** The object under the pointer, the outermost one where objects are inside others. */
+/** The object under the pointer in the text that is edited, the outermost one where objects are inside others. */
 function objectUnder(event: MouseEvent, page: number): PlacedObject | undefined {
 	let found = event.target instanceof Element ? event.target.closest("[data-object]") : null;
 	while (found?.parentElement?.closest("[data-object]")) {
 		found = found.parentElement.closest("[data-object]");
 	}
 	const name = found?.getAttribute("data-object");
-	return currentLayout().pages[page]?.objects.find(({ drawing }) => drawing.name === name);
+	const object = currentLayout().pages[page]?.objects.find(({ drawing }) => drawing.name === name);
+	const around = object && headerAround(currentDocument(), object.anchored.paragraph.story.where);
+	return isSameHeader(around, editedHeader()) ? object : undefined;
 }
 
-/** The place in the text under a point: in an object's text, or else in the body's. */
+/** The place in the text under a point: in an object's text, or else in the body's or that of the header or footer that is edited. */
 function placeAt(point: PagePoint, within: PlacedObject | undefined): PressPlace | undefined {
 	if (within !== undefined) return placeInObject(within, point);
-	return placeAtPoint(currentLayout(), point);
+	return placeAtPoint(currentLayout(), point, editedHeader()?.side ?? "body");
 }
 
 /** The place in the link under a point, given the place nearest to it, or undefined where no link is. */
@@ -113,18 +118,33 @@ function keepsSelection(event: MouseEvent, place: PressPlace | undefined): boole
 	return selected.kind === "cells" || holdsPlace(selected, place);
 }
 
+/** A header or footer of a page, by the place of that from 0. */
+interface PageHeader {
+	readonly side: HeaderSide;
+	readonly page: number;
+}
+
+/** What the pointer has other features do. */
+interface PointerHandlers {
+	/** Follows the link at the cursor or on the selected object. */
+	readonly onFollowLink: () => void;
+	readonly onEditHeader: (header: PageHeader) => void;
+	/** Tells which header or footer the menu of the right button is for, or null for the text that is edited. */
+	readonly onPointHeader: (header: PageHeader | null) => void;
+}
+
 /** What the pointer does on the pages inside `surface`. */
 class PointerSelection {
 	private readonly surface: HTMLElement;
 	private readonly session: HeadlessSession;
-	private readonly followLink: () => void;
+	private readonly handlers: PointerHandlers;
 	/** Ends the dragging that is under way. */
 	private dragging = new AbortController();
 
-	constructor(surface: HTMLElement, session: HeadlessSession, followLink: () => void) {
+	constructor(surface: HTMLElement, session: HeadlessSession, handlers: PointerHandlers) {
 		this.surface = surface;
 		this.session = session;
-		this.followLink = followLink;
+		this.handlers = handlers;
 	}
 
 	press(event: MouseEvent): void {
@@ -132,6 +152,7 @@ class PointerSelection {
 		const point = pointUnder(this.surface, event);
 		if (point === undefined) return;
 		const object = objectUnder(event, point.page);
+		if (this.leavesText(event, point, object)) return;
 		const place = placeAt(point, object);
 		if (keepsSelection(event, place)) return;
 		const edge = object === undefined ? tableEdgeAt(currentLayout(), point) : undefined;
@@ -150,13 +171,46 @@ class PointerSelection {
 		this.dragging.abort();
 	}
 
+	/** Leaves the text that is edited where the pointer asks for another. Tells whether the pointer is on another one, so that the cursor stays. */
+	private leavesText(event: MouseEvent, point: PagePoint, object?: PlacedObject): boolean {
+		const { page } = point;
+		const side = headerSideAt(currentLayout(), point);
+		const header = side && { side, page };
+		const isDouble = event.button === 0 && event.detail === 2;
+		this.handlers.onPointHeader(null);
+		if (editedHeader() !== undefined) return this.leavesHeader(header, isDouble, object);
+		if (header === undefined || object !== undefined) return false;
+		// A table at the top of the text has the edge that selects its columns above that.
+		if (tableEdgeAt(currentLayout(), point) !== undefined) return false;
+		if (event.button === 2) this.handlers.onPointHeader(header);
+		if (isDouble) this.handlers.onEditHeader(header);
+		return true;
+	}
+
+	/** Turns from the header that is edited to another one, or on a double-click back to the body. */
+	private leavesHeader(
+		to: PageHeader | undefined,
+		isDouble: boolean,
+		object?: PlacedObject,
+	): boolean {
+		if (to === undefined) {
+			if (isDouble) void this.session.run("header.close");
+			return isDouble || object === undefined;
+		}
+		const shown = currentLayout().pages[to.page]?.[to.side].place;
+		const isEdited = isSameHeader(shown, editedHeader());
+		if (isEdited) setHeaderPage(to.page);
+		else this.handlers.onEditHeader(to);
+		return !isEdited;
+	}
+
 	/** Puts the cursor in the link under the pointer and follows it, or leaves that to the menu of the right button. Tells whether it did either. */
 	private pressLink(event: MouseEvent, point: PagePoint, nearest: PressPlace): boolean {
 		if (event.button !== 2 && !followsLinks(event)) return false;
 		const place = placeInLink(point, nearest);
 		if (place === undefined) return false;
 		void this.session.run("text.place", { ...place });
-		if (event.button === 0) this.followLink();
+		if (event.button === 0) this.handlers.onFollowLink();
 		return true;
 	}
 
@@ -173,7 +227,7 @@ class PointerSelection {
 		const adds = !follows && (event.shiftKey || event.ctrlKey || event.metaKey);
 		const mode = adds ? "toggle" : "single";
 		void this.session.run("object.select", { objects: [object.drawing.name], mode });
-		if (follows) this.followLink();
+		if (follows) this.handlers.onFollowLink();
 	}
 
 	/** Selects the row or column beside the pointer, and as many as it is dragged along. */
@@ -211,17 +265,14 @@ class PointerSelection {
 }
 
 /** Puts the cursor where the pages, its children, are clicked, and selects text and objects with the pointer. */
-export function PointerSurface(props: {
-	session: HeadlessSession;
-	/** Follows the link at the cursor or on the selected object. */
-	onFollowLink: () => void;
-	children: JSX.Element;
-}) {
+export function PointerSurface(
+	props: PointerHandlers & { session: HeadlessSession; children: JSX.Element },
+) {
 	let surface: HTMLDivElement | undefined;
 	let pointer: PointerSelection | undefined;
 	onMount(() => {
 		if (surface === undefined) return;
-		pointer = new PointerSelection(surface, props.session, () => props.onFollowLink());
+		pointer = new PointerSelection(surface, props.session, props);
 	});
 	onCleanup(() => pointer?.stop());
 	const onMouseDown = (event: MouseEvent) => {

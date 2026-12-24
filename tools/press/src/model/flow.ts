@@ -10,6 +10,8 @@ import {
 } from "./lines.ts";
 import type { LookedPiece, Looks, ParagraphData } from "./looks.ts";
 import type { OpenDocument } from "./open-document.ts";
+import { type PageNumbers, pageFieldText } from "./page-fields.ts";
+import { type LineFrame, type ParagraphFrame, reachOf, sharesFrame } from "./paragraph-frame.ts";
 import type { ParagraphLook } from "./paragraph-look.ts";
 import {
 	type Block,
@@ -43,6 +45,16 @@ export interface LineBox extends BoxPlace {
 	readonly startsPage: boolean;
 	/** The width of the column it is in. */
 	readonly columnWidth: number;
+	/** The borders and shading drawn round it: its paragraph's, the top and bottom ones only at the ends of that. */
+	readonly frame: LineFrame | undefined;
+}
+
+/** What a text is laid out in. */
+interface Surroundings {
+	/** How many tables are around it. */
+	readonly depth?: number;
+	/** What the fields that tell of pages read there, left out where they read as the file has them. */
+	readonly numbers?: PageNumbers | undefined;
 }
 
 export interface RowBox extends BoxPlace {
@@ -70,8 +82,8 @@ interface Broken extends BrokenParagraph {
 	readonly key: string;
 }
 
-/** The blocks next to one. */
-interface Beside {
+/** The blocks next to one, and what they are all laid out in. */
+interface Beside extends Surroundings {
 	readonly before: Block | undefined;
 	readonly after: Block | undefined;
 }
@@ -143,18 +155,25 @@ export class Flow {
 		return { width: text.length * look.size * 0.5, height: look.size, drawing: undefined, text };
 	}
 
-	private breakParagraph(block: ParagraphBlock, width: number): BrokenParagraph {
+	private breakParagraph(
+		block: ParagraphBlock,
+		width: number,
+		numbers?: PageNumbers,
+	): BrokenParagraph {
 		const { defaultTab } = this;
 		const data = this.looks.paragraph(block);
 		const label = this.labels.get(block);
 		const isLast = block.story.blocks.at(-1) === block;
-		const marks = data.pieces.map((piece) => this.notes.get(piece.element) ?? "").join(" ");
+		const fieldText = (piece: LookedPiece) => pageFieldText(piece, numbers);
+		const marks = data.pieces
+			.map((piece) => this.notes.get(piece.element) ?? fieldText(piece) ?? "")
+			.join(" ");
 		const showsMarks = this.showsMarks && data.pieces.some(needsMarkRoom);
 		const key = `${fontVersion()} ${width} ${defaultTab} ${label?.text} ${isLast} ${showsMarks} ${marks.trim()}`;
 		const known = broken.get(data);
 		if (known?.key === key) return known;
 		const object = (piece: LookedPiece) => this.objectOf(piece, block.story.part);
-		const source = { data, width, defaultTab, label, isLast, showsMarks, object };
+		const source = { data, width, defaultTab, label, isLast, showsMarks, object, fieldText };
 		const lines = { ...breakLines(source), key };
 		broken.set(data, lines);
 		return lines;
@@ -162,19 +181,48 @@ export class Flow {
 
 	private paragraphBoxes(block: ParagraphBlock, beside: Beside, width: number): LineBox[] {
 		const { look } = this.looks.paragraph(block);
-		const { lines, label } = this.breakParagraph(block, width);
+		const { lines, label } = this.breakParagraph(block, width, beside.numbers);
 		const spacing = this.spacingOf(block, beside);
+		const frame = this.frameAround(block, beside, { ...spacing, width });
 		const last = lines.length - 1;
 		return lines.map((line, at) => ({
 			...{ kind: "line", block, line },
 			label: at === 0 ? label : undefined,
-			before: at === 0 ? spacing.before : 0,
+			before: at === 0 ? spacing.before + reachOf(frame?.top) : 0,
 			height: line.height,
-			after: at === last ? spacing.after : 0,
+			after: at === last ? spacing.after + reachOf(frame?.bottom) : 0,
 			keepsNext: keepsNext(look, at, last),
 			startsPage: at === 0 && look.pageBreakBefore,
 			columnWidth: width,
+			frame: frame && {
+				...frame,
+				...(at === 0 ? {} : { top: null, above: 0 }),
+				...(at === last ? {} : { bottom: null, below: 0 }),
+			},
 		}));
+	}
+
+	/** What is drawn round a paragraph in a column `width` wide, which goes on without a line to a neighbour that has the same. */
+	private frameAround(
+		block: ParagraphBlock,
+		beside: Beside,
+		{ before, after, width }: { before: number; after: number; width: number },
+	): LineFrame | undefined {
+		const { frame, look } = this.looks.paragraph(block);
+		if (frame === undefined) return undefined;
+		const shares = (other: Block | undefined) =>
+			other?.kind === "paragraph" && sharesFrame(frame, this.looks.paragraph(other).frame);
+		const { left, right, firstLine } = look.indent;
+		const end = (border: ParagraphFrame["top"], isShared: boolean, gap: number) =>
+			isShared ? { border: null, reach: gap } : { border, reach: border?.space ?? 0 };
+		const top = end(frame.top, shares(beside.before), before);
+		const bottom = end(frame.bottom, shares(beside.after), after);
+		return {
+			...{ ...frame, top: top.border, bottom: bottom.border },
+			...{ above: top.reach, below: bottom.reach },
+			start: left + Math.min(0, firstLine) - (frame.left?.space ?? 0),
+			end: width - right + (frame.right?.space ?? 0),
+		};
 	}
 
 	/** The space around a paragraph, without what neighbours of one style leave out between them. */
@@ -213,20 +261,23 @@ export class Flow {
 		});
 	}
 
-	private cellBox(cell: TableCell, frame: CellFrame, depth: number): CellBox {
+	private cellBox(cell: TableCell, frame: CellFrame, around: Surroundings): CellBox {
 		if (cell.continues) return { frame, boxes: [] };
 		const { left, right } = frame.margins;
-		const boxes = this.boxes(cell.story, Math.max(1, frame.width - left - right), depth + 1);
+		const boxes = this.boxes(cell.story, Math.max(1, frame.width - left - right), {
+			...around,
+			depth: (around.depth ?? 0) + 1,
+		});
 		return { frame, boxes: stackBoxes(boxes) };
 	}
 
-	private rowBoxes(table: TableBlock, width: number, depth: number): RowBox[] {
+	private rowBoxes(table: TableBlock, width: number, around: Surroundings): RowBox[] {
 		const frame = this.frameOf(table, width);
 		return table.rows.map((row, index) => {
 			const cells = row.cells.map((cell, at) => {
 				const place = frame.rows[index]?.cells[at];
 				if (place === undefined) throw new Error("A cell has no frame");
-				return this.cellBox(cell, place, depth);
+				return this.cellBox(cell, place, around);
 			});
 			const filled = cells.map(
 				({ frame: each, boxes }) => stackHeight(boxes) + each.margins.top + each.margins.bottom,
@@ -239,16 +290,16 @@ export class Flow {
 	}
 
 	/** The lines and rows of a text in a column `width` wide. */
-	boxes(story: Story, width: number, depth = 0): Box[] {
-		if (depth > MOST_NESTED) return [];
+	boxes(story: Story, width: number, around: Surroundings = {}): Box[] {
+		if ((around.depth ?? 0) > MOST_NESTED) return [];
 		return story.blocks.flatMap((block, index): Box[] =>
 			block.kind === "paragraph"
 				? this.paragraphBoxes(
 						block,
-						{ before: story.blocks[index - 1], after: story.blocks[index + 1] },
+						{ ...around, before: story.blocks[index - 1], after: story.blocks[index + 1] },
 						width,
 					)
-				: this.rowBoxes(block, width, depth),
+				: this.rowBoxes(block, width, around),
 		);
 	}
 }

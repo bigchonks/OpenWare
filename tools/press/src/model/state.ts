@@ -1,6 +1,7 @@
 import type {
 	PressCell,
 	PressCellIn,
+	PressHeaderKind,
 	PressIn,
 	PressLink,
 	PressObject,
@@ -21,12 +22,15 @@ import {
 import { type Drawing, holdsObject } from "./drawing.ts";
 import { shownLooks } from "./format-text.ts";
 import { formattingMarks } from "./formatting-marks.ts";
+import { type HeaderPlace, type HeaderSide, headerPlace, isSameHeader } from "./header-place.ts";
 import { readInline } from "./inline.ts";
 import { type Layout, layOut, type PlacedLine, type PlacedObject } from "./layout.ts";
+import type { Line } from "./lines.ts";
 import { linksIn } from "./links.ts";
 import type { LookedPiece } from "./looks.ts";
 import { lineAt } from "./movement.ts";
-import type { OpenDocument } from "./open-document.ts";
+import type { OpenDocument, OpenSection } from "./open-document.ts";
+import { type PageNumbers, pageFieldText } from "./page-fields.ts";
 import { storyAt } from "./places.ts";
 import { type CellSelection, cursorPlace, rangeOf, type Selection } from "./selection.ts";
 import { type ParagraphBlock, paragraphsWithin, type Story, type TableBlock } from "./stories.ts";
@@ -78,10 +82,17 @@ export function currentLayout(): Layout {
 	return layOut(currentDocument(), formattingMarks());
 }
 
+/** The first page that shows a header or footer, from 0, or -1 for one that no page does. */
+export function firstPageOf({ pages }: Layout, place: HeaderPlace): number {
+	return pages.findIndex((page) => isSameHeader(page[place.side].place, place));
+}
+
 /** The first page that shows a paragraph, from 1. */
 function pageOf(layout: Layout, paragraph: ParagraphBlock | undefined): number {
 	const line = paragraph && layout.lines.get(paragraph)?.[0];
-	return (line?.page ?? 0) + 1;
+	if (line !== undefined) return line.page + 1;
+	const place = headerPlace(paragraph?.story.where ?? null);
+	return place === undefined ? 1 : Math.max(0, firstPageOf(layout, place)) + 1;
 }
 
 /** Pieces of one run as one, but where a field stands between them. */
@@ -138,26 +149,43 @@ function blockStates(layout: Layout, story: Story): BlockState[] {
 	);
 }
 
+/** The kinds of header or footer that a section uses and takes from the section before it. */
+export function linkedKinds(
+	{ shown, headers, footers }: Pick<OpenSection, "shown" | "headers" | "footers">,
+	number: number,
+	side: HeaderSide,
+): PressHeaderKind[] {
+	const own = side === "header" ? headers : footers;
+	const used = Object.values(shown[side]).map(({ where }) => headerPlace(where)?.kind ?? "primary");
+	return number === 1 ? [] : used.filter((kind) => own[kind] === undefined);
+}
+
 function sectionStates({ body, sections }: OpenDocument) {
-	return sections.map(({ width, height, orientation, margins, last }, index) => ({
+	return sections.map(({ width, height, orientation, margins, last, ...section }, index) => ({
 		...{ width, height, orientation, margins },
 		first: (sections[index - 1]?.last ?? 0) + 1,
 		last: Math.min(last, body.paragraphs.length),
+		linkedHeaders: linkedKinds(section, index + 1, "header"),
+		linkedFooters: linkedKinds(section, index + 1, "footer"),
 	}));
 }
 
+/** The part of a piece of text that a line shows, a field that tells of pages reading as it does on that page. */
+function shownPart(piece: LookedPiece, { start, end }: Line, numbers?: PageNumbers): string {
+	const field = pageFieldText(piece, numbers);
+	if (field !== undefined) return start <= piece.start && piece.start < end ? field : "";
+	return piece.text.slice(Math.max(0, start - piece.start), Math.max(0, end - piece.start));
+}
+
 /** The text of a page's lines, "\n" between paragraphs, without breaks and the hidden text that does not show. */
-function textOf(layout: Layout, lines: readonly PlacedLine[]): string {
+function textOf(layout: Layout, lines: readonly PlacedLine[], numbers?: PageNumbers): string {
 	const parts: string[] = [];
 	let block: ParagraphBlock | undefined;
 	for (const { box } of lines) {
 		const { pieces } = layout.document.looks.paragraph(box.block);
-		const { start, end } = box.line;
 		const text = pieces
 			.filter((piece) => !piece.look.hidden || layout.showsMarks)
-			.map((piece) =>
-				piece.text.slice(Math.max(0, start - piece.start), Math.max(0, end - piece.start)),
-			)
+			.map((piece) => shownPart(piece, box.line, numbers))
 			.join("")
 			.replaceAll("\f", "");
 		if (block === box.block) parts[parts.length - 1] += text;
@@ -167,12 +195,20 @@ function textOf(layout: Layout, lines: readonly PlacedLine[]): string {
 	return parts.join("\n");
 }
 
-type PageState = Pick<PressPage, "section" | "width" | "height" | "margins" | "text">;
+type PageState = Pick<
+	PressPage,
+	"section" | "width" | "height" | "margins" | "text" | "header" | "footer"
+>;
 
 function pageStates(layout: Layout): PageState[] {
-	return layout.pages.map(({ section, width, height, margins, lines, bodyLines }) => {
-		const text = textOf(layout, lines.slice(0, bodyLines));
-		return { section, width, height, margins, text };
+	return layout.pages.map(({ section, width, height, margins, body, header, footer }, page) => {
+		const numbers = layout.numbersOn(page);
+		return {
+			...{ section, width, height, margins },
+			text: textOf(layout, body.lines),
+			header: textOf(layout, header.lines, numbers),
+			footer: textOf(layout, footer.lines, numbers),
+		};
 	});
 }
 

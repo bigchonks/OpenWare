@@ -10,6 +10,14 @@ export interface Span {
 	readonly children: readonly Span[];
 }
 
+/** A field that text is the result of. */
+interface FieldResult {
+	/** Its instruction, such as PAGE. */
+	readonly code: string;
+	/** The offset that its result starts at. */
+	readonly start: number;
+}
+
 /** One element of a run and the text it shows. */
 export interface Piece {
 	readonly start: number;
@@ -20,6 +28,8 @@ export interface Piece {
 	readonly run: XmlElement | undefined;
 	readonly inLink: boolean;
 	readonly change: "none" | "inserted" | "deleted";
+	/** The innermost field whose result it is a part of. */
+	readonly field: FieldResult | undefined;
 }
 
 /** What a paragraph holds. */
@@ -110,14 +120,22 @@ interface Around {
 	readonly run: XmlElement | undefined;
 	readonly inLink: boolean;
 	readonly change: Piece["change"];
+	readonly field: FieldResult | undefined;
+}
+
+/** A field made of marks, as far as it is read. */
+interface OpenField {
+	code: string;
+	/** Undefined until the result begins. */
+	result: FieldResult | undefined;
 }
 
 /** Reads a paragraph from left to right, leaving out the codes of its fields. */
 class Reader {
 	readonly pieces: Piece[] = [];
 	private offset = 0;
-	/** For each field around the place read, whether its result has begun. */
-	private readonly fields: boolean[] = [];
+	/** The fields made of marks around the place read, the innermost last. */
+	private readonly fields: OpenField[] = [];
 
 	read(elements: readonly XmlElement[], around: Around): Span[] {
 		return elements.map((element) => this.span(element, around));
@@ -133,33 +151,47 @@ class Reader {
 	private children(element: XmlElement, around: Around): Span[] {
 		if (element.name === "w:r") return this.read(standing(element), { ...around, run: element });
 		if (!HOLDERS.has(element.name)) return [];
-		let { inLink, change } = around;
+		let { inLink, change, field } = around;
+		if (element.name === "w:fldSimple") {
+			field = { code: element.attributes["w:instr"] ?? "", start: this.offset };
+		}
 		if (element.name === "w:hyperlink") inLink = true;
 		if (INSERTIONS.has(element.name)) change = "inserted";
 		if (DELETIONS.has(element.name)) change = "deleted";
-		return this.read(standing(element), { ...around, inLink, change });
+		return this.read(standing(element), { ...around, inLink, change, field });
 	}
 
 	private leaf(element: XmlElement, around: Around): void {
 		if (element.name === "w:fldChar") this.fieldMark(element.attributes["w:fldCharType"]);
-		if (this.fields.includes(false)) return;
+		if (element.name === "w:instrText") this.readCode(textInside(element));
+		if (this.fields.some(({ result }) => result === undefined)) return;
 		const text = textOf(element);
 		if (text === "" && element.name !== "w:drawing") return;
-		this.pieces.push({ ...around, element, text, start: this.offset });
+		const field = this.fields.at(-1)?.result ?? around.field;
+		this.pieces.push({ ...around, element, text, start: this.offset, field });
 		this.offset += text.length;
 	}
 
+	private readCode(code: string): void {
+		const field = this.fields.at(-1);
+		if (field !== undefined && field.result === undefined) field.code += code;
+	}
+
 	private fieldMark(kind: string | undefined): void {
-		if (kind === "begin") this.fields.push(false);
+		if (kind === "begin") this.fields.push({ code: "", result: undefined });
 		if (kind === "end") this.fields.pop();
-		if (kind === "separate" && this.fields.length > 0) this.fields[this.fields.length - 1] = true;
+		const field = this.fields.at(-1);
+		if (kind === "separate" && field !== undefined) {
+			field.result = { code: field.code, start: this.offset };
+		}
 	}
 }
 
 /** Reads elements that stand in a paragraph. */
 export function readElements(elements: readonly XmlElement[]): Inline {
 	const reader = new Reader();
-	const spans = reader.read(elements, { run: undefined, inLink: false, change: "none" });
+	const outside: Around = { run: undefined, inLink: false, change: "none", field: undefined };
+	const spans = reader.read(elements, outside);
 	const { pieces } = reader;
 	return { spans, pieces, text: pieces.map((piece) => piece.text).join("") };
 }

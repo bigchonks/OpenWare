@@ -5,6 +5,7 @@ import { commands as bulleting, startBulletChoices } from "./features/bullets/st
 import { commands as finding, searchState, startSearch } from "./features/find/state.ts";
 import { commands as formatting, startFontChoices } from "./features/font/state.ts";
 import { commands as marking } from "./features/formatting-marks/state.ts";
+import { commands as editingHeaders, isInHeader } from "./features/headers/state.ts";
 import { commands as indenting } from "./features/indents/state.ts";
 import { commands as linking } from "./features/links/state.ts";
 import { commands as pageSetup } from "./features/margins/state.ts";
@@ -69,6 +70,7 @@ const COMMANDS = new Map<string, Command>(
 		...numbering,
 		...marking,
 		...breaking,
+		...editingHeaders,
 		...pageSetup,
 		...tables,
 		...selectingCells,
@@ -126,6 +128,7 @@ function state(): PressSessionState {
 			...[t("menu.file"), t("menu.edit"), t("menu.insert")],
 			...[t("menu.format"), t("menu.layout")],
 			...[t("menu.review"), t("menu.view")],
+			...(isInHeader() ? [t("headers.menu")] : []),
 			...(isInTable() ? [t("tables.menu")] : []),
 		],
 		search: searchState(),

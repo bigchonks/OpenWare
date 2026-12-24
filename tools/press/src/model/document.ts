@@ -1,7 +1,9 @@
 import { batch, createSignal } from "solid-js";
+import { withHeaderAt } from "./blank-headers.ts";
 import { type OpenDocument, openDocument } from "./open-document.ts";
 import type { OfficePackage } from "./package.ts";
-import { cursorAt, type Selection } from "./selection.ts";
+import { isInBody } from "./places.ts";
+import { cursorAt, cursorPlace, type Selection } from "./selection.ts";
 import type { XmlElement } from "./xml.ts";
 
 /** The types a document is saved as. */
@@ -41,6 +43,10 @@ const [format, setFormat] = createSignal<DocumentFormat | null>(null);
 const [pack, setPack] = createSignal<OfficePackage | null>(null);
 const [savedPack, setSavedPack] = createSignal<OfficePackage | null>(null);
 const [selection, setSelection] = createSignal<Selection>(START);
+/** The place, from 0, of the page that a header or footer is edited on, or null for the first page that shows it. */
+const [headerPage, setHeaderPage] = createSignal<number | null>(null);
+/** What was selected in the body last, which closing a header goes back to. */
+const [bodySelection, setBodySelection] = createSignal<Selection>(START);
 /** What the last change left selected, which stays so until the cursor moves. */
 const [changedAt, setChangedAt] = createSignal<Selection | null>(null);
 const [undoSteps, setUndoSteps] = createSignal<readonly Step[]>([]);
@@ -53,23 +59,27 @@ const [openings, setOpenings] = createSignal(0);
 const [problem, setProblem] = createSignal<string | null>(null);
 
 export {
+	bodySelection,
 	format as documentFormat,
+	headerPage,
 	mode,
 	name as documentName,
 	openings,
 	problem,
 	selection,
+	setHeaderPage,
 	setMode,
 	setProblem,
 	setTypingFormat,
 	typingFormat,
 };
 
-/** The document that is open. Throws before one is. */
+/** The document that is open, with the header or footer that the cursor is in even where the file has none of it yet. Throws before one is. */
 export function currentDocument(): OpenDocument {
 	const open = pack();
 	if (open === null) throw new Error("No document is open");
-	return openDocument(open);
+	const selected = selection();
+	return withHeaderAt(openDocument(open), cursorPlace(selected)?.in ?? null);
 }
 
 /** Whether the cursor is still where the last change left it. */
@@ -113,7 +123,12 @@ export function markSaved(file: string, type: DocumentFormat, saved: OfficePacka
 
 /** Selects something else; what comes next is then a change of its own. */
 export function select(next: Selection): void {
+	const place = cursorPlace(next);
 	batch(() => {
+		if (place !== undefined && isInBody(place.in)) {
+			setBodySelection(next);
+			setHeaderPage(null);
+		}
 		setSelection(next);
 		setTypingFormat(null);
 	});

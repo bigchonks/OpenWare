@@ -33,6 +33,19 @@
 	object-fit: contain;
 }
 
+/* An item with a picture of what it inserts above its name. */
+.menu__list .menu-list__drawn {
+	flex-direction: column;
+	align-items: flex-start;
+	gap: var(--openware-space-1);
+	padding-block: var(--openware-space-2) var(--openware-space-1);
+}
+
+.menu-list__drawing {
+	max-inline-size: none;
+	box-shadow: 0 0 0 1px var(--openware-border-strong);
+}
+
 .menu-list__heading {
 	margin: 0;
 	padding: var(--openware-space-2) var(--openware-space-3) var(--openware-space-1);

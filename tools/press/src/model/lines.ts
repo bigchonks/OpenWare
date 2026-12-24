@@ -5,6 +5,7 @@ import type { PictureBullet } from "./numbering.ts";
 import type { TabStop } from "./paragraph-look.ts";
 import { nextStop } from "./tab-stops.ts";
 import type { TextLook } from "./text-look.ts";
+import type { XmlElement } from "./xml.ts";
 
 /** An object, an equation or a note's mark in a line. */
 export interface InlineObject {
@@ -93,6 +94,8 @@ export interface LineSource {
 	readonly showsMarks: boolean;
 	/** The object that a piece which counts as one stands for. */
 	object(piece: LookedPiece): InlineObject;
+	/** What a piece of a field's result reads on the page, or undefined for text that reads as it is written. */
+	fieldText(piece: LookedPiece): string | undefined;
 }
 
 type Token = Omit<Segment, "left"> & {
@@ -100,6 +103,8 @@ type Token = Omit<Segment, "left"> & {
 	readonly breaks: boolean;
 	readonly end: LineEnd | undefined;
 	readonly isSpace: boolean;
+	/** The place that an alignment tab goes to, which no tab stop of the paragraph sets. */
+	readonly stop?: TabStop;
 };
 
 /** How large raised and lowered text, and small capitals, are drawn. */
@@ -192,11 +197,23 @@ function hyphenToken(look: TextLook, start: number): Token {
 	return { ...mark, text: OPTIONAL_HYPHEN, kind: "hyphen", breaks: true };
 }
 
+/** Where an alignment tab goes: an edge or the middle of the text's width, between its indents where it says so. */
+function alignedStop({ attributes }: XmlElement, { data, width }: LineSource): TabStop {
+	const { left, right } = data.look.indent;
+	const [start, end] = attributes["w:relativeTo"] === "indent" ? [left, width - right] : [0, width];
+	const leader = attributes["w:leader"] ?? "none";
+	const kind = attributes["w:alignment"] ?? "left";
+	if (kind === "center") return { position: (start + end) / 2, kind, leader };
+	return { position: kind === "right" ? end : start, kind, leader };
+}
+
 /** The token of a character that is no text: a tab, a break or an object. */
 function markToken(piece: LookedPiece, start: number, source: LineSource): Token {
 	const { element, look } = piece;
 	const character = piece.text.charAt(start - piece.start);
 	const plain = { ...textToken(look, start, ""), text: character, advances: [0], breaks: true };
+	if (element.name === "w:ptab")
+		return { ...plain, kind: "tab", stop: alignedStop(element, source) };
 	if (character === "\t") return { ...plain, kind: "tab" };
 	if (character === "\v") return { ...plain, end: "break" };
 	if (character === "\f") {
@@ -214,15 +231,29 @@ function partTokens(piece: LookedPiece, start: number, part: string, source: Lin
 	return wordTokens(piece.look, start, part);
 }
 
+/** The token of a piece of a field's result that reads `value` on the page, whatever is written in the file. */
+function fieldToken({ look, start, text }: LookedPiece, value: string): Token {
+	const drawn = textToken(look, start, value);
+	const { width, text: shown } = drawn;
+	const object = { width, height: look.size, drawing: undefined, text: shown };
+	const advances = [width, ...Array.from({ length: text.length - 1 }, () => 0)];
+	return { ...drawn, kind: "object", text, object, advances, isSpace: false, breaks: false };
+}
+
+/** The tokens of a piece of the paragraph's text. */
+function pieceTokens(piece: LookedPiece, pattern: RegExp, source: LineSource): Token[] {
+	const value = source.fieldText(piece);
+	if (value !== undefined) return [fieldToken(piece, value)];
+	return [...piece.text.matchAll(pattern)].flatMap(({ 0: part, index }) =>
+		partTokens(piece, piece.start + index, part, source),
+	);
+}
+
 function tokensOf(source: LineSource): Token[] {
 	const { data, showsMarks } = source;
 	const pattern = showsMarks ? MARKED_PARTS : PARTS;
 	const shown = data.pieces.filter(({ look }) => showsMarks || !look.hidden);
-	return shown.flatMap((piece) =>
-		[...piece.text.matchAll(pattern)].flatMap(({ 0: part, index }) =>
-			partTokens(piece, piece.start + index, part, source),
-		),
-	);
+	return shown.flatMap((piece) => pieceTokens(piece, pattern, source));
 }
 
 /** The characters of a token from one index up to another. */
@@ -375,7 +406,7 @@ class LineFiller {
 	/** Adds tokens that stay together on a line, but for the spaces at their end. */
 	addWord(word: readonly Token[]): void {
 		const wide = sum(word.filter((token) => !token.isSpace).map((token) => token.width));
-		if (this.line.length > 0 && this.x + wide > this.right + 0.01) this.finish("wrap");
+		if (this.line.length > 0 && this.xAfter(wide) > this.right + 0.01) this.finish("wrap");
 		for (const token of word) this.addFitting(token);
 	}
 
@@ -412,9 +443,15 @@ class LineFiller {
 		return { position: next, kind: "left", leader: "none" };
 	}
 
-	private addTab(token: Token): void {
+	/** Where a tab goes, on a new line where it has no stop left on this one. */
+	private stopFor(token: Token): TabStop {
+		if (token.stop !== undefined) return token.stop;
 		if (this.nextStop().position > this.right + 0.01 && this.line.length > 0) this.finish("wrap");
-		const stop = this.nextStop();
+		return this.nextStop();
+	}
+
+	private addTab(token: Token): void {
+		const stop = this.stopFor(token);
 		const isOpen = ["right", "center", "decimal", "end"].includes(stop.kind);
 		const width = isOpen
 			? 0
@@ -425,6 +462,20 @@ class LineFiller {
 		this.settleTab();
 	}
 
+	/** How wide the open tab is with text `following` wide after it, which it puts at its stop. */
+	private openWidth({ stop, left }: OpenTab, following: number): number {
+		const share = stop.kind === "center" ? following / 2 : following;
+		return Math.max(0, stop.position - left - share);
+	}
+
+	/** Where the line would end with more text, for which an open tab makes room. */
+	private xAfter(added: number): number {
+		const tab = this.openTab;
+		if (tab === undefined) return this.x + added;
+		const following = sum(this.line.slice(tab.index + 1).map((each) => each.width)) + added;
+		return tab.left + this.openWidth(tab, following) + following;
+	}
+
 	/** Gives the open tab the width that puts the text after it at its stop. */
 	private settleTab(): void {
 		const tab = this.openTab;
@@ -432,8 +483,7 @@ class LineFiller {
 		const token = this.line[tab.index];
 		if (token === undefined) return;
 		const following = sum(this.line.slice(tab.index + 1).map((each) => each.width));
-		const share = tab.stop.kind === "center" ? following / 2 : following;
-		const width = Math.max(0, tab.stop.position - tab.left - share);
+		const width = this.openWidth(tab, following);
 		this.line[tab.index] = { ...token, width, advances: [width] };
 		this.x = tab.left + width + following;
 	}

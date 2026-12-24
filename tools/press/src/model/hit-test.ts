@@ -1,8 +1,9 @@
 import type { PressPlace } from "@openware/tool-sdk/headless";
 import type { Drawing } from "./drawing.ts";
+import type { HeaderSide } from "./header-place.ts";
 import type { LaidPage, Layout, PlacedCell, PlacedLine, PlacedObject } from "./layout.ts";
 import { offsetToX, xToOffset } from "./lines.ts";
-import { lineAt, lineEnd } from "./movement.ts";
+import { lineAt, lineEnd, linesOf } from "./movement.ts";
 import { storyAt, tableAround } from "./places.ts";
 import { type CellSelection, isEmpty, rangeOf, type TextSelection } from "./selection.ts";
 import { paragraphsWithin, type TableBlock } from "./stories.ts";
@@ -79,11 +80,21 @@ export function placeInObject(object: PlacedObject, point: PagePoint): PressPlac
 	return line && placeInLine(line, point.x);
 }
 
-/** The place in the body's text nearest to a point: in the cell under it, or else in any line. */
-export function placeAtPoint(layout: Layout, point: PagePoint): PressPlace | undefined {
-	const page = layout.pages[point.page];
-	const lines = page?.lines.slice(0, page.bodyLines) ?? [];
-	const cell = page?.cells.findLast(
+/** Whether a point is above the room that its page has for the text, where the header is, or below it, where the footer is. */
+export function headerSideAt(layout: Layout, { page, y }: PagePoint): HeaderSide | undefined {
+	const { top = 0, bottom = 0 } = layout.pages[page] ?? {};
+	if (y < top) return "header";
+	return y > bottom ? "footer" : undefined;
+}
+
+/** The place in a text of a page nearest to a point: in the cell under it, or else in any line. */
+export function placeAtPoint(
+	layout: Layout,
+	point: PagePoint,
+	text: "body" | HeaderSide,
+): PressPlace | undefined {
+	const { lines, cells } = layout.pages[point.page]?.[text] ?? { lines: [], cells: [] };
+	const cell = cells.findLast(
 		({ left, top, height, frame }) =>
 			distance(point.x, left, left + frame.width) === 0 &&
 			distance(point.y, top, top + height) === 0,
@@ -125,8 +136,7 @@ export function selectedAreas(layout: Layout, selected: TextSelection): PageArea
 	return covered.flatMap((block) => {
 		const start = block === first ? range.start : 0;
 		const end = block === last ? range.end : undefined;
-		const lines = layout.lines.get(block) ?? [];
-		return lines.flatMap((line) => coveredArea(line, start, end) ?? []);
+		return linesOf(layout, block).flatMap((line) => coveredArea(line, start, end) ?? []);
 	});
 }
 

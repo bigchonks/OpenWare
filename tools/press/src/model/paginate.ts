@@ -7,7 +7,8 @@ import {
 	stackBoxes,
 	stackHeight,
 } from "./flow.ts";
-import type { OpenDocument, OpenSection } from "./open-document.ts";
+import type { HeaderSide } from "./header-place.ts";
+import { isBlank, type OpenDocument, type OpenSection } from "./open-document.ts";
 import { drawnMargins } from "./sections.ts";
 
 /** A column of a page, or the part of one that a section on it takes, with what stands in it. */
@@ -22,6 +23,9 @@ export interface TextPage {
 	/** The place of its section, from 0. */
 	readonly section: number;
 	readonly regions: readonly Region[];
+	/** Where the room for the text starts below the header, and where it ends above the footer. */
+	readonly top: number;
+	readonly bottom: number;
 }
 
 /** The most pages a document is laid out on, so that a damaged one cannot fill the memory. */
@@ -110,7 +114,7 @@ function cutRow(row: RowBox, room: number): [RowBox, RowBox | undefined] {
 export class Paginator {
 	private readonly document: OpenDocument;
 	private readonly flow: Flow;
-	private readonly laid: { section: number; regions: Region[] }[] = [];
+	private readonly laid: (TextPage & { regions: Region[] })[] = [];
 	private section = 0;
 	private column = 0;
 	/** The place of the section's first region on the page. */
@@ -161,7 +165,8 @@ export class Paginator {
 		}
 		const parity = { evenPage: 0, oddPage: 1 }[setup.start];
 		if (this.laid.length > 0 && parity !== undefined && (this.laid.length + 1) % 2 !== parity) {
-			this.laid.push({ section: this.section - 1, regions: [] });
+			const before = this.document.sections[this.section - 1] ?? setup;
+			this.laid.push({ section: this.section - 1, regions: [], ...this.textRoom(before) });
 		}
 		this.newPage();
 	}
@@ -275,24 +280,29 @@ export class Paginator {
 
 	private newPage(): void {
 		if (this.laid.length >= MOST_PAGES) return;
-		const { height, margins, distance } = this.setup;
-		this.laid.push({ section: this.section, regions: [] });
+		const { top, bottom } = this.textRoom(this.setup);
+		this.laid.push({ section: this.section, regions: [], top, bottom });
 		this.column = 0;
 		this.firstRegion = 0;
-		this.top = Math.max(margins.top, distance.header + this.headerHeight("header"));
-		const foot = Math.max(margins.bottom, distance.footer + this.headerHeight("footer"));
-		this.bottom = Math.max(this.top + LEAST_HEIGHT, height - foot);
-		this.lowest = this.top;
+		this.top = top;
+		this.bottom = bottom;
+		this.lowest = top;
 		this.openRegion();
 	}
 
-	/** The height of the tallest header or footer that the section shows. */
-	private headerHeight(side: "header" | "footer"): number {
-		const { width, margins, shown } = this.setup;
+	/** Where the text of a section's pages starts and ends, between its margins and clear of its headers and footers. */
+	private textRoom(setup: OpenSection): { top: number; bottom: number } {
+		const { height, margins, distance } = setup;
+		const top = Math.max(margins.top, distance.header + this.headerHeight(setup, "header"));
+		const foot = Math.max(margins.bottom, distance.footer + this.headerHeight(setup, "footer"));
+		return { top, bottom: Math.max(top + LEAST_HEIGHT, height - foot) };
+	}
+
+	/** The height of the tallest header or footer that a section shows. */
+	private headerHeight({ width, margins, shown }: OpenSection, side: HeaderSide): number {
 		const room = Math.max(1, width - margins.left - margins.right);
-		const heights = Object.values(shown[side]).map((story) =>
-			stackHeight(stackBoxes(this.flow.boxes(story, room))),
-		);
+		const stories = Object.values(shown[side]).filter((story) => !isBlank(story));
+		const heights = stories.map((story) => stackHeight(stackBoxes(this.flow.boxes(story, room))));
 		return Math.max(0, ...heights);
 	}
 }

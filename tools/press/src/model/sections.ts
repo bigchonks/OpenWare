@@ -1,4 +1,5 @@
 import type { PressHeaderKind, PressMargins, PressSection } from "@openware/tool-sdk/headless";
+import { isOn } from "./properties.ts";
 import type { ParagraphBlock } from "./stories.ts";
 import { pointsFromTwips } from "./units.ts";
 import {
@@ -98,7 +99,7 @@ function readSection(section: XmlElement | undefined, last: number): Section {
 		start: findChild(section, "w:type")?.attributes["w:val"] ?? "nextPage",
 		distance: { header: points(margin, "w:header", 720), footer: points(margin, "w:footer", 720) },
 		columns: readColumns(findChild(section, "w:cols"), text),
-		firstDiffers: findChild(section, "w:titlePg") !== undefined,
+		firstDiffers: isOn(findChild(section, "w:titlePg")),
 		headers: references(section, "w:headerReference"),
 		footers: references(section, "w:footerReference"),
 	};

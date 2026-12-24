@@ -9,6 +9,7 @@ import { findNamed } from "../../model/find-named.ts";
 import { faceFor, loadWantedFonts } from "../../model/fonts.ts";
 import { hasNoParagraph } from "../../model/format-paragraphs.ts";
 import type { MenuAction } from "../../model/menu-action.ts";
+import { isBlank } from "../../model/open-document.ts";
 import { propertiesOf } from "../../model/properties.ts";
 import { paragraphsWithin } from "../../model/stories.ts";
 import type { StyleEntry } from "../../model/styles.ts";
@@ -61,7 +62,8 @@ export function styleBox(): string {
 /** The names of the styles that the document's paragraphs and text are in. */
 function usedStyles(): ReadonlySet<string> {
 	const { stories, looks } = currentDocument();
-	const paragraphs = stories.flatMap(paragraphsWithin).map((block) => looks.paragraph(block));
+	const filled = stories.filter((story) => !isBlank(story));
+	const paragraphs = filled.flatMap(paragraphsWithin).map((block) => looks.paragraph(block));
 	return new Set(
 		paragraphs.flatMap(({ style, pieces }) => [
 			style,

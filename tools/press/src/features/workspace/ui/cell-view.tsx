@@ -2,23 +2,10 @@ import type { JSX } from "solid-js";
 import type { PlacedCell } from "../../../model/layout.ts";
 import { points } from "../../../shared/points.ts";
 import { t } from "../../../text.ts";
+import { borderLine } from "../logic/border-line.ts";
 import "./cell-view.css";
 
 type Border = PlacedCell["frame"]["borders"]["top"];
-
-const STYLES: Readonly<Record<string, string>> = {
-	double: "double",
-	dotted: "dotted",
-	dashed: "dashed",
-	dashSmallGap: "dashed",
-	dotDash: "dashed",
-	dotDotDash: "dashed",
-};
-
-function line(border: Border): string {
-	if (border === null) return "none";
-	return `${points(border.width)} ${STYLES[border.style] ?? "solid"} ${border.colour}`;
-}
 
 function half(border: Border): number {
 	return (border?.width ?? 0) / 2;
@@ -45,10 +32,10 @@ export function CellView(props: { cell: PlacedCell; children: JSX.Element }) {
 			width: points(frame.width + half(borders.left) + half(borders.right)),
 			height: points(height + half(borders.top) + half(borders.bottom)),
 			"background-color": fill ?? undefined,
-			"border-top": line(borders.top),
-			"border-bottom": line(borders.bottom),
-			"border-left": line(borders.left),
-			"border-right": line(borders.right),
+			"border-top": borderLine(borders.top),
+			"border-bottom": borderLine(borders.bottom),
+			"border-left": borderLine(borders.left),
+			"border-right": borderLine(borders.right),
 		};
 	};
 	/** Where the page's corner is, from inside the borders. */

@@ -1,6 +1,8 @@
 import { createSignal, Index, type JSX, onCleanup, onMount, Show } from "solid-js";
+import { headerPlace } from "../../../model/header-place.ts";
 import type { LaidPage, PlacedObject } from "../../../model/layout.ts";
 import { points } from "../../../shared/points.ts";
+import { type EditedHeader, EditedRegion } from "./edited-region.tsx";
 import type { LineLayer } from "./line-view.tsx";
 import { ObjectView } from "./object-view.tsx";
 import { PageText } from "./page-text.tsx";
@@ -9,31 +11,58 @@ import "./page-view.css";
 /** How far outside the window a page is drawn already, so that scrolling meets no empty ones. */
 const DRAWN_AHEAD = "800px";
 
+interface PageProps {
+	readonly page: LaidPage;
+	/** The place of the page, from 0. */
+	readonly number: number;
+	readonly lineLayer: LineLayer;
+	/** The header or footer that is edited, or undefined while the body is. */
+	readonly edited: EditedHeader | undefined;
+}
+
+/** Objects of a page, those of the body dimmed while a header or footer is edited. */
+function PageObjects(props: Pick<PageProps, "lineLayer" | "edited"> & { objects: PlacedObject[] }) {
+	const isDimmed = ({ anchored }: PlacedObject) =>
+		props.edited !== undefined && headerPlace(anchored.paragraph.story.where) === undefined;
+	return (
+		<Index each={props.objects}>
+			{(object) => (
+				<div classList={{ "page-view__dimmed": isDimmed(object()) }}>
+					<ObjectView placed={object()} lineLayer={props.lineLayer} />
+				</div>
+			)}
+		</Index>
+	);
+}
+
 /** The texts and objects of a page, those behind the text first. */
-function PageContent(props: { page: LaidPage; lineLayer: LineLayer }) {
+function PageContent(props: PageProps) {
 	const isBehind = ({ drawing }: PlacedObject) => drawing.wrapping === "behind";
 	const behind = () => props.page.objects.filter(isBehind);
 	const others = () => props.page.objects.filter((object) => !isBehind(object));
+	const editedOn = (side: EditedHeader["side"]) => {
+		const { edited, number } = props;
+		return edited?.side === side && edited.page === number ? edited : undefined;
+	};
 	return (
 		<>
-			<Index each={behind()}>
-				{(object) => <ObjectView placed={object()} lineLayer={props.lineLayer} />}
-			</Index>
-			<PageText placed={props.page} lineLayer={props.lineLayer} />
-			<Index each={others()}>
-				{(object) => <ObjectView placed={object()} lineLayer={props.lineLayer} />}
-			</Index>
+			<PageObjects objects={behind()} lineLayer={props.lineLayer} edited={props.edited} />
+			<div classList={{ "page-view__dimmed": props.edited !== undefined }}>
+				<PageText placed={props.page.body} lineLayer={props.lineLayer} />
+			</div>
+			<EditedRegion page={props.page} edited={editedOn("header")}>
+				<PageText placed={props.page.header} lineLayer={props.lineLayer} />
+			</EditedRegion>
+			<EditedRegion page={props.page} edited={editedOn("footer")}>
+				<PageText placed={props.page.footer} lineLayer={props.lineLayer} />
+			</EditedRegion>
+			<PageObjects objects={others()} lineLayer={props.lineLayer} edited={props.edited} />
 		</>
 	);
 }
 
 /** A page as it prints, drawn while it is in the window or near it, with `children` on top. */
-export function PageView(props: {
-	page: LaidPage;
-	number: number;
-	lineLayer: LineLayer;
-	children?: JSX.Element;
-}) {
+export function PageView(props: PageProps & { children?: JSX.Element }) {
 	const [isNear, setIsNear] = createSignal(false);
 	let sheet: HTMLDivElement | undefined;
 	onMount(() => {
@@ -58,7 +87,12 @@ export function PageView(props: {
 			}}
 		>
 			<Show when={isNear()}>
-				<PageContent page={props.page} lineLayer={props.lineLayer} />
+				<PageContent
+					page={props.page}
+					number={props.number}
+					lineLayer={props.lineLayer}
+					edited={props.edited}
+				/>
 			</Show>
 			{props.children}
 		</div>

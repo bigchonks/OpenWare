@@ -1,0 +1,55 @@
+import { changeSections } from "./edit-sections.ts";
+import { ensureBuiltInStyle } from "./ensure-built-in-style.ts";
+import { type HeaderPlace, headerPlace, headerStyle } from "./header-place.ts";
+import { WORD_TYPE } from "./new-document.ts";
+import { type OpenDocument, openDocument } from "./open-document.ts";
+import { readPart, relateParts, withContentType, withPart } from "./package.ts";
+import type { Where } from "./places.ts";
+import { element, withChildren, type XmlElement } from "./xml.ts";
+
+/** The first path for a header or footer that the package has no part at. */
+function freePath({ pack }: OpenDocument, side: HeaderPlace["side"]): string {
+	let number = 1;
+	while (pack.parts.has(`word/${side}${number}.xml`)) number += 1;
+	return `word/${side}${number}.xml`;
+}
+
+/** A header or footer that holds one empty paragraph, with the namespaces of the document's main part. */
+function emptyPart(document: OpenDocument, side: HeaderPlace["side"], style: string): XmlElement {
+	const { attributes } = readPart(document.pack, document.main);
+	const own = element("w:pPr", {}, [element("w:pStyle", { "w:val": style })]);
+	const name = side === "header" ? "w:hdr" : "w:ftr";
+	return element(name, attributes, [element("w:p", {}, [own])]);
+}
+
+/** The document with an empty header or footer of a kind in its first section, which those after it are linked to. */
+function addHeader(document: OpenDocument, { side, kind }: HeaderPlace): OpenDocument {
+	const { main, sections } = document;
+	const styled = ensureBuiltInStyle(document, headerStyle(side));
+	const path = freePath(document, side);
+	const added = withPart(styled.pack, path, emptyPart(document, side, styled.id));
+	const typed = withContentType(added, path, `${WORD_TYPE}.${side}+xml`);
+	const { pack, id } = relateParts(typed, main, side, path);
+	const type = kind === "primary" ? "default" : kind;
+	const reference = element(`w:${side}Reference`, { "w:type": type, "r:id": id });
+	const changed = changeSections({ ...document, pack }, sections.slice(0, 1), (setup) =>
+		withChildren(setup, [reference, ...setup.children]),
+	);
+	return openDocument(changed);
+}
+
+const known = new WeakMap<OpenDocument, Map<string, OpenDocument>>();
+
+/** The document with the header or footer that a text is in, which a change to that text is made in, where the file has none of it yet. */
+export function withHeaderAt(document: OpenDocument, where: Where): OpenDocument {
+	const place = headerPlace(where);
+	if (place === undefined) return document;
+	const { side, kind, section } = place;
+	if (document.sections[section - 1]?.shown[side][kind]?.part !== "") return document;
+	const added = known.get(document) ?? new Map<string, OpenDocument>();
+	known.set(document, added);
+	const key = `${side} ${kind}`;
+	const read = added.get(key) ?? addHeader(document, place);
+	added.set(key, read);
+	return read;
+}

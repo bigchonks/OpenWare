@@ -1,0 +1,42 @@
+.edited-region {
+	position: absolute;
+	inset-inline: 0;
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+
+.edited-region--header {
+	box-shadow: 0 1px 0 var(--openware-accent);
+}
+
+.edited-region--footer {
+	box-shadow: 0 -1px 0 var(--openware-accent);
+}
+
+/* The lines have their places on the page, so they are measured from its corner. */
+.edited-region__text {
+	position: absolute;
+	inset-inline-start: 0;
+}
+
+/* Stands on the edge towards the body, where the text of the header or footer seldom reaches. */
+.edited-region__name {
+	position: absolute;
+	inset-inline-start: 0;
+	padding-inline: var(--openware-space-2);
+	background: var(--openware-accent-fill);
+	color: var(--openware-accent-fill-text);
+	font-size: var(--openware-font-size-sm);
+	line-height: 1.4;
+	pointer-events: none;
+	white-space: nowrap;
+}
+
+.edited-region--header .edited-region__name {
+	inset-block-end: 0;
+}
+
+.edited-region--footer .edited-region__name {
+	inset-block-start: 0;
+}
