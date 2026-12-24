@@ -1,0 +1,23 @@
+.show-controls {
+	display: flex;
+	align-items: center;
+	gap: var(--openware-space-1);
+	padding: var(--openware-space-1);
+	color: var(--openware-text);
+	background: var(--openware-surface-raised);
+	border: 1px solid var(--openware-border);
+	border-radius: var(--openware-radius);
+	box-shadow: var(--openware-shadow);
+}
+
+.show-controls__status {
+	margin: 0;
+	padding-inline: var(--openware-space-2);
+	font-size: var(--openware-font-size-sm);
+	white-space: nowrap;
+}
+
+/* The controls lie at the foot of the window, so their tooltips show above them. */
+.show-controls .icon-button__tooltip {
+	inset-block: auto calc(100% + var(--openware-space-1));
+}

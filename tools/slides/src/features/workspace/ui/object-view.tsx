@@ -20,6 +20,18 @@ const PLACES: ReadonlySet<string> = new Set([
 	"other",
 ]);
 
+/** How opaque an object is drawn, and each paragraph of its text, from 0 to 1. */
+interface Opacities {
+	readonly object: number;
+	readonly paragraphs: readonly number[];
+}
+
+/** The CSS that draws an object as opaque as given. One not drawn at all takes no clicks, and is not read out. */
+function opacityStyle(opacity: number | undefined): JSX.CSSProperties {
+	if (opacity === undefined || opacity === 1) return {};
+	return { opacity, ...(opacity === 0 ? { visibility: "hidden" } : {}) };
+}
+
 /** What an object shows inside its frame, other than the objects of a group. */
 function ObjectContent(props: {
 	object: DrawnObject;
@@ -28,6 +40,8 @@ function ObjectContent(props: {
 	prompt: string | undefined;
 	editing: boolean;
 	isEdited: boolean;
+	/** How opaque each paragraph of its text is drawn; left out, all are fully shown. */
+	paragraphOpacities: readonly number[] | undefined;
 }) {
 	return (
 		<Show
@@ -49,6 +63,7 @@ function ObjectContent(props: {
 						label={props.isEdited ? props.object.name : undefined}
 						isEdited={props.isEdited}
 						isUpsideDown={props.object.flipV}
+						opacities={props.paragraphOpacities}
 					/>
 				)}
 			</Show>
@@ -68,7 +83,10 @@ export function ObjectView(props: {
 	groups?: readonly DrawnObject[];
 	/** Draws what an empty placeholder offers to fill it with, in the slide editor. */
 	offers?: ((object: DrawnObject) => JSX.Element) | undefined;
+	/** Tells how opaque the show draws an object now. */
+	opacitiesOf?: ((object: DrawnObject) => Opacities) | undefined;
 }) {
+	const opacities = () => props.opacitiesOf?.(props.object);
 	const groups = () => props.groups ?? [];
 	const isEdited = () => props.editing && editedObject()?.name === props.object.name;
 	const ownPrompt = () => (props.editing ? promptOf(props.object) : null);
@@ -83,7 +101,10 @@ export function ObjectView(props: {
 				}}
 				aria-label={props.object.name}
 				data-object={props.editing ? props.object.name : undefined}
-				style={objectPlace(props.object, groups()[0])}
+				style={{
+					...objectPlace(props.object, groups()[0]),
+					...opacityStyle(opacities()?.object),
+				}}
 			>
 				<Show
 					when={props.object.kind === "group"}
@@ -95,6 +116,7 @@ export function ObjectView(props: {
 							prompt={prompt()}
 							editing={props.editing}
 							isEdited={isEdited()}
+							paragraphOpacities={opacities()?.paragraphs}
 						/>
 					}
 				>
@@ -106,6 +128,7 @@ export function ObjectView(props: {
 								editing={props.editing}
 								groups={[props.object, ...groups()]}
 								offers={props.offers}
+								opacitiesOf={props.opacitiesOf}
 							/>
 						)}
 					</Index>

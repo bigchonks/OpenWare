@@ -1,7 +1,8 @@
 import type { Openware } from "@openware/tool-sdk";
 import type { HeadlessSession } from "@openware/tool-sdk/headless";
 import { LayoutTemplate, SquarePlus } from "lucide-solid";
-import { type ComponentProps, createMemo, createSignal, For, onMount } from "solid-js";
+import { type ComponentProps, createMemo, createSignal, For, onMount, Show } from "solid-js";
+import { shownEffect } from "../features/animations/index.ts";
 import {
 	AUTOMATIC,
 	BulletsDialog,
@@ -28,6 +29,7 @@ import {
 import { requestChange, requestPictures, takeOfferedPictures } from "../features/pictures/index.ts";
 import { requestSaveAs, SaveAsDialog, saveFile } from "../features/save/index.ts";
 import { ShapePicture } from "../features/shapes/index.ts";
+import { isShowing, SlideShow } from "../features/show/index.ts";
 import { layoutsNow } from "../features/slides/index.ts";
 import { InsertTableDialog, tableDialog } from "../features/tables/index.ts";
 import { focusText } from "../features/text/index.ts";
@@ -39,6 +41,7 @@ import {
 	requestNew,
 	requestOpen,
 	SaveChangesDialog,
+	SlideView,
 	StatusBar,
 	startWorkspace,
 } from "../features/workspace/index.ts";
@@ -71,6 +74,7 @@ import type { MenuAction, MenuEntry, Submenu } from "./menu-list.tsx";
 import { ParagraphToolbar } from "./paragraph-toolbar.tsx";
 import { type HistoryActions, QuickAccess } from "./quick-access.tsx";
 import { type Shortcut, Shortcuts } from "./shortcuts.tsx";
+import { ShowControls } from "./show-controls.tsx";
 import { ViewButtons } from "./view-buttons.tsx";
 import { Workspace } from "./workspace.tsx";
 import { ZoomControls } from "./zoom-controls.tsx";
@@ -985,6 +989,95 @@ function designMenu(host: Host, isDisabled: (command: string) => boolean): MenuE
 	];
 }
 
+/** What the Animations menu offers. */
+function animationsMenu({ session }: Host, isDisabled: (command: string) => boolean): MenuEntry[] {
+	const disabled = isDisabled("animation.apply");
+	const shown = shownEffect();
+	const has = (kind: string, fades: boolean) =>
+		typeof shown === "object" && shown.kind === kind && shown.fades === fades;
+	const choice = (label: string, checked: boolean, args: Record<string, string>): MenuAction => ({
+		label,
+		checked,
+		isChoice: true,
+		disabled,
+		run: () => runCommand(session, "animation.apply", args),
+	});
+	const entrance = (label: string, effect: string, fades: boolean) =>
+		choice(label, has("entr", fades), { class: "entrance", effect });
+	const exit = (label: string, effect: string, fades: boolean) =>
+		choice(label, has("exit", fades), { class: "exit", effect });
+	return [
+		unavailable(t("animation.preview")),
+		choice(t("animation.none"), shown === "none", { effect: "None" }),
+		{
+			label: t("animation.entrance"),
+			disabled,
+			items: [
+				entrance(t("animation.appear"), "Appear", false),
+				entrance(t("animation.fade"), "Fade", true),
+			],
+		},
+		unavailable(t("animation.emphasis")),
+		{
+			label: t("animation.exit"),
+			disabled,
+			items: [
+				exit(t("animation.disappear"), "Disappear", false),
+				exit(t("animation.fade"), "Fade", true),
+			],
+		},
+		unavailable(t("animation.motion-paths")),
+		unavailable(t("animation.effect-options")),
+		unavailable(t("animation.more-options")),
+		unavailable(t("animation.start")),
+		unavailable(t("animation.move-earlier")),
+		unavailable(t("animation.move-later")),
+		unavailable(t("animation.add")),
+		unavailable(t("animation.trigger")),
+		unavailable(t("animation.painter")),
+		unavailable(t("animation.pane")),
+	];
+}
+
+/** The ways to start the show, as the Slide Show menu, Present and the status bar show them, and their keys, with those that browsers leave to the page. */
+function showActions(host: Host, isDisabled: (command: string) => boolean) {
+	const action = commandRunner(host, isDisabled);
+	const beginning: MenuAction = {
+		label: t("show.beginning"),
+		shortcut: "F5",
+		...action("show.from-beginning"),
+	};
+	const current: MenuAction = {
+		label: t("show.current"),
+		shortcut: "Shift+F5",
+		...action("show.from-current"),
+	};
+	const keys: Shortcut[] = [
+		beginning,
+		current,
+		{ ...beginning, shortcut: "Ctrl+F5" },
+		{ ...current, shortcut: "Ctrl+Shift+F5" },
+	];
+	return { beginning, current, keys };
+}
+
+/** What the Slide Show menu offers. */
+function showMenu(
+	{ beginning, current }: ReturnType<typeof showActions>,
+	hide: MenuAction,
+): MenuEntry[] {
+	return [
+		beginning,
+		current,
+		unavailable(t("show.presenter-view")),
+		unavailable(t("show.custom")),
+		unavailable(t("show.set-up")),
+		hide,
+		unavailable(t("show.rehearse")),
+		unavailable(t("show.use-timings")),
+	];
+}
+
 /** The action that shows or hides the notes pane, as the View menu and the status bar show it. */
 function notesAction(
 	{ session }: Host,
@@ -1144,6 +1237,8 @@ const MENUS = [
 	"arrange",
 	"insert",
 	"design",
+	"animations",
+	"slide-show",
 	"view",
 	"picture",
 	"table",
@@ -1174,6 +1269,7 @@ function Toolbars(props: {
 	textBox: MenuAction;
 	pictures: MenuAction;
 	paints: PaintMenus;
+	present: MenuAction;
 	isDisabled: (command: string) => boolean;
 }) {
 	const applyColour = (): MenuAction => ({
@@ -1215,6 +1311,14 @@ function Toolbars(props: {
 				outlines={props.paints.outlines}
 				isDisabled={props.isDisabled}
 			/>
+			<button
+				type="button"
+				class="primary slides-frame__present"
+				disabled={props.present.disabled}
+				onClick={() => props.present.run()}
+			>
+				{t("show.present")}
+			</button>
 		</div>
 	);
 }
@@ -1223,11 +1327,12 @@ function Toolbars(props: {
 function Status(props: {
 	session: Host["session"];
 	notes: MenuAction;
+	show: MenuAction;
 	zoom: ReturnType<typeof zoomActions>;
 }) {
 	return (
 		<StatusBar>
-			<ViewButtons session={props.session} notes={props.notes} />
+			<ViewButtons session={props.session} notes={props.notes} show={props.show} />
 			<ZoomControls session={props.session} actions={props.zoom} />
 		</StatusBar>
 	);
@@ -1274,7 +1379,45 @@ function frameActions(
 		picture: createMemo(() => pictureActions(host, isDisabled)),
 		notes: createMemo(() => notesAction(host, state().shown.includes("notes"), isDisabled)),
 		zoom: createMemo(() => zoomActions(host, isDisabled)),
+		show: createMemo(() => showActions(host, isDisabled)),
 	};
+}
+
+/** The slide show while it runs, which covers the frame. */
+function RunningShow(props: { session: Host["session"] }) {
+	return (
+		<Show when={isShowing()}>
+			<SlideShow
+				session={props.session}
+				slideView={SlideView}
+				controls={(onSeeAll) => <ShowControls session={props.session} onSeeAll={onSeeAll} />}
+			/>
+		</Show>
+	);
+}
+
+/** A shortcut that does nothing, while the show covers the frame, not even what the browser would do with its keys. */
+function withoutUse(shortcut: Shortcut): Shortcut {
+	return { ...shortcut, disabled: true };
+}
+
+/** Every key of the frame, none of which does anything while the show covers it. */
+function frameShortcuts(
+	host: Host,
+	actions: ReturnType<typeof frameActions>,
+	selectAll: MenuAction,
+	isDisabled: (command: string) => boolean,
+): Shortcut[] {
+	const { files, slides, edits, text, alignments, arranging, notes, zoom, show } = actions;
+	const keys = [
+		...actionsIn(files(), text().font, text().lists, alignments()),
+		...frameKeys(host, { arranging: arranging(), edits: edits(), zoom: zoom() }, isDisabled),
+		...show().keys,
+		slides().add,
+		selectAll,
+		notes(),
+	];
+	return isShowing() ? keys.map(withoutUse) : keys;
 }
 
 /** The whole tool, from the menu bar down to the status bar. Every command it runs goes through `session`. */
@@ -1284,71 +1427,70 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Slid
 	const isDisabled = disabledTest(state);
 	const actions = frameActions(host, state, isDisabled);
 	const { files, slides, edits, text, alignments, arranging, paints } = actions;
-	const { shapes, textBox, pictures, picture, notes, zoom } = actions;
+	const { shapes, textBox, pictures, picture, notes, zoom, show } = actions;
 	const formats = () =>
 		formatMenu(host, { text: text(), alignments: alignments(), paints: paints() }, isDisabled);
 	// Which part of the workspace had the focus last, as opening a menu takes it away.
 	const [inThumbnails, setInThumbnails] = createSignal(false);
 	const selectAll = () => selectAllAction(host, inThumbnails(), isDisabled);
+	const keys = () => frameShortcuts(host, actions, selectAll(), isDisabled);
 	onMount(() => startWorkspace(host, (offer) => takeOfferedPictures(host, offer)));
 	return (
 		<main class="slides-frame">
 			<h1 class="visually-hidden">{t("tool.name")}</h1>
-			<MenuBar
-				menus={{
-					file: Object.values(files()),
-					edit: editMenu(edits(), selectAll()),
-					slide: Object.values(slides()),
-					format: formats(),
-					arrange: arrangeMenu(host, arranging(), state().alignTo, isDisabled),
-					insert: insertMenu(
-						{ shapes: shapes(), tables: tableItems(host) },
-						{ pictures: pictures(), textBox: textBox() },
-						isDisabled,
-					),
-					design: designMenu(host, isDisabled),
-					view: viewMenu(host, { notes: notes(), zoom: zoom() }, isDisabled),
-					picture: selectedPictures().length === 0 ? null : pictureMenu(picture()),
-					table: selectedTables().length === 0 ? null : tableMenu(host, isDisabled),
-				}}
-			/>
-			<Toolbars
-				host={host}
-				fontBoxes={state().fontBoxes}
-				quickAccess={{ save: files().save, history: edits().history }}
-				slides={slides()}
-				text={text()}
-				alignments={alignments()}
-				shapes={shapes()}
-				textBox={textBox()}
-				pictures={pictures()}
-				paints={paints()}
-				isDisabled={isDisabled}
-			/>
-			<ProblemAlert />
-			<Workspace
-				openware={props.openware}
-				session={props.session}
-				slides={[slides().add, slides().duplicate, slides().remove, slides().hide]}
-				lists={galleryMenus(host, isDisabled("paragraph.bullets"))}
-				order={arranging().order}
-				picture={pictureContextMenu(host, actions, isDisabled)}
-				clipboard={edits().clipboard}
-				paints={paints()}
-				isDisabled={isDisabled}
-				onFocusIn={({ target }) => setInThumbnails(target.closest("[role='listbox']") !== null)}
-			/>
-			<Status session={props.session} notes={notes()} zoom={zoom()} />
+			<div class="slides-frame__editor" inert={isShowing()}>
+				<MenuBar
+					menus={{
+						file: Object.values(files()),
+						edit: editMenu(edits(), selectAll()),
+						slide: Object.values(slides()),
+						format: formats(),
+						arrange: arrangeMenu(host, arranging(), state().alignTo, isDisabled),
+						insert: insertMenu(
+							{ shapes: shapes(), tables: tableItems(host) },
+							{ pictures: pictures(), textBox: textBox() },
+							isDisabled,
+						),
+						design: designMenu(host, isDisabled),
+						animations: animationsMenu(host, isDisabled),
+						"slide-show": showMenu(show(), slides().hide),
+						view: viewMenu(host, { notes: notes(), zoom: zoom() }, isDisabled),
+						picture: selectedPictures().length === 0 ? null : pictureMenu(picture()),
+						table: selectedTables().length === 0 ? null : tableMenu(host, isDisabled),
+					}}
+				/>
+				<Toolbars
+					host={host}
+					fontBoxes={state().fontBoxes}
+					quickAccess={{ save: files().save, history: edits().history }}
+					slides={slides()}
+					text={text()}
+					alignments={alignments()}
+					shapes={shapes()}
+					textBox={textBox()}
+					pictures={pictures()}
+					paints={paints()}
+					present={show().current}
+					isDisabled={isDisabled}
+				/>
+				<ProblemAlert />
+				<Workspace
+					openware={props.openware}
+					session={props.session}
+					slides={[slides().add, slides().duplicate, slides().remove, slides().hide]}
+					lists={galleryMenus(host, isDisabled("paragraph.bullets"))}
+					order={arranging().order}
+					picture={pictureContextMenu(host, actions, isDisabled)}
+					clipboard={edits().clipboard}
+					paints={paints()}
+					isDisabled={isDisabled}
+					onFocusIn={({ target }) => setInThumbnails(target.closest("[role='listbox']") !== null)}
+				/>
+				<Status session={props.session} notes={notes()} show={show().current} zoom={zoom()} />
+			</div>
+			<RunningShow session={props.session} />
 			<Dialogs host={host} />
-			<Shortcuts
-				actions={[
-					...actionsIn(files(), text().font, text().lists, alignments()),
-					...frameKeys(host, { arranging: arranging(), edits: edits(), zoom: zoom() }, isDisabled),
-					slides().add,
-					selectAll(),
-					notes(),
-				]}
-			/>
+			<Shortcuts actions={keys()} />
 		</main>
 	);
 }

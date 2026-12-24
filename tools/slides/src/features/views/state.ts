@@ -107,12 +107,13 @@ const reading: Command = {
 	disabled: () => currentSlide() === undefined && view() !== "reading",
 };
 
+/** The moves through the show that Reading View plays. */
+export const readingMoves = { next: inReading(readOn), previous: inReading(readBack) };
+
 export const commands: Commands = {
 	"view.normal": { run: () => switchTo("normal") },
 	"view.outline": { run: () => switchTo("outline") },
 	"view.slide-sorter": { run: () => switchTo("slide-sorter") },
 	"view.notes-page": { run: () => switchTo("notes-page") },
 	"view.reading": reading,
-	"show.next": inReading(readOn),
-	"show.previous": inReading(readBack),
 };

@@ -56,6 +56,8 @@ export function ObjectText(props: {
 	isEdited: boolean;
 	/** Whether it is drawn upside down, as in an object flipped top to bottom. */
 	isUpsideDown: boolean;
+	/** How opaque each paragraph is drawn, from 0 to 1; left out, all are fully shown. */
+	opacities?: readonly number[] | undefined;
 }) {
 	const editing = (): JSX.HTMLAttributes<HTMLDivElement> => {
 		if (props.label === undefined) return {};
@@ -91,7 +93,12 @@ export function ObjectText(props: {
 		>
 			<For each={props.text.paragraphs}>
 				{(paragraph, index) => (
-					<p style={paragraphStyle(paragraph, props.text.scale, index() === 0)}>
+					<p
+						style={{
+							...paragraphStyle(paragraph, props.text.scale, index() === 0),
+							opacity: props.opacities?.[index()],
+						}}
+					>
 						<ParagraphLabel
 							paragraph={paragraph}
 							scale={props.text.scale}

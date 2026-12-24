@@ -25,6 +25,8 @@ export function SlideView(props: {
 	scale: number;
 	editing?: boolean;
 	isShow?: boolean;
+	/** How opaque the show draws an object and the paragraphs of its text now; left out, all are fully shown. */
+	opacitiesOf?: ComponentProps<typeof ObjectView>["opacitiesOf"];
 	/** Draws what an empty placeholder offers to fill it with, with `editing`. */
 	offers?: ComponentProps<typeof ObjectView>["offers"];
 	/** The page's size in points, for one that is no slide. */
@@ -68,6 +70,7 @@ export function SlideView(props: {
 							background={background()}
 							editing={props.editing ?? false}
 							offers={props.offers}
+							opacitiesOf={props.opacitiesOf}
 						/>
 					)}
 				</Index>

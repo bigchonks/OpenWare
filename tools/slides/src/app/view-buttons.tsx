@@ -15,8 +15,8 @@ import { IconButton } from "./icon-button.tsx";
 import type { MenuAction } from "./menu-list.tsx";
 import "./view-buttons.css";
 
-/** The status bar's buttons: `notes`, which shows or hides the notes pane, then one for each view, and in Reading View those that move through the show. */
-export function ViewButtons(props: { session: Session; notes: MenuAction }) {
+/** The status bar's buttons: `notes`, which shows or hides the notes pane, then one for each view and `show`, which starts the slide show, and in Reading View those that move through the show. */
+export function ViewButtons(props: { session: Session; notes: MenuAction; show: MenuAction }) {
 	const action = (label: string, command: string): MenuAction => ({
 		label,
 		run: () => runCommand(props.session, command),
@@ -26,8 +26,6 @@ export function ViewButtons(props: { session: Session; notes: MenuAction }) {
 		checked: view() === "reading",
 		run: () => runCommand(props.session, "view.reading", { on: view() !== "reading" }),
 	});
-	// Slides has no slide show in a window of its own yet.
-	const show = { label: t("show.from-current"), disabled: true, run: () => undefined };
 	return (
 		<div class="view-buttons icon-button--small">
 			<Show when={view() === "reading"}>
@@ -49,7 +47,7 @@ export function ViewButtons(props: { session: Session; notes: MenuAction }) {
 				icon={LayoutGrid}
 			/>
 			<IconButton action={reading()} icon={BookOpen} />
-			<IconButton action={show} icon={Presentation} />
+			<IconButton action={{ ...props.show, label: t("show.from-current") }} icon={Presentation} />
 		</div>
 	);
 }

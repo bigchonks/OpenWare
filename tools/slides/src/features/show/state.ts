@@ -1,0 +1,367 @@
+import type { SlidesDrawnObject, SlidesShow } from "@openware/tool-sdk/headless";
+import { batch, createSignal } from "solid-js";
+import {
+	choice,
+	finiteNumber,
+	numberFrom,
+	optionalFlag,
+	optionalText,
+} from "../../model/arguments.ts";
+import { forgetChosenShape } from "../../model/chosen-shape.ts";
+import type { Arguments, Command, Commands } from "../../model/command.ts";
+import { idOf } from "../../model/copy-objects.ts";
+import {
+	currentPosition,
+	leaveSlide,
+	presentationNumber,
+	selectSlide,
+	slides,
+} from "../../model/document.ts";
+import type { Effect } from "../../model/effects.ts";
+import { everyObject } from "../../model/object-selection.ts";
+import type { DrawnObject } from "../../model/objects.ts";
+import type { DrawnSlide } from "../../model/presentation.ts";
+import { onSlide } from "../../model/slide-command.ts";
+import { t } from "../../text.ts";
+import { drawnOpacity } from "./logic/drawn-opacity.ts";
+import { type Scheduled, scheduleEffects } from "./logic/schedule-effects.ts";
+
+/** The slide a running show is at, and what its screen shows. */
+interface Running {
+	/** The number of the presentation it shows. Opening another one ends it. */
+	readonly presentation: number;
+	/** The slide's position, from 1. */
+	readonly slide: number;
+	readonly screen: SlidesShow["screen"];
+}
+
+/** A click step of the slide that has started, or the effects that a click on an object started. */
+interface Play {
+	readonly step: number | null;
+	readonly trigger: string | null;
+	/** The time since it started, in seconds. Infinite once it was left for what came after it. */
+	readonly elapsed: number;
+}
+
+/** The longest time that show.wait lets pass at once, in seconds: a day. */
+const LONGEST_WAIT = 86_400;
+
+const [running, setRunning] = createSignal<Running | null>(null);
+/** What has played on the slide, in order. Apart from the show itself, as it changes with every moment that passes. */
+const [plays, setPlays] = createSignal<readonly Play[]>([]);
+
+/** The running show, or null while none runs. */
+function currentShow(): Running | null {
+	const show = running();
+	return show?.presentation === presentationNumber() ? show : null;
+}
+
+/** Whether a show runs, which covers the rest of the tool. */
+export function isShowing(): boolean {
+	return currentShow() !== null;
+}
+
+/** What the show's screen shows, or null while none runs. */
+export function shownScreen(): SlidesShow["screen"] | null {
+	return currentShow()?.screen ?? null;
+}
+
+/** The slide the show is at, also while another screen covers it. */
+export function shownSlide(): DrawnSlide | undefined {
+	const show = currentShow();
+	return show === null ? undefined : slides()[show.slide - 1];
+}
+
+/** The position of the slide the show is at, from 1, or 0 while none runs. */
+export function shownPosition(): number {
+	return currentShow()?.slide ?? 0;
+}
+
+/** The commands that do something while a show runs. All others wait for its end. */
+const WHILE_SHOWING = /^(save$|dialog\.|show\.(?!from-))/;
+
+/** Whether a command waits for the running show to end. */
+export function waitsForShow(command: string): boolean {
+	return isShowing() && !WHILE_SHOWING.test(command);
+}
+
+/** Ends the show without going back to its slide, as a new session starts. */
+export function resetShow(): void {
+	setRunning(null);
+}
+
+const schedules = new WeakMap<readonly Effect[], readonly Scheduled<Effect>[]>();
+
+/** The effects of a slide with when they play. */
+function scheduleOf({ effects }: DrawnSlide): readonly Scheduled<Effect>[] {
+	const known = schedules.get(effects) ?? scheduleEffects(effects);
+	schedules.set(effects, known);
+	return known;
+}
+
+/** How many click steps a slide has. */
+function stepCount(slide: DrawnSlide | undefined): number {
+	const steps = slide === undefined ? [] : scheduleOf(slide).map(({ step }) => step ?? 0);
+	return Math.max(0, ...steps);
+}
+
+/** How many click steps of the slide have played. */
+function stepNow(): number {
+	return Math.max(0, ...plays().map(({ step }) => step ?? 0));
+}
+
+/** The time since the step or click that an effect plays in started, or null while it has not. */
+function elapsedOf({ step, trigger }: Scheduled<Effect>): number | null {
+	const play = plays().findLast((each) => each.step === step && each.trigger === trigger);
+	return play?.elapsed ?? null;
+}
+
+function opacityBy(effects: readonly Scheduled<Effect>[]): number {
+	return drawnOpacity(
+		effects.map((effect) => ({
+			isEntrance: effect.kind === "entr",
+			isExit: effect.kind === "exit",
+			fades: effect.fades,
+			start: effect.startsAt,
+			duration: effect.duration,
+			elapsed: elapsedOf(effect),
+		})),
+	);
+}
+
+/** How opaque an object, and each paragraph of its text, is drawn by the effects of the slide now. */
+export function opacitiesOf(object: DrawnObject): {
+	object: number;
+	paragraphs: readonly number[];
+} {
+	const slide = shownSlide();
+	const id = idOf(object);
+	const effects = slide === undefined ? [] : scheduleOf(slide).filter((each) => each.target === id);
+	const whole = opacityBy(effects.filter(({ paragraphs }) => paragraphs === null));
+	const paragraphs = (object.text?.paragraphs ?? []).map((_, index) => {
+		const own = effects.filter(
+			({ paragraphs: range }) => range !== null && range.first <= index && index <= range.last,
+		);
+		return whole * opacityBy(own);
+	});
+	return { object: whole, paragraphs };
+}
+
+/** Whether an effect of the slide is playing now, and so changes as time passes. */
+export function isPlaying(): boolean {
+	const slide = shownSlide();
+	if (slide === undefined) return false;
+	return scheduleOf(slide).some((effect) => {
+		const elapsed = elapsedOf(effect);
+		return elapsed !== null && elapsed < effect.startsAt + effect.duration;
+	});
+}
+
+/** Lets time pass in the running show. */
+export function passTime(seconds: number): void {
+	setPlays((all) => all.map((play) => ({ ...play, elapsed: play.elapsed + seconds })));
+}
+
+/** What has played so far, with every effect of it at its end. */
+function finishedPlays(): Play[] {
+	return plays().map((play) => ({ ...play, elapsed: Number.POSITIVE_INFINITY }));
+}
+
+/** Shows the slide at a position with none of its click steps played, or all of them. */
+function showSlide(position: number, played: "none" | "all" = "none"): void {
+	const count = played === "all" ? stepCount(slides()[position - 1]) : 0;
+	const elapsed = played === "all" ? Number.POSITIVE_INFINITY : 0;
+	const steps = Array.from({ length: count + 1 }, (_, step) => ({ step, trigger: null, elapsed }));
+	batch(() => {
+		setRunning({ presentation: presentationNumber(), slide: position, screen: "slide" });
+		setPlays(steps);
+	});
+}
+
+/** Changes what the screen shows in place of the slide, which stays where it is. */
+function showScreen(screen: SlidesShow["screen"]): void {
+	setRunning((show) => (show === null ? null : { ...show, screen }));
+}
+
+function startShow(position: number): void {
+	batch(() => {
+		leaveSlide();
+		forgetChosenShape();
+		showSlide(position);
+	});
+}
+
+function startFromBeginning(): void {
+	const first = slides().findIndex((slide) => !slide.hidden);
+	if (first === -1) throw new Error(t("problem.all-hidden"));
+	startShow(first + 1);
+}
+
+/** Checks the answers to what the end of a show may ask. Slides has no show ink and no rehearsals yet, so it asks nothing. */
+function checkAnswers(args: Arguments): void {
+	choice(args, "ink", { choices: ["keep", "discard"], usual: undefined });
+	choice(args, "timings", { choices: ["yes", "no"], usual: undefined });
+}
+
+/** Ends the show, with the slide it was at as the current one. */
+function endShow(): void {
+	const position = shownPosition();
+	batch(() => {
+		setRunning(null);
+		if (slides()[position - 1] !== undefined) selectSlide(position, "single");
+	});
+}
+
+/** Plays the next click step, or goes to the next slide, to the end screen after the last one, and from there back to the editor. */
+function goOn(): void {
+	if (shownScreen() === "end") {
+		endShow();
+		return;
+	}
+	const step = stepNow();
+	if (step < stepCount(shownSlide())) {
+		batch(() => {
+			showScreen("slide");
+			setPlays([...finishedPlays(), { step: step + 1, trigger: null, elapsed: 0 }]);
+		});
+		return;
+	}
+	const position = shownPosition();
+	const next = slides().findIndex((slide, index) => index >= position && !slide.hidden);
+	if (next === -1) showScreen("end");
+	else showSlide(next + 1);
+}
+
+/** Goes back from the end screen, takes back the last click step, or goes to the slide before. At the first one it does nothing. */
+function goBack(): void {
+	const step = stepNow();
+	if (shownScreen() === "end") {
+		showScreen("slide");
+		return;
+	}
+	if (step > 0) {
+		batch(() => {
+			showScreen("slide");
+			setPlays(finishedPlays().filter((play) => play.step !== step));
+		});
+		return;
+	}
+	const position = shownPosition();
+	const previous = slides().findLastIndex((slide, index) => index < position - 1 && !slide.hidden);
+	if (previous !== -1) showSlide(previous + 1, "all");
+}
+
+/** Covers the slide with a black or white screen, or shows it again. */
+function coverSlide(args: Arguments, screen: "black" | "white"): void {
+	const isCovered = shownScreen() === screen;
+	const isOn = optionalFlag(args, "on") ?? !isCovered;
+	if (isOn) showScreen(screen);
+	else if (isCovered) showScreen("slide");
+}
+
+/** The object on screen that an argument names, or undefined when it is left out. Throws when there is none of that name. */
+function givenObject(args: Arguments): DrawnObject | undefined {
+	const name = optionalText(args, "object");
+	if (name === undefined) return undefined;
+	const object = everyObject(shownSlide()?.objects ?? []).find((each) => each.name === name);
+	if (object !== undefined) return object;
+	throw new Error(t("problem.no-object", { name, number: shownPosition() }));
+}
+
+/** Plays the effects that a click on the object starts. Gives whether there are any. */
+function playTriggered(object: DrawnObject): boolean {
+	const trigger = idOf(object);
+	const isTrigger = shownSlide()?.effects.some((effect) => effect.trigger === trigger) ?? false;
+	if (isTrigger) setPlays((all) => [...all, { step: null, trigger, elapsed: 0 }]);
+	return isTrigger;
+}
+
+function clickShow(args: Arguments): void {
+	checkAnswers(args);
+	const object = givenObject(args);
+	const isOnSlide = shownScreen() === "slide";
+	if (isOnSlide && object !== undefined && playTriggered(object)) return;
+	if (!isOnSlide || shownSlide()?.advancesOnClick) goOn();
+}
+
+function letTimePass(args: Arguments): void {
+	const seconds = finiteNumber(args, "seconds");
+	if (seconds < 0 || seconds > LONGEST_WAIT) {
+		throw new Error(t("problem.range", { name: "seconds", least: 0, most: LONGEST_WAIT }));
+	}
+	passTime(seconds);
+}
+
+/** A command of the running show, disabled while none runs. */
+function inShow(run: Command["run"]): Command {
+	return { run, disabled: () => !isShowing() };
+}
+
+/** A command that moves through the running show, or else through what Reading View plays. */
+function inShowOr(run: Command["run"], reading: Command): Command {
+	return {
+		run: (args) => (isShowing() ? run(args) : reading.run(args)),
+		disabled: () => !isShowing() && (reading.disabled?.() ?? false),
+	};
+}
+
+/** The commands of the show. Without one running, show.next and show.previous do what `reading` gives for Reading View. */
+export function showCommands(reading: { next: Command; previous: Command }): Commands {
+	return {
+		"show.from-beginning": onSlide(startFromBeginning),
+		"show.from-current": onSlide(() => startShow(currentPosition() ?? 1)),
+		"show.next": inShowOr((args) => {
+			checkAnswers(args);
+			goOn();
+		}, reading.next),
+		"show.previous": inShowOr(goBack, reading.previous),
+		"show.go-to": inShow((args) =>
+			showSlide(numberFrom(args, "slide", { least: 1, most: slides().length })),
+		),
+		"show.first": inShow(() => showSlide(1)),
+		"show.last": inShow(() => showSlide(slides().length)),
+		"show.black-screen": inShow((args) => coverSlide(args, "black")),
+		"show.white-screen": inShow((args) => coverSlide(args, "white")),
+		"show.end": inShow((args) => {
+			checkAnswers(args);
+			endShow();
+		}),
+		"show.click": inShow(clickShow),
+		// Objects have no mouse-over actions or links yet, so the pointer only has to be on one that is there.
+		"show.hover": inShow((args) => void givenObject(args)),
+		"show.wait": { run: letTimePass },
+	};
+}
+
+/** What the status of the Slide Show controls reads. */
+export function showStatus(): string {
+	return t("status.slide", { slide: shownPosition(), count: slides().length });
+}
+
+function drawnState(object: DrawnObject): SlidesDrawnObject {
+	const { object: opacity, paragraphs } = opacitiesOf(object);
+	const { name, left, top } = object;
+	return { name, opacity, left, top, paragraphs };
+}
+
+/** The running show as the session's state tells it, or null while none runs. */
+export function showState(): SlidesShow | null {
+	const show = currentShow();
+	const slide = shownSlide();
+	if (show === null) return null;
+	return {
+		mode: "full",
+		slide: show.slide,
+		screen: show.screen,
+		step: stepNow(),
+		steps: stepCount(slide),
+		transition: null,
+		objects: (slide?.objects ?? []).map(drawnState),
+		status: showStatus(),
+		ink: [],
+		inkMarkup: true,
+		laser: null,
+		presenter: null,
+		rehearsal: null,
+	};
+}

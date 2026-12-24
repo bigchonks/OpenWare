@@ -1,0 +1,24 @@
+/* Over all of the tool's frame, but under dialogs. */
+.slide-show {
+	position: fixed;
+	inset: 0;
+	z-index: var(--openware-z-header);
+	display: grid;
+	place-content: center;
+	overflow: hidden;
+}
+
+/* The slide fills the frame, so its outline would frame every slide shown to an audience. */
+.slide-show:focus-visible {
+	outline: none;
+}
+
+.slide-show__end {
+	margin: 0;
+}
+
+.slide-show__controls {
+	position: absolute;
+	inset-block-end: var(--openware-space-4);
+	inset-inline-start: var(--openware-space-4);
+}

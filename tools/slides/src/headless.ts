@@ -1,10 +1,12 @@
 import type {
 	HeadlessSession,
 	SlidesHistory,
+	SlidesShow,
 	SlidesViewZoom,
 	SlidesWindowPart,
 } from "@openware/tool-sdk/headless";
 import { type AlignTo, commands as align, alignTo, resetAlignTo } from "./features/align/state.ts";
+import { commands as animations } from "./features/animations/state.ts";
 import { commands as bullets, pressedLists } from "./features/bullets/state.ts";
 import { commands as clipboard, resetClipboard } from "./features/clipboard/state.ts";
 import { commands as fill } from "./features/fill/state.ts";
@@ -22,12 +24,14 @@ import { commands as rotate } from "./features/rotate/state.ts";
 import { commands as save, savePresentation } from "./features/save/state.ts";
 import { commands as selection } from "./features/selection/state.ts";
 import { commands as shapes } from "./features/shapes/state.ts";
+import { resetShow, showCommands, showState, waitsForShow } from "./features/show/state.ts";
 import { commands as slides } from "./features/slides/state.ts";
 import { commands as tables } from "./features/tables/state.ts";
 import { fitChangedText, commands as text, textFrames } from "./features/text/state.ts";
 import { commands as themes } from "./features/themes/state.ts";
 import { historyCommands, historyState, type Runner, runAsStep } from "./features/undo/state.ts";
 import {
+	readingMoves,
 	showNotesPage,
 	shownParts,
 	commands as views,
@@ -65,6 +69,8 @@ export type SlidesSessionState = DocumentState & {
 	/** The zoom of the view that shows now. */
 	readonly zoom: SlidesViewZoom;
 	readonly history: SlidesHistory;
+	/** The running slide show, or null while none runs. */
+	readonly show: SlidesShow | null;
 } & ReturnType<typeof fontState>;
 
 /** How Repeat runs the last command again. */
@@ -104,6 +110,8 @@ const COMMANDS = new Map<string, Command>(
 		...views,
 		...notes,
 		...zoom,
+		...animations,
+		...showCommands(readingMoves),
 		...historyCommands(RUNNER),
 		"dialog.settings": { run: dialogSettings },
 	}),
@@ -120,9 +128,9 @@ function dialogSettings(args: Arguments): Arguments {
 	return dialog({ ...settings });
 }
 
-/** Whether a command's control is disabled now: by the command itself, or in a view that has no use for it. */
+/** Whether a command's control is disabled now: by the command itself, or in a view that has no use for it, or while a show runs. */
 function isDisabled(id: string, command: Command): boolean {
-	return waitsForView(id) || (command.disabled?.() ?? false);
+	return waitsForShow(id) || waitsForView(id) || (command.disabled?.() ?? false);
 }
 
 /** The ids of the commands whose controls are disabled now. */
@@ -143,6 +151,8 @@ function state(): SlidesSessionState {
 			t("menu.arrange"),
 			t("menu.insert"),
 			t("menu.design"),
+			t("menu.animations"),
+			t("menu.slide-show"),
 			t("menu.view"),
 			...(selectedPictures().length === 0 ? [] : [t("menu.picture")]),
 			...(selectedTables().length === 0 ? [] : [t("menu.table")]),
@@ -153,6 +163,10 @@ function state(): SlidesSessionState {
 		notesPrompt: notesPrompt(),
 		zoom: currentZoom(),
 		history: historyState(RUNNER),
+		// Read when it is asked for, as an effect that plays changes it many times a second.
+		get show() {
+			return showState();
+		},
 		fontBoxes,
 		pressed: [...pressed, ...pressedAlignments(), ...pressedLists()],
 	};
@@ -199,6 +213,7 @@ export function createSession(): HeadlessSession<SlidesSessionState> {
 	resetShapes();
 	resetAlignTo();
 	resetClipboard();
+	resetShow();
 	setNotesShown(true);
 	return {
 		open: ([file]) =>

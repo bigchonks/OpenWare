@@ -1,4 +1,5 @@
 import type { DrawingContext } from "./colour.ts";
+import { advancesOnClick, type Effect, effectsOf } from "./effects.ts";
 import { type DrawnFill, NO_FILL, readBackground } from "./fill.ts";
 import { type NotesPage, notesBody, readNotesPage } from "./notes-page.ts";
 import { type DrawnObject, readObjects, type Sheet } from "./objects.ts";
@@ -66,6 +67,10 @@ export interface DrawnSlide {
 	readonly background: DrawnFill;
 	/** What its colours are read against. */
 	readonly colours: DrawingContext;
+	/** The effects of its animation, in the order they play. */
+	readonly effects: readonly Effect[];
+	/** Whether a click in the show goes on from it. */
+	readonly advancesOnClick: boolean;
 }
 
 interface Size {
@@ -264,6 +269,8 @@ function readSlide(pack: OfficePackage, place: SlidePlace): DrawnSlide {
 			background:
 				readBackground(root, context) ?? layout.background ?? master.background ?? NO_FILL,
 			colours: context,
+			effects: effectsOf(root),
+			advancesOnClick: advancesOnClick(root),
 		};
 	});
 }

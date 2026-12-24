@@ -10,6 +10,15 @@
 		grab;
 }
 
+/* All but the running show, which covers it. */
+.slides-frame__editor {
+	display: contents;
+}
+
+.slides-frame__editor[inert] {
+	visibility: hidden;
+}
+
 .slides-frame__menus,
 .slides-frame__toolbars {
 	display: flex;
@@ -26,6 +35,11 @@
 	display: flex;
 	align-items: center;
 	gap: var(--openware-space-1);
+}
+
+/* At the end of the toolbar row. */
+.slides-frame__present {
+	margin-inline-start: auto;
 }
 
 /* The bullets of a menu take the same room each, so that their names line up. */
