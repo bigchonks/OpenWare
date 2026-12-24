@@ -3,8 +3,11 @@ import { type Frame, frameElements } from "./object-frame.ts";
 import type { DrawnObject } from "./objects.ts";
 import { childElements, withChildren, type XmlElement } from "./xml.ts";
 
-/** An object's frame as large as fits inside `place`, in the middle of it and with its own proportions. */
-function fittedFrame({ width, height }: Frame, place: Frame): Frame {
+/** The frame of an object of a size, as large as fits inside `place`, in the middle of it and with its own proportions. */
+export function fittedFrame(
+	{ width, height }: Pick<Frame, "width" | "height">,
+	place: Frame,
+): Frame {
 	const scale = Math.min(place.width / (width || 1), place.height / (height || 1));
 	const size = { width: width * scale, height: height * scale };
 	return {

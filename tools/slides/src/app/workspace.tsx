@@ -1,3 +1,4 @@
+import type { Openware } from "@openware/tool-sdk";
 import type { HeadlessSession } from "@openware/tool-sdk/headless";
 import { createSignal, Match, Show, Switch } from "solid-js";
 import { ClipboardKeys } from "../features/clipboard/index.ts";
@@ -20,12 +21,15 @@ import "./workspace.css";
 
 /** The part of the window between the toolbars and the status bar, as the view that shows now lays it out, with the open task pane beside it. */
 export function Workspace(props: {
+	openware: Openware;
 	session: HeadlessSession;
 	/** What a right-click on a slide's picture offers. */
 	slides: readonly MenuEntry[];
 	/** What the menu of text being edited offers for bullets and numbering. */
 	lists: readonly MenuEntry[];
 	order: OrderActions;
+	/** What a right-click on a picture offers. */
+	picture: readonly MenuEntry[];
 	/** Cut, Copy and Paste, which each menu starts with. */
 	clipboard: ClipboardActions;
 	/** What the Colour buttons of the Format Shape pane offer. */
@@ -72,10 +76,12 @@ export function Workspace(props: {
 					</Show>
 					<div class="slides-workspace__editor">
 						<EditorPane
+							openware={props.openware}
 							session={props.session}
 							clipboard={props.clipboard}
 							lists={props.lists}
 							order={props.order}
+							picture={props.picture}
 						/>
 						<Show when={hasNotesPane()}>
 							<NotesText session={props.session} />

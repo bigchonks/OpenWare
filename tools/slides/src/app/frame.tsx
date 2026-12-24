@@ -25,6 +25,7 @@ import {
 	ParagraphDialog,
 	paragraphDialog,
 } from "../features/paragraph/index.ts";
+import { requestChange, requestPictures, takeOfferedPictures } from "../features/pictures/index.ts";
 import { requestSaveAs, SaveAsDialog, saveFile } from "../features/save/index.ts";
 import { ShapePicture } from "../features/shapes/index.ts";
 import { layoutsNow } from "../features/slides/index.ts";
@@ -48,7 +49,7 @@ import { currentSlide, documentName } from "../model/document.ts";
 import { formatsNow } from "../model/format-text.ts";
 import { undone } from "../model/history.ts";
 import type { GivenLineSettings } from "../model/line-settings.ts";
-import { editedText, selectedObjects } from "../model/object-selection.ts";
+import { editedText, selectedObjects, selectedPictures } from "../model/object-selection.ts";
 import { type PaletteColour, standardPalette, themePalette } from "../model/palette.ts";
 import { recentColours } from "../model/recent-colours.ts";
 import { runCommand } from "../model/session.ts";
@@ -778,10 +779,13 @@ function formatMenu(
 }
 
 /** What the Insert menu offers. */
-function insertMenu(shapes: readonly MenuEntry[], textBox: MenuAction): MenuEntry[] {
+function insertMenu(
+	shapes: readonly MenuEntry[],
+	{ pictures, textBox }: { pictures: MenuAction; textBox: MenuAction },
+): MenuEntry[] {
 	return [
 		unavailable(t("insert.table")),
-		unavailable(t("insert.pictures")),
+		pictures,
 		unavailable(t("insert.photo-album")),
 		{ label: t("insert.shapes"), disabled: textBox.disabled ?? false, items: shapes },
 		unavailable(t("insert.smartart")),
@@ -799,6 +803,82 @@ function insertMenu(shapes: readonly MenuEntry[], textBox: MenuAction): MenuEntr
 		unavailable(t("insert.symbol")),
 		unavailable(t("insert.video")),
 		unavailable(t("insert.audio")),
+	];
+}
+
+/** The action that asks for pictures to insert, as the Insert menu shows it. */
+function picturesAction(host: Host, isDisabled: (command: string) => boolean): MenuAction {
+	return {
+		label: t("insert.pictures"),
+		disabled: isDisabled("insert.pictures"),
+		run: () => void requestPictures(host),
+	};
+}
+
+/** The actions on the selected pictures, by name, as the Picture menu and a picture's menu show them. */
+function pictureActions(host: Host, isDisabled: (command: string) => boolean) {
+	const action = commandRunner(host, isDisabled);
+	const change: MenuAction = {
+		label: t("picture.change"),
+		disabled: isDisabled("picture.change"),
+		run: () => void requestChange(host),
+	};
+	const reset: Submenu = {
+		label: t("picture.reset"),
+		disabled: isDisabled("picture.reset"),
+		items: [
+			{ label: t("picture.reset"), ...action("picture.reset") },
+			{ label: t("picture.reset-size"), ...action("picture.reset-size") },
+		],
+	};
+	return { change, reset };
+}
+
+/** What the Picture menu offers. */
+function pictureMenu({ change, reset }: ReturnType<typeof pictureActions>): MenuEntry[] {
+	return [
+		unavailable(t("picture.corrections")),
+		unavailable(t("picture.colour")),
+		unavailable(t("picture.artistic-effects")),
+		unavailable(t("picture.transparency")),
+		unavailable(t("picture.compress")),
+		change,
+		reset,
+		unavailable(t("picture.styles")),
+		unavailable(t("picture.border")),
+		unavailable(t("picture.effects")),
+		unavailable(t("picture.layout")),
+		unavailable(t("picture.crop")),
+		unavailable(t("picture.format")),
+	];
+}
+
+/** What a right-click on a picture offers. */
+function pictureContextMenu(
+	{ session }: Host,
+	actions: Pick<ReturnType<typeof frameActions>, "edits" | "arranging" | "picture">,
+	isDisabled: (command: string) => boolean,
+): MenuEntry[] {
+	const { order, groups } = actions.arranging();
+	const sizeAndPosition: MenuAction = {
+		label: t("object.size-position"),
+		disabled: isDisabled("format.shape-pane"),
+		run: () => runCommand(session, "format.shape-pane", { section: "size" }),
+	};
+	return [
+		...Object.values(actions.edits().clipboard),
+		actions.picture().change,
+		unavailable(t("picture.crop")),
+		unavailable(t("picture.border")),
+		{ label: groups.group.label, items: Object.values(groups) },
+		{ label: order.toFront.label, items: [order.toFront, order.forward] },
+		{ label: order.toBack.label, items: [order.toBack, order.backward] },
+		unavailable(t("insert.link")),
+		unavailable(t("picture.save-as")),
+		unavailable(t("object.alt-text")),
+		sizeAndPosition,
+		unavailable(t("picture.format")),
+		unavailable(t("review.new-comment")),
 	];
 }
 
@@ -1024,14 +1104,25 @@ function Dialogs(props: { host: Host }) {
 }
 
 /** The menus of the menu bar, in order. */
-const MENUS = ["file", "edit", "slide", "format", "arrange", "insert", "design", "view"] as const;
+const MENUS = [
+	"file",
+	"edit",
+	"slide",
+	"format",
+	"arrange",
+	"insert",
+	"design",
+	"view",
+	"picture",
+] as const;
 
-/** The menu bar, given what each menu offers. */
-function MenuBar(props: { menus: Record<(typeof MENUS)[number], readonly MenuEntry[]> }) {
+/** The menu bar, given what each menu offers, or null for one whose object is not selected. */
+function MenuBar(props: { menus: Record<(typeof MENUS)[number], readonly MenuEntry[] | null> }) {
+	const shown = createMemo(() => MENUS.filter((name) => props.menus[name] !== null));
 	return (
 		<div class="slides-frame__menus">
-			<For each={MENUS}>
-				{(name) => <MenuButton label={t(`menu.${name}`)} entries={props.menus[name]} />}
+			<For each={shown()}>
+				{(name) => <MenuButton label={t(`menu.${name}`)} entries={props.menus[name] ?? []} />}
 			</For>
 			<p class="slides-frame__document">{documentName()}</p>
 		</div>
@@ -1048,6 +1139,7 @@ function Toolbars(props: {
 	alignments: ReturnType<typeof alignmentActions>;
 	shapes: readonly MenuEntry[];
 	textBox: MenuAction;
+	pictures: MenuAction;
 	paints: PaintMenus;
 	isDisabled: (command: string) => boolean;
 }) {
@@ -1084,6 +1176,7 @@ function Toolbars(props: {
 			<DrawingToolbar
 				shapes={props.shapes}
 				textBox={props.textBox}
+				picture={{ ...props.pictures, label: t("picture.insert") }}
 				fills={props.paints.fills}
 				outlines={props.paints.outlines}
 				isDisabled={props.isDisabled}
@@ -1126,28 +1219,44 @@ function disabledTest(state: () => SlidesSessionState): (command: string) => boo
 	return (command) => disabled().has(command);
 }
 
+/** What the parts of the frame offer, each made anew when what it shows changes. */
+function frameActions(
+	host: Host,
+	state: () => SlidesSessionState,
+	isDisabled: (command: string) => boolean,
+) {
+	const pressed = createMemo(() => new Set(state().pressed));
+	return {
+		files: createMemo(() => fileActions(host, isDisabled)),
+		slides: createMemo(() => slideActions(host, isDisabled)),
+		edits: createMemo(() => editActions(host, state().history, isDisabled)),
+		text: createMemo(() => textActions(host, pressed(), isDisabled)),
+		alignments: createMemo(() => alignmentActions(host, pressed(), isDisabled)),
+		arranging: createMemo(() => arrangeActions(host, isDisabled)),
+		paints: createMemo(() => paintMenus(host, isDisabled)),
+		shapes: createMemo(() => shapeMenus(host, isDisabled)),
+		textBox: () => textBoxAction(host, isDisabled),
+		pictures: () => picturesAction(host, isDisabled),
+		picture: createMemo(() => pictureActions(host, isDisabled)),
+		notes: createMemo(() => notesAction(host, state().shown.includes("notes"), isDisabled)),
+		zoom: createMemo(() => zoomActions(host, isDisabled)),
+	};
+}
+
 /** The whole tool, from the menu bar down to the status bar. Every command it runs goes through `session`. */
 export function Frame(props: { openware: Openware; session: HeadlessSession<SlidesSessionState> }) {
 	const host = hostOf(props);
 	const state = createMemo(() => props.session.state());
 	const isDisabled = disabledTest(state);
-	const files = createMemo(() => fileActions(host, isDisabled));
-	const slides = createMemo(() => slideActions(host, isDisabled));
-	const edits = createMemo(() => editActions(host, state().history, isDisabled));
-	const text = createMemo(() => textActions(host, new Set(state().pressed), isDisabled));
-	const alignments = createMemo(() => alignmentActions(host, new Set(state().pressed), isDisabled));
-	const arranging = createMemo(() => arrangeActions(host, isDisabled));
-	const paints = createMemo(() => paintMenus(host, isDisabled));
-	const shapes = createMemo(() => shapeMenus(host, isDisabled));
-	const textBox = () => textBoxAction(host, isDisabled);
-	const notes = createMemo(() => notesAction(host, state().shown.includes("notes"), isDisabled));
-	const zoom = createMemo(() => zoomActions(host, isDisabled));
+	const actions = frameActions(host, state, isDisabled);
+	const { files, slides, edits, text, alignments, arranging, paints } = actions;
+	const { shapes, textBox, pictures, picture, notes, zoom } = actions;
 	const formats = () =>
 		formatMenu(host, { text: text(), alignments: alignments(), paints: paints() }, isDisabled);
 	// Which part of the workspace had the focus last, as opening a menu takes it away.
 	const [inThumbnails, setInThumbnails] = createSignal(false);
 	const selectAll = () => selectAllAction(host, inThumbnails(), isDisabled);
-	onMount(() => startWorkspace(host));
+	onMount(() => startWorkspace(host, (offer) => takeOfferedPictures(host, offer)));
 	return (
 		<main class="slides-frame">
 			<h1 class="visually-hidden">{t("tool.name")}</h1>
@@ -1158,9 +1267,10 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Slid
 					slide: Object.values(slides()),
 					format: formats(),
 					arrange: arrangeMenu(host, arranging(), state().alignTo, isDisabled),
-					insert: insertMenu(shapes(), textBox()),
+					insert: insertMenu(shapes(), { pictures: pictures(), textBox: textBox() }),
 					design: designMenu(host, isDisabled),
 					view: viewMenu(host, { notes: notes(), zoom: zoom() }, isDisabled),
+					picture: selectedPictures().length === 0 ? null : pictureMenu(picture()),
 				}}
 			/>
 			<Toolbars
@@ -1172,15 +1282,18 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Slid
 				alignments={alignments()}
 				shapes={shapes()}
 				textBox={textBox()}
+				pictures={pictures()}
 				paints={paints()}
 				isDisabled={isDisabled}
 			/>
 			<ProblemAlert />
 			<Workspace
+				openware={props.openware}
 				session={props.session}
 				slides={[slides().add, slides().duplicate, slides().remove, slides().hide]}
 				lists={galleryMenus(host, isDisabled("paragraph.bullets"))}
 				order={arranging().order}
+				picture={pictureContextMenu(host, actions, isDisabled)}
 				clipboard={edits().clipboard}
 				paints={paints()}
 				isDisabled={isDisabled}

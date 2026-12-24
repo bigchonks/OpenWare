@@ -56,7 +56,7 @@ export function withoutObjects(root: XmlElement, removed: ReadonlySet<XmlElement
 }
 
 /** The package with `root` as the slide at `path`, without the relationships that only what it lost used, and the parts that only those led to. */
-function withSlideRoot(start: OfficePackage, path: string, root: XmlElement): OfficePackage {
+export function withSlideRoot(start: OfficePackage, path: string, root: XmlElement): OfficePackage {
 	const pack = withPart(start, path, root);
 	const relationships = findPart(pack, relationshipsPath(path));
 	const used = relationshipIds(root);

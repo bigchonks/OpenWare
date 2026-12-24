@@ -1,4 +1,4 @@
-import { type JSX, Show } from "solid-js";
+import { type ComponentProps, type JSX, Show } from "solid-js";
 import { currentSlide } from "../../../model/document.ts";
 import { PageRegion } from "../../../shared/ui/page-region.tsx";
 import { t } from "../../../text.ts";
@@ -14,6 +14,8 @@ const MARGIN = 24;
  */
 export function SlideEditor(props: {
 	overlay: (scale: () => number, region: () => HTMLElement | undefined) => JSX.Element;
+	/** Draws what an empty placeholder offers to fill it with. */
+	offers: ComponentProps<typeof SlideView>["offers"];
 }) {
 	return (
 		<PageRegion class="slide-editor" label={t("editor.name")} margin={MARGIN}>
@@ -29,7 +31,7 @@ export function SlideEditor(props: {
 				>
 					{(slide) => (
 						<div class="slide-editor__slide">
-							<SlideView slide={slide()} scale={scale()} editing />
+							<SlideView slide={slide()} scale={scale()} editing offers={props.offers} />
 							{props.overlay(scale, region)}
 						</div>
 					)}

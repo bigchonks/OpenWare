@@ -1,6 +1,7 @@
 import type { SlidesObjectKind } from "@openware/tool-sdk/headless";
 import { t } from "../text.ts";
 import type { DrawingContext } from "./colour.ts";
+import { type Crop, readCrop } from "./crop.ts";
 import { type DrawnFill, imageOf, NO_FILL, referencedFill, shapeFill } from "./fill.ts";
 import { type DrawnLine, readLine } from "./line.ts";
 import {
@@ -56,6 +57,8 @@ export interface DrawnObject extends Frame, Turn {
 	readonly geometry: Geometry;
 	/** The path of a picture's image. */
 	readonly image: string | null;
+	/** How a picture's image is cropped. */
+	readonly crop: Crop;
 }
 
 /** A slide, layout or master part with what its objects take their formatting from. */
@@ -214,6 +217,7 @@ function readObject(given: XmlElement, sheet: Sheet, mapping: Mapping): DrawnObj
 	const frame = readFrame(transform, mapping);
 	const turn = readTurn(transform, mapping);
 	const kind = objectKind(shape);
+	const picture = findChild(shape, "p:blipFill");
 	const inside = kind === "group" ? childMapping(transform, frame, turn) : mapping;
 	const members = kind === "group" ? membersOf(shape) : [];
 	return {
@@ -229,7 +233,8 @@ function readObject(given: XmlElement, sheet: Sheet, mapping: Mapping): DrawnObj
 		text: textOf(followed, placeholder, sheet),
 		children: members.map((member) => readObject(member, sheet, inside)),
 		geometry: readGeometry(followed),
-		image: imageOf(findChild(shape, "p:blipFill"), sheet.context),
+		image: imageOf(picture, sheet.context),
+		crop: readCrop(picture),
 	};
 }
 

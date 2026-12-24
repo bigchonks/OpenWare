@@ -1,4 +1,4 @@
-import { Index, Show } from "solid-js";
+import { Index, type JSX, Show } from "solid-js";
 import type { DrawnFill } from "../../../model/fill.ts";
 import { editedObject } from "../../../model/object-selection.ts";
 import type { DrawnObject } from "../../../model/objects.ts";
@@ -61,6 +61,8 @@ export function ObjectView(props: {
 	background: DrawnFill;
 	editing: boolean;
 	groups?: readonly DrawnObject[];
+	/** Draws what an empty placeholder offers to fill it with, in the slide editor. */
+	offers?: ((object: DrawnObject) => JSX.Element) | undefined;
 }) {
 	const groups = () => props.groups ?? [];
 	const isEdited = () => props.editing && editedObject()?.name === props.object.name;
@@ -97,10 +99,12 @@ export function ObjectView(props: {
 								background={props.background}
 								editing={props.editing}
 								groups={[props.object, ...groups()]}
+								offers={props.offers}
 							/>
 						)}
 					</Index>
 				</Show>
+				<Show when={ownPrompt() !== null}>{props.offers?.(props.object)}</Show>
 			</fieldset>
 		</Show>
 	);

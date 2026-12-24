@@ -16,13 +16,13 @@ export interface PictureFile {
 	readonly type: PictureType;
 }
 
-/** The first picture that the argument files holds. Throws when there is none, or the `problem` with one of a kind that is not among `extensions`. */
-export function pictureArgument(
-	{ files }: Arguments,
-	problem: "problem.picture-bullet" | "problem.paste-picture",
+type PictureProblem = "problem.picture" | "problem.picture-bullet" | "problem.paste-picture";
+
+function givenPicture(
+	file: Partial<HeadlessFile> | null | undefined,
+	problem: PictureProblem,
 	extensions: readonly string[],
 ): PictureFile {
-	const [file] = Array.isArray(files) ? (files as readonly Partial<HeadlessFile>[]) : [];
 	const { name, bytes } = file ?? {};
 	if (typeof name !== "string" || !(bytes instanceof Uint8Array)) {
 		throw new Error(t("problem.no-picture"));
@@ -32,6 +32,28 @@ export function pictureArgument(
 		throw new Error(t(problem, { file: name }));
 	}
 	return { file: { name, bytes }, type };
+}
+
+/** The pictures that the argument files holds, at least one. Throws when there is none, or the `problem` with one of a kind that is not among `extensions`. */
+export function pictureArguments(
+	{ files }: Arguments,
+	problem: PictureProblem,
+	extensions: readonly string[],
+): PictureFile[] {
+	const given: readonly unknown[] = Array.isArray(files) && files.length > 0 ? files : [undefined];
+	return given.map((file) =>
+		givenPicture(file as Partial<HeadlessFile> | undefined, problem, extensions),
+	);
+}
+
+/** The first picture that the argument files holds, read as `pictureArguments` does. */
+export function pictureArgument(
+	{ files }: Arguments,
+	problem: PictureProblem,
+	extensions: readonly string[],
+): PictureFile {
+	const [file] = Array.isArray(files) ? files : [];
+	return givenPicture(file, problem, extensions);
 }
 
 /** Adds a picture to the presentation for the slide at `slide`, with the id of the slide's relationship to it. */

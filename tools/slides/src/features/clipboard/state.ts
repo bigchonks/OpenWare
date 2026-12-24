@@ -22,12 +22,14 @@ import {
 	presentation,
 	setProblem,
 } from "../../model/document.ts";
-import { type DrawnFrame, pictureElement, textBoxElement } from "../../model/drawn-shape.ts";
+import { type DrawnFrame, textBoxElement } from "../../model/drawn-shape.ts";
+import { insertPicture } from "../../model/insert-picture.ts";
 import { moveObjects, movingObjects } from "../../model/move-objects.ts";
 import { editedText, outermostSelected, selectedObjects } from "../../model/object-selection.ts";
 import type { OfficePackage } from "../../model/package.ts";
 import { COPY_STEP, pasteObjects } from "../../model/paste-objects.ts";
-import { addPicture, type PictureFile, pictureArgument } from "../../model/picture-file.ts";
+import { type PictureFile, pictureArgument } from "../../model/picture-file.ts";
+import { pictureSize } from "../../model/picture-size.ts";
 import { removeSelectedObjects } from "../../model/remove-objects.ts";
 import { deleteSelectedSlides, duplicateSelectedSlides } from "../../model/selected-slides.ts";
 import { runCommand, type Session } from "../../model/session.ts";
@@ -37,7 +39,6 @@ import { replaceText, replaceWithParagraphs } from "../../model/text-edit.ts";
 import { pasteParagraphs, typeText } from "../../model/type-text.ts";
 import type { XmlElement } from "../../model/xml.ts";
 import { t } from "../../text.ts";
-import { pictureSize } from "./logic/picture-size.ts";
 
 /** The kinds of picture that can be pasted, by the extensions of their files. */
 const PICTURES = [".png", ".jpeg", ".gif"];
@@ -150,20 +151,11 @@ function pasteCopied(): void {
 function pastePicture(picture: PictureFile): void {
 	const size = pictureSize(picture.file.bytes, picture.type.extension);
 	if (size === undefined) throw new Error(t("problem.paste-picture", { file: picture.file.name }));
-	const { pack, path } = openSlide();
-	const slide = presentation()?.size ?? size;
-	const scale = Math.min(POINTS_PER_PIXEL, slide.width / size.width, slide.height / size.height);
-	const added = addPicture(pack, path, picture);
-	const [shape, frame] = [
-		galleryShape("rectangle"),
-		centredFrame(size.width * scale, size.height * scale),
-	];
-	addObject(
-		"Picture",
-		(identity) => pictureElement({ identity, shape, frame }, added.id),
-		false,
-		added.pack,
-	);
+	openSlide();
+	insertPicture({
+		file: picture,
+		size: { width: size.width * POINTS_PER_PIXEL, height: size.height * POINTS_PER_PIXEL },
+	});
 }
 
 function paste(args: Arguments): void {

@@ -7,6 +7,7 @@ import type {
 	SlidesMaster,
 	SlidesPagePlaceholder,
 	SlidesParagraph,
+	SlidesPicture,
 	SlidesPresentation,
 	SlidesSelection,
 	SlidesState,
@@ -30,6 +31,7 @@ import { editedObject, editedText, selectedObjects } from "./object-selection.ts
 import type { DrawnObject } from "./objects.ts";
 import type { DrawnSlide, Layout, Master } from "./presentation.ts";
 import { promptOf } from "./prompt.ts";
+import { imageState } from "./stored-image.ts";
 import { taskPane } from "./task-pane.ts";
 import type { DrawnText } from "./text.ts";
 import { view } from "./view.ts";
@@ -40,6 +42,8 @@ import { view } from "./view.ts";
 type TextNow = Omit<SlidesText, "paragraphs" | "margins"> & {
 	readonly paragraphs: readonly Pick<SlidesParagraph, "runs" | "level" | "end" | "label">[];
 };
+
+type PictureNow = Pick<SlidesPicture, "image">;
 
 type ObjectNow = Pick<
 	SlideObject,
@@ -57,7 +61,12 @@ type ObjectNow = Pick<
 	| "fill"
 	| "line"
 	| "prompt"
-> & { readonly text: TextNow | null; readonly children: readonly ObjectNow[] };
+> & {
+	readonly text: TextNow | null;
+	/** Also null for a picture whose image is of a kind that Slides does not read. */
+	readonly picture: PictureNow | null;
+	readonly children: readonly ObjectNow[];
+};
 
 type SlideNow = Pick<
 	Slide,
@@ -107,6 +116,11 @@ function textState(text: DrawnText): TextNow {
 	};
 }
 
+function pictureState({ kind, image: path }: DrawnObject): PictureNow | null {
+	const image = kind === "picture" && path !== null ? imageState(path) : undefined;
+	return image === undefined ? null : { image };
+}
+
 function objectState(object: DrawnObject): ObjectNow {
 	return {
 		name: object.name,
@@ -124,6 +138,7 @@ function objectState(object: DrawnObject): ObjectNow {
 		line: lineState(object.line),
 		prompt: promptOf(object),
 		text: object.text === null ? null : textState(object.text),
+		picture: pictureState(object),
 		children: object.children.map(objectState),
 	};
 }

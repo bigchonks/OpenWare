@@ -8,8 +8,8 @@ import type { OutlinePart } from "../../../model/shape-outline.ts";
 import { LineEnd } from "../../../shared/ui/line-end.tsx";
 import { cssColour } from "../logic/css-colour.ts";
 import { strokeStyle } from "../logic/stroke-style.ts";
-import { imageUrl } from "../state.ts";
 import { CraftedStroke } from "./crafted-stroke.tsx";
+import { ObjectImage } from "./object-image.tsx";
 import "./object-shape.css";
 
 /** A gradient that fills and lines name by `id`. */
@@ -78,9 +78,11 @@ export function ObjectShape(props: { object: DrawnObject }) {
 	const id = createUniqueId();
 	const image = () => props.object.image ?? props.object.fill.image;
 	const linePaint = () => paint(props.object.line, `${id}-line`);
+	const fillPaint = () => paint(props.object.fill, `${id}-fill`);
 	const parts = () => presetOutline({ ...props.object.geometry, ...props.object });
 	const partStyle = ({ isFilled, isStroked, brightness }: OutlinePart): JSX.CSSProperties => ({
-		fill: isFilled ? paint(props.object.fill, `${id}-fill`) : "none",
+		// An image has the fill behind it.
+		fill: isFilled && image() === null ? fillPaint() : "none",
 		filter: brightness === 1 ? "none" : `brightness(${brightness})`,
 		...strokeStyle(props.object.line),
 		stroke: isStroked && !isCrafted(props.object.line) ? linePaint() : "none",
@@ -102,12 +104,7 @@ export function ObjectShape(props: { object: DrawnObject }) {
 			</Show>
 			<Show when={image()}>
 				{(path) => (
-					<image
-						href={imageUrl(path())}
-						width={props.object.width}
-						height={props.object.height}
-						preserveAspectRatio="none"
-					/>
+					<ObjectImage object={props.object} path={path()} parts={parts()} paint={fillPaint()} />
 				)}
 			</Show>
 			<For each={arrows()}>

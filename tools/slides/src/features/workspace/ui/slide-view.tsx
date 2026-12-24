@@ -1,4 +1,4 @@
-import { For, Index } from "solid-js";
+import { type ComponentProps, For, Index } from "solid-js";
 import { themeColour } from "../../../model/colour.ts";
 import { presentation } from "../../../model/document.ts";
 import type { SlideDrawing } from "../../../model/presentation.ts";
@@ -25,6 +25,8 @@ export function SlideView(props: {
 	scale: number;
 	editing?: boolean;
 	isShow?: boolean;
+	/** Draws what an empty placeholder offers to fill it with, with `editing`. */
+	offers?: ComponentProps<typeof ObjectView>["offers"];
 	/** The page's size in points, for one that is no slide. */
 	size?: { readonly width: number; readonly height: number };
 }) {
@@ -65,6 +67,7 @@ export function SlideView(props: {
 							object={object()}
 							background={background()}
 							editing={props.editing ?? false}
+							offers={props.offers}
 						/>
 					)}
 				</Index>

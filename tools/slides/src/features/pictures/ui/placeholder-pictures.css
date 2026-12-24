@@ -1,0 +1,13 @@
+/* Below the middle of its placeholder, whose prompt stands at the top. Sizes are the slide's points. */
+.placeholder-pictures {
+	position: absolute;
+	inset-block-start: 60%;
+	inset-inline-start: 50%;
+	display: grid;
+	place-items: center;
+	inline-size: 48px;
+	block-size: 48px;
+	padding: 0;
+	cursor: pointer;
+	translate: -50% 0;
+}

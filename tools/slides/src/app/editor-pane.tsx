@@ -1,13 +1,15 @@
+import type { Openware } from "@openware/tool-sdk";
 import { createSignal } from "solid-js";
 import { Eyedropper } from "../features/font/index.ts";
 import { MoveResize } from "../features/move-resize/index.ts";
 import { paragraphDialog } from "../features/paragraph/index.ts";
+import { PlaceholderPictures } from "../features/pictures/index.ts";
 import { RotationDrag } from "../features/rotate/index.ts";
 import { SelectionLayer } from "../features/selection/index.ts";
 import { ShapeDrawing } from "../features/shapes/index.ts";
 import { focusText, TextEditing } from "../features/text/index.ts";
 import { SlideEditor } from "../features/workspace/index.ts";
-import { selectedObjects } from "../model/object-selection.ts";
+import { selectedObjects, selectedPictures } from "../model/object-selection.ts";
 import { runCommand, type Session } from "../model/session.ts";
 import { objectNamesAt } from "../shared/object-names-at.ts";
 import { t } from "../text.ts";
@@ -24,6 +26,12 @@ export type ClipboardActions = Readonly<Record<"cut" | "copy" | "paste", MenuAct
 
 /** What a right-click in the slide editor falls on. */
 type Place = "text" | "object" | "slide";
+
+/** Whether pictures are selected, and nothing else. */
+function isPictureSelection(): boolean {
+	const count = selectedPictures().length;
+	return count > 0 && count === selectedObjects().length;
+}
 
 /** An item whose feature Slides does not have yet, so it never applies. */
 function unavailable(label: string): MenuAction {
@@ -68,13 +76,15 @@ function pickObject(session: Session, target: Element): boolean {
 /**
  * The slide editor, where clicks, drags and keys select objects and edit their text, with the menus
  * of the text being edited, of objects and of an empty part of the slide. `clipboard` is what they start with, `lists` what the text's menu offers for bullets
- * and numbering, and `order` what an object's does for the drawing order.
+ * and numbering, `order` what an object's does for the drawing order, and `picture` what a picture's holds.
  */
 export function EditorPane(props: {
+	openware: Openware;
 	session: Session;
 	clipboard: ClipboardActions;
 	lists: readonly MenuEntry[];
 	order: OrderActions;
+	picture: readonly MenuEntry[];
 }) {
 	const [place, setPlace] = createSignal<Place>("slide");
 	let editor: HTMLElement | null = null;
@@ -94,12 +104,15 @@ export function EditorPane(props: {
 	};
 	const entries = (): readonly MenuEntry[] => {
 		if (place() === "text") return textActions(props.clipboard, props.lists);
-		if (place() === "object") return objectActions(props.clipboard, props.order);
-		return [props.clipboard.paste];
+		if (place() === "slide") return [props.clipboard.paste];
+		return isPictureSelection() ? props.picture : objectActions(props.clipboard, props.order);
 	};
 	return (
 		<ContextMenu label={t(`menu.${place()}`)} entries={entries()} opensAt={opensAt} onClose={focus}>
 			<SlideEditor
+				offers={(object) => (
+					<PlaceholderPictures openware={props.openware} session={props.session} object={object} />
+				)}
 				overlay={(scale, region) => (
 					<>
 						{/* First, as the keys of the others act at the text cursor it follows. */}

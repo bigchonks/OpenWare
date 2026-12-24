@@ -104,15 +104,21 @@ export function lineElement(shape: NewShape): XmlElement {
 	]);
 }
 
-/** A new picture's p:pic, showing all of the image that the slide has the relationship `image` to. */
-export function pictureElement(shape: NewShape, image: string): XmlElement {
+/** The p:blipFill of a picture that shows the image of an a:blip in all of its frame, or what a crop leaves of it. */
+export function pictureFill(blip: XmlElement, crop?: XmlElement): XmlElement {
+	return element("p:blipFill", {}, [
+		blip,
+		...(crop === undefined ? [] : [crop]),
+		element("a:stretch", {}, [element("a:fillRect")]),
+	]);
+}
+
+/** A new picture's p:pic, showing all of the image of an a:blip. */
+export function pictureElement(shape: NewShape, blip: XmlElement): XmlElement {
 	const locks = element("a:picLocks", { noChangeAspect: 1 });
 	return element("p:pic", {}, [
 		identityElement("p:nvPicPr", shape, element("p:cNvPicPr", {}, [locks])),
-		element("p:blipFill", {}, [
-			element("a:blip", { "r:embed": image }),
-			element("a:stretch", {}, [element("a:fillRect")]),
-		]),
+		pictureFill(blip),
 		properties(shape),
 	]);
 }

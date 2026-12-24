@@ -1,4 +1,5 @@
 import type { SlidesColour, SlidesFill } from "@openware/tool-sdk/headless";
+import { blipImages } from "./blip.ts";
 import { colourInside, type DrawingContext } from "./colour.ts";
 import type { Theme } from "./theme.ts";
 import {
@@ -48,8 +49,8 @@ function readGradient(fill: XmlElement, context: DrawingContext): Gradient {
 
 /** The path of the image that a picture's or picture fill's a:blip shows, or null when the file holds none. */
 export function imageOf(fill: XmlElement | undefined, context: DrawingContext): string | null {
-	const id = findChild(fill, "a:blip")?.attributes["r:embed"] ?? "";
-	return context.images.get(id) ?? null;
+	const images = blipImages(findChild(fill, "a:blip"));
+	return images.flatMap((id) => context.images.get(id) ?? []).at(0) ?? null;
 }
 
 const FILLS: Readonly<

@@ -1,5 +1,6 @@
 import type { Openware } from "@openware/tool-sdk";
 import { choice, optionalNumberFrom, optionalText } from "../../model/arguments.ts";
+import { blipElement } from "../../model/blip.ts";
 import { type DrawnBullet, listKind } from "../../model/bullet.ts";
 import { characterCode, codedCharacter } from "../../model/character-code.ts";
 import type { Arguments, Command, Commands } from "../../model/command.ts";
@@ -32,10 +33,6 @@ const FULL_SIZE = 100;
 
 /** The files that Picture offers. */
 const PICTURES = [".png", ".jpg", ".jpeg", ".gif", ".bmp", ".svg"];
-
-const RELATIONSHIPS = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
-const SVG_NAMESPACE = "http://schemas.microsoft.com/office/drawing/2016/SVG/main";
-const SVG_EXTENSION = "{96DAC541-7B7A-43D3-8B79-37D633B846F1}";
 
 /** A bullet or numbering of the galleries, as paragraph properties hold it. */
 interface ListStyle {
@@ -330,13 +327,7 @@ const BULLET_PICTURES = [".png", ".jpeg", ".gif", ".bmp", ".svg"];
 
 /** The a:buBlip showing the image that the slide has a relationship `id` to. An SVG is named as one too, for the readers that draw them. */
 function pictureMark(id: string, { extension }: PictureType): XmlElement {
-	const embedded = { "xmlns:r": RELATIONSHIPS, "r:embed": id };
-	const svg = element("a:extLst", {}, [
-		element("a:ext", { uri: SVG_EXTENSION }, [
-			element("asvg:svgBlip", { "xmlns:asvg": SVG_NAMESPACE, ...embedded }),
-		]),
-	]);
-	return element("a:buBlip", {}, [element("a:blip", embedded, extension === ".svg" ? [svg] : [])]);
+	return element("a:buBlip", {}, [blipElement(id, extension === ".svg" ? id : undefined)]);
 }
 
 function usePicture(args: Arguments): void {

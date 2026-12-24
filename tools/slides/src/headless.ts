@@ -17,6 +17,7 @@ import { commands as notes, notesPrompt } from "./features/notes/state.ts";
 import { commands as order } from "./features/order/state.ts";
 import { commands as outline } from "./features/outline/state.ts";
 import { commands as paragraph, pressedAlignments } from "./features/paragraph/state.ts";
+import { commands as pictures } from "./features/pictures/state.ts";
 import { commands as rotate } from "./features/rotate/state.ts";
 import { commands as save, savePresentation } from "./features/save/state.ts";
 import { commands as selection } from "./features/selection/state.ts";
@@ -41,6 +42,7 @@ import { commands as zoom } from "./features/zoom/state.ts";
 import { resetShapes } from "./model/chosen-shape.ts";
 import { type Arguments, type Command, Question } from "./model/command.ts";
 import { closePresentation, documentPackage, setProblem } from "./model/document.ts";
+import { selectedPictures } from "./model/object-selection.ts";
 import { recentColours } from "./model/recent-colours.ts";
 import { type DocumentState, documentState } from "./model/state.ts";
 import { closeTaskPane } from "./model/task-pane.ts";
@@ -95,6 +97,7 @@ const COMMANDS = new Map<string, Command>(
 		...group,
 		...align,
 		...shapes,
+		...pictures,
 		...themes,
 		...views,
 		...notes,
@@ -139,6 +142,7 @@ function state(): SlidesSessionState {
 			t("menu.insert"),
 			t("menu.design"),
 			t("menu.view"),
+			...(selectedPictures().length === 0 ? [] : [t("menu.picture")]),
 		],
 		recentColours: recentColours(),
 		alignTo: alignTo(),

@@ -1,4 +1,4 @@
-import type { Openware } from "@openware/tool-sdk";
+import type { FileOffer, Openware } from "@openware/tool-sdk";
 import type { HeadlessFile, HeadlessSession } from "@openware/tool-sdk/headless";
 import { createSignal } from "solid-js";
 import { addSlide } from "../../model/add-slide.ts";
@@ -134,10 +134,12 @@ export async function requestOpen(host: Host): Promise<void> {
 	else await attempt(() => chooseFile(host));
 }
 
-/** Starts the interface: with a new presentation unless one is open, and opening what other apps offer. */
-export function startWorkspace(host: Host): void {
+/** Starts the interface: with a new presentation unless one is open, and opening what other apps offer, unless `takeOffer` takes it. */
+export function startWorkspace(host: Host, takeOffer: (offer: FileOffer) => boolean): void {
 	if (presentation() === null) void requestNew(host);
-	host.openware.files.onOffered(() => void requestOpen(host));
+	host.openware.files.onOffered((offer) => {
+		if (!takeOffer(offer)) void requestOpen(host);
+	});
 }
 
 const IMAGE_TYPES: Readonly<Record<string, string>> = {

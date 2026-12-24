@@ -63,6 +63,11 @@ export function selectedShapes(): DrawnObject[] {
 	return selectedOfKinds("shape", "text-box");
 }
 
+/** The selected pictures, without those inside a selected group. */
+export function selectedPictures(): DrawnObject[] {
+	return selectedObjects().filter(({ kind }) => kind === "picture");
+}
+
 /** The objects that outline commands act on: the shapes that shape commands do, and lines and connectors. */
 export function outlinedObjects(): DrawnObject[] {
 	return selectedOfKinds("shape", "text-box", "connector");
