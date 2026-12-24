@@ -39,6 +39,10 @@ export interface TableFrame {
 	/** From the left edge of the column it is in. */
 	readonly left: number;
 	readonly width: number;
+	/** The width of each column of its grid. */
+	readonly columns: readonly number[];
+	/** The width of the column of text it is in. */
+	readonly room: number;
 	readonly rows: readonly RowFrame[];
 }
 
@@ -220,6 +224,8 @@ class FrameReader {
 		return {
 			left: share === undefined ? indent : spare * share,
 			width: this.width,
+			columns: this.columns,
+			room,
 			rows: this.table.rows.map((row, index) => this.row(row, index)),
 		};
 	}

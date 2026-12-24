@@ -1,0 +1,34 @@
+.insert-buttons {
+	position: absolute;
+	inset: 0;
+	pointer-events: none;
+}
+
+/* Outside the table's edge, in the margin, on the line between two rows or columns. */
+.insert-buttons__place {
+	position: absolute;
+	color: var(--openware-text);
+	cursor: default;
+	pointer-events: auto;
+}
+
+.insert-buttons__place--row {
+	translate: -100% -50%;
+}
+
+.insert-buttons__place--column {
+	translate: -50% -100%;
+}
+
+/* The table's move handle stands outside its corner, so the first buttons are beside that. */
+.insert-buttons__place--row.insert-buttons__place--first {
+	translate: -100% 0;
+}
+
+.insert-buttons__place--column.insert-buttons__place--first {
+	translate: 0 -100%;
+}
+
+.insert-buttons__place .icon-button__control {
+	background: var(--openware-surface-raised);
+}

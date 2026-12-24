@@ -23,6 +23,12 @@ const SECTION_ORDER =
 		" ",
 	);
 
+/** The order the schema gives the children of w:tcPr. */
+const CELL_ORDER =
+	"cnfStyle tcW gridSpan hMerge vMerge tcBorders shd noWrap tcMar textDirection tcFitText vAlign hideMark headers cellIns cellDel cellMerge tcPrChange".split(
+		" ",
+	);
+
 /** The order the schema gives the children of w:settings. */
 const SETTINGS_ORDER = [
 	"writeProtection view zoom removePersonalInformation removeDateAndTime doNotDisplayPageBoundaries displayBackgroundShape printPostScriptOverText printFractionalCharacterWidth printFormsData embedTrueTypeFonts embedSystemFonts saveSubsetFonts saveFormsData mirrorMargins alignBordersAndEdges",
@@ -38,6 +44,7 @@ const ORDERS: Readonly<Record<string, readonly string[]>> = {
 	"w:pPr": PARAGRAPH_ORDER,
 	"w:rPr": TEXT_ORDER,
 	"w:sectPr": SECTION_ORDER,
+	"w:tcPr": CELL_ORDER,
 	"w:settings": SETTINGS_ORDER,
 };
 

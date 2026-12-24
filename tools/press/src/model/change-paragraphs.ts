@@ -6,14 +6,15 @@ import { childElements, element, findChild, withChildren, type XmlElement } from
 /** What a command makes of a paragraph. */
 export type ParagraphChange = (paragraph: XmlElement) => XmlElement;
 
-/** A paragraph with its own properties, a w:pPr, changed. */
+/** A paragraph with its own properties, a w:pPr, changed, or a cell with its w:tcPr. */
 export function changeProperties(
-	paragraph: XmlElement,
+	holder: XmlElement,
 	change: (own: XmlElement) => XmlElement,
+	name: "w:pPr" | "w:tcPr" = "w:pPr",
 ): XmlElement {
-	const own = change(findChild(paragraph, "w:pPr") ?? element("w:pPr"));
-	const content = childElements(paragraph).filter((each) => each.name !== "w:pPr");
-	return withChildren(paragraph, own.children.length === 0 ? content : [own, ...content]);
+	const own = change(findChild(holder, name) ?? element(name));
+	const content = childElements(holder).filter((each) => each.name !== name);
+	return withChildren(holder, own.children.length === 0 ? content : [own, ...content]);
 }
 
 /**

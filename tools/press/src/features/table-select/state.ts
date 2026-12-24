@@ -7,8 +7,8 @@ import type { MenuAction } from "../../model/menu-action.ts";
 import { pointSize } from "../../model/page-scale.ts";
 import { sameWhere, storyArgument, tableAround } from "../../model/places.ts";
 import { cursorAt } from "../../model/selection.ts";
-import { currentLayout } from "../../model/state.ts";
 import type { TableBlock } from "../../model/stories.ts";
+import type { TableBox } from "../../model/table-boxes.ts";
 import { cursorCell } from "../../model/table-cells.ts";
 import {
 	CELL_UNITS,
@@ -135,30 +135,6 @@ export const commands: Commands = { [SELECT]: selectCells, [MOVE]: moveCursor };
 export function tableAtCursor(): TableBlock | undefined {
 	const cursor = cursorCell();
 	return cursor && tableAround(currentDocument(), cursor);
-}
-
-/** What a table covers of a page, in points from the page's top-left corner. */
-export interface TableBox {
-	readonly table: TableBlock;
-	readonly left: number;
-	readonly top: number;
-	readonly right: number;
-	readonly bottom: number;
-	/** Whether its first row is on the page. */
-	readonly isStart: boolean;
-}
-
-/** The tables that a page shows, those in cells after the ones around them. */
-export function tablesOnPage(page: number): TableBox[] {
-	const cells = currentLayout().pages[page]?.cells ?? [];
-	return [...Map.groupBy(cells, ({ table }) => table)].map(([table, own]) => ({
-		table,
-		left: Math.min(...own.map(({ left }) => left)),
-		top: Math.min(...own.map(({ top }) => top)),
-		right: Math.max(...own.map(({ left, frame }) => left + frame.width)),
-		bottom: Math.max(...own.map(({ top, height }) => top + height)),
-		isStart: own.some(({ row }) => row === 1),
-	}));
 }
 
 /** How far outside a table's corner the pointer still shows its handle, which stands there, in CSS pixels. */

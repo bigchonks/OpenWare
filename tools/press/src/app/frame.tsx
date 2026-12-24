@@ -11,6 +11,13 @@ import { HorizontalRuler, rulerAction, rulerShown } from "../features/ruler-grid
 import { openSaveAs, requestSave, SaveAsDialog, savingAs } from "../features/save/index.ts";
 import { PointerSurface, SelectionLayer } from "../features/selection/index.ts";
 import { spacingActions } from "../features/spacing/index.ts";
+import {
+	askWhatToDelete,
+	CellsDialog,
+	changingCells,
+	InsertButtons,
+	tableRowActions,
+} from "../features/table-rows/index.ts";
 import { TableHandles, tableSelectMenu } from "../features/table-select/index.ts";
 import {
 	InsertTableDialog,
@@ -120,6 +127,8 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Pres
 	const pageSetup = createMemo(() => pageSetupActions(props.session, state()));
 	const tables = createMemo(() => tableActions(props.session, state()));
 	const tableSelect = tableSelectMenu(props.session);
+	const tableRows = createMemo(() => tableRowActions(props.session, state()));
+	const tableMenu = () => [tableSelect, ...tableRows().menu, ...tables().menu];
 	const format = () =>
 		formatMenu({
 			font: font(),
@@ -141,7 +150,7 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Pres
 				<MenuButton label={t("menu.layout")} actions={[breaks().menu, ...pageSetup()]} />
 				<MenuButton label={t("menu.view")} actions={[rulerAction()]} />
 				<Show when={isInTable()}>
-					<MenuButton label={t("tables.menu")} actions={[tableSelect, ...tables().menu]} />
+					<MenuButton label={t("tables.menu")} actions={tableMenu()} />
 				</Show>
 				<p class="press-frame__document">{documentName()}</p>
 			</div>
@@ -165,7 +174,7 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Pres
 					</button>
 				</div>
 			</div>
-			<Show when={!savingAs() && !insertingTable()}>
+			<Show when={!savingAs() && !insertingTable() && changingCells() === null}>
 				<ProblemAlert />
 			</Show>
 			<Show when={rulerShown()}>
@@ -174,13 +183,18 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Pres
 				</HorizontalRuler>
 			</Show>
 			<div class="press-frame__workspace">
-				<DocumentInput session={props.session}>
+				<DocumentInput
+					session={props.session}
+					menu={isInTable() ? tableRows().context() : []}
+					onDeleteCells={askWhatToDelete}
+				>
 					<PointerSurface session={props.session}>
 						<DocumentPages
 							layer={(page) => (
 								<>
 									<SelectionLayer page={page} />
 									<TableHandles session={props.session} page={page} />
+									<InsertButtons session={props.session} page={page} />
 								</>
 							)}
 							lineLayer={(placed) => <LineMarks placed={placed()} />}
@@ -193,6 +207,7 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Pres
 			<SaveAsDialog host={host} />
 			<ColoursDialog />
 			<InsertTableDialog session={props.session} />
+			<CellsDialog session={props.session} />
 			<Shortcuts
 				actions={[
 					file(),

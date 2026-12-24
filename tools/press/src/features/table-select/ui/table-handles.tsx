@@ -2,10 +2,12 @@ import type { HeadlessSession } from "@openware/tool-sdk/headless";
 import { Move } from "lucide-solid";
 import { createMemo, createSignal, For, onCleanup, onMount } from "solid-js";
 import type { TableBlock } from "../../../model/stories.ts";
+import { type TableBox, tablesOnPage } from "../../../model/table-boxes.ts";
+import { followPointer } from "../../../shared/follow-pointer.ts";
 import { points } from "../../../shared/points.ts";
 import { Tooltip } from "../../../shared/ui/tooltip.tsx";
 import { t } from "../../../text.ts";
-import { selectTable, type TableBox, tableAtCursor, tableNear, tablesOnPage } from "../state.ts";
+import { selectTable, tableAtCursor, tableNear } from "../state.ts";
 import "./table-handles.css";
 
 /** The handle at a table's top-left corner. A press on it reaches neither the text under it nor the focus. */
@@ -52,18 +54,10 @@ export function TableHandles(props: { session: HeadlessSession; page: number }) 
 	};
 	let layer: HTMLDivElement | undefined;
 	onMount(() => {
-		const sheet = layer?.closest<HTMLElement>("[data-page]");
-		const listening = new AbortController();
-		const { signal } = listening;
-		const follow = (event: PointerEvent) => {
-			const area = sheet?.getBoundingClientRect();
-			if (area === undefined) return;
-			const place = { x: event.clientX - area.left, y: event.clientY - area.top };
-			setPointed(() => tableNear(boxes(), place));
-		};
-		sheet?.addEventListener("pointermove", follow, { signal });
-		sheet?.addEventListener("pointerleave", () => setPointed(undefined), { signal });
-		onCleanup(() => listening.abort());
+		const stop = followPointer(layer?.closest<HTMLElement>("[data-page]"), (place) =>
+			setPointed(() => place && tableNear(boxes(), place)),
+		);
+		onCleanup(stop);
 	});
 	return (
 		<div ref={layer} class="table-handles">

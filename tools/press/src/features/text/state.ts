@@ -12,6 +12,7 @@ import { applyEdit, currentDocument, mode, selection, typingFormat } from "../..
 import type { Drawing } from "../../model/drawing.ts";
 import { emptyCells, replaceCells } from "../../model/edit-cells.ts";
 import { cleanText } from "../../model/edit-inline.ts";
+import { selectedUnit, wholeCellsDeleted } from "../../model/edit-table.ts";
 import {
 	type Change,
 	deleteObject,
@@ -195,6 +196,18 @@ function deleteObjects(names: readonly string[], repeat: () => void): void {
 	});
 }
 
+/** What a key deletes of selected cells: Backspace takes whole rows, columns and tables away, and otherwise their text goes. */
+function cellsDeletion(document: OpenDocument, selected: CellSelection, target: Target): Change {
+	const whole = target === "character-before" ? wholeCellsDeleted(selected) : undefined;
+	return whole ?? { pack: emptyCells(document, selected.cells), selection: selected };
+}
+
+/** Whether some cells of a table are selected and no whole rows or columns, for which Backspace asks what to delete. */
+export function asksWhatToDelete(): boolean {
+	const selected = selection();
+	return mode() !== "Viewing" && selected.kind === "cells" && selectedUnit(selected) === "cell";
+}
+
 /** Deletes what is selected, or `target` at a cursor. */
 function deleteSelection(target: Target): void {
 	const selected = selection();
@@ -206,7 +219,7 @@ function deleteSelection(target: Target): void {
 	const document = currentDocument();
 	const change =
 		selected.kind === "cells"
-			? { pack: emptyCells(document, selected.cells), selection: selected }
+			? cellsDeletion(document, selected, target)
 			: deletion(document, selected, target);
 	if (change !== undefined) applyEdit({ ...change, name: t("change.delete"), repeat });
 }

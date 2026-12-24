@@ -159,8 +159,8 @@ export function paragraphsWithin(story: Story): ParagraphBlock[] {
 	});
 }
 
-/** An element with others in place of some of its blocks, without the holders that leaves empty. */
-function withBlocks(
+/** An element with others in place of some of its blocks, rows or cells, without the holders that leaves empty. */
+export function withBlocks(
 	parent: XmlElement,
 	changes: ReadonlyMap<XmlElement, readonly XmlElement[]>,
 ): XmlElement {

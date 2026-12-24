@@ -18,6 +18,8 @@ interface Point {
 export function TextMenu(props: {
 	session: HeadlessSession;
 	at: Point | null;
+	/** What it holds after Paste for the place that was clicked. */
+	more: readonly MenuAction[];
 	onClose: () => void;
 }) {
 	let root: HTMLDivElement | undefined;
@@ -43,6 +45,7 @@ export function TextMenu(props: {
 			disabled: copied() === "" || isViewing(),
 			run: paste,
 		},
+		...props.more,
 	];
 	const close = () => {
 		props.onClose();

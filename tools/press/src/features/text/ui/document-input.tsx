@@ -1,13 +1,14 @@
 import type { HeadlessSession } from "@openware/tool-sdk/headless";
 import { createEffect, createSignal, type JSX, on, onMount } from "solid-js";
 import { mode, openings, selection } from "../../../model/document.ts";
+import type { MenuAction } from "../../../model/menu-action.ts";
 import { cursorCell } from "../../../model/table-cells.ts";
 import { focusDocument } from "../../../shared/focus-document.ts";
 import { pressedKeys } from "../../../shared/pressed-keys.ts";
 import { t } from "../../../text.ts";
 import { inputCommand } from "../logic/input-command.ts";
 import { keyCommand } from "../logic/key-command.ts";
-import { copySelection, hasSelectedText } from "../state.ts";
+import { asksWhatToDelete, copySelection, hasSelectedText } from "../state.ts";
 import { TextMenu } from "./text-menu.tsx";
 import "./document-input.css";
 
@@ -67,13 +68,17 @@ function keysOf(event: KeyboardEvent): string {
 }
 
 /** The commands that keys and the browser's other inputs run. */
-function typingHandlers(session: HeadlessSession) {
+function typingHandlers(session: HeadlessSession, askWhatToDelete: () => void) {
+	const runKey = ({ command, args }: NonNullable<ReturnType<typeof keyCommand>>) => {
+		if (args?.what === "character-before" && asksWhatToDelete()) askWhatToDelete();
+		else void session.run(command, args);
+	};
 	const onKeyDown = (event: KeyboardEvent) => {
 		if (event.isComposing) return;
 		const command = keyCommand(keysOf(event), cursorCell() !== undefined);
 		if (command === undefined) return;
 		event.preventDefault();
-		void session.run(command.command, command.args);
+		runKey(command);
 	};
 	const onBeforeInput = (event: InputEvent) => {
 		if (event.inputType === "insertCompositionText") return;
@@ -88,7 +93,14 @@ function typingHandlers(session: HeadlessSession) {
  * The document as a text box. The browser changes none of the pages, its children: a key or an
  * input runs a command, and what an input method composes goes through an empty element, the sink.
  */
-export function DocumentInput(props: { session: HeadlessSession; children: JSX.Element }) {
+export function DocumentInput(props: {
+	session: HeadlessSession;
+	/** What its menu holds after Paste for the place that was clicked. */
+	menu: readonly MenuAction[];
+	/** Asks what to delete, as Backspace does with some cells of a table selected. */
+	onDeleteCells: () => void;
+	children: JSX.Element;
+}) {
 	const [menuAt, setMenuAt] = createSignal<{ x: number; y: number } | null>(null);
 	let host: HTMLDivElement | undefined;
 	let sink: HTMLSpanElement | undefined;
@@ -131,13 +143,18 @@ export function DocumentInput(props: { session: HeadlessSession; children: JSX.E
 				spellcheck={false}
 				{...textBox()}
 				{...ownHandlers}
-				{...typingHandlers(props.session)}
+				{...typingHandlers(props.session, () => props.onDeleteCells())}
 				{...clipboardHandlers(props.session)}
 			>
 				<span ref={sink} class="document-input__sink" />
 				<div contenteditable={false}>{props.children}</div>
 			</div>
-			<TextMenu session={props.session} at={menuAt()} onClose={() => setMenuAt(null)} />
+			<TextMenu
+				session={props.session}
+				at={menuAt()}
+				more={props.menu}
+				onClose={() => setMenuAt(null)}
+			/>
 		</>
 	);
 }

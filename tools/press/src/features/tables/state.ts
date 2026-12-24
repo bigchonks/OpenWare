@@ -10,6 +10,7 @@ import type { MenuAction } from "../../model/menu-action.ts";
 import { isCell, type Where } from "../../model/places.ts";
 import { isEmpty, rangeOf } from "../../model/selection.ts";
 import { cursorCell, goToNextCell, goToPreviousCell } from "../../model/table-cells.ts";
+import { MOST_CELLS, MOST_COLUMNS, MOST_ROWS } from "../../model/table-limits.ts";
 import { currentColumn } from "../../model/text-column.ts";
 import { applyTyping } from "../../model/typing.ts";
 import { t } from "../../text.ts";
@@ -20,12 +21,6 @@ const PREVIOUS = "table.previous-cell";
 const TAB = "table.type-tab";
 
 export const AUTOFITS: readonly AutoFit[] = ["fixed", "contents", "window"];
-
-export const MOST_COLUMNS = 63;
-export const MOST_ROWS = 32_767;
-
-/** The most cells a new table has, so that the largest numbers of columns and rows together cannot fill the memory. */
-const MOST_CELLS = 200_000;
 
 /** The least and the most points that a column is wide, and those lengths in centimetres as Press gives them. */
 export const LEAST_WIDTH = 0.7;

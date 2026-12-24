@@ -8,7 +8,7 @@ import type { Story } from "./stories.ts";
 import { childrenNamed, element, withChildren, type XmlElement } from "./xml.ts";
 
 /** An empty paragraph with the properties of a text's first one. */
-function emptyParagraph({ paragraphs }: Story): XmlElement {
+export function emptyParagraph({ paragraphs }: Story): XmlElement {
 	const [first] = paragraphs;
 	return element("w:p", {}, first === undefined ? [] : childrenNamed(first.element, "w:pPr"));
 }

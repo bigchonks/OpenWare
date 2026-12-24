@@ -1,6 +1,7 @@
 import type { HeadlessSession } from "@openware/tool-sdk/headless";
 import { createEffect, createSignal, createUniqueId, For, Show } from "solid-js";
 import { problem } from "../../../model/document.ts";
+import { MOST_COLUMNS, MOST_ROWS } from "../../../model/table-limits.ts";
 import { DialogButtons } from "../../../shared/ui/dialog-buttons.tsx";
 import { t } from "../../../text.ts";
 import {
@@ -8,8 +9,6 @@ import {
 	acceptTable,
 	closeInsertTable,
 	insertingTable,
-	MOST_COLUMNS,
-	MOST_ROWS,
 	opening,
 	type TableSettings,
 } from "../state.ts";

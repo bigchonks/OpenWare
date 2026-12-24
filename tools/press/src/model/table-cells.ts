@@ -1,20 +1,13 @@
 import { t } from "../text.ts";
 import { applyEdit, currentDocument, mode, select, selection } from "./document.ts";
 import type { Change } from "./edit-text.ts";
+import { insertRows } from "./insert-cells.ts";
 import type { OpenDocument } from "./open-document.ts";
 import { withPart } from "./package.ts";
 import { isCell, lengthOf, storyAt, tableAround } from "./places.ts";
-import { withoutProperties } from "./properties.ts";
 import { cursorAt, cursorPlace } from "./selection.ts";
 import type { CellPlace } from "./split-table.ts";
-import { replaceBlocks, type Story, type TableBlock, type TableRow } from "./stories.ts";
-import { childElements, element, findChild, withChildren, type XmlElement } from "./xml.ts";
-
-/** What a row or cell has of its own that one made from it does not take: its place among merged cells and repeated rows, and its history. */
-const NOT_COPIED = [
-	...["w:vMerge", "w:cellMerge", "w:cellIns", "w:cellDel"],
-	...["w:tblHeader", "w:ins", "w:del", "w:sectPr"],
-];
+import { replaceBlocks, type Story, type TableBlock } from "./stories.ts";
 
 /** The cell that the cursor is in, or undefined outside tables. */
 export function cursorCell(): CellPlace | undefined {
@@ -43,29 +36,10 @@ function selectCellText({ where, paragraphs }: Story): void {
 	});
 }
 
-/** An element's settings, such as a w:tcPr, as another one takes them. */
-function copiedSettings(holder: XmlElement, name: string): XmlElement[] {
-	const own = findChild(holder, name);
-	return own === undefined ? [] : [withoutProperties(own, ...NOT_COPIED)];
-}
-
-/** An empty row formatted like another one. */
-function emptyRowLike({ element: row, cells }: TableRow): XmlElement {
-	const settings = ["w:tblPrEx", "w:trPr"].flatMap((name) => copiedSettings(row, name));
-	const copies = cells.map(({ element: cell, story }) => {
-		const paragraph = story.paragraphs[0]?.element ?? element("w:p");
-		const empty = element("w:p", {}, copiedSettings(paragraph, "w:pPr"));
-		return element("w:tc", {}, [...copiedSettings(cell, "w:tcPr"), empty]);
-	});
-	return element("w:tr", {}, [...settings, ...copies]);
-}
-
 /** Adds a row like the last one below it, the cursor in its first cell. */
-function addRow({ pack }: OpenDocument, table: TableBlock, where: CellPlace): Change | undefined {
-	const last = table.rows.at(-1);
-	if (last === undefined) return undefined;
+function addRow({ pack }: OpenDocument, table: TableBlock, where: CellPlace): Change {
 	const { element: whole, story, rows } = table;
-	const longer = withChildren(whole, [...childElements(whole), emptyRowLike(last)]);
+	const longer = insertRows(table, { at: rows.length, count: 1, like: rows.length - 1 });
 	const cell = { ...where, row: rows.length + 1, column: 1 };
 	return {
 		pack: withPart(pack, story.part, replaceBlocks(story, new Map([[whole, [longer]]]))),
@@ -85,7 +59,6 @@ export function goToNextCell(): void {
 	}
 	if (mode() === "Viewing") return;
 	const change = addRow(document, tableAround(document, where), where);
-	if (change === undefined) return;
 	applyEdit({ ...change, name: t("change.insert-row"), repeat: goToNextCell });
 }
 
