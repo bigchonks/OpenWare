@@ -1,0 +1,6 @@
+.define-number-dialog__style {
+	display: grid;
+	grid-template-columns: 1fr auto;
+	align-items: end;
+	gap: var(--openware-space-2);
+}

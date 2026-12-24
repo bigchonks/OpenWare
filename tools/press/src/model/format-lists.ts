@@ -5,7 +5,7 @@ import { ensureStyle } from "./ensure-style.ts";
 import { applyParagraphs, selectedParagraphs } from "./format-paragraphs.ts";
 import { listProperty, withListIndent } from "./indents.ts";
 import { LIST_PARAGRAPH } from "./list-paragraph-style.ts";
-import { addList, replaceLevel, withLabel } from "./new-list.ts";
+import { addList, LEVELS, newLevel, replaceLevel, withLabel } from "./new-list.ts";
 import type { ListLevel, ListPlace } from "./numbering.ts";
 import type { OpenDocument } from "./open-document.ts";
 import type { OfficePackage } from "./package.ts";
@@ -16,10 +16,10 @@ import { element, type XmlElement } from "./xml.ts";
 
 /** What a command makes of the bullets or numbers of paragraphs. */
 export interface ListFormat {
-	/** The elements of a w:lvl that make its label, such as w:numFmt and w:lvlText. */
-	readonly label: readonly XmlElement[];
-	/** The nine levels of a new list with it, its first level having the label. */
-	readonly levels: readonly XmlElement[];
+	/** The elements of a w:lvl that make its label at a level from 0, such as w:numFmt and w:lvlText. */
+	labelAt(level: number): readonly XmlElement[];
+	/** A level of a new list with it, a w:lvl, below the first and one that has another label. */
+	lowerLevel(level: number): XmlElement;
 	/** Whether a level has this format already: its items stay as they are, and paragraphs beside them join their list. */
 	isIn(level: ListLevel): boolean;
 }
@@ -121,22 +121,30 @@ function listBeside(
 	return lists.find((list) => [...depths].every((level) => hasFormat(list, level)));
 }
 
-/** Puts the selected paragraphs in the list beside them or in one new list, but those that have the format already. */
-function putInLists(document: OpenDocument, pack: OfficePackage, format: ListFormat): Placed {
-	const changed = selectedParagraphs().filter((block) => {
-		const level = levelOf(document, block);
-		return level === undefined || !format.isIn(level);
-	});
-	const found = stretchesOf(changed).map((stretch) => ({
+/** The levels of a new list whose first level, and each that `depths` names, has the format's label. */
+function newLevels(format: ListFormat, depths: ReadonlySet<number>): XmlElement[] {
+	return Array.from({ length: LEVELS }, (_, at) =>
+		at === 0 || depths.has(at) ? newLevel(at, format.labelAt(at)) : format.lowerLevel(at),
+	);
+}
+
+/** Puts paragraphs in the list beside them that has the format, or else in one new list. */
+function putInLists(
+	document: OpenDocument,
+	pack: OfficePackage,
+	format: ListFormat,
+	paragraphs: readonly ParagraphBlock[],
+): Placed {
+	const found = stretchesOf(paragraphs).map((stretch) => ({
 		items: stretch.items,
 		list: listBeside(document, stretch, format),
 	}));
 	const alone = found.filter(({ list }) => list === undefined).flatMap(({ items }) => items);
 	const depths = new Set(alone.map((block) => depthOf(document, block)));
-	const levels = format.levels.map((level, at) =>
-		depths.has(at) ? withLabel(level, format.label) : level,
-	);
-	const added = alone.length === 0 ? { pack, list: "" } : addList(pack, document.main, levels);
+	const added =
+		alone.length === 0
+			? { pack, list: "" }
+			: addList(pack, document.main, newLevels(format, depths));
 	const places = found.flatMap(({ items, list = added.list }) =>
 		items.map((block) => [block, { list, level: depthOf(document, block) }] as const),
 	);
@@ -148,10 +156,11 @@ function changeLevel(
 	document: OpenDocument,
 	pack: OfficePackage,
 	place: ListPlace,
-	label: XmlElement,
+	{ level, format }: { level: ListLevel; format: ListFormat },
 ): Placed {
+	const changed = withLabel(level.element, format.labelAt(place.level));
 	return {
-		pack: replaceLevel(pack, document.main, place, label),
+		pack: replaceLevel(pack, document.main, place, changed),
 		places: new Map(itemsAt(document, place).map((block) => [block, place])),
 	};
 }
@@ -159,9 +168,36 @@ function changeLevel(
 function placeParagraphs(document: OpenDocument, pack: OfficePackage, format: ListFormat): Placed {
 	const place = cursorLevel(document);
 	const level = place && document.looks.lists.levelAt(place);
-	if (place === undefined || level === undefined) return putInLists(document, pack, format);
-	if (format.isIn(level)) return { pack, places: new Map() };
-	return changeLevel(document, pack, place, withLabel(level.element, format.label));
+	if (place !== undefined && level !== undefined) {
+		if (format.isIn(level)) return { pack, places: new Map() };
+		return changeLevel(document, pack, place, { level, format });
+	}
+	const changed = selectedParagraphs().filter((block) => {
+		const own = levelOf(document, block);
+		return own === undefined || !format.isIn(own);
+	});
+	return putInLists(document, pack, format, changed);
+}
+
+/** Changes the levels of lists that the selected paragraphs are in, and puts those in no list in a new one. */
+function placeInOwnLists(document: OpenDocument, pack: OfficePackage, format: ListFormat): Placed {
+	const { looks } = document;
+	const places = new Map<ParagraphBlock, ListPlace>();
+	let changed = pack;
+	const unlisted: ParagraphBlock[] = [];
+	for (const block of selectedParagraphs()) {
+		const place = looks.paragraph(block).list;
+		const level = levelOf(document, block);
+		if (place === undefined || level === undefined) {
+			unlisted.push(block);
+		} else if (!places.has(block)) {
+			const next = changeLevel(document, changed, place, { level, format });
+			changed = next.pack;
+			for (const [item, itsPlace] of next.places) places.set(item, itsPlace);
+		}
+	}
+	const added = putInLists(document, changed, format, unlisted);
+	return { pack: added.pack, places: new Map([...places, ...added.places]) };
 }
 
 /** The change that puts a paragraph at a place in a list, in the style `style` where that is given. */
@@ -180,15 +216,9 @@ function placing(
 		changeProperties(paragraph, (own) => added.reduce(withProperty, withListIndent(own)));
 }
 
-/** Gives the paragraphs that a command acts on a format of list. `pack` is the document's package with what the format needs added. */
-export function applyListFormat(
-	{ name, repeat }: ListCommand,
-	pack: OfficePackage,
-	format: ListFormat,
-): void {
-	const document = currentDocument();
+/** Puts paragraphs at their places in lists as one step, those in Normal in List Paragraph. */
+function applyPlaces({ name, repeat }: ListCommand, document: OpenDocument, placed: Placed): void {
 	const { looks } = document;
-	const placed = placeParagraphs(document, pack, format);
 	if (placed.places.size === 0) return;
 	const isNormal = (block: ParagraphBlock) =>
 		looks.paragraph(block).styleId === looks.styles.paragraphDefault;
@@ -200,6 +230,22 @@ export function applyListFormat(
 		return [block, placing(document, [block, place], style)] as const;
 	});
 	applyParagraphs(name, styled.pack, new Map(changes), repeat);
+}
+
+/** Gives the paragraphs that a command acts on a format of list. `pack` is the document's package with what the format needs added. */
+export function applyListFormat(
+	command: ListCommand,
+	pack: OfficePackage,
+	format: ListFormat,
+): void {
+	const document = currentDocument();
+	applyPlaces(command, document, placeParagraphs(document, pack, format));
+}
+
+/** Gives the lists that the selected paragraphs are in another format at those paragraphs' levels, and the others a new list. */
+export function changeListFormat(command: ListCommand, format: ListFormat): void {
+	const document = currentDocument();
+	applyPlaces(command, document, placeInOwnLists(document, document.pack, format));
 }
 
 /** Takes the bullets and numbers of the paragraphs that a command acts on away. */

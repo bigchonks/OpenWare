@@ -25,6 +25,7 @@ import { isEmpty, type Selection } from "../../model/selection.ts";
 import type { ParagraphBlock } from "../../model/stories.ts";
 import {
 	colourElement,
+	colourHex,
 	pickerShades,
 	STANDARD_COLOURS,
 	shadeName,
@@ -288,21 +289,16 @@ function shadeLabel({ base, change, percent }: ThemeShade): string {
 	return t(change === "Lighter" ? "colour.lighter" : "colour.darker", { colour, percent });
 }
 
-/** The colour a name stands for, to show it with: automatic text is black. */
-function shownColour(name: string): string {
-	const value = colourElement(name, currentDocument().looks.theme)?.attributes["w:val"];
-	return value === undefined || value === "auto" ? "#000000" : `#${value}`;
-}
-
 /** The items of the colour picker, each running text.font-colour with its colour. */
 function colourActions(session: HeadlessSession): MenuAction[] {
 	const choose = (colour: string) => void runCommand(session, "text.font-colour", { colour });
+	const { theme } = currentDocument().looks;
 	const item = (name: string, label: string): MenuAction => ({
 		label,
-		colour: shownColour(name),
+		colour: colourHex(name, theme),
 		run: () => choose(name),
 	});
-	const shades = pickerShades(currentDocument().looks.theme);
+	const shades = pickerShades(theme);
 	const standard = Object.keys(STANDARD_COLOURS) as (keyof typeof STANDARD_COLOURS)[];
 	return [
 		{ label: t("colour.automatic"), run: () => choose("Automatic") },
@@ -351,7 +347,7 @@ export function fontActions(session: HeadlessSession, state: FontState) {
 		increasePoint: plain("text.increase-point", t("font.increase-point"), "Ctrl+]"),
 		decreasePoint: plain("text.decrease-point", t("font.decrease-point"), "Ctrl+["),
 		focusSize: { label: t("font.size"), shortcuts: ["Ctrl+Shift+P"], run: () => sizeBox?.focus() },
-		lastColour: { ...colour, colour: shownColour(lastColour()) },
+		lastColour: { ...colour, colour: colourHex(lastColour(), currentDocument().looks.theme) },
 		chooseColour: {
 			label: t("font.colour"),
 			disabled: colour.disabled,

@@ -8,6 +8,7 @@ import { commands as marking } from "./features/formatting-marks/state.ts";
 import { commands as indenting } from "./features/indents/state.ts";
 import { commands as linking } from "./features/links/state.ts";
 import { commands as pageSetup } from "./features/margins/state.ts";
+import { commands as numbering, startNumberChoices } from "./features/numbering/state.ts";
 import { saveDocument, saveSettings } from "./features/save/state.ts";
 import { commands as selecting } from "./features/selection/state.ts";
 import { commands as spacing } from "./features/spacing/state.ts";
@@ -54,6 +55,7 @@ const COMMANDS = new Map<string, Command>(
 		...spacing,
 		...indenting,
 		...bulleting,
+		...numbering,
 		...marking,
 		...breaking,
 		...pageSetup,
@@ -149,6 +151,7 @@ export async function createSession(): Promise<HeadlessSession<PressSessionState
 	startSession();
 	startFontChoices();
 	startBulletChoices();
+	startNumberChoices();
 	startTableChoices();
 	startSearch();
 	startWordCount();

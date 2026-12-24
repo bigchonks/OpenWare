@@ -1,17 +1,8 @@
 import { FILLED_ROUND, type LibraryBullet, LOWER_BULLETS } from "./bullet-library.ts";
 import type { ListFormat } from "./format-lists.ts";
-import { labelElements, withLabel } from "./new-list.ts";
+import { labelElements, newLevel } from "./new-list.ts";
 import { bulletLabel, type ListLevel } from "./numbering.ts";
-import type { OpenDocument } from "./open-document.ts";
-import { paragraphsWithin } from "./stories.ts";
-import { twipsOf } from "./units.ts";
 import { element, type XmlElement } from "./xml.ts";
-
-/** How many levels a list has. */
-const LEVELS = 9;
-/** How much further in each level of a new list has its text, and how far its bullet stands before that, in points. */
-const LEVEL_STEP = 36;
-const HANGING = 18;
 
 /** What the label of a level with a bullet is made of. */
 export interface BulletParts {
@@ -41,22 +32,19 @@ export function libraryParts({ font, text }: LibraryBullet): BulletParts {
 	return { text, look: element("w:rPr", {}, [element("w:rFonts", fonts)]), align: "left" };
 }
 
-/** A level of a new list with its label. */
-function newLevel(at: number, label: readonly XmlElement[]): XmlElement {
-	const indent = { "w:left": twipsOf(LEVEL_STEP * (at + 1)), "w:hanging": twipsOf(HANGING) };
-	const level = element("w:lvl", { "w:ilvl": at }, [
-		element("w:start", { "w:val": 1 }),
-		element("w:pPr", {}, [element("w:ind", indent)]),
-	]);
-	return withLabel(level, label);
-}
-
-/** The levels of a new list with a bullet: hollow round, square and round ones follow it in turn. */
-export function bulletLevels(label: readonly XmlElement[]): XmlElement[] {
-	return Array.from({ length: LEVELS }, (_, at) => {
-		const lower = LOWER_BULLETS[(at - 1) % LOWER_BULLETS.length] ?? FILLED_ROUND;
-		return newLevel(at, at === 0 ? label : bulletElements(libraryParts(lower)));
-	});
+/** The format whose label is a bullet: hollow round, square and round ones follow it in turn on the levels below. */
+export function bulletFormat(
+	label: readonly XmlElement[],
+	isIn: (level: ListLevel) => boolean,
+): ListFormat {
+	return {
+		labelAt: () => label,
+		lowerLevel(at) {
+			const lower = LOWER_BULLETS[(at - 1) % LOWER_BULLETS.length] ?? FILLED_ROUND;
+			return newLevel(at, bulletElements(libraryParts(lower)));
+		},
+		isIn,
+	};
 }
 
 /** What tells a level's bullet from the document's others: its character, and for a picture which one too. Undefined for a number. */
@@ -68,32 +56,11 @@ export function bulletKey(level: ListLevel): string | undefined {
 /** The format that gives paragraphs a bullet of the library. */
 export function libraryFormat(bullet: LibraryBullet): ListFormat {
 	const label = bulletElements(libraryParts(bullet));
-	return {
-		label,
-		levels: bulletLevels(label),
-		isIn: (level) => bulletKey(level) === bullet.label,
-	};
+	return bulletFormat(label, (level) => bulletKey(level) === bullet.label);
 }
 
 /** The format that gives paragraphs the bullet that a level of the document has. */
 export function levelFormat(source: ListLevel): ListFormat {
 	const label = labelElements(source.element);
-	return {
-		label,
-		levels: bulletLevels(label),
-		isIn: (level) => bulletKey(level) === bulletKey(source),
-	};
-}
-
-/** The levels whose bullets the document's paragraphs have, one for each bullet. */
-export function usedBullets({ stories, looks }: OpenDocument): ListLevel[] {
-	const found = new Map<string, ListLevel>();
-	for (const block of stories.flatMap(paragraphsWithin)) {
-		const { list } = looks.paragraph(block);
-		const level = list && looks.lists.levelAt(list);
-		if (level === undefined) continue;
-		const key = bulletKey(level);
-		if (key !== undefined && !found.has(key)) found.set(key, level);
-	}
-	return [...found.values()];
+	return bulletFormat(label, (level) => bulletKey(level) === bulletKey(source));
 }

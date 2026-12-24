@@ -1,47 +1,51 @@
-.bullet-preview {
+.label-preview {
 	display: grid;
 	gap: var(--openware-space-1);
 	margin: 0;
 }
 
-.bullet-preview__page {
+.label-preview__page {
 	display: grid;
-	gap: var(--openware-space-2);
+	grid-template-columns: minmax(var(--openware-space-12), max-content) minmax(
+			var(--openware-space-12),
+			1fr
+		);
+	gap: var(--openware-space-2) var(--openware-space-3);
 	padding: var(--openware-space-4);
 	overflow: hidden;
 	border: 1px solid var(--openware-border-strong);
 	border-radius: var(--openware-radius);
 }
 
-.bullet-preview__item {
-	display: flex;
+.label-preview__item {
+	display: grid;
+	grid-column: 1 / -1;
+	grid-template-columns: subgrid;
 	align-items: center;
-	gap: var(--openware-space-3);
 	min-block-size: var(--openware-space-6);
 }
 
-.bullet-preview__place {
+.label-preview__place {
 	display: flex;
-	inline-size: var(--openware-space-12);
 	line-height: 1;
+	white-space: pre;
 }
 
-.bullet-preview__place--centred {
+.label-preview__place--centred {
 	justify-content: center;
 }
 
-.bullet-preview__place--right {
+.label-preview__place--right {
 	justify-content: flex-end;
 }
 
-.bullet-preview__picture {
+.label-preview__picture {
 	inline-size: auto;
 	block-size: 1em;
 }
 
-/* Stands for the text beside the bullet. */
-.bullet-preview__text {
-	flex: 1;
+/* Stands for the text beside the label. */
+.label-preview__text {
 	block-size: var(--openware-space-1);
 	border-radius: var(--openware-radius-small);
 	background: currentColor;

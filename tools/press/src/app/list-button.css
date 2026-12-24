@@ -1,0 +1,4 @@
+/* The button and its arrow are one control with two parts. */
+.list-button {
+	display: inline-flex;
+}

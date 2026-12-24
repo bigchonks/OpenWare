@@ -1,5 +1,6 @@
 import type { PressListItem } from "@openware/tool-sdk/headless";
 import { bulletCharacter } from "./bullet-library.ts";
+import { numberText } from "./number-text.ts";
 import { type Properties, propertiesOf } from "./properties.ts";
 import {
 	childElements,
@@ -23,7 +24,7 @@ export interface PictureBullet {
 export interface ListLevel {
 	/** Its w:lvl. */
 	readonly element: XmlElement;
-	/** Its w:numFmt, such as bullet or decimal. */
+	/** Its w:numFmt, such as bullet or decimal; for a custom one its w:format, such as 001, 002, 003, .... */
 	readonly format: string;
 	/** Its w:lvlText, such as %1. or a bullet's character. */
 	readonly text: string;
@@ -61,51 +62,6 @@ export interface Lists {
 
 /** The most times wider than high that a picture bullet is drawn. */
 export const MOST_RATIO = 20;
-
-const ROMAN: readonly (readonly [number, string])[] = [
-	[1000, "m"],
-	[900, "cm"],
-	[500, "d"],
-	[400, "cd"],
-	[100, "c"],
-	[90, "xc"],
-	[50, "l"],
-	[40, "xl"],
-	[10, "x"],
-	[9, "ix"],
-	[5, "v"],
-	[4, "iv"],
-	[1, "i"],
-];
-
-const LETTERS = "abcdefghijklmnopqrstuvwxyz";
-
-/** The largest number written in letters or Roman numerals, whose length grows with it. */
-const MOST_LETTERED = 5000;
-
-function roman(value: number): string {
-	let left = value;
-	let written = "";
-	for (const [size, letters] of ROMAN) {
-		written += letters.repeat(Math.floor(left / size));
-		left %= size;
-	}
-	return written;
-}
-
-/** a to z, then aa, bb and so on. */
-function letters(value: number): string {
-	return (LETTERS[(value - 1) % LETTERS.length] ?? "").repeat(Math.ceil(value / LETTERS.length));
-}
-
-/** A number as a list's w:numFmt writes it; formats not known here read as decimal. */
-function numberText(value: number, format: string): string {
-	if (format === "none") return "";
-	if (format === "decimalZero") return String(value).padStart(2, "0");
-	const write = /Roman$/.test(format) ? roman : letters;
-	if (!/(Roman|Letter)$/.test(format) || value < 1 || value > MOST_LETTERED) return String(value);
-	return format.startsWith("upper") ? write(value).toUpperCase() : write(value);
-}
 
 /** The first element named `name` inside another, however deep. */
 function findInside(parent: XmlElement, name: string): XmlElement | undefined {
@@ -156,6 +112,14 @@ interface LevelSource {
 	readonly pictures: ReadonlyMap<string, PictureBullet>;
 }
 
+/** The w:numFmt of a level, which stands in a choice where older programs do not know it. */
+function readFormat(level: XmlElement): string {
+	const format =
+		findChild(level, "w:numFmt") ?? findChild(level, "mc:AlternateContent/mc:Choice/w:numFmt");
+	const { "w:val": name = "decimal", "w:format": custom = "decimal" } = format?.attributes ?? {};
+	return name === "custom" ? custom : name;
+}
+
 function readLevel(
 	level: XmlElement,
 	restart: number | undefined,
@@ -164,7 +128,7 @@ function readLevel(
 	const value = (name: string) => findChild(level, name)?.attributes["w:val"];
 	return {
 		element: level,
-		format: value("w:numFmt") ?? "decimal",
+		format: readFormat(level),
 		text: value("w:lvlText") ?? "",
 		start: numberAttribute(findChild(level, "w:start"), "w:val", 0),
 		style: value("w:pStyle"),

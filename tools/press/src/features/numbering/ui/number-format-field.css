@@ -1,0 +1,29 @@
+.number-format-field {
+	display: grid;
+	border-radius: var(--openware-radius);
+	background: var(--openware-surface-sunken);
+}
+
+.number-format-field > * {
+	grid-area: 1 / 1;
+	min-inline-size: 0;
+}
+
+/* Lies below the box with the same text at the same place, of which only the grey behind the number shows. */
+.number-format-field__copy {
+	align-self: center;
+	margin-inline: 1px;
+	padding-inline: var(--openware-space-3);
+	overflow: hidden;
+	color: transparent;
+	white-space: pre;
+}
+
+.number-format-field__number {
+	border-radius: var(--openware-radius-small);
+	background: var(--openware-surface-active);
+}
+
+.number-format-field .number-format-field__box {
+	background: transparent;
+}

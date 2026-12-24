@@ -29,9 +29,9 @@ const CELL_ORDER =
 		" ",
 	);
 
-/** The order the schema gives the children of w:lvl. */
+/** The order the schema gives the children of w:lvl, mc:AlternateContent being a w:numFmt that older programs do not know. */
 const LEVEL_ORDER =
-	"start numFmt lvlRestart pStyle isLgl suff lvlText lvlPicBulletId legacy lvlJc pPr rPr".split(
+	"start numFmt mc:AlternateContent lvlRestart pStyle isLgl suff lvlText lvlPicBulletId legacy lvlJc pPr rPr".split(
 		" ",
 	);
 

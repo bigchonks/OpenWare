@@ -2,7 +2,14 @@ import { ensurePart } from "./ensure-part.ts";
 import type { ListPlace } from "./numbering.ts";
 import { type OfficePackage, readPart, withPart } from "./package.ts";
 import { withoutProperties, withProperty } from "./properties.ts";
+import { twipsOf } from "./units.ts";
 import { childElements, childrenNamed, element, withChildren, type XmlElement } from "./xml.ts";
+
+/** How many levels a list has. */
+export const LEVELS = 9;
+/** How much further in each level of a new list has its text, and how far its label stands before that, in points. */
+const LEVEL_STEP = 36;
+const HANGING = 18;
 
 /** The order the schema gives the children of w:numbering. */
 const ORDER = ["w:numPicBullet", "w:abstractNum", "w:num", "w:numIdMacAtCleanup"];
@@ -10,6 +17,7 @@ const ORDER = ["w:numPicBullet", "w:abstractNum", "w:num", "w:numIdMacAtCleanup"
 /** The elements of a w:lvl that make its label look and read as it does. */
 const LABEL_ELEMENTS = [
 	"w:numFmt",
+	"mc:AlternateContent",
 	"w:isLgl",
 	"w:lvlText",
 	"w:lvlPicBulletId",
@@ -26,6 +34,20 @@ export function labelElements(level: XmlElement): XmlElement[] {
 /** A level, a w:lvl, with another label. */
 export function withLabel(level: XmlElement, label: readonly XmlElement[]): XmlElement {
 	return label.reduce(withProperty, withoutProperties(level, ...LABEL_ELEMENTS));
+}
+
+/** A level of a new list with its label, which hangs `hanging` points before the text. */
+export function newLevel(
+	at: number,
+	label: readonly XmlElement[],
+	hanging: number = HANGING,
+): XmlElement {
+	const indent = { "w:left": twipsOf(LEVEL_STEP * (at + 1)), "w:hanging": twipsOf(hanging) };
+	const level = element("w:lvl", { "w:ilvl": at }, [
+		element("w:start", { "w:val": 1 }),
+		element("w:pPr", {}, [element("w:ind", indent)]),
+	]);
+	return withLabel(level, label);
 }
 
 /** The root of a numbering part with one more of what it holds, at the end of those of its kind. */

@@ -1,22 +1,23 @@
 import type { Openware } from "@openware/tool-sdk";
 import type { HeadlessFile, HeadlessSession } from "@openware/tool-sdk/headless";
-import { createEffect, createSignal, createUniqueId, For, onCleanup, Show } from "solid-js";
-import { problem } from "../../../model/document.ts";
-import { DialogButtons } from "../../../shared/ui/dialog-buttons.tsx";
+import { createEffect, createSignal, onCleanup } from "solid-js";
+import {
+	type LabelAlignment,
+	type LabelFormat,
+	previewPaper,
+} from "../../../model/label-format.ts";
+import { AlignmentField } from "../../../shared/ui/alignment-field.tsx";
+import { DefineDialog } from "../../../shared/ui/define-dialog.tsx";
+import { LabelFontDialog } from "../../../shared/ui/label-font-dialog.tsx";
+import { LabelPreview } from "../../../shared/ui/label-preview.tsx";
 import { t } from "../../../text.ts";
 import {
-	ALIGNMENTS,
 	acceptBullet,
-	type BulletAlignment,
-	type BulletFormat,
 	choosePicture,
 	closeDefineBullet,
 	definingBullet,
-	previewPaper,
 	shownBullet,
 } from "../state.ts";
-import { BulletFontDialog } from "./bullet-font-dialog.tsx";
-import { BulletPreview } from "./bullet-preview.tsx";
 import { BulletSymbolDialog, type ChosenSymbol } from "./bullet-symbol-dialog.tsx";
 import "./define-bullet-dialog.css";
 
@@ -24,8 +25,8 @@ import "./define-bullet-dialog.css";
 interface Chosen {
 	readonly symbol: ChosenSymbol | undefined;
 	readonly picture: HeadlessFile | undefined;
-	readonly format: BulletFormat;
-	readonly alignment: BulletAlignment;
+	readonly format: LabelFormat;
+	readonly alignment: LabelAlignment;
 }
 
 const USUAL: Chosen = { symbol: undefined, picture: undefined, format: {}, alignment: "Left" };
@@ -53,23 +54,14 @@ function pictureAddress(picture: () => HeadlessFile | undefined) {
 	return address;
 }
 
+/** How many items the preview shows. */
+const ITEMS = 3;
+
 /** Makes a bullet of a symbol or a picture, and stays open on a problem with it. */
 export function DefineBulletDialog(props: { openware: Openware; session: HeadlessSession }) {
 	const [chosen, setChosen] = createSignal(USUAL);
 	const [asking, setAsking] = createSignal<"symbol" | "font" | null>(null);
-	const id = createUniqueId();
-	let dialog: HTMLDialogElement | undefined;
-	createEffect(() => {
-		if (!definingBullet()) {
-			dialog?.close();
-			return;
-		}
-		setChosen(USUAL);
-		dialog?.showModal();
-	});
 	const change = (changed: Partial<Chosen>) => setChosen({ ...chosen(), ...changed });
-	const chooseAlignment = (name: string) =>
-		change({ alignment: ALIGNMENTS.find((each) => each === name) ?? USUAL.alignment });
 	const address = pictureAddress(() => chosen().picture);
 	const symbol = (): ChosenSymbol =>
 		chosen().symbol ?? { character: shownBullet({}).character, font: "" };
@@ -78,69 +70,51 @@ export function DefineBulletDialog(props: { openware: Openware; session: Headles
 		if (picture !== undefined) change({ picture });
 	};
 	return (
-		<dialog
-			ref={dialog}
-			class="define-bullet-dialog"
-			aria-labelledby={`${id}-title`}
-			onCancel={() => closeDefineBullet()}
-		>
-			<Show when={definingBullet()}>
-				<div class="define-bullet-dialog__form">
-					<h2 id={`${id}-title`}>{t("bullets.define")}</h2>
-					<Show when={problem()}>
-						{(message) => (
-							<p role="alert" class="notice notice--danger">
-								{message()}
-							</p>
-						)}
-					</Show>
-					<div class="define-bullet-dialog__sources">
-						<button type="button" onClick={() => setAsking("symbol")}>
-							{t("bullets.symbol")}
-						</button>
-						<button type="button" onClick={() => void takePicture()}>
-							{t("bullets.picture")}
-						</button>
-						<button type="button" onClick={() => setAsking("font")}>
-							{t("bullets.font")}
-						</button>
-					</div>
-					<label class="field">
-						{t("bullets.alignment")}
-						<select
-							value={chosen().alignment}
-							onChange={(event) => chooseAlignment(event.currentTarget.value)}
-						>
-							<For each={ALIGNMENTS}>
-								{(alignment) => <option value={alignment}>{t(`bullets.${alignment}`)}</option>}
-							</For>
-						</select>
-					</label>
-					<BulletPreview
-						{...symbol()}
-						picture={address()}
+		<DefineDialog
+			open={definingBullet()}
+			title={t("bullets.define")}
+			onOpen={() => setChosen(USUAL)}
+			onAccept={() => void acceptBullet(props.session, settingsOf(chosen()))}
+			onClose={closeDefineBullet}
+			nested={
+				<>
+					<BulletSymbolDialog
+						open={asking() === "symbol"}
+						symbol={symbol()}
+						textFont={previewPaper().font}
+						onAccept={(taken) => change({ symbol: taken, picture: undefined })}
+						onClose={() => setAsking(null)}
+					/>
+					<LabelFontDialog
+						open={asking() === "font"}
 						format={chosen().format}
-						alignment={chosen().alignment}
+						onAccept={(format) => change({ format })}
+						onClose={() => setAsking(null)}
 					/>
-					<DialogButtons
-						onAccept={() => void acceptBullet(props.session, settingsOf(chosen()))}
-						onCancel={closeDefineBullet}
-					/>
-				</div>
-				<BulletSymbolDialog
-					open={asking() === "symbol"}
-					symbol={symbol()}
-					textFont={previewPaper().font}
-					onAccept={(taken) => change({ symbol: taken, picture: undefined })}
-					onClose={() => setAsking(null)}
-				/>
-				<BulletFontDialog
-					open={asking() === "font"}
-					format={chosen().format}
-					onAccept={(format) => change({ format })}
-					onClose={() => setAsking(null)}
-				/>
-			</Show>
-		</dialog>
+				</>
+			}
+		>
+			<div class="define-bullet-dialog__sources">
+				<button type="button" onClick={() => setAsking("symbol")}>
+					{t("bullets.symbol")}
+				</button>
+				<button type="button" onClick={() => void takePicture()}>
+					{t("bullets.picture")}
+				</button>
+				<button type="button" onClick={() => setAsking("font")}>
+					{t("list-label.font")}
+				</button>
+			</div>
+			<AlignmentField
+				alignment={chosen().alignment}
+				onChoose={(alignment) => change({ alignment })}
+			/>
+			<LabelPreview
+				labels={Array.from({ length: ITEMS }, () => symbol().character)}
+				picture={address()}
+				format={{ ...chosen().format, font: symbol().font || undefined }}
+				alignment={chosen().alignment}
+			/>
+		</DefineDialog>
 	);
 }

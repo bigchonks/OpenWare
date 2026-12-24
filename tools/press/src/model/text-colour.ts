@@ -76,6 +76,12 @@ export function colourElement(name: string, theme: Theme): XmlElement | undefine
 	return themedElement(name, theme);
 }
 
+/** The colour a name stands for, to show it with as #RRGGBB: automatic text is black. */
+export function colourHex(name: string, theme: Theme): string {
+	const value = colourElement(name, theme)?.attributes["w:val"];
+	return value === undefined || value === "auto" ? "#000000" : `#${value}`;
+}
+
 /** A theme colour's name as commands take it, such as Accent 1, Lighter 40%. */
 export function shadeName({ base, change, percent }: ThemeShade): string {
 	return change === null ? base : `${base}, ${change} ${percent}%`;

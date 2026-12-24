@@ -1,0 +1,57 @@
+import { createEffect, createUniqueId, type JSX, Show, untrack } from "solid-js";
+import { problem } from "../../model/document.ts";
+import { DialogButtons } from "./dialog-buttons.tsx";
+import "./define-dialog.css";
+
+/** A dialog that makes a bullet or number format. It shows the problem with its settings itself, and OK leaves it open on one. */
+export function DefineDialog(props: {
+	open: boolean;
+	title: string;
+	/** Runs as it opens, to fill it in. */
+	onOpen: () => void;
+	onAccept: () => void;
+	onClose: () => void;
+	/** The dialogs that its buttons open. */
+	nested: JSX.Element;
+	children: JSX.Element;
+}) {
+	const id = createUniqueId();
+	let dialog: HTMLDialogElement | undefined;
+	createEffect(() => {
+		if (!props.open) {
+			dialog?.close();
+			return;
+		}
+		untrack(() => props.onOpen());
+		dialog?.showModal();
+	});
+	const onKeyDown = (event: KeyboardEvent) => {
+		if (event.key !== "Enter" || !(event.target instanceof HTMLInputElement)) return;
+		event.preventDefault();
+		if (!event.isComposing) props.onAccept();
+	};
+	return (
+		<dialog
+			ref={dialog}
+			class="define-dialog"
+			aria-labelledby={id}
+			onCancel={() => props.onClose()}
+		>
+			<Show when={props.open}>
+				<div class="define-dialog__form" role="none" onKeyDown={onKeyDown}>
+					<h2 id={id}>{props.title}</h2>
+					<Show when={problem()}>
+						{(message) => (
+							<p role="alert" class="notice notice--danger">
+								{message()}
+							</p>
+						)}
+					</Show>
+					{props.children}
+					<DialogButtons onAccept={() => props.onAccept()} onCancel={() => props.onClose()} />
+				</div>
+				{props.nested}
+			</Show>
+		</dialog>
+	);
+}

@@ -10,6 +10,7 @@ import { formattingMarksAction } from "../features/formatting-marks/index.ts";
 import { indentActions } from "../features/indents/index.ts";
 import { linkActions, linking } from "../features/links/index.ts";
 import { pageSetupActions } from "../features/margins/index.ts";
+import { definingNumber, numberingActions } from "../features/numbering/index.ts";
 import { rulerAction } from "../features/ruler-gridlines/index.ts";
 import { openSaveAs, requestSave, savingAs } from "../features/save/index.ts";
 import { spacingActions } from "../features/spacing/index.ts";
@@ -27,6 +28,7 @@ import {
 	StatusBar,
 } from "../features/workspace/index.ts";
 import type { PressSessionState } from "../headless.ts";
+import type { CommandState } from "../model/command-actions.ts";
 import { documentName } from "../model/document.ts";
 import type { MenuAction } from "../model/menu-action.ts";
 import { MenuButton } from "../shared/ui/menu-button.tsx";
@@ -68,7 +70,7 @@ interface FormatActions {
 	readonly alignment: ReturnType<typeof alignmentActions>;
 	readonly spacing: readonly MenuAction[];
 	readonly indents: ReturnType<typeof indentActions>;
-	readonly bullets: MenuAction;
+	readonly lists: readonly MenuAction[];
 	readonly marks: MenuAction;
 }
 
@@ -78,7 +80,7 @@ function formatMenu({
 	alignment,
 	spacing,
 	indents,
-	bullets,
+	lists,
 	marks,
 }: FormatActions): MenuAction[] {
 	const text = [
@@ -94,10 +96,15 @@ function formatMenu({
 		},
 		{ label: t("spacing.menu"), submenu: spacing },
 		{ label: t("indents.menu"), submenu: Object.values(indents) },
-		bullets,
+		...lists,
 		{ ...font.clear, label: t("font.clear-menu") },
 		marks,
 	];
+}
+
+/** The Format menu's items for lists. */
+function listMenus(session: HeadlessSession, state: CommandState): MenuAction[] {
+	return [bulletActions(session, state).menu, numberingActions(session, state).menu];
 }
 
 function selectAllAction(session: HeadlessSession): MenuAction {
@@ -110,8 +117,9 @@ function selectAllAction(session: HeadlessSession): MenuAction {
 
 /** Whether a dialog is open that shows the problems with its settings itself. */
 function isAsking(): boolean {
-	const isChanging = changingCells() !== null || linking() !== null || definingBullet();
-	return savingAs() || insertingTable() || isChanging || findTab() !== null;
+	const isChanging = changingCells() !== null || linking() !== null;
+	const isDefining = definingBullet() || definingNumber();
+	return savingAs() || insertingTable() || isChanging || isDefining || findTab() !== null;
 }
 
 /** The whole tool, from the menu bar down to the status bar. Every command it runs goes through `session`. */
@@ -148,7 +156,7 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Pres
 			alignment: alignment(),
 			spacing: spacing(),
 			indents: indents(),
-			bullets: bulletActions(props.session, state()).menu,
+			lists: listMenus(props.session, state()),
 			marks: marks(),
 		});
 	const wordCount = createMemo(() => wordCountAction(props.session, state()));

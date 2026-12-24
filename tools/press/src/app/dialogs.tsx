@@ -1,6 +1,7 @@
 import { DefineBulletDialog } from "../features/bullets/index.ts";
 import { ColoursDialog } from "../features/font/index.ts";
 import { LinkDialog } from "../features/links/index.ts";
+import { DefineNumberDialog } from "../features/numbering/index.ts";
 import { requestSave, SaveAsDialog } from "../features/save/index.ts";
 import { CellsDialog } from "../features/table-rows/index.ts";
 import { InsertTableDialog } from "../features/tables/index.ts";
@@ -15,6 +16,7 @@ export function Dialogs(props: { host: Host }) {
 			<SaveAsDialog host={props.host} />
 			<ColoursDialog />
 			<DefineBulletDialog openware={props.host.openware} session={props.host.session} />
+			<DefineNumberDialog session={props.host.session} />
 			<InsertTableDialog session={props.host.session} />
 			<CellsDialog session={props.host.session} />
 			<LinkDialog session={props.host.session} />

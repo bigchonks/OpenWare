@@ -1,0 +1,13 @@
+.define-dialog {
+	inline-size: min(26rem, 100%);
+}
+
+.define-dialog__form {
+	display: grid;
+	gap: var(--openware-space-3);
+}
+
+.define-dialog :is(h2, p) {
+	margin: 0;
+	overflow-wrap: anywhere;
+}
