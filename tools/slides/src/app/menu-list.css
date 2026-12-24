@@ -1,7 +1,11 @@
 /* A menu longer than the window scrolls; one that holds a submenu cannot, as it would cut it off. */
+.menu-list:not(:has(> .menu)) {
+	max-block-size: 100dvh;
+	overflow-y: auto;
+}
+
 .menu-list .menu-list:not(:has(> .menu)) {
 	max-block-size: calc(100dvh - 10rem);
-	overflow-y: auto;
 }
 
 /* Openware leaves room for check marks in every menu that has them in it or in a submenu. One without any of its own needs none. */

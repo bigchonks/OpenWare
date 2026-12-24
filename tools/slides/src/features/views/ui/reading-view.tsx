@@ -1,9 +1,9 @@
 import { type Component, onMount, Show } from "solid-js";
-import { currentSlide, presentation } from "../../../model/document.ts";
+import { currentSlide } from "../../../model/document.ts";
 import { listen } from "../../../model/listen.ts";
 import type { SlideDrawing } from "../../../model/presentation.ts";
 import { runCommand, type Session } from "../../../model/session.ts";
-import { FittedRegion } from "../../../shared/ui/fitted-region.tsx";
+import { PageRegion } from "../../../shared/ui/page-region.tsx";
 import { t } from "../../../text.ts";
 import { isAtEnd } from "../state.ts";
 import "./reading-view.css";
@@ -47,12 +47,7 @@ export function ReadingView(props: {
 	slideView: Component<{ slide: SlideDrawing; scale: number; isShow: true }>;
 }) {
 	return (
-		<FittedRegion
-			class="reading-view"
-			label={t("view.reading")}
-			page={presentation()?.size ?? { width: 0, height: 0 }}
-			margin={0}
-		>
+		<PageRegion class="reading-view" label={t("view.reading")} margin={0}>
 			{(scale, region) => (
 				<>
 					<Show
@@ -64,6 +59,6 @@ export function ReadingView(props: {
 					<ReadingInput session={props.session} region={region()} />
 				</>
 			)}
-		</FittedRegion>
+		</PageRegion>
 	);
 }

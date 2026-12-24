@@ -1,5 +1,5 @@
 import type { HeadlessSession } from "@openware/tool-sdk/headless";
-import { createEffect, createSignal, For, on, onCleanup, onMount } from "solid-js";
+import { createEffect, createSignal, For, on } from "solid-js";
 import {
 	currentPosition,
 	currentSlide,
@@ -11,14 +11,17 @@ import {
 } from "../../../model/document.ts";
 import type { DrawnSlide } from "../../../model/presentation.ts";
 import { runCommand } from "../../../model/session.ts";
+import { watchSize } from "../../../model/watch-size.ts";
+import { pageScale, setRoom } from "../../../model/zoom.ts";
 import { t } from "../../../text.ts";
 import { SlideView } from "./slide-view.tsx";
 import "./thumbnail-pane.css";
 
-/** What a thumbnail keeps free around its picture, in pixels: its padding, its number and its gap. */
+/** What a thumbnail keeps free beside its picture, in pixels: its padding, its number and its gap. */
 const AROUND_PICTURE = 60;
-/** How wide the pictures of the Slide Sorter are, in pixels. */
-const SORTER_PICTURE = 240;
+/** The padding of the Slide Sorter and that of a thumbnail, on both sides together, in pixels. */
+const SORTER_PADDING = 32;
+const THUMBNAIL_PADDING = 16;
 
 function clickMode(event: MouseEvent): SelectMode {
 	if (event.shiftKey) return "range";
@@ -54,6 +57,14 @@ function columnsOf(list: HTMLElement | undefined): number {
 function scaleTo(width: number): number {
 	const slideWidth = presentation()?.size.width ?? 0;
 	return slideWidth === 0 ? 0 : width / slideWidth;
+}
+
+/** Tells the model the room that the Slide Sorter has for one picture, which the zoom that fits follows. */
+function noteSorterRoom({ clientWidth, clientHeight }: HTMLElement): void {
+	setRoom({
+		width: clientWidth - SORTER_PADDING - AROUND_PICTURE,
+		height: clientHeight - SORTER_PADDING - THUMBNAIL_PADDING,
+	});
 }
 
 /** A slide's picture, which a click selects, and from which keys move to another. */
@@ -119,13 +130,15 @@ export function ThumbnailPane(props: {
 	};
 	const focusCurrent = () => list?.querySelector<HTMLElement>('[tabindex="0"]')?.focus();
 	const scale = () =>
-		scaleTo(props.isSorter ? SORTER_PICTURE : Math.max(0, width() - AROUND_PICTURE));
+		props.isSorter ? pageScale() : scaleTo(Math.max(0, width() - AROUND_PICTURE));
 
-	onMount(() => {
-		const observer = new ResizeObserver(() => setWidth(list?.clientWidth ?? 0));
-		if (list !== undefined) observer.observe(list);
-		onCleanup(() => observer.disconnect());
-	});
+	watchSize(
+		() => list,
+		(element) => {
+			setWidth(element.clientWidth);
+			if (props.isSorter) noteSorterRoom(element);
+		},
+	);
 	// Keeps the current slide in view, and the focus on it while the pane has the focus.
 	createEffect(
 		on([currentPosition, scale], () => {

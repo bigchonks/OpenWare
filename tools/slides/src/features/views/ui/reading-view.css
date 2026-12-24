@@ -3,7 +3,6 @@
 	place-content: center;
 	min-inline-size: 0;
 	min-block-size: 0;
-	overflow: hidden;
 	background: var(--openware-surface-sunken);
 }
 

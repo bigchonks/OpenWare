@@ -3,7 +3,7 @@ import { currentPosition, currentSlide, presentation, slideName } from "../../..
 import { type NotesPage, notesBody } from "../../../model/notes-page.ts";
 import type { DrawnSlide, SlideDrawing } from "../../../model/presentation.ts";
 import { objectPlace } from "../../../shared/object-place.ts";
-import { FittedRegion } from "../../../shared/ui/fitted-region.tsx";
+import { PageRegion } from "../../../shared/ui/page-region.tsx";
 import { t } from "../../../text.ts";
 import "./notes-page-editor.css";
 
@@ -45,11 +45,11 @@ function SlideImage(props: { slide: DrawnSlide; page: NotesPage; slideView: Slid
 	);
 }
 
-/** The current slide's notes page, as large as fits the space. `slideView` draws slides, and `notes` the text of its notes, at one pixel per point. */
+/** The current slide's notes page at the zoom level. `slideView` draws slides, and `notes` the text of its notes, at one pixel per point. */
 export function NotesPageEditor(props: { slideView: SlideView; notes: () => JSX.Element }) {
 	const size = () => presentation()?.notesSize ?? { width: 0, height: 0 };
 	return (
-		<FittedRegion class="slide-editor" label={t("editor.name")} page={size()} margin={MARGIN}>
+		<PageRegion class="slide-editor" label={t("editor.name")} margin={MARGIN}>
 			{(scale) => (
 				<Show when={currentSlide()}>
 					{(slide) => (
@@ -73,6 +73,6 @@ export function NotesPageEditor(props: { slideView: SlideView; notes: () => JSX.
 					)}
 				</Show>
 			)}
-		</FittedRegion>
+		</PageRegion>
 	);
 }

@@ -9,7 +9,7 @@ import {
 	readPresentation,
 } from "./presentation.ts";
 import { setUngrouped } from "./ungrouped.ts";
-import { savedView, setView } from "./view.ts";
+import { resetZooms, savedView, setView } from "./view.ts";
 import type { XmlElement } from "./xml.ts";
 
 /** How a click on a thumbnail changes the selection. */
@@ -237,6 +237,7 @@ export function openPresentation(name: string, pack: OfficePackage, origin: "fil
 		setSavedPackage(pack);
 		setHasFile(origin === "file");
 		setView(savedView(pack));
+		resetZooms();
 		setSelectionPane("slides");
 		selectOnly(...(first === undefined ? [] : [first.path]));
 	});
@@ -252,6 +253,7 @@ export function closePresentation(): void {
 		setSavedPackage(null);
 		setHasFile(false);
 		setView("normal");
+		resetZooms();
 		setSelectionPane("slides");
 		showSlides(NO_SLIDES);
 		setProblem(null);

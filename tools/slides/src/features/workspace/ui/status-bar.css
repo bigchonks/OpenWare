@@ -9,6 +9,13 @@
 	box-shadow: inset 0 1px 0 var(--openware-border);
 }
 
+/* At the window's bottom corner, a tooltip opens upwards and towards the middle. */
+.status-bar .icon-button__tooltip {
+	inset-block: auto calc(100% + var(--openware-space-1));
+	inset-inline: auto 0;
+	translate: none;
+}
+
 .status-bar p {
 	margin: 0;
 }

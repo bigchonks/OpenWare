@@ -1,5 +1,5 @@
 import type { HeadlessSession } from "@openware/tool-sdk/headless";
-import { Match, Show, Switch } from "solid-js";
+import { createSignal, Match, Show, Switch } from "solid-js";
 import { NotesText } from "../features/notes/index.ts";
 import {
 	hasNotesPane,
@@ -9,6 +9,7 @@ import {
 	ReadingView,
 } from "../features/views/index.ts";
 import { ObjectText, SlideView } from "../features/workspace/index.ts";
+import { WheelZoom } from "../features/zoom/index.ts";
 import { view } from "../model/view.ts";
 import { EditorPane, type OrderActions } from "./editor-pane.tsx";
 import { FormatShapePane } from "./format-shape-pane.tsx";
@@ -29,6 +30,7 @@ export function Workspace(props: {
 	isDisabled: (command: string) => boolean;
 	onFocusIn: (event: FocusEvent & { target: Element }) => void;
 }) {
+	const [region, setRegion] = createSignal<HTMLElement>();
 	const slidesPane = (isSorter: boolean) => (
 		<SlidesPane
 			session={props.session}
@@ -39,6 +41,7 @@ export function Workspace(props: {
 	);
 	return (
 		<div
+			ref={setRegion}
 			class="slides-workspace"
 			classList={{ "slides-workspace--with-pane": hasTaskPane() }}
 			onFocusIn={(event) => props.onFocusIn(event)}
@@ -72,6 +75,7 @@ export function Workspace(props: {
 					</div>
 				</Match>
 			</Switch>
+			<WheelZoom session={props.session} region={region()} />
 			<Show when={hasTaskPane()}>
 				<FormatShapePane
 					session={props.session}

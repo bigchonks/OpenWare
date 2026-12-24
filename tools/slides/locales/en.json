@@ -567,5 +567,11 @@
 	"view.thumbnails": "Thumbnails",
 	"view.zoom": "Zoom",
 	"view.zoom-in": "Zoom In",
-	"view.zoom-out": "Zoom Out"
+	"view.zoom-out": "Zoom Out",
+	"zoom.fit": "Fit",
+	"zoom.fit-slide": "Fit slide to current window",
+	"zoom.level": "Zoom level",
+	"zoom.per-cent": "Per cent",
+	"zoom.percent": "{percent}%",
+	"zoom.to": "Zoom to"
 }

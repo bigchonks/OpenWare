@@ -38,6 +38,7 @@ import {
 	StatusBar,
 	startWorkspace,
 } from "../features/workspace/index.ts";
+import { ZoomDialog, zoomDialog } from "../features/zoom/index.ts";
 import type { SlidesSessionState } from "../headless.ts";
 import { chosenShape, recentShapes } from "../model/chosen-shape.ts";
 import { type ChosenColour, type ColourRequest, requestColour } from "../model/colour-request.ts";
@@ -61,6 +62,7 @@ import { ParagraphToolbar } from "./paragraph-toolbar.tsx";
 import { type Shortcut, Shortcuts } from "./shortcuts.tsx";
 import { ViewButtons } from "./view-buttons.tsx";
 import { Workspace } from "./workspace.tsx";
+import { ZoomControls } from "./zoom-controls.tsx";
 import "./frame.css";
 
 /** The actions of the File menu, by name. `isDisabled` tells whether a command does not apply now. */
@@ -90,12 +92,17 @@ function fileActions(host: Host, isDisabled: (command: string) => boolean) {
 	return { start, open, save, saveAs };
 }
 
-/** The actions on slides, by name, as the Slide menu, the Slides toolbar and a thumbnail's menu show them. */
-function slideActions({ session }: Host, isDisabled: (command: string) => boolean) {
-	const action = (command: string) => ({
+/** Makes the part of an action that runs a command without arguments, disabled while the command is. */
+function commandRunner({ session }: Host, isDisabled: (command: string) => boolean) {
+	return (command: string) => ({
 		disabled: isDisabled(command),
 		run: () => runCommand(session, command),
 	});
+}
+
+/** The actions on slides, by name, as the Slide menu, the Slides toolbar and a thumbnail's menu show them. */
+function slideActions(host: Host, isDisabled: (command: string) => boolean) {
+	const action = commandRunner(host, isDisabled);
 	const add = { label: t("slide.new"), shortcut: "Ctrl+M", ...action("slide.new") };
 	const addWithLayout: MenuEntry = {
 		label: t("slide.new-with-layout"),
@@ -103,7 +110,7 @@ function slideActions({ session }: Host, isDisabled: (command: string) => boolea
 		items: layoutsNow().map((layout) => ({
 			label: layout.name,
 			picture: () => <LayoutPicture layout={layout} />,
-			run: () => runCommand(session, "slide.new", { layout: layout.name }),
+			run: () => runCommand(host.session, "slide.new", { layout: layout.name }),
 		})),
 	};
 	const duplicate = {
@@ -674,20 +681,38 @@ function insertMenu(shapes: readonly MenuEntry[], textBox: MenuAction): MenuEntr
 }
 
 /** The action that shows or hides the notes pane, as the View menu and the status bar show it. */
-function notesAction({ session }: Host, isShown: boolean, disabled: boolean): MenuAction {
+function notesAction(
+	{ session }: Host,
+	isShown: boolean,
+	isDisabled: (command: string) => boolean,
+): MenuAction {
 	return {
 		label: t("notes.name"),
 		shortcut: "Shift+Alt+N",
 		checked: isShown,
-		disabled,
+		disabled: isDisabled("view.notes"),
 		run: () => runCommand(session, "view.notes"),
 	};
+}
+
+/** The actions on the zoom of the view that shows, by name, as the View menu and the status bar show them. */
+function zoomActions(host: Host, isDisabled: (command: string) => boolean) {
+	const action = commandRunner(host, isDisabled);
+	const zoomIn = { label: t("view.zoom-in"), shortcut: "Ctrl+=", ...action("view.zoom-in") };
+	const zoomOut = { label: t("view.zoom-out"), shortcut: "Ctrl+-", ...action("view.zoom-out") };
+	const choose = {
+		label: t("view.zoom"),
+		disabled: isDisabled("view.zoom"),
+		run: zoomDialog.open,
+	};
+	const fit = { label: t("view.fit-to-window"), shortcut: "Ctrl+Alt+O", ...action("view.fit") };
+	return { zoomIn, zoomOut, choose, fit };
 }
 
 /** What the View menu offers: the views, what shows beside the slide, its colours and its zoom. */
 function viewMenu(
 	{ session }: Host,
-	notes: MenuAction,
+	{ notes, zoom }: { notes: MenuAction; zoom: ReturnType<typeof zoomActions> },
 	isDisabled: (command: string) => boolean,
 ): MenuEntry[] {
 	const choice = (name: View): MenuAction => ({
@@ -715,10 +740,7 @@ function viewMenu(
 		unavailable(t("view.colour")),
 		unavailable(t("view.greyscale")),
 		unavailable(t("view.black-and-white")),
-		unavailable(t("view.zoom-in")),
-		unavailable(t("view.zoom-out")),
-		unavailable(t("view.zoom")),
-		unavailable(t("view.fit-to-window")),
+		...Object.values(zoom),
 	];
 }
 
@@ -766,6 +788,11 @@ function actionsIn(...groups: readonly Readonly<Record<string, MenuAction>>[]): 
 	return groups.flatMap((group) => Object.values(group));
 }
 
+/** The keys that zoom, with the plus of a number pad and of keyboards that type it without Shift. */
+function zoomKeys(zoom: ReturnType<typeof zoomActions>): Shortcut[] {
+	return [...actionsIn(zoom), { ...zoom.zoomIn, shortcut: "Ctrl++" }];
+}
+
 /** The dialogs that commands and questions open. */
 function Dialogs(props: { host: Host }) {
 	return (
@@ -774,6 +801,7 @@ function Dialogs(props: { host: Host }) {
 			<SaveAsDialog host={props.host} />
 			<ColoursDialog />
 			<ParagraphDialog session={props.host.session} onClosed={focusText} />
+			<ZoomDialog session={props.host.session} onClosed={focusText} />
 			<BulletsDialog
 				openware={props.host.openware}
 				session={props.host.session}
@@ -856,6 +884,20 @@ function Toolbars(props: {
 	);
 }
 
+/** The status bar, with the buttons of the views and the zoom at its end. */
+function Status(props: {
+	session: Host["session"];
+	notes: MenuAction;
+	zoom: ReturnType<typeof zoomActions>;
+}) {
+	return (
+		<StatusBar>
+			<ViewButtons session={props.session} notes={props.notes} />
+			<ZoomControls session={props.session} actions={props.zoom} />
+		</StatusBar>
+	);
+}
+
 /** What the parts of the frame work with, which follows the frame's own properties. */
 function hostOf(props: { openware: Openware; session: Host["session"] }): Host {
 	const host: Host = {
@@ -885,9 +927,8 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Slid
 	const paints = createMemo(() => paintMenus(host, isDisabled));
 	const shapes = createMemo(() => shapeMenus(host, isDisabled));
 	const textBox = () => textBoxAction(host, isDisabled);
-	const notes = createMemo(() =>
-		notesAction(host, state().shown.includes("notes"), isDisabled("view.notes")),
-	);
+	const notes = createMemo(() => notesAction(host, state().shown.includes("notes"), isDisabled));
+	const zoom = createMemo(() => zoomActions(host, isDisabled));
 	const formats = () =>
 		formatMenu(host, { text: text(), alignments: alignments(), paints: paints() }, isDisabled);
 	// Which part of the workspace had the focus last, as opening a menu takes it away.
@@ -905,7 +946,7 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Slid
 					format: formats(),
 					arrange: arrangeMenu(host, actionsIn(order(), groups()), state().alignTo, isDisabled),
 					insert: insertMenu(shapes(), textBox()),
-					view: viewMenu(host, notes(), isDisabled),
+					view: viewMenu(host, { notes: notes(), zoom: zoom() }, isDisabled),
 				}}
 			/>
 			<Toolbars
@@ -930,9 +971,7 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Slid
 				isDisabled={isDisabled}
 				onFocusIn={({ target }) => setInThumbnails(target.closest("[role='listbox']") !== null)}
 			/>
-			<StatusBar>
-				<ViewButtons session={props.session} notes={notes()} />
-			</StatusBar>
+			<Status session={props.session} notes={notes()} zoom={zoom()} />
 			<Dialogs host={host} />
 			<Shortcuts
 				actions={[
@@ -940,6 +979,7 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Slid
 					slides().add,
 					selectAll(),
 					notes(),
+					...zoomKeys(zoom()),
 					...frameKeys(host, isDisabled),
 				]}
 			/>

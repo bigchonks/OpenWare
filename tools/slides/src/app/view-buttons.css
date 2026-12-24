@@ -4,10 +4,3 @@
 	gap: var(--openware-space-1);
 	margin-inline-start: auto;
 }
-
-/* At the window's bottom corner, a tooltip opens upwards and towards the middle. */
-.view-buttons .icon-button__tooltip {
-	inset-block: auto calc(100% + var(--openware-space-1));
-	inset-inline: auto 0;
-	translate: none;
-}

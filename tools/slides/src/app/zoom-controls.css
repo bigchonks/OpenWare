@@ -1,0 +1,15 @@
+.zoom-controls {
+	display: flex;
+	align-items: center;
+	gap: var(--openware-space-1);
+	margin-inline-start: var(--openware-space-4);
+}
+
+/* As wide for 10% as for 400%, so that the buttons beside it stay in place. */
+.zoom-controls__level {
+	min-inline-size: 3.5rem;
+	min-block-size: var(--openware-control-height-small);
+	padding: 0 var(--openware-space-1);
+	font-size: var(--openware-font-size-sm);
+	font-variant-numeric: tabular-nums;
+}

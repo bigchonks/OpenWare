@@ -1,6 +1,6 @@
 import { type JSX, Show } from "solid-js";
-import { currentSlide, presentation } from "../../../model/document.ts";
-import { FittedRegion } from "../../../shared/ui/fitted-region.tsx";
+import { currentSlide } from "../../../model/document.ts";
+import { PageRegion } from "../../../shared/ui/page-region.tsx";
 import { t } from "../../../text.ts";
 import { SlideView } from "./slide-view.tsx";
 import "./slide-editor.css";
@@ -9,19 +9,14 @@ import "./slide-editor.css";
 const MARGIN = 24;
 
 /**
- * The current slide, as large as fits the space, with an element for each of its objects. `overlay`
+ * The current slide at the zoom level, with an element for each of its objects. `overlay`
  * draws what lies over the slide at a scale, in pixels per point, given the editor's own element.
  */
 export function SlideEditor(props: {
 	overlay: (scale: () => number, region: () => HTMLElement | undefined) => JSX.Element;
 }) {
 	return (
-		<FittedRegion
-			class="slide-editor"
-			label={t("editor.name")}
-			page={presentation()?.size ?? { width: 0, height: 0 }}
-			margin={MARGIN}
-		>
+		<PageRegion class="slide-editor" label={t("editor.name")} margin={MARGIN}>
 			{(scale, region) => (
 				<Show
 					when={currentSlide()}
@@ -40,6 +35,6 @@ export function SlideEditor(props: {
 					)}
 				</Show>
 			)}
-		</FittedRegion>
+		</PageRegion>
 	);
 }

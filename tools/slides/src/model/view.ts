@@ -23,7 +23,43 @@ const [view, setView] = createSignal<View>("normal");
 /** Whether the notes pane shows in the views that have one. */
 const [notesShown, setNotesShown] = createSignal(true);
 
+/** The views that each keep a zoom of their own. The Outline shares the one of Normal view, as both show the slide editor. */
+type ZoomedView = Exclude<View, "outline">;
+
+/** The zoom of each view in per cent, or "fit" while it follows the window's size. */
+type Zooms = Readonly<Record<ZoomedView, number | "fit">>;
+
+/** How a presentation opens in each view. */
+const OPENING_ZOOMS: Zooms = {
+	normal: "fit",
+	"slide-sorter": 100,
+	"notes-page": "fit",
+	reading: "fit",
+};
+
+const [zooms, setZooms] = createSignal(OPENING_ZOOMS);
+
 export { notesShown, setNotesShown, setView, view };
+
+function zoomedView(): ZoomedView {
+	const shown = view();
+	return shown === "outline" ? "normal" : shown;
+}
+
+/** The zoom that the view showing now is set to, in per cent, or "fit". */
+export function viewZoom(): number | "fit" {
+	return zooms()[zoomedView()];
+}
+
+/** Sets the zoom of the view showing now. The other views keep theirs. */
+export function setViewZoom(zoom: number | "fit"): void {
+	setZooms((before) => ({ ...before, [zoomedView()]: zoom }));
+}
+
+/** Gives every view the zoom that a presentation opens with. */
+export function resetZooms(): void {
+	setZooms(OPENING_ZOOMS);
+}
 
 const VIEW_PROPERTIES = "ppt/viewProps.xml";
 const VIEW_PROPERTIES_TYPE =

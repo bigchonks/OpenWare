@@ -1,0 +1,8 @@
+.page-region {
+	overflow: hidden;
+}
+
+/* At a zoom of its own, the page may be larger than the part. */
+.page-region--zoomed {
+	overflow: auto;
+}

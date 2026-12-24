@@ -1,0 +1,22 @@
+.zoom-slider {
+	position: relative;
+	display: flex;
+	align-items: center;
+	inline-size: 8rem;
+	block-size: var(--openware-control-height-small);
+}
+
+/* The mark at 100 %, behind the slider. */
+.zoom-slider::before {
+	content: "";
+	position: absolute;
+	inset-block: var(--openware-space-1);
+	inset-inline-start: 50%;
+	border-inline-start: 1px solid var(--openware-border-strong);
+}
+
+.zoom-slider__input {
+	position: relative;
+	inline-size: 100%;
+	margin: 0;
+}

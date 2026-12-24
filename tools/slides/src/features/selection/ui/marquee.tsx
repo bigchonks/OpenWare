@@ -13,9 +13,20 @@ function pointOf(event: MouseEvent): { x: number; y: number } {
 /** What the slide editor holds that takes a press itself: the objects, and their handles. */
 const PRESSED_PARTS = "[data-object], [data-rotates], [data-sizes]";
 
+/** Whether the pointer is on one of the scroll bars of an element. */
+function isOnScrollBar({ clientX, clientY }: MouseEvent, element: Element): boolean {
+	const { left, top } = element.getBoundingClientRect();
+	const [across, down] = [clientX - left - element.clientLeft, clientY - top - element.clientTop];
+	const isInside = across >= 0 && across < element.clientWidth;
+	return !isInside || down < 0 || down >= element.clientHeight;
+}
+
 /** Whether the pointer is pressed on an empty part of the slide editor, with its main button. */
-function startsDrag({ button, target }: MouseEvent): boolean {
-	return button === 0 && target instanceof Element && target.closest(PRESSED_PARTS) === null;
+function startsDrag(event: MouseEvent, region: HTMLElement | undefined): boolean {
+	const { button, target } = event;
+	if (button !== 0 || !(target instanceof Element)) return false;
+	if (target === region && isOnScrollBar(event, target)) return false;
+	return target.closest(PRESSED_PARTS) === null;
 }
 
 /** Selects the objects inside the dragged rectangle, or after a click none. With Shift or Ctrl held, a click changes nothing. */
@@ -43,7 +54,7 @@ export function Marquee(props: {
 		return draggedArea(dragged, corner, props.scale);
 	};
 	const start = (event: MouseEvent) => {
-		if (!startsDrag(event)) return;
+		if (!startsDrag(event, props.region)) return;
 		event.preventDefault();
 		props.region?.focus({ preventScroll: true });
 		setDrag({ from: pointOf(event), to: pointOf(event) });

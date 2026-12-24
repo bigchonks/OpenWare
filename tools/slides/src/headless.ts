@@ -1,4 +1,8 @@
-import type { HeadlessSession, SlidesWindowPart } from "@openware/tool-sdk/headless";
+import type {
+	HeadlessSession,
+	SlidesViewZoom,
+	SlidesWindowPart,
+} from "@openware/tool-sdk/headless";
 import { type AlignTo, commands as align, alignTo, resetAlignTo } from "./features/align/state.ts";
 import { commands as bullets, pressedLists } from "./features/bullets/state.ts";
 import { commands as fill } from "./features/fill/state.ts";
@@ -28,6 +32,7 @@ import {
 	statusText,
 	commands as workspace,
 } from "./features/workspace/state.ts";
+import { commands as zoom } from "./features/zoom/state.ts";
 import { resetShapes } from "./model/chosen-shape.ts";
 import { type Arguments, type Command, Question } from "./model/command.ts";
 import { closePresentation, documentPackage, setProblem } from "./model/document.ts";
@@ -35,6 +40,7 @@ import { recentColours } from "./model/recent-colours.ts";
 import { type DocumentState, documentState } from "./model/state.ts";
 import { closeTaskPane } from "./model/task-pane.ts";
 import { setNotesShown } from "./model/view.ts";
+import { currentZoom } from "./model/zoom.ts";
 import { t } from "./text.ts";
 
 /** Slides' state as this build answers it. */
@@ -48,6 +54,8 @@ export type SlidesSessionState = DocumentState & {
 	readonly shown: readonly SlidesWindowPart[];
 	/** What the empty Notes textbox reads. */
 	readonly notesPrompt: string;
+	/** The zoom of the view that shows now. */
+	readonly zoom: SlidesViewZoom;
 } & ReturnType<typeof fontState>;
 
 /** Every command this build implements, by id: each feature's state.ts exports its own. */
@@ -72,6 +80,7 @@ const COMMANDS = new Map<string, Command>(
 		...shapes,
 		...views,
 		...notes,
+		...zoom,
 		"dialog.settings": { run: dialogSettings },
 	}),
 );
@@ -115,6 +124,7 @@ function state(): SlidesSessionState {
 		alignTo: alignTo(),
 		shown: shownParts(),
 		notesPrompt: notesPrompt(),
+		zoom: currentZoom(),
 		fontBoxes,
 		pressed: [...pressed, ...pressedAlignments(), ...pressedLists()],
 	};
