@@ -41,7 +41,8 @@ linux_file="$out/openware-window-linux-x86_64"
 built=0
 
 # A Windows download is one file, so the program may need no library beside it when it starts. It
-# carries its web engine's loader library and puts it there itself (apps/window/build.rs).
+# carries its web engine's loader library, puts it there itself and loads it when it first needs it
+# (apps/window/src/loader.c).
 alone() {
 	! x86_64-w64-mingw32-objdump -p "$1" | grep -qi 'DLL Name: WebView2Loader\.dll'
 }

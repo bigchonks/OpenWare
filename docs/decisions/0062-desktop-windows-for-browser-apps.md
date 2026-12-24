@@ -33,7 +33,7 @@ The second is the decision.
 - **Only the shell's own page reaches the program.** The program gives the top page a token before its scripts run. A request for accounts or for the program itself must carry it, so an app's frame can make neither.
 - **Updates as a desktop app has them.** The download is signed with the owner's key for the app's id and version. The window checks its channel's site, offers a newer version in the shell, installs it and starts again. The Openware app updates it too.
 - **The version counts everything in the download.** An app's version rises when the app, the shell or the window program changes.
-- **One file on Windows.** WebView2 is reached through a small library of Microsoft's that this kind of build cannot hold inside itself. The program carries the library's bytes, is linked to load it only when the engine is first used, and puts the file beside itself at start.
+- **One file on Windows.** WebView2 is reached through a small library of Microsoft's that this kind of build cannot hold inside itself. The program carries the library's bytes, puts the file beside itself at start, and loads it with a few lines of its own when the engine is first used. The linker's way of loading a library late is not used: with newer linkers its table is read-only, and until 2026-12-24 every Windows download ended with a crash there.
 
 ## Consequences
 
@@ -44,6 +44,6 @@ The second is the decision.
 - The window's session is a browser's session, kept by the program in a file only the user can read. It is not listed on the Account page, as a browser's is not. Changing the password ends it with the account's other sessions.
 - A cloud file passes through the program's memory on its way to the page.
 - The window's crates are vendored apart from the native tools', in `target/window-vendor`, so the harness image holds what it held. Building the Linux program needs the development files of WebKitGTK 4.1 on the build server.
-- The Windows program is compiled and its start is tested under Wine up to the point where the engine is asked for. It is not run on Windows by any test.
+- No test runs the Windows program. By hand it was run under Wine with Microsoft's engine up to an open window with the engine started, where Wine does not draw the page.
 
 Not covered: file associations, an installer, an icon in the Windows file itself, macOS, and permissions for the camera and microphone inside the window.

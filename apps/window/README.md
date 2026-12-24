@@ -139,7 +139,7 @@ The channel decides the website: **Stable** follows production and **Preview** f
 | `src/tile.rs` | The app's tile as an image: the window's icon and the menu entry's |
 | `src/place.rs` | The window's size from the last time |
 | `openware_native::single` (`packages/native-sdk`) | One window for each app, which later starts give their files to |
-| `src/loader.rs`, `build.rs` | Windows only: the engine's loader library, carried in the program |
+| `src/loader.rs`, `src/loader.c`, `build.rs` | Windows only: the engine's loader library, carried in the program and loaded when it is first used |
 | `locales/` | One catalog for each of Openware's languages ([languages](../../docs/languages.md)) |
 | `services/platform/src/local/window-bundle.ts` (repository) | Writes the bundle |
 | `scripts/window-runtime.sh`, `scripts/window-package.sh` (repository) | Build the program, and package an app in it |
