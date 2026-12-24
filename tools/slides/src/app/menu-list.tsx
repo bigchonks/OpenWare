@@ -1,5 +1,6 @@
 import { createEffect, createSignal, For, type JSX, on, Show } from "solid-js";
 import { type Swatch, SwatchGrid } from "../shared/ui/swatch-grid.tsx";
+import { TableGrid } from "./table-grid.tsx";
 import "./menu-list.css";
 
 /** An action of the menus and toolbars. */
@@ -38,9 +39,14 @@ interface Colours {
 	readonly rows: readonly (readonly Swatch[])[];
 }
 
-export type MenuEntry = MenuAction | Submenu | Colours;
+/** A grid of table sizes to choose one of. */
+interface TableSizes {
+	insertTable(columns: number, rows: number): void;
+}
 
-/** The items of a menu that the focus moves between: those that can be chosen now, and the first of each group of colours. */
+export type MenuEntry = MenuAction | Submenu | Colours | TableSizes;
+
+/** The items of a menu that the focus moves between: those that can be chosen now, and the first of each group of colours or grid of sizes. */
 function itemsOf(list: HTMLElement | undefined): HTMLElement[] {
 	const item = "[role^='menuitem']:enabled";
 	return [...(list?.children ?? [])].flatMap((part) => {
@@ -215,10 +221,22 @@ function ColourItems(props: { colours: Colours; onChoose: (action: MenuAction) =
 	);
 }
 
-/** An item of a menu: an action, a submenu, or a group of colours. */
+/** The sizes of table to choose one of. */
+function SizeItems(props: { sizes: TableSizes; onChoose: (action: MenuAction) => void }) {
+	return (
+		<TableGrid
+			onChoose={({ label, columns, rows }) =>
+				props.onChoose({ label, run: () => props.sizes.insertTable(columns, rows) })
+			}
+		/>
+	);
+}
+
+/** An item of a menu: an action, a submenu, a group of colours, or a grid of table sizes. */
 function MenuItem(props: { entry: MenuEntry; onChoose: (action: MenuAction) => void }) {
 	const { entry } = props;
 	if ("rows" in entry) return <ColourItems colours={entry} onChoose={props.onChoose} />;
+	if ("insertTable" in entry) return <SizeItems sizes={entry} onChoose={props.onChoose} />;
 	if ("items" in entry) return <SubmenuItem submenu={entry} onChoose={props.onChoose} />;
 	if (entry.ways !== undefined) {
 		return <ActionWithWays action={entry} ways={entry.ways} onChoose={props.onChoose} />;

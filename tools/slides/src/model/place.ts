@@ -1,3 +1,4 @@
+import type { CellSelection } from "./table.ts";
 import type { Ungrouped } from "./ungrouped.ts";
 import type { View } from "./view.ts";
 import type { XmlElement } from "./xml.ts";
@@ -31,6 +32,8 @@ export interface ObjectSelection {
 	readonly names: ReadonlySet<string>;
 	/** The selected text of the one object whose text is being edited, or null while none is. */
 	readonly text: TextSelection | null;
+	/** Where that object is edited when it is a table; its first cell when left out. */
+	readonly cells?: CellSelection | undefined;
 }
 
 /** All that is selected, and the view it is selected in. */

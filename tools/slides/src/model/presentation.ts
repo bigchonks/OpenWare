@@ -119,9 +119,14 @@ function overriddenMap(root: XmlElement): Readonly<Record<string, string>> | und
 	return findChild(root, "p:clrMapOvr/a:overrideClrMapping")?.attributes;
 }
 
+/** What the presentation as a whole gives its slides, layouts and masters. */
+type Defaults = Pick<Sheet, "defaultStyle" | "tableStyles">;
+
 function readLayout(pack: OfficePackage, path: string, master: Sheet): Layout {
 	const root = readPart(pack, path);
-	return readOnce({ path, root }, [master.root, master.context.theme, master.defaultStyle], () => {
+	const { theme } = master.context;
+	const from = [master.root, theme, master.defaultStyle, master.tableStyles];
+	return readOnce({ path, root }, from, () => {
 		const map = overriddenMap(root) ?? master.context.map;
 		const context = { ...master.context, map, images: imagesOf(pack, path) };
 		const sheet: Sheet = { ...master, root, master: master.root, context };
@@ -136,11 +141,7 @@ function readLayout(pack: OfficePackage, path: string, master: Sheet): Layout {
 	});
 }
 
-function readMaster(
-	pack: OfficePackage,
-	path: string,
-	defaultStyle: Sheet["defaultStyle"],
-): Master {
+function readMaster(pack: OfficePackage, path: string, defaults: Defaults): Master {
 	const root = readPart(pack, path);
 	const theme = readTheme(readPart(pack, relatedPart(pack, path, "theme") ?? ""));
 	const map = findChild(root, "p:clrMap")?.attributes ?? {};
@@ -150,13 +151,14 @@ function readMaster(
 		master: undefined,
 		context: { theme, map, images: imagesOf(pack, path) },
 		textStyles: findChild(root, "p:txStyles"),
-		defaultStyle,
+		...defaults,
 		number: 0,
 	};
 	const layouts = listedParts(pack, { path, list: findChild(root, "p:sldLayoutIdLst") }).map(
 		(each) => readLayout(pack, each, sheet),
 	);
-	return readOnce({ path, root }, [theme, defaultStyle, ...layouts], () => ({
+	const { defaultStyle, tableStyles } = defaults;
+	return readOnce({ path, root }, [theme, defaultStyle, tableStyles, ...layouts], () => ({
 		path,
 		root,
 		theme,
@@ -215,11 +217,12 @@ interface SlidePlace {
 	readonly path: string;
 	readonly number: number;
 	readonly masters: readonly Master[];
-	readonly defaultStyle: XmlElement | undefined;
+	readonly defaults: Defaults;
 }
 
 function readSlide(pack: OfficePackage, place: SlidePlace): DrawnSlide {
-	const { path, masters, defaultStyle } = place;
+	const { path, masters, defaults } = place;
+	const { defaultStyle, tableStyles } = defaults;
 	const root = readPart(pack, path);
 	const layoutPath = relatedPart(pack, path, "slideLayout");
 	const master = masters.find((each) => each.layouts.some((layout) => layout.path === layoutPath));
@@ -235,7 +238,8 @@ function readSlide(pack: OfficePackage, place: SlidePlace): DrawnSlide {
 		usual: { theme: master.theme, map: masterMap },
 	});
 	const number = showsNumber(root) ? place.number : 0;
-	return readOnce({ path, root }, [layout, master, relationships, notesPage, number], () => {
+	const from = [layout, master, relationships, notesPage, tableStyles, number];
+	return readOnce({ path, root }, from, () => {
 		const map = overriddenMap(root) ?? masterMap;
 		const context = { theme: master.theme, map, images: imagesOf(pack, path) };
 		const objects = readObjects({
@@ -244,7 +248,7 @@ function readSlide(pack: OfficePackage, place: SlidePlace): DrawnSlide {
 			master: master.root,
 			context,
 			textStyles: findChild(master.root, "p:txStyles"),
-			defaultStyle,
+			...defaults,
 			number,
 		});
 		return {
@@ -281,16 +285,19 @@ export function readPresentation(pack: OfficePackage): Presentation {
 	const path = mainPart(pack);
 	const root = readPart(pack, path);
 	if (root.name !== "p:presentation") throw new Error("The package holds no presentation");
-	const defaultStyle = findChild(root, "p:defaultTextStyle");
+	const defaults: Defaults = {
+		defaultStyle: findChild(root, "p:defaultTextStyle"),
+		tableStyles: findPart(pack, relatedPart(pack, path, "tableStyles") ?? ""),
+	};
 	const masters = listedParts(pack, { path, list: findChild(root, "p:sldMasterIdLst") }).map(
-		(each) => readMaster(pack, each, defaultStyle),
+		(each) => readMaster(pack, each, defaults),
 	);
 	const presentation: Presentation = {
 		size: readSize(findChild(root, "p:sldSz"), SLIDE_SIZE),
 		notesSize: readSize(findChild(root, "p:notesSz"), NOTES_SIZE),
 		masters,
 		slides: slidePaths(pack).map((each, index) =>
-			readSlide(pack, { path: each, number: index + 1, masters, defaultStyle }),
+			readSlide(pack, { path: each, number: index + 1, masters, defaults }),
 		),
 	};
 	presentations.set(pack, presentation);

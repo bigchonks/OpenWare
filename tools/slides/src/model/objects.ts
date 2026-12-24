@@ -25,6 +25,7 @@ import {
 	type Turn,
 	transformOf,
 } from "./read-transform.ts";
+import { type DrawnTable, readTable } from "./table.ts";
 import { type DrawnText, fontReferenceStyle, readText } from "./text.ts";
 import {
 	booleanAttribute,
@@ -54,6 +55,8 @@ export interface DrawnObject extends Frame, Turn {
 	readonly line: DrawnLine;
 	readonly text: DrawnText | null;
 	readonly children: readonly DrawnObject[];
+	/** What a table holds; null for any other object. */
+	readonly table: DrawnTable | null;
 	readonly geometry: Geometry;
 	/** The path of a picture's image. */
 	readonly image: string | null;
@@ -73,6 +76,8 @@ export interface Sheet {
 	readonly textStyles: XmlElement | undefined;
 	/** The presentation's p:defaultTextStyle. */
 	readonly defaultStyle: XmlElement | undefined;
+	/** The presentation's a:tblStyleLst. */
+	readonly tableStyles?: XmlElement | undefined;
 	/** The slide's position, from 1. */
 	readonly number: number;
 }
@@ -195,6 +200,15 @@ function textOf(
 	});
 }
 
+function tableOf(shape: XmlElement, sheet: Sheet): DrawnTable | null {
+	return readTable(shape, {
+		context: sheet.context,
+		tableStyles: sheet.tableStyles,
+		styles: stylesFor([shape], null, sheet),
+		slideNumber: sheet.number,
+	});
+}
+
 /** A shape, then the layout's and master's placeholders that it follows. */
 function followedShapes(
 	shape: XmlElement,
@@ -232,6 +246,7 @@ function readObject(given: XmlElement, sheet: Sheet, mapping: Mapping): DrawnObj
 		line: lineOf(followed, sheet),
 		text: textOf(followed, placeholder, sheet),
 		children: members.map((member) => readObject(member, sheet, inside)),
+		table: kind === "table" ? tableOf(shape, sheet) : null,
 		geometry: readGeometry(followed),
 		image: imageOf(picture, sheet.context),
 		crop: readCrop(picture),

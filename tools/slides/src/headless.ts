@@ -23,6 +23,7 @@ import { commands as save, savePresentation } from "./features/save/state.ts";
 import { commands as selection } from "./features/selection/state.ts";
 import { commands as shapes } from "./features/shapes/state.ts";
 import { commands as slides } from "./features/slides/state.ts";
+import { commands as tables } from "./features/tables/state.ts";
 import { fitChangedText, commands as text, textFrames } from "./features/text/state.ts";
 import { commands as themes } from "./features/themes/state.ts";
 import { historyCommands, historyState, type Runner, runAsStep } from "./features/undo/state.ts";
@@ -42,7 +43,7 @@ import { commands as zoom } from "./features/zoom/state.ts";
 import { resetShapes } from "./model/chosen-shape.ts";
 import { type Arguments, type Command, Question } from "./model/command.ts";
 import { closePresentation, documentPackage, setProblem } from "./model/document.ts";
-import { selectedPictures } from "./model/object-selection.ts";
+import { selectedPictures, selectedTables } from "./model/object-selection.ts";
 import { recentColours } from "./model/recent-colours.ts";
 import { type DocumentState, documentState } from "./model/state.ts";
 import { closeTaskPane } from "./model/task-pane.ts";
@@ -98,6 +99,7 @@ const COMMANDS = new Map<string, Command>(
 		...align,
 		...shapes,
 		...pictures,
+		...tables,
 		...themes,
 		...views,
 		...notes,
@@ -143,6 +145,7 @@ function state(): SlidesSessionState {
 			t("menu.design"),
 			t("menu.view"),
 			...(selectedPictures().length === 0 ? [] : [t("menu.picture")]),
+			...(selectedTables().length === 0 ? [] : [t("menu.table")]),
 		],
 		recentColours: recentColours(),
 		alignTo: alignTo(),

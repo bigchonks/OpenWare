@@ -1,0 +1,32 @@
+.table-grid {
+	display: grid;
+	gap: var(--openware-space-2);
+	padding: var(--openware-space-2) var(--openware-space-3);
+}
+
+.table-grid__size {
+	margin: 0;
+	color: var(--openware-text-muted);
+	font-size: var(--openware-font-size-sm);
+}
+
+.table-grid__cells {
+	display: grid;
+	grid-template-columns: repeat(var(--columns), 1.25rem);
+	gap: 2px;
+}
+
+.table-grid .table-grid__cell {
+	inline-size: 1.25rem;
+	min-block-size: 0;
+	block-size: 1.25rem;
+	padding: 0;
+	background: var(--openware-surface-sunken);
+	border: 1px solid var(--openware-border-strong);
+	border-radius: var(--openware-radius-small);
+}
+
+.table-grid .table-grid__cell--inserted {
+	background: var(--openware-accent-subtle);
+	border-color: var(--openware-accent);
+}

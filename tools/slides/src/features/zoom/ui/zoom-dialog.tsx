@@ -1,6 +1,7 @@
 import { createSignal, createUniqueId, For } from "solid-js";
 import type { Session } from "../../../model/session.ts";
 import { currentZoom, fittedPercent, LEAST_ZOOM, MOST_ZOOM } from "../../../model/zoom.ts";
+import { acceptOnEnter } from "../../../shared/accept-on-enter.ts";
 import { DialogProblem } from "../../../shared/ui/dialog-problem.tsx";
 import { ModalDialog } from "../../../shared/ui/modal-dialog.tsx";
 import { NumberField } from "../../../shared/ui/number-field.tsx";
@@ -50,7 +51,7 @@ function ZoomChoices(props: { chosen: Zoom; onChoose: (zoom: Zoom) => void }) {
 	);
 }
 
-/** Asks for the zoom of the view that shows. `onClosed` puts the focus back where it was. The tool's frame lets no form submit, so Enter applies the zoom by itself. */
+/** Asks for the zoom of the view that shows. `onClosed` puts the focus back where it was. */
 export function ZoomDialog(props: { session: Session; onClosed: () => void }) {
 	/** What a person chose, or null while the dialog shows the zoom it opened with. */
 	const [chosen, setChosen] = createSignal<Zoom | null>(null);
@@ -59,12 +60,6 @@ export function ZoomDialog(props: { session: Session; onClosed: () => void }) {
 		const asked = zoom();
 		const args = asked === "fit" ? { fit: true } : { percent: asked };
 		void zoomDialog.run(props.session, "view.zoom", args);
-	};
-	const press = (event: KeyboardEvent) => {
-		if (event.key !== "Enter" || !(event.target instanceof HTMLInputElement)) return;
-		// Else the browser goes on to press the button that opened the dialog, which gets the focus back.
-		event.preventDefault();
-		accept();
 	};
 	const forget = () => {
 		setChosen(null);
@@ -79,7 +74,7 @@ export function ZoomDialog(props: { session: Session; onClosed: () => void }) {
 			onCancel={zoomDialog.close}
 			onClosed={forget}
 		>
-			<div class="zoom-dialog__settings" role="none" onKeyDown={press}>
+			<div class="zoom-dialog__settings" role="none" onKeyDown={acceptOnEnter(accept)}>
 				<ZoomChoices chosen={zoom()} onChoose={setChosen} />
 				<NumberField
 					label={t("zoom.per-cent")}

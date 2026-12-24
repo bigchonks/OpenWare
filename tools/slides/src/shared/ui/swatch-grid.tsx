@@ -1,4 +1,5 @@
 import { createSignal, For } from "solid-js";
+import { cellAfter } from "../cell-after.ts";
 import "./swatch-grid.css";
 
 /** A colour a person can pick, named `label`. */
@@ -8,27 +9,6 @@ export interface Swatch {
 	readonly hex: string;
 	readonly disabled?: boolean;
 	run(): void;
-}
-
-interface Cell {
-	readonly row: number;
-	readonly column: number;
-}
-
-/** The cell an arrow key goes to from another, or undefined where the grid ends or for another key. Rows of other lengths lie centred. */
-function cellAfter(lengths: readonly number[], { row, column }: Cell, key: string) {
-	const steps: Readonly<Record<string, readonly [number, number]>> = {
-		ArrowUp: [-1, 0],
-		ArrowDown: [1, 0],
-		ArrowLeft: [0, -1],
-		ArrowRight: [0, 1],
-	};
-	const [down, across] = steps[key] ?? [0, 0];
-	const [length, here] = [lengths[row + down], lengths[row]];
-	if (length === undefined || here === undefined || (down === 0 && across === 0)) return undefined;
-	const lined = Math.floor(column + (length - here) / 2);
-	const next = down === 0 ? column + across : Math.min(length - 1, Math.max(0, lined));
-	return next < 0 || next >= length ? undefined : { row: row + down, column: next };
 }
 
 /**
@@ -41,7 +21,7 @@ export function SwatchGrid(props: {
 	isMenu?: boolean;
 	onChoose: (swatch: Swatch) => void;
 }) {
-	const [current, setCurrent] = createSignal<Cell>({ row: 0, column: 0 });
+	const [current, setCurrent] = createSignal({ row: 0, column: 0 });
 	let grid: HTMLFieldSetElement | undefined;
 	const isCurrent = (row: number, column: number) =>
 		!props.isMenu && current().row === row && current().column === column;

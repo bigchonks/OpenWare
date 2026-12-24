@@ -7,6 +7,7 @@ import { PlaceholderPictures } from "../features/pictures/index.ts";
 import { RotationDrag } from "../features/rotate/index.ts";
 import { SelectionLayer } from "../features/selection/index.ts";
 import { ShapeDrawing } from "../features/shapes/index.ts";
+import { CellKeys, CellSelecting } from "../features/tables/index.ts";
 import { focusText, TextEditing } from "../features/text/index.ts";
 import { SlideEditor } from "../features/workspace/index.ts";
 import { selectedObjects, selectedPictures } from "../model/object-selection.ts";
@@ -118,6 +119,8 @@ export function EditorPane(props: {
 						{/* First, as the keys of the others act at the text cursor it follows. */}
 						<TextEditing session={props.session} region={region()} />
 						<SelectionLayer session={props.session} region={region()} scale={scale()} />
+						<CellSelecting session={props.session} region={region()} />
+						<CellKeys session={props.session} region={region()} />
 						<MoveResize session={props.session} region={region()} scale={scale()} />
 						<RotationDrag session={props.session} region={region()} scale={scale()} />
 						<ShapeDrawing session={props.session} region={region()} scale={scale()} />

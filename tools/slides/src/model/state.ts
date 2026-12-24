@@ -11,6 +11,8 @@ import type {
 	SlidesPresentation,
 	SlidesSelection,
 	SlidesState,
+	SlidesTable,
+	SlidesTableCell,
 	SlidesText,
 	SlidesTheme,
 } from "@openware/tool-sdk/headless";
@@ -27,11 +29,18 @@ import {
 	type TextRange,
 } from "./document.ts";
 import type { NotesPage } from "./notes-page.ts";
-import { editedObject, editedText, selectedObjects } from "./object-selection.ts";
+import {
+	editedCell,
+	editedObject,
+	editedText,
+	selectedCells,
+	selectedObjects,
+} from "./object-selection.ts";
 import type { DrawnObject } from "./objects.ts";
 import type { DrawnSlide, Layout, Master } from "./presentation.ts";
 import { promptOf } from "./prompt.ts";
 import { imageState } from "./stored-image.ts";
+import type { CellPosition, DrawnCell, DrawnTable } from "./table.ts";
 import { taskPane } from "./task-pane.ts";
 import type { DrawnText } from "./text.ts";
 import { view } from "./view.ts";
@@ -44,6 +53,10 @@ type TextNow = Omit<SlidesText, "paragraphs" | "margins"> & {
 };
 
 type PictureNow = Pick<SlidesPicture, "image">;
+
+type CellNow = Omit<SlidesTableCell, "text"> & { readonly text: TextNow };
+
+type TableNow = Omit<SlidesTable, "cells"> & { readonly cells: readonly (readonly CellNow[])[] };
 
 type ObjectNow = Pick<
 	SlideObject,
@@ -66,6 +79,7 @@ type ObjectNow = Pick<
 	/** Also null for a picture whose image is of a kind that Slides does not read. */
 	readonly picture: PictureNow | null;
 	readonly children: readonly ObjectNow[];
+	readonly table: TableNow | null;
 };
 
 type SlideNow = Pick<
@@ -90,7 +104,10 @@ type PresentationNow = Pick<SlidesPresentation, "name" | "size"> & {
 	readonly masters: readonly MasterNow[];
 };
 
-type SelectionNow = Pick<SlidesSelection, "slides" | "objects" | "editing" | "text" | "pane">;
+type SelectionNow = Pick<
+	SlidesSelection,
+	"slides" | "objects" | "editing" | "text" | "pane" | "cell" | "cells"
+>;
 
 /** The state of the presentation, without what the session knows of its commands. */
 export type DocumentState = Pick<
@@ -121,6 +138,37 @@ function pictureState({ kind, image: path }: DrawnObject): PictureNow | null {
 	return image === undefined ? null : { image };
 }
 
+/** How the state names the alignments of a cell's paragraphs, and the places of its text. Any other is as for a new table. */
+const ALIGNMENTS: Readonly<Record<string, CellNow["align"]>> = { ctr: "centre", r: "right" };
+const ANCHORS: Readonly<Record<string, CellNow["vertical"]>> = { ctr: "middle", b: "bottom" };
+
+function cellState({ text, fill, borders, ...cell }: DrawnCell): CellNow {
+	return {
+		text: textState(text),
+		rowSpan: cell.rowSpan,
+		columnSpan: cell.columnSpan,
+		merged: cell.isCovered,
+		margins: text.margins,
+		align: ALIGNMENTS[text.paragraphs[0]?.align ?? "l"] ?? "left",
+		vertical: ANCHORS[text.anchor] ?? "top",
+		fill: fillState(fill),
+		borders: {
+			left: lineState(borders.left),
+			right: lineState(borders.right),
+			top: lineState(borders.top),
+			bottom: lineState(borders.bottom),
+		},
+	};
+}
+
+function tableState({ columns, rows, cells, style, options }: DrawnTable): TableNow {
+	return { columns, rows, cells: cells.map((row) => row.map(cellState)), style, options };
+}
+
+function positionState({ row, column }: CellPosition): CellPosition {
+	return { row, column };
+}
+
 function objectState(object: DrawnObject): ObjectNow {
 	return {
 		name: object.name,
@@ -140,6 +188,7 @@ function objectState(object: DrawnObject): ObjectNow {
 		text: object.text === null ? null : textState(object.text),
 		picture: pictureState(object),
 		children: object.children.map(objectState),
+		table: object.table === null ? null : tableState(object.table),
 	};
 }
 
@@ -192,7 +241,7 @@ function rangeState({ start, end }: TextRange): TextRange {
 export function documentState(status: string): DocumentState {
 	const open = presentation();
 	const masters = open?.masters ?? [];
-	const text = editedText();
+	const [text, cell] = [editedText(), editedCell()];
 	const selected = slides().flatMap((slide, index) => (isSelected(slide) ? [index + 1] : []));
 	return {
 		presentation: {
@@ -208,6 +257,8 @@ export function documentState(status: string): DocumentState {
 			editing: editedObject()?.name ?? null,
 			text: text === null ? null : rangeState(text),
 			pane: selectionPane(),
+			cell: cell === undefined ? null : positionState(cell),
+			cells: selectedCells().map(positionState),
 		},
 		view: view(),
 		problem: problem(),

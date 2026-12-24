@@ -47,22 +47,23 @@ function endsInEmptyLine({ runs }: DrawnParagraph): boolean {
 
 /**
  * An object's text, laid out in its frame. `prompt` shows in its place while it is empty, and is no
- * part of the text. While the text is edited it takes typing, named `editedName` after its object.
+ * part of the text. With `label` it is a text box of that name, which takes typing while it is edited.
  */
 export function ObjectText(props: {
 	text: DrawnText;
 	prompt: string | undefined;
-	editedName: string | undefined;
+	label: string | undefined;
+	isEdited: boolean;
 	/** Whether it is drawn upside down, as in an object flipped top to bottom. */
 	isUpsideDown: boolean;
 }) {
 	const editing = (): JSX.HTMLAttributes<HTMLDivElement> => {
-		if (props.editedName === undefined) return {};
+		if (props.label === undefined) return {};
 		return {
-			contenteditable: "true",
+			contenteditable: props.isEdited ? "true" : undefined,
 			role: "textbox",
 			"aria-multiline": "true",
-			"aria-label": props.editedName,
+			"aria-label": props.label,
 		};
 	};
 	const layout = (): JSX.CSSProperties => {
@@ -94,7 +95,7 @@ export function ObjectText(props: {
 						<ParagraphLabel
 							paragraph={paragraph}
 							scale={props.text.scale}
-							isEdited={props.editedName !== undefined}
+							isEdited={props.isEdited}
 						/>
 						<For each={paragraph.runs}>
 							{(run) => <TextRun run={run} scale={props.text.scale} />}

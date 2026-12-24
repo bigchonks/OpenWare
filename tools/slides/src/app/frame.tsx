@@ -29,6 +29,7 @@ import { requestChange, requestPictures, takeOfferedPictures } from "../features
 import { requestSaveAs, SaveAsDialog, saveFile } from "../features/save/index.ts";
 import { ShapePicture } from "../features/shapes/index.ts";
 import { layoutsNow } from "../features/slides/index.ts";
+import { InsertTableDialog, tableDialog } from "../features/tables/index.ts";
 import { focusText } from "../features/text/index.ts";
 import { ThemePicture, themeChoices, variantChoices } from "../features/themes/index.ts";
 import {
@@ -49,7 +50,12 @@ import { currentSlide, documentName } from "../model/document.ts";
 import { formatsNow } from "../model/format-text.ts";
 import { undone } from "../model/history.ts";
 import type { GivenLineSettings } from "../model/line-settings.ts";
-import { editedText, selectedObjects, selectedPictures } from "../model/object-selection.ts";
+import {
+	editedText,
+	selectedObjects,
+	selectedPictures,
+	selectedTables,
+} from "../model/object-selection.ts";
 import { type PaletteColour, standardPalette, themePalette } from "../model/palette.ts";
 import { recentColours } from "../model/recent-colours.ts";
 import { runCommand } from "../model/session.ts";
@@ -780,11 +786,12 @@ function formatMenu(
 
 /** What the Insert menu offers. */
 function insertMenu(
-	shapes: readonly MenuEntry[],
+	{ shapes, tables }: { shapes: readonly MenuEntry[]; tables: readonly MenuEntry[] },
 	{ pictures, textBox }: { pictures: MenuAction; textBox: MenuAction },
+	isDisabled: (command: string) => boolean,
 ): MenuEntry[] {
 	return [
-		unavailable(t("insert.table")),
+		{ label: t("insert.table"), disabled: isDisabled("table.insert"), items: tables },
 		pictures,
 		unavailable(t("insert.photo-album")),
 		{ label: t("insert.shapes"), disabled: textBox.disabled ?? false, items: shapes },
@@ -803,6 +810,30 @@ function insertMenu(
 		unavailable(t("insert.symbol")),
 		unavailable(t("insert.video")),
 		unavailable(t("insert.audio")),
+	];
+}
+
+/** The ways to insert a table, as Insert > Table and the Drawing toolbar's Insert Table offer them. */
+function tableItems({ session }: Host): MenuEntry[] {
+	return [
+		{ insertTable: (columns, rows) => runCommand(session, "table.insert", { columns, rows }) },
+		{ label: t("table.insert"), run: tableDialog.open },
+		unavailable(t("table.draw")),
+	];
+}
+
+/** What the Table menu offers. */
+function tableMenu(host: Host, isDisabled: (command: string) => boolean): MenuEntry[] {
+	const action = commandRunner(host, isDisabled);
+	return [
+		{
+			label: t("table.select"),
+			items: [
+				{ label: t("table.select-table"), ...action("table.select-table") },
+				{ label: t("table.select-column"), ...action("table.select-column") },
+				{ label: t("table.select-row"), ...action("table.select-row") },
+			],
+		},
 	];
 }
 
@@ -1090,6 +1121,7 @@ function Dialogs(props: { host: Host }) {
 			<SaveAsDialog host={props.host} />
 			<ColoursDialog />
 			<ParagraphDialog session={props.host.session} onClosed={focusText} />
+			<InsertTableDialog session={props.host.session} onClosed={focusText} />
 			<ZoomDialog session={props.host.session} onClosed={focusText} />
 			<BulletsDialog
 				openware={props.host.openware}
@@ -1114,6 +1146,7 @@ const MENUS = [
 	"design",
 	"view",
 	"picture",
+	"table",
 ] as const;
 
 /** The menu bar, given what each menu offers, or null for one whose object is not selected. */
@@ -1177,6 +1210,7 @@ function Toolbars(props: {
 				shapes={props.shapes}
 				textBox={props.textBox}
 				picture={{ ...props.pictures, label: t("picture.insert") }}
+				tables={tableItems(props.host)}
 				fills={props.paints.fills}
 				outlines={props.paints.outlines}
 				isDisabled={props.isDisabled}
@@ -1267,10 +1301,15 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Slid
 					slide: Object.values(slides()),
 					format: formats(),
 					arrange: arrangeMenu(host, arranging(), state().alignTo, isDisabled),
-					insert: insertMenu(shapes(), { pictures: pictures(), textBox: textBox() }),
+					insert: insertMenu(
+						{ shapes: shapes(), tables: tableItems(host) },
+						{ pictures: pictures(), textBox: textBox() },
+						isDisabled,
+					),
 					design: designMenu(host, isDisabled),
 					view: viewMenu(host, { notes: notes(), zoom: zoom() }, isDisabled),
 					picture: selectedPictures().length === 0 ? null : pictureMenu(picture()),
+					table: selectedTables().length === 0 ? null : tableMenu(host, isDisabled),
 				}}
 			/>
 			<Toolbars

@@ -43,7 +43,7 @@ function moveSelected(move: OrderMove): void {
 	if (changed === root) return;
 	const next = withPart(pack, slide.path, changed);
 	const names = namesOf(next, slide.path, [...moved]);
-	changeSlide(next, { names, text: objectSelection().text });
+	changeSlide(next, { ...objectSelection(), names });
 }
 
 function moving(move: OrderMove): Command {

@@ -11,7 +11,7 @@ import {
 	type TextSelection,
 } from "./document.ts";
 import { notesBody } from "./notes-page.ts";
-import { editedObject, editedText, selectText, textObjects } from "./object-selection.ts";
+import { actedText, editedObject, selectText, textObjects } from "./object-selection.ts";
 import type { DrawnObject } from "./objects.ts";
 import { type DrawnText, plainText, readFormat } from "./text.ts";
 import { changeBodies, textBody } from "./text-body.ts";
@@ -112,7 +112,7 @@ export function hasFormattedText(): boolean {
 function formattedTexts(): FormattedText[] {
 	const notes = notesParts();
 	if (notes !== undefined) return [notes];
-	const [edited, selection] = [editedObject(), editedText()];
+	const [edited, selection] = [editedObject(), actedText()];
 	if (edited?.text && selection !== null) return [editedParts(edited, edited.text, selection)];
 	return textObjects().map((object) => ({
 		object,

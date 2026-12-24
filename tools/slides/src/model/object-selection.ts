@@ -1,5 +1,17 @@
 import { currentSlide, objectSelection, selectOnSlide, type TextSelection } from "./document.ts";
 import type { DrawnObject } from "./objects.ts";
+import type { CellSelection, DrawnCell, DrawnTable } from "./table.ts";
+import { cellAt, cellObject, cellsInBlock, shownCells } from "./table-cells.ts";
+
+/** A table being edited, and where. */
+interface EditedTable {
+	readonly object: DrawnObject;
+	readonly table: DrawnTable;
+	readonly cells: CellSelection;
+}
+
+/** Where the text cursor is in a table that was edited nowhere yet. */
+const FIRST_CELL: CellSelection = { cursor: { row: 1, column: 1 } };
 
 /** The objects and those of the groups among them, back to front, each group before what it holds. */
 export function everyObject(objects: readonly DrawnObject[]): DrawnObject[] {
@@ -9,6 +21,12 @@ export function everyObject(objects: readonly DrawnObject[]): DrawnObject[] {
 /** The object of the current slide named `name`, in a group or not. */
 export function findObject(name: string): DrawnObject | undefined {
 	return everyObject(currentSlide()?.objects ?? []).find((object) => object.name === name);
+}
+
+/** The table of the current slide named `name`, or undefined when there is none. */
+export function tableNamed(name: string): DrawnObject | undefined {
+	const object = findObject(name);
+	return object?.kind === "table" ? object : undefined;
 }
 
 /** The groups that hold the object of the current slide named `name`, from the innermost out. */
@@ -34,9 +52,32 @@ export function outermostSelected(): DrawnObject[] {
 	return selected.filter(({ name }) => !groupsAround(name).some((group) => names.has(group.name)));
 }
 
-/** The object whose text is being edited, or undefined while none is. */
+/** The table that is being edited, or undefined while none is. */
+export function editedTable(): EditedTable | undefined {
+	const { text, cells = FIRST_CELL } = objectSelection();
+	const object = text === null ? undefined : selectedObjects()[0];
+	return object?.table ? { object, table: object.table, cells } : undefined;
+}
+
+/** The cell that holds the text cursor, or undefined while none does. */
+export function editedCell(): DrawnCell | undefined {
+	const edited = editedTable();
+	return edited && cellAt(edited.table, edited.cells.cursor);
+}
+
+/** The selected cells of the table being edited, row by row; none while only the cursor is in a cell. */
+export function selectedCells(): readonly DrawnCell[] {
+	const edited = editedTable();
+	return edited === undefined ? [] : cellsInBlock(edited.table, edited.cells);
+}
+
+/** The object whose text is being edited, or undefined while none is. Of a table, it is the cell that holds the text cursor. */
 export function editedObject(): DrawnObject | undefined {
-	return objectSelection().text === null ? undefined : selectedObjects()[0];
+	if (objectSelection().text === null) return undefined;
+	const [object] = selectedObjects();
+	if (!object?.table) return object;
+	const cell = editedCell();
+	return cell && cellObject(object, cell);
 }
 
 /** The selected text of the object being edited, or null while none is. */
@@ -44,12 +85,26 @@ export function editedText(): TextSelection | null {
 	return editedObject() === undefined ? null : objectSelection().text;
 }
 
-/** The objects that text commands act on: the one being edited, else those that hold text among the selected ones and in the selected groups. */
+/** The characters that text commands act on in the text being edited, or null where they act on whole texts, as in selected cells. */
+export function actedText(): TextSelection | null {
+	return selectedCells().length > 0 ? null : editedText();
+}
+
+/** The parts of an object that hold its text: itself, or the cells of a table. */
+export function textHolders(object: DrawnObject): DrawnObject[] {
+	const { table, text } = object;
+	if (table !== null) return shownCells(table).map((cell) => cellObject(object, cell));
+	return text === null ? [] : [object];
+}
+
+/** What text commands act on: the selected cells, else the object or cell being edited, else those that hold text among the selected objects and in the selected groups. */
 export function textObjects(): DrawnObject[] {
+	const table = editedTable()?.object;
+	const cells = selectedCells();
+	if (table !== undefined && cells.length > 0) return cells.map((cell) => cellObject(table, cell));
 	const edited = editedObject();
 	if (edited !== undefined) return [edited];
-	const objects = new Set(everyObject(selectedObjects()));
-	return [...objects].filter((object) => object.text !== null);
+	return [...new Set(everyObject(selectedObjects()))].flatMap(textHolders);
 }
 
 /** The selected objects of some kinds, and those in the selected groups. */
@@ -68,6 +123,11 @@ export function selectedPictures(): DrawnObject[] {
 	return selectedObjects().filter(({ kind }) => kind === "picture");
 }
 
+/** The selected tables, or the one being edited. */
+export function selectedTables(): DrawnObject[] {
+	return selectedObjects().filter(({ kind }) => kind === "table");
+}
+
 /** The objects that outline commands act on: the shapes that shape commands do, and lines and connectors. */
 export function outlinedObjects(): DrawnObject[] {
 	return selectedOfKinds("shape", "text-box", "connector");
@@ -78,7 +138,9 @@ export function selectObjects(names: Iterable<string>): void {
 	selectOnSlide({ names: new Set(names), text: null });
 }
 
-/** Edits the text of the object named, with `text` selected. */
-export function selectText(name: string, text: TextSelection): void {
-	selectOnSlide({ names: new Set([name]), text });
+/** Edits the text of the object named, with `text` selected. Of a table that is the text of the cell where `cells` puts the cursor: the one that has it, unless given. */
+export function selectText(name: string, text: TextSelection, cells?: CellSelection): void {
+	const edited = editedTable();
+	const cursor = edited?.object.name === name ? edited.cells.cursor : FIRST_CELL.cursor;
+	selectOnSlide({ names: new Set([name]), text, cells: cells ?? { cursor } });
 }

@@ -45,6 +45,7 @@ function shape(fill: DrawnFill, changes: Partial<DrawnObject> = {}): DrawnObject
 		},
 		text: null,
 		children: [],
+		table: null,
 		geometry: { preset: "rect", adjustments: {} },
 		image: null,
 		crop: { left: 0, top: 0, right: 0, bottom: 0 },

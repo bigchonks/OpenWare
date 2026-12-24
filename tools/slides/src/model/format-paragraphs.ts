@@ -1,5 +1,5 @@
 import type { TextRange } from "./document.ts";
-import { editedText, textObjects } from "./object-selection.ts";
+import { actedText, textObjects } from "./object-selection.ts";
 import type { DrawnObject } from "./objects.ts";
 import type { OfficePackage } from "./package.ts";
 import type { DrawnParagraph } from "./text.ts";
@@ -34,7 +34,7 @@ function paragraphsAt(
 
 /** What paragraph commands act on: the paragraphs being edited, or every one of the selected objects. */
 function chosenParagraphs(): ChosenParagraphs[] {
-	const range = editedText();
+	const range = actedText();
 	return textObjects().map((object) => {
 		const paragraphs = object.text?.paragraphs ?? [];
 		const chosen = range === null ? paragraphs.entries() : paragraphsAt(paragraphs, range);

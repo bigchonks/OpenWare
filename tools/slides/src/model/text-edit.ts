@@ -255,6 +255,13 @@ export function replaceText(
 	);
 }
 
+/** A p:txBody with all of its text taken out. What is typed into it next takes the formatting the text had. */
+export function withoutText(body: XmlElement, slideNumber: number): XmlElement {
+	const lengths = paragraphsIn(body).map((each) => lengthOf(piecesOf(each, slideNumber)));
+	const end = lengths.reduce((total, length) => total + length + 1, -1);
+	return replaceText(body, { start: 0, end, typed: "", slideNumber }).body;
+}
+
 /** The paragraphs, as a:p, that some of the text of a p:txBody is in, holding that text alone. */
 export function copyParagraphs(
 	body: XmlElement,

@@ -7,11 +7,11 @@ import { objectPlace } from "../../../shared/object-place.ts";
 import { BackgroundFill } from "./background-fill.tsx";
 import { ObjectShape } from "./object-shape.tsx";
 import { ObjectText } from "./object-text.tsx";
+import { TableView } from "./table-view.tsx";
 import "./object-view.css";
 
 /** The kinds of object that Slides shows only the place of. */
 const PLACES: ReadonlySet<string> = new Set([
-	"table",
 	"chart",
 	"smartart",
 	"audio",
@@ -26,6 +26,7 @@ function ObjectContent(props: {
 	background: DrawnFill;
 	groups: readonly DrawnObject[];
 	prompt: string | undefined;
+	editing: boolean;
 	isEdited: boolean;
 }) {
 	return (
@@ -37,12 +38,16 @@ function ObjectContent(props: {
 				<BackgroundFill object={props.object} background={props.background} groups={props.groups} />
 			</Show>
 			<ObjectShape object={props.object} />
+			<Show when={props.object.table}>
+				{(table) => <TableView name={props.object.name} table={table()} editing={props.editing} />}
+			</Show>
 			<Show when={props.object.text}>
 				{(text) => (
 					<ObjectText
 						text={text()}
 						prompt={props.prompt}
-						editedName={props.isEdited ? props.object.name : undefined}
+						label={props.isEdited ? props.object.name : undefined}
+						isEdited={props.isEdited}
 						isUpsideDown={props.object.flipV}
 					/>
 				)}
@@ -88,6 +93,7 @@ export function ObjectView(props: {
 							background={props.background}
 							groups={groups()}
 							prompt={prompt()}
+							editing={props.editing}
 							isEdited={isEdited()}
 						/>
 					}

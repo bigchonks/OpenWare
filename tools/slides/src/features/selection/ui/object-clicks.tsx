@@ -3,8 +3,10 @@ import { findObject, groupsAround, selectedObjects } from "../../../model/object
 import { promptOf } from "../../../model/prompt.ts";
 import { runCommand, type Session } from "../../../model/session.ts";
 import type { Point } from "../../../model/turn-point.ts";
+import { cellPlaceAt } from "../../../shared/cell-place-at.ts";
 import { isDrag } from "../../../shared/is-drag.ts";
 import { objectNamesAt } from "../../../shared/object-names-at.ts";
+import { placeCursor } from "../../../shared/place-cursor.ts";
 import { clickMode } from "../logic/click-mode.ts";
 import { clickedName } from "../logic/clicked-name.ts";
 
@@ -15,15 +17,18 @@ interface Press {
 	readonly under: readonly string[];
 	/** The object whose text a click puts the text cursor in, or undefined where it selects. */
 	readonly edits: string | undefined;
+	/** The table cell pressed, as [row, column]. */
+	readonly cell: ReturnType<typeof cellPlaceAt>;
 	/** Whether the press itself selected the object. */
 	readonly hasSelected: boolean;
 }
 
-/** Whether a click on `target` puts the text cursor in the object: on one of its lines, or anywhere in an empty placeholder. In a group, clicks first select the group and then the object. */
+/** Whether a click on `target` puts the text cursor in the object: on one of its lines, or anywhere in an empty placeholder or a table's cell. In a group, clicks first select the group and then the object. */
 function startsEditing(name: string, target: Element, selected: ReadonlySet<string>): boolean {
 	const object = findObject(name);
-	if (object === undefined || object.text === null) return false;
+	if (object === undefined) return false;
 	if (groupsAround(name).length > 0 && !selected.has(name)) return false;
+	if (object.text === null) return cellPlaceAt(target) !== undefined;
 	return promptOf(object) !== null || target.closest("p") !== null;
 }
 
@@ -36,20 +41,10 @@ function selectedNames(): Set<string> {
 	return new Set(selectedObjects().map((object) => object.name));
 }
 
-/** The place in the page's text nearest a point of the window. WebKit knows only the older way to ask. */
-function textPlaceAt({ x, y }: Point): readonly [node: Node, offset: number] | undefined {
-	const position = document.caretPositionFromPoint?.(x, y);
-	if (position) return [position.offsetNode, position.offset];
-	const range = document.caretRangeFromPoint?.(x, y);
-	return range ? [range.startContainer, range.startOffset] : undefined;
-}
-
-/** Edits the text of the object named, with the text cursor where it was clicked, or at the end of text that was clicked beside. */
-function editAt(session: Session, name: string, point: Point): void {
-	runCommand(session, "text.edit", { object: name });
-	const [node, offset] = textPlaceAt(point) ?? [];
-	const isInText = node?.parentElement?.closest("[contenteditable='true']");
-	if (node !== undefined && isInText) document.getSelection()?.collapse(node, offset);
+/** Edits the text of the object named, or of the `cell` of a table, with the text cursor where it was clicked, or at the end of text that was clicked beside. */
+function editAt(session: Session, { edits, cell }: Press, point: Point): void {
+	runCommand(session, "text.edit", { object: edits, cell });
+	placeCursor(point);
 }
 
 /**
@@ -75,7 +70,8 @@ export function ObjectClicks(props: { session: Session; region: HTMLElement | un
 		const selected = selectedNames();
 		const hasSelected = isSingle && !under.some((name) => selected.has(name));
 		const edits = isSingle && startsEditing(object, target, selected) ? object : undefined;
-		pressed = { at: { x: event.clientX, y: event.clientY }, under, edits, hasSelected };
+		const at = { x: event.clientX, y: event.clientY };
+		pressed = { at, under, edits, cell: cellPlaceAt(target), hasSelected };
 		if (hasSelected) select(event, under);
 	};
 	const release = (event: MouseEvent) => {
@@ -83,7 +79,7 @@ export function ObjectClicks(props: { session: Session; region: HTMLElement | un
 		pressed = null;
 		const at = { x: event.clientX, y: event.clientY };
 		if (click === null || isDrag(click.at, at)) return;
-		if (click.edits !== undefined) editAt(props.session, click.edits, at);
+		if (click.edits !== undefined) editAt(props.session, click, at);
 		else if (!click.hasSelected) select(event, click.under);
 	};
 	listen(() => props.region, "mousedown", press);

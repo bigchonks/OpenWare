@@ -56,7 +56,7 @@ function between(point: Point, from: Point): Point {
 	return { x: point.x - from.x, y: point.y - from.y };
 }
 
-/** What a press at a point of the slide takes hold of, or null for an empty part of it and for text being edited. `aside` is how far the point is from what the command drags. */
+/** What a press at a point of the slide takes hold of, or null for an empty part of it for text being edited and for a table's cells. `aside` is how far the point is from what the command drags. */
 function holdAt(target: Element, point: Point): Hold | null {
 	const pressed = target.closest<HTMLElement>("[data-sizes]");
 	if (pressed !== null) {
@@ -67,7 +67,8 @@ function holdAt(target: Element, point: Point): Hold | null {
 	}
 	const under = objectNamesAt(target);
 	const [object] = under;
-	if (object === undefined || target.closest("[contenteditable]") !== null) return null;
+	if (object === undefined || target.closest("[contenteditable], [data-cell]") !== null)
+		return null;
 	const from = graspPoint(object, point);
 	return { kind: "objects", aside: between(point, from), from, under };
 }

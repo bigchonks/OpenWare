@@ -1,4 +1,5 @@
 import { createEffect, on } from "solid-js";
+import { isDraggingCells } from "../../../model/cell-drag.ts";
 import { currentSlide, type TextSelection } from "../../../model/document.ts";
 import { listen } from "../../../model/listen.ts";
 import { editedText } from "../../../model/object-selection.ts";
@@ -7,10 +8,16 @@ import { showRange } from "../../../shared/show-range.ts";
 import { type EditedText, TextInput } from "../../../shared/ui/text-input.tsx";
 import { keyMove } from "../logic/key-move.ts";
 
-/** Whether a control outside the slide has the focus, or the notes do, which then keep it. */
+/** Whether a control outside the slide has the focus, or the notes do, which then keep it. A table's cell, a text box even while it is not edited, does not. */
 function isFocusElsewhere(): boolean {
-	const others = "button, input, [role='option'], [role='textbox']";
+	const others = "button, input, [role='option'], [role='textbox']:not([data-cell] *)";
 	return document.activeElement?.matches(others) ?? false;
+}
+
+/** Selects the text that a person selects in the page, but for what the browser selects along the way of a drag across cells. */
+function select(session: Session, { start, end, isBackward = false }: TextSelection): void {
+	if (isDraggingCells()) return;
+	runCommand(session, "text.select", { start, end, backward: isBackward });
 }
 
 /**
@@ -42,8 +49,7 @@ export function TextEditing(props: { session: Session; region: HTMLElement | und
 	const edited: EditedText = {
 		element: editedElement,
 		selection: editedText,
-		select: ({ start, end, isBackward: backward = false }) =>
-			runCommand(props.session, "text.select", { start, end, backward }),
+		select: (range) => select(props.session, range),
 		type: (text) => runCommand(props.session, "text.type", { text }),
 		remove: (deletion) => runCommand(props.session, "text.delete", { ...deletion }),
 		press: (event) => {

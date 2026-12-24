@@ -1,11 +1,12 @@
 import { choice, givenChoice, optionalNumberFrom } from "../../model/arguments.ts";
+import { changeObjects } from "../../model/change-objects.ts";
 import type { Arguments, Command, Commands } from "../../model/command.ts";
 import { commandDialog } from "../../model/command-dialog.ts";
 import { formatParagraphs, paragraphsNow } from "../../model/format-paragraphs.ts";
 import { textObjects } from "../../model/object-selection.ts";
 import { withSpacing } from "../../model/paragraph-properties.ts";
 import type { Spacing } from "../../model/text.ts";
-import { changeBodies, withBodyProperties } from "../../model/text-body.ts";
+import { withTextPlace } from "../../model/text-body.ts";
 import { emuOf } from "../../model/units.ts";
 import { withAttribute, type XmlElement } from "../../model/xml.ts";
 import { commonValue } from "../../shared/common-value.ts";
@@ -99,15 +100,7 @@ function setDirection(args: Arguments): void {
 function alignText(args: Arguments): void {
 	const { anchor, isCentred } = POSITIONS[givenChoice(args, "position", POSITION_NAMES)];
 	const objects = textObjects().map((object) => ({ object }));
-	changeBodies(objects, (body) =>
-		withBodyProperties(body, (properties) =>
-			withAttribute(
-				withAttribute(properties, "anchor", anchor),
-				"anchorCtr",
-				isCentred ? "1" : "0",
-			),
-		),
-	);
+	changeObjects(objects, (shape) => withTextPlace(shape, { anchor, anchorCtr: isCentred ? 1 : 0 }));
 }
 
 function setLines({ lines }: Arguments): void {

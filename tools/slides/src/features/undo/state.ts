@@ -72,6 +72,8 @@ const STEP_NAMES: ReadonlyMap<string, TextKey> = new Map<string, TextKey>([
 	["picture.change", "picture.change"],
 	["picture.reset", "picture.reset"],
 	["picture.reset-size", "picture.reset-size"],
+	["table.insert", "table.insert"],
+	["table.next-cell", "undo.insert-row"],
 	["shape.fill", "fill.shape"],
 	["shape.no-fill", "fill.shape"],
 	["shape.fill-eyedropper", "fill.shape"],
@@ -122,8 +124,11 @@ function stepName({ command }: Step): string {
 
 /** Whether the text cursor is where it was at `place`, in the same text. */
 function isCursorAt({ slides, objects, notes }: Place): boolean {
-	const { names, text } = objectSelection();
-	const isSameObject = [...names].every((name) => objects.names.has(name));
+	const { names, text, cells } = objectSelection();
+	const isSameCell =
+		cells?.cursor.row === objects.cells?.cursor.row &&
+		cells?.cursor.column === objects.cells?.cursor.column;
+	const isSameObject = isSameCell && [...names].every((name) => objects.names.has(name));
 	const isSameSlide = slides.current === currentSlide()?.path;
 	const isCursor = [text, notesSelection()].some(
 		(each) => each !== null && each.start === each.end,

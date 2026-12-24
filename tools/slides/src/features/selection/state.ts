@@ -21,6 +21,7 @@ import {
 import { isAtParagraphStart, stepLevel } from "../../model/lists.ts";
 import {
 	editedObject,
+	editedTable,
 	findObject,
 	selectedObjects,
 	selectObjects,
@@ -28,6 +29,8 @@ import {
 } from "../../model/object-selection.ts";
 import type { DrawnObject } from "../../model/objects.ts";
 import { onSlide } from "../../model/slide-command.ts";
+import type { CellPosition, CellSelection, DrawnTable } from "../../model/table.ts";
+import { cellAt, cellObject } from "../../model/table-cells.ts";
 import { plainText } from "../../model/text.ts";
 import { typeText } from "../../model/type-text.ts";
 import { t } from "../../text.ts";
@@ -73,6 +76,40 @@ function selectNeighbour(direction: "next" | "previous"): void {
 	if (neighbour !== undefined) selectObjects([neighbour.name]);
 }
 
+/** The place that the `cell` argument gives as [row, column], or undefined when it is left out. Throws when it holds anything else. */
+function givenCell({ cell }: Arguments): CellPosition | undefined {
+	if (cell === undefined) return undefined;
+	const [row, column]: unknown[] = Array.isArray(cell) && cell.length === 2 ? cell : [];
+	if (typeof row === "number" && typeof column === "number") return { row, column };
+	throw new Error(t("problem.cell"));
+}
+
+/** What holds the text that a command names: an object, or a cell of a table with where that is. */
+interface Holder {
+	readonly object: DrawnObject;
+	readonly cells?: CellSelection;
+}
+
+/** The cell of a table that arguments name, or the one that has the cursor, or its first one. Throws when the table has no such cell. */
+function cellIn(object: DrawnObject, table: DrawnTable, args: Arguments): Holder {
+	const edited = editedTable();
+	const cursor = edited?.object === object ? edited.cells.cursor : { row: 1, column: 1 };
+	const place = givenCell(args) ?? cursor;
+	const cell = cellAt(table, place);
+	if (cell === undefined) throw new Error(t("problem.no-cell", { name: object.name, ...place }));
+	const { row, column } = cell;
+	return { object: cellObject(object, cell), cells: { cursor: { row, column } } };
+}
+
+/** What holds the text of an object that arguments name. Throws when they name a cell of an object that is no table. */
+function holderIn(object: DrawnObject, args: Arguments): Holder {
+	if (object.table !== null) return cellIn(object, object.table, args);
+	if (givenCell(args) !== undefined) {
+		throw new Error(t("problem.no-table", { name: object.name }));
+	}
+	return { object };
+}
+
 /** The number of characters in an object's text. Throws when it cannot hold text. */
 function textLength({ name, text }: DrawnObject): number {
 	if (text === null) throw new Error(t("problem.cannot-hold-text", { name }));
@@ -95,11 +132,11 @@ function onlySelected(): DrawnObject {
 
 function editText(args: Arguments): void {
 	const name = optionalText(args, "object");
-	const object = name === undefined ? onlySelected() : objectNamed(name);
+	const { object, cells } = holderIn(name === undefined ? onlySelected() : objectNamed(name), args);
 	const length = textLength(object);
 	const isAtEnd = args.at === undefined || args.at === "end";
 	const cursor = isAtEnd ? length : offsetIn(object, args, "at");
-	selectText(object.name, { start: cursor, end: cursor });
+	selectText(object.name, { start: cursor, end: cursor }, cells);
 }
 
 /** The object whose text is being edited. Throws while none is. */
@@ -109,15 +146,20 @@ function editedNow(): DrawnObject {
 	return object;
 }
 
+/** The object being edited: of a cell, its table. Throws while none is. */
+function editedWhole(): DrawnObject {
+	return editedTable()?.object ?? editedNow();
+}
+
 /** Selects characters. With `backward`, as when a person selects leftwards, the text cursor is at their start. */
 function selectCharacters(args: Arguments): void {
 	const name = optionalText(args, "object");
-	const object = name === undefined ? editedNow() : objectNamed(name);
+	const { object, cells } = holderIn(name === undefined ? editedWhole() : objectNamed(name), args);
 	const start = offsetIn(object, args, "start");
 	const end = offsetIn(object, args, "end");
 	if (end < start) throw new Error(t("problem.text-range"));
 	const isBackward = optionalFlag(args, "backward") ?? false;
-	selectText(object.name, { start, end, isBackward });
+	selectText(object.name, { start, end, isBackward }, cells);
 }
 
 function selectAll(): void {

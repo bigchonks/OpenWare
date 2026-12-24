@@ -12,12 +12,15 @@ import {
 	slides,
 } from "./document.ts";
 import {
-	editedObject,
+	actedText,
 	editedText,
 	everyObject,
 	groupsAround,
 	outermostSelected,
+	selectedCells,
 	selectedObjects,
+	textHolders,
+	textObjects,
 } from "./object-selection.ts";
 import type { DrawnObject } from "./objects.ts";
 import { type OfficePackage, readPart } from "./package.ts";
@@ -68,6 +71,7 @@ export function originOf({ pack, path, presentation }: Clipboard): ElementOrigin
 
 /** What Cut, Copy and Delete act on: the selected text, else the selected objects, else the slides selected last in the thumbnail pane. Undefined for nothing, or a text cursor alone. */
 export function selectedKind(): Content["kind"] | undefined {
+	if (selectedCells().length > 0) return "text";
 	const text = editedText();
 	if (text !== null) return text.start === text.end ? undefined : "text";
 	if (selectedObjects().length > 0) return "objects";
@@ -77,7 +81,9 @@ export function selectedKind(): Content["kind"] | undefined {
 
 /** The text of objects and of those in groups, a line for each paragraph. */
 function textOf(objects: readonly DrawnObject[]): string {
-	const texts = everyObject(objects).map(({ text }) => plainText(text));
+	const texts = everyObject(objects)
+		.flatMap(textHolders)
+		.map(({ text }) => plainText(text));
 	return texts.filter((text) => text !== "").join("\n");
 }
 
@@ -95,14 +101,21 @@ function copyOfObject(root: XmlElement, object: DrawnObject): PlacedCopy {
 	};
 }
 
+/** The selected text, or that of each selected cell as paragraphs of its own. */
 function copiedText(): Pick<Clipboard, "content" | "text"> {
-	const [object, range] = [editedObject(), editedText()];
-	if (object === undefined || range === null) throw new Error("No text is selected");
-	const { start, end } = range;
-	const place = { start, end, slideNumber: currentPosition() ?? 0 };
+	const slideNumber = currentPosition() ?? 0;
+	const range = actedText();
+	const texts = textObjects().map(({ source, text }) => {
+		const plain = plainText(text);
+		const { start, end } = range ?? { start: 0, end: plain.length };
+		return {
+			paragraphs: copyParagraphs(textBody(source), { start, end, slideNumber }),
+			plain: plain.slice(start, end),
+		};
+	});
 	return {
-		content: { kind: "text", paragraphs: copyParagraphs(textBody(object.source), place) },
-		text: plainText(object.text).slice(start, end),
+		content: { kind: "text", paragraphs: texts.flatMap(({ paragraphs }) => paragraphs) },
+		text: texts.map(({ plain }) => plain).join("\n"),
 	};
 }
 

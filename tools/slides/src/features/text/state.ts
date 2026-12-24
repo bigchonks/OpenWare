@@ -12,12 +12,18 @@ import {
 	editedText,
 	everyObject,
 	findObject,
+	selectedTables,
 	selectText,
+	textHolders,
 	textObjects,
 } from "../../model/object-selection.ts";
 import type { DrawnObject } from "../../model/objects.ts";
 import { onSlide } from "../../model/slide-command.ts";
+import type { DrawnTable } from "../../model/table.ts";
+import { cellObject, shownCells } from "../../model/table-cells.ts";
+import { withRowHeights } from "../../model/table-element.ts";
 import { type DrawnParagraph, type DrawnText, plainText } from "../../model/text.ts";
+import { ownTextBody } from "../../model/text-body.ts";
 import { typeText } from "../../model/type-text.ts";
 import { findChild, type XmlElement } from "../../model/xml.ts";
 import { cursorAfter } from "../../shared/cursor-after.ts";
@@ -134,17 +140,45 @@ async function fittedFrame(object: DrawnObject, text: DrawnText): Promise<Frame>
 	return { left: left - (room.width - width) * share, top, ...room };
 }
 
-function bodyOf({ source }: DrawnObject): XmlElement | undefined {
-	return findChild(source, "p:txBody");
-}
-
 /** The sizes of the current slide's objects by the elements of their texts. */
 type TextFrames = ReadonlyMap<XmlElement | undefined, Pick<Frame, "width" | "height">>;
 
 /** The texts of the current slide's objects and the sizes they are in, for `fitChangedText` to tell which a command changed. */
 export function textFrames(): TextFrames {
-	const objects = everyObject(currentSlide()?.objects ?? []);
-	return new Map(objects.map((object) => [bodyOf(object), object]));
+	const holders = everyObject(currentSlide()?.objects ?? []).flatMap(textHolders);
+	return new Map(holders.map((holder) => [ownTextBody(holder.source), holder]));
+}
+
+/** Whether an object, or a table's cell, has the text and the size that it had `before`. */
+function isAsBefore({ source, width, height }: DrawnObject, before: TextFrames): boolean {
+	const frame = before.get(ownTextBody(source));
+	return frame?.width === width && frame.height === height;
+}
+
+/** The heights, by row, of the rows of a table that are lower than what their cells hold now takes. */
+async function neededHeights(
+	object: DrawnObject,
+	table: DrawnTable,
+	before: TextFrames,
+): Promise<ReadonlyMap<number, number>> {
+	const heights = new Map<number, number>();
+	const cells = shownCells(table).filter((cell) => {
+		const isLevel = cell.rowSpan === 1 && cell.text.direction === "horz";
+		return isLevel && !isAsBefore(cellObject(object, cell), before);
+	});
+	for (const cell of cells) {
+		const { height } = await roomFor(cellObject(object, cell), cell.text);
+		if (height > Math.max(cell.height, heights.get(cell.row) ?? 0)) heights.set(cell.row, height);
+	}
+	return heights;
+}
+
+/** Makes the rows of a table as high as the text in them, where that no longer fits. */
+async function fitRows(object: DrawnObject, before: TextFrames): Promise<void> {
+	if (object.table === null) return;
+	const heights = await neededHeights(object, object.table, before);
+	if (heights.size === 0 || findObject(object.name)?.source !== object.source) return;
+	withoutStep(() => changeObjects([{ object }], (frame) => withRowHeights(frame, heights)));
 }
 
 async function fitObject(object: DrawnObject): Promise<void> {
@@ -156,15 +190,15 @@ async function fitObject(object: DrawnObject): Promise<void> {
 	withoutStep(() => changeObjects([{ object }], (shape) => withFrame(shape, frame)));
 }
 
-/** Fits the selected objects that follow the size of their text to it, where the text or the object's size is not as `before`. Those in groups keep their size. */
+/** Fits the selected objects that follow the size of their text to it, and the rows of the selected tables, where the text or the object's size is not as `before`. Those in groups keep their size. */
 export async function fitChangedText(before: TextFrames): Promise<void> {
 	const onSlide = new Set(currentSlide()?.objects ?? []);
 	for (const object of textObjects().filter((each) => onSlide.has(each))) {
-		const body = bodyOf(object);
-		const follows = findChild(body, "a:bodyPr/a:spAutoFit") !== undefined;
-		const frame = before.get(body);
-		const isSame = frame?.width === object.width && frame.height === object.height;
-		if (follows && !isSame) await fitObject(object);
+		const follows = findChild(object.source, "p:txBody/a:bodyPr/a:spAutoFit") !== undefined;
+		if (follows && !isAsBefore(object, before)) await fitObject(object);
+	}
+	for (const object of selectedTables().filter((each) => onSlide.has(each))) {
+		await fitRows(object, before);
 	}
 }
 

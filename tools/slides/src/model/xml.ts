@@ -119,6 +119,16 @@ export function withElements(
 	return withChildren(parent, children);
 }
 
+/** `parent` with each element directly inside it changed, or `parent` itself when `change` leaves them all as they are. */
+function withChangedChildren(
+	parent: XmlElement,
+	change: (child: XmlElement) => XmlElement,
+): XmlElement {
+	const children = parent.children.map((node) => (typeof node === "string" ? node : change(node)));
+	const isChanged = children.some((node, index) => node !== parent.children[index]);
+	return isChanged ? withChildren(parent, children) : parent;
+}
+
 /** `parent` with `replacement` in place of `target`, which is `parent` itself or an element somewhere inside it. */
 export function replaceElement(
 	parent: XmlElement,
@@ -126,11 +136,17 @@ export function replaceElement(
 	replacement: XmlElement,
 ): XmlElement {
 	if (parent === target) return replacement;
-	const children = parent.children.map((node) =>
-		typeof node === "string" ? node : replaceElement(node, target, replacement),
+	return withChangedChildren(parent, (child) => replaceElement(child, target, replacement));
+}
+
+/** `parent` with the replacement of each element that `replacements` names in its place, also inside of other replacements. */
+export function replaceElements(
+	parent: XmlElement,
+	replacements: ReadonlyMap<XmlElement, XmlElement>,
+): XmlElement {
+	return withChangedChildren(replacements.get(parent) ?? parent, (child) =>
+		replaceElements(child, replacements),
 	);
-	const isChanged = children.some((node, index) => node !== parent.children[index]);
-	return isChanged ? withChildren(parent, children) : parent;
 }
 
 /** `parent` without the elements anywhere inside it that `matches` holds for. */

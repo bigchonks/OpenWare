@@ -10,7 +10,7 @@ import { membersOf } from "./placeholder.ts";
 import { withoutUnusedParts } from "./remove-slides.ts";
 import { plainText } from "./text.ts";
 import { textBody, withTextBody } from "./text-body.ts";
-import { replaceText } from "./text-edit.ts";
+import { withoutText } from "./text-edit.ts";
 import { withoutTargets } from "./without-targets.ts";
 import {
 	childElements,
@@ -71,14 +71,8 @@ function holdsPlaceholderText({ placeholder, text }: DrawnObject): boolean {
 }
 
 /** An object's element with its text taken out. */
-function emptied({ source, text }: DrawnObject): XmlElement {
-	const { body } = replaceText(textBody(source), {
-		start: 0,
-		end: plainText(text).length,
-		typed: "",
-		slideNumber: currentPosition() ?? 0,
-	});
-	return withTextBody(source, body);
+function emptied({ source }: DrawnObject): XmlElement {
+	return withTextBody(source, withoutText(textBody(source), currentPosition() ?? 0));
 }
 
 /** Removes the selected objects in one change. A placeholder that holds text loses that first, and stays selected. */

@@ -3,7 +3,7 @@ const WHILE_READING = /^(save$|(dialog|file|show|view)\.|slide\.(next|previous|s
 
 /** The commands on the objects of a slide, which only the slide editor shows. */
 const IN_SLIDE_EDITOR =
-	/^((object|picture|select|shape)\.|insert\.pictures$|text\.(edit|select|type)$)/;
+	/^((object|picture|select|shape|table)\.|insert\.pictures$|text\.(edit|select|type)$)/;
 
 /** The commands on the slides' master, which a notes page does not show. */
 const ON_MASTER = /^design\.(theme|variant)$/;

@@ -158,6 +158,15 @@ export function readFormat(
 	};
 }
 
+/** The list style that gives every level the run properties `defaults`, an a:defRPr. */
+export function styleOfEveryLevel(defaults: XmlElement): XmlElement {
+	return element(
+		"a:lstStyle",
+		{},
+		LEVELS.map((level) => element(`a:lvl${level}pPr`, {}, [defaults])),
+	);
+}
+
 /** The list style that a shape style's a:fontRef amounts to: its font and colour at every level. */
 export function fontReferenceStyle(reference: XmlElement): XmlElement {
 	const kind = reference.attributes.idx === "major" ? "mj" : "mn";
@@ -167,11 +176,7 @@ export function fontReferenceStyle(reference: XmlElement): XmlElement {
 		...fill,
 		element("a:latin", { typeface: `+${kind}-lt` }),
 	]);
-	return element(
-		"a:lstStyle",
-		{},
-		LEVELS.map((level) => element(`a:lvl${level}pPr`, {}, [defaults])),
-	);
+	return styleOfEveryLevel(defaults);
 }
 
 /** The paragraph properties that list styles give a list level. */

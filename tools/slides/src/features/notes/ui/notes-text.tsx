@@ -11,11 +11,12 @@ import { t } from "../../../text.ts";
 import { notesPrompt, selectedNotes, typeNotes } from "../state.ts";
 import "./notes-text.css";
 
-/** Draws the notes as they are on the notes page, in a textbox named `editedName`. */
+/** Draws the notes as they are on the notes page, in a textbox named `label`. */
 type PageText = Component<{
 	text: DrawnText;
 	prompt: undefined;
-	editedName: string;
+	label: string;
+	isEdited: true;
 	isUpsideDown: false;
 }>;
 
@@ -123,7 +124,8 @@ export function NotesText(props: { session: Session; pageText?: PageText }) {
 								<Text
 									text={shown()}
 									prompt={undefined}
-									editedName={t("notes.name")}
+									label={t("notes.name")}
+									isEdited={true}
 									isUpsideDown={false}
 								/>
 							);

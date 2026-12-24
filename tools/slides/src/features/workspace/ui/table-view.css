@@ -1,0 +1,65 @@
+/* Rows are as high as the file says, or as high as their text where that takes more. */
+.table-view {
+	position: relative;
+	display: grid;
+	/* Keeps the borders, which lie over the cells beside them, below what lies over the slide. */
+	isolation: isolate;
+}
+
+.table-view__cell {
+	position: relative;
+	display: grid;
+	min-inline-size: 0;
+	background: no-repeat center / 100% 100%;
+}
+
+.table-view__cell[data-cell] {
+	cursor: text;
+}
+
+.table-view__cell .object-text {
+	position: static;
+}
+
+.table-view__borders {
+	position: absolute;
+	z-index: 1;
+	pointer-events: none;
+}
+
+.table-view__cell--selected::after {
+	position: absolute;
+	z-index: 1;
+	inset: 0;
+	content: "";
+	background: color-mix(in srgb, var(--openware-accent) 30%, transparent);
+	pointer-events: none;
+}
+
+/* The table's edges, which select and move it, as a press inside of it goes to a cell. */
+.table-view__edge {
+	position: absolute;
+	z-index: 2;
+	inset: -4px;
+	cursor: move;
+}
+
+.table-view__edge--top {
+	inset-block-end: auto;
+	block-size: 8px;
+}
+
+.table-view__edge--bottom {
+	inset-block-start: auto;
+	block-size: 8px;
+}
+
+.table-view__edge--left {
+	right: auto;
+	inline-size: 8px;
+}
+
+.table-view__edge--right {
+	left: auto;
+	inline-size: 8px;
+}

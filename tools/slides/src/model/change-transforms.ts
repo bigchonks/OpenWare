@@ -2,6 +2,7 @@ import { changeObjects } from "./change-objects.ts";
 import { withFittedGroups } from "./group-frame.ts";
 import { frameElements } from "./object-frame.ts";
 import type { DrawnObject } from "./objects.ts";
+import { withTableFilling } from "./table-element.ts";
 import { withinTurn } from "./turn-point.ts";
 import {
 	childElements,
@@ -69,7 +70,8 @@ export function changeTransforms(
 ): void {
 	const changed = new Set<XmlElement>();
 	const changeObject = (_: XmlElement, { object }: { readonly object: DrawnObject }) => {
-		const made = withTransform(object, changeFor(object));
+		const moved = withTransform(object, changeFor(object));
+		const made = withTableFilling(moved, object.source);
 		changed.add(made);
 		return made;
 	};
