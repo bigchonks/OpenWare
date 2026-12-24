@@ -8,14 +8,7 @@ import {
 	previousWord,
 } from "../../model/boundaries.ts";
 import type { Command, Commands } from "../../model/command.ts";
-import {
-	applyEdit,
-	currentDocument,
-	mode,
-	select,
-	selection,
-	typingFormat,
-} from "../../model/document.ts";
+import { applyEdit, currentDocument, mode, selection, typingFormat } from "../../model/document.ts";
 import type { Drawing } from "../../model/drawing.ts";
 import { cleanText } from "../../model/edit-inline.ts";
 import {
@@ -28,45 +21,20 @@ import {
 } from "../../model/edit-text.ts";
 import { readInline } from "../../model/inline.ts";
 import type { AnchoredDrawing, OpenDocument } from "../../model/open-document.ts";
-import { lengthOf, paragraphAt, storyAt, type Where } from "../../model/places.ts";
+import { isCell, lengthOf, paragraphAt } from "../../model/places.ts";
 import { isEmpty, rangeOf, type TextSelection } from "../../model/selection.ts";
 import { rangeText } from "../../model/state.ts";
 import type { ParagraphBlock } from "../../model/stories.ts";
+import { goToNextCell } from "../../model/table-cells.ts";
+import { applyTyping } from "../../model/typing.ts";
 import { t } from "../../text.ts";
 
 const TARGETS = ["character-after", "character-before", "word-after", "word-before"] as const;
 
 type Target = (typeof TARGETS)[number];
 
-/** How long after a letter the next one still belongs to the same change, in milliseconds. */
-const TYPING_PAUSE = 1000;
-
-/** Where and when the last letter was typed, and all that was typed in its change. */
-let lastLetter:
-	| { readonly at: TextSelection; readonly time: number; readonly typed: string }
-	| undefined;
-
 function paragraphOf(document: OpenDocument, selected: TextSelection): ParagraphBlock {
 	return paragraphAt(document, { in: selected.in, ...selected.head });
-}
-
-/** Selects what the cell after the one a cursor is in holds, or leaves it in the table's last cell. */
-function goToNextCell(document: OpenDocument, where: Where): void {
-	if (where === null || !("table" in where)) return;
-	const around = storyAt(document, where.in ?? null);
-	const cells = (around.tables[where.table - 1]?.rows ?? [])
-		.flatMap((row) => row.cells)
-		.filter((cell) => !cell.continues);
-	const here = storyAt(document, where);
-	const next = cells[cells.findIndex((cell) => cell.story === here) + 1]?.story;
-	const last = next?.paragraphs.at(-1);
-	if (next === undefined || last === undefined) return;
-	select({
-		kind: "text",
-		in: next.where,
-		anchor: { paragraph: 1, offset: 0 },
-		head: { paragraph: last.number, offset: lengthOf(last) },
-	});
 }
 
 /** What a key does at a cursor instead of typing its character, or undefined when it types it. */
@@ -84,37 +52,15 @@ function keyChange(
 	return indents ? indentParagraph(document, paragraph) : undefined;
 }
 
-/** What the change that a letter goes on with has typed so far, or undefined for one that starts its own. */
-function typedBefore(selected: TextSelection, text: string): string | undefined {
-	if (lastLetter?.at !== selected || !/^[^\n]$/u.test(text)) return undefined;
-	return Date.now() - lastLetter.time < TYPING_PAUSE ? lastLetter.typed : undefined;
-}
-
-/** Types what an earlier change typed, as a change of its own. */
-function typeAgain(text: string): void {
-	lastLetter = undefined;
-	typeOverSelection(text);
-}
-
 function typeText(document: OpenDocument, selected: TextSelection, text: string): void {
-	if (text === "\t" && selected.in !== null && "table" in selected.in) {
-		goToNextCell(document, selected.in);
+	if (text === "\t" && isCell(selected.in)) {
+		goToNextCell();
 		return;
 	}
 	const change =
 		keyChange(document, selected, text) ??
 		replaceRange(document, rangeOf(selected), text, typingFormat());
-	const before = typedBefore(selected, text);
-	const typed = `${before ?? ""}${text}`;
-	applyEdit({
-		...change,
-		name: t("change.typing"),
-		joins: before !== undefined,
-		repeat: () => typeAgain(typed),
-	});
-	const after = selection();
-	const isLetter = after.kind === "text" && /^[^\n]$/u.test(text);
-	lastLetter = isLetter ? { at: after, time: Date.now(), typed } : undefined;
+	applyTyping(change, text, typeOverSelection);
 }
 
 /** The object with a name and the one it is in, if any. */

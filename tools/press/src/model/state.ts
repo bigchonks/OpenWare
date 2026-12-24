@@ -1,4 +1,5 @@
 import type {
+	PressCell,
 	PressIn,
 	PressObject,
 	PressPage,
@@ -27,6 +28,7 @@ import type { OpenDocument } from "./open-document.ts";
 import { storyAt } from "./places.ts";
 import { rangeOf, type Selection } from "./selection.ts";
 import { type ParagraphBlock, paragraphsWithin, type Story, type TableBlock } from "./stories.ts";
+import { tableOptions } from "./table-options.ts";
 import { type TextFormat, textFormat } from "./text-look.ts";
 
 // The state as this build answers it: the core's fields, without those that features still to come add.
@@ -40,11 +42,12 @@ interface ParagraphState
 	readonly mark: TextFormat;
 }
 
-interface TableState extends Pick<PressTable, "kind" | "style" | "page"> {
+interface TableState
+	extends Pick<PressTable, "kind" | "style" | "page" | "left" | "top" | "width" | "options"> {
 	readonly rows: readonly { readonly cells: readonly CellState[] }[];
 }
 
-interface CellState {
+interface CellState extends Pick<PressCell, "width"> {
 	readonly blocks: readonly BlockState[];
 }
 
@@ -111,15 +114,19 @@ function tableState(layout: Layout, table: TableBlock): TableState {
 	const { styles } = layout.document.looks;
 	const [first] = table.rows.flatMap((row) => row.cells);
 	const name = styles.nameOf(first?.story.tableStyle);
+	const { left = 0, top = 0, frame } = layout.tables.get(table) ?? {};
 	return {
 		kind: "table",
 		style: name === undefined || name === "Normal Table" ? "Table Normal" : name,
-		rows: table.rows.map((row) => ({
-			cells: row.cells.map((cell) => ({
+		rows: table.rows.map((row, index) => ({
+			cells: row.cells.map((cell, at) => ({
 				blocks: cell.continues ? [] : blockStates(layout, cell.story),
+				width: frame?.rows[index]?.cells[at]?.width ?? 0,
 			})),
 		})),
 		page: pageOf(layout, first?.story.paragraphs[0]),
+		...{ left, top, width: frame?.width ?? 0 },
+		options: tableOptions(table.element),
 	};
 }
 

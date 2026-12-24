@@ -1,0 +1,51 @@
+.insert-table-dialog {
+	inline-size: min(28rem, 100%);
+}
+
+.insert-table-dialog__form {
+	display: grid;
+	gap: var(--openware-space-3);
+}
+
+.insert-table-dialog :is(h2, p) {
+	margin: 0;
+	overflow-wrap: anywhere;
+}
+
+.insert-table-dialog label {
+	display: flex;
+	align-items: center;
+	gap: var(--openware-space-2);
+}
+
+.insert-table-dialog .insert-table-dialog__count {
+	justify-content: space-between;
+}
+
+.insert-table-dialog :is([type="number"], [role="spinbutton"]) {
+	inline-size: 8rem;
+}
+
+.insert-table-dialog__autofit {
+	display: grid;
+	gap: var(--openware-space-2);
+	min-inline-size: 0;
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+
+.insert-table-dialog__autofit legend {
+	padding: 0 0 var(--openware-space-2);
+	color: var(--openware-text-muted);
+	font-size: var(--openware-font-size-sm);
+}
+
+.insert-table-dialog__choice {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--openware-space-2);
+	min-block-size: var(--openware-control-height);
+}

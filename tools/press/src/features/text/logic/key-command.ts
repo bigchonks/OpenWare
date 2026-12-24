@@ -35,8 +35,17 @@ const COMMANDS: Readonly<Record<string, KeyCommand>> = {
 	Escape: { command: "select.none" },
 };
 
-/** The command that keys pressed in the document run, or undefined for keys that are not the document's. */
-export function keyCommand(keys: string): KeyCommand | undefined {
+/** What Tab does in a cell of a table. */
+const CELL_COMMANDS: Readonly<Record<string, KeyCommand>> = {
+	Tab: { command: "table.next-cell" },
+	"Shift+Tab": { command: "table.previous-cell" },
+	"Ctrl+Tab": { command: "table.type-tab" },
+};
+
+/** The command that keys pressed in the document, or with `isInCell` in a table of it, run, or undefined for keys that are not the document's. */
+export function keyCommand(keys: string, isInCell = false): KeyCommand | undefined {
+	const inCell = isInCell ? CELL_COMMANDS[keys] : undefined;
+	if (inCell !== undefined) return inCell;
 	const to = MOVES[keys.replace("Shift+", "")];
 	if (to === undefined) return COMMANDS[keys];
 	const args = keys.includes("Shift+") ? { to, extend: true } : { to };

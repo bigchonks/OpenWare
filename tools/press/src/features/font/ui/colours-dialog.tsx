@@ -1,4 +1,5 @@
 import { createEffect, createSignal, createUniqueId, For, Show } from "solid-js";
+import { DialogButtons } from "../../../shared/ui/dialog-buttons.tsx";
 import { t } from "../../../text.ts";
 import { closeColours, colourRequest } from "../state.ts";
 import { CustomColour } from "./custom-colour.tsx";
@@ -89,14 +90,7 @@ export function ColoursDialog() {
 						<Sample name={t("colours.new")} colour={colour()} />
 						<Sample name={t("colours.current")} colour={colourRequest()?.current ?? colour()} />
 					</p>
-					<div class="colours-dialog__buttons">
-						<button type="button" class="primary" onClick={accept}>
-							{t("button.ok")}
-						</button>
-						<button type="button" onClick={() => closeColours()}>
-							{t("button.cancel")}
-						</button>
-					</div>
+					<DialogButtons onAccept={accept} onCancel={closeColours} />
 				</div>
 			</div>
 		</dialog>

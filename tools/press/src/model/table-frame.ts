@@ -1,3 +1,4 @@
+import { fittedColumns } from "./fitted-columns.ts";
 import type { Looks } from "./looks.ts";
 import { layered, type Properties, propertiesOf } from "./properties.ts";
 import type { TableBlock, TableCell, TableRow } from "./stories.ts";
@@ -46,6 +47,31 @@ const OTHER_NAMES: Sides<string> = { top: "top", bottom: "bottom", left: "start"
 
 const LEAST_COLUMN = 2;
 
+/** The room for text in a column that fits its contents and holds none. */
+const LEAST_TEXT = 6;
+
+/** What a table is laid out in. */
+interface TableRoom {
+	/** The width of the column it is in. */
+	readonly width: number;
+	/** The width that the text of a cell takes when none of its lines wraps. */
+	textWidth(cell: TableCell): number;
+}
+
+/** The width of a table that is a share of its column, as part of that, or undefined for another. */
+function shareOf(width: XmlElement | undefined): number | undefined {
+	const written = width?.attributes["w:w"] ?? "";
+	const value = numberAttribute(width, "w:w", 0);
+	const share = written.endsWith("%") ? value / 100 : value / 5000;
+	const isShare = written.endsWith("%") || width?.attributes["w:type"] === "pct";
+	return isShare && share > 0 ? share : undefined;
+}
+
+/** Whether a width is left to what stands in the table or cell. */
+function isAutomatic(width: XmlElement | undefined): boolean {
+	return width?.attributes["w:type"] === "auto";
+}
+
 function sideOf(holder: XmlElement | undefined, side: Side): XmlElement | undefined {
 	return findChild(holder, `w:${side}`) ?? findChild(holder, `w:${OTHER_NAMES[side]}`);
 }
@@ -69,13 +95,43 @@ class FrameReader {
 	private readonly properties: Properties;
 	private readonly columns: readonly number[];
 
-	constructor(table: TableBlock, looks: Looks, width: number) {
+	constructor(table: TableBlock, looks: Looks, room: TableRoom) {
 		const own = propertiesOf(findChild(table.element, "w:tblPr"));
 		const style = own.get("w:tblStyle")?.attributes["w:val"];
 		this.table = table;
 		this.theme = looks.theme;
 		this.properties = layered(looks.styles.table(style, "w:tblPr"), own);
-		this.columns = this.readColumns(width);
+		this.columns = this.fitsContents ? this.fitColumns(room) : this.readColumns(room.width);
+	}
+
+	private get cells(): TableCell[] {
+		return this.table.rows.flatMap((row) => row.cells);
+	}
+
+	/** Whether its columns are as wide as what they hold, as with AutoFit to contents. */
+	private get fitsContents(): boolean {
+		const isFixed = this.properties.get("w:tblLayout")?.attributes["w:type"] === "fixed";
+		if (isFixed || !isAutomatic(this.properties.get("w:tblW"))) return false;
+		return this.cells.every(({ element }) => isAutomatic(findChild(element, "w:tcPr/w:tcW")));
+	}
+
+	/** The width that a cell asks of each column it spans. */
+	private wantedBy(cell: TableCell, textWidth: TableRoom["textWidth"]): number[] {
+		const { left, right } = this.margins(cell.element);
+		const text = cell.continues ? 0 : textWidth(cell);
+		const needed = left + right + Math.max(LEAST_TEXT, text);
+		return Array.from({ length: cell.span }, () => needed / cell.span);
+	}
+
+	private fitColumns({ width, textWidth }: TableRoom): number[] {
+		const wanted: number[] = [];
+		for (const { cells } of this.table.rows) {
+			const asked = cells.flatMap((cell) => this.wantedBy(cell, textWidth));
+			for (const [column, needed] of asked.entries()) {
+				wanted[column] = Math.max(wanted[column] ?? 0, needed);
+			}
+		}
+		return fittedColumns(wanted, width);
 	}
 
 	private readColumns(width: number): number[] {
@@ -87,7 +143,10 @@ class FrameReader {
 		);
 		const known = columns.length >= count && columns.every((each) => each > 0);
 		if (!known) return Array.from({ length: count }, () => Math.max(LEAST_COLUMN, width / count));
-		return columns.map((each) => Math.min(1584, Math.max(LEAST_COLUMN, each)));
+		const share = shareOf(this.properties.get("w:tblW"));
+		const written = columns.reduce((total, each) => total + each, 0);
+		const scale = share === undefined ? 1 : (width * share) / written;
+		return columns.map((each) => Math.min(1584, Math.max(LEAST_COLUMN, each * scale)));
 	}
 
 	private get width(): number {
@@ -166,7 +225,7 @@ class FrameReader {
 	}
 }
 
-/** Reads where the cells of a table stand and what is drawn round them, in a column `width` wide. */
-export function readTableFrame(table: TableBlock, looks: Looks, width: number): TableFrame {
-	return new FrameReader(table, looks, width).read(width);
+/** Reads where the cells of a table stand and what is drawn round them. */
+export function readTableFrame(table: TableBlock, looks: Looks, room: TableRoom): TableFrame {
+	return new FrameReader(table, looks, room).read(room.width);
 }

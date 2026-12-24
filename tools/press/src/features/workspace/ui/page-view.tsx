@@ -1,9 +1,9 @@
 import { createSignal, Index, type JSX, onCleanup, onMount, Show } from "solid-js";
 import type { LaidPage, PlacedObject } from "../../../model/layout.ts";
 import { points } from "../../../shared/points.ts";
-import { CellView } from "./cell-view.tsx";
-import { type LineLayer, LineView } from "./line-view.tsx";
+import type { LineLayer } from "./line-view.tsx";
 import { ObjectView } from "./object-view.tsx";
+import { PageText } from "./page-text.tsx";
 import "./page-view.css";
 
 /** How far outside the window a page is drawn already, so that scrolling meets no empty ones. */
@@ -19,10 +19,7 @@ function PageContent(props: { page: LaidPage; lineLayer: LineLayer }) {
 			<Index each={behind()}>
 				{(object) => <ObjectView placed={object()} lineLayer={props.lineLayer} />}
 			</Index>
-			<Index each={props.page.cells}>{(cell) => <CellView cell={cell()} />}</Index>
-			<Index each={props.page.lines}>
-				{(line) => <LineView placed={line()} layer={props.lineLayer} />}
-			</Index>
+			<PageText placed={props.page} lineLayer={props.lineLayer} />
 			<Index each={others()}>
 				{(object) => <ObjectView placed={object()} lineLayer={props.lineLayer} />}
 			</Index>

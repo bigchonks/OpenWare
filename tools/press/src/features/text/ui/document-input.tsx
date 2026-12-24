@@ -1,6 +1,7 @@
 import type { HeadlessSession } from "@openware/tool-sdk/headless";
 import { createEffect, createSignal, type JSX, on, onMount } from "solid-js";
 import { mode, openings, selection } from "../../../model/document.ts";
+import { cursorCell } from "../../../model/table-cells.ts";
 import { focusDocument } from "../../../shared/focus-document.ts";
 import { pressedKeys } from "../../../shared/pressed-keys.ts";
 import { t } from "../../../text.ts";
@@ -63,7 +64,8 @@ function clipboardHandlers(session: HeadlessSession) {
 /** The commands that keys and the browser's other inputs run. */
 function typingHandlers(session: HeadlessSession) {
 	const onKeyDown = (event: KeyboardEvent) => {
-		const command = event.isComposing ? undefined : keyCommand(pressedKeys(event));
+		if (event.isComposing) return;
+		const command = keyCommand(pressedKeys(event), cursorCell() !== undefined);
 		if (command === undefined) return;
 		event.preventDefault();
 		void session.run(command.command, command.args);

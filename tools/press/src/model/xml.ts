@@ -36,7 +36,9 @@ export function childrenNamed(parent: XmlElement | undefined, name: string): Xml
 export function findChild(parent: XmlElement | undefined, path: string): XmlElement | undefined {
 	let found = parent;
 	for (const name of path.split("/")) {
-		found = childElements(found).find((child) => child.name === name);
+		found = found?.children.find(
+			(node): node is XmlElement => typeof node !== "string" && node.name === name,
+		);
 	}
 	return found;
 }

@@ -21,6 +21,13 @@ describe("keyCommand", () => {
 		});
 	});
 
+	it("goes through the cells of a table with Tab", () => {
+		expect(keyCommand("Tab")).toEqual({ command: "text.type", args: { text: "\t" } });
+		expect(keyCommand("Tab", true)).toEqual({ command: "table.next-cell" });
+		expect(keyCommand("Shift+Tab", true)).toEqual({ command: "table.previous-cell" });
+		expect(keyCommand("Ctrl+Tab", true)).toEqual({ command: "table.type-tab" });
+	});
+
 	it("leaves other keys to the browser and the menus", () => {
 		for (const keys of ["Shift+Tab", "Ctrl+S", "A"]) expect(keyCommand(keys)).toBeUndefined();
 	});

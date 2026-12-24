@@ -1,7 +1,19 @@
-import { createEffect, createSignal, createUniqueId, For, Match, Show, Switch } from "solid-js";
+import {
+	createEffect,
+	createSignal,
+	createUniqueId,
+	For,
+	Index,
+	Match,
+	Show,
+	Switch,
+} from "solid-js";
 import type { MenuAction } from "../../model/menu-action.ts";
 import { moveInRows } from "../move-in-rows.ts";
 import "./menu-list.css";
+
+/** How many sizes of a table stand in a row of their grid. */
+const SIZES_IN_ROW = 10;
 
 /** The items of a list that can be chosen, without those of its submenus. */
 function itemsOf(list: HTMLElement): HTMLElement[] {
@@ -117,6 +129,47 @@ function ItemGroup(props: ItemProps) {
 	);
 }
 
+/** The sizes a table can have as a grid of its cells: the one pointed at lights those it inserts, and its name shows above. */
+function SizeGrid(props: ItemProps) {
+	const [lit, setLit] = createSignal<number>();
+	const sizes = () => props.action.sizes ?? [];
+	const isLit = (at: number) => {
+		const corner = lit() ?? -1;
+		const isAbove = Math.floor(at / SIZES_IN_ROW) <= Math.floor(corner / SIZES_IN_ROW);
+		return isAbove && at % SIZES_IN_ROW <= corner % SIZES_IN_ROW;
+	};
+	return (
+		<>
+			<p class="menu-list__heading" aria-hidden="true">
+				{sizes()[lit() ?? -1]?.label ?? props.action.label}
+			</p>
+			<fieldset
+				class="menu-list__sizes"
+				aria-label={props.action.label}
+				onFocusOut={() => setLit(undefined)}
+			>
+				<Index each={sizes()}>
+					{(size, at) => (
+						<button
+							type="button"
+							role="menuitem"
+							tabindex="-1"
+							class="menu-list__size"
+							classList={{ "menu-list__size--lit": isLit(at) }}
+							aria-label={size().label}
+							disabled={size().disabled}
+							onMouseDown={(event) => event.preventDefault()}
+							onPointerEnter={(event) => event.currentTarget.focus()}
+							onFocus={() => setLit(at)}
+							onClick={() => props.onChoose(size())}
+						/>
+					)}
+				</Index>
+			</fieldset>
+		</>
+	);
+}
+
 /** An item that opens a submenu on a click, Enter, Right Arrow or hovering, until the focus leaves both. */
 function SubmenuItem(props: ItemProps) {
 	const [open, setOpen] = createSignal(false);
@@ -163,6 +216,23 @@ function SubmenuItem(props: ItemProps) {
 	);
 }
 
+/** An action as what it is shows: an item, one with a submenu, or a group or grid of items. */
+function Entry(props: ItemProps) {
+	return (
+		<Switch fallback={<Item action={props.action} onChoose={props.onChoose} />}>
+			<Match when={props.action.submenu !== undefined}>
+				<SubmenuItem action={props.action} onChoose={props.onChoose} />
+			</Match>
+			<Match when={props.action.sizes !== undefined}>
+				<SizeGrid action={props.action} onChoose={props.onChoose} />
+			</Match>
+			<Match when={(props.action.colours ?? props.action.group) !== undefined}>
+				<ItemGroup action={props.action} onChoose={props.onChoose} />
+			</Match>
+		</Switch>
+	);
+}
+
 /** A menu's list of actions, which takes the focus as it opens and closes on Escape. */
 export function MenuList(props: {
 	id?: string;
@@ -201,16 +271,7 @@ export function MenuList(props: {
 		>
 			<Show when={props.open}>
 				<For each={props.actions}>
-					{(action) => (
-						<Switch fallback={<Item action={action} onChoose={props.onChoose} />}>
-							<Match when={action.submenu !== undefined}>
-								<SubmenuItem action={action} onChoose={props.onChoose} />
-							</Match>
-							<Match when={(action.colours ?? action.group) !== undefined}>
-								<ItemGroup action={action} onChoose={props.onChoose} />
-							</Match>
-						</Switch>
-					)}
+					{(action) => <Entry action={action} onChoose={props.onChoose} />}
 				</For>
 			</Show>
 		</div>

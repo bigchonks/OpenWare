@@ -3,7 +3,7 @@ import { nextCharacter, nextWord, previousCharacter, previousWord } from "./boun
 import { readInline } from "./inline.ts";
 import type { Layout, PlacedLine } from "./layout.ts";
 import { offsetToX, xToOffset } from "./lines.ts";
-import { isCell, lengthOf, paragraphAt, storyAt } from "./places.ts";
+import { isCell, lengthOf, paragraphAt, sameWhere, storyAt, type Where } from "./places.ts";
 import { type ParagraphBlock, paragraphsWithin, type Story } from "./stories.ts";
 
 /** Where a movement key takes the cursor, as text.move names it. */
@@ -127,6 +127,12 @@ function depthPast(line: PlacedLine, from: PlacedLine, direction: Direction): nu
 	return ((line.page - from.page) * 100_000 + line.top - from.top) * direction;
 }
 
+/** Whether two texts are cells side by side in one row. */
+function areBeside(one: Where, other: Where): boolean {
+	if (!isCell(one) || !isCell(other) || one.column === other.column) return false;
+	return sameWhere({ ...one, column: 0 }, { ...other, column: 0 });
+}
+
 function moveLine(journey: Journey, direction: Direction): PressPlace {
 	const { layout, from, goal } = journey;
 	const line = lineAt(layout, from);
@@ -134,8 +140,13 @@ function moveLine(journey: Journey, direction: Direction): PressPlace {
 	const beside = layout.lines.get(line.box.block) ?? [];
 	const inParagraph = beside[beside.indexOf(line) + direction];
 	if (inParagraph !== undefined) return placeOnLine(inParagraph, goal);
-	const past = linesAround(journey, line).filter((each) => isPast(each, line, direction));
-	const nearest = Math.min(...past.map((each) => depthPast(each, line, direction)));
+	const past = linesAround(journey, line)
+		.filter((each) => isPast(each, line, direction))
+		.filter((each) => !areBeside(line.box.block.story.where, each.box.block.story.where));
+	const nearest = past.reduce(
+		(least, each) => Math.min(least, depthPast(each, line, direction)),
+		Number.POSITIVE_INFINITY,
+	);
 	const row = past.filter((each) => depthPast(each, line, direction) < nearest + 4);
 	const closest = row.sort((a, b) => sideDistance(a, goal) - sideDistance(b, goal))[0];
 	return closest === undefined ? from : placeOnLine(closest, goal);

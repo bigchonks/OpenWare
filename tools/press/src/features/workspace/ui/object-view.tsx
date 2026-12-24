@@ -1,10 +1,10 @@
-import { For, Index, type JSX, Show } from "solid-js";
+import { For, type JSX, Show } from "solid-js";
 import type { Drawing } from "../../../model/drawing.ts";
 import type { PlacedObject } from "../../../model/layout.ts";
 import { points } from "../../../shared/points.ts";
-import { CellView } from "./cell-view.tsx";
-import { type LineLayer, LineView } from "./line-view.tsx";
+import type { LineLayer } from "./line-view.tsx";
 import { ObjectShape } from "./object-shape.tsx";
+import { PageText } from "./page-text.tsx";
 import "./object-view.css";
 
 /** The kinds of object that Press shows only the place of so far. */
@@ -65,10 +65,7 @@ export function ObjectView(props: { placed: PlacedObject; lineLayer: LineLayer }
 				class="object-view__text"
 				style={{ left: points(-props.placed.left), top: points(-props.placed.top) }}
 			>
-				<Index each={props.placed.cells}>{(cell) => <CellView cell={cell()} />}</Index>
-				<Index each={props.placed.lines}>
-					{(line) => <LineView placed={line()} layer={props.lineLayer} />}
-				</Index>
+				<PageText placed={props.placed} lineLayer={props.lineLayer} />
 			</div>
 		</DrawingView>
 	);

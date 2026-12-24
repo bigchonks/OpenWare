@@ -13,8 +13,7 @@
 
 .colours-dialog__tabs,
 .colours-dialog__end,
-.colours-dialog__preview,
-.colours-dialog__buttons {
+.colours-dialog__preview {
 	display: flex;
 	gap: var(--openware-space-2);
 }

@@ -80,6 +80,12 @@ const MOST_NESTED = 8;
 
 const broken = new WeakMap<ParagraphData, Broken>();
 
+/** A width at which no line wraps. */
+const UNWRAPPED = 1e6;
+
+/** The width of each paragraph's longest line when none wraps, with the fonts of a version. */
+const unwrapped = new WeakMap<ParagraphData, { version: number; width: number }>();
+
 /** Whether a paragraph's line stays on the page of the one after it: the last with the next paragraph, and without widows no line alone. */
 function keepsNext(look: ParagraphLook, at: number, last: number): boolean {
 	if (at === last) return look.keepNext;
@@ -183,6 +189,29 @@ export class Flow {
 		};
 	}
 
+	/** The width of a paragraph, its indents included, when none of its lines wraps. */
+	private unwrappedWidth(block: ParagraphBlock): number {
+		const data = this.looks.paragraph(block);
+		const version = fontVersion();
+		const known = unwrapped.get(data);
+		if (known?.version === version) return known.width;
+		const { left, right, firstLine } = data.look.indent;
+		const lines = this.breakParagraph(block, UNWRAPPED).lines.map((line) => line.width);
+		const width = left + right + Math.max(0, firstLine) + Math.max(0, ...lines);
+		unwrapped.set(data, { version, width });
+		return width;
+	}
+
+	/** The frame of a table in a column `width` wide. */
+	private frameOf(table: TableBlock, width: number): TableFrame {
+		const widthOf = (block: Block): number =>
+			block.kind === "table" ? this.frameOf(block, 0).width : this.unwrappedWidth(block);
+		return readTableFrame(table, this.looks, {
+			width,
+			textWidth: ({ story }) => Math.max(0, ...story.blocks.map(widthOf)),
+		});
+	}
+
 	private cellBox(cell: TableCell, frame: CellFrame, depth: number): CellBox {
 		if (cell.continues) return { frame, boxes: [] };
 		const { left, right } = frame.margins;
@@ -191,7 +220,7 @@ export class Flow {
 	}
 
 	private rowBoxes(table: TableBlock, width: number, depth: number): RowBox[] {
-		const frame = readTableFrame(table, this.looks, width);
+		const frame = this.frameOf(table, width);
 		return table.rows.map((row, index) => {
 			const cells = row.cells.map((cell, at) => {
 				const place = frame.rows[index]?.cells[at];

@@ -20,7 +20,8 @@
 	font-size: var(--openware-font-size-sm);
 }
 
-.menu-list__colours {
+.menu-list__colours,
+.menu-list__sizes {
 	display: grid;
 	grid-template-columns: repeat(10, var(--openware-space-5));
 	gap: var(--openware-space-1);
@@ -48,4 +49,28 @@
 /* A coloured item is no item with a text, which would keep room for a check mark. */
 .menu__list .menu-list__colours .menu-list__colour::before {
 	content: none;
+}
+
+.menu-list__sizes {
+	gap: 0;
+	padding: var(--openware-space-1) var(--openware-space-3) var(--openware-space-2);
+}
+
+.menu__list .menu-list__sizes .menu-list__size {
+	min-block-size: 0;
+	block-size: var(--openware-space-5);
+	padding: 0;
+	border: 1px solid var(--openware-surface-raised);
+	border-radius: 0;
+	background: var(--openware-surface-sunken);
+	box-shadow: inset 0 0 0 1px var(--openware-border-strong);
+}
+
+.menu__list .menu-list__sizes .menu-list__size:disabled {
+	box-shadow: inset 0 0 0 1px var(--openware-border);
+}
+
+.menu__list .menu-list__sizes .menu-list__size--lit {
+	background: var(--openware-accent-subtle);
+	box-shadow: inset 0 0 0 1px var(--openware-accent);
 }

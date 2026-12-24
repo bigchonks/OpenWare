@@ -5,7 +5,8 @@ import { fontVersion } from "./fonts.ts";
 import type { AnchoredDrawing, OpenDocument, OpenSection } from "./open-document.ts";
 import { Paginator } from "./paginate.ts";
 import { drawnMargins } from "./sections.ts";
-import { type ParagraphBlock, paragraphsWithin, type Story } from "./stories.ts";
+import { type ParagraphBlock, paragraphsWithin, type Story, type TableBlock } from "./stories.ts";
+import type { TableFrame } from "./table-frame.ts";
 
 /** A line where it stands on its page, in points from the page's top-left corner. */
 export interface PlacedLine {
@@ -19,10 +20,21 @@ export interface PlacedLine {
 
 /** A cell's frame where it stands on its page. */
 export interface PlacedCell {
+	readonly table: TableBlock;
+	/** Its row and its place in that, from 1. */
+	readonly row: number;
+	readonly column: number;
 	readonly frame: Extract<Box, { kind: "row" }>["cells"][number]["frame"];
 	readonly left: number;
 	readonly top: number;
 	readonly height: number;
+}
+
+/** Where a table starts, on the first page that shows it. */
+interface PlacedTable {
+	readonly left: number;
+	readonly top: number;
+	readonly frame: TableFrame;
 }
 
 /** An object where it stands on its page. */
@@ -61,6 +73,7 @@ export interface Layout {
 	readonly pages: readonly LaidPage[];
 	/** The first page that shows each line of a paragraph, by the paragraph. */
 	readonly lines: ReadonlyMap<ParagraphBlock, readonly PlacedLine[]>;
+	readonly tables: ReadonlyMap<TableBlock, PlacedTable>;
 	/** The objects not inside others, each on the first page that shows it. */
 	readonly objects: readonly PlacedObject[];
 	labelOf(paragraph: ParagraphBlock): string | undefined;
@@ -99,6 +112,7 @@ class LayoutBuilder {
 	private readonly flow: Flow;
 	private readonly drafts: DraftPage[] = [];
 	private readonly byParagraph = new Map<ParagraphBlock, PlacedLine[]>();
+	private readonly byTable = new Map<TableBlock, PlacedTable>();
 	private readonly byObject = new Map<AnchoredDrawing, PlacedObject>();
 	private readonly anchored = new Map<ParagraphBlock, AnchoredDrawing[]>();
 
@@ -131,6 +145,7 @@ class LayoutBuilder {
 			showsMarks,
 			pages: this.drafts.map((draft) => this.finishPage(draft)),
 			lines: this.byParagraph,
+			tables: this.byTable,
 			objects: [...this.byObject.values()],
 			labelOf: (paragraph) => flow.labelOf(paragraph),
 		};
@@ -175,14 +190,20 @@ class LayoutBuilder {
 	}
 
 	private placeRow(box: Extract<Box, { kind: "row" }>, target: Target, corner: Corner): void {
-		for (const { frame, boxes } of box.cells) {
+		const { table, height } = box;
+		const { top } = corner;
+		if (!this.byTable.has(table)) this.byTable.set(table, { ...corner, frame: box.frame });
+		for (const [at, { frame, boxes }] of box.cells.entries()) {
 			const left = corner.left + frame.left;
-			target.cells.push({ frame, left, top: corner.top, height: box.height });
+			const place = { table, row: box.row + 1, column: at + 1 };
+			target.cells.push({ ...place, frame, left, top, height });
 			const { margins, anchor } = frame;
-			const spare = box.height - margins.top - margins.bottom - stackHeight(boxes);
+			const spare = height - margins.top - margins.bottom - stackHeight(boxes);
 			const lower = Math.max(0, spare) * anchoredShare(anchor);
-			const place = { left: left + margins.left, top: corner.top + margins.top + lower };
-			this.placeBoxes(boxes, target, place);
+			this.placeBoxes(boxes, target, {
+				left: left + margins.left,
+				top: top + margins.top + lower,
+			});
 		}
 	}
 

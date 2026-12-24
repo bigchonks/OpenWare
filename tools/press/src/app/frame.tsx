@@ -11,6 +11,12 @@ import { HorizontalRuler, rulerAction, rulerShown } from "../features/ruler-grid
 import { openSaveAs, requestSave, SaveAsDialog, savingAs } from "../features/save/index.ts";
 import { PointerSurface, SelectionLayer } from "../features/selection/index.ts";
 import { spacingActions } from "../features/spacing/index.ts";
+import {
+	InsertTableDialog,
+	insertingTable,
+	isInTable,
+	tableActions,
+} from "../features/tables/index.ts";
 import { DocumentInput } from "../features/text/index.ts";
 import { ModeSelect } from "../features/track-changes/index.ts";
 import { UndoButtons, undoActions } from "../features/undo/index.ts";
@@ -111,6 +117,7 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Pres
 	const marks = createMemo(() => formattingMarksAction(props.session, state()));
 	const breaks = createMemo(() => breakActions(props.session, state()));
 	const pageSetup = createMemo(() => pageSetupActions(props.session, state()));
+	const tables = createMemo(() => tableActions(props.session, state()));
 	const format = () =>
 		formatMenu({
 			font: font(),
@@ -127,10 +134,13 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Pres
 			<div class="press-frame__menus">
 				<MenuButton label={t("menu.file")} actions={Object.values(file())} />
 				<MenuButton label={t("menu.edit")} actions={[...undoing().menu, select]} />
-				<MenuButton label={t("menu.insert")} actions={[breaks().insert]} />
+				<MenuButton label={t("menu.insert")} actions={[breaks().insert, tables().insert]} />
 				<MenuButton label={t("menu.format")} actions={format()} />
 				<MenuButton label={t("menu.layout")} actions={[breaks().menu, ...pageSetup()]} />
 				<MenuButton label={t("menu.view")} actions={[rulerAction()]} />
+				<Show when={isInTable()}>
+					<MenuButton label={t("tables.menu")} actions={tables().menu} />
+				</Show>
 				<p class="press-frame__document">{documentName()}</p>
 			</div>
 			<div class="press-frame__toolbars">
@@ -153,7 +163,7 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Pres
 					</button>
 				</div>
 			</div>
-			<Show when={!savingAs()}>
+			<Show when={!savingAs() && !insertingTable()}>
 				<ProblemAlert />
 			</Show>
 			<Show when={rulerShown()}>
@@ -175,6 +185,7 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Pres
 			<SaveChangesDialog onSave={(next) => requestSave(host, next)} />
 			<SaveAsDialog host={host} />
 			<ColoursDialog />
+			<InsertTableDialog session={props.session} />
 			<Shortcuts
 				actions={[
 					file(),

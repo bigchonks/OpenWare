@@ -1,0 +1,7 @@
+/* Its cells have their places on the page, so it takes no room of its own. */
+.page-text__table {
+	min-inline-size: 0;
+	margin: 0;
+	padding: 0;
+	border: 0;
+}

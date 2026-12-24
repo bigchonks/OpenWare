@@ -8,6 +8,7 @@ import { commands as pageSetup } from "./features/margins/state.ts";
 import { saveDocument, saveSettings } from "./features/save/state.ts";
 import { commands as selecting } from "./features/selection/state.ts";
 import { commands as spacing } from "./features/spacing/state.ts";
+import { isInTable, startTableChoices, commands as tables } from "./features/tables/state.ts";
 import { commands as text } from "./features/text/state.ts";
 import { commands as tracking } from "./features/track-changes/state.ts";
 import { commands as undoing } from "./features/undo/state.ts";
@@ -42,14 +43,12 @@ const COMMANDS = new Map<string, Command>(
 		...marking,
 		...breaking,
 		...pageSetup,
+		...tables,
 		...undoing,
 		...tracking,
 		"dialog.settings": { run: dialogSettings },
 	}),
 );
-
-/** What the dialog of each command that has one shows, `save` being no command of its own. */
-const DIALOGS = new Map<string, (typed: Arguments) => Arguments>([["save", saveSettings]]);
 
 /** How often the fonts a layout asks for are loaded and it is made again. */
 const MOST_LAYOUTS = 6;
@@ -57,7 +56,7 @@ const MOST_LAYOUTS = 6;
 /** The values that the dialog of the command `args` names shows, with the settings given typed into it. */
 function dialogSettings({ command, settings = {} }: Arguments): Arguments {
 	if (typeof command !== "string") throw new Error(t("problem.text", { name: "command" }));
-	const dialog = DIALOGS.get(command);
+	const dialog = command === "save" ? saveSettings : COMMANDS.get(command)?.dialog;
 	if (dialog === undefined) throw new Error(t("problem.no-dialog", { command }));
 	if (typeof settings !== "object" || settings === null || Array.isArray(settings)) {
 		throw new Error(t("problem.settings"));
@@ -91,6 +90,7 @@ function state(): PressSessionState {
 		menus: [
 			...[t("menu.file"), t("menu.edit"), t("menu.insert")],
 			...[t("menu.format"), t("menu.layout"), t("menu.view")],
+			...(isInTable() ? [t("tables.menu")] : []),
 		],
 	};
 }
@@ -126,6 +126,7 @@ function runCommand(id: string, args: Arguments): unknown {
 export async function createSession(): Promise<HeadlessSession<PressSessionState>> {
 	startSession();
 	startFontChoices();
+	startTableChoices();
 	await settleLayout();
 	return {
 		open: ([file]) =>
