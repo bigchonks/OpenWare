@@ -4,6 +4,7 @@ import { createMemo, onCleanup, onMount, Show } from "solid-js";
 import { alignmentActions } from "../features/alignment/index.ts";
 import { breakActions } from "../features/breaks/index.ts";
 import { bulletActions, definingBullet } from "../features/bullets/index.ts";
+import { contentsActions } from "../features/contents/index.ts";
 import { findActions, findTab } from "../features/find/index.ts";
 import { FontToolbar, fontActions } from "../features/font/index.ts";
 import { formattingMarksAction } from "../features/formatting-marks/index.ts";
@@ -136,6 +137,7 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Pres
 	const pageSetup = createMemo(() => pageSetupActions(props.session, state()));
 	const tables = createMemo(() => tableActions(props.session, state()));
 	const links = createMemo(() => linkActions(props.session, state()));
+	const contents = createMemo(() => contentsActions(props.session, state()));
 	const headers = createMemo(() => headerActions(props.session, state()));
 	const contextMenu = () => [...links().context(), ...(isInTable() ? tableRows().context() : [])];
 	const tableSelect = tableSelectMenu(props.session);
@@ -160,6 +162,7 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Pres
 				/>
 				<MenuButton label={t("menu.format")} actions={format().menu} />
 				<MenuButton label={t("menu.layout")} actions={[breaks().menu, ...pageSetup()]} />
+				<MenuButton label={t("menu.references")} actions={[contents().menu]} />
 				<MenuButton label={t("menu.review")} actions={[spelling().menu, wordCount()]} />
 				<MenuButton label={t("menu.view")} actions={[rulerAction()]} />
 				<Show when={isInHeader()}>
@@ -202,6 +205,7 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Pres
 					onHeader={headers().onPage()}
 					proofing={spelling().context()}
 					menu={contextMenu()}
+					contents={contents()}
 				/>
 				<Show when={isPaneOpen()}>
 					<SpellingPane session={props.session} state={state()} check={spelling().keys.checkAll} />
@@ -221,6 +225,7 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Pres
 					...format().keys,
 					breaks().keys,
 					links().keys,
+					contents().keys,
 					headers().keys,
 					{ wordCount: wordCount() },
 					spelling().keys,

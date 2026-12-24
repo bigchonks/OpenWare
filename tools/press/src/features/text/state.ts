@@ -24,6 +24,7 @@ import {
 } from "../../model/edit-text.ts";
 import { readInline } from "../../model/inline.ts";
 import type { AnchoredDrawing, OpenDocument } from "../../model/open-document.ts";
+import { placeholderAt } from "../../model/placeholders.ts";
 import { isCell, lengthOf, paragraphAt } from "../../model/places.ts";
 import { type CellSelection, isEmpty, rangeOf, type TextSelection } from "../../model/selection.ts";
 import { selectedText } from "../../model/state.ts";
@@ -55,6 +56,12 @@ function keyChange(
 	return indents ? indentParagraph(document, paragraph) : undefined;
 }
 
+/** What typed text takes the place of: the selected text, or the placeholder that the cursor is in. */
+function typingRange(document: OpenDocument, selected: TextSelection, text: string): PressRange {
+	const isText = !/^[\t\n]/.test(text);
+	return (isText ? placeholderAt(document, selected) : undefined) ?? rangeOf(selected);
+}
+
 function typeText(document: OpenDocument, selected: TextSelection, text: string): void {
 	if (text === "\t" && isCell(selected.in)) {
 		goToNextCell();
@@ -62,7 +69,7 @@ function typeText(document: OpenDocument, selected: TextSelection, text: string)
 	}
 	const change =
 		keyChange(document, selected, text) ??
-		replaceRange(document, rangeOf(selected), text, typingFormat());
+		replaceRange(document, typingRange(document, selected, text), text, typingFormat());
 	applyTyping(change, text, typeOverSelection);
 }
 

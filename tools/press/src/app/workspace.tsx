@@ -1,4 +1,5 @@
 import type { HeadlessSession } from "@openware/tool-sdk/headless";
+import { ContentsFrame, type contentsActions } from "../features/contents/index.ts";
 import { SearchMarks } from "../features/find/index.ts";
 import { LineMarks } from "../features/formatting-marks/index.ts";
 import { editHeader, setPointedHeader, shownHeader } from "../features/headers/index.ts";
@@ -20,6 +21,8 @@ export function Workspace(props: {
 	proofing: readonly MenuAction[];
 	/** What a right-click offers after Paste. */
 	menu: readonly MenuAction[];
+	/** What the buttons above a table of contents do. */
+	contents: ReturnType<typeof contentsActions>;
 }) {
 	return (
 		<div class="press-frame__workspace">
@@ -44,6 +47,11 @@ export function Workspace(props: {
 								<SelectionLayer page={page} />
 								<TableHandles session={props.session} page={page} />
 								<InsertButtons session={props.session} page={page} />
+								<ContentsFrame
+									page={page}
+									designs={props.contents.designs}
+									updateTable={props.contents.updateTable}
+								/>
 							</>
 						)}
 						lineLayer={(placed) => (

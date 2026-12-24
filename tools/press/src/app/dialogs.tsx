@@ -1,4 +1,5 @@
 import { DefineBulletDialog } from "../features/bullets/index.ts";
+import { UpdateContentsDialog } from "../features/contents/index.ts";
 import { ColoursDialog } from "../features/font/index.ts";
 import { LinkDialog } from "../features/links/index.ts";
 import { DefineNumberDialog } from "../features/numbering/index.ts";
@@ -20,6 +21,7 @@ export function Dialogs(props: { host: Host }) {
 			<InsertTableDialog session={props.host.session} />
 			<CellsDialog session={props.host.session} />
 			<LinkDialog session={props.host.session} />
+			<UpdateContentsDialog session={props.host.session} />
 			<WordCountDialog session={props.host.session} />
 		</>
 	);

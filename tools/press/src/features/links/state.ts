@@ -1,7 +1,13 @@
 import type { HeadlessSession, PressPlace, PressRange } from "@openware/tool-sdk/headless";
 import { createSignal } from "solid-js";
 import { optionalText } from "../../model/arguments.ts";
-import { type Bookmark, bookmarkNamed, bookmarksIn, withBookmark } from "../../model/bookmarks.ts";
+import {
+	type Bookmark,
+	bookmarkNamed,
+	bookmarksIn,
+	freeMarkName,
+	withBookmark,
+} from "../../model/bookmarks.ts";
 import type { Arguments, Command, Commands } from "../../model/command.ts";
 import { type CommandState, commandActions } from "../../model/command-actions.ts";
 import { setCopied } from "../../model/copied.ts";
@@ -282,21 +288,12 @@ function rangeToMark(document: OpenDocument, selected: Selection): PressRange | 
 	return { in: story.where, paragraph: number, start: 0, to: number, end };
 }
 
-/** A name for the bookmark of a copied location that no other has: _Link and nine digits. */
-function locationName(document: OpenDocument): string {
-	let name: string;
-	do {
-		name = `_Link${100_000_000 + Math.floor(Math.random() * 900_000_000)}`;
-	} while (bookmarkNamed(document, name) !== undefined);
-	return name;
-}
-
 function copyLocation(): string | undefined {
 	const document = currentDocument();
 	const selected = selection();
 	const range = rangeToMark(document, selected);
 	if (range === undefined) return undefined;
-	const name = locationName(document);
+	const name = freeMarkName("_Link", (each) => bookmarkNamed(document, each) !== undefined);
 	applyEdit({
 		name: t("links.copy-location"),
 		pack: withBookmark(document, name, range),

@@ -1,5 +1,6 @@
 import type { HeadlessSession } from "@openware/tool-sdk/headless";
 import { Show } from "solid-js";
+import type { contentsActions } from "../features/contents/index.ts";
 import { FindDialog, NavigationPane, paneOpen } from "../features/find/index.ts";
 import { IndentMarkers } from "../features/indents/index.ts";
 import { HorizontalRuler, rulerShown } from "../features/ruler-gridlines/index.ts";
@@ -18,6 +19,8 @@ export function DocumentArea(props: {
 	proofing: readonly MenuAction[];
 	/** What a right-click offers after Paste. */
 	menu: readonly MenuAction[];
+	/** What the buttons above a table of contents do. */
+	contents: ReturnType<typeof contentsActions>;
 }) {
 	return (
 		<div class="document-area">
@@ -35,6 +38,7 @@ export function DocumentArea(props: {
 					onHeader={props.onHeader}
 					proofing={props.proofing}
 					menu={props.menu}
+					contents={props.contents}
 				/>
 			</div>
 			<FindDialog session={props.session} state={props.state} />

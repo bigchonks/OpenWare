@@ -1,0 +1,27 @@
+.contents-frame {
+	position: absolute;
+	min-inline-size: 0;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	outline: 1px solid var(--openware-accent);
+	outline-offset: var(--openware-space-1);
+	pointer-events: none;
+}
+
+.contents-frame__buttons {
+	position: absolute;
+	inset-block-end: calc(100% + var(--openware-space-1));
+	inset-inline-start: calc(-1 * var(--openware-space-1));
+	z-index: 1;
+	display: flex;
+	gap: var(--openware-space-1);
+	inline-size: max-content;
+	background: var(--openware-surface-raised);
+	color: var(--openware-text);
+	border-radius: var(--openware-radius) var(--openware-radius) 0 0;
+	box-shadow: 0 0 0 1px var(--openware-accent);
+	font-family: var(--openware-font-sans);
+	font-size: var(--openware-font-size-md);
+	pointer-events: auto;
+}

@@ -1,6 +1,7 @@
 import type {
 	PressCell,
 	PressCellIn,
+	PressField,
 	PressHeaderKind,
 	PressIn,
 	PressLink,
@@ -20,6 +21,7 @@ import {
 	undoNames,
 } from "./document.ts";
 import { type Drawing, holdsObject } from "./drawing.ts";
+import { fieldResult, fieldsIn } from "./fields.ts";
 import { shownLooks } from "./format-text.ts";
 import { formattingMarks } from "./formatting-marks.ts";
 import { type HeaderPlace, type HeaderSide, headerPlace, isSameHeader } from "./header-place.ts";
@@ -341,6 +343,14 @@ function linkStates(document: OpenDocument): PressLink[] {
 	}));
 }
 
+function fieldStates(document: OpenDocument): PressField[] {
+	return fieldsIn(document).map((field) => ({
+		...{ in: field.paragraph.story.where, paragraph: field.paragraph.number, start: field.start },
+		...{ to: field.to.number, end: field.end },
+		...{ code: field.code, result: fieldResult(field), locked: field.locked, showsCode: false },
+	}));
+}
+
 /** The state of the document that is open. */
 export function documentState() {
 	const layout = currentLayout();
@@ -361,6 +371,7 @@ export function documentState() {
 		objects: orderedObjects(layout).map(objectState),
 		pages: pageStates(layout),
 		links: linkStates(document),
+		fields: fieldStates(document),
 		selection: selectionState(layout, selection()),
 		fontBoxes: fontBoxes(),
 		formattingMarks: formattingMarks(),

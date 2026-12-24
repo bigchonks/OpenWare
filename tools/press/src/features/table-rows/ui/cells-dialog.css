@@ -11,18 +11,3 @@
 	margin: 0;
 	overflow-wrap: anywhere;
 }
-
-.cells-dialog__choices {
-	display: grid;
-	gap: var(--openware-space-2);
-	min-inline-size: 0;
-	margin: 0;
-	padding: 0;
-	border: 0;
-}
-
-.cells-dialog__choices label {
-	display: flex;
-	align-items: center;
-	gap: var(--openware-space-2);
-}

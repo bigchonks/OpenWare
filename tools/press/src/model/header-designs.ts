@@ -1,5 +1,6 @@
 import { t } from "../text.ts";
 import { coreProperty } from "./core-properties.ts";
+import { fieldEnd, fieldStart } from "./field-runs.ts";
 import type { HeaderSide } from "./header-place.ts";
 import type { OfficePackage } from "./package.ts";
 import { twipsOf } from "./units.ts";
@@ -197,16 +198,7 @@ function textRun(text: string, look: XmlElement): XmlElement {
 
 /** The runs of a field that reads `result` until its page is laid out. */
 function fieldRuns(code: string, result: string, look: XmlElement): XmlElement[] {
-	const mark = (type: string) =>
-		element("w:r", {}, [look, element("w:fldChar", { "w:fldCharType": type })]);
-	const instruction = element("w:instrText", { "xml:space": "preserve" }, [` ${code} `]);
-	return [
-		mark("begin"),
-		element("w:r", {}, [look, instruction]),
-		mark("separate"),
-		textRun(result, look),
-		mark("end"),
-	];
+	return [...fieldStart(code, look), textRun(result, look), fieldEnd(look)];
 }
 
 /** The content control of a prompt, which shows the document's property where that is set. */

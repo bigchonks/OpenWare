@@ -105,14 +105,30 @@ function markIds(parent: XmlElement): string[] {
 	]);
 }
 
-/** An id that no bookmark of the document has yet. */
-function freeId({ pack, stories }: OpenDocument): number {
+/** The ids that the bookmarks of a document have. */
+function takenIds({ pack, stories }: OpenDocument): ReadonlySet<string> {
 	const filled = stories.filter((story) => !isBlank(story));
 	const parts = new Set(filled.map(({ part }) => part));
-	const taken = new Set([...parts].flatMap((part) => markIds(readPart(pack, part))));
-	let id = 0;
-	while (taken.has(String(id))) id += 1;
-	return id;
+	return new Set([...parts].flatMap((part) => markIds(readPart(pack, part))));
+}
+
+/** The first `count` ids that no bookmark of the document has yet. */
+function freeIds(document: OpenDocument, count: number): number[] {
+	const taken = takenIds(document);
+	const ids: number[] = [];
+	for (let id = 0; ids.length < count; id += 1) {
+		if (!taken.has(String(id))) ids.push(id);
+	}
+	return ids;
+}
+
+/** A hidden name for a new bookmark that is not taken: `prefix`, such as _Toc, and nine digits. */
+export function freeMarkName(prefix: string, isTaken: (name: string) => boolean): string {
+	let name: string;
+	do {
+		name = `${prefix}${100_000_000 + Math.floor(Math.random() * 900_000_000)}`;
+	} while (isTaken(name));
+	return name;
 }
 
 /** A change that puts marks into a paragraph at an offset. */
@@ -125,28 +141,49 @@ function withMarks(offset: number, marks: readonly XmlElement[]): ParagraphChang
 	};
 }
 
-/** The document's package with a bookmark on a range of its text. */
-export function withBookmark(
-	document: OpenDocument,
-	name: string,
-	{ in: where, paragraph, start, to, end }: PressRange,
-): OfficePackage {
-	const id = freeId(document);
+/** A name for a range of a document's text. */
+export interface NewBookmark {
+	readonly name: string;
+	readonly range: PressRange;
+}
+
+/** The changes to the paragraphs at the ends of a range that put a bookmark on it. */
+function markChanges(document: OpenDocument, { name, range }: NewBookmark, id: number) {
+	const { in: where, paragraph, start, to, end } = range;
 	const starting = element(START, { "w:id": id, "w:name": name });
 	const ending = element(END, { "w:id": id });
 	const story = storyAt(document, where);
 	const first = paragraphIn(story, paragraph);
 	const last = paragraphIn(story, to);
-	if (first !== last) {
-		const changes = [
-			[first, withMarks(start, [starting])],
-			[last, withMarks(end, [ending])],
-		] as const;
-		return changeParagraphs(document, new Map(changes));
+	if (first === last && start === end) {
+		return [{ block: first, change: withMarks(start, [starting, ending]) }];
 	}
-	const mark: ParagraphChange = (before) =>
-		start === end
-			? withMarks(start, [starting, ending])(before)
-			: withMarks(start, [starting])(withMarks(end, [ending])(before));
-	return changeParagraphs(document, new Map([[first, mark]]));
+	return [
+		{ block: last, change: withMarks(end, [ending]) },
+		{ block: first, change: withMarks(start, [starting]) },
+	];
+}
+
+/** The document's package with a bookmark on each of some ranges of its text. */
+export function withBookmarks(
+	document: OpenDocument,
+	added: readonly NewBookmark[],
+): OfficePackage {
+	const ids = freeIds(document, added.length);
+	const marks = added.flatMap((each, at) => markChanges(document, each, ids[at] ?? 0));
+	const changes = [...Map.groupBy(marks, ({ block }) => block)].map(([block, own]) => {
+		const change: ParagraphChange = (paragraph) =>
+			own.reduce((marked, each) => each.change(marked), paragraph);
+		return [block, change] as const;
+	});
+	return changeParagraphs(document, new Map(changes));
+}
+
+/** The document's package with a bookmark on a range of its text. */
+export function withBookmark(
+	document: OpenDocument,
+	name: string,
+	range: PressRange,
+): OfficePackage {
+	return withBookmarks(document, [{ name, range }]);
 }

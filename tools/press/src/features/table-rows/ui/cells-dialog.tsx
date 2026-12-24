@@ -1,7 +1,8 @@
 import type { HeadlessSession } from "@openware/tool-sdk/headless";
-import { createEffect, createSignal, createUniqueId, For, Show } from "solid-js";
+import { createEffect, createSignal, createUniqueId, Show } from "solid-js";
 import { problem } from "../../../model/document.ts";
 import { DialogButtons } from "../../../shared/ui/dialog-buttons.tsx";
+import { RadioChoices } from "../../../shared/ui/radio-choices.tsx";
 import { t } from "../../../text.ts";
 import { acceptCells, CELL_DIALOGS, changingCells, closeCellsDialog } from "../state.ts";
 import "./cells-dialog.css";
@@ -30,18 +31,12 @@ export function CellsDialog(props: { session: HeadlessSession }) {
 			? CELL_DIALOGS.insert.shifts.map((each) => [each, t(`table-rows.insert-${each}`)] as const)
 			: CELL_DIALOGS.delete.shifts.map((each) => [each, t(`table-rows.delete-${each}`)] as const);
 	const accept = () => void acceptCells(props.session, action(), shift());
-	const onKeyDown = (event: KeyboardEvent) => {
-		if (event.key !== "Enter" || !(event.target instanceof HTMLInputElement)) return;
-		event.preventDefault();
-		accept();
-	};
 	return (
 		<dialog
 			ref={dialog}
 			class="cells-dialog"
 			aria-labelledby={`${id}-title`}
 			onCancel={() => closeCellsDialog()}
-			onKeyDown={onKeyDown}
 		>
 			<div class="cells-dialog__form">
 				<h2 id={`${id}-title`}>{title()}</h2>
@@ -52,21 +47,13 @@ export function CellsDialog(props: { session: HeadlessSession }) {
 						</p>
 					)}
 				</Show>
-				<fieldset class="cells-dialog__choices" aria-labelledby={`${id}-title`}>
-					<For each={labels()}>
-						{([each, label]) => (
-							<label>
-								<input
-									type="radio"
-									name={id}
-									checked={shift() === each}
-									onChange={() => setShift(each)}
-								/>
-								{label}
-							</label>
-						)}
-					</For>
-				</fieldset>
+				<RadioChoices
+					label={title()}
+					choices={labels()}
+					chosen={shift()}
+					onChoose={setShift}
+					onAccept={accept}
+				/>
 				<DialogButtons onAccept={accept} onCancel={closeCellsDialog} />
 			</div>
 		</dialog>
