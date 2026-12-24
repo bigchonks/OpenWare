@@ -92,8 +92,8 @@ describe("what the program says", () => {
 describe("an address outside the window", () => {
 	it("is a page of the website for a path, and itself for a web address", () => {
 		const site = "https://openware.example";
-		expect(outsideAddress("/account?tab=security#passkeys", site)).toBe(
-			"https://openware.example/account?tab=security#passkeys",
+		expect(outsideAddress("/account?tab=security#methods", site)).toBe(
+			"https://openware.example/account?tab=security#methods",
 		);
 		expect(outsideAddress("https://example.com/help", site)).toBe("https://example.com/help");
 		expect(outsideAddress("https://example.com/help", null)).toBe("https://example.com/help");

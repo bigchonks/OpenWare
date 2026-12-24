@@ -229,7 +229,6 @@ describe("the settings", () => {
 		expect(given({ model: "" })).toContain("model");
 		expect(given({ settings: [] })).toContain("settings");
 		expect(given({ prices: { input: 1, cached: -1, output: 1 } })).toContain("prices.cached");
-		expect(given({ limits: { person: 1 } })).toContain("limits.everyone");
 	});
 
 	it("keep a saved key only for the endpoint it was entered for", () => {

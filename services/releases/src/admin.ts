@@ -32,7 +32,7 @@ export interface AdminContext {
 	now: () => Date;
 	/** Signs downloads, when a signing key is set. */
 	signer?: () => Promise<UpdateSigner | undefined>;
-	/** The accounts service, which keeps the assistant's settings. */
+	/** The accounts service, which keeps the assistant's settings and the credits of each plan. */
 	accounts?: (request: Request) => Promise<Response>;
 }
 
@@ -235,12 +235,16 @@ async function sign(context: AdminContext, request: Request): Promise<Response> 
 	return json(200, { signature });
 }
 
-/** Reads or changes the assistant's settings in the accounts service, which answers for itself. */
-async function assistant(context: AdminContext, request: Request): Promise<Response> {
+/** Reads or changes a setting the accounts service keeps, which answers for itself. */
+async function accountSetting(
+	name: string,
+	context: AdminContext,
+	request: Request,
+): Promise<Response> {
 	if (context.accounts === undefined) throw new Refusal(404, "No accounts service is connected");
 	const changes = request.method === "PUT";
 	const answer = await context.accounts(
-		new Request("https://accounts.internal/internal/assistant", {
+		new Request(`https://accounts.internal/internal/${name}`, {
 			method: request.method,
 			...(changes
 				? { headers: { "Content-Type": "application/json" }, body: await request.text() }
@@ -256,9 +260,13 @@ async function assistant(context: AdminContext, request: Request): Promise<Respo
 
 type Endpoint = (context: AdminContext, request: Request, rest: string[]) => Promise<Response>;
 
+const assistant: Endpoint = (context, request) => accountSetting("assistant", context, request);
+const credits: Endpoint = (context, request) => accountSetting("credits", context, request);
+
 /** Each endpoint under /admin/, by its first path segment and method. */
 const ENDPOINTS: Record<string, Partial<Record<string, Endpoint>>> = {
 	assistant: { GET: assistant, PUT: assistant, DELETE: assistant },
+	credits: { GET: credits, PUT: credits },
 	builds: { GET: build, HEAD: build, PUT: build },
 	state: { GET: (context) => state(context) },
 	releases: { POST: (context, request) => release(context, request) },

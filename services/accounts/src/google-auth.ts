@@ -197,7 +197,7 @@ async function disconnect(context: AccountsContext, request: Request): Promise<R
 	if (await context.store.deleteIdentity(user.id, "google")) return json(204, null);
 	if ((await context.store.identityEmail(user.id, "google")) === null)
 		throw new HttpError(404, "NOT_FOUND", "Google is not connected");
-	throw new HttpError(409, "CONFLICT", "Add a password or a passkey before disconnecting Google");
+	throw new HttpError(409, "CONFLICT", "Add a password before disconnecting Google");
 }
 
 export const GOOGLE_ROUTES: Record<string, Route> = {

@@ -11,25 +11,16 @@ const DENIED = [
 	"microphone",
 	"midi",
 	"payment",
+	"publickey-credentials-create",
+	"publickey-credentials-get",
 	"serial",
 	"usb",
 ];
 
 const deny = (features: string[]) => features.map((feature) => `${feature}=()`);
 
-/** Tools never use passkeys: accounts live in the shell (D35). */
-const TOOL_PERMISSIONS = deny([
-	...DENIED,
-	"publickey-credentials-create",
-	"publickey-credentials-get",
-]).join(", ");
-
-/** The shell signs users in with passkeys, on its own origin only. */
-const SHELL_PERMISSIONS = [
-	...deny(DENIED),
-	"publickey-credentials-create=(self)",
-	"publickey-credentials-get=(self)",
-].join(", ");
+/** What neither the shell nor a tool uses. */
+const PERMISSIONS = deny(DENIED).join(", ");
 
 /**
  * Tells browsers to use only https for an origin that is configured with it, for a year. Origins
@@ -65,7 +56,7 @@ export function toolHeaders(toolOrigin: string, shellOrigin: string): Headers {
 		"Cross-Origin-Resource-Policy": "cross-origin",
 		"X-Content-Type-Options": "nosniff",
 		"Referrer-Policy": "no-referrer",
-		"Permissions-Policy": TOOL_PERMISSIONS,
+		"Permissions-Policy": PERMISSIONS,
 		...transportSecurity(toolOrigin),
 	};
 }
@@ -96,7 +87,7 @@ export function shellHeaders(toolSources: string, shellOrigin: string): Headers 
 		"Cross-Origin-Opener-Policy": "same-origin",
 		"X-Content-Type-Options": "nosniff",
 		"Referrer-Policy": "strict-origin-when-cross-origin",
-		"Permissions-Policy": SHELL_PERMISSIONS,
+		"Permissions-Policy": PERMISSIONS,
 		...transportSecurity(shellOrigin),
 	};
 }

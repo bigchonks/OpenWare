@@ -3,9 +3,6 @@ export interface Hosting {
 	/** The Cloudflare zone every host below is on. */
 	zone: string;
 	environments: { name: string; shell_origin: string; tools_origin: string }[];
-	/** The passkey domain: every shell origin is on it. Changing it later ends every passkey. */
-	rp_id: string;
-	rp_name: string;
 	/** The host the release service answers on. */
 	release_host: string;
 	subnet_site: { host: string; coordinator_url: string; repository_url?: string };
@@ -57,7 +54,6 @@ function checkEnvironments(hosting: Hosting, zone: string): void {
 		const shell = new URL(environment.shell_origin);
 		if (shell.protocol !== "https:" || shell.origin !== environment.shell_origin)
 			fail(`${environment.name}: shell_origin must be an https origin`);
-		onZone(shell.hostname, hosting.rp_id, "shell_origin");
 		onZone(shell.hostname, zone, "shell_origin");
 	}
 }
@@ -72,8 +68,7 @@ export function parseHosting(text: string): Hosting {
 	if (!isText(hosting.subnet_site.coordinator_url)) fail("subnet_site.coordinator_url is missing");
 	for (const route of hosting.tool_routes ?? []) onZone(route.split("/")[0] ?? "", zone, "route");
 	for (const other of hosting.other_hosts ?? []) onZone(host(other, "other_hosts"), zone, "host");
-	if (!isText(hosting.rp_name) || !isText(hosting.hyperdrive))
-		fail("rp_name and hyperdrive are needed");
+	if (!isText(hosting.hyperdrive)) fail("hyperdrive is needed");
 	const limit = hosting.rate_limit;
 	if (!isText(limit?.namespace_id) || !(limit.limit > 0) || !(limit.period > 0))
 		fail("rate_limit needs namespace_id, limit and period");
@@ -167,8 +162,6 @@ export function hostedConfigs(
 	const environments = hosting.environments;
 	const site = { ...local.site, ...hosted, vars: { ENVIRONMENTS: environments } };
 	const accountsVars: Record<string, unknown> = {
-		RP_ID: hosting.rp_id,
-		RP_NAME: hosting.rp_name,
 		SECURE_COOKIES: "true",
 		ENVIRONMENTS: environments,
 	};

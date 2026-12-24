@@ -11,7 +11,7 @@ import {
 	sessionStarted,
 	signedIn,
 } from "./context.ts";
-import { newRecoveryCode, normalizeRecoveryCode, sha256Hex } from "./crypto.ts";
+import { creditsOf } from "./credits.ts";
 import { EMAIL_ROUTES } from "./email-auth.ts";
 import { GOOGLE_ROUTES } from "./google-auth.ts";
 import {
@@ -25,16 +25,8 @@ import {
 	stringField,
 } from "./http.ts";
 import {
-	authenticationOptions,
-	claimedCredential,
-	registrationOptions,
-	verifyAuthentication,
-	verifyRegistration,
-} from "./passkeys.ts";
-import {
 	FILE_LIMIT,
 	type FileRecord,
-	PasskeyTakenError,
 	QuotaError,
 	STORAGE_LIMIT,
 	ToolChangedError,
@@ -44,7 +36,6 @@ import {
 } from "./store.ts";
 
 export const MAX_FILE_BYTES = 100 * 1024 * 1024;
-const RECOVERY_CODES = 10;
 const EVENT_NAME = /^[a-z][a-z0-9_]*$/;
 const MIME_TYPE = /^[a-z0-9][a-z0-9!#$&^_.+-]{0,63}\/[a-z0-9][a-z0-9!#$&^_.+-]{0,127}$/;
 const WORK_SESSION_TOOL = /^[a-z][a-z0-9-]{0,63}$/;
@@ -54,13 +45,6 @@ const fileKey = (userId: string, fileId: string) => `users/${userId}/${fileId}`;
 /** Beside the user's files, which are named by a bare id, under the same per-user prefix. */
 const workSessionKey = (userId: string, id: string) => `users/${userId}/work-sessions/${id}`;
 
-const taken = () => new HttpError(409, "CONFLICT", "That passkey is already registered");
-const unknownPasskey = () =>
-	new HttpError(
-		400,
-		"UNKNOWN_PASSKEY",
-		"That passkey does not belong to an account. It may have been removed",
-	);
 const tooLarge = () => new HttpError(413, "QUOTA_EXCEEDED", "Files can be at most 100 MB");
 const storageFull = () =>
 	new HttpError(413, "QUOTA_EXCEEDED", "Your 1 GB of cloud storage is full");
@@ -110,19 +94,12 @@ function matches(file: FileRecord, accept: string[]): boolean {
 	});
 }
 
-/** A new set of recovery codes, and the hashes to store for them. */
-async function newRecoveryCodes(): Promise<{ codes: string[]; hashes: string[] }> {
-	const codes = Array.from({ length: RECOVERY_CODES }, newRecoveryCode);
-	const hashes = await Promise.all(codes.map((code) => sha256Hex(normalizeRecoveryCode(code))));
-	return { codes, hashes };
-}
-
 async function me(context: AccountsContext, request: Request): Promise<Response> {
 	const token = currentToken(context, request);
 	const user = token === undefined ? null : await context.store.sessionUser(token);
 	// What the service is set up for, so the shell offers only the ways to sign in that work.
 	const methods = { email: context.mail !== undefined, google: context.google !== undefined };
-	const on = ((await context.assistant?.current()) ?? null) !== null;
+	const on = ((await context.owner?.assistant.current()) ?? null) !== null;
 	if (token === undefined || user === null)
 		return json(200, { user: null, methods, assistant: on });
 	const body = {
@@ -130,7 +107,7 @@ async function me(context: AccountsContext, request: Request): Promise<Response>
 		methods,
 		assistant: on,
 		storage: { used: user.storageUsed, limit: STORAGE_LIMIT },
-		recoveryCodesLeft: await context.store.recoveryCodesLeft(user.id),
+		credits: await creditsOf(context, user),
 		email: user.email,
 		hasPassword: user.hasPassword,
 		google: await context.store.identityEmail(user.id, "google"),
@@ -141,93 +118,6 @@ async function me(context: AccountsContext, request: Request): Promise<Response>
 		: json(200, body);
 }
 
-async function registerOptions(context: AccountsContext, request: Request): Promise<Response> {
-	const displayName = stringField(await readJson(request), "displayName", 64).trim();
-	if (displayName === "") throw new HttpError(400, "INVALID_REQUEST", "Give a name");
-	const pendingUserId = crypto.randomUUID();
-	const options = await registrationOptions(context.config, { id: pendingUserId, displayName });
-	const challengeId = await context.store.createChallenge("register", options.challenge, {
-		pendingUserId,
-		displayName,
-	});
-	return json(200, { challengeId, options });
-}
-
-async function registerVerify(
-	context: AccountsContext,
-	request: Request,
-	origin: EnvironmentConfig,
-): Promise<Response> {
-	const body = await readJson(request);
-	const challenge = await context.store.takeChallenge(stringField(body, "challengeId"), "register");
-	if (challenge?.pendingUserId == null || challenge.displayName === null)
-		throw new HttpError(400, "VERIFICATION_FAILED", "The sign-up expired; start again");
-	const passkey = await verifyRegistration(
-		context.config,
-		origin.shell_origin,
-		challenge.challenge,
-		body.response,
-	);
-	const { codes, hashes } = await newRecoveryCodes();
-	try {
-		const { user, token } = await context.store.createAccount(
-			{
-				id: challenge.pendingUserId,
-				displayName: challenge.displayName,
-				passkey,
-				codeHashes: hashes,
-			},
-			currentToken(context, request),
-		);
-		return sessionStarted(context, token, { user: publicUser(user), recoveryCodes: codes });
-	} catch (error) {
-		if (error instanceof PasskeyTakenError) throw taken();
-		throw error;
-	}
-}
-
-async function loginOptions(context: AccountsContext): Promise<Response> {
-	const options = await authenticationOptions(context.config);
-	const challengeId = await context.store.createChallenge("login", options.challenge);
-	return json(200, { challengeId, options });
-}
-
-async function loginVerify(
-	context: AccountsContext,
-	request: Request,
-	origin: EnvironmentConfig,
-): Promise<Response> {
-	const body = await readJson(request);
-	const challenge = await context.store.takeChallenge(stringField(body, "challengeId"), "login");
-	if (challenge === null)
-		throw new HttpError(400, "VERIFICATION_FAILED", "The sign-in expired; start again");
-	const passkey = await context.store.passkey(claimedCredential(body.response));
-	if (passkey === null) throw unknownPasskey();
-	const counter = await verifyAuthentication(context.config, {
-		origin: origin.shell_origin,
-		challenge: challenge.challenge,
-		response: body.response,
-		passkey,
-	});
-	await context.store.usePasskey(passkey.id, counter);
-	const user = await context.store.user(passkey.userId);
-	if (user === null) throw unknownPasskey();
-	const token = await context.store.createSession(user.id, currentToken(context, request));
-	return sessionStarted(context, token, { user: publicUser(user) });
-}
-
-/** A recovery code stands in for a lost passkey, so using one also ends the account's sessions. */
-async function recover(context: AccountsContext, request: Request): Promise<Response> {
-	const code = normalizeRecoveryCode(stringField(await readJson(request), "code", 64));
-	const recovered = await context.store.recoverSession(
-		await sha256Hex(code),
-		currentToken(context, request),
-	);
-	if (recovered === null)
-		throw new HttpError(400, "VERIFICATION_FAILED", "That code does not work");
-	return sessionStarted(context, recovered.token, { user: publicUser(recovered.user) });
-}
-
 async function logout(context: AccountsContext, request: Request): Promise<Response> {
 	await readJson(request);
 	const token = currentToken(context, request);
@@ -235,78 +125,6 @@ async function logout(context: AccountsContext, request: Request): Promise<Respo
 	return json(204, null, {
 		"Set-Cookie": sessionCookie(null, 0, context.config.secureCookies),
 	});
-}
-
-async function addPasskeyOptions(context: AccountsContext, request: Request): Promise<Response> {
-	const user = await signedIn(context, request);
-	const existing = await context.store.passkeys(user.id);
-	const options = await registrationOptions(context.config, user, existing);
-	const challengeId = await context.store.createChallenge("add-passkey", options.challenge, {
-		userId: user.id,
-	});
-	return json(200, { challengeId, options });
-}
-
-async function addPasskeyVerify(
-	context: AccountsContext,
-	request: Request,
-	origin: EnvironmentConfig,
-): Promise<Response> {
-	const user = await signedIn(context, request);
-	const body = await readJson(request);
-	const challenge = await context.store.takeChallenge(
-		stringField(body, "challengeId"),
-		"add-passkey",
-	);
-	if (challenge === null || challenge.userId !== user.id)
-		throw new HttpError(400, "VERIFICATION_FAILED", "Adding the passkey expired; start again");
-	const passkey = await verifyRegistration(
-		context.config,
-		origin.shell_origin,
-		challenge.challenge,
-		body.response,
-	);
-	try {
-		await context.store.addPasskey(user.id, passkey);
-	} catch (error) {
-		if (error instanceof PasskeyTakenError) throw taken();
-		throw error;
-	}
-	return json(201, { id: passkey.id });
-}
-
-async function listPasskeys(context: AccountsContext, request: Request): Promise<Response> {
-	const user = await signedIn(context, request);
-	const keys = await context.store.passkeys(user.id);
-	return json(
-		200,
-		keys.map((key) => ({ id: key.id, createdAt: key.createdAt, lastUsedAt: key.lastUsedAt })),
-	);
-}
-
-async function deletePasskey(
-	context: AccountsContext,
-	request: Request,
-	id: string,
-): Promise<Response> {
-	const user = await signedIn(context, request);
-	if (await context.store.deletePasskey(user.id, id, currentToken(context, request)))
-		return json(204, null);
-	const exists = (await context.store.passkeys(user.id)).some((key) => key.id === id);
-	if (!exists) throw new HttpError(404, "NOT_FOUND", "No such passkey");
-	throw new HttpError(
-		409,
-		"CONFLICT",
-		"Add another way to sign in before removing your last passkey",
-	);
-}
-
-async function replaceRecoveryCodes(context: AccountsContext, request: Request) {
-	const user = await signedIn(context, request);
-	await readJson(request);
-	const { codes, hashes } = await newRecoveryCodes();
-	await context.store.replaceRecoveryCodes(user.id, hashes);
-	return json(200, { recoveryCodes: codes });
 }
 
 async function listFiles(context: AccountsContext, request: Request): Promise<Response> {
@@ -579,17 +397,7 @@ async function telemetry(
 
 const ROUTES: Record<string, Route> = {
 	"GET /api/me": (c, r) => me(c, r),
-	"POST /api/auth/register/options": (c, r) => registerOptions(c, r),
-	"POST /api/auth/register/verify": registerVerify,
-	"POST /api/auth/login/options": (c) => loginOptions(c),
-	"POST /api/auth/login/verify": loginVerify,
-	"POST /api/auth/recover": (c, r) => recover(c, r),
 	"POST /api/auth/logout": (c, r) => logout(c, r),
-	"GET /api/passkeys": (c, r) => listPasskeys(c, r),
-	"POST /api/passkeys/options": (c, r) => addPasskeyOptions(c, r),
-	"POST /api/passkeys/verify": addPasskeyVerify,
-	"DELETE /api/passkeys/:id": (c, r, _o, id) => deletePasskey(c, r, id),
-	"POST /api/recovery-codes": (c, r) => replaceRecoveryCodes(c, r),
 	"GET /api/files": (c, r) => listFiles(c, r),
 	"POST /api/files": (c, r) => saveFile(c, r, undefined),
 	"GET /api/files/:id": (c, r, _o, id) => readFile(c, r, id),
@@ -607,8 +415,8 @@ const ROUTES: Record<string, Route> = {
 };
 
 /**
- * Every route as "METHOD /path", where `:id` stands for the id of a file, passkey, app session or
- * work session.
+ * Every route as "METHOD /path", where `:id` stands for the id of a file, app session or work
+ * session.
  */
 export const ROUTE_NAMES = Object.keys(ROUTES);
 
@@ -617,7 +425,7 @@ function route(request: Request): { handler: Route; id: string } | null {
 	const path = new URL(request.url).pathname;
 	const exact = ROUTES[`${request.method} ${path}`];
 	if (exact !== undefined) return { handler: exact, id: "" };
-	const match = /^(\/api\/(?:files|passkeys|app-sessions|work-sessions))\/([^/]+)$/.exec(path);
+	const match = /^(\/api\/(?:files|app-sessions|work-sessions))\/([^/]+)$/.exec(path);
 	if (match === null) return null;
 	const handler = ROUTES[`${request.method} ${match[1]}/:id`];
 	if (handler === undefined) return null;

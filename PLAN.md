@@ -444,7 +444,7 @@ How each tool is built inside these rules is up to its miners. The platform judg
 | Hosting | Cloudflare: the shell as a static site, tool builds in R2 served by one tool-origin Worker, APIs as Workers ([D28](docs/decisions/0028-hosting-and-releases.md), [docs/platform.md](docs/platform.md)) |
 | Database | Postgres on a serverless provider that scales to zero |
 | File storage | Cloudflare R2: no egress fees |
-| Accounts | Email and passkeys; no account needed for the free utilities |
+| Accounts | Google, or email and a password; no account needed for the free utilities |
 | Payments | A merchant of record (for example Paddle) to handle UK VAT and EU OSS |
 | Analytics | Privacy-respecting, cookie-free |
 
@@ -612,7 +612,7 @@ This policy works best with three habits:
 | Passing the validation tests without a working interface | The winner check uses every control and shortcut of the commands a build implements, in three browsers, before a winner merges; a winner with an issue is not merged and loses a penalty |
 | Validator collusion | Yuma clipping; the ledger publishes every report so outliers can be seen |
 | Coordinator misbehaviour | Validators verify every ledger entry against the chain and their own reports |
-| Account takeover | Passkeys, session binding, the shell origin holds no tool code |
+| Account takeover | Verified email addresses, breached-password checks, session binding, the shell origin holds no tool code |
 
 Security vulnerabilities are fixed as bugs with higher severity values. The owner lists them in the spec, whether users, miners or the continuous audit found them.
 

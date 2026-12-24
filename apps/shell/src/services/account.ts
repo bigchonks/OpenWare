@@ -1,29 +1,25 @@
+import type { Credits } from "@openware/platform/credits";
 import type { User } from "@openware/tool-sdk";
-import { createRoot, createSignal } from "solid-js";
+import { createMemo, createRoot, createSignal } from "solid-js";
 import { ApiError, apiJson, onSignedOut } from "./api.ts";
 
 interface AccountState {
 	status: "loading" | "signed-out" | "signed-in" | "unavailable";
 	user: User | null;
 	storage: { used: number; limit: number } | null;
-	recoveryCodesLeft: number;
-	/** The account's verified address, if it has one. */
+	/** The credits left for AI features this month. */
+	credits: Credits | null;
+	/** The account's verified address, once signed in. */
 	email: string | null;
 	hasPassword: boolean;
 	/** The address of the Google account that signs in to this one, if any. */
 	google: string | null;
 }
 
-/** The ways to sign in, beside passkeys, that the accounts service is set up for. */
+/** The ways to sign in that the accounts service is set up for. */
 export interface SignInMethods {
 	email: boolean;
 	google: boolean;
-}
-
-export interface PasskeyInfo {
-	id: string;
-	createdAt: number;
-	lastUsedAt: number | null;
 }
 
 interface MeResponse {
@@ -31,7 +27,7 @@ interface MeResponse {
 	methods?: SignInMethods;
 	assistant?: boolean;
 	storage?: { used: number; limit: number };
-	recoveryCodesLeft?: number;
+	credits?: Credits;
 	email?: string | null;
 	hasPassword?: boolean;
 	google?: string | null;
@@ -41,7 +37,7 @@ const SIGNED_OUT: AccountState = {
 	status: "signed-out",
 	user: null,
 	storage: null,
-	recoveryCodesLeft: 0,
+	credits: null,
 	email: null,
 	hasPassword: false,
 	google: null,
@@ -49,6 +45,12 @@ const SIGNED_OUT: AccountState = {
 
 const [state, setState] = createRoot(() =>
 	createSignal<AccountState>({ ...SIGNED_OUT, status: "loading" }),
+);
+/** Who is signed in. It changes with that alone, while `state` is new after every check. */
+const who = createRoot(() =>
+	createMemo(() => ({ status: state().status, id: state().user?.id }), undefined, {
+		equals: (a, b) => a.status === b.status && a.id === b.id,
+	}),
 );
 const [methods, setMethods] = createRoot(() =>
 	createSignal<SignInMethods>({ email: false, google: false }),
@@ -97,7 +99,7 @@ function answerOf(me: MeResponse): AccountState {
 		status: "signed-in",
 		user: me.user,
 		storage: me.storage ?? null,
-		recoveryCodesLeft: me.recoveryCodesLeft ?? 0,
+		credits: me.credits ?? null,
 		email: me.email ?? null,
 		hasPassword: me.hasPassword ?? false,
 		google: me.google ?? null,
@@ -161,76 +163,11 @@ onSignedOut(() => {
 	setState(SIGNED_OUT);
 });
 
-/** Passkeys need the Web Authentication API, which every current browser has. */
-function passkeysSupported(): boolean {
-	return typeof globalThis.PublicKeyCredential === "function";
-}
-
-/**
- * Lets the browser's passkey manager drop a passkey the accounts service no longer knows, so it
- * stops offering it. Browsers without the call keep the passkey.
- */
-function forgetPasskey(rpId: string | undefined, credentialId: string): void {
-	const signal = (
-		globalThis.PublicKeyCredential as unknown as {
-			signalUnknownCredential?: (details: { rpId: string; credentialId: string }) => Promise<void>;
-		}
-	)?.signalUnknownCredential;
-	if (rpId === undefined || typeof signal !== "function") return;
-	void signal.call(globalThis.PublicKeyCredential, { rpId, credentialId }).catch(() => {});
-}
-
-export const UPDATED_MESSAGE = "Openware has been updated. Reload the page and try again.";
-
-/** A deploy removes the previous build's chunks, so a tab opened before it cannot load them. */
-function loadWebAuthn() {
-	return import("@simplewebauthn/browser").catch(() => {
-		throw new Error(UPDATED_MESSAGE);
-	});
-}
-
-/**
- * Asks the server for a passkey challenge while the WebAuthn helpers load, so only the passkey
- * flows download them.
- */
-async function startPasskey(path: string, body: unknown = {}) {
-	const [started, webauthn] = await Promise.all([
-		apiJson<{ challengeId: string; options: never }>("POST", path, body),
-		loadWebAuthn(),
-	]);
-	return { started, webauthn };
-}
-
 /** Shows the account that a sign-in or sign-up just started a session for, in every tab. */
 async function sessionChanged(): Promise<void> {
 	supersede();
 	announce();
 	await refresh();
-}
-
-/** Creates an account with a new passkey. Returns the recovery codes to show once. */
-async function signUp(displayName: string): Promise<string[]> {
-	const { started, webauthn } = await startPasskey("/auth/register/options", { displayName });
-	const response = await webauthn.startRegistration({ optionsJSON: started.options });
-	const done = await apiJson<{ recoveryCodes: string[] }>("POST", "/auth/register/verify", {
-		challengeId: started.challengeId,
-		response,
-	});
-	await sessionChanged();
-	return done.recoveryCodes;
-}
-
-async function signIn(): Promise<void> {
-	const { started, webauthn } = await startPasskey("/auth/login/options");
-	const response = await webauthn.startAuthentication({ optionsJSON: started.options });
-	try {
-		await apiJson("POST", "/auth/login/verify", { challengeId: started.challengeId, response });
-	} catch (error) {
-		if (error instanceof ApiError && error.code === "UNKNOWN_PASSKEY")
-			forgetPasskey((started.options as { rpId?: string }).rpId, response.id);
-		throw error;
-	}
-	await sessionChanged();
 }
 
 /**
@@ -239,11 +176,6 @@ async function signIn(): Promise<void> {
  */
 async function signInWithAppCode(code: string, verifier: string): Promise<void> {
 	await apiJson("POST", "/auth/app/session", { code, verifier });
-	await sessionChanged();
-}
-
-async function recover(code: string): Promise<void> {
-	await apiJson("POST", "/auth/recover", { code });
 	await sessionChanged();
 }
 
@@ -353,38 +285,21 @@ async function signOut(): Promise<void> {
 	setState(SIGNED_OUT);
 }
 
-async function addPasskey(): Promise<void> {
-	const { started, webauthn } = await startPasskey("/passkeys/options");
-	const response = await webauthn.startRegistration({ optionsJSON: started.options });
-	await apiJson("POST", "/passkeys/verify", { challengeId: started.challengeId, response });
-}
-
-const passkeys = () => apiJson<PasskeyInfo[]>("GET", "/passkeys");
-
-async function removePasskey(id: string): Promise<void> {
-	await apiJson("DELETE", `/passkeys/${encodeURIComponent(id)}`);
-}
-
-async function newRecoveryCodes(): Promise<string[]> {
-	const done = await apiJson<{ recoveryCodes: string[] }>("POST", "/recovery-codes", {});
-	supersede();
-	await refresh();
-	return done.recoveryCodes;
+/** Shows the credits an AI feature left, without asking the service again. */
+function setCredits(credits: Credits): void {
+	setState((now) => (now.status === "signed-in" ? { ...now, credits } : now));
 }
 
 export const account = {
 	state,
+	who,
 	methods,
 	assistantOn,
 	googleFailure,
 	refresh,
 	sync,
 	currentUser,
-	passkeysSupported,
-	signUp,
-	signIn,
 	signInWithAppCode,
-	recover,
 	signUpWithEmail,
 	verifySignUp,
 	signInWithPassword,
@@ -397,8 +312,5 @@ export const account = {
 	finishGoogle,
 	disconnectGoogle,
 	signOut,
-	addPasskey,
-	passkeys,
-	removePasskey,
-	newRecoveryCodes,
+	setCredits,
 };

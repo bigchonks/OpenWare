@@ -222,98 +222,6 @@
 	color: var(--openware-text-muted);
 }
 
-.auth-card__icon {
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	align-self: flex-start;
-	inline-size: 44px;
-	block-size: 44px;
-	border-radius: var(--openware-radius-large);
-	background: var(--openware-accent-subtle);
-	color: var(--openware-accent);
-}
-
-.auth-card__icon--warning {
-	background: var(--openware-warning-subtle);
-	color: var(--openware-warning);
-}
-
-/* New recovery codes, shown once. */
-.recovery-card {
-	gap: var(--openware-space-4);
-	max-inline-size: 640px;
-	padding: var(--openware-space-8);
-}
-
-.recovery-card > h2 {
-	margin: 0;
-	font-size: var(--openware-font-size-xl);
-}
-
-/* Inside the sign-in dialog, which draws the panel. */
-.recovery-card--plain {
-	display: flex;
-	flex-direction: column;
-	max-inline-size: none;
-	padding: 0;
-}
-
-.recovery-card--plain > * {
-	margin: 0;
-}
-
-.recovery-card__text {
-	color: var(--openware-text-muted);
-}
-
-.recovery-codes {
-	counter-reset: code;
-	display: grid;
-	grid-template-columns: repeat(2, minmax(0, 1fr));
-	gap: var(--openware-space-2) var(--openware-space-6);
-	padding: var(--openware-space-4) var(--openware-space-5);
-	border: 1px solid var(--openware-border);
-	border-radius: var(--openware-radius);
-	background: var(--openware-surface-sunken);
-	list-style: none;
-	font-family: var(--openware-font-mono);
-	font-size: var(--openware-font-size-lg);
-	font-variant-numeric: tabular-nums;
-}
-
-.recovery-codes > li {
-	counter-increment: code;
-	display: flex;
-	gap: var(--openware-space-3);
-	margin: 0;
-	overflow-wrap: anywhere;
-}
-
-.recovery-codes > li::before {
-	content: counter(code);
-	min-inline-size: 2ch;
-	color: var(--openware-text-subtle);
-	text-align: end;
-	user-select: none;
-}
-
-/* Each code stays on one line at the dialog's width. */
-.recovery-card--plain .recovery-codes {
-	font-size: var(--openware-font-size-md);
-}
-
-.recovery-card__actions {
-	display: flex;
-	flex-wrap: wrap;
-	gap: var(--openware-space-2);
-	margin-block-start: var(--openware-space-2);
-}
-
-.recovery-card__done {
-	margin-inline-start: auto;
-}
-
 /* Signed in. */
 .account-layout {
 	display: grid;
@@ -386,33 +294,9 @@
 	color: var(--openware-text-muted);
 }
 
-.account-card > :is(.account-card__link, .account-card__action) {
+.account-card > .account-card__link {
 	align-self: flex-start;
 	margin-block-start: auto;
-}
-
-.codes-left {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: var(--openware-space-2) var(--openware-space-4);
-}
-
-.codes-left__dots {
-	display: flex;
-	gap: var(--openware-space-1);
-}
-
-.codes-left__dots > span {
-	inline-size: 10px;
-	block-size: 10px;
-	border-radius: var(--openware-radius-full);
-	background: var(--openware-success);
-}
-
-.codes-left__dots > span[data-used] {
-	background: transparent;
-	box-shadow: inset 0 0 0 1.5px var(--openware-border-strong);
 }
 
 .account-card > .loading {
@@ -421,11 +305,6 @@
 
 .account-card > .load-error {
 	padding-block: 0;
-}
-
-.codes-left__count {
-	font-weight: var(--openware-font-weight-medium);
-	font-variant-numeric: tabular-nums;
 }
 
 .key-row {
@@ -576,16 +455,6 @@
 
 	.profile-card > .button {
 		flex: 1 0 100%;
-	}
-
-	.recovery-codes {
-		grid-template-columns: minmax(0, 1fr);
-		font-size: var(--openware-font-size-md);
-	}
-
-	.recovery-card__done {
-		flex: 1 0 100%;
-		margin-inline-start: 0;
 	}
 }
 

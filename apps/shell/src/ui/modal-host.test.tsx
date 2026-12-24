@@ -1,5 +1,6 @@
 import { render } from "solid-js/web";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { account } from "../services/account.ts";
 import { modalState } from "../services/modal.ts";
 import { appSource, SHELL } from "../services/source.ts";
 import { ModalHost } from "./modal-host.tsx";
@@ -54,6 +55,10 @@ describe("modal host", () => {
 	});
 
 	it("shows the sign-in panel on the view asked for, named by its title", async () => {
+		const methods = { email: true, google: false };
+		vi.stubGlobal("fetch", async () => Response.json({ user: null, methods }));
+		await account.refresh();
+		vi.unstubAllGlobals();
 		const answer = modalState.open({ kind: "sign-in", view: "sign-up" });
 		const dialog = root.querySelector("dialog");
 		expect(dialog?.dataset.kind).toBe("sign-in");

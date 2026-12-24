@@ -48,7 +48,7 @@ On Linux the window needs the system library WebKitGTK 4.1. When the installed p
 
 Signing in is optional, and it signs in the Openware app only. An installed app is never given the session.
 
-The person signs in on the website, with whichever way their account uses (Google, a passkey or a password). The Openware app never sees a password.
+The person signs in on the website, with whichever way their account uses (Google or a password). The Openware app never sees a password.
 
 1. **Sign In** makes the secrets of one sign-in and starts to listen on this computer only (`127.0.0.1`, a port the system picks).
 2. The browser opens `<site>/account/app` with a challenge, the port, a state and this computer's name. The site is the website of the channel the app follows.

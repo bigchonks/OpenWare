@@ -121,7 +121,7 @@ export const emails = {
 		lines: [
 			"No Openware account uses this address",
 			"Someone, probably you, asked to reset an Openware password for this address, but no account uses it.",
-			`You may have signed up with a passkey or with another address. Sign in or create an account at ${shell}/account.`,
+			`You may have signed up with another address. Sign in or create an account at ${shell}/account.`,
 			"If this was not you, ignore this email.",
 		],
 	}),

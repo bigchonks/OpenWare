@@ -10,7 +10,6 @@ import {
 	type SignInTarget,
 	signInTarget,
 } from "../../services/app-sign-in.ts";
-import { RecoveryCodes } from "../account/recovery-codes.tsx";
 import { FormError, failureMessage, SignIn } from "../account/sign-in.tsx";
 import { focusLost } from "../focus.ts";
 import { DeviceIcon } from "../icons.tsx";
@@ -118,39 +117,31 @@ function Ended(props: { heading: string; text: string }) {
 
 function Approval(props: { request: AppSignInRequest }) {
 	const target = () => signInTarget(props.request.app);
-	const [codes, setCodes] = createSignal<string[] | null>(null);
 	const status = createMemo(() => account.state().status);
 	let heading: HTMLHeadingElement | undefined;
 	onMount(() => account.sync());
 	// Signing in or out replaces the card that held the pressed button. The page heading then takes
-	// focus, as on the Account page. New recovery codes take focus themselves.
+	// focus, as on the Account page.
 	createEffect(
-		on([status, codes], (_, before) => {
-			if (before === undefined || before[0] === "loading") return;
+		on(status, (_, before) => {
+			if (before === undefined || before === "loading") return;
 			requestAnimationFrame(() => {
-				if (focusLost() && codes() === null) heading?.focus({ preventScroll: true });
+				if (focusLost()) heading?.focus({ preventScroll: true });
 			});
 		}),
 	);
 	return (
-		<section
-			class="page app-sign-in"
-			data-status={codes() === null ? status() : "codes"}
-			aria-labelledby="app-sign-in-heading"
-		>
+		<section class="page app-sign-in" data-status={status()} aria-labelledby="app-sign-in-heading">
 			<header class="page-header">
 				<h1 ref={heading} id="app-sign-in-heading" tabindex="-1">
 					Sign in to {target().inText}
 				</h1>
-				<p class="lead" hidden={codes() !== null || status() !== "signed-out"}>
+				<p class="lead" hidden={status() !== "signed-out"}>
 					Sign in to your Openware account first. {target().atStart} on {props.request.device} is
 					signed in after that.
 				</p>
 			</header>
 			<Switch>
-				<Match when={codes()}>
-					{(fresh) => <RecoveryCodes codes={fresh()} onDone={() => setCodes(null)} />}
-				</Match>
 				<Match when={status() === "loading"}>
 					<Loading label="Loading your account..." />
 				</Match>
@@ -159,7 +150,7 @@ function Approval(props: { request: AppSignInRequest }) {
 				</Match>
 				<Match when={status() === "signed-out"}>
 					<div class="card auth-card app-sign-in__panel">
-						<SignIn onSignedUp={setCodes} />
+						<SignIn />
 					</div>
 				</Match>
 				<Match when={status() === "signed-in"}>

@@ -38,9 +38,9 @@ Each record states the context, the decision and its consequences. The table in 
 | [D32](0032-bugs-in-the-spec.md) | Bugs in the spec |
 | [D33](0033-signed-image-updates.md) | Signed image updates |
 | [D34](0034-audit-reports-to-the-owner.md) | Audit findings go to the owner. Replaced by D66 |
-| [D35](0035-passkey-accounts.md) | Passkey accounts in our own Worker (other ways to sign in added by D60) |
+| [D35](0035-passkey-accounts.md) | Passkey accounts in our own Worker (other ways to sign in added by D60; passkeys removed by D74) |
 | [D36](0036-serverless-postgres.md) | Neon Postgres through Hyperdrive |
-| [D37](0037-recovery-codes.md) | Recovery codes, no email (email addresses added by D60) |
+| [D37](0037-recovery-codes.md) | Recovery codes, no email. Replaced by D74 |
 | [D38](0038-analytics-engine.md) | Analytics in Workers Analytics Engine |
 | [D39](0039-tool-styling-guidelines.md) | Tool styling guidelines enforced by checks |
 | [D40](0040-landing-catalog-and-app-tiles.md) | Landing page, app catalog and generated app tiles |
@@ -75,4 +75,6 @@ Each record states the context, the decision and its consequences. The table in 
 | [D69](0069-native-tools-in-the-browser.md) | Native tools reach files, sound, settings and background work through the platform's crate, which has a desktop and a browser side, so one tool runs in both; it also mirrors a tool's controls into the page for screen readers and tests |
 | [D70](0070-printing.md) | An app prints through Openware: the capability `files.print` takes a PDF, which the browser's own viewer prints, or pictures of its pages where a page cannot use the viewer |
 | [D71](0071-fonts-and-dictionaries-for-documents.md) | Document apps take fonts, spelling and hyphenation from one platform package, `@openware/typesetting`, which works in the browser, in headless sessions and in `agent.mjs`; builds are uploaded file by file, without a size limit |
-| [D72](0072-an-assistant-that-works-in-the-apps.md) | An assistant answers questions and works in the person's open apps through the commands every app has, paid for by the platform within daily limits the owner sets; the site opens on it, with one sidebar beside every page and app |
+| [D72](0072-an-assistant-that-works-in-the-apps.md) | An assistant answers questions and works in the person's open apps through the commands every app has, paid for by the platform within each account's monthly credits (D73); the site opens on it, with one sidebar beside every page and app |
+| [D73](0073-monthly-credits.md) | AI features use one pool of monthly credits for each account, charged by what the model cost; the owner sets the credits of the Free and the Openware plan |
+| [D74](0074-accounts-without-passkeys.md) | Accounts sign in with Google or email and a password only; passkeys and recovery codes are gone, and every account has a verified address |

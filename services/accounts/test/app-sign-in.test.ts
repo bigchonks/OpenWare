@@ -64,7 +64,7 @@ describe("signing the Openware app in", () => {
 
 		const account = await app("GET", "/api/app/account", undefined, token);
 		expect(account.status).toBe(200);
-		expect(await account.json()).toEqual({ user, email: null });
+		expect(await account.json()).toEqual({ user, email: expect.stringContaining("@") });
 		const staging = await app("GET", `${STAGING}/api/app/account`, undefined, token);
 		expect(staging.status, "one account service answers every shell").toBe(200);
 

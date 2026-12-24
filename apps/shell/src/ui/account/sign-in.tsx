@@ -8,8 +8,6 @@ import {
 	type Failure,
 	type Fields,
 	NewPasswordView,
-	PasskeySignUpView,
-	RecoverView,
 	ResetView,
 	SignInView,
 	SignUpView,
@@ -19,24 +17,15 @@ import {
 
 export { FormError } from "./sign-in-parts.tsx";
 
-/** A passkey prompt that was closed, or gave way to a newer one, is not a failure. */
-const QUIET = new Set(["NotAllowedError", "AbortError"]);
-
-/** A message for a failed sign-in step; a cancelled passkey prompt needs none. */
-export function failureMessage(error: unknown): string | null {
-	if (error instanceof ApiError) return error.message;
-	// Read by its fields: a DOMException is not an Error in every environment.
-	const { name, message } = (error ?? {}) as { name?: unknown; message?: unknown };
-	if (typeof name === "string" && QUIET.has(name)) return null;
-	return typeof message === "string" && message !== "" ? message : "Something went wrong";
+/** A message for a failed sign-in step. */
+export function failureMessage(error: unknown): string {
+	return error instanceof Error && error.message !== "" ? error.message : "Something went wrong";
 }
 
 const TITLES: Record<AuthView, string> = {
 	"sign-in": "Sign in to Openware",
 	"sign-up": "Create your account",
-	passkey: "Create an account with a passkey",
 	verify: "Check your email",
-	recover: "Use a recovery code",
 	reset: "Reset your password",
 	"new-password": "Set a new password",
 };
@@ -47,27 +36,19 @@ export interface SignInProps {
 	/** Ids of the title and the text under it, for a dialog that is named by them. */
 	titleId?: string;
 	leadId?: string;
-	/** Runs once somebody is signed in, by any way but a new passkey account. */
+	/** Runs once somebody is signed in. */
 	onSignedIn?: () => void;
-	/** Runs with a new passkey account's recovery codes, which are shown once. */
-	onSignedUp: (codes: string[]) => void;
 }
 
 /** The line under a view's title. */
-function leadFor(view: AuthView, email: string, others: boolean): string {
+function leadFor(view: AuthView, email: string): string {
 	switch (view) {
 		case "sign-in":
-			return others
-				? "Welcome back. Choose how to sign in."
-				: "Use the passkey saved on this device, your phone or a security key.";
+			return "Welcome back. Choose how to sign in.";
 		case "sign-up":
-			return "A free account keeps 1 GB of files in the cloud and opens them on any device.";
-		case "passkey":
-			return "A passkey signs you in with your fingerprint, face or screen lock, so there is no password or email address.";
+			return "A free account has credits for the assistant every month and 1 GB of files in the cloud.";
 		case "verify":
 			return `Enter the 6-digit code sent to ${email}. It works for 10 minutes.`;
-		case "recover":
-			return "Each recovery code signs you in once. Add a new passkey afterwards.";
 		case "reset":
 			return "Enter your account's email address to get a code that sets a new password.";
 		default:
@@ -83,25 +64,21 @@ const DEFER = { defer: true } as const;
 function createSteps(view: () => AuthView) {
 	const [running, setRunning] = createSignal<string | null>(null);
 	const [failed, setFailed] = createSignal<Failure | null>(null);
-	const [prompt, setPrompt] = createSignal("");
 	const [notice, setNotice] = createSignal("");
 	const busy = () => running() !== null;
 
-	// The buttons only look disabled while a step runs: a disabled button would drop keyboard focus,
-	// and a cancelled passkey prompt has to leave it where it was.
+	// The buttons only look disabled while a step runs: a disabled button would drop keyboard focus.
 	const run: ViewProps["run"] = async (action, step = {}) => {
 		if (busy()) return;
 		const from = view();
 		setRunning(step.name ?? "form");
 		setFailed(null);
 		setNotice("");
-		setPrompt(step.prompt ?? "");
 		try {
 			await action();
 		} catch (error) {
-			const message = failureMessage(error);
 			const code = error instanceof ApiError ? error.code : "";
-			setFailed(message === null ? null : { view: from, message, code });
+			setFailed({ view: from, message: failureMessage(error), code });
 		} finally {
 			setRunning(null);
 		}
@@ -112,7 +89,7 @@ function createSteps(view: () => AuthView) {
 		setFailed(message === "" ? null : { view: view(), message, code: "" });
 	};
 	const failure = () => (failed()?.view === view() ? failed() : null);
-	const status = () => ({ hidden: busy() || notice() === "", text: busy() ? prompt() : notice() });
+	const status = () => ({ hidden: busy() || notice() === "", text: busy() ? "" : notice() });
 	return { running, busy, run, fail, failure, status, say: setNotice };
 }
 
@@ -127,12 +104,6 @@ function createPanel(props: SignInProps, panel: () => HTMLElement | undefined) {
 		codeId: "",
 	});
 	const steps = createSteps(view);
-	const supported = account.passkeysSupported();
-	const methods = () => ({ ...account.methods(), passkey: supported });
-	const others = () => methods().email || methods().google;
-	// Without email, an account is created with a passkey, so that view stands in for "sign-up".
-	const shown = (): AuthView => (view() === "sign-up" && !methods().email ? "passkey" : view());
-
 	// The control that changes the view goes away with it, so the new view's first control takes
 	// focus. A password does not stay in a field the user has left.
 	const show = (next: AuthView) => {
@@ -164,63 +135,56 @@ function createPanel(props: SignInProps, panel: () => HTMLElement | undefined) {
 		},
 		run: steps.run,
 		say: steps.say,
-		methods: methods(),
+		methods: account.methods(),
 		onSignedIn: signedIn,
 	});
-	const lead = () => leadFor(shown(), fields.email.trim(), others());
-	const unsupported = () =>
-		!supported && (shown() === "passkey" || (shown() === "sign-in" && !others()));
-	// The passkey view that stands in for "sign-up" keeps that view's title.
-	const title = () => TITLES[view()];
-	return { shown, title, viewProps, status: steps.status, lead, unsupported };
+	const lead = () => leadFor(view(), fields.email.trim());
+	return { view, viewProps, status: steps.status, lead };
 }
 
 /**
- * Signed out: one panel that signs in with Google, a passkey or a password, creates an account,
- * resets a password or takes a recovery code. It offers the ways the accounts service is set up
- * for; passkeys always are. The Account page shows it in place and the sign-in dialog shows it
- * over any other page.
+ * Signed out: one panel that signs in with Google or a password, creates an account or resets a
+ * password. It offers the ways the accounts service is set up for. The Account page shows it in
+ * place and the sign-in dialog shows it over any other page.
  */
 export function SignIn(props: SignInProps) {
 	let element: HTMLDivElement | undefined;
 	const panel = createPanel(props, () => element);
+	/** Why nobody can sign in here, if so. */
+	const closed = () => {
+		const { status } = account.state();
+		const { email, google } = account.methods();
+		if (email || google || status === "loading") return undefined;
+		return status === "unavailable"
+			? "Accounts are not available right now. Try again later."
+			: "Signing in is not set up on this site yet.";
+	};
 	return (
-		<div ref={element} class="auth" data-view={panel.shown()}>
+		<div ref={element} class="auth" data-view={panel.view()}>
 			<span class="auth__mark">
 				<Logo size={40} />
 			</span>
 			<h2 id={props.titleId ?? "auth-title"} class="auth__title">
-				{panel.title()}
+				{TITLES[panel.view()]}
 			</h2>
 			<p id={props.leadId ?? "auth-lead"} class="auth__lead">
 				{panel.lead()}
 			</p>
-			<Show when={panel.unsupported()}>
-				<p class="notice notice--warning">
-					This browser does not support passkeys. Use a current browser, or sign in with a recovery
-					code.
-				</p>
-			</Show>
+			<Show when={closed()}>{(why) => <p class="notice notice--warning">{why()}</p>}</Show>
 			<Switch>
-				<Match when={panel.shown() === "sign-in"}>
+				<Match when={panel.view() === "sign-in"}>
 					<SignInView {...panel.viewProps()} />
 				</Match>
-				<Match when={panel.shown() === "sign-up"}>
+				<Match when={panel.view() === "sign-up"}>
 					<SignUpView {...panel.viewProps()} />
 				</Match>
-				<Match when={panel.shown() === "passkey"}>
-					<PasskeySignUpView {...panel.viewProps()} onSignedUp={props.onSignedUp} />
-				</Match>
-				<Match when={panel.shown() === "verify"}>
+				<Match when={panel.view() === "verify"}>
 					<VerifyView {...panel.viewProps()} />
 				</Match>
-				<Match when={panel.shown() === "recover"}>
-					<RecoverView {...panel.viewProps()} />
-				</Match>
-				<Match when={panel.shown() === "reset"}>
+				<Match when={panel.view() === "reset"}>
 					<ResetView {...panel.viewProps()} />
 				</Match>
-				<Match when={panel.shown() === "new-password"}>
+				<Match when={panel.view() === "new-password"}>
 					<NewPasswordView {...panel.viewProps()} />
 				</Match>
 			</Switch>

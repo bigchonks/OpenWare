@@ -1,19 +1,19 @@
 import {
 	type Asked,
 	type AssistantEvent,
-	type AssistantSettings,
 	askModel,
 	costOf,
 	estimateUsed,
 	type Message,
 	ModelError,
 	type ModelEvent,
-	micros,
 } from "@openware/platform/assistant";
+import type { Credits } from "@openware/platform/credits";
 import type { EnvironmentConfig } from "@openware/platform/environments";
 import { runsInBrowser } from "@openware/platform/release";
 import { ASSISTANT_TOOLS, systemPrompt } from "./assistant-prompt.ts";
 import { type AccountsContext, limited, signedIn } from "./context.ts";
+import { spendable } from "./credits.ts";
 import { HttpError, readJson } from "./http.ts";
 
 const MAX_BODY = 8 * 1024 * 1024;
@@ -78,22 +78,6 @@ export function within(messages: Message[], most = MAX_CHARACTERS): Message[] {
 	});
 }
 
-const spentUp = (message: string) => new HttpError(429, "QUOTA_EXCEEDED", message);
-
-async function checkLimits(
-	context: AccountsContext,
-	userId: string,
-	settings: AssistantSettings,
-): Promise<void> {
-	const spent = await context.store.assistantSpent(userId);
-	if (spent.person >= micros(settings.limits.person))
-		throw spentUp(
-			"You have used the assistant as much as one day allows. It is back at midnight UTC",
-		);
-	if (spent.everyone >= micros(settings.limits.everyone))
-		throw spentUp("The assistant has reached its limit for today. It is back at midnight UTC");
-}
-
 /** What a person is told; the owner finds the endpoint's own words in the Worker's log. */
 function unavailable(error: unknown): string {
 	console.error("assistant:", error instanceof Error ? error.message : error);
@@ -103,15 +87,17 @@ function unavailable(error: unknown): string {
 		: "The assistant could not answer. Try again";
 }
 
+type Done = Extract<ModelEvent, { type: "done" }>;
+
 interface Turn {
 	events: AsyncGenerator<ModelEvent>;
 	/** Ends the request to the model. */
 	abort: () => void;
-	/** Records what the answer cost; `output` is what had arrived when the model did not say. */
-	charge: (
-		event: Extract<ModelEvent, { type: "done" }> | undefined,
-		output: string,
-	) => Promise<void>;
+	/**
+	 * Takes what the answer cost from the credits, and gives those left. `output` is what had arrived
+	 * when the model did not say what it used.
+	 */
+	charge: (event: Done | undefined, output: string) => { left: Credits; kept: Promise<void> };
 }
 
 /**
@@ -123,13 +109,15 @@ function streamed(turn: Turn): { body: ReadableStream<Uint8Array>; paid: Promise
 	const encoder = new TextEncoder();
 	let output = "";
 	let charged = false;
-	const charge = (event?: Extract<ModelEvent, { type: "done" }>) => {
-		if (charged) return;
+	const charge = (event?: Done): Credits | undefined => {
+		if (charged) return undefined;
 		charged = true;
-		turn.charge(event, output).then(resolve, (error: unknown) => {
-			console.error("assistant: the cost was not recorded", error);
+		const { left, kept } = turn.charge(event, output);
+		kept.then(resolve, (error: unknown) => {
+			console.error("assistant: the credits were not recorded", error);
 			resolve();
 		});
+		return left;
 	};
 	const body = new ReadableStream<Uint8Array>({
 		async pull(controller) {
@@ -140,8 +128,13 @@ function streamed(turn: Turn): { body: ReadableStream<Uint8Array>; paid: Promise
 				if (done) return controller.close();
 				if (value.type === "text") output += value.text;
 				if (value.type !== "done") return send(value);
-				charge(value);
-				send({ type: "done", message: value.message, cut: value.cut });
+				const credits = charge(value);
+				send({
+					type: "done",
+					message: value.message,
+					cut: value.cut,
+					...(credits === undefined ? {} : { credits }),
+				});
 			} catch (error) {
 				charge();
 				send({ type: "error", message: unavailable(error) });
@@ -164,11 +157,11 @@ export async function assistant(
 ): Promise<Response> {
 	const user = await signedIn(context, request);
 	await limited(context, `assistant:${user.id}`);
-	const settings = (await context.assistant?.current()) ?? null;
+	const settings = (await context.owner?.assistant.current()) ?? null;
 	if (settings === null)
 		throw new HttpError(503, "UNAVAILABLE", "The assistant is not switched on yet");
 	const messages = within(await conversation(request));
-	await checkLimits(context, user.id, settings);
+	const credits = await spendable(context, user);
 	const release = await context.currentRelease(origin.name);
 	const apps = (release?.tools ?? []).filter(runsInBrowser);
 	const asked: Asked = { system: systemPrompt(apps), messages, tools: ASSISTANT_TOOLS };
@@ -177,8 +170,10 @@ export async function assistant(
 		throw new HttpError(502, "UNAVAILABLE", unavailable(error));
 	});
 	const charge: Turn["charge"] = (event, output) => {
-		const cost = costOf(event?.used ?? estimateUsed(asked, output), settings.prices);
-		return context.store.addAssistantUse(user.id, cost);
+		// A price is dollars for a million tokens, so the cost is in millionths of a dollar: each is a
+		// thousandth of a credit.
+		const used = costOf(event?.used ?? estimateUsed(asked, output), settings.prices);
+		return { left: credits.after(used), kept: credits.take("assistant", used) };
 	};
 	const { body, paid } = streamed({ events, abort: () => ending.abort(), charge });
 	context.waitUntil?.(paid);

@@ -92,8 +92,6 @@ export interface AssistantChange {
 	settings: Record<string, unknown>;
 	/** US dollars for a million tokens. */
 	prices: { input: number; cached: number; output: number };
-	/** US dollars a day. */
-	limits: { person: number; everyone: number };
 }
 
 /** The assistant's settings as the release service shows them: never the key. */
@@ -117,6 +115,22 @@ export const removeAssistant = (connection: Connection) =>
 	request<{ assistant: Assistant }>(connection, "/admin/assistant", {
 		admin: true,
 		method: "DELETE",
+	});
+
+/** The credits an account of each plan gets a month. */
+export interface CreditsPerMonth {
+	free: number;
+	openware: number;
+}
+
+export const getCredits = (connection: Connection) =>
+	request<{ credits: CreditsPerMonth }>(connection, "/admin/credits", { admin: true });
+
+export const saveCredits = (connection: Connection, credits: CreditsPerMonth) =>
+	request<{ credits: CreditsPerMonth }>(connection, "/admin/credits", {
+		admin: true,
+		method: "PUT",
+		body: credits,
 	});
 
 export const setDisabledTools = (connection: Connection, tools: string[]) =>

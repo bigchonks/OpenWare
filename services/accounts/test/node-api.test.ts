@@ -1,4 +1,3 @@
-import { SoftAuthenticator } from "@openware/e2e/passkeys";
 import type { EnvironmentConfig } from "@openware/platform/environments";
 import type { Release } from "@openware/platform/release";
 import { COMMIT_A, toolEntry } from "@openware/platform/testing";
@@ -42,35 +41,17 @@ it("migrates the database and serves accounts for the shell's host over plain HT
 	};
 	const post = (path: string, body: unknown) => send("POST", path, body);
 
-	const started = await (await post("/api/auth/register/options", { displayName: "Ada" })).json();
-	expect(started.options.rp.id).toBe("app.localhost");
-	const passkey = new SoftAuthenticator("app.localhost", ORIGIN);
-	const done = await post("/api/auth/register/verify", {
-		challengeId: started.challengeId,
-		response: await passkey.create(started.options),
-	});
+	const email = "ada@example.com";
+	const account = { displayName: "Ada", email, password: "correct horse battery" };
+	const { codeId } = await (await post("/api/auth/email/sign-up", account)).json();
+	const [mail] = await (await send("GET", `/api/test/mail?to=${email}`)).json();
+	const code = /\b(\d{6})\b/.exec(mail.text)?.[1];
+	const done = await post("/api/auth/email/verify", { codeId, code });
 	expect(done.status).toBe(200);
 	expect(done.headers.get("Set-Cookie")).toMatch(/^openware_session=/);
 	expect(done.headers.get("Set-Cookie")).not.toContain("Secure");
-	const { recoveryCodes } = await done.json();
-	expect(recoveryCodes).toHaveLength(10);
 
 	expect((await post("/api/telemetry", { tool: "example", name: "opened" })).status).toBe(204);
-
-	// The statements that take a list or an absent value, sent as the Worker sends them: without
-	// asking the database for its types first.
-	const adding = await (await post("/api/passkeys/options", {})).json();
-	const spare = new SoftAuthenticator("app.localhost", ORIGIN);
-	const added = await post("/api/passkeys/verify", {
-		challengeId: adding.challengeId,
-		response: await spare.create(adding.options),
-	});
-	expect(added.status).toBe(201);
-	const { id } = await added.json();
-	expect((await send("DELETE", `/api/passkeys/${id}`)).status).toBe(204);
-	const fresh = await (await post("/api/recovery-codes", {})).json();
-	expect((await post("/api/auth/recover", { code: recoveryCodes[0] })).status).toBe(400);
-	expect((await post("/api/auth/recover", { code: fresh.recoveryCodes[0] })).status).toBe(200);
 
 	const file = (method: string, path: string, text?: string) =>
 		api(

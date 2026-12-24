@@ -1,12 +1,13 @@
 import { Show } from "solid-js";
 import { getControls, getDashboard, getSpec } from "../api.ts";
 import { createPolled } from "../polled.ts";
-import { getAssistant, getReleaseState } from "../release-api.ts";
+import { getAssistant, getCredits, getReleaseState } from "../release-api.ts";
 import { settings } from "../settings.ts";
 import { AssistantSection } from "../ui/assistant-form.tsx";
 import { AuditModelSection } from "../ui/audit-model-form.tsx";
 import { AuditsTable } from "../ui/audits-table.tsx";
 import { ControlsSection } from "../ui/controls-section.tsx";
+import { CreditsSection } from "../ui/credits-form.tsx";
 import { Loaded, Section, Updated } from "../ui/loaded.tsx";
 import { MergesTable } from "../ui/merges-table.tsx";
 import { OwnerMergesTable } from "../ui/owner-merges-table.tsx";
@@ -40,6 +41,9 @@ export function OwnerPage() {
 	const assistant = createPolled(settings.releases, getAssistant, {
 		enabled: () => settings.releases().token !== "",
 	});
+	const credits = createPolled(settings.releases, getCredits, {
+		enabled: () => settings.releases().token !== "",
+	});
 	// Read once, for the project IDs the pause control offers: the spec is the coordinator's
 	// costliest public answer, and the list changes only when a project is added.
 	const spec = createPolled(settings.coordinator, getSpec, { settled: () => true });
@@ -52,12 +56,13 @@ export function OwnerPage() {
 		void controls.refresh();
 		void releases.refresh();
 		void assistant.refresh();
+		void credits.refresh();
 	};
 	return (
 		<>
 			<h1>Owner</h1>
 			<SettingsForm />
-			<Updated polled={[dashboard, controls, releases, assistant]} />
+			<Updated polled={[dashboard, controls, releases, assistant, credits]} />
 			<Section id="merges" title="Merges">
 				<NeedsToken token={settings.coordinator().token} service="coordinator admin">
 					<Loaded polled={dashboard}>
@@ -88,6 +93,13 @@ export function OwnerPage() {
 				<NeedsToken token={settings.releases().token} service="release service">
 					<Loaded polled={assistant}>
 						{(loaded) => <AssistantSection saved={loaded().assistant} onDone={refresh} />}
+					</Loaded>
+				</NeedsToken>
+			</Section>
+			<Section id="credits" title="Credits">
+				<NeedsToken token={settings.releases().token} service="release service">
+					<Loaded polled={credits}>
+						{(loaded) => <CreditsSection saved={loaded().credits} onDone={refresh} />}
 					</Loaded>
 				</NeedsToken>
 			</Section>

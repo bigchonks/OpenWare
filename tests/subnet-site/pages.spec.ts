@@ -156,9 +156,14 @@ const ASSISTANT = {
 		model: "test-model",
 		settings: {},
 		prices: { input: 0.3, cached: 0.006, output: 1.2 },
-		limits: { person: 0.25, everyone: 10 },
 		key_ending: "cdef",
 	},
+};
+
+/** What the release service answers the owner page, by path. */
+const OWNER: Record<string, unknown> = {
+	"/admin/assistant": ASSISTANT,
+	"/admin/credits": { credits: { free: 500, openware: 3000 } },
 };
 
 async function stubApis(page: Page): Promise<void> {
@@ -171,7 +176,7 @@ async function stubApis(page: Page): Promise<void> {
 	});
 	await page.route("http://127.0.0.1:4176/**", (route) =>
 		route.fulfill({
-			json: route.request().url().endsWith("/admin/assistant") ? ASSISTANT : RELEASES,
+			json: OWNER[new URL(route.request().url()).pathname] ?? RELEASES,
 			headers: {
 				"Access-Control-Allow-Origin": SITE,
 				"Access-Control-Allow-Headers": "Authorization, Content-Type",
@@ -224,7 +229,7 @@ test("the owner page loads audits and releases once the tokens are entered", asy
 	});
 	await page.goto(`${SITE}/#/owner`);
 	await expect(page.getByText("Enter the release service token to see this section.")).toHaveCount(
-		2,
+		3,
 	);
 	await expect(page.getByRole("heading", { name: "Project merges" })).toBeVisible();
 	expect(ownerCalls).toEqual([]);

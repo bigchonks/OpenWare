@@ -69,7 +69,7 @@ Browser tests import `test` and `expect` from `@openware/e2e` and run against th
 | `openTool(id)` | Fixture. Opens the tool in the shell and returns a locator for its frame. |
 | `testFile(name, content, type)` | A file for Playwright's file chooser, from text or bytes. |
 | `fixtureFile(project, name)` | A shared input file from `product/fixtures/<project>/`. |
-| `signIn({ name })` | Fixture. Creates a new account with a software passkey and signs the page in. Returns the user: `id`, `displayName`, `plan` and `recoveryCodes`. Call it before opening the tool. Outside a test body, call `signIn(page, { name })`. |
+| `signIn({ name })` | Fixture. Creates a new account and signs the page in. Returns the user: `id`, `displayName`, `plan`, `email` and `password`. Call it before opening the tool. Outside a test body, call `signIn(page, { name })`. |
 | `addCloudFile(page, file)` | Saves a file to the signed-in account's cloud storage, as `openware.cloud.save` would. |
 
 ```ts

@@ -10,28 +10,24 @@ import { settings } from "../settings.ts";
 import { ConfirmForm } from "./confirm-form.tsx";
 import { type ModelDraft, ModelFields, modelChange, type Update } from "./model-fields.tsx";
 
-const AMOUNTS = {
-	person: { label: "Daily limit for each person (US$)", part: "limits", key: "person" },
-	everyone: { label: "Daily limit for everyone together (US$)", part: "limits", key: "everyone" },
-	input: { label: "Input price (US$ for a million tokens)", part: "prices", key: "input" },
-	cached: { label: "Cached input price (US$ for a million tokens)", part: "prices", key: "cached" },
-	output: { label: "Output price (US$ for a million tokens)", part: "prices", key: "output" },
-} as const;
-type Amount = keyof typeof AMOUNTS;
-const ORDER = Object.keys(AMOUNTS) as Amount[];
+const PRICES = {
+	input: "Input price (US$ for a million tokens)",
+	cached: "Cached input price (US$ for a million tokens)",
+	output: "Output price (US$ for a million tokens)",
+};
+type Price = keyof typeof PRICES;
+const ORDER = Object.keys(PRICES) as Price[];
 
-export type AssistantDraft = ModelDraft & Record<Amount, string>;
+export type AssistantDraft = ModelDraft & Record<Price, string>;
 
 export function assistantDraft(saved: Assistant): AssistantDraft {
-	const { limits, prices } = saved;
+	const { prices } = saved;
 	return {
 		api: saved.api,
 		url: saved.url,
 		model: saved.model,
 		apiKey: "",
 		settings: Object.keys(saved.settings).length > 0 ? JSON.stringify(saved.settings, null, 2) : "",
-		person: String(limits.person),
-		everyone: String(limits.everyone),
 		input: String(prices.input),
 		cached: String(prices.cached),
 		output: String(prices.output),
@@ -42,24 +38,23 @@ export function assistantDraft(saved: Assistant): AssistantDraft {
 export function assistantChange(draft: AssistantDraft): AssistantChange | string {
 	const model = modelChange(draft);
 	if (typeof model === "string") return model;
-	const amounts = { limits: {}, prices: {} } as Record<string, Record<string, number>>;
-	for (const amount of ORDER) {
-		const { label, part, key } = AMOUNTS[amount];
-		const value = draft[amount].trim() === "" ? Number.NaN : Number(draft[amount]);
-		if (!Number.isFinite(value) || value < 0) return `Enter an amount for: ${label}.`;
-		(amounts[part] as Record<string, number>)[key] = value;
+	const prices = { input: 0, cached: 0, output: 0 };
+	for (const name of ORDER) {
+		const value = draft[name].trim() === "" ? Number.NaN : Number(draft[name]);
+		if (!Number.isFinite(value) || value < 0) return `Enter an amount for: ${PRICES[name]}.`;
+		prices[name] = value;
 	}
-	return { ...model, ...(amounts as Pick<AssistantChange, "limits" | "prices">) };
+	return { ...model, prices };
 }
 
 export function describeAssistant(saved: Assistant): string {
 	if (!saved.configured)
 		return "The assistant is off. Enter the API key and save to switch it on for everyone who is signed in.";
 	const key = saved.key_ending === "" ? "" : `, with the key ending in ${saved.key_ending}`;
-	return `The assistant uses ${saved.model}${key}. Each person can spend US$${saved.limits.person} a day, and everyone together US$${saved.limits.everyone}.`;
+	return `The assistant uses ${saved.model}${key}.`;
 }
 
-/** The model and the spending of the assistant on openware.app. */
+/** The model of the assistant on openware.app, and what it costs. */
 export function AssistantSection(props: { saved: Assistant; onDone: () => void }) {
 	const [draft, setDraft] = createSignal(assistantDraft(props.saved));
 	const [pending, setPending] = createSignal(false);
@@ -107,24 +102,24 @@ export function AssistantSection(props: { saved: Assistant; onDone: () => void }
 						settingsHint="A setting of null removes a field."
 					/>
 					<For each={ORDER}>
-						{(amount) => (
+						{(name) => (
 							<label class="field">
-								<span>{AMOUNTS[amount].label}</span>
+								<span>{PRICES[name]}</span>
 								<input
 									type="number"
-									name={`assistant-${amount}`}
+									name={`assistant-${name}`}
 									min="0"
 									step="any"
 									required
-									value={draft()[amount]}
-									onInput={(event) => update(amount)(event.currentTarget.value)}
+									value={draft()[name]}
+									onInput={(event) => update(name)(event.currentTarget.value)}
 								/>
 							</label>
 						)}
 					</For>
 					<p class="hint">
-						The limits are counted with these prices, so set them to the most the provider charges.
-						A day starts at midnight UTC.
+						The prices turn what the model used into credits: 1 credit is US$0.001. Set them to the
+						most the provider charges.
 					</p>
 				</fieldset>
 				<div class="confirm-form__actions">

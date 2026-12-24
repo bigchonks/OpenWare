@@ -18,7 +18,6 @@ import { renewBundleFolders, writeTokenFile } from "./stack-files.ts";
 // Postgres in the Docker container openware-accounts-db (volume openware-accounts-db), started and
 // migrated here unless --database names another. --without-accounts leaves both out.
 //   --fresh-accounts   empty the accounts store and recreate the database, for throwaway test stacks
-//   --rp-id <domain>   the passkey domain when --environments uses other origins
 //   --secure-cookies   mark the session cookie Secure, for HTTPS origins
 //   --signing-key-file <pem>   the Ed25519 private key the release service signs downloads with
 //   --accounts-env <file>   an env file with the accounts service's credentials: GOOGLE_CLIENT_ID and
@@ -56,7 +55,6 @@ const { values: options } = parseArgs({
 		"without-accounts": { type: "boolean", default: false },
 		"fresh-accounts": { type: "boolean", default: false },
 		database: { type: "string", default: process.env.OPENWARE_ACCOUNTS_DATABASE ?? LOCAL_DATABASE },
-		"rp-id": { type: "string" },
 		"secure-cookies": { type: "boolean", default: false },
 		"accounts-env": { type: "string" },
 		"signing-key-file": { type: "string" },
@@ -227,7 +225,6 @@ async function identityFixtures(): Promise<string[]> {
 
 async function accountsVars(): Promise<string[]> {
 	const vars = [...environments];
-	if (options["rp-id"] !== undefined) vars.push("--var", `RP_ID:${options["rp-id"]}`);
 	vars.push("--var", `SECURE_COOKIES:${options["secure-cookies"]}`);
 	if (options["identity-fixtures"]) vars.push(...(await identityFixtures()));
 	if (options["accounts-env"] !== undefined)

@@ -9,7 +9,6 @@ export const WORK_SESSION_LIMIT = 1_000;
 export const SESSION_SECONDS = 30 * 24 * 3600;
 /** A session in use gets its full length back once this much of it has passed. */
 const SESSION_RENEW_SECONDS = 24 * 3600;
-export const CHALLENGE_SECONDS = 300;
 /** How long the Openware app has to exchange the code of a sign-in the user approved. */
 export const APP_SIGN_IN_SECONDS = 120;
 /**
@@ -29,7 +28,6 @@ export const PASSWORD_ATTEMPTS = 5;
 export const PASSWORD_LOCK_SECONDS = 15 * 60;
 
 export type Plan = "free" | "openware";
-export type ChallengeKind = "register" | "login" | "add-passkey";
 export type EmailCodeKind = "sign-up" | "reset" | "email";
 export type Provider = "google";
 
@@ -38,9 +36,10 @@ export interface User {
 	displayName: string;
 	plan: Plan;
 	storageUsed: number;
-	/** A verified address, lower-cased, or null for an account without one. */
-	email: string | null;
+	/** A verified address, lower-cased. */
+	email: string;
 	hasPassword: boolean;
+	createdAt: Date;
 }
 
 /** What an emailed code was sent for. */
@@ -56,31 +55,6 @@ export interface AppSession {
 	id: string;
 	device: string;
 	createdAt: string;
-}
-
-export interface Challenge {
-	kind: ChallengeKind;
-	challenge: string;
-	userId: string | null;
-	pendingUserId: string | null;
-	displayName: string | null;
-}
-
-export interface Passkey {
-	id: string;
-	userId: string;
-	publicKey: Uint8Array;
-	counter: number;
-	transports: string[];
-	createdAt: number;
-	lastUsedAt: number | null;
-}
-
-export interface NewPasskey {
-	id: string;
-	publicKey: Uint8Array;
-	counter: number;
-	transports: string[];
 }
 
 export interface FileRecord {
@@ -122,9 +96,6 @@ export class QuotaError extends Error {
 /** A save of a work session under another tool than the one it was made in. */
 export class ToolChangedError extends Error {}
 
-/** A passkey some account already holds. */
-export class PasskeyTakenError extends Error {}
-
 /** An email address some account already holds. */
 export class EmailTakenError extends Error {}
 
@@ -143,25 +114,14 @@ function toUser(row: Row): User {
 		displayName: String(row.display_name),
 		plan: row.plan as Plan,
 		storageUsed: Number(row.storage_used),
-		email: row.email == null ? null : String(row.email),
+		email: String(row.email),
 		hasPassword: row.password_hash != null,
+		createdAt: row.created_at as Date,
 	};
 }
 
 const isUniqueViolation = (error: unknown) =>
 	error instanceof postgres.PostgresError && error.code === UNIQUE_VIOLATION;
-
-function toPasskey(row: Row): Passkey {
-	return {
-		id: String(row.id),
-		userId: String(row.user_id),
-		publicKey: new Uint8Array(row.public_key as Uint8Array),
-		counter: Number(row.counter),
-		transports: row.transports as string[],
-		createdAt: (row.created_at as Date).getTime(),
-		lastUsedAt: row.last_used_at === null ? null : (row.last_used_at as Date).getTime(),
-	};
-}
 
 function toFile(row: Row): FileRecord {
 	return {
@@ -189,72 +149,6 @@ export class AccountStore {
 
 	constructor(sql: Sql) {
 		this.sql = sql;
-	}
-
-	async createChallenge(
-		kind: ChallengeKind,
-		challenge: string,
-		details: { userId?: string; pendingUserId?: string; displayName?: string } = {},
-	): Promise<string> {
-		const [row] = await this.sql`
-			WITH gone AS (DELETE FROM challenges WHERE expires_at < now())
-			INSERT INTO challenges (kind, challenge, user_id, pending_user_id, display_name, expires_at)
-			VALUES (${kind}, ${challenge}, ${details.userId ?? null}, ${details.pendingUserId ?? null},
-				${details.displayName ?? null}, now() + make_interval(secs => ${CHALLENGE_SECONDS}))
-			RETURNING id`;
-		return String(row?.id);
-	}
-
-	/** Removes and returns an unexpired challenge of this kind; a challenge works once. */
-	async takeChallenge(id: string, kind: ChallengeKind): Promise<Challenge | null> {
-		if (!UUID.test(id)) return null;
-		const [row] = await this.sql`
-			DELETE FROM challenges WHERE id = ${id} AND kind = ${kind} AND expires_at > now()
-			RETURNING kind, challenge, user_id, pending_user_id, display_name`;
-		if (row === undefined) return null;
-		return {
-			kind: row.kind as ChallengeKind,
-			challenge: String(row.challenge),
-			userId: row.user_id === null ? null : String(row.user_id),
-			pendingUserId: row.pending_user_id === null ? null : String(row.pending_user_id),
-			displayName: row.display_name === null ? null : String(row.display_name),
-		};
-	}
-
-	/**
-	 * Creates an account whole or not at all: the user, the passkey, the recovery codes with these
-	 * hashes and a first session, whose token it returns. `replaces` is as for `createSession`.
-	 */
-	async createAccount(
-		account: { id: string; displayName: string; passkey: NewPasskey; codeHashes: string[] },
-		replaces?: string,
-	): Promise<{ user: User; token: string }> {
-		const { id, displayName, passkey, codeHashes } = account;
-		return this.sql.begin(async (tx) => {
-			const [row] = await tx`
-				INSERT INTO users (id, display_name) VALUES (${id}, ${displayName}) RETURNING *`;
-			await this.insertPasskey(tx, id, passkey);
-			await this.insertRecoveryCodes(tx, id, codeHashes);
-			return { user: toUser(row as Row), token: await this.insertSession(tx, id, replaces) };
-		});
-	}
-
-	private async insertPasskey(sql: Query, userId: string, passkey: NewPasskey) {
-		try {
-			await sql`
-				INSERT INTO passkeys (id, user_id, public_key, counter, transports)
-				VALUES (${passkey.id}, ${userId}, ${passkey.publicKey}, ${passkey.counter},
-					${passkey.transports})`;
-		} catch (error) {
-			if (isUniqueViolation(error))
-				throw new PasskeyTakenError("The passkey is already registered");
-			throw error;
-		}
-	}
-
-	/** Adds a passkey to an account, or throws PasskeyTakenError when an account already holds it. */
-	async addPasskey(userId: string, passkey: NewPasskey): Promise<void> {
-		await this.insertPasskey(this.sql, userId, passkey);
 	}
 
 	async user(id: string): Promise<User | null> {
@@ -495,66 +389,23 @@ export class AccountStore {
 	}
 
 	/**
-	 * Removes an account's identity with a provider unless it is the last way to sign in: a passkey
-	 * or a password has to remain. Answers whether it removed one.
+	 * Removes an account's identity with a provider unless it is the last way to sign in: a password
+	 * has to remain. Answers whether it removed one.
 	 */
 	async deleteIdentity(userId: string, provider: Provider): Promise<boolean> {
 		return this.sql.begin(async (tx) => {
 			await this.lockUser(tx, userId);
 			const rows = await tx`
-				DELETE FROM identities WHERE user_id = ${userId} AND provider = ${provider} AND (
-					EXISTS (SELECT 1 FROM passkeys WHERE user_id = ${userId})
-					OR EXISTS (SELECT 1 FROM users WHERE id = ${userId} AND password_hash IS NOT NULL)
-				)
+				DELETE FROM identities WHERE user_id = ${userId} AND provider = ${provider}
+					AND EXISTS (SELECT 1 FROM users WHERE id = ${userId} AND password_hash IS NOT NULL)
 				RETURNING subject`;
 			return rows.length > 0;
 		});
 	}
 
-	async passkey(id: string): Promise<Passkey | null> {
-		const [row] = await this.sql`SELECT * FROM passkeys WHERE id = ${id}`;
-		return row === undefined ? null : toPasskey(row);
-	}
-
-	async passkeys(userId: string): Promise<Passkey[]> {
-		const rows = await this.sql`
-			SELECT * FROM passkeys WHERE user_id = ${userId} ORDER BY created_at`;
-		return rows.map(toPasskey);
-	}
-
-	async usePasskey(id: string, counter: number): Promise<void> {
-		await this.sql`
-			UPDATE passkeys SET counter = ${counter}, last_used_at = now() WHERE id = ${id}`;
-	}
-
-	/**
-	 * Deletes a passkey unless it is the user's last way to sign in: another passkey, a password or
-	 * a Google identity has to remain. The user row stays locked meanwhile, so two removals at once
-	 * cannot each see the other way and together remove both. Removing a passkey
-	 * also ends the user's sessions, except the one with the token `keep`, so a browser that signed
-	 * in with the removed passkey does not stay signed in.
-	 */
-	async deletePasskey(userId: string, id: string, keep?: string): Promise<boolean> {
-		const kept = keep === undefined ? null : await sha256Hex(keep);
-		return this.sql.begin(async (tx) => {
-			await this.lockUser(tx, userId);
-			const rows = await tx`
-				DELETE FROM passkeys WHERE id = ${id} AND user_id = ${userId} AND (
-					(SELECT count(*) FROM passkeys WHERE user_id = ${userId}) > 1
-					OR EXISTS (SELECT 1 FROM users WHERE id = ${userId} AND password_hash IS NOT NULL)
-					OR EXISTS (SELECT 1 FROM identities WHERE user_id = ${userId})
-				)
-				RETURNING id`;
-			if (rows.length === 0) return false;
-			await tx`
-				DELETE FROM sessions WHERE user_id = ${userId} AND token_hash IS DISTINCT FROM ${kept}`;
-			return true;
-		});
-	}
-
 	/**
 	 * Locks the user row for the transaction and returns the storage in use. The lock makes the
-	 * user's saves, deletes and passkey removals wait for each other, but not rows that only refer
+	 * user's saves and deletes wait for each other, but not rows that only refer
 	 * to the user, such as a new session.
 	 */
 	private async lockUser(tx: TransactionSql, userId: string): Promise<number> {
@@ -726,49 +577,6 @@ export class AccountStore {
 		await this.sql`DELETE FROM sessions WHERE token_hash = ${await sha256Hex(token)}`;
 	}
 
-	/** Replaces every recovery code of the user with these hashes. */
-	async replaceRecoveryCodes(userId: string, hashes: string[]): Promise<void> {
-		await this.sql.begin(async (tx) => {
-			await tx`DELETE FROM recovery_codes WHERE user_id = ${userId}`;
-			await this.insertRecoveryCodes(tx, userId, hashes);
-		});
-	}
-
-	private async insertRecoveryCodes(tx: TransactionSql, userId: string, hashes: string[]) {
-		await tx`
-			INSERT INTO recovery_codes (code_hash, user_id) SELECT unnest(${hashes}::text[]), ${userId}`;
-	}
-
-	/**
-	 * Signs in with an unused recovery code: marks it used, ends every session of its user and starts
-	 * a new one, all or nothing, so a failure never spends the code. Returns null for any other code.
-	 * `replaces` is as for `createSession`: the browser may hold a session of another account.
-	 */
-	async recoverSession(
-		hash: string,
-		replaces?: string,
-	): Promise<{ user: User; token: string } | null> {
-		return this.sql.begin(async (tx) => {
-			const [code] = await tx`
-				UPDATE recovery_codes SET used_at = now()
-				WHERE code_hash = ${hash} AND used_at IS NULL RETURNING user_id`;
-			if (code === undefined) return null;
-			const userId = String(code.user_id);
-			const [row] = await tx`SELECT * FROM users WHERE id = ${userId}`;
-			await tx`DELETE FROM sessions WHERE user_id = ${userId}`;
-			return {
-				user: toUser(row as Row),
-				token: await this.insertSession(tx, userId, replaces),
-			};
-		});
-	}
-
-	async recoveryCodesLeft(userId: string): Promise<number> {
-		const [row] = await this.sql`
-			SELECT count(*) AS left FROM recovery_codes WHERE user_id = ${userId} AND used_at IS NULL`;
-		return Number(row?.left ?? 0);
-	}
-
 	async files(userId: string): Promise<FileRecord[]> {
 		const rows = await this.sql`
 			SELECT * FROM files WHERE user_id = ${userId} ORDER BY modified_at DESC`;
@@ -849,21 +657,20 @@ export class AccountStore {
 		});
 	}
 
-	/** What the assistant cost today, in millionths of a US dollar: for this user and for all. */
-	async assistantSpent(userId: string): Promise<{ person: number; everyone: number }> {
+	/** What an account used of its credits in the month that starts on `period`, in thousandths. */
+	async creditsUsed(userId: string, period: string): Promise<number> {
 		const [row] = await this.sql`
-			SELECT coalesce(sum(spent), 0) AS everyone,
-				coalesce(sum(spent) FILTER (WHERE user_id = ${userId}), 0) AS person
-			FROM assistant_use WHERE day = (now() AT TIME ZONE 'utc')::date`;
-		return { person: Number(row?.person ?? 0), everyone: Number(row?.everyone ?? 0) };
+			SELECT coalesce(sum(used), 0) AS used FROM credit_use
+			WHERE user_id = ${userId} AND period = ${period}`;
+		return Number(row?.used ?? 0);
 	}
 
-	async addAssistantUse(userId: string, spent: number): Promise<void> {
+	async useCredits(userId: string, period: string, feature: string, used: number): Promise<void> {
 		await this.sql`
-			INSERT INTO assistant_use (user_id, day, spent, requests)
-			VALUES (${userId}, (now() AT TIME ZONE 'utc')::date, ${spent}, 1)
-			ON CONFLICT (user_id, day) DO UPDATE
-				SET spent = assistant_use.spent + excluded.spent, requests = assistant_use.requests + 1`;
+			INSERT INTO credit_use (user_id, period, feature, used, requests)
+			VALUES (${userId}, ${period}, ${feature}, ${used}, 1)
+			ON CONFLICT (user_id, period, feature) DO UPDATE
+				SET used = credit_use.used + excluded.used, requests = credit_use.requests + 1`;
 	}
 
 	async workSessions(userId: string): Promise<WorkSessionRecord[]> {

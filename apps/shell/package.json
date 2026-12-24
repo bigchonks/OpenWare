@@ -13,7 +13,6 @@
 	"dependencies": {
 		"@fontsource-variable/inter": "catalog:",
 		"@openware/tool-sdk": "catalog:",
-		"@simplewebauthn/browser": "catalog:",
 		"pdfjs-dist": "catalog:",
 		"solid-js": "catalog:"
 	},

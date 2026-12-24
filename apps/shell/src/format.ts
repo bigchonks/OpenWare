@@ -29,3 +29,10 @@ export function formatEdited(value: number, now = Date.now()): string {
 	if (day(value) === day(now - 86_400_000)) return "Yesterday";
 	return formatDay(value);
 }
+
+/** A whole number with its thousands apart, such as 3,000. */
+export const formatCount = (count: number): string => count.toLocaleString();
+
+/** The day credits renew, such as 24 January. It starts at midnight UTC, wherever the person is. */
+export const formatRenewal = (at: number): string =>
+	new Date(at).toLocaleDateString(undefined, { day: "numeric", month: "long", timeZone: "UTC" });

@@ -61,7 +61,6 @@ export const PAGES: { path: string; ready: (page: Page) => Locator[] }[] = [
 	},
 	{
 		path: "/account",
-		// WebKit as Playwright runs it has no passkeys.
 		ready: (page) => [page.getByRole("button", { name: "Continue with Google" })],
 	},
 	{

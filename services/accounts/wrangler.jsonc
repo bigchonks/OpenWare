@@ -1,7 +1,7 @@
-// The accounts service: sign-in with passkeys, email and password or Google, sessions, recovery
-// codes, cloud files and usage events (D35 to D38, D60). The site Worker forwards /api/* on each
+// The accounts service: sign-in with Google or email and password, sessions, credits,
+// cloud files and usage events (D36, D38, D60, D73, D74). The site Worker forwards /api/* on each
 // shell origin here through a service binding. Values here are for the local stack; hosted
-// environments set the Hyperdrive id, RP_ID and ENVIRONMENTS for their origins, and SECURE_COOKIES
+// environments set the Hyperdrive id, ENVIRONMENTS for their origins, and SECURE_COOKIES
 // stays true. Google sign-in and email are off until their secrets are set: GOOGLE_CLIENT_ID and
 // GOOGLE_CLIENT_SECRET; EMAIL_ACCOUNT_ID, EMAIL_API_TOKEN and EMAIL_FROM. PASSWORD_BREACH_API
 // names a breached-password list to check new passwords against.
@@ -22,8 +22,6 @@
 	"services": [{ "binding": "SITE", "service": "openware-site" }],
 	"analytics_engine_datasets": [{ "binding": "ANALYTICS", "dataset": "openware_usage" }],
 	"vars": {
-		"RP_ID": "app.localhost",
-		"RP_NAME": "Openware",
 		"SECURE_COOKIES": "false",
 		"ENVIRONMENTS": [
 			{

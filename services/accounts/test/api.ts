@@ -1,9 +1,7 @@
-import { SoftAuthenticator } from "@openware/e2e/passkeys";
 import type { Release } from "@openware/platform/release";
 import { MemoryBucket } from "@openware/platform/testing";
 import type { Sql } from "postgres";
 import { vi } from "vitest";
-import { AssistantConfig } from "../src/assistant-config.ts";
 import { googleSettings, mailSettings, parseConfig } from "../src/config.ts";
 import type { AccountsContext } from "../src/context.ts";
 import type { GoogleSettings } from "../src/google.ts";
@@ -11,13 +9,14 @@ import { handleAccounts } from "../src/handler.ts";
 import { SESSION_COOKIE } from "../src/http.ts";
 import { IdentityFixtures } from "../src/local/identity-fixtures.ts";
 import { cloudflareMailer, type MailSettings } from "../src/mail.ts";
+import { ownerConfig } from "../src/owner-config.ts";
 import { breached } from "../src/password.ts";
 import { AccountStore } from "../src/store.ts";
 import { freshDatabase } from "./database.ts";
 
 export const ORIGIN = "http://app.localhost:4173";
 export const STAGING = "http://staging.app.localhost:4173";
-export const RP_ID = "app.localhost";
+export const PASSWORD = "correct horse battery";
 const FIXTURES = "http://fixtures.test";
 
 export interface TestApi {
@@ -43,7 +42,6 @@ export async function testApi(): Promise<TestApi> {
 		fixtures.handle(new Request(input, init)),
 	);
 	const config = parseConfig({
-		RP_ID,
 		ENVIRONMENTS: [
 			{
 				name: "production",
@@ -71,7 +69,7 @@ export async function testApi(): Promise<TestApi> {
 		mail: cloudflareMailer(mailSettings(fixtures.vars) as MailSettings),
 		google: googleSettings(fixtures.vars) as GoogleSettings,
 		breached: (password) => breached(fixtures.vars.PASSWORD_BREACH_API, password),
-		assistant: new AssistantConfig(files),
+		owner: ownerConfig(files),
 		passwordCost: { N: 1024, r: 8, p: 1 },
 	};
 	return { context, files, events, releases, sql, limits, fixtures };
@@ -82,14 +80,14 @@ export class Browser {
 	cookie = "";
 	/** The cookie of a sign-in with Google that is under way. */
 	private flow = "";
-	readonly authenticator: SoftAuthenticator;
+	/** The address `signUp` made the account with. */
+	email = "";
 	private readonly api: TestApi;
 	readonly origin: string;
 
 	constructor(api: TestApi, origin = ORIGIN) {
 		this.api = api;
 		this.origin = origin;
-		this.authenticator = new SoftAuthenticator(RP_ID, origin);
 	}
 
 	async request(
@@ -172,23 +170,14 @@ export class Browser {
 		return new URL(done.headers.get("Location") ?? "");
 	}
 
-	async signUp(displayName = "Ada") {
-		const started = await (
-			await this.request("POST", "/api/auth/register/options", { displayName })
-		).json();
-		const response = await this.authenticator.create(started.options);
-		return this.request("POST", "/api/auth/register/verify", {
-			challengeId: started.challengeId,
-			response,
-		});
+	/** Makes an account with an address of its own and PASSWORD. */
+	signUp(displayName = "Ada"): Promise<Response> {
+		this.email = `${crypto.randomUUID()}@example.com`;
+		return this.signUpWithEmail(this.email, PASSWORD, displayName);
 	}
 
-	async signIn() {
-		const started = await (await this.request("POST", "/api/auth/login/options", {})).json();
-		const response = await this.authenticator.get(started.options);
-		return this.request("POST", "/api/auth/login/verify", {
-			challengeId: started.challengeId,
-			response,
-		});
+	/** Signs in again to the account `signUp` made. */
+	signIn(): Promise<Response> {
+		return this.signInWithPassword(this.email, PASSWORD);
 	}
 }

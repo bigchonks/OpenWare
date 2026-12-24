@@ -253,12 +253,7 @@ function createCloudFiles() {
 			void account.refresh();
 		}
 	}
-	createEffect(
-		on(
-			() => account.state().status,
-			(status) => status !== "loading" && void load(),
-		),
-	);
+	createEffect(on(account.who, ({ status }) => status !== "loading" && void load()));
 	return { files, failure, load };
 }
 
@@ -294,9 +289,10 @@ export function FilesPage() {
 				? "The file is removed from your cloud storage. This cannot be undone."
 				: "The document is removed from your account. This cannot be undone.";
 		if (!(await confirmDelete(entry.name, message))) return;
+		// By its id: the list may have loaded again while the question was open.
 		const index = shown()
 			.filter((other) => other.kind === "file" || other.saved)
-			.indexOf(entry);
+			.findIndex((other) => other.id === entry.id);
 		attempt(`Could not delete ${entry.name}`, async () => {
 			await (entry.kind === "file" ? deleteCloudFile(entry.id) : sessions.remove(entry.id));
 			await Promise.all([load(), account.refresh()]);

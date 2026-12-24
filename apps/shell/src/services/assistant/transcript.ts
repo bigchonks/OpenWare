@@ -14,7 +14,7 @@ export interface Turn {
 	state: "working" | "done" | "stopped" | "failed";
 	/** Why it failed, in words for the person. */
 	problem: string;
-	/** Trying again cannot help, as the day's limit is reached. */
+	/** Trying again cannot help, as the month's credits are used. */
 	final: boolean;
 }
 

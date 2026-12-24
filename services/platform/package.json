@@ -24,6 +24,7 @@
 		"./manifest": "./src/manifest.ts",
 		"./assistant": "./src/assistant/index.ts",
 		"./build-id": "./src/build-id.ts",
+		"./credits": "./src/credits.ts",
 		"./environments": "./src/environments.ts",
 		"./release": "./src/release.ts",
 		"./store": "./src/store.ts",

@@ -51,7 +51,7 @@ describe("focus after content replaces the focused control", () => {
 		document.body.innerHTML = `<main id="content">${html}</main>`;
 		return document.querySelector("[data-place]");
 	}
-	const SECTION = `<section aria-labelledby="heading"><h2 id="heading">Passkeys</h2><div data-place></div></section>`;
+	const SECTION = `<section aria-labelledby="heading"><h2 id="heading">Files</h2><div data-place></div></section>`;
 
 	it("goes to the heading of the section around it", async () => {
 		focusAfterReplacement(page(SECTION));

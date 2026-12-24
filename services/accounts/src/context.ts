@@ -1,10 +1,10 @@
 import type { EnvironmentConfig } from "@openware/platform/environments";
 import type { Release } from "@openware/platform/release";
-import type { AssistantConfig } from "./assistant-config.ts";
 import type { AccountsConfig } from "./config.ts";
 import type { GoogleSettings } from "./google.ts";
 import { HttpError, json, sessionCookie, sessionToken } from "./http.ts";
 import type { Mailer } from "./mail.ts";
+import type { OwnerConfig } from "./owner-config.ts";
 import type { PasswordCost } from "./password.ts";
 import { type AccountStore, SESSION_SECONDS, type User } from "./store.ts";
 
@@ -38,8 +38,8 @@ export interface AccountsContext {
 	google?: GoogleSettings;
 	/** Whether a password is on a list of breached ones. Left out, none is. */
 	breached?: (password: string) => Promise<boolean>;
-	/** The assistant's settings. Left out, there is no assistant. */
-	assistant?: AssistantConfig;
+	/** What the owner sets. Left out, there is no assistant, and credits are the usual ones. */
+	owner?: OwnerConfig;
 	/** Keeps the Worker running until work that outlives the answer is done. */
 	waitUntil?: (work: Promise<unknown>) => void;
 	/** The work a password hash takes. Left out, PASSWORD_COST: tests hash with less. */

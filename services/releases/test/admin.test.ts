@@ -516,5 +516,10 @@ describe("the assistant's settings", () => {
 			body: '{"model":"m"}',
 		});
 		expect((await send("GET", TOKEN, false)).status).toBe(404);
+		const credits = await handleAdmin(
+			{ store, token: TOKEN, now: () => clock, accounts },
+			new Request("http://x/admin/credits", { headers: { Authorization: `Bearer ${TOKEN}` } }),
+		);
+		expect([credits.status, asked.at(-1)?.path]).toEqual([200, "/internal/credits"]);
 	});
 });

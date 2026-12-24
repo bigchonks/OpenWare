@@ -80,10 +80,19 @@ test.describe("signed in", () => {
 	});
 
 	test("a cloud file is deleted after the user confirms", async ({ page }) => {
+		// The saved documents arrive while the question is open, and the list is made again.
+		const asked = Promise.withResolvers<void>();
+		await page.route("**/api/work-sessions", async (route) => {
+			await asked.promise;
+			await route.continue();
+		});
 		await page.goto("/files");
 		await page.getByRole("button", { name: "Delete plan.txt" }).click();
 		const dialog = page.getByRole("dialog", { name: "Delete plan.txt?" });
 		await expect(dialog).toContainText("removed from your cloud storage");
+		const listed = page.waitForResponse("**/api/work-sessions");
+		asked.resolve();
+		await listed;
 		await dialog.getByRole("button", { name: "Delete", exact: true }).click();
 		await expect(page.getByRole("button", { name: "Delete plan.txt" })).toHaveCount(0);
 		await expect(page.getByRole("button", { name: "Delete budget.csv" })).toBeFocused();

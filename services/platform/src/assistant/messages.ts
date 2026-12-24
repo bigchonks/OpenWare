@@ -1,3 +1,4 @@
+import type { Credits } from "../credits.ts";
 import type { ModelApi, TokensUsed } from "./settings.ts";
 
 /** A tool the model may call. `parameters` is a JSON schema. */
@@ -38,5 +39,5 @@ export type ModelEvent =
 export type AssistantEvent =
 	| { type: "text"; text: string }
 	| { type: "thinking" }
-	| { type: "done"; message: AssistantMessage; cut: boolean }
+	| { type: "done"; message: AssistantMessage; cut: boolean; credits?: Credits }
 	| { type: "error"; message: string };

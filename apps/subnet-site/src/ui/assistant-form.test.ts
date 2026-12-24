@@ -17,40 +17,37 @@ const OFF: Assistant = {
 	model: "deepseek-v4.1-flash-1017",
 	settings: {},
 	prices: { input: 0.3, cached: 0.006, output: 1.2 },
-	limits: { person: 0.25, everyone: 10 },
 	key_ending: "",
 };
 const ON: Assistant = { ...OFF, configured: true, key_ending: "cdef" };
 
 describe("assistantChange", () => {
-	it("sends the model, the prices and the limits", () => {
-		const draft = { ...assistantDraft(OFF), apiKey: " key ", everyone: "25" };
+	it("sends the model and the prices", () => {
+		const draft = { ...assistantDraft(OFF), apiKey: " key ", output: "2" };
 		expect(assistantChange(draft)).toEqual({
 			api: "openai",
 			url: OFF.url,
 			model: OFF.model,
 			api_key: "key",
 			settings: {},
-			prices: OFF.prices,
-			limits: { person: 0.25, everyone: 25 },
+			prices: { ...OFF.prices, output: 2 },
 		});
 	});
 
 	it("names what is missing before anything is sent", () => {
 		const draft = assistantDraft(OFF);
 		expect(assistantChange({ ...draft, model: "" })).toBe("Enter the model name.");
-		expect(assistantChange({ ...draft, person: "" })).toContain("Daily limit for each person");
+		expect(assistantChange({ ...draft, input: "" })).toContain("Input price");
 		expect(assistantChange({ ...draft, output: "-1" })).toContain("Output price");
 	});
 });
 
 describe("describeAssistant", () => {
-	it("says whether it is on, with what and for how much", () => {
+	it("says whether it is on, and with what", () => {
 		expect(describeAssistant(OFF)).toContain("The assistant is off");
 		expect(describeAssistant(ON)).toContain(
 			"deepseek-v4.1-flash-1017, with the key ending in cdef",
 		);
-		expect(describeAssistant(ON)).toContain("US$0.25 a day");
 	});
 });
 

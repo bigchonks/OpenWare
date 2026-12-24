@@ -25,11 +25,6 @@
 	inline-size: min(420px, calc(100vw - 2 * var(--openware-space-4)));
 }
 
-/* A new account's recovery codes need the width of two columns. */
-.modal[data-kind="sign-in"]:has(.recovery-card) {
-	inline-size: min(600px, calc(100vw - 2 * var(--openware-space-4)));
-}
-
 .modal::backdrop {
 	background: var(--openware-overlay);
 }

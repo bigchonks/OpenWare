@@ -11,13 +11,13 @@ A Bittensor subnet where miners build a suite of browser tools and the owner run
 | `apps/window/` | The desktop window: the program every browser app's desktop version is made from. A download is this program with the app inside it, and runs without a connection ([guide](apps/window/README.md)) | Owner |
 | `apps/subnet-site/` | The subnet site: ledger, rounds, spec state, scores, guides, and the owner page with emergency and release controls ([guide](apps/subnet-site/README.md)) | Owner |
 | `services/platform/` | The platform's site and tools Workers: they read releases and serve the shell and every tool origin ([guide](docs/platform.md)) | Owner |
-| `services/accounts/` | The accounts Worker: sign-in with Google, email and password or a passkey, sessions, recovery codes, cloud files and usage events. The site Worker forwards `/api/` to it ([guide](docs/platform.md#accounts)) | Owner |
+| `services/accounts/` | The accounts Worker: sign-in with Google or email and password, sessions, monthly credits, cloud files and usage events. The site Worker forwards `/api/` to it ([guide](docs/platform.md#accounts)) | Owner |
 | `services/releases/` | The release service: the only writer of releases; staging, scheduled promotion, rollback, turned-off tools ([guide](docs/platform.md)) | Owner |
 | `packages/tool-sdk/` | Bridge client, theme tokens and test double for tools ([guide](packages/tool-sdk/README.md)) | Owner |
 | `packages/typesetting/` | Fonts, spelling and hyphenation for apps that work on documents ([guide](packages/typesetting/README.md)) | Owner |
 | `packages/tool-build/` | Vite configuration, WebAssembly build, tool response headers | Owner |
 | `packages/structure/` | Manifest validation, structure checker and `openware new` scaffolding | Owner |
-| `packages/e2e/` | Playwright helpers for tool browser tests, including `signIn`, which creates an account with a software passkey | Owner |
+| `packages/e2e/` | Playwright helpers for tool browser tests, including `signIn`, which signs up a new account | Owner |
 | `packages/native-sdk/` | The `openware-native` Rust crate every native tool uses: its version and in-app updates ([guide](packages/native-sdk/README.md)) | Owner |
 | `tools/<tool-id>/` | One directory per tool, with a fixed layout ([docs/structure.md](docs/structure.md)) | Miners |
 | `tools/example/` | Template tool that uses every bridge capability. Not a product. | Owner |

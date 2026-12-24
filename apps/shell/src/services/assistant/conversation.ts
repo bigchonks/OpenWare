@@ -203,7 +203,7 @@ export class Conversation {
 		const known = error instanceof ApiError && error.message !== "";
 		this.transcript.change((turn) => {
 			turn.state = "failed";
-			turn.final = error instanceof ApiError && error.code === "QUOTA_EXCEEDED";
+			turn.final = error instanceof ApiError && error.code === "OUT_OF_CREDITS";
 			turn.problem = known ? error.message : FAILED;
 			for (const part of turn.parts)
 				if (part.kind === "action" && part.state === "working") part.state = "failed";

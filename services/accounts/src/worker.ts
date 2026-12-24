@@ -1,9 +1,9 @@
 import postgres from "postgres";
-import { AssistantConfig, handleConfig } from "./assistant-config.ts";
 import { googleSettings, mailSettings, parseConfig } from "./config.ts";
 import type { Analytics, FileBucket } from "./context.ts";
 import { handleAccounts } from "./handler.ts";
 import { cloudflareMailer } from "./mail.ts";
+import { handleConfig, isConfigPath, type OwnerConfig, ownerConfig } from "./owner-config.ts";
 import { breached } from "./password.ts";
 import { type ReleaseCache, remembered, siteRelease } from "./site-release.ts";
 import { AccountStore } from "./store.ts";
@@ -16,8 +16,6 @@ interface Env {
 	ANALYTICS?: Analytics;
 	/** A Workers rate limiter. The local stack has none: all its requests come from one address. */
 	RATE_LIMIT?: { limit(options: { key: string }): Promise<{ success: boolean }> };
-	RP_ID: string;
-	RP_NAME?: string;
 	ENVIRONMENTS: unknown;
 	SECURE_COOKIES?: string | boolean;
 	/** Google sign-in: an OAuth client's id and secret. Without both, it is not offered. */
@@ -37,14 +35,14 @@ interface Env {
 
 const noAnalytics: Analytics = { writeDataPoint: () => {} };
 const releases: ReleaseCache = new Map();
-let assistant: AssistantConfig | undefined;
+let owner: OwnerConfig | undefined;
 
 export default {
 	async fetch(request: Request, env: Env, context: { waitUntil(promise: Promise<unknown>): void }) {
 		const { pathname } = new URL(request.url);
 		if (pathname === "/health") return new Response("ok");
-		assistant ??= new AssistantConfig(env.FILES);
-		if (pathname === "/internal/assistant") return handleConfig(assistant, request);
+		owner ??= ownerConfig(env.FILES);
+		if (isConfigPath(pathname)) return handleConfig(owner, request);
 		const config = parseConfig(env);
 		const sql = postgres(env.HYPERDRIVE.connectionString, { max: 5, fetch_types: false });
 		const limiter = env.RATE_LIMIT;
@@ -58,7 +56,7 @@ export default {
 				store: new AccountStore(sql),
 				files: env.FILES,
 				analytics: env.ANALYTICS ?? noAnalytics,
-				assistant,
+				owner,
 				waitUntil: (started) => work.push(started),
 				currentRelease: remembered(
 					siteRelease((site) => env.SITE.fetch(site), config),

@@ -1,14 +1,14 @@
 import type { APIResponse, Page } from "@playwright/test";
 import type { FilePayload } from "./fixtures.ts";
-import { type CreationOptions, SoftAuthenticator } from "./soft-authenticator.ts";
 
 /** The account `signIn` created, as the shell's `openware.user.current()` describes it. */
 export interface SignedInUser {
 	id: string;
 	displayName: string;
 	plan: "free" | "openware";
-	/** The account's ten one-time recovery codes. */
-	recoveryCodes: string[];
+	/** The address and the password that sign in to it. */
+	email: string;
+	password: string;
 }
 
 export interface SignInOptions {
@@ -25,15 +25,9 @@ export interface CloudFileInfo {
 	modifiedAt: number;
 }
 
-interface SignUpStarted {
-	challengeId: string;
-	options: CreationOptions & { rp: { id: string } };
-}
-
-interface SignUpDone {
-	user: Omit<SignedInUser, "recoveryCodes">;
-	recoveryCodes: string[];
-}
+/** Where the emails of a test are read: the harness's server, or the local stack's stand-ins. */
+const MAILBOXES = ["/api/test/mail", "http://127.0.0.1:4179/mail/messages"];
+const PASSWORD = "correct horse battery";
 
 async function answer<T>(response: APIResponse, step: string): Promise<T> {
 	if (!response.ok()) {
@@ -56,28 +50,40 @@ async function shellOrigin(page: Page): Promise<string> {
 	return new URL(response.url()).origin;
 }
 
+/** The code in the newest email to an address. Emails are never really sent in tests. */
+async function emailedCode(page: Page, email: string): Promise<string> {
+	for (const mailbox of MAILBOXES) {
+		const response = await page.request
+			.get(`${mailbox}?to=${encodeURIComponent(email)}`)
+			.catch(() => null);
+		if (response?.ok() !== true) continue;
+		const emails = (await response.json()) as { text: string }[];
+		const code = /\b(\d{6})\b/.exec(emails.at(-1)?.text ?? "")?.[1];
+		if (code !== undefined) return code;
+	}
+	throw new Error("The code of the sign-up was not emailed to a mailbox a test can read");
+}
+
 /**
- * Creates a new account with a software passkey and signs the page's browser context in to it. Call
- * it before opening the shell; a page that already shows the shell reloads so it sees the account.
+ * Creates a new account and signs the page's browser context in to it. Call it before opening the
+ * shell; a page that already shows the shell reloads so it sees the account.
  */
 export async function signIn(page: Page, options: SignInOptions = {}): Promise<SignedInUser> {
 	const origin = await shellOrigin(page);
 	const post = (path: string, data: unknown) =>
 		page.request.post(path, { headers: { Origin: origin }, data });
-	const started = await answer<SignUpStarted>(
-		await post("/api/auth/register/options", { displayName: options.name ?? "Test User" }),
+	const email = `${crypto.randomUUID()}@example.com`;
+	const displayName = options.name ?? "Test User";
+	const { codeId } = await answer<{ codeId: string }>(
+		await post("/api/auth/email/sign-up", { displayName, email, password: PASSWORD }),
 		"Starting the sign-up",
 	);
-	const passkey = new SoftAuthenticator(started.options.rp.id, origin);
-	const done = await answer<SignUpDone>(
-		await post("/api/auth/register/verify", {
-			challengeId: started.challengeId,
-			response: await passkey.create(started.options),
-		}),
-		"Verifying the passkey",
+	const { user } = await answer<{ user: Pick<SignedInUser, "id" | "displayName" | "plan"> }>(
+		await post("/api/auth/email/verify", { codeId, code: await emailedCode(page, email) }),
+		"Entering the emailed code",
 	);
 	if (page.url().startsWith("http")) await page.reload();
-	return { ...done.user, recoveryCodes: done.recoveryCodes };
+	return { ...user, email, password: PASSWORD };
 }
 
 /** Saves a file to the signed-in account's cloud storage, as an app's `cloud.save` call would. */

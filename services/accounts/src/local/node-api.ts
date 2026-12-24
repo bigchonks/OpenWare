@@ -8,25 +8,27 @@ import { siteRelease } from "../site-release.ts";
 import { AccountStore } from "../store.ts";
 import { migrate } from "./migrate.ts";
 
+/** Where the emails to `?to=` are read, oldest first. Only this server for tests has it. */
+const TEST_MAIL = "/api/test/mail";
+/** Passwords here guard nothing, so their hashes take little work. */
+const QUICK = { N: 1024, r: 8, p: 1 };
+
+type SentEmail = { to: string; subject: string; text: string };
 type Handler = (request: Request) => Promise<Response>;
 
 /**
  * The accounts API on Node, for the platform's local server: the Postgres database at `url`,
- * migrated first, passkeys for the first shell's host, cookies for plain HTTP, files kept in memory
- * and usage events dropped. `site` serves the shell's release manifest, as the site Worker does.
+ * migrated first, cookies for plain HTTP, files kept in memory and usage events dropped. Emails are
+ * not sent: the address TEST_MAIL gives the ones to an address, so a test can enter its code. `site`
+ * serves the shell's release manifest, as the site Worker does.
  */
 export async function nodeAccountsApi(
 	url: string,
 	environments: EnvironmentConfig[],
 	site: Handler,
 ): Promise<Handler> {
-	const [first] = environments;
-	if (first === undefined) throw new Error("No environments to serve accounts on");
-	const config = parseConfig({
-		RP_ID: new URL(first.shell_origin).hostname,
-		ENVIRONMENTS: environments,
-		SECURE_COOKIES: false,
-	});
+	const config = parseConfig({ ENVIRONMENTS: environments, SECURE_COOKIES: false });
+	const sent: SentEmail[] = [];
 	const sql = postgres(url, { max: 5, fetch_types: false, onnotice: () => {} });
 	await migrate(sql);
 	const context: AccountsContext = {
@@ -35,6 +37,14 @@ export async function nodeAccountsApi(
 		files: new MemoryBucket(),
 		analytics: { writeDataPoint: () => {} },
 		currentRelease: siteRelease(site, config),
+		mail: async ({ to, subject, lines }) => {
+			sent.push({ to, subject, text: lines.join("\n\n") });
+		},
+		passwordCost: QUICK,
 	};
-	return (request) => handleAccounts(request, context);
+	return async (request) => {
+		const url = new URL(request.url);
+		if (url.pathname !== TEST_MAIL) return handleAccounts(request, context);
+		return Response.json(sent.filter((email) => email.to === url.searchParams.get("to")));
+	};
 }

@@ -1,4 +1,5 @@
 import type { AssistantEvent, AssistantMessage, Message } from "@openware/platform/assistant";
+import { account } from "../account.ts";
 import { ApiError, api } from "../api.ts";
 
 /** Each line of a response, as it arrives. */
@@ -42,7 +43,10 @@ export async function askAssistant(
 		const event = JSON.parse(line) as AssistantEvent;
 		if (event.type === "text") onText(event.text);
 		if (event.type === "error") throw new ApiError(502, "UNAVAILABLE", event.message);
-		if (event.type === "done") return { message: event.message, cut: event.cut };
+		if (event.type === "done") {
+			if (event.credits !== undefined) account.setCredits(event.credits);
+			return { message: event.message, cut: event.cut };
+		}
 	}
 	throw new ApiError(0, "UNAVAILABLE", "The connection was lost");
 }

@@ -75,7 +75,7 @@ function FormButtons(props: {
 	);
 }
 
-/** Adds or changes the account's address: the address, then the code that was sent to it. */
+/** Changes the account's address: the address, then the code that was sent to it. */
 function EmailForm(props: { onDone: () => void }) {
 	const { busy, failure, run } = useSteps();
 	const [email, setEmail] = createSignal("");
@@ -239,22 +239,20 @@ interface RowsProps {
 
 function EmailRows(props: RowsProps) {
 	const state = account.state;
-	const passwordMeta = () => {
-		if (state().hasPassword) return "Set. Signs you in with your email address.";
-		return state().email === null ? "Add an email address first." : "Not set.";
-	};
+	const passwordMeta = () =>
+		state().hasPassword ? "Set. Signs you in with your email address." : "Not set.";
 	return (
 		<>
 			<Row
 				icon={<MailIcon size={18} />}
 				name="Email address"
-				meta={state().email ?? "None. Add one to set a password and to reset it."}
+				meta={state().email ?? ""}
 				action={
 					<Show when={account.methods().email}>
 						<RowButton
 							id="change-email"
 							busy={props.busy}
-							label={state().email === null ? "Add" : "Change"}
+							label="Change"
 							onClick={() => props.toggle("email")}
 						/>
 					</Show>
@@ -269,14 +267,12 @@ function EmailRows(props: RowsProps) {
 				name="Password"
 				meta={passwordMeta()}
 				action={
-					<Show when={state().email !== null}>
-						<RowButton
-							id="change-password"
-							busy={props.busy}
-							label={state().hasPassword ? "Change" : "Set a password"}
-							onClick={() => props.toggle("password")}
-						/>
-					</Show>
+					<RowButton
+						id="change-password"
+						busy={props.busy}
+						label={state().hasPassword ? "Change" : "Set a password"}
+						onClick={() => props.toggle("password")}
+					/>
 				}
 			>
 				<Show when={props.open === "password"}>
@@ -313,8 +309,7 @@ function GoogleRow(props: { busy: boolean; run: (action: () => Promise<void>) =>
 
 /**
  * The account's email address, password and Google connection. Each row shows what is set and
- * opens its own form. It is left out where the accounts service offers passkeys alone and the
- * account uses nothing else.
+ * opens its own form.
  */
 export function SignInMethodsCard(props: {
 	busy: boolean;
@@ -323,7 +318,6 @@ export function SignInMethodsCard(props: {
 	const [open, setOpen] = createSignal<Open>(null);
 	const state = account.state;
 	const methods = account.methods;
-	const email = () => methods().email || state().email !== null || state().hasPassword;
 	const google = () => methods().google || state().google !== null;
 	// A form that closes takes its focused control with it, so focus returns to the row's button.
 	const close = (row: Exclude<Open, null>) => {
@@ -349,27 +343,20 @@ export function SignInMethodsCard(props: {
 		),
 	);
 	return (
-		<Show when={email() || google()}>
-			<section class="card account-card account-card--wide" aria-labelledby="methods-heading">
-				<header class="account-card__header">
-					<h2 id="methods-heading" class="card-title">
-						<ShieldIcon />
-						Sign-in methods
-					</h2>
-				</header>
-				<p class="account-card__text">
-					Each of these signs you in to the same account. Keep more than one, so that losing one
-					does not lock you out.
-				</p>
-				<ul class="row-list">
-					<Show when={email()}>
-						<EmailRows busy={props.busy} open={open()} toggle={toggle} close={close} />
-					</Show>
-					<Show when={google()}>
-						<GoogleRow busy={props.busy} run={props.run} />
-					</Show>
-				</ul>
-			</section>
-		</Show>
+		<section class="card account-card account-card--wide" aria-labelledby="methods-heading">
+			<header class="account-card__header">
+				<h2 id="methods-heading" class="card-title">
+					<ShieldIcon />
+					Sign-in methods
+				</h2>
+			</header>
+			<p class="account-card__text">Google and your password both sign you in to this account.</p>
+			<ul class="row-list">
+				<EmailRows busy={props.busy} open={open()} toggle={toggle} close={close} />
+				<Show when={google()}>
+					<GoogleRow busy={props.busy} run={props.run} />
+				</Show>
+			</ul>
+		</section>
 	);
 }

@@ -1,6 +1,6 @@
 # D41: Accounts in the harness
 
-Status: accepted.
+Status: accepted. Since [D74](0074-accounts-without-passkeys.md) tests sign up by email instead of with a passkey.
 
 ## Context
 

@@ -84,7 +84,7 @@ Besides that:
 
 ## Signing in
 
-A passkey and Google do not work inside an embedded web engine, so the person signs in with their own browser, as for the Openware app ([D61](../../docs/decisions/0061-openware-app-sign-in.md)).
+Google sign-in does not work inside an embedded web engine, so the person signs in with their own browser, as for the Openware app ([D61](../../docs/decisions/0061-openware-app-sign-in.md)).
 
 1. The page makes a secret, keeps it and asks for a new window at `<website>/account/app` with its SHA-256, the challenge, and the app's id.
 2. The program listens on this computer only (`127.0.0.1`, a port the system picks) and opens that page in the browser with the challenge, the port, a random state, the computer's name and the app's id.

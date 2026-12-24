@@ -157,7 +157,7 @@ Exit criteria:
 
 Deliverables:
 
-- [x] Accounts with passkeys and 1 GB cloud storage, replacing the test double behind `user.current` and `cloud.*`, as Workers with serverless Postgres and R2
+- [x] Accounts with 1 GB cloud storage, replacing the test double behind `user.current` and `cloud.*`, as Workers with serverless Postgres and R2
 - [x] Privacy-respecting analytics feeding `telemetry.event`
 - [x] Cross-tool file handoff in the shell, so a file saved by one tool opens in another
 
@@ -236,6 +236,6 @@ Deliverables, in order of user demand:
 
 Phase 6 is complete. On the local chain, `subnet/e2e/test_operations.py` follows the guides as written: the owner builds and pushes the subnet image, signs it with the subnet owner hotkey and starts `subnet/deploy/owner` with its blobs in an S3-compatible store; a validator sets up `subnet/deploy/validator`; a miner clones the public repository and fixes a bug listed in the spec. The fix merges and closes the bug, the validator reports and sets weights, and a second signed image rolls out through the updater, after which the updated validator keeps setting weights. The platform's Workers now only read releases; the release service and the subnet site hold every operating control. See [docs/architecture.md](docs/architecture.md) and [docs/subnet.md](docs/subnet.md#operations).
 
-Phase 7 is complete. The local stack runs the shell with the accounts Worker against real Postgres through Hyperdrive's local mode, local R2 for user files and Analytics Engine for telemetry, with no test double behind `user.current` or `cloud.*`. Passkey accounts, recovery codes, cloud files and cross-tool file handoff are covered by the Playwright openware, which passes in Chromium, Firefox and WebKit, and `pnpm lighthouse` scores the landing page, the catalog and every tool page 90 or more for performance and accessibility. The shell has a landing page, an app catalog and a full-height workspace, and tools follow the styling guidelines in [docs/styling.md](docs/styling.md). The harness sandbox serves the same accounts from Postgres in its image, so miners' tests can sign in ([D41](docs/decisions/0041-accounts-in-the-harness.md)).
+Phase 7 is complete. The local stack runs the shell with the accounts Worker against real Postgres through Hyperdrive's local mode, local R2 for user files and Analytics Engine for telemetry, with no test double behind `user.current` or `cloud.*`. Accounts, cloud files and cross-tool file handoff are covered by the Playwright openware, which passes in Chromium, Firefox and WebKit, and `pnpm lighthouse` scores the landing page, the catalog and every tool page 90 or more for performance and accessibility. The shell has a landing page, an app catalog and a full-height workspace, and tools follow the styling guidelines in [docs/styling.md](docs/styling.md). The harness sandbox serves the same accounts from Postgres in its image, so miners' tests can sign in ([D41](docs/decisions/0041-accounts-in-the-harness.md)).
 
 Phase 8, payments and media, replaces the shell's placeholder answers to `entitlements.check`, which says no plan includes any feature, and `render.submit`, which returns a job id without keeping or running the job.

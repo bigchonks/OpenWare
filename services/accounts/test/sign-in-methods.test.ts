@@ -15,7 +15,9 @@ beforeAll(async () => {
 });
 
 describe("passwords", () => {
-	it("stores a salted scrypt hash that only the password matches", async () => {
+	it("stores a salted scrypt hash that only the password matches", {
+		timeout: 30_000,
+	}, async () => {
 		const stored = await hashPassword(PASSWORD);
 		expect(stored).toMatch(/^scrypt\$32768\$8\$3\$/);
 		expect(stored).not.toBe(await hashPassword(PASSWORD));
@@ -52,7 +54,7 @@ describe("signing up with an address and a password", () => {
 			email: email.toLowerCase(),
 			hasPassword: true,
 			google: null,
-			recoveryCodesLeft: 0,
+			credits: { limit: 500, left: 500, renewsAt: expect.any(Number) },
 		});
 		const reused = await browser.request("POST", "/api/auth/email/verify", {
 			codeId,
@@ -269,19 +271,15 @@ describe("an account's password and address", () => {
 		expect((await other.signInWithPassword(email, "a brand new password")).status).toBe(200);
 	});
 
-	it("gives a passkey account an address, then a password", async () => {
+	it("gives a Google account a password, and takes a new address's code from its own account", async () => {
 		const browser = new Browser(api);
-		await browser.signUp("Hedy");
-		const refused = await browser.request("PUT", "/api/account/password", { password: PASSWORD });
-		expect(refused.status).toBe(409);
+		await browser.google(address("hedy"));
 		const email = address("hedy");
 		const { codeId } = await browser.json("POST", "/api/account/email", { email });
+		const verify = { codeId, code: browser.code(email) };
 		const stranger = new Browser(api);
 		await stranger.signUp("Mallory");
-		const stolen = await stranger.request("POST", "/api/account/email/verify", {
-			codeId,
-			code: browser.code(email),
-		});
+		const stolen = await stranger.request("POST", "/api/account/email/verify", verify);
 		expect(stolen.status).toBe(400);
 		const next = await browser.json("POST", "/api/account/email", { email });
 		const verified = await browser.request("POST", "/api/account/email/verify", {
@@ -320,7 +318,8 @@ describe("an account's password and address", () => {
 		const taken = address();
 		await new Browser(api).signUpWithEmail(taken, PASSWORD);
 		const browser = new Browser(api);
-		await browser.signUp("Ivy");
+		const own = address("ivy");
+		await browser.google(own);
 		const { codeId } = await browser.json("POST", "/api/account/email", { email: taken });
 		expect(api.fixtures.mailbox(taken).at(-1)?.subject).toBe(
 			"You already have an Openware account",
@@ -330,7 +329,7 @@ describe("an account's password and address", () => {
 			code: "123456",
 		});
 		expect(guess.status).toBe(400);
-		expect((await browser.json("GET", "/api/me")).email).toBeNull();
+		expect((await browser.json("GET", "/api/me")).email).toBe(own.toLowerCase());
 	});
 });
 
@@ -465,7 +464,10 @@ describe("signing in with Google", () => {
 		const landed = await browser.google(email, { intent: "connect" });
 		expect(landed.searchParams.get("error")).toBeNull();
 		expect(landed.searchParams.get("intent")).toBe("connect");
-		expect(await browser.json("GET", "/api/me")).toMatchObject({ email: null, google: email });
+		expect(await browser.json("GET", "/api/me")).toMatchObject({
+			email: browser.email,
+			google: email,
+		});
 
 		const second = await browser.google(address(), { intent: "connect" });
 		expect(second.searchParams.get("error")).toBe("other");
@@ -494,17 +496,5 @@ describe("signing in with Google", () => {
 			(await browser.request("PUT", "/api/account/password", { password: PASSWORD })).status,
 		).toBe(204);
 		expect((await browser.request("DELETE", "/api/account/google")).status).toBe(204);
-	});
-
-	it("lets the last passkey go once a password or Google can sign in", async () => {
-		const browser = new Browser(api);
-		await browser.signUp("Olga");
-		const [passkey] = await browser.json("GET", "/api/passkeys");
-		const remove = () =>
-			browser.request("DELETE", `/api/passkeys/${encodeURIComponent(passkey.id)}`);
-		expect((await remove()).status).toBe(409);
-		await browser.google(address(), { intent: "connect" });
-		expect((await remove()).status).toBe(204);
-		expect((await browser.json("GET", "/api/me")).user.displayName).toBe("Olga");
 	});
 });

@@ -7,7 +7,7 @@ import { program } from "./window-program.ts";
 
 /**
  * Signing in from a desktop window. The window cannot sign in itself: Google refuses a window
- * that is no browser, and a passkey may not reach it. So the page makes a secret, asks the
+ * that is no browser. So the page makes a secret, asks the
  * program to open the website's /account/app page in the system browser, and waits for the
  * program to hand over the code the browser came back with. The page then trades the code and
  * the secret for a session, through the program. The secret never leaves the page.

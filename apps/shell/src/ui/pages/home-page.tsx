@@ -2,12 +2,11 @@ import { For, Show } from "solid-js";
 import { appHref } from "../../downloads.ts";
 import { formatEdited } from "../../format.ts";
 import { releases, type ShellTool } from "../../releases.ts";
-import { account } from "../../services/account.ts";
 import { conversation } from "../../services/assistant/conversation.ts";
 import { sessionHref, sessions } from "../../services/sessions.ts";
 import { fallbackDescription } from "../app-card.tsx";
 import { AppTile } from "../app-tile.tsx";
-import { AssistantNotice, Composer, sendRequest } from "../assistant/composer.tsx";
+import { AssistantNotice, Composer, sendRequest, whyOff } from "../assistant/composer.tsx";
 import { TranscriptView } from "../assistant/transcript.tsx";
 import { ArrowRightIcon, PlusIcon } from "../icons.tsx";
 import { Link } from "../link.tsx";
@@ -29,7 +28,7 @@ function Ideas() {
 	const offered = () =>
 		IDEAS.filter((idea) => idea.app === undefined || releases.find(idea.app) !== undefined);
 	return (
-		<Show when={account.assistantOn() !== false}>
+		<Show when={whyOff() === undefined}>
 			<ul class="home-ideas" aria-label="Ideas">
 				<For each={offered()}>
 					{(idea) => (

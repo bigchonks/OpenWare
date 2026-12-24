@@ -329,14 +329,11 @@ export const sessions = createRoot(() => {
 	const signedIn = () => account.state().status === "signed-in";
 	const store = createSessions(workSessionsApi, signedIn, () => account.currentUser());
 	createEffect(
-		on(
-			() => account.state().status,
-			(status, previous) => {
-				if (status === "loading" || status === "unavailable") return;
-				if (previous === undefined && status === "signed-out") return;
-				store.accountChanged(status === "signed-in");
-			},
-		),
+		on(account.who, ({ status }, previous) => {
+			if (status === "loading" || status === "unavailable") return;
+			if (previous === undefined && status === "signed-out") return;
+			store.accountChanged(status === "signed-in");
+		}),
 	);
 	if (typeof document !== "undefined") {
 		// A hidden tab still runs, so a normal request finishes. A closing page needs keepalive,

@@ -1,5 +1,5 @@
 import type { CloudFile } from "@openware/tool-sdk";
-import { createEffect, createSignal, For, type JSX, Match, Show, Switch } from "solid-js";
+import { createEffect, createSignal, For, type JSX, Show } from "solid-js";
 import { formatBytes, formatDay } from "../format.ts";
 import { account } from "../services/account.ts";
 import { desktopWindow, OPENS_IN_BROWSER } from "../services/desktop-window.ts";
@@ -8,7 +8,6 @@ import { signOut } from "../services/sign-in.ts";
 import type { AppSource } from "../services/source.ts";
 import { program } from "../services/window-program.ts";
 import { windowSignIn } from "../services/window-sign-in.ts";
-import { RecoveryCodes } from "./account/recovery-codes.tsx";
 import { FormError, SignIn } from "./account/sign-in.tsx";
 import { fallbackDescription } from "./app-card.tsx";
 import { AppTile } from "./app-tile.tsx";
@@ -282,41 +281,17 @@ function ChooseAppBody(props: { request: Of<"choose-app"> }) {
 	);
 }
 
-/**
- * Signing in over the current page. A new account's recovery codes are shown once, so from then
- * on only "I have saved them" closes the dialog.
- */
+/** Signing in over the current page. */
 function SignInBody(props: { request: Of<"sign-in"> }) {
-	const [codes, setCodes] = createSignal<string[] | null>(null);
-	const done = () => modalState.close(true, props.request);
 	return (
 		<div class="modal__panel modal__panel--auth">
-			<Switch>
-				<Match when={codes()}>
-					{(fresh) => (
-						<RecoveryCodes
-							codes={fresh()}
-							onDone={done}
-							titleId="modal-title"
-							textId="modal-message"
-							plain
-						/>
-					)}
-				</Match>
-				<Match when={codes() === null}>
-					<CloseButton request={props.request} />
-					<SignIn
-						view={props.request.view}
-						titleId="modal-title"
-						leadId="modal-message"
-						onSignedIn={done}
-						onSignedUp={(fresh) => {
-							modalState.hold(props.request);
-							setCodes(fresh);
-						}}
-					/>
-				</Match>
-			</Switch>
+			<CloseButton request={props.request} />
+			<SignIn
+				view={props.request.view}
+				titleId="modal-title"
+				leadId="modal-message"
+				onSignedIn={() => modalState.close(true, props.request)}
+			/>
 		</div>
 	);
 }
@@ -449,7 +424,7 @@ export function ModalHost() {
 			aria-describedby="modal-message"
 			onCancel={(event) => {
 				event.preventDefault();
-				modalState.dismiss();
+				modalState.cancel();
 			}}
 			onClose={() => {
 				// A browser may close the dialog on a second Escape even when the first was refused.
@@ -459,7 +434,7 @@ export function ModalHost() {
 				pressedBackdrop = event.target === dialog;
 			}}
 			onPointerUp={(event) => {
-				if (pressedBackdrop && event.target === dialog) modalState.dismiss();
+				if (pressedBackdrop && event.target === dialog) modalState.cancel();
 			}}
 		>
 			<Show when={modalState.current()} keyed>

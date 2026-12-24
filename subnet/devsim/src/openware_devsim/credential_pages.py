@@ -151,19 +151,19 @@ def credentials_page(
     rows = [
         [
             f'<a href="{e(shell)}/account" rel="noreferrer">{e(shell)}</a>',
-            *(_offered(on) for on in (True, methods["google"], methods["email"])),
+            *(_offered(on) for on in (methods["google"], methods["email"])),
         ]
         if methods is not None
-        else [e(shell), *([_offered(None)] * 3)]
+        else [e(shell), *([_offered(None)] * 2)]
         for shell, methods in live.items()
     ]
     body = (
         f"<h1>Sign-in credentials</h1>{notices}"
-        "<p>Passkeys always work. Google sign-in and email with a password are offered once "
-        "their values are saved here. A save takes effect within about 15 seconds, with no "
+        "<p>Google sign-in and email with a password are offered once their values are saved "
+        "here; until then nobody can sign in. A save takes effect within about 15 seconds, with no "
         "restart. The secrets stay on this server and are not shown again.</p>"
         "<section><h2>What the site offers now</h2>"
-        + table(["Site", "Passkeys", "Google", "Email and password"], rows)
+        + table(["Site", "Google", "Email and password"], rows)
         + "</section>"
         + _google(saved, redirect_uris)
         + _email(saved)

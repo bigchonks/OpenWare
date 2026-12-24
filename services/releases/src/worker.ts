@@ -6,7 +6,7 @@ import { ReleaseStore, type WritableBucket } from "./store.ts";
 /** Bindings and settings from wrangler.jsonc. ADMIN_TOKEN and UPDATE_SIGNING_KEY are secrets. */
 interface Env {
 	RELEASES: WritableBucket;
-	/** The accounts Worker, which keeps the assistant's settings. */
+	/** The accounts Worker, which keeps the assistant's settings and the credits of each plan. */
 	ACCOUNTS?: { fetch(request: Request): Promise<Response> };
 	ADMIN_TOKEN?: string;
 	/** The Ed25519 private key, as PEM, that signs every download. Without it nothing is signed. */

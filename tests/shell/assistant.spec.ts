@@ -13,8 +13,7 @@ const SETTINGS = {
 	model: "test-model",
 	api_key: "test-model-key",
 	settings: {},
-	prices: { input: 0.3, cached: 0.006, output: 1.2 },
-	limits: { person: 50, everyone: 5000 },
+	prices: { input: 3, cached: 0.06, output: 12 },
 };
 
 test.beforeAll(async ({ request }) => {
@@ -43,6 +42,7 @@ test("a question on Home is answered there, and a reload keeps it", async ({ pag
 	await ask(page, "What is a WAV file?");
 	const talk = page.getByRole("list", { name: "Conversation" });
 	await expect(talk).toContainText("You said: what is a wav file?");
+	await expect(page.getByRole("link", { name: "497 of 500 credits left" })).toBeVisible();
 	await expectAccessible(page);
 	await page.reload();
 	await expect(talk).toContainText("You said: what is a wav file?");
@@ -115,12 +115,12 @@ test("signed out, a request waits for the person to sign in", async ({ page }) =
 	await expect(page.getByRole("list", { name: "Conversation" })).toHaveCount(0);
 });
 
-test("files are attached and taken off again, and the limit is said", async ({ page }) => {
+test("files are attached and taken off again, and used up credits are said", async ({ page }) => {
 	await signIn(page, { name: "Limited" });
 	await page.route("**/api/assistant", (route) =>
 		route.fulfill({
 			status: 429,
-			json: { error: { code: "QUOTA_EXCEEDED", message: "It is back at midnight UTC" } },
+			json: { error: { code: "OUT_OF_CREDITS", message: "You get new ones on 24 January" } },
 		}),
 	);
 	await page.goto("/");
@@ -133,8 +133,23 @@ test("files are attached and taken off again, and the limit is said", async ({ p
 	await page.getByRole("button", { name: "Remove a.txt" }).click();
 	await expect(page.getByRole("list", { name: "Attached files" })).toHaveText("b.txt");
 	await ask(page, "Read it");
-	await expect(page.getByRole("alert")).toHaveText("It is back at midnight UTC.");
+	await expect(page.getByRole("alert")).toHaveText("You get new ones on 24 January.");
 	await expect(page.getByRole("button", { name: "Try again" })).toHaveCount(0);
+});
+
+test("without credits, the field says when new ones come", async ({ page }) => {
+	await signIn(page, { name: "Spender" });
+	await page.route("**/api/me", async (route) => {
+		const response = await route.fetch();
+		const me = await response.json();
+		await route.fulfill({ response, json: { ...me, credits: { ...me.credits, left: 0 } } });
+	});
+	await page.goto("/");
+	await expect(message(page)).toBeDisabled();
+	await expect(message(page)).toHaveAttribute("placeholder", /^You have no credits left until /);
+	await expect(page.getByRole("link", { name: "0 of 500 credits left" })).toBeVisible();
+	await expect(page.getByRole("list", { name: "Ideas" })).toHaveCount(0);
+	await expectAccessible(page);
 });
 
 test("while the owner has it off, the field says so", async ({ page }) => {

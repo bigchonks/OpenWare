@@ -79,7 +79,7 @@ test.describe("on a phone", () => {
 		const user = await signIn(page, { name: "Phone Tester" });
 		await page.goto("/account");
 		await expect(page.getByRole("heading", { level: 2, name: user.displayName })).toBeVisible();
-		await expect(page.getByText("Passkey 1", { exact: true })).toBeVisible();
+		await expect(page.getByRole("region", { name: "Sign-in methods" })).toBeVisible();
 		await expectNoSidewaysScroll(page, "/account signed in");
 	});
 });

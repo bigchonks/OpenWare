@@ -10,7 +10,6 @@
 		"migrate": "node src/local/run-migrations.ts"
 	},
 	"dependencies": {
-		"@simplewebauthn/server": "catalog:",
 		"@openware/platform": "catalog:",
 		"postgres": "catalog:"
 	},

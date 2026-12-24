@@ -234,8 +234,6 @@ async function resetVerify(context: AccountsContext, request: Request): Promise<
 async function setPassword(context: AccountsContext, request: Request): Promise<Response> {
 	const user = await signedIn(context, request);
 	const body = await readJson(request);
-	if (user.email === null)
-		throw new HttpError(409, "CONFLICT", "Add an email address before setting a password");
 	if (user.hasPassword)
 		await passwordUser(context, user.email, stringField(body, "current", MAX_PASSWORD));
 	const password = await newPassword(context, body, user.email);
@@ -279,7 +277,7 @@ async function emailVerify(context: AccountsContext, request: Request): Promise<
 		if (error instanceof EmailTakenError) throw addressTaken();
 		throw error;
 	}
-	if (user.email !== null) await notify(context, emails.addressChanged(user.email, sent.email));
+	await notify(context, emails.addressChanged(user.email, sent.email));
 	return json(204, null);
 }
 

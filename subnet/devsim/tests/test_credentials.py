@@ -313,7 +313,7 @@ def test_a_shell_that_does_not_answer_is_shown_as_such(panel: Panel) -> None:
         {"projects": []}, credentials.saved(), credentials.live(), []
     )
     assert "https://app.test gave no answer, so what it offers is not known." in page
-    assert page.count("no answer</span>") == 6
+    assert page.count("no answer</span>") == 4
 
 
 def test_only_the_owner_reads_or_changes_the_credentials(panel: Panel) -> None:

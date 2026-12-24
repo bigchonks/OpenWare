@@ -7,7 +7,6 @@
 	"exports": {
 		".": "./src/index.ts",
 		"./documents": "./src/documents.ts",
-		"./passkeys": "./src/soft-authenticator.ts",
 		"./audio": "./src/audio/index.ts",
 		"./native": "./src/native/index.ts"
 	},

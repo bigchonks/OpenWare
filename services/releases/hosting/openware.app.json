@@ -12,8 +12,6 @@
 			"tools_origin": "https://staging-tool-{tool}.openware.app"
 		}
 	],
-	"rp_id": "openware.app",
-	"rp_name": "Openware",
 	"release_host": "releases.openware.app",
 	"subnet_site": {
 		"host": "subnet.openware.app",

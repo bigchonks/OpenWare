@@ -1,17 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@simplewebauthn/browser", () => ({
-	startRegistration: async () => ({}),
-	startAuthentication: async () => ({}),
-}));
-
 const ADA = { id: "u", displayName: "Ada", plan: "free" };
 const LOADS = { timeout: 20_000 };
 
 interface Service {
 	signedIn: boolean;
 	methods: { email: boolean; google: boolean };
-	account: { email: string | null; hasPassword: boolean; google: string | null };
+	account: { email: string; hasPassword: boolean; google: string | null };
 	/** Answers that stand in for the usual ones, by route. */
 	answers: Record<string, () => Response>;
 	/** The JSON bodies the page sent, by route. */
@@ -23,12 +18,11 @@ function stubApi(start: Partial<Service> = {}): Service {
 	const service: Service = {
 		signedIn: false,
 		methods: { email: true, google: true },
-		account: { email: null, hasPassword: false, google: null },
+		account: { email: "ada@gmail.com", hasPassword: false, google: null },
 		answers: {},
 		sent: {},
 		...start,
 	};
-	vi.stubGlobal("PublicKeyCredential", class {});
 	const signIn = () => {
 		service.signedIn = true;
 		return Response.json({ user: ADA });
@@ -38,10 +32,9 @@ function stubApi(start: Partial<Service> = {}): Service {
 		"GET /api/me": () =>
 			Response.json(
 				service.signedIn
-					? { user: ADA, methods: service.methods, recoveryCodesLeft: 0, ...service.account }
+					? { user: ADA, methods: service.methods, ...service.account }
 					: { user: null, methods: service.methods },
 			),
-		"GET /api/passkeys": () => Response.json([]),
 		"POST /api/auth/password/login": signIn,
 		"POST /api/auth/email/sign-up": () => Response.json({ codeId: "code-1" }),
 		"POST /api/auth/email/verify": signIn,
@@ -108,13 +101,9 @@ describe("signing in with every method on", () => {
 	async function mountPanel() {
 		const loaded = await modules();
 		const signedIn = vi.fn();
-		const signedUp = vi.fn();
 		await loaded.account.refresh();
-		cleanUp = loaded.render(
-			() => <loaded.SignIn onSignedIn={signedIn} onSignedUp={signedUp} />,
-			root,
-		);
-		return { ...loaded, signedIn, signedUp };
+		cleanUp = loaded.render(() => <loaded.SignIn onSignedIn={signedIn} />, root);
+		return { ...loaded, signedIn };
 	}
 
 	const button = (label: string) => {
@@ -139,12 +128,11 @@ describe("signing in with every method on", () => {
 	const error = () => root.querySelector('[role="alert"]')?.textContent ?? null;
 	const status = () => root.querySelector('[role="status"]');
 
-	it("offers Google, a passkey and a password, and signs in with the password", LOADS, async () => {
+	it("offers Google and a password, and signs in with the password", LOADS, async () => {
 		const service = stubApi();
 		const { signedIn } = await mountPanel();
 		expect(title()).toBe("Sign in to Openware");
 		expect(button("Continue with Google").className).toContain("button--secondary");
-		expect(button("Sign in with a passkey").className).toContain("button--secondary");
 		expect(field("sign-in-email").autocomplete).toBe("username");
 		expect(field("sign-in-password").type).toBe("password");
 		button("Show").click();
@@ -292,15 +280,44 @@ describe("signing in with every method on", () => {
 	});
 
 	it("leaves out what the service is not set up for", LOADS, async () => {
-		stubApi({ methods: { email: false, google: false } });
+		stubApi({ methods: { email: false, google: true } });
 		await mountPanel();
-		expect(button("Sign in with a passkey").className).toContain("button--primary");
+		expect(button("Continue with Google").hasAttribute("data-autofocus")).toBe(true);
 		expect(root.querySelector("#sign-in-email")).toBeNull();
-		expect(root.textContent).not.toContain("Continue with Google");
 		button("Create an account").click();
 		await vi.waitFor(() => expect(title()).toBe("Create your account"));
 		expect(root.querySelector("#sign-up-email")).toBeNull();
-		expect(root.textContent).not.toContain("Use an email address instead");
+		expect(button("Continue with Google")).toBeDefined();
+	});
+
+	it("says so where no way to sign in is set up", LOADS, async () => {
+		stubApi({ methods: { email: false, google: false } });
+		await mountPanel();
+		expect(root.querySelector(".notice--warning")?.textContent).toContain("not set up");
+		expect(root.querySelectorAll("button, input")).toHaveLength(0);
+	});
+
+	it("runs one step at a time and keeps the pressed button focusable", LOADS, async () => {
+		const service = stubApi();
+		const { signedIn } = await mountPanel();
+		const { promise, resolve } = Promise.withResolvers<Response>();
+		service.answers["POST /api/auth/password/login"] = () => promise as unknown as Response;
+		type("sign-in-email", "ada@example.com");
+		type("sign-in-password", "correct horse battery");
+		const signIn = button("Sign in");
+		signIn.focus();
+		signIn.click();
+		signIn.click();
+		button("Create an account").click();
+		await vi.waitFor(() => expect(signIn.getAttribute("aria-disabled")).toBe("true"));
+		expect(signIn.disabled).toBe(false);
+		expect(signIn.querySelector(".spinner")).not.toBeNull();
+		expect(title()).toBe("Sign in to Openware");
+		expect(service.sent["POST /api/auth/password/login"]).toHaveLength(1);
+		resolve(refusal("VERIFICATION_FAILED", "Wrong email address or password"));
+		await vi.waitFor(() => expect(signIn.getAttribute("aria-disabled")).toBe("false"));
+		expect(document.activeElement).toBe(signIn);
+		expect(signedIn).not.toHaveBeenCalled();
 	});
 
 	it("ends a Google window by telling the page that opened it, then closing", LOADS, async () => {
@@ -353,22 +370,20 @@ describe("signing in with every method on", () => {
 	});
 
 	it(
-		"sets a password, adds an address and disconnects Google from the account",
+		"sets a password, changes the address and disconnects Google from the account",
 		LOADS,
 		async () => {
 			const service = stubApi({
 				signedIn: true,
-				account: { email: null, hasPassword: false, google: "ada@gmail.com" },
+				account: { email: "ada@gmail.com", hasPassword: false, google: "ada@gmail.com" },
 			});
 			const { render, SignInMethodsCard, account, toastState } = await modules();
 			await account.refresh();
 			const run = (action: () => Promise<void>) => void action();
 			cleanUp = render(() => <SignInMethodsCard busy={false} run={run} />, root);
 			expect(root.textContent).toContain("Connected as ada@gmail.com.");
-			expect(root.textContent).toContain("Add an email address first.");
-			expect(root.querySelector("#change-password")).toBeNull();
 
-			button("Add").click();
+			button("Change").click();
 			await vi.waitFor(() => expect(document.activeElement).toBe(field("account-email")));
 			type("account-email", "ada@example.com");
 			button("Send code").click();

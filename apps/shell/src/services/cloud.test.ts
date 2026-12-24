@@ -165,13 +165,13 @@ describe("account", () => {
 			answer(200, {
 				user: { id: "u", displayName: "Ada", plan: "free" },
 				storage: { used: 1, limit: 2 },
-				recoveryCodesLeft: 9,
+				email: "ada@example.com",
 			}),
 			answer(200, { user: null }),
 			answer(404, { error: { code: "UNAVAILABLE", message: "no accounts" } }),
 		);
 		await account.refresh();
-		expect(account.state()).toMatchObject({ status: "signed-in", recoveryCodesLeft: 9 });
+		expect(account.state()).toMatchObject({ status: "signed-in", email: "ada@example.com" });
 		await account.refresh();
 		expect(account.state().status).toBe("signed-out");
 		await account.refresh();

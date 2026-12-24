@@ -1,6 +1,6 @@
 # D35: Passkey accounts in our own Worker
 
-Status: accepted. [D60](0060-email-password-google-sign-in.md) adds Google and email with a password beside passkeys.
+Status: accepted, except that [D74](0074-accounts-without-passkeys.md) removed passkeys. [D60](0060-email-password-google-sign-in.md) adds Google and email with a password beside passkeys.
 
 ## Context
 

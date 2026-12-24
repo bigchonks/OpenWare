@@ -10,7 +10,7 @@ The subnet's own website, separate from the platform: everything about the devel
 | Ledger | Every signed ledger record, newest first |
 | Scores | Miner scores per project and weight shares, replayed from the ledger |
 | Guides | Links to the miner and validator guides and `llms.txt` |
-| Owner | Merges ranked by risk and impact, owner merges with their outcome, the post-merge security audit, round results, the models of the security reviews and of the assistant on openware.app with its daily spending limits, emergency controls (revert a merge, pause a project, ban a coldkey) and release controls (promotion, rollback, the schedule and turned-off tools) |
+| Owner | Merges ranked by risk and impact, owner merges with their outcome, the post-merge security audit, round results, the models of the security reviews and of the assistant on openware.app, the monthly credits of each plan, emergency controls (revert a merge, pause a project, ban a coldkey) and release controls (promotion, rollback, the schedule and turned-off tools) |
 
 The owner page asks for the coordinator admin token and the release service token. Tokens are kept in session storage for the tab and are sent only to owner endpoints; an owner endpoint is not called at all until its token is entered. Every control asks for confirmation; coordinator controls also ask for a reason, which goes to the ledger. The project to pause is chosen from the spec's projects and the tool to turn off from the tools the environments serve, so a mistyped ID cannot be sent; while that list cannot be read the ID is typed instead. A rollback restores the release shown for confirmation, and is refused if that release is no longer on offer by then.
 

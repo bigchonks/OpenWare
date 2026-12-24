@@ -1,6 +1,6 @@
 # D60: Email, password and Google sign-in beside passkeys
 
-Status: accepted. Changes [D35](0035-passkey-accounts.md), which made passkeys the only way to sign in, and [D37](0037-recovery-codes.md), under which accounts held no email address. Accounts stay in our own Worker, and passkeys and recovery codes stay as they are.
+Status: accepted. [D74](0074-accounts-without-passkeys.md) later removed passkeys and recovery codes. Changes [D35](0035-passkey-accounts.md), which made passkeys the only way to sign in, and [D37](0037-recovery-codes.md), under which accounts held no email address. Accounts stay in our own Worker, and passkeys and recovery codes stay as they are.
 
 ## Context
 

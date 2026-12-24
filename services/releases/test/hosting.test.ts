@@ -76,7 +76,7 @@ describe("the hosting file", () => {
 		]);
 	});
 
-	it("refuses hosts off the zone, plain http shells and a shell off the passkey domain", () => {
+	it("refuses hosts off the zone and plain http shells", () => {
 		expect(() => parseHosting(edited((h) => (h.release_host = "releases.example.com")))).toThrow(
 			/not on openware.app/,
 		);
@@ -88,9 +88,6 @@ describe("the hosting file", () => {
 				}),
 			),
 		).toThrow(/https origin/);
-		expect(() => parseHosting(edited((h) => (h.rp_id = "staging.openware.app")))).toThrow(
-			/not on staging.openware.app/,
-		);
 		expect(() => parseHosting(edited((h) => delete h.rate_limit))).toThrow(/rate_limit/);
 	});
 });
@@ -119,14 +116,12 @@ describe("hosted Worker configurations", () => {
 		expect(configs["subnet-site"]).toMatchObject({ assets: { directory: "./dist" } });
 	});
 
-	it("give the accounts Worker its database, rate limiter and passkey domain, with no local values", () => {
+	it("give the accounts Worker its database, and rate limiter, with no local values", () => {
 		expect(configs.accounts.hyperdrive).toEqual([{ binding: "HYPERDRIVE", id: "hyperdrive-id" }]);
 		expect(configs.accounts.ratelimits).toEqual([
 			{ name: "RATE_LIMIT", namespace_id: "1001", simple: { limit: 300, period: 60 } },
 		]);
 		expect(configs.accounts.vars).toEqual({
-			RP_ID: "openware.app",
-			RP_NAME: "Openware",
 			SECURE_COOKIES: "true",
 			ENVIRONMENTS: hosting.environments,
 			PASSWORD_BREACH_API: "https://api.pwnedpasswords.com/range",

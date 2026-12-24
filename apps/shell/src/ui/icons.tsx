@@ -185,21 +185,6 @@ export const HandoffIcon = icon(() => (
 	<path d="M3.75 7h11.5M12 3.75 15.25 7 12 10.25M16.25 13H4.75M8 9.75 4.75 13 8 16.25" />
 ));
 
-export const KeyIcon = icon(() => (
-	<>
-		<circle cx="6.75" cy="13.25" r="3.5" />
-		<path d="m9.25 10.75 7-7M13.5 6.5l2 2M11.75 8.25l1.5 1.5" />
-	</>
-));
-
-export const LifebuoyIcon = icon(() => (
-	<>
-		<circle cx="10" cy="10" r="7.25" />
-		<circle cx="10" cy="10" r="3" />
-		<path d="m7.9 7.9-3.03-3.03M12.1 7.9l3.03-3.03M7.9 12.1l-3.03 3.03M12.1 12.1l3.03 3.03" />
-	</>
-));
-
 export const SignOutIcon = icon(() => (
 	<>
 		<path d="M8 3.25H5a1.25 1.25 0 0 0-1.25 1.25v11A1.25 1.25 0 0 0 5 16.75h3" />

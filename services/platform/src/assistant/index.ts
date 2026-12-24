@@ -13,7 +13,6 @@ export {
 	costOf,
 	DEFAULT_SETTINGS,
 	type ModelApi,
-	micros,
 	type ShownSettings,
 	settingsProblem,
 	shownSettings,

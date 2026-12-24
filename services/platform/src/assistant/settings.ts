@@ -9,7 +9,7 @@ export interface ModelPrices {
 	output: number;
 }
 
-/** The assistant's model and what may be spent on it, as the owner sets them. */
+/** The assistant's model and what its tokens cost, as the owner sets them. */
 export interface AssistantSettings {
 	api: ModelApi;
 	/** The address before /chat/completions, or before /v1/messages: empty for Anthropic's own. */
@@ -19,8 +19,6 @@ export interface AssistantSettings {
 	/** Merged into every request; null removes a field. */
 	settings: Record<string, unknown>;
 	prices: ModelPrices;
-	/** US dollars a day, which starts at midnight UTC. */
-	limits: { person: number; everyone: number };
 }
 
 /** The settings as the owner page gets them: never the key, only how it ends. */
@@ -37,7 +35,6 @@ export const DEFAULT_SETTINGS: AssistantSettings = {
 	api_key: "",
 	settings: {},
 	prices: { input: 0.3, cached: 0.006, output: 1.2 },
-	limits: { person: 0.25, everyone: 10 },
 };
 
 const MAX_TEXT = 500;
@@ -60,10 +57,10 @@ function urlProblem(value: string): string | null {
 	return secure || local ? null : "url must be an https address";
 }
 
-function amountsProblem(name: string, value: unknown, fields: string[]): string | null {
-	const amounts = isObject(value) ? value : {};
-	const wrong = fields.find((field) => !isDollars(amounts[field]));
-	return wrong === undefined ? null : `${name}.${wrong} must be an amount in US dollars`;
+function pricesProblem(value: unknown): string | null {
+	const prices = isObject(value) ? value : {};
+	const wrong = ["input", "cached", "output"].find((name) => !isDollars(prices[name]));
+	return wrong === undefined ? null : `prices.${wrong} must be an amount in US dollars`;
 }
 
 function endpointProblem(value: Record<string, unknown>): string | null {
@@ -79,10 +76,7 @@ export function settingsProblem(value: Record<string, unknown>): string | null {
 	if (wrong !== null) return wrong;
 	if (!isText(value.api_key)) return "api_key must be text";
 	if (!isObject(value.settings)) return "settings must be a JSON object";
-	return (
-		amountsProblem("prices", value.prices, ["input", "cached", "output"]) ??
-		amountsProblem("limits", value.limits, ["person", "everyone"])
-	);
+	return pricesProblem(value.prices);
 }
 
 /**
@@ -101,12 +95,10 @@ export function withKey(
 }
 
 export function shownSettings(saved: AssistantSettings | null): ShownSettings {
-	const { api_key: key, ...shown } = saved ?? DEFAULT_SETTINGS;
+	const { api, url, model, settings, prices, api_key: key } = saved ?? DEFAULT_SETTINGS;
 	const ending = key.length > 2 * KEY_SHOWN ? key.slice(-KEY_SHOWN) : "";
-	return { ...shown, configured: saved !== null, key_ending: ending };
+	return { api, url, model, settings, prices, configured: saved !== null, key_ending: ending };
 }
-
-const MILLION = 1_000_000;
 
 export interface TokensUsed {
 	/** Input tokens the provider did not read from its cache. */
@@ -118,5 +110,3 @@ export interface TokensUsed {
 /** What the tokens cost, in millionths of a US dollar. */
 export const costOf = (used: TokensUsed, prices: ModelPrices): number =>
 	Math.ceil(used.input * prices.input + used.cached * prices.cached + used.output * prices.output);
-
-export const micros = (dollars: number): number => Math.round(dollars * MILLION);

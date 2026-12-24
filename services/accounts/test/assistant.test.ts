@@ -7,8 +7,8 @@ import {
 import { toolEntry } from "@openware/platform/testing";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { within } from "../src/assistant.ts";
-import { type AssistantConfig, handleConfig } from "../src/assistant-config.ts";
 import { FIXTURE_MODEL } from "../src/local/model-fixture.ts";
+import { handleConfig, type OwnerConfig } from "../src/owner-config.ts";
 import { Browser, type TestApi, testApi } from "./api.ts";
 
 const SETTINGS: AssistantSettings = {
@@ -17,7 +17,6 @@ const SETTINGS: AssistantSettings = {
 	model: FIXTURE_MODEL.model,
 	api_key: FIXTURE_MODEL.key,
 	prices: { input: 1, cached: 0.5, output: 2 },
-	limits: { person: 1, everyone: 2 },
 };
 /** 600 new and 400 cached input tokens and 100 of output, at the prices above. */
 const COST = 600 + 200 + 200;
@@ -25,11 +24,12 @@ const COST = 600 + 200 + 200;
 let api: TestApi;
 let ada: Browser;
 
-const config = () => api.context.assistant as AssistantConfig;
-const change = (method: string, body?: unknown) =>
+const owner = () => api.context.owner as OwnerConfig;
+const config = () => owner().assistant;
+const change = (method: string, body?: unknown, setting = "assistant") =>
 	handleConfig(
-		config(),
-		new Request("https://accounts.internal/internal/assistant", {
+		owner(),
+		new Request(`https://accounts.internal/internal/${setting}`, {
 			method,
 			headers: { "Content-Type": "application/json" },
 			...(body === undefined ? {} : { body: JSON.stringify(body) }),
@@ -47,7 +47,7 @@ async function events(response: Response): Promise<AssistantEvent[]> {
 }
 
 const spent = async () =>
-	(await api.sql`SELECT coalesce(sum(spent), 0) AS spent FROM assistant_use`)[0]?.spent;
+	(await api.sql`SELECT coalesce(sum(used), 0) AS used FROM credit_use`)[0]?.used;
 
 beforeAll(async () => {
 	api = await testApi();
@@ -56,8 +56,9 @@ beforeAll(async () => {
 });
 
 beforeEach(async () => {
-	await api.sql`DELETE FROM assistant_use`;
+	await api.sql`DELETE FROM credit_use`;
 	await config().save(SETTINGS);
+	await owner().credits.remove();
 });
 
 describe("the assistant", () => {
@@ -67,7 +68,12 @@ describe("the assistant", () => {
 		const got = await events(response);
 		const text = got.flatMap((event) => (event.type === "text" ? [event.text] : [])).join("");
 		expect(text).toBe("You said: hello there");
-		expect(got.at(-1)).toMatchObject({ type: "done", cut: false, message: { text, calls: [] } });
+		expect(got.at(-1)).toMatchObject({
+			type: "done",
+			cut: false,
+			message: { text, calls: [] },
+			credits: { limit: 500, left: 499 },
+		});
 		await vi.waitFor(async () => expect(Number(await spent())).toBe(COST));
 	});
 
@@ -95,26 +101,33 @@ describe("the assistant", () => {
 		expect(await ada.json("GET", "/api/me")).toMatchObject({ assistant: false });
 	});
 
-	it("stops at the daily limit of a person, and of everyone", async () => {
-		await config().save({ ...SETTINGS, limits: { person: COST / 1e6, everyone: 2 } });
+	it("stops once the month's credits are used, and says when new ones come", async () => {
+		await owner().credits.save({ free: 1, openware: 3 });
 		await events(await ask(ada, hello));
 		await vi.waitFor(async () => expect(Number(await spent())).toBe(COST));
 		const refused = await ask(ada, hello);
 		expect(refused.status).toBe(429);
-		expect(await refused.json()).toMatchObject({ error: { code: "QUOTA_EXCEEDED" } });
+		const { error } = await refused.json();
+		expect(error.code).toBe("OUT_OF_CREDITS");
+		expect(error.message).toMatch(/You get new ones on \d{1,2} [A-Z][a-z]+$/);
+		expect((await ada.json("GET", "/api/me")).credits).toMatchObject({ limit: 1, left: 0 });
 
+		// Another account has its own, and the paid plan has more.
 		const bob = new Browser(api);
 		await bob.signUp("Bob");
-		await events(await ask(bob, hello));
-		await config().save({ ...SETTINGS, limits: { person: 1, everyone: COST / 1e6 } });
-		const all = await (await ask(bob, hello)).json();
-		expect(all.error.message).toContain("reached its limit");
+		expect((await ask(bob, hello)).status).toBe(200);
+		const { user } = await ada.json("GET", "/api/me");
+		await api.sql`UPDATE users SET plan = 'openware' WHERE id = ${user.id}`;
+		expect((await ada.json("GET", "/api/me")).credits).toMatchObject({ limit: 3, left: 2 });
+		expect((await ask(ada, hello)).status).toBe(200);
+		await api.sql`UPDATE users SET plan = 'free' WHERE id = ${user.id}`;
 	});
 
-	it("starts again the next day", async () => {
-		await config().save({ ...SETTINGS, limits: { person: COST / 1e6, everyone: 2 } });
+	it("does not carry a month's use into the next", async () => {
+		await owner().credits.save({ free: 1, openware: 3 });
 		const { user } = await ada.json("GET", "/api/me");
-		await api.sql`INSERT INTO assistant_use VALUES (${user.id}, current_date - 1, 5000000, 1)`;
+		await api.sql`
+			INSERT INTO credit_use VALUES (${user.id}, current_date - 40, 'assistant', 5000, 1)`;
 		expect((await ask(ada, hello)).status).toBe(200);
 	});
 
@@ -158,6 +171,23 @@ describe("the assistant", () => {
 		const kept = within([...hello, tool("a", "x".repeat(500)), tool("b", "y".repeat(500))], 700);
 		expect(kept[1]?.text).toMatch(/^\(left out/);
 		expect(kept[2]?.text).toBe("y".repeat(500));
+	});
+});
+
+describe("the owner's credits", () => {
+	it("start at the usual amounts and reach every account", async () => {
+		expect(await (await change("GET", undefined, "credits")).json()).toEqual({
+			credits: { free: 500, openware: 3000 },
+		});
+		const saved = await change("PUT", { free: 200, openware: 900 }, "credits");
+		expect(await saved.json()).toEqual({ credits: { free: 200, openware: 900 } });
+		expect((await ada.json("GET", "/api/me")).credits.limit).toBe(200);
+	});
+
+	it("are whole numbers", async () => {
+		for (const wrong of [{ free: 1.5, openware: 1 }, { free: 1 }, { free: -1, openware: 1 }])
+			expect((await change("PUT", wrong, "credits")).status).toBe(400);
+		expect((await change("DELETE", undefined, "credits")).status).toBe(404);
 	});
 });
 

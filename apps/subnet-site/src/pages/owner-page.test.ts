@@ -82,6 +82,7 @@ it("asks no owner endpoint for anything until its token is entered", async () =>
 	await vi.waitFor(() => expect(host.textContent).toContain("Turned-off tools"));
 	expect(requested()).toEqual([
 		"/admin/assistant",
+		"/admin/credits",
 		"/admin/state",
 		"/v1/controls",
 		"/v1/dashboard",

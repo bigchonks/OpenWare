@@ -1,10 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@simplewebauthn/browser", () => ({
-	startRegistration: async () => ({}),
-	startAuthentication: async () => ({}),
-}));
-
 const ADA = { id: "u", displayName: "Ada", plan: "free" };
 const CHALLENGE = "ab".repeat(32);
 const STATE = "0123456789abcdef".repeat(2);
@@ -46,17 +41,15 @@ function stubApi(start: { signedIn: boolean }) {
 		refusal: null as Response | null,
 		sent: [] as unknown[],
 	};
-	vi.stubGlobal("PublicKeyCredential", class {});
-	const challenge = () => Response.json({ challengeId: "c", options: { rpId: "app.localhost" } });
+	const methods = { email: true, google: false };
 	const routes: Record<string, (body: unknown) => Response> = {
 		"GET /api/me": () =>
 			Response.json(
 				service.signedIn
-					? { user: ADA, storage: { used: 1, limit: 2 }, recoveryCodesLeft: 10 }
-					: { user: null },
+					? { user: ADA, methods, storage: { used: 1, limit: 2 } }
+					: { user: null, methods },
 			),
-		"POST /api/auth/login/options": challenge,
-		"POST /api/auth/login/verify": () => {
+		"POST /api/auth/password/login": () => {
 			service.signedIn = true;
 			return Response.json({ user: ADA });
 		},
@@ -151,11 +144,19 @@ describe("signing the Openware app in", () => {
 		stubApi({ signedIn: false });
 		const { left } = await mount(LINK);
 		expect(heading()).toBe("Sign in to the Openware app");
-		const signIn = await shown("Sign in with a passkey");
+		await shown("Forgot password?");
 		expect(root.querySelector(".lead")?.textContent).toContain("The Openware app on Ada's PC");
 		expect(buttons("Continue")).toHaveLength(0);
 
-		press(signIn);
+		for (const [id, value] of [
+			["sign-in-email", "ada@example.com"],
+			["sign-in-password", "correct horse battery"],
+		]) {
+			const field = root.querySelector<HTMLInputElement>(`#${id}`) as HTMLInputElement;
+			field.value = value as string;
+			field.dispatchEvent(new InputEvent("input", { bubbles: true }));
+		}
+		press(await shown("Sign in"));
 		await shown("Continue");
 		expect(root.querySelector(".app-consent__text")?.textContent).toBe(
 			"The Openware app on Ada's PC will be signed in as Ada.",
@@ -216,7 +217,7 @@ describe("signing the Openware app in", () => {
 		);
 		const { left } = await mount(LINK);
 		press(await shown("Continue"));
-		await shown("Sign in with a passkey");
+		await shown("Forgot password?");
 		expect(buttons("Continue")).toHaveLength(0);
 		expect(left).toEqual([]);
 	});
@@ -225,7 +226,7 @@ describe("signing the Openware app in", () => {
 		const service = stubApi({ signedIn: true });
 		const { left } = await mount(LINK);
 		press(await shown("Use another account"));
-		await shown("Sign in with a passkey");
+		await shown("Forgot password?");
 		expect(service.signedIn).toBe(false);
 		expect(left).toEqual([]);
 	});
@@ -253,7 +254,7 @@ describe("signing the Openware app in", () => {
 	it("signs the user in first for a desktop window too", LOADS, async () => {
 		stubApi({ signedIn: false });
 		await mount(WINDOW_LINK);
-		await shown("Sign in with a passkey");
+		await shown("Forgot password?");
 		expect(root.querySelector(".lead")?.textContent).toContain(
 			"PDF Toolkit on Ada's PC is signed in after that.",
 		);

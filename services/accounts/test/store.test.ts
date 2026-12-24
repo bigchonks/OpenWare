@@ -1,13 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { sha256Hex } from "../src/crypto.ts";
-import {
-	AccountStore,
-	FILE_LIMIT,
-	type NewPasskey,
-	PasskeyTakenError,
-	QuotaError,
-	STORAGE_LIMIT,
-} from "../src/store.ts";
+import { AccountStore, FILE_LIMIT, QuotaError, STORAGE_LIMIT } from "../src/store.ts";
 import { freshDatabase } from "./database.ts";
 
 let store: AccountStore;
@@ -23,122 +16,29 @@ function present<T>(value: T | null | undefined): T {
 	return value;
 }
 
-function passkey(id: string): NewPasskey {
-	return { id, publicKey: new Uint8Array([1, 2, 3]), counter: 0, transports: ["internal"] };
-}
-
 async function newUser(name = "Ada") {
-	const account = {
-		id: crypto.randomUUID(),
-		displayName: name,
-		passkey: passkey(crypto.randomUUID()),
-		codeHashes: [],
-	};
-	return (await store.createAccount(account)).user;
+	const email = `${crypto.randomUUID()}@example.com`;
+	return (await store.createEmailAccount({ displayName: name, email, passwordHash: "hash" })).user;
 }
 
 const kept = async () => {};
 
-async function sessionCount(userId: string): Promise<number> {
-	const [row] = await sql`SELECT count(*) AS sessions FROM sessions WHERE user_id = ${userId}`;
-	return Number(row?.sessions);
-}
-
-describe("challenges", () => {
-	it("work once, only for their kind, and not after they expire", async () => {
-		const id = await store.createChallenge("login", "abc");
-		expect(await store.takeChallenge(id, "register")).toBeNull();
-		expect((await store.takeChallenge(id, "login"))?.challenge).toBe("abc");
-		expect(await store.takeChallenge(id, "login")).toBeNull();
-
-		const old = await store.createChallenge("login", "late");
-		await sql`UPDATE challenges SET expires_at = now() - interval '1 second' WHERE id = ${old}`;
-		expect(await store.takeChallenge(old, "login")).toBeNull();
-		expect(await store.takeChallenge("not-a-uuid", "login")).toBeNull();
-		expect(await store.takeChallenge("-".repeat(36), "login")).toBeNull();
-	});
-
-	it("are removed once expired, when the next one is made", async () => {
-		const old = await store.createChallenge("login", "stale");
-		await sql`UPDATE challenges SET expires_at = now() - interval '1 second' WHERE id = ${old}`;
-		const next = await store.createChallenge("login", "fresh");
-		const left = await sql`SELECT id FROM challenges WHERE id IN ${sql([old, next])}`;
-		expect(left.map((row) => row.id)).toEqual([next]);
-	});
-});
-
-describe("users and passkeys", () => {
-	it("creates a user with a passkey and keeps the last passkey", async () => {
-		const user = await newUser();
-		expect(user).toMatchObject({ displayName: "Ada", plan: "free", storageUsed: 0 });
-		const [first] = await store.passkeys(user.id);
-		expect(first?.publicKey).toEqual(new Uint8Array([1, 2, 3]));
-
-		expect(await store.deletePasskey(user.id, first?.id ?? "")).toBe(false);
-		await store.addPasskey(user.id, passkey("second"));
-		await store.usePasskey("second", 7);
-		expect((await store.passkey("second"))?.counter).toBe(7);
-		expect(await store.deletePasskey(user.id, "second")).toBe(true);
-		expect(await store.passkeys(user.id)).toHaveLength(1);
-	});
-
-	it("keeps one passkey when two removals run at once", async () => {
-		const removeBoth = async () => {
-			const user = await newUser();
-			await store.addPasskey(user.id, passkey(crypto.randomUUID()));
-			const ids = (await store.passkeys(user.id)).map((key) => key.id);
-			await Promise.all(ids.map((id) => store.deletePasskey(user.id, id)));
-			return (await store.passkeys(user.id)).length;
-		};
-		const left = await Promise.all(Array.from({ length: 5 }, removeBoth));
-		expect(left).toEqual([1, 1, 1, 1, 1]);
-	});
-
-	it("refuses a passkey another user already registered", async () => {
-		const user = await newUser();
-		const [taken] = await store.passkeys(user.id);
-		await expect(
-			store.addPasskey((await newUser()).id, passkey(taken?.id ?? "")),
-		).rejects.toBeInstanceOf(PasskeyTakenError);
-	});
-
-	it("creates an account whole, or not at all when its passkey is taken", async () => {
-		const id = crypto.randomUUID();
-		const held = passkey(`first-${id}`);
-		const created = await store.createAccount({
-			id,
-			displayName: "Ada",
-			passkey: held,
-			codeHashes: ["c1", "c2"],
-		});
-		expect(created.user).toMatchObject({ id, displayName: "Ada" });
-		expect((await store.sessionUser(created.token))?.id).toBe(id);
-		expect(await store.recoveryCodesLeft(id)).toBe(2);
-
-		const other = crypto.randomUUID();
-		await expect(
-			store.createAccount({ id: other, displayName: "Eve", passkey: held, codeHashes: ["c3"] }),
-		).rejects.toBeInstanceOf(PasskeyTakenError);
-		expect(await store.user(other)).toBeNull();
-		expect(await sql`SELECT 1 FROM recovery_codes WHERE code_hash = 'c3'`).toHaveLength(0);
-	});
-
-	it("ends the user's other sessions when a passkey is removed", async () => {
-		const user = await newUser();
-		const other = await newUser("Grace");
-		const mine = await store.createSession(user.id);
-		const elsewhere = await store.createSession(user.id);
-		const theirs = await store.createSession(other.id);
-		await store.addPasskey(user.id, passkey(`spare-${user.id}`));
-
-		expect(await store.deletePasskey(user.id, "no-such-passkey", mine)).toBe(false);
-		expect((await store.sessionUser(elsewhere))?.id).toBe(user.id);
-
-		expect(await store.deletePasskey(user.id, `spare-${user.id}`, mine)).toBe(true);
-		expect((await store.sessionUser(mine))?.id).toBe(user.id);
-		expect(await store.sessionUser(elsewhere)).toBeNull();
-		expect(await sessionCount(user.id)).toBe(1);
-		expect((await store.sessionUser(theirs))?.id).toBe(other.id);
+describe("credits", () => {
+	it("are counted for each account, month and feature", async () => {
+		const [ada, grace] = [await newUser(), await newUser("Grace")];
+		expect(await store.creditsUsed(ada.id, "2026-12-01")).toBe(0);
+		await Promise.all([
+			store.useCredits(ada.id, "2026-12-01", "assistant", 1200),
+			store.useCredits(ada.id, "2026-12-01", "assistant", 300),
+			store.useCredits(ada.id, "2026-12-01", "other", 1000),
+			store.useCredits(ada.id, "2026-11-01", "assistant", 9),
+			store.useCredits(grace.id, "2026-12-01", "assistant", 5),
+		]);
+		expect(await store.creditsUsed(ada.id, "2026-12-01")).toBe(2500);
+		const [row] = await sql`
+			SELECT requests FROM credit_use
+			WHERE user_id = ${ada.id} AND period = '2026-12-01' AND feature = 'assistant'`;
+		expect(row?.requests).toBe(2);
 	});
 });
 
@@ -214,35 +114,6 @@ describe("sessions", () => {
 			token = await store.createSession(user.id);
 		});
 		expect((await store.sessionUser(token))?.id).toBe(user.id);
-	});
-});
-
-describe("recovery codes", () => {
-	it("each sign in once, and new codes replace old ones", async () => {
-		const user = await newUser();
-		await store.replaceRecoveryCodes(user.id, ["a1", "a2"]);
-		expect((await store.recoverSession("a1"))?.user.id).toBe(user.id);
-		expect(await store.recoverSession("a1")).toBeNull();
-		expect(await store.recoveryCodesLeft(user.id)).toBe(1);
-		await store.replaceRecoveryCodes(user.id, ["b1"]);
-		expect(await store.recoverSession("a2")).toBeNull();
-		expect(await store.recoveryCodesLeft(user.id)).toBe(1);
-		await store.replaceRecoveryCodes(user.id, []);
-		expect(await store.recoveryCodesLeft(user.id)).toBe(0);
-	});
-
-	it("start the only session of the user when one signs in", async () => {
-		const user = await newUser();
-		const other = await newUser("Grace");
-		const stolen = await store.createSession(user.id);
-		const theirs = await store.createSession(other.id);
-		await store.replaceRecoveryCodes(user.id, ["r1"]);
-
-		const recovered = present(await store.recoverSession("r1"));
-		expect(await store.sessionUser(stolen)).toBeNull();
-		expect((await store.sessionUser(recovered.token))?.id).toBe(user.id);
-		expect(await sessionCount(user.id)).toBe(1);
-		expect((await store.sessionUser(theirs))?.id).toBe(other.id);
 	});
 });
 

@@ -32,20 +32,6 @@ describe("modal requests", () => {
 		expect(modalState.current()).toBeUndefined();
 	});
 
-	it("stay on screen through Escape once held, until their own control answers", async () => {
-		const signIn: ModalRequest = { kind: "sign-in", view: "sign-up" };
-		const answer = modalState.open(signIn);
-		modalState.hold(signIn);
-		modalState.dismiss();
-		expect(modalState.current()).toBe(signIn);
-		modalState.close(true, signIn);
-		expect(await answer).toBe(true);
-
-		const next = modalState.open({ kind: "sign-in", view: "sign-in" });
-		modalState.dismiss();
-		expect(await next).toBe(false);
-	});
-
 	it("drop an answer meant for a request that is no longer on screen", async () => {
 		const picker: ModalRequest = { kind: "choose-files", source: EXAMPLE, choose: async () => [] };
 		const files = modalState.open(picker);

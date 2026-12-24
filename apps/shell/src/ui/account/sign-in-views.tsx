@@ -1,7 +1,6 @@
 import { Show } from "solid-js";
 import { account } from "../../services/account.ts";
 import type { AuthView } from "../../services/modal.ts";
-import { KeyIcon } from "../icons.tsx";
 import {
 	Action,
 	CodeInput,
@@ -23,7 +22,6 @@ export interface Failure {
 const CODE_REFUSALS = new Set(["VERIFICATION_FAILED", "CODE_EXPIRED", "INVALID_REQUEST"]);
 
 const RESEND = { name: "resend" };
-const PASSKEY_PROMPT = "Follow your browser's passkey prompt.";
 const PASSWORD_HINT = "At least 8 characters. A long phrase works well.";
 
 /** What the views' fields hold. It outlives a change of view, so a step back loses nothing. */
@@ -44,11 +42,11 @@ export interface ViewProps {
 	fields: Fields;
 	set: <K extends keyof Fields>(field: K, value: Fields[K]) => void;
 	show: (view: AuthView) => void;
-	/** Runs a step, one at a time. `prompt` is announced while it runs. */
-	run: (action: () => Promise<void>, step?: { prompt?: string; name?: string }) => void;
+	/** Runs a step, one at a time. */
+	run: (action: () => Promise<void>, step?: { name?: string }) => void;
 	/** Says something went well, such as a code that was sent again. */
 	say: (notice: string) => void;
-	methods: { email: boolean; google: boolean; passkey: boolean };
+	methods: { email: boolean; google: boolean };
 	onSignedIn: () => void;
 }
 
@@ -76,6 +74,7 @@ function EmailField(props: {
 	id: string;
 	value: string;
 	autocomplete: "username" | "email";
+	focus?: boolean;
 	describedBy?: string | undefined;
 	onInput: (value: string) => void;
 }) {
@@ -90,36 +89,12 @@ function EmailField(props: {
 				autocomplete={props.autocomplete}
 				autocapitalize="off"
 				spellcheck={false}
+				data-autofocus={props.focus === true ? "" : undefined}
 				aria-describedby={props.describedBy}
 				value={props.value}
 				onInput={(event) => props.onInput(event.currentTarget.value)}
 			/>
 		</>
-	);
-}
-
-function PasskeyButton(props: ViewProps & { tone: "primary" | "secondary"; focus: boolean }) {
-	return (
-		<Action
-			type="button"
-			tone={props.tone}
-			busy={props.busy}
-			spinning={props.running === "passkey"}
-			disabled={!props.methods.passkey}
-			focus={props.focus}
-			icon={<KeyIcon />}
-			onClick={() =>
-				props.run(
-					async () => {
-						await account.signIn();
-						props.onSignedIn();
-					},
-					{ prompt: PASSKEY_PROMPT, name: "passkey" },
-				)
-			}
-		>
-			Sign in with a passkey
-		</Action>
 	);
 }
 
@@ -138,6 +113,7 @@ function PasswordForm(props: ViewProps) {
 			<EmailField
 				id="sign-in-email"
 				autocomplete="username"
+				focus={!props.methods.google}
 				value={props.fields.email}
 				describedBy={describedBy(props.failure, "sign-in-error")}
 				onInput={(value) => props.set("email", value)}
@@ -164,33 +140,27 @@ function PasswordForm(props: ViewProps) {
 }
 
 export function SignInView(props: ViewProps) {
-	// With an address to type, the form holds the main action and the buttons above it are plain.
-	const tone = () => (props.methods.email ? "secondary" : "primary");
 	return (
 		<>
 			<Show when={props.methods.google}>
 				<GoogleButton say={props.say} focus />
 			</Show>
-			<Show when={props.methods.passkey || !(props.methods.email || props.methods.google)}>
-				<PasskeyButton {...props} tone={tone()} focus={!props.methods.google} />
+			<Show when={props.methods.google && props.methods.email}>
+				<Divider />
 			</Show>
 			<Show when={props.methods.email}>
-				<Divider />
 				<PasswordForm {...props} />
 			</Show>
 			<FormError id="sign-in-error" message={props.failure?.message} />
-			<div class="auth__footer">
-				<Switcher
-					text="New to Openware?"
-					label="Create an account"
-					onClick={() => props.show("sign-up")}
-				/>
-				<Switcher
-					text="Lost your passkeys?"
-					label="Use a recovery code"
-					onClick={() => props.show("recover")}
-				/>
-			</div>
+			<Show when={props.methods.google || props.methods.email}>
+				<div class="auth__footer">
+					<Switcher
+						text="New to Openware?"
+						label="Create an account"
+						onClick={() => props.show("sign-up")}
+					/>
+				</div>
+			</Show>
 		</>
 	);
 }
@@ -225,104 +195,59 @@ export function SignUpView(props: ViewProps) {
 		<>
 			<Show when={props.methods.google}>
 				<GoogleButton say={props.say} focus />
+			</Show>
+			<Show when={props.methods.google && props.methods.email}>
 				<Divider />
 			</Show>
-			<form
-				class="stack auth-form"
-				onSubmit={(event) => {
-					event.preventDefault();
-					props.run(async () => {
-						const { name, email, password } = props.fields;
-						const codeId = await account.signUpWithEmail({
-							displayName: name.trim(),
-							email,
-							password,
+			<Show when={props.methods.email}>
+				<form
+					class="stack auth-form"
+					onSubmit={(event) => {
+						event.preventDefault();
+						props.run(async () => {
+							const { name, email, password } = props.fields;
+							const codeId = await account.signUpWithEmail({
+								displayName: name.trim(),
+								email,
+								password,
+							});
+							props.set("codeId", codeId);
+							props.show("verify");
 						});
-						props.set("codeId", codeId);
-						props.show("verify");
-					});
-				}}
-			>
-				<NameField {...props} focus={!props.methods.google} error="sign-up-error" />
-				<EmailField
-					id="sign-up-email"
-					autocomplete="email"
-					value={props.fields.email}
-					describedBy={describedBy(props.failure, "sign-up-error")}
-					onInput={(value) => props.set("email", value)}
-				/>
-				<label for="new-password">Password</label>
-				<PasswordInput
-					id="new-password"
-					autocomplete="new-password"
-					value={props.fields.password}
-					describedBy={describedBy(props.failure, "sign-up-error", "new-password-hint")}
-					invalid={props.failure?.code === "WEAK_PASSWORD"}
-					onInput={(value) => props.set("password", value)}
-				/>
-				<p id="new-password-hint" class="hint">
-					{PASSWORD_HINT}
-				</p>
-				<Action
-					type="submit"
-					busy={props.busy}
-					spinning={props.running === "form"}
-					disabled={!ready()}
+					}}
 				>
-					Create account
-				</Action>
-			</form>
+					<NameField {...props} focus={!props.methods.google} error="sign-up-error" />
+					<EmailField
+						id="sign-up-email"
+						autocomplete="email"
+						value={props.fields.email}
+						describedBy={describedBy(props.failure, "sign-up-error")}
+						onInput={(value) => props.set("email", value)}
+					/>
+					<label for="new-password">Password</label>
+					<PasswordInput
+						id="new-password"
+						autocomplete="new-password"
+						value={props.fields.password}
+						describedBy={describedBy(props.failure, "sign-up-error", "new-password-hint")}
+						invalid={props.failure?.code === "WEAK_PASSWORD"}
+						onInput={(value) => props.set("password", value)}
+					/>
+					<p id="new-password-hint" class="hint">
+						{PASSWORD_HINT}
+					</p>
+					<Action
+						type="submit"
+						busy={props.busy}
+						spinning={props.running === "form"}
+						disabled={!ready()}
+					>
+						Create account
+					</Action>
+				</form>
+			</Show>
 			<FormError id="sign-up-error" message={props.failure?.message} />
 			<div class="auth__footer">
-				<Show when={props.methods.passkey}>
-					<Switcher
-						text="Prefer no password?"
-						label="Use a passkey instead"
-						onClick={() => props.show("passkey")}
-					/>
-				</Show>
-				<Switcher
-					text="Already have an account?"
-					label="Sign in"
-					onClick={() => props.show("sign-in")}
-				/>
-			</div>
-		</>
-	);
-}
-
-export function PasskeySignUpView(props: ViewProps & { onSignedUp: (codes: string[]) => void }) {
-	return (
-		<>
-			<Show when={props.methods.google && !props.methods.email}>
-				<GoogleButton say={props.say} />
-				<Divider />
-			</Show>
-			<form
-				class="stack auth-form"
-				onSubmit={(event) => {
-					event.preventDefault();
-					props.run(async () => props.onSignedUp(await account.signUp(props.fields.name.trim())), {
-						prompt: PASSKEY_PROMPT,
-					});
-				}}
-			>
-				<NameField {...props} focus error="passkey-error" />
-				<Action
-					type="submit"
-					busy={props.busy}
-					spinning={props.running === "form"}
-					disabled={!props.methods.passkey || props.fields.name.trim() === ""}
-					icon={<KeyIcon />}
-				>
-					Create account
-				</Action>
-			</form>
-			<FormError id="passkey-error" message={props.failure?.message} />
-			<div class="auth__footer">
-				<Show when={props.methods.email}>
-					<Switcher label="Use an email address instead" onClick={() => props.show("sign-up")} />
-				</Show>
 				<Switcher
 					text="Already have an account?"
 					label="Sign in"
@@ -380,50 +305,6 @@ export function VerifyView(props: ViewProps) {
 			<div class="auth__footer">
 				<Switcher text="No email?" label="Send a new code" onClick={again} />
 				<Switcher label="Use a different address" onClick={() => props.show("sign-up")} />
-			</div>
-		</>
-	);
-}
-
-export function RecoverView(props: ViewProps) {
-	return (
-		<>
-			<form
-				class="stack auth-form"
-				onSubmit={(event) => {
-					event.preventDefault();
-					props.run(async () => {
-						await account.recover(props.fields.code);
-						props.onSignedIn();
-					});
-				}}
-			>
-				<label for="recovery-code">Recovery code</label>
-				<input
-					id="recovery-code"
-					class="auth-form__code"
-					autocomplete="off"
-					autocapitalize="characters"
-					spellcheck={false}
-					placeholder="XXXX-XXXX-XXXX-XXXX"
-					data-autofocus=""
-					aria-invalid={props.failure !== null && CODE_REFUSALS.has(props.failure.code)}
-					aria-describedby={describedBy(props.failure, "recover-error")}
-					value={props.fields.code}
-					onInput={(event) => props.set("code", event.currentTarget.value)}
-				/>
-				<Action
-					type="submit"
-					busy={props.busy}
-					spinning={props.running === "form"}
-					disabled={props.fields.code.trim() === ""}
-				>
-					Sign in with a recovery code
-				</Action>
-			</form>
-			<FormError id="recover-error" message={props.failure?.message} />
-			<div class="auth__footer">
-				<Switcher label="Back to sign in" onClick={() => props.show("sign-in")} />
 			</div>
 		</>
 	);

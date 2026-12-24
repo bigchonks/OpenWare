@@ -1,20 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@simplewebauthn/browser", () => {
-	throw new TypeError("Failed to fetch dynamically imported module");
-});
-
 afterEach(() => {
 	vi.unstubAllGlobals();
-});
-
-it("asks for a reload when the passkey helpers of an older build cannot load", async () => {
-	vi.stubGlobal(
-		"fetch",
-		vi.fn(async () => new Response(JSON.stringify({ challengeId: "c1", options: {} }))),
-	);
-	const { account, UPDATED_MESSAGE } = await import("./account.ts");
-	await expect(account.signIn()).rejects.toThrow(UPDATED_MESSAGE);
 });
 
 const ADA = { id: "u", displayName: "Ada", plan: "free" };
@@ -89,15 +76,15 @@ describe("account checks", () => {
 		expect(account.state()).toMatchObject({ status: "signed-in", user: ADA });
 	});
 
-	it("drop a check that asked before the user signed in with a recovery code", async () => {
+	it("drop a check that asked before the user signed in with a password", async () => {
 		const account = await freshAccount();
 		const slow = account.refresh();
-		const recovering = account.recover("code");
-		expect(calls.map((call) => call.path)).toEqual(["/api/me", "/api/auth/recover"]);
+		const signingIn = account.signInWithPassword("ada@example.com", "secret");
+		expect(calls.map((call) => call.path)).toEqual(["/api/me", "/api/auth/password/login"]);
 		calls[1]?.answer(new Response(null, { status: 204 }));
 		await vi.waitFor(() => expect(calls).toHaveLength(3));
 		calls[2]?.answer(signedIn());
-		await recovering;
+		await signingIn;
 		calls[0]?.answer(signedOut());
 		await slow;
 		expect(account.state().status).toBe("signed-in");
@@ -141,11 +128,11 @@ describe("account checks", () => {
 		calls[0]?.answer(signedIn());
 		await first;
 
-		const passkeys = account.passkeys();
+		const changing = account.requestEmail("new@example.com");
 		calls[1]?.answer(
 			Response.json({ error: { code: "SIGNED_OUT", message: "Sign in first" } }, { status: 401 }),
 		);
-		await expect(passkeys).rejects.toMatchObject({ code: "SIGNED_OUT" });
+		await expect(changing).rejects.toMatchObject({ code: "SIGNED_OUT" });
 		expect(account.state()).toMatchObject({ status: "signed-out", user: null });
 	});
 
@@ -161,14 +148,42 @@ describe("account checks", () => {
 	it("tell an app who is signed in from the check that followed a change", async () => {
 		const account = await freshAccount();
 		const first = account.sync();
-		const recovering = account.recover("code");
+		const signingIn = account.signInWithPassword("ada@example.com", "secret");
 		const user = account.currentUser();
 		calls[1]?.answer(new Response(null, { status: 204 }));
 		await vi.waitFor(() => expect(calls).toHaveLength(3));
 		calls[0]?.answer(signedOut());
 		await first;
 		calls[2]?.answer(signedIn());
-		await recovering;
+		await signingIn;
 		expect(await user).toEqual(ADA);
+	});
+
+	it("say who is signed in anew only when that changed", async () => {
+		const account = await freshAccount();
+		const check = async (answer: Response) => {
+			const done = account.refresh();
+			calls.at(-1)?.answer(answer);
+			await done;
+			return account.who();
+		};
+		const ada = await check(signedIn());
+		expect(ada).toEqual({ status: "signed-in", id: ADA.id });
+		expect(await check(signedIn())).toBe(ada);
+		const other = Response.json({ user: { ...ADA, id: "other" } });
+		expect(await check(other)).toEqual({ status: "signed-in", id: "other" });
+		expect(await check(signedOut())).toEqual({ status: "signed-out", id: undefined });
+	});
+
+	it("show the credits an answer left without asking again", async () => {
+		const account = await freshAccount();
+		const first = account.sync();
+		const credits = { limit: 500, left: 500, renewsAt: 0 };
+		calls[0]?.answer(Response.json({ user: ADA, credits }));
+		await first;
+		expect(account.state().credits).toEqual(credits);
+		account.setCredits({ ...credits, left: 480 });
+		expect(account.state()).toMatchObject({ status: "signed-in", credits: { left: 480 } });
+		expect(calls).toHaveLength(1);
 	});
 });

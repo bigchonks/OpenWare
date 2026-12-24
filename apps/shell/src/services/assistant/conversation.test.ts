@@ -134,7 +134,7 @@ it("stops at once, and the next request has an answer for every call", async () 
 	expect(conversation.turns[1]?.state).toBe("done");
 });
 
-it("offers to try again after a failure, and not at the day's limit", async () => {
+it("offers to try again after a failure, and not once the credits are used", async () => {
 	replies = [new ApiError(502, "UNAVAILABLE", "The assistant is busy"), { text: "Here." }];
 	const conversation = new Conversation(services());
 	conversation.send("Go", []);
@@ -147,7 +147,7 @@ it("offers to try again after a failure, and not at the day's limit", async () =
 	conversation.retry();
 	await idle(conversation);
 	expect(conversation.turns[0]).toMatchObject({ state: "done", problem: "" });
-	replies = [new ApiError(429, "QUOTA_EXCEEDED", "Back at midnight UTC")];
+	replies = [new ApiError(429, "OUT_OF_CREDITS", "You get new ones on 24 January")];
 	conversation.send("More", []);
 	await idle(conversation);
 	expect(conversation.turns[1]?.final).toBe(true);
