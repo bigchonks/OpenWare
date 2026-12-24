@@ -50,7 +50,7 @@ export function withIndent(own: XmlElement, indent: Partial<Indent>): XmlElement
 }
 
 /** A paragraph's own properties without its own left and first line indents, which its list then gives. */
-function withListIndent(own: XmlElement): XmlElement {
+export function withListIndent(own: XmlElement): XmlElement {
 	const kept = otherAttributes(own, ["left", "firstLine"]);
 	if (Object.keys(kept).length === 0) return withoutProperties(own, "w:ind");
 	return withProperty(own, element("w:ind", kept));

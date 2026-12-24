@@ -35,6 +35,12 @@
 	border-block-end: 1px dotted currentColor;
 }
 
+.line-view__picture {
+	position: relative;
+	max-inline-size: none;
+	vertical-align: baseline;
+}
+
 .line-view__mark {
 	position: absolute;
 	inset-block: 0;

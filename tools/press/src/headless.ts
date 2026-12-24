@@ -1,6 +1,7 @@
 import type { HeadlessSession } from "@openware/tool-sdk/headless";
 import { commands as aligning } from "./features/alignment/state.ts";
 import { commands as breaking } from "./features/breaks/state.ts";
+import { commands as bulleting, startBulletChoices } from "./features/bullets/state.ts";
 import { commands as finding, searchState, startSearch } from "./features/find/state.ts";
 import { commands as formatting, startFontChoices } from "./features/font/state.ts";
 import { commands as marking } from "./features/formatting-marks/state.ts";
@@ -52,6 +53,7 @@ const COMMANDS = new Map<string, Command>(
 		...aligning,
 		...spacing,
 		...indenting,
+		...bulleting,
 		...marking,
 		...breaking,
 		...pageSetup,
@@ -146,6 +148,7 @@ function runCommand(id: string, args: Arguments): unknown {
 export async function createSession(): Promise<HeadlessSession<PressSessionState>> {
 	startSession();
 	startFontChoices();
+	startBulletChoices();
 	startTableChoices();
 	startSearch();
 	startWordCount();

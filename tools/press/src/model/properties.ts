@@ -29,6 +29,12 @@ const CELL_ORDER =
 		" ",
 	);
 
+/** The order the schema gives the children of w:lvl. */
+const LEVEL_ORDER =
+	"start numFmt lvlRestart pStyle isLgl suff lvlText lvlPicBulletId legacy lvlJc pPr rPr".split(
+		" ",
+	);
+
 /** The order the schema gives the children of w:settings. */
 const SETTINGS_ORDER = [
 	"writeProtection view zoom removePersonalInformation removeDateAndTime doNotDisplayPageBoundaries displayBackgroundShape printPostScriptOverText printFractionalCharacterWidth printFormsData embedTrueTypeFonts embedSystemFonts saveSubsetFonts saveFormsData mirrorMargins alignBordersAndEdges",
@@ -45,6 +51,7 @@ const ORDERS: Readonly<Record<string, readonly string[]>> = {
 	"w:rPr": TEXT_ORDER,
 	"w:sectPr": SECTION_ORDER,
 	"w:tcPr": CELL_ORDER,
+	"w:lvl": LEVEL_ORDER,
 	"w:settings": SETTINGS_ORDER,
 };
 

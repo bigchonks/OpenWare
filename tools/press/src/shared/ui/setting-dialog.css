@@ -1,0 +1,16 @@
+.setting-dialog {
+	inline-size: min(24rem, 100%);
+}
+
+.setting-dialog--wide {
+	inline-size: min(32rem, 100%);
+}
+
+.setting-dialog__form {
+	display: grid;
+	gap: var(--openware-space-3);
+}
+
+.setting-dialog h2 {
+	margin: 0;
+}

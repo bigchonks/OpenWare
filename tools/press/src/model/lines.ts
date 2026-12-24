@@ -1,6 +1,7 @@
 import type { Drawing } from "./drawing.ts";
 import { advanceIn, type FontFace, faceFor } from "./fonts.ts";
 import type { LookedPiece, ParagraphData } from "./looks.ts";
+import type { PictureBullet } from "./numbering.ts";
 import type { TabStop } from "./paragraph-look.ts";
 import { nextStop } from "./tab-stops.ts";
 import type { TextLook } from "./text-look.ts";
@@ -62,11 +63,20 @@ export interface Label {
 	readonly width: number;
 	readonly look: TextLook;
 	readonly face: FontFace;
+	/** The path of the picture drawn in place of the text, as high as the text. */
+	readonly image: string | undefined;
 }
 
 export interface BrokenParagraph {
 	readonly lines: readonly Line[];
 	readonly label: Label | undefined;
+}
+
+/** What a paragraph's label reads or shows, and which side of it its place is on. */
+export interface LabelSource {
+	readonly text: string;
+	readonly align: string;
+	readonly picture: PictureBullet | undefined;
 }
 
 /** What a paragraph is broken into lines with. */
@@ -76,7 +86,7 @@ export interface LineSource {
 	readonly width: number;
 	/** How far apart the tab stops are past those the paragraph sets. */
 	readonly defaultTab: number;
-	readonly label: { readonly text: string; readonly align: string } | undefined;
+	readonly label: LabelSource | undefined;
 	/** Whether it is the last paragraph of its text, whose mark a page break before it moves to the next page. */
 	readonly isLast: boolean;
 	/** Whether hidden text shows, and optional hyphens take the room of their mark. */
@@ -494,6 +504,12 @@ function addSegment(segments: Segment[], added: Segment): void {
 	};
 }
 
+/** How wide a paragraph's label is. */
+function labelWidth({ text, picture }: LabelSource, look: TextLook): number {
+	if (picture !== undefined) return picture.ratio * look.size;
+	return sum(advancesOf(text, faceFor(look), look.size, look.spacing));
+}
+
 /** Where a list paragraph's label and the text after it start. */
 function placeLabel({ data, label, defaultTab }: LineSource): {
 	label: Label | undefined;
@@ -502,14 +518,17 @@ function placeLabel({ data, label, defaultTab }: LineSource): {
 	const { indent } = data.look;
 	const left = indent.left + indent.firstLine;
 	if (label === undefined || label.text === "") return { label: undefined, left };
-	const face = faceFor(data.label);
-	const width = sum(advancesOf(label.text, face, data.label.size, data.label.spacing));
+	const { text, picture } = label;
+	const width = labelWidth(label, data.label);
 	const share = { right: 1, end: 1, center: 0.5 }[label.align] ?? 0;
 	const start = left - width * share;
 	const after = start + width;
 	const next = nextStop(after, defaultTab);
 	return {
-		label: { text: label.text, left: start, width, look: data.label, face },
+		label: {
+			...{ text, left: start, width, look: data.label, face: faceFor(data.label) },
+			image: picture?.image,
+		},
 		left: after <= indent.left ? indent.left : next,
 	};
 }

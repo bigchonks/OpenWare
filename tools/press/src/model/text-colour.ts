@@ -18,7 +18,7 @@ export const STANDARD_COLOURS = {
 } as const;
 
 /** The colours of a theme that the picker shows, in its order. */
-const PICKER_COLOURS = [
+export const PICKER_COLOURS = [
 	"Background 1",
 	"Text 1",
 	"Background 2",

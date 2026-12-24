@@ -51,7 +51,7 @@ function rewritten(
 
 /** The document's package with some of its paragraphs or cells changed, whichever texts they are in. */
 export function changeParagraphs(
-	{ pack }: OpenDocument,
+	{ pack }: Pick<OpenDocument, "pack">,
 	changes: ReadonlyMap<Pick<ParagraphBlock, "element" | "story">, ParagraphReplacement>,
 ): OfficePackage {
 	const byPart = Map.groupBy(changes, ([{ story }]) => story.part);

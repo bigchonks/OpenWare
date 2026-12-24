@@ -7,12 +7,12 @@ import { booleanAttribute, childrenNamed, withChildren, type XmlElement } from "
 export interface NeededStyle {
 	/** Its name as the state and files write it. */
 	readonly name: string;
-	readonly type: "character" | "table";
+	readonly type: "paragraph" | "character" | "table";
 	/** Writes it with an id, based on the style with the id `base`, if any. */
 	write(id: string, base: string | undefined): XmlElement;
 }
 
-/** The id of the style that text or tables have when they name none. */
+/** The id of the style that paragraphs, text or tables have when they name none. */
 function defaultStyle(styles: readonly XmlElement[], type: string): string | undefined {
 	return styles.find(
 		(style) => style.attributes["w:type"] === type && booleanAttribute(style, "w:default"),
@@ -30,7 +30,7 @@ function freeId(styles: readonly XmlElement[], name: string): string {
 
 /** The id of a style, and the document's package, with the style where it had none. */
 export function ensureStyle(
-	{ pack, main, looks }: OpenDocument,
+	{ pack, main, looks }: Pick<OpenDocument, "pack" | "main" | "looks">,
 	{ name, type, write }: NeededStyle,
 ): { readonly pack: OfficePackage; readonly id: string } {
 	const known = looks.styles.idNamed(name);

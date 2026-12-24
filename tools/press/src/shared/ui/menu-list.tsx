@@ -38,10 +38,19 @@ function keepInWindow(list: HTMLElement, isSubmenu: boolean): void {
 	if (x > 0 || y > 0) list.style.translate = `${-x}px ${-y}px`;
 }
 
-/** Names an action, its detail and shortcut shown beside the name and left out of the accessible name. */
+/** Names an action, its sample, detail and shortcut shown beside the name and left out of the accessible name. */
 function ItemText(props: { action: MenuAction; detailId?: string }) {
 	return (
 		<>
+			<Show when={props.action.sample}>
+				{(sample) => (
+					<span class="menu-list__sample" aria-hidden="true">
+						<Show when={sample().image} fallback={sample().text}>
+							{(image) => <img class="menu-list__picture" alt="" src={image()} />}
+						</Show>
+					</span>
+				)}
+			</Show>
 			{props.action.label}
 			<Show when={props.action.detail}>
 				<span class="menu-list__detail" id={props.detailId} aria-hidden="true">

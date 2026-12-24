@@ -1,5 +1,6 @@
 import { type Accessor, Index, type JSX, Show } from "solid-js";
 import { FALLBACKS } from "../../../model/fonts.ts";
+import { imageUrl } from "../../../model/image-url.ts";
 import type { PlacedLine } from "../../../model/layout.ts";
 import type { Label, Segment } from "../../../model/lines.ts";
 import { points } from "../../../shared/points.ts";
@@ -32,6 +33,22 @@ function SegmentView(props: { segment: Segment }) {
 		>
 			{shownText(props.segment)}
 		</span>
+	);
+}
+
+/** A paragraph's picture bullet, on the baseline of its first line. */
+function PictureLabel(props: { label: Label; image: string }) {
+	return (
+		<img
+			class="line-view__picture"
+			alt=""
+			src={imageUrl(props.image)}
+			style={{
+				left: points(props.label.left),
+				width: points(props.label.width),
+				height: points(props.label.look.size),
+			}}
+		/>
 	);
 }
 
@@ -84,7 +101,9 @@ export function LineView(props: { placed: PlacedLine; layer: LineLayer }) {
 				{(label) => (
 					<span class="line-view__row">
 						<span class="line-view__strut" style={{ height: points(line().baseline) }} />
-						<LabelView label={label()} />
+						<Show when={label().image} fallback={<LabelView label={label()} />}>
+							{(image) => <PictureLabel label={label()} image={image()} />}
+						</Show>
 					</span>
 				)}
 			</Show>

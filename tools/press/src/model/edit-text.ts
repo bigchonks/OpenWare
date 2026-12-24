@@ -8,7 +8,14 @@ import {
 	textRuns,
 } from "./edit-inline.ts";
 import { keepShownHeaders } from "./edit-sections.ts";
-import { listProperty, movedIn, movedOut, withIndent, withLevelMoved } from "./indents.ts";
+import {
+	listProperty,
+	movedIn,
+	movedOut,
+	withIndent,
+	withLevelMoved,
+	withListIndent,
+} from "./indents.ts";
 import { contentOf, readElements, readInline } from "./inline.ts";
 import type { ParagraphData } from "./looks.ts";
 import type { AnchoredDrawing, OpenDocument } from "./open-document.ts";
@@ -256,13 +263,22 @@ export function loosenParagraph(document: OpenDocument, block: ParagraphBlock): 
 	return changeProperties(document, block, withIndent(own, { left: stop }));
 }
 
-/** What Enter in an empty list item does: it ends the list. */
-export function endList(document: OpenDocument, block: ParagraphBlock): Change {
-	const own = withoutListStyle(document, block);
-	const outside = isListedByStyle(document, block)
+/** A list item's properties once it is in no list, back in Normal where it was in List Paragraph and without the list's indents. */
+export function outsideList(document: OpenDocument, block: ParagraphBlock): XmlElement {
+	const own = withListIndent(withoutListStyle(document, block));
+	return isListedByStyle(document, block)
 		? withProperty(own, listProperty("0", 0))
-		: withoutProperties(own, "w:numPr", "w:ind");
-	return changeProperties(document, block, outside);
+		: withoutProperties(own, "w:numPr");
+}
+
+/** What Enter in an empty list item does: it moves the item a level out, and on the first level it ends the list. */
+export function leaveLevel(document: OpenDocument, block: ParagraphBlock): Change {
+	const { list } = document.looks.paragraph(block);
+	const isBelow = list !== undefined && list.level > 0;
+	const next = isBelow
+		? withLevelMoved(propertiesIn(block.element), list, -1)
+		: outsideList(document, block);
+	return changeProperties(document, block, next);
 }
 
 /** What Tab at the start of a paragraph does: a list item goes down a level, other text is indented. */

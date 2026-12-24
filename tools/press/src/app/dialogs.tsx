@@ -1,3 +1,4 @@
+import { DefineBulletDialog } from "../features/bullets/index.ts";
 import { ColoursDialog } from "../features/font/index.ts";
 import { LinkDialog } from "../features/links/index.ts";
 import { requestSave, SaveAsDialog } from "../features/save/index.ts";
@@ -13,6 +14,7 @@ export function Dialogs(props: { host: Host }) {
 			<SaveChangesDialog onSave={(next) => requestSave(props.host, next)} />
 			<SaveAsDialog host={props.host} />
 			<ColoursDialog />
+			<DefineBulletDialog openware={props.host.openware} session={props.host.session} />
 			<InsertTableDialog session={props.host.session} />
 			<CellsDialog session={props.host.session} />
 			<LinkDialog session={props.host.session} />

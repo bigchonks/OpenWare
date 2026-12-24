@@ -1,0 +1,102 @@
+import { ensurePart } from "./ensure-part.ts";
+import type { ListPlace } from "./numbering.ts";
+import { type OfficePackage, readPart, withPart } from "./package.ts";
+import { withoutProperties, withProperty } from "./properties.ts";
+import { childElements, childrenNamed, element, withChildren, type XmlElement } from "./xml.ts";
+
+/** The order the schema gives the children of w:numbering. */
+const ORDER = ["w:numPicBullet", "w:abstractNum", "w:num", "w:numIdMacAtCleanup"];
+
+/** The elements of a w:lvl that make its label look and read as it does. */
+const LABEL_ELEMENTS = [
+	"w:numFmt",
+	"w:isLgl",
+	"w:lvlText",
+	"w:lvlPicBulletId",
+	"w:lvlJc",
+	"w:rPr",
+] as const;
+
+/** The elements of a level that make its label look and read as it does. */
+export function labelElements(level: XmlElement): XmlElement[] {
+	const names: readonly string[] = LABEL_ELEMENTS;
+	return childElements(level).filter(({ name }) => names.includes(name));
+}
+
+/** A level, a w:lvl, with another label. */
+export function withLabel(level: XmlElement, label: readonly XmlElement[]): XmlElement {
+	return label.reduce(withProperty, withoutProperties(level, ...LABEL_ELEMENTS));
+}
+
+/** The root of a numbering part with one more of what it holds, at the end of those of its kind. */
+export function withListElement(root: XmlElement, added: XmlElement): XmlElement {
+	const children = childElements(root);
+	const rank = ORDER.indexOf(added.name);
+	const after = children.findIndex(({ name }) => ORDER.indexOf(name) > rank);
+	const at = after < 0 ? children.length : after;
+	return withChildren(root, [...children.slice(0, at), added, ...children.slice(at)]);
+}
+
+/** The smallest number from `from` that none of a numbering part's elements named `name` has as its id. */
+export function freeListId(
+	root: XmlElement,
+	{ name, attribute, from }: { name: string; attribute: string; from: number },
+): number {
+	const taken = new Set(childrenNamed(root, name).map((each) => each.attributes[attribute]));
+	let id = from;
+	while (taken.has(String(id))) id += 1;
+	return id;
+}
+
+/** The package with a new list of nine levels, and its w:numId. */
+export function addList(
+	pack: OfficePackage,
+	main: string,
+	levels: readonly XmlElement[],
+): { readonly pack: OfficePackage; readonly list: string } {
+	const { pack: holder, path } = ensurePart(pack, main, "numbering");
+	const root = readPart(holder, path);
+	const abstract = freeListId(root, {
+		name: "w:abstractNum",
+		attribute: "w:abstractNumId",
+		from: 0,
+	});
+	const list = freeListId(root, { name: "w:num", attribute: "w:numId", from: 1 });
+	const described = element("w:abstractNum", { "w:abstractNumId": abstract }, [
+		element("w:multiLevelType", { "w:val": "hybridMultilevel" }),
+		...levels,
+	]);
+	const named = element("w:num", { "w:numId": list }, [
+		element("w:abstractNumId", { "w:val": abstract }),
+	]);
+	const added = withListElement(withListElement(root, described), named);
+	return { pack: withPart(holder, path, added), list: String(list) };
+}
+
+/** A list, a w:num, with a level of its own in place of the one it shares with others. */
+function withOwnLevel(num: XmlElement, level: XmlElement): XmlElement {
+	const at = level.attributes["w:ilvl"];
+	const children = childElements(num);
+	const isOverride = ({ name, attributes }: XmlElement) =>
+		name === "w:lvlOverride" && attributes["w:ilvl"] === at;
+	const before = children.find(isOverride) ?? element("w:lvlOverride", { "w:ilvl": at });
+	const others = children.filter((each) => each !== before);
+	const kept = childElements(before).filter(({ name }) => name !== "w:lvl");
+	return withChildren(num, [...others, withChildren(before, [...kept, level])]);
+}
+
+/** The package with another level at a place in one of its lists, whose items stay in it. */
+export function replaceLevel(
+	pack: OfficePackage,
+	main: string,
+	{ list, level: at }: ListPlace,
+	level: XmlElement,
+): OfficePackage {
+	const { pack: holder, path } = ensurePart(pack, main, "numbering");
+	const root = readPart(holder, path);
+	const own = { ...level, attributes: { ...level.attributes, "w:ilvl": String(at) } };
+	const children = childElements(root).map((each) =>
+		each.name === "w:num" && each.attributes["w:numId"] === list ? withOwnLevel(each, own) : each,
+	);
+	return withPart(holder, path, withChildren(root, children));
+}

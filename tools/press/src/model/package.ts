@@ -1,5 +1,6 @@
 import { unzipSync, type Zippable, zipSync } from "fflate";
 import { parseXml } from "./parse-xml.ts";
+import type { PictureInfo } from "./picture-file.ts";
 import {
 	childElements,
 	childrenNamed,
@@ -89,6 +90,18 @@ export function readPart(pack: OfficePackage, path: string): XmlElement {
 /** The package with `root` as the content of the part at `path`. */
 export function withPart(pack: OfficePackage, path: string, root: XmlElement): OfficePackage {
 	return { parts: new Map(pack.parts).set(path, root) };
+}
+
+/** The package with a picture at a path of its own, related to the part at `source`, and that relationship's id. */
+export function withPicture(
+	pack: OfficePackage,
+	source: string,
+	{ bytes, extension, type }: Pick<PictureInfo, "extension" | "type"> & { bytes: Uint8Array },
+): { pack: OfficePackage; id: string } {
+	const taken = new Set([...pack.parts.keys()].map((path) => path.replace(/\.[^./]*$/, "")));
+	const path = `${firstFree("word/media/image", taken)}.${extension}`;
+	const held = { parts: new Map(pack.parts).set(path, bytes) };
+	return relateParts(withContentType(held, path, type), source, "image", path);
 }
 
 /** The path of the part holding the relationships of the part at `path`, or of the package for "". */

@@ -47,6 +47,14 @@ export interface Looks {
 	drawing(element: XmlElement, part: string): Drawing | undefined;
 }
 
+/** The paths of the pictures that a part shows, by the ids of its relationships. */
+function imagesOf(pack: OfficePackage, part: string | undefined): ReadonlyMap<string, string> {
+	const relationships = part === undefined ? [] : relationshipsOf(pack, part);
+	return new Map(
+		relationships.flatMap(({ kind, id, target }) => (kind === "image" ? [[id, target]] : [])),
+	);
+}
+
 /** The scheme colours that the names in drawings stand for, unless the settings say otherwise. */
 const COLOUR_MAP: Readonly<Record<string, string>> = {
 	bg1: "lt1",
@@ -72,7 +80,7 @@ class DocumentLooks implements Looks {
 		this.pack = pack;
 		this.theme = readTheme(read(parts.theme) ?? EMPTY_THEME);
 		this.styles = readStyles(read(parts.styles));
-		this.lists = readLists(read(parts.numbering));
+		this.lists = readLists(read(parts.numbering), imagesOf(pack, parts.numbering));
 	}
 
 	paragraph(block: ParagraphBlock): ParagraphData {

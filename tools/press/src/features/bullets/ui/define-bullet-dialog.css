@@ -1,0 +1,19 @@
+.define-bullet-dialog {
+	inline-size: min(26rem, 100%);
+}
+
+.define-bullet-dialog__form {
+	display: grid;
+	gap: var(--openware-space-3);
+}
+
+.define-bullet-dialog :is(h2, p) {
+	margin: 0;
+	overflow-wrap: anywhere;
+}
+
+.define-bullet-dialog__sources {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--openware-space-2);
+}

@@ -21,7 +21,7 @@ const FONT_ATTRIBUTES = [
 const THEME_FONTS: Readonly<Record<string, string>> = { "+Heading": "major", "+Body": "minor" };
 
 /** A property that is on, or one that turns off what a style turns on. */
-function switchElement(name: string, on: boolean): XmlElement {
+export function switchElement(name: string, on: boolean): XmlElement {
 	return element(name, on ? {} : { "w:val": 0 });
 }
 
@@ -80,13 +80,13 @@ export function withRaised(
 }
 
 /** A size in points, a whole number of halves. */
-export function withSize({ own }: TextFormatting, size: number): XmlElement {
+export function withSize({ own }: Pick<TextFormatting, "own">, size: number): XmlElement {
 	const halves = { "w:val": size * 2 };
 	return withAll(own, [element("w:sz", halves), element("w:szCs", halves)]);
 }
 
 /** A font by its name, or one of the theme's by the name text.font gives it. */
-export function withFont({ own }: TextFormatting, font: string): XmlElement {
+export function withFont({ own }: Pick<TextFormatting, "own">, font: string): XmlElement {
 	const { attributes = {} } = findChild(own, "w:rFonts") ?? {};
 	const kept = Object.entries(attributes).filter(([name]) => !FONT_ATTRIBUTES.includes(name));
 	const themed = THEME_FONTS[font];

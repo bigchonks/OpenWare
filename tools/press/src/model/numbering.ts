@@ -1,9 +1,28 @@
 import type { PressListItem } from "@openware/tool-sdk/headless";
+import { bulletCharacter } from "./bullet-library.ts";
 import { type Properties, propertiesOf } from "./properties.ts";
-import { childrenNamed, findChild, numberAttribute, type XmlElement } from "./xml.ts";
+import {
+	childElements,
+	childrenNamed,
+	findChild,
+	numberAttribute,
+	type XmlElement,
+} from "./xml.ts";
+
+/** A picture that lists have as their bullet. */
+export interface PictureBullet {
+	/** Its w:numPicBulletId. */
+	readonly id: string;
+	/** The path of the picture. */
+	readonly image: string;
+	/** Its width as a share of its height. */
+	readonly ratio: number;
+}
 
 /** One of the nine levels of a list. */
-interface ListLevel {
+export interface ListLevel {
+	/** Its w:lvl. */
+	readonly element: XmlElement;
 	/** Its w:numFmt, such as bullet or decimal. */
 	readonly format: string;
 	/** Its w:lvlText, such as %1. or a bullet's character. */
@@ -16,7 +35,7 @@ interface ListLevel {
 	readonly label: Properties;
 	/** Its w:lvlJc: which side of the label its place is on. */
 	readonly align: string;
-	readonly picture: boolean;
+	readonly picture: PictureBullet | undefined;
 	/** Whether the numbers of the levels above read as decimal ones. */
 	readonly legal: boolean;
 	/** The number its w:num starts it at, once. */
@@ -24,7 +43,7 @@ interface ListLevel {
 }
 
 /** What w:numPr names: a list by its w:numId, and one of its levels from 0. */
-interface ListPlace {
+export interface ListPlace {
 	readonly list: string;
 	readonly level: number;
 }
@@ -34,18 +53,14 @@ export interface Lists {
 	/** The list and level that paragraph properties in force name, or undefined for none. */
 	placeIn(properties: Properties, style: string | undefined): ListPlace | undefined;
 	levelAt(place: ListPlace): ListLevel | undefined;
+	/** The levels of all its lists, used or not. */
+	levels(): ListLevel[];
 	/** The labels of the document's lists, counted from its start. */
 	counter(): (place: ListPlace) => PressListItem;
 }
 
-const SYMBOLS: Readonly<Record<string, string>> = {
-	"Symbol \uF0B7": "•",
-	"Wingdings \uF0A7": "▪",
-	"Wingdings \uF071": "❑",
-	"Wingdings \uF076": "❖",
-	"Wingdings \uF0D8": "➢",
-	"Wingdings \uF0FC": "✓",
-};
+/** The most times wider than high that a picture bullet is drawn. */
+export const MOST_RATIO = 20;
 
 const ROMAN: readonly (readonly [number, string])[] = [
 	[1000, "m"],
@@ -92,9 +107,63 @@ function numberText(value: number, format: string): string {
 	return format.startsWith("upper") ? write(value).toUpperCase() : write(value);
 }
 
-function readLevel(level: XmlElement, restart: number | undefined): ListLevel {
+/** The first element named `name` inside another, however deep. */
+function findInside(parent: XmlElement, name: string): XmlElement | undefined {
+	for (const child of childElements(parent)) {
+		const found = child.name === name ? child : findInside(child, name);
+		if (found !== undefined) return found;
+	}
+	return undefined;
+}
+
+/** The width of a picture bullet's shape as a share of its height, 1 where it does not tell. */
+function shapeRatio(bullet: XmlElement): number {
+	const style = findInside(bullet, "v:shape")?.attributes.style ?? "";
+	const [, width = ""] = /(?:^|;)\s*width:\s*([\d.]+)/.exec(style) ?? [];
+	const [, height = ""] = /(?:^|;)\s*height:\s*([\d.]+)/.exec(style) ?? [];
+	const extent = findInside(bullet, "wp:extent");
+	const ratio =
+		extent === undefined
+			? Number.parseFloat(width) / Number.parseFloat(height)
+			: numberAttribute(extent, "cx", 1) / numberAttribute(extent, "cy", 1);
+	return ratio > 0 && ratio <= MOST_RATIO ? ratio : 1;
+}
+
+/** The picture bullets of a numbering part by their ids, `images` being the paths of its pictures by theirs. */
+function readPictures(
+	root: XmlElement | undefined,
+	images: ReadonlyMap<string, string>,
+): ReadonlyMap<string, PictureBullet> {
+	const bullets = childrenNamed(root, "w:numPicBullet").flatMap((bullet) => {
+		const id = bullet.attributes["w:numPicBulletId"] ?? "";
+		const relation =
+			findInside(bullet, "v:imagedata")?.attributes["r:id"] ??
+			findInside(bullet, "a:blip")?.attributes["r:embed"];
+		const image = images.get(relation ?? "") ?? "";
+		return [[id, { id, image, ratio: shapeRatio(bullet) }] as const];
+	});
+	return new Map(bullets);
+}
+
+/** The bullet that a level names, which may be missing in a file, or undefined for one of text. */
+function pictureOf(id: string | undefined, pictures: ReadonlyMap<string, PictureBullet>) {
+	return id === undefined ? undefined : (pictures.get(id) ?? { id, image: "", ratio: 1 });
+}
+
+/** What the levels of all lists are read with. */
+interface LevelSource {
+	readonly abstracts: ReadonlyMap<string, XmlElement>;
+	readonly pictures: ReadonlyMap<string, PictureBullet>;
+}
+
+function readLevel(
+	level: XmlElement,
+	restart: number | undefined,
+	{ pictures }: LevelSource,
+): ListLevel {
 	const value = (name: string) => findChild(level, name)?.attributes["w:val"];
 	return {
+		element: level,
 		format: value("w:numFmt") ?? "decimal",
 		text: value("w:lvlText") ?? "",
 		start: numberAttribute(findChild(level, "w:start"), "w:val", 0),
@@ -102,14 +171,18 @@ function readLevel(level: XmlElement, restart: number | undefined): ListLevel {
 		paragraph: propertiesOf(findChild(level, "w:pPr")),
 		label: propertiesOf(findChild(level, "w:rPr")),
 		align: value("w:lvlJc") ?? "left",
-		picture: findChild(level, "w:lvlPicBulletId") !== undefined,
+		picture: pictureOf(value("w:lvlPicBulletId"), pictures),
 		legal: findChild(level, "w:isLgl") !== undefined,
 		restart,
 	};
 }
 
 /** The levels of a w:num: its w:abstractNum's, with its own in place of those it overrides. */
-function readLevels(num: XmlElement, abstract: XmlElement | undefined): ListLevel[] {
+function readLevels(
+	num: XmlElement,
+	abstract: XmlElement | undefined,
+	source: LevelSource,
+): ListLevel[] {
 	const overrides = new Map(
 		childrenNamed(num, "w:lvlOverride").map((each) => [each.attributes["w:ilvl"], each]),
 	);
@@ -117,8 +190,15 @@ function readLevels(num: XmlElement, abstract: XmlElement | undefined): ListLeve
 		const override = overrides.get(level.attributes["w:ilvl"]);
 		const start = findChild(override, "w:startOverride");
 		const restart = start === undefined ? undefined : numberAttribute(start, "w:val", 1);
-		return readLevel(findChild(override, "w:lvl") ?? level, restart);
+		return readLevel(findChild(override, "w:lvl") ?? level, restart, source);
 	});
+}
+
+/** The character that a level's bullet reads as, an object's for a picture, or undefined for a number. */
+export function bulletLabel({ picture, format, label, text }: ListLevel): string | undefined {
+	if (picture !== undefined) return "\uFFFC";
+	if (format !== "bullet") return undefined;
+	return bulletCharacter(label.get("w:rFonts")?.attributes["w:ascii"], text);
 }
 
 function labelText(
@@ -128,11 +208,8 @@ function labelText(
 ): string {
 	const level = levels[at];
 	if (level === undefined) return "";
-	if (level.picture) return "\uFFFC";
-	if (level.format === "bullet") {
-		const font = level.label.get("w:rFonts")?.attributes["w:ascii"];
-		return SYMBOLS[`${font} ${level.text}`] ?? level.text;
-	}
+	const bullet = bulletLabel(level);
+	if (bullet !== undefined) return bullet;
 	return level.text.replace(/%([1-9])/g, (_, digit: string) => {
 		const index = Number(digit) - 1;
 		const shown = levels[index];
@@ -181,9 +258,9 @@ class ListCounter {
 	}
 }
 
-function readList(num: XmlElement, abstracts: ReadonlyMap<string, XmlElement>): ReadList {
+function readList(num: XmlElement, source: LevelSource): ReadList {
 	const abstract = valueAt(num, "w:abstractNumId") ?? "";
-	return { abstract, levels: readLevels(num, abstracts.get(abstract)) };
+	return { abstract, levels: readLevels(num, source.abstracts.get(abstract), source) };
 }
 
 function placeInLists(
@@ -200,23 +277,28 @@ function placeInLists(
 	return { list, level: Math.min(8, Math.max(0, at)) };
 }
 
-/** Reads the root of a document's numbering part; without one it has no lists. */
-export function readLists(root: XmlElement | undefined): Lists {
+/** Reads the root of a document's numbering part, `images` being the paths of its pictures by their relationships' ids; without one it has no lists. */
+export function readLists(
+	root: XmlElement | undefined,
+	images: ReadonlyMap<string, string>,
+): Lists {
 	const abstracts = new Map(
 		childrenNamed(root, "w:abstractNum").map((each) => [
 			each.attributes["w:abstractNumId"] ?? "",
 			each,
 		]),
 	);
+	const source = { abstracts, pictures: readPictures(root, images) };
 	const lists = new Map(
 		childrenNamed(root, "w:num").map((num) => [
 			num.attributes["w:numId"] ?? "",
-			readList(num, abstracts),
+			readList(num, source),
 		]),
 	);
 	return {
 		placeIn: (properties, style) => placeInLists(lists, properties, style),
 		levelAt: ({ list, level }) => lists.get(list)?.levels[level],
+		levels: () => [...lists.values()].flatMap(({ levels }) => levels),
 		counter() {
 			const counting = new ListCounter(lists);
 			return (place) => counting.next(place);

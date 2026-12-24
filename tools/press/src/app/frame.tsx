@@ -3,6 +3,7 @@ import type { HeadlessSession } from "@openware/tool-sdk/headless";
 import { createMemo, onCleanup, onMount, Show } from "solid-js";
 import { alignmentActions } from "../features/alignment/index.ts";
 import { breakActions } from "../features/breaks/index.ts";
+import { bulletActions, definingBullet } from "../features/bullets/index.ts";
 import { findActions, findTab } from "../features/find/index.ts";
 import { FontToolbar, fontActions } from "../features/font/index.ts";
 import { formattingMarksAction } from "../features/formatting-marks/index.ts";
@@ -67,11 +68,19 @@ interface FormatActions {
 	readonly alignment: ReturnType<typeof alignmentActions>;
 	readonly spacing: readonly MenuAction[];
 	readonly indents: ReturnType<typeof indentActions>;
+	readonly bullets: MenuAction;
 	readonly marks: MenuAction;
 }
 
 /** The Format menu's items. */
-function formatMenu({ font, alignment, spacing, indents, marks }: FormatActions): MenuAction[] {
+function formatMenu({
+	font,
+	alignment,
+	spacing,
+	indents,
+	bullets,
+	marks,
+}: FormatActions): MenuAction[] {
 	const text = [
 		...[font.bold, font.italic, font.underline, font.strikethrough],
 		...[font.subscript, font.superscript, font.increase, font.decrease],
@@ -85,6 +94,7 @@ function formatMenu({ font, alignment, spacing, indents, marks }: FormatActions)
 		},
 		{ label: t("spacing.menu"), submenu: spacing },
 		{ label: t("indents.menu"), submenu: Object.values(indents) },
+		bullets,
 		{ ...font.clear, label: t("font.clear-menu") },
 		marks,
 	];
@@ -100,7 +110,7 @@ function selectAllAction(session: HeadlessSession): MenuAction {
 
 /** Whether a dialog is open that shows the problems with its settings itself. */
 function isAsking(): boolean {
-	const isChanging = changingCells() !== null || linking() !== null;
+	const isChanging = changingCells() !== null || linking() !== null || definingBullet();
 	return savingAs() || insertingTable() || isChanging || findTab() !== null;
 }
 
@@ -138,6 +148,7 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Pres
 			alignment: alignment(),
 			spacing: spacing(),
 			indents: indents(),
+			bullets: bulletActions(props.session, state()).menu,
 			marks: marks(),
 		});
 	const wordCount = createMemo(() => wordCountAction(props.session, state()));

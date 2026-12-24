@@ -4,6 +4,7 @@ import {
 	breakLines,
 	type InlineObject,
 	type Label,
+	type LabelSource,
 	type Line,
 	needsMarkRoom,
 } from "./lines.ts";
@@ -97,7 +98,7 @@ export class Flow {
 	private readonly looks: Looks;
 	private readonly defaultTab: number;
 	private readonly showsMarks: boolean;
-	private readonly labels = new Map<ParagraphBlock, { text: string; align: string }>();
+	private readonly labels = new Map<ParagraphBlock, LabelSource>();
 	/** The numbers of the notes that the marks in the body stand for. */
 	private readonly notes = new Map<XmlElement, string>();
 	private readonly noteCounts = new Map<string, number>();
@@ -120,8 +121,8 @@ export class Flow {
 	private count(paragraph: ParagraphBlock, next: ReturnType<Looks["lists"]["counter"]>): void {
 		const { list, pieces } = this.looks.paragraph(paragraph);
 		if (list !== undefined) {
-			const align = this.looks.lists.levelAt(list)?.align ?? "left";
-			this.labels.set(paragraph, { text: next(list).label, align });
+			const { align = "left", picture } = this.looks.lists.levelAt(list) ?? {};
+			this.labels.set(paragraph, { text: next(list).label, align, picture });
 		}
 		for (const { element } of pieces) {
 			if (!/^w:(foot|end)noteReference$/.test(element.name)) continue;

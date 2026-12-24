@@ -13,6 +13,20 @@
 	white-space: pre;
 }
 
+.menu-list__sample {
+	display: grid;
+	flex: none;
+	place-items: center;
+	inline-size: var(--openware-space-6);
+	font-size: var(--openware-font-size-lg);
+}
+
+.menu-list__picture {
+	max-inline-size: 100%;
+	block-size: 1em;
+	object-fit: contain;
+}
+
 .menu-list__heading {
 	margin: 0;
 	padding: var(--openware-space-2) var(--openware-space-3) var(--openware-space-1);

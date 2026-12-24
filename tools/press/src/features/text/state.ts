@@ -17,8 +17,8 @@ import { selectedUnit, wholeCellsDeleted } from "../../model/edit-table.ts";
 import {
 	type Change,
 	deleteObject,
-	endList,
 	indentParagraph,
+	leaveLevel,
 	loosenParagraph,
 	replaceRange,
 } from "../../model/edit-text.ts";
@@ -50,7 +50,7 @@ function keyChange(
 	const paragraph = paragraphOf(document, selected);
 	const isListed = document.looks.paragraph(paragraph).list !== undefined;
 	const length = lengthOf(paragraph);
-	if (text === "\n" && isListed && length === 0) return endList(document, paragraph);
+	if (text === "\n" && isListed && length === 0) return leaveLevel(document, paragraph);
 	const indents = text === "\t" && selected.head.offset === 0 && (isListed || length > 0);
 	return indents ? indentParagraph(document, paragraph) : undefined;
 }

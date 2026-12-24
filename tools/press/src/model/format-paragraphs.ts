@@ -10,6 +10,7 @@ import {
 import { holdsObject } from "./drawing.ts";
 import type { ParagraphData } from "./looks.ts";
 import type { OpenDocument } from "./open-document.ts";
+import type { OfficePackage } from "./package.ts";
 import type { ParagraphLook } from "./paragraph-look.ts";
 import { paragraphAt } from "./places.ts";
 import { isEmpty, type Selection } from "./selection.ts";
@@ -43,7 +44,7 @@ const known = new WeakMap<
 >();
 
 /** The paragraphs that a command acts on. The state asks for them many times over, so they are read once. */
-function selectedParagraphs(): readonly ParagraphBlock[] {
+export function selectedParagraphs(): readonly ParagraphBlock[] {
 	const document = currentDocument();
 	const selected = selection();
 	const last = known.get(selected);
@@ -82,16 +83,26 @@ function changesOf({ looks }: OpenDocument, change: OwnChange) {
 	return changes;
 }
 
-/** Changes the formatting of the selected paragraphs, where there is anything to change. What the cursor types next keeps the look chosen for it. */
+/** Makes changes to paragraphs one step to undo. What the cursor types next keeps the look chosen for it. */
+export function applyParagraphs(
+	name: string,
+	pack: OfficePackage,
+	changes: ReadonlyMap<ParagraphBlock, ParagraphChange>,
+	again: () => void,
+): void {
+	const typed = typingFormat();
+	const repeat = () => {
+		if (!hasNoParagraph()) again();
+	};
+	const changed = changeParagraphs({ pack }, changes);
+	applyEdit({ name, pack: changed, selection: selection(), repeat });
+	setTypingFormat(typed);
+}
+
+/** Changes the formatting of the selected paragraphs, where there is anything to change. */
 export function formatParagraphs(name: string, change: OwnChange): void {
 	const document = currentDocument();
-	const typed = typingFormat();
 	const changes = changesOf(document, change);
 	if (changes.size === 0) return;
-	const repeat = () => {
-		if (!hasNoParagraph()) formatParagraphs(name, change);
-	};
-	const pack = changeParagraphs(document, changes);
-	applyEdit({ name, pack, selection: selection(), repeat });
-	setTypingFormat(typed);
+	applyParagraphs(name, document.pack, changes, () => formatParagraphs(name, change));
 }

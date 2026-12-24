@@ -1,10 +1,10 @@
 import { createUniqueId, For, type JSX, Show } from "solid-js";
 import type { Drawing } from "../../../model/drawing.ts";
 import type { Gradient } from "../../../model/fill.ts";
+import { imageUrl } from "../../../model/image-url.ts";
 import { cssColour } from "../logic/css-colour.ts";
 import { dashArray } from "../logic/dash-array.ts";
 import { shapePath } from "../logic/shape-path.ts";
-import { imageUrl } from "../state.ts";
 import "./object-shape.css";
 
 /** A gradient that fills and lines name by `id`. */
