@@ -556,6 +556,13 @@ export function offsetToX(line: Line, offset: number): number {
 	return segment.left + sum(segment.advances.slice(0, offset - segment.start));
 }
 
+/** How far a stretch of a paragraph is from the left edge of a line's column, and how wide in that line, or undefined where the line holds none of it. */
+export function areaInLine(line: Line, { start, end }: { start: number; end: number }) {
+	if (start >= line.end || end <= line.start) return undefined;
+	const left = offsetToX(line, Math.max(line.start, start));
+	return { left, width: offsetToX(line, Math.min(line.end, end)) - left };
+}
+
 /** The place in a line nearest to a distance from the column's left edge. */
 export function xToOffset(line: Line, x: number): number {
 	const segment = line.segments.findLast((each) => each.left <= x) ?? line.segments[0];

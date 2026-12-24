@@ -5,7 +5,7 @@ import { SCHEME_COLOURS, type Theme } from "./theme.ts";
 import { pointsFromTwips } from "./units.ts";
 import { numberAttribute, type XmlElement } from "./xml.ts";
 
-/** The formatting the state tells of text; its proofing language is not read yet. */
+/** The formatting the state tells of text, which does not name its proofing language yet. */
 export type TextFormat = Omit<PressTextFormat, "language">;
 
 /** How text looks: what the state tells of it, and what else drawing it takes. */
@@ -18,7 +18,12 @@ export interface TextLook extends TextFormat {
 	readonly spacing: number;
 	/** The colour behind it, or null. */
 	readonly background: string | null;
+	/** The tag of the language its spelling is checked in, or null for text that is not checked. */
+	readonly proofing: string | null;
 }
+
+/** The language of text that names none. */
+const USUAL_LANGUAGE = "en-GB";
 
 /** The scheme colour and the picker's name of each name a w:themeColor gives. */
 const THEME_COLOURS: Readonly<Record<string, readonly [keyof typeof SCHEME_COLOURS, string]>> = {
@@ -143,6 +148,12 @@ function backgroundOf(properties: Properties, theme: Theme): string | null {
 	return highlight ?? shading?.hex ?? null;
 }
 
+/** The language that text is checked in. Hidden text is not checked, as nobody sees its errors. */
+function proofingOf(properties: Properties): string | null {
+	if (isOn(properties.get("w:noProof")) || isOn(properties.get("w:vanish"))) return null;
+	return properties.get("w:lang")?.attributes["w:val"] ?? USUAL_LANGUAGE;
+}
+
 /** How text with the character properties in force looks. */
 export function readTextLook(properties: Properties, theme: Theme): TextLook {
 	const colour = { value: "val", theme: "themeColor" };
@@ -160,6 +171,7 @@ export function readTextLook(properties: Properties, theme: Theme): TextLook {
 		raised: raisedOf(properties),
 		spacing: pointsFromTwips(numberAttribute(properties.get("w:spacing"), "w:val", 0)),
 		background: backgroundOf(properties, theme),
+		proofing: proofingOf(properties),
 	};
 }
 

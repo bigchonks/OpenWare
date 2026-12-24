@@ -13,7 +13,7 @@ import {
 import type { PlacedObject } from "../../../model/layout.ts";
 import { linkAt } from "../../../model/links.ts";
 import { cellsApart, sameWhere } from "../../../model/places.ts";
-import { isEmpty } from "../../../model/selection.ts";
+import { compareSpots, isEmpty, rangeOf, type TextSelection } from "../../../model/selection.ts";
 import { currentLayout } from "../../../model/state.ts";
 import { focusDocument } from "../../../shared/focus-document.ts";
 import { nearestArea } from "../logic/nearest-area.ts";
@@ -96,11 +96,21 @@ function selectTo(session: HeadlessSession, from: PressPlace, to: PressPlace): v
 	void session.run("text.select", where === null ? range : { ...range, in: where });
 }
 
-/** Whether the right button leaves the selection as it is, for the menu to act on. */
-function keepsSelection(event: MouseEvent): boolean {
+/** Whether selected text holds a place. */
+function holdsPlace(selected: TextSelection, place: PressPlace | undefined): boolean {
+	if (place === undefined || isEmpty(selected) || !sameWhere(selected.in, place.in)) return false;
+	const { paragraph, start, to, end } = rangeOf(selected);
+	return (
+		compareSpots({ paragraph, offset: start }, place) <= 0 &&
+		compareSpots(place, { paragraph: to, offset: end }) <= 0
+	);
+}
+
+/** Whether the right button leaves the selection as it is, for the menu to act on: selected cells, and text that it is pressed on. */
+function keepsSelection(event: MouseEvent, place: PressPlace | undefined): boolean {
 	const selected = selection();
-	const isCursor = selected.kind === "text" && isEmpty(selected);
-	return event.button === 2 && selected.kind !== "objects" && !isCursor;
+	if (event.button !== 2 || selected.kind === "objects") return false;
+	return selected.kind === "cells" || holdsPlace(selected, place);
 }
 
 /** What the pointer does on the pages inside `surface`. */
@@ -120,14 +130,15 @@ class PointerSelection {
 	press(event: MouseEvent): void {
 		this.dragging.abort();
 		const point = pointUnder(this.surface, event);
-		if (point === undefined || keepsSelection(event)) return;
+		if (point === undefined) return;
 		const object = objectUnder(event, point.page);
+		const place = placeAt(point, object);
+		if (keepsSelection(event, place)) return;
 		const edge = object === undefined ? tableEdgeAt(currentLayout(), point) : undefined;
 		if (edge !== undefined) {
 			this.pressEdge(event, edge, point);
 			return;
 		}
-		const place = placeAt(point, object);
 		if (place !== undefined && this.pressLink(event, point, place)) return;
 		if (place !== undefined) {
 			this.clickText(event, place, object === undefined && isInMargin(point, place));

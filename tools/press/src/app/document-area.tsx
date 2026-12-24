@@ -12,6 +12,8 @@ import "./document-area.css";
 export function DocumentArea(props: {
 	session: HeadlessSession;
 	state: PressSessionState;
+	/** What a right-click offers before Cut. */
+	proofing: readonly MenuAction[];
 	/** What a right-click offers after Paste. */
 	menu: readonly MenuAction[];
 }) {
@@ -26,7 +28,7 @@ export function DocumentArea(props: {
 						<IndentMarkers session={props.session} />
 					</HorizontalRuler>
 				</Show>
-				<Workspace session={props.session} menu={props.menu} />
+				<Workspace session={props.session} proofing={props.proofing} menu={props.menu} />
 			</div>
 			<FindDialog session={props.session} state={props.state} />
 		</div>

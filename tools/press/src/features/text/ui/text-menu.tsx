@@ -19,6 +19,8 @@ interface Point {
 export function TextMenu(props: {
 	session: HeadlessSession;
 	at: Point | null;
+	/** What it holds before Cut for the place that was clicked. */
+	first: readonly MenuAction[];
 	/** What it holds after Paste for the place that was clicked. */
 	more: readonly MenuAction[];
 	onClose: () => void;
@@ -31,6 +33,7 @@ export function TextMenu(props: {
 	};
 	/** The browser hands the document its cut or copy event, which puts the text on the clipboard. */
 	const actions = (): MenuAction[] => [
+		...props.first,
 		{
 			label: t("edit.cut"),
 			shortcuts: ["Ctrl+X"],

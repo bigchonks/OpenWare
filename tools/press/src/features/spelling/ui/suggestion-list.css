@@ -1,0 +1,19 @@
+.suggestion-list__label {
+	margin-block: 0 var(--openware-space-1);
+}
+
+.suggestion-list__words {
+	padding: var(--openware-space-1);
+	overflow-wrap: anywhere;
+	background: var(--openware-surface-sunken);
+	border: 1px solid var(--openware-border-strong);
+	border-radius: var(--openware-radius);
+}
+
+.suggestion-list__words > [role="option"] {
+	padding: var(--openware-space-1) var(--openware-space-2);
+}
+
+.suggestion-list__words > [aria-disabled="true"] {
+	color: var(--openware-text-muted);
+}

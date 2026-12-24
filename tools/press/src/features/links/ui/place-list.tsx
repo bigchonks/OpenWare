@@ -1,4 +1,5 @@
-import { createUniqueId, For, Show } from "solid-js";
+import { For, type JSX, Show } from "solid-js";
+import { LabelledList } from "../../../shared/ui/labelled-list.tsx";
 import { ListOption } from "../../../shared/ui/list-option.tsx";
 import { t } from "../../../text.ts";
 import type { PlaceChoice, placeChoices } from "../state.ts";
@@ -6,16 +7,22 @@ import "./place-list.css";
 
 type Choices = ReturnType<typeof placeChoices>;
 
-/** The place that a key goes to from the chosen one, or undefined where the key moves nowhere. */
-function placeAfter(places: readonly PlaceChoice[], at: number, key: string) {
-	const last = places.length - 1;
-	const targets = new Map([
-		["ArrowDown", Math.min(last, at + 1)],
-		["ArrowUp", Math.max(0, at - 1)],
-		["Home", 0],
-		["End", last],
-	]);
-	return places[targets.get(key) ?? -1];
+/** The options of one kind under their heading, or nothing where there are none. */
+function PlaceGroup(props: {
+	label: string;
+	places: readonly PlaceChoice[];
+	option: (place: PlaceChoice) => JSX.Element;
+}) {
+	return (
+		<Show when={props.places.length > 0}>
+			<p class="place-list__heading" aria-hidden="true">
+				{props.label}
+			</p>
+			<fieldset class="place-list__group" aria-label={props.label}>
+				<For each={props.places}>{props.option}</For>
+			</fieldset>
+		</Show>
+	);
 }
 
 /** The places in the document that a link can lead to, as a tree: its top, its headings and its bookmarks. */
@@ -24,53 +31,42 @@ export function PlaceList(props: {
 	chosen: PlaceChoice | undefined;
 	onChoose: (place: PlaceChoice) => void;
 }) {
-	const id = createUniqueId();
 	const places = () => [props.choices.top, ...props.choices.headings, ...props.choices.bookmarks];
 	const at = () => (props.chosen === undefined ? -1 : places().indexOf(props.chosen));
-	const onKeyDown = (event: KeyboardEvent) => {
-		const next = placeAfter(places(), at(), event.key);
-		if (next === undefined) return;
-		event.preventDefault();
-		props.onChoose(next);
+	const choose = (index: number) => {
+		const place = places()[index];
+		if (place !== undefined) props.onChoose(place);
 	};
-	const option = (place: PlaceChoice) => (
-		<ListOption
-			id={`${id}-${places().indexOf(place)}`}
-			class="place-list__option"
-			isActive={place === props.chosen}
-			style={{ "--place-depth": place.depth }}
-			onChoose={() => props.onChoose(place)}
-		>
-			{place.label}
-		</ListOption>
-	);
-	const group = (label: string, inside: readonly PlaceChoice[]) => (
-		<Show when={inside.length > 0}>
-			<p class="place-list__heading" aria-hidden="true">
-				{label}
-			</p>
-			<fieldset class="place-list__group" aria-label={label}>
-				<For each={inside}>{option}</For>
-			</fieldset>
-		</Show>
-	);
-	return (
-		<div>
-			<p id={`${id}-label`} class="place-list__label">
-				{t("links.places")}
-			</p>
-			<div
-				class="place-list__places"
-				role="listbox"
-				tabIndex={0}
-				aria-labelledby={`${id}-label`}
-				aria-activedescendant={at() < 0 ? undefined : `${id}-${at()}`}
-				onKeyDown={onKeyDown}
+	const options = (optionId: (index: number) => string) => {
+		const option = (place: PlaceChoice) => (
+			<ListOption
+				id={optionId(places().indexOf(place))}
+				class="place-list__option"
+				isActive={place === props.chosen}
+				style={{ "--place-depth": place.depth }}
+				onChoose={() => props.onChoose(place)}
 			>
+				{place.label}
+			</ListOption>
+		);
+		return (
+			<>
 				{option(props.choices.top)}
-				{group(t("links.headings"), props.choices.headings)}
-				{group(t("links.bookmarks"), props.choices.bookmarks)}
-			</div>
-		</div>
+				<PlaceGroup label={t("links.headings")} places={props.choices.headings} option={option} />
+				<PlaceGroup label={t("links.bookmarks")} places={props.choices.bookmarks} option={option} />
+			</>
+		);
+	};
+	return (
+		<LabelledList
+			label={t("links.places")}
+			labelClass="place-list__label"
+			class="place-list__places"
+			count={places().length}
+			at={at()}
+			onMove={choose}
+		>
+			{options}
+		</LabelledList>
 	);
 }

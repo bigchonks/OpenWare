@@ -12,6 +12,11 @@ import { commands as numbering, startNumberChoices } from "./features/numbering/
 import { saveDocument, saveSettings } from "./features/save/state.ts";
 import { commands as selecting } from "./features/selection/state.ts";
 import { commands as spacing } from "./features/spacing/state.ts";
+import {
+	commands as checkingSpelling,
+	misspellings,
+	startSpelling,
+} from "./features/spelling/state.ts";
 import { styleBox, commands as styling } from "./features/styles/state.ts";
 import { commands as changingTables } from "./features/table-rows/state.ts";
 import { commands as selectingCells } from "./features/table-select/state.ts";
@@ -26,6 +31,7 @@ import {
 } from "./features/word-count/state.ts";
 import { openFile, startSession, commands as workspace } from "./features/workspace/state.ts";
 import { type Arguments, type Command, Question } from "./model/command.ts";
+import { loadWantedDictionaries } from "./model/dictionaries.ts";
 import { problem, setProblem } from "./model/document.ts";
 import { loadWantedFonts } from "./model/fonts.ts";
 import { currentLayout, documentState } from "./model/state.ts";
@@ -45,6 +51,7 @@ export type PressSessionState = ReturnType<typeof documentState> & {
 	readonly problem: string | null;
 	readonly menus: readonly string[];
 	readonly search: ReturnType<typeof searchState>;
+	readonly misspellings: ReturnType<typeof misspellings>;
 };
 
 /** Every command this build implements, by id: each feature's state.ts exports its own. */
@@ -71,6 +78,7 @@ const COMMANDS = new Map<string, Command>(
 		...finding,
 		...tracking,
 		...wordCounting,
+		...checkingSpelling,
 		"dialog.settings": { run: dialogSettings },
 	}),
 );
@@ -121,6 +129,7 @@ function state(): PressSessionState {
 			...(isInTable() ? [t("tables.menu")] : []),
 		],
 		search: searchState(),
+		misspellings: misspellings(),
 	};
 }
 
@@ -132,12 +141,19 @@ async function settleLayout(): Promise<void> {
 	}
 }
 
+/** Opens the dictionaries that the document's spelling is checked with. */
+async function settleSpelling(): Promise<void> {
+	misspellings();
+	await loadWantedDictionaries();
+}
+
 /** Does what a call asks. A problem it meets shows until the next call; a question is the interface's to ask. */
 async function answer<Result>(action: () => Result): Promise<Result> {
 	setProblem(null);
 	try {
 		const result = action();
 		await settleLayout();
+		await settleSpelling();
 		return result;
 	} catch (error) {
 		if (!(error instanceof Question) && error instanceof Error) setProblem(error.message);
@@ -160,6 +176,7 @@ export async function createSession(): Promise<HeadlessSession<PressSessionState
 	startTableChoices();
 	startSearch();
 	startWordCount();
+	startSpelling();
 	await settleLayout();
 	return {
 		open: ([file]) =>

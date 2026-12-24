@@ -14,6 +14,12 @@ import { definingNumber, numberingActions } from "../features/numbering/index.ts
 import { rulerAction } from "../features/ruler-gridlines/index.ts";
 import { openSaveAs, requestSave, savingAs } from "../features/save/index.ts";
 import { spacingActions } from "../features/spacing/index.ts";
+import {
+	isPaneOpen,
+	SpellingButton,
+	SpellingPane,
+	spellingActions,
+} from "../features/spelling/index.ts";
 import { StylesToolbar, styleActions } from "../features/styles/index.ts";
 import { changingCells, tableRowActions } from "../features/table-rows/index.ts";
 import { tableSelectMenu } from "../features/table-select/index.ts";
@@ -134,6 +140,7 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Pres
 	const tableRows = createMemo(() => tableRowActions(props.session, state()));
 	const tableMenu = () => [tableSelect, ...tableRows().menu, ...tables().menu];
 	const wordCount = createMemo(() => wordCountAction(props.session, state()));
+	const spelling = createMemo(() => spellingActions(props.session, state()));
 	const select: MenuAction = { label: t("edit.select"), submenu: [selectAll] };
 	onMount(() => onCleanup(props.openware.files.onOffered(() => void requestOpen(host))));
 	return (
@@ -151,7 +158,7 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Pres
 				/>
 				<MenuButton label={t("menu.format")} actions={format().menu} />
 				<MenuButton label={t("menu.layout")} actions={[breaks().menu, ...pageSetup()]} />
-				<MenuButton label={t("menu.review")} actions={[wordCount()]} />
+				<MenuButton label={t("menu.review")} actions={[spelling().menu, wordCount()]} />
 				<MenuButton label={t("menu.view")} actions={[rulerAction()]} />
 				<Show when={isInTable()}>
 					<MenuButton label={t("tables.menu")} actions={tableMenu()} />
@@ -183,9 +190,20 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Pres
 			<Show when={!isAsking()}>
 				<ProblemAlert />
 			</Show>
-			<DocumentArea session={props.session} state={state()} menu={contextMenu()} />
+			<div class="press-frame__middle">
+				<DocumentArea
+					session={props.session}
+					state={state()}
+					proofing={spelling().context()}
+					menu={contextMenu()}
+				/>
+				<Show when={isPaneOpen()}>
+					<SpellingPane session={props.session} state={state()} check={spelling().keys.checkAll} />
+				</Show>
+			</div>
 			<StatusBar status={state().status}>
 				<WordCountButton text={state().wordCount} action={wordCount()} />
+				<SpellingButton action={spelling().button} hasErrors={state().misspellings.length > 0} />
 			</StatusBar>
 			<Dialogs host={host} />
 			<Shortcuts
@@ -198,6 +216,7 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Pres
 					breaks().keys,
 					links().keys,
 					{ wordCount: wordCount() },
+					spelling().keys,
 				].flatMap((each) => Object.values<MenuAction>(each))}
 			/>
 		</main>

@@ -1,0 +1,6 @@
+/* Under the button there is no room for its tooltip, as it stands at the window's bottom. */
+.spelling-button .icon-button__tooltip {
+	inset-block: auto calc(100% + var(--openware-space-1));
+	inset-inline-start: 0;
+	translate: 0;
+}

@@ -19,7 +19,7 @@ import { type Change, replaceRange } from "../../model/edit-text.ts";
 import { type Heading, headingsIn } from "../../model/headings.ts";
 import { readInline } from "../../model/inline.ts";
 import type { PlacedLine } from "../../model/layout.ts";
-import { offsetToX } from "../../model/lines.ts";
+import { areaInLine } from "../../model/lines.ts";
 import { type LinkTarget, linkText } from "../../model/link-target.ts";
 import { linkAt, linksIn, linksOnText, selectedLinks, selectedObjects } from "../../model/links.ts";
 import type { MenuAction } from "../../model/menu-action.ts";
@@ -534,10 +534,8 @@ interface LinkArea {
 export function linkAreas({ box: { block, line } }: PlacedLine): LinkArea[] {
 	return linksIn(currentDocument())
 		.filter((link) => link.paragraph.element === block.element)
-		.filter(({ start, end }) => start < line.end && line.start < end)
-		.map((link) => {
-			const left = offsetToX(line, Math.max(line.start, link.start));
-			const right = offsetToX(line, Math.min(line.end, link.end));
-			return { left, width: right - left, tip: link.screenTip ?? linkText(link) };
+		.flatMap((link) => {
+			const area = areaInLine(line, link);
+			return area === undefined ? [] : [{ ...area, tip: link.screenTip ?? linkText(link) }];
 		});
 }

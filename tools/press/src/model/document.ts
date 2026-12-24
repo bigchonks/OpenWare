@@ -41,6 +41,8 @@ const [format, setFormat] = createSignal<DocumentFormat | null>(null);
 const [pack, setPack] = createSignal<OfficePackage | null>(null);
 const [savedPack, setSavedPack] = createSignal<OfficePackage | null>(null);
 const [selection, setSelection] = createSignal<Selection>(START);
+/** What the last change left selected, which stays so until the cursor moves. */
+const [changedAt, setChangedAt] = createSignal<Selection | null>(null);
 const [undoSteps, setUndoSteps] = createSignal<readonly Step[]>([]);
 const [redoSteps, setRedoSteps] = createSignal<readonly Step[]>([]);
 const [mode, setMode] = createSignal<EditingMode>("Editing");
@@ -68,6 +70,11 @@ export function currentDocument(): OpenDocument {
 	const open = pack();
 	if (open === null) throw new Error("No document is open");
 	return openDocument(open);
+}
+
+/** Whether the cursor is still where the last change left it. */
+export function isJustChanged(): boolean {
+	return selection() === changedAt();
 }
 
 export function hasUnsavedChanges(): boolean {
@@ -133,6 +140,7 @@ export function applyEdit(edit: Edit): void {
 		setRedoSteps([]);
 		setPack(edit.pack);
 		select(edit.selection);
+		setChangedAt(edit.selection);
 	});
 }
 

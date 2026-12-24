@@ -20,6 +20,19 @@
 	box-shadow: inset 0 -1px 0 var(--openware-border);
 }
 
+/* The document, with the side panel beside it, or below it on a narrower window. */
+.press-frame__middle {
+	display: flex;
+	flex: 1;
+	min-block-size: 0;
+}
+
+@media (max-width: 1023px) {
+	.press-frame__middle {
+		flex-direction: column;
+	}
+}
+
 /* The open file's name, at the end of the menu bar. */
 .press-frame__document {
 	min-inline-size: 0;

@@ -1,0 +1,15 @@
+/* A wave under the word, drawn by two rows of slanted strokes. */
+.spelling-marks__error {
+	--stroke: transparent 40%, var(--openware-danger) 40% 60%, transparent 60%;
+	position: absolute;
+	box-sizing: border-box;
+	block-size: 4px;
+	min-inline-size: 0;
+	margin: 0;
+	padding: 0;
+	background:
+		linear-gradient(45deg, var(--stroke)) 0 0 / 6px 4px repeat-x,
+		linear-gradient(-45deg, var(--stroke)) 3px 0 / 6px 4px repeat-x;
+	border: 0;
+	pointer-events: none;
+}

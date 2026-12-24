@@ -9,8 +9,8 @@ import type { Layout, PlacedLine } from "../../model/layout.ts";
 import type { MenuAction } from "../../model/menu-action.ts";
 import type { OpenDocument } from "../../model/open-document.ts";
 import { findPart, relatedPart } from "../../model/package.ts";
+import { isProtected } from "../../model/protection.ts";
 import { isEmpty } from "../../model/selection.ts";
-import { settingsOf } from "../../model/settings.ts";
 import { currentLayout } from "../../model/state.ts";
 import {
 	type ParagraphBlock,
@@ -19,7 +19,7 @@ import {
 	type Story,
 } from "../../model/stories.ts";
 import { isWhole, selectedParts, type TextPart } from "../../model/text-parts.ts";
-import { booleanAttribute, childrenNamed, findChild, type XmlElement } from "../../model/xml.ts";
+import { childrenNamed, type XmlElement } from "../../model/xml.ts";
 import { t } from "../../text.ts";
 import { countText, type TextCount } from "./logic/count-text.ts";
 
@@ -166,14 +166,6 @@ export function wordCountText(): string {
 }
 
 // The command
-
-/** Whether the document is protected against changes; one that only has its changes tracked is not. */
-function isProtected(): boolean {
-	const { pack, main } = currentDocument();
-	const protection = findChild(settingsOf(pack, main), "w:documentProtection");
-	if (protection?.attributes["w:edit"] === "trackedChanges") return false;
-	return booleanAttribute(protection, "w:enforcement") ?? false;
-}
 
 export const commands: Commands = {
 	[COUNT]: {

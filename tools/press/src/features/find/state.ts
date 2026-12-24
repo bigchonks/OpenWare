@@ -1,14 +1,14 @@
-import type { HeadlessSession, PressPlace, PressRange } from "@openware/tool-sdk/headless";
+import type { HeadlessSession, PressRange } from "@openware/tool-sdk/headless";
 import { batch, createSignal } from "solid-js";
+import { anchorPlace } from "../../model/anchor-place.ts";
 import { optionalFlag, optionalText } from "../../model/arguments.ts";
 import { type Arguments, type Command, type Commands, Question } from "../../model/command.ts";
 import { type CommandState, commandActions } from "../../model/command-actions.ts";
 import { applyEdit, currentDocument, mode, select, selection } from "../../model/document.ts";
-import { holdsObject } from "../../model/drawing.ts";
 import { cleanText } from "../../model/edit-inline.ts";
 import { replaceRange } from "../../model/edit-text.ts";
 import type { PlacedLine } from "../../model/layout.ts";
-import { offsetToX } from "../../model/lines.ts";
+import { areaInLine } from "../../model/lines.ts";
 import type { MenuAction } from "../../model/menu-action.ts";
 import { type OpenDocument, openDocument } from "../../model/open-document.ts";
 import {
@@ -85,15 +85,6 @@ function selectedStretches(document: OpenDocument, selected: Selection): Stretch
 	if (selected.kind === "text") return [stretchOf(document, rangeOf(selected))];
 	if (selected.kind === "objects") return [];
 	return selected.cells.map((cell) => stretchOf(document, wholeStory(document, cell)));
-}
-
-/** The place in the text that the first selected object is anchored at, or the document's start. */
-function anchorPlace(document: OpenDocument, selected: Selection): PressPlace {
-	const [name] = selected.kind === "objects" ? selected.names : [];
-	const anchored = document.drawings.find(({ drawing }) => holdsObject(drawing, name));
-	if (anchored === undefined) return { in: null, paragraph: 1, offset: 0 };
-	const { paragraph, offset } = anchored;
-	return { in: paragraph.story.where, paragraph: paragraph.number, offset };
 }
 
 /** Where the selection starts and ends: both the cursor's place while nothing is selected. */
@@ -212,12 +203,7 @@ export function resultsShown(from: number, to: number): { range: PressRange; sni
 /** The parts of a line that are in a match of the pane's search, from the left edge of its column. */
 export function matchAreas({ box: { block, line } }: PlacedLine) {
 	const stretches = results().inParagraph.get(block.element) ?? [];
-	return stretches
-		.filter(({ start, end }) => start < line.end && end > line.start)
-		.map(({ start, end }) => {
-			const left = offsetToX(line, Math.max(line.start, start));
-			return { left, width: offsetToX(line, Math.min(line.end, end)) - left };
-		});
+	return stretches.flatMap((stretch) => areaInLine(line, stretch) ?? []);
 }
 
 /** Searches the document for the pane's text and selects the first match from the selection on. */

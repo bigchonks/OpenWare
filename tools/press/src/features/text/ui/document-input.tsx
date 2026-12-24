@@ -3,6 +3,7 @@ import { createEffect, createSignal, type JSX, on, onMount } from "solid-js";
 import { mode, openings, selection } from "../../../model/document.ts";
 import type { MenuAction } from "../../../model/menu-action.ts";
 import { cursorCell } from "../../../model/table-cells.ts";
+import { textMenuCalls } from "../../../model/text-menu.ts";
 import { focusDocument } from "../../../shared/focus-document.ts";
 import { pressedKeys } from "../../../shared/pressed-keys.ts";
 import { t } from "../../../text.ts";
@@ -97,6 +98,8 @@ function typingHandlers(session: HeadlessSession, askWhatToDelete: () => void) {
  */
 export function DocumentInput(props: {
 	session: HeadlessSession;
+	/** What its menu holds before Cut for the place that was clicked. */
+	firstInMenu: readonly MenuAction[];
 	/** What its menu holds after Paste for the place that was clicked. */
 	menu: readonly MenuAction[];
 	/** Asks what to delete, as Backspace does with some cells of a table selected. */
@@ -121,6 +124,11 @@ export function DocumentInput(props: {
 		event.preventDefault();
 		setMenuAt({ x: event.clientX, y: event.clientY });
 	};
+	const openMenuAtCursor = () => {
+		const cursor = host?.querySelector("[data-cursor]")?.getBoundingClientRect();
+		if (cursor !== undefined) setMenuAt({ x: cursor.left, y: cursor.bottom });
+	};
+	createEffect(on(textMenuCalls, openMenuAtCursor, { defer: true }));
 	const onDrop = (event: DragEvent) => event.preventDefault();
 	const ownHandlers = { onFocus: catchInput, onCompositionEnd, onContextMenu, onDrop };
 	// The cursor is drawn by the time a microtask runs, which the effects of its page have not yet done.
@@ -154,6 +162,7 @@ export function DocumentInput(props: {
 			<TextMenu
 				session={props.session}
 				at={menuAt()}
+				first={props.firstInMenu}
 				more={props.menu}
 				onClose={() => setMenuAt(null)}
 			/>
