@@ -1,10 +1,10 @@
-import { createSignal, For } from "solid-js";
+import { createSignal } from "solid-js";
 import { listen } from "../../../model/listen.ts";
 import { editedText } from "../../../model/object-selection.ts";
 import { runCommand, type Session } from "../../../model/session.ts";
 import type { Point } from "../../../model/turn-point.ts";
-import { objectPlace } from "../../../shared/object-place.ts";
 import { pointOnLayer } from "../../../shared/point-on-layer.ts";
+import { PlaceOutlines } from "../../../shared/ui/place-outlines.tsx";
 import { handlePoint, placesTurned } from "../state.ts";
 import "./rotation-drag.css";
 
@@ -23,21 +23,6 @@ const NO_DROP: Omit<Drag, "name"> = { point: null, snaps: false };
 function pressedHandle({ button, target }: MouseEvent): string | undefined {
 	if (button !== 0 || !(target instanceof Element)) return undefined;
 	return target.closest<HTMLElement>("[data-rotates]")?.dataset.rotates;
-}
-
-/** The outlines of the selected objects where the drag would leave them. */
-function TurnedPlaces(props: { drag: Drag | null; scale: number }) {
-	const places = () => {
-		const { point, snaps } = props.drag ?? NO_DROP;
-		return point === null ? [] : placesTurned(point, snaps);
-	};
-	return (
-		<For each={places()}>
-			{(place) => (
-				<div class="rotation-drag__place" style={objectPlace(place, undefined, props.scale)} />
-			)}
-		</For>
-	);
 }
 
 /** Runs the command for a handle that was let go of. One that was not moved turns nothing. */
@@ -73,6 +58,11 @@ export function RotationDrag(props: {
 		setDrag(null);
 		drop(props.session, dropped);
 	};
+	/** Where the drag would leave the selected objects. */
+	const places = () => {
+		const { point, snaps } = drag() ?? NO_DROP;
+		return point === null ? [] : placesTurned(point, snaps);
+	};
 	listen(() => props.region, "mousedown", press);
 	listen(() => document, "mousemove", move);
 	listen(() => document, "mouseup", release);
@@ -83,7 +73,7 @@ export function RotationDrag(props: {
 			classList={{ "rotation-drag--active": drag() !== null }}
 			aria-hidden="true"
 		>
-			<TurnedPlaces drag={drag()} scale={props.scale} />
+			<PlaceOutlines places={places()} scale={props.scale} class="rotation-drag__place" />
 		</div>
 	);
 }

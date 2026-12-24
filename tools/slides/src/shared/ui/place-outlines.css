@@ -1,0 +1,4 @@
+.place-outlines__place {
+	position: absolute;
+	border: 1px dashed var(--openware-accent);
+}

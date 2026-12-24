@@ -243,3 +243,24 @@ export function galleryShape(id: ShapeId): GalleryShape {
 export function shapeNamed(name: string): ShapeId | undefined {
 	return GALLERY.flatMap(({ shapes }) => shapes).find((id) => galleryName(id) === name);
 }
+
+/** What the names of some shapes on a slide start with, where that is not the gallery's name. */
+const OBJECT_NAMES: Partial<Record<ShapeId, string>> = {
+	"text-box": "TextBox",
+	line: "Straight Connector",
+	"line-arrow": "Straight Arrow Connector",
+	"line-arrow-double": "Straight Arrow Connector",
+};
+
+/** What the name of a shape on a slide starts with, before its number. */
+export function shapeObjectName(id: ShapeId): string {
+	return OBJECT_NAMES[id] ?? galleryName(id);
+}
+
+/** The first shape of the gallery with a preset geometry, or undefined when it holds none. Text boxes, which are rectangles too, are left out. */
+export function shapeWithPreset(preset: string): ShapeId | undefined {
+	return GALLERY.flatMap(({ shapes }) => shapes).find((id) => {
+		const shape = galleryShape(id);
+		return shape.preset === preset && !shape.isTextBox;
+	});
+}

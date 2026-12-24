@@ -26,8 +26,8 @@ function lengthInside(length: number, scale: number): number {
 	return scale === 0 ? 0 : length / scale;
 }
 
-/** A move on the slide as the groups holding the object see it, in the whole units that files hold. */
-function moveInside(object: DrawnObject, move: Point): Point {
+/** A move on the slide, in points, as the groups holding the object see it, in the whole units that files hold. */
+export function moveInside(object: DrawnObject, move: Point): Point {
 	const turn = groupsAround(object.name).reduce((sum, { rotation }) => sum + rotation, 0);
 	const { x, y } = turnPoint(move, ORIGIN, -turn);
 	return {

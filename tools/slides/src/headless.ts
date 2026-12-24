@@ -4,6 +4,7 @@ import { commands as bullets, pressedLists } from "./features/bullets/state.ts";
 import { commands as fill } from "./features/fill/state.ts";
 import { commands as font, fontState, resetColours } from "./features/font/state.ts";
 import { commands as formatPane } from "./features/format-pane/state.ts";
+import { commands as moveResize } from "./features/move-resize/state.ts";
 import { commands as order } from "./features/order/state.ts";
 import { commands as paragraph, pressedAlignments } from "./features/paragraph/state.ts";
 import { commands as rotate } from "./features/rotate/state.ts";
@@ -11,7 +12,7 @@ import { commands as save, savePresentation } from "./features/save/state.ts";
 import { commands as selection } from "./features/selection/state.ts";
 import { commands as shapes } from "./features/shapes/state.ts";
 import { commands as slides } from "./features/slides/state.ts";
-import { fitChangedText, commands as text, textBodies } from "./features/text/state.ts";
+import { fitChangedText, commands as text, textFrames } from "./features/text/state.ts";
 import {
 	openFile,
 	resetNumbering,
@@ -48,6 +49,7 @@ const COMMANDS = new Map<string, Command>(
 		...bullets,
 		...fill,
 		...formatPane,
+		...moveResize,
 		...rotate,
 		...order,
 		...align,
@@ -109,11 +111,11 @@ function runCommand(id: string, args: Arguments): unknown {
 	return command.disabled?.() ? undefined : command.run(args);
 }
 
-/** Runs a command, then fits the text boxes whose text it changed. A font that does not load leaves them as they are. */
+/** Runs a command, then fits the text boxes whose text or size it changed. A font that does not load leaves them as they are. */
 async function runAndFit(id: string, args: Arguments): Promise<unknown> {
-	const [pack, bodies] = [documentPackage(), textBodies()];
+	const [pack, frames] = [documentPackage(), textFrames()];
 	const result = await runCommand(id, args);
-	if (documentPackage() !== pack) await fitChangedText(bodies).catch(() => undefined);
+	if (documentPackage() !== pack) await fitChangedText(frames).catch(() => undefined);
 	return result;
 }
 

@@ -9,8 +9,3 @@
 	cursor: var(--rotate-cursor);
 	pointer-events: auto;
 }
-
-.rotation-drag__place {
-	position: absolute;
-	border: 1px dashed var(--openware-accent);
-}

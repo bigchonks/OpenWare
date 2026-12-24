@@ -1,21 +1,51 @@
 import { For, Show } from "solid-js";
 import type { DrawnObject } from "../../../model/objects.ts";
+import { placeOnSlide } from "../../../model/place-on-slide.ts";
 import { canTurn } from "../../../model/turn-objects.ts";
 import { objectPlace } from "../../../shared/object-place.ts";
+import { handleCursor } from "../logic/handle-cursor.ts";
 import { holdsSelection } from "../logic/holds-selection.ts";
 import "./object-frames.css";
 
-/** Where the eight sizing handles sit on a frame, across and down. */
-const HANDLES: readonly (readonly [string, string])[] = [
-	["0%", "0%"],
-	["50%", "0%"],
-	["100%", "0%"],
-	["0%", "50%"],
-	["100%", "50%"],
-	["0%", "100%"],
-	["50%", "100%"],
-	["100%", "100%"],
+/** The eight sizing handles by name, and where each sits on a frame, across and down. */
+const HANDLES: readonly (readonly [name: string, left: number, top: number])[] = [
+	["top", 50, 0],
+	["left", 0, 50],
+	["right", 100, 50],
+	["bottom", 50, 100],
+	["top-left", 0, 0],
+	["top-right", 100, 0],
+	["bottom-left", 0, 100],
+	["bottom-right", 100, 100],
 ];
+
+/** The shortest side, in pixels, that leaves room to press on an object between the handles in the middle of its sides. */
+const ROOM_FOR_MIDDLES = 24;
+
+/** The sizing handles of a selected object. A thin one, such as a level line, has those at its corners alone. */
+function SizingHandles(props: { object: DrawnObject; scale: number }) {
+	const shown = () => {
+		const shorter = Math.min(props.object.width, props.object.height) * props.scale;
+		const isThin = shorter < ROOM_FOR_MIDDLES;
+		return HANDLES.filter(([, left, top]) => !isThin || (left !== 50 && top !== 50));
+	};
+	return (
+		<For each={shown()}>
+			{([name, left, top]) => (
+				<span
+					class="object-frames__handle"
+					data-sizes={props.object.name}
+					data-handle={name}
+					style={{
+						left: `${left}%`,
+						top: `${top}%`,
+						cursor: handleCursor([left - 50, top - 50], placeOnSlide(props.object).rotation),
+					}}
+				/>
+			)}
+		</For>
+	);
+}
 
 /** The frames and handles of the selected objects among `objects` and inside the groups among them. */
 export function ObjectFrames(props: {
@@ -36,9 +66,7 @@ export function ObjectFrames(props: {
 					style={objectPlace(object, props.origin, props.scale)}
 				>
 					<Show when={props.selected.has(object.name)}>
-						<For each={HANDLES}>
-							{([left, top]) => <span class="object-frames__handle" style={{ left, top }} />}
-						</For>
+						<SizingHandles object={object} scale={props.scale} />
 						<Show when={canTurn(object)}>
 							<span
 								class="object-frames__handle object-frames__handle--rotation"

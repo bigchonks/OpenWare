@@ -24,18 +24,25 @@ function numbersIn(objects: readonly DrawnObject[]): number[] {
 	});
 }
 
-/** The lowest number that no object's name ends in. */
-function freeNumber(objects: readonly DrawnObject[]): number {
-	const taken = new Set(numbersIn(objects));
+/** The lowest number that no object's name ends in, nor is among `used`. */
+export function freeNumber(objects: readonly DrawnObject[], used: Iterable<number> = []): number {
+	const taken = new Set([...numbersIn(objects), ...used]);
 	let number = 1;
 	while (taken.has(number)) number += 1;
 	return number;
 }
 
 /** The highest id of the objects anywhere inside an element. */
-function highestId(parent: XmlElement): number {
+export function highestId(parent: XmlElement): number {
 	const own = parent.name === "p:cNvPr" ? numberAttribute(parent, "id", 0) : 0;
 	return childElements(parent).reduce((highest, each) => Math.max(highest, highestId(each)), own);
+}
+
+/** A shape tree or group holding `added` in front of its other members. */
+export function withInFront(container: XmlElement, added: readonly XmlElement[]): XmlElement {
+	const children = childElements(container);
+	const end = children.filter((each) => each.name !== "p:extLst").length;
+	return withChildren(container, children.toSpliced(end, 0, ...added));
 }
 
 /** Puts a new object in front of the others on the current slide, in one change. `make` gives its element, and it is named `kind` and the next free number. Selects it alone, with the cursor in its text when `isEdited`. Gives its name. */
@@ -50,10 +57,8 @@ export function addObject(
 	const tree = findChild(root, "p:cSld/p:spTree");
 	if (tree === undefined) return undefined;
 	const name = `${kind} ${freeNumber(slide.objects)}`;
-	const children = childElements(tree);
-	const end = children.filter((each) => each.name !== "p:extLst").length;
-	const added = children.toSpliced(end, 0, make({ id: highestId(tree) + 1, name }));
-	const changed = replaceElement(root, tree, withChildren(tree, added));
+	const added = make({ id: highestId(tree) + 1, name });
+	const changed = replaceElement(root, tree, withInFront(tree, [added]));
 	changeSlide(withPart(pack, slide.path, changed), {
 		names: new Set([name]),
 		text: isEdited ? { start: 0, end: 0 } : null,

@@ -6,6 +6,15 @@
 	border: 0;
 }
 
+/* In the slide editor, dragging an object moves it, and a click in its text puts the text cursor there. */
+.object-view[data-object] {
+	cursor: move;
+}
+
+.object-view[data-object] p {
+	cursor: text;
+}
+
 /* An empty placeholder shows its frame in the slide editor, in the slide's own text colour. */
 .object-view--empty {
 	outline: 1px dashed currentColor;

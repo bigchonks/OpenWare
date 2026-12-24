@@ -14,15 +14,15 @@
 	background: var(--openware-surface);
 	border: 1px solid var(--openware-accent);
 	border-radius: var(--openware-radius-full);
+	pointer-events: auto;
 }
 
-/* The rotation handle stands above the frame, on a stem, and is dragged where the others only show. */
+/* The rotation handle stands above the frame, on a stem. */
 .object-frames__handle--rotation {
 	inset-block-start: -1.5rem;
 	inset-inline-start: 50%;
 	background: var(--openware-accent);
 	cursor: var(--rotate-cursor);
-	pointer-events: auto;
 }
 
 /* Room around the handle that takes the pointer too. */

@@ -1,5 +1,6 @@
 import { createSignal } from "solid-js";
 import { Eyedropper } from "../features/font/index.ts";
+import { MoveResize } from "../features/move-resize/index.ts";
 import { paragraphDialog } from "../features/paragraph/index.ts";
 import { RotationDrag } from "../features/rotate/index.ts";
 import { SelectionLayer } from "../features/selection/index.ts";
@@ -110,6 +111,7 @@ export function EditorPane(props: {
 						{/* First, as the keys of the others act at the text cursor it follows. */}
 						<TextEditing session={props.session} region={region()} />
 						<SelectionLayer session={props.session} region={region()} scale={scale()} />
+						<MoveResize session={props.session} region={region()} scale={scale()} />
 						<RotationDrag session={props.session} region={region()} scale={scale()} />
 						<TextCopying session={props.session} region={region()} />
 						<ShapeDrawing session={props.session} region={region()} scale={scale()} />

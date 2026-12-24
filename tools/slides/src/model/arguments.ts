@@ -1,6 +1,9 @@
 import { t } from "../text.ts";
 import type { Arguments } from "./command.ts";
 
+/** The longest side a slide can have, in points. What a command places may lie as far as that outside of it. */
+const LONGEST_SIDE = 4032;
+
 /** A dialog's field for a number, with the numbers it takes. */
 interface NumberField {
 	readonly label: string;
@@ -71,6 +74,14 @@ export function optionalFlag(args: Arguments, name: string): boolean | undefined
 /** The number an argument holds. Throws when it holds anything else. */
 export function finiteNumber(args: Arguments, name: string): number {
 	return numberWhere(args, name, { isValid: Number.isFinite, problem: "problem.number" });
+}
+
+/** The place across or down the slide that an argument holds, in points. Throws when it holds anything else, or a place too far from any slide. */
+export function slideCoordinate(args: Arguments, name: string): number {
+	const value = finiteNumber(args, name);
+	const [least, most] = [-LONGEST_SIDE, 2 * LONGEST_SIDE];
+	if (value >= least && value <= most) return value;
+	throw new Error(t("problem.range-points", { name, least, most }));
 }
 
 /** The one of `choices` an argument holds. Throws when it holds anything else or is left out. */

@@ -147,9 +147,12 @@ function bodyOf({ source }: DrawnObject): XmlElement | undefined {
 	return findChild(source, "p:txBody");
 }
 
-/** The texts of the current slide's objects, for `fitChangedText` to tell which a command changed. */
-export function textBodies(): ReadonlySet<XmlElement | undefined> {
-	return new Set((currentSlide()?.objects ?? []).map(bodyOf));
+/** The sizes of the current slide's objects by the elements of their texts. */
+type TextFrames = ReadonlyMap<XmlElement | undefined, Pick<Frame, "width" | "height">>;
+
+/** The texts of the current slide's objects and the sizes they are in, for `fitChangedText` to tell which a command changed. */
+export function textFrames(): TextFrames {
+	return new Map((currentSlide()?.objects ?? []).map((object) => [bodyOf(object), object]));
 }
 
 async function fitObject(object: DrawnObject): Promise<void> {
@@ -161,13 +164,15 @@ async function fitObject(object: DrawnObject): Promise<void> {
 	changeObjects([{ object }], (shape) => withFrame(shape, frame));
 }
 
-/** Fits the selected objects that follow the size of their text to it, where it is none of `before`. Those in groups keep their size. */
-export async function fitChangedText(before: ReadonlySet<XmlElement | undefined>): Promise<void> {
+/** Fits the selected objects that follow the size of their text to it, where the text or the object's size is not as `before`. Those in groups keep their size. */
+export async function fitChangedText(before: TextFrames): Promise<void> {
 	const onSlide = new Set(currentSlide()?.objects ?? []);
 	for (const object of textObjects().filter((each) => onSlide.has(each))) {
 		const body = bodyOf(object);
 		const follows = findChild(body, "a:bodyPr/a:spAutoFit") !== undefined;
-		if (follows && !before.has(body)) await fitObject(object);
+		const frame = before.get(body);
+		const isSame = frame?.width === object.width && frame.height === object.height;
+		if (follows && !isSame) await fitObject(object);
 	}
 }
 

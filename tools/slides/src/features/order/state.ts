@@ -5,20 +5,14 @@ import {
 	documentPackage,
 	objectSelection,
 } from "../../model/document.ts";
+import { containersOf } from "../../model/object-containers.ts";
 import { everyObject, selectedObjects } from "../../model/object-selection.ts";
 import { chosenShape, type DrawnObject } from "../../model/objects.ts";
 import { type OfficePackage, readPart, withPart } from "../../model/package.ts";
 import { identityOf, membersOf } from "../../model/placeholder.ts";
 import { readPresentation } from "../../model/presentation.ts";
-import { findChild, replaceElement, withChildren, type XmlElement } from "../../model/xml.ts";
+import { replaceElement, withChildren, type XmlElement } from "../../model/xml.ts";
 import { movedInOrder, type OrderMove } from "./logic/moved-in-order.ts";
-
-/** The slide's shape tree and the elements of its groups, each before the groups inside it. */
-function containersOf(root: XmlElement, objects: readonly DrawnObject[]): XmlElement[] {
-	const tree = findChild(root, "p:cSld/p:spTree");
-	const groups = everyObject(objects).filter(({ kind }) => kind === "group");
-	return [...(tree === undefined ? [] : [tree]), ...groups.map(({ source }) => source)];
-}
 
 /** A shape tree or group with those of its members that are among `moved` moved in its drawing order. */
 function withMoved(

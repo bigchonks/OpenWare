@@ -1,0 +1,27 @@
+.move-resize {
+	position: absolute;
+	inset: 0;
+	direction: ltr;
+	pointer-events: none;
+}
+
+/* While objects are dragged, the pointer keeps its cursor wherever it is over the slide. */
+.move-resize--active {
+	pointer-events: auto;
+}
+
+/* A smart guide runs over the whole slide where the dragged objects line up. */
+.move-resize__guide {
+	position: absolute;
+	background: var(--openware-accent);
+}
+
+.move-resize__guide--down {
+	inset-block: 0;
+	inline-size: 1px;
+}
+
+.move-resize__guide--across {
+	inset-inline: 0;
+	block-size: 1px;
+}

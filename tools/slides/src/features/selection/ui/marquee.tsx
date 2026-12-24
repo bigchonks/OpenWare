@@ -10,8 +10,8 @@ function pointOf(event: MouseEvent): { x: number; y: number } {
 	return { x: event.clientX, y: event.clientY };
 }
 
-/** What the slide editor holds that takes a press itself: the objects, and their rotation handles. */
-const PRESSED_PARTS = "[data-object], [data-rotates]";
+/** What the slide editor holds that takes a press itself: the objects, and their handles. */
+const PRESSED_PARTS = "[data-object], [data-rotates], [data-sizes]";
 
 /** Whether the pointer is pressed on an empty part of the slide editor, with its main button. */
 function startsDrag({ button, target }: MouseEvent): boolean {
