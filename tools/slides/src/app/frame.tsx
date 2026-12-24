@@ -401,10 +401,42 @@ function orderActions({ session }: Host, isDisabled: (command: string) => boolea
 	};
 }
 
+/** Lining objects up and spacing them, and what they are lined up with. `action` makes the item of a command. */
+function alignMenu(
+	action: (label: string, command: string) => MenuAction,
+	alignTo: SlidesSessionState["alignTo"],
+): MenuEntry {
+	const choice = (label: string, command: string, checked: boolean): MenuAction => ({
+		...action(label, command),
+		checked,
+		isChoice: true,
+	});
+	const slide = choice(t("align.to-slide"), "arrange.align-to-slide", alignTo === "slide");
+	const selected = choice(t("align.selected"), "arrange.align-selected", alignTo === "selected");
+	const left = action(t("align.left"), "arrange.align-left");
+	return {
+		label: t("arrange.align"),
+		disabled: left.disabled ?? false,
+		items: [
+			left,
+			action(t("align.centre"), "arrange.align-centre"),
+			action(t("align.right"), "arrange.align-right"),
+			action(t("align.top"), "arrange.align-top"),
+			action(t("align.middle"), "arrange.align-middle"),
+			action(t("align.bottom"), "arrange.align-bottom"),
+			action(t("align.distribute-horizontally"), "arrange.distribute-horizontally"),
+			action(t("align.distribute-vertically"), "arrange.distribute-vertically"),
+			slide,
+			selected,
+		],
+	};
+}
+
 /** What the Arrange menu offers, from the actions on the drawing order that an object's menu shows too. */
 function arrangeMenu(
 	{ session }: Host,
 	order: OrderActions,
+	alignTo: SlidesSessionState["alignTo"],
 	isDisabled: (command: string) => boolean,
 ): MenuEntry[] {
 	const action = (label: string, command: string): MenuAction => ({
@@ -429,7 +461,7 @@ function arrangeMenu(
 		unavailable(t("arrange.group")),
 		unavailable(t("arrange.ungroup")),
 		unavailable(t("arrange.regroup")),
-		{ label: t("arrange.align"), disabled: true, items: [] },
+		alignMenu(action, alignTo),
 		{ label: t("arrange.rotate"), disabled: isDisabled("arrange.rotate-right"), items: rotations },
 		unavailable(t("arrange.selection-pane")),
 	];
@@ -682,7 +714,7 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Slid
 					edit: [selectAll()],
 					slide: Object.values(slides()),
 					format: formats(),
-					arrange: arrangeMenu(host, order(), isDisabled),
+					arrange: arrangeMenu(host, order(), state().alignTo, isDisabled),
 					insert: insertMenu(shapes(), textBox()),
 				}}
 			/>

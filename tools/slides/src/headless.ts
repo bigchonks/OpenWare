@@ -1,4 +1,5 @@
 import type { HeadlessSession } from "@openware/tool-sdk/headless";
+import { type AlignTo, commands as align, alignTo, resetAlignTo } from "./features/align/state.ts";
 import { commands as bullets, pressedLists } from "./features/bullets/state.ts";
 import { commands as fill } from "./features/fill/state.ts";
 import { commands as font, fontState, resetColours } from "./features/font/state.ts";
@@ -30,6 +31,8 @@ export type SlidesSessionState = DocumentState & {
 	readonly disabled: readonly string[];
 	readonly menus: readonly string[];
 	readonly recentColours: readonly string[];
+	/** What Arrange > Align lines objects up with now. */
+	readonly alignTo: AlignTo;
 } & ReturnType<typeof fontState>;
 
 /** Every command this build implements, by id: each feature's state.ts exports its own. */
@@ -47,6 +50,7 @@ const COMMANDS = new Map<string, Command>(
 		...formatPane,
 		...rotate,
 		...order,
+		...align,
 		...shapes,
 		"dialog.settings": { run: dialogSettings },
 	}),
@@ -82,6 +86,7 @@ function state(): SlidesSessionState {
 			t("menu.insert"),
 		],
 		recentColours: recentColours(),
+		alignTo: alignTo(),
 		fontBoxes,
 		pressed: [...pressed, ...pressedAlignments(), ...pressedLists()],
 	};
@@ -119,6 +124,7 @@ export function createSession(): HeadlessSession<SlidesSessionState> {
 	resetColours();
 	closeTaskPane();
 	resetShapes();
+	resetAlignTo();
 	return {
 		open: ([file]) =>
 			answer(() => {

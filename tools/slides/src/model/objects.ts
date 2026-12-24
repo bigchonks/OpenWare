@@ -21,7 +21,7 @@ import {
 	shapesOf,
 } from "./placeholder.ts";
 import { type DrawnText, fontReferenceStyle, readText } from "./text.ts";
-import { withinTurn } from "./turn-point.ts";
+import { type Point, withinTurn } from "./turn-point.ts";
 import { pointsOf } from "./units.ts";
 import {
 	booleanAttribute,
@@ -59,6 +59,8 @@ export interface DrawnObject extends Frame {
 	readonly flipV: boolean;
 	/** Whether the groups holding it mirror it, so that its file's angle turns it the other way. */
 	readonly isMirrored: boolean;
+	/** How many times larger than in its file the groups holding it draw it, below 0 where they mirror it. */
+	readonly groupScale: Point;
 	readonly hidden: boolean;
 	readonly fill: DrawnFill;
 	readonly line: DrawnLine;
@@ -170,7 +172,7 @@ function readFrame(transform: XmlElement | undefined, mapping: Mapping): Frame {
 function readTurn(
 	transform: XmlElement | undefined,
 	{ scaleX, scaleY }: Mapping,
-): Pick<DrawnObject, "rotation" | "flipH" | "flipV" | "isMirrored"> {
+): Pick<DrawnObject, "rotation" | "flipH" | "flipV" | "isMirrored" | "groupScale"> {
 	const degrees = numberAttribute(transform, "rot", 0) / 60_000;
 	const [mirrorsAcross, mirrorsDown] = [scaleX < 0, scaleY < 0];
 	const isMirrored = mirrorsAcross !== mirrorsDown;
@@ -179,6 +181,7 @@ function readTurn(
 		flipH: (booleanAttribute(transform, "flipH") ?? false) !== mirrorsAcross,
 		flipV: (booleanAttribute(transform, "flipV") ?? false) !== mirrorsDown,
 		isMirrored,
+		groupScale: { x: scaleX, y: scaleY },
 	};
 }
 
