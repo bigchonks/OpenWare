@@ -1,0 +1,84 @@
+/* Fills the frame between the window's top and the status bar. */
+.read-mode {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	min-block-size: 0;
+	background: var(--openware-surface);
+}
+
+.read-mode__toolbar {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: var(--openware-space-1);
+	padding: var(--openware-space-1) var(--openware-space-2);
+	box-shadow: inset 0 -1px 0 var(--openware-border);
+}
+
+.read-mode__name {
+	flex: 1;
+	min-inline-size: 0;
+	margin: 0;
+	padding-inline: var(--openware-space-2);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* Close stands at the window's edge, so its tooltip opens to the other side. */
+.read-mode__toolbar .icon-button__tooltip {
+	inset-inline: auto 0;
+	translate: 0;
+}
+
+.read-mode__screen {
+	display: flex;
+	flex: 1;
+	align-items: center;
+	min-block-size: 0;
+}
+
+.read-mode__text {
+	position: relative;
+	display: flex;
+	flex: 1;
+	align-self: stretch;
+	min-inline-size: 0;
+}
+
+/* The tooltip of an arrow opens over the text beside it, not past the window's edge. */
+.read-mode__screen > .icon-button:first-child .icon-button__tooltip {
+	inset-inline: 0 auto;
+	translate: 0;
+}
+
+.read-mode__screen > .icon-button:last-child .icon-button__tooltip {
+	inset-inline: auto 0;
+	translate: 0;
+}
+
+/* A screen is as high as its room, so there is nothing to scroll to. */
+.read-mode--column [role="textbox"] {
+	overflow: hidden;
+}
+
+/* The pages in opposite colours, their pictures turned back to their own. */
+.read-mode--inverse :is(.page-view, .page-view img, .page-view image) {
+	filter: invert(1) hue-rotate(180deg);
+}
+
+.read-mode__note {
+	display: flex;
+	flex: none;
+	justify-content: center;
+	gap: var(--openware-space-4);
+	margin: 0;
+	padding: var(--openware-space-1);
+	color: var(--openware-text-muted);
+	font-size: var(--openware-font-size-sm);
+}
+
+.read-mode__end {
+	color: var(--openware-text);
+}

@@ -16,6 +16,7 @@ import { Paginator, type TextPage } from "./paginate.ts";
 import { drawnMargins } from "./sections.ts";
 import { type ParagraphBlock, paragraphsWithin, type Story, type TableBlock } from "./stories.ts";
 import type { TableFrame } from "./table-frame.ts";
+import { framedDocument, type ViewFrame } from "./view-frame.ts";
 
 /** A line where it stands on its page, in points from the page's top-left corner. */
 export interface PlacedLine {
@@ -109,6 +110,8 @@ export interface Layout {
 	numbersOn(page: number): PageNumbers;
 	/** Whether hidden text and optional hyphens take the room that formatting marks show them in. */
 	readonly showsMarks: boolean;
+	/** What a view lays the text out in, or undefined for the pages as they print. */
+	readonly frame: ViewFrame | undefined;
 	readonly pages: readonly LaidPage[];
 	/** The first page that shows each line of a paragraph, by the paragraph. */
 	readonly lines: ReadonlyMap<ParagraphBlock, readonly PlacedLine[]>;
@@ -161,6 +164,7 @@ interface Corner {
 class LayoutBuilder {
 	private readonly document: OpenDocument;
 	private readonly showsMarks: boolean;
+	private readonly frame: ViewFrame | undefined;
 	private readonly flow: Flow;
 	private readonly drafts: DraftPage[] = [];
 	private readonly byParagraph = new Map<ParagraphBlock, PlacedLine[]>();
@@ -168,9 +172,10 @@ class LayoutBuilder {
 	private readonly byObject = new Map<AnchoredDrawing, PlacedObject>();
 	private readonly anchored = new Map<ParagraphBlock, AnchoredDrawing[]>();
 
-	constructor(document: OpenDocument, showsMarks: boolean) {
+	constructor(document: OpenDocument, showsMarks: boolean, frame: ViewFrame | undefined) {
 		this.document = document;
 		this.showsMarks = showsMarks;
+		this.frame = frame;
 		this.flow = new Flow(document, showsMarks);
 		for (const each of document.drawings) {
 			const same = this.anchored.get(each.paragraph) ?? [];
@@ -179,8 +184,8 @@ class LayoutBuilder {
 	}
 
 	build(): Layout {
-		const { document, showsMarks, flow } = this;
-		const paginated = new Paginator(document, flow).pages();
+		const { document, showsMarks, frame, flow } = this;
+		const paginated = new Paginator(document, flow, frame).pages();
 		const pages = paginated.length;
 		for (const page of paginated) {
 			const setup = document.sections[page.section];
@@ -192,8 +197,7 @@ class LayoutBuilder {
 		}
 		return {
 			numbersOn: (page) => ({ page: page + 1, pages }),
-			document,
-			showsMarks,
+			...{ document, showsMarks, frame },
 			pages: this.drafts.map((draft) => this.finishPage(draft)),
 			lines: this.byParagraph,
 			tables: this.byTable,
@@ -218,8 +222,9 @@ class LayoutBuilder {
 	}
 
 	private finishPage({ section, number, numbers: _, ...drawn }: DraftPage): LaidPage {
-		const { width, height } = section;
+		const { width } = section;
 		const objects = drawn.objects.sort((a, b) => layerOf(a) - layerOf(b));
+		const height = this.frame?.isEndless ? endOf(drawn, section.height) : section.height;
 		const texts = [drawn.body, ...drawn.notes, drawn.header, drawn.footer];
 		const lines = texts.flatMap((text) => text.lines);
 		const cells = texts.flatMap((text) => text.cells);
@@ -374,6 +379,15 @@ class LayoutBuilder {
 	}
 }
 
+/** The height of a page that is as high as its text and objects take, and `least` at least. */
+function endOf(
+	{ bottom, margins, objects }: Pick<DraftPage, "bottom" | "margins" | "objects">,
+	least: number,
+): number {
+	const ends = objects.map(({ top, drawing }) => top + drawing.height);
+	return Math.max(least, bottom + margins.bottom, ...ends);
+}
+
 /** Where an object is drawn among the others: behind the text, in line, then in front by its order. */
 function layerOf({ drawing }: PlacedObject): number {
 	if (drawing.wrapping === "in-line") return -1;
@@ -435,14 +449,28 @@ function floatingCorner(
 	};
 }
 
-const layouts = new WeakMap<OpenDocument, { version: number; layout: Layout }>();
+/** A layout with what it was made from. */
+interface KnownLayout {
+	readonly version: number;
+	/** The frame it was made in, written out. */
+	readonly frameKey: string | undefined;
+	readonly layout: Layout;
+}
 
-/** Lays a document out on its pages with the fonts loaded now, with room for its formatting marks or as it prints. */
-export function layOut(document: OpenDocument, showsMarks: boolean): Layout {
+/** The last layout of each document on its pages, and the last one in a view's frame. */
+const printed = new WeakMap<OpenDocument, KnownLayout>();
+const framed = new WeakMap<OpenDocument, KnownLayout>();
+
+/** Lays a document out with the fonts loaded now, with room for its formatting marks or without: on its pages as it prints, or in the frame of a view. */
+export function layOut(document: OpenDocument, showsMarks: boolean, frame?: ViewFrame): Layout {
 	const version = fontVersion();
+	const layouts = frame === undefined ? printed : framed;
+	const frameKey = JSON.stringify(frame);
 	const known = layouts.get(document);
-	if (known?.version === version && known.layout.showsMarks === showsMarks) return known.layout;
-	const layout = new LayoutBuilder(document, showsMarks).build();
-	layouts.set(document, { version, layout });
+	const isSame = known?.version === version && known.frameKey === frameKey;
+	if (isSame && known.layout.showsMarks === showsMarks) return known.layout;
+	const shown = frame === undefined ? document : framedDocument(document, frame);
+	const layout = { ...new LayoutBuilder(shown, showsMarks, frame).build(), document };
+	layouts.set(document, { version, frameKey, layout });
 	return layout;
 }

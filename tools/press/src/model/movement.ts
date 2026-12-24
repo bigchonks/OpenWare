@@ -184,13 +184,24 @@ function pageOf({ layout, from }: Journey): number {
 	return lineAt(layout, from)?.page ?? 0;
 }
 
-/** Moves to the same height of the page before or after. */
+/** The line of some that is nearest to a height, or undefined for none. */
+function lineNear(lines: readonly PlacedLine[], top: number): PlacedLine | undefined {
+	const distance = (each: PlacedLine) => Math.abs(each.top - top);
+	const [first, ...others] = lines;
+	return others.reduce((best, each) => {
+		return best !== undefined && distance(best) <= distance(each) ? best : each;
+	}, first);
+}
+
+/** Moves to the same height of the page before or after, or as far as the window is high where a view has all the text on one page. */
 function movePage(journey: Journey, direction: Direction): PressPlace {
+	const { frame } = journey.layout;
 	const line = lineAt(journey.layout, journey.from);
-	const lines = linesOnPage(journey, pageOf(journey) + direction);
-	if (line === undefined || lines.length === 0) return moveToEdge(journey, direction);
-	const distance = (each: PlacedLine) => Math.abs(each.top - line.top);
-	const nearest = lines.reduce((best, each) => (distance(each) < distance(best) ? each : best));
+	if (line === undefined) return moveToEdge(journey, direction);
+	const [step, distance] = frame?.isEndless ? [0, frame.height * direction] : [direction, 0];
+	const lines = linesOnPage(journey, pageOf(journey) + step);
+	const nearest = lineNear(lines, line.top + distance);
+	if (nearest === undefined || nearest === line) return moveToEdge(journey, direction);
 	return placeOnLine(nearest, journey.goal);
 }
 

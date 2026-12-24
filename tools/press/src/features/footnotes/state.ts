@@ -7,7 +7,7 @@ import {
 	applyEdit,
 	bodySelection,
 	currentDocument,
-	mode,
+	isReadOnly,
 	select,
 	selection,
 } from "../../model/document.ts";
@@ -64,13 +64,13 @@ function insert(kind: NoteKind): void {
 /** Whether no footnote can be asked for. In a note it can, which is a problem. */
 function takesNoFootnote(): boolean {
 	const place = insertPlace();
-	if (mode() === "Viewing" || place === undefined) return true;
+	if (isReadOnly() || place === undefined) return true;
 	return !isInBody(place.in) && notePlace(place.in) === undefined;
 }
 
 function takesNoEndnote(): boolean {
 	const place = insertPlace();
-	return mode() === "Viewing" || place === undefined || !isInBody(place.in);
+	return isReadOnly() || place === undefined || !isInBody(place.in);
 }
 
 // Going from note to note

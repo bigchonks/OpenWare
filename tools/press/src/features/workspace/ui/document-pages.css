@@ -5,3 +5,13 @@
 	gap: var(--openware-space-4);
 	padding-block: var(--openware-space-4);
 }
+
+/* A view without pages of its own fills the window with its text. */
+.document-pages--filled {
+	gap: 0;
+	padding-block: 0;
+}
+
+.document-pages--filled > .page-view {
+	box-shadow: none;
+}

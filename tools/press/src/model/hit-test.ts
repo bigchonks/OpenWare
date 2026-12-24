@@ -80,8 +80,9 @@ export function placeInObject(object: PlacedObject, point: PagePoint): PressPlac
 	return line && placeInLine(line, point.x);
 }
 
-/** Whether a point is above the room that its page has for the text, where the header is, or below it, where the footer is. */
+/** Whether a point is above the room that its page has for the text, where the header is, or below it, where the footer is. A view that shows no pages has neither. */
 export function headerSideAt(layout: Layout, { page, y }: PagePoint): HeaderSide | undefined {
+	if (layout.frame !== undefined) return undefined;
 	const { top = 0, bottom = 0 } = layout.pages[page] ?? {};
 	if (y < top) return "header";
 	return y > bottom ? "footer" : undefined;

@@ -12,6 +12,7 @@ import { type NoteBoxes, NoteFoot, type NoteRule, noteRule, RULE_ROOM } from "./
 import type { Note } from "./notes.ts";
 import { isBlank, type OpenDocument, type OpenSection } from "./open-document.ts";
 import { drawnMargins } from "./sections.ts";
+import type { ViewFrame } from "./view-frame.ts";
 
 /** A column of a page, or the part of one that a section on it takes, with what stands in it. Places are measured from its corner. */
 interface Region {
@@ -51,6 +52,9 @@ interface DraftPage extends Omit<TextPage, "regions"> {
 
 /** The most pages a document is laid out on, so that a damaged one cannot fill the memory. */
 const MOST_PAGES = 20_000;
+
+/** The height of the room that a page without an end has for its text, in points: more than any text takes. */
+const ENDLESS_HEIGHT = 1e9;
 
 /** The least height a page's text has, whatever its margins and headers. */
 const LEAST_HEIGHT = 24;
@@ -166,6 +170,8 @@ function finishPage(page: DraftPage): TextPage {
 export class Paginator {
 	private readonly document: OpenDocument;
 	private readonly flow: Flow;
+	/** What a view lays the text out in, which goes on past its breaks, or undefined for the document's pages. */
+	private readonly frame: ViewFrame | undefined;
 	private readonly laid: DraftPage[] = [];
 	private section = 0;
 	private column = 0;
@@ -182,9 +188,10 @@ export class Paginator {
 	private y = 0;
 	private lowest = 0;
 
-	constructor(document: OpenDocument, flow: Flow) {
+	constructor(document: OpenDocument, flow: Flow, frame: ViewFrame | undefined) {
 		this.document = document;
 		this.flow = flow;
+		this.frame = frame;
 	}
 
 	pages(): TextPage[] {
@@ -196,7 +203,20 @@ export class Paginator {
 		});
 		this.addEndnotes();
 		while (this.leftNotes.length > 0 && this.laid.length < MOST_PAGES) this.nextColumn();
-		return this.laid.map(finishPage);
+		return this.laid.map((page) => finishPage(this.withEnd(page)));
+	}
+
+	/** A page that ends below its text and footnotes where a view shows them all on one. */
+	private withEnd(page: DraftPage): DraftPage {
+		if (!this.frame?.isEndless) return page;
+		const sections = Map.groupBy(page.regions, ({ section }) => section).values();
+		const notesHeight = [...sections].reduce((sum, regions) => sum + footHeight(regions), 0);
+		return { ...page, bottom: this.lowest + notesHeight };
+	}
+
+	/** Whether a page has to end before a box. */
+	private breaksBefore(box: Box | undefined): boolean {
+		return this.frame === undefined && startsPage(box);
 	}
 
 	private get region(): DraftRegion | undefined {
@@ -314,7 +334,7 @@ export class Paginator {
 
 	private addGroup(group: readonly Box[]): void {
 		const [first] = group;
-		if (startsPage(first) && !this.isPageEmpty()) this.newPage();
+		if (this.breaksBefore(first) && !this.isPageEmpty()) this.newPage();
 		const height = stackHeight(stackBoxes(group)) - (group.at(-1)?.after ?? 0);
 		const wholeHeight = this.bottom - this.top;
 		const withNotes = height + this.footGrowth(group.flatMap((box) => this.footnotesOf(box)));
@@ -340,7 +360,7 @@ export class Paginator {
 		if (this.y + height > this.floor + 0.01 && !this.isColumnEmpty()) this.nextColumn();
 		if (box.kind === "row" && box.height > this.floor - this.y + 0.01) this.addTallRow(box);
 		else this.place(box);
-		if (box.kind !== "line") return;
+		if (box.kind !== "line" || this.frame !== undefined) return;
 		if (box.line.ended === "page") this.newPage();
 		if (box.line.ended === "column") this.nextColumn();
 	}
@@ -389,7 +409,9 @@ export class Paginator {
 
 	/** Whether the space before a paragraph is left out, as at the top of a page it runs on to. */
 	private dropsSpace(box: Box): boolean {
-		return this.isColumnEmpty() && this.laid.length > 1 && !startsPage(box) && this.y === this.top;
+		return (
+			this.isColumnEmpty() && this.laid.length > 1 && !this.breaksBefore(box) && this.y === this.top
+		);
 	}
 
 	private isColumnEmpty(): boolean {
@@ -447,7 +469,8 @@ export class Paginator {
 		const { height, margins, distance } = setup;
 		const top = Math.max(margins.top, distance.header + this.headerHeight(setup, "header"));
 		const foot = Math.max(margins.bottom, distance.footer + this.headerHeight(setup, "footer"));
-		return { top, bottom: Math.max(top + LEAST_HEIGHT, height - foot) };
+		const end = this.frame?.isEndless ? ENDLESS_HEIGHT : height - foot;
+		return { top, bottom: Math.max(top + LEAST_HEIGHT, end) };
 	}
 
 	/** The height of the tallest header or footer that a section shows. */

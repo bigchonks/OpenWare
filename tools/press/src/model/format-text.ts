@@ -2,7 +2,7 @@ import { changeParagraphs, changeProperties, type ParagraphChange } from "./chan
 import {
 	applyEdit,
 	currentDocument,
-	mode,
+	isReadOnly,
 	selection,
 	setTypingFormat,
 	typingFormat,
@@ -170,7 +170,7 @@ export function shownLooks(): readonly TextLook[] {
 
 /** Whether the text cannot be formatted: while Viewing. */
 export function isTextLocked(): boolean {
-	return mode() === "Viewing";
+	return isReadOnly();
 }
 
 /** Whether there is no text to format: while Viewing, and while the selected objects hold none. */

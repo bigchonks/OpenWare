@@ -5,7 +5,7 @@ import { choice, wholeNumber } from "../../model/arguments.ts";
 import type { Arguments, Commands } from "../../model/command.ts";
 import { type CommandState, commandActions, runCommand } from "../../model/command-actions.ts";
 import { type ContentsTable, contentsAt, contentsTables } from "../../model/contents.ts";
-import { applyEdit, currentDocument, mode, selection } from "../../model/document.ts";
+import { applyEdit, currentDocument, isReadOnly, selection } from "../../model/document.ts";
 import {
 	CONTENTS_DESIGNS,
 	type ContentsDesign,
@@ -20,7 +20,7 @@ import type { MenuAction } from "../../model/menu-action.ts";
 import { notePlace } from "../../model/note-place.ts";
 import { isInBody } from "../../model/places.ts";
 import { cursorPlace } from "../../model/selection.ts";
-import { currentLayout } from "../../model/state.ts";
+import { shownLayout } from "../../model/shown-layout.ts";
 import { t } from "../../text.ts";
 
 const INSERT = "reference.contents";
@@ -57,7 +57,7 @@ function insertPlace(): PressPlace | undefined {
 
 function takesNoTable(): boolean {
 	const place = insertPlace();
-	return mode() === "Viewing" || place === undefined || notePlace(place.in) !== undefined;
+	return isReadOnly() || place === undefined || notePlace(place.in) !== undefined;
 }
 
 function insert(design: ContentsDesign): void {
@@ -119,7 +119,7 @@ function updateArgument(args: Arguments): Update {
 }
 
 function hasNoTable(): boolean {
-	return mode() === "Viewing" || contentsTables(currentDocument()).length === 0;
+	return isReadOnly() || contentsTables(currentDocument()).length === 0;
 }
 
 function remove(): void {
@@ -246,7 +246,7 @@ export function contentsActions(session: HeadlessSession, state: CommandState) {
 export function contentsArea(page: number) {
 	const table = tableAtCursor();
 	if (table === undefined) return undefined;
-	const { lines } = currentLayout();
+	const { lines } = shownLayout();
 	const elements = new Set(table.paragraphs.map(({ element }) => element));
 	const placed = [...lines]
 		.filter(([{ element }]) => elements.has(element))

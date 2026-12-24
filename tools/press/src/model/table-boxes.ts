@@ -1,4 +1,4 @@
-import { currentLayout } from "./state.ts";
+import { shownLayout } from "./shown-layout.ts";
 import type { TableBlock } from "./stories.ts";
 
 /** What a table covers of a page, in points from the page's top-left corner. */
@@ -14,7 +14,7 @@ export interface TableBox {
 
 /** The tables that a page shows, those in cells after the ones around them. */
 export function tablesOnPage(page: number): TableBox[] {
-	const cells = currentLayout().pages[page]?.cells ?? [];
+	const cells = shownLayout().pages[page]?.cells ?? [];
 	return [...Map.groupBy(cells, ({ table }) => table)].map(([table, own]) => ({
 		table,
 		left: Math.min(...own.map(({ left }) => left)),

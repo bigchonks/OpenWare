@@ -2,7 +2,13 @@ import type { HeadlessSession, PressObjectKind, PressRange } from "@openware/too
 import { requiredChoice } from "../../model/arguments.ts";
 import type { Arguments, Command, Commands } from "../../model/command.ts";
 import { type CommandState, commandActions, runCommand } from "../../model/command-actions.ts";
-import { applyEdit, currentDocument, mode, selection, typingFormat } from "../../model/document.ts";
+import {
+	applyEdit,
+	currentDocument,
+	isReadOnly,
+	selection,
+	typingFormat,
+} from "../../model/document.ts";
 import { holdsObject } from "../../model/drawing.ts";
 import { COLUMN_BREAK, PAGE_BREAK, textRuns, WRAPPING_BREAK } from "../../model/edit-inline.ts";
 import { endSection } from "../../model/edit-sections.ts";
@@ -57,7 +63,7 @@ function breakRange(): PressRange | undefined {
 /** Whether no break can go where the selection is: while Viewing, and outside the body. */
 function hasNoPlace(): boolean {
 	const range = breakRange();
-	return mode() === "Viewing" || range === undefined || !isInBody(range.in);
+	return isReadOnly() || range === undefined || !isInBody(range.in);
 }
 
 /** Ends a page or a column in place of a range, or in a table above the row it is in. */

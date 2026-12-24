@@ -4,6 +4,7 @@ import { type OpenDocument, openDocument } from "./open-document.ts";
 import type { OfficePackage } from "./package.ts";
 import { isInBody } from "./places.ts";
 import { cursorAt, cursorPlace, type Selection } from "./selection.ts";
+import { isReading, savedView, showView } from "./view.ts";
 import type { XmlElement } from "./xml.ts";
 
 /** The types a document is saved as. */
@@ -82,6 +83,11 @@ export function currentDocument(): OpenDocument {
 	return withHeaderAt(openDocument(open), cursorPlace(selected)?.in ?? null);
 }
 
+/** Whether nothing may change the document: while Viewing and in Read Mode. */
+export function isReadOnly(): boolean {
+	return mode() === "Viewing" || isReading();
+}
+
 /** Whether the cursor is still where the last change left it. */
 export function isJustChanged(): boolean {
 	return selection() === changedAt();
@@ -97,8 +103,9 @@ export function openPackage(
 	type: DocumentFormat | null,
 	opened: OfficePackage,
 ): void {
-	openDocument(opened);
+	const { main } = openDocument(opened);
 	batch(() => {
+		showView(savedView(opened, main));
 		setName(file);
 		setFormat(type);
 		setPack(opened);

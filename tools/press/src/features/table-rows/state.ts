@@ -3,7 +3,7 @@ import { createSignal } from "solid-js";
 import { choice, wholeNumber } from "../../model/arguments.ts";
 import type { Arguments, Command, Commands } from "../../model/command.ts";
 import { type CommandState, commandActions, runCommand } from "../../model/command-actions.ts";
-import { applyEdit, mode, selection } from "../../model/document.ts";
+import { applyEdit, isReadOnly, selection } from "../../model/document.ts";
 import {
 	cellsDeleted,
 	cellsInserted,
@@ -20,7 +20,7 @@ import type { Change } from "../../model/edit-text.ts";
 import type { MenuAction } from "../../model/menu-action.ts";
 import { pointSize } from "../../model/page-scale.ts";
 import { isInBody, sameWhere } from "../../model/places.ts";
-import { currentLayout } from "../../model/state.ts";
+import { shownLayout } from "../../model/shown-layout.ts";
 import type { TableBlock } from "../../model/stories.ts";
 import { type TableBox, tablesOnPage } from "../../model/table-boxes.ts";
 import { cursorCell } from "../../model/table-cells.ts";
@@ -55,7 +55,7 @@ export const CELL_DIALOGS = {
 } as const;
 
 function isDisabled(): boolean {
-	return mode() === "Viewing" || cursorCell() === undefined;
+	return isReadOnly() || cursorCell() === undefined;
 }
 
 /** Changes the table with the cursor as one step, which the Undo list calls `name`. */
@@ -284,14 +284,14 @@ const LINE_REACH = 8;
 
 /** The top of each row of a table that a page shows, and how many rows are before the first of those. */
 function rowEdges(page: number, table: TableBlock) {
-	const cells = currentLayout().pages[page]?.cells.filter((cell) => cell.table === table) ?? [];
+	const cells = shownLayout().pages[page]?.cells.filter((cell) => cell.table === table) ?? [];
 	const tops = new Map(cells.map(({ row, top }) => [row, top]));
 	return { edges: [...tops.values()], first: Math.min(...tops.keys()) - 1 };
 }
 
 /** The left edge of each column of a table. */
 function columnEdges({ table, left }: TableBox): number[] {
-	const columns = currentLayout().tables.get(table)?.frame.columns ?? [];
+	const columns = shownLayout().tables.get(table)?.frame.columns ?? [];
 	return columns.map((_, at) => columns.slice(0, at).reduce((edge, width) => edge + width, left));
 }
 
@@ -325,7 +325,7 @@ function columnPlace(box: TableBox, { x, y }: PagePoint): InsertPlace | undefine
 
 /** Where a row or a column goes that is inserted with the pointer at a place of a page, in CSS pixels from its corner: beside the line it points at, outside a table's left or top edge. */
 export function insertPlaceNear(page: number, pointer: PagePoint): InsertPlace | undefined {
-	if (mode() === "Viewing") return undefined;
+	if (isReadOnly()) return undefined;
 	const point = { x: pointer.x / pointSize(), y: pointer.y / pointSize() };
 	const places = tablesOnPage(page)
 		.filter(({ table }) => isInBody(table.story.where))

@@ -30,6 +30,7 @@ import { tableSelectMenu } from "../features/table-select/index.ts";
 import { insertingTable, isInTable, tableActions } from "../features/tables/index.ts";
 import { ModeSelect } from "../features/track-changes/index.ts";
 import { UndoButtons, undoActions } from "../features/undo/index.ts";
+import { isReading, ReadMode, ViewButtons, viewActions } from "../features/views/index.ts";
 import { WordCountButton, wordCountAction } from "../features/word-count/index.ts";
 import {
 	type Host,
@@ -47,6 +48,7 @@ import { Dialogs } from "./dialogs.tsx";
 import { DocumentArea } from "./document-area.tsx";
 import { ParagraphToolbar } from "./paragraph-toolbar.tsx";
 import { Shortcuts } from "./shortcuts.tsx";
+import { Workspace } from "./workspace.tsx";
 import "./frame.css";
 
 /** The File menu's actions. */
@@ -141,119 +143,170 @@ function isAsking(): boolean {
 	return savingAs() || insertingTable() || isChanging || isDefining || findTab() !== null;
 }
 
-/** The whole tool, from the menu bar down to the status bar. Every command it runs goes through `session`. */
-export function Frame(props: { openware: Openware; session: HeadlessSession<PressSessionState> }) {
-	const host: Host = {
-		get openware() {
-			return props.openware;
+/** The actions of every feature, as the session's state has them now. */
+function frameActions(host: Host, session: HeadlessSession, state: () => PressSessionState) {
+	const file = createMemo(() => fileActions(host));
+	const undoing = createMemo(() => undoActions(session, state()));
+	const finding = createMemo(() => findActions(session, state()));
+	const selectAll = selectAllAction(session);
+	const format = createMemo(() => formatActions(session, state()));
+	const breaks = createMemo(() => breakActions(session, state()));
+	const pageSetup = createMemo(() => pageSetupActions(session, state()));
+	const tables = createMemo(() => tableMenus(session, state()));
+	const links = createMemo(() => linkActions(session, state()));
+	const contents = createMemo(() => contentsActions(session, state()));
+	const footnotes = createMemo(() => footnoteActions(session, state()));
+	const headers = createMemo(() => headerMenus(session, state()));
+	const wordCount = createMemo(() => wordCountAction(session, state()));
+	const spelling = createMemo(() => spellingActions(session, state()));
+	const views = createMemo(() => viewActions(session, state()));
+	return {
+		...{ file, undoing, finding, selectAll, format, breaks, pageSetup, tables, links },
+		...{ contents, footnotes, headers, wordCount, spelling, views },
+	};
+}
+
+type FrameActions = ReturnType<typeof frameActions>;
+
+/** The actions that keys run: in Read Mode, which has no menus, those of the file and the views alone. */
+function keyActions(actions: FrameActions): MenuAction[] {
+	const { file, selectAll, views } = actions;
+	const always = [...Object.values(file()), selectAll, ...Object.values(views())];
+	if (isReading()) return always;
+	const others = [
+		actions.undoing().run,
+		actions.finding().keys,
+		...actions.format().keys,
+		actions.breaks().keys,
+		actions.links().keys,
+		actions.contents().keys,
+		actions.footnotes().keys,
+		actions.headers().keys,
+		{ wordCount: actions.wordCount() },
+		actions.spelling().keys,
+	];
+	return [...always, ...others.flatMap((each) => Object.values<MenuAction>(each))];
+}
+
+/** What the document's pages are given to work with, read anew wherever they use it. */
+function pageProps(session: HeadlessSession, actions: FrameActions) {
+	const { headers, spelling, links, footnotes, tables, contents } = actions;
+	return {
+		session,
+		get onHeader() {
+			return headers().onPage();
 		},
-		get session() {
-			return props.session;
+		get proofing() {
+			return spelling().context();
+		},
+		get menu() {
+			return [...links().context(), ...footnotes().context(), ...tables().context];
+		},
+		get contents() {
+			return contents();
 		},
 	};
-	const state = createMemo(() => props.session.state());
-	const file = createMemo(() => fileActions(host));
-	const undoing = createMemo(() => undoActions(props.session, state()));
-	const finding = createMemo(() => findActions(props.session, state()));
-	const selectAll = selectAllAction(props.session);
-	const format = createMemo(() => formatActions(props.session, state()));
-	const breaks = createMemo(() => breakActions(props.session, state()));
-	const pageSetup = createMemo(() => pageSetupActions(props.session, state()));
-	const tables = createMemo(() => tableMenus(props.session, state()));
-	const links = createMemo(() => linkActions(props.session, state()));
-	const contents = createMemo(() => contentsActions(props.session, state()));
-	const footnotes = createMemo(() => footnoteActions(props.session, state()));
-	const headers = createMemo(() => headerMenus(props.session, state()));
-	const contextMenu = () => [...links().context(), ...footnotes().context(), ...tables().context];
-	const wordCount = createMemo(() => wordCountAction(props.session, state()));
-	const spelling = createMemo(() => spellingActions(props.session, state()));
+}
+
+/** The menus, and the open file's name after them. */
+function MenuBar(props: { actions: FrameActions }) {
+	const { file, undoing, finding, selectAll, format, breaks, pageSetup } = props.actions;
+	const { tables, links, contents, footnotes, headers, wordCount, spelling, views } = props.actions;
 	const select: MenuAction = { label: t("edit.select"), submenu: [selectAll] };
-	onMount(() => onCleanup(props.openware.files.onOffered(() => void requestOpen(host))));
+	return (
+		<div class="press-frame__menus">
+			<MenuButton label={t("menu.file")} actions={Object.values(file())} />
+			<MenuButton label={t("menu.edit")} actions={[...undoing().menu, ...finding().menu, select]} />
+			<MenuButton
+				label={t("menu.insert")}
+				actions={[breaks().insert, tables().insert, links().insert, ...headers().insert]}
+			/>
+			<MenuButton label={t("menu.format")} actions={format().menu} />
+			<MenuButton label={t("menu.layout")} actions={[breaks().menu, ...pageSetup()]} />
+			<MenuButton label={t("menu.references")} actions={[contents().menu, footnotes().menu]} />
+			<MenuButton label={t("menu.review")} actions={[spelling().menu, wordCount()]} />
+			<MenuButton label={t("menu.view")} actions={[...Object.values(views()), rulerAction()]} />
+			<Show when={isInHeader()}>
+				<MenuButton label={t("headers.menu")} actions={headers().menu} />
+			</Show>
+			<Show when={isInTable()}>
+				<MenuButton label={t("tables.menu")} actions={tables().menu} />
+			</Show>
+			<p class="press-frame__document">{documentName()}</p>
+		</div>
+	);
+}
+
+/** The toolbars, then the Mode box and Save at their end. */
+function Toolbars(props: { host: Host; state: PressSessionState }) {
+	const session = props.host.session;
+	return (
+		<div class="press-frame__toolbars">
+			<div role="toolbar" aria-label={t("toolbar.quick-access")}>
+				<UndoButtons session={session} state={props.state} />
+			</div>
+			<hr class="toolbar__divider" aria-orientation="vertical" />
+			<StylesToolbar session={session} state={props.state} />
+			<hr class="toolbar__divider" aria-orientation="vertical" />
+			<FontToolbar session={session} state={props.state} />
+			<hr class="toolbar__divider" aria-orientation="vertical" />
+			<ParagraphToolbar session={session} state={props.state} />
+			<div class="press-frame__end">
+				<ModeSelect session={session} />
+				<button
+					type="button"
+					class="primary"
+					title={t("button.tip", { label: t("file.save"), shortcut: "Ctrl+S" })}
+					onClick={() => void requestSave(props.host)}
+				>
+					{t("file.save")}
+				</button>
+			</div>
+		</div>
+	);
+}
+
+/** The whole tool, from the menu bar down to the status bar. Every command it runs goes through `session`. */
+export function Frame(props: { openware: Openware; session: HeadlessSession<PressSessionState> }) {
+	const { openware, session } = props;
+	const host: Host = { openware, session };
+	const state = createMemo(() => session.state());
+	const actions = frameActions(host, session, state);
+	const pages = pageProps(session, actions);
+	const { spelling, wordCount, views } = actions;
+	onMount(() => onCleanup(openware.files.onOffered(() => void requestOpen(host))));
 	return (
 		<main class="press-frame">
 			<h1 class="visually-hidden">{t("tool.name")}</h1>
-			<div class="press-frame__menus">
-				<MenuButton label={t("menu.file")} actions={Object.values(file())} />
-				<MenuButton
-					label={t("menu.edit")}
-					actions={[...undoing().menu, ...finding().menu, select]}
-				/>
-				<MenuButton
-					label={t("menu.insert")}
-					actions={[breaks().insert, tables().insert, links().insert, ...headers().insert]}
-				/>
-				<MenuButton label={t("menu.format")} actions={format().menu} />
-				<MenuButton label={t("menu.layout")} actions={[breaks().menu, ...pageSetup()]} />
-				<MenuButton label={t("menu.references")} actions={[contents().menu, footnotes().menu]} />
-				<MenuButton label={t("menu.review")} actions={[spelling().menu, wordCount()]} />
-				<MenuButton label={t("menu.view")} actions={[rulerAction()]} />
-				<Show when={isInHeader()}>
-					<MenuButton label={t("headers.menu")} actions={headers().menu} />
-				</Show>
-				<Show when={isInTable()}>
-					<MenuButton label={t("tables.menu")} actions={tables().menu} />
-				</Show>
-				<p class="press-frame__document">{documentName()}</p>
-			</div>
-			<div class="press-frame__toolbars">
-				<div role="toolbar" aria-label={t("toolbar.quick-access")}>
-					<UndoButtons session={props.session} state={state()} />
-				</div>
-				<hr class="toolbar__divider" aria-orientation="vertical" />
-				<StylesToolbar session={props.session} state={state()} />
-				<hr class="toolbar__divider" aria-orientation="vertical" />
-				<FontToolbar session={props.session} state={state()} />
-				<hr class="toolbar__divider" aria-orientation="vertical" />
-				<ParagraphToolbar session={props.session} state={state()} />
-				<div class="press-frame__end">
-					<ModeSelect session={props.session} />
-					<button
-						type="button"
-						class="primary"
-						title={t("button.tip", { label: t("file.save"), shortcut: "Ctrl+S" })}
-						onClick={() => void requestSave(host)}
-					>
-						{t("file.save")}
-					</button>
-				</div>
-			</div>
+			<Show when={!isReading()}>
+				<MenuBar actions={actions} />
+				<Toolbars host={host} state={state()} />
+			</Show>
 			<Show when={!isAsking()}>
 				<ProblemAlert />
 			</Show>
-			<div class="press-frame__middle">
-				<DocumentArea
-					session={props.session}
-					state={state()}
-					onHeader={headers().onPage()}
-					proofing={spelling().context()}
-					menu={contextMenu()}
-					contents={contents()}
-				/>
-				<Show when={isPaneOpen()}>
-					<SpellingPane session={props.session} state={state()} check={spelling().keys.checkAll} />
-				</Show>
-			</div>
+			<Show
+				when={isReading()}
+				fallback={
+					<div class="press-frame__middle">
+						<DocumentArea {...pages} state={state()} />
+						<Show when={isPaneOpen()}>
+							<SpellingPane session={session} state={state()} check={spelling().keys.checkAll} />
+						</Show>
+					</div>
+				}
+			>
+				<ReadMode session={session}>
+					<Workspace {...pages} />
+				</ReadMode>
+			</Show>
 			<StatusBar status={state().status}>
 				<WordCountButton text={state().wordCount} action={wordCount()} />
 				<SpellingButton action={spelling().button} hasErrors={state().misspellings.length > 0} />
+				<ViewButtons actions={views()} />
 			</StatusBar>
 			<Dialogs host={host} />
-			<Shortcuts
-				actions={[
-					file(),
-					undoing().run,
-					finding().keys,
-					{ selectAll },
-					...format().keys,
-					breaks().keys,
-					links().keys,
-					contents().keys,
-					footnotes().keys,
-					headers().keys,
-					{ wordCount: wordCount() },
-					spelling().keys,
-				].flatMap((each) => Object.values<MenuAction>(each))}
-			/>
+			<Shortcuts actions={keyActions(actions)} />
 		</main>
 	);
 }

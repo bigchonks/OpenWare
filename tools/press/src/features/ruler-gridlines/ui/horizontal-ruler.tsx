@@ -1,5 +1,6 @@
 import { createMemo, Index, type JSX, Show } from "solid-js";
-import { pageRoom, pointSize } from "../../../model/page-scale.ts";
+import { pointSize } from "../../../model/page-scale.ts";
+import { windowRoom } from "../../../model/shown-layout.ts";
 import { currentColumn } from "../../../model/text-column.ts";
 import { POINTS_PER_CENTIMETRE } from "../../../model/units.ts";
 import { points } from "../../../shared/points.ts";
@@ -42,7 +43,7 @@ export function HorizontalRuler(props: { children: JSX.Element }) {
 		<section class="horizontal-ruler" aria-label={t("ruler.horizontal")}>
 			<div
 				class="horizontal-ruler__room"
-				style={{ width: `${pageRoom()}px`, "--press-point": `${pointSize()}px` }}
+				style={{ width: `${windowRoom()?.width ?? 0}px`, "--press-point": `${pointSize()}px` }}
 			>
 				<div class="horizontal-ruler__page" style={{ width: points(column().pageWidth) }}>
 					<div

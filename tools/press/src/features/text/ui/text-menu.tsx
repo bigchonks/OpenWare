@@ -1,7 +1,7 @@
 import type { HeadlessSession } from "@openware/tool-sdk/headless";
 import { onCleanup, onMount } from "solid-js";
 import { copied } from "../../../model/copied.ts";
-import { mode } from "../../../model/document.ts";
+import { isReadOnly } from "../../../model/document.ts";
 import type { MenuAction } from "../../../model/menu-action.ts";
 import { focusDocument } from "../../../shared/focus-document.ts";
 import { MenuList } from "../../../shared/ui/menu-list.tsx";
@@ -28,7 +28,7 @@ export function TextMenu(props: {
 	onClose: () => void;
 }) {
 	let root: HTMLDivElement | undefined;
-	const isViewing = () => mode() === "Viewing";
+	const isViewing = () => isReadOnly();
 	const paste = () => {
 		const { command, args } = pasteCommand(copied());
 		void props.session.run(command, args);

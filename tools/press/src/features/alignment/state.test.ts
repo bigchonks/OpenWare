@@ -74,7 +74,7 @@ test("Aligning a paragraph is one step to undo and keeps the format chosen for w
 	await session.run("text.bold");
 	await session.run("paragraph.align-right");
 	expect(session.state().undo).toEqual(["Align Right"]);
-	expect(session.state().pressed).toEqual(["Bold", "Align Right"]);
+	expect(session.state().pressed).toEqual(["Bold", "Align Right", "Print Layout"]);
 	await session.run("edit.undo");
 	expect(alignments()).toEqual(["left"]);
 });

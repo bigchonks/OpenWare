@@ -6,7 +6,13 @@ import { type CommandState, commandActions, runCommand } from "../../model/comma
 import { cursorPage, laidPageAt } from "../../model/cursor-page.ts";
 import { type ClockField, clockField, languageAt } from "../../model/date-fields.ts";
 import { designSample } from "../../model/design-sample.ts";
-import { applyEdit, currentDocument, mode, selection, typingFormat } from "../../model/document.ts";
+import {
+	applyEdit,
+	currentDocument,
+	isReadOnly,
+	selection,
+	typingFormat,
+} from "../../model/document.ts";
 import { fieldRuns } from "../../model/field-runs.ts";
 import type { HeaderPlace, HeaderSide } from "../../model/header-place.ts";
 import {
@@ -31,6 +37,7 @@ import { withoutPageNumbers } from "../../model/remove-page-numbers.ts";
 import { selectedSections } from "../../model/selected-sections.ts";
 import { cursorPlace, rangeOf } from "../../model/selection.ts";
 import { currentLayout } from "../../model/state.ts";
+import { view } from "../../model/view.ts";
 import { t } from "../../text.ts";
 
 const INSERT = "insert.page-number";
@@ -42,10 +49,10 @@ const TIME = "field.time";
 /** Which of a page's header and footer holds the designs of each place outside the text. */
 const SIDES = { top: "header", bottom: "footer", margins: "header" } as const;
 
-/** Whether page numbers can be neither inserted nor removed: while Viewing, and in a note. */
+/** Whether page numbers can be neither inserted nor removed: while Viewing, in a note, and in Web Layout, which shows no pages. */
 function takesNoNumbers(): boolean {
 	const where = cursorPlace(selection())?.in ?? null;
-	return mode() === "Viewing" || notePlace(where) !== undefined;
+	return isReadOnly() || notePlace(where) !== undefined || view() === "web-layout";
 }
 
 /** The text that a field takes the place of, empty at a cursor, or undefined while cells or objects are selected. */
@@ -56,7 +63,7 @@ function fieldRange(): PressRange | undefined {
 }
 
 function takesNoField(): boolean {
-	return mode() === "Viewing" || selection().kind !== "text";
+	return isReadOnly() || selection().kind !== "text";
 }
 
 /** Makes a change to headers and footers that leaves selected what is. */

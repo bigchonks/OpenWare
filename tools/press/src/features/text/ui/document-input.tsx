@@ -1,6 +1,6 @@
 import type { HeadlessSession } from "@openware/tool-sdk/headless";
 import { createEffect, createSignal, type JSX, on, onMount } from "solid-js";
-import { mode, openings, selection } from "../../../model/document.ts";
+import { isReadOnly, openings, selection } from "../../../model/document.ts";
 import type { MenuAction } from "../../../model/menu-action.ts";
 import { cursorCell } from "../../../model/table-cells.ts";
 import { textMenuCalls } from "../../../model/text-menu.ts";
@@ -21,7 +21,7 @@ function textBox() {
 		contenteditable: true,
 		"aria-multiline": true,
 		"aria-label": t("document.label"),
-		"aria-readonly": mode() === "Viewing",
+		"aria-readonly": isReadOnly(),
 	} as const;
 }
 

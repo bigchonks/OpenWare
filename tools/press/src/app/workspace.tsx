@@ -10,6 +10,7 @@ import { SpellingMarks } from "../features/spelling/index.ts";
 import { askWhatToDelete, InsertButtons } from "../features/table-rows/index.ts";
 import { TableHandles } from "../features/table-select/index.ts";
 import { DocumentInput } from "../features/text/index.ts";
+import { onlyPage } from "../features/views/index.ts";
 import { DocumentPages } from "../features/workspace/index.ts";
 import type { MenuAction } from "../model/menu-action.ts";
 
@@ -44,6 +45,7 @@ export function Workspace(props: {
 				>
 					<DocumentPages
 						edited={shownHeader()}
+						only={onlyPage()}
 						layer={(page) => (
 							<>
 								<SelectionLayer page={page} />

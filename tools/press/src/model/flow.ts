@@ -92,7 +92,11 @@ interface Beside extends Surroundings {
 /** Tables deeper in one another than this are not laid out. */
 const MOST_NESTED = 8;
 
-const broken = new WeakMap<ParagraphData, Broken>();
+/** How many ways of breaking a paragraph are kept: those of its page and of the view that is shown. */
+const MOST_BROKEN = 2;
+
+/** The last ways that each paragraph was broken, the newest first. */
+const broken = new WeakMap<ParagraphData, readonly Broken[]>();
 
 /** A width at which no line wraps. */
 const UNWRAPPED = 1e6;
@@ -194,12 +198,13 @@ export class Flow {
 		const marks = data.pieces.map((piece) => fieldText(piece) ?? "").join(" ");
 		const showsMarks = this.showsMarks && data.pieces.some(needsMarkRoom);
 		const key = `${fontVersion()} ${width} ${defaultTab} ${label?.text} ${isLast} ${showsMarks} ${marks.trim()}`;
-		const known = broken.get(data);
-		if (known?.key === key) return known;
+		const kept = broken.get(data) ?? [];
+		const known = kept.find((each) => each.key === key);
+		if (known !== undefined) return known;
 		const object = (piece: LookedPiece) => this.objectOf(piece, block.story.part);
 		const source = { data, width, defaultTab, label, isLast, showsMarks, object, fieldText };
 		const lines = { ...breakLines(source), key };
-		broken.set(data, lines);
+		broken.set(data, [lines, ...kept].slice(0, MOST_BROKEN));
 		return lines;
 	}
 

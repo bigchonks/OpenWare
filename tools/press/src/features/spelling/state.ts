@@ -6,7 +6,7 @@ import { sentenceAround } from "../../model/boundaries.ts";
 import type { Arguments, Command, Commands } from "../../model/command.ts";
 import { type CommandState, commandActions, runCommand } from "../../model/command-actions.ts";
 import { lacksDictionary } from "../../model/dictionaries.ts";
-import { applyEdit, currentDocument, mode, select, selection } from "../../model/document.ts";
+import { applyEdit, currentDocument, isReadOnly, select, selection } from "../../model/document.ts";
 import { cleanText } from "../../model/edit-inline.ts";
 import { readInline } from "../../model/inline.ts";
 import type { PlacedLine } from "../../model/layout.ts";
@@ -29,6 +29,7 @@ import {
 	spellingErrors,
 } from "../../model/spelling.ts";
 import { openTextMenu } from "../../model/text-menu.ts";
+import { isReading } from "../../model/view.ts";
 import { t } from "../../text.ts";
 
 const CHECK = "review.spelling";
@@ -114,7 +115,8 @@ const check: Command = {
 			setSidePane("spelling");
 			return selectError(errorFrom(selectionEnds().start, true));
 		}),
-	disabled: isProtected,
+	// Read Mode has no side panel for the pane.
+	disabled: () => isProtected() || isReading(),
 };
 
 const next: Command = {
@@ -234,7 +236,7 @@ function ignoreError(ignore: (error: SpellingError) => void): void {
 }
 
 const hasNoError = () => selectedError() === undefined;
-const cannotChange = () => mode() === "Viewing" || hasNoError();
+const cannotChange = () => isReadOnly() || hasNoError();
 
 export const commands: Commands = {
 	[CHECK]: check,
@@ -246,7 +248,7 @@ export const commands: Commands = {
 	[IGNORE_ALL]: { run: () => ignoreError(ignoreEverywhere), disabled: hasNoError },
 	[DELETE_REPEATED]: {
 		run: deleteRepeated,
-		disabled: () => mode() === "Viewing" || selectedError()?.kind !== "repeated",
+		disabled: () => isReadOnly() || selectedError()?.kind !== "repeated",
 	},
 };
 

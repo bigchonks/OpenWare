@@ -2,7 +2,7 @@ import type { HeadlessSession, PressMargins } from "@openware/tool-sdk/headless"
 import { requiredChoice } from "../../model/arguments.ts";
 import type { Arguments, Command, Commands } from "../../model/command.ts";
 import { type CommandState, runCommand } from "../../model/command-actions.ts";
-import { applyEdit, currentDocument, mode, selection } from "../../model/document.ts";
+import { applyEdit, currentDocument, isReadOnly, selection } from "../../model/document.ts";
 import { changeSections } from "../../model/edit-sections.ts";
 import type { MenuAction } from "../../model/menu-action.ts";
 import type { OpenDocument } from "../../model/open-document.ts";
@@ -91,7 +91,7 @@ function setSize(size: Size): SetupChange {
 
 /** Whether no page can be set up: while Viewing, and in a text box or a note. */
 function hasNoSection(): boolean {
-	return mode() === "Viewing" || selectedSections().length === 0;
+	return isReadOnly() || selectedSections().length === 0;
 }
 
 /** Makes a command that changes the page setup of the selected sections, `read` telling from its arguments how. */

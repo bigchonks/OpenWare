@@ -1,20 +1,20 @@
 import type { HeadlessSession } from "@openware/tool-sdk/headless";
 import { wholeNumber } from "../../model/arguments.ts";
 import type { Command, Commands } from "../../model/command.ts";
-import { mode, redo, redoNames, repeatLast, undo, undoNames } from "../../model/document.ts";
+import { isReadOnly, redo, redoNames, repeatLast, undo, undoNames } from "../../model/document.ts";
 import type { MenuAction } from "../../model/menu-action.ts";
 import { t } from "../../text.ts";
 
 /** Redo and Repeat: each brings back the change undone last, or with none makes the last change again. */
 const redoOrRepeat: Command = {
 	run: () => (redoNames().length > 0 ? redo() : repeatLast()),
-	disabled: () => mode() === "Viewing" || (redoNames().length === 0 && undoNames().length === 0),
+	disabled: () => isReadOnly() || (redoNames().length === 0 && undoNames().length === 0),
 };
 
 export const commands: Commands = {
 	"edit.undo": {
 		run: () => undo(),
-		disabled: () => undoNames().length === 0 || mode() === "Viewing",
+		disabled: () => undoNames().length === 0 || isReadOnly(),
 	},
 	"edit.redo": redoOrRepeat,
 	"edit.repeat": redoOrRepeat,
@@ -24,7 +24,7 @@ export const commands: Commands = {
 			if (step < 1 || step > undoNames().length) throw new Error(t("problem.no-change", { step }));
 			undo(step);
 		},
-		disabled: () => mode() === "Viewing",
+		disabled: () => isReadOnly(),
 	},
 };
 

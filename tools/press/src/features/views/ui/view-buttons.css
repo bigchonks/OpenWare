@@ -1,0 +1,9 @@
+/* At the end of the status bar, where a tooltip has room only to the button's other side. */
+.view-buttons {
+	display: flex;
+	margin-inline-start: auto;
+}
+
+.view-buttons .icon-button__tooltip {
+	inset-inline: auto 0;
+}

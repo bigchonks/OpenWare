@@ -19,18 +19,18 @@ import type { NoteKind } from "../../../model/note-place.ts";
 import { noteMarkAfter } from "../../../model/notes.ts";
 import { cellsApart, paragraphAt, sameWhere } from "../../../model/places.ts";
 import { compareSpots, isEmpty, rangeOf, type TextSelection } from "../../../model/selection.ts";
-import { currentLayout } from "../../../model/state.ts";
+import { shownLayout } from "../../../model/shown-layout.ts";
 import { focusDocument } from "../../../shared/focus-document.ts";
 import { nearestArea } from "../logic/nearest-area.ts";
 
 /** The point of a page under the pointer, or of the nearest page beside it. */
 function pointUnder(surface: HTMLElement, event: MouseEvent): PagePoint | undefined {
-	const areas = [...surface.querySelectorAll<HTMLElement>("[data-page]")].map((page) =>
-		page.getBoundingClientRect(),
-	);
-	const page = nearestArea(areas, event.clientX, event.clientY);
-	const area = areas[page];
-	const width = currentLayout().pages[page]?.width;
+	const sheets = [...surface.querySelectorAll<HTMLElement>("[data-page]")];
+	const areas = sheets.map((sheet) => sheet.getBoundingClientRect());
+	const nearest = nearestArea(areas, event.clientX, event.clientY);
+	const area = areas[nearest];
+	const page = Number(sheets[nearest]?.dataset.page);
+	const width = shownLayout().pages[page]?.width;
 	if (area === undefined || width === undefined) return undefined;
 	const point = area.width / width;
 	return { page, x: (event.clientX - area.left) / point, y: (event.clientY - area.top) / point };
@@ -43,7 +43,7 @@ function objectUnder(event: MouseEvent, page: number): PlacedObject | undefined 
 		found = found.parentElement.closest("[data-object]");
 	}
 	const name = found?.getAttribute("data-object");
-	const object = currentLayout().pages[page]?.objects.find(({ drawing }) => drawing.name === name);
+	const object = shownLayout().pages[page]?.objects.find(({ drawing }) => drawing.name === name);
 	const around = object && headerAround(currentDocument(), object.anchored.paragraph.story.where);
 	return isSameHeader(around, editedHeader()) ? object : undefined;
 }
@@ -51,12 +51,12 @@ function objectUnder(event: MouseEvent, page: number): PlacedObject | undefined 
 /** The place in the text under a point: in an object's text, or else in the body's or that of the header or footer that is edited. */
 function placeAt(point: PagePoint, within: PlacedObject | undefined): PressPlace | undefined {
 	if (within !== undefined) return placeInObject(within, point);
-	return placeAtPoint(currentLayout(), point, editedHeader()?.side ?? "body");
+	return placeAtPoint(shownLayout(), point, editedHeader()?.side ?? "body");
 }
 
 /** The place in the link under a point, given the place nearest to it, or undefined where no link is. */
 function placeInLink(point: PagePoint, nearest: PressPlace): PressPlace | undefined {
-	const place = characterUnder(currentLayout(), nearest, point);
+	const place = characterUnder(shownLayout(), nearest, point);
 	if (place === undefined) return undefined;
 	return linkAt(currentDocument(), place) === undefined ? undefined : place;
 }
@@ -68,7 +68,7 @@ function followsLinks(event: MouseEvent): boolean {
 
 /** Whether a point is left of the page's text, where a click selects a line. */
 function isInMargin(point: PagePoint, place: PressPlace): boolean {
-	const margin = currentLayout().pages[point.page]?.margins.left ?? 0;
+	const margin = shownLayout().pages[point.page]?.margins.left ?? 0;
 	return place.in === null && point.x < margin;
 }
 
@@ -159,7 +159,7 @@ class PointerSelection {
 		if (this.leavesText(event, point, object)) return;
 		const place = placeAt(point, object);
 		if (keepsSelection(event, place)) return;
-		const edge = object === undefined ? tableEdgeAt(currentLayout(), point) : undefined;
+		const edge = object === undefined ? tableEdgeAt(shownLayout(), point) : undefined;
 		if (edge !== undefined) {
 			this.pressEdge(event, edge, point);
 			return;
@@ -179,14 +179,14 @@ class PointerSelection {
 	/** Leaves the text that is edited where the pointer asks for another. Tells whether the pointer is on another one, so that the cursor stays. */
 	private leavesText(event: MouseEvent, point: PagePoint, object?: PlacedObject): boolean {
 		const { page } = point;
-		const side = headerSideAt(currentLayout(), point);
+		const side = headerSideAt(shownLayout(), point);
 		const header = side && { side, page };
 		const isDouble = event.button === 0 && event.detail === 2;
 		this.handlers.onPointHeader(null);
 		if (editedHeader() !== undefined) return this.leavesHeader(header, isDouble, object);
 		if (header === undefined || object !== undefined) return false;
 		// A table at the top of the text has the edge that selects its columns above that.
-		if (tableEdgeAt(currentLayout(), point) !== undefined) return false;
+		if (tableEdgeAt(shownLayout(), point) !== undefined) return false;
 		if (event.button === 2) this.handlers.onPointHeader(header);
 		if (isDouble) this.handlers.onEditHeader(header);
 		return true;
@@ -202,7 +202,7 @@ class PointerSelection {
 			if (isDouble) void this.session.run("header.close");
 			return isDouble || object === undefined;
 		}
-		const shown = currentLayout().pages[to.page]?.[to.side].place;
+		const shown = shownLayout().pages[to.page]?.[to.side].place;
 		const isEdited = isSameHeader(shown, editedHeader());
 		if (isEdited) setHeaderPage(to.page);
 		else this.handlers.onEditHeader(to);
@@ -222,7 +222,7 @@ class PointerSelection {
 	/** Follows the mark of a note that is double-clicked. Tells whether one was. */
 	private pressNoteMark(event: MouseEvent, point: PagePoint, nearest: PressPlace): boolean {
 		if (event.button !== 0 || event.detail !== 2) return false;
-		const place = characterUnder(currentLayout(), nearest, point);
+		const place = characterUnder(shownLayout(), nearest, point);
 		if (place === undefined) return false;
 		const kind = noteMarkAfter(paragraphAt(currentDocument(), place), place.offset);
 		if (kind === undefined) return false;
@@ -251,7 +251,7 @@ class PointerSelection {
 	private pressEdge(event: MouseEvent, { unit, cell }: TableEdge, pressed: PagePoint): void {
 		const { table, row, column } = cell;
 		const selectAlong = (point: PagePoint) => {
-			const to = nearestCell(currentLayout(), table, point) ?? cell;
+			const to = nearestCell(shownLayout(), table, point) ?? cell;
 			const corners = { row, column, toRow: to.row, toColumn: to.column };
 			void this.session.run("table.select", { what: unit, table: table.number, ...corners });
 		};

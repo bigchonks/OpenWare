@@ -1,5 +1,5 @@
 import { t } from "../text.ts";
-import { applyEdit, currentDocument, mode, select, selection } from "./document.ts";
+import { applyEdit, currentDocument, isReadOnly, select, selection } from "./document.ts";
 import type { Change } from "./edit-text.ts";
 import { insertRows } from "./insert-cells.ts";
 import type { OpenDocument } from "./open-document.ts";
@@ -57,7 +57,7 @@ export function goToNextCell(): void {
 		selectCellText(next);
 		return;
 	}
-	if (mode() === "Viewing") return;
+	if (isReadOnly()) return;
 	const change = addRow(document, tableAround(document, where), where);
 	applyEdit({ ...change, name: t("change.insert-row"), repeat: goToNextCell });
 }

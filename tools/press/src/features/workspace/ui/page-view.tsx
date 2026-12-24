@@ -1,4 +1,15 @@
-import { createSignal, Index, type JSX, onCleanup, onMount, Show } from "solid-js";
+import {
+	type Accessor,
+	createEffect,
+	createMemo,
+	createSignal,
+	Index,
+	type JSX,
+	onCleanup,
+	onMount,
+	Show,
+} from "solid-js";
+import { drawnPart, type Stretch } from "../../../model/drawn-part.ts";
 import { headerPlace } from "../../../model/header-place.ts";
 import type { LaidPage, PlacedObject } from "../../../model/layout.ts";
 import { points } from "../../../shared/points.ts";
@@ -10,12 +21,19 @@ import { PageText } from "./page-text.tsx";
 import "./page-view.css";
 
 /** How far outside the window a page is drawn already, so that scrolling meets no empty ones. */
-const DRAWN_AHEAD = "800px";
+const DRAWN_AHEAD = 800;
+
+/** How far a page as high as all the text scrolls until another part of it is drawn, in CSS pixels. */
+const DRAWN_STEP = 400;
+
+const WHOLE: Stretch = { from: 0, to: Number.POSITIVE_INFINITY };
 
 interface PageProps {
 	readonly page: LaidPage;
 	/** The place of the page, from 0. */
 	readonly number: number;
+	/** Whether it is as high as all the text, and so drawn in parts. */
+	readonly isEndless: boolean;
 	readonly lineLayer: LineLayer;
 	/** The header or footer that is edited, or undefined while the body is. */
 	readonly edited: EditedHeader | undefined;
@@ -77,15 +95,58 @@ function PageContent(props: PageProps) {
 	);
 }
 
-/** A page as it prints, drawn while it is in the window or near it, with `children` on top. */
-export function PageView(props: PageProps & { children?: JSX.Element }) {
+/** The part of a page in the window that scrolls it and near that, in points, by steps of the scrolling. */
+function stretchNear(sheet: HTMLElement, scroller: Element, width: number): Stretch {
+	const { top, width: drawnWidth } = sheet.getBoundingClientRect();
+	const point = drawnWidth / width;
+	const scrolled = scroller.getBoundingClientRect().top - top;
+	const from = Math.floor(scrolled / DRAWN_STEP) * DRAWN_STEP - DRAWN_AHEAD;
+	const to = from + scroller.clientHeight + DRAWN_STEP + 2 * DRAWN_AHEAD;
+	return { from: from / point, to: to / point };
+}
+
+/** The part of a page that is drawn: all of it, or of one without an end what the window has scrolled to. */
+function drawnStretch(
+	props: Pick<PageProps, "page" | "isEndless">,
+	sheet: () => HTMLElement | undefined,
+): Accessor<Stretch> {
+	const [stretch, setStretch] = createSignal(WHOLE, {
+		equals: (one, other) => one.from === other.from && one.to === other.to,
+	});
+	createEffect(() => {
+		const element = sheet();
+		const scroller = element?.closest("[role='textbox']");
+		if (!props.isEndless || element === undefined || !scroller) {
+			setStretch(WHOLE);
+			return;
+		}
+		const { width } = props.page;
+		const follow = () => setStretch(stretchNear(element, scroller, width));
+		const observer = new ResizeObserver(follow);
+		observer.observe(scroller);
+		scroller.addEventListener("scroll", follow, { passive: true });
+		follow();
+		onCleanup(() => {
+			observer.disconnect();
+			scroller.removeEventListener("scroll", follow);
+		});
+	});
+	return stretch;
+}
+
+/** A page as it prints or as a view lays it out, drawn while it is in the window or near it, with `children` on top. */
+export function PageView(props: PageProps & { paper: string | undefined; children?: JSX.Element }) {
 	const [isNear, setIsNear] = createSignal(false);
 	let sheet: HTMLDivElement | undefined;
+	const stretch = drawnStretch(props, () => sheet);
+	const drawn = createMemo(() =>
+		stretch() === WHOLE ? props.page : drawnPart(props.page, stretch()),
+	);
 	onMount(() => {
 		if (sheet === undefined) return;
 		const observer = new IntersectionObserver(
 			(entries) => setIsNear(entries.at(-1)?.isIntersecting ?? false),
-			{ root: sheet.closest("[role='textbox']"), rootMargin: DRAWN_AHEAD },
+			{ root: sheet.closest("[role='textbox']"), rootMargin: `${DRAWN_AHEAD}px` },
 		);
 		observer.observe(sheet);
 		onCleanup(() => observer.disconnect());
@@ -98,14 +159,15 @@ export function PageView(props: PageProps & { children?: JSX.Element }) {
 			style={{
 				width: points(props.page.width),
 				height: points(props.page.height),
-				"background-color": props.page.paper.background,
+				"background-color": props.paper ?? props.page.paper.background,
 				color: props.page.paper.text,
 			}}
 		>
 			<Show when={isNear()}>
 				<PageContent
-					page={props.page}
+					page={drawn()}
 					number={props.number}
+					isEndless={props.isEndless}
 					lineLayer={props.lineLayer}
 					edited={props.edited}
 				/>

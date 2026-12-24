@@ -28,6 +28,7 @@ import { isInTable, startTableChoices, commands as tables } from "./features/tab
 import { commands as text } from "./features/text/state.ts";
 import { commands as tracking } from "./features/track-changes/state.ts";
 import { commands as undoing } from "./features/undo/state.ts";
+import { readingState, startViews, view, commands as viewing } from "./features/views/state.ts";
 import {
 	startWordCount,
 	commands as wordCounting,
@@ -50,6 +51,9 @@ export type PressSessionState = ReturnType<typeof documentState> & {
 	readonly wordCount: string;
 	/** What the Style box reads, empty while the selection holds several styles. */
 	readonly styleBox: string;
+	readonly view: ReturnType<typeof view>;
+	/** Read Mode's screen and settings, or null outside it. */
+	readonly reading: ReturnType<typeof readingState>;
 	readonly disabled: readonly string[];
 	/** The names of the toggle buttons that read as pressed. */
 	readonly pressed: readonly string[];
@@ -88,6 +92,7 @@ const COMMANDS = new Map<string, Command>(
 		...tracking,
 		...wordCounting,
 		...checkingSpelling,
+		...viewing,
 		"dialog.settings": { run: dialogSettings },
 	}),
 );
@@ -128,6 +133,8 @@ function state(): PressSessionState {
 		status: statusText(document),
 		wordCount: wordCountText(),
 		styleBox: styleBox(),
+		view: view(),
+		reading: readingState(),
 		disabled: disabledCommands(),
 		pressed: pressedButtons(),
 		problem: problem(),
@@ -187,6 +194,7 @@ export async function createSession(): Promise<HeadlessSession<PressSessionState
 	startSearch();
 	startWordCount();
 	startSpelling();
+	startViews();
 	await settleLayout();
 	return {
 		open: ([file]) =>

@@ -8,7 +8,7 @@ import type { PlacedLine } from "../../model/layout.ts";
 import type { Line } from "../../model/lines.ts";
 import type { MenuAction } from "../../model/menu-action.ts";
 import { isCell } from "../../model/places.ts";
-import { currentLayout } from "../../model/state.ts";
+import { shownLayout } from "../../model/shown-layout.ts";
 import type { ParagraphBlock } from "../../model/stories.ts";
 import { t } from "../../text.ts";
 import { type CharacterMark, characterMarks } from "./logic/character-marks.ts";
@@ -100,7 +100,7 @@ function sectionBreakAt({ story, number }: ParagraphBlock): string | undefined {
 function endMark(block: ParagraphBlock, left: number): CharacterMark {
 	const { story } = block;
 	const endsCell = isCell(story.where) && story.blocks.at(-1) === block;
-	const { size } = currentLayout().document.looks.paragraph(block).mark;
+	const { size } = shownLayout().document.looks.paragraph(block).mark;
 	return { symbol: endsCell ? "¤" : "¶", left, width: size * END_WIDTH, size, shift: 0 };
 }
 
@@ -121,7 +121,7 @@ function hasFloatingObject(block: ParagraphBlock): boolean {
 /** The formatting marks of a line of text. */
 export function marksOfLine({ box }: PlacedLine): MarkedLine {
 	const { block, line, columnWidth } = box;
-	const lines = currentLayout().lines.get(block) ?? [];
+	const lines = shownLayout().lines.get(block) ?? [];
 	const ownBreak = lineBreak(line, columnWidth);
 	const textEnd = line.left + line.width + (ownBreak?.width ?? 0);
 	const isLast = lines.at(-1)?.box.line === line;
@@ -132,4 +132,9 @@ export function marksOfLine({ box }: PlacedLine): MarkedLine {
 		breaks: [...(ownBreak === undefined ? [] : [ownBreak]), ...(end?.section ?? [])],
 		hasAnchor: lines[0]?.box.line === line && hasFloatingObject(block),
 	};
+}
+
+/** The breaks of a line of text alone, as Draft names them without the other marks. */
+export function breaksOfLine(placed: PlacedLine): MarkedLine {
+	return { characters: [], hidden: [], breaks: marksOfLine(placed).breaks, hasAnchor: false };
 }

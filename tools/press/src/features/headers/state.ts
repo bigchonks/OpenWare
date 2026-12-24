@@ -8,10 +8,9 @@ import { cursorPage, laidPageAt } from "../../model/cursor-page.ts";
 import { designSample } from "../../model/design-sample.ts";
 import {
 	applyEdit,
-	bodySelection,
 	currentDocument,
 	headerPage,
-	mode,
+	isReadOnly,
 	select,
 	selection,
 	setHeaderPage,
@@ -36,10 +35,12 @@ import { readElements, spansWithin } from "../../model/inline.ts";
 import type { MenuAction } from "../../model/menu-action.ts";
 import { isBlank } from "../../model/open-document.ts";
 import { type OfficePackage, readPart, withPart } from "../../model/package.ts";
-import { lengthOf, storyAt } from "../../model/places.ts";
-import { cursorAt, cursorPlace, type Selection } from "../../model/selection.ts";
+import { storyAt } from "../../model/places.ts";
+import { returnSelection } from "../../model/return-selection.ts";
+import { cursorAt, type Selection } from "../../model/selection.ts";
 import { currentLayout, firstPageOf, linkedKinds } from "../../model/state.ts";
 import { paragraphsWithin } from "../../model/stories.ts";
+import { isReading, showView } from "../../model/view.ts";
 import { watermarkRuns } from "../../model/watermarks.ts";
 import { element, findChild, withChildren, type XmlElement } from "../../model/xml.ts";
 import { t } from "../../text.ts";
@@ -59,13 +60,14 @@ export function isInHeader(): boolean {
 	return editedHeader() !== undefined;
 }
 
-/** Puts the cursor at the start of a header or footer, on the page given. */
+/** Puts the cursor at the start of a header or footer, on the page given, which Print Layout alone shows. */
 function enter(place: HeaderPlace, page: number): void {
 	const where = headerIn(place);
 	const document = withHeaderAt(currentDocument(), where);
 	const [first] = paragraphsWithin(storyAt(document, where));
 	if (first === undefined) throw new Error(t("problem.no-text"));
 	batch(() => {
+		showView("print-layout");
 		setHeaderPage(page);
 		select(cursorAt({ in: first.story.where, paragraph: first.number, offset: 0 }));
 	});
@@ -77,6 +79,7 @@ function editCommand(side: HeaderSide): Command {
 			const page = args.page === undefined ? cursorPage() : wholeNumber(args, "page") - 1;
 			enter(laidPageAt(page)[side].place, page);
 		},
+		disabled: isReading,
 	};
 }
 
@@ -106,23 +109,6 @@ function stepCommand(step: 1 | -1): Command {
 		},
 		disabled: () => placeBeside(step) === undefined,
 	};
-}
-
-/** What was selected in the body before a header was edited, or the cursor near it where the text there has changed since. */
-function returnSelection(): Selection {
-	const before = bodySelection();
-	const place = cursorPlace(before);
-	if (before.kind !== "text" || place === undefined) return before;
-	const { paragraphs } = storyAt(currentDocument(), place.in);
-	const isThere = [before.anchor, before.head].every(({ paragraph, offset }) => {
-		const found = paragraphs[paragraph - 1];
-		return found !== undefined && offset <= lengthOf(found);
-	});
-	if (isThere) return before;
-	const paragraph = Math.min(place.paragraph, paragraphs.length);
-	const block = paragraphs[paragraph - 1];
-	const offset = block === undefined ? 0 : Math.min(place.offset, lengthOf(block));
-	return cursorAt({ in: place.in, paragraph, offset });
 }
 
 /** Whether a design has the name given, which may be that of anything. */
@@ -174,6 +160,7 @@ function insertDesign(side: HeaderSide, design: HeaderDesign): void {
 		return element("w:p", {}, [designProperties(design, side, style), ...content]);
 	});
 	batch(() => {
+		showView("print-layout");
 		applyEdit({
 			name: side === "header" ? t("headers.header") : t("headers.footer"),
 			pack,
@@ -205,9 +192,9 @@ function removeText(side: HeaderSide): void {
 	});
 }
 
-/** Makes a command that changes headers, which Viewing does not let. */
+/** Makes a command that changes headers, which Viewing and Read Mode do not let. */
 function changingCommand(run: Command["run"]): Command {
-	return { run, disabled: () => mode() === "Viewing" };
+	return { run, disabled: () => isReadOnly() };
 }
 
 function insertCommand(side: HeaderSide): Command {

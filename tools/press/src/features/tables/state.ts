@@ -3,7 +3,13 @@ import { createSignal } from "solid-js";
 import { choice, flag } from "../../model/arguments.ts";
 import type { Arguments, Command, Commands } from "../../model/command.ts";
 import { type CommandState, commandActions, runCommand } from "../../model/command-actions.ts";
-import { applyEdit, currentDocument, mode, selection, typingFormat } from "../../model/document.ts";
+import {
+	applyEdit,
+	currentDocument,
+	isReadOnly,
+	selection,
+	typingFormat,
+} from "../../model/document.ts";
 import { replaceRange } from "../../model/edit-text.ts";
 import { type AutoFit, insertTable } from "../../model/insert-table.ts";
 import type { MenuAction } from "../../model/menu-action.ts";
@@ -93,7 +99,7 @@ function tableSettings(args: Arguments): TableSettings {
 /** Whether no table can go where the selection is: while Viewing, with something selected, and in objects. */
 function hasNoPlace(): boolean {
 	const selected = selection();
-	if (mode() === "Viewing" || selected.kind !== "text") return true;
+	if (isReadOnly() || selected.kind !== "text") return true;
 	return !isEmpty(selected) || objectAround(selected.in) !== undefined;
 }
 
@@ -141,7 +147,7 @@ export const commands: Commands = {
 	[PREVIOUS]: { run: goToPreviousCell, disabled: () => !isInTable() },
 	[TAB]: {
 		run: () => typeInCell("\t"),
-		disabled: () => mode() === "Viewing" || !isInTable() || selection().kind === "cells",
+		disabled: () => isReadOnly() || !isInTable() || selection().kind === "cells",
 	},
 };
 

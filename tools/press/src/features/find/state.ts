@@ -4,7 +4,7 @@ import { anchorPlace } from "../../model/anchor-place.ts";
 import { optionalFlag, optionalText } from "../../model/arguments.ts";
 import { type Arguments, type Command, type Commands, Question } from "../../model/command.ts";
 import { type CommandState, commandActions } from "../../model/command-actions.ts";
-import { applyEdit, currentDocument, mode, select, selection } from "../../model/document.ts";
+import { applyEdit, currentDocument, isReadOnly, select, selection } from "../../model/document.ts";
 import { cleanText } from "../../model/edit-inline.ts";
 import { replaceRange } from "../../model/edit-text.ts";
 import type { PlacedLine } from "../../model/layout.ts";
@@ -419,7 +419,7 @@ function replaceAll(args: Arguments): number {
 	return matches.length;
 }
 
-const isViewing = () => mode() === "Viewing";
+const isViewing = () => isReadOnly();
 
 export const commands: Commands = {
 	"edit.find-pane": findPane,

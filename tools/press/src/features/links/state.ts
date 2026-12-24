@@ -14,7 +14,7 @@ import { setCopied } from "../../model/copied.ts";
 import {
 	applyEdit,
 	currentDocument,
-	mode,
+	isReadOnly,
 	select,
 	selection,
 	setProblem,
@@ -225,7 +225,7 @@ function insertLink(args: Arguments): void {
 /** Whether no link can go on what is selected: while Viewing, and with cells or a chart selected. */
 function takesNoLink(): boolean {
 	const selected = selection();
-	if (mode() === "Viewing" || selected.kind === "cells") return true;
+	if (isReadOnly() || selected.kind === "cells") return true;
 	const objects = selectedObjects(currentDocument(), selected);
 	return objects.some(({ drawing }) => drawing.kind === "chart" || drawing.names === undefined);
 }
@@ -378,8 +378,8 @@ export const commands: Commands = {
 	},
 	[OPEN]: open,
 	[COPY]: copy,
-	[COPY_LOCATION]: { run: copyLocation, disabled: () => mode() === "Viewing" },
-	[REMOVE]: { run: removeLinks, disabled: () => mode() === "Viewing" || hasNoLink() },
+	[COPY_LOCATION]: { run: copyLocation, disabled: () => isReadOnly() },
+	[REMOVE]: { run: removeLinks, disabled: () => isReadOnly() || hasNoLink() },
 };
 
 /** Whether the dialog is open, for a new link or for the one at the cursor. */

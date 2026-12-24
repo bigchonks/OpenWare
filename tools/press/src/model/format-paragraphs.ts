@@ -2,7 +2,7 @@ import { changeParagraphs, changeProperties, type ParagraphChange } from "./chan
 import {
 	applyEdit,
 	currentDocument,
-	mode,
+	isReadOnly,
 	selection,
 	setTypingFormat,
 	typingFormat,
@@ -56,7 +56,7 @@ export function selectedParagraphs(): readonly ParagraphBlock[] {
 
 /** Whether no paragraph can be formatted: while Viewing, and while a floating object is selected. */
 export function hasNoParagraph(): boolean {
-	return mode() === "Viewing" || selectedParagraphs().length === 0;
+	return isReadOnly() || selectedParagraphs().length === 0;
 }
 
 /** Whether all the paragraphs that a command acts on pass a test, as a toggle asks before it flips. */

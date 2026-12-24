@@ -42,6 +42,7 @@ import {
 	type Selection,
 	type TextSelection,
 } from "../../model/selection.ts";
+import { shownLayout } from "../../model/shown-layout.ts";
 import { currentLayout, orderedObjects } from "../../model/state.ts";
 import type { ParagraphBlock } from "../../model/stories.ts";
 import { type CellStep, cellBeyond, selectedCells } from "../../model/table-grid.ts";
@@ -87,7 +88,7 @@ function unitAround(unit: Unit, paragraph: ParagraphBlock, place: PressPlace) {
 	const { text } = readInline(paragraph.element);
 	if (unit === "word") return wordAround(text, place.offset);
 	if (unit === "sentence") return sentenceAround(text, place.offset);
-	const line = lineAt(currentLayout(), place);
+	const line = lineAt(shownLayout(), place);
 	return [line?.box.line.start ?? 0, line === undefined ? 0 : lineEnd(line)] as const;
 }
 
@@ -174,7 +175,7 @@ function moveCursor(selected: TextSelection, to: Move, extend: boolean): void {
 		select(edge);
 		return;
 	}
-	const layout = currentLayout();
+	const layout = shownLayout();
 	const from = { in: selected.in, ...selected.head };
 	const goal = selected.goal ?? placeToX(layout, from);
 	const next = cursorAt(moveFrom(to, { layout, from, extend, goal }));
@@ -309,7 +310,7 @@ function readAreas(layout: Layout, selected: Selection): SelectedAreas {
 
 /** What a page shows of the selection. Every page asks, so the areas are worked out once for them all. */
 export function areasOnPage(page: number) {
-	const layout = currentLayout();
+	const layout = shownLayout();
 	const selected = selection();
 	if (lastAreas?.layout !== layout || lastAreas.selected !== selected) {
 		lastAreas = readAreas(layout, selected);

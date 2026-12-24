@@ -9,7 +9,13 @@ import {
 } from "../../model/boundaries.ts";
 import type { Arguments, Command, Commands } from "../../model/command.ts";
 import { setCopied } from "../../model/copied.ts";
-import { applyEdit, currentDocument, mode, selection, typingFormat } from "../../model/document.ts";
+import {
+	applyEdit,
+	currentDocument,
+	isReadOnly,
+	selection,
+	typingFormat,
+} from "../../model/document.ts";
 import type { Drawing } from "../../model/drawing.ts";
 import { emptyCells, replaceCells } from "../../model/edit-cells.ts";
 import { cleanText } from "../../model/edit-inline.ts";
@@ -132,7 +138,7 @@ const type: Command = {
 		const text = cleanText(optionalText(args, "text") ?? "");
 		if (text !== "") typeOverSelection(text);
 	},
-	disabled: () => mode() === "Viewing",
+	disabled: () => isReadOnly(),
 };
 
 /** The paragraph next to one, or undefined at the text's edge and beside a table. */
@@ -213,7 +219,7 @@ function cellsDeletion(document: OpenDocument, selected: CellSelection, target: 
 /** Whether some cells of a table are selected and no whole rows or columns, for which Backspace asks what to delete. */
 export function asksWhatToDelete(): boolean {
 	const selected = selection();
-	return mode() !== "Viewing" && selected.kind === "cells" && selectedUnit(selected) === "cell";
+	return !isReadOnly() && selected.kind === "cells" && selectedUnit(selected) === "cell";
 }
 
 /** Deletes what is selected, or `target` at a cursor. */
@@ -235,7 +241,7 @@ function deleteSelection(target: Target): void {
 const remove: Command = {
 	run: (args) =>
 		deleteSelection(choice(args, "what", { choices: TARGETS, usual: "character-after" })),
-	disabled: () => mode() === "Viewing",
+	disabled: () => isReadOnly(),
 };
 
 export const commands: Commands = { "text.type": type, "text.delete": remove };

@@ -3,7 +3,8 @@ import { holdsObject } from "./drawing.ts";
 import type { Layout, PlacedLine } from "./layout.ts";
 import { lineAt } from "./movement.ts";
 import { cursorPlace, type Selection } from "./selection.ts";
-import { currentLayout, selectedPage } from "./state.ts";
+import { shownLayout } from "./shown-layout.ts";
+import { selectedPage } from "./state.ts";
 
 /** The column of text that the cursor is in, across its page. Lengths are in points. */
 export interface TextColumn {
@@ -28,7 +29,7 @@ function selectedLine(layout: Layout, selected: Selection): PlacedLine | undefin
 
 /** The column that the ruler measures: the one of the cursor or the selected object. */
 export function currentColumn(): TextColumn {
-	const layout = currentLayout();
+	const layout = shownLayout();
 	const selected = selection();
 	const line = selectedLine(layout, selected);
 	const page = layout.pages[selectedPage(layout, selected) - 1];
