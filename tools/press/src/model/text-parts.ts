@@ -4,7 +4,13 @@ import type { Drawing } from "./drawing.ts";
 import { readInline } from "./inline.ts";
 import type { OpenDocument } from "./open-document.ts";
 import { lengthOf, paragraphIn, storyAt } from "./places.ts";
-import { isEmpty, rangeOf, type Selection, type TextSelection } from "./selection.ts";
+import {
+	type CellSelection,
+	isEmpty,
+	rangeOf,
+	type Selection,
+	type TextSelection,
+} from "./selection.ts";
 import { type ParagraphBlock, paragraphsWithin } from "./stories.ts";
 
 /** The part of a paragraph that a command formats. */
@@ -49,6 +55,11 @@ function partsOfRow({ cells }: { cells: readonly { story: ParagraphBlock["story"
 	return cells.flatMap(({ story }) => paragraphsWithin(story).map(wholePart));
 }
 
+/** All the text of cells. */
+function partsOfCells(document: OpenDocument, { cells }: CellSelection): TextPart[] {
+	return cells.flatMap((cell) => paragraphsWithin(storyAt(document, cell)).map(wholePart));
+}
+
 /** The word that a cursor is in, or nothing at its edges and outside words. */
 function partsAtCursor(document: OpenDocument, { in: where, head }: TextSelection): TextPart[] {
 	const paragraph = paragraphIn(storyAt(document, where), head.paragraph);
@@ -76,6 +87,7 @@ function partsOfObjects(document: OpenDocument, names: readonly string[]): TextP
 /** The text that a command formats: what is selected, or the word the cursor is in. Empty when it formats what is typed next. */
 export function selectedParts(document: OpenDocument, selected: Selection): TextPart[] {
 	if (selected.kind === "objects") return partsOfObjects(document, selected.names);
+	if (selected.kind === "cells") return partsOfCells(document, selected);
 	if (isEmpty(selected)) return partsAtCursor(document, selected);
 	return partsOfRange(document, rangeOf(selected));
 }

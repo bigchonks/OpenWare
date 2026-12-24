@@ -32,7 +32,8 @@ function paragraphsOfObjects(
 
 function readParagraphs(document: OpenDocument, selected: Selection): readonly ParagraphBlock[] {
 	if (selected.kind === "objects") return paragraphsOfObjects(document, selected.names);
-	if (isEmpty(selected)) return [paragraphAt(document, { in: selected.in, ...selected.head })];
+	if (selected.kind === "text" && isEmpty(selected))
+		return [paragraphAt(document, { in: selected.in, ...selected.head })];
 	return selectedParts(document, selected).map(({ paragraph }) => paragraph);
 }
 

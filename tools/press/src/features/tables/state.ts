@@ -104,7 +104,7 @@ function isInObject(where: Where): boolean {
 /** Whether no table can go where the selection is: while Viewing, with something selected, and in objects. */
 function hasNoPlace(): boolean {
 	const selected = selection();
-	if (mode() === "Viewing" || selected.kind === "objects") return true;
+	if (mode() === "Viewing" || selected.kind !== "text") return true;
 	return !isEmpty(selected) || isInObject(selected.in);
 }
 
@@ -113,7 +113,7 @@ function insertAtCursor(settings: TableSettings): void {
 		throw new Error(t("problem.most-cells", { most: MOST_CELLS }));
 	}
 	const selected = selection();
-	if (hasNoPlace() || selected.kind === "objects") return;
+	if (hasNoPlace() || selected.kind !== "text") return;
 	const place = { in: selected.in, ...selected.head };
 	const table = { ...settings, room: currentColumn().width };
 	applyEdit({
@@ -133,7 +133,7 @@ const insert: Command = {
 	dialog: (typed) => ({ ...tableSettings(typed) }),
 };
 
-/** Whether the cursor is in a table, which the Table menu shows for. */
+/** Whether the cursor is in a table or cells are selected, which the Table menu shows for. */
 export function isInTable(): boolean {
 	return cursorCell() !== undefined;
 }
@@ -152,7 +152,7 @@ export const commands: Commands = {
 	[PREVIOUS]: { run: goToPreviousCell, disabled: () => !isInTable() },
 	[TAB]: {
 		run: () => typeInCell("\t"),
-		disabled: () => mode() === "Viewing" || !isInTable(),
+		disabled: () => mode() === "Viewing" || !isInTable() || selection().kind === "cells",
 	},
 };
 

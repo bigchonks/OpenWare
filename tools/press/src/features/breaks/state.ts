@@ -10,7 +10,7 @@ import { type Change, replaceRange } from "../../model/edit-text.ts";
 import type { MenuAction } from "../../model/menu-action.ts";
 import { openDocument } from "../../model/open-document.ts";
 import { isCell, isInBody } from "../../model/places.ts";
-import { rangeOf } from "../../model/selection.ts";
+import { cursorAt, rangeOf } from "../../model/selection.ts";
 import { splitTable } from "../../model/split-table.ts";
 import { t } from "../../text.ts";
 
@@ -43,6 +43,9 @@ function startOf(range: PressRange): PressRange {
 function breakRange(): PressRange | undefined {
 	const selected = selection();
 	if (selected.kind === "text") return rangeOf(selected);
+	if (selected.kind === "cells") {
+		return rangeOf(cursorAt({ in: selected.anchor, paragraph: 1, offset: 0 }));
+	}
 	const [name] = selected.names;
 	const found = currentDocument().drawings.find(({ drawing }) => holdsObject(drawing, name));
 	if (found === undefined || !BEFORE_KINDS.includes(found.drawing.kind)) return undefined;

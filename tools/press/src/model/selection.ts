@@ -1,4 +1,4 @@
-import type { PressPlace, PressRange } from "@openware/tool-sdk/headless";
+import type { PressCellIn, PressPlace, PressRange } from "@openware/tool-sdk/headless";
 import type { Where } from "./places.ts";
 
 /** A place in a text that both ends of a selection share. */
@@ -17,9 +17,20 @@ export interface TextSelection {
 	readonly goal?: number;
 }
 
-/** What is selected: text, or objects by their names. */
+/** Whole cells of one table. */
+export interface CellSelection {
+	readonly kind: "cells";
+	/** The places of the cells, row by row: one at least, without those that go on one merged down. */
+	readonly cells: readonly PressCellIn[];
+	/** The cell the selection started in, and the one it ended in, where the cursor is. */
+	readonly anchor: PressCellIn;
+	readonly head: PressCellIn;
+}
+
+/** What is selected: text, cells of a table, or objects by their names. */
 export type Selection =
 	| TextSelection
+	| CellSelection
 	| { readonly kind: "objects"; readonly names: readonly string[] };
 
 export function compareSpots(one: Spot, other: Spot): number {
@@ -30,6 +41,13 @@ export function compareSpots(one: Spot, other: Spot): number {
 export function cursorAt({ in: where, paragraph, offset }: PressPlace): TextSelection {
 	const spot = { paragraph, offset };
 	return { kind: "text", in: where, anchor: spot, head: spot };
+}
+
+/** Where the cursor is: at the start of the last cell while cells are selected, and nowhere while objects are. */
+export function cursorPlace(selected: Selection): PressPlace | undefined {
+	if (selected.kind === "objects") return undefined;
+	if (selected.kind === "cells") return { in: selected.head, paragraph: 1, offset: 0 };
+	return { in: selected.in, ...selected.head };
 }
 
 /** The selected text, its start and end in the order of the text. */

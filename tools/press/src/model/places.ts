@@ -1,10 +1,10 @@
-import type { PressIn, PressPlace, PressRange } from "@openware/tool-sdk/headless";
+import type { PressCellIn, PressIn, PressPlace, PressRange } from "@openware/tool-sdk/headless";
 import { t } from "../text.ts";
 import { wholeNumber } from "./arguments.ts";
 import type { Arguments } from "./command.ts";
 import { readInline } from "./inline.ts";
 import type { OpenDocument } from "./open-document.ts";
-import type { ParagraphBlock, Story } from "./stories.ts";
+import type { ParagraphBlock, Story, TableBlock } from "./stories.ts";
 
 /** Which text something is in, or null for the body. */
 export type Where = PressIn | null;
@@ -58,6 +58,39 @@ function findStory(document: OpenDocument, where: unknown, depth = 0): Story {
 /** The text a place is in. Throws when the document has none there. */
 export function storyAt(document: OpenDocument, where: Where): Story {
 	return findStory(document, where);
+}
+
+/** The text that a command's argument `in` names, the body when it is left out. Throws when the document has none there. */
+export function storyArgument(document: OpenDocument, where: unknown): Story {
+	return findStory(document, where);
+}
+
+/** The table that a cell is in. */
+export function tableAround(
+	document: OpenDocument,
+	{ in: around, table }: PressCellIn,
+): TableBlock {
+	const found = storyAt(document, around ?? null).tables[table - 1];
+	if (found === undefined) throw new Error("The cell is in no table");
+	return found;
+}
+
+/** The cells around a text and the text itself where it is one, the outermost first. */
+function cellsAround(where: Where): PressCellIn[] {
+	return isCell(where) ? [...cellsAround(where.in ?? null), where] : [];
+}
+
+/** The two cells of one table that hold two texts, or undefined when no table has them in different cells. */
+export function cellsApart(
+	one: Where,
+	other: Where,
+): readonly [PressCellIn, PressCellIn] | undefined {
+	const others = cellsAround(other);
+	const mine = cellsAround(one);
+	const at = mine.findIndex((cell, index) => !sameWhere(cell, others[index]));
+	const [from, to] = [mine[at], others[at]];
+	if (from === undefined || to === undefined || from.table !== to.table) return undefined;
+	return sameWhere(from.in, to.in) ? [from, to] : undefined;
 }
 
 export function lengthOf(paragraph: ParagraphBlock): number {

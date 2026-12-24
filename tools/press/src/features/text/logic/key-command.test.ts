@@ -28,6 +28,22 @@ describe("keyCommand", () => {
 		expect(keyCommand("Ctrl+Tab", true)).toEqual({ command: "table.type-tab" });
 	});
 
+	it("moves through a table's cells and selects them with Alt", () => {
+		expect(keyCommand("Alt+Home", true)).toEqual({
+			command: "table.move-cursor",
+			args: { to: "row-start" },
+		});
+		expect(keyCommand("Alt+Shift+PageDown", true)).toEqual({
+			command: "table.move-cursor",
+			args: { to: "column-end", extend: true },
+		});
+		expect(keyCommand("Alt+Numpad5", true)).toEqual({
+			command: "table.select",
+			args: { what: "table" },
+		});
+		for (const keys of ["Alt+Home", "Alt+Numpad5"]) expect(keyCommand(keys)).toBeUndefined();
+	});
+
 	it("leaves other keys to the browser and the menus", () => {
 		for (const keys of ["Shift+Tab", "Ctrl+S", "A"]) expect(keyCommand(keys)).toBeUndefined();
 	});

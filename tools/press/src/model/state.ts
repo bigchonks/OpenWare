@@ -1,10 +1,10 @@
 import type {
 	PressCell,
+	PressCellIn,
 	PressIn,
 	PressObject,
 	PressPage,
 	PressParagraph,
-	PressPlace,
 	PressRange,
 	PressRun,
 	PressTable,
@@ -26,7 +26,7 @@ import type { LookedPiece } from "./looks.ts";
 import { lineAt } from "./movement.ts";
 import type { OpenDocument } from "./open-document.ts";
 import { storyAt } from "./places.ts";
-import { rangeOf, type Selection } from "./selection.ts";
+import { type CellSelection, cursorPlace, rangeOf, type Selection } from "./selection.ts";
 import { type ParagraphBlock, paragraphsWithin, type Story, type TableBlock } from "./stories.ts";
 import { tableOptions } from "./table-options.ts";
 import { type TextFormat, textFormat } from "./text-look.ts";
@@ -211,12 +211,21 @@ function objectState(placed: PlacedObject): ObjectState {
 	};
 }
 
-/** The text of a table, its cells joined by tabs and its rows by line ends. */
+/** The text of the cells of a row, joined by tabs. */
+function rowText(stories: readonly Story[]): string {
+	return stories.map((story) => paragraphsWithin(story).map(plainText).join(" ")).join("\t");
+}
+
+/** The text of a table, its rows joined by line ends. */
 function tableText(table: TableBlock): string {
-	return table.rows
-		.map(({ cells }) =>
-			cells.map(({ story }) => paragraphsWithin(story).map(plainText).join(" ")).join("\t"),
-		)
+	return table.rows.map(({ cells }) => rowText(cells.map(({ story }) => story))).join("\n");
+}
+
+/** The text of selected cells, as that of a table with them alone. */
+function cellsText(document: OpenDocument, { cells }: CellSelection): string {
+	const rows = Map.groupBy(cells, ({ row }) => row);
+	return [...rows.values()]
+		.map((row) => rowText(row.map((cell) => storyAt(document, cell))))
 		.join("\n");
 }
 
@@ -224,8 +233,8 @@ function plainText({ element }: ParagraphBlock): string {
 	return readInline(element).text;
 }
 
-/** The text of a range as it is copied. */
-export function rangeText(document: OpenDocument, range: PressRange): string {
+/** The text of a range, its paragraphs joined by line ends. */
+function rangeText(document: OpenDocument, range: PressRange): string {
 	const { blocks, paragraphs } = storyAt(document, range.in);
 	const first = paragraphs[range.paragraph - 1];
 	const last = paragraphs[range.to - 1];
@@ -241,24 +250,32 @@ export function rangeText(document: OpenDocument, range: PressRange): string {
 		.join("\n");
 }
 
+/** The selected text or cells as they are copied, empty for objects. */
+export function selectedText(document: OpenDocument, selected: Selection): string {
+	if (selected.kind === "objects") return "";
+	if (selected.kind === "cells") return cellsText(document, selected);
+	return rangeText(document, rangeOf(selected));
+}
+
 /** The place whose page the status tells: the cursor's, or the first selected object's. */
 export function selectedPage(layout: Layout, selected: Selection): number {
-	if (selected.kind === "text") {
-		const { in: where, head } = selected;
-		return (lineAt(layout, { in: where, ...head })?.page ?? 0) + 1;
-	}
-	const [name] = selected.names;
+	const place = cursorPlace(selected);
+	if (place !== undefined) return (lineAt(layout, place)?.page ?? 0) + 1;
+	const [name] = selected.kind === "objects" ? selected.names : [];
 	const placed = layout.objects.find((each) => holdsObject(each.drawing, name));
 	return (placed?.page ?? 0) + 1;
 }
 
+const NO_CELLS: readonly PressCellIn[] = [];
+
 function selectionState(layout: Layout, selected: Selection) {
 	const page = selectedPage(layout, selected);
-	const none = { cursor: null, ranges: [], text: "", cells: [], objects: [], page };
+	const none = { cursor: null, ranges: [], text: "", cells: NO_CELLS, objects: [], page };
 	if (selected.kind === "objects") return { ...none, objects: selected.names };
-	const cursor: PressPlace = { in: selected.in, ...selected.head };
-	const range = rangeOf(selected);
-	return { ...none, cursor, ranges: [range], text: rangeText(layout.document, range) };
+	const cursor = cursorPlace(selected) ?? null;
+	const text = selectedText(layout.document, selected);
+	if (selected.kind === "cells") return { ...none, cursor, text, cells: selected.cells };
+	return { ...none, cursor, text, ranges: [rangeOf(selected)] };
 }
 
 function nameText(story: Story): { in: PressIn; story: Story }[] {

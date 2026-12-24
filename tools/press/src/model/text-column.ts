@@ -2,7 +2,7 @@ import { currentDocument, selection } from "./document.ts";
 import { holdsObject } from "./drawing.ts";
 import type { Layout, PlacedLine } from "./layout.ts";
 import { lineAt } from "./movement.ts";
-import type { Selection } from "./selection.ts";
+import { cursorPlace, type Selection } from "./selection.ts";
 import { currentLayout, selectedPage } from "./state.ts";
 
 /** The column of text that the cursor is in, across its page. Lengths are in points. */
@@ -13,9 +13,14 @@ export interface TextColumn {
 	readonly width: number;
 }
 
+function cursorLine(layout: Layout, selected: Selection): PlacedLine | undefined {
+	const place = cursorPlace(selected);
+	return place && lineAt(layout, place);
+}
+
 /** The line with the cursor, or the one that the first selected object stands in or is anchored to. */
 function selectedLine(layout: Layout, selected: Selection): PlacedLine | undefined {
-	if (selected.kind === "text") return lineAt(layout, { in: selected.in, ...selected.head });
+	if (selected.kind !== "objects") return cursorLine(layout, selected);
 	const [name] = selected.names;
 	const anchored = currentDocument().drawings.find(({ drawing }) => holdsObject(drawing, name));
 	return anchored && layout.lines.get(anchored.paragraph)?.[0];

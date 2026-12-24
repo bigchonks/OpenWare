@@ -61,11 +61,16 @@ function clipboardHandlers(session: HeadlessSession) {
 	return { onCopy, onCut, onPaste };
 }
 
+/** The keys of a key press, the 5 of the number pad told apart from the one above the letters. */
+function keysOf(event: KeyboardEvent): string {
+	return pressedKeys(event, event.code === "Numpad5" ? event.code : event.key);
+}
+
 /** The commands that keys and the browser's other inputs run. */
 function typingHandlers(session: HeadlessSession) {
 	const onKeyDown = (event: KeyboardEvent) => {
 		if (event.isComposing) return;
-		const command = keyCommand(pressedKeys(event), cursorCell() !== undefined);
+		const command = keyCommand(keysOf(event), cursorCell() !== undefined);
 		if (command === undefined) return;
 		event.preventDefault();
 		void session.run(command.command, command.args);

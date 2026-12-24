@@ -5,6 +5,7 @@ import type { Arguments, Command, Commands } from "../../model/command.ts";
 import { currentDocument, select, selection } from "../../model/document.ts";
 import type { Drawing } from "../../model/drawing.ts";
 import {
+	cellAreas,
 	cursorArea,
 	type ObjectArea,
 	objectAreas,
@@ -13,7 +14,15 @@ import {
 } from "../../model/hit-test.ts";
 import { readInline } from "../../model/inline.ts";
 import type { Layout } from "../../model/layout.ts";
-import { keepsGoal, lineAt, lineEnd, MOVES, moveFrom, placeToX } from "../../model/movement.ts";
+import {
+	keepsGoal,
+	lineAt,
+	lineEnd,
+	MOVES,
+	type Move,
+	moveFrom,
+	placeToX,
+} from "../../model/movement.ts";
 import type { AnchoredDrawing } from "../../model/open-document.ts";
 import {
 	lengthOf,
@@ -21,10 +30,13 @@ import {
 	placeArgument,
 	rangeArgument,
 	storyAt,
+	tableAround,
 } from "../../model/places.ts";
 import {
+	type CellSelection,
 	compareSpots,
 	cursorAt,
+	cursorPlace,
 	isEmpty,
 	rangeOf,
 	type Selection,
@@ -32,6 +44,7 @@ import {
 } from "../../model/selection.ts";
 import { currentLayout, orderedObjects } from "../../model/state.ts";
 import type { ParagraphBlock } from "../../model/stories.ts";
+import { type CellStep, cellBeyond, selectedCells } from "../../model/table-grid.ts";
 import { t } from "../../text.ts";
 
 const UNITS = ["word", "sentence", "line", "paragraph"] as const;
@@ -39,10 +52,11 @@ const UNITS = ["word", "sentence", "line", "paragraph"] as const;
 type Unit = (typeof UNITS)[number];
 
 /** The cursor, or the start of the text while objects are selected. */
-function cursorPlace(): PressPlace {
+function currentPlace(): PressPlace {
 	const selected = selection();
-	if (selected.kind === "text") return { in: selected.in, ...selected.head };
-	return anchorOf(selected.names[0] ?? "") ?? { in: null, paragraph: 1, offset: 0 };
+	const place =
+		selected.kind === "objects" ? anchorOf(selected.names[0] ?? "") : cursorPlace(selected);
+	return place ?? { in: null, paragraph: 1, offset: 0 };
 }
 
 function namesIn(drawing: Drawing): string[] {
@@ -97,7 +111,7 @@ const selectUnit: Command = {
 	run(args) {
 		const unit = choice(args, "unit", { choices: UNITS, usual: "word" });
 		const document = currentDocument();
-		const from = placeArgument(document, args, cursorPlace());
+		const from = placeArgument(document, args, currentPlace());
 		const paragraph = paragraphAt(document, from);
 		const { number } = paragraph;
 		const spots = (start: number, end: number, to = number) =>
@@ -113,6 +127,38 @@ const selectUnit: Command = {
 	},
 };
 
+/** The steps through the cells of a table that keys with Shift take the end of a selection of cells. */
+const CELL_STEPS: Readonly<Partial<Record<Move, CellStep>>> = {
+	"character-left": { rows: 0, columns: -1 },
+	"character-right": { rows: 0, columns: 1 },
+	"line-up": { rows: -1, columns: 0 },
+	"line-down": { rows: 1, columns: 0 },
+};
+
+/** Takes the end of a selection of cells to the cell beside it, which other moves and the table's edge leave as it is. */
+function extendCells({ anchor, head }: CellSelection, to: Move): void {
+	const table = tableAround(currentDocument(), head);
+	const step = CELL_STEPS[to];
+	const next = step && cellBeyond(table, head, step);
+	const extended = next && selectedCells(table, [anchor, next], "cell");
+	if (extended !== undefined) select(extended);
+}
+
+/** The cursor that a key moves from selected cells: at the first one's start for Left, at the last one's end for Right, or else in the cell the selection ended in. */
+function cursorFromCells({ cells, anchor, head }: CellSelection, to: Move): TextSelection {
+	if (to !== "character-right") {
+		const start = to === "character-left" ? (cells[0] ?? anchor) : head;
+		return cursorAt({ in: start, paragraph: 1, offset: 0 });
+	}
+	const { where, paragraphs } = storyAt(currentDocument(), cells.at(-1) ?? head);
+	const last = paragraphs.at(-1);
+	return cursorAt({
+		in: where,
+		paragraph: last?.number ?? 1,
+		offset: last === undefined ? 0 : lengthOf(last),
+	});
+}
+
 /** Where Left and Right take a selection: to the edge on their side. */
 function collapsed(selected: TextSelection, to: string): TextSelection | undefined {
 	if (isEmpty(selected) || !to.startsWith("character-")) return undefined;
@@ -121,29 +167,45 @@ function collapsed(selected: TextSelection, to: string): TextSelection | undefin
 	return cursorAt({ in: selected.in, ...(to === "character-left" ? start : end) });
 }
 
+/** Moves the cursor, or with `extend` the end of the selected text. */
+function moveCursor(selected: TextSelection, to: Move, extend: boolean): void {
+	const edge = extend ? undefined : collapsed(selected, to);
+	if (edge !== undefined) {
+		select(edge);
+		return;
+	}
+	const layout = currentLayout();
+	const from = { in: selected.in, ...selected.head };
+	const goal = selected.goal ?? placeToX(layout, from);
+	const next = cursorAt(moveFrom(to, { layout, from, extend, goal }));
+	const anchor = extend ? selected.anchor : next.anchor;
+	select({ ...next, anchor, ...(keepsGoal(to) ? { goal } : {}) });
+}
+
+/** Moves on from selected cells: Left and Right to their edge, other keys from the cell the cursor is in. */
+function moveFromCells(selected: CellSelection, to: Move, extend: boolean): void {
+	if (extend) {
+		extendCells(selected, to);
+		return;
+	}
+	const cursor = cursorFromCells(selected, to);
+	if (to.startsWith("character-")) select(cursor);
+	else moveCursor(cursor, to, false);
+}
+
 const move: Command = {
 	run(args) {
 		const to = requiredChoice(args, "to", MOVES);
 		const extend = flag(args, "extend");
 		const selected = selection();
-		if (selected.kind === "objects") return;
-		const edge = extend ? undefined : collapsed(selected, to);
-		if (edge !== undefined) {
-			select(edge);
-			return;
-		}
-		const layout = currentLayout();
-		const from = { in: selected.in, ...selected.head };
-		const goal = selected.goal ?? placeToX(layout, from);
-		const next = cursorAt(moveFrom(to, { layout, from, extend, goal }));
-		const anchor = extend ? selected.anchor : next.anchor;
-		select({ ...next, anchor, ...(keepsGoal(to) ? { goal } : {}) });
+		if (selected.kind === "text") moveCursor(selected, to, extend);
+		else if (selected.kind === "cells") moveFromCells(selected, to, extend);
 	},
 };
 
 const selectAll: Command = {
 	run() {
-		const { in: where } = cursorPlace();
+		const { in: where } = currentPlace();
 		let story = storyAt(currentDocument(), where);
 		while (story.where !== null && "table" in story.where) {
 			story = storyAt(currentDocument(), story.where.in ?? null);
@@ -162,8 +224,8 @@ const selectAll: Command = {
 const selectNone: Command = {
 	run() {
 		const selected = selection();
-		if (selected.kind === "objects") {
-			select(cursorAt(cursorPlace()));
+		if (selected.kind !== "text") {
+			select(cursorAt(currentPlace()));
 			return;
 		}
 		if (selected.in !== null && "object" in selected.in) {
@@ -224,6 +286,7 @@ export const commands: Commands = {
 interface SelectedAreas {
 	readonly layout: Layout;
 	readonly selected: Selection;
+	/** The areas that selected text or cells cover on each page. */
 	readonly text: ReadonlyMap<number, readonly PageArea[]>;
 	readonly objects: readonly ObjectArea[];
 	readonly cursor: PageArea | undefined;
@@ -235,6 +298,10 @@ function readAreas(layout: Layout, selected: Selection): SelectedAreas {
 	if (selected.kind === "objects") {
 		const objects = objectAreas(layout, selected.names);
 		return { layout, selected, text: new Map(), objects, cursor: undefined };
+	}
+	if (selected.kind === "cells") {
+		const cells = Map.groupBy(cellAreas(layout, selected), ({ page }) => page);
+		return { layout, selected, text: cells, objects: [], cursor: undefined };
 	}
 	const text = Map.groupBy(selectedAreas(layout, selected), ({ page }) => page);
 	return { layout, selected, text, objects: [], cursor: cursorArea(layout, selected) };

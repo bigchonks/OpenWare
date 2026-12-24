@@ -35,10 +35,10 @@ function rewritten(
 	return changes.get(parent)?.(inside) ?? inside;
 }
 
-/** The document's package with some of its paragraphs changed, whichever texts they are in. */
+/** The document's package with some of its paragraphs or cells changed, whichever texts they are in. */
 export function changeParagraphs(
 	{ pack }: OpenDocument,
-	changes: ReadonlyMap<ParagraphBlock, ParagraphChange>,
+	changes: ReadonlyMap<Pick<ParagraphBlock, "element" | "story">, ParagraphChange>,
 ): OfficePackage {
 	const byPart = Map.groupBy(changes, ([{ story }]) => story.part);
 	return [...byPart].reduce((changed, [part, each]) => {

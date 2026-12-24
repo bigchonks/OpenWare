@@ -1,0 +1,18 @@
+.table-handles {
+	position: absolute;
+	inset: 0;
+	pointer-events: none;
+}
+
+/* Outside the table's corner, in the margin, so that it covers no text. */
+.table-handles__place {
+	position: absolute;
+	translate: -100% -100%;
+	color: var(--openware-text);
+	cursor: default;
+	pointer-events: auto;
+}
+
+.table-handles__place .icon-button__control {
+	background: var(--openware-surface-raised);
+}

@@ -1,11 +1,12 @@
 import type { PressPlace } from "@openware/tool-sdk/headless";
 import type { Drawing } from "./drawing.ts";
-import type { Layout, PlacedLine, PlacedObject } from "./layout.ts";
+import type { LaidPage, Layout, PlacedCell, PlacedLine, PlacedObject } from "./layout.ts";
 import { offsetToX, xToOffset } from "./lines.ts";
 import { lineAt, lineEnd } from "./movement.ts";
-import { storyAt } from "./places.ts";
-import { isEmpty, rangeOf, type TextSelection } from "./selection.ts";
-import { paragraphsWithin } from "./stories.ts";
+import { storyAt, tableAround } from "./places.ts";
+import { type CellSelection, isEmpty, rangeOf, type TextSelection } from "./selection.ts";
+import { paragraphsWithin, type TableBlock } from "./stories.ts";
+import { textCell } from "./table-grid.ts";
 
 /** A point on a page, in points from its top-left corner. */
 export interface PagePoint {
@@ -112,6 +113,67 @@ export function selectedAreas(layout: Layout, selected: TextSelection): PageArea
 		const lines = layout.lines.get(block) ?? [];
 		return lines.flatMap((line) => coveredArea(line, start, end) ?? []);
 	});
+}
+
+/** Every cell that a page shows, those in the texts of its objects too. */
+function cellsOnPage({ cells, objects }: LaidPage): PlacedCell[] {
+	return [...cells, ...objects.flatMap((object) => object.cells)];
+}
+
+/** The parts of the pages that selected cells cover. */
+export function cellAreas(layout: Layout, { cells, head }: CellSelection): PageArea[] {
+	const table = tableAround(layout.document, head);
+	// An edit reads the document anew, so the cells are told by their places and not as the same objects.
+	const chosen = new Set(cells.map(({ row, column }) => `${row},${column}`));
+	return layout.pages.flatMap((laid, page) =>
+		cellsOnPage(laid)
+			.filter((each) => each.table === table)
+			.filter(({ row, column }) => {
+				const cell = textCell(table, row, column);
+				return cell !== undefined && chosen.has(`${cell.row},${cell.column}`);
+			})
+			.map(({ frame, left, top, height }) => ({ page, left, top, width: frame.width, height })),
+	);
+}
+
+/** How far above a table a point selects the column below it, in points. */
+const COLUMN_EDGE = 5;
+
+/** Where the pointer selects a whole row or column of a table. */
+export interface TableEdge {
+	readonly unit: "row" | "column";
+	/** The first cell of the row or column. */
+	readonly cell: PlacedCell;
+}
+
+/** The row right of a point, or the column just below it, of a table of the body. */
+export function tableEdgeAt(layout: Layout, { page, x, y }: PagePoint): TableEdge | undefined {
+	const cells = layout.pages[page]?.cells.filter(({ table }) => table.story.where === null) ?? [];
+	const beside = cells.find(
+		({ column, left, top, height }) => column === 1 && x < left && top <= y && y < top + height,
+	);
+	if (beside !== undefined) return { unit: "row", cell: beside };
+	const below = cells.find(
+		({ row, left, top, frame }) =>
+			row === 1 && top - COLUMN_EDGE <= y && y < top && left <= x && x < left + frame.width,
+	);
+	return below && { unit: "column", cell: below };
+}
+
+/** The cell of a table that is nearest to a point on its page. */
+export function nearestCell(
+	layout: Layout,
+	table: TableBlock,
+	{ page, x, y }: PagePoint,
+): PlacedCell | undefined {
+	const measured = (layout.pages[page]?.cells ?? [])
+		.filter((cell) => cell.table === table)
+		.map((cell) => {
+			const across = distance(x, cell.left, cell.left + cell.frame.width);
+			const down = distance(y, cell.top, cell.top + cell.height);
+			return { cell, away: Math.hypot(across, down) };
+		});
+	return measured.sort((a, b) => a.away - b.away)[0]?.cell;
 }
 
 /** Where the cursor stands: as high as the text before it. */

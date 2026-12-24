@@ -8,6 +8,7 @@ import { commands as pageSetup } from "./features/margins/state.ts";
 import { saveDocument, saveSettings } from "./features/save/state.ts";
 import { commands as selecting } from "./features/selection/state.ts";
 import { commands as spacing } from "./features/spacing/state.ts";
+import { commands as selectingCells } from "./features/table-select/state.ts";
 import { isInTable, startTableChoices, commands as tables } from "./features/tables/state.ts";
 import { commands as text } from "./features/text/state.ts";
 import { commands as tracking } from "./features/track-changes/state.ts";
@@ -44,6 +45,7 @@ const COMMANDS = new Map<string, Command>(
 		...breaking,
 		...pageSetup,
 		...tables,
+		...selectingCells,
 		...undoing,
 		...tracking,
 		"dialog.settings": { run: dialogSettings },

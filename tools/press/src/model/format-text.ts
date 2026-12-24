@@ -143,7 +143,8 @@ function readSelected(document: OpenDocument, selected: Selection): SelectedLook
 		const holdsNone = parts.every(({ from, to }) => from === to);
 		return { acted: looks, shown: looks, holdsNone };
 	}
-	if (!isEmpty(selected)) return { acted: looks, shown: looks, holdsNone: false };
+	const isCursor = selected.kind === "text" && isEmpty(selected);
+	if (!isCursor) return { acted: looks, shown: looks, holdsNone: false };
 	const { block, own } = typingAt(document, selected);
 	const typed = [document.looks.textIn(block, propertiesOf(own))];
 	return { acted: parts.length > 0 ? looks : typed, shown: typed, holdsNone: false };

@@ -3,9 +3,9 @@ import { applyEdit, currentDocument, mode, select, selection } from "./document.
 import type { Change } from "./edit-text.ts";
 import type { OpenDocument } from "./open-document.ts";
 import { withPart } from "./package.ts";
-import { isCell, lengthOf, storyAt } from "./places.ts";
+import { isCell, lengthOf, storyAt, tableAround } from "./places.ts";
 import { withoutProperties } from "./properties.ts";
-import { cursorAt } from "./selection.ts";
+import { cursorAt, cursorPlace } from "./selection.ts";
 import type { CellPlace } from "./split-table.ts";
 import { replaceBlocks, type Story, type TableBlock, type TableRow } from "./stories.ts";
 import { childElements, element, findChild, withChildren, type XmlElement } from "./xml.ts";
@@ -18,15 +18,8 @@ const NOT_COPIED = [
 
 /** The cell that the cursor is in, or undefined outside tables. */
 export function cursorCell(): CellPlace | undefined {
-	const selected = selection();
-	return selected.kind === "text" && isCell(selected.in) ? selected.in : undefined;
-}
-
-/** The table that a cell is in. */
-function tableAround(document: OpenDocument, { in: around, table }: CellPlace): TableBlock {
-	const found = storyAt(document, around ?? null).tables[table - 1];
-	if (found === undefined) throw new Error("The cell is in no table");
-	return found;
+	const where = cursorPlace(selection())?.in ?? null;
+	return isCell(where) ? where : undefined;
 }
 
 /** The text of the cell a step from one, left to right and then down, or undefined past the table's ends. */

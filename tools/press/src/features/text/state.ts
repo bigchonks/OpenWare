@@ -10,6 +10,7 @@ import {
 import type { Command, Commands } from "../../model/command.ts";
 import { applyEdit, currentDocument, mode, selection, typingFormat } from "../../model/document.ts";
 import type { Drawing } from "../../model/drawing.ts";
+import { emptyCells, replaceCells } from "../../model/edit-cells.ts";
 import { cleanText } from "../../model/edit-inline.ts";
 import {
 	type Change,
@@ -22,8 +23,8 @@ import {
 import { readInline } from "../../model/inline.ts";
 import type { AnchoredDrawing, OpenDocument } from "../../model/open-document.ts";
 import { isCell, lengthOf, paragraphAt } from "../../model/places.ts";
-import { isEmpty, rangeOf, type TextSelection } from "../../model/selection.ts";
-import { rangeText } from "../../model/state.ts";
+import { type CellSelection, isEmpty, rangeOf, type TextSelection } from "../../model/selection.ts";
+import { selectedText } from "../../model/state.ts";
 import type { ParagraphBlock } from "../../model/stories.ts";
 import { goToNextCell } from "../../model/table-cells.ts";
 import { applyTyping } from "../../model/typing.ts";
@@ -63,6 +64,12 @@ function typeText(document: OpenDocument, selected: TextSelection, text: string)
 	applyTyping(change, text, typeOverSelection);
 }
 
+/** Types text in the first of the selected cells in place of what they all hold; a tab goes to the next cell. */
+function typeOverCells(document: OpenDocument, { cells }: CellSelection, text: string): void {
+	if (text === "\t") goToNextCell();
+	else applyTyping(replaceCells(document, cells, text, typingFormat()), text, typeOverSelection);
+}
+
 /** The object with a name and the one it is in, if any. */
 function objectNamed(document: OpenDocument, name: string) {
 	const find = (drawing: Drawing): Drawing | undefined => {
@@ -93,12 +100,16 @@ function textOfObject({ stories, paragraph, offset, drawing }: AnchoredDrawing, 
 	};
 }
 
-/** Types text at the cursor, in place of the selected text, or into the object selected. */
+/** Types text at the cursor, in place of the selected text or cells' text, or into the object selected. */
 function typeOverSelection(text: string): void {
 	const document = currentDocument();
 	const selected = selection();
 	if (selected.kind === "text") {
 		typeText(document, selected, text);
+		return;
+	}
+	if (selected.kind === "cells") {
+		typeOverCells(document, selected, text);
 		return;
 	}
 	const [name = "", ...others] = selected.names;
@@ -192,7 +203,11 @@ function deleteSelection(target: Target): void {
 		deleteObjects(selected.names, repeat);
 		return;
 	}
-	const change = deletion(currentDocument(), selected, target);
+	const document = currentDocument();
+	const change =
+		selected.kind === "cells"
+			? { pack: emptyCells(document, selected.cells), selection: selected }
+			: deletion(document, selected, target);
 	if (change !== undefined) applyEdit({ ...change, name: t("change.delete"), repeat });
 }
 
@@ -212,13 +227,13 @@ export { copied };
 /** The selected text as it is copied, which Paste then types too. */
 export function copySelection(): string {
 	const selected = selection();
-	const text = selected.kind === "text" ? rangeText(currentDocument(), rangeOf(selected)) : "";
+	const text = selectedText(currentDocument(), selected);
 	if (text !== "") setCopied(text);
 	return text;
 }
 
-/** Whether text is selected, which Cut and Copy need. */
+/** Whether text or cells are selected, which Cut and Copy need. */
 export function hasSelectedText(): boolean {
 	const selected = selection();
-	return selected.kind === "text" && !isEmpty(selected);
+	return selected.kind === "cells" || (selected.kind === "text" && !isEmpty(selected));
 }

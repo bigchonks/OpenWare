@@ -1,9 +1,16 @@
-import type { HeadlessSession, PressPlace } from "@openware/tool-sdk/headless";
+import type { HeadlessSession, PressCellIn, PressPlace } from "@openware/tool-sdk/headless";
 import { type JSX, onCleanup, onMount } from "solid-js";
 import { selection } from "../../../model/document.ts";
-import { type PagePoint, placeAtPoint, placeInObject } from "../../../model/hit-test.ts";
+import {
+	nearestCell,
+	type PagePoint,
+	placeAtPoint,
+	placeInObject,
+	type TableEdge,
+	tableEdgeAt,
+} from "../../../model/hit-test.ts";
 import type { PlacedObject } from "../../../model/layout.ts";
-import { sameWhere } from "../../../model/places.ts";
+import { cellsApart, sameWhere } from "../../../model/places.ts";
 import { isEmpty } from "../../../model/selection.ts";
 import { currentLayout } from "../../../model/state.ts";
 import { focusDocument } from "../../../shared/focus-document.ts";
@@ -55,11 +62,20 @@ function unitOf(event: MouseEvent, isBesideLine: boolean): string | undefined {
 /** The start of the selection, which Shift and a click and dragging keep. */
 function selectionStart(): PressPlace | undefined {
 	const selected = selection();
+	if (selected.kind === "cells") return { in: selected.anchor, paragraph: 1, offset: 0 };
 	return selected.kind === "text" ? { in: selected.in, ...selected.anchor } : undefined;
 }
 
-/** Selects from one place to another in the same text. */
+/** Selects the cells of a table from one to another. */
+function selectCells(session: HeadlessSession, [from, to]: readonly [PressCellIn, PressCellIn]) {
+	const corners = { ...from, toRow: to.row, toColumn: to.column };
+	void session.run("table.select", { what: "cell", ...corners });
+}
+
+/** Selects from one place to another in the same text, or the cells between two in one table. */
 function selectTo(session: HeadlessSession, from: PressPlace, to: PressPlace): void {
+	const cells = cellsApart(from.in, to.in);
+	if (cells !== undefined) selectCells(session, cells);
 	if (!sameWhere(from.in, to.in)) return;
 	const { in: where, paragraph, offset: start } = from;
 	const range = { paragraph, start, to: to.paragraph, end: to.offset };
@@ -69,7 +85,8 @@ function selectTo(session: HeadlessSession, from: PressPlace, to: PressPlace): v
 /** Whether the right button leaves the selection as it is, for the menu to act on. */
 function keepsSelection(event: MouseEvent): boolean {
 	const selected = selection();
-	return event.button === 2 && selected.kind === "text" && !isEmpty(selected);
+	const isCursor = selected.kind === "text" && isEmpty(selected);
+	return event.button === 2 && selected.kind !== "objects" && !isCursor;
 }
 
 /** What the pointer does on the pages inside `surface`. */
@@ -89,6 +106,11 @@ class PointerSelection {
 		const point = pointUnder(this.surface, event);
 		if (point === undefined || keepsSelection(event)) return;
 		const object = objectUnder(event, point.page);
+		const edge = object === undefined ? tableEdgeAt(currentLayout(), point) : undefined;
+		if (edge !== undefined) {
+			this.pressEdge(event, edge, point);
+			return;
+		}
 		const place = placeAt(point, object);
 		if (place !== undefined) {
 			this.clickText(event, place, object === undefined && isInMargin(point, place));
@@ -114,15 +136,34 @@ class PointerSelection {
 		void this.session.run("object.select", { objects: [object.drawing.name], mode });
 	}
 
-	/** Selects as far as the pointer goes until its button is let go, inside one object or in the body. */
+	/** Selects the row or column beside the pointer, and as many as it is dragged along. */
+	private pressEdge(event: MouseEvent, { unit, cell }: TableEdge, pressed: PagePoint): void {
+		const { table, row, column } = cell;
+		const selectAlong = (point: PagePoint) => {
+			const to = nearestCell(currentLayout(), table, point) ?? cell;
+			const corners = { row, column, toRow: to.row, toColumn: to.column };
+			void this.session.run("table.select", { what: unit, table: table.number, ...corners });
+		};
+		selectAlong(pressed);
+		if (event.button === 0) this.follow(selectAlong);
+	}
+
+	/** Selects as far as the pointer goes, inside one object or in the body. */
 	private startDragging(within: PlacedObject | undefined): void {
+		const from = selectionStart();
+		this.follow((point) => {
+			const to = placeAt(point, within);
+			if (from !== undefined && to !== undefined) selectTo(this.session, from, to);
+		});
+	}
+
+	/** Tells each point that the pointer goes to until its button is let go. */
+	private follow(select: (point: PagePoint) => void): void {
 		this.dragging = new AbortController();
 		const { signal } = this.dragging;
 		const onMove = (event: MouseEvent) => {
 			const point = pointUnder(this.surface, event);
-			const from = selectionStart();
-			const to = point && placeAt(point, within);
-			if (from !== undefined && to !== undefined) selectTo(this.session, from, to);
+			if (point !== undefined) select(point);
 		};
 		document.addEventListener("mousemove", onMove, { signal });
 		document.addEventListener("mouseup", () => this.stop(), { signal });

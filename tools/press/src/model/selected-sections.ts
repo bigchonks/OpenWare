@@ -30,6 +30,7 @@ function touchedPlaces(document: OpenDocument, selected: Selection): Set<number 
 			chosen.map(({ paragraph }) => sectionOf(document, paragraph.story.where, paragraph.number)),
 		);
 	}
+	if (selected.kind === "cells") return new Set([sectionOf(document, selected.head, 1)]);
 	const { in: where, paragraph, to } = rangeOf(selected);
 	const first = sectionOf(document, where, paragraph);
 	const last = sectionOf(document, where, to);

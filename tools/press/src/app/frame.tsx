@@ -11,6 +11,7 @@ import { HorizontalRuler, rulerAction, rulerShown } from "../features/ruler-grid
 import { openSaveAs, requestSave, SaveAsDialog, savingAs } from "../features/save/index.ts";
 import { PointerSurface, SelectionLayer } from "../features/selection/index.ts";
 import { spacingActions } from "../features/spacing/index.ts";
+import { TableHandles, tableSelectMenu } from "../features/table-select/index.ts";
 import {
 	InsertTableDialog,
 	insertingTable,
@@ -118,6 +119,7 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Pres
 	const breaks = createMemo(() => breakActions(props.session, state()));
 	const pageSetup = createMemo(() => pageSetupActions(props.session, state()));
 	const tables = createMemo(() => tableActions(props.session, state()));
+	const tableSelect = tableSelectMenu(props.session);
 	const format = () =>
 		formatMenu({
 			font: font(),
@@ -139,7 +141,7 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Pres
 				<MenuButton label={t("menu.layout")} actions={[breaks().menu, ...pageSetup()]} />
 				<MenuButton label={t("menu.view")} actions={[rulerAction()]} />
 				<Show when={isInTable()}>
-					<MenuButton label={t("tables.menu")} actions={tables().menu} />
+					<MenuButton label={t("tables.menu")} actions={[tableSelect, ...tables().menu]} />
 				</Show>
 				<p class="press-frame__document">{documentName()}</p>
 			</div>
@@ -175,7 +177,12 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Pres
 				<DocumentInput session={props.session}>
 					<PointerSurface session={props.session}>
 						<DocumentPages
-							layer={(page) => <SelectionLayer page={page} />}
+							layer={(page) => (
+								<>
+									<SelectionLayer page={page} />
+									<TableHandles session={props.session} page={page} />
+								</>
+							)}
 							lineLayer={(placed) => <LineMarks placed={placed()} />}
 						/>
 					</PointerSurface>
