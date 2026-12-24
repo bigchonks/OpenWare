@@ -1,52 +1,130 @@
-//! The window: the app's own, with the system's web engine in it. The engine asks this program
-//! for the shell and the app, which come from the bundle, and reaches the website only through
-//! the program, for accounts.
+//! A window with the system's web engine in it, whose pages this program serves. The engine asks
+//! the program for the shell and for the apps, and reaches the website only through the program.
+//! What is shown is a [`Content`]: one app (`crate::app`), or the Openware app (`apps/desktop`).
 
 use std::borrow::Cow;
-use std::collections::HashMap;
 #[cfg(target_os = "linux")]
 use std::path::Path;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
+use openware_native::single::{self, Claim};
 use openware_native::text::{t, t_with};
 use serde_json::json;
 use tao::dpi::LogicalSize;
 use tao::event::{Event, WindowEvent};
 use tao::event_loop::{ControlFlow, EventLoopBuilder, EventLoopProxy};
-use tao::window::{Icon, Window, WindowBuilder};
+use tao::window::{Icon, UserAttentionType, Window, WindowBuilder};
 use wry::http::{Request, Response};
 use wry::{
     NewWindowResponse, PageLoadEvent, RequestAsyncResponder, WebContext, WebView, WebViewBuilder,
 };
 
-use crate::bundle::{App, Bundle};
-use crate::handoff::Handoff;
+use crate::browser;
 use crate::place::{self, Placement};
 use crate::policy::{self, Opened, Site};
-use crate::program::{self, Program};
-use crate::serve::{self, Route, Served};
-use crate::session::{self, Jar};
+use crate::serve::{self, Served};
 use crate::sign_in::{self, Outcome, Waiting};
-use crate::{browser, forward, tile};
-use openware_native::single::{self, Claim};
 
 /// The website's dark background, shown until the page has drawn.
 const BACKGROUND: (u8, u8, u8, u8) = (12, 13, 18, 255);
-const ICON_SIDE: u32 = 64;
 /// How long the program stays after its window closed. The web engine writes what a page stored
 /// a moment after the page stored it, and a program that ends at once loses the last of it.
 const SETTLE: Duration = Duration::from_millis(1500);
-/// Debug builds let a test drive the window through the web engine's automation.
+/// Debug builds let a test drive the window of the app this names through the web engine's
+/// automation. The apps it starts are not driven.
 const AUTOMATION: &str = "OPENWARE_WINDOW_AUTOMATION";
-/// The program looks for a newer version a moment after it opened, and then at this pace.
-const FIRST_CHECK: Duration = Duration::from_secs(5);
-const NEXT_CHECK: Duration = Duration::from_secs(6 * 60 * 60);
 const STATE_CHANGED: &str = "window.dispatchEvent(new Event('openware-window-state'));";
+const CALLS_WAIT: &str = "window.dispatchEvent(new Event('openware-window-calls'));";
 const FILES_WAIT: &str = "window.dispatchEvent(new Event('openware-window-files'));";
 
+/// What a window is and where it keeps its things.
+#[derive(Clone, Debug)]
+pub struct Facts {
+    /// The app's id on the platform.
+    pub id: String,
+    /// The window's title.
+    pub name: String,
+    pub version: String,
+    /// The window's icon: a square of RGBA pixels and its side.
+    pub icon: (Vec<u8>, u32),
+    /// The folder of the engine's data, the window's size and the claim to be the only one.
+    pub folder: PathBuf,
+    /// The window's size the first time.
+    pub size: (u32, u32),
+    /// The address the window opens at.
+    pub home: String,
+}
+
+/// Tells the window things from any thread.
+#[derive(Clone)]
+pub struct Signals(Arc<Mutex<EventLoopProxy<Signal>>>);
+
+impl Signals {
+    fn send(&self, signal: Signal) {
+        if let Ok(proxy) = self.0.lock() {
+            send(&proxy, signal);
+        }
+    }
+
+    /// What the program says of itself changed, and the page should ask again.
+    pub fn changed(&self) {
+        self.send(Signal::Changed);
+    }
+
+    /// Another program asked the page something, and waits.
+    pub fn called(&self) {
+        self.send(Signal::Called);
+    }
+
+    /// The page asks the person something while another window may cover this one.
+    pub fn attention(&self) {
+        self.send(Signal::Attention);
+    }
+
+    /// An update is installed: the new version takes this one's place.
+    pub fn restart(&self) {
+        self.send(Signal::Restart);
+    }
+
+    /// How a sign-in ended that the program made for the page.
+    pub fn signed_in(&self, outcome: Outcome) {
+        self.send(Signal::SignIn(outcome));
+    }
+}
+
+/// What answers a request, now or later from another thread.
+pub struct Responder(RequestAsyncResponder);
+
+impl Responder {
+    pub fn answer(self, served: Served) {
+        self.0.respond(response(served));
+    }
+}
+
+/// What a window shows: its answers to the engine's requests, and what its page asks for.
+pub trait Content: Send + Sync + 'static {
+    /// Answers a request to the shell's origin. `token` marks the top page's own requests.
+    fn shell(self: Arc<Self>, token: &str, request: Request<Vec<u8>>, responder: Responder);
+    /// Answers a request to the apps' origin.
+    fn tool(self: Arc<Self>, request: Request<Vec<u8>>, responder: Responder);
+    /// Takes files given to another start of the program. True when the page should hear of it.
+    fn given(&self, files: Vec<PathBuf>) -> bool;
+    /// Answers what another program of the person's asks of the open window, on a thread of its
+    /// own. None when there is no answer.
+    fn called(&self, _asked: Vec<u8>) -> Option<Vec<u8>> {
+        None
+    }
+    /// Where the page's request for a new window at `address` goes.
+    fn opened(&self, address: &str) -> (Opened, Option<Site>);
+    /// Starts the installed version in this one's place. Returns only when that did not work.
+    fn restart(&self);
+}
+
 enum Signal {
+    /// The person is asked something: the system marks the window until they turn to it.
+    Attention,
     /// Another start of the same app asks for this window.
     Show,
     /// Files were given to the app, and wait for the page.
@@ -54,6 +132,8 @@ enum Signal {
     /// The page closed its window.
     #[cfg(target_os = "linux")]
     Close,
+    /// Another program's call waits for the page.
+    Called,
     /// The page asked for a new window at this address.
     Opened(String),
     SignIn(Outcome),
@@ -71,19 +151,6 @@ fn send(proxy: &EventLoopProxy<Signal>, signal: Signal) {
     let _ = proxy.send_event(signal);
 }
 
-/// A way to signal the window from any thread.
-fn signaller(
-    proxy: &EventLoopProxy<Signal>,
-    signal: fn() -> Signal,
-) -> impl Fn() + Send + Sync + 'static {
-    let proxy = Mutex::new(proxy.clone());
-    move || {
-        if let Ok(proxy) = proxy.lock() {
-            send(&proxy, signal());
-        }
-    }
-}
-
 fn token() -> Option<String> {
     let mut bytes = [0u8; 16];
     getrandom::fill(&mut bytes).ok()?;
@@ -92,8 +159,8 @@ fn token() -> Option<String> {
 
 /// What the page is told before any of its scripts run: that it is in a desktop window, for
 /// which app, and the token that marks its own requests to the program.
-fn introduction(app: &App, token: &str) -> String {
-    let about = json!({"app": app.id, "version": app.version, "token": token});
+fn introduction(facts: &Facts, token: &str) -> String {
+    let about = json!({"app": facts.id, "version": facts.version, "token": token});
     format!(
         "Object.defineProperty(window,'openwareWindow',{{value:Object.freeze({about}),writable:false,configurable:false}});"
     )
@@ -102,6 +169,7 @@ fn introduction(app: &App, token: &str) -> String {
 fn told(outcome: &Outcome) -> String {
     let detail = match outcome {
         Outcome::Code(code) => json!({"code": code}),
+        Outcome::Done => json!({"done": true}),
         Outcome::Cancelled => json!({"error": "cancelled"}),
         Outcome::Timeout => json!({"error": "timeout"}),
         Outcome::Failed => json!({"error": "failed"}),
@@ -119,61 +187,6 @@ fn response(served: Served) -> Response<Cow<'static, [u8]>> {
         *failed.status_mut() = wry::http::StatusCode::INTERNAL_SERVER_ERROR;
         failed
     })
-}
-
-/// What answers the window's requests.
-struct Local {
-    bundle: Arc<Bundle>,
-    program: Arc<Program>,
-    handoff: Arc<Handoff>,
-    folder: PathBuf,
-    token: String,
-    /// The session on each channel's site, read when the channel is first used.
-    sessions: Mutex<HashMap<&'static str, Arc<Mutex<Jar>>>>,
-}
-
-impl Local {
-    fn session(&self) -> Arc<Mutex<Jar>> {
-        let channel = self.program.channel().as_str();
-        let mut sessions = self
-            .sessions
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let kept = sessions.entry(channel).or_insert_with(|| {
-            Arc::new(Mutex::new(Jar::load(session::file(&self.folder, channel))))
-        });
-        Arc::clone(kept)
-    }
-
-    /// Answers the shell's origin. What takes time is answered from a thread of its own.
-    fn shell(&self, request: Request<Vec<u8>>, responder: RequestAsyncResponder) {
-        let environment = self.program.environment();
-        match serve::shell(&self.bundle, environment, &self.token, &request) {
-            Route::Served(served) => responder.respond(response(served)),
-            Route::Api => {
-                let (site, session) = (self.program.site(), self.session());
-                std::thread::spawn(move || {
-                    let served = match site {
-                        Some(site) => forward::forward(&site, &session, &request),
-                        None => forward::unavailable(),
-                    };
-                    responder.respond(response(served));
-                });
-            }
-            Route::Program(path) => {
-                let (program, files) = (Arc::clone(&self.program), Arc::clone(&self.handoff));
-                std::thread::spawn(move || {
-                    let served = files.answer(&path, &request).unwrap_or_else(|| {
-                        match program::asked(&path, &request) {
-                            Ok(asked) => program.answer(asked),
-                            Err(refusal) => refusal,
-                        }
-                    });
-                    responder.respond(response(served));
-                });
-            }
-        }
-    }
 }
 
 #[cfg(target_os = "linux")]
@@ -204,51 +217,57 @@ fn destination(window: &gtk::ApplicationWindow, suggested: &Path) -> Option<Path
     chosen.flatten()
 }
 
-fn icon(app: &App) -> Option<Icon> {
-    Icon::from_rgba(
-        tile::rgba(&app.name, &app.project, ICON_SIDE),
-        ICON_SIDE,
-        ICON_SIDE,
-    )
-    .ok()
+fn icon(facts: &Facts) -> Option<Icon> {
+    let (pixels, side) = &facts.icon;
+    Icon::from_rgba(pixels.clone(), *side, *side).ok()
 }
 
-fn window_builder(app: &App, placement: Placement) -> WindowBuilder {
+fn window_builder(facts: &Facts, placement: Placement) -> WindowBuilder {
     let (least_width, least_height) = place::smallest();
     let builder = WindowBuilder::new()
-        .with_title(&app.name)
+        .with_title(&facts.name)
         .with_inner_size(LogicalSize::new(placement.width, placement.height))
         .with_min_inner_size(LogicalSize::new(least_width, least_height))
         .with_maximized(placement.maximized)
-        .with_window_icon(icon(app));
+        .with_window_icon(icon(facts));
     #[cfg(windows)]
     let builder = {
         use tao::platform::windows::WindowBuilderExtWindows;
-        builder.with_taskbar_icon(icon(app))
+        builder.with_taskbar_icon(icon(facts))
     };
     builder
 }
 
 fn web_view(
-    local: Arc<Local>,
+    content: &Arc<impl Content>,
+    facts: &Facts,
     window: &Window,
     context: &mut WebContext,
     proxy: &EventLoopProxy<Signal>,
 ) -> wry::Result<WebView> {
     let (opened, loading) = (proxy.clone(), proxy.clone());
-    let app = local.bundle.app();
-    let files = Arc::clone(&local.bundle);
-    let shell = Arc::clone(&local);
+    let marked = token().ok_or_else(|| {
+        wry::Error::Io(std::io::Error::other(
+            "this computer gives no random numbers",
+        ))
+    })?;
+    let introduced = introduction(facts, &marked);
+    let (shell, tool) = (Arc::clone(content), Arc::clone(content));
     let builder = WebViewBuilder::new_with_web_context(context)
         .with_asynchronous_custom_protocol(
             serve::SHELL_SCHEME.to_owned(),
-            move |_, request, responder| shell.shell(request, responder),
+            move |_, request, responder| {
+                Arc::clone(&shell).shell(&marked, request, Responder(responder));
+            },
         )
-        .with_custom_protocol(serve::TOOL_SCHEME.to_owned(), move |_, request| {
-            response(serve::tool(&files, &request))
-        })
-        .with_url(serve::home(&app.id))
-        .with_initialization_script_for_main_only(introduction(app, &local.token), true)
+        .with_asynchronous_custom_protocol(
+            serve::TOOL_SCHEME.to_owned(),
+            move |_, request, responder| {
+                Arc::clone(&tool).tool(request, Responder(responder));
+            },
+        )
+        .with_url(&facts.home)
+        .with_initialization_script_for_main_only(introduced, true)
         .with_background_color(BACKGROUND)
         .with_devtools(cfg!(debug_assertions))
         .with_new_window_req_handler(move |address, _| {
@@ -350,55 +369,38 @@ fn engine_problem(error: &dyn std::fmt::Display) -> String {
     }
 }
 
-/// Looks for a newer version now and then, without a word when the site cannot be asked.
-fn watch_updates(program: &Arc<Program>) {
-    let program = Arc::clone(program);
-    let _ = std::thread::Builder::new()
-        .name("updates".to_owned())
-        .spawn(move || {
-            std::thread::sleep(FIRST_CHECK);
-            loop {
-                program.check(true);
-                std::thread::sleep(NEXT_CHECK);
-            }
-        });
-}
-
-/// Where the page's request for a new window at `address` goes.
-fn opened(program: &Program, app: &App, address: &str) -> (Opened, Option<Site>) {
-    let site = program.site().and_then(|site| Site::new(&site, &app.id));
-    match &site {
-        Some(known) => (known.opened(address), site),
-        None => (policy::outside(address), None),
-    }
-}
-
-/// Opens the window of the app in `bundle`, with `files` for the app to open, and returns when
-/// it is closed. A second start of the same app gives the first one its files, shows that
-/// window and returns at once.
-pub fn open(bundle: Bundle, files: Vec<PathBuf>) -> Result<(), String> {
-    let bundle = Arc::new(bundle);
-    let app = bundle.app().clone();
-    let folder = crate::cli::folder(&app);
+/// Opens the window and returns when it is closed. `make` gives what it shows, once there is a
+/// window to signal. A second start of the same program gives the first one its `files`, shows
+/// that window and returns at once.
+pub fn open<C: Content>(
+    facts: &Facts,
+    files: Vec<PathBuf>,
+    make: impl FnOnce(Signals) -> Result<Arc<C>, String>,
+) -> Result<(), String> {
+    let (facts, folder) = (facts.clone(), facts.folder.clone());
 
     #[cfg(target_os = "linux")]
-    gtk::glib::set_prgname(Some(format!("openware-{}", app.id)));
+    gtk::glib::set_prgname(Some(match facts.id.as_str() {
+        "openware" => "openware".to_owned(),
+        id => format!("openware-{id}"),
+    }));
     let event_loop = EventLoopBuilder::<Signal>::with_user_event().build();
     let proxy = event_loop.create_proxy();
-    let handoff = Arc::new(Handoff::new(&app.id, &folder));
+    let signals = Signals(Arc::new(Mutex::new(proxy.clone())));
+    let shown: Arc<OnceLock<Arc<C>>> = Arc::default();
     let claim = {
-        let (folder, proxy, handoff) = (folder.clone(), proxy.clone(), Arc::clone(&handoff));
+        let (folder, signals, shown) = (folder.clone(), signals.clone(), Arc::clone(&shown));
         move |files: &[PathBuf]| {
-            let (show, wait) = (
-                signaller(&proxy, || Signal::Show),
-                signaller(&proxy, || Signal::Files),
-            );
-            let handoff = Arc::clone(&handoff);
-            single::claim(&folder, files, move |given| {
-                if handoff.give(given) {
-                    wait();
+            let (signals, given_to, asked_of) =
+                (signals.clone(), Arc::clone(&shown), Arc::clone(&shown));
+            let started = move |given| {
+                if given_to.get().is_some_and(|content| content.given(given)) {
+                    signals.send(Signal::Files);
                 }
-                show();
+                signals.send(Signal::Show);
+            };
+            single::claim_answering(&folder, files, started, move |asked| {
+                asked_of.get()?.called(asked)
             })
         }
     };
@@ -409,36 +411,21 @@ pub fn open(bundle: Bundle, files: Vec<PathBuf>) -> Result<(), String> {
         Err(_) => None,
     };
 
-    handoff.give(files);
-
     #[cfg(windows)]
     crate::loader::place().map_err(|error| engine_problem(&error))?;
-    let program = Arc::new(Program::new(
-        &app,
-        &folder,
-        signaller(&proxy, || Signal::Changed),
-        signaller(&proxy, || Signal::Restart),
-    ));
-    let local = Arc::new(Local {
-        bundle,
-        program: Arc::clone(&program),
-        handoff: Arc::clone(&handoff),
-        folder: folder.clone(),
-        token: token()
-            .ok_or_else(|| t_with("problem.engine", &[("reason", &"no random numbers")]))?,
-        sessions: Mutex::new(HashMap::new()),
-    });
-    let mut placement = place::load(&folder);
-    let window = window_builder(&app, placement)
+    let content = make(signals)?;
+    content.given(files);
+    let _ = shown.set(Arc::clone(&content));
+    let mut placement = place::load(&folder, facts.size);
+    let window = window_builder(&facts, placement)
         .build(&event_loop)
         .map_err(|error| t_with("problem.engine", &[("reason", &error)]))?;
     let mut context = WebContext::new(Some(folder.join("profile")));
-    if cfg!(debug_assertions) && std::env::var_os(AUTOMATION).is_some() {
+    if cfg!(debug_assertions) && std::env::var_os(AUTOMATION).is_some_and(|app| app == *facts.id) {
         context.set_allows_automation(true);
     }
-    let view =
-        web_view(local, &window, &mut context, &proxy).map_err(|error| engine_problem(&error))?;
-    watch_updates(&program);
+    let view = web_view(&content, &facts, &window, &mut context, &proxy)
+        .map_err(|error| engine_problem(&error))?;
 
     let mut waiting: Option<Waiting> = None;
     let mut ending: Option<Instant> = None;
@@ -470,7 +457,7 @@ pub fn open(bundle: Bundle, files: Vec<PathBuf>) -> Result<(), String> {
         if restarting && ending.is_some_and(|end| Instant::now() >= end) {
             // The new version must find the app free, so this one lets go of it first.
             first = None;
-            program.restart();
+            content.restart();
             // Still here: the new version did not start. This one shows the app again.
             first = match claim(&[]) {
                 Ok(Claim::First(first)) => Some(first),
@@ -493,13 +480,19 @@ pub fn open(bundle: Bundle, files: Vec<PathBuf>) -> Result<(), String> {
                 (placement.width, placement.height) = (size.width, size.height);
             }
             Event::UserEvent(Signal::Show) => show(&window),
+            Event::UserEvent(Signal::Attention) => {
+                window.request_user_attention(Some(UserAttentionType::Informational));
+            }
             Event::UserEvent(Signal::Changed) => {
                 let _ = view.evaluate_script(STATE_CHANGED);
             }
             Event::UserEvent(Signal::Files) => {
                 let _ = view.evaluate_script(FILES_WAIT);
             }
-            Event::UserEvent(Signal::Opened(address)) => match opened(&program, &app, &address) {
+            Event::UserEvent(Signal::Called) => {
+                let _ = view.evaluate_script(CALLS_WAIT);
+            }
+            Event::UserEvent(Signal::Opened(address)) => match content.opened(&address) {
                 (Opened::SignIn { challenge }, Some(site)) => {
                     let done = proxy.clone();
                     let began = sign_in::begin(&site, &challenge, move |outcome| {
@@ -531,7 +524,7 @@ pub fn open(bundle: Bundle, files: Vec<PathBuf>) -> Result<(), String> {
             }
             // A page that took the app's place all the same is replaced by the app.
             Event::UserEvent(Signal::Left(address)) => {
-                let _ = view.load_url(&serve::home(&app.id));
+                let _ = view.load_url(&facts.home);
                 if let Opened::Browser(address) = policy::outside(&address) {
                     let _ = browser::open(&address);
                 }
@@ -577,22 +570,21 @@ pub fn tell(title: &str, text: &str) {
 mod tests {
     use super::*;
 
-    fn app() -> App {
-        App {
+    fn facts() -> Facts {
+        Facts {
             id: "pdf-toolkit".to_owned(),
             name: "PDF <Toolkit>".to_owned(),
-            description: String::new(),
-            project: "pdf".to_owned(),
             version: "0.1.7".to_owned(),
-            build: "0".repeat(32),
-            capabilities: Vec::new(),
-            telemetry_events: Vec::new(),
+            icon: (Vec::new(), 0),
+            folder: PathBuf::new(),
+            size: (0, 0),
+            home: String::new(),
         }
     }
 
     #[test]
     fn the_page_is_told_its_app_its_token_and_how_a_sign_in_ended() {
-        let script = introduction(&app(), "00ff");
+        let script = introduction(&facts(), "00ff");
         assert!(
             script.contains(
                 r#"Object.freeze({"app":"pdf-toolkit","token":"00ff","version":"0.1.7"})"#

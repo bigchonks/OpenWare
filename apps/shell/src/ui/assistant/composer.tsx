@@ -4,7 +4,7 @@ import { formatCount, formatRenewal } from "../../format.ts";
 import { router } from "../../router.ts";
 import { account } from "../../services/account.ts";
 import { conversation } from "../../services/assistant/conversation.ts";
-import { desktopWindow } from "../../services/desktop-window.ts";
+import { programWindow } from "../../services/desktop-window.ts";
 import { openSignIn } from "../../services/sign-in.ts";
 import { SHELL } from "../../services/source.ts";
 import { toastState } from "../../services/toasts.ts";
@@ -71,7 +71,7 @@ export async function sendRequest(request: string, attached: AppFile[] = []): Pr
 	const signedIn = account.state().status === "signed-in" || (await openSignIn());
 	if (!signedIn || conversation.working()) return false;
 	// Home starts afresh once the last conversation has gone on beside a document.
-	const beside = desktopWindow() !== null || router.route().name === "workspace";
+	const beside = programWindow() !== null || router.route().name === "workspace";
 	if (!beside && conversation.moved()) conversation.clear();
 	conversation.send(request, attached);
 	return true;

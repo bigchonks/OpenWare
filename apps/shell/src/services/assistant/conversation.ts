@@ -155,6 +155,7 @@ export class Conversation {
 			document: this.services.shown(signal),
 			made: this.made,
 			files: this.files,
+			agreed: (question) => this.transcript.ask(question, signal),
 			allowed: (consent, document) => {
 				const key = `${consent.kind} ${document.id}`;
 				const answer =

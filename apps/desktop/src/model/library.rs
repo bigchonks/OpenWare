@@ -49,7 +49,7 @@ fn stamp(file: &Path) -> io::Result<(u64, u64)> {
 }
 
 /// Writes all of `text` to `file` or none of it: a reader never sees half a file.
-pub(crate) fn write_whole(file: &Path, text: &str) -> io::Result<()> {
+pub(crate) fn write_whole(file: &Path, text: impl AsRef<[u8]>) -> io::Result<()> {
     if let Some(folder) = file.parent() {
         std::fs::create_dir_all(folder)?;
     }
@@ -141,7 +141,7 @@ impl Library {
             .iter()
             .map(|(id, app)| (id.clone(), written(app)))
             .collect();
-        write_whole(&self.file, &json!({ "apps": apps }).to_string())
+        write_whole(&self.file, json!({ "apps": apps }).to_string())
     }
 
     /// Brings the list in line with the apps folder and returns the apps whose program changed

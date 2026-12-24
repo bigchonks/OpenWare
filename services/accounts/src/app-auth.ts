@@ -1,5 +1,6 @@
 import {
 	type AccountsContext,
+	bearer,
 	currentToken,
 	publicUser,
 	type Route,
@@ -13,7 +14,8 @@ import { HttpError, json, readJson, stringField } from "./http.ts";
 // user approves it; the shell sends the browser back to the app, on this computer, with a code;
 // the app exchanges the code for a session of its own. The app proves it started the sign-in with
 // a verifier whose SHA-256, the challenge, was approved with it, so the code alone is worth
-// nothing. An app's session reads the account and signs itself out, and does nothing else.
+// nothing. The window of the app shows the shell, whose requests the program passes on with its
+// session (D75), so the session does what a browser's does.
 // The desktop window of a browser app signs in the same way (D62), named by `app` when the user
 // approves, and ends with a browser's session in the window.
 
@@ -31,11 +33,6 @@ export function deviceName(value: unknown): string {
 		.replaceAll(/\s+/g, " ")
 		.trim();
 	return [...name].slice(0, DEVICE_LENGTH).join("").trim() || "Computer";
-}
-
-function bearer(request: Request): string | null {
-	const match = /^Bearer ([A-Za-z0-9_-]{1,128})$/.exec(request.headers.get("Authorization") ?? "");
-	return match?.[1] ?? null;
 }
 
 async function approve(context: AccountsContext, request: Request): Promise<Response> {

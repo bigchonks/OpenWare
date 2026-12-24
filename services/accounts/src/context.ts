@@ -55,14 +55,30 @@ export function publicUser(user: User) {
 	return { id: user.id, displayName: user.displayName, plan: user.plan };
 }
 
-/** The session token the request carries, if any. */
+/** The token of the Openware app's session, which the program sends itself. No browser holds one. */
+export function bearer(request: Request): string | null {
+	const match = /^Bearer ([A-Za-z0-9_-]{1,128})$/.exec(request.headers.get("Authorization") ?? "");
+	return match?.[1] ?? null;
+}
+
+/** The session token the request carries, if any: a browser's cookie, or the Openware app's own. */
 export function currentToken(context: AccountsContext, request: Request): string | undefined {
-	return sessionToken(request, context.config.secureCookies) ?? undefined;
+	return sessionToken(request, context.config.secureCookies) ?? bearer(request) ?? undefined;
+}
+
+/** Who the request is from. Each kind of session counts only as it is carried. */
+export async function currentUser(
+	context: AccountsContext,
+	request: Request,
+): Promise<User | null> {
+	const cookie = sessionToken(request, context.config.secureCookies);
+	if (cookie !== null) return context.store.sessionUser(cookie);
+	const held = bearer(request);
+	return held === null ? null : context.store.appSessionUser(held);
 }
 
 export async function signedIn(context: AccountsContext, request: Request): Promise<User> {
-	const token = currentToken(context, request);
-	const user = token === undefined ? null : await context.store.sessionUser(token);
+	const user = await currentUser(context, request);
 	if (user === null) throw new HttpError(401, "SIGNED_OUT", "Sign in first");
 	return user;
 }

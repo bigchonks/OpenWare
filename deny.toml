@@ -36,7 +36,7 @@ ignore = true
 [bans]
 multiple-versions = "warn"
 wildcards = "deny"
-# The Openware app takes the platform's crate by path, which has no version to pin. Only a crate that
+# The desktop programs take the platform's crates by path, which have no version to pin. Only a crate that
 # is never published may do so.
 allow-wildcard-paths = true
 

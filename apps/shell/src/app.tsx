@@ -13,8 +13,14 @@ import { isDesktop } from "./downloads.ts";
 import { releases } from "./releases.ts";
 import { type Route, router, titleFor } from "./router.ts";
 import { account } from "./services/account.ts";
+import { watchCalls } from "./services/app-link.ts";
 import { signInTarget } from "./services/app-sign-in.ts";
-import { desktopWindow, isToolId } from "./services/desktop-window.ts";
+import {
+	desktopWindow,
+	inOpenwareApp,
+	isToolId,
+	programWindow,
+} from "./services/desktop-window.ts";
 import { openApp } from "./services/open-app.ts";
 import { sessions } from "./services/sessions.ts";
 import { watchWaitingFiles } from "./services/window-handoff.ts";
@@ -22,6 +28,7 @@ import { windowSession } from "./services/window-session.ts";
 import { watchConnection } from "./services/window-sign-in.ts";
 import { AppFrame } from "./ui/frame/app-frame.tsx";
 import { WindowFrame } from "./ui/frame/workspace-frame.tsx";
+import { Launcher } from "./ui/launcher/launcher.tsx";
 import { ModalHost } from "./ui/modal-host.tsx";
 import { AccountPage } from "./ui/pages/account-page.tsx";
 import { AppDetailsPage } from "./ui/pages/app-details-page.tsx";
@@ -167,6 +174,7 @@ export function App() {
 		void account.sync();
 		onCleanup(watchConnection());
 		onCleanup(watchWaitingFiles());
+		onCleanup(watchCalls());
 	});
 
 	return (
@@ -188,14 +196,16 @@ export function App() {
 					</Show>
 				}
 			>
-				<AppFrame inWorkspace={inWorkspace()}>
-					<ReleaseGate>
-						<SitePages />
-					</ReleaseGate>
-				</AppFrame>
+				<Show when={!inOpenwareApp()} fallback={<Launcher />}>
+					<AppFrame inWorkspace={inWorkspace()}>
+						<ReleaseGate>
+							<SitePages />
+						</ReleaseGate>
+					</AppFrame>
+				</Show>
 			</Show>
-			{/* Quick search leads to other apps, which a desktop window does not show. */}
-			<Show when={desktopWindow() === null}>
+			{/* Quick search leads to the site's pages, which a program's window does not show. */}
+			<Show when={programWindow() === null}>
 				<QuickSearch />
 			</Show>
 			<ToastRegion />

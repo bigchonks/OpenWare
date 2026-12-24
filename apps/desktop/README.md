@@ -1,52 +1,62 @@
 # Openware app
 
-The desktop program that lists every app of the openware. It installs, opens, updates and removes the desktop apps. A browser app opens in the browser. One that has a desktop version can be installed too: the same app in a window of its own, which works without a connection. A person can sign in to their Openware account in it; the app works the same signed out. The decision is [D56](../../docs/decisions/0056-openware-app.md).
+A launcher: it installs, updates and removes apps, starts each one in its own window, and has an assistant that works in those windows. It never opens the web version of an app. A person can sign in to their Openware account in it; everything but the assistant works signed out too. The decisions are [D56](../../docs/decisions/0056-openware-app.md) and [D75](../../docs/decisions/0075-the-openware-app-is-a-launcher.md).
 
-The owner writes this program. It is built from the `openware-native` crate ([`packages/native-sdk`](../../packages/native-sdk/README.md)): its controls, its texts, and the checks that decide whether a download is installed.
+The owner writes this program. Its window is the one of the browser apps' desktop versions ([`apps/window`](../window/README.md)), its screen is a page of the shell ([`apps/shell/src/ui/launcher`](../shell/src/ui/launcher)), and the checks that decide whether a download is installed are those of `openware-native` ([`packages/native-sdk`](../../packages/native-sdk/README.md)).
 
 ## What it does
 
-| Action | Result |
+| Action | Where | Result |
+|---|---|---|
+| **Open** | An installed app's icon | Starts the installed program, or brings its window to the front. A dot marks an app that is open |
+| **Install** | The list of apps that are not installed | Downloads the app for this computer, checks the owner's signature and the SHA-256, and puts the program in the apps folder. Adds the app to the application menu, and leaves the app's record beside it (see [Files between apps](#files-between-apps)) |
+| **Update**, **Update all** | The icon's right-click menu, and the bar at the top | Replaces an installed app with the newer version the platform offers |
+| **Show in folder** | The icon's right-click menu | Opens the app's folder in the system's file manager |
+| **Uninstall** | The icon's right-click menu | Removes the app's folder and its application menu entry. The app's own settings stay |
+| **Preferences** | The bar at the top | The channel (Stable follows production, Preview follows staging), the Openware app's own update, and whether installed apps get an application menu entry |
+| **Account** | The person's name | Opens the account page in the browser, or signs out |
+
+The app asks the platform when it opens and every 30 minutes while it is open. It installs only on request and runs only while its window is open. A second start shows the window that is open.
+
+## The assistant
+
+The person types what they want at the bottom of the window. The conversation is the shell's ([D72](../../docs/decisions/0072-an-assistant-that-works-in-the-apps.md)); the work happens in the apps' own windows:
+
+1. The assistant opens the app it needs. When the app is not installed, it asks the person before it installs it.
+2. The program passes each request to the app (`src/model/link.rs`). A browser app's window takes it through `openware_native::single` and gives it to its page ([Calls from the Openware app](../window/README.md#calls-from-the-openware-app)). A native tool takes it through its `mcp` command, once the person has let the assistant in. The name of the tool's own folder comes from that server.
+3. The assistant asks before it changes a document it did not make. A window that opened on earlier work counts as the person's own.
+
+## How the window is served
+
+The program carries the built shell after itself in the same file, in the bundle the desktop window reads ([The app inside](../window/README.md)). It answers its window's requests as the desktop window does, with these differences (`src/hub.rs`):
+
+| Address | Answer |
 |---|---|
-| **Install** | Downloads the app for this computer, checks the owner's signature and the SHA-256, and puts the program in the apps folder. Adds the app to the application menu, and leaves the app's record beside it (see [Files between apps](#files-between-apps)). A browser app's desktop version installs the same way. See [Browser apps as desktop apps](#browser-apps-as-desktop-apps). |
-| **Open** | Starts an installed app. A browser app that is not installed opens in the browser. |
-| **Open in Browser** | Opens an installed browser app in the browser. |
-| **Update**, **Update All** | Replaces an installed app with the newer version the platform offers. |
-| **Uninstall** | Removes the app's folder and its application menu entry. The app's own settings stay. |
-| **Details** | The installed and the latest version, the download size and what each version added and fixed. |
-| **Open App Page** | The app's page on the website. |
-| **Update and Restart** | Installs the Openware app's own update and starts the new version. |
-| **Sign In** | Opens the website in the browser to sign in, and signs the Openware app in once the person has agreed there. See [Signing in](#signing-in). |
-| **Manage Account** | Opens the account's page on the website. |
-| **Sign Out** | Forgets the session on this computer and ends it at the accounts service. |
+| `/releases/current.json` | The apps the platform offers and the installed ones, with their names, colours and the files they open. It names no builds: the window shows no app |
+| `/api/*` | The account service of the channel's website, with the program's own session |
+| `GET /window/state`, `POST /window/updates/check`, `/updates/install`, `/channel` | The Openware app's own version, channel and updates, as in the desktop window |
+| `GET /window/library` | Every app, where it stands on this computer, what is being done to it, whether it is open and whether the assistant may work in it |
+| `POST /window/library/install`, `/uninstall`, `/start`, `/reveal`, `/agents` | `{"id": "<app id>"}` does that to one app; `agents` lets the assistant into it. The answer is the library as it is now; the work goes on beside |
+| `POST /window/library/refresh`, `/window/library/shortcuts` | Asks the platform again; `{"on": true}` gives installed apps a menu entry |
+| `POST /window/apps/<app id>` | Passes the body, one call of the assistant, to the app's window and gives its answer |
+| `POST /window/attention` | Has the system mark the window, for a question that another window may cover |
+| `POST /window/sign-in`, `/sign-in/again`, `/sign-in/cancel` | Starts a sign-in in the browser, opens the browser again, gives up. The page hears how it ended with the event `openware-window-sign-in` |
 
-The side of the window has **All apps**, **Desktop apps**, **Browser apps**, **Installed** and **Updates**, and the account and **Preferences** at its end. Signed out, the account is the **Sign In** button. Signed in, it is the person's initials, name and plan, with a menu that has **Manage Account** and **Sign Out**. The **File** menu has the same actions. Each app is a card: its tile and name, what it is for, where it stands, and the action that fits (Install, Update or Open). A browser app's card has **Open**, and **Install** beside it while the app is not installed and the platform has its desktop version for this computer. The card's menu has **Details**, **Open App Page**, and for an installed app **Open in Browser** (browser apps), **Show in Folder** and **Uninstall**. An installed browser app is listed under **Browser apps** and **Installed**, and under **Updates** when the platform offers a newer version. **Preferences** holds the language, the channel (Stable follows production, Preview follows staging) and whether installed apps get an application menu entry.
-
-The window is dark only and wears the website's look ([D57](../../docs/decisions/0057-dark-shell-and-similar-search.md)): the same tokens, the same gradient around the search, and each card lit in the colour of its app's tile.
-
-**Search apps** finds apps as the website's search does. Every word must fit the app: in its name, description or project, as a typing mistake of one of their words, or through a topic. A topic lists the words for a kind of work and the well-known programs for it, so `audacity` finds the audio apps, and such a card says **Similar to Audacity**. Ctrl+F moves the keyboard focus to the search. The topics are the website's file, `apps/shell/src/search-topics.json`, and both searches pass the cases in `apps/shell/src/search-cases.json`.
-
-The app asks the platform when it opens, every 30 minutes while it is open and on **File > Check for Updates**. It installs only on request and runs only while its window is open.
-
-The window never waits for the platform to list the apps. It keeps the platform's last answer for each channel and lists the apps from it the moment it opens, with the time of that answer in the status bar. The app list, the Openware app's own update and the versions of apps that updated themselves are then asked for beside each other, and each shows as soon as it is known. Only the very first start has nothing to list until the platform answers. An answer the app cannot read never replaces the kept one.
+The program tells the page that something changed with the event `openware-window-state`.
 
 ## Browser apps as desktop apps
 
-A browser app can have a desktop version: the desktop window (`apps/window`) with the app's files inside, so it works without a connection ([D62](../../docs/decisions/0062-desktop-windows-for-browser-apps.md)). The platform releases it as the app's own signed download, and the catalog lists such an app with both `open`, its address in the browser, and `downloads`. A browser app without a download for this computer, or with one the Openware app cannot verify, only opens in the browser.
-
-**Install** on such an app:
+A browser app's desktop version is the desktop window with the app's files inside ([D62](../../docs/decisions/0062-desktop-windows-for-browser-apps.md)). **Install** on such an app:
 
 1. Downloads the app's download, checks the owner's signature for the app's id and version and the SHA-256, and puts the program in the app's folder: `<apps folder>/<id>/<id>` (`<id>.exe` on Windows). This is the path every desktop app takes.
 2. Has the program draw the app's tile (`<program> icon <file>`), as `icon.png` on Linux and `icon.ico` on Windows, and adds the app to the application menu with that icon. The entry names the window's class, `openware-<id>`, and passes no files.
-3. Tells the program which channel to follow (`<program> channel stable|preview`): the website its account is on and where its own updates come from. It is the channel the Openware app follows. Changing the channel in **Preferences** tells every installed app of this kind.
+3. Tells the program which channel to follow (`<program> channel stable|preview`): the website its account is on and where its own updates come from. Changing the channel tells every installed app of this kind.
 
-A program that does not draw its icon or take its channel within five seconds is installed all the same. **Update** does the three steps again. The installed program also updates itself, as every desktop app does, after which the Openware app asks it which version it is (`<program> version`).
-
-On Linux the window needs the system library WebKitGTK 4.1. When the installed program cannot say its version, the install is kept and the card says which package to install.
+A program that does not draw its icon or take its channel within five seconds is installed all the same. **Update** does the three steps again. The installed program also updates itself, after which the Openware app asks it which version it is (`<program> version`).
 
 ## Signing in
 
-Signing in is optional, and it signs in the Openware app only. An installed app is never given the session.
+Signing in is optional. It signs in the Openware app and every installed browser app on the computer, which read the session from the Openware app's folder (`apps/window/src/shared.rs`) when it belongs to the website they follow.
 
 The person signs in on the website, with whichever way their account uses (Google or a password). The Openware app never sees a password.
 
@@ -55,12 +65,12 @@ The person signs in on the website, with whichever way their account uses (Googl
 3. The person signs in there and agrees. The website sends the browser back to the app with a code that works once.
 4. The app trades the code for a session of its own (`POST <site>/api/auth/app/token`), with the secret only it holds, and sends the browser on to a page that says how it went.
 
-While the app waits, a dialog shows the link with **Copy Link** and **Open Browser Again**, for a browser that did not open. The app gives up after 5 minutes or on **Cancel**. A request that does not carry the sign-in's state is refused, so no other page or program on the computer can end the sign-in.
+While the app waits, a dialog can open the browser again. The app gives up after 5 minutes or on **Cancel**. A request that does not carry the sign-in's state is refused, so no other page or program on the computer can end the sign-in.
 
 - **What is kept.** The session's token, the site it belongs to and the person's name and plan, in `account.json` in the app's settings folder. On Linux only the owner can read the file (mode `0600`). On Windows it is in the person's own folder, which other users cannot read.
-- **Where the token goes.** Only to the site it came from, over HTTPS, and only to `GET /api/app/account` and `POST /api/app/sign-out`. A session kept for a site this build was not made for is not used.
+- **Where the token goes.** Only to the site it came from, over HTTPS, with the requests the window makes to the account service. No page sees it. A session kept for a site this build was not made for is not used.
 - **Checks.** The app asks the accounts service whether the session still holds when it opens and with each check for updates. A session the service has ended is forgotten, and the app says so. When the service cannot be reached the session is kept, so the app works offline.
-- **Signing out.** The session is forgotten on this computer at once. If the accounts service cannot be told, its side of the session ends by itself.
+- **Signing out.** The session is forgotten on this computer at once, for the installed apps too. Signing out in one of those apps does the same. If the accounts service cannot be told, its side of the session ends by itself.
 
 ## Files between apps
 
@@ -78,7 +88,7 @@ An installed app can send a file to another installed app, which opens with it (
 | Application menu entries | Start menu, folder **Openware** | `~/.local/share/applications/openware-<id>.desktop` |
 | Preferences and the list of installed apps | `%LOCALAPPDATA%\openware\` | `~/.local/state/openware/` |
 | The signed-in session, `account.json` | `%LOCALAPPDATA%\openware\` | `~/.local/state/openware/` |
-| The platform's last answer for each channel, `catalog-stable.json` and `catalog-preview.json` | `%LOCALAPPDATA%\openware\` | `~/.local/state/openware/` |
+| The platform's last answer for each channel, `catalog-<channel>.json` | `%LOCALAPPDATA%\openware\` | `~/.local/state/openware/` |
 | An installed browser app: its program and its icon | `%LOCALAPPDATA%\openware\apps\<id>\` | `~/.local/share/openware/apps/<id>/` |
 
 Nothing needs administrator rights. `OPENWARE_APPS_HOME`, `OPENWARE_MENU_HOME` and `OPENWARE_AGENT_HOME` name other folders, which the tests use.
@@ -107,45 +117,46 @@ An `APP` is an app's id, as `list` shows it. `update` without an id updates ever
 |---|---|
 | `src/main.rs` | The entry point: the command line when the arguments name a mode, the window otherwise |
 | `src/cli.rs` | The command line |
-| `src/model/` | Everything without a window: folders, preferences, the list of installed apps, the platform's kept answer (`catalog.rs`), the session that installs and removes, the account (`account.rs`), browser apps as desktop apps (`window.rs`), application menu entries, the search. No interface code. |
-| `src/app/` | The window, built from `openware_native::ui`. `paint.rs` holds what the app paints itself: the gradient, the glows and the Openware mark. |
-| `locales/` | One catalog for each of Openware's languages ([languages](../../docs/languages.md)) |
+| `src/hub.rs` | The window: what the program answers its page |
+| `src/model/` | Everything without a window: folders, preferences, the list of installed apps, the platform's kept answers (`catalog.rs`), calls to the apps' windows (`link.rs`), the session that installs and removes, the account (`account.rs`), browser apps as desktop apps (`window.rs`) and application menu entries |
+| `apps/shell/src/ui/launcher/`, `apps/shell/src/services/library.ts`, `app-link.ts` and `assistant/installed.ts` (repository) | The screen, and the assistant's side of the installed apps |
+| `locales/` | The command line's texts and the program's problems, one catalog for each of Openware's languages ([languages](../../docs/languages.md)) |
 | `tests/cli.rs` | The real program against a platform on this computer, with downloads signed by a test key. For signing in, the test plays the browser and the accounts service |
 | `tests/texts.rs` | Every text the source asks for is in `en.json`, and every language has the same texts |
-| `tests/harness/openware-app.spec.ts` (repository root) | The window, used through the accessibility interface |
+| `tests/accounts/openware-app.spec.ts` (repository) | The window: signing in, the assistant installing an app and working in its window, and an installed app without the website |
 
 ## Build and test
 
-The crate is its own Cargo workspace and builds offline from `target/native-vendor`, like a native tool:
+The crate is its own Cargo workspace. It builds offline with the desktop window's Cargo configuration, from `target/window-vendor` and into `target/window`: the window's lockfile has every crate it needs, and the two programs share what is built:
 
 ```sh
-bash scripts/native-vendor.sh
-cargo test --config apps/desktop/.cargo/config.toml --offline --manifest-path apps/desktop/Cargo.toml
-cargo clippy --config apps/desktop/.cargo/config.toml --offline --manifest-path apps/desktop/Cargo.toml --all-targets -- -D warnings
+bash scripts/window-vendor.sh
+cargo test --config apps/window/.cargo/config.toml --offline --manifest-path apps/desktop/Cargo.toml
+cargo clippy --config apps/window/.cargo/config.toml --offline --manifest-path apps/desktop/Cargo.toml --all-targets -- -D warnings
 cargo fmt --check --manifest-path apps/desktop/Cargo.toml
 (cd apps/desktop && cargo deny --locked --config ../../deny.toml check)
 ```
 
-The window has a test of its own, which opens the debug build in a desktop session against a platform of the test's and uses it through the accessibility interface: it installs a desktop app and a browser app, opens the browser app in its window, searches by an app's own words and by a well-known program, opens the preferences, updates, signs in and out, and removes both apps.
+The window has a test of its own, which opens the debug build in WebKitGTK, in a display of its own ([what it needs](../window/README.md#build-and-test)):
 
 ```sh
-cargo build --config apps/desktop/.cargo/config.toml --offline --manifest-path apps/desktop/Cargo.toml
-OPENWARE_NATIVE_APP=$PWD/target/native/debug/openware-desktop OPENWARE_BROWSERS=native \
-  OPENWARE_FILES=tests/harness/openware-app.spec.ts OPENWARE_REPORT=/tmp/openware-app.json \
-  bash tests/harness/native-session.sh -- pnpm exec playwright test -c tests/harness/playwright.config.ts
+cargo build --config apps/window/.cargo/config.toml --offline --manifest-path apps/desktop/Cargo.toml
+cargo build --config apps/window/.cargo/config.toml --offline --manifest-path apps/window/Cargo.toml
+pnpm exec playwright test tests/accounts/openware-app.spec.ts --project chromium
 ```
 
-`cargo run` opens the window. A build that was not packaged knows no platform, so it lists only installed apps. To try it against a platform, give a debug build the test settings of [`openware-native`](../../packages/native-sdk/README.md#test-settings) in the file `OPENWARE_UPDATE_TEST` names.
+A build without a bundle after it says that it holds no app: `services/platform/src/local/window-bundle-cli.ts --tool openware` writes one. A build that was not packaged knows no platform, so it lists only installed apps. To try it against a platform, give a debug build the test settings of [`openware-native`](../../packages/native-sdk/README.md#test-settings) in the file `OPENWARE_UPDATE_TEST` names.
 
 ## Package and publish
 
 ```sh
+pnpm --filter @openware/shell build
 scripts/openware-package.sh --environments <environments.json> --public-key <public key>
 pnpm --filter @openware/releases publish:local --only openware
 ```
 
-The first command writes `apps/desktop/dist`: one download per system, `downloads.json` and `version.txt`. The environments file gives the two update sites, and the key signs the downloads. Use the key the desktop tools are signed with: the Openware app installs only what that key signed.
+The second command writes `apps/desktop/dist`: one download per system, `downloads.json` and `version.txt`. The environments file gives the two update sites, and the key signs the downloads. Use the key the desktop tools are signed with: the Openware app installs only what that key signed.
 
-The second command uploads that build and adds the entry `openware` to the staging release, keeping every other entry. It reaches production with the next promotion. See [platform.md](../../docs/platform.md#the-openware-app).
+The third command uploads that build and adds the entry `openware` to the staging release, keeping every other entry. It reaches production with the next promotion. See [platform.md](../../docs/platform.md#the-openware-app).
 
-The version is `major.minor` from `Cargo.toml`, then the number of commits that changed the app's folder, the `openware-native` crate, the theme, the search topics, the toolchain or the packaging scripts.
+The version is `major.minor` from `Cargo.toml`, then the number of commits that changed what the app is built from: its folder, the desktop window, the shell and the packages they use.

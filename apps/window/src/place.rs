@@ -15,22 +15,13 @@ pub struct Placement {
     pub maximized: bool,
 }
 
-impl Default for Placement {
-    fn default() -> Self {
-        Self {
-            width: 1280,
-            height: 800,
-            maximized: false,
-        }
-    }
-}
-
 /// The smallest size the window takes.
 pub const fn smallest() -> (u32, u32) {
     SMALLEST
 }
 
-pub fn load(folder: &Path) -> Placement {
+/// The placement `folder` keeps, or one of the size `first`.
+pub fn load(folder: &Path, first: (u32, u32)) -> Placement {
     let read = || {
         let text = std::fs::read_to_string(folder.join(FILE)).ok()?;
         let kept: Value = serde_json::from_str(&text).ok()?;
@@ -48,7 +39,11 @@ pub fn load(folder: &Path) -> Placement {
                 .unwrap_or(false),
         })
     };
-    read().unwrap_or_default()
+    read().unwrap_or(Placement {
+        width: first.0,
+        height: first.1,
+        maximized: false,
+    })
 }
 
 /// Keeps the placement. One that cannot be kept only means the default next time.
@@ -62,22 +57,29 @@ pub fn save(folder: &Path, placement: Placement) {
 mod tests {
     use super::*;
 
+    const FIRST: (u32, u32) = (980, 680);
+
     #[test]
     fn a_placement_is_kept_and_a_wrong_one_is_the_default() {
         let folder =
             std::env::temp_dir().join(format!("openware-window-place-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
-        assert_eq!(load(&folder), Placement::default());
+        let first = Placement {
+            width: 980,
+            height: 680,
+            maximized: false,
+        };
+        assert_eq!(load(&folder, FIRST), first);
         let kept = Placement {
             width: 900,
             height: 700,
             maximized: true,
         };
         save(&folder, kept);
-        assert_eq!(load(&folder), kept);
+        assert_eq!(load(&folder, FIRST), kept);
         std::fs::write(folder.join(FILE), r#"{"width": 1, "height": 99999999}"#).unwrap();
         assert_eq!(
-            load(&folder),
+            load(&folder, FIRST),
             Placement {
                 width: 480,
                 height: 16_384,
@@ -85,7 +87,7 @@ mod tests {
             }
         );
         std::fs::write(folder.join(FILE), "not json").unwrap();
-        assert_eq!(load(&folder), Placement::default());
+        assert_eq!(load(&folder, FIRST), first);
         std::fs::remove_dir_all(&folder).unwrap();
     }
 }

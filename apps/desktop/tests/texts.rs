@@ -10,28 +10,10 @@ use std::path::Path;
 use serde_json::Value;
 
 const ROOT: &str = env!("CARGO_MANIFEST_DIR");
+/// The texts of the window itself, which `openware-window` asks for.
+const WINDOW: [&str; 3] = ["problem.webview2", "problem.engine", "save.title"];
 /// What a key of the catalog starts with.
-const FAMILIES: [&str; 19] = [
-    "about.",
-    "account.",
-    "action.",
-    "app.",
-    "apps.",
-    "channel.",
-    "cli.",
-    "details.",
-    "empty.",
-    "facts.",
-    "menu.",
-    "own.",
-    "preferences.",
-    "problem.",
-    "remove.",
-    "row.",
-    "search.",
-    "section.",
-    "status.",
-];
+const FAMILIES: [&str; 5] = ["account.", "app.", "cli.", "problem.", "save."];
 
 type Catalog = BTreeMap<String, Value>;
 
@@ -102,8 +84,6 @@ fn every_text_the_source_asks_for_is_in_the_english_catalog() {
         .collect();
     assert!(missing.is_empty(), "not in locales/en.json: {missing:?}");
     for built in [
-        "channel.stable",
-        "channel.preview",
         "cli.state.browser",
         "cli.state.available",
         "cli.state.installed",
@@ -114,7 +94,10 @@ fn every_text_the_source_asks_for_is_in_the_english_catalog() {
         "cli.done.update",
         "cli.done.uninstall",
         "cli.done.open",
-    ] {
+    ]
+    .into_iter()
+    .chain(WINDOW)
+    {
         assert!(english.contains_key(built), "{built}");
     }
 }
@@ -122,10 +105,11 @@ fn every_text_the_source_asks_for_is_in_the_english_catalog() {
 #[test]
 fn the_english_catalog_holds_no_text_the_source_never_shows() {
     let used = keys_in_source();
-    let built = ["channel.", "cli.state.", "cli.done."];
+    let built = ["cli.state.", "cli.done."];
     let unused: Vec<_> = catalog("en")
         .into_keys()
-        .filter(|key| !used.contains(key) && !built.iter().any(|start| key.starts_with(start)))
+        .filter(|key| !used.contains(key) && !WINDOW.contains(&key.as_str()))
+        .filter(|key| !built.iter().any(|start| key.starts_with(start)))
         .collect();
     assert!(unused.is_empty(), "never shown: {unused:?}");
 }

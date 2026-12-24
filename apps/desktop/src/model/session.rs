@@ -4,7 +4,6 @@
 //! window makes them on worker threads. The state is only ever locked for a moment.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::process::Child;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::SystemTime;
@@ -13,6 +12,8 @@ use openware_native::handoff;
 use openware_native::text::{t, t_with};
 use openware_native::updates::{Channel, Check, Listed, Progress, Update, UpdateError, Updater};
 
+use openware_window::browser;
+
 use super::account::{self, Account, Attempt, Checked, Kept, Problem};
 use super::catalog;
 use super::folders::{Folders, is_app_id};
@@ -20,7 +21,7 @@ use super::library::{Installed, Library};
 use super::preferences::Preferences;
 use super::rows::{Row, Standing, rows};
 use super::shortcuts::Entry;
-use super::{launch, probe, shortcuts, window};
+use super::{launch, link, probe, shortcuts, window};
 
 /// What is being done to an app.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -41,10 +42,8 @@ pub enum Own {
 
 /// A sign-in that waits for the browser.
 struct Signing {
-    /// The page the browser was sent to, on `channel`'s site.
-    path: String,
+    /// The page the browser was sent to.
     address: String,
-    channel: Channel,
     cancelled: Arc<AtomicBool>,
 }
 
@@ -63,7 +62,7 @@ struct State {
     failures: BTreeMap<String, String>,
     notices: BTreeMap<String, String>,
     own: Own,
-    started: Vec<(String, Child)>,
+    running: BTreeSet<String>,
 }
 
 impl State {
@@ -98,7 +97,7 @@ pub struct View {
     pub failures: BTreeMap<String, String>,
     /// What an installed app still needs before it opens, until it is installed again.
     pub notices: BTreeMap<String, String>,
-    /// The apps started from this run that are still open.
+    /// The installed apps that are open, whoever opened them.
     pub running: BTreeSet<String>,
     pub preferences: Preferences,
     pub own: Own,
@@ -167,7 +166,7 @@ impl Session {
             failures: BTreeMap::new(),
             notices: BTreeMap::new(),
             own: Own::Current,
-            started: Vec::new(),
+            running: BTreeSet::new(),
         };
         state.recall(&folders, &own);
         state.list(&folders);
@@ -195,6 +194,23 @@ impl Session {
         result
     }
 
+    /// The website of the channel the person follows, when this build knows one.
+    pub fn site(&self) -> Option<String> {
+        let channel = self.state().preferences.channel;
+        self.own.shell(channel).map(str::to_owned)
+    }
+
+    /// The channels this build knows a website for.
+    pub fn channels(&self) -> Vec<Channel> {
+        let known = [Channel::Stable, Channel::Preview].into_iter();
+        known.filter(|c| self.own.shell(*c).is_some()).collect()
+    }
+
+    /// The session kept for `site`. One for another site is not sent there.
+    pub fn session_at(&self, site: &str) -> Option<Kept> {
+        self.state().kept.clone().filter(|kept| kept.site() == site)
+    }
+
     pub fn folders(&self) -> &Folders {
         &self.folders
     }
@@ -209,11 +225,41 @@ impl Session {
         self.own.supported()
     }
 
+    /// Looks which installed apps are open, and whether an app signed the person out or in: the
+    /// apps use this session too. The window hears of a change.
+    pub fn look(&self) {
+        let ids: Vec<String> = self
+            .state()
+            .library
+            .iter()
+            .map(|(id, _)| id.clone())
+            .collect();
+        let is_open = |id: &String| link::is_open(id, &self.folders.app_file(id));
+        let open: BTreeSet<String> = ids.into_iter().filter(is_open).collect();
+        let changed = {
+            let mut state = self.state();
+            // Read under the lock, so a sign-in that ends now is not taken for a sign-out.
+            let kept = account::load(&self.folders.state);
+            let same = |one: &Kept, other: &Kept| one.same_session(other);
+            let signed_out = state.kept.is_some()
+                && !kept
+                    .as_ref()
+                    .zip(state.kept.as_ref())
+                    .is_some_and(|(a, b)| same(a, b));
+            if signed_out {
+                state.kept = kept;
+            }
+            let changed = signed_out || state.running != open;
+            state.running = open;
+            changed
+        };
+        if changed {
+            (self.wake)();
+        }
+    }
+
     pub fn view(&self) -> View {
-        let mut state = self.state();
-        state
-            .started
-            .retain_mut(|(_, child)| matches!(child.try_wait(), Ok(None)));
+        let state = self.state();
         View {
             rows: state.rows.clone(),
             loading: state.loading,
@@ -222,7 +268,7 @@ impl Session {
             busy: state.busy.clone(),
             failures: state.failures.clone(),
             notices: state.notices.clone(),
-            running: state.started.iter().map(|(id, _)| id.clone()).collect(),
+            running: state.running.clone(),
             preferences: state.preferences.clone(),
             own: state.own.clone(),
             account: state.kept.as_ref().map(|kept| kept.account.clone()),
@@ -377,16 +423,24 @@ impl Session {
     /// Installs the app, or updates it to the version the platform offers, and returns that
     /// version. Only a download the owner signed for this app is ever installed.
     pub fn install(&self, id: &str) -> Result<String, String> {
+        let row = self.begin_install(id)?;
+        self.finish_install(&row)
+    }
+
+    /// The first half of [`Session::install`]: from now on the app shows as being installed.
+    pub fn begin_install(&self, id: &str) -> Result<Row, String> {
         let row = self.known(id)?;
-        self.begin(
-            &row,
-            Activity::Installing(Progress {
-                received: 0,
-                total: row.size,
-            }),
-        )?;
-        let outcome = self.install_now(&row);
-        self.end(id, outcome)
+        let progress = Progress {
+            received: 0,
+            total: row.size,
+        };
+        self.begin(&row, Activity::Installing(progress))?;
+        Ok(row)
+    }
+
+    pub fn finish_install(&self, row: &Row) -> Result<String, String> {
+        let outcome = self.install_now(row);
+        self.end(&row.id, outcome)
     }
 
     fn install_now(&self, row: &Row) -> Result<String, String> {
@@ -397,9 +451,8 @@ impl Session {
         let file = self.folders.app_file(&row.id);
         let kept = self.state().library.get(&row.id).cloned();
         let version = kept.as_ref().and_then(|app| app.version.as_deref());
-        // A browser app's desktop version is the app in a window of its own.
-        let window = listed.open.is_some();
-        let unavailable = if window {
+        let browser = listed.open.is_some();
+        let unavailable = if browser {
             "problem.browser"
         } else {
             "problem.elsewhere"
@@ -431,6 +484,8 @@ impl Session {
             .map_err(|error| install_problem(&row.name, &error))?;
         self.record(&row.id, listed, &update.version);
         let mut notice = None;
+        // A native tool can have a page in the browser too: only a window carries its app.
+        let window = link::is_window(&file);
         if window {
             // The window draws its app's tile for the menu, and follows the Openware app's channel.
             // One that does neither is installed all the same: its entry then has no icon, and it
@@ -487,13 +542,23 @@ impl Session {
     /// Removes the app's program, its folder and its entry in the application menu. The app's
     /// own settings stay, as they do when an app is removed by hand.
     pub fn uninstall(&self, id: &str) -> Result<(), String> {
+        let row = self.begin_uninstall(id)?;
+        self.finish_uninstall(&row)
+    }
+
+    /// The first half of [`Session::uninstall`]: from now on the app shows as being removed.
+    pub fn begin_uninstall(&self, id: &str) -> Result<Row, String> {
         let row = self.known(id)?;
         if !row.standing.on_disk() {
             return Err(named("problem.absent", &row.name));
         }
         self.begin(&row, Activity::Removing)?;
-        let outcome = self.uninstall_now(&row);
-        self.end(id, outcome)
+        Ok(row)
+    }
+
+    pub fn finish_uninstall(&self, row: &Row) -> Result<(), String> {
+        let outcome = self.uninstall_now(row);
+        self.end(&row.id, outcome)
     }
 
     fn uninstall_now(&self, row: &Row) -> Result<(), String> {
@@ -536,30 +601,12 @@ impl Session {
         }
         let child = launch::start(&self.folders.app_file(&row.id))
             .map_err(|error| detailed("problem.start", &row.name, &error))?;
-        self.state().started.push((row.id.clone(), child));
+        // Waited for on a thread of its own, so an ended app leaves nothing behind.
+        std::thread::spawn(move || {
+            let mut child = child;
+            let _ = child.wait();
+        });
         Ok(())
-    }
-
-    /// Opens a browser app in the browser, also when it is installed.
-    pub fn open_in_browser(&self, id: &str) -> Result<(), String> {
-        let row = self.known(id)?;
-        let listed = row.listed.as_ref().filter(|listed| listed.open.is_some());
-        let listed = listed.ok_or_else(|| named("problem.withdrawn", &row.name))?;
-        self.own
-            .open_in_browser(listed)
-            .map_err(|error| error.to_string())
-    }
-
-    /// Opens the app's page on the platform, which has its downloads and what is new.
-    pub fn open_page(&self, id: &str) -> Result<(), String> {
-        let row = self.known(id)?;
-        let listed = row
-            .listed
-            .as_ref()
-            .ok_or_else(|| named("problem.withdrawn", &row.name))?;
-        self.own
-            .open_listed_page(listed)
-            .map_err(|error| error.to_string())
     }
 
     /// Follows another channel from now on. The apps it last offered are listed until the next
@@ -629,10 +676,9 @@ impl Session {
         }
     }
 
-    /// Installs the Openware app's own update and starts the new version, which ends this one. It
-    /// returns only when that failed, or when the update can only be had from its page, which
-    /// it then opens.
-    pub fn update_own(&self) -> Result<(), String> {
+    /// Installs the Openware app's own update. True when the new version is to be started in this
+    /// one's place, false when there is none, or it can only be had from its page, which then opens.
+    pub fn update_own(&self) -> Result<bool, String> {
         let update = self.change(|state| match state.own.clone() {
             Own::Available(update) | Own::Failed(update, _) => {
                 let none = Progress {
@@ -645,23 +691,25 @@ impl Session {
             Own::Current | Own::Installing(..) => None,
         });
         let Some(update) = update else {
-            return Ok(());
+            return Ok(false);
         };
         let outcome = self.update_own_now(&update);
         self.change(|state| {
             state.own = match &outcome {
-                Ok(()) => Own::Available(update),
+                Ok(true) => Own::Current,
+                Ok(false) => Own::Available(update),
                 Err(problem) => Own::Failed(update, problem.clone()),
             };
         });
         outcome
     }
 
-    fn update_own_now(&self, update: &Update) -> Result<(), String> {
+    fn update_own_now(&self, update: &Update) -> Result<bool, String> {
         if !update.installable() {
             return self
                 .own
                 .open_page(update)
+                .map(|()| false)
                 .map_err(|error| error.to_string());
         }
         let mut shown = 0;
@@ -674,23 +722,28 @@ impl Session {
         };
         self.own
             .install(update, &mut progress)
-            .and_then(|()| self.own.restart())
+            .map(|()| true)
             .map_err(|error| error.to_string())
+    }
+
+    /// Starts the installed version in this one's place. Returns only when that did not work.
+    pub fn restart_own(&self) {
+        let _ = self.own.restart();
     }
 }
 
-/// Signing in to the person's Openware account. The Openware app alone holds the session: an installed
-/// app is never given it.
+/// Signing in to the person's Openware account. The Openware app makes the session and keeps it, and the
+/// installed apps use it from there (`openware_window::shared`).
 impl Session {
     /// Signs in through the browser: opens the website's page for it, waits until the person has
     /// agreed there, and keeps the session. `announce` hears the address the browser was sent
     /// to, for a person who has to open it themselves. Blocks until the sign-in ends, at most
     /// five minutes.
     pub fn sign_in(&self, announce: &mut dyn FnMut(&str)) -> Result<Account, String> {
-        let (attempt, channel, cancelled) = self.begin_sign_in()?;
+        let (attempt, cancelled) = self.begin_sign_in()?;
         announce(&attempt.address());
         // A browser that does not open is no reason to stop: the address can be opened by hand.
-        let _ = self.own.open_site_page(channel, attempt.path());
+        let _ = browser::open(&attempt.address());
         let outcome = attempt.finish(&self.folders.state, &cancelled);
         self.change(|state| {
             state.signing = None;
@@ -710,10 +763,13 @@ impl Session {
         })
     }
 
-    fn begin_sign_in(&self) -> Result<(Attempt, Channel, Arc<AtomicBool>), String> {
+    fn begin_sign_in(&self) -> Result<(Attempt, Arc<AtomicBool>), String> {
         let channel = {
             let state = self.state();
-            if let Some(kept) = &state.kept {
+            // A session for the other channel's website makes way for one on this channel's.
+            let site = self.own.shell(state.preferences.channel);
+            let kept = state.kept.as_ref();
+            if let Some(kept) = kept.filter(|kept| Some(kept.site()) == site) {
                 return Err(named("account.problem.signed-in", &kept.account.user.name));
             }
             if state.signing.is_some() {
@@ -728,18 +784,16 @@ impl Session {
         self.change(|state| match begun {
             Ok(attempt) => {
                 // Another sign-in may have begun while this one made its secrets.
-                if state.signing.is_some() || state.kept.is_some() {
+                if state.signing.is_some() {
                     return Err(t("account.problem.busy"));
                 }
                 let cancelled = Arc::<AtomicBool>::default();
                 state.account_problem = None;
                 state.signing = Some(Signing {
-                    path: attempt.path().to_owned(),
                     address: attempt.address(),
-                    channel,
                     cancelled: cancelled.clone(),
                 });
-                Ok((attempt, channel, cancelled))
+                Ok((attempt, cancelled))
             }
             Err(problem) => {
                 state.account_problem = Some(problem.clone());
@@ -756,27 +810,11 @@ impl Session {
     }
 
     /// Opens the browser again on the page of the sign-in that waits.
-    pub fn reopen_sign_in(&self) -> Result<(), String> {
-        let waiting = {
-            let state = self.state();
-            let signing = state.signing.as_ref();
-            signing.map(|signing| (signing.channel, signing.path.clone()))
-        };
-        let Some((channel, path)) = waiting else {
-            return Ok(());
-        };
-        self.browse(channel, &path)
-    }
-
-    /// Opens a page of the channel's site in the browser. Why it could not be opened is kept
-    /// for the window to show.
-    fn browse(&self, channel: Channel, path: &str) -> Result<(), String> {
-        let opened = self.own.open_site_page(channel, path);
-        opened.map_err(|_| {
-            let problem = t("account.problem.browser");
-            self.change(|state| state.account_problem = Some(problem.clone()));
-            problem
-        })
+    pub fn reopen_sign_in(&self) {
+        let waiting = self.state().signing.as_ref().map(|s| s.address.clone());
+        if let Some(address) = waiting {
+            let _ = browser::open(&address);
+        }
     }
 
     /// Signs out: forgets the session on this computer and ends it at the accounts service.
@@ -816,17 +854,6 @@ impl Session {
                 Checked::Holds(_) | Checked::Unknown => {}
             }
         });
-    }
-
-    /// Opens the account's page on the website.
-    pub fn open_account_page(&self) -> Result<(), String> {
-        let channel = self.state().preferences.channel;
-        self.browse(channel, "/account")
-    }
-
-    /// The person has read why the sign-in failed.
-    pub fn dismiss_account_problem(&self) {
-        self.change(|state| state.account_problem = None);
     }
 }
 

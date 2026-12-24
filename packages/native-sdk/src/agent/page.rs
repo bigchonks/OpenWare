@@ -7,8 +7,8 @@ use js_sys::{Array, Function};
 use serde_json::{Value, json};
 use std::cell::RefCell;
 use std::path::Path;
-use wasm_bindgen::prelude::Closure;
 use wasm_bindgen::JsValue;
+use wasm_bindgen::prelude::Closure;
 
 /// Where a file the assistant saves is written, until the page has taken it.
 const SAVED: &str = "/assistant/file";
@@ -69,7 +69,11 @@ fn with_files(line: &str, files: &Array) -> String {
         })
         .collect();
     if !held.is_empty() {
-        let holder = if request["op"] == "run" { &mut request["args"] } else { &mut request };
+        let holder = if request["op"] == "run" {
+            &mut request["args"]
+        } else {
+            &mut request
+        };
         holder["files"] = held.into();
     }
     request.to_string()

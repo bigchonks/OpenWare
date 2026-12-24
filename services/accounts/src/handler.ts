@@ -4,7 +4,9 @@ import { assistant } from "./assistant.ts";
 import { requestOrigin } from "./config.ts";
 import {
 	type AccountsContext,
+	bearer,
 	currentToken,
+	currentUser,
 	limited,
 	publicUser,
 	type Route,
@@ -96,7 +98,7 @@ function matches(file: FileRecord, accept: string[]): boolean {
 
 async function me(context: AccountsContext, request: Request): Promise<Response> {
 	const token = currentToken(context, request);
-	const user = token === undefined ? null : await context.store.sessionUser(token);
+	const user = await currentUser(context, request);
 	// What the service is set up for, so the shell offers only the ways to sign in that work.
 	const methods = { email: context.mail !== undefined, google: context.google !== undefined };
 	const on = ((await context.owner?.assistant.current()) ?? null) !== null;
@@ -113,7 +115,9 @@ async function me(context: AccountsContext, request: Request): Promise<Response>
 		google: await context.store.identityEmail(user.id, "google"),
 	};
 	// The shell asks who is signed in on every page load, so this is where a session in use renews.
-	return (await context.store.renewSession(token))
+	const renewed = await context.store.renewSession(token);
+	// The Openware app keeps its token itself, so only a browser is sent its cookie again.
+	return renewed && bearer(request) === null
 		? sessionStarted(context, token, body)
 		: json(200, body);
 }

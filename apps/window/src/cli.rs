@@ -9,7 +9,7 @@ use openware_native::text::{t, t_with};
 use openware_native::updates::Channel;
 
 use crate::bundle::{App, Bundle, Problem};
-use crate::{program, tile, window};
+use crate::{app, program, tile, window};
 
 const USAGE: &str = "usage: <app> [FILE...]                  opens the app, with the files
        <app> version                    prints the app's version
@@ -71,7 +71,7 @@ fn with_app(words: &[&str], bundle: Bundle) -> ExitCode {
         },
         ["channel"] => channel(&app, None),
         ["channel", named] => channel(&app, Some(named)),
-        files => match window::open(bundle, given(files)) {
+        files => match app::open(bundle, given(files)) {
             Ok(()) => ExitCode::SUCCESS,
             Err(text) => {
                 window::tell(&app.name, &text);

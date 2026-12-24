@@ -1,6 +1,8 @@
 import { createEffect, createMemo, For, Match, on, Show, Switch } from "solid-js";
 import { conversation } from "../../services/assistant/conversation.ts";
 import type { Part, Turn } from "../../services/assistant/transcript.ts";
+import { inOpenwareApp } from "../../services/desktop-window.ts";
+import { askProgram } from "../../services/window-program.ts";
 import { AlertIcon, CheckIcon, FileIcon } from "../icons.tsx";
 import { type Block, blocksOf, type Span } from "./answer-text.ts";
 
@@ -82,7 +84,10 @@ function Question(props: { part: Extract<Part, { kind: "question" }> }) {
 	let allow: HTMLButtonElement | undefined;
 	// The person has to answer before anything goes on, so the choice is brought to them.
 	createEffect(() => {
-		if (props.part.answer === "waiting") allow?.focus({ preventScroll: true });
+		if (props.part.answer !== "waiting") return;
+		allow?.focus({ preventScroll: true });
+		// The window of the app it works in may cover this one.
+		if (inOpenwareApp() && !document.hasFocus()) askProgram("POST", "/attention").catch(() => {});
 	});
 	const answer = (allowed: boolean) => conversation.answer(props.part.id, allowed);
 	return (

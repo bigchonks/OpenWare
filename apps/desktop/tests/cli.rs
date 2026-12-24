@@ -158,6 +158,30 @@ fn program() -> Vec<u8> {
     fs::read(env!("CARGO_BIN_EXE_stand-in")).unwrap()
 }
 
+/// The stand-in as a browser app's desktop version: with an app's bundle after it, by which
+/// Openware knows it from a native tool. Two builds differ in their bytes.
+fn window_program(build: &str) -> Vec<u8> {
+    const PAGE: &str = "<main></main>";
+    let file = |origin: &str| {
+        json!({"origin": origin, "path": "index.html", "type": "text/html", "offset": 0,
+            "stored": PAGE.len(), "size": PAGE.len(), "deflated": false})
+    };
+    let index = json!({
+        "format": 1, "system": std::env::consts::OS, "files": [file("shell"), file("tool")],
+        "app": {"id": PDF, "name": "PDF toolkit", "version": "0.1.2", "build": "0".repeat(32)},
+    })
+    .to_string();
+    let mut bytes = program();
+    bytes.extend(build.as_bytes());
+    bytes.extend(PAGE.as_bytes());
+    bytes.extend(index.as_bytes());
+    for length in [index.len(), PAGE.len() + index.len()] {
+        bytes.extend((length as u64).to_le_bytes());
+    }
+    bytes.extend(b"OPENWARE");
+    bytes
+}
+
 /// A person's computer in a folder that goes when the test ends, and a platform for it.
 struct Computer {
     site: Site,
@@ -615,7 +639,7 @@ fn the_platform_s_last_answer_is_kept_and_lists_the_apps_until_it_answers_again(
 #[test]
 fn a_browser_app_s_desktop_version_is_installed_and_opens_in_its_window() {
     let computer = Computer::new();
-    let bytes = program();
+    let bytes = window_program("0.1.2");
     computer
         .site
         .catalog(json!([computer.pdf_desktop("0.1.2", &bytes)]));
@@ -707,9 +731,9 @@ fn a_browser_app_s_desktop_version_is_installed_and_opens_in_its_window() {
 #[test]
 fn a_browser_app_s_desktop_version_is_updated_and_removed_as_a_desktop_app_is() {
     let computer = Computer::new();
-    let older = program();
+    let older = window_program("0.1.2");
     let catalog = |version: &str, bytes: &[u8]| {
-        let wave = computer.wave("0.2.1", &older);
+        let wave = computer.wave("0.2.1", &program());
         computer
             .site
             .catalog(json!([wave, computer.pdf_desktop(version, bytes)]));
@@ -723,7 +747,7 @@ fn a_browser_app_s_desktop_version_is_updated_and_removed_as_a_desktop_app_is() 
     assert_eq!(nothing.code, 0);
     assert!(nothing.out.contains("newest version"), "{}", nothing.out);
 
-    let newer = [older.as_slice(), b"0.1.3"].concat();
+    let newer = window_program("0.1.3");
     catalog("0.1.3", &newer);
     let app = computer.listed(PDF);
     assert_eq!(
@@ -776,7 +800,7 @@ fn a_browser_app_s_desktop_version_is_updated_and_removed_as_a_desktop_app_is() 
 #[test]
 fn a_desktop_version_the_owner_did_not_sign_for_the_app_is_never_installed() {
     let computer = Computer::new();
-    let bytes = program();
+    let bytes = window_program("0.1.2");
     let mut pdf = computer.pdf_desktop("0.1.2", &bytes);
     // Signed as another app, and for another version of this one.
     for (id, version) in [("another-app", "0.1.2"), (PDF, "0.1.1")] {
@@ -820,9 +844,9 @@ fn a_desktop_version_the_owner_did_not_sign_for_the_app_is_never_installed() {
 #[test]
 fn a_window_that_cannot_start_is_kept_and_the_person_is_told_what_it_needs() {
     let computer = Computer::new();
-    computer
-        .site
-        .catalog(json!([computer.pdf_desktop("0.1.2", &program())]));
+    computer.site.catalog(json!([
+        computer.pdf_desktop("0.1.2", &window_program("0.1.2"))
+    ]));
     // The stand-in says no version, as a window without its system library says nothing.
     let silent = |args: &[&str]| {
         let mut command = computer.command(args);

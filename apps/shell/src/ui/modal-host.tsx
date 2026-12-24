@@ -2,7 +2,7 @@ import type { CloudFile } from "@openware/tool-sdk";
 import { createEffect, createSignal, For, type JSX, Show } from "solid-js";
 import { formatBytes, formatDay } from "../format.ts";
 import { account } from "../services/account.ts";
-import { desktopWindow, OPENS_IN_BROWSER } from "../services/desktop-window.ts";
+import { desktopWindow, inOpenwareApp, OPENS_IN_BROWSER } from "../services/desktop-window.ts";
 import { type ModalRequest, modalState } from "../services/modal.ts";
 import { signOut } from "../services/sign-in.ts";
 import type { AppSource } from "../services/source.ts";
@@ -350,8 +350,8 @@ function WindowAboutBody(props: { request: Of<"window-about"> }) {
 			{(state) => (
 				<Frame
 					request={props.request}
-					title={`About ${state().name}`}
-					description={`Version ${state().version}`}
+					title={inOpenwareApp() ? "Preferences" : `About ${state().name}`}
+					description={`${inOpenwareApp() ? "Openware, version" : "Version"} ${state().version}`}
 					actions={<WindowAboutActions state={state()} onClose={close} />}
 				>
 					<WindowAbout state={state()} />

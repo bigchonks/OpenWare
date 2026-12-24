@@ -161,7 +161,7 @@ export function WorkspaceFrame(props: { visible: boolean }) {
  * Says once that a desktop window found a newer version of its app, with the way to the dialog
  * that installs it. The notice stays until it is dismissed: the window has no other way there.
  */
-function UpdateNotice() {
+export function UpdateNotice() {
 	let told: string | undefined;
 	createEffect(() => {
 		const update = program.state()?.updates.available ?? null;

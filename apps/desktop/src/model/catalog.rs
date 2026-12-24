@@ -25,7 +25,7 @@ fn file(state: &Path, channel: Channel) -> PathBuf {
 pub fn keep(state: &Path, channel: Channel, site: &str, kept: &Kept) {
     let since = kept.checked.duration_since(UNIX_EPOCH).unwrap_or_default();
     let written = json!({"site": site, "checked": since.as_secs(), "body": kept.body});
-    let _ = write_whole(&file(state, channel), &written.to_string());
+    let _ = write_whole(&file(state, channel), written.to_string());
 }
 
 /// What `site` last answered for the channel. None when nothing is kept, or when it is another

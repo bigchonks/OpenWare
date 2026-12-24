@@ -1,6 +1,6 @@
 # D61: The Openware app signs in through the browser
 
-Status: accepted. Changes [D56](0056-openware-app.md), which left accounts out of the Openware app. Builds on [D35](0035-passkey-accounts.md) and [D60](0060-email-password-google-sign-in.md).
+Status: accepted. [D75](0075-the-openware-app-is-a-launcher.md) later let the session do what a browser's does, and let the installed browser apps use it. Changes [D56](0056-openware-app.md), which left accounts out of the Openware app. Builds on [D35](0035-passkey-accounts.md) and [D60](0060-email-password-google-sign-in.md).
 
 ## Context
 

@@ -170,8 +170,23 @@ fn file(
     cache: &str,
     request: &Request<Vec<u8>>,
 ) -> Served {
-    let mut headers = bundle.headers(origin).to_vec();
-    headers.push(("Content-Type".to_owned(), found.kind.to_owned()));
+    let (kind, size) = (found.kind.to_owned(), found.size);
+    let read = || bundle.read(found);
+    contents(bundle.headers(origin), &kind, size, cache, request, read)
+}
+
+/// Answers with a file of `size` bytes, which `read` gives, or with the part of it the request
+/// asks for.
+fn contents(
+    headers: &[(String, String)],
+    kind: &str,
+    size: u64,
+    cache: &str,
+    request: &Request<Vec<u8>>,
+    read: impl FnOnce() -> std::io::Result<Vec<u8>>,
+) -> Served {
+    let mut headers = headers.to_vec();
+    headers.push(("Content-Type".to_owned(), kind.to_owned()));
     headers.push(("Cache-Control".to_owned(), cache.to_owned()));
     headers.push(("Accept-Ranges".to_owned(), "bytes".to_owned()));
     if request.method() == Method::HEAD {
@@ -181,14 +196,14 @@ fn file(
             body: Vec::new(),
         };
     }
-    let Ok(body) = bundle.read(found) else {
+    let Ok(body) = read() else {
         return Served::plain(500, "The file could not be read");
     };
-    match header(request, "Range").and_then(|asked| range(asked, found.size)) {
+    match header(request, "Range").and_then(|asked| range(asked, size)) {
         Some(Ok((first, last))) => {
             headers.push((
                 "Content-Range".to_owned(),
-                format!("bytes {first}-{last}/{}", found.size),
+                format!("bytes {first}-{last}/{size}"),
             ));
             let part = usize::try_from(first).ok().zip(usize::try_from(last).ok());
             let body = part.and_then(|(first, last)| body.get(first..=last).map(<[u8]>::to_vec));
@@ -200,10 +215,7 @@ fn file(
         }
         Some(Err(())) => Served {
             status: 416,
-            headers: vec![(
-                "Content-Range".to_owned(),
-                format!("bytes */{}", found.size),
-            )],
+            headers: vec![("Content-Range".to_owned(), format!("bytes */{size}"))],
             body: Vec::new(),
         },
         None => Served {
@@ -214,9 +226,31 @@ fn file(
     }
 }
 
+/// The answer for a file of an app that is not there.
+pub fn missing(bundle: &Bundle) -> Served {
+    let mut served = Served::plain(404, "Not found");
+    served
+        .headers
+        .extend(bundle.headers(Origin::Tool).iter().cloned());
+    served
+}
+
+/// The build a request to the app's origin names, and the path after it, when it reads a file.
+fn build_of(request: &Request<Vec<u8>>) -> Option<(&str, &str)> {
+    let path = request.uri().path().trim_start_matches('/');
+    let named = path.split_once('/').unwrap_or((path, ""));
+    reads(request.method()).then_some(named)
+}
+
 /// Answers a request to the shell's origin. `token` is what the top page was given: a request
 /// for the account service or the program must carry it, so the app's frame can make neither.
-pub fn shell(bundle: &Bundle, environment: &str, token: &str, request: &Request<Vec<u8>>) -> Route {
+/// `manifest` gives the release list.
+pub fn shell(
+    bundle: &Bundle,
+    manifest: impl FnOnce() -> Served,
+    token: &str,
+    request: &Request<Vec<u8>>,
+) -> Route {
     let path = request.uri().path();
     let guarded = path.starts_with(API) || path.starts_with(PROGRAM);
     if guarded {
@@ -232,7 +266,7 @@ pub fn shell(bundle: &Bundle, environment: &str, token: &str, request: &Request<
         return Route::Served(Served::plain(405, "Not allowed"));
     }
     if path == MANIFEST {
-        return Route::Served(manifest(bundle, environment));
+        return Route::Served(manifest());
     }
     let asked = path.trim_start_matches('/');
     let served = match bundle.find(Origin::Shell, asked) {
@@ -255,22 +289,9 @@ pub fn shell(bundle: &Bundle, environment: &str, token: &str, request: &Request<
 
 /// Answers a request to the app's origin: `/<build>/<path>`, as the tools Worker serves a build.
 pub fn tool(bundle: &Bundle, request: &Request<Vec<u8>>) -> Served {
-    let missing = || {
-        let mut served = Served::plain(404, "Not found");
-        served
-            .headers
-            .extend(bundle.headers(Origin::Tool).iter().cloned());
-        served
-    };
-    if !reads(request.method()) {
-        return missing();
-    }
-    let path = request.uri().path().trim_start_matches('/');
-    let Some(rest) = path
-        .strip_prefix(bundle.app().build.as_str())
-        .filter(|rest| rest.is_empty() || rest.starts_with('/'))
+    let Some((_, rest)) = build_of(request).filter(|(build, _)| *build == bundle.app().build)
     else {
-        return missing();
+        return missing(bundle);
     };
     let rest = rest.trim_start_matches('/');
     let asked = if rest.is_empty() || rest.ends_with('/') {
@@ -280,7 +301,7 @@ pub fn tool(bundle: &Bundle, request: &Request<Vec<u8>>) -> Served {
     };
     match bundle.find(Origin::Tool, &asked) {
         Some(found) => file(bundle, Origin::Tool, found, KEPT, request),
-        None => missing(),
+        None => missing(bundle),
     }
 }
 
@@ -316,7 +337,7 @@ mod tests {
         let bundle = bundle("shell");
         let page = served(shell(
             &bundle,
-            "production",
+            || manifest(&bundle, "production"),
             TOKEN,
             &get("openware://localhost/t/pdf-toolkit"),
         ));
@@ -333,7 +354,7 @@ mod tests {
         );
         let script = served(shell(
             &bundle,
-            "production",
+            || manifest(&bundle, "production"),
             TOKEN,
             &get("openware://localhost/assets/app.js"),
         ));
@@ -341,14 +362,20 @@ mod tests {
         assert_eq!(script.header("Cache-Control"), Some(KEPT));
         let missing = served(shell(
             &bundle,
-            "production",
+            || manifest(&bundle, "production"),
             TOKEN,
             &get("openware://localhost/assets/none.js"),
         ));
         assert_eq!(missing.body, page.body);
         let posted = with("POST", "openware://localhost/t/pdf-toolkit", &[]);
         assert_eq!(
-            served(shell(&bundle, "production", TOKEN, &posted)).status,
+            served(shell(
+                &bundle,
+                || manifest(&bundle, "production"),
+                TOKEN,
+                &posted
+            ))
+            .status,
             405
         );
     }
@@ -358,7 +385,7 @@ mod tests {
         let bundle = bundle("manifest");
         let list = served(shell(
             &bundle,
-            "staging",
+            || manifest(&bundle, "staging"),
             TOKEN,
             &get("openware://localhost/releases/current.json"),
         ));
@@ -388,7 +415,7 @@ mod tests {
             ] {
                 let refused = served(shell(
                     &bundle,
-                    "production",
+                    || manifest(&bundle, "production"),
                     TOKEN,
                     &with("GET", address, &headers),
                 ));
@@ -397,10 +424,13 @@ mod tests {
         }
         let own = [(TOKEN_HEADER, TOKEN)];
         let api = with("POST", "openware://localhost/api/auth/app/session", &own);
-        assert_eq!(shell(&bundle, "production", TOKEN, &api), Route::Api);
+        assert_eq!(
+            shell(&bundle, || manifest(&bundle, "production"), TOKEN, &api),
+            Route::Api
+        );
         let program = with("POST", "openware://localhost/window/updates/check", &own);
         assert_eq!(
-            shell(&bundle, "production", TOKEN, &program),
+            shell(&bundle, || manifest(&bundle, "production"), TOKEN, &program),
             Route::Program("updates/check".to_owned())
         );
     }

@@ -1,5 +1,5 @@
 import { account } from "./account.ts";
-import { desktopWindow } from "./desktop-window.ts";
+import { programWindow } from "./desktop-window.ts";
 import { type AuthView, modalState } from "./modal.ts";
 import { SHELL } from "./source.ts";
 import { toastState } from "./toasts.ts";
@@ -13,7 +13,7 @@ import { windowSignIn } from "./window-sign-in.ts";
 export async function openSignIn(view: AuthView = "sign-in"): Promise<boolean> {
 	if (account.state().status === "signed-in") return true;
 	const signedIn =
-		desktopWindow() === null
+		programWindow() === null
 			? await modalState.open({ kind: "sign-in", view })
 			: await windowSignIn.start();
 	const name = account.state().user?.displayName;

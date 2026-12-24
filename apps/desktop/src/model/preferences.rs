@@ -45,7 +45,7 @@ impl Preferences {
             "channel": self.channel.as_str(),
             "shortcuts": self.shortcuts,
         });
-        let _ = write_whole(&self.file, &kept.to_string());
+        let _ = write_whole(&self.file, kept.to_string());
     }
 }
 

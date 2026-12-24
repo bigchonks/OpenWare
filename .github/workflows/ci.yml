@@ -62,8 +62,8 @@ jobs:
       - run: cargo test --config packages/native-sdk/.cargo/config.toml --offline --manifest-path packages/native-sdk/Cargo.toml --features app,audio,files
       # The Openware app is its own workspace too. Its tests run its command line against a platform of their own.
       - run: cargo fmt --check --manifest-path apps/desktop/Cargo.toml
-      - run: cargo clippy --config apps/desktop/.cargo/config.toml --offline --manifest-path apps/desktop/Cargo.toml --all-targets -- -D warnings
-      - run: cargo test --config apps/desktop/.cargo/config.toml --offline --manifest-path apps/desktop/Cargo.toml
+      - run: cargo clippy --config apps/window/.cargo/config.toml --offline --manifest-path apps/desktop/Cargo.toml --all-targets -- -D warnings
+      - run: cargo test --config apps/window/.cargo/config.toml --offline --manifest-path apps/desktop/Cargo.toml
       # Installed outside the repository, whose Cargo config only allows vendored crates.
       - run: cargo install cargo-deny --version 0.20.2 --locked
         working-directory: ${{ runner.temp }}

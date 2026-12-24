@@ -5,15 +5,22 @@ import { releases, type ShellTool } from "../../releases.ts";
 import { router } from "../../router.ts";
 import { account } from "../account.ts";
 import { listCloudFiles, openCloudFile } from "../cloud.ts";
-import { desktopWindow } from "../desktop-window.ts";
+import { desktopWindow, inOpenwareApp } from "../desktop-window.ts";
 import { handoffTargets } from "../handoff.ts";
 import { sessionHref, sessions } from "../sessions.ts";
 import { windowAsk } from "../window-session.ts";
+import {
+	installedDocument,
+	lastInstalled,
+	listInstalled,
+	newInstalled,
+	reopenInstalled,
+} from "./installed.ts";
 
 /** An app takes this long to start on a slow connection before the assistant gives up on it. */
 const START_MS = 60_000;
 const LOOK_MS = 50;
-const CLOUD = "file:";
+export const CLOUD = "file:";
 /** The one document of a desktop window. */
 const WINDOW_ID = "window";
 
@@ -24,6 +31,14 @@ export interface OpenDocument {
 	readonly title: string;
 	/** Waits for the app to start. */
 	ask: () => Promise<AskApp>;
+	/** Whether it holds nothing of the person's. Left out where every opened app starts anew. */
+	fresh?: boolean;
+}
+
+/** What opening a document may need of the person: a yes or a no, until the request ends. */
+export interface Permit {
+	signal: AbortSignal;
+	ask: (question: string) => Promise<boolean>;
 }
 
 async function started(
@@ -56,6 +71,7 @@ function windowDocument(signal: AbortSignal): OpenDocument | undefined {
 }
 
 export function openDocument(id: string, signal: AbortSignal): OpenDocument | undefined {
+	if (inOpenwareApp()) return installedDocument(id);
 	if (desktopWindow() !== null) return id === WINDOW_ID ? windowDocument(signal) : undefined;
 	const session = sessions.find(id);
 	if (session === undefined) return undefined;
@@ -72,6 +88,7 @@ export function openDocument(id: string, signal: AbortSignal): OpenDocument | un
 
 /** The document on screen, or undefined on a page that shows none. */
 export function shownDocument(signal: AbortSignal): OpenDocument | undefined {
+	if (inOpenwareApp()) return lastInstalled();
 	if (desktopWindow() !== null) return windowDocument(signal);
 	const id = router.route().name === "workspace" ? sessions.active() : undefined;
 	return id === undefined ? undefined : openDocument(id, signal);
@@ -99,8 +116,8 @@ async function show(
 	return document;
 }
 
-export const newDocument = (app: string, signal: AbortSignal): Promise<OpenDocument> =>
-	show(browserApp(app), null, signal);
+export const newDocument = (app: string, permit: Permit): Promise<OpenDocument> =>
+	inOpenwareApp() ? newInstalled(app, permit) : show(browserApp(app), null, permit.signal);
 
 async function openFromCloud(id: string, app: string | undefined, signal: AbortSignal) {
 	const file = await openCloudFile(id.slice(CLOUD.length));
@@ -120,8 +137,10 @@ async function openFromCloud(id: string, app: string | undefined, signal: AbortS
 export async function reopenDocument(
 	id: string,
 	app: string | undefined,
-	signal: AbortSignal,
+	permit: Permit,
 ): Promise<OpenDocument> {
+	if (inOpenwareApp()) return reopenInstalled(id, app, permit);
+	const { signal } = permit;
 	if (id.startsWith(CLOUD)) return openFromCloud(id, app, signal);
 	const tool =
 		sessions.find(id)?.tool.id ?? sessions.saved().find((session) => session.id === id)?.tool;
@@ -136,6 +155,7 @@ const line = (id: string, name: string, facts: string[]) =>
 
 /** The person's documents and cloud files, one to a line, those whose name holds every word. */
 export async function listDocuments(search: string): Promise<string> {
+	if (inOpenwareApp()) return listInstalled(search);
 	const signedIn = account.state().status === "signed-in";
 	const [files] = await Promise.all([signedIn ? listCloudFiles() : [], sessions.refresh()]);
 	const words = search.toLowerCase().split(/\s+/).filter(Boolean);

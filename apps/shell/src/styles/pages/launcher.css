@@ -1,0 +1,290 @@
+/* The Openware app: one screen in a window, the installed apps large, the rest a plain list. */
+.launcher {
+	display: grid;
+	grid-template-rows: auto minmax(0, 1fr) auto auto;
+	block-size: 100dvh;
+	background: var(--openware-bg);
+}
+
+.launcher-bar {
+	display: flex;
+	align-items: center;
+	gap: var(--openware-space-2);
+	padding: var(--openware-space-3) var(--openware-space-5);
+}
+
+.launcher-bar__name {
+	flex: 1;
+	margin: 0;
+	font-size: var(--openware-font-size-lg);
+	font-weight: 650;
+	letter-spacing: -0.01em;
+}
+
+.launcher-account__name {
+	min-block-size: var(--openware-control-height);
+	padding-inline: var(--openware-space-2);
+	border: 0;
+	border-radius: var(--openware-radius);
+	background: none;
+	color: var(--openware-text-muted);
+	font: inherit;
+	cursor: pointer;
+}
+
+.launcher-account__name:hover {
+	background: var(--openware-surface-hover);
+	color: var(--openware-text);
+}
+
+.launcher__apps {
+	overflow-y: auto;
+	padding: var(--openware-space-4) var(--openware-space-8) var(--openware-space-8);
+}
+
+.dock__list {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, 132px);
+	gap: var(--openware-space-4) var(--openware-space-3);
+	margin: 0;
+	margin-inline-start: calc(-1 * var(--openware-space-5));
+	padding: 0;
+	list-style: none;
+}
+
+.dock-app {
+	position: relative;
+	margin: 0;
+}
+
+.dock-app__open {
+	position: relative;
+	display: grid;
+	justify-items: center;
+	inline-size: 100%;
+	padding: var(--openware-space-4) var(--openware-space-1) var(--openware-space-4);
+	border: 0;
+	border-radius: 18px;
+	background: none;
+	color: var(--openware-text);
+	font: inherit;
+	text-align: center;
+	cursor: pointer;
+}
+
+.dock-app__open:hover,
+.dock-app__open[aria-expanded="true"] {
+	background: var(--openware-surface);
+}
+
+.dock-app .dock-app__icon {
+	--tile-size: 84px;
+	border-radius: 22px;
+	font-size: 32px;
+	transition: transform var(--motion-fast) var(--openware-easing);
+}
+
+.dock-app__open:active .dock-app__icon {
+	transform: scale(0.95);
+}
+
+.dock-app__open:disabled .dock-app__icon {
+	opacity: 0.5;
+}
+
+.dock-app__name {
+	margin-block-start: var(--openware-space-3);
+	font-weight: 550;
+	line-height: var(--openware-line-height-tight);
+	overflow-wrap: anywhere;
+}
+
+.dock-app__state {
+	min-block-size: 1.4em;
+	color: var(--openware-accent);
+	font-size: var(--openware-font-size-sm);
+}
+
+/* In the line under the name, which is empty while there is nothing to say. */
+.dock-app__running {
+	position: absolute;
+	inset-block-end: 24px;
+	inline-size: 6px;
+	block-size: 6px;
+	border-radius: 50%;
+	background: var(--openware-text);
+}
+
+.dock-app__problem {
+	margin: 0;
+	color: var(--openware-danger);
+	font-size: var(--openware-font-size-sm);
+	text-align: center;
+}
+
+.launcher-menu {
+	position: absolute;
+	inset-block-start: 72px;
+	inset-inline-start: 66px;
+	z-index: var(--openware-z-header);
+	display: grid;
+	min-inline-size: 180px;
+	padding: var(--openware-space-1);
+	border: 1px solid var(--openware-border);
+	border-radius: var(--openware-radius);
+	background: var(--openware-surface-raised);
+	box-shadow: var(--openware-shadow);
+}
+
+.launcher-account {
+	position: relative;
+}
+
+.launcher-menu--account {
+	inset-block-start: calc(100% + 4px);
+	inset-inline: auto 0;
+}
+
+.launcher-menu__item {
+	padding: 7px var(--openware-space-3);
+	border: 0;
+	border-radius: var(--openware-radius-small);
+	background: none;
+	color: var(--openware-text);
+	font: inherit;
+	text-align: start;
+	cursor: pointer;
+}
+
+.launcher-menu__item:hover,
+.launcher-menu__item:focus-visible {
+	background: var(--openware-surface-active);
+}
+
+.dock + .offers {
+	margin-block-start: var(--openware-space-6);
+}
+
+.offers__title {
+	margin: 0 0 var(--openware-space-2);
+	color: var(--openware-text-muted);
+	font-size: var(--openware-font-size-md);
+	font-weight: 500;
+}
+
+.offers__list {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.offer {
+	display: grid;
+	grid-template-columns: 32px minmax(9rem, auto) minmax(0, 1fr) auto 72px;
+	align-items: center;
+	gap: var(--openware-space-4);
+	margin: 0;
+	padding-block: 10px;
+}
+
+.offer .offer__icon {
+	--tile-size: 32px;
+	border-radius: 9px;
+	font-size: 13px;
+}
+
+.offer__name {
+	font-weight: 550;
+}
+
+.offer__about {
+	overflow: hidden;
+	color: var(--openware-text-muted);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.offer__about[data-problem] {
+	color: var(--openware-danger);
+	white-space: normal;
+}
+
+.offer__size {
+	color: var(--openware-text-subtle);
+	font-size: var(--openware-font-size-sm);
+	font-variant-numeric: tabular-nums;
+}
+
+.offer__progress {
+	grid-column: 4 / -1;
+	inline-size: 140px;
+}
+
+.launcher__ask {
+	padding: var(--openware-space-3) var(--openware-space-8) var(--openware-space-4);
+}
+
+/* One line in the window: the field, then its buttons. */
+.launcher__ask .composer {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	border-radius: 16px;
+}
+
+.launcher__ask .composer__files {
+	flex-basis: 100%;
+}
+
+.launcher__ask .composer__field {
+	flex: 1;
+	inline-size: 0;
+	max-inline-size: none;
+}
+
+.launcher__ask .composer__actions {
+	gap: var(--openware-space-1);
+}
+
+.launcher__credits {
+	margin: var(--openware-space-2) 0 0;
+	color: var(--openware-text-subtle);
+	font-size: var(--openware-font-size-sm);
+	text-align: center;
+}
+
+.launcher__offline {
+	margin: var(--openware-space-6) 0 0;
+	color: var(--openware-text-muted);
+}
+
+.launcher-talk {
+	position: relative;
+	display: flex;
+	min-block-size: 0;
+	max-block-size: 52dvh;
+	margin-inline: var(--openware-space-8);
+	border-block-start: 1px solid var(--openware-border);
+}
+
+.launcher-talk .assistant-transcript {
+	padding: var(--openware-space-4) var(--openware-space-10) var(--openware-space-2) 0;
+}
+
+.launcher-talk__close {
+	position: absolute;
+	inset-block-start: var(--openware-space-2);
+	inset-inline-end: 0;
+	z-index: 1;
+}
+
+.window-about__check {
+	display: flex;
+	align-items: center;
+	gap: var(--openware-space-3);
+}
+
+/* The prompt is at the foot of the window, so notices are at its head. */
+.launcher ~ .toasts {
+	inset-block: var(--openware-space-10) auto;
+}

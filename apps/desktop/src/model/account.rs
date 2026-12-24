@@ -50,15 +50,6 @@ impl User {
         json!({"id": self.id, "displayName": self.name, "plan": self.plan})
     }
 
-    /// Up to two initials, as the website's avatar shows: "Grace Hopper" gives "GH".
-    pub fn initials(&self) -> String {
-        let words = self.name.split_whitespace().take(2);
-        words
-            .filter_map(|word| word.chars().next())
-            .flat_map(char::to_uppercase)
-            .collect()
-    }
-
     /// The plan as the person reads it. A plan this version does not know is shown as it is named.
     pub fn plan_name(&self) -> String {
         match self.plan.as_str() {
@@ -99,6 +90,11 @@ impl fmt::Debug for Kept {
 impl Kept {
     pub fn site(&self) -> &str {
         &self.site
+    }
+
+    /// The Authorization header of a request to the session's own site.
+    pub fn authorization(&self) -> String {
+        format!("Bearer {}", self.token)
     }
 
     /// Whether this is the session `other` is, whoever the service now says it belongs to.
@@ -436,12 +432,7 @@ impl Attempt {
         })
     }
 
-    /// The page of the site that signs the app in, with its query: what the browser opens.
-    pub fn path(&self) -> &str {
-        &self.path
-    }
-
-    /// The whole address of that page.
+    /// The page of the site that signs the app in, which the browser opens.
     pub fn address(&self) -> String {
         format!("{}{}", self.site, self.path)
     }
@@ -521,7 +512,7 @@ pub enum Checked {
 pub fn check(kept: &Kept) -> Checked {
     let sent = agent(&kept.site)
         .get(format!("{}/api/app/account", kept.site))
-        .header("Authorization", format!("Bearer {}", kept.token))
+        .header("Authorization", kept.authorization())
         .header("Accept", "application/json")
         .call();
     match answered(sent) {
@@ -541,7 +532,7 @@ pub fn check(kept: &Kept) -> Checked {
 pub fn end(kept: &Kept) -> bool {
     let sent = agent(&kept.site)
         .post(format!("{}/api/app/sign-out", kept.site))
-        .header("Authorization", format!("Bearer {}", kept.token))
+        .header("Authorization", kept.authorization())
         .send_empty();
     matches!(answered(sent), Ok((200..=299 | 401, _)))
 }
@@ -555,19 +546,6 @@ mod tests {
             id: "u1".to_owned(),
             name: name.to_owned(),
             plan: plan.to_owned(),
-        }
-    }
-
-    #[test]
-    fn initials_are_the_website_s() {
-        for (name, expected) in [
-            ("Grace Hopper", "GH"),
-            ("grace", "G"),
-            ("  ada   lovelace  king ", "AL"),
-            ("Émile zola", "ÉZ"),
-            ("", ""),
-        ] {
-            assert_eq!(user(name, "free").initials(), expected, "{name}");
         }
     }
 

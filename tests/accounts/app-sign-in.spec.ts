@@ -54,7 +54,7 @@ function link(port: number, made: { challenge: string; state: string }): string 
 }
 
 /** The debug build of the Openware app, which takes its platform from a settings file. */
-const PROGRAM = process.env.OPENWARE_DESKTOP ?? resolve("target/native/debug/openware-desktop");
+const PROGRAM = process.env.OPENWARE_DESKTOP ?? resolve("target/window/debug/openware-desktop");
 
 /** Runs the Openware app's command line in a home of its own. `said` gets what it prints as it does. */
 function openwareApp(home: string, site: string) {

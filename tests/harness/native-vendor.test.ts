@@ -17,7 +17,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 // scripts/native-vendor.sh in a tree of its own with one native tool, as the harness image runs
 // it: OPENWARE_NATIVE_VENDOR names a filled folder, so nothing is fetched.
 
-const SCRIPT = join(import.meta.dirname, "../../scripts/native-vendor.sh");
+const SCRIPTS = join(import.meta.dirname, "../../scripts");
 const runs = process.platform !== "win32" && spawnSync("bash", ["--version"]).status === 0;
 
 let root: string;
@@ -31,6 +31,12 @@ function vendor() {
 	});
 	expect(run.stderr).toBe("");
 	expect(run.status).toBe(0);
+}
+
+/** Puts the one crate the script changes into a folder of crates, as one that needs no change. */
+function fill(folder: string): void {
+	mkdirSync(join(folder, "errno/src"), { recursive: true });
+	writeFileSync(join(folder, "errno/src/sys.rs"), "// Changed already.\n");
 }
 
 /** The stamp the script writes for the tree's lockfiles. */
@@ -50,7 +56,9 @@ describe.runIf(runs)("native-vendor.sh", () => {
 		dest = join(root, "target/native-vendor");
 		for (const folder of ["scripts", "tools/demo", "packages/native-sdk", "image-vendor"])
 			mkdirSync(join(root, folder), { recursive: true });
-		copyFileSync(SCRIPT, join(root, "scripts/native-vendor.sh"));
+		fill(image);
+		for (const name of ["native-vendor.sh", "native-vendor-patch.sh"])
+			copyFileSync(join(SCRIPTS, name), join(root, "scripts", name));
 		for (const crate of ["tools/demo", "packages/native-sdk"]) {
 			writeFileSync(join(root, crate, "Cargo.toml"), "[package]\n");
 			writeFileSync(join(root, crate, "Cargo.lock"), `# ${crate}\n`);
@@ -64,7 +72,7 @@ describe.runIf(runs)("native-vendor.sh", () => {
 	});
 
 	it("keeps crates the tree already fetched for its lockfiles", () => {
-		mkdirSync(dest, { recursive: true });
+		fill(dest);
 		writeFileSync(join(dest, ".lockfiles"), `${stamp()}\n`);
 		vendor();
 		expect(lstatSync(dest).isDirectory()).toBe(true);

@@ -1,7 +1,7 @@
 import type { CloudSaveRequest } from "@openware/tool-sdk";
 import { type CloudFile, type OpenedCloudFile, OpenwareError } from "@openware/tool-sdk";
 import { ApiError, api, apiJson } from "./api.ts";
-import { desktopWindow } from "./desktop-window.ts";
+import { programWindow } from "./desktop-window.ts";
 
 /** What an app hears in a desktop window whose program could not reach the website. */
 export const NEEDS_CONNECTION =
@@ -19,7 +19,7 @@ function toOpenwareError(error: unknown): OpenwareError {
 	if (error.code === "NOT_FOUND") return new OpenwareError("NOT_FOUND", error.message);
 	if (error.code === "QUOTA_EXCEEDED") return new OpenwareError("QUOTA_EXCEEDED", error.message);
 	if (error.code === "INVALID_REQUEST") return new OpenwareError("INVALID_REQUEST", error.message);
-	if (desktopWindow() !== null && unreached(error))
+	if (programWindow() !== null && unreached(error))
 		return new OpenwareError("UNAVAILABLE", NEEDS_CONNECTION);
 	return new OpenwareError("UNAVAILABLE", "Cloud storage is not available");
 }

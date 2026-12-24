@@ -184,7 +184,9 @@ interface Subject {
 
 function subjectOf(tool: ShellTool): Subject {
 	const text = fold(`${tool.name} ${tool.description} ${projectLabel(tool.project)}`);
-	return { name: fold(tool.name), text, words: text.split(" "), topics: topicsOf(text) };
+	// The files an app opens say what it is for, as .docx does.
+	const topics = topicsOf(fold(`${text} ${tool.opens.join(" ").replaceAll(".", " ")}`));
+	return { name: fold(tool.name), text, words: text.split(" "), topics };
 }
 
 /** How well one word of a search fits an app; 0 when it does not. */

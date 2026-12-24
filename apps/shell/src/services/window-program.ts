@@ -1,6 +1,6 @@
 import type { VersionChanges } from "@openware/platform/manifest";
 import { createRoot, createSignal } from "solid-js";
-import { desktopWindow, staysInWindow, windowHeaders } from "./desktop-window.ts";
+import { desktopWindow, programWindow, staysInWindow, windowHeaders } from "./desktop-window.ts";
 
 /**
  * What the program of a desktop window says about itself at /window: the website it belongs to,
@@ -141,6 +141,21 @@ export function outsideAddress(address: string, site: string | null): string | n
 
 const NO_ANSWER = "The app did not answer. Try again.";
 
+/** Asks the program at /window and gives its answer, or null for one without a body. */
+export async function askProgram(method: string, path: string, body?: unknown): Promise<unknown> {
+	const response = await fetch(`/window${path}`, {
+		method,
+		cache: "no-store",
+		headers: {
+			...windowHeaders(),
+			...(body === undefined ? {} : { "Content-Type": "application/json" }),
+		},
+		...(body === undefined ? {} : { body: JSON.stringify(body) }),
+	});
+	if (!response.ok) throw new Error(NO_ANSWER);
+	return response.status === 204 ? null : response.json();
+}
+
 export const program = createRoot(() => {
 	const [state, setState] = createSignal<ProgramState | null>(null);
 	const [loaded, setLoaded] = createSignal(false);
@@ -148,16 +163,7 @@ export const program = createRoot(() => {
 	let timer: ReturnType<typeof setTimeout> | undefined;
 
 	async function call(method: string, path: string, body?: unknown): Promise<ProgramState> {
-		const response = await fetch(`/window${path}`, {
-			method,
-			cache: "no-store",
-			headers: {
-				...windowHeaders(),
-				...(body === undefined ? {} : { "Content-Type": "application/json" }),
-			},
-			...(body === undefined ? {} : { body: JSON.stringify(body) }),
-		});
-		const answer = response.ok ? readProgramState(await response.json()) : null;
+		const answer = readProgramState(await askProgram(method, path, body));
 		if (answer === null) throw new Error(NO_ANSWER);
 		return answer;
 	}
@@ -190,7 +196,7 @@ export const program = createRoot(() => {
 		}
 	}
 
-	if (desktopWindow() !== null) {
+	if (programWindow() !== null) {
 		void load();
 		window.addEventListener(STATE_EVENT, () => void load());
 	}

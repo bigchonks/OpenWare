@@ -28,6 +28,7 @@ function stubApi() {
 	vi.stubGlobal(
 		"fetch",
 		vi.fn(async (url: string, init: RequestInit) => {
+			if (url.startsWith("/window/sign-in")) return new Response(null, { status: 204 });
 			if (url === "/window/state") return Response.json(said(service.site));
 			if (url === "/api/me") return Response.json({ user: service.signedIn ? ADA : null });
 			if (url !== "/api/auth/app/session") return new Response("", { status: 404 });
@@ -121,6 +122,23 @@ describe("signing a desktop window in", () => {
 		// The browser carried only the hash of the secret the page kept.
 		expect(await sha256(sent?.verifier ?? "")).toBe(asked().searchParams.get("challenge"));
 		expect(opened.mock.calls.flat().join(" ")).not.toContain(sent?.verifier);
+	});
+
+	it("leaves the whole sign-in to the Openware app, which keeps the session itself", async () => {
+		vi.stubGlobal("openwareWindow", { app: "openware", version: "0.5.1", token: "t0" });
+		const { windowSignIn, modalState, account } = await fresh();
+		const asked = () => vi.mocked(fetch).mock.calls.map(([url]) => String(url));
+		const ended = windowSignIn.start();
+		await vi.waitFor(() => expect(asked()).toContain("/window/sign-in"));
+		windowSignIn.again();
+		expect(asked()).toContain("/window/sign-in/again");
+		service.signedIn = true;
+		handOver({ done: true });
+		expect(await ended).toBe(true);
+		expect(modalState.current()).toBeUndefined();
+		expect(account.state().user).toEqual(ADA);
+		expect(service.exchanged).toEqual([]);
+		expect(opened).not.toHaveBeenCalled();
 	});
 
 	it("closes without a word when the person cancelled in the browser", async () => {

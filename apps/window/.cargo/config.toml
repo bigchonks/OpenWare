@@ -1,5 +1,6 @@
 # Builds offline from target/window-vendor, which scripts/window-vendor.sh fills from this crate's
-# lockfile, and builds into target/window.
+# lockfile, and builds into target/window. The Openware app (apps/desktop) is built with this file
+# too: with one of its own, Cargo would build every shared crate again for each of the two.
 [source.crates-io]
 replace-with = "vendored-sources"
 

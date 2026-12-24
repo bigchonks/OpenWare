@@ -47,6 +47,14 @@ function read(bundle: Uint8Array<ArrayBuffer>): { index: BundleIndex; files: Uin
 }
 
 describe("the bundle of a browser tool's desktop version", () => {
+	it("holds the shell alone for the Openware app, and an app's page for every other", async () => {
+		const openware = { ...input("linux"), tool: [] };
+		const app = { ...openware.app, id: "openware" };
+		const bundle = await windowBundle({ ...openware, app });
+		expect(new TextDecoder().decode(bundle.slice(-8))).toBe(BUNDLE_MAGIC);
+		await expect(windowBundle(openware)).rejects.toThrow("The app has no index.html");
+	});
+
 	it("holds the shell and the app, each file once, with the app named by its files", async () => {
 		const given = input("linux");
 		const { index, files } = read(await windowBundle(given));

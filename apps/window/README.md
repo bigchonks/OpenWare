@@ -84,6 +84,8 @@ Besides that:
 
 ## Signing in
 
+On a computer where the person is signed in to the Openware app, this app uses that session (`src/shared.rs`) and needs no sign-in of its own. Signing out here signs out of Openware.
+
 Google sign-in does not work inside an embedded web engine, so the person signs in with their own browser, as for the Openware app ([D61](../../docs/decisions/0061-openware-app-sign-in.md)).
 
 1. The page makes a secret, keeps it and asks for a new window at `<website>/account/app` with its SHA-256, the challenge, and the app's id.
@@ -93,6 +95,16 @@ Google sign-in does not work inside an embedded web engine, so the person signs 
 5. The page trades the code and its secret for a session (`POST /api/auth/app/session`), through the program, which keeps the session cookie the website sets.
 
 The program gives up after 5 minutes. A request that does not carry the sign-in's state is refused, so no other page or program on the computer can end the sign-in. The page never holds the session, and the program never holds the secret.
+
+## Calls from the Openware app
+
+The [Openware app](../desktop/README.md#the-assistant)'s assistant works in this window. A call reaches the program through `openware_native::single`, which only programs of the same user can use, and the page answers it (`src/calls.rs`, `apps/shell/src/services/app-link.ts`):
+
+1. The program tells its page of a call with the event `openware-window-calls`.
+2. The page takes the next call with `GET /window/calls`. The header `X-Call` names it, and `204` means that none waits.
+3. The page gives it to the app, as the assistant's calls on the website are given, and answers with `POST /window/calls/<id>`.
+
+A call and an answer are one line of JSON, followed by the bytes of the files it names, in order.
 
 ## Files between apps
 
@@ -130,7 +142,8 @@ The channel decides the website: **Stable** follows production and **Preview** f
 | `src/main.rs`, `src/cli.rs` | The entry point and the command line |
 | `src/bundle.rs` | The app in the program's own file |
 | `src/serve.rs` | What the program answers its window: the shell, the app and the release list |
-| `src/forward.rs`, `src/session.rs` | Account requests passed on to the website, and the session kept for it |
+| `src/forward.rs`, `src/session.rs`, `src/shared.rs` | Account requests passed on to the website, the session kept for it, and the Openware app's session |
+| `src/calls.rs` | The calls of the Openware app's assistant, and the page's answers |
 | `src/program.rs` | The program's state for the page: version, channel and updates |
 | `src/handoff.rs` | The files that wait for the app, and a file sent to another installed app |
 | `src/policy.rs` | Which addresses go to the person's browser, and which start a sign-in |

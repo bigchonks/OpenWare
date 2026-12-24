@@ -2,6 +2,7 @@ import { For, Match, Show, Switch } from "solid-js";
 import { changeGroups } from "../changes.ts";
 import { formatBytes } from "../format.ts";
 import { OPENS_IN_BROWSER } from "../services/desktop-window.ts";
+import { library } from "../services/library.ts";
 import {
 	openOutside,
 	type ProgramState,
@@ -113,6 +114,18 @@ export function WindowAbout(props: { state: ProgramState }) {
 		<div class="window-about">
 			<Show when={props.state.channels.length > 1}>
 				<Channel state={props.state} />
+			</Show>
+			<Show when={library.state()}>
+				{(kept) => (
+					<label class="window-about__check">
+						<input
+							type="checkbox"
+							checked={kept().shortcuts}
+							onChange={(event) => void library.setShortcuts(event.currentTarget.checked)}
+						/>
+						Add installed apps to the application menu
+					</label>
+				)}
 			</Show>
 			<FormError id="window-about-problem" message={updates().problem ?? program.failure()} />
 			<div role="status" class="window-about__status">

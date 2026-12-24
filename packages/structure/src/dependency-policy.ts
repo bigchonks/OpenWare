@@ -32,8 +32,13 @@ const REGISTRY_KEYS = ["registry", "registry-index"];
 /** The platform's crate for native tools, which they use by path. */
 const NATIVE_SDK_DIR = "packages/native-sdk";
 const NATIVE_SDK_CRATE = "openware-native";
-/** The Openware app, the owner's desktop program, whose manifest is held to a native tool's rules. */
+/** The window of the owner's desktop programs, which the Openware app uses by path. */
+const WINDOW_DIR = "apps/window";
+const WINDOW_CRATE = "openware-window";
+/** The Openware app. Its manifest and the window's are held to a native tool's rules. */
 const OPENWARE_APP_DIR = "apps/desktop";
+/** The platform's crates a manifest may take by path, and the path of each. */
+type OwnCrates = Record<string, string>;
 
 type Json = Record<string, unknown>;
 
@@ -185,13 +190,14 @@ function nativeCrates(manifest: Json): NativeCrate[] {
 }
 
 /** What is wrong with one dependency of a native manifest, as messages. */
-function nativeCrateProblems({ field, key, spec }: NativeCrate, sdkPath?: string): string[] {
+function nativeCrateProblems({ field, key, spec }: NativeCrate, own: OwnCrates): string[] {
 	const problems = REGISTRY_KEYS.filter((source) => spec[source] !== undefined).map(
 		(source) => `${field}.${key} must not set \`${source}\`: every crate comes from crates.io`,
 	);
-	if (key === NATIVE_SDK_CRATE && sdkPath !== undefined) {
-		if (spec.path !== sdkPath || spec.version !== undefined || spec.git !== undefined) {
-			problems.push(`${field}.${key} must be \`${key} = { path = "${sdkPath}" }\``);
+	const path = Object.hasOwn(own, key) ? own[key] : undefined;
+	if (path !== undefined) {
+		if (spec.path !== path || spec.version !== undefined || spec.git !== undefined) {
+			problems.push(`${field}.${key} must be \`${key} = { path = "${path}" }\``);
 		}
 	} else if (
 		typeof spec.version !== "string" ||
@@ -208,10 +214,10 @@ function nativeCrateProblems({ field, key, spec }: NativeCrate, sdkPath?: string
 
 /**
  * A native manifest is its own Cargo workspace, so it cannot refer to the root's pinned versions
- * or lints: it pins each crate and forbids unsafe code itself. `sdkPath` is the one path
- * dependency a tool has, the platform's crate.
+ * or lints: it pins each crate and forbids unsafe code itself. `own` are the platform's
+ * crates it may take by path: for a tool, the one for native tools.
  */
-function checkNativeManifest(file: string, manifest: Json, sdkPath?: string): PolicyFinding[] {
+function checkNativeManifest(file: string, manifest: Json, own: OwnCrates = {}): PolicyFinding[] {
 	const messages: string[] = [];
 	const lints = (manifest.lints as Json | undefined)?.rust as Json | undefined;
 	if (lints?.unsafe_code !== "forbid") messages.push('add [lints.rust] unsafe_code = "forbid"');
@@ -220,7 +226,7 @@ function checkNativeManifest(file: string, manifest: Json, sdkPath?: string): Po
 			messages.push(`remove [${section}]: every crate comes from crates.io at its pinned version`);
 		}
 	}
-	for (const crate of nativeCrates(manifest)) messages.push(...nativeCrateProblems(crate, sdkPath));
+	for (const crate of nativeCrates(manifest)) messages.push(...nativeCrateProblems(crate, own));
 	return messages.map((message) => ({ file, message }));
 }
 
@@ -228,8 +234,8 @@ function checkNativeManifest(file: string, manifest: Json, sdkPath?: string): Po
 function checkNativeTool(root: string, toolDir: string, project: Project): PolicyFinding[] {
 	const file = join(toolDir, "Cargo.toml");
 	const manifest = parseToml(readFileSync(join(root, file), "utf8")) as Json;
-	const sdkPath = toPosix(relative(join(root, toolDir), join(root, NATIVE_SDK_DIR)));
-	const findings = checkNativeManifest(file, manifest, sdkPath);
+	const own = { [NATIVE_SDK_CRATE]: toPosix(relative(toolDir, NATIVE_SDK_DIR)) };
+	const findings = checkNativeManifest(file, manifest, own);
 	const used = new Set(
 		nativeCrates(manifest)
 			.filter(({ key }) => key !== NATIVE_SDK_CRATE)
@@ -261,18 +267,25 @@ function checkNativeSdk(root: string): PolicyFinding[] {
 	return checkNativeManifest(file, parseToml(readFileSync(join(root, file), "utf8")) as Json);
 }
 
-function checkOpenwareApp(root: string): PolicyFinding[] {
-	const file = join(OPENWARE_APP_DIR, "Cargo.toml");
-	if (!existsSync(join(root, file))) return [];
-	const sdkPath = toPosix(relative(join(root, OPENWARE_APP_DIR), join(root, NATIVE_SDK_DIR)));
-	const manifest = parseToml(readFileSync(join(root, file), "utf8")) as Json;
-	return checkNativeManifest(file, manifest, sdkPath);
+/** The manifests of the owner's desktop programs: the window, and the Openware app built on it. */
+function checkDesktopPrograms(root: string): PolicyFinding[] {
+	const sdk = { [NATIVE_SDK_CRATE]: toPosix(relative(OPENWARE_APP_DIR, NATIVE_SDK_DIR)) };
+	const window = { [WINDOW_CRATE]: toPosix(relative(OPENWARE_APP_DIR, WINDOW_DIR)) };
+	return [
+		{ dir: WINDOW_DIR, own: sdk },
+		{ dir: OPENWARE_APP_DIR, own: { ...sdk, ...window } },
+	].flatMap(({ dir, own }) => {
+		const file = join(dir, "Cargo.toml");
+		if (!existsSync(join(root, file))) return [];
+		const manifest = parseToml(readFileSync(join(root, file), "utf8")) as Json;
+		return checkNativeManifest(file, manifest, own);
+	});
 }
 
 /**
  * Checks that every dependency comes from the owner-pinned sets and each tool stays inside its
  * allowlist: package.json files, the Cargo workspace and its crates, and the manifests of native
- * tools, of the platform's crate for them and of the Openware app.
+ * tools, of the platform's crate for them and of the owner's desktop programs.
  */
 export function checkDependencyPolicy(root: string, rules: DependencyRules): PolicyFinding[] {
 	const registry = loadRegistry(root);
@@ -280,7 +293,7 @@ export function checkDependencyPolicy(root: string, rules: DependencyRules): Pol
 		...checkCatalog(root),
 		...checkWorkspaceCrates(root),
 		...checkNativeSdk(root),
-		...checkOpenwareApp(root),
+		...checkDesktopPrograms(root),
 		...workspacePackages(root).flatMap((dir) => checkCatalogReferences(root, dir)),
 	];
 	for (const tool of registry.tools) {

@@ -1,6 +1,6 @@
 # D56: The Openware app installs every desktop app
 
-Status: accepted. Builds on [D51](0051-desktop-downloads.md), [D52](0052-versions-and-in-app-updates.md) and [D53](0053-native-controls.md).
+Status: accepted. [D75](0075-the-openware-app-is-a-launcher.md) later replaced its window with a launcher drawn by the shell. Builds on [D51](0051-desktop-downloads.md), [D52](0052-versions-and-in-app-updates.md) and [D53](0053-native-controls.md).
 
 ## Context
 

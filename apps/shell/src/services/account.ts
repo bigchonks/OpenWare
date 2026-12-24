@@ -299,6 +299,7 @@ export const account = {
 	refresh,
 	sync,
 	currentUser,
+	sessionChanged,
 	signInWithAppCode,
 	signUpWithEmail,
 	verifySignUp,

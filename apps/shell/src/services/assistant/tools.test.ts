@@ -50,6 +50,7 @@ beforeEach(() => {
 	work = {
 		signal: new AbortController().signal,
 		document: undefined,
+		agreed: async () => true,
 		made: new Set(),
 		files: new Map([["a.txt", { name: "a.txt", bytes: new Uint8Array([7]) }]]),
 		allowed: async (consent, held) => {

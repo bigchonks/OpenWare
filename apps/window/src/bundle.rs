@@ -20,6 +20,8 @@ const FORMAT: u64 = 1;
 const MOST_INDEX: u64 = 64 * 1024 * 1024;
 const LONGEST_ID: usize = 40;
 const LONGEST_NAME: usize = 60;
+/// The id of the Openware app, whose bundle holds the shell and no app.
+const OPENWARE: &str = "openware";
 
 /// The two origins the program serves, apart from each other as the website's are.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -230,13 +232,15 @@ impl Bundle {
         let listed = listed.ok_or_else(|| damaged("it lists no files"))?;
         let files: Option<HashMap<_, _>> = listed.iter().map(|f| entry_of(f, room)).collect();
         let files = files.ok_or_else(|| damaged("a file of it is listed wrongly"))?;
+        let app = app_of(&index)?;
         for origin in [Origin::Shell, Origin::Tool] {
-            if !files.contains_key(&(origin, "index.html".to_owned())) {
+            let shows = origin == Origin::Shell || app.id != OPENWARE;
+            if shows && !files.contains_key(&(origin, "index.html".to_owned())) {
                 return Err(damaged("a page of it is missing"));
             }
         }
         Ok(Self {
-            app: app_of(&index)?,
+            app,
             shell_headers: headers_of(&index, Origin::Shell),
             tool_headers: headers_of(&index, Origin::Tool),
             file: Mutex::new(file),
@@ -471,6 +475,16 @@ mod tests {
                 "{name}"
             );
         }
+    }
+
+    #[test]
+    fn the_openware_app_s_bundle_holds_the_shell_alone() {
+        let mut openware = app();
+        openware["id"] = json!("openware");
+        let shell: Vec<_> = files().into_iter().filter(|f| f.0 == "shell").collect();
+        let bundle = opened("openware", &bytes(&openware, &shell)).unwrap();
+        assert!(bundle.find(Origin::Shell, "index.html").is_some());
+        assert!(bundle.find(Origin::Tool, "index.html").is_none());
     }
 
     #[test]

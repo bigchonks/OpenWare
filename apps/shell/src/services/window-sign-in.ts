@@ -1,16 +1,22 @@
 import { createRoot, createSignal } from "solid-js";
 import { account } from "./account.ts";
 import { ApiError } from "./api.ts";
-import { type DesktopWindow, desktopWindow } from "./desktop-window.ts";
+import {
+	type DesktopWindow,
+	desktopWindow,
+	inOpenwareApp,
+	programWindow,
+} from "./desktop-window.ts";
 import { modalState } from "./modal.ts";
-import { program } from "./window-program.ts";
+import { askProgram, program } from "./window-program.ts";
 
 /**
  * Signing in from a desktop window. The window cannot sign in itself: Google refuses a window
  * that is no browser. So the page makes a secret, asks the
  * program to open the website's /account/app page in the system browser, and waits for the
  * program to hand over the code the browser came back with. The page then trades the code and
- * the secret for a session, through the program. The secret never leaves the page.
+ * the secret for a session, through the program. The secret never leaves the page. The Openware
+ * app makes and keeps its session itself, and only tells the page how the sign-in ended.
  */
 export const SIGN_IN_EVENT = "openware-window-sign-in";
 
@@ -51,12 +57,13 @@ export function signInAddress(site: string, shown: DesktopWindow, challenge: str
 	return `${site}/account/app?${new URLSearchParams({ challenge, app: shown.app })}`;
 }
 
-type Answer = { code: string } | { error: "cancelled" | "timeout" | "failed" };
+type Answer = { code: string } | { done: true } | { error: "cancelled" | "timeout" | "failed" };
 
 /** What the program handed over, when it is one of the answers it gives. */
 export function readAnswer(detail: unknown): Answer | null {
 	if (typeof detail !== "object" || detail === null) return null;
-	const { code, error } = detail as { code?: unknown; error?: unknown };
+	const { code, done, error } = detail as { code?: unknown; done?: unknown; error?: unknown };
+	if (done === true) return { done };
 	if (typeof code === "string" && code !== "" && code.length <= MOST_CODE) return { code };
 	if (error === "cancelled" || error === "timeout" || error === "failed") return { error };
 	return null;
@@ -83,16 +90,52 @@ function stock(): void {
 	);
 }
 
+/**
+ * Ends a sign-in that went well in the browser: trades its code for a session, unless the program
+ * made one itself. Answers why that failed, or null when it did not.
+ */
+async function finished(
+	answer: { code: string } | { done: true },
+	verifier: string,
+): Promise<string | null> {
+	try {
+		if ("done" in answer) await account.sessionChanged();
+		else await account.signInWithAppCode(answer.code, verifier);
+		return null;
+	} catch (failure) {
+		return failureText(failure);
+	}
+}
+
+/** Runs `work` while `onAnswer` hears how the program says the sign-in ended. */
+async function listening<T>(
+	onAnswer: (event: Event) => Promise<void>,
+	work: () => Promise<T>,
+): Promise<T> {
+	const listener = (event: Event) => void onAnswer(event);
+	window.addEventListener(SIGN_IN_EVENT, listener);
+	try {
+		return await work();
+	} finally {
+		window.removeEventListener(SIGN_IN_EVENT, listener);
+	}
+}
+
+/** Tells the Openware app's program something that needs no answer. */
+const tell = (path: string): void => void askProgram("POST", path).catch(() => {});
+
 export const windowSignIn = createRoot(() => {
 	const [status, setStatus] = createSignal<WindowSignInStatus>({ step: "waiting" });
 	const request = { kind: "window-sign-in" } as const;
+	const fail = (message: string) => setStatus({ step: "failed", message });
 	let shown: DesktopWindow | null = null;
 	let secrets: Secrets | null = null;
 	let running = false;
 
 	function ask(): void {
 		const site = program.site();
-		if (shown !== null && secrets !== null && site !== null)
+		if (inOpenwareApp()) tell("/sign-in/again");
+		else if (shown !== null && secrets !== null && site !== null)
 			window.open(signInAddress(site, shown, secrets.challenge));
 	}
 
@@ -111,31 +154,31 @@ export const windowSignIn = createRoot(() => {
 	function begin(): void {
 		secrets = null;
 		setStatus({ step: "waiting" });
+		if (inOpenwareApp()) {
+			askProgram("POST", "/sign-in").catch(() => fail(MESSAGES.failed));
+			return;
+		}
 		const ready = spare;
 		spare = null;
 		if (ready !== null) open(ready);
-		else makeSecrets().then(open, () => setStatus({ step: "failed", message: MESSAGES.failed }));
+		else makeSecrets().then(open, () => fail(MESSAGES.failed));
 	}
 
 	async function onAnswer(event: Event): Promise<void> {
 		const answer = readAnswer((event as CustomEvent<unknown>).detail);
 		const held = secrets;
 		// An answer counts only while the dialog is still asked for and waits for one.
-		if (answer === null || held === null || status().step !== "waiting") return;
-		if (!modalState.pending(request)) return;
+		if (answer === null || status().step !== "waiting" || !modalState.pending(request)) return;
 		if ("error" in answer) {
 			if (answer.error === "cancelled") modalState.cancel(request);
-			else setStatus({ step: "failed", message: MESSAGES[answer.error] });
+			else fail(MESSAGES[answer.error]);
 			return;
 		}
+		if ("code" in answer && held === null) return;
 		setStatus({ step: "finishing" });
-		try {
-			await account.signInWithAppCode(answer.code, held.verifier);
-		} catch (failure) {
-			if (secrets === held) setStatus({ step: "failed", message: failureText(failure) });
-			return;
-		}
-		modalState.close(true, request);
+		const problem = await finished(answer, held?.verifier ?? "");
+		if (problem === null) modalState.close(true, request);
+		else if (secrets === held) fail(problem);
 	}
 
 	if (desktopWindow() !== null) stock();
@@ -148,19 +191,19 @@ export const windowSignIn = createRoot(() => {
 		 * the browser is away. Answers whether somebody is signed in afterwards.
 		 */
 		async start(): Promise<boolean> {
-			shown = desktopWindow();
+			shown = programWindow();
 			// A window that belongs to no website has no account to sign in to.
 			if (shown === null || program.site() === null || running)
 				return account.state().status === "signed-in";
 			running = true;
-			const listener = (event: Event) => void onAnswer(event);
-			window.addEventListener(SIGN_IN_EVENT, listener);
 			const answered = modalState.open(request);
 			try {
-				begin();
-				return await answered;
+				return await listening(onAnswer, () => {
+					begin();
+					return answered;
+				});
 			} finally {
-				window.removeEventListener(SIGN_IN_EVENT, listener);
+				if (inOpenwareApp()) tell("/sign-in/cancel");
 				secrets = null;
 				running = false;
 			}
@@ -179,7 +222,7 @@ export const windowSignIn = createRoot(() => {
  * so, or the person returns to the window. Returns what stops the watch. A browser has none.
  */
 export function watchConnection(): () => void {
-	if (desktopWindow() === null) return () => {};
+	if (programWindow() === null) return () => {};
 	const again = () => {
 		if (account.state().status === "unavailable") void account.sync();
 	};

@@ -24,7 +24,10 @@ const MOST_DEVICE: usize = 64;
 /// How a sign-in ended, as the page in the window is told.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Outcome {
+    /// The code that the page trades for its session.
     Code(String),
+    /// The program made and keeps the session itself, as the Openware app does.
+    Done,
     Cancelled,
     Timeout,
     Failed,

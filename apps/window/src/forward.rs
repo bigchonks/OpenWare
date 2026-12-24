@@ -40,6 +40,29 @@ pub fn unavailable() -> Served {
     Served::problem(503, "UNAVAILABLE", "Accounts need a connection")
 }
 
+/// The session the program holds for the site, and sends with what it passes on.
+pub trait Session {
+    /// The header that carries it, when somebody is signed in.
+    fn header(&self) -> Option<(&'static str, String)>;
+    /// Keeps what the site's answer changes of it.
+    fn answered(&self, headers: &HeaderMap);
+}
+
+impl Session for Mutex<Jar> {
+    fn header(&self) -> Option<(&'static str, String)> {
+        let cookies = self.lock().ok()?.header()?;
+        Some(("Cookie", cookies))
+    }
+
+    fn answered(&self, headers: &HeaderMap) {
+        if let Ok(mut jar) = self.lock()
+            && kept(&mut jar, headers)
+        {
+            let _ = jar.save();
+        }
+    }
+}
+
 fn is_local(site: &str) -> bool {
     let rest = site.strip_prefix("http://").unwrap_or_default();
     let host = rest.split(['/', ':']).next().unwrap_or_default();
@@ -62,7 +85,7 @@ fn agent(site: &str) -> Agent {
 /// request from the site's own page has.
 fn outgoing(
     site: &str,
-    cookie: Option<String>,
+    session: Option<(&'static str, String)>,
     asked: &Request<Vec<u8>>,
 ) -> Option<Request<Vec<u8>>> {
     let path = asked.uri().path_and_query()?.as_str();
@@ -76,8 +99,8 @@ fn outgoing(
             request = request.header(name, value.clone());
         }
     }
-    if let Some(cookie) = cookie {
-        request = request.header("Cookie", cookie);
+    if let Some((name, value)) = session {
+        request = request.header(name, value);
     }
     request.body(asked.body().clone()).ok()
 }
@@ -94,9 +117,8 @@ fn kept(jar: &mut Jar, headers: &HeaderMap) -> bool {
 
 /// Asks `site` what the page asked the program, and answers as the site did. The session the
 /// site sets stays here: the page gets no cookie.
-pub fn forward(site: &str, jar: &Mutex<Jar>, asked: &Request<Vec<u8>>) -> Served {
-    let cookie = jar.lock().ok().and_then(|jar| jar.header());
-    let Some(request) = outgoing(site, cookie, asked) else {
+pub fn forward(site: &str, session: &dyn Session, asked: &Request<Vec<u8>>) -> Served {
+    let Some(request) = outgoing(site, session.header(), asked) else {
         return Served::problem(400, "INVALID_REQUEST", "The request has no address");
     };
     let bodiless = asked.method() == Method::GET || asked.method() == Method::HEAD;
@@ -109,11 +131,7 @@ pub fn forward(site: &str, jar: &Mutex<Jar>, asked: &Request<Vec<u8>>) -> Served
     let Ok(mut answer) = answer else {
         return unavailable();
     };
-    if let Ok(mut jar) = jar.lock()
-        && kept(&mut jar, answer.headers())
-    {
-        let _ = jar.save();
-    }
+    session.answered(answer.headers());
     let mut headers: Vec<(String, String)> = PASSED_BACK
         .iter()
         .filter_map(|name| {

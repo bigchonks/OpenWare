@@ -129,8 +129,41 @@ describe("signing the Openware app in", () => {
 	});
 });
 
+async function sessionIds(browser: Browser): Promise<string[]> {
+	const { sessions } = await browser.json("GET", "/api/app-sessions");
+	return sessions.map((session: { id: string }) => session.id);
+}
+
 describe("an app's session", () => {
-	it("is no browser session, and a browser's session is no app session", async () => {
+	it("does what a browser's does for the window that the program shows", async () => {
+		const browser = await signedUp("Ada");
+		const token = await appSignedIn(browser);
+		const windowed = (method: string, path: string, body?: unknown) =>
+			new Browser(api).request(method, path, body, { Authorization: `Bearer ${token}` });
+		const me = await windowed("GET", "/api/me");
+		expect(me.headers.getSetCookie()).toEqual([]);
+		expect(await me.json()).toMatchObject({ user: { displayName: "Ada" }, credits: { left: 500 } });
+		expect((await windowed("GET", "/api/files")).status).toBe(200);
+		const id = crypto.randomUUID();
+		const saved = { tool: "press", title: "Letter", state: { paragraphs: [] } };
+		expect((await windowed("PUT", `/api/work-sessions/${id}`, saved)).status).toBe(201);
+		expect((await browser.json("GET", "/api/work-sessions"))[0]).toMatchObject({ id });
+
+		// A page of another site is refused with it as without.
+		const foreign = await new Browser(api, "https://evil.example").request(
+			"DELETE",
+			`/api/work-sessions/${id}`,
+			undefined,
+			{ Authorization: `Bearer ${token}` },
+		);
+		expect(foreign.status).toBe(403);
+
+		await browser.request("DELETE", `/api/app-sessions/${(await sessionIds(browser))[0]}`);
+		expect((await (await windowed("GET", "/api/me")).json()).user).toBeNull();
+		expect((await windowed("GET", "/api/files")).status).toBe(401);
+	});
+
+	it("counts only as the program carries it, and a browser's only as a cookie", async () => {
 		const browser = await signedUp();
 		const token = await appSignedIn(browser);
 		const asCookie = await handleAccounts(
@@ -138,14 +171,14 @@ describe("an app's session", () => {
 			api.context,
 		);
 		expect((await asCookie.json()).user).toBeNull();
-		const files = await handleAccounts(
-			new Request(`${ORIGIN}/api/files`, { headers: { Authorization: `Bearer ${token}` } }),
-			api.context,
-		);
-		expect(files.status).toBe(401);
 
 		const cookieToken = browser.cookie.split("=")[1] ?? "";
 		expect(cookieToken).not.toBe("");
+		const files = await handleAccounts(
+			new Request(`${ORIGIN}/api/files`, { headers: { Authorization: `Bearer ${cookieToken}` } }),
+			api.context,
+		);
+		expect(files.status).toBe(401);
 		expect((await app("GET", "/api/app/account", undefined, cookieToken)).status).toBe(401);
 		expect((await app("POST", "/api/app/sign-out", undefined, cookieToken)).status).toBe(401);
 		expect((await browser.json("GET", "/api/me")).user).not.toBeNull();

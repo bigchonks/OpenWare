@@ -255,4 +255,16 @@ describe("checkDependencyPolicy", () => {
 			'dependencies.eframe must pin an exact version from the registry, such as "=1.2.3", without git or path',
 		]);
 	});
+
+	it("lets the Openware app alone take the desktop window by its path", () => {
+		const line = 'openware-window = { path = "../window" }';
+		expect(checkDependencyPolicy(repo({ openwareApp: nativeTool(line) }), RULES)).toEqual([]);
+		const elsewhere = nativeTool('openware-window = { path = "../../../window" }');
+		expect(checkDependencyPolicy(repo({ openwareApp: elsewhere }), RULES)).toEqual([
+			{
+				file: "apps/desktop/Cargo.toml",
+				message: `dependencies.openware-window must be \`${line}\``,
+			},
+		]);
+	});
 });

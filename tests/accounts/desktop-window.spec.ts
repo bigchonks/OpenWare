@@ -1,20 +1,24 @@
-import { type ChildProcess, spawn, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { createHash, generateKeyPairSync, sign } from "node:crypto";
-import {
-	copyFileSync,
-	existsSync,
-	mkdirSync,
-	mkdtempSync,
-	readFileSync,
-	rmSync,
-	writeFileSync,
-} from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { hostname, tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { hostname } from "node:os";
+import { join } from "node:path";
 import { signIn } from "@openware/e2e";
 import { expect, test } from "@playwright/test";
+import {
+	DesktopWindow,
+	freePort,
+	packaged,
+	RUNTIMES,
+	ready,
+	removePackaged,
+	SHELL_ORIGIN,
+	SLOW,
+	VERSION,
+	writeSettings,
+} from "./window-driver.ts";
 
 // The desktop version of a browser app (apps/window): the test packages a built tool in the
 // program's debug build, as scripts/window-package.sh does, and opens it in WebKitGTK in a display
@@ -25,299 +29,15 @@ import { expect, test } from "@playwright/test";
 //
 // It runs where that debug build, WebKitWebDriver, xvfb-run, openbox and xdotool are, and the
 // tool and the shell are built. OPENWARE_WINDOW_SHELL names a built shell other than apps/shell/dist.
-const RUNTIME = process.env.OPENWARE_WINDOW ?? resolve("target/window/debug/openware-window");
 const APP = "pdf-toolkit";
-const VERSION = "0.1.0";
-const SHELL_ORIGIN = "openware://localhost";
 const TOOL_ORIGIN = "openwaretool://localhost";
 const HOME_PAGE = `${SHELL_ORIGIN}/t/${APP}`;
 /** A built tool that opens and saves files through Openware, for the files between apps. */
 const FILES_APP = "example";
-const has = (tool: string) => spawnSync("which", [tool]).status === 0;
-const READY =
-	existsSync(RUNTIME) &&
-	[APP, FILES_APP].every((tool) => existsSync(resolve(`tools/${tool}/dist/index.html`))) &&
-	["WebKitWebDriver", "xvfb-run", "openbox", "xdotool"].every(has);
-const SLOW = 30_000;
-
-let packagedIn: string | undefined;
-
-/** The program with the app after it: made once for each app, as packaging makes a download. */
-function packaged(app = APP): string {
-	packagedIn ??= mkdtempSync(join(tmpdir(), "openware-window-"));
-	const folder = packagedIn;
-	const file = join(folder, app);
-	if (existsSync(file)) return file;
-	const bundle = join(folder, `${app}.bundle`);
-	const shell = process.env.OPENWARE_WINDOW_SHELL;
-	const made = spawnSync(
-		"node",
-		[
-			resolve("services/platform/src/local/window-bundle-cli.ts"),
-			...["--tool", app, "--system", "linux", "--version", VERSION, "--out", bundle],
-			...(shell === undefined ? [] : ["--shell", shell]),
-		],
-		{ encoding: "utf8" },
-	);
-	expect(made.status, made.stderr).toBe(0);
-	writeFileSync(file, Buffer.concat([readFileSync(RUNTIME), readFileSync(bundle)]), {
-		mode: 0o755,
-	});
-	return file;
-}
-
-const freePort = () =>
-	new Promise<number>((found) => {
-		const server = createServer();
-		server.listen(0, "127.0.0.1", () => {
-			const { port } = server.address() as AddressInfo;
-			server.close(() => found(port));
-		});
-	});
-
-interface Options {
-	/** The website of the Stable channel. Without one the build knows no website. */
-	site?: string;
-	/** More of the program's test settings, such as the key that verifies updates. */
-	settings?: Record<string, string>;
-	/** The app in the program, the PDF toolkit unless another is named. */
-	app?: string;
-	/** What the program is started with: files for the app. */
-	args?: string[];
-	/** More of the program's environment. */
-	env?: Record<string, string>;
-}
-
-/** Writes the settings a debug build reads in place of what packaging compiles in. */
-function writeSettings(home: string, options: Options): string {
-	mkdirSync(home, { recursive: true });
-	const settings = join(home, "settings.json");
-	writeFileSync(
-		settings,
-		JSON.stringify({ stable: options.site ?? "", preview: "", ...options.settings }),
-	);
-	return settings;
-}
-
-/** The window's program with its page, used through the driver. */
-class DesktopWindow {
-	private session = "";
-	private readonly driver: ChildProcess;
-	private readonly port: number;
-	private env: NodeJS.ProcessEnv = {};
-	private program = "";
-	readonly home: string;
-	readonly opened: string;
-	readonly downloads: string;
-
-	private constructor(driver: ChildProcess, port: number, home: string) {
-		this.driver = driver;
-		this.port = port;
-		this.home = home;
-		this.opened = join(home, "opened.txt");
-		this.downloads = join(home, "downloads");
-	}
-
-	static async open(home: string, options: Options = {}): Promise<DesktopWindow> {
-		mkdirSync(join(home, "downloads"), { recursive: true });
-		const settings = writeSettings(home, options);
-		const port = await freePort();
-		const env = {
-			...process.env,
-			OPENWARE_UPDATE_TEST: settings,
-			OPENWARE_AGENT_HOME: join(home, "state"),
-			OPENWARE_LANGUAGE: "en",
-			// The addresses the program hands to the browser are written here, and nothing opens.
-			OPENWARE_WINDOW_OPENED: join(home, "opened.txt"),
-			OPENWARE_WINDOW_DOWNLOADS: join(home, "downloads"),
-			OPENWARE_WINDOW_AUTOMATION: "1",
-			// The display has no graphics card.
-			WEBKIT_DISABLE_COMPOSITING_MODE: "1",
-			OPENWARE_TEST_DISPLAY: join(home, "display"),
-			...options.env,
-		};
-		// The display has a window manager, so the test can close the window as a person does.
-		const session = `openbox & echo "$DISPLAY" > "$OPENWARE_TEST_DISPLAY"; exec WebKitWebDriver --port=${port}`;
-		const driver = spawn(
-			"xvfb-run",
-			["-a", "-f", join(home, "xauth"), "-s", "-screen 0 1600x1000x24", "sh", "-c", session],
-			{ env, stdio: "ignore", detached: true },
-		);
-		const desktop = new DesktopWindow(driver, port, home);
-		desktop.env = env;
-		desktop.program = packaged(options.app);
-		try {
-			await expect(async () => {
-				await desktop.call("GET", "/status");
-			}).toPass({ timeout: SLOW });
-			const made = (await desktop.call("POST", "/session", {
-				capabilities: {
-					alwaysMatch: {
-						"webkitgtk:browserOptions": {
-							binary: packaged(options.app),
-							args: options.args ?? [],
-						},
-					},
-				},
-			})) as { sessionId: string };
-			desktop.session = made.sessionId;
-		} catch (error) {
-			await desktop.close();
-			throw error;
-		}
-		return desktop;
-	}
-
-	private async call(method: string, path: string, body?: unknown): Promise<unknown> {
-		const init: RequestInit = { method, headers: { "Content-Type": "application/json" } };
-		if (body !== undefined) init.body = JSON.stringify(body);
-		const response = await fetch(`http://127.0.0.1:${this.port}${path}`, init);
-		const answer = (await response.json()) as { value: unknown };
-		if (!response.ok) throw new Error(`${method} ${path}: ${JSON.stringify(answer.value)}`);
-		return answer.value;
-	}
-
-	/** Runs a script in the window's page, as the page's own script runs. */
-	run<T>(script: string, ...args: unknown[]): Promise<T> {
-		const path = `/session/${this.session}/execute/sync`;
-		return this.call("POST", path, { script, args }) as Promise<T>;
-	}
-
-	/** Runs a script in the app's frame, as the app's own script runs. */
-	async inFrame<T>(script: string, ...args: unknown[]): Promise<T> {
-		await this.call("POST", `/session/${this.session}/frame`, { id: 0 });
-		try {
-			return await this.run<T>(script, ...args);
-		} finally {
-			await this.call("POST", `/session/${this.session}/frame`, { id: null });
-		}
-	}
-
-	/** Asks the program from the shell's page, as the shell does: with the page's token. */
-	ask(path: string, method = "GET", body?: unknown): Promise<{ status: number; body: unknown }> {
-		return this.run(
-			"const [path, method, body] = arguments;" +
-				"return fetch(path, { method, body: body === null ? undefined : JSON.stringify(body)," +
-				" headers: { 'X-Openware-Window': window.openwareWindow.token, 'Content-Type': 'application/json' } })" +
-				".then(async (answer) => ({ status: answer.status, body: await answer.json() }));",
-			path,
-			method,
-			body ?? null,
-		);
-	}
-
-	url(): Promise<string> {
-		return this.call("GET", `/session/${this.session}/url`) as Promise<string>;
-	}
-
-	/** The text the page shows, without the app's own frame. Empty while one page gives way to the next. */
-	text(): Promise<string> {
-		return this.run<string>("return document.body?.innerText ?? ''").catch(() => "");
-	}
-
-	/** Clicks the button or link with this name, as a person does. */
-	async click(name: string): Promise<void> {
-		const xpath = `//*[self::button or self::a][normalize-space(.)=${JSON.stringify(name)} or @aria-label=${JSON.stringify(name)} or @title=${JSON.stringify(name)}]`;
-		const path = `/session/${this.session}/element`;
-		let element: Record<string, string> = {};
-		await expect(async () => {
-			element = (await this.call("POST", path, { using: "xpath", value: xpath })) as Record<
-				string,
-				string
-			>;
-		}, `no button or link named ${name}`).toPass({ timeout: SLOW });
-		const id = Object.values(element)[0];
-		await this.call("POST", `/session/${this.session}/element/${id}/click`, {});
-	}
-
-	/** The addresses the program handed to the person's browser so far. */
-	handed(): string[] {
-		if (!existsSync(this.opened)) return [];
-		return readFileSync(this.opened, "utf8").split("\n").filter(Boolean);
-	}
-
-	private get windowClass(): string {
-		return `openware-${this.program.split("/").at(-1)}`;
-	}
-
-	/** Starts the app's program once more, in the window's display, and waits for it to end. */
-	again(args: string[]): number | null {
-		const env = {
-			...this.env,
-			DISPLAY: readFileSync(join(this.home, "display"), "utf8").trim(),
-			XAUTHORITY: join(this.home, "xauth"),
-		};
-		return spawnSync(this.program, args, { env, timeout: SLOW }).status;
-	}
-
-	/** Clicks the button with this name inside the app's frame. */
-	async clickInFrame(name: string): Promise<void> {
-		await expect
-			.poll(
-				() =>
-					this.inFrame<boolean>(
-						"const [name] = arguments;" +
-							"const button = [...document.querySelectorAll('button')].find(" +
-							"(one) => one.textContent.trim() === name && !one.disabled);" +
-							"button?.click(); return button !== undefined;",
-						name,
-					),
-				{ timeout: SLOW },
-			)
-			.toBe(true);
-	}
-
-	/** The text the app shows in its frame. */
-	frameText(): Promise<string> {
-		return this.inFrame<string>("return document.body?.innerText ?? ''").catch(() => "");
-	}
-
-	/** Closes the window as a person does, and waits until the program has ended. */
-	async shut(): Promise<void> {
-		const env = {
-			...process.env,
-			DISPLAY: readFileSync(join(this.home, "display"), "utf8").trim(),
-			XAUTHORITY: join(this.home, "xauth"),
-		};
-		const found = spawnSync(
-			"xdotool",
-			["search", "--onlyvisible", "--classname", this.windowClass],
-			{
-				env,
-				encoding: "utf8",
-			},
-		);
-		const [id] = found.stdout.trim().split("\n");
-		expect(id, found.stderr).toMatch(/^[0-9]+$/);
-		const closed = spawnSync("xdotool", ["windowactivate", "--sync", id ?? "", "key", "alt+F4"], {
-			env,
-			encoding: "utf8",
-		});
-		expect(closed.status, closed.stderr).toBe(0);
-		const alive = () =>
-			this.url().then(
-				() => true,
-				() => false,
-			);
-		await expect.poll(alive, { timeout: SLOW }).toBe(false);
-		this.session = "";
-	}
-
-	async close(): Promise<void> {
-		if (this.session !== "")
-			await this.call("DELETE", `/session/${this.session}`).catch(() => undefined);
-		const gone = new Promise((done) => this.driver.once("exit", done));
-		try {
-			if (this.driver.pid !== undefined) process.kill(-this.driver.pid, "SIGTERM");
-		} catch {
-			// The driver ended by itself.
-		}
-		await gone;
-	}
-}
+const READY = ready([APP, FILES_APP]);
 
 /** Runs the program's command line and waits for it. */
-function program(home: string, args: string[], file = packaged()) {
+function program(home: string, args: string[], file = packaged(APP)) {
 	const settings = writeSettings(home, {});
 	return spawnSync(file, args, {
 		env: {
@@ -392,7 +112,7 @@ test.describe("the desktop version of a browser app", () => {
 		desktop = undefined;
 	});
 	test.afterAll(() => {
-		if (packagedIn !== undefined) rmSync(packagedIn, { recursive: true, force: true });
+		removePackaged();
 	});
 
 	/** The window's page once the shell shows the app, with the app's frame connected. */
@@ -407,7 +127,7 @@ test.describe("the desktop version of a browser app", () => {
 	}
 
 	test("runs the app from its own file, with no website at all", async ({ baseURL }, testInfo) => {
-		desktop = await DesktopWindow.open(testInfo.outputPath("home"));
+		desktop = await DesktopWindow.open(testInfo.outputPath("home"), { app: APP });
 		await shown(desktop);
 		const mark = await desktop.run<{ app: string; version: string; token: string }>(
 			"return window.openwareWindow",
@@ -612,7 +332,7 @@ test.describe("the desktop version of a browser app", () => {
 		baseURL,
 	}, testInfo) => {
 		const home = testInfo.outputPath("home");
-		desktop = await DesktopWindow.open(home);
+		desktop = await DesktopWindow.open(home, { app: APP });
 		await shown(desktop);
 		await desktop.run(
 			"localStorage.setItem('openware-window-test', 'kept');" +
@@ -628,7 +348,7 @@ test.describe("the desktop version of a browser app", () => {
 		await desktop.shut();
 		await desktop.close();
 
-		desktop = await DesktopWindow.open(home);
+		desktop = await DesktopWindow.open(home, { app: APP });
 		await shown(desktop);
 		expect(await desktop.run("return localStorage.getItem('openware-window-test')")).toBe(
 			"kept at the end",
@@ -644,9 +364,13 @@ test.describe("the desktop version of a browser app", () => {
 		const { server, site, key } = await updateSite(newer);
 		const target = join(home, "installed-app");
 		mkdirSync(home, { recursive: true });
-		copyFileSync(packaged(), target);
+		copyFileSync(packaged(APP), target);
 		try {
-			desktop = await DesktopWindow.open(home, { site, settings: { public_key: key, target } });
+			desktop = await DesktopWindow.open(home, {
+				app: APP,
+				site,
+				settings: { public_key: key, target },
+			});
 			await shown(desktop);
 			// The program looks for updates by itself, a moment after it starts, and says what it found.
 			await expect
@@ -820,7 +544,7 @@ test.describe("the desktop version of a browser app", () => {
 		expect(program(home, ["--app", "notes"]).status).toBe(2);
 		expect(program(home, ["icon"]).status).toBe(2);
 
-		const bare = program(home, ["version"], RUNTIME);
+		const bare = program(home, ["version"], RUNTIMES.window);
 		expect(bare.status).toBe(1);
 		expect(bare.stderr).toContain("This program holds no app.");
 		expect(baseURL).toBeDefined();

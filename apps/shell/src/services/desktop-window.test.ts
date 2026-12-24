@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
 	desktopWindow,
+	inOpenwareApp,
 	isToolId,
+	programWindow,
 	readDesktopWindow,
 	staysInWindow,
 	windowHeaders,
@@ -50,6 +52,15 @@ describe("the mark of a desktop window", () => {
 		expect(desktopWindow()).toBeNull();
 		vi.stubGlobal("openwareWindow", Object.freeze({ app: "viewer", version: "0.1.0" }));
 		expect(desktopWindow()).toEqual({ app: "viewer", version: "0.1.0", token: "" });
+	});
+
+	it("shows the whole site in the Openware app", () => {
+		expect(inOpenwareApp()).toBe(false);
+		vi.stubGlobal("openwareWindow", { app: "openware", version: "0.5.1", token: "t0" });
+		expect(inOpenwareApp()).toBe(true);
+		expect(desktopWindow()).toBeNull();
+		expect(programWindow()?.version).toBe("0.5.1");
+		expect(windowHeaders()).toEqual({ "X-Openware-Window": "t0" });
 	});
 
 	it("gives its token to every request to the program, and a browser sends none", () => {

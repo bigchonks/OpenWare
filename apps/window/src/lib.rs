@@ -5,8 +5,10 @@
 //! requests on to the website, brings a sign-in back from the person's browser, and installs
 //! updates. It takes the files it is started with, and sends a file to another installed app.
 
-mod browser;
+mod app;
+pub mod browser;
 pub mod bundle;
+mod calls;
 pub mod cli;
 pub mod forward;
 pub mod handoff;
@@ -17,9 +19,10 @@ pub mod policy;
 pub mod program;
 pub mod serve;
 pub mod session;
+pub mod shared;
 pub mod sign_in;
 pub mod tile;
-mod window;
+pub mod window;
 
 /// The program's name: the folder each app's data is kept in, and the name its texts go by.
 pub const ID: &str = "openware-window";

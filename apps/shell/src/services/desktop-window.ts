@@ -1,13 +1,14 @@
 /**
- * The desktop window of a browser app: the program `openware-window`, which carries this page and
- * one app in its own file and shows them without a connection. It marks the page before any
- * script runs. The page reaches the program through /window on its own origin, and the website's
+ * A window of a desktop program that carries this page in its own file: the desktop version of a
+ * browser app (apps/window), which shows that app alone, or the Openware app (apps/desktop),
+ * which shows the whole site and installs apps. The program marks the page before any script
+ * runs. The page reaches the program through /window on its own origin, and the website's
  * accounts through /api, which the program passes on.
  */
 export interface DesktopWindow {
-	/** The id of the one app the window shows. */
+	/** The id of the one app the window shows, or `openware`. */
 	app: string;
-	/** The version of the app's desktop version. */
+	/** The version of the program. */
 	version: string;
 	/** What every request to the program carries, so no other page can make one. Empty without. */
 	token: string;
@@ -39,14 +40,25 @@ export function readDesktopWindow(mark: unknown): DesktopWindow | null {
 	};
 }
 
-/** The desktop window this page is shown in, or null in a browser. */
-export function desktopWindow(): DesktopWindow | null {
+const OPENWARE = "openware";
+
+/** The program's window this page is shown in, whichever program it is, or null in a browser. */
+export function programWindow(): DesktopWindow | null {
 	return readDesktopWindow((globalThis as { openwareWindow?: unknown }).openwareWindow);
 }
 
+/** The window of one browser app's desktop version, or null in a browser and the Openware app. */
+export function desktopWindow(): DesktopWindow | null {
+	const shown = programWindow();
+	return shown?.app === OPENWARE ? null : shown;
+}
+
+/** Whether this page is the Openware app, which installs apps on the computer. */
+export const inOpenwareApp = (): boolean => programWindow()?.app === OPENWARE;
+
 /** The headers a request to /api or /window carries: the window's token, or none in a browser. */
 export function windowHeaders(): Record<string, string> {
-	const token = desktopWindow()?.token ?? "";
+	const token = programWindow()?.token ?? "";
 	return token === "" ? {} : { [WINDOW_HEADER]: token };
 }
 

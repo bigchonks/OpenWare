@@ -1,4 +1,4 @@
-import { desktopWindow, windowHeaders } from "./desktop-window.ts";
+import { programWindow, windowHeaders } from "./desktop-window.ts";
 
 /** A failed call to the accounts service at /api, with its status and error code. */
 export class ApiError extends Error {
@@ -55,7 +55,7 @@ async function withBytes(init: RequestInit): Promise<RequestInit> {
  */
 export async function api(method: string, path: string, init: RequestInit = {}): Promise<Response> {
 	let response: Response;
-	const posted = desktopWindow() !== null && init.body instanceof Blob;
+	const posted = programWindow() !== null && init.body instanceof Blob;
 	const request = posted ? await withBytes(init) : init;
 	try {
 		response = await fetch(`/api${path}`, {

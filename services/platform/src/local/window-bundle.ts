@@ -7,8 +7,9 @@ import type { DownloadSystem, ToolRelease } from "../release.ts";
 /**
  * A browser app's desktop version is the desktop window (apps/window) with a bundle after it in
  * the same file: the shell and the app as the website serves them, which the program then serves
- * to its own window from the two origins below, without a connection. This module writes the
- * bundle; apps/window/src/bundle.rs reads it.
+ * to its own window from the two origins below, without a connection. The Openware app
+ * (apps/desktop) is packaged the same way, with the shell alone. This module writes the bundle;
+ * apps/window/src/bundle.rs reads it.
  *
  * Layout: every file's bytes, then the index as JSON, then 24 bytes: the index's length and the
  * length of files and index together, each as 8 bytes with the lowest first, and BUNDLE_MAGIC.
@@ -58,10 +59,12 @@ export interface BundleInput {
 	system: DownloadSystem;
 	app: Omit<BundledApp, "build">;
 	shell: BuildFile[];
+	/** The app's built files. The Openware app (apps/desktop) has none: it shows the site. */
 	tool: BuildFile[];
 }
 
 const ENTRY = "index.html";
+const OPENWARE_ID = "openware";
 const PACKED = /\.(png|jpg|webp|woff2|gz|zip)$/i;
 
 function numbers(index: number, payload: number): Uint8Array {
@@ -73,11 +76,10 @@ function numbers(index: number, payload: number): Uint8Array {
 
 /** The bundle of one app for one system: what follows the program in the download. */
 export async function windowBundle(input: BundleInput): Promise<Uint8Array<ArrayBuffer>> {
-	for (const [name, files] of [
-		["shell", input.shell],
-		["app", input.tool],
-	] as const) {
-		if (!files.some((file) => file.path === ENTRY)) throw new Error(`The ${name} has no ${ENTRY}`);
+	const pages = input.app.id === OPENWARE_ID ? { shell: input.shell } : input;
+	for (const name of ["shell", "tool"] as const) {
+		if (name in pages && !input[name].some((file) => file.path === ENTRY))
+			throw new Error(`The ${name === "tool" ? "app" : name} has no ${ENTRY}`);
 	}
 	const origins = WINDOW_ORIGINS[input.system];
 	const parts: Uint8Array[] = [];

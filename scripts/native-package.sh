@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # Packages a native tool for download: its release build for each system this machine can build for,
-# in tools/<tool>/dist, with downloads.json listing them. The tool `openware` is the Openware app, whose
-# folder is apps/desktop (scripts/openware-package.sh gives it its version and update sites). A system that cannot be built is left out
+# in tools/<tool>/dist, with downloads.json listing them. A system that cannot be built is left out
 # and named on standard output; the script fails when none can. The dist folder a run finds is
 # removed first, so a run that fails leaves none. Windows needs the x86_64-pc-windows-gnu Rust
 # target and the MinGW compiler.
@@ -25,7 +24,6 @@ systems=" ${*:-windows linux} "
 wanted() { [[ "$systems" == *" $1 "* ]]; }
 cd "$(dirname "$0")/.."
 dir="tools/$tool"
-[ "$tool" != openware ] || dir="apps/desktop"
 manifest="$dir/Cargo.toml"
 [ -f "$manifest" ] || { echo "$manifest: no such native tool" >&2; exit 2; }
 # Only this run's output is ever in dist: not an earlier run's, and not files that came with the tree.
@@ -91,17 +89,15 @@ if [ ${#entries[@]} -eq 0 ]; then
 	exit 1
 fi
 # The same program for the browser: its page goes beside the downloads, and the release entry says
-# that the tool opens in the browser too. The Openware app installs programs, so it has none.
-if [ "$tool" != openware ]; then
-	web="$(mktemp -d)"
-	if bash scripts/native-web.sh "$tool" --out "$web"; then
-		cp -r "$web/." "$out/"
-		echo "browser: packaged the page, $(du -sb "$web" | cut -f1) bytes"
-	else
-		echo "browser: the build failed"
-	fi
-	rm -rf "$web"
+# that the tool opens in the browser too.
+web="$(mktemp -d)"
+if bash scripts/native-web.sh "$tool" --out "$web"; then
+	cp -r "$web/." "$out/"
+	echo "browser: packaged the page, $(du -sb "$web" | cut -f1) bytes"
+else
+	echo "browser: the build failed"
 fi
+rm -rf "$web"
 (IFS=,; printf '[%s]\n' "${entries[*]}") >"$out/downloads.json"
 [ -z "$version" ] || echo "$version" >"$out/version.txt"
 mv "$out" "$dir/dist"

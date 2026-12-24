@@ -33,11 +33,20 @@ async function run<T>(mode: IDBTransactionMode, act: (store: IDBObjectStore) => 
 /** The way to ask the window's app things for the assistant, once its page has connected. */
 export const [windowAsk, setWindowAsk] = createSignal<AskApp | null | undefined>();
 
+let fresh = Promise.resolve(false);
+/** Whether the window opened without earlier work. */
+export const windowFresh = (): Promise<boolean> => fresh;
+
 /**
  * A desktop window's one session: the app's state stays on the computer, so the installed app
  * opens where it was left, also without a connection. Storage errors leave the app a new session.
  */
 export function windowSession(tool: string): SessionLink {
+	// Read before the app can save anything, and also for an app that never asks for its state.
+	fresh = run("readonly", (store) => store.get(tool)).then(
+		(kept) => kept === undefined,
+		() => false,
+	);
 	return {
 		async load() {
 			try {

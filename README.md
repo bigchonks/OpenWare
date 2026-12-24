@@ -7,7 +7,7 @@ A Bittensor subnet where miners build a suite of browser tools and the owner run
 | Path | Contents | Changed by |
 |---|---|---|
 | `apps/shell/` | The shell: Home with the assistant, app catalog and details pages, the app workspace that hosts tools, files on the device and in the cloud, settings, account, the bridge, dialogs, toasts | Owner |
-| `apps/desktop/` | The Openware app: the desktop program that lists every app, installs, opens, updates and removes the desktop apps, and opens browser apps in the browser or installs them as desktop apps ([guide](apps/desktop/README.md)) | Owner |
+| `apps/desktop/` | The Openware app: a launcher that installs, opens, updates and removes apps, with the assistant ([guide](apps/desktop/README.md)) | Owner |
 | `apps/window/` | The desktop window: the program every browser app's desktop version is made from. A download is this program with the app inside it, and runs without a connection ([guide](apps/window/README.md)) | Owner |
 | `apps/subnet-site/` | The subnet site: ledger, rounds, spec state, scores, guides, and the owner page with emergency and release controls ([guide](apps/subnet-site/README.md)) | Owner |
 | `services/platform/` | The platform's site and tools Workers: they read releases and serve the shell and every tool origin ([guide](docs/platform.md)) | Owner |
@@ -90,7 +90,7 @@ After rebuilding a tool, run `pnpm --filter @openware/releases publish:local --p
 | `cd subnet && uv run --package openware-agent-miner agent-miner <command>` | The development sim's default miner: a coding agent (an API model or a command-line agent such as Claude Code), the sim's check and git push, on Windows, macOS or Linux, or in Docker. See [docs/guides/devsim-miner.md](docs/guides/devsim-miner.md). |
 | `cargo test`, `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check` | Rust tests and lints. |
 | `cargo deny check` | Rust licences, advisories, bans and sources of the workspace's crates. For those of `packages/native-sdk`, `apps/desktop` and `apps/window`, see their guides ([crate](packages/native-sdk/README.md#build-and-test), [Openware app](apps/desktop/README.md#build-and-test), [desktop window](apps/window/README.md#build-and-test)). |
-| `scripts/openware-package.sh --environments <file> --key <file>` | Packages the Openware app for Windows and Linux into `apps/desktop/dist`. `pnpm --filter @openware/releases publish:local --only openware` then adds it to staging. See [the guide](apps/desktop/README.md#package-and-publish). |
+| `scripts/openware-package.sh --environments <file> --public-key <key>` | Packages the Openware app for Windows and Linux into `apps/desktop/dist`. `pnpm --filter @openware/releases publish:local --only openware` then adds it to staging. See [the guide](apps/desktop/README.md#package-and-publish). |
 | `scripts/window-runtime.sh --out <dir>`, then `scripts/window-package.sh <tool>` | Builds the desktop window for Windows and Linux, then packages a built browser tool in it: the downloads of the tool's desktop version go into `tools/<tool>/dist`. See [the guide](apps/window/README.md#package). |
 | `scripts/offline-build.sh` | Builds a clean copy with the network disabled. |
 | `cd subnet && uv run miner check --project <project>` | Runs the whole evaluation harness on your working tree. See [docs/harness.md](docs/harness.md). |

@@ -1,6 +1,6 @@
 import { OpenwareError, type PrintRequest } from "@openware/tool-sdk";
 import { isPdf, NOT_A_PDF, toArrayBuffer } from "@openware/tool-sdk/protocol";
-import { desktopWindow } from "./desktop-window.ts";
+import { programWindow } from "./desktop-window.ts";
 
 /** How long the tab carries the document's name: browsers read it while the dialog opens. */
 const TITLE_MS = 10_000;
@@ -51,7 +51,7 @@ function openViewer(file: Blob): Promise<{ frame: HTMLIFrameElement; clear: () =
  * the browser has none, or keeps the page out of it, as WebKit does.
  */
 async function printInViewer(file: Blob, name: string): Promise<(() => void) | null> {
-	if (!navigator.pdfViewerEnabled || desktopWindow() !== null) return null;
+	if (!navigator.pdfViewerEnabled || programWindow() !== null) return null;
 	const { frame, clear } = await openViewer(file);
 	try {
 		const { contentWindow } = frame;

@@ -1,12 +1,17 @@
-//! Asks an installed app which version it is. Every native tool answers `version` on its command
-//! line, from the platform's crate.
+//! Asks an installed app's program about itself. Every native tool answers `version` and `mcp` on
+//! its command line, from the platform's crate.
 
-use std::io::Read;
+use std::io::{Read, Write};
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
+use openware_window::bundle::is_app_id;
+use serde_json::{Value, json};
+
 const LIMIT: Duration = Duration::from_secs(5);
+/// The most that is read of an answer: less than a pipe holds, so no program waits to be read.
+const MOST: u64 = 32 * 1024;
 const LONGEST: usize = 40;
 
 /// What the program printed, when it is a version such as `0.1.47` or `0.0.0-dev`.
@@ -17,11 +22,13 @@ pub fn as_version(printed: &str) -> Option<String> {
     (numbered && line.len() <= LONGEST && line.chars().all(plain)).then(|| line.to_owned())
 }
 
-fn command(file: &Path) -> Command {
+/// Runs the program at `file` with one argument and `input`, and gives the start of what it
+/// printed. None when it cannot be started, or has not ended within five seconds, when it is ended.
+fn ask(file: &Path, argument: &str, input: &str) -> Option<String> {
     let mut command = Command::new(file);
     command
-        .arg("version")
-        .stdin(Stdio::null())
+        .arg(argument)
+        .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null());
     #[cfg(windows)]
@@ -30,13 +37,11 @@ fn command(file: &Path) -> Command {
         const NO_WINDOW: u32 = 0x0800_0000;
         command.creation_flags(NO_WINDOW);
     }
-    command
-}
-
-/// The version the program at `file` says it is. None when it cannot be started, does not answer
-/// within five seconds, when it is ended, or prints something else.
-pub fn version_of(file: &Path) -> Option<String> {
-    let mut child = command(file).spawn().ok()?;
+    let mut child = command.spawn().ok()?;
+    if let Some(mut given) = child.stdin.take() {
+        // A program that reads nothing may have ended already.
+        let _ = given.write_all(input.as_bytes());
+    }
     let started = Instant::now();
     loop {
         match child.try_wait() {
@@ -51,8 +56,25 @@ pub fn version_of(file: &Path) -> Option<String> {
     }
     let mut printed = String::new();
     let out = child.stdout.take()?;
-    out.take(1024).read_to_string(&mut printed).ok()?;
-    as_version(&printed)
+    out.take(MOST).read_to_string(&mut printed).ok()?;
+    Some(printed)
+}
+
+/// The version the program at `file` says it is, or None when it does not say.
+pub fn version_of(file: &Path) -> Option<String> {
+    as_version(&ask(file, "version", "")?)
+}
+
+/// The name a native tool keeps its agent files under, as its server gives it. It need not be the
+/// app's id.
+pub fn agent_name_of(file: &Path) -> Option<String> {
+    let hello = json!({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
+        "protocolVersion": "2025-06-18", "capabilities": {},
+        "clientInfo": {"name": "openware", "version": openware_native::version()}}});
+    let printed = ask(file, "mcp", &format!("{hello}\n"))?;
+    let answer: Value = serde_json::from_str(printed.lines().next()?).ok()?;
+    let name = answer["result"]["serverInfo"]["name"].as_str()?;
+    is_app_id(name).then(|| name.to_owned())
 }
 
 #[cfg(test)]

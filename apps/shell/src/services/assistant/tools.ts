@@ -10,6 +10,7 @@ import {
 	newDocument,
 	type OpenDocument,
 	openDocument,
+	type Permit,
 	reopenDocument,
 } from "./documents.ts";
 
@@ -23,6 +24,8 @@ export interface Work {
 	files: ReadonlyMap<string, AppFile>;
 	/** Asks the person, once for each kind and document in a request. */
 	allowed(consent: Consent, document: OpenDocument): Promise<boolean>;
+	/** Asks the person something that is about no document. */
+	agreed(question: string): Promise<boolean>;
 }
 
 const DECLINED =
@@ -78,10 +81,16 @@ function attached(given: string[], work: Work): AppFile[] {
 	});
 }
 
+const permit = (work: Work): Permit => ({ signal: work.signal, ask: work.agreed });
+
 async function opened(document: OpenDocument, work: Work): Promise<string> {
 	work.document = document;
 	const about = await ask(document, { op: "about" });
-	return `Document ${document.id} is open in ${document.app.name} and on screen.\n${about}`;
+	const held =
+		document.fresh === false
+			? " It may still hold the person's last document. For new work, start a new file in it first, which asks them."
+			: "";
+	return `Document ${document.id} is open in ${document.app.name} and on screen.${held}\n${about}`;
 }
 
 function stepsOf(value: unknown): Step[] {
@@ -146,13 +155,13 @@ type Tool = (args: Args, work: Work) => Promise<string>;
 
 const TOOLS: Record<string, Tool> = {
 	open_app: async (args, work) => {
-		const document = await newDocument(required(args, "app"), work.signal);
-		work.made.add(document.id);
+		const document = await newDocument(required(args, "app"), permit(work));
+		if (document.fresh !== false) work.made.add(document.id);
 		return opened(document, work);
 	},
 	list_documents: (args) => listDocuments(optional(args, "search") ?? ""),
 	open_document: async (args, work) =>
-		opened(await reopenDocument(required(args, "id"), optional(args, "app"), work.signal), work),
+		opened(await reopenDocument(required(args, "id"), optional(args, "app"), permit(work)), work),
 	commands: (args, work) =>
 		ask(documentFor(args, work), { op: "commands", search: optional(args, "search") ?? "" }),
 	describe: (args, work) =>
