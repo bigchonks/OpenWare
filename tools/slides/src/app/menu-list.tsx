@@ -18,7 +18,7 @@ export interface MenuAction {
 }
 
 /** An item that opens a menu of more actions beside it. */
-interface Submenu {
+export interface Submenu {
 	readonly label: string;
 	readonly disabled?: boolean;
 	readonly items: readonly MenuEntry[];

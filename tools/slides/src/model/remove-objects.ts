@@ -42,7 +42,7 @@ function objectIds(parent: XmlElement): string[] {
 }
 
 /** A slide's root element without some of its objects, and without what aims at them: the ends of connectors glued to them, and their animations. */
-function withoutObjects(root: XmlElement, removed: ReadonlySet<XmlElement>): XmlElement {
+export function withoutObjects(root: XmlElement, removed: ReadonlySet<XmlElement>): XmlElement {
 	const tree = findChild(root, "p:cSld/p:spTree");
 	if (tree === undefined || removed.size === 0) return root;
 	const left = withoutMembers(tree, removed);

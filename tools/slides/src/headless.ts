@@ -10,6 +10,7 @@ import { commands as fill } from "./features/fill/state.ts";
 import { commands as font, fontState, resetColours } from "./features/font/state.ts";
 import { commands as formatPane } from "./features/format-pane/state.ts";
 import { commands as group } from "./features/group/state.ts";
+import { commands as layouts } from "./features/layouts/state.ts";
 import { commands as moveResize } from "./features/move-resize/state.ts";
 import { commands as notes, notesPrompt } from "./features/notes/state.ts";
 import { commands as order } from "./features/order/state.ts";
@@ -67,6 +68,7 @@ const COMMANDS = new Map<string, Command>(
 		...selection,
 		...clipboard,
 		...slides,
+		...layouts,
 		...text,
 		...font,
 		...paragraph,

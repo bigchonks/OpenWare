@@ -4,6 +4,7 @@ import {
 	childElements,
 	childrenNamed,
 	element,
+	withAttribute,
 	withChildren,
 	withoutElements,
 	writeXml,
@@ -180,6 +181,21 @@ export function relateParts(
 ): { pack: OfficePackage; id: string } {
 	const type = `${OFFICE_RELATIONSHIPS}/${kind}`;
 	return addRelationship(pack, source, { type, target, isExternal: false });
+}
+
+/** The package with the part at `source` related to the one at `target`, in place of the first it is related to as `kind`. */
+export function withRelatedPart(
+	pack: OfficePackage,
+	source: string,
+	{ kind, target }: Pick<Relationship, "kind" | "target">,
+): OfficePackage {
+	const path = relationshipsPath(source);
+	const root = readPart(pack, path);
+	const known = relationshipsOf(pack, source).find((each) => each.kind === kind);
+	const changed = childElements(root).map((each) =>
+		each.attributes.Id === known?.id ? withAttribute(each, "Target", `/${target}`) : each,
+	);
+	return withPart(pack, path, withChildren(root, changed));
 }
 
 /** The content type of the part at `path`, its own or its extension's. */

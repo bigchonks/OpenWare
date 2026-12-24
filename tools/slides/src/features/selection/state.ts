@@ -1,6 +1,7 @@
 import {
 	choice,
 	finiteNumber,
+	givenText,
 	offsetNumber,
 	optionalFlag,
 	optionalText,
@@ -173,9 +174,8 @@ export const commands: Commands = {
 	"select.previous": onSlide(() => selectNeighbour("previous")),
 	"text.edit": onSlide(editText),
 	"text.type": onSlide((args) => {
-		const text = optionalText(args, "text");
 		editedNow();
-		if (text === undefined) throw new Error(t("problem.text", { name: "text" }));
+		const text = givenText(args, "text");
 		if (text === "\t" && isAtParagraphStart()) stepLevel(1);
 		else typeText(text);
 	}),

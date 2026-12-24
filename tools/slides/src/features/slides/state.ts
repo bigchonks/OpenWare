@@ -12,6 +12,7 @@ import {
 	slides,
 } from "../../model/document.ts";
 import { hideSlides } from "../../model/hide-slides.ts";
+import { namedLayout } from "../../model/named-layout.ts";
 import type { Layout } from "../../model/presentation.ts";
 import {
 	copySelectedSlides,
@@ -21,7 +22,6 @@ import {
 } from "../../model/selected-slides.ts";
 import { onSlide } from "../../model/slide-command.ts";
 import { orderSlides } from "../../model/slide-list.ts";
-import { t } from "../../text.ts";
 import { moveTo } from "./logic/move-to.ts";
 import { moveUp } from "./logic/move-up.ts";
 
@@ -36,12 +36,6 @@ function usualLayout(layouts: readonly Layout[]): Layout | undefined {
 	if (current !== undefined && current.type !== "title") return current;
 	const type = current === undefined ? "title" : "obj";
 	return layouts.find((layout) => layout.type === type) ?? current ?? layouts[0];
-}
-
-function namedLayout(layouts: readonly Layout[], name: string): Layout {
-	const layout = layouts.find((each) => each.name === name);
-	if (layout === undefined) throw new Error(t("problem.no-layout", { name }));
-	return layout;
 }
 
 function newSlide(args: Arguments): void {

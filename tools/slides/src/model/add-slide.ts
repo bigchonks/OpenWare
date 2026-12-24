@@ -1,3 +1,4 @@
+import { emptyPlaceholder } from "./empty-placeholder.ts";
 import {
 	freePartPath,
 	type OfficePackage,
@@ -5,35 +6,19 @@ import {
 	withContentType,
 	withPart,
 } from "./package.ts";
-import { identityOf, isFooter, placeholderName, placeholderOf, shapesOf } from "./placeholder.ts";
-import type { Layout } from "./presentation.ts";
-import { masterColours, placeholderShape, SHEET_NAMESPACES, shapeTree } from "./sheet-xml.ts";
+import { type Layout, slidePlaces } from "./presentation.ts";
+import { masterColours, SHEET_NAMESPACES, shapeTree } from "./sheet-xml.ts";
 import { listSlide } from "./slide-list.ts";
-import { element, findChild, type XmlElement } from "./xml.ts";
+import { element, type XmlElement } from "./xml.ts";
 
 const SLIDE_TYPE = "application/vnd.openxmlformats-officedocument.presentationml.slide+xml";
 
-/** The layout's placeholders that a new slide gets, empty; its date, footer and slide number stay on the layout. */
-function emptyPlaceholders(layout: Layout): XmlElement[] {
-	const text = [
-		element("a:bodyPr"),
-		element("a:lstStyle"),
-		element("a:p", {}, [element("a:endParaRPr", { lang: "en-US" })]),
-	];
-	const marks = shapesOf(layout.root).flatMap((shape) => {
-		const placeholder = placeholderOf(shape);
-		const mark = findChild(identityOf(shape), "p:nvPr/p:ph");
-		if (placeholder === null || mark === undefined || isFooter(placeholder)) return [];
-		return [{ mark, name: placeholderName(placeholder) }];
-	});
-	return marks.map(({ mark, name }, index) =>
-		placeholderShape({ id: index + 2, name, mark, text }),
-	);
-}
-
 function slideXml(layout: Layout): XmlElement {
+	const placeholders = slidePlaces(layout).map(({ source }, index) =>
+		emptyPlaceholder(source, { id: index + 2, number: index + 1 }),
+	);
 	return element("p:sld", SHEET_NAMESPACES, [
-		element("p:cSld", {}, [shapeTree(emptyPlaceholders(layout))]),
+		element("p:cSld", {}, [shapeTree(placeholders)]),
 		masterColours(),
 	]);
 }

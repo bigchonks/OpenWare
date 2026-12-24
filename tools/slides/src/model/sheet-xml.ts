@@ -34,8 +34,10 @@ export function shapeTree(shapes: readonly XmlElement[]): XmlElement {
 }
 
 interface PlaceholderShape {
-	/** Its id on the slide, from 2; its name ends in the number before. */
+	/** Its id on the slide, from 2. */
 	readonly id: number;
+	/** The number its name ends in; left out, the one before its id. */
+	readonly number?: number;
 	/** Its name without the number, such as Title. */
 	readonly name: string;
 	/** Its p:ph. */
@@ -48,10 +50,10 @@ interface PlaceholderShape {
 
 /** A placeholder's p:sp. */
 export function placeholderShape(shape: PlaceholderShape): XmlElement {
-	const { id, name, mark, properties = [], text } = shape;
+	const { id, number = id - 1, name, mark, properties = [], text } = shape;
 	return element("p:sp", {}, [
 		element("p:nvSpPr", {}, [
-			element("p:cNvPr", { id, name: `${name} ${id - 1}` }),
+			element("p:cNvPr", { id, name: `${name} ${number}` }),
 			element("p:cNvSpPr", {}, [element("a:spLocks", { noGrp: 1 })]),
 			element("p:nvPr", {}, [mark]),
 		]),

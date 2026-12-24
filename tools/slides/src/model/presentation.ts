@@ -182,6 +182,13 @@ function objectsBehind(layout: Layout, master: Master): DrawnObject[] {
 	return patterns.flatMap(ownObjects);
 }
 
+/** The placeholders of a layout that its slides hold, each at the place it gives them. Its date, footer and slide number stay on it. */
+export function slidePlaces(layout: Layout): DrawnObject[] {
+	return layout.objects.filter(
+		({ placeholder }) => placeholder !== null && !isFooter({ type: placeholder }),
+	);
+}
+
 /** What drawing a slide takes. */
 export type SlideDrawing = Pick<DrawnSlide, "objects" | "behind" | "background"> & {
 	readonly master: Pick<Master, "root" | "theme">;
@@ -191,9 +198,7 @@ export type SlideDrawing = Pick<DrawnSlide, "objects" | "behind" | "background">
 export function drawnLayout(layout: Layout, master: Master): SlideDrawing {
 	return {
 		master,
-		objects: layout.objects.filter(
-			({ placeholder }) => placeholder !== null && !isFooter({ type: placeholder }),
-		),
+		objects: slidePlaces(layout),
 		behind: objectsBehind(layout, master),
 		background: layout.background ?? master.background ?? NO_FILL,
 	};

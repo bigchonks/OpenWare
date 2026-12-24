@@ -51,7 +51,7 @@ function withChangedTransform(part: XmlElement, object: DrawnObject, change: Cha
 }
 
 /** An object's element with its transform changed. */
-function withTransform(object: DrawnObject, change: Change): XmlElement {
+export function withTransform(object: DrawnObject, change: Change): XmlElement {
 	const { source } = object;
 	const parts = childElements(source).map((part) => withChangedTransform(part, object, change));
 	return withChildren(source, parts);

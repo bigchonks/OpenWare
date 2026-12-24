@@ -111,6 +111,13 @@ export function textList(args: Arguments, name: string): readonly string[] {
 	throw new Error(t("problem.text-list", { name }));
 }
 
+/** The text an argument holds. Throws when it holds anything else or is left out. */
+export function givenText(args: Arguments, name: string): string {
+	const value = optionalText(args, name);
+	if (value === undefined) throw new Error(t("problem.text", { name }));
+	return value;
+}
+
 /** The text an argument holds, or undefined when it is left out. Throws when it holds anything else. */
 export function optionalText(args: Arguments, name: string): string | undefined {
 	const value = args[name];

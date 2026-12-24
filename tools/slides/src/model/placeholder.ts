@@ -8,6 +8,9 @@ export interface Placeholder {
 	readonly vertical: boolean;
 }
 
+/** The index that Office Open XML gives a slide's placeholder that its layout has no place for. */
+export const UNPLACED_INDEX = 4_294_967_295;
+
 /** The placeholders of the date, footer and slide number, which a new slide leaves on its layout. */
 const FOOTERS: ReadonlySet<string> = new Set(["dt", "ftr", "sldNum"]);
 const TITLES: ReadonlySet<string> = new Set(["title", "ctrTitle"]);
@@ -52,9 +55,14 @@ export function identityOf(shape: XmlElement): XmlElement | undefined {
 	return childElements(shape).find((each) => each.name.startsWith("p:nv"));
 }
 
+/** The p:ph that makes a shape a placeholder, or undefined for a shape that is none. */
+export function placeholderMark(shape: XmlElement): XmlElement | undefined {
+	return findChild(identityOf(shape), "p:nvPr/p:ph");
+}
+
 /** The placeholder a shape is, or null for one that is none. */
 export function placeholderOf(shape: XmlElement): Placeholder | null {
-	const mark = findChild(identityOf(shape), "p:nvPr/p:ph");
+	const mark = placeholderMark(shape);
 	if (mark === undefined) return null;
 	return {
 		type: mark.attributes.type ?? "obj",
@@ -85,11 +93,12 @@ function findPlaceholder(
 	});
 }
 
-/** The layout's shape that a slide's placeholder follows: the one with its index, or for a title the layout's title. */
+/** The layout's shape that a slide's placeholder follows: the one with its index, or for a title the layout's title. One that has no place on its layout follows none. */
 export function layoutPlaceholder(
 	layout: XmlElement | undefined,
 	placeholder: Placeholder,
 ): XmlElement | undefined {
+	if (placeholder.index === UNPLACED_INDEX) return undefined;
 	if (isTitle(placeholder)) return findPlaceholder(layout, isTitle);
 	return (
 		findPlaceholder(layout, (each) => each.index === placeholder.index && !isTitle(each)) ??

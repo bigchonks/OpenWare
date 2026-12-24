@@ -1,6 +1,6 @@
 import type { Openware } from "@openware/tool-sdk";
 import type { HeadlessSession } from "@openware/tool-sdk/headless";
-import { Save, SquarePlus } from "lucide-solid";
+import { LayoutTemplate, Save, SquarePlus } from "lucide-solid";
 import { createMemo, createSignal, onMount } from "solid-js";
 import {
 	AUTOMATIC,
@@ -58,7 +58,7 @@ import type { ClipboardActions, OrderActions } from "./editor-pane.tsx";
 import { FontToolbar } from "./font-toolbar.tsx";
 import { IconButton } from "./icon-button.tsx";
 import { MenuButton } from "./menu-button.tsx";
-import type { MenuAction, MenuEntry } from "./menu-list.tsx";
+import type { MenuAction, MenuEntry, Submenu } from "./menu-list.tsx";
 import { ParagraphToolbar } from "./paragraph-toolbar.tsx";
 import { type Shortcut, Shortcuts } from "./shortcuts.tsx";
 import { ViewButtons } from "./view-buttons.tsx";
@@ -101,6 +101,15 @@ function commandRunner({ session }: Host, isDisabled: (command: string) => boole
 	});
 }
 
+/** The layouts of the current slide's master, each running `command` with it. */
+function layoutItems({ session }: Host, command: "slide.new" | "slide.layout"): MenuAction[] {
+	return layoutsNow().map((layout) => ({
+		label: layout.name,
+		picture: () => <LayoutPicture layout={layout} />,
+		run: () => runCommand(session, command, { layout: layout.name }),
+	}));
+}
+
 /** The actions on slides, by name, as the Slide menu, the Slides toolbar and a thumbnail's menu show them. */
 function slideActions(host: Host, isDisabled: (command: string) => boolean) {
 	const action = commandRunner(host, isDisabled);
@@ -108,12 +117,18 @@ function slideActions(host: Host, isDisabled: (command: string) => boolean) {
 	const addWithLayout: MenuEntry = {
 		label: t("slide.new-with-layout"),
 		disabled: isDisabled("slide.new"),
-		items: layoutsNow().map((layout) => ({
-			label: layout.name,
-			picture: () => <LayoutPicture layout={layout} />,
-			run: () => runCommand(host.session, "slide.new", { layout: layout.name }),
+		items: layoutItems(host, "slide.new"),
+	};
+	const layout: Submenu = {
+		label: t("slide.layout"),
+		disabled: isDisabled("slide.layout"),
+		items: layoutItems(host, "slide.layout").map((item) => ({
+			...item,
+			isChoice: true,
+			checked: item.label === currentSlide()?.layout.name,
 		})),
 	};
+	const reset = { label: t("slide.reset"), ...action("slide.reset") };
 	const duplicate = {
 		label: t("slide.duplicate"),
 		shortcut: "Ctrl+D",
@@ -125,7 +140,7 @@ function slideActions(host: Host, isDisabled: (command: string) => boolean) {
 		checked: currentSlide()?.hidden ?? false,
 		...action("slide.hide"),
 	};
-	return { add, addWithLayout, duplicate, remove, hide };
+	return { add, addWithLayout, duplicate, remove, hide, layout, reset };
 }
 
 /** Cut, Copy and Paste, as the Edit menu and the menus of a right-click show them. The browser answers their keys. */
@@ -910,7 +925,7 @@ function Toolbars(props: {
 	host: Host;
 	fontBoxes: SlidesSessionState["fontBoxes"];
 	save: MenuAction;
-	add: MenuAction;
+	slides: ReturnType<typeof slideActions>;
 	text: ReturnType<typeof textActions>;
 	alignments: ReturnType<typeof alignmentActions>;
 	shapes: readonly MenuEntry[];
@@ -929,8 +944,15 @@ function Toolbars(props: {
 				<IconButton action={props.save} icon={Save} />
 			</div>
 			<span class="toolbar__divider" aria-hidden="true" />
-			<div role="toolbar" aria-label={t("toolbar.slides")}>
-				<IconButton action={props.add} icon={SquarePlus} />
+			<div role="toolbar" aria-label={t("toolbar.slides")} class="slides-frame__toolbar">
+				<IconButton action={props.slides.add} icon={SquarePlus} />
+				<MenuButton
+					label={props.slides.layout.label}
+					icon={LayoutTemplate}
+					hasArrow
+					disabled={props.slides.layout.disabled ?? false}
+					entries={props.slides.layout.items}
+				/>
 			</div>
 			<span class="toolbar__divider" aria-hidden="true" />
 			<FontToolbar
@@ -1023,7 +1045,7 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Slid
 				host={host}
 				fontBoxes={state().fontBoxes}
 				save={files().save}
-				add={slides().add}
+				slides={slides()}
 				text={text()}
 				alignments={alignments()}
 				shapes={shapes()}
