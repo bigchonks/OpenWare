@@ -42,8 +42,14 @@
 	color: var(--openware-text-muted);
 }
 
-.settings-card > .settings-card__link {
-	align-self: flex-start;
+.settings-files > summary {
+	inline-size: fit-content;
+	color: var(--openware-accent);
+	cursor: pointer;
+}
+
+.settings-files[open] > summary {
+	margin-block-end: var(--openware-space-4);
 }
 
 /* Per-app storage use. */

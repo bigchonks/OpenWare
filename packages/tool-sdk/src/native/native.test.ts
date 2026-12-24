@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { beforeEach, expect, it, vi } from "vitest";
 import { type Control, Controls } from "./controls.ts";
-import { type NativePage, type PageOpenware, startNative } from "./page.ts";
+import { type NativePage, nativeSession, type PageOpenware, startNative } from "./page.ts";
 
 const root = document.createElement("div");
 beforeEach(() => root.replaceChildren());
@@ -109,4 +109,32 @@ it("says why a program did not start", async () => {
 		page().failed(new Error("No WebGL")),
 	);
 	await expect(start).rejects.toThrow("No WebGL");
+});
+
+it("gives the assistant the program's session through the headless line protocol", async () => {
+	const asked: unknown[] = [];
+	const answers: Record<string, unknown> = {
+		commands: ["track.add"],
+		state: { tracks: 1 },
+		save: "a.wav",
+	};
+	const page = {
+		ask: (line, files, reply) => {
+			const { id, op, ...rest } = JSON.parse(line) as { id: number; op: string };
+			asked.push([op, rest, files.length]);
+			const refused = "command" in rest && rest.command === "track.none";
+			const answer = refused
+				? { id, ok: false, error: "No such command" }
+				: { id, ok: true, result: answers[op] };
+			reply(JSON.stringify(answer), op === "save" ? new Uint8Array([9]) : null);
+		},
+	} as Partial<NativePage> as NativePage;
+	const session = await nativeSession(page);
+	expect(session?.commands()).toEqual(["track.add"]);
+	await session?.run("track.add", { at: 1, files: [{ name: "b.wav", bytes: new Uint8Array() }] });
+	expect(asked.at(-1)).toEqual(["run", { command: "track.add", args: { at: 1 } }, 1]);
+	await expect(session?.run("track.none")).rejects.toThrow("No such command");
+	expect(await session?.state()).toEqual({ tracks: 1 });
+	expect(await session?.save()).toEqual({ name: "a.wav", bytes: new Uint8Array([9]) });
+	expect(await nativeSession({} as NativePage)).toBeUndefined();
 });

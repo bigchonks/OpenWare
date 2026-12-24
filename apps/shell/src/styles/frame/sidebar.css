@@ -1,6 +1,6 @@
 /*
- * The workspace's sidebar: beside the app on a wide window, over it on a narrow one. Its head lines
- * up with the app bar, its sessions scroll, and the account sits at its foot.
+ * The sidebar: beside the page or app on a wide window, over it on a narrow one. Its head lines up
+ * with the app bar, its sessions scroll, and Settings and the account sit at its foot.
  */
 .sidebar {
 	display: flex;
@@ -24,7 +24,7 @@
 	display: flex;
 	flex: none;
 	align-items: center;
-	justify-content: space-between;
+	gap: var(--openware-space-2);
 	block-size: var(--bar-height);
 	padding-inline: var(--openware-space-4) var(--openware-space-2);
 }
@@ -40,15 +40,55 @@
 	text-decoration: none;
 }
 
-.sidebar__brand:hover {
+.sidebar__close {
+	margin-inline-start: auto;
+}
+
+/* The pages, and Settings at the foot: one row each, as the sessions below them are. */
+.sidebar__pages {
+	display: grid;
+	flex: none;
+	gap: 1px;
+	padding: var(--openware-space-3) var(--openware-space-3) 0;
+}
+
+.sidebar-link,
+.search-button.sidebar-link {
+	display: flex;
+	align-items: center;
+	justify-content: flex-start;
+	gap: 10px;
+	min-block-size: 34px;
+	inline-size: 100%;
+	min-inline-size: 0;
+	padding-inline: var(--openware-space-2);
+	border: 0;
+	border-radius: var(--openware-radius);
+	background: none;
+	color: var(--openware-text-muted);
+	font-weight: var(--openware-font-weight-regular);
+	text-decoration: none;
+}
+
+.sidebar-link:hover {
+	background: var(--openware-surface-hover);
 	color: var(--openware-text);
+}
+
+.sidebar-link[aria-current="page"] {
+	background: var(--openware-surface-active);
+	color: var(--openware-text);
+}
+
+.search-button.sidebar-link > .icon {
+	inline-size: 18px;
+	block-size: 18px;
 }
 
 .new-session {
 	position: relative;
 	flex: none;
-	padding: var(--openware-space-2) var(--openware-space-3) var(--openware-space-3);
-	border-block-end: 1px solid var(--openware-border);
+	padding: var(--openware-space-2) var(--openware-space-3) 0;
 }
 
 .new-session__toggle {
@@ -79,7 +119,7 @@
 .new-session__panel {
 	position: absolute;
 	inset-inline: var(--openware-space-3);
-	inset-block-start: calc(100% - var(--openware-space-2));
+	inset-block-start: calc(100% + var(--openware-space-1));
 	z-index: 5;
 	display: grid;
 	gap: 2px;
@@ -233,41 +273,15 @@
 }
 
 .sidebar__foot {
+	display: grid;
 	flex: none;
+	gap: var(--openware-space-2);
 	padding: var(--openware-space-3);
 	border-block-start: 1px solid var(--openware-border);
 }
 
-.sidebar__account {
-	display: flex;
-	align-items: center;
-	gap: 10px;
-	padding: 6px var(--openware-space-2);
-	border-radius: var(--openware-radius);
-	color: var(--openware-text);
-	text-decoration: none;
-}
-
-.sidebar__account:hover {
-	background: var(--openware-surface-hover);
-	color: var(--openware-text);
-}
-
-.sidebar__who {
-	display: grid;
-	min-inline-size: 0;
-}
-
-.sidebar__name {
-	overflow: hidden;
-	font-weight: var(--openware-font-weight-medium);
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
-
-.sidebar__plan {
-	color: var(--openware-text-subtle);
-	font-size: var(--openware-font-size-sm);
+.sidebar__account-loading {
+	block-size: 48px;
 }
 
 .sidebar__sign-in {

@@ -68,11 +68,13 @@ test("quick search opens from the keyboard and opens the chosen app", async ({ p
 	await expect(dialog).toBeHidden();
 });
 
-test("quick search opens from the header, moves with the arrow keys and closes", async ({
+test("quick search opens from the sidebar, moves with the arrow keys and closes", async ({
 	page,
 }) => {
 	await page.goto("/apps");
-	const button = page.getByRole("banner").getByRole("button", { name: "Search" });
+	const button = page
+		.getByRole("complementary", { name: "Sidebar" })
+		.getByRole("button", { name: "Search" });
 	await button.click();
 	const dialog = page.getByRole("dialog", { name: "Search Openware" });
 	const search = dialog.getByRole("combobox");

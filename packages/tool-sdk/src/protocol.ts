@@ -1,4 +1,5 @@
 import type {
+	AppCall,
 	CloudFile,
 	CloudListOptions,
 	CloudSaveRequest,
@@ -127,6 +128,8 @@ export interface ConnectMessage {
 	protocol: typeof PROTOCOL;
 	version: number;
 	type: "connect";
+	/** The page answers the shell's calls (CallMessage). Pages built before there were any leave it out. */
+	calls?: true;
 }
 
 export interface ReadyMessage {
@@ -165,8 +168,24 @@ export interface EventMessage {
 	data: unknown;
 }
 
-export type ToolMessage = RequestMessage;
-export type ShellMessage = ReadyMessage | ResponseMessage | EventMessage;
+/**
+ * What the shell's assistant asks of the app for the person: to list and describe the app's
+ * commands, to run one, to read the state, and to open and save files. The SDK answers from the
+ * session the app's interface uses, so an app does nothing for it.
+ */
+export interface CallMessage {
+	type: "call";
+	id: number;
+	call: AppCall;
+}
+
+/** The app's answer to a call: a file for `save`, text for every other. */
+export type AnswerMessage =
+	| { type: "answer"; id: number; ok: true; result: string | { name: string; bytes: Uint8Array } }
+	| { type: "answer"; id: number; ok: false; error: string };
+
+export type ToolMessage = RequestMessage | AnswerMessage;
+export type ShellMessage = ReadyMessage | ResponseMessage | EventMessage | CallMessage;
 
 export function isCapability(value: unknown): value is Capability {
 	return typeof value === "string" && (CAPABILITIES as readonly string[]).includes(value);
@@ -192,10 +211,23 @@ export function isRequestMessage(value: unknown): value is RequestMessage {
 	);
 }
 
+export function isAnswerMessage(value: unknown): value is AnswerMessage {
+	if (typeof value !== "object" || value === null) return false;
+	const message = value as Record<string, unknown>;
+	if (message.type !== "answer" || !Number.isSafeInteger(message.id)) return false;
+	if (message.ok !== true) return typeof message.error === "string";
+	const { result } = message;
+	if (typeof result === "string") return true;
+	const file = result as { name?: unknown; bytes?: unknown } | null;
+	return (
+		typeof file === "object" && typeof file?.name === "string" && file.bytes instanceof Uint8Array
+	);
+}
+
 export function isShellMessage(value: unknown): value is ShellMessage {
 	if (typeof value !== "object" || value === null) return false;
 	const type = (value as Record<string, unknown>).type;
-	return type === "ready" || type === "response" || type === "event";
+	return type === "ready" || type === "response" || type === "event" || type === "call";
 }
 
 export { accepts } from "./accept.ts";

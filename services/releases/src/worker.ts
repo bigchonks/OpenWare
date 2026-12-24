@@ -6,6 +6,8 @@ import { ReleaseStore, type WritableBucket } from "./store.ts";
 /** Bindings and settings from wrangler.jsonc. ADMIN_TOKEN and UPDATE_SIGNING_KEY are secrets. */
 interface Env {
 	RELEASES: WritableBucket;
+	/** The accounts Worker, which keeps the assistant's settings. */
+	ACCOUNTS?: { fetch(request: Request): Promise<Response> };
 	ADMIN_TOKEN?: string;
 	/** The Ed25519 private key, as PEM, that signs every download. Without it nothing is signed. */
 	UPDATE_SIGNING_KEY?: string;
@@ -21,7 +23,7 @@ function allowedOrigins(setting: unknown): string[] {
 function withCors(response: Response, origin: string): Response {
 	const headers = new Headers(response.headers);
 	headers.set("Access-Control-Allow-Origin", origin);
-	headers.set("Access-Control-Allow-Methods", "GET, POST, PUT, OPTIONS");
+	headers.set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS");
 	headers.set("Access-Control-Allow-Headers", "Authorization, Content-Type");
 	headers.set("Access-Control-Max-Age", "600");
 	headers.append("Vary", "Origin");
@@ -47,12 +49,14 @@ export default {
 				? withCors(new Response(null, { status: 204 }), origin)
 				: new Response(null, { status: 403 });
 		const store = new ReleaseStore(env.RELEASES);
+		const accounts = env.ACCOUNTS;
 		const response = await handleAdmin(
 			{
 				store,
 				token: env.ADMIN_TOKEN,
 				now: () => new Date(),
 				signer: () => signerFor(env.UPDATE_SIGNING_KEY),
+				...(accounts === undefined ? {} : { accounts: (sent: Request) => accounts.fetch(sent) }),
 			},
 			request,
 		);

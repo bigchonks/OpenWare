@@ -10,8 +10,9 @@
 	background: color-mix(in srgb, var(--openware-surface) 70%, transparent);
 }
 
-.desktop-strip > .logo {
+.desktop-strip > .icon {
 	flex: none;
+	color: var(--openware-text-muted);
 }
 
 .desktop-strip__text {

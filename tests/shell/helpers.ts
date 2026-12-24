@@ -21,11 +21,15 @@ export function toast(page: Page, text: string | RegExp) {
 	return page.getByRole("status").filter({ hasText: text });
 }
 
-/** Opens the Files page on its Cloud tab. */
-export async function openCloudFiles(page: Page): Promise<Locator> {
-	await page.goto("/files");
-	await page.getByRole("tab", { name: "Cloud" }).click();
-	return page.getByRole("tabpanel", { name: "Cloud" });
+export const sidebarOf = (page: Page): Locator =>
+	page.getByRole("complementary", { name: "Sidebar" });
+
+/** Opens Settings with the list of the working files apps keep in this browser. */
+export async function openWorkingFiles(page: Page): Promise<Locator> {
+	await page.goto("/settings");
+	const storage = page.getByRole("region", { name: "Storage" });
+	await storage.getByText("Show the files").click();
+	return storage;
 }
 
 /** The colour scheme the shell page is drawn in. */
@@ -41,13 +45,13 @@ const detailsLink = (page: Page) =>
  * has loaded in a new browser context.
  */
 export const PAGES: { path: string; ready: (page: Page) => Locator[] }[] = [
-	{ path: "/", ready: (page) => [detailsLink(page)] },
+	{ path: "/", ready: (page) => [page.getByRole("link", { name: /^Example / })] },
 	{ path: "/apps", ready: (page) => [detailsLink(page)] },
 	{
 		path: "/apps/example",
 		ready: (page) => [page.getByRole("heading", { name: "What it can do" })],
 	},
-	{ path: "/files", ready: (page) => [page.getByText("No app has stored any files.")] },
+	{ path: "/files", ready: (page) => [page.getByText("No files yet")] },
 	{
 		path: "/settings",
 		ready: (page) => [
@@ -57,7 +61,8 @@ export const PAGES: { path: string; ready: (page: Page) => Locator[] }[] = [
 	},
 	{
 		path: "/account",
-		ready: (page) => [page.getByRole("button", { name: "Sign in with a passkey" })],
+		// WebKit as Playwright runs it has no passkeys.
+		ready: (page) => [page.getByRole("button", { name: "Continue with Google" })],
 	},
 	{
 		path: "/t/example",

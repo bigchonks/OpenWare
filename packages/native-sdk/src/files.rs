@@ -195,6 +195,18 @@ pub fn home() -> PathBuf {
     system::home()
 }
 
+/// Holds contents the page gives, and gives the path to read them by.
+#[cfg(target_arch = "wasm32")]
+pub(crate) fn hold(name: &str, contents: Vec<u8>) -> PathBuf {
+    system::hold(name, contents)
+}
+
+/// The contents written to a path of the assistant's, which are not kept any longer.
+#[cfg(target_arch = "wasm32")]
+pub(crate) fn take(path: &Path) -> Option<Vec<u8>> {
+    system::take(path)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -1,5 +1,6 @@
 import { type EnvironmentConfig, environmentForShell } from "@openware/platform/environments";
 import { APP_ROUTES, FROM_THE_APP } from "./app-auth.ts";
+import { assistant } from "./assistant.ts";
 import { requestOrigin } from "./config.ts";
 import {
 	type AccountsContext,
@@ -121,10 +122,13 @@ async function me(context: AccountsContext, request: Request): Promise<Response>
 	const user = token === undefined ? null : await context.store.sessionUser(token);
 	// What the service is set up for, so the shell offers only the ways to sign in that work.
 	const methods = { email: context.mail !== undefined, google: context.google !== undefined };
-	if (token === undefined || user === null) return json(200, { user: null, methods });
+	const on = ((await context.assistant?.current()) ?? null) !== null;
+	if (token === undefined || user === null)
+		return json(200, { user: null, methods, assistant: on });
 	const body = {
 		user: publicUser(user),
 		methods,
+		assistant: on,
 		storage: { used: user.storageUsed, limit: STORAGE_LIMIT },
 		recoveryCodesLeft: await context.store.recoveryCodesLeft(user.id),
 		email: user.email,
@@ -596,6 +600,7 @@ const ROUTES: Record<string, Route> = {
 	"PUT /api/work-sessions/:id": (c, r, _o, id) => saveWorkSession(c, r, id),
 	"DELETE /api/work-sessions/:id": (c, r, _o, id) => deleteWorkSession(c, r, id),
 	"POST /api/telemetry": telemetry,
+	"POST /api/assistant": assistant,
 	...EMAIL_ROUTES,
 	...GOOGLE_ROUTES,
 	...APP_ROUTES,

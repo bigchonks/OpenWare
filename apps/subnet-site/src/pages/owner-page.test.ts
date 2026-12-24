@@ -80,7 +80,13 @@ it("asks no owner endpoint for anything until its token is entered", async () =>
 	settings.save({ ...NO_TOKENS, adminToken: "admin", releaseToken: "release" });
 	await vi.waitFor(() => expect(host.textContent).toContain("No merges yet."));
 	await vi.waitFor(() => expect(host.textContent).toContain("Turned-off tools"));
-	expect(requested()).toEqual(["/admin/state", "/v1/controls", "/v1/dashboard", "/v1/spec"]);
+	expect(requested()).toEqual([
+		"/admin/assistant",
+		"/admin/state",
+		"/v1/controls",
+		"/v1/dashboard",
+		"/v1/spec",
+	]);
 });
 
 it("offers the spec's projects and the paused ones to the pause control", async () => {

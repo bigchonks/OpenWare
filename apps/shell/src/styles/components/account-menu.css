@@ -1,0 +1,94 @@
+/* The signed-in user at the sidebar's foot, whose menu opens above it. */
+.account-menu {
+	position: relative;
+	display: flex;
+}
+
+.account-menu__toggle {
+	display: flex;
+	flex: 1;
+	align-items: center;
+	gap: 10px;
+	min-inline-size: 0;
+	padding: 6px var(--openware-space-2);
+	border: 0;
+	border-radius: var(--openware-radius);
+	background: none;
+	color: var(--openware-text);
+	font: inherit;
+	text-align: start;
+	cursor: pointer;
+}
+
+.account-menu__toggle:hover,
+.account-menu__toggle[aria-expanded="true"] {
+	background: var(--openware-surface-hover);
+}
+
+.account-menu__panel {
+	position: absolute;
+	inset-block-end: calc(100% + var(--openware-space-2));
+	inset-inline: 0;
+	z-index: 5;
+	display: grid;
+	gap: 2px;
+	padding: var(--openware-space-2);
+	border: 1px solid var(--openware-border);
+	border-radius: var(--openware-radius-large);
+	background: var(--openware-surface-raised);
+	box-shadow: var(--openware-shadow-large);
+	animation: account-menu-in var(--motion-fast) var(--openware-easing);
+}
+
+.account-menu__panel[hidden] {
+	display: none;
+}
+
+@keyframes account-menu-in {
+	from {
+		opacity: 0;
+		transform: translateY(4px);
+	}
+}
+
+.account-menu__who {
+	display: grid;
+	min-inline-size: 0;
+}
+
+.account-menu__name {
+	overflow: hidden;
+	font-weight: var(--openware-font-weight-medium);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.account-menu__plan {
+	color: var(--openware-text-muted);
+	font-size: var(--openware-font-size-sm);
+}
+
+.account-menu__item {
+	display: flex;
+	align-items: center;
+	gap: var(--openware-space-3);
+	min-block-size: calc(var(--openware-control-height) + var(--openware-space-1));
+	padding: 0 var(--openware-space-3);
+	border: 0;
+	border-radius: var(--openware-radius);
+	background: none;
+	color: var(--openware-text);
+	font: inherit;
+	text-align: start;
+	text-decoration: none;
+	cursor: pointer;
+}
+
+.account-menu__item:hover {
+	background: var(--openware-surface-hover);
+	color: var(--openware-text);
+}
+
+.account-menu__item .icon {
+	color: var(--openware-text-muted);
+}

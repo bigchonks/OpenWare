@@ -29,6 +29,7 @@ export interface PasskeyInfo {
 interface MeResponse {
 	user: User | null;
 	methods?: SignInMethods;
+	assistant?: boolean;
 	storage?: { used: number; limit: number };
 	recoveryCodesLeft?: number;
 	email?: string | null;
@@ -52,6 +53,8 @@ const [state, setState] = createRoot(() =>
 const [methods, setMethods] = createRoot(() =>
 	createSignal<SignInMethods>({ email: false, google: false }),
 );
+/** Whether the owner has switched the assistant on; undefined until the service has said. */
+const [assistantOn, setAssistantOn] = createRoot(() => createSignal<boolean | undefined>());
 /** Why the last sign-in with Google ended without one, for the page that started it. */
 const [googleFailure, setGoogleFailure] = createRoot(() =>
 	createSignal<{ message: string } | null>(null),
@@ -88,6 +91,7 @@ function announce(): void {
 
 function answerOf(me: MeResponse): AccountState {
 	if (me.methods !== undefined) setMethods(me.methods);
+	setAssistantOn(me.assistant ?? false);
 	if (me.user === null) return SIGNED_OUT;
 	return {
 		status: "signed-in",
@@ -371,6 +375,7 @@ async function newRecoveryCodes(): Promise<string[]> {
 export const account = {
 	state,
 	methods,
+	assistantOn,
 	googleFailure,
 	refresh,
 	sync,

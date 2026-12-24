@@ -61,7 +61,13 @@ A native tool's preferences have a switch, Let AI agents use this window, which 
 
 A program that can read the person's files can read the token, and then does whatever the person can do in the tool. The switch is the person's consent to that.
 
-Browser tools have no open-window connection: a page cannot be reached by a program on the machine.
+A program on the machine cannot reach a page, so a browser tool's open window has no connection for agents. Openware's own assistant works in it ([below](#openwares-assistant)).
+
+## Openware's assistant
+
+On the website, the assistant works in the tab the person has open, with the same commands ([platform.md](platform.md#the-assistant)). The shell asks the tool over the bridge for what the MCP server's tools give: `commands`, `describe`, `run`, `state`, `open` and `save`, and `about` for what the tool is for. The answers are the same texts, except that a part of the state that is too long comes back as an outline of its keys with their sizes.
+
+A browser tool does nothing for it: the tool SDK answers with the session given to `trackSession`. A native tool's page answers through the same `agent::Live` its installed window has.
 
 ## Where it comes from
 
@@ -72,4 +78,4 @@ Nobody writes a tool's command line or MCP server by hand.
 - **A native tool** embeds its description and hands the module its answer to one request of the headless line protocol, the same answer its headless binary gives. For the open window it pumps `agent::Live` in every frame and gives the person the switch. Every native spec has the agents feature, whose criteria say so, as it has the updates feature; the winner check tries the open window itself.
 - **A browser tool** does nothing: its build writes `agent.mjs` beside the tool, from its `src/headless.ts`, its description and the owner's code, with everything it needs inside (`packages/tool-build/src/agent-build.ts`). The file is published with the build and is left out of the size budget, as no browser loads it. From a checkout, `node packages/tool-build/src/agent/tool.ts <tool> <mode>` runs the same thing without a build.
 
-A build's `agent.mjs` is served from the tool's address under the build's path. Openware's pages do not link to it yet.
+A build also holds the description as `agent.json`, which the page reads when the assistant asks for it. A build's `agent.mjs` is served from the tool's address under the build's path. Openware's pages do not link to it yet.

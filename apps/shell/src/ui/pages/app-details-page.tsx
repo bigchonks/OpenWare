@@ -341,6 +341,9 @@ function PrivacyNote(props: { tool: ShellTool }) {
 					are not uploaded.
 				</p>
 			</Show>
+			<p>
+				While you use the assistant, what it reads in {props.tool.name} is sent to an AI provider.
+			</p>
 			<p class="muted">
 				Openware lets {props.tool.name} use only the features listed on this page.
 			</p>

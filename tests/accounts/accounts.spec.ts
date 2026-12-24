@@ -42,9 +42,11 @@ async function signUp(page: Page, name: string): Promise<string[]> {
 const pageHeading = (page: Page) =>
 	page.getByRole("heading", { name: "Account", exact: true, level: 1 });
 
-/** The signed-in user's menu in the header, named after them. */
+/** The signed-in user's menu in the sidebar, named after them. */
 const accountMenu = (page: Page, name: string) =>
-	page.getByRole("banner").getByRole("button", { name: `Account: ${name}` });
+	page
+		.getByRole("complementary", { name: "Sidebar" })
+		.getByRole("button", { name: `Account: ${name}` });
 
 async function signInWithCode(page: Page, code: string): Promise<void> {
 	await page.getByRole("button", { name: "Use a recovery code" }).click();
@@ -67,8 +69,11 @@ test("a passkey account signs up, signs out and signs back in", async ({ page })
 	await expect(pageHeading(page)).toBeFocused();
 	await expectAccessible(page);
 
-	// On the Account page the header's Sign in leads to the panel already there.
-	await page.getByRole("banner").getByRole("button", { name: "Sign in" }).click();
+	// On the Account page the sidebar's Sign in leads to the panel already there.
+	await page
+		.getByRole("complementary", { name: "Sidebar" })
+		.getByRole("button", { name: "Sign in" })
+		.click();
 	await expect(page.getByRole("button", { name: "Continue with Google" })).toBeFocused();
 	await expect(page.getByRole("dialog")).toBeHidden();
 	await page.keyboard.press("Tab");
@@ -81,7 +86,7 @@ test("a passkey account signs up, signs out and signs back in", async ({ page })
 
 test("an account is created and used from a dialog, without leaving the page", async ({ page }) => {
 	await withPasskeys(page);
-	await page.goto("/files?tab=cloud");
+	await page.goto("/files");
 	await page.getByRole("button", { name: "Create free account" }).click();
 	const dialog = page.getByRole("dialog");
 	await dialog.getByRole("button", { name: "Use a passkey instead" }).click();
@@ -100,38 +105,40 @@ test("an account is created and used from a dialog, without leaving the page", a
 	await codes.getByRole("button", { name: "I have saved them" }).click();
 
 	await expect(dialog).toBeHidden();
-	await expect(page).toHaveURL(/\/files\?tab=cloud$/);
+	await expect(page).toHaveURL(/\/files$/);
 	await expect(page.getByText("Signed in as Grace Hopper")).toBeVisible();
-	await expect(page.getByText("No files in your cloud yet.")).toBeVisible();
+	await expect(page.getByText("No files yet")).toBeVisible();
 
-	// The header menu signs out from any page, and the page follows.
+	// The sidebar's menu signs out from any page, and the page follows.
 	await accountMenu(page, "Grace Hopper").click();
 	await expectAccessible(page);
 	await page.keyboard.press("Escape");
 	await expect(accountMenu(page, "Grace Hopper")).toBeFocused();
 	await accountMenu(page, "Grace Hopper").click();
-	await page.getByRole("banner").getByRole("button", { name: "Sign out" }).click();
-	await expect(
-		page.getByRole("heading", { name: "Sign in to see your cloud files" }),
-	).toBeVisible();
+	await page
+		.getByRole("complementary", { name: "Sidebar" })
+		.getByRole("button", { name: "Sign out" })
+		.click();
+	await expect(page.getByText(/^Sign in to see the files in your account/)).toBeVisible();
 
-	await page.getByRole("banner").getByRole("button", { name: "Sign in" }).click();
+	await page
+		.getByRole("complementary", { name: "Sidebar" })
+		.getByRole("button", { name: "Sign in" })
+		.click();
 	await page.getByRole("dialog").getByRole("button", { name: "Sign in with a passkey" }).click();
-	await expect(page.getByText("No files in your cloud yet.")).toBeVisible();
-	await expect(page).toHaveURL(/\/files\?tab=cloud$/);
+	await expect(page.getByText("No files yet")).toBeVisible();
+	await expect(page).toHaveURL(/\/files$/);
 });
 
 test("signing in or out in one tab shows in the other", async ({ page, context }) => {
 	await withPasskeys(page);
 	await signUp(page, "Katherine");
 	const other = await context.newPage();
-	await other.goto("/files?tab=cloud");
+	await other.goto("/files");
 	await expect(accountMenu(other, "Katherine")).toBeVisible();
 
 	await page.getByRole("main").getByRole("button", { name: "Sign out" }).click();
-	await expect(
-		other.getByRole("heading", { name: "Sign in to see your cloud files" }),
-	).toBeVisible();
+	await expect(other.getByText(/^Sign in to see the files in your account/)).toBeVisible();
 
 	await page.getByRole("button", { name: "Sign in with a passkey" }).click();
 	await expect(accountMenu(other, "Katherine")).toBeVisible();

@@ -288,21 +288,14 @@ test("a desktop window signs in through the browser, shows its account and signs
 	const asked = () => page.evaluate(() => (window as unknown as { asked: string[] }).asked);
 	await page.goto("/account");
 	await expect(page).toHaveURL(/\/t\/example$/);
-	const bar = page.getByRole("banner");
-	await expect(bar.getByRole("button", { name: "Search" })).toHaveCount(0);
-	await bar.getByRole("link", { name: "Details" }).click();
-	expect(await asked()).toEqual([`${baseURL}/apps/example`]);
-	await expect(page).toHaveURL(/\/t\/example$/);
+	await expect(page.getByRole("banner")).toHaveCount(0);
 
-	await bar.getByRole("button", { name: "About" }).click();
-	const about = page.getByRole("dialog", { name: "About Example" });
-	await expect(about.getByText("Version 0.1.0")).toBeVisible();
-	await expect(about.getByText("Updates are not available in this build.")).toBeVisible();
-	await expectAccessible(page);
-	await about.getByRole("button", { name: "Close" }).last().click();
-	await expect(about).toBeHidden();
-
-	await bar.getByRole("button", { name: "Sign in", exact: true }).click();
+	// The assistant is the window's one control, and needs somebody signed in.
+	await page.getByRole("button", { name: "Assistant", exact: true }).click();
+	const field = page.getByLabel("Message to the assistant");
+	await expect(field).toBeFocused();
+	await field.fill("Hello");
+	await field.press("Enter");
 	const dialog = page.getByRole("dialog", { name: "Finish signing in in your browser" });
 	await expect(dialog.getByText("Waiting for your browser...")).toBeVisible();
 	await expectAccessible(page);
@@ -360,17 +353,19 @@ test("a desktop window signs in through the browser, shows its account and signs
 	await expect(dialog).toBeHidden();
 	expect((await (await page.request.get("/api/me")).json()).user.displayName).toBe("Ada");
 
-	const menu = bar.getByRole("button", { name: "Account: Ada" });
-	await menu.click();
-	await expect(bar.getByText("Free plan")).toBeVisible();
+	// The request that asked for the sign-in is sent once somebody is signed in.
+	await expect(page.getByRole("list", { name: "Conversation" })).toContainText("Hello");
+
+	const example = page.frameLocator('iframe[data-tool="example"]');
+	await example.getByRole("button", { name: "Open from cloud" }).click();
+	const picker = page.getByRole("dialog", { name: "Open from cloud" });
 	await expectAccessible(page);
-	await bar.getByRole("link", { name: "Manage account" }).click();
+	await picker.getByRole("link", { name: "Manage account" }).click();
 	expect((await asked()).at(-1)).toBe(`${baseURL}/account`);
 	await expect(page).toHaveURL(/\/t\/example$/);
-
-	await menu.click();
-	await bar.getByRole("button", { name: "Sign out" }).click();
-	await expect(bar.getByRole("button", { name: "Sign in", exact: true })).toBeVisible();
+	const signedOut = page.waitForResponse("**/api/auth/logout");
+	await picker.getByRole("button", { name: "Sign out" }).click();
+	await signedOut;
 	expect((await (await page.request.get("/api/me")).json()).user).toBeNull();
 	expect(unmarked).toEqual([]);
 });

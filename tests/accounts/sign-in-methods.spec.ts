@@ -36,19 +36,29 @@ async function emailedCode(page: Page, to: string, count = 1): Promise<string> {
 	return /\b(\d{6})\b/.exec(mails.at(-1)?.text ?? "")?.[1] ?? "";
 }
 
-/** The signed-in user's menu in the header, named after them. */
+/** The signed-in user's menu in the sidebar, named after them. */
 const accountMenu = (page: Page, name: string) =>
-	page.getByRole("banner").getByRole("button", { name: `Account: ${name}` });
+	page
+		.getByRole("complementary", { name: "Sidebar" })
+		.getByRole("button", { name: `Account: ${name}` });
 
 async function signOut(page: Page, name: string): Promise<void> {
 	await accountMenu(page, name).click();
-	await page.getByRole("banner").getByRole("button", { name: "Sign out" }).click();
-	await expect(page.getByRole("banner").getByRole("button", { name: "Sign in" })).toBeVisible();
+	await page
+		.getByRole("complementary", { name: "Sidebar" })
+		.getByRole("button", { name: "Sign out" })
+		.click();
+	await expect(
+		page.getByRole("complementary", { name: "Sidebar" }).getByRole("button", { name: "Sign in" }),
+	).toBeVisible();
 }
 
-/** Opens the sign-in dialog from the header, on its view for a new account. */
+/** Opens the sign-in dialog from the sidebar, on its view for a new account. */
 async function openSignUp(page: Page): Promise<Locator> {
-	await page.getByRole("banner").getByRole("button", { name: "Sign in" }).click();
+	await page
+		.getByRole("complementary", { name: "Sidebar" })
+		.getByRole("button", { name: "Sign in" })
+		.click();
 	const dialog = page.getByRole("dialog");
 	await dialog.getByRole("button", { name: "Create an account" }).click();
 	await expect(dialog.getByRole("heading", { name: "Create your account" })).toBeVisible();
@@ -127,7 +137,10 @@ test("an email address and a password sign in, whatever the case of the address"
 	await createAccount(page, "Ada Returns", email);
 	await page.context().clearCookies();
 	await page.goto("/apps");
-	await page.getByRole("banner").getByRole("button", { name: "Sign in" }).click();
+	await page
+		.getByRole("complementary", { name: "Sidebar" })
+		.getByRole("button", { name: "Sign in" })
+		.click();
 	const dialog = page.getByRole("dialog");
 	await dialog.getByLabel("Email address").fill(email.toUpperCase());
 	await dialog.getByLabel("Password", { exact: true }).fill("not the password");
@@ -164,7 +177,10 @@ test("a forgotten password is reset with an emailed code", async ({ page }) => {
 	await page.context().clearCookies();
 	await page.goto("/");
 
-	await page.getByRole("banner").getByRole("button", { name: "Sign in" }).click();
+	await page
+		.getByRole("complementary", { name: "Sidebar" })
+		.getByRole("button", { name: "Sign in" })
+		.click();
 	const dialog = page.getByRole("dialog");
 	await dialog.getByLabel("Email address").fill(email);
 	await dialog.getByRole("button", { name: "Forgot password?" }).click();
@@ -183,7 +199,10 @@ test("a forgotten password is reset with an emailed code", async ({ page }) => {
 	await expect(accountMenu(page, "Grace")).toBeVisible();
 
 	await signOut(page, "Grace");
-	await page.getByRole("banner").getByRole("button", { name: "Sign in" }).click();
+	await page
+		.getByRole("complementary", { name: "Sidebar" })
+		.getByRole("button", { name: "Sign in" })
+		.click();
 	await dialog.getByLabel("Email address").fill(email);
 	await dialog.getByLabel("Password", { exact: true }).fill(PASSWORD);
 	await dialog.getByRole("button", { name: "Sign in", exact: true }).click();
@@ -192,22 +211,28 @@ test("a forgotten password is reset with an emailed code", async ({ page }) => {
 
 test("Google signs in from its own window, and the page behind stays", async ({ page }) => {
 	const email = address("katherine");
-	await page.goto("/files?tab=cloud");
-	await page.getByRole("banner").getByRole("button", { name: "Sign in" }).click();
+	await page.goto("/files");
+	await page
+		.getByRole("complementary", { name: "Sidebar" })
+		.getByRole("button", { name: "Sign in" })
+		.click();
 	const dialog = page.getByRole("dialog");
 	await throughGoogle(page, dialog.getByRole("button", { name: "Continue with Google" }), {
 		email,
 		name: "Katherine Johnson",
 	});
 	await expect(dialog).toBeHidden();
-	await expect(page).toHaveURL(/\/files\?tab=cloud$/);
+	await expect(page).toHaveURL(/\/files$/);
 	await expect(page.getByText("Signed in as Katherine Johnson")).toBeVisible();
-	await expect(page.getByText("No files in your cloud yet.")).toBeVisible();
+	await expect(page.getByText("No files yet")).toBeVisible();
 });
 
 test("a sign-in cancelled at Google leaves the dialog as it was", async ({ page }) => {
 	await page.goto("/apps");
-	await page.getByRole("banner").getByRole("button", { name: "Sign in" }).click();
+	await page
+		.getByRole("complementary", { name: "Sidebar" })
+		.getByRole("button", { name: "Sign in" })
+		.click();
 	const dialog = page.getByRole("dialog");
 	const start = dialog.getByRole("button", { name: "Continue with Google" });
 	const [google] = await Promise.all([page.waitForEvent("popup"), start.click()]);
@@ -252,7 +277,10 @@ test("Google joins the account that already uses its email address", async ({ pa
 	await page.context().clearCookies();
 	await page.goto("/");
 
-	await page.getByRole("banner").getByRole("button", { name: "Sign in" }).click();
+	await page
+		.getByRole("complementary", { name: "Sidebar" })
+		.getByRole("button", { name: "Sign in" })
+		.click();
 	const dialog = page.getByRole("dialog");
 	await throughGoogle(page, dialog.getByRole("button", { name: "Continue with Google" }), {
 		email,

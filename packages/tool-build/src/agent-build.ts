@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { gzipSync } from "node:zlib";
 import { build, normalizePath, type Plugin } from "vite";
+import { catalogPath } from "./catalog.ts";
 
 // Writes agent.mjs into a tool's build: the tool's headless session, the description of its
 // commands and its command line and MCP server (src/agent) as one file that Node runs, so a
@@ -54,7 +55,7 @@ export async function buildAgent(
 	outDir: string,
 	alias: Alias[],
 ): Promise<boolean> {
-	const catalog = join(REPO_ROOT, "product/agents", `${basename(toolDir)}.json`);
+	const catalog = catalogPath(toolDir);
 	if (!existsSync(join(toolDir, "src/headless.ts")) || !existsSync(catalog)) return false;
 	// The bundler takes its entry from a file, which is written where installed packages are.
 	const folder = join(toolDir, "node_modules/.openware");

@@ -36,17 +36,21 @@ async function releaseVariant(page: Page, marker: string): Promise<string> {
 		.map((file) => `${sha256(file.data)} ${file.name}\n`)
 		.join("");
 	const build = sha256(listing).slice(0, 32);
-	const multipart = Object.fromEntries(
-		files.map((file) => [
-			file.name,
-			{ name: file.name, mimeType: "application/octet-stream", buffer: file.data },
-		]),
-	);
-	const upload = await page.request.put(`${API}/builds/attacker/${build}`, {
-		headers: AUTH,
-		multipart,
-	});
-	expect(upload.ok()).toBe(true);
+	const address = `${API}/builds/attacker/${build}`;
+	const listed = files.map(({ name, data }) => ({
+		path: name,
+		sha256: sha256(data),
+		size: data.byteLength,
+	}));
+	for (const [index, { path, sha256: hash }] of listed.entries()) {
+		const sent = await page.request.put(`${address}/files/${path}?sha256=${hash}`, {
+			headers: { ...AUTH, "Content-Type": "application/octet-stream" },
+			data: files[index]?.data,
+		});
+		expect(sent.ok()).toBe(true);
+	}
+	const made = await page.request.put(address, { headers: AUTH, data: { files: listed } });
+	expect(made.ok()).toBe(true);
 	const state = await (await page.request.get(`${API}/state`, { headers: AUTH })).json();
 	const current = state.environments.staging.current;
 	const tools = current.tools.map((tool: ToolEntry) =>
@@ -94,9 +98,9 @@ test("an open tool keeps its build after a release, and the next open loads the 
 	await expect(page.getByText("A new version of Attacker is available.")).toBeVisible();
 	await expect(frame).toHaveAttribute("data-build", before ?? "");
 
-	// A new session from the sessions sidebar, without a page load, loads the new version, and the
+	// A new session from the sidebar, without a page load, loads the new version, and the
 	// session already open keeps the one it started with.
-	const sidebar = page.getByRole("complementary", { name: "Sessions" });
+	const sidebar = page.getByRole("complementary", { name: "Sidebar" });
 	await sidebar.getByRole("button", { name: "New session" }).click();
 	await sidebar.getByRole("link", { name: "New Attacker session" }).click();
 	const shown = '.workspace__session[data-shown] iframe[data-tool="attacker"]';

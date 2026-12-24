@@ -1,5 +1,6 @@
 import { openTool, signIn, testFile } from "@openware/e2e";
 import { expect, type Frame, type Page, test } from "@playwright/test";
+import { sidebarOf } from "./helpers.ts";
 
 type WithBridge = { bridge: { connect(): Promise<unknown> } };
 
@@ -14,7 +15,7 @@ async function attackerFrame(page: Page): Promise<Frame> {
 /** The loading overlay's progress indicator. */
 const progress = (page: Page) => page.getByRole("main").locator("progress");
 
-test("the app bar names the session and nothing else; the sidebar has the rest", async ({
+test("the app bar has the session and the assistant; the sidebar has the rest", async ({
 	page,
 }) => {
 	await openTool(page, "example");
@@ -23,16 +24,16 @@ test("the app bar names the session and nothing else; the sidebar has the rest",
 	const bar = page.getByRole("banner");
 	await expect(bar.getByRole("heading", { level: 1, name: "Example", exact: true })).toBeVisible();
 	await expect(bar.getByRole("link")).toHaveCount(0);
-	await expect(bar.getByRole("button")).toHaveCount(0);
-	await expect(bar.getByRole("combobox")).toHaveCount(0);
+	await expect(bar.getByRole("button")).toHaveText(["Assistant"]);
 
-	const sidebar = page.getByRole("complementary", { name: "Sessions" });
-	await expect(sidebar.getByRole("navigation")).toHaveCount(0);
-	for (const removed of ["Home", "Apps", "Files", "Settings"]) {
-		await expect(sidebar.getByRole("link", { name: removed, exact: true })).toHaveCount(0);
-	}
+	const sidebar = sidebarOf(page);
+	await expect(sidebar.getByRole("navigation").getByRole("link")).toHaveText([
+		"Home",
+		"Apps",
+		"Files",
+	]);
 	await expect(sidebar.getByRole("button", { name: "Sign in" })).toBeVisible();
-	await sidebar.getByRole("link", { name: "Openware" }).click();
+	await sidebar.getByRole("link", { name: "Home" }).click();
 	await expect(page).toHaveURL(/\/$/);
 });
 
@@ -46,7 +47,7 @@ test("the sidebar starts sessions and switches between them, which keep running"
 	await expect(first.getByRole("cell", { name: "notes.txt" })).toBeVisible();
 	const firstAddress = page.url();
 
-	const sidebar = page.getByRole("complementary", { name: "Sessions" });
+	const sidebar = sidebarOf(page);
 	await sidebar.getByRole("button", { name: "New session" }).click();
 	await sidebar.getByRole("link", { name: "New Example session" }).click();
 	await expect(page).not.toHaveURL(firstAddress);
@@ -91,12 +92,12 @@ test("a signed-in person's session is saved to the account and opens again", asy
 	const reopened = page.frameLocator('iframe[data-tool="example"]');
 	await expect(reopened.getByRole("cell", { name: "mix.txt" })).toBeVisible();
 
-	const sidebar = page.getByRole("complementary", { name: "Sessions" });
+	const sidebar = sidebarOf(page);
 	await sidebar.getByRole("button", { name: "Close mix.txt" }).click();
-	await expect(page).toHaveURL(/\/apps$/);
+	await expect(page).toHaveURL(/\/$/);
 
 	await openTool(page, "example");
-	const saved = sidebar.getByRole("region", { name: "Saved" });
+	const saved = sidebar.getByRole("region", { name: "Recent" });
 	await saved.getByRole("link", { name: /^mix\.txt/ }).click();
 	const shown = page.frameLocator('.workspace__session[data-shown] iframe[data-tool="example"]');
 	await expect(shown.getByRole("cell", { name: "mix.txt" })).toBeVisible();
@@ -110,20 +111,20 @@ test("a signed-in person's session is saved to the account and opens again", asy
 	await expect(saved).toHaveCount(0);
 });
 
-test("the site's pages keep sessions running and lead back to them", async ({ page }) => {
+test("the other pages keep sessions running and lead back to them", async ({ page }) => {
 	const example = await openTool(page, "example");
 	const build = await page.locator('iframe[data-tool="example"]').getAttribute("data-build");
 	const address = page.url();
 	await page
-		.getByRole("complementary", { name: "Sessions" })
-		.getByRole("link", { name: "Openware" })
+		.getByRole("complementary", { name: "Sidebar" })
+		.getByRole("link", { name: "Home" })
 		.click();
 	await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Apps" }).click();
 	await expect(page.getByRole("heading", { level: 1, name: "Apps" })).toBeVisible();
 	await expect(page.locator('iframe[data-tool="example"]')).toHaveCount(1);
 	await expect(page.locator('iframe[data-tool="example"]')).toBeHidden();
 
-	await page.getByRole("banner").getByRole("link", { name: "Sessions" }).click();
+	await sidebarOf(page).getByRole("region", { name: "Open" }).getByRole("link").click();
 	await expect(page).toHaveURL(address);
 	await expect(page.locator('iframe[data-tool="example"]')).toHaveAttribute(
 		"data-build",
@@ -190,15 +191,12 @@ test("an open session follows the language chosen in Settings, which is kept", a
 	const title = example.getByRole("heading", { level: 1 });
 	await expect(title).toHaveText("Example");
 	await page
-		.getByRole("complementary", { name: "Sessions" })
-		.getByRole("link", { name: "Openware" })
+		.getByRole("complementary", { name: "Sidebar" })
+		.getByRole("link", { name: "Home" })
 		.click();
-	await page
-		.getByRole("navigation", { name: "Main" })
-		.getByRole("link", { name: "Settings" })
-		.click();
+	await sidebarOf(page).getByRole("link", { name: "Settings" }).click();
 	await page.getByRole("combobox", { name: "Language" }).selectOption("de");
-	await page.getByRole("banner").getByRole("link", { name: "Sessions" }).click();
+	await sidebarOf(page).getByRole("region", { name: "Open" }).getByRole("link").click();
 	await expect(title).toHaveText("Beispiel");
 	await expect(example.locator("html")).toHaveAttribute("lang", "de");
 	await page.reload();

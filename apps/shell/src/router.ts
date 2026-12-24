@@ -4,7 +4,7 @@ import { desktopWindow, staysInWindow, windowPath } from "./services/desktop-win
 import { openOutside } from "./services/window-program.ts";
 
 export type Route =
-	| { name: "landing" }
+	| { name: "home" }
 	| { name: "catalog" }
 	| { name: "app"; id: string }
 	| { name: "workspace"; id: string }
@@ -17,7 +17,7 @@ export type Route =
 	| { name: "not-found" };
 
 const FIXED = new Map<string, Route>([
-	["/", { name: "landing" }],
+	["/", { name: "home" }],
 	["/apps", { name: "catalog" }],
 	["/files", { name: "files" }],
 	["/settings", { name: "settings" }],
@@ -54,7 +54,7 @@ export function redirectFor(pathname: string): string | undefined {
 export function titleFor(route: Route, appName?: string): string {
 	const page = (name: string) => `${name} · Openware`;
 	switch (route.name) {
-		case "landing":
+		case "home":
 			return "Openware";
 		case "catalog":
 			return page("Apps");
@@ -127,7 +127,6 @@ export const router = createRoot(() => {
 			if (url.pathname === location.pathname && url.search === location.search) return;
 			history.pushState(null, "", `${url.pathname}${url.search}${url.hash}`);
 			sync();
-			window.scrollTo(0, 0);
 		},
 		/** Moves to another page in place, without a new history entry. */
 		replace(to: string): void {

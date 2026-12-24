@@ -4,6 +4,7 @@ import { mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { build, type Plugin } from "vite";
+import { catalogPlugin } from "./catalog.ts";
 
 // A native tool's browser page: wasm-bindgen's script for the program, with the page of
 // packages/tool-sdk/src/native around it. scripts/native-web.sh compiles the program and runs this.
@@ -33,10 +34,11 @@ function programPlugin(name: string, script: string, wasm: string): Plugin {
 }
 
 export async function buildNativePage(
-	name: string,
+	toolDir: string,
 	program: string,
 	outDir: string,
 ): Promise<void> {
+	const name = toolName(join(toolDir, "tool.yaml"));
 	const generated = mkdtempSync(join(tmpdir(), "openware-native-page-"));
 	try {
 		const args = ["--target", "web", "--no-typescript", "--out-name", "program"];
@@ -48,7 +50,7 @@ export async function buildNativePage(
 			base: "./",
 			configFile: false,
 			logLevel: "warn",
-			plugins: [programPlugin(name, script, wasm)],
+			plugins: [programPlugin(name, script, wasm), catalogPlugin(toolDir)],
 			build: {
 				outDir,
 				emptyOutDir: true,
@@ -68,5 +70,5 @@ if (import.meta.main) {
 		console.error("usage: native-page.ts TOOL_DIR PROGRAM.wasm OUT_DIR");
 		process.exit(2);
 	}
-	await buildNativePage(toolName(join(toolDir, "tool.yaml")), resolve(program), resolve(outDir));
+	await buildNativePage(resolve(toolDir), resolve(program), resolve(outDir));
 }

@@ -1,4 +1,5 @@
 import { base64url, randomBytes, sha256Hex } from "../crypto.ts";
+import { modelFixture } from "./model-fixture.ts";
 
 /** An email the stand-in for the email API was asked to send. */
 export interface SentEmail {
@@ -51,8 +52,8 @@ const hex = (bytes: Uint8Array) =>
 
 /**
  * Stand-ins for what the accounts service calls outside itself, for tests and throwaway stacks:
- * Google sign-in at /google, Cloudflare's email API at /mail and a breached-password list at
- * /breached. Its Google asks for an address instead of a Google account: the sign-in page is a form.
+ * Google sign-in at /google, Cloudflare's email API at /mail, a breached-password list at
+ * /breached and the assistant's model at /model. Its Google asks for an address instead of a Google account: the sign-in page is a form.
  * An address that starts with "unverified" comes back as one Google has not verified.
  */
 export class IdentityFixtures {
@@ -207,6 +208,7 @@ export class IdentityFixtures {
 		const url = new URL(request.url);
 		const path = url.pathname;
 		if (path === "/health") return new Response("ok");
+		if (path === "/model/chat/completions") return modelFixture(request);
 		if (path === "/google/authorize") return this.authorize(url);
 		if (path === "/google/approve") return this.approve(url);
 		if (path === "/google/token" && request.method === "POST") return this.token(request);

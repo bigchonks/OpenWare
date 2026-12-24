@@ -1,6 +1,6 @@
 import { addCloudFile, openTool, signIn, testFile } from "@openware/e2e";
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { keepSample, openCloudFiles, SAMPLE, toast } from "./helpers.ts";
+import { keepSample, openWorkingFiles, SAMPLE, toast } from "./helpers.ts";
 
 const banner = (page: Page, text: string) => page.getByRole("main").getByText(text);
 
@@ -11,11 +11,11 @@ async function expectChoices(dialog: Locator, apps: string[]): Promise<void> {
 	expect(offered.sort()).toEqual([...apps].sort());
 }
 
-/** Hands the Receiver's sample file to Example from the Files page. */
+/** Hands the Receiver's sample file to Example from the list in Settings. */
 async function handSampleToExample(page: Page): Promise<void> {
 	await keepSample(page);
-	await page.goto("/files");
-	await page.getByRole("button", { name: `Open with ${SAMPLE.path}` }).click();
+	const storage = await openWorkingFiles(page);
+	await storage.getByRole("button", { name: `Open with ${SAMPLE.path}` }).click();
 	const dialog = page.getByRole("dialog", { name: "Open with" });
 	await expect(dialog).not.toContainText("Request from");
 	await expectChoices(dialog, ["Example"]);
@@ -84,7 +84,7 @@ test("Discard drops the handed file and the app's picker opens as usual", async 
 test("a cloud file waits while the app asks for another type", async ({ page }) => {
 	await signIn(page, { name: "Handoff Tester" });
 	await addCloudFile(page, testFile("report.txt", "Quarterly report", "text/plain"));
-	await openCloudFiles(page);
+	await page.goto("/files");
 	await page.getByRole("button", { name: "Open with report.txt" }).click();
 	const dialog = page.getByRole("dialog", { name: "Open with" });
 	await expectChoices(dialog, ["Example", "Receiver"]);

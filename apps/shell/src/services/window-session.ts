@@ -1,4 +1,6 @@
 import type { JsonValue } from "@openware/tool-sdk";
+import { createSignal } from "solid-js";
+import type { AskApp } from "../bridge/app-calls.ts";
 import type { SessionLink } from "../bridge/session-link.ts";
 
 const DB_NAME = "openware-window-session";
@@ -28,6 +30,9 @@ async function run<T>(mode: IDBTransactionMode, act: (store: IDBObjectStore) => 
 	});
 }
 
+/** The way to ask the window's app things for the assistant, once its page has connected. */
+export const [windowAsk, setWindowAsk] = createSignal<AskApp | null | undefined>();
+
 /**
  * A desktop window's one session: the app's state stays on the computer, so the installed app
  * opens where it was left, also without a connection. Storage errors leave the app a new session.
@@ -47,5 +52,6 @@ export function windowSession(tool: string): SessionLink {
 			run("readwrite", (store) => store.put(state, tool)).catch(() => {});
 		},
 		shown: () => true,
+		connected: (ask) => setWindowAsk(() => ask),
 	};
 }

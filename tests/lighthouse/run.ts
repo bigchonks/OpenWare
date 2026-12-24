@@ -1,4 +1,4 @@
-// Audits the shell with Lighthouse against a running local stack: the landing page, the catalog and
+// Audits the shell with Lighthouse against a running local stack: Home, the catalog and
 // the workspace of every app in the current release, with the mobile and desktop presets. Each page
 // is audited several times and the run with the median performance score counts, as Lighthouse
 // advises, because scores vary with the load on the machine.
@@ -61,7 +61,7 @@ async function audit(
 	const problem = result === undefined ? "no result" : result.lhr.runtimeError?.message;
 	if (problem !== undefined) console.error(`${path} (${run.preset.name}): ${problem}`);
 	if (result !== undefined) {
-		const name = path === "/" ? "landing" : path.slice(1).replaceAll("/", "-");
+		const name = path === "/" ? "home" : path.slice(1).replaceAll("/", "-");
 		writeFileSync(resolve(REPORTS, `${run.preset.name}-${name}.html`), String(result.report));
 	}
 	const score = (id: string) => result?.lhr.categories[id]?.score ?? null;

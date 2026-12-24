@@ -4,11 +4,15 @@
 //! hold up the interface.
 //!
 //! It compiles for a browser page too, without what only an installed program has: updates, the
-//! command line and MCP server, sending files to installed apps and the one window.
+//! command line and MCP server, sending files to installed apps and the one window. There the
+//! `agent` module answers Openware's assistant.
 
 #[cfg(any(target_arch = "wasm32", test))]
 mod access;
 #[cfg(not(target_arch = "wasm32"))]
+pub mod agent;
+#[cfg(all(target_arch = "wasm32", feature = "files"))]
+#[path = "agent/page.rs"]
 pub mod agent;
 #[cfg(feature = "app")]
 pub mod app;

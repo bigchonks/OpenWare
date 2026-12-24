@@ -1,5 +1,6 @@
 import type { JsonValue } from "@openware/tool-sdk";
 import { type Accessor, createEffect, createRoot, createSignal, on, type Setter } from "solid-js";
+import type { AskApp } from "../bridge/app-calls.ts";
 import type { ShellTool } from "../releases.ts";
 import { account } from "./account.ts";
 import { ApiError } from "./api.ts";
@@ -29,6 +30,10 @@ export interface OpenSession {
 	problem: Accessor<string>;
 	/** Keeps the app's latest state; `title` is the name the app gives the session. */
 	save(state: JsonValue, title?: string): void;
+	/** The way to ask the running app things for the assistant, or null for an app that takes no calls. */
+	ask: Accessor<AskApp | null | undefined>;
+	/** Set by the app's frame as its page connects and goes. */
+	connected(ask: AskApp | null | undefined): void;
 }
 
 interface Entry extends OpenSession {
@@ -124,6 +129,7 @@ function createEntry(store: Store, start: EntryStart): Entry {
 	const [title, setTitle] = createSignal(start.title);
 	const [status, setStatus] = createSignal<SaveStatus>(start.status);
 	const [problem, setProblem] = createSignal("");
+	const [ask, setAsk] = createSignal<AskApp | null | undefined>();
 	let latest = start.initial;
 	const entry: Entry = {
 		id: start.id,
@@ -132,6 +138,8 @@ function createEntry(store: Store, start: EntryStart): Entry {
 		title,
 		status,
 		problem,
+		ask,
+		connected: (next) => setAsk(() => next),
 		setTitle,
 		setStatus,
 		setProblem,

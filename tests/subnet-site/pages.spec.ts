@@ -148,6 +148,19 @@ const RELEASES = {
 	held: [],
 };
 
+const ASSISTANT = {
+	assistant: {
+		configured: true,
+		api: "openai",
+		url: "https://models.test/v1",
+		model: "test-model",
+		settings: {},
+		prices: { input: 0.3, cached: 0.006, output: 1.2 },
+		limits: { person: 0.25, everyone: 10 },
+		key_ending: "cdef",
+	},
+};
+
 async function stubApis(page: Page): Promise<void> {
 	await page.route("http://127.0.0.1:8000/**", (route) => {
 		const path = new URL(route.request().url()).pathname;
@@ -158,7 +171,7 @@ async function stubApis(page: Page): Promise<void> {
 	});
 	await page.route("http://127.0.0.1:4176/**", (route) =>
 		route.fulfill({
-			json: RELEASES,
+			json: route.request().url().endsWith("/admin/assistant") ? ASSISTANT : RELEASES,
 			headers: {
 				"Access-Control-Allow-Origin": SITE,
 				"Access-Control-Allow-Headers": "Authorization, Content-Type",
@@ -210,9 +223,9 @@ test("the owner page loads audits and releases once the tokens are entered", asy
 		if (pathname === "/v1/dashboard" || pathname.startsWith("/admin/")) ownerCalls.push(pathname);
 	});
 	await page.goto(`${SITE}/#/owner`);
-	await expect(
-		page.getByText("Enter the release service token to see this section."),
-	).toBeVisible();
+	await expect(page.getByText("Enter the release service token to see this section.")).toHaveCount(
+		2,
+	);
 	await expect(page.getByRole("heading", { name: "Project merges" })).toBeVisible();
 	expect(ownerCalls).toEqual([]);
 	await page.getByLabel("Coordinator admin token").fill("admin");
@@ -221,6 +234,9 @@ test("the owner page loads audits and releases once the tokens are entered", asy
 	await expect(page.getByText("No size limit")).toBeVisible();
 	await expect(page.getByText("Criteria met: pdf.merge.add")).toBeVisible();
 	await expect(page.getByRole("heading", { name: "Staging" })).toBeVisible();
+	await expect(
+		page.getByText(/^The assistant uses test-model, with the key ending in cdef/),
+	).toBeVisible();
 	await expect(page.getByRole("button", { name: "Review promotion" })).toBeVisible();
 	await expect(page.getByLabel("Project ID").locator("option")).toHaveText([
 		"Choose a project",

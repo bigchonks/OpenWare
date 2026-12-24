@@ -7,7 +7,7 @@ import { AgentSession } from "./session.ts";
 // its src/headless.ts creates in Node: what openware_native::agent is for a native tool, with the
 // same modes, tools and words (docs/agents.md).
 
-export type { Catalog } from "./catalog.ts";
+export type { Catalog } from "../../../tool-sdk/src/agent/catalog.ts";
 export type { Io } from "./cli.ts";
 
 /** What a tool is served as: its name, its version, its catalog and how its session is made. */

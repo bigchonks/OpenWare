@@ -40,11 +40,15 @@ async function aboutThisSite(page: Page, origin: string) {
 test("About this site names the environment, release and source", async ({ page }) => {
 	const about = await aboutThisSite(page, "");
 	await expect(about.getByRole("definition").first()).toHaveText("Production");
-	await expect(page.getByRole("banner").getByText("Staging", { exact: true })).toHaveCount(0);
+	await expect(
+		page.getByRole("complementary", { name: "Sidebar" }).getByText("Staging", { exact: true }),
+	).toHaveCount(0);
 });
 
-test("the staging site says so in the header and in About this site", async ({ page }) => {
+test("the staging site says so in the sidebar and in About this site", async ({ page }) => {
 	const about = await aboutThisSite(page, STAGING);
 	await expect(about.getByRole("definition").first()).toHaveText("Staging");
-	await expect(page.getByRole("banner").getByText("Staging", { exact: true })).toBeVisible();
+	await expect(
+		page.getByRole("complementary", { name: "Sidebar" }).getByText("Staging", { exact: true }),
+	).toBeVisible();
 });

@@ -22,6 +22,7 @@
 	},
 	"exports": {
 		"./manifest": "./src/manifest.ts",
+		"./assistant": "./src/assistant/index.ts",
 		"./build-id": "./src/build-id.ts",
 		"./environments": "./src/environments.ts",
 		"./release": "./src/release.ts",

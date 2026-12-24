@@ -6,7 +6,7 @@ A Bittensor subnet where miners build a suite of browser tools and the owner run
 
 | Path | Contents | Changed by |
 |---|---|---|
-| `apps/shell/` | The shell: landing page, app catalog and details pages, the app workspace that hosts tools, files on the device and in the cloud, settings, account, the bridge, dialogs, toasts | Owner |
+| `apps/shell/` | The shell: Home with the assistant, app catalog and details pages, the app workspace that hosts tools, files on the device and in the cloud, settings, account, the bridge, dialogs, toasts | Owner |
 | `apps/desktop/` | The Openware app: the desktop program that lists every app, installs, opens, updates and removes the desktop apps, and opens browser apps in the browser or installs them as desktop apps ([guide](apps/desktop/README.md)) | Owner |
 | `apps/window/` | The desktop window: the program every browser app's desktop version is made from. A download is this program with the app inside it, and runs without a connection ([guide](apps/window/README.md)) | Owner |
 | `apps/subnet-site/` | The subnet site: ledger, rounds, spec state, scores, guides, and the owner page with emergency and release controls ([guide](apps/subnet-site/README.md)) | Owner |
@@ -84,7 +84,7 @@ After rebuilding a tool, run `pnpm --filter @openware/releases publish:local --p
 | `pnpm structure new feature <tool> <feature>` | Scaffolds files in the right place. `new logic` and `new component` also exist, and `new crate` for the owner, as `Cargo.toml` is an owner file. |
 | `pnpm stack` | Runs the platform's Workers, the accounts service with its Postgres container, and the release service locally, with the working tree's builds published. |
 | `pnpm e2e` | Builds everything, starts the Worker stack with the security fixtures published and an empty accounts database of its own, then runs browser tests in Chromium, Firefox and WebKit. Needs Docker. |
-| `pnpm lighthouse` | Audits the landing page, the catalog and every app's workspace with Lighthouse, with the mobile and desktop presets, against a running stack. Fails when performance or accessibility is below 90 on any page. Saves the reports in `lighthouse-report/`. |
+| `pnpm lighthouse` | Audits Home, the catalog and every app's workspace with Lighthouse, with the mobile and desktop presets, against a running stack. Fails when performance or accessibility is below 90 on any page. Saves the reports in `lighthouse-report/`. |
 | `pnpm check` | Lint, types, unit tests, structure, import rules, dependency policy, unused code and the security scan. |
 | `cd subnet && uv run openware-devsim <command>` | The development sim: rounds, git submissions, deterministic checks and one site of merged work on one server. See [docs/devsim.md](docs/devsim.md). |
 | `cd subnet && uv run --package openware-agent-miner agent-miner <command>` | The development sim's default miner: a coding agent (an API model or a command-line agent such as Claude Code), the sim's check and git push, on Windows, macOS or Linux, or in Docker. See [docs/guides/devsim-miner.md](docs/guides/devsim-miner.md). |

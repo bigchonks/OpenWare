@@ -18,6 +18,8 @@ thread_local! {
 
 /// The folder of the paths a tool saves to.
 const SAVED: &str = "/saved";
+/// The folder of what the assistant saves, which goes to it and not to the person.
+const ASSISTANT: &str = "/assistant";
 
 pub(super) struct Picking(Rc<RefCell<Option<Vec<PathBuf>>>>);
 
@@ -47,7 +49,7 @@ fn plain(name: &str) -> &str {
 }
 
 /// A path of its own for each file, so two of the same name stay apart.
-fn hold(name: &str, contents: Vec<u8>) -> PathBuf {
+pub(super) fn hold(name: &str, contents: Vec<u8>) -> PathBuf {
     let number = PICKED.get();
     PICKED.set(number + 1);
     let path = PathBuf::from(format!("/chosen/{number}")).join(plain(name));
@@ -93,10 +95,17 @@ pub(super) fn read(path: &Path) -> io::Result<Vec<u8>> {
 }
 
 pub(super) fn write(path: &Path, contents: &[u8]) -> io::Result<()> {
-    let name = path.file_name().unwrap_or_default().to_string_lossy();
-    page::tell("saveFile", &[name.as_ref().into(), page::bytes(contents)]);
+    if !path.starts_with(ASSISTANT) {
+        let name = path.file_name().unwrap_or_default().to_string_lossy();
+        page::tell("saveFile", &[name.as_ref().into(), page::bytes(contents)]);
+    }
     HELD.with_borrow_mut(|held| held.insert(path.to_owned(), contents.into()));
     Ok(())
+}
+
+pub(super) fn take(path: &Path) -> Option<Vec<u8>> {
+    HELD.with_borrow_mut(|held| held.remove(path))
+        .map(|contents| contents.to_vec())
 }
 
 pub(super) fn size(path: &Path) -> io::Result<u64> {

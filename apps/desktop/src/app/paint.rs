@@ -117,21 +117,10 @@ pub fn halo(painter: &Painter, rect: Rect, radius: CornerRadius, color: Color32)
     painter.add(light.as_shape(rect, radius));
 }
 
-/// The Openware mark, as the website draws it: three app tiles and a dot on an accent square.
+/// Openware's logo, `side` points wide.
 pub fn mark(ui: &mut Ui, side: f32) {
     let (rect, _) = ui.allocate_exact_size(vec2(side, side), eframe::egui::Sense::hover());
-    let [fill, ink] = ["accent-fill", "accent-fill-text"].map(|token| ui::color(ui, token));
-    let painter = ui.painter();
-    let unit = side / 24.0;
-    painter.rect_filled(rect, 7.0 * unit, fill);
-    let square = 5.0 * unit;
-    for (x, y) in [(6.0, 6.0), (13.0, 6.0), (6.0, 13.0)] {
-        let corner = rect.min + vec2(x * unit, y * unit);
-        painter.rect_filled(
-            Rect::from_min_size(corner, vec2(square, square)),
-            1.5 * unit,
-            ink,
-        );
-    }
-    painter.circle_filled(rect.min + vec2(15.5 * unit, 15.5 * unit), 2.5 * unit, ink);
+    let logo = super::icon::texture(ui.ctx());
+    let whole = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
+    ui.painter().image(logo.id(), rect, whole, Color32::WHITE);
 }

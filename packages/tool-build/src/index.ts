@@ -4,6 +4,7 @@ import { normalizePath, type Plugin } from "vite";
 import solid from "vite-plugin-solid";
 import type { ViteUserConfig } from "vitest/config";
 import { agentPlugin } from "./agent-build.ts";
+import { catalogPlugin } from "./catalog.ts";
 import { localesPlugin } from "./locales.ts";
 
 export { shellHeaders, toolHeaders } from "./headers.ts";
@@ -45,6 +46,7 @@ export function toolConfig(toolDir: string): ViteUserConfig {
 			openwareStylesPlugin(toolDir),
 			solid(),
 			localesPlugin(toolDir),
+			catalogPlugin(toolDir),
 			agentPlugin(toolDir, outDir, crateAliases(toolDir)),
 		],
 		resolve: { alias: crateAliases(toolDir) },

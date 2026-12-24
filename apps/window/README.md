@@ -8,6 +8,7 @@ The owner writes this program. Packaging makes one download for each browser app
 
 - **Shows one app, from its own file.** The window's web engine asks the program for every file: the shell and the app, as the website serves them. The engine is the system's: Edge WebView2 on Windows, WebKitGTK on Linux.
 - **Works without a connection.** Opening and saving files, the app's stored data, dialogs and themes need nothing from the website.
+- **Has the assistant when there is a connection,** from the tab at the window's edge or Ctrl+J. It works in the app the window shows.
 - **Has accounts when there is a connection.** The program passes the shell's account requests on to the website. Without a connection, signing in and cloud files say they need one.
 - **Looks like the app.** The window's title is the app's name and its icon is the app's tile.
 - **Keeps to the app.** A link to the website, or to another site, opens in the person's browser. A page that leaves the app is brought back to it.

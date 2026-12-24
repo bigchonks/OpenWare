@@ -10,11 +10,78 @@ export function accepts(file: {
     type: string;
 }, accept?: readonly string[]): boolean;
 
+// @public
+export type AnswerMessage = {
+    type: "answer";
+    id: number;
+    ok: true;
+    result: string | {
+        name: string;
+        bytes: Uint8Array;
+    };
+} | {
+    type: "answer";
+    id: number;
+    ok: false;
+    error: string;
+};
+
+// @public
+export type AppCall =
+/** What the app is for, and its save options. */
+    {
+    op: "about";
+}
+/** The commands this build has, those with every word of `search` in their id or summary. */
+| {
+    op: "commands";
+    search?: string;
+} | {
+    op: "describe";
+    commands: string[];
+}
+/** `files` takes the place of the argument of that name. */
+| {
+    op: "run";
+    command: string;
+    args?: Record<string, unknown>;
+    files?: AppFile[];
+}
+/** The state, or the part a path of keys and indices leads to. */
+| {
+    op: "state";
+    path?: (string | number)[];
+} | {
+    op: "open";
+    files: AppFile[];
+} | {
+    op: "save";
+    options?: Record<string, unknown>;
+};
+
+// @public (undocumented)
+export interface AppFile {
+    // (undocumented)
+    bytes: Uint8Array;
+    // (undocumented)
+    name: string;
+}
+
 // @public (undocumented)
 export type BinaryData = ArrayBuffer | Uint8Array | Blob;
 
 // @public (undocumented)
 export function byteLength(data: BinaryData): number;
+
+// @public
+export interface CallMessage {
+    // (undocumented)
+    call: AppCall;
+    // (undocumented)
+    id: number;
+    // (undocumented)
+    type: "call";
+}
 
 // @public (undocumented)
 export const CAPABILITIES: readonly ["files.open", "files.save", "files.send", "files.print", "storage.scratch", "render.submit", "ui.theme", "ui.toast", "ui.dialog", "telemetry.event", "user.current", "entitlements.check", "cloud.list", "cloud.open", "cloud.save", "session.state"];
@@ -54,6 +121,7 @@ export interface CloudSaveRequest {
 
 // @public
 export interface ConnectMessage {
+    calls?: true;
     // (undocumented)
     protocol: typeof PROTOCOL;
     // (undocumented)
@@ -151,6 +219,9 @@ export type Handler<M extends Method> = (params: Params<M>) => Result<M> | Promi
 export type Handlers = {
     [M in Method]: Handler<M>;
 };
+
+// @public (undocumented)
+export function isAnswerMessage(value: unknown): value is AnswerMessage;
 
 // @public (undocumented)
 export function isBinaryData(value: unknown): value is BinaryData;
@@ -458,7 +529,7 @@ export interface SessionSave {
 }
 
 // @public (undocumented)
-export type ShellMessage = ReadyMessage | ResponseMessage | EventMessage;
+export type ShellMessage = ReadyMessage | ResponseMessage | EventMessage | CallMessage;
 
 // @public (undocumented)
 export interface TelemetryEvent {
@@ -497,7 +568,7 @@ export interface ToastRequest {
 }
 
 // @public (undocumented)
-export type ToolMessage = RequestMessage;
+export type ToolMessage = RequestMessage | AnswerMessage;
 
 // @public (undocumented)
 export interface User {

@@ -170,11 +170,13 @@ test("a visitor whose system has no build sees where the app is available", asyn
 	await expect(page.getByRole("link", { name: /^Download for/ })).toHaveCount(2);
 });
 
-test("a desktop app's workspace address shows its details in the site frame", async ({ page }) => {
+test("a desktop app's workspace address shows its details page", async ({ page }) => {
 	await withDesktopApp(page);
 	await page.goto("/t/desk-editor");
 	await expect(page).toHaveURL(/\/apps\/desk-editor$/);
 	await expect(page.getByRole("heading", { level: 1, name: "Desk editor" })).toBeVisible();
-	await expect(page.getByRole("banner").getByRole("link", { name: "Apps" })).toBeVisible();
+	await expect(
+		page.getByRole("complementary", { name: "Sidebar" }).getByRole("link", { name: "Apps" }),
+	).toBeVisible();
 	await expect(page.locator("iframe")).toHaveCount(0);
 });

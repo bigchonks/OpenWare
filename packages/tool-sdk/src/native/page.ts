@@ -1,4 +1,5 @@
 import type { Openware } from "../client.ts";
+import type { HeadlessFile, HeadlessSession, NativeResponse } from "../headless/index.ts";
 import { type Act, Controls, type Shown } from "./controls.ts";
 
 /** The folder of the scratch storage that the tool's `openware_native::store` keeps files in. */
@@ -19,12 +20,57 @@ export interface NativePage {
 	failed(problem: unknown): void;
 	/** Put there by the program: what a screen reader asks of a control. */
 	act?: Act;
+	/** Put there by the program: one request of the headless line protocol, with the files it
+	 * names, and what takes the answer and the file a save made. */
+	ask?: Ask;
 }
+
+type Ask = (
+	line: string,
+	files: readonly HeadlessFile[],
+	reply: (answer: string, saved: Uint8Array | null) => void,
+) => void;
 
 /** The part of Openware a native tool's page uses. */
 export type PageOpenware = Pick<Openware, "files" | "scratch"> & {
 	ui: Pick<Openware["ui"], "language" | "theme">;
 };
+
+/**
+ * The program's own session, for the shell's assistant. Its commands are read once, as a session
+ * gives them without waiting.
+ */
+export async function nativeSession(page: NativePage): Promise<HeadlessSession | undefined> {
+	const { ask } = page;
+	if (ask === undefined) return undefined;
+	let last = 0;
+	const request = (body: object, files: readonly HeadlessFile[] = []) =>
+		new Promise<{ result: unknown; saved: Uint8Array | null }>((resolve, reject) => {
+			last += 1;
+			ask(JSON.stringify({ id: last, ...body }), files, (answer, saved) => {
+				const response = JSON.parse(answer) as NativeResponse;
+				if (response.ok) resolve({ result: response.result, saved });
+				else reject(new Error(response.error));
+			});
+		});
+	const result = async (body: object, files?: readonly HeadlessFile[]) =>
+		(await request(body, files)).result;
+	const commands = (await result({ op: "commands" })) as string[];
+	return {
+		open: async (files) => {
+			await result({ op: "open" }, files);
+		},
+		run: (command, { files, ...args } = {}) =>
+			result({ op: "run", command, args }, files as readonly HeadlessFile[] | undefined),
+		state: () => result({ op: "state" }),
+		save: async (options = {}) => {
+			const { result: name, saved } = await request({ op: "save", options });
+			if (saved === null) throw new Error("The app saved no file");
+			return { name: String(name), bytes: saved };
+		},
+		commands: () => commands,
+	};
+}
 
 async function readKept(scratch: Openware["scratch"]): Promise<Record<string, Uint8Array>> {
 	const entries = (await scratch.list()).filter((entry) => entry.path.startsWith(KEPT));

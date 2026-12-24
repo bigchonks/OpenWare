@@ -1,7 +1,7 @@
 /*
- * The app workspace at /t/<id>: the sessions sidebar beside a compact bar and the sessions open in
- * this tab, one on screen. It stays in place out of sight while the site's pages show, so the
- * sessions keep running.
+ * The shell's frame: the sidebar beside a page, or beside the workspace at /t/<id> with its bar, the
+ * sessions open in this tab, one on screen, and the assistant. The workspace stays in place out of
+ * sight while a page shows, so the sessions keep running.
  */
 .workspace {
 	--sidebar-width: 264px;
@@ -14,15 +14,65 @@
 	background: var(--openware-bg);
 }
 
-.workspace[data-hidden] {
-	visibility: hidden;
-}
-
 .workspace__column {
+	position: relative;
 	display: flex;
 	flex: 1;
 	flex-direction: column;
 	min-inline-size: 0;
+}
+
+/* A page scrolls inside the frame, so the sidebar stays. */
+.page-view {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	min-block-size: 0;
+	overflow-y: auto;
+}
+
+.page-bar {
+	position: sticky;
+	inset-block-start: 0;
+	z-index: var(--openware-z-header);
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: var(--openware-space-2);
+	block-size: var(--bar-height);
+	padding-inline: var(--openware-space-2);
+	background: var(--openware-bg);
+}
+
+.page-bar__brand {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--openware-space-2);
+	font-weight: 650;
+}
+
+/* The sessions fill the column. Behind a page they keep running at their size, out of sight. */
+.workspace-view {
+	position: absolute;
+	inset: 0;
+	display: flex;
+	flex-direction: column;
+	background: var(--openware-bg);
+}
+
+.workspace-view[data-hidden] {
+	visibility: hidden;
+}
+
+.workspace-view__body {
+	display: flex;
+	flex: 1;
+	min-block-size: 0;
+	min-inline-size: 0;
+}
+
+.workspace-bar__assistant {
+	margin-inline-start: auto;
 }
 
 .workspace-bar {
@@ -130,6 +180,7 @@
 	flex: 1;
 	flex-direction: column;
 	min-block-size: 0;
+	min-inline-size: 0;
 }
 
 /* Every open session fills the workspace; those not on screen keep their size, out of sight. */

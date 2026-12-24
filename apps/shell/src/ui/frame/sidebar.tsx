@@ -1,4 +1,15 @@
-import { createEffect, createSignal, For, type JSX, on, Show } from "solid-js";
+import {
+	type Component,
+	createEffect,
+	createSignal,
+	For,
+	type JSX,
+	Match,
+	on,
+	Show,
+	Switch,
+} from "solid-js";
+import { Dynamic } from "solid-js/web";
 import { isDesktop } from "../../downloads.ts";
 import { formatEdited } from "../../format.ts";
 import { releases } from "../../releases.ts";
@@ -17,12 +28,24 @@ import { openSignIn } from "../../services/sign-in.ts";
 import { SHELL } from "../../services/source.ts";
 import { toastState } from "../../services/toasts.ts";
 import type { SavedSession } from "../../services/work-sessions.ts";
-import { Avatar } from "../account/avatar.tsx";
+import { AccountMenu } from "../account/account-menu.tsx";
 import { AppTile } from "../app-tile.tsx";
 import { dismissOn } from "../dismiss.ts";
-import { ChevronDownIcon, CloseIcon, PlusIcon, SidebarIcon, TrashIcon } from "../icons.tsx";
+import {
+	AppsIcon,
+	ChevronDownIcon,
+	CloseIcon,
+	FileIcon,
+	HomeIcon,
+	type IconProps,
+	PlusIcon,
+	SettingsIcon,
+	SidebarIcon,
+	TrashIcon,
+} from "../icons.tsx";
 import { Link } from "../link.tsx";
 import { Logo } from "../logo.tsx";
+import { QuickSearchButton } from "../quick-search.tsx";
 
 const STATUS_TEXT: Record<SaveStatus, string> = {
 	none: "Open",
@@ -34,10 +57,10 @@ const STATUS_TEXT: Record<SaveStatus, string> = {
 
 const signedIn = () => account.state().status === "signed-in";
 
-/** Where the workspace goes when the session on screen closes: the session shown before, or Apps. */
+/** Where the workspace goes when the session on screen closes: the session shown before, or Home. */
 function leave(): void {
 	const next = sessions.latest();
-	router.navigate(next === undefined ? "/apps" : sessionHref(next));
+	router.navigate(next === undefined ? "/" : sessionHref(next));
 }
 
 async function closeSession(session: OpenSession): Promise<void> {
@@ -123,7 +146,7 @@ function OpenRow(props: { session: OpenSession }) {
 			tool={props.session.tool}
 			title={props.session.title()}
 			detail={`${props.session.tool.name} · ${STATUS_TEXT[status()]}`}
-			current={sessions.active() === props.session.id}
+			current={router.route().name === "workspace" && sessions.active() === props.session.id}
 			status={status()}
 			action={
 				<button
@@ -214,74 +237,105 @@ function NewSession() {
 	);
 }
 
-/** The account at the foot of the sidebar: who is signed in, or the way to sign in. */
+/**
+ * The account at the foot of the sidebar: who is signed in, or the way to sign in. While the first
+ * account check is on its way it holds the place, so a signed-in person never sees Sign in flash.
+ */
 function AccountFoot() {
-	const user = () => account.state().user;
+	const status = () => account.state().status;
+	// The Account page shows the sign-in panel itself, so there the button leads to it.
+	const signIn = () => {
+		const panel = document.querySelector<HTMLElement>(".account-page .auth [data-autofocus]");
+		if (panel === null) void openSignIn();
+		else panel.focus();
+	};
 	return (
-		<div class="sidebar__foot">
-			<Show
-				when={signedIn() && user()}
-				fallback={
-					<div class="sidebar__sign-in">
-						<p>Sign in to save sessions and open them on any computer.</p>
-						<button
-							type="button"
-							class="button button--primary button--block"
-							onClick={() => void openSignIn()}
-						>
-							Sign in
-						</button>
-					</div>
-				}
-			>
-				{(who) => (
-					<Link href="/account" class="sidebar__account">
-						<Avatar name={who().displayName} size="small" />
-						<span class="sidebar__who">
-							<span class="sidebar__name">{who().displayName}</span>
-							<span class="sidebar__plan">
-								{who().plan === "openware" ? "Openware plan" : "Free plan"}
-							</span>
-						</span>
-					</Link>
-				)}
-			</Show>
-		</div>
+		<Switch>
+			<Match when={status() === "loading"}>
+				<div class="sidebar__account-loading" aria-hidden="true" />
+			</Match>
+			<Match when={signedIn()}>
+				<AccountMenu />
+			</Match>
+			<Match when={!signedIn()}>
+				<div class="sidebar__sign-in">
+					<p>Sign in to use the assistant and keep your work on any computer.</p>
+					<button type="button" class="button button--primary button--block" onClick={signIn}>
+						Sign in
+					</button>
+				</div>
+			</Match>
+		</Switch>
+	);
+}
+
+const isAt = (href: string) =>
+	href === "/"
+		? router.path() === "/"
+		: router.path() === href || router.path().startsWith(`${href}/`);
+
+function PageLink(props: { href: string; icon: Component<IconProps>; children: JSX.Element }) {
+	return (
+		<Link href={props.href} class="sidebar-link" current={isAt(props.href)}>
+			<Dynamic component={props.icon} size={18} />
+			{props.children}
+		</Link>
+	);
+}
+
+function Pages() {
+	return (
+		<nav class="sidebar__pages" aria-label="Main">
+			<PageLink href="/" icon={HomeIcon}>
+				Home
+			</PageLink>
+			<PageLink href="/apps" icon={AppsIcon}>
+				Apps
+			</PageLink>
+			<PageLink href="/files" icon={FileIcon}>
+				Files
+			</PageLink>
+			<QuickSearchButton class="sidebar-link" />
+		</nav>
 	);
 }
 
 /**
- * The workspace's sidebar, beside the app: the brand that leads home, a new session of any browser
- * app, the sessions open in this tab and the ones saved in the account, and the account at its foot.
+ * The sidebar beside every page and app: a new session of any browser app, the pages, the sessions
+ * open in this tab and the ones saved in the account, and the settings and the account at its foot.
  */
-export function SessionsSidebar() {
+export function Sidebar() {
 	createEffect(on(sidebar.open, (open) => open && void sessions.refresh()));
-	// Over the app on a narrow window, the sidebar gets out of the way once a page is chosen.
+	// Over the page on a narrow window, the sidebar gets out of the way once a page is chosen.
 	createEffect(on([router.path, router.search], () => sidebar.chosen(), { defer: true }));
 	return (
 		<aside
-			id="sessions-sidebar"
+			id="sidebar"
 			class="sidebar"
-			aria-label="Sessions"
+			aria-label="Sidebar"
 			inert={sidebar.open() ? undefined : true}
 		>
 			<div class="sidebar__head">
-				<Link href="/" class="sidebar__brand" title="Home">
-					<Logo size={22} />
+				<span class="sidebar__brand">
+					<Logo size={26} />
 					Openware
-				</Link>
+				</span>
+				<Show when={releases.environment() === "staging"}>
+					<span class="badge badge--warning">Staging</span>
+				</Show>
 				<button
 					type="button"
-					class="button button--quiet button--icon button--small"
+					class="button button--quiet button--icon button--small sidebar__close"
 					aria-label="Close sidebar"
 					title="Close sidebar"
-					aria-controls="sessions-sidebar"
+					aria-controls="sidebar"
 					onClick={() => sidebar.setOpen(false)}
 				>
 					<SidebarIcon size={18} />
 				</button>
 			</div>
 			<NewSession />
+			<Pages />
 			<div class="sidebar__sessions">
 				<Show when={sessions.open().length > 0}>
 					<section aria-labelledby="sidebar-open-heading">
@@ -296,7 +350,7 @@ export function SessionsSidebar() {
 				<Show when={signedIn() && savedOnly().length > 0}>
 					<section aria-labelledby="sidebar-saved-heading">
 						<h2 id="sidebar-saved-heading" class="sidebar__heading">
-							Saved
+							Recent
 						</h2>
 						<ul class="sidebar__list">
 							<For each={savedOnly()}>{(session) => <SavedRow session={session} />}</For>
@@ -304,7 +358,12 @@ export function SessionsSidebar() {
 					</section>
 				</Show>
 			</div>
-			<AccountFoot />
+			<div class="sidebar__foot">
+				<PageLink href="/settings" icon={SettingsIcon}>
+					Settings
+				</PageLink>
+				<AccountFoot />
+			</div>
 		</aside>
 	);
 }

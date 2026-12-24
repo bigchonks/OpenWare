@@ -1,5 +1,5 @@
 /*
- * App cards in the catalog and on the landing page: the app's tile, its name and the programs it
+ * App cards in the catalog: the app's tile, its name and the programs it
  * stands in for, its description, and its badges with a link to its details. The whole card opens
  * the app; AppCard sets --app-hue from the tile's colours, which the arrow takes.
  */

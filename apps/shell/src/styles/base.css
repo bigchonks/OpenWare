@@ -23,21 +23,12 @@
 	);
 	--radius-panel: calc(var(--openware-radius-large) + var(--openware-space-1));
 	--radius-hero: calc(var(--openware-radius-large) * 2);
-	/* The height of the tab bar a narrow screen shows along its bottom edge. */
-	--tab-bar: 0px;
 	scroll-padding-block-start: calc(var(--openware-space-12) + var(--openware-space-4));
 }
 
 @media (max-width: 719.98px) {
 	:root {
 		--page-gutter: var(--openware-space-4);
-		--tab-bar: calc(var(--openware-space-16) + env(safe-area-inset-bottom, 0px));
-	}
-}
-
-@media (max-width: 719.98px) and (max-height: 419.98px) {
-	:root {
-		--tab-bar: 0px;
 	}
 }
 
@@ -78,24 +69,6 @@ body {
 	display: contents;
 }
 
-/* A faint light at the top of the site's pages, fixed to the window. The workspace has none. */
-body:has(.site-header)::before {
-	content: "";
-	position: fixed;
-	inset: 0;
-	z-index: -1;
-	background: radial-gradient(
-		72rem 28rem at 50% -14rem,
-		color-mix(in srgb, var(--openware-accent-fill) 12%, transparent),
-		transparent 70%
-	);
-	pointer-events: none;
-}
-
-body:has(.site-header) {
-	padding-block-end: var(--tab-bar);
-}
-
 ::selection {
 	background: var(--openware-accent-subtle);
 	color: var(--openware-text);
@@ -113,9 +86,9 @@ h4 {
 }
 
 h1 {
-	font-size: clamp(var(--openware-font-size-3xl), 4vw, var(--openware-font-size-4xl));
+	font-size: var(--openware-font-size-2xl);
 	font-weight: 700;
-	letter-spacing: -0.035em;
+	letter-spacing: -0.025em;
 	margin-block-end: var(--openware-space-4);
 }
 

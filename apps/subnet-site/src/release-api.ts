@@ -1,3 +1,4 @@
+import type { ModelApi } from "./api.ts";
 import { type Connection, request } from "./errors.ts";
 
 export type Environment = "staging" | "production";
@@ -80,6 +81,42 @@ export const setSchedule = (connection: Connection, schedule: Schedule) =>
 		admin: true,
 		method: "PUT",
 		body: schedule,
+	});
+
+export interface AssistantChange {
+	api: ModelApi;
+	url: string;
+	model: string;
+	/** Empty keeps the saved key. */
+	api_key: string;
+	settings: Record<string, unknown>;
+	/** US dollars for a million tokens. */
+	prices: { input: number; cached: number; output: number };
+	/** US dollars a day. */
+	limits: { person: number; everyone: number };
+}
+
+/** The assistant's settings as the release service shows them: never the key. */
+export interface Assistant extends Omit<AssistantChange, "api_key"> {
+	configured: boolean;
+	key_ending: string;
+}
+
+export const getAssistant = (connection: Connection) =>
+	request<{ assistant: Assistant }>(connection, "/admin/assistant", { admin: true });
+
+/** Saves the settings once the model has answered. */
+export const saveAssistant = (connection: Connection, change: AssistantChange) =>
+	request<{ assistant: Assistant }>(connection, "/admin/assistant", {
+		admin: true,
+		method: "PUT",
+		body: change,
+	});
+
+export const removeAssistant = (connection: Connection) =>
+	request<{ assistant: Assistant }>(connection, "/admin/assistant", {
+		admin: true,
+		method: "DELETE",
 	});
 
 export const setDisabledTools = (connection: Connection, tools: string[]) =>

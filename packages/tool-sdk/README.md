@@ -212,3 +212,9 @@ Browser tests run against the real shell. See `tools/example/tests/e2e` and `@op
 | `pnpm --filter @openware/tool-sdk test` | Runs the unit tests. |
 | `pnpm --filter @openware/tool-sdk api` | Regenerates the API reports after an intended change. |
 | `pnpm --filter @openware/tool-sdk api:check` | Fails if the public interface differs from the reports. |
+
+## Calls from Openware's assistant
+
+The shell's assistant works in the open app ([platform.md](../../docs/platform.md#the-assistant)). `connect()` tells the shell that the page takes calls, and the SDK answers each one with the session given to `trackSession`: it lists, describes and runs the app's commands, reads its state, and opens and saves files. The app does nothing for it. Its interface already follows the session, so what the assistant does shows at once and is undone with the app's own Undo.
+
+The descriptions come from `agent.json`, which `@openware/tool-build` puts beside the page from `product/agents/<project>.json`. A command the build does not have yet is not listed.

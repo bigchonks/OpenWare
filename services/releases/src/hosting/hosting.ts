@@ -156,8 +156,7 @@ const hosted = { workers_dev: false, preview_urls: false };
  * The hosted wrangler configuration of each Worker, from the local one in the repository: the
  * same code and bindings, with the hosting's origins and the Hyperdrive id. Routes and custom
  * domains are set by the deploy through Cloudflare's API, so none are written here.
- * `withoutAccounts` leaves the site's binding to the accounts Worker out, for the very first
- * deploy, when the accounts Worker it names does not exist yet.
+ * `withoutAccounts` leaves the bindings to the accounts Worker out, for the very first deploy, when the accounts Worker it names does not exist yet.
  */
 export function hostedConfigs(
 	hosting: Hosting,
@@ -179,6 +178,7 @@ export function hostedConfigs(
 		releases: {
 			...local.releases,
 			...hosted,
+			...(withoutAccounts ? { services: [] } : {}),
 			vars: { ALLOWED_ORIGINS: [`https://${hosting.subnet_site.host}`] },
 		},
 		site: withoutAccounts ? { ...site, services: [] } : site,

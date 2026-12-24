@@ -134,6 +134,25 @@ export interface SessionSave {
 	title?: string;
 }
 
+/** One thing the shell's assistant asks of an app, as its MCP server is asked (docs/agents.md). */
+export type AppCall =
+	/** What the app is for, and its save options. */
+	| { op: "about" }
+	/** The commands this build has, those with every word of `search` in their id or summary. */
+	| { op: "commands"; search?: string }
+	| { op: "describe"; commands: string[] }
+	/** `files` takes the place of the argument of that name. */
+	| { op: "run"; command: string; args?: Record<string, unknown>; files?: AppFile[] }
+	/** The state, or the part a path of keys and indices leads to. */
+	| { op: "state"; path?: (string | number)[] }
+	| { op: "open"; files: AppFile[] }
+	| { op: "save"; options?: Record<string, unknown> };
+
+export interface AppFile {
+	name: string;
+	bytes: Uint8Array;
+}
+
 export type ThemeMode = "light" | "dark";
 
 export interface Theme {

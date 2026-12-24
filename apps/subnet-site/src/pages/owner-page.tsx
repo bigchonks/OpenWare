@@ -1,8 +1,9 @@
 import { Show } from "solid-js";
 import { getControls, getDashboard, getSpec } from "../api.ts";
 import { createPolled } from "../polled.ts";
-import { getReleaseState } from "../release-api.ts";
+import { getAssistant, getReleaseState } from "../release-api.ts";
 import { settings } from "../settings.ts";
+import { AssistantSection } from "../ui/assistant-form.tsx";
 import { AuditModelSection } from "../ui/audit-model-form.tsx";
 import { AuditsTable } from "../ui/audits-table.tsx";
 import { ControlsSection } from "../ui/controls-section.tsx";
@@ -36,6 +37,9 @@ export function OwnerPage() {
 	const releases = createPolled(settings.releases, getReleaseState, {
 		enabled: () => settings.releases().token !== "",
 	});
+	const assistant = createPolled(settings.releases, getAssistant, {
+		enabled: () => settings.releases().token !== "",
+	});
 	// Read once, for the project IDs the pause control offers: the spec is the coordinator's
 	// costliest public answer, and the list changes only when a project is added.
 	const spec = createPolled(settings.coordinator, getSpec, { settled: () => true });
@@ -47,12 +51,13 @@ export function OwnerPage() {
 		void dashboard.refresh();
 		void controls.refresh();
 		void releases.refresh();
+		void assistant.refresh();
 	};
 	return (
 		<>
 			<h1>Owner</h1>
 			<SettingsForm />
-			<Updated polled={[dashboard, controls, releases]} />
+			<Updated polled={[dashboard, controls, releases, assistant]} />
 			<Section id="merges" title="Merges">
 				<NeedsToken token={settings.coordinator().token} service="coordinator admin">
 					<Loaded polled={dashboard}>
@@ -76,6 +81,13 @@ export function OwnerPage() {
 				<NeedsToken token={settings.coordinator().token} service="coordinator admin">
 					<Loaded polled={dashboard}>
 						{(loaded) => <AuditModelSection saved={loaded().audit_model} onDone={refresh} />}
+					</Loaded>
+				</NeedsToken>
+			</Section>
+			<Section id="assistant" title="Assistant on openware.app">
+				<NeedsToken token={settings.releases().token} service="release service">
+					<Loaded polled={assistant}>
+						{(loaded) => <AssistantSection saved={loaded().assistant} onDone={refresh} />}
 					</Loaded>
 				</NeedsToken>
 			</Section>

@@ -7,12 +7,10 @@ import { modalState } from "../../services/modal.ts";
 import { openWith } from "../../services/open-with.ts";
 import { createScratch, type StoredFile } from "../../services/scratch.ts";
 import { SHELL } from "../../services/source.ts";
-import { createStoredFiles, type ToolFiles } from "../../stored-files.ts";
+import type { ToolFiles } from "../../stored-files.ts";
 import { AppTile } from "../app-tile.tsx";
-import { ArrowRightIcon, DeviceIcon } from "../icons.tsx";
+import { ArrowRightIcon } from "../icons.tsx";
 import { Link } from "../link.tsx";
-import { LoadError } from "../load-error.tsx";
-import { Loading } from "../loading.tsx";
 import { attempt, FileActions, FileName, fileCount, focusAfterDelete } from "./file-parts.tsx";
 
 const baseName = (path: string) => path.split("/").at(-1) ?? path;
@@ -48,9 +46,9 @@ function FileGroup(props: { group: ToolFiles; onDelete: (file: StoredFile, app: 
 			<header class="file-group__header">
 				<AppTile name={props.group.name} project={props.group.project} />
 				<div class="file-group__heading">
-					<h2 id={headingId()} class="file-group__title">
+					<h3 id={headingId()} class="file-group__title">
 						{props.group.name}
-					</h2>
+					</h3>
 					<p class="file-group__meta">
 						{fileCount(props.group.files.length)} · {formatBytes(props.group.used)}
 					</p>
@@ -101,25 +99,10 @@ function FileGroup(props: { group: ToolFiles; onDelete: (file: StoredFile, app: 
 	);
 }
 
-function NoDeviceFiles() {
-	return (
-		<div class="empty-state">
-			<DeviceIcon size={32} />
-			<p class="empty-state__title">No app has stored any files.</p>
-			<p>Working files that apps keep in this browser appear here.</p>
-			<Link href="/apps" class="button button--secondary">
-				Browse apps
-			</Link>
-		</div>
-	);
-}
-
-/** Scratch files that apps keep in this browser, one card per app. */
-export function DeviceFiles() {
-	const { files, failed, refetch } = createStoredFiles();
-
+/** The working files apps keep in this browser, one card per app, with what a person can do with each. */
+export function DeviceFiles(props: { groups: ToolFiles[]; onChange: () => Promise<unknown> }) {
 	const position = (file: StoredFile) =>
-		(files() ?? [])
+		props.groups
 			.flatMap((group) => group.files)
 			.findIndex((stored) => stored.tool === file.tool && stored.path === file.path);
 
@@ -138,37 +121,16 @@ export function DeviceFiles() {
 		const index = position(file);
 		attempt(`Could not delete ${file.path}`, async () => {
 			await createScratch(file.tool).delete(file.path);
-			await refetch();
-			focusAfterDelete("files-panel-device", index);
+			await props.onChange();
+			focusAfterDelete("device-files", index);
 		});
 	}
 
 	return (
-		<Show
-			when={!failed()}
-			fallback={
-				<LoadError
-					message="The files in this browser could not be read."
-					onRetry={() => refetch()}
-				/>
-			}
-		>
-			<Show when={files()} fallback={<Loading label="Loading files..." />}>
-				{(groups) => (
-					<Show when={groups().length > 0} fallback={<NoDeviceFiles />}>
-						<p class="files-panel__intro">
-							Working files that apps keep in this browser. They never leave this device.
-						</p>
-						<div class="file-groups">
-							<For each={groups()}>
-								{(group) => (
-									<FileGroup group={group} onDelete={(file, app) => void remove(file, app)} />
-								)}
-							</For>
-						</div>
-					</Show>
-				)}
-			</Show>
-		</Show>
+		<div id="device-files" class="file-groups" tabindex="-1">
+			<For each={props.groups}>
+				{(group) => <FileGroup group={group} onDelete={(file, app) => void remove(file, app)} />}
+			</For>
+		</div>
 	);
 }

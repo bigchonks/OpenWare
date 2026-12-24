@@ -15,6 +15,7 @@ import type { ShellTool } from "../releases.ts";
 import { type Handoff, handoffState } from "../services/handoff.ts";
 import { type ModalOwner, modalState } from "../services/modal.ts";
 import { endPrinting } from "../services/print.ts";
+import { type AppCalls, createAppCalls } from "./app-calls.ts";
 import { createHandlers } from "./handlers.ts";
 import { NO_SESSION, type SessionLink } from "./session-link.ts";
 
@@ -44,11 +45,11 @@ export interface ToolHost {
 	dispose(): void;
 }
 
-function serve(port: MessagePort, dispatch: Dispatcher): void {
+function serve(port: MessagePort, dispatch: Dispatcher, calls: AppCalls): void {
 	let pending = 0;
 	port.onmessage = async (event: MessageEvent<unknown>) => {
 		const message = event.data;
-		if (!isRequestMessage(message)) return;
+		if (calls.settle(message) || !isRequestMessage(message)) return;
 		const reply = (response: ResponseMessage, transfer: Transferable[] = []) =>
 			port.postMessage(response, transfer);
 		const refuse = (code: "UNAVAILABLE" | "INTERNAL", text: string) =>
@@ -79,18 +80,29 @@ export interface HostOptions {
 	session?: SessionLink;
 }
 
-/**
- * Accepts the bridge connection of one tool frame. The frame has an opaque origin, so it is
- * identified by its window object, never by event.origin. That window stays the same when the frame
- * navigates, so only the first connection is served: a later one comes from another page, which
- * must not get this app's capabilities, files or handoff.
- */
 /** How the shell looks while the tool runs: its theme and the language its apps are shown in. */
 export interface Shown {
 	theme: Theme;
 	language: () => string;
 }
 
+function readyMessage(tool: ShellTool, shown: Shown): ReadyMessage {
+	return {
+		type: "ready",
+		version: PROTOCOL_VERSION,
+		toolId: tool.id,
+		capabilities: [...tool.capabilities],
+		theme: tool.capabilities.includes("ui.theme") ? shown.theme : null,
+		language: shown.language(),
+	};
+}
+
+/**
+ * Accepts the bridge connection of one tool frame. The frame has an opaque origin, so it is
+ * identified by its window object, never by event.origin. That window stays the same when the frame
+ * navigates, so only the first connection is served: a later one comes from another page, which
+ * must not get this app's capabilities, files or handoff.
+ */
 export function hostTool(
 	tool: ShellTool,
 	frame: HTMLIFrameElement,
@@ -104,9 +116,9 @@ export function hostTool(
 		telemetryEvents: tool.telemetryEvents,
 		handlers: createHandlers(tool, session, link),
 	});
-	const themed = tool.capabilities.includes("ui.theme");
 	const opensFiles = tool.capabilities.includes("files.open");
 	let port: MessagePort | undefined;
+	const calls = createAppCalls((message) => port?.postMessage(message));
 	let offered: Handoff | null = null;
 
 	/** Tells the app of the files that wait for it, once each time other files wait. */
@@ -142,17 +154,10 @@ export function hostTool(
 			return;
 		}
 		port = offered;
-		serve(port, dispatch);
-		const ready: ReadyMessage = {
-			type: "ready",
-			version: PROTOCOL_VERSION,
-			toolId: tool.id,
-			capabilities: [...tool.capabilities],
-			theme: themed ? shown.theme : null,
-			language: shown.language(),
-		};
-		port.postMessage(ready);
+		serve(port, dispatch, calls);
+		port.postMessage(readyMessage(tool, shown));
 		if (link.shown()) offer(handoffState.pending());
+		link.connected(event.data.calls === true ? calls.ask : null);
 		events.connected?.();
 	}
 
@@ -160,6 +165,8 @@ export function hostTool(
 	function dispose(): void {
 		window.removeEventListener("message", onMessage);
 		stopOffering();
+		if (port !== undefined) link.connected(undefined);
+		calls.end();
 		port?.close();
 		modalState.cancelFor(session);
 		endPrinting(session);

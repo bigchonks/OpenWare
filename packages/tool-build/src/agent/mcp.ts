@@ -1,5 +1,6 @@
-import { type Catalog, describe, list, saveText } from "./catalog.ts";
-import { type Io, part } from "./cli.ts";
+import { part, shown } from "../../../tool-sdk/src/agent/answers.ts";
+import { type Catalog, describe, list, saveText } from "../../../tool-sdk/src/agent/catalog.ts";
+import type { Io } from "./cli.ts";
 import type { AgentSession } from "./session.ts";
 
 // The Model Context Protocol server: JSON-RPC 2.0, one message to a line. It offers the six tools
@@ -7,9 +8,6 @@ import type { AgentSession } from "./session.ts";
 
 /** The revisions of the protocol this server speaks, newest first. */
 const VERSIONS = ["2025-06-18", "2025-03-26", "2024-11-05"];
-
-/** The most text a tool call returns: more would crowd out the rest of an agent's context. */
-const MOST_TEXT = 20_000;
 
 const object = (properties: Record<string, unknown>, required: string[]) => ({
 	type: "object",
@@ -87,21 +85,6 @@ function tools(catalog: Catalog): unknown[] {
 			),
 		},
 	];
-}
-
-function shown(value: unknown): string {
-	const text =
-		value === null || value === undefined
-			? "Done."
-			: typeof value === "string"
-				? value
-				: JSON.stringify(value, null, 2);
-	if (text.length > MOST_TEXT) {
-		throw new Error(
-			`The answer is ${text.length} characters long. Ask for a part of it: state takes a path, and commands takes words to search for.`,
-		);
-	}
-	return text;
 }
 
 type Given = Record<string, unknown>;

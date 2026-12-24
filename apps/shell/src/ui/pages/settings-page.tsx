@@ -6,11 +6,11 @@ import { clearScratch, SCRATCH_QUOTA_BYTES } from "../../services/scratch.ts";
 import { SHELL } from "../../services/source.ts";
 import { createStoredFiles, type ToolFiles } from "../../stored-files.ts";
 import { AppTile } from "../app-tile.tsx";
+import { DeviceFiles } from "../files/device-files.tsx";
 import { attempt, fileCount } from "../files/file-parts.tsx";
 import { focusAfterRemoval } from "../focus.ts";
-import { ArrowRightIcon, DeviceIcon, InfoIcon, LanguageIcon } from "../icons.tsx";
+import { DeviceIcon, InfoIcon, LanguageIcon } from "../icons.tsx";
 import { LanguageSwitch } from "../language-switch.tsx";
-import { Link } from "../link.tsx";
 import { LoadError } from "../load-error.tsx";
 import { Loading } from "../loading.tsx";
 import { meterTone } from "../storage-meter.tsx";
@@ -126,14 +126,14 @@ function StorageSettings() {
 									{(group) => <UsageRow group={group} onClear={() => void clear(group)} />}
 								</For>
 							</ul>
+							<details class="settings-files">
+								<summary>Show the files</summary>
+								<DeviceFiles groups={groups()} onChange={async () => refetch()} />
+							</details>
 						</Show>
 					)}
 				</Show>
 			</Show>
-			<Link href="/files" class="arrow-link settings-card__link">
-				See your files
-				<ArrowRightIcon />
-			</Link>
 		</SettingsCard>
 	);
 }

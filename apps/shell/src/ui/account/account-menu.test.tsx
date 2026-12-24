@@ -24,7 +24,7 @@ it("opens from the avatar, closes on Escape and signs out from any page", async 
 	if (toggle === null || panel === null) throw new Error("the menu is not on the page");
 
 	expect(toggle.querySelector(".avatar")?.textContent).toBe("AL");
-	expect(toggle.querySelector(".visually-hidden")?.textContent).toBe("Account: Ada Lovelace");
+	expect(toggle.textContent).toContain("Account: Ada Lovelace");
 	expect(panel.hidden).toBe(true);
 
 	toggle.click();

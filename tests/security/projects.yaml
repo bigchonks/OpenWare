@@ -10,3 +10,8 @@ projects:
     emission_share: 0
     allowed_capabilities: [files.open, storage.scratch]
     allowed_packages: []
+  - id: notes
+    paths: [tools/notes/**]
+    emission_share: 0
+    allowed_capabilities: [ui.toast]
+    allowed_packages: []

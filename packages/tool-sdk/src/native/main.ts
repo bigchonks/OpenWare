@@ -2,7 +2,8 @@
 import program from "native-program";
 import wasm from "native-program-wasm";
 import { connect } from "../connect.ts";
-import { startNative } from "./page.ts";
+import { trackSession } from "../headless/index.ts";
+import { nativeSession, startNative } from "./page.ts";
 
 function element<T extends HTMLElement>(id: string): T {
 	return document.getElementById(id) as T;
@@ -17,9 +18,11 @@ function fail(problem: unknown): void {
 
 try {
 	const openware = await connect();
-	await startNative(openware, element("tool"), element("controls"), () =>
+	const page = await startNative(openware, element("tool"), element("controls"), () =>
 		program({ module_or_path: wasm }),
 	);
+	const session = await nativeSession(page);
+	if (session !== undefined) trackSession(session);
 } catch (problem) {
 	fail(problem);
 }

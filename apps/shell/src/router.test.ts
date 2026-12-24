@@ -3,7 +3,7 @@ import { parseRoute, redirectFor, router, titleFor } from "./router.ts";
 
 describe("parseRoute", () => {
 	it.each([
-		["/", { name: "landing" }],
+		["/", { name: "home" }],
 		["/apps", { name: "catalog" }],
 		["/apps/", { name: "catalog" }],
 		["/apps/pdf-toolkit", { name: "app", id: "pdf-toolkit" }],
@@ -46,7 +46,7 @@ describe("redirectFor", () => {
 
 describe("titleFor", () => {
 	it.each([
-		[{ name: "landing" } as const, undefined, "Openware"],
+		[{ name: "home" } as const, undefined, "Openware"],
 		[{ name: "catalog" } as const, undefined, "Apps · Openware"],
 		[{ name: "app", id: "example" } as const, "Example", "Example · Openware"],
 		[{ name: "app", id: "gone" } as const, undefined, "Page not found · Openware"],

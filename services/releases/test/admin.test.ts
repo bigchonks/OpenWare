@@ -484,3 +484,37 @@ describe("admin API", () => {
 		});
 	});
 });
+
+describe("the assistant's settings", () => {
+	const asked: { method: string; path: string; body: string }[] = [];
+	const accounts = async (request: Request) => {
+		const { pathname: path } = new URL(request.url);
+		asked.push({ method: request.method, path, body: await request.text() });
+		return request.method === "PUT"
+			? Response.json({ error: { code: "INVALID_REQUEST", message: "Wrong key" } }, { status: 400 })
+			: Response.json({ assistant: { configured: false } });
+	};
+	const send = (method: string, token: string, connected = true) =>
+		handleAdmin(
+			{ store, token: TOKEN, now: () => clock, ...(connected ? { accounts } : {}) },
+			new Request("http://x/admin/assistant", {
+				method,
+				headers: { Authorization: `Bearer ${token}` },
+				...(method === "PUT" ? { body: '{"model":"m"}' } : {}),
+			}),
+		);
+
+	it("are the accounts service's, for the owner's token only", async () => {
+		expect((await send("GET", "wrong")).status).toBe(401);
+		expect(asked).toEqual([]);
+		expect(await (await send("GET", TOKEN)).json()).toEqual({ assistant: { configured: false } });
+		const refused = await send("PUT", TOKEN);
+		expect([refused.status, await refused.json()]).toEqual([400, { error: "Wrong key" }]);
+		expect(asked.at(-1)).toEqual({
+			method: "PUT",
+			path: "/internal/assistant",
+			body: '{"model":"m"}',
+		});
+		expect((await send("GET", TOKEN, false)).status).toBe(404);
+	});
+});

@@ -849,6 +849,23 @@ export class AccountStore {
 		});
 	}
 
+	/** What the assistant cost today, in millionths of a US dollar: for this user and for all. */
+	async assistantSpent(userId: string): Promise<{ person: number; everyone: number }> {
+		const [row] = await this.sql`
+			SELECT coalesce(sum(spent), 0) AS everyone,
+				coalesce(sum(spent) FILTER (WHERE user_id = ${userId}), 0) AS person
+			FROM assistant_use WHERE day = (now() AT TIME ZONE 'utc')::date`;
+		return { person: Number(row?.person ?? 0), everyone: Number(row?.everyone ?? 0) };
+	}
+
+	async addAssistantUse(userId: string, spent: number): Promise<void> {
+		await this.sql`
+			INSERT INTO assistant_use (user_id, day, spent, requests)
+			VALUES (${userId}, (now() AT TIME ZONE 'utc')::date, ${spent}, 1)
+			ON CONFLICT (user_id, day) DO UPDATE
+				SET spent = assistant_use.spent + excluded.spent, requests = assistant_use.requests + 1`;
+	}
+
 	async workSessions(userId: string): Promise<WorkSessionRecord[]> {
 		const rows = await this.sql`
 			SELECT * FROM work_sessions WHERE user_id = ${userId} ORDER BY modified_at DESC`;

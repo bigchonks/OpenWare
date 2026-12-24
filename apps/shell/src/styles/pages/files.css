@@ -1,19 +1,53 @@
-/* Files page: device files grouped by app, cloud files, and the actions on each file. */
-.files-page .page-header {
-	margin-block-end: var(--openware-space-6);
+/* The Files page and the working files in Settings: tables of files and the actions on each. */
+.files-page__head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: flex-end;
+	justify-content: space-between;
+	gap: var(--openware-space-3) var(--openware-space-6);
+	margin-block-end: var(--openware-space-5);
 }
 
-.files-page .page-header .lead {
+.files-page__head > h1 {
 	margin: 0;
 }
 
-.files-tabs {
-	margin-block-end: var(--openware-space-6);
+.files-page__head .storage-meter {
+	flex: 0 1 18rem;
 }
 
-.files-panel__intro {
-	margin: 0 0 var(--openware-space-4);
+.files-search {
+	max-inline-size: 22rem;
+	margin-block-end: var(--openware-space-4);
+}
+
+.files-sign-in {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--openware-space-2);
+	margin-block-end: var(--openware-space-5);
+	padding: var(--openware-space-3) var(--openware-space-4);
+	border: 1px solid var(--hairline);
+	border-radius: var(--openware-radius-large);
+	background: var(--openware-surface);
+}
+
+.files-sign-in > p {
+	flex: 1 1 20rem;
+	margin: 0;
 	color: var(--openware-text-muted);
+}
+
+/* After a delete removes the last row, focus lands on the list; the move is announced, not drawn. */
+:is(.files-list, .file-groups):focus {
+	outline: none;
+}
+
+.file-name--link {
+	min-block-size: var(--openware-control-height);
+	color: var(--openware-text);
+	text-decoration: none;
 }
 
 .file-groups {
@@ -52,31 +86,31 @@
 }
 
 /* Tables inside cards line up with the card's padding and drop the last divider. */
-:is(.file-group, .files-cloud) .file-table {
+.file-group .file-table {
 	margin: 0;
 }
 
-:is(.file-group, .files-cloud) .file-table :is(th, td):first-child {
+.file-group .file-table :is(th, td):first-child {
 	padding-inline-start: var(--openware-space-5);
 }
 
-:is(.file-group, .files-cloud) .file-table :is(th, td):last-child {
+.file-group .file-table :is(th, td):last-child {
 	padding-inline-end: var(--openware-space-4);
 }
 
-:is(.file-group, .files-cloud) .file-table thead th {
+.file-group .file-table thead th {
 	padding-block: var(--openware-space-2);
 }
 
-:is(.file-group, .files-cloud) .file-table tbody tr:last-child td {
+.file-group .file-table tbody tr:last-child td {
 	border-block-end: 0;
 }
 
-:is(.file-group, .files-cloud) .file-table tbody tr:last-child td:first-child {
+.file-group .file-table tbody tr:last-child td:first-child {
 	border-end-start-radius: var(--openware-radius);
 }
 
-:is(.file-group, .files-cloud) .file-table tbody tr:last-child td:last-child {
+.file-group .file-table tbody tr:last-child td:last-child {
 	border-end-end-radius: var(--openware-radius);
 }
 
@@ -105,6 +139,8 @@
 }
 
 .file-name__icon {
+	flex: none;
+	inline-size: 24px;
 	color: var(--openware-text-muted);
 }
 
@@ -117,6 +153,10 @@
 .file-name__label {
 	font-weight: var(--openware-font-weight-medium);
 	overflow-wrap: anywhere;
+}
+
+.file-name--link:hover .file-name__label {
+	text-decoration: underline;
 }
 
 .file-name__meta {
@@ -143,77 +183,6 @@
 
 .file-actions__delete:hover {
 	color: var(--openware-danger);
-}
-
-.files-cloud__header {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: flex-end;
-	justify-content: space-between;
-	gap: var(--openware-space-3) var(--openware-space-6);
-	padding: var(--openware-space-4) var(--openware-space-5);
-	border-block-end: 1px solid var(--openware-border);
-}
-
-.files-cloud__header .storage-meter {
-	flex: 0 1 22rem;
-}
-
-.files-cloud__count {
-	margin: 0 0 0 auto;
-	color: var(--openware-text-muted);
-	font-size: var(--openware-font-size-sm);
-}
-
-.files-cloud > :is(.loading, .load-error) {
-	padding: var(--openware-space-6) var(--openware-space-5);
-}
-
-.files-panel .empty-state > .button {
-	margin-block-start: var(--openware-space-2);
-}
-
-.files-cloud__empty {
-	margin: var(--openware-space-5);
-}
-
-/* After a delete removes the last row, focus lands on the panel; the move is announced, not drawn. */
-.files-panel:focus {
-	outline: none;
-}
-
-/* The prompt shown to signed-out visitors on the Cloud tab. */
-.cloud-prompt {
-	align-items: center;
-	gap: var(--openware-space-3);
-	padding: var(--openware-space-12) var(--openware-space-6);
-	text-align: center;
-}
-
-.cloud-prompt__icon {
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	inline-size: 56px;
-	block-size: 56px;
-	margin-block-end: var(--openware-space-2);
-	border-radius: var(--openware-radius-full);
-	background: var(--openware-accent-subtle);
-	color: var(--openware-accent);
-}
-
-.cloud-prompt__title {
-	font-size: var(--openware-font-size-xl);
-}
-
-.cloud-prompt__text {
-	max-inline-size: 34rem;
-	color: var(--openware-text-muted);
-}
-
-.card > .cloud-prompt__actions {
-	justify-content: center;
-	margin-block-start: var(--openware-space-3);
 }
 
 /* Narrower screens: Download and Delete become icon buttons, so the file name keeps its room. */
@@ -248,29 +217,16 @@
 		display: none;
 	}
 
-	:is(.file-group, .files-cloud) .file-table :is(th, td):first-child {
+	.file-group .file-table :is(th, td):first-child {
 		padding-inline-start: var(--openware-space-4);
 	}
 
-	:is(.file-group, .files-cloud) .file-table :is(th, td):last-child {
+	.file-group .file-table :is(th, td):last-child {
 		padding-inline-end: var(--openware-space-2);
 	}
 
-	.file-group__header,
-	.files-cloud__header {
+	.file-group__header {
 		padding-inline: var(--openware-space-4);
-	}
-
-	.files-cloud__header {
-		flex-wrap: nowrap;
-	}
-
-	.files-cloud__header .storage-meter {
-		flex: 1 1 auto;
-	}
-
-	.files-cloud__count {
-		flex: none;
 	}
 
 	.file-group__header .arrow-link {
@@ -283,9 +239,5 @@
 
 	.file-actions .button--secondary .icon {
 		display: none;
-	}
-
-	.cloud-prompt {
-		padding: var(--openware-space-10) var(--openware-space-5);
 	}
 }

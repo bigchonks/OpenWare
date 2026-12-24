@@ -32,6 +32,8 @@ export interface AdminContext {
 	now: () => Date;
 	/** Signs downloads, when a signing key is set. */
 	signer?: () => Promise<UpdateSigner | undefined>;
+	/** The accounts service, which keeps the assistant's settings. */
+	accounts?: (request: Request) => Promise<Response>;
 }
 
 function json(status: number, body: unknown): Response {
@@ -233,10 +235,30 @@ async function sign(context: AdminContext, request: Request): Promise<Response> 
 	return json(200, { signature });
 }
 
+/** Reads or changes the assistant's settings in the accounts service, which answers for itself. */
+async function assistant(context: AdminContext, request: Request): Promise<Response> {
+	if (context.accounts === undefined) throw new Refusal(404, "No accounts service is connected");
+	const changes = request.method === "PUT";
+	const answer = await context.accounts(
+		new Request("https://accounts.internal/internal/assistant", {
+			method: request.method,
+			...(changes
+				? { headers: { "Content-Type": "application/json" }, body: await request.text() }
+				: {}),
+		}),
+	);
+	const body = (await answer.json().catch(() => {
+		throw new Refusal(503, "The accounts service did not answer");
+	})) as { error?: { message?: string } };
+	if (!answer.ok) throw new Refusal(answer.status, body.error?.message ?? "The change was refused");
+	return json(200, body);
+}
+
 type Endpoint = (context: AdminContext, request: Request, rest: string[]) => Promise<Response>;
 
 /** Each endpoint under /admin/, by its first path segment and method. */
 const ENDPOINTS: Record<string, Partial<Record<string, Endpoint>>> = {
+	assistant: { GET: assistant, PUT: assistant, DELETE: assistant },
 	builds: { GET: build, HEAD: build, PUT: build },
 	state: { GET: (context) => state(context) },
 	releases: { POST: (context, request) => release(context, request) },

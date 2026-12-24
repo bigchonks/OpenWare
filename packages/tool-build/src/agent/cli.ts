@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
-import { type Catalog, describe, list } from "./catalog.ts";
+import { part } from "../../../tool-sdk/src/agent/answers.ts";
+import { type Catalog, describe, list } from "../../../tool-sdk/src/agent/catalog.ts";
 import type { AgentSession } from "./session.ts";
 
 // The command line: list and describe commands, run some, or run a list of steps. The same modes
@@ -85,19 +86,6 @@ export async function run(session: AgentSession, args: readonly string[], io: Io
 		if (result !== null) io.output(JSON.stringify(result));
 	}
 	if (found.save !== undefined) await session.save(found.save, found.options);
-}
-
-/** The part of the state `path` leads to: each key an object's member or a list's index. */
-export function part(state: unknown, path: unknown): unknown {
-	const keys = Array.isArray(path) ? (path as unknown[]) : [];
-	return keys.reduce((at: unknown, key) => {
-		const found =
-			at !== null && typeof at === "object" && (typeof key === "string" || typeof key === "number")
-				? (at as Record<string | number, unknown>)[key]
-				: undefined;
-		if (found === undefined) throw new Error(`The state has nothing at ${JSON.stringify(key)}`);
-		return found;
-	}, state);
 }
 
 type Step = Record<string, unknown>;

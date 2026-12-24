@@ -3,12 +3,8 @@ import { render } from "solid-js/web";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AuditModel } from "../api.ts";
 import { settings } from "../settings.ts";
-import {
-	AuditModelSection,
-	auditModelChange,
-	describeAuditModel,
-	draftOf,
-} from "./audit-model-form.tsx";
+import { AuditModelSection, describeAuditModel, draftOf } from "./audit-model-form.tsx";
+import { modelChange } from "./model-fields.tsx";
 
 const SAVED: AuditModel = {
 	configured: true,
@@ -27,10 +23,10 @@ const NOTHING: AuditModel = {
 	key_ending: "",
 };
 
-describe("auditModelChange", () => {
+describe("modelChange", () => {
 	it("sends the trimmed fields and the parsed settings", () => {
 		const draft = { ...draftOf(SAVED), apiKey: " key ", settings: '{"thinking": null}' };
-		expect(auditModelChange(draft)).toEqual({
+		expect(modelChange(draft)).toEqual({
 			api: "anthropic",
 			url: "",
 			model: "claude-opus-5-5",
@@ -41,10 +37,10 @@ describe("auditModelChange", () => {
 
 	it("names what is missing or wrong before anything is sent", () => {
 		const draft = draftOf(SAVED);
-		expect(auditModelChange({ ...draft, model: " " })).toBe("Enter the model name.");
-		expect(auditModelChange({ ...draft, api: "openai" })).toContain("/chat/completions");
-		expect(auditModelChange({ ...draft, settings: "{" })).toContain("not valid JSON");
-		expect(auditModelChange({ ...draft, settings: "[1]" })).toContain("JSON object");
+		expect(modelChange({ ...draft, model: " " })).toBe("Enter the model name.");
+		expect(modelChange({ ...draft, api: "openai" })).toContain("/chat/completions");
+		expect(modelChange({ ...draft, settings: "{" })).toContain("not valid JSON");
+		expect(modelChange({ ...draft, settings: "[1]" })).toContain("JSON object");
 	});
 });
 

@@ -1,5 +1,7 @@
 import { OpenwareError } from "./errors.ts";
 import type {
+	AnswerMessage,
+	CallMessage,
 	EventMap,
 	EventName,
 	Method,
@@ -18,6 +20,8 @@ export interface Transport {
 
 export interface PortTransportOptions {
 	timeoutMs?: number;
+	/** Answers a call of the shell's assistant. */
+	answer?: (call: CallMessage) => Promise<AnswerMessage>;
 }
 
 const DEFAULT_TIMEOUT_MS = 60_000;
@@ -56,7 +60,15 @@ export function createPortTransport(
 		resolveReady = resolve;
 	});
 
+	async function reply(message: CallMessage): Promise<void> {
+		if (options.answer !== undefined) port.postMessage(await options.answer(message));
+	}
+
 	function settle(message: ShellMessage): void {
+		if (message.type === "call") {
+			void reply(message);
+			return;
+		}
 		if (message.type === "ready") {
 			resolveReady(message);
 			return;

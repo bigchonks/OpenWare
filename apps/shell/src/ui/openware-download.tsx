@@ -2,9 +2,8 @@ import { Show } from "solid-js";
 import { archName, downloadFor, SYSTEM_NAMES, systemList, visitorSystem } from "../downloads.ts";
 import { formatBytes } from "../format.ts";
 import { OPENWARE_APP_ID, type ShellTool } from "../releases.ts";
-import { ArrowRightIcon, DownloadIcon } from "./icons.tsx";
+import { ArrowRightIcon, DeviceIcon, DownloadIcon } from "./icons.tsx";
 import { Link } from "./link.tsx";
-import { Logo } from "./logo.tsx";
 
 /** The page that presents the Openware app and its downloads. */
 export const OPENWARE_PAGE = `/apps/${OPENWARE_APP_ID}`;
@@ -55,7 +54,7 @@ export function DesktopStrip(props: { openware: ShellTool }) {
 	const own = () => downloadFor(props.openware, visitorSystem());
 	return (
 		<aside class="desktop-strip" aria-label="Openware for desktop">
-			<Logo size={28} />
+			<DeviceIcon size={22} />
 			<p class="desktop-strip__text">
 				<strong>Openware for desktop</strong>
 				<span>Installs every app and keeps them up to date.</span>

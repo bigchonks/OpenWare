@@ -229,3 +229,18 @@ export const ExternalIcon = icon(() => (
 		<path d="m15.5 4.5-6 6" />
 	</>
 ));
+
+export const SendIcon = icon(() => <path d="M10 16.25V4M5 9l5-5 5 5" />);
+
+export const StopIcon = icon(() => <rect x="5.5" y="5.5" width="9" height="9" rx="1.5" />);
+
+export const AttachIcon = icon(() => (
+	<path d="m15.75 9.25-5.9 5.9a3.6 3.6 0 0 1-5.1-5.1l6.4-6.4a2.4 2.4 0 0 1 3.4 3.4l-6.3 6.3a1.2 1.2 0 0 1-1.7-1.7l5.4-5.4" />
+));
+
+export const AssistantIcon = icon(() => (
+	<>
+		<path d="M9 3.25c.55 3.9 2 5.35 5.9 5.9-3.9.55-5.35 2-5.9 5.9-.55-3.9-2-5.35-5.9-5.9 3.9-.55 5.35-2 5.9-5.9z" />
+		<path d="M15.5 12.75c.25 1.6.85 2.2 2.25 2.4-1.4.2-2 .8-2.25 2.35-.25-1.55-.85-2.15-2.25-2.35 1.4-.2 2-.8 2.25-2.4z" />
+	</>
+));

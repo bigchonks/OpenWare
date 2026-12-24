@@ -20,9 +20,8 @@ import { sessions } from "./services/sessions.ts";
 import { watchWaitingFiles } from "./services/window-handoff.ts";
 import { windowSession } from "./services/window-session.ts";
 import { watchConnection } from "./services/window-sign-in.ts";
-import { SiteFooter } from "./ui/frame/site-footer.tsx";
-import { SiteHeader } from "./ui/frame/site-header.tsx";
-import { WindowFrame, WorkspaceFrame } from "./ui/frame/workspace-frame.tsx";
+import { AppFrame } from "./ui/frame/app-frame.tsx";
+import { WindowFrame } from "./ui/frame/workspace-frame.tsx";
 import { ModalHost } from "./ui/modal-host.tsx";
 import { AccountPage } from "./ui/pages/account-page.tsx";
 import { AppDetailsPage } from "./ui/pages/app-details-page.tsx";
@@ -30,7 +29,7 @@ import { AppSignInEndPage, AppSignInPage } from "./ui/pages/app-sign-in-page.tsx
 import { AuthCompletePage } from "./ui/pages/auth-complete-page.tsx";
 import { CatalogPage } from "./ui/pages/catalog-page.tsx";
 import { FilesPage } from "./ui/pages/files-page.tsx";
-import { LandingPage } from "./ui/pages/landing-page.tsx";
+import { HomePage } from "./ui/pages/home-page.tsx";
 import { NotFoundPage } from "./ui/pages/not-found-page.tsx";
 import { SettingsPage } from "./ui/pages/settings-page.tsx";
 import { QuickSearch } from "./ui/quick-search.tsx";
@@ -60,8 +59,8 @@ function SitePages() {
 	};
 	return (
 		<Switch fallback={<NotFoundPage />}>
-			<Match when={route().name === "landing"}>
-				<LandingPage />
+			<Match when={route().name === "home"}>
+				<HomePage />
 			</Match>
 			<Match when={route().name === "catalog"}>
 				<CatalogPage />
@@ -124,7 +123,7 @@ export function App() {
 		const current = route();
 		return current.name === "workspace" ? current.id : undefined;
 	});
-	// The workspace has no site header or footer. An unknown app id gets the site frame instead.
+	// An unknown app id gets a page instead of the workspace.
 	const inWorkspace = createMemo(() => {
 		const id = workspaceId();
 		if (id === undefined) return false;
@@ -175,22 +174,10 @@ export function App() {
 			<a class="skip-link" href="#content">
 				Skip to content
 			</a>
-			<Show when={!inWorkspace()}>
-				<SiteHeader />
-				<main id="content" class="site-main">
-					<ReleaseGate>
-						<SitePages />
-					</ReleaseGate>
-				</main>
-				{/* Added with the page, so the page arriving never pushes it down. */}
-				<Show when={releases.status() !== "loading"}>
-					<SiteFooter />
-				</Show>
-			</Show>
 			<Show
 				when={desktopWindow() === null}
 				fallback={
-					<Show when={inWorkspace() && workspaceId()} keyed>
+					<Show when={workspaceId()} keyed>
 						{(id) => (
 							<WindowFrame name={untrack(() => releases.find(id))?.name}>
 								<ReleaseGate>
@@ -201,10 +188,11 @@ export function App() {
 					</Show>
 				}
 			>
-				{/* Mounted while sessions run, also behind the site's pages, so their apps keep their work. */}
-				<Show when={inWorkspace() || sessions.open().length > 0}>
-					<WorkspaceFrame visible={inWorkspace()} />
-				</Show>
+				<AppFrame inWorkspace={inWorkspace()}>
+					<ReleaseGate>
+						<SitePages />
+					</ReleaseGate>
+				</AppFrame>
 			</Show>
 			{/* Quick search leads to other apps, which a desktop window does not show. */}
 			<Show when={desktopWindow() === null}>

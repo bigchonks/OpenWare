@@ -1,3 +1,4 @@
+import { answerCall } from "./agent/calls.ts";
 import { createOpenware, type Openware } from "./client.ts";
 import { OpenwareError } from "./errors.ts";
 import { type ConnectMessage, PROTOCOL, PROTOCOL_VERSION } from "./protocol.ts";
@@ -18,11 +19,12 @@ export async function connect(options: ConnectOptions = {}): Promise<Openware> {
 		throw new OpenwareError("UNAVAILABLE", "The tool must run inside the shell");
 	}
 	const channel = new MessageChannel();
-	const transport = createPortTransport(channel.port1);
+	const transport = createPortTransport(channel.port1, { answer: answerCall });
 	const message: ConnectMessage = {
 		protocol: PROTOCOL,
 		version: PROTOCOL_VERSION,
 		type: "connect",
+		calls: true,
 	};
 	window.parent.postMessage(message, "*", [channel.port2]);
 

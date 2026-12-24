@@ -3,6 +3,7 @@ import type { Release } from "@openware/platform/release";
 import { MemoryBucket } from "@openware/platform/testing";
 import type { Sql } from "postgres";
 import { vi } from "vitest";
+import { AssistantConfig } from "../src/assistant-config.ts";
 import { googleSettings, mailSettings, parseConfig } from "../src/config.ts";
 import type { AccountsContext } from "../src/context.ts";
 import type { GoogleSettings } from "../src/google.ts";
@@ -70,6 +71,7 @@ export async function testApi(): Promise<TestApi> {
 		mail: cloudflareMailer(mailSettings(fixtures.vars) as MailSettings),
 		google: googleSettings(fixtures.vars) as GoogleSettings,
 		breached: (password) => breached(fixtures.vars.PASSWORD_BREACH_API, password),
+		assistant: new AssistantConfig(files),
 		passwordCost: { N: 1024, r: 8, p: 1 },
 	};
 	return { context, files, events, releases, sql, limits, fixtures };

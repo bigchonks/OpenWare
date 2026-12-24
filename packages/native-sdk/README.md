@@ -278,6 +278,8 @@ fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
 
 Use the same tool name for `agent::run`, `Live::new` and the switch: it names the folder the three share.
 
+In a browser page there is no command line and no other program to let in. The same `agent::Live` answers Openware's assistant there: make one beside the session and call `pump` in every frame, as in the installed window. A file the assistant gives is held as a path to read with `files::read`, and a file it saves goes to it and not to the person.
+
 ## Files between apps
 
 A tool sends a file it made to another installed Openware app, which opens with it ([D63](../../docs/decisions/0063-files-between-apps-on-the-computer.md), [platform.md](../../docs/platform.md#files-between-apps)). The installed apps are those the Openware app installed: it leaves a record in each app's folder that says which files the app opens, from `opens` in the app's `tool.yaml`.

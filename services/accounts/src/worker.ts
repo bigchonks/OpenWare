@@ -1,4 +1,5 @@
 import postgres from "postgres";
+import { AssistantConfig, handleConfig } from "./assistant-config.ts";
 import { googleSettings, mailSettings, parseConfig } from "./config.ts";
 import type { Analytics, FileBucket } from "./context.ts";
 import { handleAccounts } from "./handler.ts";
@@ -36,22 +37,29 @@ interface Env {
 
 const noAnalytics: Analytics = { writeDataPoint: () => {} };
 const releases: ReleaseCache = new Map();
+let assistant: AssistantConfig | undefined;
 
 export default {
 	async fetch(request: Request, env: Env, context: { waitUntil(promise: Promise<unknown>): void }) {
-		if (new URL(request.url).pathname === "/health") return new Response("ok");
+		const { pathname } = new URL(request.url);
+		if (pathname === "/health") return new Response("ok");
+		assistant ??= new AssistantConfig(env.FILES);
+		if (pathname === "/internal/assistant") return handleConfig(assistant, request);
 		const config = parseConfig(env);
 		const sql = postgres(env.HYPERDRIVE.connectionString, { max: 5, fetch_types: false });
 		const limiter = env.RATE_LIMIT;
 		const google = googleSettings(env);
 		const mail = mailSettings(env);
 		const breachApi = env.PASSWORD_BREACH_API;
+		const work: Promise<unknown>[] = [];
 		try {
 			return await handleAccounts(request, {
 				config,
 				store: new AccountStore(sql),
 				files: env.FILES,
 				analytics: env.ANALYTICS ?? noAnalytics,
+				assistant,
+				waitUntil: (started) => work.push(started),
 				currentRelease: remembered(
 					siteRelease((site) => env.SITE.fetch(site), config),
 					releases,
@@ -66,7 +74,8 @@ export default {
 					: { breached: (password: string) => breached(breachApi, password) }),
 			});
 		} finally {
-			context.waitUntil(sql.end());
+			// An answer that is still streaming records its cost once it ends.
+			context.waitUntil(Promise.allSettled(work).then(() => sql.end()));
 		}
 	},
 };

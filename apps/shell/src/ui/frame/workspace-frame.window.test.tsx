@@ -156,13 +156,14 @@ const control = (label: string) =>
 	);
 const addresses = () => opened.mock.calls.map(([address]) => String(address));
 
-it("shows the app alone: no bar, no link and no control of Openware's", async () => {
+it("shows the app with no bar, no link and no control but the assistant's", async () => {
 	await mount();
 	const workspace = document.querySelector(".workspace") as HTMLElement;
 	expect(workspace.hasAttribute("data-window")).toBe(true);
 	expect(document.querySelector(".workspace-bar")).toBeNull();
 	expect(document.querySelector("header")).toBeNull();
-	expect(workspace.querySelectorAll("button, a, select")).toHaveLength(0);
+	const controls = [...workspace.querySelectorAll("button, a, select")];
+	expect(controls.map((found) => found.textContent)).toEqual(["Assistant"]);
 	// The page still has its heading, for a screen reader.
 	const heading = workspace.querySelector("h1") as HTMLElement;
 	expect([heading.textContent, heading.className]).toEqual(["Viewer", "visually-hidden"]);

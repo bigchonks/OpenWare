@@ -1,0 +1,31 @@
+/** The most text one answer holds: more would crowd out the rest of an agent's context. */
+export const MOST_TEXT = 20_000;
+
+/** The part of the state `path` leads to: each key an object's member or a list's index. */
+export function part(state: unknown, path: unknown): unknown {
+	const keys = Array.isArray(path) ? (path as unknown[]) : [];
+	return keys.reduce((at: unknown, key) => {
+		const found =
+			at !== null && typeof at === "object" && (typeof key === "string" || typeof key === "number")
+				? (at as Record<string | number, unknown>)[key]
+				: undefined;
+		if (found === undefined) throw new Error(`The state has nothing at ${JSON.stringify(key)}`);
+		return found;
+	}, state);
+}
+
+/** What a call resolved with as text. An answer that is too long is refused with what to ask instead. */
+export function shown(value: unknown): string {
+	const text =
+		value === null || value === undefined
+			? "Done."
+			: typeof value === "string"
+				? value
+				: JSON.stringify(value, null, 2);
+	if (text.length > MOST_TEXT) {
+		throw new Error(
+			`The answer is ${text.length} characters long. Ask for a part of it: state takes a path, and commands takes words to search for.`,
+		);
+	}
+	return text;
+}

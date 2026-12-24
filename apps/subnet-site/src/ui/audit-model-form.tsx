@@ -1,41 +1,11 @@
 import { createSignal, Show } from "solid-js";
-import {
-	type AuditModel,
-	type AuditModelChange,
-	type ModelApi,
-	removeAuditModel,
-	saveAuditModel,
-} from "../api.ts";
+import { type AuditModel, removeAuditModel, saveAuditModel } from "../api.ts";
 import { ApiError, describeFailure, TIMED_OUT } from "../errors.ts";
 import { settings } from "../settings.ts";
 import { ConfirmForm } from "./confirm-form.tsx";
+import { type ModelDraft, ModelFields, modelChange, STYLES, type Update } from "./model-fields.tsx";
 
-export interface AuditModelDraft {
-	api: ModelApi;
-	url: string;
-	model: string;
-	apiKey: string;
-	/** JSON text; empty sends no settings. */
-	settings: string;
-}
-
-const STYLES: Record<ModelApi, { label: string; name: string; placeholder: string; hint: string }> =
-	{
-		openai: {
-			label: "OpenAI-compatible (chat completions)",
-			name: "OpenAI-compatible",
-			placeholder: "https://api.openai.com/v1",
-			hint: "The address before /chat/completions.",
-		},
-		anthropic: {
-			label: "Anthropic-compatible (Messages API)",
-			name: "Anthropic-compatible",
-			placeholder: "Empty for Anthropic's API",
-			hint: "The address before /v1/messages. Leave it empty for Anthropic's own API.",
-		},
-	};
-
-export function draftOf(saved: AuditModel): AuditModelDraft {
+export function draftOf(saved: AuditModel): ModelDraft {
 	const settingsText =
 		Object.keys(saved.settings).length > 0 ? JSON.stringify(saved.settings, null, 2) : "";
 	return {
@@ -44,32 +14,6 @@ export function draftOf(saved: AuditModel): AuditModelDraft {
 		model: saved.configured ? saved.model : "",
 		apiKey: "",
 		settings: settingsText,
-	};
-}
-
-/** What the coordinator is sent for the fields as they are, or what is wrong with them. */
-export function auditModelChange(draft: AuditModelDraft): AuditModelChange | string {
-	const model = draft.model.trim();
-	const url = draft.url.trim();
-	if (model === "") return "Enter the model name.";
-	if (draft.api === "openai" && url === "")
-		return "Enter the endpoint URL: the address before /chat/completions.";
-	let parsed: unknown = {};
-	if (draft.settings.trim() !== "") {
-		try {
-			parsed = JSON.parse(draft.settings);
-		} catch {
-			return "The request settings are not valid JSON.";
-		}
-	}
-	if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed))
-		return 'The request settings must be a JSON object, such as {"max_tokens": 16000}.';
-	return {
-		api: draft.api,
-		url,
-		model,
-		api_key: draft.apiKey.trim(),
-		settings: parsed as Record<string, unknown>,
 	};
 }
 
@@ -85,80 +29,6 @@ export function describeAuditModel(saved: AuditModel): string {
 				? ", with a key"
 				: ", without a key";
 	return `Security reviews use ${saved.model} through the ${STYLES[saved.api].name} endpoint${where}${key}.`;
-}
-
-type Update = <K extends keyof AuditModelDraft>(key: K) => (value: AuditModelDraft[K]) => void;
-
-function ModelFields(props: { draft: AuditModelDraft; update: Update; keyHint: string }) {
-	return (
-		<>
-			<label class="field">
-				<span>Endpoint style</span>
-				<select
-					name="model-api"
-					value={props.draft.api}
-					onChange={(event) => props.update("api")(event.currentTarget.value as ModelApi)}
-				>
-					<option value="openai">{STYLES.openai.label}</option>
-					<option value="anthropic">{STYLES.anthropic.label}</option>
-				</select>
-			</label>
-			<label class="field">
-				<span>Endpoint URL</span>
-				<input
-					type="url"
-					name="model-url"
-					autocomplete="off"
-					placeholder={STYLES[props.draft.api].placeholder}
-					aria-describedby="model-url-hint"
-					value={props.draft.url}
-					onInput={(event) => props.update("url")(event.currentTarget.value)}
-				/>
-			</label>
-			<p class="hint" id="model-url-hint">
-				{STYLES[props.draft.api].hint}
-			</p>
-			<label class="field">
-				<span>Model</span>
-				<input
-					type="text"
-					name="model-name"
-					required
-					autocomplete="off"
-					value={props.draft.model}
-					onInput={(event) => props.update("model")(event.currentTarget.value)}
-				/>
-			</label>
-			<label class="field">
-				<span>API key</span>
-				<input
-					type="password"
-					name="model-key"
-					autocomplete="off"
-					aria-describedby="model-key-hint"
-					value={props.draft.apiKey}
-					onInput={(event) => props.update("apiKey")(event.currentTarget.value)}
-				/>
-			</label>
-			<p class="hint" id="model-key-hint">
-				{props.keyHint}
-			</p>
-			<label class="field">
-				<span>Request settings (optional JSON)</span>
-				<textarea
-					name="model-settings"
-					rows={3}
-					aria-describedby="model-settings-hint"
-					value={props.draft.settings}
-					onInput={(event) => props.update("settings")(event.currentTarget.value)}
-				/>
-			</label>
-			<p class="hint" id="model-settings-hint">
-				Merged into every request. The Anthropic style sends max_tokens 32000 and adaptive thinking
-				unless a setting replaces them; a setting of null removes one.
-			</p>
-		</>
-	);
 }
 
 export function AuditModelSection(props: { saved: AuditModel; onDone: () => void }) {
@@ -177,7 +47,7 @@ export function AuditModelSection(props: { saved: AuditModel; onDone: () => void
 	async function submit(event: SubmitEvent): Promise<void> {
 		event.preventDefault();
 		setDone(null);
-		const change = auditModelChange(draft());
+		const change = modelChange(draft());
 		if (typeof change === "string") {
 			setError(change);
 			return;
@@ -204,7 +74,13 @@ export function AuditModelSection(props: { saved: AuditModel; onDone: () => void
 			<p>{describeAuditModel(props.saved)}</p>
 			<form class="confirm-form" aria-label="AI model" onSubmit={(event) => void submit(event)}>
 				<fieldset class="confirm-form__fields" disabled={pending()}>
-					<ModelFields draft={draft()} update={update} keyHint={keyHint()} />
+					<ModelFields
+						id="model"
+						draft={draft()}
+						update={update}
+						keyHint={keyHint()}
+						settingsHint="The Anthropic style sends max_tokens 32000 and adaptive thinking unless a setting replaces them; a setting of null removes one."
+					/>
 				</fieldset>
 				<div class="confirm-form__actions">
 					<button type="submit" disabled={pending()}>

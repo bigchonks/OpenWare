@@ -17,11 +17,10 @@
 @import "./components/toast.css";
 @import "./components/modal.css";
 @import "./components/print.css";
-@import "./frame/site-header.css";
-@import "./frame/site-footer.css";
+@import "./components/account-menu.css";
+@import "./components/assistant.css";
 @import "./frame/sidebar.css";
-@import "./pages/landing.css";
-@import "./pages/landing-visuals.css";
+@import "./pages/home.css";
 @import "./pages/catalog.css";
 @import "./pages/app-details.css";
 @import "./pages/workspace.css";

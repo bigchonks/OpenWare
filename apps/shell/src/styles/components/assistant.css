@@ -1,0 +1,323 @@
+/* The assistant: the field a request is written in, the conversation, and its panel beside an app. */
+.composer {
+	display: grid;
+	gap: var(--openware-space-2);
+	inline-size: 100%;
+	padding: var(--openware-space-3);
+	border: 1px solid var(--field-border);
+	border-radius: var(--radius-panel);
+	background: var(--openware-surface-raised);
+	text-align: start;
+	transition: border-color var(--motion-fast) var(--openware-easing);
+}
+
+.composer:focus-within {
+	border-color: var(--openware-accent);
+}
+
+.composer__field {
+	field-sizing: content;
+	inline-size: 100%;
+	min-block-size: 28px;
+	max-block-size: 40vh;
+	padding: 2px var(--openware-space-1);
+	border: 0;
+	background: none;
+	color: var(--openware-text);
+	font: inherit;
+	font-size: var(--openware-font-size-lg);
+	resize: none;
+}
+
+/* The whole field shows where the focus is. */
+.composer__field:focus-visible {
+	outline: none;
+}
+
+.composer__field::placeholder {
+	color: var(--openware-text-subtle);
+}
+
+.composer__actions {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+}
+
+.composer__send {
+	border-radius: var(--openware-radius-full);
+}
+
+.composer__files {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--openware-space-1);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.composer__remove {
+	display: inline-grid;
+	place-items: center;
+	inline-size: 24px;
+	block-size: 24px;
+	margin-inline-end: -6px;
+	padding: 0;
+	border: 0;
+	border-radius: var(--openware-radius-small);
+	background: none;
+	color: var(--openware-text-muted);
+	cursor: pointer;
+}
+
+.composer__remove:hover {
+	background: var(--openware-surface-hover);
+	color: var(--openware-text);
+}
+
+.composer-notice {
+	margin: 0;
+	color: var(--openware-text-subtle);
+	font-size: var(--openware-font-size-sm);
+	text-align: center;
+	text-wrap: balance;
+}
+
+.assistant-file {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	max-inline-size: 100%;
+	min-block-size: 28px;
+	padding-inline: var(--openware-space-2);
+	border: 1px solid var(--openware-border);
+	border-radius: var(--openware-radius);
+	background: var(--openware-surface);
+	font-size: var(--openware-font-size-sm);
+	overflow-wrap: anywhere;
+}
+
+.assistant-transcript {
+	display: grid;
+	flex: 1;
+	align-content: start;
+	gap: var(--openware-space-6);
+	min-block-size: 0;
+	margin: 0;
+	padding: var(--openware-space-4);
+	overflow-y: auto;
+	list-style: none;
+}
+
+.assistant-turn {
+	display: grid;
+	gap: var(--openware-space-3);
+	min-inline-size: 0;
+}
+
+.assistant-turn > * {
+	min-inline-size: 0;
+	margin: 0;
+}
+
+.assistant-request {
+	display: grid;
+	justify-self: end;
+	gap: var(--openware-space-2);
+	max-inline-size: 88%;
+	padding: var(--openware-space-2) var(--openware-space-3);
+	border-radius: var(--openware-radius-large);
+	background: var(--openware-surface-active);
+}
+
+.assistant-request > p {
+	margin: 0;
+	overflow-wrap: anywhere;
+	white-space: pre-wrap;
+}
+
+.assistant-answer {
+	overflow-wrap: anywhere;
+}
+
+.assistant-answer > * {
+	margin: 0;
+}
+
+.assistant-answer > * + * {
+	margin-block-start: var(--openware-space-3);
+}
+
+.assistant-answer :is(ul, ol) {
+	padding-inline-start: var(--openware-space-5);
+}
+
+.assistant-answer ul {
+	list-style-type: disc;
+}
+
+.assistant-answer li + li {
+	margin-block-start: var(--openware-space-1);
+}
+
+.assistant-action {
+	display: flex;
+	align-items: center;
+	gap: var(--openware-space-2);
+	color: var(--openware-text-muted);
+	font-size: var(--openware-font-size-sm);
+}
+
+.assistant-action > :is(.icon, .spinner) {
+	flex: none;
+	inline-size: 14px;
+	block-size: 14px;
+}
+
+.assistant-action[data-state="done"] > .icon {
+	color: var(--openware-success);
+}
+
+.assistant-action[data-state="failed"] > .icon {
+	color: var(--openware-warning);
+}
+
+.assistant-question {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--openware-space-2);
+	padding: var(--openware-space-3);
+	border: 1px solid var(--openware-border-strong);
+	border-radius: var(--openware-radius-large);
+}
+
+.assistant-question > legend {
+	float: inline-start;
+	inline-size: 100%;
+	margin-block-end: var(--openware-space-2);
+	padding: 0;
+	font-weight: var(--openware-font-weight-medium);
+	overflow-wrap: anywhere;
+}
+
+.assistant-question__answer,
+.assistant-note {
+	margin: 0;
+	color: var(--openware-text-muted);
+	font-size: var(--openware-font-size-sm);
+}
+
+.assistant-problem {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--openware-space-2) var(--openware-space-3);
+	padding: var(--openware-space-3);
+	border-radius: var(--openware-radius-large);
+	background: var(--openware-danger-subtle);
+}
+
+.assistant-problem > p {
+	margin: 0;
+	color: var(--openware-danger);
+}
+
+.assistant-toggle {
+	gap: var(--openware-space-2);
+}
+
+.assistant-toggle[aria-expanded="true"] {
+	background: var(--openware-surface-active);
+}
+
+.assistant-panel {
+	display: flex;
+	flex: none;
+	flex-direction: column;
+	inline-size: 360px;
+	min-block-size: 0;
+	border-inline-start: 1px solid var(--openware-border);
+	background: var(--chrome);
+}
+
+.assistant-panel__head {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: var(--openware-space-1);
+	block-size: 44px;
+	padding-inline: var(--openware-space-4) var(--openware-space-2);
+	border-block-end: 1px solid var(--openware-border);
+}
+
+.assistant-panel__head > h2 {
+	flex: 1;
+	margin: 0;
+	font-size: var(--openware-font-size-md);
+}
+
+.assistant-panel__empty {
+	display: grid;
+	flex: 1;
+	place-content: center;
+	padding: var(--openware-space-6);
+	color: var(--openware-text-muted);
+	text-align: center;
+	text-wrap: balance;
+}
+
+.assistant-panel > .composer {
+	flex: none;
+	inline-size: auto;
+	margin-inline: var(--openware-space-3);
+}
+
+.assistant-panel .composer__field {
+	font-size: var(--openware-font-size-md);
+}
+
+.assistant-panel > .composer-notice {
+	flex: none;
+	padding: var(--openware-space-2) var(--openware-space-3) var(--openware-space-3);
+	font-size: var(--openware-font-size-xs);
+}
+
+/* In a desktop window, which has no bar, a tab at the edge brings the assistant. */
+.assistant-tab {
+	position: absolute;
+	inset-block-start: 50%;
+	inset-inline-end: 0;
+	z-index: 1;
+	inline-size: 28px;
+	min-inline-size: 0;
+	block-size: 56px;
+	padding: 0;
+	border: 1px solid var(--openware-border);
+	border-inline-end: 0;
+	border-radius: var(--openware-radius) 0 0 var(--openware-radius);
+	background: var(--openware-surface-raised);
+	translate: 0 -50%;
+}
+
+.assistant-tab .assistant-toggle__label {
+	position: absolute;
+	inline-size: 1px;
+	block-size: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+
+/* On a narrow window the panel opens over the app. */
+@media (max-width: 899.98px) {
+	.assistant-panel {
+		position: absolute;
+		inset-block: 0;
+		inset-inline-end: 0;
+		z-index: 2;
+		inline-size: min(400px, 100%);
+		box-shadow: var(--openware-shadow-large);
+	}
+}

@@ -1,5 +1,6 @@
 import { createEffect, For, type JSX, Show } from "solid-js";
 import type { SessionLink } from "../../bridge/session-link.ts";
+import { assistantPanel } from "../../services/assistant/panel.ts";
 import { modalState } from "../../services/modal.ts";
 import { keepsWork, type OpenSession, type SaveStatus, sessions } from "../../services/sessions.ts";
 import { sidebar } from "../../services/sidebar.ts";
@@ -7,10 +8,14 @@ import { SHELL } from "../../services/source.ts";
 import { toastState } from "../../services/toasts.ts";
 import { program } from "../../services/window-program.ts";
 import { AppTile } from "../app-tile.tsx";
+import {
+	AssistantPanel,
+	AssistantToggle,
+	watchAssistantKey,
+} from "../assistant/assistant-panel.tsx";
 import { SidebarIcon } from "../icons.tsx";
 import { ReleaseGate } from "../release-gate.tsx";
 import { ToolPage } from "../tool-page.tsx";
-import { SessionsSidebar } from "./sessions-sidebar.tsx";
 
 const SAVE_TEXT: Partial<Record<SaveStatus, { text: string; hint: string }>> = {
 	unsaved: {
@@ -69,6 +74,7 @@ function SessionStage(props: { session: OpenSession; shown: boolean }) {
 		load: async () => props.session.current(),
 		save: (state, title) => props.session.save(state, title),
 		shown: () => props.shown,
+		connected: (ask) => props.session.connected(ask),
 	};
 	return (
 		<div
@@ -81,8 +87,8 @@ function SessionStage(props: { session: OpenSession; shown: boolean }) {
 	);
 }
 
-/** Opens the sidebar; shown while the sidebar is closed, or always when it opens over the app. */
-function SidebarToggle() {
+/** Opens the sidebar; shown while the sidebar is closed, or always when it opens over the page. */
+export function SidebarToggle() {
 	return (
 		<Show when={!sidebar.open() || sidebar.narrow()}>
 			<button
@@ -90,7 +96,7 @@ function SidebarToggle() {
 				class="button button--quiet button--icon workspace-bar__toggle"
 				aria-label="Open sidebar"
 				title="Open sidebar"
-				aria-controls="sessions-sidebar"
+				aria-controls="sidebar"
 				aria-expanded={sidebar.open()}
 				onClick={() => sidebar.setOpen(!sidebar.open())}
 			>
@@ -101,9 +107,9 @@ function SidebarToggle() {
 }
 
 /**
- * The app workspace: the sessions sidebar beside a bar that names the session on screen, and every
- * session open in this tab. The workspace stays mounted, out of sight, while the site's pages show,
- * so the sessions keep running.
+ * The app workspace: a bar that names the session on screen, every session open in this tab, and
+ * the assistant beside them. It stays mounted, out of sight, while the site's pages show, so the
+ * sessions keep running.
  */
 export function WorkspaceFrame(props: { visible: boolean }) {
 	const current = () => {
@@ -113,25 +119,24 @@ export function WorkspaceFrame(props: { visible: boolean }) {
 
 	return (
 		<div
-			class="workspace"
+			class="workspace-view"
 			data-hidden={props.visible ? undefined : ""}
-			data-sidebar={sidebar.open() ? "open" : "closed"}
 			inert={props.visible ? undefined : true}
 		>
-			<SessionsSidebar />
-			<Show when={sidebar.narrow() && sidebar.open()}>
-				<div class="workspace__scrim" aria-hidden="true" onClick={() => sidebar.setOpen(false)} />
-			</Show>
-			<div class="workspace__column">
-				<header class="workspace-bar">
-					<SidebarToggle />
-					<Show when={current()}>{(session) => <SessionTitle session={session()} />}</Show>
-				</header>
+			<header class="workspace-bar">
+				<SidebarToggle />
+				<Show when={current()}>{(session) => <SessionTitle session={session()} />}</Show>
+				<AssistantToggle class="workspace-bar__assistant" />
+			</header>
+			<div class="workspace-view__body">
 				<main id={props.visible ? "content" : undefined} class="workspace__main">
 					<ReleaseGate>
 						<For each={sessions.open()}>
 							{(session) => (
-								<SessionStage session={session} shown={sessions.active() === session.id} />
+								<SessionStage
+									session={session}
+									shown={props.visible && sessions.active() === session.id}
+								/>
 							)}
 						</For>
 						<Show when={props.visible && current() === undefined}>
@@ -144,6 +149,9 @@ export function WorkspaceFrame(props: { visible: boolean }) {
 						</Show>
 					</ReleaseGate>
 				</main>
+				<Show when={props.visible}>
+					<AssistantPanel />
+				</Show>
 			</div>
 		</div>
 	);
@@ -169,17 +177,25 @@ function UpdateNotice() {
 }
 
 /**
- * A desktop window shows its app and nothing else: no bar. The account shows when the app uses
- * cloud files, a newer version as a notice, and the language is the system's.
+ * A desktop window shows its app and no bar: a tab at its edge brings the assistant. The account
+ * shows when the app uses cloud files, a newer version as a notice, and the language is the
+ * system's.
  */
 export function WindowFrame(props: { name: string | undefined; children: JSX.Element }) {
+	watchAssistantKey(() => true);
 	return (
 		<div class="workspace" data-window="">
 			<h1 class="visually-hidden">{props.name}</h1>
 			<UpdateNotice />
-			<main id="content" class="workspace__main">
-				{props.children}
-			</main>
+			<div class="workspace-view__body">
+				<main id="content" class="workspace__main">
+					{props.children}
+				</main>
+				<Show when={!assistantPanel.open()}>
+					<AssistantToggle class="assistant-tab" />
+				</Show>
+				<AssistantPanel />
+			</div>
 		</div>
 	);
 }

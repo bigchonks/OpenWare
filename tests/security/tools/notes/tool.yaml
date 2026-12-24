@@ -1,0 +1,5 @@
+id: notes
+name: Notes
+description: Assistant test fixture. Holds one note and answers the assistant's calls. Loaded only in test builds.
+capabilities: [ui.toast]
+opens: [.txt]

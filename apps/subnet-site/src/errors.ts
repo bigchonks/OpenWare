@@ -55,7 +55,7 @@ export function describeFailure(error: unknown, connection: Connection): string 
 
 interface RequestOptions {
 	admin?: boolean;
-	method?: "GET" | "POST" | "PUT";
+	method?: "GET" | "POST" | "PUT" | "DELETE";
 	body?: unknown;
 }
 

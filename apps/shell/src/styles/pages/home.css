@@ -1,0 +1,183 @@
+/* Home: a request to the assistant first, then the apps, the newest documents and the desktop app. */
+.home {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--openware-space-10);
+	inline-size: 100%;
+	max-inline-size: calc(960px + 2 * var(--page-gutter));
+	margin-inline: auto;
+	padding: clamp(var(--openware-space-8), 9vh, 104px) var(--page-gutter) var(--openware-space-12);
+}
+
+.home-ask {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	justify-items: center;
+	gap: var(--openware-space-4);
+	inline-size: 100%;
+	max-inline-size: 680px;
+	margin-inline: auto;
+	text-align: center;
+}
+
+.home-ask > h1 {
+	margin: 0 0 var(--openware-space-2);
+	font-size: clamp(var(--openware-font-size-2xl), 3.4vw, var(--openware-font-size-3xl));
+}
+
+.home-ask .composer {
+	box-shadow: var(--openware-shadow);
+}
+
+.home-ideas .chip {
+	block-size: auto;
+	min-block-size: 32px;
+	padding-block: 5px;
+	white-space: normal;
+}
+
+.home-ideas {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: center;
+	gap: var(--openware-space-2);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.home-section__head {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	margin-block-end: var(--openware-space-3);
+}
+
+.home-section__head > h2 {
+	margin: 0;
+	font-size: var(--openware-font-size-lg);
+}
+
+.home-apps,
+.home-recent {
+	display: grid;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.home-apps {
+	grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+	gap: var(--openware-space-3);
+}
+
+.home-app {
+	display: flex;
+	align-items: center;
+	gap: var(--openware-space-3);
+	block-size: 100%;
+	padding: var(--openware-space-3);
+	border: 1px solid var(--hairline);
+	border-radius: var(--openware-radius-large);
+	background: var(--openware-surface);
+	color: var(--openware-text);
+	text-decoration: none;
+	transition:
+		background-color var(--motion-fast) var(--openware-easing),
+		border-color var(--motion-fast) var(--openware-easing);
+}
+
+.home-app:hover {
+	border-color: var(--openware-border-strong);
+	background: var(--openware-surface-raised);
+	color: var(--openware-text);
+}
+
+.home-app > .app-tile {
+	flex: none;
+}
+
+.home-app__text {
+	display: grid;
+	min-inline-size: 0;
+}
+
+.home-app__name {
+	font-weight: 600;
+}
+
+.home-app__about {
+	display: -webkit-box;
+	overflow: hidden;
+	color: var(--openware-text-muted);
+	font-size: var(--openware-font-size-sm);
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+}
+
+.home-document {
+	display: flex;
+	align-items: center;
+	gap: var(--openware-space-3);
+	min-block-size: 44px;
+	padding-inline: var(--openware-space-3);
+	border-radius: var(--openware-radius);
+	color: var(--openware-text);
+	text-decoration: none;
+}
+
+.home-document:hover {
+	background: var(--openware-surface-hover);
+	color: var(--openware-text);
+}
+
+.home-document__title {
+	flex: 1;
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.home-document__when {
+	flex: none;
+	color: var(--openware-text-subtle);
+	font-size: var(--openware-font-size-sm);
+}
+
+/* A conversation on Home fills the page: it scrolls, and the field stays below it. */
+.home-talk {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: var(--openware-space-3);
+	inline-size: 100%;
+	max-inline-size: calc(720px + 2 * var(--page-gutter));
+	min-block-size: 0;
+	margin-inline: auto;
+	padding: var(--openware-space-4) var(--page-gutter);
+}
+
+.home-talk__head {
+	display: flex;
+	flex: none;
+	align-items: center;
+	justify-content: space-between;
+}
+
+.home-talk__head > h1 {
+	margin: 0;
+	font-size: var(--openware-font-size-lg);
+	letter-spacing: -0.01em;
+}
+
+.home-talk > .assistant-transcript {
+	padding-inline: 0;
+	font-size: var(--openware-font-size-lg);
+}
+
+/* The page itself does not scroll while a conversation fills it. */
+.site-main:has(> .home-talk) {
+	flex: 1 1 0;
+	min-block-size: 0;
+}
