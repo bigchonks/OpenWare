@@ -1,0 +1,42 @@
+.link-dialog {
+	inline-size: min(42rem, 100%);
+}
+
+.link-dialog__form,
+.link-dialog__panel {
+	display: grid;
+	gap: var(--openware-space-3);
+}
+
+/* As high as the list of places, so that the dialog keeps its size from tab to tab. */
+.link-dialog__panel {
+	align-content: start;
+	min-block-size: 16rem;
+}
+
+.link-dialog :is(h2, p) {
+	margin: 0;
+	overflow-wrap: anywhere;
+}
+
+.link-dialog__text {
+	display: flex;
+	align-items: end;
+	gap: var(--openware-space-2);
+}
+
+.link-dialog__text .field {
+	flex: 1;
+	min-inline-size: 0;
+}
+
+.link-dialog__end {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: space-between;
+	gap: var(--openware-space-2);
+}
+
+.link-dialog__end .dialog-buttons {
+	margin-inline-start: auto;
+}

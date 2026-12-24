@@ -1,0 +1,5 @@
+/* Lies over the text of a link for the pointer to rest on. */
+.link-areas__area {
+	position: absolute;
+	inset-block-start: 0;
+}

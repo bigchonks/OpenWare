@@ -8,13 +8,15 @@ export interface DrawnColour extends PressColour {
 	readonly transparency: number;
 }
 
-/** What fills and lines are read against: the theme, the colour map, the part's images and the colour a style passes on. */
+/** What drawings are read against: the theme, the colour map, the part's images and links, and the colour a style passes on. */
 export interface DrawingContext {
 	readonly theme: Theme;
 	/** The scheme colour each name such as bg1 or tx1 stands for. */
 	readonly map: Readonly<Record<string, string>>;
 	/** The paths of the part's images by their relationship ids. */
 	readonly images: ReadonlyMap<string, string>;
+	/** Where the part's links lead by their relationship ids. */
+	readonly links: ReadonlyMap<string, string>;
 	/** The colour that phClr stands for inside a theme's formats. */
 	readonly passed?: DrawnColour | undefined;
 }

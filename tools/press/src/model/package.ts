@@ -22,7 +22,7 @@ export interface Relationship {
 	readonly id: string;
 	/** The last word of its type, such as styles, which the standard's two variants share. */
 	readonly kind: string;
-	/** The path of the part it leads to, or an address outside the package. */
+	/** The path of the part it leads to, an address outside the package, or # and a bookmark's name. */
 	readonly target: string;
 }
 
@@ -110,10 +110,11 @@ function resolveTarget(source: string, target: string): string {
 
 function readRelationship(source: string, { attributes }: XmlElement): Relationship {
 	const target = attributes.Target ?? "";
+	const isWhole = attributes.TargetMode === "External" || target.startsWith("#");
 	return {
 		id: attributes.Id ?? "",
 		kind: (attributes.Type ?? "").split("/").at(-1) ?? "",
-		target: attributes.TargetMode === "External" ? target : resolveTarget(source, target),
+		target: isWhole ? target : resolveTarget(source, target),
 	};
 }
 
@@ -135,12 +136,12 @@ function firstFree(prefix: string, taken: ReadonlySet<string>): string {
 	return `${prefix}${number}`;
 }
 
-/** The package with a relationship from the part at `source` to the one at `target`, and its id. */
-export function relateParts(
+/** The package with a relationship of the part at `source`, and its id. */
+function withRelationship(
 	pack: OfficePackage,
 	source: string,
 	kind: string,
-	target: string,
+	target: Readonly<Record<string, string | undefined>>,
 ): { pack: OfficePackage; id: string } {
 	const path = relationshipsPath(source);
 	const root = findPart(pack, path) ?? element("Relationships", { xmlns: RELATIONSHIPS_NAMESPACE });
@@ -149,9 +150,36 @@ export function relateParts(
 	const added = element("Relationship", {
 		Id: id,
 		Type: `${OFFICE_RELATIONSHIPS}/${kind}`,
-		Target: `/${target}`,
+		...target,
 	});
 	return { pack: withPart(pack, path, withChildren(root, [...root.children, added])), id };
+}
+
+/** The package with a relationship from the part at `source` to the one at `target`, and its id. */
+export function relateParts(
+	pack: OfficePackage,
+	source: string,
+	kind: string,
+	target: string,
+): { pack: OfficePackage; id: string } {
+	return withRelationship(pack, source, kind, { Target: `/${target}` });
+}
+
+/**
+ * The package with a hyperlink from the part at `source` to an address, or to # and a bookmark's
+ * name, and its id. One that leads there already serves again.
+ */
+export function relateLink(
+	pack: OfficePackage,
+	source: string,
+	target: string,
+): { pack: OfficePackage; id: string } {
+	const known = relationshipsOf(pack, source).find(
+		(each) => each.kind === "hyperlink" && each.target === target,
+	);
+	if (known !== undefined) return { pack, id: known.id };
+	const mode = target.startsWith("#") ? undefined : "External";
+	return withRelationship(pack, source, "hyperlink", { Target: target, TargetMode: mode });
 }
 
 /** The content type of the part at `path`, its own or its extension's. */

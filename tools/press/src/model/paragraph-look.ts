@@ -21,7 +21,12 @@ export interface ParagraphLook extends Pick<PressParagraph, "align" | "indent" |
 	readonly widowControl: boolean;
 	/** No space between it and a neighbour of the same style. */
 	readonly contextualSpacing: boolean;
+	/** Its outline level as a heading, from 1 to 9, or null for body text. */
+	readonly outline: number | null;
 }
+
+/** The w:outlineLvl of body text. Those of headings count up to it from 0. */
+const BODY_LEVEL = 9;
 
 const ALIGNMENTS: Readonly<Record<string, PressParagraph["align"]>> = {
 	center: "centre",
@@ -60,6 +65,11 @@ function tabStops(tabs: XmlElement | undefined): TabStop[] {
 		.sort((a, b) => a.position - b.position);
 }
 
+function outlineOf(level: XmlElement | undefined): number | null {
+	const written = numberAttribute(level, "w:val", BODY_LEVEL);
+	return written >= 0 && written < BODY_LEVEL ? Math.floor(written) + 1 : null;
+}
+
 /** How a paragraph with the paragraph properties in force looks. */
 export function readParagraphLook(properties: Properties): ParagraphLook {
 	const indent = properties.get("w:ind");
@@ -82,5 +92,6 @@ export function readParagraphLook(properties: Properties): ParagraphLook {
 		keepLines: isOn(properties.get("w:keepLines")),
 		widowControl: !properties.has("w:widowControl") || isOn(properties.get("w:widowControl")),
 		contextualSpacing: isOn(properties.get("w:contextualSpacing")),
+		outline: outlineOf(properties.get("w:outlineLvl")),
 	};
 }

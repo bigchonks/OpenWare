@@ -1,0 +1,20 @@
+import { ColoursDialog } from "../features/font/index.ts";
+import { LinkDialog } from "../features/links/index.ts";
+import { requestSave, SaveAsDialog } from "../features/save/index.ts";
+import { CellsDialog } from "../features/table-rows/index.ts";
+import { InsertTableDialog } from "../features/tables/index.ts";
+import { type Host, SaveChangesDialog } from "../features/workspace/index.ts";
+
+/** The dialogs of every feature, each shown while its feature asks for something. */
+export function Dialogs(props: { host: Host }) {
+	return (
+		<>
+			<SaveChangesDialog onSave={(next) => requestSave(props.host, next)} />
+			<SaveAsDialog host={props.host} />
+			<ColoursDialog />
+			<InsertTableDialog session={props.host.session} />
+			<CellsDialog session={props.host.session} />
+			<LinkDialog session={props.host.session} />
+		</>
+	);
+}

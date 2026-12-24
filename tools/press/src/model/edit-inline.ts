@@ -117,7 +117,7 @@ function joinTexts(parts: readonly XmlElement[]): XmlElement[] {
 }
 
 /** Runs of the same formatting next to each other as one run. */
-function joinRuns(elements: readonly XmlElement[]): XmlElement[] {
+export function joinRuns(elements: readonly XmlElement[]): XmlElement[] {
 	const joined: XmlElement[] = [];
 	for (const each of elements) {
 		const last = joined.at(-1);

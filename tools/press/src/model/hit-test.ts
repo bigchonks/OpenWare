@@ -56,6 +56,21 @@ function placeInLine(placed: PlacedLine, x: number): PressPlace {
 	};
 }
 
+/** The place before the character under a point, given the place nearest to it, or undefined where the point is on no character. */
+export function characterUnder(
+	layout: Layout,
+	place: PressPlace,
+	{ x }: PagePoint,
+): PressPlace | undefined {
+	const placed = lineAt(layout, place);
+	if (placed === undefined) return undefined;
+	const { line } = placed.box;
+	const at = x - placed.left;
+	const offset = offsetToX(line, place.offset) > at ? place.offset - 1 : place.offset;
+	const isOver = offset >= line.start && offset < line.end && at < offsetToX(line, offset + 1);
+	return isOver ? { ...place, offset } : undefined;
+}
+
 /** The place in an object's text at a point, or undefined where the object has no text. */
 export function placeInObject(object: PlacedObject, point: PagePoint): PressPlace | undefined {
 	const { lines } = object;

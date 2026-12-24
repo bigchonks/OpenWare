@@ -2,6 +2,7 @@ import type {
 	PressCell,
 	PressCellIn,
 	PressIn,
+	PressLink,
 	PressObject,
 	PressPage,
 	PressParagraph,
@@ -22,6 +23,7 @@ import { shownLooks } from "./format-text.ts";
 import { formattingMarks } from "./formatting-marks.ts";
 import { readInline } from "./inline.ts";
 import { type Layout, layOut, type PlacedLine, type PlacedObject } from "./layout.ts";
+import { linksIn } from "./links.ts";
 import type { LookedPiece } from "./looks.ts";
 import { lineAt } from "./movement.ts";
 import type { OpenDocument } from "./open-document.ts";
@@ -296,6 +298,13 @@ function fontBoxes() {
 	};
 }
 
+function linkStates(document: OpenDocument): PressLink[] {
+	return linksIn(document).map(({ paragraph, start, end, address, place, screenTip }) => ({
+		...{ in: paragraph.story.where, paragraph: paragraph.number, start },
+		...{ to: paragraph.number, end, address, place, screenTip },
+	}));
+}
+
 /** The state of the document that is open. */
 export function documentState() {
 	const layout = currentLayout();
@@ -315,6 +324,7 @@ export function documentState() {
 			.map(({ in: where, story }) => ({ in: where, blocks: blockStates(layout, story) })),
 		objects: orderedObjects(layout).map(objectState),
 		pages: pageStates(layout),
+		links: linkStates(document),
 		selection: selectionState(layout, selection()),
 		fontBoxes: fontBoxes(),
 		formattingMarks: formattingMarks(),

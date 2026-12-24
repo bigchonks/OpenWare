@@ -180,6 +180,11 @@ export function contentOf(paragraph: XmlElement): XmlElement[] {
 	return childElements(paragraph).filter((each) => each.name !== "w:pPr");
 }
 
+/** Elements that stand in a paragraph with all that stand in them, in the order of the text. */
+export function spansWithin(spans: readonly Span[]): Span[] {
+	return spans.flatMap((span) => [span, ...spansWithin(span.children)]);
+}
+
 /** Whether text can be typed inside an element without leaving it, as in a link. */
 export function takesText({ element }: Span): boolean {
 	return (

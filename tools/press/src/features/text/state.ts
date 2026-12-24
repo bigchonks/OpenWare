@@ -1,13 +1,14 @@
 import type { PressPlace, PressRange } from "@openware/tool-sdk/headless";
-import { createSignal } from "solid-js";
 import { choice, optionalText } from "../../model/arguments.ts";
+import { bookmarkNamed } from "../../model/bookmarks.ts";
 import {
 	nextCharacter,
 	nextWord,
 	previousCharacter,
 	previousWord,
 } from "../../model/boundaries.ts";
-import type { Command, Commands } from "../../model/command.ts";
+import type { Arguments, Command, Commands } from "../../model/command.ts";
+import { setCopied } from "../../model/copied.ts";
 import { applyEdit, currentDocument, mode, selection, typingFormat } from "../../model/document.ts";
 import type { Drawing } from "../../model/drawing.ts";
 import { emptyCells, replaceCells } from "../../model/edit-cells.ts";
@@ -232,11 +233,6 @@ const remove: Command = {
 
 export const commands: Commands = { "text.type": type, "text.delete": remove };
 
-/** The text cut or copied last, which Paste of the text's menu types: a page may not read the clipboard itself. */
-const [copied, setCopied] = createSignal("");
-
-export { copied };
-
 /** The selected text as it is copied, which Paste then types too. */
 export function copySelection(): string {
 	const selected = selection();
@@ -249,4 +245,24 @@ export function copySelection(): string {
 export function hasSelectedText(): boolean {
 	const selected = selection();
 	return selected.kind === "cells" || (selected.kind === "text" && !isEmpty(selected));
+}
+
+/** A link to a place in this document, as Copy Link to Location writes it. */
+const COPIED_PLACE = /^#(_Link\d{9})$/;
+
+/** The most characters of the text at a place that a link pasted to it shows. */
+const LONGEST_LINK_TEXT = 60;
+
+/** The command that pastes a text: a link to a place in this document is one that reads the text there, and any other text is typed. */
+export function pasteCommand(text: string): { command: string; args: Arguments } {
+	const [, place] = COPIED_PLACE.exec(text) ?? [];
+	const document = currentDocument();
+	const bookmark = place === undefined ? undefined : bookmarkNamed(document, place);
+	if (bookmark === undefined || selection().kind !== "text") {
+		return { command: "text.type", args: { text } };
+	}
+	const { start, end } = bookmark;
+	const marked = selectedText(document, { kind: "text", in: start.in, anchor: start, head: end });
+	const shown = [...marked].slice(0, LONGEST_LINK_TEXT).join("");
+	return { command: "insert.link", args: { place, text: shown } };
 }

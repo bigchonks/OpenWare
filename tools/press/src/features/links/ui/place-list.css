@@ -1,0 +1,37 @@
+.place-list__label,
+.place-list__heading {
+	margin: 0;
+	color: var(--openware-text-muted);
+	font-size: var(--openware-font-size-sm);
+}
+
+.place-list__heading {
+	padding: var(--openware-space-2) var(--openware-space-2) var(--openware-space-1);
+}
+
+.place-list__places {
+	block-size: 14rem;
+	margin-block-start: var(--openware-space-1);
+	padding: var(--openware-space-1);
+	overflow-y: auto;
+	background: var(--openware-surface-sunken);
+	border: 1px solid var(--openware-border-strong);
+	border-radius: var(--openware-radius);
+}
+
+.place-list__group {
+	min-inline-size: 0;
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+
+.place-list__option {
+	padding: var(--openware-space-1) var(--openware-space-2);
+	padding-inline-start: calc(
+		var(--openware-space-2) +
+		var(--place-depth) *
+		var(--openware-space-4)
+	);
+	overflow-wrap: anywhere;
+}

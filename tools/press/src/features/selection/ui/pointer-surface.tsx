@@ -1,7 +1,8 @@
 import type { HeadlessSession, PressCellIn, PressPlace } from "@openware/tool-sdk/headless";
 import { type JSX, onCleanup, onMount } from "solid-js";
-import { selection } from "../../../model/document.ts";
+import { currentDocument, selection } from "../../../model/document.ts";
 import {
+	characterUnder,
 	nearestCell,
 	type PagePoint,
 	placeAtPoint,
@@ -10,6 +11,7 @@ import {
 	tableEdgeAt,
 } from "../../../model/hit-test.ts";
 import type { PlacedObject } from "../../../model/layout.ts";
+import { linkAt } from "../../../model/links.ts";
 import { cellsApart, sameWhere } from "../../../model/places.ts";
 import { isEmpty } from "../../../model/selection.ts";
 import { currentLayout } from "../../../model/state.ts";
@@ -43,6 +45,18 @@ function objectUnder(event: MouseEvent, page: number): PlacedObject | undefined 
 function placeAt(point: PagePoint, within: PlacedObject | undefined): PressPlace | undefined {
 	if (within !== undefined) return placeInObject(within, point);
 	return placeAtPoint(currentLayout(), point);
+}
+
+/** The place in the link under a point, given the place nearest to it, or undefined where no link is. */
+function placeInLink(point: PagePoint, nearest: PressPlace): PressPlace | undefined {
+	const place = characterUnder(currentLayout(), nearest, point);
+	if (place === undefined) return undefined;
+	return linkAt(currentDocument(), place) === undefined ? undefined : place;
+}
+
+/** Whether a click follows the link it is on: one with Ctrl held, or Command on macOS. */
+function followsLinks(event: MouseEvent): boolean {
+	return event.button === 0 && !event.shiftKey && (event.ctrlKey || event.metaKey);
 }
 
 /** Whether a point is left of the page's text, where a click selects a line. */
@@ -93,12 +107,14 @@ function keepsSelection(event: MouseEvent): boolean {
 class PointerSelection {
 	private readonly surface: HTMLElement;
 	private readonly session: HeadlessSession;
+	private readonly followLink: () => void;
 	/** Ends the dragging that is under way. */
 	private dragging = new AbortController();
 
-	constructor(surface: HTMLElement, session: HeadlessSession) {
+	constructor(surface: HTMLElement, session: HeadlessSession, followLink: () => void) {
 		this.surface = surface;
 		this.session = session;
+		this.followLink = followLink;
 	}
 
 	press(event: MouseEvent): void {
@@ -112,6 +128,7 @@ class PointerSelection {
 			return;
 		}
 		const place = placeAt(point, object);
+		if (place !== undefined && this.pressLink(event, point, place)) return;
 		if (place !== undefined) {
 			this.clickText(event, place, object === undefined && isInMargin(point, place));
 			if (event.button === 0 && event.detail === 1) this.startDragging(object);
@@ -120,6 +137,16 @@ class PointerSelection {
 
 	stop(): void {
 		this.dragging.abort();
+	}
+
+	/** Puts the cursor in the link under the pointer and follows it, or leaves that to the menu of the right button. Tells whether it did either. */
+	private pressLink(event: MouseEvent, point: PagePoint, nearest: PressPlace): boolean {
+		if (event.button !== 2 && !followsLinks(event)) return false;
+		const place = placeInLink(point, nearest);
+		if (place === undefined) return false;
+		void this.session.run("text.place", { ...place });
+		if (event.button === 0) this.followLink();
+		return true;
 	}
 
 	private clickText(event: MouseEvent, place: PressPlace, isBesideLine: boolean): void {
@@ -131,9 +158,11 @@ class PointerSelection {
 	}
 
 	private clickObject(event: MouseEvent, object: PlacedObject): void {
-		const adds = event.shiftKey || event.ctrlKey || event.metaKey;
+		const follows = object.drawing.link !== null && followsLinks(event);
+		const adds = !follows && (event.shiftKey || event.ctrlKey || event.metaKey);
 		const mode = adds ? "toggle" : "single";
 		void this.session.run("object.select", { objects: [object.drawing.name], mode });
+		if (follows) this.followLink();
 	}
 
 	/** Selects the row or column beside the pointer, and as many as it is dragged along. */
@@ -171,11 +200,17 @@ class PointerSelection {
 }
 
 /** Puts the cursor where the pages, its children, are clicked, and selects text and objects with the pointer. */
-export function PointerSurface(props: { session: HeadlessSession; children: JSX.Element }) {
+export function PointerSurface(props: {
+	session: HeadlessSession;
+	/** Follows the link at the cursor or on the selected object. */
+	onFollowLink: () => void;
+	children: JSX.Element;
+}) {
 	let surface: HTMLDivElement | undefined;
 	let pointer: PointerSelection | undefined;
 	onMount(() => {
-		if (surface !== undefined) pointer = new PointerSelection(surface, props.session);
+		if (surface === undefined) return;
+		pointer = new PointerSelection(surface, props.session, () => props.onFollowLink());
 	});
 	onCleanup(() => pointer?.stop());
 	const onMouseDown = (event: MouseEvent) => {

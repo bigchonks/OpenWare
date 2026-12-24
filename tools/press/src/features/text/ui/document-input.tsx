@@ -8,7 +8,7 @@ import { pressedKeys } from "../../../shared/pressed-keys.ts";
 import { t } from "../../../text.ts";
 import { inputCommand } from "../logic/input-command.ts";
 import { keyCommand } from "../logic/key-command.ts";
-import { asksWhatToDelete, copySelection, hasSelectedText } from "../state.ts";
+import { asksWhatToDelete, copySelection, hasSelectedText, pasteCommand } from "../state.ts";
 import { TextMenu } from "./text-menu.tsx";
 import "./document-input.css";
 
@@ -57,7 +57,9 @@ function clipboardHandlers(session: HeadlessSession) {
 	const onPaste = (event: ClipboardEvent) => {
 		event.preventDefault();
 		const text = event.clipboardData?.getData("text/plain") ?? "";
-		if (text !== "") void session.run("text.type", { text });
+		if (text === "") return;
+		const { command, args } = pasteCommand(text);
+		void session.run(command, args);
 	};
 	return { onCopy, onCut, onPaste };
 }

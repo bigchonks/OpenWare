@@ -3,38 +3,24 @@ import type { HeadlessSession } from "@openware/tool-sdk/headless";
 import { createMemo, onCleanup, onMount, Show } from "solid-js";
 import { alignmentActions } from "../features/alignment/index.ts";
 import { breakActions } from "../features/breaks/index.ts";
-import { ColoursDialog, FontToolbar, fontActions } from "../features/font/index.ts";
-import { formattingMarksAction, LineMarks } from "../features/formatting-marks/index.ts";
+import { FontToolbar, fontActions } from "../features/font/index.ts";
+import { formattingMarksAction } from "../features/formatting-marks/index.ts";
 import { IndentMarkers, indentActions } from "../features/indents/index.ts";
+import { linkActions, linking } from "../features/links/index.ts";
 import { pageSetupActions } from "../features/margins/index.ts";
 import { HorizontalRuler, rulerAction, rulerShown } from "../features/ruler-gridlines/index.ts";
-import { openSaveAs, requestSave, SaveAsDialog, savingAs } from "../features/save/index.ts";
-import { PointerSurface, SelectionLayer } from "../features/selection/index.ts";
+import { openSaveAs, requestSave, savingAs } from "../features/save/index.ts";
 import { spacingActions } from "../features/spacing/index.ts";
-import {
-	askWhatToDelete,
-	CellsDialog,
-	changingCells,
-	InsertButtons,
-	tableRowActions,
-} from "../features/table-rows/index.ts";
-import { TableHandles, tableSelectMenu } from "../features/table-select/index.ts";
-import {
-	InsertTableDialog,
-	insertingTable,
-	isInTable,
-	tableActions,
-} from "../features/tables/index.ts";
-import { DocumentInput } from "../features/text/index.ts";
+import { changingCells, tableRowActions } from "../features/table-rows/index.ts";
+import { tableSelectMenu } from "../features/table-select/index.ts";
+import { insertingTable, isInTable, tableActions } from "../features/tables/index.ts";
 import { ModeSelect } from "../features/track-changes/index.ts";
 import { UndoButtons, undoActions } from "../features/undo/index.ts";
 import {
-	DocumentPages,
 	type Host,
 	ProblemAlert,
 	requestNew,
 	requestOpen,
-	SaveChangesDialog,
 	StatusBar,
 } from "../features/workspace/index.ts";
 import type { PressSessionState } from "../headless.ts";
@@ -42,8 +28,10 @@ import { documentName } from "../model/document.ts";
 import type { MenuAction } from "../model/menu-action.ts";
 import { MenuButton } from "../shared/ui/menu-button.tsx";
 import { t } from "../text.ts";
+import { Dialogs } from "./dialogs.tsx";
 import { ParagraphToolbar } from "./paragraph-toolbar.tsx";
 import { Shortcuts } from "./shortcuts.tsx";
+import { Workspace } from "./workspace.tsx";
 import "./frame.css";
 
 /** The File menu's actions. */
@@ -100,6 +88,11 @@ function formatMenu({ font, alignment, spacing, indents, marks }: FormatActions)
 	];
 }
 
+/** Whether a dialog is open that shows the problems with its settings itself. */
+function isAsking(): boolean {
+	return savingAs() || insertingTable() || changingCells() !== null || linking() !== null;
+}
+
 /** The whole tool, from the menu bar down to the status bar. Every command it runs goes through `session`. */
 export function Frame(props: { openware: Openware; session: HeadlessSession<PressSessionState> }) {
 	const host: Host = {
@@ -126,6 +119,8 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Pres
 	const breaks = createMemo(() => breakActions(props.session, state()));
 	const pageSetup = createMemo(() => pageSetupActions(props.session, state()));
 	const tables = createMemo(() => tableActions(props.session, state()));
+	const links = createMemo(() => linkActions(props.session, state()));
+	const contextMenu = () => [...links().context(), ...(isInTable() ? tableRows().context() : [])];
 	const tableSelect = tableSelectMenu(props.session);
 	const tableRows = createMemo(() => tableRowActions(props.session, state()));
 	const tableMenu = () => [tableSelect, ...tableRows().menu, ...tables().menu];
@@ -145,7 +140,10 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Pres
 			<div class="press-frame__menus">
 				<MenuButton label={t("menu.file")} actions={Object.values(file())} />
 				<MenuButton label={t("menu.edit")} actions={[...undoing().menu, select]} />
-				<MenuButton label={t("menu.insert")} actions={[breaks().insert, tables().insert]} />
+				<MenuButton
+					label={t("menu.insert")}
+					actions={[breaks().insert, tables().insert, links().insert]}
+				/>
 				<MenuButton label={t("menu.format")} actions={format()} />
 				<MenuButton label={t("menu.layout")} actions={[breaks().menu, ...pageSetup()]} />
 				<MenuButton label={t("menu.view")} actions={[rulerAction()]} />
@@ -174,7 +172,7 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Pres
 					</button>
 				</div>
 			</div>
-			<Show when={!savingAs() && !insertingTable() && changingCells() === null}>
+			<Show when={!isAsking()}>
 				<ProblemAlert />
 			</Show>
 			<Show when={rulerShown()}>
@@ -182,32 +180,9 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Pres
 					<IndentMarkers session={props.session} />
 				</HorizontalRuler>
 			</Show>
-			<div class="press-frame__workspace">
-				<DocumentInput
-					session={props.session}
-					menu={isInTable() ? tableRows().context() : []}
-					onDeleteCells={askWhatToDelete}
-				>
-					<PointerSurface session={props.session}>
-						<DocumentPages
-							layer={(page) => (
-								<>
-									<SelectionLayer page={page} />
-									<TableHandles session={props.session} page={page} />
-									<InsertButtons session={props.session} page={page} />
-								</>
-							)}
-							lineLayer={(placed) => <LineMarks placed={placed()} />}
-						/>
-					</PointerSurface>
-				</DocumentInput>
-			</div>
+			<Workspace session={props.session} menu={contextMenu()} />
 			<StatusBar status={state().status} />
-			<SaveChangesDialog onSave={(next) => requestSave(host, next)} />
-			<SaveAsDialog host={host} />
-			<ColoursDialog />
-			<InsertTableDialog session={props.session} />
-			<CellsDialog session={props.session} />
+			<Dialogs host={host} />
 			<Shortcuts
 				actions={[
 					file(),
@@ -219,6 +194,7 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Pres
 					indents(),
 					{ marks: marks() },
 					breaks().keys,
+					links().keys,
 				].flatMap((each) => Object.values<MenuAction>(each))}
 			/>
 		</main>

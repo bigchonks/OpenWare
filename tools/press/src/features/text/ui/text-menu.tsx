@@ -1,11 +1,12 @@
 import type { HeadlessSession } from "@openware/tool-sdk/headless";
 import { onCleanup, onMount } from "solid-js";
+import { copied } from "../../../model/copied.ts";
 import { mode } from "../../../model/document.ts";
 import type { MenuAction } from "../../../model/menu-action.ts";
 import { focusDocument } from "../../../shared/focus-document.ts";
 import { MenuList } from "../../../shared/ui/menu-list.tsx";
 import { t } from "../../../text.ts";
-import { copied, hasSelectedText } from "../state.ts";
+import { hasSelectedText, pasteCommand } from "../state.ts";
 import "./text-menu.css";
 
 /** A point of the window, in CSS pixels. */
@@ -24,7 +25,10 @@ export function TextMenu(props: {
 }) {
 	let root: HTMLDivElement | undefined;
 	const isViewing = () => mode() === "Viewing";
-	const paste = () => void props.session.run("text.type", { text: copied() });
+	const paste = () => {
+		const { command, args } = pasteCommand(copied());
+		void props.session.run(command, args);
+	};
 	/** The browser hands the document its cut or copy event, which puts the text on the clipboard. */
 	const actions = (): MenuAction[] => [
 		{

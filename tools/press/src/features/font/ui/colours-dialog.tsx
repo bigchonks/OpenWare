@@ -1,5 +1,6 @@
-import { createEffect, createSignal, createUniqueId, For, Show } from "solid-js";
+import { createEffect, createSignal, createUniqueId, Show } from "solid-js";
 import { DialogButtons } from "../../../shared/ui/dialog-buttons.tsx";
+import { DialogTabs } from "../../../shared/ui/dialog-tabs.tsx";
 import { t } from "../../../text.ts";
 import { closeColours, colourRequest } from "../state.ts";
 import { CustomColour } from "./custom-colour.tsx";
@@ -26,7 +27,6 @@ export function ColoursDialog() {
 	const [colour, setColour] = createSignal("#000000");
 	const id = createUniqueId();
 	let dialog: HTMLDialogElement | undefined;
-	let tabs: HTMLDivElement | undefined;
 	createEffect(() => {
 		const request = colourRequest();
 		if (request === null) {
@@ -41,12 +41,6 @@ export function ColoursDialog() {
 		closeColours();
 		request?.choose(colour());
 	};
-	const onTabKey = (event: KeyboardEvent) => {
-		if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
-		event.preventDefault();
-		setTab(tab() === "standard" ? "custom" : "standard");
-		tabs?.querySelector<HTMLElement>("[aria-selected='true']")?.focus();
-	};
 	return (
 		<dialog
 			ref={dialog}
@@ -56,25 +50,13 @@ export function ColoursDialog() {
 		>
 			<div class="colours-dialog__content">
 				<h2 id={`${id}-title`}>{t("colours.title")}</h2>
-				<div ref={tabs} class="colours-dialog__tabs" role="tablist" aria-labelledby={`${id}-title`}>
-					<For each={TABS}>
-						{(each) => (
-							<button
-								type="button"
-								role="tab"
-								id={`${id}-${each}`}
-								class="quiet"
-								aria-selected={tab() === each}
-								aria-controls={`${id}-panel`}
-								tabindex={tab() === each ? 0 : -1}
-								onClick={() => setTab(each)}
-								onKeyDown={onTabKey}
-							>
-								{t(`colours.${each}`)}
-							</button>
-						)}
-					</For>
-				</div>
+				<DialogTabs
+					id={id}
+					labelledBy={`${id}-title`}
+					tabs={TABS.map((key) => ({ key, label: t(`colours.${key}`) }))}
+					chosen={tab()}
+					onChoose={setTab}
+				/>
 				<div id={`${id}-panel`} role="tabpanel" aria-labelledby={`${id}-${tab()}`}>
 					<Show when={colourRequest()}>
 						<Show

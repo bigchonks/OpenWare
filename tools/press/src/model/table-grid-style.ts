@@ -1,20 +1,12 @@
-import { ensurePart } from "./ensure-part.ts";
+import { ensureStyle } from "./ensure-style.ts";
 import type { OpenDocument } from "./open-document.ts";
-import { type OfficePackage, readPart, withPart } from "./package.ts";
-import { booleanAttribute, childElements, element, withChildren, type XmlElement } from "./xml.ts";
+import type { OfficePackage } from "./package.ts";
+import { element, type XmlElement } from "./xml.ts";
 
 /** The style of a new table, as the state and files name it. */
 const NAME = "Table Grid";
-const ID = "TableGrid";
 
 const SIDES = ["top", "left", "bottom", "right", "insideH", "insideV"];
-
-/** The id of the style that tables have when they name none. */
-function defaultTableStyle(styles: readonly XmlElement[]): string | undefined {
-	return styles.find(
-		(style) => style.attributes["w:type"] === "table" && booleanAttribute(style, "w:default"),
-	)?.attributes["w:styleId"];
-}
 
 /** Lines of half a point round every cell, and paragraphs without space between them. */
 function tableGrid(id: string, base: string | undefined): XmlElement {
@@ -30,25 +22,10 @@ function tableGrid(id: string, base: string | undefined): XmlElement {
 	]);
 }
 
-/** An id that no style has yet. */
-function freeId(styles: readonly XmlElement[]): string {
-	const taken = new Set(styles.map((style) => style.attributes["w:styleId"]));
-	let id = ID;
-	for (let number = 1; taken.has(id); number += 1) id = `${ID}${number}`;
-	return id;
-}
-
 /** The id of the Table Grid style, and the document's package, with the style where it had none. */
-export function withTableGrid({ pack, main, looks }: OpenDocument): {
+export function withTableGrid(document: OpenDocument): {
 	readonly pack: OfficePackage;
 	readonly id: string;
 } {
-	const known = looks.styles.idNamed(NAME);
-	if (known !== undefined) return { pack, id: known };
-	const { pack: holder, path } = ensurePart(pack, main, "styles");
-	const root = readPart(holder, path);
-	const styles = childElements(root).filter(({ name }) => name === "w:style");
-	const id = freeId(styles);
-	const added = withChildren(root, [...root.children, tableGrid(id, defaultTableStyle(styles))]);
-	return { pack: withPart(holder, path, added), id };
+	return ensureStyle(document, { name: NAME, type: "table", write: tableGrid });
 }

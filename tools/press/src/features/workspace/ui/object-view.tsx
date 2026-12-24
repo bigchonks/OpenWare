@@ -1,6 +1,7 @@
 import { For, type JSX, Show } from "solid-js";
 import type { Drawing } from "../../../model/drawing.ts";
 import type { PlacedObject } from "../../../model/layout.ts";
+import { linkText } from "../../../model/link-target.ts";
 import { points } from "../../../shared/points.ts";
 import type { LineLayer } from "./line-view.tsx";
 import { ObjectShape } from "./object-shape.tsx";
@@ -24,11 +25,17 @@ function DrawingView(props: { drawing: Drawing; origin: Corner; children?: JSX.E
 		height: points(props.drawing.height),
 		transform: `rotate(${props.drawing.rotation}deg)`,
 	});
+	/** What the pointer shows over an object with a link. */
+	const tip = () => {
+		const { link } = props.drawing;
+		return link === null ? undefined : (link.screenTip ?? linkText(link));
+	};
 	return (
 		<Show when={!props.drawing.hidden}>
 			<fieldset
 				class="object-view"
 				aria-label={props.drawing.name}
+				title={tip()}
 				data-object={props.drawing.name}
 				style={place()}
 			>

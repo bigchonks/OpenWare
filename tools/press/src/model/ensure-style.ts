@@ -1,0 +1,44 @@
+import { ensurePart } from "./ensure-part.ts";
+import type { OpenDocument } from "./open-document.ts";
+import { type OfficePackage, readPart, withPart } from "./package.ts";
+import { booleanAttribute, childrenNamed, withChildren, type XmlElement } from "./xml.ts";
+
+/** A built-in style that a document gets once something uses it. */
+export interface NeededStyle {
+	/** Its name as the state and files write it. */
+	readonly name: string;
+	readonly type: "character" | "table";
+	/** Writes it with an id, based on the style with the id `base`, if any. */
+	write(id: string, base: string | undefined): XmlElement;
+}
+
+/** The id of the style that text or tables have when they name none. */
+function defaultStyle(styles: readonly XmlElement[], type: string): string | undefined {
+	return styles.find(
+		(style) => style.attributes["w:type"] === type && booleanAttribute(style, "w:default"),
+	)?.attributes["w:styleId"];
+}
+
+/** An id for a style named `name` that no style has yet. */
+function freeId(styles: readonly XmlElement[], name: string): string {
+	const taken = new Set(styles.map((style) => style.attributes["w:styleId"]));
+	const usual = name.replaceAll(" ", "");
+	let id = usual;
+	for (let number = 1; taken.has(id); number += 1) id = `${usual}${number}`;
+	return id;
+}
+
+/** The id of a style, and the document's package, with the style where it had none. */
+export function ensureStyle(
+	{ pack, main, looks }: OpenDocument,
+	{ name, type, write }: NeededStyle,
+): { readonly pack: OfficePackage; readonly id: string } {
+	const known = looks.styles.idNamed(name);
+	if (known !== undefined) return { pack, id: known };
+	const { pack: holder, path } = ensurePart(pack, main, "styles");
+	const root = readPart(holder, path);
+	const styles = childrenNamed(root, "w:style");
+	const id = freeId(styles, name);
+	const added = write(id, defaultStyle(styles, type));
+	return { pack: withPart(holder, path, withChildren(root, [...root.children, added])), id };
+}

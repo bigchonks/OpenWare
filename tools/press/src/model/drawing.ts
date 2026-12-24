@@ -9,6 +9,7 @@ import {
 	readLine,
 	referencedFill,
 } from "./fill.ts";
+import { type LinkTarget, readLinkTarget } from "./link-target.ts";
 import { pointsOf } from "./units.ts";
 import {
 	booleanAttribute,
@@ -44,6 +45,10 @@ export interface Drawing
 	extends Pick<PressObject, "name" | "kind" | "width" | "height" | "rotation" | "flipH" | "flipV"> {
 	/** The w:drawing, or in a group the element that draws it. */
 	readonly element: XmlElement;
+	/** The element that holds its name, such as a wp:docPr. */
+	readonly names: XmlElement | undefined;
+	/** The link on it, or null for none. */
+	readonly link: LinkTarget | null;
 	readonly wrapping: PressWrapping;
 	readonly fill: DrawnFill;
 	readonly line: DrawnLine;
@@ -171,9 +176,19 @@ function scaleOf(frame: XmlElement | undefined, corner: { left: number; top: num
 	return { ...corner, ...from, x: ratio("cx"), y: ratio("cy") };
 }
 
-/** The names of an object and whether it is hidden. */
-function readNames(names: XmlElement | undefined) {
+/** The link on an object whose name an element holds. */
+function readLink(names: XmlElement | undefined, { links }: DrawingContext): LinkTarget | null {
+	const link = findChild(names, "a:hlinkClick");
+	if (link === undefined) return null;
+	const { "r:id": id = "", tooltip } = link.attributes;
+	return readLinkTarget({ target: links.get(id), tooltip });
+}
+
+/** The names of an object, whether it is hidden and the link on it. */
+function readNames(names: XmlElement | undefined, context: DrawingContext) {
 	return {
+		names,
+		link: readLink(names, context),
 		name: names?.attributes.name ?? "",
 		altText: names?.attributes.descr ?? "",
 		hidden: booleanAttribute(names, "hidden") ?? false,
@@ -198,7 +213,7 @@ function readChild(graphic: XmlElement, scale: Scale, around: Around): Drawing {
 	const isGroup = kindOf(graphic) === "group";
 	return {
 		...readLook(graphic, trail, around.context),
-		...readNames(findChild(graphic, paths?.names ?? "")),
+		...readNames(findChild(graphic, paths?.names ?? ""), around.context),
 		...around.outer,
 		...corner,
 		element: graphic,
@@ -274,7 +289,7 @@ export function readDrawing(drawing: XmlElement, context: DrawingContext): Drawi
 	const holds = look.kind === "group" || look.kind === "canvas";
 	return {
 		...look,
-		...readNames(findChild(frame, "wp:docPr")),
+		...readNames(findChild(frame, "wp:docPr"), context),
 		...outer,
 		element: drawing,
 		left: 0,

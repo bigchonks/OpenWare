@@ -1,0 +1,12 @@
+.screen-tip-dialog {
+	inline-size: min(24rem, 100%);
+}
+
+.screen-tip-dialog__form {
+	display: grid;
+	gap: var(--openware-space-3);
+}
+
+.screen-tip-dialog h2 {
+	margin: 0;
+}

@@ -64,7 +64,7 @@ class DocumentLooks implements Looks {
 	private readonly pack: OfficePackage;
 	private readonly paragraphs = new Map<string, WeakMap<XmlElement, ParagraphData>>();
 	private readonly drawings = new WeakMap<XmlElement, Drawing | undefined>();
-	private readonly images = new Map<string, DrawingContext>();
+	private readonly contexts = new Map<string, DrawingContext>();
 
 	constructor(pack: OfficePackage, parts: Parts) {
 		const read = (path: string | undefined) =>
@@ -97,15 +97,18 @@ class DocumentLooks implements Looks {
 	}
 
 	private contextOf(part: string): DrawingContext {
-		const known = this.images.get(part);
+		const known = this.contexts.get(part);
 		if (known !== undefined) return known;
-		const images = relationshipsOf(this.pack, part).filter((each) => each.kind === "image");
+		const relationships = Map.groupBy(relationshipsOf(this.pack, part), ({ kind }) => kind);
+		const targets = (kind: string) =>
+			new Map((relationships.get(kind) ?? []).map(({ id, target }) => [id, target]));
 		const context = {
 			theme: this.theme,
 			map: COLOUR_MAP,
-			images: new Map(images.map((each) => [each.id, each.target])),
+			images: targets("image"),
+			links: targets("hyperlink"),
 		};
-		this.images.set(part, context);
+		this.contexts.set(part, context);
 		return context;
 	}
 
