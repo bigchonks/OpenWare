@@ -38,6 +38,14 @@ function ButtonFace(props: {
 	);
 }
 
+/** Closes an open menu on Tab, which moves the focus on by itself, or on Escape, where `close` puts it back on the button. */
+function closeOnKey(event: KeyboardEvent, leave: () => void, close: () => void): void {
+	if (event.key === "Tab") leave();
+	if (event.key !== "Escape") return;
+	event.preventDefault();
+	close();
+}
+
 /** A menu of the menu bar, or with `icon` of a toolbar: a button that opens a list of actions (the WAI-ARIA menu button). */
 export function MenuButton(props: {
 	label: string;
@@ -55,6 +63,11 @@ export function MenuButton(props: {
 	const close = () => {
 		setOpen(false);
 		trigger?.focus();
+	};
+	const show = () => {
+		// Not every browser focuses a clicked button, and a menu whose items are all disabled leaves the focus here.
+		trigger?.focus();
+		setOpen(true);
 	};
 	const choose = (action: MenuAction) => {
 		close();
@@ -74,7 +87,7 @@ export function MenuButton(props: {
 			aria-haspopup="menu"
 			aria-expanded={open()}
 			aria-controls={open() ? id : undefined}
-			onClick={() => (open() ? close() : setOpen(true))}
+			onClick={() => (open() ? close() : show())}
 			{...own}
 		>
 			<ButtonFace label={props.label} icon={props.icon} hasArrow={props.hasArrow} />
@@ -85,7 +98,7 @@ export function MenuButton(props: {
 			ref={root}
 			class="menu"
 			role="none"
-			onKeyDown={(event) => event.key === "Tab" && setOpen(false)}
+			onKeyDown={(event) => open() && closeOnKey(event, () => setOpen(false), close)}
 		>
 			<Show
 				when={props.icon}

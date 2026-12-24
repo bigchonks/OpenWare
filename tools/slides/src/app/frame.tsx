@@ -44,7 +44,7 @@ import { GALLERY, galleryName, type ShapeId } from "../model/shape-gallery.ts";
 import { taskPane } from "../model/task-pane.ts";
 import { t } from "../text.ts";
 import { DrawingToolbar } from "./drawing-toolbar.tsx";
-import { EditorPane } from "./editor-pane.tsx";
+import { EditorPane, type OrderActions } from "./editor-pane.tsx";
 import { FontToolbar } from "./font-toolbar.tsx";
 import { FormatShapePane } from "./format-shape-pane.tsx";
 import { IconButton } from "./icon-button.tsx";
@@ -385,8 +385,28 @@ function BulletSample(props: { text: string }) {
 	);
 }
 
-/** What the Arrange menu offers. */
-function arrangeMenu({ session }: Host, isDisabled: (command: string) => boolean): MenuEntry[] {
+/** The actions that move objects in the drawing order, as the Arrange menu and an object's menu show them. */
+function orderActions({ session }: Host, isDisabled: (command: string) => boolean): OrderActions {
+	const action = (label: string, command: string, shortcut: string): MenuAction => ({
+		label,
+		shortcut,
+		disabled: isDisabled(command),
+		run: () => runCommand(session, command),
+	});
+	return {
+		toFront: action(t("arrange.bring-to-front"), "arrange.bring-to-front", "Ctrl+Shift+]"),
+		forward: action(t("arrange.bring-forward"), "arrange.bring-forward", "Ctrl+]"),
+		toBack: action(t("arrange.send-to-back"), "arrange.send-to-back", "Ctrl+Shift+["),
+		backward: action(t("arrange.send-backward"), "arrange.send-backward", "Ctrl+["),
+	};
+}
+
+/** What the Arrange menu offers, from the actions on the drawing order that an object's menu shows too. */
+function arrangeMenu(
+	{ session }: Host,
+	order: OrderActions,
+	isDisabled: (command: string) => boolean,
+): MenuEntry[] {
 	const action = (label: string, command: string): MenuAction => ({
 		label,
 		disabled: isDisabled(command),
@@ -405,7 +425,13 @@ function arrangeMenu({ session }: Host, isDisabled: (command: string) => boolean
 		moreOptions,
 	];
 	return [
+		...Object.values(order),
+		unavailable(t("arrange.group")),
+		unavailable(t("arrange.ungroup")),
+		unavailable(t("arrange.regroup")),
+		{ label: t("arrange.align"), disabled: true, items: [] },
 		{ label: t("arrange.rotate"), disabled: isDisabled("arrange.rotate-right"), items: rotations },
+		unavailable(t("arrange.selection-pane")),
 	];
 }
 
@@ -522,6 +548,11 @@ function frameKeys({ session }: Host, isDisabled: (command: string) => boolean):
 	];
 }
 
+/** The actions of groups that name each of theirs. */
+function actionsIn(...groups: readonly Readonly<Record<string, MenuAction>>[]): MenuAction[] {
+	return groups.flatMap((group) => Object.values(group));
+}
+
 /** The dialogs that commands and questions open. */
 function Dialogs(props: { host: Host }) {
 	return (
@@ -631,6 +662,7 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Slid
 	const slides = createMemo(() => slideActions(host, isDisabled));
 	const text = createMemo(() => textActions(host, new Set(state().pressed), isDisabled));
 	const alignments = createMemo(() => alignmentActions(host, new Set(state().pressed), isDisabled));
+	const order = createMemo(() => orderActions(host, isDisabled));
 	const galleries = () => galleryMenus(host, isDisabled("paragraph.bullets"));
 	const fills = createMemo(() => fillActions(host, isDisabled));
 	const shapes = createMemo(() => shapeMenus(host, isDisabled));
@@ -650,7 +682,7 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Slid
 					edit: [selectAll()],
 					slide: Object.values(slides()),
 					format: formats(),
-					arrange: arrangeMenu(host, isDisabled),
+					arrange: arrangeMenu(host, order(), isDisabled),
 					insert: insertMenu(shapes(), textBox()),
 				}}
 			/>
@@ -677,7 +709,7 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Slid
 					entries={[slides().add, slides().duplicate, slides().remove, slides().hide]}
 					isDisabled={isDisabled}
 				/>
-				<EditorPane session={props.session} lists={galleries()} />
+				<EditorPane session={props.session} lists={galleries()} order={order()} />
 				<FormatShapePane
 					session={props.session}
 					colours={[...fills().colours, fills().more, fills().eyedropper]}
@@ -687,12 +719,9 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Slid
 			<Dialogs host={host} />
 			<Shortcuts
 				actions={[
-					...Object.values(files()),
+					...actionsIn(files(), text().font, alignments(), text().lists, order()),
 					slides().add,
 					selectAll(),
-					...Object.values(text().font),
-					...Object.values(alignments()),
-					...Object.values(text().lists),
 					...frameKeys(host, isDisabled),
 				]}
 			/>

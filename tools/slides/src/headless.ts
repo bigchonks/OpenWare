@@ -3,6 +3,7 @@ import { commands as bullets, pressedLists } from "./features/bullets/state.ts";
 import { commands as fill } from "./features/fill/state.ts";
 import { commands as font, fontState, resetColours } from "./features/font/state.ts";
 import { commands as formatPane } from "./features/format-pane/state.ts";
+import { commands as order } from "./features/order/state.ts";
 import { commands as paragraph, pressedAlignments } from "./features/paragraph/state.ts";
 import { commands as rotate } from "./features/rotate/state.ts";
 import { commands as save, savePresentation } from "./features/save/state.ts";
@@ -45,6 +46,7 @@ const COMMANDS = new Map<string, Command>(
 		...fill,
 		...formatPane,
 		...rotate,
+		...order,
 		...shapes,
 		"dialog.settings": { run: dialogSettings },
 	}),

@@ -2,15 +2,9 @@ import { listen } from "../../../model/listen.ts";
 import { findObject, selectedObjects } from "../../../model/object-selection.ts";
 import { promptOf } from "../../../model/prompt.ts";
 import { runCommand, type Session } from "../../../model/session.ts";
+import { objectNamesAt } from "../../../shared/object-names-at.ts";
 import { clickMode } from "../logic/click-mode.ts";
 import { clickedName } from "../logic/clicked-name.ts";
-
-/** The names of the objects at an element of the slide, from the innermost to the group around them all. */
-function objectsAt(target: Element | null): string[] {
-	const object = target?.closest<HTMLElement>("[data-object]");
-	if (!object) return [];
-	return [object.dataset.object ?? "", ...objectsAt(object.parentElement)];
-}
 
 /** Whether a click on `target` puts the text cursor in the object: on one of its lines, or anywhere in an empty placeholder. */
 function startsEditing(name: string, target: Element): boolean {
@@ -36,7 +30,7 @@ export function ObjectClicks(props: { session: Session; region: HTMLElement | un
 	};
 	const press = (event: MouseEvent) => {
 		const target = event.target as Element;
-		const under = objectsAt(target);
+		const under = objectNamesAt(target);
 		const [object] = under;
 		if (object === undefined || isBrowsers(event.button, target)) return;
 		if (clickMode(event) === "toggle" || !startsEditing(object, target)) select(event, under);

@@ -132,7 +132,7 @@ function objectKind(shape: XmlElement): SlidesObjectKind {
 }
 
 /** The shape to read: itself, or the one that an mc:AlternateContent offers first. */
-function chosenShape(shape: XmlElement): XmlElement {
+export function chosenShape(shape: XmlElement): XmlElement {
 	if (shape.name !== "mc:AlternateContent") return shape;
 	const offered = childElements(shape).flatMap(childElements);
 	return offered.find((each) => identityOf(each) !== undefined) ?? shape;

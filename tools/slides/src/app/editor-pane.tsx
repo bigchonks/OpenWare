@@ -1,3 +1,4 @@
+import { createSignal } from "solid-js";
 import { Eyedropper } from "../features/font/index.ts";
 import { paragraphDialog } from "../features/paragraph/index.ts";
 import { RotationDrag } from "../features/rotate/index.ts";
@@ -12,10 +13,17 @@ import {
 	TextEditing,
 } from "../features/text/index.ts";
 import { SlideEditor } from "../features/workspace/index.ts";
-import type { Session } from "../model/session.ts";
+import { selectedObjects } from "../model/object-selection.ts";
+import { runCommand, type Session } from "../model/session.ts";
+import { objectNamesAt } from "../shared/object-names-at.ts";
 import { t } from "../text.ts";
 import { ContextMenu } from "./context-menu.tsx";
 import type { MenuAction, MenuEntry } from "./menu-list.tsx";
+
+/** The actions that move the selected objects in the drawing order. */
+export type OrderActions = Readonly<
+	Record<"toFront" | "forward" | "toBack" | "backward", MenuAction>
+>;
 
 /** An item whose feature Slides does not have yet, so it never applies. */
 function unavailable(label: string): MenuAction {
@@ -47,15 +55,54 @@ function textActions(session: Session, lists: readonly MenuEntry[]): MenuEntry[]
 	];
 }
 
-/** The slide editor, where clicks, drags and keys select objects and edit their text, with the menu of the text being edited. `lists` are what that menu offers for bullets and numbering. */
-export function EditorPane(props: { session: Session; lists: readonly MenuEntry[] }) {
-	const isEditedText = (target: Element) => target.closest("[contenteditable]") !== null;
+/** What a right-click on an object offers. */
+function objectActions({ toFront, forward, toBack, backward }: OrderActions): MenuEntry[] {
+	return [
+		{ label: toFront.label, items: [toFront, forward] },
+		{ label: toBack.label, items: [toBack, backward] },
+	];
+}
+
+/** Selects the object a right-click falls on, or the group around it, unless it is selected. Gives whether it falls on one. */
+function pickObject(session: Session, target: Element): boolean {
+	const under = objectNamesAt(target);
+	const selected = new Set(selectedObjects().map(({ name }) => name));
+	if (under.length === 0) return false;
+	if (!under.some((name) => selected.has(name))) {
+		runCommand(session, "object.select", { objects: under.slice(-1) });
+	}
+	return true;
+}
+
+/**
+ * The slide editor, where clicks, drags and keys select objects and edit their text, with the menus
+ * of the text being edited and of objects. `lists` are what the text's menu offers for bullets and
+ * numbering, and `order` what an object's does for the drawing order.
+ */
+export function EditorPane(props: {
+	session: Session;
+	lists: readonly MenuEntry[];
+	order: OrderActions;
+}) {
+	const [isOnText, setIsOnText] = createSignal(false);
+	let editor: HTMLElement | null = null;
+	const opensAt = (target: Element) => {
+		editor = target.closest("section");
+		setIsOnText(target.closest("[contenteditable]") !== null);
+		return isOnText() || pickObject(props.session, target);
+	};
+	const focus = () => {
+		if (isOnText()) focusText();
+		else editor?.focus({ preventScroll: true });
+	};
+	const entries = () =>
+		isOnText() ? textActions(props.session, props.lists) : objectActions(props.order);
 	return (
 		<ContextMenu
-			label={t("menu.text")}
-			entries={textActions(props.session, props.lists)}
-			opensAt={isEditedText}
-			onClose={focusText}
+			label={isOnText() ? t("menu.text") : t("menu.object")}
+			entries={entries()}
+			opensAt={opensAt}
+			onClose={focus}
 		>
 			<SlideEditor
 				overlay={(scale, region) => (

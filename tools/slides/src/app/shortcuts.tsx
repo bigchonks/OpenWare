@@ -5,7 +5,12 @@ import type { MenuAction } from "./menu-list.tsx";
 export type Shortcut = Pick<MenuAction, "shortcut" | "disabled" | "run">;
 
 /** The keys whose character changes with Shift, by their places on the keyboard, as the spec writes their shortcuts. */
-const SHIFTED: Readonly<Record<string, string>> = { Period: ">", Comma: "<" };
+const SHIFTED: Readonly<Record<string, string>> = {
+	Period: ">",
+	Comma: "<",
+	BracketLeft: "[",
+	BracketRight: "]",
+};
 
 /** The keys of a key press as menus show a shortcut, such as Ctrl+Shift+Z or Alt+Left, with Command on macOS as Ctrl. */
 function pressedKeys(event: KeyboardEvent): string {
