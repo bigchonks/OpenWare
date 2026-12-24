@@ -1,4 +1,5 @@
 import type { SlidesThemeColours } from "@openware/tool-sdk/headless";
+import { themeVariant, type Variant } from "./theme-variant.ts";
 import { childElements, findChild, type XmlElement } from "./xml.ts";
 
 /** A theme part: what the state tells of it, and the formats its style references name. */
@@ -6,6 +7,8 @@ export interface Theme {
 	readonly name: string;
 	readonly colours: SlidesThemeColours;
 	readonly fonts: { readonly heading: string; readonly body: string };
+	/** Which of its variants it is. */
+	readonly variant: Variant;
 	/** The theme's a:fmtScheme, which holds the fills, lines and backgrounds that shape styles name by number. */
 	readonly formats: XmlElement | undefined;
 }
@@ -64,6 +67,7 @@ export function readTheme(root: XmlElement): Theme {
 		name: root.attributes.name ?? "",
 		colours: Object.fromEntries(colours) as Record<keyof SlidesThemeColours, string>,
 		fonts: { heading: readFont(root, "major"), body: readFont(root, "minor") },
+		variant: themeVariant(root),
 		formats: findChild(root, "a:themeElements/a:fmtScheme"),
 	};
 	themes.set(root, theme);

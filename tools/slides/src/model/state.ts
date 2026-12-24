@@ -61,7 +61,7 @@ type ObjectNow = Pick<
 
 type SlideNow = Pick<
 	Slide,
-	"master" | "layout" | "name" | "hidden" | "section" | "notes" | "notesPage"
+	"master" | "layout" | "name" | "hidden" | "section" | "notes" | "notesPage" | "background"
 > & {
 	readonly objects: readonly ObjectNow[];
 };
@@ -164,6 +164,7 @@ function slideState(slide: DrawnSlide, index: number, masters: readonly Master[]
 		section: null,
 		notes: slide.notes,
 		notesPage: slide.notesPage === null ? null : notesPageState(slide.notesPage),
+		background: fillState(slide.background),
 		objects: slide.objects.map(objectState),
 	};
 }

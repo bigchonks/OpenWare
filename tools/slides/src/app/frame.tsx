@@ -1,7 +1,7 @@
 import type { Openware } from "@openware/tool-sdk";
 import type { HeadlessSession } from "@openware/tool-sdk/headless";
 import { LayoutTemplate, SquarePlus } from "lucide-solid";
-import { createMemo, createSignal, onMount } from "solid-js";
+import { type ComponentProps, createMemo, createSignal, For, onMount } from "solid-js";
 import {
 	AUTOMATIC,
 	BulletsDialog,
@@ -29,6 +29,7 @@ import { requestSaveAs, SaveAsDialog, saveFile } from "../features/save/index.ts
 import { ShapePicture } from "../features/shapes/index.ts";
 import { layoutsNow } from "../features/slides/index.ts";
 import { focusText } from "../features/text/index.ts";
+import { ThemePicture, themeChoices, variantChoices } from "../features/themes/index.ts";
 import {
 	type Host,
 	LayoutPicture,
@@ -801,6 +802,78 @@ function insertMenu(shapes: readonly MenuEntry[], textBox: MenuAction): MenuEntr
 	];
 }
 
+/** A theme or variant as the Design menu offers it. `args` is what its command takes for it. */
+interface DesignChoice {
+	readonly label: string;
+	readonly isCurrent: boolean;
+	readonly look: ComponentProps<typeof ThemePicture>["look"];
+	readonly args: Readonly<Record<string, unknown>>;
+}
+
+/** An item that applies a theme or variant to all slides, and by a right-click to the selected ones too. */
+function designChoice(
+	{ session }: Host,
+	command: "design.theme" | "design.variant",
+	{ label, isCurrent, look, args }: DesignChoice,
+): MenuAction {
+	const apply = (slides: "all" | "selected") => () =>
+		runCommand(session, command, { ...args, slides });
+	return {
+		label,
+		checked: isCurrent,
+		isChoice: true,
+		picture: () => <ThemePicture look={look} />,
+		ways: {
+			label,
+			items: [
+				{ label: t("design.apply-to-all"), run: apply("all") },
+				{ label: t("design.apply-to-selected"), run: apply("selected") },
+			],
+		},
+		run: apply("all"),
+	};
+}
+
+/** What the Design menu offers. */
+function designMenu(host: Host, isDisabled: (command: string) => boolean): MenuEntry[] {
+	const themes = themeChoices().map(({ name, ...choice }) =>
+		designChoice(host, "design.theme", {
+			...choice,
+			label: t(`theme.${name}`),
+			args: { theme: name },
+		}),
+	);
+	const variants = variantChoices().map(({ variant, ...choice }) =>
+		designChoice(host, "design.variant", {
+			...choice,
+			label: t("design.variant", { number: variant }),
+			args: { variant },
+		}),
+	);
+	return [
+		{
+			label: t("design.themes"),
+			disabled: isDisabled("design.theme"),
+			items: [
+				...themes,
+				unavailable(t("design.browse-themes")),
+				unavailable(t("design.save-theme")),
+			],
+		},
+		{
+			label: t("design.variants"),
+			disabled: isDisabled("design.variant"),
+			items: variants,
+		},
+		unavailable(t("design.colours")),
+		unavailable(t("design.fonts")),
+		unavailable(t("design.effects")),
+		unavailable(t("design.background-styles")),
+		unavailable(t("design.format-background")),
+		unavailable(t("design.slide-size")),
+	];
+}
+
 /** The action that shows or hides the notes pane, as the View menu and the status bar show it. */
 function notesAction(
 	{ session }: Host,
@@ -950,22 +1023,16 @@ function Dialogs(props: { host: Host }) {
 	);
 }
 
+/** The menus of the menu bar, in order. */
+const MENUS = ["file", "edit", "slide", "format", "arrange", "insert", "design", "view"] as const;
+
 /** The menu bar, given what each menu offers. */
-function MenuBar(props: {
-	menus: Record<
-		"file" | "edit" | "slide" | "format" | "arrange" | "insert" | "view",
-		readonly MenuEntry[]
-	>;
-}) {
+function MenuBar(props: { menus: Record<(typeof MENUS)[number], readonly MenuEntry[]> }) {
 	return (
 		<div class="slides-frame__menus">
-			<MenuButton label={t("menu.file")} entries={props.menus.file} />
-			<MenuButton label={t("menu.edit")} entries={props.menus.edit} />
-			<MenuButton label={t("menu.slide")} entries={props.menus.slide} />
-			<MenuButton label={t("menu.format")} entries={props.menus.format} />
-			<MenuButton label={t("menu.arrange")} entries={props.menus.arrange} />
-			<MenuButton label={t("menu.insert")} entries={props.menus.insert} />
-			<MenuButton label={t("menu.view")} entries={props.menus.view} />
+			<For each={MENUS}>
+				{(name) => <MenuButton label={t(`menu.${name}`)} entries={props.menus[name]} />}
+			</For>
 			<p class="slides-frame__document">{documentName()}</p>
 		</div>
 	);
@@ -1053,12 +1120,17 @@ function hostOf(props: { openware: Openware; session: Host["session"] }): Host {
 	return host;
 }
 
+/** Makes the test of whether a command does not apply now. */
+function disabledTest(state: () => SlidesSessionState): (command: string) => boolean {
+	const disabled = createMemo(() => new Set(state().disabled));
+	return (command) => disabled().has(command);
+}
+
 /** The whole tool, from the menu bar down to the status bar. Every command it runs goes through `session`. */
 export function Frame(props: { openware: Openware; session: HeadlessSession<SlidesSessionState> }) {
 	const host = hostOf(props);
 	const state = createMemo(() => props.session.state());
-	const disabled = createMemo(() => new Set(state().disabled));
-	const isDisabled = (command: string) => disabled().has(command);
+	const isDisabled = disabledTest(state);
 	const files = createMemo(() => fileActions(host, isDisabled));
 	const slides = createMemo(() => slideActions(host, isDisabled));
 	const edits = createMemo(() => editActions(host, state().history, isDisabled));
@@ -1087,6 +1159,7 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Slid
 					format: formats(),
 					arrange: arrangeMenu(host, arranging(), state().alignTo, isDisabled),
 					insert: insertMenu(shapes(), textBox()),
+					design: designMenu(host, isDisabled),
 					view: viewMenu(host, { notes: notes(), zoom: zoom() }, isDisabled),
 				}}
 			/>

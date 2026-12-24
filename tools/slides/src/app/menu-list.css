@@ -9,9 +9,13 @@
 }
 
 /* Openware leaves room for check marks in every menu that has them in it or in a submenu. One without any of its own needs none. */
-.menu-list:not(:has(> [role="menuitemcheckbox"], > [role="menuitemradio"]))
+.menu-list:not(
+		:has(> [role="menuitemcheckbox"], > [role="menuitemradio"], > .menu > [role="menuitemradio"])
+	)
 	> .menu-list__item::before,
-.menu-list:not(:has(> [role="menuitemcheckbox"], > [role="menuitemradio"]))
+.menu-list:not(
+		:has(> [role="menuitemcheckbox"], > [role="menuitemradio"], > .menu > [role="menuitemradio"])
+	)
 	> .menu
 	> [role="menuitem"]::before {
 	content: none;

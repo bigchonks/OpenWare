@@ -1,0 +1,23 @@
+/* A slide of 16:9. It keeps the theme's own colours, like the slides themselves. */
+.theme-picture {
+	display: flex;
+	flex: none;
+	flex-direction: column;
+	justify-content: space-between;
+	box-sizing: border-box;
+	inline-size: 3.5rem;
+	aspect-ratio: 16 / 9;
+	padding: var(--openware-space-1);
+	border: 1px solid var(--openware-border-strong);
+	font-size: var(--openware-font-size-sm);
+	line-height: 1;
+}
+
+.theme-picture__accents {
+	display: flex;
+}
+
+.theme-picture__accent {
+	flex: 1;
+	block-size: 0.25rem;
+}

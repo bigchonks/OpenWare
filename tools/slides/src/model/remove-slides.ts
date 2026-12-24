@@ -36,8 +36,8 @@ function withoutElementsIn(pack: OfficePackage, path: string, matches: Matches):
 	return root === undefined ? pack : withPart(pack, path, withoutElements(root, matches));
 }
 
-/** The package without the relationships from the part at `source` to the slides at `paths`, and without what uses them there, such as a link. */
-function withoutLinks(
+/** The package without the relationships from the part at `source` to the parts at `paths`, such as slides, and without what uses them there, such as a link. */
+export function withoutLinks(
 	pack: OfficePackage,
 	source: string,
 	paths: ReadonlySet<string>,

@@ -1,4 +1,4 @@
-import { numberParagraph } from "./new-presentation.ts";
+import { numberParagraph } from "./new-master.ts";
 import { withNotesMaster } from "./notes-master.ts";
 import {
 	freePartPath,

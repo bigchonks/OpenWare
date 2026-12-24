@@ -14,7 +14,15 @@ export interface MenuAction {
 	readonly isChoice?: boolean;
 	/** Draws a picture before the action's name, such as the one of a layout. */
 	picture?(): JSX.Element;
+	/** What a right-click on it offers, for an action that can be done in more than one way. */
+	readonly ways?: ActionWays;
 	run(): void;
+}
+
+/** The ways to do an action, in a menu of their own. */
+interface ActionWays {
+	readonly label: string;
+	readonly items: readonly MenuAction[];
 }
 
 /** An item that opens a menu of more actions beside it. */
@@ -100,6 +108,48 @@ function ActionItem(props: { action: MenuAction; onChoose: (action: MenuAction) 
 	);
 }
 
+/** An item that a right-click, or the keyboard's menu key, opens a menu on. */
+function ActionWithWays(props: {
+	action: MenuAction;
+	ways: ActionWays;
+	onChoose: (action: MenuAction) => void;
+}) {
+	const [place, setPlace] = createSignal<JSX.CSSProperties | null>(null);
+	let item: HTMLDivElement | undefined;
+	const open = (event: MouseEvent & { currentTarget: HTMLElement }) => {
+		event.preventDefault();
+		const box = event.currentTarget.getBoundingClientRect();
+		setPlace({
+			left: `${event.clientX - box.left}px`,
+			right: "auto",
+			top: `${event.clientY - box.top}px`,
+		});
+	};
+	const close = () => {
+		if (place() === null) return;
+		setPlace(null);
+		item?.querySelector("button")?.focus();
+	};
+	return (
+		<div ref={item} class="menu" role="none" onContextMenu={open} onPointerLeave={close}>
+			<ActionItem action={props.action} onChoose={props.onChoose} />
+			<Show when={place()}>
+				{(style) => (
+					<MenuList
+						label={props.ways.label}
+						entries={props.ways.items}
+						open
+						isSubmenu
+						style={style()}
+						onChoose={props.onChoose}
+						onClose={close}
+					/>
+				)}
+			</Show>
+		</div>
+	);
+}
+
 /** An item that opens its submenu on Right Arrow, Enter, a click or hovering. */
 function SubmenuItem(props: { submenu: Submenu; onChoose: (action: MenuAction) => void }) {
 	const [open, setOpen] = createSignal(false);
@@ -170,6 +220,9 @@ function MenuItem(props: { entry: MenuEntry; onChoose: (action: MenuAction) => v
 	const { entry } = props;
 	if ("rows" in entry) return <ColourItems colours={entry} onChoose={props.onChoose} />;
 	if ("items" in entry) return <SubmenuItem submenu={entry} onChoose={props.onChoose} />;
+	if (entry.ways !== undefined) {
+		return <ActionWithWays action={entry} ways={entry.ways} onChoose={props.onChoose} />;
+	}
 	return <ActionItem action={entry} onChoose={props.onChoose} />;
 }
 

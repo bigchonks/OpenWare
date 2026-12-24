@@ -1,4 +1,4 @@
-import { COLOUR_MAP, frameXml, numberParagraph, plainLevels } from "./new-presentation.ts";
+import { COLOUR_MAP, frameXml, numberParagraph, plainLevels } from "./new-master.ts";
 import {
 	freePartPath,
 	type OfficePackage,

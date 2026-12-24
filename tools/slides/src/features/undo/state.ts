@@ -65,6 +65,8 @@ const STEP_NAMES: ReadonlyMap<string, TextKey> = new Map<string, TextKey>([
 	["paragraph.decrease-level", "list.decrease-level"],
 	["paragraph.picture-bullet", "format.bullets"],
 	["format.bullets-numbering", "list.title"],
+	["design.theme", "design.themes"],
+	["design.variant", "design.variants"],
 	["shape.draw", "undo.insert-shape"],
 	["shape.fill", "fill.shape"],
 	["shape.no-fill", "fill.shape"],

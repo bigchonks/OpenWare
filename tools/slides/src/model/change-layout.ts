@@ -26,7 +26,7 @@ function isEmpty({ source, text }: DrawnObject): boolean {
 }
 
 /** A placeholder's element with `change` made to its p:ph. */
-function withMark(shape: XmlElement, change: (mark: XmlElement) => XmlElement): XmlElement {
+export function withMark(shape: XmlElement, change: (mark: XmlElement) => XmlElement): XmlElement {
 	const mark = placeholderMark(shape);
 	return mark === undefined ? shape : replaceElement(shape, mark, change(mark));
 }
@@ -71,7 +71,7 @@ function withStylesOf(shape: XmlElement, place: XmlElement): XmlElement {
 }
 
 /** Leaves a placeholder that the new layout has no place for where it is, looking as it did at its place on the old one. */
-function leftBehind(object: DrawnObject, place: DrawnObject | undefined): XmlElement {
+export function leftBehind(object: DrawnObject, place: DrawnObject | undefined): XmlElement {
 	const source = withMark(object.source, (mark) =>
 		withAttribute(mark, "idx", String(UNPLACED_INDEX)),
 	);
