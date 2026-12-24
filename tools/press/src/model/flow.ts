@@ -9,6 +9,7 @@ import {
 	needsMarkRoom,
 } from "./lines.ts";
 import type { LookedPiece, Looks, ParagraphData } from "./looks.ts";
+import { type Note, type Notes, noteAround } from "./notes.ts";
 import type { OpenDocument } from "./open-document.ts";
 import { type PageNumbers, pageFieldText } from "./page-fields.ts";
 import { type LineFrame, type ParagraphFrame, reachOf, sharesFrame } from "./paragraph-frame.ts";
@@ -111,14 +112,20 @@ export class Flow {
 	private readonly defaultTab: number;
 	private readonly showsMarks: boolean;
 	private readonly labels = new Map<ParagraphBlock, LabelSource>();
-	/** The numbers of the notes that the marks in the body stand for. */
-	private readonly notes = new Map<XmlElement, string>();
-	private readonly noteCounts = new Map<string, number>();
+	private readonly notes: Notes;
+	/** What the marks of notes in the body read. */
+	private readonly noteMarks: ReadonlyMap<XmlElement, string>;
+	/** The footnotes whose marks are in a paragraph. */
+	private readonly footnotes: ReadonlyMap<ParagraphBlock, readonly Note[]>;
 
 	constructor(document: OpenDocument, showsMarks: boolean) {
 		this.looks = document.looks;
 		this.defaultTab = document.defaultTab;
 		this.showsMarks = showsMarks;
+		this.notes = document.notes;
+		const { footnote, endnote } = document.notes;
+		this.noteMarks = new Map([...footnote, ...endnote].map((note) => [note.reference, note.mark]));
+		this.footnotes = Map.groupBy(footnote, ({ paragraph }) => paragraph);
 		const next = this.looks.lists.counter();
 		for (const story of document.stories) {
 			for (const paragraph of paragraphsWithin(story)) this.count(paragraph, next);
@@ -131,17 +138,35 @@ export class Flow {
 	}
 
 	private count(paragraph: ParagraphBlock, next: ReturnType<Looks["lists"]["counter"]>): void {
-		const { list, pieces } = this.looks.paragraph(paragraph);
-		if (list !== undefined) {
-			const { align = "left", picture } = this.looks.lists.levelAt(list) ?? {};
-			this.labels.set(paragraph, { text: next(list).label, align, picture });
+		const { list } = this.looks.paragraph(paragraph);
+		if (list === undefined) return;
+		const { align = "left", picture } = this.looks.lists.levelAt(list) ?? {};
+		this.labels.set(paragraph, { text: next(list).label, align, picture });
+	}
+
+	/** What the mark of a note reads, in the text or at the start of the note, or undefined for a piece that is none. */
+	private noteMark({ element }: LookedPiece, { where }: Story): string | undefined {
+		switch (element.name) {
+			case "w:footnoteReference":
+			case "w:endnoteReference":
+				return this.noteMarks.get(element) ?? "";
+			case "w:footnoteRef":
+			case "w:endnoteRef":
+				return noteAround(this.notes, where)?.mark ?? "";
+			default:
+				return undefined;
 		}
-		for (const { element } of pieces) {
-			if (!/^w:(foot|end)noteReference$/.test(element.name)) continue;
-			const number = (this.noteCounts.get(element.name) ?? 0) + 1;
-			this.noteCounts.set(element.name, number);
-			this.notes.set(element, String(number));
+	}
+
+	/** The footnotes whose marks a line or a row holds, in the order of the text. */
+	footnotesOf(box: Box): readonly Note[] {
+		if (this.footnotes.size === 0) return [];
+		if (box.kind === "row") {
+			return box.cells.flatMap(({ boxes }) => boxes.flatMap((each) => this.footnotesOf(each.box)));
 		}
+		const { start, end } = box.line;
+		const notes = this.footnotes.get(box.block) ?? [];
+		return notes.filter(({ offset }) => start <= offset && offset < end);
 	}
 
 	/** The object that a piece which counts as one character stands for. */
@@ -151,7 +176,7 @@ export class Flow {
 		if (drawing !== undefined) {
 			return { width: drawing.width, height: drawing.height, drawing, text: "" };
 		}
-		const text = this.notes.get(element) ?? mathText(element);
+		const text = mathText(element);
 		return { width: text.length * look.size * 0.5, height: look.size, drawing: undefined, text };
 	}
 
@@ -164,10 +189,9 @@ export class Flow {
 		const data = this.looks.paragraph(block);
 		const label = this.labels.get(block);
 		const isLast = block.story.blocks.at(-1) === block;
-		const fieldText = (piece: LookedPiece) => pageFieldText(piece, numbers);
-		const marks = data.pieces
-			.map((piece) => this.notes.get(piece.element) ?? fieldText(piece) ?? "")
-			.join(" ");
+		const fieldText = (piece: LookedPiece) =>
+			this.noteMark(piece, block.story) ?? pageFieldText(piece, numbers);
+		const marks = data.pieces.map((piece) => fieldText(piece) ?? "").join(" ");
 		const showsMarks = this.showsMarks && data.pieces.some(needsMarkRoom);
 		const key = `${fontVersion()} ${width} ${defaultTab} ${label?.text} ${isLast} ${showsMarks} ${marks.trim()}`;
 		const known = broken.get(data);

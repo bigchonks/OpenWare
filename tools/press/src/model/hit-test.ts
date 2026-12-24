@@ -87,13 +87,24 @@ export function headerSideAt(layout: Layout, { page, y }: PagePoint): HeaderSide
 	return y > bottom ? "footer" : undefined;
 }
 
+/** The lines and cells of a header or footer of a page, or of its body and notes. */
+function shownText(page: LaidPage | undefined, text: "body" | HeaderSide) {
+	if (page === undefined) return { lines: [], cells: [] };
+	if (text !== "body") return page[text];
+	const texts = [page.body, ...page.notes];
+	return {
+		lines: texts.flatMap(({ lines }) => lines),
+		cells: texts.flatMap(({ cells }) => cells),
+	};
+}
+
 /** The place in a text of a page nearest to a point: in the cell under it, or else in any line. */
 export function placeAtPoint(
 	layout: Layout,
 	point: PagePoint,
 	text: "body" | HeaderSide,
 ): PressPlace | undefined {
-	const { lines, cells } = layout.pages[point.page]?.[text] ?? { lines: [], cells: [] };
+	const { lines, cells } = shownText(layout.pages[point.page], text);
 	const cell = cells.findLast(
 		({ left, top, height, frame }) =>
 			distance(point.x, left, left + frame.width) === 0 &&

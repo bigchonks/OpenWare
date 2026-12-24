@@ -3,6 +3,8 @@ import type { Drawing } from "./drawing.ts";
 import { type Box, Flow, type LineBox, type PlacedBox, stackBoxes, stackHeight } from "./flow.ts";
 import { fontVersion } from "./fonts.ts";
 import type { HeaderPlace } from "./header-place.ts";
+import type { NoteBoxes, NoteRule } from "./note-foot.ts";
+import type { Note } from "./notes.ts";
 import {
 	type AnchoredDrawing,
 	isBlank,
@@ -67,7 +69,19 @@ interface PlacedHeader extends PlacedText {
 	readonly place: HeaderPlace;
 }
 
-/** A page with the lines and cells of its body, then those of its header and footer. */
+/** A note, or the part of one that a column of a page holds. */
+export interface PlacedNote extends PlacedText {
+	readonly note: Note;
+	readonly left: number;
+	readonly top: number;
+	readonly width: number;
+	readonly height: number;
+}
+
+/** The line that parts notes from the text. */
+type PlacedRule = NoteRule & { readonly left: number };
+
+/** A page with the lines and cells of its body, then those of its notes, its header and its footer. */
 export interface LaidPage extends PlacedText {
 	/** The number of its section, from 1. */
 	readonly section: number;
@@ -77,6 +91,9 @@ export interface LaidPage extends PlacedText {
 	/** The colour of the paper, and of what is drawn on it that has none of its own. */
 	readonly paper: { readonly background: string; readonly text: string };
 	readonly body: PlacedText;
+	/** Its endnotes and then its footnotes, and the lines above them. */
+	readonly notes: readonly PlacedNote[];
+	readonly rules: readonly PlacedRule[];
 	readonly header: PlacedHeader;
 	readonly footer: PlacedHeader;
 	/** Where the room for the text starts below the header, and where it ends above the footer. */
@@ -116,6 +133,8 @@ interface DraftPage {
 	/** Its margins as they are drawn, the mirrored ones of an even page having traded sides. */
 	readonly margins: PressMargins;
 	readonly body: DraftText;
+	readonly notes: PlacedNote[];
+	readonly rules: PlacedRule[];
 	readonly header: DraftText & PlacedHeader;
 	readonly footer: DraftText & PlacedHeader;
 	readonly top: number;
@@ -167,9 +186,7 @@ class LayoutBuilder {
 			const setup = document.sections[page.section];
 			if (setup === undefined) continue;
 			const draft = this.addPage(setup, page, pages);
-			for (const { left, top, boxes } of page.regions) {
-				this.placeBoxes(boxes, { ...draft.body, draft }, { left, top });
-			}
+			for (const region of page.regions) this.placeRegion(region, draft);
 			this.placeBodyObjects(draft);
 			this.placeHeaders(draft);
 		}
@@ -192,7 +209,7 @@ class LayoutBuilder {
 		const draft: DraftPage = {
 			...{ section, number, top, bottom, objects: [], numbers: { page, pages } },
 			margins: drawnMargins(section.margins, page, this.document.mirrorMargins),
-			body: emptyText(),
+			...{ body: emptyText(), notes: [], rules: [] },
 			header: { ...emptyText(), place: { side: "header", kind, section: number } },
 			footer: { ...emptyText(), place: { side: "footer", kind, section: number } },
 		};
@@ -203,10 +220,30 @@ class LayoutBuilder {
 	private finishPage({ section, number, numbers: _, ...drawn }: DraftPage): LaidPage {
 		const { width, height } = section;
 		const objects = drawn.objects.sort((a, b) => layerOf(a) - layerOf(b));
-		const texts = [drawn.body, drawn.header, drawn.footer];
+		const texts = [drawn.body, ...drawn.notes, drawn.header, drawn.footer];
 		const lines = texts.flatMap((text) => text.lines);
 		const cells = texts.flatMap((text) => text.cells);
 		return { section: number, width, height, paper: PAPER, ...drawn, lines, cells, objects };
+	}
+
+	private placeRegion(region: TextPage["regions"][number], draft: DraftPage): void {
+		const { left, top, width, boxes, notes, rules } = region;
+		this.placeBoxes(boxes, { ...draft.body, draft }, { left, top });
+		for (const note of notes) this.placeNote(note, draft, { left, top, width });
+		draft.rules.push(...rules.map((rule) => ({ ...rule, left, top: top + rule.top })));
+	}
+
+	private placeNote(
+		{ note, boxes }: NoteBoxes<PlacedBox>,
+		draft: DraftPage,
+		{ left, top, width }: Corner & { readonly width: number },
+	): void {
+		const text = emptyText();
+		this.placeBoxes(boxes, { ...text, draft }, { left, top });
+		const start = boxes[0]?.top ?? 0;
+		const last = boxes.at(-1);
+		const height = last === undefined ? 0 : last.top + last.box.height - start;
+		draft.notes.push({ ...text, note, left, top: top + start, width, height });
 	}
 
 	private placeBoxes(boxes: readonly PlacedBox[], target: Target, corner: Corner): void {
@@ -285,7 +322,8 @@ class LayoutBuilder {
 	}
 
 	private placeBodyObjects(draft: DraftPage): void {
-		const blocks = new Set(draft.body.lines.map((line) => line.box.block));
+		const lines = [draft.body, ...draft.notes].flatMap((text) => text.lines);
+		const blocks = new Set(lines.map((line) => line.box.block));
 		for (const block of blocks) {
 			if (this.byParagraph.get(block)?.[0]?.page === this.drafts.length - 1) {
 				this.placeAnchored(block, draft);

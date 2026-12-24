@@ -9,3 +9,9 @@
 .page-view__dimmed {
 	opacity: 0.8;
 }
+
+/* The line that parts notes from the text, in the colour of that. */
+.page-view__rule {
+	position: absolute;
+	border-block-start: 1px solid;
+}

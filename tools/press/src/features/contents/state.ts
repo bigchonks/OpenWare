@@ -1,9 +1,4 @@
-import type {
-	HeadlessSession,
-	PressIn,
-	PressObjectKind,
-	PressPlace,
-} from "@openware/tool-sdk/headless";
+import type { HeadlessSession, PressObjectKind, PressPlace } from "@openware/tool-sdk/headless";
 import { createSignal } from "solid-js";
 import { applyStyle, availableStyles } from "../../model/apply-style.ts";
 import { choice, wholeNumber } from "../../model/arguments.ts";
@@ -22,7 +17,8 @@ import { findNamed } from "../../model/find-named.ts";
 import { hasNoParagraph, selectedParagraphs } from "../../model/format-paragraphs.ts";
 import { selectedObjects } from "../../model/links.ts";
 import type { MenuAction } from "../../model/menu-action.ts";
-import { isCell, isInBody } from "../../model/places.ts";
+import { notePlace } from "../../model/note-place.ts";
+import { isInBody } from "../../model/places.ts";
 import { cursorPlace } from "../../model/selection.ts";
 import { currentLayout } from "../../model/state.ts";
 import { t } from "../../text.ts";
@@ -48,12 +44,6 @@ const LEVELS = [1, 2, 3] as const;
 /** The objects whose own text the Add Text levels are not for. */
 const TEXT_OBJECTS: readonly PressObjectKind[] = ["shape", "text-box", "smartart"];
 
-/** Whether a text is a footnote or endnote, or a cell in one. */
-function isInNote(where: PressIn | null): boolean {
-	if (isCell(where)) return isInNote(where.in ?? null);
-	return where !== null && ("footnote" in where || "endnote" in where);
-}
-
 /** Where a table of contents goes: at the cursor, or before the paragraph of the selected object. */
 function insertPlace(): PressPlace | undefined {
 	const selected = selection();
@@ -67,7 +57,7 @@ function insertPlace(): PressPlace | undefined {
 
 function takesNoTable(): boolean {
 	const place = insertPlace();
-	return mode() === "Viewing" || place === undefined || isInNote(place.in);
+	return mode() === "Viewing" || place === undefined || notePlace(place.in) !== undefined;
 }
 
 function insert(design: ContentsDesign): void {

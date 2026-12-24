@@ -1,0 +1,5 @@
+/* Lies over text of a line for the pointer to rest on. */
+.tip-areas__area {
+	position: absolute;
+	inset-block-start: 0;
+}

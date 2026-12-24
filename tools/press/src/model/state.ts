@@ -5,6 +5,7 @@ import type {
 	PressHeaderKind,
 	PressIn,
 	PressLink,
+	PressNote,
 	PressObject,
 	PressPage,
 	PressParagraph,
@@ -31,6 +32,7 @@ import type { Line } from "./lines.ts";
 import { linksIn } from "./links.ts";
 import type { LookedPiece } from "./looks.ts";
 import { lineAt } from "./movement.ts";
+import { markPlace, type Note, noteText } from "./notes.ts";
 import type { OpenDocument, OpenSection } from "./open-document.ts";
 import { type PageNumbers, pageFieldText } from "./page-fields.ts";
 import { storyAt } from "./places.ts";
@@ -351,6 +353,15 @@ function fieldStates(document: OpenDocument): PressField[] {
 	}));
 }
 
+function noteStates(layout: Layout, notes: readonly Note[]): PressNote[] {
+	return notes.map((note) => ({
+		mark: note.mark,
+		text: noteText(note),
+		at: markPlace(note),
+		page: pageOf(layout, note.story.paragraphs[0]),
+	}));
+}
+
 /** The state of the document that is open. */
 export function documentState() {
 	const layout = currentLayout();
@@ -372,6 +383,8 @@ export function documentState() {
 		pages: pageStates(layout),
 		links: linkStates(document),
 		fields: fieldStates(document),
+		footnotes: noteStates(layout, document.notes.footnote),
+		endnotes: noteStates(layout, document.notes.endnote),
 		selection: selectionState(layout, selection()),
 		fontBoxes: fontBoxes(),
 		formattingMarks: formattingMarks(),

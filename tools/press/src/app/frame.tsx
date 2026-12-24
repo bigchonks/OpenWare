@@ -7,6 +7,7 @@ import { bulletActions, definingBullet } from "../features/bullets/index.ts";
 import { contentsActions } from "../features/contents/index.ts";
 import { findActions, findTab } from "../features/find/index.ts";
 import { FontToolbar, fontActions } from "../features/font/index.ts";
+import { footnoteActions } from "../features/footnotes/index.ts";
 import { formattingMarksAction } from "../features/formatting-marks/index.ts";
 import { headerActions, isInHeader } from "../features/headers/index.ts";
 import { indentActions } from "../features/indents/index.ts";
@@ -102,6 +103,17 @@ function formatActions(session: HeadlessSession, state: PressSessionState) {
 	return { menu, keys };
 }
 
+/** The items of the Table menu, of Insert for tables, and of what a right-click in a table offers. */
+function tableMenus(session: HeadlessSession, state: PressSessionState) {
+	const rows = tableRowActions(session, state);
+	const { insert, menu } = tableActions(session, state);
+	return {
+		insert,
+		menu: [tableSelectMenu(session), ...rows.menu, ...menu],
+		context: isInTable() ? rows.context() : [],
+	};
+}
+
 function selectAllAction(session: HeadlessSession): MenuAction {
 	return {
 		label: t("edit.select-all"),
@@ -135,14 +147,12 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Pres
 	const format = createMemo(() => formatActions(props.session, state()));
 	const breaks = createMemo(() => breakActions(props.session, state()));
 	const pageSetup = createMemo(() => pageSetupActions(props.session, state()));
-	const tables = createMemo(() => tableActions(props.session, state()));
+	const tables = createMemo(() => tableMenus(props.session, state()));
 	const links = createMemo(() => linkActions(props.session, state()));
 	const contents = createMemo(() => contentsActions(props.session, state()));
+	const footnotes = createMemo(() => footnoteActions(props.session, state()));
 	const headers = createMemo(() => headerActions(props.session, state()));
-	const contextMenu = () => [...links().context(), ...(isInTable() ? tableRows().context() : [])];
-	const tableSelect = tableSelectMenu(props.session);
-	const tableRows = createMemo(() => tableRowActions(props.session, state()));
-	const tableMenu = () => [tableSelect, ...tableRows().menu, ...tables().menu];
+	const contextMenu = () => [...links().context(), ...footnotes().context(), ...tables().context];
 	const wordCount = createMemo(() => wordCountAction(props.session, state()));
 	const spelling = createMemo(() => spellingActions(props.session, state()));
 	const select: MenuAction = { label: t("edit.select"), submenu: [selectAll] };
@@ -162,14 +172,14 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Pres
 				/>
 				<MenuButton label={t("menu.format")} actions={format().menu} />
 				<MenuButton label={t("menu.layout")} actions={[breaks().menu, ...pageSetup()]} />
-				<MenuButton label={t("menu.references")} actions={[contents().menu]} />
+				<MenuButton label={t("menu.references")} actions={[contents().menu, footnotes().menu]} />
 				<MenuButton label={t("menu.review")} actions={[spelling().menu, wordCount()]} />
 				<MenuButton label={t("menu.view")} actions={[rulerAction()]} />
 				<Show when={isInHeader()}>
 					<MenuButton label={t("headers.menu")} actions={headers().menu} />
 				</Show>
 				<Show when={isInTable()}>
-					<MenuButton label={t("tables.menu")} actions={tableMenu()} />
+					<MenuButton label={t("tables.menu")} actions={tables().menu} />
 				</Show>
 				<p class="press-frame__document">{documentName()}</p>
 			</div>
@@ -226,6 +236,7 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Pres
 					breaks().keys,
 					links().keys,
 					contents().keys,
+					footnotes().keys,
 					headers().keys,
 					{ wordCount: wordCount() },
 					spelling().keys,

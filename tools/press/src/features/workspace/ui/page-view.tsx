@@ -4,6 +4,7 @@ import type { LaidPage, PlacedObject } from "../../../model/layout.ts";
 import { points } from "../../../shared/points.ts";
 import { type EditedHeader, EditedRegion } from "./edited-region.tsx";
 import type { LineLayer } from "./line-view.tsx";
+import { NoteView } from "./note-view.tsx";
 import { ObjectView } from "./object-view.tsx";
 import { PageText } from "./page-text.tsx";
 import "./page-view.css";
@@ -49,6 +50,21 @@ function PageContent(props: PageProps) {
 			<PageObjects objects={behind()} lineLayer={props.lineLayer} edited={props.edited} />
 			<div classList={{ "page-view__dimmed": props.edited !== undefined }}>
 				<PageText placed={props.page.body} lineLayer={props.lineLayer} />
+				<Index each={props.page.rules}>
+					{(rule) => (
+						<span
+							class="page-view__rule"
+							style={{
+								left: points(rule().left),
+								top: points(rule().top),
+								width: points(rule().width),
+							}}
+						/>
+					)}
+				</Index>
+				<Index each={props.page.notes}>
+					{(note) => <NoteView placed={note()} lineLayer={props.lineLayer} />}
+				</Index>
 			</div>
 			<EditedRegion page={props.page} edited={editedOn("header")}>
 				<PageText placed={props.page.header} lineLayer={props.lineLayer} />

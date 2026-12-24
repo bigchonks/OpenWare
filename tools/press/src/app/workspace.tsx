@@ -1,6 +1,7 @@
 import type { HeadlessSession } from "@openware/tool-sdk/headless";
 import { ContentsFrame, type contentsActions } from "../features/contents/index.ts";
 import { SearchMarks } from "../features/find/index.ts";
+import { NoteAreas, showNotes } from "../features/footnotes/index.ts";
 import { LineMarks } from "../features/formatting-marks/index.ts";
 import { editHeader, setPointedHeader, shownHeader } from "../features/headers/index.ts";
 import { followLink, LinkAreas } from "../features/links/index.ts";
@@ -37,6 +38,7 @@ export function Workspace(props: {
 				<PointerSurface
 					session={props.session}
 					onFollowLink={() => void followLink(props.session)}
+					onShowNote={(kind) => showNotes(props.session, kind)}
 					onEditHeader={(place) => editHeader(props.session, place)}
 					onPointHeader={setPointedHeader}
 				>
@@ -58,6 +60,7 @@ export function Workspace(props: {
 							<>
 								<LineMarks placed={placed()} />
 								<LinkAreas placed={placed()} />
+								<NoteAreas placed={placed()} />
 								<SearchMarks placed={placed()} />
 								<SpellingMarks placed={placed()} />
 							</>

@@ -2,6 +2,7 @@ import type { PressHeaderKind } from "@openware/tool-sdk/headless";
 import type { Drawing } from "./drawing.ts";
 import { type HeaderSide, headerIn, headerStyle } from "./header-place.ts";
 import { type Looks, readLooks } from "./looks.ts";
+import { type Notes, readNotes } from "./notes.ts";
 import { findPart, type OfficePackage, readPart, relatedPart, relationshipsOf } from "./package.ts";
 import { isOn } from "./properties.ts";
 import { readSections, type Section } from "./sections.ts";
@@ -40,6 +41,8 @@ export interface OpenDocument {
 	readonly evenDiffers: boolean;
 	/** Whether a section's left margin is the inside one of facing pages and its right the outside one. */
 	readonly mirrorMargins: boolean;
+	/** The footnotes and endnotes whose marks stand in the body. */
+	readonly notes: Notes;
 	/** Every text but the cells', the body first, as the state lists them. */
 	readonly stories: readonly Story[];
 	/** How far apart the default tab stops are, in points. */
@@ -221,13 +224,15 @@ function readDocument(pack: OfficePackage): OpenDocument {
 	const parts = filled.filter(
 		(one, at) => filled.findIndex((each) => each.part === one.part) === at,
 	);
+	const notes = readNotes(pack, main, body);
+	const noted = [...notes.footnote, ...notes.endnote].map(({ story }) => story);
 	const names = new Set<string>();
-	const drawings = [body, ...parts].flatMap((story) => drawingsIn(story, looks, names));
+	const drawings = [body, ...parts, ...noted].flatMap((story) => drawingsIn(story, looks, names));
 	const texts = drawings.flatMap(({ stories }) => [...stories.values()]);
-	const stories = [body, ...outside, ...texts];
+	const stories = [body, ...outside, ...noted, ...texts];
 	const defaultTab = readDefaultTab(settings);
 	const mirrorMargins = isOn(findChild(settings, "w:mirrorMargins"));
-	const own = { pack, main, looks, body, sections, stories, defaultTab, drawings };
+	const own = { pack, main, looks, body, sections, notes, stories, defaultTab, drawings };
 	return { ...own, evenDiffers, mirrorMargins };
 }
 

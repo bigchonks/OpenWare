@@ -5,6 +5,7 @@ import { commands as bulleting, startBulletChoices } from "./features/bullets/st
 import { commands as listingContents } from "./features/contents/state.ts";
 import { commands as finding, searchState, startSearch } from "./features/find/state.ts";
 import { commands as formatting, startFontChoices } from "./features/font/state.ts";
+import { commands as addingNotes } from "./features/footnotes/state.ts";
 import { commands as marking } from "./features/formatting-marks/state.ts";
 import { commands as editingHeaders, isInHeader } from "./features/headers/state.ts";
 import { commands as indenting } from "./features/indents/state.ts";
@@ -78,6 +79,7 @@ const COMMANDS = new Map<string, Command>(
 		...changingTables,
 		...linking,
 		...listingContents,
+		...addingNotes,
 		...undoing,
 		...finding,
 		...tracking,

@@ -8,18 +8,12 @@ import { OBJECT, readInline } from "../../model/inline.ts";
 import type { Layout, PlacedLine } from "../../model/layout.ts";
 import type { MenuAction } from "../../model/menu-action.ts";
 import type { OpenDocument } from "../../model/open-document.ts";
-import { findPart, relatedPart } from "../../model/package.ts";
 import { isProtected } from "../../model/protection.ts";
 import { isEmpty } from "../../model/selection.ts";
 import { currentLayout } from "../../model/state.ts";
-import {
-	type ParagraphBlock,
-	paragraphsWithin,
-	readStory,
-	type Story,
-} from "../../model/stories.ts";
+import { type ParagraphBlock, paragraphsWithin, type Story } from "../../model/stories.ts";
 import { isWhole, selectedParts, type TextPart } from "../../model/text-parts.ts";
-import { childrenNamed, type XmlElement } from "../../model/xml.ts";
+import type { XmlElement } from "../../model/xml.ts";
 import { t } from "../../text.ts";
 import { countText, type TextCount } from "./logic/count-text.ts";
 
@@ -48,27 +42,16 @@ function objectStories({ drawings, main }: OpenDocument): Story[] {
 		.filter(({ part }) => part === main);
 }
 
-/** The footnotes or the endnotes of a document, without the lines that part them from the text. */
-function noteStories({ pack, main }: OpenDocument, kind: "footnote" | "endnote"): Story[] {
-	const part = relatedPart(pack, main, `${kind}s`);
-	const root = part === undefined ? undefined : findPart(pack, part);
-	if (part === undefined || root === undefined) return [];
-	const plain = { where: null, tableStyle: undefined, automatic: undefined };
-	return childrenNamed(root, `w:${kind}`)
-		.filter((note) => (note.attributes["w:type"] ?? "normal") === "normal")
-		.map((note) => readStory({ ...plain, part, trail: [root, note] }));
-}
-
 const extras = new WeakMap<OpenDocument, readonly ParagraphBlock[]>();
 
 /** The paragraphs of the text boxes, the footnotes and the endnotes. */
 function extraParagraphs(document: OpenDocument): readonly ParagraphBlock[] {
 	const known = extras.get(document);
 	if (known !== undefined) return known;
+	const { footnote, endnote } = document.notes;
 	const stories = [
 		...objectStories(document),
-		...noteStories(document, "footnote"),
-		...noteStories(document, "endnote"),
+		...[...footnote, ...endnote].map(({ story }) => story),
 	];
 	const paragraphs = stories.flatMap(paragraphsWithin);
 	extras.set(document, paragraphs);

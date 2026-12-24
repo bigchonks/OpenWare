@@ -7,7 +7,7 @@ import { nextStop } from "./tab-stops.ts";
 import type { TextLook } from "./text-look.ts";
 import type { XmlElement } from "./xml.ts";
 
-/** An object, an equation or a note's mark in a line. */
+/** An object, an equation, or text such as a note's mark that is not written in the file, in a line. */
 export interface InlineObject {
 	readonly width: number;
 	readonly height: number;
@@ -94,7 +94,7 @@ export interface LineSource {
 	readonly showsMarks: boolean;
 	/** The object that a piece which counts as one stands for. */
 	object(piece: LookedPiece): InlineObject;
-	/** What a piece of a field's result reads on the page, or undefined for text that reads as it is written. */
+	/** What a note's mark or a piece of a field's result reads on the page, or undefined for text that reads as it is written. */
 	fieldText(piece: LookedPiece): string | undefined;
 }
 
@@ -231,7 +231,7 @@ function partTokens(piece: LookedPiece, start: number, part: string, source: Lin
 	return wordTokens(piece.look, start, part);
 }
 
-/** The token of a piece of a field's result that reads `value` on the page, whatever is written in the file. */
+/** The token of a note's mark or a piece of a field's result that reads `value` on the page, whatever is written in the file. */
 function fieldToken({ look, start, text }: LookedPiece, value: string): Token {
 	const drawn = textToken(look, start, value);
 	const { width, text: shown } = drawn;

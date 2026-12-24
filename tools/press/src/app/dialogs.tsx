@@ -1,6 +1,8 @@
+import { For } from "solid-js";
 import { DefineBulletDialog } from "../features/bullets/index.ts";
 import { UpdateContentsDialog } from "../features/contents/index.ts";
 import { ColoursDialog } from "../features/font/index.ts";
+import { ShowNotesDialog } from "../features/footnotes/index.ts";
 import { LinkDialog } from "../features/links/index.ts";
 import { DefineNumberDialog } from "../features/numbering/index.ts";
 import { requestSave, SaveAsDialog } from "../features/save/index.ts";
@@ -8,6 +10,17 @@ import { CellsDialog } from "../features/table-rows/index.ts";
 import { InsertTableDialog } from "../features/tables/index.ts";
 import { WordCountDialog } from "../features/word-count/index.ts";
 import { type Host, SaveChangesDialog } from "../features/workspace/index.ts";
+
+/** The dialogs that need only the session, in the order they are placed. */
+const SESSION_DIALOGS = [
+	DefineNumberDialog,
+	InsertTableDialog,
+	CellsDialog,
+	LinkDialog,
+	UpdateContentsDialog,
+	ShowNotesDialog,
+	WordCountDialog,
+];
 
 /** The dialogs of every feature, each shown while its feature asks for something. */
 export function Dialogs(props: { host: Host }) {
@@ -17,12 +30,7 @@ export function Dialogs(props: { host: Host }) {
 			<SaveAsDialog host={props.host} />
 			<ColoursDialog />
 			<DefineBulletDialog openware={props.host.openware} session={props.host.session} />
-			<DefineNumberDialog session={props.host.session} />
-			<InsertTableDialog session={props.host.session} />
-			<CellsDialog session={props.host.session} />
-			<LinkDialog session={props.host.session} />
-			<UpdateContentsDialog session={props.host.session} />
-			<WordCountDialog session={props.host.session} />
+			<For each={SESSION_DIALOGS}>{(Dialog) => <Dialog session={props.host.session} />}</For>
 		</>
 	);
 }

@@ -15,7 +15,9 @@ import {
 } from "../../../model/hit-test.ts";
 import type { PlacedObject } from "../../../model/layout.ts";
 import { linkAt } from "../../../model/links.ts";
-import { cellsApart, sameWhere } from "../../../model/places.ts";
+import type { NoteKind } from "../../../model/note-place.ts";
+import { noteMarkAfter } from "../../../model/notes.ts";
+import { cellsApart, paragraphAt, sameWhere } from "../../../model/places.ts";
 import { compareSpots, isEmpty, rangeOf, type TextSelection } from "../../../model/selection.ts";
 import { currentLayout } from "../../../model/state.ts";
 import { focusDocument } from "../../../shared/focus-document.ts";
@@ -128,6 +130,8 @@ interface PageHeader {
 interface PointerHandlers {
 	/** Follows the link at the cursor or on the selected object. */
 	readonly onFollowLink: () => void;
+	/** Goes from the mark of a note at the cursor to the note, or from a note's own mark back to the text. */
+	readonly onShowNote: (kind: NoteKind) => void;
 	readonly onEditHeader: (header: PageHeader) => void;
 	/** Tells which header or footer the menu of the right button is for, or null for the text that is edited. */
 	readonly onPointHeader: (header: PageHeader | null) => void;
@@ -161,6 +165,7 @@ class PointerSelection {
 			return;
 		}
 		if (place !== undefined && this.pressLink(event, point, place)) return;
+		if (place !== undefined && this.pressNoteMark(event, point, place)) return;
 		if (place !== undefined) {
 			this.clickText(event, place, object === undefined && isInMargin(point, place));
 			if (event.button === 0 && event.detail === 1) this.startDragging(object);
@@ -211,6 +216,18 @@ class PointerSelection {
 		if (place === undefined) return false;
 		void this.session.run("text.place", { ...place });
 		if (event.button === 0) this.handlers.onFollowLink();
+		return true;
+	}
+
+	/** Follows the mark of a note that is double-clicked. Tells whether one was. */
+	private pressNoteMark(event: MouseEvent, point: PagePoint, nearest: PressPlace): boolean {
+		if (event.button !== 0 || event.detail !== 2) return false;
+		const place = characterUnder(currentLayout(), nearest, point);
+		if (place === undefined) return false;
+		const kind = noteMarkAfter(paragraphAt(currentDocument(), place), place.offset);
+		if (kind === undefined) return false;
+		void this.session.run("text.place", { ...place });
+		this.handlers.onShowNote(kind);
 		return true;
 	}
 

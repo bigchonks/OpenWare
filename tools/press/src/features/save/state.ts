@@ -12,6 +12,7 @@ import {
 	problem,
 	setProblem,
 } from "../../model/document.ts";
+import { withoutLostNotes } from "../../model/edit-notes.ts";
 import { readInline } from "../../model/inline.ts";
 import { contentTypeOf, withContentType, writePackage } from "../../model/package.ts";
 import { t } from "../../text.ts";
@@ -63,7 +64,9 @@ export function saveDocument(options: Arguments): HeadlessFile {
 	const { name, format } = saveSettings(options);
 	if (name.trim() === "") throw new Error(t("problem.empty-name"));
 	if (name.search(NOT_IN_NAMES) >= 0) throw new Error(t("problem.illegal-name"));
-	const { pack, main } = currentDocument();
+	const document = currentDocument();
+	const { main } = document;
+	const pack = withoutLostNotes(document);
 	const type = MAIN_TYPES[format];
 	const typed = contentTypeOf(pack, main) === type ? pack : withContentType(pack, main, type);
 	const file = `${name}.${format}`;

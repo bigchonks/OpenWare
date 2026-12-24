@@ -8,14 +8,31 @@ import {
 	stackHeight,
 } from "./flow.ts";
 import type { HeaderSide } from "./header-place.ts";
+import { type NoteBoxes, NoteFoot, type NoteRule, noteRule, RULE_ROOM } from "./note-foot.ts";
+import type { Note } from "./notes.ts";
 import { isBlank, type OpenDocument, type OpenSection } from "./open-document.ts";
 import { drawnMargins } from "./sections.ts";
 
-/** A column of a page, or the part of one that a section on it takes, with what stands in it. */
+/** A column of a page, or the part of one that a section on it takes, with what stands in it. Places are measured from its corner. */
 interface Region {
 	readonly left: number;
 	readonly top: number;
+	readonly width: number;
+	readonly boxes: readonly PlacedBox[];
+	/** The endnotes after the text, then the footnotes at the foot of the page. */
+	readonly notes: readonly NoteBoxes<PlacedBox>[];
+	readonly rules: readonly NoteRule[];
+}
+
+/** A column while things are added to it. */
+interface DraftRegion extends Pick<Region, "left" | "top" | "width"> {
+	/** The place of its section, from 0. */
+	readonly section: number;
 	readonly boxes: PlacedBox[];
+	readonly endnotes: { readonly note: Note; readonly boxes: PlacedBox[] }[];
+	/** The line above the first endnote. */
+	readonly rules: NoteRule[];
+	readonly foot: NoteFoot;
 }
 
 /** A page of the body's text. */
@@ -28,11 +45,18 @@ export interface TextPage {
 	readonly bottom: number;
 }
 
+interface DraftPage extends Omit<TextPage, "regions"> {
+	readonly regions: DraftRegion[];
+}
+
 /** The most pages a document is laid out on, so that a damaged one cannot fill the memory. */
 const MOST_PAGES = 20_000;
 
 /** The least height a page's text has, whatever its margins and headers. */
 const LEAST_HEIGHT = 24;
+
+/** The width of the text of a section that tells of no columns. */
+const LEAST_WIDTH = 24;
 
 /** Whether a page has to end before a box, and whether it may. */
 function startsPage(box: Box | undefined): boolean {
@@ -110,11 +134,39 @@ function cutRow(row: RowBox, room: number): [RowBox, RowBox | undefined] {
 	return [first, part(rest, Math.max(...heights))];
 }
 
-/** Puts the lines and rows of a document's body on its pages. */
+/** The height that the footnotes of a section take of a page, which is that of its fullest column. */
+function footHeight(regions: readonly DraftRegion[]): number {
+	return Math.max(0, ...regions.map(({ foot }) => foot.height));
+}
+
+/** A column with its footnotes, which end at `bottom` on the page. */
+function finishRegion(region: DraftRegion, bottom: number): Region {
+	const { left, top, width, boxes, endnotes, rules, foot } = region;
+	const start = bottom - foot.height - top;
+	return {
+		...{ left, top, width, boxes },
+		notes: [...endnotes, ...foot.placed(start)],
+		rules: [...rules, ...foot.rule(start, width)],
+	};
+}
+
+/** A page with the footnotes at its foot, those of its last section the lowest. */
+function finishPage(page: DraftPage): TextPage {
+	const sections = [...Map.groupBy(page.regions, ({ section }) => section).values()];
+	let { bottom } = page;
+	const finished = sections.reverse().map((regions) => {
+		const placed = regions.map((region) => finishRegion(region, bottom));
+		bottom -= footHeight(regions);
+		return placed;
+	});
+	return { ...page, regions: finished.reverse().flat() };
+}
+
+/** Puts the lines and rows of a document's body and its notes on its pages. */
 export class Paginator {
 	private readonly document: OpenDocument;
 	private readonly flow: Flow;
-	private readonly laid: (TextPage & { regions: Region[] })[] = [];
+	private readonly laid: DraftPage[] = [];
 	private section = 0;
 	private column = 0;
 	/** The place of the section's first region on the page. */
@@ -122,6 +174,10 @@ export class Paginator {
 	/** Where the columns of the section start on the page, below what is on it already. */
 	private top = 0;
 	private bottom = 0;
+	/** What the columns so far had no room for of their footnotes, for the next one to start with. */
+	private leftNotes: readonly NoteBoxes[] = [];
+	/** The endnote that boxes are placed for, or undefined for the body. */
+	private endnote: Note | undefined;
 	/** Where the next box goes, from the page's top. */
 	private y = 0;
 	private lowest = 0;
@@ -138,7 +194,23 @@ export class Paginator {
 			this.fillSection(setup, index);
 			if (setup.columns.length > 1 && this.continuesPage(index + 1)) this.levelSection();
 		});
-		return this.laid;
+		this.addEndnotes();
+		while (this.leftNotes.length > 0 && this.laid.length < MOST_PAGES) this.nextColumn();
+		return this.laid.map(finishPage);
+	}
+
+	private get region(): DraftRegion | undefined {
+		return this.laid.at(-1)?.regions.at(-1);
+	}
+
+	/** Where the room for the text ends, above the footnotes of its column. */
+	private get floor(): number {
+		return this.bottom - (this.region?.foot.height ?? 0);
+	}
+
+	/** The width that text is laid out in: each column has that of the first one. */
+	private get textWidth(): number {
+		return this.setup.columns[0]?.width ?? LEAST_WIDTH;
 	}
 
 	private get setup(): OpenSection {
@@ -157,10 +229,7 @@ export class Paginator {
 
 	private startSection(setup: OpenSection): void {
 		if (this.continuesPage(this.section)) {
-			this.top = this.lowest;
-			this.column = 0;
-			this.firstRegion = this.laid.at(-1)?.regions.length ?? 0;
-			this.openRegion();
+			this.continuePage();
 			return;
 		}
 		const parity = { evenPage: 0, oddPage: 1 }[setup.start];
@@ -171,7 +240,22 @@ export class Paginator {
 		this.newPage();
 	}
 
-	/** The boxes of the body's blocks that belong to a section, each column's width being the first one's. */
+	/** Starts the section below the one before it and above the footnotes of that, or on a new page where those leave no room. */
+	private continuePage(): void {
+		const regions = this.laid.at(-1)?.regions ?? [];
+		const notesHeight = footHeight(regions.slice(this.firstRegion));
+		if (notesHeight > 0 && this.bottom - notesHeight - this.lowest < LEAST_HEIGHT) {
+			this.newPage();
+			return;
+		}
+		this.bottom -= notesHeight;
+		this.top = this.lowest;
+		this.column = 0;
+		this.firstRegion = regions.length;
+		this.openRegion();
+	}
+
+	/** The boxes of the body's blocks that belong to a section. */
 	private boxesOf(setup: OpenSection, index: number): Box[] {
 		const { body, sections } = this.document;
 		const after = sections[index - 1]?.last ?? 0;
@@ -181,21 +265,43 @@ export class Paginator {
 			const at = block.kind === "paragraph" ? paragraph : paragraph + 1;
 			return at > after && at <= setup.last;
 		});
-		return this.flow.boxes({ ...body, blocks }, setup.columns[0]?.width ?? LEAST_HEIGHT);
+		return this.flow.boxes({ ...body, blocks }, this.textWidth);
 	}
 
 	private fillSection(setup: OpenSection, index: number): void {
 		for (const group of groupBoxes(this.boxesOf(setup, index))) this.addGroup(group);
 	}
 
-	/** Makes the section's columns on the page end level, unless a column break ends one of them. */
+	/** Puts the endnotes after the text, below a line. */
+	private addEndnotes(): void {
+		const notes = this.boxesOfNotes(this.document.notes.endnote);
+		const [first] = notes.flatMap(({ boxes }) => boxes);
+		if (first === undefined) return;
+		const isFull = this.y + RULE_ROOM + first.height > this.floor + 0.01;
+		if (isFull && !this.isColumnEmpty()) this.nextColumn();
+		const { region } = this;
+		region?.rules.push(noteRule(this.y - region.top, region.width));
+		this.y += RULE_ROOM;
+		for (const { note, boxes } of notes) {
+			this.endnote = note;
+			for (const group of groupBoxes(boxes)) this.addGroup(group);
+		}
+	}
+
+	private boxesOfNotes(notes: readonly Note[]): NoteBoxes[] {
+		return notes.map((note) => ({ note, boxes: this.flow.boxes(note.story, this.textWidth) }));
+	}
+
+	/** Makes the section's columns on the page end level, unless a column break ends one of them or a footnote goes on from another page or to one. */
 	private levelSection(): void {
 		const regions = this.laid.at(-1)?.regions ?? [];
 		const own = regions.slice(this.firstRegion);
 		const boxes = own.flatMap((region) => region.boxes.map(({ box }) => box));
 		if (boxes.some((box) => box.kind === "line" && box.line.ended === "column")) return;
+		if (this.leftNotes.length > 0 || own.some(({ foot }) => foot.continues)) return;
 		const count = this.setup.columns.length;
-		const level = levelColumns(boxes, { count, height: this.bottom - this.top });
+		const notesHeight = own.reduce((sum, { foot }) => sum + foot.height, 0);
+		const level = levelColumns(boxes, { count, height: this.bottom - this.top - notesHeight });
 		if (level === undefined) return;
 		regions.splice(this.firstRegion);
 		this.lowest = this.top;
@@ -211,14 +317,28 @@ export class Paginator {
 		if (startsPage(first) && !this.isPageEmpty()) this.newPage();
 		const height = stackHeight(stackBoxes(group)) - (group.at(-1)?.after ?? 0);
 		const wholeHeight = this.bottom - this.top;
-		if (height <= wholeHeight && this.y + height > this.bottom + 0.01) this.nextColumn();
+		const withNotes = height + this.footGrowth(group.flatMap((box) => this.footnotesOf(box)));
+		// Footnotes that no page has room for beside their marks go on at the foot of the next one.
+		const needed = withNotes <= wholeHeight ? withNotes : height;
+		if (needed <= wholeHeight && this.y + needed > this.floor + 0.01) this.nextColumn();
 		for (const box of group) this.addBox(box);
 	}
 
+	private footnotesOf(box: Box): NoteBoxes[] {
+		return this.boxesOfNotes(this.flow.footnotesOf(box));
+	}
+
+	/** How much higher some notes would make the foot of the column. */
+	private footGrowth(notes: readonly NoteBoxes[]): number {
+		return this.region?.foot.growthOf(notes) ?? 0;
+	}
+
 	private addBox(box: Box): void {
-		const isFull = this.y + box.before + box.height > this.bottom + 0.01;
-		if (isFull && !this.isColumnEmpty()) this.nextColumn();
-		if (box.kind === "row" && box.height > this.bottom - this.y + 0.01) this.addTallRow(box);
+		const [note] = this.footnotesOf(box);
+		const start = note === undefined ? [] : [{ ...note, boxes: note.boxes.slice(0, 1) }];
+		const height = box.before + box.height + this.footGrowth(start);
+		if (this.y + height > this.floor + 0.01 && !this.isColumnEmpty()) this.nextColumn();
+		if (box.kind === "row" && box.height > this.floor - this.y + 0.01) this.addTallRow(box);
 		else this.place(box);
 		if (box.kind !== "line") return;
 		if (box.line.ended === "page") this.newPage();
@@ -229,7 +349,7 @@ export class Paginator {
 	private addTallRow(row: RowBox): void {
 		let rest: RowBox | undefined = row;
 		while (rest !== undefined && this.laid.length < MOST_PAGES) {
-			const room = this.bottom - this.y;
+			const room = this.floor - this.y;
 			if (rest.height <= room) break;
 			const [first, after] = cutRow(rest, room);
 			this.place(first);
@@ -240,12 +360,31 @@ export class Paginator {
 	}
 
 	private place(box: Box): void {
-		const region = this.laid.at(-1)?.regions.at(-1);
+		const { region } = this;
 		if (region === undefined) return;
 		const top = this.y + (this.dropsSpace(box) ? 0 : box.before);
-		region.boxes.push({ box, top: top - region.top });
+		this.boxesFor(region).push({ box, top: top - region.top });
 		this.y = top + box.height + box.after;
 		this.lowest = Math.max(this.lowest, this.y);
+		this.addFootnotes(region, box, this.bottom - top - box.height);
+	}
+
+	/** What the next box is added to: the text of a column, or that of an endnote in it. */
+	private boxesFor({ boxes, endnotes }: DraftRegion): PlacedBox[] {
+		if (this.endnote === undefined) return boxes;
+		const last = endnotes.at(-1);
+		if (last?.note === this.endnote) return last.boxes;
+		const added = { note: this.endnote, boxes: [] };
+		endnotes.push(added);
+		return added.boxes;
+	}
+
+	/** Puts the footnotes of a box at the foot of its column, which may take `room`. */
+	private addFootnotes({ foot }: DraftRegion, box: Box, room: number): void {
+		const notes = this.footnotesOf(box);
+		if (notes.length === 0) return;
+		const isFull = this.leftNotes.length > 0;
+		this.leftNotes = [...this.leftNotes, ...(isFull ? notes : foot.add(notes, room))];
 	}
 
 	/** Whether the space before a paragraph is left out, as at the top of a page it runs on to. */
@@ -254,7 +393,8 @@ export class Paginator {
 	}
 
 	private isColumnEmpty(): boolean {
-		return (this.laid.at(-1)?.regions.at(-1)?.boxes.length ?? 0) === 0;
+		const { boxes = [], endnotes = [] } = this.region ?? {};
+		return boxes.length === 0 && endnotes.length === 0;
 	}
 
 	private isPageEmpty(): boolean {
@@ -274,8 +414,20 @@ export class Paginator {
 		const { margins, columns } = this.setup;
 		const drawn = drawnMargins(margins, this.laid.length, this.document.mirrorMargins);
 		const left = drawn.left + (columns[this.column]?.left ?? 0);
-		this.y = this.top;
-		this.laid.at(-1)?.regions.push({ left, top: this.top, boxes: [] });
+		const { top, section, textWidth: width } = this;
+		const foot = new NoteFoot(this.leftNotes.length > 0);
+		this.y = top;
+		this.laid
+			.at(-1)
+			?.regions.push({ left, top, width, section, boxes: [], endnotes: [], rules: [], foot });
+		this.leftNotes = this.continueNotes(foot);
+	}
+
+	/** Puts what is left of the footnotes before a column at its foot, and returns what that has no room for. */
+	private continueNotes(foot: NoteFoot): NoteBoxes[] {
+		const room = this.bottom - this.top - LEAST_HEIGHT;
+		const isWhole = this.laid.at(-1)?.top === this.top;
+		return isWhole ? foot.addSome(this.leftNotes, room) : foot.add(this.leftNotes, room);
 	}
 
 	private newPage(): void {
