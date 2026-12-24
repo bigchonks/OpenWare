@@ -1,4 +1,4 @@
-import type { MoveUnit } from "./cursor-after.ts";
+import type { MoveUnit } from "../../../shared/cursor-after.ts";
 
 interface Pressed {
 	readonly key: string;

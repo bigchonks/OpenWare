@@ -19,6 +19,8 @@ const MASTER_TYPES: Readonly<Record<string, string>> = {
 	dt: "dt",
 	ftr: "ftr",
 	sldNum: "sldNum",
+	hdr: "hdr",
+	sldImg: "sldImg",
 };
 
 const OBJECT_NAMES: Readonly<Record<string, string>> = {
@@ -33,6 +35,8 @@ const OBJECT_NAMES: Readonly<Record<string, string>> = {
 	dt: "Date Placeholder",
 	ftr: "Footer Placeholder",
 	sldNum: "Slide Number Placeholder",
+	hdr: "Header Placeholder",
+	sldImg: "Slide Image Placeholder",
 };
 
 export function isTitle(placeholder: Placeholder): boolean {

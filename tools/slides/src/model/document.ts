@@ -9,6 +9,7 @@ import {
 	readPresentation,
 } from "./presentation.ts";
 import { setUngrouped } from "./ungrouped.ts";
+import { savedView, setView } from "./view.ts";
 import type { XmlElement } from "./xml.ts";
 
 /** How a click on a thumbnail changes the selection. */
@@ -57,12 +58,15 @@ const [slideSelection, setSlideSelection] = createSignal(NO_SLIDES);
 const [objectSelection, setObjectSelection] = createSignal(NO_OBJECTS);
 /** Where the last selection was made: slides in the thumbnail pane, or editor in the slide editor. */
 const [selectionPane, setSelectionPane] = createSignal<"slides" | "editor">("slides");
+/** The selected text of the current slide's notes, or null while they are not being edited. */
+const [notesSelection, setNotesSelection] = createSignal<TextSelection | null>(null);
 const [problem, setProblem] = createSignal<string | null>(null);
 
 export {
 	documentName,
 	documentPackage,
 	hasFile,
+	notesSelection,
 	objectSelection,
 	problem,
 	selectionPane,
@@ -120,6 +124,7 @@ function changeSelection(objects: ObjectSelection, slides = slideSelection()): v
 	batch(() => {
 		setSlideSelection(slides);
 		setObjectSelection(objects);
+		setNotesSelection(null);
 		const after = editedPlace();
 		const isStillEdited = before?.path === after?.path && before?.name === after?.name;
 		if (before === undefined || pack === null || isStillEdited) return;
@@ -199,6 +204,22 @@ export function selectOnSlide(selection: ObjectSelection): void {
 	});
 }
 
+/** Selects nothing on the current slide, as a change of view does. */
+export function leaveSlide(): void {
+	batch(() => {
+		setSelectionPane("slides");
+		changeSelection(NO_OBJECTS);
+	});
+}
+
+/** Edits the current slide's notes, with `text` selected, so that nothing on the slide is. */
+export function selectInNotes(text: TextSelection): void {
+	batch(() => {
+		if (notesSelection() === null) changeSelection(NO_OBJECTS);
+		setNotesSelection(text);
+	});
+}
+
 /** Whether the presentation has changes that no save has written. */
 export function hasUnsavedChanges(): boolean {
 	return documentPackage() !== savedPackage();
@@ -215,6 +236,7 @@ export function openPresentation(name: string, pack: OfficePackage, origin: "fil
 		setDocumentPackage(pack);
 		setSavedPackage(pack);
 		setHasFile(origin === "file");
+		setView(savedView(pack));
 		setSelectionPane("slides");
 		selectOnly(...(first === undefined ? [] : [first.path]));
 	});
@@ -229,6 +251,7 @@ export function closePresentation(): void {
 		setDocumentPackage(null);
 		setSavedPackage(null);
 		setHasFile(false);
+		setView("normal");
 		setSelectionPane("slides");
 		showSlides(NO_SLIDES);
 		setProblem(null);
@@ -248,6 +271,15 @@ export function changePresentation(pack: OfficePackage, paths: readonly string[]
 export function changeSlides(pack: OfficePackage): void {
 	readPresentation(pack);
 	setDocumentPackage(pack);
+}
+
+/** Adds to the presentation what a view needs to show it, which is no change of the person's to save. What is selected stays. */
+export function completePresentation(pack: OfficePackage): void {
+	readPresentation(pack);
+	batch(() => {
+		if (!hasUnsavedChanges()) setSavedPackage(pack);
+		setDocumentPackage(pack);
+	});
 }
 
 /** Changes the presentation to `pack`, and what is selected on the current slide to `selection`. */

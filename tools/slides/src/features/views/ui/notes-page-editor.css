@@ -1,0 +1,20 @@
+/* Lies over the page, one pixel per point before it is scaled. */
+.notes-page-editor__page {
+	position: absolute;
+	inset: 0 auto auto 0;
+	direction: ltr;
+	transform-origin: 0 0;
+}
+
+.notes-page-editor__image,
+.notes-page-editor__notes {
+	position: absolute;
+}
+
+.notes-page-editor__image {
+	outline: 1px solid var(--openware-border-strong);
+}
+
+.notes-page-editor__notes {
+	outline: 1px dashed var(--openware-border-strong);
+}

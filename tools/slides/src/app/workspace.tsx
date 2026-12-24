@@ -1,0 +1,84 @@
+import type { HeadlessSession } from "@openware/tool-sdk/headless";
+import { Match, Show, Switch } from "solid-js";
+import { NotesText } from "../features/notes/index.ts";
+import {
+	hasNotesPane,
+	hasTaskPane,
+	NotesPageEditor,
+	Outline,
+	ReadingView,
+} from "../features/views/index.ts";
+import { ObjectText, SlideView } from "../features/workspace/index.ts";
+import { view } from "../model/view.ts";
+import { EditorPane, type OrderActions } from "./editor-pane.tsx";
+import { FormatShapePane } from "./format-shape-pane.tsx";
+import type { MenuEntry } from "./menu-list.tsx";
+import { SlidesPane } from "./slides-pane.tsx";
+import "./workspace.css";
+
+/** The part of the window between the toolbars and the status bar, as the view that shows now lays it out, with the open task pane beside it. */
+export function Workspace(props: {
+	session: HeadlessSession;
+	/** What a right-click on a slide's picture offers. */
+	slides: readonly MenuEntry[];
+	/** What the menu of text being edited offers for bullets and numbering. */
+	lists: readonly MenuEntry[];
+	order: OrderActions;
+	/** What the Colour buttons of the Format Shape pane offer. */
+	paints: Readonly<Record<"fillColours" | "lineColours", readonly MenuEntry[]>>;
+	isDisabled: (command: string) => boolean;
+	onFocusIn: (event: FocusEvent & { target: Element }) => void;
+}) {
+	const slidesPane = (isSorter: boolean) => (
+		<SlidesPane
+			session={props.session}
+			entries={props.slides}
+			isDisabled={props.isDisabled}
+			isSorter={isSorter}
+		/>
+	);
+	return (
+		<div
+			class="slides-workspace"
+			classList={{ "slides-workspace--with-pane": hasTaskPane() }}
+			onFocusIn={(event) => props.onFocusIn(event)}
+		>
+			<Switch>
+				<Match when={view() === "slide-sorter"}>
+					<div class="slides-workspace__whole">{slidesPane(true)}</div>
+				</Match>
+				<Match when={view() === "notes-page"}>
+					<div class="slides-workspace__whole">
+						<NotesPageEditor
+							slideView={SlideView}
+							notes={() => <NotesText session={props.session} pageText={ObjectText} />}
+						/>
+					</div>
+				</Match>
+				<Match when={view() === "reading"}>
+					<div class="slides-workspace__whole">
+						<ReadingView session={props.session} slideView={SlideView} />
+					</div>
+				</Match>
+				<Match when={view() === "normal" || view() === "outline"}>
+					<Show when={view() === "outline"} fallback={slidesPane(false)}>
+						<Outline session={props.session} />
+					</Show>
+					<div class="slides-workspace__editor">
+						<EditorPane session={props.session} lists={props.lists} order={props.order} />
+						<Show when={hasNotesPane()}>
+							<NotesText session={props.session} />
+						</Show>
+					</div>
+				</Match>
+			</Switch>
+			<Show when={hasTaskPane()}>
+				<FormatShapePane
+					session={props.session}
+					fillColours={props.paints.fillColours}
+					lineColours={props.paints.lineColours}
+				/>
+			</Show>
+		</div>
+	);
+}

@@ -133,6 +133,12 @@ export function relatedPart(pack: OfficePackage, path: string, kind: string): st
 	return relationshipsOf(pack, path).find((each) => each.kind === kind)?.target;
 }
 
+/** The paths of the images that the part at `path` shows, by the ids of their relationships. */
+export function imagesOf(pack: OfficePackage, path: string): ReadonlyMap<string, string> {
+	const images = relationshipsOf(pack, path).filter((each) => each.kind === "image");
+	return new Map(images.map((each) => [each.id, each.target]));
+}
+
 /** The first of `prefix`1, `prefix`2 and so on that is not among `taken`. */
 function firstFree(prefix: string, taken: ReadonlySet<string>): string {
 	let number = 1;

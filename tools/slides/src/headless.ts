@@ -1,4 +1,4 @@
-import type { HeadlessSession } from "@openware/tool-sdk/headless";
+import type { HeadlessSession, SlidesWindowPart } from "@openware/tool-sdk/headless";
 import { type AlignTo, commands as align, alignTo, resetAlignTo } from "./features/align/state.ts";
 import { commands as bullets, pressedLists } from "./features/bullets/state.ts";
 import { commands as fill } from "./features/fill/state.ts";
@@ -6,6 +6,7 @@ import { commands as font, fontState, resetColours } from "./features/font/state
 import { commands as formatPane } from "./features/format-pane/state.ts";
 import { commands as group } from "./features/group/state.ts";
 import { commands as moveResize } from "./features/move-resize/state.ts";
+import { commands as notes, notesPrompt } from "./features/notes/state.ts";
 import { commands as order } from "./features/order/state.ts";
 import { commands as outline } from "./features/outline/state.ts";
 import { commands as paragraph, pressedAlignments } from "./features/paragraph/state.ts";
@@ -15,6 +16,12 @@ import { commands as selection } from "./features/selection/state.ts";
 import { commands as shapes } from "./features/shapes/state.ts";
 import { commands as slides } from "./features/slides/state.ts";
 import { fitChangedText, commands as text, textFrames } from "./features/text/state.ts";
+import {
+	showNotesPage,
+	shownParts,
+	commands as views,
+	waitsForView,
+} from "./features/views/state.ts";
 import {
 	openFile,
 	resetNumbering,
@@ -27,6 +34,7 @@ import { closePresentation, documentPackage, setProblem } from "./model/document
 import { recentColours } from "./model/recent-colours.ts";
 import { type DocumentState, documentState } from "./model/state.ts";
 import { closeTaskPane } from "./model/task-pane.ts";
+import { setNotesShown } from "./model/view.ts";
 import { t } from "./text.ts";
 
 /** Slides' state as this build answers it. */
@@ -36,6 +44,10 @@ export type SlidesSessionState = DocumentState & {
 	readonly recentColours: readonly string[];
 	/** What Arrange > Align lines objects up with now. */
 	readonly alignTo: AlignTo;
+	/** The parts of the window that show now. */
+	readonly shown: readonly SlidesWindowPart[];
+	/** What the empty Notes textbox reads. */
+	readonly notesPrompt: string;
 } & ReturnType<typeof fontState>;
 
 /** Every command this build implements, by id: each feature's state.ts exports its own. */
@@ -58,6 +70,8 @@ const COMMANDS = new Map<string, Command>(
 		...group,
 		...align,
 		...shapes,
+		...views,
+		...notes,
 		"dialog.settings": { run: dialogSettings },
 	}),
 );
@@ -73,9 +87,14 @@ function dialogSettings(args: Arguments): Arguments {
 	return dialog({ ...settings });
 }
 
+/** Whether a command's control is disabled now: by the command itself, or in a view that has no use for it. */
+function isDisabled(id: string, command: Command): boolean {
+	return waitsForView(id) || (command.disabled?.() ?? false);
+}
+
 /** The ids of the commands whose controls are disabled now. */
 function disabledCommands(): string[] {
-	return [...COMMANDS].flatMap(([id, command]) => (command.disabled?.() ? [id] : []));
+	return [...COMMANDS].flatMap(([id, command]) => (isDisabled(id, command) ? [id] : []));
 }
 
 function state(): SlidesSessionState {
@@ -90,9 +109,12 @@ function state(): SlidesSessionState {
 			t("menu.format"),
 			t("menu.arrange"),
 			t("menu.insert"),
+			t("menu.view"),
 		],
 		recentColours: recentColours(),
 		alignTo: alignTo(),
+		shown: shownParts(),
+		notesPrompt: notesPrompt(),
 		fontBoxes,
 		pressed: [...pressed, ...pressedAlignments(), ...pressedLists()],
 	};
@@ -112,7 +134,10 @@ async function answer<Result>(action: () => Result | Promise<Result>): Promise<R
 function runCommand(id: string, args: Arguments): unknown {
 	const command = COMMANDS.get(id);
 	if (command === undefined) throw new Error(t("problem.no-command", { command: id }));
-	return command.disabled?.() ? undefined : command.run(args);
+	if (isDisabled(id, command)) return undefined;
+	const result = command.run(args);
+	showNotesPage();
+	return result;
 }
 
 /** Runs a command, then fits the text boxes whose text or size it changed. A font that does not load leaves them as they are. */
@@ -131,10 +156,12 @@ export function createSession(): HeadlessSession<SlidesSessionState> {
 	closeTaskPane();
 	resetShapes();
 	resetAlignTo();
+	setNotesShown(true);
 	return {
 		open: ([file]) =>
 			answer(() => {
 				if (file !== undefined) openFile(file);
+				showNotesPage();
 			}),
 		run: (id, args = {}) => answer(() => runAndFit(id, args)),
 		state,

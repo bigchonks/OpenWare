@@ -1,25 +1,27 @@
 import type { DrawingContext } from "./colour.ts";
-import { type DrawnFill, NO_FILL, ownFill, referencedFill } from "./fill.ts";
+import { type DrawnFill, NO_FILL, readBackground } from "./fill.ts";
+import { type NotesPage, notesBody, readNotesPage } from "./notes-page.ts";
 import { type DrawnObject, readObjects, type Sheet } from "./objects.ts";
 import {
 	findPart,
+	imagesOf,
 	type OfficePackage,
 	readPart,
 	relatedPart,
 	relationshipsOf,
 	relationshipsPath,
 } from "./package.ts";
-import { isFooter, placeholderOf, shapesOf } from "./placeholder.ts";
+import { isFooter } from "./placeholder.ts";
+import { readOnce } from "./read-once.ts";
+import { showsNumber } from "./shows-number.ts";
 import { plainText } from "./text.ts";
 import { readTheme, type Theme } from "./theme.ts";
 import { pointsOf } from "./units.ts";
 import {
 	booleanAttribute,
 	childElements,
-	childrenNamed,
 	findChild,
 	numberAttribute,
-	textInside,
 	type XmlElement,
 } from "./xml.ts";
 
@@ -54,7 +56,10 @@ export interface DrawnSlide {
 	readonly hidden: boolean;
 	/** Its title's text on one line, or empty when it has none. */
 	readonly title: string;
+	/** Its speaker notes, paragraphs joined by "\n". */
 	readonly notes: string;
+	/** Its notes page, or null while it has none. */
+	readonly notesPage: NotesPage | null;
 	readonly objects: readonly DrawnObject[];
 	/** The master's and layout's objects that it shows behind its own. */
 	readonly behind: readonly DrawnObject[];
@@ -63,42 +68,25 @@ export interface DrawnSlide {
 	readonly colours: DrawingContext;
 }
 
+interface Size {
+	readonly width: number;
+	readonly height: number;
+}
+
 /** The open presentation, read from its package. */
 export interface Presentation {
-	readonly size: { readonly width: number; readonly height: number };
+	readonly size: Size;
+	/** The size of its notes pages. */
+	readonly notesSize: Size;
 	readonly masters: readonly Master[];
 	readonly slides: readonly DrawnSlide[];
 }
 
-const DEFAULT_WIDTH = 12_192_000;
-const DEFAULT_HEIGHT = 6_858_000;
-
-interface Reading {
-	readonly from: readonly unknown[];
-	readonly value: unknown;
-}
-
-const readings = new WeakMap<XmlElement, Map<string, Reading>>();
-
-/**
- * What `read` makes of the part at `path`, kept until its root or one of the other things it is
- * read from changes. So an edit reads again, and the interface draws again, only what it touched.
- */
-function readOnce<Value>(
-	{ path, root }: { path: string; root: XmlElement },
-	from: readonly unknown[],
-	read: () => Value,
-): Value {
-	const known = readings.get(root) ?? new Map<string, Reading>();
-	readings.set(root, known);
-	const last = known.get(path);
-	if (last?.from.length === from.length && last.from.every((each, at) => each === from[at])) {
-		return last.value as Value;
-	}
-	const value = read();
-	known.set(path, { from, value });
-	return value;
-}
+/** The colour map of a master that has none. */
+const NO_MAP: Readonly<Record<string, string>> = {};
+/** The width and height in EMU of slides and of notes pages that a file gives no size. */
+const SLIDE_SIZE = [12_192_000, 6_858_000] as const;
+const NOTES_SIZE = [6_858_000, 9_144_000] as const;
 
 /** The path of the presentation's main part. */
 export function mainPart(pack: OfficePackage): string {
@@ -126,23 +114,9 @@ function slidePaths(pack: OfficePackage): string[] {
 	return listedParts(pack, { path, list });
 }
 
-function imagesOf(pack: OfficePackage, path: string): ReadonlyMap<string, string> {
-	const images = relationshipsOf(pack, path).filter((each) => each.kind === "image");
-	return new Map(images.map((each) => [each.id, each.target]));
-}
-
 /** The colour map a layout or slide sets over its master's, if any. */
 function overriddenMap(root: XmlElement): Readonly<Record<string, string>> | undefined {
 	return findChild(root, "p:clrMapOvr/a:overrideClrMapping")?.attributes;
-}
-
-function readBackground(root: XmlElement, context: DrawingContext): DrawnFill | undefined {
-	const background = findChild(root, "p:cSld/p:bg");
-	if (background === undefined) return undefined;
-	const reference = findChild(background, "p:bgRef");
-	return reference === undefined
-		? ownFill(findChild(background, "p:bgPr"), context)
-		: referencedFill(reference, context);
 }
 
 function readLayout(pack: OfficePackage, path: string, master: Sheet): Layout {
@@ -192,24 +166,6 @@ function readMaster(
 	}));
 }
 
-/** A notes page's text: that of its body placeholder, paragraphs joined by "\n". */
-function notesText(notes: XmlElement | undefined): string {
-	const body = shapesOf(notes).find((shape) => placeholderOf(shape)?.type === "body");
-	return childrenNamed(findChild(body, "p:txBody"), "a:p")
-		.map((paragraph) =>
-			childElements(paragraph)
-				.map((run) => (run.name === "a:br" ? "\v" : textInside(findChild(run, "a:t"))))
-				.join(""),
-		)
-		.join("\n");
-}
-
-function showsNumber(element: XmlElement): boolean {
-	return childElements(element).some(
-		(each) => (each.name === "a:fld" && each.attributes.type === "slidenum") || showsNumber(each),
-	);
-}
-
 /** Whether a layout or slide shows the objects of what is behind it. */
 function showsBehind(root: XmlElement): boolean {
 	return booleanAttribute(root, "showMasterSp") ?? true;
@@ -227,7 +183,9 @@ function objectsBehind(layout: Layout, master: Master): DrawnObject[] {
 }
 
 /** What drawing a slide takes. */
-export type SlideDrawing = Pick<DrawnSlide, "master" | "objects" | "behind" | "background">;
+export type SlideDrawing = Pick<DrawnSlide, "objects" | "behind" | "background"> & {
+	readonly master: Pick<Master, "root" | "theme">;
+};
 
 /** A layout of `master` drawn as a slide, with the placeholders that a new slide gets. */
 export function drawnLayout(layout: Layout, master: Master): SlideDrawing {
@@ -265,10 +223,15 @@ function readSlide(pack: OfficePackage, place: SlidePlace): DrawnSlide {
 		throw new Error(`The slide ${path} has no layout`);
 	}
 	const relationships = findPart(pack, relationshipsPath(path));
-	const notes = findPart(pack, relatedPart(pack, path, "notesSlide") ?? "");
+	const masterMap = findChild(master.root, "p:clrMap")?.attributes ?? NO_MAP;
+	const notesPage = readNotesPage(pack, path, {
+		number: place.number,
+		defaultStyle,
+		usual: { theme: master.theme, map: masterMap },
+	});
 	const number = showsNumber(root) ? place.number : 0;
-	return readOnce({ path, root }, [layout, master, relationships, notes, number], () => {
-		const map = overriddenMap(root) ?? findChild(master.root, "p:clrMap")?.attributes ?? {};
+	return readOnce({ path, root }, [layout, master, relationships, notesPage, number], () => {
+		const map = overriddenMap(root) ?? masterMap;
 		const context = { theme: master.theme, map, images: imagesOf(pack, path) };
 		const objects = readObjects({
 			root,
@@ -285,7 +248,8 @@ function readSlide(pack: OfficePackage, place: SlidePlace): DrawnSlide {
 			layout,
 			hidden: booleanAttribute(root, "show") === false,
 			title: slideTitle(objects),
-			notes: notesText(notes),
+			notes: plainText(notesBody(notesPage)?.text ?? null),
+			notesPage,
 			objects,
 			behind: showsBehind(root) ? objectsBehind(layout, master) : [],
 			background:
@@ -293,6 +257,14 @@ function readSlide(pack: OfficePackage, place: SlidePlace): DrawnSlide {
 			colours: context,
 		};
 	});
+}
+
+/** The size that p:sldSz or p:notesSz gives, in points, or `usual` in EMU where it gives none. */
+function readSize(size: XmlElement | undefined, usual: readonly [number, number]): Size {
+	return {
+		width: pointsOf(numberAttribute(size, "cx", usual[0])),
+		height: pointsOf(numberAttribute(size, "cy", usual[1])),
+	};
 }
 
 const presentations = new WeakMap<OfficePackage, Presentation>();
@@ -308,12 +280,9 @@ export function readPresentation(pack: OfficePackage): Presentation {
 	const masters = listedParts(pack, { path, list: findChild(root, "p:sldMasterIdLst") }).map(
 		(each) => readMaster(pack, each, defaultStyle),
 	);
-	const size = findChild(root, "p:sldSz");
 	const presentation: Presentation = {
-		size: {
-			width: pointsOf(numberAttribute(size, "cx", DEFAULT_WIDTH)),
-			height: pointsOf(numberAttribute(size, "cy", DEFAULT_HEIGHT)),
-		},
+		size: readSize(findChild(root, "p:sldSz"), SLIDE_SIZE),
+		notesSize: readSize(findChild(root, "p:notesSz"), NOTES_SIZE),
 		masters,
 		slides: slidePaths(pack).map((each, index) =>
 			readSlide(pack, { path: each, number: index + 1, masters, defaultStyle }),

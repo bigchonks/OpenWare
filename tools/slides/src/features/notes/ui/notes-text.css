@@ -1,0 +1,70 @@
+.notes-text {
+	position: relative;
+	flex: none;
+	block-size: 7rem;
+	background: var(--openware-surface);
+	box-shadow: inset 0 1px 0 var(--openware-border);
+}
+
+/* On the notes page they lie in the frame that the notes master gives them. */
+.notes-text--page {
+	block-size: 100%;
+	background: none;
+	box-shadow: none;
+}
+
+.notes-text__pane {
+	block-size: 100%;
+	padding: var(--openware-space-2) var(--openware-space-4);
+	overflow-y: auto;
+	white-space: pre-wrap;
+	overflow-wrap: break-word;
+	cursor: text;
+}
+
+.notes-text__pane:focus-visible {
+	outline-offset: -2px;
+}
+
+/* The prompt is drawn, not text, as it is no part of the notes. */
+.notes-text::before {
+	content: attr(data-prompt);
+	position: absolute;
+	inset-block-start: var(--openware-space-2);
+	inset-inline-start: var(--openware-space-4);
+	color: var(--openware-text-muted);
+	pointer-events: none;
+}
+
+/* The notes page is as light or dark as its master makes it, so its prompt takes a tone that shows on both. */
+.notes-text--page::before {
+	inset-block-start: var(--openware-space-1);
+	inset-inline-start: var(--openware-space-2);
+	color: var(--openware-text-subtle);
+	font-size: var(--openware-font-size-sm);
+}
+
+.notes-text p {
+	min-block-size: 1lh;
+	margin: 0;
+}
+
+.notes-text__run--bold {
+	font-weight: var(--openware-font-weight-bold);
+}
+
+.notes-text__run--italic {
+	font-style: italic;
+}
+
+.notes-text__run--underlined {
+	text-decoration-line: underline;
+}
+
+.notes-text__run--struck {
+	text-decoration-line: line-through;
+}
+
+.notes-text__run--underlined.notes-text__run--struck {
+	text-decoration-line: underline line-through;
+}

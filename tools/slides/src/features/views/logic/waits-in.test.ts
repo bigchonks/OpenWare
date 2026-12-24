@@ -1,0 +1,20 @@
+import { expect, it } from "vitest";
+import { waitsIn } from "./waits-in.ts";
+
+it("keeps the commands of a slide's objects for the views with a slide editor", () => {
+	expect(waitsIn("normal", "object.select")).toBe(false);
+	expect(waitsIn("outline", "shape.choose")).toBe(false);
+	expect(waitsIn("slide-sorter", "shape.choose")).toBe(true);
+	expect(waitsIn("notes-page", "select.all")).toBe(true);
+	expect(waitsIn("notes-page", "text.bold")).toBe(false);
+	expect(waitsIn("slide-sorter", "slide.duplicate")).toBe(false);
+});
+
+it("leaves only moving, views and files on in Reading View", () => {
+	for (const command of ["save", "file.new", "view.normal", "show.next", "slide.select"]) {
+		expect(waitsIn("reading", command), command).toBe(false);
+	}
+	for (const command of ["slide.new", "slide.notes", "text.bold", "shape.draw"]) {
+		expect(waitsIn("reading", command), command).toBe(true);
+	}
+});

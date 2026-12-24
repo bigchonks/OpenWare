@@ -5,6 +5,7 @@ import type {
 	SlidesLayout,
 	SlidesLine,
 	SlidesMaster,
+	SlidesPagePlaceholder,
 	SlidesParagraph,
 	SlidesPresentation,
 	SlidesSelection,
@@ -24,12 +25,14 @@ import {
 	slides,
 	type TextRange,
 } from "./document.ts";
+import type { NotesPage } from "./notes-page.ts";
 import { editedObject, editedText, selectedObjects } from "./object-selection.ts";
 import type { DrawnObject } from "./objects.ts";
 import type { DrawnSlide, Layout, Master } from "./presentation.ts";
 import { promptOf } from "./prompt.ts";
 import { taskPane } from "./task-pane.ts";
 import type { DrawnText } from "./text.ts";
+import { view } from "./view.ts";
 
 // The part of Slides' state type that this build answers. Each type names the fields it has; a
 // feature that needs another adds it to the type and to the function below that makes it.
@@ -56,7 +59,10 @@ type ObjectNow = Pick<
 	| "prompt"
 > & { readonly text: TextNow | null; readonly children: readonly ObjectNow[] };
 
-type SlideNow = Pick<Slide, "master" | "layout" | "name" | "hidden" | "section" | "notes"> & {
+type SlideNow = Pick<
+	Slide,
+	"master" | "layout" | "name" | "hidden" | "section" | "notes" | "notesPage"
+> & {
 	readonly objects: readonly ObjectNow[];
 };
 
@@ -135,6 +141,20 @@ function masterState({ theme, objects, layouts }: Master): MasterNow {
 	};
 }
 
+/** The placeholders of a notes page as the state names them, by the types that p:ph gives them. */
+const PAGE_PLACEHOLDERS: Readonly<Record<string, SlidesPagePlaceholder>> = {
+	hdr: "header",
+	dt: "date",
+	ftr: "footer",
+	sldNum: "page-number",
+	sldImg: "slide-image",
+	body: "body",
+};
+
+function notesPageState({ objects }: NotesPage): SlidesPagePlaceholder[] {
+	return objects.flatMap(({ placeholder }) => PAGE_PLACEHOLDERS[placeholder ?? ""] ?? []);
+}
+
 function slideState(slide: DrawnSlide, index: number, masters: readonly Master[]): SlideNow {
 	return {
 		master: masters.indexOf(slide.master) + 1,
@@ -143,6 +163,7 @@ function slideState(slide: DrawnSlide, index: number, masters: readonly Master[]
 		hidden: slide.hidden,
 		section: null,
 		notes: slide.notes,
+		notesPage: slide.notesPage === null ? null : notesPageState(slide.notesPage),
 		objects: slide.objects.map(objectState),
 	};
 }
@@ -172,7 +193,7 @@ export function documentState(status: string): DocumentState {
 			text: text === null ? null : rangeState(text),
 			pane: selectionPane(),
 		},
-		view: "normal",
+		view: view(),
 		problem: problem(),
 		taskPane: taskPane() === null ? null : t("format-shape.title"),
 		taskPaneTab: null,

@@ -21,6 +21,7 @@ import {
 	writePackage,
 } from "../../model/package.ts";
 import { mainPart } from "../../model/presentation.ts";
+import { view, withSavedView } from "../../model/view.ts";
 import { t } from "../../text.ts";
 import { isFileName } from "./logic/is-file-name.ts";
 import { nameFromTitle } from "./logic/name-from-title.ts";
@@ -72,7 +73,9 @@ export function savePresentation(options: Arguments): HeadlessFile {
 	const usual = currentFormat(pack);
 	const format = choice(options, "format", { choices: FORMATS, usual });
 	const name = fileName(optionalText(options, "name") ?? baseName(), format);
-	const typed = format === usual ? pack : withContentType(pack, mainPart(pack), MAIN_TYPES[format]);
+	const viewed = withSavedView(pack, view());
+	const main = mainPart(viewed);
+	const typed = format === usual ? viewed : withContentType(viewed, main, MAIN_TYPES[format]);
 	const bytes = writePackage(typed);
 	markSaved(name, typed);
 	return { name, bytes };

@@ -16,6 +16,7 @@ import {
 import { newPresentationPackage } from "../../model/new-presentation.ts";
 import { type OfficePackage, readPackage } from "../../model/package.ts";
 import { readPresentation } from "../../model/presentation.ts";
+import { view } from "../../model/view.ts";
 import { t } from "../../text.ts";
 
 /** How many presentations the session has started, which numbers the next one's name. */
@@ -62,7 +63,9 @@ export function openFile(file: HeadlessFile): void {
 /** What the status bar's Status reads. */
 export function statusText(): string {
 	if (presentation() === null) return "";
-	return t("status.slide", { slide: currentPosition() ?? 0, count: slides().length });
+	if (view() === "outline") return t("status.outline");
+	const key = view() === "notes-page" ? "status.notes" : "status.slide";
+	return t(key, { slide: currentPosition() ?? 0, count: slides().length });
 }
 
 const newPresentation: Command = {

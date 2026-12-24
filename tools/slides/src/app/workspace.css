@@ -1,0 +1,40 @@
+.slides-workspace {
+	--side-width: clamp(8rem, 18vw, 15rem);
+	display: grid;
+	flex: 1;
+	grid-template-columns: var(--side-width) minmax(0, 1fr);
+	grid-template-rows: minmax(0, 1fr);
+	min-block-size: 0;
+}
+
+.slides-workspace--with-pane {
+	grid-template-columns: var(--side-width) minmax(0, 1fr) 20rem;
+}
+
+/* The slide editor, with the notes pane below it. */
+.slides-workspace__editor {
+	display: flex;
+	flex-direction: column;
+	min-inline-size: 0;
+	min-block-size: 0;
+}
+
+/* The one part of a view that has no pane at its side. */
+.slides-workspace__whole {
+	display: grid;
+	grid-column: 1 / 3;
+	grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+	min-block-size: 0;
+}
+
+/* In a narrow window the side panel lies below the workspace. */
+@media (width < 1024px) {
+	.slides-workspace--with-pane {
+		grid-template-columns: var(--side-width) minmax(0, 1fr);
+		grid-template-rows: minmax(0, 1fr) fit-content(50%);
+	}
+
+	.slides-workspace--with-pane > .task-pane {
+		grid-column: 1 / -1;
+	}
+}

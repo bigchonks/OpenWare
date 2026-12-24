@@ -115,3 +115,13 @@ export function shapeFill(
 	if (booleanAttribute(shape, "useBgFill")) return BACKGROUND_FILL;
 	return ownFill(properties, context);
 }
+
+/** The background a slide, layout, master or notes page has of its own, if any. */
+export function readBackground(root: XmlElement, context: DrawingContext): DrawnFill | undefined {
+	const background = findChild(root, "p:cSld/p:bg");
+	if (background === undefined) return undefined;
+	const reference = findChild(background, "p:bgRef");
+	return reference === undefined
+		? ownFill(findChild(background, "p:bgPr"), context)
+		: referencedFill(reference, context);
+}

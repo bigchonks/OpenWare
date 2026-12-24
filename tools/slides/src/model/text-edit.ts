@@ -29,6 +29,8 @@ export interface TextEdit extends TextRange {
 	readonly typed: string;
 	/** The slide's position, which a slide number field shows. */
 	readonly slideNumber: number;
+	/** Whether "\t" at a paragraph's start is a character as elsewhere, and raises no list level. */
+	readonly keepsTabs?: boolean;
 	/** The a:rPr the typed text takes; unless given, that of the text around it. */
 	readonly format?: XmlElement | undefined;
 }
@@ -122,10 +124,13 @@ function raisedLevel(properties: XmlElement | undefined): XmlElement {
 	return element("a:pPr", { ...attributes, lvl: level }, children);
 }
 
+/** How typed text is written. */
+type Typing = Pick<TextEdit, "format" | "keepsTabs">;
+
 /** Types characters without a paragraph's end into the end of a line. */
-function typeInLine(line: Line, text: string, format: XmlElement | undefined): void {
+function typeInLine(line: Line, text: string, { format, keepsTabs = false }: Typing): void {
 	for (const token of text.split(/([\v\t])/).filter((each) => each !== "")) {
-		if (token === "\t" && lengthOf(line.pieces) === 0) {
+		if (token === "\t" && !keepsTabs && lengthOf(line.pieces) === 0) {
 			line.properties = raisedLevel(line.properties);
 		} else {
 			line.pieces.push(token === "\v" ? breakPiece(format) : textPiece(token, format));
@@ -134,13 +139,13 @@ function typeInLine(line: Line, text: string, format: XmlElement | undefined): v
 }
 
 /** The paragraphs that typing `text` at the end of `first` leaves. */
-function typeAfter(first: Line, text: string, format: XmlElement | undefined): Line[] {
+function typeAfter(first: Line, text: string, typing: Typing): Line[] {
 	const lines: Line[] = [];
 	let line = first;
 	for (const typed of text.split("\n")) {
 		if (lines.length > 0) line = { properties: line.properties, pieces: [] };
 		lines.push(line);
-		typeInLine(line, typed, format);
+		typeInLine(line, typed, typing);
 	}
 	return lines;
 }
@@ -212,7 +217,7 @@ export function changeParagraphs(
 /** Replaces some of the text of a p:txBody. Gives where the text cursor is then too. */
 export function replaceText(
 	body: XmlElement,
-	{ start, end, typed, slideNumber, format: given }: TextEdit,
+	{ start, end, typed, slideNumber, keepsTabs = false, format: given }: TextEdit,
 ): { body: XmlElement; cursor: number } {
 	const paragraphs = paragraphsIn(body);
 	const pieces = paragraphs.map((paragraph) => piecesOf(paragraph, slideNumber));
@@ -224,7 +229,7 @@ export function replaceText(
 	const format = given ?? typingFormat(first, opening, end > start);
 
 	const line = { properties: findChild(first, "a:pPr"), pieces: opening[0] };
-	const lines = typeAfter(line, cleanText(typed), format);
+	const lines = typeAfter(line, cleanText(typed), { format, keepsTabs });
 	const typedLength = lines.reduce((total, each) => total + lengthOf(each.pieces) + 1, -1);
 	lines.at(-1)?.pieces.push(...tail);
 

@@ -11,6 +11,16 @@
 	counter-reset: slide;
 }
 
+/* The Slide Sorter lays the pictures out in rows. */
+.thumbnail-pane--sorter {
+	flex-flow: row wrap;
+	align-content: start;
+	gap: var(--openware-space-3);
+	padding: var(--openware-space-4);
+	background: var(--openware-surface-sunken);
+	box-shadow: none;
+}
+
 .thumbnail-pane__slide {
 	position: relative;
 	display: flex;

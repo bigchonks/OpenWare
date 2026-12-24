@@ -1,5 +1,16 @@
 import type { SlidesTextFormat } from "@openware/tool-sdk/headless";
-import { currentPosition, currentSlide, type TextRange, type TextSelection } from "./document.ts";
+import { changeNotesBody } from "./change-notes.ts";
+import {
+	changeSlides,
+	currentPosition,
+	currentSlide,
+	documentPackage,
+	notesSelection,
+	selectInNotes,
+	type TextRange,
+	type TextSelection,
+} from "./document.ts";
+import { notesBody } from "./notes-page.ts";
 import { editedObject, editedText, selectText, textObjects } from "./object-selection.ts";
 import type { DrawnObject } from "./objects.ts";
 import { type DrawnText, plainText, readFormat } from "./text.ts";
@@ -85,13 +96,22 @@ function editedParts(object: DrawnObject, text: DrawnText, selection: TextSelect
 	return { object, parts: [{ ...selection, format }], cursor: selection };
 }
 
-/** Whether text commands have anything to act on. */
-export function hasFormattedText(): boolean {
-	return textObjects().length > 0;
+/** The text that text commands act on in the current slide's notes, or undefined while they are not being edited. */
+function notesParts(): FormattedText | undefined {
+	const [body, selection] = [notesBody(currentSlide()?.notesPage), notesSelection()];
+	if (!body?.text || selection === null) return undefined;
+	return editedParts(body, body.text, selection);
 }
 
-/** The text that text commands act on: that of the object being edited, or all the text of the selected objects. */
+/** Whether text commands have anything to act on. */
+export function hasFormattedText(): boolean {
+	return textObjects().length > 0 || notesParts() !== undefined;
+}
+
+/** The text that text commands act on: that of the object or notes being edited, or all the text of the selected objects. */
 function formattedTexts(): FormattedText[] {
+	const notes = notesParts();
+	if (notes !== undefined) return [notes];
 	const [edited, selection] = [editedObject(), editedText()];
 	if (edited?.text && selection !== null) return [editedParts(edited, edited.text, selection)];
 	return textObjects().map((object) => ({
@@ -133,7 +153,16 @@ function formatTyping(
 	const body = textBody(object.source);
 	const usual = typedFormat(body, { ...cursor, slideNumber: currentPosition() ?? 0 });
 	const properties = cursor.typing ?? usual ?? element("a:rPr");
-	selectText(object.name, { ...cursor, typing: change(properties, part.format) });
+	const selection = { ...cursor, typing: change(properties, part.format) };
+	if (notesSelection() === null) selectText(object.name, selection);
+	else selectInNotes(selection);
+}
+
+/** Changes the formatting of some of the current slide's notes. */
+function formatNotes(notes: FormattedText, change: FormatChange): void {
+	const [pack, slide] = [documentPackage(), currentSlide()];
+	if (pack === null || slide === undefined) return;
+	changeSlides(changeNotesBody(pack, slide.path, (body) => formatParts(body, notes, change)));
 }
 
 /** Changes the formatting of the text that text commands act on. */
@@ -144,5 +173,6 @@ export function formatText(change: FormatChange): void {
 		formatTyping(only, only.cursor, change);
 		return;
 	}
-	changeBodies(texts, (body, text) => formatParts(body, text, change));
+	if (only !== undefined && notesSelection() !== null) formatNotes(only, change);
+	else changeBodies(texts, (body, text) => formatParts(body, text, change));
 }

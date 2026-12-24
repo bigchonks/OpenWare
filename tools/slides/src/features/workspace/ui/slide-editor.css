@@ -1,5 +1,6 @@
 .slide-editor {
 	display: grid;
+	flex: 1;
 	place-content: center;
 	min-inline-size: 0;
 	min-block-size: 0;

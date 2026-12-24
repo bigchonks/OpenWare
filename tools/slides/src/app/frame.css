@@ -48,27 +48,3 @@
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
-
-.slides-frame__workspace {
-	display: grid;
-	flex: 1;
-	grid-template-columns: clamp(8rem, 18vw, 15rem) minmax(0, 1fr);
-	grid-template-rows: minmax(0, 1fr);
-	min-block-size: 0;
-}
-
-.slides-frame__workspace--with-pane {
-	grid-template-columns: clamp(8rem, 18vw, 15rem) minmax(0, 1fr) 20rem;
-}
-
-/* In a narrow window the side panel lies below the workspace. */
-@media (width < 1024px) {
-	.slides-frame__workspace--with-pane {
-		grid-template-columns: clamp(8rem, 18vw, 15rem) minmax(0, 1fr);
-		grid-template-rows: minmax(0, 1fr) fit-content(50%);
-	}
-
-	.slides-frame__workspace--with-pane > .task-pane {
-		grid-column: 1 / -1;
-	}
-}

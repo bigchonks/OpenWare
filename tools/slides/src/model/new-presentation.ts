@@ -48,7 +48,8 @@ const FOOTERS: readonly PlaceholderPattern[] = [
 	{ type: "sldNum", index: 2, size: "quarter", frame: [8_610_600, 6_356_350, 2_743_200, 365_125] },
 ];
 
-const COLOUR_MAP = {
+/** The colour map of a master whose pages have dark text on a light background. */
+export const COLOUR_MAP = {
 	bg1: "lt1",
 	tx1: "dk1",
 	bg2: "lt2",
@@ -112,12 +113,12 @@ function bodyLevel(size: number, index: number): XmlElement {
 	]);
 }
 
-/** The levels of text that is in no title or body: 18 pt without bullets. */
-function plainLevels(): XmlElement[] {
+/** The levels of text that is in no title or body, without bullets. `size` is in hundredths of a point. */
+export function plainLevels(size: number): XmlElement[] {
 	const language = element("a:defPPr", {}, [element("a:defRPr", { lang: "en-US" })]);
 	const levels = BODY_SIZES.map((_, index) =>
 		element(`a:lvl${index + 1}pPr`, { marL: index * LEVEL_INDENT, ...LEVEL_ATTRIBUTES }, [
-			runDefaults(1800, "mn"),
+			runDefaults(size, "mn"),
 		]),
 	);
 	return [language, ...levels];
@@ -130,7 +131,8 @@ function sampleParagraph(text: string, level = 0): XmlElement {
 	]);
 }
 
-function numberParagraph(): XmlElement {
+/** A paragraph holding the slide number, as masters show it. */
+export function numberParagraph(): XmlElement {
 	const field = { id: "{7F0C2B5E-3D1A-4E8B-9C6F-2A4D8E1B5C70}", type: "slidenum" };
 	return element("a:p", {}, [
 		element("a:fld", field, [element("a:rPr", { lang: "en-US" }), element("a:t", {}, ["‹#›"])]),
@@ -146,7 +148,8 @@ function sampleText({ type }: PlaceholderPattern, onMaster: boolean): XmlElement
 	return samples.map((text, level) => sampleParagraph(text, level));
 }
 
-function frameXml([x, y, cx, cy]: readonly [number, number, number, number]): XmlElement {
+/** An a:xfrm with a left, top, width and height in EMU. */
+export function frameXml([x, y, cx, cy]: readonly [number, number, number, number]): XmlElement {
 	return element("a:xfrm", {}, [element("a:off", { x, y }), element("a:ext", { cx, cy })]);
 }
 
@@ -210,7 +213,7 @@ function masterXml(layoutIds: readonly string[]): XmlElement {
 		element("p:txStyles", {}, [
 			titleStyle(),
 			element("p:bodyStyle", {}, BODY_SIZES.map(bodyLevel)),
-			element("p:otherStyle", {}, plainLevels()),
+			element("p:otherStyle", {}, plainLevels(1800)),
 		]),
 	]);
 }
@@ -246,7 +249,7 @@ function presentationXml(masterId: string): XmlElement {
 		element("p:sldIdLst"),
 		element("p:sldSz", { cx: 12_192_000, cy: 6_858_000 }),
 		element("p:notesSz", { cx: 6_858_000, cy: 9_144_000 }),
-		element("p:defaultTextStyle", {}, plainLevels()),
+		element("p:defaultTextStyle", {}, plainLevels(1800)),
 	]);
 }
 

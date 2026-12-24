@@ -17,11 +17,12 @@ const KEYS: Readonly<Record<string, string>> = {
 	"Ctrl+Shift+Down": "slide.move-to-end",
 };
 
-/** The thumbnail pane with its keys, its dragging and the menu, holding `entries`, that a right-click on a thumbnail opens. */
+/** The thumbnail pane, or the Slide Sorter, with its keys, its dragging and the menu, holding `entries`, that a right-click on a thumbnail opens. */
 export function SlidesPane(props: {
 	session: HeadlessSession;
 	entries: readonly MenuEntry[];
 	isDisabled: (command: string) => boolean;
+	isSorter: boolean;
 }) {
 	let list: HTMLDivElement | undefined;
 	const focus = () => list?.focus({ preventScroll: true });
@@ -49,6 +50,7 @@ export function SlidesPane(props: {
 			<SlideDragging run={run}>
 				<ThumbnailPane
 					session={props.session}
+					isSorter={props.isSorter}
 					ref={(element) => {
 						list = element;
 					}}

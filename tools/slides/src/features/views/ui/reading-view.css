@@ -1,0 +1,17 @@
+.reading-view {
+	display: grid;
+	place-content: center;
+	min-inline-size: 0;
+	min-block-size: 0;
+	overflow: hidden;
+	background: var(--openware-surface-sunken);
+}
+
+.reading-view:focus-visible {
+	outline-offset: -2px;
+}
+
+.reading-view__end {
+	margin: 0;
+	color: var(--openware-text-muted);
+}

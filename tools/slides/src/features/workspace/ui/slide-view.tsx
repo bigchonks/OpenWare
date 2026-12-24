@@ -17,19 +17,27 @@ function textColour({ master }: SlideDrawing): string {
 
 /**
  * A slide as the show draws it, `scale` pixels per point. With `editing` it shows the prompts of
- * its empty placeholders too, and its objects can be selected and edited; without, it is a picture.
+ * its empty placeholders too, and its objects can be selected and edited; without, it is a picture,
+ * unless it is the slide that a show has on screen.
  */
-export function SlideView(props: { slide: SlideDrawing; scale: number; editing?: boolean }) {
+export function SlideView(props: {
+	slide: SlideDrawing;
+	scale: number;
+	editing?: boolean;
+	isShow?: boolean;
+	/** The page's size in points, for one that is no slide. */
+	size?: { readonly width: number; readonly height: number };
+}) {
 	const background = () => props.slide.background;
 	const backgroundUrl = () => {
 		const { image } = background();
 		return image === null ? undefined : imageUrl(image);
 	};
-	const size = () => presentation()?.size ?? { width: 0, height: 0 };
+	const size = () => props.size ?? presentation()?.size ?? { width: 0, height: 0 };
 	return (
 		<div
 			class="slide-view"
-			aria-hidden={props.editing ? undefined : "true"}
+			aria-hidden={props.editing || props.isShow ? undefined : "true"}
 			style={{
 				width: `${size().width * props.scale}px`,
 				height: `${size().height * props.scale}px`,

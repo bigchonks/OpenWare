@@ -42,8 +42,8 @@ interface PlaceholderShape {
 	readonly mark: XmlElement;
 	/** What its p:spPr holds, such as its frame; nothing to follow its layout. */
 	readonly properties?: readonly XmlElement[];
-	/** What its p:txBody holds. */
-	readonly text: readonly XmlElement[];
+	/** What its p:txBody holds; left out for a placeholder that holds no text. */
+	readonly text?: readonly XmlElement[];
 }
 
 /** A placeholder's p:sp. */
@@ -56,7 +56,7 @@ export function placeholderShape(shape: PlaceholderShape): XmlElement {
 			element("p:nvPr", {}, [mark]),
 		]),
 		element("p:spPr", {}, properties),
-		element("p:txBody", {}, text),
+		...(text === undefined ? [] : [element("p:txBody", {}, text)]),
 	]);
 }
 

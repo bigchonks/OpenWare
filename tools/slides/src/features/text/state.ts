@@ -26,10 +26,11 @@ import { onSlide } from "../../model/slide-command.ts";
 import { type DrawnParagraph, type DrawnText, plainText } from "../../model/text.ts";
 import { typeText } from "../../model/type-text.ts";
 import { findChild, type XmlElement } from "../../model/xml.ts";
+import { cursorAfter } from "../../shared/cursor-after.ts";
+import { deletedRange } from "../../shared/deleted-range.ts";
 import { fontFamily } from "../../shared/font-family.ts";
 import { t } from "../../text.ts";
 import { characterWidths } from "./logic/character-widths.ts";
-import { cursorAfter } from "./logic/cursor-after.ts";
 import { cursorInLines } from "./logic/cursor-in-lines.ts";
 import { fittedSize } from "./logic/fitted-size.ts";
 import { type MeasuredParagraph, type TextLine, textLines } from "./logic/text-lines.ts";
@@ -42,11 +43,6 @@ interface Move {
 	readonly unit: (typeof MOVE_UNITS)[number];
 	readonly direction: (typeof DIRECTIONS)[number];
 	readonly isSelecting: boolean;
-}
-
-interface Deletion {
-	readonly unit: (typeof DELETE_UNITS)[number];
-	readonly direction: Move["direction"];
 }
 
 /** An object whose text is being edited, with that text and what is selected of it. */
@@ -228,19 +224,13 @@ function moveCursor(args: Arguments): Promise<void> | undefined {
 	return undefined;
 }
 
-/** The text that Backspace or Delete removes: what is selected, else what a move of the cursor passes over. */
-function deletedRange({ text, selection }: Editing, { unit, direction }: Deletion): TextRange {
-	if (selection.start < selection.end) return selection;
-	const cursor = selection.start;
-	const other = cursorAfter(plainText(text), { cursor, unit, direction, isSelecting: true });
-	return { start: Math.min(cursor, other), end: Math.max(cursor, other) };
-}
-
 function deleteText(args: Arguments): void {
 	const unit = choice(args, "unit", { choices: DELETE_UNITS, usual: "character" });
 	const direction = choice(args, "direction", { choices: DIRECTIONS, usual: "forward" });
 	const editing = editingNow();
-	if (editing !== undefined) typeText("", deletedRange(editing, { unit, direction }));
+	if (editing === undefined) return;
+	const { text, selection } = editing;
+	typeText("", deletedRange(plainText(text), selection, { unit, direction }));
 }
 
 /** The text copied last while the window has had the focus, or null when there is none. A frame may not read the clipboard itself. */
@@ -267,7 +257,9 @@ export function hasSelectedText(): boolean {
 
 /** Puts the focus back in the text being edited, after a menu had it. */
 export function focusText(): void {
-	document.querySelector<HTMLElement>("[contenteditable]")?.focus({ preventScroll: true });
+	document
+		.querySelector<HTMLElement>(".object-text[contenteditable]")
+		?.focus({ preventScroll: true });
 }
 
 /** Has the browser cut or copy the selected text, which only its own command puts on the clipboard here. */
