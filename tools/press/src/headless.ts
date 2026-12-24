@@ -1,6 +1,7 @@
 import type { HeadlessSession } from "@openware/tool-sdk/headless";
 import { commands as aligning } from "./features/alignment/state.ts";
 import { commands as breaking } from "./features/breaks/state.ts";
+import { commands as finding, searchState, startSearch } from "./features/find/state.ts";
 import { commands as formatting, startFontChoices } from "./features/font/state.ts";
 import { commands as marking } from "./features/formatting-marks/state.ts";
 import { commands as indenting } from "./features/indents/state.ts";
@@ -31,6 +32,7 @@ export type PressSessionState = ReturnType<typeof documentState> & {
 	readonly pressed: readonly string[];
 	readonly problem: string | null;
 	readonly menus: readonly string[];
+	readonly search: ReturnType<typeof searchState>;
 };
 
 /** Every command this build implements, by id: each feature's state.ts exports its own. */
@@ -51,6 +53,7 @@ const COMMANDS = new Map<string, Command>(
 		...changingTables,
 		...linking,
 		...undoing,
+		...finding,
 		...tracking,
 		"dialog.settings": { run: dialogSettings },
 	}),
@@ -98,6 +101,7 @@ function state(): PressSessionState {
 			...[t("menu.format"), t("menu.layout"), t("menu.view")],
 			...(isInTable() ? [t("tables.menu")] : []),
 		],
+		search: searchState(),
 	};
 }
 
@@ -133,6 +137,7 @@ export async function createSession(): Promise<HeadlessSession<PressSessionState
 	startSession();
 	startFontChoices();
 	startTableChoices();
+	startSearch();
 	await settleLayout();
 	return {
 		open: ([file]) =>

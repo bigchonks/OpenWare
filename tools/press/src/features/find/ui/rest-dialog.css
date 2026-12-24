@@ -1,0 +1,14 @@
+.rest-dialog {
+	max-inline-size: 28rem;
+}
+
+.rest-dialog h2 {
+	margin-block-start: 0;
+}
+
+.rest-dialog__buttons {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: flex-end;
+	gap: var(--openware-space-2);
+}

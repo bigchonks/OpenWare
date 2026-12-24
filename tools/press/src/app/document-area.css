@@ -1,0 +1,39 @@
+.document-area {
+	display: flex;
+	flex: 1;
+	min-block-size: 0;
+}
+
+.document-area__document {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	min-inline-size: 0;
+}
+
+/* A narrower window has no room for both the Navigation pane and the open dialog beside a page. */
+@media (max-width: 1023px) {
+	.document-area:has(> dialog[open]) > section {
+		display: none;
+	}
+}
+
+/* On the narrowest ones they stand above the document. */
+@media (max-width: 640px) {
+	.document-area {
+		flex-direction: column;
+	}
+
+	.document-area > :is(section, dialog) {
+		inline-size: auto;
+		max-block-size: 50%;
+	}
+
+	.document-area > dialog {
+		order: -1;
+	}
+
+	.document-area__document {
+		min-block-size: 0;
+	}
+}

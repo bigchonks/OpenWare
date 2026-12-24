@@ -26,10 +26,13 @@ function isForField(event: KeyboardEvent): boolean {
 	return event.target instanceof HTMLInputElement && FIELD_KEYS.includes(pressedKeys(event));
 }
 
+/** A dialog that waits for its answer, unlike one that stays open beside the document. */
+const ASKING_DIALOG = "dialog[open]:not([aria-modal='false'])";
+
 /** Runs the action whose shortcut is pressed anywhere in the tool, except while a dialog waits for its answer. */
 export function Shortcuts(props: { actions: readonly MenuAction[] }) {
 	const onKeyDown = (event: KeyboardEvent) => {
-		if (event.defaultPrevented || document.querySelector("dialog[open]") !== null) return;
+		if (event.defaultPrevented || document.querySelector(ASKING_DIALOG) !== null) return;
 		if (isForField(event)) return;
 		const action = pressedAction(props.actions, event);
 		if (action === undefined) return;

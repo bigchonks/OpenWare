@@ -1,0 +1,34 @@
+import type { HeadlessSession } from "@openware/tool-sdk/headless";
+import { Show } from "solid-js";
+import { FindDialog, NavigationPane, paneOpen } from "../features/find/index.ts";
+import { IndentMarkers } from "../features/indents/index.ts";
+import { HorizontalRuler, rulerShown } from "../features/ruler-gridlines/index.ts";
+import type { PressSessionState } from "../headless.ts";
+import type { MenuAction } from "../model/menu-action.ts";
+import { Workspace } from "./workspace.tsx";
+import "./document-area.css";
+
+/** The document under its ruler, between the Navigation pane and the dialog that stays open beside it. */
+export function DocumentArea(props: {
+	session: HeadlessSession;
+	state: PressSessionState;
+	/** What a right-click offers after Paste. */
+	menu: readonly MenuAction[];
+}) {
+	return (
+		<div class="document-area">
+			<Show when={paneOpen()}>
+				<NavigationPane session={props.session} state={props.state} />
+			</Show>
+			<div class="document-area__document">
+				<Show when={rulerShown()}>
+					<HorizontalRuler>
+						<IndentMarkers session={props.session} />
+					</HorizontalRuler>
+				</Show>
+				<Workspace session={props.session} menu={props.menu} />
+			</div>
+			<FindDialog session={props.session} state={props.state} />
+		</div>
+	);
+}

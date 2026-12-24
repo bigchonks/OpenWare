@@ -1,0 +1,25 @@
+.results-list {
+	flex: 1;
+	min-block-size: 0;
+	padding: var(--openware-space-1);
+	overflow-y: auto;
+	background: var(--openware-surface-sunken);
+	border: 1px solid var(--openware-border-strong);
+	border-radius: var(--openware-radius);
+}
+
+.results-list__result {
+	padding: var(--openware-space-2);
+	overflow-wrap: anywhere;
+}
+
+.results-list__result strong {
+	color: var(--openware-accent);
+	font-weight: var(--openware-font-weight-bold);
+}
+
+.results-list__part {
+	margin: 0;
+	color: var(--openware-text-muted);
+	font-size: var(--openware-font-size-sm);
+}

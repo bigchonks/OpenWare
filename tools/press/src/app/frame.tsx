@@ -3,12 +3,13 @@ import type { HeadlessSession } from "@openware/tool-sdk/headless";
 import { createMemo, onCleanup, onMount, Show } from "solid-js";
 import { alignmentActions } from "../features/alignment/index.ts";
 import { breakActions } from "../features/breaks/index.ts";
+import { findActions, findTab } from "../features/find/index.ts";
 import { FontToolbar, fontActions } from "../features/font/index.ts";
 import { formattingMarksAction } from "../features/formatting-marks/index.ts";
-import { IndentMarkers, indentActions } from "../features/indents/index.ts";
+import { indentActions } from "../features/indents/index.ts";
 import { linkActions, linking } from "../features/links/index.ts";
 import { pageSetupActions } from "../features/margins/index.ts";
-import { HorizontalRuler, rulerAction, rulerShown } from "../features/ruler-gridlines/index.ts";
+import { rulerAction } from "../features/ruler-gridlines/index.ts";
 import { openSaveAs, requestSave, savingAs } from "../features/save/index.ts";
 import { spacingActions } from "../features/spacing/index.ts";
 import { changingCells, tableRowActions } from "../features/table-rows/index.ts";
@@ -29,9 +30,9 @@ import type { MenuAction } from "../model/menu-action.ts";
 import { MenuButton } from "../shared/ui/menu-button.tsx";
 import { t } from "../text.ts";
 import { Dialogs } from "./dialogs.tsx";
+import { DocumentArea } from "./document-area.tsx";
 import { ParagraphToolbar } from "./paragraph-toolbar.tsx";
 import { Shortcuts } from "./shortcuts.tsx";
-import { Workspace } from "./workspace.tsx";
 import "./frame.css";
 
 /** The File menu's actions. */
@@ -88,9 +89,18 @@ function formatMenu({ font, alignment, spacing, indents, marks }: FormatActions)
 	];
 }
 
+function selectAllAction(session: HeadlessSession): MenuAction {
+	return {
+		label: t("edit.select-all"),
+		shortcuts: ["Ctrl+A"],
+		run: () => void session.run("select.all"),
+	};
+}
+
 /** Whether a dialog is open that shows the problems with its settings itself. */
 function isAsking(): boolean {
-	return savingAs() || insertingTable() || changingCells() !== null || linking() !== null;
+	const isChanging = changingCells() !== null || linking() !== null;
+	return savingAs() || insertingTable() || isChanging || findTab() !== null;
 }
 
 /** The whole tool, from the menu bar down to the status bar. Every command it runs goes through `session`. */
@@ -106,11 +116,8 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Pres
 	const state = createMemo(() => props.session.state());
 	const file = createMemo(() => fileActions(host));
 	const undoing = createMemo(() => undoActions(props.session, state()));
-	const selectAll: MenuAction = {
-		label: t("edit.select-all"),
-		shortcuts: ["Ctrl+A"],
-		run: () => void props.session.run("select.all"),
-	};
+	const finding = createMemo(() => findActions(props.session, state()));
+	const selectAll = selectAllAction(props.session);
 	const font = createMemo(() => fontActions(props.session, state()));
 	const alignment = createMemo(() => alignmentActions(props.session, state()));
 	const spacing = createMemo(() => spacingActions(props.session, state()));
@@ -139,7 +146,10 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Pres
 			<h1 class="visually-hidden">{t("tool.name")}</h1>
 			<div class="press-frame__menus">
 				<MenuButton label={t("menu.file")} actions={Object.values(file())} />
-				<MenuButton label={t("menu.edit")} actions={[...undoing().menu, select]} />
+				<MenuButton
+					label={t("menu.edit")}
+					actions={[...undoing().menu, ...finding().menu, select]}
+				/>
 				<MenuButton
 					label={t("menu.insert")}
 					actions={[breaks().insert, tables().insert, links().insert]}
@@ -175,18 +185,14 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Pres
 			<Show when={!isAsking()}>
 				<ProblemAlert />
 			</Show>
-			<Show when={rulerShown()}>
-				<HorizontalRuler>
-					<IndentMarkers session={props.session} />
-				</HorizontalRuler>
-			</Show>
-			<Workspace session={props.session} menu={contextMenu()} />
+			<DocumentArea session={props.session} state={state()} menu={contextMenu()} />
 			<StatusBar status={state().status} />
 			<Dialogs host={host} />
 			<Shortcuts
 				actions={[
 					file(),
 					undoing().run,
+					finding().keys,
 					{ selectAll },
 					font(),
 					alignment(),

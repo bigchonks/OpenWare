@@ -1,4 +1,5 @@
 import type { HeadlessSession } from "@openware/tool-sdk/headless";
+import { SearchMarks } from "../features/find/index.ts";
 import { LineMarks } from "../features/formatting-marks/index.ts";
 import { followLink, LinkAreas } from "../features/links/index.ts";
 import { PointerSurface, SelectionLayer } from "../features/selection/index.ts";
@@ -30,6 +31,7 @@ export function Workspace(props: {
 							<>
 								<LineMarks placed={placed()} />
 								<LinkAreas placed={placed()} />
+								<SearchMarks placed={placed()} />
 							</>
 						)}
 					/>

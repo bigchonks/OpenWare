@@ -69,26 +69,30 @@ function withMarkOf(properties: XmlElement, text: XmlElement | undefined): XmlEl
 		: withProperty(properties, text);
 }
 
-/** What is left of the first and the last paragraph of a range without the text in it. */
+/** A stretch of text from one paragraph to a later one or the same. */
+interface TextStretch extends Pick<PressRange, "start" | "end"> {
+	readonly first: ParagraphBlock;
+	readonly last: ParagraphBlock;
+}
+
+/** What is left of the first and the last paragraph of a stretch without the text in it. */
 interface Ends {
 	readonly first: ParagraphBlock;
 	readonly last: ParagraphBlock;
-	/** What stands before the range in the first one, and after it in the last one. */
+	/** What stands before the stretch in the first one, and after it in the last one. */
 	readonly before: readonly XmlElement[];
 	readonly after: readonly XmlElement[];
 }
 
-function cutRange(story: Story, range: PressRange): Ends {
-	const first = paragraphIn(story, range.paragraph);
-	const last = paragraphIn(story, range.to);
+function cutStretch({ first, last, start, end }: TextStretch): Ends {
 	const { spans } = readInline(first.element);
-	const end = first === last ? range.end : lengthOf(first);
-	const left = replaceStretch(spans, { from: range.start, to: end }, []);
+	const to = first === last ? end : lengthOf(first);
+	const left = replaceStretch(spans, { from: start, to }, []);
 	if (first === last) {
-		const [before, after] = splitAt(left, range.start);
+		const [before, after] = splitAt(left, start);
 		return { first, last, before, after };
 	}
-	const rest = replaceStretch(readInline(last.element).spans, { from: 0, to: range.end }, []);
+	const rest = replaceStretch(readInline(last.element).spans, { from: 0, to: end }, []);
 	return { first, last, before: left, after: rest };
 }
 
@@ -140,13 +144,26 @@ export function typingProperties(story: Story, range: PressRange): XmlElement | 
 
 /** A paragraph with runs in place of a part of its text. */
 function typedInside(
-	{ element: paragraph }: ParagraphBlock,
-	{ start, end }: PressRange,
+	{ first: { element: paragraph }, start, end }: TextStretch,
 	runs: readonly XmlElement[],
 ): XmlElement {
 	const { spans } = readInline(paragraph);
 	const content = replaceStretch(spans, { from: start, to: end }, runs);
 	return paragraphWith(paragraph.attributes, propertiesIn(paragraph), content);
+}
+
+/** The paragraphs that take the place of a stretch's once text is typed over it, each "\n" in that starting one. */
+export function typedOver(
+	document: OpenDocument,
+	stretch: TextStretch,
+	text: string,
+	properties: XmlElement | undefined,
+): XmlElement[] {
+	const lines = text.split("\n");
+	if (stretch.first === stretch.last && lines.length === 1) {
+		return [typedInside(stretch, textRuns(text, properties))];
+	}
+	return typedParagraphs(document, cutStretch(stretch), lines, properties);
 }
 
 /** Types text in place of a range, each "\n" in it starting a paragraph, in the formatting `format` or else that beside it. */
@@ -158,19 +175,17 @@ export function replaceRange(
 ): Change {
 	const document = keepShownHeaders(before, range);
 	const story = storyAt(document, range.in);
-	const ends = cutRange(story, range);
+	const first = paragraphIn(story, range.paragraph);
+	const last = paragraphIn(story, range.to);
 	const lines = text.split("\n");
 	const properties = format === null ? typingProperties(story, range) : plainProperties(format);
-	const isInside = ends.first === ends.last && lines.length === 1;
-	const typed = isInside
-		? [typedInside(ends.first, range, textRuns(text, properties))]
-		: typedParagraphs(document, ends, lines, properties);
-	const from = story.blocks.indexOf(ends.first);
-	const removed = story.blocks.slice(from, story.blocks.indexOf(ends.last) + 1);
+	const { start: from, end } = range;
+	const typed = typedOver(document, { first, last, start: from, end }, text, properties);
+	const removed = story.blocks.slice(story.blocks.indexOf(first), story.blocks.indexOf(last) + 1);
 	const changes = new Map<XmlElement, readonly XmlElement[]>(
-		removed.map((block) => [block.element, block === ends.first ? typed : []]),
+		removed.map((block) => [block.element, block === first ? typed : []]),
 	);
-	const start = lines.length === 1 ? range.start : 0;
+	const start = lines.length === 1 ? from : 0;
 	return {
 		pack: withBlocksReplaced(document, story, changes),
 		selection: cursorAt({
