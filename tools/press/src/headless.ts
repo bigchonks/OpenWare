@@ -39,6 +39,7 @@ import { commands as changingTables } from "./features/table-rows/state.ts";
 import { commands as selectingCells } from "./features/table-select/state.ts";
 import { isInTable, startTableChoices, commands as tables } from "./features/tables/state.ts";
 import { commands as text } from "./features/text/state.ts";
+import { commands as boxing } from "./features/text-boxes/state.ts";
 import { startTracking, commands as tracking } from "./features/track-changes/state.ts";
 import { commands as undoing } from "./features/undo/state.ts";
 import { readingState, startViews, view, commands as viewing } from "./features/views/state.ts";
@@ -55,6 +56,7 @@ import { type Arguments, Cancelled, type Command, Question } from "./model/comma
 import { loadWantedDictionaries } from "./model/dictionaries.ts";
 import { problem, setProblem } from "./model/document.ts";
 import { followPages } from "./model/follow-pages.ts";
+import { followText } from "./model/follow-text.ts";
 import { loadWantedFonts } from "./model/fonts.ts";
 import { shownZoom } from "./model/shown-zoom.ts";
 import { currentLayout, documentState } from "./model/state.ts";
@@ -105,6 +107,7 @@ const COMMANDS = new Map<string, Command>(
 		...tables,
 		...picturing,
 		...shaping,
+		...boxing,
 		...sizing,
 		...moving,
 		...turning,
@@ -130,7 +133,7 @@ const COMMANDS = new Map<string, Command>(
 	}),
 );
 
-/** How often a layout is made again, for the fonts it asks for or the page numbers in its text. */
+/** How often a layout is made again, for the fonts it asks for, the page numbers in its text or the shapes that follow theirs. */
 const MOST_LAYOUTS = 6;
 
 /** Whether options ask for a PDF, which is exported and not saved as the document. */
@@ -196,11 +199,11 @@ function state(): PressSessionState {
 	};
 }
 
-/** Loads the fonts that the document's layout is measured with, and has its page numbers follow it. */
+/** Loads the fonts that the document's layout is measured with, and has its page numbers and the shapes resized to fit their text follow it. */
 async function settleLayout(): Promise<void> {
 	for (let count = 0; count < MOST_LAYOUTS; count += 1) {
 		currentLayout();
-		if (!(await loadWantedFonts()) && !followPages()) return;
+		if (!(await loadWantedFonts()) && !followPages() && !followText()) return;
 	}
 }
 

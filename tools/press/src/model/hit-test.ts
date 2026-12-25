@@ -8,6 +8,7 @@ import { storyAt, tableAround } from "./places.ts";
 import { type CellSelection, isEmpty, rangeOf, type TextSelection } from "./selection.ts";
 import { paragraphsWithin, type TableBlock } from "./stories.ts";
 import { textCell } from "./table-grid.ts";
+import { pointWithin, type Turn } from "./turn.ts";
 
 /** A point on a page, in points from its top-left corner. */
 export interface PagePoint {
@@ -24,6 +25,8 @@ export interface PageArea {
 	readonly top: number;
 	readonly width: number;
 	readonly height: number;
+	/** How it is turned from there with the text it is in. */
+	readonly turn?: Turn | undefined;
 }
 
 /** The width that a selected paragraph's mark shows. */
@@ -34,9 +37,10 @@ function distance(value: number, from: number, to: number): number {
 }
 
 /** The line nearest to a point: down the page first, then across it. */
-function nearestLine(lines: readonly PlacedLine[], { x, y }: PagePoint): PlacedLine | undefined {
+function nearestLine(lines: readonly PlacedLine[], point: PagePoint): PlacedLine | undefined {
 	const measured = lines.map((line) => {
 		const { left, width } = line.box.line;
+		const { x, y } = pointWithin(point, line.turn);
 		return {
 			line,
 			down: distance(y, line.top, line.top + line.box.height),
@@ -47,8 +51,9 @@ function nearestLine(lines: readonly PlacedLine[], { x, y }: PagePoint): PlacedL
 	return sorted[0]?.line;
 }
 
-function placeInLine(placed: PlacedLine, x: number): PressPlace {
+function placeInLine(placed: PlacedLine, point: PagePoint): PressPlace {
 	const { block, line } = placed.box;
+	const { x } = pointWithin(point, placed.turn);
 	const offset = Math.min(xToOffset(line, x - placed.left), lineEnd(placed));
 	return {
 		in: block.story.where,
@@ -61,12 +66,12 @@ function placeInLine(placed: PlacedLine, x: number): PressPlace {
 export function characterUnder(
 	layout: Layout,
 	place: PressPlace,
-	{ x }: PagePoint,
+	point: PagePoint,
 ): PressPlace | undefined {
 	const placed = lineAt(layout, place);
 	if (placed === undefined) return undefined;
 	const { line } = placed.box;
-	const at = x - placed.left;
+	const at = pointWithin(point, placed.turn).x - placed.left;
 	const offset = offsetToX(line, place.offset) > at ? place.offset - 1 : place.offset;
 	const isOver = offset >= line.start && offset < line.end && at < offsetToX(line, offset + 1);
 	return isOver ? { ...place, offset } : undefined;
@@ -78,9 +83,11 @@ export function placeInObject(
 	point: PagePoint,
 ): PressPlace | undefined {
 	const { lines } = object;
-	const isOver = lines.some(({ top, box }) => distance(point.y, top, top + box.height) === 0);
-	const line = isOver ? nearestLine(lines, point) : undefined;
-	return line && placeInLine(line, point.x);
+	const over = lines.filter(({ top, box, turn }) => {
+		return distance(pointWithin(point, turn).y, top, top + box.height) === 0;
+	});
+	const line = nearestLine(over, point);
+	return line && placeInLine(line, point);
 }
 
 /** Whether a point is above the room that its page has for the text, where the header is, or below it, where the footer is. A view that shows no pages has neither. */
@@ -121,7 +128,7 @@ export function placeAtPoint(
 			distance(top, cell.top, cell.top + cell.height) === 0,
 	);
 	const line = nearestLine(inCell.length > 0 ? inCell : lines, point);
-	return line && placeInLine(line, point.x);
+	return line && placeInLine(line, point);
 }
 
 /** The parts of a stretch of a line, from one distance to another, that are not beside or on an object which text goes round. */
@@ -137,14 +144,14 @@ function withoutGaps({ segments }: Line, [from, to]: Slot): Slot[] {
 /** The parts of a line that text from `start` to `end` covers, past the paragraph's mark without an end. */
 function coveredAreas(placed: PlacedLine, start: number, end: number | undefined): PageArea[] {
 	const { line, height } = placed.box;
-	const { page, top } = placed;
+	const { page, top, turn } = placed;
 	const from = Math.max(line.start, start);
 	const to = Math.min(line.end, end ?? line.end);
 	const mark = end === undefined && line.ended === "paragraph" ? MARK_WIDTH : 0;
 	if (from > to || (from === to && mark === 0)) return [];
 	const stretch = [offsetToX(line, from), offsetToX(line, to) + mark] as const;
 	return withoutGaps(line, stretch).map(([left, right]) => {
-		return { page, left: placed.left + left, top, width: right - left, height };
+		return { page, left: placed.left + left, top, width: right - left, height, turn };
 	});
 }
 
@@ -184,7 +191,9 @@ export function cellAreas(layout: Layout, { cells, head }: CellSelection): PageA
 				const cell = textCell(table, row, column);
 				return cell !== undefined && chosen.has(`${cell.row},${cell.column}`);
 			})
-			.map(({ frame, left, top, height }) => ({ page, left, top, width: frame.width, height })),
+			.map(({ frame, left, top, height, turn }) => {
+				return { page, left, top, width: frame.width, height, turn };
+			}),
 	);
 }
 
@@ -233,15 +242,16 @@ export function cursorArea(layout: Layout, selected: TextSelection): PageArea | 
 	const place = { in: selected.in, ...selected.head };
 	const placed = lineAt(layout, place);
 	if (placed === undefined) return undefined;
-	const { line } = placed.box;
+	const { page, turn } = placed;
+	const { line, height } = placed.box;
 	const before = line.segments.findLast((each) => each.start < place.offset) ?? line.segments[0];
 	const left = placed.left + offsetToX(line, place.offset);
 	if (before === undefined || before.object?.drawing !== undefined) {
-		return { page: placed.page, left, top: placed.top, width: 0, height: placed.box.height };
+		return { page, left, top: placed.top, width: 0, height, turn };
 	}
 	const { ascent, descent } = before.face;
 	const top = placed.top + line.baseline - before.shift - ascent * before.size;
-	return { page: placed.page, left, top, width: 0, height: (ascent + descent) * before.size };
+	return { page, left, top, width: 0, height: (ascent + descent) * before.size, turn };
 }
 
 /** An object's place on its page, turned about its middle. */

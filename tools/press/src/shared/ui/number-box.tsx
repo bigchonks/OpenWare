@@ -19,8 +19,10 @@ export function NumberBox(props: {
 	step: number;
 	disabled?: boolean;
 	autofocus?: boolean | undefined;
-	/** Gets not a number for an empty box. */
-	onType: (value: number) => void;
+	/** Gets what is typed at each key, not a number for an empty box. */
+	onType?: (value: number) => void;
+	/** Gets the number once it is typed or stepped to, not a number for an empty box. */
+	onChange?: (value: number) => void;
 }) {
 	let input: HTMLInputElement | undefined;
 	// The dialog gives a box the focus as it opens, before the effect below first runs.
@@ -46,7 +48,8 @@ export function NumberBox(props: {
 				disabled={props.disabled}
 				autofocus={props.autofocus}
 				onFocus={(event) => event.currentTarget.select()}
-				onInput={(event) => props.onType(event.currentTarget.valueAsNumber)}
+				onInput={(event) => props.onType?.(event.currentTarget.valueAsNumber)}
+				onChange={(event) => props.onChange?.(event.currentTarget.valueAsNumber)}
 				onBlur={show}
 			/>
 			<span aria-hidden="true">{props.unit}</span>

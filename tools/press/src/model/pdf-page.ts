@@ -1,5 +1,6 @@
-import type { LaidPage, PlacedCell, PlacedLine, PlacedObject } from "./layout.ts";
+import type { LaidPage, PlacedCell, PlacedLine, PlacedObject, TurnedText } from "./layout.ts";
 import { drawBorders } from "./pdf-borders.ts";
+import { turnedRound } from "./pdf-canvas.ts";
 import { drawLine } from "./pdf-line.ts";
 import { drawObject } from "./pdf-object.ts";
 import type { Pen, Surface } from "./pdf-pen.ts";
@@ -24,6 +25,12 @@ function drawTexts(
 	for (const line of lines) drawLine(pen, line);
 }
 
+/** Draws the text of an object, turned as that has it. */
+function drawObjectText(pen: Pen, text: TurnedText): void {
+	const { degrees, x, y } = text.turn ?? { degrees: 0, x: 0, y: 0 };
+	pen.canvas.within(turnedRound(degrees, x, y), () => drawTexts(pen, text));
+}
+
 function drawRules(pen: Pen, { rules, paper }: LaidPage): void {
 	pen.mark(undefined, () => {
 		for (const { left, top, width } of rules) {
@@ -39,7 +46,11 @@ export function drawPage(pen: Pen, page: LaidPage): void {
 	const { width, height, paper } = page;
 	const area = { left: 0, top: 0, width, height };
 	const drawObjects = (objects: readonly PlacedObject[]) => {
-		for (const each of objects) drawObject(pen, each, () => drawTexts(pen, each));
+		for (const each of objects) {
+			drawObject(pen, each, () => {
+				for (const text of each.texts) drawObjectText(pen, text);
+			});
+		}
 	};
 	canvas.clipped(area, () => {
 		pen.mark(undefined, () => canvas.fillArea(area, { hex: paper.background }));

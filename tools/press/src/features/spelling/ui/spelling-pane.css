@@ -1,23 +1,7 @@
-.spelling-pane {
-	display: flex;
-	flex: none;
-	flex-direction: column;
-	gap: var(--openware-space-3);
-	box-sizing: border-box;
-	inline-size: 18rem;
-	padding: 0 var(--openware-space-3) var(--openware-space-3);
-	overflow-y: auto;
-	background: var(--openware-surface);
-	border-inline-start: 1px solid var(--openware-border);
-}
-
-/* It takes the focus only when a command gives it. */
-.spelling-pane:focus {
-	outline: none;
-}
-
-.spelling-pane :is(h2, h3) {
-	margin-block: 0;
+@media (min-width: 1024px) {
+	.spelling-pane {
+		inline-size: 18rem;
+	}
 }
 
 .spelling-pane > .notice {
@@ -27,15 +11,6 @@
 .spelling-pane h3 {
 	color: var(--openware-text-muted);
 	font-size: var(--openware-font-size-sm);
-}
-
-/* Stays in view while a pane too short for its contents scrolls. */
-.spelling-pane > .panel-header {
-	position: sticky;
-	inset-block-start: 0;
-	padding-block-start: var(--openware-space-3);
-	flex: none;
-	background: var(--openware-surface);
 }
 
 .spelling-pane__status {
@@ -60,14 +35,4 @@
 	display: grid;
 	grid-template-columns: 1fr 1fr;
 	gap: var(--openware-space-2);
-}
-
-/* On a narrower window the side panel stands below the workspace. */
-@media (max-width: 1023px) {
-	.spelling-pane {
-		inline-size: auto;
-		max-block-size: 50%;
-		border-block-start: 1px solid var(--openware-border);
-		border-inline-start: 0;
-	}
 }

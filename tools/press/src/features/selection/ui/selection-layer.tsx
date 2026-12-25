@@ -1,6 +1,7 @@
 import { createEffect, createMemo, Index, type JSX, Show } from "solid-js";
 import type { PageArea } from "../../../model/hit-test.ts";
 import { points } from "../../../shared/points.ts";
+import { turnStyle } from "../../../shared/turn-style.ts";
 import { turnedPlace } from "../../../shared/turned-place.ts";
 import { areasOnPage } from "../state.ts";
 import "./selection-layer.css";
@@ -11,6 +12,7 @@ function placeOf(area: PageArea): JSX.CSSProperties {
 		top: points(area.top),
 		width: points(area.width),
 		height: points(area.height),
+		...turnStyle(area.turn, area),
 	};
 }
 
@@ -31,12 +33,12 @@ function isInView(line: HTMLElement): boolean {
 function Cursor(props: { area: PageArea }) {
 	let line: HTMLSpanElement | undefined;
 	createEffect(() => {
-		const { left, top, height } = props.area;
+		const { left, top, height, turn } = props.area;
 		if (line !== undefined && !isInView(line)) {
 			line.scrollIntoView({ block: "nearest", inline: "nearest" });
 		}
 		for (const blinking of line?.getAnimations() ?? []) blinking.currentTime = 0;
-		return [left, top, height];
+		return [left, top, height, turn];
 	});
 	return (
 		<span
@@ -47,6 +49,7 @@ function Cursor(props: { area: PageArea }) {
 				left: points(props.area.left),
 				top: points(props.area.top),
 				height: points(props.area.height),
+				...turnStyle(props.area.turn, props.area),
 			}}
 		/>
 	);

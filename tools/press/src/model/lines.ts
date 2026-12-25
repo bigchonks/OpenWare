@@ -349,7 +349,7 @@ interface OpenTab {
 }
 
 /** The share of a line's spare room that goes before its text. */
-function alignedShare(align: ParagraphData["look"]["align"]): number {
+export function alignedShare(align: ParagraphData["look"]["align"]): number {
 	if (align === "right") return 1;
 	return align === "centre" ? 0.5 : 0;
 }

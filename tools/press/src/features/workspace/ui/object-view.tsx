@@ -1,9 +1,10 @@
-import { For, type JSX, Show } from "solid-js";
+import { For, Index, type JSX, Show } from "solid-js";
 import { type Drawing, isPlaceOnly } from "../../../model/drawing.ts";
 import { drawnInside } from "../../../model/drawn-inside.ts";
 import type { PlacedObject } from "../../../model/layout.ts";
 import { linkText } from "../../../model/link-target.ts";
 import { points } from "../../../shared/points.ts";
+import { turnStyle } from "../../../shared/turn-style.ts";
 import type { LineLayer } from "./line-view.tsx";
 import { ObjectShape } from "./object-shape.tsx";
 import { PageText } from "./page-text.tsx";
@@ -64,13 +65,24 @@ function DrawingView(props: { drawing: Drawing; origin: Corner; children?: JSX.E
 
 /** An object in its place on the page, with its text. */
 export function ObjectView(props: { placed: PlacedObject; lineLayer: LineLayer }) {
+	/** The page's corner from the object's, level again, as the texts have turns of their own. */
+	const page = (): JSX.CSSProperties => {
+		const { left, top, drawing } = props.placed;
+		const { width, height, rotation } = drawing;
+		const [x, y] = [left + width / 2, top + height / 2];
+		const back = rotation === 0 ? undefined : { degrees: -rotation, x, y };
+		return { left: points(-left), top: points(-top), ...turnStyle(back) };
+	};
 	return (
 		<DrawingView drawing={props.placed.drawing} origin={props.placed}>
-			<div
-				class="object-view__text"
-				style={{ left: points(-props.placed.left), top: points(-props.placed.top) }}
-			>
-				<PageText placed={props.placed} lineLayer={props.lineLayer} />
+			<div class="object-view__text" style={page()}>
+				<Index each={props.placed.texts}>
+					{(text) => (
+						<div class="object-view__text" style={turnStyle(text().turn)}>
+							<PageText placed={text()} lineLayer={props.lineLayer} />
+						</div>
+					)}
+				</Index>
 			</div>
 		</DrawingView>
 	);

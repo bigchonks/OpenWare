@@ -40,6 +40,7 @@ import { StylesToolbar, styleActions } from "../features/styles/index.ts";
 import { changingCells, tableRowActions } from "../features/table-rows/index.ts";
 import { tableSelectMenu } from "../features/table-select/index.ts";
 import { insertingTable, isInTable, tableActions } from "../features/tables/index.ts";
+import { isShapePaneOpen, textBoxActions } from "../features/text-boxes/index.ts";
 import { ModeSelect, TrackingButton, trackingActions } from "../features/track-changes/index.ts";
 import { UndoButtons, undoActions } from "../features/undo/index.ts";
 import { isReading, ReadMode, ViewButtons, viewActions } from "../features/views/index.ts";
@@ -61,6 +62,7 @@ import { MenuButton } from "../shared/ui/menu-button.tsx";
 import { t } from "../text.ts";
 import { Dialogs } from "./dialogs.tsx";
 import { DocumentArea } from "./document-area.tsx";
+import { FormatShapePane } from "./format-shape-pane.tsx";
 import { InsertToolbar } from "./insert-toolbar.tsx";
 import { ParagraphToolbar } from "./paragraph-toolbar.tsx";
 import { Shortcuts } from "./shortcuts.tsx";
@@ -174,6 +176,7 @@ function frameActions(host: Host, session: HeadlessSession, state: () => PressSe
 	const tables = createMemo(() => tableMenus(session, state()));
 	const pictures = createMemo(() => pictureActions(host, state()));
 	const shapes = createMemo(() => shapesMenu(session, state()));
+	const textBoxes = createMemo(() => textBoxActions(session, state()));
 	const layout = createMemo(() => layoutActions(state()));
 	const rotate = createMemo(() => rotateMenu(session, state(), layout().rotation));
 	const wrap = createMemo(() => wrapActions(session, state()));
@@ -204,6 +207,7 @@ function frameActions(host: Host, session: HeadlessSession, state: () => PressSe
 			tables,
 			pictures,
 			shapes,
+			textBoxes,
 			layout,
 			rotate,
 			wrap,
@@ -258,6 +262,7 @@ function contextActions(actions: FrameActions): MenuAction[] {
 		return [...own, ...reviewing, comments().start];
 	}
 	return [
+		...actions.textBoxes().context(),
 		...[...links().context(), ...reviewing, ...footnotes().context(), ...tables().context],
 		...[...order, ...wrap, ...size, comments().start],
 	];
@@ -293,7 +298,7 @@ function pageProps(session: HeadlessSession, actions: FrameActions) {
 function MenuBar(props: { actions: FrameActions }) {
 	const { file, undoing, clipboard, finding, selectAll, format, breaks, pageSetup } = props.actions;
 	const { tables, pictures, shapes, layout, rotate, wrap, order, align, links } = props.actions;
-	const { group } = props.actions;
+	const { group, textBoxes } = props.actions;
 	const { contents, footnotes } = props.actions;
 	const { headers, wordCount, spelling, tracking, changes, comments, views, zoom } = props.actions;
 	const select: MenuAction = { label: t("edit.select"), submenu: [selectAll] };
@@ -308,7 +313,7 @@ function MenuBar(props: { actions: FrameActions }) {
 				label={t("menu.insert")}
 				actions={[
 					...[breaks().insert, tables().insert, pictures().insert, shapes()],
-					...[links().insert, comments().insert, ...headers().insert],
+					...[textBoxes().insert, links().insert, comments().insert, ...headers().insert],
 				]}
 			/>
 			<MenuButton label={t("menu.format")} actions={format().menu} />
@@ -339,7 +344,10 @@ function MenuBar(props: { actions: FrameActions }) {
 				<MenuButton label={t("pictures.name")} actions={pictures().menu(layout().menu)} />
 			</Show>
 			<Show when={isShapeSelected()}>
-				<MenuButton label={t("shapes.format-menu")} actions={shapeMenu(layout().menu)} />
+				<MenuButton
+					label={t("shapes.format-menu")}
+					actions={shapeMenu({ ...textBoxes(), size: layout().menu })}
+				/>
 			</Show>
 			<p class="press-frame__document">{documentName()}</p>
 		</div>
@@ -412,6 +420,9 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Pres
 						</Show>
 						<Show when={shownPlace() === "list"}>
 							<CommentsPane session={session} />
+						</Show>
+						<Show when={isShapePaneOpen()}>
+							<FormatShapePane session={session} state={state()} />
 						</Show>
 					</div>
 				}

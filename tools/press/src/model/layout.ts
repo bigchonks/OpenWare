@@ -1,10 +1,11 @@
 import type { PressMargins } from "@openware/tool-sdk/headless";
 import type { Drawing } from "./drawing.ts";
-import { drawnInside } from "./drawn-inside.ts";
+import { type DrawnObject, drawnObjects } from "./drawn-objects.ts";
 import { floatingCorner } from "./float-position.ts";
 import { type Box, Flow, type LineBox, type PlacedBox, stackBoxes, stackHeight } from "./flow.ts";
 import { fontVersion } from "./fonts.ts";
 import type { HeaderPlace } from "./header-place.ts";
+import { alignedShare } from "./lines.ts";
 import type { NoteBoxes, NoteRule } from "./note-foot.ts";
 import type { Note } from "./notes.ts";
 import {
@@ -20,6 +21,8 @@ import { drawnMargins } from "./sections.ts";
 import { sizedOnPage } from "./sized-on-page.ts";
 import { type ParagraphBlock, paragraphsWithin, type Story, type TableBlock } from "./stories.ts";
 import type { TableFrame } from "./table-frame.ts";
+import { type TextFrame, textFrame } from "./text-frame.ts";
+import type { Turn } from "./turn.ts";
 import { framedDocument, type ViewFrame } from "./view-frame.ts";
 
 /** A line where it stands on its page, in points from the page's top-left corner. */
@@ -30,6 +33,8 @@ export interface PlacedLine {
 	/** The left edge of the column its places are measured from. */
 	readonly left: number;
 	readonly top: number;
+	/** How it is turned from there with the rest of its text, or undefined for level text. */
+	readonly turn: Turn | undefined;
 }
 
 /** A cell's frame where it stands on its page. */
@@ -42,6 +47,8 @@ export interface PlacedCell {
 	readonly left: number;
 	readonly top: number;
 	readonly height: number;
+	/** How it is turned from there with the rest of its text. */
+	readonly turn: Turn | undefined;
 }
 
 /** Where a table starts, on the first page that shows it. */
@@ -61,12 +68,29 @@ export interface PlacedObject {
 	/** The lines and cells of its text, and of the texts of the objects in it. */
 	readonly lines: readonly PlacedLine[];
 	readonly cells: readonly PlacedCell[];
+	/** The same lines and cells, by the text they are of. */
+	readonly texts: readonly TurnedText[];
 }
 
 /** A text where it stands on a page. */
 interface PlacedText {
 	readonly lines: readonly PlacedLine[];
 	readonly cells: readonly PlacedCell[];
+}
+
+/** The text of a shape, all of it turned as one. */
+export interface TurnedText extends PlacedText {
+	readonly turn: Turn | undefined;
+}
+
+/** An object that is to be as large as its text, on the first page that shows it. */
+export interface FittedObject {
+	readonly placed: PlacedObject;
+	/** The object itself, which may be inside the placed one. */
+	readonly drawing: Drawing;
+	/** The side that follows the text, and how long that makes it, in points. */
+	readonly side: "width" | "height";
+	readonly length: number;
 }
 
 /** The header or footer that a page shows, which may be blank. */
@@ -122,6 +146,7 @@ export interface Layout {
 	readonly tables: ReadonlyMap<TableBlock, PlacedTable>;
 	/** The objects not inside others, each on the first page that shows it. */
 	readonly objects: readonly PlacedObject[];
+	readonly fitted: readonly FittedObject[];
 	labelOf(paragraph: ParagraphBlock): string | undefined;
 }
 
@@ -153,10 +178,23 @@ interface DraftPage {
 /** What boxes are placed on: the text of a page, or of an object on it. */
 interface Target extends DraftText {
 	readonly draft: DraftPage;
+	readonly turn: Turn | undefined;
+}
+
+/** An object while its texts are placed. */
+interface DraftObject extends PlacedObject, DraftText {
+	readonly lines: PlacedLine[];
+	readonly cells: PlacedCell[];
+	readonly texts: TurnedText[];
 }
 
 function emptyText(): DraftText {
 	return { lines: [], cells: [] };
+}
+
+/** A text of a page itself, which is level. */
+function onPage(text: DraftText, draft: DraftPage): Target {
+	return { ...text, draft, turn: undefined };
 }
 
 interface Corner {
@@ -175,6 +213,7 @@ class LayoutBuilder {
 	private readonly byTable = new Map<TableBlock, PlacedTable>();
 	private readonly byObject = new Map<AnchoredDrawing, PlacedObject>();
 	private readonly anchored = new Map<ParagraphBlock, AnchoredDrawing[]>();
+	private readonly fitted: FittedObject[] = [];
 
 	constructor(document: OpenDocument, showsMarks: boolean, frame: ViewFrame | undefined) {
 		this.document = document;
@@ -206,6 +245,7 @@ class LayoutBuilder {
 			lines: this.byParagraph,
 			tables: this.byTable,
 			objects: [...this.byObject.values()],
+			fitted: this.fitted,
 			labelOf: (paragraph) => flow.labelOf(paragraph),
 		};
 	}
@@ -237,7 +277,7 @@ class LayoutBuilder {
 
 	private placeRegion(region: TextPage["regions"][number], draft: DraftPage): void {
 		const { left, top, width, boxes, notes, rules } = region;
-		this.placeBoxes(boxes, { ...draft.body, draft }, { left, top });
+		this.placeBoxes(boxes, onPage(draft.body, draft), { left, top });
 		for (const note of notes) this.placeNote(note, draft, { left, top, width });
 		draft.rules.push(...rules.map((rule) => ({ ...rule, left, top: top + rule.top })));
 	}
@@ -248,7 +288,7 @@ class LayoutBuilder {
 		{ left, top, width }: Corner & { readonly width: number },
 	): void {
 		const text = emptyText();
-		this.placeBoxes(boxes, { ...text, draft }, { left, top });
+		this.placeBoxes(boxes, onPage(text, draft), { left, top });
 		const start = boxes[0]?.top ?? 0;
 		const last = boxes.at(-1);
 		const height = last === undefined ? 0 : last.top + last.box.height - start;
@@ -264,7 +304,8 @@ class LayoutBuilder {
 	}
 
 	private placeLine(box: LineBox, target: Target, corner: Corner): void {
-		const line: PlacedLine = { box, page: this.drafts.length - 1, ...corner };
+		const { turn } = target;
+		const line: PlacedLine = { box, page: this.drafts.length - 1, ...corner, turn };
 		target.lines.push(line);
 		const { block } = box;
 		const lines = this.byParagraph.get(block) ?? [];
@@ -288,7 +329,7 @@ class LayoutBuilder {
 		for (const [at, { frame, boxes }] of box.cells.entries()) {
 			const left = corner.left + frame.left;
 			const place = { table, row: box.row + 1, column: at + 1 };
-			target.cells.push({ ...place, frame, left, top, height });
+			target.cells.push({ ...place, frame, left, top, height, turn: target.turn });
 			const { margins, anchor } = frame;
 			const spare = height - margins.top - margins.bottom - stackHeight(boxes);
 			const lower = Math.max(0, spare) * anchoredShare(anchor);
@@ -306,35 +347,56 @@ class LayoutBuilder {
 		corner: Corner,
 	): void {
 		const page = this.drafts.length - 1;
-		const target = { ...emptyText(), draft };
-		const { lines, cells } = target;
-		const placed = { anchored, drawing, page, lines, cells, ...corner };
+		const placed: DraftObject = { anchored, drawing, page, ...emptyText(), texts: [], ...corner };
 		draft.objects.push(placed);
 		if (!this.byObject.has(anchored)) this.byObject.set(anchored, placed);
-		this.placeTexts(placed, target);
+		for (const object of drawnObjects(placed)) this.placeObjectText(placed, object, draft);
 	}
 
-	/** Places the texts of an object and of those inside it. */
-	private placeTexts(placed: PlacedObject, target: Target): void {
-		const { anchored, drawing } = placed;
-		const story = anchored.stories.get(drawing.name);
-		const { text } = drawing;
-		if (story !== undefined && text !== undefined) {
-			const { insets, anchor } = text;
-			const width = Math.max(1, drawing.width - insets.left - insets.right);
-			const boxes = stackBoxes(this.flow.boxes(story, width, { numbers: target.draft.numbers }));
-			const spare = drawing.height - insets.top - insets.bottom - stackHeight(boxes);
-			const top = placed.top + insets.top + Math.max(0, spare) * anchoredShare(anchor);
-			this.placeBoxes(boxes, target, { left: placed.left + insets.left, top });
-			this.placeFloating(story, target.draft);
+	/** Places the text of an object, which is the placed one or inside it. */
+	private placeObjectText(
+		placed: DraftObject,
+		{ drawing, frame }: DrawnObject,
+		draft: DraftPage,
+	): void {
+		const story = placed.anchored.stories.get(drawing.name);
+		if (story === undefined) return;
+		const room = textFrame(frame, drawing.textBody);
+		const text = { ...emptyText(), turn: room.turn };
+		const height = this.placeInRoom(story, room, { ...text, draft }, drawing);
+		placed.lines.push(...text.lines);
+		placed.cells.push(...text.cells);
+		placed.texts.push(text);
+		if (drawing.textBody.fits && this.byObject.get(placed.anchored) === placed) {
+			const side = room.isSideways ? "width" : "height";
+			this.fitted.push({ placed, drawing, side, length: height + room.margins });
 		}
-		for (const child of drawnInside(drawing)) {
-			const corner = {
-				left: placed.left + child.left - drawing.left,
-				top: placed.top + child.top - drawing.top,
-			};
-			this.placeTexts({ ...placed, drawing: child, ...corner }, target);
-		}
+		this.placeFloating(story, draft);
+	}
+
+	/** Places a text in the room that its shape has for it, and returns how high it is. */
+	private placeInRoom(
+		story: Story,
+		room: TextFrame,
+		target: Target,
+		{ textBody }: Pick<Drawing, "textBody">,
+	): number {
+		const inner = Math.max(1, room.width);
+		const width = textBody.wraps ? inner : Math.max(inner, this.flow.textWidth(story));
+		const { numbers } = target.draft;
+		const boxes = stackBoxes(this.flow.boxes(story, width, { numbers }));
+		const height = stackHeight(boxes);
+		const spare = Math.max(0, room.height - height);
+		this.placeBoxes(boxes, target, {
+			left: room.left - (width - inner) * this.shareBefore(story),
+			top: room.top + spare * anchoredShare(textBody.anchor),
+		});
+		return height;
+	}
+
+	/** The share of lines that are longer than their shape is wide that runs on past its left edge, which the first paragraph's alignment tells. */
+	private shareBefore({ paragraphs: [first] }: Story): number {
+		return first === undefined ? 0 : alignedShare(this.document.looks.paragraph(first).look.align);
 	}
 
 	private placeBodyObjects(draft: DraftPage): void {
@@ -380,7 +442,7 @@ class LayoutBuilder {
 		const room = Math.max(1, section.width - margins.left - margins.right);
 		const boxes = stackBoxes(this.flow.boxes(story, room, { numbers }));
 		const corner = { left: margins.left, top: topOf(stackHeight(boxes)) };
-		this.placeBoxes(boxes, { ...draft[side], draft }, corner);
+		this.placeBoxes(boxes, onPage(draft[side], draft), corner);
 		this.placeFloating(story, draft);
 	}
 
@@ -413,10 +475,10 @@ function layerOf({ drawing }: PlacedObject): number {
 	return drawing.wrapping === "behind" ? drawing.order - 2 ** 33 : drawing.order;
 }
 
-/** The share of the spare height that goes above text anchored so. */
+/** The share of the spare height that goes above text anchored so in a shape or a cell. */
 function anchoredShare(anchor: string): number {
-	if (anchor === "ctr" || anchor === "center") return 0.5;
-	return anchor === "b" || anchor === "bottom" ? 1 : 0;
+	if (anchor === "middle" || anchor === "center") return 0.5;
+	return anchor === "bottom" ? 1 : 0;
 }
 
 /** A layout with what it was made from. */

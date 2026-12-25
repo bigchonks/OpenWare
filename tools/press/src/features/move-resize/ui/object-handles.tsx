@@ -2,6 +2,7 @@ import { Anchor } from "lucide-solid";
 import { createMemo, For, Index, Show } from "solid-js";
 import { preview } from "../../../model/drag-preview.ts";
 import { points } from "../../../shared/points.ts";
+import { turnStyle } from "../../../shared/turn-style.ts";
 import { turnedPlace } from "../../../shared/turned-place.ts";
 import type { TurnedFrame } from "../../../shared/turned-point.ts";
 import { HANDLES, handledOnPage } from "../state.ts";
@@ -72,7 +73,10 @@ function Preview(props: { page: number }) {
 						{(caret) => (
 							<span
 								class="object-handles__caret"
-								style={turnedPlace({ ...caret(), rotation: 0 })}
+								style={{
+									...turnedPlace({ ...caret(), rotation: 0 }),
+									...turnStyle(caret().turn, caret()),
+								}}
 							/>
 						)}
 					</Show>

@@ -14,6 +14,7 @@ import {
 } from "./fill.ts";
 import { type LinkTarget, readLinkTarget } from "./link-target.ts";
 import { type RelativeSize, readRelativeSize } from "./relative-size.ts";
+import { readTextBody, type TextBody } from "./text-body.ts";
 import { pointsOf } from "./units.ts";
 import { readWrap, type WrapSettings, wrappingOf } from "./wrap-settings.ts";
 import {
@@ -39,9 +40,6 @@ interface AxisPosition {
 interface ObjectText {
 	/** The elements from the drawing down to the w:txbxContent. */
 	readonly trail: readonly XmlElement[];
-	readonly insets: { left: number; top: number; right: number; bottom: number };
-	/** Its wps:bodyPr's anchor: t, ctr or b. */
-	readonly anchor: string;
 	/** The colour its shape style gives its automatic text. */
 	readonly automatic: DrawnColour | undefined;
 }
@@ -78,6 +76,8 @@ export interface Drawing
 	readonly altText: string;
 	readonly hidden: boolean;
 	readonly text: ObjectText | undefined;
+	/** How text sits in it. */
+	readonly textBody: TextBody;
 	/** Its place among the floating objects, the larger ones in front. */
 	readonly order: number;
 	readonly horizontal: AxisPosition;
@@ -137,8 +137,8 @@ function kindOf(graphic: XmlElement): PressObjectKind {
 	return connects || CONNECTORS.test(preset) ? "connector" : "shape";
 }
 
-function length(holder: XmlElement | undefined, name: string, usual = 0): number {
-	return pointsOf(numberAttribute(holder, name, usual));
+function length(holder: XmlElement | undefined, name: string): number {
+	return pointsOf(numberAttribute(holder, name, 0));
 }
 
 /** Reads the text of the object that the last element of `trail` draws. */
@@ -147,16 +147,8 @@ function readText(trail: readonly XmlElement[], context: DrawingContext): Object
 	const box = findChild(graphic, "wps:txbx");
 	const content = findChild(box, "w:txbxContent");
 	if (box === undefined || content === undefined) return undefined;
-	const body = findChild(graphic, "wps:bodyPr");
 	return {
 		trail: [...trail, box, content],
-		insets: {
-			left: length(body, "lIns", 91_440),
-			top: length(body, "tIns", 45_720),
-			right: length(body, "rIns", 91_440),
-			bottom: length(body, "bIns", 45_720),
-		},
-		anchor: body?.attributes.anchor ?? "t",
 		automatic: colourInside(findChild(graphic, "wps:style/a:fontRef"), context),
 	};
 }
@@ -206,6 +198,7 @@ function readLook(graphic: XmlElement, trail: readonly XmlElement[], context: Dr
 		vector: isPicture ? vectorOf(findChild(graphic, "pic:blipFill"), context) : null,
 		uncropped: readUncropped(graphic),
 		text: readText(trail, context),
+		textBody: readTextBody(findChild(graphic, "wps:bodyPr")),
 	};
 }
 

@@ -333,13 +333,18 @@ export class Flow {
 		return width;
 	}
 
-	/** The frame of a table in a column `width` wide. */
-	private frameOf(table: TableBlock, width: number): TableFrame {
+	/** The width of a text's longest line when none wraps. */
+	textWidth({ blocks }: Story): number {
 		const widthOf = (block: Block): number =>
 			block.kind === "table" ? this.frameOf(block, 0).width : this.unwrappedWidth(block);
+		return Math.max(0, ...blocks.map(widthOf));
+	}
+
+	/** The frame of a table in a column `width` wide. */
+	private frameOf(table: TableBlock, width: number): TableFrame {
 		return readTableFrame(table, this.looks, {
 			width,
-			textWidth: ({ story }) => Math.max(0, ...story.blocks.map(widthOf)),
+			textWidth: ({ story }) => this.textWidth(story),
 		});
 	}
 

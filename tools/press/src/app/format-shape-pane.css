@@ -1,0 +1,4 @@
+.format-shape-pane h3 {
+	color: var(--openware-text-muted);
+	font-size: var(--openware-font-size-sm);
+}

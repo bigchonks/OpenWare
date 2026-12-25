@@ -11,12 +11,13 @@ import type { LaidPage } from "./layout.ts";
 import { newObject } from "./new-object.ts";
 import type { OpenDocument } from "./open-document.ts";
 import { storyAt } from "./places.ts";
+import { cursorAt } from "./selection.ts";
 import { galleryShape, type ShapeId, shapeObjectName } from "./shape-gallery.ts";
 
 /** How far text that wraps around a new shape stays from its sides, in points. */
 const GAP = 9;
 
-/** Draws a shape in front of the text of a page, or of the header or footer of it that is edited, and selects it alone. */
+/** Draws a shape in front of the text of a page, or of the header or footer of it that is edited, and selects it alone, or puts the cursor in a text box. */
 export function insertShape(
 	before: OpenDocument,
 	id: ShapeId,
@@ -36,9 +37,13 @@ export function insertShape(
 		...{ width: frame.width, height: frame.height, gap: GAP },
 		shape: drawnShape(galleryShape(id), frame),
 	});
+	const { name } = identity;
+	const { isTextBox } = galleryShape(id);
 	return {
-		name: identity.name,
+		name,
 		pack: changeParagraphs(document, new Map([[block, insertedAt(0, [run])]])),
-		selection: { kind: "objects", names: [identity.name] },
+		selection: isTextBox
+			? cursorAt({ in: { object: name }, paragraph: 1, offset: 0 })
+			: { kind: "objects", names: [name] },
 	};
 }

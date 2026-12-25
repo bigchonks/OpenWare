@@ -6,6 +6,7 @@ export function ListSetting<Choice extends string | number>(props: {
 	choices: readonly Choice[];
 	chosen: Choice;
 	nameOf: (choice: Choice) => string;
+	disabled?: boolean;
 	/** Whether a choice cannot be taken now. */
 	isDisabled?: (choice: Choice) => boolean;
 	onChoose: (choice: Choice) => void;
@@ -17,7 +18,10 @@ export function ListSetting<Choice extends string | number>(props: {
 	return (
 		<label class="field">
 			{props.label}
-			<select onChange={(event) => choose(event.currentTarget.selectedIndex)}>
+			<select
+				disabled={props.disabled}
+				onChange={(event) => choose(event.currentTarget.selectedIndex)}
+			>
 				<For each={props.choices}>
 					{(choice) => (
 						<option

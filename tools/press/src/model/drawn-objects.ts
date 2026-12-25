@@ -2,7 +2,6 @@ import { turnAngle } from "../shared/turn-angle.ts";
 import { type Point, turnedPoint } from "../shared/turned-point.ts";
 import type { Drawing } from "./drawing.ts";
 import { drawnInside } from "./drawn-inside.ts";
-import type { PlacedObject } from "./layout.ts";
 
 /** The frame of an object on its page, before it is mirrored and turned about its middle. */
 export type DrawnFrame = Pick<
@@ -16,6 +15,13 @@ export interface DrawnObject {
 	readonly frame: DrawnFrame;
 	/** The groups around it, the innermost first. */
 	readonly around: readonly DrawnObject[];
+}
+
+/** An object with the place of its corner on its page. */
+interface StandingObject {
+	readonly drawing: Drawing;
+	readonly left: number;
+	readonly top: number;
 }
 
 /** The frame of an object inside another, whose own frame is given with what it is on the page. */
@@ -49,11 +55,7 @@ function withInner(object: DrawnObject, shown: Drawing): DrawnObject[] {
 }
 
 /** An object on its page and all that it holds, each where it is drawn. */
-export function drawnObjects({
-	drawing,
-	left,
-	top,
-}: Pick<PlacedObject, "drawing" | "left" | "top">): DrawnObject[] {
+export function drawnObjects({ drawing, left, top }: StandingObject): DrawnObject[] {
 	const { width, height, rotation, flipH, flipV } = drawing;
 	const frame = { left, top, width, height, rotation, flipH, flipV };
 	return withInner({ drawing, frame, around: [] }, drawing);

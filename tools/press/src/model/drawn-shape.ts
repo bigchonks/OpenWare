@@ -1,5 +1,7 @@
 import type { GalleryShape } from "./shape-gallery.ts";
 import { shapeProperties } from "./shape-properties.ts";
+import { newTextBody } from "./text-body.ts";
+import { textBoxElement } from "./text-box-element.ts";
 import { element, type XmlElement } from "./xml.ts";
 
 /** Where a shape is drawn on its page, in points, and which ways a line in it runs back. */
@@ -47,26 +49,10 @@ function solidFill(colour: string): XmlElement {
 	return element("a:solidFill", {}, [schemeColour(colour)]);
 }
 
-/** The wps:bodyPr of a shape's text, in the middle of the shape or at its top. */
-function textBody(anchor: "ctr" | "t"): XmlElement {
-	const insets = { lIns: 91_440, tIns: 45_720, rIns: 91_440, bIns: 45_720 };
-	const body = { rot: 0, vert: "horz", wrap: "square", ...insets, anchor, anchorCtr: 0 };
-	return element("wps:bodyPr", body, [element("a:noAutofit")]);
-}
-
 function shapeElement(geometry: XmlElement, isOpen: boolean): XmlElement {
 	const style = isOpen ? lineStyle() : solidStyle();
-	return element("wps:wsp", {}, [element("wps:cNvSpPr"), geometry, style, textBody("ctr")]);
-}
-
-/** A text box with one empty paragraph. */
-function textBoxElement(geometry: XmlElement): XmlElement {
-	return element("wps:wsp", {}, [
-		element("wps:cNvSpPr", { txBox: 1 }),
-		geometry,
-		element("wps:txbx", {}, [element("w:txbxContent", {}, [element("w:p")])]),
-		textBody("t"),
-	]);
+	const body = newTextBody({ anchor: "middle" });
+	return element("wps:wsp", {}, [element("wps:cNvSpPr"), geometry, style, body]);
 }
 
 /** What the wps:spPr of a line holds for its arrows. */
@@ -83,7 +69,11 @@ export function drawnShape(shape: GalleryShape, frame: DrawnFrame): XmlElement {
 	const geometry = { ...frame, preset: shape.preset };
 	if (shape.isTextBox) {
 		const line = element("a:ln", { w: BOX_LINE }, [solidFill("tx1")]);
-		return textBoxElement(shapeProperties(geometry, [solidFill("bg1"), line]));
+		return textBoxElement({
+			geometry: shapeProperties(geometry, [solidFill("bg1"), line]),
+			paragraphs: [element("w:p")],
+			body: newTextBody({}),
+		});
 	}
 	if (shape.arrows === undefined) {
 		return shapeElement(shapeProperties(geometry, []), shape.isOpen === true);

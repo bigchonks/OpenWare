@@ -99,16 +99,15 @@ function turnedAs({ drawing, left, top }: PlacedObject): Matrix {
 	return turnedRound(rotation, left + width / 2, top + height / 2);
 }
 
-/** Draws an object in its place on the page, then what `drawTexts` draws of its text. */
+/** Draws an object in its place on the page, then what `drawTexts` draws of its texts, which have turns of their own. */
 export function drawObject(pen: Pen, placed: PlacedObject, drawTexts: () => void): void {
 	const { canvas, structure } = pen;
 	const { drawing, anchored, left, top } = placed;
 	if (drawing.hidden) return;
 	const tag = structure.ofObject(anchored);
 	pen.mark(tag, () => drawDrawing(pen, drawing, { left, top }));
-	canvas.within(turnedAs(placed), () => {
-		drawTexts();
-		const { width, height, link } = drawing;
-		if (link !== null) pen.link({ left, top, width, height }, link, tag);
-	});
+	drawTexts();
+	const { width, height, link } = drawing;
+	if (link === null) return;
+	canvas.within(turnedAs(placed), () => pen.link({ left, top, width, height }, link, tag));
 }

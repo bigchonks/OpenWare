@@ -1,21 +1,9 @@
 import type { HeadlessSession } from "@openware/tool-sdk/headless";
-import { X } from "lucide-solid";
-import {
-	createEffect,
-	createMemo,
-	createSignal,
-	createUniqueId,
-	Match,
-	on,
-	onMount,
-	Show,
-	Switch,
-} from "solid-js";
+import { createEffect, createMemo, createSignal, Match, on, onMount, Show, Switch } from "solid-js";
 import type { CommandState } from "../../../model/command-actions.ts";
 import type { MenuAction } from "../../../model/menu-action.ts";
 import type { SpellingError } from "../../../model/spelling.ts";
-import { focusDocument } from "../../../shared/focus-document.ts";
-import { IconButton } from "../../../shared/ui/icon-button.tsx";
+import { TaskPane } from "../../../shared/ui/task-pane.tsx";
 import { t } from "../../../text.ts";
 import {
 	closePane,
@@ -134,7 +122,6 @@ export function SpellingPane(props: {
 	/** Checks the spelling from the cursor on. */
 	check: MenuAction;
 }) {
-	const id = createUniqueId();
 	let pane: HTMLElement | undefined;
 	const error = createMemo(selectedError);
 	const actions = createMemo(() => errorActions(props.session, props.state));
@@ -146,31 +133,16 @@ export function SpellingPane(props: {
 			if (document.activeElement === document.body) showPane();
 		}),
 	);
-	const close = () => {
-		closePane();
-		focusDocument();
-	};
-	const onKeyDown = (event: KeyboardEvent) => {
-		if (event.key !== "Escape" || event.defaultPrevented) return;
-		event.preventDefault();
-		focusDocument();
-	};
 	return (
-		<section
-			ref={pane}
+		<TaskPane
 			class="spelling-pane"
-			tabIndex={-1}
-			aria-labelledby={`${id}-title`}
-			onKeyDown={onKeyDown}
+			title={t("spelling.title")}
+			closeName={t("spelling.close")}
+			onReady={(made) => {
+				pane = made;
+			}}
+			onClose={closePane}
 		>
-			<div class="panel-header">
-				<h2 id={`${id}-title`}>{t("spelling.title")}</h2>
-				<IconButton
-					name={t("spelling.close")}
-					action={{ label: t("spelling.close"), run: close }}
-					icon={X}
-				/>
-			</div>
 			<p role="status" class="spelling-pane__status">
 				<Switch>
 					<Match when={!hasErrors() && !lacksDictionary()}>{t("spelling.complete")}</Match>
@@ -190,6 +162,6 @@ export function SpellingPane(props: {
 			>
 				{(found) => <ErrorView error={found()} actions={actions()} />}
 			</Show>
-		</section>
+		</TaskPane>
 	);
 }

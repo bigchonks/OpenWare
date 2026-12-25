@@ -50,6 +50,8 @@ interface FloatingObject {
 	readonly height: number;
 	/** How far text that wraps around it stays from its sides, in points. */
 	readonly gap: number;
+	/** What has the text wrap around it, and how far that stays from its top and bottom, or left out for one in front of the text. */
+	readonly wrap?: { readonly element: XmlElement; readonly gap: number };
 	/** The wps:wsp that draws it. */
 	readonly shape: XmlElement;
 }
@@ -87,12 +89,20 @@ export function drawingRun(frame: XmlElement, content: string): XmlElement {
 	]);
 }
 
-/** A run that anchors an object in front of the text. */
+/** A run that anchors an object in front of the text, or among it where that wraps around it. */
 export function floatingObject(object: FloatingObject): XmlElement {
 	const { name, id, order } = object.identity;
 	const gap = drawingUnits(object.gap);
+	const gapDown = drawingUnits(object.wrap?.gap ?? 0);
 	const settings = {
-		...{ distT: 0, distB: 0, distL: gap, distR: gap, simplePos: 0, relativeHeight: order },
+		...{
+			distT: gapDown,
+			distB: gapDown,
+			distL: gap,
+			distR: gap,
+			simplePos: 0,
+			relativeHeight: order,
+		},
 		...{ behindDoc: 0, locked: 0, layoutInCell: 1, allowOverlap: 1 },
 	};
 	const anchor = element("wp:anchor", { "xmlns:wp": PLACED, ...settings }, [
@@ -101,7 +111,7 @@ export function floatingObject(object: FloatingObject): XmlElement {
 		axisPosition("V", object.down),
 		element("wp:extent", { cx: drawingUnits(object.width), cy: drawingUnits(object.height) }),
 		element("wp:effectExtent", { l: 0, t: 0, r: 0, b: 0 }),
-		element("wp:wrapNone"),
+		object.wrap?.element ?? element("wp:wrapNone"),
 		element("wp:docPr", { id, name }),
 		element("wp:cNvGraphicFramePr"),
 		graphicHolding(object.shape),

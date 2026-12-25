@@ -207,14 +207,24 @@ export function shapesMenu(session: HeadlessSession, state: CommandState): MenuA
 	};
 }
 
-/** The items of the Shape menu around `size`, which opens the Layout dialog. Press can do none of the others yet. */
-export function shapeMenu(size: MenuAction): MenuAction[] {
-	const others = [
+/** What other features have the Shape menu offer. */
+interface ShapeMenuItems {
+	readonly direction: MenuAction;
+	readonly align: MenuAction;
+	/** Opens the Layout dialog. */
+	readonly size: MenuAction;
+}
+
+/** The items of the Shape menu around those of other features. Press can do none of the others yet. */
+export function shapeMenu({ direction, align, size }: ShapeMenuItems): MenuAction[] {
+	const looks = [
 		...[t("shapes.edit"), t("shapes.styles"), t("shapes.fill"), t("shapes.outline")],
 		...[t("shapes.effects"), t("shapes.word-art"), t("shapes.text-fill")],
-		...[t("shapes.text-outline"), t("shapes.text-effects"), t("shapes.text-direction")],
-		...[t("shapes.align-text"), t("shapes.create-link"), t("shapes.break-link")],
-		t("shapes.set-default"),
+		...[t("shapes.text-outline"), t("shapes.text-effects")],
 	].map(unavailable);
-	return [...others, size, unavailable(t("shapes.format"))];
+	const links = [t("shapes.create-link"), t("shapes.break-link"), t("shapes.set-default")];
+	return [
+		...[...looks, direction, align, ...links.map(unavailable)],
+		...[size, unavailable(t("shapes.format"))],
+	];
 }

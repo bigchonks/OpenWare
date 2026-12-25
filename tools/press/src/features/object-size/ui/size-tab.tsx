@@ -3,6 +3,7 @@ import type { Arguments } from "../../../model/command.ts";
 import { typedSettings } from "../../../model/typed-settings.ts";
 import { POINTS_PER_CENTIMETRE } from "../../../model/units.ts";
 import { NumberBox } from "../../../shared/ui/number-box.tsx";
+import { TickBox } from "../../../shared/ui/tick-box.tsx";
 import { t } from "../../../text.ts";
 import { withSetting } from "../logic/with-setting.ts";
 import {
@@ -22,26 +23,6 @@ const SIDE_ORDER: readonly Side[] = ["height", "width"];
 
 function centimetres(points: number): string {
 	return (points / POINTS_PER_CENTIMETRE).toFixed(2);
-}
-
-/** A box to tick with its name after it. */
-function TickBox(props: {
-	label: string;
-	checked: boolean;
-	disabled?: boolean;
-	onChange: (checked: boolean) => void;
-}) {
-	return (
-		<label>
-			<input
-				type="checkbox"
-				checked={props.checked}
-				disabled={props.disabled}
-				onChange={(event) => props.onChange(event.currentTarget.checked)}
-			/>
-			{props.label}
-		</label>
-	);
 }
 
 /** The scales, and what they and the sizes are kept in proportion to. */

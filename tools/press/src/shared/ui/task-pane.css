@@ -1,0 +1,41 @@
+.task-pane {
+	display: flex;
+	flex: none;
+	flex-direction: column;
+	gap: var(--openware-space-3);
+	box-sizing: border-box;
+	inline-size: 20rem;
+	padding: 0 var(--openware-space-3) var(--openware-space-3);
+	overflow-y: auto;
+	background: var(--openware-surface);
+	border-inline-start: 1px solid var(--openware-border);
+}
+
+/* It takes the focus only when a command gives it. */
+.task-pane:focus {
+	outline: none;
+}
+
+.task-pane :is(h2, h3) {
+	margin-block: 0;
+}
+
+/* Stays in view while the rest scrolls, over the menus' place but under an open menu. */
+.task-pane > .panel-header {
+	position: sticky;
+	inset-block-start: 0;
+	z-index: 1;
+	flex: none;
+	padding-block-start: var(--openware-space-3);
+	background: var(--openware-surface);
+}
+
+/* On a narrower window the side panel stands below the workspace. */
+@media (max-width: 1023px) {
+	.task-pane {
+		inline-size: auto;
+		max-block-size: 50%;
+		border-block-start: 1px solid var(--openware-border);
+		border-inline-start: 0;
+	}
+}
