@@ -14,6 +14,7 @@ import { pointsOf } from "./units.ts";
 import {
 	booleanAttribute,
 	childElements,
+	childrenNamed,
 	findChild,
 	numberAttribute,
 	textInside,
@@ -54,6 +55,8 @@ export interface Drawing
 	readonly line: DrawnLine;
 	/** Its a:prstGeom's prst, such as rect or ellipse. */
 	readonly geometry: string;
+	/** What its a:avLst adjusts of that, by name. */
+	readonly adjustments: Readonly<Record<string, number>>;
 	/** The path of the picture it shows. */
 	readonly image: string | null;
 	readonly altText: string;
@@ -142,11 +145,23 @@ function readText(trail: readonly XmlElement[], context: DrawingContext): Object
 	};
 }
 
+/** The adjustments of a preset geometry, each a guide with a number of its own. */
+function readAdjustments(geometry: XmlElement | undefined): Record<string, number> {
+	const guides = childrenNamed(findChild(geometry, "a:avLst"), "a:gd");
+	return Object.fromEntries(
+		guides.flatMap(({ attributes: { name = "", fmla = "" } }) => {
+			const [, value] = /^\s*val\s+(-?\d{1,10})\s*$/.exec(fmla) ?? [];
+			return value === undefined ? [] : [[name, Number(value)]];
+		}),
+	);
+}
+
 /** What an element that draws an object says of its look; `trail` leads from the drawing to it. */
 function readLook(graphic: XmlElement, trail: readonly XmlElement[], context: DrawingContext) {
 	const properties = findChild(graphic, PATHS[graphic.name]?.properties ?? "");
 	const frame = findChild(properties, "a:xfrm");
 	const style = findChild(graphic, "wps:style");
+	const geometry = findChild(properties, "a:prstGeom");
 	const isPicture = graphic.name === "pic:pic";
 	const turned = numberAttribute(frame, "rot", 0) / 60_000;
 	return {
@@ -158,7 +173,8 @@ function readLook(graphic: XmlElement, trail: readonly XmlElement[], context: Dr
 			ownFill(properties, context) ??
 			(isPicture ? NO_FILL : referencedFill(findChild(style, "a:fillRef"), context)),
 		line: readLine(findChild(properties, "a:ln"), findChild(style, "a:lnRef"), context),
-		geometry: findChild(properties, "a:prstGeom")?.attributes.prst ?? "rect",
+		geometry: geometry?.attributes.prst ?? "rect",
+		adjustments: readAdjustments(geometry),
 		image: isPicture ? imageOf(findChild(graphic, "pic:blipFill"), context) : null,
 		text: readText(trail, context),
 	};

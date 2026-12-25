@@ -1,8 +1,8 @@
-import { createUniqueId, For, Match, Show, Switch } from "solid-js";
+import { createUniqueId, For, Match, Switch } from "solid-js";
 import { imageUrl } from "../../../model/image-url.ts";
 import type { Paint } from "../../../model/pdf-canvas.ts";
 import type { Mark } from "../../../model/sketch.ts";
-import { GradientPaint } from "../../../shared/ui/gradient-paint.tsx";
+import { PathGradients } from "../../../shared/ui/path-gradients.tsx";
 import "./sheet-marks.css";
 
 type MarkOf<Kind extends Mark["kind"]> = Extract<Mark, { kind: Kind }>;
@@ -32,14 +32,14 @@ function PathMark(props: { mark: MarkOf<"path"> }) {
 	const outline = () => props.mark.outline;
 	return (
 		<>
-			<Show when={gradientOf(props.mark.fill)}>
-				{(gradient) => <GradientPaint id={`${id}-fill`} gradient={gradient()} />}
-			</Show>
-			<Show when={gradientOf(outline()?.paint)}>
-				{(gradient) => <GradientPaint id={`${id}-line`} gradient={gradient()} />}
-			</Show>
+			<PathGradients
+				id={id}
+				fill={gradientOf(props.mark.fill)}
+				line={gradientOf(outline()?.paint)}
+			/>
 			<path
 				d={props.mark.path}
+				fill-rule="evenodd"
 				fill={paintText(props.mark.fill, `${id}-fill`)}
 				fill-opacity={opacityOf(props.mark.fill)}
 				stroke={paintText(outline()?.paint, `${id}-line`)}

@@ -1,3 +1,5 @@
+import type { LineDrawing } from "./shape-icon.ts";
+
 /** An action of the menus and toolbars. */
 export interface MenuAction {
 	readonly label: string;
@@ -20,6 +22,12 @@ export interface MenuAction {
 	readonly colours?: readonly MenuAction[];
 	/** The sizes of a table in the grid it only names, ten in a row, from one column and row up. */
 	readonly sizes?: readonly MenuAction[];
+	/** The drawing it shows as in a grid of drawings. */
+	readonly drawing?: LineDrawing;
+	/** What a right-click on it offers instead, for one in a grid of drawings. */
+	readonly others?: readonly MenuAction[];
+	/** The actions of the grid of drawings it only names. */
+	readonly drawn?: readonly MenuAction[];
 	/** The actions of the group it only names, one below another. */
 	readonly group?: readonly MenuAction[];
 	/** The actions of the submenu it opens instead of running. */

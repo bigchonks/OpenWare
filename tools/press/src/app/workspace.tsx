@@ -8,6 +8,7 @@ import { LineMarks } from "../features/formatting-marks/index.ts";
 import { editHeader, setPointedHeader, shownHeader } from "../features/headers/index.ts";
 import { followLink, LinkAreas } from "../features/links/index.ts";
 import { PointerSurface, SelectionLayer } from "../features/selection/index.ts";
+import { ShapeDrawing } from "../features/shapes/index.ts";
 import { SpellingMarks } from "../features/spelling/index.ts";
 import { askWhatToDelete, InsertButtons } from "../features/table-rows/index.ts";
 import { TableHandles } from "../features/table-select/index.ts";
@@ -63,6 +64,7 @@ export function Workspace(props: {
 									designs={props.contents.designs}
 									updateTable={props.contents.updateTable}
 								/>
+								<ShapeDrawing session={props.session} page={page} />
 							</>
 						)}
 						lineLayer={(placed) => (

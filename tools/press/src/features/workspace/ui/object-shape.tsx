@@ -1,23 +1,20 @@
-import { createUniqueId, type JSX, Show } from "solid-js";
+import { createUniqueId, For, type JSX, Show } from "solid-js";
 import { dashLengths } from "../../../model/dash-lengths.ts";
 import type { Drawing } from "../../../model/drawing.ts";
 import { imageUrl } from "../../../model/image-url.ts";
-import { shapePath } from "../../../model/shape-path.ts";
+import { type PartPaint, type ShapePart, shapeParts } from "../../../model/shape-parts.ts";
 import { cssColour } from "../../../shared/css-colour.ts";
-import { GradientPaint } from "../../../shared/ui/gradient-paint.tsx";
+import { points } from "../../../shared/points.ts";
+import { PathGradients } from "../../../shared/ui/path-gradients.tsx";
 import "./object-shape.css";
 
+/** The least side of what a shape is drawn in, in points, without which a level line would not show. */
+const LEAST_SIDE = 1;
+
 /** What paints a fill or line: its gradient, its colour or nothing. */
-function paint(
-	{ gradient, colour }: Pick<Drawing["fill"], "gradient" | "colour">,
-	id: string,
-): string {
+function paint({ gradient, colour }: PartPaint, id: string): string {
 	if (gradient !== null) return `url(#${id})`;
 	return colour === null ? "none" : cssColour(colour);
-}
-
-function mirrored({ flipH, flipV }: Drawing): string {
-	return `scale(${flipH ? -1 : 1}, ${flipV ? -1 : 1})`;
 }
 
 /** The dashes of a line as SVG's stroke-dasharray. */
@@ -25,30 +22,60 @@ function dashes({ dash, width }: Drawing["line"]): string {
 	return dashLengths(dash, width).join(" ") || "none";
 }
 
+/** A part of a shape, with the arrows at its ends. */
+function PartView(props: { part: ShapePart; line: Drawing["line"] }) {
+	const id = createUniqueId();
+	const linePaint = () => paint(props.part.line, `${id}-line`);
+	const width = () => `${props.line.width}px`;
+	const outline = (): JSX.CSSProperties => ({
+		fill: paint(props.part.fill, `${id}-fill`),
+		stroke: linePaint(),
+		"stroke-width": width(),
+		"stroke-dasharray": dashes(props.line),
+	});
+	return (
+		<>
+			<PathGradients id={id} fill={props.part.fill.gradient} line={props.part.line.gradient} />
+			<path d={props.part.path} fill-rule="evenodd" style={outline()} />
+			<For each={props.part.heads}>
+				{({ path, isFilled }) => (
+					<path
+						d={path}
+						style={
+							isFilled
+								? { fill: linePaint() }
+								: { fill: "none", stroke: linePaint(), "stroke-width": width() }
+						}
+					/>
+				)}
+			</For>
+		</>
+	);
+}
+
 /** An object's shape, filled and outlined, and the image it shows, if any. */
 export function ObjectShape(props: { object: Drawing }) {
-	const id = createUniqueId();
 	const image = () => props.object.image ?? props.object.fill.image;
-	const outline = (): JSX.CSSProperties => ({
-		fill: paint(props.object.fill, `${id}-fill`),
-		stroke: paint(props.object.line, `${id}-line`),
-		"stroke-width": `${props.object.line.width}px`,
-		"stroke-dasharray": dashes(props.object.line),
-	});
+	/** The size it is drawn in, and how a flipped object is mirrored about the middle of its own. */
+	const frame = () => {
+		const { width, height, flipH, flipV } = props.object;
+		const [across, down] = [Math.max(width, LEAST_SIDE), Math.max(height, LEAST_SIDE)];
+		const style: JSX.CSSProperties = {
+			width: points(across),
+			height: points(down),
+			transform: `scale(${flipH ? -1 : 1}, ${flipV ? -1 : 1})`,
+			"transform-origin": `${points(width / 2)} ${points(height / 2)}`,
+		};
+		return { box: `0 0 ${across} ${down}`, style };
+	};
 	return (
 		<svg
 			class="object-shape"
 			aria-hidden="true"
-			viewBox={`0 0 ${props.object.width} ${props.object.height}`}
+			viewBox={frame().box}
 			preserveAspectRatio="none"
-			style={{ transform: mirrored(props.object) }}
+			style={frame().style}
 		>
-			<Show when={props.object.fill.gradient}>
-				{(gradient) => <GradientPaint id={`${id}-fill`} gradient={gradient()} />}
-			</Show>
-			<Show when={props.object.line.gradient}>
-				{(gradient) => <GradientPaint id={`${id}-line`} gradient={gradient()} />}
-			</Show>
 			<Show when={image()}>
 				{(path) => (
 					<image
@@ -59,7 +86,9 @@ export function ObjectShape(props: { object: Drawing }) {
 					/>
 				)}
 			</Show>
-			<path d={shapePath(props.object)} style={outline()} />
+			<For each={shapeParts(props.object)}>
+				{(part) => <PartView part={part} line={props.object.line} />}
+			</For>
 		</svg>
 	);
 }

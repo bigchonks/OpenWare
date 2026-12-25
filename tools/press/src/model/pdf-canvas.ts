@@ -4,8 +4,6 @@ import {
 	closePath,
 	concatTransformationMatrix,
 	endPath,
-	fill,
-	fillAndStroke,
 	lineTo,
 	moveTo,
 	type PDFDocument,
@@ -94,6 +92,27 @@ function pathOperators(path: string): PDFOperator[] {
 	});
 }
 
+/** The operators that fill what was drawn, alone and with its outline. */
+interface Filling {
+	readonly alone: PDFOperatorNames;
+	readonly outlined: PDFOperatorNames;
+}
+
+const WHOLE: Filling = {
+	alone: PDFOperatorNames.FillNonZero,
+	outlined: PDFOperatorNames.FillNonZeroAndStroke,
+};
+const HOLED: Filling = {
+	alone: PDFOperatorNames.FillEvenOdd,
+	outlined: PDFOperatorNames.FillEvenOddAndStroke,
+};
+
+/** The operator that paints what was drawn. */
+function paintingOperator(isFilled: boolean, isOutlined: boolean, filling: Filling): PDFOperator {
+	if (!isFilled) return stroke();
+	return PDFOperator.of(isOutlined ? filling.outlined : filling.alone);
+}
+
 /** The part of its colour that a paint hides, from 0 to 1: of a gradient, that of its stops on average. */
 function opacityOf(paint: Paint | undefined): number {
 	if (paint === undefined) return 1;
@@ -175,9 +194,9 @@ export class Canvas {
 		this.painted(undefined, look, () => [moveTo(from.left, from.top), lineTo(to.left, to.top)]);
 	}
 
-	/** Draws an SVG path that is written with the commands M, L, C and Z alone. */
+	/** Draws an SVG path that is written with the commands M, L, C and Z alone. A path inside another is a hole in its fill. */
 	path(path: string, filled: Paint | undefined, outline: LineLook | undefined): void {
-		this.painted(filled, outline, () => pathOperators(path));
+		this.painted(filled, outline, () => pathOperators(path), HOLED);
 	}
 
 	/** Draws a picture over an area. */
@@ -212,6 +231,7 @@ export class Canvas {
 		filled: Paint | undefined,
 		outline: LineLook | undefined,
 		outlineOf: () => PDFOperator[],
+		filling = WHOLE,
 	): void {
 		if (filled === undefined && outline === undefined) return;
 		this.push(pushGraphicsState());
@@ -221,9 +241,8 @@ export class Canvas {
 			this.usePaint(outline.paint, "stroke");
 			this.push(setLineWidth(outline.width), setDashPattern([...(outline.dashes ?? [])], 0));
 		}
-		const paint = filled === undefined ? stroke : fill;
-		const last = filled !== undefined && outline !== undefined ? fillAndStroke : paint;
-		this.push(...outlineOf(), last(), popGraphicsState());
+		const last = paintingOperator(filled !== undefined, outline !== undefined, filling);
+		this.push(...outlineOf(), last, popGraphicsState());
 	}
 
 	private usePaint(paint: Paint, use: "fill" | "stroke"): void {

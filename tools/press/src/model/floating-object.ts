@@ -1,0 +1,79 @@
+import { element, type XmlElement } from "./xml.ts";
+
+const COMPATIBILITY = "http://schemas.openxmlformats.org/markup-compatibility/2006";
+const SHAPE = "http://schemas.microsoft.com/office/word/2010/wordprocessingShape";
+const PLACED = "http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing";
+const DRAWING = "http://schemas.openxmlformats.org/drawingml/2006/main";
+
+const UNITS_IN_POINT = 12_700;
+
+/** Where one axis of an object is, from what its relativeFrom names, such as page or column: centred in that, or an offset in points away. */
+interface AxisPlace {
+	readonly from: string;
+	readonly offset: number | "center";
+}
+
+/** What a file tells an object by. */
+export interface ObjectIdentity {
+	readonly name: string;
+	/** The number that files know the drawing by, which no other in the document has. */
+	readonly id: number;
+	/** Its place among the floating objects, the larger ones in front. */
+	readonly order: number;
+}
+
+interface FloatingObject {
+	readonly identity: ObjectIdentity;
+	readonly across: AxisPlace;
+	readonly down: AxisPlace;
+	/** Its size in points. */
+	readonly width: number;
+	readonly height: number;
+	/** How far text that wraps around it stays from its sides, in points. */
+	readonly gap: number;
+	/** The wps:wsp that draws it. */
+	readonly shape: XmlElement;
+}
+
+/** A length in points in the units of drawings. */
+export function drawingUnits(points: number): number {
+	return Math.round(points * UNITS_IN_POINT);
+}
+
+function position(axis: "H" | "V", { from, offset }: AxisPlace): XmlElement {
+	const place =
+		offset === "center"
+			? element("wp:align", {}, [offset])
+			: element("wp:posOffset", {}, [String(drawingUnits(offset))]);
+	return element(`wp:position${axis}`, { relativeFrom: from }, [place]);
+}
+
+/** A run that anchors an object in front of the text. */
+export function floatingObject(object: FloatingObject): XmlElement {
+	const { name, id, order } = object.identity;
+	const gap = drawingUnits(object.gap);
+	const settings = {
+		...{ distT: 0, distB: 0, distL: gap, distR: gap, simplePos: 0, relativeHeight: order },
+		...{ behindDoc: 0, locked: 0, layoutInCell: 1, allowOverlap: 1 },
+	};
+	const anchor = element("wp:anchor", { "xmlns:wp": PLACED, ...settings }, [
+		element("wp:simplePos", { x: 0, y: 0 }),
+		position("H", object.across),
+		position("V", object.down),
+		element("wp:extent", { cx: drawingUnits(object.width), cy: drawingUnits(object.height) }),
+		element("wp:effectExtent", { l: 0, t: 0, r: 0, b: 0 }),
+		element("wp:wrapNone"),
+		element("wp:docPr", { id, name }),
+		element("wp:cNvGraphicFramePr"),
+		element("a:graphic", { "xmlns:a": DRAWING }, [
+			element("a:graphicData", { uri: SHAPE }, [object.shape]),
+		]),
+	]);
+	return element("w:r", {}, [
+		element("mc:AlternateContent", { "xmlns:mc": COMPATIBILITY }, [
+			element("mc:Choice", { Requires: "wps", "xmlns:wps": SHAPE }, [
+				element("w:drawing", {}, [anchor]),
+			]),
+		]),
+	]);
+}

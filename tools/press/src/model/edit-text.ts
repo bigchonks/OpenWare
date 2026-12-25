@@ -7,6 +7,7 @@ import {
 	type Stretch,
 	splitSpans,
 	textRuns,
+	withoutAnchors,
 } from "./edit-inline.ts";
 import { keepShownHeaders } from "./edit-sections.ts";
 import {
@@ -67,7 +68,8 @@ function cutStretch(stretch: TextStretch): Ends {
 		return { first, last, before, after };
 	}
 	const rest = replaceStretch(readInline(last.element).spans, { from: 0, to: end }, []);
-	return { first, last, before: left, after: rest };
+	// The first paragraph goes with its mark where all of it is cut.
+	return { first, last, before: start === 0 ? withoutAnchors(left) : left, after: rest };
 }
 
 function splitAt(content: readonly XmlElement[], offset: number) {

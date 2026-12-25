@@ -1,6 +1,6 @@
 import { dashLengths } from "./dash-lengths.ts";
 import { type Drawing, isPlaceOnly } from "./drawing.ts";
-import type { DrawnFill, DrawnLine } from "./fill.ts";
+import type { DrawnLine } from "./fill.ts";
 import { faceFor } from "./fonts.ts";
 import type { PlacedObject } from "./layout.ts";
 import {
@@ -15,16 +15,13 @@ import {
 import { shownImage } from "./pdf-images.ts";
 import type { Pen } from "./pdf-pen.ts";
 import { textWidth } from "./pdf-text.ts";
-import { shapePath } from "./shape-path.ts";
+import { type PartPaint, type ShapePart, shapeParts } from "./shape-parts.ts";
 
 /** The look of the place of an object that is not drawn. */
 const PLACE_LINE: LineLook = { paint: { hex: "#000000" }, width: 0.75, dashes: [2.25, 2.25] };
 const PLACE_SIZE = 9;
 
-function paintOf(
-	{ gradient, colour }: Pick<DrawnFill, "gradient" | "colour">,
-	area: Area,
-): Paint | undefined {
+function paintOf({ gradient, colour }: PartPaint, area: Area): Paint | undefined {
 	if (gradient !== null && gradient.stops.length > 0) return { gradient, area };
 	return colour ?? undefined;
 }
@@ -40,11 +37,23 @@ function drawPlace(pen: Pen, { name }: Drawing, area: Area): void {
 	const { canvas } = pen;
 	const { width, height } = area;
 	const face = faceFor({ font: "Inter", bold: false, italic: false });
-	canvas.path(shapePath({ geometry: "rect", width, height }), undefined, PLACE_LINE);
+	canvas.path(`M0 0L${width} 0L${width} ${height}L0 ${height}Z`, undefined, PLACE_LINE);
 	const left = (width - textWidth(name, face, PLACE_SIZE)) / 2;
 	const baseline = height / 2 + PLACE_SIZE / 3;
 	const look = { face, size: PLACE_SIZE, colour: "#000000" };
 	canvas.clipped(area, () => pen.write({ text: name, ...look, left, baseline }));
+}
+
+/** Draws a part of a shape, with the arrows at its ends. */
+function drawPart({ canvas }: Pen, part: ShapePart, line: DrawnLine, area: Area): void {
+	const outline = outlineOf({ ...line, ...part.line }, area);
+	canvas.path(part.path, paintOf(part.fill, area), outline);
+	if (outline === undefined) return;
+	const { paint, width } = outline;
+	for (const { path, isFilled } of part.heads) {
+		if (isFilled) canvas.path(path, paint, undefined);
+		else canvas.path(path, undefined, { paint, width });
+	}
 }
 
 /** Draws an object without its text: its picture, then its shape, filled and outlined. */
@@ -64,7 +73,7 @@ function drawShape(pen: Pen, drawing: Drawing): void {
 	];
 	canvas.within(flipped, () => {
 		drawImage?.(area);
-		canvas.path(shapePath(drawing), paintOf(drawing.fill, area), outlineOf(drawing.line, area));
+		for (const part of shapeParts(drawing)) drawPart(pen, part, drawing.line, area);
 	});
 }
 

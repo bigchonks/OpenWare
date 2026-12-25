@@ -21,6 +21,7 @@ import { pageNumberActions } from "../features/page-numbers/index.ts";
 import { printAction, printing } from "../features/print/index.ts";
 import { rulerAction } from "../features/ruler-gridlines/index.ts";
 import { openSaveAs, requestSave, savingAs } from "../features/save/index.ts";
+import { isShapeSelected, shapeMenu, shapesMenu } from "../features/shapes/index.ts";
 import { spacingActions } from "../features/spacing/index.ts";
 import {
 	isPaneOpen,
@@ -160,6 +161,7 @@ function frameActions(host: Host, session: HeadlessSession, state: () => PressSe
 	const breaks = createMemo(() => breakActions(session, state()));
 	const pageSetup = createMemo(() => pageSetupActions(session, state()));
 	const tables = createMemo(() => tableMenus(session, state()));
+	const shapes = createMemo(() => shapesMenu(session, state()));
 	const links = createMemo(() => linkActions(session, state()));
 	const contents = createMemo(() => contentsActions(session, state()));
 	const footnotes = createMemo(() => footnoteActions(session, state()));
@@ -172,7 +174,7 @@ function frameActions(host: Host, session: HeadlessSession, state: () => PressSe
 	const views = createMemo(() => viewActions(session, state()));
 	const zoom = createMemo(() => zoomActions(session, state()));
 	return {
-		...{ file, undoing, finding, selectAll, format, breaks, pageSetup, tables, links },
+		...{ file, undoing, finding, selectAll, format, breaks, pageSetup, tables, shapes, links },
 		...{ contents, footnotes, headers, wordCount, spelling, tracking, changes },
 		...{ comments, views, zoom },
 	};
@@ -234,8 +236,8 @@ function pageProps(session: HeadlessSession, actions: FrameActions) {
 /** The menus, and the open file's name after them. */
 function MenuBar(props: { actions: FrameActions }) {
 	const { file, undoing, finding, selectAll, format, breaks, pageSetup } = props.actions;
-	const { tables, links, contents, footnotes, headers, wordCount, spelling } = props.actions;
-	const { tracking, changes, comments, views, zoom } = props.actions;
+	const { tables, shapes, links, contents, footnotes, headers, wordCount } = props.actions;
+	const { spelling, tracking, changes, comments, views, zoom } = props.actions;
 	const select: MenuAction = { label: t("edit.select"), submenu: [selectAll] };
 	return (
 		<div class="press-frame__menus">
@@ -244,7 +246,7 @@ function MenuBar(props: { actions: FrameActions }) {
 			<MenuButton
 				label={t("menu.insert")}
 				actions={[
-					...[breaks().insert, tables().insert, links().insert, comments().insert],
+					...[breaks().insert, tables().insert, shapes(), links().insert, comments().insert],
 					...headers().insert,
 				]}
 			/>
@@ -267,6 +269,9 @@ function MenuBar(props: { actions: FrameActions }) {
 			</Show>
 			<Show when={isInTable()}>
 				<MenuButton label={t("tables.menu")} actions={tables().menu} />
+			</Show>
+			<Show when={isShapeSelected()}>
+				<MenuButton label={t("shapes.format-menu")} actions={shapeMenu()} />
 			</Show>
 			<p class="press-frame__document">{documentName()}</p>
 		</div>

@@ -10,6 +10,7 @@ import {
 	Switch,
 } from "solid-js";
 import type { MenuAction } from "../../model/menu-action.ts";
+import type { LineDrawing } from "../../model/shape-icon.ts";
 import { moveInRows } from "../move-in-rows.ts";
 import "./menu-list.css";
 
@@ -18,7 +19,7 @@ const SIZES_IN_ROW = 10;
 
 /** The items of a list that can be chosen, without those of its submenus. */
 function itemsOf(list: HTMLElement): HTMLElement[] {
-	const holders = [":scope", ":scope > .menu", ":scope > fieldset"];
+	const holders = [":scope", ":scope > .menu", ":scope > fieldset", ":scope > fieldset > .menu"];
 	const items = holders.map((holder) => `${holder} > [role^='menuitem']:enabled`);
 	return [...list.querySelectorAll<HTMLElement>(items.join())];
 }
@@ -190,6 +191,96 @@ function SizeGrid(props: ItemProps) {
 	);
 }
 
+/** A line drawing in the colour of the text around it. */
+function DrawingView(props: { drawing: LineDrawing }) {
+	return (
+		<svg class="menu-list__line-drawing" viewBox={props.drawing.box} aria-hidden="true">
+			<For each={props.drawing.paths}>{(path) => <path d={path} />}</For>
+		</svg>
+	);
+}
+
+/** Runs `onLeave` as the focus goes from an item and its menu to something else. */
+function leaving(onLeave: () => void) {
+	return ({ currentTarget, relatedTarget }: FocusEvent & { currentTarget: HTMLElement }) => {
+		if (!(relatedTarget instanceof Node) || !currentTarget.contains(relatedTarget)) onLeave();
+	};
+}
+
+/** An item that shows as its drawing alone, whose name its tooltip tells. A right-click opens a menu of what else it offers. */
+function DrawnItem(props: ItemProps & { onFocus: () => void }) {
+	const [open, setOpen] = createSignal(false);
+	let trigger: HTMLButtonElement | undefined;
+	const others = () => props.action.others ?? [];
+	const onContextMenu = (event: MouseEvent) => {
+		if (others().length === 0) return;
+		event.preventDefault();
+		event.stopPropagation();
+		setOpen(true);
+	};
+	const close = () => {
+		trigger?.focus();
+		setOpen(false);
+	};
+	return (
+		<div class="menu menu-list__drawn-place" role="none" onFocusOut={leaving(() => setOpen(false))}>
+			<button
+				ref={trigger}
+				type="button"
+				role="menuitem"
+				tabindex="-1"
+				class="menu-list__drawn-item"
+				aria-label={props.action.label}
+				title={props.action.label}
+				disabled={props.action.disabled}
+				onMouseDown={(event) => event.preventDefault()}
+				onPointerEnter={(event) => open() || event.currentTarget.focus()}
+				onFocus={() => props.onFocus()}
+				onContextMenu={onContextMenu}
+				onClick={() => props.onChoose(props.action)}
+			>
+				<Show when={props.action.drawing}>{(drawing) => <DrawingView drawing={drawing()} />}</Show>
+			</button>
+			<Show when={others().length > 0}>
+				<MenuList
+					label={props.action.label}
+					actions={others()}
+					open={open()}
+					onChoose={props.onChoose}
+					onClose={close}
+				/>
+			</Show>
+		</div>
+	);
+}
+
+/** Items that show as drawings in a grid, with the name of the one pointed at above. */
+function DrawnGrid(props: ItemProps) {
+	const [named, setNamed] = createSignal<string>();
+	return (
+		<>
+			<p class="menu-list__heading" aria-hidden="true">
+				{named() ?? props.action.label}
+			</p>
+			<fieldset
+				class="menu-list__drawings"
+				aria-label={props.action.label}
+				onFocusOut={() => setNamed(undefined)}
+			>
+				<For each={props.action.drawn}>
+					{(action) => (
+						<DrawnItem
+							action={action}
+							onFocus={() => setNamed(action.label)}
+							onChoose={props.onChoose}
+						/>
+					)}
+				</For>
+			</fieldset>
+		</>
+	);
+}
+
 /** An item that opens a submenu on a click, Enter, Right Arrow or hovering, until the focus leaves both. */
 function SubmenuItem(props: ItemProps) {
 	const [open, setOpen] = createSignal(false);
@@ -198,17 +289,13 @@ function SubmenuItem(props: ItemProps) {
 		trigger?.focus();
 		setOpen(false);
 	};
-	const onFocusOut = (event: FocusEvent & { currentTarget: HTMLElement }) => {
-		const { currentTarget, relatedTarget } = event;
-		if (!(relatedTarget instanceof Node) || !currentTarget.contains(relatedTarget)) setOpen(false);
-	};
 	const onTriggerKey = (event: KeyboardEvent) => {
 		if (event.key !== "ArrowRight") return;
 		event.preventDefault();
 		setOpen(true);
 	};
 	return (
-		<div class="menu" role="none" onFocusOut={onFocusOut}>
+		<div class="menu" role="none" onFocusOut={leaving(() => setOpen(false))}>
 			<button
 				ref={trigger}
 				type="button"
@@ -245,6 +332,9 @@ function Entry(props: ItemProps) {
 			</Match>
 			<Match when={props.action.sizes !== undefined}>
 				<SizeGrid action={props.action} onChoose={props.onChoose} />
+			</Match>
+			<Match when={props.action.drawn !== undefined}>
+				<DrawnGrid action={props.action} onChoose={props.onChoose} />
 			</Match>
 			<Match when={(props.action.colours ?? props.action.group) !== undefined}>
 				<ItemGroup action={props.action} onChoose={props.onChoose} />

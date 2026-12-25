@@ -162,15 +162,35 @@ export function holdsWholeFields(elements: readonly XmlElement[]): boolean {
 	return count("begin") === count("end");
 }
 
-/** The parts of a deleted run that stay. */
-function keptParts(run: XmlElement, keepFields: boolean): XmlElement[] {
+/** The parts of a run that anchor floating objects. */
+function anchorParts(run: XmlElement): Set<XmlElement> {
 	const pieces = readElements([run]).pieces.filter((piece) => piece.text === "");
 	const anchors = new Set(pieces.map((piece) => piece.element));
-	const stays = ({ name }: XmlElement) =>
-		name === "w:commentReference" || (keepFields && FIELD_PARTS.has(name));
 	const holdsAnchor = (part: XmlElement) =>
 		[part, ...descendants(part)].some((each) => anchors.has(each));
-	return runContent(run).filter((part) => stays(part) || holdsAnchor(part));
+	return new Set(runContent(run).filter(holdsAnchor));
+}
+
+/** The parts of a deleted run that stay. */
+function keptParts(run: XmlElement, keepFields: boolean): XmlElement[] {
+	const anchors = anchorParts(run);
+	const stays = ({ name }: XmlElement) =>
+		name === "w:commentReference" || (keepFields && FIELD_PARTS.has(name));
+	return runContent(run).filter((part) => stays(part) || anchors.has(part));
+}
+
+/** Elements that stand in a paragraph without the floating objects anchored there, which go with the paragraph. */
+export function withoutAnchors(elements: readonly XmlElement[]): XmlElement[] {
+	return elements.flatMap((each) => {
+		if (takesText({ element: each })) {
+			return [withChildren(each, withoutAnchors(childElements(each)))];
+		}
+		if (each.name !== "w:r") return [each];
+		const anchors = anchorParts(each);
+		if (anchors.size === 0) return [each];
+		const rest = childElements(each).filter((part) => !anchors.has(part));
+		return rest.every(({ name }) => name === "w:rPr") ? [] : [withChildren(each, rest)];
+	});
 }
 
 /** What is left of deleted elements: marks, comments, anchors of floating objects, and parts of fields that go on outside. */

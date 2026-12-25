@@ -8,6 +8,17 @@ export function wholeNumber(args: Arguments, name: string): number {
 	throw new Error(t("problem.whole-number", { name }));
 }
 
+/** The number of points an argument holds, from `least` to `most`. Throws when it holds anything else. */
+export function pointsBetween(
+	args: Arguments,
+	name: string,
+	{ least, most }: { least: number; most: number },
+): number {
+	const value = args[name];
+	if (typeof value === "number" && value >= least && value <= most) return value;
+	throw new Error(t("problem.points-between", { name, least, most }));
+}
+
 /** The one of `choices` an argument holds, or `usual` when it is left out. Throws when it holds anything else. */
 export function choice<Choice extends string, Usual extends Choice | undefined>(
 	args: Arguments,

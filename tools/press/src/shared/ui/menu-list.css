@@ -64,6 +64,38 @@
 	border: 0;
 }
 
+.menu-list__drawings {
+	display: grid;
+	grid-template-columns: repeat(8, max-content);
+	min-inline-size: max-content;
+	margin: 0;
+	padding: var(--openware-space-1) var(--openware-space-3) var(--openware-space-2);
+	border: 0;
+}
+
+.menu__list .menu-list__drawn-place .menu-list__drawn-item {
+	justify-content: center;
+	inline-size: var(--openware-space-8);
+	min-block-size: 0;
+	block-size: var(--openware-space-8);
+	padding: 0;
+}
+
+/* A drawing has no text, which would keep room for a check mark. */
+.menu__list .menu-list__drawn-place .menu-list__drawn-item::before {
+	content: none;
+}
+
+.menu-list__line-drawing {
+	flex: none;
+	inline-size: 1.75rem;
+	block-size: 1.5rem;
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 1.25px;
+	stroke-linejoin: round;
+}
+
 .menu-list__group {
 	display: grid;
 	min-inline-size: max-content;

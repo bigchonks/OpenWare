@@ -1,6 +1,7 @@
 import type { PressPlace } from "@openware/tool-sdk/headless";
 import { choice, flag, requiredChoice } from "../../model/arguments.ts";
 import { sentenceAround, wordAround } from "../../model/boundaries.ts";
+import { forgetChosenShape } from "../../model/chosen-shape.ts";
 import type { Arguments, Command, Commands } from "../../model/command.ts";
 import { currentDocument, select, selection } from "../../model/document.ts";
 import type { Drawing } from "../../model/drawing.ts";
@@ -224,6 +225,7 @@ const selectAll: Command = {
 
 const selectNone: Command = {
 	run() {
+		forgetChosenShape();
 		const selected = selection();
 		if (selected.kind !== "text") {
 			select(cursorAt(currentPlace()));

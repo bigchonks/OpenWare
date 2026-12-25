@@ -19,6 +19,7 @@ import { commands as numberingPages } from "./features/page-numbers/state.ts";
 import { commands as printing } from "./features/print/state.ts";
 import { saveDocument, saveSettings } from "./features/save/state.ts";
 import { commands as selecting } from "./features/selection/state.ts";
+import { isShapeSelected, commands as shaping } from "./features/shapes/state.ts";
 import { commands as spacing } from "./features/spacing/state.ts";
 import {
 	commands as checkingSpelling,
@@ -40,6 +41,7 @@ import {
 } from "./features/word-count/state.ts";
 import { openFile, startSession, commands as workspace } from "./features/workspace/state.ts";
 import { commands as zooming } from "./features/zoom/state.ts";
+import { resetShapes } from "./model/chosen-shape.ts";
 import { type Arguments, Cancelled, type Command, Question } from "./model/command.ts";
 import { loadWantedDictionaries } from "./model/dictionaries.ts";
 import { problem, setProblem } from "./model/document.ts";
@@ -91,6 +93,7 @@ const COMMANDS = new Map<string, Command>(
 		...numberingPages,
 		...pageSetup,
 		...tables,
+		...shaping,
 		...selectingCells,
 		...changingTables,
 		...linking,
@@ -167,6 +170,7 @@ function state(): PressSessionState {
 			...[t("menu.review"), t("menu.view")],
 			...(isInHeader() ? [t("headers.menu")] : []),
 			...(isInTable() ? [t("tables.menu")] : []),
+			...(isShapeSelected() ? [t("shapes.format-menu")] : []),
 		],
 		search: searchState(),
 		misspellings: misspellings(),
@@ -221,6 +225,7 @@ export async function createSession(): Promise<HeadlessSession<PressSessionState
 	startViews();
 	startTracking();
 	startComments();
+	resetShapes();
 	await settleLayout();
 	return {
 		open: ([file]) =>

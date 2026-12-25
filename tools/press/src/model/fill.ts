@@ -30,21 +30,36 @@ export interface DrawnFill extends PressFill {
 	readonly image: string | null;
 }
 
+/** An arrow at an end of a line, as a:headEnd or a:tailEnd gives it. */
+export interface LineArrow {
+	/** Its type, such as triangle; none for an end without an arrow. */
+	readonly type: string;
+	/** How wide and how long it is: sm, med or lg. */
+	readonly width: string;
+	readonly length: string;
+}
+
 /** A line as the state tells it, with what drawing it takes. */
 export interface DrawnLine extends PressLine {
 	readonly colour: DrawnColour | null;
 	readonly gradient: Gradient | null;
 	/** Its a:prstDash, such as dash; solid for an unbroken line. */
 	readonly dash: string;
+	/** The arrows where it starts and where it ends. */
+	readonly startArrow: LineArrow;
+	readonly endArrow: LineArrow;
 }
 
 export const NO_FILL: DrawnFill = { kind: "none", colour: null, gradient: null, image: null };
+const NO_ARROW: LineArrow = { type: "none", width: "med", length: "med" };
 const NO_LINE: DrawnLine = {
 	kind: "none",
 	colour: null,
 	gradient: null,
 	width: 0,
 	dash: "solid",
+	startArrow: NO_ARROW,
+	endArrow: NO_ARROW,
 };
 
 function readGradient(fill: XmlElement, context: DrawingContext): Gradient {
@@ -118,6 +133,11 @@ export function ownFill(
 	return fill === undefined ? undefined : drawFill(fill, context);
 }
 
+function readArrow(end: XmlElement | undefined): LineArrow {
+	const { type = "none", w: width = "med", len: length = "med" } = end?.attributes ?? {};
+	return { type, width, length };
+}
+
 /** The line that an object's a:ln gives over the one its style's a:lnRef names. */
 export function readLine(
 	own: XmlElement | undefined,
@@ -129,12 +149,14 @@ export function readLine(
 	const passed = colourInside(reference, context);
 	const fill = ownFill(own, context) ?? ownFill(format, { ...context, passed }) ?? NO_FILL;
 	if (fill.kind !== "solid" && fill.kind !== "gradient") return NO_LINE;
-	const dash = findChild(own, "a:prstDash") ?? findChild(format, "a:prstDash");
+	const find = (name: string) => findChild(own, name) ?? findChild(format, name);
 	return {
 		kind: fill.kind,
 		colour: fill.colour,
 		gradient: fill.gradient,
 		width: pointsOf(numberAttribute(own, "w", numberAttribute(format, "w", 9525))),
-		dash: dash?.attributes.val ?? "solid",
+		dash: find("a:prstDash")?.attributes.val ?? "solid",
+		startArrow: readArrow(find("a:headEnd")),
+		endArrow: readArrow(find("a:tailEnd")),
 	};
 }
