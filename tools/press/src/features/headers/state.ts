@@ -15,6 +15,7 @@ import {
 	selection,
 	setHeaderPage,
 } from "../../model/document.ts";
+import { replaceRange } from "../../model/edit-text.ts";
 import { editedHeader } from "../../model/edited-header.ts";
 import { ensureBuiltInStyle } from "../../model/ensure-built-in-style.ts";
 import {
@@ -35,11 +36,12 @@ import { readElements, spansWithin } from "../../model/inline.ts";
 import type { MenuAction } from "../../model/menu-action.ts";
 import { isBlank } from "../../model/open-document.ts";
 import { type OfficePackage, readPart, withPart } from "../../model/package.ts";
-import { storyAt } from "../../model/places.ts";
+import { storyAt, wholeRange } from "../../model/places.ts";
 import { returnSelection } from "../../model/return-selection.ts";
 import { cursorAt, type Selection } from "../../model/selection.ts";
 import { currentLayout, firstPageOf, linkedKinds } from "../../model/state.ts";
 import { paragraphsWithin } from "../../model/stories.ts";
+import { isTracking } from "../../model/tracking.ts";
 import { isReading, showView } from "../../model/view.ts";
 import { watermarkRuns } from "../../model/watermarks.ts";
 import { element, findChild, withChildren, type XmlElement } from "../../model/xml.ts";
@@ -177,6 +179,20 @@ function isMissing({ kind, section, side }: HeaderPlace): boolean {
 	return story === undefined || isBlank(story);
 }
 
+/** The document's package with one empty paragraph in a header or footer. */
+function withoutText(place: HeaderPlace): OfficePackage {
+	return withOnly(place, (_, style) =>
+		element("w:p", {}, [element("w:pPr", {}, [element("w:pStyle", { "w:val": style })])]),
+	);
+}
+
+/** The document's package with the text of a header or footer deleted as a tracked change. */
+function withTextDeleted(place: HeaderPlace): OfficePackage {
+	const document = currentDocument();
+	const range = wholeRange(storyAt(document, headerIn(place)));
+	return replaceRange(document, range, "").pack;
+}
+
 function removeText(side: HeaderSide): void {
 	const { place } = laidPageAt(cursorPage())[side];
 	if (isMissing(place)) return;
@@ -184,9 +200,7 @@ function removeText(side: HeaderSide): void {
 	const start = cursorAt({ in: headerIn(place), paragraph: 1, offset: 0 });
 	applyEdit({
 		name: side === "header" ? t("headers.remove-header") : t("headers.remove-footer"),
-		pack: withOnly(place, (_, style) =>
-			element("w:p", {}, [element("w:pPr", {}, [element("w:pStyle", { "w:val": style })])]),
-		),
+		pack: isTracking() ? withTextDeleted(place) : withoutText(place),
 		selection: isEdited ? start : selection(),
 		repeat: () => removeText(side),
 	});

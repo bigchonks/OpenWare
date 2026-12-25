@@ -64,6 +64,9 @@ const HOLDERS = new Set([
 const DELETIONS = new Set(["w:del", "w:moveFrom"]);
 const INSERTIONS = new Set(["w:ins", "w:moveTo"]);
 
+/** What holds the code of a field, the second one that of a deleted field. */
+const CODES = new Set(["w:instrText", "w:delInstrText"]);
+
 const CHARACTERS: Readonly<Record<string, string>> = {
 	"w:tab": "\t",
 	"w:ptab": "\t",
@@ -163,7 +166,7 @@ class Reader {
 
 	private leaf(element: XmlElement, around: Around): void {
 		if (element.name === "w:fldChar") this.fieldMark(element.attributes["w:fldCharType"]);
-		if (element.name === "w:instrText") this.readCode(textInside(element));
+		if (CODES.has(element.name)) this.readCode(textInside(element));
 		if (this.fields.some(({ result }) => result === undefined)) return;
 		const text = textOf(element);
 		if (text === "" && element.name !== "w:drawing") return;
@@ -217,8 +220,13 @@ export function spansWithin(spans: readonly Span[]): Span[] {
 	return spans.flatMap((span) => [span, ...spansWithin(span.children)]);
 }
 
+/** Whether what an element holds was deleted while changes were tracked. */
+export function isDeletion({ name }: XmlElement): boolean {
+	return DELETIONS.has(name);
+}
+
 /** Whether text can be typed inside an element without leaving it, as in a link. */
-export function takesText({ element }: Span): boolean {
+export function takesText({ element }: Pick<Span, "element">): boolean {
 	return (
 		HOLDERS.has(element.name) &&
 		!DELETIONS.has(element.name) &&

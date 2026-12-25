@@ -13,6 +13,7 @@ import {
 	applyEdit,
 	currentDocument,
 	isReadOnly,
+	select,
 	selection,
 	typingFormat,
 } from "../../model/document.ts";
@@ -32,7 +33,13 @@ import { readInline } from "../../model/inline.ts";
 import type { AnchoredDrawing, OpenDocument } from "../../model/open-document.ts";
 import { placeholderAt } from "../../model/placeholders.ts";
 import { isCell, lengthOf, paragraphAt } from "../../model/places.ts";
-import { type CellSelection, isEmpty, rangeOf, type TextSelection } from "../../model/selection.ts";
+import {
+	type CellSelection,
+	cursorAt,
+	isEmpty,
+	rangeOf,
+	type TextSelection,
+} from "../../model/selection.ts";
 import { selectedText } from "../../model/state.ts";
 import type { ParagraphBlock } from "../../model/stories.ts";
 import { goToNextCell } from "../../model/table-cells.ts";
@@ -185,18 +192,26 @@ const RANGES: Readonly<
 	"word-before": (paragraph, place) => rangeBefore(paragraph, place, previousWord),
 };
 
+/** Deletes a range. Where a tracked change keeps its text, Backspace leaves the cursor before that and Delete after it. */
+function deleteRange(document: OpenDocument, range: PressRange, target: Target): Change {
+	const { pack, selection: after } = replaceRange(document, range, "");
+	const { in: where, paragraph, start: offset } = range;
+	const isBefore = target.endsWith("before");
+	return { pack, selection: isBefore ? cursorAt({ in: where, paragraph, offset }) : after };
+}
+
 function deletion(
 	document: OpenDocument,
 	selected: TextSelection,
 	target: Target,
 ): Change | undefined {
-	if (!isEmpty(selected)) return replaceRange(document, rangeOf(selected), "");
+	if (!isEmpty(selected)) return deleteRange(document, rangeOf(selected), target);
 	const paragraph = paragraphOf(document, selected);
 	const isAtStart = selected.head.offset === 0 && target.endsWith("before");
 	const loosened = isAtStart ? loosenParagraph(document, paragraph) : undefined;
 	if (loosened !== undefined) return loosened;
 	const range = RANGES[target](paragraph, { in: selected.in, ...selected.head });
-	return range && replaceRange(document, range, "");
+	return range && deleteRange(document, range, target);
 }
 
 /** Deletes the objects named, one after another, as one change. */
@@ -235,7 +250,10 @@ function deleteSelection(target: Target): void {
 		selected.kind === "cells"
 			? cellsDeletion(document, selected, target)
 			: deletion(document, selected, target);
-	if (change !== undefined) applyEdit({ ...change, name: t("change.delete"), repeat });
+	if (change === undefined) return;
+	// Text that a tracked change deleted before is only passed by.
+	if (change.pack === document.pack) select(change.selection);
+	else applyEdit({ ...change, name: t("change.delete"), repeat });
 }
 
 const remove: Command = {

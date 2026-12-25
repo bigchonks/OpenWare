@@ -6,6 +6,8 @@ import { readElements, readInline } from "./inline.ts";
 import { type OpenDocument, openDocument } from "./open-document.ts";
 import { paragraphAt, storyAt } from "./places.ts";
 import { cursorAt } from "./selection.ts";
+import { insertTracked } from "./tracked-inline.ts";
+import { currentStamp } from "./tracking.ts";
 import { childElements, withChildren, type XmlElement } from "./xml.ts";
 
 /** A change that puts elements into a paragraph at an offset. */
@@ -13,7 +15,11 @@ export function insertedAt(offset: number, added: readonly XmlElement[]): Paragr
 	return (paragraph) => {
 		const own = childElements(paragraph).filter(({ name }) => name === "w:pPr");
 		const { spans } = readInline(paragraph);
-		const content = replaceStretch(spans, { from: offset, to: offset }, added);
+		const stamp = currentStamp();
+		const content =
+			stamp === undefined
+				? replaceStretch(spans, { from: offset, to: offset }, added)
+				: insertTracked(spans, offset, added, stamp);
 		return withChildren(paragraph, [...own, ...content]);
 	};
 }
@@ -25,14 +31,14 @@ export function replaceWithRuns(
 	format: XmlElement | null,
 	make: (look: XmlElement | undefined) => readonly XmlElement[],
 ): Change {
-	const { in: where, paragraph, start } = range;
-	const typed = typingProperties(storyAt(document, where), range);
+	const typed = typingProperties(storyAt(document, range.in), range);
 	const added = make(format === null ? typed : plainProperties(format));
-	const emptied = openDocument(replaceRange(document, range, "").pack);
-	const block = paragraphAt(emptied, { in: where, paragraph, offset: start });
-	const offset = start + readElements(added).text.length;
+	const { pack, caret } = replaceRange(document, range, "");
+	const emptied = openDocument(pack);
+	const block = paragraphAt(emptied, caret);
+	const offset = caret.offset + readElements(added).text.length;
 	return {
-		pack: changeParagraphs(emptied, new Map([[block, insertedAt(start, added)]])),
-		selection: cursorAt({ in: where, paragraph, offset }),
+		pack: changeParagraphs(emptied, new Map([[block, insertedAt(caret.offset, added)]])),
+		selection: cursorAt({ ...caret, offset }),
 	};
 }

@@ -25,7 +25,11 @@ const BOX_SIDE = 40;
 const ALIGNMENTS = { left: "left", center: "center", right: "right" } as const;
 
 /** The runs of a design, in the look it has of its own. */
-function numberRuns(design: PageNumberDesign, pack: OfficePackage, pages: number): XmlElement[] {
+function numberRuns(
+	design: PageNumberDesign,
+	pack: OfficePackage,
+	pages: number,
+): readonly XmlElement[] {
 	const [part] = design.parts;
 	return designContent({ ...design, parts: [{ ...part, at: "left" }] }, pack, pages);
 }

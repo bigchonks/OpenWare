@@ -1,0 +1,35 @@
+/* As high as the text above its baseline. The pointer goes through it to the text. */
+.change-marks__change,
+.change-marks__kind {
+	position: absolute;
+	box-sizing: border-box;
+	min-inline-size: 0;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	pointer-events: none;
+}
+
+.change-marks__kind {
+	inset: 0;
+}
+
+.change-marks__line {
+	position: absolute;
+	inset-inline: 0;
+	inset-block-start: calc(100% + 1px);
+	border-block-start: 2px solid currentColor;
+}
+
+/* Through the middle of small letters. */
+.change-marks__line--deleted {
+	inset-block-start: 72%;
+}
+
+/* Beside each changed line, in the page's left margin. */
+.change-marks__bar {
+	position: absolute;
+	inset-block-start: 0;
+	border-inline-start: 2px solid var(--openware-text-subtle);
+	pointer-events: none;
+}

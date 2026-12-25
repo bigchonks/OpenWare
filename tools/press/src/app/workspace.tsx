@@ -10,6 +10,7 @@ import { SpellingMarks } from "../features/spelling/index.ts";
 import { askWhatToDelete, InsertButtons } from "../features/table-rows/index.ts";
 import { TableHandles } from "../features/table-select/index.ts";
 import { DocumentInput } from "../features/text/index.ts";
+import { ChangeMarks } from "../features/track-changes/index.ts";
 import { onlyPage } from "../features/views/index.ts";
 import { DocumentPages } from "../features/workspace/index.ts";
 import { wheelZoom } from "../features/zoom/index.ts";
@@ -66,6 +67,7 @@ export function Workspace(props: {
 								<NoteAreas placed={placed()} />
 								<SearchMarks placed={placed()} />
 								<SpellingMarks placed={placed()} />
+								<ChangeMarks placed={placed()} />
 							</>
 						)}
 					/>

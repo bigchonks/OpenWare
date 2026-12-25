@@ -30,7 +30,7 @@ function readingRank({ where }: Story): number {
 }
 
 /** The body and then the other texts as they are read, each once: a header that several sections show is one text. */
-function readingOrder({ stories }: OpenDocument): Story[] {
+export function readingOrder({ stories }: OpenDocument): Story[] {
 	const holders = new Set<unknown>();
 	const once = stories.filter(({ trail }) => {
 		const holder = trail.at(-1);

@@ -182,12 +182,10 @@ function linkedText(goal: Goal, selected: TextSelection, link: LinkTarget, text?
 		return { pack: linkRange(goal.document, range, link), selection: selected };
 	}
 	const format = isEmpty(selected) ? typingFormat() : null;
-	const { pack } = replaceRange(goal.document, range, typed, format);
-	const end = range.start + typed.length;
-	return {
-		pack: linkRange(openDocument(pack), { ...range, end }, link),
-		selection: cursorAt({ in: range.in, paragraph: range.paragraph, offset: end }),
-	};
+	const { pack, selection: after, caret } = replaceRange(goal.document, range, typed, format);
+	const { in: where, paragraph, offset: end } = caret;
+	const shown = { in: where, paragraph, start: end - typed.length, to: paragraph, end };
+	return { pack: linkRange(openDocument(pack), shown, link), selection: after };
 }
 
 /** What links what is selected, or undefined where nothing takes a link. */

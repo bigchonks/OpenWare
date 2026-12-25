@@ -18,6 +18,7 @@ import { type OfficePackage, withPart } from "./package.ts";
 import { lengthOf, paragraphAt, paragraphIn, sameWhere, storyAt, type Where } from "./places.ts";
 import { cursorAt, type Selection, type Spot } from "./selection.ts";
 import { type ParagraphBlock, replaceBlocks, type Story } from "./stories.ts";
+import { insertedParagraphs } from "./tracked-text.ts";
 import { element, findChild, withChildren, type XmlElement } from "./xml.ts";
 
 /** What a table of contents may be inserted as, by the names the spec gives them. */
@@ -193,7 +194,8 @@ export function insertContents(
 		...textRuns(headingOf(design), undefined),
 	]);
 	const { paragraph, blocks, kept } = site.roomIn(document);
-	const control = buildingBlock(CONTENTS_GALLERY, [heading, ...listed.paragraphs]);
+	const paragraphs = insertedParagraphs([heading, ...listed.paragraphs]);
+	const control = buildingBlock(CONTENTS_GALLERY, paragraphs);
 	const added = [...kept.before, control, ...kept.after];
 	const written = withBlocksReplaced(document, paragraph.story, blocks, added);
 	const number = paragraph.number + kept.before.length;

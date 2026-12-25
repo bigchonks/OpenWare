@@ -2,6 +2,7 @@ import type { Openware } from "@openware/tool-sdk";
 import type { HeadlessFile, HeadlessSession } from "@openware/tool-sdk/headless";
 import { createSignal } from "solid-js";
 import { choice, optionalText } from "../../model/arguments.ts";
+import { withChangeIds } from "../../model/change-ids.ts";
 import type { Arguments } from "../../model/command.ts";
 import {
 	currentDocument,
@@ -16,6 +17,7 @@ import { withoutLostNotes } from "../../model/edit-notes.ts";
 import { readInline } from "../../model/inline.ts";
 import { contentTypeOf, withContentType, writePackage } from "../../model/package.ts";
 import { shownZoom } from "../../model/shown-zoom.ts";
+import { withTracking } from "../../model/tracking.ts";
 import { withWorkingView } from "../../model/view.ts";
 import { withZoom } from "../../model/zoom.ts";
 import { t } from "../../text.ts";
@@ -69,7 +71,8 @@ export function saveDocument(options: Arguments): HeadlessFile {
 	if (name.search(NOT_IN_NAMES) >= 0) throw new Error(t("problem.illegal-name"));
 	const document = currentDocument();
 	const { main } = document;
-	const viewed = withWorkingView(withoutLostNotes(document), main);
+	const tracked = withTracking(withoutLostNotes(document), main);
+	const viewed = withWorkingView(withChangeIds(tracked), main);
 	const pack = withZoom(viewed, main, shownZoom("print-layout").percent);
 	const type = MAIN_TYPES[format];
 	const typed = contentTypeOf(pack, main) === type ? pack : withContentType(pack, main, type);

@@ -12,10 +12,12 @@ import type {
 	PressRun,
 	PressTable,
 } from "@openware/tool-sdk/headless";
+import { changesIn } from "./changes.ts";
 import {
 	currentDocument,
 	documentName,
 	hasUnsavedChanges,
+	mode,
 	redoNames,
 	selection,
 	undoNames,
@@ -342,6 +344,8 @@ export function documentState() {
 		footnotes: noteStates(layout, document.notes.footnote),
 		endnotes: noteStates(layout, document.notes.endnote),
 		selection: selectionState(layout, selection()),
+		changes: changesIn(document),
+		mode: mode(),
 		fontBoxes: fontBoxes(),
 		formattingMarks: formattingMarks(),
 		undo: undoNames(),

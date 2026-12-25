@@ -2,11 +2,12 @@ import type { HeadlessSession, PressRange } from "@openware/tool-sdk/headless";
 import { batch, createSignal } from "solid-js";
 import { anchorPlace } from "../../model/anchor-place.ts";
 import { optionalFlag, optionalText } from "../../model/arguments.ts";
+import { carrySelection } from "../../model/carry-selection.ts";
 import { type Arguments, type Command, type Commands, Question } from "../../model/command.ts";
 import { type CommandState, commandActions } from "../../model/command-actions.ts";
 import { applyEdit, currentDocument, isReadOnly, select, selection } from "../../model/document.ts";
 import { cleanText } from "../../model/edit-inline.ts";
-import { replaceRange } from "../../model/edit-text.ts";
+import { isDeletedRange, replaceRange } from "../../model/edit-text.ts";
 import type { PlacedLine } from "../../model/layout.ts";
 import { areaInLine } from "../../model/lines.ts";
 import type { MenuAction } from "../../model/menu-action.ts";
@@ -24,6 +25,7 @@ import { type Match, matchesIn, matchFrom, nextMatch } from "../../model/search.
 import { plainSearch, replacementFor, searchPattern } from "../../model/search-pattern.ts";
 import { isEmpty, rangeOf, type Selection, type TextSelection } from "../../model/selection.ts";
 import { selectedText } from "../../model/state.ts";
+import { isTracking } from "../../model/tracking.ts";
 import type { XmlElement } from "../../model/xml.ts";
 import { t } from "../../text.ts";
 import { resultSnippet, type Snippet } from "./logic/result-snippet.ts";
@@ -304,7 +306,7 @@ function newText({ text }: Match, replaceWith: string): string {
 	return cleanText(replacementFor(replaceWith, text));
 }
 
-/** What is selected once a match has given way to `length` characters: the next match that is not in them, or else the cursor after them. */
+/** What is selected once `length` characters stand where a match was: the next match that is not in them, or else the cursor after them. */
 function selectionAfter(
 	document: OpenDocument,
 	pattern: RegExp,
@@ -325,17 +327,18 @@ function replaceNext(args: Arguments): void {
 	const pattern = startFinding(findWhat);
 	const document = currentDocument();
 	const match = selectedMatch(document, pattern);
-	if (match === undefined) {
+	if (match === undefined || isDeletedRange(document, match.range)) {
 		findNext(pattern);
 		return;
 	}
 	const text = newText(match, replaceWith);
-	const { pack, selection: cursor } = replaceRange(document, match.range, text);
+	const { pack, selection: cursor, caret } = replaceRange(document, match.range, text);
 	const changed = openDocument(pack);
+	const length = passagePlace(changed, caret).offset - match.start.offset;
 	applyEdit({
 		name: t("find.replace"),
 		pack,
-		selection: selectionAfter(changed, pattern, { match, length: text.length, cursor }),
+		selection: selectionAfter(changed, pattern, { match, length, cursor }),
 		repeat: () => replaceNext({ findWhat, replaceWith }),
 	});
 }
@@ -401,7 +404,9 @@ function replaceAll(args: Arguments): number {
 	const limits = limitsOf(document, pattern);
 	const limited = isLimited(limits, rest);
 	const matches = matchesIn(document, pattern).filter(
-		(match) => !limited || limits.some((limit) => isWithin(match, limit)),
+		(match) =>
+			!isDeletedRange(document, match.range) &&
+			(!limited || limits.some((limit) => isWithin(match, limit))),
 	);
 	if (matches.length === 0) throw new Error(t("problem.not-found"));
 	const replaced = matches.map((match) => ({
@@ -413,7 +418,9 @@ function replaceAll(args: Arguments): number {
 	applyEdit({
 		name: t("find.replace-all"),
 		pack,
-		selection: movedSelection(document, openDocument(pack), replaced),
+		selection: isTracking()
+			? carrySelection(document, openDocument(pack), selection())
+			: movedSelection(document, openDocument(pack), replaced),
 		repeat: () => replaceAll({ findWhat, replaceWith, rest: rest ?? true }),
 	});
 	return matches.length;

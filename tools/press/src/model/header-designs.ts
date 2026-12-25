@@ -4,6 +4,7 @@ import { textRuns } from "./edit-inline.ts";
 import { fieldRuns } from "./field-runs.ts";
 import type { HeaderSide } from "./header-place.ts";
 import type { OfficePackage } from "./package.ts";
+import { asInserted } from "./tracked-inline.ts";
 import { twipsOf } from "./units.ts";
 import { element, type XmlElement } from "./xml.ts";
 
@@ -240,13 +241,13 @@ export function pieceRuns(
 	return piece.kind === "text" ? textRuns(text, look) : fieldRuns(piece.code, text, look);
 }
 
-/** What stands in the paragraph of a design, the page count of its fields being `pages`. */
+/** What stands in the paragraph of a design, the page count of its fields being `pages`. While changes are tracked, it is inserted. */
 export function designContent(
 	{ parts, look }: HeaderDesign,
 	pack: OfficePackage,
 	pages: number,
-): XmlElement[] {
-	return parts.flatMap(({ at, pieces }) => {
+): readonly XmlElement[] {
+	const made = parts.flatMap(({ at, pieces }) => {
 		const tab = element("w:ptab", {
 			"w:relativeTo": "margin",
 			"w:alignment": at,
@@ -259,6 +260,7 @@ export function designContent(
 		});
 		return at === "left" ? content : [element("w:r", {}, [runProperties(look), tab]), ...content];
 	});
+	return asInserted(made);
 }
 
 /** The properties of the paragraph of a design in a style: its line, which is above a footer's text, and its shading. */

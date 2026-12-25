@@ -27,21 +27,35 @@ const KEPT = new Set([
 	"w:permStart",
 	"w:permEnd",
 ]);
+
+/** Whether an element without text stays where the text around it is deleted. */
+export function isKept({ name }: XmlElement): boolean {
+	return KEPT.has(name);
+}
+
 const FIELD_PARTS = new Set(["w:fldChar", "w:instrText", "w:delInstrText"]);
 /** The elements of a run that are nothing but characters. */
-const PLAIN = new Set(["w:t", "w:tab", "w:br", "w:cr", "w:noBreakHyphen", "w:softHyphen"]);
+const PLAIN = new Set([
+	"w:t",
+	"w:delText",
+	"w:tab",
+	"w:br",
+	"w:cr",
+	"w:noBreakHyphen",
+	"w:softHyphen",
+]);
 
 /** A w:t holding `text`. */
 function textElement(text: string, name = "w:t"): XmlElement {
 	return element(name, { "xml:space": "preserve" }, [text]);
 }
 
-function isProperties(name: string): boolean {
+export function isProperties(name: string): boolean {
 	return name.endsWith("Pr");
 }
 
 /** The elements of a run without its properties. */
-function runContent(run: XmlElement): XmlElement[] {
+export function runContent(run: XmlElement): XmlElement[] {
 	return childElements(run).filter((each) => each.name !== "w:rPr");
 }
 
@@ -109,8 +123,9 @@ function joinTexts(parts: readonly XmlElement[]): XmlElement[] {
 	const joined: XmlElement[] = [];
 	for (const part of parts) {
 		const last = joined.at(-1);
-		if (last?.name === "w:t" && part.name === "w:t") {
-			joined[joined.length - 1] = textElement(textInside(last) + textInside(part));
+		const isText = part.name === "w:t" || part.name === "w:delText";
+		if (last !== undefined && isText && last.name === part.name) {
+			joined[joined.length - 1] = textElement(textInside(last) + textInside(part), part.name);
 		} else joined.push(part);
 	}
 	return joined;
@@ -136,38 +151,53 @@ function descendants(parent: XmlElement): XmlElement[] {
 }
 
 /** Whether every field that begins in the elements ends in them. */
-function holdsWholeFields(elements: readonly XmlElement[]): boolean {
+export function holdsWholeFields(elements: readonly XmlElement[]): boolean {
 	const marks = elements.flatMap(descendants).map((each) => each.attributes["w:fldCharType"]);
 	const count = (kind: string) => marks.filter((each) => each === kind).length;
 	return count("begin") === count("end");
 }
 
+/** The parts of a deleted run that stay. */
+function keptParts(run: XmlElement, keepFields: boolean): XmlElement[] {
+	const pieces = readElements([run]).pieces.filter((piece) => piece.text === "");
+	const anchors = new Set(pieces.map((piece) => piece.element));
+	const stays = ({ name }: XmlElement) =>
+		name === "w:commentReference" || (keepFields && FIELD_PARTS.has(name));
+	const holdsAnchor = (part: XmlElement) =>
+		[part, ...descendants(part)].some((each) => anchors.has(each));
+	return runContent(run).filter((part) => stays(part) || holdsAnchor(part));
+}
+
 /** What is left of deleted elements: marks, comments, anchors of floating objects, and parts of fields that go on outside. */
-function remains(elements: readonly XmlElement[], keepFields: boolean): XmlElement[] {
+export function remains(elements: readonly XmlElement[], keepFields: boolean): XmlElement[] {
 	return elements.flatMap((each) => {
 		if (KEPT.has(each.name)) return [each];
 		if (each.name !== "w:r") return remains(childElements(each), keepFields);
-		const anchors = readElements([each]).pieces.filter((piece) => piece.text === "");
-		const kept = runContent(each).filter(
-			(part) =>
-				part.name === "w:commentReference" ||
-				(keepFields && FIELD_PARTS.has(part.name)) ||
-				anchors.some(
-					(anchor) => anchor.element === part || descendants(part).includes(anchor.element),
-				),
-		);
+		const kept = keptParts(each, keepFields);
 		const own = childElements(each).filter((part) => part.name === "w:rPr");
 		return kept.length === 0 ? [] : [withChildren(each, [...own, ...kept])];
 	});
 }
 
 /** The element that a change to a stretch stays inside, such as a link with more text than the stretch. */
-function enclosing(spans: readonly Span[], { from, to }: Stretch): Span | undefined {
+export function enclosing(spans: readonly Span[], { from, to }: Stretch): Span | undefined {
 	return spans.find((span) => {
 		if (!takesText(span)) return false;
 		if (from === to) return span.start < from && to < span.end;
 		return span.start <= from && to <= span.end && to - from < span.end - span.start;
 	});
+}
+
+/** What stands in a paragraph with what one of its elements holds, but for that one's own properties, changed. */
+export function withInside(
+	spans: readonly Span[],
+	holder: Span,
+	change: (inside: readonly Span[]) => readonly XmlElement[],
+): XmlElement[] {
+	const own = holder.children.filter((each) => isProperties(each.element.name));
+	const rest = holder.children.filter((each) => !own.includes(each));
+	const inside = [...own.map((each) => each.element), ...change(rest)];
+	return spans.map((span) => (span === holder ? withChildren(span.element, inside) : span.element));
 }
 
 /** What stands in a paragraph with `added` in place of a stretch of its characters. */
@@ -178,12 +208,7 @@ export function replaceStretch(
 ): XmlElement[] {
 	const holder = enclosing(spans, stretch);
 	if (holder !== undefined) {
-		const own = holder.children.filter((each) => isProperties(each.element.name));
-		const rest = holder.children.filter((each) => !own.includes(each));
-		const inside = [...own.map((each) => each.element), ...replaceStretch(rest, stretch, added)];
-		return spans.map((span) =>
-			span === holder ? withChildren(span.element, inside) : span.element,
-		);
+		return withInside(spans, holder, (inside) => replaceStretch(inside, stretch, added));
 	}
 	const [before, rest] = splitSpans(spans, stretch.from);
 	const length = stretch.to - stretch.from;

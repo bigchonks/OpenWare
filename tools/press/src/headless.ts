@@ -26,7 +26,7 @@ import { commands as changingTables } from "./features/table-rows/state.ts";
 import { commands as selectingCells } from "./features/table-select/state.ts";
 import { isInTable, startTableChoices, commands as tables } from "./features/tables/state.ts";
 import { commands as text } from "./features/text/state.ts";
-import { commands as tracking } from "./features/track-changes/state.ts";
+import { startTracking, commands as tracking } from "./features/track-changes/state.ts";
 import { commands as undoing } from "./features/undo/state.ts";
 import { readingState, startViews, view, commands as viewing } from "./features/views/state.ts";
 import {
@@ -201,6 +201,7 @@ export async function createSession(): Promise<HeadlessSession<PressSessionState
 	startWordCount();
 	startSpelling();
 	startViews();
+	startTracking();
 	await settleLayout();
 	return {
 		open: ([file]) =>

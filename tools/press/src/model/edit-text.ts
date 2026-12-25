@@ -1,9 +1,10 @@
-import type { PressRange } from "@openware/tool-sdk/headless";
+import type { PressPlace, PressRange } from "@openware/tool-sdk/headless";
 import type { Edit } from "./document.ts";
 import {
 	plainProperties,
 	propertiesFor,
 	replaceStretch,
+	type Stretch,
 	splitSpans,
 	textRuns,
 } from "./edit-inline.ts";
@@ -17,39 +18,24 @@ import {
 	withListIndent,
 } from "./indents.ts";
 import { contentOf, readElements, readInline } from "./inline.ts";
-import type { ParagraphData } from "./looks.ts";
 import type { AnchoredDrawing, OpenDocument } from "./open-document.ts";
 import { type OfficePackage, withPart } from "./package.ts";
-import { lengthOf, paragraphIn, storyAt } from "./places.ts";
+import { joinedProperties, paragraphWith, propertiesIn } from "./paragraph-parts.ts";
+import { blocksBetween, lengthOf, paragraphIn, storyAt } from "./places.ts";
 import { withoutProperties, withProperty } from "./properties.ts";
 import { cursorAt } from "./selection.ts";
-import { type ParagraphBlock, replaceBlocks, type Story } from "./stories.ts";
-import { childElements, element, findChild, withChildren, type XmlElement } from "./xml.ts";
+import { type Block, type ParagraphBlock, replaceBlocks, type Story } from "./stories.ts";
+import { isDeletedStretch, isOwnMark, typedTracked } from "./tracked-text.ts";
+import { currentStamp } from "./tracking.ts";
+import { type Ends, paragraphsOfLines, type TextStretch, type Typed } from "./typed-lines.ts";
+import { childElements, findChild, withChildren, type XmlElement } from "./xml.ts";
 
 /** The document's package and where the cursor goes. */
 export type Change = Pick<Edit, "pack" | "selection">;
 
-const NO_PROPERTIES = element("w:pPr");
-
-function propertiesIn(paragraph: XmlElement): XmlElement {
-	return findChild(paragraph, "w:pPr") ?? NO_PROPERTIES;
-}
-
-/** A paragraph with other properties and content; one that goes on with another's keeps no id of its own. */
-function paragraphWith(
-	attributes: XmlElement["attributes"],
-	properties: XmlElement,
-	content: readonly XmlElement[],
-): XmlElement {
-	const own = properties.children.length === 0 ? [] : [properties];
-	return { name: "w:p", attributes, children: [...own, ...content] };
-}
-
-/** `properties` with the end of a section where `from` has one, and none where it does not. */
-function withSectionOf(properties: XmlElement, from: XmlElement): XmlElement {
-	const section = findChild(from, "w:sectPr");
-	const without = withoutProperties(properties, "w:sectPr");
-	return section === undefined ? without : withProperty(without, section);
+/** A change that types text, with the place after it, where the cursor goes. */
+interface TypedChange extends Change {
+	readonly caret: PressPlace;
 }
 
 function withBlocksReplaced(
@@ -60,38 +46,19 @@ function withBlocksReplaced(
 	return withPart(pack, story.part, replaceBlocks(story, changes));
 }
 
-/** The properties of the paragraph that Enter at the end of one starts. */
-function followingProperties(properties: XmlElement, data: ParagraphData, document: OpenDocument) {
-	const { styles } = document.looks;
-	const next = styles.nextOf(data.styleId);
-	if (next === data.styleId) return withoutProperties(properties, "w:pageBreakBefore");
-	if (next === undefined || next === styles.paragraphDefault) return NO_PROPERTIES;
-	return element("w:pPr", {}, [element("w:pStyle", { "w:val": next })]);
+/** The first and the last paragraph of a stretch. */
+function edgesOf({ blocks }: TextStretch): { first: ParagraphBlock; last: ParagraphBlock } {
+	const first = blocks[0];
+	const last = blocks.at(-1);
+	if (first?.kind !== "paragraph" || last?.kind !== "paragraph") {
+		throw new Error("A stretch starts and ends in a paragraph");
+	}
+	return { first, last };
 }
 
-/** A paragraph's properties with a mark formatted as the text before it, so that typing goes on in that. */
-function withMarkOf(properties: XmlElement, text: XmlElement | undefined): XmlElement {
-	return text === undefined
-		? withoutProperties(properties, "w:rPr")
-		: withProperty(properties, text);
-}
-
-/** A stretch of text from one paragraph to a later one or the same. */
-interface TextStretch extends Pick<PressRange, "start" | "end"> {
-	readonly first: ParagraphBlock;
-	readonly last: ParagraphBlock;
-}
-
-/** What is left of the first and the last paragraph of a stretch without the text in it. */
-interface Ends {
-	readonly first: ParagraphBlock;
-	readonly last: ParagraphBlock;
-	/** What stands before the stretch in the first one, and after it in the last one. */
-	readonly before: readonly XmlElement[];
-	readonly after: readonly XmlElement[];
-}
-
-function cutStretch({ first, last, start, end }: TextStretch): Ends {
+function cutStretch(stretch: TextStretch): Ends {
+	const { first, last } = edgesOf(stretch);
+	const { start, end } = stretch;
 	const { spans } = readInline(first.element);
 	const to = first === last ? end : lengthOf(first);
 	const left = replaceStretch(spans, { from: start, to }, []);
@@ -107,39 +74,6 @@ function splitAt(content: readonly XmlElement[], offset: number) {
 	return splitSpans(readElements(content).spans, offset);
 }
 
-/** The paragraphs that take the place of a range's, with `lines` typed between what is left of them. */
-function typedParagraphs(
-	document: OpenDocument,
-	ends: Ends,
-	lines: readonly string[],
-	runProperties: XmlElement | undefined,
-): XmlElement[] {
-	const { first, last, before, after } = ends;
-	const own = propertiesIn(first.element);
-	const ending = propertiesIn(last.element);
-	const { attributes } = first.element;
-	const runs = (line: string | undefined) => textRuns(line ?? "", runProperties);
-	if (lines.length === 1) {
-		const offset = readElements(before).text.length;
-		const { spans } = readElements([...before, ...after]);
-		const content = replaceStretch(spans, { from: offset, to: offset }, runs(lines[0]));
-		const kept = offset === 0 && first !== last ? ending : withSectionOf(own, ending);
-		return [paragraphWith(attributes, kept, content)];
-	}
-	const isAtEnd = readElements(after).text === "";
-	const plain = withoutProperties(own, "w:sectPr", "w:pageBreakBefore");
-	const data = document.looks.paragraph(first);
-	const following = isAtEnd
-		? followingProperties(withMarkOf(plain, runProperties), data, document)
-		: plain;
-	const middle = lines.slice(1, -1).map((line) => paragraphWith({}, { ...following }, runs(line)));
-	return [
-		paragraphWith(attributes, withoutProperties(own, "w:sectPr"), [...before, ...runs(lines[0])]),
-		...middle,
-		paragraphWith({}, withSectionOf(following, ending), [...runs(lines.at(-1)), ...after]),
-	];
-}
-
 /** The formatting that text typed in place of a range takes. */
 export function typingProperties(story: Story, range: PressRange): XmlElement | undefined {
 	const { element: paragraph } = paragraphIn(story, range.paragraph);
@@ -149,28 +83,82 @@ export function typingProperties(story: Story, range: PressRange): XmlElement | 
 	return propertiesFor(inline, { from: range.start, to });
 }
 
-/** A paragraph with runs in place of a part of its text. */
-function typedInside(
-	{ first: { element: paragraph }, start, end }: TextStretch,
+/** The paragraph that a line typed in place of a stretch leaves of its first and its last one. */
+function joinedByLine(
+	{ first, last, before, after }: Ends,
 	runs: readonly XmlElement[],
 ): XmlElement {
-	const { spans } = readInline(paragraph);
-	const content = replaceStretch(spans, { from: start, to: end }, runs);
+	const offset = readElements(before).text.length;
+	const { spans } = readElements([...before, ...after]);
+	const content = replaceStretch(spans, { from: offset, to: offset }, runs);
+	const ending = propertiesIn(last.element);
+	const kept = joinedProperties(propertiesIn(first.element), ending, offset === 0);
+	return paragraphWith(first.element.attributes, kept, content);
+}
+
+/** A paragraph with runs in place of a part of its text. */
+function typedInside(
+	{ element: paragraph }: ParagraphBlock,
+	stretch: Stretch,
+	runs: readonly XmlElement[],
+): XmlElement {
+	const content = replaceStretch(readInline(paragraph).spans, stretch, runs);
 	return paragraphWith(paragraph.attributes, propertiesIn(paragraph), content);
 }
 
-/** The paragraphs that take the place of a stretch's once text is typed over it, each "\n" in that starting one. */
+/** The paragraphs that take the place of a stretch's once lines are typed over it. */
+function typedParagraphs(
+	document: OpenDocument,
+	stretch: TextStretch,
+	lines: readonly string[],
+	properties: XmlElement | undefined,
+): XmlElement[] {
+	const runs = lines.map((line) => textRuns(line, properties));
+	if (lines.length > 1) return paragraphsOfLines(document, cutStretch(stretch), runs, properties);
+	const { first, last } = edgesOf(stretch);
+	if (first !== last) return [joinedByLine(cutStretch(stretch), runs.flat())];
+	return [typedInside(first, { from: stretch.start, to: stretch.end }, runs.flat())];
+}
+
+/** What typing in place of a stretch makes of it, each "\n" in the text starting a paragraph. While changes are tracked, what was there stays as deleted. */
 export function typedOver(
 	document: OpenDocument,
 	stretch: TextStretch,
 	text: string,
 	properties: XmlElement | undefined,
-): XmlElement[] {
+): Typed {
+	const stamp = currentStamp();
+	if (stamp !== undefined) return typedTracked(document, stretch, { text, stamp }, properties);
 	const lines = text.split("\n");
-	if (stretch.first === stretch.last && lines.length === 1) {
-		return [typedInside(stretch, textRuns(text, properties))];
-	}
-	return typedParagraphs(document, cutStretch(stretch), lines, properties);
+	const typed = typedParagraphs(document, stretch, lines, properties);
+	const start = lines.length === 1 ? stretch.start : 0;
+	return {
+		replaced: stretch.blocks.map((_, at) => (at === 0 ? typed : [])),
+		caret: { paragraph: lines.length - 1, offset: start + (lines.at(-1)?.length ?? 0) },
+	};
+}
+
+/** The document with the headers that go with the sections ending in a range kept, unless the marks that end them stay as deleted. */
+function withHeadersKept(document: OpenDocument, range: PressRange): OpenDocument {
+	const stamp = currentStamp();
+	const endsSection = ({ element: paragraph }: Block) =>
+		findChild(paragraph, "w:pPr/w:sectPr") !== undefined;
+	const goes = ({ element: paragraph }: Block) =>
+		stamp === undefined || isOwnMark(paragraph, stamp);
+	const blocks = blocksBetween(storyAt(document, range.in), range);
+	const loses = blocks.some((block) => endsSection(block) && goes(block));
+	return loses ? keepShownHeaders(document, range) : document;
+}
+
+/** Whether all the text of a range is deleted already, as a tracked change. */
+export function isDeletedRange(document: OpenDocument, range: PressRange): boolean {
+	const { start, end } = range;
+	const blocks = blocksBetween(storyAt(document, range.in), range);
+	return isDeletedStretch({ blocks, start, end });
+}
+
+function typedChange(pack: OfficePackage, caret: PressPlace): TypedChange {
+	return { pack, selection: cursorAt(caret), caret };
 }
 
 /** Types text in place of a range, each "\n" in it starting a paragraph, in the formatting `format` or else that beside it. */
@@ -179,28 +167,19 @@ export function replaceRange(
 	range: PressRange,
 	text: string,
 	format: XmlElement | null = null,
-): Change {
-	const document = keepShownHeaders(before, range);
-	const story = storyAt(document, range.in);
-	const first = paragraphIn(story, range.paragraph);
-	const last = paragraphIn(story, range.to);
-	const lines = text.split("\n");
+): TypedChange {
+	const { in: where, paragraph, start, to, end } = range;
+	if (text === "" && currentStamp() !== undefined && isDeletedRange(before, range)) {
+		return typedChange(before.pack, { in: where, paragraph: to, offset: end });
+	}
+	const document = withHeadersKept(before, range);
+	const story = storyAt(document, where);
+	const blocks = blocksBetween(story, range);
 	const properties = format === null ? typingProperties(story, range) : plainProperties(format);
-	const { start: from, end } = range;
-	const typed = typedOver(document, { first, last, start: from, end }, text, properties);
-	const removed = story.blocks.slice(story.blocks.indexOf(first), story.blocks.indexOf(last) + 1);
-	const changes = new Map<XmlElement, readonly XmlElement[]>(
-		removed.map((block) => [block.element, block === first ? typed : []]),
-	);
-	const start = lines.length === 1 ? from : 0;
-	return {
-		pack: withBlocksReplaced(document, story, changes),
-		selection: cursorAt({
-			in: range.in,
-			paragraph: range.paragraph + lines.length - 1,
-			offset: start + (lines.at(-1)?.length ?? 0),
-		}),
-	};
+	const { replaced, caret } = typedOver(document, { blocks, start, end }, text, properties);
+	const changes = new Map(blocks.map((block, at) => [block.element, replaced[at] ?? []]));
+	const after = { in: where, paragraph: paragraph + caret.paragraph, offset: caret.offset };
+	return typedChange(withBlocksReplaced(document, story, changes), after);
 }
 
 /** A paragraph's own properties changed, the cursor staying at its start. */
@@ -310,13 +289,18 @@ function contains(parent: XmlElement, target: XmlElement): boolean {
 	return childElements(parent).some((child) => child === target || contains(child, target));
 }
 
-/** Deletes an object, `target` being the element that draws it, and puts the cursor at its anchor. */
+/** Deletes an object, `target` being the element that draws it, and puts the cursor at its anchor. While changes are tracked, one in line stays as deleted text does. */
 export function deleteObject(
 	document: OpenDocument,
-	{ paragraph, offset }: AnchoredDrawing,
+	{ paragraph, offset, drawing }: AnchoredDrawing,
 	target: XmlElement,
 ): Change {
 	const { story, element: before, number } = paragraph;
+	const isCharacter = drawing.wrapping === "in-line" && drawing.element === target;
+	if (isCharacter && currentStamp() !== undefined) {
+		const place = { in: story.where, paragraph: number, start: offset };
+		return replaceRange(document, { ...place, to: number, end: offset + 1 }, "");
+	}
 	const after = without(before, target) ?? before;
 	return {
 		pack: withBlocksReplaced(document, story, new Map([[before, [after]]])),

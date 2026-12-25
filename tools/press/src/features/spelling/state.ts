@@ -29,6 +29,7 @@ import {
 	spellingErrors,
 } from "../../model/spelling.ts";
 import { openTextMenu } from "../../model/text-menu.ts";
+import { lostLength } from "../../model/tracked-text.ts";
 import { isReading } from "../../model/view.ts";
 import { t } from "../../text.ts";
 
@@ -157,17 +158,17 @@ function replacementFor(error: SpellingError, args: Arguments): string {
 
 /** Where the cursor stands once errors have given way to a text of `length` characters: after the one that was selected. */
 function cursorAfter(
-	{ paragraph, start }: SpellingError,
+	{ paragraph, start, end }: SpellingError,
 	replaced: readonly SpellingError[],
 	length: number,
 ) {
-	const before = replaced.filter(
-		(each) => each.paragraph.element === paragraph.element && each.start < start,
+	const upTo = replaced.filter(
+		(each) => each.paragraph.element === paragraph.element && each.start <= start,
 	);
-	const offset = before.reduce(
-		(moved, each) => moved + length - (each.end - each.start),
-		start + length,
-	);
+	const offset = upTo.reduce((moved, each) => {
+		const stretch = { from: each.start, to: each.end };
+		return moved + length - lostLength(paragraph.element, stretch);
+	}, end);
 	return cursorAt({ in: paragraph.story.where, paragraph: paragraph.number, offset });
 }
 

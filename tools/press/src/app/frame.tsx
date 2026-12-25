@@ -28,7 +28,7 @@ import { StylesToolbar, styleActions } from "../features/styles/index.ts";
 import { changingCells, tableRowActions } from "../features/table-rows/index.ts";
 import { tableSelectMenu } from "../features/table-select/index.ts";
 import { insertingTable, isInTable, tableActions } from "../features/tables/index.ts";
-import { ModeSelect } from "../features/track-changes/index.ts";
+import { ModeSelect, TrackingButton, trackingActions } from "../features/track-changes/index.ts";
 import { UndoButtons, undoActions } from "../features/undo/index.ts";
 import { isReading, ReadMode, ViewButtons, viewActions } from "../features/views/index.ts";
 import { WordCountButton, wordCountAction } from "../features/word-count/index.ts";
@@ -161,11 +161,12 @@ function frameActions(host: Host, session: HeadlessSession, state: () => PressSe
 	const headers = createMemo(() => headerMenus(session, state()));
 	const wordCount = createMemo(() => wordCountAction(session, state()));
 	const spelling = createMemo(() => spellingActions(session, state()));
+	const tracking = createMemo(() => trackingActions(session, state()));
 	const views = createMemo(() => viewActions(session, state()));
 	const zoom = createMemo(() => zoomActions(session, state()));
 	return {
 		...{ file, undoing, finding, selectAll, format, breaks, pageSetup, tables, links },
-		...{ contents, footnotes, headers, wordCount, spelling, views, zoom },
+		...{ contents, footnotes, headers, wordCount, spelling, tracking, views, zoom },
 	};
 }
 
@@ -188,6 +189,7 @@ function keyActions(actions: FrameActions): MenuAction[] {
 		actions.headers().keys,
 		{ wordCount: actions.wordCount() },
 		actions.spelling().keys,
+		{ track: actions.tracking().button },
 	];
 	return [...always, ...others.flatMap((each) => Object.values<MenuAction>(each))];
 }
@@ -216,7 +218,7 @@ function pageProps(session: HeadlessSession, actions: FrameActions) {
 function MenuBar(props: { actions: FrameActions }) {
 	const { file, undoing, finding, selectAll, format, breaks, pageSetup } = props.actions;
 	const { tables, links, contents, footnotes, headers, wordCount, spelling } = props.actions;
-	const { views, zoom } = props.actions;
+	const { tracking, views, zoom } = props.actions;
 	const select: MenuAction = { label: t("edit.select"), submenu: [selectAll] };
 	return (
 		<div class="press-frame__menus">
@@ -229,7 +231,10 @@ function MenuBar(props: { actions: FrameActions }) {
 			<MenuButton label={t("menu.format")} actions={format().menu} />
 			<MenuButton label={t("menu.layout")} actions={[breaks().menu, ...pageSetup()]} />
 			<MenuButton label={t("menu.references")} actions={[contents().menu, footnotes().menu]} />
-			<MenuButton label={t("menu.review")} actions={[spelling().menu, wordCount()]} />
+			<MenuButton
+				label={t("menu.review")}
+				actions={[spelling().menu, wordCount(), tracking().menu]}
+			/>
 			<MenuButton
 				label={t("menu.view")}
 				actions={[...Object.values(views()), rulerAction(), zoom().menu]}
@@ -260,7 +265,7 @@ function Toolbars(props: { host: Host; state: PressSessionState }) {
 			<hr class="toolbar__divider" aria-orientation="vertical" />
 			<ParagraphToolbar session={session} state={props.state} />
 			<div class="press-frame__end">
-				<ModeSelect session={session} />
+				<ModeSelect session={session} state={props.state} />
 				<button
 					type="button"
 					class="primary"
@@ -281,7 +286,7 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Pres
 	const state = createMemo(() => session.state());
 	const actions = frameActions(host, session, state);
 	const pages = pageProps(session, actions);
-	const { spelling, wordCount, views, zoom } = actions;
+	const { spelling, wordCount, tracking, views, zoom } = actions;
 	onMount(() => onCleanup(openware.files.onOffered(() => void requestOpen(host))));
 	return (
 		<main class="press-frame">
@@ -311,6 +316,7 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Pres
 			<StatusBar status={state().status}>
 				<WordCountButton text={state().wordCount} action={wordCount()} />
 				<SpellingButton action={spelling().button} hasErrors={state().misspellings.length > 0} />
+				<TrackingButton action={tracking().button} />
 				<ViewButtons actions={views()} />
 				<ZoomControls session={session} actions={zoom()} />
 			</StatusBar>

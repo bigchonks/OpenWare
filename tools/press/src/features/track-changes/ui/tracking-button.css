@@ -1,0 +1,4 @@
+/* The bar stands at the window's bottom, so the menu opens above it. */
+.tracking-button > .menu__list {
+	inset-block: auto 100%;
+}

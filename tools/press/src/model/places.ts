@@ -4,7 +4,7 @@ import { wholeNumber } from "./arguments.ts";
 import type { Arguments } from "./command.ts";
 import { readInline } from "./inline.ts";
 import type { OpenDocument } from "./open-document.ts";
-import type { ParagraphBlock, Story, TableBlock } from "./stories.ts";
+import type { Block, ParagraphBlock, Story, TableBlock } from "./stories.ts";
 
 /** Which text something is in, or null for the body. */
 export type Where = PressIn | null;
@@ -109,6 +109,23 @@ export function paragraphIn(story: Story, number: number): ParagraphBlock {
 	const paragraph = story.paragraphs[number - 1];
 	if (paragraph === undefined) throw new Error(t("problem.no-paragraph", { number }));
 	return paragraph;
+}
+
+/** The blocks of a text from one of its paragraphs to a later one or the same. */
+export function blocksBetween(
+	story: Story,
+	{ paragraph, to }: Pick<PressRange, "paragraph" | "to">,
+): Block[] {
+	const { blocks } = story;
+	const first = blocks.indexOf(paragraphIn(story, paragraph));
+	return blocks.slice(first, blocks.indexOf(paragraphIn(story, to)) + 1);
+}
+
+/** All of a text, which ends in a paragraph. */
+export function wholeRange(story: Story): PressRange {
+	const { length } = story.paragraphs;
+	const end = lengthOf(paragraphIn(story, length));
+	return { in: story.where, paragraph: 1, start: 0, to: length, end };
 }
 
 /** The paragraph a place is in. */

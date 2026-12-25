@@ -3,8 +3,10 @@ import { changeParagraphs } from "./change-paragraphs.ts";
 import { type Change, replaceRange, typingProperties } from "./edit-text.ts";
 import { type OpenDocument, openDocument } from "./open-document.ts";
 import type { OfficePackage } from "./package.ts";
-import { lengthOf, storyAt } from "./places.ts";
+import { lengthOf, storyAt, wholeRange } from "./places.ts";
+import { replaceRanges } from "./replace-ranges.ts";
 import type { Story } from "./stories.ts";
+import { currentStamp } from "./tracking.ts";
 import { childrenNamed, element, withChildren, type XmlElement } from "./xml.ts";
 
 /** An empty paragraph with the properties of a text's first one. */
@@ -13,8 +15,15 @@ export function emptyParagraph({ paragraphs }: Story): XmlElement {
 	return element("w:p", {}, first === undefined ? [] : childrenNamed(first.element, "w:pPr"));
 }
 
-/** The document's package with no text left in some cells, which keep how they and their first paragraphs are formatted. */
+/** The document's package with no text left in some cells, which keep how they and their first paragraphs are formatted. While changes are tracked, their text stays as deleted. */
 export function emptyCells(document: OpenDocument, cells: readonly PressCellIn[]): OfficePackage {
+	if (currentStamp() !== undefined) {
+		const deletions = cells.map((cell) => ({
+			range: wholeRange(storyAt(document, cell)),
+			text: "",
+		}));
+		return replaceRanges(document, deletions);
+	}
 	const changes = cells.map((place) => {
 		const story = storyAt(document, place);
 		const cell = story.trail.at(-1);
@@ -44,6 +53,8 @@ export function replaceCells(
 	const [first] = cells;
 	if (first === undefined) throw new Error("No cell is selected");
 	const own = format ?? firstFormat(storyAt(document, first));
-	const start = { in: first, paragraph: 1, start: 0, to: 1, end: 0 };
-	return replaceRange(openDocument(emptyCells(document, cells)), start, text, own);
+	const emptied = openDocument(emptyCells(document, cells));
+	const { to, end } = wholeRange(storyAt(emptied, first));
+	const place = { in: first, paragraph: to, start: end, to, end };
+	return replaceRange(emptied, place, text, own);
 }

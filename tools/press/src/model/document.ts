@@ -4,6 +4,7 @@ import { type OpenDocument, openDocument } from "./open-document.ts";
 import type { OfficePackage } from "./package.ts";
 import { isInBody } from "./places.ts";
 import { cursorAt, cursorPlace, type Selection } from "./selection.ts";
+import { isTracking, savedTracking, setIsTracking } from "./tracking.ts";
 import { isReading, savedView, showView } from "./view.ts";
 import type { XmlElement } from "./xml.ts";
 import { openZoom } from "./zoom.ts";
@@ -11,8 +12,8 @@ import { openZoom } from "./zoom.ts";
 /** The types a document is saved as. */
 export type DocumentFormat = "docx" | "dotx";
 
-/** Whether the document may be changed: Editing changes it and Viewing does not. */
-export type EditingMode = "Editing" | "Viewing";
+/** How the document is worked on: Editing changes it, Reviewing records every change too, and Viewing changes nothing. */
+export type EditingMode = "Editing" | "Reviewing" | "Viewing";
 
 /** A change as Undo and Redo go back and forth over it: the document on its other side. */
 interface Step {
@@ -53,7 +54,7 @@ const [bodySelection, setBodySelection] = createSignal<Selection>(START);
 const [changedAt, setChangedAt] = createSignal<Selection | null>(null);
 const [undoSteps, setUndoSteps] = createSignal<readonly Step[]>([]);
 const [redoSteps, setRedoSteps] = createSignal<readonly Step[]>([]);
-const [mode, setMode] = createSignal<EditingMode>("Editing");
+const [isViewing, setIsViewing] = createSignal(false);
 /** The w:rPr that a command chose at the cursor for what is typed next, or null for that of the text beside it. */
 const [typingFormat, setTypingFormat] = createSignal<XmlElement | null>(null);
 /** How many documents have been opened, each of which the interface shows from its start. */
@@ -64,13 +65,11 @@ export {
 	bodySelection,
 	format as documentFormat,
 	headerPage,
-	mode,
 	name as documentName,
 	openings,
 	problem,
 	selection,
 	setHeaderPage,
-	setMode,
 	setProblem,
 	setTypingFormat,
 	typingFormat,
@@ -84,9 +83,22 @@ export function currentDocument(): OpenDocument {
 	return withHeaderAt(openDocument(open), cursorPlace(selected)?.in ?? null);
 }
 
+export function mode(): EditingMode {
+	if (isViewing()) return "Viewing";
+	return isTracking() ? "Reviewing" : "Editing";
+}
+
+/** Has the document worked on in another way. Viewing leaves it as it was whether changes are tracked. */
+export function setMode(next: EditingMode): void {
+	batch(() => {
+		setIsViewing(next === "Viewing");
+		if (next !== "Viewing") setIsTracking(next === "Reviewing");
+	});
+}
+
 /** Whether nothing may change the document: while Viewing and in Read Mode. */
 export function isReadOnly(): boolean {
-	return mode() === "Viewing" || isReading();
+	return isViewing() || isReading();
 }
 
 /** Whether the cursor is still where the last change left it. */
@@ -115,7 +127,7 @@ export function openPackage(
 		select(START);
 		setUndoSteps([]);
 		setRedoSteps([]);
-		setMode("Editing");
+		setMode(savedTracking(opened, main) ? "Reviewing" : "Editing");
 		setOpenings(openings() + 1);
 	});
 }
