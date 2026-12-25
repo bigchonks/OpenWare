@@ -11,10 +11,11 @@ import { frameBounds } from "../../model/frame-bounds.ts";
 import type { Layout, PlacedLine, PlacedObject } from "../../model/layout.ts";
 import { openLayoutTab } from "../../model/layout-dialog.ts";
 import type { MenuAction } from "../../model/menu-action.ts";
+import { placeObjects } from "../../model/place-objects.ts";
 import { frameOf, selectedObjects } from "../../model/selected-objects.ts";
 import { drawingLayout } from "../../model/shown-layout.ts";
 import { MOST_POINTS } from "../../model/size-objects.ts";
-import { placeDown, type WrappedObject, wrapObjects } from "../../model/wrap-objects.ts";
+import { type WrappedObject, wrapObjects } from "../../model/wrap-objects.ts";
 import {
 	DISTANCES,
 	type DistanceSide,
@@ -158,10 +159,10 @@ function placeSelected(name: string, measure: (layout: Layout, placed: PlacedObj
 	const layout = drawingLayout();
 	const objects = chosenObjects(layout)
 		.filter(isFloating)
-		.map((placed) => ({ anchored: placed.anchored, place: measure(layout, placed) }));
+		.map((placed) => ({ anchored: placed.anchored, down: measure(layout, placed) }));
 	applyEdit({
 		name,
-		pack: placeDown(currentDocument(), objects),
+		pack: placeObjects(currentDocument(), objects),
 		selection: selection(),
 		repeat: () => {
 			if (!noneFloats()) placeSelected(name, measure);

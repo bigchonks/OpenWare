@@ -2,6 +2,7 @@ import type { Openware } from "@openware/tool-sdk";
 import type { HeadlessSession } from "@openware/tool-sdk/headless";
 import { createMemo, onCleanup, onMount, Show } from "solid-js";
 import { changeActions } from "../features/accept-reject/index.ts";
+import { alignMenu } from "../features/align/index.ts";
 import { alignmentActions } from "../features/alignment/index.ts";
 import { orderActions } from "../features/arrange/index.ts";
 import { breakActions } from "../features/breaks/index.ts";
@@ -171,6 +172,7 @@ function frameActions(host: Host, session: HeadlessSession, state: () => PressSe
 	const rotate = createMemo(() => rotateMenu(session, state(), layout().rotation));
 	const wrap = createMemo(() => wrapActions(session, state()));
 	const order = createMemo(() => orderActions(session, state()));
+	const align = createMemo(() => alignMenu(session, state()));
 	const links = createMemo(() => linkActions(session, state()));
 	const contents = createMemo(() => contentsActions(session, state()));
 	const footnotes = createMemo(() => footnoteActions(session, state()));
@@ -197,6 +199,7 @@ function frameActions(host: Host, session: HeadlessSession, state: () => PressSe
 			rotate,
 			wrap,
 			order,
+			align,
 			links,
 		},
 		...{ contents, footnotes, headers, wordCount, spelling, tracking, changes },
@@ -266,7 +269,7 @@ function pageProps(session: HeadlessSession, actions: FrameActions) {
 /** The menus, and the open file's name after them. */
 function MenuBar(props: { actions: FrameActions }) {
 	const { file, undoing, finding, selectAll, format, breaks, pageSetup } = props.actions;
-	const { tables, shapes, layout, rotate, wrap, order, links } = props.actions;
+	const { tables, shapes, layout, rotate, wrap, order, align, links } = props.actions;
 	const { contents, footnotes } = props.actions;
 	const { headers, wordCount, spelling, tracking, changes, comments, views, zoom } = props.actions;
 	const select: MenuAction = { label: t("edit.select"), submenu: [selectAll] };
@@ -282,7 +285,10 @@ function MenuBar(props: { actions: FrameActions }) {
 				]}
 			/>
 			<MenuButton label={t("menu.format")} actions={format().menu} />
-			<MenuButton label={t("menu.arrange")} actions={[wrap().menu, ...order().menu, rotate()]} />
+			<MenuButton
+				label={t("menu.arrange")}
+				actions={[wrap().menu, ...order().menu, align(), rotate()]}
+			/>
 			<MenuButton label={t("menu.layout")} actions={[breaks().menu, ...pageSetup()]} />
 			<MenuButton label={t("menu.references")} actions={[contents().menu, footnotes().menu]} />
 			<MenuButton

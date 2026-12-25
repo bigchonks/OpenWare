@@ -1,5 +1,6 @@
 import type { HeadlessSession } from "@openware/tool-sdk/headless";
 import { commands as settling } from "./features/accept-reject/state.ts";
+import { commands as aligningObjects, startAlign } from "./features/align/state.ts";
 import { commands as aligning } from "./features/alignment/state.ts";
 import { commands as ordering } from "./features/arrange/state.ts";
 import { commands as breaking } from "./features/breaks/state.ts";
@@ -104,6 +105,7 @@ const COMMANDS = new Map<string, Command>(
 		...turning,
 		...wrapping,
 		...ordering,
+		...aligningObjects,
 		...selectingCells,
 		...changingTables,
 		...linking,
@@ -236,6 +238,7 @@ export async function createSession(): Promise<HeadlessSession<PressSessionState
 	startTracking();
 	startComments();
 	resetShapes();
+	startAlign();
 	await settleLayout();
 	return {
 		open: ([file]) =>

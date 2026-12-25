@@ -3,7 +3,7 @@ import { carryDrawings } from "./carry-drawings.ts";
 import { changeParagraphs } from "./change-paragraphs.ts";
 import type { Drawing } from "./drawing.ts";
 import type { FloatOffsets } from "./float-position.ts";
-import { type AxisPlace, axisPosition, drawingUnits } from "./floating-object.ts";
+import { axisPosition, drawingUnits } from "./floating-object.ts";
 import { changedRun } from "./lifted-run.ts";
 import { newObject } from "./new-object.ts";
 import type { AnchoredDrawing, OpenDocument } from "./open-document.ts";
@@ -12,7 +12,7 @@ import { sizedElement } from "./size-objects.ts";
 import { changeInside } from "./with-nodes.ts";
 import { wrapElement } from "./wrap-element.ts";
 import { DISTANCES, isWrapElement, type WrapSettings } from "./wrap-settings.ts";
-import { childElements, element, findChild, withChildren, type XmlElement } from "./xml.ts";
+import { childElements, element, withChildren, type XmlElement } from "./xml.ts";
 
 /** An object with the way that text goes round it next. */
 export interface WrappedObject {
@@ -141,32 +141,4 @@ export function wrapObjects(
 	const floating = objects.filter(({ wrapping }) => wrapping !== "in-line");
 	const pack = settling.length === 0 ? document.pack : putInLine(document, settling);
 	return floating.length === 0 ? pack : putAfloat(document, floating);
-}
-
-/** A wp:anchor that measures how far down its object is from something else. A relative position stands in an alternative. */
-function withVertical(anchor: XmlElement, place: AxisPlace): XmlElement {
-	const isVertical = (child: XmlElement) =>
-		child.name === "wp:positionV" ||
-		(child.name === "mc:AlternateContent" &&
-			findChild(child, "mc:Choice/wp:positionV") !== undefined);
-	const children = childElements(anchor).map((child) =>
-		isVertical(child) ? axisPosition("V", place) : child,
-	);
-	const attributes = { ...anchor.attributes, simplePos: "0" };
-	return { ...withChildren(anchor, children), attributes };
-}
-
-/** Has floating objects measure how far down they are from something else. */
-export function placeDown(
-	document: OpenDocument,
-	objects: readonly { readonly anchored: AnchoredDrawing; readonly place: AxisPlace }[],
-): OfficePackage {
-	const changes = objects.map(
-		({ anchored, place }) =>
-			[
-				{ element: anchored.element, story: anchored.paragraph.story },
-				(own: XmlElement) => changeInside(own, (anchor) => withVertical(anchor, place)),
-			] as const,
-	);
-	return changeParagraphs(document, new Map(changes));
 }

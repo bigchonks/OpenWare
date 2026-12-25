@@ -13,13 +13,14 @@ import {
 import { copyInLine, moveInLine } from "../../model/drop-in-line.ts";
 import { headerAround } from "../../model/edited-header.ts";
 import { offsetsAt } from "../../model/float-position.ts";
+import { floatingObjects } from "../../model/floating-selection.ts";
 import { frameBounds } from "../../model/frame-bounds.ts";
 import { cursorArea, type PagePoint, placeAtPoint } from "../../model/hit-test.ts";
 import type { Layout, PlacedObject } from "../../model/layout.ts";
 import { copyFloating, moveObjects, type ObjectMove } from "../../model/move-objects.ts";
 import type { AnchoredDrawing } from "../../model/open-document.ts";
 import { type Point, pageArgument, pointArgument } from "../../model/page-arguments.ts";
-import { objectAround, storyAt } from "../../model/places.ts";
+import { storyAt } from "../../model/places.ts";
 import type { PointerDrag } from "../../model/pointer-drag.ts";
 import {
 	floats,
@@ -83,16 +84,6 @@ type HandleName = (typeof HANDLES)[number]["name"];
 const HANDLE_NAMES: readonly HandleName[] = HANDLES.map(({ name }) => name);
 
 // What is selected
-
-/** The selected objects that float, without those in the text of another one, which go with that. */
-function floatingObjects(layout: Layout): SelectedObject[] {
-	const objects = selectedObjects(layout).filter(floats);
-	const names = new Set(objects.map(({ drawing }) => drawing.name));
-	return objects.filter(({ placed }) => {
-		const around = objectAround(placed.anchored.paragraph.story.where);
-		return around === undefined || !names.has(around);
-	});
-}
 
 function takesNoNudge(): boolean {
 	return isReadOnly() || floatingObjects(drawingLayout()).length === 0;

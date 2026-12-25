@@ -7,10 +7,13 @@ const DRAWING = "http://schemas.openxmlformats.org/drawingml/2006/main";
 
 const UNITS_IN_POINT = 12_700;
 
-/** Where one axis of an object is, from what its relativeFrom names, such as page or column: centred in that, or an offset in points away. */
+/** The edges and the middle of what an object is measured from, as files name them. */
+export type AxisAlign = "left" | "right" | "top" | "bottom" | "center";
+
+/** Where one axis of an object is, from what its relativeFrom names, such as page or column: lined up with that, or an offset in points away. */
 export interface AxisPlace {
 	readonly from: string;
-	readonly offset: number | "center";
+	readonly offset: number | AxisAlign;
 }
 
 /** What a file tells an object by. */
@@ -43,7 +46,7 @@ export function drawingUnits(points: number): number {
 /** The wp:positionH or wp:positionV that puts one axis of an object at its place. */
 export function axisPosition(axis: "H" | "V", { from, offset }: AxisPlace): XmlElement {
 	const place =
-		offset === "center"
+		typeof offset === "string"
 			? element("wp:align", {}, [offset])
 			: element("wp:posOffset", {}, [String(drawingUnits(offset))]);
 	return element(`wp:position${axis}`, { relativeFrom: from }, [place]);
