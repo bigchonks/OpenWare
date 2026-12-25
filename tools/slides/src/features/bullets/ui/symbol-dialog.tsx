@@ -7,8 +7,8 @@ import { ChoiceField } from "../../../shared/ui/choice-field.tsx";
 import { DialogButtons } from "../../../shared/ui/dialog-buttons.tsx";
 import { DialogProblem } from "../../../shared/ui/dialog-problem.tsx";
 import { ModalDialog } from "../../../shared/ui/modal-dialog.tsx";
+import { OptionGrid } from "../../../shared/ui/option-grid.tsx";
 import { t } from "../../../text.ts";
-import { OptionGrid } from "./option-grid.tsx";
 import "./symbol-dialog.css";
 
 /** A character chosen as a bullet: its code point in hex and its font, or undefined for the text's. */

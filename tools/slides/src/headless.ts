@@ -17,6 +17,7 @@ import { commands as formatPane } from "./features/format-pane/state.ts";
 import { commands as group } from "./features/group/state.ts";
 import { commands as layouts } from "./features/layouts/state.ts";
 import { commands as moveResize } from "./features/move-resize/state.ts";
+import { commands as newFrom } from "./features/new-from/state.ts";
 import { commands as notes, notesPrompt } from "./features/notes/state.ts";
 import { commands as order } from "./features/order/state.ts";
 import { commands as outline } from "./features/outline/state.ts";
@@ -46,18 +47,14 @@ import {
 	commands as views,
 	waitsForView,
 } from "./features/views/state.ts";
-import {
-	openFile,
-	resetNumbering,
-	statusText,
-	commands as workspace,
-} from "./features/workspace/state.ts";
+import { openFile, statusText, commands as workspace } from "./features/workspace/state.ts";
 import { commands as zoom } from "./features/zoom/state.ts";
 import { resetShapes } from "./model/chosen-shape.ts";
 import { type Arguments, type Command, Question } from "./model/command.ts";
 import { closePresentation, documentPackage, setProblem } from "./model/document.ts";
 import { selectedPictures, selectedTables } from "./model/object-selection.ts";
 import { recentColours } from "./model/recent-colours.ts";
+import { resetNumbering } from "./model/start-presentation.ts";
 import { type DocumentState, documentState } from "./model/state.ts";
 import { closeTaskPane } from "./model/task-pane.ts";
 import { setNotesShown } from "./model/view.ts";
@@ -103,6 +100,7 @@ const COMMANDS = new Map<string, Command>(
 		...save,
 		save: { ...save.save, run: saveFile },
 		...workspace,
+		...newFrom,
 		...print,
 		...sendCommands({
 			pptx: () => writePresentation({ format: "pptx" }).file,

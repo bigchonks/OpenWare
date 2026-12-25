@@ -1,63 +1,30 @@
 import type { FileOffer, Openware } from "@openware/tool-sdk";
 import type { HeadlessFile, HeadlessSession } from "@openware/tool-sdk/headless";
-import { createSignal } from "solid-js";
-import { addSlide } from "../../model/add-slide.ts";
-import { choice } from "../../model/arguments.ts";
-import { type Command, type Commands, Question } from "../../model/command.ts";
+import type { Command, Commands } from "../../model/command.ts";
 import {
 	currentPosition,
-	documentName,
 	documentPackage,
 	hasUnsavedChanges,
 	openPresentation,
 	presentation,
 	slides,
 } from "../../model/document.ts";
-import { newPresentationPackage } from "../../model/new-presentation.ts";
-import { type OfficePackage, readPackage } from "../../model/package.ts";
-import { readPresentation } from "../../model/presentation.ts";
+import { titleSlidePackage } from "../../model/new-presentation.ts";
+import { runCommand } from "../../model/session.ts";
+import { readPresentationFile, startPresentation } from "../../model/start-presentation.ts";
+import {
+	asked,
+	askingSession,
+	askUnsaved,
+	closeUnsaved,
+	mayReplace,
+} from "../../model/unsaved-changes.ts";
 import { view } from "../../model/view.ts";
 import { t } from "../../text.ts";
 
-/** How many presentations the session has started, which numbers the next one's name. */
-let started = 0;
-
-/** Starts the numbering of new presentations at Presentation1 again, as a new session does. */
-export function resetNumbering(): void {
-	started = 0;
-}
-
-/** What the Save changes? dialog asks. */
-export function unsavedQuestion(): string {
-	return t("unsaved.question", { file: documentName() });
-}
-
-/** A presentation holding one empty Title Slide. */
-function firstPackage(): OfficePackage {
-	const pack = newPresentationPackage();
-	const layout = readPresentation(pack).masters[0]?.layouts[0];
-	return layout === undefined ? pack : addSlide(pack, layout, 0).pack;
-}
-
-function startPresentation(): void {
-	const pack = firstPackage();
-	openPresentation(t("file.new-name", { number: started + 1 }), pack, "new");
-	started += 1;
-}
-
-function readFile({ name, bytes }: HeadlessFile): OfficePackage {
-	try {
-		const pack = readPackage(bytes);
-		readPresentation(pack);
-		return pack;
-	} catch {
-		throw new Error(t("problem.cannot-open", { file: name }));
-	}
-}
-
 /** Opens a file in place of the open presentation. Throws, leaving that one as it was, when it is no presentation. */
 export function openFile(file: HeadlessFile): void {
-	openPresentation(file.name, readFile(file), "file");
+	openPresentation(file.name, readPresentationFile(file), "file");
 }
 
 /** What the status bar's Status reads. */
@@ -71,12 +38,7 @@ export function statusText(): string {
 
 const newPresentation: Command = {
 	run(args) {
-		const unsaved = choice(args, "unsaved", { choices: ["discard", "cancel"], usual: undefined });
-		if (hasUnsavedChanges()) {
-			if (unsaved === undefined) throw new Question(unsavedQuestion());
-			if (unsaved === "cancel") return;
-		}
-		startPresentation();
+		if (mayReplace(args)) startPresentation(titleSlidePackage());
 	},
 };
 
@@ -91,11 +53,6 @@ export interface Host {
 /** The files Slides opens for editing. */
 const PRESENTATIONS = [".pptx", ".potx", ".ppsx"];
 
-/** What goes on once the Save changes? dialog is answered, or null while it is closed. */
-const [asked, setAsked] = createSignal<(() => Promise<unknown>) | null>(null);
-
-export { asked };
-
 /** Runs one of the interface's actions; the alert already shows any problem it met. */
 async function attempt(action: () => Promise<unknown>): Promise<void> {
 	await action().catch(() => undefined);
@@ -107,20 +64,15 @@ export async function answerUnsaved(
 	reply: "save" | "discard" | "cancel",
 ): Promise<void> {
 	const proceed = asked();
-	setAsked(null);
+	closeUnsaved();
 	if (proceed === null || reply === "cancel") return;
 	if (reply === "save" && !(await host.save())) return;
 	await attempt(proceed);
 }
 
 /** Starts a new presentation, as File > New does, asking first whether to save unsaved changes. */
-export async function requestNew({ session }: Host): Promise<void> {
-	try {
-		await session.run("file.new");
-	} catch (error) {
-		if (!(error instanceof Question)) return;
-		setAsked(() => () => session.run("file.new", { unsaved: "discard" }));
-	}
+export function requestNew({ session }: Host): void {
+	runCommand(askingSession(session), "file.new");
 }
 
 async function chooseFile({ openware, session }: Host): Promise<void> {
@@ -131,13 +83,13 @@ async function chooseFile({ openware, session }: Host): Promise<void> {
 
 /** Opens a file the user chooses, as File > Open does, asking first whether to save unsaved changes. */
 export async function requestOpen(host: Host): Promise<void> {
-	if (hasUnsavedChanges()) setAsked(() => () => chooseFile(host));
+	if (hasUnsavedChanges()) askUnsaved(() => chooseFile(host));
 	else await attempt(() => chooseFile(host));
 }
 
 /** Starts the interface: with a new presentation unless one is open, and opening what other apps offer, unless `takeOffer` takes it. */
 export function startWorkspace(host: Host, takeOffer: (offer: FileOffer) => boolean): void {
-	if (presentation() === null) void requestNew(host);
+	if (presentation() === null) requestNew(host);
 	host.openware.files.onOffered((offer) => {
 		if (!takeOffer(offer)) void requestOpen(host);
 	});

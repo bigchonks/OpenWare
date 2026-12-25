@@ -1,0 +1,30 @@
+.new-presentation-dialog {
+	inline-size: min(52rem, calc(100vw - 2 * var(--openware-space-4)));
+	max-inline-size: none;
+}
+
+.new-presentation-dialog__choices {
+	display: grid;
+	gap: var(--openware-space-3);
+}
+
+.new-presentation-dialog h3 {
+	margin: 0;
+	color: var(--openware-text-muted);
+	font-size: var(--openware-font-size-sm);
+}
+
+/* The pictures keep their size, so in a narrow window the lists scroll sideways. */
+.new-presentation-dialog .option-grid {
+	grid-template-columns: repeat(var(--columns), minmax(max-content, 1fr));
+	max-block-size: none;
+	overflow-x: auto;
+}
+
+.new-presentation-dialog .option-grid .option-grid__cell {
+	grid-template-rows: auto auto;
+}
+
+.new-presentation-dialog__browse {
+	margin-inline-end: auto;
+}

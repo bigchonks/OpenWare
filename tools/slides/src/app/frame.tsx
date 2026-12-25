@@ -14,6 +14,7 @@ import { copyFromMenu, pasteFromMenu } from "../features/clipboard/index.ts";
 import { ExportPdfDialog, openExportPdf } from "../features/export-pdf/index.ts";
 import { fillShown } from "../features/fill/index.ts";
 import { ColoursDialog } from "../features/font/index.ts";
+import { NewPresentationDialog, newFromDialog } from "../features/new-from/index.ts";
 import {
 	ARROW_STYLES,
 	choicesOf,
@@ -88,7 +89,11 @@ function fileActions(host: Host, isDisabled: (command: string) => boolean) {
 	const start: MenuAction = {
 		label: t("file.new"),
 		shortcut: "Ctrl+N",
-		run: () => void requestNew(host),
+		run: () => requestNew(host),
+	};
+	const startFrom: MenuAction = {
+		label: t("file.new-from-template"),
+		run: newFromDialog.open,
 	};
 	const open: MenuAction = {
 		label: t("file.open"),
@@ -107,7 +112,7 @@ function fileActions(host: Host, isDisabled: (command: string) => boolean) {
 		disabled: isDisabled("save"),
 		run: () => void requestSaveAs(),
 	};
-	return { start, open, save, saveAs };
+	return { start, startFrom, open, save, saveAs };
 }
 
 /** The types of file that the File menu sends the presentation to another app as. */
@@ -1288,6 +1293,12 @@ function Dialogs(props: { host: Host }) {
 		<>
 			<SaveChangesDialog host={props.host} />
 			<SaveAsDialog host={props.host} />
+			<NewPresentationDialog
+				openware={props.host.openware}
+				session={props.host.session}
+				slideView={SlideView}
+				onClosed={focusText}
+			/>
 			<ExportPdfDialog host={props.host} onClosed={focusText} />
 			<PrintDialog host={props.host} onClosed={focusText} />
 			<SendProgressDialog onClosed={focusText} />

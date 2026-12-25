@@ -1,11 +1,11 @@
-import { For } from "solid-js";
+import { For, type JSX } from "solid-js";
 import "./option-grid.css";
 
 /** One of several things to choose, named `label` and shown as `sample`. */
 export interface GridOption {
 	readonly id: string;
 	readonly label: string;
-	readonly sample: string;
+	readonly sample: string | (() => JSX.Element);
 }
 
 /** How many options a key goes on by, or undefined for a key that is not the grid's. */
@@ -40,8 +40,7 @@ export function OptionGrid(props: {
 		const next = props.options[at];
 		if (next === undefined) return;
 		props.onSelect(next);
-		const target = list?.children[at];
-		if (target instanceof HTMLElement) target.focus();
+		list?.querySelectorAll<HTMLElement>("[role='option']")[at]?.focus();
 	};
 	return (
 		<div
@@ -56,23 +55,29 @@ export function OptionGrid(props: {
 		>
 			<For each={props.options}>
 				{(option, index) => (
-					<div
-						role="option"
-						class="option-grid__option"
-						aria-label={option.label}
-						aria-selected={option.id === props.selected}
-						tabIndex={index() === Math.max(0, chosen()) ? 0 : -1}
-						onClick={() => props.onSelect(option)}
-						onKeyDown={(event) => {
-							if (event.key !== " ") return;
-							event.preventDefault();
-							props.onSelect(option);
-						}}
-					>
+					// The sample and name lie over the option, not in it, as the texts a sample draws are no part of the option's name.
+					<div class="option-grid__cell" role="none">
+						<div
+							role="option"
+							class="option-grid__option"
+							aria-label={option.label}
+							aria-selected={option.id === props.selected}
+							tabIndex={index() === Math.max(0, chosen()) ? 0 : -1}
+							onClick={() => props.onSelect(option)}
+							onKeyDown={(event) => {
+								if (event.key !== " ") return;
+								event.preventDefault();
+								props.onSelect(option);
+							}}
+						/>
 						<span class="option-grid__sample" aria-hidden="true">
-							{option.sample}
+							{typeof option.sample === "string" ? option.sample : option.sample()}
 						</span>
-						{props.showsLabels && <span aria-hidden="true">{option.label}</span>}
+						{props.showsLabels && (
+							<span class="option-grid__label" aria-hidden="true">
+								{option.label}
+							</span>
+						)}
 					</div>
 				)}
 			</For>

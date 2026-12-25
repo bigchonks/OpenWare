@@ -1,4 +1,6 @@
-import { OPENWARE } from "./built-in-themes.ts";
+import { addSlide } from "./add-slide.ts";
+import { type BuiltInTheme, OPENWARE } from "./built-in-themes.ts";
+import { withVariant } from "./change-masters.ts";
 import { addMaster, plainLevels, USUAL_SIZE } from "./new-master.ts";
 import {
 	emptyPackage,
@@ -7,7 +9,9 @@ import {
 	withContentType,
 	withPart,
 } from "./package.ts";
+import { mainPart, readPresentation } from "./presentation.ts";
 import { SHEET_NAMESPACES } from "./sheet-xml.ts";
+import type { Variant } from "./theme-variant.ts";
 import { element, type XmlElement } from "./xml.ts";
 
 const MAIN = "ppt/presentation.xml";
@@ -25,11 +29,29 @@ function presentationXml(): XmlElement {
 	]);
 }
 
-/** The package of a presentation without slides: the Openware theme, one slide master and its eleven layouts, at 960 x 540 pt. */
-export function newPresentationPackage(): OfficePackage {
+/** The package of a presentation without slides: a built-in theme, one slide master and its eleven layouts, at 960 x 540 pt. */
+export function newPresentationPackage(theme: BuiltInTheme = OPENWARE): OfficePackage {
 	let pack = withPart(emptyPackage(), MAIN, presentationXml());
 	pack = withContentType(pack, MAIN, MAIN_TYPE);
 	pack = relateParts(pack, "", "officeDocument", MAIN).pack;
-	const master = addMaster(pack, OPENWARE);
+	const master = addMaster(pack, theme);
 	return relateParts(master.pack, MAIN, "theme", master.theme).pack;
+}
+
+/** The package of a new presentation in a variant of a built-in theme, holding one empty Title Slide. */
+export function titleSlidePackage(
+	theme: BuiltInTheme = OPENWARE,
+	variant: Variant = 1,
+): OfficePackage {
+	const start = newPresentationPackage(theme);
+	const [master] = readPresentation(start).masters;
+	if (master === undefined) return start;
+	const pack = withVariant(start, master.path, variant);
+	const layout = readPresentation(pack).masters[0]?.layouts[0];
+	return layout === undefined ? pack : addSlide(pack, layout, 0).pack;
+}
+
+/** The package of a template or show as that of a presentation, which a save writes as a .pptx. */
+export function asPresentation(pack: OfficePackage): OfficePackage {
+	return withContentType(pack, mainPart(pack), MAIN_TYPE);
 }

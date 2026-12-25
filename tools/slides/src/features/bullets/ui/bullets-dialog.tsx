@@ -9,6 +9,7 @@ import { DialogProblem } from "../../../shared/ui/dialog-problem.tsx";
 import { ModalDialog } from "../../../shared/ui/modal-dialog.tsx";
 import { NumberField } from "../../../shared/ui/number-field.tsx";
 import { OkCancel } from "../../../shared/ui/ok-cancel.tsx";
+import { OptionGrid } from "../../../shared/ui/option-grid.tsx";
 import { TabList } from "../../../shared/ui/tab-list.tsx";
 import { t } from "../../../text.ts";
 import {
@@ -24,7 +25,6 @@ import {
 	START_RANGE,
 	shownList,
 } from "../state.ts";
-import { OptionGrid } from "./option-grid.tsx";
 import { type ChosenSymbol, SymbolDialog } from "./symbol-dialog.tsx";
 import "./bullets-dialog.css";
 

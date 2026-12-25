@@ -1,7 +1,8 @@
 import { createEffect } from "solid-js";
+import { asked, unsavedQuestion } from "../../../model/unsaved-changes.ts";
 import { DialogButtons } from "../../../shared/ui/dialog-buttons.tsx";
 import { t } from "../../../text.ts";
-import { answerUnsaved, asked, type Host, unsavedQuestion } from "../state.ts";
+import { answerUnsaved, type Host } from "../state.ts";
 import "./save-changes-dialog.css";
 
 /** Asks whether to save the changes to the open presentation before another takes its place. */

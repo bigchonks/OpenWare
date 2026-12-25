@@ -1,0 +1,19 @@
+/* It keeps the theme's own colours, like the slides themselves. */
+.title-slide-picture {
+	position: relative;
+	display: block;
+	border: 1px solid var(--openware-border-strong);
+	forced-color-adjust: none;
+}
+
+.title-slide-picture__accents {
+	position: absolute;
+	inset-inline: 0;
+	inset-block-end: 0;
+	display: flex;
+}
+
+.title-slide-picture__accent {
+	flex: 1;
+	block-size: 0.25rem;
+}

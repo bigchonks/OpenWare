@@ -10,14 +10,15 @@
 	background: var(--openware-surface-sunken);
 }
 
-.option-grid__option {
+.option-grid__cell {
+	position: relative;
 	display: grid;
 	place-content: center;
 	justify-items: center;
 	min-block-size: var(--openware-control-height);
 }
 
-.option-grid--labelled .option-grid__option {
+.option-grid--labelled .option-grid__cell {
 	grid-template-rows: 2rem auto;
 	align-content: start;
 	gap: var(--openware-space-1);
@@ -30,4 +31,16 @@
 	align-self: center;
 	min-block-size: 1lh;
 	font-size: var(--openware-font-size-lg);
+}
+
+.option-grid__option {
+	position: absolute;
+	inset: 0;
+}
+
+/* Clicks go to the option below. */
+.option-grid__sample,
+.option-grid__label {
+	position: relative;
+	pointer-events: none;
 }
