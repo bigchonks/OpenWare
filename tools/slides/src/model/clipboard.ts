@@ -3,7 +3,7 @@ import { withOwnTransform } from "./change-transforms.ts";
 import { type CopiedObject, wrapperOf } from "./copy-objects.ts";
 import type { ElementOrigin } from "./copy-related.ts";
 import {
-	currentPosition,
+	currentNumber,
 	currentSlide,
 	documentPackage,
 	notesSelection,
@@ -103,7 +103,7 @@ function copyOfObject(root: XmlElement, object: DrawnObject): PlacedCopy {
 
 /** The selected text, or that of each selected cell as paragraphs of its own. */
 function copiedText(): Pick<Clipboard, "content" | "text"> {
-	const slideNumber = currentPosition() ?? 0;
+	const slideNumber = currentNumber();
 	const range = actedText();
 	const texts = textObjects().map(({ source, text }) => {
 		const plain = plainText(text);

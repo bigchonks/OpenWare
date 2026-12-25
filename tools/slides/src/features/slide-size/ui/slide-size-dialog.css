@@ -1,0 +1,28 @@
+.slide-size-dialog {
+	inline-size: min(30rem, calc(100vw - 2 * var(--openware-space-4)));
+}
+
+.slide-size-dialog__settings {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: var(--openware-space-4);
+}
+
+/* The list of sizes, a problem and the buttons are as wide as the dialog. */
+.slide-size-dialog__settings > .field:first-child,
+.slide-size-dialog__settings > .dialog-problem,
+.slide-size-dialog__settings > .dialog-buttons {
+	grid-column: 1 / -1;
+}
+
+/* A row to itself, with the size of the fields above it. */
+.slide-size-dialog__number {
+	display: grid;
+	grid-column: 1 / -1;
+	grid-template-columns: subgrid;
+}
+
+/* The two groups lie side by side, each with its choices below each other. */
+.slide-size-dialog__settings > .radio-group {
+	grid-template-columns: minmax(0, 1fr);
+}

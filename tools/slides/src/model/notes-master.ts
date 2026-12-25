@@ -1,4 +1,5 @@
 import { COLOUR_MAP, frameXml, numberParagraph, plainLevels } from "./new-master.ts";
+import { pageSize, withNotesLayout } from "./notes-layout.ts";
 import {
 	freePartPath,
 	type OfficePackage,
@@ -19,7 +20,10 @@ const THEME_TYPE = "application/vnd.openxmlformats-officedocument.theme+xml";
 /** The size of notes, in hundredths of a point. */
 const NOTES_SIZE = 1200;
 
-/** The placeholders of a notes master in the order of their p:ph's idx, each with its frame on a page of 540 x 720 pt, in EMU. */
+/** The page that the placeholders are placed for: 540 x 720 pt, in EMU. */
+const USUAL_PAGE = { cx: 6_858_000, cy: 9_144_000 };
+
+/** The placeholders of a notes master in the order of their p:ph's idx, each with its frame on the usual page, in EMU. */
 const PLACEHOLDERS = [
 	{ type: "hdr", size: "quarter", frame: [0, 0, 2_971_800, 458_788] },
 	{ type: "dt", size: undefined, frame: [3_884_613, 0, 2_971_800, 458_788] },
@@ -59,6 +63,16 @@ function masterXml(): XmlElement {
 	]);
 }
 
+/** The master laid out for the presentation's notes pages and slides. */
+function fittedMaster(pack: OfficePackage): XmlElement {
+	const { size, notesSize } = readPresentation(pack);
+	return withNotesLayout(masterXml(), {
+		from: USUAL_PAGE,
+		page: pageSize(notesSize),
+		slide: pageSize(size),
+	});
+}
+
 /** Adds a theme part for a notes master, which has one of its own: a copy of the first slide master's. Gives its path too. */
 function addTheme(start: OfficePackage): { pack: OfficePackage; path: string } {
 	const [slideMaster] = readPresentation(start).masters;
@@ -86,7 +100,7 @@ export function withNotesMaster(start: OfficePackage): { pack: OfficePackage; pa
 	if (known !== undefined) return { pack: start, path: known };
 	const theme = addTheme(start);
 	const path = freePartPath(theme.pack, "ppt/notesMasters/notesMaster");
-	let pack = withPart(theme.pack, path, masterXml());
+	let pack = withPart(theme.pack, path, fittedMaster(start));
 	pack = withContentType(pack, path, MASTER_TYPE);
 	pack = relateParts(pack, path, "theme", theme.path).pack;
 	const related = relateParts(pack, mainPart(pack), "notesMaster", path);

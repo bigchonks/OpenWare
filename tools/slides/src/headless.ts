@@ -35,6 +35,7 @@ import {
 	masterState,
 	commands as slideMaster,
 } from "./features/slide-master/state.ts";
+import { commands as slideSize } from "./features/slide-size/state.ts";
 import { commands as slides } from "./features/slides/state.ts";
 import { commands as tables } from "./features/tables/state.ts";
 import { fitChangedText, commands as text, textFrames } from "./features/text/state.ts";
@@ -126,6 +127,7 @@ const COMMANDS = new Map<string, Command>(
 		...pictures,
 		...tables,
 		...themes,
+		...slideSize,
 		...views,
 		...slideMaster,
 		...notes,

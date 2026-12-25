@@ -34,6 +34,12 @@ import { requestSaveAs, SaveAsDialog, saveFile } from "../features/save/index.ts
 import { hasSlidesToSend, requestSend, SendProgressDialog } from "../features/send-to/index.ts";
 import { ShapePicture } from "../features/shapes/index.ts";
 import { isShowing, SlideShow } from "../features/show/index.ts";
+import {
+	menuSizes,
+	SlideSizeDialog,
+	scalingSession,
+	slideSizeDialog,
+} from "../features/slide-size/index.ts";
 import { layoutsNow } from "../features/slides/index.ts";
 import { InsertTableDialog, tableDialog } from "../features/tables/index.ts";
 import { focusText } from "../features/text/index.ts";
@@ -1006,6 +1012,21 @@ function designChoice(
 	};
 }
 
+/** The sizes that the Design menu offers for the slides, and the dialog for any other. */
+function slideSizeMenu({ session }: Host, isDisabled: (command: string) => boolean): Submenu {
+	const sizes = menuSizes().map(({ label, command, isCurrent }) => ({
+		label,
+		checked: isCurrent,
+		isChoice: true,
+		run: () => runCommand(scalingSession(session), command),
+	}));
+	return {
+		label: t("design.slide-size"),
+		disabled: isDisabled("design.slide-size"),
+		items: [...sizes, { label: t("slide-size.custom-size"), run: slideSizeDialog.open }],
+	};
+}
+
 /** What the Design menu offers. */
 function designMenu(host: Host, isDisabled: (command: string) => boolean): MenuEntry[] {
 	const themes = themeChoices().map(({ name, ...choice }) =>
@@ -1042,7 +1063,7 @@ function designMenu(host: Host, isDisabled: (command: string) => boolean): MenuE
 		unavailable(t("design.effects")),
 		unavailable(t("design.background-styles")),
 		unavailable(t("design.format-background")),
-		unavailable(t("design.slide-size")),
+		slideSizeMenu(host, isDisabled),
 	];
 }
 
@@ -1305,6 +1326,7 @@ function Dialogs(props: { host: Host }) {
 			<ColoursDialog />
 			<ParagraphDialog session={props.host.session} onClosed={focusText} />
 			<InsertTableDialog session={props.host.session} onClosed={focusText} />
+			<SlideSizeDialog session={props.host.session} onClosed={focusText} />
 			<ZoomDialog session={props.host.session} onClosed={focusText} />
 			<BulletsDialog
 				openware={props.host.openware}

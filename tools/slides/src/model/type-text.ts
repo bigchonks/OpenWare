@@ -1,7 +1,7 @@
 import { batch } from "solid-js";
 import {
 	changeSlide,
-	currentPosition,
+	currentNumber,
 	currentSlide,
 	documentPackage,
 	objectSelection,
@@ -31,7 +31,7 @@ interface Place {
 
 /** Takes the text out of the selected cells, and puts the cursor at the start of the first. */
 function clearCells(): void {
-	const slideNumber = currentPosition() ?? 0;
+	const slideNumber = currentNumber();
 	const filled = textObjects().filter(({ text }) => plainText(text) !== "");
 	batch(() => {
 		changeBodies(
@@ -52,7 +52,7 @@ function changeEdited(
 	if (pack === null || slide === undefined || object === undefined || range === null) return;
 	const shape = object.source;
 	const { start, end, typing } = range;
-	const place = { start, end, format: typing, slideNumber: currentPosition() ?? 0 };
+	const place = { start, end, format: typing, slideNumber: currentNumber() };
 	const { body, cursor } = change(textBody(shape), place);
 	const root = replaceElement(readPart(pack, slide.path), shape, withTextBody(shape, body));
 	const cell = editedCell();

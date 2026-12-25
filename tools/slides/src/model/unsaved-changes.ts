@@ -1,6 +1,7 @@
 import { createSignal } from "solid-js";
 import { t } from "../text.ts";
 import { choice } from "./arguments.ts";
+import { sessionAsking } from "./asking-session.ts";
 import { type Arguments, Question } from "./command.ts";
 import { documentName, hasUnsavedChanges } from "./document.ts";
 import type { Session } from "./session.ts";
@@ -35,15 +36,7 @@ export function mayReplace(args: Arguments): boolean {
 
 /** The session for commands that replace the presentation: one that meets unsaved changes asks about them in the Save changes? dialog, and runs once that is answered. */
 export function askingSession(session: Session): Session {
-	return {
-		async run(command, args = {}) {
-			try {
-				return await session.run(command, args);
-			} catch (error) {
-				if (!(error instanceof Question)) throw error;
-				askUnsaved(() => session.run(command, { ...args, unsaved: "discard" }));
-				return undefined;
-			}
-		},
-	};
+	return sessionAsking(session, (command, args) =>
+		askUnsaved(() => session.run(command, { ...args, unsaved: "discard" })),
+	);
 }

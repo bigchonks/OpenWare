@@ -1,5 +1,6 @@
 import { createMemo, createSignal, type JSX } from "solid-js";
 import type { Session } from "../../../model/session.ts";
+import { type LengthUnit, lengthUnit } from "../../../shared/length-unit.ts";
 import { ChoiceField } from "../../../shared/ui/choice-field.tsx";
 import { DialogProblem } from "../../../shared/ui/dialog-problem.tsx";
 import { ModalDialog } from "../../../shared/ui/modal-dialog.tsx";
@@ -7,7 +8,6 @@ import { NumberField } from "../../../shared/ui/number-field.tsx";
 import { OkCancel } from "../../../shared/ui/ok-cancel.tsx";
 import { TabList } from "../../../shared/ui/tab-list.tsx";
 import { t } from "../../../text.ts";
-import { type LengthUnit, lengthUnit } from "../logic/length-unit.ts";
 import type { LineSpacing, TypedSettings } from "../logic/paragraph-settings.ts";
 import {
 	ALIGNMENT_NAMES,

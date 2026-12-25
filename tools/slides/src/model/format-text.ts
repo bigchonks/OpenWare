@@ -2,7 +2,7 @@ import type { SlidesTextFormat } from "@openware/tool-sdk/headless";
 import { changeNotesBody } from "./change-notes.ts";
 import {
 	changeSlides,
-	currentPosition,
+	currentNumber,
 	currentSlide,
 	documentPackage,
 	notesSelection,
@@ -129,7 +129,7 @@ export function formatsNow(): SlidesTextFormat[] {
 
 /** A p:txBody with some of its text formatted. */
 function formatParts(body: XmlElement, { parts }: FormattedText, change: FormatChange): XmlElement {
-	const slideNumber = currentPosition() ?? 0;
+	const slideNumber = currentNumber();
 	return parts.reduce(
 		(current, { start, end, format }) =>
 			changeFormat(current, {
@@ -151,7 +151,7 @@ function formatTyping(
 	const [part] = parts;
 	if (part === undefined) return;
 	const body = textBody(object.source);
-	const usual = typedFormat(body, { ...cursor, slideNumber: currentPosition() ?? 0 });
+	const usual = typedFormat(body, { ...cursor, slideNumber: currentNumber() });
 	const properties = cursor.typing ?? usual ?? element("a:rPr");
 	const selection = { ...cursor, typing: change(properties, part.format) };
 	if (notesSelection() === null) selectText(object.name, selection);

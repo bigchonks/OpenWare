@@ -11,9 +11,10 @@ interface Unit {
 	readonly step: number;
 }
 
-/** A number as its field reads, with two decimals at most. */
-function written(value: number | null): string {
-	return value === null ? "" : String(Math.round(value * 100) / 100);
+/** A number as its field reads, with `decimals` at most. */
+function written(value: number | null, decimals = 2): string {
+	const size = 10 ** decimals;
+	return value === null ? "" : String(Math.round(value * size) / size);
 }
 
 /**
@@ -29,6 +30,8 @@ export function NumberField(props: {
 	unit?: Unit | undefined;
 	/** What one press of the arrows adds to a number without a unit. */
 	step?: number;
+	/** How many decimals the number shows at most, or 2. */
+	decimals?: number;
 	disabled?: boolean;
 	onChange?: (value: number | undefined) => void;
 	onCommit?: (value: number | undefined) => void;
@@ -37,7 +40,7 @@ export function NumberField(props: {
 	let input: HTMLInputElement | undefined;
 	const size = () => props.unit?.points ?? 1;
 	createEffect(() => {
-		const text = written(props.value === null ? null : props.value / size());
+		const text = written(props.value === null ? null : props.value / size(), props.decimals);
 		if (!isTyping() && input !== undefined) input.value = text;
 	});
 	const held = (shown: number) => {

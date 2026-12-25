@@ -1,6 +1,6 @@
 import { GLUED_ENDS } from "./copy-objects.ts";
 import { relationshipIds } from "./copy-related.ts";
-import { changeSlide, currentPosition, currentSlide, documentPackage } from "./document.ts";
+import { changeSlide, currentNumber, currentSlide, documentPackage } from "./document.ts";
 import { fittedGroup } from "./group-frame.ts";
 import { namesOf } from "./object-names.ts";
 import { outermostSelected } from "./object-selection.ts";
@@ -72,7 +72,7 @@ function holdsPlaceholderText({ placeholder, text }: DrawnObject): boolean {
 
 /** An object's element with its text taken out. */
 function emptied({ source }: DrawnObject): XmlElement {
-	return withTextBody(source, withoutText(textBody(source), currentPosition() ?? 0));
+	return withTextBody(source, withoutText(textBody(source), currentNumber()));
 }
 
 /** Removes the selected objects in one change. A placeholder that holds text loses that first, and stays selected. */

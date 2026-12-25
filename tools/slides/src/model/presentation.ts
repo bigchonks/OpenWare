@@ -81,6 +81,10 @@ interface Size {
 /** The open presentation, read from its package. */
 export interface Presentation {
 	readonly size: Size;
+	/** What the file calls the size, such as screen4x3, if it has a name for it. */
+	readonly sizeType: string | undefined;
+	/** The number that the first slide shows, from which the others count. */
+	readonly firstNumber: number;
 	/** The size of its notes pages. */
 	readonly notesSize: Size;
 	readonly masters: readonly Master[];
@@ -232,6 +236,7 @@ function slideTitle(objects: readonly DrawnObject[]): string {
 
 interface SlidePlace {
 	readonly path: string;
+	/** The number that it shows. */
 	readonly number: number;
 	readonly masters: readonly Master[];
 	readonly defaults: Defaults;
@@ -311,12 +316,16 @@ export function readPresentation(pack: OfficePackage): Presentation {
 	const masters = listedParts(pack, { path, list: findChild(root, "p:sldMasterIdLst") }).map(
 		(each) => readMaster(pack, each, defaults),
 	);
+	const size = findChild(root, "p:sldSz");
+	const firstNumber = numberAttribute(root, "firstSlideNum", 1);
 	const presentation: Presentation = {
-		size: readSize(findChild(root, "p:sldSz"), SLIDE_SIZE),
+		size: readSize(size, SLIDE_SIZE),
+		sizeType: size?.attributes.type,
+		firstNumber,
 		notesSize: readSize(findChild(root, "p:notesSz"), NOTES_SIZE),
 		masters,
 		slides: slidePaths(pack).map((each, index) =>
-			readSlide(pack, { path: each, number: index + 1, masters, defaults }),
+			readSlide(pack, { path: each, number: firstNumber + index, masters, defaults }),
 		),
 	};
 	presentations.set(pack, presentation);

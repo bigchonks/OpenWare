@@ -67,6 +67,17 @@ export function currentPosition(): number | null {
 	return index === -1 ? null : index + 1;
 }
 
+/** The number that the slide at `position`, from 1, shows where it holds its number. */
+export function numberAt(position: number): number {
+	return position - 1 + (presentation()?.firstNumber ?? 1);
+}
+
+/** The number that the current slide shows where it holds its number, or 0 when there are no slides. */
+export function currentNumber(): number {
+	const position = currentPosition();
+	return position === null ? 0 : numberAt(position);
+}
+
 /** The slide the slide editor shows, or undefined when there are no slides. */
 export function currentSlide(): DrawnSlide | undefined {
 	const { current } = slideSelection();

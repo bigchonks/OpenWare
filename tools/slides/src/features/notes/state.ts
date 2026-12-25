@@ -8,6 +8,7 @@ import {
 	currentSlide,
 	documentPackage,
 	notesSelection,
+	numberAt,
 	selectInNotes,
 	slides,
 	type TextRange,
@@ -42,7 +43,7 @@ function setNotes(args: Arguments): void {
 	const cursor = changed.start + changed.typed.length;
 	const edit = {
 		...changed,
-		slideNumber: position,
+		slideNumber: numberAt(position),
 		keepsTabs: true,
 		format: selection?.typing,
 	};

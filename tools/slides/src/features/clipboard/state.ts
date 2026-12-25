@@ -16,6 +16,7 @@ import { copySlides } from "../../model/copy-slides.ts";
 import {
 	changePresentation,
 	currentMaster,
+	currentNumber,
 	currentPosition,
 	currentSlide,
 	documentPackage,
@@ -105,7 +106,7 @@ function pastePlainText(text: string): void {
 		typeText(text);
 		return;
 	}
-	const typing = { start: 0, end: 0, typed: text, slideNumber: currentPosition() ?? 0 };
+	const typing = { start: 0, end: 0, typed: text, slideNumber: currentNumber() };
 	addTextBox(pack, text, (body) => replaceText(body, typing).body);
 }
 
@@ -116,7 +117,7 @@ function pasteCopiedText(copied: Clipboard, paragraphs: readonly XmlElement[]): 
 		pasteParagraphs(related.pack, related.elements);
 		return;
 	}
-	const place = { start: 0, end: 0, slideNumber: currentPosition() ?? 0 };
+	const place = { start: 0, end: 0, slideNumber: currentNumber() };
 	addTextBox(
 		related.pack,
 		copied.text,

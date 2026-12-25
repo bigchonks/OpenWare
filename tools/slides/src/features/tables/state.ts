@@ -4,7 +4,7 @@ import type { Arguments, Command, Commands } from "../../model/command.ts";
 import { commandDialog } from "../../model/command-dialog.ts";
 import {
 	changeSlide,
-	currentPosition,
+	currentNumber,
 	currentSlide,
 	documentPackage,
 	presentation,
@@ -85,7 +85,7 @@ function selectCell({ name }: DrawnObject, { row, column, text }: DrawnCell): vo
 function addRow({ name, source }: DrawnObject, { rows }: DrawnTable): void {
 	const [pack, slide] = [documentPackage(), currentSlide()];
 	if (pack === null || slide === undefined) return;
-	const longer = withRowBelow(source, currentPosition() ?? 0);
+	const longer = withRowBelow(source, currentNumber());
 	const root = replaceElement(readPart(pack, slide.path), source, longer);
 	changeSlide(withPart(pack, slide.path, root), {
 		names: new Set([name]),
