@@ -1,0 +1,37 @@
+.zoom-dialog__choices {
+	display: grid;
+	gap: var(--openware-space-2);
+	min-inline-size: 0;
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+
+.zoom-dialog__choices legend {
+	padding: 0 0 var(--openware-space-2);
+	color: var(--openware-text-muted);
+	font-size: var(--openware-font-size-sm);
+}
+
+.zoom-dialog__settings {
+	display: flex;
+	flex-wrap: wrap;
+	/* The grid of pages stands beside Many pages, the last of the choices. */
+	align-items: end;
+	justify-content: space-between;
+	gap: var(--openware-space-4);
+}
+
+.zoom-dialog__settings label {
+	display: flex;
+	align-items: center;
+	gap: var(--openware-space-2);
+}
+
+.zoom-dialog__settings [type="radio"] {
+	margin: 0;
+}
+
+.zoom-dialog__percent [type="number"] {
+	inline-size: 6rem;
+}

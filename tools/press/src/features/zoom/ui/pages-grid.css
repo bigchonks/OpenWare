@@ -1,0 +1,31 @@
+.pages-grid {
+	display: grid;
+	grid-template-columns: repeat(8, var(--openware-space-5));
+	gap: var(--openware-space-1);
+	justify-content: start;
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+
+.pages-grid__heading {
+	margin: 0 0 var(--openware-space-1);
+	color: var(--openware-text-muted);
+	font-size: var(--openware-font-size-sm);
+}
+
+/* A small page for each radio button, lit where the zoom shows it. */
+.pages-grid .pages-grid__page {
+	appearance: none;
+	inline-size: var(--openware-space-5);
+	block-size: var(--openware-space-6);
+	margin: 0;
+	border: 1px solid var(--openware-border-strong);
+	border-radius: var(--openware-radius-small);
+	background: var(--openware-surface-sunken);
+}
+
+.pages-grid .pages-grid__page--lit {
+	border-color: var(--openware-accent);
+	background: var(--openware-accent-subtle);
+}

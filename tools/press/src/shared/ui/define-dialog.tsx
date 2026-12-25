@@ -3,7 +3,7 @@ import { problem } from "../../model/document.ts";
 import { DialogButtons } from "./dialog-buttons.tsx";
 import "./define-dialog.css";
 
-/** A dialog that makes a bullet or number format. It shows the problem with its settings itself, and OK leaves it open on one. */
+/** A dialog for a command's settings, such as a bullet, a number format or the zoom. It shows the problem with its settings itself, and OK leaves it open on one. */
 export function DefineDialog(props: {
 	open: boolean;
 	title: string;
@@ -12,7 +12,7 @@ export function DefineDialog(props: {
 	onAccept: () => void;
 	onClose: () => void;
 	/** The dialogs that its buttons open. */
-	nested: JSX.Element;
+	nested?: JSX.Element;
 	children: JSX.Element;
 }) {
 	const id = createUniqueId();

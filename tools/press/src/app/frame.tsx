@@ -39,6 +39,7 @@ import {
 	requestOpen,
 	StatusBar,
 } from "../features/workspace/index.ts";
+import { ZoomControls, zoomActions, zooming } from "../features/zoom/index.ts";
 import type { PressSessionState } from "../headless.ts";
 import { documentName } from "../model/document.ts";
 import type { MenuAction } from "../model/menu-action.ts";
@@ -140,7 +141,8 @@ function selectAllAction(session: HeadlessSession): MenuAction {
 function isAsking(): boolean {
 	const isChanging = changingCells() !== null || linking() !== null;
 	const isDefining = definingBullet() || definingNumber();
-	return savingAs() || insertingTable() || isChanging || isDefining || findTab() !== null;
+	const isSizing = insertingTable() || zooming();
+	return savingAs() || isSizing || isChanging || isDefining || findTab() !== null;
 }
 
 /** The actions of every feature, as the session's state has them now. */
@@ -160,9 +162,10 @@ function frameActions(host: Host, session: HeadlessSession, state: () => PressSe
 	const wordCount = createMemo(() => wordCountAction(session, state()));
 	const spelling = createMemo(() => spellingActions(session, state()));
 	const views = createMemo(() => viewActions(session, state()));
+	const zoom = createMemo(() => zoomActions(session, state()));
 	return {
 		...{ file, undoing, finding, selectAll, format, breaks, pageSetup, tables, links },
-		...{ contents, footnotes, headers, wordCount, spelling, views },
+		...{ contents, footnotes, headers, wordCount, spelling, views, zoom },
 	};
 }
 
@@ -170,8 +173,9 @@ type FrameActions = ReturnType<typeof frameActions>;
 
 /** The actions that keys run: in Read Mode, which has no menus, those of the file and the views alone. */
 function keyActions(actions: FrameActions): MenuAction[] {
-	const { file, selectAll, views } = actions;
-	const always = [...Object.values(file()), selectAll, ...Object.values(views())];
+	const { file, selectAll, views, zoom } = actions;
+	const showing = [...Object.values(views()), ...Object.values(zoom().keys)];
+	const always = [...Object.values(file()), selectAll, ...showing];
 	if (isReading()) return always;
 	const others = [
 		actions.undoing().run,
@@ -211,7 +215,8 @@ function pageProps(session: HeadlessSession, actions: FrameActions) {
 /** The menus, and the open file's name after them. */
 function MenuBar(props: { actions: FrameActions }) {
 	const { file, undoing, finding, selectAll, format, breaks, pageSetup } = props.actions;
-	const { tables, links, contents, footnotes, headers, wordCount, spelling, views } = props.actions;
+	const { tables, links, contents, footnotes, headers, wordCount, spelling } = props.actions;
+	const { views, zoom } = props.actions;
 	const select: MenuAction = { label: t("edit.select"), submenu: [selectAll] };
 	return (
 		<div class="press-frame__menus">
@@ -225,7 +230,10 @@ function MenuBar(props: { actions: FrameActions }) {
 			<MenuButton label={t("menu.layout")} actions={[breaks().menu, ...pageSetup()]} />
 			<MenuButton label={t("menu.references")} actions={[contents().menu, footnotes().menu]} />
 			<MenuButton label={t("menu.review")} actions={[spelling().menu, wordCount()]} />
-			<MenuButton label={t("menu.view")} actions={[...Object.values(views()), rulerAction()]} />
+			<MenuButton
+				label={t("menu.view")}
+				actions={[...Object.values(views()), rulerAction(), zoom().menu]}
+			/>
 			<Show when={isInHeader()}>
 				<MenuButton label={t("headers.menu")} actions={headers().menu} />
 			</Show>
@@ -273,7 +281,7 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Pres
 	const state = createMemo(() => session.state());
 	const actions = frameActions(host, session, state);
 	const pages = pageProps(session, actions);
-	const { spelling, wordCount, views } = actions;
+	const { spelling, wordCount, views, zoom } = actions;
 	onMount(() => onCleanup(openware.files.onOffered(() => void requestOpen(host))));
 	return (
 		<main class="press-frame">
@@ -304,6 +312,7 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Pres
 				<WordCountButton text={state().wordCount} action={wordCount()} />
 				<SpellingButton action={spelling().button} hasErrors={state().misspellings.length > 0} />
 				<ViewButtons actions={views()} />
+				<ZoomControls session={session} actions={zoom()} />
 			</StatusBar>
 			<Dialogs host={host} />
 			<Shortcuts actions={keyActions(actions)} />

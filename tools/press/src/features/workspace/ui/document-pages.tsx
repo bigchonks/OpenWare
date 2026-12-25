@@ -1,26 +1,113 @@
-import { createEffect, createMemo, Index, type JSX, onCleanup, onMount } from "solid-js";
-import { pointSize } from "../../../model/page-scale.ts";
-import { readingPaper, setWindowRoom, shownLayout } from "../../../model/shown-layout.ts";
+import {
+	createComputed,
+	createEffect,
+	createMemo,
+	Index,
+	type JSX,
+	on,
+	onCleanup,
+	onMount,
+} from "solid-js";
+import { openings } from "../../../model/document.ts";
+import { pageGrid } from "../../../model/page-scale.ts";
+import { readingPaper, shownLayout } from "../../../model/shown-layout.ts";
+import { setScrolledAcross, setWindowRoom, shownZoom } from "../../../model/shown-zoom.ts";
+import { view } from "../../../model/view.ts";
 import { showFonts } from "../state.ts";
 import type { EditedHeader } from "./edited-region.tsx";
 import type { LineLayer } from "./line-view.tsx";
 import { PageView } from "./page-view.tsx";
 import "./document-pages.css";
 
-/** Keeps the room that the window leaves the pages in `area` up to date: as wide as they may be, and as high as what scrolls them. */
-function followRoom(area: HTMLElement): void {
-	const scroller = area.closest("[role='textbox']") ?? area;
+/** What scrolls the pages in `area`. */
+function scrollerOf(area: HTMLElement): Element {
+	return area.closest("[role='textbox']") ?? area;
+}
+
+/** Keeps the room that the window leaves the pages, and how far they are scrolled across, up to date. */
+function followWindow(area: HTMLElement): void {
+	const scroller = scrollerOf(area);
 	const observer = new ResizeObserver(() =>
-		setWindowRoom({ width: area.clientWidth, height: scroller.clientHeight }),
+		setWindowRoom({ width: scroller.clientWidth, height: scroller.clientHeight }),
 	);
-	observer.observe(area);
+	const followScrolling = () => setScrolledAcross(scroller.scrollLeft);
 	observer.observe(scroller);
-	onCleanup(() => observer.disconnect());
+	scroller.addEventListener("scroll", followScrolling, { passive: true });
+	onCleanup(() => {
+		observer.disconnect();
+		scroller.removeEventListener("scroll", followScrolling);
+		setScrolledAcross(0);
+	});
+}
+
+/** The point of a page at the top of the window, in its middle across, as shares of the page's size. */
+interface TopPoint {
+	readonly page: string;
+	readonly across: number;
+	readonly down: number;
+	/** The room between the top of the window and that of the page below it, which no zoom changes. */
+	readonly above: number;
+}
+
+/** Names the document and the view that show, whose pages keep their place while only the zoom changes. */
+function shownPages(): string {
+	return `${openings()} ${view()}`;
+}
+
+/** The point of the window that a zoom leaves where it is, in the browser's pixels. */
+function fixedPoint(scroller: Element): { readonly x: number; readonly y: number } {
+	const { left, top } = scroller.getBoundingClientRect();
+	return { x: left + scroller.clientWidth / 2, y: top };
+}
+
+function topPoint(area: HTMLElement): TopPoint | undefined {
+	const { x, y } = fixedPoint(scrollerOf(area));
+	for (const sheet of area.querySelectorAll<HTMLElement>("[data-page]")) {
+		const { left, top, bottom, width, height } = sheet.getBoundingClientRect();
+		if (bottom <= y) continue;
+		const page = sheet.dataset.page ?? "";
+		const [down, above] = [Math.max(0, y - top) / height, Math.max(0, top - y)];
+		return { page, across: (x - left) / width, down, above };
+	}
+	return undefined;
+}
+
+/** Scrolls a point back to the place in the window that it had. */
+function scrollBack(area: HTMLElement, { page, across, down, above }: TopPoint): void {
+	const sheet = area.querySelector(`[data-page="${page}"]`)?.getBoundingClientRect();
+	if (sheet === undefined) return;
+	const scroller = scrollerOf(area);
+	const { x, y } = fixedPoint(scroller);
+	const top = sheet.top + down * sheet.height - above;
+	scroller.scrollBy(sheet.left + across * sheet.width - x, top - y);
+}
+
+/** Keeps the text at the top of the window there as the zoom changes. */
+function keepPlace(area: () => HTMLElement | undefined): void {
+	const zoom = createMemo(() => JSON.stringify(pageGrid()));
+	const shown = createMemo(shownPages);
+	let before: TopPoint | undefined;
+	let shownBefore = shown();
+	// This runs before the pages are drawn at the new size, and the effect after that.
+	createComputed(
+		on([zoom, shown], ([, now]) => {
+			const element = area();
+			const stays = element !== undefined && now === shownBefore;
+			before = stays ? topPoint(element) : undefined;
+			shownBefore = now;
+		}),
+	);
+	createEffect(
+		on(zoom, () => {
+			const element = area();
+			if (element !== undefined && before !== undefined) scrollBack(element, before);
+		}),
+	);
 }
 
 /**
- * The document as the view that is shown lays it out: its pages under one another, at full size or
- * as wide as a narrower window, or one that fills the window. `layer` draws on top of each, and
+ * The document as the view that is shown lays it out: its pages at the zoom, under one another or
+ * as many beside each other as that asks for, or one that fills the window. `layer` draws on top of each, and
  * `lineLayer` on top of each line of text.
  */
 export function DocumentPages(props: {
@@ -39,13 +126,17 @@ export function DocumentPages(props: {
 	});
 	let area: HTMLDivElement | undefined;
 	createEffect(showFonts);
-	onMount(() => area !== undefined && followRoom(area));
+	keepPlace(() => area);
+	onMount(() => area !== undefined && followWindow(area));
 	return (
 		<div
 			ref={area}
 			class="document-pages"
-			classList={{ "document-pages--filled": layout().frame !== undefined }}
-			style={{ "--press-point": `${pointSize()}px` }}
+			classList={{
+				"document-pages--filled": layout().frame !== undefined,
+				"document-pages--fitted": layout().frame === undefined && shownZoom().fit !== "none",
+			}}
+			style={pageGrid()}
 		>
 			<Index each={pages()}>
 				{(page, index) => (

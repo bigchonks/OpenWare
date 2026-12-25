@@ -8,6 +8,8 @@ import { selectedPage } from "./state.ts";
 
 /** The column of text that the cursor is in, across its page. Lengths are in points. */
 export interface TextColumn {
+	/** The place of its page, from 0. */
+	readonly page: number;
 	readonly pageWidth: number;
 	/** How far its left edge is from the page's. */
 	readonly left: number;
@@ -32,9 +34,10 @@ export function currentColumn(): TextColumn {
 	const layout = shownLayout();
 	const selected = selection();
 	const line = selectedLine(layout, selected);
-	const page = layout.pages[selectedPage(layout, selected) - 1];
-	const { width: pageWidth = 0, margins = { left: 0, right: 0 } } = page ?? {};
+	const page = selectedPage(layout, selected) - 1;
+	const { width: pageWidth = 0, margins = { left: 0, right: 0 } } = layout.pages[page] ?? {};
 	return {
+		page,
 		pageWidth,
 		left: line?.left ?? margins.left,
 		width: line?.box.columnWidth ?? pageWidth - margins.left - margins.right,

@@ -1,6 +1,7 @@
 import { createMemo, Index, type JSX, Show } from "solid-js";
-import { pointSize } from "../../../model/page-scale.ts";
-import { windowRoom } from "../../../model/shown-layout.ts";
+import { pageGrid, pagesAcross } from "../../../model/page-scale.ts";
+import { shownLayout } from "../../../model/shown-layout.ts";
+import { scrolledAcross, windowRoom } from "../../../model/shown-zoom.ts";
 import { currentColumn } from "../../../model/text-column.ts";
 import { POINTS_PER_CENTIMETRE } from "../../../model/units.ts";
 import { points } from "../../../shared/points.ts";
@@ -43,9 +44,20 @@ export function HorizontalRuler(props: { children: JSX.Element }) {
 		<section class="horizontal-ruler" aria-label={t("ruler.horizontal")}>
 			<div
 				class="horizontal-ruler__room"
-				style={{ width: `${windowRoom()?.width ?? 0}px`, "--press-point": `${pointSize()}px` }}
+				classList={{ "horizontal-ruler__room--filled": shownLayout().frame !== undefined }}
+				style={{
+					...pageGrid(),
+					width: `${windowRoom()?.width ?? 0}px`,
+					translate: `${-scrolledAcross()}px`,
+				}}
 			>
-				<div class="horizontal-ruler__page" style={{ width: points(column().pageWidth) }}>
+				<div
+					class="horizontal-ruler__page"
+					style={{
+						width: points(column().pageWidth),
+						"grid-column": (column().page % pagesAcross()) + 1,
+					}}
+				>
 					<div
 						class="horizontal-ruler__column"
 						style={{ left: points(column().left), width: points(column().width) }}

@@ -6,6 +6,7 @@ import { isInBody } from "./places.ts";
 import { cursorAt, cursorPlace, type Selection } from "./selection.ts";
 import { isReading, savedView, showView } from "./view.ts";
 import type { XmlElement } from "./xml.ts";
+import { openZoom } from "./zoom.ts";
 
 /** The types a document is saved as. */
 export type DocumentFormat = "docx" | "dotx";
@@ -106,6 +107,7 @@ export function openPackage(
 	const { main } = openDocument(opened);
 	batch(() => {
 		showView(savedView(opened, main));
+		openZoom(opened, main);
 		setName(file);
 		setFormat(type);
 		setPack(opened);

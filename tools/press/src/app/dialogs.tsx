@@ -10,6 +10,7 @@ import { CellsDialog } from "../features/table-rows/index.ts";
 import { InsertTableDialog } from "../features/tables/index.ts";
 import { WordCountDialog } from "../features/word-count/index.ts";
 import { type Host, SaveChangesDialog } from "../features/workspace/index.ts";
+import { ZoomDialog } from "../features/zoom/index.ts";
 
 /** The dialogs that need only the session, in the order they are placed. */
 const SESSION_DIALOGS = [
@@ -20,6 +21,7 @@ const SESSION_DIALOGS = [
 	UpdateContentsDialog,
 	ShowNotesDialog,
 	WordCountDialog,
+	ZoomDialog,
 ];
 
 /** The dialogs of every feature, each shown while its feature asks for something. */

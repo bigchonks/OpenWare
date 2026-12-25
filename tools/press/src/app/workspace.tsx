@@ -12,6 +12,7 @@ import { TableHandles } from "../features/table-select/index.ts";
 import { DocumentInput } from "../features/text/index.ts";
 import { onlyPage } from "../features/views/index.ts";
 import { DocumentPages } from "../features/workspace/index.ts";
+import { wheelZoom } from "../features/zoom/index.ts";
 import type { MenuAction } from "../model/menu-action.ts";
 
 /** The document's pages with what the features draw on them and do there. */
@@ -27,7 +28,7 @@ export function Workspace(props: {
 	contents: ReturnType<typeof contentsActions>;
 }) {
 	return (
-		<div class="press-frame__workspace">
+		<div class="press-frame__workspace" on:wheel={wheelZoom(props.session)}>
 			<DocumentInput
 				session={props.session}
 				aloneInMenu={props.onHeader}

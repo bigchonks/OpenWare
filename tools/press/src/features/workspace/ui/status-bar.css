@@ -1,7 +1,8 @@
 .status-bar {
 	display: flex;
+	flex-wrap: wrap;
 	align-items: center;
-	gap: var(--openware-space-2);
+	gap: 0 var(--openware-space-2);
 	min-block-size: var(--openware-control-height);
 	padding: 0 var(--openware-space-4);
 	color: var(--openware-text-muted);

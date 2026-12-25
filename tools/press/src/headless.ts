@@ -35,11 +35,13 @@ import {
 	wordCountText,
 } from "./features/word-count/state.ts";
 import { openFile, startSession, commands as workspace } from "./features/workspace/state.ts";
+import { commands as zooming } from "./features/zoom/state.ts";
 import { type Arguments, type Command, Question } from "./model/command.ts";
 import { loadWantedDictionaries } from "./model/dictionaries.ts";
 import { problem, setProblem } from "./model/document.ts";
 import { followPages } from "./model/follow-pages.ts";
 import { loadWantedFonts } from "./model/fonts.ts";
+import { shownZoom } from "./model/shown-zoom.ts";
 import { currentLayout, documentState } from "./model/state.ts";
 import { t } from "./text.ts";
 
@@ -52,6 +54,8 @@ export type PressSessionState = ReturnType<typeof documentState> & {
 	/** What the Style box reads, empty while the selection holds several styles. */
 	readonly styleBox: string;
 	readonly view: ReturnType<typeof view>;
+	/** The zoom of the view that is shown. */
+	readonly zoom: ReturnType<typeof shownZoom>;
 	/** Read Mode's screen and settings, or null outside it. */
 	readonly reading: ReturnType<typeof readingState>;
 	readonly disabled: readonly string[];
@@ -93,6 +97,7 @@ const COMMANDS = new Map<string, Command>(
 		...wordCounting,
 		...checkingSpelling,
 		...viewing,
+		...zooming,
 		"dialog.settings": { run: dialogSettings },
 	}),
 );
@@ -134,6 +139,7 @@ function state(): PressSessionState {
 		wordCount: wordCountText(),
 		styleBox: styleBox(),
 		view: view(),
+		zoom: shownZoom(),
 		reading: readingState(),
 		disabled: disabledCommands(),
 		pressed: pressedButtons(),
