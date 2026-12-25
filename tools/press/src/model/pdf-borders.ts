@@ -1,5 +1,6 @@
 import type { Border } from "./border.ts";
-import type { Area, Canvas, Corner } from "./pdf-canvas.ts";
+import type { Area, Corner } from "./pdf-canvas.ts";
+import type { Surface } from "./pdf-pen.ts";
 
 /** The lengths of the dashes and gaps of a line that is not solid, in its widths. */
 const DASHES: Readonly<Record<string, readonly number[]>> = {
@@ -13,7 +14,7 @@ const DASHES: Readonly<Record<string, readonly number[]>> = {
 /** The lines at the four sides of a cell or a paragraph. */
 type Borders = Readonly<Record<"top" | "bottom" | "left" | "right", Border | null>>;
 
-function drawBorder(canvas: Canvas, from: Corner, to: Corner, border: Border): void {
+function drawBorder(canvas: Surface, from: Corner, to: Corner, border: Border): void {
 	const paint = { hex: border.colour };
 	if (border.style !== "double") {
 		const dashes = (DASHES[border.style] ?? []).map((length) => length * border.width);
@@ -30,7 +31,7 @@ function drawBorder(canvas: Canvas, from: Corner, to: Corner, border: Border): v
 }
 
 /** Draws the lines at the sides of an area, the middle of each on its edge, that reach to the outside of the others. */
-export function drawBorders(canvas: Canvas, area: Area, borders: Borders): void {
+export function drawBorders(canvas: Surface, area: Area, borders: Borders): void {
 	const half = (border: Border | null) => (border?.width ?? 0) / 2;
 	const { left, top } = area;
 	const [right, bottom] = [left + area.width, top + area.height];

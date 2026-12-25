@@ -1,21 +1,28 @@
 import type { Layout } from "./layout.ts";
-import type { Canvas } from "./pdf-canvas.ts";
-import type { PdfFonts } from "./pdf-fonts.ts";
-import type { PdfImages } from "./pdf-images.ts";
-import type { PdfLinks } from "./pdf-links.ts";
+import type { LinkTarget } from "./link-target.ts";
+import type { Area, Canvas } from "./pdf-canvas.ts";
 import type { PdfStructure } from "./pdf-structure.ts";
-import type { PdfTags } from "./pdf-tags.ts";
+import type { Tag } from "./pdf-tags.ts";
+import type { PlainText } from "./pdf-text.ts";
 
-/** What the pages of a document are drawn with. */
+/** What lines, shapes and areas are drawn on, in points from its top-left corner. */
+export type Surface = Pick<Canvas, "within" | "clipped" | "fillArea" | "line" | "path">;
+
+/** What the pages of a document are drawn with: on a sheet of a PDF, or on a sketch of one that the interface shows. */
 export interface Pen {
 	/** The sheet that is drawn on. */
-	readonly canvas: Canvas;
+	readonly canvas: Surface;
 	readonly layout: Layout;
-	readonly fonts: PdfFonts;
-	readonly images: PdfImages;
-	readonly tags: PdfTags;
 	readonly structure: PdfStructure;
-	readonly links: PdfLinks;
 	/** Whether tracked changes and comments show. */
 	readonly markup: boolean;
+	/** Draws what is part of an element, or what is no part of the text where that is undefined. Such drawing never holds other. */
+	mark(tag: Tag | undefined, draw: () => void): void;
+	write(text: PlainText): void;
+	/** What draws the picture at a path over an area, or undefined for one that is damaged or cannot be drawn. */
+	pictureAt(path: string): ((area: Area) => void) | undefined;
+	/** Has an area of the drawing lead somewhere. */
+	link(area: Area, target: LinkTarget, tag: Tag | undefined): void;
+	/** Remembers where a page of the document is drawn, by its place from 0. Its corner is that of the canvas now. */
+	startPage(place: number): void;
 }

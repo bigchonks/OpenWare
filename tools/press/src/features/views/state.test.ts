@@ -7,7 +7,7 @@ type Session = Awaited<ReturnType<typeof createSession>>;
 
 /** The commands that stay in Read Mode: they change nothing of the document, or close it. */
 const HARMLESS =
-	/^(open|save|file\.new|dialog\.settings|text\.(place|select|move)|select\.|object\.select|table\.select|edit\.(find-pane|search|find)|note\.(next|previous)-|tracking\.(mode|next$|previous|select)|review\.(word-count|next-misspelling|spelling-suggestions)|view\.)/;
+	/^(open|save|file\.(new|print)|dialog\.settings|text\.(place|select|move)|select\.|object\.select|table\.select|edit\.(find-pane|search|find)|note\.(next|previous)-|tracking\.(mode|next$|previous|select)|review\.(word-count|next-misspelling|spelling-suggestions)|view\.)/;
 
 let session: Session;
 

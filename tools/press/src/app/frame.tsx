@@ -18,6 +18,7 @@ import { linkActions, linking } from "../features/links/index.ts";
 import { pageSetupActions } from "../features/margins/index.ts";
 import { definingNumber, numberingActions } from "../features/numbering/index.ts";
 import { pageNumberActions } from "../features/page-numbers/index.ts";
+import { printAction, printing } from "../features/print/index.ts";
 import { rulerAction } from "../features/ruler-gridlines/index.ts";
 import { openSaveAs, requestSave, savingAs } from "../features/save/index.ts";
 import { spacingActions } from "../features/spacing/index.ts";
@@ -77,7 +78,7 @@ function fileActions(host: Host) {
 		shortcuts: ["F12"],
 		run: () => openSaveAs(),
 	};
-	return { start, open, save, saveUnder, exportUnder: exportAction() };
+	return { start, open, save, saveUnder, print: printAction(), exportUnder: exportAction() };
 }
 
 /** The Format menu's items, and all the actions that format text and paragraphs with a key. */
@@ -145,7 +146,7 @@ function isAsking(): boolean {
 	const isChanging = changingCells() !== null || linking() !== null;
 	const isDefining = definingBullet() || definingNumber();
 	const isSizing = insertingTable() || zooming();
-	const isWriting = savingAs() || exporting();
+	const isWriting = savingAs() || printing() || exporting();
 	return isWriting || isSizing || isChanging || isDefining || findTab() !== null;
 }
 

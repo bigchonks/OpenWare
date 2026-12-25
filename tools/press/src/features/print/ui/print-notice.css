@@ -1,0 +1,17 @@
+/* Over the workspace, clear of the status bar, while the browser prepares its own dialog. */
+.print-notice {
+	position: fixed;
+	inset-block-end: var(--openware-space-12);
+	inset-inline-end: var(--openware-space-4);
+	z-index: var(--openware-z-toast);
+	display: grid;
+	gap: var(--openware-space-2);
+	padding: var(--openware-space-3) var(--openware-space-4);
+	border: 1px solid var(--openware-border);
+	border-radius: var(--openware-radius);
+	background: var(--openware-surface);
+	color: var(--openware-text);
+	box-shadow: var(--openware-shadow);
+	/* The pointer goes through it to the text. */
+	pointer-events: none;
+}

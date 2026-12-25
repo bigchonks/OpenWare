@@ -1,0 +1,46 @@
+.define-dialog:has(.print-dialog__parts) {
+	inline-size: min(46rem, 100%);
+}
+
+.print-dialog__parts {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--openware-space-4);
+}
+
+.print-dialog__settings {
+	flex: 1 1 14rem;
+	display: grid;
+	align-content: start;
+	gap: var(--openware-space-3);
+	min-inline-size: 0;
+}
+
+/* The lists are as wide as the room they have, whatever their longest choice. */
+.print-dialog__settings :is(.field, select, [type="text"]) {
+	inline-size: 100%;
+	min-inline-size: 0;
+}
+
+.print-dialog__pages {
+	display: grid;
+	gap: var(--openware-space-1);
+}
+
+.print-dialog__pages small {
+	color: var(--openware-text-muted);
+}
+
+.print-dialog__markup {
+	display: flex;
+	align-items: center;
+	gap: var(--openware-space-2);
+}
+
+.print-dialog__markup:has(:disabled) {
+	color: var(--openware-text-subtle);
+}
+
+.print-dialog__markup input {
+	margin: 0;
+}

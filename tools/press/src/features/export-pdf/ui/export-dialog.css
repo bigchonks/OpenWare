@@ -63,8 +63,3 @@
 .export-dialog__pages small {
 	color: var(--openware-text-muted);
 }
-
-.export-dialog__progress {
-	display: grid;
-	gap: var(--openware-space-1);
-}

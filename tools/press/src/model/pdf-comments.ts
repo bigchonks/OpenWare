@@ -10,7 +10,7 @@ import { type Area, movedBy } from "./pdf-canvas.ts";
 import { markColour } from "./pdf-line.ts";
 import { drawPage } from "./pdf-page.ts";
 import type { Pen } from "./pdf-pen.ts";
-import { drawText, textWidth } from "./pdf-text.ts";
+import { textWidth } from "./pdf-text.ts";
 import { wrapText } from "./wrap-text.ts";
 
 /** The width of the margin that comments stand in, and of what is left free round and in their cards. */
@@ -41,7 +41,7 @@ interface CardLine {
 }
 
 /** A comment and its replies as they stand beside the page. */
-interface CommentCard {
+export interface CommentCard {
 	readonly thread: CommentThread;
 	readonly lines: readonly CardLine[];
 	readonly height: number;
@@ -83,18 +83,18 @@ export function commentCard(thread: CommentThread): CommentCard {
 
 /** Draws a card whose corner is that of the canvas. */
 function drawCard(pen: Pen, { thread, lines, height }: CommentCard): void {
-	const { canvas, fonts, layout, tags, structure } = pen;
+	const { canvas, layout, structure } = pen;
 	const area = { left: 0, top: 0, width: MARGIN - 2 * GAP, height };
 	const outline = `M0 0L${area.width} 0L${area.width} ${height}L0 ${height}Z`;
-	tags.mark(canvas, undefined, () => {
+	pen.mark(undefined, () => {
 		canvas.path(outline, { hex: PAPER }, { paint: { hex: BORDER }, width: EDGE });
 		const hex = markColour(layout.document, thread.first.author);
 		canvas.fillArea({ ...area, width: STRIPE }, { hex });
 	});
-	tags.mark(canvas, structure.ofComment(thread), () => {
+	pen.mark(structure.ofComment(thread), () => {
 		for (const { top, ...line } of lines) {
 			const place = { left: PADDING, baseline: top + BASELINE };
-			drawText(canvas, fonts, { ...line, ...place, size: SIZE });
+			pen.write({ ...line, ...place, size: SIZE });
 		}
 	});
 }
@@ -116,7 +116,7 @@ export function drawCommentedPage(
 	place: number,
 	{ page, cards }: { page: LaidPage; cards: readonly CommentCard[] },
 ): void {
-	const { canvas, layout, tags, links } = pen;
+	const { canvas, layout } = pen;
 	const shrunk = page.width / (page.width + MARGIN);
 	const whole: Area = { left: 0, top: 0, width: page.width / shrunk, height: page.height / shrunk };
 	const above = (whole.height - page.height) / 2;
@@ -125,14 +125,14 @@ export function drawCommentedPage(
 	const { tops, scale } = fitCards(wanted, { gap: GAP, room: whole.height });
 	canvas.within([shrunk, 0, 0, shrunk, 0, 0], () => {
 		const margin = { ...whole, left: page.width, width: MARGIN };
-		tags.mark(canvas, undefined, () => canvas.fillArea(margin, { hex: DESK }));
+		pen.mark(undefined, () => canvas.fillArea(margin, { hex: DESK }));
 		canvas.within(movedBy(0, above), () => {
-			links.addPage(place, canvas);
+			pen.startPage(place);
 			drawPage(pen, page);
 		});
 		for (const [at, { card, left, top, height }] of shown.entries()) {
 			const [cardTop, cardLeft] = [(tops[at] ?? 0) * scale, page.width + GAP];
-			tags.mark(canvas, undefined, () => {
+			pen.mark(undefined, () => {
 				const hex = markColour(layout.document, card.thread.first.author);
 				const look = { paint: { hex }, width: EDGE, dashes: [2, 2] };
 				const [bottom, edge] = [above + top + height, page.width - GAP];

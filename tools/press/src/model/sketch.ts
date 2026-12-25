@@ -1,0 +1,98 @@
+import { type FontFace, faceHolding } from "./fonts.ts";
+import type { Area, Corner, LineLook, Matrix, Paint } from "./pdf-canvas.ts";
+import type { Surface } from "./pdf-pen.ts";
+import { missingBox, type PlacedCharacter, type PlainText, placedCharacters } from "./pdf-text.ts";
+
+/** Characters of one font on one baseline, each at a place of its own. */
+interface TextMark {
+	readonly kind: "text";
+	text: string;
+	/** Where each of its UTF-16 units stands. */
+	readonly lefts: number[];
+	readonly baseline: number;
+	readonly face: FontFace;
+	readonly size: number;
+	readonly colour: string;
+}
+
+/** Something drawn on a sketch, in points. */
+export type Mark =
+	| { readonly kind: "group"; readonly matrix: Matrix; readonly marks: readonly Mark[] }
+	/** What shows of some marks inside an area. */
+	| { readonly kind: "window"; readonly area: Area; readonly marks: readonly Mark[] }
+	| {
+			readonly kind: "path";
+			readonly path: string;
+			readonly fill: Paint | undefined;
+			readonly outline: LineLook | undefined;
+	  }
+	| { readonly kind: "picture"; readonly path: string; readonly area: Area }
+	| TextMark;
+
+/** Keeps what is drawn on it as marks, which the interface shows, where a canvas writes it to a PDF. */
+export class Sketch implements Surface {
+	/** What is drawn so far, or inside the matrix or window that is drawn in now. */
+	marks: Mark[] = [];
+
+	within(matrix: Matrix, draw: () => void): void {
+		this.marks.push({ kind: "group", matrix, marks: this.drawnBy(draw) });
+	}
+
+	clipped(area: Area, draw: () => void): void {
+		this.marks.push({ kind: "window", area, marks: this.drawnBy(draw) });
+	}
+
+	fillArea({ left, top, width, height }: Area, fill: Paint): void {
+		const [right, bottom] = [left + width, top + height];
+		const path = `M${left} ${top}L${right} ${top}L${right} ${bottom}L${left} ${bottom}Z`;
+		this.path(path, fill, undefined);
+	}
+
+	line(from: Corner, to: Corner, look: LineLook): void {
+		this.path(`M${from.left} ${from.top}L${to.left} ${to.top}`, undefined, look);
+	}
+
+	path(path: string, fill: Paint | undefined, outline: LineLook | undefined): void {
+		this.marks.push({ kind: "path", path, fill, outline });
+	}
+
+	picture(path: string, area: Area): void {
+		this.marks.push({ kind: "picture", path, area });
+	}
+
+	/** Draws text at the places that its layout gives its characters, without its spaces. */
+	write(drawn: PlainText): void {
+		const { size, baseline, colour } = drawn;
+		let run: TextMark | undefined;
+		for (const placed of placedCharacters(drawn)) {
+			const { character, left } = placed;
+			if (character.trim() === "") continue;
+			const face = faceHolding(drawn.face, character);
+			if (face?.bytes === undefined) {
+				this.missing(drawn, placed);
+				continue;
+			}
+			if (run?.face !== face) {
+				run = { kind: "text", text: "", lefts: [], baseline, face, size, colour };
+				this.marks.push(run);
+			}
+			run.text += character;
+			run.lefts.push(...Array.from({ length: character.length }, () => left));
+		}
+	}
+
+	/** Draws a box for a character that no loaded font holds. */
+	private missing(drawn: PlainText, placed: PlacedCharacter): void {
+		const box = missingBox(drawn, placed);
+		if (box !== undefined) this.path(box.path, undefined, box.outline);
+	}
+
+	private drawnBy(draw: () => void): Mark[] {
+		const around = this.marks;
+		this.marks = [];
+		draw();
+		const drawn = this.marks;
+		this.marks = around;
+		return drawn;
+	}
+}

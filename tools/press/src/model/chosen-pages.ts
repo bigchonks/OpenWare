@@ -1,0 +1,127 @@
+import { t } from "../text.ts";
+import { currentDocument, selection } from "./document.ts";
+import { loadWantedFonts } from "./fonts.ts";
+import { type Layout, layOut } from "./layout.ts";
+import { type OpenDocument, openDocument } from "./open-document.ts";
+import { readPageList } from "./page-list.ts";
+import { type CommentCard, commentCard, drawCommentedPage } from "./pdf-comments.ts";
+import { drawPage } from "./pdf-page.ts";
+import type { Pen } from "./pdf-pen.ts";
+import type { PageSettings } from "./pdf-settings.ts";
+import { selectedDocument } from "./selected-document.ts";
+import type { Selection } from "./selection.ts";
+import { everyChange, settleChanges, settledSelection } from "./settle-changes.ts";
+import type { layOutSheet } from "./sheet-layout.ts";
+import { selectedPage } from "./state.ts";
+
+/** How often a layout is made again for the fonts it asks for. */
+const MOST_LAYOUTS = 6;
+
+/** A document with what is selected in it. */
+interface Source {
+	readonly document: OpenDocument;
+	readonly selected: Selection;
+}
+
+/** What sheets are drawn from: the document or the part of it that is selected on its pages, and the comments beside them. */
+export interface ChosenLayout {
+	readonly layout: Layout;
+	readonly cards: readonly CommentCard[];
+	readonly selected: Selection;
+}
+
+/** The document that is open, as if every change were accepted where changes do not show. */
+function sourceOf(markup: boolean): Source {
+	const [document, selected] = [currentDocument(), selection()];
+	if (markup) return { document, selected };
+	const settling = { ...everyChange(), accept: true };
+	const pack = settleChanges(document, settling);
+	if (pack === document.pack) return { document, selected };
+	const accepted = openDocument(pack);
+	return {
+		document: accepted,
+		selected: settledSelection(document, accepted, selected, settling),
+	};
+}
+
+/** Lays a document and the cards of its comments out once all the fonts they take are loaded. */
+async function settledLayout(document: OpenDocument, hasCards: boolean) {
+	const lay = () => ({
+		layout: layOut(document, false),
+		cards: hasCards ? document.comments.map(commentCard) : [],
+	});
+	for (let count = 1; count < MOST_LAYOUTS; count += 1) {
+		lay();
+		if (!(await loadWantedFonts())) break;
+	}
+	return lay();
+}
+
+/** Lays out what the settings take sheets from. Throws for a selection where nothing is selected. */
+export async function layOutChosen({
+	range,
+	markup,
+}: Pick<PageSettings, "range" | "markup">): Promise<ChosenLayout> {
+	const { document, selected } = sourceOf(markup);
+	const shown = range === "selection" ? selectedDocument(document, selected) : document;
+	if (shown === undefined) throw new Error(t("problem.nothing-selected"));
+	return { ...(await settledLayout(shown, markup)), selected };
+}
+
+/** The places, from 0, of the pages in the range of the settings, or undefined where they name none. */
+function placesIn(
+	{ layout, selected }: ChosenLayout,
+	{ range, pages }: PageSettings,
+): number[] | undefined {
+	if (range === "current") return [selectedPage(layout, selected) - 1];
+	if (range !== "pages") return [...layout.pages.keys()];
+	const sections = layout.pages.map(({ section }) => section);
+	return readPageList(pages, sections);
+}
+
+/** The places of the pages that the settings choose. Throws where there are none. */
+function chosenPlaces(chosen: ChosenLayout, settings: PageSettings): number[] {
+	const { parity } = settings;
+	const named = placesIn(chosen, settings);
+	if (named === undefined) {
+		throw new Error(t("problem.page-list", { count: chosen.layout.pages.length }));
+	}
+	const left = named.filter((place) => {
+		return parity === "all" || (place % 2 === 0) === (parity === "odd");
+	});
+	if (left.length === 0) throw new Error(t("problem.no-such-pages"));
+	return left;
+}
+
+/** The places of the pages that the settings choose, in groups that one sheet holds each. Throws where there are none. */
+export function chosenSheets(chosen: ChosenLayout, settings: PageSettings): number[][] {
+	const places = chosenPlaces(chosen, settings);
+	const { perSheet } = settings;
+	const count = Math.ceil(places.length / perSheet);
+	return Array.from({ length: count }, (_, at) => places.slice(at * perSheet, (at + 1) * perSheet));
+}
+
+function drawPlace(pen: Pen, place: number, cards: ChosenLayout["cards"]): void {
+	const page = pen.layout.pages[place];
+	if (page === undefined) return;
+	if (cards.length > 0) {
+		drawCommentedPage(pen, place, { page, cards });
+		return;
+	}
+	pen.startPage(place);
+	drawPage(pen, page);
+}
+
+/** Draws the pages of a sheet, by their places from 0, where its layout has them. */
+export function drawOnSheet(
+	pen: Pen,
+	pages: readonly number[],
+	sheet: ReturnType<typeof layOutSheet>,
+	cards: ChosenLayout["cards"],
+): void {
+	for (const [at, { left, top, scale }] of sheet.places.entries()) {
+		pen.canvas.within([scale, 0, 0, scale, left, top], () => {
+			drawPlace(pen, pages[at] ?? -1, cards);
+		});
+	}
+}

@@ -1,0 +1,40 @@
+.print-preview {
+	--print-preview-height: 24rem;
+	flex: 2 1 18rem;
+	display: grid;
+	align-content: start;
+	gap: var(--openware-space-2);
+	min-inline-size: 0;
+}
+
+.print-preview__desk {
+	display: grid;
+	place-items: center;
+	box-sizing: content-box;
+	block-size: var(--print-preview-height);
+	padding: var(--openware-space-3);
+	border: 1px solid var(--openware-border);
+	border-radius: var(--openware-radius);
+	background: var(--openware-surface-sunken);
+}
+
+/* As large as the room allows, whatever the sheet's shape. */
+.print-preview__sheet {
+	display: block;
+	aspect-ratio: var(--print-preview-ratio);
+	inline-size: min(100%, calc(var(--print-preview-height) * var(--print-preview-ratio)));
+	box-shadow: var(--openware-shadow);
+}
+
+.print-preview__pages {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: var(--openware-space-2);
+}
+
+.print-preview p {
+	margin: 0;
+	color: var(--openware-text-muted);
+	font-variant-numeric: tabular-nums;
+}

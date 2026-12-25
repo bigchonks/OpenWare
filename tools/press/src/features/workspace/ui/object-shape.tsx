@@ -1,34 +1,11 @@
-import { createUniqueId, For, type JSX, Show } from "solid-js";
+import { createUniqueId, type JSX, Show } from "solid-js";
 import { dashLengths } from "../../../model/dash-lengths.ts";
 import type { Drawing } from "../../../model/drawing.ts";
-import type { Gradient } from "../../../model/fill.ts";
 import { imageUrl } from "../../../model/image-url.ts";
 import { shapePath } from "../../../model/shape-path.ts";
-import { cssColour } from "../logic/css-colour.ts";
+import { cssColour } from "../../../shared/css-colour.ts";
+import { GradientPaint } from "../../../shared/ui/gradient-paint.tsx";
 import "./object-shape.css";
-
-/** A gradient that fills and lines name by `id`. */
-function GradientPaint(props: { id: string; gradient: Gradient }) {
-	const stops = () => (
-		<For each={props.gradient.stops}>
-			{(stop) => <stop offset={stop.position} style={{ "stop-color": cssColour(stop.colour) }} />}
-		</For>
-	);
-	return (
-		<Show
-			when={props.gradient.angle !== null}
-			fallback={
-				<radialGradient id={props.id} r="0.71">
-					{stops()}
-				</radialGradient>
-			}
-		>
-			<linearGradient id={props.id} gradientTransform={`rotate(${props.gradient.angle} 0.5 0.5)`}>
-				{stops()}
-			</linearGradient>
-		</Show>
-	);
-}
 
 /** What paints a fill or line: its gradient, its colour or nothing. */
 function paint(

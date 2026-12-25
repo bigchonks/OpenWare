@@ -14,7 +14,7 @@ import {
 } from "./pdf-canvas.ts";
 import { shownImage } from "./pdf-images.ts";
 import type { Pen } from "./pdf-pen.ts";
-import { drawText, textWidth } from "./pdf-text.ts";
+import { textWidth } from "./pdf-text.ts";
 import { shapePath } from "./shape-path.ts";
 
 /** The look of the place of an object that is not drawn. */
@@ -36,24 +36,25 @@ function outlineOf(line: DrawnLine, area: Area): LineLook | undefined {
 }
 
 /** Draws the place of an object, with its name in the middle. */
-function drawPlace({ canvas, fonts }: Pen, { name }: Drawing, area: Area): void {
+function drawPlace(pen: Pen, { name }: Drawing, area: Area): void {
+	const { canvas } = pen;
 	const { width, height } = area;
 	const face = faceFor({ font: "Inter", bold: false, italic: false });
 	canvas.path(shapePath({ geometry: "rect", width, height }), undefined, PLACE_LINE);
 	const left = (width - textWidth(name, face, PLACE_SIZE)) / 2;
 	const baseline = height / 2 + PLACE_SIZE / 3;
 	const look = { face, size: PLACE_SIZE, colour: "#000000" };
-	canvas.clipped(area, () => drawText(canvas, fonts, { text: name, ...look, left, baseline }));
+	canvas.clipped(area, () => pen.write({ text: name, ...look, left, baseline }));
 }
 
 /** Draws an object without its text: its picture, then its shape, filled and outlined. */
 function drawShape(pen: Pen, drawing: Drawing): void {
-	const { canvas, images } = pen;
+	const { canvas } = pen;
 	const { width, height, flipH, flipV } = drawing;
 	const area = { left: 0, top: 0, width, height };
 	const path = shownImage(drawing);
-	const image = path === null ? undefined : images.at(path);
-	if (isPlaceOnly(drawing) || (path !== null && image === undefined)) {
+	const drawImage = path === null ? undefined : pen.pictureAt(path);
+	if (isPlaceOnly(drawing) || (path !== null && drawImage === undefined)) {
 		drawPlace(pen, drawing, area);
 		return;
 	}
@@ -62,7 +63,7 @@ function drawShape(pen: Pen, drawing: Drawing): void {
 		...([flipH ? width : 0, flipV ? height : 0] as const),
 	];
 	canvas.within(flipped, () => {
-		if (image !== undefined) canvas.image(image, area);
+		drawImage?.(area);
 		canvas.path(shapePath(drawing), paintOf(drawing.fill, area), outlineOf(drawing.line, area));
 	});
 }
@@ -90,14 +91,14 @@ function turnedAs({ drawing, left, top }: PlacedObject): Matrix {
 
 /** Draws an object in its place on the page, then what `drawTexts` draws of its text. */
 export function drawObject(pen: Pen, placed: PlacedObject, drawTexts: () => void): void {
-	const { canvas, tags, structure, links } = pen;
+	const { canvas, structure } = pen;
 	const { drawing, anchored, left, top } = placed;
 	if (drawing.hidden) return;
 	const tag = structure.ofObject(anchored);
-	tags.mark(canvas, tag, () => drawDrawing(pen, drawing, { left, top }));
+	pen.mark(tag, () => drawDrawing(pen, drawing, { left, top }));
 	canvas.within(turnedAs(placed), () => {
 		drawTexts();
 		const { width, height, link } = drawing;
-		if (link !== null) links.add(canvas, { left, top, width, height }, link, tag);
+		if (link !== null) pen.link({ left, top, width, height }, link, tag);
 	});
 }

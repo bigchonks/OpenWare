@@ -9,9 +9,8 @@ import { linksIn, type TextLink } from "./links.ts";
 import type { AnchoredDrawing, OpenDocument } from "./open-document.ts";
 import type { LineFrame } from "./paragraph-frame.ts";
 import { drawBorders } from "./pdf-borders.ts";
-import { type Canvas, movedBy } from "./pdf-canvas.ts";
-import type { Pen } from "./pdf-pen.ts";
-import { drawText } from "./pdf-text.ts";
+import { movedBy } from "./pdf-canvas.ts";
+import type { Pen, Surface } from "./pdf-pen.ts";
 import { remembered } from "./remembered.ts";
 import type { ParagraphBlock } from "./stories.ts";
 
@@ -126,7 +125,7 @@ function drawDecoration({ canvas }: Pen, segment: Segment, baseline: number): vo
 	if (look.strike !== "none") lines(THROUGH, look.strike === "double");
 }
 
-function drawWave(canvas: Pen["canvas"], { look, left, width, size }: Segment, top: number): void {
+function drawWave(canvas: Surface, { look, left, width, size }: Segment, top: number): void {
 	const step = Math.max(1, size * 0.12);
 	const count = Math.min(2000, Math.ceil(width / step));
 	const points = Array.from({ length: count + 1 }, (_, at) => {
@@ -144,7 +143,7 @@ function drawSegment(pen: Pen, segment: Segment, baseline: number): void {
 		const { hex: colour } = look.colour;
 		const advances = segment.kind === "text" ? { advances: segment.advances } : {};
 		const place = { left, baseline: baseline - shift };
-		drawText(pen.canvas, pen.fonts, { text, face, size, colour, ...place, ...advances });
+		pen.write({ text, face, size, colour, ...place, ...advances });
 		drawDecoration(pen, segment, baseline - shift);
 	}
 	if (segment.kind === "tab" && leader !== "none") {
@@ -159,22 +158,22 @@ function drawSegment(pen: Pen, segment: Segment, baseline: number): void {
 
 /** Draws some segments of a line, and has them lead where their link does. */
 function drawStretch(pen: Pen, stretch: Stretch, { block, line }: LineBox): void {
-	const { canvas, tags, structure, links } = pen;
+	const { structure } = pen;
 	const { link, object, segments } = stretch;
 	const tag = link === undefined ? structure.ofText(block) : structure.ofLink(link);
 	// The place of an object in the order of the text is where the line comes to it.
 	if (object !== undefined) structure.ofObject(object);
-	tags.mark(canvas, tag, () => {
+	pen.mark(tag, () => {
 		for (const segment of segments) drawSegment(pen, segment, line.baseline);
 	});
 	const [first, last] = [segments[0], segments.at(-1)];
 	if (link === undefined || first === undefined || last === undefined) return;
 	const width = last.left + last.width - first.left;
-	links.add(canvas, { left: first.left, top: 0, width, height: line.height }, link, tag);
+	pen.link({ left: first.left, top: 0, width, height: line.height }, link, tag);
 }
 
 /** Draws the shading and borders of a line's paragraph. */
-function drawFrame(canvas: Canvas, frame: LineFrame, height: number): void {
+function drawFrame(canvas: Surface, frame: LineFrame, height: number): void {
 	const { start, end, above, below, fill, left, right, top, bottom } = frame;
 	const inside = { left: start, top: -above, width: end - start, height: above + height + below };
 	if (fill !== null) canvas.fillArea(inside, { hex: fill });
@@ -216,13 +215,13 @@ function drawBehind(pen: Pen, box: LineBox): void {
 function drawLabel(pen: Pen, label: Label, baseline: number): void {
 	const { text, left, width, look, face, image } = label;
 	const { size } = look;
-	const picture = image && pen.images.at(image);
-	if (picture) {
-		pen.canvas.image(picture, { left, top: baseline - size, width, height: size });
+	const drawPicture = image && pen.pictureAt(image);
+	if (drawPicture) {
+		drawPicture({ left, top: baseline - size, width, height: size });
 		return;
 	}
 	const { hex: colour } = look.colour;
-	drawText(pen.canvas, pen.fonts, { text, face, size, colour, left, baseline });
+	pen.write({ text, face, size, colour, left, baseline });
 }
 
 /** Draws the line that marks a change, under what is inserted or through what is deleted. */
@@ -235,11 +234,11 @@ function drawChange({ canvas }: Pen, area: ChangeArea, baseline: number): void {
 }
 
 function drawChanges(pen: Pen, placed: PlacedLine): void {
-	const { canvas, layout, tags } = pen;
+	const { canvas, layout } = pen;
 	const { baseline, height } = placed.box.line;
 	const areas = changeAreasIn(layout.document, placed);
 	if (areas.length === 0) return;
-	tags.mark(canvas, undefined, () => {
+	pen.mark(undefined, () => {
 		const left = barPlaceIn(layout, placed);
 		const paint = { hex: tokens["text-subtle"] ?? "#000000" };
 		canvas.line({ left, top: 0 }, { left, top: height }, { paint, width: MARK_WIDTH });
@@ -249,12 +248,12 @@ function drawChanges(pen: Pen, placed: PlacedLine): void {
 
 /** Draws a line of text in its place on the page. */
 export function drawLine(pen: Pen, placed: PlacedLine): void {
-	const { canvas, tags, structure } = pen;
+	const { canvas, structure } = pen;
 	const { block, label, line } = placed.box;
 	canvas.within(movedBy(placed.left, placed.top), () => {
-		tags.mark(canvas, undefined, () => drawBehind(pen, placed.box));
+		pen.mark(undefined, () => drawBehind(pen, placed.box));
 		if (label !== undefined) {
-			tags.mark(canvas, structure.ofLabel(block), () => drawLabel(pen, label, line.baseline));
+			pen.mark(structure.ofLabel(block), () => drawLabel(pen, label, line.baseline));
 		}
 		canvas.within(movedBy(line.left, 0), () => {
 			for (const stretch of stretchesOf(pen, placed)) drawStretch(pen, stretch, placed.box);

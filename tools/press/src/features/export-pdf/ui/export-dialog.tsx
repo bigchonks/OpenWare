@@ -1,8 +1,11 @@
-import { createSignal, createUniqueId, For, type JSX, Show } from "solid-js";
+import { createSignal, createUniqueId, For } from "solid-js";
+import { hasSelection } from "../../../model/document.ts";
 import { PAGE_RANGES, PARITIES } from "../../../model/pdf-settings.ts";
-import { PER_SHEET, SHEET_PAPERS } from "../../../model/sheet-layout.ts";
 import type { Host } from "../../../model/write-file.ts";
 import { DefineDialog } from "../../../shared/ui/define-dialog.tsx";
+import { ListSetting } from "../../../shared/ui/list-setting.tsx";
+import { PdfProgress } from "../../../shared/ui/pdf-progress.tsx";
+import { SheetSettings } from "../../../shared/ui/sheet-settings.tsx";
 import { t } from "../../../text.ts";
 import {
 	acceptExport,
@@ -10,7 +13,6 @@ import {
 	type ExportSettings,
 	exporting,
 	exportSettings,
-	hasSelection,
 	progress,
 } from "../state.ts";
 import "./export-dialog.css";
@@ -64,34 +66,6 @@ function RangeChoices(props: SettingsProps) {
 	);
 }
 
-/** A setting with a value from a list. */
-function ListSetting<Choice extends string | number>(props: {
-	label: string;
-	choices: readonly Choice[];
-	chosen: Choice;
-	nameOf: (choice: Choice) => string;
-	onChoose: (choice: Choice) => void;
-}): JSX.Element {
-	const choose = (index: number) => {
-		const choice = props.choices[index];
-		if (choice !== undefined) props.onChoose(choice);
-	};
-	return (
-		<label class="field">
-			{props.label}
-			<select onChange={(event) => choose(event.currentTarget.selectedIndex)}>
-				<For each={props.choices}>
-					{(choice) => (
-						<option value={choice} selected={choice === props.chosen}>
-							{props.nameOf(choice)}
-						</option>
-					)}
-				</For>
-			</select>
-		</label>
-	);
-}
-
 /** Which pages of the range are exported, and how they are put on sheets. */
 function PageOptions(props: SettingsProps) {
 	return (
@@ -104,20 +78,7 @@ function PageOptions(props: SettingsProps) {
 				nameOf={(parity) => t(`export.parity-${parity}`)}
 				onChoose={(parity) => props.onChange({ parity })}
 			/>
-			<ListSetting
-				label={t("export.per-sheet")}
-				choices={PER_SHEET}
-				chosen={props.settings.perSheet}
-				nameOf={String}
-				onChoose={(perSheet) => props.onChange({ perSheet })}
-			/>
-			<ListSetting
-				label={t("export.paper")}
-				choices={SHEET_PAPERS}
-				chosen={props.settings.paper}
-				nameOf={(paper) => (paper === "none" ? t("export.no-scaling") : paper)}
-				onChoose={(paper) => props.onChange({ paper })}
-			/>
+			<SheetSettings settings={props.settings} onChange={props.onChange} />
 		</fieldset>
 	);
 }
@@ -173,14 +134,7 @@ export function ExportDialog(props: { host: Host }) {
 				<PageOptions settings={settings()} onChange={change} />
 			</div>
 			<IncludedParts settings={settings()} onChange={change} />
-			<Show when={progress()}>
-				{(drawn) => (
-					<label class="export-dialog__progress">
-						{t("export.progress", { done: drawn().done, count: drawn().count })}
-						<progress value={drawn().done} max={drawn().count} />
-					</label>
-				)}
-			</Show>
+			<PdfProgress label={(drawn) => t("export.progress", { ...drawn })} />
 		</DefineDialog>
 	);
 }

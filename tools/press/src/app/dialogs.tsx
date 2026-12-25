@@ -6,6 +6,7 @@ import { ColoursDialog } from "../features/font/index.ts";
 import { ShowNotesDialog } from "../features/footnotes/index.ts";
 import { LinkDialog } from "../features/links/index.ts";
 import { DefineNumberDialog } from "../features/numbering/index.ts";
+import { PrintDialog, PrintNotice } from "../features/print/index.ts";
 import { requestSave, SaveAsDialog } from "../features/save/index.ts";
 import { CellsDialog } from "../features/table-rows/index.ts";
 import { InsertTableDialog } from "../features/tables/index.ts";
@@ -31,6 +32,8 @@ export function Dialogs(props: { host: Host }) {
 		<>
 			<SaveChangesDialog onSave={(next) => requestSave(props.host, next)} />
 			<SaveAsDialog host={props.host} />
+			<PrintDialog host={props.host} />
+			<PrintNotice />
 			<ExportDialog host={props.host} />
 			<ColoursDialog />
 			<DefineBulletDialog openware={props.host.openware} session={props.host.session} />

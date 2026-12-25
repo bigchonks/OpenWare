@@ -1,13 +1,12 @@
 import type { HeadlessFile } from "@openware/tool-sdk/headless";
 import { createSignal } from "solid-js";
 import { optionalFlag, optionalText } from "../../model/arguments.ts";
-import { type Arguments, Cancelled } from "../../model/command.ts";
-import { documentName, selection } from "../../model/document.ts";
+import type { Arguments } from "../../model/command.ts";
+import { documentName } from "../../model/document.ts";
 import { checkFileName, withoutExtension } from "../../model/file-name.ts";
-import { makePdf } from "../../model/make-pdf.ts";
 import type { MenuAction } from "../../model/menu-action.ts";
+import { cancelPdfJob, pdfProgress, runPdfJob } from "../../model/pdf-job.ts";
 import { type PdfSettings, pageSettings } from "../../model/pdf-settings.ts";
-import { isEmpty } from "../../model/selection.ts";
 import { type Host, writeFile } from "../../model/write-file.ts";
 import { t } from "../../text.ts";
 
@@ -30,47 +29,28 @@ export function exportSettings(options: Arguments): ExportSettings {
 	};
 }
 
-/** How many pages of an export are drawn, or null while none is made. */
-const [progress, setProgress] = createSignal<{ done: number; count: number } | null>(null);
 /** Whether the Export to PDF dialog is open. */
 const [exporting, setExporting] = createSignal(false);
-let isCancelled = false;
 
-export { exporting, progress };
+export { exporting, pdfProgress as progress };
 
 /** Makes a PDF of the document, which keeps its own name and type. */
 export async function exportPdf(options: Arguments): Promise<HeadlessFile> {
 	const { name, format: _, ...settings } = exportSettings(options);
 	checkFileName(name);
-	isCancelled = false;
-	setProgress({ done: 0, count: 1 });
-	try {
-		const bytes = await makePdf(settings, (done, count) => {
-			if (isCancelled) throw new Cancelled();
-			setProgress({ done, count });
-		});
-		if (isCancelled) throw new Cancelled();
-		return { name: `${name}.pdf`, bytes };
-	} finally {
-		setProgress(null);
-	}
-}
-
-/** Whether something is selected, which can be exported alone. */
-export function hasSelection(): boolean {
-	const selected = selection();
-	return selected.kind !== "text" || !isEmpty(selected);
+	const { bytes } = await runPdfJob(settings);
+	return { name: `${name}.pdf`, bytes };
 }
 
 /** Closes the dialog, and stops the export that it is making. */
 export function cancelExport(): void {
-	isCancelled = true;
+	cancelPdfJob();
 	setExporting(false);
 }
 
 /** Exports with the settings chosen in the dialog, which stays open on a problem. */
 export async function acceptExport(host: Host, settings: ExportSettings): Promise<void> {
-	if (progress() !== null) return;
+	if (pdfProgress() !== null) return;
 	if (await writeFile(host, { ...settings }, "application/pdf")) setExporting(false);
 }
 

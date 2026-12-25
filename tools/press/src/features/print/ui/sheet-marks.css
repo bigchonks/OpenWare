@@ -1,0 +1,7 @@
+/* Each character has a place of its own, so the font may join or move none. */
+.sheet-marks__text {
+	font-kerning: none;
+	font-variant-ligatures: none;
+	/* Small text else has its letters moved to whole pixels. */
+	text-rendering: geometricPrecision;
+}

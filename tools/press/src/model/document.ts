@@ -3,7 +3,7 @@ import { withHeaderAt } from "./blank-headers.ts";
 import { type OpenDocument, openDocument } from "./open-document.ts";
 import type { OfficePackage } from "./package.ts";
 import { isInBody } from "./places.ts";
-import { cursorAt, cursorPlace, type Selection } from "./selection.ts";
+import { cursorAt, cursorPlace, isEmpty, type Selection } from "./selection.ts";
 import { isTracking, savedTracking, setIsTracking } from "./tracking.ts";
 import { isReading, savedView, showView } from "./view.ts";
 import type { XmlElement } from "./xml.ts";
@@ -99,6 +99,12 @@ export function setMode(next: EditingMode): void {
 /** Whether nothing may change the document: while Viewing and in Read Mode. */
 export function isReadOnly(): boolean {
 	return isViewing() || isReading();
+}
+
+/** Whether something is selected, more than a place in the text. */
+export function hasSelection(): boolean {
+	const selected = selection();
+	return selected.kind !== "text" || !isEmpty(selected);
 }
 
 /** Whether the cursor is still where the last change left it. */

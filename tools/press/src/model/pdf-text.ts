@@ -12,7 +12,7 @@ import {
 } from "pdf-lib";
 import { rgbOf } from "./colour-maths.ts";
 import { advanceIn, type FontFace } from "./fonts.ts";
-import type { Canvas } from "./pdf-canvas.ts";
+import type { Canvas, LineLook } from "./pdf-canvas.ts";
 import type { PdfFonts } from "./pdf-fonts.ts";
 
 /** Text on one baseline. Lengths are points. */
@@ -47,6 +47,41 @@ export function textWidth(text: string, face: FontFace, size: number): number {
 	return [...text].reduce((total, character) => total + advanceIn(face, character) * size, 0);
 }
 
+/** A character of a text at its place on the baseline. */
+export interface PlacedCharacter {
+	readonly character: string;
+	readonly left: number;
+	/** How far the pen moves on after it. */
+	readonly advance: number;
+}
+
+/** The characters of a text that are drawn, each at the place that its layout gives it. */
+export function placedCharacters(drawn: PlainText): PlacedCharacter[] {
+	const { text, face, size, advances } = drawn;
+	const placed: PlacedCharacter[] = [];
+	let { left } = drawn;
+	let at = 0;
+	for (const character of text) {
+		const advance = advances?.[at] ?? advanceIn(face, character) * size;
+		if (!UNSEEN.test(character)) placed.push({ character, left, advance });
+		left += advance;
+		at += character.length;
+	}
+	return placed;
+}
+
+/** The box that stands for a character that no font holds, or undefined for one that leaves only room. */
+export function missingBox(
+	{ size, baseline, colour }: Pick<PlainText, "size" | "baseline" | "colour">,
+	{ character, left, advance }: PlacedCharacter,
+): { readonly path: string; readonly outline: LineLook } | undefined {
+	if (advance <= 0 || character.trim() === "") return undefined;
+	const [inset, height] = [size * 0.08, size * 0.7];
+	const [right, top] = [left + Math.max(inset, advance - inset), baseline - height];
+	const path = `M${left + inset} ${top}L${right} ${top}L${right} ${baseline}L${left + inset} ${baseline}Z`;
+	return { path, outline: { paint: { hex: colour }, width: size * 0.05 } };
+}
+
 /** Draws text at the places that its layout gives its characters. */
 class TextWriter {
 	private readonly canvas: Canvas;
@@ -61,25 +96,18 @@ class TextWriter {
 	}
 
 	write(): void {
-		const { text, face, size, advances, colour } = this.drawn;
-		let { left } = this.drawn;
-		let at = 0;
-		this.canvas.push(setFillingRgbColor(...rgbOf(colour)));
-		for (const character of text) {
-			const advance = advances?.[at] ?? advanceIn(face, character) * size;
-			if (!UNSEEN.test(character)) this.add(character, left, advance);
-			left += advance;
-			at += character.length;
-		}
+		this.canvas.push(setFillingRgbColor(...rgbOf(this.drawn.colour)));
+		for (const placed of placedCharacters(this.drawn)) this.add(placed);
 		this.flush();
 	}
 
-	private add(character: string, left: number, advance: number): void {
+	private add(placed: PlacedCharacter): void {
+		const { character, left } = placed;
 		const { face, size } = this.drawn;
 		const glyph = this.fonts.glyph(face, character);
 		if (glyph === undefined) {
 			this.flush();
-			this.missing(character, left, advance);
+			this.missing(placed);
 			return;
 		}
 		if (this.run?.font !== glyph.font) this.flush();
@@ -95,17 +123,13 @@ class TextWriter {
 	}
 
 	/** Draws a box for a character that no font holds, whose text is kept. */
-	private missing(character: string, left: number, advance: number): void {
-		if (advance <= 0 || character.trim() === "") return;
-		const { size, baseline, colour } = this.drawn;
-		const text = PDFHexString.fromText(character).toString();
+	private missing(placed: PlacedCharacter): void {
+		const box = missingBox(this.drawn, placed);
+		if (box === undefined) return;
+		const text = PDFHexString.fromText(placed.character).toString();
 		const start = [PDFName.of("Span"), `<</ActualText ${text}>>`];
-		const [inset, height] = [size * 0.08, size * 0.7];
-		const [right, top] = [left + Math.max(inset, advance - inset), baseline - height];
-		const box = `M${left + inset} ${top}L${right} ${top}L${right} ${baseline}L${left + inset} ${baseline}Z`;
-		const outline = { paint: { hex: colour }, width: size * 0.05 };
 		const operator = PDFOperator.of(PDFOperatorNames.BeginMarkedContentSequence, start);
-		this.canvas.marked(operator, () => this.canvas.path(box, undefined, outline));
+		this.canvas.marked(operator, () => this.canvas.path(box.path, undefined, box.outline));
 	}
 
 	private flush(): void {

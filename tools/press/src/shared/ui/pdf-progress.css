@@ -1,0 +1,4 @@
+.pdf-progress {
+	display: grid;
+	gap: var(--openware-space-1);
+}
