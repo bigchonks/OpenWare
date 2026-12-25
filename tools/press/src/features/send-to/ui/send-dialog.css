@@ -1,0 +1,16 @@
+.send-dialog {
+	inline-size: min(22rem, 100%);
+}
+
+.send-dialog__content {
+	display: grid;
+	gap: var(--openware-space-3);
+}
+
+.send-dialog h2 {
+	margin: 0;
+}
+
+.send-dialog button {
+	justify-self: end;
+}

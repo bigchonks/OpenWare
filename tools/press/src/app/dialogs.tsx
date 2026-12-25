@@ -8,6 +8,7 @@ import { LinkDialog } from "../features/links/index.ts";
 import { DefineNumberDialog } from "../features/numbering/index.ts";
 import { PrintDialog, PrintNotice } from "../features/print/index.ts";
 import { requestSave, SaveAsDialog } from "../features/save/index.ts";
+import { SendDialog } from "../features/send-to/index.ts";
 import { CellsDialog } from "../features/table-rows/index.ts";
 import { InsertTableDialog } from "../features/tables/index.ts";
 import { WordCountDialog } from "../features/word-count/index.ts";
@@ -37,6 +38,7 @@ export function Dialogs(props: { host: Host }) {
 			<PrintDialog host={props.host} />
 			<PrintNotice />
 			<ExportDialog host={props.host} />
+			<SendDialog />
 			<ColoursDialog />
 			<DefineBulletDialog openware={props.host.openware} session={props.host.session} />
 			<For each={SESSION_DIALOGS}>{(Dialog) => <Dialog session={props.host.session} />}</For>

@@ -11,15 +11,8 @@ import {
 } from "../../model/document.ts";
 import { allowedInName, checkFileName, withoutExtension } from "../../model/file-name.ts";
 import { readInline } from "../../model/inline.ts";
-import { contentTypeOf, withContentType, writePackage } from "../../model/package.ts";
-import { settledPackage } from "../../model/settled-package.ts";
+import { writeDocument } from "../../model/write-document.ts";
 import { type Host, writeFile } from "../../model/write-file.ts";
-
-/** The types a document is saved as, each with its main part's content type. */
-const MAIN_TYPES: Readonly<Record<DocumentFormat, string>> = {
-	docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml",
-	dotx: "application/vnd.openxmlformats-officedocument.wordprocessingml.template.main+xml",
-};
 
 export const FORMATS: readonly DocumentFormat[] = ["docx", "dotx"];
 
@@ -55,13 +48,9 @@ export function saveSettings(options: Arguments): { name: string; format: Docume
 export function saveDocument(options: Arguments): HeadlessFile {
 	const { name, format } = saveSettings(options);
 	checkFileName(name);
-	const { main } = currentDocument();
-	const pack = settledPackage();
-	const type = MAIN_TYPES[format];
-	const typed = contentTypeOf(pack, main) === type ? pack : withContentType(pack, main, type);
+	const { pack, bytes } = writeDocument(format);
 	const file = `${name}.${format}`;
-	const bytes = writePackage(typed);
-	markSaved(file, format, typed);
+	markSaved(file, format, pack);
 	return { name: file, bytes };
 }
 

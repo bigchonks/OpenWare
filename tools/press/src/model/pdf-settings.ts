@@ -28,6 +28,9 @@ export interface PdfSettings extends PageSettings {
 	readonly bookmarks: boolean;
 }
 
+/** What a PDF holds besides its pages unless the user chooses otherwise. */
+export const USUAL_PARTS = { properties: true, tags: true, bookmarks: false } as const;
+
 /** How many pages an argument puts on one sheet. Throws for a number that no sheet is cut into. */
 function perSheetArgument(args: Arguments): number {
 	const { perSheet = 1 } = args;

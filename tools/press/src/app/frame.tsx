@@ -28,6 +28,7 @@ import { printAction, printing } from "../features/print/index.ts";
 import { rotateMenu } from "../features/rotate/index.ts";
 import { rulerAction } from "../features/ruler-gridlines/index.ts";
 import { openSaveAs, requestSave, savingAs } from "../features/save/index.ts";
+import { sendToMenu } from "../features/send-to/index.ts";
 import { isShapeSelected, shapeMenu, shapesMenu } from "../features/shapes/index.ts";
 import { spacingActions } from "../features/spacing/index.ts";
 import {
@@ -91,7 +92,8 @@ function fileActions(host: Host) {
 		shortcuts: ["F12"],
 		run: () => openSaveAs(),
 	};
-	return { start, open, save, saveUnder, print: printAction(), exportUnder: exportAction() };
+	const saving = { save, saveUnder, sendTo: sendToMenu(host) };
+	return { start, open, ...saving, print: printAction(), exportUnder: exportAction() };
 }
 
 /** The Format menu's items, and all the actions that format text and paragraphs with a key. */

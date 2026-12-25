@@ -6,7 +6,7 @@ import { documentName } from "../../model/document.ts";
 import { checkFileName, withoutExtension } from "../../model/file-name.ts";
 import type { MenuAction } from "../../model/menu-action.ts";
 import { cancelPdfJob, pdfProgress, runPdfJob } from "../../model/pdf-job.ts";
-import { type PdfSettings, pageSettings } from "../../model/pdf-settings.ts";
+import { type PdfSettings, pageSettings, USUAL_PARTS } from "../../model/pdf-settings.ts";
 import { type Host, writeFile } from "../../model/write-file.ts";
 import { t } from "../../text.ts";
 
@@ -23,9 +23,9 @@ export function exportSettings(options: Arguments): ExportSettings {
 		name: optionalText(options, "name") ?? withoutExtension(documentName()),
 		format: "pdf",
 		...pageSettings(options),
-		properties: optionalFlag(options, "properties") ?? true,
-		tags: optionalFlag(options, "tags") ?? true,
-		bookmarks: optionalFlag(options, "bookmarks") ?? false,
+		properties: optionalFlag(options, "properties") ?? USUAL_PARTS.properties,
+		tags: optionalFlag(options, "tags") ?? USUAL_PARTS.tags,
+		bookmarks: optionalFlag(options, "bookmarks") ?? USUAL_PARTS.bookmarks,
 	};
 }
 

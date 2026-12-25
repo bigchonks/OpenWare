@@ -1,4 +1,4 @@
 id: press
 name: Press
-capabilities: [files.open, files.save, files.print, session.state, storage.scratch, ui.theme]
+capabilities: [files.open, files.save, files.send, files.print, session.state, storage.scratch, ui.theme]
 opens: [.docx, .dotx]

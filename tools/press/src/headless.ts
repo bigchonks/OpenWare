@@ -27,6 +27,7 @@ import { commands as printing } from "./features/print/state.ts";
 import { commands as turning } from "./features/rotate/state.ts";
 import { saveDocument, saveSettings } from "./features/save/state.ts";
 import { commands as selecting } from "./features/selection/state.ts";
+import { commands as sending } from "./features/send-to/state.ts";
 import { keepSession, restoreSession } from "./features/session/state.ts";
 import { isShapeSelected, commands as shaping } from "./features/shapes/state.ts";
 import { commands as spacing } from "./features/spacing/state.ts";
@@ -90,6 +91,7 @@ const COMMANDS = new Map<string, Command>(
 	Object.entries({
 		...workspace,
 		...printing,
+		...sending,
 		...selecting,
 		...text,
 		...clipping,

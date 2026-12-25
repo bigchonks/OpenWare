@@ -6,12 +6,9 @@ import { currentDocument, documentName, problem, setProblem } from "../../model/
 import { withoutExtension } from "../../model/file-name.ts";
 import type { MenuAction } from "../../model/menu-action.ts";
 import { cancelPdfJob, pdfProgress, runPdfJob } from "../../model/pdf-job.ts";
-import { type PageSettings, pageSettings } from "../../model/pdf-settings.ts";
+import { type PageSettings, pageSettings, USUAL_PARTS } from "../../model/pdf-settings.ts";
 import type { Host } from "../../model/write-file.ts";
 import { t } from "../../text.ts";
-
-/** What a printed PDF holds besides its pages, as Export to PDF has it at first. */
-const USUAL_PARTS = { properties: true, tags: true, bookmarks: false } as const;
 
 /** Whether the Print dialog is open. */
 const [printing, setPrinting] = createSignal(false);
