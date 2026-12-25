@@ -1,0 +1,16 @@
+.master-editor {
+	display: grid;
+	/* A page larger than the editor starts at its corner, so that all of it can be scrolled to. */
+	place-content: safe center;
+	min-inline-size: 0;
+	min-block-size: 0;
+	background: var(--openware-surface-sunken);
+}
+
+.master-editor:focus-visible {
+	outline-offset: -2px;
+}
+
+.master-editor > .slide-view {
+	box-shadow: var(--openware-shadow);
+}

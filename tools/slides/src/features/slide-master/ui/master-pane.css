@@ -1,0 +1,26 @@
+.master-pane__pattern {
+	position: relative;
+	flex: none;
+	padding: var(--openware-space-2);
+}
+
+/* Layouts are set in below their master. */
+.master-pane__pattern--layout {
+	margin-inline-start: var(--openware-space-5);
+}
+
+/* The option fills its pattern's place, and the picture lets clicks through to it. */
+.master-pane__option {
+	position: absolute;
+	inset: 0;
+}
+
+.master-pane__option:focus-visible {
+	outline-offset: -2px;
+}
+
+.master-pane__pattern > .slide-view {
+	position: relative;
+	z-index: 1;
+	pointer-events: none;
+}

@@ -64,6 +64,7 @@ export function openFile(file: HeadlessFile): void {
 export function statusText(): string {
 	if (presentation() === null) return "";
 	if (view() === "outline") return t("status.outline");
+	if (view() === "slide-master") return t("status.slide-master");
 	const key = view() === "notes-page" ? "status.notes" : "status.slide";
 	return t(key, { slide: currentPosition() ?? 0, count: slides().length });
 }

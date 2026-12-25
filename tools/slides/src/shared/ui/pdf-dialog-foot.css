@@ -1,0 +1,8 @@
+.pdf-dialog-foot__progress {
+	display: grid;
+	gap: var(--openware-space-2);
+}
+
+.pdf-dialog-foot__progress progress {
+	inline-size: 100%;
+}

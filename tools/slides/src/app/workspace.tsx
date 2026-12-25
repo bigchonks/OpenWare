@@ -3,6 +3,7 @@ import type { HeadlessSession } from "@openware/tool-sdk/headless";
 import { createSignal, Match, Show, Switch } from "solid-js";
 import { ClipboardKeys } from "../features/clipboard/index.ts";
 import { NotesText } from "../features/notes/index.ts";
+import { MasterEditor, MasterPane } from "../features/slide-master/index.ts";
 import {
 	hasNotesPane,
 	hasTaskPane,
@@ -69,6 +70,10 @@ export function Workspace(props: {
 					<div class="slides-workspace__whole">
 						<ReadingView session={props.session} slideView={SlideView} />
 					</div>
+				</Match>
+				<Match when={view() === "slide-master"}>
+					<MasterPane session={props.session} slideView={SlideView} />
+					<MasterEditor slideView={SlideView} />
 				</Match>
 				<Match when={view() === "normal" || view() === "outline"}>
 					<Show when={view() === "outline"} fallback={slidesPane(false)}>

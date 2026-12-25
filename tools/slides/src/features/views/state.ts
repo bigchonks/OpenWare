@@ -2,19 +2,18 @@ import type { SlidesWindowPart } from "@openware/tool-sdk/headless";
 import { batch, createSignal } from "solid-js";
 import { optionalFlag } from "../../model/arguments.ts";
 import { withNotesPage } from "../../model/change-notes.ts";
-import { forgetChosenShape } from "../../model/chosen-shape.ts";
 import type { Command, Commands } from "../../model/command.ts";
 import {
 	completePresentation,
 	currentPosition,
 	currentSlide,
 	documentPackage,
-	leaveSlide,
 	selectSlide,
 	slides,
 } from "../../model/document.ts";
+import { switchView } from "../../model/switch-view.ts";
 import { taskPane } from "../../model/task-pane.ts";
-import { notesShown, setView, type View, view } from "../../model/view.ts";
+import { notesShown, type View, view } from "../../model/view.ts";
 import { waitsIn } from "./logic/waits-in.ts";
 
 /** Whether Reading View has gone past the last slide, to the screen that ends the show. */
@@ -22,14 +21,12 @@ const [isAtEnd, setIsAtEnd] = createSignal(false);
 
 export { isAtEnd };
 
-/** Switches to a view, where nothing on the slide is selected yet. */
-function switchTo(next: View): void {
-	if (view() === next) return;
+/** Starts Reading View at the current slide. */
+function startReading(): void {
+	if (view() === "reading") return;
 	batch(() => {
-		leaveSlide();
-		forgetChosenShape();
 		setIsAtEnd(false);
-		setView(next);
+		switchView("reading");
 	});
 }
 
@@ -52,6 +49,7 @@ const WORKSPACE_PARTS: Readonly<Record<View, readonly SlidesWindowPart[]>> = {
 	"slide-sorter": ["slide-sorter"],
 	"notes-page": ["slide-editor"],
 	reading: ["reading-view"],
+	"slide-master": ["thumbnails", "slide-editor"],
 };
 
 /** Whether the notes pane shows below the slide editor. */
@@ -59,9 +57,9 @@ export function hasNotesPane(): boolean {
 	return notesShown() && (view() === "normal" || view() === "outline");
 }
 
-/** Whether the open task pane shows: Reading View has the workspace to itself. */
+/** Whether the open task pane shows: Reading View has the workspace to itself, and Slide Master view has no slide to format. */
 export function hasTaskPane(): boolean {
-	return taskPane() !== null && view() !== "reading";
+	return taskPane() !== null && !["reading", "slide-master"].includes(view());
 }
 
 /** The parts of the window that show now, from the top down. */
@@ -80,7 +78,7 @@ export function shownParts(): SlidesWindowPart[] {
 function readOn(): void {
 	const position = currentPosition() ?? 0;
 	const next = slides().findIndex((slide, index) => index >= position && !slide.hidden);
-	if (isAtEnd()) switchTo("normal");
+	if (isAtEnd()) switchView("normal");
 	else if (next === -1) setIsAtEnd(true);
 	else selectSlide(next + 1, "single");
 }
@@ -101,8 +99,8 @@ function inReading(run: () => void): Command {
 const reading: Command = {
 	run(args) {
 		const isOn = optionalFlag(args, "on") ?? true;
-		if (isOn) switchTo("reading");
-		else if (view() === "reading") switchTo("normal");
+		if (isOn) startReading();
+		else if (view() === "reading") switchView("normal");
 	},
 	disabled: () => currentSlide() === undefined && view() !== "reading",
 };
@@ -111,9 +109,9 @@ const reading: Command = {
 export const readingMoves = { next: inReading(readOn), previous: inReading(readBack) };
 
 export const commands: Commands = {
-	"view.normal": { run: () => switchTo("normal") },
-	"view.outline": { run: () => switchTo("outline") },
-	"view.slide-sorter": { run: () => switchTo("slide-sorter") },
-	"view.notes-page": { run: () => switchTo("notes-page") },
+	"view.normal": { run: () => switchView("normal") },
+	"view.outline": { run: () => switchView("outline") },
+	"view.slide-sorter": { run: () => switchView("slide-sorter") },
+	"view.notes-page": { run: () => switchView("notes-page") },
 	"view.reading": reading,
 };

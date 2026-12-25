@@ -1,0 +1,5 @@
+.check-field {
+	display: flex;
+	align-items: start;
+	gap: var(--openware-space-2);
+}

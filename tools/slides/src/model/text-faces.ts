@@ -15,6 +15,9 @@ export interface TextFace {
 	readonly font: Font;
 }
 
+/** The features that draw several characters as one, which the width of a line is measured without. */
+export const PLAIN_LETTERS = { liga: false, clig: false, calt: false };
+
 /** The fonts tried in turn for a character that a text's own font does not hold. */
 const FALLBACKS: readonly FontFamily[] = ["Inter", "Liberation Sans", "STIX Two Math"];
 

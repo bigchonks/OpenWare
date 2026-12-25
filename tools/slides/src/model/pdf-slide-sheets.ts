@@ -1,9 +1,9 @@
+import { type ColourMode, inColourMode } from "./colour-mode.ts";
 import type { NotesPage } from "./notes-page.ts";
-import type { DrawnObject } from "./objects.ts";
-import type { PdfCanvas } from "./pdf-canvas.ts";
 import type { Sheet, SheetSize } from "./pdf-sheet.ts";
-import { drawBehind, drawObjects, drawRules, drawSlide } from "./pdf-slide.ts";
+import { drawBehind, drawObjects, drawRules, drawSlide, type SlidePlace } from "./pdf-slide.ts";
 import type { DrawnSlide } from "./presentation.ts";
+import type { SheetCanvas } from "./sheet-canvas.ts";
 
 /** How slides are laid out on the pages of a handout. */
 export interface HandoutLayout {
@@ -22,6 +22,7 @@ export interface SlideLook {
 	readonly size: SheetSize;
 	/** Whether a thin border goes round each slide. */
 	readonly hasFrame: boolean;
+	readonly colour: ColourMode;
 }
 
 /** The columns and rows of a handout's page. Beside three slides are lines to write on. */
@@ -41,34 +42,39 @@ const GAP = 24;
 /** How many lines there are to write on beside a slide. */
 const RULES = 7;
 
+/** Draws a slide with the frame and in the colours of a look. */
+async function drawInLook(
+	canvas: SheetCanvas,
+	slide: DrawnSlide,
+	{ size, hasFrame, colour }: SlideLook,
+	place: Omit<SlidePlace, "hasFrame">,
+): Promise<void> {
+	await drawSlide(canvas, inColourMode(slide, colour), size, { ...place, hasFrame });
+}
+
 /** Pages that are a slide each. */
-export function slideSheets(slides: readonly DrawnSlide[], { size, hasFrame }: SlideLook): Sheet[] {
+export function slideSheets(slides: readonly DrawnSlide[], look: SlideLook): Sheet[] {
 	return slides.map((slide) => ({
-		size,
+		size: look.size,
 		slides: [slide],
-		draw: (canvas) => drawSlide(canvas, slide, size, { left: 0, top: 0, scale: 1, hasFrame }),
+		draw: (canvas) => drawInLook(canvas, slide, look, { left: 0, top: 0, scale: 1 }),
 	}));
 }
 
-/** Draws a slide's picture in the frame that the notes master gives it. */
-async function drawSlideImage(
-	canvas: PdfCanvas,
-	slide: DrawnSlide,
-	{ left, top, width }: DrawnObject,
-	{ size, hasFrame }: SlideLook,
-): Promise<void> {
-	await drawSlide(canvas, slide, size, { left, top, scale: width / size.width, hasFrame });
-}
-
 async function drawNotes(
-	canvas: PdfCanvas,
+	canvas: SheetCanvas,
 	{ slide, page, size }: { slide: DrawnSlide; page: NotesPage; size: SheetSize },
 	look: SlideLook,
 ): Promise<void> {
-	const backdrop = await drawBehind(canvas, page, size);
-	for (const object of page.objects) {
-		if (object.placeholder === "sldImg") await drawSlideImage(canvas, slide, object, look);
-		else await drawObjects(canvas, [object], backdrop);
+	const { objects, ...behind } = inColourMode(page, look.colour);
+	const backdrop = await drawBehind(canvas, behind, size);
+	for (const object of objects) {
+		if (object.placeholder === "sldImg") {
+			const { left, top, width } = object;
+			await drawInLook(canvas, slide, look, { left, top, scale: width / look.size.width });
+		} else {
+			await drawObjects(canvas, [object], backdrop);
+		}
 	}
 }
 
@@ -81,7 +87,7 @@ export function notesSheets(
 	return slides.flatMap((slide) => {
 		const page = slide.notesPage;
 		if (page === null) return [];
-		const draw = (canvas: PdfCanvas) => drawNotes(canvas, { slide, page, size }, look);
+		const draw = (canvas: SheetCanvas) => drawNotes(canvas, { slide, page, size }, look);
 		return [{ size, slides: [slide], draw }];
 	});
 }
@@ -96,12 +102,13 @@ function cellOf(index: number, { perPage, order }: HandoutLayout): readonly [num
 }
 
 async function drawHandout(
-	canvas: PdfCanvas,
+	canvas: SheetCanvas,
 	{ slides, size }: Pick<Sheet, "slides" | "size">,
-	{ size: slideSize, hasFrame }: SlideLook,
+	look: SlideLook,
 	layout: HandoutLayout,
 ): Promise<void> {
 	const { columns, rows } = GRIDS[layout.perPage];
+	const slideSize = look.size;
 	const width = (size.width - 2 * MARGIN - (columns - 1) * GAP) / columns;
 	const height = (size.height - 2 * MARGIN - (rows - 1) * GAP) / rows;
 	const scale = Math.min(width / slideSize.width, height / slideSize.height);
@@ -110,7 +117,7 @@ async function drawHandout(
 		const cell = { left: MARGIN + column * (width + GAP), top: MARGIN + row * (height + GAP) };
 		const left = cell.left + (width - slideSize.width * scale) / 2;
 		const top = cell.top + (height - slideSize.height * scale) / 2;
-		await drawSlide(canvas, slide, slideSize, { left, top, scale, hasFrame });
+		await drawInLook(canvas, slide, look, { left, top, scale });
 		if (layout.perPage !== 3) continue;
 		const beside = { left: cell.left + width + GAP, top, width, height: slideSize.height * scale };
 		await drawRules(canvas, beside, RULES);

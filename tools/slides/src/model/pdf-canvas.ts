@@ -32,34 +32,30 @@ import {
 	stroke,
 } from "pdf-lib";
 import { rgbOf } from "./colour-maths.ts";
-import type { DrawnFill } from "./fill.ts";
 import type { Piece } from "./laid-pieces.ts";
 import { inverted, joined, type Matrix } from "./matrix.ts";
-import { type OutlinePath, Pen } from "./outline-path.ts";
+import type { OutlinePath } from "./outline-path.ts";
 import { type GradientArea, gradientMask, gradientPattern, isSeeThrough } from "./pdf-gradient.ts";
 import type { PdfResources } from "./pdf-resources.ts";
 import type { PdfTags, TagKind } from "./pdf-tags.ts";
-
-/** What fills and lines are painted with. */
-export type Paint = Pick<DrawnFill, "colour" | "gradient">;
-
-/** How a line is drawn along a path. Lengths are points. */
-export interface Stroke {
-	readonly width: number;
-	readonly dashes?: readonly number[];
-	readonly cap?: number;
-	readonly join?: number;
-}
+import {
+	isPainted,
+	MITRE_LIMIT,
+	type Paint,
+	type Rectangle,
+	rectanglePath,
+	type SheetCanvas,
+	type Stroke,
+} from "./sheet-canvas.ts";
 
 /** What a page is drawn with. */
 export interface CanvasTools {
 	readonly resources: PdfResources;
 	/** The document's structure, or null for a PDF without tags. */
 	readonly tags: PdfTags | null;
+	/** Whether images are drawn without their colours. */
+	readonly isGrey: boolean;
 }
-
-/** How many times as long as the line is wide a mitred corner is at most. */
-const MITRE_LIMIT = 8;
 
 /** The operators that name a colour space and paint with a pattern, for filling and for stroking. */
 const PATTERN_OPERATORS = {
@@ -67,26 +63,10 @@ const PATTERN_OPERATORS = {
 	stroke: [PDFOperatorNames.StrokingColorspace, PDFOperatorNames.StrokingColorN],
 } as const;
 
-/** Whether a fill or line shows anything. */
-export function isPainted({ colour, gradient }: Paint): boolean {
-	return colour !== null || (gradient?.stops.length ?? 0) > 0;
-}
-
-/** The outline of a rectangle. */
-export function rectanglePath(left: number, top: number, width: number, height: number) {
-	return new Pen()
-		.polygon([
-			[left, top],
-			[left + width, top],
-			[left + width, top + height],
-			[left, top + height],
-		])
-		.path();
-}
-
 /** Draws on a page of a PDF, in points across and down from its top left. */
-export class PdfCanvas {
-	readonly resources: PdfResources;
+export class PdfCanvas implements SheetCanvas {
+	private readonly resources: PdfResources;
+	private readonly isGrey: boolean;
 	private readonly tags: PdfTags | null;
 	private readonly page: PDFPage;
 	/** Takes a point to its place in the page's own space, which counts up from the bottom left. */
@@ -94,9 +74,12 @@ export class PdfCanvas {
 	/** Whether what is drawn now is marked already, as what it is or as decoration. */
 	private isMarked = false;
 	private names = 0;
+	/** Whether an image has brought its colours to a page without any. */
+	private hasColours = false;
 
-	constructor(page: PDFPage, { resources, tags }: CanvasTools) {
+	constructor(page: PDFPage, { resources, tags, isGrey }: CanvasTools) {
 		this.page = page;
+		this.isGrey = isGrey;
 		this.resources = resources;
 		this.tags = tags;
 		this.matrix = [1, 0, 0, -1, 0, page.getHeight()];
@@ -231,15 +214,28 @@ export class PdfCanvas {
 		this.add(stroke(), popGraphicsState());
 	}
 
-	/** Draws a rectangle's outline in one colour. */
-	frame({ left, top, width, height }: Omit<GradientArea, "isPage">, hex: string, line: Stroke) {
-		const paint: Paint = { colour: { hex, theme: null, transparency: 0 }, gradient: null };
-		const area = { left, top, width, height, isPage: false };
-		this.stroke(rectanglePath(left, top, width, height), paint, area, line);
+	imageSize(path: string): Promise<PDFImage | undefined> {
+		return this.resources.image(path);
+	}
+
+	/** Ends the page: takes the colours of its images out where it is grey. All of it at once, as the edges of images blend with what is around them. */
+	async finish(): Promise<void> {
+		if (!this.hasColours) return;
+		const { width, height } = this.page.getSize();
+		await this.decoration(() =>
+			this.apart(() => {
+				this.setState("NoColours", this.page.doc.context.obj({ BM: "Saturation" }));
+				this.add(setFillingRgbColor(1, 1, 1));
+				this.trace(rectanglePath(0, 0, width, height));
+				this.add(PDFOperator.of(PDFOperatorNames.FillEvenOdd));
+			}),
+		);
 	}
 
 	/** Draws an image over a rectangle. */
-	image(image: PDFImage, { left, top, width, height }: Omit<GradientArea, "isPage">): void {
+	async image(path: string, { left, top, width, height }: Rectangle): Promise<void> {
+		const image = await this.resources.image(path);
+		if (image === undefined) return;
 		const name = PDFName.of(`Image${image.ref.objectNumber}`);
 		this.page.node.setXObject(name, image.ref);
 		this.add(
@@ -248,6 +244,7 @@ export class PdfCanvas {
 			drawObject(name),
 			popGraphicsState(),
 		);
+		this.hasColours = this.isGrey;
 	}
 
 	/** Writes a piece of text with its baseline starting at `x`, `y`. */

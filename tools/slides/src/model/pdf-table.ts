@@ -1,9 +1,9 @@
 import type { DrawnLine } from "./line.ts";
 import { moved } from "./matrix.ts";
 import { type PathPoint, Pen } from "./outline-path.ts";
-import { type PdfCanvas, rectanglePath } from "./pdf-canvas.ts";
 import { strokeOf } from "./pdf-shape.ts";
 import { drawText, heightForText } from "./pdf-text.ts";
+import { rectanglePath, type SheetCanvas } from "./sheet-canvas.ts";
 import type { DrawnCell, DrawnTable } from "./table.ts";
 import { shownCells } from "./table-cells.ts";
 
@@ -48,14 +48,13 @@ function frameOf(
 	};
 }
 
-async function drawFill(canvas: PdfCanvas, { fill }: DrawnCell, frame: CellFrame): Promise<void> {
+async function drawFill(canvas: SheetCanvas, { fill }: DrawnCell, frame: CellFrame): Promise<void> {
 	const { left, top, width, height } = frame;
 	canvas.fill(rectanglePath(left, top, width, height), fill, { ...frame, isPage: false });
-	const image = fill.image === null ? undefined : await canvas.resources.image(fill.image);
-	if (image !== undefined) canvas.image(image, frame);
+	if (fill.image !== null) await canvas.image(fill.image, frame);
 }
 
-function drawBorders(canvas: PdfCanvas, { borders }: DrawnCell, frame: CellFrame): void {
+function drawBorders(canvas: SheetCanvas, { borders }: DrawnCell, frame: CellFrame): void {
 	const { left, top, width, height } = frame;
 	const [right, bottom] = [left + width, top + height];
 	const edges: readonly (readonly [DrawnLine, PathPoint, PathPoint])[] = [
@@ -74,7 +73,7 @@ function drawBorders(canvas: PdfCanvas, { borders }: DrawnCell, frame: CellFrame
 }
 
 async function drawCellText(
-	canvas: PdfCanvas,
+	canvas: SheetCanvas,
 	{ text }: DrawnCell,
 	{ left, top, width, height }: CellFrame,
 ): Promise<void> {
@@ -86,7 +85,7 @@ async function drawCellText(
 
 /** Draws the text of a row's cells, which are headers in the first row of a table that has one. */
 async function drawRowText(
-	canvas: PdfCanvas,
+	canvas: SheetCanvas,
 	cells: readonly PlacedCell[],
 	hasHeaderRow: boolean,
 ): Promise<void> {
@@ -99,7 +98,7 @@ async function drawRowText(
 }
 
 /** Draws a table from its top left: its cells' fills, their borders over them, and then their text, row by row. */
-export async function drawTable(canvas: PdfCanvas, table: DrawnTable): Promise<void> {
+export async function drawTable(canvas: SheetCanvas, table: DrawnTable): Promise<void> {
 	const rows = await rowHeights(table);
 	const cells = shownCells(table).map((cell) => ({
 		cell,

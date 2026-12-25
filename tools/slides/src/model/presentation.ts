@@ -183,6 +183,18 @@ function ownObjects(pattern: Pattern): DrawnObject[] {
 	return pattern.objects.filter((object) => object.placeholder === null);
 }
 
+/** A slide master, or a layout of it, as Slide Master view draws it: with all its placeholders, over what a layout shows of its master. */
+export function drawnPattern(master: Master, layout: Layout | undefined): SlideDrawing {
+	const isMaster = layout === undefined;
+	const { objects, background } = layout ?? master;
+	return {
+		master,
+		objects,
+		behind: isMaster || !showsBehind(layout.root) ? [] : ownObjects(master),
+		background: background ?? master.background ?? NO_FILL,
+	};
+}
+
 /** The master's and layout's own objects that a slide with the layout has behind it. */
 function objectsBehind(layout: Layout, master: Master): DrawnObject[] {
 	const patterns = showsBehind(layout.root) ? [master, layout] : [layout];

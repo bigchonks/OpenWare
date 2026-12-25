@@ -1,13 +1,14 @@
-import { createEffect, createSignal, Show, untrack } from "solid-js";
+import { createSignal, untrack } from "solid-js";
 import { slides } from "../../../model/document.ts";
-import { HANDOUT_COUNTS } from "../../../model/pdf-slide-sheets.ts";
-import { PDF_CONTENTS } from "../../../model/write-pdf.ts";
+import { SHEET_CONTENTS } from "../../../model/sheets.ts";
 import { acceptOnEnter } from "../../../shared/accept-on-enter.ts";
+import { CheckField } from "../../../shared/ui/check-field.tsx";
 import { ChoiceField } from "../../../shared/ui/choice-field.tsx";
-import { DialogButtons } from "../../../shared/ui/dialog-buttons.tsx";
-import { DialogProblem } from "../../../shared/ui/dialog-problem.tsx";
+import { HandoutCountField } from "../../../shared/ui/handout-count-field.tsx";
+import { HandoutOrder } from "../../../shared/ui/handout-order.tsx";
 import { ModalDialog } from "../../../shared/ui/modal-dialog.tsx";
 import { NumberField } from "../../../shared/ui/number-field.tsx";
+import { PdfDialogFoot } from "../../../shared/ui/pdf-dialog-foot.tsx";
 import { RadioGroup } from "../../../shared/ui/radio-group.tsx";
 import { t } from "../../../text.ts";
 import {
@@ -22,9 +23,6 @@ import {
 	submitExportPdf,
 } from "../state.ts";
 import "./export-pdf-dialog.css";
-
-/** The fewest slides on a handout's page that run in an order to choose. */
-const LEAST_ORDERED = 4;
 
 /** What a group of fields shows, and how it changes some of it. */
 interface FieldsProps {
@@ -61,38 +59,22 @@ function RangeFields(props: FieldsProps) {
 
 /** What the pages hold, and how handouts lay the slides out. */
 function LayoutFields(props: FieldsProps) {
-	const isHandout = () => props.settings.what === "handouts";
 	return (
 		<>
 			<div class="export-pdf-dialog__pair">
 				<ChoiceField
 					label={t("export-pdf.what")}
 					value={props.settings.what}
-					choices={PDF_CONTENTS.map((value) => ({ value, label: t(`export-pdf.what-${value}`) }))}
+					choices={SHEET_CONTENTS.map((value) => ({ value, label: t(`export-pdf.what-${value}`) }))}
 					onChange={(what) => props.onChange({ what })}
 				/>
-				<ChoiceField
-					label={t("export-pdf.per-page")}
-					value={String(props.settings.perPage)}
-					choices={HANDOUT_COUNTS.map((count) => ({ value: String(count), label: String(count) }))}
-					disabled={!isHandout()}
-					onChange={(chosen) =>
-						props.onChange({
-							perPage: HANDOUT_COUNTS.find((count) => String(count) === chosen) ?? 6,
-						})
-					}
+				<HandoutCountField
+					value={props.settings.perPage}
+					disabled={props.settings.what !== "handouts"}
+					onChange={(perPage) => props.onChange({ perPage })}
 				/>
 			</div>
-			<RadioGroup
-				label={t("export-pdf.order")}
-				value={props.settings.order}
-				choices={[
-					{ value: "horizontal", label: t("export-pdf.order-horizontal") },
-					{ value: "vertical", label: t("export-pdf.order-vertical") },
-				]}
-				disabled={!isHandout() || props.settings.perPage < LEAST_ORDERED}
-				onChange={(order) => props.onChange({ order })}
-			/>
+			<HandoutOrder settings={props.settings} onChange={(order) => props.onChange({ order })} />
 		</>
 	);
 }
@@ -100,15 +82,12 @@ function LayoutFields(props: FieldsProps) {
 /** What else the PDF holds, each a checkbox. */
 function InclusionFields(props: FieldsProps) {
 	const box = (name: "frame" | "hidden" | "comments" | "properties" | "tags") => (
-		<label class="export-pdf-dialog__check">
-			<input
-				type="checkbox"
-				checked={props.settings[name]}
-				disabled={name === "hidden" && !slides().some(({ hidden }) => hidden)}
-				onChange={(event) => props.onChange({ [name]: event.currentTarget.checked })}
-			/>
-			{t(`export-pdf.${name}`)}
-		</label>
+		<CheckField
+			label={t(`export-pdf.${name}`)}
+			checked={props.settings[name]}
+			disabled={name === "hidden" && !slides().some(({ hidden }) => hidden)}
+			onChange={(checked) => props.onChange({ [name]: checked })}
+		/>
 	);
 	return (
 		<div class="export-pdf-dialog__checks">
@@ -121,20 +100,6 @@ function InclusionFields(props: FieldsProps) {
 	);
 }
 
-/** How far the export is, while it runs. */
-function Progress() {
-	return (
-		<Show when={exportProgress()}>
-			{(progress) => (
-				<label class="export-pdf-dialog__progress">
-					{t("export-pdf.progress")}
-					<progress max={progress().total} value={progress().drawn} />
-				</label>
-			)}
-		</Show>
-	);
-}
-
 /** The dialog's settings, which start as the open presentation gives them. */
 function ExportFields(props: { host: ExportHost }) {
 	const [settings, setSettings] = createSignal(untrack(exportSettings));
@@ -144,11 +109,6 @@ function ExportFields(props: { host: ExportHost }) {
 	const accept = () => {
 		if (!isExporting()) void submitExportPdf(props.host, settings());
 	};
-	let cancel: HTMLButtonElement | undefined;
-	createEffect(() => {
-		// The fields give the focus up while they are disabled.
-		if (isExporting()) cancel?.focus();
-	});
 	return (
 		<div class="export-pdf-dialog__settings" role="none" onKeyDown={acceptOnEnter(accept)}>
 			<fieldset class="export-pdf-dialog__fields" disabled={isExporting()}>
@@ -165,16 +125,13 @@ function ExportFields(props: { host: ExportHost }) {
 				<LayoutFields settings={settings()} onChange={change} />
 				<InclusionFields settings={settings()} onChange={change} />
 			</fieldset>
-			<Progress />
-			<DialogProblem text={exportProblem()} />
-			<DialogButtons>
-				<button type="button" class="primary" disabled={isExporting()} onClick={accept}>
-					{t("export-pdf.export")}
-				</button>
-				<button ref={cancel} type="button" onClick={cancelExportPdf}>
-					{t("dialog.cancel")}
-				</button>
-			</DialogButtons>
+			<PdfDialogFoot
+				progress={t("export-pdf.progress")}
+				problem={exportProblem()}
+				accept={t("export-pdf.export")}
+				onAccept={accept}
+				onCancel={cancelExportPdf}
+			/>
 		</div>
 	);
 }

@@ -9,7 +9,7 @@ import {
 	Show,
 } from "solid-js";
 import { Dynamic } from "solid-js/web";
-import { Tooltip } from "./tooltip.tsx";
+import { Tooltip } from "../shared/ui/tooltip.tsx";
 import "./popup-button.css";
 
 /** What a popup's button shows: its icon, or its name without one, then the arrow it may have. */

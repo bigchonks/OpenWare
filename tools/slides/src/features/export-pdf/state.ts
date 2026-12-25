@@ -12,10 +12,11 @@ import {
 	slides,
 } from "../../model/document.ts";
 import { baseName, fileNameOf } from "../../model/file-name.ts";
-import { HANDOUT_COUNTS, type HandoutCount } from "../../model/pdf-slide-sheets.ts";
+import { cancelPdf, pdfProgress, runPdfJob } from "../../model/pdf-job.ts";
 import type { DrawnSlide } from "../../model/presentation.ts";
+import { askedSheets, type SheetSettings } from "../../model/sheet-arguments.ts";
 import { suggestedName } from "../../model/suggested-name.ts";
-import { PDF_CONTENTS, type PdfOptions, writePdf } from "../../model/write-pdf.ts";
+import type { PdfOptions } from "../../model/write-pdf.ts";
 import { t } from "../../text.ts";
 
 /** Which slides an export holds. */
@@ -27,18 +28,14 @@ interface SlideRange {
 	readonly range: Range;
 	readonly from: number;
 	readonly to: number;
-	/** Whether hidden slides are among those of a range that is not chosen slide by slide. */
-	readonly hidden: boolean;
 }
 
 /** What the Export to PDF dialog holds. */
 export type ExportSettings = SlideRange &
-	Omit<PdfOptions, "positions"> & {
+	SheetSettings &
+	Pick<PdfOptions, "properties" | "tags"> & {
 		readonly name: string;
 	};
-
-/** How many slides a handout's page has when nobody says. */
-const USUAL_COUNT = 6;
 
 /** The first and last slide that arguments ask for. Throws when there are no such slides, naming the dialog's field. */
 function askedSlides(args: Arguments): Pick<SlideRange, "from" | "to"> {
@@ -49,32 +46,19 @@ function askedSlides(args: Arguments): Pick<SlideRange, "from" | "to"> {
 	return { from, to: asked(t("export-pdf.to"), args.to ?? most, from) };
 }
 
-/** How many slides of a handout arguments ask for on a page. Throws when no handout has as many. */
-function askedCount({ perPage = USUAL_COUNT }: Arguments): HandoutCount {
-	const count = HANDOUT_COUNTS.find((each) => each === perPage);
-	if (count !== undefined) return count;
-	throw new Error(t("problem.choice", { name: "perPage", choices: HANDOUT_COUNTS.join(", ") }));
-}
-
 /** The settings that arguments ask for, but for the name. Throws when they hold anything else. */
 function askedSettings(args: Arguments): Omit<ExportSettings, "name"> {
-	const flag = (name: string, usual: boolean) => optionalFlag(args, name) ?? usual;
 	return {
 		range: choice(args, "range", { choices: RANGES, usual: "all" }),
 		...askedSlides(args),
-		hidden: flag("hidden", false),
-		what: choice(args, "what", { choices: PDF_CONTENTS, usual: "slides" }),
-		perPage: askedCount(args),
-		order: choice(args, "order", { choices: ["horizontal", "vertical"], usual: "horizontal" }),
-		frame: flag("frame", false),
-		comments: flag("comments", false),
-		properties: flag("properties", true),
-		tags: flag("tags", true),
+		...askedSheets(args),
+		properties: optionalFlag(args, "properties") ?? true,
+		tags: optionalFlag(args, "tags") ?? true,
 	};
 }
 
 /** The positions of the slides in a range, from 1. A slide that is current or selected is in it even while it is hidden. */
-function positionsIn({ range, from, to, hidden }: SlideRange): number[] {
+function positionsIn({ range, from, to, hidden }: Omit<ExportSettings, "name">): number[] {
 	const isIn = {
 		all: () => true,
 		current: (position: number) => position === currentPosition(),
@@ -87,32 +71,12 @@ function positionsIn({ range, from, to, hidden }: SlideRange): number[] {
 	);
 }
 
-/** How far an export is. */
-interface ExportProgress {
-	readonly drawn: number;
-	readonly total: number;
-}
-
-/** How far the running export is, or null while none runs. */
-const [exportProgress, setExportProgress] = createSignal<ExportProgress | null>(null);
 /** Whether the Export to PDF dialog is open. */
 const [isExportOpen, setExportOpen] = createSignal(false);
 /** The problem the dialog shows. */
 const [exportProblem, setExportProblem] = createSignal<string | null>(null);
 
-export { exportProblem, exportProgress, isExportOpen };
-
-/** Whether the running export was cancelled. */
-let isCancelled = false;
-
-/** Shows how far the export is and lets the window answer meanwhile. Rejects once the export is cancelled. */
-async function showProgress(drawn: number, total: number): Promise<void> {
-	setExportProgress({ drawn, total });
-	await new Promise((resolve) => {
-		setTimeout(resolve, 0);
-	});
-	if (isCancelled) throw new Error(t("export-pdf.cancelled"));
-}
+export { exportProblem, isExportOpen, pdfProgress as exportProgress };
 
 /** Writes the open presentation as a PDF, which leaves it as it is and as unsaved as before. */
 export async function exportPdf(options: Arguments): Promise<HeadlessFile> {
@@ -122,13 +86,9 @@ export async function exportPdf(options: Arguments): Promise<HeadlessFile> {
 	const settings = askedSettings(options);
 	const positions = positionsIn(settings);
 	if (positions.length === 0) throw new Error(t("problem.nothing-to-export"));
-	isCancelled = false;
-	try {
-		const bytes = await writePdf(pack, { ...settings, positions }, showProgress);
-		return { name, bytes };
-	} finally {
-		setExportProgress(null);
-	}
+	const look = { colour: "colour", paper: "none" } as const;
+	const { bytes } = await runPdfJob(pack, { ...settings, ...look, positions });
+	return { name, bytes };
 }
 
 /** The values the Export to PDF dialog shows as it opens. */
@@ -144,7 +104,7 @@ export function openExportPdf(): void {
 
 /** Closes the dialog, and stops the export it started. */
 export function cancelExportPdf(): void {
-	isCancelled = true;
+	cancelPdf();
 	setExportOpen(false);
 }
 

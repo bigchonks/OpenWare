@@ -1,5 +1,5 @@
-import type { PdfCanvas } from "./pdf-canvas.ts";
 import type { DrawnSlide } from "./presentation.ts";
+import type { SheetCanvas } from "./sheet-canvas.ts";
 
 /** A page's size, in points. */
 export interface SheetSize {
@@ -12,5 +12,5 @@ export interface Sheet {
 	readonly size: SheetSize;
 	/** The slides whose comments follow it. */
 	readonly slides: readonly DrawnSlide[];
-	draw(canvas: PdfCanvas): Promise<void>;
+	draw(canvas: SheetCanvas): Promise<void>;
 }

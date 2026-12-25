@@ -16,7 +16,7 @@ import { element, withAttribute } from "./xml.ts";
 /** The views Slides has so far. */
 export type View = Extract<
 	SlidesView,
-	"normal" | "outline" | "slide-sorter" | "notes-page" | "reading"
+	"normal" | "outline" | "slide-sorter" | "notes-page" | "reading" | "slide-master"
 >;
 
 const [view, setView] = createSignal<View>("normal");
@@ -35,6 +35,7 @@ const OPENING_ZOOMS: Zooms = {
 	"slide-sorter": 100,
 	"notes-page": "fit",
 	reading: "fit",
+	"slide-master": "fit",
 };
 
 const [zooms, setZooms] = createSignal(OPENING_ZOOMS);
@@ -65,7 +66,7 @@ const VIEW_PROPERTIES = "ppt/viewProps.xml";
 const VIEW_PROPERTIES_TYPE =
 	"application/vnd.openxmlformats-officedocument.presentationml.viewProps+xml";
 
-/** The views a file remembers, as p:viewPr's lastView names them. Reading View is left as the file closes. */
+/** The views a file remembers, as p:viewPr's lastView names them. Reading View and Slide Master view are left as the file closes. */
 const SAVED_VIEWS: Readonly<Record<string, View>> = {
 	sldView: "normal",
 	outlineView: "outline",

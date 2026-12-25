@@ -20,7 +20,7 @@ export interface GradientArea {
 }
 
 /** The places that a gradient runs between, in the space that a matrix takes to its area. */
-interface GradientSpan {
+export interface GradientSpan {
 	readonly matrix: Matrix;
 	/** Two points, each with its radius for a gradient that spreads from the centre. */
 	readonly coords: number[];
@@ -45,7 +45,8 @@ function unitSquare({ left, top, width, height }: GradientArea): Matrix {
 	return [Math.max(width, LEAST_SIDE), 0, 0, Math.max(height, LEAST_SIDE), left, top];
 }
 
-function spanOf({ angle }: Gradient, area: GradientArea): GradientSpan {
+/** Where a gradient over an area runs. */
+export function gradientSpan({ angle }: Gradient, area: GradientArea): GradientSpan {
 	if (angle === null) return { matrix: unitSquare(area), coords: [0.5, 0.5, 0, 0.5, 0.5, CORNER] };
 	const radians = (angle * Math.PI) / 180;
 	const [across, down] = [Math.cos(radians), Math.sin(radians)];
@@ -108,7 +109,7 @@ export function gradientPattern(
 	area: GradientArea,
 	place: (matrix: Matrix) => Matrix,
 ): PDFDict {
-	const span = spanOf(gradient, area);
+	const span = gradientSpan(gradient, area);
 	return context.obj({
 		Type: "Pattern",
 		PatternType: 2,
@@ -124,7 +125,7 @@ export function isSeeThrough({ stops }: Gradient): boolean {
 
 /** The graphics state that lets through what a gradient over an area does, where it does. */
 export function gradientMask(context: PDFContext, gradient: Gradient, area: GradientArea): PDFDict {
-	const span = spanOf(gradient, area);
+	const span = gradientSpan(gradient, area);
 	const shading = shadingOf(context, gradient, span, { space: "DeviceGray", valueAt: opacityAt });
 	const operators = [
 		concatTransformationMatrix(...span.matrix),

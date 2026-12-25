@@ -28,6 +28,7 @@ import {
 	paragraphDialog,
 } from "../features/paragraph/index.ts";
 import { requestChange, requestPictures, takeOfferedPictures } from "../features/pictures/index.ts";
+import { openPrint, PrintDialog } from "../features/print/index.ts";
 import { requestSaveAs, SaveAsDialog, saveFile } from "../features/save/index.ts";
 import { ShapePicture } from "../features/shapes/index.ts";
 import { isShowing, SlideShow } from "../features/show/index.ts";
@@ -119,6 +120,16 @@ function exportMenu(isDisabled: (command: string) => boolean): Submenu {
 			unavailable(t("file.export-jpeg")),
 			unavailable(t("file.export-gif")),
 		],
+	};
+}
+
+/** The action that opens the Print dialog. */
+function printAction(isDisabled: (command: string) => boolean): MenuAction {
+	return {
+		label: t("file.print"),
+		shortcut: "Ctrl+P",
+		disabled: isDisabled("file.print"),
+		run: openPrint,
 	};
 }
 
@@ -1141,7 +1152,7 @@ function viewMenu(
 		choice("slide-sorter"),
 		choice("notes-page"),
 		choice("reading"),
-		unavailable(t("view.slide-master")),
+		choice("slide-master"),
 		unavailable(t("view.handout-master")),
 		unavailable(t("view.notes-master")),
 		unavailable(t("view.ruler")),
@@ -1154,6 +1165,30 @@ function viewMenu(
 		unavailable(t("view.greyscale")),
 		unavailable(t("view.black-and-white")),
 		...Object.values(zoom),
+	];
+}
+
+/** What the Slide Master menu offers, in Slide Master view. */
+function slideMasterMenu(host: Host, isDisabled: (command: string) => boolean): MenuEntry[] {
+	return [
+		unavailable(t("master.insert-master")),
+		unavailable(t("master.insert-layout")),
+		unavailable(t("master.delete")),
+		unavailable(t("master.rename")),
+		unavailable(t("master.preserve")),
+		unavailable(t("master.layout")),
+		unavailable(t("master.insert-placeholder")),
+		unavailable(t("master.title")),
+		unavailable(t("master.footers")),
+		unavailable(t("design.themes")),
+		unavailable(t("design.colours")),
+		unavailable(t("design.fonts")),
+		unavailable(t("design.effects")),
+		unavailable(t("design.background-styles")),
+		unavailable(t("master.hide-graphics")),
+		unavailable(t("design.format-background")),
+		unavailable(t("design.slide-size")),
+		{ label: t("master.close"), ...commandRunner(host, isDisabled)("master.close") },
 	];
 }
 
@@ -1228,6 +1263,7 @@ function Dialogs(props: { host: Host }) {
 			<SaveChangesDialog host={props.host} />
 			<SaveAsDialog host={props.host} />
 			<ExportPdfDialog host={props.host} onClosed={focusText} />
+			<PrintDialog host={props.host} onClosed={focusText} />
 			<ColoursDialog />
 			<ParagraphDialog session={props.host.session} onClosed={focusText} />
 			<InsertTableDialog session={props.host.session} onClosed={focusText} />
@@ -1246,6 +1282,7 @@ function Dialogs(props: { host: Host }) {
 
 /** The menus of the menu bar, in order. */
 const MENUS = [
+	"slide-master",
 	"file",
 	"edit",
 	"slide",
@@ -1260,7 +1297,7 @@ const MENUS = [
 	"table",
 ] as const;
 
-/** The menu bar, given what each menu offers, or null for one whose object is not selected. */
+/** The menu bar, given what each menu offers, or null for one whose object is not selected or whose view does not show. */
 function MenuBar(props: { menus: Record<(typeof MENUS)[number], readonly MenuEntry[] | null> }) {
 	const shown = createMemo(() => MENUS.filter((name) => props.menus[name] !== null));
 	return (
@@ -1383,6 +1420,7 @@ function frameActions(
 	const pressed = createMemo(() => new Set(state().pressed));
 	return {
 		files: createMemo(() => fileActions(host, isDisabled)),
+		print: createMemo(() => printAction(isDisabled)),
 		slides: createMemo(() => slideActions(host, isDisabled)),
 		edits: createMemo(() => editActions(host, state().history, isDisabled)),
 		text: createMemo(() => textActions(host, pressed(), isDisabled)),
@@ -1424,12 +1462,13 @@ function frameShortcuts(
 	selectAll: MenuAction,
 	isDisabled: (command: string) => boolean,
 ): Shortcut[] {
-	const { files, slides, edits, text, alignments, arranging, notes, zoom, show } = actions;
+	const { files, print, slides, edits, text, alignments, arranging, notes, zoom, show } = actions;
 	const keys = [
 		...actionsIn(files(), text().font, text().lists, alignments()),
 		...frameKeys(host, { arranging: arranging(), edits: edits(), zoom: zoom() }, isDisabled),
 		...show().keys,
 		slides().add,
+		print(),
 		selectAll,
 		notes(),
 	];
@@ -1442,7 +1481,7 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Slid
 	const state = createMemo(() => props.session.state());
 	const isDisabled = disabledTest(state);
 	const actions = frameActions(host, state, isDisabled);
-	const { files, slides, edits, text, alignments, arranging, paints } = actions;
+	const { files, print, slides, edits, text, alignments, arranging, paints } = actions;
 	const { shapes, textBox, pictures, picture, notes, zoom, show } = actions;
 	const formats = () =>
 		formatMenu(host, { text: text(), alignments: alignments(), paints: paints() }, isDisabled);
@@ -1457,7 +1496,8 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Slid
 			<div class="slides-frame__editor" inert={isShowing()}>
 				<MenuBar
 					menus={{
-						file: [...Object.values(files()), exportMenu(isDisabled)],
+						"slide-master": view() === "slide-master" ? slideMasterMenu(host, isDisabled) : null,
+						file: [...Object.values(files()), exportMenu(isDisabled), print()],
 						edit: editMenu(edits(), selectAll()),
 						slide: Object.values(slides()),
 						format: formats(),

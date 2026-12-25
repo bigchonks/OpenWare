@@ -22,11 +22,17 @@ import { commands as order } from "./features/order/state.ts";
 import { commands as outline } from "./features/outline/state.ts";
 import { commands as paragraph, pressedAlignments } from "./features/paragraph/state.ts";
 import { commands as pictures } from "./features/pictures/state.ts";
+import { commands as print } from "./features/print/state.ts";
 import { commands as rotate } from "./features/rotate/state.ts";
 import { commands as save, savePresentation } from "./features/save/state.ts";
 import { commands as selection } from "./features/selection/state.ts";
 import { commands as shapes } from "./features/shapes/state.ts";
 import { resetShow, showCommands, showState, waitsForShow } from "./features/show/state.ts";
+import {
+	isMasterView,
+	masterState,
+	commands as slideMaster,
+} from "./features/slide-master/state.ts";
 import { commands as slides } from "./features/slides/state.ts";
 import { commands as tables } from "./features/tables/state.ts";
 import { fitChangedText, commands as text, textFrames } from "./features/text/state.ts";
@@ -73,7 +79,8 @@ export type SlidesSessionState = DocumentState & {
 	readonly history: SlidesHistory;
 	/** The running slide show, or null while none runs. */
 	readonly show: SlidesShow | null;
-} & ReturnType<typeof fontState>;
+} & ReturnType<typeof fontState> &
+	ReturnType<typeof masterState>;
 
 /** How Repeat runs the last command again. */
 const RUNNER: Runner = {
@@ -95,6 +102,7 @@ const COMMANDS = new Map<string, Command>(
 		...save,
 		save: { ...save.save, run: saveFile },
 		...workspace,
+		...print,
 		...selection,
 		...clipboard,
 		...slides,
@@ -116,6 +124,7 @@ const COMMANDS = new Map<string, Command>(
 		...tables,
 		...themes,
 		...views,
+		...slideMaster,
 		...notes,
 		...zoom,
 		...animations,
@@ -150,8 +159,10 @@ function state(): SlidesSessionState {
 	const { fontBoxes, pressed } = fontState();
 	return {
 		...documentState(statusText()),
+		...masterState(),
 		disabled: disabledCommands(),
 		menus: [
+			...(isMasterView() ? [t("menu.slide-master")] : []),
 			t("menu.file"),
 			t("menu.edit"),
 			t("menu.slide"),

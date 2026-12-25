@@ -1,9 +1,9 @@
 import type { LucideProps } from "lucide-solid";
 import { type Component, Show } from "solid-js";
 import { Dynamic } from "solid-js/web";
+import { Tooltip } from "../shared/ui/tooltip.tsx";
 import { t } from "../text.ts";
 import type { MenuAction } from "./menu-list.tsx";
-import { Tooltip } from "./tooltip.tsx";
 import "./icon-button.css";
 
 /** A toolbar button showing an action's icon, with a tooltip giving its name and shortcut. One that switches something reads as pressed while it is on. */

@@ -1,6 +1,6 @@
 import type { PlacedPiece } from "./laid-pieces.ts";
 import { type Matrix, moved, turned } from "./matrix.ts";
-import { type PdfCanvas, rectanglePath } from "./pdf-canvas.ts";
+import { rectanglePath, type SheetCanvas } from "./sheet-canvas.ts";
 import type { DrawnText } from "./text.ts";
 import { type LaidLine, layOutText, pictureTop } from "./text-layout.ts";
 
@@ -21,7 +21,7 @@ const TURNED: ReadonlySet<string> = new Set(["vert", "eaVert", "vert270"]);
 const FREE_ABOVE: Readonly<Record<string, number>> = { ctr: 0.5, b: 1 };
 
 function drawRule(
-	canvas: PdfCanvas,
+	canvas: SheetCanvas,
 	{ x, width, face, format }: PlacedPiece,
 	middle: number,
 ): void {
@@ -32,7 +32,7 @@ function drawRule(
 	canvas.fill(path, { colour: format.colour, gradient: null }, area);
 }
 
-async function drawPiece(canvas: PdfCanvas, piece: PlacedPiece, baseline: number): Promise<void> {
+async function drawPiece(canvas: SheetCanvas, piece: PlacedPiece, baseline: number): Promise<void> {
 	await canvas.text(piece, piece.x, baseline);
 	const { format, face } = piece;
 	const ems = (units: number) => (units / face.font.unitsPerEm) * format.size;
@@ -40,19 +40,19 @@ async function drawPiece(canvas: PdfCanvas, piece: PlacedPiece, baseline: number
 	if (format.isStruck) drawRule(canvas, piece, baseline - ems(face.font.xHeight) / 2);
 }
 
-async function drawBulletPicture(canvas: PdfCanvas, line: LaidLine): Promise<void> {
+async function drawBulletPicture(canvas: SheetCanvas, line: LaidLine): Promise<void> {
 	const { picture } = line;
-	const image = picture === null ? undefined : await canvas.resources.image(picture.path);
-	if (picture === null || image === undefined) return;
-	const scale = picture.side / Math.max(image.width, image.height);
-	const [width, height] = [image.width * scale, image.height * scale];
+	const size = picture === null ? undefined : await canvas.imageSize(picture.path);
+	if (picture === null || size === undefined) return;
+	const scale = picture.side / Math.max(size.width, size.height);
+	const [width, height] = [size.width * scale, size.height * scale];
 	const top = pictureTop(line, picture) + (picture.side - height) / 2;
-	canvas.image(image, { left: picture.x, top, width, height });
+	await canvas.image(picture.path, { left: picture.x, top, width, height });
 }
 
 /** Draws lines of a text, each paragraph's as one element of `role`. */
 export async function drawLines(
-	canvas: PdfCanvas,
+	canvas: SheetCanvas,
 	lines: readonly LaidLine[],
 	role: string,
 ): Promise<void> {
@@ -86,7 +86,7 @@ function marginsOf({ margins, direction }: DrawnText) {
 }
 
 /** Draws the text of an object, or of a table's cell, in its box. */
-export async function drawText(canvas: PdfCanvas, text: DrawnText, box: TextBox): Promise<void> {
+export async function drawText(canvas: SheetCanvas, text: DrawnText, box: TextBox): Promise<void> {
 	const { start, end, above, below } = marginsOf(text);
 	const isTurned = TURNED.has(text.direction);
 	const [length, depth] = isTurned ? [box.height, box.width] : [box.width, box.height];

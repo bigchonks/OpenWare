@@ -1,0 +1,38 @@
+.print-dialog {
+	inline-size: min(54rem, calc(100vw - 2 * var(--openware-space-4)));
+}
+
+.print-dialog__columns {
+	display: grid;
+	grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+	gap: var(--openware-space-5);
+}
+
+.print-dialog__settings {
+	display: grid;
+	align-content: start;
+	gap: var(--openware-space-4);
+}
+
+.print-dialog__fields {
+	display: grid;
+	gap: var(--openware-space-4);
+	min-inline-size: 0;
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+
+.print-dialog__pair,
+.print-dialog__checks {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: var(--openware-space-2) var(--openware-space-4);
+}
+
+/* In a narrow window the settings lie below the preview. */
+@media (width < 40rem) {
+	.print-dialog__columns {
+		grid-template-columns: minmax(0, 1fr);
+	}
+}

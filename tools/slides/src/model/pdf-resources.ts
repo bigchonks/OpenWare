@@ -6,10 +6,7 @@ import type { OfficePackage } from "./package.ts";
 import { pictureSize } from "./picture-size.ts";
 import { type PictureType, pictureType } from "./picture-type.ts";
 import { sizedSvg } from "./svg-root.ts";
-import type { TextFace } from "./text-faces.ts";
-
-/** The features that draw several characters as one, which the width of a line is measured without. */
-const PLAIN_LETTERS = { liga: false, clig: false, calt: false };
+import { PLAIN_LETTERS, type TextFace } from "./text-faces.ts";
 
 /** The longest side in pixels of an SVG picture drawn for a PDF. */
 const DRAWN_SIDE = 2400;

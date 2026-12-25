@@ -1,0 +1,44 @@
+.page-preview {
+	display: grid;
+	align-content: start;
+	gap: var(--openware-space-3);
+	min-inline-size: 0;
+}
+
+/* As high as any page is drawn, so that the dialog keeps its size as the pages change. */
+.page-preview__room {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	place-items: center;
+	padding-inline: var(--openware-space-3);
+	background: var(--openware-surface-sunken);
+	border-radius: var(--openware-radius);
+}
+
+.page-preview__page {
+	max-inline-size: 100%;
+	box-shadow: var(--openware-shadow);
+}
+
+.page-preview__none {
+	margin: 0;
+	color: var(--openware-text-muted);
+}
+
+.page-preview__pages {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: var(--openware-space-3);
+}
+
+/* Above its button, as a dialog cuts off what lies below it. */
+.page-preview .icon-button__tooltip {
+	inset-block: auto calc(100% + var(--openware-space-1));
+}
+
+.page-preview__number {
+	min-inline-size: 7rem;
+	margin: 0;
+	text-align: center;
+}

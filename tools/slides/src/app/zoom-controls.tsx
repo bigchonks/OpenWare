@@ -3,10 +3,10 @@ import { createUniqueId } from "solid-js";
 import { ZoomSlider } from "../features/zoom/index.ts";
 import type { Session } from "../model/session.ts";
 import { currentZoom } from "../model/zoom.ts";
+import { Tooltip } from "../shared/ui/tooltip.tsx";
 import { t } from "../text.ts";
 import { IconButton } from "./icon-button.tsx";
 import type { MenuAction } from "./menu-list.tsx";
-import { Tooltip } from "./tooltip.tsx";
 import "./zoom-controls.css";
 
 /** The status bar's zoom: the buttons around the slider, the zoom in per cent, which opens the Zoom dialog, and the button that fits the slide. */

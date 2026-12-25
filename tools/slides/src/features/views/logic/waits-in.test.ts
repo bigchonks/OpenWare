@@ -10,6 +10,15 @@ it("keeps the commands of a slide's objects for the views with a slide editor", 
 	expect(waitsIn("slide-sorter", "slide.duplicate")).toBe(false);
 });
 
+it("leaves only the masters, views and files on in Slide Master view", () => {
+	for (const command of ["save", "file.new", "view.normal", "master.close"]) {
+		expect(waitsIn("slide-master", command), command).toBe(false);
+	}
+	for (const command of ["slide.new", "text.bold", "shape.draw", "show.from-current"]) {
+		expect(waitsIn("slide-master", command), command).toBe(true);
+	}
+});
+
 it("leaves only moving, views and files on in Reading View", () => {
 	for (const command of ["save", "file.new", "view.normal", "show.next", "slide.select"]) {
 		expect(waitsIn("reading", command), command).toBe(false);

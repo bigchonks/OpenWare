@@ -1,5 +1,5 @@
 import type { HeadlessSession } from "@openware/tool-sdk/headless";
-import { createEffect, createSignal, For, on } from "solid-js";
+import { createSignal, For } from "solid-js";
 import {
 	currentPosition,
 	currentSlide,
@@ -9,10 +9,12 @@ import {
 	slideName,
 	slides,
 } from "../../../model/document.ts";
+import { keepInView } from "../../../model/keep-in-view.ts";
 import type { DrawnSlide } from "../../../model/presentation.ts";
 import { runCommand } from "../../../model/session.ts";
 import { watchSize } from "../../../model/watch-size.ts";
 import { pageScale, setRoom } from "../../../model/zoom.ts";
+import { SlideList } from "../../../shared/ui/slide-list.tsx";
 import { t } from "../../../text.ts";
 import { SlideView } from "./slide-view.tsx";
 import "./thumbnail-pane.css";
@@ -139,24 +141,15 @@ export function ThumbnailPane(props: {
 			if (props.isSorter) noteSorterRoom(element);
 		},
 	);
-	// Keeps the current slide in view, and the focus on it while the pane has the focus.
-	createEffect(
-		on([currentPosition, scale], () => {
-			const current = list?.querySelector<HTMLElement>('[tabindex="0"]');
-			current?.scrollIntoView({ block: "nearest" });
-			if (list?.contains(document.activeElement)) current?.focus();
-		}),
-	);
+	keepInView(() => list, '[tabindex="0"]', [currentPosition, scale]);
 
 	return (
-		<div
+		<SlideList
 			ref={(element) => {
 				list = element;
 				props.ref(element);
 			}}
-			class="thumbnail-pane"
-			classList={{ "thumbnail-pane--sorter": props.isSorter }}
-			role="listbox"
+			class={props.isSorter ? "thumbnail-pane--sorter" : ""}
 			aria-label={props.isSorter ? t("view.slide-sorter") : t("slides.name")}
 			aria-multiselectable="true"
 			tabindex="-1"
@@ -174,6 +167,6 @@ export function ThumbnailPane(props: {
 					/>
 				)}
 			</For>
-		</div>
+		</SlideList>
 	);
 }

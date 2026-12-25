@@ -2,12 +2,12 @@ import { alternativeText, isDecorative } from "./alternative-text.ts";
 import type { DrawnFill } from "./fill.ts";
 import { moved, scaled, turned } from "./matrix.ts";
 import type { DrawnObject } from "./objects.ts";
-import { type PdfCanvas, rectanglePath } from "./pdf-canvas.ts";
 import { type Backdrop, drawShape, hasShape } from "./pdf-shape.ts";
 import { drawTable } from "./pdf-table.ts";
 import { drawLines, drawText } from "./pdf-text.ts";
 import { ownText, plainParagraph } from "./plain-paragraph.ts";
 import type { SlideDrawing } from "./presentation.ts";
+import { drawFrame, rectanglePath, type SheetCanvas } from "./sheet-canvas.ts";
 import { layOutText } from "./text-layout.ts";
 
 interface Size {
@@ -34,18 +34,17 @@ const FRAME_LINE = { width: 0.75 };
 /** The size of the name that stands for an object Slides does not draw, in points. */
 const NAME_SIZE = 16;
 
-async function drawBackground(canvas: PdfCanvas, fill: DrawnFill, size: Size): Promise<void> {
+async function drawBackground(canvas: SheetCanvas, fill: DrawnFill, size: Size): Promise<void> {
 	const area = { left: 0, top: 0, ...size };
 	canvas.fill(rectanglePath(0, 0, size.width, size.height), fill, { ...area, isPage: true });
-	const image = fill.image === null ? undefined : await canvas.resources.image(fill.image);
-	if (image !== undefined) canvas.image(image, area);
+	if (fill.image !== null) await canvas.image(fill.image, area);
 }
 
 /** The place of an object that Slides keeps but does not draw: its name in a dashed frame. */
-async function drawPlace(canvas: PdfCanvas, { name, width, height }: DrawnObject): Promise<void> {
+async function drawPlace(canvas: SheetCanvas, { name, width, height }: DrawnObject): Promise<void> {
 	const line = { ...FRAME_LINE, dashes: [3, 3] };
 	await canvas.decoration(() =>
-		canvas.frame({ left: 0, top: 0, width, height }, FRAME_COLOUR, line),
+		drawFrame(canvas, { left: 0, top: 0, width, height }, FRAME_COLOUR, line),
 	);
 	const text = ownText([plainParagraph(name, { size: NAME_SIZE, align: "ctr" })]);
 	const { lines, height: used } = await layOutText(text, width);
@@ -57,7 +56,7 @@ async function drawPlace(canvas: PdfCanvas, { name, width, height }: DrawnObject
 
 /** Draws the text and the table or shape of an object that is no group. */
 async function drawContent(
-	canvas: PdfCanvas,
+	canvas: SheetCanvas,
 	object: DrawnObject,
 	backdrop: Backdrop,
 ): Promise<void> {
@@ -79,7 +78,7 @@ async function drawContent(
 
 /** Draws as what an object is to assistive technologies: a figure where it has alternative text, and nothing where it is decorative. */
 async function drawAsMarked(
-	canvas: PdfCanvas,
+	canvas: SheetCanvas,
 	{ source }: DrawnObject,
 	draw: () => Promise<void>,
 ): Promise<void> {
@@ -91,7 +90,7 @@ async function drawAsMarked(
 
 /** Draws with an object's top left as the origin, turned as the object is. `origin` is the corner of the group holding it. */
 async function inFrame(
-	canvas: PdfCanvas,
+	canvas: SheetCanvas,
 	{ left, top, width, height, rotation }: DrawnObject,
 	origin: { readonly left: number; readonly top: number },
 	draw: () => Promise<void>,
@@ -105,7 +104,7 @@ async function inFrame(
 
 /** Draws objects back to front, with the objects in groups. */
 export async function drawObjects(
-	canvas: PdfCanvas,
+	canvas: SheetCanvas,
 	objects: readonly DrawnObject[],
 	backdrop: Backdrop,
 	origin = { left: 0, top: 0 },
@@ -122,7 +121,7 @@ export async function drawObjects(
 
 /** Draws a slide or a page of notes without its objects, and gives what they have behind them. */
 export async function drawBehind(
-	canvas: PdfCanvas,
+	canvas: SheetCanvas,
 	{ background, behind }: Pick<SlideDrawing, "background" | "behind">,
 	size: Size,
 ): Promise<Backdrop> {
@@ -149,7 +148,7 @@ export interface SlidePlace {
 
 /** Draws a slide as the show does, `size` points large before it is scaled. */
 export async function drawSlide(
-	canvas: PdfCanvas,
+	canvas: SheetCanvas,
 	slide: SlideDrawing,
 	size: Size,
 	{ left, top, scale, hasFrame }: SlidePlace,
@@ -172,19 +171,19 @@ export async function drawSlide(
 		width: size.width * scale - 2 * inset,
 		height: size.height * scale - 2 * inset,
 	};
-	await canvas.decoration(() => canvas.frame(frame, FRAME_COLOUR, FRAME_LINE));
+	await canvas.decoration(() => drawFrame(canvas, frame, FRAME_COLOUR, FRAME_LINE));
 }
 
 /** Draws lines to write on over a rectangle, the last along its bottom. */
 export async function drawRules(
-	canvas: PdfCanvas,
+	canvas: SheetCanvas,
 	{ left, top, width, height }: Size & { readonly left: number; readonly top: number },
 	count: number,
 ): Promise<void> {
 	await canvas.decoration(() => {
 		for (let line = 1; line <= count; line++) {
 			const rule = { left, top: top + (height * line) / count, width, height: 0 };
-			canvas.frame(rule, FRAME_COLOUR, FRAME_LINE);
+			drawFrame(canvas, rule, FRAME_COLOUR, FRAME_LINE);
 		}
 	});
 }

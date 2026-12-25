@@ -6,10 +6,10 @@ import { lineStrands } from "./line-strands.ts";
 import { type Matrix, scaledAbout } from "./matrix.ts";
 import type { DrawnObject } from "./objects.ts";
 import type { OutlinePath } from "./outline-path.ts";
-import { isPainted, type Paint, type PdfCanvas, type Stroke } from "./pdf-canvas.ts";
 import type { GradientArea } from "./pdf-gradient.ts";
 import { presetOutline } from "./preset-outline.ts";
 import type { OutlinePart } from "./shape-outline.ts";
+import { isPainted, type Paint, type SheetCanvas, type Stroke } from "./sheet-canvas.ts";
 
 /** What an object of a slide has behind it. */
 export interface Backdrop {
@@ -57,22 +57,21 @@ function imageFrame({ width, height, crop }: DrawnObject) {
 
 /** Draws the object's image inside of its outline. */
 async function drawImage(
-	canvas: PdfCanvas,
+	canvas: SheetCanvas,
 	object: DrawnObject,
 	outline: OutlinePath,
 ): Promise<void> {
 	const path = object.image ?? object.fill.image;
-	const image = path === null ? undefined : await canvas.resources.image(path);
-	if (image === undefined) return;
-	await canvas.apart(() => {
+	if (path === null) return;
+	await canvas.apart(async () => {
 		canvas.clip(outline);
-		canvas.image(image, imageFrame(object));
+		await canvas.image(path, imageFrame(object));
 	});
 }
 
 /** Draws an object's line along a part of its outline, with its arrows. */
 async function drawLine(
-	canvas: PdfCanvas,
+	canvas: SheetCanvas,
 	{ path }: OutlinePart,
 	line: DrawnLine,
 	area: GradientArea,
@@ -106,7 +105,7 @@ export function hasShape({ fill, line, image }: DrawnObject): boolean {
 
 /** Draws the slide's background through an object's outline, as if nothing were behind it. */
 async function drawBackdrop(
-	canvas: PdfCanvas,
+	canvas: SheetCanvas,
 	parts: readonly OutlinePart[],
 	backdrop: Backdrop,
 ): Promise<void> {
@@ -119,7 +118,7 @@ async function drawBackdrop(
 
 /** Fills an object's outline: with its image over its colour, or each part with the shade it has. */
 async function drawInside(
-	canvas: PdfCanvas,
+	canvas: SheetCanvas,
 	object: DrawnObject,
 	parts: readonly OutlinePart[],
 	area: GradientArea,
@@ -137,7 +136,7 @@ async function drawInside(
 
 /** Draws an object's shape from its frame's top left: its fill, its image and its outline. */
 export async function drawShape(
-	canvas: PdfCanvas,
+	canvas: SheetCanvas,
 	object: DrawnObject,
 	backdrop: Backdrop,
 ): Promise<void> {
