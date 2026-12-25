@@ -23,3 +23,9 @@ export function imageUrl(path: string): string | undefined {
 	imageUrls.set(part, url);
 	return url;
 }
+
+/** Whether the document has a place for the image at `path` but none of its bytes, as in a session reopened on another device. */
+export function isImageMissing(path: string): boolean {
+	const part = currentDocument().pack.parts.get(path);
+	return part instanceof Uint8Array && part.length === 0;
+}

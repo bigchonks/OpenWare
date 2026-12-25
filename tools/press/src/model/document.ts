@@ -148,6 +148,11 @@ export function markSaved(file: string, type: DocumentFormat, saved: OfficePacka
 	});
 }
 
+/** Notes that the document as it was opened holds changes that no file has. */
+export function markUnsaved(): void {
+	setSavedPack(null);
+}
+
 /** Selects something else; what comes next is then a change of its own. */
 export function select(next: Selection): void {
 	const place = cursorPlace(next);

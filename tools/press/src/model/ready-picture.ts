@@ -3,6 +3,7 @@ import { t } from "../text.ts";
 import { clearPng } from "./clear-png.ts";
 import { canDraw, drawPicture, loadPicture } from "./draw-picture.ts";
 import { isWebp, type PictureInfo, readPicture } from "./picture-file.ts";
+import { nameStored } from "./stored-names.ts";
 
 /** A picture as documents store it. */
 export interface ReadyPicture extends PictureInfo {
@@ -52,7 +53,9 @@ function readAlone(bytes: Uint8Array): ReadyPicture {
 /** Reads a chosen picture and makes it what documents store. Rejects with a problem that names a file which cannot be read. */
 export async function readyPicture({ name, bytes }: HeadlessFile): Promise<ReadyPicture> {
 	try {
-		return canDraw() ? await readInBrowser(bytes) : readAlone(bytes);
+		const picture = canDraw() ? await readInBrowser(bytes) : readAlone(bytes);
+		for (const stored of [picture.bytes, picture.copy ?? []].flat()) nameStored(stored, name);
+		return picture;
 	} catch {
 		throw new Error(t("problem.not-picture", { file: name }));
 	}

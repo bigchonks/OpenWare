@@ -1,7 +1,6 @@
 import type { HeadlessFile } from "@openware/tool-sdk/headless";
 import { createSignal } from "solid-js";
 import { choice, optionalText } from "../../model/arguments.ts";
-import { withChangeIds } from "../../model/change-ids.ts";
 import type { Arguments } from "../../model/command.ts";
 import {
 	currentDocument,
@@ -10,16 +9,11 @@ import {
 	documentName,
 	markSaved,
 } from "../../model/document.ts";
-import { withoutLostComments } from "../../model/edit-comments.ts";
-import { withoutLostNotes } from "../../model/edit-notes.ts";
 import { allowedInName, checkFileName, withoutExtension } from "../../model/file-name.ts";
 import { readInline } from "../../model/inline.ts";
 import { contentTypeOf, withContentType, writePackage } from "../../model/package.ts";
-import { shownZoom } from "../../model/shown-zoom.ts";
-import { withTracking } from "../../model/tracking.ts";
-import { withWorkingView } from "../../model/view.ts";
+import { settledPackage } from "../../model/settled-package.ts";
 import { type Host, writeFile } from "../../model/write-file.ts";
-import { withZoom } from "../../model/zoom.ts";
 
 /** The types a document is saved as, each with its main part's content type. */
 const MAIN_TYPES: Readonly<Record<DocumentFormat, string>> = {
@@ -61,12 +55,8 @@ export function saveSettings(options: Arguments): { name: string; format: Docume
 export function saveDocument(options: Arguments): HeadlessFile {
 	const { name, format } = saveSettings(options);
 	checkFileName(name);
-	const document = currentDocument();
-	const { main } = document;
-	const commented = { ...document, pack: withoutLostComments(document) };
-	const tracked = withTracking(withoutLostNotes(commented), main);
-	const viewed = withWorkingView(withChangeIds(tracked), main);
-	const pack = withZoom(viewed, main, shownZoom("print-layout").percent);
+	const { main } = currentDocument();
+	const pack = settledPackage();
 	const type = MAIN_TYPES[format];
 	const typed = contentTypeOf(pack, main) === type ? pack : withContentType(pack, main, type);
 	const file = `${name}.${format}`;

@@ -1,6 +1,7 @@
 import { For, Index, type JSX, Show } from "solid-js";
-import { type Drawing, isPlaceOnly } from "../../../model/drawing.ts";
+import { type Drawing, isPlaceOnly, shownImages } from "../../../model/drawing.ts";
 import { drawnInside } from "../../../model/drawn-inside.ts";
+import { isImageMissing } from "../../../model/image-url.ts";
 import type { PlacedObject } from "../../../model/layout.ts";
 import { linkText } from "../../../model/link-target.ts";
 import { points } from "../../../shared/points.ts";
@@ -24,6 +25,9 @@ function DrawingView(props: { drawing: Drawing; origin: Corner; children?: JSX.E
 		height: points(props.drawing.height),
 		transform: `rotate(${props.drawing.rotation}deg)`,
 	});
+	/** Whether Press can draw it: neither an object it only keeps nor a picture this device does not hold. */
+	const isDrawn = () =>
+		!isPlaceOnly(props.drawing) && !shownImages(props.drawing).some(isImageMissing);
 	/** What the pointer shows over an object with a link. */
 	const tip = () => {
 		const { link } = props.drawing;
@@ -38,10 +42,7 @@ function DrawingView(props: { drawing: Drawing; origin: Corner; children?: JSX.E
 				data-object={props.drawing.name}
 				style={place()}
 			>
-				<Show
-					when={!isPlaceOnly(props.drawing)}
-					fallback={<p class="object-view__place">{props.drawing.name}</p>}
-				>
+				<Show when={isDrawn()} fallback={<p class="object-view__place">{props.drawing.name}</p>}>
 					<Show when={props.drawing.children.length === 0}>
 						<ObjectShape object={props.drawing} />
 					</Show>

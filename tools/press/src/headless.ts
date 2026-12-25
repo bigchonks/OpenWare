@@ -1,4 +1,4 @@
-import type { HeadlessSession } from "@openware/tool-sdk/headless";
+import type { HeadlessPlatform, HeadlessSession } from "@openware/tool-sdk/headless";
 import { commands as settling } from "./features/accept-reject/state.ts";
 import { commands as aligningObjects, startAlign } from "./features/align/state.ts";
 import { commands as aligning } from "./features/alignment/state.ts";
@@ -27,6 +27,7 @@ import { commands as printing } from "./features/print/state.ts";
 import { commands as turning } from "./features/rotate/state.ts";
 import { saveDocument, saveSettings } from "./features/save/state.ts";
 import { commands as selecting } from "./features/selection/state.ts";
+import { keepSession, restoreSession } from "./features/session/state.ts";
 import { isShapeSelected, commands as shaping } from "./features/shapes/state.ts";
 import { commands as spacing } from "./features/spacing/state.ts";
 import {
@@ -220,6 +221,7 @@ async function answer<Result>(action: () => Result | Promise<Result>): Promise<R
 		const result = await action();
 		await settleLayout();
 		await settleSpelling();
+		await keepSession();
 		return result;
 	} catch (error) {
 		const isProblem = !(error instanceof Question || error instanceof Cancelled);
@@ -234,8 +236,13 @@ function runCommand(id: string, args: Arguments): unknown {
 	return command.disabled?.(args) ? undefined : command.run(args);
 }
 
-/** Press without its interface. The open document is the tool's one model, so a new session starts with an empty one. */
-export async function createSession(): Promise<HeadlessSession<PressSessionState>> {
+/**
+ * Press without its interface. The open document is the tool's one model, so a new session starts
+ * with an empty one, or with the one that `platform` last kept.
+ */
+export async function createSession(
+	platform?: HeadlessPlatform,
+): Promise<HeadlessSession<PressSessionState>> {
 	startSession();
 	startClipboard();
 	startFontChoices();
@@ -251,7 +258,9 @@ export async function createSession(): Promise<HeadlessSession<PressSessionState
 	resetShapes();
 	startAlign();
 	startGroups();
+	await restoreSession(platform);
 	await settleLayout();
+	await settleSpelling();
 	return {
 		open: ([file]) =>
 			answer(() => {

@@ -98,8 +98,12 @@ function writeNode(node: XmlNode): string {
 	return `${start}>${node.children.map(writeNode).join("")}</${node.name}>`;
 }
 
+/** The document whose root element is `root`, as the text of a part. */
+export function xmlText(root: XmlElement): string {
+	return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n${writeNode(root)}`;
+}
+
 /** The document whose root element is `root`, as the bytes of a part. */
 export function writeXml(root: XmlElement): Uint8Array {
-	const head = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
-	return new TextEncoder().encode(head + writeNode(root));
+	return new TextEncoder().encode(xmlText(root));
 }
