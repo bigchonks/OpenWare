@@ -8,6 +8,7 @@ import { LineMarks } from "../features/formatting-marks/index.ts";
 import { editHeader, setPointedHeader, shownHeader } from "../features/headers/index.ts";
 import { followLink, LinkAreas } from "../features/links/index.ts";
 import { grabObject, ObjectHandles, pressHandle } from "../features/move-resize/index.ts";
+import { pressRotation, RotationHandles } from "../features/rotate/index.ts";
 import { PointerSurface, SelectionLayer } from "../features/selection/index.ts";
 import { ShapeDrawing } from "../features/shapes/index.ts";
 import { SpellingMarks } from "../features/spelling/index.ts";
@@ -50,7 +51,9 @@ export function Workspace(props: {
 					onShowNote={(kind) => showNotes(props.session, kind)}
 					onEditHeader={(place) => editHeader(props.session, place)}
 					onPointHeader={setPointedHeader}
-					onPressHandle={(event, point) => pressHandle(props.session, event, point)}
+					onPressHandle={(event, point) =>
+						pressRotation(props.session, event) ?? pressHandle(props.session, event, point)
+					}
 					onGrabObject={(event, point) => grabObject(props.session, event, point)}
 				>
 					<DocumentPages
@@ -61,6 +64,7 @@ export function Workspace(props: {
 							<>
 								<SelectionLayer page={page} />
 								<ObjectHandles page={page} />
+								<RotationHandles page={page} />
 								<TableHandles session={props.session} page={page} />
 								<InsertButtons session={props.session} page={page} />
 								<ContentsFrame

@@ -1,5 +1,6 @@
 import type { PressMargins } from "@openware/tool-sdk/headless";
 import type { Drawing } from "./drawing.ts";
+import { drawnInside } from "./drawn-inside.ts";
 import { floatingCorner } from "./float-position.ts";
 import { type Box, Flow, type LineBox, type PlacedBox, stackBoxes, stackHeight } from "./flow.ts";
 import { fontVersion } from "./fonts.ts";
@@ -327,7 +328,7 @@ class LayoutBuilder {
 			this.placeBoxes(boxes, target, { left: placed.left + insets.left, top });
 			this.placeFloating(story, target.draft);
 		}
-		for (const child of drawing.children) {
+		for (const child of drawnInside(drawing)) {
 			const corner = {
 				left: placed.left + child.left - drawing.left,
 				top: placed.top + child.top - drawing.top,

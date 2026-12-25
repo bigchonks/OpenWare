@@ -1,3 +1,7 @@
+import type { TurnedFrame } from "../shared/turned-point.ts";
+import { t } from "../text.ts";
+import { optionalText } from "./arguments.ts";
+import type { Arguments } from "./command.ts";
 import { selection } from "./document.ts";
 import { type Drawing, drawingNamed } from "./drawing.ts";
 import type { Layout, PlacedObject } from "./layout.ts";
@@ -40,4 +44,22 @@ export function selectedObjects(layout: Layout): SelectedObject[] {
 /** Whether an object floats on its page by itself, neither in line with text nor in a group. */
 export function floats({ drawing, placed }: Pick<SelectedObject, "drawing" | "placed">): boolean {
 	return drawing === placed.drawing && drawing.wrapping !== "in-line";
+}
+
+/** The frame of an object on its page. */
+export function frameOf({
+	drawing,
+	left,
+	top,
+}: Pick<SelectedObject, "drawing" | "left" | "top">): TurnedFrame {
+	const { width, height, rotation } = drawing;
+	return { left, top, width, height, rotation };
+}
+
+/** The selected object whose handle is dragged: the one that the argument `object` names, or else the first. */
+export function heldObject(args: Arguments, objects: readonly SelectedObject[]): SelectedObject {
+	const name = optionalText(args, "object");
+	const held = objects.find(({ drawing }) => name === undefined || drawing.name === name);
+	if (held === undefined) throw new Error(t("problem.no-object-selected"));
+	return held;
 }

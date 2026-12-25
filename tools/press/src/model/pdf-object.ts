@@ -1,5 +1,6 @@
 import { dashLengths } from "./dash-lengths.ts";
 import { type Drawing, isPlaceOnly } from "./drawing.ts";
+import { drawnInside } from "./drawn-inside.ts";
 import type { DrawnLine } from "./fill.ts";
 import { faceFor } from "./fonts.ts";
 import type { PlacedObject } from "./layout.ts";
@@ -80,7 +81,8 @@ function drawShape(pen: Pen, drawing: Drawing): void {
 /** Draws an object and those inside it, its corner at a place in the one around it. */
 function drawDrawing(pen: Pen, drawing: Drawing, corner: Corner): void {
 	if (drawing.hidden) return;
-	const { width, height, rotation, children } = drawing;
+	const { width, height, rotation } = drawing;
+	const children = drawnInside(drawing);
 	pen.canvas.within(movedBy(corner.left, corner.top), () => {
 		pen.canvas.within(turnedRound(rotation, width / 2, height / 2), () => {
 			if (children.length === 0) drawShape(pen, drawing);

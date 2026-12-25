@@ -70,11 +70,17 @@ const DIRECTIONS: Readonly<Record<string, string>> = {
 	ArrowRight: "right",
 };
 
+/** What other keys do with selected objects. */
+const OBJECT_COMMANDS: Readonly<Record<string, KeyCommand>> = {
+	"Alt+ArrowRight": { command: "object.rotate-step", args: { direction: "right" } },
+	"Alt+ArrowLeft": { command: "object.rotate-step", args: { direction: "left" } },
+};
+
 /** The command that keys run on selected objects: the arrow keys move them, resize them with Shift, and do either by a little with Ctrl. */
 function objectCommand(keys: string): KeyCommand | undefined {
 	const [, ctrl, shift, arrow = ""] = /^(Ctrl\+)?(Shift\+)?(Arrow\w+)$/.exec(keys) ?? [];
 	const direction = DIRECTIONS[arrow];
-	if (direction === undefined) return undefined;
+	if (direction === undefined) return OBJECT_COMMANDS[keys];
 	return {
 		command: shift === undefined ? "object.nudge" : "object.resize-key",
 		args: ctrl === undefined ? { direction } : { direction, fine: true },

@@ -1,5 +1,5 @@
+import { type TurnedFrame, turnedPoint } from "../../../shared/turned-point.ts";
 import type { PulledSide } from "./handle-pull.ts";
-import { type TurnedFrame, turnedPoint } from "./turned-point.ts";
 
 interface Pulling {
 	readonly across: PulledSide;

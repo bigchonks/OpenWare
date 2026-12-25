@@ -1,4 +1,4 @@
-import { type Point, type TurnedFrame, turnedPoint } from "./turned-point.ts";
+import { type Point, type TurnedFrame, turnedPoint } from "../../../shared/turned-point.ts";
 
 /** A sizing handle that is dragged to a point of the page. */
 interface Pull {

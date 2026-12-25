@@ -1,22 +1,29 @@
 import type { HeadlessSession, PressPlace } from "@openware/tool-sdk/headless";
-import { createSignal } from "solid-js";
 import { movedAnchor, ownAnchor } from "../../model/anchor-on-page.ts";
-import { flag, optionalText, requiredChoice } from "../../model/arguments.ts";
+import { flag, requiredChoice } from "../../model/arguments.ts";
 import type { Arguments, Commands } from "../../model/command.ts";
-import { runCommand } from "../../model/command-actions.ts";
 import { applyEdit, currentDocument, isReadOnly, select, selection } from "../../model/document.ts";
+import {
+	commandDrag,
+	type DragPreview,
+	framesPreview,
+	givenPoint,
+	heldKeys,
+} from "../../model/drag-preview.ts";
 import { copyInLine, moveInLine } from "../../model/drop-in-line.ts";
 import { headerAround } from "../../model/edited-header.ts";
 import { offsetsAt } from "../../model/float-position.ts";
-import { cursorArea, type PageArea, type PagePoint, placeAtPoint } from "../../model/hit-test.ts";
+import { cursorArea, type PagePoint, placeAtPoint } from "../../model/hit-test.ts";
 import type { Layout, PlacedObject } from "../../model/layout.ts";
 import { copyFloating, moveObjects, type ObjectMove } from "../../model/move-objects.ts";
 import type { AnchoredDrawing } from "../../model/open-document.ts";
-import { nearPage, type Point, pageArgument, pointArgument } from "../../model/page-arguments.ts";
+import { type Point, pageArgument, pointArgument } from "../../model/page-arguments.ts";
 import { objectAround, storyAt } from "../../model/places.ts";
 import type { PointerDrag } from "../../model/pointer-drag.ts";
 import {
 	floats,
+	frameOf,
+	heldObject,
 	type SelectedObject,
 	selectedObjects,
 	sizingPageOf,
@@ -24,13 +31,13 @@ import {
 import { cursorAt } from "../../model/selection.ts";
 import { drawingLayout } from "../../model/shown-layout.ts";
 import { checkedLength, type SizedObject, sizeObjects } from "../../model/size-objects.ts";
+import type { TurnedFrame } from "../../shared/turned-point.ts";
 import { t } from "../../text.ts";
 import { frameBounds } from "./logic/frame-bounds.ts";
 import { handlePull } from "./logic/handle-pull.ts";
 import { holdsPoint } from "./logic/holds-point.ts";
 import { nearestGuide } from "./logic/nearest-guide.ts";
 import { type PulledFrame, pulledFrame } from "./logic/pulled-frame.ts";
-import type { TurnedFrame } from "./logic/turned-point.ts";
 
 const DRAG = "object.drag";
 const NUDGE = "object.nudge";
@@ -93,11 +100,6 @@ function takesNoNudge(): boolean {
 
 function takesNoSize(): boolean {
 	return isReadOnly() || selection().kind !== "objects";
-}
-
-function frameOf({ drawing, left, top }: Pick<SelectedObject, "drawing" | "left" | "top">) {
-	const { width, height, rotation } = drawing;
-	return { left, top, width, height, rotation };
 }
 
 // Moving floating objects
@@ -375,21 +377,13 @@ function reframe(objects: readonly Reframed[], repeat: () => void): void {
 	});
 }
 
-/** The selected object whose handle is dragged: the one that `object` names, or else the first. */
-function pulledObject(args: Arguments, objects: readonly SelectedObject[]) {
-	const name = optionalText(args, "object");
-	const pulled = objects.find(({ drawing }) => name === undefined || drawing.name === name);
-	if (pulled === undefined) throw new Error(t("problem.no-object-selected"));
-	return pulled;
-}
-
 /** The frames that dragging a handle gives the selected objects, all in the proportion of the one it is on. */
 function pulledFrames(args: Arguments): Reframed[] {
 	const layout = drawingLayout();
 	const handle = requiredChoice(args, "handle", HANDLE_NAMES);
 	const side = HANDLES.find(({ name }) => name === handle)?.side ?? { x: 0, y: 0 };
 	const objects = selectedObjects(layout);
-	const pulled = pulledObject(args, objects);
+	const pulled = heldObject(args, objects);
 	const page = layout.pages[pulled.placed.page];
 	if (page === undefined) return [];
 	const to = pointArgument(args, ["toX", "toY"], page);
@@ -439,34 +433,6 @@ export const commands: Commands = {
 
 // The pointer
 
-/** What a drag under way shows: where letting go would put the objects, and what they snap to. */
-interface DragPreview {
-	/** The place of the page it is over, from 0. */
-	readonly page: number;
-	readonly frames: readonly TurnedFrame[];
-	readonly across: number | undefined;
-	readonly down: number | undefined;
-	/** Where in the text an object in line would go. */
-	readonly caret: PageArea | undefined;
-}
-
-const [preview, setPreview] = createSignal<DragPreview | null>(null);
-
-export { preview };
-
-/** How far the pointer moves, in CSS pixels, before a press on an object is a drag. */
-const DRAG_DISTANCE = 4;
-
-function heldKeys(event: MouseEvent) {
-	return { shift: event.shiftKey, ctrl: event.ctrlKey || event.metaKey };
-}
-
-/** The coordinates of a point as a command takes them. */
-function givenPoint({ page, x, y }: PagePoint): Point {
-	const { width = 0, height = 0 } = drawingLayout().pages[page] ?? {};
-	return { x: nearPage(x, width), y: nearPage(y, height) };
-}
-
 /** What moving the selected objects shows. */
 function movePreview(args: Arguments): DragPreview | null {
 	const planned = dragArguments(args);
@@ -491,39 +457,7 @@ function resizePreview(args: Arguments, page: number): DragPreview {
 	const frames = pulledFrames(args)
 		.filter(({ object }) => object.placed.page === page)
 		.map(({ frame }) => frame);
-	return { page, frames, across: undefined, down: undefined, caret: undefined };
-}
-
-/** What a drag that runs a command needs. */
-interface CommandDrag {
-	readonly session: HeadlessSession;
-	readonly command: string;
-	/** The press that it starts with. */
-	readonly pressed: MouseEvent;
-	/** The command's arguments once the pointer is at a point, or undefined where that is no place for it. */
-	argumentsAt(point: PagePoint, event: MouseEvent): Arguments | undefined;
-	show(args: Arguments): DragPreview | null;
-}
-
-/** A drag that shows what a command would do until the button is let go, and then runs it. */
-function commandDrag(drag: CommandDrag): PointerDrag {
-	const { session, command, pressed } = drag;
-	let args: Arguments | undefined;
-	return {
-		move(point, event) {
-			const away = Math.hypot(event.clientX - pressed.clientX, event.clientY - pressed.clientY);
-			if (args === undefined && away < DRAG_DISTANCE) return;
-			args = drag.argumentsAt(point, event) ?? args;
-			if (args !== undefined) setPreview(drag.show(args));
-		},
-		drop() {
-			setPreview(null);
-			if (args === undefined) return false;
-			void runCommand(session, command, args);
-			return true;
-		},
-		cancel: () => setPreview(null),
-	};
+	return framesPreview(page, frames);
 }
 
 /** Starts moving the selected objects from a point of one of them, or tells that they cannot be moved. */

@@ -19,6 +19,7 @@ import { commands as numbering, startNumberChoices } from "./features/numbering/
 import { commands as sizing } from "./features/object-size/state.ts";
 import { commands as numberingPages } from "./features/page-numbers/state.ts";
 import { commands as printing } from "./features/print/state.ts";
+import { commands as turning } from "./features/rotate/state.ts";
 import { saveDocument, saveSettings } from "./features/save/state.ts";
 import { commands as selecting } from "./features/selection/state.ts";
 import { isShapeSelected, commands as shaping } from "./features/shapes/state.ts";
@@ -98,6 +99,7 @@ const COMMANDS = new Map<string, Command>(
 		...shaping,
 		...sizing,
 		...moving,
+		...turning,
 		...selectingCells,
 		...changingTables,
 		...linking,
@@ -170,8 +172,8 @@ function state(): PressSessionState {
 		problem: problem(),
 		menus: [
 			...[t("menu.file"), t("menu.edit"), t("menu.insert")],
-			...[t("menu.format"), t("menu.layout"), t("menu.references")],
-			...[t("menu.review"), t("menu.view")],
+			...[t("menu.format"), t("menu.arrange"), t("menu.layout")],
+			...[t("menu.references"), t("menu.review"), t("menu.view")],
 			...(isInHeader() ? [t("headers.menu")] : []),
 			...(isInTable() ? [t("tables.menu")] : []),
 			...(isShapeSelected() ? [t("shapes.format-menu")] : []),

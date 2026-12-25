@@ -1,5 +1,6 @@
 import { For, type JSX, Show } from "solid-js";
 import { type Drawing, isPlaceOnly } from "../../../model/drawing.ts";
+import { drawnInside } from "../../../model/drawn-inside.ts";
 import type { PlacedObject } from "../../../model/layout.ts";
 import { linkText } from "../../../model/link-target.ts";
 import { points } from "../../../shared/points.ts";
@@ -44,7 +45,7 @@ function DrawingView(props: { drawing: Drawing; origin: Corner; children?: JSX.E
 						<ObjectShape object={props.drawing} />
 					</Show>
 				</Show>
-				<For each={props.drawing.children}>
+				<For each={drawnInside(props.drawing)}>
 					{(child) => (
 						<DrawingView
 							drawing={child}

@@ -1,4 +1,5 @@
 import type { PressObject, PressObjectKind, PressWrapping } from "@openware/tool-sdk/headless";
+import { turnAngle } from "../shared/turn-angle.ts";
 import { keepsRatio } from "./aspect-lock.ts";
 import { colourInside, type DrawingContext, type DrawnColour } from "./drawing-colour.ts";
 import {
@@ -186,7 +187,7 @@ function readLook(graphic: XmlElement, trail: readonly XmlElement[], context: Dr
 	const turned = numberAttribute(frame, "rot", 0) / 60_000;
 	return {
 		kind: kindOf(graphic),
-		rotation: ((turned % 360) + 360) % 360,
+		rotation: turnAngle(turned),
 		flipH: booleanAttribute(frame, "flipH") ?? false,
 		flipV: booleanAttribute(frame, "flipV") ?? false,
 		fill:
@@ -349,6 +350,14 @@ const PLACES: ReadonlySet<string> = new Set(["chart", "smartart", "ink", "other"
 /** Whether only the place of an object is shown, with its name. */
 export function isPlaceOnly({ kind }: Drawing): boolean {
 	return PLACES.has(kind);
+}
+
+/** The kinds of object that do not turn. */
+const LEVEL: ReadonlySet<string> = new Set(["chart", "smartart", "canvas", "other"]);
+
+/** Whether an object can be turned and mirrored. */
+export function canTurn({ kind }: Pick<Drawing, "kind">): boolean {
+	return !LEVEL.has(kind);
 }
 
 /** The object with a name in a drawing, which is itself or one inside it. */

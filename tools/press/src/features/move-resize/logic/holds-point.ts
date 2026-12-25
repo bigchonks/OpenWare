@@ -1,4 +1,4 @@
-import { type Point, type TurnedFrame, turnedPoint } from "./turned-point.ts";
+import { type Point, type TurnedFrame, turnedPoint } from "../../../shared/turned-point.ts";
 
 /** Whether a point is in a frame or on its edge, `reach` points around it counting too. */
 export function holdsPoint(

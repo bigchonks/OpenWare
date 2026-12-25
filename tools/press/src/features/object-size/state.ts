@@ -4,7 +4,7 @@ import { choice, flag, optionalFlag } from "../../model/arguments.ts";
 import type { Arguments, Command, Commands } from "../../model/command.ts";
 import type { CommandState } from "../../model/command-actions.ts";
 import { applyEdit, currentDocument, isReadOnly, selection } from "../../model/document.ts";
-import type { Drawing } from "../../model/drawing.ts";
+import { canTurn, type Drawing } from "../../model/drawing.ts";
 import type { PlacedObject } from "../../model/layout.ts";
 import type { MenuAction } from "../../model/menu-action.ts";
 import { originalSize } from "../../model/original-size.ts";
@@ -23,6 +23,7 @@ import {
 	sizeProblem,
 } from "../../model/size-objects.ts";
 import { currentLayout } from "../../model/state.ts";
+import { turnAngle } from "../../shared/turn-angle.ts";
 import { t } from "../../text.ts";
 import { newSize } from "./logic/new-size.ts";
 
@@ -33,8 +34,6 @@ export const MOST_SCALE = 10_000;
 
 /** The rotations that can be typed, in degrees either way. */
 export const MOST_DEGREES = 3600;
-
-const FULL_TURN = 360;
 
 /** What relative sizes are a percentage of, each with its name in files. */
 const RELATIVE_FROM = {
@@ -127,7 +126,7 @@ function askedRotation({ rotation }: Arguments): number | undefined {
 		[range.least, range.most],
 		t("problem.number-between", range),
 	);
-	return degrees === undefined ? undefined : ((degrees % FULL_TURN) + FULL_TURN) % FULL_TURN;
+	return degrees === undefined ? undefined : turnAngle(degrees);
 }
 
 interface AskedSize {
@@ -344,15 +343,12 @@ export async function acceptLayout(session: HeadlessSession, typed: Arguments): 
 	}
 }
 
-/** The kinds of object that do not turn. */
-const LEVEL: ReadonlySet<string> = new Set(["chart", "smartart", "canvas", "other"]);
-
 /** What the selected objects can be given in the Size tab. */
 export function sizeChoices() {
 	const objects = chosenObjects();
 	return {
 		canFollowPage: objects.every(floats),
-		canTurn: objects.some(({ drawing }) => !LEVEL.has(drawing.kind)),
+		canTurn: objects.some(({ drawing }) => canTurn(drawing)),
 		/** The size of the first object's picture file, where every object is a picture. */
 		original: objects.every(({ original }) => original !== undefined)
 			? objects[0]?.original
@@ -368,12 +364,17 @@ export function percentOnPage(side: Side, relativeTo: RelativeTo, length: number
 	return Math.round(percentOf(length, whole));
 }
 
-/** Opens the Layout dialog, from the menu of the selected object and from the one a right-click on it opens. */
+/** What opens the Layout dialog: an item for the menu of the selected object and the one a right-click on it opens, and one that the Arrange menu has for its rotation. */
 export function layoutActions({ disabled }: CommandState) {
-	const menu: MenuAction = {
-		label: t("object-size.menu"),
+	const open = (label: string): MenuAction => ({
+		label,
 		disabled: disabled.includes(SIZE),
 		run: () => setSettingLayout(true),
+	});
+	const menu = open(t("object-size.menu"));
+	return {
+		menu,
+		rotation: open(t("object-size.more-rotation")),
+		context: () => (selection().kind === "objects" ? [menu] : []),
 	};
-	return { menu, context: () => (selection().kind === "objects" ? [menu] : []) };
 }

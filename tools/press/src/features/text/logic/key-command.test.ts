@@ -53,6 +53,12 @@ describe("keyCommand", () => {
 			command: "object.resize-key",
 			args: { direction: "left", fine: true },
 		});
+		expect(keyCommand("Alt+ArrowLeft", "objects")).toEqual({
+			command: "object.rotate-step",
+			args: { direction: "left" },
+		});
+		expect(keyCommand("Alt+ArrowUp", "objects")).toBeUndefined();
+		expect(keyCommand("Alt+ArrowLeft")).toBeUndefined();
 		expect(keyCommand("Delete", "objects")).toEqual({ command: "text.delete" });
 	});
 

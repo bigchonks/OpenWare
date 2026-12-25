@@ -15,6 +15,7 @@ import { element, findChild, numberAttribute, withChildren, type XmlElement } fr
 const WORD_DRAWING_2010 = "http://schemas.microsoft.com/office/word/2010/wordprocessingDrawing";
 
 const UNITS_IN_DEGREE = 60_000;
+const FULL_TURN = 360 * UNITS_IN_DEGREE;
 
 /** The longest side of an object in points: 55.88 cm. */
 export const MOST_POINTS = 1584;
@@ -96,7 +97,7 @@ function shiftedCorner(old: XmlElement, sized: SizedObject, extent: XmlElement |
 
 /** The attributes of a frame that turn and mirror its object, those that do neither left out. */
 function turnOf({ rotation, flipH, flipV }: ObjectSize) {
-	const units = Math.round(rotation * UNITS_IN_DEGREE);
+	const units = Math.round(rotation * UNITS_IN_DEGREE) % FULL_TURN;
 	return {
 		rot: units === 0 ? undefined : units,
 		flipH: flipH ? 1 : undefined,

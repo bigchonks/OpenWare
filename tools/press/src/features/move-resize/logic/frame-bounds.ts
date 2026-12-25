@@ -1,4 +1,4 @@
-import { type TurnedFrame, turnedPoint } from "./turned-point.ts";
+import { type TurnedFrame, turnedPoint } from "../../../shared/turned-point.ts";
 
 /** The upright frame around one that is turned about its middle. */
 export function frameBounds({
