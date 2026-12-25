@@ -96,10 +96,21 @@ function jpegSize(bytes: Uint8Array): Size {
 	throw new Error("The picture has no frame");
 }
 
-/** The number an SVG length starts with, or undefined for a share of the room it gets. */
+/** The pixels in the units that SVG lengths have. */
+const SVG_UNITS: Readonly<Record<string, number>> = {
+	px: 1,
+	pt: 96 / 72,
+	pc: 16,
+	in: 96,
+	cm: 96 / 2.54,
+	mm: 96 / 25.4,
+};
+
+/** The pixels of an SVG length, or undefined for a share of the room it gets. */
 function svgLength(value: string | undefined): number | undefined {
-	const [, number = ""] = /^\s*([\d.]+)\s*(?:px|pt|pc|in|cm|mm)?\s*$/.exec(value ?? "") ?? [];
-	const length = Number.parseFloat(number);
+	const [, number = "", unit = "px"] =
+		/^\s*([\d.]+)\s*(px|pt|pc|in|cm|mm)?\s*$/.exec(value ?? "") ?? [];
+	const length = Number.parseFloat(number) * (SVG_UNITS[unit] ?? 1);
 	return length > 0 ? length : undefined;
 }
 
@@ -109,6 +120,16 @@ function svgSize({ name, attributes }: XmlElement): Size {
 	const width = svgLength(attributes.width) ?? svgLength(box[2]) ?? USUAL_SVG.width;
 	const height = svgLength(attributes.height) ?? svgLength(box[3]) ?? USUAL_SVG.height;
 	return { width, height };
+}
+
+const RIFF = [0x52, 0x49, 0x46, 0x46];
+const WEBP = [0x57, 0x45, 0x42, 0x50];
+/** Where a WebP file names its kind, after RIFF and its length. */
+const WEBP_AT = 8;
+
+/** Whether a file is a WebP picture, which Office files do not hold. */
+export function isWebp(bytes: Uint8Array): boolean {
+	return startsWith(bytes, RIFF) && startsWith(bytes.subarray(WEBP_AT), WEBP);
 }
 
 interface Format extends Pick<PictureInfo, "extension" | "type"> {
@@ -131,11 +152,19 @@ const FORMATS: readonly Format[] = [
 	{ extension: "bmp", type: "image/bmp", start: [0x42, 0x4d], size: bmpSize },
 ];
 
+/** The document type that many programs start an SVG file with, which says nothing of the picture. */
+const DOCUMENT_TYPE = /<!DOCTYPE(?:[^>[]|\[[^\]]*\])*>/;
+
+function parseSvg(bytes: Uint8Array): XmlElement {
+	const text = new TextDecoder().decode(bytes);
+	return parseXml(new TextEncoder().encode(text.replace(DOCUMENT_TYPE, "")));
+}
+
 const SVG: Format = {
 	extension: "svg",
 	type: "image/svg+xml",
 	start: [],
-	size: (bytes) => svgSize(parseXml(bytes)),
+	size: (bytes) => svgSize(parseSvg(bytes)),
 };
 
 /** What a file holds that is a picture by its first bytes, or undefined for one that is none or is damaged. */

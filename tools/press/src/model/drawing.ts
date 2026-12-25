@@ -10,6 +10,7 @@ import {
 	ownFill,
 	readLine,
 	referencedFill,
+	vectorOf,
 } from "./fill.ts";
 import { type LinkTarget, readLinkTarget } from "./link-target.ts";
 import { type RelativeSize, readRelativeSize } from "./relative-size.ts";
@@ -65,6 +66,8 @@ export interface Drawing
 	readonly adjustments: Readonly<Record<string, number>>;
 	/** The path of the picture it shows. */
 	readonly image: string | null;
+	/** The path of the SVG picture that `image` is a copy of, or null for none. */
+	readonly vector: string | null;
 	/** The shares of that picture across and down that its crop leaves. */
 	readonly uncropped: { readonly across: number; readonly down: number };
 	/** Whether its width and height change in proportion. */
@@ -193,6 +196,7 @@ function readLook(graphic: XmlElement, trail: readonly XmlElement[], context: Dr
 		geometry: geometry?.attributes.prst ?? "rect",
 		adjustments: readAdjustments(geometry),
 		image: isPicture ? imageOf(findChild(graphic, "pic:blipFill"), context) : null,
+		vector: isPicture ? vectorOf(findChild(graphic, "pic:blipFill"), context) : null,
 		uncropped: readUncropped(graphic),
 		text: readText(trail, context),
 	};
@@ -332,6 +336,15 @@ export function readDrawing(drawing: XmlElement, context: DrawingContext): Drawi
 		height: length(findChild(frame, "wp:extent"), "cy"),
 		children: holds ? readChildren(graphic, scale, { outer, context, trail }) : [],
 	};
+}
+
+/** The paths of the picture that an object shows or that fills it, the best first where the file has a copy of it. */
+export function shownImages({
+	vector,
+	image,
+	fill,
+}: Pick<Drawing, "vector" | "image" | "fill">): string[] {
+	return [vector, image ?? fill.image].filter((path) => path !== null);
 }
 
 /** The kinds of object that Press shows only the place of so far. */

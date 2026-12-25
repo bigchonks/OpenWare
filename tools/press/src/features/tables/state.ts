@@ -186,6 +186,7 @@ export function tableActions(session: HeadlessSession, state: CommandState) {
 	const disabled = state.disabled.includes(INSERT);
 	const insertMenu: MenuAction = {
 		label: t("tables.menu"),
+		disabled,
 		submenu: [
 			{ label: t("tables.sizes"), sizes: gridSizes(session, disabled) },
 			{ label: t("tables.insert"), disabled, run: () => setInsertingTable(true) },

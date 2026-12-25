@@ -15,6 +15,8 @@ import {
 import type { Arguments, Command, Commands } from "../../model/command.ts";
 import { type CommandState, commandActions, runCommand } from "../../model/command-actions.ts";
 import { currentDocument } from "../../model/document.ts";
+import { drawPicture, loadPicture } from "../../model/draw-picture.ts";
+import { filesArgument } from "../../model/file-arguments.ts";
 import { applyListFormat } from "../../model/format-lists.ts";
 import { hasNoParagraph } from "../../model/format-paragraphs.ts";
 import { imageUrl } from "../../model/image-url.ts";
@@ -71,16 +73,8 @@ function characterArgument(args: Arguments): string | undefined {
 	throw new Error(t("problem.one-character", { name: "character" }));
 }
 
-function isFile(file: unknown): file is HeadlessFile {
-	if (typeof file !== "object" || file === null) return false;
-	const { name, bytes }: Partial<Record<string, unknown>> = { ...file };
-	return typeof name === "string" && bytes instanceof Uint8Array;
-}
-
-function pictureArgument({ files = [] }: Arguments): Picture | undefined {
-	const given: readonly unknown[] | undefined = Array.isArray(files) ? files : undefined;
-	if (!given?.every(isFile)) throw new Error(t("problem.files", { name: "files" }));
-	const [file] = given;
+function pictureArgument(args: Arguments): Picture | undefined {
+	const [file] = filesArgument(args);
 	if (file === undefined) return undefined;
 	const info = readPicture(file.bytes);
 	if (info === undefined) throw new Error(t("problem.not-picture", { file: file.name }));
@@ -181,25 +175,10 @@ export async function acceptBullet(session: HeadlessSession, settings: Arguments
 const DRAWN_SIZE = 512;
 
 /** An SVG picture drawn as a PNG one, as the files of word processors hold no other kind of bullet. */
-async function drawnPicture(
-	bytes: Uint8Array,
-	{ width, height }: PictureInfo,
-): Promise<Uint8Array> {
-	const scale = DRAWN_SIZE / Math.max(width, height);
-	const image = new Image();
-	const url = URL.createObjectURL(new Blob([bytes.slice()], { type: "image/svg+xml" }));
-	try {
-		image.src = url;
-		await image.decode();
-		const canvas = document.createElement("canvas");
-		canvas.width = Math.max(1, Math.round(width * scale));
-		canvas.height = Math.max(1, Math.round(height * scale));
-		canvas.getContext("2d")?.drawImage(image, 0, 0, canvas.width, canvas.height);
-		const drawn = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve));
-		return drawn === null ? bytes : new Uint8Array(await drawn.arrayBuffer());
-	} finally {
-		URL.revokeObjectURL(url);
-	}
+async function drawnBullet(bytes: Uint8Array, info: PictureInfo): Promise<Uint8Array> {
+	const scale = DRAWN_SIZE / Math.max(info.width, info.height);
+	const size = { width: info.width * scale, height: info.height * scale };
+	return drawPicture(await loadPicture(bytes, info.type), size, "image/png");
 }
 
 /** Asks Openware for a picture. Resolves with undefined when the user chooses none. */
@@ -209,7 +188,7 @@ export async function choosePicture(openware: Openware): Promise<HeadlessFile | 
 	const bytes = new Uint8Array(file.data);
 	const info = readPicture(bytes);
 	if (info?.extension !== "svg") return { name: file.name, bytes };
-	const drawn = await drawnPicture(bytes, info).catch(() => bytes);
+	const drawn = await drawnBullet(bytes, info).catch(() => bytes);
 	return { name: file.name, bytes: drawn };
 }
 

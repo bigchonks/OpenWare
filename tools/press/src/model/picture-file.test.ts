@@ -30,3 +30,11 @@ test("Text and a picture that is cut off are no pictures", () => {
 	expect(readPicture(JPEG.slice(0, 14))).toBeUndefined();
 	expect(readPicture(new Uint8Array())).toBeUndefined();
 });
+
+test("An SVG picture may give its size in other units, and start with a document type", () => {
+	const type = '<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" [<!ENTITY a "b">]>';
+	const root = '<svg width="2.54cm" height="1in"/>';
+	const svg = readPicture(strToU8(`<?xml version="1.0"?>${type}${root}`));
+	expect(svg?.width).toBeCloseTo(96);
+	expect(svg?.height).toBe(96);
+});

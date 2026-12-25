@@ -1,5 +1,5 @@
 import { dashLengths } from "./dash-lengths.ts";
-import { type Drawing, isPlaceOnly } from "./drawing.ts";
+import { type Drawing, isPlaceOnly, shownImages } from "./drawing.ts";
 import { drawnInside } from "./drawn-inside.ts";
 import type { DrawnLine } from "./fill.ts";
 import { faceFor } from "./fonts.ts";
@@ -13,7 +13,6 @@ import {
 	type Paint,
 	turnedRound,
 } from "./pdf-canvas.ts";
-import { shownImage } from "./pdf-images.ts";
 import type { Pen } from "./pdf-pen.ts";
 import { textWidth } from "./pdf-text.ts";
 import { type PartPaint, type ShapePart, shapeParts } from "./shape-parts.ts";
@@ -62,9 +61,9 @@ function drawShape(pen: Pen, drawing: Drawing): void {
 	const { canvas } = pen;
 	const { width, height, flipH, flipV } = drawing;
 	const area = { left: 0, top: 0, width, height };
-	const path = shownImage(drawing);
-	const drawImage = path === null ? undefined : pen.pictureAt(path);
-	if (isPlaceOnly(drawing) || (path !== null && drawImage === undefined)) {
+	const paths = shownImages(drawing);
+	const [drawImage] = paths.flatMap((path) => pen.pictureAt(path) ?? []);
+	if (isPlaceOnly(drawing) || (paths.length > 0 && drawImage === undefined)) {
 		drawPlace(pen, drawing, area);
 		return;
 	}

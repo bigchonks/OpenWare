@@ -1,20 +1,27 @@
 import type { Drawing } from "./drawing.ts";
 import type { OfficePackage } from "./package.ts";
-import { readPicture } from "./picture-file.ts";
+import { type PictureInfo, readPicture } from "./picture-file.ts";
 
 const POINTS_IN_INCH = 72;
+
+/** The size in points that a picture has at the resolution its file gives. */
+export function naturalSize({
+	width,
+	height,
+	resolution,
+}: Pick<PictureInfo, "width" | "height" | "resolution">): { width: number; height: number } {
+	const scale = POINTS_IN_INCH / resolution;
+	return { width: width * scale, height: height * scale };
+}
 
 /** The size in points that a picture's file gives the part of it that shows, or undefined for other objects and files that Press cannot read. */
 export function originalSize(
 	{ parts }: OfficePackage,
-	{ image, uncropped }: Pick<Drawing, "image" | "uncropped">,
+	{ image, vector, uncropped }: Pick<Drawing, "image" | "uncropped"> & Partial<Drawing>,
 ): { width: number; height: number } | undefined {
-	const bytes = image === null ? undefined : parts.get(image);
+	const bytes = parts.get(vector ?? image ?? "");
 	const picture = bytes instanceof Uint8Array ? readPicture(bytes) : undefined;
 	if (picture === undefined) return undefined;
-	const scale = POINTS_IN_INCH / picture.resolution;
-	return {
-		width: picture.width * scale * uncropped.across,
-		height: picture.height * scale * uncropped.down,
-	};
+	const { width, height } = naturalSize(picture);
+	return { width: width * uncropped.across, height: height * uncropped.down };
 }

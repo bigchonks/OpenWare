@@ -82,6 +82,13 @@ export function imageOf(fill: XmlElement | undefined, context: DrawingContext): 
 	return context.images.get(id) ?? null;
 }
 
+/** The path of the SVG picture that a picture's a:blip shows where it can be drawn, or null for one without. */
+export function vectorOf(fill: XmlElement | undefined, context: DrawingContext): string | null {
+	const extensions = childrenNamed(findChild(fill, "a:blip/a:extLst"), "a:ext");
+	const [vector] = extensions.flatMap((each) => findChild(each, "asvg:svgBlip") ?? []);
+	return context.images.get(vector?.attributes["r:embed"] ?? "") ?? null;
+}
+
 const FILLS: Readonly<
 	Record<string, (fill: XmlElement, context: DrawingContext) => Partial<DrawnFill>>
 > = {

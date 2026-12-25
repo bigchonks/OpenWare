@@ -29,9 +29,8 @@ function selectedLine(layout: Layout, selected: Selection): PlacedLine | undefin
 	return anchored && layout.lines.get(anchored.paragraph)?.[0];
 }
 
-/** The column that the ruler measures: the one of the cursor or the selected object. */
-export function currentColumn(): TextColumn {
-	const layout = shownLayout();
+/** The column of the cursor or the selected object in a layout. */
+export function columnIn(layout: Layout): TextColumn {
 	const selected = selection();
 	const line = selectedLine(layout, selected);
 	const page = selectedPage(layout, selected) - 1;
@@ -42,4 +41,9 @@ export function currentColumn(): TextColumn {
 		left: line?.left ?? margins.left,
 		width: line?.box.columnWidth ?? pageWidth - margins.left - margins.right,
 	};
+}
+
+/** The column that the ruler measures: the one of the cursor or the selected object in the view that is shown. */
+export function currentColumn(): TextColumn {
+	return columnIn(shownLayout());
 }

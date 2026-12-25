@@ -21,6 +21,7 @@ import { pageSetupActions } from "../features/margins/index.ts";
 import { definingNumber, numberingActions } from "../features/numbering/index.ts";
 import { layoutActions } from "../features/object-size/index.ts";
 import { pageNumberActions } from "../features/page-numbers/index.ts";
+import { isPictureSelected, pictureActions } from "../features/pictures/index.ts";
 import { printAction, printing } from "../features/print/index.ts";
 import { rotateMenu } from "../features/rotate/index.ts";
 import { rulerAction } from "../features/ruler-gridlines/index.ts";
@@ -58,6 +59,7 @@ import { MenuButton } from "../shared/ui/menu-button.tsx";
 import { t } from "../text.ts";
 import { Dialogs } from "./dialogs.tsx";
 import { DocumentArea } from "./document-area.tsx";
+import { InsertToolbar } from "./insert-toolbar.tsx";
 import { ParagraphToolbar } from "./paragraph-toolbar.tsx";
 import { Shortcuts } from "./shortcuts.tsx";
 import { Workspace } from "./workspace.tsx";
@@ -167,6 +169,7 @@ function frameActions(host: Host, session: HeadlessSession, state: () => PressSe
 	const breaks = createMemo(() => breakActions(session, state()));
 	const pageSetup = createMemo(() => pageSetupActions(session, state()));
 	const tables = createMemo(() => tableMenus(session, state()));
+	const pictures = createMemo(() => pictureActions(host, state()));
 	const shapes = createMemo(() => shapesMenu(session, state()));
 	const layout = createMemo(() => layoutActions(state()));
 	const rotate = createMemo(() => rotateMenu(session, state(), layout().rotation));
@@ -194,6 +197,7 @@ function frameActions(host: Host, session: HeadlessSession, state: () => PressSe
 			breaks,
 			pageSetup,
 			tables,
+			pictures,
 			shapes,
 			layout,
 			rotate,
@@ -232,10 +236,29 @@ function keyActions(actions: FrameActions): MenuAction[] {
 	return [...always, ...others.flatMap((each) => Object.values<MenuAction>(each))];
 }
 
+/** What a right-click on the pages offers after Paste. */
+function contextActions(actions: FrameActions): MenuAction[] {
+	const { links, comments, changes, tracking, footnotes, tables, pictures } = actions;
+	const [order, wrap, size] = [
+		actions.order().context(),
+		actions.wrap().context(),
+		actions.layout().context(),
+	];
+	const reviewing = [...comments().context(), ...changes().context(tracking().button)];
+	if (isPictureSelected()) {
+		const link = [links().insert, ...links().context()];
+		const own = pictures().context({ order, link, wrap, size });
+		return [...own, ...reviewing, comments().start];
+	}
+	return [
+		...[...links().context(), ...reviewing, ...footnotes().context(), ...tables().context],
+		...[...order, ...wrap, ...size, comments().start],
+	];
+}
+
 /** What the document's pages are given to work with, read anew wherever they use it. */
 function pageProps(session: HeadlessSession, actions: FrameActions) {
-	const { headers, spelling, links, footnotes, tables, contents } = actions;
-	const { changes, tracking, comments, layout, wrap, order } = actions;
+	const { headers, spelling, contents, wrap } = actions;
 	return {
 		session,
 		get onHeader() {
@@ -245,17 +268,7 @@ function pageProps(session: HeadlessSession, actions: FrameActions) {
 			return spelling().context();
 		},
 		get menu() {
-			return [
-				...links().context(),
-				...comments().context(),
-				...changes().context(tracking().button),
-				...footnotes().context(),
-				...tables().context,
-				...order().context(),
-				...wrap().context(),
-				...layout().context(),
-				comments().start,
-			];
+			return contextActions(actions);
 		},
 		get contents() {
 			return contents();
@@ -269,7 +282,7 @@ function pageProps(session: HeadlessSession, actions: FrameActions) {
 /** The menus, and the open file's name after them. */
 function MenuBar(props: { actions: FrameActions }) {
 	const { file, undoing, finding, selectAll, format, breaks, pageSetup } = props.actions;
-	const { tables, shapes, layout, rotate, wrap, order, align, links } = props.actions;
+	const { tables, pictures, shapes, layout, rotate, wrap, order, align, links } = props.actions;
 	const { contents, footnotes } = props.actions;
 	const { headers, wordCount, spelling, tracking, changes, comments, views, zoom } = props.actions;
 	const select: MenuAction = { label: t("edit.select"), submenu: [selectAll] };
@@ -280,8 +293,8 @@ function MenuBar(props: { actions: FrameActions }) {
 			<MenuButton
 				label={t("menu.insert")}
 				actions={[
-					...[breaks().insert, tables().insert, shapes(), links().insert, comments().insert],
-					...headers().insert,
+					...[breaks().insert, tables().insert, pictures().insert, shapes()],
+					...[links().insert, comments().insert, ...headers().insert],
 				]}
 			/>
 			<MenuButton label={t("menu.format")} actions={format().menu} />
@@ -308,6 +321,9 @@ function MenuBar(props: { actions: FrameActions }) {
 			<Show when={isInTable()}>
 				<MenuButton label={t("tables.menu")} actions={tables().menu} />
 			</Show>
+			<Show when={isPictureSelected()}>
+				<MenuButton label={t("pictures.name")} actions={pictures().menu(layout().menu)} />
+			</Show>
 			<Show when={isShapeSelected()}>
 				<MenuButton label={t("shapes.format-menu")} actions={shapeMenu(layout().menu)} />
 			</Show>
@@ -317,8 +333,9 @@ function MenuBar(props: { actions: FrameActions }) {
 }
 
 /** The toolbars, then the Mode box and Save at their end. */
-function Toolbars(props: { host: Host; state: PressSessionState }) {
+function Toolbars(props: { host: Host; state: PressSessionState; actions: FrameActions }) {
 	const session = props.host.session;
+	const { tables, pictures, links, comments } = props.actions;
 	return (
 		<div class="press-frame__toolbars">
 			<div role="toolbar" aria-label={t("toolbar.quick-access")}>
@@ -330,6 +347,13 @@ function Toolbars(props: { host: Host; state: PressSessionState }) {
 			<FontToolbar session={session} state={props.state} />
 			<hr class="toolbar__divider" aria-orientation="vertical" />
 			<ParagraphToolbar session={session} state={props.state} />
+			<hr class="toolbar__divider" aria-orientation="vertical" />
+			<InsertToolbar
+				table={tables().insert}
+				picture={pictures().button}
+				link={links().insert}
+				comment={comments().start}
+			/>
 			<div class="press-frame__end">
 				<ModeSelect session={session} state={props.state} />
 				<button
@@ -359,7 +383,7 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Pres
 			<h1 class="visually-hidden">{t("tool.name")}</h1>
 			<Show when={!isReading()}>
 				<MenuBar actions={actions} />
-				<Toolbars host={host} state={state()} />
+				<Toolbars host={host} state={state()} actions={actions} />
 			</Show>
 			<Show when={!isAsking()}>
 				<ProblemAlert />

@@ -20,6 +20,7 @@ import { commands as moving } from "./features/move-resize/state.ts";
 import { commands as numbering, startNumberChoices } from "./features/numbering/state.ts";
 import { commands as sizing } from "./features/object-size/state.ts";
 import { commands as numberingPages } from "./features/page-numbers/state.ts";
+import { isPictureSelected, commands as picturing } from "./features/pictures/state.ts";
 import { commands as printing } from "./features/print/state.ts";
 import { commands as turning } from "./features/rotate/state.ts";
 import { saveDocument, saveSettings } from "./features/save/state.ts";
@@ -99,6 +100,7 @@ const COMMANDS = new Map<string, Command>(
 		...numberingPages,
 		...pageSetup,
 		...tables,
+		...picturing,
 		...shaping,
 		...sizing,
 		...moving,
@@ -182,6 +184,7 @@ function state(): PressSessionState {
 			...[t("menu.references"), t("menu.review"), t("menu.view")],
 			...(isInHeader() ? [t("headers.menu")] : []),
 			...(isInTable() ? [t("tables.menu")] : []),
+			...(isPictureSelected() ? [t("pictures.name")] : []),
 			...(isShapeSelected() ? [t("shapes.format-menu")] : []),
 		],
 		search: searchState(),

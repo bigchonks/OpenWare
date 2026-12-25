@@ -1,6 +1,6 @@
 import { createUniqueId, For, type JSX, Show } from "solid-js";
 import { dashLengths } from "../../../model/dash-lengths.ts";
-import type { Drawing } from "../../../model/drawing.ts";
+import { type Drawing, shownImages } from "../../../model/drawing.ts";
 import { imageUrl } from "../../../model/image-url.ts";
 import { type PartPaint, type ShapePart, shapeParts } from "../../../model/shape-parts.ts";
 import { cssColour } from "../../../shared/css-colour.ts";
@@ -55,7 +55,7 @@ function PartView(props: { part: ShapePart; line: Drawing["line"] }) {
 
 /** An object's shape, filled and outlined, and the image it shows, if any. */
 export function ObjectShape(props: { object: Drawing }) {
-	const image = () => props.object.image ?? props.object.fill.image;
+	const image = () => shownImages(props.object)[0];
 	/** The size it is drawn in, and how a flipped object is mirrored about the middle of its own. */
 	const frame = () => {
 		const { width, height, flipH, flipV } = props.object;
