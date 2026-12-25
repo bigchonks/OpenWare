@@ -4,6 +4,7 @@ import { currentSlide, type TextSelection } from "../../../model/document.ts";
 import { listen } from "../../../model/listen.ts";
 import { editedText } from "../../../model/object-selection.ts";
 import { runCommand, type Session } from "../../../model/session.ts";
+import { markBeside } from "../../../shared/mark-beside.ts";
 import { showRange } from "../../../shared/show-range.ts";
 import { type EditedText, TextInput } from "../../../shared/ui/text-input.tsx";
 import { keyMove } from "../logic/key-move.ts";
@@ -20,6 +21,14 @@ function select(session: Session, { start, end, isBackward = false }: TextSelect
 	runCommand(session, "text.select", { start, end, backward: isBackward });
 }
 
+/** Puts the focus in the text being edited and shows what is selected of it, or marks that while a dialog beside the slide has the focus. */
+function showCursor(text: HTMLElement | undefined, range: TextSelection): void {
+	if (markBeside("slide-text", text, range) || text === undefined) return;
+	text.focus({ preventScroll: true });
+	// Behind an open dialog the text takes no focus, and WebKit would forget a selection made then.
+	if (document.activeElement === text) showRange(text, range);
+}
+
 /**
  * Lets a person type in the object whose text is edited. The browser draws the text cursor and
  * moves it by characters and lines; each change to the text runs as a command, which draws the text again.
@@ -27,24 +36,21 @@ function select(session: Session, { start, end, isBackward = false }: TextSelect
 export function TextEditing(props: { session: Session; region: HTMLElement | undefined }) {
 	const editedElement = () =>
 		props.region?.querySelector<HTMLElement>("[contenteditable]") ?? undefined;
-	const showCursor = (range: TextSelection) => {
-		const text = editedElement();
-		if (text === undefined) return;
-		text.focus({ preventScroll: true });
-		// Behind an open dialog the text takes no focus, and WebKit would forget a selection made then.
-		if (document.activeElement === text) showRange(text, range);
-	};
 	// Follows the slide too, as each change draws its text again, which loses the browser's selection.
 	createEffect(
 		on([editedText, currentSlide], ([range], before) => {
-			if (range !== null) showCursor(range);
-			else if (before?.[0] && !isFocusElsewhere()) props.region?.focus({ preventScroll: true });
+			if (range !== null) {
+				showCursor(editedElement(), range);
+				return;
+			}
+			markBeside("slide-text", undefined, null);
+			if (before?.[0] && !isFocusElsewhere()) props.region?.focus({ preventScroll: true });
 		}),
 	);
-	/** Shows the selection again where the focus comes back from a menu, as the browser may have lost it. */
+	/** Shows the selection again where the focus comes back from a menu or a dialog, as the browser may have lost it. */
 	const showAgain = () => {
 		const range = editedText();
-		if (range !== null) showCursor(range);
+		if (range !== null) showCursor(editedElement(), range);
 	};
 	const edited: EditedText = {
 		element: editedElement,

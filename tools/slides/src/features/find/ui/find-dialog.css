@@ -1,0 +1,36 @@
+/* Beside the slide and not over it, so that it never hides the match it selects. */
+.find-dialog {
+	position: static;
+	flex: none;
+	box-sizing: border-box;
+	inline-size: 21rem;
+	max-inline-size: 45%;
+	margin: var(--openware-space-3);
+	padding: var(--openware-space-4);
+	overflow-y: auto;
+}
+
+.find-dialog h2 {
+	margin-block: 0 var(--openware-space-3);
+	font-size: var(--openware-font-size-lg);
+}
+
+.find-dialog__settings {
+	display: grid;
+	gap: var(--openware-space-3);
+}
+
+.find-dialog__replaced {
+	margin: 0;
+}
+
+.find-dialog__replaced:empty {
+	display: none;
+}
+
+/* What is selected on the slide or in its notes while the dialog has the focus. */
+::highlight(slide-text),
+::highlight(notes-text) {
+	background: var(--openware-accent-fill);
+	color: var(--openware-accent-fill-text);
+}

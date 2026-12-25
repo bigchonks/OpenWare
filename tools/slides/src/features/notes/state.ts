@@ -74,6 +74,13 @@ export function typeNotes(
 	selectInNotes({ start: cursor, end: cursor });
 }
 
+/** Puts the focus in the notes being edited, after a dialog had it. */
+export function focusNotes(): void {
+	document
+		.querySelector<HTMLElement>(".notes-text [contenteditable]")
+		?.focus({ preventScroll: true });
+}
+
 export const commands: Commands = {
 	"view.notes": {
 		run: (args) => setNotesShown(optionalFlag(args, "on") ?? !notesShown()),

@@ -12,6 +12,7 @@ import { commands as bullets, pressedLists } from "./features/bullets/state.ts";
 import { commands as clipboard, resetClipboard } from "./features/clipboard/state.ts";
 import { exportPdf } from "./features/export-pdf/state.ts";
 import { commands as fill } from "./features/fill/state.ts";
+import { commands as find } from "./features/find/state.ts";
 import { commands as font, fontState, resetColours } from "./features/font/state.ts";
 import { commands as formatPane } from "./features/format-pane/state.ts";
 import { commands as group } from "./features/group/state.ts";
@@ -39,7 +40,7 @@ import {
 import { commands as slideSize } from "./features/slide-size/state.ts";
 import { commands as slides } from "./features/slides/state.ts";
 import { commands as tables } from "./features/tables/state.ts";
-import { fitChangedText, commands as text, textFrames } from "./features/text/state.ts";
+import { fitChangedText, commands as text } from "./features/text/state.ts";
 import { commands as textCase } from "./features/text-case/state.ts";
 import { commands as themes } from "./features/themes/state.ts";
 import { historyCommands, historyState, type Runner, runAsStep } from "./features/undo/state.ts";
@@ -111,6 +112,7 @@ const COMMANDS = new Map<string, Command>(
 		}),
 		...selection,
 		...clipboard,
+		...find,
 		...slides,
 		...layouts,
 		...text,
@@ -223,12 +225,17 @@ function runCommand(id: string, args: Arguments): unknown {
 /** The commands that bring back what was fitted before. What Repeat runs is fitted as it runs. */
 const RESTORING = new Set(["edit.undo", "edit.redo", "edit.undo-to"]);
 
+/** The commands that change text on slides besides the current one. */
+const CHANGING_EVERYWHERE = new Set(["edit.replace", "edit.replace-all"]);
+
 /** Runs a command, then fits the text boxes whose text or size it changed. A font that does not load leaves them as they are. */
 async function runAndFit(id: string, args: Arguments): Promise<unknown> {
-	const [pack, frames] = [documentPackage(), textFrames()];
+	const before = documentPackage();
 	const result = await runCommand(id, args);
-	const isChanged = documentPackage() !== pack && !RESTORING.has(id);
-	if (isChanged) await fitChangedText(frames).catch(() => undefined);
+	const isChanged = documentPackage() !== before && !RESTORING.has(id);
+	if (isChanged && before !== null) {
+		await fitChangedText(before, CHANGING_EVERYWHERE.has(id)).catch(() => undefined);
+	}
 	return result;
 }
 

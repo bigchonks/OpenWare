@@ -37,10 +37,10 @@ function editsTyped({ target, key, ctrlKey, metaKey }: KeyboardEvent): boolean {
 	return isBox && (ctrlKey || metaKey) && key.toLowerCase() === "a";
 }
 
-/** Whether something else answers a key press: a part of the tool that did already, a box being typed in, or an open dialog. */
+/** Whether something else answers a key press: a part of the tool that did already, a box being typed in, or an open dialog that waits for its answer. */
 function isTaken(event: KeyboardEvent): boolean {
 	if (event.defaultPrevented || editsTyped(event)) return true;
-	return document.querySelector("dialog[open]") !== null;
+	return document.querySelector("dialog[open]:not([aria-modal='false'])") !== null;
 }
 
 /** Runs the action whose shortcut is pressed, unless it is disabled. */

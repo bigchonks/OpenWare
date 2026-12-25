@@ -16,7 +16,8 @@ function isOthers(event: ClipboardEvent): boolean {
 	if (event.defaultPrevented || notesSelection() !== null) return true;
 	// The event itself may name the whole page, in a browser that has nothing selected.
 	const isInBox = document.activeElement?.matches("input, textarea") ?? false;
-	return isInBox || document.querySelector("dialog[open]") !== null;
+	const asking = document.querySelector("dialog[open]:not([aria-modal='false'])");
+	return isInBox || asking !== null;
 }
 
 /** Text as HTML that holds a mark, a paragraph for each line. */

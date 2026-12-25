@@ -188,6 +188,17 @@
 	"fill.title": "Fill",
 	"font.all-fonts": "All Fonts",
 	"font.body": "{font} (Body)",
+	"find.match-case": "Match case",
+	"find.next": "Find Next",
+	"find.not-found": "The search item wasn't found.",
+	"find.replace-all": "Replace All",
+	"find.replace-with": "Replace with",
+	"find.replaced": {
+		"one": "{count} replacement was made.",
+		"other": "{count} replacements were made."
+	},
+	"find.what": "Find what",
+	"find.whole-words": "Find whole words only",
 	"font.bold": "Bold",
 	"font.choose-colour": "Choose Font Colour",
 	"font.colour": "Font Colour",

@@ -1,7 +1,13 @@
 import { choice, optionalFlag } from "../../model/arguments.ts";
-import { changeObjects } from "../../model/change-objects.ts";
 import type { Arguments, Commands } from "../../model/command.ts";
-import { currentSlide, type TextRange, type TextSelection } from "../../model/document.ts";
+import {
+	changeSlides,
+	currentSlide,
+	documentPackage,
+	slides,
+	type TextRange,
+	type TextSelection,
+} from "../../model/document.ts";
 import { withoutStep } from "../../model/history.ts";
 import { measureParagraph } from "../../model/measured-text.ts";
 import { type Frame, withFrame } from "../../model/object-frame.ts";
@@ -9,13 +15,14 @@ import {
 	editedObject,
 	editedText,
 	everyObject,
-	findObject,
 	selectedTables,
 	selectText,
 	textHolders,
 	textObjects,
 } from "../../model/object-selection.ts";
 import type { DrawnObject } from "../../model/objects.ts";
+import { type OfficePackage, readPart, withPart } from "../../model/package.ts";
+import { type DrawnSlide, readPresentation } from "../../model/presentation.ts";
 import { onSlide } from "../../model/slide-command.ts";
 import type { DrawnTable } from "../../model/table.ts";
 import { cellObject, shownCells } from "../../model/table-cells.ts";
@@ -24,7 +31,7 @@ import { type DrawnText, plainText } from "../../model/text.ts";
 import { ownTextBody } from "../../model/text-body.ts";
 import { type TextLine, textLines } from "../../model/text-lines.ts";
 import { typeText } from "../../model/type-text.ts";
-import { findChild, type XmlElement } from "../../model/xml.ts";
+import { findChild, replaceElement, type XmlElement } from "../../model/xml.ts";
 import { cursorAfter } from "../../shared/cursor-after.ts";
 import { deletedRange } from "../../shared/deleted-range.ts";
 import { cursorInLines } from "./logic/cursor-in-lines.ts";
@@ -100,12 +107,12 @@ async function fittedFrame(object: DrawnObject, text: DrawnText): Promise<Frame>
 	return { left: left - (room.width - width) * share, top, ...room };
 }
 
-/** The sizes of the current slide's objects by the elements of their texts. */
+/** The sizes of a slide's objects by the elements of their texts. */
 type TextFrames = ReadonlyMap<XmlElement | undefined, Pick<Frame, "width" | "height">>;
 
-/** The texts of the current slide's objects and the sizes they are in, for `fitChangedText` to tell which a command changed. */
-export function textFrames(): TextFrames {
-	const holders = everyObject(currentSlide()?.objects ?? []).flatMap(textHolders);
+/** The texts of a slide's objects and the sizes they are in. */
+function textFrames(slide: DrawnSlide | undefined): TextFrames {
+	const holders = everyObject(slide?.objects ?? []).flatMap(textHolders);
 	return new Map(holders.map((holder) => [ownTextBody(holder.source), holder]));
 }
 
@@ -133,32 +140,57 @@ async function neededHeights(
 	return heights;
 }
 
-/** Makes the rows of a table as high as the text in them, where that no longer fits. */
-async function fitRows(object: DrawnObject, before: TextFrames): Promise<void> {
-	if (object.table === null) return;
-	const heights = await neededHeights(object, object.table, before);
-	if (heights.size === 0 || findObject(object.name)?.source !== object.source) return;
-	withoutStep(() => changeObjects([{ object }], (frame) => withRowHeights(frame, heights)));
+/** Changes the size of an object of the slide at `path` in the step made before. It may have changed again while its fonts loaded, and is then fitted for that change. */
+function fitTo(
+	path: string,
+	{ source }: DrawnObject,
+	change: (source: XmlElement) => XmlElement,
+): void {
+	const [pack, slide] = [documentPackage(), slides().find((each) => each.path === path)];
+	const isThere = slide?.objects.some((object) => object.source === source) ?? false;
+	if (pack === null || !isThere) return;
+	const root = replaceElement(readPart(pack, path), source, change(source));
+	withoutStep(() => changeSlides(withPart(pack, path, root)));
 }
 
-async function fitObject(object: DrawnObject): Promise<void> {
+/** Makes the rows of a table as high as the text in them, where that no longer fits. */
+async function fitRows(path: string, object: DrawnObject, before: TextFrames): Promise<void> {
+	if (object.table === null) return;
+	const heights = await neededHeights(object, object.table, before);
+	if (heights.size > 0) fitTo(path, object, (frame) => withRowHeights(frame, heights));
+}
+
+/** Makes an object as large as its text. */
+async function fitObject(path: string, object: DrawnObject): Promise<void> {
 	const { text } = object;
 	if (text === null || text.direction !== "horz") return;
 	const frame = await fittedFrame(object, text);
-	// The object may have changed again while its fonts loaded, and is then fitted for that change.
-	if (findObject(object.name)?.source !== object.source) return;
-	withoutStep(() => changeObjects([{ object }], (shape) => withFrame(shape, frame)));
+	fitTo(path, object, (shape) => withFrame(shape, frame));
 }
 
-/** Fits the selected objects that follow the size of their text to it, and the rows of the selected tables, where the text or the object's size is not as `before`. Those in groups keep their size. */
-export async function fitChangedText(before: TextFrames): Promise<void> {
-	const onSlide = new Set(currentSlide()?.objects ?? []);
-	for (const object of textObjects().filter((each) => onSlide.has(each))) {
+/** Fits those of some objects of a slide that follow the size of their text to it, and the rows of tables, where the text or the object's size is not as `before`. */
+async function fitObjects(
+	path: string,
+	objects: readonly DrawnObject[],
+	before: TextFrames,
+): Promise<void> {
+	for (const object of objects) {
 		const follows = findChild(object.source, "p:txBody/a:bodyPr/a:spAutoFit") !== undefined;
-		if (follows && !isAsBefore(object, before)) await fitObject(object);
+		if (object.table !== null) await fitRows(path, object, before);
+		else if (follows && !isAsBefore(object, before)) await fitObject(path, object);
 	}
-	for (const object of selectedTables().filter((each) => onSlide.has(each))) {
-		await fitRows(object, before);
+}
+
+/** Fits the selected objects to the text that was changed in them since the presentation was `before`, or with `isEverywhere` those of every slide. Those in groups keep their size. */
+export async function fitChangedText(before: OfficePackage, isEverywhere: boolean): Promise<void> {
+	const [pack, selected] = [documentPackage(), new Set([...textObjects(), ...selectedTables()])];
+	const changed = slides().filter(({ path }) => pack?.parts.get(path) !== before.parts.get(path));
+	const shown = isEverywhere ? changed : changed.filter((slide) => slide === currentSlide());
+	const slidesBefore = readPresentation(before).slides;
+	for (const { path, objects } of shown) {
+		const frames = textFrames(slidesBefore.find((slide) => slide.path === path));
+		const fitted = isEverywhere ? objects : objects.filter((object) => selected.has(object));
+		await fitObjects(path, fitted, frames);
 	}
 }
 

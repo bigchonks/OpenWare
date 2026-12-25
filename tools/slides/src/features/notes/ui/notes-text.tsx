@@ -5,6 +5,7 @@ import { notesBody } from "../../../model/notes-page.ts";
 import type { Session } from "../../../model/session.ts";
 import type { DrawnParagraph, DrawnText } from "../../../model/text.ts";
 import { deletedRange } from "../../../shared/deleted-range.ts";
+import { markBeside } from "../../../shared/mark-beside.ts";
 import { showRange } from "../../../shared/show-range.ts";
 import { type EditedText, TextInput } from "../../../shared/ui/text-input.tsx";
 import { t } from "../../../text.ts";
@@ -100,14 +101,16 @@ export function NotesText(props: { session: Session; pageText?: PageText }) {
 			typeNotes(props.session, "", deletedRange(notes, selection, deletion));
 		},
 	};
+	const showSelection = () => {
+		const [range, shown] = [notesSelection(), element()];
+		if (markBeside("notes-text", shown, range)) return;
+		if (range === null || shown === undefined || document.activeElement !== shown) return;
+		showRange(shown, range);
+	};
 	// Follows the text too, as each change draws it again, which loses the browser's selection.
-	createEffect(
-		on([notesSelection, text], ([range]) => {
-			const shown = element();
-			if (range === null || shown === undefined || document.activeElement !== shown) return;
-			showRange(shown, range);
-		}),
-	);
+	createEffect(on([notesSelection, text], showSelection));
+	// A dialog beside the slide may have changed the selection while it had the focus.
+	listen(region, "focusin", showSelection);
 	return (
 		<div
 			ref={setRegion}

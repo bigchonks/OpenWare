@@ -10,6 +10,13 @@
 		grab;
 }
 
+/* The workspace, with a dialog that stays open beside it. */
+.slides-frame__body {
+	display: flex;
+	flex: 1;
+	min-block-size: 0;
+}
+
 /* All but the running show, which covers it. */
 .slides-frame__editor {
 	display: contents;

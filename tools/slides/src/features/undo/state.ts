@@ -28,6 +28,8 @@ const STEP_NAMES: ReadonlyMap<string, TextKey> = new Map<string, TextKey>([
 	["edit.paste", "edit.paste"],
 	["edit.duplicate", "edit.duplicate"],
 	["edit.delete", "edit.delete"],
+	["edit.replace", "edit.replace"],
+	["edit.replace-all", "find.replace-all"],
 	["slide.new", "slide.new"],
 	["slide.duplicate", "slide.duplicate"],
 	["slide.delete", "slide.delete"],

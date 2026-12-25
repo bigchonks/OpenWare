@@ -13,9 +13,11 @@ import {
 import { copyFromMenu, pasteFromMenu } from "../features/clipboard/index.ts";
 import { ExportPdfDialog, openExportPdf } from "../features/export-pdf/index.ts";
 import { fillShown } from "../features/fill/index.ts";
+import { FindDialog, openFind } from "../features/find/index.ts";
 import { ColoursDialog } from "../features/font/index.ts";
 import { HIGHLIGHTS, NO_COLOUR } from "../features/highlight/index.ts";
 import { NewPresentationDialog, newFromDialog } from "../features/new-from/index.ts";
+import { focusNotes } from "../features/notes/index.ts";
 import {
 	ARROW_STYLES,
 	choicesOf,
@@ -61,7 +63,7 @@ import { ZoomDialog, zoomDialog } from "../features/zoom/index.ts";
 import type { SlidesSessionState } from "../headless.ts";
 import { chosenShape, recentShapes } from "../model/chosen-shape.ts";
 import { type ChosenColour, type ColourRequest, requestColour } from "../model/colour-request.ts";
-import { currentSlide, documentName } from "../model/document.ts";
+import { currentSlide, documentName, notesSelection } from "../model/document.ts";
 import { formatsNow } from "../model/format-text.ts";
 import { undone } from "../model/history.ts";
 import type { GivenLineSettings } from "../model/line-settings.ts";
@@ -273,6 +275,29 @@ function selectionActions(host: Host, isDisabled: (command: string) => boolean) 
 	};
 }
 
+/** The actions that open the Find and the Replace dialog, by name. */
+function findActions(isDisabled: (command: string) => boolean) {
+	const find: MenuAction = {
+		label: t("edit.find"),
+		shortcut: "Ctrl+F",
+		disabled: isDisabled("edit.find"),
+		run: () => openFind("find"),
+	};
+	const replace: MenuAction = {
+		label: t("edit.replace"),
+		shortcut: "Ctrl+H",
+		disabled: isDisabled("edit.replace"),
+		run: () => openFind("replace"),
+	};
+	return { find, replace };
+}
+
+/** Puts the focus back in the text or the notes being edited. */
+function focusEdited(): void {
+	if (notesSelection() === null) focusText();
+	else focusNotes();
+}
+
 /** The actions of the Edit menu but for Select All, by name. */
 function editActions(
 	host: Host,
@@ -283,12 +308,13 @@ function editActions(
 		history: historyActions(host, history, isDisabled),
 		clipboard: clipboardActions(host, isDisabled),
 		selection: selectionActions(host, isDisabled),
+		finding: findActions(isDisabled),
 	};
 }
 
 /** What the Edit menu offers. */
 function editMenu(
-	{ history, clipboard, selection }: ReturnType<typeof editActions>,
+	{ history, clipboard, selection, finding }: ReturnType<typeof editActions>,
 	selectAll: MenuAction,
 ): MenuEntry[] {
 	return [
@@ -303,8 +329,7 @@ function editMenu(
 		unavailable(t("edit.lock-format-painter")),
 		unavailable(t("edit.copy-formatting")),
 		unavailable(t("edit.paste-formatting")),
-		unavailable(t("edit.find")),
-		unavailable(t("edit.replace")),
+		...Object.values(finding),
 		unavailable(t("edit.replace-fonts")),
 	];
 }
@@ -1572,7 +1597,7 @@ function frameShortcuts(
 	const { files, print, slides, edits, text, cases, alignments, arranging } = actions;
 	const { notes, zoom, show } = actions;
 	const keys = [
-		...actionsIn(files(), text().font, text().lists, alignments()),
+		...actionsIn(files(), edits().finding, text().font, text().lists, alignments()),
 		...frameKeys(host, { arranging: arranging(), edits: edits(), zoom: zoom() }, isDisabled),
 		...show().keys,
 		cases().cycle,
@@ -1644,18 +1669,21 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Slid
 					isDisabled={isDisabled}
 				/>
 				<ProblemAlert />
-				<Workspace
-					openware={props.openware}
-					session={props.session}
-					slides={[slides().add, slides().duplicate, slides().remove, slides().hide]}
-					lists={galleryMenus(host, isDisabled("paragraph.bullets"))}
-					order={arranging().order}
-					picture={pictureContextMenu(host, actions, isDisabled)}
-					clipboard={edits().clipboard}
-					paints={paints()}
-					isDisabled={isDisabled}
-					onFocusIn={({ target }) => setInThumbnails(target.closest("[role='listbox']") !== null)}
-				/>
+				<div class="slides-frame__body">
+					<Workspace
+						openware={props.openware}
+						session={props.session}
+						slides={[slides().add, slides().duplicate, slides().remove, slides().hide]}
+						lists={galleryMenus(host, isDisabled("paragraph.bullets"))}
+						order={arranging().order}
+						picture={pictureContextMenu(host, actions, isDisabled)}
+						clipboard={edits().clipboard}
+						paints={paints()}
+						isDisabled={isDisabled}
+						onFocusIn={({ target }) => setInThumbnails(target.closest("[role='listbox']") !== null)}
+					/>
+					<FindDialog session={props.session} isDisabled={isDisabled} onClosed={focusEdited} />
+				</div>
 				<Status session={props.session} notes={notes()} show={show().current} zoom={zoom()} />
 			</div>
 			<RunningShow session={props.session} />
