@@ -43,6 +43,7 @@ import { commands as selectingCells } from "./features/table-select/state.ts";
 import { isInTable, startTableChoices, commands as tables } from "./features/tables/state.ts";
 import { commands as text } from "./features/text/state.ts";
 import { commands as boxing } from "./features/text-boxes/state.ts";
+import { commands as changingCase } from "./features/text-case/state.ts";
 import { startTracking, commands as tracking } from "./features/track-changes/state.ts";
 import { commands as undoing } from "./features/undo/state.ts";
 import { readingState, startViews, view, commands as viewing } from "./features/views/state.ts";
@@ -99,6 +100,7 @@ const COMMANDS = new Map<string, Command>(
 		...text,
 		...clipping,
 		...formatting,
+		...changingCase,
 		...painting,
 		...aligning,
 		...spacing,

@@ -51,7 +51,7 @@ const PLAIN = new Set([
 ]);
 
 /** A w:t holding `text`. */
-function textElement(text: string, name = "w:t"): XmlElement {
+export function textElement(text: string, name = "w:t"): XmlElement {
 	return element(name, { "xml:space": "preserve" }, [text]);
 }
 

@@ -43,6 +43,7 @@ import { changingCells, tableRowActions } from "../features/table-rows/index.ts"
 import { tableSelectMenu } from "../features/table-select/index.ts";
 import { insertingTable, isInTable, tableActions } from "../features/tables/index.ts";
 import { isShapePaneOpen, textBoxActions } from "../features/text-boxes/index.ts";
+import { textCaseActions } from "../features/text-case/index.ts";
 import { ModeSelect, TrackingButton, trackingActions } from "../features/track-changes/index.ts";
 import { UndoButtons, undoActions } from "../features/undo/index.ts";
 import { isReading, ReadMode, ViewButtons, viewActions } from "../features/views/index.ts";
@@ -106,6 +107,7 @@ function formatActions(session: HeadlessSession, state: PressSessionState) {
 	const marks = formattingMarksAction(session, state);
 	const clear = { ...font.clear, label: t("font.clear-menu") };
 	const painter = painterActions(session, state);
+	const textCase = textCaseActions(session, state);
 	const styles = styleActions(session, state, clear);
 	const text = [
 		...[font.bold, font.italic, font.underline, font.strikethrough],
@@ -115,6 +117,7 @@ function formatActions(session: HeadlessSession, state: PressSessionState) {
 	const alignments = Object.values(alignment).map((action) => ({ ...action, isChoice: true }));
 	const menu: MenuAction[] = [
 		{ label: t("font.text"), submenu: text },
+		textCase.menu,
 		{ label: t("align.menu"), submenu: alignments },
 		{ label: t("spacing.menu"), submenu: spacing },
 		{ label: t("indents.menu"), submenu: Object.values(indents) },
@@ -125,7 +128,16 @@ function formatActions(session: HeadlessSession, state: PressSessionState) {
 		clear,
 		marks,
 	];
-	const keys = [styles.keys, font, alignment, spacing, indents, painter.keys, { marks }];
+	const keys = [
+		styles.keys,
+		font,
+		textCase.keys,
+		alignment,
+		spacing,
+		indents,
+		painter.keys,
+		{ marks },
+	];
 	return { menu, keys };
 }
 
