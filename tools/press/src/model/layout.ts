@@ -1,5 +1,6 @@
 import type { PressMargins } from "@openware/tool-sdk/headless";
 import type { Drawing } from "./drawing.ts";
+import { floatingCorner } from "./float-position.ts";
 import { type Box, Flow, type LineBox, type PlacedBox, stackBoxes, stackHeight } from "./flow.ts";
 import { fontVersion } from "./fonts.ts";
 import type { HeaderPlace } from "./header-place.ts";
@@ -354,8 +355,9 @@ class LayoutBuilder {
 		for (const anchored of this.anchored.get(paragraph) ?? []) {
 			if (anchored.drawing.wrapping === "in-line") continue;
 			const line = this.byParagraph.get(paragraph)?.[0];
-			const drawing = sizedOnPage(anchored.drawing, sizingPage(draft));
-			this.placeObject({ anchored, drawing }, draft, floatingCorner(drawing, draft, line));
+			const page = sizingPage(draft);
+			const drawing = sizedOnPage(anchored.drawing, page);
+			this.placeObject({ anchored, drawing }, draft, floatingCorner(drawing, page, line));
 		}
 	}
 
@@ -414,55 +416,6 @@ function layerOf({ drawing }: PlacedObject): number {
 function anchoredShare(anchor: string): number {
 	if (anchor === "ctr" || anchor === "center") return 0.5;
 	return anchor === "b" || anchor === "bottom" ? 1 : 0;
-}
-
-/** The start and length of what one axis of a floating object is measured from. */
-type Range = readonly [start: number, length: number];
-
-function rangeAcross(from: string, page: DraftPage, line: PlacedLine | undefined): Range {
-	const { margins } = page;
-	const { width } = page.section;
-	if (from === "page") return [0, width];
-	if (from === "leftMargin" || from === "insideMargin") return [0, margins.left];
-	if (from === "rightMargin" || from === "outsideMargin")
-		return [width - margins.right, margins.right];
-	if (from === "column" && line !== undefined)
-		return [line.left, width - margins.left - margins.right];
-	if (from === "character" && line !== undefined) return [line.left + line.box.line.left, 0];
-	return [margins.left, width - margins.left - margins.right];
-}
-
-function rangeDown(from: string, page: DraftPage, line: PlacedLine | undefined): Range {
-	const { margins } = page;
-	const { height } = page.section;
-	if (from === "page") return [0, height];
-	if (from === "topMargin" || from === "insideMargin") return [0, margins.top];
-	if (from === "bottomMargin" || from === "outsideMargin") {
-		return [height - margins.bottom, margins.bottom];
-	}
-	if ((from === "paragraph" || from === "line") && line !== undefined) return [line.top, 0];
-	return [margins.top, height - margins.top - margins.bottom];
-}
-
-function positionIn(
-	[start, length]: Range,
-	{ align, offset }: { align: string | undefined; offset: number },
-	size: number,
-): number {
-	if (align === undefined) return start + offset;
-	if (align === "center") return start + (length - size) / 2;
-	return ["right", "bottom", "outside"].includes(align) ? start + length - size : start;
-}
-
-function floatingCorner(
-	{ horizontal, vertical, width, height }: Drawing,
-	page: DraftPage,
-	line: PlacedLine | undefined,
-): Corner {
-	return {
-		left: positionIn(rangeAcross(horizontal.from, page, line), horizontal, width),
-		top: positionIn(rangeDown(vertical.from, page, line), vertical, height),
-	};
 }
 
 /** A layout with what it was made from. */

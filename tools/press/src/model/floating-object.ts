@@ -40,7 +40,8 @@ export function drawingUnits(points: number): number {
 	return Math.round(points * UNITS_IN_POINT);
 }
 
-function position(axis: "H" | "V", { from, offset }: AxisPlace): XmlElement {
+/** The wp:positionH or wp:positionV that puts one axis of an object at its place. */
+export function axisPosition(axis: "H" | "V", { from, offset }: AxisPlace): XmlElement {
 	const place =
 		offset === "center"
 			? element("wp:align", {}, [offset])
@@ -58,8 +59,8 @@ export function floatingObject(object: FloatingObject): XmlElement {
 	};
 	const anchor = element("wp:anchor", { "xmlns:wp": PLACED, ...settings }, [
 		element("wp:simplePos", { x: 0, y: 0 }),
-		position("H", object.across),
-		position("V", object.down),
+		axisPosition("H", object.across),
+		axisPosition("V", object.down),
 		element("wp:extent", { cx: drawingUnits(object.width), cy: drawingUnits(object.height) }),
 		element("wp:effectExtent", { l: 0, t: 0, r: 0, b: 0 }),
 		element("wp:wrapNone"),

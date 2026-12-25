@@ -14,6 +14,7 @@ import { commands as editingHeaders, isInHeader } from "./features/headers/state
 import { commands as indenting } from "./features/indents/state.ts";
 import { commands as linking } from "./features/links/state.ts";
 import { commands as pageSetup } from "./features/margins/state.ts";
+import { commands as moving } from "./features/move-resize/state.ts";
 import { commands as numbering, startNumberChoices } from "./features/numbering/state.ts";
 import { commands as sizing } from "./features/object-size/state.ts";
 import { commands as numberingPages } from "./features/page-numbers/state.ts";
@@ -96,6 +97,7 @@ const COMMANDS = new Map<string, Command>(
 		...tables,
 		...shaping,
 		...sizing,
+		...moving,
 		...selectingCells,
 		...changingTables,
 		...linking,

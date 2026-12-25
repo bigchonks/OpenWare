@@ -70,6 +70,12 @@ function keysOf(event: KeyboardEvent): string {
 	return pressedKeys(event, event.code === "Numpad5" ? event.code : event.key);
 }
 
+/** What the keys of the document are pressed on. */
+function keyTarget() {
+	if (selection().kind === "objects") return "objects";
+	return cursorCell() === undefined ? "text" : "cell";
+}
+
 /** The commands that keys and the browser's other inputs run. */
 function typingHandlers(session: HeadlessSession, askWhatToDelete: () => void) {
 	const runKey = ({ command, args }: NonNullable<ReturnType<typeof keyCommand>>) => {
@@ -78,7 +84,7 @@ function typingHandlers(session: HeadlessSession, askWhatToDelete: () => void) {
 	};
 	const onKeyDown = (event: KeyboardEvent) => {
 		if (event.isComposing) return;
-		const command = keyCommand(keysOf(event), cursorCell() !== undefined);
+		const command = keyCommand(keysOf(event), keyTarget());
 		if (command === undefined) return;
 		event.preventDefault();
 		runKey(command);

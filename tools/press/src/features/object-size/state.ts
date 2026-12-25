@@ -4,7 +4,7 @@ import { choice, flag, optionalFlag } from "../../model/arguments.ts";
 import type { Arguments, Command, Commands } from "../../model/command.ts";
 import type { CommandState } from "../../model/command-actions.ts";
 import { applyEdit, currentDocument, isReadOnly, selection } from "../../model/document.ts";
-import { type Drawing, drawingNamed } from "../../model/drawing.ts";
+import type { Drawing } from "../../model/drawing.ts";
 import type { PlacedObject } from "../../model/layout.ts";
 import type { MenuAction } from "../../model/menu-action.ts";
 import { originalSize } from "../../model/original-size.ts";
@@ -14,18 +14,19 @@ import {
 	relativeLength,
 	type SizingPage,
 } from "../../model/relative-size.ts";
-import { type ObjectSize, sizeObjects } from "../../model/size-objects.ts";
+import { floats, selectedObjects } from "../../model/selected-objects.ts";
+import {
+	checkedLength,
+	MOST_POINTS,
+	type ObjectSize,
+	sizeObjects,
+	sizeProblem,
+} from "../../model/size-objects.ts";
 import { currentLayout } from "../../model/state.ts";
 import { t } from "../../text.ts";
 import { newSize } from "./logic/new-size.ts";
 
 const SIZE = "object.size";
-
-/** The longest side of an object in points: 55.88 cm. */
-export const MOST_POINTS = 1584;
-
-/** How far rounding may take a side past that. */
-const ROUNDING = 1e-6;
 
 export const LEAST_SCALE = 1;
 export const MOST_SCALE = 10_000;
@@ -81,24 +82,10 @@ interface ChosenObject {
 }
 
 function chosenObjects(): ChosenObject[] {
-	const selected = selection();
-	if (selected.kind !== "objects") return [];
-	const { document, objects, pages } = currentLayout();
-	return selected.names.flatMap((name) =>
-		objects.flatMap((placed) => {
-			const drawing = drawingNamed(placed.drawing, name);
-			const page = pages[placed.page];
-			if (drawing === undefined || page === undefined) return [];
-			const original = originalSize(document.pack, drawing);
-			// Pages count from 0 here, so the second one is even.
-			return [{ drawing, placed, original, page: { ...page, isEven: placed.page % 2 === 1 } }];
-		}),
-	);
-}
-
-/** Whether an object floats on its page by itself, as one that follows the page has to. */
-function floats({ drawing, placed }: ChosenObject): boolean {
-	return drawing === placed.drawing && drawing.wrapping !== "in-line";
+	const layout = currentLayout();
+	return selectedObjects(layout).map(({ drawing, placed, page }) => {
+		return { drawing, placed, page, original: originalSize(layout.document.pack, drawing) };
+	});
 }
 
 // What the arguments ask for
@@ -112,10 +99,6 @@ function numberWithin(
 	if (value === undefined) return undefined;
 	if (typeof value === "number" && value >= least && value <= most) return value;
 	throw new Error(message);
-}
-
-function sizeProblem(): string {
-	return t("problem.object-size", { most: MOST_POINTS });
 }
 
 /** What is asked of one side of an object. */
@@ -192,11 +175,6 @@ function scaleBasis({ drawing, original }: ChosenObject, { fromOriginal, reset }
 	return (fromOriginal || reset ? original : undefined) ?? drawing;
 }
 
-function checkedLength(length: number): number {
-	if (length >= 0 && length <= MOST_POINTS + ROUNDING) return length;
-	throw new Error(sizeProblem());
-}
-
 type Relatives = ReturnType<typeof askedRelatives>;
 
 /** The length in points that a side is asked to have: its share of the page now, for one that follows that. */
@@ -259,6 +237,8 @@ function sizeFor(object: ChosenObject, asked: AskedSize): ObjectSize {
 		...{ height: height.length, relativeHeight: height.relative },
 		rotation: asked.rotation ?? (isReset ? 0 : drawing.rotation),
 		keepsRatio,
+		flipH: drawing.flipH,
+		flipV: drawing.flipV,
 	};
 }
 

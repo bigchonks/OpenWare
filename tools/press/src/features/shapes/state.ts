@@ -1,5 +1,5 @@
 import type { HeadlessSession, PressIn } from "@openware/tool-sdk/headless";
-import { flag, optionalText, pointsBetween, wholeNumber } from "../../model/arguments.ts";
+import { flag, optionalText } from "../../model/arguments.ts";
 import {
 	chooseShape,
 	chosenShape,
@@ -13,9 +13,10 @@ import { type Drawing, holdsObject } from "../../model/drawing.ts";
 import type { DrawnFrame } from "../../model/drawn-shape.ts";
 import { editedHeader } from "../../model/edited-header.ts";
 import { insertShape } from "../../model/insert-shape.ts";
-import type { LaidPage, Layout } from "../../model/layout.ts";
+import type { LaidPage } from "../../model/layout.ts";
 import type { MenuAction } from "../../model/menu-action.ts";
 import { notePlace } from "../../model/note-place.ts";
+import { type Point, pageArgument, pointArgument } from "../../model/page-arguments.ts";
 import { cursorPlace } from "../../model/selection.ts";
 import {
 	GALLERY,
@@ -25,8 +26,7 @@ import {
 	shapeNamed,
 } from "../../model/shape-gallery.ts";
 import { shapeIcon } from "../../model/shape-icon.ts";
-import { shownLayout } from "../../model/shown-layout.ts";
-import { currentLayout, selectedPage } from "../../model/state.ts";
+import { drawingLayout } from "../../model/shown-layout.ts";
 import { showView, view } from "../../model/view.ts";
 import { t } from "../../text.ts";
 import { drawnFrame } from "./logic/drawn-frame.ts";
@@ -37,16 +37,7 @@ const DRAW = "shape.draw";
 /** The side of the shape that a click draws, and the length of the line, in points. */
 const CLICK_SIZE = 72;
 
-/** How far outside a page a shape may be drawn, in points: as far as the largest page is wide. */
-export const OUTSIDE = 1584;
-
 const STRAIGHT: ReadonlySet<string> = new Set(["line", "straightConnector1"]);
-
-/** A point on a page, in points from its top-left corner. */
-export interface Point {
-	readonly x: number;
-	readonly y: number;
-}
 
 /** Whether no shape can be drawn: while the document is only looked at, and in a note. */
 export function takesNoShape(): boolean {
@@ -62,11 +53,6 @@ function givenShape(args: Arguments): ShapeId | undefined {
 	return id;
 }
 
-/** The pages that shapes are drawn on: those shown, or for Draft, which shows no floating objects, those of Print Layout. */
-function drawingLayout(): Layout {
-	return view() === "draft" ? currentLayout() : shownLayout();
-}
-
 function leaveDraft(): void {
 	if (view() === "draft") showView("print-layout");
 }
@@ -79,29 +65,10 @@ function choose(args: Arguments): void {
 	chooseShape({ id, isLocked });
 }
 
-/** The page that the `page` argument counts from 1, or the cursor's when it is left out. */
-function givenPage(args: Arguments): LaidPage {
-	const layout = drawingLayout();
-	const number =
-		args.page === undefined ? selectedPage(layout, selection()) : wholeNumber(args, "page");
-	const page = layout.pages[number - 1];
-	if (page === undefined) throw new Error(t("problem.no-page", { number }));
-	return page;
-}
-
-/** The point of a page that two arguments give. */
-function pointOf(args: Arguments, [across, down]: [string, string], page: LaidPage): Point {
-	const within = (side: number) => ({ least: -OUTSIDE, most: Math.ceil(side) + OUTSIDE });
-	return {
-		x: pointsBetween(args, across, within(page.width)),
-		y: pointsBetween(args, down, within(page.height)),
-	};
-}
-
 /** Where a drag ended, or undefined for a click. */
 function dragEnd(args: Arguments, from: Point, page: LaidPage): Point | undefined {
 	if (args.toX === undefined && args.toY === undefined) return undefined;
-	const to = pointOf(args, ["toX", "toY"], page);
+	const to = pointArgument(args, ["toX", "toY"], page);
 	return to.x === from.x && to.y === from.y ? undefined : to;
 }
 
@@ -148,8 +115,8 @@ function insertAt(id: ShapeId, { page: number, frame }: ShapePlace): string | un
 function draw(args: Arguments): string | undefined {
 	const id = givenShape(args) ?? chosenShape()?.id;
 	if (id === undefined) throw new Error(t("problem.choose-shape"));
-	const page = givenPage(args);
-	const from = pointOf(args, ["x", "y"], page);
+	const page = pageArgument(args, "page");
+	const from = pointArgument(args, ["x", "y"], page);
 	const to = dragEnd(args, from, page);
 	const held = { shift: flag(args, "shift"), ctrl: flag(args, "ctrl") };
 	const frame = to === undefined ? clickedFrame(id, from) : draggedFrame(id, from, to, held);

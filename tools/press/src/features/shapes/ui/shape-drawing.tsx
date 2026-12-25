@@ -4,11 +4,12 @@ import { chosenShape } from "../../../model/chosen-shape.ts";
 import { runCommand } from "../../../model/command-actions.ts";
 import type { DrawnFrame } from "../../../model/drawn-shape.ts";
 import { pathData } from "../../../model/outline-path.ts";
+import { nearPage, type Point } from "../../../model/page-arguments.ts";
 import { presetOutline } from "../../../model/preset-outline.ts";
 import { galleryShape, type ShapeId } from "../../../model/shape-gallery.ts";
 import { shownLayout } from "../../../model/shown-layout.ts";
 import { focusDocument } from "../../../shared/focus-document.ts";
-import { draggedFrame, OUTSIDE, type Point, takesNoShape } from "../state.ts";
+import { draggedFrame, takesNoShape } from "../state.ts";
 import "./shape-drawing.css";
 
 /** How far the pointer moves, in CSS pixels, before a press is a drag and no click. */
@@ -26,11 +27,6 @@ interface Drag {
 
 function heldKeys(event: MouseEvent): Pick<Drag, "shift" | "ctrl"> {
 	return { shift: event.shiftKey, ctrl: event.ctrlKey || event.metaKey };
-}
-
-/** A place across or down a page of a length, no farther outside than a shape may be drawn. */
-function nearPage(place: number, length: number): number {
-	return Math.min(length + OUTSIDE, Math.max(-OUTSIDE, place));
 }
 
 /** The outline of the shape that is being drawn, in points from the page's corner. */

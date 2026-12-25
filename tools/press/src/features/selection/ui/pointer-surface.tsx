@@ -18,6 +18,7 @@ import { linkAt } from "../../../model/links.ts";
 import type { NoteKind } from "../../../model/note-place.ts";
 import { noteMarkAfter } from "../../../model/notes.ts";
 import { cellsApart, paragraphAt, sameWhere } from "../../../model/places.ts";
+import type { PointerDrag } from "../../../model/pointer-drag.ts";
 import { compareSpots, isEmpty, rangeOf, type TextSelection } from "../../../model/selection.ts";
 import { shownLayout } from "../../../model/shown-layout.ts";
 import { focusDocument } from "../../../shared/focus-document.ts";
@@ -64,6 +65,16 @@ function placeInLink(point: PagePoint, nearest: PressPlace): PressPlace | undefi
 /** Whether a click follows the link it is on: one with Ctrl held, or Command on macOS. */
 function followsLinks(event: MouseEvent): boolean {
 	return event.button === 0 && !event.shiftKey && (event.ctrlKey || event.metaKey);
+}
+
+/** Whether a click on an object follows the link that the object has. */
+function followsLinkOf(event: MouseEvent, { drawing }: PlacedObject): boolean {
+	return drawing.link !== null && followsLinks(event);
+}
+
+function isSelected({ drawing }: PlacedObject): boolean {
+	const selected = selection();
+	return selected.kind === "objects" && selected.names.includes(drawing.name);
 }
 
 /** Whether a point is left of the page's text, where a click selects a line. */
@@ -140,6 +151,10 @@ interface PointerHandlers {
 	readonly onEditHeader: (header: PageHeader) => void;
 	/** Tells which header or footer the menu of the right button is for, or null for the text that is edited. */
 	readonly onPointHeader: (header: PageHeader | null) => void;
+	/** Starts what dragging a handle of a selected object does, or undefined where none is pressed. */
+	readonly onPressHandle: (event: MouseEvent, point: PagePoint) => PointerDrag | undefined;
+	/** Starts moving the selected objects, or undefined where they cannot be moved. */
+	readonly onGrabObject: (event: MouseEvent, point: PagePoint) => PointerDrag | undefined;
 }
 
 /** What the pointer does on the pages inside `surface`. */
@@ -160,17 +175,23 @@ class PointerSelection {
 		this.dragging.abort();
 		const point = pointUnder(this.surface, event);
 		if (point === undefined) return;
+		const handle = this.handlers.onPressHandle(event, point);
+		if (handle === undefined) this.pressPage(event, point);
+		else this.follow(handle);
+	}
+
+	stop(): void {
+		this.dragging.abort();
+	}
+
+	private pressPage(event: MouseEvent, point: PagePoint): void {
 		const object = objectUnder(event, point.page);
 		if (this.leavesText(event, point, object)) return;
 		const place = placeAt(point, object);
 		if (keepsSelection(event, place, object)) return;
 		if (this.pressTable(event, point, object)) return;
 		if (place !== undefined) this.pressText(event, point, { place, object });
-		else if (object !== undefined) this.clickObject(event, object);
-	}
-
-	stop(): void {
-		this.dragging.abort();
+		else if (object !== undefined) this.pressObject(event, point, object);
 	}
 
 	/** Leaves the text that is edited where the pointer asks for another. Tells whether the pointer is on another one, so that the cursor stays. */
@@ -254,8 +275,23 @@ class PointerSelection {
 		else void this.session.run("select.unit", { ...place, unit });
 	}
 
+	/** Selects an object, and moves it as far as the pointer is dragged. A click on one of the selected objects waits for the button to be let go, as a drag moves them all. */
+	private pressObject(event: MouseEvent, point: PagePoint, object: PlacedObject): void {
+		const wasSelected = isSelected(object);
+		const drag = this.handlers.onGrabObject(event, point);
+		const waits = drag !== undefined && wasSelected && !followsLinkOf(event, object);
+		if (!waits) this.clickObject(event, object);
+		if (drag === undefined) return;
+		const drop = () => {
+			const isDragged = drag.drop?.() ?? false;
+			if (!isDragged && waits) this.clickObject(event, object);
+			return isDragged;
+		};
+		this.follow({ ...drag, drop });
+	}
+
 	private clickObject(event: MouseEvent, object: PlacedObject): void {
-		const follows = object.drawing.link !== null && followsLinks(event);
+		const follows = followsLinkOf(event, object);
 		const adds = !follows && (event.shiftKey || event.ctrlKey || event.metaKey);
 		const mode = adds ? "toggle" : "single";
 		void this.session.run("object.select", { objects: [object.drawing.name], mode });
@@ -271,28 +307,42 @@ class PointerSelection {
 			void this.session.run("table.select", { what: unit, table: table.number, ...corners });
 		};
 		selectAlong(pressed);
-		if (event.button === 0) this.follow(selectAlong);
+		if (event.button === 0) this.follow({ move: selectAlong });
 	}
 
 	/** Selects as far as the pointer goes, inside one object or in the body. */
 	private startDragging(within: PlacedObject | undefined): void {
 		const from = selectionStart();
-		this.follow((point) => {
-			const to = placeAt(point, within);
-			if (from !== undefined && to !== undefined) selectTo(this.session, from, to);
+		this.follow({
+			move: (point) => {
+				const to = placeAt(point, within);
+				if (from !== undefined && to !== undefined) selectTo(this.session, from, to);
+			},
 		});
 	}
 
-	/** Tells each point that the pointer goes to until its button is let go. */
-	private follow(select: (point: PagePoint) => void): void {
+	/** Tells a drag each point that the pointer goes to until its button is let go, or Escape cancels it. */
+	private follow(drag: PointerDrag): void {
 		this.dragging = new AbortController();
 		const { signal } = this.dragging;
 		const onMove = (event: MouseEvent) => {
 			const point = pointUnder(this.surface, event);
-			if (point !== undefined) select(point);
+			if (point !== undefined) drag.move(point, event);
+		};
+		const onUp = () => {
+			this.stop();
+			drag.drop?.();
+		};
+		const onKey = (event: KeyboardEvent) => {
+			if (event.key !== "Escape" || drag.cancel === undefined) return;
+			event.preventDefault();
+			event.stopPropagation();
+			this.stop();
+			drag.cancel();
 		};
 		document.addEventListener("mousemove", onMove, { signal });
-		document.addEventListener("mouseup", () => this.stop(), { signal });
+		document.addEventListener("mouseup", onUp, { signal });
+		document.addEventListener("keydown", onKey, { signal, capture: true });
 	}
 }
 

@@ -62,9 +62,35 @@ function moveCommand(
 	return { command, args: keys.includes("Shift+") ? { to, extend: true } : { to } };
 }
 
-/** The command that keys pressed in the document, or with `isInCell` in a table of it, run, or undefined for keys that are not the document's. */
-export function keyCommand(keys: string, isInCell = false): KeyCommand | undefined {
-	const inCell = CELL_COMMANDS[keys] ?? moveCommand("table.move-cursor", CELL_MOVES, keys);
-	if (isInCell && inCell !== undefined) return inCell;
+/** The ways that the arrow keys take a selected object. */
+const DIRECTIONS: Readonly<Record<string, string>> = {
+	ArrowUp: "up",
+	ArrowDown: "down",
+	ArrowLeft: "left",
+	ArrowRight: "right",
+};
+
+/** The command that keys run on selected objects: the arrow keys move them, resize them with Shift, and do either by a little with Ctrl. */
+function objectCommand(keys: string): KeyCommand | undefined {
+	const [, ctrl, shift, arrow = ""] = /^(Ctrl\+)?(Shift\+)?(Arrow\w+)$/.exec(keys) ?? [];
+	const direction = DIRECTIONS[arrow];
+	if (direction === undefined) return undefined;
+	return {
+		command: shift === undefined ? "object.nudge" : "object.resize-key",
+		args: ctrl === undefined ? { direction } : { direction, fine: true },
+	};
+}
+
+function cellCommand(keys: string): KeyCommand | undefined {
+	return CELL_COMMANDS[keys] ?? moveCommand("table.move-cursor", CELL_MOVES, keys);
+}
+
+/** What the keys are pressed on: the text, a cell of a table, or selected objects. */
+type KeyTarget = "text" | "cell" | "objects";
+
+/** The command that keys pressed in the document run, or undefined for keys that are not the document's. */
+export function keyCommand(keys: string, on: KeyTarget = "text"): KeyCommand | undefined {
+	const special = { text: undefined, cell: cellCommand, objects: objectCommand }[on]?.(keys);
+	if (special !== undefined) return special;
 	return moveCommand("text.move", MOVES, keys) ?? COMMANDS[keys];
 }

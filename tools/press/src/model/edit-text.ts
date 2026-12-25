@@ -29,7 +29,8 @@ import { type Block, type ParagraphBlock, replaceBlocks, type Story } from "./st
 import { isDeletedStretch, isOwnMark, typedTracked } from "./tracked-text.ts";
 import { currentStamp } from "./tracking.ts";
 import { type Ends, paragraphsOfLines, type TextStretch, type Typed } from "./typed-lines.ts";
-import { childElements, findChild, withChildren, type XmlElement } from "./xml.ts";
+import { withoutElement } from "./without-element.ts";
+import { findChild, type XmlElement } from "./xml.ts";
 
 /** The document's package and where the cursor goes. */
 export type Change = Pick<Edit, "pack" | "selection">;
@@ -275,22 +276,6 @@ export function indentParagraph(document: OpenDocument, block: ParagraphBlock): 
 	return changeProperties(document, block, withIndent(own, indent));
 }
 
-/** An element without `target`, and without the elements that held nothing else. */
-function without(parent: XmlElement, target: XmlElement): XmlElement | undefined {
-	const children = childElements(parent);
-	const at = children.findIndex((child) => child === target || contains(child, target));
-	const child = children[at];
-	if (child === undefined) return parent;
-	const rest = child === target ? undefined : without(child, target);
-	const kept = children.flatMap((each, index) => (index === at ? (rest ?? []) : each));
-	const isBare = kept.every((each) => ["w:rPr", "mc:Fallback"].includes(each.name));
-	return isBare && parent.name !== "w:p" ? undefined : withChildren(parent, kept);
-}
-
-function contains(parent: XmlElement, target: XmlElement): boolean {
-	return childElements(parent).some((child) => child === target || contains(child, target));
-}
-
 /** Deletes an object, `target` being the element that draws it, and puts the cursor at its anchor. While changes are tracked, one in line stays as deleted text does. */
 export function deleteObject(
 	document: OpenDocument,
@@ -303,7 +288,7 @@ export function deleteObject(
 		const place = { in: story.where, paragraph: number, start: offset };
 		return replaceRange(document, { ...place, to: number, end: offset + 1 }, "");
 	}
-	const after = without(before, target) ?? before;
+	const after = withoutElement(before, target) ?? before;
 	return {
 		pack: withBlocksReplaced(document, story, new Map([[before, [after]]])),
 		selection: cursorAt({ in: story.where, paragraph: number, offset }),

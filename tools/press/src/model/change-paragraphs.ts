@@ -46,6 +46,15 @@ function rewritten(
 	return [changes.get(parent)?.(inside) ?? inside].flat();
 }
 
+/** An element with some of those inside it changed. */
+export function changeWithin(
+	root: XmlElement,
+	changes: ReadonlyMap<XmlElement, ParagraphReplacement>,
+): XmlElement {
+	const [after = root] = rewritten(root, changes);
+	return after;
+}
+
 /** The document's package with some of its paragraphs or cells changed, whichever texts they are in. */
 export function changeParagraphs(
 	{ pack }: Pick<OpenDocument, "pack">,
@@ -54,8 +63,6 @@ export function changeParagraphs(
 	const byPart = Map.groupBy(changes, ([{ story }]) => story.part);
 	return [...byPart].reduce((changed, [part, each]) => {
 		const inPart = new Map(each.map(([{ element }, change]) => [element, change]));
-		const before = readPart(changed, part);
-		const [after = before] = rewritten(before, inPart);
-		return withPart(changed, part, after);
+		return withPart(changed, part, changeWithin(readPart(changed, part), inPart));
 	}, pack);
 }

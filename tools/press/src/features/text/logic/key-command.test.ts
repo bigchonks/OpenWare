@@ -23,25 +23,37 @@ describe("keyCommand", () => {
 
 	it("goes through the cells of a table with Tab", () => {
 		expect(keyCommand("Tab")).toEqual({ command: "text.type", args: { text: "\t" } });
-		expect(keyCommand("Tab", true)).toEqual({ command: "table.next-cell" });
-		expect(keyCommand("Shift+Tab", true)).toEqual({ command: "table.previous-cell" });
-		expect(keyCommand("Ctrl+Tab", true)).toEqual({ command: "table.type-tab" });
+		expect(keyCommand("Tab", "cell")).toEqual({ command: "table.next-cell" });
+		expect(keyCommand("Shift+Tab", "cell")).toEqual({ command: "table.previous-cell" });
+		expect(keyCommand("Ctrl+Tab", "cell")).toEqual({ command: "table.type-tab" });
 	});
 
 	it("moves through a table's cells and selects them with Alt", () => {
-		expect(keyCommand("Alt+Home", true)).toEqual({
+		expect(keyCommand("Alt+Home", "cell")).toEqual({
 			command: "table.move-cursor",
 			args: { to: "row-start" },
 		});
-		expect(keyCommand("Alt+Shift+PageDown", true)).toEqual({
+		expect(keyCommand("Alt+Shift+PageDown", "cell")).toEqual({
 			command: "table.move-cursor",
 			args: { to: "column-end", extend: true },
 		});
-		expect(keyCommand("Alt+Numpad5", true)).toEqual({
+		expect(keyCommand("Alt+Numpad5", "cell")).toEqual({
 			command: "table.select",
 			args: { what: "table" },
 		});
 		for (const keys of ["Alt+Home", "Alt+Numpad5"]) expect(keyCommand(keys)).toBeUndefined();
+	});
+
+	it("moves and resizes selected objects with the arrow keys", () => {
+		expect(keyCommand("ArrowUp", "objects")).toEqual({
+			command: "object.nudge",
+			args: { direction: "up" },
+		});
+		expect(keyCommand("Ctrl+Shift+ArrowLeft", "objects")).toEqual({
+			command: "object.resize-key",
+			args: { direction: "left", fine: true },
+		});
+		expect(keyCommand("Delete", "objects")).toEqual({ command: "text.delete" });
 	});
 
 	it("leaves other keys to the browser and the menus", () => {

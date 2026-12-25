@@ -1,8 +1,9 @@
 import { createUniqueId, For } from "solid-js";
 import type { Arguments } from "../../../model/command.ts";
+import { MOST_POINTS } from "../../../model/size-objects.ts";
 import { POINTS_PER_CENTIMETRE } from "../../../model/units.ts";
 import { t } from "../../../text.ts";
-import { MOST_POINTS, percentOnPage, type RelativeTo, SIDES, type Side } from "../state.ts";
+import { percentOnPage, type RelativeTo, SIDES, type Side } from "../state.ts";
 import { NumberBox } from "./number-box.tsx";
 import "./side-size.css";
 

@@ -1,18 +1,37 @@
+import { t } from "../text.ts";
 import { withFrameLock, withGraphicLock } from "./aspect-lock.ts";
 import { changeParagraphs } from "./change-paragraphs.ts";
 import type { Drawing } from "./drawing.ts";
+import { type FloatOffsets, withOffsets } from "./float-position.ts";
 import { drawingUnits } from "./floating-object.ts";
 import type { OpenDocument } from "./open-document.ts";
 import { type OfficePackage, readPart, withPart } from "./package.ts";
 import { type RelativeSize, withRelativeSizes } from "./relative-size.ts";
 import type { Story } from "./stories.ts";
 import { withIgnorable } from "./with-ignorable.ts";
-import { withNodes } from "./with-nodes.ts";
+import { changeInside } from "./with-nodes.ts";
 import { element, findChild, numberAttribute, withChildren, type XmlElement } from "./xml.ts";
 
 const WORD_DRAWING_2010 = "http://schemas.microsoft.com/office/word/2010/wordprocessingDrawing";
 
 const UNITS_IN_DEGREE = 60_000;
+
+/** The longest side of an object in points: 55.88 cm. */
+export const MOST_POINTS = 1584;
+
+/** How far rounding may take a side past that. */
+const ROUNDING = 1e-6;
+
+/** Says that an object cannot be so large. */
+export function sizeProblem(): string {
+	return t("problem.object-size", { most: MOST_POINTS });
+}
+
+/** A length that a side of an object can have. Throws when it cannot have that one. */
+export function checkedLength(length: number): number {
+	if (length >= 0 && length <= MOST_POINTS + ROUNDING) return length;
+	throw new Error(sizeProblem());
+}
 
 /** How large an object becomes, and how it is turned. */
 export interface ObjectSize {
@@ -25,6 +44,9 @@ export interface ObjectSize {
 	/** In degrees clockwise, from 0 up to 360. */
 	readonly rotation: number;
 	readonly keepsRatio: boolean;
+	/** Whether it is mirrored left to right, and top to bottom. */
+	readonly flipH: boolean;
+	readonly flipV: boolean;
 }
 
 /** An object as it is on its page now, the text it is in, and the size it gets. */
@@ -32,6 +54,10 @@ export interface SizedObject {
 	readonly drawing: Drawing;
 	readonly story: Pick<Story, "part">;
 	readonly size: ObjectSize;
+	/** Where a floating object goes, or undefined for its place as the file has it. */
+	readonly offsets?: FloatOffsets;
+	/** How far the corner of an object in a group goes, in points. */
+	readonly shift?: FloatOffsets;
 }
 
 /** Where each element that draws an object holds the frame it is drawn in. Others, such as a chart, have none. */
@@ -47,38 +73,49 @@ const FRAMES: Readonly<Record<string, { readonly holder?: string; readonly frame
 /** What stands between a drawing's frame and the element that draws its object. */
 const AROUND = new Set(["a:graphic", "a:graphicData", "mc:AlternateContent", "mc:Choice"]);
 
-/** An element with the elements directly inside it changed. */
-function changeInside(parent: XmlElement, change: (child: XmlElement) => XmlElement): XmlElement {
-	return withNodes(
-		parent,
-		parent.children.map((child) => (typeof child === "string" ? child : change(child))),
-	);
-}
-
-/** The size that a frame gets, in the units of the group it is in. */
-function extentOf(old: XmlElement | undefined, { drawing, size }: SizedObject): XmlElement {
+/** Measures lengths in points across and down in the units of the group that an object is in, given its frame's a:ext. */
+function unitsIn(old: XmlElement | undefined, { drawing }: SizedObject) {
 	const isInGroup = drawing.element.name !== "w:drawing";
-	const side = (name: "cx" | "cy", before: number, points: number) => {
+	const side = (name: "cx" | "cy", before: number) => (points: number) => {
 		if (!isInGroup || before === 0) return drawingUnits(points);
 		return Math.round((numberAttribute(old, name, 0) * points) / before);
 	};
-	return element("a:ext", {
-		cx: side("cx", drawing.width, size.width),
-		cy: side("cy", drawing.height, size.height),
+	return { across: side("cx", drawing.width), down: side("cy", drawing.height) };
+}
+
+/** The corner of a frame once it is moved. */
+function shiftedCorner(old: XmlElement, sized: SizedObject, extent: XmlElement | undefined) {
+	const { shift } = sized;
+	if (shift === undefined) return old;
+	const units = unitsIn(extent, sized);
+	return element("a:off", {
+		x: numberAttribute(old, "x", 0) + units.across(shift.across),
+		y: numberAttribute(old, "y", 0) + units.down(shift.down),
 	});
 }
 
-/** The frame that an object is drawn in, with another size and rotation. */
+/** The attributes of a frame that turn and mirror its object, those that do neither left out. */
+function turnOf({ rotation, flipH, flipV }: ObjectSize) {
+	const units = Math.round(rotation * UNITS_IN_DEGREE);
+	return {
+		rot: units === 0 ? undefined : units,
+		flipH: flipH ? 1 : undefined,
+		flipV: flipV ? 1 : undefined,
+	};
+}
+
+/** The frame that an object is drawn in, with another size, corner and rotation. */
 function sizedFrame(frame: XmlElement, sized: SizedObject): XmlElement {
-	const rotation = Math.round(sized.size.rotation * UNITS_IN_DEGREE);
 	const old = findChild(frame, "a:ext");
-	const extent = extentOf(old, sized);
-	const { rot: _, ...others } = frame.attributes;
-	const children =
-		old === undefined
-			? [...frame.children, extent]
-			: frame.children.map((child) => (child === old ? extent : child));
-	return element(frame.name, rotation === 0 ? others : { ...others, rot: rotation }, children);
+	const units = unitsIn(old, sized);
+	const { width, height } = sized.size;
+	const extent = element("a:ext", { cx: units.across(width), cy: units.down(height) });
+	const inside = changeInside(frame, (child) => {
+		if (child === old) return extent;
+		return child.name === "a:off" ? shiftedCorner(child, sized, old) : child;
+	});
+	const children = old === undefined ? [...inside.children, extent] : inside.children;
+	return element(frame.name, { ...frame.attributes, ...turnOf(sized.size) }, children);
 }
 
 /** The properties of an object that hold its frame first, which may leave it out. */
@@ -118,7 +155,9 @@ function sizedPlace(place: XmlElement, sized: SizedObject): XmlElement {
 	);
 	const locked = withFrameLock(inside, keepsRatio);
 	if (place.name === "wp:inline") return locked;
-	return withRelativeSizes(locked, { H: relativeWidth, V: relativeHeight });
+	const { drawing, offsets } = sized;
+	const placed = offsets === undefined ? locked : withOffsets(locked, drawing, offsets);
+	return withRelativeSizes(placed, { H: relativeWidth, V: relativeHeight });
 }
 
 function sizedElement(own: XmlElement, sized: SizedObject): XmlElement {

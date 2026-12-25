@@ -66,6 +66,11 @@ export function shownLayout(): Layout {
 	return layOut(currentDocument(), formattingMarks(), frame);
 }
 
+/** The pages that floating objects are drawn on: those shown, or for Draft, which shows none, those of Print Layout. */
+export function drawingLayout(): Layout {
+	return view() === "draft" ? currentLayout() : shownLayout();
+}
+
 /** The colours of the paper that Read Mode draws, or undefined where the pages have their own. */
 export function readingPaper(): string | undefined {
 	return isReading() && readingSettings().pageColour === "sepia" ? "#F5ECD7" : undefined;

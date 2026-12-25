@@ -1,0 +1,71 @@
+.object-handles {
+	position: absolute;
+	inset: 0;
+	pointer-events: none;
+}
+
+.object-handles__frame,
+.object-handles__handle,
+.object-handles__anchor,
+.object-handles__preview,
+.object-handles__guide,
+.object-handles__caret {
+	position: absolute;
+}
+
+/* The edge takes the pointer a little to both sides of the frame, whose line is drawn with the selection. */
+.object-handles__edge {
+	position: absolute;
+	inset: 0;
+	inline-size: 100%;
+	block-size: 100%;
+	overflow: visible;
+	fill: none;
+	stroke: transparent;
+	stroke-width: 8px;
+}
+
+.object-handles__edge rect {
+	cursor: move;
+	pointer-events: stroke;
+}
+
+.object-handles__handle {
+	box-sizing: border-box;
+	inline-size: 10px;
+	block-size: 10px;
+	translate: -50% -50%;
+	border: 1.5px solid var(--openware-surface);
+	border-radius: var(--openware-radius-full);
+	background: var(--openware-accent);
+	pointer-events: auto;
+}
+
+/* In the margin beside the paragraph that the object is anchored to. */
+.object-handles__anchor {
+	translate: calc(-100% - var(--openware-space-1)) 0;
+	color: var(--openware-accent);
+}
+
+.object-handles__preview {
+	outline: 1.5px dashed var(--openware-accent);
+}
+
+.object-handles__guide {
+	background: var(--openware-accent);
+}
+
+.object-handles__guide--across {
+	inset-block: 0;
+	inline-size: 1px;
+}
+
+.object-handles__guide--down {
+	inset-inline: 0;
+	block-size: 1px;
+}
+
+.object-handles__caret {
+	margin-inline-start: -1px;
+	border-inline-start: 2px solid var(--openware-accent);
+}

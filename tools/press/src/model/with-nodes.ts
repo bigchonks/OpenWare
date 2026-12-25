@@ -14,3 +14,14 @@ export function withNodes(parent: XmlElement, children: readonly XmlNode[]): Xml
 		children.filter((child) => typeof child === "string" || child.name !== "mc:Fallback"),
 	);
 }
+
+/** An element with the elements directly inside it changed. */
+export function changeInside(
+	parent: XmlElement,
+	change: (child: XmlElement) => XmlElement,
+): XmlElement {
+	return withNodes(
+		parent,
+		parent.children.map((child) => (typeof child === "string" ? child : change(child))),
+	);
+}
