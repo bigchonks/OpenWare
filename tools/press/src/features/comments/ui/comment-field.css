@@ -1,0 +1,19 @@
+.comment-field {
+	display: grid;
+	gap: var(--openware-space-2);
+}
+
+.comment-field__text {
+	box-sizing: border-box;
+	inline-size: 100%;
+	field-sizing: content;
+	max-block-size: 12rem;
+	resize: vertical;
+}
+
+.comment-field__buttons {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: flex-end;
+	gap: var(--openware-space-2);
+}

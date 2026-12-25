@@ -1,0 +1,77 @@
+.thread-card {
+	display: grid;
+	gap: var(--openware-space-3);
+	min-inline-size: 0;
+	margin: 0;
+	padding: var(--openware-space-3);
+	color: var(--openware-text);
+	background: var(--openware-surface-raised);
+	border: 1px solid var(--openware-border);
+	border-radius: var(--openware-radius);
+}
+
+.thread-card--current {
+	border-color: var(--openware-accent);
+	box-shadow: var(--openware-shadow);
+}
+
+.thread-card__remark {
+	display: grid;
+	gap: var(--openware-space-2);
+	min-inline-size: 0;
+}
+
+.thread-card__header {
+	display: flex;
+	align-items: center;
+	gap: var(--openware-space-2);
+}
+
+/* Its border has the colour that the author's comments and changes show in. */
+.thread-card__initials {
+	display: grid;
+	flex: none;
+	place-items: center;
+	box-sizing: border-box;
+	inline-size: 2rem;
+	block-size: 2rem;
+	overflow: hidden;
+	font-size: var(--openware-font-size-sm);
+	border: 2px solid;
+	border-radius: var(--openware-radius-full);
+}
+
+.thread-card__who {
+	display: grid;
+	flex: 1;
+	min-inline-size: 0;
+	overflow-wrap: anywhere;
+}
+
+.thread-card__who > time,
+.thread-card__resolved {
+	color: var(--openware-text-muted);
+	font-size: var(--openware-font-size-sm);
+}
+
+/* A card stands at the window's edge, so its menus open towards its middle. */
+.thread-card__header .menu__list {
+	inset-inline: auto 0;
+}
+
+.thread-card__quote,
+.thread-card__reply,
+.thread-card__resolved {
+	margin-block: 0;
+	overflow-wrap: anywhere;
+}
+
+.thread-card__reply {
+	white-space: pre-wrap;
+}
+
+.thread-card__quote {
+	padding-inline-start: var(--openware-space-2);
+	color: var(--openware-text-muted);
+	border-inline-start: 2px solid var(--openware-border-strong);
+}

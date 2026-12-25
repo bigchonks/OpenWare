@@ -1,7 +1,8 @@
 import type { HeadlessSession } from "@openware/tool-sdk/headless";
 import { batch } from "solid-js";
-import { optionalFlag, optionalText, requiredChoice } from "../../model/arguments.ts";
-import { changesIn, changesInParagraph, type ParagraphChange } from "../../model/changes.ts";
+import { optionalFlag, requiredChoice } from "../../model/arguments.ts";
+import { type AuthorColour, authorColour } from "../../model/author-colour.ts";
+import { changesInParagraph, type ParagraphChange } from "../../model/changes.ts";
 import type { Arguments, Commands } from "../../model/command.ts";
 import { type CommandState, commandActions } from "../../model/command-actions.ts";
 import { type EditingMode, setMode } from "../../model/document.ts";
@@ -12,7 +13,7 @@ import type { MenuAction } from "../../model/menu-action.ts";
 import { objectAround } from "../../model/places.ts";
 import { isTrackingLocked } from "../../model/protection.ts";
 import { shownLayout } from "../../model/shown-layout.ts";
-import { GUEST, isTracking, setAuthor } from "../../model/tracking.ts";
+import { authorArgument, GUEST, isTracking, setAuthor } from "../../model/tracking.ts";
 import { isReading } from "../../model/view.ts";
 import { t } from "../../text.ts";
 
@@ -22,21 +23,9 @@ const MODE = "tracking.mode";
 /** How a document can be worked on, in the order of the Mode box. */
 export const MODES: readonly EditingMode[] = ["Editing", "Reviewing", "Viewing"];
 
-/** The longest name that Word records changes under. */
-const LONGEST_NAME = 255;
-
 /** Starts a session, whose changes are a guest's until a command names someone. */
 export function startTracking(): void {
 	setAuthor(GUEST);
-}
-
-/** The name that a command gives to record changes under, or undefined for none. */
-function authorArgument(args: Arguments): string | undefined {
-	const name = optionalText(args, "author")
-		?.replace(/\p{Cc}/gu, "")
-		.trim();
-	if (name === undefined || (name !== "" && name.length <= LONGEST_NAME)) return name;
-	throw new Error(t("problem.author", { most: LONGEST_NAME }));
 }
 
 function trackChanges(args: Arguments): void {
@@ -78,17 +67,6 @@ export function trackingActions(session: HeadlessSession, state: CommandState) {
 	return { button, menu };
 }
 
-/** The theme's colours for authors, in the order they first appear. */
-const AUTHOR_COLOURS = ["accent", "success", "warning", "danger", "info"] as const;
-
-type AuthorColour = (typeof AUTHOR_COLOURS)[number];
-
-function colourOf(author: string): AuthorColour {
-	const authors = new Set(changesIn(shownLayout().document).map((change) => change.author));
-	const at = [...authors].indexOf(author);
-	return AUTHOR_COLOURS[Math.max(0, at) % AUTHOR_COLOURS.length] ?? "accent";
-}
-
 /** A tracked change in a line, in points from the left edge of the line's column and its top. */
 interface ChangeArea {
 	/** What it is called whatever its kind, and the name that tells its kind where it has one. */
@@ -123,7 +101,7 @@ function lookOf(change: ParagraphChange) {
 	const { author } = change;
 	return {
 		name: t("tracking.changed-by", { author }),
-		colour: colourOf(author),
+		colour: authorColour(shownLayout().document, author),
 		line: lineOf(change),
 	};
 }

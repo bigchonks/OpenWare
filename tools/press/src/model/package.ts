@@ -30,6 +30,10 @@ export interface Relationship {
 const CONTENT_TYPES = "[Content_Types].xml";
 const RELATIONSHIPS_NAMESPACE = "http://schemas.openxmlformats.org/package/2006/relationships";
 const OFFICE_RELATIONSHIPS = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+/** What the types of the relationships that the standard does not name start with, by their last words. */
+const OTHER_RELATIONSHIPS: Readonly<Record<string, string>> = {
+	commentsExtended: "http://schemas.microsoft.com/office/2011/relationships",
+};
 
 /** The most bytes a package may unpack to, so that a small file cannot fill the memory. */
 const MAX_UNPACKED = 1024 ** 3;
@@ -162,7 +166,7 @@ function withRelationship(
 	const id = firstFree("rId", taken);
 	const added = element("Relationship", {
 		Id: id,
-		Type: `${OFFICE_RELATIONSHIPS}/${kind}`,
+		Type: `${OTHER_RELATIONSHIPS[kind] ?? OFFICE_RELATIONSHIPS}/${kind}`,
 		...target,
 	});
 	return { pack: withPart(pack, path, withChildren(root, [...root.children, added])), id };

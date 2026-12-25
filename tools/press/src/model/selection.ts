@@ -62,6 +62,15 @@ export function rangeOf({ in: where, anchor, head }: TextSelection): PressRange 
 	};
 }
 
+/** The places that selected text starts and ends at, in the order of the text. */
+export function endsOf(selected: TextSelection): { start: PressPlace; end: PressPlace } {
+	const { in: where, paragraph, start, to, end } = rangeOf(selected);
+	return {
+		start: { in: where, paragraph, offset: start },
+		end: { in: where, paragraph: to, offset: end },
+	};
+}
+
 export function isEmpty({ anchor, head }: TextSelection): boolean {
 	return compareSpots(anchor, head) === 0;
 }

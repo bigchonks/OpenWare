@@ -1,4 +1,6 @@
 import type { HeadlessSession } from "@openware/tool-sdk/headless";
+import { createMemo } from "solid-js";
+import { CommentMargin, CommentMarks, showsCards } from "../features/comments/index.ts";
 import { ContentsFrame, type contentsActions } from "../features/contents/index.ts";
 import { SearchMarks } from "../features/find/index.ts";
 import { NoteAreas, showNotes } from "../features/footnotes/index.ts";
@@ -28,6 +30,8 @@ export function Workspace(props: {
 	/** What the buttons above a table of contents do. */
 	contents: ReturnType<typeof contentsActions>;
 }) {
+	const hasCards = createMemo(showsCards);
+	const cards = () => <CommentMargin session={props.session} />;
 	return (
 		<div class="press-frame__workspace" on:wheel={wheelZoom(props.session)}>
 			<DocumentInput
@@ -48,6 +52,7 @@ export function Workspace(props: {
 					<DocumentPages
 						edited={shownHeader()}
 						only={onlyPage()}
+						beside={hasCards() ? cards : undefined}
 						layer={(page) => (
 							<>
 								<SelectionLayer page={page} />
@@ -67,6 +72,7 @@ export function Workspace(props: {
 								<NoteAreas placed={placed()} />
 								<SearchMarks placed={placed()} />
 								<SpellingMarks placed={placed()} />
+								<CommentMarks session={props.session} placed={placed()} />
 								<ChangeMarks placed={placed()} />
 							</>
 						)}

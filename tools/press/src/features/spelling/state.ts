@@ -15,7 +15,7 @@ import type { MenuAction } from "../../model/menu-action.ts";
 import { placeArgument } from "../../model/places.ts";
 import { isProtected } from "../../model/protection.ts";
 import { replaceRanges } from "../../model/replace-ranges.ts";
-import { cursorAt, cursorPlace, isEmpty, rangeOf } from "../../model/selection.ts";
+import { cursorAt, cursorPlace, endsOf, isEmpty } from "../../model/selection.ts";
 import { setSidePane, sidePane } from "../../model/side-pane.ts";
 import {
 	errorAt,
@@ -74,11 +74,7 @@ function selectionEnds(): { start: PressPlace; end: PressPlace } {
 		const place = cursorPlace(selected) ?? anchorPlace(currentDocument(), selected);
 		return { start: place, end: place };
 	}
-	const { in: where, paragraph, start, to, end } = rangeOf(selected);
-	return {
-		start: { in: where, paragraph, offset: start },
-		end: { in: where, paragraph: to, offset: end },
-	};
+	return endsOf(selected);
 }
 
 /** The error at the cursor, or the one that is selected with no more than spaces after it. */

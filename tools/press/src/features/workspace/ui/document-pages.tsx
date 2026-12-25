@@ -7,9 +7,10 @@ import {
 	on,
 	onCleanup,
 	onMount,
+	Show,
 } from "solid-js";
 import { openings } from "../../../model/document.ts";
-import { pageGrid } from "../../../model/page-scale.ts";
+import { pageGrid, pagesAcross } from "../../../model/page-scale.ts";
 import { readingPaper, shownLayout } from "../../../model/shown-layout.ts";
 import { setScrolledAcross, setWindowRoom, shownZoom } from "../../../model/shown-zoom.ts";
 import { view } from "../../../model/view.ts";
@@ -24,12 +25,25 @@ function scrollerOf(area: HTMLElement): Element {
 	return area.closest("[role='textbox']") ?? area;
 }
 
+/** The widest that what stands beside the pages is, in CSS pixels, and the most of the window it takes. */
+const BESIDE_WIDTH = 288;
+const BESIDE_SHARE = 0.45;
+
+/** The width of what stands beside the pages in a window. */
+function besideWidth(scroller: Element): number {
+	return Math.min(BESIDE_WIDTH, scroller.clientWidth * BESIDE_SHARE);
+}
+
 /** Keeps the room that the window leaves the pages, and how far they are scrolled across, up to date. */
-function followWindow(area: HTMLElement): void {
+function followWindow(area: HTMLElement, hasBeside: () => boolean): void {
 	const scroller = scrollerOf(area);
-	const observer = new ResizeObserver(() =>
-		setWindowRoom({ width: scroller.clientWidth, height: scroller.clientHeight }),
-	);
+	const measure = () => {
+		const taken = hasBeside() ? besideWidth(scroller) : 0;
+		area.style.setProperty("--document-pages-beside", `${taken}px`);
+		setWindowRoom({ width: scroller.clientWidth - taken, height: scroller.clientHeight });
+	};
+	const observer = new ResizeObserver(measure);
+	createEffect(measure);
 	const followScrolling = () => setScrolledAcross(scroller.scrollLeft);
 	observer.observe(scroller);
 	scroller.addEventListener("scroll", followScrolling, { passive: true });
@@ -117,6 +131,8 @@ export function DocumentPages(props: {
 	edited: EditedHeader | undefined;
 	/** The only page that shows, by its place from 0, or undefined for all of them. */
 	only: number | undefined;
+	/** What stands in a column of its own right of the pages, if anything does. */
+	beside: (() => JSX.Element) | undefined;
 }) {
 	const layout = createMemo(shownLayout);
 	const first = createMemo(() => props.only ?? 0);
@@ -127,7 +143,7 @@ export function DocumentPages(props: {
 	let area: HTMLDivElement | undefined;
 	createEffect(showFonts);
 	keepPlace(() => area);
-	onMount(() => area !== undefined && followWindow(area));
+	onMount(() => area !== undefined && followWindow(area, () => props.beside !== undefined));
 	return (
 		<div
 			ref={area}
@@ -152,6 +168,13 @@ export function DocumentPages(props: {
 					</PageView>
 				)}
 			</Index>
+			<Show when={props.beside}>
+				{(beside) => (
+					<div class="document-pages__beside" style={{ "grid-column": pagesAcross() + 1 }}>
+						{beside()()}
+					</div>
+				)}
+			</Show>
 		</div>
 	);
 }

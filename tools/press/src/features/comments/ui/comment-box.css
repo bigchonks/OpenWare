@@ -1,0 +1,7 @@
+.comment-box {
+	padding: var(--openware-space-3);
+	background: var(--openware-surface-raised);
+	border: 1px solid var(--openware-accent);
+	border-radius: var(--openware-radius);
+	box-shadow: var(--openware-shadow);
+}

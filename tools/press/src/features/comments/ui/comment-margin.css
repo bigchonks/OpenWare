@@ -1,0 +1,17 @@
+/* The cards hang from its top, so that many of them do not part the pages. */
+.comment-margin {
+	position: relative;
+	inline-size: 100%;
+	block-size: 0;
+	user-select: none;
+}
+
+.comment-margin__card {
+	position: absolute;
+	inset-inline: 0;
+}
+
+/* The one that is worked in stands over the cards below it, as its menu does. */
+.comment-margin__card:focus-within {
+	z-index: 1;
+}

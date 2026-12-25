@@ -13,6 +13,7 @@ import {
 	problem,
 	setProblem,
 } from "../../model/document.ts";
+import { withoutLostComments } from "../../model/edit-comments.ts";
 import { withoutLostNotes } from "../../model/edit-notes.ts";
 import { readInline } from "../../model/inline.ts";
 import { contentTypeOf, withContentType, writePackage } from "../../model/package.ts";
@@ -71,7 +72,8 @@ export function saveDocument(options: Arguments): HeadlessFile {
 	if (name.search(NOT_IN_NAMES) >= 0) throw new Error(t("problem.illegal-name"));
 	const document = currentDocument();
 	const { main } = document;
-	const tracked = withTracking(withoutLostNotes(document), main);
+	const commented = { ...document, pack: withoutLostComments(document) };
+	const tracked = withTracking(withoutLostNotes(commented), main);
 	const viewed = withWorkingView(withChangeIds(tracked), main);
 	const pack = withZoom(viewed, main, shownZoom("print-layout").percent);
 	const type = MAIN_TYPES[format];

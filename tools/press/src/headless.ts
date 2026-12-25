@@ -3,6 +3,7 @@ import { commands as settling } from "./features/accept-reject/state.ts";
 import { commands as aligning } from "./features/alignment/state.ts";
 import { commands as breaking } from "./features/breaks/state.ts";
 import { commands as bulleting, startBulletChoices } from "./features/bullets/state.ts";
+import { commands as commenting, startComments } from "./features/comments/state.ts";
 import { commands as listingContents } from "./features/contents/state.ts";
 import { commands as finding, searchState, startSearch } from "./features/find/state.ts";
 import { commands as formatting, startFontChoices } from "./features/font/state.ts";
@@ -96,6 +97,7 @@ const COMMANDS = new Map<string, Command>(
 		...finding,
 		...tracking,
 		...settling,
+		...commenting,
 		...wordCounting,
 		...checkingSpelling,
 		...viewing,
@@ -189,7 +191,7 @@ async function answer<Result>(action: () => Result): Promise<Result> {
 function runCommand(id: string, args: Arguments): unknown {
 	const command = COMMANDS.get(id);
 	if (command === undefined) throw new Error(t("problem.no-command", { command: id }));
-	return command.disabled?.() ? undefined : command.run(args);
+	return command.disabled?.(args) ? undefined : command.run(args);
 }
 
 /** Press without its interface. The open document is the tool's one model, so a new session starts with an empty one. */
@@ -204,6 +206,7 @@ export async function createSession(): Promise<HeadlessSession<PressSessionState
 	startSpelling();
 	startViews();
 	startTracking();
+	startComments();
 	await settleLayout();
 	return {
 		open: ([file]) =>

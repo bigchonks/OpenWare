@@ -13,6 +13,7 @@ import type {
 	PressTable,
 } from "@openware/tool-sdk/headless";
 import { changesIn } from "./changes.ts";
+import { commentStates, threadOfText } from "./commented-text.ts";
 import {
 	currentDocument,
 	documentName,
@@ -35,7 +36,8 @@ import { lineAt } from "./movement.ts";
 import { markPlace, type Note, noteText } from "./notes.ts";
 import type { OpenDocument, OpenSection } from "./open-document.ts";
 import { pageStates } from "./page-states.ts";
-import { storyAt } from "./places.ts";
+import { paragraphAt, storyAt } from "./places.ts";
+import { selectedThread } from "./selected-thread.ts";
 import { type CellSelection, cursorPlace, rangeOf, type Selection } from "./selection.ts";
 import { type ParagraphBlock, paragraphsWithin, type Story, type TableBlock } from "./stories.ts";
 import { tableOptions } from "./table-options.ts";
@@ -91,8 +93,10 @@ export function firstPageOf({ pages }: Layout, place: HeaderPlace): number {
 	return pages.findIndex((page) => isSameHeader(page[place.side].place, place));
 }
 
-/** The first page that shows a paragraph, from 1. */
+/** The first page that shows a paragraph, from 1: for one of a comment, that of the text it is on. */
 function pageOf(layout: Layout, paragraph: ParagraphBlock | undefined): number {
+	const thread = threadOfText(layout.document, paragraph?.story.where ?? null);
+	if (thread !== undefined) return pageOf(layout, paragraphAt(layout.document, thread.start));
 	const line = paragraph && layout.lines.get(paragraph)?.[0];
 	if (line !== undefined) return line.page + 1;
 	const place = headerPlace(paragraph?.story.where ?? null);
@@ -259,7 +263,8 @@ export function selectedText(document: OpenDocument, selected: Selection): strin
 
 /** The place whose page the status tells: the cursor's, or the first selected object's. */
 export function selectedPage(layout: Layout, selected: Selection): number {
-	const place = cursorPlace(selected);
+	const cursor = cursorPlace(selected);
+	const place = threadOfText(layout.document, cursor?.in ?? null)?.start ?? cursor;
 	if (place !== undefined) return (lineAt(layout, place)?.page ?? 0) + 1;
 	const [name] = selected.kind === "objects" ? selected.names : [];
 	const placed = layout.objects.find((each) => holdsObject(each.drawing, name));
@@ -270,7 +275,8 @@ const NO_CELLS: readonly PressCellIn[] = [];
 
 function selectionState(layout: Layout, selected: Selection) {
 	const page = selectedPage(layout, selected);
-	const none = { cursor: null, ranges: [], text: "", cells: NO_CELLS, objects: [], page };
+	const comment = selectedThread(layout.document)?.number ?? null;
+	const none = { cursor: null, ranges: [], text: "", cells: NO_CELLS, objects: [], page, comment };
 	if (selected.kind === "objects") return { ...none, objects: selected.names };
 	const cursor = cursorPlace(selected) ?? null;
 	const text = selectedText(layout.document, selected);
@@ -345,6 +351,7 @@ export function documentState() {
 		endnotes: noteStates(layout, document.notes.endnote),
 		selection: selectionState(layout, selection()),
 		changes: changesIn(document),
+		comments: commentStates(document),
 		mode: mode(),
 		fontBoxes: fontBoxes(),
 		formattingMarks: formattingMarks(),

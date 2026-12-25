@@ -1,0 +1,20 @@
+.comment-text {
+	cursor: text;
+}
+
+.comment-text > p {
+	min-block-size: 1lh;
+	margin-block: 0;
+	overflow-wrap: anywhere;
+	white-space: pre-wrap;
+}
+
+.comment-text__selected {
+	background: color-mix(in srgb, var(--openware-accent) 30%, transparent);
+}
+
+/* It takes no room, so that the text stays where it is as the cursor moves through it. */
+.comment-text__cursor {
+	margin-inline-end: -1.5px;
+	border-inline-start: 1.5px solid currentColor;
+}

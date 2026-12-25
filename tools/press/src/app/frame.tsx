@@ -5,6 +5,7 @@ import { changeActions } from "../features/accept-reject/index.ts";
 import { alignmentActions } from "../features/alignment/index.ts";
 import { breakActions } from "../features/breaks/index.ts";
 import { bulletActions, definingBullet } from "../features/bullets/index.ts";
+import { CommentsPane, commentActions, shownPlace } from "../features/comments/index.ts";
 import { contentsActions } from "../features/contents/index.ts";
 import { findActions, findTab } from "../features/find/index.ts";
 import { FontToolbar, fontActions } from "../features/font/index.ts";
@@ -164,12 +165,13 @@ function frameActions(host: Host, session: HeadlessSession, state: () => PressSe
 	const spelling = createMemo(() => spellingActions(session, state()));
 	const tracking = createMemo(() => trackingActions(session, state()));
 	const changes = createMemo(() => changeActions(session, state()));
+	const comments = createMemo(() => commentActions(session, state()));
 	const views = createMemo(() => viewActions(session, state()));
 	const zoom = createMemo(() => zoomActions(session, state()));
 	return {
 		...{ file, undoing, finding, selectAll, format, breaks, pageSetup, tables, links },
 		...{ contents, footnotes, headers, wordCount, spelling, tracking, changes },
-		...{ views, zoom },
+		...{ comments, views, zoom },
 	};
 }
 
@@ -193,13 +195,15 @@ function keyActions(actions: FrameActions): MenuAction[] {
 		{ wordCount: actions.wordCount() },
 		actions.spelling().keys,
 		{ track: actions.tracking().button },
+		actions.comments().keys,
 	];
 	return [...always, ...others.flatMap((each) => Object.values<MenuAction>(each))];
 }
 
 /** What the document's pages are given to work with, read anew wherever they use it. */
 function pageProps(session: HeadlessSession, actions: FrameActions) {
-	const { headers, spelling, links, footnotes, tables, contents, changes, tracking } = actions;
+	const { headers, spelling, links, footnotes, tables, contents } = actions;
+	const { changes, tracking, comments } = actions;
 	return {
 		session,
 		get onHeader() {
@@ -211,9 +215,11 @@ function pageProps(session: HeadlessSession, actions: FrameActions) {
 		get menu() {
 			return [
 				...links().context(),
+				...comments().context(),
 				...changes().context(tracking().button),
 				...footnotes().context(),
 				...tables().context,
+				comments().start,
 			];
 		},
 		get contents() {
@@ -226,7 +232,7 @@ function pageProps(session: HeadlessSession, actions: FrameActions) {
 function MenuBar(props: { actions: FrameActions }) {
 	const { file, undoing, finding, selectAll, format, breaks, pageSetup } = props.actions;
 	const { tables, links, contents, footnotes, headers, wordCount, spelling } = props.actions;
-	const { tracking, changes, views, zoom } = props.actions;
+	const { tracking, changes, comments, views, zoom } = props.actions;
 	const select: MenuAction = { label: t("edit.select"), submenu: [selectAll] };
 	return (
 		<div class="press-frame__menus">
@@ -234,14 +240,20 @@ function MenuBar(props: { actions: FrameActions }) {
 			<MenuButton label={t("menu.edit")} actions={[...undoing().menu, ...finding().menu, select]} />
 			<MenuButton
 				label={t("menu.insert")}
-				actions={[breaks().insert, tables().insert, links().insert, ...headers().insert]}
+				actions={[
+					...[breaks().insert, tables().insert, links().insert, comments().insert],
+					...headers().insert,
+				]}
 			/>
 			<MenuButton label={t("menu.format")} actions={format().menu} />
 			<MenuButton label={t("menu.layout")} actions={[breaks().menu, ...pageSetup()]} />
 			<MenuButton label={t("menu.references")} actions={[contents().menu, footnotes().menu]} />
 			<MenuButton
 				label={t("menu.review")}
-				actions={[spelling().menu, wordCount(), tracking().menu, changes().menu]}
+				actions={[
+					...[spelling().menu, wordCount(), comments().menu],
+					...[tracking().menu, changes().menu],
+				]}
 			/>
 			<MenuButton
 				label={t("menu.view")}
@@ -313,6 +325,9 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Pres
 						<DocumentArea {...pages} state={state()} />
 						<Show when={isPaneOpen()}>
 							<SpellingPane session={session} state={state()} check={spelling().keys.checkAll} />
+						</Show>
+						<Show when={shownPlace() === "list"}>
+							<CommentsPane session={session} />
 						</Show>
 					</div>
 				}

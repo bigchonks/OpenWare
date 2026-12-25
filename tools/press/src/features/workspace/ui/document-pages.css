@@ -22,3 +22,12 @@
 .document-pages--filled > .page-view {
 	box-shadow: none;
 }
+
+/* Beside the first row of pages, from its top down, over the room that the pages leave it. */
+.document-pages__beside {
+	grid-row: 1;
+	align-self: start;
+	box-sizing: border-box;
+	inline-size: calc(var(--document-pages-beside) - var(--openware-space-4));
+	padding-inline-end: var(--openware-space-3);
+}

@@ -1,4 +1,5 @@
 import type { PressHeaderKind } from "@openware/tool-sdk/headless";
+import { type CommentThread, readComments } from "./comments.ts";
 import type { Drawing } from "./drawing.ts";
 import { type HeaderSide, headerIn, headerStyle } from "./header-place.ts";
 import { type Looks, readLooks } from "./looks.ts";
@@ -22,6 +23,8 @@ export interface OpenSection extends Section {
 /** An object where it is anchored in the text. */
 export interface AnchoredDrawing {
 	readonly drawing: Drawing;
+	/** Its w:drawing. */
+	readonly element: XmlElement;
 	readonly paragraph: ParagraphBlock;
 	/** The offset of its character in line, or of its anchor. */
 	readonly offset: number;
@@ -43,6 +46,8 @@ export interface OpenDocument {
 	readonly mirrorMargins: boolean;
 	/** The footnotes and endnotes whose marks stand in the body. */
 	readonly notes: Notes;
+	/** The comments, in the order of the text they are on. */
+	readonly comments: readonly CommentThread[];
 	/** Every text but the cells', the body first, as the state lists them. */
 	readonly stories: readonly Story[];
 	/** How far apart the default tab stops are, in points. */
@@ -186,7 +191,8 @@ function drawingsIn(story: Story, looks: Looks, taken: Set<string>, depth = 0): 
 			const inside = [...stories.values()].flatMap((each) =>
 				drawingsIn(each, looks, taken, depth + 1),
 			);
-			return [{ drawing, paragraph, offset: piece.start, stories }, ...inside];
+			const anchored = { drawing, element: piece.element, paragraph, offset: piece.start, stories };
+			return [anchored, ...inside];
 		}),
 	);
 }
@@ -229,10 +235,12 @@ function readDocument(pack: OfficePackage): OpenDocument {
 	const names = new Set<string>();
 	const drawings = [body, ...parts, ...noted].flatMap((story) => drawingsIn(story, looks, names));
 	const texts = drawings.flatMap(({ stories }) => [...stories.values()]);
-	const stories = [body, ...outside, ...noted, ...texts];
+	const comments = readComments({ pack, main }, [body, ...texts, ...parts, ...noted], drawings);
+	const remarks = comments.map(({ story }) => story);
+	const stories = [body, ...outside, ...noted, ...texts, ...remarks];
 	const defaultTab = readDefaultTab(settings);
 	const mirrorMargins = isOn(findChild(settings, "w:mirrorMargins"));
-	const own = { pack, main, looks, body, sections, notes, stories, defaultTab, drawings };
+	const own = { pack, main, looks, body, sections, notes, comments, stories, defaultTab, drawings };
 	return { ...own, evenDiffers, mirrorMargins };
 }
 

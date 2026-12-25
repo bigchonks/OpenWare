@@ -24,7 +24,9 @@ function pressedAction(
 
 /** Whether a key press is for the text field it is made in. */
 function isForField(event: KeyboardEvent): boolean {
-	return event.target instanceof HTMLInputElement && FIELD_KEYS.includes(pressedKeys(event));
+	const { target } = event;
+	const isField = target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement;
+	return isField && FIELD_KEYS.includes(pressedKeys(event));
 }
 
 /** A dialog that waits for its answer, unlike one that stays open beside the document. */

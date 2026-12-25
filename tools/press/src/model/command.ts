@@ -5,8 +5,8 @@ export type Arguments = Readonly<Record<string, unknown>>;
 export interface Command {
 	/** Runs the command and returns its result, if it has one. Throws an Error whose message the alert shows for a problem. */
 	run(args: Arguments): unknown;
-	/** Whether the command's control is disabled now; a disabled command changes nothing. */
-	disabled?(): boolean;
+	/** Whether the command's control is disabled now, or running it with `args` is; a disabled command changes nothing. */
+	disabled?(args?: Arguments): boolean;
 	/** The name of the command's toggle button while that reads as pressed. */
 	pressed?(): string | undefined;
 	/** The values the command's dialog shows as it opens, then after `typed` is typed into it. */
