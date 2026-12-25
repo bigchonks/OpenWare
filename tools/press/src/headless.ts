@@ -5,6 +5,7 @@ import { commands as aligning } from "./features/alignment/state.ts";
 import { commands as ordering } from "./features/arrange/state.ts";
 import { commands as breaking } from "./features/breaks/state.ts";
 import { commands as bulleting, startBulletChoices } from "./features/bullets/state.ts";
+import { commands as clipping, startClipboard } from "./features/clipboard/state.ts";
 import { commands as commenting, startComments } from "./features/comments/state.ts";
 import { commands as listingContents } from "./features/contents/state.ts";
 import { exportPdf, exportSettings } from "./features/export-pdf/state.ts";
@@ -87,6 +88,7 @@ const COMMANDS = new Map<string, Command>(
 		...printing,
 		...selecting,
 		...text,
+		...clipping,
 		...formatting,
 		...aligning,
 		...spacing,
@@ -230,6 +232,7 @@ function runCommand(id: string, args: Arguments): unknown {
 /** Press without its interface. The open document is the tool's one model, so a new session starts with an empty one. */
 export async function createSession(): Promise<HeadlessSession<PressSessionState>> {
 	startSession();
+	startClipboard();
 	startFontChoices();
 	startBulletChoices();
 	startNumberChoices();

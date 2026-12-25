@@ -7,6 +7,7 @@ import { alignmentActions } from "../features/alignment/index.ts";
 import { orderActions } from "../features/arrange/index.ts";
 import { breakActions } from "../features/breaks/index.ts";
 import { bulletActions, definingBullet } from "../features/bullets/index.ts";
+import { clipboardActions } from "../features/clipboard/index.ts";
 import { CommentsPane, commentActions, shownPlace } from "../features/comments/index.ts";
 import { contentsActions } from "../features/contents/index.ts";
 import { exportAction, exporting } from "../features/export-pdf/index.ts";
@@ -163,6 +164,7 @@ function isAsking(): boolean {
 function frameActions(host: Host, session: HeadlessSession, state: () => PressSessionState) {
 	const file = createMemo(() => fileActions(host));
 	const undoing = createMemo(() => undoActions(session, state()));
+	const clipboard = createMemo(() => clipboardActions(session, state()));
 	const finding = createMemo(() => findActions(session, state()));
 	const selectAll = selectAllAction(session);
 	const format = createMemo(() => formatActions(session, state()));
@@ -191,6 +193,7 @@ function frameActions(host: Host, session: HeadlessSession, state: () => PressSe
 		...{
 			file,
 			undoing,
+			clipboard,
 			finding,
 			selectAll,
 			format,
@@ -221,6 +224,7 @@ function keyActions(actions: FrameActions): MenuAction[] {
 	if (isReading()) return always;
 	const others = [
 		actions.undoing().run,
+		actions.clipboard().keys,
 		actions.finding().keys,
 		...actions.format().keys,
 		actions.breaks().keys,
@@ -267,6 +271,9 @@ function pageProps(session: HeadlessSession, actions: FrameActions) {
 		get proofing() {
 			return spelling().context();
 		},
+		get clipboard() {
+			return actions.clipboard().context;
+		},
 		get menu() {
 			return contextActions(actions);
 		},
@@ -281,7 +288,7 @@ function pageProps(session: HeadlessSession, actions: FrameActions) {
 
 /** The menus, and the open file's name after them. */
 function MenuBar(props: { actions: FrameActions }) {
-	const { file, undoing, finding, selectAll, format, breaks, pageSetup } = props.actions;
+	const { file, undoing, clipboard, finding, selectAll, format, breaks, pageSetup } = props.actions;
 	const { tables, pictures, shapes, layout, rotate, wrap, order, align, links } = props.actions;
 	const { contents, footnotes } = props.actions;
 	const { headers, wordCount, spelling, tracking, changes, comments, views, zoom } = props.actions;
@@ -289,7 +296,10 @@ function MenuBar(props: { actions: FrameActions }) {
 	return (
 		<div class="press-frame__menus">
 			<MenuButton label={t("menu.file")} actions={Object.values(file())} />
-			<MenuButton label={t("menu.edit")} actions={[...undoing().menu, ...finding().menu, select]} />
+			<MenuButton
+				label={t("menu.edit")}
+				actions={[...undoing().menu, ...clipboard().menu, ...finding().menu, select]}
+			/>
 			<MenuButton
 				label={t("menu.insert")}
 				actions={[

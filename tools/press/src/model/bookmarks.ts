@@ -49,7 +49,7 @@ function takenIds({ pack, stories }: OpenDocument): ReadonlySet<string> {
 }
 
 /** The first `count` ids that no bookmark of the document has yet. */
-function freeIds(document: OpenDocument, count: number): number[] {
+export function freeIds(document: OpenDocument, count: number): number[] {
 	const taken = takenIds(document);
 	const ids: number[] = [];
 	for (let id = 0; ids.length < count; id += 1) {

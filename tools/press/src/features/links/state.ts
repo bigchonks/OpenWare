@@ -31,6 +31,7 @@ import { linkAt, linksIn, linksOnText, selectedLinks, selectedObjects } from "..
 import type { MenuAction } from "../../model/menu-action.ts";
 import { type OpenDocument, openDocument } from "../../model/open-document.ts";
 import { lengthOf, paragraphAt, sameWhere } from "../../model/places.ts";
+import { runCopying } from "../../model/run-copying.ts";
 import {
 	cursorAt,
 	cursorPlace,
@@ -266,7 +267,7 @@ const copy: Command = {
 		const link = currentLink();
 		if (link === undefined) return undefined;
 		const text = linkText(link);
-		setCopied(text);
+		setCopied({ text });
 		return text;
 	},
 	disabled: hasNoLink,
@@ -299,7 +300,7 @@ function copyLocation(): string | undefined {
 		repeat: () => void copyLocation(),
 	});
 	const text = `#${name}`;
-	setCopied(text);
+	setCopied({ text });
 	return text;
 }
 
@@ -476,20 +477,6 @@ export async function followLink(session: HeadlessSession): Promise<void> {
 	} catch {
 		// The alert shows the problem that the session's state now holds.
 	}
-}
-
-/** Runs a command that copies a text of its own, and puts that text on the clipboard in place of the selection. */
-async function runCopying(session: HeadlessSession, command: string): Promise<void> {
-	const text = await session.run(command);
-	if (typeof text !== "string") return;
-	const onCopy = (event: ClipboardEvent) => {
-		event.preventDefault();
-		event.stopPropagation();
-		event.clipboardData?.setData("text/plain", text);
-	};
-	document.addEventListener("copy", onCopy, { capture: true });
-	document.execCommand("copy");
-	document.removeEventListener("copy", onCopy, { capture: true });
 }
 
 /** The Link item of the Insert menu, the keys of links, and what the menu of the text holds for them. */

@@ -3,7 +3,10 @@ import type { MenuAction } from "../model/menu-action.ts";
 import { pressedKeys } from "../shared/pressed-keys.ts";
 
 /** The keys that a text field keeps for its own text. */
-const FIELD_KEYS = ["A", "C", "V", "X", "Y", "Z"].map((key) => `Ctrl+${key}`);
+const FIELD_KEYS = [
+	...["A", "C", "V", "X", "Y", "Z"].map((key) => `Ctrl+${key}`),
+	...["Shift+Delete", "Ctrl+Insert", "Shift+Insert"],
+];
 
 /** The keys with a digit named by its key, as the sign it types with Shift differs between keyboards. Not with AltGr, which types signs of its own; Firefox takes Option on macOS for it. */
 function digitKeys(event: KeyboardEvent): string | undefined {

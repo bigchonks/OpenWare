@@ -1,14 +1,13 @@
 import type { PressPlace, PressRange } from "@openware/tool-sdk/headless";
 import { choice, optionalText } from "../../model/arguments.ts";
-import { bookmarkNamed } from "../../model/bookmarks.ts";
 import {
 	nextCharacter,
 	nextWord,
 	previousCharacter,
 	previousWord,
 } from "../../model/boundaries.ts";
-import type { Arguments, Command, Commands } from "../../model/command.ts";
-import { setCopied } from "../../model/copied.ts";
+import type { Command, Commands } from "../../model/command.ts";
+import { objectNamed, objectsDeleted } from "../../model/delete-objects.ts";
 import {
 	applyEdit,
 	currentDocument,
@@ -17,13 +16,11 @@ import {
 	selection,
 	typingFormat,
 } from "../../model/document.ts";
-import type { Drawing } from "../../model/drawing.ts";
 import { emptyCells, replaceCells } from "../../model/edit-cells.ts";
 import { cleanText } from "../../model/edit-inline.ts";
 import { selectedUnit, wholeCellsDeleted } from "../../model/edit-table.ts";
 import {
 	type Change,
-	deleteObject,
 	indentParagraph,
 	leaveLevel,
 	loosenParagraph,
@@ -40,7 +37,6 @@ import {
 	rangeOf,
 	type TextSelection,
 } from "../../model/selection.ts";
-import { selectedText } from "../../model/state.ts";
 import type { ParagraphBlock } from "../../model/stories.ts";
 import { goToNextCell } from "../../model/table-cells.ts";
 import { applyTyping } from "../../model/typing.ts";
@@ -90,19 +86,6 @@ function typeText(document: OpenDocument, selected: TextSelection, text: string)
 function typeOverCells(document: OpenDocument, { cells }: CellSelection, text: string): void {
 	if (text === "\t") goToNextCell();
 	else applyTyping(replaceCells(document, cells, text, typingFormat()), text, typeOverSelection);
-}
-
-/** The object with a name and the one it is in, if any. */
-function objectNamed(document: OpenDocument, name: string) {
-	const find = (drawing: Drawing): Drawing | undefined => {
-		if (drawing.name === name) return drawing;
-		return drawing.children.map(find).find((each) => each !== undefined);
-	};
-	for (const anchored of document.drawings) {
-		const drawing = find(anchored.drawing);
-		if (drawing !== undefined) return { anchored, drawing };
-	}
-	return undefined;
 }
 
 /** The text that typing with an object selected goes to: the end of its own, or in place of one in line. */
@@ -214,15 +197,14 @@ function deletion(
 	return range && deleteRange(document, range, target);
 }
 
-/** Deletes the objects named, one after another, as one change. */
-function deleteObjects(names: readonly string[], repeat: () => void): void {
-	let change: Change | undefined;
-	names.forEach((name, index) => {
-		const found = objectNamed(currentDocument(), name);
-		if (found === undefined) return;
-		change = deleteObject(currentDocument(), found.anchored, found.drawing.element);
-		applyEdit({ ...change, name: t("change.delete"), joins: index > 0, repeat });
-	});
+/** What a key deletes of what is selected, or `target` at a cursor. */
+function changeByKey(target: Target): Change | undefined {
+	const document = currentDocument();
+	const selected = selection();
+	if (selected.kind === "objects") return objectsDeleted(document, selected.names);
+	return selected.kind === "cells"
+		? cellsDeletion(document, selected, target)
+		: deletion(document, selected, target);
 }
 
 /** What a key deletes of selected cells: Backspace takes whole rows, columns and tables away, and otherwise their text goes. */
@@ -239,21 +221,11 @@ export function asksWhatToDelete(): boolean {
 
 /** Deletes what is selected, or `target` at a cursor. */
 function deleteSelection(target: Target): void {
-	const selected = selection();
-	const repeat = () => deleteSelection(target);
-	if (selected.kind === "objects") {
-		deleteObjects(selected.names, repeat);
-		return;
-	}
-	const document = currentDocument();
-	const change =
-		selected.kind === "cells"
-			? cellsDeletion(document, selected, target)
-			: deletion(document, selected, target);
+	const change = changeByKey(target);
 	if (change === undefined) return;
 	// Text that a tracked change deleted before is only passed by.
-	if (change.pack === document.pack) select(change.selection);
-	else applyEdit({ ...change, name: t("change.delete"), repeat });
+	if (change.pack === currentDocument().pack) select(change.selection);
+	else applyEdit({ ...change, name: t("change.delete"), repeat: () => deleteSelection(target) });
 }
 
 const remove: Command = {
@@ -263,37 +235,3 @@ const remove: Command = {
 };
 
 export const commands: Commands = { "text.type": type, "text.delete": remove };
-
-/** The selected text as it is copied, which Paste then types too. */
-export function copySelection(): string {
-	const selected = selection();
-	const text = selectedText(currentDocument(), selected);
-	if (text !== "") setCopied(text);
-	return text;
-}
-
-/** Whether text or cells are selected, which Cut and Copy need. */
-export function hasSelectedText(): boolean {
-	const selected = selection();
-	return selected.kind === "cells" || (selected.kind === "text" && !isEmpty(selected));
-}
-
-/** A link to a place in this document, as Copy Link to Location writes it. */
-const COPIED_PLACE = /^#(_Link\d{9})$/;
-
-/** The most characters of the text at a place that a link pasted to it shows. */
-const LONGEST_LINK_TEXT = 60;
-
-/** The command that pastes a text: a link to a place in this document is one that reads the text there, and any other text is typed. */
-export function pasteCommand(text: string): { command: string; args: Arguments } {
-	const [, place] = COPIED_PLACE.exec(text) ?? [];
-	const document = currentDocument();
-	const bookmark = place === undefined ? undefined : bookmarkNamed(document, place);
-	if (bookmark === undefined || selection().kind !== "text") {
-		return { command: "text.type", args: { text } };
-	}
-	const { start, end } = bookmark;
-	const marked = selectedText(document, { kind: "text", in: start.in, anchor: start, head: end });
-	const shown = [...marked].slice(0, LONGEST_LINK_TEXT).join("");
-	return { command: "insert.link", args: { place, text: shown } };
-}

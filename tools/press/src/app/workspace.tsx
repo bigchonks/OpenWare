@@ -1,5 +1,6 @@
 import type { HeadlessSession } from "@openware/tool-sdk/headless";
-import { createMemo } from "solid-js";
+import { createMemo, onCleanup, onMount } from "solid-js";
+import { clipboardHandlers, grabText, noteLeaving } from "../features/clipboard/index.ts";
 import { CommentMargin, CommentMarks, showsCards } from "../features/comments/index.ts";
 import { ContentsFrame, type contentsActions } from "../features/contents/index.ts";
 import { SearchMarks } from "../features/find/index.ts";
@@ -29,6 +30,8 @@ export function Workspace(props: {
 	onHeader: readonly MenuAction[];
 	/** What a right-click offers before Cut. */
 	proofing: readonly MenuAction[];
+	/** What a right-click offers to cut, copy and paste. */
+	clipboard: readonly MenuAction[];
 	/** What a right-click offers after Paste. */
 	menu: readonly MenuAction[];
 	/** What the buttons above a table of contents do. */
@@ -36,6 +39,8 @@ export function Workspace(props: {
 	/** What the button beside a selected object lists. */
 	wrapping: readonly MenuAction[];
 }) {
+	onMount(() => window.addEventListener("blur", noteLeaving));
+	onCleanup(() => window.removeEventListener("blur", noteLeaving));
 	const hasCards = createMemo(showsCards);
 	const cards = () => <CommentMargin session={props.session} />;
 	return (
@@ -44,6 +49,8 @@ export function Workspace(props: {
 				session={props.session}
 				aloneInMenu={props.onHeader}
 				firstInMenu={props.proofing}
+				clipboard={props.clipboard}
+				onClipboard={clipboardHandlers(props.session)}
 				menu={props.menu}
 				onMenuClose={() => setPointedHeader(null)}
 				onDeleteCells={askWhatToDelete}
@@ -57,6 +64,7 @@ export function Workspace(props: {
 					onPressHandle={(event, point) =>
 						pressRotation(props.session, event) ?? pressHandle(props.session, event, point)
 					}
+					onGrabText={(event, place, placeAt) => grabText(props.session, event, { place, placeAt })}
 					onGrabObject={(event, point) => grabObject(props.session, event, point)}
 				>
 					<DocumentPages

@@ -13,19 +13,19 @@ export interface ObjectCopy {
 	readonly run: XmlElement;
 }
 
-type ElementChange = (own: XmlElement) => XmlElement;
+export type ElementChange = (own: XmlElement) => XmlElement;
 
 function withAttributes(own: XmlElement, attributes: Readonly<Record<string, string>>): XmlElement {
 	return { ...own, attributes: { ...own.attributes, ...attributes } };
 }
 
 /** What an object is called before its number. */
-function kindIn(name: string): string {
+export function kindIn(name: string): string {
 	return name.replace(/ \d+$/, "");
 }
 
 /** The change that names a copy, by the element that names it. A drawing without one has none. */
-function renaming({
+export function renaming({
 	names,
 	name,
 	id,

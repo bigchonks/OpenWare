@@ -153,6 +153,12 @@ interface PointerHandlers {
 	readonly onPointHeader: (header: PageHeader | null) => void;
 	/** Starts what dragging a handle of a selected object does, or undefined where none is pressed. */
 	readonly onPressHandle: (event: MouseEvent, point: PagePoint) => PointerDrag | undefined;
+	/** Starts moving the selected text that a place is pressed on, or undefined where none is. `placeAt` finds the place in the texts under the pointer. */
+	readonly onGrabText: (
+		event: MouseEvent,
+		place: PressPlace | undefined,
+		placeAt: (point: PagePoint, event: MouseEvent) => PressPlace | undefined,
+	) => PointerDrag | undefined;
 	/** Starts moving the selected objects, or undefined where they cannot be moved. */
 	readonly onGrabObject: (event: MouseEvent, point: PagePoint) => PointerDrag | undefined;
 }
@@ -263,8 +269,25 @@ class PointerSelection {
 		{ place, object }: { place: PressPlace; object: PlacedObject | undefined },
 	): void {
 		if (this.pressLink(event, point, place) || this.pressNoteMark(event, point, place)) return;
+		if (this.pressSelected(event, point, place)) return;
 		this.clickText(event, place, object === undefined && isInMargin(point, place));
 		if (event.button === 0 && event.detail === 1) this.startDragging(object);
+	}
+
+	/** Moves the selected text as far as the pointer is dragged, where that is pressed on. A click on it puts the cursor there once the button is let go. Tells whether it was pressed on. */
+	private pressSelected(event: MouseEvent, point: PagePoint, nearest: PressPlace): boolean {
+		const pressed = characterUnder(shownLayout(), nearest, point);
+		const drag = this.handlers.onGrabText(event, pressed, (to, moved) =>
+			placeAt(to, objectUnder(moved, to.page)),
+		);
+		if (drag === undefined) return false;
+		const drop = () => {
+			const isDragged = drag.drop?.() ?? false;
+			if (!isDragged) this.clickText(event, nearest, false);
+			return isDragged;
+		};
+		this.follow({ ...drag, drop });
+		return true;
 	}
 
 	private clickText(event: MouseEvent, place: PressPlace, isBesideLine: boolean): void {

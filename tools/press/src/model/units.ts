@@ -5,6 +5,11 @@ export function pointsOf(emu: number): number {
 	return emu / EMU_PER_POINT;
 }
 
+/** A length in points in the whole units that drawings are measured in. */
+export function emuOf(points: number): number {
+	return Math.round(points * EMU_PER_POINT);
+}
+
 /** Points from twentieths of a point, the unit WordprocessingML writes lengths in. */
 export function pointsFromTwips(twips: number): number {
 	return twips / 20;

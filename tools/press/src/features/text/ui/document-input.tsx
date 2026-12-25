@@ -9,7 +9,7 @@ import { pressedKeys } from "../../../shared/pressed-keys.ts";
 import { t } from "../../../text.ts";
 import { inputCommand } from "../logic/input-command.ts";
 import { keyCommand } from "../logic/key-command.ts";
-import { asksWhatToDelete, copySelection, hasSelectedText, pasteCommand } from "../state.ts";
+import { asksWhatToDelete } from "../state.ts";
 import { TextMenu } from "./text-menu.tsx";
 import "./document-input.css";
 
@@ -44,25 +44,11 @@ function focusOnceShown(frames: number): void {
 	requestAnimationFrame(() => focusOnceShown(frames - 1));
 }
 
-/** What copying and cutting put on the clipboard, and pasting types. */
-function clipboardHandlers(session: HeadlessSession) {
-	const onCopy = (event: ClipboardEvent) => {
-		event.preventDefault();
-		const text = copySelection();
-		if (text !== "") event.clipboardData?.setData("text/plain", text);
-	};
-	const onCut = (event: ClipboardEvent) => {
-		onCopy(event);
-		if (hasSelectedText()) void session.run("text.delete");
-	};
-	const onPaste = (event: ClipboardEvent) => {
-		event.preventDefault();
-		const text = event.clipboardData?.getData("text/plain") ?? "";
-		if (text === "") return;
-		const { command, args } = pasteCommand(text);
-		void session.run(command, args);
-	};
-	return { onCopy, onCut, onPaste };
+/** Handles the events in which the browser gives a page its clipboard. */
+interface ClipboardHandlers {
+	onCopy(event: ClipboardEvent): void;
+	onCut(event: ClipboardEvent): void;
+	onPaste(event: ClipboardEvent): void;
 }
 
 /** The keys of a key press, the 5 of the number pad told apart from the one above the letters. */
@@ -108,6 +94,10 @@ export function DocumentInput(props: {
 	aloneInMenu: readonly MenuAction[];
 	/** What its menu holds before Cut for the place that was clicked. */
 	firstInMenu: readonly MenuAction[];
+	/** What cuts, copies and pastes in its menu. */
+	clipboard: readonly MenuAction[];
+	/** What the browser's cut, copy and paste do in it. */
+	onClipboard: ClipboardHandlers;
 	/** What its menu holds after Paste for the place that was clicked. */
 	menu: readonly MenuAction[];
 	/** Forgets the place that the menu was opened on. */
@@ -169,16 +159,16 @@ export function DocumentInput(props: {
 				{...textBox()}
 				{...ownHandlers}
 				{...typingHandlers(props.session, () => props.onDeleteCells())}
-				{...clipboardHandlers(props.session)}
+				{...props.onClipboard}
 			>
 				<span ref={sink} class="document-input__sink" />
 				<div contenteditable={false}>{props.children}</div>
 			</div>
 			<TextMenu
-				session={props.session}
 				at={menuAt()}
 				instead={props.aloneInMenu}
 				first={props.firstInMenu}
+				clipboard={props.clipboard}
 				more={props.menu}
 				onClose={closeMenu}
 			/>

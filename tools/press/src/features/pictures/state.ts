@@ -1,35 +1,24 @@
 import type { Openware } from "@openware/tool-sdk";
-import type { HeadlessFile, HeadlessSession, PressPlace } from "@openware/tool-sdk/headless";
+import type { HeadlessFile, HeadlessSession } from "@openware/tool-sdk/headless";
 import { addPicture } from "../../model/add-picture.ts";
 import { changeParagraphs } from "../../model/change-paragraphs.ts";
 import type { Arguments, Commands } from "../../model/command.ts";
 import { type CommandState, commandActions, runCommand } from "../../model/command-actions.ts";
-import { threadOfText } from "../../model/commented-text.ts";
-import {
-	applyEdit,
-	currentDocument,
-	isReadOnly,
-	selection,
-	typingFormat,
-} from "../../model/document.ts";
-import { type Drawing, holdsObject } from "../../model/drawing.ts";
+import { applyEdit, currentDocument, isReadOnly, selection } from "../../model/document.ts";
+import type { Drawing } from "../../model/drawing.ts";
 import { filesArgument } from "../../model/file-arguments.ts";
-import { insertPictures } from "../../model/insert-pictures.ts";
 import type { MenuAction } from "../../model/menu-action.ts";
-import type { OpenDocument } from "../../model/open-document.ts";
-import { naturalSize, originalSize } from "../../model/original-size.ts";
+import { fittedSize, naturalSize, originalSize } from "../../model/original-size.ts";
 import type { OfficePackage } from "../../model/package.ts";
 import { PICTURE_FILES } from "../../model/picture-file.ts";
+import { picturesPlaced, takesNoPicture } from "../../model/placed-pictures.ts";
 import { plainPicture, uncroppedPicture, withImage } from "../../model/plain-picture.ts";
 import { type ReadyPicture, readyPicture } from "../../model/ready-picture.ts";
 import { type SelectedObject, selectedObjects } from "../../model/selected-objects.ts";
-import { cursorPlace, rangeOf, type Selection } from "../../model/selection.ts";
 import { MOST_POINTS, sizedElement } from "../../model/size-objects.ts";
 import { currentLayout } from "../../model/state.ts";
-import { columnIn } from "../../model/text-column.ts";
 import type { XmlElement } from "../../model/xml.ts";
 import { t } from "../../text.ts";
-import { fittedSize } from "./logic/fitted-size.ts";
 
 const INSERT = "insert.pictures";
 const CHANGE = "picture.change";
@@ -55,57 +44,11 @@ export function isPictureSelected(): boolean {
 
 // Inserting
 
-/** Whether no picture can go where the selection is: while the document is only looked at, and in a comment. */
-function takesNoPicture(): boolean {
-	const where = cursorPlace(selection())?.in ?? null;
-	return isReadOnly() || threadOfText(currentDocument(), where) !== undefined;
-}
-
-/** The place after the last of some objects: after its character, or at its anchor for one that floats. */
-function placeAfter({ drawings }: OpenDocument, names: readonly string[]): PressPlace | undefined {
-	const last = drawings.findLast(({ drawing }) => names.some((name) => holdsObject(drawing, name)));
-	if (last === undefined) return undefined;
-	const { drawing, offset, paragraph } = last;
-	const after = drawing.wrapping === "in-line" ? offset + 1 : offset;
-	return { in: paragraph.story.where, paragraph: paragraph.number, offset: after };
-}
-
-/** The range that pictures take the place of: the selected text, or no text at the cursor or after the selected objects. */
-function rangeToFill(document: OpenDocument, selected: Selection) {
-	if (selected.kind === "text") return rangeOf(selected);
-	const place =
-		selected.kind === "objects" ? placeAfter(document, selected.names) : cursorPlace(selected);
-	if (place === undefined) return undefined;
-	const { in: where, paragraph, offset } = place;
-	return { in: where, paragraph, start: offset, to: paragraph, end: offset };
-}
-
-/** The room for a picture: as wide as the column or cell it goes in, and as high as the page's text. */
-function roomForPicture() {
-	const layout = currentLayout();
-	const { page, width } = columnIn(layout);
-	const { height = 0, margins = { top: 0, bottom: 0 } } = layout.pages[page] ?? {};
-	return {
-		width: Math.max(1, width),
-		height: Math.max(1, height - margins.top - margins.bottom),
-	};
-}
-
 /** Puts pictures where the selection is, as one step of Undo. */
 function insertAll(pictures: readonly ReadyPicture[]): void {
-	const document = currentDocument();
-	const range = rangeToFill(document, selection());
-	if (takesNoPicture() || range === undefined) return;
-	const room = roomForPicture();
-	const sized = pictures.map((picture) => ({
-		picture,
-		size: fittedSize(naturalSize(picture), room, 1),
-	}));
-	applyEdit({
-		...insertPictures(document, range, sized, typingFormat()),
-		name: t("pictures.insert"),
-		repeat: () => insertAll(pictures),
-	});
+	const change = picturesPlaced(pictures);
+	if (change === undefined) return;
+	applyEdit({ ...change, name: t("pictures.insert"), repeat: () => insertAll(pictures) });
 }
 
 /** The files that a command was given, one at least. */

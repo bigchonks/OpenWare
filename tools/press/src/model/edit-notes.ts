@@ -57,7 +57,7 @@ function withSeparatorSettings(pack: OfficePackage, main: string, kind: NoteKind
 }
 
 /** The package with a part for the notes of a kind that holds the lines above them, and its path. */
-function ensureNotes({ pack, main }: Pick<OpenDocument, "pack" | "main">, kind: NoteKind) {
+export function ensureNotes({ pack, main }: Pick<OpenDocument, "pack" | "main">, kind: NoteKind) {
 	const { pack: holder, path } = ensurePart(pack, main, `${kind}s`);
 	const root = readPart(holder, path);
 	if (childrenNamed(root, `w:${kind}`).length > 0) return { pack: holder, path };

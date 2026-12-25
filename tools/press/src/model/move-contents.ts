@@ -12,7 +12,7 @@ type Move = (
 ) => readonly (TableCell | undefined)[];
 
 /** A cell that holds what another one held, or nothing. */
-function withContentOf(cell: TableCell, source: TableCell | undefined): XmlElement {
+export function withContentOf(cell: TableCell, source: TableCell | undefined): XmlElement {
 	const content =
 		source === undefined
 			? [emptyParagraph(cell.story)]
