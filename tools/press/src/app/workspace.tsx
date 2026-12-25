@@ -5,6 +5,7 @@ import { CommentMargin, CommentMarks, showsCards } from "../features/comments/in
 import { ContentsFrame, type contentsActions } from "../features/contents/index.ts";
 import { SearchMarks } from "../features/find/index.ts";
 import { NoteAreas, showNotes } from "../features/footnotes/index.ts";
+import { isPainting } from "../features/format-painter/index.ts";
 import { LineMarks } from "../features/formatting-marks/index.ts";
 import { editHeader, setPointedHeader, shownHeader } from "../features/headers/index.ts";
 import { followLink, LinkAreas } from "../features/links/index.ts";
@@ -44,7 +45,11 @@ export function Workspace(props: {
 	const hasCards = createMemo(showsCards);
 	const cards = () => <CommentMargin session={props.session} />;
 	return (
-		<div class="press-frame__workspace" on:wheel={wheelZoom(props.session)}>
+		<div
+			class="press-frame__workspace"
+			classList={{ "press-frame__workspace--painting": isPainting() }}
+			on:wheel={wheelZoom(props.session)}
+		>
 			<DocumentInput
 				session={props.session}
 				aloneInMenu={props.onHeader}

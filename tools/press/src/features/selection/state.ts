@@ -25,6 +25,7 @@ import {
 	placeToX,
 } from "../../model/movement.ts";
 import type { AnchoredDrawing } from "../../model/open-document.ts";
+import { endPainter, painter } from "../../model/painter.ts";
 import {
 	lengthOf,
 	paragraphAt,
@@ -225,6 +226,10 @@ const selectAll: Command = {
 
 const selectNone: Command = {
 	run() {
+		if (painter() !== "off") {
+			endPainter();
+			return;
+		}
 		forgetChosenShape();
 		const selected = selection();
 		if (selected.kind !== "text") {

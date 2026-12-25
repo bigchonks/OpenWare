@@ -15,7 +15,7 @@ import { KEPT_FORMATTING } from "./text-properties.ts";
 import { childElements, element, findChild, withChildren, type XmlElement } from "./xml.ts";
 
 /** What a new style leaves of a paragraph's own properties: those that are no formatting of the paragraph. */
-const KEPT = ["w:cnfStyle", "w:rPr", "w:sectPr", "w:pPrChange"];
+export const KEPT_OF_PARAGRAPH = ["w:cnfStyle", "w:rPr", "w:sectPr", "w:pPrChange"];
 
 /** The styles a document can use: its own, then the built-in ones that it gets once it uses them. */
 export function availableStyles({ looks }: Pick<OpenDocument, "looks">): StyleEntry[] {
@@ -83,7 +83,7 @@ function withoutCommon(common: ReadonlySet<string>): FormatChange {
 
 /** A paragraph's own properties in a style, without formatting and a list of its own. */
 function propertiesInStyle(own: XmlElement, { id, isDefault }: StyleEntry): XmlElement {
-	const kept = withOnly(own, KEPT);
+	const kept = withOnly(own, KEPT_OF_PARAGRAPH);
 	return isDefault ? kept : withProperty(kept, element("w:pStyle", { "w:val": id }));
 }
 

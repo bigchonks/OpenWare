@@ -34,6 +34,7 @@ import {
 import type { TextLook } from "../../model/text-look.ts";
 import { isWhole, selectedParts, type TextPart } from "../../model/text-parts.ts";
 import {
+	clearedText,
 	KEPT_FORMATTING,
 	withBold,
 	withFont,
@@ -160,21 +161,9 @@ const fontColour: Command = {
 	disabled: isTextLocked,
 };
 
-/** The character styles that make links and the marks of notes what they are. */
-const KEPT_STYLES = ["Hyperlink", "Followed Hyperlink", "Footnote Reference", "Endnote Reference"];
-
 /** Text's own properties with its character style as its only formatting. */
 function resetText({ own }: TextFormatting): XmlElement {
 	return withOnly(own, ["w:rStyle", ...KEPT_FORMATTING]);
-}
-
-/** Text's own properties without formatting and character style. */
-function clearedText({ looks }: OpenDocument, { own }: TextFormatting): XmlElement {
-	const style = looks.styles.nameOf(findChild(own, "w:rStyle")?.attributes["w:val"]);
-	return withOnly(
-		own,
-		KEPT_STYLES.includes(style ?? "") ? ["w:rStyle", ...KEPT_FORMATTING] : KEPT_FORMATTING,
-	);
 }
 
 /** A paragraph back in Normal with no formatting of its own, the end of a section staying in it. */
@@ -205,7 +194,7 @@ function clearSelection(): void {
 	const document = currentDocument();
 	const selected = selection();
 	const parts = selectedParts(document, selected);
-	const clear = (formatting: TextFormatting) => clearedText(document, formatting);
+	const clear = (formatting: TextFormatting) => clearedText(document.looks.styles, formatting);
 	const changes: Map<ParagraphBlock, ParagraphChange> = formatChanges(document, parts, clear);
 	for (const block of clearedParagraphs(document, selected, parts)) {
 		const clearText = changes.get(block);

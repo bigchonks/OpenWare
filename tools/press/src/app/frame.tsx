@@ -14,6 +14,7 @@ import { exportAction, exporting } from "../features/export-pdf/index.ts";
 import { findActions, findTab } from "../features/find/index.ts";
 import { FontToolbar, fontActions } from "../features/font/index.ts";
 import { footnoteActions } from "../features/footnotes/index.ts";
+import { PainterButton, painterActions } from "../features/format-painter/index.ts";
 import { formattingMarksAction } from "../features/formatting-marks/index.ts";
 import { groupActions } from "../features/group/index.ts";
 import { headerActions, isInHeader } from "../features/headers/index.ts";
@@ -104,6 +105,7 @@ function formatActions(session: HeadlessSession, state: PressSessionState) {
 	const indents = indentActions(session, state);
 	const marks = formattingMarksAction(session, state);
 	const clear = { ...font.clear, label: t("font.clear-menu") };
+	const painter = painterActions(session, state);
 	const styles = styleActions(session, state, clear);
 	const text = [
 		...[font.bold, font.italic, font.underline, font.strikethrough],
@@ -119,10 +121,11 @@ function formatActions(session: HeadlessSession, state: PressSessionState) {
 		bulletActions(session, state).menu,
 		numberingActions(session, state).menu,
 		styles.menu,
+		...painter.menu,
 		clear,
 		marks,
 	];
-	const keys = [styles.keys, font, alignment, spacing, indents, { marks }];
+	const keys = [styles.keys, font, alignment, spacing, indents, painter.keys, { marks }];
 	return { menu, keys };
 }
 
@@ -362,8 +365,9 @@ function Toolbars(props: { host: Host; state: PressSessionState; actions: FrameA
 	const { tables, pictures, links, comments } = props.actions;
 	return (
 		<div class="press-frame__toolbars">
-			<div role="toolbar" aria-label={t("toolbar.quick-access")}>
+			<div role="toolbar" aria-label={t("toolbar.quick-access")} class="press-frame__quick-access">
 				<UndoButtons session={session} state={props.state} />
+				<PainterButton session={session} state={props.state} />
 			</div>
 			<hr class="toolbar__divider" aria-orientation="vertical" />
 			<StylesToolbar session={session} state={props.state} />

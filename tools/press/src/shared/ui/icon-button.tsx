@@ -11,6 +11,8 @@ export function IconButton(props: {
 	name: string;
 	action: MenuAction;
 	icon: Component<LucideProps>;
+	/** What a double-click does, after the two clicks it is made of. */
+	onDoubleClick?: () => void;
 }) {
 	const tipText = () => {
 		const { label, shortcuts } = props.action;
@@ -29,6 +31,7 @@ export function IconButton(props: {
 					disabled={props.action.disabled}
 					onMouseDown={(event) => event.preventDefault()}
 					onClick={() => props.action.run?.()}
+					onDblClick={() => props.onDoubleClick?.()}
 				>
 					<Dynamic component={props.icon} size={20} strokeWidth={1.5} aria-hidden="true" />
 					<Show when={props.action.colour}>

@@ -12,6 +12,7 @@ import { exportPdf, exportSettings } from "./features/export-pdf/state.ts";
 import { commands as finding, searchState, startSearch } from "./features/find/state.ts";
 import { commands as formatting, startFontChoices } from "./features/font/state.ts";
 import { commands as addingNotes } from "./features/footnotes/state.ts";
+import { paintAfter, commands as painting, startPainter } from "./features/format-painter/state.ts";
 import { commands as marking } from "./features/formatting-marks/state.ts";
 import { commands as grouping, startGroups } from "./features/group/state.ts";
 import { commands as editingHeaders, isInHeader } from "./features/headers/state.ts";
@@ -60,6 +61,7 @@ import { problem, setProblem } from "./model/document.ts";
 import { followPages } from "./model/follow-pages.ts";
 import { followText } from "./model/follow-text.ts";
 import { loadWantedFonts } from "./model/fonts.ts";
+import { type PainterMode, painter } from "./model/painter.ts";
 import { shownZoom } from "./model/shown-zoom.ts";
 import { currentLayout, documentState } from "./model/state.ts";
 import { t } from "./text.ts";
@@ -84,6 +86,7 @@ export type PressSessionState = ReturnType<typeof documentState> & {
 	readonly menus: readonly string[];
 	readonly search: ReturnType<typeof searchState>;
 	readonly misspellings: ReturnType<typeof misspellings>;
+	readonly painter: PainterMode;
 };
 
 /** Every command this build implements, by id: each feature's state.ts exports its own. */
@@ -96,6 +99,7 @@ const COMMANDS = new Map<string, Command>(
 		...text,
 		...clipping,
 		...formatting,
+		...painting,
 		...aligning,
 		...spacing,
 		...indenting,
@@ -199,6 +203,7 @@ function state(): PressSessionState {
 		],
 		search: searchState(),
 		misspellings: misspellings(),
+		painter: painter(),
 	};
 }
 
@@ -235,7 +240,10 @@ async function answer<Result>(action: () => Result | Promise<Result>): Promise<R
 function runCommand(id: string, args: Arguments): unknown {
 	const command = COMMANDS.get(id);
 	if (command === undefined) throw new Error(t("problem.no-command", { command: id }));
-	return command.disabled?.(args) ? undefined : command.run(args);
+	if (command.disabled?.(args)) return undefined;
+	const result = command.run(args);
+	paintAfter(id);
+	return result;
 }
 
 /**
@@ -248,6 +256,7 @@ export async function createSession(
 	startSession();
 	startClipboard();
 	startFontChoices();
+	startPainter();
 	startBulletChoices();
 	startNumberChoices();
 	startTableChoices();

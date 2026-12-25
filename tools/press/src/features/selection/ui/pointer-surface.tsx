@@ -18,6 +18,7 @@ import type { PlacedLine, PlacedObject } from "../../../model/layout.ts";
 import { linkAt } from "../../../model/links.ts";
 import type { NoteKind } from "../../../model/note-place.ts";
 import { noteMarkAfter } from "../../../model/notes.ts";
+import { holdPainter, painter, releasePainter } from "../../../model/painter.ts";
 import { cellsApart, objectAround, paragraphAt, sameWhere } from "../../../model/places.ts";
 import type { PointerDrag } from "../../../model/pointer-drag.ts";
 import {
@@ -178,6 +179,31 @@ function selectTo(session: HeadlessSession, from: PressPlace, to: PressPlace): v
 	void session.run("text.select", where === null ? range : { ...range, in: where });
 }
 
+/** Selects once more what the pointer has selected, which Format Painter then gives its formatting to as a whole. */
+function selectAgain(session: HeadlessSession): void {
+	const selected = selection();
+	if (selected.kind === "objects") {
+		void session.run("object.select", { objects: [...selected.names] });
+	} else if (selected.kind === "cells") {
+		selectCells(session, [selected.anchor, selected.head]);
+	} else if (isEmpty(selected)) {
+		void session.run("text.place", { in: selected.in, ...selected.head });
+	} else {
+		const { in: where, anchor, head } = selected;
+		selectTo(session, { in: where, ...anchor }, { in: where, ...head });
+	}
+}
+
+/** Has Format Painter wait until the button that is pressed is let go. Only the left one selects something to paint. */
+function paintOnRelease(session: HeadlessSession): void {
+	if (painter() === "off") return;
+	holdPainter();
+	const onUp = ({ button }: MouseEvent) => {
+		if (releasePainter() && button === 0) selectAgain(session);
+	};
+	document.addEventListener("mouseup", onUp, { once: true });
+}
+
 /** Whether selected text holds a place. */
 function holdsPlace(selected: TextSelection, place: PressPlace | undefined): boolean {
 	if (place === undefined || isEmpty(selected) || !sameWhere(selected.in, place.in)) return false;
@@ -246,6 +272,7 @@ class PointerSelection {
 		this.dragging.abort();
 		const point = pointUnder(this.surface, event);
 		if (point === undefined) return;
+		paintOnRelease(this.session);
 		const handle = this.handlers.onPressHandle(event, point);
 		if (handle === undefined) this.pressPage(event, point);
 		else this.follow(handle);

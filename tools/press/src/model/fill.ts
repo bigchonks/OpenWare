@@ -104,7 +104,7 @@ const FILLS: Readonly<
 };
 
 /** The fill element among an element's children, such as a:solidFill in wps:spPr. */
-function fillElement(properties: XmlElement | undefined): XmlElement | undefined {
+export function fillElement(properties: XmlElement | undefined): XmlElement | undefined {
 	return childElements(properties).find((each) => Object.hasOwn(FILLS, each.name));
 }
 
@@ -113,20 +113,27 @@ function drawFill(fill: XmlElement, context: DrawingContext): DrawnFill {
 }
 
 /** The format a style reference names by its idx, counting from 1, in one of the theme's lists. */
-function themeFormat(theme: Theme, list: string, index: number): XmlElement | undefined {
+export function themeFormat(theme: Theme, list: string, index: number): XmlElement | undefined {
 	return childElements(findChild(theme.formats, list))[index - 1];
 }
 
-/** The fill that a shape style's a:fillRef names; from 1,001 on the theme's background fills. */
+/** The theme's fill that a shape style's a:fillRef names; from 1,001 on its background fills. */
+export function fillFormat(
+	theme: Theme,
+	reference: XmlElement | undefined,
+): XmlElement | undefined {
+	const index = numberAttribute(reference, "idx", 0);
+	return index > 1000
+		? themeFormat(theme, "a:bgFillStyleLst", index - 1000)
+		: themeFormat(theme, "a:fillStyleLst", index);
+}
+
+/** The fill that a shape style's a:fillRef names, as it is drawn. */
 export function referencedFill(
 	reference: XmlElement | undefined,
 	context: DrawingContext,
 ): DrawnFill {
-	const index = numberAttribute(reference, "idx", 0);
-	const format =
-		index > 1000
-			? themeFormat(context.theme, "a:bgFillStyleLst", index - 1000)
-			: themeFormat(context.theme, "a:fillStyleLst", index);
+	const format = fillFormat(context.theme, reference);
 	if (format === undefined) return NO_FILL;
 	return drawFill(format, { ...context, passed: colourInside(reference, context) });
 }

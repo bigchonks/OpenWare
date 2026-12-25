@@ -13,8 +13,8 @@ export interface TextShape {
 	readonly drawing: Drawing;
 }
 
-/** The wps:wsp that draws a shape. */
-function graphicOf({ element: own }: Drawing): XmlElement {
+/** The element that draws an object, such as the wps:wsp of a shape. */
+export function graphicOf({ element: own }: Drawing): XmlElement {
 	return own.name === "w:drawing" ? (graphicTrail(own).at(-1) ?? own) : own;
 }
 
@@ -23,9 +23,9 @@ export function goesOnFromAnother({ drawing }: TextShape): boolean {
 	return findChild(graphicOf(drawing), "wps:linkedTxbx") !== undefined;
 }
 
-/** The document's package with the wps:wsp of some shapes changed. */
-function changeShapes(
-	document: OpenDocument,
+/** The document's package with the elements that draw some objects changed. */
+export function changeShapes(
+	document: Pick<OpenDocument, "pack">,
 	shapes: readonly TextShape[],
 	change: (graphic: XmlElement) => XmlElement,
 ): OfficePackage {

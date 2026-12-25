@@ -1,5 +1,6 @@
 import type { TextFormatting } from "./format-text.ts";
-import { withoutProperties, withProperty } from "./properties.ts";
+import { withOnly, withoutProperties, withProperty } from "./properties.ts";
+import type { StyleSheet } from "./styles.ts";
 import type { TextLook } from "./text-look.ts";
 import { element, findChild, type XmlElement } from "./xml.ts";
 
@@ -33,6 +34,18 @@ export const KEPT_FORMATTING: readonly string[] = [
 	"w:moveTo",
 	"w:rPrChange",
 ];
+
+/** The character styles that make links and the marks of notes what they are. */
+const KEPT_STYLES = ["Hyperlink", "Followed Hyperlink", "Footnote Reference", "Endnote Reference"];
+
+/** Text's own properties without formatting and character style. */
+export function clearedText(styles: StyleSheet, { own }: Pick<TextFormatting, "own">): XmlElement {
+	const style = styles.nameOf(findChild(own, "w:rStyle")?.attributes["w:val"]);
+	return withOnly(
+		own,
+		KEPT_STYLES.includes(style ?? "") ? ["w:rStyle", ...KEPT_FORMATTING] : KEPT_FORMATTING,
+	);
+}
 
 /** A property that is on, or one that turns off what a style turns on. */
 export function switchElement(name: string, on: boolean): XmlElement {
