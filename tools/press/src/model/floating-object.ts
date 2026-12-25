@@ -1,9 +1,25 @@
 import { element, type XmlElement } from "./xml.ts";
 
 const COMPATIBILITY = "http://schemas.openxmlformats.org/markup-compatibility/2006";
-const SHAPE = "http://schemas.microsoft.com/office/word/2010/wordprocessingShape";
 const PLACED = "http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing";
 const DRAWING = "http://schemas.openxmlformats.org/drawingml/2006/main";
+
+/** What tells programs the kind of what an a:graphic holds, by the element that draws it, and the prefix that they must know to read it, if any. */
+const CONTENTS: Readonly<Record<string, { readonly uri: string; readonly needs?: string }>> = {
+	"wps:wsp": {
+		uri: "http://schemas.microsoft.com/office/word/2010/wordprocessingShape",
+		needs: "wps",
+	},
+	"wpg:wgp": {
+		uri: "http://schemas.microsoft.com/office/word/2010/wordprocessingGroup",
+		needs: "wpg",
+	},
+	"w14:contentPart": {
+		uri: "http://schemas.microsoft.com/office/word/2010/wordprocessingInk",
+		needs: "wpi",
+	},
+	"pic:pic": { uri: "http://schemas.openxmlformats.org/drawingml/2006/picture" },
+};
 
 const UNITS_IN_POINT = 12_700;
 
@@ -52,6 +68,25 @@ export function axisPosition(axis: "H" | "V", { from, offset }: AxisPlace): XmlE
 	return element(`wp:position${axis}`, { relativeFrom: from }, [place]);
 }
 
+/** The a:graphic that holds the element that draws an object. */
+export function graphicHolding(content: XmlElement): XmlElement {
+	return element("a:graphic", { "xmlns:a": DRAWING }, [
+		element("a:graphicData", { uri: CONTENTS[content.name]?.uri }, [content]),
+	]);
+}
+
+/** A run that holds the wp:anchor or wp:inline of an object, in an alternative where not every program can read the element named `content` that draws it. */
+export function drawingRun(frame: XmlElement, content: string): XmlElement {
+	const drawing = element("w:drawing", {}, [frame]);
+	const { uri, needs } = CONTENTS[content] ?? {};
+	if (needs === undefined) return element("w:r", {}, [drawing]);
+	return element("w:r", {}, [
+		element("mc:AlternateContent", { "xmlns:mc": COMPATIBILITY }, [
+			element("mc:Choice", { Requires: needs, [`xmlns:${needs}`]: uri }, [drawing]),
+		]),
+	]);
+}
+
 /** A run that anchors an object in front of the text. */
 export function floatingObject(object: FloatingObject): XmlElement {
 	const { name, id, order } = object.identity;
@@ -69,15 +104,7 @@ export function floatingObject(object: FloatingObject): XmlElement {
 		element("wp:wrapNone"),
 		element("wp:docPr", { id, name }),
 		element("wp:cNvGraphicFramePr"),
-		element("a:graphic", { "xmlns:a": DRAWING }, [
-			element("a:graphicData", { uri: SHAPE }, [object.shape]),
-		]),
+		graphicHolding(object.shape),
 	]);
-	return element("w:r", {}, [
-		element("mc:AlternateContent", { "xmlns:mc": COMPATIBILITY }, [
-			element("mc:Choice", { Requires: "wps", "xmlns:wps": SHAPE }, [
-				element("w:drawing", {}, [anchor]),
-			]),
-		]),
-	]);
+	return drawingRun(anchor, object.shape.name);
 }

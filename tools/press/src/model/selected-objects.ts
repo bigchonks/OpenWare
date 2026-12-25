@@ -3,7 +3,8 @@ import { t } from "../text.ts";
 import { optionalText } from "./arguments.ts";
 import type { Arguments } from "./command.ts";
 import { selection } from "./document.ts";
-import { type Drawing, drawingNamed } from "./drawing.ts";
+import { type Drawing, holdsObject } from "./drawing.ts";
+import { type DrawnObject, drawnObjects } from "./drawn-objects.ts";
 import type { Layout, PlacedObject } from "./layout.ts";
 import type { SizingPage } from "./relative-size.ts";
 
@@ -16,6 +17,10 @@ export interface SelectedObject {
 	/** Its corner on the page before it is turned, in points. */
 	readonly left: number;
 	readonly top: number;
+	/** How far it is turned on the page, with the groups around it. */
+	readonly rotation: number;
+	/** The groups around it, the innermost first. */
+	readonly around: readonly DrawnObject[];
 }
 
 /** A page of a layout, by its place from 0, as sizes and positions are measured on it. */
@@ -29,16 +34,16 @@ export function sizingPageOf({ pages }: Layout, number: number): SizingPage | un
 export function selectedObjects(layout: Layout): SelectedObject[] {
 	const selected = selection();
 	if (selected.kind !== "objects") return [];
-	return selected.names.flatMap((name) =>
-		layout.objects.flatMap((placed) => {
-			const drawing = drawingNamed(placed.drawing, name);
-			const page = sizingPageOf(layout, placed.page);
-			if (drawing === undefined || page === undefined) return [];
-			const left = placed.left + drawing.left - placed.drawing.left;
-			const top = placed.top + drawing.top - placed.drawing.top;
-			return [{ drawing, placed, page, left, top }];
-		}),
-	);
+	const { names } = selected;
+	const objects = layout.objects.flatMap((placed) => {
+		const page = sizingPageOf(layout, placed.page);
+		if (page === undefined || !names.some((name) => holdsObject(placed.drawing, name))) return [];
+		return drawnObjects(placed).map(({ drawing, frame, around }) => {
+			const { left, top, rotation } = frame;
+			return { drawing, placed, page, left, top, rotation, around };
+		});
+	});
+	return names.flatMap((name) => objects.filter(({ drawing }) => drawing.name === name));
 }
 
 /** Whether an object floats on its page by itself, neither in line with text nor in a group. */
@@ -46,13 +51,19 @@ export function floats({ drawing, placed }: Pick<SelectedObject, "drawing" | "pl
 	return drawing === placed.drawing && drawing.wrapping !== "in-line";
 }
 
+/** Whether an object is in a group. */
+export function isInside({ around }: Pick<SelectedObject, "around">): boolean {
+	return around.length > 0;
+}
+
 /** The frame of an object on its page. */
 export function frameOf({
 	drawing,
 	left,
 	top,
-}: Pick<SelectedObject, "drawing" | "left" | "top">): TurnedFrame {
-	const { width, height, rotation } = drawing;
+	rotation = drawing.rotation,
+}: Pick<SelectedObject, "drawing" | "left" | "top"> & { readonly rotation?: number }): TurnedFrame {
+	const { width, height } = drawing;
 	return { left, top, width, height, rotation };
 }
 

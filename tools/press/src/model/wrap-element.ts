@@ -20,7 +20,7 @@ function wrapPolygon(outline: readonly Point[]): XmlElement {
 
 /** The element of a wp:anchor that has text go round an object. One behind or in front of the text has none do so. */
 export function wrapElement(
-	drawing: Drawing,
+	drawing: Parameters<typeof wrapOutline>[0] & Pick<Drawing, "wrap">,
 	{ wrapping, sides }: { readonly wrapping: PressWrapping; readonly sides: WrapSides },
 ): XmlElement {
 	const wrapText = WRAP_SIDES[sides];

@@ -15,6 +15,7 @@ import { findActions, findTab } from "../features/find/index.ts";
 import { FontToolbar, fontActions } from "../features/font/index.ts";
 import { footnoteActions } from "../features/footnotes/index.ts";
 import { formattingMarksAction } from "../features/formatting-marks/index.ts";
+import { groupActions } from "../features/group/index.ts";
 import { headerActions, isInHeader } from "../features/headers/index.ts";
 import { indentActions } from "../features/indents/index.ts";
 import { linkActions, linking } from "../features/links/index.ts";
@@ -178,6 +179,7 @@ function frameActions(host: Host, session: HeadlessSession, state: () => PressSe
 	const wrap = createMemo(() => wrapActions(session, state()));
 	const order = createMemo(() => orderActions(session, state()));
 	const align = createMemo(() => alignMenu(session, state()));
+	const group = createMemo(() => groupActions(session, state()));
 	const links = createMemo(() => linkActions(session, state()));
 	const contents = createMemo(() => contentsActions(session, state()));
 	const footnotes = createMemo(() => footnoteActions(session, state()));
@@ -207,6 +209,7 @@ function frameActions(host: Host, session: HeadlessSession, state: () => PressSe
 			wrap,
 			order,
 			align,
+			group,
 			links,
 		},
 		...{ contents, footnotes, headers, wordCount, spelling, tracking, changes },
@@ -244,7 +247,7 @@ function keyActions(actions: FrameActions): MenuAction[] {
 function contextActions(actions: FrameActions): MenuAction[] {
 	const { links, comments, changes, tracking, footnotes, tables, pictures } = actions;
 	const [order, wrap, size] = [
-		actions.order().context(),
+		[...actions.group().context(), ...actions.order().context()],
 		actions.wrap().context(),
 		actions.layout().context(),
 	];
@@ -290,6 +293,7 @@ function pageProps(session: HeadlessSession, actions: FrameActions) {
 function MenuBar(props: { actions: FrameActions }) {
 	const { file, undoing, clipboard, finding, selectAll, format, breaks, pageSetup } = props.actions;
 	const { tables, pictures, shapes, layout, rotate, wrap, order, align, links } = props.actions;
+	const { group } = props.actions;
 	const { contents, footnotes } = props.actions;
 	const { headers, wordCount, spelling, tracking, changes, comments, views, zoom } = props.actions;
 	const select: MenuAction = { label: t("edit.select"), submenu: [selectAll] };
@@ -310,7 +314,7 @@ function MenuBar(props: { actions: FrameActions }) {
 			<MenuButton label={t("menu.format")} actions={format().menu} />
 			<MenuButton
 				label={t("menu.arrange")}
-				actions={[wrap().menu, ...order().menu, align(), rotate()]}
+				actions={[wrap().menu, ...order().menu, align(), group().menu, rotate()]}
 			/>
 			<MenuButton label={t("menu.layout")} actions={[breaks().menu, ...pageSetup()]} />
 			<MenuButton label={t("menu.references")} actions={[contents().menu, footnotes().menu]} />

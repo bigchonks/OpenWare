@@ -2,6 +2,7 @@ import type { HeadlessSession, PressPlace } from "@openware/tool-sdk/headless";
 import { movedAnchor, ownAnchor } from "../../model/anchor-on-page.ts";
 import { flag, requiredChoice } from "../../model/arguments.ts";
 import type { Arguments, Commands } from "../../model/command.ts";
+import { objectNamed } from "../../model/delete-objects.ts";
 import { applyEdit, currentDocument, isReadOnly, select, selection } from "../../model/document.ts";
 import {
 	commandDrag,
@@ -10,6 +11,7 @@ import {
 	givenPoint,
 	heldKeys,
 } from "../../model/drag-preview.ts";
+import { wayInside } from "../../model/drawn-objects.ts";
 import { copyInLine, moveInLine } from "../../model/drop-in-line.ts";
 import { headerAround } from "../../model/edited-header.ts";
 import { offsetsAt } from "../../model/float-position.ts";
@@ -18,7 +20,12 @@ import { frameBounds } from "../../model/frame-bounds.ts";
 import { cursorArea, type PagePoint, placeAtPoint } from "../../model/hit-test.ts";
 import type { Layout, PlacedObject } from "../../model/layout.ts";
 import { copyFloating, moveObjects, type ObjectMove } from "../../model/move-objects.ts";
-import type { AnchoredDrawing } from "../../model/open-document.ts";
+import {
+	type AnchoredDrawing,
+	type OpenDocument,
+	openDocument,
+} from "../../model/open-document.ts";
+import type { OfficePackage } from "../../model/package.ts";
 import { type Point, pageArgument, pointArgument } from "../../model/page-arguments.ts";
 import { storyAt } from "../../model/places.ts";
 import type { PointerDrag } from "../../model/pointer-drag.ts";
@@ -26,6 +33,7 @@ import {
 	floats,
 	frameOf,
 	heldObject,
+	isInside,
 	type SelectedObject,
 	selectedObjects,
 	sizingPageOf,
@@ -85,8 +93,18 @@ const HANDLE_NAMES: readonly HandleName[] = HANDLES.map(({ name }) => name);
 
 // What is selected
 
+/** The selected objects that move in their groups: those inside one, but for what goes with a selected group. */
+function innerObjects(layout: Layout): SelectedObject[] {
+	const objects = selectedObjects(layout).filter(isInside);
+	const selected = selection();
+	const names = new Set(selected.kind === "objects" ? selected.names : []);
+	return objects.filter(({ around }) => !around.some(({ drawing }) => names.has(drawing.name)));
+}
+
 function takesNoNudge(): boolean {
-	return isReadOnly() || floatingObjects(drawingLayout()).length === 0;
+	if (isReadOnly()) return true;
+	const layout = drawingLayout();
+	return floatingObjects(layout).length === 0 && innerObjects(layout).length === 0;
 }
 
 function takesNoSize(): boolean {
@@ -115,6 +133,21 @@ function moveOf(layout: Layout, object: SelectedObject, by: MoveBy): ObjectMove 
 	return { anchored: placed.anchored, block, offsets: offsetsAt(drawing, place, { page, line }) };
 }
 
+/** The document's package with the selected objects inside groups moved in those, which stay on their pages. */
+function movedInside(layout: Layout, document: OpenDocument, by: MoveBy): OfficePackage {
+	const objects = innerObjects(layout);
+	if (objects.length === 0 || by.pages !== 0) return document.pack;
+	const moved = objects.flatMap(({ drawing, placed, around }): SizedObject[] => {
+		const now = objectNamed(document, drawing.name);
+		if (now === undefined) return [];
+		const way = wayInside(by, around[0]?.frame);
+		const shift = { across: way.x, down: way.y };
+		const own = { ...drawing, element: now.drawing.element };
+		return [{ drawing: own, placed, size: drawing, shift }];
+	});
+	return sizeObjects(layout, document, moved);
+}
+
 function isStill(by: MoveBy): boolean {
 	return by.x === 0 && by.y === 0 && by.pages === 0;
 }
@@ -123,7 +156,8 @@ function isStill(by: MoveBy): boolean {
 function moveSelected(by: MoveBy, isCopy: boolean): void {
 	const layout = drawingLayout();
 	const moves = floatingObjects(layout).map((object) => moveOf(layout, object, by));
-	if (moves.length === 0 || isStill(by)) return;
+	const isNothing = moves.length === 0 && (isCopy || innerObjects(layout).length === 0);
+	if (isNothing || isStill(by)) return;
 	const repeat = () => {
 		if (!takesNoNudge()) moveSelected(by, isCopy);
 	};
@@ -138,7 +172,8 @@ function moveSelected(by: MoveBy, isCopy: boolean): void {
 		});
 		return;
 	}
-	const pack = moveObjects(document, moves);
+	const moved = moves.length === 0 ? document : openDocument(moveObjects(document, moves));
+	const pack = movedInside(layout, moved, by);
 	applyEdit({ name: t("move-resize.move"), pack, selection: selection(), repeat });
 }
 
@@ -173,15 +208,24 @@ function dragArguments(args: Arguments): ObjectDrag {
 	};
 }
 
+/** An object that a drag starts on, where it is drawn on its page. */
+type GrabbedObject = Pick<SelectedObject, "drawing" | "placed" | "left" | "top"> & {
+	readonly rotation?: number;
+};
+
 /** The object that a drag starts on: a selected one there, or else the one in front, or the first selected one where none is. */
-function grabbedObject(layout: Layout, from: PagePoint): PlacedObject | undefined {
-	const selected = selection();
-	const names = new Set(selected.kind === "objects" ? selected.names : []);
-	const here = (layout.pages[from.page]?.objects ?? [])
-		.filter((placed) => holdsPoint(frameOf(placed), from, NEAR))
-		.reverse();
-	const own = here.find(({ drawing }) => names.has(drawing.name));
-	return own ?? here[0] ?? layout.objects.find(({ drawing }) => names.has(drawing.name));
+function grabbedObject(layout: Layout, from: PagePoint): GrabbedObject | undefined {
+	const isHere = (object: Parameters<typeof frameOf>[0]) => holdsPoint(frameOf(object), from, NEAR);
+	const selected = selectedObjects(layout);
+	const own = selected.findLast((each) => each.placed.page === from.page && isHere(each));
+	if (own !== undefined) return own;
+	const front = layout.pages[from.page]?.objects.findLast(isHere);
+	return front === undefined ? selected[0] : { ...front, placed: front };
+}
+
+/** Whether a drag takes an object from one place in the text to another. */
+function dragsInLine({ drawing, placed }: GrabbedObject): boolean {
+	return drawing === placed.drawing && drawing.wrapping === "in-line";
 }
 
 /** The guides that objects dragged on a page snap to, across and down it: its edges, middle and margins, the other objects, and the tops of paragraphs. */
@@ -189,7 +233,7 @@ function guidesOn(layout: Layout, number: number): { across: number[]; down: num
 	const page = layout.pages[number];
 	if (page === undefined) return { across: [], down: [] };
 	const { width, height, margins, body, objects } = page;
-	const dragged = new Set(floatingObjects(layout).map(({ drawing }) => drawing.name));
+	const dragged = new Set(selectedObjects(layout).map(({ placed }) => placed.drawing.name));
 	const others = objects
 		.filter(({ drawing }) => !dragged.has(drawing.name))
 		.map((placed) => frameBounds(frameOf(placed)));
@@ -236,7 +280,7 @@ function snapped(
 	return { by: moved + (nearest?.by ?? 0), guide: nearest?.guide };
 }
 
-function plannedMove(layout: Layout, grabbed: PlacedObject, drag: ObjectDrag): PlannedMove {
+function plannedMove(layout: Layout, grabbed: GrabbedObject, drag: ObjectDrag): PlannedMove {
 	const moved = draggedAlong(drag);
 	const guides = drag.snaps ? guidesOn(layout, drag.to.page) : { across: [], down: [] };
 	const { left, top, width, height } = frameBounds(frameOf(grabbed));
@@ -296,15 +340,15 @@ function dragObject(args: Arguments): void {
 	const layout = drawingLayout();
 	const grabbed = grabbedObject(layout, drag.from);
 	if (grabbed === undefined) throw new Error(t("problem.no-object-selected"));
-	const { name, wrapping } = grabbed.drawing;
+	const { name } = grabbed.drawing;
 	const selected = selection();
 	const isSelected = selected.kind === "objects" && selected.names.includes(name);
 	if (!isSelected) select({ kind: "objects", names: [name] });
-	if (wrapping !== "in-line") {
+	if (!dragsInLine(grabbed)) {
 		moveSelected(plannedMove(layout, grabbed, drag).by, drag.isCopy);
 		return;
 	}
-	const place = dropPlace(layout, grabbed, drag.to);
+	const place = dropPlace(layout, grabbed.placed, drag.to);
 	if (place !== undefined) dropSelected(place, drag.isCopy);
 }
 
@@ -321,9 +365,13 @@ function newCorner(
 	layout: Layout,
 	{ object, frame }: Reframed,
 ): Pick<SizedObject, "offsets" | "shift"> {
-	const { drawing, placed, page, left, top } = object;
-	if (drawing !== placed.drawing) {
-		return { shift: { across: frame.left - left, down: frame.top - top } };
+	const { drawing, placed, page, left, top, around } = object;
+	if (isInside(object)) {
+		// The corner goes as far as the middle does, less half of what the sides gain.
+		const gained = { x: (frame.width - drawing.width) / 2, y: (frame.height - drawing.height) / 2 };
+		const middle = { x: frame.left - left + gained.x, y: frame.top - top + gained.y };
+		const way = wayInside(middle, around[0]?.frame);
+		return { shift: { across: way.x - gained.x, down: way.y - gained.y } };
 	}
 	if (!floats(object)) return {};
 	const { line } = ownAnchor(layout, placed);
@@ -337,7 +385,7 @@ function sizedObject(layout: Layout, reframed: Reframed): SizedObject {
 	const height = checkedLength(frame.height);
 	return {
 		drawing,
-		story: placed.anchored.paragraph.story,
+		placed,
 		size: {
 			width,
 			height,
@@ -360,7 +408,7 @@ function reframe(objects: readonly Reframed[], repeat: () => void): void {
 	const sized = objects.map((each) => sizedObject(layout, each));
 	applyEdit({
 		name: t("move-resize.resize"),
-		pack: sizeObjects(currentDocument(), sized),
+		pack: sizeObjects(layout, currentDocument(), sized),
 		selection: selection(),
 		repeat: () => {
 			if (!takesNoSize()) repeat();
@@ -431,12 +479,13 @@ function movePreview(args: Arguments): DragPreview | null {
 	const grabbed = grabbedObject(layout, planned.from);
 	if (grabbed === undefined) return null;
 	const nothing = { page: planned.to.page, frames: [], across: undefined, down: undefined };
-	if (grabbed.drawing.wrapping === "in-line") {
-		const place = dropPlace(layout, grabbed, planned.to);
+	if (dragsInLine(grabbed)) {
+		const place = dropPlace(layout, grabbed.placed, planned.to);
 		return { ...nothing, caret: place && cursorArea(layout, cursorAt(place)) };
 	}
 	const { by, across, down } = plannedMove(layout, grabbed, planned);
-	const frames = floatingObjects(layout)
+	const inner = planned.isCopy || by.pages !== 0 ? [] : innerObjects(layout);
+	const frames = [...floatingObjects(layout), ...inner]
 		.map((object) => ({ frame: frameOf(object), place: movedPlace(layout, object, by) }))
 		.filter(({ place }) => place.page === planned.to.page)
 		.map(({ frame, place }) => ({ ...frame, left: place.left, top: place.top }));
@@ -503,8 +552,6 @@ export function pressHandle(
 interface HandledObject {
 	readonly name: string;
 	readonly frame: TurnedFrame;
-	/** Whether it can be moved by the edge of its frame, as one inside a group cannot. */
-	readonly isWhole: boolean;
 }
 
 /** The selected objects of a page, by its place from 0, that have handles, and the marks of their anchors. */
@@ -520,7 +567,6 @@ export function handledOnPage(page: number): {
 		.map((object) => ({
 			name: object.drawing.name,
 			frame: frameOf(object),
-			isWhole: object.drawing === object.placed.drawing,
 		}));
 	const anchors = selected.filter(floats).flatMap(({ placed }) => {
 		const { line } = ownAnchor(layout, placed);

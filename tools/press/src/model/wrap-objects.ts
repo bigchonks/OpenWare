@@ -94,9 +94,9 @@ function settledInLine(anchor: XmlElement): XmlElement {
 }
 
 /** The w:drawing of a floating object as one in line, which keeps the size that it has on its page. */
-function drawnInLine({ anchored, drawing }: WrappedObject): (own: XmlElement) => XmlElement {
+function drawnInLine({ drawing }: WrappedObject): (own: XmlElement) => XmlElement {
 	const size = { ...drawing, relativeWidth: undefined, relativeHeight: undefined };
-	const sized = { drawing, story: anchored.paragraph.story, size };
+	const sized = { drawing, size };
 	return (own) => changeInside(sizedElement(own, sized), settledInLine);
 }
 

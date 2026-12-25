@@ -1,6 +1,7 @@
 import { createEffect, createMemo, Index, type JSX, Show } from "solid-js";
 import type { PageArea } from "../../../model/hit-test.ts";
 import { points } from "../../../shared/points.ts";
+import { turnedPlace } from "../../../shared/turned-place.ts";
 import { areasOnPage } from "../state.ts";
 import "./selection-layer.css";
 
@@ -59,13 +60,11 @@ export function SelectionLayer(props: { page: number }) {
 			<Index each={areas().text}>
 				{(area) => <span class="selection-layer__text" style={placeOf(area())} />}
 			</Index>
+			<Index each={areas().groups}>
+				{(area) => <span class="selection-layer__group" style={turnedPlace(area())} />}
+			</Index>
 			<Index each={areas().objects}>
-				{(area) => (
-					<span
-						class="selection-layer__object"
-						style={{ ...placeOf(area()), rotate: `${area().rotation}deg` }}
-					/>
-				)}
+				{(area) => <span class="selection-layer__object" style={turnedPlace(area())} />}
 			</Index>
 			<Show when={areas().cursor}>{(area) => <Cursor area={area()} />}</Show>
 		</div>

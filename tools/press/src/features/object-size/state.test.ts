@@ -86,9 +86,11 @@ test("An object in a group is sized in the units of the group, and does not foll
 	expect(drawn()?.children).toMatchObject([{ name: "Inner", width: 75, height: 50 }]);
 	await select("Inner");
 	await size({ width: 60 });
+	// The frame of the group goes on enclosing what it holds.
+	expect(drawn()).toMatchObject({ width: 60, height: 50 });
 	expect(drawn()?.children).toMatchObject([{ name: "Inner", width: 60, height: 50 }]);
 	await expect(size({ relativeWidth: 50 })).rejects.toThrow(NOT_FLOATING);
 	await select(NAME);
 	await size({ width: 300 });
-	expect(drawn()?.children).toMatchObject([{ width: 120, height: 50 }]);
+	expect(drawn()?.children).toMatchObject([{ width: 300, height: 50 }]);
 });

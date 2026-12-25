@@ -1,6 +1,7 @@
 import type { HeadlessSession, PressCellIn, PressPlace } from "@openware/tool-sdk/headless";
 import { type JSX, onCleanup, onMount } from "solid-js";
 import { currentDocument, selection, setHeaderPage } from "../../../model/document.ts";
+import { holdsObject } from "../../../model/drawing.ts";
 import { editedHeader, headerAround } from "../../../model/edited-header.ts";
 import { type HeaderSide, isSameHeader } from "../../../model/header-place.ts";
 import {
@@ -13,13 +14,19 @@ import {
 	type TableEdge,
 	tableEdgeAt,
 } from "../../../model/hit-test.ts";
-import type { PlacedObject } from "../../../model/layout.ts";
+import type { PlacedLine, PlacedObject } from "../../../model/layout.ts";
 import { linkAt } from "../../../model/links.ts";
 import type { NoteKind } from "../../../model/note-place.ts";
 import { noteMarkAfter } from "../../../model/notes.ts";
-import { cellsApart, paragraphAt, sameWhere } from "../../../model/places.ts";
+import { cellsApart, objectAround, paragraphAt, sameWhere } from "../../../model/places.ts";
 import type { PointerDrag } from "../../../model/pointer-drag.ts";
-import { compareSpots, isEmpty, rangeOf, type TextSelection } from "../../../model/selection.ts";
+import {
+	compareSpots,
+	cursorPlace,
+	isEmpty,
+	rangeOf,
+	type TextSelection,
+} from "../../../model/selection.ts";
 import { shownLayout } from "../../../model/shown-layout.ts";
 import { focusDocument } from "../../../shared/focus-document.ts";
 import { nearestArea } from "../logic/nearest-area.ts";
@@ -49,10 +56,67 @@ function objectUnder(event: MouseEvent, page: number): PlacedObject | undefined 
 	return isSameHeader(around, editedHeader()) ? object : undefined;
 }
 
+/** The object under the pointer that no group holds the parts of, such as a shape inside a group. */
+function innermostUnder({ target }: MouseEvent): string | undefined {
+	const found = target instanceof Element ? target.closest("[data-object]") : null;
+	return found?.getAttribute("data-object") ?? undefined;
+}
+
+/** Whether an object is a group that its own parts are chosen in: one of them is selected, or has the cursor in its text. */
+function isEntered({ drawing }: PlacedObject): boolean {
+	const selected = selection();
+	const isPart = (name: string | undefined) => name !== drawing.name && holdsObject(drawing, name);
+	if (selected.kind === "objects") return selected.names.some(isPart);
+	return isPart(objectAround(cursorPlace(selected)?.in ?? null));
+}
+
+/** The name of what a press on an object is for: the object, or the part under the pointer of a group that is entered. */
+function pressedName(event: MouseEvent, object: PlacedObject): string {
+	const { name } = object.drawing;
+	return isEntered(object) ? (innermostUnder(event) ?? name) : name;
+}
+
+/** The name of what a click on an object selects. A second click on a selected group selects the part under the pointer. */
+function clickedName(event: MouseEvent, object: PlacedObject, adds: boolean): string {
+	const name = pressedName(event, object);
+	const isAgain = event.button === 0 && !adds && isSelected(name);
+	return isAgain ? (innermostUnder(event) ?? name) : name;
+}
+
+/** The object whose text a press may go to: one alone, or the part of a group that is selected or edited already. The others are selected first. */
+function textHolder(
+	event: MouseEvent,
+	object: PlacedObject,
+): Pick<PlacedObject, "lines"> | undefined {
+	const { drawing, lines } = object;
+	if (drawing.kind !== "group") return object;
+	const part = innermostUnder(event);
+	const selected = selection();
+	const around = objectAround(cursorPlace(selected)?.in ?? null);
+	const isOpen = part !== undefined && (isSelected(part) || holdsObject(drawing, around));
+	if (!isOpen || part === drawing.name) return undefined;
+	const isOwn = ({ box }: PlacedLine) => objectAround(box.block.story.where) === part;
+	return { lines: lines.filter(isOwn) };
+}
+
 /** The place in the text under a point: in an object's text, or else in the body's or that of the header or footer that is edited. */
-function placeAt(point: PagePoint, within: PlacedObject | undefined): PressPlace | undefined {
+function placeAt(
+	point: PagePoint,
+	within: Pick<PlacedObject, "lines"> | undefined,
+): PressPlace | undefined {
 	if (within !== undefined) return placeInObject(within, point);
 	return placeAtPoint(shownLayout(), point, editedHeader()?.side ?? "body");
+}
+
+/** The place in the text that a press is on, or undefined where it is for an object. */
+function placeUnder(
+	event: MouseEvent,
+	point: PagePoint,
+	object: PlacedObject | undefined,
+): PressPlace | undefined {
+	if (object === undefined) return placeAt(point, undefined);
+	const holder = textHolder(event, object);
+	return holder && placeAt(point, holder);
 }
 
 /** The place in the link under a point, given the place nearest to it, or undefined where no link is. */
@@ -72,9 +136,9 @@ function followsLinkOf(event: MouseEvent, { drawing }: PlacedObject): boolean {
 	return drawing.link !== null && followsLinks(event);
 }
 
-function isSelected({ drawing }: PlacedObject): boolean {
+function isSelected(name: string): boolean {
 	const selected = selection();
-	return selected.kind === "objects" && selected.names.includes(drawing.name);
+	return selected.kind === "objects" && selected.names.includes(name);
 }
 
 /** Whether a point is left of the page's text, where a click selects a line. */
@@ -132,7 +196,8 @@ function keepsSelection(
 ): boolean {
 	const selected = selection();
 	if (event.button !== 2) return false;
-	if (selected.kind === "objects") return selected.names.includes(object?.drawing.name ?? "");
+	if (selected.kind === "objects")
+		return object !== undefined && isSelected(pressedName(event, object));
 	return selected.kind === "cells" || holdsPlace(selected, place);
 }
 
@@ -193,7 +258,7 @@ class PointerSelection {
 	private pressPage(event: MouseEvent, point: PagePoint): void {
 		const object = objectUnder(event, point.page);
 		if (this.leavesText(event, point, object)) return;
-		const place = placeAt(point, object);
+		const place = placeUnder(event, point, object);
 		if (keepsSelection(event, place, object)) return;
 		if (this.pressTable(event, point, object)) return;
 		if (place !== undefined) this.pressText(event, point, { place, object });
@@ -300,7 +365,7 @@ class PointerSelection {
 
 	/** Selects an object, and moves it as far as the pointer is dragged. A click on one of the selected objects waits for the button to be let go, as a drag moves them all. */
 	private pressObject(event: MouseEvent, point: PagePoint, object: PlacedObject): void {
-		const wasSelected = isSelected(object);
+		const wasSelected = isSelected(pressedName(event, object));
 		const drag = this.handlers.onGrabObject(event, point);
 		const waits = drag !== undefined && wasSelected && !followsLinkOf(event, object);
 		if (!waits) this.clickObject(event, object);
@@ -317,7 +382,7 @@ class PointerSelection {
 		const follows = followsLinkOf(event, object);
 		const adds = !follows && (event.shiftKey || event.ctrlKey || event.metaKey);
 		const mode = adds ? "toggle" : "single";
-		void this.session.run("object.select", { objects: [object.drawing.name], mode });
+		void this.session.run("object.select", { objects: [clickedName(event, object, adds)], mode });
 		if (follows) this.handlers.onFollowLink();
 	}
 

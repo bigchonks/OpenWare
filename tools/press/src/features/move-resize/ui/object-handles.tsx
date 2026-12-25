@@ -19,18 +19,16 @@ function along(side: number): string {
 }
 
 /** The eight sizing handles of a selected object, and the edge of its frame that moves it. */
-function Handles(props: { name: string; frame: TurnedFrame; isWhole: boolean }) {
+function Handles(props: { name: string; frame: TurnedFrame }) {
 	const cursorOf = (index: number) => {
 		const turned = index + Math.round(props.frame.rotation / HANDLE_ANGLE);
 		return CURSORS[turned % CURSORS.length];
 	};
 	return (
 		<div class="object-handles__frame" style={turnedPlace(props.frame)}>
-			<Show when={props.isWhole}>
-				<svg class="object-handles__edge" aria-hidden="true">
-					<rect data-object-edge="" width="100%" height="100%" />
-				</svg>
-			</Show>
+			<svg class="object-handles__edge" aria-hidden="true">
+				<rect data-object-edge="" width="100%" height="100%" />
+			</svg>
 			<For each={HANDLES}>
 				{({ name, side }, index) => (
 					<span
@@ -100,9 +98,7 @@ export function ObjectHandles(props: { page: number }) {
 				)}
 			</Index>
 			<Index each={handled().objects}>
-				{(object) => (
-					<Handles name={object().name} frame={object().frame} isWhole={object().isWhole} />
-				)}
+				{(object) => <Handles name={object().name} frame={object().frame} />}
 			</Index>
 			<Preview page={props.page} />
 		</div>

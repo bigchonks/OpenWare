@@ -120,9 +120,16 @@ interface Scale {
 	readonly y: number;
 }
 
+/** The kind of what a wpg:graphicFrame holds, such as a chart in a group. */
+function framedKind(frame: XmlElement): PressObjectKind {
+	const [content] = childElements(findChild(frame, "a:graphic/a:graphicData"));
+	return KINDS[content?.name ?? ""] ?? "other";
+}
+
 function kindOf(graphic: XmlElement): PressObjectKind {
 	const known = KINDS[graphic.name];
 	if (known !== undefined) return known;
+	if (graphic.name === "wpg:graphicFrame") return framedKind(graphic);
 	if (graphic.name !== "wps:wsp") return "other";
 	if (booleanAttribute(findChild(graphic, "wps:cNvSpPr"), "txBox")) return "text-box";
 	const preset = findChild(graphic, "wps:spPr/a:prstGeom")?.attributes.prst ?? "";
@@ -294,7 +301,7 @@ function readPosition(frame: XmlElement, axis: "H" | "V"): AxisPosition {
 }
 
 /** The elements from a drawing down to the one that draws its object. */
-function graphicTrail(drawing: XmlElement): XmlElement[] {
+export function graphicTrail(drawing: XmlElement): XmlElement[] {
 	const trail = [drawing];
 	for (const step of ["", "a:graphic", "a:graphicData", "", "mc:Choice", ""]) {
 		const parent = trail.at(-1);

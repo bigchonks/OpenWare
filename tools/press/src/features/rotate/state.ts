@@ -59,14 +59,15 @@ type Turn = Pick<ObjectSize, "rotation" | "flipH" | "flipV">;
 
 /** Turns each selected object as `turn` says, its frame staying where it is, as one step of Undo with a name. */
 function turnSelected(name: string, turn: (drawing: Drawing) => Turn): void {
-	const turned = selectedObjects(drawingLayout()).map(({ drawing, placed }) => ({
+	const layout = drawingLayout();
+	const turned = selectedObjects(layout).map(({ drawing, placed }) => ({
 		drawing,
-		story: placed.anchored.paragraph.story,
+		placed,
 		size: { ...drawing, ...turn(drawing) },
 	}));
 	applyEdit({
 		name,
-		pack: sizeObjects(currentDocument(), turned),
+		pack: sizeObjects(layout, currentDocument(), turned),
 		selection: selection(),
 		repeat: () => {
 			if (!takesNoTurn()) turnSelected(name, turn);
@@ -106,7 +107,7 @@ function draggedTurn(args: Arguments, objects: readonly SelectedObject[]): numbe
 	if (page === undefined) return 0;
 	const angle = angleTo(frameOf(held), pointArgument(args, ["toX", "toY"], page));
 	const turned = flag(args, "shift") ? Math.round(angle / STEP_DEGREES) * STEP_DEGREES : angle;
-	return turned - held.drawing.rotation;
+	return turned - frameOf(held).rotation;
 }
 
 function dragHandle(args: Arguments): void {

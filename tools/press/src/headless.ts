@@ -13,6 +13,7 @@ import { commands as finding, searchState, startSearch } from "./features/find/s
 import { commands as formatting, startFontChoices } from "./features/font/state.ts";
 import { commands as addingNotes } from "./features/footnotes/state.ts";
 import { commands as marking } from "./features/formatting-marks/state.ts";
+import { commands as grouping, startGroups } from "./features/group/state.ts";
 import { commands as editingHeaders, isInHeader } from "./features/headers/state.ts";
 import { commands as indenting } from "./features/indents/state.ts";
 import { commands as linking } from "./features/links/state.ts";
@@ -110,6 +111,7 @@ const COMMANDS = new Map<string, Command>(
 		...wrapping,
 		...ordering,
 		...aligningObjects,
+		...grouping,
 		...selectingCells,
 		...changingTables,
 		...linking,
@@ -245,6 +247,7 @@ export async function createSession(): Promise<HeadlessSession<PressSessionState
 	startComments();
 	resetShapes();
 	startAlign();
+	startGroups();
 	await settleLayout();
 	return {
 		open: ([file]) =>

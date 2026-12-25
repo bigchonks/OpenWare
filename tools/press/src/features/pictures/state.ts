@@ -7,6 +7,7 @@ import { type CommandState, commandActions, runCommand } from "../../model/comma
 import { applyEdit, currentDocument, isReadOnly, selection } from "../../model/document.ts";
 import type { Drawing } from "../../model/drawing.ts";
 import { filesArgument } from "../../model/file-arguments.ts";
+import { fitGroups } from "../../model/fit-groups.ts";
 import type { MenuAction } from "../../model/menu-action.ts";
 import { fittedSize, naturalSize, originalSize } from "../../model/original-size.ts";
 import type { OfficePackage } from "../../model/package.ts";
@@ -14,7 +15,7 @@ import { PICTURE_FILES } from "../../model/picture-file.ts";
 import { picturesPlaced, takesNoPicture } from "../../model/placed-pictures.ts";
 import { plainPicture, uncroppedPicture, withImage } from "../../model/plain-picture.ts";
 import { type ReadyPicture, readyPicture } from "../../model/ready-picture.ts";
-import { type SelectedObject, selectedObjects } from "../../model/selected-objects.ts";
+import { isInside, type SelectedObject, selectedObjects } from "../../model/selected-objects.ts";
 import { MOST_POINTS, sizedElement } from "../../model/size-objects.ts";
 import { currentLayout } from "../../model/state.ts";
 import type { XmlElement } from "../../model/xml.ts";
@@ -76,24 +77,30 @@ function changeSelected(
 	{ pack, change }: { pack: OfficePackage; change: PictureChange },
 	repeat: () => void,
 ): void {
-	const changes = selectedPictures().map((picture) => {
+	const layout = currentLayout();
+	const pictures = selectedPictures();
+	const changes = pictures.map((picture) => {
 		const { element } = picture.drawing;
 		const { story } = picture.placed.anchored.paragraph;
 		return [{ element, story }, (own: XmlElement) => change(own, picture)] as const;
 	});
 	if (changes.length === 0) return;
-	const changed = changeParagraphs({ pack }, new Map(changes));
+	const changed = fitGroups(
+		layout,
+		changeParagraphs({ pack }, new Map(changes)),
+		pictures.filter(isInside).map(({ placed }) => placed),
+	);
 	applyEdit({ name, pack: changed, selection: selection(), repeat });
 }
 
 /** The element that draws a picture, in another size and turned as `look` has it. */
 function resized(
 	own: XmlElement,
-	{ drawing, placed }: SelectedObject,
+	{ drawing }: SelectedObject,
 	look: Pick<Drawing, "width" | "height"> & Partial<Drawing>,
 ): XmlElement {
 	const size = { ...drawing, relativeWidth: undefined, relativeHeight: undefined, ...look };
-	return sizedElement(own, { drawing, story: placed.anchored.paragraph.story, size });
+	return sizedElement(own, { drawing, size });
 }
 
 /** Shows another image in the one selected picture, as large as fits its frame. */

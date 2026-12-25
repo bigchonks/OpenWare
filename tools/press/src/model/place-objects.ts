@@ -13,7 +13,11 @@ export interface AxisMove {
 }
 
 /** A wp:anchor with its object at another place along one axis. A relative position stands in an alternative. */
-function withAxis(anchor: XmlElement, axis: "H" | "V", place: AxisPlace | undefined): XmlElement {
+export function withAxis(
+	anchor: XmlElement,
+	axis: "H" | "V",
+	place: AxisPlace | undefined,
+): XmlElement {
 	if (place === undefined) return anchor;
 	const name = `wp:position${axis}`;
 	const isPosition = (child: XmlElement) =>

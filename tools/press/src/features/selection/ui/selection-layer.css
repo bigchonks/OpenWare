@@ -16,6 +16,11 @@
 	outline: 2px solid var(--openware-accent);
 }
 
+/* The group that a selected object is inside of. */
+.selection-layer__group {
+	outline: 1.5px dashed var(--openware-accent);
+}
+
 /* In the colour of the page's text, whatever the theme, and only while typing reaches the document. */
 .selection-layer__cursor {
 	inline-size: 0;

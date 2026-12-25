@@ -241,12 +241,12 @@ function sizeSelected(args: Arguments): void {
 	if (objects.length === 0 || Object.keys(args).length === 0) return;
 	const sized = objects.map((object) => ({
 		drawing: object.drawing,
-		story: object.placed.anchored.paragraph.story,
+		placed: object.placed,
 		size: sizeFor(object, asked),
 	}));
 	applyEdit({
 		name: t("object-size.menu"),
-		pack: sizeObjects(currentDocument(), sized),
+		pack: sizeObjects(currentLayout(), currentDocument(), sized),
 		selection: selection(),
 		repeat: () => {
 			if (!takesNoSize()) sizeSelected(args);

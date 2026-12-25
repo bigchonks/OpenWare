@@ -1,5 +1,5 @@
 import type { PressPlace } from "@openware/tool-sdk/headless";
-import type { Drawing } from "./drawing.ts";
+import { drawnObjects } from "./drawn-objects.ts";
 import type { HeaderSide } from "./header-place.ts";
 import type { LaidPage, Layout, PlacedCell, PlacedLine, PlacedObject } from "./layout.ts";
 import { type Line, offsetToX, type Slot, xToOffset } from "./lines.ts";
@@ -73,7 +73,10 @@ export function characterUnder(
 }
 
 /** The place in an object's text at a point, or undefined where the object has no text. */
-export function placeInObject(object: PlacedObject, point: PagePoint): PressPlace | undefined {
+export function placeInObject(
+	object: Pick<PlacedObject, "lines">,
+	point: PagePoint,
+): PressPlace | undefined {
 	const { lines } = object;
 	const isOver = lines.some(({ top, box }) => distance(point.y, top, top + box.height) === 0);
 	const line = isOver ? nearestLine(lines, point) : undefined;
@@ -247,25 +250,14 @@ export interface ObjectArea extends PageArea {
 	readonly rotation: number;
 }
 
-/** The places of a drawing and of those inside it, the drawing's corner being at `corner`. */
-function areasWithin(
-	drawing: Drawing,
-	corner: Pick<PageArea, "page" | "left" | "top">,
-): ObjectArea[] {
-	const { name, rotation, width, height, children } = drawing;
-	const inside = children.flatMap((child) =>
-		areasWithin(child, {
-			page: corner.page,
-			left: corner.left + child.left - drawing.left,
-			top: corner.top + child.top - drawing.top,
-		}),
-	);
-	return [{ ...corner, name, rotation, width, height }, ...inside];
-}
-
 /** Where the objects with the names given stand. */
 export function objectAreas(layout: Layout, names: readonly string[]): ObjectArea[] {
 	return layout.objects
-		.flatMap(({ drawing, page, left, top }) => areasWithin(drawing, { page, left, top }))
+		.flatMap((placed) =>
+			drawnObjects(placed).map(({ drawing, frame }) => {
+				const { left, top, width, height, rotation } = frame;
+				return { page: placed.page, name: drawing.name, left, top, width, height, rotation };
+			}),
+		)
 		.filter(({ name }) => names.includes(name));
 }

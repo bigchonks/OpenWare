@@ -4,7 +4,7 @@ import { sentenceAround, wordAround } from "../../model/boundaries.ts";
 import { forgetChosenShape } from "../../model/chosen-shape.ts";
 import type { Arguments, Command, Commands } from "../../model/command.ts";
 import { currentDocument, select, selection } from "../../model/document.ts";
-import type { Drawing } from "../../model/drawing.ts";
+import { type Drawing, holdsObject } from "../../model/drawing.ts";
 import {
 	cellAreas,
 	cursorArea,
@@ -292,22 +292,34 @@ interface SelectedAreas {
 	/** The areas that selected text or cells cover on each page. */
 	readonly text: ReadonlyMap<number, readonly PageArea[]>;
 	readonly objects: readonly ObjectArea[];
+	/** The groups that selected objects are inside of. */
+	readonly groups: readonly ObjectArea[];
 	readonly cursor: PageArea | undefined;
 }
 
 let lastAreas: SelectedAreas | undefined;
 
+/** The names of the outermost groups around selected objects, without those selected themselves. */
+function groupsAround({ objects }: Layout, names: readonly string[]): string[] {
+	return objects
+		.filter(({ drawing }) => names.some((name) => holdsObject(drawing, name)))
+		.map(({ drawing }) => drawing.name)
+		.filter((name) => !names.includes(name));
+}
+
 function readAreas(layout: Layout, selected: Selection): SelectedAreas {
 	if (selected.kind === "objects") {
 		const objects = objectAreas(layout, selected.names);
-		return { layout, selected, text: new Map(), objects, cursor: undefined };
+		const groups = objectAreas(layout, groupsAround(layout, selected.names));
+		return { layout, selected, text: new Map(), objects, groups, cursor: undefined };
 	}
 	if (selected.kind === "cells") {
 		const cells = Map.groupBy(cellAreas(layout, selected), ({ page }) => page);
-		return { layout, selected, text: cells, objects: [], cursor: undefined };
+		return { layout, selected, text: cells, objects: [], groups: [], cursor: undefined };
 	}
 	const text = Map.groupBy(selectedAreas(layout, selected), ({ page }) => page);
-	return { layout, selected, text, objects: [], cursor: cursorArea(layout, selected) };
+	const cursor = cursorArea(layout, selected);
+	return { layout, selected, text, objects: [], groups: [], cursor };
 }
 
 /** What a page shows of the selection. Every page asks, so the areas are worked out once for them all. */
@@ -317,10 +329,11 @@ export function areasOnPage(page: number) {
 	if (lastAreas?.layout !== layout || lastAreas.selected !== selected) {
 		lastAreas = readAreas(layout, selected);
 	}
-	const { text, objects, cursor } = lastAreas;
+	const { text, objects, groups, cursor } = lastAreas;
 	return {
 		text: text.get(page) ?? [],
 		objects: objects.filter((each) => each.page === page),
+		groups: groups.filter((each) => each.page === page),
 		cursor: cursor?.page === page ? cursor : undefined,
 	};
 }
