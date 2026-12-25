@@ -37,8 +37,8 @@ function renaming({
 	return [[names, (own) => withAttributes(own, { name, id: String(id) })]];
 }
 
-/** Puts the w:drawing of a floating object in front of the others. One in line has no such place. */
-function raisedTo(order: number): ElementChange {
+/** Gives the w:drawing of a floating object its place among the others, the larger ones in front. One in line has no such place. */
+export function raisedTo(order: number): ElementChange {
 	return (drawing) =>
 		changeInside(drawing, (frame) =>
 			frame.name === "wp:anchor" ? withAttributes(frame, { relativeHeight: String(order) }) : frame,

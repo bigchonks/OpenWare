@@ -6,6 +6,7 @@ import { type CommandState, commandActions, runCommand } from "../../model/comma
 import { applyEdit, currentDocument, isReadOnly, selection } from "../../model/document.ts";
 import { type FloatOffsets, paragraphTop } from "../../model/float-position.ts";
 import type { AxisPlace } from "../../model/floating-object.ts";
+import { chosenObjects, isFloating, noneFloats } from "../../model/floating-selection.ts";
 import { frameBounds } from "../../model/frame-bounds.ts";
 import type { Layout, PlacedLine, PlacedObject } from "../../model/layout.ts";
 import { openLayoutTab } from "../../model/layout-dialog.ts";
@@ -35,21 +36,8 @@ const WITH_TEXT: ReadonlySet<string> = new Set(["paragraph", "line"]);
 
 // What is selected
 
-/** The objects on the pages that are selected, or that hold a selected one. */
-function chosenObjects(layout: Layout): PlacedObject[] {
-	return [...new Set(selectedObjects(layout).map(({ placed }) => placed))];
-}
-
-function isFloating({ drawing }: PlacedObject): boolean {
-	return drawing.wrapping !== "in-line";
-}
-
 function takesNoWrap(): boolean {
 	return isReadOnly() || selection().kind !== "objects";
-}
-
-function takesNoPlace(): boolean {
-	return takesNoWrap() || !chosenObjects(drawingLayout()).some(isFloating);
 }
 
 // How text goes round the objects
@@ -176,7 +164,7 @@ function placeSelected(name: string, measure: (layout: Layout, placed: PlacedObj
 		pack: placeDown(currentDocument(), objects),
 		selection: selection(),
 		repeat: () => {
-			if (!takesNoPlace()) placeSelected(name, measure);
+			if (!noneFloats()) placeSelected(name, measure);
 		},
 	});
 }
@@ -204,8 +192,8 @@ const options: Command = {
 export const commands: Commands = {
 	[WRAP]: { run: wrap, disabled: takesNoWrap },
 	[OPTIONS]: options,
-	[MOVE]: { run: moveWithText, disabled: takesNoPlace },
-	[FIX]: { run: fixPosition, disabled: takesNoPlace },
+	[MOVE]: { run: moveWithText, disabled: noneFloats },
+	[FIX]: { run: fixPosition, disabled: noneFloats },
 };
 
 // The menus

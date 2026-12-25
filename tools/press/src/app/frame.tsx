@@ -3,6 +3,7 @@ import type { HeadlessSession } from "@openware/tool-sdk/headless";
 import { createMemo, onCleanup, onMount, Show } from "solid-js";
 import { changeActions } from "../features/accept-reject/index.ts";
 import { alignmentActions } from "../features/alignment/index.ts";
+import { orderActions } from "../features/arrange/index.ts";
 import { breakActions } from "../features/breaks/index.ts";
 import { bulletActions, definingBullet } from "../features/bullets/index.ts";
 import { CommentsPane, commentActions, shownPlace } from "../features/comments/index.ts";
@@ -169,6 +170,7 @@ function frameActions(host: Host, session: HeadlessSession, state: () => PressSe
 	const layout = createMemo(() => layoutActions(state()));
 	const rotate = createMemo(() => rotateMenu(session, state(), layout().rotation));
 	const wrap = createMemo(() => wrapActions(session, state()));
+	const order = createMemo(() => orderActions(session, state()));
 	const links = createMemo(() => linkActions(session, state()));
 	const contents = createMemo(() => contentsActions(session, state()));
 	const footnotes = createMemo(() => footnoteActions(session, state()));
@@ -194,6 +196,7 @@ function frameActions(host: Host, session: HeadlessSession, state: () => PressSe
 			layout,
 			rotate,
 			wrap,
+			order,
 			links,
 		},
 		...{ contents, footnotes, headers, wordCount, spelling, tracking, changes },
@@ -229,7 +232,7 @@ function keyActions(actions: FrameActions): MenuAction[] {
 /** What the document's pages are given to work with, read anew wherever they use it. */
 function pageProps(session: HeadlessSession, actions: FrameActions) {
 	const { headers, spelling, links, footnotes, tables, contents } = actions;
-	const { changes, tracking, comments, layout, wrap } = actions;
+	const { changes, tracking, comments, layout, wrap, order } = actions;
 	return {
 		session,
 		get onHeader() {
@@ -245,6 +248,7 @@ function pageProps(session: HeadlessSession, actions: FrameActions) {
 				...changes().context(tracking().button),
 				...footnotes().context(),
 				...tables().context,
+				...order().context(),
 				...wrap().context(),
 				...layout().context(),
 				comments().start,
@@ -262,7 +266,8 @@ function pageProps(session: HeadlessSession, actions: FrameActions) {
 /** The menus, and the open file's name after them. */
 function MenuBar(props: { actions: FrameActions }) {
 	const { file, undoing, finding, selectAll, format, breaks, pageSetup } = props.actions;
-	const { tables, shapes, layout, rotate, wrap, links, contents, footnotes } = props.actions;
+	const { tables, shapes, layout, rotate, wrap, order, links } = props.actions;
+	const { contents, footnotes } = props.actions;
 	const { headers, wordCount, spelling, tracking, changes, comments, views, zoom } = props.actions;
 	const select: MenuAction = { label: t("edit.select"), submenu: [selectAll] };
 	return (
@@ -277,7 +282,7 @@ function MenuBar(props: { actions: FrameActions }) {
 				]}
 			/>
 			<MenuButton label={t("menu.format")} actions={format().menu} />
-			<MenuButton label={t("menu.arrange")} actions={[wrap().menu, rotate()]} />
+			<MenuButton label={t("menu.arrange")} actions={[wrap().menu, ...order().menu, rotate()]} />
 			<MenuButton label={t("menu.layout")} actions={[breaks().menu, ...pageSetup()]} />
 			<MenuButton label={t("menu.references")} actions={[contents().menu, footnotes().menu]} />
 			<MenuButton
