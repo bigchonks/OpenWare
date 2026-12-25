@@ -31,10 +31,10 @@ export function ChangeMarks(props: { placed: PlacedLine }) {
 							color: `var(--openware-${area().colour})`,
 						}}
 					>
-						<Show when={area().kindName} fallback={<ChangeLine isDeleted={area().isDeleted} />}>
+						<Show when={area().kindName} fallback={<ChangeLine line={area().line} />}>
 							{(name) => (
 								<fieldset class="change-marks__kind" aria-label={name()}>
-									<ChangeLine isDeleted={area().isDeleted} />
+									<ChangeLine line={area().line} />
 								</fieldset>
 							)}
 						</Show>
@@ -45,12 +45,14 @@ export function ChangeMarks(props: { placed: PlacedLine }) {
 	);
 }
 
-/** The line under inserted text, or through deleted text. */
-function ChangeLine(props: { isDeleted: boolean }) {
+/** The line under inserted text, or through deleted text. Text whose formatting changed has none. */
+function ChangeLine(props: { line: "under" | "through" | "none" }) {
 	return (
-		<span
-			class="change-marks__line"
-			classList={{ "change-marks__line--deleted": props.isDeleted }}
-		/>
+		<Show when={props.line !== "none"}>
+			<span
+				class="change-marks__line"
+				classList={{ "change-marks__line--deleted": props.line === "through" }}
+			/>
+		</Show>
 	);
 }

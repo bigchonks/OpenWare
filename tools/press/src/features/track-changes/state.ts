@@ -95,7 +95,8 @@ interface ChangeArea {
 	readonly name: string;
 	readonly kindName: string | undefined;
 	readonly colour: AuthorColour;
-	readonly isDeleted: boolean;
+	/** The line that its text is marked with: under what is inserted and through what is deleted. */
+	readonly line: "under" | "through" | "none";
 	readonly left: number;
 	readonly width: number;
 	readonly top: number;
@@ -108,16 +109,22 @@ const MARK_WIDTH = 0.6;
 
 function kindName({ kind, author }: ParagraphChange): string | undefined {
 	if (kind === "Inserted") return t("tracking.inserted-by", { author });
+	if (kind === "Formatted") return t("tracking.formatted-by", { author });
 	return kind === "Deleted" ? t("tracking.deleted-by", { author }) : undefined;
+}
+
+function lineOf({ kind }: ParagraphChange): ChangeArea["line"] {
+	if (kind === "Formatted") return "none";
+	return kind === "Deleted" || kind === "Moved from" ? "through" : "under";
 }
 
 /** What the parts of one change share. */
 function lookOf(change: ParagraphChange) {
-	const { author, kind } = change;
+	const { author } = change;
 	return {
 		name: t("tracking.changed-by", { author }),
 		colour: colourOf(author),
-		isDeleted: kind === "Deleted" || kind === "Moved from",
+		line: lineOf(change),
 	};
 }
 

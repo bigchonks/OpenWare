@@ -99,11 +99,15 @@ export function insertedParagraphs(paragraphs: readonly XmlElement[]): readonly 
 	});
 }
 
-/** Two paragraphs as one, the mark between them gone. */
-function joined(one: XmlElement, other: XmlElement, stamp: Stamp): XmlElement {
+/** Two paragraphs as one, the mark between them gone, `join` putting the elements of both together. */
+export function joinedParagraph(
+	one: XmlElement,
+	other: XmlElement,
+	join: (content: readonly XmlElement[]) => readonly XmlElement[],
+): XmlElement {
 	const isEmpty = readInline(one).text === "";
 	const properties = joinedProperties(propertiesIn(one), propertiesIn(other), isEmpty);
-	const content = joinChanges([...contentOf(one), ...contentOf(other)], stamp);
+	const content = join([...contentOf(one), ...contentOf(other)]);
 	return paragraphWith(one.attributes, properties, content);
 }
 
@@ -143,7 +147,8 @@ class Deleter {
 
 	private text(paragraph: XmlElement): void {
 		if (this.isOpen) {
-			this.replaced[this.at] = [joined(this.paragraph, paragraph, this.stamp)];
+			const join = (content: readonly XmlElement[]) => joinChanges(content, this.stamp);
+			this.replaced[this.at] = [joinedParagraph(this.paragraph, paragraph, join)];
 			this.replaced.push([]);
 			return;
 		}

@@ -1,6 +1,7 @@
 import type { Openware } from "@openware/tool-sdk";
 import type { HeadlessSession } from "@openware/tool-sdk/headless";
 import { createMemo, onCleanup, onMount, Show } from "solid-js";
+import { changeActions } from "../features/accept-reject/index.ts";
 import { alignmentActions } from "../features/alignment/index.ts";
 import { breakActions } from "../features/breaks/index.ts";
 import { bulletActions, definingBullet } from "../features/bullets/index.ts";
@@ -162,11 +163,13 @@ function frameActions(host: Host, session: HeadlessSession, state: () => PressSe
 	const wordCount = createMemo(() => wordCountAction(session, state()));
 	const spelling = createMemo(() => spellingActions(session, state()));
 	const tracking = createMemo(() => trackingActions(session, state()));
+	const changes = createMemo(() => changeActions(session, state()));
 	const views = createMemo(() => viewActions(session, state()));
 	const zoom = createMemo(() => zoomActions(session, state()));
 	return {
 		...{ file, undoing, finding, selectAll, format, breaks, pageSetup, tables, links },
-		...{ contents, footnotes, headers, wordCount, spelling, tracking, views, zoom },
+		...{ contents, footnotes, headers, wordCount, spelling, tracking, changes },
+		...{ views, zoom },
 	};
 }
 
@@ -196,7 +199,7 @@ function keyActions(actions: FrameActions): MenuAction[] {
 
 /** What the document's pages are given to work with, read anew wherever they use it. */
 function pageProps(session: HeadlessSession, actions: FrameActions) {
-	const { headers, spelling, links, footnotes, tables, contents } = actions;
+	const { headers, spelling, links, footnotes, tables, contents, changes, tracking } = actions;
 	return {
 		session,
 		get onHeader() {
@@ -206,7 +209,12 @@ function pageProps(session: HeadlessSession, actions: FrameActions) {
 			return spelling().context();
 		},
 		get menu() {
-			return [...links().context(), ...footnotes().context(), ...tables().context];
+			return [
+				...links().context(),
+				...changes().context(tracking().button),
+				...footnotes().context(),
+				...tables().context,
+			];
 		},
 		get contents() {
 			return contents();
@@ -218,7 +226,7 @@ function pageProps(session: HeadlessSession, actions: FrameActions) {
 function MenuBar(props: { actions: FrameActions }) {
 	const { file, undoing, finding, selectAll, format, breaks, pageSetup } = props.actions;
 	const { tables, links, contents, footnotes, headers, wordCount, spelling } = props.actions;
-	const { tracking, views, zoom } = props.actions;
+	const { tracking, changes, views, zoom } = props.actions;
 	const select: MenuAction = { label: t("edit.select"), submenu: [selectAll] };
 	return (
 		<div class="press-frame__menus">
@@ -233,7 +241,7 @@ function MenuBar(props: { actions: FrameActions }) {
 			<MenuButton label={t("menu.references")} actions={[contents().menu, footnotes().menu]} />
 			<MenuButton
 				label={t("menu.review")}
-				actions={[spelling().menu, wordCount(), tracking().menu]}
+				actions={[spelling().menu, wordCount(), tracking().menu, changes().menu]}
 			/>
 			<MenuButton
 				label={t("menu.view")}

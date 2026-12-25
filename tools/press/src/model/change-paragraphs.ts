@@ -34,10 +34,21 @@ interface Changed {
 }
 
 /**
- * What stands in the place of an element once some of those inside it are changed, the innermost
- * first, and then itself. An alternative whose content changes loses its fallback, which shows it
- * as it was.
+ * An element with other children, or itself where they are its own. An alternative whose content
+ * changes loses its fallback, which shows it as it was.
  */
+export function withNodes(parent: XmlElement, children: readonly XmlNode[]): XmlElement {
+	const isSame =
+		children.length === parent.children.length &&
+		children.every((child, at) => child === parent.children[at]);
+	if (isSame) return parent;
+	return withChildren(
+		parent,
+		children.filter((child) => typeof child === "string" || child.name !== "mc:Fallback"),
+	);
+}
+
+/** What stands in the place of an element once some of those inside it are changed, the innermost first, and then itself. */
 function rewritten(
 	parent: XmlElement,
 	changes: ReadonlyMap<XmlElement, ParagraphReplacement>,
@@ -45,13 +56,7 @@ function rewritten(
 	const children = parent.children.flatMap<XmlNode>((child) =>
 		typeof child === "string" ? [child] : rewritten(child, changes),
 	);
-	const isSame =
-		children.length === parent.children.length &&
-		children.every((child, at) => child === parent.children[at]);
-	const kept = children.filter(
-		(child) => typeof child === "string" || child.name !== "mc:Fallback",
-	);
-	const inside = isSame ? parent : withChildren(parent, kept);
+	const inside = withNodes(parent, children);
 	return [changes.get(parent)?.(inside) ?? inside].flat();
 }
 

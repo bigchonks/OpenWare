@@ -1,4 +1,5 @@
 import type { HeadlessSession } from "@openware/tool-sdk/headless";
+import { commands as settling } from "./features/accept-reject/state.ts";
 import { commands as aligning } from "./features/alignment/state.ts";
 import { commands as breaking } from "./features/breaks/state.ts";
 import { commands as bulleting, startBulletChoices } from "./features/bullets/state.ts";
@@ -94,6 +95,7 @@ const COMMANDS = new Map<string, Command>(
 		...undoing,
 		...finding,
 		...tracking,
+		...settling,
 		...wordCounting,
 		...checkingSpelling,
 		...viewing,

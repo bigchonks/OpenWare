@@ -33,7 +33,12 @@ export function isKept({ name }: XmlElement): boolean {
 	return KEPT.has(name);
 }
 
-const FIELD_PARTS = new Set(["w:fldChar", "w:instrText", "w:delInstrText"]);
+/** The elements of a run that make a field. */
+export const FIELD_PARTS: ReadonlySet<string> = new Set([
+	"w:fldChar",
+	"w:instrText",
+	"w:delInstrText",
+]);
 /** The elements of a run that are nothing but characters. */
 const PLAIN = new Set([
 	"w:t",
@@ -224,7 +229,7 @@ function isTouched({ start, end }: Span, { from, to }: Stretch): boolean {
 }
 
 /** A run with other properties of its own. */
-function withOwnProperties(run: XmlElement, own: XmlElement | undefined): XmlElement {
+export function withOwnProperties(run: XmlElement, own: XmlElement | undefined): XmlElement {
 	return withChildren(run, [...(own === undefined ? [] : [own]), ...runContent(run)]);
 }
 
