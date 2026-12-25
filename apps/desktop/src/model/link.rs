@@ -161,7 +161,12 @@ impl Server {
         let save = save
             .map(|tool| text(&tool["description"]))
             .unwrap_or_default();
-        server.about = format!("{}\n\n{save}", text(&hello["instructions"]));
+        // A version that refuses a long list has it searched instead.
+        let commands = server.tool("commands", &json!({}))?.unwrap_or_default();
+        server.about = format!(
+            "{}\n\n{save}\n\nCommands:\n{commands}",
+            text(&hello["instructions"])
+        );
         Ok(server)
     }
 
@@ -397,7 +402,7 @@ done
         let about = ask(json!({"op": "about"}), b"");
         assert_eq!(
             parts(&about).unwrap().0["result"],
-            "Edits sound.\n\nWrites WAV."
+            "Edits sound.\n\nWrites WAV.\n\nCommands:\na tone"
         );
         let refused = ask(json!({"op": "run", "command": "effect.fade"}), b"");
         assert_eq!(

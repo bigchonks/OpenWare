@@ -5,6 +5,8 @@ import { parse } from "yaml";
 
 export interface Project {
 	id: string;
+	/** What the app lists say about the project's app, in place of its manifest's description. */
+	description?: string;
 	paths: string[];
 	emission_share: number;
 	allowed_capabilities: string[];
@@ -181,7 +183,7 @@ export function loadRegistry(root: string, options: LoadOptions = {}): Registry 
 		tools.push({
 			id: manifest.id,
 			name: manifest.name,
-			description: manifest.description ?? "",
+			description: project?.description ?? manifest.description ?? "",
 			project: project?.id ?? "",
 			capabilities: manifest.capabilities,
 			telemetryEvents: manifest.telemetry_events ?? [],

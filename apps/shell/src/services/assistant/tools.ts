@@ -133,7 +133,8 @@ async function run(args: Args, work: Work): Promise<string> {
 			);
 		}
 	}
-	return results.join("\n");
+	const quiet = results.length > 1 && results.every((result) => result.endsWith(": Done."));
+	return quiet ? `All ${results.length} steps are done.` : results.join("\n");
 }
 
 async function save(args: Args, work: Work): Promise<string> {
@@ -190,13 +191,12 @@ export async function carryOut(call: ToolCall, work: Work): Promise<string> {
 	return tool(call.args, work);
 }
 
-/** What a call does, in words for the person who watches. */
+/** What a call does, in words for the person who watches. Every step of work in an app reads the same. */
 export function doing(
 	call: ToolCall,
 	work: Pick<Work, "document">,
 	appName: (id: string) => string,
 ): string {
-	const title = work.document === undefined ? "the document" : `“${work.document.title}”`;
 	switch (call.name) {
 		case "open_app":
 			return `Opening ${appName(String(call.args.app ?? ""))}`;
@@ -204,16 +204,11 @@ export function doing(
 			return "Opening a document";
 		case "list_documents":
 			return "Looking through your documents";
-		case "commands":
-		case "describe":
-			return `Looking up what ${work.document?.app.name ?? "the app"} can do`;
-		case "state":
-			return `Reading ${title}`;
 		case "open_files":
 			return "Opening your files";
 		case "save":
-			return `Saving ${title}`;
+			return "Saving";
 		default:
-			return `Working in ${title}`;
+			return `Working in ${work.document?.app.name ?? "the document"}`;
 	}
 }

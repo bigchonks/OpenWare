@@ -155,7 +155,7 @@ test.describe("the Openware app", () => {
 				settings: { public_key: source.key },
 				env: { OPENWARE_APPS_HOME: apps, OPENWARE_MENU_HOME: join(home, "menu") },
 			});
-			await shows("Choose an app to install");
+			await shows("Install your first app");
 			expect(await desktop.url()).toBe(`${SHELL_ORIGIN}/`);
 			await desktop.click("Sign in");
 			await approve(page, desktop, String(baseURL));
@@ -186,7 +186,12 @@ test.describe("the Openware app", () => {
 			await expect
 				.poll(() => existsSync(join(home, "state", "account.json")), { timeout: SLOW })
 				.toBe(false);
-			await shows("Sign in");
+			await expect
+				.poll(
+					() => desktop?.run("return document.querySelector('[aria-label=\"Sign in\"]') !== null"),
+					{ timeout: SLOW },
+				)
+				.toBe(true);
 		} finally {
 			await desktop?.close();
 			desktop = undefined;
@@ -208,12 +213,13 @@ test.describe("the Openware app", () => {
 		};
 		try {
 			desktop = await DesktopWindow.open(home, options);
-			await shows("Choose an app to install");
+			await desktop.click("Install your first app");
+			await shows("Holds one note.");
 			await desktop.click("Install Notes");
+			await shows("Installed", LONG);
+			await desktop.click("Home");
 			await expect
-				.poll(() => desktop?.run("return document.querySelectorAll('.dock-app').length"), {
-					timeout: LONG,
-				})
+				.poll(() => desktop?.run("return document.querySelectorAll('.quick-app').length"))
 				.toBe(1);
 			expect(existsSync(join(apps, APP, APP))).toBe(true);
 			expect(existsSync(join(home, "menu", `openware-${APP}.desktop`))).toBe(true);
@@ -223,13 +229,15 @@ test.describe("the Openware app", () => {
 		}
 
 		desktop = await DesktopWindow.open(home, options);
+		await desktop.click("Apps");
 		await shows("Installed apps still open.");
-		await desktop.run("document.querySelector('.dock-app__open').click()");
+		await desktop.click("Home");
+		await desktop.run("document.querySelector('.quick-app__open').click()");
 		await expect.poll(() => desktop?.shows(APP), { timeout: LONG }).toBe(true);
 		await shows("Open now");
 
 		await desktop.run(
-			"document.querySelector('.dock-app').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))",
+			"document.querySelector('.quick-app').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))",
 		);
 		await desktop.click("Uninstall");
 		await shows("Uninstall Notes?");

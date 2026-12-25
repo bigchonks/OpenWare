@@ -7,13 +7,15 @@ import { type OpenDocument, shownDocument } from "./documents.ts";
 import { type KeptIn, keep, restored, whole } from "./history.ts";
 import { askAssistant } from "./stream.ts";
 import { carryOut, doing, type Work } from "./tools.ts";
-import { settle, Transcript, type Turn } from "./transcript.ts";
+import { settle, THINKING, Transcript, type Turn } from "./transcript.ts";
 
 /** The answers one request may take. A model that goes round in circles ends here. */
 const MAX_ANSWERS = 60;
 const CUT = "\n\n(This answer was cut short. Ask to go on.)";
 const TOO_LONG =
 	"\n\nThis took more steps than one request may take. Ask to go on if it is not finished.";
+/** Shown when the model ends its work without a word. */
+const NOTHING_SAID = "Done.";
 const FAILED = "The assistant could not answer. Try again";
 
 export interface Services {
@@ -83,6 +85,7 @@ export class Conversation {
 		if (this.working() || this.turns.at(-1)?.state !== "failed") return;
 		this.transcript.change((turn) => {
 			turn.state = "working";
+			turn.doing = THINKING;
 			turn.problem = "";
 		});
 		this.history = whole(this.history);
@@ -179,6 +182,7 @@ export class Conversation {
 			this.keep();
 			if (message.calls.length > 0) continue;
 			if (cut) write(CUT);
+			else if (message.text.trim() === "") write(NOTHING_SAID);
 			return;
 		}
 		write(TOO_LONG);
@@ -196,7 +200,6 @@ export class Conversation {
 		);
 		work.signal.throwIfAborted();
 		this.history.push({ role: "tool", id: call.id, ...answer });
-		this.transcript.acted("failed" in answer ? "failed" : "done");
 		if (work.document !== before) this.setMoved(true);
 	}
 
@@ -206,8 +209,6 @@ export class Conversation {
 			turn.state = "failed";
 			turn.final = error instanceof ApiError && error.code === "OUT_OF_CREDITS";
 			turn.problem = known ? error.message : FAILED;
-			for (const part of turn.parts)
-				if (part.kind === "action" && part.state === "working") part.state = "failed";
 		});
 	}
 }

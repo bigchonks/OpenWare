@@ -33,6 +33,18 @@ export const estimateUsed = (asked: Asked, output: string): TokensUsed => ({
 	output: tokensIn(output),
 });
 
+/** The provider the owner uses sends a request to the cheapest of its hosts unless asked for the quickest. */
+const QUICKEST: Record<string, Record<string, string>> = {
+	"api.saygm.com": { "X-GM-Routing": "fastest" },
+};
+
+/**
+ * A request to the assistant takes many short answers, and a DeepSeek model thinks at length before
+ * each unless told otherwise. The owner's own settings come after this.
+ */
+const quickBody = ({ model, settings }: AssistantSettings): Record<string, unknown> =>
+	/(^|\/)deepseek/i.test(model) && !("thinking" in settings) ? { reasoning_effort: "low" } : {};
+
 function requestFor(settings: AssistantSettings, asked: Asked): { url: string; init: RequestInit } {
 	const { system, messages, tools } = asked;
 	const base = (settings.url || ANTHROPIC_URL).replace(/\/+$/, "");
@@ -40,7 +52,12 @@ function requestFor(settings: AssistantSettings, asked: Asked): { url: string; i
 	const made = openai
 		? openaiBody(system, messages, tools)
 		: anthropicBody(system, messages, tools);
-	const body = { model: settings.model, ...made, ...settings.settings };
+	const body = {
+		model: settings.model,
+		...made,
+		...(openai ? quickBody(settings) : {}),
+		...settings.settings,
+	};
 	const kept = Object.fromEntries(Object.entries(body).filter(([, value]) => value !== null));
 	const key = settings.api_key;
 	return {
@@ -49,6 +66,7 @@ function requestFor(settings: AssistantSettings, asked: Asked): { url: string; i
 			method: "POST",
 			headers: {
 				"Content-Type": "application/json",
+				...QUICKEST[new URL(base).hostname],
 				...(openai
 					? { Authorization: `Bearer ${key}` }
 					: { "x-api-key": key, "anthropic-version": "2023-06-01" }),

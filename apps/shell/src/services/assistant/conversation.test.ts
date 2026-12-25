@@ -52,7 +52,7 @@ beforeEach(() => {
 	kept.clear();
 });
 
-it("does what the model calls for until it answers, and shows each step", async () => {
+it("does what the model calls for until it answers, and keeps what it wrote", async () => {
 	replies = [{ text: "Let me look.", calls: [call("a"), call("b", "run")] }, { text: "All done." }];
 	const conversation = new Conversation(services({ shown: () => LETTER }));
 	conversation.send("Fix it", []);
@@ -63,8 +63,6 @@ it("does what the model calls for until it answers, and shows each step", async 
 		state: "done",
 		parts: [
 			{ kind: "text", text: "Let me look." },
-			{ kind: "action", label: "Reading “Letter”", state: "done" },
-			{ kind: "action", label: "Working in “Letter”", state: "done" },
 			{ kind: "text", text: "All done." },
 		],
 	});
@@ -73,6 +71,34 @@ it("does what the model calls for until it answers, and shows each step", async 
 		{ role: "tool", id: "a", text: "did state" },
 		{ role: "tool", id: "b", text: "did run" },
 	]);
+});
+
+it("says one thing at a time while it works, and nothing of a step that failed", async () => {
+	replies = [{ calls: [call("a"), call("b", "run")] }, { text: "Done." }];
+	const said: (string | undefined)[] = [];
+	const conversation: Conversation = new Conversation(
+		services({
+			shown: () => LETTER,
+			carryOut: async () => {
+				said.push(conversation.turns[0]?.doing);
+				throw new Error("Select some text first");
+			},
+		}),
+	);
+	conversation.send("Fix it", []);
+	expect(conversation.turns[0]?.doing).toBe("Thinking");
+	await idle(conversation);
+	expect(said).toEqual(["Working in Press", "Working in Press"]);
+	expect(conversation.turns[0]?.parts).toEqual([{ kind: "text", text: "Done." }]);
+	expect(conversation.turns[0]?.doing).toBe("");
+});
+
+it("says that it is done when the model ends without a word", async () => {
+	replies = [{ calls: [call("a")] }, {}];
+	const conversation = new Conversation(services());
+	conversation.send("Go", []);
+	await idle(conversation);
+	expect(conversation.turns[0]?.parts).toEqual([{ kind: "text", text: "Done." }]);
 });
 
 it("tells the model of a problem and goes on", async () => {
@@ -117,10 +143,11 @@ it("stops at once, and the next request has an answer for every call", async () 
 	const carryOut = () => new Promise<string>(() => {});
 	const conversation = new Conversation(services({ carryOut }));
 	conversation.send("Go", []);
-	await vi.waitFor(() => expect(conversation.turns[0]?.parts).toHaveLength(1));
+	await vi.waitFor(() => expect(conversation.turns[0]?.parts).toHaveLength(0));
+	await vi.waitFor(() => expect(conversation.turns[0]?.doing).toMatch(/^Working/));
 	conversation.stop();
 	expect(conversation.working()).toBe(false);
-	expect(conversation.turns[0]).toMatchObject({ state: "stopped", parts: [{ state: "failed" }] });
+	expect(conversation.turns[0]).toMatchObject({ state: "stopped", parts: [] });
 	conversation.send("Hello", []);
 	await idle(conversation);
 	const history = seen.at(-1) ?? [];

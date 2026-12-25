@@ -6,7 +6,8 @@ import { conversation } from "../../services/assistant/conversation.ts";
 import { sessionHref, sessions } from "../../services/sessions.ts";
 import { fallbackDescription } from "../app-card.tsx";
 import { AppTile } from "../app-tile.tsx";
-import { AssistantNotice, Composer, sendRequest, whyOff } from "../assistant/composer.tsx";
+import { AssistantNotice, Composer } from "../assistant/composer.tsx";
+import { Ideas } from "../assistant/ideas.tsx";
 import { TranscriptView } from "../assistant/transcript.tsx";
 import { ArrowRightIcon, PlusIcon } from "../icons.tsx";
 import { Link } from "../link.tsx";
@@ -16,33 +17,6 @@ import { DesktopStrip } from "../openware-download.tsx";
 const APPS_SHOWN = 8;
 const RECENT_SHOWN = 5;
 const PLACEHOLDER = "Ask a question, or say what to make";
-
-/** Requests to start with, each for an app the release has. */
-const IDEAS: { app?: string; text: string }[] = [
-	{ app: "press", text: "Write a one-page document about snakes" },
-	{ app: "slides", text: "Make five slides on how bees make honey" },
-	{ text: "What is the difference between a WAV and an MP3?" },
-];
-
-function Ideas() {
-	const offered = () =>
-		IDEAS.filter((idea) => idea.app === undefined || releases.find(idea.app) !== undefined);
-	return (
-		<Show when={whyOff() === undefined}>
-			<ul class="home-ideas" aria-label="Ideas">
-				<For each={offered()}>
-					{(idea) => (
-						<li>
-							<button type="button" class="chip" onClick={() => void sendRequest(idea.text)}>
-								{idea.text}
-							</button>
-						</li>
-					)}
-				</For>
-			</ul>
-		</Show>
-	);
-}
 
 function AppButton(props: { tool: ShellTool }) {
 	return (

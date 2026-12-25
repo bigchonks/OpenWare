@@ -4,13 +4,18 @@ import { type HeadlessSession, trackSession } from "../headless/index.ts";
 import { type AnswerMessage, isAnswerMessage } from "../protocol.ts";
 import type { AppCall } from "../types.ts";
 import { answerCall } from "./calls.ts";
-import type { Catalog } from "./catalog.ts";
+import { type Catalog, listed } from "./catalog.ts";
 
 const CATALOG: Catalog = {
 	project: "notes",
 	about: "Notes holds one note.",
 	commands: [
-		{ id: "text.type", feature: "notes.text", summary: "Types text. At the cursor" },
+		{
+			id: "text.type",
+			feature: "notes.text",
+			summary: "Types text. At the cursor",
+			args: [{ name: "text", about: "the text" }],
+		},
 		{ id: "text.bold", feature: "notes.text", summary: "Makes text bold" },
 		{ id: "file.print", feature: "notes.print", summary: "Prints the note" },
 	],
@@ -54,9 +59,9 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-it("says what the app is for and how it saves", async () => {
+it("says what the app is for, how it saves and what its commands are", async () => {
 	expect(await text({ op: "about" })).toBe(
-		"Notes holds one note.\nSave options:\nformat: txt or md",
+		"Notes holds one note.\nSave options:\nformat: txt or md\nCommands:\ntext.type  Types text\ntext.bold  Makes text bold",
 	);
 });
 
@@ -74,7 +79,34 @@ it("runs a command in the interface's session, with files in place of the argume
 		["text.type", { text: "Hi" }],
 		["text.type", { at: 1, files }],
 	]);
-	expect(await text({ op: "run", command: "text.bold" })).toBe("problem: Select some text first");
+	expect(await text({ op: "run", command: "text.bold" })).toBe(
+		"problem: Select some text first\nThe command:\ntext.bold\n  Makes text bold",
+	);
+});
+
+it("says what would have worked", async () => {
+	expect(await text({ op: "describe", commands: ["text.type", "format.bold"] })).toBe(
+		"text.type\n  Types text. At the cursor\n  Arguments:\n    text: the text\n\nformat.bold is not a command. The closest:\ntext.bold  Makes text bold",
+	);
+	expect(await text({ op: "commands", search: "bold selection" })).toBe(
+		"None has all of these words. The closest:\ntext.bold  Makes text bold",
+	);
+	expect(await text({ op: "run", command: "text.type", args: { words: "Hi" } })).toBe(
+		"Done.\ntext.type lists no argument words, so it was probably ignored. The command:\ntext.type\n  Types text. At the cursor\n  Arguments:\n    text: the text",
+	);
+	expect(await text({ op: "state", path: ["body"] })).toBe(
+		'problem: The state has nothing at "body". There are: title, pages',
+	);
+	expect(await text({ op: "state", path: ["pages", 900] })).toContain("a list of 900");
+});
+
+it("gives a list that is too long as ids by area", () => {
+	const ids = Array.from({ length: 600 }, (_, index) => `text.type-${index}`);
+	const commands = [...ids, "file.print"].map((id) => ({ id, feature: "f", summary: "Does it" }));
+	const list = listed({ ...CATALOG, commands }, [], "", 8000);
+	expect(list.split("\n")).toHaveLength(3);
+	expect(list).toContain("\ntext. type-0, type-1, ");
+	expect(list).toContain("\nfile. print");
 });
 
 it("gives a part of the state, and an outline of one that is too long", async () => {

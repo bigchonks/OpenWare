@@ -3,7 +3,7 @@ import { conversation } from "../../services/assistant/conversation.ts";
 import type { Part, Turn } from "../../services/assistant/transcript.ts";
 import { inOpenwareApp } from "../../services/desktop-window.ts";
 import { askProgram } from "../../services/window-program.ts";
-import { AlertIcon, CheckIcon, FileIcon } from "../icons.tsx";
+import { FileIcon } from "../icons.tsx";
 import { type Block, blocksOf, type Span } from "./answer-text.ts";
 
 function Spans(props: { spans: Span[] }) {
@@ -58,28 +58,6 @@ function AnswerBlock(props: { block: Block }) {
 	);
 }
 
-function Action(props: { part: Extract<Part, { kind: "action" }> }) {
-	return (
-		<p class="assistant-action" data-state={props.part.state}>
-			<Switch>
-				<Match when={props.part.state === "working"}>
-					<span class="spinner" aria-hidden="true" />
-				</Match>
-				<Match when={props.part.state === "done"}>
-					<CheckIcon size={14} />
-				</Match>
-				<Match when={props.part.state === "failed"}>
-					<AlertIcon size={14} />
-				</Match>
-			</Switch>
-			{props.part.label}
-			<Show when={props.part.state === "failed"}>
-				<span class="visually-hidden"> (did not work)</span>
-			</Show>
-		</p>
-	);
-}
-
 function Question(props: { part: Extract<Part, { kind: "question" }> }) {
 	let allow: HTMLButtonElement | undefined;
 	// The person has to answer before anything goes on, so the choice is brought to them.
@@ -130,9 +108,6 @@ function PartView(props: { part: Part }) {
 					<For each={blocks()}>{(block) => <AnswerBlock block={block} />}</For>
 				</div>
 			</Match>
-			<Match when={props.part.kind === "action" && props.part}>
-				{(part) => <Action part={part()} />}
-			</Match>
 			<Match when={props.part.kind === "question" && props.part}>
 				{(part) => <Question part={part()} />}
 			</Match>
@@ -140,14 +115,12 @@ function PartView(props: { part: Part }) {
 	);
 }
 
-/** Between the request and the first word, or between two steps, there is nothing else to see. */
-const quiet = (turn: Turn): boolean => {
+/** What is being done, unless the assistant writes or waits for an answer. */
+const doing = (turn: Turn): string | undefined => {
 	const last = turn.parts.at(-1);
-	return turn.state === "working" && (last === undefined || last.kind !== "text") && !busy(last);
+	const waits = last?.kind === "question" && last.answer === "waiting";
+	return turn.state === "working" && !waits && turn.doing !== "" ? turn.doing : undefined;
 };
-const busy = (part: Part | undefined): boolean =>
-	(part?.kind === "action" && part.state === "working") ||
-	(part?.kind === "question" && part.answer === "waiting");
 
 function TurnView(props: { turn: Turn }) {
 	return (
@@ -164,11 +137,13 @@ function TurnView(props: { turn: Turn }) {
 				</For>
 			</div>
 			<For each={props.turn.parts}>{(part) => <PartView part={part} />}</For>
-			<Show when={quiet(props.turn)}>
-				<p class="assistant-action" data-state="working">
-					<span class="spinner" aria-hidden="true" />
-					Thinking
-				</p>
+			<Show when={doing(props.turn)}>
+				{(label) => (
+					<p class="assistant-doing">
+						<span class="spinner" aria-hidden="true" />
+						{label()}
+					</p>
+				)}
 			</Show>
 			<Show when={props.turn.state === "stopped"}>
 				<p class="assistant-note">You stopped this.</p>

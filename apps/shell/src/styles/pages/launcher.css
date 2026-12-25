@@ -1,131 +1,103 @@
-/* The Openware app: one screen in a window, the installed apps large, the rest a plain list. */
+/* The Openware app: a rail of icon buttons, and beside it Home or Apps. */
 .launcher {
 	display: grid;
-	grid-template-rows: auto minmax(0, 1fr) auto auto;
+	grid-template-columns: 68px minmax(0, 1fr);
 	block-size: 100dvh;
 	background: var(--openware-bg);
 }
 
-.launcher-bar {
+.launcher__main,
+.launcher__screen {
+	min-block-size: 0;
+	block-size: 100%;
+}
+
+.launcher__screen {
 	display: flex;
+	flex-direction: column;
+	overflow-y: auto;
+}
+
+.launcher__screen[hidden] {
+	display: none;
+}
+
+.rail {
+	display: flex;
+	flex-direction: column;
 	align-items: center;
 	gap: var(--openware-space-2);
-	padding: var(--openware-space-3) var(--openware-space-5);
+	padding-block: var(--openware-space-4) var(--openware-space-3);
+	border-inline-end: 1px solid var(--openware-border);
+	background: var(--openware-surface-sunken);
 }
 
-.launcher-bar__name {
+.rail > .logo {
+	margin-block-end: var(--openware-space-3);
+}
+
+.rail__space {
 	flex: 1;
-	margin: 0;
-	font-size: var(--openware-font-size-lg);
-	font-weight: 650;
-	letter-spacing: -0.01em;
 }
 
-.launcher-account__name {
-	min-block-size: var(--openware-control-height);
-	padding-inline: var(--openware-space-2);
+.rail__button {
+	position: relative;
+	display: grid;
+	place-items: center;
+	inline-size: 44px;
+	block-size: 44px;
+	padding: 0;
 	border: 0;
-	border-radius: var(--openware-radius);
+	border-radius: var(--openware-radius-large);
 	background: none;
 	color: var(--openware-text-muted);
-	font: inherit;
 	cursor: pointer;
 }
 
-.launcher-account__name:hover {
+.rail__button:hover,
+.rail__button[aria-expanded="true"] {
 	background: var(--openware-surface-hover);
 	color: var(--openware-text);
 }
 
-.launcher__apps {
-	overflow-y: auto;
-	padding: var(--openware-space-4) var(--openware-space-8) var(--openware-space-8);
-}
-
-.dock__list {
-	display: grid;
-	grid-template-columns: repeat(auto-fill, 132px);
-	gap: var(--openware-space-4) var(--openware-space-3);
-	margin: 0;
-	margin-inline-start: calc(-1 * var(--openware-space-5));
-	padding: 0;
-	list-style: none;
-}
-
-.dock-app {
-	position: relative;
-	margin: 0;
-}
-
-.dock-app__open {
-	position: relative;
-	display: grid;
-	justify-items: center;
-	inline-size: 100%;
-	padding: var(--openware-space-4) var(--openware-space-1) var(--openware-space-4);
-	border: 0;
-	border-radius: 18px;
-	background: none;
-	color: var(--openware-text);
-	font: inherit;
-	text-align: center;
-	cursor: pointer;
-}
-
-.dock-app__open:hover,
-.dock-app__open[aria-expanded="true"] {
-	background: var(--openware-surface);
-}
-
-.dock-app .dock-app__icon {
-	--tile-size: 84px;
-	border-radius: 22px;
-	font-size: 32px;
-	transition: transform var(--motion-fast) var(--openware-easing);
-}
-
-.dock-app__open:active .dock-app__icon {
-	transform: scale(0.95);
-}
-
-.dock-app__open:disabled .dock-app__icon {
-	opacity: 0.5;
-}
-
-.dock-app__name {
-	margin-block-start: var(--openware-space-3);
-	font-weight: 550;
-	line-height: var(--openware-line-height-tight);
-	overflow-wrap: anywhere;
-}
-
-.dock-app__state {
-	min-block-size: 1.4em;
+.rail__button[aria-current="page"] {
+	background: var(--openware-accent-subtle);
 	color: var(--openware-accent);
-	font-size: var(--openware-font-size-sm);
 }
 
-/* In the line under the name, which is empty while there is nothing to say. */
-.dock-app__running {
+.rail__count {
 	position: absolute;
-	inset-block-end: 24px;
-	inline-size: 6px;
-	block-size: 6px;
-	border-radius: 50%;
-	background: var(--openware-text);
+	inset-block-start: 3px;
+	inset-inline-end: 2px;
+	min-inline-size: 17px;
+	padding-inline: 4px;
+	border-radius: var(--openware-radius-full);
+	background: var(--openware-accent-fill);
+	color: var(--openware-accent-fill-text);
+	font-size: var(--openware-font-size-xs);
+	font-weight: 600;
+	line-height: 17px;
+	text-align: center;
 }
 
-.dock-app__problem {
-	margin: 0;
-	color: var(--openware-danger);
-	font-size: var(--openware-font-size-sm);
-	text-align: center;
+.rail__mark {
+	position: absolute;
+	inset-block-start: 8px;
+	inset-inline-end: 8px;
+	inline-size: 8px;
+	block-size: 8px;
+	border-radius: 50%;
+	background: var(--openware-accent);
+}
+
+.rail__account {
+	position: relative;
 }
 
 .launcher-menu {
 	position: absolute;
-	inset-block-start: 72px;
-	inset-inline-start: 66px;
+	inset-block-start: 44px;
+	inset-inline-start: 50%;
 	z-index: var(--openware-z-header);
 	display: grid;
 	min-inline-size: 180px;
@@ -134,15 +106,12 @@
 	border-radius: var(--openware-radius);
 	background: var(--openware-surface-raised);
 	box-shadow: var(--openware-shadow);
-}
-
-.launcher-account {
-	position: relative;
+	text-align: start;
 }
 
 .launcher-menu--account {
-	inset-block-start: calc(100% + 4px);
-	inset-inline: auto 0;
+	inset-block: auto 0;
+	inset-inline-start: calc(100% + var(--openware-space-2));
 }
 
 .launcher-menu__item {
@@ -161,130 +130,226 @@
 	background: var(--openware-surface-active);
 }
 
-.dock + .offers {
-	margin-block-start: var(--openware-space-6);
+/* Home */
+.quick-launch {
+	flex: none;
+	padding: var(--openware-space-5) var(--openware-space-6) 0;
+	text-align: center;
 }
 
-.offers__title {
-	margin: 0 0 var(--openware-space-2);
-	color: var(--openware-text-muted);
-	font-size: var(--openware-font-size-md);
-	font-weight: 500;
-}
-
-.offers__list {
+.quick-launch__list {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: center;
+	gap: var(--openware-space-1);
 	margin: 0;
 	padding: 0;
 	list-style: none;
 }
 
-.offer {
+.quick-launch__problem {
+	margin: var(--openware-space-2) 0 0;
+	color: var(--openware-danger);
+	font-size: var(--openware-font-size-sm);
+}
+
+.quick-app {
+	position: relative;
+	margin: 0;
+}
+
+.quick-app__open {
 	display: grid;
-	grid-template-columns: 32px minmax(9rem, auto) minmax(0, 1fr) auto 72px;
+	justify-items: center;
+	align-content: start;
+	gap: var(--openware-space-2);
+	inline-size: 96px;
+	block-size: 100%;
+	padding: var(--openware-space-3) var(--openware-space-1) var(--openware-space-3);
+	border: 0;
+	border-radius: var(--openware-radius-large);
+	background: none;
+	color: var(--openware-text-muted);
+	font: inherit;
+	font-size: var(--openware-font-size-sm);
+	line-height: var(--openware-line-height-tight);
+	cursor: pointer;
+}
+
+.quick-app__open:hover {
+	background: var(--openware-surface-raised);
+	color: var(--openware-text);
+}
+
+.quick-app__open .app-tile {
+	--tile-size: 52px;
+	border-radius: 14px;
+	font-size: 20px;
+}
+
+.quick-app__open:disabled {
+	opacity: 0.5;
+	cursor: default;
+}
+
+.quick-app__name {
+	display: -webkit-box;
+	overflow: hidden;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+	line-clamp: 2;
+}
+
+.quick-app__running {
+	position: absolute;
+	inset-block-end: 3px;
+	inset-inline-start: calc(50% - 3px);
+	inline-size: 6px;
+	block-size: 6px;
+	border-radius: 50%;
+	background: var(--openware-accent);
+}
+
+/* The field sits a little above the middle of what the icons leave. */
+.launcher-start {
+	display: grid;
+	flex: 1 0 auto;
+	align-content: center;
+	padding: var(--openware-space-6) var(--openware-space-8) 12vh;
+}
+
+.launcher .launcher-talk {
+	padding-block-start: var(--openware-space-3);
+}
+
+/* Apps */
+.store {
+	inline-size: 100%;
+	max-inline-size: 1280px;
+	margin-inline: auto;
+	padding: var(--openware-space-6) var(--openware-space-8) var(--openware-space-8);
+}
+
+.store__head {
+	display: flex;
 	align-items: center;
 	gap: var(--openware-space-4);
+	margin-block-end: var(--openware-space-5);
+}
+
+.store__head > h1 {
 	margin: 0;
-	padding-block: 10px;
+	font-size: var(--openware-font-size-2xl);
 }
 
-.offer .offer__icon {
-	--tile-size: 32px;
-	border-radius: 9px;
-	font-size: 13px;
+.store__head > .store__search {
+	flex: 1;
+	max-inline-size: 22rem;
+	margin-inline-start: auto;
 }
 
-.offer__name {
-	font-weight: 550;
+.store__search > input:focus-visible {
+	outline: none;
+	border-color: var(--openware-accent);
 }
 
-.offer__about {
-	overflow: hidden;
+.store__offline {
+	margin: 0 0 var(--openware-space-4);
 	color: var(--openware-text-muted);
-	text-overflow: ellipsis;
-	white-space: nowrap;
 }
 
-.offer__about[data-problem] {
+.store__grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(min(100%, 270px), 1fr));
+	gap: var(--openware-space-4);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.store-app {
+	display: flex;
+	flex-direction: column;
+	gap: var(--openware-space-3);
+	min-block-size: 176px;
+	margin: 0;
+	padding: var(--openware-space-4);
+	border: 1px solid var(--hairline);
+	border-radius: var(--openware-radius-large);
+	background: var(--openware-surface);
+}
+
+.store-app__head {
+	display: flex;
+	align-items: center;
+	gap: var(--openware-space-3);
+}
+
+.store-app__title {
+	flex: 1;
+	min-inline-size: 0;
+}
+
+.store-app__name {
+	margin: 0;
+	font-size: var(--openware-font-size-lg);
+	font-weight: 600;
+	letter-spacing: -0.01em;
+	line-height: var(--openware-line-height-tight);
+	overflow-wrap: anywhere;
+}
+
+.store-app__tags {
+	margin: 2px 0 0;
+	color: var(--openware-text-subtle);
+	font-size: var(--openware-font-size-sm);
+}
+
+.store-app__more {
+	position: relative;
+	align-self: start;
+}
+
+.store-app__more .launcher-menu {
+	inset-block-start: calc(100% + 4px);
+	inset-inline: auto 0;
+}
+
+.store-app__about,
+.store-app__problem {
+	flex: 1;
+	margin: 0;
+	color: var(--openware-text-muted);
+}
+
+.store-app__problem {
 	color: var(--openware-danger);
-	white-space: normal;
 }
 
-.offer__size {
+.store-app__foot {
+	display: flex;
+	align-items: center;
+	gap: var(--openware-space-2);
+	min-block-size: var(--openware-control-height);
+}
+
+.store-app__standing {
+	flex: 1;
 	color: var(--openware-text-subtle);
 	font-size: var(--openware-font-size-sm);
 	font-variant-numeric: tabular-nums;
 }
 
-.offer__progress {
-	grid-column: 4 / -1;
-	inline-size: 140px;
+.store-app__standing[data-update] {
+	color: var(--openware-accent);
 }
 
-.launcher__ask {
-	padding: var(--openware-space-3) var(--openware-space-8) var(--openware-space-4);
-}
-
-/* One line in the window: the field, then its buttons. */
-.launcher__ask .composer {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	border-radius: 16px;
-}
-
-.launcher__ask .composer__files {
-	flex-basis: 100%;
-}
-
-.launcher__ask .composer__field {
+.store-app__progress {
 	flex: 1;
-	inline-size: 0;
-	max-inline-size: none;
-}
-
-.launcher__ask .composer__actions {
-	gap: var(--openware-space-1);
-}
-
-.launcher__credits {
-	margin: var(--openware-space-2) 0 0;
-	color: var(--openware-text-subtle);
-	font-size: var(--openware-font-size-sm);
-	text-align: center;
-}
-
-.launcher__offline {
-	margin: var(--openware-space-6) 0 0;
-	color: var(--openware-text-muted);
-}
-
-.launcher-talk {
-	position: relative;
-	display: flex;
-	min-block-size: 0;
-	max-block-size: 52dvh;
-	margin-inline: var(--openware-space-8);
-	border-block-start: 1px solid var(--openware-border);
-}
-
-.launcher-talk .assistant-transcript {
-	padding: var(--openware-space-4) var(--openware-space-10) var(--openware-space-2) 0;
-}
-
-.launcher-talk__close {
-	position: absolute;
-	inset-block-start: var(--openware-space-2);
-	inset-inline-end: 0;
-	z-index: 1;
 }
 
 .window-about__check {
 	display: flex;
 	align-items: center;
 	gap: var(--openware-space-3);
-}
-
-/* The prompt is at the foot of the window, so notices are at its head. */
-.launcher ~ .toasts {
-	inset-block: var(--openware-space-10) auto;
 }

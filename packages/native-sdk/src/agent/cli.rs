@@ -112,6 +112,18 @@ pub fn written(error: std::io::Error) -> String {
     }
 }
 
+/// What is at a place in the state, for a path that leads past it.
+fn holds(at: &Value) -> String {
+    match at {
+        Value::Array(list) => format!(". There is a list of {}, counted from 0", list.len()),
+        Value::Object(held) => {
+            let names: Vec<&str> = held.keys().take(60).map(String::as_str).collect();
+            format!(". There are: {}", names.join(", "))
+        }
+        _ => String::new(),
+    }
+}
+
 /// The part of the state `path` leads to: each key an object's member or a list's index.
 pub fn part(state: &Value, path: &Value) -> Result<Value, String> {
     let keys = path.as_array().map_or(&[][..], Vec::as_slice);
@@ -123,7 +135,7 @@ pub fn part(state: &Value, path: &Value) -> Result<Value, String> {
         };
         found
             .cloned()
-            .ok_or(format!("The state has nothing at {key}"))
+            .ok_or_else(|| format!("The state has nothing at {key}{}", holds(&at)))
     })
 }
 

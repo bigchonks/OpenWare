@@ -92,6 +92,26 @@ function topicsOf(text: string): Set<string> {
 	return new Set(TOPICS.filter((topic) => topic.terms.some(named)).map((topic) => topic.id));
 }
 
+export interface Tag {
+	id: string;
+	label: string;
+}
+
+/** The topics an app's name and description name, such as Audio, by which the lists filter. */
+export function tagsOf(tool: Pick<ShellTool, "name" | "description">): Tag[] {
+	const topics = topicsOf(fold(`${tool.name} ${tool.description}`));
+	return TOPICS.filter(({ id }) => topics.has(id)).map(({ id, label }) => ({ id, label }));
+}
+
+/** Every tag the apps have, by label. */
+export function tagsIn(tools: readonly ShellTool[]): Tag[] {
+	const found = new Map(tools.flatMap(tagsOf).map((tag) => [tag.id, tag]));
+	return [...found.values()].sort((a, b) => (a.label < b.label ? -1 : 1));
+}
+
+export const isTagged = (tool: ShellTool, tag: string | undefined): boolean =>
+	tag === undefined || tagsOf(tool).some(({ id }) => id === tag);
+
 interface Reading {
 	/** For each word of the search, the topics it points to. */
 	topics: Set<string>[];

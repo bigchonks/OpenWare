@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest";
 import type { ShellTool } from "./releases.ts";
-import { fold, inWords, near, searchApps, similarityNote } from "./search.ts";
+import {
+	fold,
+	inWords,
+	isTagged,
+	near,
+	searchApps,
+	similarityNote,
+	tagsIn,
+	tagsOf,
+} from "./search.ts";
 import shared from "./search-cases.json" with { type: "json" };
 
 const tool = (id: string, name: string, description = "", project = id): ShellTool => ({
@@ -122,6 +131,27 @@ describe("the cases shared with the Openware app", () => {
 			expected.similar ?? [],
 		);
 		expect(search.software).toEqual(expected.software ?? []);
+	});
+});
+
+describe("tags", () => {
+	const labels = (name: string, description: string) =>
+		tagsOf({ name, description }).map((tag) => tag.label);
+
+	it("come from the words of an app's name and description", () => {
+		expect(labels("Press", "Write and lay out documents. Opens Word files.")).toEqual([
+			"Documents",
+		]);
+		expect(labels("Slides", "")).toEqual(["Presentations"]);
+		expect(labels("Frames", "Turns a video into images.")).toEqual(["Images", "Video"]);
+		expect(labels("Example", "A test app.")).toEqual([]);
+	});
+
+	it("are listed once by label, and filter the apps", () => {
+		expect(tagsIn(TOOLS).map((tag) => tag.id)).toEqual(["audio", "notes", "pdf"]);
+		const tagged = (id?: string) => TOOLS.filter((app) => isTagged(app, id)).map((app) => app.id);
+		expect(tagged("audio")).toEqual(["audio-editor", "recorder"]);
+		expect(tagged()).toHaveLength(TOOLS.length);
 	});
 });
 

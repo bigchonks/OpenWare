@@ -42,6 +42,13 @@ The server offers six tools, the same for every tool of Openware, so a tool with
 
 One server is one session with one document, kept until the server ends. An answer longer than 20,000 characters is refused with a hint to ask for a part.
 
+Answers say what would have worked, so an agent needs fewer calls:
+
+- A list of commands longer than 8,000 characters has the ids alone, by area: `text. type, bold` stands for `text.type` and `text.bold`.
+- A search that finds nothing, and a command that does not exist, answer with the closest commands. `describe` still describes the others it was asked for.
+- A command that meets a problem answers with the problem and the command's description. An argument the command does not list is named.
+- A path that leads past the state answers with the keys that are there.
+
 In the open window (below) the server has a seventh tool, `screenshot`, which returns a picture of the window as the person sees it.
 
 To add a tool to Claude Code: `claude mcp add audio-editor -- /path/to/audio-editor mcp`, or for a browser tool `claude mcp add pdf-toolkit -- node /path/to/agent.mjs mcp`.
@@ -65,7 +72,7 @@ A program on the machine cannot reach a page, so a browser tool's open window ha
 
 ## Openware's assistant
 
-On the website, the assistant works in the tab the person has open, with the same commands ([platform.md](platform.md#the-assistant)). The shell asks the tool over the bridge for what the MCP server's tools give: `commands`, `describe`, `run`, `state`, `open` and `save`, and `about` for what the tool is for. The answers are the same texts, except that a part of the state that is too long comes back as an outline of its keys with their sizes.
+On the website, the assistant works in the tab the person has open, with the same commands ([platform.md](platform.md#the-assistant)). The shell asks the tool over the bridge for what the MCP server's tools give: `commands`, `describe`, `run`, `state`, `open` and `save`, and `about` for what the tool is for, how it saves and what its commands are. The answers are the same texts, except that a part of the state that is too long comes back as an outline of its keys with their sizes.
 
 A browser tool does nothing for it: the tool SDK answers with the session given to `trackSession`. A native tool's page answers through the same `agent::Live` its installed window has.
 

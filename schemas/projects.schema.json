@@ -25,6 +25,12 @@
 					"pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$",
 					"maxLength": 40
 				},
+				"description": {
+					"description": "What the app lists say about the project's app, in one or two short sentences. It replaces the description in the tool's manifest. The app's tags come from the words in it.",
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 120
+				},
 				"paths": {
 					"description": "Globs owned by the project. Each starts with tools/<tool-id>/.",
 					"type": "array",

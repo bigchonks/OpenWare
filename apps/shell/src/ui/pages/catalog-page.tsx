@@ -1,14 +1,15 @@
 import { createMemo, For, onCleanup, Show } from "solid-js";
-import { type Category, categoriesOf, resultSummary } from "../../catalog.ts";
+import { resultSummary } from "../../catalog.ts";
 import { releases, type ShellTool } from "../../releases.ts";
 import { router } from "../../router.ts";
-import { type AppMatch, searchApps, similarityNote } from "../../search.ts";
+import { type AppMatch, isTagged, searchApps, similarityNote, tagsIn } from "../../search.ts";
 import { recent } from "../../services/recent.ts";
 import { AppCard } from "../app-card.tsx";
 import { AppTile } from "../app-tile.tsx";
 import { AppsIcon, ArrowRightIcon, SearchIcon } from "../icons.tsx";
 import { Link } from "../link.tsx";
 import { DesktopStrip } from "../openware-download.tsx";
+import { TagFilter } from "../tag-filter.tsx";
 
 const SEARCH_ID = "catalog-search";
 
@@ -50,35 +51,6 @@ function SearchField(props: { query: string }) {
 	);
 }
 
-function CategoryChips(props: { categories: Category[]; selected: string | undefined }) {
-	const choose = (id: string | null) => router.setParam("category", id);
-	return (
-		<fieldset class="chip-list catalog-chips">
-			<legend class="visually-hidden">Category</legend>
-			<button
-				type="button"
-				class="chip"
-				aria-pressed={props.selected === undefined}
-				onClick={() => choose(null)}
-			>
-				All
-			</button>
-			<For each={props.categories}>
-				{(category) => (
-					<button
-						type="button"
-						class="chip"
-						aria-pressed={props.selected === category.id}
-						onClick={() => choose(category.id)}
-					>
-						{category.label}
-					</button>
-				)}
-			</For>
-		</fieldset>
-	);
-}
-
 /** Apps this browser opened before, newest first, that are still in the release. */
 function RecentApps() {
 	const tools = () =>
@@ -111,7 +83,7 @@ function RecentApps() {
 function NoMatches() {
 	function showAll(): void {
 		router.setParam("q", null);
-		router.setParam("category", null);
+		router.setParam("tag", null);
 		document.getElementById(SEARCH_ID)?.focus();
 	}
 	return (
@@ -148,15 +120,14 @@ function AppGrid(props: { matches: AppMatch[]; note: string }) {
 
 function Results() {
 	const query = () => router.param("q") ?? "";
-	const categories = createMemo(() => categoriesOf(releases.tools()));
-	const selected = () => categories().find((category) => category.id === router.param("category"));
-	const search = createMemo(() => {
-		const project = selected()?.id;
-		const listed = releases
-			.tools()
-			.filter((tool) => project === undefined || tool.project === project);
-		return searchApps(listed, query());
-	});
+	const tags = createMemo(() => tagsIn(releases.tools()));
+	const selected = () => tags().find((tag) => tag.id === router.param("tag"));
+	const search = createMemo(() =>
+		searchApps(
+			releases.tools().filter((tool) => isTagged(tool, selected()?.id)),
+			query(),
+		),
+	);
 	const filtering = () => query().trim() !== "" || selected() !== undefined;
 	return (
 		<>
@@ -164,9 +135,11 @@ function Results() {
 				<RecentApps />
 			</Show>
 			<section class="catalog-results" aria-labelledby="results-heading">
-				<Show when={categories().length > 1}>
-					<CategoryChips categories={categories()} selected={selected()?.id} />
-				</Show>
+				<TagFilter
+					tags={tags()}
+					selected={selected()?.id}
+					choose={(id) => router.setParam("tag", id)}
+				/>
 				<div class="catalog-results__header">
 					<h2 id="results-heading">
 						{selected()?.label ?? (query().trim() === "" ? "All apps" : "Search results")}
@@ -181,7 +154,7 @@ function Results() {
 	);
 }
 
-/** The app catalog at /apps. The search lives in the address as ?q= and the category as ?category=. */
+/** The app catalog at /apps. The search lives in the address as ?q= and the tag as ?tag=. */
 export function CatalogPage() {
 	const published = () => releases.tools().length > 0;
 	return (

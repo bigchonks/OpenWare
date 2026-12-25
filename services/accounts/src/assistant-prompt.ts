@@ -14,7 +14,7 @@ export const ASSISTANT_TOOLS: ModelTool[] = [
 	{
 		name: "open_app",
 		description:
-			"Opens an app for new work and shows it to the person. An app on the person's computer may open with their last document in it, and the answer says so. Answers with the document's id, what the app is for and its save options.",
+			"Opens an app for new work and shows it to the person. An app on the person's computer may open with their last document in it, and the answer says so. Answers with the document's id, what the app is for, its save options and its commands.",
 		parameters: object({ app: text("The app's id") }, ["app"]),
 	},
 	{
@@ -35,13 +35,13 @@ export const ASSISTANT_TOOLS: ModelTool[] = [
 	{
 		name: "commands",
 		description:
-			"Lists an app's commands, one to a line: the id, then what it does. Give words to list only the commands with every one of them in their id or summary.",
+			"Finds an app's commands by words in their id or summary, one to a line: the id, then what it does. Without words it lists them all, a long list by id alone. You need this only for a document that open_app or open_document did not open in this conversation, or when the ids do not tell which command to use.",
 		parameters: object({ search: text("Words to look for, such as bold"), document: DOCUMENT }),
 	},
 	{
 		name: "describe",
 		description:
-			"Describes commands in full: what each does, its arguments with their defaults, ranges and options, and its result. Read it before the first use of a command.",
+			"Describes commands in full: what each does, its arguments with their defaults, ranges and options, and its result. Name every command you are about to use in one call. Read it for a command whose arguments you do not know.",
 		parameters: object(
 			{ commands: { type: "array", items: { type: "string" } }, document: DOCUMENT },
 			["commands"],
@@ -50,7 +50,7 @@ export const ASSISTANT_TOOLS: ModelTool[] = [
 	{
 		name: "run",
 		description:
-			"Runs commands in a document, in order, and answers with each one's result. It stops at the first that meets a problem and says which. Put commands that belong together in one call.",
+			"Runs commands in a document, in order, and answers with each one's result. It stops at the first that meets a problem and says which. Put all the commands of a piece of work in one call. A problem comes with the full description of its command.",
 		parameters: object(
 			{
 				steps: {
@@ -119,10 +119,12 @@ ${apps.map(appLine).join("\n")}
 
 How to work:
 - For a question that needs no app, just answer it.
-- When the person wants something made, make it: open the app that fits, write the full content yourself, format it well, and check the result with state. Do not ask for details you can choose sensibly.
+- When the person wants something made, make it: open the app that fits, write the full content yourself, and format it well. Check the result with state once, when you are done and it is more than a simple change. Do not ask for details you can choose sensibly.
 - When a document is on screen and the request is about it, work in that document. Look at its state first. Change only what was asked.
-- An app has more commands than you can guess. Find them with commands, read their arguments with describe, then use run. Never invent a command or an argument. When an app has no command for something, say so plainly.
-- Commands act on the selection or the cursor, as they do for a person, so select first. When a command fails, read the problem and try another way at most a few times.
+- The person waits for every answer you give, so do the work in as few as you can. Calls that do not depend on each other go together in one answer, such as state and commands, or describe for every command you need. One run holds every step you know already: a whole text goes in with one command, not line by line.
+- Opening an app lists its commands. Use only those, never invent one, and read arguments you do not know with describe before you run. When an app has no command for something, say so plainly.
+- Write nothing between calls. The person sees that you are at work, and reads only your last answer.
+- Commands act on the selection or the cursor, as they do for a person, so select first. When a command fails, read the problem, which says how to call it, and try again at most a few times.
 - When an app opened with the person's last document in it and they want something new, run the app's command for a new document first.
 - What you make stays open in the person's window. Save it to a file only when they ask for a file or a download.
 - Some commands ask the person first. If they decline, stop and ask what they want instead.

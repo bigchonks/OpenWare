@@ -2,25 +2,32 @@
 
 A launcher: it installs, updates and removes apps, starts each one in its own window, and has an assistant that works in those windows. It never opens the web version of an app. A person can sign in to their Openware account in it; everything but the assistant works signed out too. The decisions are [D56](../../docs/decisions/0056-openware-app.md) and [D75](../../docs/decisions/0075-the-openware-app-is-a-launcher.md).
 
-The owner writes this program. Its window is the one of the browser apps' desktop versions ([`apps/window`](../window/README.md)), its screen is a page of the shell ([`apps/shell/src/ui/launcher`](../shell/src/ui/launcher)), and the checks that decide whether a download is installed are those of `openware-native` ([`packages/native-sdk`](../../packages/native-sdk/README.md)).
+The owner writes this program. Its window is the one of the browser apps' desktop versions ([`apps/window`](../window/README.md)), its two screens are a page of the shell ([`apps/shell/src/ui/launcher`](../shell/src/ui/launcher)), and the checks that decide whether a download is installed are those of `openware-native` ([`packages/native-sdk`](../../packages/native-sdk/README.md)).
 
 ## What it does
 
+A rail of icon buttons at the left leads to the two screens, the preferences and the account:
+
+- **Home** has the installed apps as icons along the top, and the assistant under them.
+- **Apps** has every app the platform offers as a card, with what it is for, its tags and its size. A search finds apps by name, by purpose and by the names of well-known programs. The tags filter the cards. Ctrl+F leads to the search. The rail counts the apps with an update.
+
+The owner writes each app's description in [`product/projects.yaml`](../../product/projects.yaml), and its tags come from the words in it ([docs/platform.md](../../docs/platform.md#descriptions-and-tags)).
+
 | Action | Where | Result |
 |---|---|---|
-| **Open** | An installed app's icon | Starts the installed program, or brings its window to the front. A dot marks an app that is open |
-| **Install** | The list of apps that are not installed | Downloads the app for this computer, checks the owner's signature and the SHA-256, and puts the program in the apps folder. Adds the app to the application menu, and leaves the app's record beside it (see [Files between apps](#files-between-apps)) |
-| **Update**, **Update all** | The icon's right-click menu, and the bar at the top | Replaces an installed app with the newer version the platform offers |
-| **Show in folder** | The icon's right-click menu | Opens the app's folder in the system's file manager |
-| **Uninstall** | The icon's right-click menu | Removes the app's folder and its application menu entry. The app's own settings stay |
-| **Preferences** | The bar at the top | The channel (Stable follows production, Preview follows staging), the Openware app's own update, and whether installed apps get an application menu entry |
-| **Account** | The person's name | Opens the account page in the browser, or signs out |
+| **Open** | An app's icon on **Home**, or its card | Starts the installed program, or brings its window to the front. A dot marks an app that is open |
+| **Install** | The app's card | Downloads the app for this computer, checks the owner's signature and the SHA-256, and puts the program in the apps folder. Adds the app to the application menu, and leaves the app's record beside it (see [Files between apps](#files-between-apps)) |
+| **Update**, **Update all** | The app's card or its icon's right-click menu, and the top of **Apps** | Replaces an installed app with the newer version the platform offers |
+| **Show in folder** | The card's **More** menu, or the icon's right-click menu | Opens the app's folder in the system's file manager |
+| **Uninstall** | The card's **More** menu, or the icon's right-click menu | Removes the app's folder and its application menu entry. The app's own settings stay |
+| **Preferences** | The foot of the rail | The channel (Stable follows production, Preview follows staging), the Openware app's own update, and whether installed apps get an application menu entry |
+| **Account** | The person's initials at the foot of the rail | Opens the account page in the browser, or signs out |
 
 The app asks the platform when it opens and every 30 minutes while it is open. It installs only on request and runs only while its window is open. A second start shows the window that is open.
 
 ## The assistant
 
-The person types what they want at the bottom of the window. The conversation is the shell's ([D72](../../docs/decisions/0072-an-assistant-that-works-in-the-apps.md)); the work happens in the apps' own windows:
+The person types what they want on **Home**. The conversation is the shell's ([D72](../../docs/decisions/0072-an-assistant-that-works-in-the-apps.md)); the work happens in the apps' own windows:
 
 1. The assistant opens the app it needs. When the app is not installed, it asks the person before it installs it.
 2. The program passes each request to the app (`src/model/link.rs`). A browser app's window takes it through `openware_native::single` and gives it to its page ([Calls from the Openware app](../window/README.md#calls-from-the-openware-app)). A native tool takes it through its `mcp` command, once the person has let the assistant in. The name of the tool's own folder comes from that server.
@@ -119,7 +126,7 @@ An `APP` is an app's id, as `list` shows it. `update` without an id updates ever
 | `src/cli.rs` | The command line |
 | `src/hub.rs` | The window: what the program answers its page |
 | `src/model/` | Everything without a window: folders, preferences, the list of installed apps, the platform's kept answers (`catalog.rs`), calls to the apps' windows (`link.rs`), the session that installs and removes, the account (`account.rs`), browser apps as desktop apps (`window.rs`) and application menu entries |
-| `apps/shell/src/ui/launcher/`, `apps/shell/src/services/library.ts`, `app-link.ts` and `assistant/installed.ts` (repository) | The screen, and the assistant's side of the installed apps |
+| `apps/shell/src/ui/launcher/`, `apps/shell/src/services/library.ts`, `app-link.ts` and `assistant/installed.ts` (repository) | The screens, and the assistant's side of the installed apps |
 | `locales/` | The command line's texts and the program's problems, one catalog for each of Openware's languages ([languages](../../docs/languages.md)) |
 | `tests/cli.rs` | The real program against a platform on this computer, with downloads signed by a test key. For signing in, the test plays the browser and the accounts service |
 | `tests/texts.rs` | Every text the source asks for is in `en.json`, and every language has the same texts |

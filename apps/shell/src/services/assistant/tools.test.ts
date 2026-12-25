@@ -78,7 +78,21 @@ it("goes on in the document it opened, which is its own", async () => {
 		"text.type: did run\ntext.delete: did run",
 	);
 	expect(asked).not.toHaveBeenCalled();
-	expect(doing(run("text.type"), work, () => "Press")).toBe("Working in “Letter”");
+	expect(doing(run("text.type"), work, () => "Press")).toBe("Working in Press");
+});
+
+it("says every step of work in an app the same way", () => {
+	const held = { document: document("mine") };
+	for (const name of ["commands", "describe", "state", "run"])
+		expect(doing(call(name), held, () => "Press")).toBe("Working in Press");
+	expect(doing(call("open_app", { app: "press" }), held, () => "Press")).toBe("Opening Press");
+});
+
+it("answers many steps without a result in one line", async () => {
+	services.open.set("mine", { ...document("mine"), ask: async () => async () => "Done." });
+	work.document = document("mine");
+	expect(await carryOut(run("text.type", "text.bold"), work)).toBe("All 2 steps are done.");
+	expect(await carryOut(run("text.type"), work)).toBe("text.type: Done.");
 });
 
 it("stops at the first problem and says how far it came", async () => {

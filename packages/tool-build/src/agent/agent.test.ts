@@ -1,7 +1,8 @@
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, expect, it, describe as suite } from "vitest";
+import { describe } from "../../../tool-sdk/src/agent/catalog.ts";
 import type { HeadlessSession } from "../../../tool-sdk/src/headless/index.ts";
 import { type Catalog, type Io, serve } from "./index.ts";
 
@@ -89,7 +90,7 @@ async function served(args: string[], input = "") {
 const call = (id: number, name: string, args: Record<string, unknown>) =>
 	JSON.stringify({ jsonrpc: "2.0", id, method: "tools/call", params: { name, arguments: args } });
 
-describe("a browser tool's command line", () => {
+suite("a browser tool's command line", () => {
 	it("lists what the build implements and describes a command as a native tool's does", async () => {
 		expect((await served(["commands"])).output).toEqual([
 			"edit.gain  Multiplies every number\nfile.import  Adds the numbers of files",
@@ -136,7 +137,7 @@ describe("a browser tool's command line", () => {
 	});
 });
 
-describe("a browser tool's MCP server", () => {
+suite("a browser tool's MCP server", () => {
 	it("introduces itself, lists the six tools and answers a notification with nothing", async () => {
 		const hello = { protocolVersion: "2025-03-26", capabilities: {}, clientInfo: { name: "t" } };
 		const input = [
@@ -188,7 +189,7 @@ describe("a browser tool's MCP server", () => {
 		]);
 		expect([text(0), text(2), text(4)]).toEqual([
 			"Done.",
-			"A gain of 0 leaves nothing.",
+			`A gain of 0 leaves nothing.\nThe command:\n${describe(CATALOG, "edit.gain")}`,
 			"Saved inside.txt (numbers.txt)",
 		]);
 		expect(JSON.parse(text(3))).toEqual([2, 4]);

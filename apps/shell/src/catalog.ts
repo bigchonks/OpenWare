@@ -1,4 +1,3 @@
-import type { ShellTool } from "./releases.ts";
 import { inWords } from "./search.ts";
 
 const ACRONYMS = new Set([
@@ -30,46 +29,18 @@ export function projectLabel(id: string): string {
 		.join(" ");
 }
 
-export interface Category {
-	id: string;
-	label: string;
-}
-
 /**
- * Orders categories by label, ignoring case. Not localeCompare: its first call loads the browser's
- * collation data, which made the catalog's first render tens of milliseconds slower.
- */
-function byLabel(a: Category, b: Category): number {
-	const [first, second] = [a.label.toLowerCase(), b.label.toLowerCase()];
-	if (first === second) return 0;
-	return first < second ? -1 : 1;
-}
-
-/** One category per project, named after its tool when it has only one, sorted by name. */
-export function categoriesOf(tools: readonly ShellTool[]): Category[] {
-	const byProject = new Map<string, ShellTool[]>();
-	for (const tool of tools)
-		byProject.set(tool.project, [...(byProject.get(tool.project) ?? []), tool]);
-	return [...byProject]
-		.map(([id, members]) => {
-			const [only] = members;
-			return { id, label: members.length === 1 && only ? only.name : projectLabel(id) };
-		})
-		.sort(byLabel);
-}
-
-/**
- * The result count in words: "1 app in PDF toolkit for “merge”", or "2 apps similar to Audacity"
+ * The result count in words: "1 app in PDF for “merge”", or "2 apps similar to Audacity"
  * when the search named well-known programs.
  */
 export function resultSummary(
 	count: number,
 	query: string,
-	category?: string,
+	tag?: string,
 	software: readonly string[] = [],
 ): string {
 	const apps = count === 1 ? "1 app" : `${count === 0 ? "No" : count} apps`;
-	const within = category === undefined ? "" : ` in ${category}`;
+	const within = tag === undefined ? "" : ` in ${tag}`;
 	const words = query.trim();
 	if (words === "") return `${apps}${within}`;
 	if (software.length > 0) return `${apps}${within} similar to ${inWords(software.slice(0, 2))}`;

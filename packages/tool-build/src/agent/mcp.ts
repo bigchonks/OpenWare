@@ -1,5 +1,12 @@
-import { part, shown } from "../../../tool-sdk/src/agent/answers.ts";
-import { type Catalog, describe, list, saveText } from "../../../tool-sdk/src/agent/catalog.ts";
+import { MOST_LISTED, part, shown } from "../../../tool-sdk/src/agent/answers.ts";
+import {
+	type Catalog,
+	describeAll,
+	helped,
+	ignored,
+	listed,
+	saveText,
+} from "../../../tool-sdk/src/agent/catalog.ts";
 import type { Io } from "./cli.ts";
 import type { AgentSession } from "./session.ts";
 
@@ -22,7 +29,7 @@ function tools(catalog: Catalog): unknown[] {
 		{
 			name: "commands",
 			description:
-				"Lists the tool's commands, one to a line: the id, then what it does. Give words to list only the commands with every one of them in their id or summary.",
+				"Lists the tool's commands, one to a line: the id, then what it does. Give words to list only the commands with every one of them in their id or summary. A long list has the ids alone, by area.",
 			inputSchema: object(
 				{ search: { type: "string", description: "Words to look for, such as fade or export" } },
 				[],
@@ -89,6 +96,20 @@ function tools(catalog: Catalog): unknown[] {
 
 type Given = Record<string, unknown>;
 
+async function run(
+	catalog: Catalog,
+	session: AgentSession,
+	command: string,
+	args: unknown,
+): Promise<string> {
+	const result = await session.run(command, args).catch((error: Error) => {
+		throw new Error(helped(catalog, session.commands(), command, error.message));
+	});
+	return [shown(result), ignored(catalog, command, (args ?? {}) as Given)]
+		.filter(Boolean)
+		.join("\n");
+}
+
 async function call(
 	catalog: Catalog,
 	session: AgentSession,
@@ -96,24 +117,17 @@ async function call(
 	given: Given,
 ): Promise<string> {
 	if (name === "commands") {
-		return shown(
-			list(catalog, session.commands(), typeof given.search === "string" ? given.search : ""),
-		);
+		const search = typeof given.search === "string" ? given.search : "";
+		return listed(catalog, session.commands(), search, MOST_LISTED);
 	}
 	if (name === "describe") {
 		if (!Array.isArray(given.commands)) throw new Error("commands is a list of command ids");
-		return (given.commands as unknown[])
-			.map((id) => {
-				const text = describe(catalog, String(id));
-				if (text === undefined) throw new Error(`${String(id)} is not a command`);
-				return text;
-			})
-			.join("\n\n");
+		return describeAll(catalog, session.commands(), given.commands.map(String));
 	}
 	if (name === "open") return shown(await session.open(given.files));
 	if (name === "run") {
 		if (typeof given.command !== "string") throw new Error("command is a command id");
-		return shown(await session.run(given.command, given.args));
+		return run(catalog, session, given.command, given.args);
 	}
 	if (name === "state") return shown(part(session.state(), given.path));
 	if (name === "save") {

@@ -275,17 +275,69 @@ fn a_tool_call_returns_text_and_a_problem_is_an_error_the_agent_can_read() {
         ),
         ("[2,4]".to_owned(), &json!(false))
     );
-    assert_eq!(
-        (text(1).as_str(), &answers[1]["result"]["isError"]),
-        ("A gain of 0 leaves nothing.", &json!(true))
-    );
+    assert_eq!(answers[1]["result"]["isError"], true);
+    let problem = "A gain of 0 leaves nothing.\nThe command:\nedit.gain\n  Multiplies";
+    assert!(text(1).starts_with(problem), "{}", text(1));
     assert_eq!(text(2).replace(['\n', ' '], ""), "[1,2]");
     assert!(text(3).starts_with("edit.gain\n  Multiplies every number"));
     assert_eq!(
         text(4),
-        "",
+        "There are none.",
         "a command the build does not implement is not listed"
     );
+}
+
+#[test]
+fn an_agent_is_told_what_would_have_worked() {
+    let both = json!({"commands": ["edit.gain", "list.import"]});
+    let run = json!({"command": "edit.gain", "args": {"by": 2}});
+    let answers = mcp(
+        &[
+            call(1, "describe", both),
+            call(2, "describe", json!({"commands": ["list.sort"]})),
+            call(3, "commands", json!({"search": "gain volume"})),
+            call(4, "run", run),
+            call(5, "state", json!({"path": ["name"]})),
+            call(6, "state", json!({"path": ["numbers", 9]})),
+        ],
+        &none(),
+    );
+    let said = |index: usize| {
+        let result = &answers[index]["result"];
+        let text = result["content"][0]["text"].as_str().unwrap().to_owned();
+        (text, result["isError"] == true)
+    };
+    let (text, wrong) = said(0);
+    let near = "list.import is not a command. The closest:\nfile.import  Adds the numbers of files";
+    assert!(
+        text.starts_with("edit.gain\n") && text.ends_with(near),
+        "{text}"
+    );
+    assert!(!wrong);
+    assert_eq!(said(1), ("list.sort is not a command".to_owned(), true));
+    assert_eq!(
+        said(2).0,
+        "None has all of these words. The closest:\nedit.gain  Multiplies every number"
+    );
+    assert!(said(3).0.contains("edit.gain lists no argument by"));
+    let (text, wrong) = said(4);
+    assert!(text.ends_with(". There are: numbers, tracks"), "{text}");
+    assert!(wrong);
+    assert!(said(5).0.ends_with("There is a list of 2, counted from 0"));
+}
+
+#[test]
+fn a_list_that_is_too_long_has_the_ids_by_area() {
+    let command = |id: String| json!({"id": id, "summary": "Does it"});
+    let mut commands: Vec<Value> = (0..600)
+        .map(|index| command(format!("text.type-{index}")))
+        .collect();
+    commands.push(command("file.print".to_owned()));
+    let catalog = super::catalog::Catalog::parse(&json!({"commands": commands}).to_string());
+    let list = catalog.listed(&[], "", 8000);
+    assert_eq!(list.lines().count(), 3);
+    assert!(list.contains("\ntext. type-0, type-1, "));
+    assert!(list.ends_with("\nfile. print"));
 }
 
 #[test]

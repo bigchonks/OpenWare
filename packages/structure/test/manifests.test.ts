@@ -74,6 +74,15 @@ describe("loadRegistry", () => {
 		]);
 	});
 
+	it("takes the project's description before the manifest's", () => {
+		const tools = {
+			alpha: "id: alpha\nname: Alpha\ndescription: From the tool\ncapabilities: []\n",
+		};
+		const described = PROJECT.replace("paths:", "description: From the owner\n    paths:");
+		expect(loadRegistry(repo(PROJECT, tools)).tools[0]?.description).toBe("From the tool");
+		expect(loadRegistry(repo(described, tools)).tools[0]?.description).toBe("From the owner");
+	});
+
 	it("registers the file name extensions a tool opens", () => {
 		const root = repo(PROJECT, {
 			alpha: 'id: alpha\nname: Alpha\ncapabilities: []\nopens: [".wav", ".mp3", ".7z"]\n',

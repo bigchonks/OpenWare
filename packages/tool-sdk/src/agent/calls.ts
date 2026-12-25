@@ -1,8 +1,8 @@
 import { type HeadlessSession, SESSION_GLOBAL } from "../headless/index.ts";
 import type { AnswerMessage, CallMessage } from "../protocol.ts";
 import type { AppCall, AppFile } from "../types.ts";
-import { MOST_TEXT, part, shown } from "./answers.ts";
-import { type Catalog, describe, list, saveText } from "./catalog.ts";
+import { MOST_LISTED, MOST_TEXT, part, shown } from "./answers.ts";
+import { type Catalog, describeAll, helped, ignored, listed, saveText } from "./catalog.ts";
 
 /** The description of the app's commands, which the build puts beside its page (tool-build). */
 export const CATALOG_FILE = "agent.json";
@@ -66,37 +66,39 @@ function stateText(state: unknown, path: AppCallPath): string {
 	return `This part of the state is too long to give whole. It holds:\n${outline(found)}\nAsk again with a path to one of them.`;
 }
 
-async function described(ids: string[]): Promise<string> {
-	const known = await catalog();
-	return ids
-		.map((id) => {
-			const text = describe(known, id);
-			if (text === undefined) throw new Error(`${id} is not a command`);
-			return text;
-		})
-		.join("\n\n");
+/** What the app is for, how it saves and what its commands are: enough to begin work in it. */
+function about(known: Catalog, implemented: readonly string[]): string {
+	const save = saveText(known);
+	const commands = listed(known, implemented, "", MOST_LISTED);
+	return [
+		known.about,
+		...(save === "" ? [] : [`Save options:\n${save}`]),
+		`Commands:\n${commands}`,
+	].join("\n");
 }
 
-async function about(): Promise<string> {
-	const known = await catalog();
-	const save = saveText(known);
-	return save === "" ? known.about : `${known.about}\nSave options:\n${save}`;
+type Run = Extract<AppCall, { op: "run" }>;
+
+async function ran(app: HeadlessSession, known: Catalog, call: Run): Promise<string> {
+	const { command, args = {}, files } = call;
+	const given = files === undefined ? args : { ...args, files };
+	const result = await app.run(command, given).catch((error: unknown) => {
+		throw new Error(helped(known, app.commands(), command, problem(error)));
+	});
+	return [shown(result), ignored(known, command, given)].filter(Boolean).join("\n");
 }
 
 async function answered(call: AppCall): Promise<string | AppFile> {
-	if (call.op === "about") return shown(await about());
-	if (call.op === "describe") return shown(await described(call.commands));
-	const app = await session();
+	const [known, app] = await Promise.all([catalog(), session()]);
 	switch (call.op) {
+		case "about":
+			return about(known, app.commands());
+		case "describe":
+			return shown(describeAll(known, app.commands(), call.commands));
 		case "commands":
-			return shown(list(await catalog(), app.commands(), call.search ?? ""));
+			return listed(known, app.commands(), call.search ?? "", MOST_LISTED);
 		case "run":
-			return shown(
-				await app.run(
-					call.command,
-					call.files === undefined ? call.args : { ...call.args, files: call.files },
-				),
-			);
+			return ran(app, known, call);
 		case "state":
 			return stateText(await app.state(), call.path);
 		case "open":

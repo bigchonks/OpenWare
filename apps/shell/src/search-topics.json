@@ -1,6 +1,7 @@
 [
 	{
 		"id": "audio",
+		"label": "Audio",
 		"terms": ["audio", "sound", "music", "podcast", "waveform", "mp3", "wav", "flac", "recording"],
 		"hints": [
 			"song",
@@ -59,6 +60,7 @@
 	},
 	{
 		"id": "pdf",
+		"label": "PDF",
 		"terms": ["pdf"],
 		"hints": [
 			"merge",
@@ -106,6 +108,7 @@
 	},
 	{
 		"id": "image",
+		"label": "Images",
 		"terms": ["image", "photo", "picture", "raster", "png", "jpg", "jpeg", "webp", "bitmap"],
 		"hints": [
 			"crop",
@@ -161,6 +164,7 @@
 	},
 	{
 		"id": "design",
+		"label": "Design",
 		"terms": ["vector", "svg", "illustration", "logo"],
 		"hints": [
 			"design",
@@ -200,6 +204,7 @@
 	},
 	{
 		"id": "video",
+		"label": "Video",
 		"terms": ["video", "movie", "film", "mp4", "mov", "webm", "mkv", "footage"],
 		"hints": [
 			"trim",
@@ -247,6 +252,7 @@
 	},
 	{
 		"id": "documents",
+		"label": "Documents",
 		"terms": ["document", "docx", "word processor", "rich text", "rtf", "odt"],
 		"hints": [
 			"write",
@@ -287,6 +293,7 @@
 	},
 	{
 		"id": "spreadsheets",
+		"label": "Spreadsheets",
 		"terms": ["spreadsheet", "xlsx", "csv", "worksheet"],
 		"hints": [
 			"table",
@@ -324,6 +331,7 @@
 	},
 	{
 		"id": "presentations",
+		"label": "Presentations",
 		"terms": ["presentation", "slides", "slideshow", "pptx"],
 		"hints": ["slide", "deck", "pitch", "ppt", "speaker"],
 		"software": [
@@ -347,6 +355,7 @@
 	},
 	{
 		"id": "notes",
+		"label": "Notes",
 		"terms": [
 			"notes",
 			"markdown",
@@ -391,6 +400,7 @@
 	},
 	{
 		"id": "archives",
+		"label": "Archives",
 		"terms": ["zip", "archive", "unzip", "rar", "7z", "tar"],
 		"hints": ["compress", "compression", "decompress", "extract", "gzip", "unpack"],
 		"software": [
@@ -407,6 +417,7 @@
 	},
 	{
 		"id": "diagrams",
+		"label": "Diagrams",
 		"terms": ["diagram", "flowchart", "whiteboard", "mind map", "mindmap"],
 		"hints": ["uml", "org chart", "brainstorm", "sticky", "graph"],
 		"software": [
@@ -432,6 +443,7 @@
 	},
 	{
 		"id": "3d",
+		"label": "3D",
 		"terms": ["3d", "cad", "mesh", "stl", "modeling", "modelling"],
 		"hints": ["sculpt", "blueprint", "floor plan", "gltf", "obj", "render"],
 		"software": [
@@ -458,6 +470,7 @@
 	},
 	{
 		"id": "capture",
+		"label": "Screen capture",
 		"terms": ["screenshot", "screen capture", "screen recorder", "screen recording"],
 		"hints": ["capture", "snip", "screencast"],
 		"software": [
@@ -475,6 +488,7 @@
 	},
 	{
 		"id": "convert",
+		"label": "Converters",
 		"terms": ["convert", "converter", "conversion"],
 		"hints": ["format", "formats", "export", "transcode"],
 		"software": [
@@ -491,6 +505,7 @@
 	},
 	{
 		"id": "ebooks",
+		"label": "E-books",
 		"terms": ["ebook", "epub", "mobi"],
 		"hints": ["book", "reader", "kindle"],
 		"software": [

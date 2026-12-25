@@ -171,13 +171,6 @@
 	font-size: var(--openware-font-size-sm);
 }
 
-.catalog-chips {
-	min-inline-size: 0;
-	margin: 0 0 var(--openware-space-5);
-	padding: 0;
-	border: 0;
-}
-
 @media (max-width: 719.98px) {
 	.catalog__header {
 		margin-block-end: var(--openware-space-8);

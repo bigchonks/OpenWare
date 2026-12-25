@@ -121,6 +121,24 @@ describe("the chat completions style", () => {
 		await expect(ask(SETTINGS, [{ role: "user", text: "Hi" }])).rejects.toThrow("Overloaded");
 	});
 
+	it("asks for quick answers, unless the owner's settings say otherwise", async () => {
+		const answer = [delta({ content: "Hi" }, "stop")];
+		const body = async (change: Partial<AssistantSettings>) => {
+			answerWith(answer);
+			await ask({ ...SETTINGS, ...change }, [{ role: "user", text: "Hi" }]);
+			const last = sent.at(-1);
+			return [last?.body.reasoning_effort, new Headers(last?.init.headers).get("X-GM-Routing")];
+		};
+		expect(await body({})).toEqual(["low", "fastest"]);
+		expect(await body({ settings: { reasoning_effort: "high" } })).toEqual(["high", "fastest"]);
+		expect(await body({ settings: { reasoning_effort: null } })).toEqual([undefined, "fastest"]);
+		expect(await body({ settings: { thinking: { type: "disabled" } } })).toEqual([
+			undefined,
+			"fastest",
+		]);
+		expect(await body({ model: "other", url: "https://api.test/v1" })).toEqual([undefined, null]);
+	});
+
 	it("merges the owner's request settings, where null removes a field", async () => {
 		answerWith([delta({ content: "ok" }, "stop")]);
 		const settings = { thinking: { type: "disabled" }, stream_options: null };

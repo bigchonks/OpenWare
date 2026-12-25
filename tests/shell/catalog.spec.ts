@@ -29,21 +29,19 @@ test("the result count is announced politely", async ({ page }) => {
 	await expect(page.getByLabel("Search apps")).toBeFocused();
 });
 
-test("category chips filter the apps by project", async ({ page }) => {
+test("tags filter the apps, and the chosen one stays in the address", async ({ page }) => {
 	await page.goto("/apps");
-	const chips = page.getByRole("group", { name: "Category" });
+	const chips = page.getByRole("group", { name: "Tags" });
 	await expect(chips.getByRole("button").first()).toHaveText("All");
 	await expect(chips.getByRole("button", { name: "All" })).toHaveAttribute("aria-pressed", "true");
 
-	await chips.getByRole("button", { name: "PDF toolkit" }).click();
-	await expect(chips.getByRole("button", { name: "PDF toolkit" })).toHaveAttribute(
-		"aria-pressed",
-		"true",
-	);
+	await chips.getByRole("button", { name: "PDF" }).click();
+	await expect(chips.getByRole("button", { name: "PDF" })).toHaveAttribute("aria-pressed", "true");
 	await expect(chips.getByRole("button", { name: "All" })).toHaveAttribute("aria-pressed", "false");
 	await expect(page.getByRole("main").locator('[aria-live="polite"]')).toHaveText(/^1 app\b/);
 	await expect(appLink(page, "PDF toolkit")).toBeVisible();
 	await expect(appLink(page, "Example")).toHaveCount(0);
+	await expect(page).toHaveURL(/\/apps\?tag=pdf$/);
 
 	await chips.getByRole("button", { name: "All" }).click();
 	await expect(chips.getByRole("button", { name: "All" })).toHaveAttribute("aria-pressed", "true");

@@ -18,6 +18,9 @@ const WINDOW: &str = " You are working in the window the person has open: what y
 /// The most text a tool call returns: more would crowd out the rest of an agent's context.
 const MOST_TEXT: usize = 20_000;
 
+/// A longer list of commands has their ids alone.
+const MOST_LISTED: usize = 8_000;
+
 fn tools(catalog: &Catalog, window: bool) -> Value {
     let object = |properties: Value, required: Value| json!({"type": "object", "properties": properties, "required": required});
     let save = format!(
@@ -27,7 +30,7 @@ fn tools(catalog: &Catalog, window: bool) -> Value {
     let mut tools = json!([
         {
             "name": "commands",
-            "description": "Lists the tool's commands, one to a line: the id, then what it does. Give words to list only the commands with every one of them in their id or summary.",
+            "description": "Lists the tool's commands, one to a line: the id, then what it does. Give words to list only the commands with every one of them in their id or summary. A long list has the ids alone, by area.",
             "inputSchema": object(json!({"search": {"type": "string", "description": "Words to look for, such as fade or export"}}), json!([])),
         },
         {
@@ -110,25 +113,28 @@ fn said(
     match name {
         "commands" => {
             let implemented = session.commands().unwrap_or_default();
-            shown(&json!(catalog.list(
-                &implemented,
-                given["search"].as_str().unwrap_or_default()
-            )))
+            let search = given["search"].as_str().unwrap_or_default();
+            Ok(catalog.listed(&implemented, search, MOST_LISTED))
         }
         "describe" => {
             let ids = given["commands"]
                 .as_array()
                 .ok_or("commands is a list of command ids")?;
-            let texts = ids.iter().map(|id| {
-                let id = id.as_str().unwrap_or_default();
-                catalog.describe(id).ok_or(format!("{id} is not a command"))
-            });
-            Ok(texts.collect::<Result<Vec<_>, _>>()?.join("\n\n"))
+            let ids: Vec<&str> = ids.iter().filter_map(Value::as_str).collect();
+            catalog.describe_all(&session.commands().unwrap_or_default(), &ids)
         }
         "open" => shown(&session.open(&given["files"])?),
         "run" => {
             let command = given["command"].as_str().ok_or("command is a command id")?;
-            shown(&session.run(command, &given["args"])?)
+            let ran = session.run(command, &given["args"]).map_err(|problem| {
+                let implemented = session.commands().unwrap_or_default();
+                catalog.helped(&implemented, command, &problem)
+            })?;
+            let text = shown(&ran)?;
+            Ok(match catalog.ignored(command, &given["args"]) {
+                Some(note) => format!("{text}\n{note}"),
+                None => text,
+            })
         }
         "state" => shown(&part(&session.state()?, &given["path"])?),
         "save" => {

@@ -2,7 +2,6 @@ import { createStore, produce, reconcile, type SetStoreFunction } from "solid-js
 
 export type Part =
 	| { kind: "text"; text: string }
-	| { kind: "action"; label: string; state: "working" | "done" | "failed" }
 	| { kind: "question"; id: number; text: string; answer: "waiting" | "allowed" | "declined" };
 
 /** One request of the person, and what the assistant wrote and did for it, in order. */
@@ -11,6 +10,8 @@ export interface Turn {
 	request: string;
 	files: string[];
 	parts: Part[];
+	/** What the assistant is doing, in words, while it writes nothing. Empty while it writes. */
+	doing: string;
 	state: "working" | "done" | "stopped" | "failed";
 	/** Why it failed, in words for the person. */
 	problem: string;
@@ -18,12 +19,13 @@ export interface Turn {
 	final: boolean;
 }
 
+export const THINKING = "Thinking";
+
 /** Ends what a stopped turn was in the middle of. */
 export function settle(turn: Turn): void {
 	if (turn.state === "working") turn.state = "stopped";
 	for (const part of turn.parts) {
 		if (part.kind === "question" && part.answer === "waiting") part.answer = "declined";
-		if (part.kind === "action" && part.state === "working") part.state = "failed";
 	}
 }
 
@@ -47,31 +49,32 @@ export class Transcript {
 
 	start(request: string, files: string[]): void {
 		this.numbers += 1;
-		const turn = { id: this.numbers, request, files, parts: [], problem: "", final: false };
+		const turn = {
+			id: this.numbers,
+			request,
+			files,
+			parts: [],
+			doing: THINKING,
+			problem: "",
+			final: false,
+		};
 		this.set(this.turns.length, { ...turn, state: "working" });
 	}
 
 	write(text: string): void {
 		this.change((turn) => {
 			const part = turn.parts.at(-1);
-			if (part?.kind === "text") part.text += text;
+			const goesOn = turn.doing === "";
+			turn.doing = "";
+			if (goesOn && part?.kind === "text") part.text += text;
 			else turn.parts.push({ kind: "text", text });
 		});
 	}
 
-	/** Shows what is being done. Doing more of the same goes on in the same line. */
-	act(label: string): void {
+	/** Says what is being done, in place of what was said before. */
+	act(doing: string): void {
 		this.change((turn) => {
-			const part = turn.parts.at(-1);
-			if (part?.kind === "action" && part.label === label) part.state = "working";
-			else turn.parts.push({ kind: "action", label, state: "working" });
-		});
-	}
-
-	acted(state: "done" | "failed"): void {
-		this.change((turn) => {
-			const part = turn.parts.findLast((entry) => entry.kind === "action");
-			if (part?.kind === "action") part.state = state;
+			turn.doing = doing;
 		});
 	}
 

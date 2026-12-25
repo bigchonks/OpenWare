@@ -26,7 +26,7 @@ use crate::model::session::{Activity, Own, Session, View};
 
 const ICON: &[u8] = include_bytes!("../assets/logo-128.rgba");
 const ICON_SIDE: u32 = 128;
-const SIZE: (u32, u32) = (980, 680);
+const SIZE: (u32, u32) = (1120, 740);
 /// How often the platform is asked again while the window is open.
 const REFRESH: Duration = Duration::from_secs(30 * 60);
 /// How often it is looked which apps are open.

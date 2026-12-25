@@ -169,7 +169,7 @@
 	margin-block-start: var(--openware-space-1);
 }
 
-.assistant-action {
+.assistant-doing {
 	display: flex;
 	align-items: center;
 	gap: var(--openware-space-2);
@@ -177,18 +177,10 @@
 	font-size: var(--openware-font-size-sm);
 }
 
-.assistant-action > :is(.icon, .spinner) {
+.assistant-doing > .spinner {
 	flex: none;
 	inline-size: 14px;
 	block-size: 14px;
-}
-
-.assistant-action[data-state="done"] > .icon {
-	color: var(--openware-success);
-}
-
-.assistant-action[data-state="failed"] > .icon {
-	color: var(--openware-warning);
 }
 
 .assistant-question {
