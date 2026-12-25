@@ -3,7 +3,7 @@ import { createSignal } from "solid-js";
 import { optionalFlag, optionalText, transparencyOf } from "../../model/arguments.ts";
 import type { Arguments, Command, Commands } from "../../model/command.ts";
 import { currentSlide } from "../../model/document.ts";
-import { fontArgument } from "../../model/fonts.ts";
+import { fontArgument, namedFont } from "../../model/fonts.ts";
 import {
 	type FormatChange,
 	formatsNow,
@@ -23,9 +23,6 @@ import { stepSize } from "./logic/step-size.ts";
 export const SIZES: readonly number[] = [
 	8, 9, 10, 10.5, 11, 12, 14, 16, 18, 20, 24, 28, 32, 36, 40, 44, 48, 54, 60, 66, 72, 80, 88, 96,
 ];
-
-/** The names that stand for the theme's fonts, with what a:latin calls them. */
-const THEME_FONTS = { "+Heading": "mj", "+Body": "mn" } as const;
 
 const SMALLEST = 1;
 const LARGEST = 4000;
@@ -106,9 +103,7 @@ function toggleCommand(toggle: Toggle): Command {
 }
 
 function setFont(args: Arguments): void {
-	const name = fontArgument(args);
-	const theme = name === "+Heading" || name === "+Body" ? THEME_FONTS[name] : undefined;
-	const font = theme === undefined ? { name } : { theme };
+	const font = namedFont(fontArgument(args));
 	formatText((properties) => withFont(properties, font));
 }
 

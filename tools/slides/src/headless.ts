@@ -14,6 +14,7 @@ import { exportPdf } from "./features/export-pdf/state.ts";
 import { commands as fill } from "./features/fill/state.ts";
 import { commands as find } from "./features/find/state.ts";
 import { commands as font, fontState, resetColours } from "./features/font/state.ts";
+import { commands as fontDialog, pressedOffsets } from "./features/font-dialog/state.ts";
 import { commands as formatPane } from "./features/format-pane/state.ts";
 import { commands as group } from "./features/group/state.ts";
 import { commands as highlight, pressedEffects } from "./features/highlight/state.ts";
@@ -117,6 +118,7 @@ const COMMANDS = new Map<string, Command>(
 		...layouts,
 		...text,
 		...font,
+		...fontDialog,
 		...textCase,
 		...highlight,
 		...paragraph,
@@ -198,7 +200,13 @@ function state(): SlidesSessionState {
 			return showState();
 		},
 		fontBoxes,
-		pressed: [...pressed, ...pressedEffects(), ...pressedAlignments(), ...pressedLists()],
+		pressed: [
+			...pressed,
+			...pressedOffsets(),
+			...pressedEffects(),
+			...pressedAlignments(),
+			...pressedLists(),
+		],
 	};
 }
 

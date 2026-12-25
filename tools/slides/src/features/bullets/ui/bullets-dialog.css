@@ -16,20 +16,10 @@
 	gap: var(--openware-space-4);
 }
 
-.bullets-dialog__colour,
 .bullets-dialog__others {
 	display: flex;
 	align-items: center;
 	gap: var(--openware-space-2);
-}
-
-/* A swatch is its colour, which forced colours would hide. */
-.bullets-dialog__swatch {
-	inline-size: 1.5rem;
-	block-size: 1.5rem;
-	border: 1px solid var(--openware-border-strong);
-	border-radius: var(--openware-radius-small);
-	forced-color-adjust: none;
 }
 
 .bullets-dialog__character {

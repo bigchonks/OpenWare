@@ -4,6 +4,7 @@ import type { PathPoint } from "./outline-path.ts";
 import { rectanglePath, type SheetCanvas } from "./sheet-canvas.ts";
 import type { DrawnText } from "./text.ts";
 import { type LaidLine, layOutText, pictureTop } from "./text-layout.ts";
+import { drawTextRules } from "./text-rules.ts";
 
 /** The box that a text is in, in points. */
 export interface TextBox {
@@ -35,25 +36,13 @@ const BLURRED: readonly PathPoint[] = [
 /** The share of the box's free height that lies above the text. */
 const FREE_ABOVE: Readonly<Record<string, number>> = { ctr: 0.5, b: 1 };
 
-function drawRule(
-	canvas: SheetCanvas,
-	{ x, width, face, format }: PlacedPiece,
-	middle: number,
-): void {
-	const { underlineThickness, unitsPerEm } = face.font;
-	const height = (Math.max(underlineThickness, unitsPerEm / 20) / unitsPerEm) * format.size;
-	const area = { left: x, top: middle - height / 2, width, height, isPage: false };
-	const path = rectanglePath(area.left, area.top, width, height);
-	canvas.fill(path, { colour: format.colour, gradient: null }, area);
-}
-
 /** Fills the room of a piece on its line with its highlight, as high as its font reaches. */
 function drawHighlight(canvas: SheetCanvas, piece: PlacedPiece, baseline: number): void {
 	const { x: left, width, face, format } = piece;
 	if (format.highlight === null) return;
 	const { ascent, descent, unitsPerEm } = face.font;
-	const top = baseline - (ascent / unitsPerEm) * format.size;
-	const height = ((ascent - descent) / unitsPerEm) * format.size;
+	const top = baseline - (ascent / unitsPerEm) * format.lineSize;
+	const height = ((ascent - descent) / unitsPerEm) * format.lineSize;
 	const area = { left, top, width, height, isPage: false };
 	const path = rectanglePath(left, top, width, height);
 	canvas.fill(path, { colour: format.highlight, gradient: null }, area);
@@ -74,12 +63,10 @@ function drawShadow(canvas: SheetCanvas, piece: PlacedPiece, baseline: number): 
 }
 
 async function drawPiece(canvas: SheetCanvas, piece: PlacedPiece, baseline: number): Promise<void> {
-	drawShadow(canvas, piece, baseline);
-	await canvas.text(piece, piece.x, baseline);
-	const { format, face } = piece;
-	const ems = (units: number) => (units / face.font.unitsPerEm) * format.size;
-	if (format.isUnderlined) drawRule(canvas, piece, baseline - ems(face.font.underlinePosition));
-	if (format.isStruck) drawRule(canvas, piece, baseline - ems(face.font.xHeight) / 2);
+	const own = baseline - piece.format.raise;
+	drawShadow(canvas, piece, own);
+	await canvas.text(piece, piece.x, own);
+	drawTextRules(canvas, piece, own);
 }
 
 async function drawBulletPicture(canvas: SheetCanvas, line: LaidLine): Promise<void> {

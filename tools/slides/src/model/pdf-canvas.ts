@@ -20,6 +20,7 @@ import {
 	type PDFPage,
 	popGraphicsState,
 	pushGraphicsState,
+	setCharacterSpacing,
 	setDashPattern,
 	setFillingRgbColor,
 	setFontAndSize,
@@ -261,6 +262,7 @@ export class PdfCanvas implements SheetCanvas {
 			setFillingRgbColor(...rgbOf(format.colour.hex)),
 			beginText(),
 			setFontAndSize(name, format.size),
+			setCharacterSpacing(format.spacing),
 			// Letters count up from their baseline.
 			setTextMatrix(1, 0, 0, -1, x, y),
 			showText(font.encodeText(text)),
@@ -283,7 +285,7 @@ export class PdfCanvas implements SheetCanvas {
 			this.trace(letterOutline(glyph));
 			this.add(
 				PDFOperator.of(PDFOperatorNames.FillNonZero),
-				concatTransformationMatrix(1, 0, 0, 1, glyph.advanceWidth, 0),
+				concatTransformationMatrix(1, 0, 0, 1, glyph.advanceWidth + format.spacing / size, 0),
 			);
 		}
 		this.add(popGraphicsState());

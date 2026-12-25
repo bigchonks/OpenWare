@@ -36,8 +36,33 @@ interface LevelLayout {
 	readonly bullet: DrawnBullet;
 }
 
+/** How letters are placed and shaped, besides by their font. */
+interface LetterLook {
+	/** How far they are raised above the line, or lowered below it where negative, in percent of their size. */
+	readonly offset: number;
+	/** Whether small letters are drawn as capitals, and those smaller than the others or as large. */
+	readonly caps: "none" | "small" | "all";
+	/** Whether all letters are to be as high as each other. */
+	readonly isLevel: boolean;
+	/** What is added after each character, in points. */
+	readonly spacing: number;
+	/** The smallest size whose letters are kerned, in points, or 0 for text that is not. */
+	readonly kerning: number;
+}
+
+/** The look of letters that nothing gives any. */
+export const USUAL_LETTERS: LetterLook = {
+	offset: 0,
+	caps: "none",
+	isLevel: false,
+	spacing: 0,
+	kerning: 0,
+};
+
 /** The formatting that text shows, as the state tells it, with what else drawing it takes. */
-export interface TextFormat extends SlidesTextFormat {
+export interface TextFormat extends SlidesTextFormat, LetterLook {
+	/** The colour of its underline, or null for the text's own. */
+	readonly underlineColour: SlidesColour | null;
 	/** The colour behind it, or null for text that is not highlighted. */
 	readonly highlight: SlidesColour | null;
 	readonly shadow: TextShadow | null;
@@ -142,11 +167,39 @@ function plainFormat(context: DrawingContext): TextFormat {
 		size: DEFAULT_SIZE,
 		bold: false,
 		italic: false,
+		...USUAL_LETTERS,
 		underline: "none",
+		underlineColour: null,
 		strike: "noStrike",
 		colour: themeColour("tx1", context),
 		highlight: null,
 		shadow: null,
+	};
+}
+
+/** The colour that run properties give the underline: null for the text's own, or undefined where they give none. */
+function underlineColour(
+	source: XmlElement,
+	context: DrawingContext,
+): SlidesColour | null | undefined {
+	if (findChild(source, "a:uFillTx") !== undefined) return null;
+	return colourInside(findChild(source, "a:uFill/a:solidFill"), context);
+}
+
+function readCaps(properties: readonly XmlElement[], usual: LetterLook["caps"]) {
+	const caps = firstAttribute(properties, "cap");
+	return caps === "none" || caps === "small" || caps === "all" ? caps : usual;
+}
+
+/** The look of letters that run properties give, the closest first, or `usual` where they give none. */
+function readLetters(properties: readonly XmlElement[], usual: LetterLook): LetterLook {
+	const isLevel = firstFound(properties, (each) => booleanAttribute(each, "normalizeH"));
+	return {
+		offset: firstNumber(properties, "baseline", usual.offset * 1000) / 1000,
+		caps: readCaps(properties, usual.caps),
+		isLevel: isLevel ?? usual.isLevel,
+		spacing: firstNumber(properties, "spc", usual.spacing * 100) / 100,
+		kerning: firstNumber(properties, "kern", usual.kerning * 100) / 100,
 	};
 }
 
@@ -162,13 +215,16 @@ export function readFormat(
 	);
 	const isOn = (name: "b" | "i") => firstFound(properties, (each) => booleanAttribute(each, name));
 	const effects = firstFound(properties, (each) => findChild(each, "a:effectLst"));
+	const underlined = firstFound(properties, (each) => underlineColour(each, context));
 	const links = findChild(properties[0], "a:hlinkClick") !== undefined;
 	return {
 		font: typeface === undefined ? usual.font : fontName(typeface, context.theme),
 		size: firstNumber(properties, "sz", usual.size * 100) / 100,
 		bold: isOn("b") ?? usual.bold,
 		italic: isOn("i") ?? usual.italic,
+		...readLetters(properties, usual),
 		underline: firstAttribute(properties, "u") ?? usual.underline,
+		underlineColour: underlined === undefined ? usual.underlineColour : underlined,
 		strike: firstAttribute(properties, "strike") ?? usual.strike,
 		colour: firstFound(properties, (each) => textColour(each, context)) ?? usual.colour,
 		highlight:

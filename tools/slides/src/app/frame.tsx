@@ -15,6 +15,12 @@ import { ExportPdfDialog, openExportPdf } from "../features/export-pdf/index.ts"
 import { fillShown } from "../features/fill/index.ts";
 import { FindDialog, openFind } from "../features/find/index.ts";
 import { ColoursDialog } from "../features/font/index.ts";
+import {
+	CHARACTER_SPACINGS,
+	FontDialog,
+	openFontDialog,
+	spacingShown,
+} from "../features/font-dialog/index.ts";
 import { HIGHLIGHTS, NO_COLOUR } from "../features/highlight/index.ts";
 import { NewPresentationDialog, newFromDialog } from "../features/new-from/index.ts";
 import { focusNotes } from "../features/notes/index.ts";
@@ -386,6 +392,8 @@ function textActions(
 		underline: toggle(t("font.underline"), "text.underline", "Ctrl+U"),
 		strikethrough: toggle(t("font.strikethrough"), "text.strikethrough"),
 		shadow: toggle(t("highlight.shadow"), "text.shadow"),
+		superscript: toggle(t("font.superscript"), "text.superscript", "Ctrl+Shift+="),
+		subscript: toggle(t("font.subscript"), "text.subscript", "Ctrl+Shift+-"),
 		increase: action(t("font.increase-size"), "text.increase-size", "Ctrl+Shift+>"),
 		decrease: action(t("font.decrease-size"), "text.decrease-size", "Ctrl+Shift+<"),
 	};
@@ -396,6 +404,36 @@ function textActions(
 		increase: action(t("list.increase-level"), "paragraph.increase-level", "Alt+Shift+Right"),
 	};
 	return { font, lists };
+}
+
+/** The action that opens the Font dialog. */
+function fontDialogAction(isDisabled: (command: string) => boolean): MenuAction {
+	return {
+		label: t("format.font"),
+		shortcut: "Ctrl+T",
+		disabled: isDisabled("format.font"),
+		run: () => openFontDialog("font"),
+	};
+}
+
+/** The spaces between characters that Format > Character Spacing offers, and the dialog for any other. */
+function characterSpacingMenu(
+	{ session }: Host,
+	isDisabled: (command: string) => boolean,
+): Submenu {
+	const shown = spacingShown();
+	const spacings = CHARACTER_SPACINGS.map(({ name, points }) => ({
+		label: t(`character-spacing.${name}`),
+		checked: shown === points,
+		isChoice: true,
+		run: () => runCommand(session, "text.character-spacing", { spacing: name }),
+	}));
+	const more = { label: t("character-spacing.more"), run: () => openFontDialog("spacing") };
+	return {
+		label: t("character-spacing.title"),
+		disabled: isDisabled("text.character-spacing"),
+		items: [...spacings, more],
+	};
 }
 
 /** The ways to change the case of text and to clear its formatting. No menu shows `cycle`, which has a key alone. */
@@ -471,8 +509,8 @@ function highlightMenu({ session }: Host, isDisabled: (command: string) => boole
 	};
 }
 
-/** What Colour offers in the Bullets and Numbering dialog, whose bullets have the colour `current`, as #RRGGBB. */
-function bulletColours(current: string, choose: (colour: string) => void): MenuEntry[] {
+/** What the button of a colour offers in a dialog, where the colour is `current` now, as #RRGGBB. */
+function dialogColours(current: string, choose: (colour: string) => void): MenuEntry[] {
 	const request = () =>
 		requestColour({
 			tool: "dialog",
@@ -894,31 +932,29 @@ function shapeMenus(host: Host, isDisabled: (command: string) => boolean): MenuE
 	];
 }
 
-/** The actions that format text and shapes. */
-interface FormatActions {
-	readonly text: ReturnType<typeof textActions>;
-	readonly cases: ReturnType<typeof caseActions>;
-	readonly alignments: ReturnType<typeof alignmentActions>;
-	readonly paints: PaintMenus;
-}
-
 /** What the Format menu offers, from the actions that the toolbars show too. */
 function formatMenu(
 	host: Host,
-	{ text, cases, alignments, paints }: FormatActions,
+	actions: Pick<
+		ReturnType<typeof frameActions>,
+		"fontDialog" | "text" | "cases" | "alignments" | "paints"
+	>,
 	isDisabled: (command: string) => boolean,
 ): MenuEntry[] {
 	const hasNoText = isDisabled("text.font");
+	const [text, cases] = [actions.text(), actions.cases()];
 	return [
+		actions.fontDialog(),
 		{ label: t("font.text"), disabled: hasNoText, items: Object.values(text.font) },
 		{ label: t("font.colour"), disabled: hasNoText, items: fontColours(host) },
 		highlightMenu(host, isDisabled),
+		characterSpacingMenu(host, isDisabled),
 		cases.change,
 		cases.clear,
-		...paragraphMenus(host, Object.values(alignments), isDisabled("format.paragraph")),
+		...paragraphMenus(host, Object.values(actions.alignments()), isDisabled("format.paragraph")),
 		...galleryMenus(host, isDisabled("paragraph.bullets")),
 		...listMenu(text.lists, isDisabled("format.bullets-numbering")),
-		...shapeFormats(host, paints, isDisabled),
+		...shapeFormats(host, actions.paints(), isDisabled),
 	];
 }
 
@@ -1396,6 +1432,18 @@ function Dialogs(props: { host: Host }) {
 			<SendProgressDialog onClosed={focusText} />
 			<ColoursDialog />
 			<ParagraphDialog session={props.host.session} onClosed={focusText} />
+			<FontDialog
+				session={props.host.session}
+				colourMenu={({ label, current, disabled, choose }) => (
+					<MenuButton
+						label={label}
+						hasArrow
+						disabled={disabled}
+						entries={dialogColours(current, choose)}
+					/>
+				)}
+				onClosed={focusEdited}
+			/>
 			<InsertTableDialog session={props.host.session} onClosed={focusText} />
 			<SlideSizeDialog session={props.host.session} onClosed={focusText} />
 			<ZoomDialog session={props.host.session} onClosed={focusText} />
@@ -1403,7 +1451,7 @@ function Dialogs(props: { host: Host }) {
 				openware={props.host.openware}
 				session={props.host.session}
 				colourMenu={(current, choose) => (
-					<MenuButton label={t("list.colour")} hasArrow entries={bulletColours(current, choose)} />
+					<MenuButton label={t("list.colour")} hasArrow entries={dialogColours(current, choose)} />
 				)}
 				onClosed={focusText}
 			/>
@@ -1555,6 +1603,7 @@ function frameActions(
 		slides: createMemo(() => slideActions(host, isDisabled)),
 		edits: createMemo(() => editActions(host, state().history, isDisabled)),
 		text: createMemo(() => textActions(host, pressed(), isDisabled)),
+		fontDialog: () => fontDialogAction(isDisabled),
 		cases: createMemo(() => caseActions(host, isDisabled)),
 		alignments: createMemo(() => alignmentActions(host, pressed(), isDisabled)),
 		arranging: createMemo(() => arrangeActions(host, isDisabled)),
@@ -1587,6 +1636,11 @@ function withoutUse(shortcut: Shortcut): Shortcut {
 	return { ...shortcut, disabled: true };
 }
 
+/** Whether the text of an object or the notes is being edited. */
+function isEditingText(): boolean {
+	return editedText() !== null || notesSelection() !== null;
+}
+
 /** Every key of the frame, none of which does anything while the show covers it. */
 function frameShortcuts(
 	host: Host,
@@ -1595,9 +1649,12 @@ function frameShortcuts(
 	isDisabled: (command: string) => boolean,
 ): Shortcut[] {
 	const { files, print, slides, edits, text, cases, alignments, arranging } = actions;
-	const { notes, zoom, show } = actions;
+	const { fontDialog, notes, zoom, show } = actions;
 	const keys = [
 		...actionsIn(files(), edits().finding, text().font, text().lists, alignments()),
+		// While text is edited this key is Subscript's, and Zoom In's otherwise.
+		...(isEditingText() ? [{ ...text().font.subscript, shortcut: "Ctrl+=" }] : []),
+		fontDialog(),
 		...frameKeys(host, { arranging: arranging(), edits: edits(), zoom: zoom() }, isDisabled),
 		...show().keys,
 		cases().cycle,
@@ -1616,14 +1673,8 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Slid
 	const state = createMemo(() => props.session.state());
 	const isDisabled = disabledTest(state);
 	const actions = frameActions(host, state, isDisabled);
-	const { files, print, slides, edits, text, cases, alignments, arranging, paints } = actions;
+	const { files, print, slides, edits, text, alignments, arranging, paints } = actions;
 	const { shapes, textBox, pictures, picture, notes, zoom, show } = actions;
-	const formats = () =>
-		formatMenu(
-			host,
-			{ text: text(), cases: cases(), alignments: alignments(), paints: paints() },
-			isDisabled,
-		);
 	// Which part of the workspace had the focus last, as opening a menu takes it away.
 	const [inThumbnails, setInThumbnails] = createSignal(false);
 	const selectAll = () => selectAllAction(host, inThumbnails(), isDisabled);
@@ -1639,7 +1690,7 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Slid
 						file: fileMenu(host, { files: files(), print: print() }, isDisabled),
 						edit: editMenu(edits(), selectAll()),
 						slide: Object.values(slides()),
-						format: formats(),
+						format: formatMenu(host, actions, isDisabled),
 						arrange: arrangeMenu(host, arranging(), state().alignTo, isDisabled),
 						insert: insertMenu(
 							{ shapes: shapes(), tables: tableItems(host) },

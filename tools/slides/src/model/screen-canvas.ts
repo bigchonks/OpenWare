@@ -174,7 +174,7 @@ class ScreenCanvas implements SheetCanvas {
 		context.scale(size, -size);
 		for (const glyph of face.font.layout(text, PLAIN_LETTERS).glyphs) {
 			context.fill(letterPath(glyph));
-			context.translate(glyph.advanceWidth, 0);
+			context.translate(glyph.advanceWidth + format.spacing / size, 0);
 		}
 		context.restore();
 	}

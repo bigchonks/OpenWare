@@ -1,6 +1,14 @@
 import { type LaidCharacter, type PlacedPiece, piecesOf, placedPieces } from "./laid-pieces.ts";
+import { offsetShare } from "./letter-sizes.ts";
 import { measureCharacters } from "./measured-text.ts";
-import type { DrawnParagraph, DrawnText, Spacing } from "./text.ts";
+import {
+	type DrawnParagraph,
+	type DrawnRun,
+	type DrawnText,
+	type Spacing,
+	type TextFormat,
+	USUAL_LETTERS,
+} from "./text.ts";
 import { faceOf, type TextFace } from "./text-faces.ts";
 import { textLines } from "./text-lines.ts";
 
@@ -81,21 +89,37 @@ function sum(widths: readonly { readonly width: number }[]): number {
 	return widths.reduce((total, { width }) => total + width, 0);
 }
 
+/** How the letters of a run are drawn that are as large as its capitals. */
+function pieceFormat(run: TextFormat, scale: number): LaidCharacter["format"] {
+	const lineSize = run.size * scale;
+	const size = lineSize * offsetShare(run.offset);
+	return {
+		size,
+		ruleSize: size,
+		lineSize,
+		raise: (run.offset / 100) * lineSize,
+		spacing: run.spacing * scale,
+		colour: run.colour,
+		underline: run.underline,
+		underlineColour: run.underlineColour,
+		strike: run.strike,
+		highlight: run.highlight,
+		shadow: run.shadow,
+	};
+}
+
+/** A run's characters with how they are drawn: in one format, and small capitals in another. */
+async function runCharacters(run: DrawnRun, scale: number): Promise<LaidCharacter[]> {
+	const measured = await measureCharacters(run.text, run, scale);
+	const large = pieceFormat(run, scale);
+	const least = measured.reduce((smallest, { size }) => Math.min(smallest, size), large.size);
+	const small = { ...large, size: least };
+	return measured.map((each) => ({ ...each, format: each.size < large.size ? small : large }));
+}
+
 /** The characters of a paragraph's runs, each with the formatting of its run. */
 async function charactersOf({ runs }: LayoutParagraph, scale: number): Promise<LaidCharacter[]> {
-	const laid = runs.map(async (run) => {
-		const size = run.size * scale;
-		const format = {
-			size,
-			colour: run.colour,
-			isUnderlined: run.underline !== "none",
-			isStruck: run.strike !== "noStrike",
-			highlight: run.highlight,
-			shadow: run.shadow,
-		};
-		const measured = await measureCharacters(run.text, run, size);
-		return measured.map((each, at) => ({ ...each, text: run.text.charAt(at), format }));
-	});
+	const laid = runs.map((run) => runCharacters(run, scale));
 	return (await Promise.all(laid)).flat();
 }
 
@@ -105,13 +129,22 @@ async function labelOf(paragraph: LayoutParagraph, scale: number): Promise<Label
 	const [first] = runs;
 	if (first === undefined || (label === "" && bullet.image === null)) return null;
 	const { unit, value } = bullet.size;
-	const size = (unit === "points" ? value : (value / 100) * first.size) * scale;
-	const colour = bullet.colour ?? first.colour;
-	const unmarked = { isUnderlined: false, isStruck: false, highlight: null, shadow: null };
-	const format = { size, colour, ...unmarked };
-	const plain = { font: bullet.font ?? first.font, bold: false, italic: false };
-	const measured = bullet.image === null ? await measureCharacters(label, plain, size) : [];
-	const characters = measured.map((each, at) => ({ ...each, text: label.charAt(at), format }));
+	const plain: DrawnRun = {
+		...USUAL_LETTERS,
+		text: label,
+		size: unit === "points" ? value : (value / 100) * first.size,
+		font: bullet.font ?? first.font,
+		bold: false,
+		italic: false,
+		underline: "none",
+		underlineColour: null,
+		strike: "noStrike",
+		colour: bullet.colour ?? first.colour,
+		highlight: null,
+		shadow: null,
+	};
+	const size = plain.size * scale;
+	const characters = bullet.image === null ? await runCharacters(plain, scale) : [];
 	const least = bullet.image === null ? 0 : size;
 	const width = Math.max(-indent, least, sum(characters));
 	return { characters, picture: bullet.image, size, width };
@@ -132,7 +165,7 @@ function lineReach(
 ): { above: number; below: number } {
 	let { above, below } = reachOf(usual, size, spacing);
 	for (const { face, format } of characters) {
-		const reach = reachOf(face, format.size, spacing);
+		const reach = reachOf(face, format.lineSize, spacing);
 		above = Math.max(above, reach.above);
 		below = Math.max(below, reach.below);
 	}
@@ -188,7 +221,7 @@ async function looseParagraph(
 	const label = await labelOf(paragraph, scale);
 	const usual = await faceOf(paragraph.end);
 	const measured = {
-		text: characters.map(({ text }) => text).join(""),
+		text: paragraph.runs.map(({ text }) => text).join(""),
 		widths: characters.map(({ width }) => width),
 		align: "l",
 		marginLeft: paragraph.marginLeft,

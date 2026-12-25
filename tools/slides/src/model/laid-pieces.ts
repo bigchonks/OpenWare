@@ -5,11 +5,23 @@ import type { TextShadow } from "./text-shadow.ts";
 
 /** How a stretch of text is drawn. */
 interface PieceFormat {
-	/** In points, as drawn. */
+	/** The size of its letters in points, as drawn. */
 	readonly size: number;
+	/** The size that its lines are drawn for, which small capitals share with the others. */
+	readonly ruleSize: number;
+	/** The size that its line of text is as high as, which raised text shares with the rest. */
+	readonly lineSize: number;
+	/** How far above the line it is drawn, in points. */
+	readonly raise: number;
+	/** What is added after each character, in points. */
+	readonly spacing: number;
 	readonly colour: SlidesColour;
-	readonly isUnderlined: boolean;
-	readonly isStruck: boolean;
+	/** none, or the underline's style as a:rPr's u names it. */
+	readonly underline: string;
+	/** The colour of its underline, or null for the text's own. */
+	readonly underlineColour: SlidesColour | null;
+	/** noStrike, sngStrike or dblStrike. */
+	readonly strike: string;
 	/** The colour behind it, if any. */
 	readonly highlight: SlidesColour | null;
 	readonly shadow: TextShadow | null;
@@ -17,7 +29,6 @@ interface PieceFormat {
 
 /** A character of a line, with how it is drawn. */
 export interface LaidCharacter extends MeasuredCharacter {
-	readonly text: string;
 	readonly format: PieceFormat;
 }
 

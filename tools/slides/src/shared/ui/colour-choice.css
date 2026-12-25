@@ -1,0 +1,15 @@
+.colour-choice {
+	display: flex;
+	align-items: center;
+	gap: var(--openware-space-2);
+}
+
+/* A swatch is its colour, which forced colours would hide. */
+.colour-choice__swatch {
+	flex: none;
+	inline-size: 1.5rem;
+	block-size: 1.5rem;
+	border: 1px solid var(--openware-border-strong);
+	border-radius: var(--openware-radius-small);
+	forced-color-adjust: none;
+}

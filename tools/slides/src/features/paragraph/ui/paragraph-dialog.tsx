@@ -1,11 +1,12 @@
 import { createMemo, createSignal, type JSX } from "solid-js";
 import type { Session } from "../../../model/session.ts";
 import { type LengthUnit, lengthUnit } from "../../../shared/length-unit.ts";
+import { namedChoices } from "../../../shared/named-choices.ts";
 import { ChoiceField } from "../../../shared/ui/choice-field.tsx";
 import { DialogProblem } from "../../../shared/ui/dialog-problem.tsx";
-import { ModalDialog } from "../../../shared/ui/modal-dialog.tsx";
 import { NumberField } from "../../../shared/ui/number-field.tsx";
 import { OkCancel } from "../../../shared/ui/ok-cancel.tsx";
+import { SettingsDialog } from "../../../shared/ui/settings-dialog.tsx";
 import { TabList } from "../../../shared/ui/tab-list.tsx";
 import { t } from "../../../text.ts";
 import type { LineSpacing, TypedSettings } from "../logic/paragraph-settings.ts";
@@ -42,8 +43,9 @@ const LABELS = {
 	Multiple: "paragraph.multiple",
 } as const;
 
-function named<Choice extends keyof typeof LABELS>(choices: readonly Choice[]) {
-	return choices.map((value) => ({ value, label: t(LABELS[value]) }));
+/** The name that a choice shows. */
+function nameOf(choice: keyof typeof LABELS): string {
+	return t(LABELS[choice]);
 }
 
 /** What the parts of the dialog show and change. */
@@ -77,7 +79,7 @@ function IndentationSection(props: PartProps) {
 			<ChoiceField
 				label={t("paragraph.special")}
 				value={props.settings.special}
-				choices={named(SPECIALS)}
+				choices={namedChoices(SPECIALS, nameOf)}
 				onChange={(special) => props.onType({ special })}
 			/>
 			<NumberField
@@ -117,7 +119,7 @@ function SpacingSection(props: PartProps) {
 				<ChoiceField
 					label={t("paragraph.line-spacing")}
 					value={props.settings.lineSpacing}
-					choices={named(LINE_SPACINGS)}
+					choices={namedChoices(LINE_SPACINGS, nameOf)}
 					onChange={choose}
 				/>
 				<NumberField
@@ -161,7 +163,7 @@ function Settings(props: { session: Session }) {
 					<ChoiceField
 						label={t("paragraph.alignment")}
 						value={settings().alignment}
-						choices={named(ALIGNMENT_NAMES)}
+						choices={namedChoices(ALIGNMENT_NAMES, nameOf)}
 						onChange={(alignment) => type({ alignment })}
 					/>
 				</Section>
@@ -181,15 +183,13 @@ function Settings(props: { session: Session }) {
 /** Asks for the alignment, indentation and spacing of the paragraphs. `onClosed` puts the focus back where it was. */
 export function ParagraphDialog(props: { session: Session; onClosed: () => void }) {
 	return (
-		<ModalDialog
+		<SettingsDialog
 			title={t("paragraph.title")}
 			class="paragraph-dialog"
-			isOpen={paragraphDialog.isOpen()}
-			firstField="select"
-			onCancel={paragraphDialog.close}
+			dialog={paragraphDialog}
 			onClosed={props.onClosed}
 		>
 			<Settings session={props.session} />
-		</ModalDialog>
+		</SettingsDialog>
 	);
 }

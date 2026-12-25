@@ -1,10 +1,11 @@
-import { For, type JSX } from "solid-js";
+import { For, type JSX, Show } from "solid-js";
+import { letterStretches, offsetShare } from "../../../model/letter-sizes.ts";
 import { requestFont } from "../../../model/request-font.ts";
 import type { DrawnParagraph, DrawnText } from "../../../model/text.ts";
 import { fontFamily } from "../../../shared/font-family.ts";
 import { labelStyle } from "../logic/label-style.ts";
 import { paragraphStyle } from "../logic/paragraph-style.ts";
-import { runStyle } from "../logic/run-style.ts";
+import { runLayers } from "../logic/run-layers.ts";
 import { imageUrl } from "../state.ts";
 import "./object-text.css";
 
@@ -13,12 +14,42 @@ type Run = DrawnParagraph["runs"][number];
 /** Where the text sits between the object's top and bottom edges. */
 const ANCHORS: Readonly<Record<string, string>> = { t: "start", ctr: "center", b: "end" };
 
-/** A run of text; a line break draws as the line feed that CSS breaks the line at. */
+/** The styles of the elements that text of a format is drawn in. */
+function layersOf(format: DrawnParagraph["end"], scale: number) {
+	return runLayers(format, { scale, raisedScale: scale * offsetShare(format.offset) });
+}
+
+/** The letters of a run, with small capitals smaller than the others. A line break draws as the line feed that CSS breaks the line at. */
+function Letters(props: { run: Run }) {
+	const text = () => props.run.text.replaceAll("\v", "\n");
+	return (
+		<Show when={props.run.caps === "small"} fallback={text()}>
+			<For each={letterStretches(text(), "small")}>
+				{(stretch) => (
+					<Show when={stretch.share !== 1} fallback={stretch.text}>
+						<span style={{ "font-size": `${stretch.share}em` }}>{stretch.text}</span>
+					</Show>
+				)}
+			</For>
+		</Show>
+	);
+}
+
+/** The elements of a run inside each other, one for each of its styles, around its letters. */
+function RunLayer(props: { run: Run; styles: readonly JSX.CSSProperties[] }) {
+	return (
+		<span style={props.styles[0]}>
+			<Show when={props.styles.length > 1} fallback={<Letters run={props.run} />}>
+				<RunLayer run={props.run} styles={props.styles.slice(1)} />
+			</Show>
+		</span>
+	);
+}
+
+/** A run of text. */
 function TextRun(props: { run: Run; scale: number }) {
 	requestFont(fontFamily(props.run.font), props.run);
-	return (
-		<span style={runStyle(props.run, props.scale)}>{props.run.text.replaceAll("\v", "\n")}</span>
-	);
+	return <RunLayer run={props.run} styles={layersOf(props.run, props.scale)} />;
 }
 
 /** The bullet or number before a paragraph, which an empty one does not show. Typing never changes it. */
@@ -77,7 +108,7 @@ export function ObjectText(props: {
 	};
 	const promptStyle = (paragraph: DrawnParagraph) => {
 		requestFont(fontFamily(paragraph.end.font), paragraph.end);
-		return runStyle(paragraph.end, props.text.scale);
+		return layersOf(paragraph.end, props.text.scale)[0];
 	};
 	return (
 		<div

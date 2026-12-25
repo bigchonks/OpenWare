@@ -79,6 +79,16 @@ export function withTextColour(properties: XmlElement, colour: XmlElement | null
 	return withElements(properties, { order: ORDER, replaced: FILL_ELEMENTS, added });
 }
 
+/** Run properties for text whose underline has a colour element's colour, such as a:srgbClr's, or the text's own. */
+export function withUnderlineColour(properties: XmlElement, colour: XmlElement | null): XmlElement {
+	const fill =
+		colour === null
+			? element("a:uFillTx")
+			: element("a:uFill", {}, [element("a:solidFill", {}, [colour])]);
+	const replaced = ["a:uFillTx", "a:uFill"];
+	return withElements(properties, { order: ORDER, replaced, added: [fill] });
+}
+
 /** Run properties for text highlighted with a colour element, such as a:srgbClr, or that has no highlight of its own. */
 export function withHighlight(properties: XmlElement, colour: XmlElement | null): XmlElement {
 	const added = colour === null ? [] : [element("a:highlight", {}, [colour])];

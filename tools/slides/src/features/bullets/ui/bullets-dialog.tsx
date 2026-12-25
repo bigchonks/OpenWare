@@ -5,6 +5,7 @@ import { currentSlide } from "../../../model/document.ts";
 import { paragraphsNow } from "../../../model/format-paragraphs.ts";
 import { shownColour } from "../../../model/palette.ts";
 import type { Session } from "../../../model/session.ts";
+import { ColourChoice } from "../../../shared/ui/colour-choice.tsx";
 import { DialogProblem } from "../../../shared/ui/dialog-problem.tsx";
 import { ModalDialog } from "../../../shared/ui/modal-dialog.tsx";
 import { NumberField } from "../../../shared/ui/number-field.tsx";
@@ -69,10 +70,10 @@ function LookFields(props: PartProps & { tab: Tab; colourMenu: ColourMenu }) {
 				disabled={props.settings.style === "None"}
 				onChange={(size) => props.onType({ size })}
 			/>
-			<div class="bullets-dialog__colour">
-				{props.colourMenu(colour() ?? "", (name) => props.onType({ colour: name }))}
-				<span class="bullets-dialog__swatch" style={{ "background-color": colour() }} />
-			</div>
+			<ColourChoice
+				menu={props.colourMenu(colour() ?? "", (name) => props.onType({ colour: name }))}
+				hex={colour()}
+			/>
 			<Show when={props.tab === "number"}>
 				<NumberField
 					label={t("list.start-at")}

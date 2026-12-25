@@ -1,5 +1,5 @@
 import type { SlidesColour } from "@openware/tool-sdk/headless";
-import type { Spacing } from "./text.ts";
+import { type Spacing, USUAL_LETTERS } from "./text.ts";
 import type { LayoutParagraph, LayoutText } from "./text-layout.ts";
 
 /** How a paragraph that Slides writes itself looks. Lengths are points. */
@@ -35,7 +35,9 @@ export function plainParagraph(text: string, style: PlainStyle): LayoutParagraph
 		size,
 		bold: isBold,
 		italic: false,
+		...USUAL_LETTERS,
 		underline: "none",
+		underlineColour: null,
 		strike: "noStrike",
 		colour: plainColour(colour),
 		highlight: null,
