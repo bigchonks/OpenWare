@@ -1,4 +1,3 @@
-import type { SlidesTextFormat } from "@openware/tool-sdk/headless";
 import { changeNotesBody } from "./change-notes.ts";
 import {
 	changeSlides,
@@ -13,14 +12,14 @@ import {
 import { notesBody } from "./notes-page.ts";
 import { actedText, editedObject, selectText, textObjects } from "./object-selection.ts";
 import type { DrawnObject } from "./objects.ts";
-import { type DrawnText, plainText, readFormat } from "./text.ts";
+import { type DrawnText, plainText, readFormat, type TextFormat } from "./text.ts";
 import { changeBodies, textBody } from "./text-body.ts";
 import { changeFormat, typedFormat } from "./text-edit.ts";
 import { element, type XmlElement } from "./xml.ts";
 
 /** Characters that are formatted alike; an empty paragraph has none, only the format typed into it. */
 interface FormattedPart extends TextRange {
-	readonly format: SlidesTextFormat;
+	readonly format: TextFormat;
 }
 
 /** Some of an object's text that a text command acts on. */
@@ -32,7 +31,7 @@ export interface FormattedText {
 }
 
 /** Changes run properties, given the formatting that the text shows. */
-export type FormatChange = (properties: XmlElement, format: SlidesTextFormat) => XmlElement;
+export type FormatChange = (properties: XmlElement, format: TextFormat) => XmlElement;
 
 const WORDS = /[\p{L}\p{M}\p{N}_'’]+/gu;
 
@@ -73,7 +72,7 @@ function wordAround(text: string, cursor: number): TextRange | undefined {
 }
 
 /** The formatting that text typed at the cursor takes. */
-function formatAt(parts: readonly FormattedPart[], cursor: TextSelection): SlidesTextFormat {
+function formatAt(parts: readonly FormattedPart[], cursor: TextSelection): TextFormat {
 	const at = cursor.start;
 	const part =
 		parts.find(({ start, end }) => (start < at && at <= end) || (start === at && end === at)) ??
@@ -121,7 +120,7 @@ export function formattedTexts(): FormattedText[] {
 }
 
 /** The formats of the text that text commands act on. Empty paragraphs count only where there is nothing else. */
-export function formatsNow(): SlidesTextFormat[] {
+export function formatsNow(): TextFormat[] {
 	const parts = formattedTexts().flatMap((text) => text.parts);
 	const filled = parts.filter((part) => part.start < part.end);
 	return (filled.length > 0 ? filled : parts).map((part) => part.format);

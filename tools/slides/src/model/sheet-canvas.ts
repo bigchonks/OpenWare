@@ -1,3 +1,4 @@
+import type { SlidesColour } from "@openware/tool-sdk/headless";
 import type { DrawnFill } from "./fill.ts";
 import type { Piece } from "./laid-pieces.ts";
 import type { Matrix } from "./matrix.ts";
@@ -41,6 +42,8 @@ export interface SheetCanvas {
 	image(path: string, area: Rectangle): Promise<void>;
 	/** Writes a piece of text with its baseline starting at `x`, `y`. */
 	text(piece: Piece, x: number, y: number): Promise<void>;
+	/** Fills the shapes of a piece's letters, placed as `text` places them, in a colour of their own. They are no text to read or copy, as in a shadow. */
+	letters(piece: Piece, colour: SlidesColour, x: number, y: number): void;
 	/** Draws what assistive technologies read as `kind`, unless it is part of something already. */
 	content(kind: TagKind, draw: () => Promise<void> | void): Promise<void>;
 	/** Draws what assistive technologies leave out. */

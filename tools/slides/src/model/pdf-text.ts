@@ -1,5 +1,6 @@
 import type { PlacedPiece } from "./laid-pieces.ts";
 import { type Matrix, moved, turned } from "./matrix.ts";
+import type { PathPoint } from "./outline-path.ts";
 import { rectanglePath, type SheetCanvas } from "./sheet-canvas.ts";
 import type { DrawnText } from "./text.ts";
 import { type LaidLine, layOutText, pictureTop } from "./text-layout.ts";
@@ -17,6 +18,20 @@ export interface TextBox {
 /** The directions of text whose lines run down the box, or up it. */
 const TURNED: ReadonlySet<string> = new Set(["vert", "eaVert", "vert270"]);
 
+/** Where the copies that make up a sharp and a blurred shadow lie about its place, as shares of how far it is blurred. */
+const SHARP: readonly PathPoint[] = [[0, 0]];
+const BLURRED: readonly PathPoint[] = [
+	[0, 0],
+	[-1, 0],
+	[1, 0],
+	[0, -1],
+	[0, 1],
+	[-0.6, -0.6],
+	[0.6, -0.6],
+	[-0.6, 0.6],
+	[0.6, 0.6],
+];
+
 /** The share of the box's free height that lies above the text. */
 const FREE_ABOVE: Readonly<Record<string, number>> = { ctr: 0.5, b: 1 };
 
@@ -32,7 +47,34 @@ function drawRule(
 	canvas.fill(path, { colour: format.colour, gradient: null }, area);
 }
 
+/** Fills the room of a piece on its line with its highlight, as high as its font reaches. */
+function drawHighlight(canvas: SheetCanvas, piece: PlacedPiece, baseline: number): void {
+	const { x: left, width, face, format } = piece;
+	if (format.highlight === null) return;
+	const { ascent, descent, unitsPerEm } = face.font;
+	const top = baseline - (ascent / unitsPerEm) * format.size;
+	const height = ((ascent - descent) / unitsPerEm) * format.size;
+	const area = { left, top, width, height, isPage: false };
+	const path = rectanglePath(left, top, width, height);
+	canvas.fill(path, { colour: format.highlight, gradient: null }, area);
+}
+
+/** Draws a piece's shadow. Copies of its letters lie over each other to blur it, and are together as opaque as it is. */
+function drawShadow(canvas: SheetCanvas, piece: PlacedPiece, baseline: number): void {
+	const { shadow } = piece.format;
+	if (shadow === null) return;
+	const copies = shadow.blur === 0 ? SHARP : BLURRED;
+	const seenThrough = (shadow.colour.transparency / 100) ** (1 / copies.length);
+	const colour = { ...shadow.colour, transparency: seenThrough * 100 };
+	const reach = shadow.blur / 3;
+	for (const [across, down] of copies) {
+		const x = piece.x + shadow.across + across * reach;
+		canvas.letters(piece, colour, x, baseline + shadow.down + down * reach);
+	}
+}
+
 async function drawPiece(canvas: SheetCanvas, piece: PlacedPiece, baseline: number): Promise<void> {
+	drawShadow(canvas, piece, baseline);
 	await canvas.text(piece, piece.x, baseline);
 	const { format, face } = piece;
 	const ems = (units: number) => (units / face.font.unitsPerEm) * format.size;
@@ -50,6 +92,14 @@ async function drawBulletPicture(canvas: SheetCanvas, line: LaidLine): Promise<v
 	await canvas.image(picture.path, { left: picture.x, top, width, height });
 }
 
+/** Draws a line, its highlights below all of its text. */
+async function drawLine(canvas: SheetCanvas, line: LaidLine): Promise<void> {
+	const { pieces, baseline } = line;
+	await drawBulletPicture(canvas, line);
+	for (const piece of pieces) drawHighlight(canvas, piece, baseline);
+	for (const piece of pieces) await drawPiece(canvas, piece, baseline);
+}
+
 /** Draws lines of a text, each paragraph's as one element of `role`. */
 export async function drawLines(
 	canvas: SheetCanvas,
@@ -60,10 +110,7 @@ export async function drawLines(
 	for (const own of paragraphs.values()) {
 		if (own.every(({ pieces, picture }) => pieces.length === 0 && picture === null)) continue;
 		await canvas.content({ role }, async () => {
-			for (const line of own) {
-				await drawBulletPicture(canvas, line);
-				for (const piece of line.pieces) await drawPiece(canvas, piece, line.baseline);
-			}
+			for (const line of own) await drawLine(canvas, line);
 		});
 	}
 }

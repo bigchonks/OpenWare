@@ -54,6 +54,8 @@ const STEP_NAMES: ReadonlyMap<string, TextKey> = new Map<string, TextKey>([
 	["text.change-case", "text-case.change-case"],
 	["text.cycle-case", "text-case.change-case"],
 	["text.clear-formatting", "text-case.clear-formatting"],
+	["text.highlight", "highlight.title"],
+	["text.shadow", "highlight.shadow"],
 	["text.align-text", "paragraph.align-text"],
 	["paragraph.align-left", "paragraph.align-left"],
 	["paragraph.align-centre", "paragraph.align-centre"],

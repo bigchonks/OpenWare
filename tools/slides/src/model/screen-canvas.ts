@@ -160,11 +160,15 @@ class ScreenCanvas implements SheetCanvas {
 		this.context.drawImage(picture, left, top, width, height);
 	}
 
-	async text({ text, face, format }: Piece, x: number, y: number): Promise<void> {
+	async text(piece: Piece, x: number, y: number): Promise<void> {
+		this.letters(piece, piece.format.colour, x, y);
+	}
+
+	letters({ text, face, format }: Piece, colour: SlidesColour, x: number, y: number): void {
 		const { context } = this;
 		const size = format.size / face.font.unitsPerEm;
 		context.save();
-		context.fillStyle = withOpacity(format.colour);
+		context.fillStyle = withOpacity(colour);
 		context.translate(x, y);
 		// Letters count up from their baseline.
 		context.scale(size, -size);

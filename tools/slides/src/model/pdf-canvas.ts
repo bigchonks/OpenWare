@@ -1,3 +1,4 @@
+import type { SlidesColour } from "@openware/tool-sdk/headless";
 import {
 	appendBezierCurve,
 	beginMarkedContent,
@@ -33,6 +34,7 @@ import {
 } from "pdf-lib";
 import { rgbOf } from "./colour-maths.ts";
 import type { Piece } from "./laid-pieces.ts";
+import { letterOutline } from "./letter-outline.ts";
 import { inverted, joined, type Matrix } from "./matrix.ts";
 import type { OutlinePath } from "./outline-path.ts";
 import { type GradientArea, gradientMask, gradientPattern, isSeeThrough } from "./pdf-gradient.ts";
@@ -47,6 +49,7 @@ import {
 	type SheetCanvas,
 	type Stroke,
 } from "./sheet-canvas.ts";
+import { PLAIN_LETTERS } from "./text-faces.ts";
 
 /** What a page is drawn with. */
 export interface CanvasTools {
@@ -264,6 +267,26 @@ export class PdfCanvas implements SheetCanvas {
 			endText(),
 			popGraphicsState(),
 		);
+	}
+
+	/** Fills the shapes of a piece's letters, placed as `text` places them. */
+	letters({ text, face, format }: Piece, colour: SlidesColour, x: number, y: number): void {
+		const size = format.size / face.font.unitsPerEm;
+		this.add(pushGraphicsState());
+		this.setOpacity(colour.transparency);
+		this.add(
+			setFillingRgbColor(...rgbOf(colour.hex)),
+			// Letters count up from their baseline.
+			concatTransformationMatrix(size, 0, 0, -size, x, y),
+		);
+		for (const glyph of face.font.layout(text, PLAIN_LETTERS).glyphs) {
+			this.trace(letterOutline(glyph));
+			this.add(
+				PDFOperator.of(PDFOperatorNames.FillNonZero),
+				concatTransformationMatrix(1, 0, 0, 1, glyph.advanceWidth, 0),
+			);
+		}
+		this.add(popGraphicsState());
 	}
 
 	private async marking(start: PDFOperator, draw: () => Promise<void> | void): Promise<void> {

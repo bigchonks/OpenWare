@@ -6,7 +6,7 @@ import type { SlideDrawing } from "./presentation.ts";
 import { propertiesOf } from "./read-transform.ts";
 import { isPainted, type Paint } from "./sheet-canvas.ts";
 import type { DrawnCell, DrawnTable } from "./table.ts";
-import type { DrawnText } from "./text.ts";
+import type { DrawnRun, DrawnText } from "./text.ts";
 
 /** The colours that slides are drawn in. */
 export const COLOUR_MODES = ["colour", "greyscale", "black-and-white"] as const;
@@ -89,10 +89,21 @@ function tonedFill(fill: DrawnFill, tone: Tone): DrawnFill {
 	return { kind: "solid", colour, gradient: null, image: null };
 }
 
+/** A run in a tone. Its highlight and shadow show only where the text keeps its own brightness, as it could be lost on them otherwise. */
+function tonedRun(run: DrawnRun, tone: Tone): DrawnRun {
+	const { highlight, shadow } = tone === "grey" ? run : { highlight: null, shadow: null };
+	return {
+		...run,
+		colour: toned(run.colour, tone),
+		highlight: highlight && toned(highlight, tone),
+		shadow: shadow && { ...shadow, colour: toned(shadow.colour, tone) },
+	};
+}
+
 function tonedText(text: DrawnText, tone: Tone): DrawnText {
 	const paragraphs = text.paragraphs.map((paragraph) => ({
 		...paragraph,
-		runs: paragraph.runs.map((run) => ({ ...run, colour: toned(run.colour, tone) })),
+		runs: paragraph.runs.map((run) => tonedRun(run, tone)),
 		bullet: {
 			...paragraph.bullet,
 			colour: paragraph.bullet.colour && toned(paragraph.bullet.colour, tone),

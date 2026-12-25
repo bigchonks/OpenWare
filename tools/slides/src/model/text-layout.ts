@@ -90,6 +90,8 @@ async function charactersOf({ runs }: LayoutParagraph, scale: number): Promise<L
 			colour: run.colour,
 			isUnderlined: run.underline !== "none",
 			isStruck: run.strike !== "noStrike",
+			highlight: run.highlight,
+			shadow: run.shadow,
 		};
 		const measured = await measureCharacters(run.text, run, size);
 		return measured.map((each, at) => ({ ...each, text: run.text.charAt(at), format }));
@@ -105,7 +107,8 @@ async function labelOf(paragraph: LayoutParagraph, scale: number): Promise<Label
 	const { unit, value } = bullet.size;
 	const size = (unit === "points" ? value : (value / 100) * first.size) * scale;
 	const colour = bullet.colour ?? first.colour;
-	const format = { size, colour, isUnderlined: false, isStruck: false };
+	const unmarked = { isUnderlined: false, isStruck: false, highlight: null, shadow: null };
+	const format = { size, colour, ...unmarked };
 	const plain = { font: bullet.font ?? first.font, bold: false, italic: false };
 	const measured = bullet.image === null ? await measureCharacters(label, plain, size) : [];
 	const characters = measured.map((each, at) => ({ ...each, text: label.charAt(at), format }));

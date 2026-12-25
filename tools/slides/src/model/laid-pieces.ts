@@ -1,6 +1,7 @@
 import type { SlidesColour } from "@openware/tool-sdk/headless";
 import type { MeasuredCharacter } from "./measured-text.ts";
 import type { TextFace } from "./text-faces.ts";
+import type { TextShadow } from "./text-shadow.ts";
 
 /** How a stretch of text is drawn. */
 interface PieceFormat {
@@ -9,6 +10,9 @@ interface PieceFormat {
 	readonly colour: SlidesColour;
 	readonly isUnderlined: boolean;
 	readonly isStruck: boolean;
+	/** The colour behind it, if any. */
+	readonly highlight: SlidesColour | null;
+	readonly shadow: TextShadow | null;
 }
 
 /** A character of a line, with how it is drawn. */

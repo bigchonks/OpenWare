@@ -9,6 +9,7 @@ import { BULLET_PARTS, type DrawnBullet, readBullet } from "./bullet.ts";
 import { colourInside, type DrawingContext, themeColour } from "./colour.ts";
 import { listLabels } from "./list-labels.ts";
 import { symbolText } from "./symbol-text.ts";
+import { readTextShadow, type TextShadow } from "./text-shadow.ts";
 import { fontName } from "./theme.ts";
 import { pointsOf } from "./units.ts";
 import {
@@ -35,8 +36,21 @@ interface LevelLayout {
 	readonly bullet: DrawnBullet;
 }
 
+/** The formatting that text shows, as the state tells it, with what else drawing it takes. */
+export interface TextFormat extends SlidesTextFormat {
+	/** The colour behind it, or null for text that is not highlighted. */
+	readonly highlight: SlidesColour | null;
+	readonly shadow: TextShadow | null;
+}
+
+/** A run of text as the state tells it, with what else drawing it takes. */
+export interface DrawnRun extends SlidesRun, TextFormat {}
+
 /** A paragraph as the state tells it, with what laying it out takes. Lengths are points. */
 export interface DrawnParagraph extends SlidesParagraph {
+	readonly runs: readonly DrawnRun[];
+	/** The formatting of text typed at its end. */
+	readonly end: TextFormat;
 	/** Its number or bullet, or empty. */
 	readonly label: string;
 	readonly bullet: DrawnBullet;
@@ -122,7 +136,7 @@ function linkFormat(context: DrawingContext): Partial<SlidesTextFormat> {
 }
 
 /** The formatting of text that nothing gives any. */
-function plainFormat(context: DrawingContext): SlidesTextFormat {
+function plainFormat(context: DrawingContext): TextFormat {
 	return {
 		font: context.theme.fonts.body,
 		size: DEFAULT_SIZE,
@@ -131,6 +145,8 @@ function plainFormat(context: DrawingContext): SlidesTextFormat {
 		underline: "none",
 		strike: "noStrike",
 		colour: themeColour("tx1", context),
+		highlight: null,
+		shadow: null,
 	};
 }
 
@@ -138,13 +154,14 @@ function plainFormat(context: DrawingContext): SlidesTextFormat {
 export function readFormat(
 	properties: readonly XmlElement[],
 	context: DrawingContext,
-	usual: SlidesTextFormat = plainFormat(context),
-): SlidesTextFormat {
+	usual: TextFormat = plainFormat(context),
+): TextFormat {
 	const typeface = firstFound(
 		properties,
 		(each) => findChild(each, "a:latin")?.attributes.typeface || undefined,
 	);
 	const isOn = (name: "b" | "i") => firstFound(properties, (each) => booleanAttribute(each, name));
+	const effects = firstFound(properties, (each) => findChild(each, "a:effectLst"));
 	const links = findChild(properties[0], "a:hlinkClick") !== undefined;
 	return {
 		font: typeface === undefined ? usual.font : fontName(typeface, context.theme),
@@ -154,6 +171,10 @@ export function readFormat(
 		underline: firstAttribute(properties, "u") ?? usual.underline,
 		strike: firstAttribute(properties, "strike") ?? usual.strike,
 		colour: firstFound(properties, (each) => textColour(each, context)) ?? usual.colour,
+		highlight:
+			firstFound(properties, (each) => colourInside(findChild(each, "a:highlight"), context)) ??
+			usual.highlight,
+		shadow: effects === undefined ? usual.shadow : readTextShadow(effects, context),
 		...(links ? linkFormat(context) : {}),
 	};
 }
@@ -210,7 +231,7 @@ function readRuns(
 	paragraph: XmlElement,
 	defaults: readonly XmlElement[],
 	{ colours, slideNumber }: TextSources,
-): SlidesRun[] {
+): DrawnRun[] {
 	return childElements(paragraph)
 		.filter((each) => RUNS.has(each.name))
 		.map((run) => {

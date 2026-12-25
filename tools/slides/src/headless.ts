@@ -15,6 +15,7 @@ import { commands as fill } from "./features/fill/state.ts";
 import { commands as font, fontState, resetColours } from "./features/font/state.ts";
 import { commands as formatPane } from "./features/format-pane/state.ts";
 import { commands as group } from "./features/group/state.ts";
+import { commands as highlight, pressedEffects } from "./features/highlight/state.ts";
 import { commands as layouts } from "./features/layouts/state.ts";
 import { commands as moveResize } from "./features/move-resize/state.ts";
 import { commands as newFrom } from "./features/new-from/state.ts";
@@ -115,6 +116,7 @@ const COMMANDS = new Map<string, Command>(
 		...text,
 		...font,
 		...textCase,
+		...highlight,
 		...paragraph,
 		...bullets,
 		...fill,
@@ -194,7 +196,7 @@ function state(): SlidesSessionState {
 			return showState();
 		},
 		fontBoxes,
-		pressed: [...pressed, ...pressedAlignments(), ...pressedLists()],
+		pressed: [...pressed, ...pressedEffects(), ...pressedAlignments(), ...pressedLists()],
 	};
 }
 

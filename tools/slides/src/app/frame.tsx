@@ -14,6 +14,7 @@ import { copyFromMenu, pasteFromMenu } from "../features/clipboard/index.ts";
 import { ExportPdfDialog, openExportPdf } from "../features/export-pdf/index.ts";
 import { fillShown } from "../features/fill/index.ts";
 import { ColoursDialog } from "../features/font/index.ts";
+import { HIGHLIGHTS, NO_COLOUR } from "../features/highlight/index.ts";
 import { NewPresentationDialog, newFromDialog } from "../features/new-from/index.ts";
 import {
 	ARROW_STYLES,
@@ -359,6 +360,7 @@ function textActions(
 		italic: toggle(t("font.italic"), "text.italic", "Ctrl+I"),
 		underline: toggle(t("font.underline"), "text.underline", "Ctrl+U"),
 		strikethrough: toggle(t("font.strikethrough"), "text.strikethrough"),
+		shadow: toggle(t("highlight.shadow"), "text.shadow"),
 		increase: action(t("font.increase-size"), "text.increase-size", "Ctrl+Shift+>"),
 		decrease: action(t("font.decrease-size"), "text.decrease-size", "Ctrl+Shift+<"),
 	};
@@ -423,6 +425,25 @@ function fontColours({ session }: Host): MenuEntry[] {
 		{ label: t("colour.more"), run: () => request("dialog") },
 		{ label: t("colour.eyedropper"), run: () => request("eyedropper") },
 	];
+}
+
+/** The colours that Format > Text Highlight Colour offers, in rows of five, and the item that takes the highlight away. */
+function highlightMenu({ session }: Host, isDisabled: (command: string) => boolean): Submenu {
+	const give = (colour: string) => () => runCommand(session, "text.highlight", { colour });
+	const swatches = HIGHLIGHTS.map(({ name, hex, label }) => ({
+		label: t(label),
+		hex,
+		run: give(name),
+	}));
+	const rows = [0, 5, 10].map((start) => swatches.slice(start, start + 5));
+	return {
+		label: t("highlight.title"),
+		disabled: isDisabled("text.highlight"),
+		items: [
+			{ label: t("highlight.colours"), rows },
+			{ label: t("highlight.none"), run: give(NO_COLOUR) },
+		],
+	};
 }
 
 /** What Colour offers in the Bullets and Numbering dialog, whose bullets have the colour `current`, as #RRGGBB. */
@@ -866,6 +887,7 @@ function formatMenu(
 	return [
 		{ label: t("font.text"), disabled: hasNoText, items: Object.values(text.font) },
 		{ label: t("font.colour"), disabled: hasNoText, items: fontColours(host) },
+		highlightMenu(host, isDisabled),
 		cases.change,
 		cases.clear,
 		...paragraphMenus(host, Object.values(alignments), isDisabled("format.paragraph")),

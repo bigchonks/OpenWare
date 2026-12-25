@@ -38,6 +38,8 @@ export function plainParagraph(text: string, style: PlainStyle): LayoutParagraph
 		underline: "none",
 		strike: "noStrike",
 		colour: plainColour(colour),
+		highlight: null,
+		shadow: null,
 	};
 	return {
 		runs: [{ ...end, text }],
