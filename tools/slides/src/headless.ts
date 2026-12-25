@@ -39,6 +39,7 @@ import { commands as slideSize } from "./features/slide-size/state.ts";
 import { commands as slides } from "./features/slides/state.ts";
 import { commands as tables } from "./features/tables/state.ts";
 import { fitChangedText, commands as text, textFrames } from "./features/text/state.ts";
+import { commands as textCase } from "./features/text-case/state.ts";
 import { commands as themes } from "./features/themes/state.ts";
 import { historyCommands, historyState, type Runner, runAsStep } from "./features/undo/state.ts";
 import {
@@ -113,6 +114,7 @@ const COMMANDS = new Map<string, Command>(
 		...layouts,
 		...text,
 		...font,
+		...textCase,
 		...paragraph,
 		...bullets,
 		...fill,

@@ -17,7 +17,7 @@ function pressedKeys(event: KeyboardEvent): string {
 	const shifted = event.shiftKey ? SHIFTED[event.code] : undefined;
 	// Option on macOS types another character than the key's letter.
 	const letter = event.altKey ? /^Key([A-Z])$/.exec(event.code)?.[1] : undefined;
-	const named = event.key.replace(/^Arrow/, "");
+	const named = event.key === " " ? "Space" : event.key.replace(/^Arrow/, "");
 	const key = shifted ?? letter ?? (named.length === 1 ? named.toUpperCase() : named);
 	const held = { Ctrl: event.ctrlKey || event.metaKey, Alt: event.altKey, Shift: event.shiftKey };
 	const names = Object.entries(held).flatMap(([name, isHeld]) => (isHeld ? [name] : []));

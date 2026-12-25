@@ -1,5 +1,5 @@
 import { FILL_ELEMENTS } from "./fill.ts";
-import { element, withElements, type XmlElement } from "./xml.ts";
+import { childElements, element, withElements, type XmlElement } from "./xml.ts";
 
 /** What a:rPr may hold, in the order Office Open XML wants it. */
 const ORDER = [
@@ -21,6 +21,37 @@ const ORDER = [
 	"a:rtl",
 	"a:extLst",
 ];
+
+/** What a:rPr holds besides formatting: links, the direction of the text and what others add. */
+const NO_FORMATTING: ReadonlySet<string> = new Set([
+	"a:hlinkClick",
+	"a:hlinkMouseOver",
+	"a:rtl",
+	"a:extLst",
+]);
+
+/** The attributes of a:rPr that format the text. */
+const FORMATTING_ATTRIBUTES: ReadonlySet<string> = new Set([
+	"sz",
+	"b",
+	"i",
+	"u",
+	"strike",
+	"kern",
+	"cap",
+	"spc",
+	"normalizeH",
+	"baseline",
+]);
+
+/** Run properties without the formatting they give, so the text follows its placeholder, shape and theme. Its language and links stay. */
+export function withoutFormatting(properties: XmlElement): XmlElement {
+	const attributes = Object.entries(properties.attributes).filter(
+		([name]) => !FORMATTING_ATTRIBUTES.has(name),
+	);
+	const children = childElements(properties).filter(({ name }) => NO_FORMATTING.has(name));
+	return element(properties.name, Object.fromEntries(attributes), children);
+}
 
 /** Run properties for text filled with a colour element, such as a:srgbClr, or that has no fill of its own. */
 export function withTextColour(properties: XmlElement, colour: XmlElement | null): XmlElement {

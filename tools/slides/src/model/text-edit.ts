@@ -42,6 +42,25 @@ interface FormatEdit extends TextRange {
 	readonly change: (properties: XmlElement) => XmlElement;
 }
 
+/** Gives what each character of a stretch of text becomes, in as many items as it is given. */
+export type CharacterChange = (characters: readonly string[]) => readonly string[];
+
+/** A change to the characters of some of an object's text. */
+interface CharacterEdit extends TextRange {
+	readonly slideNumber: number;
+	/** Changes the characters in the range, those of each paragraph by themselves. */
+	readonly change: CharacterChange;
+}
+
+/** A change to what the paragraphs of an object's text hold in a range of it. */
+interface PieceEdit extends TextRange {
+	readonly slideNumber: number;
+	/** Gives the pieces to put in place of those of a paragraph that are in the range. */
+	readonly changePieces: (pieces: readonly Piece[]) => readonly Piece[];
+	/** Gives the a:endParaRPr of a paragraph whose end is in the range. */
+	readonly changeEnd: (end: XmlElement | undefined, isEmpty: boolean) => XmlElement | undefined;
+}
+
 /** The highest a:pPr lvl, which counts from 0. */
 const HIGHEST_LEVEL = 8;
 
@@ -338,10 +357,10 @@ function changeEnd(
 	return { ...change({ ...(end ?? element("a:rPr")), name: "a:rPr" }), name: "a:endParaRPr" };
 }
 
-/** Formats a paragraph from `start` to `end` of its own characters. */
-function formatParagraph(
+/** Changes a paragraph from `start` to `end` of its own characters. */
+function changeParagraph(
 	paragraph: XmlElement,
-	{ start, end, slideNumber, change }: FormatEdit,
+	{ start, end, slideNumber, changePieces, changeEnd: endOf }: PieceEdit,
 ): XmlElement {
 	const pieces = piecesOf(paragraph, slideNumber);
 	const length = lengthOf(pieces);
@@ -349,23 +368,66 @@ function formatParagraph(
 	const from = Math.max(0, start);
 	const [before, rest] = cut(pieces, from);
 	const [inside, after] = cut(rest, end - from);
-	const changed = inside.map((piece) => changePiece(piece, change));
 	const ownEnd = findChild(paragraph, "a:endParaRPr");
-	const isToEnd = end >= length;
 	return writeLine(
-		{ properties: findChild(paragraph, "a:pPr"), pieces: [...before, ...changed, ...after] },
+		{
+			properties: findChild(paragraph, "a:pPr"),
+			pieces: [...before, ...changePieces(inside), ...after],
+		},
 		undefined,
-		isToEnd ? changeEnd(ownEnd, length === 0, change) : ownEnd,
+		end >= length ? endOf(ownEnd, length === 0) : ownEnd,
 	);
 }
 
-/** Changes the formatting of some of the text of a p:txBody. */
-export function changeFormat(body: XmlElement, { start, end, ...edit }: FormatEdit): XmlElement {
+/** Changes what the paragraphs of a p:txBody hold in a range of its text. */
+function changeRange(body: XmlElement, { start, end, ...edit }: PieceEdit): XmlElement {
 	let offset = 0;
 	const paragraphs = paragraphsIn(body).map((paragraph) => {
 		const place = { start: start - offset, end: end - offset };
 		offset += lengthOf(piecesOf(paragraph, edit.slideNumber)) + 1;
-		return formatParagraph(paragraph, { ...edit, ...place });
+		return changeParagraph(paragraph, { ...edit, ...place });
 	});
 	return withParagraphs(body, paragraphs);
+}
+
+/** Changes the formatting of some of the text of a p:txBody. */
+export function changeFormat(body: XmlElement, { change, ...range }: FormatEdit): XmlElement {
+	return changeRange(body, {
+		...range,
+		changePieces: (pieces) => pieces.map((piece) => changePiece(piece, change)),
+		changeEnd: (end, isEmpty) => changeEnd(end, isEmpty, change),
+	});
+}
+
+/** Pieces of a paragraph with their characters changed. Fields and line breaks stay as they are. */
+function changeLetters(pieces: readonly Piece[], change: CharacterChange): Piece[] {
+	const lengths = pieces.map((piece) => [...piece.text].length);
+	const changed = change(pieces.flatMap((piece) => [...piece.text]));
+	let offset = 0;
+	return pieces.map((piece, index) => {
+		const start = offset;
+		offset += lengths[index] ?? 0;
+		if (!isRun(piece)) return piece;
+		return textPiece(changed.slice(start, offset).join(""), formatOf(piece));
+	});
+}
+
+/** Changes the characters of some of the text of a p:txBody, each keeping its formatting. */
+export function changeCharacters(
+	body: XmlElement,
+	{ change, ...range }: CharacterEdit,
+): XmlElement {
+	return changeRange(body, {
+		...range,
+		changePieces: (pieces) => changeLetters(pieces, change),
+		changeEnd: (end) => end,
+	});
+}
+
+/** The characters of a p:txBody, its paragraphs joined by "\n". */
+export function charactersOf(body: XmlElement, slideNumber: number): string {
+	const texts = paragraphsIn(body).map((paragraph) =>
+		piecesOf(paragraph, slideNumber).map((piece) => piece.text),
+	);
+	return texts.map((pieces) => pieces.join("")).join("\n");
 }

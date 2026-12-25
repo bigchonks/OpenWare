@@ -24,7 +24,7 @@ interface FormattedPart extends TextRange {
 }
 
 /** Some of an object's text that a text command acts on. */
-interface FormattedText {
+export interface FormattedText {
 	readonly object: DrawnObject;
 	readonly parts: readonly FormattedPart[];
 	/** The text cursor, where the command formats no text but what is typed next. */
@@ -109,7 +109,7 @@ export function hasFormattedText(): boolean {
 }
 
 /** The text that text commands act on: that of the object or notes being edited, or all the text of the selected objects. */
-function formattedTexts(): FormattedText[] {
+export function formattedTexts(): FormattedText[] {
 	const notes = notesParts();
 	if (notes !== undefined) return [notes];
 	const [edited, selection] = [editedObject(), actedText()];
@@ -158,11 +158,21 @@ function formatTyping(
 	else selectInNotes(selection);
 }
 
-/** Changes the formatting of some of the current slide's notes. */
-function formatNotes(notes: FormattedText, change: FormatChange): void {
+/** Changes the text of the current slide's notes. */
+function changeNotes(change: (body: XmlElement) => XmlElement): void {
 	const [pack, slide] = [documentPackage(), currentSlide()];
 	if (pack === null || slide === undefined) return;
-	changeSlides(changeNotesBody(pack, slide.path, (body) => formatParts(body, notes, change)));
+	changeSlides(changeNotesBody(pack, slide.path, change));
+}
+
+/** Changes texts that text commands act on, in one change to the presentation. */
+export function changeTexts(
+	texts: readonly FormattedText[],
+	change: (body: XmlElement, text: FormattedText) => XmlElement,
+): void {
+	const [only] = texts;
+	if (only !== undefined && notesSelection() !== null) changeNotes((body) => change(body, only));
+	else changeBodies(texts, change);
 }
 
 /** Changes the formatting of the text that text commands act on. */
@@ -173,6 +183,5 @@ export function formatText(change: FormatChange): void {
 		formatTyping(only, only.cursor, change);
 		return;
 	}
-	if (only !== undefined && notesSelection() !== null) formatNotes(only, change);
-	else changeBodies(texts, (body, text) => formatParts(body, text, change));
+	changeTexts(texts, (body, text) => formatParts(body, text, change));
 }

@@ -43,6 +43,7 @@ import {
 import { layoutsNow } from "../features/slides/index.ts";
 import { InsertTableDialog, tableDialog } from "../features/tables/index.ts";
 import { focusText } from "../features/text/index.ts";
+import { LETTER_CASES } from "../features/text-case/index.ts";
 import { ThemePicture, themeChoices, variantChoices } from "../features/themes/index.ts";
 import {
 	type Host,
@@ -368,6 +369,26 @@ function textActions(
 		increase: action(t("list.increase-level"), "paragraph.increase-level", "Alt+Shift+Right"),
 	};
 	return { font, lists };
+}
+
+/** The ways to change the case of text and to clear its formatting. No menu shows `cycle`, which has a key alone. */
+function caseActions(host: Host, isDisabled: (command: string) => boolean) {
+	const action = commandRunner(host, isDisabled);
+	const change: Submenu = {
+		label: t("text-case.change-case"),
+		disabled: isDisabled("text.change-case"),
+		items: LETTER_CASES.map((name) => ({
+			label: t(`text-case.${name}`),
+			run: () => runCommand(host.session, "text.change-case", { case: name }),
+		})),
+	};
+	const cycle: Shortcut = { shortcut: "Shift+F3", ...action("text.cycle-case") };
+	const clear: MenuAction = {
+		label: t("text-case.clear-formatting"),
+		shortcut: "Ctrl+Space",
+		...action("text.clear-formatting"),
+	};
+	return { change, cycle, clear };
 }
 
 /** The theme's, the standard and the recent colours, which every colour menu offers. `give` takes the name of the one chosen. */
@@ -830,6 +851,7 @@ function shapeMenus(host: Host, isDisabled: (command: string) => boolean): MenuE
 /** The actions that format text and shapes. */
 interface FormatActions {
 	readonly text: ReturnType<typeof textActions>;
+	readonly cases: ReturnType<typeof caseActions>;
 	readonly alignments: ReturnType<typeof alignmentActions>;
 	readonly paints: PaintMenus;
 }
@@ -837,13 +859,15 @@ interface FormatActions {
 /** What the Format menu offers, from the actions that the toolbars show too. */
 function formatMenu(
 	host: Host,
-	{ text, alignments, paints }: FormatActions,
+	{ text, cases, alignments, paints }: FormatActions,
 	isDisabled: (command: string) => boolean,
 ): MenuEntry[] {
 	const hasNoText = isDisabled("text.font");
 	return [
 		{ label: t("font.text"), disabled: hasNoText, items: Object.values(text.font) },
 		{ label: t("font.colour"), disabled: hasNoText, items: fontColours(host) },
+		cases.change,
+		cases.clear,
 		...paragraphMenus(host, Object.values(alignments), isDisabled("format.paragraph")),
 		...galleryMenus(host, isDisabled("paragraph.bullets")),
 		...listMenu(text.lists, isDisabled("format.bullets-numbering")),
@@ -1484,6 +1508,7 @@ function frameActions(
 		slides: createMemo(() => slideActions(host, isDisabled)),
 		edits: createMemo(() => editActions(host, state().history, isDisabled)),
 		text: createMemo(() => textActions(host, pressed(), isDisabled)),
+		cases: createMemo(() => caseActions(host, isDisabled)),
 		alignments: createMemo(() => alignmentActions(host, pressed(), isDisabled)),
 		arranging: createMemo(() => arrangeActions(host, isDisabled)),
 		paints: createMemo(() => paintMenus(host, isDisabled)),
@@ -1522,11 +1547,14 @@ function frameShortcuts(
 	selectAll: MenuAction,
 	isDisabled: (command: string) => boolean,
 ): Shortcut[] {
-	const { files, print, slides, edits, text, alignments, arranging, notes, zoom, show } = actions;
+	const { files, print, slides, edits, text, cases, alignments, arranging } = actions;
+	const { notes, zoom, show } = actions;
 	const keys = [
 		...actionsIn(files(), text().font, text().lists, alignments()),
 		...frameKeys(host, { arranging: arranging(), edits: edits(), zoom: zoom() }, isDisabled),
 		...show().keys,
+		cases().cycle,
+		cases().clear,
 		slides().add,
 		print(),
 		selectAll,
@@ -1541,10 +1569,14 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Slid
 	const state = createMemo(() => props.session.state());
 	const isDisabled = disabledTest(state);
 	const actions = frameActions(host, state, isDisabled);
-	const { files, print, slides, edits, text, alignments, arranging, paints } = actions;
+	const { files, print, slides, edits, text, cases, alignments, arranging, paints } = actions;
 	const { shapes, textBox, pictures, picture, notes, zoom, show } = actions;
 	const formats = () =>
-		formatMenu(host, { text: text(), alignments: alignments(), paints: paints() }, isDisabled);
+		formatMenu(
+			host,
+			{ text: text(), cases: cases(), alignments: alignments(), paints: paints() },
+			isDisabled,
+		);
 	// Which part of the workspace had the focus last, as opening a menu takes it away.
 	const [inThumbnails, setInThumbnails] = createSignal(false);
 	const selectAll = () => selectAllAction(host, inThumbnails(), isDisabled);
