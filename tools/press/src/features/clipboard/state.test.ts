@@ -376,7 +376,7 @@ describe("Markdown", () => {
 		await place(4);
 		await type("\t");
 		expect(await markdown()).toBe(
-			"a\\*b [see](https://example.com/a%20b)\n\n\\1. one\n\n1. first\n    1. second",
+			"a\\*b [see](https://example.com/a%20b)\n\n1\\. one\n\n1. first\n    1. second",
 		);
 		await openOther();
 		await insertTable(2);

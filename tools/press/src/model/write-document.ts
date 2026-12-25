@@ -1,12 +1,24 @@
 import { currentDocument, type DocumentFormat } from "./document.ts";
+import { markdownOf } from "./markdown.ts";
+import type { OpenDocument } from "./open-document.ts";
 import { contentTypeOf, type OfficePackage, withContentType, writePackage } from "./package.ts";
+import { plainTextOf } from "./plain-text.ts";
 import { settledPackage } from "./settled-package.ts";
 
-/** The types a document is saved as, each with its main part's content type. */
-const MAIN_TYPES: Readonly<Record<DocumentFormat, string>> = {
+/** The types of package a document is saved as, each with its main part's content type. */
+const MAIN_TYPES = {
 	docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml",
 	dotx: "application/vnd.openxmlformats-officedocument.wordprocessingml.template.main+xml",
-};
+} as const;
+
+/** The types of text file a document is saved as, each with what writes its text. */
+const TEXT_WRITERS = {
+	txt: plainTextOf,
+	md: (document: OpenDocument) => {
+		const text = markdownOf(document);
+		return text === "" ? "" : `${text}\n`;
+	},
+} as const;
 
 /** A document as a file of its type holds it. */
 export interface WrittenDocument {
@@ -16,8 +28,13 @@ export interface WrittenDocument {
 
 /** Writes the open document as a type of file. The document stays as it is, saved or not. */
 export function writeDocument(format: DocumentFormat): WrittenDocument {
-	const { main } = currentDocument();
+	const document = currentDocument();
+	const { main } = document;
 	const settled = settledPackage();
+	if (format === "txt" || format === "md") {
+		const text = TEXT_WRITERS[format](document);
+		return { pack: settled, bytes: new TextEncoder().encode(text) };
+	}
 	const type = MAIN_TYPES[format];
 	const isTyped = contentTypeOf(settled, main) === type;
 	const pack = isTyped ? settled : withContentType(settled, main, type);

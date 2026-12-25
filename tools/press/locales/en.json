@@ -611,6 +611,8 @@
 	"save-as.type": "Save as type",
 	"save-as.docx": "Word Document (*.docx)",
 	"save-as.dotx": "Word Template (*.dotx)",
+	"save-as.txt": "Plain Text (*.txt)",
+	"save-as.md": "Markdown (*.md)",
 	"send-to.menu": "Send To",
 	"send-to.document": "Document",
 	"send-to.pdf": "PDF",

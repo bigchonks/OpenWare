@@ -14,7 +14,7 @@ import { readInline } from "../../model/inline.ts";
 import { writeDocument } from "../../model/write-document.ts";
 import { type Host, writeFile } from "../../model/write-file.ts";
 
-export const FORMATS: readonly DocumentFormat[] = ["docx", "dotx"];
+export const FORMATS: readonly DocumentFormat[] = ["docx", "dotx", "txt", "md"];
 
 const LONGEST_SUGGESTION = 60;
 

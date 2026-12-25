@@ -26,6 +26,8 @@ export function SaveAsDialog(props: { host: Host }) {
 		dialog?.showModal();
 		nameInput?.select();
 	});
+	const chooseFormat = (value: string) =>
+		setFormat(FORMATS.find((each) => each === value) ?? "docx");
 	const save = () => void saveAs(props.host, { name: name(), format: format() });
 	return (
 		<dialog
@@ -56,10 +58,7 @@ export function SaveAsDialog(props: { host: Host }) {
 				</label>
 				<label class="field">
 					{t("save-as.type")}
-					<select
-						value={format()}
-						onChange={(event) => setFormat(event.currentTarget.value === "dotx" ? "dotx" : "docx")}
-					>
+					<select value={format()} onChange={(event) => chooseFormat(event.currentTarget.value)}>
 						<For each={FORMATS}>
 							{(each) => <option value={each}>{t(`save-as.${each}`)}</option>}
 						</For>

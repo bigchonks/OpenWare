@@ -53,7 +53,12 @@ function widthElement(name: string, autofit: AutoFit, { twips, share }: Record<s
 	return element(name, { "w:w": isSet ? twips : 0, "w:type": isSet ? "dxa" : "auto" });
 }
 
-function tableElement(table: NewTable, style: string): XmlElement {
+/** A table in the style with an id. `paragraphAt` makes the paragraph of the cell in a row and column, both from 0. */
+export function tableElement(
+	table: NewTable,
+	style: string,
+	paragraphAt: (row: number, column: number) => XmlElement,
+): XmlElement {
 	const { columns, rows, autofit } = table;
 	const widths = columnWidths(table);
 	const properties = element("w:tblPr", {}, [
@@ -66,11 +71,11 @@ function tableElement(table: NewTable, style: string): XmlElement {
 		element("w:tcPr", {}, [widthElement("w:tcW", autofit, { twips, share: columns })]),
 	);
 	// An edit finds a paragraph by its element, so every cell has elements of its own.
-	const row = () =>
+	const row = (_: unknown, at: number) =>
 		element(
 			"w:tr",
 			{},
-			settings.map((own) => element("w:tc", {}, [own, element("w:p")])),
+			settings.map((own, column) => element("w:tc", {}, [own, paragraphAt(at, column)])),
 		);
 	return element("w:tbl", {}, [
 		properties,
@@ -105,7 +110,7 @@ export function insertTable(
 	const after = paragraphIn(story, paragraph);
 	const above = story.blocks.slice(0, story.blocks.indexOf(after));
 	const parting = above.at(-1)?.kind === "table" ? [element("w:p")] : [];
-	const inserted = [...parting, tableElement(table, id), after.element];
+	const inserted = [...parting, tableElement(table, id, () => element("w:p")), after.element];
 	const number = above.filter(({ kind }) => kind === "table").length + 1;
 	const cell = { table: number, row: 1, column: 1 };
 	return {

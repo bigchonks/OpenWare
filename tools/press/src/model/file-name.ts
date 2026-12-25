@@ -1,6 +1,6 @@
 import { t } from "../text.ts";
 
-const EXTENSION = /\.(docx|dotx)$/i;
+const EXTENSION = /\.(docx|dotx|txt|md)$/i;
 
 /** The characters that a file's name cannot hold. */
 const NOT_IN_NAMES = /[\\/:*?"<>|]/g;

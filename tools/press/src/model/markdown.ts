@@ -3,6 +3,7 @@ import { linksIn, type TextLink } from "./links.ts";
 import type { LookedPiece } from "./looks.ts";
 import { bulletLabel, type ListPlace } from "./numbering.ts";
 import type { OpenDocument } from "./open-document.ts";
+import { shownPieces } from "./shown-pieces.ts";
 import { type Block, type ParagraphBlock, paragraphsWithin, type TableBlock } from "./stories.ts";
 import type { TextLook } from "./text-look.ts";
 
@@ -14,11 +15,14 @@ const QUOTES = new Set(["Quote", "Intense Quote"]);
 /** The characters that Markdown reads as marks wherever they are. */
 const MARKS = /[\\`*_[\]<>~]/g;
 
-/** What Markdown reads as the start of a heading, a list or a quote, at the start of a line. */
-const LINE_START = /^(\s*)([#+-]|\d+(?=[.)]))/;
+/** The sign that has Markdown read the start of a line as that of a heading, a list or a rule. */
+const LINE_START = /(?<=^\s*)[#+=-]|(?<=^\s*\d+)[.)]/;
 
 /** The characters that stand for something other than text, such as an object or a page break. */
 const NO_TEXT = /[\uFFFC\f\u00AD]/g;
+
+/** A line across the text. */
+const RULE = "---";
 
 /** How far in each level of a list stands, enough for the text of any item above it. */
 const LEVEL_INDENT = "    ";
@@ -93,13 +97,13 @@ class MarkdownWriter {
 
 	private block(block: Block): string {
 		if (block.kind === "table") return this.table(block);
-		const { style } = this.document.looks.paragraph(block);
+		const { style, frame } = this.document.looks.paragraph(block);
 		const level = headingLevel(style);
 		const text = this.paragraph(block);
-		if (text === "") return "";
+		if (text === "") return frame?.bottom ? RULE : "";
 		if (level > 0) return `${"#".repeat(level)} ${text.replaceAll("\n", " ")}`;
-		const lines = text.split("\n").map((line) => line.replace(LINE_START, "$1\\$2"));
-		return QUOTES.has(style) ? lines.map((line) => `> ${line}`).join("\n") : lines.join("\\\n");
+		const lines = text.split("\n").map((line) => line.replace(LINE_START, "\\$&"));
+		return QUOTES.has(style) ? `> ${lines.join("\\\n> ")}` : lines.join("\\\n");
 	}
 
 	/** A list's item, or undefined for any other block. */
@@ -125,9 +129,7 @@ class MarkdownWriter {
 	private paragraph(block: ParagraphBlock): string {
 		const { looks } = this.document;
 		const plain = looks.textIn(block, new Map());
-		const pieces = looks
-			.paragraph(block)
-			.pieces.filter(({ look, change }) => !look.hidden && change !== "deleted");
+		const pieces = shownPieces(this.document, block);
 		const links = this.links.get(block.element) ?? [];
 		const linkOf = ({ start }: LookedPiece) =>
 			links.find((link) => link.start <= start && start < link.end);

@@ -65,7 +65,7 @@ export interface Host {
 }
 
 /** The files Press opens. */
-const DOCUMENTS = [".docx", ".dotx"];
+const DOCUMENTS = [".docx", ".dotx", ".txt", ".md"];
 
 /** What goes on once the Save changes? dialog is answered, or null while it is closed. */
 const [asked, setAsked] = createSignal<(() => Promise<unknown>) | null>(null);

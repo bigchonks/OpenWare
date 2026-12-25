@@ -1,4 +1,4 @@
-import type { HeadlessPlatform, HeadlessSession } from "@openware/tool-sdk/headless";
+import type { HeadlessFile, HeadlessPlatform, HeadlessSession } from "@openware/tool-sdk/headless";
 import { commands as settling } from "./features/accept-reject/state.ts";
 import { commands as aligningObjects, startAlign } from "./features/align/state.ts";
 import { commands as aligning } from "./features/alignment/state.ts";
@@ -44,6 +44,7 @@ import { isInTable, startTableChoices, commands as tables } from "./features/tab
 import { commands as text } from "./features/text/state.ts";
 import { commands as boxing } from "./features/text-boxes/state.ts";
 import { commands as changingCase } from "./features/text-case/state.ts";
+import { isTextFile, openTextFile } from "./features/text-files/state.ts";
 import { startTracking, commands as tracking } from "./features/track-changes/state.ts";
 import { commands as undoing } from "./features/undo/state.ts";
 import { readingState, startViews, view, commands as viewing } from "./features/views/state.ts";
@@ -239,6 +240,12 @@ async function answer<Result>(action: () => Result | Promise<Result>): Promise<R
 	}
 }
 
+/** Opens a file of any type that Press reads in place of the document. */
+function openAny(file: HeadlessFile): void {
+	if (isTextFile(file)) openTextFile(file);
+	else openFile(file);
+}
+
 function runCommand(id: string, args: Arguments): unknown {
 	const command = COMMANDS.get(id);
 	if (command === undefined) throw new Error(t("problem.no-command", { command: id }));
@@ -277,7 +284,7 @@ export async function createSession(
 	return {
 		open: ([file]) =>
 			answer(() => {
-				if (file !== undefined) openFile(file);
+				if (file !== undefined) openAny(file);
 			}),
 		run: (id, args = {}) => answer(() => runCommand(id, args)),
 		state,

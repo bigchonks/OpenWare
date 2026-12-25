@@ -10,7 +10,7 @@ import type { XmlElement } from "./xml.ts";
 import { openZoom } from "./zoom.ts";
 
 /** The types a document is saved as. */
-export type DocumentFormat = "docx" | "dotx";
+export type DocumentFormat = "docx" | "dotx" | "txt" | "md";
 
 /** How the document is worked on: Editing changes it, Reviewing records every change too, and Viewing changes nothing. */
 export type EditingMode = "Editing" | "Reviewing" | "Viewing";

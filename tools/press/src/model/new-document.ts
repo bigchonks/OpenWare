@@ -3,12 +3,13 @@ import { openwareTheme } from "./openware-theme.ts";
 import {
 	emptyPackage,
 	type OfficePackage,
+	readPart,
 	relateParts,
 	withContentType,
 	withPart,
 } from "./package.ts";
 import { readTheme } from "./theme.ts";
-import { element, type XmlElement } from "./xml.ts";
+import { childrenNamed, element, findChild, withChildren, type XmlElement } from "./xml.ts";
 
 const WORD = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 const RELATIONSHIPS = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
@@ -69,4 +70,12 @@ export function newDocumentPackage(): OfficePackage {
 		pack = relateParts(pack, MAIN, kind, path).pack;
 	}
 	return pack;
+}
+
+/** The package of a new document with other blocks in place of its empty paragraph. */
+export function withBody(pack: OfficePackage, blocks: readonly XmlElement[]): OfficePackage {
+	const root = readPart(pack, MAIN);
+	const section = childrenNamed(findChild(root, "w:body"), "w:sectPr");
+	const body = element("w:body", {}, [...blocks, ...section]);
+	return withPart(pack, MAIN, withChildren(root, [body]));
 }

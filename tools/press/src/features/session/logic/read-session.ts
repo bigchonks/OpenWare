@@ -9,11 +9,14 @@ export type KeptFile = {
 /** A part as a session's state holds it: its text, or where its bytes are kept. */
 export type KeptPart = string | KeptFile;
 
+/** The types of file that a document is opened or saved as. */
+const FORMATS = ["docx", "dotx", "txt", "md"] as const;
+
 /** The document as a session's state holds it. */
 export interface KeptDocument {
 	readonly name: string;
 	/** The type it was opened or saved as, or null for one never saved. */
-	readonly format: "docx" | "dotx" | null;
+	readonly format: (typeof FORMATS)[number] | null;
 	readonly hasUnsavedChanges: boolean;
 	readonly parts: Readonly<Record<string, KeptPart>>;
 }
@@ -25,7 +28,7 @@ function isRecord(value: unknown): value is Fields {
 }
 
 function isFormat(value: unknown): value is KeptDocument["format"] {
-	return value === null || value === "docx" || value === "dotx";
+	return value === null || FORMATS.some((format) => format === value);
 }
 
 function isPart(value: unknown): value is KeptPart {

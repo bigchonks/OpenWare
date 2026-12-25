@@ -13,6 +13,8 @@ const KEPT = {
 
 test("Reads a document that a session kept", () => {
 	expect(readSession(KEPT)).toEqual(KEPT);
+	const text = { ...KEPT, name: "notes.md", format: "md" };
+	expect(readSession(text)).toEqual(text);
 });
 
 test("Takes nothing else for one", () => {

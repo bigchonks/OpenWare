@@ -19,8 +19,8 @@ import type { StyleSheet } from "./styles.ts";
 import { selectedParts } from "./text-parts.ts";
 import { childElements, element, findChild, withChildren, type XmlElement } from "./xml.ts";
 
-/** The names of the character styles that links have. */
-const LINK_STYLE = "Hyperlink";
+/** The name of the character style that links have, and of those that they may have. */
+export const LINK_STYLE = "Hyperlink";
 const LINK_STYLES = [LINK_STYLE, "Followed Hyperlink"];
 
 const DRAWING = "http://schemas.openxmlformats.org/drawingml/2006/main";
@@ -58,6 +58,23 @@ function stretchChange(
 	};
 }
 
+/** The package with what a link in one of its parts needs, and the attributes of its w:hyperlink. */
+export function linkAttributes(
+	pack: OfficePackage,
+	part: string,
+	{ address, place, screenTip }: LinkTarget,
+) {
+	const related = address === null ? undefined : relateLink(pack, part, address);
+	const attributes = {
+		...(related === undefined ? {} : relationshipPrefix(related.pack, part)),
+		"r:id": related?.id,
+		"w:anchor": place ?? undefined,
+		"w:tooltip": screenTip ?? undefined,
+		"w:history": 1,
+	};
+	return { pack: related?.pack ?? pack, attributes };
+}
+
 /** The document's package with the text of a range on a link, each paragraph's on one of its own. */
 export function linkRange(
 	document: OpenDocument,
@@ -73,16 +90,7 @@ export function linkRange(
 	}).filter((each) => each.from < each.to);
 	const { part } = storyAt(document, where);
 	const styled = ensureBuiltInStyle(document, LINK_STYLE);
-	const related =
-		target.address === null ? undefined : relateLink(styled.pack, part, target.address);
-	const pack = related?.pack ?? styled.pack;
-	const attributes = {
-		...(related === undefined ? {} : relationshipPrefix(pack, part)),
-		"r:id": related?.id,
-		"w:anchor": target.place ?? undefined,
-		"w:tooltip": target.screenTip ?? undefined,
-		"w:history": 1,
-	};
+	const { pack, attributes } = linkAttributes(styled.pack, part, target);
 	const style = element("w:rStyle", { "w:val": styled.id });
 	const addStyle: PropertiesChange = (own) => withProperty(own ?? element("w:rPr"), style);
 	const wrap = (elements: readonly XmlElement[]) => [element("w:hyperlink", attributes, elements)];
