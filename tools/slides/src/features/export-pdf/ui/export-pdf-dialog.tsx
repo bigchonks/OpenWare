@@ -128,8 +128,7 @@ function ExportFields(props: { host: ExportHost }) {
 			<PdfDialogFoot
 				progress={t("export-pdf.progress")}
 				problem={exportProblem()}
-				accept={t("export-pdf.export")}
-				onAccept={accept}
+				accept={{ label: t("export-pdf.export"), run: accept }}
 				onCancel={cancelExportPdf}
 			/>
 		</div>

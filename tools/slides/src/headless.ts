@@ -24,8 +24,9 @@ import { commands as paragraph, pressedAlignments } from "./features/paragraph/s
 import { commands as pictures } from "./features/pictures/state.ts";
 import { commands as print } from "./features/print/state.ts";
 import { commands as rotate } from "./features/rotate/state.ts";
-import { commands as save, savePresentation } from "./features/save/state.ts";
+import { commands as save, savePresentation, writePresentation } from "./features/save/state.ts";
 import { commands as selection } from "./features/selection/state.ts";
+import { sendCommands } from "./features/send-to/state.ts";
 import { commands as shapes } from "./features/shapes/state.ts";
 import { resetShow, showCommands, showState, waitsForShow } from "./features/show/state.ts";
 import {
@@ -103,6 +104,10 @@ const COMMANDS = new Map<string, Command>(
 		save: { ...save.save, run: saveFile },
 		...workspace,
 		...print,
+		...sendCommands({
+			pptx: () => writePresentation({ format: "pptx" }).file,
+			pdf: () => exportPdf({}),
+		}),
 		...selection,
 		...clipboard,
 		...slides,

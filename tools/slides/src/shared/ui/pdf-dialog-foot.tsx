@@ -5,12 +5,11 @@ import { DialogButtons } from "./dialog-buttons.tsx";
 import { DialogProblem } from "./dialog-problem.tsx";
 import "./pdf-dialog-foot.css";
 
-/** The foot of a dialog that writes a PDF: how far the PDF is while one is written, what is wrong, and the buttons. `accept` names the button that starts it. */
+/** The foot of a dialog that writes a PDF: how far the PDF is while one is written, what is wrong, and the buttons. `accept` is the button that starts it, left out where the PDF is written from the start. */
 export function PdfDialogFoot(props: {
 	progress: string;
 	problem: string | null;
-	accept: string;
-	onAccept: () => void;
+	accept?: { readonly label: string; readonly run: () => void };
 	onCancel: () => void;
 }) {
 	const isWriting = () => pdfProgress() !== null;
@@ -31,14 +30,18 @@ export function PdfDialogFoot(props: {
 			</Show>
 			<DialogProblem text={props.problem} />
 			<DialogButtons>
-				<button
-					type="button"
-					class="primary"
-					disabled={isWriting()}
-					onClick={() => props.onAccept()}
-				>
-					{props.accept}
-				</button>
+				<Show when={props.accept}>
+					{(accept) => (
+						<button
+							type="button"
+							class="primary"
+							disabled={isWriting()}
+							onClick={() => accept().run()}
+						>
+							{accept().label}
+						</button>
+					)}
+				</Show>
 				<button ref={cancel} type="button" onClick={() => props.onCancel()}>
 					{t("dialog.cancel")}
 				</button>

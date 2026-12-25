@@ -1,0 +1,8 @@
+.send-progress-dialog {
+	inline-size: min(24rem, calc(100vw - 2 * var(--openware-space-4)));
+}
+
+.send-progress-dialog__content {
+	display: grid;
+	gap: var(--openware-space-4);
+}

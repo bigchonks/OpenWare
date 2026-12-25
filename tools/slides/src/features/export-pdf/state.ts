@@ -1,5 +1,5 @@
 import type { Openware } from "@openware/tool-sdk";
-import type { HeadlessFile, HeadlessSession } from "@openware/tool-sdk/headless";
+import type { HeadlessSession, SlidesPrinted } from "@openware/tool-sdk/headless";
 import { createSignal } from "solid-js";
 import { choice, numberFrom, optionalFlag, optionalText } from "../../model/arguments.ts";
 import type { Arguments } from "../../model/command.ts";
@@ -79,7 +79,7 @@ const [exportProblem, setExportProblem] = createSignal<string | null>(null);
 export { exportProblem, isExportOpen, pdfProgress as exportProgress };
 
 /** Writes the open presentation as a PDF, which leaves it as it is and as unsaved as before. */
-export async function exportPdf(options: Arguments): Promise<HeadlessFile> {
+export async function exportPdf(options: Arguments): Promise<SlidesPrinted> {
 	const pack = documentPackage();
 	if (pack === null) throw new Error(t("problem.nothing-open"));
 	const name = fileNameOf(optionalText(options, "name") ?? baseName(), "pdf");
@@ -87,8 +87,8 @@ export async function exportPdf(options: Arguments): Promise<HeadlessFile> {
 	const positions = positionsIn(settings);
 	if (positions.length === 0) throw new Error(t("problem.nothing-to-export"));
 	const look = { colour: "colour", paper: "none" } as const;
-	const { bytes } = await runPdfJob(pack, { ...settings, ...look, positions });
-	return { name, bytes };
+	const { bytes, pages } = await runPdfJob(pack, { ...settings, ...look, positions });
+	return { name, bytes, pages };
 }
 
 /** The values the Export to PDF dialog shows as it opens. */

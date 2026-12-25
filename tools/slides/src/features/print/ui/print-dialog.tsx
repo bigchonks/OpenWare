@@ -165,8 +165,7 @@ function PrintFields(props: { host: PrintHost }) {
 				<PdfDialogFoot
 					progress={t("print.progress")}
 					problem={wrong() ?? printProblem()}
-					accept={t("print.print")}
-					onAccept={accept}
+					accept={{ label: t("print.print"), run: accept }}
 					onCancel={closePrint}
 				/>
 			</div>

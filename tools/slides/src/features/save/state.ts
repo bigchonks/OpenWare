@@ -49,8 +49,14 @@ function openPackage(): OfficePackage {
 	return pack;
 }
 
-/** Writes the presentation under its name and type, or the ones `options` give, which it keeps from then on. */
-export function savePresentation(options: Arguments): HeadlessFile {
+/** A presentation written as a file, with the package that the file holds. */
+interface WrittenPresentation {
+	readonly file: HeadlessFile;
+	readonly pack: OfficePackage;
+}
+
+/** Writes the presentation under its name and type, or the ones `options` give, and leaves it as unsaved as before. */
+export function writePresentation(options: Arguments): WrittenPresentation {
 	const pack = openPackage();
 	const usual = currentFormat(pack);
 	const format = choice(options, "format", { choices: FORMATS, usual });
@@ -58,9 +64,14 @@ export function savePresentation(options: Arguments): HeadlessFile {
 	const viewed = withSavedView(pack, view());
 	const main = mainPart(viewed);
 	const typed = format === usual ? viewed : withContentType(viewed, main, MAIN_TYPES[format]);
-	const bytes = writePackage(typed);
-	markSaved(name, typed);
-	return { name, bytes };
+	return { file: { name, bytes: writePackage(typed) }, pack: typed };
+}
+
+/** Saves the presentation under its name and type, or the ones `options` give, which it keeps from then on. */
+export function savePresentation(options: Arguments): HeadlessFile {
+	const { file, pack } = writePresentation(options);
+	markSaved(file.name, pack);
+	return file;
 }
 
 /** What the Save As dialog holds. */

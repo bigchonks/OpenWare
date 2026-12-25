@@ -1,4 +1,4 @@
 id: slides
 name: Slides
-capabilities: [files.open, files.print, files.save, ui.theme]
+capabilities: [files.open, files.print, files.save, files.send, ui.theme]
 opens: [.pptx, .potx, .ppsx, .png, .jpg, .jpeg, .gif, .bmp, .webp, .svg]

@@ -30,6 +30,7 @@ import {
 import { requestChange, requestPictures, takeOfferedPictures } from "../features/pictures/index.ts";
 import { openPrint, PrintDialog } from "../features/print/index.ts";
 import { requestSaveAs, SaveAsDialog, saveFile } from "../features/save/index.ts";
+import { hasSlidesToSend, requestSend, SendProgressDialog } from "../features/send-to/index.ts";
 import { ShapePicture } from "../features/shapes/index.ts";
 import { isShowing, SlideShow } from "../features/show/index.ts";
 import { layoutsNow } from "../features/slides/index.ts";
@@ -109,6 +110,22 @@ function fileActions(host: Host, isDisabled: (command: string) => boolean) {
 	return { start, open, save, saveAs };
 }
 
+/** The types of file that the File menu sends the presentation to another app as. */
+function sendMenu(host: Host, isDisabled: (command: string) => boolean): Submenu {
+	return {
+		label: t("file.send-to"),
+		disabled: isDisabled("file.send-to"),
+		items: [
+			{ label: t("file.send-presentation"), run: () => void requestSend(host, "pptx") },
+			{
+				label: t("file.send-pdf"),
+				disabled: !hasSlidesToSend(),
+				run: () => void requestSend(host, "pdf"),
+			},
+		],
+	};
+}
+
 /** The files of other types that the File menu exports the presentation to. */
 function exportMenu(isDisabled: (command: string) => boolean): Submenu {
 	return {
@@ -131,6 +148,15 @@ function printAction(isDisabled: (command: string) => boolean): MenuAction {
 		disabled: isDisabled("file.print"),
 		run: openPrint,
 	};
+}
+
+/** What the File menu offers. */
+function fileMenu(
+	host: Host,
+	{ files, print }: { files: ReturnType<typeof fileActions>; print: MenuAction },
+	isDisabled: (command: string) => boolean,
+): MenuEntry[] {
+	return [...Object.values(files), sendMenu(host, isDisabled), exportMenu(isDisabled), print];
 }
 
 /** Makes the part of an action that runs a command without arguments, disabled while the command is. */
@@ -1264,6 +1290,7 @@ function Dialogs(props: { host: Host }) {
 			<SaveAsDialog host={props.host} />
 			<ExportPdfDialog host={props.host} onClosed={focusText} />
 			<PrintDialog host={props.host} onClosed={focusText} />
+			<SendProgressDialog onClosed={focusText} />
 			<ColoursDialog />
 			<ParagraphDialog session={props.host.session} onClosed={focusText} />
 			<InsertTableDialog session={props.host.session} onClosed={focusText} />
@@ -1497,7 +1524,7 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Slid
 				<MenuBar
 					menus={{
 						"slide-master": view() === "slide-master" ? slideMasterMenu(host, isDisabled) : null,
-						file: [...Object.values(files()), exportMenu(isDisabled), print()],
+						file: fileMenu(host, { files: files(), print: print() }, isDisabled),
 						edit: editMenu(edits(), selectAll()),
 						slide: Object.values(slides()),
 						format: formats(),
