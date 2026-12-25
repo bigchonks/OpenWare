@@ -16,6 +16,7 @@ import { FontToolbar, fontActions } from "../features/font/index.ts";
 import { footnoteActions } from "../features/footnotes/index.ts";
 import { PainterButton, painterActions } from "../features/format-painter/index.ts";
 import { formattingMarksAction } from "../features/formatting-marks/index.ts";
+import { browseActions } from "../features/go-to/index.ts";
 import { groupActions } from "../features/group/index.ts";
 import { headerActions, isInHeader } from "../features/headers/index.ts";
 import { indentActions } from "../features/indents/index.ts";
@@ -186,6 +187,7 @@ function frameActions(host: Host, session: HeadlessSession, state: () => PressSe
 	const undoing = createMemo(() => undoActions(session, state()));
 	const clipboard = createMemo(() => clipboardActions(session, state()));
 	const finding = createMemo(() => findActions(session, state()));
+	const browsing = browseActions(session);
 	const selectAll = selectAllAction(session);
 	const format = createMemo(() => formatActions(session, state()));
 	const breaks = createMemo(() => breakActions(session, state()));
@@ -217,6 +219,7 @@ function frameActions(host: Host, session: HeadlessSession, state: () => PressSe
 			undoing,
 			clipboard,
 			finding,
+			browsing,
 			selectAll,
 			format,
 			breaks,
@@ -250,6 +253,7 @@ function keyActions(actions: FrameActions): MenuAction[] {
 		actions.undoing().run,
 		actions.clipboard().keys,
 		actions.finding().keys,
+		actions.browsing,
 		...actions.format().keys,
 		actions.breaks().keys,
 		actions.links().keys,

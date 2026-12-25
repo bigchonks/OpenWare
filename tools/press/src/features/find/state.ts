@@ -1,7 +1,7 @@
 import type { HeadlessSession, PressRange } from "@openware/tool-sdk/headless";
 import { batch, createSignal } from "solid-js";
-import { anchorPlace } from "../../model/anchor-place.ts";
 import { optionalFlag, optionalText } from "../../model/arguments.ts";
+import { browseMatches, lastSearch } from "../../model/browsing.ts";
 import { carrySelection } from "../../model/carry-selection.ts";
 import { type Arguments, type Command, type Commands, Question } from "../../model/command.ts";
 import { type CommandState, commandActions } from "../../model/command-actions.ts";
@@ -23,7 +23,8 @@ import { lengthOf, storyAt } from "../../model/places.ts";
 import { replaceRanges } from "../../model/replace-ranges.ts";
 import { type Match, matchesIn, matchFrom, nextMatch } from "../../model/search.ts";
 import { plainSearch, replacementFor, searchPattern } from "../../model/search-pattern.ts";
-import { isEmpty, rangeOf, type Selection, type TextSelection } from "../../model/selection.ts";
+import { isEmpty, type Selection, selectionOf, type TextSelection } from "../../model/selection.ts";
+import { type Stretch, selectedStretches, selectionEdges } from "../../model/selection-edges.ts";
 import { selectedText } from "../../model/state.ts";
 import { isTracking } from "../../model/tracking.ts";
 import type { XmlElement } from "../../model/xml.ts";
@@ -31,7 +32,7 @@ import { t } from "../../text.ts";
 import { resultSnippet, type Snippet } from "./logic/result-snippet.ts";
 
 /** The tabs of the Find and Replace dialog. */
-export type FindTab = "find" | "replace";
+export type FindTab = "find" | "replace" | "go-to";
 
 /** Whether the Navigation pane is open on its Results tab. */
 const [paneOpen, setPaneOpen] = createSignal(false);
@@ -39,8 +40,6 @@ const [paneOpen, setPaneOpen] = createSignal(false);
 const [paneCalls, setPaneCalls] = createSignal(0);
 /** What Search document holds. */
 const [query, setQuery] = createSignal("");
-/** What was searched for last, or "" before anything was. */
-const [lastSearch, setLastSearch] = createSignal("");
 /** The tab that the Find and Replace dialog shows, or null while it is closed. */
 const [findTab, setFindTab] = createSignal<FindTab | null>(null);
 /** How often the dialog was asked for, each time putting the cursor in Find what. */
@@ -53,61 +52,11 @@ export function startSearch(): void {
 	batch(() => {
 		setPaneOpen(false);
 		setQuery("");
-		setLastSearch("");
 		setFindTab(null);
 	});
 }
 
-// Where searches start
-
-/** A stretch of the document between two places. */
-interface Stretch {
-	readonly start: PassagePlace;
-	readonly end: PassagePlace;
-}
-
-function stretchOf(document: OpenDocument, range: PressRange): Stretch {
-	const { in: where, paragraph, start, to, end } = range;
-	return {
-		start: passagePlace(document, { in: where, paragraph, offset: start }),
-		end: passagePlace(document, { in: where, paragraph: to, offset: end }),
-	};
-}
-
-/** All of a text. */
-function wholeStory(document: OpenDocument, where: PressRange["in"]): PressRange {
-	const { paragraphs } = storyAt(document, where);
-	const last = paragraphs.at(-1);
-	const end = last === undefined ? 0 : lengthOf(last);
-	return { in: where, paragraph: 1, start: 0, to: paragraphs.length, end };
-}
-
-/** The selected text, cell by cell where cells are; a cursor is an empty stretch, and objects are none. */
-function selectedStretches(document: OpenDocument, selected: Selection): Stretch[] {
-	if (selected.kind === "text") return [stretchOf(document, rangeOf(selected))];
-	if (selected.kind === "objects") return [];
-	return selected.cells.map((cell) => stretchOf(document, wholeStory(document, cell)));
-}
-
-/** Where the selection starts and ends: both the cursor's place while nothing is selected. */
-function selectionEdges(document: OpenDocument): Stretch {
-	const selected = selection();
-	const stretches = selectedStretches(document, selected);
-	const [first] = stretches;
-	const last = stretches.at(-1);
-	if (first !== undefined && last !== undefined) return { start: first.start, end: last.end };
-	const anchor = passagePlace(document, anchorPlace(document, selected));
-	return { start: anchor, end: anchor };
-}
-
-function selectionOf({ in: where, paragraph, start, to, end }: PressRange): TextSelection {
-	return {
-		kind: "text",
-		in: where,
-		anchor: { paragraph, offset: start },
-		head: { paragraph: to, offset: end },
-	};
-}
+// The selection as a match
 
 function isSamePlace(one: PassagePlace, other: PassagePlace): boolean {
 	return comparePassagePlaces(one, other) === 0;
@@ -213,7 +162,7 @@ function searchFor(text: string): number {
 	setQuery(text);
 	const pattern = searchPattern(text);
 	if (pattern === undefined) return 0;
-	setLastSearch(text);
+	browseMatches(text);
 	const document = currentDocument();
 	const first = nextMatch(document, pattern, selectionEdges(document).start);
 	if (first !== undefined) select(selectionOf(first.range));
@@ -279,7 +228,7 @@ export function closePane(): void {
 function startFinding(findWhat: string): RegExp {
 	const pattern = searchPattern(findWhat);
 	if (pattern === undefined) throw new Error(t("problem.not-found"));
-	setLastSearch(findWhat);
+	browseMatches(findWhat);
 	return pattern;
 }
 
@@ -464,6 +413,11 @@ export function findActions(session: HeadlessSession, state: CommandState) {
 		shortcuts: ["Ctrl+H"],
 		run: () => openFindDialog("replace"),
 	};
+	const goTo: MenuAction = {
+		label: t("find.go-to"),
+		shortcuts: ["Ctrl+G", "F5"],
+		run: () => openFindDialog("go-to"),
+	};
 	const again = plain("edit.find-again", t("find.again"), "Shift+F4", "Ctrl+Alt+Y");
-	return { menu: [openPane, replace], keys: { openPane, replace, again } };
+	return { menu: [openPane, replace, goTo], keys: { openPane, replace, goTo, again } };
 }

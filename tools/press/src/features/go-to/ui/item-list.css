@@ -1,0 +1,16 @@
+.item-list__label {
+	margin-block: 0 var(--openware-space-1);
+}
+
+.item-list__items {
+	max-block-size: 8rem;
+	padding: var(--openware-space-1);
+	overflow-y: auto;
+	background: var(--openware-surface-sunken);
+	border: 1px solid var(--openware-border-strong);
+	border-radius: var(--openware-radius);
+}
+
+.item-list__item {
+	padding: var(--openware-space-1) var(--openware-space-2);
+}

@@ -74,3 +74,13 @@ export function endsOf(selected: TextSelection): { start: PressPlace; end: Press
 export function isEmpty({ anchor, head }: TextSelection): boolean {
 	return compareSpots(anchor, head) === 0;
 }
+
+/** The text of a range as a selection, with the cursor at its end. */
+export function selectionOf({ in: where, paragraph, start, to, end }: PressRange): TextSelection {
+	return {
+		kind: "text",
+		in: where,
+		anchor: { paragraph, offset: start },
+		head: { paragraph: to, offset: end },
+	};
+}

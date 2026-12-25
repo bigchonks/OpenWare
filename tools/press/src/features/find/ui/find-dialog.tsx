@@ -1,14 +1,14 @@
 import type { HeadlessSession } from "@openware/tool-sdk/headless";
-import { createEffect, createSignal, createUniqueId, on, Show } from "solid-js";
+import { createEffect, createSignal, createUniqueId, type JSX, on, Show } from "solid-js";
 import { Question } from "../../../model/command.ts";
 import type { CommandState } from "../../../model/command-actions.ts";
 import { problem } from "../../../model/document.ts";
 import { plainSearch } from "../../../model/search-pattern.ts";
 import { focusDocument } from "../../../shared/focus-document.ts";
 import { DialogTabs } from "../../../shared/ui/dialog-tabs.tsx";
+import { SuggestBox } from "../../../shared/ui/suggest-box.tsx";
 import { t } from "../../../text.ts";
 import { dialogCalls, type FindTab, findTab, selectedWords, setFindTab } from "../state.ts";
-import { FindBox } from "./find-box.tsx";
 import { RestDialog } from "./rest-dialog.tsx";
 import "./find-dialog.css";
 
@@ -70,19 +70,19 @@ function FindBoxes(props: {
 }) {
 	return (
 		<>
-			<FindBox
+			<SuggestBox
 				label={t("find.what")}
 				value={props.finding.findWhat()}
-				earlier={props.finding.found()}
+				suggestions={props.finding.found()}
 				onReady={props.onReady}
 				onType={props.finding.setFindWhat}
 				onEnter={props.finding.findNext}
 			/>
 			<Show when={props.tab === "replace"}>
-				<FindBox
+				<SuggestBox
 					label={t("find.replace-with")}
 					value={props.finding.replaceWith()}
-					earlier={props.finding.replacements()}
+					suggestions={props.finding.replacements()}
 					onType={props.finding.setReplaceWith}
 					onEnter={props.finding.findNext}
 				/>
@@ -153,22 +153,38 @@ function Outcome(props: { finding: Finding }) {
 	);
 }
 
-/** Finds and replaces text, staying open beside the document while the user edits it. */
-export function FindDialog(props: { session: HeadlessSession; state: CommandState }) {
+/** What the dialog gives the panel of its Go To tab. */
+interface GoToParts {
+	/** The problem that the last command met. */
+	readonly notice: JSX.Element;
+	/** Takes the box that gets the focus once it is made. */
+	readonly onReady: (input: HTMLInputElement) => void;
+	readonly onClose: () => void;
+}
+
+/** Finds and replaces text and goes to places, staying open beside the document while the user edits it. */
+export function FindDialog(props: {
+	session: HeadlessSession;
+	state: CommandState;
+	goTo: (parts: GoToParts) => JSX.Element;
+}) {
 	const id = createUniqueId();
 	const finding = createFinding(() => props.session);
 	let dialog: HTMLDialogElement | undefined;
-	let findBox: HTMLInputElement | undefined;
+	let firstBox: HTMLInputElement | undefined;
 	const tab = () => findTab() ?? "find";
 	const show = () => {
 		const words = selectedWords();
 		if (words !== "") finding.setFindWhat(plainSearch(words));
 		finding.setReplaced(null);
 		dialog?.show();
-		findBox?.focus();
-		findBox?.select();
+		firstBox?.focus();
+		firstBox?.select();
 	};
 	createEffect(on(dialogCalls, show, { defer: true }));
+	const takeBox = (input: HTMLInputElement) => {
+		firstBox = input;
+	};
 	const close = () => {
 		setFindTab(null);
 		dialog?.close();
@@ -183,6 +199,7 @@ export function FindDialog(props: { session: HeadlessSession; state: CommandStat
 		[
 			{ key: "find", label: t("find.find") },
 			{ key: "replace", label: t("find.replace") },
+			{ key: "go-to", label: t("find.go-to") },
 		] as const;
 	return (
 		<>
@@ -207,15 +224,18 @@ export function FindDialog(props: { session: HeadlessSession; state: CommandStat
 					role="tabpanel"
 					aria-labelledby={`${id}-${tab()}`}
 				>
-					<FindBoxes
-						finding={finding}
-						tab={tab()}
-						onReady={(input) => {
-							findBox = input;
-						}}
-					/>
-					<Outcome finding={finding} />
-					<FindButtons finding={finding} tab={tab()} state={props.state} onClose={close} />
+					<Show
+						when={tab() !== "go-to"}
+						fallback={props.goTo({
+							notice: <Outcome finding={finding} />,
+							onReady: takeBox,
+							onClose: close,
+						})}
+					>
+						<FindBoxes finding={finding} tab={tab()} onReady={takeBox} />
+						<Outcome finding={finding} />
+						<FindButtons finding={finding} tab={tab()} state={props.state} onClose={close} />
+					</Show>
 				</div>
 			</dialog>
 			<RestDialog

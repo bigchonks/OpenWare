@@ -4,6 +4,7 @@
 	flex: none;
 	box-sizing: border-box;
 	inline-size: min(20rem, 45%);
+	max-block-size: calc(100% - 2 * var(--openware-space-3));
 	margin: var(--openware-space-3);
 	padding: var(--openware-space-4);
 	overflow-y: auto;

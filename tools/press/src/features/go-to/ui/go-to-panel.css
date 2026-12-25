@@ -1,0 +1,11 @@
+.go-to-panel__hint {
+	color: var(--openware-text-muted);
+	font-size: var(--openware-font-size-sm);
+}
+
+.go-to-panel__buttons {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: flex-end;
+	gap: var(--openware-space-2);
+}

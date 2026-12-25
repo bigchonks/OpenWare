@@ -1,10 +1,10 @@
 import { createUniqueId, For } from "solid-js";
 
-/** A box of the Find and Replace dialog, which lists what was typed in it before. */
-export function FindBox(props: {
+/** A text box that lists texts to choose from as the user types, and does something on Enter. */
+export function SuggestBox(props: {
 	label: string;
 	value: string;
-	earlier: readonly string[];
+	suggestions: readonly string[];
 	/** Takes the box once it is made. */
 	onReady?: (input: HTMLInputElement) => void;
 	onType: (text: string) => void;
@@ -32,7 +32,7 @@ export function FindBox(props: {
 				/>
 			</label>
 			<datalist id={id}>
-				<For each={props.earlier}>{(text) => <option value={text} />}</For>
+				<For each={props.suggestions}>{(text) => <option value={text} />}</For>
 			</datalist>
 		</>
 	);

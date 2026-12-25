@@ -14,6 +14,7 @@ import { commands as formatting, startFontChoices } from "./features/font/state.
 import { commands as addingNotes } from "./features/footnotes/state.ts";
 import { paintAfter, commands as painting, startPainter } from "./features/format-painter/state.ts";
 import { commands as marking } from "./features/formatting-marks/state.ts";
+import { commands as goingTo } from "./features/go-to/state.ts";
 import { commands as grouping, startGroups } from "./features/group/state.ts";
 import { commands as editingHeaders, isInHeader } from "./features/headers/state.ts";
 import { commands as indenting } from "./features/indents/state.ts";
@@ -56,6 +57,7 @@ import {
 import { openFile, startSession, commands as workspace } from "./features/workspace/state.ts";
 import { commands as wrapping } from "./features/wrap-text/state.ts";
 import { commands as zooming } from "./features/zoom/state.ts";
+import { startBrowsing } from "./model/browsing.ts";
 import { resetShapes } from "./model/chosen-shape.ts";
 import { type Arguments, Cancelled, type Command, Question } from "./model/command.ts";
 import { loadWantedDictionaries } from "./model/dictionaries.ts";
@@ -132,6 +134,7 @@ const COMMANDS = new Map<string, Command>(
 		...addingNotes,
 		...undoing,
 		...finding,
+		...goingTo,
 		...tracking,
 		...settling,
 		...commenting,
@@ -269,6 +272,7 @@ export async function createSession(
 	startBulletChoices();
 	startNumberChoices();
 	startTableChoices();
+	startBrowsing();
 	startSearch();
 	startWordCount();
 	startSpelling();

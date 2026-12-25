@@ -1,5 +1,6 @@
 import { type ComponentProps, Show } from "solid-js";
 import { FindDialog, NavigationPane, paneOpen } from "../features/find/index.ts";
+import { GoToPanel } from "../features/go-to/index.ts";
 import { IndentMarkers } from "../features/indents/index.ts";
 import { HorizontalRuler, rulerShown } from "../features/ruler-gridlines/index.ts";
 import type { PressSessionState } from "../headless.ts";
@@ -31,7 +32,11 @@ export function DocumentArea(
 					wrapping={props.wrapping}
 				/>
 			</div>
-			<FindDialog session={props.session} state={props.state} />
+			<FindDialog
+				session={props.session}
+				state={props.state}
+				goTo={(parts) => <GoToPanel session={props.session} {...parts} />}
+			/>
 		</div>
 	);
 }
