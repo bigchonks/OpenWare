@@ -8,6 +8,7 @@ import type { MenuAction } from "../../model/menu-action.ts";
 import type { OpenDocument } from "../../model/open-document.ts";
 import type { OfficePackage } from "../../model/package.ts";
 import { withMargins, withPaper } from "../../model/page-setup.ts";
+import { PAPERS } from "../../model/papers.ts";
 import type { Section } from "../../model/sections.ts";
 import { selectedSections } from "../../model/selected-sections.ts";
 import { switchSetting } from "../../model/settings.ts";
@@ -34,16 +35,6 @@ const PRESET_MARGINS: Readonly<Record<Preset, PressMargins>> = {
 	Moderate: { top: 72, bottom: 72, left: 54, right: 54 },
 	Wide: { top: 72, bottom: 72, left: 144, right: 144 },
 	Mirrored: { top: 72, bottom: 72, left: 90, right: 72 },
-};
-
-/** The width and height of each paper upright, in points. */
-const PAPERS: Readonly<Record<Size, readonly [width: number, height: number]>> = {
-	Letter: [612, 792],
-	A4: [595.3, 841.9],
-	Legal: [612, 1008],
-	A3: [841.9, 1190.6],
-	"JIS B4": [728.5, 1031.8],
-	"JIS B5": [515.9, 728.5],
 };
 
 /** How far a length may be from a preset's and still count as that one, since other editors round lengths their own way. */

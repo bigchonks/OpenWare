@@ -7,6 +7,7 @@ import { breakActions } from "../features/breaks/index.ts";
 import { bulletActions, definingBullet } from "../features/bullets/index.ts";
 import { CommentsPane, commentActions, shownPlace } from "../features/comments/index.ts";
 import { contentsActions } from "../features/contents/index.ts";
+import { exportAction, exporting } from "../features/export-pdf/index.ts";
 import { findActions, findTab } from "../features/find/index.ts";
 import { FontToolbar, fontActions } from "../features/font/index.ts";
 import { footnoteActions } from "../features/footnotes/index.ts";
@@ -76,7 +77,7 @@ function fileActions(host: Host) {
 		shortcuts: ["F12"],
 		run: () => openSaveAs(),
 	};
-	return { start, open, save, saveUnder };
+	return { start, open, save, saveUnder, exportUnder: exportAction() };
 }
 
 /** The Format menu's items, and all the actions that format text and paragraphs with a key. */
@@ -144,7 +145,8 @@ function isAsking(): boolean {
 	const isChanging = changingCells() !== null || linking() !== null;
 	const isDefining = definingBullet() || definingNumber();
 	const isSizing = insertingTable() || zooming();
-	return savingAs() || isSizing || isChanging || isDefining || findTab() !== null;
+	const isWriting = savingAs() || exporting();
+	return isWriting || isSizing || isChanging || isDefining || findTab() !== null;
 }
 
 /** The actions of every feature, as the session's state has them now. */

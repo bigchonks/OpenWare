@@ -18,3 +18,6 @@ export type Commands = Readonly<Record<string, Command>>;
 
 /** What a command asks before it goes on, such as whether to save changes. The interface asks it in a dialog, so it is no problem that an alert shows. */
 export class Question extends Error {}
+
+/** What a command that takes long throws once the user cancels it, which is no problem that an alert shows. */
+export class Cancelled extends Error {}

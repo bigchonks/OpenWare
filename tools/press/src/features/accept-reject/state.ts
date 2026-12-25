@@ -15,13 +15,8 @@ import {
 } from "../../model/document.ts";
 import { holdsObject } from "../../model/drawing.ts";
 import type { MenuAction } from "../../model/menu-action.ts";
-import { isBlank, type OpenDocument, openDocument } from "../../model/open-document.ts";
-import {
-	comparePassagePlaces,
-	type PassagePlace,
-	passagePlace,
-	readingOrder,
-} from "../../model/passages.ts";
+import { type OpenDocument, openDocument } from "../../model/open-document.ts";
+import { comparePassagePlaces, type PassagePlace, passagePlace } from "../../model/passages.ts";
 import { paragraphAt, sameWhere } from "../../model/places.ts";
 import { isTrackingLocked } from "../../model/protection.ts";
 import {
@@ -31,9 +26,13 @@ import {
 	type Selection,
 	type TextSelection,
 } from "../../model/selection.ts";
-import { type Settling, settleChanges, settledSelection } from "../../model/settle-changes.ts";
-import { paragraphsWithin } from "../../model/stories.ts";
-import { selectedParts, type TextPart, wholePart } from "../../model/text-parts.ts";
+import {
+	everyChange,
+	type Settling,
+	settleChanges,
+	settledSelection,
+} from "../../model/settle-changes.ts";
+import { selectedParts, type TextPart } from "../../model/text-parts.ts";
 import { t } from "../../text.ts";
 
 const ACCEPT = {
@@ -73,17 +72,6 @@ function wholeChanges(changes: readonly TrackedChange[]): Chosen {
 			trackedChanges(document)
 				.filter(({ elements }) => elements.some((record) => records.has(record)))
 				.flatMap(({ parts }) => parts),
-	};
-}
-
-function everyChange(): Chosen {
-	return {
-		settles: () => true,
-		parts: (document) =>
-			readingOrder(document)
-				.filter((story) => !isBlank(story))
-				.flatMap(paragraphsWithin)
-				.map(wholePart),
 	};
 }
 

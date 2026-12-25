@@ -100,16 +100,21 @@ export function faceFor(text: { font: string; bold: boolean; italic: boolean }):
 	return faceOf(familyFor(text.font), text.bold, text.italic);
 }
 
+/** The font that a character of text in a font is drawn with: that one, or the first fallback that holds it. */
+export function faceHolding(face: FontFace, character: string): FontFace | undefined {
+	const codePoint = character.codePointAt(0) ?? 0;
+	if (face.advance(codePoint) !== undefined) return face;
+	for (const family of FALLBACKS) {
+		const other = faceOf(family, false, false);
+		if (other.advance(codePoint) !== undefined) return other;
+	}
+	return undefined;
+}
+
 /** The width in ems of a character in a font, or in the first fallback that holds it. */
 export function advanceIn(face: FontFace, character: string): number {
-	const codePoint = character.codePointAt(0) ?? 0;
-	const own = face.advance(codePoint);
-	if (own !== undefined) return own;
-	for (const family of FALLBACKS) {
-		const width = faceOf(family, false, false).advance(codePoint);
-		if (width !== undefined) return width;
-	}
-	return WIDE.test(character) ? 1 : UNKNOWN_WIDTH;
+	const width = faceHolding(face, character)?.advance(character.codePointAt(0) ?? 0);
+	return width ?? (WIDE.test(character) ? 1 : UNKNOWN_WIDTH);
 }
 
 /** Loads the fonts that text was measured without. Resolves with whether there were any. */

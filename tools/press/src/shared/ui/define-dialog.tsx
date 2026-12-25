@@ -7,6 +7,10 @@ import "./define-dialog.css";
 export function DefineDialog(props: {
 	open: boolean;
 	title: string;
+	/** What the button that accepts it reads in place of OK. */
+	acceptLabel?: string;
+	/** Whether what it was accepted for is still going on. */
+	isBusy?: boolean;
 	/** Runs as it opens, to fill it in. */
 	onOpen: () => void;
 	onAccept: () => void;
@@ -48,7 +52,12 @@ export function DefineDialog(props: {
 						)}
 					</Show>
 					{props.children}
-					<DialogButtons onAccept={() => props.onAccept()} onCancel={() => props.onClose()} />
+					<DialogButtons
+						acceptLabel={props.acceptLabel}
+						isIncomplete={props.isBusy}
+						onAccept={() => props.onAccept()}
+						onCancel={() => props.onClose()}
+					/>
 				</div>
 				{props.nested}
 			</Show>

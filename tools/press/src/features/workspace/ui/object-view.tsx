@@ -1,5 +1,5 @@
 import { For, type JSX, Show } from "solid-js";
-import type { Drawing } from "../../../model/drawing.ts";
+import { type Drawing, isPlaceOnly } from "../../../model/drawing.ts";
 import type { PlacedObject } from "../../../model/layout.ts";
 import { linkText } from "../../../model/link-target.ts";
 import { points } from "../../../shared/points.ts";
@@ -7,9 +7,6 @@ import type { LineLayer } from "./line-view.tsx";
 import { ObjectShape } from "./object-shape.tsx";
 import { PageText } from "./page-text.tsx";
 import "./object-view.css";
-
-/** The kinds of object that Press shows only the place of so far. */
-const PLACES: ReadonlySet<string> = new Set(["chart", "smartart", "ink", "other"]);
 
 interface Corner {
 	readonly left: number;
@@ -40,7 +37,7 @@ function DrawingView(props: { drawing: Drawing; origin: Corner; children?: JSX.E
 				style={place()}
 			>
 				<Show
-					when={!PLACES.has(props.drawing.kind)}
+					when={!isPlaceOnly(props.drawing)}
 					fallback={<p class="object-view__place">{props.drawing.name}</p>}
 				>
 					<Show when={props.drawing.children.length === 0}>

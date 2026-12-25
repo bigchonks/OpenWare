@@ -4,7 +4,7 @@ import { withNodes } from "./change-paragraphs.ts";
 import { isKept, joinRuns } from "./edit-inline.ts";
 import { keepShownHeaders } from "./edit-sections.ts";
 import { contentOf, readInline } from "./inline.ts";
-import type { OpenDocument } from "./open-document.ts";
+import { isBlank, type OpenDocument } from "./open-document.ts";
 import { type OfficePackage, readPart, withPart } from "./package.ts";
 import {
 	markChanges,
@@ -13,6 +13,7 @@ import {
 	propertiesIn,
 	withMarkChanges,
 } from "./paragraph-parts.ts";
+import { readingOrder } from "./passages.ts";
 import { isCell, lengthOf, sameWhere, storyAt, type Where } from "./places.ts";
 import { withoutProperties, withProperty } from "./properties.ts";
 import { cursorAt, type Selection, type Spot } from "./selection.ts";
@@ -23,8 +24,8 @@ import {
 	settledFont,
 	takesAway,
 } from "./settle-inline.ts";
-import type { Block, Story } from "./stories.ts";
-import { isWhole, type TextPart } from "./text-parts.ts";
+import { type Block, paragraphsWithin, type Story } from "./stories.ts";
+import { isWhole, type TextPart, wholePart } from "./text-parts.ts";
 import { joinedParagraph } from "./tracked-text.ts";
 import { findChild, type XmlElement, type XmlNode } from "./xml.ts";
 
@@ -32,6 +33,18 @@ import { findChild, type XmlElement, type XmlNode } from "./xml.ts";
 export interface Settling extends Settlement {
 	/** The parts, read anew of the document as it is by then. */
 	parts(document: OpenDocument): readonly TextPart[];
+}
+
+/** All the changes of a document, whichever way they are settled. */
+export function everyChange(): Omit<Settling, "accept"> {
+	return {
+		settles: () => true,
+		parts: (document) =>
+			readingOrder(document)
+				.filter((story) => !isBlank(story))
+				.flatMap(paragraphsWithin)
+				.map(wholePart),
+	};
 }
 
 type Parts = ReadonlyMap<XmlElement, TextPart>;

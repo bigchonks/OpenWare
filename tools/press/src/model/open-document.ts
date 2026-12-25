@@ -54,6 +54,8 @@ export interface OpenDocument {
 	readonly defaultTab: number;
 	/** The objects of every text, in the order of the text. */
 	readonly drawings: readonly AnchoredDrawing[];
+	/** The paragraphs left out before the body of a part of a document, whose lists go on in it. */
+	readonly before?: readonly ParagraphBlock[];
 }
 
 /** How far apart the default tab stops are when the settings do not tell, in points. */

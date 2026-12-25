@@ -300,6 +300,14 @@ export function readDrawing(drawing: XmlElement, context: DrawingContext): Drawi
 	};
 }
 
+/** The kinds of object that Press shows only the place of so far. */
+const PLACES: ReadonlySet<string> = new Set(["chart", "smartart", "ink", "other"]);
+
+/** Whether only the place of an object is shown, with its name. */
+export function isPlaceOnly({ kind }: Drawing): boolean {
+	return PLACES.has(kind);
+}
+
 /** Whether an object has a name, or one inside it does. */
 export function holdsObject(drawing: Drawing, name: string | undefined): boolean {
 	return drawing.name === name || drawing.children.some((child) => holdsObject(child, name));

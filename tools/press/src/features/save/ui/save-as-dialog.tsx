@@ -1,7 +1,8 @@
 import { createEffect, createSignal, createUniqueId, For, Show } from "solid-js";
 import { type DocumentFormat, problem } from "../../../model/document.ts";
+import type { Host } from "../../../model/write-file.ts";
 import { t } from "../../../text.ts";
-import { closeSaveAs, FORMATS, type Host, saveAs, savingAs, suggestedFile } from "../state.ts";
+import { closeSaveAs, FORMATS, saveAs, savingAs, suggestedFile } from "../state.ts";
 import "./save-as-dialog.css";
 
 /**

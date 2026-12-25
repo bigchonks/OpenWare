@@ -10,7 +10,7 @@ import {
 	Show,
 } from "solid-js";
 import { pageGrid, pointSize } from "../../../model/page-scale.ts";
-import { stackCards } from "../logic/stack-cards.ts";
+import { stackCards } from "../../../model/stack-cards.ts";
 import { cardPlace, draftStart, threadIds, threadWithId } from "../state.ts";
 import { CommentBox } from "./comment-box.tsx";
 import { ThreadCard } from "./thread-card.tsx";

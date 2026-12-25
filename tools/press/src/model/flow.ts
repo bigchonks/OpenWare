@@ -131,6 +131,7 @@ export class Flow {
 		this.noteMarks = new Map([...footnote, ...endnote].map((note) => [note.reference, note.mark]));
 		this.footnotes = Map.groupBy(footnote, ({ paragraph }) => paragraph);
 		const next = this.looks.lists.counter();
+		for (const paragraph of document.before ?? []) this.count(paragraph, next);
 		for (const story of document.stories) {
 			for (const paragraph of paragraphsWithin(story)) this.count(paragraph, next);
 		}

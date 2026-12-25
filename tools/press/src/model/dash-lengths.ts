@@ -12,8 +12,8 @@ const DASHES: Readonly<Record<string, readonly number[]>> = {
 	sysDashDotDot: [3, 1, 1, 1, 1, 1],
 };
 
-/** A preset dash as SVG's stroke-dasharray for a line `width` points wide. */
-export function dashArray(preset: string, width: number): string {
+/** The lengths of the dashes and gaps, in turn, of a line `width` points wide with a preset dash; none for an unbroken line. */
+export function dashLengths(preset: string, width: number): number[] {
 	const lengths = Object.hasOwn(DASHES, preset) ? DASHES[preset] : undefined;
-	return lengths?.map((length) => length * width).join(" ") ?? "none";
+	return (lengths ?? []).map((length) => length * width);
 }

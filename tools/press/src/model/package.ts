@@ -199,6 +199,29 @@ export function relateLink(
 	return withRelationship(pack, source, "hyperlink", { Target: target, TargetMode: mode });
 }
 
+/** The package where the part at `path` has the relationships of the one at `source` by their ids, and its own only by their kinds. */
+export function withRelationshipsOf(
+	pack: OfficePackage,
+	path: string,
+	source: string,
+): OfficePackage {
+	const relationships = (part: string) =>
+		childrenNamed(findPart(pack, relationshipsPath(part)), "Relationship");
+	const own = relationships(path).map(({ attributes }) =>
+		element("Relationship", { ...attributes, Id: `own-${attributes.Id}` }),
+	);
+	const taken = relationships(source).map((each) => {
+		const { target } = readRelationship(source, each);
+		const isInside = each.attributes.TargetMode !== "External" && !target.startsWith("#");
+		return element("Relationship", {
+			...each.attributes,
+			Target: isInside ? `/${target}` : target,
+		});
+	});
+	const root = element("Relationships", { xmlns: RELATIONSHIPS_NAMESPACE }, [...own, ...taken]);
+	return withPart(pack, relationshipsPath(path), root);
+}
+
 /** The content type of the part at `path`, its own or its extension's. */
 export function contentTypeOf(pack: OfficePackage, path: string): string {
 	const types = childElements(findPart(pack, CONTENT_TYPES));

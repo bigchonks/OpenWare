@@ -1,6 +1,7 @@
 import { For } from "solid-js";
 import { DefineBulletDialog } from "../features/bullets/index.ts";
 import { UpdateContentsDialog } from "../features/contents/index.ts";
+import { ExportDialog } from "../features/export-pdf/index.ts";
 import { ColoursDialog } from "../features/font/index.ts";
 import { ShowNotesDialog } from "../features/footnotes/index.ts";
 import { LinkDialog } from "../features/links/index.ts";
@@ -30,6 +31,7 @@ export function Dialogs(props: { host: Host }) {
 		<>
 			<SaveChangesDialog onSave={(next) => requestSave(props.host, next)} />
 			<SaveAsDialog host={props.host} />
+			<ExportDialog host={props.host} />
 			<ColoursDialog />
 			<DefineBulletDialog openware={props.host.openware} session={props.host.session} />
 			<For each={SESSION_DIALOGS}>{(Dialog) => <Dialog session={props.host.session} />}</For>

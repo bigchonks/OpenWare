@@ -42,7 +42,11 @@ function touchedPlaces(document: OpenDocument, selected: Selection): Set<number 
  * being edited. None while the cursor is in a text box or a note.
  */
 export function selectedSections(): OpenSection[] {
-	const document = currentDocument();
-	const places = touchedPlaces(document, selection());
+	return sectionsTouched(currentDocument(), selection());
+}
+
+/** The sections of a document that a selection in it touches. */
+export function sectionsTouched(document: OpenDocument, selected: Selection): OpenSection[] {
+	const places = touchedPlaces(document, selected);
 	return document.sections.filter((_, place) => places.has(place));
 }

@@ -1,10 +1,10 @@
 import { createUniqueId, For, type JSX, Show } from "solid-js";
+import { dashLengths } from "../../../model/dash-lengths.ts";
 import type { Drawing } from "../../../model/drawing.ts";
 import type { Gradient } from "../../../model/fill.ts";
 import { imageUrl } from "../../../model/image-url.ts";
+import { shapePath } from "../../../model/shape-path.ts";
 import { cssColour } from "../logic/css-colour.ts";
-import { dashArray } from "../logic/dash-array.ts";
-import { shapePath } from "../logic/shape-path.ts";
 import "./object-shape.css";
 
 /** A gradient that fills and lines name by `id`. */
@@ -43,6 +43,11 @@ function mirrored({ flipH, flipV }: Drawing): string {
 	return `scale(${flipH ? -1 : 1}, ${flipV ? -1 : 1})`;
 }
 
+/** The dashes of a line as SVG's stroke-dasharray. */
+function dashes({ dash, width }: Drawing["line"]): string {
+	return dashLengths(dash, width).join(" ") || "none";
+}
+
 /** An object's shape, filled and outlined, and the image it shows, if any. */
 export function ObjectShape(props: { object: Drawing }) {
 	const id = createUniqueId();
@@ -51,7 +56,7 @@ export function ObjectShape(props: { object: Drawing }) {
 		fill: paint(props.object.fill, `${id}-fill`),
 		stroke: paint(props.object.line, `${id}-line`),
 		"stroke-width": `${props.object.line.width}px`,
-		"stroke-dasharray": dashArray(props.object.line.dash, props.object.line.width),
+		"stroke-dasharray": dashes(props.object.line),
 	});
 	return (
 		<svg

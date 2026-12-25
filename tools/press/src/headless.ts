@@ -5,6 +5,7 @@ import { commands as breaking } from "./features/breaks/state.ts";
 import { commands as bulleting, startBulletChoices } from "./features/bullets/state.ts";
 import { commands as commenting, startComments } from "./features/comments/state.ts";
 import { commands as listingContents } from "./features/contents/state.ts";
+import { exportPdf, exportSettings } from "./features/export-pdf/state.ts";
 import { commands as finding, searchState, startSearch } from "./features/find/state.ts";
 import { commands as formatting, startFontChoices } from "./features/font/state.ts";
 import { commands as addingNotes } from "./features/footnotes/state.ts";
@@ -38,7 +39,7 @@ import {
 } from "./features/word-count/state.ts";
 import { openFile, startSession, commands as workspace } from "./features/workspace/state.ts";
 import { commands as zooming } from "./features/zoom/state.ts";
-import { type Arguments, type Command, Question } from "./model/command.ts";
+import { type Arguments, Cancelled, type Command, Question } from "./model/command.ts";
 import { loadWantedDictionaries } from "./model/dictionaries.ts";
 import { problem, setProblem } from "./model/document.ts";
 import { followPages } from "./model/follow-pages.ts";
@@ -109,10 +110,20 @@ const COMMANDS = new Map<string, Command>(
 /** How often a layout is made again, for the fonts it asks for or the page numbers in its text. */
 const MOST_LAYOUTS = 6;
 
+/** Whether options ask for a PDF, which is exported and not saved as the document. */
+function asksForPdf({ format }: Arguments): boolean {
+	return format === "pdf";
+}
+
+/** The values that Save As shows, or Export to PDF for that format. */
+function savingSettings(options: Arguments): Arguments {
+	return asksForPdf(options) ? { ...exportSettings(options) } : saveSettings(options);
+}
+
 /** The values that the dialog of the command `args` names shows, with the settings given typed into it. */
 function dialogSettings({ command, settings = {} }: Arguments): Arguments {
 	if (typeof command !== "string") throw new Error(t("problem.text", { name: "command" }));
-	const dialog = command === "save" ? saveSettings : COMMANDS.get(command)?.dialog;
+	const dialog = command === "save" ? savingSettings : COMMANDS.get(command)?.dialog;
 	if (dialog === undefined) throw new Error(t("problem.no-dialog", { command }));
 	if (typeof settings !== "object" || settings === null || Array.isArray(settings)) {
 		throw new Error(t("problem.settings"));
@@ -175,15 +186,16 @@ async function settleSpelling(): Promise<void> {
 }
 
 /** Does what a call asks. A problem it meets shows until the next call; a question is the interface's to ask. */
-async function answer<Result>(action: () => Result): Promise<Result> {
+async function answer<Result>(action: () => Result | Promise<Result>): Promise<Result> {
 	setProblem(null);
 	try {
-		const result = action();
+		const result = await action();
 		await settleLayout();
 		await settleSpelling();
 		return result;
 	} catch (error) {
-		if (!(error instanceof Question) && error instanceof Error) setProblem(error.message);
+		const isProblem = !(error instanceof Question || error instanceof Cancelled);
+		if (isProblem && error instanceof Error) setProblem(error.message);
 		throw error;
 	}
 }
@@ -215,7 +227,8 @@ export async function createSession(): Promise<HeadlessSession<PressSessionState
 			}),
 		run: (id, args = {}) => answer(() => runCommand(id, args)),
 		state,
-		save: (options = {}) => answer(() => saveDocument(options)),
+		save: (options = {}) =>
+			answer(() => (asksForPdf(options) ? exportPdf(options) : saveDocument(options))),
 		commands: () => ["open", "save", ...COMMANDS.keys()],
 	};
 }

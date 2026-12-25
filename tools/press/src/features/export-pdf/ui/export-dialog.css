@@ -1,0 +1,70 @@
+.export-dialog__groups {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--openware-space-4);
+}
+
+.export-dialog__groups > * {
+	flex: 1 1 9rem;
+}
+
+/* The lists need more room than the names of the ranges beside them. */
+.export-dialog__groups > :last-child {
+	flex-basis: 12rem;
+}
+
+.export-dialog__group {
+	display: grid;
+	align-content: start;
+	gap: var(--openware-space-2);
+	min-inline-size: 0;
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+
+.export-dialog__group legend {
+	padding: 0 0 var(--openware-space-2);
+	color: var(--openware-text-muted);
+	font-size: var(--openware-font-size-sm);
+}
+
+/* The lists are as wide as the room they have, whatever their longest choice. */
+.export-dialog__group :is(.field, select) {
+	inline-size: 100%;
+	min-inline-size: 0;
+}
+
+.export-dialog__choice {
+	display: flex;
+	align-items: center;
+	gap: var(--openware-space-2);
+}
+
+.export-dialog__choice:has(:disabled) {
+	color: var(--openware-text-subtle);
+}
+
+.export-dialog__choice input {
+	margin: 0;
+}
+
+/* Stands under the name of the choice it belongs to, the last one. */
+.export-dialog__pages {
+	display: grid;
+	gap: var(--openware-space-1);
+	padding-inline-start: var(--openware-space-6);
+}
+
+.export-dialog__pages input {
+	min-inline-size: 0;
+}
+
+.export-dialog__pages small {
+	color: var(--openware-text-muted);
+}
+
+.export-dialog__progress {
+	display: grid;
+	gap: var(--openware-space-1);
+}
