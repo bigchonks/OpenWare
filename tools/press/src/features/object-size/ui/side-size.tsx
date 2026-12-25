@@ -2,9 +2,9 @@ import { createUniqueId, For } from "solid-js";
 import type { Arguments } from "../../../model/command.ts";
 import { MOST_POINTS } from "../../../model/size-objects.ts";
 import { POINTS_PER_CENTIMETRE } from "../../../model/units.ts";
+import { NumberBox } from "../../../shared/ui/number-box.tsx";
 import { t } from "../../../text.ts";
 import { percentOnPage, type RelativeTo, SIDES, type Side } from "../state.ts";
-import { NumberBox } from "./number-box.tsx";
 import "./side-size.css";
 
 /** The most a relative size can be typed as, in per cent. */

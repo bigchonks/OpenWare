@@ -14,6 +14,7 @@ import {
 import { type LinkTarget, readLinkTarget } from "./link-target.ts";
 import { type RelativeSize, readRelativeSize } from "./relative-size.ts";
 import { pointsOf } from "./units.ts";
+import { readWrap, type WrapSettings, wrappingOf } from "./wrap-settings.ts";
 import {
 	booleanAttribute,
 	childElements,
@@ -54,6 +55,8 @@ export interface Drawing
 	/** The link on it, or null for none. */
 	readonly link: LinkTarget | null;
 	readonly wrapping: PressWrapping;
+	/** How text goes round it where its wrapping has it do so. */
+	readonly wrap: WrapSettings;
 	readonly fill: DrawnFill;
 	readonly line: DrawnLine;
 	/** Its a:prstGeom's prst, such as rect or ellipse. */
@@ -103,13 +106,6 @@ const PATHS: Readonly<Record<string, { properties: string; names: string }>> = {
 };
 
 const CONNECTORS = /^(line|straightConnector|bentConnector|curvedConnector)/;
-
-const WRAPS: Readonly<Record<string, PressWrapping>> = {
-	"wp:wrapSquare": "square",
-	"wp:wrapTight": "tight",
-	"wp:wrapThrough": "through",
-	"wp:wrapTopAndBottom": "top-and-bottom",
-};
 
 /** How a group places what it holds. */
 interface Scale {
@@ -233,7 +229,7 @@ function readNames(names: XmlElement | undefined, context: DrawingContext) {
 	};
 }
 
-type Outer = Pick<Drawing, "wrapping" | "order" | "horizontal" | "vertical">;
+type Outer = Pick<Drawing, "wrapping" | "wrap" | "order" | "horizontal" | "vertical">;
 
 function readChild(graphic: XmlElement, scale: Scale, around: Around): Drawing {
 	const paths = PATHS[graphic.name];
@@ -293,13 +289,6 @@ function readPosition(frame: XmlElement, axis: "H" | "V"): AxisPosition {
 	};
 }
 
-function wrappingOf(frame: XmlElement): PressWrapping {
-	if (frame.name === "wp:inline") return "in-line";
-	const wrap = childElements(frame).find((child) => WRAPS[child.name] !== undefined);
-	if (wrap !== undefined) return WRAPS[wrap.name] ?? "square";
-	return booleanAttribute(frame, "behindDoc") ? "behind" : "in-front";
-}
-
 /** The elements from a drawing down to the one that draws its object. */
 function graphicTrail(drawing: XmlElement): XmlElement[] {
 	const trail = [drawing];
@@ -322,6 +311,7 @@ export function readDrawing(drawing: XmlElement, context: DrawingContext): Drawi
 	const look = readLook(graphic, trail, context);
 	const outer: Outer = {
 		wrapping: wrappingOf(frame),
+		wrap: readWrap(frame),
 		order: numberAttribute(frame, "relativeHeight", 0),
 		horizontal: readPosition(frame, "H"),
 		vertical: readPosition(frame, "V"),

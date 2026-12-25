@@ -2,7 +2,7 @@ import type { PressPlace } from "@openware/tool-sdk/headless";
 import type { Drawing } from "./drawing.ts";
 import type { HeaderSide } from "./header-place.ts";
 import type { LaidPage, Layout, PlacedCell, PlacedLine, PlacedObject } from "./layout.ts";
-import { offsetToX, xToOffset } from "./lines.ts";
+import { type Line, offsetToX, type Slot, xToOffset } from "./lines.ts";
 import { lineAt, lineEnd, linesOf } from "./movement.ts";
 import { storyAt, tableAround } from "./places.ts";
 import { type CellSelection, isEmpty, rangeOf, type TextSelection } from "./selection.ts";
@@ -121,16 +121,28 @@ export function placeAtPoint(
 	return line && placeInLine(line, point.x);
 }
 
-/** The part of a line that text from `start` to `end` covers, past the paragraph's mark without an end. */
-function coveredArea(placed: PlacedLine, start: number, end: number | undefined) {
+/** The parts of a stretch of a line, from one distance to another, that are not beside or on an object which text goes round. */
+function withoutGaps({ segments }: Line, [from, to]: Slot): Slot[] {
+	const gaps = segments.filter(({ gap }) => gap > 0);
+	const starts = [from, ...gaps.map(({ left }) => Math.max(from, left))];
+	const ends = [...gaps.map(({ left, gap }) => Math.min(to, left - gap)), to];
+	return starts
+		.map((start, at) => [start, ends[at] ?? to] as const)
+		.filter(([start, end]) => end > start);
+}
+
+/** The parts of a line that text from `start` to `end` covers, past the paragraph's mark without an end. */
+function coveredAreas(placed: PlacedLine, start: number, end: number | undefined): PageArea[] {
 	const { line, height } = placed.box;
 	const { page, top } = placed;
 	const from = Math.max(line.start, start);
 	const to = Math.min(line.end, end ?? line.end);
 	const mark = end === undefined && line.ended === "paragraph" ? MARK_WIDTH : 0;
-	if (from > to || (from === to && mark === 0)) return undefined;
-	const left = offsetToX(line, from);
-	return { page, left: placed.left + left, top, width: offsetToX(line, to) - left + mark, height };
+	if (from > to || (from === to && mark === 0)) return [];
+	const stretch = [offsetToX(line, from), offsetToX(line, to) + mark] as const;
+	return withoutGaps(line, stretch).map(([left, right]) => {
+		return { page, left: placed.left + left, top, width: right - left, height };
+	});
 }
 
 /** The parts of the pages that the selected text covers. */
@@ -148,7 +160,7 @@ export function selectedAreas(layout: Layout, selected: TextSelection): PageArea
 	return covered.flatMap((block) => {
 		const start = block === first ? range.start : 0;
 		const end = block === last ? range.end : undefined;
-		return linesOf(layout, block).flatMap((line) => coveredArea(line, start, end) ?? []);
+		return linesOf(layout, block).flatMap((line) => coveredAreas(line, start, end));
 	});
 }
 

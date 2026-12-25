@@ -1,11 +1,10 @@
-import type { HeadlessSession } from "@openware/tool-sdk/headless";
-import { createSignal } from "solid-js";
-import { choice, flag, optionalFlag } from "../../model/arguments.ts";
+import { choice, flag, numberWithin, optionalFlag } from "../../model/arguments.ts";
 import type { Arguments, Command, Commands } from "../../model/command.ts";
 import type { CommandState } from "../../model/command-actions.ts";
 import { applyEdit, currentDocument, isReadOnly, selection } from "../../model/document.ts";
 import { canTurn, type Drawing } from "../../model/drawing.ts";
 import type { PlacedObject } from "../../model/layout.ts";
+import { openLayoutTab } from "../../model/layout-dialog.ts";
 import type { MenuAction } from "../../model/menu-action.ts";
 import { originalSize } from "../../model/original-size.ts";
 import {
@@ -88,17 +87,6 @@ function chosenObjects(): ChosenObject[] {
 }
 
 // What the arguments ask for
-
-/** The number an argument holds, or undefined when it is left out. Throws the problem `message` when it holds anything else or is out of range. */
-function numberWithin(
-	value: unknown,
-	[least, most]: readonly [number, number],
-	message: string,
-): number | undefined {
-	if (value === undefined) return undefined;
-	if (typeof value === "number" && value >= least && value <= most) return value;
-	throw new Error(message);
-}
 
 /** What is asked of one side of an object. */
 interface AskedSide {
@@ -324,25 +312,6 @@ export const commands: Commands = { [SIZE]: size };
 
 // The Layout dialog
 
-/** Whether the Layout dialog is open. */
-const [settingLayout, setSettingLayout] = createSignal(false);
-
-export { settingLayout };
-
-export function closeLayout(): void {
-	setSettingLayout(false);
-}
-
-/** Sets what is typed in the dialog, which stays open on a problem. */
-export async function acceptLayout(session: HeadlessSession, typed: Arguments): Promise<void> {
-	try {
-		await session.run(SIZE, typed);
-		closeLayout();
-	} catch {
-		// The dialog shows the problem that the session's state now holds.
-	}
-}
-
 /** What the selected objects can be given in the Size tab. */
 export function sizeChoices() {
 	const objects = chosenObjects();
@@ -369,7 +338,7 @@ export function layoutActions({ disabled }: CommandState) {
 	const open = (label: string): MenuAction => ({
 		label,
 		disabled: disabled.includes(SIZE),
-		run: () => setSettingLayout(true),
+		run: () => openLayoutTab("size"),
 	});
 	const menu = open(t("object-size.menu"));
 	return {

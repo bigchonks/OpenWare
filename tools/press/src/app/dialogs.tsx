@@ -6,7 +6,6 @@ import { ColoursDialog } from "../features/font/index.ts";
 import { ShowNotesDialog } from "../features/footnotes/index.ts";
 import { LinkDialog } from "../features/links/index.ts";
 import { DefineNumberDialog } from "../features/numbering/index.ts";
-import { LayoutDialog } from "../features/object-size/index.ts";
 import { PrintDialog, PrintNotice } from "../features/print/index.ts";
 import { requestSave, SaveAsDialog } from "../features/save/index.ts";
 import { CellsDialog } from "../features/table-rows/index.ts";
@@ -14,6 +13,7 @@ import { InsertTableDialog } from "../features/tables/index.ts";
 import { WordCountDialog } from "../features/word-count/index.ts";
 import { type Host, SaveChangesDialog } from "../features/workspace/index.ts";
 import { ZoomDialog } from "../features/zoom/index.ts";
+import { LayoutDialog } from "./layout-dialog.tsx";
 
 /** The dialogs that need only the session, in the order they are placed. */
 const SESSION_DIALOGS = [

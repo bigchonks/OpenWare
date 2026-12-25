@@ -1,0 +1,17 @@
+/* Right of the object's corner, clear of its sizing handle, or at the page's edge where the object reaches that. */
+.layout-options {
+	position: absolute;
+	left: min(
+		var(--layout-options-left) +
+		var(--openware-space-3),
+		100% -
+		var(--openware-control-height)
+	);
+	z-index: 1;
+	background: var(--openware-surface-raised);
+	color: var(--openware-text);
+	border-radius: var(--openware-radius);
+	box-shadow: 0 0 0 1px var(--openware-border-strong);
+	font-family: var(--openware-font-sans);
+	font-size: var(--openware-font-size-md);
+}

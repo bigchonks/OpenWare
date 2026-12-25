@@ -1,5 +1,6 @@
 .radio-choices {
 	display: grid;
+	align-content: start;
 	gap: var(--openware-space-2);
 	min-inline-size: 0;
 	margin: 0;
@@ -11,4 +12,14 @@
 	display: flex;
 	align-items: center;
 	gap: var(--openware-space-2);
+}
+
+.radio-choices legend {
+	padding: 0 0 var(--openware-space-1);
+	color: var(--openware-text-muted);
+	font-size: var(--openware-font-size-sm);
+}
+
+.radio-choices:disabled label {
+	color: var(--openware-text-subtle);
 }

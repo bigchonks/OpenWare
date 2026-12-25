@@ -3,6 +3,7 @@ import { withHeaderAt } from "./blank-headers.ts";
 import { changeParagraphs } from "./change-paragraphs.ts";
 import { type DrawnFrame, drawnShape } from "./drawn-shape.ts";
 import type { Change } from "./edit-text.ts";
+import { paragraphTop } from "./float-position.ts";
 import { floatingObject } from "./floating-object.ts";
 import { type HeaderSide, headerIn } from "./header-place.ts";
 import { insertedAt } from "./insert-runs.ts";
@@ -28,7 +29,10 @@ export function insertShape(
 	const run = floatingObject({
 		identity,
 		across: { from: line ? "column" : "page", offset: frame.left - (line?.left ?? 0) },
-		down: { from: line ? "paragraph" : "page", offset: frame.top - (line?.top ?? 0) },
+		down: {
+			from: line ? "paragraph" : "page",
+			offset: frame.top - (line ? paragraphTop(line) : 0),
+		},
 		...{ width: frame.width, height: frame.height, gap: GAP },
 		shape: drawnShape(galleryShape(id), frame),
 	});

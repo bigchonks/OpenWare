@@ -1,23 +1,35 @@
-import { createUniqueId, For } from "solid-js";
+import { createUniqueId, For, Show } from "solid-js";
 import "./radio-choices.css";
 
-/** The one question of a dialog, as radio buttons one below another. Enter in them accepts the dialog. */
+/** A question of a dialog, as radio buttons one below another. */
 export function RadioChoices<Choice extends string>(props: {
 	label: string;
 	/** The choices, each with its name. */
 	choices: readonly (readonly [Choice, string])[];
 	chosen: string;
+	/** Whether the question shows above them, as where a dialog has several. */
+	hasHeading?: boolean;
+	disabled?: boolean;
 	onChoose: (choice: Choice) => void;
-	onAccept: () => void;
+	/** Accepts the dialog on Enter, for one that does not do so itself. */
+	onAccept?: () => void;
 }) {
 	const name = createUniqueId();
 	const onKeyDown = (event: KeyboardEvent) => {
-		if (event.key !== "Enter") return;
+		if (event.key !== "Enter" || props.onAccept === undefined) return;
 		event.preventDefault();
 		props.onAccept();
 	};
 	return (
-		<fieldset class="radio-choices" aria-label={props.label} onKeyDown={onKeyDown}>
+		<fieldset
+			class="radio-choices"
+			aria-label={props.hasHeading ? undefined : props.label}
+			disabled={props.disabled}
+			onKeyDown={onKeyDown}
+		>
+			<Show when={props.hasHeading}>
+				<legend>{props.label}</legend>
+			</Show>
 			<For each={props.choices}>
 				{([choice, label]) => (
 					<label>

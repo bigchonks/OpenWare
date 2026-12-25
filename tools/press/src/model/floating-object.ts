@@ -8,7 +8,7 @@ const DRAWING = "http://schemas.openxmlformats.org/drawingml/2006/main";
 const UNITS_IN_POINT = 12_700;
 
 /** Where one axis of an object is, from what its relativeFrom names, such as page or column: centred in that, or an offset in points away. */
-interface AxisPlace {
+export interface AxisPlace {
 	readonly from: string;
 	readonly offset: number | "center";
 }

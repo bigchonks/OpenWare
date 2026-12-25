@@ -1,0 +1,37 @@
+.wrapping-tab {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+	gap: var(--openware-space-4);
+}
+
+/* The seven styles are as high as the other two groups, one below another beside them. */
+.wrapping-tab > :first-child {
+	grid-row: span 2;
+}
+
+.wrapping-tab__distances {
+	display: grid;
+	align-content: start;
+	gap: var(--openware-space-2);
+	min-inline-size: 0;
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+
+.wrapping-tab__distances legend {
+	padding: 0 0 var(--openware-space-1);
+	color: var(--openware-text-muted);
+	font-size: var(--openware-font-size-sm);
+}
+
+.wrapping-tab__distance {
+	display: flex;
+	align-items: center;
+	gap: var(--openware-space-2);
+}
+
+/* As wide as the longest of the four names, so that the boxes after them line up. */
+.wrapping-tab__distance > span:first-child {
+	inline-size: 4rem;
+}

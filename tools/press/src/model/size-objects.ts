@@ -161,7 +161,8 @@ function sizedPlace(place: XmlElement, sized: SizedObject): XmlElement {
 	return withRelativeSizes(placed, { H: relativeWidth, V: relativeHeight });
 }
 
-function sizedElement(own: XmlElement, sized: SizedObject): XmlElement {
+/** The w:drawing of an object, or what draws one in a group, with the object sized and turned. */
+export function sizedElement(own: XmlElement, sized: SizedObject): XmlElement {
 	if (own.name !== "w:drawing") return sizedGraphic(own, sized);
 	return changeInside(own, (place) => sizedPlace(place, sized));
 }

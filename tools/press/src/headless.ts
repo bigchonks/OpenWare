@@ -43,6 +43,7 @@ import {
 	wordCountText,
 } from "./features/word-count/state.ts";
 import { openFile, startSession, commands as workspace } from "./features/workspace/state.ts";
+import { commands as wrapping } from "./features/wrap-text/state.ts";
 import { commands as zooming } from "./features/zoom/state.ts";
 import { resetShapes } from "./model/chosen-shape.ts";
 import { type Arguments, Cancelled, type Command, Question } from "./model/command.ts";
@@ -100,6 +101,7 @@ const COMMANDS = new Map<string, Command>(
 		...sizing,
 		...moving,
 		...turning,
+		...wrapping,
 		...selectingCells,
 		...changingTables,
 		...linking,

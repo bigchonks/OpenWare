@@ -2,6 +2,7 @@ import {
 	type Box,
 	type CellBox,
 	type Flow,
+	type LineBox,
 	type PlacedBox,
 	type RowBox,
 	stackBoxes,
@@ -10,8 +11,12 @@ import {
 import type { HeaderSide } from "./header-place.ts";
 import { type NoteBoxes, NoteFoot, type NoteRule, noteRule, RULE_ROOM } from "./note-foot.ts";
 import type { Note } from "./notes.ts";
+import { isInTheWay, roomAround } from "./obstacle.ts";
 import { isBlank, type OpenDocument, type OpenSection } from "./open-document.ts";
+import { type ObstaclePlaces, PageObstacles } from "./page-obstacles.ts";
+import type { SizingPage } from "./relative-size.ts";
 import { drawnMargins } from "./sections.ts";
+import type { Block } from "./stories.ts";
 import type { ViewFrame } from "./view-frame.ts";
 
 /** A column of a page, or the part of one that a section on it takes, with what stands in it. Places are measured from its corner. */
@@ -56,6 +61,9 @@ const MOST_PAGES = 20_000;
 /** The height of the room that a page without an end has for its text, in points: more than any text takes. */
 const ENDLESS_HEIGHT = 1e9;
 
+/** How often text is placed again for the objects that it goes round, which move with it. */
+const MOST_PASSES = 6;
+
 /** The least height a page's text has, whatever its margins and headers. */
 const LEAST_HEIGHT = 24;
 
@@ -67,13 +75,18 @@ function startsPage(box: Box | undefined): boolean {
 	return box?.kind === "line" && box.startsPage;
 }
 
+/** Whether a box stays on the page of the one after it, which the last one has none of. */
+function staysWith(box: Box | undefined, next: Box | undefined): boolean {
+	return box?.keepsNext === true && next !== undefined && !startsPage(next);
+}
+
 /** Boxes that stay on one page, as far as one holds them. */
 function groupBoxes(boxes: readonly Box[]): Box[][] {
 	const groups: Box[][] = [[]];
 	for (const box of boxes) {
 		const group = groups.at(-1);
 		const last = group?.at(-1);
-		if (last === undefined || (last.keepsNext && !startsPage(box))) group?.push(box);
+		if (last === undefined || staysWith(last, box)) group?.push(box);
 		else groups.push([box]);
 	}
 	return groups;
@@ -113,6 +126,29 @@ function levelColumns(
 		else [level, high] = [lower, middle];
 	}
 	return level;
+}
+
+/** The paragraph or table that a box is a part of. */
+function blockOf(box: Box): Block {
+	return box.kind === "line" ? box.block : box.table;
+}
+
+/** Puts boxes back before those still to be placed, which stand in reverse. */
+function putBack(pending: Box[], boxes: readonly Box[]): void {
+	for (const box of boxes.toReversed()) pending.push(box);
+}
+
+/** Takes the lines left of the next paragraph, or the rows left of the next table. */
+function takeBlock(pending: Box[]): Box[] {
+	const next = pending.at(-1);
+	if (next === undefined) return [];
+	const block = blockOf(next);
+	const start = pending.findLastIndex((box) => blockOf(box) !== block) + 1;
+	return pending.splice(start).reverse();
+}
+
+function isLine(box: Box): box is LineBox {
+	return box.kind === "line";
 }
 
 /** The part of a row's cells that fits in `room`, and the rest. */
@@ -166,12 +202,21 @@ function finishPage(page: DraftPage): TextPage {
 	return { ...page, regions: finished.reverse().flat() };
 }
 
+/** What pages are filled with. */
+interface PageSource {
+	readonly document: OpenDocument;
+	readonly flow: Flow;
+	/** What a view lays the text out in, or undefined for the document's pages. */
+	readonly frame: ViewFrame | undefined;
+}
+
 /** Puts the lines and rows of a document's body and its notes on its pages. */
-export class Paginator {
+class Paginator {
 	private readonly document: OpenDocument;
 	private readonly flow: Flow;
 	/** What a view lays the text out in, which goes on past its breaks, or undefined for the document's pages. */
 	private readonly frame: ViewFrame | undefined;
+	private readonly obstacles: PageObstacles;
 	private readonly laid: DraftPage[] = [];
 	private section = 0;
 	private column = 0;
@@ -187,11 +232,14 @@ export class Paginator {
 	/** Where the next box goes, from the page's top. */
 	private y = 0;
 	private lowest = 0;
+	/** The paragraph or table last broken for the objects near it, and the column that was for. */
+	private fitted: { readonly block: Block; readonly region: DraftRegion | undefined } | undefined;
 
-	constructor(document: OpenDocument, flow: Flow, frame: ViewFrame | undefined) {
+	constructor({ document, flow, frame }: PageSource, obstacles: PageObstacles) {
 		this.document = document;
 		this.flow = flow;
 		this.frame = frame;
+		this.obstacles = obstacles;
 	}
 
 	pages(): TextPage[] {
@@ -289,7 +337,7 @@ export class Paginator {
 	}
 
 	private fillSection(setup: OpenSection, index: number): void {
-		for (const group of groupBoxes(this.boxesOf(setup, index))) this.addGroup(group);
+		this.addBoxes(this.boxesOf(setup, index));
 	}
 
 	/** Puts the endnotes after the text, below a line. */
@@ -304,7 +352,7 @@ export class Paginator {
 		this.y += RULE_ROOM;
 		for (const { note, boxes } of notes) {
 			this.endnote = note;
-			for (const group of groupBoxes(boxes)) this.addGroup(group);
+			this.addBoxes(boxes);
 		}
 	}
 
@@ -319,6 +367,7 @@ export class Paginator {
 		const boxes = own.flatMap((region) => region.boxes.map(({ box }) => box));
 		if (boxes.some((box) => box.kind === "line" && box.line.ended === "column")) return;
 		if (this.leftNotes.length > 0 || own.some(({ foot }) => foot.continues)) return;
+		if (this.obstacles.on(this.laid.length - 1).length > 0) return;
 		const count = this.setup.columns.length;
 		const notesHeight = own.reduce((sum, { foot }) => sum + foot.height, 0);
 		const level = levelColumns(boxes, { count, height: this.bottom - this.top - notesHeight });
@@ -332,16 +381,120 @@ export class Paginator {
 		});
 	}
 
-	private addGroup(group: readonly Box[]): void {
-		const [first] = group;
-		if (this.breaksBefore(first) && !this.isPageEmpty()) this.newPage();
+	/** Adds boxes one group after another, the text near objects broken anew to go round them. */
+	private addBoxes(boxes: readonly Box[]): void {
+		const pending = boxes.toReversed();
+		let isSplit = false;
+		while (pending.length > 0) {
+			let group = this.nextGroup(pending);
+			if (!isSplit && this.makesRoom(group)) {
+				putBack(pending, group);
+				group = this.nextGroup(pending);
+			}
+			const rest = this.addGroup(group);
+			putBack(pending, rest);
+			isSplit = rest.length > 0;
+		}
+	}
+
+	/** Takes the next boxes that stay together, as far as one page holds them. */
+	private nextGroup(pending: Box[]): Box[] {
+		const group: Box[] = [];
+		do {
+			this.fitNext(pending, group);
+			const next = pending.pop();
+			if (next !== undefined) group.push(next);
+		} while (staysWith(group.at(-1), pending.at(-1)));
+		return group;
+	}
+
+	/** Has the text that comes next go round the objects near it, below the boxes of its group before it. */
+	private fitNext(pending: Box[], group: readonly Box[]): void {
+		const next = pending.at(-1);
+		if (next === undefined || !this.obstacles.hasAny) return;
+		const [block, { region }] = [blockOf(next), this];
+		if (this.fitted?.block === block && this.fitted.region === region) return;
+		this.fitted = { block, region };
+		const boxes = takeBlock(pending);
+		const top = group.length === 0 ? this.y : this.y + stackHeight(stackBoxes(group));
+		const lines = boxes.filter(isLine);
+		const fitted = lines.length > 0 ? this.fitLines(lines, top) : this.fitRows(boxes, top);
+		putBack(pending, fitted);
+	}
+
+	/** The lines left of a paragraph as they go round the objects near them, from a height of the page on. */
+	private fitLines(lines: readonly LineBox[], y: number): LineBox[] {
+		const { region } = this;
+		const plain = this.flow.linesAround(lines, undefined);
+		const [first] = plain;
+		if (region === undefined || first === undefined) return plain;
+		const isFirst = y === this.top && this.isColumnEmpty();
+		const top = y + (isFirst && this.dropsSpace(first) ? 0 : first.before);
+		if (first.line.start === 0) this.anchorObjects(first, top);
+		const obstacles = this.obstacles.on(this.laid.length - 1);
+		const height = stackHeight(stackBoxes(plain));
+		if (!isInTheWay(obstacles, region, { top, height })) return plain;
+		return this.flow.linesAround(lines, (line) => {
+			const room = roomAround(obstacles, region, { ...line, top: top + line.top });
+			const isLost = top + line.top + room.skip + line.height > this.floor + 0.01;
+			// Objects that leave a whole column no room would keep the text from ever being placed.
+			if (isFirst && line.top === 0 && isLost) return { skip: 0, slots: [[0, region.width]] };
+			return room;
+		});
+	}
+
+	/** The rows left of a table, moved down together where an object is in their way. */
+	private fitRows(rows: readonly Box[], y: number): readonly Box[] {
+		const [{ region }, [first, ...others]] = [this, rows];
+		if (region === undefined || first?.kind !== "row") return rows;
+		const { left, width } = first.frame;
+		const column = { left: region.left + left, width };
+		const height = Math.min(stackHeight(stackBoxes(rows)), Math.max(first.height, this.floor - y));
+		const obstacles = this.obstacles.on(this.laid.length - 1);
+		const { skip } = roomAround(obstacles, column, { top: y, height, least: width });
+		const isLost = y + skip + first.height > this.floor + 0.01;
+		if (isLost && y === this.top && this.isColumnEmpty()) return rows;
+		return [{ ...first, skip }, ...others];
+	}
+
+	/** Has the objects anchored to a paragraph stand where its first line is at a height of the page. */
+	private anchorObjects({ block, line }: LineBox, top: number): void {
+		const { region, setup } = this;
+		if (region === undefined) return;
+		const number = this.laid.length;
+		const { width, height, margins } = setup;
+		const sizing: SizingPage = {
+			...{ width, height, isEven: number % 2 === 0 },
+			margins: drawnMargins(margins, number, this.document.mirrorMargins),
+		};
+		const anchor = { left: region.left, top, box: { line: { left: line.left, skip: 0 } } };
+		this.obstacles.anchor(block, { page: number - 1, line: anchor, sizing });
+	}
+
+	/** Goes on in a new column or on a new page where a group has to start there or has no room. Tells whether it did. */
+	private makesRoom(group: readonly Box[]): boolean {
+		const startsNew = this.breaksBefore(group[0]) && !this.isPageEmpty();
+		if (startsNew) this.newPage();
 		const height = stackHeight(stackBoxes(group)) - (group.at(-1)?.after ?? 0);
 		const wholeHeight = this.bottom - this.top;
 		const withNotes = height + this.footGrowth(group.flatMap((box) => this.footnotesOf(box)));
 		// Footnotes that no page has room for beside their marks go on at the foot of the next one.
 		const needed = withNotes <= wholeHeight ? withNotes : height;
-		if (needed <= wholeHeight && this.y + needed > this.floor + 0.01) this.nextColumn();
-		for (const box of group) this.addBox(box);
+		const isFull = needed <= wholeHeight && this.y + needed > this.floor + 0.01;
+		if (isFull) this.nextColumn();
+		return startsNew || isFull;
+	}
+
+	/** Adds boxes up to the first that goes to another column than the one before it, and returns the rest. */
+	private addGroup(group: readonly Box[]): readonly Box[] {
+		let { region } = this;
+		for (const [at, box] of group.entries()) {
+			if (this.isFull(box)) this.nextColumn();
+			if (this.region !== region && this.obstacles.hasAny) return group.slice(at);
+			region = this.region;
+			this.addBox(box);
+		}
+		return [];
 	}
 
 	private footnotesOf(box: Box): NoteBoxes[] {
@@ -353,11 +506,15 @@ export class Paginator {
 		return this.region?.foot.growthOf(notes) ?? 0;
 	}
 
-	private addBox(box: Box): void {
+	/** Whether a box has no room in the column, below what is there already. */
+	private isFull(box: Box): boolean {
 		const [note] = this.footnotesOf(box);
 		const start = note === undefined ? [] : [{ ...note, boxes: note.boxes.slice(0, 1) }];
-		const height = box.before + box.height + this.footGrowth(start);
-		if (this.y + height > this.floor + 0.01 && !this.isColumnEmpty()) this.nextColumn();
+		const height = box.before + box.skip + box.height + this.footGrowth(start);
+		return this.y + height > this.floor + 0.01 && !this.isColumnEmpty();
+	}
+
+	private addBox(box: Box): void {
 		if (box.kind === "row" && box.height > this.floor - this.y + 0.01) this.addTallRow(box);
 		else this.place(box);
 		if (box.kind !== "line" || this.frame !== undefined) return;
@@ -382,7 +539,7 @@ export class Paginator {
 	private place(box: Box): void {
 		const { region } = this;
 		if (region === undefined) return;
-		const top = this.y + (this.dropsSpace(box) ? 0 : box.before);
+		const top = this.y + (this.dropsSpace(box) ? 0 : box.before) + box.skip;
 		this.boxesFor(region).push({ box, top: top - region.top });
 		this.y = top + box.height + box.after;
 		this.lowest = Math.max(this.lowest, this.y);
@@ -479,5 +636,16 @@ export class Paginator {
 		const stories = Object.values(shown[side]).filter((story) => !isBlank(story));
 		const heights = stories.map((story) => stackHeight(stackBoxes(this.flow.boxes(story, room))));
 		return Math.max(0, ...heights);
+	}
+}
+
+/** The pages that a document's body and notes take. Text goes round the objects that ask for it, which stand with the text they are anchored to, so it is placed until neither moves the other. */
+export function paginate(source: PageSource): TextPage[] {
+	let places: ObstaclePlaces = new Map();
+	for (let pass = 1; ; pass += 1) {
+		const obstacles = new PageObstacles(source.document, places);
+		const pages = new Paginator(source, obstacles).pages();
+		if (obstacles.isSettled || pass === MOST_PASSES) return pages;
+		places = obstacles.places;
 	}
 }

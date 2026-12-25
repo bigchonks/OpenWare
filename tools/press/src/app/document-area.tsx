@@ -21,6 +21,8 @@ export function DocumentArea(props: {
 	menu: readonly MenuAction[];
 	/** What the buttons above a table of contents do. */
 	contents: ReturnType<typeof contentsActions>;
+	/** What the button beside a selected object lists. */
+	wrapping: readonly MenuAction[];
 }) {
 	return (
 		<div class="document-area">
@@ -39,6 +41,7 @@ export function DocumentArea(props: {
 					proofing={props.proofing}
 					menu={props.menu}
 					contents={props.contents}
+					wrapping={props.wrapping}
 				/>
 			</div>
 			<FindDialog session={props.session} state={props.state} />

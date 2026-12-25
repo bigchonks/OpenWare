@@ -1,6 +1,8 @@
-import { createMemo, Show } from "solid-js";
+import { Show } from "solid-js";
 import type { Arguments } from "../../../model/command.ts";
+import { typedSettings } from "../../../model/typed-settings.ts";
 import { POINTS_PER_CENTIMETRE } from "../../../model/units.ts";
+import { NumberBox } from "../../../shared/ui/number-box.tsx";
 import { t } from "../../../text.ts";
 import { withSetting } from "../logic/with-setting.ts";
 import {
@@ -13,7 +15,6 @@ import {
 	sizeChoices,
 	sizeSettings,
 } from "../state.ts";
-import { NumberBox } from "./number-box.tsx";
 import { SideSize } from "./side-size.tsx";
 import "./size-tab.css";
 
@@ -21,18 +22,6 @@ const SIDE_ORDER: readonly Side[] = ["height", "width"];
 
 function centimetres(points: number): string {
 	return (points / POINTS_PER_CENTIMETRE).toFixed(2);
-}
-
-/** What the tab shows once `typed` is set in it: while something typed is no size, all but that as it was before. */
-function createShown(typed: () => Arguments) {
-	const settings = createMemo<SizeSettings>((before) => {
-		try {
-			return sizeSettings(typed());
-		} catch {
-			return before;
-		}
-	}, sizeSettings({}));
-	return createMemo<SizeSettings>(() => ({ ...settings(), ...typed() }));
 }
 
 /** A box to tick with its name after it. */
@@ -99,7 +88,7 @@ function ScaleFields(props: {
 
 /** The Size tab of the Layout dialog. `typed` holds the settings changed in it, by the names the command takes. */
 export function SizeTab(props: { typed: Arguments; onType: (typed: Arguments) => void }) {
-	const settings = createShown(() => props.typed);
+	const settings = typedSettings(sizeSettings, () => props.typed);
 	const choices = sizeChoices();
 	const change = (changed: Arguments) =>
 		props.onType(withSetting(props.typed, changed, settings().lockAspectRatio));

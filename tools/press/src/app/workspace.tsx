@@ -18,6 +18,7 @@ import { DocumentInput } from "../features/text/index.ts";
 import { ChangeMarks } from "../features/track-changes/index.ts";
 import { onlyPage } from "../features/views/index.ts";
 import { DocumentPages } from "../features/workspace/index.ts";
+import { LayoutOptions } from "../features/wrap-text/index.ts";
 import { wheelZoom } from "../features/zoom/index.ts";
 import type { MenuAction } from "../model/menu-action.ts";
 
@@ -32,6 +33,8 @@ export function Workspace(props: {
 	menu: readonly MenuAction[];
 	/** What the buttons above a table of contents do. */
 	contents: ReturnType<typeof contentsActions>;
+	/** What the button beside a selected object lists. */
+	wrapping: readonly MenuAction[];
 }) {
 	const hasCards = createMemo(showsCards);
 	const cards = () => <CommentMargin session={props.session} />;
@@ -65,6 +68,7 @@ export function Workspace(props: {
 								<SelectionLayer page={page} />
 								<ObjectHandles page={page} />
 								<RotationHandles page={page} />
+								<LayoutOptions page={page} actions={props.wrapping} />
 								<TableHandles session={props.session} page={page} />
 								<InsertButtons session={props.session} page={page} />
 								<ContentsFrame

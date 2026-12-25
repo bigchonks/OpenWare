@@ -186,6 +186,51 @@ export function applyEdit(edit: Edit): void {
 	});
 }
 
+/** How far the document has been changed, to go back to or to join the changes since then. */
+function changesNow() {
+	return { pack: pack(), selection: selection(), undo: undoSteps(), redo: redoSteps() };
+}
+
+type Changes = ReturnType<typeof changesNow>;
+
+/** Goes back to an earlier state of the document, as if nothing had changed since. */
+function takeBack(before: Changes): void {
+	batch(() => {
+		setUndoSteps(before.undo);
+		setRedoSteps(before.redo);
+		setPack(before.pack);
+		select(before.selection);
+	});
+}
+
+/** Makes the changes since an earlier state of the document one step of Undo, by the name of the first. */
+function joinSince({ undo }: Changes): void {
+	const last = undo.at(-1);
+	const steps = undoSteps();
+	const start = last === undefined ? 0 : steps.indexOf(last) + 1;
+	const joined = steps.slice(start);
+	const [first] = joined;
+	if (first === undefined || joined.length === 1) return;
+	const repeat = () => {
+		const before = changesNow();
+		for (const step of joined) step.repeat();
+		joinSince(before);
+	};
+	setUndoSteps([...steps.slice(0, start), { ...first, repeat }]);
+}
+
+/** Makes several changes as one step of Undo, or none of them where one meets a problem. */
+export async function asOneStep(change: () => Promise<void>): Promise<void> {
+	const before = changesNow();
+	try {
+		await change();
+	} catch (error) {
+		takeBack(before);
+		throw error;
+	}
+	joinSince(before);
+}
+
 /** Puts a package in place of the document's in which only what its fields read is new. That is no change of the user's: there is nothing to undo or to save. */
 export function refreshPackage(refreshed: OfficePackage, selected: Selection): void {
 	batch(() => {

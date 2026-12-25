@@ -1,8 +1,8 @@
 import { carryDrawings } from "./carry-drawings.ts";
-import { changeParagraphs, changeWithin } from "./change-paragraphs.ts";
+import { changeParagraphs } from "./change-paragraphs.ts";
 import { copyObjects } from "./copy-objects.ts";
 import { type FloatOffsets, withOffsets } from "./float-position.ts";
-import { liftedRun } from "./lifted-run.ts";
+import { changedRun } from "./lifted-run.ts";
 import type { AnchoredDrawing, OpenDocument } from "./open-document.ts";
 import type { OfficePackage } from "./package.ts";
 import type { ParagraphBlock } from "./stories.ts";
@@ -33,11 +33,8 @@ export function moveObjects(document: OpenDocument, moves: readonly ObjectMove[]
 	});
 	const leaving = moves.filter((move) => !staysAnchored(move));
 	const arriving = leaving.flatMap((move) => {
-		const { element, paragraph } = move.anchored;
-		const run = liftedRun(paragraph.element, element);
-		if (run === undefined) return [];
-		const drawn = changeWithin(run, new Map([[element, placed(move)]]));
-		return [{ block: move.block, offset: 0, runs: [drawn] }];
+		const runs = changedRun(move.anchored, placed(move));
+		return runs.length === 0 ? [] : [{ block: move.block, offset: 0, runs }];
 	});
 	const carried = carryDrawings(
 		leaving.map(({ anchored }) => anchored),

@@ -14,7 +14,7 @@ import {
 	type OpenSection,
 } from "./open-document.ts";
 import type { PageNumbers } from "./page-fields.ts";
-import { Paginator, type TextPage } from "./paginate.ts";
+import { paginate, type TextPage } from "./paginate.ts";
 import type { SizingPage } from "./relative-size.ts";
 import { drawnMargins } from "./sections.ts";
 import { sizedOnPage } from "./sized-on-page.ts";
@@ -189,7 +189,7 @@ class LayoutBuilder {
 
 	build(): Layout {
 		const { document, showsMarks, frame, flow } = this;
-		const paginated = new Paginator(document, flow, frame).pages();
+		const paginated = paginate({ document, flow, frame });
 		const pages = paginated.length;
 		for (const page of paginated) {
 			const setup = document.sections[page.section];

@@ -13,6 +13,7 @@ import {
 import { copyInLine, moveInLine } from "../../model/drop-in-line.ts";
 import { headerAround } from "../../model/edited-header.ts";
 import { offsetsAt } from "../../model/float-position.ts";
+import { frameBounds } from "../../model/frame-bounds.ts";
 import { cursorArea, type PagePoint, placeAtPoint } from "../../model/hit-test.ts";
 import type { Layout, PlacedObject } from "../../model/layout.ts";
 import { copyFloating, moveObjects, type ObjectMove } from "../../model/move-objects.ts";
@@ -33,7 +34,6 @@ import { drawingLayout } from "../../model/shown-layout.ts";
 import { checkedLength, type SizedObject, sizeObjects } from "../../model/size-objects.ts";
 import type { TurnedFrame } from "../../shared/turned-point.ts";
 import { t } from "../../text.ts";
-import { frameBounds } from "./logic/frame-bounds.ts";
 import { handlePull } from "./logic/handle-pull.ts";
 import { holdsPoint } from "./logic/holds-point.ts";
 import { nearestGuide } from "./logic/nearest-guide.ts";

@@ -61,3 +61,14 @@ export function optionalText(args: Arguments, name: string): string | undefined 
 	if (value === undefined || typeof value === "string") return value;
 	throw new Error(t("problem.text", { name }));
 }
+
+/** The number an argument holds, or undefined when it is left out. Throws the problem `message` when it holds anything else or is out of range. */
+export function numberWithin(
+	value: unknown,
+	[least, most]: readonly [number, number],
+	message: string,
+): number | undefined {
+	if (value === undefined) return undefined;
+	if (typeof value === "number" && value >= least && value <= most) return value;
+	throw new Error(message);
+}

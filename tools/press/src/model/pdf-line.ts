@@ -87,7 +87,8 @@ function stretchesOf({ layout }: Pen, { box: { block, line } }: PlacedLine): Str
 		const link = links.find(({ start, end }) => start <= segment.start && segment.start < end);
 		const object = objectOf(layout, block, segment);
 		const last = stretches.at(-1);
-		const goesOn = last?.link === link && last?.object === undefined && object === undefined;
+		const isBeside = segment.gap === 0 && object === undefined;
+		const goesOn = last?.link === link && last?.object === undefined && isBeside;
 		if (last !== undefined && goesOn) last.segments.push(segment);
 		else stretches.push({ link, object, segments: [segment] });
 	}
@@ -206,7 +207,7 @@ function drawBehind(pen: Pen, box: LineBox): void {
 	if (frame !== undefined) drawFrame(pen.canvas, frame, height);
 	for (const { left, width, look } of line.segments) {
 		if (look.background === null) continue;
-		const area = { left: line.left + left, top: 0, width, height };
+		const area = { left, top: 0, width, height };
 		pen.canvas.fillArea(area, { hex: look.background });
 	}
 	if (pen.markup) drawTints(pen, box);
@@ -255,9 +256,7 @@ export function drawLine(pen: Pen, placed: PlacedLine): void {
 		if (label !== undefined) {
 			pen.mark(structure.ofLabel(block), () => drawLabel(pen, label, line.baseline));
 		}
-		canvas.within(movedBy(line.left, 0), () => {
-			for (const stretch of stretchesOf(pen, placed)) drawStretch(pen, stretch, placed.box);
-		});
+		for (const stretch of stretchesOf(pen, placed)) drawStretch(pen, stretch, placed.box);
 		if (pen.markup) drawChanges(pen, placed);
 	});
 }

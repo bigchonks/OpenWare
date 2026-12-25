@@ -1,13 +1,14 @@
 import type { Drawing } from "./drawing.ts";
 import { axisPosition } from "./floating-object.ts";
+import type { Line } from "./lines.ts";
 import type { SizingPage } from "./relative-size.ts";
 import { childElements, element, withChildren, type XmlElement } from "./xml.ts";
 
 /** The first line of the paragraph that an object is anchored to, where it stands on its page. */
-interface AnchorLine {
+export interface AnchorLine {
 	readonly left: number;
 	readonly top: number;
-	readonly box: { readonly line: { readonly left: number } };
+	readonly box: { readonly line: Pick<Line, "left" | "skip"> };
 }
 
 interface Corner {
@@ -19,6 +20,11 @@ interface Corner {
 export interface FloatOffsets {
 	readonly across: number;
 	readonly down: number;
+}
+
+/** Where the paragraph that a line starts would be if no object moved the line down. */
+export function paragraphTop({ top, box }: AnchorLine): number {
+	return top - box.line.skip;
 }
 
 /** The start and length of what one axis of a floating object is measured from. */
@@ -50,7 +56,9 @@ function rangeDown(
 	if (from === "bottomMargin" || from === "outsideMargin") {
 		return [height - margins.bottom, margins.bottom];
 	}
-	if ((from === "paragraph" || from === "line") && line !== undefined) return [line.top, 0];
+	if ((from === "paragraph" || from === "line") && line !== undefined) {
+		return [paragraphTop(line), 0];
+	}
 	return [margins.top, height - margins.top - margins.bottom];
 }
 

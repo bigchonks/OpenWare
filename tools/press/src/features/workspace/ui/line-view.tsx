@@ -16,10 +16,11 @@ function shownText({ kind, object, text }: Segment): string {
 
 function SegmentView(props: { segment: Segment }) {
 	const style = () => {
-		const { look, face, size, shift, wordSpacing, letterSpacing, width } = props.segment;
+		const { look, face, size, shift, wordSpacing, letterSpacing, width, gap } = props.segment;
 		return {
 			...segmentStyle(look, face, FALLBACKS),
 			width: points(width),
+			"margin-inline-start": points(gap),
 			top: points(-shift),
 			"font-size": points(size),
 			"letter-spacing": points(look.spacing + letterSpacing),

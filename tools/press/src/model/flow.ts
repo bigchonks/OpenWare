@@ -6,6 +6,7 @@ import {
 	type Label,
 	type LabelSource,
 	type Line,
+	type LineSource,
 	needsMarkRoom,
 } from "./lines.ts";
 import type { LookedPiece, Looks, ParagraphData } from "./looks.ts";
@@ -31,6 +32,8 @@ export type Box = LineBox | RowBox;
 interface BoxPlace {
 	/** The space before it, left out at the top of a page unless something starts the page there. */
 	readonly before: number;
+	/** The room above it that objects leave none for text in, below the space before it. */
+	readonly skip: number;
 	readonly height: number;
 	readonly after: number;
 	/** Whether a page may end after it. */
@@ -87,6 +90,16 @@ interface Broken extends BrokenParagraph {
 interface Beside extends Surroundings {
 	readonly before: Block | undefined;
 	readonly after: Block | undefined;
+}
+
+/** What is around some lines of a paragraph. */
+interface ParagraphEnds {
+	readonly block: ParagraphBlock;
+	/** The width of the column they are in. */
+	readonly width: number;
+	readonly before: number;
+	readonly after: number;
+	readonly frame: LineFrame | undefined;
 }
 
 /** Tables deeper in one another than this are not laid out. */
@@ -185,11 +198,12 @@ export class Flow {
 		return { width: text.length * look.size * 0.5, height: look.size, drawing: undefined, text };
 	}
 
-	private breakParagraph(
+	/** What a paragraph is broken into lines with, and the key that tells it from others. */
+	private sourceOf(
 		block: ParagraphBlock,
 		width: number,
 		numbers?: PageNumbers,
-	): BrokenParagraph {
+	): { source: LineSource; key: string } {
 		const { defaultTab } = this;
 		const data = this.looks.paragraph(block);
 		const label = this.labels.get(block);
@@ -199,30 +213,68 @@ export class Flow {
 		const marks = data.pieces.map((piece) => fieldText(piece) ?? "").join(" ");
 		const showsMarks = this.showsMarks && data.pieces.some(needsMarkRoom);
 		const key = `${fontVersion()} ${width} ${defaultTab} ${label?.text} ${isLast} ${showsMarks} ${marks.trim()}`;
+		const object = (piece: LookedPiece) => this.objectOf(piece, block.story.part);
+		const source = { data, width, defaultTab, label, isLast, showsMarks, object, fieldText };
+		return { source, key };
+	}
+
+	private breakParagraph(
+		block: ParagraphBlock,
+		width: number,
+		numbers?: PageNumbers,
+	): BrokenParagraph {
+		const { source, key } = this.sourceOf(block, width, numbers);
+		const { data } = source;
 		const kept = broken.get(data) ?? [];
 		const known = kept.find((each) => each.key === key);
 		if (known !== undefined) return known;
-		const object = (piece: LookedPiece) => this.objectOf(piece, block.story.part);
-		const source = { data, width, defaultTab, label, isLast, showsMarks, object, fieldText };
 		const lines = { ...breakLines(source), key };
 		broken.set(data, [lines, ...kept].slice(0, MOST_BROKEN));
 		return lines;
 	}
 
 	private paragraphBoxes(block: ParagraphBlock, beside: Beside, width: number): LineBox[] {
-		const { look } = this.looks.paragraph(block);
-		const { lines, label } = this.breakParagraph(block, width, beside.numbers);
+		const broken = this.breakParagraph(block, width, beside.numbers);
 		const spacing = this.spacingOf(block, beside);
 		const frame = this.frameAround(block, beside, { ...spacing, width });
+		return this.lineBoxes(broken, {
+			...{ block, width, frame },
+			before: spacing.before + reachOf(frame?.top),
+			after: spacing.after + reachOf(frame?.bottom),
+		});
+	}
+
+	/** Some lines of a paragraph once they are broken anew in the room that objects leave, or as they are where none are near. The rest of the paragraph has been placed before them. */
+	linesAround(lines: readonly LineBox[], room: LineSource["room"] | undefined): LineBox[] {
+		const [first, last] = [lines[0], lines.at(-1)];
+		if (first === undefined || last === undefined) return [];
+		const { block, columnWidth: width, before, frame: top } = first;
+		const from = first.line.start;
+		const { source } = this.sourceOf(block, width);
+		const isWhole = from === 0 && room === undefined;
+		const broken = isWhole
+			? this.breakParagraph(block, width)
+			: breakLines({ ...source, from, ...(room && { room }) });
+		const frame = top && last.frame && { ...last.frame, top: top.top, above: top.above };
+		return this.lineBoxes(broken, { block, width, frame, before, after: last.after });
+	}
+
+	/** The boxes of lines that end a paragraph, all of it where they start it. */
+	private lineBoxes(
+		{ lines, label }: BrokenParagraph,
+		{ block, width, before, after, frame }: ParagraphEnds,
+	): LineBox[] {
+		const { look } = this.looks.paragraph(block);
 		const last = lines.length - 1;
+		const placed = lines[0]?.start === 0 ? 0 : 1;
 		return lines.map((line, at) => ({
-			...{ kind: "line", block, line },
+			...{ kind: "line", block, line, skip: line.skip },
 			label: at === 0 ? label : undefined,
-			before: at === 0 ? spacing.before + reachOf(frame?.top) : 0,
+			before: at === 0 ? before : 0,
 			height: line.height,
-			after: at === last ? spacing.after + reachOf(frame?.bottom) : 0,
-			keepsNext: keepsNext(look, at, last),
-			startsPage: at === 0 && look.pageBreakBefore,
+			after: at === last ? after : 0,
+			keepsNext: keepsNext(look, at + placed, last + placed),
+			startsPage: at + placed === 0 && look.pageBreakBefore,
 			columnWidth: width,
 			frame: frame && {
 				...frame,
@@ -314,7 +366,7 @@ export class Flow {
 			);
 			const least = frame.rows[index]?.height ?? { value: 0, exact: false };
 			const height = least.exact ? least.value : Math.max(least.value, ...filled);
-			const place = { before: 0, height, after: 0, keepsNext: false };
+			const place = { before: 0, skip: 0, height, after: 0, keepsNext: false };
 			return { kind: "row", table, row: index, frame, cells, ...place };
 		});
 	}
@@ -344,7 +396,7 @@ function mathText(element: XmlElement): string {
 export function stackBoxes(boxes: readonly Box[]): PlacedBox[] {
 	let bottom = 0;
 	return boxes.map((box) => {
-		const top = bottom + box.before;
+		const top = bottom + box.before + box.skip;
 		bottom = top + box.height + box.after;
 		return { box, top };
 	});
