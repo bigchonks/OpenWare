@@ -1,4 +1,4 @@
-import { changeParagraphs, withNodes } from "./change-paragraphs.ts";
+import { changeParagraphs } from "./change-paragraphs.ts";
 import {
 	COMMENT_MARKS,
 	type CommentThread,
@@ -13,6 +13,8 @@ import { ensurePart, ensurePartWith } from "./ensure-part.ts";
 import { type AnchoredDrawing, isBlank, type OpenDocument } from "./open-document.ts";
 import { findPart, type OfficePackage, readPart, relatedPart, withPart } from "./package.ts";
 import type { Stamp } from "./tracking.ts";
+import { withIgnorable } from "./with-ignorable.ts";
+import { withNodes } from "./with-nodes.ts";
 import {
 	childElements,
 	childrenNamed,
@@ -83,15 +85,8 @@ function linesOf(
 
 /** The comments' root with the namespaces that the text has, which a link in a comment needs, and that of the ids of paragraphs. */
 function withNamespaces(root: XmlElement, main: XmlElement): XmlElement {
-	const attributes: Record<string, string> = {
-		...main.attributes,
-		"xmlns:mc": COMPATIBILITY,
-		"xmlns:w14": WORD_2010,
-		...root.attributes,
-	};
-	const ignorable = (attributes["mc:Ignorable"] ?? "").split(" ").filter((each) => each !== "");
-	attributes["mc:Ignorable"] = [...new Set([...ignorable, "w14"])].join(" ");
-	return { ...root, attributes };
+	const attributes = { ...main.attributes, ...root.attributes };
+	return withIgnorable({ ...root, attributes }, "w14", WORD_2010);
 }
 
 function ensureComments(pack: OfficePackage, main: string) {

@@ -1,4 +1,5 @@
 import type { PressObject, PressObjectKind, PressWrapping } from "@openware/tool-sdk/headless";
+import { keepsRatio } from "./aspect-lock.ts";
 import { colourInside, type DrawingContext, type DrawnColour } from "./drawing-colour.ts";
 import {
 	type DrawnFill,
@@ -10,6 +11,7 @@ import {
 	referencedFill,
 } from "./fill.ts";
 import { type LinkTarget, readLinkTarget } from "./link-target.ts";
+import { type RelativeSize, readRelativeSize } from "./relative-size.ts";
 import { pointsOf } from "./units.ts";
 import {
 	booleanAttribute,
@@ -59,6 +61,13 @@ export interface Drawing
 	readonly adjustments: Readonly<Record<string, number>>;
 	/** The path of the picture it shows. */
 	readonly image: string | null;
+	/** The shares of that picture across and down that its crop leaves. */
+	readonly uncropped: { readonly across: number; readonly down: number };
+	/** Whether its width and height change in proportion. */
+	readonly keepsRatio: boolean;
+	/** What its width and height follow on the page, or undefined for sides that keep their length. */
+	readonly relativeWidth: RelativeSize | undefined;
+	readonly relativeHeight: RelativeSize | undefined;
 	readonly altText: string;
 	readonly hidden: boolean;
 	readonly text: ObjectText | undefined;
@@ -156,6 +165,17 @@ function readAdjustments(geometry: XmlElement | undefined): Record<string, numbe
 	);
 }
 
+/** The shares of a picture that its a:srcRect leaves. One that leaves nothing counts as none. */
+function readUncropped(graphic: XmlElement): Drawing["uncropped"] {
+	const crop = findChild(graphic, "pic:blipFill/a:srcRect");
+	const left = (start: string, end: string) => {
+		const cut = numberAttribute(crop, start, 0) + numberAttribute(crop, end, 0);
+		const share = 1 - cut / 100_000;
+		return share > 0 ? share : 1;
+	};
+	return { across: left("l", "r"), down: left("t", "b") };
+}
+
 /** What an element that draws an object says of its look; `trail` leads from the drawing to it. */
 function readLook(graphic: XmlElement, trail: readonly XmlElement[], context: DrawingContext) {
 	const properties = findChild(graphic, PATHS[graphic.name]?.properties ?? "");
@@ -176,6 +196,7 @@ function readLook(graphic: XmlElement, trail: readonly XmlElement[], context: Dr
 		geometry: geometry?.attributes.prst ?? "rect",
 		adjustments: readAdjustments(geometry),
 		image: isPicture ? imageOf(findChild(graphic, "pic:blipFill"), context) : null,
+		uncropped: readUncropped(graphic),
 		text: readText(trail, context),
 	};
 }
@@ -233,6 +254,9 @@ function readChild(graphic: XmlElement, scale: Scale, around: Around): Drawing {
 		...around.outer,
 		...corner,
 		element: graphic,
+		keepsRatio: keepsRatio(undefined, graphic),
+		relativeWidth: undefined,
+		relativeHeight: undefined,
 		width: length(findChild(frame, "a:ext"), "cx") * scale.x,
 		height: length(findChild(frame, "a:ext"), "cy") * scale.y,
 		children: isGroup ? readChildren(graphic, nested, { ...around, trail }) : [],
@@ -308,6 +332,9 @@ export function readDrawing(drawing: XmlElement, context: DrawingContext): Drawi
 		...readNames(findChild(frame, "wp:docPr"), context),
 		...outer,
 		element: drawing,
+		keepsRatio: keepsRatio(frame, graphic),
+		relativeWidth: readRelativeSize(frame, "H"),
+		relativeHeight: readRelativeSize(frame, "V"),
 		left: 0,
 		top: 0,
 		width: length(findChild(frame, "wp:extent"), "cx"),
@@ -322,6 +349,13 @@ const PLACES: ReadonlySet<string> = new Set(["chart", "smartart", "ink", "other"
 /** Whether only the place of an object is shown, with its name. */
 export function isPlaceOnly({ kind }: Drawing): boolean {
 	return PLACES.has(kind);
+}
+
+/** The object with a name in a drawing, which is itself or one inside it. */
+export function drawingNamed(drawing: Drawing, name: string): Drawing | undefined {
+	if (drawing.name === name) return drawing;
+	const holder = drawing.children.find((child) => holdsObject(child, name));
+	return holder && drawingNamed(holder, name);
 }
 
 /** Whether an object has a name, or one inside it does. */

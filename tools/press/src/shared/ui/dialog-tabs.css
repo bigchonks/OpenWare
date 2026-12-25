@@ -13,3 +13,7 @@
 	color: var(--openware-accent);
 	box-shadow: inset 0 -2px 0 var(--openware-accent);
 }
+
+.dialog-tabs [role="tab"]:disabled {
+	color: var(--openware-text-subtle);
+}

@@ -240,13 +240,14 @@ export function shapesMenu(session: HeadlessSession, state: CommandState): MenuA
 	};
 }
 
-/** The items of the Shape menu, none of which Press can do yet. */
-export function shapeMenu(): MenuAction[] {
-	return [
+/** The items of the Shape menu around `size`, which opens the Layout dialog. Press can do none of the others yet. */
+export function shapeMenu(size: MenuAction): MenuAction[] {
+	const others = [
 		...[t("shapes.edit"), t("shapes.styles"), t("shapes.fill"), t("shapes.outline")],
 		...[t("shapes.effects"), t("shapes.word-art"), t("shapes.text-fill")],
 		...[t("shapes.text-outline"), t("shapes.text-effects"), t("shapes.text-direction")],
 		...[t("shapes.align-text"), t("shapes.create-link"), t("shapes.break-link")],
-		...[t("shapes.set-default"), t("shapes.size"), t("shapes.format")],
+		t("shapes.set-default"),
 	].map(unavailable);
+	return [...others, size, unavailable(t("shapes.format"))];
 }

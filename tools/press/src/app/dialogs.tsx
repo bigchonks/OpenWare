@@ -6,6 +6,7 @@ import { ColoursDialog } from "../features/font/index.ts";
 import { ShowNotesDialog } from "../features/footnotes/index.ts";
 import { LinkDialog } from "../features/links/index.ts";
 import { DefineNumberDialog } from "../features/numbering/index.ts";
+import { LayoutDialog } from "../features/object-size/index.ts";
 import { PrintDialog, PrintNotice } from "../features/print/index.ts";
 import { requestSave, SaveAsDialog } from "../features/save/index.ts";
 import { CellsDialog } from "../features/table-rows/index.ts";
@@ -20,6 +21,7 @@ const SESSION_DIALOGS = [
 	InsertTableDialog,
 	CellsDialog,
 	LinkDialog,
+	LayoutDialog,
 	UpdateContentsDialog,
 	ShowNotesDialog,
 	WordCountDialog,

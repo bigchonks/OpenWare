@@ -1,0 +1,49 @@
+.size-tab {
+	display: grid;
+	gap: var(--openware-space-3);
+}
+
+.size-tab fieldset {
+	display: grid;
+	gap: var(--openware-space-2);
+	min-inline-size: 0;
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+
+.size-tab legend {
+	padding: 0 0 var(--openware-space-1);
+	color: var(--openware-text-muted);
+	font-size: var(--openware-font-size-sm);
+}
+
+.size-tab label {
+	display: flex;
+	align-items: center;
+	gap: var(--openware-space-2);
+}
+
+.size-tab :is([type="radio"], [type="checkbox"]) {
+	margin: 0;
+}
+
+.size-tab__fields,
+.size-tab__original {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--openware-space-2) var(--openware-space-4);
+}
+
+.size-tab__field {
+	display: flex;
+	align-items: center;
+	gap: var(--openware-space-2);
+}
+
+/* As wide as the longer of the two scales' names, and as the radio buttons' above. */
+.size-tab__field > span:first-child {
+	inline-size: 6rem;
+}

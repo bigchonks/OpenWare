@@ -1,6 +1,7 @@
 import type { OpenDocument } from "./open-document.ts";
 import { type OfficePackage, readPart, withPart } from "./package.ts";
 import type { Story } from "./stories.ts";
+import { withNodes } from "./with-nodes.ts";
 import {
 	childElements,
 	element,
@@ -31,21 +32,6 @@ export function changeProperties(
 interface Changed {
 	readonly element: XmlElement;
 	readonly story: Pick<Story, "part">;
-}
-
-/**
- * An element with other children, or itself where they are its own. An alternative whose content
- * changes loses its fallback, which shows it as it was.
- */
-export function withNodes(parent: XmlElement, children: readonly XmlNode[]): XmlElement {
-	const isSame =
-		children.length === parent.children.length &&
-		children.every((child, at) => child === parent.children[at]);
-	if (isSame) return parent;
-	return withChildren(
-		parent,
-		children.filter((child) => typeof child === "string" || child.name !== "mc:Fallback"),
-	);
 }
 
 /** What stands in the place of an element once some of those inside it are changed, the innermost first, and then itself. */

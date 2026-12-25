@@ -1,0 +1,15 @@
+.side-size__choice {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--openware-space-2);
+}
+
+/* As wide as the longer of the two names, so that the boxes after them line up. */
+.side-size__choice label {
+	inline-size: 6rem;
+}
+
+.side-size__choice > span:not(.number-box) {
+	color: var(--openware-text-muted);
+}

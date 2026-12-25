@@ -113,10 +113,15 @@ function holdsPlace(selected: TextSelection, place: PressPlace | undefined): boo
 	);
 }
 
-/** Whether the right button leaves the selection as it is, for the menu to act on: selected cells, and text that it is pressed on. */
-function keepsSelection(event: MouseEvent, place: PressPlace | undefined): boolean {
+/** Whether the right button leaves the selection as it is, for the menu to act on: selected cells, and an object or text that it is pressed on. */
+function keepsSelection(
+	event: MouseEvent,
+	place: PressPlace | undefined,
+	object: PlacedObject | undefined,
+): boolean {
 	const selected = selection();
-	if (event.button !== 2 || selected.kind === "objects") return false;
+	if (event.button !== 2) return false;
+	if (selected.kind === "objects") return selected.names.includes(object?.drawing.name ?? "");
 	return selected.kind === "cells" || holdsPlace(selected, place);
 }
 
@@ -158,18 +163,10 @@ class PointerSelection {
 		const object = objectUnder(event, point.page);
 		if (this.leavesText(event, point, object)) return;
 		const place = placeAt(point, object);
-		if (keepsSelection(event, place)) return;
-		const edge = object === undefined ? tableEdgeAt(shownLayout(), point) : undefined;
-		if (edge !== undefined) {
-			this.pressEdge(event, edge, point);
-			return;
-		}
-		if (place !== undefined && this.pressLink(event, point, place)) return;
-		if (place !== undefined && this.pressNoteMark(event, point, place)) return;
-		if (place !== undefined) {
-			this.clickText(event, place, object === undefined && isInMargin(point, place));
-			if (event.button === 0 && event.detail === 1) this.startDragging(object);
-		} else if (object !== undefined) this.clickObject(event, object);
+		if (keepsSelection(event, place, object)) return;
+		if (this.pressTable(event, point, object)) return;
+		if (place !== undefined) this.pressText(event, point, { place, object });
+		else if (object !== undefined) this.clickObject(event, object);
 	}
 
 	stop(): void {
@@ -229,6 +226,24 @@ class PointerSelection {
 		void this.session.run("text.place", { ...place });
 		this.handlers.onShowNote(kind);
 		return true;
+	}
+
+	/** Selects the row or column of the text's tables that the pointer is beside. Tells whether there is one. */
+	private pressTable(event: MouseEvent, point: PagePoint, object?: PlacedObject): boolean {
+		const edge = object === undefined ? tableEdgeAt(shownLayout(), point) : undefined;
+		if (edge !== undefined) this.pressEdge(event, edge, point);
+		return edge !== undefined;
+	}
+
+	/** Follows what is at a place in the text, or puts the cursor there or selects around it. */
+	private pressText(
+		event: MouseEvent,
+		point: PagePoint,
+		{ place, object }: { place: PressPlace; object: PlacedObject | undefined },
+	): void {
+		if (this.pressLink(event, point, place) || this.pressNoteMark(event, point, place)) return;
+		this.clickText(event, place, object === undefined && isInMargin(point, place));
+		if (event.button === 0 && event.detail === 1) this.startDragging(object);
 	}
 
 	private clickText(event: MouseEvent, place: PressPlace, isBesideLine: boolean): void {

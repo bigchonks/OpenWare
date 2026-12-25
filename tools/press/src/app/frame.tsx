@@ -17,6 +17,7 @@ import { indentActions } from "../features/indents/index.ts";
 import { linkActions, linking } from "../features/links/index.ts";
 import { pageSetupActions } from "../features/margins/index.ts";
 import { definingNumber, numberingActions } from "../features/numbering/index.ts";
+import { layoutActions, settingLayout } from "../features/object-size/index.ts";
 import { pageNumberActions } from "../features/page-numbers/index.ts";
 import { printAction, printing } from "../features/print/index.ts";
 import { rulerAction } from "../features/ruler-gridlines/index.ts";
@@ -146,7 +147,7 @@ function selectAllAction(session: HeadlessSession): MenuAction {
 function isAsking(): boolean {
 	const isChanging = changingCells() !== null || linking() !== null;
 	const isDefining = definingBullet() || definingNumber();
-	const isSizing = insertingTable() || zooming();
+	const isSizing = insertingTable() || zooming() || settingLayout();
 	const isWriting = savingAs() || printing() || exporting();
 	return isWriting || isSizing || isChanging || isDefining || findTab() !== null;
 }
@@ -162,6 +163,7 @@ function frameActions(host: Host, session: HeadlessSession, state: () => PressSe
 	const pageSetup = createMemo(() => pageSetupActions(session, state()));
 	const tables = createMemo(() => tableMenus(session, state()));
 	const shapes = createMemo(() => shapesMenu(session, state()));
+	const layout = createMemo(() => layoutActions(state()));
 	const links = createMemo(() => linkActions(session, state()));
 	const contents = createMemo(() => contentsActions(session, state()));
 	const footnotes = createMemo(() => footnoteActions(session, state()));
@@ -174,7 +176,19 @@ function frameActions(host: Host, session: HeadlessSession, state: () => PressSe
 	const views = createMemo(() => viewActions(session, state()));
 	const zoom = createMemo(() => zoomActions(session, state()));
 	return {
-		...{ file, undoing, finding, selectAll, format, breaks, pageSetup, tables, shapes, links },
+		...{
+			file,
+			undoing,
+			finding,
+			selectAll,
+			format,
+			breaks,
+			pageSetup,
+			tables,
+			shapes,
+			layout,
+			links,
+		},
 		...{ contents, footnotes, headers, wordCount, spelling, tracking, changes },
 		...{ comments, views, zoom },
 	};
@@ -208,7 +222,7 @@ function keyActions(actions: FrameActions): MenuAction[] {
 /** What the document's pages are given to work with, read anew wherever they use it. */
 function pageProps(session: HeadlessSession, actions: FrameActions) {
 	const { headers, spelling, links, footnotes, tables, contents } = actions;
-	const { changes, tracking, comments } = actions;
+	const { changes, tracking, comments, layout } = actions;
 	return {
 		session,
 		get onHeader() {
@@ -224,6 +238,7 @@ function pageProps(session: HeadlessSession, actions: FrameActions) {
 				...changes().context(tracking().button),
 				...footnotes().context(),
 				...tables().context,
+				...layout().context(),
 				comments().start,
 			];
 		},
@@ -236,7 +251,7 @@ function pageProps(session: HeadlessSession, actions: FrameActions) {
 /** The menus, and the open file's name after them. */
 function MenuBar(props: { actions: FrameActions }) {
 	const { file, undoing, finding, selectAll, format, breaks, pageSetup } = props.actions;
-	const { tables, shapes, links, contents, footnotes, headers, wordCount } = props.actions;
+	const { tables, shapes, layout, links, contents, footnotes, headers, wordCount } = props.actions;
 	const { spelling, tracking, changes, comments, views, zoom } = props.actions;
 	const select: MenuAction = { label: t("edit.select"), submenu: [selectAll] };
 	return (
@@ -271,7 +286,7 @@ function MenuBar(props: { actions: FrameActions }) {
 				<MenuButton label={t("tables.menu")} actions={tables().menu} />
 			</Show>
 			<Show when={isShapeSelected()}>
-				<MenuButton label={t("shapes.format-menu")} actions={shapeMenu()} />
+				<MenuButton label={t("shapes.format-menu")} actions={shapeMenu(layout().menu)} />
 			</Show>
 			<p class="press-frame__document">{documentName()}</p>
 		</div>

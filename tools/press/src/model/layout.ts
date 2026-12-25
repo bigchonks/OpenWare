@@ -13,7 +13,9 @@ import {
 } from "./open-document.ts";
 import type { PageNumbers } from "./page-fields.ts";
 import { Paginator, type TextPage } from "./paginate.ts";
+import type { SizingPage } from "./relative-size.ts";
 import { drawnMargins } from "./sections.ts";
+import { sizedOnPage } from "./sized-on-page.ts";
 import { type ParagraphBlock, paragraphsWithin, type Story, type TableBlock } from "./stories.ts";
 import type { TableFrame } from "./table-frame.ts";
 import { framedDocument, type ViewFrame } from "./view-frame.ts";
@@ -271,7 +273,9 @@ class LayoutBuilder {
 			const anchored = this.anchored.get(block)?.find((each) => each.offset === segment.start);
 			const bottom = corner.top + box.line.baseline;
 			const place = { left: corner.left + segment.left, top: bottom - segment.object.height };
-			if (anchored !== undefined) this.placeObject(anchored, target.draft, place);
+			if (anchored === undefined) continue;
+			const { drawing } = anchored;
+			this.placeObject({ anchored, drawing }, target.draft, place);
 		}
 	}
 
@@ -293,11 +297,16 @@ class LayoutBuilder {
 		}
 	}
 
-	private placeObject(anchored: AnchoredDrawing, draft: DraftPage, corner: Corner): void {
+	/** Places an object on the last page, `drawing` being the object as large as it is there. */
+	private placeObject(
+		{ anchored, drawing }: Pick<PlacedObject, "anchored" | "drawing">,
+		draft: DraftPage,
+		corner: Corner,
+	): void {
 		const page = this.drafts.length - 1;
 		const target = { ...emptyText(), draft };
 		const { lines, cells } = target;
-		const placed = { anchored, drawing: anchored.drawing, page, lines, cells, ...corner };
+		const placed = { anchored, drawing, page, lines, cells, ...corner };
 		draft.objects.push(placed);
 		if (!this.byObject.has(anchored)) this.byObject.set(anchored, placed);
 		this.placeTexts(placed, target);
@@ -345,7 +354,8 @@ class LayoutBuilder {
 		for (const anchored of this.anchored.get(paragraph) ?? []) {
 			if (anchored.drawing.wrapping === "in-line") continue;
 			const line = this.byParagraph.get(paragraph)?.[0];
-			this.placeObject(anchored, draft, floatingCorner(anchored.drawing, draft, line));
+			const drawing = sizedOnPage(anchored.drawing, sizingPage(draft));
+			this.placeObject({ anchored, drawing }, draft, floatingCorner(drawing, draft, line));
 		}
 	}
 
@@ -377,6 +387,12 @@ class LayoutBuilder {
 		if (section.firstDiffers && isFirst) return "first";
 		return this.document.evenDiffers && this.drafts.length % 2 === 1 ? "even" : "primary";
 	}
+}
+
+/** A page as the sizes of objects that follow it are measured on it. */
+function sizingPage({ section, margins, numbers }: DraftPage): SizingPage {
+	const { width, height } = section;
+	return { width, height, margins, isEven: numbers.page % 2 === 0 };
 }
 
 /** The height of a page that is as high as its text and objects take, and `least` at least. */

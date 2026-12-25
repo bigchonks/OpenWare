@@ -1,5 +1,5 @@
 import type { PressPlace } from "@openware/tool-sdk/headless";
-import { type Drawing, holdsObject } from "./drawing.ts";
+import { type Drawing, drawingNamed } from "./drawing.ts";
 import { readInline, spansWithin } from "./inline.ts";
 import { type LinkTarget, readLinkTarget } from "./link-target.ts";
 import type { OpenDocument } from "./open-document.ts";
@@ -83,13 +83,6 @@ export function linksOnText(document: OpenDocument, selected: Selection): readon
 				paragraph === link.paragraph && from < link.end && link.start < to,
 		),
 	);
-}
-
-/** The object with a name in a drawing, which is itself or one inside it. */
-function drawingNamed(drawing: Drawing, name: string): Drawing | undefined {
-	if (drawing.name === name) return drawing;
-	const holder = drawing.children.find((child) => holdsObject(child, name));
-	return holder && drawingNamed(holder, name);
 }
 
 /** An object and the paragraph whose text it is in. */

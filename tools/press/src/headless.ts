@@ -15,6 +15,7 @@ import { commands as indenting } from "./features/indents/state.ts";
 import { commands as linking } from "./features/links/state.ts";
 import { commands as pageSetup } from "./features/margins/state.ts";
 import { commands as numbering, startNumberChoices } from "./features/numbering/state.ts";
+import { commands as sizing } from "./features/object-size/state.ts";
 import { commands as numberingPages } from "./features/page-numbers/state.ts";
 import { commands as printing } from "./features/print/state.ts";
 import { saveDocument, saveSettings } from "./features/save/state.ts";
@@ -94,6 +95,7 @@ const COMMANDS = new Map<string, Command>(
 		...pageSetup,
 		...tables,
 		...shaping,
+		...sizing,
 		...selectingCells,
 		...changingTables,
 		...linking,

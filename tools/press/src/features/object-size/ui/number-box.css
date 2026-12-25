@@ -1,0 +1,10 @@
+.number-box {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--openware-space-1);
+	color: var(--openware-text-muted);
+}
+
+.number-box [type="number"] {
+	inline-size: 6.5rem;
+}

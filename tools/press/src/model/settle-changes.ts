@@ -1,6 +1,5 @@
 import type { PressPlace } from "@openware/tool-sdk/headless";
 import { carrySelection } from "./carry-selection.ts";
-import { withNodes } from "./change-paragraphs.ts";
 import { isKept, joinRuns } from "./edit-inline.ts";
 import { keepShownHeaders } from "./edit-sections.ts";
 import { contentOf, readInline } from "./inline.ts";
@@ -27,6 +26,7 @@ import {
 import { type Block, paragraphsWithin, type Story } from "./stories.ts";
 import { isWhole, type TextPart, wholePart } from "./text-parts.ts";
 import { joinedParagraph } from "./tracked-text.ts";
+import { withNodes } from "./with-nodes.ts";
 import { findChild, type XmlElement, type XmlNode } from "./xml.ts";
 
 /** What a command accepts or rejects: the tracked changes that it settles in parts of the text. */

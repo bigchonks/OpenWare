@@ -2,6 +2,10 @@
 	inline-size: min(26rem, 100%);
 }
 
+.define-dialog--wide {
+	inline-size: min(34rem, 100%);
+}
+
 .define-dialog__form {
 	display: grid;
 	gap: var(--openware-space-3);

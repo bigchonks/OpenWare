@@ -7,6 +7,7 @@ import "./define-dialog.css";
 export function DefineDialog(props: {
 	open: boolean;
 	title: string;
+	isWide?: boolean;
 	/** What the button that accepts it reads in place of OK. */
 	acceptLabel?: string;
 	/** Whether what it was accepted for is still going on. */
@@ -38,6 +39,7 @@ export function DefineDialog(props: {
 		<dialog
 			ref={dialog}
 			class="define-dialog"
+			classList={{ "define-dialog--wide": props.isWide }}
 			aria-labelledby={id}
 			onCancel={() => props.onClose()}
 		>
