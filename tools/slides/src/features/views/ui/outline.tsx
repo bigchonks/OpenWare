@@ -1,10 +1,10 @@
 import { RectangleHorizontal } from "lucide-solid";
 import { createEffect, For, on } from "solid-js";
 import { currentPosition, currentSlide, slideName, slides } from "../../../model/document.ts";
+import { outlineLines } from "../../../model/outline-lines.ts";
 import type { DrawnSlide } from "../../../model/presentation.ts";
 import { runCommand, type Session } from "../../../model/session.ts";
 import { t } from "../../../text.ts";
-import { outlineLines } from "../logic/outline-lines.ts";
 import "./outline.css";
 
 /** A slide in the Outline: its title, which makes it the current one, with its body text below. */

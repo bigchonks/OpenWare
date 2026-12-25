@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { isFileName } from "./is-file-name.ts";
+import { isFileName } from "./file-name.ts";
 
 it("takes only names every system can store", () => {
 	expect(isFileName("Launch plan 2.0", 20)).toBe(true);

@@ -1,4 +1,4 @@
-import { createSignal, createUniqueId, For } from "solid-js";
+import { createSignal } from "solid-js";
 import type { Session } from "../../../model/session.ts";
 import { currentZoom, fittedPercent, LEAST_ZOOM, MOST_ZOOM } from "../../../model/zoom.ts";
 import { acceptOnEnter } from "../../../shared/accept-on-enter.ts";
@@ -6,6 +6,7 @@ import { DialogProblem } from "../../../shared/ui/dialog-problem.tsx";
 import { ModalDialog } from "../../../shared/ui/modal-dialog.tsx";
 import { NumberField } from "../../../shared/ui/number-field.tsx";
 import { OkCancel } from "../../../shared/ui/ok-cancel.tsx";
+import { RadioGroup } from "../../../shared/ui/radio-group.tsx";
 import { t } from "../../../text.ts";
 import { zoomDialog } from "../state.ts";
 import "./zoom-dialog.css";
@@ -26,29 +27,6 @@ function zoomName(zoom: Zoom): string {
 function shownPercent(zoom: Zoom): number | null {
 	if (zoom === "fit") return fittedPercent();
 	return Number.isNaN(zoom) ? null : zoom;
-}
-
-/** The zooms to choose from as radio buttons. */
-function ZoomChoices(props: { chosen: Zoom; onChoose: (zoom: Zoom) => void }) {
-	const group = createUniqueId();
-	return (
-		<fieldset class="zoom-dialog__choices">
-			<legend>{t("zoom.to")}</legend>
-			<For each={CHOICES}>
-				{(zoom) => (
-					<label class="zoom-dialog__choice">
-						<input
-							type="radio"
-							name={group}
-							checked={props.chosen === zoom}
-							onChange={() => props.onChoose(zoom)}
-						/>
-						{zoomName(zoom)}
-					</label>
-				)}
-			</For>
-		</fieldset>
-	);
 }
 
 /** Asks for the zoom of the view that shows. `onClosed` puts the focus back where it was. */
@@ -75,7 +53,12 @@ export function ZoomDialog(props: { session: Session; onClosed: () => void }) {
 			onClosed={forget}
 		>
 			<div class="zoom-dialog__settings" role="none" onKeyDown={acceptOnEnter(accept)}>
-				<ZoomChoices chosen={zoom()} onChoose={setChosen} />
+				<RadioGroup
+					label={t("zoom.to")}
+					value={zoom()}
+					choices={CHOICES.map((value) => ({ value, label: zoomName(value) }))}
+					onChange={setChosen}
+				/>
 				<NumberField
 					label={t("zoom.per-cent")}
 					value={shownPercent(zoom())}

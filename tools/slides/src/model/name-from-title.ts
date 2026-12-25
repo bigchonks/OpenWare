@@ -1,4 +1,4 @@
-import { isFileName } from "./is-file-name.ts";
+import { isFileName } from "./file-name.ts";
 
 /** How much of a long title makes a name, in characters. */
 const LONGEST = 100;

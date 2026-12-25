@@ -1,0 +1,49 @@
+.export-pdf-dialog {
+	inline-size: min(32rem, calc(100vw - 2 * var(--openware-space-4)));
+}
+
+.export-pdf-dialog__settings,
+.export-pdf-dialog__fields {
+	display: grid;
+	gap: var(--openware-space-4);
+}
+
+.export-pdf-dialog__fields {
+	min-inline-size: 0;
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+
+.export-pdf-dialog__pair,
+.export-pdf-dialog__ends {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: var(--openware-space-4);
+}
+
+/* The first and last slide stand below the last choice, which is theirs. */
+.export-pdf-dialog__ends {
+	grid-column: 2;
+}
+
+.export-pdf-dialog__checks {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: var(--openware-space-2) var(--openware-space-4);
+}
+
+.export-pdf-dialog__check {
+	display: flex;
+	align-items: start;
+	gap: var(--openware-space-2);
+}
+
+.export-pdf-dialog__progress {
+	display: grid;
+	gap: var(--openware-space-2);
+}
+
+.export-pdf-dialog__progress progress {
+	inline-size: 100%;
+}

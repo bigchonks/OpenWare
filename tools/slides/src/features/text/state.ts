@@ -1,11 +1,9 @@
-import { loadFont } from "@openware/typesetting";
-import fontkit, { type Font } from "@pdf-lib/fontkit";
 import { choice, optionalFlag } from "../../model/arguments.ts";
-import { listKind } from "../../model/bullet.ts";
 import { changeObjects } from "../../model/change-objects.ts";
 import type { Arguments, Commands } from "../../model/command.ts";
 import { currentSlide, type TextRange, type TextSelection } from "../../model/document.ts";
 import { withoutStep } from "../../model/history.ts";
+import { measureParagraph } from "../../model/measured-text.ts";
 import { type Frame, withFrame } from "../../model/object-frame.ts";
 import {
 	editedObject,
@@ -22,17 +20,15 @@ import { onSlide } from "../../model/slide-command.ts";
 import type { DrawnTable } from "../../model/table.ts";
 import { cellObject, shownCells } from "../../model/table-cells.ts";
 import { withRowHeights } from "../../model/table-element.ts";
-import { type DrawnParagraph, type DrawnText, plainText } from "../../model/text.ts";
+import { type DrawnText, plainText } from "../../model/text.ts";
 import { ownTextBody } from "../../model/text-body.ts";
+import { type TextLine, textLines } from "../../model/text-lines.ts";
 import { typeText } from "../../model/type-text.ts";
 import { findChild, type XmlElement } from "../../model/xml.ts";
 import { cursorAfter } from "../../shared/cursor-after.ts";
 import { deletedRange } from "../../shared/deleted-range.ts";
-import { fontFamily } from "../../shared/font-family.ts";
-import { characterWidths } from "./logic/character-widths.ts";
 import { cursorInLines } from "./logic/cursor-in-lines.ts";
 import { fittedSize } from "./logic/fitted-size.ts";
-import { type MeasuredParagraph, type TextLine, textLines } from "./logic/text-lines.ts";
 
 const DIRECTIONS = ["forward", "back"] as const;
 const DELETE_UNITS = ["character", "word"] as const;
@@ -51,46 +47,10 @@ interface Editing {
 	readonly selection: TextSelection;
 }
 
-type Run = DrawnParagraph["runs"][number];
-
-/** The fonts that text was measured in, by family and style. */
-const fonts = new Map<string, Promise<Font>>();
-
 function editingNow(): Editing | undefined {
 	const [object, selection] = [editedObject(), editedText()];
 	if (object === undefined || object.text === null || selection === null) return undefined;
 	return { object, text: object.text, selection };
-}
-
-/** The font a run is drawn in, loaded once. */
-function fontOf({ font, bold, italic }: Run): Promise<Font> {
-	const family = fontFamily(font);
-	const key = `${family} ${bold} ${italic}`;
-	const known = fonts.get(key);
-	if (known !== undefined) return known;
-	const loading = loadFont(family, { bold, italic }).then((bytes) => fontkit.create(bytes));
-	fonts.set(key, loading);
-	loading.catch(() => fonts.delete(key));
-	return loading;
-}
-
-async function measureParagraph(
-	paragraph: DrawnParagraph,
-	scale: number,
-): Promise<MeasuredParagraph> {
-	const { runs, align, isRightToLeft, marginLeft, indent, bullet } = paragraph;
-	const widths = await Promise.all(
-		runs.map(async (run) => characterWidths(run.text, await fontOf(run), run.size * scale)),
-	);
-	return {
-		text: runs.map((run) => run.text).join(""),
-		widths: widths.flat(),
-		align,
-		isRightToLeft,
-		marginLeft,
-		// A bullet or number fills the space that a hanging indent leaves before the text.
-		indent: listKind(bullet) === "none" ? indent : Math.max(0, indent),
-	};
 }
 
 /** The length of a line of an object's text, which runs down the object when it is turned. */

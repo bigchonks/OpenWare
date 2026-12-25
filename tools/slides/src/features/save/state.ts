@@ -11,9 +11,9 @@ import {
 	problem,
 	saveRecord,
 	setProblem,
-	slides,
 	takeBackSave,
 } from "../../model/document.ts";
+import { baseName, fileNameOf } from "../../model/file-name.ts";
 import {
 	contentTypeOf,
 	type OfficePackage,
@@ -21,10 +21,9 @@ import {
 	writePackage,
 } from "../../model/package.ts";
 import { mainPart } from "../../model/presentation.ts";
+import { suggestedName } from "../../model/suggested-name.ts";
 import { view, withSavedView } from "../../model/view.ts";
 import { t } from "../../text.ts";
-import { isFileName } from "./logic/is-file-name.ts";
-import { nameFromTitle } from "./logic/name-from-title.ts";
 
 /** The types a presentation is saved as, each with its main part's content type. */
 const MAIN_TYPES = {
@@ -36,10 +35,6 @@ const MAIN_TYPES = {
 export type Format = keyof typeof MAIN_TYPES;
 
 export const FORMATS: readonly Format[] = ["pptx", "potx", "ppsx"];
-const EXTENSION = /\.(pptx|potx|ppsx)$/i;
-
-/** The most characters a name may have before its extension: Openware saves names of at most 255. */
-const MOST_CHARACTERS = 250;
 
 /** The type the presentation was opened or last saved as. */
 function currentFormat(pack: OfficePackage): Format {
@@ -54,37 +49,18 @@ function openPackage(): OfficePackage {
 	return pack;
 }
 
-/** The presentation's name without its extension. */
-function baseName(): string {
-	return documentName().replace(EXTENSION, "");
-}
-
-function fileName(base: string, format: Format): string {
-	const name = base.replace(EXTENSION, "").trim();
-	if (!isFileName(name, MOST_CHARACTERS)) {
-		throw new Error(t("problem.file-name", { most: MOST_CHARACTERS }));
-	}
-	return `${name}.${format}`;
-}
-
 /** Writes the presentation under its name and type, or the ones `options` give, which it keeps from then on. */
 export function savePresentation(options: Arguments): HeadlessFile {
 	const pack = openPackage();
 	const usual = currentFormat(pack);
 	const format = choice(options, "format", { choices: FORMATS, usual });
-	const name = fileName(optionalText(options, "name") ?? baseName(), format);
+	const name = fileNameOf(optionalText(options, "name") ?? baseName(), format);
 	const viewed = withSavedView(pack, view());
 	const main = mainPart(viewed);
 	const typed = format === usual ? viewed : withContentType(viewed, main, MAIN_TYPES[format]);
 	const bytes = writePackage(typed);
 	markSaved(name, typed);
 	return { name, bytes };
-}
-
-/** The name File name opens with: the file's, or for a presentation never saved its first slide's title. */
-function suggestedName(): string {
-	const title = hasFile() ? "" : nameFromTitle(slides()[0]?.title ?? "");
-	return title === "" ? baseName() : title;
 }
 
 /** What the Save As dialog holds. */

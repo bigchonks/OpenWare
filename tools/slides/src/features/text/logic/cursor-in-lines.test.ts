@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { textLines } from "../../../model/text-lines.ts";
 import { cursorInLines } from "./cursor-in-lines.ts";
-import { textLines } from "./text-lines.ts";
 
 const measured = (text: string, options = {}) => ({
 	text,

@@ -1,4 +1,5 @@
 import { createUniqueId, For, type JSX, Show } from "solid-js";
+import { arrowsOf, type LineArrowEnd } from "../../../model/arrow-heads.ts";
 import type { Gradient } from "../../../model/fill.ts";
 import type { DrawnLine } from "../../../model/line.ts";
 import type { DrawnObject } from "../../../model/objects.ts";
@@ -50,21 +51,6 @@ function mirrored({ flipH, flipV, width, height }: DrawnObject): JSX.CSSProperti
 		transform: `scale(${flipH ? -1 : 1}, ${flipV ? -1 : 1})`,
 		"transform-origin": `${width / 2}px ${height / 2}px`,
 	};
-}
-
-/** An arrow and the end of the line it is at. */
-interface LineArrowEnd {
-	readonly end: "start" | "end";
-	readonly arrow: DrawnLine["startArrow"];
-}
-
-/** The arrows that a line shows. */
-function arrowsOf({ kind, startArrow, endArrow }: DrawnLine): LineArrowEnd[] {
-	const ends: LineArrowEnd[] = [
-		{ end: "start", arrow: startArrow },
-		{ end: "end", arrow: endArrow },
-	];
-	return ends.filter(({ arrow }) => kind !== "none" && arrow.type !== "none");
 }
 
 /** Whether a line takes more than one plain stroke along its path to draw. One with arrows stops short under them. */

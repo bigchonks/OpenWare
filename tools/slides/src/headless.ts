@@ -1,4 +1,5 @@
 import type {
+	HeadlessFile,
 	HeadlessSession,
 	SlidesHistory,
 	SlidesShow,
@@ -9,6 +10,7 @@ import { type AlignTo, commands as align, alignTo, resetAlignTo } from "./featur
 import { commands as animations } from "./features/animations/state.ts";
 import { commands as bullets, pressedLists } from "./features/bullets/state.ts";
 import { commands as clipboard, resetClipboard } from "./features/clipboard/state.ts";
+import { exportPdf } from "./features/export-pdf/state.ts";
 import { commands as fill } from "./features/fill/state.ts";
 import { commands as font, fontState, resetColours } from "./features/font/state.ts";
 import { commands as formatPane } from "./features/format-pane/state.ts";
@@ -82,10 +84,16 @@ const RUNNER: Runner = {
 	run: runAndFit,
 };
 
+/** Writes the presentation as a file of the type that arguments name, which is a PDF or one that holds a presentation. */
+function saveFile(args: Arguments): HeadlessFile | Promise<HeadlessFile> {
+	return args.format === "pdf" ? exportPdf(args) : savePresentation(args);
+}
+
 /** Every command this build implements, by id: each feature's state.ts exports its own. */
 const COMMANDS = new Map<string, Command>(
 	Object.entries({
 		...save,
+		save: { ...save.save, run: saveFile },
 		...workspace,
 		...selection,
 		...clipboard,
@@ -223,7 +231,7 @@ export function createSession(): HeadlessSession<SlidesSessionState> {
 			}),
 		run: (id, args = {}) => answer(() => runAndFit(id, args)),
 		state,
-		save: (options = {}) => answer(() => savePresentation(options)),
+		save: (options = {}) => answer(() => saveFile(options)),
 		commands: () => ["open", ...COMMANDS.keys()],
 	};
 }

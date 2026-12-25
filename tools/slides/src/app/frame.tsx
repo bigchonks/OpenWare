@@ -11,6 +11,7 @@ import {
 	shownList,
 } from "../features/bullets/index.ts";
 import { copyFromMenu, pasteFromMenu } from "../features/clipboard/index.ts";
+import { ExportPdfDialog, openExportPdf } from "../features/export-pdf/index.ts";
 import { fillShown } from "../features/fill/index.ts";
 import { ColoursDialog } from "../features/font/index.ts";
 import {
@@ -105,6 +106,20 @@ function fileActions(host: Host, isDisabled: (command: string) => boolean) {
 		run: () => void requestSaveAs(),
 	};
 	return { start, open, save, saveAs };
+}
+
+/** The files of other types that the File menu exports the presentation to. */
+function exportMenu(isDisabled: (command: string) => boolean): Submenu {
+	return {
+		label: t("file.export"),
+		disabled: isDisabled("save"),
+		items: [
+			{ label: t("file.export-pdf"), run: openExportPdf },
+			unavailable(t("file.export-png")),
+			unavailable(t("file.export-jpeg")),
+			unavailable(t("file.export-gif")),
+		],
+	};
 }
 
 /** Makes the part of an action that runs a command without arguments, disabled while the command is. */
@@ -1212,6 +1227,7 @@ function Dialogs(props: { host: Host }) {
 		<>
 			<SaveChangesDialog host={props.host} />
 			<SaveAsDialog host={props.host} />
+			<ExportPdfDialog host={props.host} onClosed={focusText} />
 			<ColoursDialog />
 			<ParagraphDialog session={props.host.session} onClosed={focusText} />
 			<InsertTableDialog session={props.host.session} onClosed={focusText} />
@@ -1441,7 +1457,7 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Slid
 			<div class="slides-frame__editor" inert={isShowing()}>
 				<MenuBar
 					menus={{
-						file: Object.values(files()),
+						file: [...Object.values(files()), exportMenu(isDisabled)],
 						edit: editMenu(edits(), selectAll()),
 						slide: Object.values(slides()),
 						format: formats(),

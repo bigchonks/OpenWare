@@ -1,4 +1,9 @@
-import type { TextLine } from "./text-lines.ts";
+/** A line as it is drawn: the first and last place of the text cursor in it, and how far right each of its places is. */
+interface TextLine {
+	readonly start: number;
+	readonly end: number;
+	readonly places: readonly number[];
+}
 
 interface LineMove {
 	readonly cursor: number;
