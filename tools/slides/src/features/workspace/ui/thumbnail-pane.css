@@ -49,3 +49,8 @@
 	z-index: 1;
 	pointer-events: none;
 }
+
+/* In the Slide Sorter each section starts a row of its own. */
+.thumbnail-pane--sorter > fieldset {
+	flex-basis: 100%;
+}

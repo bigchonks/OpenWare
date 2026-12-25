@@ -62,11 +62,12 @@ function hideSelected(args: Arguments): void {
 	if (pack !== null && paths.length > 0) changeSlides(hideSlides(pack, paths, isHidden));
 }
 
-/** Puts the slides in the order of `paths`. An order they are in already is no change. */
+/** Puts the slides in the order of `paths`, for which the selected ones moved. An order they are in already is no change. */
 function arrange(paths: readonly string[]): void {
 	const pack = documentPackage();
 	const isSame = slidePaths().every((path, index) => path === paths[index]);
-	if (pack !== null && !isSame) changeSlides(orderSlides(pack, paths));
+	if (pack === null || isSame) return;
+	changeSlides(orderSlides(pack, paths, new Set(selectedPaths())));
 }
 
 /** Moves the selected slides so that the first of them is at `index`, counting from 0. */

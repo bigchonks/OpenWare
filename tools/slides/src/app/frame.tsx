@@ -40,6 +40,7 @@ import {
 import { requestChange, requestPictures, takeOfferedPictures } from "../features/pictures/index.ts";
 import { openPrint, PrintDialog } from "../features/print/index.ts";
 import { requestSaveAs, SaveAsDialog, saveFile } from "../features/save/index.ts";
+import { addAndRename, openRename, RenameSectionDialog } from "../features/sections/index.ts";
 import { hasSlidesToSend, requestSend, SendProgressDialog } from "../features/send-to/index.ts";
 import { ShapePicture } from "../features/shapes/index.ts";
 import { isShowing, SlideShow } from "../features/show/index.ts";
@@ -69,7 +70,7 @@ import { ZoomDialog, zoomDialog } from "../features/zoom/index.ts";
 import type { SlidesSessionState } from "../headless.ts";
 import { chosenShape, recentShapes } from "../model/chosen-shape.ts";
 import { type ChosenColour, type ColourRequest, requestColour } from "../model/colour-request.ts";
-import { currentSlide, documentName, notesSelection } from "../model/document.ts";
+import { currentSlide, documentName, notesSelection, sections } from "../model/document.ts";
 import { formatsNow } from "../model/format-text.ts";
 import { undone } from "../model/history.ts";
 import type { GivenLineSettings } from "../model/line-settings.ts";
@@ -197,6 +198,71 @@ function layoutItems({ session }: Host, command: "slide.new" | "slide.layout"): 
 	}));
 }
 
+/** The action that starts a section at the first selected slide and asks for its name. */
+function addSectionAction({ session }: Host, isDisabled: (command: string) => boolean): MenuAction {
+	return {
+		label: t("section.add"),
+		disabled: isDisabled("section.add"),
+		run: () => void addAndRename(session),
+	};
+}
+
+/** The actions that the Slide menu and the menu of a section's header share, by name: those on the section at `position`, or else on the current slide's, and those on all of them. */
+function sectionActions(host: Host, isDisabled: (command: string) => boolean, position?: number) {
+	const action = commandRunner(host, isDisabled);
+	const args = position === undefined ? {} : { section: position };
+	const onSection = (label: string, command: string): MenuAction => ({
+		label,
+		disabled: isDisabled(command),
+		run: () => runCommand(host.session, command, args),
+	});
+	const rename: MenuAction = {
+		label: t("section.rename"),
+		disabled: isDisabled("section.rename"),
+		run: () => openRename(position),
+	};
+	return {
+		onSection,
+		rename,
+		remove: onSection(t("section.remove"), "section.remove"),
+		removeAll: { label: t("section.remove-all"), ...action("section.remove-all") },
+		collapseAll: { label: t("section.collapse-all"), ...action("section.collapse-all") },
+		expandAll: { label: t("section.expand-all"), ...action("section.expand-all") },
+	};
+}
+
+/** What Slide > Section offers. */
+function sectionMenu(host: Host, isDisabled: (command: string) => boolean): Submenu {
+	const { rename, remove, removeAll, collapseAll, expandAll } = sectionActions(host, isDisabled);
+	return {
+		label: t("section.title"),
+		disabled: isDisabled("section.add") && isDisabled("section.remove-all"),
+		items: [addSectionAction(host, isDisabled), rename, remove, removeAll, collapseAll, expandAll],
+	};
+}
+
+/** What a right-click on the header of the section at `position` offers. */
+function sectionHeaderMenu(
+	host: Host,
+	isDisabled: (command: string) => boolean,
+	position: number,
+): MenuEntry[] {
+	const { onSection, ...actions } = sectionActions(host, isDisabled, position);
+	const { rename, remove, removeAll, collapseAll, expandAll } = actions;
+	const moveUp = onSection(t("section.move-up"), "section.move-up");
+	const moveDown = onSection(t("section.move-down"), "section.move-down");
+	return [
+		rename,
+		remove,
+		onSection(t("section.remove-with-slides"), "section.remove-with-slides"),
+		removeAll,
+		{ ...moveUp, disabled: moveUp.disabled || position === 1 },
+		{ ...moveDown, disabled: moveDown.disabled || position === sections().length },
+		collapseAll,
+		expandAll,
+	];
+}
+
 /** The actions on slides, by name, as the Slide menu, the Slides toolbar and a thumbnail's menu show them. */
 function slideActions(host: Host, isDisabled: (command: string) => boolean) {
 	const action = commandRunner(host, isDisabled);
@@ -228,6 +294,15 @@ function slideActions(host: Host, isDisabled: (command: string) => boolean) {
 		...action("slide.hide"),
 	};
 	return { add, addWithLayout, duplicate, remove, hide, layout, reset };
+}
+
+/** What a right-click on a thumbnail offers after Cut, Copy and Paste. */
+function thumbnailMenu(
+	host: Host,
+	{ add, duplicate, remove, hide }: ReturnType<typeof slideActions>,
+	isDisabled: (command: string) => boolean,
+): MenuEntry[] {
+	return [add, duplicate, remove, addSectionAction(host, isDisabled), hide];
 }
 
 /** Cut, Copy and Paste, as the Edit menu and the menus of a right-click show them. The browser answers their keys. */
@@ -1446,6 +1521,7 @@ function Dialogs(props: { host: Host }) {
 			/>
 			<InsertTableDialog session={props.host.session} onClosed={focusText} />
 			<SlideSizeDialog session={props.host.session} onClosed={focusText} />
+			<RenameSectionDialog session={props.host.session} onClosed={focusText} />
 			<ZoomDialog session={props.host.session} onClosed={focusText} />
 			<BulletsDialog
 				openware={props.host.openware}
@@ -1689,7 +1765,7 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Slid
 						"slide-master": view() === "slide-master" ? slideMasterMenu(host, isDisabled) : null,
 						file: fileMenu(host, { files: files(), print: print() }, isDisabled),
 						edit: editMenu(edits(), selectAll()),
-						slide: Object.values(slides()),
+						slide: [...Object.values(slides()), sectionMenu(host, isDisabled)],
 						format: formatMenu(host, actions, isDisabled),
 						arrange: arrangeMenu(host, arranging(), state().alignTo, isDisabled),
 						insert: insertMenu(
@@ -1724,7 +1800,8 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Slid
 					<Workspace
 						openware={props.openware}
 						session={props.session}
-						slides={[slides().add, slides().duplicate, slides().remove, slides().hide]}
+						slides={thumbnailMenu(host, slides(), isDisabled)}
+						section={(position) => sectionHeaderMenu(host, isDisabled, position)}
 						lists={galleryMenus(host, isDisabled("paragraph.bullets"))}
 						order={arranging().order}
 						picture={pictureContextMenu(host, actions, isDisabled)}

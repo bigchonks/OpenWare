@@ -1,19 +1,22 @@
 import type { HeadlessSession } from "@openware/tool-sdk/headless";
-import { createSignal, For } from "solid-js";
+import { type Component, createSignal, For } from "solid-js";
+import { collapsedSections } from "../../../model/collapsed-sections.ts";
 import {
 	currentPosition,
 	currentSlide,
 	isSelected,
 	presentation,
 	type SelectMode,
+	sections,
 	slideName,
 	slides,
 } from "../../../model/document.ts";
 import { keepInView } from "../../../model/keep-in-view.ts";
 import type { DrawnSlide } from "../../../model/presentation.ts";
-import { runCommand } from "../../../model/session.ts";
+import { runCommand, type Session } from "../../../model/session.ts";
 import { watchSize } from "../../../model/watch-size.ts";
 import { pageScale, setRoom } from "../../../model/zoom.ts";
+import { sectionHeaders } from "../../../shared/section-headers.ts";
 import { SlideList } from "../../../shared/ui/slide-list.tsx";
 import { t } from "../../../text.ts";
 import { SlideView } from "./slide-view.tsx";
@@ -25,34 +28,65 @@ const AROUND_PICTURE = 60;
 const SORTER_PADDING = 32;
 const THUMBNAIL_PADDING = 16;
 
+/** Selects the current slide's option. */
+const CURRENT = "[role='option'][tabindex='0']";
+
 function clickMode(event: MouseEvent): SelectMode {
 	if (event.shiftKey) return "range";
 	return event.ctrlKey || event.metaKey ? "toggle" : "single";
 }
 
-/** The position a key moves to from the current slide, or undefined for a key that moves nowhere. `columns` is how many slides a row of the Slide Sorter has. */
-function keyTarget(key: string, columns: number | undefined): number | undefined {
-	const count = slides().length;
-	const current = currentPosition() ?? 1;
-	const row = columns ?? 1;
-	const beside: Readonly<Record<string, number>> = {
-		ArrowLeft: Math.max(1, current - 1),
-		ArrowRight: Math.min(count, current + 1),
-	};
-	const targets: Readonly<Record<string, number>> = {
-		ArrowUp: current > row ? current - row : current,
-		ArrowDown: current + row <= count ? current + row : current,
-		Home: 1,
-		End: count,
-		...(columns === undefined ? {} : beside),
-	};
-	return targets[key];
+/** What the pane shows, in order: the slides, and before those of each section its id. A collapsed section's slides are left out. */
+function shownItems(): (DrawnSlide | string)[] {
+	if (sections().length === 0) return [...slides()];
+	return sections().flatMap(({ id, slides: positions }) => {
+		const shown = collapsedSections().has(id) ? [] : positions;
+		return [id, ...shown.flatMap((position) => slides()[position - 1] ?? [])];
+	});
 }
 
-/** How many slides the first row of the Slide Sorter has. */
+/** The slides that show, in order. */
+function shownSlides(): DrawnSlide[] {
+	return shownItems().filter((item) => typeof item !== "string");
+}
+
+function positionOf(slide: DrawnSlide): number {
+	return slides().indexOf(slide) + 1;
+}
+
+/** The position a key moves to from the current slide, or undefined for a key that moves nowhere. `columns` is how many slides a row of the Slide Sorter has. */
+function keyTarget(key: string, columns: number | undefined): number | undefined {
+	const positions = shownSlides().map(positionOf);
+	const last = positions.length - 1;
+	const current = Math.max(0, positions.indexOf(currentPosition() ?? 1));
+	const row = columns ?? 1;
+	const beside: Readonly<Record<string, number>> = {
+		ArrowLeft: Math.max(0, current - 1),
+		ArrowRight: Math.min(last, current + 1),
+	};
+	const targets: Readonly<Record<string, number>> = {
+		ArrowUp: current >= row ? current - row : current,
+		ArrowDown: current + row <= last ? current + row : current,
+		Home: 0,
+		End: last,
+		...(columns === undefined ? {} : beside),
+	};
+	return positions[targets[key] ?? -1];
+}
+
+/** How many slides the fullest row of the Slide Sorter has. */
 function columnsOf(list: HTMLElement | undefined): number {
-	const rows = [...(list?.children ?? [])].map((slide) => slide.getBoundingClientRect().top);
-	return Math.max(1, rows.filter((top) => top === rows[0]).length);
+	const options = [...(list?.querySelectorAll("[role='option']") ?? [])];
+	const rows = options.map((option) => option.getBoundingClientRect().top);
+	return Math.max(1, ...rows.map((row) => rows.filter((top) => top === row).length));
+}
+
+/** Puts the focus on the current slide, or on the header of its section while that is collapsed. */
+function focusCurrent(list: HTMLElement | undefined): void {
+	const position = currentPosition() ?? 1;
+	const place = sections().findIndex((section) => section.slides.includes(position));
+	const header = sectionHeaders(list)[place];
+	(list?.querySelector<HTMLElement>(CURRENT) ?? header)?.focus();
 }
 
 /** The pixels per point that make a slide's picture `width` pixels wide. */
@@ -100,6 +134,8 @@ function Thumbnail(props: {
 				role="option"
 				aria-label={slideName(props.slide, props.position)}
 				aria-selected={isSelected(props.slide)}
+				aria-posinset={props.position}
+				aria-setsize={slides().length}
 				draggable={props.onOpen === undefined}
 				tabIndex={props.slide.path === currentSlide()?.path ? 0 : -1}
 				onClick={(event) => props.onSelect(props.position, clickMode(event))}
@@ -112,13 +148,14 @@ function Thumbnail(props: {
 }
 
 /**
- * The slides' pictures in order. A click selects one, with Ctrl or Shift more; the arrow keys, Home
+ * The slides' pictures in order, with a header drawn by `sectionHeader` before those of each section. A click selects one, with Ctrl or Shift more; the arrow keys, Home
  * and End move between them. As the Slide Sorter it lays them out in rows, and a double-click or
  * Enter shows one in Normal view. `ref` is given the listbox, which passes the focus on to the current slide.
  */
 export function ThumbnailPane(props: {
 	session: HeadlessSession;
 	isSorter: boolean;
+	sectionHeader: Component<{ session: Session; id: string }>;
 	ref: (list: HTMLDivElement) => void;
 }) {
 	const [width, setWidth] = createSignal(0);
@@ -130,7 +167,6 @@ export function ThumbnailPane(props: {
 		runCommand(props.session, "slide.select", { slide });
 		runCommand(props.session, "view.normal");
 	};
-	const focusCurrent = () => list?.querySelector<HTMLElement>('[tabindex="0"]')?.focus();
 	const scale = () =>
 		props.isSorter ? pageScale() : scaleTo(Math.max(0, width() - AROUND_PICTURE));
 
@@ -141,7 +177,7 @@ export function ThumbnailPane(props: {
 			if (props.isSorter) noteSorterRoom(element);
 		},
 	);
-	keepInView(() => list, '[tabindex="0"]', [currentPosition, scale]);
+	keepInView(() => list, CURRENT, [currentPosition, scale]);
 
 	return (
 		<SlideList
@@ -153,19 +189,23 @@ export function ThumbnailPane(props: {
 			aria-label={props.isSorter ? t("view.slide-sorter") : t("slides.name")}
 			aria-multiselectable="true"
 			tabindex="-1"
-			onFocus={focusCurrent}
+			onFocus={() => focusCurrent(list)}
 		>
-			<For each={slides()}>
-				{(slide, index) => (
-					<Thumbnail
-						slide={slide}
-						position={index() + 1}
-						scale={scale()}
-						columns={() => (props.isSorter ? columnsOf(list) : undefined)}
-						onSelect={select}
-						onOpen={props.isSorter ? open : undefined}
-					/>
-				)}
+			<For each={shownItems()}>
+				{(item) =>
+					typeof item === "string" ? (
+						<props.sectionHeader session={props.session} id={item} />
+					) : (
+						<Thumbnail
+							slide={item}
+							position={positionOf(item)}
+							scale={scale()}
+							columns={() => (props.isSorter ? columnsOf(list) : undefined)}
+							onSelect={select}
+							onOpen={props.isSorter ? open : undefined}
+						/>
+					)
+				}
 			</For>
 		</SlideList>
 	);

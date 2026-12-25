@@ -9,6 +9,7 @@ import type {
 	SlidesParagraph,
 	SlidesPicture,
 	SlidesPresentation,
+	SlidesSection,
 	SlidesSelection,
 	SlidesState,
 	SlidesTable,
@@ -17,12 +18,14 @@ import type {
 	SlidesTheme,
 } from "@openware/tool-sdk/headless";
 import { t } from "../text.ts";
+import { collapsedSections } from "./collapsed-sections.ts";
 import {
 	currentPosition,
 	documentName,
 	isSelected,
 	presentation,
 	problem,
+	sections,
 	selectionPane,
 	slideName,
 	slides,
@@ -39,6 +42,7 @@ import {
 import type { DrawnObject } from "./objects.ts";
 import type { DrawnSlide, Layout, Master } from "./presentation.ts";
 import { promptOf } from "./prompt.ts";
+import type { Section } from "./sections.ts";
 import { imageState } from "./stored-image.ts";
 import type { CellPosition, DrawnCell, DrawnTable } from "./table.ts";
 import { taskPane } from "./task-pane.ts";
@@ -112,7 +116,7 @@ type SelectionNow = Pick<
 /** The state of the presentation, without what the session knows of its commands. */
 export type DocumentState = Pick<
 	SlidesState,
-	"current" | "view" | "problem" | "taskPane" | "taskPaneTab" | "status"
+	"current" | "view" | "problem" | "sections" | "taskPane" | "taskPaneTab" | "status"
 > & {
 	readonly presentation: PresentationNow;
 	readonly slides: readonly SlideNow[];
@@ -219,13 +223,22 @@ function notesPageState({ objects }: NotesPage): SlidesPagePlaceholder[] {
 	return objects.flatMap(({ placeholder }) => PAGE_PLACEHOLDERS[placeholder ?? ""] ?? []);
 }
 
+function sectionState({ id, name, slides: positions }: Section): SlidesSection {
+	return { name, slides: positions, collapsed: collapsedSections().has(id) };
+}
+
+/** The name of the section that holds the slide at `position`, or null while there are no sections. */
+function sectionNameAt(position: number): string | null {
+	return sections().find((section) => section.slides.includes(position))?.name ?? null;
+}
+
 function slideState(slide: DrawnSlide, index: number, masters: readonly Master[]): SlideNow {
 	return {
 		master: masters.indexOf(slide.master) + 1,
 		layout: slide.layout.name,
 		name: slideName(slide, index + 1),
 		hidden: slide.hidden,
-		section: null,
+		section: sectionNameAt(index + 1),
 		notes: slide.notes,
 		notesPage: slide.notesPage === null ? null : notesPageState(slide.notesPage),
 		background: fillState(slide.background),
@@ -250,6 +263,7 @@ export function documentState(status: string): DocumentState {
 			masters: masters.map(masterState),
 		},
 		slides: slides().map((slide, index) => slideState(slide, index, masters)),
+		sections: sections().map(sectionState),
 		current: currentPosition(),
 		selection: {
 			slides: selected,

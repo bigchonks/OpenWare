@@ -1,5 +1,6 @@
 import { batch, createSignal } from "solid-js";
 import { t } from "../text.ts";
+import { setCollapsedSections } from "./collapsed-sections.ts";
 import { withoutEmptyTextBox } from "./empty-text-box.ts";
 import { clearHistory, dropLastStep, type Moment, past, recordChange } from "./history.ts";
 import { contentTypeOf, type OfficePackage, withContentType } from "./package.ts";
@@ -12,6 +13,7 @@ import {
 	readPresentation,
 } from "./presentation.ts";
 import { isSameContent } from "./same-content.ts";
+import type { Section } from "./sections.ts";
 import { setUngrouped, ungrouped } from "./ungrouped.ts";
 import { resetZooms, savedView, setView, view } from "./view.ts";
 
@@ -58,6 +60,11 @@ export function presentation(): Presentation | null {
 
 export function slides(): readonly DrawnSlide[] {
 	return presentation()?.slides ?? [];
+}
+
+/** The sections of the open presentation, in order. */
+export function sections(): readonly Section[] {
+	return presentation()?.sections ?? [];
 }
 
 /** The position of the current slide, from 1, or null when there are no slides. */
@@ -230,6 +237,7 @@ export function openPresentation(name: string, pack: OfficePackage, origin: "fil
 		// The object being edited is the open presentation's, not one of the new one's.
 		setObjectSelection(NO_OBJECTS);
 		setUngrouped([]);
+		setCollapsedSections(new Set<string>());
 		clearHistory();
 		setPresentationNumber((number) => number + 1);
 		setDocumentName(name);
@@ -248,6 +256,7 @@ export function closePresentation(): void {
 	batch(() => {
 		setObjectSelection(NO_OBJECTS);
 		setUngrouped([]);
+		setCollapsedSections(new Set<string>());
 		clearHistory();
 		setDocumentName("");
 		setDocumentPackage(null);

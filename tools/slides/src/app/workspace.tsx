@@ -26,6 +26,8 @@ export function Workspace(props: {
 	session: HeadlessSession;
 	/** What a right-click on a slide's picture offers. */
 	slides: readonly MenuEntry[];
+	/** What a right-click on the header of the section at a position offers. */
+	section: (position: number) => readonly MenuEntry[];
 	/** What the menu of text being edited offers for bullets and numbering. */
 	lists: readonly MenuEntry[];
 	order: OrderActions;
@@ -43,6 +45,7 @@ export function Workspace(props: {
 		<SlidesPane
 			session={props.session}
 			entries={[...Object.values(props.clipboard), ...props.slides]}
+			sectionEntries={props.section}
 			isDisabled={props.isDisabled}
 			isSorter={isSorter}
 		/>

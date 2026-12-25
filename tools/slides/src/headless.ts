@@ -29,6 +29,7 @@ import { commands as pictures } from "./features/pictures/state.ts";
 import { commands as print } from "./features/print/state.ts";
 import { commands as rotate } from "./features/rotate/state.ts";
 import { commands as save, savePresentation, writePresentation } from "./features/save/state.ts";
+import { commands as sections } from "./features/sections/state.ts";
 import { commands as selection } from "./features/selection/state.ts";
 import { sendCommands } from "./features/send-to/state.ts";
 import { commands as shapes } from "./features/shapes/state.ts";
@@ -115,6 +116,7 @@ const COMMANDS = new Map<string, Command>(
 		...clipboard,
 		...find,
 		...slides,
+		...sections,
 		...layouts,
 		...text,
 		...font,

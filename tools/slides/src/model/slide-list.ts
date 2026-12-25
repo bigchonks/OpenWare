@@ -1,5 +1,6 @@
 import { type OfficePackage, readPart, relateParts, relationshipsOf, withPart } from "./package.ts";
 import { mainPart } from "./presentation.ts";
+import { readSections, type Section, withSections } from "./sections.ts";
 import {
 	childElements,
 	element,
@@ -37,14 +38,23 @@ export function slideEntries(pack: OfficePackage): SlideEntry[] {
 	}));
 }
 
-/** The package with `entries` as the main part's list of slides. */
-function withSlideEntries(pack: OfficePackage, entries: readonly XmlElement[]): OfficePackage {
-	const main = mainPart(pack);
-	const root = readPart(pack, main);
+/** A p:presentation with `entries` as its list of slides. */
+function withEntries(root: XmlElement, entries: readonly XmlElement[]): XmlElement {
 	const others = childElements(root).filter((each) => each.name !== "p:sldIdLst");
 	const place = others.filter((each) => BEFORE_SLIDES.has(each.name)).length;
 	const list = element("p:sldIdLst", {}, entries);
-	return withPart(pack, main, withChildren(root, others.toSpliced(place, 0, list)));
+	return withChildren(root, others.toSpliced(place, 0, list));
+}
+
+/** The package with `entries` as the main part's list of slides, and its sections holding them. `moved` holds the ids of those that were moved. */
+function withSlideEntries(
+	pack: OfficePackage,
+	entries: readonly XmlElement[],
+	moved?: ReadonlySet<string>,
+): OfficePackage {
+	const main = mainPart(pack);
+	const root = withEntries(readPart(pack, main), entries);
+	return withPart(pack, main, withSections(root, readSections(root, moved)));
 }
 
 /** Lists the slide part at `path`, new to the package, as the slide at `index`, counting from 0. */
@@ -57,13 +67,32 @@ export function listSlide(start: OfficePackage, path: string, index: number): Of
 	return withSlideEntries(related.pack, entries.toSpliced(index, 0, added));
 }
 
-/** The package with its slides in the order of `paths`, which names each of them. */
-export function orderSlides(pack: OfficePackage, paths: readonly string[]): OfficePackage {
+/** The package with its slides in the order of `paths`, which names each of them. Those at `moved` were moved, and the others made room. */
+export function orderSlides(
+	pack: OfficePackage,
+	paths: readonly string[],
+	moved: ReadonlySet<string>,
+): OfficePackage {
 	const places = new Map(paths.map((path, index) => [path, index]));
 	const placeOf = ({ path }: SlideEntry) => places.get(path) ?? paths.length;
 	const ordered = slideEntries(pack).sort((a, b) => placeOf(a) - placeOf(b));
+	const movedEntries = ordered.filter((each) => moved.has(each.path));
 	return withSlideEntries(
 		pack,
 		ordered.map((each) => each.entry),
+		new Set(movedEntries.map((each) => each.entry.attributes.id ?? "")),
+	);
+}
+
+/** The package with `sections` in place of its own, and its slides in the order that they hold them. */
+export function arrangeSections(pack: OfficePackage, sections: readonly Section[]): OfficePackage {
+	const entries = slideEntries(pack).map((each) => each.entry);
+	const main = mainPart(pack);
+	const listed = withPart(pack, main, withSections(readPart(pack, main), sections));
+	if (sections.length === 0) return listed;
+	const positions = sections.flatMap((section) => section.slides);
+	return withSlideEntries(
+		listed,
+		positions.flatMap((position) => entries[position - 1] ?? []),
 	);
 }

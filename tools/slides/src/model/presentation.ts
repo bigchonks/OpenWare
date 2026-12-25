@@ -14,6 +14,7 @@ import {
 } from "./package.ts";
 import { isFooter } from "./placeholder.ts";
 import { readOnce } from "./read-once.ts";
+import { readSections, type Section } from "./sections.ts";
 import { showsNumber } from "./shows-number.ts";
 import { plainText } from "./text.ts";
 import { readTheme, type Theme } from "./theme.ts";
@@ -89,6 +90,8 @@ export interface Presentation {
 	readonly notesSize: Size;
 	readonly masters: readonly Master[];
 	readonly slides: readonly DrawnSlide[];
+	/** Its sections in order, or none. */
+	readonly sections: readonly Section[];
 }
 
 /** The colour map of a master that has none. */
@@ -327,6 +330,7 @@ export function readPresentation(pack: OfficePackage): Presentation {
 		slides: slidePaths(pack).map((each, index) =>
 			readSlide(pack, { path: each, number: firstNumber + index, masters, defaults }),
 		),
+		sections: readSections(root),
 	};
 	presentations.set(pack, presentation);
 	return presentation;

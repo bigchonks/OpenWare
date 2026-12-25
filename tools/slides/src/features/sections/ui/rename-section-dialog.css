@@ -1,0 +1,8 @@
+.rename-section-dialog {
+	inline-size: min(24rem, 100%);
+}
+
+.rename-section-dialog__settings {
+	display: grid;
+	gap: var(--openware-space-3);
+}
