@@ -1,5 +1,5 @@
+/* --side-width and --notes-height hold the sizes of the panes, which dividers set. */
 .slides-workspace {
-	--side-width: clamp(8rem, 18vw, 15rem);
 	display: grid;
 	flex: 1;
 	grid-template-columns: var(--side-width) minmax(0, 1fr);
@@ -14,10 +14,16 @@
 
 /* The slide editor, with the notes pane below it. */
 .slides-workspace__editor {
+	position: relative;
 	display: flex;
 	flex-direction: column;
 	min-inline-size: 0;
 	min-block-size: 0;
+}
+
+/* It takes the thumbnail pane's width while that is hidden. */
+.slides-workspace__editor--whole {
+	grid-column: 1 / 3;
 }
 
 /* The one part of a view that has no pane at its side. */

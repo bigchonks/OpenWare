@@ -1,4 +1,3 @@
-import type { SlidesWindowPart } from "@openware/tool-sdk/headless";
 import { batch, createSignal } from "solid-js";
 import { optionalFlag } from "../../model/arguments.ts";
 import { withNotesPage } from "../../model/change-notes.ts";
@@ -12,8 +11,7 @@ import {
 	slides,
 } from "../../model/document.ts";
 import { switchView } from "../../model/switch-view.ts";
-import { taskPane } from "../../model/task-pane.ts";
-import { notesShown, type View, view } from "../../model/view.ts";
+import { view } from "../../model/view.ts";
 import { waitsIn } from "./logic/waits-in.ts";
 
 /** Whether Reading View has gone past the last slide, to the screen that ends the show. */
@@ -40,38 +38,6 @@ export function showNotesPage(): void {
 /** Whether a command has no use in the view that shows now. */
 export function waitsForView(command: string): boolean {
 	return waitsIn(view(), command);
-}
-
-/** The parts of the window between the toolbars and the status bar in each view, besides the notes pane and a task pane. */
-const WORKSPACE_PARTS: Readonly<Record<View, readonly SlidesWindowPart[]>> = {
-	normal: ["thumbnails", "slide-editor"],
-	outline: ["outline", "slide-editor"],
-	"slide-sorter": ["slide-sorter"],
-	"notes-page": ["slide-editor"],
-	reading: ["reading-view"],
-	"slide-master": ["thumbnails", "slide-editor"],
-};
-
-/** Whether the notes pane shows below the slide editor. */
-export function hasNotesPane(): boolean {
-	return notesShown() && (view() === "normal" || view() === "outline");
-}
-
-/** Whether the open task pane shows: Reading View has the workspace to itself, and Slide Master view has no slide to format. */
-export function hasTaskPane(): boolean {
-	return taskPane() !== null && !["reading", "slide-master"].includes(view());
-}
-
-/** The parts of the window that show now, from the top down. */
-export function shownParts(): SlidesWindowPart[] {
-	return [
-		"menu-bar",
-		"toolbar-row",
-		...WORKSPACE_PARTS[view()],
-		...(hasNotesPane() ? (["notes"] as const) : []),
-		...(hasTaskPane() ? (["task-pane"] as const) : []),
-		"status-bar",
-	];
 }
 
 /** Goes to the next slide of the show, then to its end screen, and from there back to Normal view. */

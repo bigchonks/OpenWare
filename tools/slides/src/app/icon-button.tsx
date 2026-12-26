@@ -12,6 +12,8 @@ export function IconButton(props: {
 	icon: Component<LucideProps>;
 	/** What the tooltip calls the action, where that tells more than the button's name. */
 	tip?: string;
+	/** What a click with Ctrl held, or Command on macOS, does instead of the action. */
+	onCtrlClick?: () => void;
 	/** The colour the action applies, as #RRGGBB, drawn under the icon. */
 	colour?: string;
 }) {
@@ -19,6 +21,10 @@ export function IconButton(props: {
 		const { label, shortcut } = props.action;
 		const name = props.tip ?? label;
 		return shortcut === undefined ? name : t("button.tip", { name, shortcut });
+	};
+	const onClick = ({ ctrlKey, metaKey }: MouseEvent) => {
+		if ((ctrlKey || metaKey) && props.onCtrlClick !== undefined) props.onCtrlClick();
+		else props.action.run();
 	};
 	return (
 		<Tooltip text={tipText()}>
@@ -30,7 +36,7 @@ export function IconButton(props: {
 					aria-describedby={tip}
 					aria-pressed={props.action.checked}
 					disabled={props.action.disabled}
-					onClick={() => props.action.run()}
+					onClick={onClick}
 				>
 					<Dynamic component={props.icon} size={20} strokeWidth={1.5} aria-hidden="true" />
 					<Show when={props.colour}>

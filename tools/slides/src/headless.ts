@@ -4,6 +4,7 @@ import type {
 	HeadlessSession,
 	SlidesHistory,
 	SlidesPaneItem,
+	SlidesPaneSizes,
 	SlidesShow,
 	SlidesViewZoom,
 	SlidesWindowPart,
@@ -31,6 +32,7 @@ import { commands as newFrom } from "./features/new-from/state.ts";
 import { commands as notes, notesPrompt } from "./features/notes/state.ts";
 import { commands as order } from "./features/order/state.ts";
 import { commands as outline } from "./features/outline/state.ts";
+import { focusedPart, paneSizes, commands as panes, resetPanes } from "./features/panes/state.ts";
 import { commands as paragraph, pressedAlignments } from "./features/paragraph/state.ts";
 import { commands as pictures } from "./features/pictures/state.ts";
 import { commands as print } from "./features/print/state.ts";
@@ -62,10 +64,8 @@ import { commands as textLayout } from "./features/text-layout/state.ts";
 import { commands as themes } from "./features/themes/state.ts";
 import { historyCommands, historyState, type Runner, runAsStep } from "./features/undo/state.ts";
 import {
-	hasTaskPane,
 	readingMoves,
 	showNotesPage,
-	shownParts,
 	commands as views,
 	waitsForView,
 } from "./features/views/state.ts";
@@ -80,6 +80,7 @@ import { resetNumbering } from "./model/start-presentation.ts";
 import { type DocumentState, documentState } from "./model/state.ts";
 import { resetTaskPane } from "./model/task-pane.ts";
 import { setNotesShown } from "./model/view.ts";
+import { hasTaskPane, shownParts } from "./model/window-parts.ts";
 import { currentZoom } from "./model/zoom.ts";
 import { t } from "./text.ts";
 
@@ -96,6 +97,10 @@ export type SlidesSessionState = DocumentState & {
 	readonly selectionPane: readonly SlidesPaneItem[];
 	/** The parts of the window that show now. */
 	readonly shown: readonly SlidesWindowPart[];
+	/** The part of the window that has the keyboard focus. */
+	readonly focus: SlidesWindowPart;
+	/** The sizes of the panes, in pixels. */
+	readonly paneSizes: SlidesPaneSizes;
 	/** What the status bar's Accessibility button reads. */
 	readonly accessibility: string;
 	/** What the empty Notes textbox reads. */
@@ -176,6 +181,7 @@ const COMMANDS = new Map<string, Command>(
 		...themes,
 		...slideSize,
 		...views,
+		...panes,
 		...slideMaster,
 		...notes,
 		...zoom,
@@ -234,6 +240,13 @@ function state(): SlidesSessionState {
 		alignTo: alignTo(),
 		selectionPane: hasTaskPane() ? selectionPaneState() : [],
 		shown: shownParts(),
+		// Read when they are asked for, as moving the focus or a divider changes nothing else.
+		get focus() {
+			return focusedPart();
+		},
+		get paneSizes() {
+			return paneSizes();
+		},
 		accessibility: accessibilityStatus(),
 		notesPrompt: notesPrompt(),
 		zoom: currentZoom(),
@@ -319,6 +332,7 @@ export function createSession(
 	resetClipboard();
 	resetShow();
 	setNotesShown(true);
+	resetPanes();
 	const session: HeadlessSession<SlidesSessionState> = {
 		open: ([file]) =>
 			answerAndKeep(() => {

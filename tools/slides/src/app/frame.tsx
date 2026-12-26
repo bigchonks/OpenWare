@@ -130,6 +130,7 @@ import { runCommand } from "../model/session.ts";
 import { GALLERY, galleryName, type ShapeId } from "../model/shape-gallery.ts";
 import { taskPane } from "../model/task-pane.ts";
 import { type View, view } from "../model/view.ts";
+import { shownParts } from "../model/window-parts.ts";
 import type { Swatch } from "../shared/ui/swatch-grid.tsx";
 import { t } from "../text.ts";
 import { DrawingToolbar } from "./drawing-toolbar.tsx";
@@ -1774,6 +1775,29 @@ function notesAction(
 	};
 }
 
+/** The action that shows or hides the thumbnail pane, as the View menu shows it. */
+function thumbnailsAction(host: Host, isDisabled: (command: string) => boolean): MenuAction {
+	return {
+		label: t("view.thumbnails"),
+		shortcut: "Ctrl+\\",
+		checked: shownParts().includes("thumbnails"),
+		...commandRunner(host, isDisabled)("view.thumbnails"),
+	};
+}
+
+/** The keys that move the focus between the parts of the window. */
+function paneKeys(host: Host, isDisabled: (command: string) => boolean): Shortcut[] {
+	const action = commandRunner(host, isDisabled);
+	const next = action("view.next-pane");
+	const previous = action("view.previous-pane");
+	return [
+		{ shortcut: "Ctrl+F6", ...next },
+		{ shortcut: "F6", ...next },
+		{ shortcut: "Ctrl+Shift+F6", ...previous },
+		{ shortcut: "Shift+F6", ...previous },
+	];
+}
+
 /** The actions on the zoom of the view that shows, by name, as the View menu and the status bar show them. */
 function zoomActions(host: Host, isDisabled: (command: string) => boolean) {
 	const action = commandRunner(host, isDisabled);
@@ -1815,7 +1839,7 @@ function reviewMenu(host: Host, isDisabled: (command: string) => boolean): MenuE
 /** What the View menu offers: the views, what shows beside the slide, its colours and its zoom. */
 function viewMenu(
 	{ session }: Host,
-	{ notes, zoom }: { notes: MenuAction; zoom: ReturnType<typeof zoomActions> },
+	{ panes, zoom }: { panes: readonly MenuAction[]; zoom: ReturnType<typeof zoomActions> },
 	isDisabled: (command: string) => boolean,
 ): MenuEntry[] {
 	const choice = (name: View): MenuAction => ({
@@ -1838,8 +1862,7 @@ function viewMenu(
 		unavailable(t("view.gridlines")),
 		unavailable(t("view.guides")),
 		unavailable(t("view.grid-settings")),
-		notes,
-		unavailable(t("view.thumbnails")),
+		...panes,
 		unavailable(t("view.colour")),
 		unavailable(t("view.greyscale")),
 		unavailable(t("view.black-and-white")),
@@ -2036,7 +2059,7 @@ function barMenus(
 	isDisabled: (command: string) => boolean,
 ): BarMenus {
 	const { files, print, slides, edits, arranging, shapes } = actions;
-	const { textBox, links, pictures, picture, notes, zoom, show } = actions;
+	const { textBox, links, pictures, picture, notes, thumbnails, zoom, show } = actions;
 	return {
 		"slide-master": view() === "slide-master" ? slideMasterMenu(host, isDisabled) : null,
 		file: fileMenu(host, { files: files(), print: print() }, isDisabled),
@@ -2054,7 +2077,7 @@ function barMenus(
 		animations: animationsMenu(host, isDisabled),
 		"slide-show": showMenu(show(), slides().hide),
 		review: reviewMenu(host, isDisabled),
-		view: viewMenu(host, { notes: notes(), zoom: zoom() }, isDisabled),
+		view: viewMenu(host, { panes: [notes(), thumbnails()], zoom: zoom() }, isDisabled),
 		picture:
 			selectedPictures().length === 0 ? null : pictureMenu(picture(), cropMenu(host, isDisabled)),
 		table: selectedTables().length === 0 ? null : tableMenu(host, isDisabled),
@@ -2208,6 +2231,7 @@ function frameActions(
 		pictures: () => picturesAction(host, isDisabled),
 		picture: createMemo(() => pictureActions(host, isDisabled)),
 		notes: createMemo(() => notesAction(host, state().shown.includes("notes"), isDisabled)),
+		thumbnails: createMemo(() => thumbnailsAction(host, isDisabled)),
 		zoom: createMemo(() => zoomActions(host, isDisabled)),
 		show: createMemo(() => showActions(host, isDisabled)),
 	};
@@ -2246,7 +2270,7 @@ function frameShortcuts(
 	isDisabled: (command: string) => boolean,
 ): Shortcut[] {
 	const { files, print, slides, edits, text, cases, alignments, arranging } = actions;
-	const { fontDialog, links, notes, zoom, show } = actions;
+	const { fontDialog, links, notes, thumbnails, zoom, show } = actions;
 	const keys = [
 		...actionsIn(files(), edits().finding, text().font, text().lists, alignments()),
 		// While text is edited this key is Subscript's, and Zoom In's otherwise.
@@ -2261,6 +2285,8 @@ function frameShortcuts(
 		print(),
 		selectAll,
 		notes(),
+		thumbnails(),
+		...paneKeys(host, isDisabled),
 	];
 	return isShowing() ? keys.map(withoutUse) : keys;
 }

@@ -26,6 +26,11 @@ export function ViewButtons(props: { session: Session; notes: MenuAction; show: 
 		checked: view() === "reading",
 		run: () => runCommand(props.session, "view.reading", { on: view() !== "reading" }),
 	});
+	/** Shows Normal view with its panes at their default sizes. */
+	const resetNormal = () => {
+		runCommand(props.session, "view.normal");
+		runCommand(props.session, "view.reset-panes");
+	};
 	return (
 		<div class="view-buttons icon-button--small">
 			<Show when={view() === "reading"}>
@@ -38,6 +43,7 @@ export function ViewButtons(props: { session: Session; notes: MenuAction; show: 
 			<IconButton
 				action={{ ...action(t("view.normal"), "view.normal"), checked: view() === "normal" }}
 				icon={PanelLeft}
+				onCtrlClick={resetNormal}
 			/>
 			<IconButton
 				action={{

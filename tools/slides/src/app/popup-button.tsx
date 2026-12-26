@@ -37,9 +37,9 @@ function ButtonFace(props: {
 	);
 }
 
-/** Closes an open popup on Tab, which moves the focus on by itself, or on Escape, where `close` puts it back on the button. */
+/** Closes an open popup on Tab or F6, which move the focus on by themselves, or on Escape, where `close` puts it back on the button. */
 function closeOnKey(event: KeyboardEvent, leave: () => void, close: () => void): void {
-	if (event.key === "Tab") leave();
+	if (event.key === "Tab" || event.key === "F6") leave();
 	if (event.key !== "Escape") return;
 	event.preventDefault();
 	close();

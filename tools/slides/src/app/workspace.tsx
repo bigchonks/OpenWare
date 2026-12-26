@@ -3,17 +3,14 @@ import type { HeadlessSession } from "@openware/tool-sdk/headless";
 import { createSignal, Match, Show, Switch } from "solid-js";
 import { ClipboardKeys } from "../features/clipboard/index.ts";
 import { NotesText } from "../features/notes/index.ts";
+import { PaneDivider, PaneFocus, paneSize, setRoom } from "../features/panes/index.ts";
 import { MasterEditor, MasterPane } from "../features/slide-master/index.ts";
-import {
-	hasNotesPane,
-	hasTaskPane,
-	NotesPageEditor,
-	Outline,
-	ReadingView,
-} from "../features/views/index.ts";
+import { NotesPageEditor, Outline, ReadingView } from "../features/views/index.ts";
 import { ObjectText, SlideView } from "../features/workspace/index.ts";
 import { WheelZoom } from "../features/zoom/index.ts";
 import { view } from "../model/view.ts";
+import { watchSize } from "../model/watch-size.ts";
+import { hasNotesPane, hasTaskPane, hidesThumbnails } from "../model/window-parts.ts";
 import { AccessibilityPane } from "./accessibility-pane.tsx";
 import { AltTextPane } from "./alt-text-pane.tsx";
 import { type ClipboardActions, EditorPane, type OrderActions } from "./editor-pane.tsx";
@@ -59,11 +56,18 @@ export function Workspace(props: {
 			isSorter={isSorter}
 		/>
 	);
+	watchSize(region, ({ clientWidth, clientHeight }) =>
+		setRoom({ width: clientWidth, height: clientHeight, windowWidth: window.innerWidth }),
+	);
 	return (
 		<div
 			ref={setRegion}
 			class="slides-workspace"
 			classList={{ "slides-workspace--with-pane": hasTaskPane() }}
+			style={{
+				"--side-width": `${paneSize("thumbnails")}px`,
+				"--notes-height": `${paneSize("notes")}px`,
+			}}
 			onFocusIn={(event) => props.onFocusIn(event)}
 		>
 			<Switch>
@@ -88,10 +92,18 @@ export function Workspace(props: {
 					<MasterEditor slideView={SlideView} />
 				</Match>
 				<Match when={view() === "normal" || view() === "outline"}>
-					<Show when={view() === "outline"} fallback={slidesPane(false)}>
-						<Outline session={props.session} />
+					<Show when={!hidesThumbnails()}>
+						<Show when={view() === "outline"} fallback={slidesPane(false)}>
+							<Outline session={props.session} />
+						</Show>
 					</Show>
-					<div class="slides-workspace__editor">
+					<div
+						class="slides-workspace__editor"
+						classList={{ "slides-workspace__editor--whole": hidesThumbnails() }}
+					>
+						<Show when={!hidesThumbnails()}>
+							<PaneDivider session={props.session} pane="thumbnails" />
+						</Show>
 						<EditorPane
 							openware={props.openware}
 							session={props.session}
@@ -103,11 +115,13 @@ export function Workspace(props: {
 							links={props.links}
 						/>
 						<Show when={hasNotesPane()}>
+							<PaneDivider session={props.session} pane="notes" />
 							<NotesText session={props.session} />
 						</Show>
 					</div>
 				</Match>
 			</Switch>
+			<PaneFocus />
 			<WheelZoom session={props.session} region={region()} />
 			<ClipboardKeys session={props.session} />
 			<Show when={hasTaskPane()}>

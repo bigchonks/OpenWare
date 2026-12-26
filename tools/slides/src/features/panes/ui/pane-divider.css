@@ -1,0 +1,34 @@
+/* Lies over the edge between a pane and the slide editor, half on each, taking no room of its own. */
+.pane-divider {
+	--thickness: var(--openware-space-2);
+	margin: 0;
+	border: 0;
+	z-index: 2;
+	touch-action: none;
+}
+
+.pane-divider:hover,
+.pane-divider:active,
+.pane-divider:focus-visible {
+	background: color-mix(in srgb, var(--openware-accent) 40%, transparent);
+}
+
+.pane-divider:focus-visible {
+	outline-offset: -2px;
+}
+
+.pane-divider--thumbnails {
+	position: absolute;
+	inset-block: 0;
+	inset-inline-start: calc(-0.5 * var(--thickness));
+	inline-size: var(--thickness);
+	cursor: col-resize;
+}
+
+.pane-divider--notes {
+	position: relative;
+	flex: none;
+	block-size: var(--thickness);
+	margin-block: calc(-0.5 * var(--thickness));
+	cursor: row-resize;
+}

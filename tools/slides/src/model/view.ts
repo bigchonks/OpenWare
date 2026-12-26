@@ -22,6 +22,8 @@ export type View = Extract<
 const [view, setView] = createSignal<View>("normal");
 /** Whether the notes pane shows in the views that have one. */
 const [notesShown, setNotesShown] = createSignal(true);
+/** Whether the thumbnail pane shows in Normal view. */
+const [thumbnailsShown, setThumbnailsShown] = createSignal(true);
 
 /** The views that each keep a zoom of their own. The Outline shares the one of Normal view, as both show the slide editor. */
 type ZoomedView = Exclude<View, "outline">;
@@ -40,7 +42,7 @@ const OPENING_ZOOMS: Zooms = {
 
 const [zooms, setZooms] = createSignal(OPENING_ZOOMS);
 
-export { notesShown, setNotesShown, setView, view };
+export { notesShown, setNotesShown, setThumbnailsShown, setView, thumbnailsShown, view };
 
 function zoomedView(): ZoomedView {
 	const shown = view();

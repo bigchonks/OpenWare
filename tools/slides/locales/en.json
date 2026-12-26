@@ -565,6 +565,8 @@
 	"outline.weight": "Weight",
 	"outline.width": "Width",
 	"pane.close": "Close",
+	"panes.notes-size": "Notes pane height",
+	"panes.thumbnails-size": "Thumbnail pane width",
 	"paper.A3": "A3",
 	"paper.A4": "A4",
 	"paper.A5": "A5",

@@ -2,7 +2,8 @@ import { beforeEach, expect, it } from "vitest";
 import { createSession } from "../../headless.ts";
 import { currentPosition, documentPackage } from "../../model/document.ts";
 import { savedView, view, withSavedView } from "../../model/view.ts";
-import { hasNotesPane, isAtEnd, shownParts } from "./state.ts";
+import { hasNotesPane, shownParts } from "../../model/window-parts.ts";
+import { isAtEnd } from "./state.ts";
 
 let session: ReturnType<typeof createSession>;
 
