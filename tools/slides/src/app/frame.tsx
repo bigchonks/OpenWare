@@ -21,6 +21,11 @@ import {
 	openFontDialog,
 	spacingShown,
 } from "../features/font-dialog/index.ts";
+import {
+	dateTimeDialog,
+	FooterDialogs,
+	headerFooterDialog,
+} from "../features/header-footer/index.ts";
 import { HIGHLIGHTS, NO_COLOUR } from "../features/highlight/index.ts";
 import {
 	copyLinkAddress,
@@ -1127,12 +1132,37 @@ function linkActions(host: Host, isDisabled: (command: string) => boolean) {
 	return { insert, context: hasLink() ? [edit, open, copy, remove] : [link] };
 }
 
+/** The actions that put headers, footers, dates and slide numbers on slides, or in the text being edited while there is one. */
+function footerActions({ session }: Host, isDisabled: (command: string) => boolean) {
+	const headerFooter: MenuAction = {
+		label: t("insert.header-footer"),
+		disabled: isDisabled("insert.header-footer"),
+		run: headerFooterDialog.open,
+	};
+	const dateTime: MenuAction = {
+		label: t("insert.date-time"),
+		disabled: isDisabled("insert.date-time"),
+		run: () => (isEditingText() ? dateTimeDialog : headerFooterDialog).open(),
+	};
+	const slideNumber: MenuAction = {
+		label: t("insert.slide-number"),
+		disabled: isDisabled("insert.slide-number"),
+		run() {
+			if (isEditingText()) runCommand(session, "insert.slide-number");
+			else headerFooterDialog.open();
+		},
+	};
+	return { headerFooter, dateTime, slideNumber };
+}
+
 /** What the Insert menu offers. */
 function insertMenu(
+	host: Host,
 	{ shapes, tables }: { shapes: readonly MenuEntry[]; tables: readonly MenuEntry[] },
 	{ pictures, textBox, link }: Readonly<Record<"pictures" | "textBox" | "link", MenuAction>>,
 	isDisabled: (command: string) => boolean,
 ): MenuEntry[] {
+	const footers = footerActions(host, isDisabled);
 	return [
 		{ label: t("insert.table"), disabled: isDisabled("table.insert"), items: tables },
 		pictures,
@@ -1145,10 +1175,10 @@ function insertMenu(
 		unavailable(t("insert.action")),
 		unavailable(t("insert.comment")),
 		textBox,
-		unavailable(t("insert.header-footer")),
+		footers.headerFooter,
 		unavailable(t("insert.wordart")),
-		unavailable(t("insert.date-time")),
-		unavailable(t("insert.slide-number")),
+		footers.dateTime,
+		footers.slideNumber,
 		unavailable(t("insert.equation")),
 		{
 			label: t("insert.symbol"),
@@ -1651,6 +1681,7 @@ function Dialogs(props: { host: Host }) {
 				onClosed={focusEdited}
 			/>
 			<InsertSymbolDialog session={props.host.session} onClosed={focusEdited} />
+			<FooterDialogs session={props.host.session} onClosed={focusEdited} />
 			<For each={SETTINGS_DIALOGS}>
 				{(SettingsDialog) => <SettingsDialog session={props.host.session} onClosed={focusText} />}
 			</For>
@@ -1904,6 +1935,7 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Slid
 						format: formatMenu(host, actions, isDisabled),
 						arrange: arrangeMenu(host, arranging(), state().alignTo, isDisabled),
 						insert: insertMenu(
+							host,
 							{ shapes: shapes(), tables: tableItems(host) },
 							{ pictures: pictures(), textBox: textBox(), link: links().insert },
 							isDisabled,

@@ -1,6 +1,7 @@
 import { withNotesPage } from "./change-notes.ts";
 import type { ColourMode } from "./colour-mode.ts";
 import { commentThreads } from "./comment-threads.ts";
+import { handoutFooters } from "./handout-footers.ts";
 import type { OfficePackage } from "./package.ts";
 import { onPaper, type Paper } from "./paper.ts";
 import type { Sheet } from "./pdf-sheet.ts";
@@ -43,7 +44,11 @@ function withNotesPages(pack: OfficePackage): OfficePackage {
 }
 
 /** The pages without those of comments. */
-async function contentSheets(presentation: Presentation, options: SheetOptions): Promise<Sheet[]> {
+async function contentSheets(
+	pack: OfficePackage,
+	presentation: Presentation,
+	options: SheetOptions,
+): Promise<Sheet[]> {
 	const { size, notesSize } = presentation;
 	const listed = options.positions.flatMap((position) => {
 		const slide = presentation.slides[position - 1];
@@ -57,7 +62,10 @@ async function contentSheets(presentation: Presentation, options: SheetOptions):
 		case "notes":
 			return notesSheets(slides, look, notesSize);
 		case "handouts":
-			return handoutSheets(slides, look, options, notesSize);
+			return handoutSheets(slides, look, options, {
+				size: notesSize,
+				footersOn: (page) => handoutFooters(pack, page),
+			});
 		default:
 			return slideSheets(slides, look);
 	}
@@ -82,7 +90,7 @@ async function withComments(
 export async function layOutSheets(start: OfficePackage, options: SheetOptions): Promise<SheetSet> {
 	const pack = options.what === "notes" ? withNotesPages(start) : start;
 	const presentation = readPresentation(pack);
-	const contents = await contentSheets(presentation, options);
+	const contents = await contentSheets(pack, presentation, options);
 	const listed = options.comments
 		? await Promise.all(contents.map((sheet) => withComments(pack, presentation, sheet)))
 		: [contents];

@@ -1,0 +1,29 @@
+.date-fields,
+.date-fields__kinds,
+.date-fields__kind {
+	display: grid;
+	gap: var(--openware-space-2);
+}
+
+/* What belongs to a choice starts where the choice's name does. */
+.date-fields__kinds,
+.date-fields__own {
+	padding-inline-start: var(--openware-space-6);
+}
+
+.date-fields__choice {
+	display: flex;
+	align-items: center;
+	gap: var(--openware-space-2);
+}
+
+.date-fields__own {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr));
+	gap: var(--openware-space-3);
+}
+
+.date-fields__own select {
+	inline-size: 100%;
+	min-inline-size: 0;
+}

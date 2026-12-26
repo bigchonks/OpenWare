@@ -4,6 +4,7 @@ import {
 	BODY_FRAME,
 	LAYOUT_PATTERNS,
 	type PlaceholderPattern,
+	sized,
 	TITLE_FRAME,
 } from "./layout-patterns.ts";
 import {
@@ -17,6 +18,7 @@ import {
 import { placeholderName } from "./placeholder.ts";
 import { mainPart } from "./presentation.ts";
 import { masterColours, placeholderShape, SHEET_NAMESPACES, shapeTree } from "./sheet-xml.ts";
+import { numberField } from "./text-field.ts";
 import { themePart } from "./theme-part.ts";
 import { swappedMap } from "./theme-variant.ts";
 import { element, findChild, numberAttribute, type XmlElement } from "./xml.ts";
@@ -49,12 +51,20 @@ const LEVEL_SAMPLES = [
 	"Fifth level",
 ];
 
-/** The date, footer and slide number, which a layout holds from idx 10 and the master from idx 2. */
-const FOOTERS: readonly PlaceholderPattern[] = [
-	{ type: "dt", index: 0, size: "half", frame: [838_200, 6_356_350, 2_743_200, 365_125] },
-	{ type: "ftr", index: 1, size: "quarter", frame: [4_038_600, 6_356_350, 4_114_800, 365_125] },
-	{ type: "sldNum", index: 2, size: "quarter", frame: [8_610_600, 6_356_350, 2_743_200, 365_125] },
-];
+/** The size of dates, headers, footers and page numbers, in hundredths of a point. */
+export const FOOTER_SIZE = 1200;
+
+/** The date, footer and slide number, which a layout holds from idx 10 and the master, which gives them their look, from idx 2. */
+const FOOTERS = [
+	{ type: "dt", size: "half", frame: [838_200, 6_356_350, 2_743_200, 365_125], align: "l" },
+	{ type: "ftr", size: "quarter", frame: [4_038_600, 6_356_350, 4_114_800, 365_125], align: "ctr" },
+	{
+		type: "sldNum",
+		size: "quarter",
+		frame: [8_610_600, 6_356_350, 2_743_200, 365_125],
+		align: "r",
+	},
+] as const;
 
 /** The colour map of a master whose pages have dark text on a light background. */
 export const COLOUR_MAP = {
@@ -141,10 +151,7 @@ function sampleParagraph(text: string, level = 0): XmlElement {
 
 /** A paragraph holding the slide number, as masters show it. */
 export function numberParagraph(): XmlElement {
-	const field = { id: "{7F0C2B5E-3D1A-4E8B-9C6F-2A4D8E1B5C70}", type: "slidenum" };
-	return element("a:p", {}, [
-		element("a:fld", field, [element("a:rPr", { lang: "en-US" }), element("a:t", {}, ["‹#›"])]),
-	]);
+	return element("a:p", {}, [numberField(element("a:rPr", { lang: "en-US" }))]);
 }
 
 function sampleText({ type }: PlaceholderPattern, onMaster: boolean): XmlElement[] {
@@ -203,11 +210,16 @@ function patternShapes(
 	onMaster: boolean,
 ): XmlElement[] {
 	const firstFooter = onMaster ? 2 : 10;
-	const footers = FOOTERS.map(({ frame, ...footer }) => ({
-		...footer,
-		index: footer.index + firstFooter,
-		...(onMaster && frame !== undefined ? { frame } : {}),
-	}));
+	const footers = FOOTERS.map(({ type, size, frame, align }, at): PlaceholderPattern => {
+		const footer = { type, size, index: at + firstFooter };
+		if (!onMaster) return footer;
+		return {
+			...footer,
+			frame,
+			body: { anchor: "ctr" },
+			level: sized(FOOTER_SIZE, { algn: align }),
+		};
+	});
 	return [...placeholders, ...footers].map((pattern, at) =>
 		patternShape(scaled(pattern, scale), at + 2, onMaster),
 	);

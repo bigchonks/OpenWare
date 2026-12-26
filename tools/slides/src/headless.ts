@@ -19,6 +19,7 @@ import { commands as font, fontState, resetColours } from "./features/font/state
 import { commands as fontDialog, pressedOffsets } from "./features/font-dialog/state.ts";
 import { commands as formatPane } from "./features/format-pane/state.ts";
 import { commands as group } from "./features/group/state.ts";
+import { commands as headerFooter } from "./features/header-footer/state.ts";
 import { commands as highlight, pressedEffects } from "./features/highlight/state.ts";
 import { commands as layouts } from "./features/layouts/state.ts";
 import { commands as links } from "./features/links/state.ts";
@@ -136,6 +137,7 @@ const COMMANDS = new Map<string, Command>(
 		...textCase,
 		...highlight,
 		...symbols,
+		...headerFooter,
 		...links,
 		...paragraph,
 		...bullets,

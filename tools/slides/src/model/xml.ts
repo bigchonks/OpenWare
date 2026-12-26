@@ -41,6 +41,14 @@ export function findChild(parent: XmlElement | undefined, path: string): XmlElem
 	return found;
 }
 
+/** The elements named `name` anywhere inside `parent`, in the file's order. */
+export function elementsNamed(parent: XmlElement | undefined, name: string): XmlElement[] {
+	return childElements(parent).flatMap((child) => [
+		...(child.name === name ? [child] : []),
+		...elementsNamed(child, name),
+	]);
+}
+
 /** The text inside an element and the elements in it. */
 export function textInside(parent: XmlElement | undefined): string {
 	return (parent?.children ?? [])

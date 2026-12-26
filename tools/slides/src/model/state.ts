@@ -5,6 +5,7 @@ import type {
 	SlidesLayout,
 	SlidesLine,
 	SlidesMaster,
+	SlidesNotesHeaderFooter,
 	SlidesPagePlaceholder,
 	SlidesParagraph,
 	SlidesPicture,
@@ -45,7 +46,7 @@ import type { Section } from "./sections.ts";
 import { imageState } from "./stored-image.ts";
 import type { CellPosition, DrawnCell, DrawnTable } from "./table.ts";
 import { taskPaneName, taskPaneTab } from "./task-pane-name.ts";
-import type { DrawnText } from "./text.ts";
+import { type DrawnText, plainText } from "./text.ts";
 import { view } from "./view.ts";
 
 // The part of Slides' state type that this build answers. Each type names the fields it has; a
@@ -87,7 +88,15 @@ type ObjectNow = Pick<
 
 type SlideNow = Pick<
 	Slide,
-	"master" | "layout" | "name" | "hidden" | "section" | "notes" | "notesPage" | "background"
+	| "master"
+	| "layout"
+	| "name"
+	| "hidden"
+	| "section"
+	| "notes"
+	| "notesPage"
+	| "notesHeaderFooter"
+	| "background"
 > & {
 	readonly objects: readonly ObjectNow[];
 };
@@ -222,6 +231,20 @@ function notesPageState({ objects }: NotesPage): SlidesPagePlaceholder[] {
 	return objects.flatMap(({ placeholder }) => PAGE_PLACEHOLDERS[placeholder ?? ""] ?? []);
 }
 
+/** What a notes page shows of the Header and Footer dialog's items, which are all null for a slide without one. */
+function notesFootersState(page: NotesPage | null): SlidesNotesHeaderFooter {
+	const textOf = (type: string): string | null => {
+		const shown = page?.objects.find(({ placeholder }) => placeholder === type);
+		return shown === undefined ? null : plainText(shown.text);
+	};
+	return {
+		header: textOf("hdr"),
+		date: textOf("dt"),
+		footer: textOf("ftr"),
+		pageNumber: textOf("sldNum"),
+	};
+}
+
 function sectionState({ id, name, slides: positions }: Section): SlidesSection {
 	return { name, slides: positions, collapsed: collapsedSections().has(id) };
 }
@@ -240,6 +263,7 @@ function slideState(slide: DrawnSlide, index: number, masters: readonly Master[]
 		section: sectionNameAt(index + 1),
 		notes: slide.notes,
 		notesPage: slide.notesPage === null ? null : notesPageState(slide.notesPage),
+		notesHeaderFooter: notesFootersState(slide.notesPage),
 		background: fillState(slide.background),
 		objects: slide.objects.map(objectState),
 	};

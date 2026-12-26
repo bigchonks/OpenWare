@@ -1,0 +1,9 @@
+.date-time-form {
+	display: grid;
+	gap: var(--openware-space-4);
+}
+
+.date-time-form__formats {
+	block-size: auto;
+	padding: var(--openware-space-2);
+}

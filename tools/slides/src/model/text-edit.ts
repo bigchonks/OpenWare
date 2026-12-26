@@ -290,6 +290,19 @@ export function replaceText(
 	);
 }
 
+/** Puts a field, such as a slide number, in place of some of the text of a p:txBody. `makeField` gives its a:fld from the a:rPr that text typed there takes. Gives where the text cursor is then too. */
+export function replaceWithField(
+	body: XmlElement,
+	replacement: Replacement,
+	makeField: (format: XmlElement | undefined) => XmlElement,
+): { body: XmlElement; cursor: number } {
+	return replaceLines(body, replacement, (first, format) => {
+		const node = makeField(format);
+		first.pieces.push({ node, text: readRunText(node, replacement.slideNumber) });
+		return [first];
+	});
+}
+
 /** A p:txBody with all of its text taken out. What is typed into it next takes the formatting the text had. */
 export function withoutText(body: XmlElement, slideNumber: number): XmlElement {
 	const lengths = paragraphsIn(body).map((each) => lengthOf(piecesOf(each, slideNumber)));

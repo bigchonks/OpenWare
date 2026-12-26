@@ -26,7 +26,7 @@ export const TITLE_FRAME = [838_200, 365_125, 10_515_600, 1_325_563] as const;
 export const BODY_FRAME = [838_200, 1_825_625, 10_515_600, 4_351_338] as const;
 
 /** A first list level with a text size in hundredths of a point. */
-function sized(size: number, attributes: Readonly<Record<string, string>> = {}): XmlElement {
+export function sized(size: number, attributes: Readonly<Record<string, string>> = {}): XmlElement {
 	return element("a:lvl1pPr", attributes, [element("a:defRPr", { sz: size })]);
 }
 

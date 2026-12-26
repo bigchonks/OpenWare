@@ -1,5 +1,5 @@
 /** A labelled box for one line of text. */
-export function LinkTextField(props: {
+export function TextField(props: {
 	label: string;
 	value: string;
 	disabled?: boolean;

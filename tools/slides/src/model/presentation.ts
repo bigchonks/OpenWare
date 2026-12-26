@@ -12,9 +12,9 @@ import {
 	relationshipsOf,
 	relationshipsPath,
 } from "./package.ts";
-import { isFooter } from "./placeholder.ts";
 import { readOnce } from "./read-once.ts";
 import { readSections, type Section } from "./sections.ts";
+import { isFooterType, shownFooters } from "./shown-footers.ts";
 import { showsNumber } from "./shows-number.ts";
 import { plainText } from "./text.ts";
 import { readTheme, type Theme } from "./theme.ts";
@@ -208,11 +208,13 @@ function objectsBehind(layout: Layout, master: Master): DrawnObject[] {
 	return patterns.flatMap(ownObjects);
 }
 
-/** The placeholders of a layout that its slides hold, each at the place it gives them. Its date, footer and slide number stay on it. */
+/** The placeholders of a layout that its slides hold, each at the place it gives them. Its date, footer and slide number stay on it unless it is set to show them. */
 export function slidePlaces(layout: Layout): DrawnObject[] {
-	return layout.objects.filter(
-		({ placeholder }) => placeholder !== null && !isFooter({ type: placeholder }),
-	);
+	const shown = shownFooters(layout.root) ?? [];
+	return layout.objects.filter(({ placeholder }) => {
+		if (placeholder === null) return false;
+		return !isFooterType(placeholder) || shown.includes(placeholder);
+	});
 }
 
 /** What drawing a slide takes. */

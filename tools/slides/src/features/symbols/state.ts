@@ -1,14 +1,11 @@
 import { batch, createSignal } from "solid-js";
 import { choice, givenText, optionalText } from "../../model/arguments.ts";
-import { changeNotesBody } from "../../model/change-notes.ts";
 import { characterCode, textCharacter } from "../../model/character-code.ts";
 import type { Arguments, Commands } from "../../model/command.ts";
 import { commandDialog } from "../../model/command-dialog.ts";
 import {
-	changeSlides,
 	currentNumber,
 	currentSlide,
-	documentPackage,
 	notesSelection,
 	selectInNotes,
 	type TextSelection,
@@ -19,9 +16,9 @@ import { notesBody } from "../../model/notes-page.ts";
 import { editedObject, editedText, selectText } from "../../model/object-selection.ts";
 import { withFont } from "../../model/run-properties.ts";
 import { textBody } from "../../model/text-body.ts";
-import { replaceText, typedFormat } from "../../model/text-edit.ts";
+import { typedFormat } from "../../model/text-edit.ts";
 import { faceOf } from "../../model/text-faces.ts";
-import { typeText } from "../../model/type-text.ts";
+import { typeOverSelected } from "../../model/type-text.ts";
 import { element } from "../../model/xml.ts";
 import { t } from "../../text.ts";
 
@@ -111,17 +108,6 @@ function symbolFont(args: Arguments): string {
 	return args.font === undefined ? NORMAL_TEXT : fontArgument(args);
 }
 
-/** Types over what is selected of the current slide's notes. */
-function typeInNotes(typed: string, selection: TextSelection): void {
-	const [pack, slide] = [documentPackage(), currentSlide()];
-	if (pack === null || slide === undefined) return;
-	const { start, end, typing } = selection;
-	const edit = { start, end, typed, format: typing, slideNumber: currentNumber() };
-	changeSlides(changeNotesBody(pack, slide.path, (body) => replaceText(body, edit).body));
-	const cursor = start + typed.length;
-	selectInNotes({ start: cursor, end: cursor });
-}
-
 /** Selects characters of the text or the notes being edited. */
 function select(selection: TextSelection): void {
 	const edited = editedObject();
@@ -150,10 +136,8 @@ function insertSymbol(args: Arguments): void {
 		const { example } = SYSTEMS[system];
 		throw new Error(t("problem.symbol-code", { system: systemName(system), example }));
 	}
-	const notes = notesSelection();
 	batch(() => {
-		if (notes === null) typeText(symbol);
-		else typeInNotes(symbol, notes);
+		typeOverSelected(symbol);
 		if (font !== NORMAL_TEXT) setTypedFont(symbol.length, font);
 		setRecentSymbols((symbols) =>
 			[symbol, ...symbols.filter((each) => each !== symbol)].slice(0, MOST_RECENT),

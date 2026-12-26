@@ -1,5 +1,7 @@
 import { type ColourMode, inColourMode } from "./colour-mode.ts";
+import { NO_FILL } from "./fill.ts";
 import type { NotesPage } from "./notes-page.ts";
+import type { DrawnObject } from "./objects.ts";
 import type { Sheet, SheetSize } from "./pdf-sheet.ts";
 import { drawBehind, drawObjects, drawRules, drawSlide, type SlidePlace } from "./pdf-slide.ts";
 import type { DrawnSlide } from "./presentation.ts";
@@ -15,6 +17,12 @@ export interface HandoutLayout {
 /** How many slides a handout's page can have. */
 export const HANDOUT_COUNTS = [1, 2, 3, 4, 6, 9] as const;
 export type HandoutCount = (typeof HANDOUT_COUNTS)[number];
+
+/** The pages of a handout: their size in points, and the headers and footers that the page with a number, from 1, shows. */
+interface HandoutPages {
+	readonly size: SheetSize;
+	footersOn(page: number): readonly DrawnObject[];
+}
 
 /** What the slides of a presentation are drawn with. */
 export interface SlideLook {
@@ -101,7 +109,18 @@ function cellOf(index: number, { perPage, order }: HandoutLayout): readonly [num
 		: [index % columns, Math.floor(index / columns)];
 }
 
-async function drawHandout(
+/** Draws the headers and footers of a handout's page. */
+async function drawFooters(
+	canvas: SheetCanvas,
+	objects: readonly DrawnObject[],
+	{ size, colour }: { size: SheetSize; colour: ColourMode },
+): Promise<void> {
+	const page = inColourMode({ background: NO_FILL, behind: [], objects }, colour);
+	const backdrop = await drawBehind(canvas, page, size);
+	await drawObjects(canvas, page.objects, backdrop);
+}
+
+async function drawSlidesOnHandout(
 	canvas: SheetCanvas,
 	{ slides, size }: Pick<Sheet, "slides" | "size">,
 	look: SlideLook,
@@ -124,17 +143,21 @@ async function drawHandout(
 	}
 }
 
-/** Pages of a handout, `size` points large, with several slides each. */
+/** Pages of a handout with several slides each. */
 export function handoutSheets(
 	slides: readonly DrawnSlide[],
 	look: SlideLook,
 	layout: HandoutLayout,
-	size: SheetSize,
+	{ size, footersOn }: HandoutPages,
 ): Sheet[] {
 	const count = Math.ceil(slides.length / layout.perPage);
 	return Array.from({ length: count }, (_, index) => {
 		const start = index * layout.perPage;
 		const sheet = { size, slides: slides.slice(start, start + layout.perPage) };
-		return { ...sheet, draw: (canvas) => drawHandout(canvas, sheet, look, layout) };
+		const draw = async (canvas: SheetCanvas) => {
+			await drawFooters(canvas, footersOn(index + 1), { size, colour: look.colour });
+			await drawSlidesOnHandout(canvas, sheet, look, layout);
+		};
+		return { ...sheet, draw };
 	});
 }

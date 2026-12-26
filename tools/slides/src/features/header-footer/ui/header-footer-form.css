@@ -1,0 +1,13 @@
+.header-footer-form {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--openware-space-4);
+}
+
+/* As high on one tab as on the other, so that the buttons stay where they are. */
+.header-footer-form__panel {
+	display: grid;
+	align-content: start;
+	gap: var(--openware-space-4);
+	min-block-size: 30rem;
+}

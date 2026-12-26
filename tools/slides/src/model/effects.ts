@@ -1,6 +1,7 @@
 import {
 	booleanAttribute,
 	childElements,
+	elementsNamed,
 	findChild,
 	numberAttribute,
 	type XmlElement,
@@ -36,14 +37,6 @@ const STARTS: Readonly<Record<string, Effect["start"]>> = {
 	afterEffect: "after",
 };
 
-/** The elements named `name` anywhere inside `parent`, in the file's order. */
-function elementsInside(parent: XmlElement | undefined, name: string): XmlElement[] {
-	return childElements(parent).flatMap((child) => [
-		...(child.name === name ? [child] : []),
-		...elementsInside(child, name),
-	]);
-}
-
 /** A time that a file gives in milliseconds, in seconds: 0 for one without an end, or none at all. */
 function secondsOf(parent: XmlElement | undefined, name: string): number {
 	return Math.max(0, numberAttribute(parent, name, 0)) / 1000;
@@ -56,7 +49,7 @@ function delayOf(node: XmlElement | undefined): number {
 
 /** How long the behaviours of an effect last together. Those that set a value at once take no time. */
 function durationOf(node: XmlElement): number {
-	const behaviours = elementsInside(node, "p:childTnLst")
+	const behaviours = elementsNamed(node, "p:childTnLst")
 		.flatMap(childElements)
 		.filter(({ name }) => name !== "p:set");
 	const ends = behaviours.map((behaviour) => {
@@ -74,8 +67,8 @@ function paragraphsOf(target: XmlElement | undefined): ParagraphRange | null {
 
 /** Reads the effect whose p:cTn is `node`. */
 function readEffect(node: XmlElement, trigger: string | null): Effect {
-	const [target] = elementsInside(node, "p:spTgt");
-	const filters = elementsInside(node, "p:animEffect").map(({ attributes }) => attributes.filter);
+	const [target] = elementsNamed(node, "p:spTgt");
+	const filters = elementsNamed(node, "p:animEffect").map(({ attributes }) => attributes.filter);
 	return {
 		target: target?.attributes.spid ?? "",
 		paragraphs: paragraphsOf(target),
@@ -93,14 +86,14 @@ function sequenceEffects(sequence: XmlElement): Effect[] {
 	const time = findChild(sequence, "p:cTn");
 	const clicked = findChild(time, "p:stCondLst/p:cond/p:tgtEl/p:spTgt")?.attributes.spid;
 	const trigger = time?.attributes.nodeType === "interactiveSeq" ? (clicked ?? null) : null;
-	return elementsInside(time, "p:cTn")
+	return elementsNamed(time, "p:cTn")
 		.filter(({ attributes }) => attributes.presetClass !== undefined)
 		.map((node) => readEffect(node, trigger));
 }
 
 /** The effects of the slide whose root element is `root`, in the order they play. */
 export function effectsOf(root: XmlElement): Effect[] {
-	return elementsInside(findChild(root, "p:timing"), "p:seq").flatMap(sequenceEffects);
+	return elementsNamed(findChild(root, "p:timing"), "p:seq").flatMap(sequenceEffects);
 }
 
 /** Whether a click in the show goes on from the slide whose root element is `root`. */

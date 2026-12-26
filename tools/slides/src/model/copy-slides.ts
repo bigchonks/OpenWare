@@ -1,6 +1,6 @@
 import { copyPart, type PartOrigin } from "./copy-parts.ts";
-import { withNotesMaster } from "./notes-master.ts";
 import { type OfficePackage, relatedPart } from "./package.ts";
+import { withNotesMaster } from "./page-masters.ts";
 import { type Layout, mainPart, readPresentation } from "./presentation.ts";
 import { listSlide } from "./slide-list.ts";
 

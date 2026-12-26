@@ -1,0 +1,8 @@
+.text-option {
+	display: grid;
+	gap: var(--openware-space-2);
+}
+
+.text-option__text {
+	padding-inline-start: var(--openware-space-6);
+}

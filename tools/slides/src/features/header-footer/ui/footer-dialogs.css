@@ -1,0 +1,7 @@
+.header-footer-dialog {
+	inline-size: min(40rem, calc(100vw - 2 * var(--openware-space-4)));
+}
+
+.date-time-dialog {
+	inline-size: min(26rem, calc(100vw - 2 * var(--openware-space-4)));
+}

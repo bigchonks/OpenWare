@@ -6,9 +6,9 @@ import { DialogButtons } from "../../../shared/ui/dialog-buttons.tsx";
 import { DialogProblem } from "../../../shared/ui/dialog-problem.tsx";
 import { ModalDialog } from "../../../shared/ui/modal-dialog.tsx";
 import { TabList } from "../../../shared/ui/tab-list.tsx";
+import { TextField } from "../../../shared/ui/text-field.tsx";
 import { t } from "../../../text.ts";
 import { hasLink, type LinkSettings, linkDialog, linkShown } from "../state.ts";
-import { LinkTextField } from "./link-text-field.tsx";
 import { PlaceField } from "./place-field.tsx";
 import { ScreenTipDialog } from "./screen-tip-dialog.tsx";
 import "./insert-link-dialog.css";
@@ -37,7 +37,7 @@ function TabFields(props: PartProps) {
 	return (
 		<Switch>
 			<Match when={props.settings.tab === "address"}>
-				<LinkTextField
+				<TextField
 					label={t("link.address")}
 					value={props.settings.address}
 					onType={(address) => props.onType({ address })}
@@ -47,12 +47,12 @@ function TabFields(props: PartProps) {
 				<PlaceField slide={props.settings.slide} onChoose={(slide) => props.onType({ slide })} />
 			</Match>
 			<Match when={props.settings.tab === "email"}>
-				<LinkTextField
+				<TextField
 					label={t("link.email")}
 					value={props.settings.email}
 					onType={(email) => props.onType({ email })}
 				/>
-				<LinkTextField
+				<TextField
 					label={t("link.subject")}
 					value={props.settings.subject}
 					onType={(subject) => props.onType({ subject })}
@@ -66,7 +66,7 @@ function TabFields(props: PartProps) {
 function DisplayFields(props: PartProps & { onScreenTip: () => void }) {
 	return (
 		<div class="insert-link-dialog__display">
-			<LinkTextField
+			<TextField
 				label={t("link.text")}
 				value={props.settings.text ?? t("link.selection")}
 				disabled={props.settings.text === null}

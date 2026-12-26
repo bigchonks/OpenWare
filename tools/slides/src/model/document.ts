@@ -1,6 +1,7 @@
 import { batch, createSignal } from "solid-js";
 import { t } from "../text.ts";
 import { setCollapsedSections } from "./collapsed-sections.ts";
+import { withDatesNow } from "./dates-now.ts";
 import { withoutEmptyTextBox } from "./empty-text-box.ts";
 import { clearHistory, dropLastStep, type Moment, past, recordChange } from "./history.ts";
 import { contentTypeOf, type OfficePackage, withContentType } from "./package.ts";
@@ -235,8 +236,9 @@ export function markUnsaved(): void {
 	setSavedPackage(null);
 }
 
-/** Makes `pack` the open presentation, from a file or a new one, without unsaved changes and with its first slide current. Throws, leaving the open one as it was, when `pack` holds no presentation. */
-export function openPresentation(name: string, pack: OfficePackage, origin: "file" | "new"): void {
+/** Makes the presentation in `file` the open one, from a file or a new one, without unsaved changes and with its first slide current. Its date fields show the date now. Throws, leaving the open one as it was, when `file` holds no presentation. */
+export function openPresentation(name: string, file: OfficePackage, origin: "file" | "new"): void {
+	const pack = withDatesNow(file);
 	const [first] = readPresentation(pack).slides;
 	const opensIn = savedView(pack);
 	batch(() => {

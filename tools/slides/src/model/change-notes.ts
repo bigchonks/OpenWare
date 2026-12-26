@@ -1,5 +1,4 @@
-import { numberParagraph } from "./new-master.ts";
-import { withNotesMaster } from "./notes-master.ts";
+import { emptyPlaceholder } from "./empty-placeholder.ts";
 import {
 	freePartPath,
 	type OfficePackage,
@@ -9,8 +8,10 @@ import {
 	withContentType,
 	withPart,
 } from "./package.ts";
+import { withNotesMaster } from "./page-masters.ts";
 import { placeholderOf, shapesOf } from "./placeholder.ts";
 import { masterColours, placeholderShape, SHEET_NAMESPACES, shapeTree } from "./sheet-xml.ts";
+import { type FooterType, shownFooters } from "./shown-footers.ts";
 import { textBody, withTextBody } from "./text-body.ts";
 import { element, findChild, replaceElement, withChildren, type XmlElement } from "./xml.ts";
 
@@ -33,22 +34,22 @@ function bodyShape(id: number): XmlElement {
 	});
 }
 
-function numberShape(id: number): XmlElement {
-	return placeholderShape({
-		id,
-		name: "Slide Number Placeholder",
-		mark: element("p:ph", { type: "sldNum", sz: "quarter", idx: 5 }),
-		text: [element("a:bodyPr"), element("a:lstStyle"), numberParagraph()],
-	});
-}
+/** What a notes page shows besides the slide and its notes until the Header and Footer dialog changes that. */
+const USUAL_FOOTERS: readonly FooterType[] = ["sldNum"];
 
-/** A notes page without notes: the slide's image, the notes and the page number, the first and last where `master` has them. */
+/** A notes page without notes: the slide's image, the notes, and the header, date, footer and page number that notes pages show, all but the notes where `master` has them. */
 function notesXml(master: XmlElement): XmlElement {
-	const types = new Set(shapesOf(master).map((shape) => placeholderOf(shape)?.type));
+	const places = shapesOf(master);
+	const isOfType = (shape: XmlElement, type: string) => placeholderOf(shape)?.type === type;
+	const footers = (shownFooters(master) ?? USUAL_FOOTERS).flatMap((type) =>
+		places
+			.filter((shape) => isOfType(shape, type))
+			.map((place) => (id: number) => emptyPlaceholder(place, { id, number: id - 1 })),
+	);
 	const shapes = [
-		...(types.has("sldImg") ? [imageShape] : []),
+		...(places.some((shape) => isOfType(shape, "sldImg")) ? [imageShape] : []),
 		bodyShape,
-		...(types.has("sldNum") ? [numberShape] : []),
+		...footers,
 	];
 	return element("p:notes", SHEET_NAMESPACES, [
 		element("p:cSld", {}, [shapeTree(shapes.map((shape, index) => shape(index + 2)))]),
