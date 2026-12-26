@@ -1,0 +1,37 @@
+.insert-link-dialog {
+	inline-size: min(42rem, calc(100vw - 2 * var(--openware-space-4)));
+}
+
+.screen-tip-dialog {
+	inline-size: min(26rem, calc(100vw - 2 * var(--openware-space-4)));
+}
+
+.insert-link-dialog__settings {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--openware-space-4);
+}
+
+.insert-link-dialog__display {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	align-items: end;
+	gap: var(--openware-space-3);
+}
+
+/* As high on one tab as on another, so that the buttons stay where they are. */
+.insert-link-dialog__panel {
+	display: grid;
+	align-content: start;
+	gap: var(--openware-space-4);
+	min-block-size: 15rem;
+}
+
+.insert-link-dialog__places {
+	block-size: 13rem;
+	padding: var(--openware-space-2);
+}
+
+.insert-link-dialog__remove {
+	margin-inline-end: auto;
+}

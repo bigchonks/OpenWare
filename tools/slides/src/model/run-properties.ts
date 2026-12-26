@@ -95,6 +95,12 @@ export function withHighlight(properties: XmlElement, colour: XmlElement | null)
 	return withElements(properties, { order: ORDER, replaced: ["a:highlight"], added });
 }
 
+/** Run properties for text with a link, as its a:hlinkClick, or without one. */
+export function withLink(properties: XmlElement, link: XmlElement | null): XmlElement {
+	const added = link === null ? [] : [link];
+	return withElements(properties, { order: ORDER, replaced: ["a:hlinkClick"], added });
+}
+
 /** Run properties for text with the shadow of Text Shadow, or without any. Its other effects stay. */
 export function withTextShadow(properties: XmlElement, hasShadow: boolean): XmlElement {
 	// An empty list also takes away the shadow that a placeholder's style gives.

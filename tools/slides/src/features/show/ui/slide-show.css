@@ -22,3 +22,14 @@
 	inset-block-end: var(--openware-space-4);
 	inset-inline-start: var(--openware-space-4);
 }
+
+.slide-show [data-link] {
+	cursor: pointer;
+}
+
+/* The problem that a click met, such as a link that no app can open. */
+.slide-show__alert {
+	position: absolute;
+	inset-block-start: 0;
+	inset-inline: 0;
+}

@@ -1,9 +1,11 @@
 import { Index, type JSX, Show } from "solid-js";
 import type { DrawnFill } from "../../../model/fill.ts";
+import { linkOf } from "../../../model/object-link.ts";
 import { editedObject } from "../../../model/object-selection.ts";
 import type { DrawnObject } from "../../../model/objects.ts";
 import { promptOf } from "../../../model/prompt.ts";
 import { objectPlace } from "../../../shared/object-place.ts";
+import { linkMark } from "../logic/link-mark.ts";
 import { BackgroundFill } from "./background-fill.tsx";
 import { ObjectShape } from "./object-shape.tsx";
 import { ObjectText } from "./object-text.tsx";
@@ -101,6 +103,7 @@ export function ObjectView(props: {
 				}}
 				aria-label={props.object.name}
 				data-object={props.editing ? props.object.name : undefined}
+				{...linkMark(linkOf(props.object), () => "")}
 				style={{
 					...objectPlace(props.object, groups()[0]),
 					...opacityStyle(opacities()?.object),

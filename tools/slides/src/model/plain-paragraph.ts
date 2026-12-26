@@ -44,7 +44,7 @@ export function plainParagraph(text: string, style: PlainStyle): LayoutParagraph
 		shadow: null,
 	};
 	return {
-		runs: [{ ...end, text }],
+		runs: [{ ...end, text, link: null }],
 		end,
 		label,
 		bullet: {

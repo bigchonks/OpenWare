@@ -1,6 +1,7 @@
 import type { Openware } from "@openware/tool-sdk";
 import { createSignal } from "solid-js";
 import { Eyedropper } from "../features/font/index.ts";
+import { hasLink } from "../features/links/index.ts";
 import { MoveResize } from "../features/move-resize/index.ts";
 import { paragraphDialog } from "../features/paragraph/index.ts";
 import { PlaceholderPictures } from "../features/pictures/index.ts";
@@ -40,13 +41,18 @@ function unavailable(label: string): MenuAction {
 }
 
 /** What a right-click on text being edited offers. */
-function textActions(clipboard: ClipboardActions, lists: readonly MenuEntry[]): MenuEntry[] {
+function textActions(
+	clipboard: ClipboardActions,
+	lists: readonly MenuEntry[],
+	links: readonly MenuEntry[],
+): MenuEntry[] {
 	return [
 		...Object.values(clipboard),
 		unavailable(t("format.font")),
 		{ label: t("format.paragraph"), run: paragraphDialog.open },
 		...lists,
-		unavailable(t("insert.link")),
+		// Text without a link is linked from the Insert menu or with Ctrl+K.
+		...(hasLink() ? links : [unavailable(t("insert.link"))]),
 		unavailable(t("review.new-comment")),
 	];
 }
@@ -55,11 +61,13 @@ function textActions(clipboard: ClipboardActions, lists: readonly MenuEntry[]): 
 function objectActions(
 	clipboard: ClipboardActions,
 	{ toFront, forward, toBack, backward }: OrderActions,
+	links: readonly MenuEntry[],
 ): MenuEntry[] {
 	return [
 		...Object.values(clipboard),
 		{ label: toFront.label, items: [toFront, forward] },
 		{ label: toBack.label, items: [toBack, backward] },
+		...links,
 	];
 }
 
@@ -77,7 +85,7 @@ function pickObject(session: Session, target: Element): boolean {
 /**
  * The slide editor, where clicks, drags and keys select objects and edit their text, with the menus
  * of the text being edited, of objects and of an empty part of the slide. `clipboard` is what they start with, `lists` what the text's menu offers for bullets
- * and numbering, `order` what an object's does for the drawing order, and `picture` what a picture's holds.
+ * and numbering, `order` what an object's does for the drawing order, `links` what both do for links, and `picture` what a picture's holds.
  */
 export function EditorPane(props: {
 	openware: Openware;
@@ -85,6 +93,7 @@ export function EditorPane(props: {
 	clipboard: ClipboardActions;
 	lists: readonly MenuEntry[];
 	order: OrderActions;
+	links: readonly MenuEntry[];
 	picture: readonly MenuEntry[];
 }) {
 	const [place, setPlace] = createSignal<Place>("slide");
@@ -104,9 +113,10 @@ export function EditorPane(props: {
 		else editor?.focus({ preventScroll: true });
 	};
 	const entries = (): readonly MenuEntry[] => {
-		if (place() === "text") return textActions(props.clipboard, props.lists);
+		if (place() === "text") return textActions(props.clipboard, props.lists, props.links);
 		if (place() === "slide") return [props.clipboard.paste];
-		return isPictureSelection() ? props.picture : objectActions(props.clipboard, props.order);
+		if (isPictureSelection()) return props.picture;
+		return objectActions(props.clipboard, props.order, props.links);
 	};
 	return (
 		<ContextMenu label={t(`menu.${place()}`)} entries={entries()} opensAt={opensAt} onClose={focus}>

@@ -123,6 +123,21 @@ function cleanText(text: string): string {
 	return [...text.replace(/\r\n?/g, "\n")].filter(isKept).join("");
 }
 
+/** The formatting that text typed between two texts takes from one of them: without its link, unless the other is of the same link. */
+function atLinkEdge(
+	format: XmlElement | undefined,
+	other: XmlElement | undefined,
+): XmlElement | undefined {
+	const link = findChild(format, "a:hlinkClick");
+	const otherLink = findChild(other, "a:hlinkClick");
+	if (format === undefined || link === undefined) return format;
+	if (otherLink !== undefined && isSameElement(link, otherLink)) return format;
+	return withChildren(
+		format,
+		childElements(format).filter((each) => each !== link),
+	);
+}
+
 /** The formatting typed text takes: that of the text it replaces, else of the text before it, after it, or of the paragraph's end. */
 function typingFormat(
 	paragraph: XmlElement,
@@ -131,8 +146,9 @@ function typingFormat(
 ): XmlElement | undefined {
 	const last = before.findLast((piece) => piece.text !== "");
 	const next = after.find((piece) => piece.text !== "");
-	const source = replaces ? (next ?? last) : (last ?? next);
-	if (source !== undefined) return formatOf(source);
+	if (replaces && next !== undefined) return formatOf(next);
+	if (last !== undefined) return atLinkEdge(formatOf(last), formatOf(next));
+	if (next !== undefined) return atLinkEdge(formatOf(next), undefined);
 	const end = findChild(paragraph, "a:endParaRPr");
 	return end === undefined ? undefined : { ...end, name: "a:rPr" };
 }
@@ -396,6 +412,15 @@ export function changeFormat(body: XmlElement, { change, ...range }: FormatEdit)
 		...range,
 		changePieces: (pieces) => pieces.map((piece) => changePiece(piece, change)),
 		changeEnd: (end, isEmpty) => changeEnd(end, isEmpty, change),
+	});
+}
+
+/** Changes the run properties of some of the text of a p:txBody, and not those of what is typed at a paragraph's end. */
+export function changeRuns(body: XmlElement, { change, ...range }: FormatEdit): XmlElement {
+	return changeRange(body, {
+		...range,
+		changePieces: (pieces) => pieces.map((piece) => changePiece(piece, change)),
+		changeEnd: (end) => end,
 	});
 }
 

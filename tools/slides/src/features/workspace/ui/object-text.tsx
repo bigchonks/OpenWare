@@ -1,9 +1,11 @@
 import { For, type JSX, Show } from "solid-js";
 import { letterStretches, offsetShare } from "../../../model/letter-sizes.ts";
+import { linkKey } from "../../../model/read-link.ts";
 import { requestFont } from "../../../model/request-font.ts";
 import type { DrawnParagraph, DrawnText } from "../../../model/text.ts";
 import { fontFamily } from "../../../shared/font-family.ts";
 import { labelStyle } from "../logic/label-style.ts";
+import { linkMark } from "../logic/link-mark.ts";
 import { paragraphStyle } from "../logic/paragraph-style.ts";
 import { runLayers } from "../logic/run-layers.ts";
 import { imageUrl } from "../state.ts";
@@ -36,9 +38,14 @@ function Letters(props: { run: Run }) {
 }
 
 /** The elements of a run inside each other, one for each of its styles, around its letters. */
-function RunLayer(props: { run: Run; styles: readonly JSX.CSSProperties[] }) {
+function RunLayer(props: {
+	run: Run;
+	styles: readonly JSX.CSSProperties[];
+	/** The run's link, for the outermost element. */
+	link?: Run["link"];
+}) {
 	return (
-		<span style={props.styles[0]}>
+		<span style={props.styles[0]} {...linkMark(props.link ?? null, linkKey)}>
 			<Show when={props.styles.length > 1} fallback={<Letters run={props.run} />}>
 				<RunLayer run={props.run} styles={props.styles.slice(1)} />
 			</Show>
@@ -49,7 +56,9 @@ function RunLayer(props: { run: Run; styles: readonly JSX.CSSProperties[] }) {
 /** A run of text. */
 function TextRun(props: { run: Run; scale: number }) {
 	requestFont(fontFamily(props.run.font), props.run);
-	return <RunLayer run={props.run} styles={layersOf(props.run, props.scale)} />;
+	return (
+		<RunLayer run={props.run} styles={layersOf(props.run, props.scale)} link={props.run.link} />
+	);
 }
 
 /** The bullet or number before a paragraph, which an empty one does not show. Typing never changes it. */

@@ -1,5 +1,6 @@
 import {
 	type Component,
+	type ComponentProps,
 	createEffect,
 	createSignal,
 	type JSX,
@@ -18,6 +19,7 @@ import { watchSize } from "../../../model/watch-size.ts";
 import { t } from "../../../text.ts";
 import { screenColours } from "../logic/screen-colours.ts";
 import { isPlaying, opacitiesOf, passTime, shownScreen, shownSlide } from "../state.ts";
+import { LinkTip } from "./link-tip.tsx";
 import { ShowInput } from "./show-input.tsx";
 import { SlideGrid } from "./slide-grid.tsx";
 import "./slide-show.css";
@@ -117,6 +119,9 @@ export function SlideShow(props: {
 	session: Session;
 	slideView: SlideView;
 	controls: (openGrid: () => void) => JSX.Element;
+	onClick: ComponentProps<typeof ShowInput>["onClick"];
+	/** Shows the problem that the last command met. */
+	alert: JSX.Element;
 }) {
 	const [region, setRegion] = createSignal<HTMLElement>();
 	const [room, setRoom] = createSignal({ width: 0, height: 0 });
@@ -155,9 +160,12 @@ export function SlideShow(props: {
 				session={props.session}
 				region={region()}
 				isPaused={isGridOpen()}
+				onClick={props.onClick}
 				actions={{ goTo, openGrid, toggleControls: controls.toggle }}
 			/>
 			<ShowScreen slideView={props.slideView} scale={fittingScale(room())} />
+			<LinkTip region={region()} />
+			<div class="slide-show__alert">{props.alert}</div>
 			<Show when={controls.shown() && !isGridOpen()}>
 				{/* A click on a control leaves the focus with the show, whose keys go on working. */}
 				<div

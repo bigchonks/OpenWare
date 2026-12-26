@@ -1,10 +1,10 @@
 import { copyTarget, type PartOrigin } from "./copy-parts.ts";
 import {
-	addRelationship,
 	type OfficePackage,
 	type Relationship,
 	readPart,
 	relationshipsOf,
+	relationshipTo,
 	withPart,
 } from "./package.ts";
 import { childElements, withChildren, withoutElements, type XmlElement } from "./xml.ts";
@@ -47,11 +47,7 @@ function relate(
 	const { pack, path: target } = copyTarget(start, origin, relationship);
 	if (target === undefined) return { pack, id: undefined };
 	const { type, isExternal } = relationship;
-	const known = relationshipsOf(pack, path).find(
-		(each) => each.type === type && each.target === target && each.isExternal === isExternal,
-	);
-	if (known !== undefined) return { pack, id: known.id };
-	return addRelationship(pack, path, { type, target, isExternal });
+	return relationshipTo(pack, path, { type, target, isExternal });
 }
 
 /** The package with the prefixes that the slide copied from declares, declared by the part at `path` too. */

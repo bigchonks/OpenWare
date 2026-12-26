@@ -21,6 +21,7 @@ import { commands as formatPane } from "./features/format-pane/state.ts";
 import { commands as group } from "./features/group/state.ts";
 import { commands as highlight, pressedEffects } from "./features/highlight/state.ts";
 import { commands as layouts } from "./features/layouts/state.ts";
+import { commands as links } from "./features/links/state.ts";
 import { commands as moveResize } from "./features/move-resize/state.ts";
 import { commands as newFrom } from "./features/new-from/state.ts";
 import { commands as notes, notesPrompt } from "./features/notes/state.ts";
@@ -135,6 +136,7 @@ const COMMANDS = new Map<string, Command>(
 		...textCase,
 		...highlight,
 		...symbols,
+		...links,
 		...paragraph,
 		...bullets,
 		...shapeStyles,

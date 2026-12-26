@@ -22,6 +22,14 @@ import {
 	spacingShown,
 } from "../features/font-dialog/index.ts";
 import { HIGHLIGHTS, NO_COLOUR } from "../features/highlight/index.ts";
+import {
+	copyLinkAddress,
+	followLink,
+	hasLink,
+	InsertLinkDialog,
+	linkAddress,
+	linkDialog,
+} from "../features/links/index.ts";
 import { NewPresentationDialog, newFromDialog } from "../features/new-from/index.ts";
 import { focusNotes } from "../features/notes/index.ts";
 import {
@@ -1076,10 +1084,38 @@ function formatMenu(
 	];
 }
 
+/** The action that opens the Insert Link dialog, and what a right-click on what can have a link offers: that action, or those on the link that it has. */
+function linkActions(host: Host, isDisabled: (command: string) => boolean) {
+	const insert: MenuAction = {
+		label: t("insert.link"),
+		shortcut: "Ctrl+K",
+		disabled: isDisabled("insert.link"),
+		run: linkDialog.open,
+	};
+	const open: MenuAction = {
+		label: t("link.open"),
+		disabled: isDisabled("edit.open-link"),
+		run: () => void followLink(host.session),
+	};
+	const copy: MenuAction = {
+		label: t("link.copy"),
+		disabled: linkAddress() === undefined,
+		run: copyLinkAddress,
+	};
+	const remove: MenuAction = {
+		label: t("link.remove"),
+		...commandRunner(host, isDisabled)("edit.remove-link"),
+	};
+	// The menus of a right-click name the action alone. Its keys show in the Insert menu.
+	const { shortcut: _, ...link } = insert;
+	const edit: MenuAction = { ...link, label: t("link.edit") };
+	return { insert, context: hasLink() ? [edit, open, copy, remove] : [link] };
+}
+
 /** What the Insert menu offers. */
 function insertMenu(
 	{ shapes, tables }: { shapes: readonly MenuEntry[]; tables: readonly MenuEntry[] },
-	{ pictures, textBox }: { pictures: MenuAction; textBox: MenuAction },
+	{ pictures, textBox, link }: Readonly<Record<"pictures" | "textBox" | "link", MenuAction>>,
 	isDisabled: (command: string) => boolean,
 ): MenuEntry[] {
 	return [
@@ -1090,7 +1126,7 @@ function insertMenu(
 		unavailable(t("insert.smartart")),
 		unavailable(t("insert.chart")),
 		unavailable(t("insert.zoom")),
-		unavailable(t("insert.link")),
+		link,
 		unavailable(t("insert.action")),
 		unavailable(t("insert.comment")),
 		textBox,
@@ -1183,7 +1219,7 @@ function pictureMenu({ change, reset }: ReturnType<typeof pictureActions>): Menu
 /** What a right-click on a picture offers. */
 function pictureContextMenu(
 	{ session }: Host,
-	actions: Pick<ReturnType<typeof frameActions>, "edits" | "arranging" | "picture">,
+	actions: Pick<ReturnType<typeof frameActions>, "edits" | "arranging" | "links" | "picture">,
 	isDisabled: (command: string) => boolean,
 ): MenuEntry[] {
 	const { order, groups } = actions.arranging();
@@ -1200,7 +1236,7 @@ function pictureContextMenu(
 		{ label: groups.group.label, items: Object.values(groups) },
 		{ label: order.toFront.label, items: [order.toFront, order.forward] },
 		{ label: order.toBack.label, items: [order.toBack, order.backward] },
-		unavailable(t("insert.link")),
+		...actions.links().context,
 		unavailable(t("picture.save-as")),
 		unavailable(t("object.alt-text")),
 		sizeAndPosition,
@@ -1539,6 +1575,15 @@ function zoomKeys(zoom: ReturnType<typeof zoomActions>): Shortcut[] {
 	return [...actionsIn(zoom), { ...zoom.zoomIn, shortcut: "Ctrl++" }];
 }
 
+/** The dialogs that ask for a command's settings, and need nothing of the frame but the session. */
+const SETTINGS_DIALOGS = [
+	InsertLinkDialog,
+	InsertTableDialog,
+	SlideSizeDialog,
+	RenameSectionDialog,
+	ZoomDialog,
+] as const;
+
 /** The dialogs that commands and questions open. */
 function Dialogs(props: { host: Host }) {
 	return (
@@ -1569,10 +1614,9 @@ function Dialogs(props: { host: Host }) {
 				onClosed={focusEdited}
 			/>
 			<InsertSymbolDialog session={props.host.session} onClosed={focusEdited} />
-			<InsertTableDialog session={props.host.session} onClosed={focusText} />
-			<SlideSizeDialog session={props.host.session} onClosed={focusText} />
-			<RenameSectionDialog session={props.host.session} onClosed={focusText} />
-			<ZoomDialog session={props.host.session} onClosed={focusText} />
+			<For each={SETTINGS_DIALOGS}>
+				{(SettingsDialog) => <SettingsDialog session={props.host.session} onClosed={focusText} />}
+			</For>
 			<BulletsDialog
 				openware={props.host.openware}
 				session={props.host.session}
@@ -1736,6 +1780,7 @@ function frameActions(
 		paints: createMemo(() => paintMenus(host, isDisabled)),
 		shapes: createMemo(() => shapeMenus(host, isDisabled)),
 		textBox: () => textBoxAction(host, isDisabled),
+		links: createMemo(() => linkActions(host, isDisabled)),
 		pictures: () => picturesAction(host, isDisabled),
 		picture: createMemo(() => pictureActions(host, isDisabled)),
 		notes: createMemo(() => notesAction(host, state().shown.includes("notes"), isDisabled)),
@@ -1752,6 +1797,8 @@ function RunningShow(props: { session: Host["session"] }) {
 				session={props.session}
 				slideView={SlideView}
 				controls={(onSeeAll) => <ShowControls session={props.session} onSeeAll={onSeeAll} />}
+				onClick={(args) => void followLink(props.session, "show.click", args)}
+				alert={<ProblemAlert />}
 			/>
 		</Show>
 	);
@@ -1775,7 +1822,7 @@ function frameShortcuts(
 	isDisabled: (command: string) => boolean,
 ): Shortcut[] {
 	const { files, print, slides, edits, text, cases, alignments, arranging } = actions;
-	const { fontDialog, notes, zoom, show } = actions;
+	const { fontDialog, links, notes, zoom, show } = actions;
 	const keys = [
 		...actionsIn(files(), edits().finding, text().font, text().lists, alignments()),
 		// While text is edited this key is Subscript's, and Zoom In's otherwise.
@@ -1786,6 +1833,7 @@ function frameShortcuts(
 		cases().cycle,
 		cases().clear,
 		slides().add,
+		links().insert,
 		print(),
 		selectAll,
 		notes(),
@@ -1800,7 +1848,7 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Slid
 	const isDisabled = disabledTest(state);
 	const actions = frameActions(host, state, isDisabled);
 	const { files, print, slides, edits, text, alignments, arranging, paints } = actions;
-	const { shapes, textBox, pictures, picture, notes, zoom, show } = actions;
+	const { shapes, textBox, links, pictures, picture, notes, zoom, show } = actions;
 	// Which part of the workspace had the focus last, as opening a menu takes it away.
 	const [inThumbnails, setInThumbnails] = createSignal(false);
 	const selectAll = () => selectAllAction(host, inThumbnails(), isDisabled);
@@ -1820,7 +1868,7 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Slid
 						arrange: arrangeMenu(host, arranging(), state().alignTo, isDisabled),
 						insert: insertMenu(
 							{ shapes: shapes(), tables: tableItems(host) },
-							{ pictures: pictures(), textBox: textBox() },
+							{ pictures: pictures(), textBox: textBox(), link: links().insert },
 							isDisabled,
 						),
 						design: designMenu(host, isDisabled),
@@ -1854,6 +1902,7 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Slid
 						section={(position) => sectionHeaderMenu(host, isDisabled, position)}
 						lists={galleryMenus(host, isDisabled("paragraph.bullets"))}
 						order={arranging().order}
+						links={links().context}
 						picture={pictureContextMenu(host, actions, isDisabled)}
 						clipboard={edits().clipboard}
 						paints={paints()}

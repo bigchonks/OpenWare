@@ -12,15 +12,19 @@ import type { Arguments, Command, Commands } from "../../model/command.ts";
 import { idOf } from "../../model/copy-objects.ts";
 import {
 	currentPosition,
+	documentPackage,
 	leaveSlide,
 	presentationNumber,
 	selectSlide,
 	slides,
 } from "../../model/document.ts";
 import type { Effect } from "../../model/effects.ts";
-import { everyObject } from "../../model/object-selection.ts";
+import { destinationOf } from "../../model/link-target.ts";
+import { linkOf } from "../../model/object-link.ts";
+import { everyObject, textHolders } from "../../model/object-selection.ts";
 import type { DrawnObject } from "../../model/objects.ts";
 import type { DrawnSlide } from "../../model/presentation.ts";
+import { type DrawnLink, linkKey } from "../../model/read-link.ts";
 import { onSlide } from "../../model/slide-command.ts";
 import { t } from "../../text.ts";
 import { drawnOpacity } from "./logic/drawn-opacity.ts";
@@ -268,6 +272,23 @@ function givenObject(args: Arguments): DrawnObject | undefined {
 	throw new Error(t("problem.no-object", { name, number: shownPosition() }));
 }
 
+/** The link that a click on an object is on: the object's own, or the one in its text that `key` tells. */
+function clickedLink(object: DrawnObject, key: string | undefined): DrawnLink | undefined {
+	if (key === undefined) return linkOf(object) ?? undefined;
+	const runs = textHolders(object)
+		.flatMap(({ text }) => text?.paragraphs ?? [])
+		.flatMap((paragraph) => paragraph.runs);
+	return runs.map(({ link }) => link ?? undefined).find((link) => link && linkKey(link) === key);
+}
+
+/** Follows a link of the slide the show is at. Gives the address or the position of the slide that it leads to, or undefined where there is none to go to. */
+function followLink(link: DrawnLink): string | number | undefined {
+	const pack = documentPackage();
+	const destination = pack === null ? undefined : destinationOf(pack, shownPosition(), link);
+	if (typeof destination === "number") showSlide(destination);
+	return destination;
+}
+
 /** Plays the effects that a click on the object starts. Gives whether there are any. */
 function playTriggered(object: DrawnObject): boolean {
 	const trigger = idOf(object);
@@ -276,12 +297,20 @@ function playTriggered(object: DrawnObject): boolean {
 	return isTrigger;
 }
 
-function clickShow(args: Arguments): void {
+/** Clicks on the slide or on one of its objects. Gives where the link that it followed leads, if any. */
+function clickShow(args: Arguments): string | number | undefined {
 	checkAnswers(args);
 	const object = givenObject(args);
+	const key = optionalText(args, "link");
 	const isOnSlide = shownScreen() === "slide";
-	if (isOnSlide && object !== undefined && playTriggered(object)) return;
+	if (isOnSlide && object !== undefined) {
+		if (playTriggered(object)) return undefined;
+		const link = clickedLink(object, key);
+		const destination = link && followLink(link);
+		if (destination !== undefined) return destination;
+	}
 	if (!isOnSlide || shownSlide()?.advancesOnClick) goOn();
+	return undefined;
 }
 
 function letTimePass(args: Arguments): void {
@@ -327,7 +356,7 @@ export function showCommands(reading: { next: Command; previous: Command }): Com
 			endShow();
 		}),
 		"show.click": inShow(clickShow),
-		// Objects have no mouse-over actions or links yet, so the pointer only has to be on one that is there.
+		// Objects have no mouse-over actions yet, so the pointer only has to be on one that is there.
 		"show.hover": inShow((args) => void givenObject(args)),
 		"show.wait": { run: letTimePass },
 	};

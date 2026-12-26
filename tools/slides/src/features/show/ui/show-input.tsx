@@ -49,13 +49,18 @@ function pressedAction(
 	return !isHeld && typeNumber(event.key) ? "number" : action;
 }
 
+/** Runs show.click with its arguments, and tells where a link leads that Slides cannot open. */
+export type ClickShow = (args: Readonly<Record<string, string>>) => void;
+
 /** Clicks in the show where a person did, unless that was on one of its controls. */
-function clickShow(session: Session, target: EventTarget | null): void {
+function clickShow(click: ClickShow, target: EventTarget | null): void {
 	const isControl =
 		target instanceof Element && target.closest("button, [role='toolbar']") !== null;
 	if (isControl) return;
 	const object = objectAt(target);
-	runCommand(session, "show.click", object === undefined ? {} : { object });
+	const link =
+		target instanceof Element && target.closest("[data-link]")?.getAttribute("data-link");
+	click(object === undefined ? {} : { object, ...(link ? { link } : {}) });
 }
 
 /** Runs what the presenter's keys and clicks do in `region`, the running show, unless it `isPaused` by the grid of all slides. */
@@ -63,6 +68,7 @@ export function ShowInput(props: {
 	session: Session;
 	region: HTMLElement | undefined;
 	isPaused: boolean;
+	onClick: ClickShow;
 	/** Goes to a slide, opens the grid, and shows or hides the controls, which are not commands of their own. */
 	actions: {
 		goTo: (slide: number) => void;
@@ -88,7 +94,7 @@ export function ShowInput(props: {
 		() => props.region,
 		"click",
 		({ target }) => {
-			if (!props.isPaused) clickShow(props.session, target);
+			if (!props.isPaused) clickShow(props.onClick, target);
 		},
 	);
 	return null;

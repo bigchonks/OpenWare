@@ -8,6 +8,7 @@ import type {
 import { BULLET_PARTS, type DrawnBullet, readBullet } from "./bullet.ts";
 import { colourInside, type DrawingContext, themeColour } from "./colour.ts";
 import { listLabels } from "./list-labels.ts";
+import { type DrawnLink, readLink } from "./read-link.ts";
 import { symbolText } from "./symbol-text.ts";
 import { readTextShadow, type TextShadow } from "./text-shadow.ts";
 import { fontName } from "./theme.ts";
@@ -69,7 +70,9 @@ export interface TextFormat extends SlidesTextFormat, LetterLook {
 }
 
 /** A run of text as the state tells it, with what else drawing it takes. */
-export interface DrawnRun extends SlidesRun, TextFormat {}
+export interface DrawnRun extends SlidesRun, TextFormat {
+	readonly link: DrawnLink | null;
+}
 
 /** A paragraph as the state tells it, with what laying it out takes. Lengths are points. */
 export interface DrawnParagraph extends SlidesParagraph {
@@ -294,6 +297,7 @@ function readRuns(
 			const own = findChild(run, "a:rPr") ?? element("a:rPr");
 			return {
 				text: readRunText(run, slideNumber),
+				link: readLink(own),
 				...readFormat([own, ...defaults], colours),
 			};
 		})

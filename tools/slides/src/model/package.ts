@@ -33,7 +33,9 @@ export interface Relationship {
 
 const CONTENT_TYPES = "[Content_Types].xml";
 const RELATIONSHIPS_NAMESPACE = "http://schemas.openxmlformats.org/package/2006/relationships";
-const OFFICE_RELATIONSHIPS = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+/** The namespace of the attributes that name relationships, and what the types of those begin with. */
+export const OFFICE_RELATIONSHIPS =
+	"http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 
 /** The most bytes a package may unpack to, so that a small file cannot fill the memory. */
 const MAX_UNPACKED = 1024 ** 3;
@@ -154,7 +156,7 @@ function firstFree(prefix: string, taken: ReadonlySet<string>): string {
 }
 
 /** The package with another relationship of the part at `source`, and its id. */
-export function addRelationship(
+function addRelationship(
 	pack: OfficePackage,
 	source: string,
 	{ type, target, isExternal }: Pick<Relationship, "type" | "target" | "isExternal">,
@@ -170,6 +172,35 @@ export function addRelationship(
 		TargetMode: isExternal ? "External" : undefined,
 	});
 	return { pack: withPart(pack, path, withChildren(root, [...root.children, added])), id };
+}
+
+/** The package with a relationship of the part at `source` to a target, the one it has already where it has one, and its id. */
+export function relationshipTo(
+	pack: OfficePackage,
+	source: string,
+	wanted: Pick<Relationship, "type" | "target" | "isExternal">,
+): { pack: OfficePackage; id: string } {
+	const { type, target, isExternal } = wanted;
+	const known = relationshipsOf(pack, source).find(
+		(each) => each.type === type && each.target === target && each.isExternal === isExternal,
+	);
+	return known === undefined ? addRelationship(pack, source, wanted) : { pack, id: known.id };
+}
+
+/** The package without the relationships of the part at `source` that have one of `ids`. */
+export function withoutRelationships(
+	pack: OfficePackage,
+	source: string,
+	ids: ReadonlySet<string>,
+): OfficePackage {
+	const path = relationshipsPath(source);
+	const root = findPart(pack, path);
+	if (root === undefined || ids.size === 0) return pack;
+	return withPart(
+		pack,
+		path,
+		withoutElements(root, ({ attributes }) => ids.has(attributes.Id ?? "")),
+	);
 }
 
 /** The package with a relationship from the part at `source` to the one at `target`, and its id. */

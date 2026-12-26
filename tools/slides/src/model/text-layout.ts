@@ -132,6 +132,7 @@ async function labelOf(paragraph: LayoutParagraph, scale: number): Promise<Label
 	const plain: DrawnRun = {
 		...USUAL_LETTERS,
 		text: label,
+		link: null,
 		size: unit === "points" ? value : (value / 100) * first.size,
 		font: bullet.font ?? first.font,
 		bold: false,

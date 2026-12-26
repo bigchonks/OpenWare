@@ -34,6 +34,8 @@ export function Workspace(props: {
 	order: OrderActions;
 	/** What a right-click on a picture offers. */
 	picture: readonly MenuEntry[];
+	/** What a right-click on text or an object offers for its link. */
+	links: readonly MenuEntry[];
 	/** Cut, Copy and Paste, which each menu starts with. */
 	clipboard: ClipboardActions;
 	/** What the Colour buttons of the Format Shape pane offer. */
@@ -91,6 +93,7 @@ export function Workspace(props: {
 							lists={props.lists}
 							order={props.order}
 							picture={props.picture}
+							links={props.links}
 						/>
 						<Show when={hasNotesPane()}>
 							<NotesText session={props.session} />

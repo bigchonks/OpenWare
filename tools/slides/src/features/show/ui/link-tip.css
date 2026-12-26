@@ -1,0 +1,14 @@
+.link-tip {
+	position: absolute;
+	max-inline-size: 20rem;
+	margin: 0;
+	padding: var(--openware-space-1) var(--openware-space-2);
+	overflow-wrap: anywhere;
+	color: var(--openware-text);
+	font-size: var(--openware-font-size-sm);
+	background: var(--openware-surface-raised);
+	border: 1px solid var(--openware-border);
+	border-radius: var(--openware-radius-small);
+	box-shadow: var(--openware-shadow);
+	pointer-events: none;
+}
