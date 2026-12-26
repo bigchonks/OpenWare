@@ -250,6 +250,12 @@ function rangeState({ start, end }: TextRange): TextRange {
 	return { start, end };
 }
 
+/** The name of the open task pane, or null while none is. */
+function taskPaneName(): string | null {
+	const pane = taskPane();
+	return pane === null ? null : t(`${pane}.title`);
+}
+
 /** The state of the open presentation as plain data. `status` is what the status bar reads. */
 export function documentState(status: string): DocumentState {
 	const open = presentation();
@@ -276,7 +282,7 @@ export function documentState(status: string): DocumentState {
 		},
 		view: view(),
 		problem: problem(),
-		taskPane: taskPane() === null ? null : t("format-shape.title"),
+		taskPane: taskPaneName(),
 		taskPaneTab: null,
 		status,
 	};

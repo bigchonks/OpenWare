@@ -17,6 +17,7 @@ import { view } from "../model/view.ts";
 import { type ClipboardActions, EditorPane, type OrderActions } from "./editor-pane.tsx";
 import { FormatShapePane } from "./format-shape-pane.tsx";
 import type { MenuEntry } from "./menu-list.tsx";
+import { SelectionPane } from "./selection-pane.tsx";
 import { SlidesPane } from "./slides-pane.tsx";
 import "./workspace.css";
 
@@ -105,6 +106,7 @@ export function Workspace(props: {
 					fillColours={props.paints.fillColours}
 					lineColours={props.paints.lineColours}
 				/>
+				<SelectionPane session={props.session} order={props.order} isDisabled={props.isDisabled} />
 			</Show>
 		</div>
 	);

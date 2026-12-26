@@ -4,10 +4,10 @@ import { promptOf } from "../../../model/prompt.ts";
 import { runCommand, type Session } from "../../../model/session.ts";
 import type { Point } from "../../../model/turn-point.ts";
 import { cellPlaceAt } from "../../../shared/cell-place-at.ts";
+import { clickMode } from "../../../shared/click-mode.ts";
 import { isDrag } from "../../../shared/is-drag.ts";
 import { objectNamesAt } from "../../../shared/object-names-at.ts";
 import { placeCursor } from "../../../shared/place-cursor.ts";
-import { clickMode } from "../logic/click-mode.ts";
 import { clickedName } from "../logic/clicked-name.ts";
 
 /** A press on an object, which is a click once it is let go of in place. */

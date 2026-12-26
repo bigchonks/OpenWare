@@ -18,6 +18,7 @@ import { changeWithout } from "../../model/selected-slides.ts";
 import type { Session } from "../../model/session.ts";
 import { onSlide } from "../../model/slide-command.ts";
 import { arrangeSections } from "../../model/slide-list.ts";
+import { oneLine } from "../../shared/one-line.ts";
 import { t } from "../../text.ts";
 import { withoutSection } from "./logic/without-section.ts";
 
@@ -37,7 +38,7 @@ function currentPlace(): number {
 
 /** A name as a section can have it, on one line. Throws when nothing is left of it. */
 function sectionName(typed: string): string {
-	const name = typed.replace(/\p{Cc}+/gu, " ").trim();
+	const name = oneLine(typed);
 	if (name === "") throw new Error(t("problem.section-name"));
 	return name;
 }

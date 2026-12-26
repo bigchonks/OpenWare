@@ -1,0 +1,72 @@
+.object-list {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+/* Safari reads a list as one only while its items show a marker. */
+.object-list__item::before {
+	content: "\200B";
+	position: absolute;
+}
+
+.object-list__item {
+	display: flex;
+	align-items: center;
+	gap: var(--openware-space-1);
+	padding-inline-start: calc(var(--depth) * var(--openware-space-4));
+}
+
+/* Both take the same room, so that names line up. */
+.object-list__arrow,
+.object-list__no-arrow {
+	display: grid;
+	flex: none;
+	place-items: center;
+	inline-size: var(--openware-control-height-small);
+	min-block-size: 0;
+	block-size: var(--openware-control-height-small);
+	padding: 0;
+}
+
+.object-list__arrow {
+	border-color: transparent;
+	background: transparent;
+}
+
+/* A block, as only one shortens a long name with an ellipsis. */
+.object-list__name {
+	display: block;
+	flex: 1;
+	min-inline-size: 0;
+	overflow: hidden;
+	border-color: transparent;
+	border-radius: var(--openware-radius-small);
+	background: transparent;
+	text-align: start;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.object-list__name:hover:not(:disabled) {
+	background: var(--openware-surface-hover);
+}
+
+.object-list__name[aria-pressed="true"] {
+	background: var(--openware-accent-subtle);
+	box-shadow: inset 0 0 0 1px var(--openware-accent);
+}
+
+.object-list__item--hidden .object-list__name {
+	color: var(--openware-text-muted);
+}
+
+.object-list__box {
+	flex: 1;
+	min-inline-size: 0;
+}
+
+.object-list__empty {
+	margin: 0;
+	color: var(--openware-text-muted);
+}

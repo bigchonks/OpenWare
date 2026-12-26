@@ -11,7 +11,6 @@ import {
 import { chosenShape, forgetChosenShape } from "../../model/chosen-shape.ts";
 import type { Arguments, Commands } from "../../model/command.ts";
 import {
-	currentPosition,
 	currentSlide,
 	type SelectMode,
 	selectAllSlides,
@@ -22,7 +21,7 @@ import { isAtParagraphStart, stepLevel } from "../../model/lists.ts";
 import {
 	editedObject,
 	editedTable,
-	findObject,
+	objectNamed,
 	selectedObjects,
 	selectObjects,
 	selectText,
@@ -45,13 +44,6 @@ type ObjectMode = (typeof OBJECT_MODES)[number];
 
 function objectMode(args: Arguments): ObjectMode {
 	return choice(args, "mode", { choices: OBJECT_MODES, usual: "single" });
-}
-
-/** The object of the current slide named `name`. Throws when there is none. */
-function objectNamed(name: string): DrawnObject {
-	const object = findObject(name);
-	if (object !== undefined) return object;
-	throw new Error(t("problem.no-object", { name, number: currentPosition() ?? 0 }));
 }
 
 function select(names: readonly string[], mode: ObjectMode): void {

@@ -1,4 +1,11 @@
-import { currentSlide, objectSelection, selectOnSlide, type TextSelection } from "./document.ts";
+import { t } from "../text.ts";
+import {
+	currentPosition,
+	currentSlide,
+	objectSelection,
+	selectOnSlide,
+	type TextSelection,
+} from "./document.ts";
 import type { DrawnObject } from "./objects.ts";
 import type { CellSelection, DrawnCell, DrawnTable } from "./table.ts";
 import { cellAt, cellObject, cellsInBlock, shownCells } from "./table-cells.ts";
@@ -21,6 +28,13 @@ export function everyObject(objects: readonly DrawnObject[]): DrawnObject[] {
 /** The object of the current slide named `name`, in a group or not. */
 export function findObject(name: string): DrawnObject | undefined {
 	return everyObject(currentSlide()?.objects ?? []).find((object) => object.name === name);
+}
+
+/** The object of the current slide named `name`, in a group or not. Throws when there is none. */
+export function objectNamed(name: string): DrawnObject {
+	const object = findObject(name);
+	if (object !== undefined) return object;
+	throw new Error(t("problem.no-object", { name, number: currentPosition() ?? 0 }));
 }
 
 /** The table of the current slide named `name`, or undefined when there is none. */

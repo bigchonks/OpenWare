@@ -3,6 +3,7 @@ import type {
 	HeadlessPlatform,
 	HeadlessSession,
 	SlidesHistory,
+	SlidesPaneItem,
 	SlidesShow,
 	SlidesViewZoom,
 	SlidesWindowPart,
@@ -32,6 +33,7 @@ import { commands as rotate } from "./features/rotate/state.ts";
 import { commands as save, savePresentation, writePresentation } from "./features/save/state.ts";
 import { commands as sections } from "./features/sections/state.ts";
 import { commands as selection } from "./features/selection/state.ts";
+import { commands as selectionPane, selectionPaneState } from "./features/selection-pane/state.ts";
 import { sendCommands } from "./features/send-to/state.ts";
 import { keepSession, leaveSession, restoreSession } from "./features/session/state.ts";
 import { commands as shapeStyles } from "./features/shape-styles/state.ts";
@@ -51,6 +53,7 @@ import { commands as textCase } from "./features/text-case/state.ts";
 import { commands as themes } from "./features/themes/state.ts";
 import { historyCommands, historyState, type Runner, runAsStep } from "./features/undo/state.ts";
 import {
+	hasTaskPane,
 	readingMoves,
 	showNotesPage,
 	shownParts,
@@ -80,6 +83,8 @@ export type SlidesSessionState = DocumentState & {
 	readonly recentSymbols: readonly string[];
 	/** What Arrange > Align lines objects up with now. */
 	readonly alignTo: AlignTo;
+	/** What the Selection pane lists, from the front of the slide to the back; empty while the pane does not show. */
+	readonly selectionPane: readonly SlidesPaneItem[];
 	/** The parts of the window that show now. */
 	readonly shown: readonly SlidesWindowPart[];
 	/** What the empty Notes textbox reads. */
@@ -139,6 +144,7 @@ const COMMANDS = new Map<string, Command>(
 		...moveResize,
 		...rotate,
 		...order,
+		...selectionPane,
 		...group,
 		...align,
 		...shapes,
@@ -202,6 +208,7 @@ function state(): SlidesSessionState {
 		recentColours: recentColours(),
 		recentSymbols: recentSymbols(),
 		alignTo: alignTo(),
+		selectionPane: hasTaskPane() ? selectionPaneState() : [],
 		shown: shownParts(),
 		notesPrompt: notesPrompt(),
 		zoom: currentZoom(),

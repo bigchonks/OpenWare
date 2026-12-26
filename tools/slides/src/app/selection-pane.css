@@ -1,0 +1,20 @@
+.selection-pane {
+	display: flex;
+	flex-direction: column;
+	gap: var(--openware-space-3);
+	min-inline-size: 0;
+}
+
+.selection-pane__actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--openware-space-2);
+}
+
+/* The two buttons stay beside each other when the row wraps. */
+.selection-pane__order {
+	display: flex;
+	gap: var(--openware-space-1);
+	margin-inline-start: auto;
+}

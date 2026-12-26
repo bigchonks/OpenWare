@@ -1,7 +1,7 @@
 import { batch, createSignal } from "solid-js";
 
 /** The task panes the side panel can hold. */
-type TaskPane = "format-shape";
+type TaskPane = "format-shape" | "selection-pane";
 
 /** The sections the Format Shape pane has so far. */
 export const PANE_SECTIONS = ["fill", "line", "size"] as const;
@@ -15,10 +15,10 @@ const [paneSection, setPaneSection] = createSignal<PaneSection>("fill", { equals
 
 export { paneSection, taskPane };
 
-/** Opens a task pane in the side panel at one of its sections, in place of the pane open there. */
-export function openTaskPane(pane: TaskPane, section: PaneSection): void {
+/** Opens a task pane in the side panel, in place of the pane open there. One with sections opens at `section`. */
+export function openTaskPane(pane: TaskPane, section?: PaneSection): void {
 	batch(() => {
-		setPaneSection(section);
+		if (section !== undefined) setPaneSection(section);
 		setTaskPane(pane);
 	});
 }

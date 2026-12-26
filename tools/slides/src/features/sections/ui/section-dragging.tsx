@@ -1,8 +1,8 @@
 import type { JSX } from "solid-js";
 import { runCommand, type Session } from "../../../model/session.ts";
+import { extentLanding } from "../../../shared/extent-landing.ts";
 import { sectionHeaders } from "../../../shared/section-headers.ts";
 import { DragToLine, type Landing, type LineDragged } from "../../../shared/ui/drag-to-line.tsx";
-import { sectionLanding } from "../logic/section-landing.ts";
 
 /** The landing for a pointer `y` pixels down the window: before a header, or after the last slide. */
 function landingAt(area: Element, y: number): Landing | null {
@@ -12,7 +12,7 @@ function landingAt(area: Element, y: number): Landing | null {
 	const end = headers[0]?.parentElement?.lastElementChild?.getBoundingClientRect().bottom;
 	if (first === undefined || end === undefined) return null;
 	const extents = boxes.map(({ top }, index) => ({ top, bottom: boxes[index + 1]?.top ?? end }));
-	const index = sectionLanding(extents, y);
+	const index = extentLanding(extents, y);
 	return { index, left: first.left, width: first.width, top: extents[index]?.top ?? end };
 }
 

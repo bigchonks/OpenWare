@@ -96,6 +96,7 @@ import {
 import { recentColours } from "../model/recent-colours.ts";
 import { runCommand } from "../model/session.ts";
 import { GALLERY, galleryName, type ShapeId } from "../model/shape-gallery.ts";
+import { taskPane } from "../model/task-pane.ts";
 import { type View, view } from "../model/view.ts";
 import type { Swatch } from "../shared/ui/swatch-grid.tsx";
 import { t } from "../text.ts";
@@ -936,7 +937,13 @@ function groupActions({ session }: Host, isDisabled: (command: string) => boolea
 
 /** The actions of the Arrange menu that have shortcuts. */
 function arrangeActions(host: Host, isDisabled: (command: string) => boolean) {
-	return { order: orderActions(host, isDisabled), groups: groupActions(host, isDisabled) };
+	const pane: MenuAction = {
+		label: t("arrange.selection-pane"),
+		shortcut: "Ctrl+F10",
+		checked: taskPane() === "selection-pane",
+		...commandRunner(host, isDisabled)("arrange.selection-pane"),
+	};
+	return { order: orderActions(host, isDisabled), groups: groupActions(host, isDisabled), pane };
 }
 
 /** Lining objects up and spacing them, and what they are lined up with. `action` makes the item of a command. */
@@ -973,7 +980,7 @@ function alignMenu(
 /** What the Arrange menu offers, from the actions on the drawing order and on groups, which have shortcuts. */
 function arrangeMenu(
 	{ session }: Host,
-	{ order, groups }: ReturnType<typeof arrangeActions>,
+	{ order, groups, pane }: ReturnType<typeof arrangeActions>,
 	alignTo: SlidesSessionState["alignTo"],
 	isDisabled: (command: string) => boolean,
 ): MenuEntry[] {
@@ -998,7 +1005,7 @@ function arrangeMenu(
 		...actionsIn(order, groups),
 		alignMenu(action, alignTo),
 		{ label: t("arrange.rotate"), disabled: isDisabled("arrange.rotate-right"), items: rotations },
-		unavailable(t("arrange.selection-pane")),
+		pane,
 	];
 }
 
@@ -1506,6 +1513,8 @@ function frameKeys(
 		// Takes the choice back wherever the focus is. Else the part that has the focus answers it.
 		...(chosenShape() === null ? [] : [takeBack]),
 		...actionsIn(arranging.order, arranging.groups),
+		arranging.pane,
+		{ ...arranging.pane, shortcut: "Alt+F10" },
 		...historyKeys(edits.history),
 		...selectionKeys(edits.selection),
 		...zoomKeys(zoom),

@@ -12,6 +12,8 @@ const SHIFTED: Readonly<Record<string, string>> = {
 	BracketRight: "]",
 	Equal: "=",
 	Minus: "-",
+	Digit1: "1",
+	Digit9: "9",
 };
 
 /** The keys of a key press as menus show a shortcut, such as Ctrl+Shift+Z or Alt+Left, with Command on macOS as Ctrl. */
